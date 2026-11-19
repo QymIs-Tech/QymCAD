@@ -1,0 +1,21 @@
+[package]
+name = "qymcad-library"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE PARTS LIBRARY AND THE DOCUMENT TEMPLATES AS RESOURCES. Standard parts (`.qpart`) in a tree of category folders,
+# the built-in ones embedded from `library/parts` beside this manifest and the person's own (or the portable ones
+# beside the program) read by the one resource engine of `qymcad-home`; category descriptions (`category.ron`); and
+# templates (`.qcad`), ordinary documents a new one starts from. The content of a part or a template is opened by the
+# file crate; this crate shelves the bytes, names them and builds the tree. No words: titles are display names.
+[dependencies]
+qymcad-phrase.workspace = true
+qymcad-home.workspace = true
+serde.workspace = true
+ron.workspace = true
+include_dir.workspace = true
+
+[lints]
+workspace = true
