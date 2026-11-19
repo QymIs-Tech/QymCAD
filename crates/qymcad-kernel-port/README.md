@@ -1,0 +1,107 @@
+# qymcad-kernel-port
+
+Layer: 2 kernel
+
+## Owns
+The port to the B-rep kernel: traits and typed records only, no kernel and no FFI. Every crate that builds, asks about,
+tessellates, saves or exchanges an exact body does it through this port; the one implementation (`qymcad-occt`) is
+written against it and nothing above sees it. It holds the session a document keeps its bodies in (`KernelFactory`,
+`KernelSession`, `KernelSettings`) and the parcels a parallel wave splits it into; the one build request
+(`BodyOperation`) with every operation the kernel performs as a named ask record (`Work`: prism, revolve, sweep, loft,
+primitive, fillet, chamfer, hole, helical groove or rib, shell, thicken, draft, push, remove, split, copy and offset
+faces, patch, replace faces, stitch, split body, pattern, pattern of features, mirror, move, trim, boolean, take one
+solid, a mesh made a body or recognised into exact surfaces, a read solid landed); what an operation means to do to the
+volume and the one rule that judges it (`Intent`, `judge_intent`); what a build gives back (`Landed`, `TrialOutcome`,
+`LandingNote`) or why it refused (`KernelRefusal`, `RefusalReason`, each said through catalogue keys); every question
+the kernel answers about held bodies (`Question`, `Answer`: clashes, the axis of a face, edges, the edges of a face,
+soundness, volume, solids, kind, box, an export mesh); topological names as values with ids fixed across machines
+(`FaceName`, `EdgeName`, `VertexName`, `NameId`), read through `NameLookup` and returned as `NamedAfter`; the one
+tessellation rule (`GeomQuality::deflection` and `GeomQuality::angle`, together `GeomQuality::step` -> `MeshStep`); a
+body saved as bytes (`BodyBlobs`) and the bodies a file of the earlier format kept (`ReleasedBodies`); and the tree of
+an exact STEP or IGES file read or written (`ExactTree`, `ExportTree`).
+
+## Doors
+Sessions:
+- `KernelFactory`, `KernelSettings` - open a `KernelSession` per document, with its `GeomQuality`, thread budget,
+  `DiagnosticSink` and scratch folder
+- `KernelSession::apply` - THE build door: a `BodyOperation` lands as `Landed` or is refused with a `KernelRefusal`
+- `KernelSession::trial`, `TrialOutcome` - the same door on copies, landing nothing: what a preview and a field check
+  ask
+- `KernelSession::describe` - a held body as a landing (mesh, named edges, named vertices) without running its node
+  again
+- `KernelSession::drop_body` - forget a body
+- `KernelSession::split`, `KernelSession::join`, `ParcelPlan`, `ParcelAsk`, `Parcel` - the held bodies moved into
+  sessions of their own for a parallel wave, and taken back
+- `KernelSession::save_bodies`, `KernelSession::load_bodies`, `BodyBlobs`, `BodyBlob`, `ShapeBytes` - bodies as bytes
+  for the bundle, and back
+- `KernelSession::load_released`, `ReleasedBodies`, `ReleasedName`, `ReleasedRecipe` - the bodies a file of the earlier
+  format kept, each face and edge under the name of this build
+
+Building:
+- `BodyOperation`, `BodyOperation::source_check` - the one build request: target `BodyKey`, source, `Work`,
+  `RoleRecipe`, `Intent`
+- `Work`, `Work::kind`, `Work::source`, `OpKind`, `OpKind::name`, `SourceUse` - every operation the kernel performs, and
+  the kind a refusal or a step is told under
+- `Combine`, `Combine::joining`, `Joining` - how a profile tool or a primitive meets the source body
+- `PrismAsk`, `RevolveAsk`, `SweepAsk`, `LoftAsk`, `Profiles`, `PlacedWire`, `ToolSpan`, `PrismReach`, `UpToWay`,
+  `Crossing` - plane profiles swept into a body
+- `PrimitiveAsk`, `PrimitiveShape`, `BlockSize`, `HoleAsk`, `HoleTool`, `HoleSite`, `HelicalAsk`, `HelixKind` - solids
+  made or carved from numbers: primitives, holes, threads and augers
+- `FilletAsk`, `FilletRadius`, `EdgeChoice`, `ChamferAsk`, `ChamferSize` - fillets and chamfers
+- `ShellAsk`, `ThickenAsk`, `DraftAsk`, `PushAsk`, `FaceSet`, `SplitFacesAsk`, `OffsetAsk`, `PatchAsk`, `ReplaceAsk`,
+  `StitchAsk`, `TrimAsk` - the operations on faces of a held body
+- `SplitAsk`, `PatternAsk`, `FeaturePatternAsk`, `FeatureCopy`, `MirrorAsk`, `MoveAsk`, `BooleanAsk`, `TakeSolidAsk`,
+  `MeshAsk`, `RecogniseAsk`, `ImportAsk` - whole bodies split, copied, placed, combined, or brought in from a mesh or a
+  file; what features did to a body, by the body before and after each, repeated at other places
+- `MirrorKeeps::image_names` - the names the image of a mirror takes: its source's where it replaces it, the
+  second instance's where it stands beside it
+- `RoleRecipe`, `RoleSources`, `SideSource`, `ProfileFrom` (a side or a cap named after a record of the sketch or after an element of a body by its name), `PickedEdge`, `ImageNames` - what the faces an operation makes are named
+  after
+- `Intent`, `judge_intent`, `met_to_a_percent`, `VolumeChange`, `VolumeReading`, `ToolVolume` - what an operation means
+  to do to the volume, the one rule that judges the result, and whether readings to a percent already show it met
+
+Results and refusals:
+- `Landed`, `EdgeLine`, `BodyVertex`, `MeetingEdge`, `EdgeEnds`, `LandingNote` - a body landed: display mesh, edges as
+  drawn, vertices, names, yellow notes
+- `KernelRefusal`, `RefusalReason`, `RefusalReason::key` - every refusal of the kernel, typed, said through `Said`
+- `FilletEdgeIssue`, `EdgeTakes`, `EdgeScope`, `ShellStage`, `PushStage`, `HelixStage`, `PathFault`, `RecogniseStage` -
+  what a refusal carries: which edge of a fillet refused and what it takes, the step that failed
+
+Questions:
+- `KernelSession::ask`, `Question`, `Answer` - every question about held bodies answered on copies, the answer named
+  after the question
+- `PlacedBody`, `Clash`, `Overlap`, `EdgeInfo`, `Junction`, `FaceInfo`, `SurfaceKind`, `FaceAxis`, `SolidInfo`,
+  `BodyKind`, `Validity`, `BoxReading`, `BodyMarks`, `MadeFaces` - what the questions ask and the answers hold
+- `KernelSession::mesh`, `KernelSession::quality`, `GeomQuality::deflection`, `GeomQuality::angle`, `GeomQuality::step`,
+  `MeshStep` - a held body tessellated, by THE tessellation rule of the program
+
+Names:
+- `FaceName`, `FaceName::whole`, `FaceRole`, `NameSource`, `CutOff`, `Side`, `EdgeName`, `FacePair`, `EndFaces`,
+  `VertexName`, `VertexEnd` - topological names as values
+- `VertexName::of`, `VertexName::of_meetings`, `VertexName::at_end`, `VertexName::on`, `VertexName::end` - the name of a
+  vertex: by the edges meeting there, or by the one edge that ends there alone and which end of it; the same place on
+  other edges
+- `NameId::of_face`, `NameId::of_edge`, `NameId::of_vertex` - the id of a name: a hash fixed across machines and
+  releases
+- `NamedAfter`, `NewName`, `Absorbed` - the naming facts of a landing, returned as values
+- `NameLookup`, `NameBook`, `NoNames` - the read-only view of the document's name table the kernel names by
+
+Exchange:
+- `KernelSession::read`, `ExchangeSource`, `ExactFormat`, `ExactTree`, `ReadSolid`, `ReadFaceColour`, `ReadFaceName` - a
+  STEP or IGES file read into its tree, nothing landed
+- `KernelSession::write`, `ExportTree`, `ExportNode`, `WriteFaceColour`, `LengthUnit` - held bodies written as the bytes
+  of a file
+- `ExchangeError` - why an exchange did not happen
+
+Keys, amounts, cancellation:
+- `BodyKey`, `NodeKey`, `EntityKey`, `PartKey` - the opaque keys the port receives (`from_bits`, `bits`)
+- `PieceCount`, `SolidIndex`, `Volume` - counts and amounts besides lengths and angles
+- `Stop`, `NeverStop` - the cancellation every long kernel call listens to
+- `DiagnosticSink`, `Diagnostics`, `Diagnostic` - where the developer detail of a refusal goes
+
+## Must not
+- hold a kernel, a binding or any FFI: the one implementation is `qymcad-occt`, which only the app and the harness may
+  depend on (other crates take it in their checks only)
+- write text for the person: every refusal, note and exchange error says itself through `Said` with catalogue keys
+- depend on egui, eframe, wgpu, `qymcad-words` or a crate of a higher layer
+- write the document's name table

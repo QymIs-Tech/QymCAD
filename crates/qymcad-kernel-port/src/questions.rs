@@ -1,0 +1,297 @@
+//! Every question the kernel answers about held bodies, and the answer of each, named per question. The one job owned
+//! here is "ask the kernel without building": every question is answered on copies, so asking moves nothing. Whether
+//! a work will build is not a question: a tool tries the work itself (`KernelSession::trial`, the door with its heal
+//! and its judge), the one answer to it.
+
+use qymcad_math::{AxisLine, Box3, Length, Placement, Point3, Unit3};
+use qymcad_mesh::{Built, MeshEdge};
+
+use crate::{BodyKey, FaceOn, NameId, PartKey, Volume};
+
+/// A body placed for a clash question: which body, the part it belongs to, and where it stands.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlacedBody {
+    /// The body.
+    pub body: BodyKey,
+    /// Its part: bodies of one part are not asked about each other.
+    pub part: PartKey,
+    /// Where it stands in the assembly.
+    pub place: Placement,
+}
+
+/// A question about held bodies.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Question {
+    /// Which bodies of different parts go into each other.
+    Clashes {
+        /// The bodies placed.
+        bodies: Vec<PlacedBody>,
+    },
+    /// The axis of a round face (cylinder, cone, sphere centre line, torus).
+    FaceAxis {
+        /// The face.
+        face: FaceOn,
+    },
+    /// The edges of a body with their geometry.
+    Edges {
+        /// The body.
+        body: BodyKey,
+    },
+    /// The edges bounding a face.
+    FaceEdges {
+        /// The face.
+        face: FaceOn,
+    },
+    /// Whether a body is a sound solid.
+    Validity {
+        /// The body.
+        body: BodyKey,
+    },
+    /// The exact volume of a body.
+    Volume {
+        /// The body.
+        body: BodyKey,
+    },
+    /// The solids a body is made of.
+    Solids {
+        /// The body.
+        body: BodyKey,
+    },
+    /// How many solids a body is made of: the count alone, without the volume and the centre of each that
+    /// [`Question::Solids`] measures (measured: 89 % of a rebuild of 12 nodes that only asked the count, 5.2 s).
+    SolidCount {
+        /// The body.
+        body: BodyKey,
+    },
+    /// The faces of a body: kind of surface and place.
+    Faces {
+        /// The body.
+        body: BodyKey,
+    },
+    /// Whether a body is a solid or a sheet.
+    Kind {
+        /// The body.
+        body: BodyKey,
+    },
+    /// The box around a body, read the way asked.
+    Bounds {
+        /// The body.
+        body: BodyKey,
+        /// How the box is read.
+        reading: BoxReading,
+    },
+    /// Whether the result of a blend stands within the body it blends: the check every blend passes before it lands,
+    /// refused [`crate::RefusalReason::BlendPastBody`] with the distance where it stands further past.
+    BlendKept {
+        /// The body blended.
+        source: BodyKey,
+        /// The result asked about.
+        made: BodyKey,
+        /// The size of the blend: how far a sound result may stand past the body.
+        reach: Length,
+    },
+    /// What a body holds of what was learnt of it: the check of a sound solid, and the faces the operation that made
+    /// it made or trimmed.
+    Marks {
+        /// The body.
+        body: BodyKey,
+    },
+    /// The triangles of a body to write into a mesh file, at a deflection the export chooses.
+    ExportMesh {
+        /// The body.
+        body: BodyKey,
+        /// The largest distance between a face and its triangles.
+        deflection: Length,
+    },
+}
+
+/// How the box of a body is read ([`Question::Bounds`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BoxReading {
+    /// The exact box of the geometry.
+    Exact,
+    /// The box of the poles of every curve and surface: round the geometry by millimetres, the first box the check
+    /// of a blend reads.
+    Poles,
+    /// The exact box of the faces the operation that made the body made or trimmed alone: the faces it kept stand
+    /// where they stood. A body that holds no such faces is boxed whole.
+    MadeFaces,
+}
+
+/// Whether a body knows the faces the operation that made it made or trimmed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MadeFaces {
+    /// They are known of it.
+    Known,
+    /// They are not: the body was reshaped after the operation, or came from no operation.
+    Unknown,
+}
+
+/// What a body holds of what was learnt of it ([`Question::Marks`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BodyMarks {
+    /// The check of a sound solid once made; `None` while it was never made.
+    pub checked: Option<Validity>,
+    /// Whether the faces the operation that made it made or trimmed are known of it.
+    pub made_faces: MadeFaces,
+}
+
+/// How much two bodies go into each other.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Overlap {
+    /// They share this volume, more than 1e-3 mm^3.
+    Volume {
+        /// The shared volume.
+        volume: Volume,
+    },
+    /// The kernel could not measure it: "could not measure" is not "clear of each other", so the pair is told.
+    Unmeasured,
+}
+
+/// Two bodies of different parts that go into each other, or could not be measured.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Clash {
+    /// One body.
+    pub first: BodyKey,
+    /// The other.
+    pub second: BodyKey,
+    /// How much.
+    pub overlap: Overlap,
+}
+
+/// The axis of a face.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum FaceAxis {
+    /// The face is round about this axis.
+    Axis {
+        /// The axis.
+        axis: AxisLine,
+    },
+    /// The face has no axis (a plane, a free surface).
+    NotRound,
+}
+
+/// Whether the faces on the two sides of an edge meet smoothly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Junction {
+    /// Their normals differ by more than 1.5 deg: a blend can round it.
+    Sharp,
+    /// Their normals agree within 1.5 deg along the edge: the tangent junction of a blend, nothing to round.
+    Smooth,
+    /// One face lies on both sides: the seam where a closed surface (a cylinder, a sphere) meets itself. It is no
+    /// corner of the body: it is not drawn as an edge and a pick takes no corner on it.
+    Seam,
+}
+
+/// An edge of a body with all the kernel knows of it, in f64 throughout. Its middle has one definition, the point at
+/// half its length ([`MeshEdge::middle`]), which picking anchors and naming order both use.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EdgeInfo {
+    /// The edge as the display mesh carries it: name, ends, middle, tangent, circle, the normal of a face beside it.
+    pub edge: MeshEdge<NameId>,
+    /// The name of the vertex at its start; `None` for a closed edge (a whole circle) whose one vertex is unnamed.
+    pub start_vertex: Option<NameId>,
+    /// The name of the vertex at its end.
+    pub end_vertex: Option<NameId>,
+    /// Whether its faces meet smoothly.
+    pub junction: Junction,
+    /// The curve laid as points: 24 on an analytic curve, 8 per span of a B-spline.
+    pub polyline: Vec<Point3>,
+}
+
+/// Whether a body is sound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Validity {
+    /// A sound shape.
+    Sound,
+    /// A broken one.
+    Broken,
+}
+
+/// One solid of a body.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SolidInfo {
+    /// Its centre of mass.
+    pub centre: Point3,
+    /// Its volume.
+    pub volume: Volume,
+}
+
+/// The kind of surface a face lies on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SurfaceKind {
+    /// A plane.
+    Plane,
+    /// A cylinder.
+    Cylinder,
+    /// A cone.
+    Cone,
+    /// A sphere.
+    Sphere,
+    /// A torus.
+    Torus,
+    /// Any other surface (B-spline, swept, offset).
+    Free,
+}
+
+/// One face of a body.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FaceInfo {
+    /// Its name.
+    pub name: NameId,
+    /// The kind of its surface.
+    pub kind: SurfaceKind,
+    /// The point of its surface at the middle of its parametric bounds.
+    pub at: Point3,
+    /// The normal there.
+    pub normal: Unit3,
+    /// The normal of its surface at the middle of the surface's own parameter bounds, the face's trimming not read (an
+    /// unbounded direction has its middle at 0): the normal the card of a face writes. For a flat face it is `normal`;
+    /// for a curved one it is not (a quarter round of a fillet points elsewhere). `None` when the surface gives no
+    /// normal there.
+    pub surface_normal: Option<Unit3>,
+    /// The axis of a round face (a cylinder, a cone), read with the face.
+    pub axis: FaceAxis,
+}
+
+/// What a body is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BodyKind {
+    /// A solid: it has a volume, it is exported to manufacturing, it counts as the one body of a part.
+    Solid,
+    /// A sheet: a surface with no volume.
+    Sheet,
+}
+
+/// The answer of each question, in the variant of its name.
+#[derive(Clone, Debug)]
+pub enum Answer {
+    /// [`Question::Clashes`].
+    Clashes(Vec<Clash>),
+    /// [`Question::FaceAxis`].
+    FaceAxis(FaceAxis),
+    /// [`Question::Edges`].
+    Edges(Vec<EdgeInfo>),
+    /// [`Question::FaceEdges`].
+    FaceEdges(Vec<NameId>),
+    /// [`Question::Validity`].
+    Validity(Validity),
+    /// [`Question::Volume`].
+    Volume(Volume),
+    /// [`Question::Solids`].
+    Solids(Vec<SolidInfo>),
+    /// [`Question::SolidCount`].
+    SolidCount(u32),
+    /// [`Question::Faces`].
+    Faces(Vec<FaceInfo>),
+    /// [`Question::Kind`].
+    Kind(BodyKind),
+    /// [`Question::Bounds`].
+    Bounds(Box3),
+    /// [`Question::BlendKept`]: the result stands within the body.
+    BlendKept,
+    /// [`Question::Marks`].
+    Marks(BodyMarks),
+    /// [`Question::ExportMesh`].
+    ExportMesh(Built<NameId>),
+}

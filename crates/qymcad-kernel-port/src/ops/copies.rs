@@ -1,0 +1,150 @@
+//! The ask records of the operations that copy, place, split, combine or bring in whole bodies: split, pattern,
+//! mirror, move, boolean, take one solid, a mesh made solid, a mesh recognised, an imported shape landed.
+
+use std::sync::Arc;
+
+use qymcad_math::{Angle, Length, Placement, Plane, Relative};
+use qymcad_mesh::Mesh;
+
+use crate::{BodyKey, Joining, ShapeBytes, SolidIndex};
+
+/// A split of the source body by a plane into pieces, kept as one body of several solids ordered along the plane's
+/// normal, back to front; each piece becomes a body of its own by [`crate::Work::TakeSolid`]. The order along the
+/// normal, not the kernel's, keeps a piece on its body when the plane moves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SplitAsk {
+    /// The cutting plane.
+    pub plane: Plane,
+}
+
+/// A pattern: copies of the source body placed by each placement and united by one fuse. The first placement is the
+/// source in its own place and keeps its names; every other copy is named as an instance of the node before the
+/// union, after which the copies could not be told apart.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PatternAsk {
+    /// The placements, the identity first, two or more in all.
+    pub copies: Vec<Placement>,
+}
+
+/// A pattern of features: what each feature did to its body - the material it added and the material it took away,
+/// found as the difference of the body after it and before it - repeated at every placement on the source body, the
+/// first, in place, changing nothing of a source that still holds the feature. The copies of each difference are named
+/// as instances of the node, as the copies of a pattern of a body are; each copy is laid in turn as the features would
+/// lay it there - for each feature in order, its addition united, then its removal cut.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FeaturePatternAsk {
+    /// The features, each by the bodies before and after it.
+    pub features: Vec<FeatureCopy>,
+    /// The placements, the identity first, two or more in all.
+    pub copies: Vec<Placement>,
+}
+
+/// One feature of a pattern of features: the body it read and the body it made, both held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FeatureCopy {
+    /// The body before the feature; `None` for a feature that read no body - all it made is an addition.
+    pub before: Option<BodyKey>,
+    /// The body the feature made.
+    pub after: BodyKey,
+}
+
+/// What a mirror keeps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MirrorKeeps {
+    /// The image alone.
+    Image,
+    /// The image united with the body it reflects.
+    Both,
+}
+
+impl MirrorKeeps {
+    /// The names the image takes: those of its source where it replaces it, the second instance's where it stands
+    /// beside it, so no face of the image wears the name of the face it reflects.
+    #[must_use]
+    pub fn image_names(self) -> crate::ImageNames {
+        match self {
+            MirrorKeeps::Image => crate::ImageNames::Source,
+            MirrorKeeps::Both => crate::ImageNames::Instance,
+        }
+    }
+}
+
+/// A mirror of the source body about a plane (a base plane, a datum or a face).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MirrorAsk {
+    /// The mirror plane.
+    pub plane: Plane,
+    /// What is kept.
+    pub keeps: MirrorKeeps,
+}
+
+/// A rigid move of the source body.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MoveAsk {
+    /// The move.
+    pub by: Placement,
+}
+
+/// A boolean of the source body with a held tool body.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BooleanAsk {
+    /// The tool.
+    pub tool: BodyKey,
+    /// How the tool meets the source.
+    pub joining: Joining,
+}
+
+/// One solid of a body of several, as a body of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TakeSolidAsk {
+    /// Which solid.
+    pub solid: SolidIndex,
+    /// What the pieces of a face in it are named.
+    pub pieces: PiecesTaken,
+}
+
+/// WHAT THE PIECE OF A FACE IN A SOLID TAKEN IS NAMED.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PiecesTaken {
+    /// As it was named in the body it is taken from: the pieces of a cut that went right through a body.
+    AsCarried,
+    /// After the face it was cut from where no other piece of that face, nor the face itself, is in the solid: a half
+    /// of a body split by a plane is a body of its own, and the released program named each half alone, the piece of a
+    /// wall in it under the name of the wall.
+    Whole,
+}
+
+/// A mesh made into a body of its flat faces, sewn: a solid where the mesh closes, a sheet where it does not. The
+/// mesh's own triangulation is kept as the display mesh of its planar faces.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MeshAsk {
+    /// The mesh.
+    pub mesh: Arc<Mesh>,
+}
+
+/// A mesh recognised into a body of exact surfaces (planes, cylinders, cones, spheres, tori, helical and free
+/// walls). The recognition asks [`crate::Stop`] at least once per region.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RecogniseAsk {
+    /// The mesh.
+    pub mesh: Arc<Mesh>,
+    /// The share of the mesh size a corner may lie from its surface; 1.0 is the recogniser's own measure.
+    pub tolerance: Relative,
+    /// The angle across an edge above which two regions are not one surface.
+    pub sharp: Angle,
+    /// The distance a corner may lie off its surface at least: what the mesh was made lighter within, zero if it
+    /// was not.
+    pub within: Length,
+}
+
+/// A solid read from an exchange file, landed through the door: cleaned and checked on a copy; when the door refuses
+/// the copy, the body lands as it came and the landing says so ([`crate::LandingNote::KeptAsItCame`]). The file is
+/// all there is of such a body, so a refusal must not take it away.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ImportAsk {
+    /// The solid as [`crate::KernelSession::read`] gave it.
+    pub shape: ShapeBytes,
+    /// The factor it is brought in at; 1.0 keeps the file's millimetres. Faces are named by where they lie in the
+    /// frame of the file, so a rescale renames nothing.
+    pub scale: Relative,
+}

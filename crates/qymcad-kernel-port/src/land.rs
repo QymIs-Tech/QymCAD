@@ -1,0 +1,148 @@
+//! What a build gives back: the landed body with its display mesh, its naming facts and its yellow notes, all by
+//! value. The one job owned here is "say what landed and how": a note is part of the answer of the build that made
+//! it, never a side map to drain later, so a stale note of an earlier build cannot be read as this one's.
+
+use qymcad_math::{Point3, Relative};
+use qymcad_mesh::Built;
+use qymcad_phrase::{Arg, Measure, Phrase, Precision, Said, Tone, key};
+
+use crate::{BodyKey, Junction, NameId, NamedAfter, ReadFaceName, RefusalReason};
+
+/// A body built and landed in the session.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Landed {
+    /// The body it landed as.
+    pub body: BodyKey,
+    /// Its display mesh, faces and edges, each under its name; tessellated by the one rule of
+    /// [`crate::GeomQuality::step`].
+    pub built: Built<NameId>,
+    /// The names absorbed and the names given that the document interns.
+    pub names: NamedAfter,
+    /// What the person is told in yellow beside the node.
+    pub notes: Vec<LandingNote>,
+    /// For [`crate::Work::LandImport`]: the name every face of the read solid landed as, by its place among the faces
+    /// as read, so the colours the file gives faces by place follow them by name. Empty for every other work, whose
+    /// faces have no place in a file.
+    pub read_faces: Vec<ReadFaceName>,
+    /// Every named edge as it is drawn, in the order of [`Built::edges`]: the display mesh carries an edge as its ends,
+    /// middle and circle only, which lays a long curved edge as two chords; this carries its curve.
+    pub lines: Vec<EdgeLine>,
+    /// Every vertex where a named edge ends, under the name the kernel gives a vertex ([`crate::VertexName::of_meetings`]
+    /// of the edges meeting there), so every reader of the body takes the kernel's vertices and none lays the ends of
+    /// the edges out again.
+    pub vertices: Vec<BodyVertex>,
+}
+
+/// An edge of a body as it is drawn: its name, its curve laid as points in the frame of the body (24 on an analytic
+/// curve, 8 per span of a B-spline, the kernel's own sampling) and how the faces beside it meet, so a seam is not
+/// drawn and a smooth junction is drawn as the tangent line it is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EdgeLine {
+    /// The name of the edge.
+    pub name: NameId,
+    /// Its curve as points, in order along it.
+    pub points: Vec<Point3>,
+    /// How its faces meet.
+    pub junction: Junction,
+}
+
+/// A vertex of a body as the kernel lists it: its name, where it stands in the frame of the body, and the named edges
+/// that end there. A vertex no named edge ends at (the apex of a cone with no edge drawn there) is not listed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BodyVertex {
+    /// Its name: [`NameId::of_vertex`] of [`crate::VertexName::of_meetings`] the edges meeting here.
+    pub name: NameId,
+    /// Where it stands, in the frame of the body.
+    pub at: Point3,
+    /// The named edges that end here, each once.
+    pub edges: Vec<MeetingEdge>,
+}
+
+/// A named edge that ends at a vertex and how many of its ends stand there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MeetingEdge {
+    /// The name of the edge.
+    pub edge: NameId,
+    /// Which of its ends stand at the vertex.
+    pub ends: EdgeEnds,
+}
+
+/// Which ends of an edge stand at one vertex.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum EdgeEnds {
+    /// Its start: the edge runs on from here to another vertex.
+    Start,
+    /// Its finish: the edge runs here from another vertex.
+    Finish,
+    /// Both ends: the edge closes on itself here (a whole circle), the vertex is its seam.
+    Both,
+}
+
+/// A build carried out, but not wholly as asked.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LandingNote {
+    /// Refused exactly at its size and no exact construction of the limiting case known, the body was built a hair
+    /// short of it: a fillet of R5 on a 10 mm cube took at 1 - 2e-8, a chamfer leg needed 1 - 1e-5.
+    SteppedBack {
+        /// The share of the size it was built short by.
+        by: Relative,
+    },
+    /// A blend that could not take some edges built the rest.
+    EdgesDropped {
+        /// How many edges were asked.
+        asked: u32,
+        /// The edges left out.
+        dropped: Vec<NameId>,
+    },
+    /// An imported body the door could not clean landed as it came from the file.
+    KeptAsItCame {
+        /// Why the door refused the cleaned copy.
+        why: RefusalReason,
+    },
+}
+
+/// The most parts a step back is said in: one part in 10^12 lies far past the finest step the kernel takes (2e-8 of a
+/// fillet of R5 on a 10 mm cube, 1e-5 of a chamfer leg), and a share of zero, which is no step, is not said as an
+/// endless number.
+const MOST_PARTS: f64 = 1e12;
+
+/// A step back said as "one part in N": the steps the kernel takes (2e-8 to 1e-5 of the size) are far under the
+/// thousandth a number is shown to, so the share itself would read 0.000; its inverse, a whole number from 100 000 to
+/// 50 000 000 on those steps, never reads 0 (at least 1, at most [`MOST_PARTS`]).
+fn parts_in(by: Relative) -> f64 {
+    let parts = (1.0 / by.share).round();
+    if parts.is_finite() { parts.clamp(1.0, MOST_PARTS) } else { MOST_PARTS }
+}
+
+impl Said for LandingNote {
+    fn phrase(&self) -> Phrase {
+        match self {
+            LandingNote::SteppedBack { by } => Phrase::new(key!("kernel-note-stepped-back"))
+                .with("parts", Arg::Number(Measure { value: parts_in(*by), precision: Precision::Whole })),
+            LandingNote::EdgesDropped { asked, dropped } => Phrase::new(key!("kernel-note-edges-dropped"))
+                .with("asked", Arg::count(*asked))
+                .with("dropped", Arg::count(dropped.len())),
+            LandingNote::KeptAsItCame { why } => {
+                Phrase::new(key!("kernel-note-kept-as-it-came")).with("why", Arg::Phrase(Box::new(why.phrase())))
+            }
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            LandingNote::SteppedBack { .. } | LandingNote::EdgesDropped { .. } | LandingNote::KeptAsItCame { .. } => {
+                Tone::Warning
+            }
+        }
+    }
+}
+
+/// What a trial of an operation gives: the body it would land and the notes it would carry, nothing landed. A tool's
+/// preview draws the mesh; a field asks only whether the trial refused.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TrialOutcome {
+    /// The display mesh of the body it would land.
+    pub built: Built<NameId>,
+    /// The notes it would carry.
+    pub notes: Vec<LandingNote>,
+}

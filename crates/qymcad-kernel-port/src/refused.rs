@@ -1,0 +1,508 @@
+//! Every refusal the kernel can give, typed, with the operation it was given for. The one job owned here is "say why
+//! the kernel did not build": a reason carries numbers and names, never text, and [`qymcad_phrase::Said`] (in
+//! `said.rs`) gives each reason a catalogue key and a tone with an exhaustive match. What the kernel itself said (the
+//! message of an exception, the step inside an algorithm) is developer detail for [`crate::DiagnosticSink`], never a
+//! part of a reason.
+//!
+//! Reasons that a typed request cannot reach are absent on purpose: a plane without a normal, a loft whose sections
+//! and placements differ in count, a face copy with fewer names than faces, a null body. The types of the ask records
+//! make those requests impossible.
+
+mod said;
+
+use qymcad_math::{Angle, Length};
+
+use crate::{NameId, OpKind, PieceCount, SolidIndex, Volume};
+
+/// A refusal of the kernel: what it was doing and why it did not.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KernelRefusal {
+    /// The operation.
+    pub op: OpKind,
+    /// Why.
+    pub reason: RefusalReason,
+}
+
+/// A held body an operation reads, as a refusal names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum InputBody {
+    /// The body the operation works on.
+    Source,
+    /// The tool of a boolean or a trim.
+    Tool,
+    /// The sheet that replaces faces.
+    Surface,
+    /// A sheet to stitch.
+    Sheet,
+    /// The body a plate joins.
+    Join,
+    /// The body whose edges a sweep runs along.
+    PathBody,
+    /// A body a question asks about.
+    Asked,
+}
+
+/// A size of an operation, as a refusal names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SizeName {
+    /// A radius of a fillet or a primitive.
+    Radius,
+    /// A leg of a chamfer.
+    Leg,
+    /// A distance (a push, an offset, a prism span).
+    Distance,
+    /// A thickness of a shell or a plate.
+    Thickness,
+    /// The lead of a helix.
+    Lead,
+    /// A length along an axis.
+    Length,
+    /// The radius of the surface a helix is swept on.
+    SurfaceRadius,
+    /// A depth.
+    Depth,
+    /// A diameter.
+    Diameter,
+    /// A height.
+    Height,
+    /// An angle.
+    Angle,
+    /// A count of starts.
+    Starts,
+}
+
+/// What an operation needs named and was given none of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Named {
+    /// Edges to blend.
+    Edges,
+    /// Faces to open, tilt, push, remove, copy or offset.
+    Faces,
+    /// Edges of a sweep path.
+    PathEdges,
+    /// Edges bounding a patch.
+    BoundaryEdges,
+    /// Sites of holes.
+    Sites,
+    /// Sheets to stitch.
+    Sheets,
+    /// Placements of a pattern beyond the first.
+    Copies,
+}
+
+/// How much of a blend the kernel could not build.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum EdgeScope {
+    /// Every edge of the body.
+    EveryEdge,
+    /// The edges asked.
+    TheseEdges,
+}
+
+/// What one edge of a fillet does accept, tried alone at a half, a quarter and a tenth of the radius asked.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum EdgeTakes {
+    /// It takes this radius.
+    UpTo {
+        /// The largest radius tried that it takes.
+        radius: Length,
+    },
+    /// It takes none: its ends run into the tangent junction of an earlier fillet, a limit of the kernel.
+    Nothing,
+}
+
+/// One edge a fillet refused at its radius, with what it does take.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FilletEdgeIssue {
+    /// The edge.
+    pub edge: NameId,
+    /// What it takes.
+    pub takes: EdgeTakes,
+}
+
+/// The step of a shell that did not come out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ShellStage {
+    /// The faces could not be offset into a wall.
+    Offset,
+    /// A face to open could not be cut through the wall.
+    Opening,
+    /// The wall could not be cut out of the body, or the result hollowed nothing.
+    Wall,
+    /// The two halves of a centred wall did not join.
+    Halves,
+}
+
+/// The step of a push of a face that did not come out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PushStage {
+    /// The tool that moves the face could not be made from it.
+    Tool,
+    /// The offset of a curved face did not close into a body.
+    Offset,
+    /// The body came back empty after the face moved.
+    Result,
+}
+
+/// The step of a helix that did not come out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum HelixStage {
+    /// The profile did not stay a loop at the start of the helix.
+    Profile,
+    /// A rail of the helical surface could not be built.
+    Rail,
+    /// Two neighbouring rails did not span a face.
+    Face,
+    /// An end cap did not close.
+    Cap,
+    /// The faces did not sew into a shell.
+    Sew,
+    /// The profile could not be run along the helix.
+    Pipe,
+}
+
+/// What is wrong with the path of a sweep.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PathFault {
+    /// Its curves do not join end to end into one wire.
+    NotJoined,
+    /// It has no direction at its start: the first piece is of zero length.
+    NoStartDirection,
+    /// It is too short to lay out as a path.
+    TooShort,
+}
+
+/// The step of a mesh recognition that did not come out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RecogniseStage {
+    /// The mesh did not split into surfaces.
+    Regions,
+    /// No face could be built on the loops found.
+    Faces,
+    /// The faces did not sew into a body.
+    Sew,
+}
+
+/// Why the kernel did not build, answer or tessellate.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RefusalReason {
+    /// The work reads a body and none was given (a cut with no body to cut).
+    NeedsSourceBody,
+    /// The work makes a body from nothing and a source was given; the request is malformed.
+    SourceUnused,
+    /// A body the operation reads is not held by the session (its node did not build).
+    BodyNotHeld {
+        /// Which input.
+        input: InputBody,
+    },
+    /// The work needs a solid and the body is a sheet.
+    NeedsSolid,
+    /// A size is zero or below.
+    NotAboveZero {
+        /// Which size.
+        size: SizeName,
+    },
+    /// Nothing was named for the work to act on.
+    NothingNamed {
+        /// What.
+        what: Named,
+    },
+    /// None of the edges named is on the body: the names were made by a node above that was edited.
+    EdgesNotFound {
+        /// The edges named that are not on the body.
+        lost: Vec<NameId>,
+        /// How many named edges the body has of its own, to tell a stale name from a body with no names.
+        held: u32,
+    },
+    /// None of the faces named is on the body.
+    FacesNotFound {
+        /// The faces named that are not on the body.
+        lost: Vec<NameId>,
+        /// How many named faces the body has of its own.
+        held: u32,
+    },
+    /// Edges named as a sweep path are not on the body.
+    PathEdgesLost {
+        /// The edges lost.
+        lost: Vec<NameId>,
+    },
+    /// The edges of a sweep path branch or stand apart: they do not join into one chain.
+    PathEdgesApart,
+    /// Every edge named is a smooth junction of an earlier blend: there is nothing to round.
+    AllEdgesSmooth,
+    /// The body has no edges at all.
+    BodyHasNoEdges,
+    /// A fillet did not take on some edges at its radius; what each does take is told.
+    FilletRadiusTooBig {
+        /// The radius asked.
+        radius: Length,
+        /// The edges that refused it.
+        issues: Vec<FilletEdgeIssue>,
+        /// How many smooth junctions were passed over.
+        smooth_skipped: u32,
+    },
+    /// Each edge takes the radius alone and not together: neighbouring fillets cross.
+    FilletEdgesOneByOne {
+        /// The radius asked.
+        radius: Length,
+    },
+    /// A chamfer leg is larger than a face beside the edge holds.
+    ChamferTooBig {
+        /// The leg asked.
+        leg: Length,
+    },
+    /// An asymmetric chamfer was asked of every edge, where its reference face is not defined.
+    ChamferNeedsEdges,
+    /// The kernel could not blend at this size.
+    BlendNotBuilt {
+        /// How much of it.
+        scope: EdgeScope,
+    },
+    /// An edge lies along the seam of a round face and the seam could not be moved off it.
+    BlendSeamStuck,
+    /// The kernel gave a blended body standing past the body it blends.
+    BlendPastBody {
+        /// How far past.
+        beyond: Length,
+    },
+    /// The kernel gave a blended body of an impossible volume.
+    BlendVolumeWrong {
+        /// The volume before.
+        before: Volume,
+        /// The volume given.
+        after: Volume,
+    },
+    /// A shell wall at least as thick as the smallest rounding of the body eats the rounding whole.
+    ShellThicknessOverRound {
+        /// The thickness asked.
+        thickness: Length,
+        /// The smallest rounding radius of the body.
+        round: Length,
+    },
+    /// A body of several shells is not shelled whole.
+    ShellOfMultiShellBody {
+        /// How many shells.
+        shells: u32,
+    },
+    /// A shell did not come out here.
+    ShellNotBuilt {
+        /// The step.
+        stage: ShellStage,
+    },
+    /// The face could not be made a plate of this thickness.
+    ThickenNotBuilt,
+    /// The plate did not join the body.
+    PlateNotJoined,
+    /// The faces could not be tilted at this angle.
+    DraftFailed {
+        /// The angle asked.
+        angle: Angle,
+    },
+    /// One of the faces cannot be tilted at this angle from this neutral plane.
+    DraftFaceCannotTilt {
+        /// The angle asked.
+        angle: Angle,
+    },
+    /// A curved face moves only between flat neighbours.
+    PushCurvedFace,
+    /// A push did not come out.
+    PushNotBuilt {
+        /// The step.
+        stage: PushStage,
+    },
+    /// The body could not be closed after removing the faces.
+    RemoveFacesNotClosed,
+    /// The body came back with as many faces as before: nothing was removed.
+    RemovedNoFace,
+    /// The plane does not cross a face of the body.
+    PlaneCrossesNoFace,
+    /// The body fell into another number of pieces than asked.
+    SplitPieceCount {
+        /// The pieces asked.
+        asked: PieceCount,
+        /// The pieces it fell into.
+        got: PieceCount,
+    },
+    /// The body has no solid at that place.
+    SolidMissing {
+        /// The place asked.
+        solid: SolidIndex,
+        /// How many solids it has.
+        solids: PieceCount,
+    },
+    /// The tool does not divide the body: there is nothing to trim away.
+    TrimDividesNothing,
+    /// No piece lies on the side asked to be kept.
+    TrimKeepsNothing,
+    /// A hollow body mirrored about one of its own faces and kept with its image leaves extra shells no repair
+    /// resolves.
+    MirrorOfHollowBody,
+    /// A round face moved to or past its axis.
+    OffsetPastRadius {
+        /// The radius of the face.
+        radius: Length,
+    },
+    /// The sheet does not close the opening it replaces.
+    SurfaceDoesNotClose {
+        /// The edges it leaves free.
+        free: u32,
+    },
+    /// The sheets do not touch: no edge was joined.
+    StitchNothingJoined,
+    /// Too few of the boundary edges are on the body, and one open edge does not bound a patch.
+    PatchBoundaryOpen {
+        /// The edges found on the body.
+        found: u32,
+        /// The edges named.
+        asked: u32,
+    },
+    /// No face could be spanned across these edges.
+    PatchNotBuilt,
+    /// The helical profile reaches past the axis: it is deeper than the radius it is cut into.
+    HelixProfilePastAxis,
+    /// The helix is shorter than one span to build.
+    HelixTooShort,
+    /// A helix did not come out.
+    HelixNotBuilt {
+        /// The step.
+        stage: HelixStage,
+    },
+    /// More starts than the helix builder takes.
+    TooManyStarts {
+        /// The starts asked.
+        starts: u32,
+        /// The most it takes.
+        limit: u32,
+    },
+    /// A counterbore or countersink not wider than its hole has no step to cut.
+    RecessNotWider {
+        /// The recess diameter.
+        recess: Length,
+        /// The hole diameter.
+        hole: Length,
+    },
+    /// The tube of a torus is not thinner than its ring: it passes through itself.
+    TorusThroughItself,
+    /// There is no profile to sweep.
+    NoProfile,
+    /// The profile does not close into a face.
+    ProfileNotClosed,
+    /// The profile wire is of another record layout than the kernel reads.
+    WireVersion {
+        /// The version received.
+        got: u32,
+    },
+    /// The profile crosses the axis it is turned about.
+    ProfileCrossesAxis,
+    /// The axis of a revolve does not lie in the plane of its profile.
+    AxisAcrossProfilePlane,
+    /// A loft needs two sections or more.
+    LoftNeedsTwoSections {
+        /// The sections given.
+        given: u32,
+    },
+    /// A section of a loft does not join into a closed loop.
+    SectionNotClosed {
+        /// Which section, from 1.
+        section: u32,
+        /// Of how many.
+        of: u32,
+    },
+    /// No surface could be run through these sections.
+    LoftNotBuilt,
+    /// The path of a sweep is not a path.
+    PathBroken {
+        /// What is wrong.
+        fault: PathFault,
+    },
+    /// The profile could not be run along the path.
+    SweepNotBuilt,
+    /// The profile stopped being a face when carried to the start of the path.
+    SweepProfileLost,
+    /// The face a prism reaches up to does not lie ahead of its start.
+    FaceNotAhead,
+    /// The operation was to remove material and removed none (a cut beside the body, a hole off its face).
+    NothingRemoved {
+        /// The volume before.
+        before: Volume,
+        /// The volume after.
+        after: Volume,
+    },
+    /// The operation was to add material and added none (a plate grown into the body, a rib that did not unite).
+    NothingAdded {
+        /// The volume before.
+        before: Volume,
+        /// The volume after.
+        after: Volume,
+    },
+    /// The bodies share no volume: they are apart or only touch.
+    NothingInCommon,
+    /// The operation produced nothing.
+    EmptyResult,
+    /// The result is not a sound solid and could not be repaired.
+    BrokenSolid,
+    /// The mesh could not be sewn into a body.
+    MeshNotSewn,
+    /// The mesh could not be recognised into exact surfaces.
+    MeshNotRecognised {
+        /// The step.
+        stage: RecogniseStage,
+    },
+    /// Saved shape bytes are not a shape of the one blob version.
+    ShapeBytesUnreadable,
+    /// The body could not be tessellated.
+    NotTessellated,
+    /// The work was stopped on the way.
+    Stopped,
+    /// The kernel failed inside (an exception, a success with nothing returned); its own words went to the
+    /// diagnostics.
+    KernelFault,
+    /// A hole is wider than the face it is drilled into is across: it would cut the face away instead of boring into
+    /// it. Told before the kernel is asked, from the face as it was last built.
+    HoleWiderThanFace {
+        /// The diameter of the hole.
+        diameter: Length,
+        /// How wide the face is across, its narrower side.
+        face: Length,
+    },
+    /// The outer diameter of an auger is not above the diameter of the shaft it is welded on: the flight has no
+    /// height. Told before the kernel is asked, from the rim of the shaft.
+    AugerOuterNotAboveShaft {
+        /// The outer diameter asked.
+        outer: Length,
+        /// The diameter of the shaft, from its rim.
+        shaft: Length,
+    },
+    /// A thread is not of the size of the face it is cut on: the shaft or the hole is outside the minor and major
+    /// diameters of the thread, so the groove either cuts nothing or is buried under the surface. Told before the
+    /// kernel is asked, from the rim of the face.
+    ThreadNotOfFace {
+        /// The nominal diameter of the thread.
+        nominal: Length,
+        /// The diameter of the face, from its rim.
+        face: Length,
+    },
+    /// An external thread's groove reaches at or past [`qymcad_curve2::thread::DEEPEST_OF_RADIUS`] of the shaft's
+    /// radius: the shaft would be cut nearly through. Told before the kernel is asked.
+    ThreadTooDeep {
+        /// The radial depth of the groove.
+        depth: Length,
+        /// The radius of the shaft, from its rim.
+        radius: Length,
+        /// The nominal diameter of the thread.
+        nominal: Length,
+        /// The pitch that sets the depth.
+        pitch: Length,
+    },
+    /// A thread runs past the end of the cylinder it is cut on. Told before the kernel is asked, from the face the rim
+    /// bounds.
+    ThreadLongerThanFace {
+        /// The length of the thread.
+        length: Length,
+        /// The length of the cylinder along its axis.
+        face: Length,
+    },
+    /// What a feature changed of its body could not be found to repeat it: the kernel saw the body before the feature
+    /// and the body after it as apart, the material the feature added standing inside the body it was added to.
+    FeatureChangeNotFound,
+}

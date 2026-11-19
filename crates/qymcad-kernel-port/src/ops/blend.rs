@@ -1,0 +1,114 @@
+//! The ask records of fillets and chamfers. The size of a blend is the one length the door steps back by when the
+//! kernel refuses it exactly at a limiting case, so every length of a blend is named here and none hides in a code.
+
+use qymcad_math::{Angle, Length, Point3};
+
+use crate::NameId;
+
+/// Which edges a blend rounds or bevels.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EdgeChoice {
+    /// Every sharp edge of the body. Smooth edges (the tangent junctions of earlier blends) are passed over and
+    /// counted.
+    Every,
+    /// The edges named, in the order of the pick. An edge the body does not have is left out and said; when none of
+    /// them is on the body the blend is refused.
+    Named {
+        /// The edges.
+        edges: Vec<NameId>,
+    },
+}
+
+/// A radius given at a vertex of a variable fillet: where the vertex stands and the radius there. An edge takes the
+/// radii of its two ends; a shared vertex has one radius for both neighbours, so a chain meets without a step.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RadiusAt {
+    /// The vertex, matched to the body's vertex within 1e-6 mm (the point comes from a rebuild of the same body).
+    pub at: Point3,
+    /// The radius there, above zero.
+    pub radius: Length,
+}
+
+/// The radius of a fillet.
+#[derive(Clone, Debug, PartialEq)]
+pub enum FilletRadius {
+    /// One radius on every edge.
+    Constant {
+        /// The radius, above zero.
+        radius: Length,
+    },
+    /// A radius at some vertices; an end without one takes `default`.
+    AtVertices {
+        /// The radius at ends not listed.
+        default: Length,
+        /// The radii at vertices.
+        at: Vec<RadiusAt>,
+    },
+}
+
+/// A fillet.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FilletAsk {
+    /// The edges.
+    pub edges: EdgeChoice,
+    /// The radius.
+    pub radius: FilletRadius,
+}
+
+/// The face of an edge the setback of an asymmetric chamfer is measured on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReferenceFace {
+    /// The first face of the edge's pair: the one whose normal stands nearest the Z axis, then the Y axis, then the X
+    /// axis, so the edges of one body lay their first leg alike whatever order the body holds its faces in.
+    FirstSide,
+    /// The other face of the pair.
+    SecondSide,
+    /// The first face of the pair in the walk of the body, as the released program laid the legs: read only from a
+    /// chamfer of a file of schema 2 with no face chosen, so it builds as it was drawn.
+    FirstByWalk,
+    /// The other face of the pair in the walk of the body.
+    SecondByWalk,
+    /// A face picked by hand.
+    Face {
+        /// The face.
+        face: NameId,
+    },
+}
+
+/// The size of a chamfer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ChamferSize {
+    /// One leg on both faces.
+    Equal {
+        /// The leg, above zero.
+        leg: Length,
+    },
+    /// A leg on each face. Needs named edges: asymmetry is not defined for every edge of a body.
+    TwoLegs {
+        /// The leg on the reference face.
+        first: Length,
+        /// The leg on the other face.
+        second: Length,
+        /// The reference face.
+        from: ReferenceFace,
+    },
+    /// A leg on the reference face and the angle of the bevel from it. Needs named edges. The angle does not step
+    /// back with the size; the leg does.
+    LegAndAngle {
+        /// The leg on the reference face.
+        leg: Length,
+        /// The angle from the reference face, strictly between zero and a quarter turn.
+        angle: Angle,
+        /// The reference face.
+        from: ReferenceFace,
+    },
+}
+
+/// A chamfer.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChamferAsk {
+    /// The edges.
+    pub edges: EdgeChoice,
+    /// The size.
+    pub size: ChamferSize,
+}

@@ -1,0 +1,22 @@
+[package]
+name = "qymcad-kernel-port"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE PORT TO THE B-REP KERNEL. Traits and typed records only: the session a document builds its bodies in, every
+# operation the kernel performs as a named record with its intent, every refusal it can give as a typed reason with
+# words, the questions it answers, the naming facts it returns as values, and the exact exchange tree. No OCCT, no
+# FFI: the one implementation (`qymcad-occt`) and the test fake are written against this crate, and nothing above
+# layer 3 sees either of them.
+[dependencies]
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-curve2.workspace = true
+qymcad-mesh.workspace = true
+qymcad-threads.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

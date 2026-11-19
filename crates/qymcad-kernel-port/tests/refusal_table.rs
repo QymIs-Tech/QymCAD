@@ -1,0 +1,393 @@
+//! Every refusal reason, landing note and exchange error is said: its own catalogue key under `kernel-`, a tone that
+//! fits what happened, and its numbers as typed arguments.
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+
+use qymcad_kernel_port::{
+    BodyKey, EdgeScope, EdgeTakes, ExactFormat, ExchangeError, FaceName, FaceRole, FilletEdgeIssue, HelixStage,
+    InputBody, KernelRefusal, LandingNote, NameId, NameSource, Named, NodeKey, OpKind, PathFault, PieceCount,
+    PushStage, RecogniseStage, RefusalReason, ShellStage, SizeName, SolidIndex, Volume,
+};
+use qymcad_math::{Angle, Length, Relative};
+use qymcad_phrase::{Arg, MessageKey, Phrase, Precision, Said, Tone};
+
+/// A face name to fill the lists of a reason.
+fn a_name(index: u32) -> NameId {
+    NameId::of_face(&FaceName::whole(NodeKey::from_bits(7), FaceRole::Blend, NameSource::Index { index }))
+}
+
+/// One sample of every reason.
+fn every_reason() -> Vec<RefusalReason> {
+    vec![
+        RefusalReason::NeedsSourceBody,
+        RefusalReason::SourceUnused,
+        RefusalReason::BodyNotHeld { input: InputBody::Tool },
+        RefusalReason::NeedsSolid,
+        RefusalReason::NotAboveZero { size: SizeName::Radius },
+        RefusalReason::NothingNamed { what: Named::Edges },
+        RefusalReason::EdgesNotFound { lost: vec![a_name(1), a_name(2)], held: 26 },
+        RefusalReason::FacesNotFound { lost: vec![a_name(3)], held: 6 },
+        RefusalReason::PathEdgesLost { lost: vec![a_name(4)] },
+        RefusalReason::PathEdgesApart,
+        RefusalReason::AllEdgesSmooth,
+        RefusalReason::BodyHasNoEdges,
+        RefusalReason::FilletRadiusTooBig {
+            radius: Length::mm(5.0),
+            issues: vec![
+                FilletEdgeIssue { edge: a_name(5), takes: EdgeTakes::UpTo { radius: Length::mm(2.5) } },
+                FilletEdgeIssue { edge: a_name(6), takes: EdgeTakes::UpTo { radius: Length::mm(0.5) } },
+                FilletEdgeIssue { edge: a_name(7), takes: EdgeTakes::Nothing },
+            ],
+            smooth_skipped: 2,
+        },
+        RefusalReason::FilletEdgesOneByOne { radius: Length::mm(3.0) },
+        RefusalReason::ChamferTooBig { leg: Length::mm(4.0) },
+        RefusalReason::ChamferNeedsEdges,
+        RefusalReason::BlendNotBuilt { scope: EdgeScope::TheseEdges },
+        RefusalReason::BlendSeamStuck,
+        RefusalReason::BlendPastBody { beyond: Length::mm(1.5) },
+        RefusalReason::BlendVolumeWrong { before: Volume::mm3(1000.0), after: Volume::mm3(1200.0) },
+        RefusalReason::ShellThicknessOverRound { thickness: Length::mm(3.0), round: Length::mm(2.0) },
+        RefusalReason::ShellOfMultiShellBody { shells: 2 },
+        RefusalReason::ShellNotBuilt { stage: ShellStage::Wall },
+        RefusalReason::ThickenNotBuilt,
+        RefusalReason::PlateNotJoined,
+        RefusalReason::DraftFailed { angle: Angle::degrees(5.0) },
+        RefusalReason::DraftFaceCannotTilt { angle: Angle::degrees(7.0) },
+        RefusalReason::PushCurvedFace,
+        RefusalReason::PushNotBuilt { stage: PushStage::Tool },
+        RefusalReason::RemoveFacesNotClosed,
+        RefusalReason::RemovedNoFace,
+        RefusalReason::PlaneCrossesNoFace,
+        RefusalReason::SplitPieceCount { asked: PieceCount::of(2), got: PieceCount::of(3) },
+        RefusalReason::SolidMissing { solid: SolidIndex { index: 4 }, solids: PieceCount::of(2) },
+        RefusalReason::TrimDividesNothing,
+        RefusalReason::TrimKeepsNothing,
+        RefusalReason::MirrorOfHollowBody,
+        RefusalReason::OffsetPastRadius { radius: Length::mm(10.0) },
+        RefusalReason::SurfaceDoesNotClose { free: 4 },
+        RefusalReason::StitchNothingJoined,
+        RefusalReason::PatchBoundaryOpen { found: 1, asked: 3 },
+        RefusalReason::PatchNotBuilt,
+        RefusalReason::HelixProfilePastAxis,
+        RefusalReason::HelixTooShort,
+        RefusalReason::HelixNotBuilt { stage: HelixStage::Sew },
+        RefusalReason::TooManyStarts { starts: 9, limit: 8 },
+        RefusalReason::RecessNotWider { recess: Length::mm(12.0), hole: Length::mm(14.0) },
+        RefusalReason::TorusThroughItself,
+        RefusalReason::NoProfile,
+        RefusalReason::ProfileNotClosed,
+        RefusalReason::WireVersion { got: 2 },
+        RefusalReason::ProfileCrossesAxis,
+        RefusalReason::AxisAcrossProfilePlane,
+        RefusalReason::LoftNeedsTwoSections { given: 1 },
+        RefusalReason::SectionNotClosed { section: 2, of: 3 },
+        RefusalReason::LoftNotBuilt,
+        RefusalReason::PathBroken { fault: PathFault::NoStartDirection },
+        RefusalReason::SweepNotBuilt,
+        RefusalReason::SweepProfileLost,
+        RefusalReason::FaceNotAhead,
+        RefusalReason::NothingRemoved { before: Volume::mm3(11546.04), after: Volume::mm3(11546.04) },
+        RefusalReason::NothingAdded { before: Volume::mm3(8000.0), after: Volume::mm3(8000.0) },
+        RefusalReason::NothingInCommon,
+        RefusalReason::EmptyResult,
+        RefusalReason::BrokenSolid,
+        RefusalReason::MeshNotSewn,
+        RefusalReason::MeshNotRecognised { stage: RecogniseStage::Faces },
+        RefusalReason::ShapeBytesUnreadable,
+        RefusalReason::NotTessellated,
+        RefusalReason::Stopped,
+        RefusalReason::KernelFault,
+        RefusalReason::HoleWiderThanFace { diameter: Length::mm(14.0), face: Length::mm(10.0) },
+        RefusalReason::AugerOuterNotAboveShaft { outer: Length::mm(8.0), shaft: Length::mm(10.0) },
+        RefusalReason::ThreadNotOfFace { nominal: Length::mm(20.0), face: Length::mm(10.0) },
+        RefusalReason::ThreadTooDeep {
+            depth: Length::mm(4.9),
+            radius: Length::mm(5.0),
+            nominal: Length::mm(10.0),
+            pitch: Length::mm(8.0),
+        },
+        RefusalReason::ThreadLongerThanFace { length: Length::mm(30.0), face: Length::mm(20.0) },
+        RefusalReason::FeatureChangeNotFound,
+    ]
+}
+
+/// The place of a reason in the enum. Exhaustive, so a new reason does not compile here until it has a sample above.
+fn place(reason: &RefusalReason) -> usize {
+    match reason {
+        RefusalReason::NeedsSourceBody => 0,
+        RefusalReason::SourceUnused => 1,
+        RefusalReason::BodyNotHeld { .. } => 2,
+        RefusalReason::NeedsSolid => 3,
+        RefusalReason::NotAboveZero { .. } => 4,
+        RefusalReason::NothingNamed { .. } => 5,
+        RefusalReason::EdgesNotFound { .. } => 6,
+        RefusalReason::FacesNotFound { .. } => 7,
+        RefusalReason::PathEdgesLost { .. } => 8,
+        RefusalReason::PathEdgesApart => 9,
+        RefusalReason::AllEdgesSmooth => 10,
+        RefusalReason::BodyHasNoEdges => 11,
+        RefusalReason::FilletRadiusTooBig { .. } => 12,
+        RefusalReason::FilletEdgesOneByOne { .. } => 13,
+        RefusalReason::ChamferTooBig { .. } => 14,
+        RefusalReason::ChamferNeedsEdges => 15,
+        RefusalReason::BlendNotBuilt { .. } => 16,
+        RefusalReason::BlendSeamStuck => 17,
+        RefusalReason::BlendPastBody { .. } => 18,
+        RefusalReason::BlendVolumeWrong { .. } => 19,
+        RefusalReason::ShellThicknessOverRound { .. } => 20,
+        RefusalReason::ShellOfMultiShellBody { .. } => 21,
+        RefusalReason::ShellNotBuilt { .. } => 22,
+        RefusalReason::ThickenNotBuilt => 23,
+        RefusalReason::PlateNotJoined => 24,
+        RefusalReason::DraftFailed { .. } => 25,
+        RefusalReason::DraftFaceCannotTilt { .. } => 26,
+        RefusalReason::PushCurvedFace => 27,
+        RefusalReason::PushNotBuilt { .. } => 28,
+        RefusalReason::RemoveFacesNotClosed => 29,
+        RefusalReason::RemovedNoFace => 30,
+        RefusalReason::PlaneCrossesNoFace => 31,
+        RefusalReason::SplitPieceCount { .. } => 32,
+        RefusalReason::SolidMissing { .. } => 33,
+        RefusalReason::TrimDividesNothing => 34,
+        RefusalReason::TrimKeepsNothing => 35,
+        RefusalReason::MirrorOfHollowBody => 36,
+        RefusalReason::OffsetPastRadius { .. } => 37,
+        RefusalReason::SurfaceDoesNotClose { .. } => 38,
+        RefusalReason::StitchNothingJoined => 39,
+        RefusalReason::PatchBoundaryOpen { .. } => 40,
+        RefusalReason::PatchNotBuilt => 41,
+        RefusalReason::HelixProfilePastAxis => 42,
+        RefusalReason::HelixTooShort => 43,
+        RefusalReason::HelixNotBuilt { .. } => 44,
+        RefusalReason::TooManyStarts { .. } => 45,
+        RefusalReason::RecessNotWider { .. } => 46,
+        RefusalReason::TorusThroughItself => 47,
+        RefusalReason::NoProfile => 48,
+        RefusalReason::ProfileNotClosed => 49,
+        RefusalReason::WireVersion { .. } => 50,
+        RefusalReason::ProfileCrossesAxis => 51,
+        RefusalReason::AxisAcrossProfilePlane => 52,
+        RefusalReason::LoftNeedsTwoSections { .. } => 53,
+        RefusalReason::SectionNotClosed { .. } => 54,
+        RefusalReason::LoftNotBuilt => 55,
+        RefusalReason::PathBroken { .. } => 56,
+        RefusalReason::SweepNotBuilt => 57,
+        RefusalReason::SweepProfileLost => 58,
+        RefusalReason::FaceNotAhead => 59,
+        RefusalReason::NothingRemoved { .. } => 60,
+        RefusalReason::NothingAdded { .. } => 61,
+        RefusalReason::NothingInCommon => 62,
+        RefusalReason::EmptyResult => 63,
+        RefusalReason::BrokenSolid => 64,
+        RefusalReason::MeshNotSewn => 65,
+        RefusalReason::MeshNotRecognised { .. } => 66,
+        RefusalReason::ShapeBytesUnreadable => 67,
+        RefusalReason::NotTessellated => 68,
+        RefusalReason::Stopped => 69,
+        RefusalReason::KernelFault => 70,
+        RefusalReason::HoleWiderThanFace { .. } => 71,
+        RefusalReason::AugerOuterNotAboveShaft { .. } => 72,
+        RefusalReason::ThreadNotOfFace { .. } => 73,
+        RefusalReason::ThreadTooDeep { .. } => 74,
+        RefusalReason::ThreadLongerThanFace { .. } => 75,
+        RefusalReason::FeatureChangeNotFound => 76,
+    }
+}
+
+/// The text of a built-in key of a phrase; `None` for a plugin's key.
+fn key_text(phrase: &Phrase) -> Option<&'static str> {
+    match &phrase.key {
+        MessageKey::Builtin(key) => Some(key.as_str()),
+        MessageKey::Plugin(_) => None,
+    }
+}
+
+/// The argument of a phrase by its placeholder.
+fn arg<'a>(phrase: &'a Phrase, name: &str) -> Option<&'a Arg> {
+    phrase.args.iter().find(|a| a.name == name).map(|a| &a.value)
+}
+
+/// Whether a key is kebab-case English under the kernel's prefix.
+fn is_kernel_key(text: &str) -> bool {
+    text.starts_with("kernel-")
+        && text.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && !text.ends_with('-')
+        && !text.contains("--")
+}
+
+#[test]
+fn every_refusal_reason_has_a_sample_its_own_key_and_a_tone() {
+    let reasons = every_reason();
+    let places: BTreeSet<usize> = reasons.iter().map(place).collect();
+    assert_eq!(places.len(), reasons.len(), "two samples stand for one reason");
+    assert_eq!(places, (0..reasons.len()).collect(), "a reason has no sample");
+
+    let mut keys = BTreeSet::new();
+    for reason in &reasons {
+        let phrase = reason.phrase();
+        let text = key_text(&phrase).expect("a kernel reason is said from the built-in catalogue");
+        assert_eq!(text, reason.key().as_str(), "the phrase of {reason:?} is not under its own key");
+        assert!(is_kernel_key(text), "{text} is not a kebab-case kernel key");
+        assert!(keys.insert(text), "{text} is said for two reasons");
+        let tone = reason.tone();
+        let faults = [RefusalReason::KernelFault, RefusalReason::BrokenSolid, RefusalReason::SourceUnused];
+        let fits = if *reason == RefusalReason::Stopped {
+            tone == Tone::Info
+        } else if faults.contains(reason) {
+            tone == Tone::Error
+        } else {
+            matches!(tone, Tone::Refusal | Tone::Error)
+        };
+        assert!(fits, "{reason:?} is said in the tone {tone:?}");
+    }
+}
+
+#[test]
+fn a_kernel_refusal_is_its_reason_with_the_operation_named() {
+    for reason in every_reason() {
+        let refusal = KernelRefusal { op: OpKind::Chamfer, reason: reason.clone() };
+        let phrase = refusal.phrase();
+        assert_eq!(
+            key_text(&phrase),
+            Some("kernel-refused-in"),
+            "the refusal of {reason:?} is not said in its operation"
+        );
+        assert_eq!(refusal.tone(), reason.tone(), "the refusal of {reason:?} changed its tone");
+        let Some(Arg::Phrase(op)) = arg(&phrase, "op") else { panic!("the operation of {reason:?} is not a phrase") };
+        assert_eq!(key_text(op), Some("kernel-op-chamfer"), "the refusal of {reason:?} names another operation");
+        let Some(Arg::Phrase(why)) = arg(&phrase, "why") else { panic!("the reason of {reason:?} is not a phrase") };
+        assert_eq!(**why, reason.phrase(), "the refusal of {reason:?} says another reason");
+        let names: Vec<&str> = phrase.args.iter().map(|a| a.name.as_ref()).collect();
+        assert_eq!(names, ["op", "why"], "the refusal of {reason:?} passes other arguments");
+    }
+}
+
+#[test]
+fn numbers_of_a_reason_travel_as_typed_arguments() {
+    let shell = RefusalReason::ShellThicknessOverRound { thickness: Length::mm(3.0), round: Length::mm(2.0) }.phrase();
+    let Some(Arg::Length(thickness)) = arg(&shell, "thickness") else { panic!("the thickness is not a length") };
+    let Some(Arg::Length(round)) = arg(&shell, "round") else { panic!("the rounding is not a length") };
+    assert!((thickness.mm - 3.0).abs() < 1e-12 && (round.mm - 2.0).abs() < 1e-12, "{shell:?}");
+
+    let fillet = every_reason().into_iter().find(|r| place(r) == 12).expect("the fillet sample").phrase();
+    let Some(Arg::Phrase(takes)) = arg(&fillet, "takes") else { panic!("what the edges take is not a phrase") };
+    assert_eq!(key_text(takes), Some("kernel-fillet-takes-up-to"), "{fillet:?}");
+    let Some(Arg::Length(up_to)) = arg(takes, "radius") else { panic!("the radius taken is not a length") };
+    assert!((up_to.mm - 0.5).abs() < 1e-12, "the radius the refused edges take is not the smallest: {fillet:?}");
+    let stuck = RefusalReason::FilletRadiusTooBig {
+        radius: Length::mm(5.0),
+        issues: vec![FilletEdgeIssue { edge: a_name(5), takes: EdgeTakes::Nothing }],
+        smooth_skipped: 0,
+    }
+    .phrase();
+    let Some(Arg::Phrase(none)) = arg(&stuck, "takes") else { panic!("what a stuck edge takes is not a phrase") };
+    assert_eq!(key_text(none), Some("kernel-fillet-takes-nothing"), "{stuck:?}");
+    let Some(Arg::Count(edges)) = arg(&fillet, "edges") else { panic!("the refused edges are not a count") };
+    assert_eq!(*edges, 3, "{fillet:?}");
+
+    let lost = RefusalReason::EdgesNotFound { lost: vec![a_name(1), a_name(2)], held: 26 }.phrase();
+    let Some(Arg::Count(asked)) = arg(&lost, "asked") else { panic!("the edges asked are not a count") };
+    let Some(Arg::Count(held)) = arg(&lost, "held") else { panic!("the edges held are not a count") };
+    assert_eq!(*asked, 2, "{lost:?}");
+    assert_eq!(*held, 26, "{lost:?}");
+
+    let missing = RefusalReason::SolidMissing { solid: SolidIndex { index: 4 }, solids: PieceCount::of(2) }.phrase();
+    let Some(Arg::Count(solid)) = arg(&missing, "solid") else { panic!("the solid asked is not a count") };
+    assert_eq!(*solid, 5, "the solid asked is not told counted from 1: {missing:?}");
+
+    let draft = RefusalReason::DraftFailed { angle: Angle::degrees(5.0) }.phrase();
+    let Some(Arg::Angle(angle)) = arg(&draft, "angle") else { panic!("the draft angle is not an angle") };
+    assert!((*angle - 5.0).abs() < 1e-9, "the draft angle is not told in degrees: {draft:?}");
+
+    let wide = RefusalReason::HoleWiderThanFace { diameter: Length::mm(14.0), face: Length::mm(10.0) }.phrase();
+    let Some(Arg::Length(diameter)) = arg(&wide, "diameter") else { panic!("the hole diameter is not a length") };
+    let Some(Arg::Length(face)) = arg(&wide, "face") else { panic!("the face width is not a length") };
+    assert!((diameter.mm - 14.0).abs() < 1e-12 && (face.mm - 10.0).abs() < 1e-12, "{wide:?}");
+
+    let held = RefusalReason::BodyNotHeld { input: InputBody::Tool }.phrase();
+    let Some(Arg::Phrase(input)) = arg(&held, "input") else { panic!("the input is not a phrase") };
+    assert_eq!(key_text(input), Some("kernel-input-tool"), "{held:?}");
+}
+
+#[test]
+fn every_landing_note_is_a_warning_with_its_own_key() {
+    let notes = [
+        LandingNote::SteppedBack { by: Relative::of(2e-8) },
+        LandingNote::EdgesDropped { asked: 4, dropped: vec![a_name(1)] },
+        LandingNote::KeptAsItCame { why: RefusalReason::BrokenSolid },
+    ];
+    let mut keys = BTreeSet::new();
+    for note in &notes {
+        let phrase = note.phrase();
+        let text = key_text(&phrase).expect("a landing note is said from the built-in catalogue");
+        assert!(is_kernel_key(text), "{text} is not a kebab-case kernel key");
+        assert!(keys.insert(text), "{text} is said for two notes");
+        assert_eq!(note.tone(), Tone::Warning, "{note:?} is not said in yellow");
+    }
+    let dropped = notes[1].phrase();
+    let Some(Arg::Count(asked)) = arg(&dropped, "asked") else { panic!("the edges asked are not a count") };
+    let Some(Arg::Count(left)) = arg(&dropped, "dropped") else { panic!("the edges dropped are not a count") };
+    assert_eq!(*asked, 4, "{dropped:?}");
+    assert_eq!(*left, 1, "{dropped:?}");
+    let kept = notes[2].phrase();
+    let Some(Arg::Phrase(why)) = arg(&kept, "why") else { panic!("why an import was kept is not a phrase") };
+    assert_eq!(key_text(why), Some("kernel-broken-solid"), "{kept:?}");
+}
+
+/// A step back of a share, and the whole number of parts it is said in.
+struct StepRow {
+    share: f64,
+    parts: f64,
+}
+
+#[test]
+fn a_step_back_is_said_as_one_part_in_a_whole_number_that_never_reads_zero() {
+    let rows = [
+        // the finest step the kernel takes (a fillet of R5 on a 10 mm cube) and the coarsest (a chamfer leg)
+        StepRow { share: 2e-8, parts: 50_000_000.0 },
+        StepRow { share: 1e-5, parts: 100_000.0 },
+        StepRow { share: 3e-7, parts: 3_333_333.0 },
+        StepRow { share: 1e-3, parts: 1000.0 },
+        StepRow { share: 0.5, parts: 2.0 },
+        StepRow { share: 1.0, parts: 1.0 },
+        // no step, or one past the whole: said at the bounds, never as zero or an endless number
+        StepRow { share: 0.0, parts: 1e12 },
+        StepRow { share: 4.0, parts: 1.0 },
+    ];
+    for row in &rows {
+        let phrase = LandingNote::SteppedBack { by: Relative::of(row.share) }.phrase();
+        let Some(Arg::Number(parts)) = arg(&phrase, "parts") else {
+            panic!("the step of {} is not a number", row.share)
+        };
+        assert_eq!(parts.precision, Precision::Whole, "the step of {} is not a whole number of parts", row.share);
+        assert!((parts.value - row.parts).abs() < 0.5, "the step of {} is said as {}", row.share, parts.value);
+        let names: Vec<&str> = phrase.args.iter().map(|a| a.name.as_ref()).collect();
+        assert_eq!(names, ["parts"], "the step of {} passes other arguments", row.share);
+    }
+}
+
+#[test]
+fn every_exchange_error_is_said_with_its_own_key() {
+    let errors = [
+        ExchangeError::FileMissing { path: PathBuf::from("/nowhere/part.step") },
+        ExchangeError::NotReadable { format: ExactFormat::Step },
+        ExchangeError::NothingInside { format: ExactFormat::Iges },
+        ExchangeError::NothingToWrite,
+        ExchangeError::BodyNotHeld { body: BodyKey::from_bits(3) },
+        ExchangeError::WriteFailed { format: ExactFormat::Step },
+    ];
+    let mut keys = BTreeSet::new();
+    for error in &errors {
+        let phrase = error.phrase();
+        let text = key_text(&phrase).expect("an exchange error is said from the built-in catalogue");
+        assert_eq!(text, error.key().as_str(), "the phrase of {error:?} is not under its own key");
+        assert!(is_kernel_key(text), "{text} is not a kebab-case kernel key");
+        assert!(keys.insert(text), "{text} is said for two errors");
+        assert!(matches!(error.tone(), Tone::Refusal | Tone::Error), "{error:?} is said as {:?}", error.tone());
+    }
+    let missing = errors[0].phrase();
+    let Some(Arg::Text(path)) = arg(&missing, "path") else { panic!("the missing path is not the person's text") };
+    assert_eq!(path, "/nowhere/part.step", "{missing:?}");
+}
