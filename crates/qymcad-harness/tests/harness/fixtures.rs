@@ -1,0 +1,202 @@
+//! Every fixture the contracts name is built by the harness, through the window as a person builds it, and the
+//! program holds after each build what holds after every step: as the contract names it (in twelve parts, each on a
+//! program of its own, so each fits the time a check is given), and in every place a context builds it (a part of an
+//! assembly, a sub-assembly) with and without the named value a formula reads.
+
+use qymcad_doc::Nest;
+use qymcad_harness::{
+    Fixture, PARAMETER, PARAMETER_VALUE, Parameter, Place, Setup, Snapshot, StepKind, Tier, check_all,
+};
+
+use crate::start;
+
+/// How many parts the fixtures are built in: three or four a part, so each part runs within the time a check is given
+/// (150 s), each on a program of its own. Measured: in four parts the last, eleven assemblies, took 149.5 s alone; in
+/// eight the last, six assemblies, 107 s.
+const FIXTURE_PARTS: usize = 12;
+
+/// The `part`-th share of the fixtures built through the window, each holding what holds after every step; the first
+/// part asks too that the harness builds every fixture a contract names.
+fn built_through_the_window(part: usize) {
+    let mut driver = start("fixtures");
+    let contracts = driver.harness().contracts();
+    assert!(!contracts.is_empty(), "the built-in workbenches register contracts");
+    let missing = if part == 0 { Fixture::missing(&contracts) } else { Vec::new() };
+    let from = Fixture::ALL.len() * part / FIXTURE_PARTS;
+    let to = Fixture::ALL.len() * (part + 1) / FIXTURE_PARTS;
+    let mut failed: Vec<String> = Vec::new();
+    for fixture in Fixture::ALL.get(from..to).unwrap_or_default() {
+        let before = Snapshot::of(&driver).expect("the program runs");
+        if let Err(error) = fixture.build(&mut driver) {
+            failed.push(format!("{}: {error}", fixture.code()));
+            let _down = driver.put_down();
+            continue;
+        }
+        let checked = check_all(&mut driver, &before, StepKind::File);
+        if !checked.violations.is_empty() {
+            failed.push(format!("{}: {:?}", fixture.code(), checked.violations));
+        }
+    }
+    driver.quit();
+    assert!(missing.is_empty(), "fixtures the contracts name that the harness does not build: {missing:?}");
+    assert!(failed.is_empty(), "fixtures not built as a person builds them: {failed:#?}");
+}
+
+#[test]
+fn every_fixture_the_contracts_name_is_built_through_the_window_part_1() {
+    built_through_the_window(0);
+}
+
+#[test]
+fn every_fixture_the_contracts_name_is_built_through_the_window_part_2() {
+    built_through_the_window(1);
+}
+
+#[test]
+fn every_fixture_the_contracts_name_is_built_through_the_window_part_3() {
+    built_through_the_window(2);
+}
+
+#[test]
+fn every_fixture_the_contracts_name_is_built_through_the_window_part_4() {
+    built_through_the_window(3);
+}
+
+#[test]
+fn every_fixture_the_contracts_name_is_built_through_the_window_part_5() {
+    built_through_the_window(4);
+}
+
+#[test]
+fn every_fixture_the_contracts_name_is_built_through_the_window_part_6() {
+    built_through_the_window(5);
+}
+
+#[test]
+fn every_fixture_the_contracts_name_is_built_through_the_window_part_7() {
+    built_through_the_window(6);
+}
+
+#[test]
+fn every_fixture_the_contracts_name_is_built_through_the_window_part_8() {
+    built_through_the_window(7);
+}
+
+#[test]
+fn every_fixture_the_contracts_name_is_built_through_the_window_part_9() {
+    built_through_the_window(8);
+}
+
+#[test]
+fn every_fixture_the_contracts_name_is_built_through_the_window_part_10() {
+    built_through_the_window(9);
+}
+
+#[test]
+fn every_fixture_the_contracts_name_is_built_through_the_window_part_11() {
+    built_through_the_window(10);
+}
+
+#[test]
+fn every_fixture_the_contracts_name_is_built_through_the_window_part_12() {
+    built_through_the_window(11);
+}
+
+#[test]
+fn every_fixture_has_its_own_code_and_is_found_by_it() {
+    for fixture in Fixture::ALL {
+        let code = qymcad_tool::FixtureCode::new(fixture.code()).expect("a fixture's code is a code");
+        let named = qymcad_tool::FixtureRef::Builtin(code);
+        assert_eq!(Fixture::of(&named), Some(fixture), "{} is found by its code", fixture.code());
+        let same = Fixture::ALL.iter().filter(|other| other.code() == fixture.code()).count();
+        assert_eq!(same, 1, "{} is the code of one fixture", fixture.code());
+    }
+}
+
+/// Every place a fixture is built in and whether a named value stands before it.
+const SETUPS: [Setup; 5] = [
+    Setup { place: Place::Root, parameter: Parameter::Named },
+    Setup { place: Place::PartInAssembly, parameter: Parameter::None },
+    Setup { place: Place::PartInAssembly, parameter: Parameter::Named },
+    Setup { place: Place::Subassembly, parameter: Parameter::None },
+    Setup { place: Place::Subassembly, parameter: Parameter::Named },
+];
+
+#[test]
+fn every_fixture_is_built_in_every_place_and_after_a_named_value_and_the_name_reads_its_value() {
+    if !Tier::of_run().covers(Tier::Full) {
+        return;
+    }
+    let mut driver = start("fixtures-placed");
+    let mut failed: Vec<String> = Vec::new();
+    for setup in SETUPS {
+        for fixture in Fixture::ALL {
+            let before = Snapshot::of(&driver).expect("the program runs");
+            if let Err(error) = fixture.build_in(&mut driver, setup) {
+                failed.push(format!("{} {setup:?}: {error}", fixture.code()));
+                let _down = driver.put_down();
+                continue;
+            }
+            let checked = check_all(&mut driver, &before, StepKind::File);
+            if !checked.violations.is_empty() {
+                failed.push(format!("{} {setup:?}: {:?}", fixture.code(), checked.violations));
+            }
+            if setup.parameter == Parameter::Named {
+                let name = qymcad_value::Ident::new(PARAMETER).expect("the parameter is a name");
+                let value = driver.harness().read(|read| read.state().evaluation.number_of_name(&name).ok()).flatten();
+                if value.is_none_or(|value| (value - PARAMETER_VALUE).abs() > 1e-9) {
+                    failed.push(format!("{} {setup:?}: the parameter reads {value:?}", fixture.code()));
+                }
+            }
+        }
+    }
+    driver.quit();
+    assert!(failed.is_empty(), "fixtures not built where a context places them: {failed:#?}");
+}
+
+/// Where the parts of a fixture stand: the parts inside the assembly worked in and the parts outside it.
+#[derive(Debug, PartialEq)]
+struct PartsPlaced {
+    inside: usize,
+    outside: usize,
+}
+
+/// AN ASSEMBLY FIXTURE PLACED IN A SUBASSEMBLY IS BUILT INSIDE IT, as `Place::Subassembly` says: the subassembly the
+/// fixture made is the assembly worked in after it, and both blocks stand in it. Red before the new subassembly was
+/// entered as it is made: the root stayed worked in, the blocks stood there and the subassembly was left empty.
+#[test]
+fn an_assembly_fixture_placed_in_a_subassembly_is_built_inside_it() {
+    let mut driver = start("fixture-in-subassembly");
+    let setup = Setup { place: Place::Subassembly, parameter: Parameter::None };
+    Fixture::TwoBlocksInAssembly.build_in(&mut driver, setup).expect("two blocks in a subassembly");
+    let worked_in = driver.harness().read(|read| read.context().active()).flatten();
+    let placed = driver.harness().read(|read| {
+        let doc = read.doc();
+        let tree = doc.components();
+        let parts: Vec<_> = tree.store().iter().filter(|c| c.kind == qymcad_doc::ComponentKind::Part).collect();
+        let inside =
+            parts.iter().filter(|c| worked_in.is_some_and(|sub| tree.within(Nest { inner: c.id, outer: sub }))).count();
+        PartsPlaced { inside, outside: parts.len() - inside }
+    });
+    driver.quit();
+    assert!(worked_in.is_some(), "the root is worked in after the fixture");
+    assert_eq!(placed, Some(PartsPlaced { inside: 2, outside: 0 }), "the blocks of the fixture");
+}
+
+/// A DOUBLE CLICK ON THE ROW OF A SUBASSEMBLY STEPS INTO IT: the two blocks in a subassembly, the root worked in again,
+/// a double click on the subassembly's row makes it the assembly worked in.
+#[test]
+fn a_double_click_on_the_row_of_a_subassembly_steps_into_it() {
+    let mut driver = start("step-into-subassembly");
+    let setup = Setup { place: Place::Subassembly, parameter: Parameter::None };
+    Fixture::TwoBlocksInAssembly.build_in(&mut driver, setup).expect("two blocks in a subassembly");
+    let sub = driver.harness().read(|read| read.context().active()).flatten().expect("the subassembly is worked in");
+    driver.leave_context().expect("the root worked in again");
+    let at_root = driver.harness().read(|read| read.context().active()).flatten();
+    driver.open_row(qymcad_doc::AnyId::Component(sub)).expect("the subassembly's row double-clicked");
+    driver.settle().expect("the program comes to rest");
+    let worked_in = driver.harness().read(|read| read.context().active()).flatten();
+    driver.quit();
+    assert_ne!(at_root, Some(sub), "GUARD: the root is worked in before the double click");
+    assert_eq!(worked_in, Some(sub), "the double click on the subassembly's row worked in {worked_in:?}");
+}

@@ -1,0 +1,520 @@
+//! THE SCREEN AS THE ACCESSIBILITY TREE READS IT: every widget of the last frame with its role, words and place. A
+//! button is found by its words, a field by the caption beside it, never by the toolkit's memory of where it drew
+//! them; a command runs from its button on screen, from the menu of the bar's "more" button, or from the search of the commands; a tool is
+//! taken by the command that takes it.
+
+use egui::Pos2;
+use qymcad::harness::SeenNode;
+use qymcad_phrase::{Key, MessageKey, Phrase};
+use qymcad_tool::{CommandId, Runs, ToolId};
+
+use super::Driver;
+use crate::error::DriverError;
+use crate::machine::SCREEN;
+
+/// The role the accessibility tree gives a field of text.
+const TEXT_INPUT: &str = "TextInput";
+
+/// The role the accessibility tree gives a label. The toolkit writes the words of a label into its value and leaves
+/// its label empty (egui 0.35, `Response::fill_accesskit_node_from_widget_info`); every other widget carries its words
+/// in its label.
+pub(crate) const LABEL: &str = "Label";
+
+/// The role the accessibility tree gives a button, a selectable label among them (an item of a list).
+pub(crate) const BUTTON: &str = "Button";
+
+/// How far apart two widgets of one line of a bar stand at most, up and down, points.
+const SAME_LINE: f32 = 4.0;
+
+/// How far right of a readout the cross of its slot stands at most, points: the spacing of an item of a bar.
+const RIGHT_AFTER: f32 = 24.0;
+
+/// THE WORDS A WIDGET SHOWS: the value of a label, the label of every other widget.
+#[must_use]
+pub fn words_of(node: &SeenNode) -> Option<&str> {
+    if node.role == LABEL { node.value.as_deref() } else { node.label.as_deref() }
+}
+
+/// The first and the last character of the font of icons (the Private Use Area the icons of the program are drawn
+/// from): a label that starts with an icon is read by the words after it.
+const ICONS: std::ops::RangeInclusive<char> = '\u{E000}'..='\u{F8FF}';
+
+/// Whether a character is drawn from the font of icons.
+pub(crate) fn is_icon(c: char) -> bool {
+    ICONS.contains(&c)
+}
+
+/// The arrow the toolkit sets after the words of an item that opens a submenu, which it reads out with them.
+const SUBMENU: char = '\u{23F5}';
+
+/// WORDS LOOKED FOR ON SCREEN, in the language of the program.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wanted<'a> {
+    /// The words.
+    pub words: &'a str,
+}
+
+impl Wanted<'_> {
+    /// WHETHER A LABEL SHOWS THE WORDS: the label is the words, or an icon and the words, as a button of the menu and
+    /// a row of the tree are written, the arrow of a submenu after them aside.
+    #[must_use]
+    pub fn on(&self, label: &str) -> bool {
+        let bare = label
+            .trim_start_matches(|c: char| ICONS.contains(&c) || c.is_whitespace())
+            .trim_end_matches(|c: char| c == SUBMENU || c.is_whitespace());
+        !self.words.is_empty() && (label == self.words || bare == self.words)
+    }
+}
+
+impl Driver {
+    /// The words of a key of the catalogue, in the language of the program.
+    #[must_use]
+    pub fn say(&self, key: Key) -> String {
+        self.harness.say(&Phrase::new(key))
+    }
+
+    /// The words of a message key with no arguments.
+    #[must_use]
+    pub fn say_message(&self, key: &MessageKey) -> String {
+        self.harness.say(&Phrase::of_key(key.clone()))
+    }
+
+    /// Every widget of the last frame showing `words`, in the order of the tree (a popup's after the window's): the
+    /// buttons, rows and fields by their labels, the captions by their values.
+    #[must_use]
+    pub fn widgets(&self, words: &str) -> Vec<SeenNode> {
+        let wanted = Wanted { words };
+        self.harness
+            .seen()
+            .nodes
+            .iter()
+            .filter(|node| words_of(node).is_some_and(|said| wanted.on(said)))
+            .cloned()
+            .collect()
+    }
+
+    /// The widget showing `words` that a press reaches, standing on top: the last of the tree (where a popup or a menu
+    /// opened over the window stands) that is not a bare label; a label only when nothing else shows the words.
+    #[must_use]
+    pub fn widget(&self, words: &str) -> Option<SeenNode> {
+        let shown: Vec<SeenNode> = self.widgets(words).into_iter().filter(|node| node.bounds.is_some()).collect();
+        let pressable = shown.iter().rev().find(|node| node.role != LABEL).cloned();
+        pressable.or_else(|| shown.last().cloned())
+    }
+
+    /// The caption showing `words`: the last label of the tree that shows them, else any widget that does.
+    pub(crate) fn caption(&self, words: &str) -> Option<SeenNode> {
+        let shown: Vec<SeenNode> = self.widgets(words).into_iter().filter(|node| node.bounds.is_some()).collect();
+        let label = shown.iter().rev().find(|node| node.role == LABEL).cloned();
+        label.or_else(|| shown.last().cloned())
+    }
+
+    /// The middle of the widget showing `words`.
+    ///
+    /// # Errors
+    /// [`DriverError::NoSuchWords`] when none shows them.
+    pub fn place_of(&self, words: &str) -> Result<Pos2, DriverError> {
+        self.widget(words)
+            .and_then(|node| node.bounds)
+            .map(|rect| rect.center())
+            .ok_or_else(|| DriverError::NoSuchWords { words: words.to_owned() })
+    }
+
+    /// PRESS THE WIDGET showing `words`.
+    ///
+    /// # Errors
+    /// [`DriverError::NoSuchWords`] when none shows them.
+    pub fn press_words(&mut self, words: &str) -> Result<(), DriverError> {
+        let at = self.place_of(words)?;
+        self.click(at)
+    }
+
+    /// PRESS THE WIDGET showing the words of `key`.
+    ///
+    /// # Errors
+    /// [`DriverError::NoSuchWords`] when none shows them.
+    pub fn press(&mut self, key: Key) -> Result<(), DriverError> {
+        let words = self.say(key);
+        self.press_words(&words)
+    }
+
+    /// DOUBLE-CLICK THE WIDGET showing `words`: a row of the tree steps into its part, opens its sketch, reopens its
+    /// node.
+    ///
+    /// # Errors
+    /// [`DriverError::NoSuchWords`] when none shows them.
+    pub fn double_click_words(&mut self, words: &str) -> Result<(), DriverError> {
+        let at = self.place_of(words)?;
+        self.double_click(at)
+    }
+
+    /// PRESS A WAY THROUGH THE MENUS: each key's words pressed in turn (the menu, then its item). An item is pressed
+    /// among the widgets the press before it brought up, so a button of the bar with the same words (the assembly's
+    /// "New part" beside the File menu's) is never taken for it.
+    ///
+    /// # Errors
+    /// [`DriverError::NoSuchWords`] for the first item not on screen.
+    pub fn menu(&mut self, way: &[Key]) -> Result<(), DriverError> {
+        let words: Vec<String> = way.iter().map(|key| self.say(*key)).collect();
+        self.menu_words(&words)
+    }
+
+    /// WALK DOWN THE MENUS BY THEIR WORDS as shown: the title of the bar, then each item under it, as [`Driver::menu`]
+    /// does by keys.
+    ///
+    /// # Errors
+    /// [`DriverError::NoSuchWords`] when a title or an item is not on screen.
+    pub fn menu_words(&mut self, way: &[String]) -> Result<(), DriverError> {
+        let mut before: Vec<SeenNode> = Vec::new();
+        for (place, words) in way.iter().enumerate() {
+            let words = words.clone();
+            let at = if place == 0 {
+                self.place_of(&words)?
+            } else {
+                self.widgets(&words)
+                    .into_iter()
+                    .rev()
+                    .filter(|node| !before.contains(node))
+                    .find_map(|node| node.bounds)
+                    .map(|rect| rect.center())
+                    .ok_or_else(|| DriverError::NoSuchWords { words: words.clone() })?
+            };
+            before.clone_from(&self.harness.seen().nodes);
+            self.click(at)?;
+        }
+        Ok(())
+    }
+
+    /// THE CROSS THAT LETS GO OF WHAT A SLOT HOLDS, on the bar right after the slot's readout `readout` (the readout's
+    /// words end with it, after the glyph of the slot): two slots may read alike (the sketch and the axis of a
+    /// revolution, "selected: 1"), and only the one that offers a reset has a cross there.
+    #[must_use]
+    pub fn slot_reset(&self, readout: &str) -> Option<egui::Rect> {
+        let nodes = &self.harness.seen().nodes;
+        let crosses: Vec<egui::Rect> = nodes
+            .iter()
+            // the cross alone, or the cross before the words the tool gives the reset ("X/Y" of a revolution)
+            .filter(|node| node.label.as_deref().is_some_and(|label| label.starts_with(egui_phosphor::regular::X)))
+            .filter_map(|node| node.bounds)
+            .collect();
+        nodes
+            .iter()
+            .filter(|node| words_of(node).is_some_and(|said| said.ends_with(readout)))
+            .filter_map(|node| node.bounds)
+            .find_map(|words| {
+                crosses.iter().copied().find(|cross| {
+                    (cross.center().y - words.center().y).abs() < SAME_LINE
+                        && cross.left() >= words.right()
+                        && cross.left() - words.right() < RIGHT_AFTER
+                })
+            })
+    }
+
+    /// THE FIELD OF TEXT standing after the caption `caption`: the nearest field on the caption's line to its right, or
+    /// right under it.
+    #[must_use]
+    pub fn field_after(&self, caption: &str) -> Option<SeenNode> {
+        let label = self.caption(caption)?.bounds?;
+        self.field_beside(label, |_| true)
+    }
+
+    /// THE FIELD OF THE TOOL IN HAND after the caption `caption`, read in the view only: every field of a tool stands
+    /// at the geometry, and a panel beside the view may show the same caption (the value of a dimension listed in the
+    /// panel of the sketch) - typing there changed another record. Measured on the fixtures: the height of the
+    /// rectangle went into the width listed in the panel, and every block came out 30 x 30 instead of 40 x 30.
+    pub fn field_at_geometry(&mut self, caption: &str) -> Option<SeenNode> {
+        self.field_where(caption, Where::View)
+    }
+
+    /// EVERY FIELD AT THE GEOMETRY after a caption `caption`: a box that writes the caption twice (the X of an origin
+    /// and the X of a direction) holds a field after each.
+    pub fn fields_at_geometry(&mut self, caption: &str) -> Vec<SeenNode> {
+        self.fields_where(caption, Where::View)
+    }
+
+    /// THE FIELD OF A PANEL after the caption `caption`, read outside the view only: a card's field whose caption the
+    /// view also writes (the X, Y and Z of a datum point beside the axes of the view).
+    pub fn field_in_panels(&mut self, caption: &str) -> Option<SeenNode> {
+        self.field_where(caption, Where::Panels)
+    }
+
+    /// The field after the last caption `caption` shown where `place` says, among the fields shown there.
+    fn field_where(&mut self, caption: &str, place: Where) -> Option<SeenNode> {
+        self.fields_where(caption, place).pop()
+    }
+
+    /// THE FIELDS AFTER EVERY CAPTION `caption` shown where `place` says, in the order of the captions: after each
+    /// label of the words, or after the last node of them where no label writes them.
+    fn fields_where(&mut self, caption: &str, place: Where) -> Vec<SeenNode> {
+        // the panels stand over the view: a field is of the view where no panel covers it
+        let Ok(view) = self.view().map(|view| view.clear) else { return Vec::new() };
+        let inside = |rect: egui::Rect| view.contains(qymcad_ui::screen_of(rect.center())) == (place == Where::View);
+        let shown: Vec<SeenNode> =
+            self.widgets(caption).into_iter().filter(|node| node.bounds.is_some_and(inside)).collect();
+        let labels: Vec<egui::Rect> =
+            shown.iter().filter(|node| node.role == LABEL).filter_map(|node| node.bounds).collect();
+        let captions =
+            if labels.is_empty() { shown.last().and_then(|node| node.bounds).into_iter().collect() } else { labels };
+        captions.into_iter().filter_map(|label| self.field_beside(label, inside)).collect()
+    }
+
+    /// The nearest field standing after `label`, on its line to its right or right under it, among those `takes`.
+    fn field_beside(&self, label: egui::Rect, takes: impl Fn(egui::Rect) -> bool) -> Option<SeenNode> {
+        let from = label.right_center();
+        // A field stands after its caption on the caption's line to its right, or right under it.
+        let beside = |field: egui::Rect| {
+            let on_line = field.center().y >= label.top() && field.center().y <= label.bottom();
+            let under = field.top() >= label.top() && field.left() <= label.right();
+            (on_line && field.left() >= label.left()) || under
+        };
+        let on_line = |node: &SeenNode| {
+            node.bounds.is_some_and(|field| field.center().y >= label.top() && field.center().y <= label.bottom())
+        };
+        // a field on the caption's line before one under it, the nearest of them to the caption
+        let nearest = |nodes: Vec<&SeenNode>| {
+            nodes.into_iter().min_by(|a, b| distance(a, from).total_cmp(&distance(b, from))).cloned()
+        };
+        let fields: Vec<&SeenNode> = self
+            .harness
+            .seen()
+            .nodes
+            .iter()
+            .filter(|node| node.role == TEXT_INPUT)
+            .filter(|node| node.bounds.is_some_and(|rect| takes(rect) && beside(rect)))
+            .collect();
+        nearest(fields.iter().copied().filter(|node| on_line(node)).collect())
+            .or_else(|| nearest(fields.iter().copied().filter(|node| !on_line(node)).collect()))
+    }
+
+    /// TYPE TEXT INTO THE FIELD after a caption: the field clicked, its text replaced.
+    ///
+    /// # Errors
+    /// [`DriverError::NoSuchWords`] when no field stands after the caption.
+    pub fn fill_field(&mut self, entry: &Entry<'_>) -> Result<(), DriverError> {
+        let field = self
+            .field_after(entry.caption)
+            .and_then(|node| node.bounds)
+            .ok_or_else(|| DriverError::NoSuchWords { words: entry.caption.to_owned() })?;
+        self.click(field.center())?;
+        self.replace_text(entry.text)
+    }
+
+    /// RUN A COMMAND of the registry as a person does: its button when one stands on screen, else through the search
+    /// of the commands (its name typed, its row pressed).
+    ///
+    /// # Errors
+    /// [`DriverError::NoSuchCommand`] when the registry holds no such command or neither door shows it.
+    pub fn run_command(&mut self, command: &CommandId) -> Result<(), DriverError> {
+        let missing = || DriverError::NoSuchCommand { command: command.clone() };
+        let name = self.harness.commands().into_iter().find(|row| row.command == *command).map(|row| row.name);
+        let name = name.ok_or_else(missing)?;
+        // A button laid past the edge of the window is no door a person can press: the search is.
+        // Its button on the bar of the tools first, a square of an icon: the words of a row elsewhere (a constraint
+        // listed in the properties) may be the same as the name of a command.
+        if let Some(rect) = self.bar_button(&name).and_then(|node| node.bounds) {
+            return self.click(rect.center());
+        }
+        // A command the bar has no room for stands in the menu of its "more" button, as the person finds it there.
+        if let MoreList::Lists(row) = self.more_lists(&name)? {
+            return self.click(row.at);
+        }
+        if let Some(at) = self.pressable(&name) {
+            return self.click(at);
+        }
+        // A search that lists no row is no door of this command; every other fault of the gestures is its own.
+        self.search_for(&name)
+            .map_err(|error| if matches!(error, DriverError::NoSuchWords { .. }) { missing() } else { error })
+    }
+
+    /// WHETHER THE "MORE" LIST OF THE BAR LISTS `name`: the list opened by its button, as a person looks there for a
+    /// command the bar has no room for. A row of the name the list shows is left open for its click; a list without it
+    /// is closed by its button again, as a person who did not find the command there closes it: Esc with nothing in
+    /// hand would also let the selection go.
+    ///
+    /// # Errors
+    /// What a click of the button of the list meets.
+    pub fn more_lists(&mut self, name: &str) -> Result<MoreList, DriverError> {
+        let Some(more) = self.pressable(egui_phosphor::regular::DOTS_THREE) else { return Ok(MoreList::NoList) };
+        let before = self.widgets(name);
+        self.click(more)?;
+        let listed = self.widgets(name).into_iter().find(|node| !before.contains(node) && on_window(node));
+        if let Some(at) = listed.and_then(|node| node.bounds).map(|rect| rect.center()) {
+            return Ok(MoreList::Lists(MoreRow { at, button: more }));
+        }
+        self.click(more)?;
+        Ok(MoreList::Lacks)
+    }
+
+    /// THE BUTTON OF THE BAR OF THE TOOLS showing `words`: a square of an icon inside the window - a chip of a tool's
+    /// bar, a row of the properties or of a menu may say the same words and is no such button. `None` when no button
+    /// of a bar shows them: one the bar had no room for stands in its "More" list.
+    #[must_use]
+    pub fn bar_button(&self, words: &str) -> Option<SeenNode> {
+        self.widgets(words)
+            .into_iter()
+            .filter(|node| node.role == BUTTON && on_window(node))
+            .find(|node| node.bounds.is_some_and(|rect| (rect.width() - rect.height()).abs() < SQUARE_SLACK))
+    }
+
+    /// Where the button or the menu item named `name` stands in the window; `None` when none stands there.
+    fn pressable(&self, name: &str) -> Option<Pos2> {
+        self.widgets(name)
+            .into_iter()
+            .find(|node| node.role == BUTTON && on_window(node))
+            .and_then(|node| node.bounds)
+            .map(|rect| rect.center())
+    }
+
+    /// TAKE A TOOL by the command that takes it (the one with no preset first), and check it is in hand.
+    ///
+    /// # Errors
+    /// [`DriverError::NoCommandFor`] when no command takes it; [`DriverError::NotTaken`] when it is not in hand after.
+    pub fn take(&mut self, tool: &ToolId) -> Result<(), DriverError> {
+        let command = self.command_taking(tool)?.command;
+        if self.tool_in_hand().as_ref() == Some(tool) {
+            return Ok(());
+        }
+        // no button of the window is reached with the button of a drag held: the drag is given up first
+        if self.dragging() {
+            self.escape()?;
+        }
+        self.run_command(&command)?;
+        if self.tool_in_hand().as_ref() == Some(tool) {
+            Ok(())
+        } else {
+            Err(DriverError::NotTaken { tool: tool.clone() })
+        }
+    }
+
+    /// THE COMMAND THAT TAKES `tool` as a person finds the tool: the one that takes it bare, else one of its presets.
+    ///
+    /// # Errors
+    /// [`DriverError::NoCommandFor`] when no command takes it.
+    pub(crate) fn command_taking(&self, tool: &ToolId) -> Result<qymcad::harness::CommandSeen, DriverError> {
+        let commands = self.harness.commands();
+        let takes = |preset: Preset| {
+            commands.iter().find(|row| match &row.runs {
+                Runs::Tool(run) => run.tool == *tool && (preset == Preset::Any || run.preset.is_none()),
+                Runs::Action(_) | Runs::Press(_) => false,
+            })
+        };
+        takes(Preset::None)
+            .or_else(|| takes(Preset::Any))
+            .cloned()
+            .ok_or_else(|| DriverError::NoCommandFor { tool: tool.clone() })
+    }
+
+    /// Whether a command row of the registry takes `tool`.
+    #[must_use]
+    pub fn commands_take(&self, tool: &ToolId) -> bool {
+        self.harness.commands().iter().any(|row| match &row.runs {
+            Runs::Tool(run) => run.tool == *tool,
+            Runs::Action(_) | Runs::Press(_) => false,
+        })
+    }
+
+    /// The tool in hand.
+    #[must_use]
+    pub fn tool_in_hand(&self) -> Option<ToolId> {
+        self.harness.held(|tool| tool.spec.id.clone())
+    }
+
+    /// Whether the tool in hand holds a step it made until Enter, taken back when it is put down (a joint made at its
+    /// second click).
+    #[must_use]
+    pub fn holds_made_step(&self) -> bool {
+        self.harness.held(|tool| tool.derived.takes_back == qymcad_tool::TakesBack::MadeStep) == Some(true)
+    }
+
+    /// A DRAG STILL HELD GIVEN UP by Esc: whatever the tool did with it, the button comes up; nothing without a drag.
+    ///
+    /// # Errors
+    /// [`DriverError::StillBusy`] when the program does not come to rest after the key.
+    pub fn give_up_drag(&mut self) -> Result<(), DriverError> {
+        if self.dragging() {
+            self.escape()?;
+        }
+        Ok(())
+    }
+
+    /// PUT THE TOOL IN HAND DOWN: Esc until nothing is in hand, at most as many times as a tool has steps back.
+    ///
+    /// # Errors
+    /// [`DriverError::StillBusy`] when the program does not come to rest after a key.
+    pub fn put_down(&mut self) -> Result<(), DriverError> {
+        self.give_up_drag()?;
+        for _ in 0..PUT_DOWN_TRIES {
+            if self.tool_in_hand().is_none() {
+                return Ok(());
+            }
+            self.escape()?;
+        }
+        Ok(())
+    }
+}
+
+/// Whether a widget stands inside the window, where a person can press it.
+pub(crate) fn on_window(node: &SeenNode) -> bool {
+    let window = egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(SCREEN.width, SCREEN.height));
+    node.bounds.is_some_and(|rect| window.contains(rect.center()))
+}
+
+/// HOW FAR A WIDGET STANDS FROM A POINT, to its nearest edge; a widget with no place stands nowhere near. Measured to
+/// the centre, the name field of a card (8 px after its caption, 232 px wide) stood farther than the field of X under
+/// it (97 px to its edge, 60 px wide), and the name was typed into X.
+fn distance(node: &SeenNode, from: Pos2) -> f32 {
+    node.bounds.map_or(f32::INFINITY, |rect| rect.distance_to_pos(from))
+}
+
+/// What the "More" list of the bar of tools holds of a name ([`Driver::more_lists`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MoreList {
+    /// The bar shows no "More" button: every command it holds stands on it.
+    NoList,
+    /// The list, left open, lists the name.
+    Lists(MoreRow),
+    /// The list does not list the name; it is closed again.
+    Lacks,
+}
+
+/// The row of a name the open "More" list shows, and the button that opened the list, which closes it again.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MoreRow {
+    /// Where the row stands.
+    pub at: Pos2,
+    /// Where the "More" button stands.
+    pub button: Pos2,
+}
+
+/// Text for the field after a caption.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Entry<'a> {
+    /// The caption's words.
+    pub caption: &'a str,
+    /// The text typed.
+    pub text: &'a str,
+}
+
+/// How far the width and the height of a button of the bar of the tools may differ, points: its frame is a square of
+/// the side the settings give; a row of a list or a menu is many times wider than high.
+const SQUARE_SLACK: f32 = 2.0;
+
+/// The most Esc a tool is put down with: a step back out of a field, out of the last pick of each of a few slots, and
+/// the tool put down.
+const PUT_DOWN_TRIES: u32 = 6;
+
+/// Which commands of a tool a take looks among.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Preset {
+    /// Only the command that takes the tool as it is.
+    None,
+    /// Any command that takes the tool.
+    Any,
+}
+
+/// Where a field is looked for: in the view, or in the panels beside it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Where {
+    View,
+    Panels,
+}

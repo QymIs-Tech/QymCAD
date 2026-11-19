@@ -1,0 +1,231 @@
+//! A POINT STANDING ALONE IS CARRIED BY MOVE, COPY AND ROTATE AS A CURVE IS: a point put at (5, 20) beside the line of
+//! the fixture, taken by the move with nothing selected, follows the pointer as a dot of the ghost from the base point
+//! and lands where the target is clicked; turned 90 deg about the origin it stands at (-20, 5).
+
+use qymcad_doc::{Id, SketchPointRec};
+use qymcad_harness::{Driver, Fixture};
+use qymcad_math::Point2;
+use qymcad_raster::{Anchor, GlyphPiece, Overlay, OverlayRole};
+use qymcad_tool::{Aim, code};
+
+use super::open_sketch;
+use crate::start;
+
+/// Where the point put alone stands.
+const ALONE: Point2 = Point2 { x: 5.0, y: 20.0 };
+
+/// The line of the fixture and a point put alone at [`ALONE`] with the point tool; the point's id.
+fn point_beside_the_line(driver: &mut Driver) -> Id<SketchPointRec> {
+    Fixture::LineInSketch.build(driver).expect("the line");
+    let point = driver.tool("sketch", code!("point")).expect("the point tool");
+    driver.take(&point).expect("taken");
+    driver.click_aim(&Aim::Sheet(ALONE)).expect("the point put");
+    driver.put_down().expect("put down");
+    driver.settle().expect("settled");
+    let sketch = open_sketch(driver);
+    driver
+        .harness()
+        .read(|read| {
+            read.doc()
+                .sketch(sketch)
+                .and_then(|held| held.points.iter().find(|p| p.at.distance(ALONE) < 1e-6).map(|p| p.id))
+        })
+        .flatten()
+        .expect("the point stands alone at (5, 20)")
+}
+
+/// Where `point` of the open sketch stands now.
+fn standing(driver: &mut Driver, point: Id<SketchPointRec>) -> Option<Point2> {
+    let sketch = open_sketch(driver);
+    driver.harness().read(|read| read.doc().sketch(sketch).and_then(|held| held.point_at(point))).flatten()
+}
+
+#[test]
+fn a_point_alone_follows_the_move_as_a_dot_and_lands_on_the_target() {
+    let mut driver = start("carried-point-moved");
+    let point = point_beside_the_line(&mut driver);
+    let mover = driver.tool("sketch", code!("move")).expect("the move tool");
+    driver.take(&mover).expect("taken");
+    driver.click_aim(&Aim::Sheet(ALONE)).expect("the point taken");
+    driver.click_aim(&Aim::Sheet(ALONE)).expect("the base point");
+    let target = Point2 { x: 15.0, y: 20.0 };
+    let over = driver.aim(&Aim::Sheet(target)).expect("on screen");
+    driver.rest_over(over);
+    let dots: Vec<Point2> = driver
+        .harness()
+        .held(|tool| {
+            let Some(ghost) = tool.follow.ghost() else { return Vec::new() };
+            ghost
+                .items
+                .iter()
+                .filter_map(|item| {
+                    // a ring in the colour of the move, as the released move drew a point it carried
+                    let Overlay::Glyph { at: Anchor::Sketch { at, .. }, glyph, role: OverlayRole::Highlight } = item
+                    else {
+                        return None;
+                    };
+                    glyph.pieces.iter().any(|piece| matches!(piece, GlyphPiece::Ring { .. })).then_some(*at)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    driver.click_aim(&Aim::Sheet(target)).expect("the target");
+    driver.settle().expect("settled");
+    let landed = standing(&mut driver, point);
+    driver.quit();
+    let mut faults = Vec::new();
+    if !dots.iter().any(|at| at.distance(target) < 1e-6) {
+        faults.push(format!("the ghost of the move holds no dot of the point at the pointer: {dots:?}"));
+    }
+    if landed.is_none_or(|at| at.distance(target) > 1e-6) {
+        faults.push(format!("the point moved stands at {landed:?}, not at the target {target:?}"));
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+#[test]
+fn a_point_alone_is_turned_about_the_centre() {
+    let mut driver = start("carried-point-turned");
+    let point = point_beside_the_line(&mut driver);
+    driver.click_aim(&Aim::Sheet(ALONE)).expect("the point selected");
+    let tool = driver.tool("sketch", code!("rotate")).expect("rotate");
+    driver.take(&tool).expect("taken with the point");
+    driver.click_aim(&Aim::Sheet(Point2::ORIGIN)).expect("the centre");
+    driver.type_text("90").expect("typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    let turned = standing(&mut driver, point);
+    driver.quit();
+    let want = Point2 { x: -20.0, y: 5.0 };
+    assert!(turned.is_some_and(|at| at.distance(want) < 1e-6), "the point turned 90 deg stands at {turned:?}");
+}
+
+/// THE MOVE AND THE COPY SHOW WHAT THEY CARRY FROM WHERE: the line along X taken, its base point clicked at (10, 0) and
+/// the pointer resting at (10, 20), the ghost of the move and of the copy holds a dot at the base point and a line from
+/// it to the pointer, in the colour of the highlight for the move and of the clipboard for the copy, as the released move
+/// and copy drew them. Reported behaviour: the move and the copy did not show the carry.
+#[test]
+fn the_move_and_the_copy_show_what_they_carry_from_where() {
+    let mut faults = Vec::new();
+    for (tool, shade) in [(code!("move"), OverlayRole::Highlight), (code!("copy"), OverlayRole::Clip)] {
+        let mut driver = start("carried-line");
+        Fixture::LineInSketch.build(&mut driver).expect("a line along X");
+        let id = driver.tool("sketch", tool.clone()).expect("the tool");
+        driver.take(&id).expect("taken");
+        let base = Point2 { x: 10.0, y: 0.0 };
+        driver.click_aim(&Aim::Sheet(base)).expect("the line taken");
+        driver.click_aim(&Aim::Sheet(base)).expect("the base point");
+        let target = Point2 { x: 10.0, y: 20.0 };
+        let over = driver.aim(&Aim::Sheet(target)).expect("on screen");
+        driver.rest_over(over);
+        let dot = driver
+            .harness()
+            .held(|held| {
+                held.follow.ghost().is_some_and(|ghost| {
+                    ghost.items.iter().any(|item| {
+                        matches!(item, Overlay::Glyph { at: Anchor::Sketch { at, .. }, role, .. }
+                            if at.distance(base) < 1e-6 && *role == shade)
+                    })
+                })
+            })
+            .unwrap_or_default();
+        let line = driver
+            .harness()
+            .held(|held| {
+                held.follow.ghost().is_some_and(|ghost| {
+                    ghost.items.iter().any(|item| {
+                        matches!(item, Overlay::Lines { points, role, .. } if points.len() == 2 && *role == shade
+                            && (points[0].x - base.x).abs() < 1e-6 && (points[0].y - base.y).abs() < 1e-6)
+                    })
+                })
+            })
+            .unwrap_or_default();
+        driver.quit();
+        if !dot || !line {
+            faults.push(format!("{tool}: a dot at the base point {dot}, a line from it to the pointer {line}"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A TEXT MOVED FOLLOWS THE POINTER BY ITS OUTLINES, as the released move drew the letters it carried with the curves:
+/// the line along X and a text "words" laid at (30, 10), the move taken with the text standing selected, the line
+/// clicked with Shift, the base point clicked at (10, 0) and the pointer resting at (10, 20) - the ghost holds the
+/// loops of the letters beside the line.
+/// Reported behaviour: the texts carried were not shown.
+#[test]
+fn a_text_moved_follows_the_pointer_by_its_outlines() {
+    let mut driver = start("carried-text");
+    Fixture::LineInSketch.build(&mut driver).expect("a line along X");
+    let text = driver.tool("sketch", code!("text")).expect("the text tool");
+    driver.take(&text).expect("taken");
+    driver.type_field(&qymcad_tool::FieldKey::of(code!("words")), "words").expect("the words typed");
+    driver.click_aim(&Aim::Sheet(Point2 { x: 30.0, y: 10.0 })).expect("the words placed");
+    driver.settle().expect("settled");
+    if driver.tool_in_hand().is_some() {
+        driver.put_down().expect("nothing in hand");
+    }
+    // the text laid stands selected, and the move takes it at once
+    let id = driver.tool("sketch", code!("move")).expect("the move");
+    driver.take(&id).expect("taken");
+    let line = driver.aim(&Aim::Sheet(Point2 { x: 5.0, y: 0.0 })).expect("the line on screen");
+    driver.click_holding(line, egui::Modifiers::SHIFT).expect("the line taken with Shift");
+    driver.click_aim(&Aim::Sheet(Point2 { x: 10.0, y: 0.0 })).expect("the base point");
+    let over = driver.aim(&Aim::Sheet(Point2 { x: 10.0, y: 20.0 })).expect("on screen");
+    driver.rest_over(over);
+    let laid = driver
+        .harness()
+        .held(|held| {
+            held.follow.ghost().map_or(0, |ghost| {
+                ghost
+                    .items
+                    .iter()
+                    .filter(|item| {
+                        matches!(item, Overlay::Lines { points, role: OverlayRole::Highlight, .. } if points.len() > 2)
+                    })
+                    .count()
+            })
+        })
+        .unwrap_or_default();
+    driver.quit();
+    assert!(laid >= 1, "the move carrying a text drew {laid} outlines of more than two points");
+}
+
+/// THE CENTRE OF A TURN IS MARKED WHILE ITS ANGLE IS TYPED, as the released turn drew a dot with a ring at its centre in
+/// the colour of an axis of a preview: the point alone selected, the turn taken with it, its centre clicked at the
+/// origin and the pointer resting at (10, 10) - the ghost holds the mark at the origin. Reported behaviour: the turn
+/// drew no ghost of its own.
+#[test]
+fn the_centre_of_a_turn_is_marked_while_its_angle_is_typed() {
+    let mut driver = start("turn-centre-marked");
+    point_beside_the_line(&mut driver);
+    driver.click_aim(&Aim::Sheet(ALONE)).expect("the point selected");
+    let tool = driver.tool("sketch", code!("rotate")).expect("rotate");
+    driver.take(&tool).expect("taken with the point");
+    driver.click_aim(&Aim::Sheet(Point2::ORIGIN)).expect("the centre");
+    let over = driver.aim(&Aim::Sheet(Point2 { x: 10.0, y: 10.0 })).expect("on screen");
+    driver.rest_over(over);
+    let marks: Vec<Point2> = driver
+        .harness()
+        .held(|tool| {
+            let Some(ghost) = tool.follow.ghost() else { return Vec::new() };
+            ghost
+                .items
+                .iter()
+                .filter_map(|item| {
+                    let Overlay::Glyph { at: Anchor::Sketch { at, .. }, glyph: _, role: OverlayRole::PreviewAxis } =
+                        item
+                    else {
+                        return None;
+                    };
+                    Some(*at)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    driver.quit();
+    assert!(
+        marks.len() == 1 && marks.iter().all(|at| at.distance(Point2::ORIGIN) < 1e-6),
+        "the marks of the centre of the turn: {marks:?}"
+    );
+}

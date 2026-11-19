@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 2819f6fa1c70320cd1339afa851417228d4e5ad6d42e427f329d58655ef5616b # shrinks to [Hole { diameter: 0.35525405045288616 }]
+cc 64e9aa94c2d1acb4c8d14ee04e2e645f2edee75a480baaee384bae2b14b1cf11 # shrinks to [Block { width: 0.01, depth: 1000000000.0, height: 39.92254001461783 }]

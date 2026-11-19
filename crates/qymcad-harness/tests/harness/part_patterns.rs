@@ -1,0 +1,184 @@
+//! A PATTERN OF FEATURES: the linear and the circular pattern of the part repeat what a feature picked as a row of the
+//! tree did to the body - a hole drilled, a boss raised - in place of copying the whole body.
+
+use qymcad_doc::{AnyId, FeatureCode, FeatureKind};
+use qymcad_harness::{Fixture, ToolUse, Typed};
+use qymcad_math::Point3;
+use qymcad_tool::{Aim, code};
+
+use crate::part_extent::solid_volume;
+use crate::{row_rect, start};
+
+/// A HOLE IS REPEATED BY A LINEAR PATTERN PICKED AS ITS ROW: the block 40 x 30 x 10 drilled through 4 across at
+/// (5, 15), the linear pattern taken, the row of the hole clicked in the tree, 3 copies 10 apart along X typed and
+/// Enter: the block holds three holes, 12000 - 3 x 125.66 = 11623.0 mm^3, the node keeps the hole as its feature.
+/// Reported behaviour: patterns could not be applied to features, a hole and the others.
+#[test]
+fn a_hole_is_repeated_by_a_linear_pattern_picked_as_its_row() {
+    let mut driver = start("pattern-of-a-hole");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let hole = driver.tool("part", code!("hole")).expect("the hole");
+    let values = vec![Typed::number(code!("diameter"), 4.0), Typed::number(code!("depth"), 1e3)];
+    driver.use_tool(&ToolUse::of(hole, vec![Aim::Face(Point3 { x: 5.0, y: 15.0, z: 10.0 })], values)).expect("drilled");
+    driver.settle().expect("settled");
+    let drilled = solid_volume(&mut driver).unwrap_or(0.0);
+    let node = driver.last_node(Some(FeatureCode::Hole)).expect("the hole node");
+    driver.clear_selection().expect("nothing selected");
+    let pattern = driver.tool("part", code!("array-linear")).expect("the linear pattern");
+    driver.take(&pattern).expect("the pattern taken");
+    driver.settle().expect("settled");
+    driver.click(row_rect(&driver, node).center()).expect("the row of the hole clicked");
+    driver.settle().expect("settled");
+    driver.type_field(&qymcad_tool::FieldKey::new("copies").expect("a key"), "3").expect("3 copies typed");
+    driver.settle().expect("settled");
+    driver.type_field(&qymcad_tool::FieldKey::new("step-x").expect("a key"), "10").expect("the pitch typed");
+    driver.settle().expect("settled");
+    let applied = driver.enter().and_then(|()| driver.settle()).is_ok();
+    let left = solid_volume(&mut driver);
+    let kept = driver
+        .harness()
+        .read(|read| {
+            read.doc().timeline().in_order().find_map(|n| {
+                if let FeatureKind::LinearArray(array) = &n.kind { Some(array.features.clone()) } else { None }
+            })
+        })
+        .flatten();
+    driver.quit();
+    let one = drilled - 12000.0;
+    let wanted = 12000.0 + 3.0 * one;
+    assert!(
+        applied && left.is_some_and(|v| (v - wanted).abs() < 0.5) && kept == Some(vec![node_id(node)]),
+        "applied {applied}, left {left:?}, wanted {wanted}, the pattern holds {kept:?}"
+    );
+}
+
+/// The node a row names.
+fn node_id(row: AnyId) -> qymcad_doc::Id<qymcad_doc::Node> {
+    let AnyId::Node(node) = row else { panic!("{row:?} names no node") };
+    node
+}
+
+/// A HOLE IS REPEATED BY A CIRCULAR PATTERN PICKED AS ITS ROW: the block 40 x 30 x 10 drilled through 4 across at
+/// (20, 5), the circular pattern taken, the row of the hole clicked, 2 copies over 30 deg about the Z axis of the part
+/// typed and Enter: the second hole stands at (14.82, 14.33) inside the block, which holds two holes.
+#[test]
+fn a_hole_is_repeated_by_a_circular_pattern_picked_as_its_row() {
+    let mut driver = start("circular-pattern-of-a-hole");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let hole = driver.tool("part", code!("hole")).expect("the hole");
+    let values = vec![Typed::number(code!("diameter"), 4.0), Typed::number(code!("depth"), 1e3)];
+    driver.use_tool(&ToolUse::of(hole, vec![Aim::Face(Point3 { x: 20.0, y: 5.0, z: 10.0 })], values)).expect("drilled");
+    driver.settle().expect("settled");
+    let drilled = solid_volume(&mut driver).unwrap_or(0.0);
+    let node = driver.last_node(Some(FeatureCode::Hole)).expect("the hole node");
+    driver.clear_selection().expect("nothing selected");
+    let pattern = driver.tool("part", code!("array-circular")).expect("the circular pattern");
+    driver.take(&pattern).expect("the pattern taken");
+    driver.settle().expect("settled");
+    driver.click(row_rect(&driver, node).center()).expect("the row of the hole clicked");
+    driver.settle().expect("settled");
+    driver.type_field(&qymcad_tool::FieldKey::new("copies").expect("a key"), "2").expect("2 copies typed");
+    driver.settle().expect("settled");
+    driver.type_field(&qymcad_tool::FieldKey::new("angle").expect("a key"), "30").expect("the angle typed");
+    driver.settle().expect("settled");
+    let applied = driver.enter().and_then(|()| driver.settle()).is_ok();
+    let left = solid_volume(&mut driver);
+    driver.quit();
+    let wanted = 12000.0 + 2.0 * (drilled - 12000.0);
+    assert!(
+        applied && left.is_some_and(|v| (v - wanted).abs() < 0.5),
+        "applied {applied}, left {left:?}, wanted {wanted}"
+    );
+}
+
+/// THE FEATURE THE PATTERN TOOK STANDS LIT IN THE TREE, as the joints a relation took stand lit in their list: the
+/// block drilled, nothing selected, the linear pattern taken and the row of the hole clicked - the row stands lit while
+/// the pattern holds it, with nothing selected. Red before: the row of the hole held stood plain.
+#[test]
+fn the_feature_the_pattern_took_stands_lit_in_the_tree() {
+    let mut driver = start("pattern-feature-lit");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let hole = driver.tool("part", code!("hole")).expect("the hole");
+    let values = vec![Typed::number(code!("diameter"), 4.0), Typed::number(code!("depth"), 1e3)];
+    driver.use_tool(&ToolUse::of(hole, vec![Aim::Face(Point3 { x: 5.0, y: 15.0, z: 10.0 })], values)).expect("drilled");
+    driver.settle().expect("settled");
+    let node = driver.last_node(Some(FeatureCode::Hole)).expect("the hole node");
+    driver.clear_selection().expect("nothing selected");
+    let pattern = driver.tool("part", code!("array-linear")).expect("the linear pattern");
+    driver.take(&pattern).expect("the pattern taken");
+    driver.settle().expect("settled");
+    driver.click(row_rect(&driver, node).center()).expect("the row of the hole clicked");
+    driver.settle().expect("settled");
+    let words = driver.row_words(node).expect("the row's words");
+    // the row's widget says its icon, then its words
+    let lit = driver
+        .harness()
+        .seen()
+        .nodes
+        .iter()
+        .filter(|node| node.label.as_deref().is_some_and(|label| label.ends_with(&format!(" {words}"))))
+        .find_map(|node| node.ticked);
+    let selected = driver.harness().read(|read| read.selection().items().len()).unwrap_or_default();
+    driver.quit();
+    assert_eq!(lit, Some(qymcad_settings::Switched::On), "the row of the hole held, {selected} selected");
+}
+
+/// How far the selection's light moves a pixel towards its orange, as red less blue grown: 30 of 255. Measured about
+/// the hole of the probe below: a face lit 222, 162, 84 against 189, 155, 108 under the preview of the pattern, and
+/// the preview itself warmer than the plain body - so the light under the preview is told by how warm a pixel is, at
+/// the warmth the selection lights the same faces with.
+const LIT_SHIFT: i32 = 30;
+
+/// Red less blue of the pixel at `pixel`, or none off the picture.
+fn warmth(picture: &qymcad_raster::Picture, pixel: qymcad_raster::PixelAt) -> Option<i32> {
+    picture.at(pixel).map(|c| i32::from(c.r) - i32::from(c.b))
+}
+
+/// THE FEATURE THE PATTERN TOOK STANDS LIT IN THE VIEW, as the faces of a feature selected in the tree are lit: the
+/// block drilled (8 through), its row selected - the pixels about the hole the selection lights (warmer than unlit by
+/// [`LIT_SHIFT`]) give the warmth of the light, their median; nothing selected, the linear pattern taken and the row
+/// clicked - at least half as many pixels about the hole stand at that warmth under the pattern's preview. Reported
+/// behaviour: the hole taken by the pattern stood lit in the tree and not in the view.
+#[test]
+fn the_feature_the_pattern_took_stands_lit_in_the_view() {
+    let mut driver = start("pattern-feature-lit-view");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let hole = driver.tool("part", code!("hole")).expect("the hole");
+    let values = vec![Typed::number(code!("diameter"), 8.0), Typed::number(code!("depth"), 1e3)];
+    let at = Point3 { x: 10.0, y: 15.0, z: 10.0 };
+    driver.use_tool(&ToolUse::of(hole, vec![Aim::Face(at)], values)).expect("drilled");
+    driver.settle().expect("settled");
+    let node = driver.last_node(Some(FeatureCode::Hole)).expect("the hole node");
+    driver.clear_selection().expect("nothing selected");
+    let centre = driver.aim(&Aim::Face(at)).expect("the hole on screen");
+    let shot = |driver: &mut qymcad_harness::Driver| {
+        driver.settle().expect("settled");
+        driver.calm_frames();
+        driver.harness().window_picture().expect("a picture of the window").picture
+    };
+    let plain = shot(&mut driver);
+    driver.select_row(node).expect("the row of the hole selected");
+    let selected = shot(&mut driver);
+    let mut lit: Vec<i32> = crate::pixels_about(centre, 12)
+        .into_iter()
+        .filter_map(|p| warmth(&selected, p).zip(warmth(&plain, p)))
+        .filter(|(now, was)| now - was > LIT_SHIFT)
+        .map(|(now, _)| now)
+        .collect();
+    lit.sort_unstable();
+    let light = lit.get(lit.len() / 2).copied().expect("GUARD: the hole selected lights pixels about it");
+    driver.clear_selection().expect("nothing selected");
+    let pattern = driver.tool("part", code!("array-linear")).expect("the linear pattern");
+    driver.take(&pattern).expect("the pattern taken");
+    driver.settle().expect("settled");
+    driver.click(row_rect(&driver, node).center()).expect("the row of the hole clicked");
+    let held = shot(&mut driver);
+    driver.quit();
+    let warm =
+        crate::pixels_about(centre, 12).into_iter().filter(|p| warmth(&held, *p).is_some_and(|w| w >= light)).count();
+    assert!(
+        2 * warm >= lit.len(),
+        "{warm} pixels about the held hole at the warmth {light}, {} lit selected",
+        lit.len()
+    );
+}

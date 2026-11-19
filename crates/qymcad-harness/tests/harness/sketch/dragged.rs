@@ -1,0 +1,426 @@
+//! WHAT A PRESS OF THE ARROW DRAGS IN AN OPEN SKETCH, as the released sketch dragged it: a point by itself goes where
+//! the pointer leads it, but not an end of an arc nor a point a midpoint holds at the middle of a line. While a point
+//! is led the sketch is not read again on every frame: its freedom and the standing of its constraints stay as read
+//! before the press until the button goes up: the sketch is coloured again once the action is over.
+
+use qymcad_doc::{EntityKind, Id, SketchPointRec};
+use qymcad_harness::{Button, DragPath, Driver, Fixture};
+use qymcad_math::Point2;
+use qymcad_tool::{Aim, code};
+
+use super::open_sketch;
+use crate::start;
+
+/// A point of the sketch and where it stands.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Standing {
+    id: Id<SketchPointRec>,
+    at: Point2,
+}
+
+/// Where every point of the open sketch stands.
+fn standing(driver: &mut Driver) -> Vec<Standing> {
+    let sketch = open_sketch(driver);
+    driver
+        .harness()
+        .read(|read| {
+            read.doc().sketch(sketch).map(|held| held.points.iter().map(|p| Standing { id: p.id, at: p.at }).collect())
+        })
+        .flatten()
+        .unwrap_or_default()
+}
+
+/// Leads what stands at the start of `way` to its end with the first button, nothing in hand.
+fn lead(driver: &mut Driver, way: qymcad_curve2::Segment2) {
+    let start = driver.aim(&Aim::Sheet(way.from)).expect("on screen");
+    let end = driver.aim(&Aim::Sheet(way.to)).expect("on screen");
+    driver.drag(&DragPath { from: start, to: end, button: Button::Primary, steps: Some(12) }).expect("the drag");
+    driver.settle().expect("settled");
+}
+
+/// AN END OF AN ARC AND A POINT HELD AT THE MIDDLE OF A LINE ARE NOT DRAGGED BY THEMSELVES: the end (20, 0) of the
+/// quarter arc led 5, 5 leaves every point where it stood; a point laid at the middle (15, 0) of the line from the
+/// origin to (30, 0) led 0, 6 leaves every point where it stood.
+/// Red before: the middle went 0.04 mm and took the line with it; the end of the arc stood
+/// before too (coverage of an equal outcome).
+#[test]
+fn an_end_of_an_arc_and_a_point_held_at_a_middle_are_not_dragged_alone() {
+    let mut faults = Vec::new();
+    let mut driver = start("drag-arc-end");
+    Fixture::ArcInSketch.build(&mut driver).expect("an arc");
+    let before = standing(&mut driver);
+    lead(&mut driver, qymcad_curve2::Segment2 { from: Point2 { x: 20.0, y: 0.0 }, to: Point2 { x: 25.0, y: 5.0 } });
+    let after = standing(&mut driver);
+    driver.quit();
+    if before != after {
+        faults.push(format!("the end of the arc led: {before:?} became {after:?}"));
+    }
+    let mut driver = start("drag-held-middle");
+    Fixture::TwoLinesInSketch.build(&mut driver).expect("two lines");
+    let point = driver.tool("sketch", code!("point")).expect("the point tool");
+    driver.take(&point).expect("taken");
+    driver.click_aim(&Aim::Sheet(Point2 { x: 15.0, y: 0.0 })).expect("the point at the middle");
+    driver.put_down().expect("put down");
+    let sketch = open_sketch(&mut driver);
+    let held = driver
+        .harness()
+        .read(|read| {
+            read.doc().sketch(sketch).is_some_and(|held| {
+                held.constraints.iter().any(|c| matches!(c.kind, qymcad_doc::ConstraintKind::Midpoint { .. }))
+            })
+        })
+        .unwrap_or(false);
+    let before = standing(&mut driver);
+    lead(&mut driver, qymcad_curve2::Segment2 { from: Point2 { x: 15.0, y: 0.0 }, to: Point2 { x: 15.0, y: 6.0 } });
+    let after = standing(&mut driver);
+    let curves = driver
+        .harness()
+        .read(|read| {
+            read.doc()
+                .sketch(sketch)
+                .map(|s| s.entities.iter().filter(|e| matches!(e.kind, EntityKind::Line(_))).count())
+        })
+        .flatten();
+    driver.quit();
+    assert!(held, "GUARD: the point laid at the middle is held there by a midpoint ({curves:?} lines)");
+    if before != after {
+        faults.push(format!("the middle led: {before:?} became {after:?}"));
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A POINT OF A PROJECTION THAT FOLLOWS ITS BODY IS NOT DELETED BY ITSELF: on the sketch seated on the top of the block,
+/// the near edge of the top projected, the end of the projection at the corner (40, 0, 10) clicked and Delete pressed
+/// leaves every point and curve of the sketch. Red before:
+/// the end went, and the projected line with it.
+#[test]
+fn a_point_of_a_projection_is_not_deleted_by_itself() {
+    let mut driver = start("projected-point-kept");
+    let fixture = Fixture::of(&qymcad_tool::FixtureRef::Builtin(
+        qymcad_tool::FixtureCode::new("sketch-on-block-top").expect("a fixture code"),
+    ))
+    .expect("a known fixture");
+    fixture.build(&mut driver).expect("a sketch on the top of the block");
+    let tool = driver.tool("sketch", code!("project")).expect("the projection");
+    driver.take(&tool).expect("taken");
+    driver.click_aim(&Aim::Edge(qymcad_math::Point3 { x: 20.0, y: 0.0, z: 10.0 })).expect("the near edge");
+    driver.enter().expect("Enter");
+    driver.put_down().expect("put down");
+    let sketch = open_sketch(&mut driver);
+    let count = |driver: &Driver| {
+        driver
+            .harness()
+            .read(|read| read.doc().sketch(sketch).map(|s| [s.points.len(), s.entities.len()]))
+            .flatten()
+            .unwrap_or_default()
+    };
+    let before = count(&driver);
+    let corner = driver.on_screen(qymcad_math::Point3 { x: 40.0, y: 0.0, z: 10.0 }).expect("the corner on screen");
+    driver.click(corner).expect("the end clicked");
+    let picked = driver.harness().read(|read| read.selection().items().len()).unwrap_or(0);
+    driver.key(egui::Key::Delete).expect("Delete");
+    driver.settle().expect("settled");
+    let after = count(&driver);
+    driver.quit();
+    assert_eq!(picked, 1, "GUARD: the end of the projection selected");
+    assert_eq!(after, before, "points and curves before and after Delete");
+}
+
+/// A CHORD OF THE LEFT BUTTON WITH THE RIGHT MOVES THE SHEET AND DRAGS NOTHING: in the layout of the mouse where the two
+/// buttons together move the view (Blender), the left pressed on the end (20, 0) of the line, the right beside it and
+/// both carried 60, 40 px: the end stays at (20, 0) and the sheet moves under the hand.
+/// Red before: the end went with the hand.
+#[test]
+fn a_chord_of_the_left_and_the_right_button_moves_the_sheet_and_drags_nothing() {
+    let mut driver = start("chord-moves-the-sheet");
+    driver.settings_page(qymcad_phrase::key!("settings-sec-mouse")).expect("the page of the mouse");
+    driver.settle().expect("settled");
+    // the list of the layouts is a box showing the layout chosen as its value
+    let chosen = driver.say(qymcad_phrase::key!("settings-mouse-qymcad"));
+    let list = driver
+        .harness()
+        .seen()
+        .nodes
+        .iter()
+        .find(|node| node.role == "ComboBox" && node.value.as_deref() == Some(chosen.as_str()))
+        .and_then(|node| node.bounds)
+        .expect("the list of the layouts");
+    driver.click(list.center()).expect("the list opened");
+    driver.settle().expect("settled");
+    driver.press(qymcad_phrase::key!("settings-mouse-blender")).expect("Blender");
+    driver.close_settings_if_open().expect("Settings closed");
+    let layout = driver.harness().settings().map(|settings| settings.viewport.mouse);
+    Fixture::LineInSketch.build(&mut driver).expect("a line");
+    let end = Point2 { x: 20.0, y: 0.0 };
+    let before = standing(&mut driver);
+    let from = driver.aim(&Aim::Sheet(end)).expect("on screen");
+    let to = egui::pos2(from.x + 60.0, from.y + 40.0);
+    driver
+        .chord_drag(&DragPath { from, to, button: Button::Primary, steps: Some(12) }, Button::Secondary)
+        .expect("chord");
+    driver.settle().expect("settled");
+    let after = standing(&mut driver);
+    let moved = driver.sheet_on_screen(end).ok().flatten();
+    driver.quit();
+    assert_eq!(layout, Some(qymcad_settings::MouseNav::Blender), "GUARD: the layout chosen");
+    assert_eq!(after, before, "the points after the chord");
+    assert!(
+        moved.is_some_and(|at| at.distance(from) > 30.0),
+        "the end stands at {moved:?} on screen, pressed at {from:?}"
+    );
+}
+
+/// A BOX DRAWN WITH A CONSTRAINT WAITING GIVES IT WHAT IT TOOK: Parallel taken with nothing selected, a box drawn from
+/// left to right round the two lines of the fixture makes them parallel, one constraint, as two clicks would,
+/// the ends of the lines going with them and
+/// nothing refused. Red before: the box selected the lines and the tool waited on, nothing laid.
+#[test]
+fn a_box_drawn_with_a_constraint_waiting_gives_it_what_it_took() {
+    let mut driver = start("box-to-waiting-tool");
+    Fixture::TwoLinesInSketch.build(&mut driver).expect("two lines");
+    driver.clear_selection().expect("nothing selected");
+    driver.run_named("sketch", code!("con-parallel")).expect("Parallel");
+    let waiting = driver.tool_in_hand();
+    let from = driver.sheet_on_screen(Point2 { x: -5.0, y: -5.0 }).ok().flatten().expect("on screen");
+    let to = driver.sheet_on_screen(Point2 { x: 35.0, y: 25.0 }).ok().flatten().expect("on screen");
+    driver.drag(&DragPath { from, to, button: Button::Primary, steps: None }).expect("the box");
+    driver.settle().expect("settled");
+    let sketch = open_sketch(&mut driver);
+    let parallels = driver
+        .harness()
+        .read(|read| {
+            read.doc().sketch(sketch).map_or(0, |held| {
+                held.constraints
+                    .iter()
+                    .filter(|c| matches!(c.kind, qymcad_doc::ConstraintKind::Parallel { .. }))
+                    .count()
+            })
+        })
+        .unwrap_or(0);
+    let refusal = qymcad_phrase::Phrase::new(qymcad_phrase::key!("sk-constraint-not-for-pick"))
+        .with("takes", qymcad_phrase::Arg::Text("\u{1}".to_owned()));
+    let said = driver.harness().say(&refusal);
+    let refused = said.split('\u{1}').next().unwrap_or_default().to_owned();
+    let told: Vec<String> = driver.harness().told().iter().map(|t| t.words.clone()).collect();
+    driver.quit();
+    assert!(!told.iter().any(|words| words.starts_with(refused.as_str())), "said {told:?}");
+    assert!(waiting.is_some(), "GUARD: Parallel waits in hand");
+    assert_eq!(parallels, 1, "Parallel constraints after the box");
+}
+
+/// THE FIRST NODE OF A SPLINE BEING DRAWN IS A VERTEX OF THE SNAP: three nodes laid at (-20, 0), (0, 20) and (20, 0),
+/// a click 7 px of the screen off the first node - farther than the 0.4 mm a click on it was taken within - closes the
+/// spline on its three nodes. Red before: a fourth node laid
+/// there, the spline open.
+#[test]
+fn the_first_node_of_a_spline_being_drawn_is_snapped_to_and_closes_it() {
+    let mut driver = start("spline-closes-by-snap");
+    Fixture::LineInSketch.build(&mut driver).expect("a sketch");
+    let tool = driver.tool("sketch", code!("spline")).expect("the spline tool");
+    driver.take(&tool).expect("taken");
+    for node in [Point2 { x: -20.0, y: 10.0 }, Point2 { x: 0.0, y: 30.0 }, Point2 { x: 20.0, y: 10.0 }] {
+        driver.click_aim(&Aim::Sheet(node)).expect("a node");
+    }
+    let first = driver.sheet_on_screen(Point2 { x: -20.0, y: 10.0 }).ok().flatten().expect("on screen");
+    driver.click(egui::pos2(first.x + 5.0, first.y + 5.0)).expect("the click near the first node");
+    driver.settle().expect("settled");
+    let sketch = open_sketch(&mut driver);
+    let splines = driver
+        .harness()
+        .read(|read| {
+            read.doc().sketch(sketch).map(|held| {
+                held.entities
+                    .iter()
+                    .filter_map(|entity| match &entity.kind {
+                        EntityKind::Spline { nodes, ends } => Some(format!("{} nodes, {ends:?}", nodes.len())),
+                        EntityKind::Line(_)
+                        | EntityKind::Arc(_)
+                        | EntityKind::Circle { .. }
+                        | EntityKind::Ellipse { .. } => None,
+                    })
+                    .collect::<Vec<String>>()
+            })
+        })
+        .flatten()
+        .unwrap_or_default();
+    let told: Vec<String> = driver.harness().told().iter().map(|t| t.words.clone()).collect();
+    driver.quit();
+    assert_eq!(splines, vec!["3 nodes, Closed".to_owned()], "the splines laid; said {told:?}");
+}
+
+/// The spline of the open sketch, where its second node stands, where the end of the node's tangent handle stands (the
+/// node plus the tangent the spline leaves it by, the span a unit of its own parameter) and the tangent the node is
+/// given, `None` for the automatic one.
+#[derive(Clone, Copy, Debug)]
+struct SecondNode {
+    spline: Id<qymcad_doc::EntityRec>,
+    at: Point2,
+    handle: Point2,
+    given: Option<qymcad_curve2::NodeTangents>,
+}
+
+/// The second node of the one spline of the open sketch as it stands.
+fn second_node(driver: &mut Driver) -> Option<SecondNode> {
+    let sketch = open_sketch(driver);
+    driver
+        .harness()
+        .read(|read| {
+            let held = read.doc().sketch(sketch)?;
+            let spline = held.entities.iter().find(|e| matches!(e.kind, EntityKind::Spline { .. }))?;
+            let EntityKind::Spline { nodes, .. } = &spline.kind else { return None };
+            let node = nodes.get(1)?;
+            let Some(qymcad_curve2::Curve::Spline(curve)) = held.curve(spline) else { return None };
+            let piece = *curve.beziers().get(1)?;
+            let at = held.points.get(node.point)?.at;
+            let handle = at + (piece.start_pull - piece.start) * 3.0;
+            Some(SecondNode { spline: spline.id, at, handle, given: node.tangents() })
+        })
+        .flatten()
+}
+
+/// THE HANDLES OF A SPLINE SHOW WHILE A NODE OF IT IS PICKED, AND A HANDLE DRAGGED TURNS THE TANGENT OF ITS NODE: on the
+/// spline through (-20, 0), (-10, 10), (10, -10), (20, 0), the node (-10, 10) clicked with nothing in hand draws the
+/// handle of every node, a green dot at the end of the tangent the spline leaves the node by;
+/// that end pressed and led 5 mm right and 5 mm up gives the node
+/// the tangent from it to where the end was led, arriving and leaving by it, no point of the sketch moved, and one undo
+/// gives the automatic tangent back.
+/// Red before: no dot drawn, the press there drew a box and the tangent stayed automatic.
+#[test]
+fn the_handles_of_a_spline_picked_show_and_a_handle_dragged_turns_the_tangent_of_its_node() {
+    let mut driver = start("spline-handle");
+    Fixture::SplineInSketch.build(&mut driver).expect("a spline");
+    let node = second_node(&mut driver).expect("the second node of the spline");
+    let handle = driver.aim(&Aim::Sheet(node.handle)).expect("on screen");
+    let away = driver.aim(&Aim::Sheet(Point2 { x: 60.0, y: 60.0 })).expect("on screen");
+    let unpicked = super::resting_at(&mut driver, away);
+    driver.click_aim(&Aim::Sheet(node.at)).expect("the node picked");
+    let picked = super::resting_at(&mut driver, away);
+    let green = super::role_colour(&driver, qymcad_scheme::Role::DimHelper);
+    let dot = super::painted_near(
+        &super::Shots { before: &unpicked, after: &picked },
+        handle,
+        super::Band { inner: 0.0, outer: 2.0 },
+        green,
+    );
+    let before = standing(&mut driver);
+    let led = Point2 { x: node.handle.x + 5.0, y: node.handle.y + 5.0 };
+    lead(&mut driver, qymcad_curve2::Segment2 { from: node.handle, to: led });
+    let turned = second_node(&mut driver).and_then(|now| now.given);
+    let after = standing(&mut driver);
+    driver.undo().expect("undo");
+    driver.settle().expect("settled");
+    let undone = second_node(&mut driver).map(|now| now.given);
+    driver.quit();
+    let mut faults = Vec::new();
+    if dot < 8 {
+        faults.push(format!("the dot of the handle at {:?} painted {dot} pixels of {green:?}", node.handle));
+    }
+    let wanted = led - node.at;
+    let given = turned;
+    let near = |v: qymcad_math::Vec2| (v - wanted).length() <= 0.2;
+    if !given.is_some_and(|t| near(t.arrive) && near(t.leave)) {
+        faults.push(format!("the handle of {:?} led to {led:?}: the tangent {given:?}, not {wanted:?}", node.spline));
+    }
+    if before != after {
+        faults.push(format!("the points moved: {before:?} became {after:?}"));
+    }
+    if node.given.is_some() || undone != Some(None) {
+        faults.push(format!("the tangent before {:?}, after one undo {undone:?}, not automatic", node.given));
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A CURVE NOT SELECTED IS NOT DRAGGED, ITS PRESS MOVES THE SHEET; A CURVE SELECTED IS DRAGGED WITH THE SELECTION: the
+/// line from (-20, 0) to (20, 0), nothing selected, pressed at (10, 0) and led 20 mm right leaves every point where it
+/// stood and the sheet goes with the hand - the place (10, 0) stands where the pointer was let go, short by the 6 px the
+/// press took to become a drag; clicked first, the line
+/// led the same way goes 20 mm right along the X axis it is held on. Red with the press taking everything the click
+/// takes, as before: the sheet stood where it was pressed.
+#[test]
+fn a_curve_not_selected_pressed_moves_the_sheet_and_a_curve_selected_goes_with_the_hand() {
+    let mut driver = start("drag-curve-not-selected");
+    Fixture::LineInSketch.build(&mut driver).expect("a line");
+    driver.clear_selection().expect("nothing selected");
+    let on = Point2 { x: 10.0, y: 0.0 };
+    let before = standing(&mut driver);
+    let from = driver.aim(&Aim::Sheet(on)).expect("on screen");
+    let to = driver.aim(&Aim::Sheet(Point2 { x: 30.0, y: 0.0 })).expect("on screen");
+    driver.drag(&DragPath { from, to, button: Button::Primary, steps: Some(12) }).expect("the drag");
+    driver.settle().expect("settled");
+    let after_unselected = standing(&mut driver);
+    let moved = driver.sheet_on_screen(on).ok().flatten();
+    driver.click_aim(&Aim::Sheet(on)).expect("the line clicked");
+    let before_selected = standing(&mut driver);
+    lead(&mut driver, qymcad_curve2::Segment2 { from: on, to: Point2 { x: 30.0, y: 0.0 } });
+    let after_selected = standing(&mut driver);
+    driver.quit();
+    assert_eq!(after_unselected, before, "the points after a press on the line not selected");
+    // the sheet goes with the hand from the moment the press is a drag, 6 px from where it went down, as the released
+    // pan by the frames' motion after egui decided the drag
+    assert!(
+        moved.is_some_and(|at| at.distance(to) <= 7.0 && at.distance(from) > 60.0),
+        "the place pressed stands at {moved:?} on screen, pressed at {from:?}, the pointer let go at {to:?}"
+    );
+    let went: Vec<f64> = before_selected
+        .iter()
+        .zip(&after_selected)
+        .map(|(was, now)| ((now.at.x - was.at.x) * 1000.0).round() / 1000.0)
+        .collect();
+    // the ends of the line, held on the X axis, slide along it; the points of the frame stay
+    let ends: Vec<f64> = went.iter().copied().filter(|dx| dx.abs() > 1e-9).collect();
+    assert!(
+        ends.len() == 2 && ends.iter().all(|dx| (dx - 20.0).abs() < 0.05),
+        "how far each point went right: {went:?}"
+    );
+}
+
+/// THE CENTRE OF A CIRCLE IS DRAWN: the window about (43, 27) of the sheet pictured before and after a circle about it
+/// through a point 10 away - the pixels about the centre change, the dot of the centre drawn there (the circle itself
+/// passes 10 mm off). Reported behaviour: the centres of circles and polygons were gone, and a shape could not be
+/// found to be dragged by its centre.
+#[test]
+fn the_centre_of_a_circle_is_drawn() {
+    let mut driver = start("circle-centre-drawn");
+    Fixture::LineInSketch.build(&mut driver).expect("a sketch");
+    let centre = Point2 { x: 43.0, y: 27.0 };
+    let tool = driver.tool("sketch", code!("circle")).expect("the circle tool");
+    driver.take(&tool).expect("taken");
+    let at = driver.aim(&Aim::Sheet(centre)).expect("the centre on screen");
+    let away = driver.aim(&Aim::Sheet(Point2 { x: -40.0, y: -30.0 })).expect("on screen");
+    driver.move_to(away);
+    driver.settle().expect("settled");
+    let before = driver.harness().window_picture().expect("a picture").picture;
+    driver.click_aim(&Aim::Sheet(centre)).expect("the centre");
+    driver.click_aim(&Aim::Sheet(Point2 { x: 53.0, y: 27.0 })).expect("the rim");
+    driver.put_down().expect("put down");
+    driver.move_to(away);
+    driver.settle().expect("settled");
+    let after = driver.harness().window_picture().expect("a picture").picture;
+    driver.quit();
+    let square_of = |shot: &qymcad_raster::Picture| -> Vec<Option<qymcad_raster::Rgba8>> {
+        crate::pixels_about(at, 3).into_iter().map(|pixel| shot.at(pixel)).collect()
+    };
+    assert_ne!(square_of(&before), square_of(&after), "nothing is drawn at the centre of the circle");
+}
+
+/// THE FREEDOM OF A SKETCH IS NOT READ AGAIN ON EVERY FRAME OF A DRAG: a corner of the rectangle 40 x 30 led 6, 4 in
+/// twelve frames, the button held, reads fewer sketch problems anew than half its frames - the reading of the head
+/// held until the release, and the release read once. Read on every frame, each frame is a problem of its own.
+#[test]
+fn a_drag_reads_the_freedom_of_its_sketch_once_and_not_on_every_frame() {
+    const FRAMES: u32 = 12;
+    let mut driver = start("drag-reads-once");
+    Fixture::RectangleInSketch.build(&mut driver).expect("a rectangle");
+    driver.settle().expect("settled");
+    let anew = |driver: &Driver| driver.harness().read(|read| read.sketch_readings_anew()).unwrap_or(0);
+    let before = anew(&driver);
+    let start_at = driver.aim(&Aim::Sheet(Point2 { x: 40.0, y: 30.0 })).expect("on screen");
+    let end_at = driver.aim(&Aim::Sheet(Point2 { x: 46.0, y: 34.0 })).expect("on screen");
+    driver
+        .drag(&DragPath { from: start_at, to: end_at, button: Button::Primary, steps: Some(FRAMES) })
+        .expect("the drag");
+    driver.settle().expect("settled");
+    let read = anew(&driver).saturating_sub(before);
+    driver.quit();
+    assert!(read < u64::from(FRAMES / 2), "a drag of {FRAMES} frames read {read} sketch problems anew");
+}

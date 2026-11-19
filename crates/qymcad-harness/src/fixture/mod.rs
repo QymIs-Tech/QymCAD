@@ -1,0 +1,332 @@
+//! THE DOCUMENTS THE TOOL CONTRACTS START FROM, each built through the driver as a person builds it: a new document
+//! from the File menu, a sketch on a plane or a face, its curves drawn by clicks and sized by dimensions, the sketch
+//! finished, its region extruded; parts made in an assembly, stepped into, built and left.
+//!
+//! - `steps`: the person's steps the fixtures are made of (a block, a sketch on a plane, a part in an assembly).
+//! - `sketch`, `part`, `assembly`: the fixtures of each workbench's contracts.
+//!
+//! The geometry of every fixture is what its contracts state (a block is 40 x 30 x 10 from the origin, its first
+//! dimension the width along X; a second block stands 60 along X from the first).
+
+mod assembly;
+mod part;
+mod sketch;
+pub(crate) mod steps;
+
+use qymcad_tool::{CurveKind, FixtureRef, ToolContract};
+
+pub use steps::{PARAMETER, PARAMETER_VALUE, Parameter, Place, Setup};
+
+use crate::driver::Driver;
+use crate::error::DriverError;
+
+/// A DOCUMENT A CONTRACT STARTS FROM.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Fixture {
+    /// A new part's sketch on XY, open, holding a 40 x 30 rectangle from the origin.
+    RectangleInSketch,
+    /// [`Fixture::RectangleInSketch`] with its width and its height given by dimensions laid as
+    /// [`Fixture::RectangleSketch`] lays them: the height's label stands 8 right of the right side, at (48, 15).
+    SizedRectangleInSketch,
+    /// [`Fixture::RectangleInSketch`] with its bottom side picked.
+    RectangleSidePicked,
+    /// A sketch on XY, open, holding a circle of radius 10 about the origin.
+    CircleInSketch,
+    /// A sketch on XY, open, holding a line from (-20, 0) to (20, 0).
+    LineInSketch,
+    /// A sketch on XY, open, holding a quarter arc of radius 20 about the origin from (20, 0) to (0, 20).
+    ArcInSketch,
+    /// A sketch on XY, open, holding an ellipse about the origin, its major radius 20 along X and its minor 10.
+    EllipseInSketch,
+    /// A sketch on XY, open, holding a spline through (-20, 0), (-10, 10), (10, -10), (20, 0).
+    SplineInSketch,
+    /// A sketch on XY, open, holding two lines of 30 from the origin, along X and at 45 deg.
+    TwoLinesInSketch,
+    /// A sketch on XY, open, holding a line of 30 from the origin along X and one of 20 from the origin at 45 deg.
+    TwoLinesOfTwoLengths,
+    /// A sketch on XY, open, holding two circles of radius 5, about the origin and about (30, 0).
+    TwoCirclesInSketch,
+    /// A sketch on XY, open: a circle of radius 10 about the origin and a line from (-20, 0) to (20, 0) across it.
+    LineThroughCircle,
+    /// A sketch on XY, open: a line from the origin to (20, 0) and an upright line across its way at x = 30.
+    LineShortOfLine,
+    /// A sketch on XY, open: one chain of the line tool from (30, 0) to the origin and up to (0, 30).
+    CornerInSketch,
+    /// A sketch on XY, open: a line from (10, 5) to (30, 25), picked, and an upright line from (0, -20) to (0, 20).
+    LineAndAxisPicked,
+    /// [`Fixture::LineAndAxisPicked`] with the first line copied to the clipboard by the base point (10, 5).
+    LineAndAxisCopied,
+    /// A sketch on XY, open: a line from (-20, 0) to (20, 0) and an upright line from (0, -20) to (0, 20), both
+    /// picked.
+    LinesCrossingPicked,
+    /// [`Fixture::Block`] with a sketch opened on its top face.
+    SketchOnBlockTop,
+    /// A new part, nothing in it.
+    FirstPart,
+    /// A new part with a finished sketch on XY of a 40 x 30 rectangle from the origin (width 40 its first dimension,
+    /// height 30), the sketch selected.
+    RectangleSketch,
+    /// [`Fixture::RectangleSketch`] extruded 10: the block 40 x 30 x 10 from the origin.
+    Block,
+    /// The block drilled right through at (20, 15), 20 across.
+    BlockWithHole,
+    /// The block drilled right through at (20, 15) with the tap drill of M20, 17.5 across.
+    BlockTappedForM20,
+    /// A cylinder 20 across and 10 high standing on XY about (20, 15).
+    CylinderBody,
+    /// The block with its top copied out as a sheet and its front copied out as another, meeting edge to edge.
+    BlockAndTwoSheets,
+    /// The block with its top copied out as a sheet, and a boss 10 across standing on the top at (20, 15) up to 20.
+    BlockSheetAndBoss,
+    /// The mesh of the block imported as a body of a mesh.
+    MeshOfBlock,
+    /// The block 40 x 30 x 10 about the origin moved by nothing, opened from a file of the released program.
+    BlockMovedInFile,
+    /// [`Fixture::BlockMovedInFile`] with a datum plane given outright 5 above XY, as the released program kept a plane
+    /// set by hand or one whose base was lost.
+    PlaneByHandInFile,
+    /// A square of 10 on XY from the origin and a straight line of 40 up the front plane, both selected in that order.
+    SweepStraight,
+    /// The block, and a square of 4 on the side plane YZ over the block's top front edge, from (0, 10) to (4, 14) in Y
+    /// and Z, selected: a profile to sweep along that edge.
+    SquareOverEdge,
+    /// A square of 10 on XY from the origin and a square of 20 thirty above from (-5, -5), both selected.
+    LoftSquares,
+    /// A 40 x 20 x 10 block from (200, -10) to (240, 10).
+    BlockOffAxis,
+    /// The block split 5 below its top, the lower piece grown by a boss reaching 1000 mm^3 into the upper one, the
+    /// upper piece selected.
+    OverlappingPiecesUpperPicked,
+    /// A new assembly, nothing in it.
+    EmptyAssembly,
+    /// An assembly holding one part with the block in it.
+    BlockInAssembly,
+    /// [`Fixture::BlockInAssembly`] with the block picked.
+    BlockInAssemblyPicked,
+    /// An assembly of two parts, the second block 60 along X from the first; nothing grounded.
+    TwoBlocksInAssembly,
+    /// Three blocks 60 apart along X.
+    ThreeBlocksInAssembly,
+    /// The block and a shaft 20 across and 10 high about (70, 20); nothing grounded.
+    BlockAndShaftInAssembly,
+    /// Two uprights 10 thick and 40 high standing 40 apart along X, a tab 20 x 30 x 10 between them.
+    TwoWallsAndATab,
+    /// Three blocks joined by two revolute joints, held where the blocks were made.
+    TwoHingesInAssembly,
+    /// Three blocks joined by a revolute joint and a slider, held where the blocks were made.
+    HingeAndSliderInAssembly,
+    /// Two plates of a file brought by the Insert command, the second a copy of the first 30 along X, a pin on the
+    /// first, and a block 60 along X.
+    BlockAndCopyInAssembly,
+}
+
+impl Fixture {
+    /// Every fixture.
+    pub const ALL: [Fixture; 44] = [
+        Fixture::RectangleInSketch,
+        Fixture::SizedRectangleInSketch,
+        Fixture::RectangleSidePicked,
+        Fixture::CircleInSketch,
+        Fixture::LineInSketch,
+        Fixture::ArcInSketch,
+        Fixture::EllipseInSketch,
+        Fixture::SplineInSketch,
+        Fixture::TwoLinesInSketch,
+        Fixture::TwoLinesOfTwoLengths,
+        Fixture::TwoCirclesInSketch,
+        Fixture::LineThroughCircle,
+        Fixture::LineShortOfLine,
+        Fixture::CornerInSketch,
+        Fixture::LineAndAxisPicked,
+        Fixture::LineAndAxisCopied,
+        Fixture::LinesCrossingPicked,
+        Fixture::SketchOnBlockTop,
+        Fixture::FirstPart,
+        Fixture::RectangleSketch,
+        Fixture::Block,
+        Fixture::BlockWithHole,
+        Fixture::BlockTappedForM20,
+        Fixture::CylinderBody,
+        Fixture::BlockAndTwoSheets,
+        Fixture::BlockSheetAndBoss,
+        Fixture::MeshOfBlock,
+        Fixture::BlockMovedInFile,
+        Fixture::PlaneByHandInFile,
+        Fixture::SweepStraight,
+        Fixture::SquareOverEdge,
+        Fixture::LoftSquares,
+        Fixture::BlockOffAxis,
+        Fixture::OverlappingPiecesUpperPicked,
+        Fixture::EmptyAssembly,
+        Fixture::BlockInAssembly,
+        Fixture::BlockInAssemblyPicked,
+        Fixture::TwoBlocksInAssembly,
+        Fixture::ThreeBlocksInAssembly,
+        Fixture::BlockAndShaftInAssembly,
+        Fixture::TwoWallsAndATab,
+        Fixture::TwoHingesInAssembly,
+        Fixture::HingeAndSliderInAssembly,
+        Fixture::BlockAndCopyInAssembly,
+    ];
+
+    /// The code a contract names the fixture by.
+    #[must_use]
+    pub fn code(self) -> &'static str {
+        match self {
+            Fixture::RectangleInSketch => "rectangle-in-sketch",
+            Fixture::SizedRectangleInSketch => "sized-rectangle-in-sketch",
+            Fixture::RectangleSidePicked => "rectangle-side-picked",
+            Fixture::CircleInSketch => "circle-in-sketch",
+            Fixture::LineInSketch => "line-in-sketch",
+            Fixture::ArcInSketch => "arc-in-sketch",
+            Fixture::EllipseInSketch => "ellipse-in-sketch",
+            Fixture::SplineInSketch => "spline-in-sketch",
+            Fixture::TwoLinesInSketch => "two-lines-in-sketch",
+            Fixture::TwoLinesOfTwoLengths => "two-lines-of-two-lengths",
+            Fixture::TwoCirclesInSketch => "two-circles-in-sketch",
+            Fixture::LineThroughCircle => "line-through-circle",
+            Fixture::LineShortOfLine => "line-short-of-line",
+            Fixture::CornerInSketch => "corner-in-sketch",
+            Fixture::LineAndAxisPicked => "line-and-axis-picked",
+            Fixture::LineAndAxisCopied => "line-and-axis-copied",
+            Fixture::LinesCrossingPicked => "lines-crossing-picked",
+            Fixture::SketchOnBlockTop => "sketch-on-block-top",
+            Fixture::FirstPart => "first-part",
+            Fixture::RectangleSketch => "rectangle-sketch",
+            Fixture::Block => "block",
+            Fixture::BlockWithHole => "block-with-hole",
+            Fixture::BlockTappedForM20 => "block-tapped-for-m20",
+            Fixture::CylinderBody => "cylinder-body",
+            Fixture::BlockAndTwoSheets => "block-and-two-sheets",
+            Fixture::BlockSheetAndBoss => "block-sheet-and-boss",
+            Fixture::MeshOfBlock => "mesh-of-block",
+            Fixture::BlockMovedInFile => "block-moved-in-file",
+            Fixture::PlaneByHandInFile => "plane-by-hand-in-file",
+            Fixture::SweepStraight => "sweep-straight",
+            Fixture::SquareOverEdge => "square-over-edge",
+            Fixture::LoftSquares => "loft-squares",
+            Fixture::BlockOffAxis => "block-off-axis",
+            Fixture::OverlappingPiecesUpperPicked => "overlapping-pieces-upper-picked",
+            Fixture::EmptyAssembly => "empty-assembly",
+            Fixture::BlockInAssembly => "block-in-assembly",
+            Fixture::BlockInAssemblyPicked => "block-in-assembly-picked",
+            Fixture::TwoBlocksInAssembly => "two-blocks-in-assembly",
+            Fixture::ThreeBlocksInAssembly => "three-blocks-in-assembly",
+            Fixture::BlockAndShaftInAssembly => "block-and-shaft-in-assembly",
+            Fixture::TwoWallsAndATab => "two-walls-and-a-tab",
+            Fixture::TwoHingesInAssembly => "two-hinges-in-assembly",
+            Fixture::HingeAndSliderInAssembly => "hinge-and-slider-in-assembly",
+            Fixture::BlockAndCopyInAssembly => "block-and-copy-in-assembly",
+        }
+    }
+
+    /// The fixture a contract names; `None` for a document of a plugin's archive or a code the harness does not
+    /// build.
+    #[must_use]
+    pub fn of(fixture: &FixtureRef) -> Option<Fixture> {
+        match fixture {
+            FixtureRef::Builtin(code) => Fixture::ALL.into_iter().find(|known| known.code() == code.code().as_str()),
+            FixtureRef::Plugin(_) => None,
+        }
+    }
+
+    /// Every fixture the contracts name that the harness does not build: empty when the catalogue is whole.
+    #[must_use]
+    pub fn missing(contracts: &[ToolContract]) -> Vec<FixtureRef> {
+        let mut missing: Vec<FixtureRef> = Vec::new();
+        for contract in contracts {
+            let named = std::iter::once(&contract.fixture).chain(contract.fixtures.iter().map(|case| &case.fixture));
+            for fixture in named {
+                if matches!(fixture, FixtureRef::Builtin(_))
+                    && Fixture::of(fixture).is_none()
+                    && !missing.contains(fixture)
+                {
+                    missing.push(fixture.clone());
+                }
+            }
+        }
+        missing
+    }
+
+    /// The sketch of the harness holding one curve of `kind`.
+    #[must_use]
+    pub fn of_curve(kind: CurveKind) -> Fixture {
+        match kind {
+            CurveKind::Line => Fixture::LineInSketch,
+            CurveKind::Arc => Fixture::ArcInSketch,
+            CurveKind::Circle => Fixture::CircleInSketch,
+            CurveKind::Ellipse => Fixture::EllipseInSketch,
+            CurveKind::Spline => Fixture::SplineInSketch,
+        }
+    }
+
+    /// BUILD THE FIXTURE through the driver, from a new document, as a person builds it.
+    ///
+    /// # Errors
+    /// The first gesture of the building that could not be made.
+    pub fn build(self, driver: &mut Driver) -> Result<(), DriverError> {
+        self.build_in(driver, Setup::PLAIN)
+    }
+
+    /// BUILD THE FIXTURE as `setup` places it: in a part of an assembly, in a sub-assembly, with a named value made
+    /// first.
+    ///
+    /// # Errors
+    /// The first gesture of the building that could not be made.
+    pub fn build_in(self, driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+        match self {
+            Fixture::RectangleInSketch => sketch::rectangle_in_sketch(driver, setup),
+            Fixture::SizedRectangleInSketch => sketch::sized_rectangle_in_sketch(driver, setup),
+            Fixture::RectangleSidePicked => sketch::rectangle_side_picked(driver, setup),
+            Fixture::CircleInSketch => sketch::circle_in_sketch(driver, setup),
+            Fixture::LineInSketch => sketch::line_in_sketch(driver, setup),
+            Fixture::ArcInSketch => sketch::arc_in_sketch(driver, setup),
+            Fixture::EllipseInSketch => sketch::ellipse_in_sketch(driver, setup),
+            Fixture::SplineInSketch => sketch::spline_in_sketch(driver, setup),
+            Fixture::TwoLinesInSketch => sketch::two_lines_in_sketch(driver, setup),
+            Fixture::TwoLinesOfTwoLengths => sketch::two_lines_of_two_lengths(driver, setup),
+            Fixture::TwoCirclesInSketch => sketch::two_circles_in_sketch(driver, setup),
+            Fixture::LineThroughCircle => sketch::line_through_circle(driver, setup),
+            Fixture::LineShortOfLine => sketch::line_short_of_line(driver, setup),
+            Fixture::CornerInSketch => sketch::corner_in_sketch(driver, setup),
+            Fixture::LineAndAxisPicked => sketch::line_and_axis_picked(driver, setup),
+            Fixture::LineAndAxisCopied => sketch::line_and_axis_copied(driver, setup),
+            Fixture::LinesCrossingPicked => sketch::lines_crossing_picked(driver, setup),
+            Fixture::SketchOnBlockTop => sketch::sketch_on_block_top(driver, setup),
+            Fixture::FirstPart => part::first_part(driver, setup),
+            Fixture::RectangleSketch => part::rectangle_sketch(driver, setup),
+            Fixture::Block => part::block_fixture(driver, setup),
+            Fixture::BlockWithHole => part::block_with_hole(driver, setup),
+            Fixture::BlockTappedForM20 => part::block_tapped_for_m20(driver, setup),
+            Fixture::CylinderBody => part::cylinder_body(driver, setup),
+            Fixture::BlockAndTwoSheets => part::block_and_two_sheets(driver, setup),
+            Fixture::BlockSheetAndBoss => part::block_sheet_and_boss(driver, setup),
+            Fixture::MeshOfBlock => part::mesh_of_block(driver, setup),
+            Fixture::BlockMovedInFile => part::block_moved_in_file(driver, setup),
+            Fixture::PlaneByHandInFile => part::plane_by_hand_in_file(driver, setup),
+            Fixture::SweepStraight => part::sweep_straight(driver, setup),
+            Fixture::SquareOverEdge => part::square_over_edge(driver, setup),
+            Fixture::LoftSquares => part::loft_squares(driver, setup),
+            Fixture::BlockOffAxis => part::block_off_axis(driver, setup),
+            Fixture::OverlappingPiecesUpperPicked => part::overlapping_pieces_upper_picked(driver, setup),
+            Fixture::EmptyAssembly => assembly::empty_assembly(driver, setup),
+            Fixture::BlockInAssembly => assembly::block_in_assembly(driver, setup),
+            Fixture::BlockInAssemblyPicked => assembly::block_in_assembly_picked(driver, setup),
+            Fixture::TwoBlocksInAssembly => assembly::two_blocks_in_assembly(driver, setup),
+            Fixture::ThreeBlocksInAssembly => assembly::three_blocks_in_assembly(driver, setup),
+            Fixture::BlockAndShaftInAssembly => assembly::block_and_shaft_in_assembly(driver, setup),
+            Fixture::TwoWallsAndATab => assembly::two_walls_and_a_tab(driver, setup),
+            Fixture::TwoHingesInAssembly => assembly::two_hinges_in_assembly(driver, setup),
+            Fixture::HingeAndSliderInAssembly => assembly::hinge_and_slider_in_assembly(driver, setup),
+            Fixture::BlockAndCopyInAssembly => assembly::block_and_copy_in_assembly(driver, setup),
+        }
+    }
+
+    /// BUILD THE FIXTURE A CONTRACT NAMES.
+    ///
+    /// # Errors
+    /// [`DriverError::NoSuchFixture`] for a fixture the harness does not build; what [`Fixture::build`] answers.
+    pub fn build_named(fixture: &FixtureRef, driver: &mut Driver) -> Result<(), DriverError> {
+        Fixture::of(fixture).ok_or_else(|| DriverError::NoSuchFixture { fixture: fixture.clone() })?.build(driver)
+    }
+}

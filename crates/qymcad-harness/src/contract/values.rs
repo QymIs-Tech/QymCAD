@@ -1,0 +1,255 @@
+//! THE VALUES OF A FIELD, typed through the window: its range swept (each number of [`value_sweep`] builds, or is
+//! refused in words for what it would build and never as a value, and no two numbers taken build the same body), every bad text of [`bad_texts`] refused at the
+//! field and Enter refused with the tool kept, a formula over a named value building what its number builds, a formula
+//! kept a formula on the record reopened, and the number given to one value of a slot.
+
+use qymcad_tool::{
+    About, BadKind, BadText, FieldKey, FieldValue, InputRef, Outcome, RefusalKind, Stage, Wanted, bad_texts,
+    number_text, usual, value_sweep,
+};
+use qymcad_value::ValueSpec;
+
+use super::flow::{Run, outcome_faults};
+use super::points::{Done, field_of, unless};
+use super::{Gap, PointFault};
+use crate::error::DriverError;
+use crate::fixture::{PARAMETER, PARAMETER_VALUE, Parameter, Place, Setup};
+use crate::measure::{measure_like, measures_agree};
+
+/// What a value of the sweep built.
+struct Built {
+    /// The number as typed.
+    text: String,
+    /// What it built, measured as the contract's result is.
+    made: Outcome,
+}
+
+/// A formula with no names that comes to a number: the number tripled, then divided by three.
+fn formula_of(value: f64) -> String {
+    format!("{} * 3 / 3", number_text(value))
+}
+
+/// A formula over the named value of the harness that comes to a number: the number times the value, divided by the
+/// value's number.
+fn over_parameter(value: f64) -> String {
+    format!("{} * {PARAMETER} / {}", number_text(value), number_text(PARAMETER_VALUE))
+}
+
+impl Run<'_> {
+    /// EVERY VALUE OF THE FIELD'S RANGE: the typical values make what the contract says, and so does a formula of
+    /// numbers coming to the first of them; every number the sweep of the field's spec types (its ends, zero where
+    /// taken, a fraction) is taken by the field and builds, or is refused for what it would build, in words, never as
+    /// a value out of range.
+    pub(super) fn valid_values(&mut self, about: &About) -> Result<Done, DriverError> {
+        let Some(field) = field_of(about) else { return self.nothing() };
+        let cases: Vec<_> = self.contract.typical.iter().filter(|case| case.field == field).cloned().collect();
+        let mut faults = Vec::new();
+        for case in &cases {
+            for text in [number_text(case.typical), formula_of(case.typical)] {
+                let before = self.ordinary()?;
+                self.type_text(&field, &text)?;
+                self.apply(&before)?;
+                self.down()?;
+                faults.extend(outcome_faults(self.driver, &case.outcome, &before));
+            }
+        }
+        let Some(typical) = cases.first().map(|case| case.typical) else { return self.answered_after_fixture(faults) };
+        self.ordinary()?;
+        let spec = self.field_spec(&field);
+        self.down()?;
+        let Some(spec) = spec else { return Ok(Done::of(faults)) };
+        let changes = self.contract.result != Outcome::Unchanged;
+        let mut built: Vec<Built> = Vec::new();
+        // only a body or a sheet is measured with its bounds, so only there does another number show as another
+        // outcome: a sketch, pieces and parts are counted, and the fields of a tool of tolerances alone (the
+        // recognition of a block's mesh: the same six planes at every value) rightly build the same
+        let tolerances = self.contract.skips.iter().any(|skip| skip.why == qymcad_tool::SkipWhy::TolerancesOnly);
+        let bounded = matches!(self.contract.result, Outcome::Body(_) | Outcome::Sheet(_));
+        let apart = changes && bounded && !tolerances;
+        for swept in value_sweep(&spec, typical) {
+            let text = number_text(swept.value);
+            let before = self.ordinary()?;
+            self.type_text(&field, &text)?;
+            let at_field = self.refusal_at_field(&field);
+            self.apply(&before)?;
+            let applied = self.unchanged(&before).is_err();
+            let said = self.refusals(&before);
+            self.down()?;
+            let refused_as_value = at_field == Some(RefusalKind::Value) || said.contains(&RefusalKind::Value);
+            if refused_as_value || (changes && !applied && said.is_empty()) {
+                faults.push(PointFault::ValueRefused { text });
+            } else if apart
+                && applied
+                && let Some(made) = measure_like(self.driver, &self.contract.result)
+            {
+                // every value taken gives a body of its own: two values that build a body the same to the last bit are
+                // read as one; a measure within its slack would take two small radii of a rounding for one
+                if let Some(same) = built.iter().find(|other| other.text != text && other.made == made) {
+                    faults.push(PointFault::SameBodyOfTwoValues { texts: vec![same.text.clone(), text.clone()] });
+                }
+                built.push(Built { text, made });
+            }
+        }
+        Ok(Done::of(faults))
+    }
+
+    /// The fixture built and checked when a point has nothing of its own to type, with the faults found before.
+    fn answered_after_fixture(&mut self, faults: Vec<PointFault>) -> Result<Done, DriverError> {
+        if faults.is_empty() { self.nothing() } else { Ok(Done::of(faults)) }
+    }
+
+    /// EVERY BAD TEXT IS REFUSED AT THE FIELD: typed into it after the ordinary clicks, it stands refused at that field
+    /// (an empty field waits for its value), and Enter keeps the tool in hand and the document as it was. The words of
+    /// every refusal are held by the checks after every step: a refusal said with no words is a fault of the step.
+    pub(super) fn invalid_values(&mut self, about: &About) -> Result<Done, DriverError> {
+        let Some(field) = field_of(about) else { return self.nothing() };
+        let typical = self.contract.typical.iter().find(|case| case.field == field).map_or(1.0, |case| case.typical);
+        let naming = self.spec.field(&field).map(|spec| spec.naming);
+        let before = self.ordinary()?;
+        let spec = self.field_spec(&field);
+        let texts = naming.map(|naming| bad_texts(spec.as_ref(), naming, typical)).unwrap_or_default();
+        let mut faults = Vec::new();
+        for bad in &texts {
+            if let Some(name) = &bad.named {
+                self.name_field(&field, name)?;
+            }
+            self.type_text(&field, &bad.text)?;
+            if !self.stands_refused(&field, bad) {
+                faults.push(PointFault::NotRefusedAtField { text: bad.text.clone() });
+            }
+            self.enter()?;
+            faults.extend(unless((!self.in_hand()).then_some(PointFault::NotInHand)));
+            faults.extend(self.unchanged(&before).err());
+            if !self.in_hand() {
+                break;
+            }
+            if bad.named.is_some() {
+                self.name_field(&field, "")?;
+            }
+        }
+        self.down()?;
+        Ok(Done::of(faults))
+    }
+
+    /// Whether the tool in hand holds a bad text refused at its field: the check refused at that field, or, for an
+    /// empty field, the draft waiting for its value.
+    fn stands_refused(&self, field: &FieldKey, bad: &BadText) -> bool {
+        let at = InputRef::Field(field.clone());
+        self.driver
+            .harness()
+            .held(|tool| match tool.stage {
+                Stage::Refused { at: standing, .. } => *standing == at,
+                Stage::Waiting { wanted: Wanted::Field(waits) } => bad.kind == BadKind::Empty && waits == field,
+                Stage::Waiting { wanted: Wanted::Slot(_) }
+                | Stage::Checking { .. }
+                | Stage::Ready { .. }
+                | Stage::Applying { .. } => false,
+            })
+            .unwrap_or(false)
+    }
+
+    /// The cause of the refusal standing at a field of the tool in hand, if one stands there.
+    fn refusal_at_field(&self, field: &FieldKey) -> Option<RefusalKind> {
+        let at = InputRef::Field(field.clone());
+        self.driver.harness().held(|tool| tool.refusal_at(&at).map(|refusal| RefusalKind::of(&refusal.cause))).flatten()
+    }
+
+    /// THE SPEC A FIELD OF THE TOOL IN HAND IS JUDGED BY, from the one place it is declared; `None` for a field the
+    /// operation alone judges (the drive of a joint follows the kind of joint not chosen yet).
+    pub(super) fn field_spec(&self, field: &FieldKey) -> Option<ValueSpec> {
+        let harness = self.driver.harness();
+        let held = harness.held(|tool| {
+            let spec = tool.spec.field(field).cloned()?;
+            Some(Held { spec, editing: tool.state.editing })
+        });
+        let Held { spec, editing } = held.flatten()?;
+        harness.read(|read| usual::field_value_spec(&spec, None, &editing, &read.doc())).flatten()
+    }
+
+    /// A FIELD TAKES THE NAME OF A VALUE: on the contract's fixture with a named value made first, a formula over that
+    /// name coming to the typical value builds what the typical number builds there.
+    pub(super) fn by_parameter(&mut self, about: &About) -> Result<Done, DriverError> {
+        let Some(field) = field_of(about) else { return self.nothing() };
+        let Some(typical) = self.contract.typical.iter().find(|case| case.field == field).map(|case| case.typical)
+        else {
+            return self.nothing();
+        };
+        let Some(fixture) = self.own_fixture() else { return Ok(Done::Gap(Gap::NoContextFixture)) };
+        let setup = Setup { place: Place::Root, parameter: Parameter::Named };
+        let mut faults = Vec::new();
+        let mut measured = Vec::new();
+        for text in [number_text(typical), over_parameter(typical)] {
+            let before = self.ordinary_in(fixture, setup)?;
+            self.type_text(&field, &text)?;
+            let at_field = self.refusal_at_field(&field);
+            self.apply(&before)?;
+            self.down()?;
+            let applied = self.unchanged(&before).is_err() || self.contract.result == Outcome::Unchanged;
+            if at_field.is_some() || !applied {
+                faults.push(PointFault::ValueRefused { text });
+                continue;
+            }
+            measured.extend(measure_like(self.driver, &self.contract.result));
+        }
+        if let [by_number, by_name] = measured.as_slice()
+            && let Err(mismatches) = measures_agree(crate::Against { want: by_number, got: by_name })
+        {
+            faults.push(PointFault::ParameterNotFollowed { mismatches });
+        }
+        Ok(Done::of(faults))
+    }
+
+    /// A formula typed into the field stays a formula on the reopened record.
+    pub(super) fn formula_kept(&mut self, about: &About) -> Result<Done, DriverError> {
+        let Some(field) = field_of(about) else { return self.nothing() };
+        let Some(typical) = self.contract.typical.iter().find(|case| case.field == field).map(|case| case.typical)
+        else {
+            return self.nothing();
+        };
+        let before = self.ordinary()?;
+        let formula = format!("{typical} + 0");
+        self.type_text(&field, &formula)?;
+        self.apply(&before)?;
+        self.down()?;
+        if self.spec.reopens.is_empty() {
+            return Ok(Done::of(Vec::new()));
+        }
+        self.reopen()?;
+        let caption = self
+            .driver
+            .harness()
+            .held(|tool| {
+                tool.shown_fields().iter().find(|spec| spec.key == field).map(|spec| tool.derived.field_words(spec))
+            })
+            .flatten();
+        let words = caption.map(|caption| self.driver.harness().say(&caption));
+        let text = words.and_then(|words| self.driver.field_at_geometry(&words)).and_then(|node| node.value);
+        self.down()?;
+        Ok(Done::of(unless((!text.is_some_and(|text| text.contains('+'))).then_some(PointFault::FormulaLost))))
+    }
+
+    /// A NUMBER GIVEN TO ONE VALUE OF A SLOT, typed into that value's row of the box after the ordinary clicks, makes
+    /// what the contract says.
+    pub(super) fn item_values(&mut self, about: &About) -> Result<Done, DriverError> {
+        let About::Item(at) = about else { return self.nothing() };
+        let Some(case) = self.contract.items.iter().find(|case| case.at == *at).cloned() else {
+            return self.nothing();
+        };
+        let item_field = self.spec.field(&at.field).is_some_and(|spec| matches!(spec.value, FieldValue::PerItem(_)));
+        if !item_field {
+            return self.nothing();
+        }
+        let before = self.ordinary()?;
+        self.type_item(at, &number_text(case.typical))?;
+        self.apply(&before)?;
+        self.down()?;
+        let faults = outcome_faults(self.driver, &case.outcome, &before);
+        Ok(Done::of(faults))
+    }
+}
+
+/// The spec of a field held by the tool in hand and the record it edits.
+struct Held {
+    spec: qymcad_tool::FieldSpec,
+    editing: qymcad_tool::Editing,
+}

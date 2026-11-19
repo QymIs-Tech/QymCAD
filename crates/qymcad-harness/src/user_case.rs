@@ -1,0 +1,379 @@
+//! A CHAIN OF REAL USE: what a person does in the first quarter of an hour, with everything that holds after every
+//! step checked after EVERY step ([`Watch`]). A chain breaks where a single action does not: a sketch on a face of
+//! another part, holes, a shell, a second part, an assembly, a dimension edited in the middle of the history - each
+//! step stands on what the steps before left.
+//!
+//! The chain:
+//! 1. a new assembly, and in it a housing: a sketch on XY of 60 x 40, extruded 30, its vertical edge rounded, shelled
+//!    from its top, a hole drilled in its front, a datum plane off its back;
+//! 2. a lid: a second part whose sketch stands on the side of the housing (a face of another part), extruded;
+//! 3. the lid joined to the housing, and the joint still in hand made a slider sliding along X of the front;
+//! 4. the extrusion of the housing reopened in the middle of the history and made 35 tall, everything after it
+//!    following;
+//! 5. the document saved and opened again;
+//! 6. every tool of the registry a step of its own: its contract's fixture built, the tool taken, each of its
+//!    ordinary clicks made, applied ([`user_tour`], run in parts of the registry so each part fits the time a check
+//!    is given, each part on a program of its own).
+//!
+//! Every fault of the chain is gathered with its step; the chain goes on past a fault, as a person does.
+
+use qymcad_doc::{AnyId, FeatureCode};
+use qymcad_math::{Point2, Point3, Span3};
+use qymcad_scene::Standing;
+use qymcad_tool::{Aim, code};
+
+use crate::check::{StepFault, StepKind, Watch};
+use crate::driver::Driver;
+use crate::error::DriverError;
+use crate::fixture::Fixture;
+use crate::fixture::steps::{
+    ASSEMBLY, Corners, HoleSize, PART, extrude, height_dimension, hole, plane_xy, rectangle, sketch_on, width_dimension,
+};
+use crate::person::{End, NewDoc, ToolUse, Typed};
+
+/// The housing: 60 x 40 on XY, 30 tall.
+const HOUSING_WIDTH: f64 = 60.0;
+/// See [`HOUSING_WIDTH`].
+const HOUSING_DEPTH: f64 = 40.0;
+/// See [`HOUSING_WIDTH`].
+const HOUSING_HEIGHT: f64 = 30.0;
+/// The height the housing is given in the middle of the history.
+const HOUSING_TALLER: f64 = 35.0;
+
+/// What the chain came to.
+#[derive(Clone, Debug)]
+pub struct CaseReport {
+    /// How many steps ran.
+    pub steps: u32,
+    /// Every fault, with the step it came after.
+    pub faults: Vec<StepFault>,
+}
+
+/// RUN THE CHAIN OF REAL USE on the program the driver holds.
+///
+/// # Errors
+/// [`DriverError::NotRunning`] when the program has ended before the chain starts.
+pub fn user_case(driver: &mut Driver) -> Result<CaseReport, DriverError> {
+    let mut watch = Watch::start(driver)?;
+    let new = driver.new_document(NewDoc::Assembly).map(|()| StepKind::File);
+    watch.step(driver, "a new assembly", new);
+    let housing = housing(driver, &mut watch);
+    let lid = lid(driver, &mut watch);
+    if let Ok(housing) = housing
+        && let Ok(lid) = lid
+    {
+        let joined = join(driver, Pair { housing, lid });
+        watch.step(driver, "the lid joined to the housing", joined);
+        let slides = slide(driver);
+        watch.step(driver, "the joint made a slider sliding along X", slides);
+    }
+    let taller = housing.and_then(|housing| taller(driver, housing));
+    watch.step(driver, "the housing made taller in the middle of the history", taller);
+    let path = driver.home().file("user-case.qcad");
+    let saved = driver.save_as(&path).map(|()| StepKind::Look);
+    watch.step(driver, "saved", saved);
+    let opened = driver.open(&path).map(|()| StepKind::File);
+    watch.step(driver, "opened again", opened);
+    let _picture = driver.save_picture("user-case");
+    let steps = watch.steps();
+    Ok(CaseReport { steps, faults: watch.into_faults() })
+}
+
+/// A part of the registry the tour takes: the `part`-th of `parts` equal shares of its tools, in the registry's order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TourPart {
+    /// Which share, from 0.
+    pub part: usize,
+    /// How many shares.
+    pub parts: usize,
+}
+
+/// THE TOUR OF THE REGISTRY, the last step of the chain of real use, a part of it: every tool of the share a step of
+/// its own on the program the driver holds. Answers the steps run and the tools of the share.
+///
+/// # Errors
+/// [`DriverError::NotRunning`] when the program has ended before the tour starts.
+pub fn user_tour(driver: &mut Driver, share: TourPart) -> Result<TourReport, DriverError> {
+    let mut watch = Watch::start(driver)?;
+    let contracts = driver.harness().contracts();
+    let parts = share.parts.max(1);
+    let from = contracts.len() * share.part / parts;
+    let to = contracts.len() * (share.part + 1) / parts;
+    let tools = contracts.get(from..to).map(<[_]>::to_vec).unwrap_or_default();
+    let count = tools.len();
+    tour(driver, &mut watch, tools);
+    let steps = watch.steps();
+    Ok(TourReport { case: CaseReport { steps, faults: watch.into_faults() }, tools: count })
+}
+
+/// What a part of the tour came to.
+#[derive(Clone, Debug)]
+pub struct TourReport {
+    /// The steps and faults.
+    pub case: CaseReport,
+    /// How many tools the part held.
+    pub tools: usize,
+}
+
+/// THE HOUSING: a new part of the assembly, stepped into, each of its tools a step; left. Its component is answered.
+fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError> {
+    let made = driver.run_named(ASSEMBLY, code!("new-part")).map(|()| StepKind::Edit);
+    watch.step(driver, "a new part: the housing", made);
+    let part = driver.last_component()?;
+    let corners = Corners { from: Point2 { x: 0.0, y: 0.0 }, to: Point2 { x: HOUSING_WIDTH, y: HOUSING_DEPTH } };
+    rectangle_sketch(
+        driver,
+        watch,
+        &RectangleSketch { name: "the housing's sketch on XY", place: plane_xy(), corners },
+    );
+    let extruded = extrude(driver, HOUSING_HEIGHT).map(|()| StepKind::Edit);
+    watch.step(driver, "the housing extruded 30", extruded);
+    let edge = Aim::Edge(Point3 { x: 0.0, y: 0.0, z: HOUSING_HEIGHT / 2.0 });
+    let rounded = part_tool(driver, code!("fillet"), vec![edge], vec![Typed::number(code!("radius"), 3.0)]);
+    watch.step(driver, "a vertical edge of the housing rounded 3", rounded);
+    let top = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH / 2.0, z: HOUSING_HEIGHT });
+    let shelled = part_tool(driver, code!("shell"), vec![top], vec![Typed::number(code!("thickness"), 2.0)]);
+    watch.step(driver, "the housing shelled 2 from its top", shelled);
+    let front = Point3 { x: HOUSING_WIDTH / 2.0, y: 0.0, z: HOUSING_HEIGHT / 2.0 };
+    let drilled = hole(driver, front, HoleSize { diameter: 6.0, depth: 5.0 }).map(|()| StepKind::Edit);
+    watch.step(driver, "a hole of 6 through the front of the housing", drilled);
+    let repeated = holes_in_a_row(driver);
+    watch.step(driver, "the hole repeated 12 along the front by a pattern of its row", repeated);
+    // Off the back, not the side the lid's sketch stands on: a plane standing before that side would take the click
+    // meant for the face.
+    let back = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH, z: HOUSING_HEIGHT / 2.0 });
+    let datum = part_tool(driver, code!("datum-plane"), vec![back], vec![Typed::number(code!("offset"), 10.0)]);
+    watch.step(driver, "a datum plane 10 off the back of the housing", datum);
+    let left = driver.leave_context().map(|()| StepKind::Look);
+    watch.step(driver, "the housing left", left);
+    let _picture = driver.save_picture("user-case-housing");
+    Ok(part)
+}
+
+/// THE HOLE REPEATED: the linear pattern taken with nothing selected, the row of the last hole clicked in the tree, 2
+/// copies 12 apart along X typed and Enter - a second hole beside it on the front, the body not copied.
+fn holes_in_a_row(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    let hole = driver.last_node(Some(FeatureCode::Hole))?;
+    driver.clear_selection()?;
+    let pattern = driver.tool(PART, code!("array-linear"))?;
+    driver.take(&pattern)?;
+    driver.settle()?;
+    let row = driver.tree_row_of(hole)?;
+    driver.click(row.center())?;
+    driver.settle()?;
+    driver.type_field(&qymcad_tool::FieldKey::of(code!("copies")), "2")?;
+    driver.type_field(&qymcad_tool::FieldKey::of(code!("step-x")), "12")?;
+    driver.enter()?;
+    driver.settle()?;
+    Ok(StepKind::Edit)
+}
+
+/// THE LID: a second part whose sketch stands on the side of the housing, its rectangle extruded with the sketch
+/// selected, its outer face extruded again with no sketch. Its component is answered.
+fn lid(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError> {
+    let made = driver.run_named(ASSEMBLY, code!("new-part")).map(|()| StepKind::Edit);
+    watch.step(driver, "a new part: the lid", made);
+    let part = driver.last_component()?;
+    let side = Aim::Face(Point3 { x: HOUSING_WIDTH, y: HOUSING_DEPTH / 2.0, z: HOUSING_HEIGHT / 2.0 });
+    // The sheet's axes on a face of the side are the kernel's; a rectangle within 5 .. 25 on both stands on the face
+    // of 40 x 30 whichever axis runs along which side.
+    let corners = Corners { from: Point2 { x: 10.0, y: 5.0 }, to: Point2 { x: 25.0, y: 20.0 } };
+    rectangle_sketch(
+        driver,
+        watch,
+        &RectangleSketch { name: "the lid's sketch on the housing's side", place: side, corners },
+    );
+    let extruded = driver
+        .last_node(Some(FeatureCode::Sketch))
+        .and_then(|sketch| driver.select_row(sketch))
+        .and_then(|()| part_tool(driver, code!("extrude"), Vec::new(), vec![Typed::number(code!("length"), 5.0)]));
+    watch.step(driver, "the lid extruded 5 from its sketch", extruded);
+    // the outer face of the lid, 5 off the side, taken as the profile with no sketch drawn on it; (15, 15) lies on the
+    // lid whichever axis of the sheet runs along which side
+    let outer = Aim::Face(Point3 { x: HOUSING_WIDTH + 5.0, y: 15.0, z: 15.0 });
+    let thicker = part_tool(driver, code!("extrude"), vec![outer], vec![Typed::number(code!("length"), 2.0)]);
+    watch.step(driver, "the outer face of the lid extruded 2 as it is", thicker);
+    let left = driver.leave_context().map(|()| StepKind::Look);
+    watch.step(driver, "the lid left", left);
+    Ok(part)
+}
+
+/// THE LID JOINED TO THE HOUSING: a rigid joint from the front of the housing to the outer face of the lid, found on
+/// the body the scene shows for the lid.
+fn join(driver: &mut Driver, pair: Pair) -> Result<StepKind, DriverError> {
+    let housing_box = body_box(driver, pair.housing).ok_or(DriverError::NotRunning)?;
+    let lid_box = body_box(driver, pair.lid).ok_or(DriverError::NotRunning)?;
+    // A quarter of the way along the front, clear of the hole of 6 drilled in its middle.
+    let front = Point3 {
+        x: housing_box.min.x + (housing_box.max.x - housing_box.min.x) / 4.0,
+        y: housing_box.min.y,
+        z: f64::midpoint(housing_box.min.z, housing_box.max.z),
+    };
+    let outer = Point3 {
+        x: lid_box.max.x,
+        y: f64::midpoint(lid_box.min.y, lid_box.max.y),
+        z: f64::midpoint(lid_box.min.z, lid_box.max.z),
+    };
+    let tool = driver.tool(ASSEMBLY, code!("joint"))?;
+    // left in hand: the next step makes it a slider on its bar, then Enter
+    let using = ToolUse { end: End::InHand, ..ToolUse::of(tool, vec![Aim::Face(front), Aim::Face(outer)], Vec::new()) };
+    driver.use_tool(&using)?;
+    Ok(StepKind::Edit)
+}
+
+/// THE JOINT MADE A SLIDER SLIDING ALONG X: the joint of the lid, still in hand after its second click, made a slider
+/// and given the axis it slides along on its bar; Enter, put down.
+fn slide(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    let mode = |group, choice| qymcad_tool::ModeIs {
+        group: qymcad_tool::ModeKey::of(group),
+        choice: qymcad_tool::ChoiceKey::of(choice),
+    };
+    driver.set_mode(&mode(code!("kind"), code!("slider")))?;
+    driver.set_mode(&mode(code!("slide"), code!("x")))?;
+    driver.enter()?;
+    driver.put_down()?;
+    Ok(StepKind::Edit)
+}
+
+/// The two parts of the chain, by their components.
+#[derive(Clone, Copy)]
+struct Pair {
+    housing: AnyId,
+    lid: AnyId,
+}
+
+/// The box of the body the scene shows for a part.
+fn body_box(driver: &mut Driver, part: AnyId) -> Option<Span3> {
+    let AnyId::Component(part) = part else { return None };
+    let view = driver.view().ok()?;
+    view.scene
+        .items()
+        .iter()
+        .filter(|item| item.owner() == part && item.standing() == Standing::Own)
+        .find_map(qymcad_scene::SceneItem::full_bounds)
+}
+
+/// THE HOUSING MADE TALLER in the middle of the history: its extrusion reopened by a double click on its row and given
+/// 35; the fillet, the shell, the hole, the datum and the lid after it follow.
+/// The extrusion of the housing reopened as a person reaches it from the assembly: the housing stepped into, the
+/// node's row double-clicked, the height typed, Enter; the housing left. The tree of an assembly lists its components,
+/// not the nodes inside them.
+fn taller(driver: &mut Driver, housing: AnyId) -> Result<StepKind, DriverError> {
+    driver.open_row(housing)?;
+    let first = driver
+        .harness()
+        .read(|read| {
+            read.doc().timeline().in_order().find(|node| node.kind.code() == FeatureCode::Prism).map(|node| node.id)
+        })
+        .flatten()
+        .ok_or(DriverError::NoSuchNode { kind: FeatureCode::Prism })?;
+    driver.open_row(AnyId::Node(first))?;
+    driver.type_field(&qymcad_tool::FieldKey::of(code!("length")), &format!("{HOUSING_TALLER}"))?;
+    driver.enter()?;
+    driver.put_down()?;
+    driver.leave_context()?;
+    Ok(StepKind::Edit)
+}
+
+/// A sketch of a sized rectangle as a person makes it, each move a step of its own.
+struct RectangleSketch<'a> {
+    /// The name of the sketch in the steps.
+    name: &'a str,
+    /// Where the sketch stands: a plane's row, a face.
+    place: Aim,
+    /// The corners of the rectangle on the sheet.
+    corners: Corners,
+}
+
+/// A SKETCH OF A SIZED RECTANGLE, each move checked as a step: the sketch opened, the rectangle drawn, its width and
+/// its height dimensioned, the sketch finished.
+fn rectangle_sketch(driver: &mut Driver, watch: &mut Watch, sketch: &RectangleSketch<'_>) {
+    let RectangleSketch { name, place, corners } = sketch;
+    let Corners { from, to } = *corners;
+    let opened = sketch_on(driver, place.clone()).map(|()| StepKind::Edit);
+    watch.step(driver, &format!("{name}: opened"), opened);
+    let drawn = rectangle(driver, *corners).map(|()| StepKind::Edit);
+    watch.step(driver, &format!("{name}: a rectangle drawn"), drawn);
+    let width = width_dimension(driver, *corners, (to.x - from.x).abs()).map(|()| StepKind::Edit);
+    watch.step(driver, &format!("{name}: its width dimensioned"), width);
+    let height = height_dimension(driver, *corners, (to.y - from.y).abs()).map(|()| StepKind::Edit);
+    watch.step(driver, &format!("{name}: its height dimensioned"), height);
+    let finished = driver.finish_sketch().map(|()| StepKind::Edit);
+    watch.step(driver, &format!("{name}: finished"), finished);
+}
+
+/// A tool of the part used with these clicks and values, applied by Enter.
+fn part_tool(
+    driver: &mut Driver,
+    tool: qymcad_tool::Code,
+    picks: Vec<Aim>,
+    values: Vec<Typed>,
+) -> Result<StepKind, DriverError> {
+    let tool = driver.tool(PART, tool)?;
+    driver.use_tool(&ToolUse::of(tool, picks, values))?;
+    Ok(StepKind::Edit)
+}
+
+/// EVERY TOOL A STEP: its contract's fixture built afresh, its ordinary clicks made, applied the way it applies.
+fn tour(driver: &mut Driver, watch: &mut Watch, contracts: Vec<qymcad_tool::ToolContract>) {
+    for contract in contracts {
+        let Some(fixture) = Fixture::of(&contract.fixture) else {
+            let missing = Err(DriverError::NoSuchFixture { fixture: contract.fixture.clone() });
+            watch.step(driver, &format!("{:?}: its fixture", contract.tool), missing);
+            continue;
+        };
+        let built = driver.put_down().and_then(|()| fixture.build(driver)).map(|()| StepKind::File);
+        watch.step(driver, &format!("{:?}: {}", contract.tool, fixture.code()), built);
+        let at_take = watch.now().key;
+        let tool = format!("{:?}", contract.tool);
+        let taking = taken(driver, &contract);
+        let left = taking.as_ref().ok().cloned();
+        watch.step(driver, &format!("{tool}: taken"), taking.map(|_| StepKind::Edit));
+        let Some(left) = left else {
+            continue;
+        };
+        for (number, aim) in left.iter().enumerate() {
+            let clicked = driver.click_aim(aim).map(|()| StepKind::Edit);
+            watch.step(driver, &format!("{tool}: click {}", number + 1), clicked);
+        }
+        let used = applied(driver, at_take);
+        watch.step(driver, &format!("{tool}: applied"), used);
+    }
+}
+
+/// THE TOOL OF `contract` TAKEN AS ITS CONTRACT TAKES IT, as a person takes it: by its command, by a press of the view
+/// on its first pick (Shift held for a part of an assembly), by the button of its panel, or by reopening the last node
+/// of its kind. Answers the clicks left to make: a press takes the first.
+fn taken(driver: &mut Driver, contract: &qymcad_tool::ToolContract) -> Result<Vec<Aim>, DriverError> {
+    use qymcad_tool::TakenBy;
+    match &contract.taken {
+        TakenBy::Command => driver.take(&contract.tool).map(|()| contract.picks.clone()),
+        TakenBy::Grab(by) | TakenBy::ShiftGrab(by) => {
+            let Some((first, rest)) = contract.picks.split_first() else {
+                return Err(DriverError::NotTaken { tool: contract.tool.clone() });
+            };
+            let keys = crate::contract::held_for(&contract.taken);
+            let press = crate::driver::Press { by: *by, at: first, toward: rest.first(), keys };
+            driver.grab_with(&contract.tool, &press)?;
+            Ok(rest.to_vec())
+        }
+        TakenBy::Panel(words) => driver.take_by_panel(&contract.tool, words).map(|()| contract.picks.clone()),
+        TakenBy::Reopen(kind) => {
+            let node = driver.last_node(Some(*kind))?;
+            driver.open_row(node)?;
+            Ok(contract.picks.clone())
+        }
+    }
+}
+
+/// Apply the tool in hand the way it applies: Enter when its clicks left the document as it was at `taken` (a drawing
+/// or an action has applied by its clicks), or when the step its clicks made waits for Enter and Esc would take it
+/// back (a joint made at its second click); then put it down.
+pub(crate) fn applied(driver: &mut Driver, taken: qymcad_doc::DocKey) -> Result<StepKind, DriverError> {
+    let now = driver.harness().read(|read| read.state().key).ok_or(DriverError::NotRunning)?;
+    if driver.holds_made_step() || (driver.tool_in_hand().is_some() && now == taken) {
+        driver.enter()?;
+    }
+    driver.put_down()?;
+    Ok(StepKind::Edit)
+}

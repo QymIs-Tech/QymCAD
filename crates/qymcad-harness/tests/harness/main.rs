@@ -1,0 +1,451 @@
+//! The harness checked: its pure rules over their whole range (the words of a label, the tiers, a blank picture, the
+//! home of a check), and the program driven through it - every fixture the contracts name built as a person builds it,
+//! the chain of real use, and generated chains of edits. The contracts of every tool run in a binary of their own
+//! (`tests/contracts`).
+
+mod asm_bars;
+mod asm_copies;
+mod asm_edit;
+mod asm_gizmo;
+mod asm_hand;
+mod asm_hold;
+mod asm_missed;
+mod asm_new;
+mod asm_picks;
+mod asm_relation_order;
+mod asm_rules;
+mod asm_slide;
+mod asm_states;
+mod assembly;
+mod bar_lit;
+mod chains;
+mod clipboard;
+mod delete;
+mod faults;
+mod files;
+mod fixtures;
+mod generator;
+mod hand;
+mod help_language;
+mod helpers;
+mod icon_found;
+mod menu_items;
+mod menus;
+mod numbers;
+mod outside_sketch;
+mod params;
+mod part_bar;
+mod part_datums;
+mod part_dress;
+mod part_extent;
+mod part_fresh;
+mod part_import;
+mod part_patterns;
+mod part_placed;
+mod part_profile;
+mod part_reopen;
+mod part_thread;
+mod part_tools;
+mod part_view;
+mod part_words;
+mod pick_in_space;
+mod pictures;
+mod pieces;
+mod props;
+mod rules;
+mod settings_pages;
+mod settings_rows;
+mod settings_search;
+mod sheet_box;
+mod sketch;
+mod speed;
+mod start_with;
+mod switch_hints;
+mod system_theme;
+mod tree;
+mod tree_delete;
+mod tree_released;
+mod ui_parity;
+mod updates;
+mod user_case;
+mod view_cube;
+mod waits;
+mod window_released;
+mod windows;
+
+use std::path::Path;
+
+use qymcad_harness::{CheckHome, Driver, Machine};
+
+/// THE HANDLES OF THE TOOL IN HAND as the window lays them for the camera of the view shown: what it draws and what a
+/// press hits. `None` with no tool in hand.
+pub(crate) fn laid_handles(driver: &mut Driver) -> Option<qymcad_viewport::ToolHandles> {
+    let camera = driver.view().ok()?.camera;
+    driver.harness().held(|tool| qymcad_viewport::ToolHandles::lay(tool, &camera))
+}
+
+/// THE OVERLAYS OF THE TOOL IN HAND as the window lays them for the view shown: the picks it holds lit, its inputs,
+/// its ghost, its preview and its handles. Empty with no tool in hand.
+pub(crate) fn held_overlays(driver: &mut Driver) -> Vec<qymcad_raster::Overlay> {
+    let Ok(seen) = driver.view() else { return Vec::new() };
+    driver
+        .harness()
+        .held(|tool| {
+            let handles = std::sync::Arc::new(qymcad_viewport::ToolHandles::lay(tool, &seen.camera));
+            qymcad_viewport::tool_overlays(&seen.scene, tool, &handles, qymcad_math::tol::SAG_MAX).items
+        })
+        .unwrap_or_default()
+}
+
+/// Where the handle `handle` of the tool in hand stands on the screen, as `handles` lays it: an arrow from its foot to
+/// its tip, a ring by its rim.
+pub(crate) fn handle_on_screen<'a>(
+    handles: &'a qymcad_viewport::ToolHandles,
+    handle: &str,
+) -> Option<&'a qymcad_pick::HitShape> {
+    use qymcad_pick::HitLayout as _;
+    let element = handles
+        .elements()
+        .iter()
+        .find(|element| handles.handle(element.id).is_some_and(|key| key.as_str() == handle))?;
+    Some(&element.shape)
+}
+
+/// A drag of a sixth of the round of the ring `ring` of the tool in hand (8 of its 48 chords), from the vertex of its
+/// rim farthest from every other handle, where the press is likeliest to take that ring, counter-clockwise as seen on
+/// the screen about the middle of its rim. `None` with no such ring laid.
+pub(crate) fn round_drag(driver: &mut Driver, ring: &str) -> Option<qymcad_harness::DragPath> {
+    use qymcad_pick::{HitLayout as _, HitShape};
+    let handles = laid_handles(driver)?;
+    let own = handle_on_screen(&handles, ring)?;
+    let HitShape::Polyline(rim) = own else { return None };
+    let others: Vec<&HitShape> =
+        handles.elements().iter().map(|element| &element.shape).filter(|shape| *shape != own).collect();
+    // the rim closes on its first vertex: the vertices laid are all but the last
+    let laid = &rim[..rim.len() - 1];
+    let around = laid.len();
+    let clear = |at: usize| others.iter().map(|shape| shape.distance(laid[at])).fold(f64::INFINITY, f64::min);
+    let start = (0..around).max_by(|a, b| clear(*a).total_cmp(&clear(*b)))?;
+    let sum = laid.iter().fold(egui::Vec2::ZERO, |sum, at| sum + qymcad_ui::pos_of(*at).to_vec2());
+    let middle = (sum / qymcad_math::single(f64::from(qymcad_value::count32(around)))).to_pos2();
+    let from = qymcad_ui::pos_of(laid[start]);
+    let ahead = qymcad_ui::pos_of(laid[(start + 8) % around]);
+    let behind = qymcad_ui::pos_of(laid[(start + around - 8) % around]);
+    // on the screen y runs down: a negative cross product of the ways from the middle is a counter-clockwise turn
+    let a = from - middle;
+    let b = ahead - middle;
+    let to = if a.x * b.y - a.y * b.x < 0.0 { ahead } else { behind };
+    Some(qymcad_harness::DragPath { from, to, button: qymcad_harness::Button::Primary, steps: Some(8) })
+}
+
+/// Where the arrow `handle` of the tool in hand stands on the screen, from its foot to its tip, as `handles` lays it.
+pub(crate) fn arrow_on_screen(
+    handles: &qymcad_viewport::ToolHandles,
+    handle: &str,
+) -> Option<qymcad_pick::ScreenSegment> {
+    match handle_on_screen(handles, handle)? {
+        qymcad_pick::HitShape::Segment(segment) => Some(*segment),
+        qymcad_pick::HitShape::Dot(_)
+        | qymcad_pick::HitShape::Polyline(_)
+        | qymcad_pick::HitShape::Box(_)
+        | qymcad_pick::HitShape::Label(_) => None,
+    }
+}
+
+/// An arrow of the tool in hand and the caption of the field its box leads with.
+pub(crate) struct ArrowBox<'a> {
+    /// The handle of the arrow.
+    pub(crate) handle: &'a str,
+    /// The caption of the field.
+    pub(crate) caption: &'a str,
+}
+
+/// THE BOX OF THE TOOL IN HAND STANDS BY THE TIP OF ITS ARROW, clear of the arrow: the field after the caption stands
+/// within `BY_TIP` points of the tip and off the line from the foot to the tip. A fault in words otherwise.
+pub(crate) fn box_by_arrow(driver: &mut Driver, at: &ArrowBox<'_>) -> Result<(), String> {
+    let ArrowBox { handle, caption } = *at;
+    let handles = laid_handles(driver).ok_or("no tool in hand")?;
+    let arrow = arrow_on_screen(&handles, handle).ok_or_else(|| format!("no arrow {handle} on screen"))?;
+    let foot = qymcad_ui::pos_of(arrow.from);
+    let tip = qymcad_ui::pos_of(arrow.to);
+    // the field of this caption nearest the tip: a box writing the caption twice (an origin and a direction) holds the
+    // one by the arrow and another a few rows down
+    let field = driver
+        .fields_at_geometry(caption)
+        .into_iter()
+        .filter_map(|node| node.bounds)
+        .min_by(|a, b| a.distance_to_pos(tip).total_cmp(&b.distance_to_pos(tip)));
+    let field = field.ok_or_else(|| format!("no field after {caption:?} at the geometry"))?;
+    let from_tip = field.distance_to_pos(tip);
+    let over = (0_u8..=10).any(|step| field.contains(foot.lerp(tip, f32::from(step) / 10.0)));
+    if from_tip > BY_TIP || over {
+        return Err(format!(
+            "the field {field:?} stands {from_tip} points from the tip {tip:?} of the arrow from {foot:?}"
+        ));
+    }
+    Ok(())
+}
+
+/// The farthest the field of a box by an arrow stands from the arrow's tip, points: the box stands beside the tip and
+/// the field is the first row of it.
+const BY_TIP: f32 = 120.0;
+
+/// A press on the arrow `arrow` two thirds of the way to its tip, carried `points` further along it.
+pub(crate) fn along_arrow(arrow: qymcad_pick::ScreenSegment, points: f32) -> qymcad_harness::DragPath {
+    let foot = qymcad_ui::pos_of(arrow.from);
+    let tip = qymcad_ui::pos_of(arrow.to);
+    let from = foot.lerp(tip, 0.66);
+    let to = from + (tip - foot).normalized() * points;
+    qymcad_harness::DragPath { from, to, button: qymcad_harness::Button::Primary, steps: Some(8) }
+}
+
+/// The widest a row of the tree stands from the left of the window, points: the bar of the tools and the tree.
+pub(crate) const TREE_RIGHT: f32 = 400.0;
+
+/// WHETHER THE TREE SHOWS `words`: a widget of those words, no field, left of the tree's edge - not where some other
+/// panel names the same record (the grounding list of the Assembly names every part).
+pub(crate) fn tree_shows(driver: &Driver, words: &str) -> bool {
+    driver
+        .widgets(words)
+        .iter()
+        .filter(|node| node.role != "TextInput")
+        .any(|node| node.bounds.is_some_and(|rect| rect.left() < TREE_RIGHT))
+}
+
+/// The role the accessibility tree gives a tick.
+pub(crate) const CHECK_BOX: &str = "CheckBox";
+
+/// THE TICK OF A ROW: of the tick boxes on the line of `line` and left of it, the nearest.
+pub(crate) fn tick_left_of(driver: &Driver, line: egui::Rect) -> Option<qymcad::harness::SeenNode> {
+    let on_line = |rect: egui::Rect| {
+        rect.right() <= line.left() && (rect.center().y - line.center().y).abs() < line.height() / 2.0
+    };
+    driver
+        .harness()
+        .seen()
+        .nodes
+        .iter()
+        .filter(|node| node.role == CHECK_BOX && node.bounds.is_some_and(on_line))
+        .min_by(|a, b| {
+            let gap =
+                |node: &qymcad::harness::SeenNode| node.bounds.map_or(f32::MAX, |rect| line.left() - rect.right());
+            gap(a).total_cmp(&gap(b))
+        })
+        .cloned()
+}
+
+/// THE ROW OF THE TREE of the record `id` ([`Driver::tree_row_of`]); the check stops when the tree does not show it.
+pub(crate) fn row_rect(driver: &Driver, id: qymcad_doc::AnyId) -> egui::Rect {
+    driver.tree_row_of(id).unwrap_or_else(|error| panic!("the row of {id:?} is in the tree: {error:?}"))
+}
+
+/// Where the bar of tools holds the commands named: on the bar in the order a person reads it, and those standing
+/// neither there nor in its "More" list.
+pub(crate) struct BarHolds {
+    /// The names standing on the bar, in its order.
+    pub(crate) laid: Vec<String>,
+    /// The names neither the bar nor its "More" list shows.
+    pub(crate) missing: Vec<String>,
+}
+
+/// WHERE THE BAR OF TOOLS HOLDS `names`: the buttons of the bar in the order a person reads it
+/// ([`Driver::command_buttons`]), and each name not on it looked for in the "More" list, the list closed by its button
+/// again as the door closes it (Esc with nothing in hand would let the selection go).
+pub(crate) fn bar_holds(driver: &mut Driver, names: &[String]) -> BarHolds {
+    let laid: Vec<String> =
+        driver.command_buttons().into_iter().map(|button| button.words).filter(|words| names.contains(words)).collect();
+    let mut missing = Vec::new();
+    for name in names.iter().filter(|name| !laid.contains(name)) {
+        match driver.more_lists(name).expect("the More list looked into") {
+            qymcad_harness::MoreList::Lists(row) => driver.click(row.button).expect("the More list closed"),
+            qymcad_harness::MoreList::NoList | qymcad_harness::MoreList::Lacks => missing.push(name.clone()),
+        }
+    }
+    BarHolds { laid, missing }
+}
+
+/// Whether a frame of a refused field stands around `field`: a rectangle stroked over its outline, as a refused box is
+/// marked.
+pub(crate) fn framed(driver: &Driver, field: egui::Rect) -> bool {
+    fn found(shape: &egui::Shape, field: egui::Rect) -> bool {
+        if let egui::Shape::Vec(shapes) = shape {
+            return shapes.iter().any(|inner| found(inner, field));
+        }
+        // the field's node is as wide as its text; the frame goes round the whole box laid for it
+        let egui::Shape::Rect(rect) = shape else { return false };
+        // the frame of a refusal is 1.5 points wide, over the 1 point outline a field has of its own
+        rect.stroke.width >= 1.5
+            && rect.rect.expand(2.0).contains_rect(field)
+            && (rect.rect.left() - field.left()).abs() < 8.0
+            && rect.rect.height() < field.height() + 10.0
+    }
+    driver.harness().seen().shapes.iter().any(|clipped| found(&clipped.shape, field))
+}
+
+/// HOW THE NAME `name` TYPED IN A NAME ROW STANDS REFUSED, read off the screen: the name row found by the name it shows,
+/// the value standing in its row left of it, the words of the refusal - holding the name and more - on a line under
+/// the row, within 80 points, starting where the value's box does (within 12, the glyph of their tone first). `None`
+/// when it stands so - the name framed, the value not, the words under the row; else what is not so.
+pub(crate) fn name_row_lacks(driver: &mut Driver, name: &str) -> Option<String> {
+    let inputs = driver.harness().seen().nodes.clone();
+    let row = inputs.iter().find(|node| node.value.as_deref() == Some(name)).and_then(|node| node.bounds);
+    let row = row.expect("the name row shows the name typed");
+    // the value stands in the same row, left of the name
+    let value = inputs
+        .iter()
+        .filter(|node| node.role == "TextInput" && node.value.as_deref() != Some(name))
+        .filter_map(|node| node.bounds)
+        .find(|rect| (rect.center().y - row.center().y).abs() < 4.0 && rect.right() < row.left())
+        .expect("the value stands in the row of the name");
+    let painted = sketch::painted_on_sheet(driver);
+    // the words of the refusal hold the name; the name row paints the name alone
+    let words = painted.into_iter().find(|run| {
+        run.words.contains(name)
+            && run.words.len() > name.len() + 3
+            && run.bottom > row.bottom()
+            && run.bottom < row.bottom() + 80.0
+    });
+    let under = words
+        .as_ref()
+        .is_some_and(|run| run.bottom - run.size > row.bottom() && (run.left - value.left()).abs() < 12.0);
+    let name_framed = framed(driver, row);
+    let value_framed = framed(driver, value);
+    let stands = name_framed && !value_framed && under;
+    (!stands).then(|| {
+        let said = words.map(|run| run.words);
+        format!("the name framed {name_framed}, the value framed {value_framed}, the words {said:?} under the row")
+    })
+}
+
+/// The steps the history can undo.
+pub(crate) fn undo_steps(driver: &Driver) -> usize {
+    driver.undo_steps().expect("the program runs")
+}
+
+/// The command rows of the bar of the workbench `bench` (its code: "sketch", "part", "assembly"), in the order of
+/// the registry.
+pub(crate) fn bar_rows(driver: &Driver, bench: &str) -> Vec<qymcad::harness::CommandSeen> {
+    let rows = driver.harness().commands().into_iter();
+    rows.filter(|row| row.bench.as_str() == bench && row.shelf == qymcad_tool::Shelf::Bar).collect()
+}
+
+/// THE WORDS OF THE ITEM OF THE EDIT MENU that takes `way`, named by the step `at` that way (0 the next): "Undo:
+/// Boss", as the released menu named the next step; the bare "Undo" when the history holds no such step.
+pub(crate) fn step_item(driver: &Driver, way: qymcad::harness::HistoryMove, at: usize) -> String {
+    let step = driver.harness().read(|view| {
+        let history = view.names();
+        let steps = match way {
+            qymcad::harness::HistoryMove::Undo => &history.undo,
+            qymcad::harness::HistoryMove::Redo => &history.redo,
+        };
+        steps.get(at).map(|step| step.phrase.clone())
+    });
+    let named = match way {
+        qymcad::harness::HistoryMove::Undo => qymcad_phrase::key!("menu-undo-named"),
+        qymcad::harness::HistoryMove::Redo => qymcad_phrase::key!("menu-redo-named"),
+    };
+    let bare = match way {
+        qymcad::harness::HistoryMove::Undo => qymcad_phrase::key!("menu-undo"),
+        qymcad::harness::HistoryMove::Redo => qymcad_phrase::key!("menu-redo"),
+    };
+    match step.flatten() {
+        Some(step) => driver
+            .harness()
+            .say(&qymcad_phrase::Phrase::new(named).with("what", qymcad_phrase::Arg::Phrase(Box::new(step)))),
+        None => driver.say(bare),
+    }
+}
+
+/// The names the document gives its values, as written.
+pub(crate) fn value_names(driver: &Driver) -> Vec<String> {
+    let names =
+        driver.harness().read(|read| read.doc().names().all().map(|named| named.name.as_str().to_owned()).collect());
+    names.unwrap_or_default()
+}
+
+/// The words of the row of the body numbered `ordinal` by its automatic name.
+pub(crate) fn body_words(driver: &Driver, ordinal: i64) -> String {
+    driver.harness().say(
+        &qymcad_phrase::Phrase::new(qymcad_phrase::key!("name-auto-body"))
+            .with("ordinal", qymcad_phrase::Arg::Count(ordinal)),
+    )
+}
+
+/// THE PROGRAM STARTED for the check `name` on a fresh home under the build's folder of checks.
+pub(crate) fn start(name: &str) -> Driver {
+    let home = CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), name).expect("a home of the check");
+    match Driver::start(Machine::of(home)) {
+        Ok(driver) => driver,
+        Err(error) => panic!("the program starts: {error}"),
+    }
+}
+
+/// The number a field of the box shows, read off the window by its caption.
+pub(crate) fn shown_number(driver: &mut Driver, field: &qymcad_tool::FieldKey) -> Option<f64> {
+    let caption = driver
+        .harness()
+        .held(|tool| {
+            tool.shown_fields().iter().find(|spec| spec.key == *field).map(|spec| tool.derived.field_words(spec))
+        })
+        .flatten()?;
+    let words = driver.harness().say(&caption);
+    let text = driver.field_at_geometry(&words).and_then(|node| node.value)?;
+    let number: String = text.chars().take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | ',')).collect();
+    number.replace(',', ".").parse().ok()
+}
+
+/// The bar of the tool in hand, known by the words of its head.
+pub(crate) struct ToolBar {
+    /// The words of its head.
+    pub(crate) head: String,
+}
+
+impl ToolBar {
+    /// Whether `words` stand on the bar: drawn after its head and before its Apply or its Close, in the order the
+    /// window lays its words out - the bar may wrap onto a second line, and the tree beside the view shows the names
+    /// of the sketches too, after the bar. A word drawn with the icon of its slot before it counts.
+    pub(crate) fn shows(&self, driver: &Driver, words: &str) -> bool {
+        let drawn = sketch::words_drawn(driver);
+        // the bar ends with Apply, or with Close for a tool whose clicks apply themselves
+        let ends =
+            [driver.say(qymcad_phrase::key!("cmd-apply-enter")), driver.say(qymcad_phrase::key!("cmd-close-esc"))];
+        let Some(from) = drawn.iter().position(|said| *said == self.head) else { return false };
+        // no end after the head: the bar is not read at all, rather than the tree after it
+        let end = |said: &String| ends.iter().any(|words| said.ends_with(words.as_str()));
+        let Some(to) = drawn[from..].iter().position(end) else { return false };
+        drawn[from..from + to].iter().any(|said| said == words || said.ends_with(&format!(" {words}")))
+    }
+}
+
+/// The size of the picture and the camera that projects onto it: the window's camera laid on a picture of its view's
+/// size, as the picture of the harness lays it.
+pub(crate) struct Look {
+    pub(crate) size: qymcad_raster::PixelSize,
+    pub(crate) camera: qymcad_view::Camera,
+}
+
+pub(crate) fn look(driver: &mut Driver) -> Look {
+    let mut camera = driver.view().expect("the view").camera;
+    let size =
+        qymcad_raster::PixelSize { width: whole(camera.viewport.width()), height: whole(camera.viewport.height()) };
+    camera.viewport = qymcad_view::ScreenRect::at(
+        qymcad_view::ScreenPoint { x: 0.0, y: 0.0 },
+        qymcad_view::ScreenVec { x: f64::from(size.width), y: f64::from(size.height) },
+    );
+    Look { size, camera }
+}
+
+/// The whole number of pixels nearest a length of the screen, at least 1 and at most 10 000.
+pub(crate) fn whole(length: f64) -> u32 {
+    (1..10_000_u32).find(|n| f64::from(*n) >= length.round()).unwrap_or(10_000)
+}
+
+/// The pixels of the window in a square of `half` points each way about `at`.
+pub(crate) fn pixels_about(at: egui::Pos2, half: u32) -> Vec<qymcad_raster::PixelAt> {
+    let (column, row) = (whole(f64::from(at.x)), whole(f64::from(at.y)));
+    (row.saturating_sub(half)..=row + half)
+        .flat_map(|r| {
+            (column.saturating_sub(half)..=column + half).map(move |c| qymcad_raster::PixelAt { column: c, row: r })
+        })
+        .collect()
+}

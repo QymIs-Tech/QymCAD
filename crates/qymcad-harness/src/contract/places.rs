@@ -1,0 +1,139 @@
+//! WHERE AND HOW A TOOL IS USED: taken by each door of its command (its button, its key, its name in the search, a
+//! double click on a node it made); its ordinary use in each context of work its contract lists (the fixture in a part
+//! of an assembly, in a sub-assembly, after another tool of the workbench was taken, used and put down); its ordinary
+//! use on a sketch holding one curve of each kind.
+
+use qymcad_tool::{About, ContextKind, EntryDoor, Flow, SkipWhy};
+
+use super::flow::Run;
+use super::points::{Done, unless};
+use super::{Gap, PointFault};
+use crate::check::StepKind;
+use crate::driver::DoorTaken;
+use crate::error::DriverError;
+use crate::fixture::{Fixture, Parameter, Place, Setup};
+
+impl Run<'_> {
+    /// THE TOOL IS TAKEN BY A DOOR and stands in hand after it; a door its command does not have is skipped with the
+    /// reason, found as the point runs.
+    pub(super) fn entry(&mut self, about: &About) -> Result<Done, DriverError> {
+        let About::Door(door) = about else { return self.nothing() };
+        if *door == EntryDoor::Reopen {
+            self.applied()?;
+            self.down()?;
+            self.reopen()?;
+            let faults = unless((!self.in_hand()).then_some(PointFault::NotInHand));
+            self.down()?;
+            return Ok(Done::of(faults));
+        }
+        self.fresh()?;
+        let taken = match (door, self.contract.picks.first()) {
+            (EntryDoor::CanvasMenu, Some(over)) => self.driver.take_from_view_menu(&self.contract.tool, over),
+            (EntryDoor::CanvasMenu, None) => Ok(DoorTaken::NoDoor),
+            _ => self.driver.take_by(&self.contract.tool, *door),
+        };
+        let taken = self.watched_answer("the tool taken by a door", taken)?;
+        let faults = match taken {
+            DoorTaken::Taken if !self.in_hand() => vec![PointFault::NotInHand],
+            DoorTaken::Taken if *door == EntryDoor::Button => self.pressed_again()?,
+            DoorTaken::Taken => Vec::new(),
+            DoorTaken::OffWindow => vec![PointFault::ButtonOffWindow],
+            DoorTaken::NoDoor => {
+                self.down()?;
+                let why = match door {
+                    EntryDoor::Key => SkipWhy::NoKey,
+                    EntryDoor::Menu | EntryDoor::RowMenu | EntryDoor::CanvasMenu => SkipWhy::NoMenu,
+                    EntryDoor::Button | EntryDoor::Search | EntryDoor::Reopen => SkipWhy::NoButton,
+                };
+                return Ok(Done::Skipped(why));
+            }
+        };
+        self.down()?;
+        Ok(Done::of(faults))
+    }
+
+    /// THE BUTTON PRESSED AGAIN with the tool in hand puts it down, as every button of a tool does; a tool that takes
+    /// the press to go on to its next step (a mirror that took what was selected and asks for its axis) changes its
+    /// state instead, which counts.
+    fn pressed_again(&mut self) -> Result<Vec<PointFault>, DriverError> {
+        let tool = self.contract.tool.clone();
+        let name = self.driver.harness().commands().into_iter().find_map(|row| match &row.runs {
+            qymcad_tool::Runs::Tool(run) if run.tool == tool && run.preset.is_none() => Some(row.name),
+            qymcad_tool::Runs::Tool(_) | qymcad_tool::Runs::Action(_) | qymcad_tool::Runs::Press(_) => None,
+        });
+        let at = name.and_then(|name| {
+            self.driver.command_buttons().into_iter().find(|button| button.words == name).map(|button| button.at)
+        });
+        let Some(at) = at else { return Ok(Vec::new()) };
+        let held = self.driver.harness().held(|view| view.state.clone());
+        let pressed = self.driver.click(at.center());
+        self.watched("the button of the tool pressed again", StepKind::Edit, pressed)?;
+        let stays = self.in_hand() && self.driver.harness().held(|view| view.state.clone()) == held;
+        Ok(unless(stays.then_some(PointFault::PressedAgainStays)))
+    }
+
+    /// THE TOOL WORKS IN A CONTEXT as its contract says: the ordinary clicks and values make the context's outcome
+    /// there.
+    pub(super) fn context(&mut self, about: &About) -> Result<Done, DriverError> {
+        let About::Context(kind) = about else { return self.nothing() };
+        let Some(case) = self.contract.contexts.iter().find(|case| case.context == *kind).cloned() else {
+            return self.nothing();
+        };
+        let placed = |place| Setup { place, parameter: Parameter::None };
+        let before = match kind {
+            ContextKind::RootPart => self.fresh()?,
+            ContextKind::PartInAssembly | ContextKind::Subassembly => {
+                let Some(fixture) = self.own_fixture() else { return Ok(Done::Gap(Gap::NoContextFixture)) };
+                let place = if *kind == ContextKind::Subassembly { Place::Subassembly } else { Place::PartInAssembly };
+                self.fresh_fixture_in(fixture, placed(place))?
+            }
+            ContextKind::AfterTool => {
+                let before = self.fresh()?;
+                self.other_tool_first()?;
+                before
+            }
+        };
+        let mut faults: Vec<PointFault> = self.unchanged(&before).err().into_iter().collect();
+        self.take()?;
+        let picks = self.picks_after_take();
+        self.click_all(&picks)?;
+        faults.extend(self.judge(&case.outcome, &before)?);
+        Ok(Done::of(faults))
+    }
+
+    /// ANOTHER TOOL OF THE WORKBENCH USED FIRST and let go: taken by its command, given this contract's ordinary clicks
+    /// (each taken or refused by it), and put down by Esc. The other tool is one that applies only by Enter, so its
+    /// clicks change nothing; with no such tool, the first other tool of the workbench is taken and put down.
+    fn other_tool_first(&mut self) -> Result<(), DriverError> {
+        let bench = self.contract.tool.bench.clone();
+        let contracts = self.driver.harness().contracts();
+        let others: Vec<_> =
+            contracts.iter().map(|contract| contract.tool.clone()).filter(|tool| *tool != self.contract.tool).collect();
+        let by_enter = others.iter().find(|tool| {
+            tool.bench == bench && self.driver.harness().spec(tool).is_some_and(|spec| spec.flow == Flow::Command)
+        });
+        let Some(other) = by_enter.or_else(|| others.iter().find(|tool| tool.bench == bench)).cloned() else {
+            return Ok(());
+        };
+        self.take_other(&other)?;
+        if by_enter.is_some() {
+            for aim in &self.contract.picks.clone() {
+                self.click(aim)?;
+            }
+        }
+        self.down()
+    }
+
+    /// THE TOOL ON A SKETCH OF ONE CURVE OF A KIND: the case's clicks on that curve make what the case says.
+    pub(super) fn curve_kind(&mut self, about: &About) -> Result<Done, DriverError> {
+        let About::Curve(curve) = about else { return self.nothing() };
+        let Some(case) = self.contract.curves.iter().find(|case| case.curve == *curve).cloned() else {
+            return self.nothing();
+        };
+        let before = self.fresh_fixture(Fixture::of_curve(*curve))?;
+        self.take()?;
+        self.click_all(&case.picks)?;
+        let faults = self.judge(&case.outcome, &before)?;
+        Ok(Done::of(faults))
+    }
+}

@@ -1,0 +1,211 @@
+//! THE CONTRACT OF EVERY REGISTERED TOOL, in a binary of its own: the longest run of the harness. Every registered tool
+//! passes the points its contract generates, driven through the window from a fresh fixture. A point the window has no
+//! door for yet is answered "not driven" with the door named, and listed; it is no pass.
+//!
+//! The tools are dealt into [`SHARES`] checks, each on a program of its own, which the test runner runs side by side:
+//! one run of the 90 tools in a row took about 90 s a tool, two and a quarter hours, with nothing said on the way. Each
+//! tool done is said on the error stream, so a share that stops is seen at the tool it stopped on.
+//!
+//! `QYMCAD_CONTRACTS` narrows a run to the tools named (`bench:tool` or a whole `bench`, comma-separated) and
+//! `QYMCAD_POINTS` to the points named (as they are written in the report, comma-separated): a run while a tool is
+//! mended. Unset, every tool and every point of the run's tier is driven.
+
+use qymcad_harness::{Only, PointAnswer, Tier, run_contract_only};
+use qymcad_tool::{ContractPoint, ToolContract};
+
+use std::io::Write;
+use std::path::Path;
+
+use qymcad_harness::{CheckHome, Driver, Machine};
+
+/// THE PROGRAM STARTED for the check `name` on a fresh home under the build's folder of checks.
+fn start(name: &str) -> Driver {
+    let home = CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), name).expect("a home of the check");
+    match Driver::start(Machine::of(home)) {
+        Ok(driver) => driver,
+        Err(error) => panic!("the program starts: {error}"),
+    }
+}
+
+/// The tools and the points a run is narrowed to by its environment.
+struct Narrowed {
+    tools: Vec<String>,
+    points: Vec<String>,
+}
+
+impl Narrowed {
+    fn of_run() -> Narrowed {
+        let list = |name: &str| -> Vec<String> {
+            std::env::var(name)
+                .unwrap_or_default()
+                .split(',')
+                .map(str::trim)
+                .filter(|item| !item.is_empty())
+                .map(str::to_owned)
+                .collect()
+        };
+        Narrowed { tools: list("QYMCAD_CONTRACTS"), points: list("QYMCAD_POINTS") }
+    }
+
+    fn takes(&self, contract: &ToolContract) -> bool {
+        let bench = contract.tool.bench.to_string();
+        let tool = format!("{bench}:{}", contract.tool.tool.as_str());
+        self.tools.is_empty() || self.tools.iter().any(|named| *named == bench || *named == tool)
+    }
+
+    fn points(&self) -> Vec<ContractPoint> {
+        ALL_POINTS.into_iter().filter(|point| self.points.contains(&format!("{point:?}"))).collect()
+    }
+}
+
+/// Every point, for the names a run is narrowed by.
+const ALL_POINTS: [ContractPoint; 43] = [
+    ContractPoint::Entry,
+    ContractPoint::Bar,
+    ContractPoint::Picks,
+    ContractPoint::WrongPicks,
+    ContractPoint::ValidValues,
+    ContractPoint::InvalidValues,
+    ContractPoint::Preview,
+    ContractPoint::PreviewIsResult,
+    ContractPoint::Apply,
+    ContractPoint::ApplyByButton,
+    ContractPoint::Cancel,
+    ContractPoint::CancelByButton,
+    ContractPoint::CancelLeavesNoTrace,
+    ContractPoint::Result,
+    ContractPoint::Undo,
+    ContractPoint::SaveOpen,
+    ContractPoint::Reopen,
+    ContractPoint::ReopenRoundTrip,
+    ContractPoint::ReopenedValues,
+    ContractPoint::Upstream,
+    ContractPoint::Dependency,
+    ContractPoint::BaseGone,
+    ContractPoint::ByParameter,
+    ContractPoint::Contexts,
+    ContractPoint::KernelRefusal,
+    ContractPoint::Budget,
+    ContractPoint::Help,
+    ContractPoint::TakenBefore,
+    ContractPoint::AtGeometry,
+    ContractPoint::Tab,
+    ContractPoint::EscSteps,
+    ContractPoint::EnterWaits,
+    ContractPoint::BarStays,
+    ContractPoint::FormulaKept,
+    ContractPoint::EveryField,
+    ContractPoint::KeyEqualsButton,
+    ContractPoint::LanguageKeepsBox,
+    ContractPoint::Exclusive,
+    ContractPoint::ItemValues,
+    ContractPoint::Sequence,
+    ContractPoint::OtherFixture,
+    ContractPoint::ModeWalk,
+    ContractPoint::CurveKinds,
+];
+
+/// THE TOOLS OF ONE SHARE PASS THEIR CONTRACT POINTS: every `SHARES`-th registered tool from the `share`-th, on a
+/// program of its own.
+fn every_tool_of_the_share_passes_its_contract_points(share: usize) {
+    let mut driver = start(&format!("contracts-{share}"));
+    let narrowed = Narrowed::of_run();
+    let only = Only { tier: Tier::of_run(), points: narrowed.points() };
+    let contracts: Vec<ToolContract> = driver
+        .harness()
+        .contracts()
+        .into_iter()
+        .filter(|contract| narrowed.takes(contract))
+        .enumerate()
+        .filter(|(place, _)| place % SHARES == share)
+        .map(|(_, contract)| contract)
+        .collect();
+    let reports: Vec<_> = contracts
+        .iter()
+        .map(|contract| {
+            let report = run_contract_only(&mut driver, contract, &only);
+            // said as it goes, not at the end: a share that stops shows the tool it stopped on
+            let _said = writeln!(
+                std::io::stderr(),
+                "share {share}: {}:{} done",
+                contract.tool.bench,
+                contract.tool.tool.as_str()
+            );
+            report
+        })
+        .collect();
+    driver.quit();
+    let mut failed: Vec<String> = Vec::new();
+    let mut not_driven: Vec<String> = Vec::new();
+    let mut tally: Vec<String> = Vec::new();
+    for report in &reports {
+        if !report.gaps.is_empty() {
+            failed.push(format!("{:?}: the contract lacks {:?}", report.tool, report.gaps));
+        }
+        let mut passed = 0;
+        let mut red = 0;
+        for point in &report.points {
+            match &point.answer {
+                PointAnswer::Failed { faults } => {
+                    red += 1;
+                    failed.push(format!(
+                        "{} {:?} {:?}: {faults:?}",
+                        report.tool.tool.as_str(),
+                        point.point,
+                        point.about
+                    ));
+                }
+                PointAnswer::NotDriven { gap } => {
+                    not_driven.push(format!("{} {:?}: {gap:?}", report.tool.tool.as_str(), point.point));
+                }
+                PointAnswer::Passed => passed += 1,
+                PointAnswer::Skipped { .. } | PointAnswer::PassedOver => {}
+            }
+        }
+        tally.push(format!("{}:{} green {passed} red {red}", report.tool.bench, report.tool.tool.as_str()));
+    }
+    let _said = writeln!(std::io::stdout(), "points per tool: {tally:#?}");
+    let _said = writeln!(std::io::stdout(), "points not driven, by the door missing: {not_driven:#?}");
+    assert!(failed.is_empty(), "contract points that fail: {failed:#?}");
+}
+
+/// The checks of the shares, one a share, from one list: [`SHARES`] is the length of the list.
+macro_rules! shares {
+    ($($name:ident = $share:expr),* $(,)?) => {
+        /// How many checks the tools are dealt into.
+        const SHARES: usize = [$($share),*].len();
+        $(
+            #[test]
+            fn $name() {
+                every_tool_of_the_share_passes_its_contract_points($share);
+            }
+        )*
+    };
+}
+
+shares! {
+    every_registered_tool_passes_its_contract_points_share_00 = 0,
+    every_registered_tool_passes_its_contract_points_share_01 = 1,
+    every_registered_tool_passes_its_contract_points_share_02 = 2,
+    every_registered_tool_passes_its_contract_points_share_03 = 3,
+    every_registered_tool_passes_its_contract_points_share_04 = 4,
+    every_registered_tool_passes_its_contract_points_share_05 = 5,
+    every_registered_tool_passes_its_contract_points_share_06 = 6,
+    every_registered_tool_passes_its_contract_points_share_07 = 7,
+    every_registered_tool_passes_its_contract_points_share_08 = 8,
+    every_registered_tool_passes_its_contract_points_share_09 = 9,
+    every_registered_tool_passes_its_contract_points_share_10 = 10,
+    every_registered_tool_passes_its_contract_points_share_11 = 11,
+}
+
+#[test]
+fn the_registry_holds_contracts() {
+    let driver = start("contracts-registry");
+    let contracts = driver.harness().contracts();
+    driver.quit();
+    // a run narrowed by a name of no tool would pass every share with nothing run
+    let narrowed = Narrowed::of_run();
+    let taken = contracts.iter().filter(|contract| narrowed.takes(contract)).count();
+    assert!(!contracts.is_empty(), "the registry holds no contracts");
+    assert!(taken > 0, "the run is narrowed to no tool of the {} contracts", contracts.len());
+}

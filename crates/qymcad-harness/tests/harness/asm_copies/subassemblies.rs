@@ -1,0 +1,430 @@
+//! The mirror and the pattern of a sub-assembly: the copies laid, the joints, mates, patterns and connectors they
+//! carry, and the plane moved.
+
+use super::{Aim, Driver, Fixture, Point3, TOP, ToolUse, Typed, code, linear, mirrored, start};
+
+/// The block of the fixture built in a part of a sub-assembly, the program back at the root: the sub-assembly.
+fn block_in_subassembly(driver: &mut Driver) -> qymcad_doc::Id<qymcad_doc::ComponentRec> {
+    let setup =
+        qymcad_harness::Setup { place: qymcad_harness::Place::Subassembly, parameter: qymcad_harness::Parameter::None };
+    Fixture::Block.build_in(driver, setup).expect("the block in a sub-assembly");
+    while driver.leave_context().is_ok() {}
+    driver.settle().expect("settled");
+    driver
+        .harness()
+        .read(|read| {
+            let doc = read.doc();
+            doc.components()
+                .store()
+                .iter()
+                .find(|c| c.kind == qymcad_doc::ComponentKind::Assembly && c.parent.is_some())
+                .map(|c| c.id)
+        })
+        .flatten()
+        .expect("the sub-assembly")
+}
+
+/// The assemblies standing in the root and the parts inside each, in the order of the store.
+fn assemblies_at_root(driver: &Driver) -> Vec<Vec<qymcad_doc::Id<qymcad_doc::ComponentRec>>> {
+    driver
+        .harness()
+        .read(|read| {
+            let doc = read.doc();
+            let components = doc.components();
+            components
+                .store()
+                .iter()
+                .filter(|c| c.kind == qymcad_doc::ComponentKind::Assembly)
+                .filter(|c| c.parent.is_some_and(|p| components.get(p).is_some_and(|p| p.parent.is_none())))
+                .map(|a| {
+                    components
+                        .children(a.id)
+                        .filter(|c| c.kind == qymcad_doc::ComponentKind::Part)
+                        .map(|c| c.id)
+                        .collect()
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The box of the body the scene draws for the part `part` where it stands.
+fn part_box(driver: &mut Driver, part: qymcad_doc::Id<qymcad_doc::ComponentRec>) -> Option<qymcad_math::Span3> {
+    let view = driver.view().ok()?;
+    view.scene
+        .items()
+        .iter()
+        .filter(|item| item.owner() == part && item.standing() == qymcad_scene::Standing::Own)
+        .find_map(qymcad_scene::SceneItem::full_bounds)
+}
+
+/// THE MIRROR OF A SUB-ASSEMBLY IS A MIRRORED SUB-ASSEMBLY: the block 40 x 30 x 10 in a part of a sub-assembly, the
+/// sub-assembly selected, the mirror taken and the front of the block (y = 0) clicked as the plane: the root holds a
+/// second sub-assembly with one part, a mirror of the block standing at y -30 .. 0, as the released mirror of a
+/// sub-assembly did. Reported behaviour: sub-assemblies could not be mirrored.
+#[test]
+fn the_mirror_of_a_subassembly_is_a_mirrored_subassembly() {
+    let mut driver = start("asm-mirror-subassembly");
+    let sub = block_in_subassembly(&mut driver);
+    driver.select_row(qymcad_doc::AnyId::Component(sub)).expect("the sub-assembly selected");
+    let tool = driver.tool("assembly", code!("mirror-part")).expect("the mirror");
+    let using = ToolUse::of(tool, vec![Aim::Face(Point3 { x: 20.0, y: 0.0, z: 5.0 })], Vec::new());
+    let done = driver.use_tool(&using);
+    driver.settle().expect("settled");
+    let groups = assemblies_at_root(&driver);
+    let image = groups.get(1).and_then(|parts| parts.first().copied());
+    let span = image.and_then(|part| part_box(&mut driver, part));
+    driver.quit();
+    let stands =
+        span.is_some_and(|s| (s.min.y + 30.0).abs() < 1e-3 && s.max.y.abs() < 1e-3 && (s.max.x - 40.0).abs() < 1e-3);
+    assert!(
+        done.is_ok() && groups.len() == 2 && groups.iter().all(|parts| parts.len() == 1) && stands,
+        "{done:?}; the assemblies at the root and their parts: {groups:?}; the image stands at {span:?}"
+    );
+}
+
+/// A PATTERN OF A SUB-ASSEMBLY LAYS COPIES OF IT: the block 40 x 30 x 10 in a part of a sub-assembly, the sub-assembly
+/// selected, the pattern of components taken, 3 copies 45 apart typed: the root holds three sub-assemblies of one part
+/// each, the copies' blocks standing 45 and 90 along X - the parts inside a copy go where the copy goes.
+#[test]
+fn a_pattern_of_a_subassembly_lays_copies_of_it() {
+    let mut driver = start("asm-pattern-subassembly");
+    let sub = block_in_subassembly(&mut driver);
+    driver.select_row(qymcad_doc::AnyId::Component(sub)).expect("the sub-assembly selected");
+    let tool = driver.tool("assembly", code!("comp-pattern")).expect("the pattern of components");
+    let values = vec![Typed::number(code!("count"), 3.0), Typed::number(code!("pitch"), 45.0)];
+    let done = driver.use_tool(&ToolUse::of(tool, Vec::new(), values));
+    driver.settle().expect("settled");
+    let groups = assemblies_at_root(&driver);
+    let mut starts: Vec<f64> = Vec::new();
+    for parts in &groups {
+        if let Some(span) = parts.first().and_then(|part| part_box(&mut driver, *part)) {
+            starts.push(span.min.x);
+        }
+    }
+    driver.quit();
+    starts.sort_by(f64::total_cmp);
+    // to the thousandth of a millimetre
+    let rounded: Vec<f64> = starts.iter().map(|x| (x * 1e3).round() / 1e3).collect();
+    let laid = rounded == [0.0, 45.0, 90.0];
+    assert!(
+        done.is_ok() && groups.len() == 3 && groups.iter().all(|parts| parts.len() == 1) && laid,
+        "{done:?}; the assemblies at the root and their parts: {groups:?}; the blocks start at x {starts:?}"
+    );
+}
+
+/// THE MIRROR OF A SUB-ASSEMBLY CARRIES ITS JOINTS: three blocks joined by two hinges in a sub-assembly, the
+/// sub-assembly selected, the mirror taken and the front of the first block (y = 0) clicked as the plane: the image
+/// sub-assembly holds three parts and two joints between them, as the mirrored sub-assembly of a pro-CAD program keeps
+/// the mates of its source. Reported behaviour: a sub-assembly mirrored came out with its parts and none of its joints.
+#[test]
+fn the_mirror_of_a_subassembly_carries_its_joints() {
+    let mut driver = start("asm-mirror-subassembly-joints");
+    let setup =
+        qymcad_harness::Setup { place: qymcad_harness::Place::Subassembly, parameter: qymcad_harness::Parameter::None };
+    Fixture::TwoHingesInAssembly.build_in(&mut driver, setup).expect("two hinges in a sub-assembly");
+    while driver.leave_context().is_ok() {}
+    driver.settle().expect("settled");
+    let sub = driver
+        .harness()
+        .read(|read| {
+            let doc = read.doc();
+            doc.components()
+                .store()
+                .iter()
+                .find(|c| c.kind == qymcad_doc::ComponentKind::Assembly && c.parent.is_some())
+                .map(|c| c.id)
+        })
+        .flatten()
+        .expect("the sub-assembly");
+    let faults = |driver: &Driver| {
+        driver.harness().read(|read| read.faults().iter().map(|f| format!("{:?}", f.notice)).collect::<Vec<_>>())
+    };
+    let faults_before = faults(&driver).unwrap_or_default();
+    driver.select_row(qymcad_doc::AnyId::Component(sub)).expect("the sub-assembly selected");
+    let tool = driver.tool("assembly", code!("mirror-part")).expect("the mirror");
+    let using = ToolUse::of(tool, vec![Aim::Face(Point3 { x: 20.0, y: 0.0, z: 5.0 })], Vec::new());
+    let done = driver.use_tool(&using);
+    driver.settle().expect("settled");
+    let groups = assemblies_at_root(&driver);
+    let image: Vec<_> = groups.get(1).cloned().unwrap_or_default();
+    let joints = driver
+        .harness()
+        .read(|read| {
+            let doc = read.doc();
+            doc.joints()
+                .iter()
+                .filter(|joint| {
+                    let owner = |c| doc.connector(c).map(|c| c.owner);
+                    [joint.first, joint.second].iter().all(|c| owner(*c).is_some_and(|o| image.contains(&o)))
+                })
+                .count()
+        })
+        .unwrap_or_default();
+    let new_faults: Vec<String> =
+        faults(&driver).unwrap_or_default().into_iter().filter(|f| !faults_before.contains(f)).collect();
+    driver.quit();
+    assert!(
+        done.is_ok() && image.len() == 3 && joints == 2 && new_faults.is_empty(),
+        "{done:?}; the image holds {} parts and {joints} joints between them; faults new {new_faults:?}",
+        image.len()
+    );
+}
+
+/// THE MIRROR PLANE OF A SUB-ASSEMBLY CHANGED MOVES ALL ITS PARTS: two blocks 40 x 30 x 10 (x 0..40 and 60..100) in a
+/// sub-assembly mirrored through the front of the first (y = 0), the mirror reopened by the row of its first node, the
+/// top of the first block (z = 10) clicked as the plane and Enter: both image blocks stand over the top, z 10..20, y
+/// 0..30, as one mirror of the whole sub-assembly. Reported behaviour: a new plane moved one part of the image alone.
+#[test]
+fn the_mirror_plane_of_a_subassembly_changed_moves_all_its_parts() {
+    let mut driver = start("asm-mirror-subassembly-plane");
+    let setup =
+        qymcad_harness::Setup { place: qymcad_harness::Place::Subassembly, parameter: qymcad_harness::Parameter::None };
+    Fixture::TwoBlocksInAssembly.build_in(&mut driver, setup).expect("two blocks in a sub-assembly");
+    while driver.leave_context().is_ok() {}
+    driver.settle().expect("settled");
+    let sub = driver
+        .harness()
+        .read(|read| {
+            let doc = read.doc();
+            doc.components()
+                .store()
+                .iter()
+                .find(|c| c.kind == qymcad_doc::ComponentKind::Assembly && c.parent.is_some())
+                .map(|c| c.id)
+        })
+        .flatten()
+        .expect("the sub-assembly");
+    driver.select_row(qymcad_doc::AnyId::Component(sub)).expect("the sub-assembly selected");
+    let tool = driver.tool("assembly", code!("mirror-part")).expect("the mirror");
+    let using = ToolUse::of(tool, vec![Aim::Face(Point3 { x: 20.0, y: 0.0, z: 5.0 })], Vec::new());
+    driver.use_tool(&using).expect("mirrored");
+    driver.settle().expect("settled");
+    let image: Vec<_> = assemblies_at_root(&driver).get(1).cloned().unwrap_or_default();
+    let node = driver
+        .harness()
+        .read(|read| {
+            let doc = read.doc();
+            let first = image.first().copied()?;
+            doc.timeline().in_order().find(|n| n.part == first).map(|n| n.id)
+        })
+        .flatten()
+        .expect("GUARD: the node of the first image part");
+    // the node stands in the timeline of its part: the image sub-assembly stepped into, then the part, then its row
+    let image_assembly = driver
+        .harness()
+        .read(|read| image.first().and_then(|part| read.doc().component(*part)).and_then(|part| part.parent))
+        .flatten()
+        .expect("GUARD: the image sub-assembly");
+    driver.open_row(qymcad_doc::AnyId::Component(image_assembly)).expect("the image sub-assembly stepped into");
+    driver.settle().expect("settled");
+    driver.open_row(qymcad_doc::AnyId::Component(image[0])).expect("the first image part stepped into");
+    driver.settle().expect("settled");
+    driver.open_row(qymcad_doc::AnyId::Node(node)).expect("the mirror reopened by its row");
+    driver.settle().expect("settled");
+    driver.calm_frames();
+    let reopened = driver.tool_in_hand();
+    driver.click_aim(&Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 })).expect("the top of the first block");
+    driver.settle().expect("settled");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    while driver.leave_context().is_ok() {}
+    driver.settle().expect("settled");
+    let mut spans = Vec::new();
+    for part in &image {
+        spans.push(part_box(&mut driver, *part));
+    }
+    driver.quit();
+    let over = |span: &Option<qymcad_math::Span3>| {
+        span.is_some_and(|s| (s.min.z - 10.0).abs() < 1e-3 && (s.max.z - 20.0).abs() < 1e-3 && s.min.y.abs() < 1e-3)
+    };
+    assert!(
+        image.len() == 2 && spans.iter().all(over),
+        "reopened with {reopened:?}; the image blocks stand at {spans:?}"
+    );
+}
+
+/// THE MIRROR PLANE OF A PART CHANGED BY ITS ROW: the block 40 x 30 x 10 in an assembly mirrored through its front
+/// (y = 0), the mirror reopened by a double click on its row - which steps to the assembly the mirror is changed from -
+/// the top of the block (z = 10) clicked as the plane and Enter: the image block stands over the top, z 10..20.
+/// Reported behaviour: reopened from inside the image part, the source part was lost and Enter asked for a part, and a
+/// click on the block was not taken as the plane.
+#[test]
+fn the_mirror_plane_of_a_part_changed_by_its_row_moves_the_image() {
+    let mut driver = start("asm-mirror-part-plane");
+    Fixture::BlockInAssemblyPicked.build(&mut driver).expect("the block in an assembly, picked");
+    let using = mirrored(&driver);
+    driver.use_tool(&using).expect("mirrored");
+    driver.settle().expect("settled");
+    let qymcad_doc::AnyId::Node(node) =
+        driver.last_node(Some(qymcad_doc::FeatureCode::MirrorPart)).expect("GUARD: the node of the mirror")
+    else {
+        panic!("GUARD: the mirror is a node");
+    };
+    let image =
+        driver.harness().read(|read| read.doc().node(node).map(|n| n.part)).flatten().expect("GUARD: the image part");
+    driver.open_row(qymcad_doc::AnyId::Node(node)).expect("the mirror reopened by its row");
+    driver.settle().expect("settled");
+    driver.calm_frames();
+    let reopened = driver.tool_in_hand();
+    driver.click_aim(&Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 })).expect("the top of the block");
+    driver.settle().expect("settled");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    while driver.leave_context().is_ok() {}
+    driver.settle().expect("settled");
+    let span = part_box(&mut driver, image);
+    driver.quit();
+    let over = span.is_some_and(|s| (s.min.z - 10.0).abs() < 1e-3 && (s.max.z - 20.0).abs() < 1e-3);
+    assert!(over, "reopened with {reopened:?}; the image block stands at {span:?}");
+}
+
+/// THE MIRROR OF A SUB-ASSEMBLY CARRIES ITS MATES: two blocks in a sub-assembly held by a group made with clicks on
+/// both, the sub-assembly mirrored through the front of the first block (y = 0): one group stands over the two image
+/// parts, as the mirrored sub-assembly of a pro-CAD program keeps the mates of its source. Reported behaviour: the
+/// mates of a sub-assembly were left behind by its mirror.
+#[test]
+fn the_mirror_of_a_subassembly_carries_its_mates() {
+    let mut driver = start("asm-mirror-subassembly-mates");
+    let setup =
+        qymcad_harness::Setup { place: qymcad_harness::Place::Subassembly, parameter: qymcad_harness::Parameter::None };
+    Fixture::TwoBlocksInAssembly.build_in(&mut driver, setup).expect("two blocks in a sub-assembly");
+    let group = driver.tool("assembly", code!("group")).expect("the group");
+    driver.take(&group).expect("the group taken");
+    driver.click_aim(&Aim::Face(crate::assembly::FIRST_TOP)).expect("the first block");
+    driver.click_aim(&Aim::Face(crate::assembly::SECOND_TOP)).expect("the second block");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    while driver.leave_context().is_ok() {}
+    driver.settle().expect("settled");
+    let sub = driver
+        .harness()
+        .read(|read| {
+            let doc = read.doc();
+            let sub =
+                |c: &&qymcad_doc::ComponentRec| c.kind == qymcad_doc::ComponentKind::Assembly && c.parent.is_some();
+            doc.components().store().iter().find(sub).map(|c| c.id)
+        })
+        .flatten()
+        .expect("the sub-assembly");
+    let groups_of = |driver: &Driver, parts: &[qymcad_doc::Id<qymcad_doc::ComponentRec>]| {
+        driver
+            .harness()
+            .read(|read| {
+                read.doc()
+                    .mates()
+                    .iter()
+                    .filter(|mate| match &mate.kind {
+                        qymcad_doc::MateKind::Group { members } => {
+                            members.len() == 2 && members.iter().all(|m| parts.contains(m))
+                        }
+                        qymcad_doc::MateKind::Width(_) | qymcad_doc::MateKind::Tangent(_) => false,
+                    })
+                    .count()
+            })
+            .unwrap_or_default()
+    };
+    let source: Vec<_> = assemblies_at_root(&driver).first().cloned().unwrap_or_default();
+    let before = groups_of(&driver, &source);
+    driver.select_row(qymcad_doc::AnyId::Component(sub)).expect("the sub-assembly selected");
+    let tool = driver.tool("assembly", code!("mirror-part")).expect("the mirror");
+    let using = ToolUse::of(tool, vec![Aim::Face(Point3 { x: 20.0, y: 0.0, z: 5.0 })], Vec::new());
+    driver.use_tool(&using).expect("mirrored");
+    driver.settle().expect("settled");
+    let image: Vec<_> = assemblies_at_root(&driver).get(1).cloned().unwrap_or_default();
+    let carried = groups_of(&driver, &image);
+    driver.quit();
+    assert_eq!(before, 1, "GUARD: the group of the two blocks, over {source:?}");
+    assert_eq!(image.len(), 2, "GUARD: the image parts");
+    assert_eq!(carried, 1, "the groups over the image parts");
+}
+
+/// THE MIRROR OF A SUB-ASSEMBLY CARRIES ITS PATTERN OF COMPONENTS: the block in a part of a sub-assembly, inside it a
+/// pattern of 3 copies 45 apart along X, the sub-assembly mirrored through the front of the block (y = 0): the image
+/// sub-assembly holds the image of the block and the 2 copies of a pattern of its own over it, the blocks standing
+/// from x 0, 45 and 90 at y -30 .. 0. Reported behaviour: the copies of a pattern inside a sub-assembly were mirrored
+/// as parts of their own, or not at all for clones, and no pattern stood in the image.
+#[test]
+fn the_mirror_of_a_subassembly_carries_its_pattern_of_components() {
+    let mut driver = start("asm-mirror-subassembly-pattern");
+    let sub = block_in_subassembly(&mut driver);
+    driver.open_row(qymcad_doc::AnyId::Component(sub)).expect("the sub-assembly stepped into");
+    driver.settle().expect("settled");
+    driver.use_tool(&linear(&driver)).expect("the pattern in the sub-assembly");
+    driver.settle().expect("settled");
+    while driver.leave_context().is_ok() {}
+    driver.settle().expect("settled");
+    driver.select_row(qymcad_doc::AnyId::Component(sub)).expect("the sub-assembly selected");
+    let tool = driver.tool("assembly", code!("mirror-part")).expect("the mirror");
+    let using = ToolUse::of(tool, vec![Aim::Face(Point3 { x: 20.0, y: 0.0, z: 5.0 })], Vec::new());
+    driver.use_tool(&using).expect("mirrored");
+    driver.settle().expect("settled");
+    let groups = assemblies_at_root(&driver);
+    let image: Vec<_> = groups.get(1).cloned().unwrap_or_default();
+    let image_assembly = driver
+        .harness()
+        .read(|read| image.first().and_then(|part| read.doc().component(*part)).and_then(|part| part.parent))
+        .flatten();
+    let patterns = driver
+        .harness()
+        .read(|read| read.doc().comp_patterns().iter().filter(|p| Some(p.parent) == image_assembly).count())
+        .unwrap_or_default();
+    let mut starts: Vec<f64> = Vec::new();
+    let mut fronts = Vec::new();
+    for part in &image {
+        if let Some(span) = part_box(&mut driver, *part) {
+            starts.push((span.min.x * 1e3).round() / 1e3);
+            fronts.push((span.min.y * 1e3).round() / 1e3);
+        }
+    }
+    driver.quit();
+    starts.sort_by(f64::total_cmp);
+    assert_eq!(patterns, 1, "the patterns over the image of the block, the image parts {image:?}");
+    assert_eq!(starts, [0.0, 45.0, 90.0], "where the image blocks start along X");
+    assert!(fronts.iter().all(|y| (y + 30.0).abs() < 1e-3), "the image blocks start along Y at {fronts:?}");
+}
+
+/// THE MIRROR OF A SUB-ASSEMBLY REFLECTS THE OFFSET AND TURN OF ITS CONNECTORS: the block in a part of a sub-assembly,
+/// a connector on its top (centre (20, 15, 10)) shifted 8 along Y and turned 30 deg, the sub-assembly mirrored through
+/// the front of the block (y = 0): the connector of the image stands at (20, -23, 10), its zero along (cos 30, -sin 30,
+/// 0), its axis up - the reflection of the source's. Reported behaviour: the offset and turn went over as they were,
+/// the image's connector standing at y -7 and turned +30.
+#[test]
+fn the_mirror_of_a_subassembly_reflects_the_offset_and_turn_of_its_connectors() {
+    let mut driver = start("asm-mirror-subassembly-connector");
+    let sub = block_in_subassembly(&mut driver);
+    driver.open_row(qymcad_doc::AnyId::Component(sub)).expect("the sub-assembly stepped into");
+    driver.settle().expect("settled");
+    let tool = driver.tool("assembly", code!("connector")).expect("the connector");
+    driver.take_by_panel(&tool, &qymcad_phrase::MessageKey::Builtin(qymcad_phrase::key!("j-conn-new"))).expect("taken");
+    driver.click_aim(&Aim::Face(TOP)).expect("the top of the block");
+    driver.settle().expect("settled");
+    driver.type_field(&qymcad_tool::FieldKey::of(code!("y")), "8").expect("8 along Y");
+    driver.type_field(&qymcad_tool::FieldKey::of(code!("turn")), "30").expect("turned 30");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    driver.put_down().expect("put down");
+    while driver.leave_context().is_ok() {}
+    driver.settle().expect("settled");
+    driver.select_row(qymcad_doc::AnyId::Component(sub)).expect("the sub-assembly selected");
+    let mirror = driver.tool("assembly", code!("mirror-part")).expect("the mirror");
+    let using = ToolUse::of(mirror, vec![Aim::Face(Point3 { x: 20.0, y: 0.0, z: 5.0 })], Vec::new());
+    driver.use_tool(&using).expect("mirrored");
+    driver.settle().expect("settled");
+    let image: Vec<_> = assemblies_at_root(&driver).get(1).cloned().unwrap_or_default();
+    let frame = driver
+        .harness()
+        .read(|read| {
+            let connector = read.doc().connectors().iter().find(|c| image.contains(&c.owner)).map(|c| c.id)?;
+            qymcad_ops::DerivedFacts::connector_frame(&read.facts(), connector)
+        })
+        .flatten();
+    driver.quit();
+    let (sin, cos) = 30.0_f64.to_radians().sin_cos();
+    let stands = frame.is_some_and(|f| {
+        f.origin.distance(Point3 { x: 20.0, y: -23.0, z: 10.0 }) < 1e-6
+            && (f.x.get() - qymcad_math::Vec3 { x: cos, y: -sin, z: 0.0 }).length() < 1e-6
+            && (f.normal().get() - qymcad_math::Vec3 { x: 0.0, y: 0.0, z: 1.0 }).length() < 1e-6
+    });
+    assert!(stands, "the connector of the image stands at {frame:?}");
+}

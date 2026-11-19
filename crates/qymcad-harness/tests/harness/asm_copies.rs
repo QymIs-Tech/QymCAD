@@ -1,0 +1,406 @@
+//! The copies of a part an assembly makes - a linear and a circular pattern of components, a mirrored part - drawn and
+//! picked where they stand: the view's picture changes at the place of each copy, and a click there takes the copy.
+
+use qymcad_harness::{Driver, Fixture, ToolUse, Typed};
+use qymcad_math::Point3;
+use qymcad_raster::{PixelAt, Rgba8};
+use qymcad_tool::{Aim, ChoiceKey, ModeIs, ModeKey, code};
+
+use crate::start;
+
+mod subassemblies;
+
+/// The middle of the top of the block of the fixture (40 x 30 x 10 from the origin).
+const TOP: Point3 = Point3 { x: 20.0, y: 15.0, z: 10.0 };
+
+/// One way an assembly copies the block, and the middles of the tops of the copies it makes.
+struct Copying {
+    name: &'static str,
+    using: fn(&Driver) -> ToolUse,
+    tops: Vec<Point3>,
+}
+
+/// The colour of the picture where `at` stands, `None` off the picture.
+fn colour_at(driver: &mut Driver, look: &crate::Look, at: Point3) -> Option<Rgba8> {
+    let screen = look.camera.project(at).screen;
+    if screen.x < 0.0 || screen.y < 0.0 {
+        return None;
+    }
+    let (column, row) = (crate::whole(screen.x), crate::whole(screen.y));
+    driver.picture(look.size).ok()?.at(PixelAt { column, row })
+}
+
+/// The pattern of components on the block, in the layout `layout` (none: the linear one it opens with).
+fn pattern(driver: &Driver, layout: Option<&str>, values: Vec<Typed>) -> ToolUse {
+    let tool = driver.tool("assembly", code!("comp-pattern")).expect("the pattern of components");
+    let modes = layout.map(|layout| ModeIs {
+        group: ModeKey::new("layout").expect("a key"),
+        choice: ChoiceKey::new(layout).expect("a key"),
+    });
+    ToolUse { modes: modes.into_iter().collect(), ..ToolUse::of(tool, vec![Aim::Face(TOP)], values) }
+}
+
+fn linear(driver: &Driver) -> ToolUse {
+    pattern(driver, None, vec![Typed::number(code!("count"), 3.0), Typed::number(code!("pitch"), 45.0)])
+}
+
+fn circular(driver: &Driver) -> ToolUse {
+    pattern(
+        driver,
+        Some("circular"),
+        vec![Typed::number(code!("round-count"), 4.0), Typed::number(code!("angle"), 360.0)],
+    )
+}
+
+fn mirrored(driver: &Driver) -> ToolUse {
+    let tool = driver.tool("assembly", code!("mirror-part")).expect("the mirror of a part");
+    ToolUse::of(tool, vec![Aim::Face(TOP), Aim::Face(Point3 { x: 20.0, y: 0.0, z: 5.0 })], Vec::new())
+}
+
+/// What a click at `at` selects, as the selection reads it.
+fn taken_at(driver: &mut Driver, at: Point3) -> String {
+    driver.click_aim(&Aim::Face(at)).expect("a click");
+    driver.settle().expect("settled");
+    let taken = driver
+        .harness()
+        .read(|read| read.selection().items().iter().map(|picked| format!("{:?}", picked.item)).collect::<Vec<_>>())
+        .unwrap_or_default()
+        .join(",");
+    driver.put_down().expect("put down");
+    driver.escape().expect("Esc");
+    driver.settle().expect("settled");
+    taken
+}
+
+/// THE COPIES OF A PART ARE DRAWN AND PICKED WHERE THEY STAND: a linear pattern of three 45 mm apart along X, a
+/// circular one of four about Z and a mirror of the block in its front face; the picture of the view changes at the
+/// middle of the top of each copy (it was empty there before), and a click there selects something other than the
+/// original and other than the other copies. Reported behaviour: the copies of a pattern of components were drawn on
+/// top of the original, while the pointer over the empty place of a copy lit that copy.
+#[test]
+fn the_copies_of_a_part_are_drawn_and_picked_where_they_stand() {
+    let rows = [
+        Copying { name: "linear", using: linear, tops: vec![Point3 { x: 65.0, ..TOP }, Point3 { x: 110.0, ..TOP }] },
+        Copying {
+            name: "circular",
+            using: circular,
+            tops: vec![
+                Point3 { x: -15.0, y: 20.0, z: 10.0 },
+                Point3 { x: -20.0, y: -15.0, z: 10.0 },
+                Point3 { x: 15.0, y: -20.0, z: 10.0 },
+            ],
+        },
+        Copying { name: "mirror", using: mirrored, tops: vec![Point3 { x: 20.0, y: -15.0, z: 10.0 }] },
+    ];
+    let mut faults = Vec::new();
+    for row in rows {
+        let mut driver = start(&format!("asm-copies-{}", row.name));
+        Fixture::BlockInAssembly.build(&mut driver).expect("the block");
+        let origin = driver.on_screen(Point3::ORIGIN).expect("the origin on screen");
+        driver.wheel(origin, -3.0).expect("zoomed out");
+        let look = crate::look(&mut driver);
+        let before: Vec<Option<Rgba8>> = row.tops.iter().map(|top| colour_at(&mut driver, &look, *top)).collect();
+        let using = (row.using)(&driver);
+        if let Err(error) = driver.use_tool(&using) {
+            faults.push(format!("{}: {error}", row.name));
+            driver.quit();
+            continue;
+        }
+        driver.put_down().expect("put down");
+        driver.settle().expect("settled");
+        let after: Vec<Option<Rgba8>> = row.tops.iter().map(|top| colour_at(&mut driver, &look, *top)).collect();
+        for ((top, was), now) in row.tops.iter().zip(&before).zip(&after) {
+            if was.is_none() || was == now {
+                faults.push(format!(
+                    "{}: the copy at {top:?} is not drawn there: {was:?} before, {now:?} after",
+                    row.name
+                ));
+            }
+        }
+        let original = taken_at(&mut driver, TOP);
+        let mut seen = vec![original.clone()];
+        for top in &row.tops {
+            let taken = taken_at(&mut driver, *top);
+            if taken.is_empty() || seen.contains(&taken) {
+                faults.push(format!("{}: the click at {top:?} took {taken:?}, already taken {seen:?}", row.name));
+            }
+            seen.push(taken);
+        }
+        driver.quit();
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// THE BAR OF A PATTERN OF COMPONENTS NAMES ITS SOURCE, as the released bar said "Source: name" (`cmd-source`): the
+/// pattern taken and the block clicked - the bar says the source by the name of the block's part, and no longer counts
+/// it. Red before: the bar said "selected: 1".
+#[test]
+fn the_bar_of_a_pattern_of_components_names_its_source() {
+    let mut driver = start("comp-pattern-source-named");
+    Fixture::BlockInAssembly.build(&mut driver).expect("the block");
+    let tool = driver.tool("assembly", code!("comp-pattern")).expect("the pattern of components");
+    driver.take(&tool).expect("taken");
+    driver.click_aim(&Aim::Face(TOP)).expect("the block");
+    driver.settle().expect("settled");
+    let drawn = crate::sketch::words_drawn(&driver);
+    let head = driver.say(qymcad_phrase::key!("cmd-source"));
+    let head = head.split('{').next().unwrap_or_default().trim_end().to_owned();
+    let name = driver.harness().read(|read| {
+        let doc = read.doc();
+        let part = doc.components().store().iter().find(|component| component.parent.is_some()).map(|c| c.id)?;
+        Some(qymcad_doc::display_name(&doc, qymcad_doc::AnyId::Component(part)))
+    });
+    let block = match name.flatten().expect("the block's part") {
+        qymcad_phrase::DisplayName::Given(text) => text,
+        qymcad_phrase::DisplayName::Made(phrase) => driver.harness().say(&phrase),
+    };
+    driver.quit();
+    let named = drawn.iter().any(|words| words.contains(&head) && words.contains(&block));
+    assert!(named, "the bar with the block taken: {drawn:?}");
+}
+
+/// The words the gate of the tool in hand waits with, when it waits.
+fn waits_with(driver: &Driver) -> Option<String> {
+    let phrase = driver
+        .harness()
+        .held(|held| match held.gate() {
+            qymcad_tool::Gate::Waiting(notice) => Some(notice.phrase),
+            qymcad_tool::Gate::Open
+            | qymcad_tool::Gate::Checking
+            | qymcad_tool::Gate::Refused(_)
+            | qymcad_tool::Gate::Applying => None,
+        })
+        .flatten()?;
+    Some(driver.harness().say(&phrase))
+}
+
+/// THE MIRROR OF A PART NAMES THE PART IT COPIES, as the released bar did (`bars.rs`, `PlaneTool::MirrorPart`): the
+/// block picked and the mirror taken - the bar and the gate both ask for the plane "the copy of" the block "appears
+/// mirrored in" (`mp-pick`, with the name of the part as its row reads); the front of the block clicked - the bar says
+/// the plane is taken for it (`mp-plane-taken-of`), not the plate, and the gate is open. Red before: the bar and the
+/// gate asked "click the mirror plane" with no name, and the plane taken was said on the plate.
+#[test]
+fn the_mirror_of_a_part_names_the_part_it_copies() {
+    let mut driver = start("asm-mirror-named");
+    Fixture::BlockInAssemblyPicked.build(&mut driver).expect("the block picked");
+    let part = driver
+        .harness()
+        .read(|read| read.doc().components().store().iter().find(|c| c.parent.is_some()).map(|c| c.id))
+        .flatten()
+        .expect("the block's part");
+    let name = qymcad_phrase::Arg::Text(driver.row_words(qymcad_doc::AnyId::Component(part)).expect("its row"));
+    let say = |driver: &Driver, key| driver.harness().say(&qymcad_phrase::Phrase::new(key).with("name", name.clone()));
+    let ask = say(&driver, qymcad_phrase::key!("mp-pick"));
+    let taken = say(&driver, qymcad_phrase::key!("mp-plane-taken-of"));
+    let mirror = driver.tool("assembly", code!("mirror-part")).expect("the mirror of a part");
+    driver.take(&mirror).expect("the mirror taken with the block picked");
+    driver.settle().expect("settled");
+    let mut faults = Vec::new();
+    let drawn = |driver: &Driver, words: &str| crate::sketch::words_drawn(driver).iter().any(|w| w.contains(words));
+    if !drawn(&driver, &ask) || waits_with(&driver).as_deref() != Some(ask.as_str()) {
+        faults.push(format!("the part taken: {ask:?} on the bar and the gate: gate {:?}", waits_with(&driver)));
+    }
+    driver.click_aim(&Aim::Face(Point3 { x: 20.0, y: 0.0, z: 5.0 })).expect("the front of the block: the plane");
+    driver.settle().expect("settled");
+    let plate: Vec<String> = driver
+        .harness()
+        .held(|held| held.derived.says.iter().map(|said| driver.harness().say(&said.phrase)).collect())
+        .unwrap_or_default();
+    let open = driver.harness().held(|held| matches!(held.gate(), qymcad_tool::Gate::Open)) == Some(true);
+    if !drawn(&driver, &taken) || plate.contains(&taken) || !open {
+        faults.push(format!("the plane taken: {taken:?} on the bar, not the plate {plate:?}, gate open {open}"));
+    }
+    driver.quit();
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A field of a pattern of components typed as a formula, and the layout it stands in.
+struct PatternTyped {
+    /// The layout (none: the linear one).
+    layout: Option<&'static str>,
+    /// The fields typed, each a formula.
+    typed: Vec<Typed>,
+}
+
+/// THE NUMBERS OF A PATTERN OF COMPONENTS TYPED AS FORMULAS COME BACK TYPED WHEN IT IS REOPENED, as the released double
+/// click on a pattern of components gave back its count, its step or angle, with the formulas of its fields as typed:
+/// the block patterned linearly with `1+2` copies at `40+5`, and about a circle with `2*2` copies over `180*2`, each
+/// reopened by its row - every field reads its formula on the screen.
+#[test]
+fn the_numbers_of_a_pattern_of_components_typed_as_formulas_come_back_typed() {
+    let typed = |field, text: &str| Typed { field: qymcad_tool::FieldKey::of(field), text: text.to_owned() };
+    let cases = [
+        PatternTyped { layout: None, typed: vec![typed(code!("count"), "1+2"), typed(code!("pitch"), "40+5")] },
+        PatternTyped {
+            layout: Some("circular"),
+            typed: vec![typed(code!("round-count"), "2*2"), typed(code!("angle"), "180*2")],
+        },
+    ];
+    let mut faults = Vec::new();
+    for case in cases {
+        let mut driver = start(&format!("asm-pattern-formulas-{}", case.layout.unwrap_or("linear")));
+        Fixture::BlockInAssembly.build(&mut driver).expect("the block");
+        let using = pattern(&driver, case.layout, case.typed.clone());
+        driver.use_tool(&using).expect("the pattern laid");
+        driver.settle().expect("settled");
+        let Ok(node) = driver.last_node(Some(qymcad_doc::FeatureCode::CompPattern)) else {
+            faults.push(format!("{:?}: no node of the pattern", case.layout));
+            driver.quit();
+            continue;
+        };
+        driver.open_row(node).expect("the pattern reopened by its row");
+        driver.settle().expect("settled");
+        driver.calm_frames();
+        for one in &case.typed {
+            let caption = driver
+                .harness()
+                .held(|tool| tool.spec.field(&one.field).map(|spec| tool.derived.field_words(spec)))
+                .flatten()
+                .map(|caption| driver.harness().say(&caption))
+                .unwrap_or_default();
+            let shown = driver.field_at_geometry(&caption).and_then(|field| field.value);
+            if shown.as_deref() != Some(one.text.as_str()) {
+                faults.push(format!("{:?}: {:?} reads {shown:?}, typed {:?}", case.layout, one.field, one.text));
+            }
+        }
+        driver.quit();
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// THE BOX OF A PATTERN OF COMPONENTS STANDS BY THE PART IT COPIES, A FIELD A ROW ABOUT A CIRCLE, as the released box of
+/// a pattern stood at the source and laid a circular pattern by the plain layout, a field on each row
+/// (`comp_array_layout`: no sections but the directions of a linear one): the pattern taken on the block, its top
+/// clicked - the field of the count stands by the part, over the place clicked; turned to the circular layout, the
+/// field of its count stands on a row of its own above the field of its angle (measured y 121 and 146).
+#[test]
+fn the_box_of_a_pattern_of_components_stands_by_the_part_it_copies() {
+    let mut driver = start("asm-pattern-box");
+    Fixture::BlockInAssembly.build(&mut driver).expect("the block");
+    let tool = driver.tool("assembly", code!("comp-pattern")).expect("the pattern of components");
+    driver.take(&tool).expect("taken");
+    let clicked = driver.aim(&Aim::Face(TOP)).expect("the top on screen");
+    driver.click_aim(&Aim::Face(TOP)).expect("the top clicked");
+    driver.settle().expect("settled");
+    let field_of = |driver: &mut Driver, field: &str| {
+        let key = qymcad_tool::FieldKey::new(field).expect("a field key");
+        let caption = driver
+            .harness()
+            .held(|tool| tool.spec.field(&key).map(|spec| tool.derived.field_words(spec)))
+            .flatten()
+            .map(|caption| driver.harness().say(&caption))
+            .unwrap_or_default();
+        driver.field_at_geometry(&caption).and_then(|node| node.bounds)
+    };
+    let count = field_of(&mut driver, "count");
+    driver
+        .set_mode(&ModeIs {
+            group: ModeKey::new("layout").expect("a key"),
+            choice: ChoiceKey::new("circular").expect("a key"),
+        })
+        .expect("the circular layout");
+    driver.settle().expect("settled");
+    let round = field_of(&mut driver, "round-count");
+    let angle = field_of(&mut driver, "angle");
+    driver.quit();
+    // by the part the field stands over the place clicked (measured x 690-764 for the top clicked at x 725); in the
+    // corner of the view it stood at x 476-550, 213 aside
+    assert!(
+        count.is_some_and(|field| (field.center().x - clicked.x).abs() < 100.0),
+        "the count stands at {count:?}, the top clicked at {clicked:?}"
+    );
+    let rows = round.zip(angle).is_some_and(|(r, a)| r.bottom() <= a.top() && (r.left() - a.left()).abs() < 4.0);
+    assert!(rows, "the count of the circle at {round:?}, its angle at {angle:?}");
+}
+
+/// A PATTERN OF COMPONENTS PAST THE LIMIT IS REFUSED IN WORDS OF THE LIMIT, as the released pattern refused a layout
+/// past the most copies it lays (`comp_array_gate`): the block picked, the pattern taken, its second direction on,
+/// 101 and 100 typed as the counts and Enter - 10 100 copies refused in the words of the limit of 10 000, the tool kept
+/// and no copy made. A count alone stops at 10 000 in its field. The counts of the directions share the caption
+/// "Copies", each under the axis of its direction.
+#[test]
+fn a_pattern_of_components_past_the_limit_is_refused_in_words_of_the_limit() {
+    use qymcad_phrase::{Arg, Phrase, Tone};
+    let mut driver = start("asm-pattern-past-limit");
+    Fixture::BlockInAssemblyPicked.build(&mut driver).expect("the block picked");
+    let tool = driver.tool("assembly", code!("comp-pattern")).expect("the pattern of components");
+    let components = |driver: &Driver| driver.harness().read(|read| read.doc().components().store().iter().count());
+    let before = components(&driver);
+    driver.take(&tool).expect("taken with the block picked");
+    let second =
+        qymcad_tool::SwitchIs { key: qymcad_tool::SwitchKey::new("second").expect("a key"), is: qymcad_tool::Lit::On };
+    driver.set_switch(&second).expect("the second direction on");
+    let field = |code: &str| qymcad_tool::FieldKey::new(code).expect("a field key");
+    driver.type_field(&field("count"), "101").expect("the first count typed");
+    driver.type_field(&field("count2"), "100").expect("the second count typed");
+    let typed =
+        driver.harness().held(|tool| tool.state.entry(&field("count")).map(|entry| entry.text.clone())).flatten();
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    let limit = qymcad_value::Limits::MAX_PATTERN_INSTANCES;
+    let words = driver.harness().say(
+        &Phrase::new(qymcad_phrase::key!("comp-pattern-too-many"))
+            .with("count", Arg::count(101 * 100))
+            .with("limit", Arg::count(limit)),
+    );
+    let said: Vec<String> =
+        driver.harness().told().into_iter().filter(|t| t.tone == Tone::Refusal).map(|t| t.words).collect();
+    let kept = driver.tool_in_hand().as_ref() == Some(&tool);
+    driver.put_down().expect("put down");
+    let after = components(&driver);
+    driver.quit();
+    assert_eq!(typed.as_deref(), Some("101"), "GUARD: the first count holds what was typed");
+    assert!(said.iter().any(|said| said.ends_with(&words)) && kept, "refused {said:?}, {words:?} wanted, kept {kept}");
+    assert_eq!(after, before, "no copy made");
+}
+
+/// THE AXIS OF A PATTERN OF COMPONENTS IS CAPTIONED ON ITS ROW, as the released box laid "Axis  X Y Z" over the copies:
+/// the pattern taken on the first of two blocks - the word "Axis" stands left of the button X, on its line. Red before:
+/// the buttons of the axis stood with no caption.
+#[test]
+fn the_axis_of_a_pattern_of_components_is_captioned_on_its_row() {
+    let mut driver = start("comp-pattern-axis-caption");
+    Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks");
+    driver.clear_selection().expect("nothing selected");
+    let tool = driver.tool("assembly", code!("comp-pattern")).expect("the pattern of components");
+    driver.take(&tool).expect("taken");
+    driver.click_aim(&Aim::Face(crate::assembly::FIRST_TOP)).expect("the first block");
+    driver.settle().expect("settled");
+    let at = |driver: &Driver, words: &str| driver.widgets(words).iter().filter_map(|node| node.bounds).next_back();
+    let caption = at(&driver, &driver.say(qymcad_phrase::key!("box-axis")));
+    let x = at(&driver, "X");
+    driver.quit();
+    let lined = caption
+        .zip(x)
+        .is_some_and(|(caption, x)| caption.right() <= x.left() && (caption.center().y - x.center().y).abs() < 4.0);
+    assert!(lined, "the caption {caption:?} and the button X {x:?} of the axis");
+}
+
+/// EVERY NUMBER OF A PATTERN OF COMPONENTS HAS ITS "REF.", as the released box ticked its copies and its pitch: the
+/// pattern taken on the first of two blocks - a tick "ref." stands on the line of the copies and on the line of the
+/// pitch, right of the field. Red before: the numbers had their drivers and no "ref.".
+#[test]
+fn every_number_of_a_pattern_of_components_has_its_ref() {
+    let mut driver = start("comp-pattern-ref");
+    Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks");
+    driver.clear_selection().expect("nothing selected");
+    let tool = driver.tool("assembly", code!("comp-pattern")).expect("the pattern of components");
+    driver.take(&tool).expect("taken");
+    driver.click_aim(&Aim::Face(crate::assembly::FIRST_TOP)).expect("the first block");
+    driver.settle().expect("settled");
+    let refs: Vec<egui::Rect> = driver
+        .widgets(&driver.say(qymcad_phrase::key!("sk-ref-short")))
+        .iter()
+        .filter_map(|node| node.bounds)
+        .collect();
+    let line_of = |caption: qymcad_phrase::Key| {
+        let at = driver.widgets(&driver.say(caption)).iter().find_map(|node| node.bounds);
+        at.is_some_and(|at| {
+            refs.iter().any(|tick| (tick.center().y - at.center().y).abs() < 4.0 && tick.left() > at.right())
+        })
+    };
+    let copies = line_of(qymcad_phrase::key!("cmd-copies"));
+    let pitch = line_of(qymcad_phrase::key!("f-pitch"));
+    driver.quit();
+    assert!(copies && pitch, "\"ref.\" on the line of the copies {copies}, of the pitch {pitch}");
+}

@@ -1,0 +1,266 @@
+//! WHAT A CLICK IN THE VIEW TAKES, with nothing in hand: a part hidden by the tick of its row is not taken where it
+//! stood, and is taken again once shown; a click on a face seen in front of an edge behind it takes the face, never
+//! the edge; on a body of a mesh each face clicked is taken as a face of its own; a sketch laid by a click on a face
+//! seen through a base plane stands on the face, not on the plane; a neighbour seen in context is no plane of a mirror,
+//! and its face takes a sketch; in an assembly a click on a part takes the part.
+
+use qymcad_doc::{AnyId, SketchPlane, TopoKind};
+use qymcad_harness::{Driver, Fixture};
+use qymcad_math::Point3;
+use qymcad_phrase::key;
+use qymcad_tool::{Aim, code};
+
+use crate::assembly::{FIRST_TOP, SECOND_TOP, parts};
+
+/// What the selection holds, each item with the kind of its face, edge or vertex when one was taken.
+fn taken(driver: &Driver) -> Vec<Option<TopoKind>> {
+    driver
+        .harness()
+        .read(|read| read.selection().items().iter().map(|picked| picked.sub.map(|sub| sub.kind())).collect())
+        .unwrap_or_default()
+}
+
+/// A click with nothing in hand on what the view shows through `at`, the selection let go first.
+fn click_through(driver: &mut Driver, at: Point3) {
+    driver.escape().expect("the selection let go");
+    driver.click_aim(&Aim::Face(at)).expect("the click");
+    driver.settle().expect("the program comes to rest");
+}
+
+/// The tick of the row of `id` pressed.
+fn press_tick(driver: &mut Driver, id: AnyId) {
+    let tick = crate::tick_left_of(driver, crate::row_rect(driver, id)).and_then(|node| node.bounds);
+    driver.click(tick.expect("the row has a tick").center()).expect("the tick pressed");
+    driver.settle().expect("the program comes to rest");
+}
+
+#[test]
+fn a_part_hidden_by_its_tick_is_not_taken_and_is_taken_again_once_shown() {
+    let mut driver = crate::start("hidden-part-not-picked");
+    Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks");
+    let second = *parts(&driver).get(1).expect("the second block");
+    click_through(&mut driver, SECOND_TOP);
+    assert!(!taken(&driver).is_empty(), "GUARD: a click on the top of the second block takes it");
+    press_tick(&mut driver, AnyId::Component(second));
+    click_through(&mut driver, SECOND_TOP);
+    let hidden = taken(&driver);
+    press_tick(&mut driver, AnyId::Component(second));
+    click_through(&mut driver, SECOND_TOP);
+    let shown = taken(&driver);
+    driver.quit();
+    assert!(hidden.is_empty(), "a click where the hidden block stood took {hidden:?}");
+    assert!(!shown.is_empty(), "a click on the block shown again took nothing");
+}
+
+#[test]
+fn a_click_on_a_face_in_front_of_an_edge_takes_the_face() {
+    let mut driver = crate::start("face-before-edge-behind");
+    Fixture::Block.build(&mut driver).expect("the block");
+    // the bottom back edge, y 30 and z 0, stands behind the block from the view of a new document, which looks at it
+    // from the front, above and to the right
+    let behind = Point3 { x: 20.0, y: 30.0, z: 0.0 };
+    click_through(&mut driver, behind);
+    let picked = taken(&driver);
+    driver.quit();
+    assert!(!picked.is_empty(), "GUARD: the click through the bottom back edge took nothing in front of it");
+    assert!(
+        picked.iter().all(|kind| *kind != Some(TopoKind::Edge)),
+        "a click on the face in front took the edge behind it: {picked:?}"
+    );
+}
+
+#[test]
+fn each_face_of_a_body_of_a_mesh_clicked_is_taken_as_a_face_of_its_own() {
+    let mut driver = crate::start("mesh-faces-apart");
+    Fixture::MeshOfBlock.build(&mut driver).expect("the mesh of the block");
+    let faces =
+        [Point3 { x: 20.0, y: 15.0, z: 10.0 }, Point3 { x: 20.0, y: 0.0, z: 5.0 }, Point3 { x: 40.0, y: 15.0, z: 5.0 }];
+    let mut names = Vec::new();
+    for at in faces {
+        click_through(&mut driver, at);
+        let sub =
+            driver.harness().read(|read| read.selection().items().first().and_then(|picked| picked.sub)).flatten();
+        names.push(sub.filter(|sub| sub.kind() == TopoKind::Face).map(|sub| sub.name()));
+    }
+    driver.quit();
+    assert!(names.iter().all(Option::is_some), "a click on a face of the mesh took no face: {names:?}");
+    assert!(
+        (1..names.len()).all(|i| !names[..i].contains(&names[i])),
+        "faces of the mesh clicked apart were taken as one: {names:?}"
+    );
+}
+
+#[test]
+fn a_sketch_laid_on_a_face_seen_through_a_base_plane_stands_on_the_face() {
+    let mut driver = crate::start("face-before-base-plane");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let tool = driver.tool("part", code!("sketch")).expect("the sketch tool");
+    driver.take(&tool).expect("the sketch taken");
+    // the top of the block behind the base plane XZ (y 0), which the view of a new document sees from the front: the
+    // plane, drawn under a tool that lays something on a plane, stands between the eye and the top
+    driver.click_aim(&Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 })).expect("the top clicked");
+    driver.settle().expect("the program comes to rest");
+    let plane = driver.harness().read(|read| read.doc().sketches().iter().last().map(|s| s.plane.clone())).flatten();
+    driver.quit();
+    assert!(matches!(plane, Some(SketchPlane::Face { .. })), "the sketch stands on {plane:?}, not on the top face");
+}
+
+/// The second block stepped into, the first shown beside it in context.
+fn in_the_second_in_context(name: &str) -> Driver {
+    let mut driver = crate::start(name);
+    Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks");
+    let second = *parts(&driver).get(1).expect("the second block");
+    driver.open_row(AnyId::Component(second)).expect("the second part stepped into");
+    let switch = driver.say(key!("wb-in-context"));
+    driver.press_words(&switch).expect("the switch In context");
+    driver.settle().expect("the view settles");
+    driver
+}
+
+#[test]
+fn a_neighbour_seen_in_context_is_no_plane_of_a_mirror() {
+    let mut driver = in_the_second_in_context("ghost-no-mirror-plane");
+    let mirror = driver.tool("part", code!("mirror")).expect("the mirror");
+    driver.take(&mirror).expect("the mirror taken");
+    driver.click_aim(&Aim::Face(SECOND_TOP)).expect("the own body clicked");
+    let body = driver.harness().held(|tool| tool.state.values(&qymcad_tool::SlotKey::of(code!("body"))).len());
+    driver.click_aim(&Aim::Face(FIRST_TOP)).expect("the neighbour clicked");
+    let first = *parts(&driver).first().expect("the first block");
+    // a face of the neighbour is no plane of the mirror; a base plane seen through the neighbour drawn as a ghost may
+    // be, as the released pick fell through a ghost to the base plane behind it
+    let neighbour_face = driver
+        .harness()
+        .read(|read| {
+            let doc = read.doc();
+            let held =
+                driver.harness().held(|tool| tool.state.values(&qymcad_tool::SlotKey::of(code!("plane"))).to_vec());
+            held.unwrap_or_default().iter().any(|value| match value {
+                qymcad_tool::SlotValue::Item(picked) => {
+                    picked.sub.is_some_and(|sub| qymcad_doc::part_of_body(doc, sub.body()) == Some(first))
+                }
+                qymcad_tool::SlotValue::Plane(_)
+                | qymcad_tool::SlotValue::Axis(_)
+                | qymcad_tool::SlotValue::Space(_)
+                | qymcad_tool::SlotValue::Sheet(_) => false,
+            })
+        })
+        .unwrap_or(false);
+    driver.quit();
+    assert_eq!(body, Some(1), "GUARD: the mirror takes its own body");
+    assert!(!neighbour_face, "the face of the neighbour seen in context became the plane of the mirror");
+}
+
+#[test]
+fn a_face_of_a_neighbour_seen_in_context_takes_a_sketch() {
+    let mut driver = in_the_second_in_context("ghost-takes-sketch");
+    let tool = driver.tool("part", code!("sketch")).expect("the sketch tool");
+    driver.take(&tool).expect("the sketch taken");
+    driver.click_aim(&Aim::Face(FIRST_TOP)).expect("the neighbour clicked");
+    driver.settle().expect("the program comes to rest");
+    let plane = driver.harness().read(|read| read.doc().sketches().iter().last().map(|s| s.plane.clone())).flatten();
+    driver.quit();
+    assert!(matches!(plane, Some(SketchPlane::Face { .. })), "the sketch stands on {plane:?}, not on the neighbour");
+}
+
+/// IN AN ASSEMBLY A CLICK ON A PART TAKES THE PART: the block in its part in an assembly, a click with nothing in hand
+/// on its top selects the part as a component, not a face of its body.
+#[test]
+fn in_an_assembly_a_click_on_a_part_takes_the_part() {
+    let mut driver = crate::start("assembly-click-takes-the-part");
+    Fixture::BlockInAssembly.build(&mut driver).expect("the block in an assembly");
+    let part = *parts(&driver).first().expect("the part of the block");
+    click_through(&mut driver, FIRST_TOP);
+    let items = driver
+        .harness()
+        .read(|read| read.selection().items().iter().map(|picked| picked.item).collect::<Vec<_>>())
+        .unwrap_or_default();
+    driver.quit();
+    assert_eq!(
+        items,
+        [qymcad_doc::ItemRef::Record(AnyId::Component(part))],
+        "a click on the block in an assembly took {items:?}, not its part"
+    );
+}
+
+/// A SKETCH ON A FACE OF A NEIGHBOUR SHOWS THAT NEIGHBOUR WHILE "IN CONTEXT" IS ON: in the second block with "In
+/// context" on, a sketch laid on the top of the first, the first stands beside the sketch open as a ghost; the switch
+/// pressed off on the bar of the sketch, it does not. Reported behaviour: a sketch on a face of another part showed
+/// nothing of that face, and it could not be switched on and off.
+#[test]
+fn a_sketch_on_a_face_of_a_neighbour_shows_that_neighbour_while_in_context_is_on() {
+    let mut driver = in_the_second_in_context("ghost-under-sketch");
+    let first = *parts(&driver).first().expect("the first block");
+    let tool = driver.tool("part", code!("sketch")).expect("the sketch tool");
+    driver.take(&tool).expect("the sketch taken");
+    driver.click_aim(&Aim::Face(FIRST_TOP)).expect("the neighbour clicked");
+    driver.settle().expect("the program comes to rest");
+    let ghosted = |driver: &mut Driver| {
+        driver.view().is_ok_and(|view| {
+            view.scene
+                .items()
+                .iter()
+                .any(|item| item.owner() == first && item.standing() == qymcad_scene::Standing::Neighbour)
+        })
+    };
+    let on = ghosted(&mut driver);
+    let switch = driver.say(key!("wb-in-context"));
+    let pressed = driver.press_words(&switch);
+    driver.settle().expect("the view settles");
+    let off = ghosted(&mut driver);
+    driver.quit();
+    assert!(on, "the sketch open on the first block shows nothing of it with In context on");
+    assert!(
+        pressed.is_ok() && !off,
+        "In context pressed off on the bar of the sketch ({pressed:?}): the first still stands"
+    );
+}
+
+/// The extrusion of the top of the first block clicked with the second stepped into: whether the node made took a
+/// face of the first, and how many references the second holds.
+struct Extruded {
+    face_of_first: bool,
+    refs: usize,
+}
+
+/// The extrusion taken in the second block, the top of the first clicked, 5 typed and Enter.
+fn extrude_the_neighbours_top(driver: &mut Driver) -> Extruded {
+    let first = *parts(driver).first().expect("the first block");
+    let second = *parts(driver).get(1).expect("the second block");
+    let tool = driver.tool("part", code!("extrude")).expect("the extrusion");
+    driver.take(&tool).expect("the extrusion taken");
+    driver.click_aim(&Aim::Face(FIRST_TOP)).expect("the neighbour clicked");
+    driver.settle().expect("the program comes to rest");
+    let _typed = driver.type_field(&qymcad_tool::FieldKey::of(code!("length")), "5");
+    let _entered = driver.enter();
+    driver.settle().expect("the program comes to rest");
+    let read = driver.harness().read(|read| {
+        let doc = read.doc();
+        let face_of_first = doc.timeline().in_order().filter(|n| n.part == second).any(|n| {
+            let qymcad_doc::FeatureKind::Prism(f) = &n.kind else { return false };
+            f.faces.iter().any(|face| qymcad_doc::part_of_body(doc, face.body) == Some(first))
+        });
+        let refs = doc.external_refs().iter().filter(|r| r.consumer == second).count();
+        Extruded { face_of_first, refs }
+    });
+    read.expect("the program runs")
+}
+
+/// A FACE OF A NEIGHBOUR SEEN IN CONTEXT IS EXTRUDED: in the second block with "In context" on, the extrusion taken
+/// and the top of the first clicked, 5 and Enter - the second part's extrusion takes that face, held by one external
+/// reference; with "In context" off the first is not taken and no reference is made. Reported behaviour: a face of
+/// another part could not be taken by an extrusion.
+#[test]
+fn a_face_of_a_neighbour_seen_in_context_is_extruded() {
+    let mut driver = in_the_second_in_context("ghost-face-extruded");
+    let on = extrude_the_neighbours_top(&mut driver);
+    driver.quit();
+    let mut driver = in_the_second_in_context("ghost-face-not-in-context");
+    let switch = driver.say(key!("wb-in-context"));
+    driver.press_words(&switch).expect("the switch In context off");
+    driver.settle().expect("the view settles");
+    let off = extrude_the_neighbours_top(&mut driver);
+    driver.quit();
+    let taken = |e: &Extruded| format!("the face of the first taken {}, {} references", e.face_of_first, e.refs);
+    assert!(on.face_of_first && on.refs == 1, "in context: {}", taken(&on));
+    assert!(!off.face_of_first && off.refs == 0, "out of context: {}", taken(&off));
+}

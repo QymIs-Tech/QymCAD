@@ -1,0 +1,58 @@
+[package]
+name = "qymcad-harness"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+# THE ONE DRIVER OF THE PROGRAM IN A CHECK. It drives the program only through the program's own door for checks
+# (`qymcad::harness`), with real frames of the toolkit: the pointer, the buttons and the keys as a person gives them,
+# places read from the accessibility tree the toolkit builds. On it stand the checks after every step (`check_all`),
+# the pictures, the fixtures the tool contracts name built as a person builds them, the runner of every tool's
+# contract, the chain of real use and the generated chains of edits. A development crate: nothing of the program
+# depends on it.
+[dependencies]
+qymcad-ui.workspace = true
+qymcad.workspace = true
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-doc.workspace = true
+qymcad-ops.workspace = true
+qymcad-tool.workspace = true
+qymcad-session.workspace = true
+qymcad-scene.workspace = true
+qymcad-viewport.workspace = true
+qymcad-pick.workspace = true
+qymcad-select.workspace = true
+qymcad-view.workspace = true
+qymcad-raster.workspace = true
+qymcad-settings.workspace = true
+qymcad-home.workspace = true
+qymcad-mesh.workspace = true
+qymcad-rebuild.workspace = true
+qymcad-value.workspace = true
+qymcad-notice.workspace = true
+egui.workspace = true
+egui-phosphor.workspace = true
+qymcad-scheme.workspace = true
+proptest.workspace = true
+zip.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+egui-phosphor.workspace = true
+qymcad-icons.workspace = true
+qymcad-scheme.workspace = true
+qymcad-diag.workspace = true
+qymcad-io.workspace = true
+qymcad-gpu.workspace = true
+qymcad-curve2.workspace = true
+qymcad-shell.workspace = true
+qymcad-update.workspace = true
+qymcad-help.workspace = true
+qymcad-fonts.workspace = true
+wgpu.workspace = true
+pollster.workspace = true

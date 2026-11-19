@@ -1,0 +1,319 @@
+== cooler.qcad root
+Feature tree @0,6 #FF_FF_FF_FF
+ @0,26 #8C_8C_8C_FF
+Search the tree @25,27 #54_54_54_99
+ @25,27 #B4_B4_B4_FF
+ Origin @18,60 #B4_B4_B4_FF
+ Components @44,82 #B4_B4_B4_FF
+1 of 1 @320,82 #54_54_54_99
+ Part 1 @48,102 #B4_B4_B4_FF
+== cooler.qcad in 1
+Feature tree @0,6 #FF_FF_FF_FF
+ @0,26 #8C_8C_8C_FF
+Search the tree @25,27 #54_54_54_99
+ @25,27 #B4_B4_B4_FF
+ Origin @18,60 #B4_B4_B4_FF
+ Components @44,82 #B4_B4_B4_FF
+1 of 1 @320,82 #54_54_54_99
+ Part 1 @48,102 #B4_B4_B4_FF
+== cooler.qcad in 3
+Feature tree @0,6 #FF_FF_FF_FF
+ @0,26 #8C_8C_8C_FF
+Search the tree @25,27 #54_54_54_99
+ @25,27 #B4_B4_B4_FF
+ Origin @18,60 #B4_B4_B4_FF
+ Bodies (1) @18,82 #B4_B4_B4_FF
+ Body 9 @48,102 #B4_B4_B4_FF
+ Sketches @18,124 #B4_B4_B4_FF
+ Эскиз 1 @48,144 #B4_B4_B4_FF
+ Эскиз 2 @48,166 #B4_B4_B4_FF
+ Эскиз 3 @48,186 #B4_B4_B4_FF
+ Эскиз 4 @48,208 #B4_B4_B4_FF
+ Эскиз 5 @48,228 #B4_B4_B4_FF
+ Datums @18,250 #B4_B4_B4_FF
+ Plane @48,270 #B4_B4_B4_FF
+ Plane @48,292 #B4_B4_B4_FF
+ Plane @48,312 #B4_B4_B4_FF
+ Construction @18,334 #B4_B4_B4_FF
+ Loft (2 sect.) @22,354 #B4_B4_B4_FF
+ Circular pattern ×10 (360°) @22,376 #B4_B4_B4_FF
+ Intersect h=20 @22,396 #B4_B4_B4_FF
+ Boss h=20 @22,418 #B4_B4_B4_FF
+ Fillet R3 (1 edges) @22,438 #B4_B4_B4_FF
+ Cut h=16.16 @22,460 #B4_B4_B4_FF
+ Fillet R3 (2 edges) @22,480 #B4_B4_B4_FF
+ Chamfer 0.5 (4 edges) @22,502 #B4_B4_B4_FF
+ Fillet R1 (22 edges) @22,522 #B4_B4_B4_FF
+== Filter-v2.qcad root
+Feature tree @0,6 #FF_FF_FF_FF
+ @0,26 #8C_8C_8C_FF
+Search the tree @25,27 #54_54_54_99
+ @25,27 #B4_B4_B4_FF
+ Origin @18,60 #B4_B4_B4_FF
+ Components @44,82 #B4_B4_B4_FF
+3 of 3 @320,82 #54_54_54_99
+ Rings Down @48,102 #B4_B4_B4_FF
+ Tube @48,124 #B4_B4_B4_FF
+ Rings Top @48,144 #B4_B4_B4_FF
+== Filter-v2.qcad in 1
+Feature tree @0,6 #FF_FF_FF_FF
+ @0,26 #8C_8C_8C_FF
+Search the tree @25,27 #54_54_54_99
+ @25,27 #B4_B4_B4_FF
+ Origin @18,60 #B4_B4_B4_FF
+ Components @44,82 #B4_B4_B4_FF
+3 of 3 @320,82 #54_54_54_99
+ Rings Down @48,102 #B4_B4_B4_FF
+ Tube @48,124 #B4_B4_B4_FF
+ Rings Top @48,144 #B4_B4_B4_FF
+== Filter-v2.qcad in 2
+Feature tree @0,6 #FF_FF_FF_FF
+ @0,26 #8C_8C_8C_FF
+Search the tree @25,27 #54_54_54_99
+ @25,27 #B4_B4_B4_FF
+ Origin @18,60 #B4_B4_B4_FF
+ Bodies (1) @18,82 #B4_B4_B4_FF
+ Body 4 @48,102 #B4_B4_B4_FF
+ Sketches @18,124 #B4_B4_B4_FF
+ Эскиз 1 @48,144 #B4_B4_B4_FF
+ Эскиз 2 @48,166 #B4_B4_B4_FF
+ Construction @18,186 #B4_B4_B4_FF
+ Extrude h=8 @22,208 #B4_B4_B4_FF
+ Boss h=33 @22,228 #B4_B4_B4_FF
+ Revolve 360° @22,250 #B4_B4_B4_FF
+ Thread Ø40×5 ext×20 @22,270 #B4_B4_B4_FF
+== Filter-v2.qcad in 27
+Feature tree @0,6 #FF_FF_FF_FF
+ @0,26 #8C_8C_8C_FF
+Search the tree @25,27 #54_54_54_99
+ @25,27 #B4_B4_B4_FF
+ Origin @18,60 #B4_B4_B4_FF
+ Bodies (1) @18,82 #B4_B4_B4_FF
+ Body 18 @48,102 #B4_B4_B4_FF
+ Sketches @18,124 #B4_B4_B4_FF
+ Эскиз 3 @48,144 #B4_B4_B4_FF
+ Эскиз 6 @48,166 #B4_B4_B4_FF
+ Эскиз 7 @48,186 #B4_B4_B4_FF
+ Datums @18,208 #B4_B4_B4_FF
+ Plane @48,228 #B4_B4_B4_FF
+ Plane @48,250 #B4_B4_B4_FF
+ Construction @18,270 #B4_B4_B4_FF
+ Extrude h=200 @22,292 #B4_B4_B4_FF
+ Thread Ø40×5 int×25 @22,312 #B4_B4_B4_FF
+ Thread Ø40×5 int×25 @22,334 #B4_B4_B4_FF
+ Cut h=80 @22,354 #B4_B4_B4_FF
+ Cut h=80 @22,376 #B4_B4_B4_FF
+ Fillet R2 (36 edges) @22,396 #B4_B4_B4_FF
+== Filter-v2.qcad in 39
+Feature tree @0,6 #FF_FF_FF_FF
+ @0,26 #8C_8C_8C_FF
+Search the tree @25,27 #54_54_54_99
+ @25,27 #B4_B4_B4_FF
+ Origin @18,60 #B4_B4_B4_FF
+ Bodies (1) @18,82 #B4_B4_B4_FF
+ Body 11 @48,102 #B4_B4_B4_FF
+ Sketches @18,124 #B4_B4_B4_FF
+ Эскиз 1 @48,144 #B4_B4_B4_FF
+ Эскиз 2 @48,166 #B4_B4_B4_FF
+ Construction @18,186 #B4_B4_B4_FF
+ Extrude h=8 @22,208 #B4_B4_B4_FF
+ Boss h=33 @22,228 #B4_B4_B4_FF
+ Revolve 360° @22,250 #B4_B4_B4_FF
+ Thread Ø40×5 ext×20 @22,270 #B4_B4_B4_FF
+== propeller.qcad root
+Feature tree @0,6 #FF_FF_FF_FF
+ @0,26 #8C_8C_8C_FF
+Search the tree @25,27 #54_54_54_99
+ @25,27 #B4_B4_B4_FF
+ Origin @18,60 #B4_B4_B4_FF
+ Components @44,82 #B4_B4_B4_FF
+1 of 1 @320,82 #54_54_54_99
+ Part 1 @48,102 #B4_B4_B4_FF
+== propeller.qcad in 1
+Feature tree @0,6 #FF_FF_FF_FF
+ @0,26 #8C_8C_8C_FF
+Search the tree @25,27 #54_54_54_99
+ @25,27 #B4_B4_B4_FF
+ Origin @18,60 #B4_B4_B4_FF
+ Components @44,82 #B4_B4_B4_FF
+1 of 1 @320,82 #54_54_54_99
+ Part 1 @48,102 #B4_B4_B4_FF
+== propeller.qcad in 3
+Feature tree @0,6 #FF_FF_FF_FF
+ @0,26 #8C_8C_8C_FF
+Search the tree @25,27 #54_54_54_99
+ @25,27 #B4_B4_B4_FF
+ Origin @18,60 #B4_B4_B4_FF
+ Bodies (1) @18,82 #B4_B4_B4_FF
+ Body 2 @48,102 #B4_B4_B4_FF
+ Sketches @18,124 #B4_B4_B4_FF
+ Эскиз 1 @48,144 #B4_B4_B4_FF
+ Эскиз 2 @48,166 #B4_B4_B4_FF
+ Эскиз 3 @48,186 #B4_B4_B4_FF
+ Эскиз 4 @48,208 #B4_B4_B4_FF
+ Эскиз 5 @48,228 #B4_B4_B4_FF
+ Эскиз 6 @48,250 #B4_B4_B4_FF
+ Datums @18,270 #B4_B4_B4_FF
+ Plane @48,292 #B4_B4_B4_FF
+ Plane @48,312 #B4_B4_B4_FF
+ Plane @48,334 #B4_B4_B4_FF
+ Construction @18,354 #B4_B4_B4_FF
+ Loft (2 sect.) @22,376 #B4_B4_B4_FF
+ Boss with a sketch @22,396 #B4_B4_B4_FF
+ Circular pattern ×4 (360°) @22,418 #B4_B4_B4_FF
+ Boss h=18 @22,438 #B4_B4_B4_FF
+ Fillet R10 (8 edges) @22,460 #B4_B4_B4_FF
+ Fillet R3 (1 edges) @22,480 #B4_B4_B4_FF
+ Fillet R0.7 (66 edges) @22,502 #B4_B4_B4_FF
+ Cut h=15 @22,522 #B4_B4_B4_FF
+ Fillet R2 (8 edges) @22,544 #B4_B4_B4_FF
+ Fillet R1 (8 edges) @22,564 #B4_B4_B4_FF
+ Chamfer 0.6 (34 edges) @22,586 #B4_B4_B4_FF
+== QymBoxPc-Case.qcad root
+Feature tree @0,6 #FF_FF_FF_FF
+ @0,26 #8C_8C_8C_FF
+Search the tree @25,27 #54_54_54_99
+ @25,27 #B4_B4_B4_FF
+ Origin @18,60 #B4_B4_B4_FF
+ Components @44,82 #B4_B4_B4_FF
+1 of 1 @320,82 #54_54_54_99
+ V2 @48,102 #B4_B4_B4_FF
+== QymBoxPc-Case.qcad in 1
+Feature tree @0,6 #FF_FF_FF_FF
+ @0,26 #8C_8C_8C_FF
+Search the tree @25,27 #54_54_54_99
+ @25,27 #B4_B4_B4_FF
+ Origin @18,60 #B4_B4_B4_FF
+ Components @44,82 #B4_B4_B4_FF
+1 of 1 @320,82 #54_54_54_99
+ V2 @48,102 #B4_B4_B4_FF
+== QymBoxPc-Case.qcad in 4858
+Feature tree @0,6 #FF_FF_FF_FF
+ @0,26 #8C_8C_8C_FF
+Search the tree @25,27 #54_54_54_99
+ @25,27 #B4_B4_B4_FF
+ Origin @18,60 #B4_B4_B4_FF
+ Components @44,82 #B4_B4_B4_FF
+5 of 5 @320,82 #54_54_54_99
+ MainBoardFrame @48,102 #B4_B4_B4_FF
+ FrontPanel @48,124 #B4_B4_B4_FF
+ RearPanel @48,144 #B4_B4_B4_FF
+ Fan @48,166 #B4_B4_B4_FF
+ Stand @48,186 #B4_B4_B4_FF
+== QymBoxPc-Case.qcad in 4860
+Feature tree @0,6 #FF_FF_FF_FF
+ @0,26 #8C_8C_8C_FF
+Search the tree @25,27 #54_54_54_99
+ @25,27 #B4_B4_B4_FF
+ Origin @18,60 #B4_B4_B4_FF
+ Bodies (1) @18,82 #B4_B4_B4_FF
+ Body 28 @48,102 #B4_B4_B4_FF
+ Sketches @18,124 #B4_B4_B4_FF
+ Эскиз 13 @48,144 #B4_B4_B4_FF
+ Эскиз 14 @48,166 #B4_B4_B4_FF
+ Эскиз 15 @48,186 #B4_B4_B4_FF
+ Construction @18,208 #B4_B4_B4_FF
+ Extrude h=6 @22,228 #B4_B4_B4_FF
+ Boss h=10 @22,250 #B4_B4_B4_FF
+ Boss h=58 @22,270 #B4_B4_B4_FF
+ Cut h=6 @22,292 #B4_B4_B4_FF
+ Boss with a sketch @22,312 #B4_B4_B4_FF
+ Chamfer 3 (30 edges) @22,334 #B4_B4_B4_FF
+ Chamfer 3 (2 edges) @22,354 #B4_B4_B4_FF
+ Chamfer 3 (2 edges) @22,376 #B4_B4_B4_FF
+ Chamfer 2 (2 edges) @22,396 #B4_B4_B4_FF
+ Cut h=10 @22,418 #B4_B4_B4_FF
+== QymBoxPc-Case.qcad in 5181
+Feature tree @0,6 #FF_FF_FF_FF
+ @0,26 #8C_8C_8C_FF
+Search the tree @25,27 #54_54_54_99
+ @25,27 #B4_B4_B4_FF
+ Origin @18,60 #B4_B4_B4_FF
+ Bodies (1) @18,82 #B4_B4_B4_FF
+ Body 63 @48,102 #B4_B4_B4_FF
+ Sketches @18,124 #B4_B4_B4_FF
+ Эскиз 16 @48,144 #B4_B4_B4_FF
+ Эскиз 17 @48,166 #B4_B4_B4_FF
+ Эскиз 18 @48,186 #B4_B4_B4_FF
+ Эскиз 19 @48,208 #B4_B4_B4_FF
+ Эскиз 20 @48,228 #B4_B4_B4_FF
+ Эскиз 26 @48,250 #B4_B4_B4_FF
+ Эскиз 29 @48,270 #B4_B4_B4_FF
+  Эскиз 32 @48,292 #D2_A0_28_FF
+ Construction @18,312 #B4_B4_B4_FF
+ Extrude h=3 @22,334 #B4_B4_B4_FF
+ Boss h=163 @22,354 #B4_B4_B4_FF
+ Chamfer 3 (4 edges) @22,376 #B4_B4_B4_FF
+ Chamfer 3 (4 edges) @22,396 #B4_B4_B4_FF
+ Cut h=3 @22,418 #B4_B4_B4_FF
+ Boss with a sketch @22,438 #B4_B4_B4_FF
+ Cut h=11 @22,460 #B4_B4_B4_FF
+ Cut h=3 @22,480 #B4_B4_B4_FF
+ Cut h=3 @22,502 #B4_B4_B4_FF
+ Cut h=1 @22,522 #B4_B4_B4_FF
+ Cut h=1 @22,544 #B4_B4_B4_FF
+== QymBoxPc-Case.qcad in 5496
+Feature tree @0,6 #FF_FF_FF_FF
+ @0,26 #8C_8C_8C_FF
+Search the tree @25,27 #54_54_54_99
+ @25,27 #B4_B4_B4_FF
+ Origin @18,60 #B4_B4_B4_FF
+ Bodies (1) @18,82 #B4_B4_B4_FF
+ Body 48 @48,102 #B4_B4_B4_FF
+ Sketches @18,124 #B4_B4_B4_FF
+ Эскиз 16 @48,144 #B4_B4_B4_FF
+ Эскиз 17 @48,166 #B4_B4_B4_FF
+ Эскиз 23 @48,186 #B4_B4_B4_FF
+ Эскиз 28 @48,208 #B4_B4_B4_FF
+ Эскиз 28 @48,228 #B4_B4_B4_FF
+ Construction @18,250 #B4_B4_B4_FF
+ Extrude h=3 @22,270 #B4_B4_B4_FF
+ Boss h=93 @22,292 #B4_B4_B4_FF
+ Chamfer 3 (4 edges) @22,312 #B4_B4_B4_FF
+ Chamfer 3 (4 edges) @22,334 #B4_B4_B4_FF
+ Cut h=3 @22,354 #B4_B4_B4_FF
+ Cut h=10 @22,376 #B4_B4_B4_FF
+ Cut h=3 @22,396 #B4_B4_B4_FF
+ Cut h=3 @22,418 #B4_B4_B4_FF
+== QymBoxPc-Case.qcad in 5579
+Feature tree @0,6 #FF_FF_FF_FF
+ @0,26 #8C_8C_8C_FF
+Search the tree @25,27 #54_54_54_99
+ @25,27 #B4_B4_B4_FF
+ Origin @18,60 #B4_B4_B4_FF
+ Bodies (1) @18,82 #B4_B4_B4_FF
+ Body 45 @48,102 #B4_B4_B4_FF
+ Sketches @18,124 #B4_B4_B4_FF
+ Эскиз 24 @48,144 #B4_B4_B4_FF
+ Эскиз 25 @48,166 #B4_B4_B4_FF
+ Construction @18,186 #B4_B4_B4_FF
+ Extrude h=1 @22,208 #B4_B4_B4_FF
+ Boss h=4 @22,228 #B4_B4_B4_FF
+ Cut h=4 @22,250 #B4_B4_B4_FF
+== QymBoxPc-Case.qcad in 8992
+Feature tree @0,6 #FF_FF_FF_FF
+ @0,26 #8C_8C_8C_FF
+Search the tree @25,27 #54_54_54_99
+ @25,27 #B4_B4_B4_FF
+ Origin @18,60 #B4_B4_B4_FF
+ Bodies (1) @18,82 #B4_B4_B4_FF
+ Body 62 @48,102 #B4_B4_B4_FF
+ Sketches @18,124 #B4_B4_B4_FF
+ Эскиз 32 @48,144 #B4_B4_B4_FF
+ Эскиз 31 @48,166 #B4_B4_B4_FF
+ Datums @18,186 #B4_B4_B4_FF
+ Plane from a face (frozen) @48,208 #B4_B4_B4_FF
+ Construction @18,228 #B4_B4_B4_FF
+ Extrude h=6 @22,250 #B4_B4_B4_FF
+ Boss h=4 @22,270 #B4_B4_B4_FF
+ Boss h=12 @22,292 #B4_B4_B4_FF
+ Chamfer 3 (8 edges) @22,312 #B4_B4_B4_FF
+ Chamfer 4 (4 edges) @22,334 #B4_B4_B4_FF
+ Chamfer 4 (4 edges) @22,354 #B4_B4_B4_FF
+ Chamfer 2 (8 edges) @22,376 #B4_B4_B4_FF
+ Chamfer 2 (4 edges) @22,396 #B4_B4_B4_FF
+ Chamfer 3 (4 edges) @22,418 #B4_B4_B4_FF
+ Chamfer 5 (8 edges) @22,438 #B4_B4_B4_FF
+ Chamfer 1.5 (4 edges) @22,460 #B4_B4_B4_FF
+  Chamfer 2 (2 edges) @22,480 #D2_A0_28_FF
+ Chamfer 1 (2 edges) @22,502 #B4_B4_B4_FF

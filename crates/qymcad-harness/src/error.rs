@@ -1,0 +1,156 @@
+//! Why the driver could not do what a check asked: every gesture whose target is missing fails with a named cause,
+//! never silently.
+
+use std::fmt;
+use std::path::PathBuf;
+
+use qymcad::StartFailure;
+use qymcad_doc::FeatureCode;
+use qymcad_raster::PictureRefused;
+use qymcad_tool::{Aim, Code, CommandId, FieldKey, FixtureRef, PressKey, ToolId};
+
+/// WHY THE DRIVER COULD NOT DO WHAT A CHECK ASKED.
+#[derive(Clone, Debug)]
+pub enum DriverError {
+    /// The program did not start.
+    Start {
+        /// Why, as the program said it.
+        failure: StartFailure,
+    },
+    /// The folder of the check could not be made or written.
+    Folder {
+        /// The folder or file.
+        path: PathBuf,
+        /// What the system answered.
+        kind: std::io::ErrorKind,
+    },
+    /// No widget on screen shows these words.
+    NoSuchWords {
+        /// The words looked for.
+        words: String,
+    },
+    /// The registry holds no command of this id, or none on screen to press.
+    NoSuchCommand {
+        /// The command.
+        command: CommandId,
+    },
+    /// No command of the registry takes this tool.
+    NoCommandFor {
+        /// The tool.
+        tool: ToolId,
+    },
+    /// No command of the workbench runs a tool or an action of this code.
+    NoSuchToolCode {
+        /// The workbench's code.
+        bench: &'static str,
+        /// The code looked for.
+        tool: Code,
+    },
+    /// The tool asked for is not in hand after its command ran.
+    NotTaken {
+        /// The tool.
+        tool: ToolId,
+    },
+    /// The registry holds no spec of this tool.
+    NoSpec {
+        /// The tool.
+        tool: ToolId,
+    },
+    /// The tool in hand has no field of this key, or none shown.
+    NoField {
+        /// The field.
+        field: FieldKey,
+    },
+    /// The tool in hand has no one-shot button of this key.
+    NoPress {
+        /// The button.
+        press: PressKey,
+    },
+    /// A click of a contract lands nowhere on the window: behind the eye, or outside the view.
+    NotInView {
+        /// The click.
+        aim: Aim,
+    },
+    /// A point of the sheet was aimed at with no sketch open.
+    NoOpenSketch,
+    /// No tree row shows the record of this kind the check looked for.
+    NoSuchNode {
+        /// The kind of node.
+        kind: FeatureCode,
+    },
+    /// The program has no chooser waiting for an answer.
+    NothingAsked,
+    /// The program did not come to rest within the frames a step may take.
+    StillBusy {
+        /// How many frames were run.
+        frames: u32,
+        /// What still ran at the last of them.
+        running: StillRuns,
+    },
+    /// A frame of the window took this long: the window stood frozen through it, and no step after it is driven, so a
+    /// check whose frames freeze ends in these words instead of running past the time it is given.
+    FrameStalled {
+        /// How long the frame took.
+        took: std::time::Duration,
+    },
+    /// The program has ended or never had a document.
+    NotRunning,
+    /// The picture of the view could not be drawn.
+    Picture {
+        /// The raster's refusal.
+        refused: PictureRefused,
+    },
+    /// A fixture a contract names is not built by the harness.
+    NoSuchFixture {
+        /// The fixture.
+        fixture: FixtureRef,
+    },
+}
+
+/// What kept the program from coming to rest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StillRuns {
+    /// A job of the session: a rebuild, a file, a trial.
+    Job,
+    /// The tool in hand, waiting for the check or the preview of its draft.
+    ToolChecking,
+    /// The tool in hand, waiting for its Apply.
+    ToolApplying,
+    /// A job of the session and the tool in hand both.
+    JobAndTool,
+    /// The view turning to a face of the cube, home, a point looked at or the sheet of a sketch: a person waits for
+    /// it to arrive before aiming at what it shows.
+    ViewTurning,
+}
+
+impl fmt::Display for DriverError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            DriverError::Start { failure } => write!(f, "the program did not start: {failure:?}"),
+            DriverError::Folder { path, kind } => {
+                write!(f, "the folder {} could not be written: {kind:?}", path.display())
+            }
+            DriverError::NoSuchWords { words } => write!(f, "no widget on screen shows {words:?}"),
+            DriverError::NoSuchCommand { command } => write!(f, "no command {command:?} to press"),
+            DriverError::NoCommandFor { tool } => write!(f, "no command takes the tool {tool:?}"),
+            DriverError::NoSuchToolCode { bench, tool } => write!(f, "no command of {bench} runs {tool}"),
+            DriverError::NotTaken { tool } => write!(f, "the tool {tool:?} is not in hand after its command"),
+            DriverError::NoSpec { tool } => write!(f, "the registry holds no spec of {tool:?}"),
+            DriverError::NoField { field } => write!(f, "the tool in hand shows no field {field:?}"),
+            DriverError::NoPress { press } => write!(f, "the tool in hand has no button {press:?}"),
+            DriverError::NotInView { aim } => write!(f, "the click {aim:?} lands outside the view"),
+            DriverError::NoOpenSketch => write!(f, "a point of the sheet was aimed at with no sketch open"),
+            DriverError::NoSuchNode { kind } => write!(f, "no row of the tree shows a node {kind:?}"),
+            DriverError::NothingAsked => write!(f, "the program has no chooser waiting"),
+            DriverError::StillBusy { frames, running } => {
+                write!(f, "the program did not come to rest in {frames} frames: {running:?}")
+            }
+            DriverError::FrameStalled { took } => {
+                write!(f, "a frame of the window took {took:?}: the window stood frozen, nothing after it is driven")
+            }
+            DriverError::NotRunning => write!(f, "the program is not running"),
+            DriverError::Picture { refused } => write!(f, "the picture of the view was refused: {refused:?}"),
+            DriverError::NoSuchFixture { fixture } => write!(f, "the harness builds no fixture {fixture:?}"),
+        }
+    }
+}
