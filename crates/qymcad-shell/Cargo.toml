@@ -1,0 +1,24 @@
+[package]
+name = "qymcad-shell"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE INTERFACE SHELL. Containers by kind of place, the layout as state changed through one request, the registry of
+# what a contribution brings (panels, cards, dialogs), the one host of dialogs, the one modal stack and the frame driven
+# in fixed phases. It is generic over the request type of the program: it never names an operation, a tool, a file or a
+# workbench, and it never sees the document. Settings give it the record its saved layout is written into and the
+# enums of the look of a bar; phrase gives its refusals their words.
+[dependencies]
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-settings.workspace = true
+qymcad-value.workspace = true
+ron.workspace = true
+egui.workspace = true
+egui_dock.workspace = true
+egui-phosphor.workspace = true
+
+[lints]
+workspace = true
