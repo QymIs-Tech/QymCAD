@@ -1,136 +1,190 @@
+# THE WORKSPACE. Every crate of the program lives under `crates/`, the examples of plugins under `examples/`; the
+# layer table and the one door per job are in `docs/architecture/ARCHITECTURE.md`.
 [workspace]
-resolver = "2"
-members = [
-    "crates/qymcad-core",
-    "crates/qymcad-kernel",
-    "crates/qymcad-io",
-    "crates/qymcad",
-    "crates/qymcad-shell",
-    "crates/qymcad-i18n",
-    "crates/qymcad-paths",
-    "crates/qymcad-scheme",
-    "crates/qymcad-help",
-    "crates/qymcad-ui-state",
-    "crates/qymcad-pick",
-    "crates/qymcad-render",
-    "crates/qymcad-assembly",
-    "crates/qymcad-sketch",
-    "crates/qymcad-part",
-    "crates/qymcad-testkit",
-    "crates/qymcad-update",
-    "crates/qymcad-meshfit",
-    "crates/qymcad-acceptance",
-]
+resolver = "3"
+# Members are listed as each crate is finished; a crate being written is not built until its stage closes.
+members = ["crates/qymcad-math"]
 
-# THE BAN ON "WRITTEN AND NEVER WIRED UP" - THE MOST IMPORTANT THING IN THIS FILE.
-#
-# There were 175 warnings, and real trouble drowned in them TWICE: F1 that never reached five written
-# articles, and a dimension field refusing in silence while the text explaining it stood ready beside it. Both
-# times the compiler said it plainly - "never used" - and both times it was inaudible among a hundred "unused
-# return value" lines from the headless checks.
-#
-# Now there are none, and this ban holds the zero. Two rules, both earned:
-#
-# * `dead_code` - the guard on what was never wired up. Write a function, never give it a path from the
-#   interface, and the build is red the same minute rather than a month later;
-# * `unused_must_use` - a thrown-away result. That is what the checks were noisy with, and that is what hides
-#   everything else unless it is held down.
-#
-# THE BAN LIVES HERE, NOT IN THE SOURCE. `#![deny(warnings)]` in the code would get in the way of working:
-# something half-written would stop compiling in the middle of an edit. In the manifest it strikes the
-# finished tree and leaves local work alone - `cargo check` shows the error where it would have shown the
-# warning.
+[workspace.package]
+edition = "2024"
+version = "0.2.0"
+# The floor: cavalier_contours and image want 1.88; File::lock (1.89) tells a run alive by a held lock on every system.
+rust-version = "1.89"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/QymIs-Tech/QymCAD"
+homepage = "https://cad.qymis.tech"
+
+# EVERY RULE THE COMPILER CAN HOLD IS HELD HERE. `unwrap`, `expect` and `panic!` are refused in product code by
+# `qymcad-rules` (it reads `src/` only), because clippy cannot tell a test helper in `tests/` from product code.
+# A lint is lifted only by `#[expect(lint, reason = "...")]` on the
+# smallest item; `allow` is itself refused (`clippy::allow_attributes`).
 [workspace.lints.rust]
+warnings = { level = "deny", priority = -1 }
+missing_docs = "deny"
+unsafe_code = "deny"
+unreachable_pub = "deny"
+unused_qualifications = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
 dead_code = "deny"
 unused_must_use = "deny"
 
-[workspace.lints.clippy]
-# EVERY REMARK OF CLIPPY IS AN ERROR. The tree was brought from 359 remarks (measured cold over the workspace) to
-# none, and it is kept there: the gate and CI run `cargo clippy --workspace --all-targets`, and a remark stops
-# them. Nothing is silenced here, and an `allow` is not the way past a remark: a group of values clippy calls
-# complex is given a struct with named fields, a list of arguments too long is given the record it travels as.
-all = { level = "deny", priority = -1 }
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
 
-[workspace.package]
-edition = "2021"
-# ONE NUMBER FOR THE WHOLE WORKSPACE, and it is raised by hand. Builds are made on purpose, not by a
-# push, so the number moves when there is something worth calling a new version - and it is what names
-# the packages (`qymcad-<version>-win64.zip`, `qymcad-<version>-x86_64.AppImage`) and what a problem
-# report carries.
-version = "0.1.1"
-# THE FLOOR, MEASURED RATHER THAN GUESSED. It said 1.85 for months while the dependency graph moved on;
-# nobody noticed, because everyone here builds with a newer compiler. A packaging image pinned to the
-# declared floor then spent forty-four minutes building OCCT and refused at the two-second version check:
-# cavalier_contours and image want 1.88, nalgebra 1.87, the icu family 1.86. 1.88 is the highest of them.
-rust-version = "1.88"
-license = "AGPL-3.0-or-later"
-# WHERE THIS CODE LIVES, for whoever received a binary and wants the sources - AGPL-3.0 promises them
-# exactly that. The address is the public repository, not the one work happens in.
-repository = "https://github.com/QymIs-Tech/QymCAD"
-homepage = "https://cad.qymis.tech"
-readme = "README.md"
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+float_cmp_const = "deny"
+as_conversions = "deny"
+wildcard_enum_match_arm = "deny"
+too_many_arguments = "deny"
+fn_params_excessive_bools = "deny"
+struct_excessive_bools = "deny"
 
 [workspace.dependencies]
-# --- internal crates ---
-qymcad-core = { path = "crates/qymcad-core" }
-qymcad-kernel = { path = "crates/qymcad-kernel" }
+# --- this workspace ---
+qymcad-math = { path = "crates/qymcad-math" }
+qymcad-phrase = { path = "crates/qymcad-phrase" }
+qymcad-threads = { path = "crates/qymcad-threads" }
+qymcad-value = { path = "crates/qymcad-value" }
+qymcad-curve2 = { path = "crates/qymcad-curve2" }
+qymcad-mesh = { path = "crates/qymcad-mesh" }
+qymcad-solver = { path = "crates/qymcad-solver" }
 qymcad-meshfit = { path = "crates/qymcad-meshfit" }
+qymcad-kernel-port = { path = "crates/qymcad-kernel-port" }
+qymcad-occt = { path = "crates/qymcad-occt" }
+qymcad-doc = { path = "crates/qymcad-doc" }
+qymcad-ops = { path = "crates/qymcad-ops" }
+qymcad-jobs = { path = "crates/qymcad-jobs" }
+qymcad-rebuild = { path = "crates/qymcad-rebuild" }
 qymcad-io = { path = "crates/qymcad-io" }
+qymcad-compat = { path = "crates/qymcad-compat" }
+qymcad-home = { path = "crates/qymcad-home" }
+qymcad-words = { path = "crates/qymcad-words" }
+qymcad-help = { path = "crates/qymcad-help" }
+qymcad-settings = { path = "crates/qymcad-settings" }
+qymcad-scheme = { path = "crates/qymcad-scheme" }
+qymcad-icons = { path = "crates/qymcad-icons" }
+qymcad-fonts = { path = "crates/qymcad-fonts" }
+qymcad-library = { path = "crates/qymcad-library" }
+qymcad-diag = { path = "crates/qymcad-diag" }
+qymcad-update = { path = "crates/qymcad-update" }
+qymcad-view = { path = "crates/qymcad-view" }
+qymcad-scene = { path = "crates/qymcad-scene" }
+qymcad-pick = { path = "crates/qymcad-pick" }
+qymcad-select = { path = "crates/qymcad-select" }
+qymcad-notice = { path = "crates/qymcad-notice" }
+qymcad-raster = { path = "crates/qymcad-raster" }
+qymcad-session = { path = "crates/qymcad-session" }
+qymcad-tree = { path = "crates/qymcad-tree" }
+qymcad-tool = { path = "crates/qymcad-tool" }
+qymcad-plugin-host = { path = "crates/qymcad-plugin-host" }
+qymcad-plugin-sdk = { path = "crates/qymcad-plugin-sdk" }
+qymcad-sketch = { path = "crates/qymcad-sketch" }
+qymcad-part = { path = "crates/qymcad-part" }
+qymcad-assembly = { path = "crates/qymcad-assembly" }
+qymcad-gpu = { path = "crates/qymcad-gpu" }
+qymcad-shell = { path = "crates/qymcad-shell" }
+qymcad-ui = { path = "crates/qymcad-ui" }
+qymcad-viewport = { path = "crates/qymcad-viewport" }
+qymcad = { path = "crates/qymcad" }
+qymcad-harness = { path = "crates/qymcad-harness" }
 
-# --- external (wired in per crate as each phase starts) ---
-serde = { version = "1", features = ["derive"] }
+# --- external: the versions the old tree used, not raised here; wasmtime is new ---
+serde = { version = "1", features = ["derive", "rc"] }
 ron = "0.12"
-# THE CALENDAR, TAKEN RATHER THAN WRITTEN. Twenty lines of Gregorian arithmetic used to live in `gui.rs`,
-# tested against a table of leap centuries and year boundaries - correct, but a solved problem nobody
-# should have to review again. No formatting feature: the layout is built from the components, which keeps
-# the string byte for byte what it was.
+serde_json = "1.0.151"
 time = { version = "0.3", default-features = false, features = ["std"] }
-# nalgebra = "0.33"            # geometry and transforms
-# cavalier_contours = "0.3"   # arc-aware offset
-# rhai = "1"                  # the post-processor engine
-# eframe = "0.29"             # the egui + wgpu window
-# stl_io = "0.8"              # STL import
-# dxf = "0.6"                 # DXF import
+nalgebra = "0.35"
+faer = { version = "0.24", default-features = false, features = ["std", "sparse-linalg"] }
+cavalier_contours = "0.9"
+petgraph = "0.8.3"
+num-dual = "0.15"
+zip = { version = "8", default-features = false, features = ["deflate"] }
+quick-xml = "0.41.0"
+dxf = "0.6"
+fluent-bundle = "0.16.0"
+fluent-syntax = "0.12.0"
+unic-langid = "0.9.6"
+sys-locale = "0.3.2"
+include_dir = "0.7"
+directories = "6"
+# the calendar of a moment and the clock of this machine's zone; `clock` reads the zone, nothing else is taken
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+sha2 = "0.10.8"
+usvg = "0.45.1"
+ttf-parser = "0.25"
+ab_glyph = "0.2.32"
+image = { version = "0.25", default-features = false, features = ["png"] }
+ureq = "3.4.1"
+cc = "1"
+egui = "0.35"
+egui_extras = { version = "0.35", features = ["svg"] }
+egui-phosphor = "0.13"
+# The layout editor of the shell: tabs, docking at an edge and floating windows over egui 0.35. Pinned: a raise is a
+# decision of its own.
+egui_dock = { version = "=0.20.1", default-features = false }
+eframe = { version = "0.35", features = ["persistence", "wgpu"] }
+# The version eframe 0.35 draws with (its `egui-wgpu` takes wgpu 29.0.4), named here so the graphics crate and the
+# window share one device type.
+wgpu = "29.0.4"
+bytemuck = { version = "1", features = ["derive"] }
+pollster = "0.4"
+rfd = "0.17"
+wasmtime = { version = "50.0.0", default-features = false, features = ["cranelift", "component-model", "runtime", "std", "parallel-compilation"] }
+# WASI 0.2 with no ambient authority for a plugin built for `wasm32-wasip2`: the synchronous bindings of p2 only (no
+# p1 adapter, no p3 async), which pull wasmtime's `async` in.
+wasmtime-wasi = { version = "50.0.0", default-features = false, features = ["p2"] }
+# Named only to implement WASI's output stream for a plugin's standard output and error (its bytes and its async
+# writer); both are in the build already through wasmtime-wasi, at these versions.
+bytes = "1.12.1"
+tokio = { version = "1.54.1", default-features = false }
+# The guest SDK: the bindings a Rust plugin is built with for `wasm32-wasip2`, generated from the
+# same `wit/` folder as the host's; a probe guest built with it instantiates in wasmtime 50.0.0.
+wit-bindgen = "0.63.0"
+syn = { version = "2", features = ["full", "visit"] }
+# New with the rewrite: SIGTERM/SIGINT become a clean end of the program instead of a reported crash (#298).
+signal-hook = "0.3.18"
+# The hasher of the maps in the hot loops of the sketch (the welds of points, the grids of boxes): in the build already
+# at this version through the graphics stack; the standard hasher was 5-16 % of a frame of a drag.
+rustc-hash = "2.1.3"
+# property tests with shrinking: generated inputs over an interface's whole range, ARCHITECTURE section 6
+proptest = "1.12.0"
 
-# Incremental compilation together with opt-level=3 and lld produces "undefined hidden symbol" at link time
-# (a bug in lld/codegen). Incremental is therefore off for dev: at opt-level=3 it barely speeds anything up,
-# and the build is steady again.
 [profile.dev]
 incremental = false
-# THE DEBUG INFORMATION SITS BESIDE THE BINARIES RATHER THAN INSIDE EVERY ONE OF THEM.
-#
-# The workspace holds around 130 `tests/*.rs` files, and each is a SEPARATE program statically linking
-# `qymcad-core`. By default on Linux the DWARF is compiled INTO the executable, so the same debug information
-# landed on disk 130 times over: measured on one test binary - 134 MB of file, of which 127.8 MB was debug
-# sections and 2.9 MB was code.
-#
-# `unpacked` leaves the DWARF in the `.o` files and the binary carries a reference. Debugging does not suffer
-# (gdb and lldb follow the reference; on macOS this is the default), and linking gets lighter - the linker no
-# longer copies a hundred megabytes into every target. The release profile is untouched.
 split-debuginfo = "unpacked"
 
-# Less weight in dev builds of the dependencies; the release profile is optimised anyway.
 [profile.dev.package."*"]
 opt-level = 2
 
-# The hot code (the software 3D rasteriser, the geometry) is optimised in dev as well: package."*" covers the
-# dependencies only, not the crates of this workspace.
-[profile.dev.package.qymcad]
+# The hot code of a frame (the processor's raster, the scene and its blocks, the meshes, the pick) is optimised in dev
+# as well: package."*" covers the dependencies only, not the crates of this workspace, and an unoptimised raster draws
+# a frame of the 3D view many times slower than the release build does.
+[profile.dev.package.qymcad-raster]
 opt-level = 3
-[profile.dev.package.qymcad-core]
+[profile.dev.package.qymcad-scene]
 opt-level = 3
-
-# THE TEST PROFILE IS SEPARATE FROM THE PROGRAM THAT RUNS - optimisation is not needed there.
-#
-# MEASURED (Xeon, 20 threads, an edit in `gui.rs` -> rebuild of `qymcad`):
-#   opt-level 3 - 67 s, opt-level 1 - 45 s, opt-level 0 - 12 s.
-# All of that minute is ONE unit: `cargo build --timings` shows 67.0 s out of 67.0 s on `qymcad`, the other
-# 485 crates being built already. Neither `-j` nor codegen-units changes anything (checked: 256 units gave the
-# same 68 s) - there is nothing to parallelise, it is a single crate.
-#
-# The optimisation is needed by the program that RUNS (the software 3D rasteriser lives in this crate), not by
-# the tests: at opt-level 0 the whole run takes the same ~17 s, and the peak of edge picking stays within
-# 0.09 ms against a frame budget of 16 ms. So `dev` (what is launched) stays at 3 and `test` goes to 0: the
-# "edit, then run" cycle drops from ~85 s to ~35 s and the behaviour of the program does not shift by a hair.
-[profile.test.package.qymcad]
-opt-level = 0
+[profile.dev.package.qymcad-mesh]
+opt-level = 3
+[profile.dev.package.qymcad-pick]
+opt-level = 3
+[profile.dev.package.qymcad-viewport]
+opt-level = 3
+# The solver of the sketches, which the released tree ran inside qymcad-core at this level. Measured in the test build:
+# the redundant of a ladder of 500 rungs 0.12-0.13 s released, 0.90-1.06 s through qymcad-solver at level 0.
+[profile.dev.package.qymcad-solver]
+opt-level = 3
+# The linear algebra and the Levenberg-Marquardt engine the solvers run on, at the level of the solvers: the rank
+# elimination of the sketch diagnostics moved into it read the sketch of samples/pref_sketch.qcad in 0.33 s at level 0
+# against 0.04 s inside qymcad-solver at level 3.
+[profile.dev.package.qymcad-math]
+opt-level = 3

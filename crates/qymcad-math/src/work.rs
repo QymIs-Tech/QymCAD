@@ -1,0 +1,197 @@
+//! The work done on this thread, counted by kind where it is done. A check reads it before and after a step and says
+//! how much the step did - one shape touched or every shape of the sketch - with the same number on any machine.
+//!
+//! The count is the thread's own: checks run side by side in one process, and a count shared by the process would
+//! add their work together. A count is made on the thread that does the work; a map that spreads work over threads
+//! hands each thread's count back to the thread that asked ([`took_over`]), as the solve of the parts of a sketch does.
+//! A rebuild that runs its nodes on helper threads counts their contours there, so a check reads a whole rebuild only
+//! where its nodes run on its thread (the jobs of a bench run in place, one node a wave). An increment of a
+//! thread-local number is all a count costs.
+
+use std::cell::Cell;
+
+/// A kind of work counted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorkKind {
+    /// A point posed to a sketch solve.
+    PointPosed,
+    /// A part of a sketch solve worked out: neither standing free nor taken from what a solve remembers.
+    PartWorked,
+    /// A curve handed to the finder of contours.
+    CurveArranged,
+    /// A pair of boxes of curves tried for whether they meet.
+    PairTried,
+    /// A record of a sketch walked by a pass over the whole sketch.
+    RecordWalked,
+    /// A Levenberg-Marquardt run made.
+    RunMade,
+    /// A step of a Levenberg-Marquardt run tried.
+    StepTried,
+    /// An entry of a Jacobian laid for a step.
+    EntryLaid,
+    /// An entry of a row updated by the elimination of a rank.
+    EntryEliminated,
+    /// An entry of a dense factorisation, the matrix factorised whole where the sparse one could not run.
+    DenseEntry,
+    /// A thread lane the parts of a solve were spread over.
+    LaneSpread,
+    /// A blend of a set of edges of a body built by the kernel, built or refused: each fillet or chamfer the door of
+    /// blends builds whole - of the edges asked, at a size stepped back, of the edges taken, one on top of another.
+    BlendBuilt,
+}
+
+impl WorkKind {
+    /// Every kind, in the order of their places.
+    pub const ALL: [WorkKind; KINDS] = [
+        WorkKind::PointPosed,
+        WorkKind::PartWorked,
+        WorkKind::CurveArranged,
+        WorkKind::PairTried,
+        WorkKind::RecordWalked,
+        WorkKind::RunMade,
+        WorkKind::StepTried,
+        WorkKind::EntryLaid,
+        WorkKind::EntryEliminated,
+        WorkKind::DenseEntry,
+        WorkKind::LaneSpread,
+        WorkKind::BlendBuilt,
+    ];
+
+    fn place(self) -> usize {
+        match self {
+            WorkKind::PointPosed => 0,
+            WorkKind::PartWorked => 1,
+            WorkKind::CurveArranged => 2,
+            WorkKind::PairTried => 3,
+            WorkKind::RecordWalked => 4,
+            WorkKind::RunMade => 5,
+            WorkKind::StepTried => 6,
+            WorkKind::EntryLaid => 7,
+            WorkKind::EntryEliminated => 8,
+            WorkKind::DenseEntry => 9,
+            WorkKind::LaneSpread => 10,
+            WorkKind::BlendBuilt => 11,
+        }
+    }
+}
+
+/// How many kinds of work are counted.
+const KINDS: usize = 12;
+
+/// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WorkDone {
+    /// The amount of each kind, at the place of the kind.
+    amounts: [u64; KINDS],
+}
+
+impl WorkDone {
+    /// The amount of `work`.
+    #[must_use]
+    pub fn of(&self, work: WorkKind) -> u64 {
+        self.amounts[work.place()]
+    }
+
+    /// The work done since `before`, a reading taken earlier on the same thread.
+    #[must_use]
+    pub fn since(&self, before: WorkDone) -> WorkDone {
+        let mut amounts = [0; KINDS];
+        for work in WorkKind::ALL {
+            amounts[work.place()] = self.of(work).saturating_sub(before.of(work));
+        }
+        WorkDone { amounts }
+    }
+
+    /// This work and `other` together.
+    #[must_use]
+    pub fn plus(&self, other: WorkDone) -> WorkDone {
+        let mut amounts = [0; KINDS];
+        for work in WorkKind::ALL {
+            amounts[work.place()] = self.of(work).saturating_add(other.of(work));
+        }
+        WorkDone { amounts }
+    }
+
+    /// Every kind of which this work did more than `times` times what `smaller` did, with both amounts: the work of a
+    /// step among many shapes against the same step among few, where work in proportion to what the step touches
+    /// stays within the bound and work growing with the whole grows as many times as the whole is bigger. A kind
+    /// `smaller` did none of and this did some of has grown. The lanes a solve was spread over are how the work went,
+    /// not how much of it: a big solve spreads over two threads where a small one runs on its own, and they are left
+    /// out.
+    #[must_use]
+    pub fn grown_past(&self, smaller: WorkDone, times: u64) -> Vec<Grown> {
+        WorkKind::ALL
+            .into_iter()
+            .filter(|work| *work != WorkKind::LaneSpread)
+            .filter(|work| self.of(*work) > smaller.of(*work).saturating_mul(times))
+            .map(|work| Grown { work, larger: self.of(work), smaller: smaller.of(work) })
+            .collect()
+    }
+}
+
+/// A kind of work that grew past its bound ([`WorkDone::grown_past`]), with the two amounts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Grown {
+    /// The kind.
+    pub work: WorkKind,
+    /// What the larger work did of it.
+    pub larger: u64,
+    /// What the smaller work did of it.
+    pub smaller: u64,
+}
+
+thread_local! {
+    static DONE: Cell<WorkDone> = const { Cell::new(WorkDone { amounts: [0; KINDS] }) };
+}
+
+/// Counts `amount` of `work` done on this thread.
+pub fn did(work: WorkKind, amount: usize) {
+    DONE.with(|done| {
+        let mut now = done.get();
+        let place = work.place();
+        now.amounts[place] = now.amounts[place].saturating_add(u64::try_from(amount).unwrap_or(u64::MAX));
+        done.set(now);
+    });
+}
+
+/// Counts on this thread `work` another thread did for it: what a map spreading its items over threads hands back
+/// from each thread, so the thread that asked counts the whole of what it asked.
+pub fn took_over(work: WorkDone) {
+    DONE.with(|done| {
+        let mut now = done.get();
+        for kind in WorkKind::ALL {
+            let place = kind.place();
+            now.amounts[place] = now.amounts[place].saturating_add(work.of(kind));
+        }
+        done.set(now);
+    });
+}
+
+/// What `work` answers, and the work it did on this thread.
+pub struct Counted<R> {
+    /// What it answered.
+    pub answer: R,
+    /// The work it did.
+    pub work: WorkDone,
+}
+
+/// Runs `work` and counts what it did on this thread: the reading after it since the one before.
+pub fn counted<R>(work: impl FnOnce() -> R) -> Counted<R> {
+    let before = done_here();
+    let answer = work();
+    Counted { answer, work: done_here().since(before) }
+}
+
+/// The work of every kind done on this thread so far.
+#[must_use]
+pub fn done_here() -> WorkDone {
+    DONE.with(Cell::get)
+}
+
+/// WHETHER THIS RUN HOLDS WORK TO THE CLOCK: the tier of time (`QYMCAD_TIER=time`) of a release build, the run made
+/// on one known machine at the end of a part of the work. A check of time below it says it passes over; a check that
+/// can count its work counts it instead and runs everywhere.
+#[must_use]
+pub fn measures_time() -> bool {
+    std::env::var("QYMCAD_TIER").is_ok_and(|tier| tier == "time") && !cfg!(debug_assertions)
+}

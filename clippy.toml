@@ -1,0 +1,7 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-print-in-tests = true
+too-many-arguments-threshold = 5
+max-fn-params-bools = 0
+max-struct-bools = 1

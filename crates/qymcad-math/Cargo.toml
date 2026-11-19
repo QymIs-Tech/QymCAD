@@ -1,0 +1,22 @@
+[package]
+name = "qymcad-math"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE GEOMETRY ALGEBRA OF THE PROGRAM. Vectors, points, directions, angles and lengths, rigid placements and frames,
+# every tolerance, the linear algebra, the least-squares engine, the fits and the measurements. It knows no document
+# and no screen; of the project it uses only `qymcad-phrase`, so its refusals can be told to the person.
+[dependencies]
+serde.workspace = true
+nalgebra.workspace = true
+faer.workspace = true
+qymcad-phrase.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+ron.workspace = true
