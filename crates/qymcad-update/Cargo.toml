@@ -1,0 +1,26 @@
+[package]
+name = "qymcad-update"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# IS THERE A NEWER VERSION. One small question to the program's own site, asked off the drawing thread, and the rules
+# that decide when to ask and what the answer means. It does not download or replace anything: a button opens the
+# release page, and a browser does the rest better.
+#
+# `ureq` is the only network client of the program, chosen by weight: five required dependencies and no asynchronous
+# runtime, where the alternative pulls a whole runtime into a window program with not one asynchronous line. Its
+# default `rustls` brings the root certificates compiled in, so every package behaves the same on a machine whose
+# system store is empty or stale.
+[dependencies]
+qymcad-phrase.workspace = true
+qymcad-threads.workspace = true
+qymcad-home.workspace = true
+qymcad-settings.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ureq.workspace = true
+
+[lints]
+workspace = true
