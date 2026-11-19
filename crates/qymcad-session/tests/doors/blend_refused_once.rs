@@ -1,5 +1,5 @@
-//! A ROUNDING THE KERNEL BUILDS AND FINDS NOT SOUND IS REFUSED AT ITS SIZE, NOT STEPPED BACK: the grill of the private
-//! samples - a plate with sector holes 2 mm apart, 165 of their edges rounded R0.8 - made 2.1 mm thick: the kernel
+//! A ROUNDING THE KERNEL BUILDS AND FINDS NOT SOUND IS REFUSED AT ITS SIZE, NOT STEPPED BACK: the grill of the
+//! examples - a plate with sector holes 2 mm apart, 165 of their edges rounded R0.8 - made 2.1 mm thick: the kernel
 //! builds the rounding of the 165 edges and the body it gives is not sound, and a size a hair smaller builds it again.
 //! The rounding of the edges together is built once, not once and again at two sizes stepped back, before the edges
 //! are told one by one; the node is refused as before, each edge taking alone and not together.
@@ -12,10 +12,8 @@ use crate::bench::{Bench, work_of};
 #[test]
 fn a_rounding_built_not_sound_is_refused_at_its_size_not_stepped_back() {
     let mut bench = Bench::new("blend-refused-once");
-    if !bench.sample_opened("grill.qcad") {
-        eprintln!("PASSED OVER: the private sample grill.qcad is not in this tree");
-        return;
-    }
+    let grill = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/grill.qcad");
+    bench.opened_copy(&grill, "grill.qcad");
     let prism = bench.doc(|doc| doc.timeline().in_order().nth(1).map(|n| n.id)).expect("the extrusion");
     let fillet = bench.doc(|doc| doc.timeline().in_order().last().map(|n| n.id)).expect("the rounding");
     let key = ValueKey::Feature(FeatureValue { node: prism, field: FeatureField::Distance });
