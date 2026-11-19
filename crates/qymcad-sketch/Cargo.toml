@@ -1,0 +1,38 @@
+[package]
+name = "qymcad-sketch"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE SKETCH WORKBENCH. Its tools as specs and hooks over read views, its commands, its card of the properties, its
+# switches of the path bar and its help section, all contributed through the registrar of the tool crate. It sees only
+# what a workbench may see: the tool contract, the requests of the operations, the read view of the document, the
+# picker's kinds, the phrases, the roles of the scheme its panel tints words by, the help ids, the overlays its tools
+# draw over the view, and the faces the text tool writes in. No egui, no words, no other workbench. Its checks drive the
+# tools on a document solved by the operations' own settle, on a pool of threads of their own.
+[dependencies]
+qymcad-tool.workspace = true
+qymcad-ops.workspace = true
+qymcad-doc.workspace = true
+qymcad-pick.workspace = true
+qymcad-select.workspace = true
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-value.workspace = true
+qymcad-help.workspace = true
+qymcad-notice.workspace = true
+qymcad-curve2.workspace = true
+qymcad-fonts.workspace = true
+qymcad-raster.workspace = true
+qymcad-scheme.workspace = true
+qymcad-view.workspace = true
+qymcad-settings.workspace = true
+
+[dev-dependencies]
+qymcad-threads.workspace = true
+qymcad-solver.workspace = true
+qymcad-kernel-port.workspace = true
+
+[lints]
+workspace = true
