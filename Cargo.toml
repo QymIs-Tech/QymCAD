@@ -3,7 +3,7 @@
 [workspace]
 resolver = "3"
 # Members are listed as each crate is finished; a crate being written is not built until its stage closes.
-members = ["crates/qymcad-math", "crates/qymcad-phrase", "crates/qymcad-value", "crates/qymcad-curve2", "crates/qymcad-mesh", "crates/qymcad-kernel-port", "crates/qymcad-occt", "crates/qymcad-meshfit", "crates/qymcad-solver", "crates/qymcad-doc"]
+members = ["crates/qymcad-math", "crates/qymcad-phrase", "crates/qymcad-value", "crates/qymcad-curve2", "crates/qymcad-mesh", "crates/qymcad-kernel-port", "crates/qymcad-occt", "crates/qymcad-meshfit", "crates/qymcad-solver", "crates/qymcad-doc", "crates/qymcad-io"]
 
 [workspace.package]
 edition = "2024"

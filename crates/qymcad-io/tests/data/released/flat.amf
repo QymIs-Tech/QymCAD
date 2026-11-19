@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<amf unit="millimeter" version="1.1">
+ <object id="1">
+  <metadata type="name">body_1</metadata>
+  <mesh>
+   <vertices>
+    <vertex><coordinates><x>12.345</x><y>0</y><z>0</z></coordinates></vertex>
+    <vertex><coordinates><x>8.72923321374793</x><y>8.729233213747928</y><z>0</z></coordinates></vertex>
+    <vertex><coordinates><x>0.00000000000000075591323677370385</x><y>12.345</y><z>0</z></coordinates></vertex>
+    <vertex><coordinates><x>-8.729233213747928</x><y>8.72923321374793</y><z>0</z></coordinates></vertex>
+    <vertex><coordinates><x>-12.345</x><y>0.0000000000000015118264735474077</y><z>0</z></coordinates></vertex>
+    <vertex><coordinates><x>-8.729233213747932</x><y>-8.729233213747928</y><z>0</z></coordinates></vertex>
+    <vertex><coordinates><x>-0.0000000000000022677397103211115</x><y>-12.345</y><z>0</z></coordinates></vertex>
+    <vertex><coordinates><x>8.729233213747927</x><y>-8.729233213747932</y><z>0</z></coordinates></vertex>
+    <vertex><coordinates><x>12.345</x><y>0</y><z>3.3</z></coordinates></vertex>
+    <vertex><coordinates><x>8.72923321374793</x><y>8.729233213747928</y><z>3.3</z></coordinates></vertex>
+    <vertex><coordinates><x>0.00000000000000075591323677370385</x><y>12.345</y><z>3.3</z></coordinates></vertex>
+    <vertex><coordinates><x>-8.729233213747928</x><y>8.72923321374793</y><z>3.3</z></coordinates></vertex>
+    <vertex><coordinates><x>-12.345</x><y>0.0000000000000015118264735474077</y><z>3.3</z></coordinates></vertex>
+    <vertex><coordinates><x>-8.729233213747932</x><y>-8.729233213747928</y><z>3.3</z></coordinates></vertex>
+    <vertex><coordinates><x>-0.0000000000000022677397103211115</x><y>-12.345</y><z>3.3</z></coordinates></vertex>
+    <vertex><coordinates><x>8.729233213747927</x><y>-8.729233213747932</y><z>3.3</z></coordinates></vertex>
+   </vertices>
+   <volume>
+    <triangle><v1>0</v1><v2>1</v2><v3>9</v3></triangle>
+    <triangle><v1>0</v1><v2>9</v2><v3>8</v3></triangle>
+    <triangle><v1>1</v1><v2>2</v2><v3>10</v3></triangle>
+    <triangle><v1>1</v1><v2>10</v2><v3>9</v3></triangle>
+    <triangle><v1>2</v1><v2>3</v2><v3>11</v3></triangle>
+    <triangle><v1>2</v1><v2>11</v2><v3>10</v3></triangle>
+    <triangle><v1>3</v1><v2>4</v2><v3>12</v3></triangle>
+    <triangle><v1>3</v1><v2>12</v2><v3>11</v3></triangle>
+    <triangle><v1>4</v1><v2>5</v2><v3>13</v3></triangle>
+    <triangle><v1>4</v1><v2>13</v2><v3>12</v3></triangle>
+    <triangle><v1>5</v1><v2>6</v2><v3>14</v3></triangle>
+    <triangle><v1>5</v1><v2>14</v2><v3>13</v3></triangle>
+    <triangle><v1>6</v1><v2>7</v2><v3>15</v3></triangle>
+    <triangle><v1>6</v1><v2>15</v2><v3>14</v3></triangle>
+    <triangle><v1>7</v1><v2>0</v2><v3>8</v3></triangle>
+    <triangle><v1>7</v1><v2>8</v2><v3>15</v3></triangle>
+   </volume>
+  </mesh>
+ </object>
+ <object id="2">
+  <metadata type="name">body_2</metadata>
+  <mesh>
+   <vertices>
+    <vertex><coordinates><x>0</x><y>0</y><z>0</z></coordinates></vertex>
+    <vertex><coordinates><x>5.5</x><y>0</y><z>0</z></coordinates></vertex>
+    <vertex><coordinates><x>5.5</x><y>7.25</y><z>0</z></coordinates></vertex>
+    <vertex><coordinates><x>0</x><y>7.25</y><z>0</z></coordinates></vertex>
+    <vertex><coordinates><x>0</x><y>0</y><z>0.1</z></coordinates></vertex>
+    <vertex><coordinates><x>5.5</x><y>0</y><z>0.1</z></coordinates></vertex>
+    <vertex><coordinates><x>5.5</x><y>7.25</y><z>0.1</z></coordinates></vertex>
+    <vertex><coordinates><x>0</x><y>7.25</y><z>0.1</z></coordinates></vertex>
+   </vertices>
+   <volume>
+    <triangle><v1>0</v1><v2>2</v2><v3>1</v3></triangle>
+    <triangle><v1>0</v1><v2>3</v2><v3>2</v3></triangle>
+    <triangle><v1>4</v1><v2>5</v2><v3>6</v3></triangle>
+    <triangle><v1>4</v1><v2>6</v2><v3>7</v3></triangle>
+    <triangle><v1>0</v1><v2>1</v2><v3>5</v3></triangle>
+    <triangle><v1>0</v1><v2>5</v2><v3>4</v3></triangle>
+    <triangle><v1>1</v1><v2>2</v2><v3>6</v3></triangle>
+    <triangle><v1>1</v1><v2>6</v2><v3>5</v3></triangle>
+    <triangle><v1>2</v1><v2>3</v2><v3>7</v3></triangle>
+    <triangle><v1>2</v1><v2>7</v2><v3>6</v3></triangle>
+    <triangle><v1>3</v1><v2>0</v2><v3>4</v3></triangle>
+    <triangle><v1>3</v1><v2>4</v2><v3>7</v3></triangle>
+   </volume>
+  </mesh>
+ </object>
+ <object id="4">
+  <metadata type="name">body_4</metadata>
+  <mesh>
+   <vertices>
+    <vertex><coordinates><x>0.3333333333333333</x><y>0.0000001</y><z>-2500</z></coordinates></vertex>
+    <vertex><coordinates><x>0.1</x><y>0.2</y><z>0.3</z></coordinates></vertex>
+    <vertex><coordinates><x>-0</x><y>4</y><z>1</z></coordinates></vertex>
+    <vertex><coordinates><x>2</x><y>-0.5</y><z>0.0003333333333333333</z></coordinates></vertex>
+   </vertices>
+   <volume>
+    <triangle><v1>0</v1><v2>1</v2><v3>2</v3></triangle>
+    <triangle><v1>0</v1><v2>3</v2><v3>1</v3></triangle>
+    <triangle><v1>1</v1><v2>3</v2><v3>2</v3></triangle>
+    <triangle><v1>0</v1><v2>2</v2><v3>3</v3></triangle>
+   </volume>
+  </mesh>
+ </object>
+</amf>

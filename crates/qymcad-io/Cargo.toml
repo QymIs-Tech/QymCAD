@@ -1,0 +1,35 @@
+[package]
+name = "qymcad-io"
+description = "The project bundle, the one table of file formats, and the mesh and drawing readers and writers of QymCAD"
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-value.workspace = true
+qymcad-mesh.workspace = true
+qymcad-curve2.workspace = true
+qymcad-doc.workspace = true
+qymcad-compat.workspace = true
+qymcad-home.workspace = true
+qymcad-kernel-port.workspace = true
+serde.workspace = true
+ron.workspace = true
+serde_json.workspace = true
+zip.workspace = true
+sha2.workspace = true
+dxf.workspace = true
+usvg.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+# the drawing nested too deep is read on a worker of the thread budget, where the window reads it
+qymcad-threads.workspace = true
+
+[lints]
+workspace = true

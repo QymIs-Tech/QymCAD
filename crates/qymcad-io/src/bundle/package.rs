@@ -1,0 +1,440 @@
+//! The bundle as a zip: the one writer and the one reader of its entries.
+
+use std::collections::BTreeMap;
+use std::io::{Cursor, Read, Seek, Write};
+use std::sync::Arc;
+
+use qymcad_compat::{KeptNames, SCHEMA, UpgradeNote, UpgradeRefusal, upgrade};
+use qymcad_doc::{DocumentFile, NameTable, SourceEntry, to_ron};
+use qymcad_kernel_port::{BodyBlob, BodyBlobs, BodyKey, ShapeBytes};
+use qymcad_value::Code;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use zip::ZipArchive;
+use zip::write::SimpleFileOptions;
+
+use crate::bundle::{Bundle, BundleCache, BundleKind, CacheBytes, KeptBytes, KeptGeometry, PartManifest, PngBytes};
+use crate::format::FormatId;
+use crate::limits::ReadLimits;
+use crate::refusal::{CountWhat, FileRefusal, FileSpot};
+
+/// The entry naming the kind of the bundle and the schema of its document.
+const HEAD: &str = "bundle.ron";
+/// The entry naming the schema of a bundle of schema 2, which wrote no [`HEAD`].
+const OLD_META: &str = "meta.ron";
+/// The picture of a bundle of schema 2.
+const OLD_THUMBNAIL: &str = "thumb.png";
+/// The entry of the document.
+const DOCUMENT: &str = "document.ron";
+/// The entry of the digests of the embedded originals.
+const SOURCES: &str = "sources.ron";
+/// The folder of the sections add-ons keep, one `<code>.ron` each.
+const SECTIONS_FOLDER: &str = "workbenches/";
+/// The extension of a section of an add-on.
+const SECTION_EXTENSION: &str = ".ron";
+/// The entry of the manifest of a library part.
+const PART: &str = "part.ron";
+/// The entry of the picture.
+const THUMBNAIL: &str = "thumbnail.png";
+/// The entry of the names a library part's records read.
+const NAMES: &str = "names.ron";
+/// The entry of the derived data.
+const DERIVED: &str = "cache/derived.bin";
+/// The folder of the shapes of the bodies.
+const BREP_FOLDER: &str = "cache/brep/";
+/// The extension of a shape of a body.
+const BREP_EXTENSION: &str = ".brep";
+
+/// What `bundle.ron` holds: the kind of the bundle and the schema its document is written in
+/// ([`qymcad_compat::SCHEMA`] for a bundle this build writes).
+#[derive(Serialize, Deserialize)]
+struct Head {
+    kind: BundleKind,
+    schema_version: u32,
+}
+
+/// What `meta.ron` of a bundle of schema 2 holds: the number of its schema.
+#[derive(Deserialize)]
+struct OldMeta {
+    schema_version: u32,
+}
+
+/// The digest of one embedded original, by the raw id of its source.
+#[derive(Serialize, Deserialize)]
+struct SourceDigest {
+    id: u64,
+    sha256: String,
+}
+
+/// The entry of an embedded original.
+fn source_entry(id: u64, extension: &str) -> String {
+    format!("sources/{id}.{extension}")
+}
+
+/// The entry of the file an embedded original reads beside itself at `place` among its side files: by its place, as
+/// the name the original gives it may hold folders.
+fn side_entry(id: u64, place: usize) -> String {
+    format!("sources/{id}.side/{place}")
+}
+
+/// One entry of an embedded original in the bundle: the original, or a file it reads beside itself.
+struct Packed<'s> {
+    name: String,
+    bytes: &'s [u8],
+}
+
+/// The entries of an embedded original: the original first, then every file it reads beside itself.
+fn packed(id: u64, source: &SourceEntry) -> Vec<Packed<'_>> {
+    let mut entries = vec![Packed { name: source_entry(id, &source.extension), bytes: &source.bytes }];
+    entries.extend(
+        source.side.iter().enumerate().map(|(place, side)| Packed { name: side_entry(id, place), bytes: &side.bytes }),
+    );
+    entries
+}
+
+/// The digest of the entries of an embedded original: of the original's bytes alone when it reads nothing beside
+/// it, the digest a bundle of a file alone keeps; else of every name and its bytes in order.
+fn digest_of(entries: &[Packed<'_>]) -> String {
+    if let [alone] = entries {
+        return digest(alone.bytes);
+    }
+    let mut hasher = Sha256::new();
+    for entry in entries {
+        hasher.update(entry.name.as_bytes());
+        hasher.update(entry.bytes);
+    }
+    hex(&hasher.finalize())
+}
+
+/// The entry of the section an add-on of `code` keeps.
+fn section_entry(code: &Code) -> String {
+    format!("{SECTIONS_FOLDER}{code}{SECTION_EXTENSION}")
+}
+
+/// The digest of bytes as hex.
+fn digest(bytes: &[u8]) -> String {
+    hex(&Sha256::digest(bytes))
+}
+
+/// A digest as hex digits.
+fn hex(sum: &[u8]) -> String {
+    sum.iter().fold(String::with_capacity(64), |mut s, b| {
+        use std::fmt::Write as _;
+        let _ = write!(s, "{b:02x}");
+        s
+    })
+}
+
+/// The format a bundle of a kind is.
+fn format_of(kind: BundleKind) -> FormatId {
+    match kind {
+        BundleKind::Project | BundleKind::Template => FormatId::Qcad,
+        BundleKind::Part => FormatId::Qpart,
+    }
+}
+
+/// A refusal at an entry.
+fn broken(kind: BundleKind, name: &str) -> FileRefusal {
+    FileRefusal::Broken { format: format_of(kind), at: FileSpot::Entry { name: name.to_owned() } }
+}
+
+/// The bytes of the bundle.
+///
+/// `previous` is the file being written over, where there is one: an embedded original whose digest the previous
+/// file records for the same source is copied from it as it lies, compressed, rather than compressed again. On an
+/// assembly with 89 MB of embedded originals that was four seconds of every save. The digest decides, never the
+/// size: an original edited in place to the same length is written again.
+///
+/// # Errors
+///
+/// [`FileRefusal::Document`] when the document would not read back; [`FileRefusal::Broken`] naming the entry the
+/// zip writer failed on.
+pub fn write_bundle(bundle: &Bundle, previous: Option<&[u8]>) -> Result<Vec<u8>, FileRefusal> {
+    let kind = bundle.kind;
+    let text = to_ron(&bundle.document).map_err(|error| FileRefusal::Document { error })?;
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let put = |zip: &mut zip::ZipWriter<Cursor<Vec<u8>>>, name: &str, bytes: &[u8]| -> Result<(), FileRefusal> {
+        zip.start_file(name, options).map_err(|_| broken(kind, name))?;
+        zip.write_all(bytes).map_err(|_| broken(kind, name))
+    };
+    let head = ron_text(&Head { kind, schema_version: SCHEMA }).ok_or(broken(kind, HEAD))?;
+    put(&mut zip, HEAD, head.as_bytes())?;
+    put(&mut zip, DOCUMENT, text.as_bytes())?;
+    let mut old = previous.and_then(|p| ZipArchive::new(Cursor::new(p)).ok());
+    let old_digests: BTreeMap<u64, String> = old
+        .as_mut()
+        .and_then(|z| entry(z, SOURCES, u64::MAX).ok().flatten())
+        .and_then(|b| ron::de::from_bytes::<Vec<SourceDigest>>(&b).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|d| (d.id, d.sha256))
+        .collect();
+    let mut digests = Vec::with_capacity(bundle.document.sources.len());
+    for (id, source) in &bundle.document.sources {
+        let entries = packed(id.raw(), source);
+        let sha256 = digest_of(&entries);
+        let same = old_digests.get(&id.raw()) == Some(&sha256);
+        for Packed { name, bytes } in &entries {
+            let reused = same
+                && old.as_mut().is_some_and(|z| {
+                    let Some(index) = z.index_for_name(name) else { return false };
+                    z.by_index_raw(index).is_ok_and(|file| zip.raw_copy_file(file).is_ok())
+                });
+            if !reused {
+                put(&mut zip, name, bytes)?;
+            }
+        }
+        digests.push(SourceDigest { id: id.raw(), sha256 });
+    }
+    put(&mut zip, SOURCES, ron_text(&digests).ok_or(broken(kind, SOURCES))?.as_bytes())?;
+    for (code, bytes) in &bundle.document.sections {
+        put(&mut zip, &section_entry(code), bytes)?;
+    }
+    if let Some(part) = &bundle.part {
+        put(&mut zip, PART, ron_text(part).ok_or(broken(kind, PART))?.as_bytes())?;
+    }
+    if let Some(names) = &bundle.names {
+        put(&mut zip, NAMES, ron_text(names).ok_or(broken(kind, NAMES))?.as_bytes())?;
+    }
+    if let Some(png) = &bundle.thumbnail {
+        put(&mut zip, THUMBNAIL, &png.bytes)?;
+    }
+    // a template is written without a cache: a new document starts from it and rebuilds
+    if let (Some(cache), BundleKind::Project | BundleKind::Part) = (&bundle.cache, kind) {
+        put(&mut zip, DERIVED, &cache.derived.bytes)?;
+        for blob in &cache.blobs.blobs {
+            let name = format!("{BREP_FOLDER}{}{BREP_EXTENSION}", blob.body.bits());
+            put(&mut zip, &name, blob.shape.bytes())?;
+        }
+    }
+    zip.finish().map(Cursor::into_inner).map_err(|_| broken(kind, DOCUMENT))
+}
+
+/// A value as RON text.
+fn ron_text<T: Serialize>(value: &T) -> Option<String> {
+    ron::ser::to_string(value).ok()
+}
+
+/// The bytes of an entry, unpacked to at most `most` bytes; `None` when the bundle has no such entry.
+fn entry<R: Read + Seek>(zip: &mut ZipArchive<R>, name: &str, most: u64) -> Result<Option<Vec<u8>>, FileRefusal> {
+    let Ok(file) = zip.by_name(name) else { return Ok(None) };
+    let mut bytes = Vec::new();
+    file.take(most.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|_| FileRefusal::Broken { format: FormatId::Qcad, at: FileSpot::Entry { name: name.to_owned() } })?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > most {
+        return Err(FileRefusal::TooMany { what: CountWhat::Bytes, limit: most });
+    }
+    Ok(Some(bytes))
+}
+
+/// A bundle opened as a zip, its kind and the schema of its document read.
+struct Package<'b> {
+    zip: ZipArchive<Cursor<&'b [u8]>>,
+    kind: BundleKind,
+    schema: u32,
+    most: u64,
+}
+
+impl<'b> Package<'b> {
+    /// THE SCHEMA FIRST: a bundle names the schema of its document in its head; a bundle of schema 2 wrote no head and
+    /// names it in `meta.ron` (a project) or not at all (a library part, which is schema 2 by the build that wrote it).
+    fn open(bytes: &'b [u8], limits: &ReadLimits) -> Result<Package<'b>, FileRefusal> {
+        let not_bundle = FileRefusal::NotThisFormat { format: FormatId::Qcad };
+        let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|_| not_bundle.clone())?;
+        let most = limits.entry.most;
+        if let Some(head) = entry(&mut zip, HEAD, most)? {
+            let head: Head = ron::de::from_bytes(&head).map_err(|_| not_bundle)?;
+            return Ok(Package { zip, kind: head.kind, schema: head.schema_version, most });
+        }
+        if let Some(meta) = entry(&mut zip, OLD_META, most)? {
+            let meta: OldMeta = ron::de::from_bytes(&meta).map_err(|_| not_bundle)?;
+            return Ok(Package { zip, kind: BundleKind::Project, schema: meta.schema_version, most });
+        }
+        if zip.index_for_name(PART).is_some() && zip.index_for_name(DOCUMENT).is_some() {
+            return Ok(Package { zip, kind: BundleKind::Part, schema: OLD_PART_SCHEMA, most });
+        }
+        Err(not_bundle)
+    }
+
+    /// The document of the bundle in the current schema: read as it is when the bundle names the current schema,
+    /// brought up step by step from an earlier one, refused in words from a newer one.
+    fn document(&mut self) -> Result<Upgraded, FileRefusal> {
+        let kind = self.kind;
+        let text = self.entry(DOCUMENT)?.ok_or(broken(kind, DOCUMENT))?;
+        let upgraded = upgrade(&text, self.schema).map_err(|refusal| match refusal {
+            UpgradeRefusal::Document { error } => FileRefusal::Document { error },
+            UpgradeRefusal::NotText { .. } => broken(kind, DOCUMENT),
+            other @ (UpgradeRefusal::Newer { .. }
+            | UpgradeRefusal::Older { .. }
+            | UpgradeRefusal::Unreadable { .. }
+            | UpgradeRefusal::Broken { .. }
+            | UpgradeRefusal::Mesh { .. }) => FileRefusal::Schema { refusal: other },
+        })?;
+        Ok(Upgraded { document: upgraded.file, note: upgraded.note, kept: upgraded.kept })
+    }
+
+    /// The picture of the bundle, under the name its schema gave it.
+    fn thumbnail(&mut self) -> Result<Option<PngBytes>, FileRefusal> {
+        let name = if self.schema == SCHEMA { THUMBNAIL } else { OLD_THUMBNAIL };
+        Ok(self.entry(name)?.map(|bytes| PngBytes { bytes }))
+    }
+
+    fn entry(&mut self, name: &str) -> Result<Option<Vec<u8>>, FileRefusal> {
+        let format = format_of(self.kind);
+        entry(&mut self.zip, name, self.most).map_err(|refusal| {
+            if let FileRefusal::Broken { at, .. } = refusal { FileRefusal::Broken { format, at } } else { refusal }
+        })
+    }
+
+    /// The sections add-ons keep, byte for byte. An entry of the folder whose name is no code is no section of this
+    /// program and is left in the zip unread.
+    fn sections(&mut self) -> Result<BTreeMap<Code, Arc<[u8]>>, FileRefusal> {
+        let names: Vec<String> = self
+            .zip
+            .file_names()
+            .filter(|n| n.starts_with(SECTIONS_FOLDER) && n.ends_with(SECTION_EXTENSION))
+            .map(str::to_owned)
+            .collect();
+        let mut sections = BTreeMap::new();
+        for name in names {
+            let code = name.strip_prefix(SECTIONS_FOLDER).and_then(|n| n.strip_suffix(SECTION_EXTENSION));
+            let Some(code) = code.and_then(|c| Code::new(c).ok()) else { continue };
+            let bytes = self.entry(&name)?.ok_or(broken(self.kind, &name))?;
+            sections.insert(code, Arc::from(bytes));
+        }
+        Ok(sections)
+    }
+
+    fn manifest(&mut self) -> Result<Option<PartManifest>, FileRefusal> {
+        let Some(bytes) = self.entry(PART)? else { return Ok(None) };
+        ron::de::from_bytes(&bytes).map(Some).map_err(|_| broken(self.kind, PART))
+    }
+
+    fn names(&mut self) -> Result<Option<NameTable>, FileRefusal> {
+        let Some(bytes) = self.entry(NAMES)? else { return Ok(None) };
+        ron::de::from_bytes(&bytes).map(Some).map_err(|_| broken(self.kind, NAMES))
+    }
+
+    /// The cache, or none where it is missing or does not read: it is derived, and a rebuild makes it again. A bundle
+    /// of an earlier schema has none this build reads: its meshes and shapes were derived by another rebuild.
+    fn cache(&mut self) -> Option<BundleCache> {
+        if self.schema != SCHEMA {
+            return None;
+        }
+        let derived = CacheBytes { bytes: self.entry(DERIVED).ok()?? };
+        let names: Vec<String> = self
+            .zip
+            .file_names()
+            .filter(|n| n.starts_with(BREP_FOLDER) && n.ends_with(BREP_EXTENSION))
+            .map(str::to_owned)
+            .collect();
+        let mut blobs = Vec::with_capacity(names.len());
+        for name in names {
+            let bits = name.strip_prefix(BREP_FOLDER)?.strip_suffix(BREP_EXTENSION)?.parse::<u64>().ok()?;
+            let bytes = self.entry(&name).ok()??;
+            blobs.push(BodyBlob { body: BodyKey::from_bits(bits), shape: ShapeBytes::new(bytes) });
+        }
+        blobs.sort_by_key(|b| b.body);
+        Some(BundleCache { derived, blobs: BodyBlobs { blobs } })
+    }
+}
+
+impl Package<'_> {
+    /// The meshes and faces a bundle of schema 2 kept of its bodies, unread: a body whose two files are not both there,
+    /// or do not unpack, is left to the rebuild.
+    fn kept(&mut self, names: KeptNames) -> KeptGeometry {
+        let ids: Vec<u64> = names.ids().collect();
+        let mut bodies = Vec::with_capacity(ids.len());
+        for id in ids {
+            let mesh = self.entry(&format!("{OLD_MESHES}{id}{OLD_KEPT_EXTENSION}")).ok().flatten();
+            let faces = self.entry(&format!("{OLD_FACES}{id}{OLD_KEPT_EXTENSION}")).ok().flatten();
+            if let (Some(mesh), Some(faces)) = (mesh, faces) {
+                let released = self.entry(&format!("{OLD_BREP}{id}{OLD_BREP_EXTENSION}")).ok().flatten();
+                bodies.push(KeptBytes { id, mesh, faces, released });
+            }
+        }
+        KeptGeometry { names, bodies }
+    }
+}
+
+/// The folder of the meshes a bundle of schema 2 kept of its bodies.
+const OLD_MESHES: &str = "meshes/";
+/// The folder of the faces of those meshes.
+const OLD_FACES: &str = "faces/";
+/// The extension of both.
+const OLD_KEPT_EXTENSION: &str = ".ron";
+/// The folder of the exact shapes the released kernel wrote of the bodies.
+const OLD_BREP: &str = "brep/";
+/// Their extension.
+const OLD_BREP_EXTENSION: &str = ".brep";
+
+/// The bundle of a file's bytes: the document with the bytes of its embedded originals put back, the cache where it
+/// reads, the manifest, the picture. The document is not checked here: [`crate::open_bundle_with`] checks and builds
+/// it.
+///
+/// # Errors
+///
+/// [`FileRefusal::NotThisFormat`] for bytes that are no bundle; [`FileRefusal::Document`] for a document text the
+/// schema does not read; [`FileRefusal::Broken`] naming a missing embedded original or a manifest that does not
+/// read; [`FileRefusal::TooMany`] for an entry that unpacks past [`ReadLimits::entry`].
+pub fn read_bundle(bytes: &[u8], limits: &ReadLimits) -> Result<Bundle, FileRefusal> {
+    let mut package = Package::open(bytes, limits)?;
+    let kind = package.kind;
+    let Upgraded { mut document, note, kept } = package.document()?;
+    for (id, source) in &mut document.sources {
+        let name = source_entry(id.raw(), &source.extension);
+        let bytes = package.entry(&name)?.ok_or(broken(kind, &name))?;
+        source.bytes = Arc::from(bytes);
+        for (place, side) in source.side.iter_mut().enumerate() {
+            let name = side_entry(id.raw(), place);
+            side.bytes = Arc::from(package.entry(&name)?.ok_or(broken(kind, &name))?);
+        }
+    }
+    document.sections = package.sections()?;
+    let part = package.manifest()?;
+    let thumbnail = package.thumbnail()?;
+    let cache = package.cache();
+    let kept = kept.map(|names| package.kept(names));
+    let names = package.names()?;
+    Ok(Bundle { kind, document, cache, part, thumbnail, upgraded: note, kept, names })
+}
+
+/// The manifest of a library part alone, without the document: what the library lists lazily.
+///
+/// # Errors
+///
+/// As [`read_bundle`]; [`FileRefusal::Broken`] at `part.ron` for a bundle without a manifest.
+pub fn read_part_manifest(bytes: &[u8], limits: &ReadLimits) -> Result<PartManifest, FileRefusal> {
+    let mut package = Package::open(bytes, limits)?;
+    let kind = package.kind;
+    package.manifest()?.ok_or(broken(kind, PART))
+}
+
+/// The picture of a bundle alone, without the document; `None` where it has none.
+///
+/// # Errors
+///
+/// As [`read_bundle`] for bytes that are no bundle.
+pub fn read_thumbnail(bytes: &[u8], limits: &ReadLimits) -> Result<Option<PngBytes>, FileRefusal> {
+    let mut package = Package::open(bytes, limits)?;
+    package.thumbnail()
+}
+
+/// The document of a previous file in the current schema, for the weight of what it holds; `None` where it does not
+/// read.
+pub(crate) fn previous_document(bytes: &[u8]) -> Option<DocumentFile> {
+    let mut package = Package::open(bytes, &ReadLimits::STANDARD).ok()?;
+    package.document().ok().map(|upgraded| upgraded.document)
+}
+
+/// The document of a bundle in the current schema and what bringing it there did.
+struct Upgraded {
+    document: DocumentFile,
+    note: Option<UpgradeNote>,
+    kept: Option<KeptNames>,
+}
+
+/// The schema of a library part written by the released program: it wrote no head and no `meta.ron`.
+const OLD_PART_SCHEMA: u32 = 2;
