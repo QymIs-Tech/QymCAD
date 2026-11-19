@@ -1,0 +1,498 @@
+//! THE SCENE: what is shown, as one value every reader takes (the renderers, the pick, the fit of the view, the
+//! framing of a selection, the thumbnail, the checks). Made by [`scene_of`] alone, from the one visibility rule
+//! ([`crate::shown`]) and the one door of world placements ([`world_by`] over the solved assembly); nothing here
+//! composes a placement or finds an owner by a parent.
+//!
+//! Reported behaviour: the copies of a component pattern stood at the origin of the assembly because their owner was
+//! taken from a parent field, and the outline of a sketch on a moved part stood where the part had been. Bodies (the
+//! copies of a pattern are bodies the rebuild made for them), sketches and datums are placed here by the same door.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use qymcad_doc::{AnyId, BasePlane, BodyRef, ComponentRec, Id, ItemRef, NameId, SketchRec, world_by};
+use qymcad_kernel_port::SurfaceKind;
+use qymcad_math::{Frame3, Length, Placement, Span3, tol};
+use qymcad_mesh::Built;
+use qymcad_rebuild::{DatumPlace, Sheetness};
+use qymcad_scheme::Role;
+
+use crate::block::{BlockSource, BlockTriangle, BodyBlock};
+use crate::bvh::{Bvh, span_of};
+use crate::datum::{DATUM_PLANE_HALF, DatumShape, DrawnSquare, SceneBasePlane, plane_half, shape_of};
+use crate::free::{SceneFreeContour, free_contours_of};
+use crate::look::{BodyOf, FaceColours, FileColours, asked, clash_tint, covers_body, face_colours, lifted, look_of};
+use crate::shown::Rules;
+use crate::sketch::{SceneSketch, SketchPointRole, sketches_of};
+use crate::vertex::SceneVertex;
+use crate::{
+    Answer, EdgeKey, Editing, Look, Paint, Pass, SceneCache, SceneEdge, SceneInput, SceneKey, SceneStats, SectionPlane,
+    Shown, Standing,
+};
+
+/// What is shown.
+#[derive(Debug)]
+pub struct Scene {
+    pub(crate) key: SceneKey,
+    pub(crate) items: Vec<SceneItem>,
+    pub(crate) sketches: Vec<SceneSketch>,
+    pub(crate) free_contours: Vec<SceneFreeContour>,
+    pub(crate) datums: Vec<SceneDatum>,
+    pub(crate) base_planes: Vec<SceneBasePlane>,
+    pub(crate) section: Option<SectionPlane>,
+    pub(crate) cap: Look,
+    pub(crate) tree: Bvh,
+    /// The plane of the sketch open, in the world: only the edges lying on it are drawn while it is open.
+    pub(crate) sheet: Option<Frame3>,
+}
+
+/// One item with a mesh: a body. The copy of a component pattern is a body of its own, which the rebuild makes of the
+/// body of the part it repeats, owned by the copy and placed where the copy stands.
+#[derive(Clone, Debug)]
+pub struct SceneItem {
+    item: ItemRef,
+    body: BodyRef,
+    owner: Id<ComponentRec>,
+    above: Vec<Id<ComponentRec>>,
+    world: Placement,
+    standing: Standing,
+    look: Look,
+    sheet: Sheetness,
+    built: Arc<Built<NameId>>,
+    surfaces: Arc<BTreeMap<NameId, SurfaceKind>>,
+    colours: Arc<FaceColours>,
+    block: Arc<BodyBlock>,
+}
+
+impl SceneItem {
+    /// The item: [`ItemRef::Body`] of the body shown, a copy of a pattern among them.
+    #[must_use]
+    pub fn item(&self) -> ItemRef {
+        self.item
+    }
+
+    /// The body whose mesh is drawn.
+    #[must_use]
+    pub fn body(&self) -> BodyRef {
+        self.body
+    }
+
+    /// The part it stands in: the body's part, the copy for a copy of a pattern.
+    #[must_use]
+    pub fn owner(&self) -> Id<ComponentRec> {
+        self.owner
+    }
+
+    /// Where it stands in the world, as the document's one door of world placements gives it.
+    #[must_use]
+    pub fn world(&self) -> Placement {
+        self.world
+    }
+
+    /// How it stands in the context.
+    #[must_use]
+    pub fn standing(&self) -> Standing {
+        self.standing
+    }
+
+    /// How it looks.
+    #[must_use]
+    pub fn look(&self) -> Look {
+        self.look
+    }
+
+    /// A solid, a sheet or a bare mesh.
+    #[must_use]
+    pub fn sheet(&self) -> Sheetness {
+        self.sheet
+    }
+
+    /// The body's mesh, faces and edges in its own frame.
+    #[must_use]
+    pub fn built(&self) -> &Arc<Built<NameId>> {
+        &self.built
+    }
+
+    /// The colours a file gave its faces or triangles.
+    #[must_use]
+    pub fn colours(&self) -> &FaceColours {
+        &self.colours
+    }
+
+    /// The kind of surface of the face `face`, as the kernel read it: a tool that takes the axis of a face is offered
+    /// one only on a round face. `None` for a face the kernel was not asked about (a body of a bare mesh).
+    #[must_use]
+    pub fn surface(&self, face: NameId) -> Option<SurfaceKind> {
+        self.surfaces.get(&face).copied()
+    }
+
+    /// Its vertices in the world, as the section leaves them, each under the name the kernel gives it.
+    #[must_use]
+    pub fn vertices(&self) -> &[SceneVertex] {
+        &self.block.vertices
+    }
+
+    /// Its triangles in the world, as the section leaves them: what is drawn and what is picked.
+    #[must_use]
+    pub fn triangles(&self) -> &[BlockTriangle] {
+        &self.block.triangles
+    }
+
+    /// Its edges in the world, cut by the section.
+    #[must_use]
+    pub fn edges(&self) -> &[SceneEdge] {
+        &self.block.edges
+    }
+
+    /// The world box of what the section leaves of it.
+    #[must_use]
+    pub fn bounds(&self) -> Option<Span3> {
+        self.block.kept
+    }
+
+    /// The world box of the whole of it, the section aside.
+    #[must_use]
+    pub fn full_bounds(&self) -> Option<Span3> {
+        self.block.whole
+    }
+
+    /// The block.
+    pub(crate) fn block(&self) -> &BodyBlock {
+        &self.block
+    }
+
+    /// The shared block, for the graphics blocks to key on.
+    pub(crate) fn shared_block(&self) -> &Arc<BodyBlock> {
+        &self.block
+    }
+
+    /// Whether a looked-at or selected item names this one: itself, its body, its node, or a component it stands in.
+    #[must_use]
+    pub fn named_by(&self, item: ItemRef) -> bool {
+        covers_body(item, BodyOf { item: self.item, body: self.body, above: &self.above })
+    }
+}
+
+/// One datum shown.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SceneDatum {
+    /// The datum.
+    pub item: ItemRef,
+    /// The component it belongs to.
+    pub owner: Id<ComponentRec>,
+    /// Where it stands in the world.
+    pub place: DatumPlace,
+    /// What it is drawn as, at the one size every plane and axis of the scene is drawn at.
+    pub shape: DatumShape,
+    /// How it looks.
+    pub look: Look,
+}
+
+impl Scene {
+    /// The key it was made under.
+    #[must_use]
+    pub fn key(&self) -> SceneKey {
+        self.key
+    }
+
+    /// The items with a mesh, in a stable order: bodies by their key.
+    #[must_use]
+    pub fn items(&self) -> &[SceneItem] {
+        &self.items
+    }
+
+    /// The item `item`, when it is shown.
+    #[must_use]
+    pub fn item(&self, item: ItemRef) -> Option<&SceneItem> {
+        self.items.iter().find(|i| i.item == item)
+    }
+
+    /// The sketches shown.
+    #[must_use]
+    pub fn sketches(&self) -> &[SceneSketch] {
+        &self.sketches
+    }
+
+    /// The sketch `sketch`, when it is shown: its plane in the world, where an overlay given on its sheet is laid. The
+    /// sketch open for editing is always shown, even with its eye shut or the outlines switched off.
+    #[must_use]
+    pub fn sketch(&self, sketch: Id<SketchRec>) -> Option<&SceneSketch> {
+        self.sketches.iter().find(|s| s.sketch == sketch)
+    }
+
+    /// The free contours shown, on the XY plane of the world.
+    #[must_use]
+    pub fn free_contours(&self) -> &[SceneFreeContour] {
+        &self.free_contours
+    }
+
+    /// The datums shown.
+    #[must_use]
+    pub fn datums(&self) -> &[SceneDatum] {
+        &self.datums
+    }
+
+    /// The three base planes of the component worked in, where it stands in the world.
+    #[must_use]
+    pub fn base_planes(&self) -> &[SceneBasePlane] {
+        &self.base_planes
+    }
+
+    /// The section the scene is cut by.
+    #[must_use]
+    pub fn section(&self) -> Option<SectionPlane> {
+        self.section
+    }
+
+    /// How the caps of the section look.
+    #[must_use]
+    pub fn cap_look(&self) -> Look {
+        self.cap
+    }
+
+    /// Every edge of every item, in the order of the items.
+    pub fn edges(&self) -> impl Iterator<Item = &SceneEdge> {
+        self.items.iter().flat_map(|i| i.edges().iter())
+    }
+
+    /// The edge `key`, when shown: looked for among the edges of its own item, not of every item, as the lights of a
+    /// tool ask it for every edge it holds at every frame.
+    #[must_use]
+    pub fn edge(&self, key: EdgeKey) -> Option<&SceneEdge> {
+        self.item(key.item)?.edges().iter().find(|e| e.key() == key)
+    }
+}
+
+/// THE SCENE of `input`: the last one when every input is the same, otherwise made again, every block of an item
+/// whose body, place and section are the same taken from `cache`.
+#[must_use]
+pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene> {
+    let key = SceneKey::of(input);
+    if let Some(last) = cache.last.as_ref().filter(|last| last.key == key) {
+        let last = Arc::clone(last);
+        cache.stats = SceneStats { answer: Answer::Cached, built: 0, reused: 0 };
+        return last;
+    }
+    cache.stats = SceneStats { answer: Answer::Made, built: 0, reused: 0 };
+    let rules = Rules::of(input);
+    let mut items: Vec<SceneItem> = Vec::new();
+    let candidates: Vec<ItemRef> =
+        input.derived.bodies().keys().map(|key| ItemRef::Body(BodyRef::from(*key))).collect();
+    for item in candidates {
+        let Shown::Yes(standing) = rules.item(item) else { continue };
+        if let Some(made) = scene_item(&rules, item, standing, cache) {
+            items.push(made);
+        }
+    }
+    let live: BTreeSet<ItemRef> = items.iter().map(SceneItem::item).collect();
+    cache.keep_only(&live);
+    let boxes: Vec<Span3> = items.iter().filter_map(SceneItem::bounds).collect();
+    let tree = Bvh::build(&boxes);
+    let whole: Vec<Span3> = items.iter().filter_map(SceneItem::full_bounds).collect();
+    let half = plane_half(whole.into_iter().reduce(Span3::union));
+    let sketches = sketches_of(&rules);
+    let free_contours = free_contours_of(&rules);
+    let datums = datums_of(&rules);
+    // The base planes stand at rest only in an empty view, where they are what a first sketch is laid on; beside a
+    // body they hide it behind three squares and the faces of the body take a sketch instead - unless the tool in hand
+    // takes a plane, when they stand beside the body to be clicked clear of it. A sketch open is drawn on its own
+    // sheet, where the square of its plane is no drawing: the sheet shows its axes and its grid instead.
+    let open_sketch = matches!(input.editing, Editing::Sketch(_));
+    let asked = input.show.base_planes == crate::BasePlaneRule::Asked;
+    let base_planes =
+        if (items.is_empty() || asked) && !open_sketch { base_planes_of(&rules, half) } else { Vec::new() };
+    let cap = Look { tint: input.palette.colour(Role::CutLine), paint: Paint::Plain, pass: Pass::Solid };
+    let sheet = match input.editing {
+        Editing::Sketch(open) => sketches.iter().find(|shown| shown.sketch == open).map(|shown| shown.frame),
+        Editing::Nothing | Editing::Feature(_) => None,
+    };
+    let scene = Arc::new(Scene {
+        key,
+        items,
+        sketches,
+        free_contours,
+        datums,
+        base_planes,
+        section: input.section,
+        cap,
+        tree,
+        sheet,
+    });
+    cache.last = Some(Arc::clone(&scene));
+    scene
+}
+
+/// THE SCENE OF ONE COMPONENT of `scene`: the bodies of `component` and of everything inside it, as they stand in the
+/// world and as `scene` cut them, with no sketch, datum or base plane: what the picture of a part saved into the
+/// library shows, as the released thumbnail drew the body in its own frame (made from a scene with no section).
+#[must_use]
+pub fn part_scene(scene: &Scene, component: Id<ComponentRec>) -> Scene {
+    let items: Vec<SceneItem> =
+        scene.items.iter().filter(|item| item.owner == component || item.above.contains(&component)).cloned().collect();
+    let boxes: Vec<Span3> = items.iter().filter_map(SceneItem::bounds).collect();
+    let tree = Bvh::build(&boxes);
+    Scene {
+        key: scene.key,
+        items,
+        sketches: Vec::new(),
+        free_contours: Vec::new(),
+        datums: Vec::new(),
+        base_planes: Vec::new(),
+        section: None,
+        cap: scene.cap,
+        tree,
+        sheet: None,
+    }
+}
+
+/// One item with a mesh, its block taken from the cache or built; `None` when it has no world placement or the
+/// section leaves nothing of it.
+fn scene_item(rules: &Rules<'_>, item: ItemRef, standing: Standing, cache: &mut SceneCache) -> Option<SceneItem> {
+    let input = rules.input;
+    let drawn = rules.drawn_mesh(item)?;
+    let owner = drawn.derived.owner;
+    let block = cache.block(&BlockSource {
+        item,
+        built: &drawn.derived.built,
+        lines: &drawn.derived.lines,
+        vertices: &drawn.derived.vertices,
+        world: drawn.world,
+        section: input.section,
+    });
+    // A body the section leaves nothing of is cut away: the rule of `shown`, read off the block.
+    block.kept?;
+    let above = rules.view.components().ancestry(owner);
+    let colours = rules.view.colours();
+    let source_part = drawn.derived.owner;
+    let tint =
+        colours.parts.get(&owner).copied().unwrap_or_else(|| colours.of_part(source_part, rules.view.components()));
+    let body = BodyRef::from(drawn.body);
+    let wanted = asked(input.tool_looks, &|asked| covers_body(asked, BodyOf { item, body, above: &above }));
+    let clash = clash_tint(standing, &wanted, input.palette);
+    let look = look_of(clash.unwrap_or_else(|| lifted(tint, input.palette)), standing, &wanted);
+    let given = FileColours { faces: &drawn.derived.face_colours, triangles: colours.triangles.get(&source_part) };
+    let faces = match clash {
+        Some(_) => FaceColours::default(),
+        None => face_colours(&drawn.derived.built, &given, input.palette),
+    };
+    Some(SceneItem {
+        item,
+        body,
+        owner,
+        above,
+        world: drawn.world,
+        standing,
+        look,
+        sheet: drawn.derived.sheet,
+        built: Arc::clone(&drawn.derived.built),
+        surfaces: Arc::clone(&drawn.derived.surfaces),
+        colours: Arc::new(faces),
+        block,
+    })
+}
+
+/// The datums shown, each placed in the world, every plane drawn as a square of [`DATUM_PLANE_HALF`].
+fn datums_of(rules: &Rules<'_>) -> Vec<SceneDatum> {
+    let input = rules.input;
+    let view = rules.view;
+    let mut out = Vec::new();
+    for (id, place) in input.derived.datums() {
+        let item = ItemRef::Record(*id);
+        let Shown::Yes(standing) = rules.item(item) else { continue };
+        let Ok(world) = world_by(&view, item, input.derived.assembly()) else { continue };
+        let Some(owner) = rules.holder(*id).and_then(|n| view.node(n)).map(|n| n.part) else { continue };
+        let role = match place {
+            DatumPlace::Plane(_) => Role::PlaneFace,
+            DatumPlace::Axis(_) => Role::DatumAxis,
+            DatumPlace::Point(_) => Role::DatumPoint,
+        };
+        let wanted = asked(input.tool_looks, &|asked| asked == item);
+        let look = look_of(input.palette.colour(role), standing, &wanted);
+        let place = placed_datum(*place, world);
+        out.push(SceneDatum { item, owner, place, shape: shape_of(place, DATUM_PLANE_HALF), look });
+    }
+    out
+}
+
+/// The three base planes of the component worked in, where it stands in the world, each drawn as a square of half
+/// side `half`; none when the component has no world placement.
+fn base_planes_of(rules: &Rules<'_>, half: Length) -> Vec<SceneBasePlane> {
+    let input = rules.input;
+    let owner = rules.context;
+    let Ok(world) = qymcad_doc::component_world(&rules.view, owner, input.derived.assembly()) else {
+        return Vec::new();
+    };
+    let look = look_of(input.palette.colour(Role::PlaneFace), Standing::Own, &asked(&[], &|_| false));
+    BasePlane::ALL
+        .into_iter()
+        .map(|plane| SceneBasePlane {
+            plane,
+            owner,
+            square: DrawnSquare { frame: plane.frame().moved(world), half },
+            look,
+        })
+        .collect()
+}
+
+/// A datum's place, from the frame of its part into the world.
+fn placed_datum(place: DatumPlace, world: Placement) -> DatumPlace {
+    match place {
+        DatumPlace::Plane(frame) => DatumPlace::Plane(frame.moved(world)),
+        DatumPlace::Axis(axis) => DatumPlace::Axis(axis.moved(world)),
+        DatumPlace::Point(point) => DatumPlace::Point(world.point(point)),
+    }
+}
+
+/// Which items a box is asked of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BoundsOf<'a> {
+    /// Everything shown but the datums: what the fit of the view frames.
+    All,
+    /// What these name (an item, its body or node, a component and everything in it, a sketch, a datum): what
+    /// framing a selection frames.
+    Selected(&'a [ItemRef]),
+}
+
+/// THE BOX OF WHAT IS SHOWN, or of the shown part of a selection; `None` when it holds nothing.
+#[must_use]
+pub fn scene_bounds(scene: &Scene, which: BoundsOf<'_>) -> Option<Span3> {
+    let named = |item: ItemRef| match which {
+        BoundsOf::All => true,
+        BoundsOf::Selected(refs) => refs.contains(&item),
+    };
+    let wanted_item = |i: &SceneItem| match which {
+        BoundsOf::All => true,
+        BoundsOf::Selected(refs) => refs.iter().any(|r| i.named_by(*r)),
+    };
+    let mut all: Option<Span3> = None;
+    let mut grow = |span: Option<Span3>| {
+        all = match (all, span) {
+            (Some(a), Some(b)) => Some(a.union(b)),
+            (Some(a), None) | (None, Some(a)) => Some(a),
+            (None, None) => None,
+        };
+    };
+    for item in scene.items.iter().filter(|i| wanted_item(i)) {
+        grow(item.bounds());
+    }
+    for sketch in scene.sketches.iter().filter(|s| named(ItemRef::Record(AnyId::Sketch(s.sketch)))) {
+        let curves = sketch.curves.iter().flat_map(|c| c.curve.polyline(tol::SAG_MAX));
+        let texts = sketch.texts.iter().flat_map(|t| [t.bounds.min, t.bounds.max]);
+        // The origin stands at the plane's foot whatever is drawn; framing a sketch frames what was drawn.
+        let points = sketch.points.iter().filter(|p| p.role == SketchPointRole::Drawn).map(|p| p.at);
+        grow(span_of(curves.chain(texts).chain(points).map(|p| sketch.lift(p))));
+    }
+    // A datum frames only when it is what is selected: the origin of a part and its planes stand at a point whatever is
+    // built, and an empty part framed on them opened the view at a point blown up to fill it (0.55 of the view's side
+    // per millimetre); the whole model is framed on its bodies and drawn sketches, as the released program framed it.
+    let datums_frame = matches!(which, BoundsOf::Selected(_));
+    for datum in scene.datums.iter().filter(|d| datums_frame && named(d.item)) {
+        let at = match datum.place {
+            DatumPlace::Plane(frame) => frame.origin,
+            DatumPlace::Axis(axis) => axis.origin,
+            DatumPlace::Point(point) => point,
+        };
+        grow(Some(Span3 { min: at, max: at }));
+    }
+    all
+}

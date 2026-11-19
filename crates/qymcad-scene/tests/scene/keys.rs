@@ -1,0 +1,179 @@
+//! The key of the scene moves exactly with what is drawn: the same inputs give the last scene back, a change of the
+//! model, of what is edited, of the selection, of the section or of the scheme makes it again; a part moved without
+//! turning has its block shifted, a part turned has it made again, and the noise of a solve is no turn.
+
+use std::sync::Arc;
+
+use qymcad_doc::{AnyId, ItemRef};
+use qymcad_math::{Angle, Placement, Plane, Point3, Rotation3, Unit3, Vec3};
+use qymcad_ops::ContextPath;
+use qymcad_scene::{
+    Answer, BlockAsk, BlockCache, BlockStats, BufferLimits, Editing, ItemLook, LookAsk, SceneCache, SectionPlane,
+    gpu_blocks,
+};
+use qymcad_settings::FaceShading;
+
+use crate::kit::{Bench, Kind, Rect, ViewAsk};
+
+/// The block of the checks: 20 x 20 x 10 mm.
+const BLOCK: Vec3 = Vec3 { x: 20.0, y: 20.0, z: 10.0 };
+
+/// The card's limit of a buffer: 256 MB.
+const CARD: BufferLimits = BufferLimits { max_buffer_bytes: 268_435_456 };
+
+/// One state of the view after the one before it.
+struct Step {
+    name: &'static str,
+    ask: ViewAsk,
+}
+
+/// The part ticked off and on, and a change of the model (a second block), make it again too.
+#[test]
+fn the_scene_is_made_again_exactly_when_an_input_changes() {
+    let mut bench = Bench::new("keys-inputs");
+    let block = bench.block(BLOCK);
+    let sketch = bench.sketch();
+    bench.rect(sketch, Rect { centre: qymcad_math::Point2::ORIGIN, half: qymcad_math::Vec2 { x: 2.0, y: 2.0 } });
+    let section = SectionPlane { plane: Plane { origin: Point3::ORIGIN, normal: Unit3::X } };
+    let steps = vec![
+        Step { name: "the start", ask: ViewAsk::default() },
+        Step { name: "a sketch opened", ask: ViewAsk { editing: Editing::Sketch(sketch), ..ViewAsk::default() } },
+        Step { name: "the sketch closed", ask: ViewAsk::default() },
+        Step {
+            name: "the block's node reopened",
+            ask: ViewAsk { editing: Editing::Feature(block), ..ViewAsk::default() },
+        },
+        Step { name: "the node closed", ask: ViewAsk::default() },
+        Step {
+            name: "the block selected",
+            ask: ViewAsk {
+                looks: vec![ItemLook { item: Bench::item(block), ask: LookAsk::Hot }],
+                ..ViewAsk::default()
+            },
+        },
+        Step {
+            name: "the sketch selected in the tree",
+            ask: ViewAsk {
+                looks: vec![ItemLook { item: ItemRef::Record(AnyId::Sketch(sketch)), ask: LookAsk::Hot }],
+                ..ViewAsk::default()
+            },
+        },
+        Step { name: "a section", ask: ViewAsk { section: Some(section), ..ViewAsk::default() } },
+        Step { name: "the light scheme", ask: ViewAsk { palette: qymcad_scheme::light(), ..ViewAsk::default() } },
+        Step { name: "back to the start", ask: ViewAsk::default() },
+    ];
+    let mut cache = SceneCache::default();
+    let mut failures = Vec::new();
+    let mut last = None;
+    for step in &steps {
+        let made = bench.scene(&step.ask, &mut cache);
+        if cache.stats().answer != Answer::Made {
+            failures.push(format!("{}: the scene was not made again ({:?})", step.name, cache.stats().answer));
+        }
+        if last.as_ref().is_some_and(|l: &Arc<qymcad_scene::Scene>| l.key() == made.key()) {
+            failures.push(format!("{}: the key did not move", step.name));
+        }
+        let again = bench.scene(&step.ask, &mut cache);
+        if cache.stats().answer != Answer::Cached || !Arc::ptr_eq(&made, &again) {
+            failures.push(format!("{}: asked again, the scene was made anew", step.name));
+        }
+        last = Some(made);
+    }
+    // the tick of the part, seen from the root: the scene is made again hidden and again shown, never the last one
+    // given back (seen from inside the part, a part hidden still shows what is in it, as an assembly stepped into does)
+    let part = bench.part();
+    let from_root = ViewAsk { context: Some(ContextPath::root()), ..ViewAsk::default() };
+    let shown = bench.scene(&from_root, &mut cache);
+    bench.tick(part, qymcad_doc::Visibility::Hidden);
+    let hidden = bench.scene(&from_root, &mut cache);
+    if cache.stats().answer != Answer::Made || hidden.key() == shown.key() {
+        failures.push("the part ticked off: the last scene was given back".to_owned());
+    }
+    // the key moves with every step, so what the scene holds is read too: the block gone hidden, back shown
+    if hidden.item(Bench::item(block)).is_some() {
+        failures.push("the part ticked off: its block is still in the scene".to_owned());
+    }
+    bench.tick(part, qymcad_doc::Visibility::Shown);
+    let again = bench.scene(&from_root, &mut cache);
+    if again.item(Bench::item(block)).is_none() {
+        failures.push("the part ticked on again: its block is not in the scene".to_owned());
+    }
+    let before = bench.scene(&ViewAsk::default(), &mut cache);
+    let _second = bench.block(BLOCK);
+    let after = bench.scene(&ViewAsk::default(), &mut cache);
+    if cache.stats().answer != Answer::Made || after.key() == before.key() {
+        failures.push("a change of the model: the last scene was given back".to_owned());
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// One move of the second part and what the card's blocks must do.
+struct Move {
+    name: &'static str,
+    placement: Placement,
+    want: Made,
+}
+
+/// What the blocks of the moved part must be.
+#[derive(Clone, Copy, Debug)]
+enum Made {
+    /// Shifted, nothing made again.
+    Shifted,
+    /// Made again.
+    Rebuilt,
+}
+
+/// Where the second part stands: turned about Z through the origin, then shifted along X.
+#[derive(Clone, Copy, Debug)]
+struct Stand {
+    turn_deg: f64,
+    along_x: f64,
+}
+
+impl Stand {
+    /// The placement of the stand.
+    fn placement(self) -> Placement {
+        let rotation = Rotation3::about(Unit3::Z, Angle::degrees(self.turn_deg));
+        Placement { rotation, shift: Vec3 { x: self.along_x, y: 0.0, z: 0.0 } }
+    }
+}
+
+#[test]
+fn a_moved_part_shifts_its_block_and_a_turned_one_makes_it_again() {
+    let mut bench = Bench::new("keys-moved");
+    let root = bench.root();
+    let first = bench.component(Kind::Part, root, Placement::IDENTITY);
+    let second = bench.component(Kind::Part, root, Placement::shift(Vec3 { x: 40.0, y: 0.0, z: 0.0 }));
+    for part in [first, second] {
+        bench.enter_through(&[part]);
+        let _block = bench.block(BLOCK);
+    }
+    let at_root = ViewAsk { context: Some(ContextPath::root()), ..ViewAsk::default() };
+    let ask = BlockAsk { limits: CARD, shading: FaceShading::Smooth };
+    let mut scenes = SceneCache::default();
+    let mut cards = BlockCache::default();
+    let _start = gpu_blocks(&bench.scene(&at_root, &mut scenes), ask, &mut cards);
+    let stand = |turn_deg: f64| Stand { turn_deg, along_x: 50.0 }.placement();
+    let moves = [
+        Move {
+            name: "led 5 mm along X",
+            placement: Stand { turn_deg: 0.0, along_x: 45.0 }.placement(),
+            want: Made::Shifted,
+        },
+        Move { name: "turned by the noise of a solve", placement: stand(2.9e-8), want: Made::Shifted },
+        Move { name: "turned by 10 deg", placement: stand(10.0), want: Made::Rebuilt },
+    ];
+    let mut failures = Vec::new();
+    for step in &moves {
+        bench.place(second, step.placement);
+        let stats = gpu_blocks(&bench.scene(&at_root, &mut scenes), ask, &mut cards).stats;
+        let fits = match step.want {
+            Made::Shifted => stats == BlockStats { rebuilt: 0, shifted: 1, reused: 1 },
+            Made::Rebuilt => stats.rebuilt == 1 && stats.reused == 1,
+        };
+        if !fits {
+            failures.push(format!("{}: wanted {:?}, the blocks were {stats:?}", step.name, step.want));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

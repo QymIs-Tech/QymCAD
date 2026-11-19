@@ -1,0 +1,73 @@
+//! What is shown: the one scene every reader of the 3D view takes.
+//!
+//! - [`scene_of`]: THE ONLY PRODUCER of what is shown ([`part_scene`] cuts one component out of what it made). From
+//!   a [`SceneInput`] (a revision of the document, its derived data and the state of the view) it makes the
+//!   [`Scene`]: every body shown as a [`SceneItem`] with its world placement, its [`Look`] and its block (its
+//!   triangles, edges and vertices in the world, cut by the section, the triangles and edges each with a bounding
+//!   volume hierarchy built with it), the kind of surface of each face; the
+//!   copies of component patterns are bodies of their own the rebuild made, shown as any body; the sketches shown, on
+//!   their planes in the world, with their curves, points, closed contours and texts ([`SceneSketch`]); the datums
+//!   shown with the shape each is drawn as ([`SceneDatum`], [`DatumShape`]); the base planes of the component worked
+//!   in ([`SceneBasePlane`]). World placements come only from the document's door ([`qymcad_doc::world_by`] over the
+//!   solved assembly).
+//! - The one size of a drawn plane or axis ([`DrawnSquare`], [`DrawnPiece`]): the pick takes a plane where its square
+//!   is drawn and an axis along its piece, and the drawing lays the same ones.
+//! - [`SceneVertex`]: the vertices of a body under the names the kernel gives them, each a corner, a seam or a smooth
+//!   end ([`VertexKind`]).
+//! - [`clash_looks`]: the bodies of an assembly that go into each other, as the looks that paint them in the colour of
+//!   a clash.
+//! - [`shown`]: THE VISIBILITY RULE, `Shown::Yes(Standing)` or `Shown::No(HiddenBecause)`, for every kind of item. The
+//!   scene is made from it, so what is pickable is what is drawn: the body of a refused node is its last good body,
+//!   drawn and picked alike.
+//! - [`Scene::cast`], [`Scene::edges_near`]: the questions of the pick, one ray query each (under 2 ms on a document of
+//!   138 bodies; [`Visited`] counts the walk).
+//! - [`scene_bounds`]: the box of what is shown or of a selection, for the fit and the framing of the view.
+//! - [`section_caps`]: the caps of the section, from the meshes.
+//! - [`edge_budget`]: the edges a frame draws, every picked one first.
+//! - [`gpu_blocks`]: the scene as the graphics card takes it, as plain data: indexed vertices per item, the look table
+//!   beside them, the pieces laid within the card's limit of a buffer, and what was made again ([`BlockStats`]).
+//! - [`SceneCache`], [`BlockCache`]: owned by the viewport and passed by `&mut`; keyed by the revision of the
+//!   document, the revision of the derived data, the state of the view and the palette's fingerprint ([`SceneKey`]).
+//!
+//! Nothing here is drawn and nothing is picked: the renderers draw the scene, the pick reads it.
+
+mod block;
+mod bvh;
+mod cache;
+mod cast;
+mod datum;
+mod edges;
+mod free;
+mod gpu;
+mod input;
+mod look;
+mod scene;
+mod section;
+mod shown;
+mod sketch;
+mod vertex;
+
+pub use block::{BlockTriangle, Clipped};
+pub use cache::{Answer, SceneCache, SceneKey, SceneStats, ViewDigest};
+pub use cast::{Cast, ConeReach, EdgeNear, EdgeProbe, EdgesNear, RayStart, SceneRay, SurfaceHit, Visited};
+pub use datum::{AXIS_HALF, DatumShape, DrawnPiece, DrawnSquare, PlaneMet, SceneBasePlane};
+pub use edges::{DrawnEdge, EdgeClosure, EdgeDraw, EdgeKey, Emphasis, SceneEdge, SegmentBudget, edge_budget};
+pub use free::SceneFreeContour;
+pub use gpu::{
+    BlockAsk, BlockCache, BlockStats, BufferLimits, ChunkPlace, GeometryKey, GpuBlocks, GpuPiece, GpuPoint, GpuVertex,
+    INDEX_BYTES, PieceOf, VERTEX_BYTES, gpu_blocks,
+};
+pub use input::{
+    BasePlaneRule, DocCurves, Editing, HandShown, ItemLook, LookAsk, Neighbours, NoCurves, SceneInput, SectionPlane,
+    ShowRules, SketchBodies, SketchCurves, SketchOutlines, UsedSketches, clash_looks,
+};
+pub use look::{FaceColours, Fill, Look, LookRow, Paint, Pass};
+pub use scene::{BoundsOf, Scene, SceneDatum, SceneItem, part_scene, scene_bounds, scene_of};
+pub use section::{CapMesh, section_caps};
+pub use shown::{HiddenBecause, Shown, SketchTicks, Standing, shown};
+pub use sketch::{
+    AxisGuides, ContourEdge, PointStands, SceneContour, SceneCurve, ScenePoint, SceneSketch, SceneText, SketchPointRole,
+};
+pub use vertex::{SceneVertex, VertexKind};
+
+use qymcad_doc::ItemRef;

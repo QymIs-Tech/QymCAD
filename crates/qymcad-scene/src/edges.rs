@@ -1,0 +1,255 @@
+//! The edges of the bodies shown, as polylines in the world, and the budget of edge segments a frame draws. The one job
+//! owned here is "lay an edge of a body out as points" and "which edges a frame draws".
+
+use core::f64::consts::TAU;
+use std::collections::{BTreeMap, BTreeSet};
+
+use qymcad_doc::{ItemRef, NameId};
+use qymcad_kernel_port::{BodyVertex, EdgeEnds, EdgeLine, Junction};
+use qymcad_math::{Angle, Point3, Rotation3, tol};
+use qymcad_mesh::{EdgeShape, MeshEdge};
+use qymcad_value::{CellSide, grid_cell};
+
+use crate::Scene;
+use crate::block::BlockSource;
+
+/// An edge of an item of the scene: the item it is drawn on (a body, the body of a copy of a pattern among them) and the
+/// edge's topological name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct EdgeKey {
+    /// The item of the scene.
+    pub item: ItemRef,
+    /// The edge's name.
+    pub name: NameId,
+}
+
+/// Whether an edge closes on itself: read off the kernel's vertices, where a closed edge has both its ends at its seam
+/// ([`EdgeEnds::Both`]), never off the distance between its drawn ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum EdgeClosure {
+    /// It runs between two ends, each a corner.
+    Open,
+    /// It closes (a full circle): it has no corner, its seam is no vertex a person picks.
+    Closed,
+}
+
+/// One edge of an item, laid out in the world; cut by the section into the pieces it leaves, each its own
+/// [`SceneEdge`] under the same key.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SceneEdge {
+    pub(crate) key: EdgeKey,
+    pub(crate) points: Vec<Point3>,
+    pub(crate) closure: EdgeClosure,
+    pub(crate) junction: Junction,
+    pub(crate) shape: EdgeShape,
+}
+
+impl SceneEdge {
+    /// The edge's key.
+    #[must_use]
+    pub fn key(&self) -> EdgeKey {
+        self.key
+    }
+
+    /// Its points, in order along it.
+    #[must_use]
+    pub fn points(&self) -> &[Point3] {
+        &self.points
+    }
+
+    /// Whether it closes.
+    #[must_use]
+    pub fn closure(&self) -> EdgeClosure {
+        self.closure
+    }
+
+    /// Whether it is a line, by the kind of its curve, not by how many points draw it: a straight edge is an axis a
+    /// pick takes too.
+    #[must_use]
+    pub fn is_straight(&self) -> bool {
+        self.shape == EdgeShape::Straight
+    }
+
+    /// How the faces beside it meet: a smooth junction is the tangent line of a blend, no corner of the body.
+    #[must_use]
+    pub fn junction(&self) -> Junction {
+        self.junction
+    }
+
+    /// Its segments.
+    #[must_use]
+    pub fn segments(&self) -> usize {
+        self.points.len().saturating_sub(1)
+    }
+}
+
+/// A full circle is laid with this many segments, an arc with its share of them (at least two): the chord then stands
+/// within 0.2% of the radius off the circle, `1 - cos(pi / 48)`.
+const SEGMENTS_PER_TURN: u32 = 48;
+
+/// The points of an edge of a body, in the body's own frame, where the kernel laid no curve for it: a circle the whole
+/// turn round when it closes (`closure`), an arc of one through its start, middle and end, any other edge through its
+/// start, middle and end (a straight one through its ends alone). A body the kernel built carries the curve of every
+/// edge ([`EdgeLine`]), which is drawn instead.
+pub(crate) fn edge_points(edge: &MeshEdge<NameId>, closure: EdgeClosure) -> Vec<Point3> {
+    match edge.shape {
+        EdgeShape::Circular(circle) => {
+            let from = edge.start - circle.centre;
+            let radius = from.length();
+            if radius <= tol::SAME_POINT.mm {
+                return vec![edge.start, edge.end];
+            }
+            let angle_to = |p: Point3| {
+                let towards = p - circle.centre;
+                let u = from * (1.0 / radius);
+                let v = circle.axis.get().cross(u);
+                towards.dot(v).atan2(towards.dot(u)).rem_euclid(TAU)
+            };
+            let sweep = match closure {
+                EdgeClosure::Closed => TAU,
+                EdgeClosure::Open => {
+                    let end = angle_to(edge.end);
+                    let middle = angle_to(edge.middle);
+                    if middle <= end { end } else { end - TAU }
+                }
+            };
+            let steps = (sweep.abs() / TAU * f64::from(SEGMENTS_PER_TURN)).ceil();
+            let count = grid_cell(steps, CellSide::UNIT)
+                .and_then(|n| u32::try_from(n).ok())
+                .unwrap_or(SEGMENTS_PER_TURN)
+                .clamp(2, SEGMENTS_PER_TURN);
+            (0..=count)
+                .map(|k| {
+                    let share = f64::from(k) / f64::from(count);
+                    let turn = Rotation3::about(circle.axis, Angle::radians(sweep * share));
+                    circle.centre + turn.apply(from)
+                })
+                .collect()
+        }
+        EdgeShape::Straight => vec![edge.start, edge.end],
+        EdgeShape::Other => {
+            let chord = edge.end - edge.start;
+            let off = edge.middle - edge.start;
+            let straight = match chord.unit() {
+                Some(dir) => (off - dir.get() * off.dot(dir.get())).length() <= tol::WELD.mm,
+                None => false,
+            };
+            if straight { vec![edge.start, edge.end] } else { vec![edge.start, edge.middle, edge.end] }
+        }
+    }
+}
+
+/// The edges that close on themselves: those a vertex of the kernel's listing holds both ends of.
+fn closed_edges(vertices: &[BodyVertex]) -> BTreeSet<NameId> {
+    vertices.iter().flat_map(|v| &v.edges).filter(|m| m.ends == EdgeEnds::Both).map(|m| m.edge).collect()
+}
+
+/// The edges of the body of `source` placed where it stands, cut by the section: each along the curve the kernel laid
+/// it as, or through its ends and middle where it laid none. A seam (one face on both sides) is no edge of the body
+/// and is not laid. An edge is closed where the kernel lists both its ends at one vertex, and stays closed only while
+/// the section leaves it whole.
+pub(crate) fn place_edges(source: &BlockSource<'_>) -> Vec<SceneEdge> {
+    let BlockSource { item, built, lines, vertices, world, section } = *source;
+    let drawn: BTreeMap<NameId, &EdgeLine> = lines.iter().map(|l| (l.name, l)).collect();
+    let closed = closed_edges(vertices);
+    let mut out = Vec::new();
+    for edge in built.edges() {
+        let line = drawn.get(&edge.name);
+        let junction = line.map_or(Junction::Sharp, |l| l.junction);
+        if junction == Junction::Seam {
+            continue;
+        }
+        let listed = if closed.contains(&edge.name) { EdgeClosure::Closed } else { EdgeClosure::Open };
+        let local = match line {
+            Some(l) if l.points.len() >= 2 => l.points.clone(),
+            Some(_) | None => edge_points(edge, listed),
+        };
+        let placed: Vec<Point3> = local.iter().map(|p| world.point(*p)).collect();
+        let pieces = crate::section::clip_polyline(section, &placed);
+        let whole = pieces.len() == 1 && pieces[0].len() == placed.len();
+        for points in pieces {
+            let closure = if whole { listed } else { EdgeClosure::Open };
+            out.push(SceneEdge {
+                key: EdgeKey { item, name: edge.name },
+                points,
+                closure,
+                junction,
+                shape: edge.shape,
+            });
+        }
+    }
+    out
+}
+
+/// How many edge segments a frame may draw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SegmentBudget {
+    /// The segments.
+    pub segments: u32,
+}
+
+impl SegmentBudget {
+    /// The budget of a frame. Reported behaviour: the window fell over on a chamfer of a body made from a mesh as it
+    /// is, every side of its triangles an edge: the frame's geometry grew to 402 601 368 bytes against the card's limit
+    /// of 268 435 456. Two hundred thousand segments stay far inside it.
+    pub const FRAME: SegmentBudget = SegmentBudget { segments: 200_000 };
+}
+
+/// How an edge is drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Emphasis {
+    /// Picked: drawn whatever the budget, in the colour of the selection.
+    Picked,
+    /// Not picked: drawn while the budget lasts.
+    Idle,
+}
+
+/// One edge a frame draws.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DrawnEdge<'s> {
+    /// The edge.
+    pub edge: &'s SceneEdge,
+    /// How it is drawn.
+    pub emphasis: Emphasis,
+}
+
+/// The edges a frame draws.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EdgeDraw<'s> {
+    /// The edges, every picked one first, then the others in the order of the scene.
+    pub edges: Vec<DrawnEdge<'s>>,
+    /// The segments drawn.
+    pub segments: u32,
+    /// The edges left out by the budget.
+    pub left_out: u32,
+}
+
+/// THE EDGE BUDGET: every picked edge, then the others in the order of the scene while the segments drawn stay within
+/// `budget`. A picked edge is always drawn, so what was taken is seen. While a sketch is open only the edges lying on
+/// its plane are drawn besides, as the released sketch drew only the outline of the face it lay on. Reported behaviour:
+/// in a sketch, edges and faces not on its plane were shown.
+#[must_use]
+pub fn edge_budget<'s>(scene: &'s Scene, picked: &[EdgeKey], budget: SegmentBudget) -> EdgeDraw<'s> {
+    let size = |e: &SceneEdge| qymcad_value::count32(e.segments());
+    let mut edges: Vec<DrawnEdge<'s>> = Vec::new();
+    let mut segments = 0_u32;
+    for edge in scene.edges().filter(|e| picked.contains(&e.key)) {
+        segments = segments.saturating_add(size(edge));
+        edges.push(DrawnEdge { edge, emphasis: Emphasis::Picked });
+    }
+    let mut left_out = 0_u32;
+    let mut full = false;
+    let on_sheet = |e: &SceneEdge| {
+        scene.sheet.is_none_or(|plane| e.points().iter().all(|p| plane.depth(*p).abs() <= tol::SKETCH_WELD.mm))
+    };
+    for edge in scene.edges().filter(|e| !picked.contains(&e.key) && on_sheet(e)) {
+        if full || segments.saturating_add(size(edge)) > budget.segments {
+            full = true;
+            left_out = left_out.saturating_add(1);
+            continue;
+        }
+        segments = segments.saturating_add(size(edge));
+        edges.push(DrawnEdge { edge, emphasis: Emphasis::Idle });
+    }
+    EdgeDraw { edges, segments, left_out }
+}

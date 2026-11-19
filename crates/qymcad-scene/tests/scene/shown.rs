@@ -1,0 +1,293 @@
+//! What is hidden hides what belongs to it, and the scene holds exactly what the rule shows: a part's tick and the tick
+//! of an assembly above it hide its sketches; a part whose last node failed is shown where a part is shown and only
+//! there; a neighbour is a ghost, and a selected ghost is painted as selected and still drawn see-through; a sketch is
+//! hidden by its own tick alone, the open sketch is shown whatever its tick, and the switch of the outlines leaves only
+//! the sketches in hand.
+
+use qymcad_doc::{
+    AnyId, BodyRef, Combine, ComponentRec, Extent, FeatureField, FeatureKind, FeatureValue, FilletFeature, Id, ItemRef,
+    Node, SketchRec, Target, TopoRef, Value, ValueInput, ValueKey, Visibility,
+};
+use qymcad_math::{Placement, Point2, Vec2, Vec3};
+use qymcad_ops::{ContextPath, FaceRef, OpRequest, SetValue, SketchSeat, ValueOp};
+use qymcad_rebuild::{BodyKey, NodeOutcome};
+use qymcad_scene::{
+    BlockAsk, BlockCache, BufferLimits, Editing, HandShown, HiddenBecause, ItemLook, LookAsk, Neighbours, Paint, Pass,
+    Scene, SceneCache, ShowRules, Shown, SketchOutlines, Standing, gpu_blocks,
+};
+use qymcad_settings::FaceShading;
+
+use crate::kit::{Bench, Kind, Rect, ViewAsk};
+
+/// The block of the checks: 20 x 20 x 10 mm.
+const BLOCK: Vec3 = Vec3 { x: 20.0, y: 20.0, z: 10.0 };
+
+/// A sketch as an item.
+fn sketch_item(sketch: Id<SketchRec>) -> ItemRef {
+    ItemRef::Record(AnyId::Sketch(sketch))
+}
+
+/// The items of `scene` that stand in `part`.
+fn of_part(scene: &Scene, part: Id<ComponentRec>) -> Vec<&qymcad_scene::SceneItem> {
+    scene.items().iter().filter(|i| i.owner() == part).collect()
+}
+
+/// An assembly in the root holding a part with one sketch (a rectangle) on XY.
+struct Nested {
+    bench: Bench,
+    sub: Id<ComponentRec>,
+    part: Id<ComponentRec>,
+    sketch: Id<SketchRec>,
+}
+
+/// The nested document of a check named `name`.
+fn nested(name: &str) -> Nested {
+    let mut bench = Bench::new(name);
+    let root = bench.root();
+    let sub = bench.component(Kind::Assembly, root, Placement::IDENTITY);
+    let part = bench.component(Kind::Part, sub, Placement::IDENTITY);
+    bench.enter_through(&[sub, part]);
+    let sketch = bench.sketch_on(SketchSeat::World(qymcad_doc::BasePlane::Xy));
+    bench.rect(sketch, Rect { centre: Point2::ORIGIN, half: Vec2 { x: 5.0, y: 5.0 } });
+    bench.in_root();
+    Nested { bench, sub, part, sketch }
+}
+
+#[test]
+fn a_hidden_part_or_assembly_above_it_hides_its_sketches() {
+    let Nested { mut bench, sub, part, sketch } = nested("shown-sketch-ticks");
+    let ask = ViewAsk { context: Some(ContextPath::root()), ..ViewAsk::default() };
+    let mut cache = SceneCache::default();
+    let mut failures = Vec::new();
+    if bench.shown(&ask, sketch_item(sketch)) != Shown::Yes(Standing::Own)
+        || bench.scene(&ask, &mut cache).sketch(sketch).is_none()
+    {
+        failures.push(format!("all ticked: the sketch stands {:?}", bench.shown(&ask, sketch_item(sketch))));
+    }
+    for hidden in [part, sub] {
+        bench.tick(hidden, Visibility::Hidden);
+        let rule = bench.shown(&ask, sketch_item(sketch));
+        if rule != Shown::No(HiddenBecause::ComponentHidden { component: hidden }) {
+            failures.push(format!("{hidden:?} ticked off: the sketch stands {rule:?}"));
+        }
+        if bench.scene(&ask, &mut cache).sketch(sketch).is_some() {
+            failures.push(format!("{hidden:?} ticked off: the sketch is still in the scene"));
+        }
+        bench.tick(hidden, Visibility::Shown);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Two parts in the root, 60 mm apart: the first holds a block with a pocket and a fillet on an edge of the pocket's
+/// floor, then the pocket cut through the block, which takes the edge away and leaves the fillet failed.
+struct Broken {
+    bench: Bench,
+    first: Id<ComponentRec>,
+    second: Id<ComponentRec>,
+    fillet: Id<Node>,
+}
+
+/// The face of the own body of `node` facing up and standing highest.
+fn top_face(bench: &Bench, node: Id<Node>) -> qymcad_doc::NameId {
+    let key = BodyKey::own(node);
+    bench
+        .body(node)
+        .built
+        .faces()
+        .iter()
+        .filter_map(|f| {
+            let seen = bench.derived().seen_place(key, f.name)?;
+            Some(TopSeen { name: f.name, z: seen.at.z, up: seen.way.is_some_and(|w| w.get().z > 0.999) })
+        })
+        .filter(|s| s.up)
+        .max_by(|a, b| a.z.total_cmp(&b.z))
+        .map(|s| s.name)
+        .expect("a face facing up")
+}
+
+/// A face seen: its name, its height and whether it faces up.
+struct TopSeen {
+    name: qymcad_doc::NameId,
+    z: f64,
+    up: bool,
+}
+
+/// The broken document of a check named `name`.
+fn broken(name: &str) -> Broken {
+    let mut bench = Bench::new(name);
+    let root = bench.root();
+    let first = bench.component(Kind::Part, root, Placement::IDENTITY);
+    let second = bench.component(Kind::Part, root, Placement::shift(Vec3 { x: 60.0, y: 0.0, z: 0.0 }));
+    bench.enter_through(&[second]);
+    let _other = bench.block(BLOCK);
+    bench.enter_through(&[first]);
+    let block = bench.block(BLOCK);
+    let top = top_face(&bench, block);
+    let face = FaceRef { body: BodyRef::from(BodyKey::own(block)), face: TopoRef::one(bench.pick(block, top)) };
+    let sketch = bench.sketch_on(SketchSeat::Face(face));
+    bench.rect(sketch, Rect { centre: Point2::ORIGIN, half: Vec2 { x: 3.0, y: 3.0 } });
+    let pocket = bench.prism(sketch, Extent::Length { value: Value::literal(-3.0) }, Combine::Cut(Target::PartBody));
+    let floor = bench.edges_at(pocket, BLOCK.z - 3.0).first().copied().expect("an edge of the pocket's floor");
+    let fillet = bench.feature(FeatureKind::Fillet(FilletFeature {
+        source: BodyRef::from(BodyKey::own(pocket)),
+        edges: TopoRef::picks(vec![bench.pick(pocket, floor)]),
+        radius: Value::literal(0.5),
+        at_vertices: Vec::new(),
+    }));
+    let depth = ValueKey::Feature(FeatureValue { node: pocket, field: FeatureField::Distance });
+    let set = SetValue { key: depth, input: ValueInput::Literal(-BLOCK.z) };
+    let _through = bench.outcome(&OpRequest::Value(ValueOp::SetValue(set)));
+    bench.in_root();
+    Broken { bench, first, second, fillet }
+}
+
+#[test]
+fn a_broken_part_is_shown_where_a_part_is_shown_and_only_there() {
+    let Broken { mut bench, first, second, fillet } = broken("shown-broken-part");
+    let mut failures = Vec::new();
+    if !matches!(bench.state(fillet), Some(NodeOutcome::Failed { .. } | NodeOutcome::Unbuilt { .. })) {
+        failures.push(format!("setup: the fillet whose edge went stands {:?}", bench.state(fillet)));
+    }
+    let mut cache = SceneCache::default();
+    let root = ViewAsk { context: Some(ContextPath::root()), ..ViewAsk::default() };
+    let at_root = bench.scene(&root, &mut cache);
+    if of_part(&at_root, first).is_empty() || of_part(&at_root, first).iter().any(|i| i.standing() != Standing::Own) {
+        failures.push("in the root: the broken part is not drawn as the root's own".to_owned());
+    }
+    let inside = |neighbours| ViewAsk {
+        context: Some(ContextPath::through(vec![second])),
+        show: ShowRules { neighbours, ..ShowRules::default() },
+        ..ViewAsk::default()
+    };
+    let alone = bench.scene(&inside(Neighbours::Hidden), &mut cache);
+    if !of_part(&alone, first).is_empty() {
+        failures.push("inside the other part, neighbours hidden: the broken part is drawn".to_owned());
+    }
+    let ghosted = bench.scene(&inside(Neighbours::Ghosted), &mut cache);
+    let ghosts = of_part(&ghosted, first);
+    if ghosts.is_empty() || ghosts.iter().any(|i| i.standing() != Standing::Neighbour || i.look().pass != Pass::Ghost) {
+        failures.push("inside the other part, neighbours shown: the broken part is no ghost".to_owned());
+    }
+    bench.tick(first, Visibility::Hidden);
+    if !of_part(&bench.scene(&root, &mut cache), first).is_empty() {
+        failures.push("its tick off: the broken part is still drawn".to_owned());
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The opacity of the colour is the raster's (`qymcad-raster`).
+#[test]
+fn a_selected_ghost_is_painted_as_selected_and_still_drawn_see_through() {
+    let mut bench = Bench::new("shown-ghost-hot");
+    let root = bench.root();
+    let first = bench.component(Kind::Part, root, Placement::IDENTITY);
+    let second = bench.component(Kind::Part, root, Placement::shift(Vec3 { x: 40.0, y: 0.0, z: 0.0 }));
+    bench.enter_through(&[first]);
+    let _own = bench.block(BLOCK);
+    bench.enter_through(&[second]);
+    let neighbour = bench.block(BLOCK);
+    let show = ShowRules { neighbours: Neighbours::Ghosted, ..ShowRules::default() };
+    let context = Some(ContextPath::through(vec![first]));
+    let plain = ViewAsk { context: context.clone(), show, ..ViewAsk::default() };
+    let hot = ViewAsk {
+        context,
+        show,
+        looks: vec![ItemLook { item: Bench::item(neighbour), ask: LookAsk::Hot }],
+        ..ViewAsk::default()
+    };
+    let mut cache = SceneCache::default();
+    let mut failures = Vec::new();
+    for Want { ask, paint } in [Want { ask: &plain, paint: Paint::Plain }, Want { ask: &hot, paint: Paint::Hot }] {
+        let scene = bench.scene(ask, &mut cache);
+        let Some(item) = scene.item(Bench::item(neighbour)) else {
+            failures.push(format!("{paint:?}: the neighbour is not drawn"));
+            continue;
+        };
+        if item.look().pass != Pass::Ghost || item.look().paint != paint {
+            failures.push(format!("{paint:?}: the neighbour looks {:?}", item.look()));
+        }
+        let at = scene.items().iter().position(|i| i.item() == Bench::item(neighbour)).expect("the neighbour's place");
+        let blocks = gpu_blocks(
+            &scene,
+            BlockAsk { limits: BufferLimits { max_buffer_bytes: 1 << 28 }, shading: FaceShading::Smooth },
+            &mut BlockCache::default(),
+        );
+        let piece = blocks.pieces.iter().find(|p| p.of == qymcad_scene::PieceOf::Item(Bench::item(neighbour)));
+        let row = piece.and_then(|p| blocks.looks.get(usize::try_from(p.first_row).unwrap_or(usize::MAX)));
+        if row.is_none_or(|r| r.pass != Pass::Ghost || r.paint != paint) {
+            failures.push(format!("{paint:?}: the card's row of the neighbour (item {at}) is {row:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A state of the view and the paint the neighbour must take under it.
+struct Want<'a> {
+    ask: &'a ViewAsk,
+    paint: Paint,
+}
+
+/// One state of the view and whether the sketch is shown under it.
+struct SketchRow {
+    name: &'static str,
+    ask: ViewAsk,
+    want: Shown,
+}
+
+/// Where the switch is offered is the window's.
+#[test]
+fn a_sketch_is_hidden_by_its_own_tick_and_by_the_switch_of_the_outlines() {
+    let Nested { bench, part: _, sub: _, sketch } = nested("shown-sketch-own-tick");
+    let root = Some(ContextPath::root());
+    let off = vec![HandShown { item: sketch_item(sketch), visibility: Visibility::Hidden }];
+    let on = vec![HandShown { item: sketch_item(sketch), visibility: Visibility::Shown }];
+    let only_in_hand = ShowRules { sketches: SketchOutlines::OnlyInHand, ..ShowRules::default() };
+    let rows = vec![
+        SketchRow {
+            name: "by default",
+            ask: ViewAsk { context: root.clone(), ..ViewAsk::default() },
+            want: Shown::Yes(Standing::Own),
+        },
+        SketchRow {
+            name: "its tick off",
+            ask: ViewAsk { context: root.clone(), hand: off.clone(), ..ViewAsk::default() },
+            want: Shown::No(HiddenBecause::HandHidden),
+        },
+        SketchRow {
+            name: "its tick off, open",
+            ask: ViewAsk { context: root.clone(), hand: off, editing: Editing::Sketch(sketch), ..ViewAsk::default() },
+            want: Shown::Yes(Standing::Own),
+        },
+        SketchRow {
+            name: "its tick back on",
+            ask: ViewAsk { context: root.clone(), hand: on, ..ViewAsk::default() },
+            want: Shown::Yes(Standing::Own),
+        },
+        SketchRow {
+            name: "the outlines off",
+            ask: ViewAsk { context: root.clone(), show: only_in_hand, ..ViewAsk::default() },
+            want: Shown::No(HiddenBecause::OutlinesOff),
+        },
+        SketchRow {
+            name: "the outlines off, in hand",
+            ask: ViewAsk {
+                context: root,
+                show: only_in_hand,
+                looks: vec![ItemLook { item: sketch_item(sketch), ask: LookAsk::InHand }],
+                ..ViewAsk::default()
+            },
+            want: Shown::Yes(Standing::Own),
+        },
+    ];
+    let mut cache = SceneCache::default();
+    let mut failures = Vec::new();
+    for row in &rows {
+        let rule = bench.shown(&row.ask, sketch_item(sketch));
+        let in_scene = bench.scene(&row.ask, &mut cache).sketch(sketch).is_some();
+        if rule != row.want || in_scene != matches!(row.want, Shown::Yes(_)) {
+            let name = row.name;
+            failures.push(format!("{name}: the rule says {rule:?}, in the scene: {in_scene}; wanted {:?}", row.want));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

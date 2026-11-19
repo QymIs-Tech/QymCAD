@@ -1,0 +1,671 @@
+//! THE VISIBILITY RULE: whether an item of the document is shown in the view, and if not, why. One rule for bodies,
+//! copies of patterns, sketches and datums; the scene is made from it and the pick reads the scene, so what is picked
+//! is what is drawn.
+//!
+//! Reported behaviour: the render kept the body of a refused last feature on screen while the pick skipped it as
+//! consumed, so a body that was seen could not be clicked; a component pattern's copies stood at the origin of the
+//! assembly. Both came from a second derivation of one fact; here there is one.
+
+use qymcad_doc::Nest;
+use std::collections::{BTreeMap, BTreeSet};
+
+use qymcad_doc::{AnyId, ComponentRec, DocView, FeatureKind, Id, ItemRef, Node, SketchRec, Visibility, world_by};
+use qymcad_math::Placement;
+use qymcad_phrase::{Phrase, Said, Tone, key};
+use qymcad_rebuild::{BodyKey, NodeOutcome};
+
+use qymcad_doc::{DependencyIndex, NameLinks};
+
+use crate::{Editing, HandShown, LookAsk, Neighbours, SceneInput, SketchOutlines, UsedSketches};
+
+/// Whether an item is shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Shown {
+    /// Shown, as the context's own or as a neighbour.
+    Yes(Standing),
+    /// Not shown, and why.
+    No(HiddenBecause),
+}
+
+impl Shown {
+    /// How the item stands when it is shown; `None` when it is not.
+    #[must_use]
+    pub fn standing(self) -> Option<Standing> {
+        match self {
+            Shown::Yes(standing) => Some(standing),
+            Shown::No(_) => None,
+        }
+    }
+}
+
+/// How a shown item stands in the context.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Standing {
+    /// It belongs to the context: drawn solid.
+    Own,
+    /// It stands beside the context (a part of the assembly around it, a datum of an assembly above it), shown
+    /// because the neighbours are: drawn as a ghost.
+    Neighbour,
+}
+
+/// Why an item is not shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum HiddenBecause {
+    /// The item is not in the document, or the derived data has no such body.
+    Gone,
+    /// The node that makes or places it has not built it: refused before it ever built, unbuilt, or not reached yet.
+    NotBuilt,
+    /// The body has no triangle.
+    Empty,
+    /// A later node consumed the body: a step of history, not a body of the part.
+    Consumed {
+        /// The node that consumed it.
+        by: Id<Node>,
+    },
+    /// The node that makes it is switched off.
+    Suppressed {
+        /// That node.
+        node: Id<Node>,
+    },
+    /// The node that makes it stands below the rollback bar.
+    PastBar {
+        /// That node.
+        node: Id<Node>,
+    },
+    /// A feature is reopened: its result and what is built on it give way to the body it started from.
+    EditedAway {
+        /// The feature reopened.
+        feature: Id<Node>,
+    },
+    /// A component it stands in is hidden in the tree.
+    ComponentHidden {
+        /// The hidden component nearest the item.
+        component: Id<ComponentRec>,
+    },
+    /// It belongs to a component outside the context, and the neighbours are not shown.
+    OutsideContext {
+        /// The component worked in.
+        context: Id<ComponentRec>,
+    },
+    /// A sketch is open, and the bodies outside its context are not drawn while it is.
+    WhileSketching {
+        /// The sketch open.
+        sketch: Id<SketchRec>,
+    },
+    /// The person hid the item itself.
+    HandHidden,
+    /// An operation is made of the sketch, and the setting hides such a sketch while the person has not ticked it.
+    UsedByOperation,
+    /// Sketches are switched off in the 3D view, and this one is not in hand.
+    OutlinesOff,
+    /// The section cuts all of it away.
+    CutAway,
+    /// The item has no place in space (a parameter, a joint, a mate, a relation).
+    NoPlace,
+}
+
+impl Said for HiddenBecause {
+    fn phrase(&self) -> Phrase {
+        Phrase::new(match self {
+            HiddenBecause::Gone => key!("scene-hidden-gone"),
+            HiddenBecause::NotBuilt => key!("scene-hidden-not-built"),
+            HiddenBecause::Empty => key!("scene-hidden-empty"),
+            HiddenBecause::Consumed { .. } => key!("scene-hidden-consumed"),
+            HiddenBecause::Suppressed { .. } => key!("scene-hidden-suppressed"),
+            HiddenBecause::PastBar { .. } => key!("scene-hidden-past-bar"),
+            HiddenBecause::EditedAway { .. } => key!("scene-hidden-edited-away"),
+            HiddenBecause::ComponentHidden { .. } => key!("scene-hidden-component-hidden"),
+            HiddenBecause::OutsideContext { .. } => key!("scene-hidden-outside-context"),
+            HiddenBecause::WhileSketching { .. } => key!("scene-hidden-while-sketching"),
+            HiddenBecause::HandHidden => key!("scene-hidden-by-hand"),
+            HiddenBecause::UsedByOperation => key!("scene-hidden-used-by-operation"),
+            HiddenBecause::OutlinesOff => key!("scene-hidden-outlines-off"),
+            HiddenBecause::CutAway => key!("scene-hidden-cut-away"),
+            HiddenBecause::NoPlace => key!("scene-hidden-no-place"),
+        })
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            HiddenBecause::Gone
+            | HiddenBecause::NotBuilt
+            | HiddenBecause::Empty
+            | HiddenBecause::Consumed { .. }
+            | HiddenBecause::Suppressed { .. }
+            | HiddenBecause::PastBar { .. }
+            | HiddenBecause::EditedAway { .. }
+            | HiddenBecause::ComponentHidden { .. }
+            | HiddenBecause::OutsideContext { .. }
+            | HiddenBecause::WhileSketching { .. }
+            | HiddenBecause::HandHidden
+            | HiddenBecause::UsedByOperation
+            | HiddenBecause::OutlinesOff
+            | HiddenBecause::CutAway
+            | HiddenBecause::NoPlace => Tone::Info,
+        }
+    }
+}
+
+/// THE VISIBILITY RULE for one item. A body is shown when it is built, has triangles, is not consumed (the source of
+/// a reopened feature excepted), is not given way to a reopened feature, is not hidden by hand, every component above
+/// it up to the context is shown, it belongs to the context (or to the assembly around it with the neighbours shown,
+/// as a ghost), and the section leaves some of it. The body of a refused node is its last good body, and it is shown
+/// and picked like any other. A component, a node and the copies of a pattern answer by their bodies; a sketch by its
+/// plane, its component and the outline switch; a datum by its place and its component.
+#[must_use]
+pub fn shown(input: &SceneInput<'_>, item: ItemRef) -> Shown {
+    let rules = Rules::of(input);
+    match rules.item(item) {
+        Shown::Yes(standing) => match (input.section, rules.drawn_mesh(item)) {
+            (Some(section), Some(drawn)) if drawn.cut_away(section) => Shown::No(HiddenBecause::CutAway),
+            (Some(_) | None, Some(_) | None) => Shown::Yes(standing),
+        },
+        no @ Shown::No(_) => no,
+    }
+}
+
+/// The mesh an item draws and where.
+pub(crate) struct DrawnMesh<'a> {
+    /// The body whose mesh it is.
+    pub(crate) body: BodyKey,
+    /// The derived body.
+    pub(crate) derived: &'a qymcad_rebuild::BodyDerived,
+    /// Its world placement.
+    pub(crate) world: Placement,
+}
+
+impl DrawnMesh<'_> {
+    /// Whether the section leaves no triangle of it: every vertex on the side cut away. A triangle is cut away whole
+    /// exactly when its three corners are, so this is the block's own rule.
+    fn cut_away(&self, section: crate::SectionPlane) -> bool {
+        self.derived.built.mesh().vertices().iter().all(|p| section.cuts_away(self.world.point(*p)))
+    }
+}
+
+/// The facts of a document the rule reads, gathered once for a whole scene.
+pub(crate) struct Rules<'a> {
+    pub(crate) input: &'a SceneInput<'a>,
+    pub(crate) view: DocView<'a>,
+    /// The component worked in.
+    pub(crate) context: Id<ComponentRec>,
+    /// The node that holds each sketch and datum.
+    holders: BTreeMap<AnyId, Id<Node>>,
+    /// The copies of patterns of components.
+    copies: BTreeSet<Id<ComponentRec>>,
+    /// The operations made of each sketch, when the rule hides such a sketch: the nodes reading anything inside it
+    /// (its contours as profiles, paths or sections), its own node left out.
+    made_of: BTreeMap<Id<SketchRec>, BTreeSet<Id<Node>>>,
+    /// The bodies a reopened feature hides.
+    edit_hidden: BTreeSet<BodyKey>,
+    /// The bodies a reopened feature consumed: shown in its place.
+    edit_sources: BTreeSet<BodyKey>,
+}
+
+impl<'a> Rules<'a> {
+    /// The facts of `input`.
+    pub(crate) fn of(input: &'a SceneInput<'a>) -> Rules<'a> {
+        let view = input.doc.view();
+        let context = qymcad_ops::component_worked_in(view, input.context);
+        let holders = holders_of(view);
+        let copies = view.comp_patterns().iter().flat_map(|pattern| pattern.copies.iter().copied()).collect();
+        let made_of = made_of_when(view, &holders, input.show.used_sketches);
+        let mut rules = Rules {
+            input,
+            view,
+            context,
+            holders,
+            made_of,
+            copies,
+            edit_hidden: BTreeSet::new(),
+            edit_sources: BTreeSet::new(),
+        };
+        if let Editing::Feature(feature) = input.editing {
+            rules.gather_edit(feature);
+        }
+        rules
+    }
+
+    /// The bodies a reopened feature hides (its own and, transitively, every body built on them) and the bodies it
+    /// consumed. A feature that consumed nothing (a base feature) hides nothing: its body is what is edited.
+    fn gather_edit(&mut self, feature: Id<Node>) {
+        let derived = self.input.derived;
+        let sources: BTreeSet<BodyKey> =
+            derived.bodies().iter().filter(|(_, b)| b.consumed_by == Some(feature)).map(|(key, _)| *key).collect();
+        if sources.is_empty() {
+            return;
+        }
+        let mut hidden: BTreeSet<BodyKey> =
+            derived.node(feature).map(|n| n.outputs.iter().copied().collect()).unwrap_or_default();
+        let mut walk: Vec<BodyKey> = hidden.iter().copied().collect();
+        while let Some(body) = walk.pop() {
+            let consumer = derived.body(body).and_then(|b| b.consumed_by);
+            for output in consumer.and_then(|c| derived.node(c)).map(|n| n.outputs.as_slice()).unwrap_or_default() {
+                if hidden.insert(*output) {
+                    walk.push(*output);
+                }
+            }
+        }
+        self.edit_hidden = hidden;
+        self.edit_sources = sources;
+    }
+
+    /// The operations made of `sketch`, as the rule gathered them.
+    fn made_of(&self, sketch: Id<SketchRec>) -> &BTreeSet<Id<Node>> {
+        static NONE: BTreeSet<Id<Node>> = BTreeSet::new();
+        self.made_of.get(&sketch).unwrap_or(&NONE)
+    }
+
+    /// The node holding a sketch or a datum.
+    pub(crate) fn holder(&self, held: AnyId) -> Option<Id<Node>> {
+        self.holders.get(&held).copied()
+    }
+
+    /// The rule for any item, the section aside.
+    pub(crate) fn item(&self, item: ItemRef) -> Shown {
+        match item {
+            ItemRef::Body(body) => self.body(body.into()),
+            ItemRef::Record(id) => self.record(id),
+        }
+    }
+
+    /// The rule for a record.
+    fn record(&self, id: AnyId) -> Shown {
+        match id {
+            AnyId::Component(component) if self.copies.contains(&component) => self.copy(component),
+            AnyId::Component(component) => self.component(component),
+            AnyId::Node(node) => self.node(node),
+            AnyId::Sketch(sketch) => self.sketch(sketch),
+            AnyId::Plane(_) | AnyId::Point(_) | AnyId::Axis(_) => self.datum(id),
+            // a free contour stands on the XY plane of the world, beside every component, and is always drawn
+            AnyId::FreeContour(_) if self.view.holds(id) => Shown::Yes(Standing::Own),
+            AnyId::FreeContour(_) => Shown::No(HiddenBecause::Gone),
+            AnyId::SketchPoint(_)
+            | AnyId::Entity(_)
+            | AnyId::Constraint(_)
+            | AnyId::Figure(_)
+            | AnyId::Pattern(_)
+            | AnyId::Text(_)
+            | AnyId::Note(_)
+            | AnyId::Projection(_)
+            | AnyId::Offset(_)
+            | AnyId::Contour(_) => match self.view.sketch_of(id) {
+                Some(sketch) => self.sketch(sketch),
+                None => Shown::No(HiddenBecause::Gone),
+            },
+            AnyId::Connector(_)
+            | AnyId::Param(_)
+            | AnyId::Joint(_)
+            | AnyId::Mate(_)
+            | AnyId::Relation(_)
+            | AnyId::CompPattern(_)
+            | AnyId::ExternalRef(_)
+            | AnyId::Source(_) => {
+                if self.view.holds(id) {
+                    Shown::No(HiddenBecause::NoPlace)
+                } else {
+                    Shown::No(HiddenBecause::Gone)
+                }
+            }
+        }
+    }
+
+    /// Whether the person hid `item` by its tick.
+    fn hand_hidden(&self, item: ItemRef) -> bool {
+        hand_tick(self.input.hand, item) == Some(Visibility::Hidden)
+    }
+
+    /// Whether the node is switched off or past the bar.
+    fn node_off(&self, node: Id<Node>) -> Option<HiddenBecause> {
+        match self.input.derived.node(node).map(|n| &n.outcome) {
+            Some(NodeOutcome::Suppressed) => Some(HiddenBecause::Suppressed { node }),
+            Some(NodeOutcome::PastBar) => Some(HiddenBecause::PastBar { node }),
+            Some(NodeOutcome::Built | NodeOutcome::Failed { .. } | NodeOutcome::Unbuilt { .. }) | None => None,
+        }
+    }
+
+    /// The rule for a body of the derived data.
+    pub(crate) fn body(&self, key: BodyKey) -> Shown {
+        if self.view.node(key.node).is_none() {
+            return Shown::No(HiddenBecause::Gone);
+        }
+        if let Some(off) = self.node_off(key.node) {
+            return Shown::No(off);
+        }
+        let Some(body) = self.input.derived.body(key) else { return Shown::No(HiddenBecause::NotBuilt) };
+        if body.built.mesh().is_empty() {
+            return Shown::No(HiddenBecause::Empty);
+        }
+        if self.hand_hidden(ItemRef::Body(key.into())) {
+            return Shown::No(HiddenBecause::HandHidden);
+        }
+        if let Editing::Feature(feature) = self.input.editing
+            && self.edit_hidden.contains(&key)
+        {
+            return Shown::No(HiddenBecause::EditedAway { feature });
+        }
+        if let Some(by) = body.consumed_by
+            && !self.edit_sources.contains(&key)
+        {
+            return Shown::No(HiddenBecause::Consumed { by });
+        }
+        if let Editing::Sketch(sketch) = self.input.editing
+            && self.input.show.sketch_bodies == crate::SketchBodies::Hidden
+        {
+            return Shown::No(HiddenBecause::WhileSketching { sketch });
+        }
+        self.placed(body.owner)
+    }
+
+    /// The rule for a node: its own body, or the sketch or datum it holds.
+    fn node(&self, node: Id<Node>) -> Shown {
+        let Some(record) = self.view.node(node) else { return Shown::No(HiddenBecause::Gone) };
+        match &record.kind {
+            FeatureKind::Sketch(id) => self.sketch(*id),
+            FeatureKind::Plane(id) => self.datum(AnyId::Plane(*id)),
+            FeatureKind::Point(id) => self.datum(AnyId::Point(*id)),
+            FeatureKind::Axis(id) => self.datum(AnyId::Axis(*id)),
+            FeatureKind::Prism(_)
+            | FeatureKind::Revolve(_)
+            | FeatureKind::Sweep(_)
+            | FeatureKind::Loft(_)
+            | FeatureKind::Primitive(_)
+            | FeatureKind::Fillet(_)
+            | FeatureKind::Chamfer(_)
+            | FeatureKind::Shell(_)
+            | FeatureKind::Draft(_)
+            | FeatureKind::Hole(_)
+            | FeatureKind::Thread(_)
+            | FeatureKind::Auger(_)
+            | FeatureKind::PushFace(_)
+            | FeatureKind::RemoveFace(_)
+            | FeatureKind::Thicken(_)
+            | FeatureKind::FaceCopy(_)
+            | FeatureKind::OffsetSurface(_)
+            | FeatureKind::SurfaceReplace(_)
+            | FeatureKind::Patch(_)
+            | FeatureKind::Stitch(_)
+            | FeatureKind::Trim(_)
+            | FeatureKind::SplitFace(_)
+            | FeatureKind::SplitBody(_)
+            | FeatureKind::Mirror(_)
+            | FeatureKind::LinearArray(_)
+            | FeatureKind::CircularArray(_)
+            | FeatureKind::BodyBoolean(_)
+            | FeatureKind::Move(_)
+            | FeatureKind::Piece(_)
+            | FeatureKind::MirrorPart(_)
+            | FeatureKind::Instance(_)
+            | FeatureKind::CompPattern(_)
+            | FeatureKind::Import(_)
+            | FeatureKind::MeshPiece(_)
+            | FeatureKind::MeshSolid(_)
+            | FeatureKind::MeshRecognised(_) => self.body(BodyKey::own(node)),
+        }
+    }
+
+    /// The rule for a component that is no copy: the components above it and the context.
+    fn component(&self, component: Id<ComponentRec>) -> Shown {
+        if self.view.component(component).is_none() {
+            return Shown::No(HiddenBecause::Gone);
+        }
+        if self.hand_hidden(ItemRef::Record(AnyId::Component(component))) {
+            return Shown::No(HiddenBecause::HandHidden);
+        }
+        self.placed(component)
+    }
+
+    /// The rule for a copy of a pattern: the body the rebuild made for it, a body of the pattern's node owned by the
+    /// copy. A copy the rebuild made no body for is not built: it is never drawn with another body in its place.
+    fn copy(&self, copy: Id<ComponentRec>) -> Shown {
+        let derived = self.input.derived;
+        let Some(body) = derived.part_body(copy).and_then(|key| derived.body(key)) else {
+            return Shown::No(HiddenBecause::NotBuilt);
+        };
+        if body.built.mesh().is_empty() {
+            return Shown::No(HiddenBecause::Empty);
+        }
+        self.component(copy)
+    }
+
+    /// The rule for a sketch.
+    pub(crate) fn sketch(&self, sketch: Id<SketchRec>) -> Shown {
+        if self.view.sketch(sketch).is_none() {
+            return Shown::No(HiddenBecause::Gone);
+        }
+        let Some(node) = self.holder(AnyId::Sketch(sketch)) else { return Shown::No(HiddenBecause::NotBuilt) };
+        if let Some(off) = self.node_off(node) {
+            return Shown::No(off);
+        }
+        if self.input.derived.sketch(sketch).is_none() {
+            return Shown::No(HiddenBecause::NotBuilt);
+        }
+        let item = ItemRef::Record(AnyId::Sketch(sketch));
+        let open = self.input.editing == Editing::Sketch(sketch);
+        let in_hand = open
+            || self
+                .input
+                .tool_looks
+                .iter()
+                .any(|look| look.item == item && matches!(look.ask, LookAsk::InHand | LookAsk::Hot));
+        let ticks = Ticks { hand: self.input.hand, used: self.input.show.used_sketches };
+        if let Some(because) = ticks.hidden(sketch, self.made_of(sketch))
+            && !in_hand
+        {
+            return Shown::No(because);
+        }
+        if self.input.show.sketches == SketchOutlines::OnlyInHand && !in_hand {
+            return Shown::No(HiddenBecause::OutlinesOff);
+        }
+        if open {
+            return Shown::Yes(Standing::Own);
+        }
+        let Some(owner) = self.view.node(node).map(|n| n.part) else { return Shown::No(HiddenBecause::Gone) };
+        let nest = Nest { inner: owner, outer: self.context };
+        if self.view.components().within(nest) {
+            return self.chain(nest, Standing::Own);
+        }
+        Shown::No(HiddenBecause::OutsideContext { context: self.context })
+    }
+
+    /// The rule for a datum: shown in its own component and the components inside it; the datums of an assembly
+    /// above the context only with the neighbours shown, as ghosts.
+    fn datum(&self, id: AnyId) -> Shown {
+        if !self.view.holds(id) {
+            return Shown::No(HiddenBecause::Gone);
+        }
+        let Some(node) = self.holder(id) else { return Shown::No(HiddenBecause::NotBuilt) };
+        if let Some(off) = self.node_off(node) {
+            return Shown::No(off);
+        }
+        if !self.input.derived.datums().contains_key(&id) {
+            return Shown::No(HiddenBecause::NotBuilt);
+        }
+        if self.hand_hidden(ItemRef::Record(id)) {
+            return Shown::No(HiddenBecause::HandHidden);
+        }
+        let Some(owner) = self.view.node(node).map(|n| n.part) else { return Shown::No(HiddenBecause::Gone) };
+        let seen_from = match self.input.editing {
+            Editing::Sketch(sketch) => {
+                self.holder(AnyId::Sketch(sketch)).and_then(|n| self.view.node(n)).map_or(self.context, |n| n.part)
+            }
+            Editing::Nothing | Editing::Feature(_) => self.context,
+        };
+        if owner == seen_from {
+            Shown::Yes(Standing::Own)
+        } else if self.view.components().within(Nest { inner: seen_from, outer: owner })
+            && self.input.show.neighbours == Neighbours::Ghosted
+        {
+            Shown::Yes(Standing::Neighbour)
+        } else {
+            Shown::No(HiddenBecause::OutsideContext { context: self.context })
+        }
+    }
+
+    /// The part whose face `sketch` lies on, when it lies on a face.
+    fn host_part(&self, sketch: Id<SketchRec>) -> Option<Id<ComponentRec>> {
+        let qymcad_doc::SketchPlane::Face { body, .. } = &self.view.sketch(sketch)?.plane else { return None };
+        self.view.node(body.node).map(|node| node.part)
+    }
+
+    /// The rule of the components for something standing in `owner`: inside the context, every component from it up
+    /// to the context must be shown; beside it, only with the neighbours shown and never while a sketch is open.
+    fn placed(&self, owner: Id<ComponentRec>) -> Shown {
+        let nest = Nest { inner: owner, outer: self.context };
+        if self.view.components().within(nest) {
+            return self.chain(nest, Standing::Own);
+        }
+        if let Editing::Sketch(sketch) = self.input.editing {
+            // the part whose face the sketch lies on stands beside it as a ghost while "In context" is on, so the face
+            // it is drawn on is seen and its edges taken. Reported behaviour: a sketch on a face of another part showed
+            // nothing of that face.
+            if self.input.show.neighbours == Neighbours::Ghosted && self.host_part(sketch) == Some(owner) {
+                return Shown::Yes(Standing::Neighbour);
+            }
+            return Shown::No(HiddenBecause::WhileSketching { sketch });
+        }
+        let around = self.view.component(self.context).and_then(|c| c.parent);
+        match (self.input.show.neighbours, around) {
+            (Neighbours::Ghosted, Some(parent))
+                if self.view.components().within(Nest { inner: owner, outer: parent }) =>
+            {
+                self.chain(Nest { inner: owner, outer: parent }, Standing::Neighbour)
+            }
+            (Neighbours::Ghosted | Neighbours::Hidden, Some(_) | None) => {
+                Shown::No(HiddenBecause::OutsideContext { context: self.context })
+            }
+        }
+    }
+
+    /// Every component from the inner one up to the outer one (not the outer one itself, so a hidden assembly stepped
+    /// into shows what is inside it) is shown.
+    fn chain(&self, nest: Nest, standing: Standing) -> Shown {
+        for id in self.view.components().ancestry(nest.inner) {
+            if id == nest.outer {
+                break;
+            }
+            if self.view.component(id).is_some_and(|c| c.visibility == Visibility::Hidden) {
+                return Shown::No(HiddenBecause::ComponentHidden { component: id });
+            }
+        }
+        Shown::Yes(standing)
+    }
+
+    /// The mesh `item` draws, and where it stands in the world: a body where its component stands
+    /// ([`qymcad_rebuild::BodyDerived::placed_by`], the copy for the body of a copy of a pattern), a node by its own
+    /// body, a component by the body its part leaves. `None` for an item that draws no mesh.
+    pub(crate) fn drawn_mesh(&self, item: ItemRef) -> Option<DrawnMesh<'a>> {
+        let derived = self.input.derived;
+        let solved = derived.assembly();
+        let (key, placed) = match item {
+            ItemRef::Body(body) => {
+                let key = BodyKey::from(body);
+                (key, derived.body(key)?.placed_by())
+            }
+            ItemRef::Record(AnyId::Node(node)) => (BodyKey::own(node), derived.body(BodyKey::own(node))?.placed_by()),
+            ItemRef::Record(AnyId::Component(component)) => (derived.part_body(component)?, item),
+            ItemRef::Record(_) => return None,
+        };
+        let body = derived.body(key)?;
+        let world = world_by(&self.view, placed, solved).ok()?;
+        Some(DrawnMesh { body: key, derived: body, world })
+    }
+}
+
+/// The tick the person gave `item`, when they gave one.
+fn hand_tick(hand: &[HandShown], item: ItemRef) -> Option<Visibility> {
+    hand.iter().rev().find(|tick| tick.item == item).map(|tick| tick.visibility)
+}
+
+/// The operations made of every sketch of `view`: the nodes that read anything inside a sketch, the node holding it
+/// left out ([`DependencyIndex::dependents_of`]).
+fn made_of(view: DocView<'_>, holders: &BTreeMap<AnyId, Id<Node>>) -> BTreeMap<Id<SketchRec>, BTreeSet<Id<Node>>> {
+    let index = DependencyIndex::of(view, NameLinks::IdsOnly);
+    view.sketches()
+        .iter()
+        .map(|sketch| {
+            let own = holders.get(&AnyId::Sketch(sketch.id)).copied();
+            let nodes = index
+                .dependents_of(AnyId::Sketch(sketch.id))
+                .into_iter()
+                .filter_map(|on| {
+                    if let AnyId::Node(node) = on
+                        && Some(node) != own
+                    {
+                        Some(node)
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            (sketch.id, nodes)
+        })
+        .collect()
+}
+
+/// The node that holds each sketch and datum: the record a node holds its place for (a pattern of components is held
+/// too, and no scene rule asks for it).
+fn holders_of(view: DocView<'_>) -> BTreeMap<AnyId, Id<Node>> {
+    view.timeline()
+        .nodes()
+        .iter()
+        .filter_map(|node| qymcad_doc::held_by(&node.kind).map(|held| (held, node.id)))
+        .collect()
+}
+
+/// The operations made of every sketch of `view` while `used` hides such a sketch; none gathered while it does not.
+fn made_of_when(
+    view: DocView<'_>,
+    holders: &BTreeMap<AnyId, Id<Node>>,
+    used: UsedSketches,
+) -> BTreeMap<Id<SketchRec>, BTreeSet<Id<Node>>> {
+    match used {
+        UsedSketches::Shown => BTreeMap::new(),
+        UsedSketches::Hidden => made_of(view, holders),
+    }
+}
+
+/// What hides a sketch by its tick: the person's ticks, and whether a sketch an operation is made of is hidden while
+/// it is not ticked.
+#[derive(Clone, Copy)]
+struct Ticks<'a> {
+    hand: &'a [HandShown],
+    used: UsedSketches,
+}
+
+impl Ticks<'_> {
+    /// THE ONE RULE OF A SKETCH'S TICK: hidden by the person's tick, else, while not ticked and `used` hides such a
+    /// sketch, by the operations `made` of it; `None` while it is shown. The scene and the tree read it alike.
+    fn hidden(self, sketch: Id<SketchRec>, made: &BTreeSet<Id<Node>>) -> Option<HiddenBecause> {
+        match hand_tick(self.hand, ItemRef::Record(AnyId::Sketch(sketch))) {
+            Some(Visibility::Hidden) => Some(HiddenBecause::HandHidden),
+            Some(Visibility::Shown) => None,
+            None => (self.used == UsedSketches::Hidden && !made.is_empty()).then_some(HiddenBecause::UsedByOperation),
+        }
+    }
+}
+
+/// THE TICKS OF THE SKETCHES IN THE TREE, gathered once for a drawing of the tree: a sketch is ticked shown unless
+/// [`Ticks::hidden`] hides it - the rule of the scene without the open sketch and the tool in hand, which show it for a
+/// while and leave the tick as it is.
+pub struct SketchTicks<'a> {
+    ticks: Ticks<'a>,
+    made_of: BTreeMap<Id<SketchRec>, BTreeSet<Id<Node>>>,
+}
+
+impl<'a> SketchTicks<'a> {
+    /// The ticks of the sketches of `view`, the person's `hand` and whether the view hides a sketch an operation is
+    /// made of (`used`).
+    #[must_use]
+    pub fn of(view: DocView<'_>, hand: &'a [HandShown], used: UsedSketches) -> SketchTicks<'a> {
+        let made_of = made_of_when(view, &holders_of(view), used);
+        SketchTicks { ticks: Ticks { hand, used }, made_of }
+    }
+
+    /// The tick of `sketch`.
+    #[must_use]
+    pub fn ticked(&self, sketch: Id<SketchRec>) -> Visibility {
+        static NONE: BTreeSet<Id<Node>> = BTreeSet::new();
+        let made = self.made_of.get(&sketch).unwrap_or(&NONE);
+        if self.ticks.hidden(sketch, made).is_some() { Visibility::Hidden } else { Visibility::Shown }
+    }
+}

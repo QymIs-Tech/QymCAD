@@ -1,0 +1,36 @@
+[package]
+name = "qymcad-scene"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# WHAT IS SHOWN. The one producer of the scene (`scene_of`): the bodies, the copies of patterns, the sketches and the
+# datums of a revision as the person sees them in the active context, each placed through the document's one door of
+# world placements, with its look, cut by the section, and with a bounding volume hierarchy of its triangles and edges
+# built with its block so a pick is one ray query. The one visibility rule (`shown`), the bounds of what is shown, the
+# section caps, the edge budget, and the blocks the graphics card takes, as plain data. No egui, no wgpu, no pick: the
+# pick reads the scene, the scene reads nothing above it.
+[dependencies]
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-value.workspace = true
+qymcad-curve2.workspace = true
+qymcad-mesh.workspace = true
+qymcad-doc.workspace = true
+qymcad-kernel-port.workspace = true
+qymcad-ops.workspace = true
+qymcad-rebuild.workspace = true
+qymcad-scheme.workspace = true
+qymcad-settings.workspace = true
+
+[dev-dependencies]
+qymcad-threads.workspace = true
+qymcad-jobs.workspace = true
+qymcad-home.workspace = true
+qymcad-occt.workspace = true
+qymcad-session.workspace = true
+qymcad-view.workspace = true
+
+[lints]
+workspace = true

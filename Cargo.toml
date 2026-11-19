@@ -3,7 +3,7 @@
 [workspace]
 resolver = "3"
 # Members are listed as each crate is finished; a crate being written is not built until its stage closes.
-members = ["crates/qymcad-math", "crates/qymcad-phrase", "crates/qymcad-value", "crates/qymcad-curve2", "crates/qymcad-mesh", "crates/qymcad-kernel-port", "crates/qymcad-occt", "crates/qymcad-meshfit", "crates/qymcad-solver", "crates/qymcad-doc", "crates/qymcad-io", "crates/qymcad-compat", "crates/qymcad-select", "crates/qymcad-pick", "crates/qymcad-ops", "crates/qymcad-home", "crates/qymcad-settings", "crates/qymcad-library", "crates/qymcad-words", "crates/qymcad-help", "crates/qymcad-fonts", "crates/qymcad-scheme", "crates/qymcad-icons", "crates/qymcad-diag", "crates/qymcad-update", "crates/qymcad-rules", "crates/qymcad-threads", "crates/qymcad-jobs", "crates/qymcad-rebuild", "crates/qymcad-view"]
+members = ["crates/qymcad-math", "crates/qymcad-phrase", "crates/qymcad-value", "crates/qymcad-curve2", "crates/qymcad-mesh", "crates/qymcad-kernel-port", "crates/qymcad-occt", "crates/qymcad-meshfit", "crates/qymcad-solver", "crates/qymcad-doc", "crates/qymcad-io", "crates/qymcad-compat", "crates/qymcad-select", "crates/qymcad-pick", "crates/qymcad-ops", "crates/qymcad-home", "crates/qymcad-settings", "crates/qymcad-library", "crates/qymcad-words", "crates/qymcad-help", "crates/qymcad-fonts", "crates/qymcad-scheme", "crates/qymcad-icons", "crates/qymcad-diag", "crates/qymcad-update", "crates/qymcad-rules", "crates/qymcad-threads", "crates/qymcad-jobs", "crates/qymcad-rebuild", "crates/qymcad-view", "crates/qymcad-scene"]
 
 [workspace.package]
 edition = "2024"
