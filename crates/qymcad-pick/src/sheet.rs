@@ -1,0 +1,427 @@
+//! What is under the pointer on the sheet of a sketch. The one job owned here: [`pick_sheet`], the hit a hover, a
+//! click and the start of a drag all take on a sheet.
+//!
+//! The order, each step only for what the tool takes:
+//! 1. the drawn layouts (handles first, then badges, dimension lines and captions, notes), where they are drawn;
+//! 2. the points, the middles of lines, the quadrants of round curves and the places two curves cross where no point
+//!    stands, the nearest within the reach of a point; the origin yields to a point of the person's own standing
+//!    within reach;
+//! 3. the curves, the nearest within the reach of a curve, a construction curve yielding to geometry;
+//! 4. the edges of the reference bodies laid on the sheet, the nearest within the reach of a curve, from the same list
+//!    the snap reads;
+//! 5. the texts, by their drawn box;
+//! 6. the closed contours: one whose rim runs within the reach of a curve, else the smallest one around the pointer;
+//! 7. the axes of the sheet.
+//!
+//! Distances are on the screen, in logical points. The distance to a curve is the distance to its nearest place
+//! ([`Curve::nearest`]), the one geometry the drawing and every tool read; a curve is never hit by a polyline that
+//! the drawing does not lay. Reported behaviour: a trimmed arc was caught where its cut half had been.
+
+use qymcad_curve2::{Contour, Curve, MeetReach, Meeting, meetings_among};
+use qymcad_doc::{ContourRec, EntityRec, EntityUse, Id, SketchPointRec, SketchRec, TextRec};
+use qymcad_math::{Point2, Span2, Unit2, Vec2, tol};
+use qymcad_view::{ScreenPoint, ScreenRect, Sheet};
+
+use crate::layout::{LayoutAsk, layout_hit};
+use crate::screen::to_rect;
+use crate::{
+    Hit, HitLayout, PointerAt, QuadrantSide, Reach, ReachTable, SheetAxis, SheetReference, Showing, SketchHit,
+    SketchKind, WantKind, Wants,
+};
+
+/// How far a construction curve yields to geometry under the pointer, in logical points: it is taken only where it is
+/// nearer by more than this. Yielding over the whole reach of a curve (8 px), the construction circle of a hexagon of
+/// radius 7 mm - 0.94 mm, 5.6 px at 6 px/mm, from its sides at most - could not be clicked anywhere.
+pub(crate) const CONSTRUCTION_YIELDS: f64 = 2.0;
+
+/// What a point of the sheet is to a pick.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PointRole {
+    /// A point the person drew, or one a projection drives.
+    Drawn,
+    /// The origin of the sketch: a point geometry may be tied to, which yields to a drawn point in the same place.
+    /// Reported behaviour: a dimension clicked at zero attached to the anchor of the frame, a point drawn nowhere that
+    /// could never be clicked again. The anchor and the axis guides of the frame are never points of a sheet.
+    Origin,
+}
+
+/// A point shown on the sheet.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SheetPoint {
+    /// The point.
+    pub id: Id<SketchPointRec>,
+    /// Where it stands, in sketch units.
+    pub at: Point2,
+    /// What it is to a pick.
+    pub role: PointRole,
+}
+
+/// A curve shown on the sheet, as the exact curve it is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SheetCurve {
+    /// The curve.
+    pub id: Id<EntityRec>,
+    /// Its exact geometry, as its points stand.
+    pub curve: Curve,
+    /// Whether it is geometry or a construction aid.
+    pub usage: EntityUse,
+    /// The points it stands on: a drag of any of them moves the curve, and a snap leaves it alone.
+    pub stands_on: Vec<Id<SketchPointRec>>,
+    /// Its centre, for a circle, an arc or an ellipse: a snap to that point is a snap to a centre.
+    pub centre: Option<Id<SketchPointRec>>,
+}
+
+/// A text shown on the sheet, by the box its glyph outlines take.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SheetText {
+    /// The text.
+    pub id: Id<TextRec>,
+    /// The box of its outlines, in sketch units.
+    pub bounds: Span2,
+}
+
+/// A closed contour shown on the sheet.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SheetContour {
+    /// The contour.
+    pub id: Id<ContourRec>,
+    /// Its exact outline, each edge tagged with the curve it is cut from.
+    pub outline: Contour<Id<EntityRec>>,
+}
+
+/// What a sketch shows on its sheet: only what is drawn is listed, so only what is drawn is picked. Derived from the
+/// document and the solve by the maker of the scene, never stored.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SheetSketch {
+    /// The sketch.
+    pub sketch: Id<SketchRec>,
+    /// The points shown.
+    pub points: Vec<SheetPoint>,
+    /// The curves shown.
+    pub curves: Vec<SheetCurve>,
+    /// The texts shown.
+    pub texts: Vec<SheetText>,
+    /// The closed contours shown.
+    pub contours: Vec<SheetContour>,
+    /// The edges of the reference bodies laid on the sheet: the face the sketch lies on, the neighbours a sketch in an
+    /// assembly is drawn against. The snap and the pick read this one list.
+    pub references: Vec<SheetReference>,
+    /// Whether the axes of the sheet are drawn.
+    pub axes: Showing,
+}
+
+/// The sheet as it stands in one frame: the sketch shown on it, how it is laid on the screen and the layouts drawn
+/// over it.
+#[derive(Clone, Copy)]
+pub struct SheetScene<'a> {
+    /// What the sketch shows.
+    pub sketch: &'a SheetSketch,
+    /// How the sheet is laid on the screen.
+    pub sheet: &'a Sheet,
+    /// The layouts drawn over the sheet: badges, dimensions, notes, the handles of the tool in hand.
+    pub layouts: &'a [&'a dyn HitLayout],
+}
+
+/// The hit the pointer takes on the sheet, for the tool's wish; `None` where nothing it takes is within reach.
+///
+/// The order is the released sheet's (`sketch_select_click`, `sketch_drag_start`): a handle of the tool in hand, a
+/// text, then the layouts by their rank (a note, the marks of the constraints, the handle of a spline), a point, a
+/// curve, an edge of a reference body, a contour, an axis. A text is taken anywhere in its box, over the points and
+/// curves within it: the released sheet pressed on a text dragged the text.
+#[must_use]
+pub fn pick_sheet(scene: &SheetScene<'_>, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Option<Hit> {
+    let sketch = scene.sketch.sketch;
+    let ask = LayoutAsk { at: at.screen, wants, reach, sketch: Some(sketch) };
+    let laid = layout_hit(scene.layouts, &ask);
+    if let Some(hit @ Hit::Handle { layout: _, element: _ }) = laid {
+        return Some(hit);
+    }
+    let look = Look { scene, at: at.screen, wants, reach };
+    let on_sketch = |hit: SketchHit| Hit::Sketch { sketch, hit };
+    if let Some(hit) = look.text() {
+        return Some(on_sketch(hit));
+    }
+    if laid.is_some() {
+        return laid;
+    }
+    if let Some(hit) = look.point() {
+        return Some(on_sketch(hit));
+    }
+    if let Some(hit) = look.curve() {
+        return Some(on_sketch(hit));
+    }
+    if let Some(hit) = look.reference() {
+        return Some(hit);
+    }
+    if let Some(contour) = look.contour() {
+        return Some(Hit::Contour { sketch, contour });
+    }
+    look.axis().map(on_sketch)
+}
+
+/// One pick on a sheet.
+struct Look<'s, 'a> {
+    scene: &'s SheetScene<'a>,
+    at: ScreenPoint,
+    wants: &'s Wants,
+    reach: &'s ReachTable,
+}
+
+/// The nearest found so far.
+pub(crate) struct Nearest<T> {
+    pub(crate) off: f64,
+    pub(crate) what: T,
+}
+
+/// Keeps `what` in `slot` when it is nearer than what the slot holds; the first of two as near stays.
+pub(crate) fn keep<T>(slot: &mut Option<Nearest<T>>, off: f64, what: T) {
+    if slot.as_ref().is_none_or(|best| off < best.off) {
+        *slot = Some(Nearest { off, what });
+    }
+}
+
+impl Look<'_, '_> {
+    /// How far the sheet point `p` lands from the pointer.
+    fn off(&self, p: Point2) -> f64 {
+        self.scene.sheet.project(p).distance(self.at)
+    }
+
+    /// The sheet point under the pointer.
+    fn here(&self) -> Point2 {
+        self.scene.sheet.unproject(self.at)
+    }
+
+    /// A point, the middle of a line, a quadrant or a crossing of two curves within the reach of a point.
+    fn point(&self) -> Option<SketchHit> {
+        let within = self.reach.px(Reach::Point).points;
+        let mut drawn: Option<Nearest<SketchHit>> = None;
+        let mut origin: Option<Nearest<SketchHit>> = None;
+        if self.wants.takes_sketch(SketchKind::Point) {
+            for point in &self.scene.sketch.points {
+                let off = self.off(point.at);
+                if off > within {
+                    continue;
+                }
+                let slot = match point.role {
+                    PointRole::Drawn => &mut drawn,
+                    PointRole::Origin => &mut origin,
+                };
+                keep(slot, off, SketchHit::Point(point.id));
+            }
+        }
+        let mut places: Vec<Place> = self.scene.sketch.curves.iter().flat_map(|item| self.places_of(item)).collect();
+        if self.wants.takes_sketch(SketchKind::Crossing) {
+            places.extend(self.crossings(within));
+        }
+        for place in places {
+            let off = self.off(place.at);
+            if off <= within {
+                keep(&mut drawn, off, place.hit);
+            }
+        }
+        drawn.or(origin).map(|near| near.what)
+    }
+
+    /// The places two curves passing within `within` of the pointer cross, where no point of the sketch stands: a
+    /// point standing there is the thing the pointer takes, the ends two lines share among them.
+    fn crossings(&self, within: f64) -> Vec<Place> {
+        let here = self.here();
+        let near: Vec<&SheetCurve> =
+            self.scene.sketch.curves.iter().filter(|item| self.off(item.curve.nearest(here).point) <= within).collect();
+        let stands = |at: Point2| self.scene.sketch.points.iter().any(|p| p.at.distance(at) <= tol::SAME_POINT.mm);
+        crossings_among(&near)
+            .into_iter()
+            .filter(|found| !stands(found.meeting.at))
+            .map(|found| {
+                let at = found.meeting.at;
+                Place { at, hit: SketchHit::Crossing { curve: found.first.id, with: found.second.id, at } }
+            })
+            .collect()
+    }
+
+    /// The middles and quadrants of a curve the tool takes.
+    fn places_of(&self, item: &SheetCurve) -> Vec<Place> {
+        let mut places = Vec::new();
+        if self.wants.takes_sketch(SketchKind::Midpoint) && matches!(item.curve, Curve::Line(_)) {
+            let at = item.curve.half_way().point;
+            places.push(Place { at, hit: SketchHit::Midpoint { line: item.id, at } });
+        }
+        if self.wants.takes_sketch(SketchKind::Quadrant) {
+            for found in item.curve.quadrants() {
+                if let Some(side) = quadrant_side(&item.curve, found.point) {
+                    let at = found.point;
+                    places.push(Place { at, hit: SketchHit::Quadrant { curve: item.id, side, at } });
+                }
+            }
+        }
+        places
+    }
+
+    /// The nearest curve within the reach of a curve, a construction curve yielding to geometry.
+    fn curve(&self) -> Option<SketchHit> {
+        if !self.wants.takes_sketch(SketchKind::Curve) {
+            return None;
+        }
+        let within = self.reach.px(Reach::Curve).points;
+        let here = self.here();
+        let mut best: Option<Nearest<SketchHit>> = None;
+        for item in &self.scene.sketch.curves {
+            let at = item.curve.nearest(here).point;
+            let off = self.off(at);
+            if off > within {
+                continue;
+            }
+            let ranked = match item.usage {
+                EntityUse::Geometry => off,
+                EntityUse::Construction => off + CONSTRUCTION_YIELDS,
+            };
+            keep(&mut best, ranked, SketchHit::Curve { curve: item.id, at });
+        }
+        best.map(|near| near.what)
+    }
+
+    /// The nearest edge of a reference body within the reach of a curve, as the edge of the body it is.
+    fn reference(&self) -> Option<Hit> {
+        if !self.wants.takes(WantKind::Edge) {
+            return None;
+        }
+        let within = self.reach.px(Reach::Curve).points;
+        let here = self.here();
+        let mut best: Option<Nearest<Hit>> = None;
+        for reference in &self.scene.sketch.references {
+            let Some(near) = reference.nearest(here) else { continue };
+            let off = self.off(near.on_sheet);
+            if off <= within {
+                keep(&mut best, off, Hit::Edge { item: reference.item, edge: reference.edge, at: near.in_world });
+            }
+        }
+        best.map(|near| near.what)
+    }
+
+    /// The nearest text whose drawn box the pointer is on or within the reach of a label of.
+    fn text(&self) -> Option<SketchHit> {
+        if !self.wants.takes_sketch(SketchKind::Text) {
+            return None;
+        }
+        let within = self.reach.px(Reach::Label).points;
+        let mut best: Option<Nearest<SketchHit>> = None;
+        for text in &self.scene.sketch.texts {
+            let off = to_rect(self.at, screen_rect(self.scene.sheet, text.bounds));
+            if off <= within {
+                keep(&mut best, off, SketchHit::Text(text.id));
+            }
+        }
+        best.map(|near| near.what)
+    }
+
+    /// The contour whose rim runs nearest within the reach of a curve, else the smallest one around the pointer.
+    fn contour(&self) -> Option<Id<ContourRec>> {
+        if !self.wants.takes(WantKind::Contour) {
+            return None;
+        }
+        let within = self.reach.px(Reach::Curve).points;
+        let here = self.here();
+        let mut rim: Option<Nearest<Id<ContourRec>>> = None;
+        let mut around: Option<Nearest<Id<ContourRec>>> = None;
+        for contour in &self.scene.sketch.contours {
+            let off = contour
+                .outline
+                .edges()
+                .iter()
+                .map(|edge| self.off(edge.curve.nearest(here).point))
+                .fold(f64::INFINITY, f64::min);
+            if off <= within {
+                keep(&mut rim, off, contour.id);
+            } else if contour.outline.contains(here) {
+                keep(&mut around, contour.outline.signed_area().abs(), contour.id);
+            }
+        }
+        rim.or(around).map(|near| near.what)
+    }
+
+    /// The nearest axis of the sheet within the reach of a guide, when the axes are drawn.
+    fn axis(&self) -> Option<SketchHit> {
+        if self.scene.sketch.axes == Showing::Hidden || !self.wants.takes_sketch(SketchKind::Axis) {
+            return None;
+        }
+        let within = self.reach.px(Reach::Guide).points;
+        let zero = self.scene.sheet.project(Point2::ORIGIN);
+        let mut best: Option<Nearest<SketchHit>> = None;
+        for axis in [SheetAxis::X, SheetAxis::Y] {
+            let off = match axis {
+                SheetAxis::X => (self.at.y - zero.y).abs(),
+                SheetAxis::Y => (self.at.x - zero.x).abs(),
+            };
+            if off <= within {
+                keep(&mut best, off, SketchHit::Axis(axis));
+            }
+        }
+        best.map(|near| near.what)
+    }
+}
+
+/// A place two curves of the sheet cross.
+pub(crate) struct CurveCrossing<'c> {
+    /// The curve listed first.
+    pub(crate) first: &'c SheetCurve,
+    /// The curve it crosses, listed after it.
+    pub(crate) second: &'c SheetCurve,
+    /// Where they cross, with the parameter along each.
+    pub(crate) meeting: Meeting,
+}
+
+/// Every place two of the curves `near` cross by the sketch's stitch, as trim and the corners find them, each pair
+/// once, in the order of the list ([`meetings_among`]). The caller narrows `near` to the curves passing near the
+/// pointer first.
+pub(crate) fn crossings_among<'c>(near: &[&'c SheetCurve]) -> Vec<CurveCrossing<'c>> {
+    let curves: Vec<&Curve> = near.iter().map(|c| &c.curve).collect();
+    meetings_among(&curves, MeetReach::Stitch)
+        .into_iter()
+        .filter_map(|m| {
+            Some(CurveCrossing { first: near.get(m.first)?, second: near.get(m.second)?, meeting: m.meeting })
+        })
+        .collect()
+}
+
+/// A place of the curves a pick may take: a middle, a quadrant or a crossing.
+struct Place {
+    at: Point2,
+    hit: SketchHit,
+}
+
+/// Which quadrant of a round curve the point `at` of it is: the end of the curve's own axis it lies along. `None` for
+/// a line or a spline.
+pub(crate) fn quadrant_side(curve: &Curve, at: Point2) -> Option<QuadrantSide> {
+    let axes = match curve {
+        Curve::Round(arc) => RoundAxes { centre: arc.centre, first: Unit2::X.get(), second: Unit2::Y.get() },
+        Curve::Oval(oval) => RoundAxes { centre: oval.centre, first: oval.major, second: oval.minor },
+        Curve::Line(_) | Curve::Spline(_) => return None,
+    };
+    let from = at - axes.centre;
+    let along = from.dot(axes.first) / axes.first.length().max(f64::MIN_POSITIVE);
+    let across = from.dot(axes.second) / axes.second.length().max(f64::MIN_POSITIVE);
+    Some(if along.abs() >= across.abs() {
+        if along >= 0.0 { QuadrantSide::First } else { QuadrantSide::FirstBack }
+    } else if across >= 0.0 {
+        QuadrantSide::Second
+    } else {
+        QuadrantSide::SecondBack
+    })
+}
+
+/// The centre and the two axes of a round curve.
+struct RoundAxes {
+    centre: Point2,
+    first: Vec2,
+    second: Vec2,
+}
+
+/// The screen rectangle a box of the sheet lands on: the sheet's y runs up, the screen's down.
+pub(crate) fn screen_rect(sheet: &Sheet, bounds: Span2) -> ScreenRect {
+    let one = sheet.project(bounds.min);
+    let other = sheet.project(bounds.max);
+    ScreenRect {
+        min: ScreenPoint { x: one.x.min(other.x), y: one.y.min(other.y) },
+        max: ScreenPoint { x: one.x.max(other.x), y: one.y.max(other.y) },
+    }
+}

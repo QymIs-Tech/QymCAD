@@ -1,0 +1,35 @@
+[package]
+name = "qymcad-pick"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# WHAT IS UNDER THE POINTER. The one table of pick radii, the wish a tool declares, the hit as data, the hit of a
+# sketch's sheet (points, curves, contours, texts, reference edges, the axes), the snap of the cursor while drawing, the
+# ties a segment being drawn infers, the corner a corner tool names, the box on the sheet and in space, the hit in the
+# 3D view over the one scene, and the layouts of handles, glyphs, badges and dimensions that are drawn and hit from one
+# value. No egui, no mutable document: a pick returns a description and the tool makes it real inside its own edit.
+[dependencies]
+qymcad-math.workspace = true
+qymcad-value.workspace = true
+qymcad-curve2.workspace = true
+qymcad-doc.workspace = true
+qymcad-kernel-port.workspace = true
+qymcad-view.workspace = true
+qymcad-select.workspace = true
+qymcad-rebuild.workspace = true
+qymcad-scene.workspace = true
+qymcad-settings.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+qymcad-mesh.workspace = true
+qymcad-ops.workspace = true
+qymcad-phrase.workspace = true
+qymcad-scheme.workspace = true
+qymcad-threads.workspace = true
+qymcad-jobs.workspace = true
+
+[lints]
+workspace = true
