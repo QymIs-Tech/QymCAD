@@ -1,0 +1,1267 @@
+package qymcad:plugin@0.1.0;
+
+/// What a plugin puts on screen, as data: tools as `tool-spec`, commands as `command-row`, panels and cards as rows.
+/// The program draws all of it with its own widgets: the bar, the box at the geometry, the plate, the handles; a
+/// plugin never draws pixels and never holds a widget.
+///
+/// Types only. The shapes mirror the program's `ToolSpec`, `ToolState`, `CommandRow`, declared panel and card rows,
+/// and `ToolContract`, field for field; the few differences are named where they are.
+interface ui-types {
+    use types.{
+        code, point2, point3, vector3, message-key, phrase, notice, value-spec, value-input, feature-field, refusal,
+        refusal-cause, picked-item, sub-ref, item-ref, any-id, record-kind, axis2, box3, value-key, sketch-id,
+        sketch-point-id, entity-id, constraint-id, contour-id, text-id, note-id, node-id, plane-id, point-id, axis-id,
+        joint-id, comp-pattern-id, component-id, base-plane, relation-id, connector-id, param-id,
+    };
+    use requests.{op-request, applied, feature-code, component-kind};
+
+    // --- references to the plugin's own resources -------------------------------------------------------------------
+
+    /// An icon: the program's own by name, or an SVG of the plugin's archive (`icons/<code>.svg`, checked at
+    /// install).
+    variant icon-ref {
+        builtin(string),
+        %own(code),
+    }
+
+    /// A help article: the program's own by id, or an article of the plugin's archive (`help/<lang>/<code>.md`),
+    /// shown under the plugin's section of the help.
+    variant article-ref {
+        builtin(string),
+        %own(code),
+    }
+
+    /// A tool of the plugin: its bench and its code.
+    record tool-ref {
+        bench: code,
+        tool: code,
+    }
+
+    /// Whether a switch is on.
+    enum lit {
+        on,
+        off,
+    }
+
+    // --- what a tool takes ------------------------------------------------------------------------------------------
+
+    /// What of a sketch a tool takes.
+    enum sketch-kind {
+        point,
+        curve,
+        midpoint,
+        quadrant,
+        text,
+        note,
+        dimension,
+        badge,
+        axis,
+    }
+
+    /// One kind of thing a tool takes.
+    variant want-kind {
+        face,
+        edge,
+        /// A vertex at a corner (the end of an edge that is neither closed nor smooth).
+        corner,
+        /// Any vertex, ends of seams included.
+        any-vertex,
+        /// A whole body or component; a face, edge or vertex is taken as its body.
+        body,
+        plane,
+        axis,
+        datum-point,
+        sketch(sketch-kind),
+        contour,
+        /// A click where nothing is hit, taken as a point of this kind of place (`hit::place`).
+        place(place-kind),
+    }
+
+    /// The kind of an empty place a click lands on.
+    enum place-kind {
+        /// The sheet of the open sketch.
+        sheet,
+        /// Space, on the work plane under the pointer.
+        space,
+    }
+
+    /// Where a tool looks for what it takes.
+    enum pick-scope {
+        /// Only inside the component being edited.
+        in-context,
+        /// Anything shown.
+        any-visible,
+    }
+
+    /// The kinds a slot takes and where it looks.
+    record wants {
+        kinds: list<want-kind>,
+        scope: pick-scope,
+    }
+
+    // --- conditions -------------------------------------------------------------------------------------------------
+
+    /// A mode group set to a choice.
+    record mode-is {
+        group: code,
+        choice: code,
+    }
+
+    /// A switch in a state.
+    record switch-is {
+        key: code,
+        is: lit,
+    }
+
+    /// Whether the tool makes something new or edits what exists.
+    enum editing-kind {
+        new,
+        existing,
+    }
+
+    /// One test of the tool's state.
+    variant condition-test {
+        mode(mode-is),
+        switch(switch-is),
+        filled(code),
+        empty(code),
+        editing(editing-kind),
+    }
+
+    /// Whether a test must hold or fail.
+    enum sense {
+        holds,
+        fails,
+    }
+
+    /// One test with its sense.
+    record condition-atom {
+        test: condition-test,
+        sense: sense,
+    }
+
+    /// Tests that must all pass.
+    record condition-clause {
+        all: list<condition-atom>,
+    }
+
+    /// When a part of the tool is shown. The program's condition is a tree (all, any, not); WIT has no recursive
+    /// types, so it travels in disjunctive form: shown when any clause passes. Every tree has this form.
+    variant shown {
+        always,
+        when(list<condition-clause>),
+    }
+
+    // --- the tool as data -------------------------------------------------------------------------------------------
+
+    /// The name, icon and help of a tool.
+    record tool-head {
+        name: message-key,
+        icon: icon-ref,
+        help: article-ref,
+    }
+
+    /// When a drawing tool lays its shape.
+    enum lays {
+        each-shape,
+        at-finish,
+    }
+
+    /// What finishes a drawing.
+    enum finish {
+        last-click,
+        double-click,
+        placed,
+        enter-at,
+    }
+
+    /// How a drawing tool lays.
+    record drawing-flow {
+        lays: lays,
+        finish: finish,
+    }
+
+    /// The flow of a tool.
+    variant flow {
+        /// Slots and fields; Enter applies.
+        command,
+        /// Clicks lay geometry.
+        drawing(drawing-flow),
+        /// Applies as soon as its required slots are filled.
+        action,
+        /// A handle drag applies on release.
+        drag,
+    }
+
+    /// One choice of a mode group.
+    record mode-choice {
+        key: code,
+        word: message-key,
+        icon: option<icon-ref>,
+    }
+
+    /// A group of exclusive modes on the bar.
+    record mode-group {
+        key: code,
+        caption: option<message-key>,
+        choices: list<mode-choice>,
+        default: code,
+        shown: shown,
+    }
+
+    /// An on/off switch on the bar.
+    record switch-spec {
+        key: code,
+        word: message-key,
+        default: lit,
+        shown: shown,
+    }
+
+    /// A one-shot button on the bar (flip, swap).
+    record press-spec {
+        key: code,
+        word: message-key,
+        icon: option<icon-ref>,
+        shown: shown,
+    }
+
+    /// How many values a slot takes.
+    variant takes {
+        one,
+        /// Any number, up to `max` when given.
+        many(option<u32>),
+        exactly(u32),
+    }
+
+    /// Whether a slot must be filled before Apply.
+    enum need {
+        required,
+        optional,
+    }
+
+    /// Whether a slot takes what was selected before the tool.
+    enum takes-before {
+        from-selection,
+        never,
+    }
+
+    /// Whether the bar offers to empty a slot.
+    enum reset {
+        offered,
+        never,
+    }
+
+    /// A pick slot: what it takes, what the tool asks while it waits ("Select edges", on the plate and when Enter is
+    /// refused), and its readout on the bar ("Edges: {n}", `n` filled by the host). `rows` are the kinds of tree rows
+    /// it takes: a row names a record of any kind, so they are declared apart from the kinds of the view.
+    record slot-spec {
+        key: code,
+        ask: message-key,
+        readout: message-key,
+        wants: wants,
+        rows: list<record-kind>,
+        takes: takes,
+        need: need,
+        before: takes-before,
+        reset: reset,
+        shown: shown,
+    }
+
+    /// A number of a node kind: the kind and which of its numbers.
+    record feature-number {
+        kind: feature-code,
+        field: feature-field,
+    }
+
+    /// Where a field's range comes from.
+    variant field-value {
+        /// A number of a node of this kind the tool makes: its spec is the kind's field table, the one place a range
+        /// is written; a tool never restates it.
+        feature(feature-number),
+        /// A global parameter's value.
+        param,
+        /// A value the tool keeps for itself (a view-only tool); its own spec.
+        %own(value-spec),
+    }
+
+    /// The value a field starts with.
+    variant field-default {
+        number(f64),
+        /// Given by the tool's `derive` hook.
+        derived,
+        /// The value kept from the last use; this number before any use. Only for a tool that remembers.
+        kept(f64),
+    }
+
+    /// Where a field stands.
+    variant field-anchor {
+        in-box,
+        at-slot(code),
+        at-handle(code),
+    }
+
+    /// Whether a name can be typed with the value.
+    enum naming {
+        nameable,
+        plain,
+    }
+
+    /// A value field at the geometry.
+    record field-spec {
+        key: code,
+        caption: message-key,
+        value: field-value,
+        default: field-default,
+        anchor: field-anchor,
+        naming: naming,
+        shown: shown,
+    }
+
+    /// The look of a handle.
+    enum handle-kind {
+        arrow,
+        ring,
+    }
+
+    /// A handle that drives a field.
+    record handle-spec {
+        key: code,
+        kind: handle-kind,
+        drives: code,
+    }
+
+    /// The buttons that end the tool.
+    enum ends {
+        apply-cancel,
+        close,
+        nothing,
+    }
+
+    /// What follows Apply.
+    enum after-apply {
+        put-down,
+        fresh,
+        %continue,
+    }
+
+    /// The kind of request of the document a tool makes: one per family of `op-request`, and the kind of node for a
+    /// node made or changed.
+    variant op-kind {
+        doc,
+        value,
+        sketch,
+        feature(feature-code),
+        body,
+        timeline,
+        assembly,
+    }
+
+    /// What the tool produces.
+    variant product-kind {
+        /// A change of the document of this kind: needs the document-write grant, checked at registration.
+        operation(op-kind),
+        /// Nothing written (a measure, a readout).
+        nothing,
+    }
+
+    /// What kind of record a tool reopens.
+    variant reopens {
+        node(feature-code),
+    }
+
+    /// What a tool remembers for its next take.
+    enum remember {
+        nothing,
+        modes-and-fields,
+    }
+
+    /// Where the box of fields stands.
+    variant box-place {
+        by-slot(code),
+        by-handle(code),
+        by-picks,
+        view-corner,
+        on-sheet,
+    }
+
+    /// What the preview shows.
+    enum preview-kind {
+        of-operation,
+        inputs-only,
+    }
+
+    /// A tool, as data.
+    record tool-spec {
+        id: tool-ref,
+        head: tool-head,
+        flow: flow,
+        modes: list<mode-group>,
+        switches: list<switch-spec>,
+        presses: list<press-spec>,
+        slots: list<slot-spec>,
+        fields: list<field-spec>,
+        handles: list<handle-spec>,
+        ends: ends,
+        after-apply: after-apply,
+        product: product-kind,
+        reopens: list<reopens>,
+        remembers: remember,
+        box-place: box-place,
+        preview: preview-kind,
+    }
+
+    // --- the state of a tool in hand --------------------------------------------------------------------------------
+
+    /// One value of a slot: a thing of the document, a plane, an axis, a point of space or of a sheet, as the
+    /// program's own `SlotValue` writes itself in RON. A part of the state of a tool, so it crosses in the state's
+    /// form: the host reads it with the program's own reader and refuses text that does not read, never guessing.
+    record slot-value {
+        form: string,
+    }
+
+    /// The values of one slot.
+    record slot-fill {
+        slot: code,
+        values: list<slot-value>,
+    }
+
+    /// The state of a tool in hand, as the program's own `ToolState` writes itself in RON: its modes, switches, the
+    /// values of its slots, its fields as typed (text, what the text reads as, the name given, where the text came
+    /// from), the values given each item of a slot apart, what it edits, where it was taken, and its `memo`, the
+    /// tool's own bytes, opaque to the host.
+    ///
+    /// One form, not a mirror record: the state the host holds and the state a hook answers are the same value, every
+    /// field of it included, so a field the program adds to the state reaches a plugin without a new version of the
+    /// package, and a hook answers it back unchanged when it does not know it. RON and not JSON: the state keys a map
+    /// by a record (the field of one item), which JSON cannot write. A form that does not read as a state is a fault
+    /// of the plugin's answer, said like a trap.
+    record tool-state {
+        form: string,
+    }
+
+    /// Modes and switches a command presets.
+    record preset {
+        modes: list<mode-is>,
+        switches: list<switch-is>,
+    }
+
+    /// A typed value for a field.
+    record field-set {
+        field: code,
+        input: value-input,
+    }
+
+    /// What a tool kept from its last use.
+    record remembered {
+        modes: list<mode-is>,
+        switches: list<switch-is>,
+        fields: list<field-set>,
+    }
+
+    /// Where the person took a tool from.
+    variant origin {
+        /// A button of the bar.
+        button,
+        /// The "More" list of the bar.
+        more,
+        /// A key.
+        key,
+        /// The command search.
+        search,
+        /// A menu.
+        menu,
+        /// The menu of the canvas.
+        canvas-menu,
+        /// The menu of a tree row.
+        tree-menu,
+        /// A button of the properties.
+        properties,
+        /// A double click on a tree row, a sketch item or a glyph: the tool is reopened on the record.
+        double-click,
+        /// A press on a thing of the view with nothing in hand: a click takes the gizmo, a drag the drag.
+        grab(grab-by),
+        /// A plugin, by its id.
+        plugin(string),
+    }
+
+    /// How a press on a thing of the view took a tool.
+    enum grab-by {
+        click,
+        drag,
+    }
+
+    /// What a tool starts with: the selection sorted into its slots, the preset of the command, what it kept, and
+    /// where it was taken from.
+    record tool-start {
+        taken: list<slot-fill>,
+        preset: option<preset>,
+        kept: option<remembered>,
+        origin: origin,
+    }
+
+    // --- what the pointer found -------------------------------------------------------------------------------------
+
+    /// A plane.
+    variant plane-ref {
+        base(base-plane),
+        datum(plane-id),
+    }
+
+    /// An axis.
+    variant axis-ref {
+        datum(axis-id),
+        edge(sub-ref),
+        face-axis(sub-ref),
+    }
+
+    /// Which quadrant of a round curve.
+    enum quadrant-side {
+        first,
+        second,
+        first-back,
+        second-back,
+    }
+
+    /// A curve of a sketch and the point of it under the pointer.
+    record curve-at {
+        curve: entity-id,
+        at: point2,
+    }
+
+    /// A quadrant of a round curve.
+    record quadrant-at {
+        curve: entity-id,
+        side: quadrant-side,
+        at: point2,
+    }
+
+    /// Something of a sketch under the pointer.
+    variant sketch-hit {
+        point(sketch-point-id),
+        curve(curve-at),
+        midpoint(curve-at),
+        quadrant(quadrant-at),
+        text(text-id),
+        note(note-id),
+        dimension(constraint-id),
+        badge(constraint-id),
+        size-caption(entity-id),
+        axis(axis2),
+    }
+
+    /// A face, an edge or a vertex under the pointer.
+    record sub-hit {
+        item: item-ref,
+        sub: sub-ref,
+        at: point3,
+    }
+
+    /// A plane under the pointer.
+    record plane-hit {
+        plane: plane-ref,
+        at: point3,
+    }
+
+    /// A datum point under the pointer.
+    record datum-point-hit {
+        point: point-id,
+        at: point3,
+    }
+
+    /// Something of a sketch.
+    record in-sketch-hit {
+        sketch: sketch-id,
+        hit: sketch-hit,
+    }
+
+    /// A contour of a sketch.
+    record contour-hit {
+        sketch: sketch-id,
+        contour: contour-id,
+    }
+
+    /// A place where nothing was hit.
+    variant empty-place {
+        /// A point of space, on the work plane under the pointer.
+        space(point3),
+        /// A point of the sheet of a sketch.
+        sheet(sheet-place),
+    }
+
+    /// What a pick found, filtered by the waiting slot's wants. Handles are not hits: a drag of one arrives as a
+    /// change of the field it drives. A row of the tree and a click on empty ground are hits too, so a tool takes
+    /// every pick through one type.
+    variant hit {
+        face(sub-hit),
+        edge(sub-hit),
+        corner(sub-hit),
+        body(item-ref),
+        plane(plane-hit),
+        axis(axis-ref),
+        datum-point(datum-point-hit),
+        sketch(in-sketch-hit),
+        contour(contour-hit),
+        /// A row of the tree, by its record.
+        row(any-id),
+        /// A click where nothing is hit, taken by a slot that wishes for a place of its kind.
+        place(empty-place),
+    }
+
+    /// A value put into a slot.
+    record slot-put {
+        slot: code,
+        value: slot-value,
+    }
+
+    /// What a one-shot button of the bar does.
+    variant press-answer {
+        /// The tool moves to this state.
+        replace(tool-state),
+        /// The press is refused, and why.
+        refuse(refusal),
+        /// The press changes nothing.
+        pass,
+    }
+
+    /// What a tool does with a hit.
+    variant hit-answer {
+        fill(slot-put),
+        toggle(slot-put),
+        replace(tool-state),
+        refuse(refusal),
+        pass,
+    }
+
+    /// Where the pointer is on a sketch's sheet.
+    record sheet-place {
+        sketch: sketch-id,
+        at: point2,
+    }
+
+    /// Where the pointer is.
+    variant pointer-place {
+        space(point3),
+        sheet(sheet-place),
+        off,
+    }
+
+    /// A line of space.
+    record line3 {
+        start: point3,
+        end: point3,
+    }
+
+    /// A line on a sheet.
+    record line2 {
+        start: point2,
+        end: point2,
+    }
+
+    /// Lines and points drawn over the view, not part of the document: a rubber band, picks lit, an axis shown.
+    record ghost {
+        lines: list<line3>,
+        points: list<point3>,
+        sheet-lines: list<line2>,
+        sheet-points: list<point2>,
+    }
+
+    /// What follows the pointer.
+    variant follow {
+        nothing,
+        ghost(ghost),
+    }
+
+    /// Where a handle stands and points.
+    record handle-place {
+        handle: code,
+        at: point3,
+        dir: vector3,
+    }
+
+    /// Whether the words of an offer are told apart from the names already shown.
+    enum apart {
+        /// They stand as said.
+        as-said,
+        /// They are numbered when a component of the document is shown by them already: "Block piece (2)", the first
+        /// number free.
+        from-components,
+    }
+
+    /// Words a field of words starts with (the name offered for a piece made a part): the program says them in the
+    /// person's language and they stand in the field until the person types.
+    record offer {
+        field: code,
+        words: phrase,
+        apart: apart,
+    }
+
+    /// The words a field of words is chosen among: the person's own data (the family names of the machine's fonts),
+    /// listed under the field as they are, never looked up in a catalogue.
+    record words-list {
+        field: code,
+        items: list<string>,
+    }
+
+    /// What the preview of the tool in hand shows.
+    variant previews {
+        /// The draft: what Enter applies.
+        draft,
+        /// This request, checked and previewed in place of the draft and never applied: Enter applies the draft.
+        request(op-request),
+    }
+
+    /// What a tool derives from its state for drawing: derived defaults, fields hidden beyond conditions, words on
+    /// the plate, handles, its inputs drawn, the words offered to fields of words, the words a field is chosen among,
+    /// and what the preview shows.
+    record derived {
+        defaults: list<field-set>,
+        hidden: list<code>,
+        says: list<notice>,
+        handles: list<handle-place>,
+        inputs: ghost,
+        offers: list<offer>,
+        lists: list<words-list>,
+        previews: previews,
+    }
+
+    /// What a draft still waits for.
+    variant wanted {
+        slot(code),
+        field(code),
+    }
+
+    /// What a complete draft produces.
+    variant product {
+        operation(op-request),
+        nothing,
+    }
+
+    /// The input of a tool a refusal of its draft stands at.
+    variant input-ref {
+        field(code),
+        slot(code),
+        mode(code),
+        /// The tool as a whole.
+        whole,
+    }
+
+    /// Why a draft cannot be made, and the input it stands at.
+    record draft-refusal {
+        refusal: refusal,
+        at: input-ref,
+    }
+
+    /// The request the tool would apply now, what it still waits for, or why nothing it holds can be applied (the face
+    /// of a text gone from the machine): Enter says the refusal and keeps the tool.
+    variant draft {
+        waiting(wanted),
+        ready(product),
+        refused(draft-refusal),
+    }
+
+    /// What Esc does inside the tool.
+    variant back {
+        /// The last pick of this slot released.
+        released(code),
+        /// The tool moves to this state (a chain ended, a corner set emptied).
+        replace(tool-state),
+        /// Nothing left to release: the tool is put down.
+        nothing,
+    }
+
+    /// What follows an applied step for a tool that continues.
+    variant after {
+        put-down,
+        %continue(tool-state),
+    }
+
+    /// What a tool reopens.
+    variant reopen-target {
+        node(node-id),
+        joint(joint-id),
+        relation(relation-id),
+        sketch-item(any-id),
+        comp-pattern(comp-pattern-id),
+    }
+
+    // --- commands ---------------------------------------------------------------------------------------------------
+
+    /// Modifier keys of a chord.
+    flags modifiers {
+        control,
+        command,
+        shift,
+    }
+
+    /// A key of a chord.
+    enum key-name {
+        a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z,
+        num0, num1, num2, num3, num4, num5, num6, num7, num8, num9,
+        f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12,
+        escape, enter, tab, space, backspace, delete, insert, home, end, page-up, page-down,
+        arrow-up, arrow-down, arrow-left, arrow-right,
+    }
+
+    /// One chord.
+    record chord {
+        modifiers: modifiers,
+        key: key-name,
+    }
+
+    /// A key binding: one chord, a sequence, or none.
+    variant binding {
+        chord(chord),
+        sequence(list<chord>),
+        unbound,
+    }
+
+    /// The default key of a command; the person rebinds it in the settings, with clashes shown there.
+    record hotkey {
+        action: code,
+        binding: binding,
+    }
+
+    /// Whether a command is on the bar or found by search only.
+    enum shelf {
+        bar,
+        search-only,
+    }
+
+    /// Where a command is offered besides its shelf.
+    variant command-place {
+        toolbar,
+        /// A menu path, by catalogue keys.
+        menu(list<message-key>),
+        /// The menu of the canvas over these kinds.
+        canvas-menu(list<want-kind>),
+        /// The menu of tree rows of these kinds.
+        tree-menu(list<record-kind>),
+        /// A button on a card.
+        properties-button(code),
+    }
+
+    /// What a command needs to be lit.
+    variant needs {
+        anything,
+        sketch-open,
+        in-part,
+        in-assembly,
+        picked(list<want-kind>),
+    }
+
+    /// A tool a command takes, with its preset.
+    record tool-run {
+        tool: tool-ref,
+        preset: option<preset>,
+    }
+
+    /// What a command does.
+    variant runs {
+        /// Takes a tool (a second press puts it down).
+        tool(tool-run),
+        /// Calls the bench's `act` hook with this action.
+        action(code),
+    }
+
+    /// A command: the one row the button, the key, the search, the menus all run.
+    record command-row {
+        bench: code,
+        id: code,
+        name: message-key,
+        hint: message-key,
+        icon: icon-ref,
+        help: article-ref,
+        hotkey: option<hotkey>,
+        group: option<code>,
+        shelf: shelf,
+        places: list<command-place>,
+        needs: needs,
+        runs: runs,
+    }
+
+    // --- benches, panels, cards -------------------------------------------------------------------------------------
+
+    /// A workbench of the plugin. A plugin's bench is always an add-on: it has a switch in the settings, and when
+    /// it is off not one of its words is on screen.
+    record bench-decl {
+        id: code,
+        name: message-key,
+        icon: icon-ref,
+        help: article-ref,
+        default: lit,
+    }
+
+    /// What the bench is shown in now.
+    record context-view {
+        component: component-id,
+        kind: component-kind,
+        sketch: option<sketch-id>,
+    }
+
+    /// Whether a bench is the one the person works in.
+    enum claim {
+        active,
+        available,
+        no,
+    }
+
+    /// Where a panel docks.
+    enum panel-slot {
+        left,
+        right,
+        bottom,
+    }
+
+    /// A panel of a bench.
+    record panel-spec {
+        bench: code,
+        key: code,
+        slot: panel-slot,
+        title: message-key,
+    }
+
+    /// A card of the properties, shown when the selection holds these kinds.
+    record card-spec {
+        bench: code,
+        key: code,
+        shows-for: list<want-kind>,
+        order: u16,
+    }
+
+    /// A readout: a caption and what it reads.
+    record readout-row {
+        caption: message-key,
+        reads: phrase,
+    }
+
+    /// A document value shown and edited in place, through the same check and the same operation as the box; the
+    /// person's edit is the person's step, not the plugin's.
+    record value-row {
+        key: value-key,
+        caption: message-key,
+    }
+
+    /// A choice among words.
+    record choice-row {
+        id: code,
+        caption: message-key,
+        choices: list<mode-choice>,
+        chosen: code,
+    }
+
+    /// An on/off row.
+    record toggle-row {
+        id: code,
+        word: message-key,
+        is: lit,
+    }
+
+    /// What a button does.
+    variant button-does {
+        command(code),
+        event(code),
+    }
+
+    /// A button.
+    record button-row {
+        word: message-key,
+        icon: option<icon-ref>,
+        does: button-does,
+    }
+
+    /// Whether an item of a list carries a button that deletes what it stands for.
+    enum item-delete {
+        /// No button: the item is only picked.
+        kept,
+        /// A button beside the item sends `list-deleted` to its workbench.
+        offered,
+    }
+
+    /// One item of a list.
+    record list-item {
+        id: code,
+        text: phrase,
+        icon: option<icon-ref>,
+        /// The record the item stands for, lit in the view when the item is hovered.
+        about: option<any-id>,
+        delete: item-delete,
+    }
+
+    /// A list; it takes the container's height and scrolls.
+    record list-row {
+        id: code,
+        items: list<list-item>,
+        picks: list<want-kind>,
+    }
+
+    /// Whether a group is folded.
+    enum fold {
+        open,
+        folded,
+    }
+
+    /// A titled group. WIT has no recursive types, so a group does not hold its rows: it spans the `span` rows that
+    /// follow it, nested groups and their rows counted.
+    record group-row {
+        id: code,
+        title: phrase,
+        fold: fold,
+        span: u32,
+    }
+
+    /// One row of a declared panel or card.
+    variant ui-row {
+        heading(phrase),
+        say(notice),
+        readout(readout-row),
+        value(value-row),
+        choice(choice-row),
+        toggle(toggle-row),
+        button(button-row),
+        %list(list-row),
+        group(group-row),
+    }
+
+    /// The content of a panel.
+    record declared-panel {
+        rows: list<ui-row>,
+    }
+
+    /// The content of a card.
+    record declared-card {
+        title: phrase,
+        rows: list<ui-row>,
+    }
+
+    /// A choice made in a row.
+    record choice-made {
+        row: code,
+        choice: code,
+    }
+
+    /// A toggle switched.
+    record toggled {
+        row: code,
+        is: lit,
+    }
+
+    /// An item of a list picked, or its delete button pressed.
+    record list-picked {
+        row: code,
+        item: code,
+    }
+
+    /// What the person did in a declared row.
+    variant ui-event {
+        button(code),
+        choice-made(choice-made),
+        toggled(toggled),
+        list-picked(list-picked),
+        list-deleted(list-picked),
+    }
+
+    /// A request about the tool in hand.
+    variant tool-request {
+        take(tool-run),
+        put-down,
+    }
+
+    /// What a bench hook asks the host to do after it returns. A change of the document is not an ask: a hook
+    /// changes the document through `doc-ops`, which needs its own grant.
+    variant ask {
+        tool(tool-request),
+        say(notice),
+    }
+
+    // --- the contract of a tool -------------------------------------------------------------------------------------
+
+    /// The document a contract starts from: a fixture of the program's harness by name, or a document of the
+    /// plugin's archive (`fixtures/<code>.qcad`).
+    variant fixture-ref {
+        builtin(string),
+        %own(code),
+    }
+
+    /// A click of a contract: on a face, an edge or a vertex through a point of space, on a sheet point, on space,
+    /// on a datum axis or a datum point, on a tree row by its words.
+    variant aim {
+        face(point3),
+        edge(point3),
+        vertex(point3),
+        sheet(point2),
+        space(point3),
+        /// The datum axis drawn through this point of space: a click on the axis, not on a body behind it.
+        datum-axis(point3),
+        /// The datum point standing at this point of space, drawn over everything as its dot is.
+        datum-point(point3),
+        row(message-key),
+    }
+
+    /// A click the tool must refuse, and the cause it refuses with.
+    record wrong-aim {
+        aim: aim,
+        refused: refusal-cause,
+    }
+
+    /// One body of the part.
+    record body-outcome {
+        volume: f64,
+        faces: u32,
+        edges: u32,
+        bounds: box3,
+    }
+
+    /// One body of separate pieces.
+    record pieces-outcome {
+        pieces: u32,
+        volume: f64,
+    }
+
+    /// Several bodies of the part.
+    record bodies-outcome {
+        count: u32,
+        volume: f64,
+        largest: f64,
+    }
+
+    /// A sheet of surface.
+    record sheet-outcome {
+        area: f64,
+        bounds: box3,
+    }
+
+    /// The parts of the assembly.
+    record parts-outcome {
+        parts: u32,
+        grounded: u32,
+        joints: u32,
+        assemblies: u32,
+    }
+
+    /// The geometry of the open sketch, counted.
+    record sketch-outcome {
+        points: u32,
+        lines: u32,
+        arcs: u32,
+        circles: u32,
+        ellipses: u32,
+        splines: u32,
+        notes: u32,
+        constraints: option<u32>,
+    }
+
+    /// What a tool leaves behind, as the harness measures it.
+    variant outcome {
+        body(body-outcome),
+        pieces(pieces-outcome),
+        bodies(bodies-outcome),
+        sheet(sheet-outcome),
+        parts(parts-outcome),
+        sketch(sketch-outcome),
+        /// The document key is the one before: a view-only tool.
+        unchanged,
+    }
+
+    /// A typical value of a field and what it makes.
+    record field-case {
+        field: code,
+        typical: f64,
+        outcome: outcome,
+    }
+
+    /// What a mode makes of the ordinary picks and values.
+    variant mode-outcome {
+        builds(outcome),
+        refuses(refusal-cause),
+    }
+
+    /// A mode and what it makes.
+    record mode-case {
+        mode: mode-is,
+        outcome: mode-outcome,
+    }
+
+    /// A value the kernel must refuse.
+    record refusal-case {
+        field: code,
+        value: f64,
+        cause: refusal-cause,
+    }
+
+    /// How long Apply and one frame may take.
+    record budget {
+        apply-seconds: f64,
+        frame-millis: u32,
+    }
+
+    /// The points of a tool's contract.
+    enum contract-point {
+        entry,
+        bar,
+        picks,
+        wrong-picks,
+        valid-values,
+        invalid-values,
+        preview,
+        preview-is-result,
+        apply,
+        cancel,
+        cancel-leaves-no-trace,
+        %result,
+        undo,
+        save-open,
+        reopen,
+        reopen-round-trip,
+        upstream,
+        dependency,
+        by-parameter,
+        contexts,
+        kernel-refusal,
+        budget,
+        help,
+        taken-before,
+        at-geometry,
+        tab,
+        esc-steps,
+        enter-waits,
+        bar-stays,
+        formula-kept,
+        every-field,
+        key-equals-button,
+        language-keeps-box,
+        exclusive,
+    }
+
+    /// Why a point does not apply. "Not described yet" is not among them.
+    enum skip-why {
+        no-slots,
+        no-fields,
+        no-node,
+        no-undo,
+        view-only,
+    }
+
+    /// A point skipped, with its reason.
+    record skip {
+        point: contract-point,
+        why: skip-why,
+    }
+
+    /// The contract of a plugin tool: the same checks the program's own tools pass, run by the harness through real
+    /// frames. Entries, modes, fields, ranges and the kinds of picks come from the tool's spec, not from here.
+    record tool-contract {
+        tool: tool-ref,
+        fixture: fixture-ref,
+        picks: list<aim>,
+        wrong: list<wrong-aim>,
+        typical: list<field-case>,
+        modes: list<mode-case>,
+        %result: outcome,
+        node: option<feature-code>,
+        undo: option<message-key>,
+        undo-steps: u32,
+        kernel-refusal: option<refusal-case>,
+        budget: budget,
+        skips: list<skip>,
+    }
+}

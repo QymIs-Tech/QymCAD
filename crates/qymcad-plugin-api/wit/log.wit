@@ -1,0 +1,21 @@
+package qymcad:plugin@0.1.0;
+
+/// Writing to the program's diagnostic journal: the log grant.
+///
+/// Lines are for whoever reads a problem report, never shown to the person as a message (that is `ui.say`). The
+/// host stamps each line with the plugin id and the time, cuts a line at 4096 bytes, and drops lines past 100 per
+/// second, counting what it dropped. A plugin's stdout and stderr, if its toolchain writes them, land here as `info`
+/// and `warn`.
+interface log {
+    /// How much a line matters.
+    enum level {
+        trace,
+        debug,
+        info,
+        warn,
+        error,
+    }
+
+    /// Writes one line.
+    write: func(level: level, text: string);
+}

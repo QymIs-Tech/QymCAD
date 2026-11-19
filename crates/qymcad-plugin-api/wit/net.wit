@@ -1,0 +1,137 @@
+package qymcad:plugin@0.1.0;
+
+/// The shapes of an HTTP exchange, shared by `net` and `net-local`. Types only: using them grants nothing.
+interface http-types {
+    /// The method of a request.
+    enum method {
+        get,
+        head,
+        post,
+        put,
+        patch,
+        delete,
+    }
+
+    /// One header line.
+    record header {
+        name: string,
+        value: string,
+    }
+}
+
+/// Reaching the network: the net-fetch grant.
+///
+/// The only way out of the sandbox to the network. There are no sockets, no WASI networking and no DNS: the host
+/// makes the request with its own TLS, no cookies, no stored credentials. Every origin (scheme, host, port) must be
+/// listed in the plugin's manifest, and the first request to an origin asks the person (allow once, always, refuse);
+/// the answer is kept with the plugin's grants and reset when its component changes. An answer is cut at 16 MiB
+/// and waited for 30 s; waiting is not charged to the deadline of the calling hook.
+interface net {
+    use types.{phrase};
+    use http-types.{method, header};
+
+    /// A request out.
+    record http-request {
+        method: method,
+        /// An absolute `https://` URL; `http://` only to an origin the manifest lists as such.
+        url: string,
+        headers: list<header>,
+        body: list<u8>,
+    }
+
+    /// The answer.
+    record http-response {
+        status: u16,
+        headers: list<header>,
+        body: list<u8>,
+    }
+
+    /// Why a request was not made or not answered.
+    variant net-cause {
+        /// The URL's origin is not among those the manifest lists.
+        origin-not-asked(string),
+        /// The person refused this origin.
+        person-refused(string),
+        /// The URL does not parse, or its scheme is not allowed.
+        bad-url(string),
+        /// The answer grew past the cap, in bytes.
+        too-big(u64),
+        /// No answer within the wait, in seconds.
+        timed-out(u32),
+        /// The connection or the TLS handshake failed.
+        failed,
+    }
+
+    /// A refused or failed request: the cause for code, the phrase for the person.
+    record net-refusal {
+        cause: net-cause,
+        phrase: phrase,
+    }
+
+    /// Makes one request and waits for its answer.
+    fetch: func(request: http-request) -> result<http-response, net-refusal>;
+}
+
+/// Being reached from this computer: the listen-local grant (the external API bridge).
+///
+/// The host listens on 127.0.0.1 and ::1 only, on a port the manifest lists and the person approved. It reads each
+/// HTTP request whole, queues it, and wakes the plugin (`lifecycle.wake` with `exchanges-waiting`); the plugin takes
+/// the queued exchanges with `next` and answers each. Nothing listens on another address; no connection is handed
+/// to the plugin as a socket.
+interface net-local {
+    use types.{phrase};
+    use http-types.{method, header};
+
+    /// A request that arrived.
+    record local-request {
+        method: method,
+        /// The path and query, `/mcp?session=...`.
+        path: string,
+        headers: list<header>,
+        body: list<u8>,
+    }
+
+    /// The answer to it.
+    record local-response {
+        status: u16,
+        headers: list<header>,
+        body: list<u8>,
+    }
+
+    /// One request waiting for its answer.
+    resource exchange {
+        /// The request.
+        request: func() -> local-request;
+        /// Sends the answer. An exchange dropped without one is answered with status 500 by the host.
+        respond: static func(exchange: exchange, response: local-response);
+    }
+
+    /// A port listened on.
+    resource listener {
+        /// The port.
+        port: func() -> u16;
+        /// The next queued request, or `none` when the queue is empty; never waits.
+        next: func() -> option<exchange>;
+    }
+
+    /// Why listening was refused.
+    variant listen-cause {
+        /// The port is not among those the manifest lists.
+        port-not-asked(u16),
+        /// The person refused.
+        person-refused(u16),
+        /// Another program holds the port.
+        port-busy(u16),
+        /// The listener could not be opened.
+        failed,
+    }
+
+    /// A refused listen: the cause for code, the phrase for the person.
+    record listen-refusal {
+        cause: listen-cause,
+        phrase: phrase,
+    }
+
+    /// Starts listening on `port`. The listener lives until it is dropped or the plugin stops.
+    listen: func(port: u16) -> result<listener, listen-refusal>;
+}

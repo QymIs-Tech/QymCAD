@@ -1,0 +1,338 @@
+package qymcad:plugin@0.1.0;
+
+/// Reading the document: the document-read grant.
+///
+/// A `doc-view` is one revision of the document with what the rebuild derived from it, frozen: every answer of one
+/// view agrees with every other, whatever the person does meanwhile. The host hands a view to every hook it calls
+/// (the revision the event happened on); a plugin that runs on its own (a bridge serving a request) takes the head
+/// with `head`. The view answers queries; the whole document is never copied across.
+///
+/// Records (sketches, nodes, parameters, components) are authored and always there. Bodies, their faces and
+/// meshes are derived: they may be not built yet, or their node may have failed, which `read-miss` tells apart.
+interface doc-read {
+    use types.{
+        code, point2, point3, vector3, placement, box3, rgb, base-plane, phrase, display-name, value-input,
+        value-spec, quantity, value-key, feature-field, refusal, any-id, item-ref, picked-item, sub-ref, topo-kind, name-id, body-ref,
+        param-id, sketch-id, sketch-point-id, entity-id, constraint-id, contour-id, node-id, plane-id, point-id,
+        axis-id, component-id,
+    };
+    use requests.{
+        meta-change, units, node-state, entity-use, turning, spline-ends, line-points, constraint-kind,
+        dimension-kind, dim-mode, visibility, grounding, place-hint, rollback-bar, feature-code, component-kind,
+        face-ref,
+    };
+
+    /// Why a query has no answer.
+    variant read-miss {
+        /// The record is not in this revision.
+        gone(any-id),
+        /// The derived data asked for is not built yet: ask a later view.
+        not-built,
+        /// The node that makes it failed; the refusal says why.
+        failed(refusal),
+        /// This host does not answer this query yet; nothing is wrong with what was asked.
+        not-carried,
+    }
+
+    /// A typed value as it stands in this revision.
+    record value-info {
+        key: value-key,
+        /// What was typed.
+        input: value-input,
+        /// What it evaluates to, in millimetres or degrees; a refusal when the formula is faulty.
+        number: result<f64, refusal>,
+        /// The name it was given, if any.
+        name: option<string>,
+        quantity: quantity,
+    }
+
+    /// A global parameter.
+    record param-info {
+        id: param-id,
+        name: string,
+        value: value-info,
+        comment: string,
+    }
+
+    /// A component of the tree.
+    record component-info {
+        id: component-id,
+        name: display-name,
+        kind: component-kind,
+        /// The assembly it stands in; `none` only for the root.
+        parent: option<component-id>,
+        /// Its place among its siblings, from 0.
+        order: u32,
+        /// Where the person put it in its parent (authored; where joints move it is `world-of`).
+        placement: placement,
+        visibility: visibility,
+        grounding: grounding,
+    }
+
+    /// How the last rebuild left a node (derived).
+    variant node-build {
+        /// Built.
+        built,
+        /// Not built yet in this view.
+        pending,
+        /// Below the rollback bar, or switched off.
+        not-built,
+        /// Built with something not wholly as asked (edges dropped, a reference found by place).
+        warned(phrase),
+        /// Failed; the refusal says why.
+        failed(refusal),
+    }
+
+    /// A node of the timeline. Its values are read by `node-values`; its spec in full is in the request a tool would
+    /// build, which a plugin reconstructs from the values and references it needs.
+    record node-info {
+        id: node-id,
+        name: display-name,
+        kind: feature-code,
+        part: component-id,
+        state: node-state,
+        build: node-build,
+    }
+
+    /// Where a sketch stands.
+    variant sketch-plane {
+        %world(base-plane),
+        datum(plane-id),
+        /// A flat face of a body, held by its topological name so it follows rebuilds above it; a face of another
+        /// component is held the same way, through the document's external reference.
+        face(face-ref),
+    }
+
+    /// A sketch, without its items.
+    record sketch-info {
+        id: sketch-id,
+        name: display-name,
+        part: component-id,
+        plane: sketch-plane,
+    }
+
+    /// A point of a sketch, solved.
+    record sketch-point {
+        id: sketch-point-id,
+        at: point2,
+    }
+
+    /// A circle: its centre point and its radius in millimetres.
+    record circle-shape {
+        centre: sketch-point-id,
+        radius: f64,
+    }
+
+    /// An arc: its centre, its ends and the way it runs.
+    record arc-shape {
+        centre: sketch-point-id,
+        start: sketch-point-id,
+        end: sketch-point-id,
+        turning: turning,
+    }
+
+    /// The span of an elliptic arc.
+    record ellipse-span {
+        %from: sketch-point-id,
+        to: sketch-point-id,
+        turning: turning,
+    }
+
+    /// An ellipse: its frame points and, for an arc of it, its span.
+    record ellipse-shape {
+        centre: sketch-point-id,
+        major: sketch-point-id,
+        minor: sketch-point-id,
+        span: option<ellipse-span>,
+    }
+
+    /// A spline: the points it passes through.
+    record spline-shape {
+        nodes: list<sketch-point-id>,
+        ends: spline-ends,
+    }
+
+    /// The geometry of a curve, by the points it stands on.
+    variant entity-shape {
+        line(line-points),
+        arc(arc-shape),
+        circle(circle-shape),
+        ellipse(ellipse-shape),
+        spline(spline-shape),
+    }
+
+    /// A curve of a sketch.
+    record sketch-entity {
+        id: entity-id,
+        usage: entity-use,
+        shape: entity-shape,
+    }
+
+    /// What a constraint is, in the terms this version of the API carries.
+    variant constraint-shape {
+        %constraint(constraint-kind),
+        dimension(dimension-kind),
+        /// A kind this version does not carry (tangency, curve distance, ...): its record is there, its shape is not
+        /// told.
+        not-carried,
+    }
+
+    /// The value of a dimension and whether it drives.
+    record dimension-state {
+        value: value-info,
+        mode: dim-mode,
+    }
+
+    /// A constraint or a dimension of a sketch.
+    record sketch-constraint {
+        id: constraint-id,
+        shape: constraint-shape,
+        dimension: option<dimension-state>,
+    }
+
+    /// A closed contour: a region boundary a profile node may take.
+    record sketch-contour {
+        id: contour-id,
+        boundary: list<entity-id>,
+        /// The contour it lies inside, if any: a region is a contour minus its direct children.
+        parent: option<contour-id>,
+    }
+
+    /// The geometry of a sketch as solved in this revision.
+    record sketch-geometry {
+        info: sketch-info,
+        /// The sheet's frame in the world: origin and axes of the sketch.
+        frame: placement,
+        points: list<sketch-point>,
+        entities: list<sketch-entity>,
+        constraints: list<sketch-constraint>,
+        contours: list<sketch-contour>,
+        /// The degrees of freedom left (rank of the constraint system).
+        freedom: u32,
+    }
+
+    /// Which kind of datum.
+    variant datum-id {
+        plane(plane-id),
+        point(point-id),
+        axis(axis-id),
+    }
+
+    /// A datum.
+    record datum-info {
+        id: datum-id,
+        name: display-name,
+    }
+
+    /// Whether a body is a solid, a sheet of surface, or a bare mesh.
+    enum body-kind {
+        solid,
+        sheet,
+        mesh,
+    }
+
+    /// A body of a part, as the rebuild made it (derived).
+    record body-info {
+        body: body-ref,
+        part: component-id,
+        name: display-name,
+        kind: body-kind,
+        /// Cubic millimetres; 0 for a sheet.
+        volume: f64,
+        /// Square millimetres.
+        area: f64,
+        /// In the world.
+        bounds: box3,
+        faces: u32,
+        edges: u32,
+        vertices: u32,
+        colour: option<rgb>,
+        visibility: visibility,
+    }
+
+    /// A face, an edge or a vertex of a body, with where it stands in the body's local space: the centre and normal
+    /// of a face, the middle and direction of an edge, a vertex. This is what a plugin turns into a `topo-pick` to
+    /// name it in a request.
+    record sub-info {
+        sub: sub-ref,
+        place: place-hint,
+    }
+
+    /// One triangle, by indices into the positions.
+    record triangle {
+        a: u32,
+        b: u32,
+        c: u32,
+    }
+
+    /// A display mesh of a body, in the world.
+    record mesh {
+        positions: list<point3>,
+        triangles: list<triangle>,
+    }
+
+    /// The properties of the document.
+    record doc-info {
+        meta: meta-change,
+        units: units,
+        root: component-id,
+        bar: rollback-bar,
+    }
+
+    /// One revision of the document and what was derived from it.
+    resource doc-view {
+        /// The revision: grows by one with every step, undo and redo included.
+        revision: func() -> u64;
+        /// The document's properties.
+        info: func() -> doc-info;
+        /// Every component of the tree, the root first.
+        components: func() -> list<component-info>;
+        /// The global parameters.
+        params: func() -> list<param-info>;
+        /// One typed value.
+        value: func(key: value-key) -> result<value-info, read-miss>;
+        /// What a typed value takes: the range a field shows and a check judges.
+        value-spec: func(key: value-key) -> result<value-spec, read-miss>;
+        /// The nodes of a part's timeline, in order.
+        nodes: func(part: component-id) -> result<list<node-info>, read-miss>;
+        /// Every typed number of a node, as its kind holds them now.
+        node-values: func(node: node-id) -> result<list<value-info>, read-miss>;
+        /// The sketches of a part.
+        sketches: func(part: component-id) -> result<list<sketch-info>, read-miss>;
+        /// One sketch, solved.
+        sketch: func(sketch: sketch-id) -> result<sketch-geometry, read-miss>;
+        /// The datums of a part.
+        datums: func(part: component-id) -> result<list<datum-info>, read-miss>;
+        /// The bodies of a part (derived).
+        bodies: func(part: component-id) -> result<list<body-info>, read-miss>;
+        /// The faces, edges or vertices of a body (derived).
+        subs: func(body: body-ref, kind: topo-kind) -> result<list<sub-info>, read-miss>;
+        /// The display mesh of a body (derived).
+        body-mesh: func(body: body-ref) -> result<mesh, read-miss>;
+        /// Where an item stands in the world: a component as the joints solved it, a body with its part's place.
+        world-of: func(item: item-ref) -> result<placement, read-miss>;
+        /// What the person had selected when this revision was the head.
+        selection: func() -> list<picked-item>;
+        /// The component path worked in, the outermost first; empty at the root. A node a tool makes goes into the
+        /// last of it.
+        path: func() -> list<component-id>;
+        /// The sketch open for editing, when one is open.
+        open-sketch: func() -> option<sketch-id>;
+    }
+
+    /// The head revision, now. Used by a plugin that acts on its own, not called by a hook.
+    head: func() -> doc-view;
+
+    /// What a number of a node kind takes, before any node of the kind exists: the operation's field table, the
+    /// one place a range is written. A bridge builds its catalogue of operations from it.
+    field-spec: func(field: feature-field) -> value-spec;
+
+    /// Whether the plugin is woken when the head moves.
+    enum follow {
+        on,
+        off,
+    }
+
+    /// Asks to be woken (`lifecycle.wake` with `document-changed`) when the head revision moves, or stops it.
+    follow-changes: func(follow: follow);
+}

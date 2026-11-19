@@ -1,0 +1,97 @@
+package qymcad:plugin@0.1.0;
+
+/// What every plugin exports: the host starts it, wakes it, and stops it.
+///
+/// Each call runs on the plugin's own worker thread, one at a time, against an epoch deadline (start and wake: the
+/// action deadline, 5000 ms by default); a trap, a deadline passed or memory past the cap marks the plugin faulted,
+/// aborts any step it held open, puts its tool down and lights its commands off. The program and other plugins go on.
+interface lifecycle {
+    use types.{refusal};
+
+    /// Why the host wakes the plugin.
+    variant wake-reason {
+        /// Requests wait on a listener (`net-local`).
+        exchanges-waiting,
+        /// The head moved to this revision (asked for with `doc-read.follow-changes`).
+        document-changed(u64),
+    }
+
+    /// Called once after the plugin is instantiated: it registers what it contributes (`ui`) and opens what it
+    /// serves (`net-local`). Refused: the plugin is shown as not started, with the refusal's words.
+    start: func() -> result<_, refusal>;
+
+    /// Called when something the plugin waits for happened.
+    wake: func(reason: wake-reason);
+
+    /// Called before the plugin is switched off or re-instantiated with other grants; not called after a fault.
+    stop: func();
+}
+
+/// The hooks of the plugin's tools: the program's `Tool` trait, method for method.
+///
+/// Called only for tools the plugin registered. Every hook is a pure function of the state, the event and the view:
+/// the host holds the state, draws the bar, the box and the plate from the spec and the state, and calls a hook on an
+/// event only, never per frame (the hook deadline, 200 ms by default). The view is the revision the event happened
+/// on. No hook writes the document: a tool's draft is applied by the host on Enter, as one undo step, after the same
+/// check the field asked.
+interface tools {
+    use types.{code, refusal};
+    use requests.{applied};
+    use doc-read.{doc-view};
+    use ui-types.{
+        tool-ref, tool-start, tool-state, hit, hit-answer, press-answer, pointer-place, follow, derived, draft, back,
+        after, reopen-target,
+    };
+
+    /// The state a tool is taken with, from the selection, the command's preset and what it kept.
+    start: func(tool: tool-ref, start: tool-start, view: borrow<doc-view>) -> result<tool-state, refusal>;
+    /// What the tool does with a pick its waiting slot wants.
+    on-hit: func(tool: tool-ref, state: tool-state, hit: hit, view: borrow<doc-view>) -> hit-answer;
+    /// What a one-shot button of the bar does (flip, swap the reference face), by the button's code.
+    pressed: func(tool: tool-ref, state: tool-state, press: code, view: borrow<doc-view>) -> press-answer;
+    /// What follows the pointer (a rubber band, a corner under the cursor).
+    on-pointer: func(tool: tool-ref, state: tool-state, at: pointer-place, view: borrow<doc-view>) -> follow;
+    /// Derived defaults, words on the plate, handles, inputs drawn.
+    derive: func(tool: tool-ref, state: tool-state, view: borrow<doc-view>) -> derived;
+    /// The request the tool would apply now, or what it still waits for.
+    request: func(tool: tool-ref, state: tool-state, view: borrow<doc-view>) -> draft;
+    /// What Esc releases.
+    step-back: func(tool: tool-ref, state: tool-state) -> back;
+    /// What follows an applied step, for a tool whose spec continues.
+    after-applied: func(tool: tool-ref, state: tool-state, applied: applied, view: borrow<doc-view>) -> after;
+    /// The state a tool is reopened with on a record it made.
+    reopen: func(tool: tool-ref, target: reopen-target, view: borrow<doc-view>) -> result<tool-state, refusal>;
+}
+
+/// The hooks of the plugin's workbenches: the rest of the program's `Workbench` trait.
+///
+/// Called only for benches the plugin registered and the person switched on. Cards and panels are asked again only
+/// when the revision, the selection or the card changes, never per frame.
+interface bench {
+    use types.{code};
+    use doc-read.{doc-view};
+    use ui-types.{context-view, claim, ask, declared-card, declared-panel, ui-event};
+
+    /// A bench and one of its codes (an action, a card, a panel).
+    record bench-code {
+        bench: code,
+        code: code,
+    }
+
+    /// A bench and an event of one of its rows.
+    record bench-event {
+        bench: code,
+        event: ui-event,
+    }
+
+    /// Whether the bench is the one the person works in.
+    claims: func(bench: code, context: context-view) -> claim;
+    /// Runs a command whose row runs an action. It changes the document only through `doc-ops`.
+    act: func(action: bench-code, view: borrow<doc-view>) -> list<ask>;
+    /// The content of a card.
+    card: func(card: bench-code, view: borrow<doc-view>) -> declared-card;
+    /// The content of a panel.
+    panel: func(panel: bench-code, view: borrow<doc-view>) -> declared-panel;
+    /// What the person did in a declared row.
+    on-ui-event: func(event: bench-event, view: borrow<doc-view>) -> list<ask>;
+}

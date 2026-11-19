@@ -1,0 +1,27 @@
+package qymcad:plugin@0.1.0;
+
+/// Turning phrases into the person's words: the words grant.
+///
+/// A plugin that only shows things on screen never needs it: the host renders every phrase it is handed. This is for
+/// a plugin whose output leaves the program (a bridge answering an outside client, a file the plugin writes) and so
+/// must carry text. Keys are looked up in the program's catalogue or the plugin's own (`i18n/<lang>.ftl` in its
+/// archive, English required), in the person's language, falling back to English.
+interface words {
+    use types.{phrase, message-key};
+
+    /// Whether a key has an entry.
+    enum presence {
+        present,
+        absent,
+    }
+
+    /// The language words are said in: `en`, `ru`, `kk`, ...
+    language: func() -> string;
+
+    /// A phrase in the person's language, as the program would show it: numbers formatted in the document's unit,
+    /// plural forms chosen, nested parts rendered. A key with no entry renders as the key itself.
+    say: func(phrase: phrase) -> string;
+
+    /// Whether the catalogue (the program's for `builtin`, the plugin's own for `own`) has the key.
+    has: func(key: message-key) -> presence;
+}

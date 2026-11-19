@@ -1,0 +1,64 @@
+package qymcad:plugin@0.1.0;
+
+/// Putting things on screen: the ui grant.
+///
+/// A plugin registers its benches, commands, tools, panels, cards and tool contracts by calling these functions
+/// inside `lifecycle.start`, and nowhere else. Registration is the plugin's only way onto the screen, so a plugin
+/// without this grant has no button, no tool and no panel, and the host never calls its tool and bench hooks. Each
+/// registration is checked as the program's own workbenches are (codes, uniqueness, words in the English
+/// catalogue, help articles, icons, op fields against the field table) and refused with the reason, not dropped.
+interface ui {
+    use types.{code, message-key, phrase, notice};
+    use ui-types.{bench-decl, command-row, tool-spec, panel-spec, card-spec, tool-contract, tool-ref};
+
+    /// Why a registration was refused.
+    variant register-cause {
+        /// The code is not of the form `[a-z0-9][a-z0-9-]{0,63}`.
+        bad-code(string),
+        /// The plugin already registered this code in the same place.
+        duplicate(code),
+        /// The bench named is not one the plugin registered.
+        unknown-bench(code),
+        /// The tool named is not one the plugin registered.
+        unknown-tool(tool-ref),
+        /// A catalogue key has no English entry.
+        missing-word(message-key),
+        /// A help article named is not in the archive.
+        missing-article(code),
+        /// An icon named is not in the archive, or its SVG was refused.
+        missing-icon(code),
+        /// A field or slot names a code the tool does not declare.
+        unknown-key(code),
+        /// The tool's product changes the document, and the plugin has not the document-write grant.
+        needs-document-write(tool-ref),
+        /// The tool reopens a kind of node another tool already reopens.
+        two-reopeners(tool-ref),
+        /// Called after `lifecycle.start` returned.
+        too-late,
+        /// What is registered is not taken by this host yet (a tool contract): nothing of it was kept.
+        not-carried,
+    }
+
+    /// A refused registration: the cause for code, the phrase for the person (it is shown in the plugin's row of the
+    /// settings and in the journal).
+    record register-refusal {
+        cause: register-cause,
+        phrase: phrase,
+    }
+
+    /// A workbench of the plugin (an add-on with a switch in the settings).
+    add-bench: func(bench: bench-decl) -> result<_, register-refusal>;
+    /// A command: the row its button, key, search hit and menus all run.
+    add-command: func(row: command-row) -> result<_, register-refusal>;
+    /// A tool, as data; its hooks are the `tools` export.
+    add-tool: func(spec: tool-spec) -> result<_, register-refusal>;
+    /// A panel of a bench; its content is the `bench.panel` export.
+    add-panel: func(panel: panel-spec) -> result<_, register-refusal>;
+    /// A card of the properties; its content is the `bench.card` export.
+    add-card: func(card: card-spec) -> result<_, register-refusal>;
+    /// The contract a tool passes, run by the harness like a built-in tool's.
+    add-contract: func(contract: tool-contract) -> result<_, register-refusal>;
+
+    /// Tells the person something: the status line and the board, the plugin named as the source.
+    say: func(notice: notice);
+}

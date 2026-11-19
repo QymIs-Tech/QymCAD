@@ -1,0 +1,1356 @@
+package qymcad:plugin@0.1.0;
+
+/// The changes of the document a plugin may ask for: a stable subset of the program's `OpRequest`, as data.
+///
+/// Types only. A plugin hands an `op-request` to `doc-ops` (linked only with the document-write grant) or returns it
+/// from a tool's draft (accepted at registration only from a plugin with that grant). The host translates each case
+/// one to one into the program's own request and runs it through the same door as a person's click: the same check,
+/// the same refusal, one undo step.
+///
+/// Carried (each case is the Rust request of the same name, field for field, values as `value-input`):
+/// - `doc`: set-meta, set-units - the whole family.
+/// - `value`: add-param, remove-param, rename-name, set-value, name-value, unname-value - the whole family; every
+///   number of the document is reachable by its `value-key`.
+/// - `timeline`: set-bar, set-state, reorder, rename, delete, set-fill - the whole family.
+/// - `sketch`: create, rename, delete, draw (every shape but text), constrain (geometric kinds that name points and
+///   lines), dimension (distance, diameter, angle, angle between lines, point-line distance), set-construction,
+///   delete-items, trim, extend, break, corner, mirror, project.
+/// - `feature`: create and change with the node kinds prism, revolve, sweep, loft, primitive, fillet, chamfer, shell,
+///   draft, hole, push-face, remove-face, thicken, mirror, linear-array, circular-array, body-boolean, move; and
+///   move-body, piece-to-part, delete-body, set-body-look.
+/// - `assembly`: new-part, new-assembly, clone, delete, reparent, reorder, group, place, ground, visibility, rename.
+///
+/// Not carried, and why:
+/// - land (import of files) and paste: their payload is a tree read by the program's own readers or the clipboard,
+///   which a plugin cannot produce; files reach a plugin only through a later file-chooser capability.
+/// - a text in a sketch: its glyph outlines come from the program's font shelf.
+/// - accept-found-by-place (sketch and feature): it accepts a match the rebuild showed to the person; the person
+///   decides it.
+/// - drag-points, move-label, set-origin, replace-seat, transform, offset, pattern in a sketch, set-text, set-note,
+///   set-figure, set-corner-size; tangent, curve, ellipse and arc-length constraints: their shapes are still moving
+///   in the program and would freeze a half-settled form into the API.
+/// - node kinds thread and auger (thread standards), the surface kinds (face-copy, offset-surface, surface-replace,
+///   patch, stitch, trim, split-face, split-body), import and mesh kinds (made by land), piece, mirror-part,
+///   instance and comp-pattern (made by assembly operations), and sketch/plane/point/axis (placeholders made by their
+///   own operations).
+/// - joints, connectors, mates, relations, component patterns, mirror-part, external references, pull: the
+///   connector anchor and joint records are still moving.
+///
+/// A case added later is a minor version of the package; a case removed or changed is a major one.
+interface requests {
+    use types.{
+        point2, point3, vector3, placement, rgb, axis2, base-plane, xyz-values, value-input,
+        param-id, sketch-id, sketch-point-id, entity-id, constraint-id, text-id, note-id, contour-id, node-id,
+        plane-id, axis-id, component-id, body-ref, name-id, any-id, value-key,
+    };
+
+    /// One change of the document.
+    variant op-request {
+        doc(doc-op),
+        value(value-op),
+        sketch(sketch-op),
+        feature(feature-op),
+        timeline(timeline-op),
+        assembly(assembly-op),
+    }
+
+    /// What one request did to the records of the document: the ones it made and the ones it removed. A plugin
+    /// reads the ids of what it made here, and names them in the next request of the same step.
+    record applied {
+        made: list<any-id>,
+        removed: list<any-id>,
+    }
+
+    // --- the document's own properties ------------------------------------------------------------------------------
+
+    /// A change of the document's own properties.
+    variant doc-op {
+        set-meta(meta-change),
+        set-units(units),
+    }
+
+    /// The properties a person writes about the document.
+    record meta-change {
+        title: string,
+        author: string,
+        version: string,
+        comment: string,
+    }
+
+    /// The units the document is written in. Every number of the API is millimetres and degrees whatever the
+    /// document shows.
+    enum units {
+        millimetre,
+        inch,
+    }
+
+    // --- values -----------------------------------------------------------------------------------------------------
+
+    /// A change of the parameters, the typed values or their names.
+    variant value-op {
+        /// A new global parameter.
+        add-param(new-param),
+        /// A parameter removed; the formulas reading it turn faulty, they are not refused.
+        remove-param(param-id),
+        /// A name moved, and every formula reading it rewritten.
+        rename-name(rename),
+        /// A typed value set, as a number or a formula.
+        set-value(set-value),
+        /// A name given to a typed value.
+        name-value(give-name),
+        /// A name taken off a value; the formulas reading it turn faulty.
+        unname-value(string),
+    }
+
+    /// A new global parameter.
+    record new-param {
+        name: string,
+        value: value-input,
+    }
+
+    /// A name moved.
+    record rename {
+        %from: string,
+        to: string,
+    }
+
+    /// A typed value to set.
+    record set-value {
+        key: value-key,
+        input: value-input,
+    }
+
+    /// A name to give a typed value.
+    record give-name {
+        key: value-key,
+        name: string,
+    }
+
+    // --- the timeline as a list -------------------------------------------------------------------------------------
+
+    /// A change of the timeline as a list.
+    variant timeline-op {
+        set-bar(rollback-bar),
+        set-state(node-state-change),
+        reorder(reorder),
+        rename(rename-node),
+        delete(delete-node),
+        set-fill(set-fill),
+    }
+
+    /// Where the rollback bar stands; it names a node, never a place in the list.
+    variant rollback-bar {
+        at-start,
+        after(node-id),
+        at-end,
+    }
+
+    /// Whether a node is built.
+    enum node-state {
+        active,
+        suppressed,
+    }
+
+    /// A node switched on or off.
+    record node-state-change {
+        node: node-id,
+        state: node-state,
+    }
+
+    /// Where a node goes in the timeline.
+    variant node-place {
+        /// At the rollback bar, which moves past it.
+        at-bar,
+        /// Right after this node.
+        after(node-id),
+    }
+
+    /// A node moved in the order.
+    record reorder {
+        node: node-id,
+        to: node-place,
+    }
+
+    /// A node renamed with a typed name.
+    record rename-node {
+        node: node-id,
+        name: string,
+    }
+
+    /// What a delete does to the records that read the one deleted.
+    enum cascade {
+        /// Only the record goes; what reads it stays and turns red with the reason.
+        alone,
+        /// The record and everything depending on it go.
+        with-dependents,
+    }
+
+    /// A node deleted.
+    record delete-node {
+        node: node-id,
+        dependents: cascade,
+    }
+
+    /// The regions a profile node takes.
+    record set-fill {
+        node: node-id,
+        profiles: list<contour-id>,
+    }
+
+    // --- references to body geometry --------------------------------------------------------------------------------
+
+    /// Where a picked element was when it was picked, in the local space of its body: the middle of an edge with its
+    /// direction, the centre of a face with its normal, a vertex with no direction. It lets a lost reference be told
+    /// in words ("the top face was here") and is the last step of resolving it.
+    record place-hint {
+        at: point3,
+        way: option<vector3>,
+    }
+
+    /// One picked element: its name and where it was.
+    record topo-pick {
+        name: name-id,
+        seen: option<place-hint>,
+    }
+
+    /// What a face or an edge grew from.
+    variant topo-source {
+        /// A curve of a sketch (the wall of a profile edge).
+        entity(entity-id),
+        /// A point of a sketch (the bore of a hole placed at it).
+        point(sketch-point-id),
+        /// A face or an edge of a body (its image in a copy, the blend of an edge).
+        name(name-id),
+    }
+
+    /// How geometry is found: from the exact pick to the descriptive. A subset of the program's queries.
+    variant topo-query {
+        /// One picked element.
+        pick(topo-pick),
+        /// Several picked elements, one flat list.
+        picks(list<topo-pick>),
+        /// Everything a node made.
+        of-node(node-id),
+        /// Whatever grew from a source.
+        from-source(topo-source),
+    }
+
+    /// How many elements the holder expects. "One edge" and "every edge of this face" are different intents.
+    enum cardinality {
+        /// Exactly one: two is a refusal, none is a loss.
+        one,
+        /// At least one.
+        at-least-one,
+        /// Any number, none included.
+        any,
+    }
+
+    /// A reference to faces, edges or vertices by topological name.
+    record topo-ref {
+        query: topo-query,
+        expect: cardinality,
+    }
+
+    /// A face of a body.
+    record face-ref {
+        body: body-ref,
+        face: topo-ref,
+    }
+
+    /// Edges of a body.
+    record edge-ref {
+        body: body-ref,
+        edges: topo-ref,
+    }
+
+    // --- sketches ---------------------------------------------------------------------------------------------------
+
+    /// A change of a sketch or of what is drawn in it.
+    variant sketch-op {
+        create(new-sketch),
+        rename(rename-sketch),
+        delete-sketch(delete-sketch),
+        draw(draw-shape),
+        constrain(add-constraint),
+        dimension(add-dimension),
+        set-construction(set-use),
+        delete-items(delete-items),
+        trim(trim-at),
+        extend(extend-curve),
+        %break(break-at),
+        corner(corner-cut),
+        mirror(mirror-items),
+        project(project-into),
+    }
+
+    /// What a new sketch stands on.
+    variant sketch-seat {
+        /// A base plane of the part.
+        %world(base-plane),
+        /// A datum plane.
+        datum(plane-id),
+        /// A flat face of a body of the same part.
+        face(face-ref),
+        /// A flat face of another part: the sketch follows it through an external reference.
+        foreign-face(face-ref),
+    }
+
+    /// A new sketch.
+    record new-sketch {
+        seat: sketch-seat,
+        part: component-id,
+        origin: point2,
+    }
+
+    /// A sketch renamed with a typed name.
+    record rename-sketch {
+        sketch: sketch-id,
+        name: string,
+    }
+
+    /// A sketch deleted.
+    record delete-sketch {
+        sketch: sketch-id,
+        dependents: cascade,
+    }
+
+    /// A point a shape starts from: a new point here, or a point of the sketch.
+    variant spot {
+        at(point2),
+        on(sketch-point-id),
+    }
+
+    /// Whether drawing ties what it draws to what it lands on.
+    enum ties {
+        /// Constraints are added where the drawing lands (coincident, horizontal, tangent, ...).
+        auto,
+        /// Nothing is tied: the shape is drawn as placed.
+        none,
+    }
+
+    /// Whether a curve is geometry or construction.
+    enum entity-use {
+        geometry,
+        construction,
+    }
+
+    /// A shape drawn into a sketch.
+    record draw-shape {
+        sketch: sketch-id,
+        shape: shape,
+        usage: entity-use,
+        ties: ties,
+    }
+
+    /// The shapes a plugin may draw. Every shape of the program's drawing tools but text.
+    variant shape {
+        point(spot),
+        line(line-by),
+        polyline(polyline-by),
+        rect(rect-by),
+        circle(circle-by),
+        arc(arc-by),
+        polygon(polygon-by),
+        slot(slot-by),
+        ellipse(ellipse-by),
+        ellipse-arc(ellipse-arc-by),
+        spline(spline-by),
+        note(note-by),
+    }
+
+    /// A line.
+    record line-by {
+        %from: spot,
+        to: spot,
+    }
+
+    /// Whether a chain of curves closes on itself.
+    enum spline-ends {
+        open,
+        closed,
+    }
+
+    /// A chain of lines.
+    record polyline-by {
+        points: list<spot>,
+        ends: spline-ends,
+    }
+
+    /// Two opposite corners.
+    record rect-corners {
+        first: spot,
+        opposite: point2,
+    }
+
+    /// The centre and a corner.
+    record rect-centre {
+        centre: spot,
+        corner: point2,
+    }
+
+    /// Two corners of one side, then a point on the far side: a turned rectangle.
+    record rect-three-points {
+        first: spot,
+        second: point2,
+        across: point2,
+    }
+
+    /// The ways of drawing a rectangle.
+    variant rect-by {
+        corners(rect-corners),
+        centre(rect-centre),
+        three-points(rect-three-points),
+    }
+
+    /// The centre and a point on the rim.
+    record circle-centre {
+        centre: spot,
+        rim: point2,
+    }
+
+    /// Three points on the rim.
+    record circle-three-points {
+        first: point2,
+        second: point2,
+        third: point2,
+    }
+
+    /// Touching curves, at a radius, near a point to choose among the solutions.
+    record circle-touching {
+        curves: list<entity-id>,
+        near: point2,
+        radius: value-input,
+    }
+
+    /// The ways of drawing a circle.
+    variant circle-by {
+        centre(circle-centre),
+        three-points(circle-three-points),
+        touching(circle-touching),
+    }
+
+    /// The way an arc or a span runs.
+    enum turning {
+        counter-clockwise,
+        clockwise,
+    }
+
+    /// The centre, the start, and where the end lies (its distance from the centre is the start's).
+    record arc-centre {
+        centre: spot,
+        start: spot,
+        end: point2,
+        turning: turning,
+    }
+
+    /// The start, a point it passes through, and the end.
+    record arc-three-points {
+        start: spot,
+        through: point2,
+        end: spot,
+    }
+
+    /// Leaving the end of a curve along its tangent.
+    record arc-tangent {
+        %from: entity-id,
+        at: sketch-point-id,
+        end: point2,
+    }
+
+    /// The ways of drawing an arc.
+    variant arc-by {
+        centre(arc-centre),
+        three-points(arc-three-points),
+        tangent(arc-tangent),
+    }
+
+    /// Whether a polygon's corners or its sides' middles lie on its construction circle.
+    enum polygon-fit {
+        inscribed,
+        circumscribed,
+    }
+
+    /// A regular polygon.
+    record polygon-by {
+        centre: spot,
+        rim: point2,
+        sides: value-input,
+        fit: polygon-fit,
+    }
+
+    /// A slot: the two centres of its ends and its width.
+    record slot-by {
+        first: spot,
+        second: point2,
+        width: value-input,
+    }
+
+    /// An ellipse: the centre, the end of the major axis, a point it passes through.
+    record ellipse-by {
+        centre: spot,
+        major: point2,
+        through: point2,
+    }
+
+    /// A span of an ellipse.
+    record ellipse-arc-by {
+        ellipse: ellipse-by,
+        start: point2,
+        end: point2,
+    }
+
+    /// A spline through nodes.
+    record spline-by {
+        nodes: list<spot>,
+        ends: spline-ends,
+    }
+
+    /// A note: words on the sheet, part of no profile.
+    record note-by {
+        at: point2,
+        content: string,
+    }
+
+    /// The two end points of a line, by which a constraint names it.
+    record line-points {
+        start: sketch-point-id,
+        end: sketch-point-id,
+    }
+
+    /// Two points.
+    record point-pair {
+        first: sketch-point-id,
+        second: sketch-point-id,
+    }
+
+    /// Two lines.
+    record line-pair {
+        first: line-points,
+        second: line-points,
+    }
+
+    /// Two points symmetric about a line.
+    record symmetric-points {
+        first: sketch-point-id,
+        second: sketch-point-id,
+        axis: line-points,
+    }
+
+    /// A point on a line.
+    record point-on-line {
+        point: sketch-point-id,
+        line: line-points,
+    }
+
+    /// A point on a circle or an arc, named by its centre.
+    record point-on-circle {
+        point: sketch-point-id,
+        centre: sketch-point-id,
+    }
+
+    /// Two round curves, named by their centres.
+    record centre-pair {
+        first-centre: sketch-point-id,
+        second-centre: sketch-point-id,
+    }
+
+    /// The geometric constraints a plugin may add: the kinds that name points and lines.
+    variant constraint-kind {
+        fixed(sketch-point-id),
+        horizontal(point-pair),
+        vertical(point-pair),
+        coincident(point-pair),
+        parallel(line-pair),
+        perpendicular(line-pair),
+        equal(line-pair),
+        collinear(line-pair),
+        symmetric(symmetric-points),
+        point-on-line(point-on-line),
+        point-on-circle(point-on-circle),
+        concentric(centre-pair),
+        equal-radius(centre-pair),
+    }
+
+    /// A geometric constraint added.
+    record add-constraint {
+        sketch: sketch-id,
+        kind: constraint-kind,
+    }
+
+    /// How a distance is measured.
+    enum distance-axis {
+        aligned,
+        horizontal,
+        vertical,
+    }
+
+    /// A distance between two points.
+    record distance-kind {
+        first: sketch-point-id,
+        second: sketch-point-id,
+        axis: distance-axis,
+    }
+
+    /// Whether a round size is a radius or a diameter.
+    enum round-size {
+        radius,
+        diameter,
+    }
+
+    /// The size of a circle or an arc, named by its centre.
+    record diameter-kind {
+        centre: sketch-point-id,
+        size: round-size,
+    }
+
+    /// The angle at a vertex between two points.
+    record angle-kind {
+        %from: sketch-point-id,
+        vertex: sketch-point-id,
+        to: sketch-point-id,
+    }
+
+    /// The dimensions a plugin may add.
+    variant dimension-kind {
+        distance(distance-kind),
+        diameter(diameter-kind),
+        angle(angle-kind),
+        angle-lines(line-pair),
+        distance-point-line(point-on-line),
+    }
+
+    /// Whether a dimension drives the geometry or reads it.
+    enum dim-mode {
+        driving,
+        driven,
+    }
+
+    /// A dimension added. Its label stands at the default place.
+    record add-dimension {
+        sketch: sketch-id,
+        kind: dimension-kind,
+        value: value-input,
+        mode: dim-mode,
+        name: option<string>,
+    }
+
+    /// Curves made construction or geometry.
+    record set-use {
+        sketch: sketch-id,
+        entities: list<entity-id>,
+        usage: entity-use,
+    }
+
+    /// Items of one sketch.
+    record sketch-items {
+        points: list<sketch-point-id>,
+        entities: list<entity-id>,
+        constraints: list<constraint-id>,
+        texts: list<text-id>,
+        notes: list<note-id>,
+    }
+
+    /// Items deleted from a sketch.
+    record delete-items {
+        sketch: sketch-id,
+        items: sketch-items,
+    }
+
+    /// A curve trimmed back to its crossings at the piece nearest a point.
+    record trim-at {
+        sketch: sketch-id,
+        entity: entity-id,
+        near: point2,
+    }
+
+    /// A curve extended from the end nearest a point to the next curve.
+    record extend-curve {
+        sketch: sketch-id,
+        entity: entity-id,
+        near: point2,
+    }
+
+    /// A curve broken in two at a point.
+    record break-at {
+        sketch: sketch-id,
+        entity: entity-id,
+        at: point2,
+    }
+
+    /// The corner between two curves nearest a point.
+    record corner-pair {
+        first: entity-id,
+        second: entity-id,
+        near: point2,
+    }
+
+    /// Which corners.
+    variant corner-set {
+        vertex(sketch-point-id),
+        pair(corner-pair),
+        set(list<sketch-point-id>),
+        all,
+    }
+
+    /// A bevel of two legs.
+    record chamfer-legs {
+        first: value-input,
+        second: value-input,
+    }
+
+    /// What a corner gets.
+    variant corner-tool {
+        fillet(value-input),
+        chamfer(chamfer-legs),
+    }
+
+    /// Corners rounded or bevelled.
+    record corner-cut {
+        sketch: sketch-id,
+        corners: corner-set,
+        tool: corner-tool,
+    }
+
+    /// What a mirror reflects about.
+    variant mirror-about {
+        line(entity-id),
+        axis(axis2),
+        point(sketch-point-id),
+    }
+
+    /// Curves mirrored.
+    record mirror-items {
+        sketch: sketch-id,
+        entities: list<entity-id>,
+        about: mirror-about,
+    }
+
+    /// What is projected into a sketch.
+    variant proj-source {
+        edges(list<edge-ref>),
+        face-outline(face-ref),
+    }
+
+    /// Whether a projection follows its source.
+    enum projection-follow {
+        associative,
+        fixed,
+    }
+
+    /// Body geometry projected into a sketch.
+    record project-into {
+        sketch: sketch-id,
+        source: proj-source,
+        follow: projection-follow,
+    }
+
+    // --- nodes that build bodies ------------------------------------------------------------------------------------
+
+    /// The kind of a node, without its values.
+    enum feature-code {
+        sketch,
+        plane,
+        point,
+        axis,
+        prism,
+        revolve,
+        sweep,
+        loft,
+        primitive,
+        fillet,
+        chamfer,
+        shell,
+        draft,
+        hole,
+        thread,
+        auger,
+        push-face,
+        remove-face,
+        thicken,
+        face-copy,
+        offset-surface,
+        surface-replace,
+        patch,
+        stitch,
+        trim,
+        split-face,
+        split-body,
+        mirror,
+        linear-array,
+        circular-array,
+        body-boolean,
+        move,
+        piece,
+        mirror-part,
+        instance,
+        comp-pattern,
+        %import,
+        mesh-piece,
+        mesh-solid,
+        mesh-recognised,
+    }
+
+    /// A change of a node that builds a body, or of a body.
+    variant feature-op {
+        /// A node put into the timeline.
+        create(new-feature),
+        /// The operation of a node replaced, with the same kind of spec the create took.
+        change(change-feature),
+        /// A body moved: added to its move node, which is made when there is none.
+        move-body(move-body),
+        /// A piece of a split or a cut made a part of its own.
+        piece-to-part(piece-to-part),
+        /// A body deleted: the node that makes it goes, alone.
+        delete-body(body-ref),
+        /// The name, colour or visibility of a body.
+        set-body-look(body-look),
+    }
+
+    /// A node put into the timeline.
+    record new-feature {
+        spec: feature-spec,
+        part: component-id,
+        place: node-place,
+    }
+
+    /// The operation of a node replaced.
+    record change-feature {
+        node: node-id,
+        spec: feature-spec,
+    }
+
+    /// A rigid move: a shift and turns about the world axes, in degrees.
+    record move-by {
+        shift: xyz-values,
+        turn: xyz-values,
+    }
+
+    /// A body moved.
+    record move-body {
+        body: body-ref,
+        part: component-id,
+        step: move-by,
+    }
+
+    /// A piece made a part.
+    record piece-to-part {
+        piece: body-ref,
+        parent: component-id,
+    }
+
+    /// Whether something is drawn.
+    enum visibility {
+        shown,
+        hidden,
+    }
+
+    /// The look of a body: each field given is set, each `none` left as it is.
+    record body-look {
+        body: body-ref,
+        name: option<string>,
+        colour: option<rgb>,
+        visibility: option<visibility>,
+    }
+
+    /// The node kinds a plugin may make or change, each with its values.
+    variant feature-spec {
+        prism(prism-spec),
+        revolve(revolve-spec),
+        sweep(sweep-spec),
+        loft(loft-spec),
+        primitive(primitive-spec),
+        fillet(fillet-spec),
+        chamfer(chamfer-spec),
+        shell(shell-spec),
+        draft(draft-spec),
+        hole(hole-spec),
+        push-face(push-face-spec),
+        remove-face(remove-face-spec),
+        thicken(thicken-spec),
+        mirror(mirror-spec),
+        linear-array(linear-array-spec),
+        circular-array(circular-array-spec),
+        body-boolean(body-boolean-spec),
+        move(move-spec),
+    }
+
+    /// The body a boolean of a node works on.
+    variant target {
+        /// The one body of the part, as the nodes above leave it.
+        part-body,
+        /// One piece of a part parted by a cut or a split.
+        piece(body-ref),
+    }
+
+    /// How the tool a node makes meets a body of its part.
+    variant combine {
+        new-body,
+        add(target),
+        cut(target),
+        intersect(target),
+    }
+
+    /// Two distances, one per side.
+    record two-sides {
+        first: value-input,
+        second: value-input,
+    }
+
+    /// How far a prism goes.
+    variant extent {
+        length(value-input),
+        symmetric(value-input),
+        two-sides(two-sides),
+        through-all,
+        through-all-both-sides,
+        to-face(topo-ref),
+    }
+
+    /// Which way along the sketch normal.
+    enum sides {
+        along-normal,
+        against-normal,
+    }
+
+    /// Regions of a sketch pushed along the normal of their plane.
+    record prism-spec {
+        profiles: list<contour-id>,
+        extent: extent,
+        combine: combine,
+        sides: sides,
+    }
+
+    /// The axis of a revolve.
+    variant revolve-axis {
+        sketch(axis2),
+        line(entity-id),
+        datum(axis-id),
+    }
+
+    /// Which way a turn runs.
+    enum way {
+        forward,
+        backward,
+        both-ways,
+    }
+
+    /// An angle and the way it runs.
+    record turn {
+        angle: value-input,
+        way: way,
+    }
+
+    /// Regions of a sketch turned about an axis.
+    record revolve-spec {
+        profiles: list<contour-id>,
+        axis: revolve-axis,
+        turn: turn,
+        combine: combine,
+    }
+
+    /// The edges of a body a sweep follows.
+    record edge-path {
+        body: body-ref,
+        edges: topo-ref,
+    }
+
+    /// What a sweep follows.
+    variant sweep-path {
+        contour(contour-id),
+        edges(edge-path),
+    }
+
+    /// Regions of a sketch carried along a path.
+    record sweep-spec {
+        profiles: list<contour-id>,
+        path: sweep-path,
+        combine: combine,
+    }
+
+    /// The walls of a loft between sections.
+    enum loft-walls {
+        smooth,
+        ruled,
+    }
+
+    /// What a loft makes.
+    variant loft-result {
+        solid(combine),
+        surface,
+    }
+
+    /// A body or a surface through ordered sections.
+    record loft-spec {
+        sections: list<contour-id>,
+        walls: loft-walls,
+        %result: loft-result,
+    }
+
+    /// A box.
+    record box-size {
+        width: value-input,
+        depth: value-input,
+        height: value-input,
+    }
+
+    /// A cylinder.
+    record cylinder-size {
+        radius: value-input,
+        height: value-input,
+    }
+
+    /// A cone.
+    record cone-size {
+        radius: value-input,
+        top-radius: value-input,
+        height: value-input,
+    }
+
+    /// A torus.
+    record torus-size {
+        radius: value-input,
+        tube-radius: value-input,
+    }
+
+    /// A regular prism.
+    record regular-prism-size {
+        radius: value-input,
+        sides: value-input,
+        height: value-input,
+    }
+
+    /// The shape of a primitive.
+    variant primitive-shape {
+        box(box-size),
+        cylinder(cylinder-size),
+        sphere(value-input),
+        cone(cone-size),
+        torus(torus-size),
+        prism(regular-prism-size),
+    }
+
+    /// A box, cylinder, sphere, cone, torus or regular prism, placed in its part.
+    record primitive-spec {
+        shape: primitive-shape,
+        placement: placement,
+        combine: combine,
+    }
+
+    /// The radius at one vertex of a variable fillet.
+    record vertex-radius {
+        vertex: topo-ref,
+        radius: value-input,
+    }
+
+    /// Rounded edges.
+    record fillet-spec {
+        source: body-ref,
+        edges: topo-ref,
+        radius: value-input,
+        at-vertices: list<vertex-radius>,
+    }
+
+    /// A distance and an angle.
+    record distance-angle {
+        distance: value-input,
+        angle: value-input,
+    }
+
+    /// The size of a chamfer.
+    variant chamfer-size {
+        symmetric(value-input),
+        two-distances(two-sides),
+        distance-angle(distance-angle),
+    }
+
+    /// Which face of the two at an edge.
+    enum face-of-pair {
+        first,
+        second,
+    }
+
+    /// The face an unequal chamfer measures its first distance on.
+    record chamfer-reference {
+        face: option<topo-ref>,
+        otherwise: face-of-pair,
+    }
+
+    /// Bevelled edges.
+    record chamfer-spec {
+        source: body-ref,
+        edges: topo-ref,
+        size: chamfer-size,
+        reference: chamfer-reference,
+    }
+
+    /// Where the walls of a shell grow.
+    enum shell-side {
+        inward,
+        outward,
+        centred,
+    }
+
+    /// A body hollowed to walls, some faces opened.
+    record shell-spec {
+        source: body-ref,
+        open: topo-ref,
+        thickness: value-input,
+        side: shell-side,
+    }
+
+    /// Which way a draft or a hole pulls.
+    enum pull {
+        along-normal,
+        against-normal,
+    }
+
+    /// Faces tilted from a neutral face.
+    record draft-spec {
+        source: body-ref,
+        faces: topo-ref,
+        neutral: topo-ref,
+        angle: value-input,
+        pull: pull,
+    }
+
+    /// The shift of a hole on its face, along the face's two axes.
+    record hole-shift {
+        u: value-input,
+        v: value-input,
+    }
+
+    /// A hole on a face.
+    record hole-on-face {
+        face: topo-ref,
+        shift: hole-shift,
+    }
+
+    /// Holes at the points of a sketch.
+    record hole-at-points {
+        sketch: sketch-id,
+        pull: pull,
+    }
+
+    /// Where holes are drilled.
+    variant hole-place {
+        face(hole-on-face),
+        sketch-points(hole-at-points),
+    }
+
+    /// The second diameter and depth of a counterbore or a countersink.
+    record hole-step {
+        diameter: value-input,
+        depth: value-input,
+    }
+
+    /// The shape of a hole.
+    variant hole-shape {
+        simple,
+        counterbore(hole-step),
+        countersink(hole-step),
+    }
+
+    /// Holes drilled in a body.
+    record hole-spec {
+        source: body-ref,
+        place: hole-place,
+        diameter: value-input,
+        depth: value-input,
+        shape: hole-shape,
+    }
+
+    /// A face moved along its normal.
+    record push-face-spec {
+        source: body-ref,
+        face: topo-ref,
+        distance: value-input,
+    }
+
+    /// Faces removed, their neighbours extended to close the body.
+    record remove-face-spec {
+        source: body-ref,
+        faces: topo-ref,
+    }
+
+    /// Whether a thickened plate stands alone or joins a body.
+    variant thicken-join {
+        alone,
+        into(body-ref),
+    }
+
+    /// A face made a plate.
+    record thicken-spec {
+        source: body-ref,
+        face: topo-ref,
+        thickness: value-input,
+        join: thicken-join,
+    }
+
+    /// A plane a node uses.
+    variant feature-plane {
+        %world(base-plane),
+        datum(plane-id),
+        face(topo-ref),
+    }
+
+    /// What a mirror keeps.
+    enum mirror-keeps {
+        image,
+        both,
+    }
+
+    /// A body reflected in a plane.
+    record mirror-spec {
+        source: body-ref,
+        plane: feature-plane,
+        keeps: mirror-keeps,
+    }
+
+    /// One direction of a linear array: the count and the step per world axis.
+    record array-row {
+        count: value-input,
+        step: xyz-values,
+    }
+
+    /// Copies of a body along up to three directions (a direction of count 1 adds nothing).
+    record linear-array-spec {
+        source: body-ref,
+        first: array-row,
+        second: array-row,
+        third: array-row,
+    }
+
+    /// The axis of a circular array.
+    variant array-axis {
+        part-z,
+        datum(axis-id),
+    }
+
+    /// Copies of a body about an axis.
+    record circular-array-spec {
+        source: body-ref,
+        count: value-input,
+        angle: value-input,
+        axis: array-axis,
+    }
+
+    /// The boolean of two bodies.
+    enum body-op {
+        cut,
+        union,
+        intersect,
+    }
+
+    /// A boolean of two bodies of one part.
+    record body-boolean-spec {
+        base: body-ref,
+        tool: body-ref,
+        op: body-op,
+    }
+
+    /// A body moved and turned rigidly.
+    record move-spec {
+        source: body-ref,
+        by: move-by,
+    }
+
+    // --- the assembly -----------------------------------------------------------------------------------------------
+
+    /// Part or assembly.
+    enum component-kind {
+        part,
+        assembly,
+    }
+
+    /// A change of the components of the assembly.
+    variant assembly-op {
+        new-part(new-component),
+        new-assembly(new-component),
+        clone(clone-component),
+        delete(delete-component),
+        reparent(reparent),
+        reorder(reorder-component),
+        group(group-into),
+        place(place-component),
+        ground(set-grounding),
+        visibility(set-visibility),
+        rename(rename-component),
+    }
+
+    /// A new component in an assembly, where the person puts it.
+    record new-component {
+        parent: component-id,
+        placement: placement,
+    }
+
+    /// A component copied into an assembly.
+    record clone-component {
+        source: component-id,
+        into: component-id,
+    }
+
+    /// A component deleted.
+    record delete-component {
+        component: component-id,
+        dependents: cascade,
+    }
+
+    /// A component moved into another assembly.
+    record reparent {
+        component: component-id,
+        into: component-id,
+    }
+
+    /// Where a component goes among its siblings.
+    variant sibling-place {
+        first,
+        after(component-id),
+    }
+
+    /// A component moved among its siblings.
+    record reorder-component {
+        component: component-id,
+        place: sibling-place,
+    }
+
+    /// Components gathered into a new sub-assembly.
+    record group-into {
+        members: list<component-id>,
+    }
+
+    /// A component put at a placement in its parent.
+    record place-component {
+        component: component-id,
+        placement: placement,
+    }
+
+    /// Whether a component is fixed.
+    enum grounding {
+        grounded,
+        free,
+    }
+
+    /// A component fixed or freed.
+    record set-grounding {
+        component: component-id,
+        grounding: grounding,
+    }
+
+    /// Which components a visibility change touches.
+    variant visibility-target {
+        one(component-id),
+        all,
+    }
+
+    /// Components shown or hidden.
+    record set-visibility {
+        target: visibility-target,
+        visibility: visibility,
+    }
+
+    /// A component renamed with a typed name.
+    record rename-component {
+        component: component-id,
+        name: string,
+    }
+}

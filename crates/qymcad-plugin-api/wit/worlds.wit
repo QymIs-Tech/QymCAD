@@ -1,0 +1,46 @@
+package qymcad:plugin@0.1.0;
+
+/// A plugin: every capability it may ask for, and every hook it may answer.
+///
+/// Permission is linking. The host links an import only when the person granted its capability: `doc-read` (read
+/// the document), `doc-ops` (change it), `ui` (be on screen), `net` (reach origins the manifest lists),
+/// `net-local` (be reached from this computer), `log` (the journal), `words` (render phrases to text). A component
+/// built against this world imports only the interfaces its code calls; at install the host lists the component's
+/// imports and refuses it when one is outside the manifest's asks, and at load an interface not granted is not in
+/// the linker, so the component does not instantiate. No WASI filesystem, sockets, environment or preopens exist
+/// for a plugin.
+world plugin {
+    import doc-read;
+    import doc-ops;
+    import ui;
+    import net;
+    import net-local;
+    import log;
+    import words;
+
+    export lifecycle;
+    export tools;
+    export bench;
+}
+
+/// The external API bridge (MCP, JSON-RPC, a Python client) as one ordinary plugin.
+///
+/// It reads with `doc-read`, changes with `doc-ops`, and is reached through `net-local`; it exports only the
+/// lifecycle every plugin has. That is enough because everything an outside client may do is one of the three:
+/// - its catalogue of tools is the `op-request` variant itself plus `doc-read.value-spec` for every range, and its
+///   resources are `doc-read` queries;
+/// - each call of the client is one `doc-ops.run` (or one `begin` / `submit` / `finish` for a batch), so it passes
+///   the same check, lands as one undo step "From <bridge>: ..." and is refused with the same `refusal`, whose
+///   `cause` the bridge maps to its error code and whose phrase it sends as data;
+/// - a request arrives as a queued exchange on a localhost port the person approved, and the host wakes the bridge
+///   for it; the bridge holds no socket.
+/// It has no door the other plugins lack, and the person sees and grants its capabilities like any plugin's. It
+/// needs no `ui` (nothing on screen) and no `net` (it reaches nothing outside). Adding `words` lets it send text in
+/// the person's language instead of keys.
+world bridge {
+    import doc-read;
+    import doc-ops;
+    import net-local;
+
+    export lifecycle;
+}

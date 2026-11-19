@@ -1,0 +1,614 @@
+package qymcad:plugin@0.1.0;
+
+/// The shapes every interface of the package shares: codes, geometry, ids of records, what a plugin says, typed
+/// values and the one refusal.
+///
+/// Types only, no functions: a plugin that uses them is granted nothing by it. Every capability is an interface of its
+/// own with functions (`doc-read`, `doc-ops`, `ui`, `net`, `net-local`, `log`, `words`), and the host links an
+/// interface only when the person granted it.
+interface types {
+    /// A code: `[a-z0-9][a-z0-9-]{0,63}`. Every identity a plugin declares (a bench, a tool, a field, a slot, a
+    /// command, a key of its catalogue, an icon) is a code, unique within the plugin; the host prefixes the plugin id,
+    /// so two plugins never clash. A code of another form is refused at registration.
+    type code = string;
+
+    // --- geometry -------------------------------------------------------------------------------------------------
+
+    /// A point of a sketch's sheet, in millimetres.
+    record point2 {
+        x: f64,
+        y: f64,
+    }
+
+    /// A point of space, in millimetres, in the world unless the function says otherwise.
+    record point3 {
+        x: f64,
+        y: f64,
+        z: f64,
+    }
+
+    /// A direction of space. Where the host needs a unit vector it normalises it and refuses a zero length.
+    record vector3 {
+        x: f64,
+        y: f64,
+        z: f64,
+    }
+
+    /// A rigid placement as a frame: where the local origin stands and where the local X and Z axes point. The host
+    /// takes Y = Z x X and refuses axes that are not perpendicular within the geometric tolerance; a frame is the
+    /// form a person and a script can write, where a rotation matrix is not.
+    record placement {
+        origin: point3,
+        x-axis: vector3,
+        z-axis: vector3,
+    }
+
+    /// The box around something, aligned with the world axes.
+    record box3 {
+        min: point3,
+        max: point3,
+    }
+
+    /// A colour, 8 bits per channel.
+    record rgb {
+        r: u8,
+        g: u8,
+        b: u8,
+    }
+
+    /// An axis of a sketch's sheet.
+    enum axis2 {
+        x,
+        y,
+    }
+
+    /// An axis of the world.
+    enum axis3 {
+        x,
+        y,
+        z,
+    }
+
+    /// A base plane of a part.
+    enum base-plane {
+        xy,
+        xz,
+        yz,
+    }
+
+    /// Three typed values, one per world axis (a shift, a turn, a step of an array).
+    record xyz-values {
+        x: value-input,
+        y: value-input,
+        z: value-input,
+    }
+
+    // --- ids of records ---------------------------------------------------------------------------------------------
+    //
+    // Ids are the document's own: monotonic, never reused, stable across revisions and undo. A record per kind, so a
+    // node id cannot be handed where a sketch id is wanted. An id of a record that is gone is answered with a
+    // `read-miss::gone` or a refusal of cause `gone`, never with another record.
+
+    /// A global parameter.
+    record param-id { raw: u64 }
+    /// A sketch.
+    record sketch-id { raw: u64 }
+    /// A point of a sketch.
+    record sketch-point-id { raw: u64 }
+    /// A curve of a sketch.
+    record entity-id { raw: u64 }
+    /// A constraint or a dimension of a sketch.
+    record constraint-id { raw: u64 }
+    /// A figure of a sketch (a polygon, a slot).
+    record figure-id { raw: u64 }
+    /// A pattern inside a sketch.
+    record pattern-id { raw: u64 }
+    /// A text of a sketch.
+    record text-id { raw: u64 }
+    /// A note of a sketch.
+    record note-id { raw: u64 }
+    /// A projection into a sketch.
+    record projection-id { raw: u64 }
+    /// An offset group of a sketch.
+    record offset-id { raw: u64 }
+    /// A closed contour (region boundary) of a sketch.
+    record contour-id { raw: u64 }
+    /// A node of the timeline.
+    record node-id { raw: u64 }
+    /// A datum plane.
+    record plane-id { raw: u64 }
+    /// A datum point.
+    record point-id { raw: u64 }
+    /// A datum axis.
+    record axis-id { raw: u64 }
+    /// A component: a part or an assembly.
+    record component-id { raw: u64 }
+    /// A mate connector.
+    record connector-id { raw: u64 }
+    /// A joint.
+    record joint-id { raw: u64 }
+    /// A mate without a joint.
+    record mate-id { raw: u64 }
+    /// A relation between joints.
+    record relation-id { raw: u64 }
+    /// A pattern of components.
+    record comp-pattern-id { raw: u64 }
+    /// A reference into another component's geometry.
+    record external-ref-id { raw: u64 }
+    /// The embedded original of an imported file.
+    record source-id { raw: u64 }
+    /// A free contour, standing outside every sketch.
+    record free-contour-id { raw: u64 }
+
+    /// Any record of the document, by kind.
+    variant any-id {
+        param(param-id),
+        sketch(sketch-id),
+        sketch-point(sketch-point-id),
+        entity(entity-id),
+        constraint(constraint-id),
+        figure(figure-id),
+        pattern(pattern-id),
+        text(text-id),
+        note(note-id),
+        projection(projection-id),
+        offset(offset-id),
+        contour(contour-id),
+        node(node-id),
+        plane(plane-id),
+        point(point-id),
+        axis(axis-id),
+        component(component-id),
+        connector(connector-id),
+        joint(joint-id),
+        mate(mate-id),
+        relation(relation-id),
+        comp-pattern(comp-pattern-id),
+        external-ref(external-ref-id),
+        source(source-id),
+        free-contour(free-contour-id),
+    }
+
+    /// The kind of a record without its id: what a tree menu row is offered for.
+    enum record-kind {
+        param,
+        sketch,
+        sketch-point,
+        entity,
+        constraint,
+        figure,
+        pattern,
+        text,
+        note,
+        projection,
+        offset,
+        contour,
+        node,
+        plane,
+        point,
+        axis,
+        component,
+        connector,
+        joint,
+        mate,
+        relation,
+        comp-pattern,
+        external-ref,
+        source,
+        free-contour,
+    }
+
+    /// A body: the node that makes it and which of that node's bodies (0 = the node's own body; a cut or split
+    /// that parts a body gives the pieces the next slots). Bodies are derived by the rebuild, never stored, so a body
+    /// is always named this way and survives every rebuild of its node.
+    record body-ref {
+        node: node-id,
+        slot: u32,
+    }
+
+    /// The topological name of a face, an edge or a vertex: a hash of how the element was made, stable across
+    /// rebuilds above it.
+    record name-id { hash: u64 }
+
+    /// What kind of element a name names.
+    enum topo-kind {
+        face,
+        edge,
+        vertex,
+    }
+
+    /// A face, an edge or a vertex of a body.
+    record sub-ref {
+        body: body-ref,
+        kind: topo-kind,
+        name: name-id,
+    }
+
+    /// Something shown: a record of the document or a body.
+    variant item-ref {
+        %record(any-id),
+        body(body-ref),
+    }
+
+    /// A selected or picked thing: the item, and the face, edge or vertex of it when one was picked.
+    record picked-item {
+        item: item-ref,
+        sub: option<sub-ref>,
+    }
+
+    // --- words ------------------------------------------------------------------------------------------------------
+
+    /// Where the words of a phrase are looked up. `own` (written `%own`, a keyword of WIT) is a key of the calling plugin's catalogue (`i18n/<lang>.ftl`
+    /// in its archive); there is no way to name another plugin's key. `builtin` is a key of the program's catalogue,
+    /// refused when the catalogue has no such key.
+    variant message-key {
+        builtin(string),
+        %own(code),
+    }
+
+    /// How many digits after the point a number is shown with.
+    enum precision {
+        whole,
+        tenths,
+        hundredths,
+        thousandths,
+    }
+
+    /// A number with the precision it is shown with.
+    record measure {
+        value: f64,
+        precision: precision,
+    }
+
+    /// A typed argument of a phrase. Numbers travel as numbers so the catalogue chooses plural forms and the program
+    /// formats them in the person's unit; `text` is a person's own text, shown as is and never looked up.
+    ///
+    /// `part` is a nested phrase: an index into `phrase.parts`. WIT has no recursive types, so a phrase is flat: the
+    /// head and its nested parts in one list. A part may name only parts after itself, and the depth is at most 8;
+    /// the host refuses anything else.
+    variant arg {
+        count(s64),
+        /// A length in millimetres, shown in the person's unit and decimals with the unit after it.
+        length(f64),
+        /// An angle in degrees, shown with the person's decimals.
+        angle(f64),
+        number(measure),
+        text(string),
+        part(u32),
+        /// A list of items (the names of the grounded parts): each item said alone, then joined in order by the
+        /// catalogue's form of a list, so a language sets its own separator. An empty list says nothing.
+        items(list<list-item>),
+    }
+
+    /// One item of a list argument: any argument but a list (WIT has no recursive types; a list inside a list is
+    /// carried as its items, in order).
+    variant list-item {
+        count(s64),
+        length(f64),
+        angle(f64),
+        number(measure),
+        text(string),
+        part(u32),
+    }
+
+    /// A named argument: the name is the placeholder of the catalogue entry (`{ $count }` -> `count`).
+    record named-arg {
+        name: string,
+        value: arg,
+    }
+
+    /// One key with its arguments.
+    record phrase-part {
+        key: message-key,
+        args: list<named-arg>,
+    }
+
+    /// What is said, before it becomes words: the head part, and the parts its `arg::part` arguments name.
+    record phrase {
+        head: phrase-part,
+        parts: list<phrase-part>,
+    }
+
+    /// How a message weighs. It belongs to what produced the message, never to the place that shows it.
+    enum tone {
+        info,
+        done,
+        warning,
+        refusal,
+        error,
+    }
+
+    /// A message to the person: shown on the status line and the board, coloured and marked by its tone.
+    record notice {
+        tone: tone,
+        phrase: phrase,
+    }
+
+    /// The name of something in the document: typed by the person, or made by the program from a kind and an
+    /// ordinal ("Sketch 3"), which is a phrase so it reads in the person's language.
+    variant display-name {
+        given(string),
+        made(phrase),
+    }
+
+    // --- typed values -----------------------------------------------------------------------------------------------
+
+    /// What is typed into a value: a plain number, or a formula as text over the document's names
+    /// (`width / 2 + 3`). The host parses the formula with the program's one parser; a formula that does not parse is
+    /// a refusal of cause `value` at the field, never a silent zero. Lengths are millimetres, angles degrees.
+    variant value-input {
+        literal(f64),
+        formula(string),
+    }
+
+    /// What a value measures.
+    enum quantity {
+        length,
+        angle,
+        count,
+        ratio,
+        scale,
+        plain,
+    }
+
+    /// Whether a value is real or whole.
+    enum number-kind {
+        real,
+        whole,
+    }
+
+    /// Whether zero is taken.
+    enum zero-rule {
+        takes,
+        refused,
+    }
+
+    /// The closed range a value is judged against.
+    record value-range {
+        min: f64,
+        max: f64,
+    }
+
+    /// What a value takes: the one place its range is written (the operation's field table).
+    record value-spec {
+        quantity: quantity,
+        range: value-range,
+        number: number-kind,
+        zero: zero-rule,
+    }
+
+    /// One of the three directions of a linear array.
+    enum array-direction {
+        first,
+        second,
+        third,
+    }
+
+    /// One world component of one direction's step of a linear array.
+    record array-step {
+        direction: array-direction,
+        axis: axis3,
+    }
+
+    /// Which number of a timeline node. One case per typed number of every node kind.
+    variant feature-field {
+        distance,
+        second-distance,
+        angle,
+        radius,
+        second-radius,
+        height,
+        width,
+        depth,
+        thickness,
+        chamfer-distance,
+        chamfer-second,
+        sides,
+        diameter,
+        second-diameter,
+        hole-depth,
+        second-depth,
+        shift-u,
+        shift-v,
+        length,
+        lead-in,
+        lead-out,
+        pitch,
+        outer-diameter,
+        count(array-direction),
+        step(array-step),
+        move(axis3),
+        turn(axis3),
+        /// The radius at one vertex of a variable fillet, by its index in the vertex list.
+        vertex-radius(u32),
+        simplify,
+        recognise-tolerance,
+        sharp-angle,
+        scale,
+        split-offset,
+        offset-distance,
+        stitch-tolerance,
+        nominal,
+        fit,
+        crest-radius,
+        root-radius,
+        profile-angle,
+        thread-depth,
+        starts,
+        flight-thickness,
+        edge-radius,
+    }
+
+    /// A number of a node: the node and which of its numbers.
+    record feature-value {
+        node: node-id,
+        field: feature-field,
+    }
+
+    /// A sketch dimension: the sketch that holds it and its constraint.
+    record dimension-value {
+        sketch: sketch-id,
+        constraint: constraint-id,
+    }
+
+    /// Which number of a datum.
+    variant datum-number {
+        offset,
+        tilt-x,
+        tilt-y,
+        turn,
+        at(axis3),
+        direction(axis3),
+    }
+
+    /// Which datum.
+    variant datum-ref {
+        plane(plane-id),
+        point(point-id),
+        axis(axis-id),
+    }
+
+    /// A number of a datum.
+    record datum-value {
+        datum: datum-ref,
+        field: datum-number,
+    }
+
+    /// Which motion slot of a joint.
+    enum joint-slot {
+        first,
+        second,
+        third,
+    }
+
+    /// Which number of a joint's slot.
+    enum slot-role {
+        drive,
+        limit-min,
+        limit-max,
+    }
+
+    /// A drive or a limit of a joint.
+    record joint-value {
+        joint: joint-id,
+        slot: joint-slot,
+        role: slot-role,
+    }
+
+    /// Which number of a mate connector.
+    variant connector-field {
+        turn,
+        offset(axis3),
+    }
+
+    /// A placement number of a mate connector.
+    record connector-value {
+        connector: connector-id,
+        field: connector-field,
+    }
+
+    /// Which number of a pattern inside a sketch.
+    variant pattern-field {
+        count,
+        second-count,
+        step(axis2),
+        second-step(axis2),
+        total-angle,
+    }
+
+    /// A number of a pattern inside a sketch.
+    record pattern-number {
+        pattern: pattern-id,
+        field: pattern-field,
+    }
+
+    /// A number of a sketch item other than a dimension.
+    variant sketch-item {
+        pattern(pattern-number),
+        text-height(text-id),
+        polygon-sides(figure-id),
+        polygon-turn(figure-id),
+        ellipse-width(entity-id),
+        ellipse-height(entity-id),
+        ellipse-turn(entity-id),
+    }
+
+    /// A number of a sketch item: the sketch and the item.
+    record sketch-item-value {
+        sketch: sketch-id,
+        item: sketch-item,
+    }
+
+    /// Which number of a pattern of components.
+    variant comp-pattern-field {
+        count(array-direction),
+        step(array-direction),
+    }
+
+    /// A number of a pattern of components.
+    record comp-pattern-value {
+        pattern: comp-pattern-id,
+        field: comp-pattern-field,
+    }
+
+    /// Where a typed value lives. Every number of the document has exactly one key; reading, checking, setting and
+    /// naming a value all go by it.
+    variant value-key {
+        param(param-id),
+        dimension(dimension-value),
+        feature(feature-value),
+        datum(datum-value),
+        joint(joint-value),
+        connector(connector-value),
+        relation(relation-id),
+        sketch-item(sketch-item-value),
+        comp-pattern(comp-pattern-value),
+    }
+
+    // --- the refusal ------------------------------------------------------------------------------------------------
+
+    /// Why a request was not carried out. The cause is for code (a bridge maps it to an error code, a contract
+    /// compares it); the phrase of the refusal is for the person.
+    enum refusal-cause {
+        /// A typed value was refused: the formula, the limits, a name.
+        value,
+        /// The structure of the document does not allow it: a cycle, a part where an assembly is needed, a record in
+        /// use, an order that breaks inputs.
+        structure,
+        /// The kernel refused the body work.
+        kernel,
+        /// The result would break an invariant of the document.
+        broken,
+        /// The inputs of the operation do not fit it (said by the operation itself).
+        inputs,
+        /// A record the request or the query names no longer exists.
+        gone,
+        /// The request is outside what this version of the API carries, or a code the plugin declared is unknown.
+        unsupported,
+        /// The person changed the document while a step of the plugin was open; nothing of the step was written.
+        moved,
+        /// The plugin was not granted what the request needs.
+        not-granted,
+    }
+
+    /// What a refusal is about, so the field, the slot, the row or the node can be marked.
+    variant refusal-place {
+        /// A typed value.
+        value(value-key),
+        /// An input of the request in hand: a field, a slot or a mode code of the tool.
+        input(code),
+        /// A record of the document.
+        %record(any-id),
+        /// The request as a whole.
+        whole,
+    }
+
+    /// A request that was not carried out; nothing changed. The same refusal reaches the field, the plate, the
+    /// board and a test.
+    record refusal {
+        cause: refusal-cause,
+        at: refusal-place,
+        phrase: phrase,
+        tone: tone,
+    }
+}

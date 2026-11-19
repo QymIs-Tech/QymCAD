@@ -1,0 +1,51 @@
+package qymcad:plugin@0.1.0;
+
+/// Changing the document: the document-write grant.
+///
+/// Every change goes through the program's one edit door, the same as a person's click: the operation's own check
+/// first, then its write, then the commit that evaluates values and solves sketches. A step is one undo step, named
+/// by the plugin's phrase inside the host's "From <plugin>: ..." so the person sees who made it.
+///
+/// A step changes the document wholly or not at all. `run` is one request as one step. `begin` opens a step for
+/// several requests that must land together (a sketch, its shapes, the prism of its contour): each `submit` lands in
+/// the step's draft and returns the ids it made for the next request; `finish` commits them as one undo step. A
+/// refused submit leaves the draft as it was before it. Dropping the step without `finish`, a trap, a deadline or a
+/// fault of the plugin aborts the draft: nothing of it reaches the document.
+interface doc-ops {
+    use types.{phrase, refusal, value-key, value-input};
+    use requests.{op-request, applied};
+    use doc-read.{doc-view};
+
+    /// A step committed.
+    record step-done {
+        /// The head revision the step made.
+        revision: u64,
+        /// What every request of the step made and removed, together.
+        applied: applied,
+    }
+
+    /// Why `request` may not run against the head as it stands, or `none` when it may. The same check a field asks on
+    /// every keystroke and Apply asks before writing.
+    check: func(request: op-request) -> option<refusal>;
+
+    /// Why `input` may not be the value under `key` (formula, names, limits), or `none` when it may.
+    check-value: func(key: value-key, input: value-input) -> option<refusal>;
+
+    /// Runs one request as one undo step named `name`.
+    run: func(name: phrase, request: op-request) -> result<step-done, refusal>;
+
+    /// Several requests landing together as one undo step.
+    resource step {
+        /// Lands one request in the draft. Refused: the draft is as it was before the call.
+        submit: func(request: op-request) -> result<applied, refusal>;
+        /// The draft as it stands, for reading what the earlier submits made.
+        view: func() -> doc-view;
+        /// Commits the draft as one undo step. Refused (the commit's own audit, or the person changed the document
+        /// meanwhile: cause `moved`): nothing is written.
+        finish: static func(step: step) -> result<step-done, refusal>;
+    }
+
+    /// Opens a step named `name` on the head. Refused while another step of the same plugin is open. A step lives
+    /// within the call that opened it: still open when that call returns, it is aborted.
+    begin: func(name: phrase) -> result<step, refusal>;
+}
