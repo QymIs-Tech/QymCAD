@@ -1,0 +1,24 @@
+[package]
+name = "qymcad-settings"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# WHAT A PERSON SETS AND WHAT THE MACHINE REMEMBERS. The settings record by sections with one factory value each, the
+# table of rows the settings window, its search and its reset read, the one door that changes a setting and says what
+# the change asks of the program (`Effect`), the files `settings.ron` and `machine.ron`, the profile export, and the
+# keys: chords, key sequences, the general rows, the refusal tables of each system. It draws nothing and says nothing
+# in words: every refusal is a `qymcad-phrase` phrase, and the window lives in the UI.
+[dependencies]
+qymcad-phrase.workspace = true
+qymcad-value.workspace = true
+qymcad-home.workspace = true
+serde.workspace = true
+ron.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true
