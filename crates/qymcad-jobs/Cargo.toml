@@ -1,0 +1,18 @@
+[package]
+name = "qymcad-jobs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE ONE JOB RUNNER. Every work of the program off the window's thread - rebuild, load, save, autosave, import, export,
+# trial, recognition preview, raising imports, interference - is a job with a stop, a progress and a typed result,
+# polled once per frame by its owner and waited for at the end of the program. The threads come from the one budget
+# (`qymcad-threads`); the stop is the kernel port's, so a job hands its stop to the kernel as it is.
+[dependencies]
+qymcad-threads.workspace = true
+qymcad-phrase.workspace = true
+qymcad-kernel-port.workspace = true
+
+[lints]
+workspace = true
