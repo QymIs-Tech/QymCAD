@@ -1,0 +1,46 @@
+[package]
+name = "qymcad-plugin-host"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE ONE WAY THIRD-PARTY CODE RUNS IN THE PROGRAM: a WASM component of the package `qymcad:plugin` in wasmtime, one
+# engine for every plugin with an epoch ticked by one service thread, one store per plugin with its memory, instance
+# and table caps. A capability is an interface linked: an interface the person did not grant is not in the linker, so
+# a component importing it does not load. A plugin's tools are `Tool`s and its workbenches `Workbench`es through the
+# adapters here, so the registry, the tool host and the frame never know which is which. No words, no interface.
+[dependencies]
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-value.workspace = true
+qymcad-threads.workspace = true
+qymcad-doc.workspace = true
+qymcad-ops.workspace = true
+qymcad-rebuild.workspace = true
+qymcad-pick.workspace = true
+qymcad-select.workspace = true
+qymcad-notice.workspace = true
+qymcad-raster.workspace = true
+qymcad-view.workspace = true
+qymcad-help.workspace = true
+qymcad-icons.workspace = true
+qymcad-settings.workspace = true
+qymcad-home.workspace = true
+qymcad-tool.workspace = true
+wasmtime.workspace = true
+wasmtime-wasi.workspace = true
+bytes.workspace = true
+# `time`: a sleep of a plugin is a tokio sleep, ended at the end of its call (`src/clock.rs`).
+tokio = { workspace = true, features = ["time"] }
+serde.workspace = true
+ron.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+# Reads the package's WIT as `wasm-tools component wit --json` resolves it, for the checks' canonical ABI.
+serde_json.workspace = true
+
+[lints]
+workspace = true
