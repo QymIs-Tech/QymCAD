@@ -87,10 +87,10 @@ pub(crate) fn library_parts() -> Vec<PathBuf> {
     files
 }
 
-/// The folder of the private samples: `QYMCAD_SAMPLES` where it is set, else `samples` at the root of the tree.
+/// The folder of the private samples: `QYMCAD_SAMPLES` where it is set, else `private/samples` of the tree.
 fn samples_folder() -> PathBuf {
     std::env::var_os("QYMCAD_SAMPLES")
-        .map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples"), PathBuf::from)
+        .map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../private/samples"), PathBuf::from)
 }
 
 /// The private samples of the machine, or where they were looked for.

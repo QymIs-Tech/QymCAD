@@ -9,7 +9,7 @@ fn the_sketches_of_the_samples_solve_as_released() {
         return;
     };
     // every table of the folder against the sample it names: its path under the samples, `~` for each `/`
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../private/samples");
     let pool = ThreadPool::start(ThreadCount::new(2)).expect("a pool");
     let mut failures = Vec::new();
     let mut tables: Vec<PathBuf> = std::fs::read_dir(&tables)

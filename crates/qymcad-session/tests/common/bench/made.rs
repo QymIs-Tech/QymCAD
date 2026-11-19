@@ -76,11 +76,11 @@ pub(crate) fn plane_made(made: &[AnyId]) -> Option<Id<PlaneRec>> {
     made.iter().find_map(|id| if let AnyId::Plane(p) = id { Some(*p) } else { None })
 }
 
-/// The folder of the private samples: `QYMCAD_SAMPLES`, else `samples` at the root of the tree. A sample that cannot
+/// The folder of the private samples: `QYMCAD_SAMPLES`, else `private/samples` of the tree. A sample that cannot
 /// be given out lives there; a check that needs one passes over where it is not.
 pub(crate) fn samples_folder() -> PathBuf {
     std::env::var_os("QYMCAD_SAMPLES")
-        .map_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../samples"), PathBuf::from)
+        .map_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../private/samples"), PathBuf::from)
 }
 
 /// The request that brings `from` in, the names of the components here left unsaid: a probe holds no words.

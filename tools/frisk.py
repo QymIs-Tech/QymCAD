@@ -5,7 +5,7 @@ mail address and a reference to a document that stays private.
 The repository is public and every pushed commit is read by everybody, so this runs on every pull request and
 push (CI) and before every push by hand. The search holds nothing personal itself: the general shapes are
 here, and the words that name one person - a login, an address - come from a file outside the tree
-(`QYMCAD_FRISK_EXTRA`, by default `../qymcad-internal/frisk-extra.txt`, one regular expression per line).
+(`QYMCAD_FRISK_EXTRA`, by default `private/frisk-extra.txt`, one regular expression per line).
 Without that file only the general shapes are searched.
 
     tools/frisk.py                     every tracked file
@@ -55,7 +55,7 @@ PERSONAL_WORD = "a word named in the personal list"
 
 
 def extra_patterns(root):
-    path = os.environ.get("QYMCAD_FRISK_EXTRA") or os.path.join(main_checkout(root), "..", "qymcad-internal", "frisk-extra.txt")
+    path = os.environ.get("QYMCAD_FRISK_EXTRA") or os.path.join(main_checkout(root), "private", "frisk-extra.txt")
     if not os.path.exists(path):
         return []
     out = []

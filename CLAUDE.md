@@ -14,6 +14,7 @@ repository; the work happens here and nowhere else.
 | `ARCHITECTURE.md` | why the code is shaped as it is: principles, layers, the chain of an action, the kinds of tests |
 | `MAP.md` | every crate with its layer, what it owns and its doors; written by `tools/map.py`, never by hand |
 | `.claude/skills/` | the procedures below, loaded by the Skill tool |
+| `private/` | the working notes: a repository of its own, ignored by this one; every such note is written there and nowhere else in the tree |
 
 ## Skills
 
@@ -133,8 +134,8 @@ chain of real use (`crates/qymcad-harness/src/user_case.rs`).
 - A test names what it checks in its function name, as a sentence.
 - Work is counted, not timed: a probe holds the work a step did (`qymcad_math::work`); a probe of time holds the clock
   only at the tier of time of a release build (`QYMCAD_TIER=time`).
-- A sample that cannot be distributed lives outside the tree, in the folder `QYMCAD_SAMPLES` names; a check that needs
-  one says `PASSED OVER` and returns when it is absent.
+- A sample that cannot be distributed lives in `private/samples` (or the folder `QYMCAD_SAMPLES` names); a check
+  that needs one says `PASSED OVER` and returns when it is absent.
 - Heavy runs go under a memory cap: `systemd-run --user --scope -q -p MemoryMax=16G -p MemorySwapMax=0 cargo ...`.
 - A red check is a fault and is mended before the commit; there is no list of known reds.
 

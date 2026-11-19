@@ -120,7 +120,7 @@ fn a_formula_left_out_on_opening_stays_among_the_faults() {
 }
 
 /// The examples the released program shipped, and the private samples where they are (`QYMCAD_SAMPLES`, else
-/// `samples` at the root of the tree; none where the folder is not): files of schema 2.
+/// `private/samples` of the tree; none where the folder is not): files of schema 2.
 pub(crate) fn released_files() -> Vec<PathBuf> {
     let listed = |folder: &Path| -> Vec<PathBuf> {
         let mut files = Vec::new();

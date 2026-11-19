@@ -183,11 +183,11 @@ const REPORT_REST_FRAMES: u32 = 10;
 
 /// THE WINDOW AT REST ON THE SKETCH OF THE REPORT: the private sample `pref_sketch` opened from File, its sketch opened
 /// by a double click on its row; no frame at rest after it works past [`REPORT_REST_WORK`]. The sample cannot be given
-/// out; where it is not (`QYMCAD_SAMPLES`, else `samples` at the root of the tree), the check says so and passes over.
+/// out; where it is not (`QYMCAD_SAMPLES`, else `private/samples` of the tree), the check says so and passes over.
 #[test]
 fn a_frame_at_rest_on_the_sketch_of_the_report_keeps_within_its_work() {
     let folder = std::env::var_os("QYMCAD_SAMPLES")
-        .map_or_else(|| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../samples"), From::from);
+        .map_or_else(|| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../private/samples"), From::from);
     let path = folder.join("pref_sketch.qcad");
     if !path.is_file() {
         eprintln!("PASSED OVER: the private sample pref_sketch.qcad is not in this tree");

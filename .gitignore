@@ -60,9 +60,9 @@ packaging/flatpak/cargo-sources.json
 
 # Personal notes for the coding assistant, kept on the owner's machine
 CLAUDE.local.md
+# The working notes of the project - plans, reports, drafts - a repository of its own, never part of this one
+/private/
 
-# Samples that cannot be distributed: a link to them in a working copy, checks pass them over when absent
-/samples
 
 # Claude Code: the skills of the repository are kept, an agent's own settings beside them are not
 .claude/*
