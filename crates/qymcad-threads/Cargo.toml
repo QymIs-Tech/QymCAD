@@ -1,0 +1,16 @@
+[package]
+name = "qymcad-threads"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE ONE THREAD BUDGET OF THE PROGRAM. The pool of long-lived workers the jobs run on, the scoped parallel map the
+# solvers, the rebuild waves, the kernel parcels, the imports and the recognition call instead of starting threads, and
+# the share of the kernel's own pool. Layer 0: the solver (layer 2) and the kernel (layer 3) draw from it, so it knows
+# nothing of the project but the phrases its failures are told in.
+[dependencies]
+qymcad-phrase.workspace = true
+
+[lints]
+workspace = true

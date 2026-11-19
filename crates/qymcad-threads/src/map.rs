@@ -1,0 +1,179 @@
+//! THE scoped parallel map: every parallel work of the program maps its items through here. The one job owned here:
+//! spread items over the free permits of the budget and give the answers back in the order of the items.
+
+use std::collections::VecDeque;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::{Mutex, PoisonError};
+use std::thread::Builder;
+
+use crate::ThreadBudget;
+use crate::permits::{Permit, Shared};
+
+/// An item of a map that has no answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ItemFailed {
+    /// The work of the item unwound. The other items keep their answers; the caller reports this one as failed
+    /// instead of the whole work unwinding out of the program.
+    Panicked {
+        /// The place of the item in the list given.
+        index: usize,
+    },
+    /// No thread took the item: every thread of the map ended before it. Not reached while the work of every item
+    /// is caught; kept so a lost item is told and never read as an answer.
+    Unanswered {
+        /// The place of the item in the list given.
+        index: usize,
+    },
+}
+
+/// An item and its place in the list.
+struct Numbered<In> {
+    index: usize,
+    item: In,
+}
+
+/// The answer of one item, while the map runs: `None` until a thread writes it.
+type Answer<Out> = Option<Result<Out, ItemFailed>>;
+
+/// What every thread of one map shares: the items not yet taken, the answers so far, and the work.
+struct Lanes<In, Out, F> {
+    queue: Mutex<VecDeque<Numbered<In>>>,
+    answers: Mutex<Vec<Answer<Out>>>,
+    work: F,
+}
+
+impl<In, Out, F> Lanes<In, Out, F>
+where
+    F: Fn(In) -> Out,
+{
+    /// Take items one by one until none is left, writing each answer at its place.
+    fn drain(&self) {
+        loop {
+            let next = self.queue.lock().unwrap_or_else(PoisonError::into_inner).pop_front();
+            let Some(numbered) = next else { return };
+            let index = numbered.index;
+            let item = numbered.item;
+            let unwound = ItemFailed::Panicked { index };
+            let answer = catch_unwind(AssertUnwindSafe(|| (self.work)(item))).map_err(|_| unwound);
+            let mut answers = self.answers.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(slot) = answers.get_mut(index) {
+                *slot = Some(answer);
+            }
+        }
+    }
+}
+
+impl ThreadBudget {
+    /// `work(item)` for every item, the answers in the order of `items`, whatever thread computed each.
+    ///
+    /// The calling thread works on the items itself, and as many helpers as there are free permits (one less than
+    /// the items at most) work beside it, each holding its permit until the map ends. No permit is waited for: with
+    /// none free, every item runs on the calling thread, so a map nested in an item of another map, or in a job
+    /// holding the last permit, runs inline and never deadlocks. The answer of an item depends only on the item and
+    /// `work`, so the result is the same on any number of threads.
+    ///
+    /// An item should be worth a thread start (about 20 us measured): light items are batched by the caller into
+    /// chunks and the chunks mapped.
+    #[must_use]
+    pub fn map<In, Out, F>(&self, items: Vec<In>, work: F) -> Vec<Result<Out, ItemFailed>>
+    where
+        In: Send,
+        Out: Send,
+        F: Fn(In) -> Out + Sync,
+    {
+        let count = items.len();
+        if count == 0 {
+            return Vec::new();
+        }
+        let taken = self.shared().try_take(count - 1);
+        self.spread(items, work, taken)
+    }
+
+    /// [`ThreadBudget::map`] for items that call the kernel: when no permit is held but the caller's own, the map takes
+    /// every permit - helpers for its items as a map takes them, and the rest lent to the kernel's own pool for as long
+    /// as the map runs - and the kernel calls of its items run their parallel algorithms on that pool
+    /// ([`ThreadBudget::try_whole`] grants them). With other work holding permits it is a plain map.
+    ///
+    /// The kernel's pool is shared by every call of the items (OCCT's launchers lock its threads one by one), so the
+    /// busiest the program runs is the budget plus the items working at once less one: each item's own thread works in
+    /// a parallel pass beside the pool's threads. Measured on the filter of the examples (three parcels a wave on 19
+    /// threads, a load of 31-39 beside): a full rebuild 3.0-4.0 s of work against 7.1-8.8 s with the parcels on their
+    /// own threads alone, the released program 3.4-4.4 s.
+    #[must_use]
+    pub fn map_lending<In, Out, F>(&self, items: Vec<In>, work: F) -> Vec<Result<Out, ItemFailed>>
+    where
+        In: Send,
+        Out: Send,
+        F: Fn(In) -> Out + Sync,
+    {
+        let count = items.len();
+        if count == 0 {
+            return Vec::new();
+        }
+        let shared = self.shared();
+        let Some(lent) = shared.try_lend(count - 1) else { return self.map(items, work) };
+        let loan = Loan { shared, rest: lent.rest };
+        let answers = self.spread(items, work, lent.helpers);
+        drop(loan);
+        answers
+    }
+
+    /// The items on the calling thread and on `taken` helpers, each helper holding one of the permits taken; the
+    /// answers in the order of the items.
+    fn spread<In, Out, F>(&self, items: Vec<In>, work: F, taken: usize) -> Vec<Result<Out, ItemFailed>>
+    where
+        In: Send,
+        Out: Send,
+        F: Fn(In) -> Out + Sync,
+    {
+        let count = items.len();
+        let lanes = Lanes {
+            queue: Mutex::new(items.into_iter().enumerate().map(|(index, item)| Numbered { index, item }).collect()),
+            answers: Mutex::new((0..count).map(|_| None).collect()),
+            work,
+        };
+        let shared = self.shared();
+        std::thread::scope(|scope| {
+            let mut started = 0;
+            for helper in 0..taken {
+                let lanes = &lanes;
+                let spawned = Builder::new()
+                    .stack_size(crate::THREAD_STACK)
+                    .name(format!("qymcad-helper-{helper}"))
+                    .spawn_scoped(scope, move || {
+                        let _permit = Permit { shared };
+                        lanes.drain();
+                    });
+                if spawned.is_ok() {
+                    started += 1;
+                }
+            }
+            // Permits taken for helpers the system did not start go back at once.
+            shared.give_back(taken - started);
+            lanes.drain();
+        });
+        answers_in_order(lanes.answers.into_inner().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+/// The rest of a [`ThreadBudget::map_lending`] lent to the kernel's pool, given back when the map ends, by a return or
+/// an unwind.
+struct Loan<'a> {
+    shared: &'a Shared,
+    rest: usize,
+}
+
+impl Drop for Loan<'_> {
+    fn drop(&mut self) {
+        self.shared.end_loan(self.rest);
+    }
+}
+
+/// Every place answered: a place nobody wrote is [`ItemFailed::Unanswered`].
+fn answers_in_order<Out>(answers: Vec<Answer<Out>>) -> Vec<Result<Out, ItemFailed>> {
+    answers
+        .into_iter()
+        .enumerate()
+        .map(|(index, answer)| answer.unwrap_or(Err(ItemFailed::Unanswered { index })))
+        .collect()
+}

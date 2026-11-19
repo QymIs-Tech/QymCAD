@@ -1,0 +1,84 @@
+//! The map gives its answers in the order of the items, the same on any budget, and an item that unwinds is a typed
+//! failure of that item alone.
+
+use std::time::Duration;
+
+use qymcad_phrase::{MessageKey, Said, Tone};
+use qymcad_threads::{Closed, ItemFailed, ServiceName, StartRefused, ThreadCount, ThreadPool};
+
+/// How long a check waits for the workers at the end.
+const PATIENCE: Duration = Duration::from_secs(20);
+
+/// A work whose time depends on the item, so threads finish out of order.
+fn uneven(value: u64) -> u64 {
+    std::thread::sleep(Duration::from_micros((value * 37) % 400));
+    value * value + 1
+}
+
+#[test]
+fn answers_come_in_the_order_of_the_items_and_are_the_same_on_any_budget() {
+    let items: Vec<u64> = (0..300).collect();
+    let expected: Vec<u64> = items.iter().map(|value| value * value + 1).collect();
+    for threads in [1, 2, 4, 7] {
+        let pool = ThreadPool::start(ThreadCount::new(threads)).unwrap();
+        let budget = pool.budget();
+        for _ in 0..3 {
+            let answers: Vec<u64> =
+                budget.map(items.clone(), uneven).into_iter().map(|answer| answer.unwrap()).collect();
+            assert_eq!(answers, expected, "on a budget of {threads}");
+        }
+        assert_eq!(pool.close(PATIENCE), Closed::AllJoined);
+    }
+}
+
+#[test]
+fn a_map_of_borrowed_items_reads_the_callers_data() {
+    let pool = ThreadPool::start(ThreadCount::new(3)).unwrap();
+    let budget = pool.budget();
+    let words = [String::from("one"), String::from("three"), String::from("seven")];
+    let answers = budget.map(words.iter().collect(), |word: &String| word.len());
+    let lengths: Vec<usize> = answers.into_iter().map(|answer| answer.unwrap()).collect();
+    assert_eq!(lengths, vec![3, 5, 5]);
+    let none = budget.map(Vec::<u8>::new(), |value| value);
+    assert!(none.is_empty(), "a map of no items answered {none:?}");
+    assert_eq!(pool.close(PATIENCE), Closed::AllJoined);
+}
+
+#[test]
+fn an_item_that_unwinds_is_a_panicked_failure_and_the_others_keep_their_answers() {
+    let pool = ThreadPool::start(ThreadCount::new(3)).unwrap();
+    let budget = pool.budget();
+    let items: Vec<u32> = (0..10).collect();
+    let answers = budget.map(items, |value| {
+        assert!(value != 3 && value != 8, "an item that unwinds");
+        value + 100
+    });
+    for (index, answer) in answers.iter().enumerate() {
+        match index {
+            3 | 8 => assert_eq!(*answer, Err(ItemFailed::Panicked { index })),
+            _ => assert_eq!(*answer, Ok(u32::try_from(index).unwrap() + 100)),
+        }
+    }
+    assert_eq!(budget.usage().held, 0, "a helper whose item unwound kept its permit");
+    assert_eq!(pool.close(PATIENCE), Closed::AllJoined);
+}
+
+#[test]
+fn every_failure_of_the_budget_has_its_key_and_is_an_error() {
+    let failures: Vec<Box<dyn Said>> = vec![
+        Box::new(StartRefused::NoThread { asked: ThreadCount::new(4) }),
+        Box::new(StartRefused::NoService { name: ServiceName::new("resource-watcher") }),
+        Box::new(ItemFailed::Panicked { index: 0 }),
+        Box::new(ItemFailed::Unanswered { index: 2 }),
+    ];
+    let mut keys = Vec::new();
+    for failure in &failures {
+        let MessageKey::Builtin(key) = failure.phrase().key else { panic!("a built-in failure with a plugin key") };
+        assert!(key.as_str().starts_with("threads-"), "{}", key.as_str());
+        assert_eq!(failure.tone(), Tone::Error);
+        keys.push(key.as_str());
+    }
+    keys.sort_unstable();
+    keys.dedup();
+    assert_eq!(keys.len(), failures.len(), "two failures share a key");
+}
