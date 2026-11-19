@@ -1,0 +1,1359 @@
+### Слова моделі: назви записів і операцій, назви кроків скасування, відмови документа,
+### перебудова, файли, сесія та сцена.
+### Ключі ліворуч — ідентифікатори, їх не перекладають. Праворуч — те, що бачить користувач.
+
+## qymcad-doc — назви записів і видів операцій
+
+# Слова для виду запису, що не має власної назви.
+record-external-ref = Посилання на іншу деталь
+record-sketch-point = Точка ескізу
+record-sketch-curve = Крива ескізу
+record-constraint = Зв'язок
+record-figure = Фігура
+record-sketch-pattern = Масив ескізу
+record-sketch-mirror = Дзеркало ескізу
+record-text = Текст
+record-note = Нотатка
+record-projection = Проєкція
+record-offset = Еквідистанта
+record-contour = Контур
+
+# Назва, яку дала програма: вид запису і його номер («Обертальне 2»).
+name-auto-kind = { $kind } { $ordinal }
+name-auto-sketch = Ескіз { $ordinal }
+name-auto-part = Деталь { $ordinal }
+name-auto-assembly = Збірка { $ordinal }
+name-auto-body = Тіло { $ordinal }
+name-auto-node = Операція { $ordinal }
+name-auto-plane = Площина { $ordinal }
+name-auto-point = Точка { $ordinal }
+name-auto-axis = Вісь { $ordinal }
+name-auto-joint = З'єднання { $ordinal }
+name-auto-connector = Опора { $ordinal }
+name-auto-mate = Зв'язок { $ordinal }
+name-auto-relation = Відношення { $ordinal }
+name-auto-comp-pattern = Масив компонентів { $ordinal }
+name-auto-param = Параметр { $ordinal }
+
+# Назва виду операції на стрічці.
+feature-sketch = Ескіз
+feature-plane = Площина
+feature-point = Точка
+feature-axis = Вісь
+feature-prism = Видавлювання
+feature-revolve = Обертання
+feature-sweep = Протягування
+feature-loft = Лофт
+feature-primitive = Примітив
+feature-fillet = Скруглення
+feature-chamfer = Фаска
+feature-shell = Оболонка
+feature-draft = Ухил
+feature-hole = Отвір
+feature-thread = Різьба
+feature-auger = Шнек
+feature-push-face = Тягнути грань
+feature-remove-face = Видалити грань
+feature-thicken = Потовщення
+feature-face-copy = Копія грані
+feature-offset-surface = Зміщення поверхні
+feature-surface-replace = Замінити грань
+feature-patch = Заплатка
+feature-stitch = Зшивка
+feature-trim = Обрізка поверхні
+feature-split-face = Розділити грані
+feature-split-body = Розділити тіло
+feature-mirror = Дзеркало
+feature-linear-array = Лінійний масив
+feature-circular-array = Круговий масив
+feature-body-boolean = Поєднання тіл
+feature-move = Перенесення
+feature-piece = Шматок деталі
+feature-mirror-part = Дзеркальна деталь
+feature-instance = Копія деталі
+feature-comp-pattern = Масив компонентів
+feature-import = Імпорт
+feature-mesh-piece = Сітка з файлу
+feature-mesh-solid = Тіло з сітки
+feature-mesh-recognised = Розпізнана сітка
+
+# Відмови документа.
+value-not-clearable = Це значення не можна залишити порожнім: воно потрібне елементу. Введіть значення.
+world-no-place = Цей елемент не має місця в просторі, тож його не можна показати чи виміряти у в'юпорті.
+
+## qymcad-ops — назви кроків скасування, по одній на запит
+
+# Ескіз
+op-sketch-replace-seat = Перенести ескіз «{ $name }» на іншу площину
+op-sketch-set-origin = Перенести початок координат ескізу «{ $name }»
+op-sketch-note = Розмістити нотатку
+op-sketch-make-driving = Зробити розмір керувальним
+op-sketch-make-driven = Зробити розмір довідковим
+op-sketch-cut-at-crossing = Розрізати дві криві в місці перетину
+op-sketch-power-trim = Обрізати вздовж шляху
+op-sketch-corner-size = Змінити розмір кута
+op-sketch-scale = Масштабувати криві
+op-sketch-pattern-delete = Видалити масив кривих
+op-sketch-projection-release = Відв'язати проєкцію
+op-sketch-projection-remove = Прибрати проєкцію
+op-sketch-projections-lay = Покласти спроєктовані ребра
+op-sketch-figure-size = Змінити розмір фігури
+op-sketch-accept-found = Прийняти площину, знайдену для ескізу «{ $name }»
+
+# Збірка
+op-new-part = Нова деталь
+op-new-assembly = Нова збірка
+op-clone-component = Дублювати «{ $name }»
+op-show-component = Показати «{ $name }»
+op-hide-component = Сховати «{ $name }»
+op-show-all-components = Показати всі компоненти
+op-hide-all-components = Сховати всі компоненти
+op-change-joint = Змінити з'єднання «{ $name }»
+op-change-connector = Змінити опору «{ $name }»
+op-delete-connector = Видалити опору «{ $name }»
+op-change-mate = Змінити зв'язок «{ $name }»
+op-change-relation = Змінити відношення «{ $name }»
+op-change-comp-pattern = Змінити масив «{ $name }»
+op-delete-comp-pattern = Видалити масив «{ $name }»
+op-add-external-ref = Послатися з «{ $name }» на іншу деталь
+op-remove-external-ref = Прибрати посилання «{ $name }»
+
+# Операції стрічки
+op-change-node = Змінити «{ $name }»
+op-move-body = Перенести тіло
+op-delete-body = Видалити тіло «{ $name }»
+op-accept-found-by-place = Прийняти посилання, знайдені для «{ $name }»
+op-set-body-look = Змінити вигляд тіла
+op-reorder-node = Змінити порядок «{ $name }»
+op-set-fill = Змінити області «{ $name }»
+
+# Значення й параметри
+op-add-param = Новий параметр «{ $name }»
+op-rename-name = Перейменувати «{ $from }» на «{ $to }»
+op-set-named-value = Змінити «{ $name }»
+op-set-value = Змінити значення
+op-name-value = Назвати значення «{ $name }»
+op-unname-value = Прибрати назву «{ $name }»
+op-clear-named-value = Очистити «{ $name }»
+op-clear-value = Очистити значення
+
+# Документ
+op-set-meta = Змінити властивості проєкту
+op-set-units = Одиниці: { $units }
+op-date-created = Датувати документ
+units-millimetre = Міліметри
+units-inch = Дюйми
+
+# Файли, буфер обміну й пакети кроків
+op-land-import = Імпортувати «{ $file }»
+op-land-drawing = Імпортувати кресленик «{ $file }»
+op-rescale-import = Змінити масштаб «{ $file }»
+op-remove-source = Прибрати файл «{ $file }»
+op-graft-part = Вставити виріб із бібліотеки
+op-paste-components = { $count ->
+    [one] Вставити { $count } компонент
+    [few] Вставити { $count } компоненти
+   *[other] Вставити { $count } компонентів
+}
+op-move-components = { $count ->
+    [one] Перенести сюди { $count } компонент
+    [few] Перенести сюди { $count } компоненти
+   *[other] Перенести сюди { $count } компонентів
+}
+op-paste-sketch = Вставити ескіз
+op-paste-feature = Вставити операцію
+op-paste-geometry = { $count ->
+    [one] Вставити { $count } криву
+    [few] Вставити { $count } криві
+   *[other] Вставити { $count } кривих
+}
+op-move-geometry = { $count ->
+    [one] Перенести сюди { $count } криву
+    [few] Перенести сюди { $count } криві
+   *[other] Перенести сюди { $count } кривих
+}
+op-batch = Кілька кроків
+op-batch-steps = { $steps }
+
+## qymcad-ops — підписи чисел операції
+
+f-step-x = Крок X
+f-step-y = Крок Y
+f-step-z = Крок Z
+f-step-along = Крок уздовж ребра
+f-step2-x = Крок 2 X
+f-step2-y = Крок 2 Y
+f-step2-z = Крок 2 Z
+f-step2-along = Крок 2 уздовж ребра
+f-step3-x = Крок 3 X
+f-step3-y = Крок 3 Y
+f-step3-z = Крок 3 Z
+f-step3-along = Крок 3 уздовж ребра
+f-scale = Масштаб
+f-move-x = Перенесення X
+f-move-y = Перенесення Y
+f-move-z = Перенесення Z
+f-turn-x = Поворот навколо X
+f-turn-y = Поворот навколо Y
+f-turn-z = Поворот навколо Z
+th-starts = Заходи
+part-at-x = Положення X
+part-at-y = Положення Y
+part-at-z = Положення Z
+part-dir-x = Напрямок X
+part-dir-y = Напрямок Y
+part-dir-z = Напрямок Z
+
+## qymcad-ops — відмови ескізу
+
+sketch-shape-no-size = Фігура не має розміру: її точки збіглися або лежать на одній прямій. Розведіть точки й спробуйте ще раз.
+sketch-pattern-too-large = Масив із { $count } екземплярів більший, ніж будує програма. Зменшіть кількість.
+sketch-mirror-no-axis = Вибраний елемент не дає прямої, відносно якої віддзеркалювати. Виберіть пряму лінію або вісь.
+sketch-corner-not-two-curves = Тут немає кута: дві криві мають закінчуватися в одній точці. Виберіть дві криві, що сходяться кінцями.
+sketch-corner-straight-joint = Криві з'єднуються вздовж однієї прямої: кута для скруглення чи фаски немає.
+sketch-corner-straight-passed = Прямих стиків пропущено: { $count } — кута там немає.
+sketch-corner-does-not-fit = Скруглення чи фаска не вміщується в кут, тож жоден кут не змінено. Зменште значення.
+sketch-not-a-corner = Ця крива не є скругленням чи фаскою кута, тож розміру кута в неї немає.
+sketch-figure-size-kind = Цей розмір належить фігурі іншого виду.
+sketch-no-crossing = Криві не перетинаються.
+sketch-extend-meets-nothing = Подовжена крива ні з чим не перетнеться. Накресліть криву, до якої вона дійде, або виберіть інший кінець.
+sketch-extend-end-joined = Цей кінець з'єднано з іншою кривою: подовження розірвало б з'єднання. Виберіть вільний кінець.
+sketch-break-at-end = Розрив у кінці кривої нічого не розрізає. Виберіть точку всередині кривої.
+sketch-frame-point = Початок координат і осі ескізу не можна перемістити чи видалити.
+sketch-nothing-chosen = Нічого не вибрано. Виберіть криві або точки, з якими працювати.
+sketch-constraint-redundant = Ескіз уже це має: зв'язок нічого не додасть.
+sk-place-held = Зв'язки ескізу тримають це в іншому місці. Зніміть зв'язок, що тримає, або наберіть інше місце.
+sketch-constraint-conflicts = Зв'язок суперечить зв'язкам і розмірам, що вже є в ескізі. Видаліть один із них, змініть значення або зробіть розмір довідковим.
+sketch-constraint-measures = Це розмір, а не зв'язок. Додайте його інструментом «Розмір».
+sketch-dimension-edge-no-curve = Ребро не дає єдиної кривої в площині ескізу, тож задавати розмір нема чому. Виберіть ребро, що лежить у площині або проєктується на неї однією кривою.
+sketch-dimension-measures-nothing = Цей зв'язок нічого не вимірює, тож розміром він бути не може.
+sketch-not-a-dimension = Цей зв'язок не є розміром.
+sketch-constraint-same-point = Зв'язок не може прив'язати точку до неї самої. Виберіть дві різні точки.
+sketch-text-empty = Текст порожній. Введіть хоча б одну літеру.
+sketch-note-empty = Нотатка порожня. Введіть хоча б одну літеру.
+sketch-too-few-points = Потрібно щонайменше дві точки.
+sketch-seat-face-of-own-part = Ця грань належить деталі самого ескізу, а не іншій деталі.
+sketch-seat-face-of-other-part = Ця грань належить іншій деталі. Виберіть її як грань іншої деталі, щоб ескіз зберіг посилання на неї.
+sketch-seat-plane-of-other-part = Ця опорна площина належить іншій деталі. Виберіть площину деталі самого ескізу або грань іншої деталі.
+sketch-projections-nothing-to-lay = Класти нічого: кожне спроєктоване ребро вже має свою криву, або для них ще нічого не побудовано.
+sketch-scale-factor = Коефіцієнт масштабу має бути більшим за нуль.
+sketch-rebind-unknown = В ескізі немає названого тут елемента. Виберіть його заново.
+sketch-circle-touches-two = Колу, що торкається кривих, потрібно рівно дві криві. Виберіть дві.
+sketch-arc-not-at-end = Дуга має починатися в кінці кривої. Виберіть кінець лінії або дуги.
+sketch-value-not-reached = Ескіз не може досягти цього значення: геометрія піддається раніше. Спробуйте значення ближче до поточного або приберіть зв'язок, що тримає геометрію.
+sketch-does-not-solve = Ескіз не розв'язується так, як задано. Скасуйте останню зміну або приберіть зв'язок чи розмір, що тримає геометрію.
+name-empty = Назва порожня. Введіть назву.
+name-taken-here = Назва { $name } тут уже зайнята. Введіть іншу назву.
+
+## qymcad-ops — відмови операцій деталі
+
+array-step-zero = Крок нульовий, тож усі копії стали б в одному місці. Задайте крок.
+array-of-one = Масив з одного екземпляра — це саме тіло. Задайте кількість два або більше.
+pattern-too-large = Масив із { $asked } екземплярів більший за межу в { $limit }. Зменшіть кількість.
+feature-same-body-twice = Те саме тіло вибрано двічі. Виберіть інше тіло.
+feature-source-not-part = Джерелом має бути деталь.
+feature-source-own-part = Деталь не може брати тіло сама в себе. Виберіть іншу деталь.
+piece-of-own-part = Це тіло вже є тілом цієї деталі. Виберіть тіло іншої деталі.
+feature-needs-part = Ця операція працює в деталі. Відкрийте деталь або створіть її.
+feature-body-of-other-part = Операція читає тіло іншої деталі. Деталь будується лише на власних тілах: виберіть тіло цієї деталі.
+feature-record-held = Цей елемент уже тримає інша операція.
+feature-change-other-kind = Зміна належить операції іншого виду, ніж ця.
+feature-no-profile = Жодної області не вибрано. Вкажіть замкнений контур ескізу.
+fill-many-sketches = Області взято з кількох ескізів. Виберіть області одного ескізу.
+fill-not-profiled = Ця операція не бере областей.
+fill-empty = Жодної області не вибрано. Виберіть хоча б одну область.
+split-body-needs-two-pieces = Розділення залишає тіло цілим. Розмістіть площину або грань так, щоб вона перетинала тіло.
+stitch-needs-two-sheets = Для зшивання потрібно щонайменше дві поверхні. Виберіть ще одну поверхню.
+revolve-axis-square-to-plane = Вісь перпендикулярна до площини ескізу, тож профіль обертався б у власній площині. Виберіть вісь, що лежить у площині ескізу.
+sweep-path-in-profile-sketch = Траєкторія лежить в ескізі профілю. Накресліть траєкторію в іншому ескізі, поперек профілю.
+loft-needs-two-sections = Лофту потрібно щонайменше два перерізи.
+loft-sections-share-sketch = Два перерізи лежать в одному ескізі. Кожен переріз лофта має бути з власного ескізу.
+torus-tube-not-under-ring = Радіус трубки має бути меншим за радіус кільця.
+delete-piece-alone = Це тіло — власне тіло операції. Видаліть операцію.
+delete-piece-last = Це останній шматок, що залишився. Видаліть операцію.
+accept-name-not-held = В операції немає названого тут посилання. Виберіть його заново.
+datum-axis-direction-zero = Напрямок нульовий. Задайте хоча б одне з X, Y і Z.
+datum-axis-points-same = Осі потрібні дві різні точки.
+datum-placed-from-itself = Датум не можна розмістити від нього самого. Виберіть інше посилання.
+rebuild-face-off-profile = Грань не лежить у площині інших областей профілю. Вкажіть грань у цій площині.
+rebuild-face-no-outline = Контур грані не замикається в область. Вкажіть іншу грань.
+rebuild-face-not-flat = Грань не плоска. Виберіть плоску грань.
+hole-recess-not-wider = Поглиблення { $recess } не ширше за отвір { $hole }. Задайте поглиблення ширшим за отвір.
+thread-pitch-too-small = Крок { $pitch } замалий.
+thread-too-many-turns = Витків забагато: { $turns }, а можна щонайбільше { $limit }. Збільште крок або вкоротіть різьбу.
+auger-flight-not-under-pitch = Виток завтовшки { $thickness } не вміщується в крок { $pitch }. Зробіть виток тоншим за крок.
+helix-run-outs-past-length = Сходи разом ({ $ends }) довші за різьбу ({ $length }). Вкоротіть сходи або подовжте різьбу.
+
+## qymcad-ops — відмови збірки
+
+connector-anchor-outside-owner = Опору розміщено на геометрії поза її компонентом. Виберіть геометрію самого компонента.
+connector-axis-no-direction = Точка не дає напрямку. Виберіть ребро, вісь або грань для осі опори.
+joint-connector-taken = Ця опора вже належить іншому з'єднанню. Виберіть інше місце.
+joint-outside-active-assembly = Цей компонент поза збіркою, яка редагується. Відкрийте збірку, що містить обидва компоненти, або виберіть компонент усередині цієї.
+joint-one-connector = Обидві сторони з'єднання — та сама опора. Виберіть другу.
+joint-same-part = Обидві сторони на тому самому компоненті. Виберіть другий компонент.
+joint-owner-inside-other = Один компонент стоїть усередині іншого. З'єднуйте компоненти, що стоять поруч.
+joint-same-subassembly = Обидва компоненти всередині однієї підзбірки. Відкрийте цю підзбірку й з'єднайте їх там.
+joint-as-built-not-finite = Розташування, як воно є, містить число, що не є скінченним. Перемістіть компоненти й спробуйте ще раз.
+mate-change-other-kind = Зв'язок не може змінити свій вид. Видаліть його й створіть новий.
+width-mate-not-distinct = Дві стінки й деталь між ними мають бути трьома різними місцями.
+tangent-mate-needs-faces = Зв'язку «Дотичність» потрібні грані. Виберіть грань кожного компонента.
+relation-same-slot = Обидві сторони відношення — той самий рух. Виберіть другий.
+relation-needs-one-joint = Це відношення пов'язує два рухи одного з'єднання. Виберіть обидва на тому самому з'єднанні.
+relation-needs-two-joints = Це відношення пов'язує рухи двох з'єднань. Виберіть другий на іншому з'єднанні.
+relation-slot-not-free = Жорстке з'єднання не має руху, який можна пов'язати. Виберіть з'єднання, що рухається.
+relation-needs-turn = Цей рух не є обертанням. Виберіть з'єднання, що обертається.
+relation-needs-travel = Цей рух не є ходом. Виберіть з'єднання, що ковзає.
+comp-pattern-source-fixed = Джерело масиву не можна змінити. Видаліть масив і створіть новий.
+comp-pattern-too-many = Масив із { $count } екземплярів більший за межу в { $limit }. Зменшіть кількість.
+external-ref-own-part = Грань належить самій деталі: посилатися нема на що.
+external-ref-exists = Таке посилання вже є.
+external-ref-face-not-known = Місце грані, на яку посилаються, невідоме: деталь, на якій вона лежить, не побудовано. Перебудуйте деталь, потім спробуйте ще раз.
+external-ref-edge-not-known = Місце ребра, на яке посилаються, невідоме: деталь, на якій воно лежить, не побудовано. Перебудуйте деталь, потім спробуйте ще раз.
+component-placement-not-finite = Розміщення містить число, що не є скінченним. Введіть положення ще раз.
+component-clone-part-only = Дублюється лише деталь. Виберіть деталь, а не збірку.
+component-already-there = Компонент уже є в цій збірці.
+component-after-itself = Компонент не можна розмістити після нього самого.
+component-not-sibling = Два компоненти стоять у різних збірках. Виберіть компонент тієї самої збірки.
+group-too-few = Виберіть щонайменше два компоненти, щоб згрупувати.
+group-parents-differ = Компоненти стоять у різних збірках. Виберіть компоненти однієї збірки.
+pull-nothing-moved = Нічого не переміщено.
+pull-component-twice = Той самий компонент переміщується двічі за одне перетягування.
+mirror-source-no-body = Віддзеркалювати нічого: у ньому немає деталі з тілом. Вкажіть деталь або підзбірку, у якій вона є.
+mirror-plane-not-finite = Площина дзеркала містить число, що не є скінченним. Виберіть площину заново.
+
+## qymcad-ops — відмови файлів, буфера обміну та пакетів
+
+land-drawing-no-sketch = Кресленик не вдалося розмістити: для нього не створено ескізу.
+land-drawing-empty = У кресленику немає жодної кривої.
+land-drawing-curve-not-finite = Крива кресленика містить число, що не є скінченним. Файл пошкоджено.
+land-rescale-reads-nothing = Цей файл ніщо в моделі не читає, тож масштабувати нічого.
+land-import-empty = Файл нічого не приносить.
+land-import-tree-broken = Структура файлу не узгоджена: деталь називає батьківський елемент або повторювану деталь, яких у ньому немає.
+land-import-solid-missing = Названого тіла у файлі немає.
+paste-feature-not-on-face = Операцію сюди не вставити. Виберіть грань, на яку її поставити, потім вставте.
+paste-components-none = У буфері обміну немає жодного компонента.
+paste-cut-into-itself = Вирізані компоненти не можна вставити в них самих. Виберіть іншу збірку.
+paste-geometry-empty = Вставляти нічого: жодної кривої не вибрано.
+paste-geometry-not-finite = Місце вставлення містить число, що не є скінченним. Вставте ще раз.
+paste-geometry-loose = Скопійована крива називає точку, яку не скопійовано. Копіюйте криві разом із їхніми кінцями.
+paste-sketch-not-made = Ескіз для вставлення не вдалося створити.
+clip-nothing-picked = Для копіювання нічого не вибрано.
+batch-empty = Немає жодного кроку для виконання.
+batch-made-step-not-before = Крок читає значення, створене пізнішим кроком.
+
+## qymcad-rebuild — що називає посилання в повідомленні про нього
+
+rebuild-what-anchor = Місце опори
+rebuild-what-axis-edge = Ребро осі
+rebuild-what-axis-face = Грань осі
+rebuild-what-axis-vertex = Вершина осі
+rebuild-vertex = Вершина
+rebuild-what-plane-face = Грань площини
+rebuild-what-point-vertex = Вершина точки
+rebuild-what-projected-edges = Спроєктовані ребра
+rebuild-what-projected-face = Спроєктована грань
+rebuild-what-reference = Посилання
+rebuild-what-sketch-face = Грань ескізу
+rebuild-what-fillet-edges = Ребра скруглення
+rebuild-what-fillet-vertex = Вершина скруглення
+rebuild-what-chamfer-edges = Ребра фаски
+rebuild-what-chamfer-face = Опорна грань фаски
+rebuild-what-shell-faces = Грані оболонки
+rebuild-what-draft-faces = Грані ухилу
+rebuild-what-draft-neutral = Нейтральна площина
+rebuild-what-hole-face = Грань отвору
+rebuild-what-rim = Ребро краю
+rebuild-what-push-face = Грань для зміщення
+rebuild-what-removed-faces = Грані для видалення
+rebuild-what-thicken-face = Грань потовщення
+rebuild-what-up-to-face = Грань, до якої видавлювати
+rebuild-what-path-edges = Ребра траєкторії
+rebuild-what-cut-face = Грань площини різу
+rebuild-what-copied-faces = Грані для копіювання
+rebuild-what-offset-faces = Грані для зміщення
+rebuild-what-replaced-faces = Грані для заміни
+rebuild-what-patch-edges = Ребра заплатки
+
+## qymcad-rebuild — перебудова та її відмови
+
+rebuild-found-by-place = Посилання цієї операції не знайдено за назвою, і його взято за місцем. Перевірте, чи взято ту грань або те ребро, потім прийміть його у властивостях або виберіть заново.
+rebuild-cache-nothing-derived = Побудованої моделі для збереження ще немає.
+rebuild-cache-unwritten = Побудовану модель не вдалося зберегти поруч із проєктом. Наступне відкриття перебудує її, і це займе більше часу.
+rebuild-cache-unreadable = Побудовану модель, збережену поруч із проєктом, не вдалося прочитати. Її перебудовано.
+rebuild-cache-version = Побудовану модель, збережену поруч із проєктом, записала інша версія ({ $got }). Її перебудовано.
+rebuild-cache-other-document = Побудована модель, збережена поруч із проєктом, належить іншому документу. Її перебудовано.
+rebuild-cache-body-broken = Тіло побудованої моделі, збереженої поруч із проєктом, пошкоджено. Її перебудовано.
+rebuild-body-key-too-large = Операцію { $node } не вдається побудувати: її номер завеликий. Збережіть проєкт і повідомте про проблему.
+rebuild-input-gone = Те, що читає ця операція ({ $id }), уже не в документі. Змініть операцію й виберіть його заново.
+rebuild-input-other-part = Операція читає тіло іншої деталі (операція { $node }). Деталь будується лише на власних тілах: виберіть тіло цієї деталі.
+rebuild-no-part-body = У деталі тут ще немає тіла, з яким могла б працювати ця операція. Почніть з операції, що створює тіло.
+rebuild-input-not-built = Тіло, яке читає ця операція, не побудовано (операція { $node }). Спочатку виправте ту операцію.
+rebuild-not-repeatable = Масив не може повторити операцію { $node }: вона не будує тіла. Вкажіть операції, які будують тіло: отвір, виріз, бобишку.
+rebuild-part-has-no-body = Деталь, яку повторює ця копія, не має тіла (деталь { $part }). Спочатку виправте ту деталь.
+rebuild-datum-not-placed = Датум, який читає ця операція, не вдалося розмістити ({ $datum }). Спочатку виправте цей датум.
+rebuild-edge-not-round = Ребро не є колом. Виберіть кругле ребро.
+rebuild-face-not-round = Грань не дає осі: це не циліндр, не конус, не сфера і не тор. Виберіть круглу грань.
+rebuild-axis-points-meet = Дві точки осі стоять в одному місці. Виберіть дві різні точки.
+rebuild-contour-not-region = Вибраний контур ({ $contour }) за нинішнього положення кривих не обмежує жодної області. Замкніть контур або виберіть інший.
+rebuild-contour-not-chain = Криві контуру ({ $contour }) не йдуть кінець до кінця. З'єднайте їхні кінці.
+rebuild-curve-unreadable = Кривій ескізу ({ $curve }) бракує точки або вона не має розміру. Видаліть її або накресліть заново.
+rebuild-no-lone-points = В ескізі немає окремої точки, де поставити отвір. Накресліть точку в ескізі.
+rebuild-no-contour = Операція не бере контуру. Виберіть замкнений контур ескізу.
+rebuild-sketch-not-placed = Площину ескізу ({ $sketch }) не вдалося розмістити. Відкрийте ескіз і виберіть його площину заново.
+rebuild-import-not-read = Імпортований файл ({ $source }) не прочитано. Перебудуйте модель.
+rebuild-import-format = Імпортований файл ({ $source }) має формат, що не містить точних тіл. Імпортуйте його як сітку.
+rebuild-solid-not-in-file = Тіл у файлі: { $solids }, і тіла { $solid } серед них немає. Імпортуйте файл ще раз.
+rebuild-mesh-piece-unread = Сітку імпортованого файлу ({ $source }) не вдалося прочитати. Імпортуйте файл ще раз.
+rebuild-pattern-too-large = Масив із { $asked } екземплярів більший, ніж будує програма. Зменшіть кількість.
+rebuild-parcel-lost = Частину перебудови, що йшла у фоні, втрачено. Її буде побудовано знову під час наступної перебудови.
+rebuild-anchor-not-placed = Опору не вдалося розмістити на її геометрії ({ $connector }). Змініть опору й виберіть її місце заново.
+rebuild-mate-not-solvable = Цей зв'язок не може виконатися між поверхнями, які він називає ({ $mate }). Виберіть інші грані.
+rebuild-body-in-pieces = Операція розбила тіло деталі на шматки ({ $pieces }), а деталь — це одне тіло. Зробіть так, щоб операція торкалася тіла, або зробіть шматок окремою деталлю.
+rebuild-foreign-face-unheld = Ескіз ({ $sketch }) стоїть на грані іншої деталі, а посилання на цю грань прибрано. Виберіть площину ескізу заново.
+rebuild-foreign-edge-unheld = Вісь { $node } іде по ребру іншої деталі, а посилання на це ребро прибрано. Виберіть вісь заново.
+rebuild-foreign-face-read-unheld = { $node } читає грань іншої деталі, а посилання на цю грань прибрано. Виберіть грань заново.
+rebuild-foreign-face-read-unplaced = { $node } читає грань іншої деталі, а положення однієї з двох деталей невідоме.
+rebuild-foreign-edge-unplaced = Вісь { $node } іде по ребру іншої деталі, чиє місце у збірці ще невідоме. Розставте обидві деталі й перебудуйте.
+rebuild-sketch-face-gone = Грані, на якій стоїть ескіз ({ $sketch }), більше немає: операцію, що її створила, видалено. Виберіть нову площину для ескізу.
+
+## qymcad-notice — що кажуть, коли перебудова закінчується
+
+rebuild-panicked = Перебудова зупинилася на внутрішній помилці. Модель показано такою, як була. Збережіть проєкт і повідомте про проблему.
+rebuild-not-run = Перебудова не відбулася: { $why }
+rebuild-node-failed = Операцію не побудовано: { $why }
+rebuild-nodes-failed = { $count ->
+    [one] { $count } операцію не побудовано. Червона на стрічці пояснює чому.
+    [few] { $count } операції не побудовано. Червоні на стрічці пояснюють чому.
+   *[other] { $count } операцій не побудовано. Червоні на стрічці пояснюють чому.
+}
+rebuild-found-by-place-count = Посилань знайдено за місцем, а не за назвою: { $count }. Перевірте результат.
+# A fault: a grounded part lies inside a sub-assembly a joint moves; $part is its name.
+asm-grounded-inside-moving = { $part } закріплено, але вона лежить усередині підзбірки, яку рухає з'єднання: відносно сусідів вона стоїть, а разом із підзбіркою рухається. Щоб вона стояла у світі, закріпіть саму підзбірку.
+# Said when the rebuild of an edit stopped on an internal fault and the edit was taken back.
+session-rebuild-failed-undone = Перебудова зупинилася на внутрішній помилці, «{ $what }» прибрано. Повернути можна через «Повторити»; збережіть проєкт і повідомте про проблему.
+
+## qymcad-session — завдання, файли й буфер обміну
+
+session-op-done = Готово: { $what }
+session-undone = Скасовано: { $what }
+session-redone = Повторено: { $what }
+session-sketch-undo-floor = В історії ескізу раніших кроків немає. Щоб скасувати кроки до нього, завершіть ескіз
+session-context-left = Підзбірки, яка редагувалася, більше немає. Редагування триває у збірці над нею.
+session-context-left-part = Деталі, яка редагувалася, більше немає. Редагування триває у збірці над нею.
+session-context-gone = Цього компонента більше немає в документі.
+session-context-not-here = Цей компонент не стоїть безпосередньо у збірці, яка редагується. Спочатку відкрийте збірку, у якій він стоїть.
+session-context-at-root = Верхню збірку вже відкрито: виходити нікуди.
+session-sketch-edited = Редагувати ескіз
+session-clip-node = Операцію скопійовано
+session-clip-geometry = Скопійовано кривих: { $count }
+session-clip-geometry-cut = Вирізано кривих: { $count }
+session-exported = Тіл або кривих записано в { $file }: { $count }
+session-export-left-out = Пропущено тіл у { $file }: { $count } — у сітки немає точної форми. Експортуйте їх у формат сітки.
+session-export-nothing = У цьому форматі записувати нічого: немає видимого тіла, тіла з точною формою чи кривої.
+session-drawing-written = { $format } -> { $file }
+session-recovery-looking = Пошук незбереженої роботи…
+session-recovery-discarding = Відкидання незбереженої роботи…
+session-autosave-removing = Видалення автозбереження…
+session-file-not-imported = Файли { $format } не імпортуються: проєкт відкривається через Файл -> Відкрити проєкт…, а виріб вставляється з Бібліотеки виробів.
+session-file-not-exported = Вибране не можна записати як { $format }. Виберіть інший формат.
+session-pending-nothing = Жоден імпорт не чекає відповіді.
+session-pending-other-answer = Відповідь не підходить до запитання імпорту. Дайте відповідь на поставлене запитання.
+session-import-running = Читання файлу…
+session-drawing-definitions-only = Кресленик нічого не розміщує, а лише визначає блоки, тож показано самі блоки.
+session-classify-running = Підрахунок поверхонь сітки…
+session-part-saving = Збереження виробу в бібліотеку…
+session-part-reading = Читання виробу з бібліотеки…
+session-part-saved = Виріб «{ $title }» збережено в бібліотеку
+session-trial-running = Розрахунок попереднього перегляду…
+
+## qymcad-io — відмови файлів
+
+io-not-this-format = Файл не є файлом { $format }. Перевірте, чи розширення відповідає вмісту.
+io-not-read-here = Файл { $format } тут не читається. Відкрийте його командою для файлів цього виду.
+io-not-written-here = Файл { $format } тут не записується. Скористайтеся командою для файлів цього виду.
+io-truncated = Файл { $format } закінчується раніше, ніж те, що він оголошує: його обрізано. Отримайте цілу копію файлу.
+io-broken = Файл { $format } не містить того, що вимагає його формат ({ $at }). Файл пошкоджено.
+io-not-finite = Файл { $format } містить число, що не є скінченним ({ $at }). Файл пошкоджено.
+io-index-out-of-range = Файл { $format } посилається на елемент, якого в ньому немає ({ $at }). Файл пошкоджено.
+io-too-deep = Файл { $format } вкладено глибше ніж на { $limit } рівнів. Такий глибокий файл програма не читає.
+io-too-many = У файлі більше { $what }, ніж бере програма: щонайбільше { $limit }.
+io-empty = У файлі { $format } немає нічого, що можна намалювати.
+io-unknown-unit = Файл { $format } називає одиницю, якої програма не знає: «{ $word }».
+io-side-file-outside = Потрібний йому файл «{ $name }» лежить поза його текою, тож його не прочитано. Покладіть його поруч із файлом.
+io-side-file-missing = Потрібного йому файлу «{ $name }» поруч не знайдено. Покладіть його в ту саму теку й відкрийте файл ще раз.
+io-mesh-refused = Сітку файлу не взято: { $why }
+io-tree-broken = Структура моделі не узгоджена в елементі { $node }: { $why }
+io-document-refused = Проєкт не прочитано: { $why }
+io-empty-over-full = Файл на диску містить роботу (записів: { $count }), і поверх нього записався б порожній документ. Нічого не записано.
+io-disk = Диск відмовив: { $why }
+io-schema-refused = Проєкт не відкрито: { $why }
+upgrade-newer = Файл створено новішою версією програми (формат файлу { $schema }; ця версія читає формати до { $current }). Відкрийте його в тій версії або оновіть програму.
+upgrade-older = У файлі вказано формат { $schema }, раніший, ніж писала будь-яка випущена версія програми (найраніший, що читається, — { $earliest }). Файл пошкоджений або створений іншою програмою.
+upgrade-not-text = Проєкт формату { $schema } пошкоджений: його документ не є текстом.
+upgrade-unreadable = Проєкт формату { $schema } не прочитано: { $detail }
+upgrade-broken = Проєкт формату { $schema } пошкоджений: запис { $record } посилається на те, чого в ньому немає.
+upgrade-brought = Проєкт збережено попередньою версією програми (формат файлу { $from }) і приведено до формату { $to }. Під час збереження його буде записано в новому форматі.
+upgrade-brought-left-out = Проєкт збережено попередньою версією програми (формат файлу { $from }) і приведено до формату { $to }. Частина збереженого не має місця в цій версії і не перенесена: { $left }.
+upgrade-left-body-name = імена тіл: { $count }
+upgrade-left-body-without-step = тіла із сітки без кроку, який їх будує: { $count }
+upgrade-left-step-without-body = кроки, що читають видалене тіло, елемент побудови або деталь: { $count }
+upgrade-left-step-without-profile = кроки, чиї контури ескізу видалено: { $count }
+upgrade-left-dimension = розміри ескізу нульової величини або поза допустимим: { $count }
+upgrade-left-formula = формули, які ця версія не читає (їхні числа збережено): { $count }
+upgrade-left-formula-without-place = формули чисел, яким тепер немає місця: { $count }
+upgrade-left-value-name = імена значень, яких немає або які вже зайняті: { $count }
+upgrade-left-param-name = параметри, чиє ім'я не може читати формула: { $count }
+upgrade-left-point-at-vertex = точки побудови на вершині, залишені на місці: { $count }
+upgrade-left-projection-without-body = проєкції видаленого тіла, їхні криві збережено: { $count }
+upgrade-left-projection-of-later-body = проєкції тіла, побудованого після їхнього ескізу, їхні криві збережено: { $count }
+upgrade-left-pattern-without-source = масиви ескізу, чиї вихідні криві видалено, їхні копії збережено: { $count }
+upgrade-left-sketch-without-face = ескізи на видаленій грані, покладені на XY: { $count }
+upgrade-left-placed-mark = позначки посилань, знайдених за місцем: { $count }
+upgrade-left-assembly-record = з'єднувачі, з'єднання, спряження та посилання на видалене: { $count }
+io-spot-whole = файл загалом
+io-spot-element-at = { $kind } { $number }, байт { $offset }
+io-spot-item-at = елемент { $item } у «{ $kind } { $number }», байт { $offset }
+io-spot-element-on-line = { $kind } у рядку { $line }
+io-spot-named = { $kind } «{ $name }»
+io-spot-line = рядок { $line }
+io-spot-byte = байт { $offset }
+io-spot-element = { $kind } { $number }
+io-spot-entry = запис «{ $name }»
+io-element-vertex = вершина
+io-element-transform = перетворення
+io-element-model-part = частина моделі
+io-element-triangle = трикутник
+io-element-accessor = аксесор
+io-element-node = вузол
+io-element-buffer = буфер
+io-element-object = об'єкт
+io-element-component = компонент
+io-element-constellation = сузір'я
+io-element-header = заголовок
+io-element-curve = крива
+io-count-pieces = шматків і розміщень
+io-count-triangles = трикутників
+io-count-curves = кривих
+io-count-bytes = байтів в одному записі
+io-tree-parent-not-before = його батьківський елемент не стоїть перед ним
+io-tree-repeat-not-a-piece = елемент, який він повторює, не стоїть перед ним або не має форми
+io-tree-colours-mismatched = кількість кольорів ({ $colours }) не збігається з кількістю трикутників ({ $triangles })
+
+## qymcad-kernel-port, qymcad-occt — бібліотека геометрії
+
+# A refusal of the kernel: the operation that refused, then why.
+kernel-refused-in = { $op }: { $why }
+kernel-op-process-start = Запуск програми
+kernel-op-exchange-read = Читання файлу
+kernel-op-exchange-write = Запис файлу
+kernel-hole-wider-than-face = Отвір { $diameter } ширший за грань ({ $face }). Зменште отвір.
+kernel-auger-outer-not-above-shaft = Зовнішній діаметр { $outer } не більший за вал ({ $shaft }). Збільште зовнішній діаметр.
+kernel-thread-not-of-face = Різьба { $nominal } не підходить до грані { $face }. Виберіть розмір за гранню або грань за розміром.
+kernel-thread-too-deep = Глибина витка { $depth } мм не менша за радіус { $radius } мм: для Ø{ $dia } крок { $pitch } завеликий
+kernel-thread-longer-than-face = Різьба завдовжки { $length } мм довша за циліндр ({ $face } мм). Вкоротіть різьбу
+kernel-built-without-exceptions = Ця версія програми не вміє перехоплювати невдалу операцію моделювання, і одна погана форма закрила б її з незбереженою роботою. Встановіть офіційну версію QymCAD.
+
+## qymcad-scene — чому елемент не показано
+
+scene-hidden-gone = Не показано: його більше немає в моделі.
+scene-hidden-not-built = Не показано: його ще не побудовано, або його операція не вдалася.
+scene-hidden-empty = Не показано: тіло порожнє.
+scene-hidden-consumed = Не показано: це тіло ввібрала пізніша операція.
+scene-hidden-suppressed = Не показано: його операцію вимкнено.
+scene-hidden-past-bar = Не показано: його операція стоїть нижче лінії відкочування.
+scene-hidden-edited-away = Не показано, поки редагується операція, з якої його побудовано.
+scene-hidden-component-hidden = Не показано: компонент, у якому воно стоїть, приховано.
+scene-hidden-outside-context = Не показано: воно поза компонентом, що редагується.
+scene-hidden-while-sketching = Не показано, поки відкрито ескіз.
+scene-hidden-by-hand = Приховано. Поставте його позначку в дереві, щоб показати.
+scene-hidden-used-by-operation = Приховано: за ним зроблено операцію. Поставте його позначку в дереві, щоб показати.
+scene-hidden-outlines-off = Не показано: ескізи в 3D-вигляді вимкнено.
+scene-hidden-cut-away = Не показано: переріз відсікає його повністю.
+scene-hidden-no-place = Воно не має місця в просторі, де його можна показати.
+
+## qymcad-select — що виходить із вибору
+
+select-dropped-gone = Вибраного елемента більше немає в моделі, і він вийшов із вибору.
+select-dropped-not-built = Вибраний елемент не побудовано (його операцію вимкнено або вона нижче лінії відкочування), і він вийшов із вибору.
+select-dropped-split = Вибраний елемент розділено на шматки, і він вийшов із вибору. Виберіть потрібний шматок.
+select-dropped-merged = Вибрана грань злилася із сусідньою і вийшла з вибору.
+select-dropped-rejoined = Вибраний шматок розрізаної грані знову цілий і вийшов із вибору.
+select-dropped-unnamed = Вибраний елемент більше не вдається знайти в моделі, і він вийшов із вибору.
+select-left-by-tool = { $count ->
+    [one] { $count } вибраний елемент не підходить цьому інструменту, і його пропущено.
+    [few] { $count } вибрані елементи не підходять цьому інструменту, і їх пропущено.
+   *[other] { $count } вибраних елементів не підходять цьому інструменту, і їх пропущено.
+}
+
+## qymcad-threads
+
+threads-no-service-started = Програмі не вдалося запустити одне зі своїх фонових завдань. Закрийте інші програми, щоб звільнити пам'ять, і запустіть QymCAD ще раз.
+
+## qymcad — вікно програми
+
+app-name = QymCAD
+commands-search = Пошук команд
+file-filter = Файли { $name }
+recovery-title = Знайдено незбережену роботу
+recovery-offer = Знайдено роботу, яку не збережено в сесії, що несподівано завершилася: { $path }. Відкрийте її, щоб продовжити, або відкиньте.
+recovery-open = Відкрити
+recovery-discard = Відкинути
+
+## qymcad-doc - faults of a document, refusals of its structure and values, and of a project file
+
+# A fault of a document, listed when a project file or a change would break it.
+fault-id-mismatch = Елемент зберігається під чужим номером.
+fault-id-twice = Два елементи мають один номер.
+fault-dangling = Елемент посилається на інший елемент, якого немає в документі.
+fault-elsewhere-in-sketch = Елемент ескізу посилається на елемент іншого ескізу.
+fault-dimension-mismatch = Зв'язок і його значення не узгоджуються: розмір не має значення або значення має зв'язок, що не є розміром.
+fault-figure-frame = Кривої каркаса фігури немає серед кривих цієї фігури.
+fault-spline-too-short = Сплайн має { $found ->
+    [one] { $found } вузол
+    [few] { $found } вузли
+    [many] { $found } вузлів
+   *[other] { $found } вузла
+}, а потрібно щонайменше два.
+fault-offset-dimension = Розмір, що задає еквідистанту, не є відстанню між кривими.
+fault-contour-loop = Контур через навколишні контури опиняється всередині самого себе.
+fault-free-contour-broken = Криві вільного контуру не сходяться в контур.
+fault-holder-nodes = Ескіз, допоміжний елемент або масив компонентів має належати рівно одній операції стрічки. Операцій, яким він належить: { $found }.
+fault-timeline-order = Порядок стрічки не перелічує кожну операцію рівно один раз.
+fault-reads-later = Елемент читає інший елемент, що стоїть на стрічці пізніше.
+fault-body-in-assembly = Операція, що створює або змінює тіло, належить збірці, а збірка не має власних тіл.
+fault-profiles-of-many-sketches = Області операції взято з { $found ->
+    [one] { $found } ескізу
+    [few] { $found } ескізів
+    [many] { $found } ескізів
+   *[other] { $found } ескізу
+}, а мають бути з одного.
+fault-name-misfiled = { $count ->
+    [one] { $count } назву грані або ребра записано
+    [few] { $count } назви граней або ребер записано
+    [many] { $count } назв граней або ребер записано
+   *[other] { $count } назви граней або ребер записано
+} під хибним номером.
+fault-absorption-dangling = Таблиця назв граней і ребер записує злиття назв, яких у ній немає: { $count ->
+    [one] { $count } назва
+    [few] { $count } назви
+    [many] { $count } назв
+   *[other] { $count } назви
+}.
+fault-name-unknown = Посилання містить назви граней або ребер, яких документ не знає: { $count ->
+    [one] { $count } назва
+    [few] { $count } назви
+    [many] { $count } назв
+   *[other] { $count } назви
+}.
+fault-query-too-deep = Посилання вкладено надто глибоко: глибина { $depth }, а програма читає щонайбільше { $limit }.
+fault-not-finite = Збережене число не є скінченним.
+fault-param-name-twice = Два параметри мають однакову назву.
+fault-limits-crossed = Нижня межа руху з'єднання стоїть вище за верхню.
+fault-palette-unsound = Кольори трикутників деталі називають колір, якого немає в її палітрі, або палітра завелика.
+fault-root-count = Документ має одну верхню збірку, а цей має їх { $found }.
+fault-root-not-assembly = Верхній компонент — деталь, а не збірка.
+fault-parent-loop = Компонент через навколишні компоненти опиняється всередині самого себе.
+fault-tree-too-deep = Компоненти вкладено на { $found } рівнів; документ допускає не більше 256.
+fault-parent-not-assembly = Компонент стоїть у деталі. Компоненти стоять лише у збірках.
+fault-of-joint-use = Опору, створену для одного з'єднання або одного зв'язку «Ширина», має використовувати рівно один із них. З'єднань і зв'язків, що її використовують: { $found }.
+fault-joint-same-connector = З'єднання з'єднує опору саму з собою.
+fault-group-too-few = Зв'язок «Група» має { $found ->
+    [one] { $found } компонент
+    [few] { $found } різні компоненти
+    [many] { $found } різних компонентів
+   *[other] { $found } різного компонента
+}, а потрібно щонайменше два.
+fault-width-not-distinct = Дві стінки й деталь між ними у зв'язку «Ширина» не є трьома різними опорами.
+fault-relation-slots-same = Відношення пов'язує рух сам із собою.
+fault-relation-joints = Відношення пов'язує рухи одного з'єднання там, де його вид пов'язує два з'єднання, або навпаки.
+fault-pattern-parent = Вихідний компонент або копія масиву компонентів стоїть не в збірці цього масиву.
+fault-pattern-source = Вихідний компонент масиву — не деталь або верхня збірка.
+fault-pattern-copies = Копії масиву компонентів повторюються або містять вихідний компонент.
+fault-pattern-count = Масив компонентів має { $found ->
+    [one] { $found } копію
+    [few] { $found } копії
+    [many] { $found } копій
+   *[other] { $found } копії
+}, а за його кількістю потрібно { $expected }.
+fault-external-own-source = Посилання на іншу деталь читає геометрію тієї деталі, якій належить саме посилання.
+
+# Why a project file was not read.
+file-not-finite = Файл проєкту містить число, що не є скінченним: { $at }. Файл пошкоджено.
+file-value-out-of-range = Файл проєкту містить значення поза допустимим: { $at }: { $limit }. Файл пошкоджено.
+file-too-deep = Файл проєкту вкладено надто глибоко в { $at }: програма читає глибину щонайбільше { $limit }.
+file-broken = Файл проєкту не узгоджений: { $count ->
+    [one] знайдено { $count } помилку
+    [few] знайдено { $count } помилки
+    [many] знайдено { $count } помилок
+   *[other] знайдено { $count } помилки
+}. Файл пошкоджено.
+file-unreadable = Файл не є проєктом цієї програми або пошкоджений: { $detail }
+
+# A change refused because the document after it would not hang together.
+refused-would-break-document = Зміну не зроблено: вона зламала б документ ({ $count ->
+    [one] { $count } помилка
+    [few] { $count } помилки
+    [many] { $count } помилок
+   *[other] { $count } помилки
+}). Збережіть проєкт і повідомте про проблему.
+
+# A fault of the program found while a change is made.
+edit-id-taken = Елемент додано під номером { $id }, який уже має інший елемент. Нічого не змінено. Збережіть проєкт і повідомте про проблему.
+
+# The step name of undo when a component is saved to the library as a document of its own.
+op-save-subtree = Зберегти компонент у бібліотеку
+
+# A reference whose geometry was not found, picked with no place to tell.
+ref-not-found = { $what }: геометрію не знайдено. Виберіть її заново.
+# A reference that matched several elements where it names one.
+ref-many-found = { $what }: замість одного знайдено елементів: { $count }. Виберіть заново.
+# A reference whose geometry was not found, with where it stood when it was picked.
+ref-lost-was-at = { $what }: геометрію не знайдено. Під час вибору вона стояла в точці X { $x }, Y { $y }, Z { $z }. Виберіть її заново.
+
+# Refusals of the structure of the document.
+structure-cycle = Компонент не можна перенести в нього самого або в компонент усередині нього. Виберіть іншу збірку.
+structure-part-target = Деталь не містить компонентів. Виберіть збірку.
+structure-root = Верхню збірку не можна перемістити чи видалити.
+structure-in-use = { $count ->
+    [one] Цей елемент використовує { $count } інший елемент.
+    [few] Цей елемент використовують { $count } інші елементи.
+    [many] Цей елемент використовують { $count } інших елементів.
+   *[other] Цей елемент використовують { $count } іншого елемента.
+} Видаліть його разом із залежними або спершу приберіть ці використання.
+structure-order-breaks-inputs = За такого порядку операція стала б раніше за те, що вона читає. Виберіть інше місце.
+structure-gone = Цього елемента вже немає в документі.
+
+# Refusals of the table of names of faces and edges: faults of the program.
+topo-name-collision = Двом граням або ребрам дано одну назву, і посилання на них стало б неоднозначним. Збережіть проєкт і повідомте про проблему.
+topo-name-misfiled = Назву грані або ребра записано під хибним номером. Збережіть проєкт і повідомте про проблему.
+
+# Refusals of values and parameters.
+value-gone = Цього значення вже немає в документі: його елемент видалено.
+value-limits-crossed = Нижня межа { $min } стоїть вище за верхню межу { $max }. Задайте нижню межу меншою за верхню.
+value-drive-outside-limits = Значення лежить поза межами цього руху, від { $min } до { $max }. Введіть значення в цих межах або змініть межі.
+value-name-taken = Назву «{ $name }» уже дано іншому значенню. Виберіть іншу назву.
+value-name-without-value = «{ $name }» не має значення. Задайте значення або використайте іншу назву.
+value-param-keeps-name = Параметр «{ $name }» не може втратити назву: назва і є параметром. Видаліть параметр.
+value-reads-itself = Формула повертається до самої себе: { $chain }. Запишіть її через інші назви.
+
+# Why an item has no place in space.
+world-item-gone = Цього елемента вже немає в документі, тож він не має місця в просторі.
+world-no-owner = Цей елемент не належить жодній операції стрічки, тож він не має місця в просторі.
+world-parent-loop = Компоненти навколо цього елемента стоять один в одному по колу, тож він не має місця в просторі. Документ пошкоджено.
+
+## qymcad-value - refusals of a formula, a name and a range
+
+# A formula typed in a value field.
+error-expr-bad-number = «{ $what }» — не число
+error-expr-comma = Кома тут не відокремлює ні дробову частину, ні аргументи функції: пишіть 1.5 або 1,5
+error-expr-unit-of-other-quantity = «{ $what }» не підходить до цієї величини: довжина — у mm, cm, m або in, кут — у deg
+
+# A name typed for a value or a parameter.
+ident-empty = назва порожня: введіть назву
+ident-bad-start = назва не може починатися з «{ $found }»: почніть її з літери
+ident-bad-char = назва не може містити «{ $found }»: використовуйте літери, цифри та _
+
+# A number outside the range of its field.
+value-below-min = значення має бути не менше за { $min }
+value-above-max = значення має бути не більше за { $max }
+
+## qymcad-math - how a calculation ended
+
+# A system of equations with no answer: a fault of the program, not of the model.
+math-linalg-not-positive-definite = Розрахунок не дав відповіді: рівняння не мають єдиного розв'язку. Повідомте про проблему.
+math-linalg-not-finite = Розрахунок не дав відповіді: вхідне число не є скінченним. Повідомте про проблему.
+math-linalg-singular = Розрахунок не дав відповіді: рівняння надто тісно залежать одне від одного. Повідомте про проблему.
+math-linalg-mismatched = Розрахунок не дав відповіді: таблиця чисел { $first-rows } x { $first-columns } не пасує до таблиці { $second-rows } x { $second-columns }. Повідомте про проблему.
+
+# An iterative calculation: how it ended.
+math-lm-converged = Розрахунок зійшовся.
+math-lm-steps-spent = Розрахунок використав усі кроки й не зійшовся. Результат — найближчий із досягнутих.
+math-lm-out-of-time = Розрахункові забракло часу. Результат — найближчий із досягнутих.
+math-lm-not-finite = Розрахунок натрапив на число, що не є скінченним, і зупинився. Повідомте про проблему.
+math-lm-mismatched = Розрахунок зупинився: очікувалося чисел { $first-rows } x { $first-columns }, а дано { $second-rows } x { $second-columns }. Повідомте про проблему.
+
+## qymcad-solver - what the assembly and the sketch come to when they are solved
+
+# The verdict of the assembly.
+assembly-held = Усі з'єднання виконано.
+assembly-not-held = Не всі з'єднання виконано: компоненти розходяться на { $residual }. Вони залишаються там, де стояли. Знайдіть з'єднання або зв'язки, що суперечать одне одному.
+assembly-stuck = Збірку не вдалося розв'язати: розрахунок дійшов до чисел, що не є скінченними. Компоненти залишаються там, де стояли.
+
+# What became of a component dragged with the pointer.
+assembly-pull-moved = Компонент переміщено.
+assembly-pull-held = З'єднання тримають компонент на місці: жоден вільний рух не наближає його.
+assembly-pull-grounded = Компонент закріплено на місці. Звільніть його, щоб перетягнути.
+assembly-pull-unknown-body = Перетягуваного компонента немає у збірці, що розв'язується.
+
+# What of the assembly is left out of the solve; the rest is solved.
+assembly-refused-unknown-body = З'єднання або зв'язок «Ширина» називає компонент, якого немає у збірці. Його не враховано.
+assembly-refused-one-body = Усі сторони з'єднання або зв'язку «Ширина» лежать на одному компоненті. Його не враховано. Виберіть другий компонент.
+assembly-refused-not-of-slot = З'єднанню задано значення або межу для руху, якого його вид не має. Значення не враховано.
+assembly-refused-loose-relation = Відношення називає з'єднання, що не розв'язується, або рух, якого з'єднання не має. Відношення не враховано.
+assembly-refused-duplicate-body = Один компонент задано двічі. Другий не враховано.
+
+# The verdict of the sketch.
+sketch-solved = Усі зв'язки виконано.
+sketch-not-solved = Не всі зв'язки виконано: геометрія розходиться на { $residual }. Приберіть зв'язок або розмір, що суперечить іншим.
+sketch-out-of-time = Ескізу забракло часу: { $count ->
+    [one] { $count } його частину не розв'язано
+    [few] { $count } його частини не розв'язано
+    [many] { $count } його частин не розв'язано
+   *[other] { $count } його частини не розв'язано
+} до кінця. Геометрія — найближча з досягнутих.
+
+# Why a part of the sketch has no answer; it is left as it stood.
+sketch-part-not-finite = Частина ескізу дійшла до чисел, що не є скінченними, і залишилася як була.
+sketch-part-radius-not-positive = Радіус вийшов нульовим або від'ємним, і ця частина ескізу залишилася як була. Змініть розмір або зв'язок, що його зменшує.
+sketch-part-unwound = Частину ескізу не вдалося розв'язати, вона залишилася як була. Решту ескізу розв'язано.
+
+# What of the sketch is left out of the solve.
+sketch-refused-unknown-point = Зв'язок називає точку, якої немає в ескізі. Зв'язок не враховано.
+sketch-refused-no-radius = Зв'язку потрібен радіус кола, яке його не має. Зв'язок не враховано.
+sketch-refused-unreadable-spline = Зв'язок називає сплайн, що має менше двох вузлів. Зв'язок не враховано.
+sketch-refused-duplicate-point = Одну точку задано двічі. Другу не враховано.
+sketch-refused-duplicate-radius = Радіус одного кола задано двічі. Другий не враховано.
+sketch-refused-radius-without-point = Радіус не має точки центру в ескізі. Його залишено як є.
+sketch-refused-point-not-finite = Координати точки не є скінченними числами. Точку не враховано разом з усіма зв'язками на ній.
+
+## qymcad-curve2 - refusals of contours, regions, splines, offsets and text
+
+# A chain of curves that should close into a contour.
+curve-contour-no-edges = Контур не має кривих.
+curve-contour-not-finite = Крива { $edge } контуру містить число, що не є скінченним, або не має розміру.
+curve-contour-whole-among-others = Крива { $edge } замкнена сама на себе і не має кінців, щоб з'єднатися з іншими кривими контуру. Зробіть її окремим контуром.
+curve-contour-gap = Кінець кривої { $edge } стоїть за { $gap } від початку наступної. З'єднайте їхні кінці.
+
+# A curve left out when the regions of a sketch are found.
+curve-region-curve-not-finite = Крива містить число, що не є скінченним, або не має розміру, і не входить до областей.
+curve-region-curve-out-of-range = Крива лежить надто далеко від початку координат і не входить до областей. Перенесіть її ближче до початку координат.
+curve-region-curve-too-small = Крива така мала, що зводиться до точки, і не входить до областей.
+
+# A spline that cannot be made.
+curve-spline-too-few-poles = Сплайну потрібно щонайменше чотири керуючі точки, а цей має { $poles }.
+curve-spline-knot-count = Сплайн має { $knots ->
+    [one] { $knots } вузол параметра
+    [few] { $knots } вузли параметра
+    [many] { $knots } вузлів параметра
+   *[other] { $knots } вузла параметра
+}, а їх має бути на чотири більше, ніж керуючих точок. Сплайн пошкоджено.
+curve-spline-not-finite = Вузол параметра або керуюча точка сплайна не є скінченним числом. Сплайн пошкоджено.
+curve-spline-knots-decrease = Вузол параметра { $at } сплайна менший за попередній. Сплайн пошкоджено.
+curve-spline-unclamped = Сплайн не починається й не закінчується у своїх крайніх керуючих точках. Сплайн пошкоджено.
+curve-spline-knot-repeated = Внутрішній вузол параметра { $at } сплайна повторюється чотири рази або більше, і крива розірвалася б у цьому місці. Сплайн пошкоджено.
+curve-spline-too-few-nodes = Сплайну через вузли потрібно щонайменше два вузли, а цей має { $nodes }.
+curve-spline-not-closed = Сплайн має бути замкненим, але не повертається до свого початку.
+curve-spline-empty-piece = Запитаний шматок сплайна лежить поза ним або не має довжини.
+curve-spline-no-fit = Через ці точки не проходить єдиний сплайн. Розведіть точки, що лежать одна на одній.
+
+# Points joined where they fall together.
+curve-weld-bad-cell = Відстань { $cell }, на якій точки зливаються, не є розміром більшим за нуль. Повідомте про проблему.
+curve-weld-not-finite = Точка містить число, що не є скінченним.
+curve-weld-out-of-range = Точка лежить далі ніж { $limit } від початку координат. Перенесіть її ближче до початку координат.
+
+# An offset of a curve that cannot be laid.
+offset-past-radius = Еквідистанта доходить до радіуса { $radius }: з цього боку від кривої нічого не залишається. Задайте відстань, меншу за радіус.
+offset-collapses-to-nothing = Від еквідистанти нічого не залишається: відстань більша, ніж дозволяє крива. Зменште відстань.
+offset-not-finite = Крива або відстань не є скінченним числом. Введіть відстань заново.
+
+# A text that cannot be outlined.
+text-font-unreadable = Шрифт не прочитано: файл не є шрифтом або не містить цього накреслення. Виберіть інший шрифт.
+text-missing-glyph = Шрифт не має знака для «{ $character }». Виберіть інший шрифт або приберіть цей знак.
+
+## qymcad-mesh - refusals of meshes, subdivision cages, cylinders on a mesh and of filling an outline with triangles
+
+# A mesh that cannot be taken.
+mesh-too-many-vertices = Сітка має більше вершин, ніж тримає програма ({ $count }).
+mesh-too-many-triangles = Сітка має більше трикутників, ніж тримає програма ({ $count }).
+mesh-vertex-not-finite = Вершина { $vertex } сітки містить число, що не є скінченним. Сітку пошкоджено.
+mesh-vertex-too-far = Вершина { $vertex } сітки лежить надто далеко від початку координат. Сітку пошкоджено або переміщено надто далеко.
+mesh-corner-out-of-range = Трикутник { $triangle } сітки називає вершину { $corner }, а сітка має { $vertices ->
+    [one] { $vertices } вершину
+    [few] { $vertices } вершини
+    [many] { $vertices } вершин
+   *[other] { $vertices } вершини
+}. Сітку пошкоджено.
+mesh-normals-mismatched = Сітка має { $normals ->
+    [one] { $normals } нормаль
+    [few] { $normals } нормалі
+    [many] { $normals } нормалей
+   *[other] { $normals } нормалі
+} на { $vertices ->
+    [one] { $vertices } вершину
+    [few] { $vertices } вершини
+    [many] { $vertices } вершин
+   *[other] { $vertices } вершини
+}. Сітку пошкоджено.
+mesh-triangle-out-of-range = Грань сітки називає трикутник { $triangle }, а сітка має { $triangles ->
+    [one] { $triangles } трикутник
+    [few] { $triangles } трикутники
+    [many] { $triangles } трикутників
+   *[other] { $triangles } трикутника
+}. Сітку пошкоджено.
+mesh-empty-face = Грань сітки не містить жодного трикутника. Сітку пошкоджено.
+mesh-map-singular = Переміщення сплющує сітку або містить число, що не є скінченним. Перевірте масштаб і переміщення.
+
+# A subdivision cage that cannot be taken.
+mesh-cage-too-many-points = Поділений каркас має більше точок, ніж тримає програма ({ $count }). Поділіть його меншу кількість разів.
+mesh-cage-point-not-finite = Точка { $point } каркаса містить число, що не є скінченним.
+mesh-cage-too-few-corners = Грань { $face } каркаса має { $corners ->
+    [one] { $corners } кут
+    [few] { $corners } кути
+    [many] { $corners } кутів
+   *[other] { $corners } кута
+}, а грані потрібно щонайменше три.
+mesh-cage-corner-out-of-range = Грань { $face } каркаса називає точку { $corner }, а каркас має { $points ->
+    [one] { $points } точку
+    [few] { $points } точки
+    [many] { $points } точок
+   *[other] { $points } точки
+}.
+
+# A cylinder found on the triangles of a mesh.
+mesh-cylinder-triangle-out-of-range = Грань називає трикутник { $triangle }, а сітка має { $triangles ->
+    [one] { $triangles } трикутник
+    [few] { $triangles } трикутники
+    [many] { $triangles } трикутників
+   *[other] { $triangles } трикутника
+}.
+mesh-cylinder-too-few-triangles = На циліндрі { $found ->
+    [one] лежить лише { $found } трикутник
+    [few] лежать лише { $found } трикутники
+    [many] лежать лише { $found } трикутників
+   *[other] лежать лише { $found } трикутника
+}, а потрібно щонайменше три. Виберіть більшу круглу область.
+mesh-cylinder-on-the-axis = Трикутники лежать на самій осі, або кромка не має радіуса. Виберіть круглу область сітки.
+mesh-cylinder-no-length = Трикутники лежать з обох боків від кромки порівну, і напрямок уздовж осі не визначити. Виберіть область з одного боку від кромки.
+
+# An outline with holes filled with triangles; the outline or a hole is named first.
+mesh-ring-outer = Зовнішній контур
+mesh-ring-hole = Отвір { $number }
+mesh-triangulate-too-few-points = { $ring }: { $points ->
+    [one] { $points } окрема точка
+    [few] { $points } окремі точки
+    [many] { $points } окремих точок
+   *[other] { $points } окремої точки
+}, а потрібно щонайменше три.
+mesh-triangulate-not-finite = { $ring }: точка містить число, що не є скінченним.
+mesh-triangulate-no-area = { $ring }: точки лежать на одній прямій і не охоплюють площі.
+mesh-triangulate-hole-outside = Отвір { $number } лежить не всередині зовнішнього контуру.
+mesh-triangulate-hole-not-bridged = Отвір { $number } перетинає зовнішній контур або інший отвір.
+mesh-triangulate-crossing = Зовнішній контур або отвір перетинає сам себе або інший.
+
+## qymcad-meshfit - recognising the surfaces of a mesh
+
+meshfit-stopped = Роботу із сіткою зупинено.
+meshfit-nothing-left = Не залишилося поверхні для розпізнавання: усі трикутники сітки ({ $dropped }) не мають площі або повторюють один одного.
+
+## qymcad-kernel-port - what the geometry kernel answers
+
+# A fillet or chamfer refusal: every edge picked is a smooth joint of an earlier fillet.
+kernel-all-edges-smooth = Усі вибрані ребра є гладкими стиками попередніх скруглень: скругляти й знімати фаску нічого. Виберіть гострі ребра.
+# A revolve refusal: the axis does not lie in the plane of the profile.
+kernel-axis-across-profile-plane = Вісь обертання не лежить у площині профілю. Виберіть вісь у площині ескізу.
+# A fillet or chamfer refusal; $scope is kernel-scope-every-edge or kernel-scope-these-edges.
+kernel-blend-not-built = За цього розміру не вдається скруглити ребра чи зняти фаску { $scope }. Зменште розмір або виберіть менше ребер.
+# A fillet or chamfer fault: the result stands past the body it was made from.
+kernel-blend-past-body = Тіло після скруглення вийшло на { $beyond } за межі вихідного тіла, такий результат непридатний. Спробуйте інший розмір або скругліть менше ребер за раз.
+# A fillet or chamfer fault: an edge lies on the seam of a round face.
+kernel-blend-seam-stuck = Ребро лежить на шві круглої грані, і скруглення чи фаска на ньому не будуються. Виберіть ребра меншими групами або змініть розмір.
+# A fillet or chamfer fault: the result has an impossible volume, in mm^3.
+kernel-blend-volume-wrong = Тіло після скруглення вийшло з неможливим об'ємом ({ $before } -> { $after } мм³). Спробуйте інший розмір або скругліть менше ребер за раз.
+# A fillet or chamfer refusal: the body has no edges at all.
+kernel-body-has-no-edges = Тіло не має ребер для скруглення чи фаски.
+# An operation fault: a body it reads is not built; $input is one of kernel-input-*.
+kernel-body-not-held = Не побудовано тіло, потрібне цій операції: { $input }. Виправте операцію, яка його будує.
+# An operation fault: the result is not a sound solid.
+kernel-broken-solid = Результат не є цілісним тілом, і виправити його не вдалося. Спробуйте інший розмір або поставте операцію раніше за сусідні скруглення й фаски.
+# A chamfer refusal: a chamfer with two legs was asked of every edge.
+kernel-chamfer-needs-edges = Фасці з різними катетами потрібні вибрані ребра: на всіх ребрах одразу не визначено, від якої грані відкладати кожен катет. Виберіть ребра.
+# A chamfer refusal: the leg is larger than a face beside the edge.
+kernel-chamfer-too-big = Катет фаски { $leg } більший за грань поруч із ребром. Зменште катет.
+# A draft refusal: one face cannot be tilted from this neutral plane.
+kernel-draft-face-cannot-tilt = Одну з граней не можна нахилити на { $angle }° від цієї нейтральної площини. Візьміть менший кут або іншу нейтральну грань.
+# A draft refusal: the faces cannot be tilted at this angle.
+kernel-draft-failed = Грані не нахиляються на { $angle }°. Найчастіше заважає тонка стінка: поставте ухил раніше за оболонку або візьміть менший кут.
+# A refusal: none of the edges picked is on the body; $held is how many named edges the body has.
+kernel-edges-not-found = { $asked ->
+        [1] Вибраного ребра більше немає на тілі
+        [one] Жодного з { $asked } вибраного ребра більше немає на тілі
+        [few] Жодного з { $asked } вибраних ребер більше немає на тілі
+        [many] Жодного з { $asked } вибраних ребер більше немає на тілі
+       *[other] Жодного з { $asked } вибраних ребер більше немає на тілі
+    }: операція вище на стрічці змінила тіло. { $held ->
+        [0] Виправте цю операцію, потім виберіть ребра наново.
+       *[other] Виберіть ребра наново.
+    }
+# An operation refusal: it produced nothing.
+kernel-empty-result = Операція нічого не побудувала. Перевірте її значення й тіла, до яких вона застосовується.
+# An extrude refusal: the face it should reach up to is behind its start.
+kernel-face-not-ahead = Грань, до якої має йти видавлювання, не лежить попереду профілю. Виберіть грань у напрямку видавлювання або розверніть напрямок.
+# A refusal: none of the faces picked is on the body; $held is how many named faces the body has.
+kernel-faces-not-found = { $asked ->
+        [1] Вибраної грані більше немає на тілі
+        [one] Жодної з { $asked } вибраної грані більше немає на тілі
+        [few] Жодної з { $asked } вибраних граней більше немає на тілі
+        [many] Жодної з { $asked } вибраних граней більше немає на тілі
+       *[other] Жодної з { $asked } вибраних граней більше немає на тілі
+    }: операція вище на стрічці змінила тіло. { $held ->
+        [0] Виправте цю операцію, потім виберіть грані наново.
+       *[other] Виберіть грані наново.
+    }
+# An operation fault inside the geometry library.
+kernel-fault = Геометрія не побудувалася через внутрішню помилку. Збережіть проєкт і повідомте про проблему.
+# A refusal of every door: the geometry kernel did not start on this machine.
+# An import refusal: the file is not there.
+kernel-file-missing = Файл не знайдено: { $path }. Перевірте, що він досі є в цій теці.
+# An import refusal; $format is kernel-format-step or kernel-format-iges.
+kernel-file-not-readable = Файл не читається як { $format }. Перевірте, що файл цілий і справді в цьому форматі.
+# An import refusal: the file was read and holds no shape.
+kernel-file-nothing-inside = У файлі { $format } немає геометрії для імпорту.
+# A fillet refusal: each edge takes the radius alone, not together.
+kernel-fillet-edges-one-by-one = Скруглення { $radius } береться на цих ребрах лише по одному: сусідні скруглення перетинаються. Зменште радіус або скругліть ребра окремими операціями.
+# A fillet refusal; $takes is kernel-fillet-takes-up-to or kernel-fillet-takes-nothing, $smooth the smooth joints passed over.
+kernel-fillet-radius-too-big = { $edges ->
+        [one] Скруглення { $radius } не береться на { $edges } ребрі
+        [few] Скруглення { $radius } не береться на { $edges } ребрах
+        [many] Скруглення { $radius } не береться на { $edges } ребрах
+       *[other] Скруглення { $radius } не береться на { $edges } ребрах
+    }: { $takes }.{ $smooth ->
+        [0] { "" }
+        [one] { " " }Пропущено { $smooth } гладкий стик попереднього скруглення.
+        [few] { " " }Пропущено { $smooth } гладкі стики попередніх скруглень.
+        [many] { " " }Пропущено { $smooth } гладких стиків попередніх скруглень.
+       *[other] { " " }Пропущено гладких стиків попередніх скруглень: { $smooth }.
+    }
+# Part of kernel-fillet-radius-too-big: the edges take no radius at all.
+kernel-fillet-takes-nothing = вони не беруть жодного радіуса: їхні кінці впираються в гладкий стик попереднього скруглення. Приберіть ці ребра з вибору або спочатку скругліть сусідні
+# Part of kernel-fillet-radius-too-big: the largest radius the edges take.
+kernel-fillet-takes-up-to = найбільший радіус, який вони беруть, { $radius }. Зменште радіус
+# The name of a file format, in kernel-file-* and kernel-write-failed.
+kernel-format-iges = IGES
+# The name of a file format, in kernel-file-* and kernel-write-failed.
+kernel-format-step = STEP
+# A helical feature refusal; $stage is one of kernel-helix-stage-*.
+kernel-helix-not-built = Гвинтовий елемент не побудувався: { $stage }. Змініть крок, глибину або профіль.
+# A helical feature refusal: the profile reaches past the axis.
+kernel-helix-profile-past-axis = Профіль заходить за вісь: він глибший за радіус, у який урізається. Зробіть глибину меншою за радіус.
+# Part of kernel-helix-not-built: the step that did not come out.
+kernel-helix-stage-cap = торцева грань не замкнулася
+# Part of kernel-helix-not-built: the step that did not come out.
+kernel-helix-stage-face = дві сусідні напрямні не утворили грань
+# Part of kernel-helix-not-built: the step that did not come out.
+kernel-helix-stage-pipe = профіль не вдалося провести вздовж гвинтової лінії
+# Part of kernel-helix-not-built: the step that did not come out.
+kernel-helix-stage-profile = профіль не залишився замкненим контуром на початку гвинтової лінії
+# Part of kernel-helix-not-built: the step that did not come out.
+kernel-helix-stage-rail = не побудувалася напрямна гвинтової поверхні
+# Part of kernel-helix-not-built: the step that did not come out.
+kernel-helix-stage-sew = грані не зшилися в замкнене тіло
+# A helical feature refusal: the helix is too short to build.
+kernel-helix-too-short = Гвинтова лінія закоротка для побудови. Збільште довжину.
+# Part of kernel-body-not-held: which body is missing.
+kernel-input-asked = тіло, про яке поставлено запитання
+# Part of kernel-body-not-held: which body is missing.
+kernel-input-join = тіло, до якого приєднується пластина
+# Part of kernel-body-not-held: which body is missing.
+kernel-input-path-body = тіло з ребрами траєкторії
+# Part of kernel-body-not-held: which body is missing.
+kernel-input-sheet = лист для зшивання
+# Part of kernel-body-not-held: which body is missing.
+kernel-input-source = тіло, до якого вона застосовується
+# Part of kernel-body-not-held: which body is missing.
+kernel-input-surface = поверхня, що замінює грані
+# Part of kernel-body-not-held: which body is missing.
+kernel-input-tool = тіло-інструмент
+# A loft refusal: fewer than two sections are given.
+kernel-loft-needs-two-sections = { $given ->
+    [0] Лофту потрібно щонайменше два перерізи, а не вибрано жодного. Виберіть ескізи-перерізи по черзі.
+    [1] Лофту потрібно щонайменше два перерізи, а вибрано лише один. Виберіть ще один ескіз-переріз.
+   *[other] Лофту потрібно щонайменше два перерізи, вибрано перерізів: { $given }. Виберіть ескізи-перерізи наново.
+}
+# A loft refusal: no surface runs through the sections.
+kernel-loft-not-built = Через ці перерізи не вдалося провести поверхню. Перевірте, що перерізи замкнені, ідуть по черзі й не перекручені одне відносно одного.
+# A mesh recognition refusal; $stage is one of kernel-recognise-stage-*.
+kernel-mesh-not-recognised = Сітку не вдалося розпізнати в точні поверхні: { $stage }. Імпортуйте її як є, тілом із пласких граней.
+# A mesh refusal: the triangles do not sew into a closed body.
+kernel-mesh-not-sewn = Сітку не вдалося зшити в замкнене тіло: найчастіше в ній є діри або незв'язані трикутники. Виправте сітку або імпортуйте її як сітку.
+# A mirror refusal: a hollow body mirrored about its own face and kept with its image.
+kernel-mirror-of-hollow-body = Порожнисте тіло, віддзеркалене за власною гранню й залишене разом із відображенням, дає зайві стінки всередині. Віддзеркальте тіло до оболонки або виберіть іншу площину.
+# Part of kernel-nothing-named: what was to be selected.
+kernel-named-boundary-edges = ребра межі
+# Part of kernel-nothing-named: what was to be selected.
+kernel-named-copies = положення копій
+# Part of kernel-nothing-named: what was to be selected.
+kernel-named-edges = ребра
+# Part of kernel-nothing-named: what was to be selected.
+kernel-named-faces = грані
+# Part of kernel-nothing-named: what was to be selected.
+kernel-named-path-edges = ребра траєкторії
+# Part of kernel-nothing-named: what was to be selected.
+kernel-named-sheets = листи для зшивання
+# Part of kernel-nothing-named: what was to be selected.
+kernel-named-sites = місця отворів
+# An operation refusal: it needs a solid and the body is a surface.
+kernel-needs-solid = Ця операція працює з тілом, а тут поверхня. Спочатку надайте поверхні товщину.
+# An operation refusal: it works on a body and there is none.
+kernel-needs-source-body = Операція застосовується до тіла, а тіла ще немає. Спочатку створіть тіло.
+# A profile operation refusal: there is no profile.
+kernel-no-profile = Немає профілю, з якого будувати. Виберіть замкнений контур ескізу.
+# An operation refusal: a size is zero or below; $size is one of kernel-size-*.
+kernel-not-above-zero = Значення має бути більшим за нуль: { $size }.
+# A display fault: the body could not be turned into triangles for the view.
+kernel-not-tessellated = Тіло не вдалося підготувати до показу. Збережіть проєкт і повідомте про проблему.
+# A warning on a built fillet or chamfer: some edges were left out.
+kernel-note-edges-dropped = { $dropped ->
+    [one] { $dropped } з { $asked } ребер не взялося й залишилося гострим, решту зроблено. Відкрийте операцію подвійним клацанням, щоб вибрати інші ребра або інший розмір.
+    [few] { $dropped } з { $asked } ребер не взялися й залишилися гострими, решту зроблено. Відкрийте операцію подвійним клацанням, щоб вибрати інші ребра або інший розмір.
+    [many] { $dropped } з { $asked } ребер не взялися й залишилися гострими, решту зроблено. Відкрийте операцію подвійним клацанням, щоб вибрати інші ребра або інший розмір.
+   *[other] { $dropped } з { $asked } ребер не взялися й залишилися гострими, решту зроблено. Відкрийте операцію подвійним клацанням, щоб вибрати інші ребра або інший розмір.
+}
+# A warning on an imported body; $why is the refusal that kept it from being cleaned.
+kernel-note-kept-as-it-came = Імпортоване тіло не вдалося впорядкувати, його залишено таким, яким воно прийшло з файлу. { $why }
+# A warning on a built body: it was built a hair short of the size asked; $by is the share.
+kernel-note-stepped-back = Розмір точно не будується, тому тіло побудовано трохи меншим (на одну частину з { $parts }). Перевірте результат.
+# An operation refusal: it was to add material and added none; volumes in mm^3.
+kernel-nothing-added = Операція не додала матеріалу ({ $before } -> { $after } мм³). Перевірте значення операції та її положення відносно тіла.
+# An intersection refusal: the bodies share no volume.
+kernel-nothing-in-common = Тіла не мають спільного об'єму: вони стоять окремо або лише торкаються. Виберіть інше тіло або інший вид операції.
+# A pattern of features refusal: what a feature changed of its body is not found.
+kernel-feature-change-not-found = Не знайдено, що елемент змінив на цьому тілі, тому його не можна повторити. Зробіть масив усього тіла.
+# An operation refusal: nothing was selected for it; $what is one of kernel-named-*.
+kernel-nothing-named = Для операції нічого не вибрано: { $what }. Виберіть їх і застосуйте знову.
+# An operation refusal: it was to remove material and removed none; volumes in mm^3.
+kernel-nothing-removed = Операція не зняла матеріалу ({ $before } -> { $after } мм³): інструмент не заходить у тіло. Перевірте, де розташований інструмент і на яку глибину він іде.
+# An export refusal: the tree to write is empty.
+kernel-nothing-to-write = Записувати нічого: в експорті немає жодного тіла. Виберіть тіла для експорту й повторіть.
+# A face offset refusal: a round face moved to or past its axis.
+kernel-offset-past-radius = Кругла грань, зміщена до своєї осі на радіус ({ $radius }) або більше, сходиться на осі й вивертається. Задайте відстань меншу за { $radius } або зміщуйте в інший бік.
+# The name of the operation a refusal was given for.
+kernel-op-ask = Вимірювання моделі
+# The name of the operation a refusal was given for.
+kernel-op-boolean = Булева операція з тілами
+# The name of the operation a refusal was given for.
+kernel-op-chamfer = Зняття фаски
+# The name of the operation a refusal was given for.
+kernel-op-copy-faces = Копіювання граней
+# The name of the operation a refusal was given for.
+kernel-op-draft = Ухил граней
+# The name of the operation a refusal was given for.
+kernel-op-fillet = Скруглення ребер
+# The name of the operation a refusal was given for.
+kernel-op-from-mesh = Побудова тіла з сітки
+# The name of the operation a refusal was given for.
+kernel-op-helical = Побудова гвинтового елемента
+# The name of the operation a refusal was given for.
+kernel-op-hole = Свердління отворів
+# The name of the operation a refusal was given for.
+kernel-op-land-import = Розміщення імпортованого тіла
+# The name of the operation a refusal was given for.
+kernel-op-load-bodies = Завантаження геометрії
+# The name of the operation a refusal was given for.
+kernel-op-loft = Побудова лофта
+# The name of the operation a refusal was given for.
+kernel-op-mirror = Дзеркальне відображення тіла
+# The name of the operation a refusal was given for.
+kernel-op-move = Переміщення тіла
+# The name of the operation a refusal was given for.
+kernel-op-offset-faces = Зміщення граней
+# The name of the operation a refusal was given for.
+kernel-op-patch = Побудова латки
+# The name of the operation a refusal was given for.
+kernel-op-pattern = Побудова масиву
+# The name of the operation a refusal was given for.
+kernel-op-feature-pattern = Побудова масиву елементів
+# The name of the operation a refusal was given for.
+kernel-op-primitive = Побудова примітива
+# The name of the operation a refusal was given for.
+kernel-op-prism = Видавлювання
+# The name of the operation a refusal was given for.
+kernel-op-push-face = Переміщення грані
+# The name of the operation a refusal was given for.
+kernel-op-recognise = Розпізнавання сітки
+# The name of the operation a refusal was given for.
+kernel-op-remove-faces = Видалення граней
+# The name of the operation a refusal was given for.
+kernel-op-replace-faces = Заміна граней
+# The name of the operation a refusal was given for.
+kernel-op-revolve = Обертання
+# The name of the operation a refusal was given for.
+kernel-op-save-bodies = Збереження геометрії
+# The name of the operation a refusal was given for.
+kernel-op-shell = Побудова оболонки
+# The name of the operation a refusal was given for.
+kernel-op-split-body = Розділення тіла
+# The name of the operation a refusal was given for.
+kernel-op-split-faces = Розділення граней
+# The name of the operation a refusal was given for.
+kernel-op-stitch = Зшивання листів
+# The name of the operation a refusal was given for.
+kernel-op-sweep = Протягування
+# The name of the operation a refusal was given for.
+kernel-op-take-solid = Виділення одного тіла з кількох
+# The name of the operation a refusal was given for.
+kernel-op-tessellate = Підготовка до показу
+# The name of the operation a refusal was given for.
+kernel-op-thicken = Потовщення
+# The name of the operation a refusal was given for.
+kernel-op-trim = Обрізання
+# A patch refusal: too few boundary edges are on the body to close the boundary.
+kernel-patch-boundary-open = { $found ->
+    [0] Жодне з { $asked } ребер межі не лежить на тілі, а незамкнена межа не обмежує латку. Виберіть ребра замкненої межі наново.
+    [one] Лише { $found } з { $asked } ребер межі лежить на тілі, а незамкнена межа не обмежує латку. Виберіть ребра замкненої межі наново.
+    [few] Лише { $found } з { $asked } ребер межі лежать на тілі, а незамкнена межа не обмежує латку. Виберіть ребра замкненої межі наново.
+    [many] Лише { $found } з { $asked } ребер межі лежать на тілі, а незамкнена межа не обмежує латку. Виберіть ребра замкненої межі наново.
+   *[other] Лише { $found } з { $asked } ребер межі лежать на тілі, а незамкнена межа не обмежує латку. Виберіть ребра замкненої межі наново.
+}
+# A patch refusal: no face spans these edges.
+kernel-patch-not-built = На ці ребра не натягується поверхня. Виберіть ребра, що утворюють одну замкнену межу.
+# A sweep refusal; $fault is one of kernel-path-not-joined, kernel-path-no-start-direction, kernel-path-too-short.
+kernel-path-broken = Траєкторія протягування непридатна: { $fault }. Вкажіть траєкторію наново.
+# A sweep refusal: the edges of the path do not join into one chain.
+kernel-path-edges-apart = Ребра траєкторії не сходяться кінець у кінець в один ланцюг. Виберіть ребра, що йдуть одне за одним.
+# A sweep refusal: edges of the path are no longer on the body.
+kernel-path-edges-lost = { $lost ->
+    [one] { $lost } ребро траєкторії більше не лежить на тілі: тіло перебудувалося без нього. Вкажіть ребра траєкторії наново.
+    [few] { $lost } ребра траєкторії більше не лежать на тілі: тіло перебудувалося без них. Вкажіть ребра траєкторії наново.
+    [many] { $lost } ребер траєкторії більше не лежать на тілі: тіло перебудувалося без них. Вкажіть ребра траєкторії наново.
+   *[other] { $lost } ребер траєкторії більше не лежать на тілі: тіло перебудувалося без них. Вкажіть ребра траєкторії наново.
+}
+# Part of kernel-path-broken: the first piece of the path has zero length.
+kernel-path-no-start-direction = її перша ділянка нульової довжини, і вона не має напрямку на початку
+# Part of kernel-path-broken: the curves of the path do not join.
+kernel-path-not-joined = її криві не сходяться кінець у кінець в один ланцюг
+# Part of kernel-path-broken: the path is too short.
+kernel-path-too-short = вона закоротка
+# A split refusal: the plane crosses no face of the body.
+kernel-plane-crosses-no-face = Площина не перетинає жодної грані тіла. Перемістіть площину так, щоб вона різала тіло.
+# A thicken refusal: the plate did not join the body.
+kernel-plate-not-joined = Пластина не з'єдналася з тілом. Перевірте, що грань торкається тіла й товщина йде в потрібний бік.
+# A revolve refusal: the profile crosses the axis.
+kernel-profile-crosses-axis = Профіль перетинає вісь обертання. Відсуньте профіль від осі або накресліть половину перерізу, що прилягає до осі.
+# A profile operation refusal: the profile does not close into a face.
+kernel-profile-not-closed = Профіль не замикається в грань. Замкніть контур в ескізі.
+# A push of a face refusal: a curved face moves only between flat neighbours.
+kernel-push-curved-face = Крива грань зсувається лише між пласкими сусідами. Виберіть пласку грань або криву грань між пласкими.
+# A push of a face refusal; $stage is one of kernel-push-stage-*.
+kernel-push-not-built = Грань не зсунулася: { $stage }. Візьміть меншу відстань.
+# Part of kernel-push-not-built: the step that did not come out.
+kernel-push-stage-offset = зміщення кривої грані не замкнулося в тіло
+# Part of kernel-push-not-built: the step that did not come out.
+kernel-push-stage-result = після зсуву грані тіло виявилося порожнім
+# Part of kernel-push-not-built: the step that did not come out.
+kernel-push-stage-tool = з грані не вдалося побудувати тіло, яке її зсуває
+# A hole refusal: the counterbore or countersink is not wider than the hole.
+kernel-recess-not-wider = Цекування чи зенкування { $recess } не ширше за отвір { $hole }, і уступу немає. Зробіть його ширшим за отвір.
+# Part of kernel-mesh-not-recognised: the step that did not come out.
+kernel-recognise-stage-faces = за знайденими контурами не побудовано жодної грані
+# Part of kernel-mesh-not-recognised: the step that did not come out.
+kernel-recognise-stage-regions = сітка не розділилася на поверхні
+# Part of kernel-mesh-not-recognised: the step that did not come out.
+kernel-recognise-stage-sew = грані не зшилися в тіло
+# A removal of faces refusal: the body could not be closed after it.
+kernel-remove-faces-not-closed = Після видалення граней тіло не закрилося: сусідні грані не продовжуються до зустрічі. Видаляйте елемент цілком (отвір разом із дном, бобишку разом із верхом) або менше граней.
+# A removal of faces refusal: the body has as many faces as before.
+kernel-removed-no-face = Жодну грань не видалено: тіло повернулося з тією ж кількістю граней. Виберіть грані наново.
+# Part of kernel-blend-not-built: which edges.
+kernel-scope-every-edge = на всіх ребрах тіла
+# Part of kernel-blend-not-built: which edges.
+kernel-scope-these-edges = на вибраних ребрах
+# A loft refusal: one section does not close; $section counts from 1.
+kernel-section-not-closed = Переріз { $section } з { $of } не замикається в контур. Замкніть контур у його ескізі.
+# A fault: the saved geometry of a body cannot be read.
+kernel-shape-bytes-unreadable = Збережену геометрію тіла не вдається прочитати. Перебудуйте модель; якщо це повториться, збережіть проєкт і повідомте про проблему.
+# A shell refusal; $stage is one of kernel-shell-stage-*.
+kernel-shell-not-built = Оболонка не побудувалася: { $stage }. Спробуйте іншу товщину стінки або зробіть оболонку раніше на стрічці, поки тіло простіше.
+# A shell refusal: the body is made of several closed shells.
+kernel-shell-of-multi-shell-body = { $shells ->
+    [one] Тіло з { $shells } оболонки не можна перетворити на оболонку цілком: воно вже порожнисте або зібране з копій. Зробіть оболонку раніше, до масиву, дзеркала або другої оболонки.
+    [few] Тіло з { $shells } оболонок не можна перетворити на оболонку цілком: воно вже порожнисте або зібране з копій. Зробіть оболонку раніше, до масиву, дзеркала або другої оболонки.
+    [many] Тіло з { $shells } оболонок не можна перетворити на оболонку цілком: воно вже порожнисте або зібране з копій. Зробіть оболонку раніше, до масиву, дзеркала або другої оболонки.
+   *[other] Тіло з { $shells } оболонок не можна перетворити на оболонку цілком: воно вже порожнисте або зібране з копій. Зробіть оболонку раніше, до масиву, дзеркала або другої оболонки.
+}
+# Part of kernel-shell-not-built: the step that did not come out.
+kernel-shell-stage-halves = дві половини стінки по центру не з'єдналися
+# Part of kernel-shell-not-built: the step that did not come out.
+kernel-shell-stage-offset = грані не зміщуються в стінку
+# Part of kernel-shell-not-built: the step that did not come out.
+kernel-shell-stage-opening = грань, що відкривається, не вдалося прорізати крізь стінку
+# Part of kernel-shell-not-built: the step that did not come out.
+kernel-shell-stage-wall = стінку не вдалося вирізати з тіла
+# A shell refusal: the wall is at least as thick as the smallest rounding of the body.
+kernel-shell-thickness-over-round = Стінка { $thickness } не тонша за найдрібніше скруглення тіла ({ $round }): зміщення з'їдає його повністю, і оболонка не будується. Візьміть стінку тоншу за { $round } або збільште скруглення.
+# Part of kernel-not-above-zero: which size.
+kernel-size-angle = кут
+# Part of kernel-not-above-zero: which size.
+kernel-size-depth = глибина
+# Part of kernel-not-above-zero: which size.
+kernel-size-diameter = діаметр
+# Part of kernel-not-above-zero: which size.
+kernel-size-distance = відстань
+# Part of kernel-not-above-zero: which size.
+kernel-size-height = висота
+# Part of kernel-not-above-zero: which size.
+kernel-size-lead = хід гвинтової лінії
+# Part of kernel-not-above-zero: which size.
+kernel-size-leg = катет фаски
+# Part of kernel-not-above-zero: which size.
+kernel-size-length = довжина
+# Part of kernel-not-above-zero: which size.
+kernel-size-radius = радіус
+# Part of kernel-not-above-zero: which size.
+kernel-size-starts = кількість заходів
+# Part of kernel-not-above-zero: which size.
+kernel-size-surface-radius = радіус поверхні, по якій іде гвинтова лінія
+# Part of kernel-not-above-zero: which size.
+kernel-size-thickness = товщина
+# A refusal: the body has no solid at the place asked; $solid counts from 1.
+kernel-solid-missing = { $solids ->
+    [one] Тіло не має частини номер { $solid }: у ньому { $solids } частина. Виберіть наявну частину.
+    [few] Тіло не має частини номер { $solid }: у ньому { $solids } частини. Виберіть наявну частину.
+    [many] Тіло не має частини номер { $solid }: у ньому { $solids } частин. Виберіть наявну частину.
+   *[other] Тіло не має частини номер { $solid }: у ньому { $solids } частин. Виберіть наявну частину.
+}
+# A fault: an operation that makes a body from nothing was given a body.
+kernel-source-unused = Операції передано тіло, яке вона не використовує. Збережіть проєкт і повідомте про проблему.
+# A split refusal: the body fell into another number of pieces than asked.
+kernel-split-piece-count = { $got ->
+    [one] Тіло ділиться на { $got } частину замість { $asked }. Перемістіть площину або задайте кількість частин наново.
+    [few] Тіло ділиться на { $got } частини замість { $asked }. Перемістіть площину або задайте кількість частин наново.
+    [many] Тіло ділиться на { $got } частин замість { $asked }. Перемістіть площину або задайте кількість частин наново.
+   *[other] Тіло ділиться на { $got } частин замість { $asked }. Перемістіть площину або задайте кількість частин наново.
+}
+# A stitch refusal: the sheets do not touch.
+kernel-stitch-nothing-joined = Нічого не зшито: вибрані листи не мають спільних кромок і не торкаються. Виберіть листи, що стикуються кромка до кромки.
+# Said when the person stopped the work.
+kernel-stopped = Операцію зупинено.
+# A replacement of faces refusal: the sheet does not close the opening.
+kernel-surface-does-not-close = { $free ->
+    [one] Поверхня не закриває проріз: { $free } кромка залишилася без пари. Будуйте латку за тими ж кромками, що обводять замінювані грані.
+    [few] Поверхня не закриває проріз: { $free } кромки залишилися без пари. Будуйте латку за тими ж кромками, що обводять замінювані грані.
+    [many] Поверхня не закриває проріз: { $free } кромок залишилися без пари. Будуйте латку за тими ж кромками, що обводять замінювані грані.
+   *[other] Поверхня не закриває проріз: { $free } кромок залишилися без пари. Будуйте латку за тими ж кромками, що обводять замінювані грані.
+}
+# A sweep refusal: the profile could not be carried along the path.
+kernel-sweep-not-built = Профіль не вдалося провести вздовж траєкторії. Перевірте, що профіль стоїть на початку траєкторії поперек неї.
+# A sweep refusal: the profile stopped being a face when carried to the start of the path.
+kernel-sweep-profile-lost = Під час перенесення до початку траєкторії профіль перестав бути гранню. Поставте профіль на початок траєкторії.
+# A thicken refusal: the face cannot be made a plate of this thickness.
+kernel-thicken-not-built = З грані не виходить пластина такої товщини. Візьміть меншу товщину.
+# A helical feature refusal: more starts than can be built.
+kernel-too-many-starts = { $starts ->
+    [one] Задано { $starts } захід, а будується не більше { $limit }. Зменште кількість заходів.
+    [few] Задано { $starts } заходи, а будується не більше { $limit }. Зменште кількість заходів.
+    [many] Задано { $starts } заходів, а будується не більше { $limit }. Зменште кількість заходів.
+   *[other] Задано { $starts } заходів, а будується не більше { $limit }. Зменште кількість заходів.
+}
+# A primitive refusal: the tube of a torus is not thinner than its ring.
+kernel-torus-through-itself = Трубка не тонша за кільце, і такий тор перетинає сам себе. Зробіть радіус трубки меншим за радіус кільця.
+# A trim refusal: the tool does not divide the body.
+kernel-trim-divides-nothing = Інструмент не ділить тіло: відрізати нічого. Перемістіть інструмент так, щоб він прорізав тіло.
+# A trim refusal: no piece lies on the side to keep.
+kernel-trim-keeps-nothing = На стороні, що зберігається, немає жодної частини. Перемкніть сторону, що зберігається.
+# A fault: the profile came in a layout of another version.
+kernel-wire-version = Профіль надійшов у записі версії { $got }, яку ця програма не читає. Збережіть проєкт і повідомте про проблему.
+# An export fault: a body to write is not built.
+kernel-write-body-not-held = Тіло для експорту не побудовано. Перебудуйте модель і повторіть експорт.
+# An export fault: the file could not be written.
+kernel-write-failed = Файл { $format } не вдалося записати. Перевірте, що в теку можна записувати й на диску є місце.

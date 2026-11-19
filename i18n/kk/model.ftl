@@ -1,0 +1,1312 @@
+### The words of the model: names of records and operations, the step names of undo, refusals of the document,
+### the rebuild, files, the session and the scene.
+### Keys on the left are IDs - do not translate them. Values on the right are what the user sees.
+
+## qymcad-doc - the names of records and of kinds of operation
+
+# The words of a kind of record that has no name of its own.
+record-external-ref = Басқа бөлшекке сілтеме
+record-sketch-point = Эскиз нүктесі
+record-sketch-curve = Эскиз қисығы
+record-constraint = Байланыс
+record-figure = Фигура
+record-sketch-pattern = Эскиз массиві
+record-sketch-mirror = Эскиз айнасы
+record-text = Мәтін
+record-note = Ескертпе
+record-projection = Проекция
+record-offset = Эквидистанта
+record-contour = Контур
+
+# A name the program made: the kind of the record as it stands, and its number ("Revolute 2").
+name-auto-kind = { $kind } { $ordinal }
+name-auto-sketch = Эскиз { $ordinal }
+name-auto-part = Бөлшек { $ordinal }
+name-auto-assembly = Жинақ { $ordinal }
+name-auto-body = Дене { $ordinal }
+name-auto-node = Операция { $ordinal }
+name-auto-plane = Жазықтық { $ordinal }
+name-auto-point = Нүкте { $ordinal }
+name-auto-axis = Ось { $ordinal }
+name-auto-joint = Қосылыс { $ordinal }
+name-auto-connector = Коннектор { $ordinal }
+name-auto-mate = Байланыс { $ordinal }
+name-auto-relation = Қатынас { $ordinal }
+name-auto-comp-pattern = Компоненттер массиві { $ordinal }
+name-auto-param = Параметр { $ordinal }
+
+# The name of a kind of operation of the timeline.
+feature-sketch = Эскиз
+feature-plane = Жазықтық
+feature-point = Нүкте
+feature-axis = Ось
+feature-prism = Созу
+feature-revolve = Айналдыру
+feature-sweep = Траектория бойымен созу
+feature-loft = Лофт
+feature-primitive = Примитив
+feature-fillet = Дөңгелектеу
+feature-chamfer = Фаска
+feature-shell = Қабық
+feature-draft = Еңіс
+feature-hole = Тесік
+feature-thread = Бұранда
+feature-auger = Шнек
+feature-push-face = Бетті жылжыту
+feature-remove-face = Бетті жою
+feature-thicken = Қалыңдату
+feature-face-copy = Бет көшірмесі
+feature-offset-surface = Бет-қабатты ығыстыру
+feature-surface-replace = Бетті ауыстыру
+feature-patch = Жамау
+feature-stitch = Тігу
+feature-trim = Бет-қабатты қию
+feature-split-face = Беттерді бөлу
+feature-split-body = Денені бөлу
+feature-mirror = Айна
+feature-linear-array = Сызықтық массив
+feature-circular-array = Дөңгелек массив
+feature-body-boolean = Денелердің буль операциясы
+feature-move = Жылжыту
+feature-piece = Бөлшектің бөлігі
+feature-mirror-part = Айналық бөлшек
+feature-instance = Бөлшек көшірмесі
+feature-comp-pattern = Компоненттер массиві
+feature-import = Импорт
+feature-mesh-piece = Файлдан алынған тор
+feature-mesh-solid = Тордан дене
+feature-mesh-recognised = Танылған тор
+
+# Refusals of the document.
+value-not-clearable = Бұл мәнді бос қалдыруға болмайды: элементке ол керек. Оның орнына мән теріңіз.
+world-no-place = Бұл элементтің кеңістікте орны жоқ, сондықтан оны көріністе көрсетуге де, өлшеуге де болмайды.
+
+## qymcad-ops - the step names of undo, one per request
+
+# Sketch
+op-sketch-replace-seat = «{ $name }» эскизін басқа жазықтыққа көшіру
+op-sketch-set-origin = «{ $name }» эскизінің координаталар басын жылжыту
+op-sketch-note = Ескертпе қою
+op-sketch-make-driving = Өлшемді басқарушы ету
+op-sketch-make-driven = Өлшемді анықтамалық ету
+op-sketch-cut-at-crossing = Екі қисықты қиылысқан жерінен кесу
+op-sketch-power-trim = Жол бойымен қию
+op-sketch-corner-size = Бұрыш өлшемін өзгерту
+op-sketch-scale = Қисықтарды масштабтау
+op-sketch-pattern-delete = Қисықтар массивін жою
+op-sketch-projection-release = Проекцияны босату
+op-sketch-projection-remove = Проекцияны алып тастау
+op-sketch-projections-lay = Проекцияланған қырларды салу
+op-sketch-figure-size = Фигура өлшемін өзгерту
+op-sketch-accept-found = «{ $name }» эскизі үшін табылған жазықтықты қабылдау
+
+# Assembly
+op-new-part = Жаңа бөлшек
+op-new-assembly = Жаңа жинақ
+op-clone-component = «{ $name }» көшірмесін жасау
+op-show-component = «{ $name }» компонентін көрсету
+op-hide-component = «{ $name }» компонентін жасыру
+op-show-all-components = Барлық компоненттерді көрсету
+op-hide-all-components = Барлық компоненттерді жасыру
+op-change-joint = «{ $name }» қосылысын өзгерту
+op-change-connector = «{ $name }» коннекторын өзгерту
+op-delete-connector = «{ $name }» коннекторын жою
+op-change-mate = «{ $name }» байланысын өзгерту
+op-change-relation = «{ $name }» қатынасын өзгерту
+op-change-comp-pattern = «{ $name }» массивін өзгерту
+op-delete-comp-pattern = «{ $name }» массивін жою
+op-add-external-ref = «{ $name }» ішінен басқа бөлшекке сілтеме жасау
+op-remove-external-ref = «{ $name }» сілтемесін алып тастау
+
+# Operations of the timeline
+op-change-node = «{ $name }» операциясын өзгерту
+op-move-body = Денені жылжыту
+op-delete-body = «{ $name }» денесін жою
+op-accept-found-by-place = «{ $name }» үшін табылған сілтемелерді қабылдау
+op-set-body-look = Дененің көрінісін өзгерту
+op-reorder-node = «{ $name }» операциясының орнын ауыстыру
+op-set-fill = «{ $name }» аймақтарын өзгерту
+
+# Values and parameters
+op-add-param = Жаңа «{ $name }» параметрі
+op-rename-name = «{ $from }» атауын «{ $to }» деп өзгерту
+op-set-named-value = «{ $name }» мәнін өзгерту
+op-set-value = Мәнді өзгерту
+op-name-value = Мәнге «{ $name }» атауын беру
+op-unname-value = «{ $name }» атауын алып тастау
+op-clear-named-value = «{ $name }» мәнін тазарту
+op-clear-value = Мәнді тазарту
+
+# The document
+op-set-meta = Жоба қасиеттерін өзгерту
+op-set-units = Бірліктер: { $units }
+op-date-created = Құжатқа күн қою
+units-millimetre = Миллиметр
+units-inch = Дюйм
+
+# Files, clipboard and batches of steps
+op-land-import = «{ $file }» файлын импорттау
+op-land-drawing = «{ $file }» сызбасын импорттау
+op-rescale-import = «{ $file }» масштабын өзгерту
+op-remove-source = «{ $file }» файлын алып тастау
+op-graft-part = Кітапхана бұйымын кірістіру
+op-paste-components = { $count ->
+    [one] Бір компонентті кірістіру
+   *[other] { $count } компонентті кірістіру
+}
+op-move-components = { $count ->
+    [one] Бір компонентті осында жылжыту
+   *[other] { $count } компонентті осында жылжыту
+}
+op-paste-sketch = Эскизді кірістіру
+op-paste-feature = Операцияны кірістіру
+op-paste-geometry = { $count ->
+    [one] Бір қисықты кірістіру
+   *[other] { $count } қисықты кірістіру
+}
+op-move-geometry = { $count ->
+    [one] Бір қисықты осында жылжыту
+   *[other] { $count } қисықты осында жылжыту
+}
+op-batch = Бірнеше қадам
+op-batch-steps = { $steps }
+
+## qymcad-ops - captions of the numbers of an operation
+
+f-step-x = X қадамы
+f-step-y = Y қадамы
+f-step-z = Z қадамы
+f-step-along = Қыр бойымен қадам
+f-step2-x = 2-қадам X
+f-step2-y = 2-қадам Y
+f-step2-z = 2-қадам Z
+f-step2-along = Қыр бойымен 2-қадам
+f-step3-x = 3-қадам X
+f-step3-y = 3-қадам Y
+f-step3-z = 3-қадам Z
+f-step3-along = Қыр бойымен 3-қадам
+f-scale = Масштаб
+f-move-x = X бойымен жылжыту
+f-move-y = Y бойымен жылжыту
+f-move-z = Z бойымен жылжыту
+f-turn-x = X осін айнала бұру
+f-turn-y = Y осін айнала бұру
+f-turn-z = Z осін айнала бұру
+th-starts = Кірмелер саны
+part-at-x = X орны
+part-at-y = Y орны
+part-at-z = Z орны
+part-dir-x = X бағыты
+part-dir-y = Y бағыты
+part-dir-z = Z бағыты
+
+## qymcad-ops - refusals of the sketch
+
+sketch-shape-no-size = Пішіннің өлшемі жоқ: оның нүктелері бір жерге түседі немесе бір сызықта жатыр. Нүктелерді бір-бірінен алшақ сүйреп, қайталап көріңіз.
+sketch-pattern-too-large = { $count } данадан тұратын массив бағдарлама сала алатыннан көп. Санын азайтыңыз.
+sketch-mirror-no-axis = Таңдалған элемент айналау үшін сызық бермейді. Түзу сызықты не осьті таңдаңыз.
+sketch-corner-not-two-curves = Мұнда бұрыш жоқ: екі қисық бір нүктеде аяқталуы керек. Ұштары түйісетін екі қисықты таңдаңыз.
+sketch-corner-straight-joint = Қисықтар бір түзу бойымен түйіседі: дөңгелектейтін не фаска салатын бұрыш жоқ.
+sketch-corner-straight-passed = { $count ->
+    [one] Бір түйіс түзу, сондықтан өткізіліп жіберілді: онда бұрыш жоқ.
+   *[other] { $count } түйіс түзу, сондықтан өткізіліп жіберілді: оларда бұрыш жоқ.
+}
+sketch-corner-does-not-fit = Дөңгелектеу не фаска бұрышқа сыймайды, сондықтан ешбір бұрыш өзгертілмеді. Мәнді кішірейтіңіз.
+sketch-not-a-corner = Бұл қисық бұрыштың дөңгелектеуі не фаскасы емес, сондықтан оның бұрыш өлшемі жоқ.
+sketch-figure-size-kind = Бұл өлшем фигураның басқа түріне тиесілі.
+sketch-no-crossing = Қисықтар қиылыспайды.
+sketch-extend-meets-nothing = Ұзартылған қисық ештеңеге жетпейді. Ол жететін қисық салыңыз немесе басқа ұшын таңдаңыз.
+sketch-extend-end-joined = Бұл ұш басқа қисыққа жалғанған: оны ұзарту түйісті үзеді. Бос ұшты таңдаңыз.
+sketch-break-at-end = Қисықтың ұшындағы үзу ештеңені кеспейді. Қисықтың ішіндегі нүктені таңдаңыз.
+sketch-frame-point = Эскиздің координаталар басы мен осьтерін жылжытуға не жоюға болмайды.
+sketch-nothing-chosen = Ештеңе таңдалмаған. Жұмыс істейтін қисықтарды не нүктелерді таңдаңыз.
+sketch-constraint-redundant = Эскизде бұл бар: байланыс ештеңе қоспайды.
+sk-place-held = Эскиз байланыстары оны басқа жерде ұстайды. Ұстап тұрған байланысты алыңыз немесе басқа орын теріңіз.
+sketch-constraint-conflicts = Байланыс эскиздегі бар байланыстар мен өлшемдерге қайшы. Олардың бірін алып тастаңыз, мәнді өзгертіңіз немесе өлшемді анықтамалық етіңіз.
+sketch-constraint-measures = Бұл байланыс емес, өлшем. Оны өлшем құралымен қосыңыз.
+sketch-dimension-edge-no-curve = Қыр эскиз жазықтығында жалғыз қисық бермейді, сондықтан өлшейтін ештеңе жоқ. Жазықтықта жатқан не оған бір қисық болып проекцияланатын қырды таңдаңыз.
+sketch-dimension-measures-nothing = Бұл байланыс ештеңені өлшемейді, сондықтан өлшем бола алмайды.
+sketch-not-a-dimension = Бұл байланыс өлшем емес.
+sketch-constraint-same-point = Байланыс нүктені өзіне байлай алмайды. Екі түрлі нүктені таңдаңыз.
+sketch-text-empty = Мәтін бос. Кемінде бір әріп теріңіз.
+sketch-note-empty = Ескертпе бос. Кемінде бір әріп теріңіз.
+sketch-too-few-points = Кемінде екі нүкте керек.
+sketch-seat-face-of-own-part = Бұл бет басқа бөлшекке емес, эскиздің өз бөлшегіне тиесілі.
+sketch-seat-face-of-other-part = Бұл бет басқа бөлшекке тиесілі. Эскиз оған сілтемені сақтауы үшін оны басқа бөлшектің беті ретінде таңдаңыз.
+sketch-seat-plane-of-other-part = Бұл тірек жазықтығы басқа бөлшекке тиесілі. Эскиздің өз бөлшегінің жазықтығын немесе басқа бөлшектің бетін таңдаңыз.
+sketch-projections-nothing-to-lay = Салатын ештеңе жоқ: әр проекцияланған қырдың қисығы бар немесе олар үшін әлі ештеңе құрылмаған.
+sketch-scale-factor = Масштаб коэффициенті нөлден үлкен болуы керек.
+sketch-rebind-unknown = Эскизде мұнда аталған элемент жоқ. Оны қайта таңдаңыз.
+sketch-circle-touches-two = Қисықтарды жанайтын шеңберге дәл екі қисық керек. Екеуін таңдаңыз.
+sketch-arc-not-at-end = Доға қисықтың ұшынан басталуы керек. Сызықтың не доғаның ұшын таңдаңыз.
+sketch-value-not-reached = Эскиз бұл мәнге жете алмайды: геометрия оған дейін көнбей қалады. Ағымдағыға жақынырақ мәнді көріңіз немесе геометрияны ұстап тұрған байланысты алып тастаңыз.
+sketch-does-not-solve = Эскизді сұралғандай шешу мүмкін емес. Соңғы өзгерісті болдырмаңыз немесе геометрияны ұстап тұрған байланысты не өлшемді алып тастаңыз.
+name-empty = Атау бос. Атау теріңіз.
+name-taken-here = { $name } атауы мұнда бос емес. Басқа атау теріңіз.
+
+## qymcad-ops - refusals of operations of the part
+
+array-step-zero = Қадам нөлге тең, сондықтан барлық көшірме бір жерде тұрар еді. Қадамды беріңіз.
+array-of-one = Бір данадан тұратын массив — жай дененің өзі. Санын екі не одан көп етіп беріңіз.
+pattern-too-large = { $asked } данадан тұратын массив { $limit } шегінен асады. Санын азайтыңыз.
+feature-same-body-twice = Бір дене екі рет таңдалған. Басқа денені таңдаңыз.
+feature-source-not-part = Бастапқы нысан бөлшек болуы керек.
+feature-source-own-part = Бөлшек денесін өзінен ала алмайды. Басқа бөлшекті таңдаңыз.
+piece-of-own-part = Бұл дене осы бөлшектің денесі болып тұр. Басқа бөлшектің денесін таңдаңыз.
+feature-needs-part = Бұл операция бөлшекте жұмыс істейді. Бөлшекті ашыңыз немесе жасаңыз.
+feature-body-of-other-part = Операция басқа бөлшектің денесін оқиды. Бөлшек тек өз денелерінің негізінде құрылады: осы бөлшектің денесін таңдаңыз.
+feature-record-held = Бұл элементті басқа операция ұстап тұр.
+feature-change-other-kind = Өзгеріс бұл операциядан басқа түрдегі операцияға арналған.
+feature-no-profile = Ешбір аймақ таңдалмаған. Эскиздің тұйық контурын шертіңіз.
+fill-many-sketches = Аймақтар бірнеше эскизден алынған. Бір эскиздің аймақтарын таңдаңыз.
+fill-not-profiled = Бұл операция аймақтарды қабылдамайды.
+fill-empty = Ешбір аймақ таңдалмаған. Кемінде бір аймақты таңдаңыз.
+split-body-needs-two-pieces = Бөлу денені бүтін қалдырады. Жазықтықты не бетті денені қиятындай орналастырыңыз.
+stitch-needs-two-sheets = Тігуге кемінде екі бет-қабат керек. Тағы бір бет-қабатты таңдаңыз.
+revolve-axis-square-to-plane = Ось эскиз жазықтығына перпендикуляр, сондықтан профиль өз жазықтығында айналар еді. Эскиз жазықтығында жатқан осьті таңдаңыз.
+sweep-path-in-profile-sketch = Траектория профиль эскизінде жатыр. Траекторияны профильді кесіп өтетін басқа эскизде салыңыз.
+loft-needs-two-sections = Лофтқа кемінде екі қима керек.
+loft-sections-share-sketch = Екі қима бір эскизде жатыр. Лофттың әр қимасы өз эскизінен алынуы керек.
+torus-tube-not-under-ring = Түтік радиусы сақина радиусынан кіші болуы керек.
+delete-piece-alone = Бұл дене операцияның өз денесі. Оның орнына операцияны жойыңыз.
+delete-piece-last = Бұл қалған соңғы бөлік. Оның орнына операцияны жойыңыз.
+accept-name-not-held = Операцияда мұнда аталған сілтеме жоқ. Оны қайта таңдаңыз.
+datum-axis-direction-zero = Бағыт нөлге тең. X, Y және Z мәндерінің кемінде біреуін беріңіз.
+datum-axis-points-same = Оське екі түрлі нүкте керек.
+datum-placed-from-itself = Датумды өзінен орналастыруға болмайды. Басқа тіректі таңдаңыз.
+rebuild-face-off-profile = Бет профильдің басқа аймақтарының жазықтығында жатпайды. Сол жазықтықтағы бетті көрсетіңіз.
+rebuild-face-no-outline = Беттің контуры аймаққа тұйықталмайды. Басқа бетті көрсетіңіз.
+rebuild-face-not-flat = Бет жазық емес. Жазық бетті таңдаңыз.
+hole-recess-not-wider = { $recess } ойығы { $hole } тесігінен кең емес. Ойықты тесіктен кеңірек етіп беріңіз.
+thread-pitch-too-small = { $pitch } қадамы тым кіші.
+thread-too-many-turns = { $turns } орам тым көп: ең көбі { $limit }. Қадамды үлкейтіңіз немесе бұранданы қысқартыңыз.
+auger-flight-not-under-pitch = Қалыңдығы { $thickness } қалақ { $pitch } қадамына сыймайды. Қалақты қадамнан жұқа етіңіз.
+helix-run-outs-past-length = Жүгірістер бірге ({ $ends }) бұрандадан ({ $length }) ұзын. Жүгірістерді қысқартыңыз немесе бұранданы ұзартыңыз.
+
+## qymcad-ops - refusals of the assembly
+
+connector-anchor-outside-owner = Коннектор өз компонентінен тыс геометрияға қойылған. Компоненттің өз геометриясын таңдаңыз.
+connector-axis-no-direction = Нүкте бағыт бермейді. Коннектор осі үшін қырды, осьті не бетті таңдаңыз.
+joint-connector-taken = Бұл коннектор басқа қосылысқа тиесілі. Басқа орынды таңдаңыз.
+joint-outside-active-assembly = Бұл компонент өзгертіліп жатқан жинақтан тыс. Екі компонентті де ұстайтын жинақты ашыңыз немесе осы жинақтың ішіндегі компонентті таңдаңыз.
+joint-one-connector = Қосылыстың екі жағы да бір коннектор. Екіншісін таңдаңыз.
+joint-same-part = Екі жағы да бір компонентте. Екінші компонентті таңдаңыз.
+joint-owner-inside-other = Бір компонент екіншісінің ішінде тұр. Қатар тұрған компоненттерді қосыңыз.
+joint-same-subassembly = Екі компонент те бір ішкі жинақтың ішінде. Сол ішкі жинақты ашып, оларды сонда қосыңыз.
+joint-as-built-not-finite = Ағымдағы орналасуда ақырлы емес сан бар. Компоненттерді жылжытып, қайталап көріңіз.
+mate-change-other-kind = Байланыс өз түрін өзгерте алмайды. Оны жойып, жаңасын жасаңыз.
+width-mate-not-distinct = Екі қабырға мен шығыңқы бөлік үш түрлі орын болуы керек.
+tangent-mate-needs-faces = Жанасу байланысына беттер керек. Әр компоненттің бір бетін таңдаңыз.
+relation-same-slot = Қатынастың екі жағы да бір қозғалыс. Екіншісін таңдаңыз.
+relation-needs-one-joint = Бұл қатынас бір қосылыстың екі қозғалысын байланыстырады. Екеуін де бір қосылыстан таңдаңыз.
+relation-needs-two-joints = Бұл қатынас екі қосылыстың қозғалыстарын байланыстырады. Екіншісін басқа қосылыстан таңдаңыз.
+relation-slot-not-free = Қатаң қосылыста байланыстыратын қозғалыс жоқ. Қозғалатын қосылысты таңдаңыз.
+relation-needs-turn = Бұл қозғалыс бұрылыс емес. Бұрылатын қосылысты таңдаңыз.
+relation-needs-travel = Бұл қозғалыс жүріс емес. Сырғанайтын қосылысты таңдаңыз.
+comp-pattern-source-fixed = Массивтің бастапқы нысанын өзгертуге болмайды. Массивті жойып, жаңасын жасаңыз.
+comp-pattern-too-many = { $count } данадан тұратын массив { $limit } шегінен асады. Санын азайтыңыз.
+external-ref-own-part = Бет бөлшектің өзіне тиесілі: сілтеме жасайтын ештеңе жоқ.
+external-ref-exists = Бұл сілтеме бар.
+external-ref-face-not-known = Сілтеме жасалған беттің орны белгісіз: ол тұрған бөлшек құрылмаған. Бөлшекті қайта құрып, қайталап көріңіз.
+external-ref-edge-not-known = Сілтеме жасалған қырдың орны белгісіз: ол тұрған бөлшек құрылмаған. Бөлшекті қайта құрып, қайталап көріңіз.
+component-placement-not-finite = Орналасуда ақырлы емес сан бар. Орнын қайта теріңіз.
+component-clone-part-only = Тек бөлшек клондалады. Жинақты емес, бөлшекті таңдаңыз.
+component-already-there = Компонент осы жинақта бар.
+component-after-itself = Компонентті өзінен кейін қоюға болмайды.
+component-not-sibling = Екі компонент әртүрлі жинақта тұр. Сол жинақтың компонентін таңдаңыз.
+group-too-few = Топтау үшін кемінде екі компонентті таңдаңыз.
+group-parents-differ = Компоненттер әртүрлі жинақта тұр. Бір жинақтың компоненттерін таңдаңыз.
+pull-nothing-moved = Ештеңе жылжымады.
+pull-component-twice = Бір сүйреуде бір компонент екі рет жылжытылады.
+mirror-source-no-body = Айналдыратын ештеңе жоқ: онда денесі бар бөлшек жоқ. Ондай бөлшегі бар бөлшекті не ішкі жинақты көрсетіңіз.
+mirror-plane-not-finite = Айна жазықтығында ақырлы емес сан бар. Жазықтықты қайта таңдаңыз.
+
+## qymcad-ops - refusals of files, the clipboard and batches
+
+land-drawing-no-sketch = Сызбаны орналастыру мүмкін болмады: ол үшін эскиз жасалмады.
+land-drawing-empty = Сызбада бірде-бір қисық жоқ.
+land-drawing-curve-not-finite = Сызбаның бір қисығында ақырлы емес сан бар. Файл бүлінген.
+land-rescale-reads-nothing = Модельде бұл файлды ештеңе оқымайды, сондықтан масштабтайтын ештеңе жоқ.
+land-import-empty = Файл ештеңе әкелмейді.
+land-import-tree-broken = Файлдың құрылымы үйлеспейді: бөлшек өзінде жоқ тектік элементті не қайталанатын бөлшекті атайды.
+land-import-solid-missing = Аталған дене файлда жоқ.
+paste-feature-not-on-face = Операцияны мұнда кірістіруге болмайды. Оны орналастыратын бетті таңдап, содан соң кірістіріңіз.
+paste-components-none = Алмасу буферінде компонент жоқ.
+paste-cut-into-itself = Қиып алынған компоненттерді өздерінің ішіне кірістіруге болмайды. Басқа жинақты таңдаңыз.
+paste-geometry-empty = Кірістіретін ештеңе жоқ: ешбір қисық таңдалмаған.
+paste-geometry-not-finite = Кірістіру орнында ақырлы емес сан бар. Қайта кірістіріңіз.
+paste-geometry-loose = Көшірілген қисық көшірілмеген нүктені атайды. Қисықтарды ұштарымен бірге көшіріңіз.
+paste-sketch-not-made = Кірістіру үшін эскиз жасау мүмкін болмады.
+clip-nothing-picked = Көшіру үшін ештеңе таңдалмаған.
+batch-empty = Орындайтын қадам жоқ.
+batch-made-step-not-before = Қадам кейінгі қадам жасайтын мәнді оқиды.
+
+## qymcad-rebuild - what a reference names, in a message about the reference
+
+rebuild-what-anchor = Коннектор орны
+rebuild-what-axis-edge = Ось қыры
+rebuild-what-axis-face = Ось беті
+rebuild-what-axis-vertex = Ось төбесі
+rebuild-vertex = Төбе
+rebuild-what-plane-face = Жазықтық беті
+rebuild-what-point-vertex = Нүкте төбесі
+rebuild-what-projected-edges = Проекцияланған қырлар
+rebuild-what-projected-face = Проекцияланған бет
+rebuild-what-reference = Сілтеме
+rebuild-what-sketch-face = Эскиз беті
+rebuild-what-fillet-edges = Дөңгелектеу қырлары
+rebuild-what-fillet-vertex = Дөңгелектеу төбесі
+rebuild-what-chamfer-edges = Фаска қырлары
+rebuild-what-chamfer-face = Фасканың тірек беті
+rebuild-what-shell-faces = Қабық беттері
+rebuild-what-draft-faces = Еңіс беттері
+rebuild-what-draft-neutral = Бейтарап жазықтық
+rebuild-what-hole-face = Тесік беті
+rebuild-what-rim = Жиек қыры
+rebuild-what-push-face = Жылжытылатын бет
+rebuild-what-removed-faces = Жойылатын беттер
+rebuild-what-thicken-face = Қалыңдатылатын бет
+rebuild-what-up-to-face = Созу жететін бет
+rebuild-what-path-edges = Траектория қырлары
+rebuild-what-cut-face = Кесетін жазықтық беті
+rebuild-what-copied-faces = Көшірілетін беттер
+rebuild-what-offset-faces = Ығыстырылатын беттер
+rebuild-what-replaced-faces = Ауыстырылатын беттер
+rebuild-what-patch-edges = Жамау қырлары
+
+## qymcad-rebuild - the rebuild and its refusals
+
+rebuild-found-by-place = Бұл операцияның сілтемесі атауы бойынша табылмады, орны бойынша алынды. Дұрыс бет немесе қыр алынғанын тексеріп, оны қасиеттерде қабылдаңыз немесе қайта таңдаңыз.
+rebuild-cache-nothing-derived = Сақтайтын құрылған модель әлі жоқ.
+rebuild-cache-unwritten = Құрылған модельді жобаның жанында сақтау мүмкін болмады. Келесі ашқанда ол қайта құрылады, бұл ұзағырақ уақыт алады.
+rebuild-cache-unreadable = Жобаның жанында сақталған құрылған модельді оқу мүмкін болмады. Ол қайта құрылады.
+rebuild-cache-version = Жобаның жанында сақталған құрылған модельді басқа нұсқа ({ $got }) жазған. Ол қайта құрылады.
+rebuild-cache-other-document = Жобаның жанында сақталған құрылған модель басқа құжатқа тиесілі. Ол қайта құрылады.
+rebuild-cache-body-broken = Жобаның жанында сақталған құрылған модельдің бір денесі бүлінген. Ол қайта құрылады.
+rebuild-body-key-too-large = { $node } операциясын құру мүмкін емес: оның нөмірі тым үлкен. Жобаны сақтап, ақау туралы хабарлаңыз.
+rebuild-input-gone = Бұл операция оқитын нәрсе ({ $id }) құжатта енді жоқ. Операцияны өзгертіп, оны қайта таңдаңыз.
+rebuild-input-other-part = Операция басқа бөлшектің денесін оқиды ({ $node } операциясы). Бөлшек тек өз денелерінің негізінде құрылады: осы бөлшектің денесін таңдаңыз.
+rebuild-no-part-body = Бұл операция жұмыс істейтін бөлшек денесі мұнда әлі жоқ. Дене жасайтын операциядан бастаңыз.
+rebuild-input-not-built = Бұл операция оқитын дене құрылмаған ({ $node } операциясы). Алдымен сол операцияны түзетіңіз.
+rebuild-not-repeatable = Массив { $node } операциясын қайталай алмайды: ол дене құрмайды. Дене құратын операцияларды көрсетіңіз: тесік, ойық, шығыңқы.
+rebuild-part-has-no-body = Бұл көшірме қайталайтын бөлшекте дене жоқ ({ $part } бөлшегі). Алдымен сол бөлшекті түзетіңіз.
+rebuild-datum-not-placed = Бұл операция оқитын датумды орналастыру мүмкін болмады ({ $datum }). Алдымен сол датумды түзетіңіз.
+rebuild-edge-not-round = Қыр шеңбер емес. Дөңгелек қырды таңдаңыз.
+rebuild-face-not-round = Бет ось бермейді: ол цилиндр, конус, сфера не тор емес. Дөңгелек бетті таңдаңыз.
+rebuild-axis-points-meet = Остің екі нүктесі бір орында тұр. Екі түрлі нүктені таңдаңыз.
+rebuild-contour-not-region = Таңдалған контур ({ $contour }) қисықтардың қазіргі күйінде ешбір аймақты қоршамайды. Контурды тұйықтаңыз немесе басқасын таңдаңыз.
+rebuild-contour-not-chain = Контур қисықтары ({ $contour }) ұшпа-ұш жалғаспайды. Олардың ұштарын біріктіріңіз.
+rebuild-curve-unreadable = Эскиздің бір қисығында ({ $curve }) нүкте жетіспейді немесе өлшемі жоқ. Оны жойыңыз немесе қайта салыңыз.
+rebuild-no-lone-points = Эскизде тесік орналастыратын жеке нүкте жоқ. Эскизде нүкте салыңыз.
+rebuild-no-contour = Операция ешбір контурды қабылдамайды. Эскиздің тұйық контурын таңдаңыз.
+rebuild-sketch-not-placed = Эскиз жазықтығын ({ $sketch }) орналастыру мүмкін болмады. Эскизді өзгертіп, оның жазықтығын қайта таңдаңыз.
+rebuild-import-not-read = Импортталған файл ({ $source }) оқылмады. Модельді қайта құрыңыз.
+rebuild-import-format = Импортталған файл ({ $source }) дәл денелерді сақтайтын форматта емес. Оны тор ретінде импорттаңыз.
+rebuild-solid-not-in-file = Файлда { $solids ->
+    [one] бір дене
+   *[other] { $solids } дене
+} бар, ал { $solid } денесі олардың арасында жоқ. Файлды қайта импорттаңыз.
+rebuild-mesh-piece-unread = Импортталған файлдың торын ({ $source }) оқу мүмкін болмады. Файлды қайта импорттаңыз.
+rebuild-pattern-too-large = { $asked } данадан тұратын массив бағдарлама құра алатыннан көп. Санын азайтыңыз.
+rebuild-parcel-lost = Фонда орындалған қайта құрудың бір бөлігі жоғалды. Ол келесі қайта құруда қайта құрылады.
+rebuild-anchor-not-placed = Коннекторды өз геометриясына орналастыру мүмкін болмады ({ $connector }). Коннекторды өзгертіп, оның орнын қайта таңдаңыз.
+rebuild-mate-not-solvable = Бұл байланыс өзі атаған беттер арасында сақтала алмайды ({ $mate }). Басқа беттерді таңдаңыз.
+rebuild-body-in-pieces = Операция бөлшек денесін { $pieces } бөлікке бөліп тастады, ал бөлшек — бір дене. Операцияны денеге тиетіндей етіңіз немесе бөлікті жеке бөлшекке айналдырыңыз.
+rebuild-foreign-face-unheld = Эскиз ({ $sketch }) басқа бөлшектің бетінде тұр, ал сол бетке сілтеме алынып тасталды. Эскиз жазықтығын қайта таңдаңыз.
+rebuild-foreign-edge-unheld = { $node } осі басқа бөлшектің қыры бойымен өтеді, ал сол қырға сілтеме алынып тасталды. Осьті қайта таңдаңыз.
+rebuild-foreign-face-read-unheld = { $node } басқа бөлшектің бетін оқиды, ал сол бетке сілтеме алынып тасталды. Бетті қайта таңдаңыз.
+rebuild-foreign-face-read-unplaced = { $node } басқа бөлшектің бетін оқиды, ал екі бөлшектің бірінің орны белгісіз.
+rebuild-foreign-edge-unplaced = { $node } осі жинақтағы орны әлі белгісіз басқа бөлшектің қыры бойымен өтеді. Екі бөлшекті де орналастырып, қайта құрыңыз.
+rebuild-sketch-face-gone = Эскиз ({ $sketch }) тұрған бет жоқ: оны жасаған операция жойылды. Эскиз үшін жаңа жазықтық таңдаңыз.
+
+## qymcad-notice - what is said when a rebuild ends
+
+rebuild-panicked = Қайта құру ішкі ақаудан тоқтады. Модель бұрынғы күйінде көрсетілген. Жобаны сақтап, ақау туралы хабарлаңыз.
+rebuild-not-run = Қайта құру орындалмады: { $why }
+rebuild-node-failed = Операция құрылмады: { $why }
+rebuild-nodes-failed = { $count ->
+    [one] Бір операция құрылмады. Себебін тізбектегі қызыл операциядан қараңыз.
+   *[other] { $count } операция құрылмады. Себебін тізбектегі қызыл операциялардан қараңыз.
+}
+rebuild-found-by-place-count = { $count ->
+    [one] Бір сілтеме атауы бойынша емес, орны бойынша табылды. Нәтижені тексеріңіз.
+   *[other] { $count } сілтеме атауы бойынша емес, орны бойынша табылды. Нәтижені тексеріңіз.
+}
+# A fault: a grounded part lies inside a sub-assembly a joint moves; $part is its name.
+asm-grounded-inside-moving = { $part } бекітілген, бірақ қосылыс жылжытатын ішкі жинақтың ішінде тұр: көршілеріне қатысты қозғалмайды, алайда ішкі жинақпен бірге жылжиды. Оны әлемде қозғалмайтын ету үшін ішкі жинақтың өзін бекітіңіз.
+# Said when the rebuild of an edit stopped on an internal fault and the edit was taken back.
+session-rebuild-failed-undone = Қайта құру ішкі ақаудан тоқтады, «{ $what }» кері алынды. «Қайтару» оны қайтарады; жобаны сақтап, ақау туралы хабарлаңыз.
+
+## qymcad-session - jobs, files and the clipboard
+
+session-op-done = Орындалды: { $what }
+session-undone = Болдырылмады: { $what }
+session-redone = Қайтарылды: { $what }
+session-sketch-undo-floor = Эскиз тарихында бұдан ертерек қадам жоқ. Одан бұрынғы қадамдарды болдырмау үшін эскизді аяқтаңыз
+session-context-left = Өзгертіліп жатқан ішкі жинақ жоқ. Өзгерту одан жоғарғы жинақта жалғасады.
+session-context-left-part = Өзгертіліп жатқан бөлшек жоқ. Өзгерту одан жоғарғы жинақта жалғасады.
+session-context-gone = Бұл компонент құжатта енді жоқ.
+session-context-not-here = Бұл компонент өзгертіліп жатқан жинақта тікелей тұрмайды. Алдымен ол тұрған жинақты ашыңыз.
+session-context-at-root = Ең жоғарғы жинақ ашық тұр: шығатын жер жоқ.
+session-sketch-edited = Эскизді өзгерту
+session-clip-node = Операция көшірілді
+session-clip-geometry = { $count ->
+    [one] Бір қисық көшірілді
+   *[other] { $count } қисық көшірілді
+}
+session-clip-geometry-cut = { $count ->
+    [one] Бір қисық қиып алынды
+   *[other] { $count } қисық қиып алынды
+}
+session-exported = { $count ->
+    [one] Бір дене не қисық
+   *[other] { $count } дене не қисық
+} { $file } файлына жазылды
+session-export-left-out = { $count ->
+    [one] Бір дене
+   *[other] { $count } дене
+} { $file } файлына енгізілмеді: тордың дәл пішіні жоқ. Оларды тор форматына экспорттаңыз.
+session-export-nothing = Бұл форматта жазатын ештеңе жоқ: көрінетін дене де, дәл пішінді дене де, қисық та жоқ.
+session-drawing-written = { $format } -> { $file }
+session-recovery-looking = Сақталмаған жұмыс ізделуде…
+session-recovery-discarding = Сақталмаған жұмыс алып тасталуда…
+session-autosave-removing = Автосақтау жойылуда…
+session-file-not-imported = { $format } файлдары импортталмайды: жобаны «Файл -> Жобаны ашу…» арқылы ашыңыз, ал бұйымды «Бұйымдар кітапханасынан» кірістіріңіз.
+session-file-not-exported = Таңдалғанды { $format } ретінде жазу мүмкін емес. Басқа форматты таңдаңыз.
+session-pending-nothing = Жауап күтіп тұрған импорт жоқ.
+session-pending-other-answer = Жауап импорттың сұрағына сәйкес келмейді. Қойылған сұраққа жауап беріңіз.
+session-import-running = Файл оқылуда…
+session-drawing-definitions-only = Сызба ештеңе орналастырмайды, тек блоктарды анықтайды, сондықтан блоктардың өзі көрсетіледі.
+session-classify-running = Тордың беттері саналуда…
+session-part-saving = Бөлшек кітапханаға сақталуда…
+session-part-reading = Кітапхана бұйымы оқылуда…
+session-part-saved = «{ $title }» бөлшегі кітапханаға сақталды
+session-trial-running = Алдын ала көрініс есептелуде…
+
+## qymcad-io - refusals of files
+
+io-not-this-format = Файл { $format } файлы емес. Оның кеңейтуі мазмұнына сәйкес келетінін тексеріңіз.
+io-not-read-here = { $format } файлы мұнда оқылмайды. Оны осы түрдегі файлдарға арналған командамен ашыңыз.
+io-not-written-here = { $format } файлы мұнда жазылмайды. Осы түрдегі файлдарға арналған команданы пайдаланыңыз.
+io-truncated = { $format } файлы өзі жариялаған мазмұнға жетпей аяқталады: ол кесіліп қалған. Файлдың толық көшірмесін алыңыз.
+io-broken = { $format } файлында оның форматы айтқан нәрсе жоқ ({ $at }). Файл бүлінген.
+io-not-finite = { $format } файлында ақырлы емес сан бар ({ $at }). Файл бүлінген.
+io-index-out-of-range = { $format } файлы өзінде жоқ элементке сілтейді ({ $at }). Файл бүлінген.
+io-too-deep = { $format } файлының кірістірілуі { $limit } деңгейден терең. Бағдарлама мұндай терең файлды оқымайды.
+io-too-many = Файлда бағдарлама қабылдай алатыннан көп { $what } бар: ең көбі { $limit }.
+io-empty = { $format } файлында салатын ештеңе жоқ.
+io-unknown-unit = { $format } файлы бағдарлама білмейтін бірлікті атайды: «{ $word }».
+io-side-file-outside = Оған керек «{ $name }» файлы өз қалтасынан тыс жатыр, сондықтан оқылмайды. Оны файлдың жанына қойыңыз.
+io-side-file-missing = Оған керек «{ $name }» файлы жанынан табылмады. Оны сол қалтаға қойып, файлды қайта ашыңыз.
+io-mesh-refused = Файлдың торы қабылданбады: { $why }
+io-tree-broken = Модель құрылымы { $node } элементінде үйлеспейді: { $why }
+io-document-refused = Жоба оқылмады: { $why }
+io-empty-over-full = { $count ->
+    [one] Дискідегі файлда жұмыс бар (бір жазба),
+   *[other] Дискідегі файлда жұмыс бар ({ $count } жазба),
+} ал оның үстіне бос құжат жазылар еді. Ештеңе жазылмады.
+io-disk = Диск бас тартты: { $why }
+io-schema-refused = Жоба ашылмады: { $why }
+upgrade-newer = Файлды бағдарламаның жаңарақ нұсқасы жасаған (файл пішімі { $schema }; бұл нұсқа { $current } дейінгі пішімдерді оқиды). Оны сол нұсқада ашыңыз немесе бағдарламаны жаңартыңыз.
+upgrade-older = Файлда { $schema } пішімі көрсетілген, ол бағдарламаның кез келген шыққан нұсқасы жазғаннан ерте (оқылатын ең ертесі — { $earliest }). Файл бүлінген немесе басқа бағдарламадан.
+upgrade-not-text = { $schema } пішіміндегі жоба бүлінген: оның құжаты мәтін емес.
+upgrade-unreadable = { $schema } пішіміндегі жоба оқылмады: { $detail }
+upgrade-broken = { $schema } пішіміндегі жоба бүлінген: { $record } жазбасы онда жоқ нәрсеге сілтейді.
+upgrade-brought = Жобаны бағдарламаның бұрынғы нұсқасы сақтаған (файл пішімі { $from }), ол { $to } пішіміне келтірілді. Сақтағанда ол жаңа пішімде жазылады.
+upgrade-brought-left-out = Жобаны бағдарламаның бұрынғы нұсқасы сақтаған (файл пішімі { $from }), ол { $to } пішіміне келтірілді. Сақталғанның бір бөлігінің бұл нұсқада орны жоқ және көшірілмеді: { $left }.
+upgrade-left-body-name = денелердің аттары: { $count }
+upgrade-left-body-without-step = оларды құратын қадамы жоқ торлан әкелінген денелер: { $count }
+upgrade-left-step-without-body = жойылған денені, құрылым элементін немесе бөлшекті оқитын қадамдар: { $count }
+upgrade-left-step-without-profile = эскиз контурлары жойылған қадамдар: { $count }
+upgrade-left-dimension = нөлдік немесе рұқсат етілгеннен тыс эскиз өлшемдері: { $count }
+upgrade-left-formula = бұл нұсқа оқымайтын формулалар (сандары сақталды): { $count }
+upgrade-left-formula-without-place = енді орны жоқ сандардың формулалары: { $count }
+upgrade-left-value-name = жоқ немесе бос емес мәндердің аттары: { $count }
+upgrade-left-param-name = аттарын формула оқи алмайтын параметрлер: { $count }
+upgrade-left-point-at-vertex = төбедегі құрылым нүктелері, орнында қалдырылды: { $count }
+upgrade-left-projection-without-body = денесі жойылған проекциялар, қисықтары сақталды: { $count }
+upgrade-left-projection-of-later-body = эскизінен кейін құрылған дененің проекциялары, қисықтары сақталды: { $count }
+upgrade-left-pattern-without-source = бастапқы қисықтары жойылған эскиз массивтері, көшірмелері сақталды: { $count }
+upgrade-left-sketch-without-face = жойылған беттегі эскиздер, XY-ке қойылды: { $count }
+upgrade-left-placed-mark = орны бойынша табылған сілтемелердің белгілері: { $count }
+upgrade-left-assembly-record = жойылған нәрсеге тұрған қосқыштар, қосылыстар, жалғаулар мен сілтемелер: { $count }
+io-spot-whole = файл тұтасымен
+io-spot-element-at = { $kind } { $number }, { $offset }-байт
+io-spot-item-at = «{ $kind } { $number }» ішіндегі { $item }-элемент, { $offset }-байт
+io-spot-element-on-line = { $line }-жолдағы { $kind }
+io-spot-named = { $kind } «{ $name }»
+io-spot-line = { $line }-жол
+io-spot-byte = { $offset }-байт
+io-spot-element = { $kind } { $number }
+io-spot-entry = «{ $name }» жазбасы
+io-element-vertex = төбе
+io-element-transform = түрлендіру
+io-element-model-part = модель бөлігі
+io-element-triangle = үшбұрыш
+io-element-accessor = аксессор
+io-element-node = түйін
+io-element-buffer = буфер
+io-element-object = объект
+io-element-component = компонент
+io-element-constellation = шоқжұлдыз
+io-element-header = тақырып
+io-element-curve = қисық
+io-count-pieces = бөліктер мен орналасулар
+io-count-triangles = үшбұрыш
+io-count-curves = қисық
+io-count-bytes = бір жазбадағы байт
+io-tree-parent-not-before = оның тектік элементі одан бұрын тұрмайды
+io-tree-repeat-not-a-piece = ол қайталайтын элемент одан бұрын тұрмайды немесе пішін алып жүрмейді
+io-tree-colours-mismatched = онда { $triangles } үшбұрышқа { $colours } түс бар
+
+## qymcad-kernel-port, qymcad-occt - the geometry library
+
+# A refusal of the kernel: the operation that refused, then why.
+kernel-refused-in = { $op }: { $why }
+kernel-op-process-start = Бағдарламаны іске қосу
+kernel-op-exchange-read = Файлды оқу
+kernel-op-exchange-write = Файлды жазу
+kernel-hole-wider-than-face = { $diameter } тесігі беттен ({ $face }) кең. Тесікті кішірейтіңіз.
+kernel-auger-outer-not-above-shaft = { $outer } сыртқы диаметрі біліктен ({ $shaft }) үлкен емес. Сыртқы диаметрді үлкейтіңіз.
+kernel-thread-not-of-face = { $nominal } бұрандасы { $face } бетіне сәйкес келмейді. Бетке сай өлшемді не өлшемге сай бетті таңдаңыз.
+kernel-thread-too-deep = { $depth } мм бұранда тереңдігі { $radius } мм радиусқа тең не одан асады: Ø{ $dia } үшін { $pitch } қадам тым ірі
+kernel-thread-longer-than-face = Ұзындығы { $length } мм бұранда цилиндрден ({ $face } мм) ұзын. Бұранданы қысқартыңыз
+kernel-built-without-exceptions = Бағдарламаның бұл нұсқасы сәтсіз модельдеу операциясын ұстай алмайды, сондықтан бір қате пішін оны жұмысты сақтамай жауып тастайды. QymCAD-тың ресми нұсқасын орнатыңыз.
+
+## qymcad-scene - why an item is not shown
+
+scene-hidden-gone = Көрсетілмейді: ол модельде енді жоқ.
+scene-hidden-not-built = Көрсетілмейді: ол әлі құрылмаған немесе оның операциясы орындалмады.
+scene-hidden-empty = Көрсетілмейді: дене бос.
+scene-hidden-consumed = Көрсетілмейді: бұл денені кейінгі операция қамтып алды.
+scene-hidden-suppressed = Көрсетілмейді: оның операциясы уақытша өшірулі.
+scene-hidden-past-bar = Көрсетілмейді: оның операциясы кері шегіну сызығынан төмен тұр.
+scene-hidden-edited-away = Ол құрылған операция өзгертіліп жатқанда көрсетілмейді.
+scene-hidden-component-hidden = Көрсетілмейді: ол тұрған компонент жасырылған.
+scene-hidden-outside-context = Көрсетілмейді: ол өзгертіліп жатқан компоненттен тыс.
+scene-hidden-while-sketching = Эскиз ашық тұрғанда көрсетілмейді.
+scene-hidden-by-hand = Жасырылған. Көрсету үшін ағаштағы оның белгісін қойыңыз.
+scene-hidden-used-by-operation = Жасырылған: ол бойынша операция жасалған. Көрсету үшін ағаштағы оның белгісін қойыңыз.
+scene-hidden-outlines-off = Көрсетілмейді: 3D көріністе эскиздер өшірулі.
+scene-hidden-cut-away = Көрсетілмейді: қима оны толығымен кесіп тастайды.
+scene-hidden-no-place = Оның көрсетілетін кеңістіктегі орны жоқ.
+
+## qymcad-select - what leaves the selection
+
+select-dropped-gone = Таңдалған элемент модельде енді жоқ және таңдаудан шықты.
+select-dropped-not-built = Таңдалған элемент құрылмаған (оның операциясы уақытша өшірулі не кері шегіну сызығынан төмен) және таңдаудан шықты.
+select-dropped-split = Таңдалған элемент бөліктерге бөлінді және таңдаудан шықты. Керек бөлікті таңдаңыз.
+select-dropped-merged = Таңдалған бет көрші бетпен бірігіп, таңдаудан шықты.
+select-dropped-rejoined = Кесілген беттің таңдалған бөлігі қайта бүтін болып, таңдаудан шықты.
+select-dropped-unnamed = Таңдалған элементті модельден енді табу мүмкін емес, ол таңдаудан шықты.
+select-left-by-tool = { $count ->
+    [one] Таңдалған бір элемент бұл құралға сәйкес келмейді және алынбады.
+   *[other] Таңдалған { $count } элемент бұл құралға сәйкес келмейді және алынбады.
+}
+
+## qymcad-threads
+
+threads-no-service-started = Бағдарлама фондық тапсырмаларының бірін іске қоса алмады. Жадты босату үшін басқа бағдарламаларды жауып, QymCAD-ты қайта іске қосыңыз.
+
+## qymcad - the program window
+
+app-name = QymCAD
+commands-search = Команда іздеу
+file-filter = { $name } файлдары
+recovery-title = Сақталмаған жұмыс табылды
+recovery-offer = Күтпеген жерден аяқталған сеанстан сақталмаған жұмыс табылды: { $path }. Жалғастыру үшін оны ашыңыз немесе алып тастаңыз.
+recovery-open = Ашу
+recovery-discard = Алып тастау
+
+## qymcad-doc - faults of a document, refusals of its structure and values, and of a project file
+
+# A fault of a document, listed when a project file or a change would break it.
+fault-id-mismatch = Элемент өзінікі емес нөмірмен сақталған.
+fault-id-twice = Екі элементтің нөмірі бірдей.
+fault-dangling = Элемент құжатта жоқ басқа элементке сілтейді.
+fault-elsewhere-in-sketch = Эскиз элементі басқа эскиздің элементіне сілтейді.
+fault-dimension-mismatch = Байланыс пен оның мәні сәйкес емес: өлшемнің мәні жоқ немесе өлшем емес байланыста мән бар.
+fault-figure-frame = Фигура қаңқасының қисығы осы фигураның қисықтары арасында жоқ.
+fault-spline-too-short = Сплайнда { $found ->
+    [one] бір түйін
+   *[other] { $found } түйін
+} бар, ал кемінде екеуі керек.
+fault-offset-dimension = Эквидистантаны басқаратын өлшем қисықтар арасындағы қашықтық емес.
+fault-contour-loop = Контур өзін қоршаған контурлар арқылы өз ішінде болып шығады.
+fault-free-contour-broken = Еркін контурдың қисықтары контурға тұйықталмайды.
+fault-holder-nodes = Эскиз, көмекші элемент немесе компоненттер массиві тізбектің дәл бір операциясына тиесілі болуы керек. Ол тиесілі операциялар саны: { $found }.
+fault-timeline-order = Тізбектің реті әр операцияны дәл бір рет атамайды.
+fault-reads-later = Элемент тізбекте кейінірек тұрған басқа элементті оқиды.
+fault-body-in-assembly = Денені жасайтын не өзгертетін операция жинаққа тиесілі, ал жинақтың өз денесі болмайды.
+fault-profiles-of-many-sketches = Операцияның аймақтары { $found ->
+    [one] бір эскизден
+   *[other] { $found } эскизден
+} алынған, ал бір эскизден алынуы керек.
+fault-name-misfiled = { $count ->
+    [one] Бет не қыр атауы
+   *[other] Беттер не қырлардың { $count } атауы
+} қате нөмірмен жазылған.
+fault-absorption-dangling = Беттер мен қырлар атауларының кестесі өзінде жоқ атаулардың бірігуін жазады: { $count ->
+    [one] бір атау
+   *[other] { $count } атау
+}.
+fault-name-unknown = Сілтемеде құжат білмейтін беттер не қырлар атаулары бар: { $count ->
+    [one] бір атау
+   *[other] { $count } атау
+}.
+fault-query-too-deep = Сілтеме тым терең кірістірілген: тереңдігі { $depth }, ал бағдарлама ең көбі { $limit } деңгейді оқиды.
+fault-not-finite = Сақталған сан ақырлы емес.
+fault-param-name-twice = Екі параметрдің атауы бірдей.
+fault-limits-crossed = Қосылыс қозғалысының төменгі шегі жоғарғы шегінен жоғары тұр.
+fault-palette-unsound = Бөлшек үшбұрыштарының түстері оның палитрасында жоқ түсті атайды немесе палитра тым үлкен.
+fault-root-count = Құжатта бір ең жоғарғы жинақ болады, ал мұнда олар { $found }.
+fault-root-not-assembly = Ең жоғарғы компонент жинақ емес, бөлшек.
+fault-parent-loop = Компонент өзін қоршаған компоненттер арқылы өз ішінде болып шығады.
+fault-tree-too-deep = Компоненттер { $found } деңгейге салынған; құжатта ең көбі 256 болады.
+fault-parent-not-assembly = Компонент бөлшектің ішінде тұр. Компоненттер тек жинақтарда тұрады.
+fault-of-joint-use = Бір қосылыс не бір ен байланысы үшін жасалған коннекторды олардың дәл біреуі пайдалануы керек. Оны пайдаланатын қосылыстар мен байланыстар саны: { $found }.
+fault-joint-same-connector = Қосылыс коннекторды өзімен қосады.
+fault-group-too-few = Топтық байланыста { $found ->
+    [one] бір компонент
+   *[other] { $found } түрлі компонент
+} бар, ал кемінде екеуі керек.
+fault-width-not-distinct = Ен байланысының екі қабырғасы мен шығыңқы бөлігі үш түрлі коннектор емес.
+fault-relation-slots-same = Қатынас қозғалысты өзімен байланыстырады.
+fault-relation-joints = Қатынас түрі екі қосылысты байланыстыруы керек жерде бір қосылыстың қозғалыстарын байланыстырады, немесе керісінше.
+fault-pattern-parent = Компоненттер массивінің бастапқы компоненті не көшірмесі массивтің жинағында тұрмайды.
+fault-pattern-source = Компоненттер массивінің бастапқы компоненті бөлшек емес немесе ең жоғарғы жинақ.
+fault-pattern-copies = Компоненттер массивінің көшірмелері қайталанады немесе бастапқы компонентті қамтиды.
+fault-pattern-count = Компоненттер массивінде { $found ->
+    [one] бір көшірме
+   *[other] { $found } көшірме
+} бар, ал оның саны бойынша { $expected } керек.
+fault-external-own-source = Басқа бөлшекке сілтеме сілтеменің өзі тиесілі бөлшектің геометриясын оқиды.
+
+# Why a project file was not read.
+file-not-finite = Жоба файлында ақырлы емес сан бар: { $at }. Файл бүлінген.
+file-value-out-of-range = Жоба файлында рұқсат етілген ауқымнан тыс мән бар: { $at }: { $limit }. Файл бүлінген.
+file-too-deep = Жоба файлы { $at } жерінде тым терең кірістірілген: бағдарлама ең көбі { $limit } тереңдікті оқиды.
+file-broken = Жоба файлы үйлеспейді: { $count ->
+    [one] бір ақау табылды
+   *[other] { $count } ақау табылды
+}. Файл бүлінген.
+file-unreadable = Файл осы бағдарламаның жобасы емес немесе бүлінген: { $detail }
+
+# A change refused because the document after it would not hang together.
+refused-would-break-document = Өзгеріс жасалмады: ол құжатты бұзар еді ({ $count ->
+    [one] бір ақау
+   *[other] { $count } ақау
+}). Жобаны сақтап, ақау туралы хабарлаңыз.
+
+# A fault of the program found while a change is made.
+edit-id-taken = Элемент { $id } нөмірімен қосылды, ал бұл нөмір басқа элементте бар. Ештеңе өзгертілмеді. Жобаны сақтап, ақау туралы хабарлаңыз.
+
+# The step name of undo when a component is saved to the library as a document of its own.
+op-save-subtree = Компонентті кітапханаға сақтау
+
+# A reference whose geometry was not found, picked with no place to tell.
+ref-not-found = { $what }: геометрия табылмады. Оны қайта таңдаңыз.
+# A reference that matched several elements where it names one.
+ref-many-found = { $what }: бір элементтің орнына { $count } элемент табылды. Қайта таңдаңыз.
+# A reference whose geometry was not found, with where it stood when it was picked.
+ref-lost-was-at = { $what }: геометрия табылмады. Таңдалған кезде ол X { $x }, Y { $y }, Z { $z } нүктесінде тұрған. Оны қайта таңдаңыз.
+
+# Refusals of the structure of the document.
+structure-cycle = Компонентті өзіне немесе өз ішіндегі компонентке жылжытуға болмайды. Басқа жинақты таңдаңыз.
+structure-part-target = Бөлшекте компоненттер болмайды. Жинақты таңдаңыз.
+structure-root = Ең жоғарғы жинақты жылжытуға не жоюға болмайды.
+structure-in-use = { $count ->
+    [one] Бұл элементті басқа бір элемент пайдаланады.
+   *[other] Бұл элементті басқа { $count } элемент пайдаланады.
+} Оны тәуелділерімен бірге жойыңыз немесе алдымен сол пайдалануларды алып тастаңыз.
+structure-order-breaks-inputs = Бұл ретте операция өзі оқитын нәрседен бұрын тұрып қалар еді. Басқа орынды таңдаңыз.
+structure-gone = Бұл элемент құжатта енді жоқ.
+
+# Refusals of the table of names of faces and edges: faults of the program.
+topo-name-collision = Екі бетке не қырға бір атау берілді, оларға сілтеме екіұшты болар еді. Жобаны сақтап, ақау туралы хабарлаңыз.
+topo-name-misfiled = Бет не қыр атауы қате нөмірмен жазылды. Жобаны сақтап, ақау туралы хабарлаңыз.
+
+# Refusals of values and parameters.
+value-gone = Бұл мән құжатта енді жоқ: оның элементі жойылған.
+value-limits-crossed = Төменгі шек { $min } жоғарғы шектен { $max } жоғары тұр. Төменгі шекті жоғарғысынан кіші етіп беріңіз.
+value-drive-outside-limits = Мән осы қозғалыстың шектерінен тыс: { $min } мен { $max } аралығы. Шектердің ішіндегі мәнді енгізіңіз немесе шектерді өзгертіңіз.
+value-name-taken = «{ $name }» атауы басқа мәнге берілген. Басқа атау таңдаңыз.
+value-name-without-value = «{ $name }» мәні жоқ. Оған мән беріңіз немесе басқа атауды пайдаланыңыз.
+value-param-keeps-name = «{ $name }» параметрі атауынан айырыла алмайды: атау — параметрдің өзі. Оның орнына параметрді жойыңыз.
+value-reads-itself = Формула өзіне қайта оралады: { $chain }. Оны басқа атаулар арқылы жазыңыз.
+
+# Why an item has no place in space.
+world-item-gone = Бұл элемент құжатта енді жоқ, сондықтан оның кеңістікте орны жоқ.
+world-no-owner = Бұл элемент тізбектің ешбір операциясына тиесілі емес, сондықтан оның кеңістікте орны жоқ.
+world-parent-loop = Бұл элементті қоршаған компоненттер бірінің ішінде бірі шеңбер бойымен тұр, сондықтан оның кеңістікте орны жоқ. Құжат бүлінген.
+
+## qymcad-value - refusals of a formula, a name and a range
+
+# A formula typed in a value field.
+error-expr-bad-number = «{ $what }» сан емес
+error-expr-comma = Мұнда үтір бөлшек бөлікті де, функция аргументтерін де бөлмейді: 1.5 немесе 1,5 деп жазыңыз
+error-expr-unit-of-other-quantity = «{ $what }» бұл шамаға сәйкес келмейді: ұзындық — mm, cm, m немесе in, бұрыш — deg
+
+# A name typed for a value or a parameter.
+ident-empty = атау бос: атау теріңіз
+ident-bad-start = атау «{ $found }» таңбасынан басталмайды: оны әріптен бастаңыз
+ident-bad-char = атауда «{ $found }» болмайды: әріптерді, цифрларды және _ пайдаланыңыз
+
+# A number outside the range of its field.
+value-below-min = мән кемінде { $min } болуы керек
+value-above-max = мән ең көбі { $max } болуы керек
+
+## qymcad-math - how a calculation ended
+
+# A system of equations with no answer: a fault of the program, not of the model.
+math-linalg-not-positive-definite = Есептеу жауап бермеді: теңдеулердің жалғыз шешімі жоқ. Ақау туралы хабарлаңыз.
+math-linalg-not-finite = Есептеу жауап бермеді: кіріс сан ақырлы емес. Ақау туралы хабарлаңыз.
+math-linalg-singular = Есептеу жауап бермеді: теңдеулер бір-біріне тым тығыз тәуелді. Ақау туралы хабарлаңыз.
+math-linalg-mismatched = Есептеу жауап бермеді: { $first-rows } x { $first-columns } сандар кестесі { $second-rows } x { $second-columns } кестесіне сәйкес келмейді. Ақау туралы хабарлаңыз.
+
+# An iterative calculation: how it ended.
+math-lm-converged = Есептеу жинақталды.
+math-lm-steps-spent = Есептеу барлық қадамын жұмсап, жинақталмады. Нәтиже — қол жеткендердің ең жақыны.
+math-lm-out-of-time = Есептеуге уақыт жетпеді. Нәтиже — қол жеткендердің ең жақыны.
+math-lm-not-finite = Есептеу ақырлы емес санға тап болып, тоқтады. Ақау туралы хабарлаңыз.
+math-lm-mismatched = Есептеу тоқтады: { $first-rows } x { $first-columns } сан күтілді, ал { $second-rows } x { $second-columns } берілді. Ақау туралы хабарлаңыз.
+
+## qymcad-solver - what the assembly and the sketch come to when they are solved
+
+# The verdict of the assembly.
+assembly-held = Барлық қосылыс орындалды.
+assembly-not-held = Барлық қосылыс орындалмады: компоненттер { $residual } алшақ. Олар бұрынғы орнында қалады. Бір-біріне қайшы келетін қосылыстарды не байланыстарды табыңыз.
+assembly-stuck = Жинақты шешу мүмкін болмады: есептеу ақырлы емес сандарға жетті. Компоненттер бұрынғы орнында қалады.
+
+# What became of a component dragged with the pointer.
+assembly-pull-moved = Компонент жылжыды.
+assembly-pull-held = Қосылыстар компонентті орнында ұстап тұр: ешбір еркін қозғалыс оны жақындатпайды.
+assembly-pull-grounded = Компонент орнына бекітілген. Оны сүйреу үшін босатыңыз.
+assembly-pull-unknown-body = Сүйреліп жатқан компонент шешіліп жатқан жинақта жоқ.
+
+# What of the assembly is left out of the solve; the rest is solved.
+assembly-refused-unknown-body = Қосылыс не ен байланысы жинақта жоқ компонентті атайды. Ол есепке алынбайды.
+assembly-refused-one-body = Қосылыстың не ен байланысының барлық жағы бір компонентте жатыр. Ол есепке алынбайды. Екінші компонентті таңдаңыз.
+assembly-refused-not-of-slot = Қосылысқа оның түрінде жоқ қозғалыс үшін мән не шек берілген. Мән есепке алынбайды.
+assembly-refused-loose-relation = Қатынас шешілмейтін қосылысты немесе қосылыста жоқ қозғалысты атайды. Қатынас есепке алынбайды.
+assembly-refused-duplicate-body = Бір компонент екі рет берілген. Екіншісі есепке алынбайды.
+
+# The verdict of the sketch.
+sketch-solved = Барлық байланыс орындалды.
+sketch-not-solved = Барлық байланыс орындалмады: геометрия { $residual } алшақ. Басқаларына қайшы келетін байланысты не өлшемді алып тастаңыз.
+sketch-out-of-time = Эскизге уақыт жетпеді: { $count ->
+    [one] оның бір бөлігі
+   *[other] оның { $count } бөлігі
+} соңына дейін шешілмеді. Геометрия — қол жеткендердің ең жақыны.
+
+# Why a part of the sketch has no answer; it is left as it stood.
+sketch-part-not-finite = Эскиздің бір бөлігі ақырлы емес сандарға жетіп, бұрынғы күйінде қалдырылды.
+sketch-part-radius-not-positive = Радиус нөл немесе одан кіші болып шықты, эскиздің бұл бөлігі бұрынғы күйінде қалдырылды. Оны кішірейтетін өлшемді не байланысты өзгертіңіз.
+sketch-part-unwound = Эскиздің бір бөлігін шешу мүмкін болмады, ол бұрынғы күйінде қалдырылды. Эскиздің қалғаны шешілді.
+
+# What of the sketch is left out of the solve.
+sketch-refused-unknown-point = Байланыс эскизде жоқ нүктені атайды. Байланыс есепке алынбайды.
+sketch-refused-no-radius = Байланысқа радиусы жоқ шеңбердің радиусы керек. Байланыс есепке алынбайды.
+sketch-refused-unreadable-spline = Байланыс екіден аз түйіні бар сплайнды атайды. Байланыс есепке алынбайды.
+sketch-refused-duplicate-point = Бір нүкте екі рет берілген. Екіншісі есепке алынбайды.
+sketch-refused-duplicate-radius = Бір шеңбердің радиусы екі рет берілген. Екіншісі есепке алынбайды.
+sketch-refused-radius-without-point = Радиустың эскизде центр нүктесі жоқ. Ол қалай болса, солай қалдырылады.
+sketch-refused-point-not-finite = Нүктенің координаттары ақырлы сандар емес. Нүкте ондағы барлық байланыспен бірге есепке алынбайды.
+
+## qymcad-curve2 - refusals of contours, regions, splines, offsets and text
+
+# A chain of curves that should close into a contour.
+curve-contour-no-edges = Контурда қисық жоқ.
+curve-contour-not-finite = Контурдың { $edge } қисығында ақырлы емес сан бар немесе оның өлшемі жоқ.
+curve-contour-whole-among-others = { $edge } қисығы өз-өзіне тұйықталған, контурдың басқа қисықтарымен жалғасатын ұштары жоқ. Оны жеке контур етіңіз.
+curve-contour-gap = { $edge } қисығының соңы келесі қисықтың басынан { $gap } қашықта тұр. Олардың ұштарын біріктіріңіз.
+
+# A curve left out when the regions of a sketch are found.
+curve-region-curve-not-finite = Қисықта ақырлы емес сан бар немесе оның өлшемі жоқ, ол аймақтарға кірмейді.
+curve-region-curve-out-of-range = Қисық координаттар басынан тым алыс жатыр, ол аймақтарға кірмейді. Оны координаттар басына жақындатыңыз.
+curve-region-curve-too-small = Қисық соншалық кішкентай, ол бір нүктеге айналады және аймақтарға кірмейді.
+
+# A spline that cannot be made.
+curve-spline-too-few-poles = Сплайнға кемінде төрт басқару нүктесі керек, ал мұнда { $poles }.
+curve-spline-knot-count = Сплайнда { $knots ->
+    [one] бір параметр түйіні
+   *[other] { $knots } параметр түйіні
+} бар, ал олар басқару нүктелерінен төртеуге көп болуы керек. Сплайн бүлінген.
+curve-spline-not-finite = Сплайнның параметр түйіні не басқару нүктесі ақырлы сан емес. Сплайн бүлінген.
+curve-spline-knots-decrease = Сплайнның { $at } параметр түйіні алдыңғысынан кіші. Сплайн бүлінген.
+curve-spline-unclamped = Сплайн өзінің шеткі басқару нүктелерінен басталып, сонда аяқталмайды. Сплайн бүлінген.
+curve-spline-knot-repeated = Сплайнның { $at } ішкі параметр түйіні төрт рет не одан көп қайталанады, қисық сол жерде үзілер еді. Сплайн бүлінген.
+curve-spline-too-few-nodes = Түйіндер арқылы өтетін сплайнға кемінде екі түйін керек, ал мұнда { $nodes }.
+curve-spline-not-closed = Сплайн тұйық болуы керек, бірақ өз басына қайта оралмайды.
+curve-spline-empty-piece = Сплайнның сұралған бөлігі одан тыс жатыр немесе ұзындығы жоқ.
+curve-spline-no-fit = Бұл нүктелер арқылы жалғыз сплайн өтпейді. Бір-бірінің үстінде жатқан нүктелерді алшақтатыңыз.
+
+# Points joined where they fall together.
+curve-weld-bad-cell = Нүктелер бірігетін { $cell } қашықтығы нөлден үлкен өлшем емес. Ақау туралы хабарлаңыз.
+curve-weld-not-finite = Нүктеде ақырлы емес сан бар.
+curve-weld-out-of-range = Нүкте координаттар басынан { $limit } қашықтықтан әрі жатыр. Оны координаттар басына жақындатыңыз.
+
+# An offset of a curve that cannot be laid.
+offset-past-radius = Эквидистанта { $radius } радиусқа жетеді: қисықтың бұл жағында ештеңе қалмайды. Қашықтықты радиустан кіші етіп беріңіз.
+offset-collapses-to-nothing = Эквидистантадан ештеңе қалмайды: қашықтық қисық көтеретіннен үлкен. Қашықтықты азайтыңыз.
+offset-not-finite = Қисық не қашықтық ақырлы сан емес. Қашықтықты қайта теріңіз.
+
+# A text that cannot be outlined.
+text-font-unreadable = Қаріп оқылмады: файл қаріп емес немесе онда бұл сызба түрі жоқ. Басқа қаріпті таңдаңыз.
+text-missing-glyph = Қаріпте «{ $character }» үшін таңба жоқ. Басқа қаріпті таңдаңыз немесе бұл таңбаны алып тастаңыз.
+
+## qymcad-mesh - refusals of meshes, subdivision cages, cylinders on a mesh and of filling an outline with triangles
+
+# A mesh that cannot be taken.
+mesh-too-many-vertices = Торда бағдарлама ұстай алатыннан көп төбе бар ({ $count }).
+mesh-too-many-triangles = Торда бағдарлама ұстай алатыннан көп үшбұрыш бар ({ $count }).
+mesh-vertex-not-finite = Тордың { $vertex } төбесінде ақырлы емес сан бар. Тор бүлінген.
+mesh-vertex-too-far = Тордың { $vertex } төбесі координаттар басынан тым алыс жатыр. Тор бүлінген немесе тым алысқа жылжытылған.
+mesh-corner-out-of-range = Тордың { $triangle } үшбұрышы { $corner } төбені атайды, ал торда { $vertices ->
+    [one] бір төбе
+   *[other] { $vertices } төбе
+} бар. Тор бүлінген.
+mesh-normals-mismatched = Торда { $vertices ->
+    [one] бір төбеге
+   *[other] { $vertices } төбеге
+} { $normals ->
+    [one] бір нормаль
+   *[other] { $normals } нормаль
+} берілген. Тор бүлінген.
+mesh-triangle-out-of-range = Тордың беті { $triangle } үшбұрышты атайды, ал торда { $triangles ->
+    [one] бір үшбұрыш
+   *[other] { $triangles } үшбұрыш
+} бар. Тор бүлінген.
+mesh-empty-face = Тордың бір бетінде бірде-бір үшбұрыш жоқ. Тор бүлінген.
+mesh-map-singular = Жылжыту торды жазық етіп жаншиды немесе онда ақырлы емес сан бар. Масштаб пен жылжытуды тексеріңіз.
+
+# A subdivision cage that cannot be taken.
+mesh-cage-too-many-points = Бөлінген қаңқада бағдарлама ұстай алатыннан көп нүкте бар ({ $count }). Оны азырақ рет бөліңіз.
+mesh-cage-point-not-finite = Қаңқаның { $point } нүктесінде ақырлы емес сан бар.
+mesh-cage-too-few-corners = Қаңқаның { $face } бетінде { $corners ->
+    [one] бір бұрыш
+   *[other] { $corners } бұрыш
+} бар, ал бетке кемінде үшеуі керек.
+mesh-cage-corner-out-of-range = Қаңқаның { $face } беті { $corner } нүктені атайды, ал қаңқада { $points ->
+    [one] бір нүкте
+   *[other] { $points } нүкте
+} бар.
+
+# A cylinder found on the triangles of a mesh.
+mesh-cylinder-triangle-out-of-range = Бет { $triangle } үшбұрышты атайды, ал торда { $triangles ->
+    [one] бір үшбұрыш
+   *[other] { $triangles } үшбұрыш
+} бар.
+mesh-cylinder-too-few-triangles = Цилиндрде { $found ->
+    [one] тек бір үшбұрыш
+   *[other] тек { $found } үшбұрыш
+} жатыр, ал кемінде үшеуі керек. Үлкенірек дөңгелек аймақты таңдаңыз.
+mesh-cylinder-on-the-axis = Үшбұрыштар осьтің өзінде жатыр немесе жиектің радиусы жоқ. Тордың дөңгелек аймағын таңдаңыз.
+mesh-cylinder-no-length = Үшбұрыштар жиектің екі жағында бірдей жатыр, сондықтан ось бойындағы бағытты анықтау мүмкін емес. Жиектің бір жағындағы аймақты таңдаңыз.
+
+# An outline with holes filled with triangles; the outline or a hole is named first.
+mesh-ring-outer = Сыртқы контур
+mesh-ring-hole = { $number }-тесік
+mesh-triangulate-too-few-points = { $ring }: { $points ->
+    [one] бір бөлек нүкте
+   *[other] { $points } бөлек нүкте
+}, ал кемінде үшеуі керек.
+mesh-triangulate-not-finite = { $ring }: нүктеде ақырлы емес сан бар.
+mesh-triangulate-no-area = { $ring }: нүктелер бір түзуде жатыр және аудан қамтымайды.
+mesh-triangulate-hole-outside = { $number }-тесік сыртқы контурдың ішінде жатпайды.
+mesh-triangulate-hole-not-bridged = { $number }-тесік сыртқы контурды немесе басқа тесікті қиып өтеді.
+mesh-triangulate-crossing = Сыртқы контур не тесік өзін немесе басқасын қиып өтеді.
+
+## qymcad-meshfit - recognising the surfaces of a mesh
+
+meshfit-stopped = Тормен жұмыс тоқтатылды.
+meshfit-nothing-left = Тануға бет қалмады: { $dropped ->
+    [one] тордың жалғыз үшбұрышының ауданы жоқ.
+   *[other] тордың барлық { $dropped } үшбұрышының ауданы жоқ немесе олар бірін-бірі қайталайды.
+}
+
+## qymcad-kernel-port - what the geometry kernel answers
+
+# A fillet or chamfer refusal: every edge picked is a smooth joint of an earlier fillet.
+kernel-all-edges-smooth = Таңдалған барлық қырлар ертеректегі дөңгелектеулердің тегіс түйістері: дөңгелектейтін не фаска алатын ештеңе жоқ. Өткір қырларды таңдаңыз.
+# A revolve refusal: the axis does not lie in the plane of the profile.
+kernel-axis-across-profile-plane = Айналу осі профиль жазықтығында жатпайды. Эскиз жазықтығындағы осьті таңдаңыз.
+# A fillet or chamfer refusal; $scope is kernel-scope-every-edge or kernel-scope-these-edges.
+kernel-blend-not-built = Бұл өлшемде { $scope } дөңгелектеу не фаска алу мүмкін емес. Өлшемді кішірейтіңіз не азырақ қыр таңдаңыз.
+# A fillet or chamfer fault: the result stands past the body it was made from.
+kernel-blend-past-body = Дөңгелектеуден кейінгі дене бастапқы денеден { $beyond } шығып кетті, мұндай нәтиже жарамсыз. Басқа өлшемді байқап көріңіз не бір мезгілде азырақ қырды дөңгелектеңіз.
+# A fillet or chamfer fault: an edge lies on the seam of a round face.
+kernel-blend-seam-stuck = Қыр дөңгелек беттің тігісінде жатыр, онда дөңгелектеу не фаска құрылмайды. Қырларды кішірек топпен таңдаңыз не өлшемді өзгертіңіз.
+# A fillet or chamfer fault: the result has an impossible volume, in mm^3.
+kernel-blend-volume-wrong = Дөңгелектеуден кейінгі дененің көлемі мүмкін емес болып шықты ({ $before } -> { $after } мм³). Басқа өлшемді байқап көріңіз не бір мезгілде азырақ қырды дөңгелектеңіз.
+# A fillet or chamfer refusal: the body has no edges at all.
+kernel-body-has-no-edges = Денеде дөңгелектеуге не фаска алуға қыр жоқ.
+# An operation fault: a body it reads is not built; $input is one of kernel-input-*.
+kernel-body-not-held = Бұл операцияға керек дене құрылмаған: { $input }. Оны құратын операцияны түзетіңіз.
+# An operation fault: the result is not a sound solid.
+kernel-broken-solid = Нәтиже бүтін дене емес, оны түзету мүмкін болмады. Басқа өлшемді байқап көріңіз не операцияны көршілес дөңгелектеулер мен фаскалардан бұрын қойыңыз.
+# A chamfer refusal: a chamfer with two legs was asked of every edge.
+kernel-chamfer-needs-edges = Катеттері әртүрлі фаскаға таңдалған қырлар керек: барлық қырларда бірден әр катет қай беттен өлшенетіні анықталмаған. Қырларды таңдаңыз.
+# A chamfer refusal: the leg is larger than a face beside the edge.
+kernel-chamfer-too-big = { $leg } фаска катеті қыр жанындағы беттен үлкен. Катетті кішірейтіңіз.
+# A draft refusal: one face cannot be tilted from this neutral plane.
+kernel-draft-face-cannot-tilt = Беттердің бірін бұл бейтарап жазықтықтан { $angle }° еңкейту мүмкін емес. Кішірек бұрыш не басқа бейтарап бет алыңыз.
+# A draft refusal: the faces cannot be tilted at this angle.
+kernel-draft-failed = Беттер { $angle }° еңкеймейді. Әдетте жұқа қабырға кедергі келтіреді: еңісті қабықтан бұрын қолданыңыз не кішірек бұрыш алыңыз.
+# A refusal: none of the edges picked is on the body; $held is how many named edges the body has.
+kernel-edges-not-found = { $asked ->
+        [one] Таңдалған қыр денеде енді жоқ
+       *[other] Таңдалған { $asked } қырдың бірде-біреуі денеде енді жоқ
+    }: тізбектегі жоғарырақ операция денені өзгертті. { $held ->
+        [0] Сол операцияны түзетіп, қырларды қайта таңдаңыз.
+       *[other] Қырларды қайта таңдаңыз.
+    }
+# An operation refusal: it produced nothing.
+kernel-empty-result = Операция ештеңе құрмады. Оның мәндерін және ол қолданылатын денелерді тексеріңіз.
+# An extrude refusal: the face it should reach up to is behind its start.
+kernel-face-not-ahead = Созу жетуге тиіс бет профильдің алдында жатпайды. Созу бағытындағы бетті таңдаңыз не бағытты аударыңыз.
+# A refusal: none of the faces picked is on the body; $held is how many named faces the body has.
+kernel-faces-not-found = { $asked ->
+        [one] Таңдалған бет денеде енді жоқ
+       *[other] Таңдалған { $asked } беттің бірде-біреуі денеде енді жоқ
+    }: тізбектегі жоғарырақ операция денені өзгертті. { $held ->
+        [0] Сол операцияны түзетіп, беттерді қайта таңдаңыз.
+       *[other] Беттерді қайта таңдаңыз.
+    }
+# An operation fault inside the geometry library.
+kernel-fault = Геометрия ішкі ақауға байланысты құрылмады. Жобаны сақтап, ақау туралы хабарлаңыз.
+# A refusal of every door: the geometry kernel did not start on this machine.
+# An import refusal: the file is not there.
+kernel-file-missing = Файл табылмады: { $path }. Оның әлі сол қалтада екенін тексеріңіз.
+# An import refusal; $format is kernel-format-step or kernel-format-iges.
+kernel-file-not-readable = Файл { $format } ретінде оқылмайды. Файлдың бүтін екенін және шынымен осы пішімде екенін тексеріңіз.
+# An import refusal: the file was read and holds no shape.
+kernel-file-nothing-inside = { $format } файлында импорттайтын геометрия жоқ.
+# A fillet refusal: each edge takes the radius alone, not together.
+kernel-fillet-edges-one-by-one = { $radius } дөңгелектеу бұл қырларда тек бір-бірден алынады: көрші дөңгелектеулер қиылысады. Радиусты кішірейтіңіз не қырларды бөлек операциялармен дөңгелектеңіз.
+# A fillet refusal; $takes is kernel-fillet-takes-up-to or kernel-fillet-takes-nothing, $smooth the smooth joints passed over.
+kernel-fillet-radius-too-big = { $edges ->
+        [one] { $radius } дөңгелектеу бір қырда алынбайды
+       *[other] { $radius } дөңгелектеу { $edges } қырда алынбайды
+    }: { $takes }.{ $smooth ->
+        [0] { "" }
+        [one] { " " }Ертеректегі дөңгелектеудің бір тегіс түйісі өткізілді.
+       *[other] { " " }Ертеректегі дөңгелектеулердің { $smooth } тегіс түйісі өткізілді.
+    }
+# Part of kernel-fillet-radius-too-big: the edges take no radius at all.
+kernel-fillet-takes-nothing = олар ешқандай радиус алмайды: ұштары ертеректегі дөңгелектеудің тегіс түйісіне тіреледі. Бұл қырларды таңдаудан алып тастаңыз не алдымен көршілерін дөңгелектеңіз
+# Part of kernel-fillet-radius-too-big: the largest radius the edges take.
+kernel-fillet-takes-up-to = олар алатын ең үлкен радиус { $radius }. Радиусты кішірейтіңіз
+# The name of a file format, in kernel-file-* and kernel-write-failed.
+kernel-format-iges = IGES
+# The name of a file format, in kernel-file-* and kernel-write-failed.
+kernel-format-step = STEP
+# A helical feature refusal; $stage is one of kernel-helix-stage-*.
+kernel-helix-not-built = Бұрандалы элемент құрылмады: { $stage }. Қадамды, тереңдікті не профильді өзгертіңіз.
+# A helical feature refusal: the profile reaches past the axis.
+kernel-helix-profile-past-axis = Профиль осьтен асып кетеді: ол кесілетін радиустан тереңірек. Тереңдікті радиустан кіші етіңіз.
+# Part of kernel-helix-not-built: the step that did not come out.
+kernel-helix-stage-cap = шеткі бет тұйықталмады
+# Part of kernel-helix-not-built: the step that did not come out.
+kernel-helix-stage-face = көрші екі бағыттаушы бет құрамады
+# Part of kernel-helix-not-built: the step that did not come out.
+kernel-helix-stage-pipe = профильді бұранда сызығы бойымен жүргізу мүмкін болмады
+# Part of kernel-helix-not-built: the step that did not come out.
+kernel-helix-stage-profile = профиль бұранда сызығының басында тұйық контур болып қалмады
+# Part of kernel-helix-not-built: the step that did not come out.
+kernel-helix-stage-rail = бұрандалы бет-қабаттың бағыттаушысы құрылмады
+# Part of kernel-helix-not-built: the step that did not come out.
+kernel-helix-stage-sew = беттер тұйық денеге тігілмеді
+# A helical feature refusal: the helix is too short to build.
+kernel-helix-too-short = Бұранда сызығы құруға тым қысқа. Ұзындықты арттырыңыз.
+# Part of kernel-body-not-held: which body is missing.
+kernel-input-asked = сұрақ қойылған дене
+# Part of kernel-body-not-held: which body is missing.
+kernel-input-join = пластина қосылатын дене
+# Part of kernel-body-not-held: which body is missing.
+kernel-input-path-body = траектория қырлары бар дене
+# Part of kernel-body-not-held: which body is missing.
+kernel-input-sheet = тігілетін парақ
+# Part of kernel-body-not-held: which body is missing.
+kernel-input-source = операция қолданылатын дене
+# Part of kernel-body-not-held: which body is missing.
+kernel-input-surface = беттерді ауыстыратын бет-қабат
+# Part of kernel-body-not-held: which body is missing.
+kernel-input-tool = құрал-дене
+# A loft refusal: fewer than two sections are given.
+kernel-loft-needs-two-sections = { $given ->
+    [0] Лофтқа кемінде екі қима керек, ал бірде-біреуі таңдалмаған. Қима эскиздерін ретімен таңдаңыз.
+    [1] Лофтқа кемінде екі қима керек, ал тек біреуі таңдалған. Тағы бір қима эскизін таңдаңыз.
+   *[other] Лофтқа кемінде екі қима керек, ал { $given } қима таңдалған. Қима эскиздерін қайта таңдаңыз.
+}
+# A loft refusal: no surface runs through the sections.
+kernel-loft-not-built = Бұл қималар арқылы бет-қабат жүргізу мүмкін болмады. Қималардың тұйық екенін, ретімен тұрғанын және бір-біріне қатысты бұралмағанын тексеріңіз.
+# A mesh recognition refusal; $stage is one of kernel-recognise-stage-*.
+kernel-mesh-not-recognised = Торды дәл беттерге тану мүмкін болмады: { $stage }. Оны сол күйінде, жазық беттерден тұратын дене ретінде импорттаңыз.
+# A mesh refusal: the triangles do not sew into a closed body.
+kernel-mesh-not-sewn = Торды тұйық денеге тігу мүмкін болмады: көбіне онда тесіктер не байланыспаған үшбұрыштар болады. Торды түзетіңіз не оны тор ретінде импорттаңыз.
+# A mirror refusal: a hollow body mirrored about its own face and kept with its image.
+kernel-mirror-of-hollow-body = Өз бетіне қатысты айналанып, бейнесімен бірге қалдырылған қуыс дене ішінде артық қабырғалар қалдырады. Денені қабықтан бұрын айналаңыз не басқа жазықтықты таңдаңыз.
+# Part of kernel-nothing-named: what was to be selected.
+kernel-named-boundary-edges = шекара қырлары
+# Part of kernel-nothing-named: what was to be selected.
+kernel-named-copies = көшірмелердің орындары
+# Part of kernel-nothing-named: what was to be selected.
+kernel-named-edges = қырлар
+# Part of kernel-nothing-named: what was to be selected.
+kernel-named-faces = беттер
+# Part of kernel-nothing-named: what was to be selected.
+kernel-named-path-edges = траектория қырлары
+# Part of kernel-nothing-named: what was to be selected.
+kernel-named-sheets = тігілетін парақтар
+# Part of kernel-nothing-named: what was to be selected.
+kernel-named-sites = тесіктердің орындары
+# An operation refusal: it needs a solid and the body is a surface.
+kernel-needs-solid = Бұл операция тұтас денемен жұмыс істейді, ал мұнда бет-қабат. Алдымен бет-қабатқа қалыңдық беріңіз.
+# An operation refusal: it works on a body and there is none.
+kernel-needs-source-body = Операция денеге қолданылады, ал дене әлі жоқ. Алдымен дене жасаңыз.
+# A profile operation refusal: there is no profile.
+kernel-no-profile = Құратын профиль жоқ. Эскиздің тұйық контурын таңдаңыз.
+# An operation refusal: a size is zero or below; $size is one of kernel-size-*.
+kernel-not-above-zero = Мән нөлден үлкен болуы керек: { $size }.
+# A display fault: the body could not be turned into triangles for the view.
+kernel-not-tessellated = Денені көрсетуге дайындау мүмкін болмады. Жобаны сақтап, ақау туралы хабарлаңыз.
+# A warning on a built fillet or chamfer: some edges were left out.
+kernel-note-edges-dropped = { $dropped ->
+    [one] { $asked } қырдың біреуі алынбады және өткір қалды, қалғаны жасалды. Басқа қырларды не басқа өлшемді таңдау үшін операцияны екі рет шертіңіз.
+   *[other] { $asked } қырдың { $dropped } қыры алынбады және өткір қалды, қалғаны жасалды. Басқа қырларды не басқа өлшемді таңдау үшін операцияны екі рет шертіңіз.
+}
+# A warning on an imported body; $why is the refusal that kept it from being cleaned.
+kernel-note-kept-as-it-came = Импортталған денені ретке келтіру мүмкін болмады, ол файлдан келген күйінде қалды. { $why }
+# A warning on a built body: it was built a hair short of the size asked; $by is the share.
+kernel-note-stepped-back = Өлшем дәл құрылмайды, сондықтан дене сәл кішірек құрылды ({ $parts } бөліктің бір бөлігіне). Нәтижені тексеріңіз.
+# An operation refusal: it was to add material and added none; volumes in mm^3.
+kernel-nothing-added = Операция материал қоспады ({ $before } -> { $after } мм³). Операция мәндерін және оның денеге қатысты орнын тексеріңіз.
+# An intersection refusal: the bodies share no volume.
+kernel-nothing-in-common = Денелердің ортақ көлемі жоқ: олар бөлек тұр не тек жанасады. Басқа денені не операцияның басқа түрін таңдаңыз.
+# A pattern of features refusal: what a feature changed of its body is not found.
+kernel-feature-change-not-found = Элементтің бұл денеде нені өзгерткені табылмады, сондықтан оны қайталау мүмкін емес. Бүкіл дененің массивін жасаңыз.
+# An operation refusal: nothing was selected for it; $what is one of kernel-named-*.
+kernel-nothing-named = Операция үшін ештеңе таңдалмаған: { $what }. Оларды таңдап, қайта қолданыңыз.
+# An operation refusal: it was to remove material and removed none; volumes in mm^3.
+kernel-nothing-removed = Операция материал алмады ({ $before } -> { $after } мм³): құрал денеге кірмейді. Құралдың қайда тұрғанын және қаншалықты тереңге баратынын тексеріңіз.
+# An export refusal: the tree to write is empty.
+kernel-nothing-to-write = Жазатын ештеңе жоқ: экспортта бірде-бір дене жоқ. Экспортталатын денелерді таңдап, қайталаңыз.
+# A face offset refusal: a round face moved to or past its axis.
+kernel-offset-past-radius = Өз осіне қарай радиусқа ({ $radius }) не одан көп ығыстырылған дөңгелек бет осьте түйісіп, теріс айналады. { $radius }-ден кіші қашықтық беріңіз не басқа жаққа ығыстырыңыз.
+# The name of the operation a refusal was given for.
+kernel-op-ask = Модельді өлшеу
+# The name of the operation a refusal was given for.
+kernel-op-boolean = Денелерге буль операциясы
+# The name of the operation a refusal was given for.
+kernel-op-chamfer = Фаска алу
+# The name of the operation a refusal was given for.
+kernel-op-copy-faces = Беттерді көшіру
+# The name of the operation a refusal was given for.
+kernel-op-draft = Беттерді еңкейту
+# The name of the operation a refusal was given for.
+kernel-op-fillet = Қырларды дөңгелектеу
+# The name of the operation a refusal was given for.
+kernel-op-from-mesh = Тордан дене жасау
+# The name of the operation a refusal was given for.
+kernel-op-helical = Бұрандалы элемент құру
+# The name of the operation a refusal was given for.
+kernel-op-hole = Тесік бұрғылау
+# The name of the operation a refusal was given for.
+kernel-op-land-import = Импортталған денені орналастыру
+# The name of the operation a refusal was given for.
+kernel-op-load-bodies = Геометрияны жүктеу
+# The name of the operation a refusal was given for.
+kernel-op-loft = Лофт құру
+# The name of the operation a refusal was given for.
+kernel-op-mirror = Денені айналау
+# The name of the operation a refusal was given for.
+kernel-op-move = Денені жылжыту
+# The name of the operation a refusal was given for.
+kernel-op-offset-faces = Беттерді ығыстыру
+# The name of the operation a refusal was given for.
+kernel-op-patch = Жамау құру
+# The name of the operation a refusal was given for.
+kernel-op-pattern = Массив құру
+# The name of the operation a refusal was given for.
+kernel-op-feature-pattern = Элементтер массивін құру
+# The name of the operation a refusal was given for.
+kernel-op-primitive = Примитив құру
+# The name of the operation a refusal was given for.
+kernel-op-prism = Созу
+# The name of the operation a refusal was given for.
+kernel-op-push-face = Бетті жылжыту
+# The name of the operation a refusal was given for.
+kernel-op-recognise = Торды тану
+# The name of the operation a refusal was given for.
+kernel-op-remove-faces = Беттерді алып тастау
+# The name of the operation a refusal was given for.
+kernel-op-replace-faces = Беттерді ауыстыру
+# The name of the operation a refusal was given for.
+kernel-op-revolve = Айналдыру
+# The name of the operation a refusal was given for.
+kernel-op-save-bodies = Геометрияны сақтау
+# The name of the operation a refusal was given for.
+kernel-op-shell = Қабық жасау
+# The name of the operation a refusal was given for.
+kernel-op-split-body = Денені бөлу
+# The name of the operation a refusal was given for.
+kernel-op-split-faces = Беттерді бөлу
+# The name of the operation a refusal was given for.
+kernel-op-stitch = Парақтарды тігу
+# The name of the operation a refusal was given for.
+kernel-op-sweep = Траектория бойымен созу
+# The name of the operation a refusal was given for.
+kernel-op-take-solid = Бірнеше денеден бірін алу
+# The name of the operation a refusal was given for.
+kernel-op-tessellate = Көрсетуге дайындау
+# The name of the operation a refusal was given for.
+kernel-op-thicken = Қалыңдату
+# The name of the operation a refusal was given for.
+kernel-op-trim = Қию
+# A patch refusal: too few boundary edges are on the body to close the boundary.
+kernel-patch-boundary-open = { $found ->
+    [0] Шекараның { $asked } қырының бірде-біреуі денеде жатпайды, ал тұйық емес шекара жамауды шектемейді. Тұйық шекараның қырларын қайта таңдаңыз.
+    [one] Шекараның { $asked } қырының тек біреуі денеде жатыр, ал тұйық емес шекара жамауды шектемейді. Тұйық шекараның қырларын қайта таңдаңыз.
+   *[other] Шекараның { $asked } қырының тек { $found } қыры денеде жатыр, ал тұйық емес шекара жамауды шектемейді. Тұйық шекараның қырларын қайта таңдаңыз.
+}
+# A patch refusal: no face spans these edges.
+kernel-patch-not-built = Бұл қырларға бет-қабат тартылмайды. Бір тұйық шекара құрайтын қырларды таңдаңыз.
+# A sweep refusal; $fault is one of kernel-path-not-joined, kernel-path-no-start-direction, kernel-path-too-short.
+kernel-path-broken = Созу траекториясы жарамсыз: { $fault }. Траекторияны қайта көрсетіңіз.
+# A sweep refusal: the edges of the path do not join into one chain.
+kernel-path-edges-apart = Траектория қырлары ұшы-ұшымен бір тізбекке қосылмайды. Бірінен соң бірі жалғасатын қырларды таңдаңыз.
+# A sweep refusal: edges of the path are no longer on the body.
+kernel-path-edges-lost = { $lost ->
+    [one] Траекторияның бір қыры денеде енді жоқ: дене онсыз қайта құрылды. Траектория қырларын қайта көрсетіңіз.
+   *[other] Траекторияның { $lost } қыры денеде енді жоқ: дене оларсыз қайта құрылды. Траектория қырларын қайта көрсетіңіз.
+}
+# Part of kernel-path-broken: the first piece of the path has zero length.
+kernel-path-no-start-direction = оның бірінші бөлігінің ұзындығы нөл, сондықтан басында бағыты жоқ
+# Part of kernel-path-broken: the curves of the path do not join.
+kernel-path-not-joined = оның қисықтары ұшы-ұшымен бір тізбекке қосылмайды
+# Part of kernel-path-broken: the path is too short.
+kernel-path-too-short = ол тым қысқа
+# A split refusal: the plane crosses no face of the body.
+kernel-plane-crosses-no-face = Жазықтық дененің бірде-бір бетін қиып өтпейді. Жазықтықты денені кесетіндей етіп жылжытыңыз.
+# A thicken refusal: the plate did not join the body.
+kernel-plate-not-joined = Пластина денемен қосылмады. Беттің денеге тиетінін және қалыңдық дұрыс жаққа бағытталғанын тексеріңіз.
+# A revolve refusal: the profile crosses the axis.
+kernel-profile-crosses-axis = Профиль айналу осін қиып өтеді. Профильді осьтен алыстатыңыз не оське жанасатын қиманың жартысын сызыңыз.
+# A profile operation refusal: the profile does not close into a face.
+kernel-profile-not-closed = Профиль бетке тұйықталмайды. Эскиздегі контурды тұйықтаңыз.
+# A push of a face refusal: a curved face moves only between flat neighbours.
+kernel-push-curved-face = Қисық бет тек жазық көршілер арасында жылжиды. Жазық бетті не жазық беттер арасындағы қисық бетті таңдаңыз.
+# A push of a face refusal; $stage is one of kernel-push-stage-*.
+kernel-push-not-built = Бет жылжымады: { $stage }. Кішірек қашықтықты алыңыз.
+# Part of kernel-push-not-built: the step that did not come out.
+kernel-push-stage-offset = қисық беттің ығысуы денеге тұйықталмады
+# Part of kernel-push-not-built: the step that did not come out.
+kernel-push-stage-result = бет жылжығаннан кейін дене бос болып қалды
+# Part of kernel-push-not-built: the step that did not come out.
+kernel-push-stage-tool = беттен оны жылжытатын дене құрылмады
+# A hole refusal: the counterbore or countersink is not wider than the hole.
+kernel-recess-not-wider = { $recess } цекілеу не зенкерлеу { $hole } тесіктен кең емес, сатылы ойық жоқ. Оны тесіктен кеңірек етіңіз.
+# Part of kernel-mesh-not-recognised: the step that did not come out.
+kernel-recognise-stage-faces = табылған контурлар бойынша бірде-бір бет құрылмады
+# Part of kernel-mesh-not-recognised: the step that did not come out.
+kernel-recognise-stage-regions = тор беттерге бөлінбеді
+# Part of kernel-mesh-not-recognised: the step that did not come out.
+kernel-recognise-stage-sew = беттер денеге тігілмеді
+# A removal of faces refusal: the body could not be closed after it.
+kernel-remove-faces-not-closed = Беттерді алып тастағаннан кейін дене жабылмады: көрші беттер түйіскенше созылмайды. Элементті толығымен (тесікті түбімен, шығыңқыны үстімен) не азырақ бетті алып тастаңыз.
+# A removal of faces refusal: the body has as many faces as before.
+kernel-removed-no-face = Бірде-бір бет алынбады: дене бұрынғы бет санымен қайтты. Беттерді қайта таңдаңыз.
+# Part of kernel-blend-not-built: which edges.
+kernel-scope-every-edge = дененің барлық қырларында
+# Part of kernel-blend-not-built: which edges.
+kernel-scope-these-edges = таңдалған қырларда
+# A loft refusal: one section does not close; $section counts from 1.
+kernel-section-not-closed = Барлығы { $of } қиманың ішінде { $section } нөмірлісі тұйық контурға айналмайды. Оның эскизіндегі контурды тұйықтаңыз.
+# A fault: the saved geometry of a body cannot be read.
+kernel-shape-bytes-unreadable = Дененің сақталған геометриясы оқылмайды. Модельді қайта құрыңыз; қайталанса, жобаны сақтап, ақау туралы хабарлаңыз.
+# A shell refusal; $stage is one of kernel-shell-stage-*.
+kernel-shell-not-built = Қабық құрылмады: { $stage }. Басқа қабырға қалыңдығын байқап көріңіз не дене қарапайымырақ кезде қабықты тізбекте ертерек жасаңыз.
+# A shell refusal: the body is made of several closed shells.
+kernel-shell-of-multi-shell-body = { $shells ->
+    [one] { $shells } қабықтан тұратын денеге тұтастай қабық жасалмайды. Қабықты ертерек, массивтен, айнадан не екінші қабықтан бұрын жасаңыз.
+   *[other] { $shells } қабықтан тұратын денеге тұтастай қабық жасалмайды: ол қазірдің өзінде қуыс не көшірмелерден жиналған. Қабықты ертерек, массивтен, айнадан не екінші қабықтан бұрын жасаңыз.
+}
+# Part of kernel-shell-not-built: the step that did not come out.
+kernel-shell-stage-halves = ортадағы қабырғаның екі жартысы қосылмады
+# Part of kernel-shell-not-built: the step that did not come out.
+kernel-shell-stage-offset = беттер қабырғаға ығыспайды
+# Part of kernel-shell-not-built: the step that did not come out.
+kernel-shell-stage-opening = ашылатын бетті қабырға арқылы кесу мүмкін болмады
+# Part of kernel-shell-not-built: the step that did not come out.
+kernel-shell-stage-wall = қабырғаны денеден ойып алу мүмкін болмады
+# A shell refusal: the wall is at least as thick as the smallest rounding of the body.
+kernel-shell-thickness-over-round = { $thickness } қабырға дененің ең кіші дөңгелектеуінен ({ $round }) жұқа емес: ығысу оны толық жейді, қабық құрылмайды. { $round }-ден жұқа қабырғаны алыңыз не дөңгелектеуді үлкейтіңіз.
+# Part of kernel-not-above-zero: which size.
+kernel-size-angle = бұрыш
+# Part of kernel-not-above-zero: which size.
+kernel-size-depth = тереңдік
+# Part of kernel-not-above-zero: which size.
+kernel-size-diameter = диаметр
+# Part of kernel-not-above-zero: which size.
+kernel-size-distance = қашықтық
+# Part of kernel-not-above-zero: which size.
+kernel-size-height = биіктік
+# Part of kernel-not-above-zero: which size.
+kernel-size-lead = бұранда сызығының жүрісі
+# Part of kernel-not-above-zero: which size.
+kernel-size-leg = фаска катеті
+# Part of kernel-not-above-zero: which size.
+kernel-size-length = ұзындық
+# Part of kernel-not-above-zero: which size.
+kernel-size-radius = радиус
+# Part of kernel-not-above-zero: which size.
+kernel-size-starts = кіріс саны
+# Part of kernel-not-above-zero: which size.
+kernel-size-surface-radius = бұранда сызығы жүретін беттің радиусы
+# Part of kernel-not-above-zero: which size.
+kernel-size-thickness = қалыңдық
+# A refusal: the body has no solid at the place asked; $solid counts from 1.
+kernel-solid-missing = { $solids ->
+    [one] Денеде { $solid } нөмірлі бөлік жоқ: онда тек бір бөлік бар. Бар бөлікті таңдаңыз.
+   *[other] Денеде { $solid } нөмірлі бөлік жоқ: онда { $solids } бөлік бар. Бар бөлікті таңдаңыз.
+}
+# A fault: an operation that makes a body from nothing was given a body.
+kernel-source-unused = Операцияға ол пайдаланбайтын дене берілді. Жобаны сақтап, ақау туралы хабарлаңыз.
+# A split refusal: the body fell into another number of pieces than asked.
+kernel-split-piece-count = { $got ->
+    [one] Дене { $asked } бөліктің орнына бір бөлік болып қалады. Жазықтықты жылжытыңыз не бөлік санын қайта беріңіз.
+   *[other] Дене { $asked } бөліктің орнына { $got } бөлікке бөлінеді. Жазықтықты жылжытыңыз не бөлік санын қайта беріңіз.
+}
+# A stitch refusal: the sheets do not touch.
+kernel-stitch-nothing-joined = Ештеңе тігілмеді: таңдалған парақтардың ортақ қырлары жоқ, олар жанаспайды. Қырма-қыр түйісетін парақтарды таңдаңыз.
+# Said when the person stopped the work.
+kernel-stopped = Операция тоқтатылды.
+# A replacement of faces refusal: the sheet does not close the opening.
+kernel-surface-does-not-close = { $free ->
+    [one] Бет-қабат ойықты жаппайды: бір қыр жұпсыз қалды. Жамауды ауыстырылатын беттерді шектейтін сол қырлар бойынша құрыңыз.
+   *[other] Бет-қабат ойықты жаппайды: { $free } қыр жұпсыз қалды. Жамауды ауыстырылатын беттерді шектейтін сол қырлар бойынша құрыңыз.
+}
+# A sweep refusal: the profile could not be carried along the path.
+kernel-sweep-not-built = Профильді траектория бойымен жүргізу мүмкін болмады. Профильдің траекторияның басында, оған көлденең тұрғанын тексеріңіз.
+# A sweep refusal: the profile stopped being a face when carried to the start of the path.
+kernel-sweep-profile-lost = Траекторияның басына көшірілгенде профиль бет болудан қалды. Профильді траекторияның басына қойыңыз.
+# A thicken refusal: the face cannot be made a plate of this thickness.
+kernel-thicken-not-built = Беттен бұл қалыңдықтағы пластина шықпайды. Кішірек қалыңдықты алыңыз.
+# A helical feature refusal: more starts than can be built.
+kernel-too-many-starts = { $starts ->
+    [one] Бір кіріс берілді, ал ең көбі { $limit } құрылады. Кіріс санын азайтыңыз.
+   *[other] { $starts } кіріс берілді, ал ең көбі { $limit } құрылады. Кіріс санын азайтыңыз.
+}
+# A primitive refusal: the tube of a torus is not thinner than its ring.
+kernel-torus-through-itself = Түтік сақинадан жұқа емес, сондықтан тор өзін-өзі қиып өтеді. Түтік радиусын сақина радиусынан кіші етіңіз.
+# A trim refusal: the tool does not divide the body.
+kernel-trim-divides-nothing = Құрал денені бөлмейді: кесіп тастайтын ештеңе жоқ. Құралды денені кесіп өтетіндей етіп жылжытыңыз.
+# A trim refusal: no piece lies on the side to keep.
+kernel-trim-keeps-nothing = Сақталатын жақта бірде-бір бөлік жоқ. Сақталатын жақты ауыстырыңыз.
+# A fault: the profile came in a layout of another version.
+kernel-wire-version = Профиль бұл бағдарлама оқымайтын { $got } нұсқадағы жазбамен келді. Жобаны сақтап, ақау туралы хабарлаңыз.
+# An export fault: a body to write is not built.
+kernel-write-body-not-held = Экспортталатын дене құрылмаған. Модельді қайта құрып, экспортты қайталаңыз.
+# An export fault: the file could not be written.
+kernel-write-failed = { $format } файлын жазу мүмкін болмады. Қалтаға жазуға болатынын және дискіде бос орын бар екенін тексеріңіз.
