@@ -1,0 +1,85 @@
+//! The door tools ask without holding the session ([`OpDoor`]): the check of a request against the head it is laid on,
+//! with the real derived facts and the trials of the desk, and its preview.
+//!
+//! The check is the request's own [`qymcad_ops::Operation::refusal`] with the context, the facts and the trials the
+//! edit door hands the same request, so a field turns red for exactly what Enter would refuse. A preview of a node is
+//! the kernel's trial of it, waiting for the person to stop typing and kept per request
+//! ([`crate::probe::DEBOUNCE`]); a gesture shows its pending revision; anything else draws its inputs only.
+
+use std::sync::Arc;
+
+use qymcad_doc::Refusal;
+use qymcad_ops::{CheckCtx, FeatureOp, OpDoor, OpRequest, Operation, Preview, StepDoes, TrialAnswer};
+
+use crate::facts::Facts;
+use crate::probe::{Asking, Probe, TrialAsk};
+use crate::session::Session;
+
+/// Whether the preview of a request is a kernel trial: the requests that make or change a node building a body.
+fn tried_by_kernel(request: &OpRequest) -> bool {
+    match request {
+        OpRequest::Feature(FeatureOp::Create(_) | FeatureOp::Change(_)) => true,
+        OpRequest::Feature(
+            FeatureOp::NewDatum(_)
+            | FeatureOp::ChangeDatum(_)
+            | FeatureOp::MoveBody(_)
+            | FeatureOp::PieceToPart(_)
+            | FeatureOp::DeleteBody(_)
+            | FeatureOp::AcceptFoundByPlace(_)
+            | FeatureOp::SetBodyLook(_),
+        )
+        | OpRequest::Doc(_)
+        | OpRequest::Value(_)
+        | OpRequest::Sketch(_)
+        | OpRequest::Timeline(_)
+        | OpRequest::Assembly(_)
+        | OpRequest::Land(_)
+        | OpRequest::Paste(_) => false,
+        OpRequest::Named(named) => tried_by_kernel(&named.request),
+        OpRequest::Batch(batch) => batch.steps.iter().any(|step| match &step.does {
+            StepDoes::Request(request) => tried_by_kernel(request),
+            StepDoes::MadeValue(_) | StepDoes::OnMade(_) => false,
+        }),
+    }
+}
+
+impl OpDoor for Session {
+    /// The check of a request against the head, the revision it is laid on: an Apply and every step of a gesture lay
+    /// it over the head, never over the pending revision of a gesture, which holds the draft itself (a size tried while
+    /// typed, checked against the revision holding it, was refused as held already).
+    fn check(&self, request: &OpRequest) -> Option<Refusal> {
+        let host = &self.host;
+        let state = host.history.head();
+        let facts = Facts::new(Arc::clone(&host.derived), state.clone());
+        let probe = Probe {
+            desk: &host.trials,
+            at: host.stamp(),
+            now: self.clock,
+            asking: Asking::Remember,
+            threads: &self.threads,
+        };
+        request.refusal(&CheckCtx { view: state.view(), context: &host.context, facts: &facts, probe: &probe })
+    }
+
+    fn preview(&self, request: &OpRequest) -> Preview {
+        if let Some(refusal) = self.check(request) {
+            return Preview::Refused(refusal);
+        }
+        let host = &self.host;
+        if host.history.gesture().is_some() {
+            return Preview::Shown;
+        }
+        if !tried_by_kernel(request) {
+            return Preview::Nothing;
+        }
+        let ask = TrialAsk::of_request(request);
+        match host.trials.look(&ask, host.stamp(), self.clock, Asking::Remember) {
+            None => Preview::Pending,
+            Some(done) => match done.answer {
+                TrialAnswer::Fits => done.outcome.map_or(Preview::Nothing, Preview::Body),
+                TrialAnswer::Refused(refusal) => Preview::Refused(refusal),
+                TrialAnswer::Busy | TrialAnswer::NotReady => Preview::Pending,
+            },
+        }
+    }
+}

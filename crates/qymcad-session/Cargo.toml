@@ -1,0 +1,48 @@
+[package]
+name = "qymcad-session"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE OWNER OF AN OPEN DOCUMENT. The edit door every change of the document goes through (one run = one named undo
+# step), undo and redo, gestures, the sketch scope, the active context, the selection and the view of the document, the
+# rebuild that follows the head, the kernel session behind its lock, the trials tools preview with, the files service
+# (new, open, save, autosave, recovery) and the notice board. A New or an Open replaces the whole per-document host, so
+# nothing of the previous document survives. No interface, no words: what it says is a phrase on the board.
+[dependencies]
+qymcad-value.workspace = true
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-curve2.workspace = true
+qymcad-mesh.workspace = true
+qymcad-solver.workspace = true
+qymcad-threads.workspace = true
+qymcad-kernel-port.workspace = true
+qymcad-meshfit.workspace = true
+qymcad-doc.workspace = true
+qymcad-ops.workspace = true
+qymcad-jobs.workspace = true
+qymcad-rebuild.workspace = true
+qymcad-io.workspace = true
+qymcad-compat.workspace = true
+qymcad-home.workspace = true
+qymcad-settings.workspace = true
+qymcad-library.workspace = true
+qymcad-diag.workspace = true
+qymcad-select.workspace = true
+qymcad-scene.workspace = true
+qymcad-view.workspace = true
+qymcad-notice.workspace = true
+serde.workspace = true
+ron.workspace = true
+
+[dev-dependencies]
+qymcad-occt.workspace = true
+qymcad-words.workspace = true
+zip.workspace = true
+proptest.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

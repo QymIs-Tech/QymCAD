@@ -1,0 +1,150 @@
+//! The context a session works in: the scope of the sketch open, the face sheet of a sketch on a face, the way into
+//! and out of a component, and what stays selected as the context changes.
+
+use super::{
+    AnyId, Committed, ContextChange, ContextPath, Id, ItemRef, KeepReason, NavRefused, Navigated, NoRows, OpName,
+    Phrase, Picked, SelectionChange, SelectionOp, Session, SketchEntered, SketchRec, SketchScopeChange, SketchScoped,
+    context_kept, key,
+};
+
+impl Session {
+    /// Enters or leaves the sketch scope.
+    pub fn sketch_scope(&mut self, change: SketchScopeChange) -> SketchScoped {
+        self.drop_landing_preview();
+        self.finish_following();
+        match change {
+            SketchScopeChange::Enter(sketch) => match self.host.history.enter_sketch(sketch) {
+                SketchEntered::Entered => {
+                    self.select_within_sketch(sketch);
+                    self.face_sheet(sketch);
+                    SketchScoped::Entered
+                }
+                SketchEntered::AlreadyIn { sketch } => SketchScoped::AlreadyIn { sketch },
+            },
+            SketchScopeChange::Leave => {
+                let folded = OpName::new(Phrase::new(key!("session-sketch-edited")));
+                self.host.gesture = None;
+                self.host.sheet_wanted = None;
+                let _back = self.host.view.leave(KeepReason::Sketch);
+                match self.host.history.leave_sketch(folded) {
+                    Committed::Step { name, state: _ } => {
+                        self.stood_laid();
+                        self.host.lay_for = Some(self.host.history.head().rev);
+                        self.host.rebuilder.follow(self.host.history.shown());
+                        SketchScoped::Folded { name }
+                    }
+                    Committed::Unchanged => SketchScoped::LeftUnchanged,
+                }
+            }
+        }
+    }
+
+    /// A sketch opened is worked on its own sheet, flat, as the released program drew it: the 3D view is put aside
+    /// and comes back when the sketch is left ([`crate::loan`]). A sketch whose plane is not derived yet (one just
+    /// made) waits for the rebuild to place it: the view goes flat when that rebuild lands.
+    pub(crate) fn face_sheet(&mut self, sketch: Id<SketchRec>) {
+        let Some(flat) = self.flat_sheet(sketch) else {
+            self.host.sheet_wanted = Some(sketch);
+            return;
+        };
+        self.host.sheet_wanted = None;
+        self.show_sheet(KeepReason::Sketch, flat);
+    }
+
+    /// Moves the active context, the 3D view seated in the frame of the level it comes to. Never a step, never dirty.
+    pub fn navigate(&mut self, change: ContextChange) -> Navigated {
+        let moved = self.step_context(change);
+        if moved == Navigated::Moved {
+            self.select_within_worked_in();
+            crate::levels::seat_level(&mut self.host);
+        }
+        moved
+    }
+
+    /// THE SELECTION KEPT TO WHAT STANDS IN THE COMPONENT WORKED IN after a step: a part, a body, a sketch or a datum of
+    /// another component goes, so the properties show what is worked in and nothing beside it. Reported behaviour: a
+    /// part selected, then another part entered, the properties still showed the first. An item of no component (a
+    /// parameter, a joint) stays.
+    fn select_within_worked_in(&mut self) {
+        let worked = qymcad_ops::component_worked_in(self.host.history.shown().view(), &self.host.context);
+        // the component stepped into goes too: worked in with nothing picked, its own card is shown, not it selected
+        // as a row of the level above. Reported behaviour: a part or a sub-assembly stepped into stood selected.
+        self.keep_selected(|view, item| {
+            item != ItemRef::Record(AnyId::Component(worked))
+                && qymcad_doc::item_owner(view, item)
+                    .map_or(true, |owner| view.components().within(qymcad_doc::Nest { inner: owner, outer: worked }))
+        });
+    }
+
+    /// THE SELECTION KEPT TO THE SKETCH ENTERED: a body, a part, a datum or an item of another sketch goes, so the
+    /// properties show the sketch and nothing of the part around it; an item of no place (a parameter, a joint) stays,
+    /// as on a step into a component. Reported behaviour: in a sketch, the properties
+    /// showed the part or the datum selected before it was entered.
+    fn select_within_sketch(&mut self, sketch: Id<SketchRec>) {
+        self.keep_selected(|view, item| {
+            matches!(item, ItemRef::Record(id) if view.sketch_of(id) == Some(sketch))
+                || matches!(qymcad_doc::item_owner(view, item), Err(qymcad_doc::Unplaced::NoPlace))
+        });
+    }
+
+    /// The selection kept to the items `keep` answers yes for, read on the document shown; unchanged when all stay.
+    fn keep_selected(&mut self, keep: impl Fn(qymcad_doc::DocView<'_>, ItemRef) -> bool) {
+        let state = self.host.history.shown().clone();
+        let view = state.view();
+        let items = self.host.selection.items();
+        let kept: Vec<Picked> = items.iter().copied().filter(|picked| keep(view, picked.item)).collect();
+        if kept.len() != items.len() {
+            self.host.selection.apply(SelectionChange::of(SelectionOp::Replace, kept), &NoRows);
+        }
+    }
+
+    /// The active context moved by `change`, and the views of the levels kept and given back.
+    fn step_context(&mut self, change: ContextChange) -> Navigated {
+        let state = self.host.history.shown().clone();
+        let view = state.view();
+        let context = &mut self.host.context;
+        match change {
+            ContextChange::Enter(component) => {
+                let Some(record) = view.component(component) else {
+                    return Navigated::Stayed(NavRefused::Gone { component });
+                };
+                let active = qymcad_ops::component_worked_in(view, context);
+                if record.parent != Some(active) {
+                    return Navigated::Stayed(NavRefused::NotHere { component });
+                }
+                let mut path = context.components().to_vec();
+                path.push(component);
+                *context = ContextPath::through(path);
+                crate::levels::keep_level(&mut self.host.view);
+                Navigated::Moved
+            }
+            ContextChange::Leave => {
+                let mut path = context.components().to_vec();
+                if path.pop().is_none() {
+                    return Navigated::Stayed(NavRefused::AtRoot);
+                }
+                *context = ContextPath::through(path);
+                crate::levels::leave_level(&mut self.host.view);
+                Navigated::Moved
+            }
+            ContextChange::To(path) => {
+                let kept = context_kept(view, &path);
+                if let Some(component) = path.components().get(kept.components().len()) {
+                    let why = if view.component(*component).is_none() {
+                        NavRefused::Gone { component: *component }
+                    } else {
+                        NavRefused::NotHere { component: *component }
+                    };
+                    return Navigated::Stayed(why);
+                }
+                let from = context.clone();
+                *context = kept;
+                crate::levels::levels_moved(
+                    &mut self.host.view,
+                    &crate::levels::LevelMove { from: &from, to: context },
+                );
+                Navigated::Moved
+            }
+        }
+    }
+}

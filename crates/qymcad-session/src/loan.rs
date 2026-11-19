@@ -1,0 +1,152 @@
+//! THE VIEW A TOOL BORROWS. A tool of the Part (an extrusion picking regions, a revolve picking its axis line, a
+//! recognition picking a mesh) borrows the view of the document: what is shown is put aside once, the tool shows what
+//! it picks on (the sketch's sheet flat, or the view as it stands), and on its finish or its cancel the view put aside
+//! comes back as it was - the camera, its scale and whether it was flat - never framed again. Reported behaviour:
+//! finishing a command refitted the view, so everything set up by hand was lost and the viewport seemed to fly off.
+//!
+//! The view put aside is the first one: a tool that borrows again while it holds the view (a second sheet shown, a pick
+//! of an axis begun) changes what is shown, and giving back still returns the view from before the tool. The sheet
+//! of a sketch, whether shown by the sketch scope or lent to a tool, is laid by one rule here: the plane the rebuild
+//! derived, the rectangle the view had, framed on the sketch's points.
+
+use qymcad_doc::{Id, LaidCurves, SketchRec};
+use qymcad_math::{Box3, Point2, Point3};
+use qymcad_ops::DerivedFacts;
+use qymcad_view::{Applied, CameraChange, KeepReason, SHEET_MARGIN, SHEET_OPEN_SCALE, Sheet, View};
+
+use crate::session::Session;
+
+/// What a tool asks of the view of the document.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ViewLoan {
+    /// The view is borrowed as it stands, to come back as it was when the tool gives it back.
+    Borrow,
+    /// The view is borrowed and the sheet of this sketch shown flat, framed on its points, so its contours and its
+    /// lines can be picked.
+    SheetOf(Id<SketchRec>),
+    /// The 3D view the open sketch put aside is shown in front of its sheet, the sketch staying open: a drawing
+    /// brought in waits for its plane, picked in 3D. Nothing changes where no sheet is shown in front of a 3D view.
+    Space,
+    /// The view put aside when the tool borrowed it comes back.
+    GiveBack,
+}
+
+/// What a loan of the view did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lent {
+    /// The tool holds the view; what it showed before the tool is put aside.
+    Borrowed,
+    /// The view put aside came back.
+    GivenBack,
+    /// No tool held the view: nothing changed.
+    NothingLent,
+    /// The sketch has no plane derived yet, or is gone: what is shown did not change.
+    NoSheet {
+        /// The sketch asked.
+        sketch: Id<SketchRec>,
+    },
+}
+
+/// A sheet laid for a sketch, with the points it is framed on.
+pub(crate) struct FlatSheet {
+    /// The sheet, at the scale an empty sketch opens at.
+    sheet: Sheet,
+    /// The sketch's own points in the world, the four points of its frame left out.
+    drawn: Vec<Point3>,
+}
+
+impl Session {
+    /// THE DOOR OF THE VIEW A TOOL BORROWS. See the module documentation. Never a step, never dirty.
+    pub fn lend_view(&mut self, loan: ViewLoan) -> Lent {
+        let lent = self.host.view.kept.iter().any(|kept| kept.reason == KeepReason::FlatTool);
+        match loan {
+            ViewLoan::Borrow => {
+                if !lent {
+                    let shown = self.host.view.view;
+                    self.host.view.enter(KeepReason::FlatTool, shown);
+                }
+                Lent::Borrowed
+            }
+            ViewLoan::SheetOf(sketch) => {
+                let Some(flat) = self.flat_sheet(sketch) else { return Lent::NoSheet { sketch } };
+                if lent {
+                    let _back = self.host.view.leave(KeepReason::FlatTool);
+                }
+                self.show_sheet(KeepReason::FlatTool, flat);
+                Lent::Borrowed
+            }
+            ViewLoan::Space => {
+                let space =
+                    self.host.view.kept.iter().rev().map(|kept| kept.view).find(|view| matches!(view, View::Space(_)));
+                match (space, &self.host.view.view) {
+                    (Some(space), View::Flat(_)) => {
+                        if lent {
+                            let _back = self.host.view.leave(KeepReason::FlatTool);
+                        }
+                        self.host.view.enter(KeepReason::FlatTool, space);
+                        Lent::Borrowed
+                    }
+                    (Some(_) | None, View::Flat(_) | View::Space(_)) => Lent::NothingLent,
+                }
+            }
+            ViewLoan::GiveBack => match self.host.view.leave(KeepReason::FlatTool) {
+                Applied::Changed => Lent::GivenBack,
+                Applied::Unchanged | Applied::NotInThisView => Lent::NothingLent,
+            },
+        }
+    }
+
+    /// The sheet of `sketch` in the rectangle of the view shown, `None` while the rebuild has not placed the sketch.
+    /// The four points of the sketch's frame (the origin and the guides of the axes, 1 mm out) are nobody's geometry
+    /// and frame nothing: counted, an empty sketch opened framed on that square of 1 mm.
+    pub(crate) fn flat_sheet(&self, sketch: Id<SketchRec>) -> Option<FlatSheet> {
+        let frame = DerivedFacts::sketch_plane(&self.read().facts(), sketch)?;
+        let viewport = match &self.host.view.view {
+            View::Space(camera) => camera.viewport,
+            View::Flat(sheet) => sheet.viewport,
+        };
+        let sheet =
+            Sheet { centre: Point2::ORIGIN, scale: SHEET_OPEN_SCALE, framed_at: SHEET_OPEN_SCALE, viewport, frame };
+        let state = self.host.history.shown().clone();
+        // every point of the sketch, every curve laid along its line as the rebuild laid it (a projection where its
+        // body stands now) and where every text starts: a circle is framed by its rim, not by its centre alone; the
+        // letters of a text are laid by the scene alone, so a text frames by its start
+        let laid = LaidCurves::from(self.host.derived.sketch(sketch).map(|derived| &derived.projected));
+        let drawn = state
+            .view()
+            .sketch(sketch)
+            .map(|record| {
+                let points = record.points.iter().filter(|point| !record.frame.holds(point.id)).map(|point| point.at);
+                let curves = record
+                    .entities
+                    .iter()
+                    .filter_map(|entity| record.curve_as_laid(entity, laid))
+                    .flat_map(|curve| curve.polyline(qymcad_math::tol::SAG_MAX));
+                let texts = record.texts.iter().map(|text| text.at);
+                points.chain(curves).chain(texts).map(|at| frame.lift(at)).collect()
+            })
+            .unwrap_or_default();
+        Some(FlatSheet { sheet, drawn })
+    }
+
+    /// Shows `flat` in place of the view (a sketch entered, a sheet lent to a tool), the view put aside for `reason`,
+    /// framed on what the sketch draws when it has
+    /// more than one point of it, at [`SHEET_OPEN_SCALE`] at the most so a small figure is not blown up to fill the
+    /// screen; a sketch with nothing to frame opens at [`SHEET_OPEN_SCALE`] about its origin.
+    pub(crate) fn show_sheet(&mut self, reason: KeepReason, flat: FlatSheet) {
+        let FlatSheet { sheet, drawn } = flat;
+        let viewport = sheet.viewport;
+        self.host.view.enter(reason, View::Flat(sheet));
+        if drawn.len() > 1 {
+            let bounds = Box3::of_points(drawn);
+            let fit = CameraChange::Fit { bounds, margin: SHEET_MARGIN, most: Some(SHEET_OPEN_SCALE) };
+            let _framed = self.host.view.apply(fit);
+        } else if let Some(room) = self.host.view.clear {
+            // a sheet with nothing to frame stands with its origin in the middle of the part of the view no panel
+            // covers, not under the panels over the view
+            let (to, from) = (room.centre(), viewport.centre());
+            let by = qymcad_view::ScreenVec { x: to.x - from.x, y: to.y - from.y };
+            let _centred = self.host.view.apply(CameraChange::PanSheet { by });
+        }
+    }
+}

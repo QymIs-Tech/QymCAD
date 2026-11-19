@@ -1,0 +1,42 @@
+file cooler.qcad
+sketch 0 "Эскиз 1" contours 0 edges 0 line 0 arc 0 circle 0 oval 0 spline 0 entities 0 construction 0
+sketch 1 "Эскиз 2" contours 1 edges 2 line 0 arc 2 circle 0 oval 0 spline 0 entities 2 construction 6
+sketch 2 "Эскиз 3" contours 1 edges 2 line 0 arc 2 circle 0 oval 0 spline 0 entities 2 construction 6
+sketch 3 "Эскиз 4" contours 2 edges 2 line 0 arc 0 circle 2 oval 0 spline 0 entities 2 construction 0
+sketch 4 "Эскиз 5" contours 3 edges 3 line 0 arc 0 circle 3 oval 0 spline 0 entities 3 construction 0
+file Filter-v2.qcad
+sketch 0 "Эскиз 1" contours 3 edges 3 line 0 arc 0 circle 3 oval 0 spline 0 entities 3 construction 0
+sketch 1 "Эскиз 2" contours 2 edges 2 line 0 arc 0 circle 2 oval 0 spline 0 entities 2 construction 0
+sketch 2 "Эскиз 3" contours 2 edges 2 line 0 arc 0 circle 2 oval 0 spline 0 entities 2 construction 0
+sketch 3 "Эскиз 1" contours 3 edges 3 line 0 arc 0 circle 3 oval 0 spline 0 entities 3 construction 0
+sketch 4 "Эскиз 2" contours 2 edges 2 line 0 arc 0 circle 2 oval 0 spline 0 entities 2 construction 0
+sketch 5 "Эскиз 6" contours 2 edges 8 line 8 arc 0 circle 0 oval 0 spline 0 entities 8 construction 0
+sketch 6 "Эскиз 7" contours 2 edges 8 line 8 arc 0 circle 0 oval 0 spline 0 entities 8 construction 0
+file propeller.qcad
+sketch 0 "Эскиз 1" contours 0 edges 0 line 0 arc 0 circle 0 oval 0 spline 0 entities 0 construction 0
+sketch 1 "Эскиз 2" contours 1 edges 4 line 2 arc 2 circle 0 oval 0 spline 0 entities 4 construction 4
+sketch 2 "Эскиз 3" contours 1 edges 4 line 2 arc 2 circle 0 oval 0 spline 0 entities 4 construction 4
+sketch 3 "Эскиз 4" contours 6 edges 16 line 10 arc 6 circle 0 oval 0 spline 0 entities 8 construction 2
+sketch 4 "Эскиз 5" contours 1 edges 1 line 0 arc 0 circle 1 oval 0 spline 0 entities 1 construction 0
+sketch 5 "Эскиз 6" contours 29 edges 112 line 68 arc 44 circle 0 oval 0 spline 0 entities 11 construction 4
+file QymBoxPc-Case.qcad
+sketch 0 "Эскиз 13" contours 19 edges 64 line 56 arc 0 circle 8 oval 0 spline 0 entities 51 construction 0
+sketch 1 "Эскиз 14" contours 2 edges 2 line 0 arc 0 circle 2 oval 0 spline 0 entities 2 construction 4
+sketch 2 "Эскиз 15" contours 11 edges 11 line 3 arc 0 circle 8 oval 0 spline 0 entities 11 construction 6
+sketch 3 "Эскиз 16" contours 2 edges 8 line 8 arc 0 circle 0 oval 0 spline 0 entities 8 construction 0
+sketch 4 "Эскиз 17" contours 8 edges 8 line 0 arc 0 circle 8 oval 0 spline 0 entities 8 construction 2
+sketch 5 "Эскиз 18" contours 2 edges 5 line 4 arc 0 circle 1 oval 0 spline 0 entities 5 construction 0
+sketch 6 "Эскиз 19" contours 1 edges 8 line 8 arc 0 circle 0 oval 0 spline 0 entities 8 construction 0
+sketch 7 "Эскиз 20" contours 1 edges 6 line 6 arc 0 circle 0 oval 0 spline 0 entities 6 construction 1
+sketch 8 "Эскиз 16" contours 2 edges 8 line 8 arc 0 circle 0 oval 0 spline 0 entities 8 construction 0
+sketch 9 "Эскиз 17" contours 4 edges 4 line 0 arc 0 circle 4 oval 0 spline 0 entities 4 construction 1
+sketch 10 "Эскиз 23" contours 2 edges 16 line 16 arc 0 circle 0 oval 0 spline 0 entities 16 construction 0
+sketch 11 "Эскиз 24" contours 2 edges 12 line 12 arc 0 circle 0 oval 0 spline 0 entities 12 construction 2
+sketch 12 "Эскиз 25" contours 45 edges 270 line 270 arc 0 circle 0 oval 0 spline 0 entities 270 construction 45
+sketch 13 "Эскиз 26" contours 80 edges 480 line 480 arc 0 circle 0 oval 0 spline 0 entities 480 construction 86
+sketch 14 "Эскиз 28" contours 34 edges 204 line 204 arc 0 circle 0 oval 0 spline 0 entities 204 construction 35
+sketch 15 "Эскиз 28" contours 7 edges 13 line 8 arc 0 circle 5 oval 0 spline 0 entities 13 construction 2
+sketch 16 "Эскиз 29" contours 1 edges 4 line 4 arc 0 circle 0 oval 0 spline 0 entities 4 construction 0
+sketch 17 "Эскиз 32" contours 17 edges 56 line 56 arc 0 circle 0 oval 0 spline 0 entities 32 construction 0
+sketch 18 "Эскиз 31" contours 4 edges 16 line 16 arc 0 circle 0 oval 0 spline 0 entities 16 construction 0
+sketch 19 "Эскиз 32" contours 1 edges 1 line 0 arc 0 circle 1 oval 0 spline 0 entities 1 construction 0

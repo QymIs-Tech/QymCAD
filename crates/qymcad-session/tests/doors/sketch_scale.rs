@@ -1,0 +1,660 @@
+//! A STEP IN A BIG SKETCH DOES ABOUT THE WORK IT DOES IN A SMALL ONE, as the released time probes held the sketch to
+//! its time. Each step is counted in the same run on a sketch of many shapes and on one of few - the points posed to
+//! the solver, the parts it worked, the curves handed to the contours, the pairs of their boxes tried, the records
+//! walked by a pass over the sketch ([`qymcad_math::work`]) - so the check reads the same on any machine; work growing
+//! with the sketch where it should not grows as many times as the sketch is bigger.
+//!
+//! The steps: a frame of a drag, a constraint and a dimension laid, a curve deleted, a width tried while typed and a
+//! rectangle's size tried again in its box, among 4 096 separate lines, arcs, rectangles or circles against 16; the
+//! contours of the copies of a copy step; a pattern laid across a pattern; a drawing of 40 000 segments landed; a line
+//! of a connected grid dragged and moved; a spline of 30 nodes and a large spline with its offset dragged.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use qymcad_math::work::WorkDone;
+
+use qymcad_curve2::{Curve, Segment2};
+use qymcad_doc::{
+    AnyId, BasePlane, ConstraintKind, CurveSide, DimLabel, DimMode, DimensionValue, DistanceAxis, EntityKind,
+    EntityRec, FigureShape, Id, LabelAlong, LabelStand, SketchPointRec, SketchRec, SplineEnds, Turning, ValueInput,
+    ValueKey,
+};
+use qymcad_math::{Point2, Vec2};
+use qymcad_ops::{
+    AddConstraint, AddDimension, ArcBy, CircleBy, DeleteItems, DragPoints, DrawingCurves, FigureSize, HeldSize,
+    HeldTie, ItemTransform, LandDrawing, LandOp, LineBy, LinearLayout, OffsetItems, OffsetTie, OpRequest,
+    PatternLayout, PatternRowBy, RectBy, SetFigure, SetValue, Shape, SketchItems, SketchOp, SketchPattern, SketchSeat,
+    SourceFile, SplineBy, Spot, TransformItems, ValueOp,
+};
+use qymcad_session::{GestureStep, OpOutcome};
+
+use crate::bench::{Among, Bench, curves, doubling, work_of};
+
+/// How many times the work of a step among many shapes may be the work of the same step among few.
+const AT_MOST: u64 = 10;
+
+/// How many times each step is run; the work of the last is kept, what a step remembers laid by the runs before it.
+const TRIES: u32 = 3;
+
+/// How many times a node of a spline is dragged; the fastest is kept.
+const DRAGS: u32 = 3;
+
+/// A kind of separate shape.
+#[derive(Clone, Copy, Debug)]
+enum Kind {
+    Lines,
+    Arcs,
+    Rectangles,
+    Circles,
+}
+
+const KINDS: [Kind; 4] = [Kind::Lines, Kind::Arcs, Kind::Rectangles, Kind::Circles];
+
+/// A step a person makes on a sketch.
+#[derive(Clone, Copy, Debug)]
+enum Step {
+    /// A frame of a drag of a point after the first.
+    Frame,
+    /// An upright laid between the first point and the last.
+    Tie,
+    /// A distance of 50 laid between them.
+    Dimension,
+    /// The first curve deleted.
+    Delete,
+}
+
+const STEPS: [Step; 4] = [Step::Frame, Step::Tie, Step::Dimension, Step::Delete];
+
+/// The shape of `kind` drawn in the first cell, 2 deg off level where it has a way.
+fn shape(kind: Kind) -> Shape {
+    match kind {
+        Kind::Lines => {
+            Shape::Line(LineBy { from: Spot::At(Point2::ORIGIN), to: Spot::At(Point2 { x: 10.0, y: 0.35 }) })
+        }
+        Kind::Arcs => Shape::Arc(ArcBy::Centre {
+            centre: Spot::At(Point2 { x: 5.0, y: 0.0 }),
+            start: Spot::At(Point2 { x: 10.0, y: 0.0 }),
+            end: Point2 { x: 0.0, y: 0.2 },
+            turning: Turning::CounterClockwise,
+        }),
+        Kind::Rectangles => {
+            Shape::Rect(RectBy::Corners { first: Spot::At(Point2::ORIGIN), opposite: Point2 { x: 10.0, y: 6.0 } })
+        }
+        Kind::Circles => Shape::Circle(CircleBy::Centre {
+            centre: Spot::At(Point2 { x: 5.0, y: 5.0 }),
+            rim: Point2 { x: 9.0, y: 5.0 },
+        }),
+    }
+}
+
+/// Every curve of `sketch` copied by `by`, the copies free of the curves they were copied from; answers the work it
+/// did.
+fn copied(bench: &mut Bench, sketch: Id<SketchRec>, by: Vec2) -> WorkDone {
+    work_of(|| bench.copy_all(sketch, by))
+}
+
+/// `2^doublings` separate shapes of `kind` on a grid 20 mm apart, each laid by copying all the sketch held; answers
+/// the work of the last copy.
+fn spread(bench: &mut Bench, sketch: Id<SketchRec>, kind: Kind, doublings: u32) -> WorkDone {
+    let _first = bench.draw(sketch, shape(kind));
+    let mut last = WorkDone::default();
+    for k in 0..doublings {
+        last = copied(bench, sketch, doubling(k, 20.0));
+    }
+    bench.settle();
+    last
+}
+
+/// The first point of `sketch` a curve stands on, and the last.
+struct Ends {
+    first: Id<SketchPointRec>,
+    last: Id<SketchPointRec>,
+}
+
+fn ends_of(bench: &Bench, sketch: Id<SketchRec>) -> Ends {
+    let held = bench.sketch_held(sketch);
+    let own: Vec<Id<SketchPointRec>> = held.points.ids().filter(|p| !held.frame.holds(*p)).collect();
+    Ends { first: own[0], last: own[own.len() - 1] }
+}
+
+/// The time of one run of `request`, undone after; `None` where it is not done.
+fn timed(bench: &mut Bench, request: &OpRequest) -> Option<Duration> {
+    let started = Instant::now();
+    let outcome = bench.outcome(request);
+    let took = started.elapsed();
+    matches!(outcome, OpOutcome::Done { .. }).then(|| {
+        bench.undo_steps(1);
+        took
+    })
+}
+
+/// The work of one run of `request`, undone after; `None` where it is not done.
+fn ran(bench: &mut Bench, request: &OpRequest) -> Option<WorkDone> {
+    let mut outcome = None;
+    let work = work_of(|| outcome = Some(bench.outcome(request)));
+    matches!(outcome, Some(OpOutcome::Done { .. })).then(|| {
+        bench.undo_steps(1);
+        work
+    })
+}
+
+/// The work of the last of [`TRIES`] runs of `request`, each undone after.
+fn ran_again(bench: &mut Bench, request: &OpRequest) -> Option<WorkDone> {
+    (0..TRIES).map(|_| ran(bench, request)).last().flatten()
+}
+
+/// The work of the last of [`TRIES`] frames of a drag of `point` after the first; the drag undone after.
+fn frame_of(bench: &mut Bench, sketch: Id<SketchRec>, point: Id<SketchPointRec>) -> Option<WorkDone> {
+    let from = bench.sketch_held(sketch).point_at(point)?;
+    let drag = |to: Point2| OpRequest::Sketch(SketchOp::DragPoints(DragPoints { sketch, grip: vec![point], to }));
+    let _first = bench.session.gesture(GestureStep::Begin(drag(from + Vec2 { x: 0.5, y: 0.5 })));
+    let last = (1..=TRIES)
+        .map(|k| {
+            work_of(|| {
+                let _frame =
+                    bench.session.gesture(GestureStep::Update(drag(from + Vec2 { x: 1.0, y: 1.0 } * f64::from(k))));
+            })
+        })
+        .last();
+    let done = bench.session.gesture(GestureStep::Finish);
+    if matches!(done, OpOutcome::Done { .. }) {
+        bench.undo_steps(1);
+    }
+    last
+}
+
+/// The work of `step` on `sketch`, the last of [`TRIES`] runs.
+fn measured(bench: &mut Bench, sketch: Id<SketchRec>, step: Step) -> Option<WorkDone> {
+    let Ends { first, last } = ends_of(bench, sketch);
+    let dimension = AddDimension {
+        sketch,
+        kind: ConstraintKind::Distance { first, second: last, axis: DistanceAxis::Aligned },
+        value: ValueInput::Literal(50.0),
+        mode: DimMode::Driving,
+        label: DimLabel { stand: LabelStand::Default, along: LabelAlong::Default },
+        name: None,
+        if_held: HeldSize::Refused,
+    };
+    let curve = bench.sketch_held(sketch).entities.ids().next()?;
+    let request = match step {
+        Step::Frame => return frame_of(bench, sketch, first),
+        Step::Tie => OpRequest::Sketch(SketchOp::Constrain(AddConstraint {
+            sketch,
+            kind: ConstraintKind::Vertical { first, second: last },
+            if_held: HeldTie::Refused,
+        })),
+        Step::Dimension => OpRequest::Sketch(SketchOp::Dimension(dimension)),
+        Step::Delete => OpRequest::Sketch(SketchOp::DeleteItems(DeleteItems {
+            sketch,
+            items: SketchItems { entities: vec![curve], ..SketchItems::default() },
+        })),
+    };
+    ran_again(bench, &request)
+}
+
+/// A sketch of separate shapes in a bench of its own.
+struct Spread {
+    bench: Bench,
+    sketch: Id<SketchRec>,
+    /// The work of the last copy step.
+    last_copy: WorkDone,
+}
+
+fn spread_of(kind: Kind, doublings: u32) -> Spread {
+    let mut bench = Bench::new(&format!("scale-{kind:?}-{doublings}"));
+    let sketch = bench.sketch();
+    let last_copy = spread(&mut bench, sketch, kind, doublings);
+    Spread { bench, sketch, last_copy }
+}
+
+/// A STEP AMONG MANY SHAPES COSTS WHAT IT COSTS AMONG FEW: every step on 4 096 separate shapes of each kind does no
+/// more than ten times the work of the same step on 16, of every kind counted. Reported behaviour: a constraint or a
+/// dimension laid in a sketch of 300 lines took seconds to minutes; a frame of a drag among 70 000 lines took 0.43 s
+/// rebuilt whole.
+#[test]
+fn a_step_among_many_shapes_costs_what_it_costs_among_few() {
+    let mut failures = Vec::new();
+    for kind in KINDS {
+        let mut many = spread_of(kind, 12);
+        let mut few = spread_of(kind, 4);
+        for step in STEPS {
+            let among_many = measured(&mut many.bench, many.sketch, step);
+            let among_few = measured(&mut few.bench, few.sketch, step);
+            let Some((many, few)) = among_many.zip(among_few) else {
+                failures.push(format!("{kind:?}, {step:?}: not done among 4 096 ({among_many:?}) or among 16"));
+                continue;
+            };
+            let grown = Among { many, few }.grown(AT_MOST);
+            if !grown.is_empty() {
+                failures.push(format!("{kind:?}, {step:?}: {}", grown.join("; ")));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// THE CONTOURS OF SEPARATE SHAPES ARE FOUND WITHOUT A PASS OF ALL PAIRS: the copy that takes 2 048 shapes to 4 096
+/// does no more than three times 256 times the work of the copy that takes 8 to 16, as work in proportion to the shapes
+/// laid does; every curve met with every other would be 65 536 times. Measured before in the released program: the
+/// contours of 10 000 separate lines 3 s in a release build.
+#[test]
+fn the_contours_of_separate_shapes_are_found_without_a_pass_of_all_pairs() {
+    let mut failures = Vec::new();
+    for kind in [Kind::Lines, Kind::Rectangles, Kind::Circles] {
+        let many = spread_of(kind, 12);
+        let few = spread_of(kind, 4);
+        let grown = Among { many: many.last_copy, few: few.last_copy }.grown(3 * 256);
+        if !grown.is_empty() {
+            failures.push(format!("{kind:?}: 2 048 copies against 8: {}", grown.join("; ")));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The width of the first rectangle of `sketch`, laid as it stands; answers its key.
+fn width_of_the_first(bench: &mut Bench, sketch: Id<SketchRec>) -> ValueKey {
+    let held = bench.sketch_held(sketch);
+    let near =
+        |at: Point2| held.points.iter().min_by(|a, b| a.at.distance(at).total_cmp(&b.at.distance(at))).map(|p| p.id);
+    let low = near(Point2::ORIGIN).expect("a corner");
+    let right = near(Point2 { x: 10.0, y: 0.0 }).expect("a corner");
+    let add = AddDimension {
+        sketch,
+        kind: ConstraintKind::Distance { first: low, second: right, axis: DistanceAxis::Aligned },
+        value: ValueInput::Literal(10.0),
+        mode: DimMode::Driving,
+        label: DimLabel { stand: LabelStand::Default, along: LabelAlong::Default },
+        name: None,
+        if_held: HeldSize::Refused,
+    };
+    let made = bench.run(&OpRequest::Sketch(SketchOp::Dimension(add)));
+    let constraint = made.iter().find_map(|id| if let AnyId::Constraint(c) = id { Some(*c) } else { None });
+    ValueKey::Dimension(DimensionValue { sketch, constraint: constraint.expect("the width") })
+}
+
+/// The work of the figures of one value typed: `typed` is the request of a figure typed so far.
+fn figures(bench: &mut Bench, typed: &dyn Fn(f64) -> OpRequest) -> Figures {
+    let first = work_of(|| {
+        let _first = bench.session.gesture(GestureStep::Begin(typed(1.0)));
+    });
+    let later = work_of(|| {
+        for value in [12.0, 30.0, 125.0] {
+            let _tried = bench.session.gesture(GestureStep::Update(typed(value)));
+        }
+    });
+    let _finished = bench.session.gesture(GestureStep::Finish);
+    bench.settle();
+    Figures { first, later }
+}
+
+/// The work of the figures of one value typed: the first, which opens the value, and the three after it together.
+#[derive(Clone, Copy, Debug)]
+struct Figures {
+    first: WorkDone,
+    later: WorkDone,
+}
+
+/// A VALUE TRIED WHILE TYPED TOUCHES ONLY THE PART IT SIZES: the width of the first of 4 096 rectangles typed figure by
+/// figure, and its size tried again in the box of the rectangle, do no more than ten times the work of the same among
+/// 16 - the first figure, which opens the value, and those after it; the width typed to 125 and applied lands at 125.
+/// Every figure tried took the whole document back and solved the whole sketch: 79-104 ms a figure among 10 000 lines
+/// in a test build of the released program, against 1.2 ms the part alone.
+#[test]
+fn a_value_tried_while_typed_touches_only_the_part_it_sizes() {
+    let mut costs = Vec::new();
+    for doublings in [12, 4] {
+        let Spread { mut bench, sketch, .. } = spread_of(Kind::Rectangles, doublings);
+        let figure = bench.sketch_held(sketch).figures.iter().find_map(|f| match f.shape {
+            FigureShape::Rectangle(_) => Some(f.id),
+            FigureShape::Polygon(_) | FigureShape::Slot => None,
+        });
+        let figure = figure.expect("a rectangle");
+        let resized = |width: f64| {
+            OpRequest::Sketch(SketchOp::SetFigure(SetFigure {
+                sketch,
+                figure,
+                size: FigureSize::Rect { width: ValueInput::Literal(width), height: ValueInput::Literal(6.0) },
+                references: Vec::new(),
+            }))
+        };
+        let reopened = figures(&mut bench, &resized);
+        let key = width_of_the_first(&mut bench, sketch);
+        let typed = |width: f64| {
+            OpRequest::Value(ValueOp::SetValue(SetValue { key: key.clone(), input: ValueInput::Literal(width) }))
+        };
+        let width = figures(&mut bench, &typed);
+        let landed = bench.session.read().head().evaluation.number(&key).ok();
+        assert!(landed.is_some_and(|w| (w - 125.0).abs() < 1e-9), "the width typed to 125 landed at {landed:?}");
+        costs.push(Tried { width, reopened });
+    }
+    let many = &costs[0];
+    let few = &costs[1];
+    let rows = [
+        Paid { what: "the first figure of a width", work: Among { many: many.width.first, few: few.width.first } },
+        Paid { what: "the later figures of a width", work: Among { many: many.width.later, few: few.width.later } },
+        Paid {
+            what: "the first figure of a rectangle reopened",
+            work: Among { many: many.reopened.first, few: few.reopened.first },
+        },
+        Paid {
+            what: "the later figures of a rectangle reopened",
+            work: Among { many: many.reopened.later, few: few.reopened.later },
+        },
+    ];
+    let faults: Vec<String> = rows
+        .iter()
+        .filter_map(|row| {
+            let grown = row.work.grown(AT_MOST);
+            (!grown.is_empty()).then(|| format!("{}: {}", row.what, grown.join("; ")))
+        })
+        .collect();
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The work of one kind of figure among many shapes and among few.
+struct Paid {
+    what: &'static str,
+    work: Among,
+}
+
+/// What the figures of a value tried cost: a width typed, and a rectangle's size tried again in its box.
+struct Tried {
+    width: Figures,
+    reopened: Figures,
+}
+
+/// The line `by` drawn into `sketch`; answers the curve.
+fn line(bench: &mut Bench, sketch: Id<SketchRec>, by: LineBy) -> Id<EntityRec> {
+    curves(&bench.draw(sketch, Shape::Line(by)))[0]
+}
+
+/// A row of a pattern: `count` copies `step` apart.
+fn row(count: u32, step: Vec2) -> PatternRowBy {
+    PatternRowBy {
+        count: ValueInput::Literal(f64::from(count)),
+        step_x: ValueInput::Literal(step.x),
+        step_y: ValueInput::Literal(step.y),
+    }
+}
+
+/// A pattern of `count` copies of `curve` `step` apart.
+fn patterned(sketch: Id<SketchRec>, curve: Id<EntityRec>, layout: PatternRowBy) -> OpRequest {
+    OpRequest::Sketch(SketchOp::Pattern(SketchPattern {
+        sketch,
+        pattern: None,
+        source: vec![curve],
+        points: Vec::new(),
+        layout: PatternLayout::Linear(Box::new(LinearLayout { first: layout, second: None })),
+    }))
+}
+
+/// A grid of `n` level lines patterned across `n` upright ones: the work of the second pattern, and the contours left.
+struct Crossed {
+    work: WorkDone,
+    contours: usize,
+}
+
+fn crossed(n: u32) -> Crossed {
+    let mut bench = Bench::new(&format!("scale-crossed-{n}"));
+    let sketch = bench.sketch();
+    let long = 20.0 * f64::from(n);
+    let across = LineBy { from: Spot::At(Point2 { x: 0.0, y: -10.0 }), to: Spot::At(Point2 { x: long, y: -10.0 }) };
+    let up = LineBy { from: Spot::At(Point2 { x: -10.0, y: 0.0 }), to: Spot::At(Point2 { x: -10.0, y: long }) };
+    let level = line(&mut bench, sketch, across);
+    let upright = line(&mut bench, sketch, up);
+    let _rows = bench.run(&patterned(sketch, level, row(n, Vec2 { x: 0.0, y: 20.0 })));
+    let work = work_of(|| {
+        let _columns = bench.run(&patterned(sketch, upright, row(n, Vec2 { x: 20.0, y: 0.0 })));
+    });
+    Crossed { work, contours: bench.sketch_held(sketch).contours.len() }
+}
+
+/// A PATTERN ACROSS A PATTERN LAYS ITS COPIES WITH ONE PASS: 100 level lines patterned, then 100 upright ones across
+/// them - a grid of 9 604 cells, the first line of each way crossing none - does no more than three times 100 times the
+/// work of the same grid of 10 by 10, as work in proportion to the cells does. Reported behaviour: each copy of the
+/// second pattern laid the contours of the growing grid again, 29 s for a grid of 200 in a release build.
+#[test]
+fn a_pattern_across_a_pattern_lays_its_copies_with_one_pass() {
+    let many = crossed(100);
+    let few = crossed(10);
+    assert!(many.contours > 9_000, "the grid of 100 holds {} contours, not its cells", many.contours);
+    let grown = Among { many: many.work, few: few.work }.grown(300);
+    assert!(grown.is_empty(), "the grid of 100 against the grid of 10: {}", grown.join("; "));
+}
+
+/// A drawing of `n` rectangles 10 x 6 on a grid 20 apart, each four segments, landed as a sketch: the work of the
+/// landing, the points and the curves of the sketch it made.
+struct Landed {
+    work: WorkDone,
+    points: usize,
+    curves: usize,
+}
+
+fn landed(n: u32) -> Landed {
+    let mut bench = Bench::new(&format!("scale-drawing-{n}"));
+    let mut side = 1;
+    while side * side < n {
+        side += 1;
+    }
+    let mut segments = Vec::new();
+    for k in 0..n {
+        let at = Point2 { x: f64::from(k % side) * 20.0, y: f64::from(k / side) * 20.0 };
+        let corners = [at, at + Vec2 { x: 10.0, y: 0.0 }, at + Vec2 { x: 10.0, y: 6.0 }, at + Vec2 { x: 0.0, y: 6.0 }];
+        for i in 0..4 {
+            segments.push(Curve::Line(Segment2 { from: corners[i], to: corners[(i + 1) % 4] }));
+        }
+    }
+    let land = LandDrawing {
+        curves: DrawingCurves { curves: segments },
+        source: SourceFile {
+            file_name: "rectangles.dxf".to_owned(),
+            extension: "dxf".to_owned(),
+            bytes: Arc::from(Vec::new()),
+            side: Vec::new(),
+        },
+        seat: SketchSeat::World(BasePlane::Xy),
+        part: bench.part(),
+    };
+    let mut made = Vec::new();
+    let work = work_of(|| made = bench.run(&OpRequest::Land(LandOp::Drawing(land))));
+    let sketch = made.iter().find_map(|id| if let AnyId::Sketch(s) = id { Some(*s) } else { None });
+    let held = bench.sketch_held(sketch.expect("the sketch of the drawing"));
+    let points = held.points.ids().filter(|p| !held.frame.holds(*p)).count();
+    Landed { work, points, curves: held.entities.len() }
+}
+
+/// A DRAWING OF FORTY THOUSAND SEGMENTS COMES IN WHOLE: 10 000 rectangles of four segments land as 40 000 lines on
+/// 40 000 points - each corner one point shared by its two sides - for no more than three times 100 times the work of
+/// 100 rectangles. Measured through the window of the released program: 70 000 segments took 5.3 s to land, every end
+/// looked for among every point made before it.
+#[test]
+fn a_drawing_of_forty_thousand_segments_comes_in_whole() {
+    let many = landed(10_000);
+    let few = landed(100);
+    assert_eq!(many.points, 40_000, "every rectangle is four points, its corners shared by its sides");
+    assert_eq!(many.curves, 40_000, "every segment is a line of the sketch");
+    let grown = Among { many: many.work, few: few.work }.grown(300);
+    assert!(grown.is_empty(), "40 000 segments against 400: {}", grown.join("; "));
+}
+
+/// A connected grid of `2^doublings` level lines and as many upright ones 20 apart, each laid by copying the lines of
+/// its way; answers the level line in the middle.
+fn copied_grid(bench: &mut Bench, sketch: Id<SketchRec>, doublings: u32) -> Id<EntityRec> {
+    let n = 1_u32 << doublings;
+    let long = 20.0 * f64::from(n);
+    let _first = line(
+        bench,
+        sketch,
+        LineBy { from: Spot::At(Point2 { x: 0.0, y: -10.0 }), to: Spot::At(Point2 { x: long, y: -10.0 }) },
+    );
+    for k in 0..doublings {
+        let _took = copied(bench, sketch, Vec2 { x: 0.0, y: 20.0 * f64::from(1_u32 << k) });
+    }
+    let rows: Vec<Id<EntityRec>> = bench.sketch_held(sketch).entities.ids().collect();
+    let column = LineBy { from: Spot::At(Point2 { x: -10.0, y: 0.0 }), to: Spot::At(Point2 { x: -10.0, y: long }) };
+    let _upright = line(bench, sketch, column);
+    for k in 0..doublings {
+        let ups: Vec<Id<EntityRec>> = bench.sketch_held(sketch).entities.ids().filter(|e| !rows.contains(e)).collect();
+        let request = OpRequest::Sketch(SketchOp::Transform(TransformItems {
+            sketch,
+            entities: ups,
+            texts: Vec::new(),
+            points: Vec::new(),
+            how: ItemTransform::Copy { by: Vec2 { x: 20.0 * f64::from(1_u32 << k), y: 0.0 } },
+        }));
+        let _copies = bench.run(&request);
+    }
+    bench.settle();
+    let middle = -10.0 + 20.0 * f64::from(n / 2);
+    let held = bench.sketch_held(sketch);
+    let at = |id| held.point_at(id);
+    let found = rows.iter().copied().find(|e| match held.entities.get(*e).map(|r| &r.kind) {
+        Some(EntityKind::Line(ends)) => at(ends.start).is_some_and(|p| (p.y - middle).abs() < 1e-6),
+        _ => false,
+    });
+    found.expect("the row in the middle")
+}
+
+/// The work of a frame of a drag of the end of the middle row of a grid and of a move of that row.
+struct GridSteps {
+    frame: WorkDone,
+    moved: WorkDone,
+}
+
+fn grid_steps(doublings: u32) -> GridSteps {
+    let mut bench = Bench::new(&format!("scale-grid-{doublings}"));
+    let sketch = bench.sketch();
+    let middle = copied_grid(&mut bench, sketch, doublings);
+    let end = match bench.sketch_held(sketch).entities.get(middle).map(|e| e.kind.clone()) {
+        Some(EntityKind::Line(ends)) => ends.end,
+        other => panic!("a line: {other:?}"),
+    };
+    let frame = frame_of(&mut bench, sketch, end).expect("a frame");
+    let move_up = OpRequest::Sketch(SketchOp::Transform(TransformItems {
+        sketch,
+        entities: vec![middle],
+        texts: Vec::new(),
+        points: Vec::new(),
+        how: ItemTransform::Move { by: Vec2 { x: 0.0, y: 7.0 } },
+    }));
+    let moved = ran_again(&mut bench, &move_up).expect("the row moved");
+    GridSteps { frame, moved }
+}
+
+/// A LINE OF A CONNECTED GRID IS DRAGGED AND MOVED IN A FRAME: in a grid of 128 by 128, every line crossing the lines
+/// across it, a frame of a drag of the end of the middle row and a move of that row do no more than three times eight
+/// times the work of the same in a grid of 16, as work in proportion to the cells round the line does. Reported
+/// behaviour: in a grid of 200 every drag and every edit waited, 0.7 s a frame in a release build.
+#[test]
+fn a_line_of_a_connected_grid_is_dragged_and_moved_in_a_frame() {
+    let many = grid_steps(7);
+    let few = grid_steps(4);
+    let frame = Among { many: many.frame, few: few.frame }.grown(24);
+    let moved = Among { many: many.moved, few: few.moved }.grown(24);
+    assert!(frame.is_empty() && moved.is_empty(), "a grid of 128 against 16: frame {frame:?}, move {moved:?}");
+}
+
+/// The time of a drag of the node at `place` of the spline `curve` of `sketch` by 1 mm, each run of it undone, the
+/// fastest of [`DRAGS`].
+fn node_dragged(bench: &mut Bench, sketch: Id<SketchRec>, curve: Id<EntityRec>, place: usize) -> Duration {
+    let node = match bench.sketch_held(sketch).entities.get(curve).map(|e| e.kind.clone()) {
+        Some(EntityKind::Spline { nodes, .. }) => nodes[place].point,
+        other => panic!("a spline: {other:?}"),
+    };
+    let from = bench.sketch_held(sketch).point_at(node).expect("the node");
+    let to = from + Vec2 { x: 1.0, y: 1.0 };
+    let drag = OpRequest::Sketch(SketchOp::DragPoints(DragPoints { sketch, grip: vec![node], to }));
+    (0..DRAGS).filter_map(|_| timed(bench, &drag)).min().expect("the node dragged")
+}
+
+/// A SKETCH WITH A SPLINE OF THIRTY NODES IS DRAGGED QUICKLY: a node of an open spline zigzagging through 30 nodes led
+/// 1 mm, the sketch solved and its contours laid again, within 250 ms in the tier of time of a release build
+/// ([`qymcad_math::work::measures_time`]): the layout of a spline is not counted. Every search of a place along a
+/// spline laid the spline out to the sag afresh: 1.0 s a rebuild at 30 nodes in the released program.
+#[test]
+fn a_sketch_with_a_spline_of_thirty_nodes_is_dragged_quickly() {
+    let mut bench = Bench::new("scale-spline-30");
+    let sketch = bench.sketch();
+    let nodes = (0..30_u32)
+        .map(|k| Spot::At(Point2 { x: f64::from(k) * 3.0, y: if k % 2 == 0 { 0.0 } else { 6.0 } }))
+        .collect();
+    let spline = curves(&bench.draw(sketch, Shape::Spline(SplineBy { nodes, ends: SplineEnds::Open })))[0];
+    let took = node_dragged(&mut bench, sketch, spline, 15);
+    let budget = Duration::from_millis(250);
+    assert!(
+        !qymcad_math::work::measures_time() || took < budget,
+        "a node of a spline of 30 nodes dragged took {took:?}, budget {budget:?}"
+    );
+}
+
+/// The nodes of the large closed spline of the released probe, some 650 mm across.
+const LARGE: [Point2; 39] = [
+    Point2 { x: -62.0, y: 202.0 },
+    Point2 { x: -125.0, y: 161.0 },
+    Point2 { x: -159.0, y: 115.0 },
+    Point2 { x: -85.0, y: 98.0 },
+    Point2 { x: -163.0, y: 58.0 },
+    Point2 { x: -256.0, y: 59.0 },
+    Point2 { x: -228.0, y: -7.0 },
+    Point2 { x: -139.0, y: 39.0 },
+    Point2 { x: -136.0, y: -32.0 },
+    Point2 { x: -167.0, y: -95.0 },
+    Point2 { x: -83.0, y: -127.0 },
+    Point2 { x: -66.0, y: -64.0 },
+    Point2 { x: -26.0, y: -117.0 },
+    Point2 { x: 88.0, y: -88.0 },
+    Point2 { x: 48.0, y: -52.0 },
+    Point2 { x: 131.0, y: -41.0 },
+    Point2 { x: 158.0, y: -85.0 },
+    Point2 { x: 229.0, y: -24.0 },
+    Point2 { x: 132.0, y: 18.0 },
+    Point2 { x: 181.0, y: 55.0 },
+    Point2 { x: 112.0, y: 147.0 },
+    Point2 { x: 62.0, y: 105.0 },
+    Point2 { x: 60.0, y: 164.0 },
+    Point2 { x: 155.0, y: 186.0 },
+    Point2 { x: 83.0, y: 231.0 },
+    Point2 { x: 27.0, y: 182.0 },
+    Point2 { x: 21.0, y: 238.0 },
+    Point2 { x: -58.0, y: 240.0 },
+    Point2 { x: -174.0, y: 267.0 },
+    Point2 { x: -299.0, y: 247.0 },
+    Point2 { x: -422.0, y: 161.0 },
+    Point2 { x: -378.0, y: 85.0 },
+    Point2 { x: -304.0, y: 161.0 },
+    Point2 { x: -284.0, y: 212.0 },
+    Point2 { x: -197.0, y: 177.0 },
+    Point2 { x: -277.0, y: 112.0 },
+    Point2 { x: -196.0, y: 123.0 },
+    Point2 { x: -169.0, y: 191.0 },
+    Point2 { x: -98.0, y: 215.0 },
+];
+
+/// A SKETCH OF A LARGE SPLINE AND ITS OFFSET IS DRAGGED WITHIN A FRAME: a closed spline of 39 nodes some 650 mm across
+/// and its copy offset by 3, a node of the spline led 1 mm and the two laid again, within 400 ms in the tier of time of
+/// a release build ([`qymcad_math::work::measures_time`]). Every rebuild of it took 1.34 s in the released program -
+/// the place of each segment sought along the whole curve, each point of one loop tried against every edge of the
+/// other.
+#[test]
+fn a_sketch_of_a_large_spline_and_its_offset_is_dragged_within_a_frame() {
+    let mut bench = Bench::new("scale-spline-offset");
+    let sketch = bench.sketch();
+    let nodes = LARGE.iter().map(|p| Spot::At(*p)).collect();
+    let spline = curves(&bench.draw(sketch, Shape::Spline(SplineBy { nodes, ends: SplineEnds::Closed })))[0];
+    let offset = OffsetItems {
+        sketch,
+        entities: vec![spline],
+        distance: ValueInput::Literal(3.0),
+        side: CurveSide::Left,
+        tie: OffsetTie::Tied,
+    };
+    let copies = bench.run(&OpRequest::Sketch(SketchOp::Offset(offset)));
+    assert!(!curves(&copies).is_empty(), "GUARD: the spline is offset");
+    let took = node_dragged(&mut bench, sketch, spline, 20);
+    let budget = Duration::from_millis(400);
+    assert!(
+        !qymcad_math::work::measures_time() || took < budget,
+        "a node of the large spline with its offset dragged took {took:?}, budget {budget:?}"
+    );
+}
