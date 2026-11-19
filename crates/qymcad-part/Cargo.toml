@@ -1,0 +1,37 @@
+[package]
+name = "qymcad-part"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE PART WORKBENCH: its tools as specs and pure hooks, its commands, cards and path-bar switches as declared data,
+# its help section. It sees only the crates a workbench may see (`qymcad-rules` WORKBENCH_SIGHT): no other workbench,
+# no session, no shell, no egui. The tool groups fill `profile`, `dress` and `body`; ops, select, math and curve2 are
+# the crates their requests and hooks are written with; settings holds the rows of the Part's own section of the
+# settings window (the length a fresh extrusion starts with); raster holds the overlays a datum tool draws before Enter.
+[dependencies]
+qymcad-tool.workspace = true
+qymcad-ops.workspace = true
+qymcad-doc.workspace = true
+qymcad-pick.workspace = true
+qymcad-select.workspace = true
+qymcad-math.workspace = true
+qymcad-curve2.workspace = true
+qymcad-phrase.workspace = true
+qymcad-help.workspace = true
+qymcad-notice.workspace = true
+qymcad-value.workspace = true
+qymcad-mesh.workspace = true
+qymcad-kernel-port.workspace = true
+qymcad-meshfit.workspace = true
+qymcad-settings.workspace = true
+qymcad-raster.workspace = true
+qymcad-scene.workspace = true
+qymcad-view.workspace = true
+
+[dev-dependencies]
+qymcad-threads.workspace = true
+
+[lints]
+workspace = true

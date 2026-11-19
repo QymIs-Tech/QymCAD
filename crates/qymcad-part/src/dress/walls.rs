@@ -1,0 +1,702 @@
+//! The tools that move or take the faces of a body as walls: shell, thicken, push a face, remove faces, draft.
+
+use std::f64::consts::PI;
+
+use qymcad_doc::{
+    BodyRef, DraftFeature, FeatureCode, FeatureField, FeatureKind, Pull, PushFaceFeature, RemoveFaceFeature,
+    ShellFeature, ShellSide, ThickenFeature, ThickenJoin, TopoKind, TopoRef,
+};
+use qymcad_kernel_port::BodyKind;
+use qymcad_math::Point3;
+use qymcad_ops::BodyMade;
+use qymcad_phrase::key;
+use qymcad_pick::WantKind;
+use qymcad_tool::{
+    Aim, ChoiceKey, Derived, FieldCase, FieldKey, FixtureCase, HitAnswer, IconId, IconRef, ItemGlyph, Lit, Memo,
+    ModeCase, ModeIs, ModeKey, ModeOutcome, Need, Outcome, Pick, PressAnswer, PressKey, PressSpec, RefusalCase,
+    RefusalKind, Shown, SlotFill, SlotKey, SwitchCase, SwitchIs, SwitchKey, SwitchSpec, Takes, ToolRead, ToolSpec,
+    ToolState, Wanted, WorkbenchId, usual,
+};
+
+use super::arrow::FaceArrow;
+use super::kit::{
+    self, BLOCK, Basis, BlockSize, Corners, Dressed, Dressing, FieldDraft, MANY, Recipe, Size, SlotDraft, SpecBase,
+    WIDER, cylinder,
+};
+use super::{DRAFT, PUSH_FACE, REMOVE_FACE, SHELL, THICKEN};
+use crate::common::{PartFault, tool_id};
+use qymcad_tool::kit::builtin;
+
+/// The wall a shell or a plate opens with.
+const WALL: f64 = 2.0;
+/// A wall the block 10 high cannot be hollowed to: more than its height.
+const WALL_TOO_THICK: f64 = 10.5;
+/// How far a face is pushed on a fresh take.
+const PUSH: f64 = 5.0;
+/// A push into the block by its whole height: no body would be left.
+const PUSH_THROUGH: f64 = -10.0;
+/// The draft angle of a fresh take, deg.
+const DRAFT_ANGLE: f64 = 3.0;
+/// The wall the contracts type into a shell reopened.
+const WALL_REOPENED: f64 = 3.0;
+/// The plate the contracts type into a thickening reopened.
+const PLATE_REOPENED: f64 = 3.0;
+/// The push the contracts type into a pushed face reopened.
+const PUSH_REOPENED: f64 = 8.0;
+/// The angle the contracts type into a draft reopened, deg.
+const DRAFT_REOPENED: f64 = 5.0;
+
+/// The top face of the block, where the contracts click.
+const TOP: Point3 = BLOCK.top();
+/// The front face of the block.
+const FRONT: Point3 = BLOCK.front();
+
+/// The block made wider by the change upstream.
+const WIDE: BlockSize = BlockSize { width: WIDER, depth: BLOCK.depth, height: BLOCK.height };
+
+/// A slot of faces of one body.
+fn faces(key: &SlotKey, ask: qymcad_phrase::Key, takes: Takes) -> qymcad_tool::SlotSpec {
+    kit::slot(SlotDraft {
+        key: key.clone(),
+        ask,
+        readout: key!("cmd-taken-faces"),
+        kinds: vec![WantKind::Face],
+        takes,
+        need: Need::Required,
+        shown: Shown::Always,
+    })
+}
+
+/// The shell: faces opened, a wall into the body, out of it or about its surface.
+struct Shell {
+    spec: ToolSpec,
+    open: SlotKey,
+    side: ModeKey,
+    inward: ChoiceKey,
+    outward: ChoiceKey,
+    centred: ChoiceKey,
+    thickness: FieldKey,
+    arrow: FaceArrow,
+}
+
+impl Shell {
+    fn new(bench: &WorkbenchId) -> Result<Shell, PartFault> {
+        let open = SlotKey::new("open")?;
+        let side = ModeKey::new("side")?;
+        let inward = ChoiceKey::new("inward")?;
+        let outward = ChoiceKey::new("outward")?;
+        let centred = ChoiceKey::new("centred")?;
+        let thickness = FieldKey::new("thickness")?;
+        let mut spec = kit::spec(SpecBase {
+            id: tool_id(bench, SHELL)?,
+            name: key!("cmd-shell"),
+            icon: IconId::PartShell,
+            help: "part/07-shell",
+            node: FeatureCode::Shell,
+            by: open.clone(),
+        })?;
+        spec.modes = vec![kit::captioned(
+            key!("cmd-thickness"),
+            kit::modes(
+                &side,
+                &inward,
+                vec![
+                    kit::choice(&inward, builtin(key!("cmd-inwards"))),
+                    kit::choice(&outward, builtin(key!("cmd-outwards"))),
+                    kit::choice(&centred, builtin(key!("cmd-centred"))),
+                ],
+            ),
+        )];
+        // the faces to open counted in the released words of the shell (`cmd-open-faces-n`)
+        let mut opened = faces(&open, key!("hint-faces-thickness"), MANY);
+        opened.readout = builtin(key!("cmd-open-faces-n"));
+        spec.slots = vec![opened];
+        spec.fields = vec![kit::field(FieldDraft {
+            key: thickness.clone(),
+            caption: key!("f-thickness"),
+            kind: FeatureCode::Shell,
+            field: FeatureField::Thickness,
+            default: WALL,
+            at: open.clone(),
+            shown: Shown::Always,
+        })];
+        let arrow = FaceArrow::new(&open, &thickness)?;
+        spec.handles = vec![arrow.spec()];
+        Ok(Shell { spec, open, side, inward, outward, centred, thickness, arrow })
+    }
+}
+
+impl Recipe for Shell {
+    fn spec(&self) -> &ToolSpec {
+        &self.spec
+    }
+
+    fn build(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<FeatureKind, Wanted> {
+        let open = kit::on_body(inputs, &self.open, TopoKind::Face, read)?;
+        let side = if kit::chosen(inputs, &self.side, &self.outward) {
+            ShellSide::Outward
+        } else if kit::chosen(inputs, &self.side, &self.centred) {
+            ShellSide::Centred
+        } else {
+            ShellSide::Inward
+        };
+        Ok(FeatureKind::Shell(ShellFeature {
+            source: open.source,
+            open: TopoRef::picks(open.picks),
+            thickness: kit::value(inputs, &self.thickness)?,
+            side,
+        }))
+    }
+
+    fn read_back(&self, kind: &FeatureKind, state: &mut ToolState) {
+        let FeatureKind::Shell(shell) = kind else { return };
+        crate::common::put_ref(state, &self.open, shell.source, &shell.open, TopoKind::Face);
+        let choice = match shell.side {
+            ShellSide::Inward => &self.inward,
+            ShellSide::Outward => &self.outward,
+            ShellSide::Centred => &self.centred,
+        };
+        kit::set_mode(state, &self.side, choice);
+    }
+
+    fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
+        kit::fill_on_one_body(&self.spec, state, pick)
+    }
+
+    /// The arrow of the thickness on the first face opened.
+    fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
+        Derived { handles: self.arrow.places(state, read), ..Derived::default() }
+    }
+}
+
+/// One face and one number of its node: thicken and push face.
+struct OneFace {
+    spec: ToolSpec,
+    face: SlotKey,
+    number: FieldKey,
+    make: fn(&OneFaceInputs) -> FeatureKind,
+    arrow: FaceArrow,
+}
+
+/// What a one-face tool builds its node from.
+struct OneFaceInputs {
+    source: BodyRef,
+    face: TopoRef,
+    number: qymcad_doc::Value,
+    /// What a plate grown on the face is welded onto ([`plate_join`]); read by thicken alone.
+    join: ThickenJoin,
+}
+
+/// What a one-face tool is, as data.
+#[derive(Clone, Copy)]
+struct OneFaceDraft {
+    code: &'static str,
+    name: qymcad_phrase::Key,
+    icon: IconId,
+    help: &'static str,
+    node: FeatureCode,
+    ask: qymcad_phrase::Key,
+    caption: qymcad_phrase::Key,
+    field: FeatureField,
+    default: f64,
+    make: fn(&OneFaceInputs) -> FeatureKind,
+}
+
+impl OneFace {
+    fn new(bench: &WorkbenchId, draft: OneFaceDraft) -> Result<OneFace, PartFault> {
+        let face = SlotKey::new("face")?;
+        let number = FieldKey::new("value")?;
+        let mut spec = kit::spec(SpecBase {
+            id: tool_id(bench, draft.code)?,
+            name: draft.name,
+            icon: draft.icon,
+            help: draft.help,
+            node: draft.node,
+            by: face.clone(),
+        })?;
+        spec.slots = vec![faces(&face, draft.ask, Takes::One)];
+        spec.fields = vec![kit::field(FieldDraft {
+            key: number.clone(),
+            caption: draft.caption,
+            kind: draft.node,
+            field: draft.field,
+            default: draft.default,
+            at: face.clone(),
+            shown: Shown::Always,
+        })];
+        let arrow = FaceArrow::new(&face, &number)?;
+        spec.handles = vec![arrow.spec()];
+        Ok(OneFace { spec, face, number, make: draft.make, arrow })
+    }
+}
+
+impl Recipe for OneFace {
+    fn spec(&self) -> &ToolSpec {
+        &self.spec
+    }
+
+    fn build(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<FeatureKind, Wanted> {
+        let face = kit::on_body(inputs, &self.face, TopoKind::Face, read)?;
+        let first = face.picks.first().copied().ok_or_else(|| Wanted::Slot(self.face.clone()))?;
+        let number = kit::value(inputs, &self.number)?;
+        let join = plate_join(read, face.source);
+        Ok((self.make)(&OneFaceInputs { source: face.source, face: TopoRef::one(first), number, join }))
+    }
+
+    fn read_back(&self, kind: &FeatureKind, state: &mut ToolState) {
+        if let FeatureKind::Thicken(thicken) = kind {
+            crate::common::put_ref(state, &self.face, thicken.source, &thicken.face, TopoKind::Face);
+        } else if let FeatureKind::PushFace(push) = kind {
+            crate::common::put_ref(state, &self.face, push.source, &push.face, TopoKind::Face);
+        }
+    }
+
+    fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
+        kit::fill_on_one_body(&self.spec, state, pick)
+    }
+
+    /// The arrow of the number on the face held.
+    fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
+        Derived { handles: self.arrow.places(state, read), ..Derived::default() }
+    }
+}
+
+/// A plate grown on the face, out of it for a positive thickness and into it for a negative one, welded as
+/// [`plate_join`] says.
+fn thicken_node(inputs: &OneFaceInputs) -> FeatureKind {
+    FeatureKind::Thicken(ThickenFeature {
+        source: inputs.source,
+        face: inputs.face.clone(),
+        thickness: inputs.number.clone(),
+        join: inputs.join,
+    })
+}
+
+/// What a plate grown on a face of `source` is welded onto, so a part stays one body: a face of a solid grows into
+/// that solid; a face of a sheet grows into the solid body of the part worked in (a sheet copied off a part returns
+/// into it), and stands alone when the part has no solid but the sheet. A body not built yet is taken as a solid, the
+/// body a face is most often picked on.
+fn plate_join(read: &ToolRead<'_>, source: BodyRef) -> ThickenJoin {
+    let made = |body: BodyRef| read.facts.body_facts(body).map(|facts| facts.made);
+    if made(source) != Some(BodyMade::Exact(BodyKind::Sheet)) {
+        return ThickenJoin::Into(source);
+    }
+    match read.facts.part_body(crate::common::part_worked(read)) {
+        Some(body) if body != source && made(body) == Some(BodyMade::Exact(BodyKind::Solid)) => ThickenJoin::Into(body),
+        Some(_) | None => ThickenJoin::Alone,
+    }
+}
+
+/// A face moved along its normal.
+fn push_node(inputs: &OneFaceInputs) -> FeatureKind {
+    FeatureKind::PushFace(PushFaceFeature {
+        source: inputs.source,
+        face: inputs.face.clone(),
+        distance: inputs.number.clone(),
+    })
+}
+
+/// Remove face: the faces of a feature taken away, their neighbours closed over them.
+struct RemoveFace {
+    spec: ToolSpec,
+    faces: SlotKey,
+}
+
+impl RemoveFace {
+    fn new(bench: &WorkbenchId) -> Result<RemoveFace, PartFault> {
+        let slot = SlotKey::new("faces")?;
+        let mut spec = kit::spec(SpecBase {
+            id: tool_id(bench, REMOVE_FACE)?,
+            name: key!("feat-name-remove-face"),
+            icon: IconId::PartRemoveFace,
+            help: "part/12-remove-face",
+            node: FeatureCode::RemoveFace,
+            by: slot.clone(),
+        })?;
+        spec.slots = vec![faces(&slot, key!("hint-feature-faces"), MANY)];
+        Ok(RemoveFace { spec, faces: slot })
+    }
+}
+
+impl Recipe for RemoveFace {
+    fn spec(&self) -> &ToolSpec {
+        &self.spec
+    }
+
+    fn build(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<FeatureKind, Wanted> {
+        let faces = kit::on_body(inputs, &self.faces, TopoKind::Face, read)?;
+        Ok(FeatureKind::RemoveFace(RemoveFaceFeature { source: faces.source, faces: TopoRef::picks(faces.picks) }))
+    }
+
+    fn read_back(&self, kind: &FeatureKind, state: &mut ToolState) {
+        let FeatureKind::RemoveFace(remove) = kind else { return };
+        crate::common::put_ref(state, &self.faces, remove.source, &remove.faces, TopoKind::Face);
+    }
+
+    fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
+        kit::fill_on_one_body(&self.spec, state, pick)
+    }
+}
+
+/// The draft: faces tilted about their line with a neutral face. The button "Neutral face" sends the next click to
+/// the neutral face; once it is taken clicks pick faces to tilt again.
+struct Draft {
+    spec: ToolSpec,
+    faces: SlotKey,
+    neutral: SlotKey,
+    to_neutral: PressKey,
+    flip: SwitchKey,
+    angle: FieldKey,
+}
+
+/// The tool's own record while the next click goes to the neutral face.
+const NEUTRAL_NEXT: u8 = 1;
+
+impl Draft {
+    fn new(bench: &WorkbenchId) -> Result<Draft, PartFault> {
+        let tilted = SlotKey::new("faces")?;
+        let neutral = SlotKey::new("neutral")?;
+        let to_neutral = PressKey::new("neutral")?;
+        let flip = SwitchKey::new("flip")?;
+        let angle = FieldKey::new("angle")?;
+        let mut spec = kit::spec(SpecBase {
+            id: tool_id(bench, DRAFT)?,
+            name: key!("cmd-draft"),
+            icon: IconId::PartDraft,
+            help: "part/09-draft",
+            node: FeatureCode::Draft,
+            by: tilted.clone(),
+        })?;
+        // the released words under the pointer
+        spec.switches = vec![SwitchSpec {
+            hint: Some(builtin(key!("cmd-flip-draft-hint"))),
+            ..kit::switch(&flip, key!("cmd-flip"))
+        }];
+        // the released pick of the neutral face: a cube before its words, what it does under the pointer
+        spec.presses = vec![PressSpec {
+            icon: Some(IconRef::Glyph(ItemGlyph::Cube)),
+            hint: Some(builtin(key!("cmd-draft-neutral-hint"))),
+            ..kit::press(&to_neutral, key!("cmd-neutral-face"))
+        }];
+        // Both slots stand shown, so the plate asks for the neutral face once the faces to tilt are held; a click
+        // goes to the faces to tilt, which always have room, unless the button sent it to the neutral face.
+        let mut neutral_slot = faces(&neutral, key!("msg-pick-neutral"), Takes::One);
+        neutral_slot.before = qymcad_tool::TakesBefore::Never;
+        // held, it reads as the released bar named it, "Neutral face", with no count of one face
+        neutral_slot.readout = builtin(key!("cmd-neutral-face"));
+        // the faces to tilt counted in the released words of the draft (`cmd-draft-faces-n`)
+        let mut tilting = faces(&tilted, key!("hint-draft-faces"), MANY);
+        tilting.readout = builtin(key!("cmd-draft-faces-n"));
+        spec.slots = vec![tilting, neutral_slot];
+        spec.fields = vec![kit::field(FieldDraft {
+            key: angle.clone(),
+            caption: key!("f-angle"),
+            kind: FeatureCode::Draft,
+            field: FeatureField::Angle,
+            default: DRAFT_ANGLE,
+            at: tilted.clone(),
+            shown: Shown::Always,
+        })];
+        Ok(Draft { spec, faces: tilted, neutral, to_neutral, flip, angle })
+    }
+}
+
+impl Recipe for Draft {
+    fn spec(&self) -> &ToolSpec {
+        &self.spec
+    }
+
+    fn build(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<FeatureKind, Wanted> {
+        let faces = kit::on_body(inputs, &self.faces, TopoKind::Face, read)?;
+        let neutral = kit::picks_of(inputs.items(&self.neutral), TopoKind::Face, faces.source, read)
+            .first()
+            .copied()
+            .ok_or_else(|| Wanted::Slot(self.neutral.clone()))?;
+        let pull = match inputs.lit(&self.flip) {
+            Lit::On => Pull::AgainstNormal,
+            Lit::Off => Pull::AlongNormal,
+        };
+        Ok(FeatureKind::Draft(DraftFeature {
+            source: faces.source,
+            faces: TopoRef::picks(faces.picks),
+            neutral: TopoRef::one(neutral),
+            angle: kit::value(inputs, &self.angle)?,
+            pull,
+        }))
+    }
+
+    fn read_back(&self, kind: &FeatureKind, state: &mut ToolState) {
+        let FeatureKind::Draft(draft) = kind else { return };
+        crate::common::put_ref(state, &self.faces, draft.source, &draft.faces, TopoKind::Face);
+        crate::common::put_ref(state, &self.neutral, draft.source, &draft.neutral, TopoKind::Face);
+        let flipped = match draft.pull {
+            Pull::AlongNormal => Lit::Off,
+            Pull::AgainstNormal => Lit::On,
+        };
+        kit::set_switch(state, &self.flip, flipped);
+    }
+
+    /// While the button sent the next click to the neutral face, a face clicked is that face - the neutral face
+    /// clicked again is let go - it leaves the faces to tilt, and the button lets go, as the released draft did
+    /// (`click_on_body`: the neutral face cannot also be a drafted one); any other click goes where its kind goes.
+    fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
+        let answer = kit::fill_on_one_body(&self.spec, state, pick);
+        if state.memo.bytes() != [NEUTRAL_NEXT] {
+            return answer;
+        }
+        let put = match &answer {
+            HitAnswer::Fill(put) | HitAnswer::Toggle(put) => put,
+            HitAnswer::Replace(_)
+            | HitAnswer::Finish(_)
+            | HitAnswer::Refuse(_)
+            | HitAnswer::HandOver(_)
+            | HitAnswer::Pass => return answer,
+        };
+        let mut next = state.clone();
+        let again = state.values(&self.neutral).contains(&put.value);
+        let neutral = if again { Vec::new() } else { vec![put.value] };
+        next.slots.insert(self.neutral.clone(), SlotFill { values: neutral });
+        let tilted: Vec<_> = state.values(&self.faces).iter().copied().filter(|v| *v != put.value).collect();
+        next.slots.insert(self.faces.clone(), SlotFill { values: tilted });
+        next.memo = Memo::empty();
+        HitAnswer::Replace(Box::new(next))
+    }
+
+    /// "Neutral face" sends the next click to the neutral face; pressed again it takes that back.
+    fn pressed(&self, state: &ToolState, press: &PressKey) -> PressAnswer {
+        if *press != self.to_neutral {
+            return PressAnswer::Pass;
+        }
+        let mut next = state.clone();
+        next.memo = if state.memo.bytes() == [NEUTRAL_NEXT] { Memo::empty() } else { Memo::of(vec![NEUTRAL_NEXT]) };
+        PressAnswer::Replace(Box::new(next))
+    }
+}
+
+/// The block hollowed to the wall `t`, open at its top: the cavity is a box of the wall inside it.
+fn shelled(size: BlockSize, t: f64) -> Outcome {
+    let cavity = (size.width - 2.0 * t) * (size.depth - 2.0 * t) * (size.height - t);
+    kit::in_block(Size { volume: size.width * size.depth * size.height - cavity, faces: 11, edges: 24 }, size)
+}
+
+/// A wall standing outside the block's surface: its thickness and the cavity it leaves inside the block, mm^3.
+#[derive(Clone, Copy, Debug)]
+struct OffsetWall {
+    thickness: f64,
+    cavity: f64,
+}
+
+/// The block with the wall standing outside its surface, less the cavity inside it: the five faces under the open top
+/// move out by the thickness `t`, the eight edges between them become quarter cylinders and the four bottom corners
+/// eighths of a sphere (5200 mm^2 of faces and 180 mm of edges on the block 40 x 30 x 10).
+fn offset_wall(wall: OffsetWall) -> Outcome {
+    let OffsetWall { thickness: t, cavity } = wall;
+    let grown = 12000.0 + 2600.0 * t + 180.0 * PI * t * t / 4.0 + 4.0 * PI * t * t * t / 6.0;
+    kit::body(
+        Size { volume: grown - cavity, faces: 23, edges: 48 },
+        Corners {
+            low: Point3 { x: -t, y: -t, z: -t },
+            high: Point3 { x: BLOCK.width + t, y: BLOCK.depth + t, z: BLOCK.height },
+        },
+    )
+}
+
+/// The block with its top grown or pushed by `rise`: a block still, `rise` taller.
+fn raised(size: BlockSize, rise: f64) -> Outcome {
+    kit::plain(BlockSize { height: size.height + rise, ..size })
+}
+
+/// The block with its front face tilted by `angle` about its top edge, where the neutral top face holds it: the face
+/// leans out by 10 tan(angle) at the bottom, the wedge under it is width x 10 x lean / 2. Pulled the other way the
+/// face leans in: the wedge is taken off and the box keeps y = 0 at the top edge.
+fn drafted(size: BlockSize, angle: f64, pull: Pull) -> Outcome {
+    let tilt = size.height * angle.to_radians().tan();
+    let lean = match pull {
+        Pull::AlongNormal => tilt,
+        Pull::AgainstNormal => -tilt,
+    };
+    let volume = size.width * size.depth * size.height + size.width * size.height * lean / 2.0;
+    kit::body(
+        Size { volume, faces: 6, edges: 12 },
+        Corners {
+            low: Point3 { x: 0.0, y: -lean.max(0.0), z: 0.0 },
+            high: Point3 { x: size.width, y: size.depth, z: size.height },
+        },
+    )
+}
+
+/// The cylinder of the fixture with its top grown or pushed by `rise`: a cylinder still, `rise` taller.
+fn taller_cylinder(rise: f64) -> Outcome {
+    let height = cylinder::HEIGHT + rise;
+    cylinder::within(cylinder::RoundBody { volume: PI * cylinder::RADIUS * cylinder::RADIUS * height, height })
+}
+
+/// The case of a tool of a face on the cylinder of the fixture, its top clicked, making `outcome`.
+fn on_cylinder(outcome: Outcome) -> Result<FixtureCase, PartFault> {
+    Ok(FixtureCase {
+        fixture: kit::cylinder_fixture()?,
+        picks: vec![Aim::Face(cylinder::TOP)],
+        outcome: ModeOutcome::Builds(outcome),
+        mode: None,
+    })
+}
+
+/// The shell and its contract.
+pub(super) fn shell(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
+    let recipe = Shell::new(bench)?;
+    let changed = shelled(BLOCK, WALL_REOPENED);
+    let mut contract = kit::contract(Basis {
+        tool: recipe.spec.id.clone(),
+        fixture: "block",
+        picks: vec![Aim::Face(TOP)],
+        result: shelled(BLOCK, WALL),
+        wider: shelled(WIDE, WALL),
+        followed: kit::followed(&changed),
+        node: FeatureCode::Shell,
+        undo: key!("f-shell"),
+    })?;
+    contract.typical =
+        vec![FieldCase { field: recipe.thickness.clone(), typical: WALL, outcome: shelled(BLOCK, WALL) }];
+    contract.reopened = vec![FieldCase { field: recipe.thickness.clone(), typical: WALL_REOPENED, outcome: changed }];
+    let mode = |choice: &ChoiceKey, outcome: Outcome| ModeCase {
+        mode: ModeIs { group: recipe.side.clone(), choice: choice.clone() },
+        outcome: ModeOutcome::Builds(outcome),
+    };
+    let half = WALL / 2.0;
+    let inner = (BLOCK.width - WALL) * (BLOCK.depth - WALL) * (BLOCK.height - half);
+    contract.modes = vec![
+        mode(&recipe.inward, shelled(BLOCK, WALL)),
+        mode(&recipe.outward, offset_wall(OffsetWall { thickness: WALL, cavity: BLOCK.volume() })),
+        mode(&recipe.centred, offset_wall(OffsetWall { thickness: half, cavity: inner })),
+    ];
+    contract.kernel_refusal =
+        Some(RefusalCase { field: recipe.thickness.clone(), value: WALL_TOO_THICK, refused: RefusalKind::Kernel });
+    // The cylinder opened at its top and hollowed to the wall: the cavity a cylinder the wall in from its side and its
+    // bottom.
+    let inner = cylinder::RADIUS - WALL;
+    let cavity = PI * inner * inner * (cylinder::HEIGHT - WALL);
+    contract.fixtures = vec![on_cylinder(cylinder::at_height(cylinder::volume() - cavity))?];
+    Ok(Dressing { tool: Dressed::tool(recipe), contract })
+}
+
+/// Thicken and its contract: the top of the block, a face of a solid, grown into a plate welded onto it.
+pub(super) fn thicken(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
+    let recipe = OneFace::new(
+        bench,
+        OneFaceDraft {
+            code: THICKEN,
+            name: key!("feat-name-thicken"),
+            icon: IconId::PartThicken,
+            help: "part/15-thicken",
+            node: FeatureCode::Thicken,
+            ask: key!("hint-face-thickness"),
+            caption: key!("f-thickness"),
+            field: FeatureField::Thickness,
+            default: WALL,
+            make: thicken_node,
+        },
+    )?;
+    let changed = raised(BLOCK, PLATE_REOPENED);
+    let mut contract = kit::contract(Basis {
+        tool: recipe.spec.id.clone(),
+        fixture: "block",
+        picks: vec![Aim::Face(TOP)],
+        result: raised(BLOCK, WALL),
+        wider: raised(WIDE, WALL),
+        followed: kit::followed(&changed),
+        node: FeatureCode::Thicken,
+        undo: key!("f-operation"),
+    })?;
+    contract.typical = vec![FieldCase { field: recipe.number.clone(), typical: WALL, outcome: raised(BLOCK, WALL) }];
+    contract.reopened = vec![FieldCase { field: recipe.number.clone(), typical: PLATE_REOPENED, outcome: changed }];
+    contract.fixtures = vec![on_cylinder(taller_cylinder(WALL))?];
+    Ok(Dressing { tool: Dressed::tool(recipe), contract })
+}
+
+/// Push face and its contract: the top of the block moved 5 out; in by the whole height there is no body left.
+pub(super) fn push_face(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
+    let recipe = OneFace::new(
+        bench,
+        OneFaceDraft {
+            code: PUSH_FACE,
+            name: key!("feat-name-push-face"),
+            icon: IconId::PartPushFace,
+            help: "part/11-push-face",
+            node: FeatureCode::PushFace,
+            ask: key!("hint-flat-face-offset"),
+            caption: key!("f-offset"),
+            field: FeatureField::Distance,
+            default: PUSH,
+            make: push_node,
+        },
+    )?;
+    let changed = raised(BLOCK, PUSH_REOPENED);
+    let mut contract = kit::contract(Basis {
+        tool: recipe.spec.id.clone(),
+        fixture: "block",
+        picks: vec![Aim::Face(TOP)],
+        result: raised(BLOCK, PUSH),
+        wider: raised(WIDE, PUSH),
+        followed: kit::followed(&changed),
+        node: FeatureCode::PushFace,
+        undo: key!("f-push-face"),
+    })?;
+    contract.typical = vec![FieldCase { field: recipe.number.clone(), typical: PUSH, outcome: raised(BLOCK, PUSH) }];
+    contract.reopened = vec![FieldCase { field: recipe.number.clone(), typical: PUSH_REOPENED, outcome: changed }];
+    contract.kernel_refusal =
+        Some(RefusalCase { field: recipe.number.clone(), value: PUSH_THROUGH, refused: RefusalKind::Kernel });
+    contract.fixtures = vec![on_cylinder(taller_cylinder(PUSH))?];
+    Ok(Dressing { tool: Dressed::tool(recipe), contract })
+}
+
+/// Where the wall of the hole (20 across about (20, 15), right through the 10 of the block) is clicked: half way down,
+/// at 135 deg round the hole, back and to the left of its middle as the fixtures' view sees it. Clicked with nothing
+/// in hand an edge within 8 px wins over the face, in the released window too (`edge_or_corner_under`, `Grab::Curve`);
+/// the wall seen from the fixtures' view is a band some 15 to 20 px high, and at the back (90 deg) its middle stands
+/// 7.3 px from the top rim, so a click there selected the rim. At 135 deg both rims stand 10.2 px away.
+const HOLE_WALL: Point3 = Point3 { x: 20.0 - 7.071_067_811_865_475, y: 15.0 + 7.071_067_811_865_475, z: 5.0 };
+
+/// Remove face and its contract: the wall of the hole taken away gives the plain block back.
+pub(super) fn remove_face(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
+    let recipe = RemoveFace::new(bench)?;
+    let contract = kit::contract(Basis {
+        tool: recipe.spec.id.clone(),
+        fixture: "block-with-hole",
+        picks: vec![Aim::Face(HOLE_WALL)],
+        result: kit::plain(BLOCK),
+        wider: kit::plain(WIDE),
+        followed: kit::followed(&kit::plain(BLOCK)),
+        node: FeatureCode::RemoveFace,
+        undo: key!("f-remove-face"),
+    })?;
+    Ok(Dressing { tool: Dressed::tool(recipe), contract })
+}
+
+/// The draft and its contract: the front of the block tilted 3 deg, then "Neutral face" and the top face, which holds
+/// the edge the front turns about.
+pub(super) fn draft(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
+    let recipe = Draft::new(bench)?;
+    let out = Pull::AlongNormal;
+    let changed = drafted(BLOCK, DRAFT_REOPENED, out);
+    let mut contract = kit::contract(Basis {
+        tool: recipe.spec.id.clone(),
+        fixture: "block",
+        picks: vec![Aim::Face(FRONT), Aim::Press(recipe.to_neutral.clone()), Aim::Face(TOP)],
+        result: drafted(BLOCK, DRAFT_ANGLE, out),
+        wider: drafted(WIDE, DRAFT_ANGLE, out),
+        followed: kit::followed(&changed),
+        node: FeatureCode::Draft,
+        undo: key!("f-draft"),
+    })?;
+    contract.typical = vec![FieldCase {
+        field: recipe.angle.clone(),
+        typical: DRAFT_ANGLE,
+        outcome: drafted(BLOCK, DRAFT_ANGLE, out),
+    }];
+    contract.reopened = vec![FieldCase { field: recipe.angle.clone(), typical: DRAFT_REOPENED, outcome: changed }];
+    contract.switches = vec![SwitchCase {
+        switch: SwitchIs { key: recipe.flip.clone(), is: Lit::On },
+        outcome: ModeOutcome::Builds(drafted(BLOCK, DRAFT_ANGLE, Pull::AgainstNormal)),
+    }];
+    Ok(Dressing { tool: Dressed::tool(recipe), contract })
+}
