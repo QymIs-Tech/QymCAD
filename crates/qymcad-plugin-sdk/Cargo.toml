@@ -1,0 +1,26 @@
+[package]
+name = "qymcad-plugin-sdk"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE GUEST SIDE OF THE PLUGIN PACKAGE: what a plugin written in Rust is built with for `wasm32-wasip2`. The bindings
+# of the world `plugin` are generated from `../qymcad-plugin-api/wit`, the folder the host generates its own from, so
+# a change of the package breaks both builds at once. On the build machine's own target the imports are stubs that
+# are never called, so the workspace builds, lints and documents this crate like any other; only a component built
+# for `wasm32-wasip2` calls them. A plugin crate depends on this one and names its type with
+# `qymcad_plugin_sdk::plugin!`.
+[dependencies]
+wit-bindgen.workspace = true
+serde.workspace = true
+ron.workspace = true
+
+[dev-dependencies]
+# The program's own tool state: the state forms this crate writes and reads are checked against it.
+qymcad-tool.workspace = true
+qymcad-phrase.workspace = true
+proptest.workspace = true
+
+[lints]
+workspace = true
