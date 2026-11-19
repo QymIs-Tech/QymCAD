@@ -1,0 +1,15 @@
+[package]
+name = "qymcad-phrase"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# WHAT A MODULE SAYS, BEFORE IT IS WORDS. A phrase is a catalogue key with typed arguments and a tone; only the UI
+# turns it into text in the person's language. Every crate that has something to tell the person depends on this one,
+# and none of them depends on the catalogue.
+[dependencies]
+serde.workspace = true
+
+[lints]
+workspace = true
