@@ -1,0 +1,78 @@
+[package]
+name = "qymcad"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE PROGRAM. It composes the crates and holds no logic of theirs: the start of the process (journal, home, settings,
+# words, help, scheme, icons, fonts, kernel, graphics), the window driven through the shell in fixed phases with the
+# program's own request type, the registry built from the built-in workbenches and the plugins, the doors the lower
+# crates ask the program to implement (plugins' document, words and journal; fonts; the system's file chooser), and
+# the one door a check drives the program through (`harness`). The only crate besides the harness that names the
+# kernel and the workbench crates.
+[lib]
+name = "qymcad"
+path = "src/lib.rs"
+
+[[bin]]
+name = "qymcad"
+path = "src/main.rs"
+
+[dependencies]
+qymcad-math.workspace = true
+qymcad-meshfit.workspace = true
+qymcad-phrase.workspace = true
+qymcad-value.workspace = true
+qymcad-threads.workspace = true
+qymcad-kernel-port.workspace = true
+qymcad-occt.workspace = true
+qymcad-doc.workspace = true
+qymcad-ops.workspace = true
+qymcad-jobs.workspace = true
+qymcad-rebuild.workspace = true
+qymcad-io.workspace = true
+qymcad-home.workspace = true
+qymcad-settings.workspace = true
+qymcad-words.workspace = true
+qymcad-help.workspace = true
+qymcad-scheme.workspace = true
+qymcad-icons.workspace = true
+qymcad-fonts.workspace = true
+qymcad-diag.workspace = true
+qymcad-update.workspace = true
+qymcad-view.workspace = true
+qymcad-scene.workspace = true
+qymcad-pick.workspace = true
+qymcad-select.workspace = true
+qymcad-notice.workspace = true
+qymcad-raster.workspace = true
+qymcad-session.workspace = true
+qymcad-tree.workspace = true
+qymcad-tool.workspace = true
+qymcad-plugin-host.workspace = true
+qymcad-sketch.workspace = true
+qymcad-part.workspace = true
+qymcad-assembly.workspace = true
+qymcad-gpu.workspace = true
+qymcad-shell.workspace = true
+qymcad-ui.workspace = true
+qymcad-viewport.workspace = true
+egui.workspace = true
+egui-phosphor.workspace = true
+eframe.workspace = true
+wgpu.workspace = true
+pollster.workspace = true
+rfd.workspace = true
+image.workspace = true
+qymcad-library.workspace = true
+
+[build-dependencies]
+# the stack of the window's thread on Windows is the one every thread of the program has (`THREAD_STACK`)
+qymcad-threads.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

@@ -1,0 +1,680 @@
+//! THE 3D VIEW: the scene of the frame drawn by the renderer of the run through the viewport crate's one frame
+//! ([`viewport_frame`]), with the marks of the view, of the selection and of the tool in hand; the handles of the tool
+//! laid once ([`ToolHandles`]) and handed both to the pick and to the box of the tool, which stands clear of them; the
+//! plate of the tool's words in the corner. What the area answers is routed here: a camera change to the session, a
+//! click or a drag to the tool in hand - else to the selection, or to the tool the workbench takes for a press on a
+//! body - and a menu of the commands placed on what is under the pointer.
+
+use std::sync::Arc;
+
+use qymcad_doc::{AnyId, Id, ItemRef, SketchRec};
+use qymcad_math::Point3;
+use qymcad_pick::{EmptyPlace, Hit, HitLayout, PickScope, PlaceKind as PickPlace, SketchKind, WantKind, Wants};
+use qymcad_raster::{CpuRenderer, DrawLayout, EdgeLook, FaceLook, FloorLook, LaidMark, LayAsk, Overlay, lay_overlays};
+use qymcad_scene::{AxisGuides, BoundsOf, Scene, SceneCache, SegmentBudget, scene_bounds};
+use qymcad_select::{Picked, PlaceKind, SelectionChange, SelectionOp, selection_op};
+use qymcad_shell::{Panel, PanelView};
+use qymcad_threads::ThreadBudget;
+use qymcad_tool::{
+    Flow, Gesture, GrabBy, GrabReach, HandleKey, Origin, Pick, PointerPlace, ReopenTarget, SheetPlace, SlotValue,
+    ToolEvent, ToolRequest, ToolView,
+};
+use qymcad_ui::{
+    BoxLook, BoxPlacing, Completion, Drivers, HandleOnScreen, PlateLook, SlotSpot, Spot, draw_box, draw_plate,
+};
+use qymcad_view::{Camera, ScreenPoint, View};
+use qymcad_viewport::{
+    ClickAt, ClickCount, DragAt, DragPhase, FrameCanvas, Grips, MenuAt, MovingPicture, OverlaysDrawn, PictureCanvas,
+    TOOL_HANDLES, ToolHandles, ViewLook, ViewportEvent, ViewportHand, ViewportMemory, ViewportView, picked_overlays,
+    point_under, scene_overlays, sheet_sketch, tool_overlays, viewport_frame,
+};
+
+mod tool_box;
+
+use tool_box::{FrameSpotsOf, ShownTool};
+
+use crate::ask::{Ask, ToolAsk};
+use crate::program::Program;
+use crate::scene::{camera_of, marks_of, open_freedom, scene_now};
+use crate::start::Canvas;
+
+mod menu;
+use menu::{MenuAge, MenuStays, canvas_menu, look_of, tool_lit};
+
+/// THE RENDERER OF THE VIEW, as the area draws through it.
+enum ViewCanvas {
+    /// The graphics card: it draws the marks a body may hide; the window paints the rest over its picture.
+    Card(Box<PictureCanvas<qymcad_gpu::GpuRenderer>>),
+    /// The processor's raster: it draws every mark into its picture.
+    Processor(Box<PictureCanvas<CpuRenderer>>),
+}
+
+/// THE PANEL OF THE 3D VIEW and what it keeps between frames.
+pub(crate) struct ViewPanel {
+    canvas: ViewCanvas,
+    cache: SceneCache,
+    gesture: qymcad_view::GestureState,
+    memory: ViewportMemory,
+    frame: qymcad_ui::ToolFrameState,
+    menu: Option<MenuAt>,
+    refused: bool,
+    open_borders: super::open_borders::OpenBorders,
+}
+
+impl ViewPanel {
+    /// The view drawn by `canvas`; the processor's raster runs on `threads`.
+    pub(crate) fn new(canvas: Canvas, threads: ThreadBudget) -> ViewPanel {
+        let canvas = match canvas {
+            Canvas::Card(renderer) => {
+                ViewCanvas::Card(Box::new(PictureCanvas::new(*renderer, OverlaysDrawn::HiddenInPicture)))
+            }
+            Canvas::Processor => {
+                ViewCanvas::Processor(Box::new(PictureCanvas::new(CpuRenderer::new(threads), OverlaysDrawn::InPicture)))
+            }
+        };
+        ViewPanel {
+            canvas,
+            cache: SceneCache::default(),
+            gesture: qymcad_view::GestureState::default(),
+            memory: ViewportMemory::new(),
+            frame: qymcad_ui::ToolFrameState::new(egui::Id::new("tool-frame")),
+            menu: None,
+            refused: false,
+            open_borders: super::open_borders::OpenBorders::default(),
+        }
+    }
+}
+
+impl Panel<Ask> for ViewPanel {
+    fn fill(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> Vec<Ask> {
+        let Some(program) = Program::of(view) else { return Vec::new() };
+        let world = &program.world;
+        let faces = faces_seen(program, ui.ctx());
+        let hand = crate::scene::HeldAsk { faces, ..crate::scene::held_ask(program) };
+        let scene = scene_now(world, &hand, &mut self.cache);
+        let read = world.session.read();
+        let shown = &read.view().view;
+        let camera = camera_of(shown, &scene);
+        let held = program.hand.tools.held();
+        let handles = held.as_ref().map(|tool| Arc::new(ToolHandles::lay(tool, &camera)));
+        let mut overlays = scene_overlays(&scene, marks_of(shown, world.sketch(), open_freedom(world).as_ref()));
+        let picked = crate::scene::selection_lit_beside(world.session.read(), &scene, held.as_ref()).items;
+        let open = self.open_borders.of(&scene, read.derived()).iter().cloned();
+        let tool = held.as_ref().zip(handles.as_ref()).map(|(tool, laid)| tool_lit(&scene, tool, laid, shown));
+        overlays.items.extend(picked.into_iter().chain(open).chain(tool.into_iter().flatten()));
+        // what the workbenches lay over the view (the badges of the constraints of the open sketch): drawn and hit
+        let laid_over = crate::scene::laid_over_by(program, self.memory.hover());
+        for layout in &laid_over {
+            let drawn: Arc<dyn DrawLayout> = layout.clone();
+            overlays.items.push(Overlay::Layout { layout: drawn });
+        }
+        let layouts: Vec<&dyn HitLayout> = handles
+            .iter()
+            .map(|laid| -> &dyn HitLayout { laid.as_ref() })
+            .chain(laid_over.iter().map(|laid| -> &dyn HitLayout { laid.as_ref() }))
+            .collect();
+        let wants = program.hand.tools.wants().unwrap_or_else(|| rest_wants(program));
+        let settings = &world.store.settings().viewport;
+        // the points the tool in hand moves are no targets of the snap: a point dragged does not snap to itself
+        let moving = program.hand.tools.held().map(|tool| tool.derived.moving.clone()).unwrap_or_default();
+        let snap = super::sheet_snap::sheet_snap(program, &moving);
+        let laid_sheet = laid_sheet(world, shown, &scene);
+        let sheet_scene = laid_sheet.as_ref().map(|laid| qymcad_pick::SheetScene {
+            sketch: &laid.sketch,
+            sheet: &laid.sheet,
+            layouts: &layouts,
+        });
+        let takes = super::press::press_test(world, held.as_ref());
+        let input = ViewportView {
+            faces,
+            other: program.hand.other.last,
+            view: shown,
+            scene: &scene,
+            sheet: sheet_scene,
+            open_sketch: world.sketch(),
+            snap: Some(&snap),
+            layouts: &layouts,
+            wants: &wants,
+            grips: takes.as_ref().map_or(Grips::Wanted, |test| Grips::Only(test)),
+            overlays: &overlays,
+            settings,
+            part_centre: box_spot_now(program, &self.frame, ui.ctx()),
+            clear: qymcad_ui::screen_rect_of(qymcad_shell::clear_view_of(ui).unwrap_or_else(|| ui.max_rect())),
+            room: read.view().clear,
+            framing: read.view().framing,
+            look: look_of(world, settings, &self.canvas),
+        };
+        let canvas: &mut dyn FrameCanvas = match &mut self.canvas {
+            ViewCanvas::Card(card) => {
+                let _health = card.renderer_mut().report_to(&world.lifecycle);
+                card.as_mut()
+            }
+            ViewCanvas::Processor(raster) => raster.as_mut(),
+        };
+        // the box of the tool stands in the part of the view no panel covers, as the released box stood clear of the
+        // bars (`tool_frame/place.rs`); laid in the whole view it went under the tree or the properties
+        let area = qymcad_shell::clear_view_of(ui).unwrap_or_else(|| ui.max_rect());
+        let events =
+            viewport_frame(ui, &input, ViewportHand { gesture: &mut self.gesture, canvas, memory: &mut self.memory });
+        // the sign of the work in the background over the view, before the box of the tool laid over it
+        let mut asks = crate::panels::work::over_view(ui, program, area);
+        let mut age = MenuAge::Standing;
+        let boxed = ShownTool { held: held.as_ref(), handles: handles.as_deref() };
+        let spots = FrameSpotsOf { area, camera: &camera, scene: &scene, layouts: &layouts };
+        asks.extend(boxed.frame(ui, program, spots, &mut self.frame));
+        let pointer = ui.input(|input| input.pointer.hover_pos()).map(qymcad_ui::screen_of);
+        let reading = Reading { program, scene: &scene, view: shown, camera: &camera, handles: handles.as_deref() };
+        for event in events {
+            match event {
+                ViewportEvent::PictureRefused(refused) => {
+                    // said once: the first refusal marks it said
+                    if !std::mem::replace(&mut self.refused, true) {
+                        asks.push(Ask::Say(qymcad_notice::Notice::of(&refused)));
+                    }
+                }
+                ViewportEvent::ContextMenu(at) => {
+                    asks.extend(reading.menu_select(&at));
+                    self.menu = Some(at);
+                    age = MenuAge::OpenedNow;
+                }
+                other @ (ViewportEvent::Camera(_)
+                | ViewportEvent::Hover(_)
+                | ViewportEvent::Click(_)
+                | ViewportEvent::Drag(_)
+                | ViewportEvent::BoxDone(_)) => asks.extend(reading.route(other, pointer)),
+            }
+        }
+        asks.extend(pointed_ask(self.memory.hover(), program.hand.pointed));
+        if let Some(at) = self.menu {
+            let answer = canvas_menu(ui, program, &at, age);
+            asks.extend(answer.asks);
+            if answer.menu == MenuStays::Closes {
+                self.menu = None;
+            }
+        }
+        asks
+    }
+}
+
+/// While a command is in hand in the 3D view, the place its box stands by: a zoom holds it still, the fields at the
+/// geometry staying by the typing hand (`ZoomWhileEditing::PartCentre`, released `cmd_spot`); with nothing in hand, or
+/// a sketch open, a zoom goes as the settings say, as released.
+fn box_spot_now(program: &Program, frame: &qymcad_ui::ToolFrameState, ctx: &egui::Context) -> Option<ScreenPoint> {
+    let commanded = program.hand.tools.held().is_some() && program.world.sketch().is_none();
+    if !commanded {
+        return None;
+    }
+    frame.box_spot(ctx.cumulative_frame_nr()).map(qymcad_ui::screen_of)
+}
+
+/// The record of the glyph under the pointer, for the list that shows its row: told when it changes from `told`.
+fn pointed_ask(hover: &qymcad_pick::Hover, told: Option<AnyId>) -> Option<Ask> {
+    let glyph = match hover.hit {
+        Some(Hit::Glyph { layout: _, element: _, record }) => Some(record),
+        Some(_) | None => None,
+    };
+    (glyph != told).then_some(Ask::Pointed(glyph))
+}
+
+/// HOW A FACE IS TAKEN in this frame: through the near faces while a tool waits for a face and the workbench's setting
+/// asks it (the key of seeing through held, where the setting waits for it), else the nearest face seen.
+pub(crate) fn faces_seen(program: &Program, ctx: &egui::Context) -> qymcad_pick::space::FacesSeen {
+    let waits = program.hand.tools.wants().is_some_and(|wants| wants.takes(WantKind::Face));
+    if !waits {
+        return qymcad_pick::space::FacesSeen::Front;
+    }
+    let key = crate::program::keys::held(ctx, program, crate::program::keys::GeneralAction::SeeThrough);
+    let world = &program.world;
+    let held = crate::program::tool::held_records(&program.hand.tools);
+    world.with_bench(&held, |view| world.registry.faces_seen(view, key))
+}
+
+/// What a click takes with nothing in hand: the plane of a drawing waiting for one, the face of a work plane waiting
+/// for one, else the arrow's things.
+fn rest_wants(program: &Program) -> Wants {
+    if super::seat::waits(program) {
+        super::seat::wants()
+    } else if super::plane_face::waiting(program).is_some() {
+        super::plane_face::wants()
+    } else {
+        arrow(program.world.sketch())
+    }
+}
+
+/// What a nothing-in-hand click takes: anything the person can see and pick - the things of a sketch only while a
+/// sketch is open. In the view of the bodies the released window picked a corner or an edge under the pointer, else
+/// the face (`pick_face_3d`), never a point of a sketch drawn over the bodies. Reported behaviour: the side of a
+/// cylinder clicked selected the point of its sketch's circle standing under the pointer, and the thread taken after
+/// took nothing.
+fn arrow(open: Option<Id<SketchRec>>) -> Wants {
+    let mut kinds = vec![
+        WantKind::Face,
+        WantKind::Edge,
+        WantKind::Corner,
+        WantKind::Body,
+        WantKind::DatumPlane,
+        WantKind::Axis,
+        WantKind::DatumPoint,
+        WantKind::Glyph,
+    ];
+    if open.is_some() {
+        kinds.extend([
+            WantKind::Sketch(SketchKind::Point),
+            WantKind::Sketch(SketchKind::Curve),
+            // a line clicked at its middle is selected as the line, remembered as clicked there
+            WantKind::Sketch(SketchKind::Midpoint),
+            WantKind::Sketch(SketchKind::Text),
+            WantKind::Sketch(SketchKind::Note),
+            WantKind::Sketch(SketchKind::Dimension),
+            // the badge of a constraint: a click picks the constraint, Delete removes it
+            WantKind::Sketch(SketchKind::Badge),
+            // the tangent handle of a spline picked: a drag of it turns the tangent of its node
+            WantKind::Sketch(SketchKind::Handle),
+            // an axis of the sheet where nothing else is near, picked as a line for a constraint or a dimension taken
+            // after
+            WantKind::Sketch(SketchKind::Axis),
+        ]);
+    }
+    Wants { kinds, scope: PickScope::AnyVisible }
+}
+
+/// The sheet of the open sketch laid for its pick in one frame: what it shows and how it is laid on the screen.
+struct LaidSheet {
+    sketch: qymcad_pick::SheetSketch,
+    sheet: qymcad_view::Sheet,
+}
+
+/// THE SHEET OF THE OPEN SKETCH laid for its pick in the flat view: picked and snapped by its own picker, as the
+/// released sheet was. None in the 3D view.
+fn laid_sheet(world: &crate::program::World, shown: &View, scene: &Scene) -> Option<LaidSheet> {
+    let View::Flat(sheet) = shown else { return None };
+    let id = world.sketch()?;
+    let read = world.session.read();
+    let sketch = sheet_sketch(scene.sketch(id)?, read.doc().sketch(id)?, scene.items());
+    Some(LaidSheet { sketch, sheet: *sheet })
+}
+
+/// What the routing of an event of the area reads.
+struct Reading<'a> {
+    program: &'a Program,
+    scene: &'a Scene,
+    view: &'a View,
+    camera: &'a Camera,
+    handles: Option<&'a ToolHandles>,
+}
+
+impl Reading<'_> {
+    /// THE REQUESTS OF AN EVENT of the area.
+    fn route(&self, event: ViewportEvent, pointer: Option<ScreenPoint>) -> Vec<Ask> {
+        let in_hand = self.program.hand.tools.held().is_some();
+        match event {
+            ViewportEvent::Camera(change) => vec![Ask::View(change)],
+            ViewportEvent::Hover(hover) => {
+                let (Some(hit), Some(at)) = (hover.hit, pointer) else { return Vec::new() };
+                if !in_hand {
+                    return Vec::new();
+                }
+                let pick = self.pick(hit, at, qymcad_select::Modifiers::NONE, Gesture::Rest);
+                vec![Ask::Tool(ToolAsk::Event(ToolEvent::Hover(pick)))]
+            }
+            ViewportEvent::Click(click) => self.click(&click),
+            ViewportEvent::Drag(drag) => self.drag(&drag),
+            ViewportEvent::BoxDone(done) => {
+                // A TOOL IN HAND WAITING FOR THINGS (a constraint, an edit) is given what the box took as by its
+                // clicks, one pick each; the ends of the curves boxed go with their curves
+                let waits = self
+                    .program
+                    .hand
+                    .tools
+                    .wants()
+                    .is_some_and(|wants| !wants.takes(WantKind::Place(PickPlace::Sheet)));
+                if in_hand && waits {
+                    return super::sheet_snap::boxed_for_tool(&done.hits, &self.program.world)
+                        .iter()
+                        .map(|hit| self.pick(*hit, done.frame.to, done.modifiers, Gesture::Click))
+                        .map(|pick| Ask::Tool(ToolAsk::Event(ToolEvent::Pick(pick))))
+                        .collect();
+                }
+                let op = selection_op(PlaceKind::Viewport, done.modifiers);
+                let items = done.hits.iter().filter_map(Hit::picked).collect();
+                vec![Ask::Select(SelectionChange::of(op, items))]
+            }
+            ViewportEvent::ContextMenu(_) | ViewportEvent::PictureRefused(_) => Vec::new(),
+        }
+    }
+
+    /// A CLICK: to the tool in hand; with nothing in hand a double click reopens what made the thing clicked, a click
+    /// on a body takes the tool the workbench gives a press on it, any other click selects.
+    fn click(&self, click: &ClickAt) -> Vec<Ask> {
+        let in_hand = self.program.hand.tools.held().is_some();
+        if !in_hand && super::seat::waits(self.program) {
+            return super::seat::clicked(self.program, click.hit);
+        }
+        if !in_hand && let Some(plane) = super::plane_face::waiting(self.program) {
+            return super::plane_face::clicked(self.program, plane, click.hit);
+        }
+        let Some(hit) = click.hit else {
+            // A click on nothing with a key that adds (Shift) keeps what is selected: the released sketch cleared its
+            // selection on the empty sheet only for a plain click (`sketch_select_click`), and its view of a part added
+            // only what stood under the pointer (`pick_face_3d`).
+            let adds = selection_op(self.place_kind(), click.modifiers) != SelectionOp::Replace;
+            return if in_hand {
+                let missed = click.beyond.map_or(ToolEvent::Missed, ToolEvent::MissedBeside);
+                vec![Ask::Tool(ToolAsk::Event(missed))]
+            } else if adds {
+                Vec::new()
+            } else {
+                vec![Ask::Select(SelectionChange::of(SelectionOp::Clear, Vec::new()))]
+            };
+        };
+        // a handle of the tool clicked, not dragged: the number it drives asked alone
+        if let Hit::Handle { layout, element } = hit
+            && layout == TOOL_HANDLES
+            && let Some(handle) = self.handles.and_then(|handles| handles.handle(element))
+        {
+            return vec![Ask::Tool(ToolAsk::Event(ToolEvent::HandleClicked(handle.clone())))];
+        }
+        let gesture = Gesture::Click;
+        let pick = self.pick(hit, click.at, click.modifiers, gesture);
+        let op = selection_op(self.place_kind(), click.modifiers);
+        let items = hit.picked_on(self.guides()).map(|picked| self.at_level(picked)).into_iter().collect();
+        let places = hit.picked_at().into_iter().collect();
+        let change = SelectionChange { op, items, places };
+        let select = Ask::Select(change.clone());
+        // A click adding to the selection with a tool in hand that a click on a body took (the gizmo) is a click of the
+        // selection, as every click with nothing in hand was in the released program: the gizmo is put down and the
+        // thing added. Reported behaviour: a second face picked with Shift moved the gizmo instead of adding the face.
+        let grabbed =
+            self.program.hand.tools.held().is_some_and(|tool| tool.state.origin == Origin::Grab(GrabBy::Click));
+        if grabbed && op != SelectionOp::Replace {
+            return vec![
+                Ask::Tool(ToolAsk::Request { request: ToolRequest::PutDown, origin: Origin::Grab(GrabBy::Click) }),
+                select,
+            ];
+        }
+        // A DOUBLE CLICK ON A COPY OF A PATTERN REOPENS THE PATTERN with a tool in hand too, as the released sketch took
+        // it; only a drawing tool keeps the double click, which ends its chain. Reported behaviour: a double click on a
+        // pattern did nothing while the mirror stood in hand.
+        let drawing = self.program.hand.tools.held().is_some_and(|tool| matches!(tool.spec.flow, Flow::Drawing(_)));
+        if in_hand
+            && !drawing
+            && click.count == ClickCount::Double
+            && let Some(target) = reopen_target(&hit)
+        {
+            return vec![Ask::Tool(ToolAsk::Request {
+                request: ToolRequest::Reopen(target),
+                origin: Origin::DoubleClick,
+            })];
+        }
+        if in_hand {
+            let event = match click.count {
+                ClickCount::Single => ToolEvent::Pick(pick),
+                ClickCount::Double => ToolEvent::DoubleClick(pick),
+            };
+            return vec![Ask::Tool(ToolAsk::Event(event))];
+        }
+        // A DOUBLE CLICK ON A BODY WITH NOTHING IN HAND TAKES THE WHOLE BODY: one click is the face, edge or corner,
+        // two are the body it belongs to, as in the released program (`whole_body_on_double_click`); a node is
+        // reopened from its row of the tree, a joint from its glyph or its row.
+        if click.count == ClickCount::Double
+            && let Some(picked) = hit.picked()
+            && let ItemRef::Body(body) = picked.item
+        {
+            let whole = Picked::whole(ItemRef::Body(body));
+            return vec![Ask::Select(SelectionChange::of(SelectionOp::Replace, vec![whole]))];
+        }
+        if click.count == ClickCount::Double
+            && let Some(target) = reopen_target(&hit)
+        {
+            return vec![Ask::Tool(ToolAsk::Request {
+                request: ToolRequest::Reopen(target),
+                origin: Origin::DoubleClick,
+            })];
+        }
+        // A CLICK WITH NOTHING IN HAND SELECTS what it lands on, as in the released program, so a command taken after
+        // takes it; a plain click on a body also takes the tool the workbench gives a click on it (the gizmo there),
+        // the released program's gizmo shown on the thing selected. A click adding to the selection takes no tool.
+        // Reported behaviour: a face clicked before Hole took the gizmo and left nothing selected for the hole.
+        let world = &self.program.world;
+        // what the click selected, said as the workbench says it (a text, a note, a constraint, a line at its middle)
+        let said = world
+            .active_bench()
+            // a click with nothing in hand: no record is held
+            .and_then(|bench| {
+                let nothing = crate::program::tool::Holding::default();
+                world.with_bench(&nothing, |view| world.registry.picked_said(&bench, &hit, &change, view))
+            })
+            .map(Ask::Say);
+        if op == SelectionOp::Replace
+            && let Some(bench) = world.active_bench()
+            && let Some(take) = world.registry.grab(&bench, GrabBy::Click, &pick)
+        {
+            let take =
+                Ask::Tool(ToolAsk::Request { request: ToolRequest::Take(take), origin: Origin::Grab(GrabBy::Click) });
+            return [Some(select), said, Some(take)].into_iter().flatten().collect();
+        }
+        [Some(select), said].into_iter().flatten().collect()
+    }
+
+    /// A DRAG: a handle of the tool moves its field; any other drag goes to the tool in hand as its gesture; with
+    /// nothing in hand a drag on a body takes the tool the workbench gives a drag of it.
+    fn drag(&self, drag: &DragAt) -> Vec<Ask> {
+        let in_hand = self.program.hand.tools.held().is_some();
+        if let (Hit::Handle { layout, element }, Some(handles)) = (drag.grabbed, self.handles)
+            && layout == TOOL_HANDLES
+        {
+            let event = match drag.phase {
+                DragPhase::Began | DragPhase::Moved => {
+                    handles.moved(element, drag.moved, drag.modifiers).map(ToolEvent::HandleMoved)
+                }
+                DragPhase::Ended => handles.handle(element).cloned().map(ToolEvent::HandleReleased),
+            };
+            return event.map(|event| Ask::Tool(ToolAsk::Event(event))).into_iter().collect();
+        }
+        // A DRAWING TOOL IN HAND TAKES NO DRAG of the geometry it draws on: picking up a point or a curve is the work
+        // of the arrow. Reported behaviour: with Line in hand a drag from a point moved it.
+        let draws = self.program.hand.tools.held().is_some_and(|tool| matches!(tool.spec.flow, Flow::Drawing(_)));
+        if draws && matches!(drag.grabbed, Hit::Sketch { .. }) {
+            return Vec::new();
+        }
+        let gesture = match drag.phase {
+            DragPhase::Began => Gesture::DragBegin,
+            DragPhase::Moved => Gesture::DragStep,
+            DragPhase::Ended => Gesture::DragEnd,
+        };
+        // the drag begins where the button went down: the pointer had to go some 6 px from there before the press was
+        // a drag, and a text led from where it was decided went that much short of the pointer (released: the frame
+        // that decided the drag moved the text by all of its own motion)
+        let at = if gesture == Gesture::DragBegin { drag.moved.from } else { drag.moved.to };
+        let mut pick = self.pick(drag.grabbed, at, drag.modifiers, gesture);
+        if gesture != Gesture::DragBegin
+            && let Some(led) = led_place(drag.grabbed, self.view, drag.moved.to)
+        {
+            pick.at = PointerPlace::Space(led);
+        }
+        // a drag that moves points of the sheet is led to where the cursor snaps
+        if let (PointerPlace::Sheet(place), Some(snapped)) = (pick.at, drag.snapped) {
+            pick.at = PointerPlace::Sheet(SheetPlace { at: snapped, ..place });
+        }
+        if in_hand {
+            let event = match drag.phase {
+                DragPhase::Began => ToolEvent::DragBegin(pick),
+                DragPhase::Moved => ToolEvent::DragStep(pick),
+                DragPhase::Ended => ToolEvent::DragEnd(pick),
+            };
+            return vec![Ask::Tool(ToolAsk::Event(event))];
+        }
+        let world = &self.program.world;
+        match (drag.phase, world.active_bench()) {
+            (DragPhase::Began, Some(bench)) => world
+                .registry
+                .grab(&bench, GrabBy::Drag, &pick)
+                .map(|take| {
+                    Ask::Tool(ToolAsk::Request { request: ToolRequest::Take(take), origin: Origin::Grab(GrabBy::Drag) })
+                })
+                .into_iter()
+                .collect(),
+            (DragPhase::Began | DragPhase::Moved | DragPhase::Ended, _) => Vec::new(),
+        }
+    }
+
+    /// A RIGHT CLICK in an open sketch, with nothing in hand, on a thing not selected selects it alone before the menu
+    /// opens, so the menu acts on what was clicked (released: `sel_sk.items = vec![h]` before `sketch_context_menu`).
+    fn menu_select(&self, at: &MenuAt) -> Vec<Ask> {
+        let in_hand = self.program.hand.tools.held().is_some();
+        let Some(hit) = at.hit.filter(|_| !in_hand && self.program.world.sketch().is_some()) else { return Vec::new() };
+        let Some(picked) = hit.picked_on(self.guides()) else { return Vec::new() };
+        if self.program.world.session.read().selection().contains(&picked) {
+            return Vec::new();
+        }
+        let places = hit.picked_at().into_iter().collect();
+        vec![Ask::Select(SelectionChange { op: SelectionOp::Replace, items: vec![picked], places })]
+    }
+
+    /// What a click selects in the component worked in: in an assembly a body, or a face, an edge or a corner of it,
+    /// is the component standing directly in the assembly that holds the component the body stands for - its part, or
+    /// the copy a pattern of components laid it for ([`qymcad_ops::owner_at_level`]); anything else as picked.
+    fn at_level(&self, picked: Picked) -> Picked {
+        let read = self.program.world.session.read();
+        let ItemRef::Body(body) = picked.item else { return picked };
+        let Some(owner) = read.derived().body_owner(read.doc(), body) else { return picked };
+        match qymcad_ops::owner_at_level(read.doc(), read.context(), owner) {
+            Some(component) => Picked::whole(ItemRef::Record(AnyId::Component(component))),
+            None => picked,
+        }
+    }
+
+    /// The guides of the frame of the open sketch, an axis of its sheet is selected as.
+    fn guides(&self) -> Option<AxisGuides> {
+        let world = &self.program.world;
+        let read = world.session.read();
+        world.sketch().and_then(|sketch| read.doc().sketch(sketch).map(AxisGuides::of))
+    }
+
+    /// The kind of place a click selects in: the sheet while a sketch is open, where Shift on a thing selected lets it
+    /// go, else the 3D view, where Shift only adds.
+    fn place_kind(&self) -> PlaceKind {
+        if self.program.world.sketch().is_some() { PlaceKind::Sheet } else { PlaceKind::Viewport }
+    }
+
+    /// THE PICK the tool is told: what was hit, the place under the pointer, the keys held, the gesture, and how near
+    /// two places are one at this zoom.
+    fn pick(&self, on: Hit, at: ScreenPoint, modifiers: qymcad_select::Modifiers, gesture: Gesture) -> Pick {
+        // On the flat sheet of the open sketch the pointer stands on the sheet whatever it is over: a tool reads where
+        // on the sheet a line was clicked (the side of a corner, the place of a dimension's label), not a point in
+        // space under it - and not where the snap put the hit: a place of the sheet a snap moved (along an axis, to a
+        // node of the grid) is the hit's, and the pointer is the pointer. Measured: with "no ties" on, a
+        // line ended near the Y axis at (1.81, 20.26) was drawn to the node (0, 20) of the axis.
+        let on_sheet = match (self.view, self.program.world.sketch()) {
+            (View::Flat(sheet), Some(sketch)) => Some(SheetPlace { sketch, at: sheet.unproject(at) }),
+            (View::Flat(_) | View::Space(_), _) => None,
+        };
+        let place = match on_sheet {
+            Some(here) => PointerPlace::Sheet(here),
+            None => match on {
+                Hit::Face { at, .. }
+                | Hit::Edge { at, .. }
+                | Hit::Corner { at, .. }
+                | Hit::Plane { at, .. }
+                | Hit::DatumPoint { at, .. }
+                | Hit::Place { place: EmptyPlace::Space { at } } => PointerPlace::Space(at),
+                Hit::Place { place: EmptyPlace::Sheet { sketch, at } } => {
+                    PointerPlace::Sheet(SheetPlace { sketch, at })
+                }
+                Hit::Body { .. }
+                | Hit::Axis { .. }
+                | Hit::Sketch { .. }
+                | Hit::Contour { .. }
+                | Hit::Glyph { .. }
+                | Hit::Handle { .. }
+                | Hit::Row { .. } => PointerPlace::Space(point_under(self.scene, self.camera, at)),
+            },
+        };
+        let scale = self.view.px_per_mm();
+        let grab = if scale > 0.0 { GrabReach::at_zoom(1.0 / scale) } else { GrabReach::least() };
+        Pick { on, at: place, modifiers, gesture, grab, corner: corner_beside_plane(self, &on, at) }
+    }
+}
+
+/// THE VERTEX OF A BODY a pointer over a plane of the 3D view stands by, else the point of an edge nearest it: the one
+/// picker asked for corners and edges alone, a corner first, in the scope of the tool in hand, so a corner of a part a
+/// tool cannot take is not offered. Over a plane only - a face, an edge or a corner under the pointer is the hit
+/// itself - and in the 3D view only; `None` elsewhere.
+fn corner_beside_plane(reading: &Reading<'_>, on: &Hit, at: ScreenPoint) -> Option<Point3> {
+    let (Hit::Plane { .. }, View::Space(_)) = (on, reading.view) else { return None };
+    let scope = reading.program.hand.tools.wants().map_or(PickScope::InContext, |wants| wants.scope);
+    let scene = qymcad_pick::space::SpaceScene {
+        scene: reading.scene,
+        camera: reading.camera,
+        layouts: &[],
+        sketch: None,
+        // a face taken as the main hit of the frame takes it: through the near ones where the bodies are see-through
+        faces: reading
+            .program
+            .hand
+            .ctx
+            .as_ref()
+            .map_or(qymcad_pick::space::FacesSeen::Front, |ctx| faces_seen(reading.program, ctx)),
+    };
+    let wants = Wants { kinds: vec![WantKind::Corner, WantKind::Edge], scope };
+    let reach = qymcad_pick::ReachTable { precision: reading.program.world.store.settings().viewport.pick };
+    let pointer = qymcad_pick::PointerAt { screen: at, modifiers: qymcad_select::Modifiers::NONE };
+    match qymcad_pick::space::pick_space(&scene, pointer, &wants, &reach)? {
+        Hit::Corner { at, .. } | Hit::Edge { at, .. } => Some(at),
+        Hit::Body { .. }
+        | Hit::Face { .. }
+        | Hit::Plane { .. }
+        | Hit::Axis { .. }
+        | Hit::DatumPoint { .. }
+        | Hit::Sketch { .. }
+        | Hit::Contour { .. }
+        | Hit::Glyph { .. }
+        | Hit::Handle { .. }
+        | Hit::Row { .. }
+        | Hit::Place { .. } => None,
+    }
+}
+
+/// WHERE A DRAG IN SPACE LEADS the point it grabbed: the pointer at the depth of that point, on the plane through it
+/// square to the eye, so the point follows the hand the way the hand moved on screen. The hit of the press names the
+/// point grabbed for the whole drag; read for every step, it would hold the point where the press was and the thing
+/// dragged would stand. `None` on a sheet or for a hit with no point in space.
+fn led_place(grabbed: Hit, view: &View, to: ScreenPoint) -> Option<Point3> {
+    let View::Space(camera) = view else { return None };
+    let grip = match grabbed {
+        Hit::Face { at, .. }
+        | Hit::Edge { at, .. }
+        | Hit::Corner { at, .. }
+        | Hit::Plane { at, .. }
+        | Hit::DatumPoint { at, .. }
+        | Hit::Place { place: EmptyPlace::Space { at } } => at,
+        Hit::Place { place: EmptyPlace::Sheet { .. } }
+        | Hit::Body { .. }
+        | Hit::Axis { .. }
+        | Hit::Sketch { .. }
+        | Hit::Contour { .. }
+        | Hit::Glyph { .. }
+        | Hit::Handle { .. }
+        | Hit::Row { .. } => return None,
+    };
+    Some(camera.on_ray_at_depth(to, camera.project(grip).depth))
+}
+
+/// What a double click on a thing reopens: the node that made it, a record of a sketch, a joint, a mate.
+fn reopen_target(hit: &Hit) -> Option<ReopenTarget> {
+    let picked = hit.picked()?;
+    match picked.item {
+        ItemRef::Body(_) => None,
+        ItemRef::Record(id) => {
+            if let AnyId::Node(node) = id {
+                Some(ReopenTarget::Node(node))
+            } else if let AnyId::Joint(joint) = id {
+                Some(ReopenTarget::Joint(joint))
+            } else if let AnyId::Mate(mate) = id {
+                Some(ReopenTarget::Mate(mate))
+            } else {
+                Some(ReopenTarget::SketchItem(id))
+            }
+        }
+    }
+}

@@ -1,0 +1,407 @@
+//! THE PROGRAM'S PART OF A FRAME, as the shell runs it in its fixed phases ([`FrameHost`]): the prologue (the look,
+//! the title, the end asked by the system or the window, the session's tick, the plugins' letters and late answers,
+//! the file chooser's answer, the previews not yet answered, the frame of an animating tool), the keys, the read view,
+//! the frame of a bar, the card of a wait, the requests of the frame answered in order, and the commit.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use qymcad_diag::{EndAsked, EndedBy, Lifecycle};
+use qymcad_notice::{Notice, Source};
+use qymcad_phrase::{Arg, Phrase, key};
+use qymcad_plugin_host::{Arrival, ViewContext};
+use qymcad_session::{CloseIntent, CloseOutcome, DEBOUNCE, Dialog, Dirty, DocName, Tick, UnsavedAnswer};
+use qymcad_shell::{DialogId, FrameHost, FrameReport, KeysTo, ModalWait, PanelView, ShellRequest};
+use qymcad_threads::{Paused, ServiceHandle, ServiceName, service};
+use qymcad_ui::tool_keys;
+
+use super::{Program, keys};
+use crate::ask::{Ask, ToolAsk};
+use crate::panels::dialogs;
+
+/// The margin of the bar of the command at its ends, points.
+const BAR_MARGIN_ALONG: i8 = 8;
+/// The margin of the bar of the command above and below its row, points.
+const BAR_MARGIN_ACROSS: i8 = 3;
+
+/// How long the end of the program waits for the jobs still running, the stoppable ones asked to stop: long enough for
+/// a kernel call to reach its next check, short enough that a closed window does not seem to hang.
+const CLOSE_WAIT: Duration = Duration::from_secs(5);
+
+/// How often the watch of the system's signals looks whether one asked the end: a window idle between events draws no
+/// frame, and the end asked by a signal is read in a frame. 200 ms is below what a person notices after `kill`.
+const SIGNAL_LOOK: Duration = Duration::from_millis(200);
+
+/// THE WATCH OF THE END ASKED BY A SIGNAL: a service that asks the toolkit for a frame once a signal asked the end, so
+/// a window idle between events still closes. None when the system refused the thread: the end is then read at the
+/// next frame the person causes.
+fn watch_for_signal(lifecycle: &Arc<Lifecycle>, ctx: &egui::Context) -> Option<ServiceHandle> {
+    let lifecycle = Arc::clone(lifecycle);
+    let ctx = ctx.clone();
+    service(ServiceName::new("end-watch"), move |stop| {
+        while stop.pause(SIGNAL_LOOK) == Paused::Elapsed {
+            if lifecycle.end_asked() == EndAsked::BySignal {
+                ctx.request_repaint();
+                return;
+            }
+        }
+    })
+    .ok()
+}
+
+/// WHETHER THE PROGRAM IS ENDING.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Closing {
+    /// It runs.
+    Open,
+    /// The window asked to close and the person is asked about unsaved work.
+    Asking,
+    /// It ends, the window closes, the run ends with `how`.
+    Ending(EndedBy),
+}
+
+/// Whether the person acted in this frame: a button of the pointer or a key pressed. What the program said for the
+/// action before leaves the status line ([`qymcad_notice::NoticeBoard::new_event`]), so a step's own words are not
+/// outweighed by what an earlier action said ("Done: Line" of the line drawn before a move hid its "Moved"); a pointer
+/// moved or a key let go is no action.
+fn person_acted(ctx: &egui::Context) -> bool {
+    ctx.input(|input| {
+        input.events.iter().any(|event| {
+            matches!(event, egui::Event::PointerButton { pressed: true, .. } | egui::Event::Key { pressed: true, .. })
+        })
+    })
+}
+
+impl FrameHost<Ask> for Program {
+    fn prologue(&mut self, ctx: &egui::Context) {
+        let now = Instant::now();
+        let since = now.saturating_duration_since(self.hand.last_frame);
+        self.hand.last_frame = now;
+        if self.hand.ctx.is_none() {
+            self.world.mailbox.wake_with(ctx);
+            self.hand.end_watch = watch_for_signal(&self.world.lifecycle, ctx);
+        }
+        self.hand.ctx = Some(ctx.clone());
+        if person_acted(ctx) {
+            self.world.session.new_event();
+        }
+        self.show_look(ctx);
+        if self.world.looks.themes_reread(self.world.session.read().home(), self.world.store.settings(), ctx) {
+            ctx.request_repaint();
+        }
+        self.end_if_asked(ctx);
+        let tick = self.world.session.tick(now);
+        if tick.landed > 0 {
+            let worked_out = self.with_host(qymcad_tool::ToolHost::landed);
+            self.carry_out(worked_out);
+        }
+        self.world.updates.frame(&mut self.world.store);
+        self.keep_title(ctx);
+        self.remember_file();
+        self.serve_plugins();
+        self.poll_chooser();
+        self.open_wanted_chooser();
+        self.retry_previews();
+        self.tick_tool(since);
+        crate::panels::plane_face::forget_when_over(self);
+        self.open_session_dialogs();
+        self.show_space_for_a_drawing();
+        self.keep_awake(ctx, &tick);
+        self.follow_turn(ctx, tick.view);
+        if let Some(event) = self.hand.meter.tick() {
+            self.world.lifecycle.note(&event);
+        }
+    }
+
+    fn input(&mut self, ctx: &egui::Context, keys: &KeysTo) -> Vec<Ask> {
+        match keys {
+            KeysTo::TopModal(_) => Vec::new(),
+            KeysTo::Program(last) => {
+                let mut asks = crate::panels::font_window::esc_taken(ctx, self);
+                let focus = keys::focus_of_frame(ctx, *last);
+                if let Some(view) = self.hand.tools.held() {
+                    let events = tool_keys(ctx, &view, focus);
+                    asks.extend(events.into_iter().map(|event| Ask::Tool(ToolAsk::Event(event))));
+                }
+                asks.extend(keys::asks_of_keys(ctx, self, focus));
+                asks
+            }
+        }
+    }
+
+    fn view(&self) -> &dyn PanelView {
+        self
+    }
+
+    /// The frame of the bar of the command in hand: the colour of the scheme's bars, so the strip under the path bar
+    /// reads as the place a tool lays its options in whether one is in hand or not, as the released program drew it;
+    /// eight points of margin at its ends and three above and below.
+    fn bar_frame(&self, _style: &egui::Style) -> egui::Frame {
+        let fill = qymcad_ui::colour(self.world.looks.palette.colour(qymcad_scheme::Role::ToolbarBg));
+        egui::Frame::NONE.fill(fill).inner_margin(egui::Margin::symmetric(BAR_MARGIN_ALONG, BAR_MARGIN_ACROSS))
+    }
+
+    fn panel_title(&self, key: &qymcad_settings::PanelKey) -> String {
+        crate::panels::file_menu::panel_name(self, key)
+    }
+
+    fn modal_surface(&mut self, ui: &mut egui::Ui, wait: ModalWait) -> Vec<Ask> {
+        match wait {
+            ModalWait::FileChooser => {
+                let _ = egui::Frame::popup(ui.style()).show(ui, egui::Ui::spinner);
+            }
+            ModalWait::Work => return crate::panels::work::splash(ui, self),
+            // The reference of the keys waits for a press: what to press is said, not spun.
+            ModalWait::KeyCapture => {
+                let words = &self.world.words;
+                let _ = egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.strong(words.say_key(key!("hotkeys-press")));
+                    ui.label(words.say_key(key!("hotkeys-waiting")));
+                });
+            }
+        }
+        Vec::new()
+    }
+
+    fn apply(&mut self, asks: Vec<Ask>, report: &FrameReport) {
+        for refusal in &report.refusals {
+            self.say(Notice::of(refusal), Source::Window);
+        }
+        for ask in asks {
+            self.answer(ask);
+        }
+    }
+
+    fn commit(&mut self, _report: &FrameReport) {
+        let head = self.world.session.read().head().rev;
+        if self.hand.told_head != Some(head) {
+            self.hand.told_head = Some(head);
+            // the head moved after every ask of the frame: a tool whose record the step took away is put down
+            let gone = self.with_host(qymcad_tool::ToolHost::let_go_gone);
+            self.carry_out(gone);
+            if let Some(host) = &self.world.plugins {
+                host.document_changed(head);
+            }
+        }
+    }
+}
+
+impl Program {
+    /// THE NEXT FRAME ASKED FOR while something waits on a frame to go on, as the session's tick asks: the toolkit
+    /// draws only on input, so a job that runs, a job that landed, a preview waiting for the pause of its trial
+    /// ([`DEBOUNCE`], 250 ms) and a tool told every frame would otherwise wait for the pointer to move. A job of the
+    /// barrier kind (a load, an import, an export) holds the whole window while it runs, its card over it.
+    fn keep_awake(&mut self, ctx: &egui::Context, tick: &Tick) {
+        let animates = self.hand.tools.animates() == qymcad_tool::Animates::EveryFrame;
+        if tick.landed > 0 || !tick.running.is_empty() || animates {
+            ctx.request_repaint();
+        } else if !self.hand.previews.is_empty() {
+            ctx.request_repaint_after(DEBOUNCE);
+        }
+        self.hand.shell_asks.push(ShellRequest::Modal(crate::panels::work::window_held(
+            ctx,
+            tick,
+            &self.world.session,
+        )));
+    }
+
+    /// What the card of work in the background asked.
+    pub(crate) fn work(&mut self, ask: crate::ask::WorkAsk) {
+        crate::panels::work::answer(&mut self.world, ask);
+    }
+
+    /// A TURN OF THE VIEW followed: a frame more while it turns (one begun this frame too), the scene framed when it
+    /// arrives at a standard view - unless a tool has borrowed the view meanwhile, whose sheet the scene does not
+    /// frame.
+    fn follow_turn(&mut self, ctx: &egui::Context, view: qymcad_view::Repaint) {
+        let turning = self.world.session.read().view().turning.is_some();
+        let framed = {
+            let read = self.world.session.read();
+            let shown = read.view();
+            let lent = shown.kept.iter().any(|kept| kept.reason == qymcad_view::KeepReason::FlatTool);
+            matches!(shown.view, qymcad_view::View::Space(_)) && !lent
+        };
+        match view {
+            qymcad_view::Repaint::FitWanted if framed => {
+                self.answer(Ask::Fit);
+                ctx.request_repaint();
+            }
+            qymcad_view::Repaint::Needed | qymcad_view::Repaint::FitWanted => ctx.request_repaint(),
+            qymcad_view::Repaint::Idle if turning => ctx.request_repaint(),
+            qymcad_view::Repaint::Idle => {}
+        }
+    }
+
+    /// GIVE THE TOOLKIT THE LOOK when the scheme or the interface scale changed since it was last given.
+    fn show_look(&mut self, ctx: &egui::Context) {
+        let settings = self.world.store.settings();
+        let shown = self.world.looks.shown(settings);
+        if self.hand.look_shown != Some(shown) {
+            crate::look::show(ctx, &self.world.looks, settings);
+            self.hand.look_shown = Some(shown);
+        }
+    }
+
+    /// THE TITLE OF THE WINDOW: the program and the stem of the document's file, marked while it holds work not
+    /// saved; a document never saved shows the program alone until it holds work. Sent only when it changes: a title
+    /// sent every frame is sixty messages a second, and some window managers flicker on it.
+    fn keep_title(&mut self, ctx: &egui::Context) {
+        let title = self.world.session.read().title();
+        let words = &self.world.words;
+        let app = Arg::Text(words.say_key(key!("app-name")));
+        let titled = |document: String| {
+            let key = match title.dirty {
+                Dirty::Changed => key!("window-title-changed"),
+                Dirty::Clean => key!("window-title"),
+            };
+            words.say(&Phrase::new(key).with("app", app.clone()).with("document", Arg::Text(document)))
+        };
+        let shown = match (&title.name, title.dirty) {
+            (DocName::File(stem), _) => titled(stem.clone()),
+            (DocName::Unnamed, Dirty::Changed) => titled(words.say_key(key!("title-unsaved-document"))),
+            (DocName::Unnamed, Dirty::Clean) => words.say_key(key!("app-name")),
+        };
+        if self.hand.title.as_ref() != Some(&shown) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(shown.clone()));
+            self.hand.title = Some(shown);
+        }
+    }
+
+    /// THE END ASKED: by the system's signal (no question, the autosave kept), or by the window (the person is asked
+    /// about unsaved work first).
+    fn end_if_asked(&mut self, ctx: &egui::Context) {
+        if self.world.lifecycle.end_asked() == EndAsked::BySignal && !matches!(self.hand.closing, Closing::Ending(_)) {
+            let _closed = self.world.session.close(CloseIntent::Signal, CLOSE_WAIT);
+            self.hand.closing = Closing::Ending(EndedBy::Signal);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
+        if !ctx.input(|input| input.viewport().close_requested()) {
+            return;
+        }
+        if matches!(self.hand.closing, Closing::Ending(_)) {
+            return;
+        }
+        match self.world.session.close(CloseIntent::Quit, CLOSE_WAIT) {
+            CloseOutcome::Closed => self.hand.closing = Closing::Ending(EndedBy::Closed),
+            // the work the close could not wait for named, as the released close said what it gave up waiting for:
+            // the journal of the run keeps it
+            CloseOutcome::Waiting(left) => {
+                for job in left {
+                    let phrase = Phrase::new(key!("io-not-waited")).with("what", Arg::Phrase(Box::new(job.label)));
+                    self.say(Notice { tone: qymcad_phrase::Tone::Warning, phrase }, Source::Program);
+                }
+                self.hand.closing = Closing::Ending(EndedBy::Closed);
+            }
+            CloseOutcome::Asking(_) => {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.hand.closing = Closing::Asking;
+                self.hand.shell_asks.push(ShellRequest::Open(DialogId::new(dialogs::UNSAVED)));
+            }
+        }
+    }
+
+    /// After the answer about unsaved work: a close that waited for it is asked again, or given up when cancelled.
+    pub(crate) fn after_unsaved(&mut self, answer: UnsavedAnswer) {
+        if self.hand.closing != Closing::Asking {
+            return;
+        }
+        if answer == UnsavedAnswer::Cancel {
+            self.hand.closing = Closing::Open;
+        } else if let Some(ctx) = &self.hand.ctx {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
+    /// THE PLUGINS: their letters answered, what they said put on the board, their late answers carried out.
+    fn serve_plugins(&mut self) {
+        let read = self.world.session.read();
+        let context = ViewContext {
+            selection: read.selection().items().to_vec(),
+            path: read.context().clone(),
+            sketch: self.world.sketch(),
+        };
+        self.world.mailbox.serve(&mut self.world.session, context);
+        let Some(host) = &self.world.plugins else { return };
+        let said = host.take_said();
+        let arrived = host.take_arrived();
+        for one in said {
+            self.say(one.notice, Source::Program);
+        }
+        for one in arrived {
+            match one.brings {
+                Arrival::Refresh => {
+                    if let Some(ctx) = &self.hand.ctx {
+                        ctx.request_repaint();
+                    }
+                }
+                Arrival::Asks(asks) => self.bench_asks(asks),
+            }
+        }
+    }
+
+    /// A DRAWING BROUGHT IN WAITING FOR ITS PLANE WHILE A SKETCH IS OPEN is placed in 3D: the 3D view the sketch put
+    /// aside comes in front of its sheet, where the base planes, the datums and the faces are clicked;
+    /// the sheet in front holds no plane, and a click there would land nothing.
+    fn show_space_for_a_drawing(&mut self) {
+        let flat = matches!(self.world.session.read().view().view, qymcad_view::View::Flat(_));
+        if flat && crate::panels::seat::waits(self) {
+            let _lent = self.world.session.lend_view(qymcad_session::ViewLoan::Space);
+        }
+    }
+
+    /// THE DIALOGS THE SESSION RAISED - the question about unsaved work, the offer of an autosave - opened in the shell.
+    fn open_session_dialogs(&mut self) {
+        let wanted: Vec<&'static str> = self
+            .world
+            .session
+            .read()
+            .dialogs()
+            .iter()
+            .map(|dialog| match dialog {
+                Dialog::Unsaved(_) => dialogs::UNSAVED,
+                Dialog::Recovery(_) => dialogs::RECOVERY,
+            })
+            .collect();
+        let mut wanted = wanted;
+        if self
+            .world
+            .session
+            .read()
+            .pending()
+            .is_some_and(|pending| matches!(pending.question(), qymcad_session::PendingQuestion::Scale(_)))
+        {
+            wanted.push(crate::panels::landing::IMPORT_SCALE);
+        }
+        for id in wanted {
+            let request = ShellRequest::Open(DialogId::new(id));
+            if !self.hand.shell_asks.contains(&request) {
+                self.hand.shell_asks.push(request);
+            }
+        }
+    }
+
+    /// END THE PROGRAM after its window closed: the session waits for its jobs, the plugins and the threads stop,
+    /// and the run ends with how it ended.
+    pub(crate) fn end(self) {
+        let Program { world, hand } = self;
+        let closing = hand.closing;
+        let how = match closing {
+            Closing::Ending(how) => how,
+            Closing::Open | Closing::Asking => EndedBy::Closed,
+        };
+        // The watch of the signals holds the lifecycle: it is stopped before the run ends.
+        drop(hand);
+        let crate::program::World { mut session, plugins, pool, lifecycle, mailbox, .. } = world;
+        if matches!(closing, Closing::Open | Closing::Asking) {
+            let _closed = session.close(CloseIntent::Quit, CLOSE_WAIT);
+        }
+        drop(plugins);
+        drop(mailbox);
+        drop(session);
+        let _closed = pool.close(CLOSE_WAIT);
+        if let Ok(lifecycle) = Arc::try_unwrap(lifecycle) {
+            lifecycle.end(how);
+        }
+    }
+}
