@@ -1,0 +1,42 @@
+[package]
+name = "qymcad-compat"
+description = "The schema of the document file of QymCAD and the steps that bring a file of an earlier schema to it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE DOCUMENT SCHEMA AND ITS STEPS. A document file carries the number of its schema; a file of an earlier schema is
+# brought to the current one step by step (`v2` -> `v3`, one module per step), each step reading the old shapes as
+# types of its own, copied from the build that wrote them: nothing here depends on an old crate, and a step never
+# changes once a later schema exists. The one door is `upgrade`, which the bundle reader calls with the text of the
+# document and the schema the bundle names. What a step finds no place for in the current schema is listed, never
+# dropped in silence.
+[dependencies]
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-value.workspace = true
+qymcad-mesh.workspace = true
+qymcad-curve2.workspace = true
+qymcad-kernel-port.workspace = true
+qymcad-doc.workspace = true
+serde.workspace = true
+ron.workspace = true
+chrono.workspace = true # the time a released file wrote, read as a date
+
+[dev-dependencies]
+qymcad-io.workspace = true
+qymcad-ops.workspace = true
+qymcad-rebuild.workspace = true
+qymcad-session.workspace = true
+qymcad-occt.workspace = true
+qymcad-home.workspace = true
+qymcad-settings.workspace = true
+qymcad-threads.workspace = true
+qymcad-jobs.workspace = true
+qymcad-view.workspace = true
+qymcad-notice.workspace = true
+zip.workspace = true
+
+[lints]
+workspace = true
