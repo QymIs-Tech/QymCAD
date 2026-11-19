@@ -1,0 +1,88 @@
+//! A value typed into a field of the tool, at an item of a list of fields, or a name typed into a name row.
+
+use super::{
+    FieldEntry, FieldNamed, FieldOrigin, FieldTyped, FieldValue, HostEffect, HostSaid, HostView, ItemTyped, Keyboard,
+    NameEntry, PerItemField, Product, ToolHost, refresh, said, unknown, usual,
+};
+
+/// Text typed into a field: read once, the name row kept, the keyboard in the field.
+pub(super) fn typed_in(host: &mut ToolHost, typed: FieldTyped, view: &HostView<'_>) -> Vec<HostEffect> {
+    let Some(held) = host.held.as_mut() else {
+        return Vec::new();
+    };
+    if held.tool.spec().field(&typed.field).is_none() {
+        return unknown(held, typed.field.as_str());
+    }
+    // a field the tool does not use as it stands is not typed into: it stands greyed
+    if held.derived.inactive.contains(&typed.field) {
+        return Vec::new();
+    }
+    let name = held.state.entry(&typed.field).map_or(NameEntry::None, |e| e.name.clone());
+    let spec = held.tool.spec().field(&typed.field);
+    let words = spec.is_some_and(|f| f.value == FieldValue::Words);
+    let entry = if words {
+        FieldEntry::words(&typed.text, FieldOrigin::Typed)
+    } else {
+        let draft = held.product.as_ref().and_then(Product::request);
+        let quantity = spec
+            .and_then(|field| usual::field_value_spec(field, draft, &held.state.editing, &view.doc))
+            .map(|spec| spec.quantity);
+        FieldEntry::typed(&typed.text, FieldOrigin::Typed, quantity)
+    };
+    held.state.fields.insert(typed.field.clone(), entry.named(name));
+    if let Some(next) = held.tool.hooks().and_then(|hooks| hooks.typed(&held.state, &typed.field)) {
+        held.state = next;
+    }
+    held.keyboard = Keyboard::InField(typed.field);
+    refresh::refresh(host, view)
+}
+
+/// Text typed into the field of one value of a slot: read once; empty text gives the value back its field's number.
+pub(super) fn typed_at(host: &mut ToolHost, typed: ItemTyped, view: &HostView<'_>) -> Vec<HostEffect> {
+    let Some(held) = host.held.as_mut() else {
+        return Vec::new();
+    };
+    let field = &typed.at.field;
+    let quantity = held.tool.spec().field(field).and_then(|spec| {
+        let draft = held.product.as_ref().and_then(Product::request);
+        usual::field_value_spec(spec, draft, &held.state.editing, &view.doc).map(|spec| spec.quantity)
+    });
+    let slot = match held.tool.spec().field(field).map(|f| &f.value) {
+        Some(FieldValue::PerItem(PerItemField { slot, value: _ })) => slot.clone(),
+        Some(FieldValue::Op(_) | FieldValue::Own(_) | FieldValue::Words) | None => {
+            return unknown(held, field.as_str());
+        }
+    };
+    let held_values = held.state.values(&slot).len();
+    if usize::try_from(typed.at.item).is_ok_and(|item| item >= held_values) {
+        held.told = vec![said::notice(&HostSaid::NoSuchItem { count: held_values })];
+        return Vec::new();
+    }
+    if typed.text.trim().is_empty() {
+        held.state.per_item.remove(&typed.at);
+    } else {
+        held.state.per_item.insert(typed.at, FieldEntry::typed(&typed.text, FieldOrigin::Typed, quantity));
+    }
+    refresh::refresh(host, view)
+}
+
+/// Text typed into the name row of a field; empty takes the name away: the name the document holds for the field's
+/// value, when it holds one, goes with the step ([`NameEntry::Cleared`]), as the released name row took it away.
+pub(super) fn named_in(host: &mut ToolHost, named: FieldNamed, view: &HostView<'_>) -> Vec<HostEffect> {
+    let Some(held) = host.held.as_mut() else {
+        return Vec::new();
+    };
+    let doc = view.doc;
+    let op = held.tool.spec().fields.iter().find(|field| field.key == named.field).and_then(|field| field.value.op());
+    let key = op.and_then(|op| usual::value_key(op, &held.state.editing, &doc));
+    let held_name = key.and_then(|key| doc.names().name_of(&key).cloned());
+    let Some(entry) = held.state.fields.get_mut(&named.field) else {
+        return unknown(held, named.field.as_str());
+    };
+    entry.name = if named.text.trim().is_empty() {
+        held_name.map_or(NameEntry::None, |name| NameEntry::Cleared { name })
+    } else {
+        NameEntry::Typed { text: named.text }
+    };
+    refresh::refresh(host, view)
+}

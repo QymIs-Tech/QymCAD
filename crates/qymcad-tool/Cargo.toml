@@ -1,0 +1,39 @@
+[package]
+name = "qymcad-tool"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE CONTRACT EVERY TOOL, COMMAND AND WORKBENCH IS WRITTEN AGAINST. A tool is data (its spec) plus pure hooks over
+# read views; the host owns the state of the one tool in hand and runs the one stage machine; the command registry is
+# the one catalogue the bars, menus, search, keys and help read; a workbench contributes only through the registrar,
+# and an add-on switched off contributes nothing. No egui, no words: the frame is drawn by the interface crates.
+[dependencies]
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-threads.workspace = true
+qymcad-value.workspace = true
+qymcad-doc.workspace = true
+qymcad-ops.workspace = true
+qymcad-pick.workspace = true
+qymcad-select.workspace = true
+qymcad-notice.workspace = true
+qymcad-help.workspace = true
+qymcad-settings.workspace = true
+qymcad-icons.workspace = true
+qymcad-fonts.workspace = true
+qymcad-raster.workspace = true
+qymcad-scene.workspace = true
+qymcad-scheme.workspace = true
+qymcad-view.workspace = true
+ron.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+# the system a chord is pressed on (tests/commands.rs)
+qymcad-home.workspace = true

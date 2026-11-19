@@ -1,0 +1,242 @@
+//! A handle dragged: the fields it drives moved by the drag, by the law its spec names ([`crate::Drives`]). The one
+//! job owned here: a drag of a handle is put into the fields here and nowhere else, so a tool never keeps a drag of its
+//! own and a drag and a typed value meet in one field.
+//!
+//! A drag of one field counts from where the field stood when the handle was taken: the amount dragged so far is kept
+//! unsnapped and, for a handle that snaps ([`crate::HandleSnap::Stepped`]), laid snapped to the steps of the grid or
+//! of a turn while the snap of the tool's workbench is on ([`crate::ToolRead::drag_snap`],
+//! [`qymcad_ops::DragSnap::amount`]), as the old gizmos snapped the accumulated drag; snapping each small move instead
+//! would round every one of them away. A field changed otherwise while the handle is held (a number typed) starts the
+//! drag again from what it holds.
+
+use std::num::FpCategory;
+use std::sync::Arc;
+
+use qymcad_doc::{RelationMotion, ValueInput};
+use qymcad_math::{Angle, Rotation3, Vec3};
+use qymcad_ops::DragSnap;
+
+use super::step::unknown;
+use super::{HandleMove, HeldTool, HostEffect, HostView, ToolHost, refresh};
+use crate::{
+    DirectionFields, Drives, FieldEntry, FieldInput, FieldKey, FieldOrigin, HandleKey, HandleKind, HandleSnap, Lit,
+    NameEntry, SidedField, SwitchKey,
+};
+
+/// A drag of a handle that drives one field, while the handle is held: where the field stood when it was taken, the
+/// amount dragged since, unsnapped, and what the drag last laid in the field. Dropped when the handle is let go.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct HandleDrag {
+    /// The handle.
+    pub(super) handle: HandleKey,
+    /// What the field held when the handle was taken.
+    start: FieldInput,
+    /// The amount dragged since, mm or deg, as the pointer moved it; for a sided length counted along the side the
+    /// switch stood at when the handle was taken.
+    raw: f64,
+    /// What the drag last laid in the field: a field holding anything else was changed otherwise, and the drag starts
+    /// again from it.
+    laid: FieldInput,
+    /// Where the side switch of a sided length stood when the handle was taken ([`Drives::Sided`]); off for a field
+    /// with no side.
+    side: Lit,
+}
+
+impl HandleDrag {
+    /// The handle held.
+    pub(super) fn handle(&self) -> &HandleKey {
+        &self.handle
+    }
+}
+
+/// The least length a drag of a sided arrow lays: the old program's arrow of an extrusion held 0.1 mm at least
+/// (`drag_cmd_arrow`), so a drag onto the base never lays a length of zero the extrusion refuses.
+const LEAST_SIDED_LENGTH: f64 = 0.1;
+
+/// How a field moves under a drag: the snap, and whether the handle drags a length or an angle.
+#[derive(Clone, Copy)]
+struct Law {
+    snap: DragSnap,
+    motion: RelationMotion,
+}
+
+/// What a drag did to the fields.
+enum Dragged {
+    /// They moved.
+    Moved,
+    /// Nothing moved: a field that does not read, a handle not laid.
+    Still,
+    /// The spec names a field it does not declare.
+    Unknown(FieldKey),
+}
+
+/// A handle dragged: the fields it drives moved, the stage worked out again.
+pub(super) fn moved(host: &mut ToolHost, moved: &HandleMove, view: &HostView<'_>) -> Vec<HostEffect> {
+    let Some(held) = host.held.as_mut() else {
+        return Vec::new();
+    };
+    let tool = Arc::clone(&held.tool);
+    let Some(handle) = tool.spec().handle(&moved.handle) else {
+        return unknown(held, moved.handle.as_str());
+    };
+    let motion = match handle.kind {
+        HandleKind::Arrow => RelationMotion::Travel,
+        HandleKind::Ring => RelationMotion::Turn,
+    };
+    let snap = match handle.snap {
+        HandleSnap::Stepped => view.read().handle_snap(&tool.spec().id.bench, moved.held),
+        HandleSnap::Free => DragSnap::Free,
+    };
+    let law = Law { snap, motion };
+    let dragged = match &handle.drives {
+        Drives::Field(field) => by_amount(held, field, moved, law),
+        Drives::Direction(direction) => turned(held, moved, direction, view),
+        Drives::Sided(sided) => sided_by(held, sided, moved, view),
+    };
+    match dragged {
+        Dragged::Moved => refresh::refresh(host, view),
+        Dragged::Still => Vec::new(),
+        Dragged::Unknown(field) => unknown(held, field.as_str()),
+    }
+}
+
+/// One field moved by the amount dragged since the handle was taken, snapped by the law; a formula stays a formula.
+fn by_amount(held: &mut HeldTool, field: &FieldKey, moved: &HandleMove, law: Law) -> Dragged {
+    let Some(entry) = held.state.fields.get_mut(field) else {
+        return Dragged::Unknown(field.clone());
+    };
+    let mut drag =
+        held.dragging.take().filter(|drag| drag.handle == moved.handle && drag.laid == entry.input).unwrap_or_else(
+            || HandleDrag {
+                handle: moved.handle.clone(),
+                start: entry.input.clone(),
+                raw: 0.0,
+                laid: entry.input.clone(),
+                side: Lit::Off,
+            },
+        );
+    drag.raw += moved.by;
+    let by = law.snap.amount(drag.raw, law.motion);
+    let moved_input = match &drag.start {
+        FieldInput::Parsed(input) if by.classify() == FpCategory::Zero => Some(input.clone()),
+        FieldInput::Parsed(input) => plus(input, by),
+        FieldInput::Empty => Some(ValueInput::Literal(by)),
+        FieldInput::Unreadable(_) | FieldInput::Words => None,
+    };
+    let Some(input) = moved_input else {
+        held.dragging = Some(drag);
+        return Dragged::Still;
+    };
+    let name = entry.name.clone();
+    *entry = FieldEntry::of_input(&input, FieldOrigin::Dragged).named(name);
+    drag.laid = entry.input.clone();
+    held.dragging = Some(drag);
+    Dragged::Moved
+}
+
+/// A sided length moved by the amount dragged: counted from the base along the side the switch stood at when the arrow
+/// was taken, the switch turned while the count stands behind the base and the field holding its distance from the
+/// base, as the old program's arrow of an extrusion did (`drag_cmd_arrow`: `set_flip(t < 0)`, the length `|t|`). The
+/// arrow points to the side in force, so a move of it after the turn counts the other way.
+fn sided_by(held: &mut HeldTool, sided: &SidedField, moved: &HandleMove, view: &HostView<'_>) -> Dragged {
+    let Some(entry) = held.state.entry(&sided.field) else {
+        return Dragged::Unknown(sided.field.clone());
+    };
+    let input = entry.input.clone();
+    let name = entry.name.clone();
+    let now = side_of(held, &sided.side);
+    let mut drag = match held.dragging.take().filter(|drag| drag.handle == moved.handle && drag.laid == input) {
+        Some(drag) => drag,
+        None => HandleDrag { handle: moved.handle.clone(), start: input, raw: 0.0, laid: FieldInput::Empty, side: now },
+    };
+    let read = view.read();
+    let Some(Ok(from)) = drag.start.value().map(|start| read.number(start)) else {
+        held.dragging = Some(drag);
+        return Dragged::Still;
+    };
+    drag.raw += if now == drag.side { moved.by } else { -moved.by };
+    let along = from + drag.raw;
+    let side = if along < 0.0 { other(drag.side) } else { drag.side };
+    let length = along.abs().max(LEAST_SIDED_LENGTH);
+    let entry = FieldEntry::of_input(&ValueInput::Literal(length), FieldOrigin::Dragged).named(name);
+    drag.laid = entry.input.clone();
+    held.state.fields.insert(sided.field.clone(), entry);
+    if side != now {
+        held.state.switches.insert(sided.side.clone(), side);
+    }
+    held.dragging = Some(drag);
+    Dragged::Moved
+}
+
+/// Where a switch of the tool in hand stands as the bar shows it: as the person set it, else as the tool worked it
+/// out, else its spec's default ([`super::ToolView::lit`]).
+pub(super) fn side_of(held: &HeldTool, switch: &SwitchKey) -> Lit {
+    if let Some(lit) = held.state.switches.get(switch) {
+        return *lit;
+    }
+    let worked = held.derived.switches.iter().find(|set| set.key == *switch).map(|set| set.is);
+    let default = held.tool.spec().switches.iter().find(|spec| spec.key == *switch).map(|spec| spec.default);
+    worked.or(default).unwrap_or(Lit::Off)
+}
+
+/// The other side.
+fn other(side: Lit) -> Lit {
+    match side {
+        Lit::On => Lit::Off,
+        Lit::Off => Lit::On,
+    }
+}
+
+/// An input moved by `by`: a number by addition, a formula by a term added to it
+/// ([`qymcad_value::Formula::plus_literal`]), so the names it reads stay.
+fn plus(input: &ValueInput, by: f64) -> Option<ValueInput> {
+    match input {
+        ValueInput::Literal(number) => Some(ValueInput::Literal(number + by)),
+        ValueInput::Formula(formula) => {
+            let moved = formula.plus_literal(by)?;
+            Some(moved.as_literal().map_or(ValueInput::Formula(moved), ValueInput::Literal))
+        }
+    }
+}
+
+/// The direction three fields hold turned about the ring's axis, where the tool laid the ring, by the angle dragged
+/// (deg); the turned numbers written back, the names kept. Nothing moves while a field does not read as a number or
+/// the ring is not laid.
+fn turned(held: &mut HeldTool, moved: &HandleMove, direction: &DirectionFields, view: &HostView<'_>) -> Dragged {
+    let Some(axis) = held.derived.handles.iter().find(|place| place.handle == moved.handle).map(|place| place.dir)
+    else {
+        return Dragged::Still;
+    };
+    let read = view.read();
+    let mut numbers = Vec::new();
+    for field in [&direction.x, &direction.y, &direction.z] {
+        let Some(entry) = held.state.entry(field) else {
+            return Dragged::Unknown(field.clone());
+        };
+        match entry.input.value().map(|input| read.number(input)) {
+            Some(Ok(number)) => numbers.push(number),
+            Some(Err(_)) | None => return Dragged::Still,
+        }
+    }
+    let [x, y, z] = numbers[..] else {
+        return Dragged::Still;
+    };
+    let turn = Rotation3::about(axis, Angle::degrees(moved.by)).apply(Vec3 { x, y, z });
+    let mut write = |field: &FieldKey, number: f64| {
+        let name = held.state.entry(field).map_or(NameEntry::None, |e| e.name.clone());
+        let entry = FieldEntry::of_input(&ValueInput::Literal(number), FieldOrigin::Dragged).named(name);
+        held.state.fields.insert(field.clone(), entry);
+    };
+    write(&direction.x, turn.x);
+    write(&direction.y, turn.y);
+    write(&direction.z, turn.z);
+    // the ring is held until it is let go: the drag keeps no amount, the numbers it laid are the next start
+    held.dragging = Some(HandleDrag {
+        handle: moved.handle.clone(),
+        start: FieldInput::Empty,
+        raw: 0.0,
+        laid: FieldInput::Empty,
+        side: Lit::Off,
+    });
+    Dragged::Moved
+}
