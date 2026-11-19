@@ -1,0 +1,22 @@
+[package]
+name = "qymcad-notice"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# WHAT THE PROGRAM TELLS THE PERSON OUTSIDE A FIELD. A notice is a phrase with its tone; the board is the one door
+# every message goes through, keeps the messages of the person's latest action ordered by tone, the line of the last
+# rebuild and a bounded history for the faults window. Also the one rule of what a node says and the list of document
+# faults with their notices. No egui, no colours: the UI turns a tone into a look and a phrase into words.
+[dependencies]
+qymcad-doc.workspace = true
+qymcad-phrase.workspace = true
+qymcad-rebuild.workspace = true
+
+[dev-dependencies]
+qymcad-math.workspace = true
+qymcad-value.workspace = true
+
+[lints]
+workspace = true
