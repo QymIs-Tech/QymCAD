@@ -1,0 +1,34 @@
+[package]
+name = "qymcad-diag"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+build = "build.rs"
+
+# WHAT THE PROGRAM LEAVES BEHIND WHEN IT GOES WRONG. The start and the end of the process (panic hook, signals, the run
+# journal), the crash reports, the block of facts about the build and the machine a report carries, the graphics ladder
+# that makes a start after a dead one draw more safely, and the problem report form's address. It knows no window and
+# no toolkit: the app crate feeds it events, the GPU crate feeds it adapters, and it answers with plans and files.
+#
+# `signal-hook` is the one way to hear SIGTERM without unsafe code: without it a system shutdown killed the program
+# with no `ended` line, and the next start reported a crash that never happened.
+[dependencies]
+qymcad-phrase.workspace = true
+qymcad-threads.workspace = true
+qymcad-home.workspace = true
+qymcad-settings.workspace = true
+qymcad-kernel-port.workspace = true
+serde.workspace = true
+ron.workspace = true
+include_dir.workspace = true
+directories.workspace = true
+# Not a workspace dependency: the version is the one already in the local registry, named here until the workspace
+# table lists it.
+signal-hook.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true
