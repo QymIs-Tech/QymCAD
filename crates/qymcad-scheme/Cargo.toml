@@ -1,0 +1,26 @@
+[package]
+name = "qymcad-scheme"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE COLOURS OF THE PROGRAM, NAMED BY MEANING. A colour scheme is a resource: a person brings a `.ron` file and picks
+# it without rebuilding anything. The crate holds the one list of colour roles (editor groups, catalogue keys and icon
+# tokens all come from it), the four built-in schemes, the rule that derives a light scheme from the dark one, the
+# shading numbers a scheme decides, and the fingerprint the render caches key on. It knows no screen: colours are
+# `qymcad_math::Rgb`, and the conversion to the toolkit's colour lives in the UI crate.
+[dependencies]
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-value.workspace = true
+qymcad-home.workspace = true
+serde.workspace = true
+ron.workspace = true
+
+[dev-dependencies]
+# the words of the roles and of the editor in every language of the catalogue (tests/captions.rs)
+qymcad-words.workspace = true
+
+[lints]
+workspace = true
