@@ -1,0 +1,21 @@
+[package]
+name = "qymcad-fonts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE FONTS A PERSON CAN WRITE WITH. The folders fonts lie in on each system and inside the Flatpak and Snap sandboxes,
+# the walk that lists every face found there (one row per face, namesakes told apart by their file), the bytes of a
+# face kept in a bounded cache, the bundled face of the view labels, and a line of text baked into coverage for a
+# caption stretched over a face of the view cube. Names of faces are read through
+# `qymcad-curve2`'s text door; the walk is blocking and runs as a job of the caller, never in a thread of its own.
+[dependencies]
+qymcad-phrase.workspace = true
+qymcad-curve2.workspace = true
+qymcad-home.workspace = true
+qymcad-value.workspace = true
+ab_glyph.workspace = true
+
+[lints]
+workspace = true
