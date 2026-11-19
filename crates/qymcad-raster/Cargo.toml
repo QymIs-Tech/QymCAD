@@ -1,0 +1,35 @@
+[package]
+name = "qymcad-raster"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE PICTURE OF THE 3D VIEW ON THE PROCESSOR. The renderer contract both back ends draw through (`Renderer`, its
+# `FrameInput`), the display list of overlays the tools hand over (lines, fills of named faces, glyphs, captions as
+# phrases, layouts), the CPU renderer (a reversed depth buffer from the camera, the floor, ghosts as one pane, the caps
+# of the section, the edges within their budget, bands of rows spread through the one thread budget), and the picture:
+# its PNG, its one downscale rule, the picture of a view and the thumbnail of a part. It draws the very blocks the
+# graphics card takes, so the two pictures are of one scene. No egui, no wgpu.
+[dependencies]
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-threads.workspace = true
+qymcad-value.workspace = true
+qymcad-doc.workspace = true
+qymcad-settings.workspace = true
+qymcad-scheme.workspace = true
+qymcad-view.workspace = true
+qymcad-scene.workspace = true
+qymcad-mesh.workspace = true
+image.workspace = true
+
+[dev-dependencies]
+qymcad-curve2.workspace = true
+qymcad-jobs.workspace = true
+qymcad-kernel-port.workspace = true
+qymcad-ops.workspace = true
+qymcad-rebuild.workspace = true
+
+[lints]
+workspace = true

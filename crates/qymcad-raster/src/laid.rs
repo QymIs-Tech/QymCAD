@@ -1,0 +1,475 @@
+//! THE OVERLAYS LAID OUT: every item of a display list placed by the camera into marks in logical points of the
+//! screen, in the colour its meaning has. The one job owned here: [`lay_overlays`], the one layout of the overlays the
+//! processor's raster, the graphics card and the window's painter all draw from, so no painter projects a point,
+//! follows a layout, clips at the near plane or picks a colour itself.
+//!
+//! A mark keeps whether a body in front hides it ([`OverDepth`]); a mark in the model carries the camera's reversed
+//! depth number at each end, so a painter with a depth buffer tests it, and a painter without one draws it over.
+
+use qymcad_math::{Angle, Frame3, Point2, Point3, Rgb};
+use qymcad_mesh::Triangle3;
+use qymcad_phrase::Phrase;
+use qymcad_scene::{DrawnPiece, Scene};
+use qymcad_scheme::Palette;
+use qymcad_view::{Camera, Facing, ScreenPoint, ScreenVec};
+
+use crate::grid::PixelGrid;
+use crate::light::role_colour;
+use crate::prepare::Projector;
+use crate::region::region_triangles;
+use crate::{Anchor, Cover, Dash, GlyphPiece, OverDepth, Overlay, OverlayList, OverlayRole, RegionFill, Space};
+
+/// A layout may hand over marks that are layouts again; past this depth they are not followed, so a layout that
+/// names itself cannot hang the frame.
+const LAYOUT_DEPTH: u32 = 4;
+/// The share of a face a tinted fill covers: half, so the face's own light shows through.
+const TINT_COVER: f32 = 0.5;
+/// The share of a pixel the fill of a profile picked covers: 110 of 255, so the lines drawn over it still read.
+const PROFILE_COVER: f32 = 110.0 / 255.0;
+/// The share of a pixel the fill of the region under the pointer covers: 90 of 255, lighter than a profile picked.
+const UNDER_POINTER_COVER: f32 = 90.0 / 255.0;
+
+/// What the overlays are laid out for.
+#[derive(Clone, Copy)]
+pub struct LayAsk<'a> {
+    /// The display list.
+    pub overlays: &'a OverlayList,
+    /// The scene: where an item stands, the triangles of its faces.
+    pub scene: &'a Scene,
+    /// The camera: the projection, the near plane and the depth.
+    pub camera: &'a Camera,
+    /// The colours of the meanings.
+    pub palette: &'a Palette,
+    /// Pixels per logical point of the picture the marks land in: a line in the model is lifted towards the eye by a
+    /// number of pixels ([`crate::LineNumbers::lift_px`]), so its depth depends on the size of a pixel.
+    pub px_per_point: f64,
+}
+
+/// The marks of a display list, in its order, and how many of its overlays laid something.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LaidOverlays {
+    /// The marks, the first drawn first.
+    pub marks: Vec<LaidMark>,
+    /// How many overlays of the list laid at least one mark: an item not shown or a point behind the eye lays none.
+    pub drawn: u32,
+}
+
+/// One mark of the overlays, in logical points of the screen.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LaidMark {
+    /// A straight piece of a line.
+    Line(MarkLine),
+    /// A filled triangle: a piece of the fill of a face, or of a glyph.
+    Fill(MarkFill),
+    /// A disc or a ring of a glyph, over everything.
+    Disc(MarkDisc),
+    /// A caption, over everything, lettered by its painter.
+    Text(MarkText),
+}
+
+impl LaidMark {
+    /// Whether a body standing in front hides the mark.
+    #[must_use]
+    pub fn depth(&self) -> OverDepth {
+        match self {
+            LaidMark::Line(line) => line.depth,
+            LaidMark::Fill(fill) => fill.depth,
+            LaidMark::Disc(_) | LaidMark::Text(_) => OverDepth::OnTop,
+        }
+    }
+}
+
+/// A point of a mark: where it lands on the screen and the camera's reversed depth number there (nearer larger; a
+/// line's lifted towards the eye, see [`LayAsk::px_per_point`]); 0 for a mark of the screen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MarkPoint {
+    /// Where it lands, logical points.
+    pub at: ScreenPoint,
+    /// The reversed depth number.
+    pub depth: f32,
+}
+
+/// A straight piece of a line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MarkLine {
+    /// Where it starts.
+    pub from: MarkPoint,
+    /// Where it ends.
+    pub to: MarkPoint,
+    /// Its colour, opaque.
+    pub colour: Rgb,
+    /// Its width, logical points.
+    pub width: f64,
+    /// Solid, or where the piece stands in the dashes of its polyline.
+    pub dash: MarkDash,
+    /// Whether a body in front hides it.
+    pub depth: OverDepth,
+}
+
+/// Where a straight piece stands in the dashes of its polyline.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MarkDash {
+    /// No dashes.
+    Solid,
+    /// Dashes and gaps of `length` points, the first dash at the start of the polyline; the piece starts `start` points
+    /// along it.
+    Dashed {
+        /// The length of a dash and of a gap, logical points.
+        length: f64,
+        /// How far along the polyline the piece starts, logical points.
+        start: f64,
+    },
+}
+
+/// A filled triangle.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MarkFill {
+    /// The corners; either winding.
+    pub corners: [MarkPoint; 3],
+    /// The colour.
+    pub colour: Rgb,
+    /// How much of a pixel it covers, 0..1: a tinted fill lets the face's own light through.
+    pub cover: f32,
+    /// Whether a body in front hides it: a fill of a face is hidden where another body stands before the face.
+    pub depth: OverDepth,
+}
+
+/// Whether a round mark is filled or a ring.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DiscShape {
+    /// Filled.
+    Filled,
+    /// A ring of this width, logical points.
+    Ring {
+        /// The width, logical points.
+        width: f64,
+    },
+}
+
+/// A disc or a ring.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MarkDisc {
+    /// The centre.
+    pub centre: ScreenPoint,
+    /// The radius, logical points.
+    pub radius: f64,
+    /// Filled or a ring.
+    pub shape: DiscShape,
+    /// The colour.
+    pub colour: Rgb,
+}
+
+/// A caption centred on a point.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MarkText {
+    /// Where its middle stands.
+    pub centre: ScreenPoint,
+    /// What it says; the painter finds the words.
+    pub phrase: Phrase,
+    /// What it means: the painter may choose its weight by it.
+    pub role: OverlayRole,
+    /// Its colour.
+    pub colour: Rgb,
+    /// Its turn about its middle, positive clockwise as seen ([`Overlay::Text`]).
+    pub turn: Angle,
+    /// How it is lettered, and whether `centre` is its middle or, for a person's words, their bottom left corner.
+    pub lettered: crate::Lettered,
+}
+
+/// The work of one layout.
+struct Work<'a> {
+    ask: &'a LayAsk<'a>,
+    projector: Projector<'a>,
+}
+
+/// THE LAYOUT OF THE OVERLAYS: every item of `ask.overlays` placed by the camera, in its order. A polyline in the model
+/// (in the world, on an item, on a plane, on the sheet of a sketch the scene shows) is cut at the near plane and laid
+/// piece by piece, its dashes running on along it; a fill of faces lays the item's own triangles of those faces that
+/// face the eye and stand in front of it; a fill of a region lays the triangles of the region of its contour on the
+/// sketch's plane, over everything; a glyph lays its pieces about its anchor; a layout lays its own marks (followed
+/// four deep). An item or a sketch the scene does not show, and an anchor behind the eye, lay nothing.
+#[must_use]
+pub fn lay_overlays(ask: &LayAsk<'_>) -> LaidOverlays {
+    let ppp = ask.px_per_point.max(f64::MIN_POSITIVE);
+    let work = Work { ask, projector: Projector::new(ask.camera, PixelGrid::even(ppp)) };
+    let mut laid = LaidOverlays::default();
+    for overlay in &ask.overlays.items {
+        lay(&work, overlay, 0, &mut laid);
+    }
+    laid
+}
+
+/// How triangles of no item are filled: the frame of their corners, what the fill means, how much shows through.
+#[derive(Clone, Copy)]
+struct TrianglesLook {
+    space: Space,
+    role: OverlayRole,
+    cover: Cover,
+    depth: OverDepth,
+}
+
+/// The fills of triangles of no item ([`Overlay::Triangles`]), in the frame of `look.space`.
+fn fill_triangles(work: &Work<'_>, triangles: &[Triangle3], look: TrianglesLook, marks: &mut Vec<LaidMark>) {
+    let fill =
+        Fill { colour: role_colour(look.role, work.ask.palette), cover: cover_of(look.cover), depth: look.depth };
+    match look.space {
+        Space::World => {
+            for triangle in triangles {
+                fill_one(work, *triangle, fill, marks);
+            }
+        }
+        Space::Item(_) | Space::Sheet(_) | Space::Sketch(_) => {
+            for triangle in triangles {
+                let Some(placed) = placed(work.ask.scene, look.space, &triangle.corners) else { continue };
+                if let [a, b, c] = placed[..] {
+                    fill_one(work, Triangle3 { corners: [a, b, c] }, fill, marks);
+                }
+            }
+        }
+    }
+}
+
+/// The colour and the cover of a fill.
+#[derive(Clone, Copy)]
+struct Fill {
+    colour: Rgb,
+    cover: f32,
+    depth: OverDepth,
+}
+
+/// How much of what lies beneath a fill of `cover` lets through.
+fn cover_of(cover: Cover) -> f32 {
+    match cover {
+        Cover::Whole => 1.0,
+        Cover::Tinted => TINT_COVER,
+        Cover::Trial => 110.0 / 255.0,
+        Cover::Plane => 70.0 / 255.0,
+        Cover::Veil => 26.0 / 255.0,
+    }
+}
+
+/// THE FILL OF ONE TRIANGLE OVER THE MODEL: laid when it faces the eye and stands wholly in front of it, behind what
+/// the model hides - what a fill of the faces of an item and a fill of triangles of no item both lay.
+fn fill_one(work: &Work<'_>, triangle: Triangle3, fill: Fill, marks: &mut Vec<LaidMark>) {
+    let camera = work.ask.camera;
+    if camera.facing_triangle(triangle) == Facing::Back || !triangle.corners.iter().all(|c| work.projector.in_front(*c))
+    {
+        return;
+    }
+    let corner = |p: Point3| {
+        let projected = camera.project(p);
+        MarkPoint { at: projected.screen, depth: camera.depth_ndc(projected.depth) }
+    };
+    let corners = triangle.corners.map(corner);
+    marks.push(LaidMark::Fill(MarkFill { corners, colour: fill.colour, cover: fill.cover, depth: fill.depth }));
+}
+
+/// The marks of one overlay, appended.
+fn lay(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOverlays) {
+    let before = laid.marks.len();
+    let palette = work.ask.palette;
+    match overlay {
+        Overlay::Lines { space, points, role, stroke } => {
+            if let Some(world) = placed(work.ask.scene, *space, points) {
+                let pen = Pen { colour: role_colour(*role, palette), width: stroke.width, dash: stroke.dash };
+                world_lines(work, &world, pen, stroke.depth, &mut laid.marks);
+            }
+        }
+        Overlay::ScreenLines { points, role, stroke } => {
+            let pen = Pen { colour: role_colour(*role, palette), width: stroke.width, dash: stroke.dash };
+            screen_lines(points, pen, &mut laid.marks);
+        }
+        Overlay::Faces { item, faces, role, cover } => {
+            let fill = Fill { colour: role_colour(*role, palette), cover: cover_of(*cover), depth: OverDepth::Hidden };
+            if let Some(shown) = work.ask.scene.item(*item) {
+                for t in shown.triangles().iter().filter(|t| t.face.is_some_and(|f| faces.contains(&f))) {
+                    fill_one(work, t.corners, fill, &mut laid.marks);
+                }
+            }
+        }
+        Overlay::Triangles { space, triangles, role, cover, depth } => {
+            let look = TrianglesLook { space: *space, role: *role, cover: *cover, depth: *depth };
+            fill_triangles(work, triangles, look, &mut laid.marks);
+        }
+        Overlay::Region { sketch, contour, fill } => {
+            let look = region_look(*fill);
+            let colour = role_colour(look.role, palette);
+            let camera = work.ask.camera;
+            let region = crate::region::RegionOf { sketch: *sketch, contour: *contour };
+            let sag = qymcad_math::tol::sag_on_screen(camera.scale.px_per_mm);
+            for triangle in region_triangles(work.ask.scene, region, sag) {
+                if !triangle.corners.iter().all(|c| work.projector.in_front(*c)) {
+                    continue;
+                }
+                let corner = |p: Point3| {
+                    let projected = camera.project(p);
+                    MarkPoint { at: projected.screen, depth: camera.depth_ndc(projected.depth) }
+                };
+                let corners = triangle.corners.map(corner);
+                laid.marks.push(LaidMark::Fill(MarkFill {
+                    corners,
+                    colour,
+                    cover: look.cover,
+                    depth: OverDepth::OnTop,
+                }));
+            }
+        }
+        Overlay::Glyph { at, glyph, role } => {
+            if let Some(centre) = anchored(work, *at) {
+                let colour = role_colour(*role, palette);
+                for piece in &glyph.pieces {
+                    glyph_piece(centre, piece, colour, &mut laid.marks);
+                }
+            }
+        }
+        Overlay::Text { at, phrase, role, turn, lettered } => {
+            if let Some(centre) = anchored(work, *at) {
+                let colour = role_colour(*role, palette);
+                let text =
+                    MarkText { centre, phrase: phrase.clone(), role: *role, colour, turn: *turn, lettered: *lettered };
+                laid.marks.push(LaidMark::Text(text));
+            }
+        }
+        Overlay::Layout { layout } => {
+            if depth < LAYOUT_DEPTH {
+                for mark in layout.marks() {
+                    lay(work, &mark, depth + 1, laid);
+                }
+            }
+            return;
+        }
+    }
+    if laid.marks.len() > before {
+        laid.drawn = laid.drawn.saturating_add(1);
+    }
+}
+
+/// How the fill of a region is drawn.
+struct RegionLook {
+    role: OverlayRole,
+    cover: f32,
+}
+
+/// THE LOOK OF A FILL OF A REGION: a profile picked in the colour of a profile at 110 of 255, the region a click would
+/// take in the colour of a contour under the pointer at 90 of 255, as the sketcher filled them.
+fn region_look(fill: RegionFill) -> RegionLook {
+    match fill {
+        RegionFill::Profile => RegionLook { role: OverlayRole::ContourProfile, cover: PROFILE_COVER },
+        RegionFill::UnderPointer => RegionLook { role: OverlayRole::ContourHover, cover: UNDER_POINTER_COVER },
+    }
+}
+
+/// How a polyline is drawn.
+#[derive(Clone, Copy)]
+struct Pen {
+    colour: Rgb,
+    width: f64,
+    dash: Dash,
+}
+
+/// The points of a polyline in the world; `None` for an item the scene does not show.
+fn placed(scene: &Scene, space: Space, points: &[Point3]) -> Option<Vec<Point3>> {
+    match space {
+        Space::World => Some(points.to_vec()),
+        Space::Item(item) => {
+            let world = scene.item(item)?.world();
+            Some(points.iter().map(|p| world.point(*p)).collect())
+        }
+        Space::Sheet(frame) => Some(on_sheet(frame, points)),
+        Space::Sketch(sketch) => Some(on_sheet(scene.sketch(sketch)?.frame, points)),
+    }
+}
+
+/// Points of a plane (`x`, `y` along its axes, `z` along its normal) in the world.
+fn on_sheet(frame: Frame3, points: &[Point3]) -> Vec<Point3> {
+    let normal = frame.normal().get();
+    points.iter().map(|p| frame.lift(Point2 { x: p.x, y: p.y }) + normal * p.z).collect()
+}
+
+/// Where a piece starting `along` points into its polyline stands in the dashes.
+fn dash_at(dash: Dash, along: f64) -> MarkDash {
+    match dash {
+        Dash::Solid => MarkDash::Solid,
+        Dash::Dashed { length } => MarkDash::Dashed { length, start: along },
+    }
+}
+
+/// A polyline in the world as pieces of lines on the screen, cut at the near plane, the dashes running on along it.
+fn world_lines(work: &Work<'_>, points: &[Point3], pen: Pen, depth: OverDepth, out: &mut Vec<LaidMark>) {
+    let mut along = 0.0_f64;
+    for pair in points.windows(2) {
+        let (Some(from), Some(to)) = (pair.first(), pair.get(1)) else { continue };
+        let Some(kept) = work.projector.clip_segment(DrawnPiece { from: *from, to: *to }) else { continue };
+        let a = work.projector.lifted(kept.from);
+        let b = work.projector.lifted(kept.to);
+        out.push(LaidMark::Line(MarkLine {
+            from: MarkPoint { at: a.screen, depth: a.z },
+            to: MarkPoint { at: b.screen, depth: b.z },
+            colour: pen.colour,
+            width: pen.width,
+            dash: dash_at(pen.dash, along),
+            depth,
+        }));
+        along += a.screen.distance(b.screen);
+    }
+}
+
+/// A polyline on the screen as pieces of lines over everything.
+fn screen_lines(points: &[ScreenPoint], pen: Pen, out: &mut Vec<LaidMark>) {
+    let mut along = 0.0_f64;
+    for pair in points.windows(2) {
+        let (Some(from), Some(to)) = (pair.first(), pair.get(1)) else { continue };
+        out.push(LaidMark::Line(MarkLine {
+            from: MarkPoint { at: *from, depth: 0.0 },
+            to: MarkPoint { at: *to, depth: 0.0 },
+            colour: pen.colour,
+            width: pen.width,
+            dash: dash_at(pen.dash, along),
+            depth: OverDepth::OnTop,
+        }));
+        along += from.distance(*to);
+    }
+}
+
+/// Where an anchor lands on the screen; `None` behind the eye or on an item not shown.
+fn anchored(work: &Work<'_>, at: Anchor) -> Option<ScreenPoint> {
+    let projector = &work.projector;
+    let shifted =
+        |p: Point3, shift: ScreenVec| projector.in_front(p).then(|| work.ask.camera.project(p).screen.moved(shift));
+    match at {
+        Anchor::World { at, shift } => shifted(at, shift),
+        Anchor::Item { item, at, shift } => shifted(work.ask.scene.item(item)?.world().point(at), shift),
+        Anchor::Sketch { sketch, at, shift } => shifted(work.ask.scene.sketch(sketch)?.lift(at), shift),
+        Anchor::Screen(s) => Some(s),
+    }
+}
+
+/// One piece of a glyph about `centre`, over everything.
+fn glyph_piece(centre: ScreenPoint, piece: &GlyphPiece, colour: Rgb, out: &mut Vec<LaidMark>) {
+    let at = |v: ScreenVec| centre.moved(v);
+    match piece {
+        GlyphPiece::Line { points, width } => {
+            let screen: Vec<ScreenPoint> = points.iter().map(|v| at(*v)).collect();
+            screen_lines(&screen, Pen { colour, width: *width, dash: Dash::Solid }, out);
+        }
+        GlyphPiece::Fill { corners } => {
+            let screen: Vec<MarkPoint> = corners.iter().map(|v| MarkPoint { at: at(*v), depth: 0.0 }).collect();
+            for k in 1..screen.len().saturating_sub(1) {
+                let (Some(a), Some(b), Some(c)) = (screen.first(), screen.get(k), screen.get(k + 1)) else { continue };
+                out.push(LaidMark::Fill(MarkFill {
+                    corners: [*a, *b, *c],
+                    colour,
+                    cover: 1.0,
+                    depth: OverDepth::OnTop,
+                }));
+            }
+        }
+        GlyphPiece::Ring { centre: c, radius, width } => {
+            let shape = DiscShape::Ring { width: *width };
+            out.push(LaidMark::Disc(MarkDisc { centre: at(*c), radius: *radius, shape, colour }));
+        }
+        GlyphPiece::Disc { centre: c, radius } => {
+            out.push(LaidMark::Disc(MarkDisc { centre: at(*c), radius: *radius, shape: DiscShape::Filled, colour }));
+        }
+    }
+}
