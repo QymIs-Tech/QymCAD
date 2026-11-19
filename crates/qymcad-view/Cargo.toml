@@ -1,0 +1,20 @@
+[package]
+name = "qymcad-view"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE CAMERA AND EVERYTHING THAT MOVES IT. The one camera with all the projection math (project, ray, facing, depth,
+# the numbers the graphics card is given), the flat sheet of a sketch, the view state with its one door for changes,
+# the named table of standard views, the zones of the view cube, and the table of mouse layouts. No egui: screen points
+# are its own types, and the window converts them at its edge.
+[dependencies]
+qymcad-math.workspace = true
+qymcad-value.workspace = true
+qymcad-mesh.workspace = true
+qymcad-phrase.workspace = true
+qymcad-settings.workspace = true
+
+[lints]
+workspace = true
