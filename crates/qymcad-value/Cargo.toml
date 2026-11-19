@@ -1,0 +1,21 @@
+[package]
+name = "qymcad-value"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# WHAT A NUMBER THE PERSON TYPES MEANS. The formula language (parsed once into a tree), the identifier rule, the
+# quantity and limits of a value field, the table of the program's size limits, the display of a number and the one
+# checked float -> integer cast. It knows no document: the document stores formulas made here and evaluates them
+# against its own names through `Scope`.
+[dependencies]
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

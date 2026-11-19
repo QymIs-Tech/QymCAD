@@ -1,0 +1,186 @@
+//! Generated numbers over the whole range of a float: the stored text of a number ([`Formula::literal`]) and the shown
+//! digits ([`format_value`]) read back within half a unit of their last digit and carry no `-0`; the judge of a
+//! number against generated limits ([`ValueSpec::judge`]) gives the first refusal in its order, and what it takes
+//! lies in the range, near what was typed, and is taken again unchanged.
+
+use proptest::prelude::*;
+use qymcad_math::tol;
+use qymcad_value::{
+    Decimals, Formula, LimitError, NumberKind, NumberStyle, Quantity, ValueSpec, ZeroRule, format_value,
+};
+
+use crate::strategies::{Limits, any_finite, any_float, config, limits};
+
+/// Every quantity.
+const QUANTITIES: [Quantity; 6] =
+    [Quantity::Length, Quantity::Angle, Quantity::Count, Quantity::Ratio, Quantity::Scale, Quantity::Plain];
+
+/// The most decimals a quantity is shown with in `style`, and the value shown in the unit of `style`.
+fn decimals(style: NumberStyle, quantity: Quantity) -> i32 {
+    match quantity {
+        Quantity::Length => i32::from(style.length_decimals.count()),
+        Quantity::Angle => i32::from(style.angle_decimals.count()),
+        Quantity::Count => 0,
+        Quantity::Ratio => 2,
+        Quantity::Scale | Quantity::Plain => 3,
+    }
+}
+
+/// A style with generated decimals.
+fn any_style() -> impl Strategy<Value = NumberStyle> {
+    (0..=Decimals::MOST, 0..=Decimals::MOST).prop_map(|parts| NumberStyle {
+        length_decimals: Decimals::new(parts.0).unwrap(),
+        angle_decimals: Decimals::new(parts.1).unwrap(),
+    })
+}
+
+/// The digits after the point of `text`.
+fn after_point(text: &str) -> usize {
+    text.split_once('.').map_or(0, |parts| parts.1.len())
+}
+
+/// Half a unit of the last of `decimals` digits, widened by the float's own spacing at `x`.
+fn half_unit(decimals: i32, x: f64) -> f64 {
+    0.5 * 10f64.powi(-decimals) + x.abs() * f64::EPSILON
+}
+
+/// A spec of the limits for a quantity.
+fn spec(limits: Limits, quantity: Quantity) -> ValueSpec {
+    ValueSpec { quantity, range: limits.range, number: limits.number, zero: limits.zero }
+}
+
+/// A number near the ends of `limits`, near zero, near a whole number, or anywhere.
+fn near(limits: Limits) -> impl Strategy<Value = f64> {
+    let ends = [limits.range.min(), limits.range.max()];
+    let offsets = prop_oneof![
+        Just(0.0),
+        Just(tol::VALUE * 0.5),
+        Just(-tol::VALUE * 0.5),
+        Just(tol::VALUE * 2.0),
+        Just(-tol::VALUE * 2.0),
+        -1.0..1.0_f64
+    ];
+    prop_oneof![
+        (proptest::sample::select(ends.to_vec()), offsets.clone()).prop_map(|parts| parts.0 + parts.1),
+        offsets.clone(),
+        ((-50..50_i32).prop_map(f64::from), offsets).prop_map(|parts| parts.0 + parts.1),
+        any_float(),
+    ]
+}
+
+/// Limits with a number to judge against them.
+fn judged() -> impl Strategy<Value = JudgeCase> {
+    (limits(), proptest::sample::select(&QUANTITIES[..]))
+        .prop_flat_map(|parts| (Just(parts.0), Just(parts.1), near(parts.0)))
+        .prop_map(|parts| JudgeCase { limits: parts.0, quantity: parts.1, value: parts.2 })
+}
+
+#[derive(Clone, Debug)]
+struct JudgeCase {
+    limits: Limits,
+    quantity: Quantity,
+    value: f64,
+}
+
+proptest! {
+    #![proptest_config(config(2048))]
+
+    #[test]
+    fn the_stored_text_of_every_number_has_four_decimals_at_most_and_reads_back_within_half_of_the_last(
+        x in any_float(),
+    ) {
+        let Some(formula) = Formula::literal(x) else {
+            prop_assert!(!x.is_finite());
+            return Ok(());
+        };
+        prop_assert!(x.is_finite());
+        let text = formula.text();
+        prop_assert!(after_point(text) <= 4, "{}", text);
+        prop_assert!(!text.ends_with('.'), "{}", text);
+        prop_assert!(!(text.contains('.') && text.ends_with('0')), "{}", text);
+        prop_assert!(text != "-0", "{}", text);
+        let back = formula.as_literal();
+        prop_assert!(back.is_some(), "{}", text);
+        let back = back.unwrap();
+        prop_assert!((back - x).abs() <= half_unit(4, x), "{} for {}", text, x);
+        prop_assert_eq!(Formula::literal(back).map(|again| again.text().to_owned()), Some(text.to_owned()));
+    }
+
+    #[test]
+    fn the_shown_digits_of_every_number_keep_the_precision_of_its_quantity(
+        x in any_finite(),
+        quantity in proptest::sample::select(&QUANTITIES[..]),
+        style in any_style(),
+    ) {
+        let shown = format_value(&style, quantity, x).unwrap();
+        let places = decimals(style, quantity);
+        prop_assert!(after_point(&shown.digits) <= usize::try_from(places).unwrap(), "{}", shown.digits);
+        prop_assert!(!shown.digits.contains('.') || !shown.digits.ends_with('0'), "{}", shown.digits);
+        prop_assert_eq!(shown.unit_key, qymcad_value::unit_key(quantity));
+        let back: f64 = shown.digits.parse().unwrap();
+        prop_assert!((back - x).abs() <= half_unit(places, x), "{} for {}", shown.digits, x);
+        if back == 0.0 {
+            prop_assert!(!shown.digits.starts_with('-'), "{}", shown.digits);
+        }
+    }
+
+    #[test]
+    fn a_number_that_is_not_finite_has_no_digits_and_no_stored_text(
+        quantity in proptest::sample::select(&QUANTITIES[..]),
+        x in proptest::sample::select(&[f64::NAN, f64::INFINITY, f64::NEG_INFINITY][..]),
+    ) {
+        prop_assert!(format_value(&NumberStyle::default(), quantity, x).is_none());
+        prop_assert!(Formula::literal(x).is_none());
+    }
+
+    #[test]
+    fn the_judge_gives_the_first_refusal_in_its_order_and_takes_a_number_into_the_range(case in judged()) {
+        let spec = spec(case.limits, case.quantity);
+        let (min, max) = (case.limits.range.min(), case.limits.range.max());
+        let x = case.value;
+        match spec.judge(x) {
+            Ok(taken) => {
+                prop_assert!(taken.is_finite());
+                prop_assert!(min <= taken && taken <= max, "{} not in {}..={}", taken, min, max);
+                prop_assert!((taken - x).abs() <= tol::VALUE * 2.0 + x.abs() * f64::EPSILON, "{} for {}", taken, x);
+                if case.limits.number == NumberKind::Whole && max - min >= 1.0 {
+                    let at_an_end = taken.to_bits() == min.to_bits() || taken.to_bits() == max.to_bits();
+                    prop_assert!(taken.fract() == 0.0 || at_an_end, "{}", taken);
+                }
+                if case.limits.zero == ZeroRule::Refused {
+                    prop_assert!(x.abs() > tol::VALUE);
+                }
+                prop_assert_eq!(spec.judge(taken), Ok(taken));
+            }
+            Err(LimitError::NotFinite) => prop_assert!(!x.is_finite()),
+            Err(LimitError::Zero) => {
+                prop_assert!(x.is_finite() && case.limits.zero == ZeroRule::Refused && x.abs() <= tol::VALUE);
+            }
+            Err(LimitError::NotWhole) => {
+                prop_assert!(x.is_finite() && case.limits.number == NumberKind::Whole);
+                prop_assert!((x - x.round()).abs() > tol::VALUE);
+            }
+            Err(LimitError::Below(said)) => {
+                prop_assert_eq!(said.min().to_bits(), min.to_bits());
+                prop_assert!(x.is_finite() && x.round().min(x) < min);
+            }
+            Err(LimitError::Above(said)) => {
+                prop_assert_eq!(said.max().to_bits(), max.to_bits());
+                prop_assert!(x.is_finite() && x.round().max(x) > max);
+            }
+        }
+    }
+
+    #[test]
+    fn a_number_well_inside_the_limits_is_taken_as_it_is(case in judged()) {
+        let spec = spec(case.limits, case.quantity);
+        let x = case.value;
+        let (min, max) = (case.limits.range.min(), case.limits.range.max());
+        let inside = x.is_finite() && x > min + tol::VALUE && x < max - tol::VALUE;
+        let not_zero = case.limits.zero == ZeroRule::Takes || x.abs() > tol::VALUE;
+        let whole = case.limits.number == NumberKind::Real || x.fract() == 0.0;
+        if inside && not_zero && whole {
+            prop_assert_eq!(spec.judge(x), Ok(x));
+        }
+    }
+}
