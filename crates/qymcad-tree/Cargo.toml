@@ -1,0 +1,32 @@
+[package]
+name = "qymcad-tree"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# WHAT THE TREE OF A DOCUMENT AND ITS CARDS SAY, read from a revision: rows, cards, menus, the delete question and the
+# panel of mates, as phrases and kinds. No egui, no words: the window draws the rows and says the phrases.
+[dependencies]
+qymcad-doc.workspace = true
+qymcad-rebuild.workspace = true
+qymcad-ops.workspace = true
+qymcad-notice.workspace = true
+qymcad-select.workspace = true
+qymcad-phrase.workspace = true
+qymcad-curve2.workspace = true
+qymcad-math.workspace = true
+qymcad-value.workspace = true
+
+[dev-dependencies]
+qymcad-kernel-port.workspace = true
+qymcad-session.workspace = true
+qymcad-occt.workspace = true
+qymcad-home.workspace = true
+qymcad-settings.workspace = true
+qymcad-jobs.workspace = true
+qymcad-view.workspace = true
+qymcad-threads.workspace = true
+
+[lints]
+workspace = true
