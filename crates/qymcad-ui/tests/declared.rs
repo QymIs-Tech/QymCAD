@@ -1,0 +1,421 @@
+//! A declared card driven through real frames of the toolkit: every row of the card is clicked or typed into as a
+//! person does it, and the event it answers is the one its row declares - a toggle its new state, a choice its choice,
+//! a button its command or its own event, an item of a list its pick and the cross of an item that offers its delete
+//! the delete of that item, a value typed and Entered the document's one
+//! request for that value; a group folded hides its rows.
+
+use std::sync::Arc;
+
+use egui::epaint::Shape;
+use egui::{Context, Event, Id, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, vec2};
+use qymcad_doc::{IdAlloc, ValueInput, ValueKey};
+use qymcad_notice::Notice;
+use qymcad_phrase::{LanguageChoice, LanguageCode, Phrase, key};
+use qymcad_scheme::{Palette, dark};
+use qymcad_tool::kit::builtin;
+use qymcad_tool::{
+    ButtonDoes, ButtonRow, ChoiceKey, ChoiceMade, ChoiceRow, Code, CommandId, DeclaredCard, Fold, GroupRow, IconId,
+    IconRef, ItemDelete, ItemExtras, ItemLit, ListItem, ListPicked, ListRow, Lit, ModeChoice, RowCode, ToggleRow,
+    Toggled, UiEvent, UiRow, ValueRow, WorkbenchId, value_request,
+};
+use qymcad_ui::{
+    ButtonIcon, Completion, DeclaredEvent, DeclaredLook, DeclaredState, DeclaredValues, Judged, ToolIcons,
+    declared_card,
+};
+use qymcad_value::{Ident, Quantity};
+use qymcad_words::{Catalogue, FtlFile, KeyStyle, LanguageSource, SystemLocale, Words};
+
+#[path = "declared/icons_painted.rs"]
+mod icons_painted;
+
+const ENGLISH: &str = "language-name = English
+card-title = Gear
+grid-snap = Snap to the grid
+gear-kind = Kind
+gear-spur = Spur
+gear-helical = Helical
+gear-make = Make the gear
+gear-check = Check the mesh
+gear-teeth = Teeth
+gear-group = More
+gear-hidden = Hidden inside
+gear-first = First item
+gear-second = Second item
+gear-second-note = held twice
+gear-second-stuck = cannot hold
+props-delete = Delete
+f-number-or-expr = 50 or w/2
+";
+
+const SCREEN: egui::Vec2 = vec2(800.0, 600.0);
+
+fn words() -> Words {
+    let catalogue = Catalogue::from_sources(vec![LanguageSource {
+        folder: "en".to_owned(),
+        files: vec![FtlFile { name: "main.ftl".to_owned(), bytes: ENGLISH.as_bytes().to_vec() }],
+    }]);
+    Words::new(
+        Arc::new(catalogue),
+        &LanguageChoice::Chosen(LanguageCode::english()),
+        &SystemLocale::stand_in("en"),
+        KeyStyle::Plain,
+    )
+}
+
+fn row(code: &str) -> RowCode {
+    RowCode::new(code).expect("a row code")
+}
+
+fn choice(code: &str) -> ChoiceKey {
+    ChoiceKey::new(code).expect("a choice")
+}
+
+fn command() -> CommandId {
+    CommandId { bench: WorkbenchId::new("gears").expect("a bench"), command: Code::new("make").expect("a code") }
+}
+
+fn teeth() -> ValueKey {
+    ValueKey::Param(IdAlloc::past(1, None).fresh())
+}
+
+/// The card of the checks: one row of every kind that answers something, and a folded group.
+fn card() -> DeclaredCard {
+    DeclaredCard {
+        title: Phrase::new(key!("card-title")),
+        rows: vec![
+            UiRow::Toggle(ToggleRow { id: row("snap"), word: builtin(key!("grid-snap")), is: Lit::Off, hint: None }),
+            UiRow::Choice(ChoiceRow {
+                id: row("kind"),
+                caption: builtin(key!("gear-kind")),
+                choices: vec![
+                    ModeChoice { key: choice("spur"), word: builtin(key!("gear-spur")), icon: None, hint: None },
+                    ModeChoice { key: choice("helical"), word: builtin(key!("gear-helical")), icon: None, hint: None },
+                ],
+                chosen: choice("spur"),
+            }),
+            UiRow::Button(ButtonRow {
+                word: builtin(key!("gear-make")),
+                icon: Some(IconRef::Builtin(IconId::PartBox)),
+                does: ButtonDoes::Command(command()),
+                hint: None,
+            }),
+            UiRow::Button(ButtonRow {
+                word: builtin(key!("gear-check")),
+                icon: None,
+                does: ButtonDoes::Event(row("check")),
+                hint: None,
+            }),
+            UiRow::Value(ValueRow { key: teeth(), caption: builtin(key!("gear-teeth")) }),
+            UiRow::Group(GroupRow {
+                id: row("more"),
+                title: Phrase::new(key!("gear-group")),
+                fold: Fold::Folded,
+                rows: vec![UiRow::Heading(Phrase::new(key!("gear-hidden")))],
+            }),
+            UiRow::List(ListRow {
+                id: row("items"),
+                items: vec![
+                    ListItem {
+                        id: row("first"),
+                        text: Phrase::new(key!("gear-first")),
+                        icon: None,
+                        about: None,
+                        delete: ItemDelete::Kept,
+                        lit: ItemLit::Plain,
+                        extras: ItemExtras::default(),
+                    },
+                    ListItem {
+                        id: row("second"),
+                        text: Phrase::new(key!("gear-second")),
+                        icon: None,
+                        about: None,
+                        delete: ItemDelete::Offered,
+                        lit: ItemLit::Plain,
+                        extras: ItemExtras {
+                            note: Some(Phrase::new(key!("gear-second-note"))),
+                            said: vec![qymcad_tool::ItemSaid {
+                                notice: Notice {
+                                    tone: qymcad_phrase::Tone::Error,
+                                    phrase: Phrase::new(key!("gear-second-stuck")),
+                                },
+                                hint: None,
+                            }],
+                            ..ItemExtras::default()
+                        },
+                    },
+                ],
+                picks: Vec::new(),
+            }),
+        ],
+    }
+}
+
+/// The values of the checks: the number of teeth is 20, a whole number of 3 or more.
+struct Values;
+
+impl DeclaredValues for Values {
+    fn stored(&self, _key: &ValueKey) -> String {
+        "20".to_owned()
+    }
+
+    fn judge(&self, _key: &ValueKey, text: &str) -> Judged {
+        match ValueInput::of_text(text) {
+            Ok(ValueInput::Literal(number)) if number >= 3.0 => Judged::Number(number),
+            Ok(_) => {
+                Judged::refused(Notice { tone: qymcad_phrase::Tone::Refusal, phrase: Phrase::new(key!("gear-teeth")) })
+            }
+            Err(error) => Judged::refused(Notice::of(&error)),
+        }
+    }
+
+    fn quantity(&self, _key: &ValueKey) -> Quantity {
+        Quantity::Count
+    }
+
+    fn name(&self, _key: &ValueKey) -> Option<Ident> {
+        None
+    }
+
+    fn judge_name(&self, _key: &ValueKey, _text: &str) -> Judged {
+        Judged::Taken
+    }
+}
+
+/// The icons of the checks: every icon declared resolves to the glyph of a gear.
+struct GearIcons;
+
+/// The glyph every icon of the checks resolves to.
+const GEAR: &str = egui_phosphor::regular::GEAR;
+
+/// The cross of an item of a list that offers its delete.
+const CROSS: &str = egui_phosphor::regular::X;
+
+impl ToolIcons for GearIcons {
+    fn themed(&self, _icon: &IconRef) -> Option<ButtonIcon<'_>> {
+        Some(ButtonIcon::Glyph(GEAR))
+    }
+}
+
+struct Bench {
+    ctx: Context,
+    card: DeclaredCard,
+    state: DeclaredState,
+    words: Words,
+    palette: Palette,
+    texts: Vec<Painted>,
+}
+
+struct Painted {
+    text: String,
+    rect: Rect,
+}
+
+impl Bench {
+    fn new() -> Bench {
+        Bench {
+            ctx: Context::default(),
+            card: card(),
+            state: DeclaredState::new(Id::new("the card of the checks")),
+            words: words(),
+            palette: dark(),
+            texts: Vec::new(),
+        }
+    }
+
+    fn frame(&mut self, events: Vec<Event>) -> Vec<DeclaredEvent> {
+        let input =
+            RawInput { events, screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SCREEN)), ..RawInput::default() };
+        let mut answered = Vec::new();
+        let output = self.ctx.run_ui(input, |ui| {
+            let look = DeclaredLook {
+                words: &self.words,
+                palette: &self.palette,
+                values: &Values,
+                completion: Completion::Not,
+                icons: &GearIcons,
+                pointed: None,
+            };
+            answered.extend(declared_card(ui, &self.card, &look, &mut self.state));
+        });
+        self.texts = Vec::new();
+        for clipped in &output.shapes {
+            collect(&clipped.shape, &mut self.texts);
+        }
+        answered
+    }
+
+    fn click(&mut self, at: Pos2) -> Vec<DeclaredEvent> {
+        let button = |pressed| Event::PointerButton {
+            pos: at,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        let mut events = self.frame(vec![Event::PointerMoved(at)]);
+        events.extend(self.frame(vec![button(true)]));
+        events.extend(self.frame(vec![button(false)]));
+        events
+    }
+
+    fn at(&mut self, words: &str) -> Option<Pos2> {
+        let _settle = self.frame(Vec::new());
+        self.texts.iter().find(|p| p.text.contains(words)).map(|p| p.rect.center())
+    }
+
+    fn click_on(&mut self, words: &str) -> Vec<DeclaredEvent> {
+        let at = self.at(words).unwrap_or_else(|| panic!("`{words}` is not on the screen"));
+        self.click(at)
+    }
+
+    fn shows(&mut self, words: &str) -> bool {
+        self.at(words).is_some()
+    }
+}
+
+fn collect(shape: &Shape, texts: &mut Vec<Painted>) {
+    if let Shape::Text(text) = shape {
+        texts.push(Painted {
+            text: text.galley.text().to_owned(),
+            rect: text.galley.rect.translate(text.pos.to_vec2()),
+        });
+    }
+    if let Shape::Vec(inner) = shape {
+        for shape in inner {
+            collect(shape, texts);
+        }
+    }
+}
+
+/// A row of the card's table: what is clicked, and the event it must answer.
+struct CardRow {
+    clicked: &'static str,
+    answers: DeclaredEvent,
+}
+
+#[test]
+fn every_row_of_a_card_answers_the_event_its_row_declares() {
+    let rows = [
+        CardRow {
+            clicked: "Snap to the grid",
+            answers: DeclaredEvent::Row(UiEvent::Toggled(Toggled { row: row("snap"), is: Lit::On })),
+        },
+        CardRow { clicked: "Make the gear", answers: DeclaredEvent::Command(command()) },
+        CardRow { clicked: "Check the mesh", answers: DeclaredEvent::Row(UiEvent::Button(row("check"))) },
+        CardRow {
+            clicked: "First item",
+            answers: DeclaredEvent::Row(UiEvent::ListPicked(ListPicked { row: row("items"), item: row("first") })),
+        },
+        CardRow {
+            clicked: "Second item",
+            answers: DeclaredEvent::Row(UiEvent::ListPicked(ListPicked { row: row("items"), item: row("second") })),
+        },
+        CardRow {
+            clicked: CROSS,
+            answers: DeclaredEvent::Row(UiEvent::ListDeleted(ListPicked { row: row("items"), item: row("second") })),
+        },
+    ];
+    let mut failures = Vec::new();
+    for row in rows {
+        let mut bench = Bench::new();
+        let events = bench.click_on(row.clicked);
+        if !events.contains(&row.answers) {
+            failures.push(format!("`{}` answered {events:?}, not {:?}", row.clicked, row.answers));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// A DOUBLE CLICK ON AN ITEM OF A LIST OPENS IT, the first click a pick: the released list of joints held a joint
+/// clicked once and opened it for editing on a double click; the two clicks answer the pick, then the open.
+#[test]
+fn a_double_click_on_an_item_of_a_list_answers_its_pick_then_its_open() {
+    let mut bench = Bench::new();
+    let at = bench.at("First item").expect("the item is shown");
+    let first = bench.click(at);
+    let second = bench.click(at);
+    let item = ListPicked { row: row("items"), item: row("first") };
+    let picked = DeclaredEvent::Row(UiEvent::ListPicked(item.clone()));
+    let opened = DeclaredEvent::Row(UiEvent::ListOpened(item));
+    assert!(
+        first.contains(&picked) && second.contains(&opened) && !second.contains(&picked),
+        "the first click answered {first:?}, the second {second:?}"
+    );
+}
+
+#[test]
+fn a_choice_made_in_its_list_answers_the_choice() {
+    let mut bench = Bench::new();
+    let opened = bench.click_on("Spur");
+    assert!(opened.is_empty(), "opening the list chooses nothing: {opened:?}");
+    let chosen = bench.click_on("Helical");
+    let made = DeclaredEvent::Row(UiEvent::ChoiceMade(ChoiceMade { row: row("kind"), choice: choice("helical") }));
+    assert!(chosen.contains(&made), "the choice clicked is answered: {chosen:?}");
+}
+
+#[test]
+fn a_value_typed_and_entered_is_the_documents_one_request_for_the_value() {
+    let mut bench = Bench::new();
+    let field = bench.at("20").expect("the value is shown");
+    let _focused = bench.click(field);
+    let _typed = bench.frame(vec![Event::Text("36".to_owned())]);
+    let entered = bench.frame(vec![Event::Key {
+        key: Key::Enter,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]);
+    let request = value_request(teeth(), ValueInput::Literal(36.0));
+    assert!(
+        entered.contains(&DeclaredEvent::Operation(Box::new(request))),
+        "the value goes through its one door: {entered:?}"
+    );
+}
+
+#[test]
+fn a_group_folded_hides_its_rows_until_it_is_opened() {
+    let mut bench = Bench::new();
+    assert!(!bench.shows("Hidden inside"), "a folded group shows its title only");
+    let opened = bench.click_on("More");
+    assert!(opened.is_empty(), "folding answers no event: {opened:?}");
+    assert!(bench.shows("Hidden inside"), "an opened group shows its rows");
+    assert_eq!(bench.state.fold(&row("more")), Some(Fold::Open));
+}
+
+#[test]
+fn a_button_shows_the_icon_its_row_declares_and_a_button_without_one_shows_words_alone() {
+    let mut bench = Bench::new();
+    let _drawn = bench.frame(Vec::new());
+    let make = bench.texts.iter().find(|p| p.text.contains("Make the gear")).map(|p| p.text.clone());
+    assert_eq!(make, Some(format!("{GEAR} Make the gear")), "the declared icon stands before the words");
+    let check = bench.texts.iter().find(|p| p.text.contains("Check the mesh")).map(|p| p.text.clone());
+    assert_eq!(check.as_deref(), Some("Check the mesh"), "a row with no icon draws none");
+}
+
+#[test]
+fn only_an_item_that_offers_its_delete_draws_a_cross() {
+    let mut bench = Bench::new();
+    let _drawn = bench.frame(Vec::new());
+    let crosses = bench.texts.iter().filter(|p| p.text.contains(CROSS)).count();
+    assert_eq!(crosses, 1, "one item of the two offers its delete");
+}
+
+/// AN ITEM'S NOTE AND ITS STATE ARE DRAWN AFTER ITS WORDS, apart from them: the words stay the item's label, the note a
+/// text of its own on the same line to their right, the state after the note, as the released rows of joints wrote the
+/// kind and parts after the name and the fault after them.
+#[test]
+fn an_items_note_and_state_are_drawn_after_its_words_apart_from_them() {
+    let mut bench = Bench::new();
+    let _drawn = bench.frame(Vec::new());
+    let words = bench.texts.iter().find(|p| p.text == "Second item").map(|p| p.rect);
+    let note = bench.texts.iter().find(|p| p.text == "held twice").map(|p| p.rect);
+    let said = bench.texts.iter().find(|p| p.text.contains("cannot hold")).map(|p| p.rect);
+    match (words, note, said) {
+        (Some(words), Some(note), Some(said)) => {
+            let same_line = |rect: Rect| (rect.center().y - words.center().y).abs() < words.height();
+            assert!(note.left() >= words.right() && same_line(note), "the note {note:?} after {words:?}");
+            assert!(said.left() >= note.right() && same_line(said), "the state {said:?} after the note {note:?}");
+        }
+        other => panic!("the item's words, its note and its state drawn apart: {other:?}"),
+    }
+}

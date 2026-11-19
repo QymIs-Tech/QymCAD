@@ -1,0 +1,77 @@
+//! The widgets of the program, drawn with egui.
+//!
+//! Every widget is pure: it is drawn from read-only data and a state its caller owns, and it answers what the person
+//! did as a typed event. None writes the document, the settings or the toolkit's memory as a store of its own state.
+//!
+//! - [`expr_field`]: THE value field - a number or a formula, with the completion of value names, Escape that gives
+//!   back what the document holds, Enter, Tab and a click elsewhere that commit, and a refusal that keeps the text and
+//!   the caret and says why under the field. Its state is a [`FieldState`] the caller keeps; it is told what the
+//!   document holds and how a text is judged by a [`FieldContext`].
+//! - [`number_field`]: a number with limits and no names to read, through the same field.
+//! - [`choice`]: one of named variants; [`icon_button`]: a button with an icon and words on hover.
+//! - [`say`], [`tone_mark`]: a notice in words, or its mark alone; [`look_of`]: the only place a tone picks its colour
+//!   and icon.
+//! - [`visuals_of`]: the toolkit's look made from a colour scheme; [`colour`]: the only conversion of a scheme colour
+//!   into a toolkit colour, which the 3D area reads too.
+//! - [`markdown`]: the drawing of a help article from its parsed blocks.
+//! - [`settings_window`]: the settings window drawn from the rows of the settings, answering [`SettingsAsk`]s.
+//! - THE FRAME OF THE TOOL IN HAND, drawn from the host's read side (`qymcad_tool::ToolView`): [`draw_bar`],
+//!   [`draw_box`] (laid by [`place_box`], clear of the handles the view laid), [`draw_plate`] and [`tool_keys`];
+//!   each answers `qymcad_tool::ToolEvent`s and never changes the host. What the frame keeps between frames is a
+//!   [`ToolFrameState`] the caller owns. The handles are the view's own, drawn and hit from the one value its picker
+//!   reads; the frame draws none of its own.
+//! - [`declared_panel`], [`declared_card`]: a workbench's declared rows drawn, answering [`DeclaredEvent`]s.
+//!
+//! Every word on screen comes from the catalogue through [`qymcad_words::Words`]; every glyph is a glyph of the
+//! toolkit's icon font or a tool icon an icon theme resolved.
+
+mod choice;
+mod declared;
+mod edge;
+mod field;
+mod frame;
+mod icon;
+mod icon_page;
+mod icon_tools;
+mod look;
+mod markdown;
+mod number;
+mod rebuild_sign;
+mod scheme_page;
+mod settings;
+mod spinner;
+mod start_splash;
+mod voice;
+
+pub use choice::{ChoiceList, Labelled, choice, choices_of};
+pub use declared::{
+    DeclaredEvent, DeclaredLook, DeclaredState, DeclaredValues, StoredField, TypedName, declared_card, declared_panel,
+    glyph_of, stored_field, stored_name, stored_number,
+};
+pub use edge::{Pressed, pos_of, press_of, pressed_chord, rect_of, screen_of, screen_rect_of, selection_modifiers};
+pub use field::{
+    Completion, Drivers, FieldContext, FieldEvent, FieldState, Focus, Judged, LIST_MAX_ROWS, ListRow, ListState,
+    Refused, SaidAt, expr_field,
+};
+pub use frame::{
+    BarLook, BoxLook, BoxPlacing, CLEARANCE, FIELD_WIDTH, FIRST_SIZE, HandleOnScreen, Laid, Laying, NoPressTips,
+    NoToolIcons, PlateLook, PressTips, RestChip, Side, SlotSpot, Spot, Tally, ToolFrameState, ToolIcons, draw_bar,
+    draw_box, draw_plate, draw_rest_bar, place_box, plate_words, rows_matching, shape_spot, tool_keys,
+};
+pub use icon::{
+    ButtonIcon, ButtonState, IconButton, ThemeIcon, glyph_words, icon_button, icon_widget, install_loaders,
+};
+pub use icon_page::{IconPageAsk, IconPageState, IconPageView, IconTab, icon_page};
+pub use icon_tools::{FolderAsk, FolderNote, FolderTool, PackageAsk, PackagerForm};
+pub use look::{INTERFACE_ROLES, Look, colour, look_of, tone_colour_in, visuals_of};
+pub use markdown::{MarkdownView, Pictures, markdown};
+pub use number::{NumberEvent, NumberView, Step, number_field};
+pub use rebuild_sign::{
+    REBUILD_SIGN, RebuildRunning, RebuildSign, SAVE_WAIT, SIGN_AFTER, SIGN_HOLDS, SignLook, SignMoment, SignTimes,
+    rebuild_sign, rebuild_sign_now, save_wait_now, sign_since,
+};
+pub use scheme_page::{Editing, RoleColour, SchemeEdit, SchemePageState, SchemePageView, scheme_page};
+pub use settings::{Card, SettingsAsk, SettingsHost, SettingsView, SettingsWindowState, Spread, settings_window};
+pub use spinner::{CARD_RING, QUIET_RING, Ring, spinner_at};
+pub use start_splash::{START_SPLASH, start_splash_passed_over, start_splash_up};
+pub use voice::{NoticeSize, notice_job, say, tone_mark};

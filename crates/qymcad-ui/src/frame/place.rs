@@ -1,0 +1,318 @@
+//! WHERE THE BOX OF A TOOL STANDS: one rule for every box at the geometry. A tool says only what its box stands by
+//! (`BoxPlace` of its spec); the caller says where that stands on the screen ([`BoxPlacing`]: the slots' geometry
+//! projected, the handles as the view laid them for its one picker); the box is laid beside it by [`place_box`], clear
+//! of what has to stay in sight - what the box sizes, every handle drawn in the frame and, where there is room, the
+//! model itself. It goes with them as the view moves. Moved by a person, it stands where it
+//! was put until it is not drawn for a frame (the tool was put down).
+//!
+//! Reported behaviour: each box laid itself by a rule of its own - a datum's beside its handles, a feature's 10 px off
+//! a point, a section's 12 px off its own, each pressed back against the edge of the view; a box by a mate near the
+//! right edge was pressed over it, and nothing could be moved out of the way.
+
+use egui::{Pos2, Rect, Vec2, pos2, vec2};
+use qymcad_pick::HitShape;
+use qymcad_tool::{BoxPlace, HandleKey, SlotKey};
+
+use crate::edge::{pos_of, rect_of};
+
+/// How far a box stands from what it keeps clear of, on the screen, in points.
+pub const CLEARANCE: f32 = 16.0;
+
+/// The size a box is laid by before it was ever drawn: a caption, a field or four, and the two buttons.
+pub const FIRST_SIZE: Vec2 = vec2(240.0, 140.0);
+
+/// How much more covering what the box sizes or a handle weighs than covering the model, where no side is clear.
+const NEAR_WEIGHT: f32 = 1000.0;
+/// The corner a box with nothing to stand by takes, from the top left of the view: under the words of the tool along
+/// its top.
+const CORNER: Vec2 = vec2(16.0, 48.0);
+/// The margins of the view a box keeps inside: the top one clears the bars laid over the view.
+const INSET_TOP_LEFT: Vec2 = vec2(4.0, 32.0);
+/// The margins of the view at the bottom right.
+const INSET_BOTTOM_RIGHT: Vec2 = vec2(4.0, 4.0);
+/// The size of the point a box stands by, kept clear like what it sizes.
+const POINT_SIZE: f32 = 12.0;
+/// How far above the point a box beside it starts, so its first row is level with the point.
+const ROW_LIFT: f32 = 12.0;
+/// What a rectangle kept clear is widened by when the overlap of a box with it is measured.
+const OVERLAP_GROW: f32 = 4.0;
+/// What the drawn arrow of a handle is widened by, as what a box by the handle sizes.
+const ARROW_GROW: f32 = 8.0;
+
+/// What a box stands by, on the screen: the point, and the place of what it sizes (`Rect::NOTHING` where the point is
+/// all there is).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spot {
+    /// The point.
+    pub at: Pos2,
+    /// What it sizes.
+    pub subject: Rect,
+}
+
+/// Where the geometry a slot holds stands on the screen, as the caller projected it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SlotSpot {
+    /// The slot.
+    pub slot: SlotKey,
+    /// Where it stands.
+    pub spot: Spot,
+}
+
+/// Where a handle of the tool in hand stands on the screen: the shape the view laid it as, the one value its picker
+/// hits and its painter draws, so a box by a handle stands by what the person sees and grabs.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HandleOnScreen {
+    /// The handle.
+    pub handle: HandleKey,
+    /// Its shape on the screen: a segment for an arrow, a run of chords for a ring.
+    pub shape: HitShape,
+}
+
+/// Where the box and the fields at the geometry are laid: the view, where the slots' geometry stands, the spot on the
+/// sheet of a sketch, the handles as the view laid them, what else must stay in sight and where the model stands.
+#[derive(Clone, Copy)]
+pub struct BoxPlacing<'a> {
+    /// The view, clear of the bars laid over it.
+    pub view: Rect,
+    /// Where the geometry of each slot stands.
+    pub slots: &'a [SlotSpot],
+    /// The spot on the sheet of the open sketch, by the pointer.
+    pub sheet: Option<Spot>,
+    /// The handles of the tool in hand as the view laid them this frame; none on a sheet laid flat.
+    pub handles: &'a [HandleOnScreen],
+    /// What else is kept in sight: gizmos and marks drawn this frame.
+    pub kept: &'a [Rect],
+    /// What the box keeps off without standing by it: the cube of the view.
+    pub avoid: &'a [Rect],
+    /// Where the model stands on the screen.
+    pub model: Option<Rect>,
+}
+
+/// The side of what it sizes a box stands on. The side it stood on the frame before is asked first, so a box does not
+/// jump from side to side while the view moves and both fit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    /// To the right.
+    Right,
+    /// To the left.
+    Left,
+    /// Under it.
+    Below,
+    /// Over it.
+    Above,
+}
+
+/// Where the rule laid a box: its corner and the side it stands on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Laid {
+    /// The top left corner.
+    pub at: Pos2,
+    /// The side.
+    pub side: Side,
+}
+
+/// What laying a box by the rule takes.
+#[derive(Clone, Copy, Debug)]
+pub struct Laying<'a> {
+    /// What it stands by.
+    pub spot: Spot,
+    /// Its size.
+    pub size: Vec2,
+    /// The view.
+    pub view: Rect,
+    /// The handles and gizmos kept in sight.
+    pub kept: &'a [Rect],
+    /// What it keeps off without standing by it.
+    pub avoid: &'a [Rect],
+    /// Where the model stands, when the box stands off it.
+    pub model: Option<Rect>,
+    /// The side it stood on the frame before.
+    pub was: Option<Side>,
+}
+
+/// Where a box stood, kept between frames: the frame it was drawn last, the kind of thing it stood by, the side, and
+/// where a person put it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Stood {
+    pub(crate) frame: u64,
+    pub(crate) by: ByKind,
+    pub(crate) side: Side,
+    pub(crate) moved: Option<Pos2>,
+    /// The point of the geometry a zoom holds still while it stands ([`StandBy::hold`]), a move by hand aside.
+    pub(crate) hold: Pos2,
+    /// Its top left corner, where it stood.
+    pub(crate) at: Pos2,
+}
+
+/// The kind of thing a box stands by: the side of the frame before is asked first only by the same kind, so a pick let
+/// go puts the box back where it stood before the pick.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ByKind {
+    Slot,
+    Handle,
+    Picks,
+    Corner,
+    Sheet,
+}
+
+/// THE RULE: the box stands beside all it keeps clear of - the point it stands by, what it sizes, the handles - right
+/// of them, left, under, over, the side of the frame before asked first: the first side where the whole box stands in
+/// the view and covers none of them nor the model. Where none is, the same sides beside the model as well. Where no
+/// side is clear at all, the one covering the least, what it sizes and the handles counted far above the model, pulled
+/// into the view.
+#[must_use]
+pub fn place_box(l: &Laying<'_>) -> Laid {
+    let view = Rect::from_min_max(l.view.min + INSET_TOP_LEFT, l.view.max - INSET_BOTTOM_RIGHT);
+    let by = l.spot.at;
+    let point = Rect::from_center_size(by, vec2(POINT_SIZE, POINT_SIZE));
+    let mut near: Vec<Rect> = l.kept.iter().copied().filter(Rect::is_positive).collect();
+    if l.spot.subject.is_positive() {
+        near.push(l.spot.subject);
+    }
+    near.push(point);
+    let model = l.model.filter(Rect::is_positive);
+    let around = |all: Rect, side: Side| {
+        let all = all.expand(CLEARANCE);
+        let corner = match side {
+            Side::Right => pos2(all.right(), by.y - ROW_LIFT),
+            Side::Left => pos2(all.left() - l.size.x, by.y - ROW_LIFT),
+            Side::Below => pos2(by.x - l.size.x / 2.0, all.bottom()),
+            Side::Above => pos2(by.x - l.size.x / 2.0, all.top() - l.size.y),
+        };
+        // Pulled into the view along the side it stands on, not across: a box right of a mate stays right of it.
+        let top = (view.bottom() - l.size.y).max(view.top());
+        let left = (view.right() - l.size.x).max(view.left());
+        let at = match side {
+            Side::Right | Side::Left => pos2(corner.x, corner.y.clamp(view.top(), top)),
+            Side::Below | Side::Above => pos2(corner.x.clamp(view.left(), left), corner.y),
+        };
+        Laid { at, side }
+    };
+    let near_all = near.iter().fold(point, |all, r| all.union(*r));
+    let overlap = |rects: &[Rect], at: Pos2| {
+        let the_box = Rect::from_min_size(at, l.size);
+        rects
+            .iter()
+            .map(|r| r.expand(OVERLAP_GROW).intersect(the_box))
+            .filter(Rect::is_positive)
+            .map(|r| r.area())
+            .sum::<f32>()
+    };
+    let model_rects: Vec<Rect> = model.into_iter().collect();
+    let cost = |at: Pos2| NEAR_WEIGHT * (overlap(&near, at) + overlap(l.avoid, at)) + overlap(&model_rects, at);
+    let sides: Vec<Side> = l.was.into_iter().chain([Side::Right, Side::Left, Side::Below, Side::Above]).collect();
+    let mut tried: Vec<Laid> = sides.iter().map(|s| around(near_all, *s)).collect();
+    if let Some(m) = model {
+        tried.extend(sides.iter().map(|s| around(near_all.union(m), *s)));
+    }
+    let fits = |laid: &Laid| view.contains_rect(Rect::from_min_size(laid.at, l.size));
+    if let Some(clear) = tried.iter().find(|laid| fits(laid) && cost(laid.at) <= 0.0) {
+        return *clear;
+    }
+    let inside = |laid: Laid| Laid {
+        at: pos2(
+            laid.at.x.clamp(view.left(), (view.right() - l.size.x).max(view.left())),
+            laid.at.y.clamp(view.top(), (view.bottom() - l.size.y).max(view.top())),
+        ),
+        side: laid.side,
+    };
+    tried
+        .into_iter()
+        .map(inside)
+        .min_by(|a, b| cost(a.at).total_cmp(&cost(b.at)))
+        .unwrap_or_else(|| inside(around(near_all, Side::Right)))
+}
+
+/// The spot of the corner of a view: a box with nothing to stand by stands there.
+pub(crate) fn corner_of(view: Rect) -> Spot {
+    Spot { at: view.min + CORNER, subject: Rect::NOTHING }
+}
+
+/// What a box stands by in a frame, and the kind of thing that is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct StandBy {
+    pub(crate) spot: Spot,
+    pub(crate) by: ByKind,
+    /// The point of the geometry a zoom holds still while the box stands: the spot, or for an arrow its foot, the
+    /// place of the size it drives (the released zoom held the world tip of the command, `cmd_spot`), where the tip
+    /// the box stands by is a fixed screen length past it and moves with every zoom.
+    pub(crate) hold: Pos2,
+}
+
+impl StandBy {
+    /// Standing by `spot`, the zoom holding it.
+    fn at(spot: Spot, by: ByKind) -> StandBy {
+        StandBy { spot, by, hold: spot.at }
+    }
+}
+
+/// What a box of `place` stands by in this frame.
+pub(crate) fn spot_of(place: &BoxPlace, placing: &BoxPlacing<'_>) -> StandBy {
+    let corner = corner_of(placing.view);
+    match place {
+        // a slot holding nothing (a dimension reopened by its caption) stands the box by the record's own place on
+        // the sheet when it has one
+        BoxPlace::BySlot(slot) => StandBy::at(
+            placing.slots.iter().find(|s| s.slot == *slot).map_or(placing.sheet.unwrap_or(corner), |s| s.spot),
+            ByKind::Slot,
+        ),
+        // a handle not laid in this frame gives way to the picks, then to the corner: a datum point at a vertex lays no
+        // arrows and stands by the vertex, by its coordinates it stands by its arrows
+        BoxPlace::ByHandle(handle) => {
+            let shape = placing.handles.iter().find(|h| h.handle == *handle).map(|h| &h.shape);
+            match (shape.and_then(shape_spot), picks_spot(placing)) {
+                (Some(spot), _) => {
+                    let hold = match shape {
+                        Some(HitShape::Segment(segment)) => pos_of(segment.from),
+                        Some(_) | None => spot.at,
+                    };
+                    StandBy { spot, by: ByKind::Handle, hold }
+                }
+                (None, Some(spot)) => StandBy::at(spot, ByKind::Picks),
+                (None, None) => StandBy::at(corner, ByKind::Corner),
+            }
+        }
+        // with no picks the box takes the corner and is still told as standing by the picks: the side it stood on is
+        // kept as the first pick comes
+        BoxPlace::ByPicks => StandBy::at(picks_spot(placing).unwrap_or(corner), ByKind::Picks),
+        BoxPlace::ViewCorner => StandBy::at(corner, ByKind::Corner),
+        BoxPlace::OnSheet => StandBy::at(placing.sheet.unwrap_or(corner), ByKind::Sheet),
+    }
+}
+
+/// What a box by the picks stands by: the top right corner of all of them, the box reading as theirs, beside them.
+/// `None` with nothing picked on the screen.
+fn picks_spot(placing: &BoxPlacing<'_>) -> Option<Spot> {
+    let all = placing
+        .slots
+        .iter()
+        .map(|s| s.spot.subject.union(Rect::from_center_size(s.spot.at, Vec2::ZERO)))
+        .fold(Rect::NOTHING, Rect::union);
+    all.is_positive().then(|| Spot { at: all.right_top(), subject: all })
+}
+
+/// What a box by a drawn shape stands by (a handle, the caption of a dimension): the tip of an arrow, clear of the whole
+/// arrow; the right of a ring, of a box or of a turned caption, clear of it; a dot itself. `None` for a shape with no
+/// point on the screen.
+pub fn shape_spot(shape: &HitShape) -> Option<Spot> {
+    match shape {
+        HitShape::Segment(segment) => {
+            let tip = pos_of(segment.to);
+            Some(Spot { at: tip, subject: Rect::from_two_pos(pos_of(segment.from), tip).expand(ARROW_GROW) })
+        }
+        HitShape::Polyline(points) => beside(
+            points.iter().map(|p| Rect::from_center_size(pos_of(*p), Vec2::ZERO)).fold(Rect::NOTHING, Rect::union),
+        ),
+        HitShape::Box(rect) => beside(rect_of(*rect)),
+        // A turned box is kept clear of by the square its turn can sweep: its diagonal.
+        HitShape::Label(label) => {
+            beside(Rect::from_center_size(pos_of(label.centre), Vec2::splat(qymcad_math::single(label.size.length()))))
+        }
+        HitShape::Dot(at) => Some(Spot { at: pos_of(*at), subject: Rect::NOTHING }),
+    }
+}
+
+/// The spot beside a shape that takes `rect`: the middle of its right side, clear of all of it.
+fn beside(rect: Rect) -> Option<Spot> {
+    rect.is_finite().then(|| Spot { at: pos2(rect.right(), rect.center().y), subject: rect })
+}

@@ -1,0 +1,553 @@
+//! THE BAR OF THE TOOL IN HAND: its head (icon and name), its options as the spec declares them - the mode groups drawn
+//! as lists, the switches, the mode groups drawn as rows of choices, the presses, the slots with what they hold and
+//! their reset - and the ends, Apply and Cancel, laid from the right. A number never stands in the bar: every field of a
+//! tool is drawn at the geometry ([`super::draw_box`]).
+
+use crate::glyph_words;
+use egui::{Align, Button, ComboBox, Layout, RichText, Ui};
+use egui_phosphor::regular as ph;
+use qymcad_notice::Notice;
+use qymcad_phrase::MessageKey;
+use qymcad_phrase::{Arg, Phrase, key};
+use qymcad_scheme::{Palette, Role};
+use qymcad_tool::{
+    BoxOption, ChoiceKey, Flow, IconRef, InputRef, ItemDoes, ItemEvent, Lit, ModeGroup, ModeIs, Need, OptionOf,
+    PressSpec, Reset, RestBar, SlotKey, SlotSpec, Stage, SwitchIs, SwitchSpec, ToolEvent, ToolView, Wanted,
+};
+use qymcad_tool::{ChoicesLook, SwitchLook};
+use qymcad_words::Words;
+
+use super::{EndsLook, PressTips, ToolIcons, draw_ends};
+use crate::declared::glyph_of;
+use crate::icon::{ButtonIcon, ButtonState, IconButton, Shape, icon_button, icon_widget, worded_button};
+use crate::look::role_colour;
+use crate::voice::tone_mark;
+
+/// The most choices a group shows in a row; more are drawn as a list.
+const ROW_OF_CHOICES: usize = 6;
+/// The size of the icon of the head of a tool, in points: the height of a line of body text and a little more.
+const HEAD_ICON: f32 = 18.0;
+
+/// What the bar is drawn with.
+#[derive(Clone, Copy)]
+pub struct BarLook<'a> {
+    /// The words of the person's language.
+    pub words: &'a Words,
+    /// The colours of the scheme.
+    pub palette: &'a Palette,
+    /// The icons of the tools.
+    pub icons: &'a dyn ToolIcons,
+    /// The count the bar tells beside its ends.
+    pub tally: Tally,
+    /// The keys that press its buttons now.
+    pub tips: &'a dyn PressTips,
+}
+
+/// The count a bar tells at its end, beside Apply and Cancel: how many things are selected, where the workbench worked
+/// in says its bars tell it (every tool of the Sketch did), or nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tally {
+    /// Nothing is told.
+    Nothing,
+    /// The count of the things selected.
+    Selected(u32),
+}
+
+/// Draws the bar of the tool in hand into the row `ui` is bounded by, and answers what the person did on it.
+pub fn draw_bar(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<ToolEvent> {
+    let mut events = Vec::new();
+    let gate = view.gate();
+    let _row = ui.horizontal_wrapped(|ui| {
+        head(ui, view, look);
+        // a group drawn as a list (the kind of a joint) or one that leads (the kind of a relation) names what the tool
+        // makes and stands first, by the head; a row of choices (the way a circle is drawn) stands after the
+        // switches, as the released program laid them
+        // an option the box lays out stands in the box, not here
+        let placed = |option: BoxOption| view.spec.layout.places(&option);
+        let shown: Vec<&ModeGroup> = view
+            .spec
+            .modes
+            .iter()
+            .filter(|g| g.shown.holds(view.state) && !placed(BoxOption::Mode(g.key.clone())))
+            .collect();
+        // a group listed by its look (the extent of an extrusion) keeps the place of a row
+        let first = |group: &&ModeGroup| group.choices.len() > ROW_OF_CHOICES || group.look == ChoicesLook::Leading;
+        let listed: Vec<&ModeGroup> = shown.iter().copied().filter(first).collect();
+        let rowed: Vec<&ModeGroup> = shown.iter().copied().filter(|group| !first(group)).collect();
+        let options = OptionLook { words: look.words, palette: look.palette, tips: look.tips, caption: GroupCaption::Said };
+        for group in listed {
+            ui.separator();
+            events.extend(modes(ui, view, group, &options));
+        }
+        for switch in view
+            .spec
+            .switches
+            .iter()
+            .filter(|s| s.shown.holds(view.state) && !placed(BoxOption::Switch(s.key.clone())))
+        {
+            ui.separator();
+            events.extend(switch_box(ui, view, switch, &options));
+        }
+        for group in rowed {
+            ui.separator();
+            events.extend(modes(ui, view, group, &options));
+        }
+        for press in view
+            .spec
+            .presses
+            .iter()
+            .filter(|p| {
+                let option = BoxOption::Press(p.key.clone());
+                option_shown(view, &option) && !placed(option)
+            })
+        {
+            ui.separator();
+            events.extend(press_button(ui, view, press, &options));
+        }
+        // a slot shows what it holds, and the slot aimed at while it holds nothing what it asks for
+        let aimed = |slot: &SlotSpec| {
+            matches!(view.stage, Stage::Waiting { wanted: Wanted::Slot(waiting) } if *waiting == slot.key)
+        };
+        // The points a drawing lays are not picks to read; and a bar that tells the count of the selection reads no
+        // slot besides it: the sketch's bars said only what the tool waits for, and the count at the end.
+        let readouts = match (view.spec.flow, look.tally) {
+            (Flow::Drawing(_), _) => Readouts::None,
+            (_, Tally::Selected(_)) => Readouts::Asked,
+            (Flow::Command | Flow::Action | Flow::Drag, Tally::Nothing) => Readouts::All,
+        };
+        for slot in view.spec.slots.iter().filter(|s| {
+            let held = !view.state.values(&s.key).is_empty();
+            s.shown.holds(view.state)
+                && match readouts {
+                    Readouts::None => false,
+                    Readouts::Asked => !held && aimed(s),
+                    // an optional slot holding nothing stands too where the tool says what stands in its place
+                    // ("Z (world)" of a circular pattern with no axis picked, as the released bar said it)
+                    Readouts::All => {
+                        held || aimed(s)
+                            || (s.need == Need::Optional
+                                && view.derived.words_of(&OptionOf::Slot(s.key.clone())).is_some())
+                    }
+                }
+        }) {
+            ui.separator();
+            events.extend(slot_readout(ui, view, slot, look));
+        }
+        // what the tool reads of the document or found, of no option, after the slots
+        for said in &view.derived.bar_says {
+            ui.separator();
+            weak_words(ui, look.words.say(said));
+        }
+        let ends = EndsLook { ends: view.ends(), gate: &gate, words: look.words, palette: look.palette };
+        // the ends outermost, the count of what is selected beside them, as the bar always told it
+        let ended = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let pressed = draw_ends(ui, &ends);
+            tool_tally(ui, view, look);
+            // how far the ends and the count reach in from the right, kept for the words of the next frame
+            let reach = ui.min_rect().width();
+            super::kept::keep(ui, ends_id(ui), reach, super::kept::Keep::Moved);
+            pressed
+        });
+        events.extend(ended.inner);
+    });
+    events
+}
+
+/// The id the reach of the ends of a bar is kept under.
+fn ends_id(ui: &Ui) -> egui::Id {
+    egui::Id::new("tool-bar-ends").with(ui.ctx().viewport_id()).with(ui.layer_id())
+}
+
+/// Weak words on the bar, cut short with an ellipsis where they would run under the ends: the bar keeps one row, and
+/// words laid over Apply and Cancel hid them. Reported behaviour: the hint of the dimension tool ran on under "selected:
+/// 0" and Cancel.
+fn weak_words(ui: &mut Ui, words: String) {
+    let id = ends_id(ui);
+    let ends = super::kept::kept(ui, id).unwrap_or(0.0);
+    // a wrapped row says its whole width is available: what is left of the row is from the cursor to its right side
+    let left = ui.max_rect().right() - ui.cursor().left();
+    let room = (left - ends - ui.spacing().item_spacing.x * 2.0).max(0.0);
+    let text = RichText::new(words).weak();
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let needs = ui.fonts_mut(|fonts| fonts.layout_no_wrap(text.text().to_owned(), font, egui::Color32::WHITE)).size().x;
+    let height = ui.spacing().interact_size.y;
+    let _words =
+        ui.allocate_ui_with_layout(egui::vec2(needs.min(room), height), Layout::left_to_right(Align::Center), |ui| {
+            ui.add(egui::Label::new(text).truncate())
+        });
+}
+
+/// Which slots a bar reads out.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Readouts {
+    /// None.
+    None,
+    /// Only the slot aimed at while it holds nothing, by what it asks for.
+    Asked,
+    /// Every slot holding something, and the slot aimed at.
+    All,
+}
+
+/// A switch of the workbench on the bar with nothing in hand: its key, its word and its state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RestChip {
+    /// Which switch.
+    pub key: qymcad_tool::SwitchKey,
+    /// Its word.
+    pub word: MessageKey,
+    /// Its state.
+    pub lit: Lit,
+}
+
+/// Draws the bar of a workbench with nothing in hand ([`RestBar`]): its head, the switches of the workbench it holds
+/// (construction of the sketch, as the released bar at rest held it), what a click does, the count it tells; answers
+/// the switch set.
+pub fn draw_rest_bar(ui: &mut Ui, rest: &RestBar, chips: &[RestChip], look: &BarLook<'_>) -> Vec<SwitchIs> {
+    let mut set = Vec::new();
+    let _row = ui.horizontal_wrapped(|ui| {
+        named_head(ui, &Head { icon: &rest.icon, name: &rest.name }, look);
+        ui.separator();
+        for chip in chips {
+            let mut on = chip.lit == Lit::On;
+            if ui.checkbox(&mut on, look.words.say(&Phrase::of_key(chip.word.clone()))).clicked() {
+                set.push(SwitchIs { key: chip.key.clone(), is: chip.lit.flipped() });
+            }
+        }
+        weak_words(ui, look.words.say(&Phrase::of_key(rest.hint.clone())));
+        let _tally = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if let Tally::Selected(selected) = look.tally {
+                tally(ui, look, Arg::count(selected));
+            }
+            let reach = ui.min_rect().width();
+            super::kept::keep(ui, ends_id(ui), reach, super::kept::Keep::Moved);
+        });
+    });
+    set
+}
+
+/// The count of a tool's bar, where the bar tells one: what the tool in hand holds in its slots - a tool takes the
+/// selection into them and the selection is then empty, a slot the bar does not show left out - else, for a tool with
+/// no slot shown, what is selected. Reported behaviour: the bar of every tool said "selected: 0" whatever was picked.
+fn tool_tally(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) {
+    if let Tally::Selected(selected) = look.tally {
+        // a slot the bar does not show (the edges of the projection once its source is the outline of the face) keeps
+        // its picks for its way back, and they are not what the tool holds now; with no slot shown (a dimension
+        // reopened, its picks taken when it was made) the count is the selection's, as for a tool of no slot
+        let mut shown = view.spec.slots.iter().filter(|slot| slot.shown.holds(view.state)).peekable();
+        let count = match shown.peek() {
+            None => Arg::count(selected),
+            Some(_) => Arg::count(shown.map(|slot| view.state.values(&slot.key).len()).sum::<usize>()),
+        };
+        tally(ui, look, count);
+    }
+}
+
+/// The count at the end of a bar.
+fn tally(ui: &mut Ui, look: &BarLook<'_>, count: Arg) {
+    let told = Phrase::new(key!("opt-selected-n")).with("n", count);
+    ui.label(RichText::new(look.words.say(&told)).weak());
+}
+
+/// The head of a bar as it is drawn: an icon and a name.
+struct Head<'a> {
+    icon: &'a IconRef,
+    name: &'a MessageKey,
+}
+
+/// The head of the bar: the tool's icon and its name.
+fn head(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) {
+    named_head(ui, &Head { icon: &view.spec.head.icon, name: &view.spec.head.name }, look);
+}
+
+/// A head: its icon, then its name in strong words.
+fn named_head(ui: &mut Ui, head: &Head<'_>, look: &BarLook<'_>) {
+    if let Some(icon) = look.icons.icon(head.icon) {
+        icon_widget(ui, icon, HEAD_ICON);
+    }
+    ui.label(RichText::new(look.words.say(&Phrase::of_key(head.name.clone()))).strong());
+}
+
+/// What an option of a tool is drawn with, on the bar or in the box.
+#[derive(Clone, Copy)]
+pub(super) struct OptionLook<'a> {
+    /// The words of the person's language.
+    pub(super) words: &'a Words,
+    /// The colours of the scheme.
+    pub(super) palette: &'a Palette,
+    /// The keys that press the buttons now.
+    pub(super) tips: &'a dyn PressTips,
+    /// Whether a mode group says its caption: not in a row of a box that is captioned already ("Point (A)" after the
+    /// row's own "Point").
+    pub(super) caption: GroupCaption,
+}
+
+/// Whether a mode group drawn as an option says its caption.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum GroupCaption {
+    /// It says it.
+    Said,
+    /// The row says it already.
+    Dropped,
+}
+
+/// AN OPTION OF THE TOOL, as the bar draws it and as the box draws the ones its layout places there: a mode group, a
+/// switch, a one-shot button; nothing for one the spec does not declare or does not show now.
+pub(super) fn draw_option(
+    ui: &mut Ui,
+    view: &ToolView<'_>,
+    option: &BoxOption,
+    look: &OptionLook<'_>,
+) -> Vec<ToolEvent> {
+    match option {
+        BoxOption::Mode(key) => match view.spec.mode(key).filter(|g| g.shown.holds(view.state)) {
+            Some(group) if look.caption == GroupCaption::Dropped => {
+                modes(ui, view, &ModeGroup { caption: None, ..group.clone() }, look)
+            }
+            Some(group) => modes(ui, view, group, look),
+            None => Vec::new(),
+        },
+        BoxOption::Switch(key) => match view.spec.switch(key).filter(|s| s.shown.holds(view.state)) {
+            Some(switch) => switch_box(ui, view, switch, look),
+            None => Vec::new(),
+        },
+        BoxOption::Press(key) => match view.spec.press(key).filter(|p| p.shown.holds(view.state)) {
+            Some(press) => press_button(ui, view, press, look),
+            None => Vec::new(),
+        },
+        BoxOption::Readout(key) => {
+            if let Some(slot) = view.spec.slot(key).filter(|_| option_shown(view, option)) {
+                let _said = ui.weak(look.words.say(&view.readout(slot)));
+            }
+            Vec::new()
+        }
+    }
+}
+
+/// Whether an option of the tool is drawn now: declared, and shown by its condition.
+pub(super) fn option_shown(view: &ToolView<'_>, option: &BoxOption) -> bool {
+    match option {
+        BoxOption::Mode(key) => view.spec.mode(key).is_some_and(|g| g.shown.holds(view.state)),
+        BoxOption::Switch(key) => view.spec.switch(key).is_some_and(|s| s.shown.holds(view.state)),
+        BoxOption::Press(key) => {
+            view.spec.press(key).is_some_and(|p| p.shown.holds(view.state)) && !view.derived.withheld.contains(key)
+        }
+        BoxOption::Readout(key) => {
+            view.spec.slot(key).is_some_and(|slot| slot.shown.holds(view.state))
+                && view.derived.words_of(&OptionOf::Slot(key.clone())).is_some()
+        }
+    }
+}
+
+/// An option with the words its spec says when the pointer rests on it (what a way of drawing does, what a switch
+/// changes), as the released bar said them; an option with none says nothing more than its word.
+fn hinted(response: egui::Response, hint: Option<&Phrase>, look: &OptionLook<'_>) -> egui::Response {
+    match hint {
+        Some(hint) => response.on_hover_text(look.words.say(hint)),
+        None => response,
+    }
+}
+
+/// A switch: a tick box, on or off, read at a glance as every tick box of the program; or a glyph held pressed in
+/// while on, its face and its words under the pointer by its state (`SwitchLook::Held`).
+fn switch_box(ui: &mut Ui, view: &ToolView<'_>, switch: &SwitchSpec, look: &OptionLook<'_>) -> Vec<ToolEvent> {
+    let lit = view.lit(&switch.key);
+    let mut on = lit == Lit::On;
+    let pressed = match &switch.look {
+        SwitchLook::Tick => {
+            let shown = view.derived.switch_words(switch);
+            let tick = ui.checkbox(&mut on, look.words.say(&shown.word));
+            hinted(tick, shown.hint.as_ref(), look).clicked()
+        }
+        // a glyph pressed in while on, its face and its words under the pointer by its state, as the released lock
+        SwitchLook::Held(faces) => {
+            let face = if on { &faces.on } else { &faces.off };
+            let tip = Phrase::of_key(face.tip.clone());
+            let button = IconButton {
+                icon: ButtonIcon::Glyph(glyph_of(face.glyph)),
+                tip: &tip,
+                state: if on { ButtonState::Selected } else { ButtonState::Idle },
+                size: crate::number::BOX_GLYPH,
+                words: look.words,
+            };
+            let shown = icon_button(ui, &button);
+            // named by the switch's words for a reader of the screen, where the glyph alone says nothing
+            let named = look.words.say(&view.derived.switch_words(switch).word);
+            shown.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, &named));
+            shown.clicked()
+        }
+        // the glyph and the words on a button pressed in while on, as the released "Pick axis"
+        SwitchLook::Pressed(glyph) => {
+            let shown = view.derived.switch_words(switch);
+            let icon = Some(ButtonIcon::Glyph(glyph_of(*glyph)));
+            let shape = Shape { size: crate::number::BOX_GLYPH, lit };
+            let button = worded_button(ui, icon, look.words.say(&shown.word), shape);
+            hinted(button, shown.hint.as_ref(), look).clicked()
+        }
+    };
+    if pressed {
+        vec![ToolEvent::Switched(SwitchIs { key: switch.key.clone(), is: lit.flipped() })]
+    } else {
+        Vec::new()
+    }
+}
+
+/// A one-shot button: a glyph of the font of icons before its words when its spec names one, as the released presses
+/// wore `ph::*` there; an icon of a theme or of a plugin is not drawn on the bar of a tool, the bar holding no icons.
+/// Its hint ends with the key that presses it now, "U" or "Alt+U" while a field holds the keyboard, as the released
+/// hint did: a person who pressed U in a field and got nothing learns to try Alt.
+fn press_button(ui: &mut Ui, view: &ToolView<'_>, press: &PressSpec, look: &OptionLook<'_>) -> Vec<ToolEvent> {
+    let icon = match &press.icon {
+        Some(IconRef::Glyph(glyph)) => Some(ButtonIcon::Glyph(glyph_of(*glyph))),
+        Some(IconRef::Builtin(_) | IconRef::Plugin(_)) | None => None,
+    };
+    let shown = view.derived.press_words(press);
+    let words = look.words.say(&shown.word);
+    let lit = if view.derived.lit.contains(&press.key) { Lit::On } else { Lit::Off };
+    let button = worded_button(ui, icon, words, Shape { size: crate::number::BOX_GLYPH, lit });
+    let said = shown.hint.map(|hint| look.words.say(&hint));
+    let hint = match look.tips.key_of(&view.spec.id, &press.key) {
+        Some(key) => Some(said.map_or_else(|| key.clone(), |said| format!("{said}  ({key})"))),
+        None => said,
+    };
+    let button = match hint {
+        Some(hint) => button.on_hover_text(hint),
+        None => button,
+    };
+    if button.clicked() { vec![ToolEvent::Pressed(press.key.clone())] } else { Vec::new() }
+}
+
+/// Whether a mode group is laid as a drop-down list: one that asks for it, or one of more than six choices that does
+/// not lead the bar as a row.
+fn as_list(group: &ModeGroup) -> bool {
+    match group.look {
+        ChoicesLook::List => true,
+        ChoicesLook::ByCount => group.choices.len() > ROW_OF_CHOICES,
+        ChoicesLook::Leading => false,
+    }
+}
+
+/// A mode group: its caption, then its choices in a row, or a list past six; a choice the tool cannot take now is
+/// dimmed, not hidden, so the group keeps its place. The choice in force clicked again is told
+/// too: a drawing begun in it starts anew.
+fn modes(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &OptionLook<'_>) -> Vec<ToolEvent> {
+    let words = look.words;
+    let mut events = Vec::new();
+    if let Some(caption) = &group.caption {
+        ui.label(RichText::new(words.say(&Phrase::of_key(caption.clone()))).weak());
+    }
+    let current = view.chosen(group);
+    let mut chose = |choice: &ChoiceKey| {
+        events.push(ToolEvent::Chose(ModeIs { group: group.key.clone(), choice: choice.clone() }));
+    };
+    let can = |choice: &qymcad_tool::ModeChoice| {
+        !view.derived.unavailable.contains(&ModeIs { group: group.key.clone(), choice: choice.key.clone() })
+    };
+    let refused = view.refusal_at(&InputRef::Mode(group.key.clone())).map(|refusal| Notice::of(refusal));
+    if as_list(group) {
+        let shown = group
+            .choices
+            .iter()
+            .find(|c| c.key == *current)
+            .map(|c| words.say(&view.derived.choice_words(&group.key, c).word))
+            .unwrap_or_default();
+        let _list = ComboBox::from_id_salt(("tool-modes", group.key.as_str())).selected_text(shown).show_ui(ui, |ui| {
+            for choice in &group.choices {
+                let shown = view.derived.choice_words(&group.key, choice);
+                let button = Button::selectable(choice.key == *current, words.say(&shown.word));
+                if hinted(ui.add_enabled(can(choice), button), shown.hint.as_ref(), look).clicked() {
+                    chose(&choice.key);
+                }
+            }
+        });
+    } else {
+        for choice in &group.choices {
+            let shown = view.derived.choice_words(&group.key, choice);
+            let button = Button::selectable(choice.key == *current, words.say(&shown.word));
+            if hinted(ui.add_enabled(can(choice), button), shown.hint.as_ref(), look).clicked() {
+                chose(&choice.key);
+            }
+        }
+    }
+    refused_mark(ui, refused.as_ref(), look);
+    events
+}
+
+/// A slot on the bar: what it holds as its readout, or what it asks for while it holds nothing; lit while the pick
+/// aims at it; marked in the tone of a refusal standing at it; and its reset, when it offers one and holds something.
+fn slot_readout(ui: &mut Ui, view: &ToolView<'_>, slot: &SlotSpec, look: &BarLook<'_>) -> Vec<ToolEvent> {
+    let mut events = Vec::new();
+    let held = view.state.values(&slot.key);
+    let aimed_now = matches!(
+        view.stage,
+        Stage::Waiting { wanted: Wanted::Slot(waiting) } if *waiting == slot.key
+    );
+    // A slot that holds nothing and is aimed at says what it asks for, in the weak words of a readout, where its
+    // readout will stand: "click the body edges", "Click a part on part A".
+    if held.is_empty() && aimed_now {
+        weak_words(ui, look.words.say(&view.ask(slot)));
+        return events;
+    }
+    let said = if held.is_empty() { look.words.say(&view.ask(slot)) } else { look.words.say(&view.readout(slot)) };
+    let refused = view.refusal_at(&InputRef::Slot(slot.key.clone())).map(|refusal| Notice::of(refusal));
+    let aimed = matches!(
+        view.stage,
+        Stage::Waiting { wanted: Wanted::Slot(waiting) } if *waiting == slot.key
+    );
+    events.extend(slot_items(ui, view, &slot.key, look));
+    let mut text = RichText::new(format!("{} {said}", ph::CROSSHAIR));
+    if aimed {
+        text = text.strong().color(role_colour(look.palette, Role::UiAccent));
+    } else if held.is_empty() {
+        text = text.weak();
+    }
+    ui.label(text);
+    refused_mark(
+        ui,
+        refused.as_ref(),
+        &OptionLook { words: look.words, palette: look.palette, tips: look.tips, caption: GroupCaption::Said },
+    );
+    if slot.reset == Reset::Offered && !held.is_empty() {
+        // the words the tool gives the reset, after the cross, else the cross alone saying it resets
+        let own = view.derived.words_of(&OptionOf::Reset(slot.key.clone()));
+        let face = own.as_ref().map_or_else(|| ph::X.to_owned(), |w| glyph_words(ph::X, &look.words.say(&w.word)));
+        let hint = own.and_then(|w| w.hint).unwrap_or_else(|| Phrase::new(key!("cmd-reset")));
+        let reset = ui.small_button(face).on_hover_text(look.words.say(&hint));
+        if reset.clicked() {
+            events.push(ToolEvent::ResetSlot(slot.key.clone()));
+        }
+    }
+    events
+}
+
+/// THE VALUES OF A SLOT ONE BY ONE, as the tool laid them for this take ([`qymcad_tool::SlotItem`]): each its words,
+/// the pick of what it holds lit while that pick goes on, and a cross that takes it out, as the released loft bar listed
+/// its sections ("1:Sketch 2", "contour 2/3", the cross).
+fn slot_items(ui: &mut Ui, view: &ToolView<'_>, slot: &SlotKey, look: &BarLook<'_>) -> Vec<ToolEvent> {
+    let mut events = Vec::new();
+    for item in view.derived.items.iter().filter(|item| item.at.slot == *slot) {
+        ui.label(RichText::new(look.words.say(&item.word)).weak());
+        let does = |does| ToolEvent::Item(ItemEvent { at: item.at.clone(), does });
+        if let Some(pick) = &item.pick {
+            let words = glyph_words(ph::CROSSHAIR, &look.words.say(&pick.word));
+            let mut button = ui.selectable_label(pick.lit == Lit::On, words);
+            if let Some(hint) = &pick.hint {
+                button = button.on_hover_text(look.words.say(hint));
+            }
+            if button.clicked() {
+                events.push(does(ItemDoes::Pick));
+            }
+        }
+        if ui.small_button(ph::X).on_hover_text(look.words.say(&item.out_hint)).clicked() {
+            events.push(does(ItemDoes::Out));
+        }
+        ui.separator();
+    }
+    events
+}
+
+/// The mark of a refusal standing at a slot or a mode, its words on hover; the words themselves are on the plate.
+fn refused_mark(ui: &mut Ui, refused: Option<&Notice>, look: &OptionLook<'_>) {
+    if let Some(notice) = refused {
+        let _mark = tone_mark(ui, notice, look.palette, look.words);
+    }
+}

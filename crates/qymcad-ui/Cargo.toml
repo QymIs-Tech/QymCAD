@@ -1,0 +1,38 @@
+[package]
+name = "qymcad-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE WIDGETS OF THE PROGRAM, DRAWN WITH EGUI. The one value field (with the completion of value names), the number
+# field, the choice, the icon button, the words of a notice with the look of its tone, the conversion of a colour
+# scheme into the toolkit's look, the drawing of a help article, the settings window drawn from the rows of the
+# settings, the frame of the tool in hand (bar, box at the geometry, plate, keys) drawn from the host's read side,
+# the declared panels and cards of the workbenches, and the edge between the toolkit's points and keys and the view's.
+# Every widget returns what the person did; none of them writes
+# the document, the settings or the tool host.
+[dependencies]
+qymcad-select.workspace = true
+qymcad-math.workspace = true
+qymcad-raster.workspace = true
+qymcad-phrase.workspace = true
+qymcad-value.workspace = true
+qymcad-doc.workspace = true
+qymcad-notice.workspace = true
+qymcad-words.workspace = true
+qymcad-scheme.workspace = true
+qymcad-help.workspace = true
+qymcad-settings.workspace = true
+qymcad-icons.workspace = true
+qymcad-ops.workspace = true
+qymcad-view.workspace = true
+qymcad-pick.workspace = true
+qymcad-tool.workspace = true
+qymcad-home.workspace = true
+egui.workspace = true
+egui_extras.workspace = true
+egui-phosphor.workspace = true
+
+[lints]
+workspace = true
