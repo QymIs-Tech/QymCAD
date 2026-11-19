@@ -1,5 +1,5 @@
 # THE WORKSPACE. Every crate of the program lives under `crates/`, the examples of plugins under `examples/`; the
-# layer table and the one door per job are in `docs/architecture/ARCHITECTURE.md`.
+# layer table and the one door per job are in `ARCHITECTURE.md`.
 [workspace]
 resolver = "3"
 # Members are listed as each crate is finished; a crate being written is not built until its stage closes.
