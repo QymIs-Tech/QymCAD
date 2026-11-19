@@ -1,0 +1,23 @@
+[package]
+name = "qymcad-select"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# WHAT THE PERSON HAS SELECTED. The selection as stable references (an item of the document by its id, a face, an edge
+# or a vertex by its topological name, never an index), the one door that changes it, the one table from held
+# modifier keys to a change for each kind of place, the check that drops what a change of topology took away and says
+# why, and the hand-over of a selection to the tool taken next. No egui, no pick: a tool's wish comes in as a trait.
+[dependencies]
+qymcad-doc.workspace = true
+qymcad-kernel-port.workspace = true
+qymcad-phrase.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+qymcad-math.workspace = true
+qymcad-value.workspace = true
+
+[lints]
+workspace = true
