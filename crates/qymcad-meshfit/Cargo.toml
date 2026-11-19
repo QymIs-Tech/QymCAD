@@ -1,0 +1,22 @@
+[package]
+name = "qymcad-meshfit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# MESH RECOGNITION. A triangle mesh in, the exact surfaces it was made from out: the mesh prepared (welded, mended,
+# wound outward), split into regions each lying on one plane, cylinder, cone, sphere, torus, screw surface or fitted
+# free form, the corners and edges where the regions meet, and the curve each edge runs along. Two doors only:
+# `recognise` (the build) and `classify` (the preview). It knows no kernel: the kernel turns a `Recognition` into
+# faces. `qymcad-kernel-port` is taken for its `Stop` alone, so the kernel hands its own stop straight through;
+# `qymcad-value` is taken for its one float -> integer conversion (`grid_cell`), for counts read off lengths.
+[dependencies]
+qymcad-math.workspace = true
+qymcad-kernel-port.workspace = true
+qymcad-mesh.workspace = true
+qymcad-phrase.workspace = true
+qymcad-value.workspace = true
+
+[lints]
+workspace = true
