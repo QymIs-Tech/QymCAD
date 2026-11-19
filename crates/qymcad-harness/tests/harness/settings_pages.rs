@@ -233,7 +233,7 @@ fn restoring_the_default_layout_puts_back_the_look_of_the_bar_too() {
     driver.settings_page(key!("settings-sec-panels")).expect("the page of the panels");
     let lines = |driver: &Driver| driver.harness().settings().map(|settings| settings.layout.bar.lines);
     let factory = lines(&driver);
-    let one_line = driver.say(key!("bar-lines-one"));
+    let one_line = driver.say(key!("settings-bar-lines-one"));
     let one = page_button(&mut driver, &one_line);
     driver.click(one.center()).expect("One line is chosen");
     driver.settle().expect("the program comes to rest");

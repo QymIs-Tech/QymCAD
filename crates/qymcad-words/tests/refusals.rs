@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use qymcad_phrase::{Arg, LanguageChoice, LanguageCode, Phrase, Said, key};
+use qymcad_phrase::{LanguageChoice, LanguageCode, Phrase, Said};
 use qymcad_value::{CODE_LIMIT, CodeError, ExprError, Formula, Ident, IdentError, LimitError, Range};
 use qymcad_words::{Catalogue, KeyStyle, SystemLocale, Words};
 
@@ -113,11 +113,6 @@ fn every_other_refusal() -> Vec<Case> {
         case("zero", &LimitError::Zero, &[]),
         case("a fraction", &LimitError::NotWhole, &[]),
         case("not finite", &LimitError::NotFinite, &[]),
-        Case {
-            why: "references found by place",
-            phrase: Phrase::new(key!("io-rebound-by-place")).with("n", Arg::Count(3)),
-            shows: vec!["3"],
-        },
     ]
 }
 

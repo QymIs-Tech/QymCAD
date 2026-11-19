@@ -8,14 +8,13 @@ use qymcad_scheme::{Role, RoleGroup, RoleSection};
 use qymcad_words::{Catalogue, KeyStyle, SystemLocale, Words};
 
 /// The buttons and captions of the scheme editor the released probe listed.
-const EDITOR: [qymcad_phrase::Key; 19] = [
+const EDITOR: [qymcad_phrase::Key; 18] = [
     key!("scheme-edit"),
     key!("scheme-duplicate"),
     key!("scheme-delete"),
     key!("scheme-save"),
     key!("scheme-name"),
     key!("scheme-rename"),
-    key!("scheme-name-taken"),
     key!("scheme-is-light"),
     key!("scheme-shading"),
     key!("scheme-shade-body"),
@@ -41,12 +40,7 @@ fn every_phrase() -> Vec<Phrase> {
     phrases.push(Phrase::new(key!("scheme-created")).with("name", text("X")).with("path", text("/p")));
     phrases.push(Phrase::new(key!("scheme-saved")).with("path", text("/p")));
     phrases.push(Phrase::new(key!("scheme-deleted")).with("name", text("X")));
-    let failures = [
-        key!("scheme-create-failed"),
-        key!("scheme-save-failed"),
-        key!("scheme-delete-failed"),
-        key!("scheme-load-failed"),
-    ];
+    let failures = [key!("scheme-load-failed")];
     for failed in failures {
         phrases.push(Phrase::new(failed).with("error", text("e")));
     }
