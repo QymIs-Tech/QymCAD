@@ -1,0 +1,35 @@
+[package]
+name = "qymcad-ops"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# EVERY CHANGE OF THE DOCUMENT AS A TYPED REQUEST, AND THE ONE CHECK OF EACH. The request enum over every operation of
+# every workbench, the operation trait (name, effect, cost, intent, refusal, apply), the dispatch the session's edit
+# door runs inside one history step, the settle that follows every edit (values, counts, sketch solves), the field
+# tables where every range is declared, and the door trait tools ask for checks and previews. No interface, no words.
+[dependencies]
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-value.workspace = true
+qymcad-curve2.workspace = true
+qymcad-mesh.workspace = true
+qymcad-solver.workspace = true
+qymcad-threads.workspace = true
+qymcad-kernel-port.workspace = true
+qymcad-meshfit.workspace = true
+qymcad-doc.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+qymcad-session.workspace = true
+qymcad-occt.workspace = true
+qymcad-home.workspace = true
+qymcad-settings.workspace = true
+qymcad-jobs.workspace = true
+qymcad-view.workspace = true
+qymcad-rebuild.workspace = true
+
+[lints]
+workspace = true

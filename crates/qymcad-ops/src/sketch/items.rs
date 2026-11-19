@@ -1,0 +1,569 @@
+//! Items of a sketch deleted, texts and notes rewritten, the size of a rectangle or a slot set, and points dragged.
+//!
+//! A delete takes the items by the one delete policy ([`crate::remove`]); besides, the points of a deleted curve that
+//! no curve stands on any more go with it, a figure that lost a curve takes its own constraints along, and a
+//! constraint naming a deleted line by its two ends goes when no line of the sketch runs between them any more.
+
+use std::collections::BTreeSet;
+
+use qymcad_doc::{
+    AnyId, ConstraintKind, CurveRef, DimMode, Edit, EntityKind, FigureShape, Id, LinePoints, Refusal, SketchPointRec,
+    SketchRec, StoreEdit, ValueInput,
+};
+
+use super::counts::{PolygonSides, drop_records, lay_polygon, sides_of};
+use super::geometry::axes;
+use super::shapes::is_line_between;
+use super::sizes::{SizeKept, figure_measure, held_dimension, lay_sizes, write_values};
+use super::work::Work;
+use crate::remove::{deletion, remove_all};
+use crate::{
+    Applied, Cascade, DeleteItems, DragPoints, FigureSize, PlacePoints, SetFigure, SetNote, SetText, SketchItems,
+    SketchSize,
+};
+use qymcad_solver::sketch::{Drag, SketchResult};
+
+/// The roots a choice of items names.
+fn roots(items: &SketchItems) -> Vec<AnyId> {
+    let mut out: Vec<AnyId> = items.points.iter().map(|p| AnyId::SketchPoint(*p)).collect();
+    out.extend(items.entities.iter().map(|e| AnyId::Entity(*e)));
+    out.extend(items.constraints.iter().map(|c| AnyId::Constraint(*c)));
+    out.extend(items.texts.iter().map(|t| AnyId::Text(*t)));
+    out.extend(items.notes.iter().map(|n| AnyId::Note(*n)));
+    out
+}
+
+/// Whether `point` is a point of a projection that follows its body: the body sets where it stands, so it is neither
+/// dragged nor deleted by itself.
+#[must_use]
+pub fn follows_body(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool {
+    sketch.projections.iter().any(|projection| {
+        projection.follow == qymcad_doc::ProjectionFollow::Associative && projection.points.contains(&point)
+    })
+}
+
+/// Deletes items of a sketch. A point of a projection that follows its body, named by itself, is left out: the body
+/// sets where it stands; a curve of the projection named
+/// cuts it, its points with it.
+pub(crate) fn delete_items(edit: &mut Edit<'_>, op: &DeleteItems) -> Result<Applied, Refusal> {
+    let mut asked = roots(&op.items);
+    if let Some(sketch) = edit.view().sketch(op.sketch) {
+        asked.retain(|id| !matches!(id, AnyId::SketchPoint(point) if follows_body(sketch, *point)));
+    }
+    let first = deletion(edit.view().as_view(), &asked, Cascade::Alone);
+    if let Some(sketch) = edit.view().sketch(op.sketch) {
+        asked.extend(left_over(sketch, &first));
+        asked.extend(lone_middles(sketch, &first));
+        asked.extend(anchors_let_go(sketch, &first));
+    }
+    let doomed = deletion(edit.view().as_view(), &asked, Cascade::Alone);
+    let kept = edit.view().sketch(op.sketch).map(|sketch| kept_sides(sketch, &doomed)).unwrap_or_default();
+    remove_all(edit, &doomed)?;
+    let mut work = Work::open(edit, op.sketch)?;
+    for sides in &kept {
+        for kind in side_ties(&work, sides) {
+            work.constraint(kind)?;
+        }
+    }
+    super::rect::take_turns_back(&mut work)?;
+    let made = work.close()?.made;
+    Ok(Applied { made, removed: doomed.into_iter().collect() })
+}
+
+/// The sides a broken rectangle keeps, in order round it, each `None` where it was deleted.
+struct KeptSides {
+    /// The four places round the rectangle.
+    ring: [Option<LinePoints>; 4],
+}
+
+/// The sides of every rectangle the delete breaks but does not take whole.
+fn kept_sides(sketch: &SketchRec, doomed: &BTreeSet<AnyId>) -> Vec<KeptSides> {
+    let line = |entity: Id<qymcad_doc::EntityRec>| {
+        if doomed.contains(&AnyId::Entity(entity)) {
+            return None;
+        }
+        match sketch.entities.get(entity)?.kind {
+            EntityKind::Line(line) => Some(line),
+            EntityKind::Arc(_) | EntityKind::Circle { .. } | EntityKind::Ellipse { .. } | EntityKind::Spline { .. } => {
+                None
+            }
+        }
+    };
+    sketch
+        .figures
+        .iter()
+        .filter(|figure| doomed.contains(&AnyId::Figure(figure.id)))
+        .filter_map(|figure| match &figure.shape {
+            FigureShape::Rectangle(frame) => {
+                let sides = frame.sides;
+                Some(KeptSides { ring: [sides.first, sides.second, sides.third, sides.fourth].map(line) })
+            }
+            FigureShape::Polygon(_) | FigureShape::Slot => None,
+        })
+        .filter(|kept| kept.ring.iter().flatten().count() > 0)
+        .collect()
+}
+
+/// THE TIES THE LINES OF A BROKEN RECTANGLE KEEP, as a person's lines would be held: a side standing level is held
+/// Horizontal, one standing upright Vertical, two sides meeting square on a rectangle turned off the axes
+/// Perpendicular, and the two sides left across from each other where one side went Equal. Reported behaviour: a side of
+/// a rectangle deleted left the other lines held by nothing, though they still stood level and square.
+fn side_ties(work: &Work<'_, '_>, kept: &KeptSides) -> Vec<ConstraintKind> {
+    let direction = |line: LinePoints| Some(work.at(line.end)? - work.at(line.start)?);
+    // a side stands on an axis when it leans off it by no more than two lines held parallel may
+    let slope = qymcad_math::tol::PARALLEL.to_radians().tan();
+    let level = |line: LinePoints| direction(line).is_some_and(|d| d.y.abs() <= d.x.abs() * slope);
+    let upright = |line: LinePoints| direction(line).is_some_and(|d| d.x.abs() <= d.y.abs() * slope);
+    let mut ties = Vec::new();
+    for line in kept.ring.iter().flatten().copied() {
+        if level(line) {
+            ties.push(ConstraintKind::Horizontal { first: line.start, second: line.end });
+        } else if upright(line) {
+            ties.push(ConstraintKind::Vertical { first: line.start, second: line.end });
+        }
+    }
+    let on_axes = kept.ring.iter().flatten().all(|line| level(*line) || upright(*line));
+    if !on_axes {
+        for at in 0..4 {
+            if let (Some(first), Some(second)) = (kept.ring[at], kept.ring[(at + 1) % 4]) {
+                ties.push(ConstraintKind::Perpendicular { first, second });
+            }
+        }
+    }
+    if kept.ring.iter().flatten().count() == 3 {
+        let gone = kept.ring.iter().position(Option::is_none);
+        let across = gone.and_then(|gone| Some([kept.ring[(gone + 1) % 4]?, kept.ring[(gone + 3) % 4]?]));
+        if let Some([first, second]) = across {
+            ties.push(ConstraintKind::Equal { first, second });
+        }
+    }
+    ties
+}
+
+/// What goes with a delete besides what the policy takes: orphaned points, the own constraints of broken figures, and
+/// the constraints on deleted lines.
+fn left_over(sketch: &SketchRec, doomed: &BTreeSet<AnyId>) -> Vec<AnyId> {
+    let going = |e: AnyId| doomed.contains(&e);
+    let staying: Vec<&qymcad_doc::EntityRec> = sketch.entities.iter().filter(|e| !going(AnyId::Entity(e.id))).collect();
+    let used: BTreeSet<Id<SketchPointRec>> = staying.iter().flat_map(|e| e.kind.points()).collect();
+    let mut out = Vec::new();
+    let mut lines: Vec<LinePoints> = Vec::new();
+    for entity in sketch.entities.iter().filter(|e| going(AnyId::Entity(e.id))) {
+        out.extend(
+            entity
+                .kind
+                .points()
+                .into_iter()
+                .filter(|p| !used.contains(p) && !sketch.frame.holds(*p))
+                .map(AnyId::SketchPoint),
+        );
+        if let EntityKind::Line(line) = entity.kind {
+            lines.push(line);
+        }
+    }
+    for figure in sketch.figures.iter().filter(|f| going(AnyId::Figure(f.id))) {
+        out.extend(figure.own.iter().map(|c| AnyId::Constraint(*c)));
+        // A RECTANGLE LOSING A SIDE IS BROKEN: its diagonals go with the side, and its centre - a point of the rectangle
+        // no curve stands on - with them; four plain lines are left, with nothing of the rectangle on them
+        if let FigureShape::Rectangle(frame) = &figure.shape {
+            if let Some(d) = frame.diagonals {
+                out.extend([AnyId::Entity(d.first_third), AnyId::Entity(d.second_fourth)]);
+            }
+            if !sketch.frame.holds(frame.centre) {
+                out.push(AnyId::SketchPoint(frame.centre));
+            }
+        }
+    }
+    let axis = axes(sketch);
+    let stands = |line: LinePoints| axis.contains(&line) || staying.iter().any(|e| is_line_between(&e.kind, line));
+    let lost: Vec<LinePoints> = lines.into_iter().filter(|l| !stands(*l)).collect();
+    let names_lost = |line: &LinePoints| lost.iter().any(|l| is_line_between(&EntityKind::Line(*l), *line));
+    for constraint in sketch.constraints.iter() {
+        if line_refs(&constraint.kind).iter().any(names_lost) {
+            out.push(AnyId::Constraint(constraint.id));
+        }
+    }
+    out
+}
+
+/// THE MIDDLE OF A LINE A DELETED MIDPOINT HELD goes with it where nothing else stands on it or names it: no debris is
+/// left behind.
+fn lone_middles(sketch: &SketchRec, doomed: &BTreeSet<AnyId>) -> Vec<AnyId> {
+    let going = |c: Id<qymcad_doc::ConstraintRec>| doomed.contains(&AnyId::Constraint(c));
+    sketch
+        .constraints
+        .iter()
+        .filter(|c| going(c.id))
+        .filter_map(|c| if let ConstraintKind::Midpoint { point, .. } = c.kind { Some(point) } else { None })
+        .filter(|p| !sketch.frame.holds(*p))
+        .filter(|p| !sketch.entities.iter().any(|e| e.kind.points().contains(p)))
+        .filter(|p| !sketch.constraints.iter().filter(|c| !going(c.id)).any(|c| c.kind.ties_point(*p)))
+        .map(AnyId::SketchPoint)
+        .collect()
+}
+
+/// THE POINTS A DELETED DIMENSION STOOD ON BY ITSELF ([`SketchRec::dimension_anchors`]) go with it, their ties with
+/// them, where no dimension left stands on them: what the dimension made for itself is not left behind.
+fn anchors_let_go(sketch: &SketchRec, doomed: &BTreeSet<AnyId>) -> Vec<AnyId> {
+    let going = |c: Id<qymcad_doc::ConstraintRec>| doomed.contains(&AnyId::Constraint(c));
+    let anchors = sketch.dimension_anchors();
+    let mut out = Vec::new();
+    for point in anchors.points {
+        let measured_still =
+            sketch.constraints.iter().any(|c| c.dimension.is_some() && !going(c.id) && c.kind.ties_point(point));
+        if measured_still {
+            continue;
+        }
+        out.push(AnyId::SketchPoint(point));
+        let ties = sketch.constraints.iter().filter(|c| anchors.ties.contains(&c.id));
+        out.extend(ties.filter(|c| c.kind.ties_point(point)).map(|c| AnyId::Constraint(c.id)));
+    }
+    out
+}
+
+/// The lines a constraint names by their ends.
+fn line_refs(kind: &ConstraintKind) -> Vec<LinePoints> {
+    match kind {
+        ConstraintKind::Orientation { side, .. } => vec![*side],
+        ConstraintKind::Parallel { first, second }
+        | ConstraintKind::Perpendicular { first, second }
+        | ConstraintKind::Equal { first, second }
+        | ConstraintKind::Collinear { first, second }
+        | ConstraintKind::AngleLines { first, second } => vec![*first, *second],
+        ConstraintKind::Tangent { line, .. }
+        | ConstraintKind::PointOnLine { line, .. }
+        | ConstraintKind::DistancePL { line, .. }
+        | ConstraintKind::Midpoint { of: line, .. }
+        | ConstraintKind::Symmetric { axis: line, .. } => vec![*line],
+        ConstraintKind::CurveDistance { from, to } => [from, to]
+            .into_iter()
+            .filter_map(|c| match c {
+                CurveRef::Line(line) => Some(*line),
+                CurveRef::Point { .. }
+                | CurveRef::Round { .. }
+                | CurveRef::Arc(_)
+                | CurveRef::Oval { .. }
+                | CurveRef::Spline { .. } => None,
+            })
+            .collect(),
+        ConstraintKind::Fixed { .. }
+        | ConstraintKind::FixedRadius { .. }
+        | ConstraintKind::Horizontal { .. }
+        | ConstraintKind::Vertical { .. }
+        | ConstraintKind::Coincident { .. }
+        | ConstraintKind::Distance { .. }
+        | ConstraintKind::Angle { .. }
+        | ConstraintKind::CircleTangent { .. }
+        | ConstraintKind::EqualRadius { .. }
+        | ConstraintKind::PointOnCircle { .. }
+        | ConstraintKind::PointOnEllipse { .. }
+        | ConstraintKind::PointOnCurve { .. }
+        | ConstraintKind::TangentCurves { .. }
+        | ConstraintKind::Concentric { .. }
+        | ConstraintKind::Diameter { .. }
+        | ConstraintKind::EdgeDistance { .. }
+        | ConstraintKind::ArcLength { .. }
+        | ConstraintKind::MidpointOnArc { .. } => Vec::new(),
+    }
+}
+
+/// Rewrites a text with the outlines the tool traced for it.
+pub(super) fn set_text(edit: &mut Edit<'_>, op: &SetText) -> Result<Applied, Refusal> {
+    let mut work = Work::open(edit, op.sketch)?;
+    let mut texts = StoreEdit::over(&mut work.sketch.texts);
+    let text = texts.get_mut(op.text).ok_or_else(|| Refusal::gone(AnyId::Text(op.text)))?;
+    text.text.clone_from(&op.content);
+    text.outlines.clone_from(&op.outlines);
+    text.font.clone_from(&op.font);
+    work.close()?;
+    if let Some(height) = &op.height {
+        let key = qymcad_doc::ValueKey::SketchItem(qymcad_doc::SketchItemValue {
+            sketch: op.sketch,
+            item: qymcad_doc::SketchItem::TextHeight(op.text),
+        });
+        qymcad_doc::set_value(edit, key, height, &crate::Specs)?;
+    }
+    Ok(Applied::in_place())
+}
+
+/// Rewrites a note.
+pub(super) fn set_note(edit: &mut Edit<'_>, op: &SetNote) -> Result<Applied, Refusal> {
+    let mut work = Work::open(edit, op.sketch)?;
+    let mut notes = StoreEdit::over(&mut work.sketch.notes);
+    let note = notes.get_mut(op.note).ok_or_else(|| Refusal::gone(AnyId::Note(op.note)))?;
+    note.text.clone_from(&op.content);
+    work.close()?;
+    Ok(Applied::in_place())
+}
+
+/// Drags points: the first to `to`, the others by as much.
+pub(super) fn drag(edit: &mut Edit<'_>, op: &DragPoints, probe: &dyn crate::TrialProbe) -> Result<Applied, Refusal> {
+    let evaluation = super::work::numbers(edit);
+    drag_solving(edit, op, &evaluation, &mut |problem, led| probe.drag_sketch(problem, led))
+}
+
+/// THE ONE DRAG OF SKETCH POINTS, with the values `evaluation`: the first point gripped led by the pointer through the
+/// solver's soft pull (`solve`, a request whose drag is that point, the request the released program solved a frame
+/// of a drag by), the drag of a run ([`drag`], the probe's solve) and of a frame of a held gesture ([`super::frames`],
+/// a solve that keeps its layout). Around the pull, as the released frame laid it:
+/// - a shape dragged by its centre goes with it as a whole: what the centre carries (the corners of a rectangle, the
+///   ends of an arc, the axis ends of an ellipse) is moved with it before the solve, the centre with them. Left where
+///   they stood, the drag pulled the centre alone: the middle of a rectangle's diagonal pulled it back by the two
+///   corners on it, and an ellipse turned and changed shape about its axis ends;
+/// - the other points gripped go by as much and are held there;
+/// - a rectangle changes its size from where it was drawn: the corner across from a corner dragged alone is held (or
+///   the centre a rectangle was drawn from).
+///
+/// A point the sketch holds still (a pin, the frame, what a projection or an offset lays) is not moved.
+pub(super) fn drag_solving(
+    edit: &mut Edit<'_>,
+    op: &DragPoints,
+    evaluation: &qymcad_doc::Evaluation,
+    solve: &mut dyn FnMut(&qymcad_solver::sketch::SketchProblem, Drag) -> crate::SolveAnswer,
+) -> Result<Applied, Refusal> {
+    let before = edit.base().view().sketch(op.sketch).cloned();
+    let mut work = Work::open(edit, op.sketch)?;
+    let Some((&lead, others)) = op.grip.split_first() else {
+        return Err(Refusal::gone(AnyId::Sketch(op.sketch)));
+    };
+    let Some(start) = work.at(lead) else {
+        return Err(Refusal::gone(AnyId::Sketch(op.sketch)));
+    };
+    let by = op.to - start;
+    let still = |sketch: &SketchRec, point: Id<SketchPointRec>| super::translate::holds_still(sketch, point);
+    let carried = carried_with(&work.sketch, lead);
+    let mut moved: BTreeSet<Id<SketchPointRec>> = others.iter().copied().collect();
+    if !carried.is_empty() {
+        moved.insert(lead);
+        moved.extend(carried);
+    }
+    for point in &moved {
+        if !still(&work.sketch, *point)
+            && let Some(at) = work.at(*point)
+        {
+            work.move_point(*point, at + by);
+        }
+    }
+    let mut held: Vec<Id<SketchPointRec>> = others.to_vec();
+    held.extend(super::rect::held_for_size(
+        &work.sketch,
+        before.as_ref(),
+        Some(lead),
+        &super::rect::naming(&work.sketch),
+    ));
+    super::touch::touchings_follow(&mut work.sketch);
+    let problem = super::translate::sketch_problem(&work.sketch, evaluation);
+    if !problem.constraints.is_empty() {
+        let keys: BTreeSet<_> = held.iter().filter(|p| **p != lead).map(|p| super::translate::pk(*p)).collect();
+        let holding = super::translate::held_still(&problem, &keys);
+        // a frame of a drag is a compromise with the pointer until the release solves it: what the solve reached is
+        // written whatever it leaves, as the released frame wrote it
+        if let crate::SolveAnswer::Solved(solution) =
+            solve(&holding, Drag { point: super::translate::pk(lead), to: op.to })
+        {
+            let (SketchResult::Solved { geometry } | SketchResult::Unsolved { best: geometry, .. }) = solution.result();
+            super::solve::write_back(&mut work.sketch, &problem, geometry);
+        }
+    } else if !still(&work.sketch, lead) {
+        work.move_point(lead, op.to);
+    }
+    work.close()?;
+    Ok(Applied::in_place())
+}
+
+/// PLACES POINTS WHERE TYPED: each point of `op` that the sketch does not hold still goes to its place, and the sketch
+/// is solved with them held there, so the ties of what they stand on follow (the ends of an arc stay on its round, a
+/// line tangent to it stays tangent). A place the ties do not let the points stand at is refused in words, and so is
+/// an arc whose ends are placed on one another.
+pub(super) fn place(edit: &mut Edit<'_>, op: &PlacePoints, probe: &dyn crate::TrialProbe) -> Result<Applied, Refusal> {
+    let evaluation = super::work::numbers(edit);
+    let mut work = Work::open(edit, op.sketch)?;
+    for place in &op.places {
+        if !super::translate::holds_still(&work.sketch, place.point) {
+            work.move_point(place.point, place.to);
+        }
+    }
+    // an arc whose ends are placed on one another has no sweep: refused, as a drawing of it is
+    let flat = work.sketch.entities.iter().any(|entity| match entity.kind {
+        EntityKind::Arc(arc) => {
+            let placed = op.places.iter().any(|place| place.point == arc.start || place.point == arc.end);
+            let Some(start) = work.at(arc.start) else { return false };
+            let Some(end) = work.at(arc.end) else { return false };
+            placed && start.distance(end) <= qymcad_math::tol::SKETCH_WELD.mm
+        }
+        EntityKind::Line(_) | EntityKind::Circle { .. } | EntityKind::Ellipse { .. } | EntityKind::Spline { .. } => {
+            false
+        }
+    });
+    if flat {
+        return Err(super::refusals::no_size());
+    }
+    super::touch::touchings_follow(&mut work.sketch);
+    let problem = probe.sketch_problem(&work.sketch, &evaluation);
+    if !problem.constraints.is_empty() {
+        let keys: BTreeSet<_> = op.places.iter().map(|place| super::translate::pk(place.point)).collect();
+        let crate::SolveAnswer::Solved(solution) = probe.solve_sketch(&super::translate::held_still(&problem, &keys))
+        else {
+            return Err(super::refusals::placed_against_ties());
+        };
+        // what the ties do not let stand where it is placed is refused in words: left to the settle, the points went
+        // back to where they stood and the box said nothing
+        let SketchResult::Solved { geometry } = solution.result() else {
+            return Err(super::refusals::placed_against_ties());
+        };
+        super::solve::write_back(&mut work.sketch, &problem, geometry);
+    }
+    work.close()?;
+    Ok(Applied::in_place())
+}
+
+/// Whether a drag of `point` carries a shape with it: the centre of a rectangle, of an arc or of an ellipse. Such a
+/// centre is dragged by itself though a midpoint holds it at the middle of the rectangle's diagonal.
+#[must_use]
+pub fn carries(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool {
+    !carried_with(sketch, point).is_empty()
+}
+
+/// The points a point carries when it is dragged: the corners of a rectangle it is the centre of, the ends of an arc
+/// and the axis ends and span ends of an ellipse it is the centre of.
+fn carried_with(sketch: &SketchRec, point: Id<SketchPointRec>) -> Vec<Id<SketchPointRec>> {
+    let mut out = Vec::new();
+    for figure in sketch.figures.iter() {
+        if let FigureShape::Rectangle(frame) = &figure.shape
+            && frame.centre == point
+        {
+            let c = frame.corners;
+            out.extend([c.first, c.second, c.third, c.fourth]);
+        }
+    }
+    for entity in sketch.entities.iter() {
+        match &entity.kind {
+            EntityKind::Arc(arc) if arc.centre == point => out.extend([arc.start, arc.end]),
+            EntityKind::Ellipse { frame, .. } if frame.centre == point => {
+                out.extend(entity.kind.points().into_iter().filter(|p| *p != point));
+            }
+            EntityKind::Line(_)
+            | EntityKind::Arc(_)
+            | EntityKind::Circle { .. }
+            | EntityKind::Ellipse { .. }
+            | EntityKind::Spline { .. } => {}
+        }
+    }
+    out.retain(|p| !sketch.frame.holds(*p));
+    out
+}
+
+/// A size of a figure asked, and its value.
+struct Asked<'v> {
+    /// Which size.
+    size: SketchSize,
+    /// Its value now.
+    value: &'v ValueInput,
+}
+
+/// Sets the size of a rectangle (its corners laid from the corner or centre it grows from first), of a slot, or the
+/// side of a polygon, each size kept as the dimension of it ([`super::sizes::figure_measure`]). A polygon sized by its
+/// side lets go of the dimensions of the circle its corners stand on: the side holds that size already.
+pub(super) fn set_figure(edit: &mut Edit<'_>, op: &SetFigure) -> Result<Applied, Refusal> {
+    let mut work = Work::open(edit, op.sketch)?;
+    let figure = work.sketch.figures.get(op.figure).cloned().ok_or_else(|| Refusal::gone(AnyId::Figure(op.figure)))?;
+    let values = super::work::numbers(work.edit);
+    let view_numbers = |input: &ValueInput| super::check::number(values.as_ref(), input);
+    let mut let_go: Vec<AnyId> = Vec::new();
+    let asked = match (&figure.shape, &op.size) {
+        (FigureShape::Rectangle(frame), FigureSize::Rect { width, height }) => {
+            if let (Some(w), Some(h)) = (view_numbers(width), view_numbers(height)) {
+                lay_rect(&mut work, frame, RectSize { width: w, height: h });
+            }
+            vec![
+                Asked { size: SketchSize::RectWidth, value: width },
+                Asked { size: SketchSize::RectHeight, value: height },
+            ]
+        }
+        (FigureShape::Slot, FigureSize::Slot { length, width }) => {
+            let length = length.as_ref().map(|value| Asked { size: SketchSize::SlotLength, value });
+            let width = width.as_ref().map(|value| Asked { size: SketchSize::SlotWidth, value });
+            length.into_iter().chain(width).collect()
+        }
+        (FigureShape::Polygon(frame), FigureSize::PolygonSide { side }) => {
+            let_go = circle_sizes(&work.sketch, frame.circle);
+            vec![Asked { size: SketchSize::PolygonSide, value: side }]
+        }
+        (FigureShape::Polygon(frame), FigureSize::PolygonWay { on_circle }) => {
+            let count = sides_of(&work.sketch, &figure).len();
+            let way = FigureShape::Polygon(qymcad_doc::PolygonFrame { on_circle: *on_circle, ..frame.clone() });
+            if let Some(held) = StoreEdit::over(&mut work.sketch.figures).get_mut(op.figure) {
+                held.shape = way;
+            }
+            let_go = lay_polygon(&mut work, op.figure, PolygonSides { count, first: None })?;
+            Vec::new()
+        }
+        (FigureShape::Rectangle(_) | FigureShape::Slot | FigureShape::Polygon(_), _) => {
+            return Err(super::refusals::figure_size());
+        }
+    };
+    let mut sizes = Vec::new();
+    for one in asked {
+        let kind = figure_measure(&work.sketch, &figure, one.size).ok_or_else(super::refusals::figure_size)?;
+        let mode = Some(if op.references.contains(&one.size) { DimMode::Driven } else { DimMode::Driving });
+        sizes.push(SizeKept { held: held_dimension(&work.sketch, &kind), kind, value: one.value.clone(), mode });
+    }
+    let written = lay_sizes(&mut work, sizes)?;
+    let mut applied = work.close()?;
+    write_values(edit, op.sketch, written)?;
+    drop_records(edit, &let_go)?;
+    applied.removed.extend(let_go);
+    Ok(applied)
+}
+
+/// The dimensions of the size of the circle about the centre of `circle`: its radius or its diameter, driving or not.
+fn circle_sizes(sketch: &SketchRec, circle: Id<qymcad_doc::EntityRec>) -> Vec<AnyId> {
+    let Some(EntityKind::Circle { centre, .. }) = sketch.entities.get(circle).map(|e| &e.kind) else {
+        return Vec::new();
+    };
+    sketch
+        .constraints
+        .iter()
+        .filter(|c| matches!(c.kind, ConstraintKind::Diameter { centre: at, .. } if at == *centre))
+        .map(|c| AnyId::Constraint(c.id))
+        .collect()
+}
+
+/// The width and height a rectangle is laid at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct RectSize {
+    /// Along its first side.
+    width: f64,
+    /// Along its second side.
+    height: f64,
+}
+
+/// Lays the corners of a rectangle at a size, keeping its turn and the corner or centre it grows from.
+fn lay_rect(work: &mut Work<'_, '_>, frame: &qymcad_doc::RectFrame, size: RectSize) {
+    let corners = frame.corners;
+    let (Some(origin), Some(along), Some(across)) =
+        (work.at(corners.first), work.at(corners.second), work.at(corners.fourth))
+    else {
+        return;
+    };
+    let (Some(width_way), Some(height_way)) = ((along - origin).unit(), (across - origin).unit()) else {
+        return;
+    };
+    let width = width_way.get() * size.width;
+    let height = height_way.get() * size.height;
+    let order = [corners.first, corners.second, corners.third, corners.fourth];
+    let laid = [origin, origin + width, origin + width + height, origin + height];
+    let middle = origin + (width + height) * 0.5;
+    let (held, laid_held) = match frame.anchor {
+        qymcad_doc::RectAnchor::Centre => (origin.lerp(work.at(corners.third).unwrap_or(origin), 0.5), middle),
+        qymcad_doc::RectAnchor::Corner(anchor) => {
+            let index = order.iter().position(|q| *q == anchor).unwrap_or(0);
+            (work.at(anchor).unwrap_or(origin), laid.get(index).copied().unwrap_or(origin))
+        }
+    };
+    let shift = held - laid_held;
+    for (point, at) in order.into_iter().zip(laid) {
+        work.move_point(point, at + shift);
+    }
+    work.move_point(frame.centre, middle + shift);
+}

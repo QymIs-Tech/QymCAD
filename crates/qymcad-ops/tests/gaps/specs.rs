@@ -1,0 +1,85 @@
+//! The ranges the operations declare for their numbers, read against the released fields.
+
+use qymcad_doc::{Axis3, ConnectorField, JointKind, JointSlot, RelationKind};
+use qymcad_value::LimitError;
+
+/// THE RATIO OF A RELATION REACHES 10000 EITHER WAY, as the released field took it (-10000..10000): a ratio of a gear
+/// and a travel per turn of a screw both take 10000 and refuse 20000, neither takes zero. Red before: any number was
+/// taken.
+#[test]
+fn the_ratio_of_a_relation_reaches_ten_thousand_either_way() {
+    let mut wrong = Vec::new();
+    for kind in [RelationKind::Gear, RelationKind::Screw] {
+        let spec = qymcad_ops::relation_spec(kind);
+        if spec.judge(10_000.0) != Ok(10_000.0) || spec.judge(-10_000.0) != Ok(-10_000.0) {
+            wrong.push(format!("{kind:?}: 10000 not taken"));
+        }
+        if !matches!(spec.judge(20_000.0), Err(LimitError::Above(_)))
+            || !matches!(spec.judge(-20_000.0), Err(LimitError::Below(_)))
+        {
+            wrong.push(format!("{kind:?}: 20000 taken"));
+        }
+        if spec.judge(0.0) != Err(LimitError::Zero) {
+            wrong.push(format!("{kind:?}: zero taken"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// THE DRIVES AND LIMITS OF A JOINT AND THE OFFSETS OF A CONNECTOR REACH 100000 EITHER WAY, as the released fields
+/// took them (-100000..100000, `popup.rs` of the assembly): every slot of every kind and every offset take 100000 and
+/// refuse 200000. Red before: any number was taken.
+#[test]
+fn the_numbers_of_a_joint_and_a_connector_reach_a_hundred_thousand_either_way() {
+    let mut wrong = Vec::new();
+    let mut specs: Vec<Judged> = Vec::new();
+    let kinds = [
+        JointKind::Rigid,
+        JointKind::Revolute,
+        JointKind::Slider,
+        JointKind::Cylindrical,
+        JointKind::Planar,
+        JointKind::Ball,
+        JointKind::PinSlot,
+        JointKind::Parallel,
+    ];
+    for kind in kinds {
+        for slot in JointSlot::ALL {
+            specs.push(Judged { name: format!("{kind:?} {slot:?}"), spec: qymcad_ops::joint_spec(kind, slot) });
+        }
+    }
+    for axis in Axis3::ALL {
+        specs.push(Judged {
+            name: format!("offset {axis:?}"),
+            spec: qymcad_ops::connector_spec(ConnectorField::Offset(axis)),
+        });
+    }
+    for Judged { name, spec } in specs {
+        if spec.judge(100_000.0) != Ok(100_000.0) || spec.judge(-100_000.0) != Ok(-100_000.0) {
+            wrong.push(format!("{name}: 100000 not taken"));
+        }
+        if !matches!(spec.judge(200_000.0), Err(LimitError::Above(_)))
+            || !matches!(spec.judge(-200_000.0), Err(LimitError::Below(_)))
+        {
+            wrong.push(format!("{name}: 200000 taken"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A spec judged, by the name of the number it is of.
+struct Judged {
+    name: String,
+    spec: qymcad_value::ValueSpec,
+}
+
+/// THE TURN OF A CONNECTOR REACHES TEN WHOLE TURNS EITHER WAY, as the released box of a connector took it
+/// (-3600..3600, `popup.rs` of the assembly): 3600 taken, 3700 refused, either way. Red before: any angle was taken.
+#[test]
+fn the_turn_of_a_connector_reaches_ten_whole_turns_either_way() {
+    let spec = qymcad_ops::connector_spec(ConnectorField::Turn);
+    assert_eq!(spec.judge(3_600.0), Ok(3_600.0), "3600 deg");
+    assert_eq!(spec.judge(-3_600.0), Ok(-3_600.0), "-3600 deg");
+    assert!(matches!(spec.judge(3_700.0), Err(LimitError::Above(_))), "3700 deg taken");
+    assert!(matches!(spec.judge(-3_700.0), Err(LimitError::Below(_))), "-3700 deg taken");
+}

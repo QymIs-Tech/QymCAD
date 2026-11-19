@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 6f188acad1de2a55546f1bedcde201905cec4ce5097ed89cecf26670094895ec # shrinks to steps = [Assembly(MirrorPart { part: Pick(0), at: 0.5 }), Assembly(Joint { kind: Rigid, first: Pick(19), second: Pick(14) }), Assembly(Clone { component: Pick(0) })]
+cc e4fe6fef153c4e183e30b62e7394c34e5c55d2f463ecfab5f168856b9973b74a # shrinks to steps = [Assembly(NewPart { parent: Pick(0), at: 0.5 }), Assembly(Joint { kind: Rigid, first: Pick(6), second: Pick(19) }), Assembly(Clone { component: Pick(0) })]
+cc 0cc1fab41d0e60733dfbb120670fb74310e7347b3bd216e77f20326e08cb6620 # shrinks to steps = [Sketch(Draw { sketch: Pick(0), figure: Rect { first: On(Pick(18)), opposite: Point2 { x: -12.978303835050253, y: 42.324586708706555 } }, ties: Auto }), Sketch(Draw { sketch: Pick(0), figure: Circle { centre: At(Point2 { x: 27.243562480396566, y: 40342.66318928197 }), rim: Point2 { x: 0.0, y: -8.098336960442944 } }, ties: Auto })]
+cc 44ff30b37548b237772265d9ec1efbc3864ff189ac9bd0db07e70b718c7ca148 # shrinks to steps = [Sketch(Draw { sketch: Pick(0), figure: Circle { centre: At(Point2 { x: -33.87363109418857, y: 48159.07776671381 }), rim: Point2 { x: 0.0, y: -11.626718026833618 } }, ties: Auto })]

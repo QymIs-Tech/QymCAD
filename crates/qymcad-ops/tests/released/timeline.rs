@@ -1,0 +1,272 @@
+//! The timeline as a list: the bar builds only what stands above it and throws nothing away, a new node goes in at the
+//! bar, a node switched off is left out, a node is never moved above what it stands on; a node deleted alone leaves
+//! what stands on it red with its cause, deleted with its dependents takes them along, and an undo gives all back.
+
+use qymcad_doc::{
+    AnyId, BasePlane, BodyRef, BodySlot, Combine, Extent, FeatureKind, HoleFeature, HolePlace, HoleShape, HoleShift,
+    Id, Node, NodePlace, NodeState, OffsetBase, RollbackBar, Target, Value, node_holding,
+};
+use qymcad_math::Vec3;
+use qymcad_ops::{Cascade, DeleteNode, NodeStateChange, OpRequest, Reorder, SketchSeat, TimelineOp};
+
+use crate::bench::{Bench, Block, Want, datum, plane_from, plane_made};
+use crate::kit::{WITHIN, face_facing, part_holds, red};
+
+/// A block 20 x 20 x 20 and a hole d8 x 10 in its top: the two nodes.
+struct Bored {
+    bench: Bench,
+    block: Id<Node>,
+    hole: Id<Node>,
+}
+
+/// The volume of the block with its hole.
+fn bored_volume() -> f64 {
+    8000.0 - std::f64::consts::PI * 16.0 * 10.0
+}
+
+fn bored(name: &str) -> Bored {
+    let mut bench = Bench::new(name);
+    let block = bench.box_primitive(Block {
+        size: Vec3 { x: 20.0, y: 20.0, z: 20.0 },
+        at: Vec3::ZERO,
+        combine: Combine::NewBody,
+    });
+    let face = face_facing(&bench, Vec3 { x: 0.0, y: 0.0, z: 1.0 });
+    let spec = FeatureKind::Hole(HoleFeature {
+        source: BodyRef { node: block, slot: BodySlot::OWN },
+        place: HolePlace::Face { face, shift: HoleShift { u: Value::literal(0.0), v: Value::literal(0.0) } },
+        diameter: Value::literal(8.0),
+        depth: Value::literal(10.0),
+        shape: HoleShape::Simple,
+    });
+    let request = bench.create(spec);
+    let hole = qymcad_doc::first_node(&bench.run(&request)).expect("the hole");
+    Bored { bench, block, hole }
+}
+
+/// The request of a timeline operation.
+fn timeline(op: TimelineOp) -> OpRequest {
+    OpRequest::Timeline(op)
+}
+
+/// The nodes of the document in their order.
+fn order(bench: &Bench) -> Vec<Id<Node>> {
+    bench.doc(|doc| doc.timeline().order().to_vec())
+}
+
+#[test]
+fn the_bar_builds_what_stands_above_it_and_a_new_node_goes_in_at_the_bar() {
+    let Bored { mut bench, block, hole } = bored("ported-timeline-bar");
+    let nodes = order(&bench);
+    bench.run(&timeline(TimelineOp::SetBar(RollbackBar::After(block))));
+    let held = part_holds(&bench);
+    assert!(Want { mm3: 8000.0, within: WITHIN }.met_by(held.volume), "rolled back to the block: {held:?}");
+    assert_eq!(order(&bench), nodes, "the roll back threw a node away");
+    let second = bench.box_primitive(Block {
+        size: Vec3 { x: 10.0, y: 10.0, z: 10.0 },
+        at: Vec3 { x: 0.0, y: 0.0, z: 20.0 },
+        combine: Combine::Add(Target::PartBody),
+    });
+    let now = order(&bench);
+    let at = |node| now.iter().position(|n| *n == node);
+    assert_eq!(at(second), at(block).map(|p| p + 1), "the new node is not at the bar: {now:?}");
+    assert!(at(hole) > at(second), "the node past the bar moved above the new one: {now:?}");
+    bench.run(&timeline(TimelineOp::SetBar(RollbackBar::AtEnd)));
+    let held = part_holds(&bench);
+    assert!(Want { mm3: bored_volume() + 1000.0, within: WITHIN }.met_by(held.volume), "the bar at the end: {held:?}");
+}
+
+/// A NODE PUT IN AFTER A NODE TAKES THE BODY OVER THERE: a box added to the part's body put in after the block, the
+/// bar at the end, under the hole on the block; the hole then works on the box joined to the block, one body of the
+/// block with its hole and the box, as the same box put in at the bar does.
+#[test]
+fn a_node_put_in_after_a_node_takes_the_body_over_from_there() {
+    let Bored { mut bench, block, hole } = bored("ported-timeline-after");
+    let box_on_top = Block {
+        size: Vec3 { x: 10.0, y: 10.0, z: 10.0 },
+        at: Vec3 { x: 0.0, y: 0.0, z: 20.0 },
+        combine: Combine::Add(Target::PartBody),
+    };
+    let second = bench.box_primitive_at(box_on_top, NodePlace::After(block));
+    let now = order(&bench);
+    let at = |node| now.iter().position(|n| *n == node);
+    assert_eq!(at(second), at(block).map(|p| p + 1), "the box is not after the block: {now:?}");
+    let held = part_holds(&bench);
+    assert!(
+        held.bodies == 1 && Want { mm3: bored_volume() + 1000.0, within: WITHIN }.met_by(held.volume),
+        "the box put in after the block: {held:?}, the hole {:?}",
+        bench.state(hole)
+    );
+}
+
+#[test]
+fn a_node_switched_off_is_left_out_and_switched_on_comes_back() {
+    let Bored { mut bench, block: _, hole } = bored("ported-timeline-suppress");
+    let switch = |state| timeline(TimelineOp::SetState(NodeStateChange { node: hole, state }));
+    bench.run(&switch(NodeState::Suppressed));
+    assert!(Want { mm3: 8000.0, within: WITHIN }.met_by(part_holds(&bench).volume), "the hole switched off still cut");
+    bench.run(&switch(NodeState::Active));
+    assert!(
+        Want { mm3: bored_volume(), within: WITHIN }.met_by(part_holds(&bench).volume),
+        "the hole switched on did not cut"
+    );
+}
+
+#[test]
+fn a_node_is_never_moved_above_what_it_stands_on() {
+    let Bored { mut bench, block: _, hole } = bored("ported-timeline-reorder");
+    let before = order(&bench);
+    let _refused = bench.refused(&timeline(TimelineOp::Reorder(Reorder { node: hole, to: NodePlace::AtStart })));
+    assert_eq!(order(&bench), before, "the refused move changed the order");
+}
+
+#[test]
+fn a_node_deleted_alone_leaves_its_dependent_red_and_with_its_dependents_takes_them_and_undo_gives_all_back() {
+    let Bored { mut bench, block, hole } = bored("ported-timeline-delete");
+    let before = order(&bench);
+    bench.run(&timeline(TimelineOp::Delete(DeleteNode { node: block, dependents: Cascade::Alone })));
+    let left = order(&bench);
+    assert!(!left.contains(&block) && left.contains(&hole), "only the block goes: {left:?}");
+    assert!(red(&bench, hole), "the hole on a deleted block stands green");
+    let _undone = bench.session.undo();
+    bench.settle();
+    assert_eq!(order(&bench), before, "undo did not give the block back");
+    assert!(!red(&bench, hole), "the hole is still red after undo");
+    assert!(Want { mm3: bored_volume(), within: WITHIN }.met_by(part_holds(&bench).volume), "the body after undo");
+    bench.run(&timeline(TimelineOp::Delete(DeleteNode { node: block, dependents: Cascade::WithDependents })));
+    let left = order(&bench);
+    assert!(!left.contains(&block) && !left.contains(&hole), "the cascade left {left:?}");
+    assert_eq!(part_holds(&bench).bodies, 0, "a body stayed with no node making it");
+}
+
+/// TWO HOLES OF ONE FACE SWAPPED KEEP THE BODY: the hole d8 in the middle of the block's top, then a hole d4 shifted 7
+/// on the top it left, clear of the first; the second put in right after the block, before the first, stands there in
+/// the order and leaves the one body it left before, both holes green.
+#[test]
+fn two_holes_of_one_face_swapped_keep_the_body_they_made() {
+    let Bored { mut bench, block, hole } = bored("ported-timeline-swap");
+    let spec = FeatureKind::Hole(HoleFeature {
+        source: BodyRef { node: hole, slot: BodySlot::OWN },
+        place: HolePlace::Face {
+            face: face_facing(&bench, Vec3 { x: 0.0, y: 0.0, z: 1.0 }),
+            shift: HoleShift { u: Value::literal(7.0), v: Value::literal(0.0) },
+        },
+        diameter: Value::literal(4.0),
+        depth: Value::literal(10.0),
+        shape: HoleShape::Simple,
+    });
+    let second = qymcad_doc::first_node(&bench.run(&bench.create(spec))).expect("the second hole");
+    let before = part_holds(&bench);
+    let small = std::f64::consts::PI * 4.0 * 10.0;
+    assert!(
+        before.bodies == 1 && (Want { mm3: bored_volume() - small, within: WITHIN }).met_by(before.volume),
+        "two holes: {before:?}"
+    );
+    bench.run(&timeline(TimelineOp::Reorder(Reorder { node: second, to: NodePlace::After(block) })));
+    let after = part_holds(&bench);
+    let mut failures = Vec::new();
+    if order(&bench) != vec![block, second, hole] {
+        failures.push(format!("the order after the swap: {:?}, not the block, the second, the first", order(&bench)));
+    }
+    if after.bodies != 1 || (after.volume - before.volume).abs() > 1e-6 {
+        failures.push(format!("the holes swapped: {after:?}, not the one body of {}", before.volume));
+    }
+    for node in [hole, second] {
+        if red(&bench, node) {
+            failures.push(format!("{node:?} is red after the swap: {:?}", bench.state(node)));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// A DELETE LEAVES WHAT IT READ RED AND THE NEIGHBOURS GREEN: a sketch deleted alone from under its extrusion leaves
+/// the extrusion red; a datum plane deleted alone from under a sketch on it leaves the extrusion of that sketch red;
+/// a block of another part beside them stays green and whole all along.
+///
+/// The released program froze a sketch on a deleted plane on a copy of it; here the sketch keeps its reference to the
+/// plane gone and what it makes is red.
+#[test]
+fn a_base_deleted_alone_leaves_what_reads_it_red_and_its_neighbours_green() {
+    let mut bench = Bench::new("ported-timeline-delete-bases");
+    let sketch = bench.sketch();
+    bench.square(sketch, 5.0);
+    let prism = bench.extrude(sketch, 5.0);
+    let made = bench.run(&datum(&bench, plane_from(OffsetBase::World(BasePlane::Xy), 30.0)));
+    let plane = plane_made(&made).expect("a plane");
+    let on_plane = bench.sketch_on(SketchSeat::Datum(plane));
+    bench.square(on_plane, 3.0);
+    // a body of its own, so it reads the plane alone and not the body of the extrusion below it
+    let boss = bench.prism(on_plane, Extent::Length { value: Value::literal(2.0) }, Combine::NewBody);
+    let part = bench.part();
+    let other = bench.new_part(qymcad_math::Placement::shift(Vec3 { x: 100.0, y: 0.0, z: 0.0 }));
+    bench.enter(other);
+    let neighbour = bench.box_primitive(Block {
+        size: Vec3 { x: 10.0, y: 10.0, z: 10.0 },
+        at: Vec3::ZERO,
+        combine: Combine::NewBody,
+    });
+    bench.enter(part);
+    let mut failures = Vec::new();
+    let alone = |node| timeline(TimelineOp::Delete(DeleteNode { node, dependents: Cascade::Alone }));
+    let holding = |bench: &Bench, record| bench.doc(|doc| node_holding(doc, record).map(|n| n.id));
+    if red(&bench, boss) {
+        failures.push(format!("the extrusion on the plane is red before anything goes: {:?}", bench.state(boss)));
+    }
+    bench.run(&alone(holding(&bench, AnyId::Sketch(sketch)).expect("the node of the sketch")));
+    if !red(&bench, prism) {
+        failures.push(format!("the extrusion of a deleted sketch stands {:?}", bench.state(prism)));
+    }
+    if red(&bench, boss) {
+        failures.push(format!("the extrusion on the plane went red with the other sketch: {:?}", bench.state(boss)));
+    }
+    bench.run(&alone(holding(&bench, AnyId::Plane(plane)).expect("the node of the plane")));
+    if !red(&bench, boss) {
+        failures.push(format!("the extrusion of a sketch on a deleted plane stands {:?}", bench.state(boss)));
+    }
+    if red(&bench, neighbour) || (bench.node_volume(neighbour) - 1000.0).abs() > 1e-6 {
+        failures.push(format!("the block of the other part is {:?}", bench.state(neighbour)));
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// A CUT PUT IN BELOW A ROUNDING JOINS THE CHAIN: a block 40 x 30 x 10 with its top back edge rounded R2; the bar
+/// rolled back to the block, a strip 5 wide along the front cut through it, the bar at the end. The rounding now works
+/// on the cut block: one body, the block less the strip less the rounding, 10000 - 40 x 4 x (1 - pi / 4) mm^3 - not the
+/// block rounded with the cut left aside.
+#[test]
+fn a_cut_put_in_below_a_rounding_joins_the_chain() {
+    let mut bench = Bench::new("ported-timeline-cut-below");
+    let block = bench.block(Vec3 { x: 40.0, y: 30.0, z: 10.0 });
+    let back = bench
+        .body(block)
+        .built
+        .edges()
+        .iter()
+        .find(|e| (e.middle - qymcad_math::Point3 { x: 0.0, y: 15.0, z: 10.0 }).length() < 1e-6)
+        .map(|e| e.name)
+        .expect("the top back edge");
+    let rounding = bench.feature(FeatureKind::Fillet(qymcad_doc::FilletFeature {
+        source: Bench::body_ref(block),
+        edges: qymcad_doc::TopoRef::picks(vec![bench.pick(block, back)]),
+        radius: Value::literal(2.0),
+        at_vertices: Vec::new(),
+    }));
+    bench.run(&timeline(TimelineOp::SetBar(RollbackBar::After(block))));
+    let sketch = bench.sketch();
+    bench.rect(
+        sketch,
+        crate::bench::Rect {
+            centre: qymcad_math::Point2 { x: 0.0, y: -15.0 },
+            half: qymcad_math::Vec2 { x: 25.0, y: 5.0 },
+        },
+    );
+    let _cut = bench.prism(sketch, Extent::Length { value: Value::literal(20.0) }, Combine::Cut(Target::PartBody));
+    bench.run(&timeline(TimelineOp::SetBar(RollbackBar::AtEnd)));
+    let held = part_holds(&bench);
+    let want = 10000.0 - 40.0 * 4.0 * (1.0 - std::f64::consts::FRAC_PI_4);
+    assert!(
+        held.bodies == 1 && Want { mm3: want, within: WITHIN }.met_by(held.volume),
+        "the cut put in below the rounding: {held:?}, the rounding {:?}, not one body of {want:.1}",
+        bench.state(rounding)
+    );
+}
