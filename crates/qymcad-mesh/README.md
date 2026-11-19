@@ -1,0 +1,34 @@
+# qymcad-mesh
+
+Layer: 1 geometry
+
+## Owns
+Triangle meshes: what the kernel hands back for a body, what a mesh file brings in and what the screen draws. `Mesh` has private fields and one constructor, `Mesh::new`, that refuses an index out of range or a coordinate that is not finite, so no later reading can panic or meet NaN; it may carry the surface's own normal at every vertex. `Built` is a body's mesh with its faces and edges, each carrying a name of the kernel's choosing as a type parameter, so this crate knows nothing of the naming. On a mesh the crate reads the volume and the box, places triangles in space with their normal, area and centroid, groups triangles into faces (given by the kernel or grown by angle) and lays a face's outline flat, computes the shading normals (at corners with a crease angle, at vertices), moves a mesh by an affine map (a mirror turns the winding over), cuts the closed cap of a plane section, simplifies within a deviation and reads what a cylindrical face or a rim says (radius, hole or shaft, which way it runs). It owns the one triangulation of a polygon with holes and the laying of a polygon in space onto its own plane, the one weld of points in space, and a Catmull-Clark subdivision cage with its limit points and Bezier patches.
+
+## Doors
+- `Mesh::new`, `Mesh::with_normals` - the checked constructor (deserialisation goes through the same check), and the surface's own normals at the vertices
+- `Mesh::vertices`, `Mesh::triangles`, `Mesh::normals`, `Mesh::is_empty`, `Mesh::triangle_indices` - what a mesh holds
+- `Mesh::placed`, `Mesh::placed_triangles`, `Triangle3::area`, `Triangle3::centroid`, `Triangle3::area_vector`, `Triangle3::facet`, `Facet` - triangles placed in space and what each is as a piece of surface
+- `Mesh::volume`, `Mesh::bounds` - the enclosed volume and the box of a mesh
+- `Triangle`, `Triangle::reversed`, `VertexIndex`, `TriangleIndex` - a triangle of a mesh by its vertex places, and the typed places
+- `Mesh::transformed`, `Built::transformed`, `MeshEdge::transformed` - the one move of a mesh, a body or an edge by an `Affine3`; a mirror turns the winding over
+- `Mesh::face_of`, `Mesh::faces_by_angle`, `MeshFace::normal`, `MeshFace::centroid`, `MeshFace::area`, `MeshFace::triangles` - a face from the kernel's triangle group or grown over shared sides by angle, and its area-weighted normal, centroid and area
+- `Mesh::face_outline`, `Outline` - the border of a face stitched into loops and laid flat in a frame
+- `Mesh::corner_normals`, `Mesh::vertex_normals` - the normals a mesh is shaded by
+- `Mesh::section`, `SectionCap`, `CapRegion` - the cap of a plane section from the mesh alone: outlines with their holes, and the triangles that fill them; a plane through a face with the body on both sides of it, which leaves the slice open, is taken a hair aside
+- `Mesh::simplified` - the mesh made lighter: corners welded, then sides collapsed while every corner stays within a deviation
+- `cylinders::analyse`, `cylinders::Around`, `cylinders::CylinderReading` - what a cylindrical face or a rim with nothing selected says: radius, roundness, hole or shaft, the way it runs and how far
+- `Built::new`, `Built::mesh`, `Built::faces`, `Built::edges`, `Built::into_parts`, `FaceTriangles`, `NamedFace` - a body's mesh with its named faces and edges
+- `MeshEdge::axis`, `MeshEdge::is_circular`, `MeshEdge::is_straight`, `EdgeShape`, `EdgeCircle` - an edge of a body, a line, a circle or another curve, and the axis it gives a connector
+- `triangulate`, `Triangle2`, `Corner2`, `RingCorner`, `Ring` - the one triangulation of a polygon with holes, each corner traced back to its ring and place
+- `flatten` - a polygon in space laid onto its own plane (Newell's normal), before it is triangulated
+- `Weld::new`, `Weld::node`, `Weld::points`, `Weld::into_points`, `weld_distance` - the one weld of points in space, and the weld distance of a mesh by its size
+- `subdiv::Cage::new`, `subdiv::Cage::cube`, `subdiv::Cage::grid`, `subdiv::Cage::torus` - a subdivision cage of points and polygonal faces
+- `subdiv::Cage::subdivide`, `subdiv::Cage::subdivided`, `subdiv::Cage::limit_points`, `subdiv::Cage::to_bezier_patches`, `subdiv::BezierPatch::eval` - Catmull-Clark steps, the limit points, and the bicubic Bezier patches of a cage (no caller outside this crate)
+- `MeshRefusal`, `TriangulateRefusal`, `cylinders::CylinderRefusal`, `subdiv::CageRefusal` - why a mesh, a triangulation, a reading or a cage was not made; each says itself through `Said`
+
+## Must not
+- know the naming of the kernel: names are a type parameter
+- allow a mesh with an index out of range or a non-finite coordinate to exist
+- depend on egui, eframe, wgpu, `qymcad-words`, the kernel or a crate of a higher layer
+- write words for the person: `MeshRefusal` and `TriangulateRefusal` say themselves through `Said`

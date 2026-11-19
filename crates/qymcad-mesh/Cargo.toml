@@ -1,0 +1,24 @@
+[package]
+name = "qymcad-mesh"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE TRIANGLE MESHES OF THE PROGRAM. A mesh that validates its indices and coordinates on construction, its volume,
+# bounds, normals and faces, its move by an affine map (a mirror turns the winding over), the plane section cap, the
+# one triangulation of a polygon with holes, the simplification within a deviation, the reading of a cylindrical face
+# and the subdivision cage the kernel builds Bezier shells from. It knows no document: names of faces and edges are a
+# type parameter the kernel fills in.
+[dependencies]
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-value.workspace = true
+serde.workspace = true
+rustc-hash.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
