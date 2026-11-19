@@ -1,0 +1,39 @@
+[package]
+name = "qymcad-gpu"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE PICTURE OF THE 3D VIEW ON THE GRAPHICS CARD. The second renderer behind the one renderer contract
+# (`qymcad_raster::Renderer`, the same `FrameInput` the processor draws from): the blocks of the scene uploaded as the
+# scene hands them over and uploaded again only when their geometry changes, the look table rewritten every frame, the
+# floor, the edges, the ghosts as one pane, the offscreen picture and its read-back. The choice of the adapter (probed
+# for its sample counts and drawn on before it is trusted) and the plan it is drawn with come in as one value; a device
+# the driver takes away is a typed outcome told to the journal, never a panic. No egui: the window shows the
+# renderer's texture through its own toolkit.
+[dependencies]
+qymcad-math.workspace = true
+qymcad-mesh.workspace = true
+qymcad-phrase.workspace = true
+qymcad-value.workspace = true
+qymcad-settings.workspace = true
+qymcad-scheme.workspace = true
+qymcad-diag.workspace = true
+qymcad-view.workspace = true
+qymcad-scene.workspace = true
+qymcad-raster.workspace = true
+wgpu.workspace = true
+pollster.workspace = true
+
+[dev-dependencies]
+qymcad-curve2.workspace = true
+qymcad-doc.workspace = true
+qymcad-jobs.workspace = true
+qymcad-kernel-port.workspace = true
+qymcad-ops.workspace = true
+qymcad-rebuild.workspace = true
+qymcad-threads.workspace = true
+
+[lints]
+workspace = true
