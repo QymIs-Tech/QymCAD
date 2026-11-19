@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 395964d6ed5f0ccd51cdbf85b4d69792f4565c7a8953f83bcf6ce392780444fd # shrinks to draft = Draft { pieces: [Piece { shape: Arc { radius: 3.3250328415572383, sweep: 0.35 }, scale: 4604.277941803474, middle: Point2 { x: 0.0, y: 0.0 }, start: Near(0.10923240262029058), jitter: [Point2 { x: 0.0, y: 0.0 }, Point2 { x: -0.9697751554365368, y: 0.0 }, Point2 { x: 0.0, y: -0.9686831651933931 }, Point2 { x: 0.0, y: 0.0 }] }] }
+cc 4210aa5c466cf274c670b1016fd2ef9f1cd8405b5ab4f37142a595912c223aa5 # shrinks to draft = Draft { pieces: [Piece { shape: Circle { radius: 0.2 }, scale: 0.0013958899324671918, middle: Point2 { x: 0.0, y: 0.0 }, start: Near(0.0), jitter: [Point2 { x: 0.0, y: 0.0 }, Point2 { x: 0.0, y: 0.0 }, Point2 { x: 0.0, y: 0.0 }, Point2 { x: 0.0, y: 0.0 }] }] }
+cc 056cfbc8d066211c4252e312e63d81a5b2f8a5bf9c0486d15765789afdc1ef4d # shrinks to draft = Draft { pieces: [Piece { shape: Arc { radius: 2.804696645848084, sweep: 1.7243659664260398 }, scale: 773.1217064072437, middle: Point2 { x: 0.0, y: 0.0 }, start: Collapsed, jitter: [Point2 { x: 0.0, y: 0.0 }, Point2 { x: 0.0, y: 0.0 }, Point2 { x: 0.0, y: 0.9737150726853983 }, Point2 { x: 0.0, y: 0.0 }] }] }

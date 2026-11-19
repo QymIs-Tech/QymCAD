@@ -1,0 +1,24 @@
+[package]
+name = "qymcad-solver"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE TWO CONSTRAINT SOLVERS OF THE PROGRAM. The sketch solver places the points and radii of a sketch so that its
+# constraints hold and says how much freedom is left and which constraints argue; the assembly solver places bodies so
+# that their joints hold. Both take a problem the document translated for them, keyed by opaque numbers they pass
+# through, and answer with a solution and a typed verdict. Neither knows a document type, and both run on the one
+# Levenberg-Marquardt engine and the one rank routine of `qymcad-math`.
+[dependencies]
+qymcad-value.workspace = true
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-curve2.workspace = true
+qymcad-threads.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
