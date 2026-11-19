@@ -14,7 +14,7 @@ An assembly is made of components: parts and sub-assemblies.
 ## Going in and out
 
 A double click on a component in the tree goes inside it. The path at the top shows where you are:
-`Assembly › Bracket › Sketch`. Clicking any link of the path returns to that level, the **Finish**
+`Assembly -> Bracket -> Sketch`. Clicking any link of the path returns to that level, the **Finish**
 button goes up by one.
 
 Tools act **in the current context**. Draw a sketch after going into a part and you get

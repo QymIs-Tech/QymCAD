@@ -5,8 +5,8 @@ The settings window is split into sections; above them is a search that finds a 
 ![The settings window: sections on the left, search above them, “Reset this section” at the bottom.](img/settings.png)
 
 - **General** — language of the program and of the help, how to open the help, the start screen and
-  the last project, units on import, autosave, undo depth, how many processors to give to computing, update checks, recent
-  files, the settings profile.
+  the last project, units on import, autosave, undo depth, how many processors to give to computing, how finely bodies
+  are drawn, update checks, recent files, the settings profile.
 - **Appearance** — colour scheme, interface scale.
 - **Viewport** — engine, projection, shading, view cube, mouse navigation, wheel zoom, pointing
   precision, ghost transparency, field of view, antialiasing.
@@ -15,6 +15,10 @@ The settings window is split into sections; above them is a search that finds a 
 - **Part** — the default extrusion height and offset; the buttons of the bar of the part.
 - **Assembly** — showing sketch outlines, joint glyphs and the interference check; the buttons of the bar of the assembly.
 - **Layout** — the diagram of the window: where the panels stand and which are hidden; the size, lines and opacity of the bar of tools.
+
+**Body mesh density** — Draft, Normal or Fine: how finely bodies are drawn. Press **Fine** if round faces and
+the edges of cylinders look angular; the bodies are drawn again at once, and a large project then takes longer to
+rebuild. **Draft** helps a heavy assembly move faster.
 
 Every section has **“Reset section”**: it restores the factory values in that section only, leaving
 the rest alone.

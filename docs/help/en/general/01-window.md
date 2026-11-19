@@ -7,7 +7,7 @@
 * **The menu**: File, Edit, View, Windows, Help. **Help -> Support the author** (also a button in **Help -> About**)
   opens the ways to support the program, each a link with its QR code: press a link to open it in the browser, or,
   if the browser does not open, point a phone camera at its code.
-* Below it — **the path through the document**: `Assembly › Part › Sketch`. It shows where you are, and a click on a
+* Below it — **the path through the document**: `Assembly -> Part -> Sketch`. It shows where you are, and a click on a
   link takes you back up. Beside it — **Finish** (leave the sketch or the part), **ƒx Parameters**, **Snap** with the
   grid and rotation steps, **In context**.
 * With a tool in hand, its **bar** appears below: modes and switches — "Add / Cut", "To a length / Symmetric" — and

@@ -28,7 +28,9 @@ In the bar above:
 - **To a length** — one way; **Symmetric** — equally both ways from the sketch; **Two sides** — a length of its own
   each way, the second in the **Second side** field; for a cut through a body also **Through all** (the way the arrow
   points) and **Through all, both sides** (through the whole part on both sides of the sketch).
-- **Flip** — the other way from the sketch. The length is always positive: this button changes the side, not a sign.
+- The side is the sign of the length: a positive length goes along the normal of the sketch, a negative one the other
+  way (type `-5`, or drag the arrow back past the sketch). A cut on a face of the body opens negative, into the body.
+  **Flip** stands only for **Through all**, which has no length to carry a sign.
 
 A cut that splits the body in two leaves both pieces bodies of the same part. To make a piece a part of its own —
 the right button on it -> **Make a part**.
@@ -41,7 +43,7 @@ island inside the hole.
 
 ## If it did not work
 
-- The field is red and **Apply** is grey — the value is not allowed (zero, negative, not a number); the reason is
+- The field is red and **Apply** is grey — the value is not allowed (zero, too long, not a number); the reason is
   written at the field.
 - **Cut** or **Intersect** on the first sketch of a part refuses in words — there is nothing to cut yet: a body comes
   first.

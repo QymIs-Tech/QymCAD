@@ -35,6 +35,11 @@ only a way to point at which part you mean.
 | Pin-slot | rotation about one axis and motion along another |
 | Parallel | the direction is held, the position is free |
 
+A slider moves along the normal of its anchor by default — away from the face and back. To make the
+part run **along the face**, choose “Slide” on the tool bar: “X” or “Y”. The choice is
+shown while the kind is “Slider”. If the part moves the wrong way, reopen the joint by a double
+click on its row in the tree and choose another axis.
+
 ## One list of mates
 
 Everything that holds parts together sits in **one list**: joints, constraints (group, width,

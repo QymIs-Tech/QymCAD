@@ -27,6 +27,6 @@ neither combined with a part nor printed; a solid can.
 
 ## If it did not work
 
-- The thickness is not taken — it must be more than zero; the plate grows outwards from the face. The field refuses
-  zero or a negative value in words.
+- The thickness is not taken — it must not be zero. A positive thickness grows the plate out of the face, a negative
+  one into it. The field refuses zero in words.
 - The plate went into the body and added nothing — the program says so at the node.

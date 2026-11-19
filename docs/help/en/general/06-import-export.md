@@ -61,9 +61,8 @@ visible bodies of that component.
   customer and to a machine.
 - **Export to IGES** — exact geometry written as faces. For programs that do not read STEP - most
   often older machine-shop ones.
-- **Export to STL** — triangles, for printing. Here the document's **geometry accuracy** matters: it
-  decides how finely the surface is divided. It travels with the file, so the same project gives the
-  same STL to two different people.
+- **Export to STL** — triangles, for printing. How finely the surface is divided is chosen in the export
+  window; round faces follow the **body mesh density** of the settings (**Fine** gives the smoothest).
 - **Export to OBJ** — the same mesh at the same choice of quality, one object per body: for rendering
   programs.
 - **Export to PLY** — the same mesh as a binary file with exact coordinates: for programs that work with

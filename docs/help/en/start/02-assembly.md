@@ -10,7 +10,7 @@ Read [the first lesson](start/01-first-part) first: this one assumes you have al
 ## A part inside an assembly
 
 On the start screen press **New assembly** — an empty assembly opens. Press **N** ("New part"): a part appears in the
-assembly, and the path above shows that you are now **inside** it: `Assembly › Part 1`.
+assembly, and the path above shows that you are now **inside** it: `Assembly -> Part 1`.
 
 Everything you build goes into that part, not into the assembly. Build something simple — say a 60×40×10 plate with a
 hole. Click **Assembly** in the path above to step back out.

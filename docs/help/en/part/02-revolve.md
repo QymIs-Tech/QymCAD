@@ -19,7 +19,7 @@ The axis of the revolve:
 - **pick an axis (3D)** — click a straight body edge, a cylindrical face or a datum axis.
 
 The bar also has **Add / Cut / Intersect** — as for an extrusion (a groove on a shaft is easiest as its profile revolved
-as a cut); **One side / Symmetric**; **Flip** — turn the other way.
+as a cut); **One side / Symmetric**. A negative **Angle** turns the other way.
 
 Several contours go into **one** timeline row, as with an extrusion.
 

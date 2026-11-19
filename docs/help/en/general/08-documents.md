@@ -17,13 +17,13 @@ whether to save them before opening another one or making a new one.
 
 ![Document properties: they travel with the file.](img/doc-props.png)
 
-**File -> Document properties…**: the name, author, version, comment and **geometry precision** travel with the file —
-whoever opens it sees whose it is and with what precision to compute. The creation date is set once, on the first
-save.
+**File -> Document properties…**: the name, author, version and comment travel with the file — whoever opens it sees
+whose it is. The creation date is set once, on the first save. How finely bodies are drawn is chosen in the settings
+(**Body mesh density**), not in the document.
 
 ## Templates
 
-**File -> Save as a template** turns the current document into a blank: properties, precision, datums, prepared
+**File -> Save as a template** turns the current document into a blank: properties, datums, prepared
 sketches. **File -> New from a template** makes a new document from it. The new document does not remember the
 template's path: the first "Save" asks where to put it, and the template is left untouched.
 
