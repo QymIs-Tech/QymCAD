@@ -79,9 +79,9 @@ By making a contribution to this project, I certify that:
 - **The run must be green.** `cargo test --workspace`; read cargo's exit code rather than the tail of
   the output.
 - **Code comes with its checks.** What the existing checks do not cover, the pull request covers itself:
-  a `#[test]` beside the code or a file in the crate's `tests/`; a new tool also brings its acceptance
-  contract (`crates/qymcad-acceptance/src/tools`) and a step of the hand-driven scenario
-  (`crates/qymcad/src/gui/user_case.rs`). The code and its checks are accepted together; a pull request
+  a `#[test]` beside the code or a file in the crate's `tests/`; a new tool also brings its contract
+  (`crates/qymcad-harness/tests/contracts`) and a step of the chain of real use
+  (`crates/qymcad-harness/src/user_case.rs`). The code and its checks are accepted together; a pull request
   that changes the code of a crate and no check is stopped by the `tests come with code` job. A change
   that needs no check — a comment, a word, a typo — gets the `no-test-needed` label from a maintainer.
 - **A fix comes with a check** in the same layer the trouble lives in. That check must be RED before
@@ -115,8 +115,9 @@ By making a contribution to this project, I certify that:
 - **Zero warnings.** `dead_code` and `unused_must_use` are denied in the manifest: something written
   and never wired up reddens the build at once.
 - **Every pull request is checked on Linux** by the same gate a developer runs: `python3 tools/gate.py
-  fast` (the layout, the build, clippy, the rules of the code, the interface words, the help, the light
-  acceptance probes) and every crate's own tests. Running the fast level before sending saves a round trip.
+  fast` (the layout, the build, clippy, the rules of the code, the maps, every crate's own checks but the
+  window's), the checks of the window, and the probes of time. Running the fast level before sending saves a round
+  trip.
   When a check goes red, the job lists its name; what it said is in the `gate-logs-…` artifacts of the run.
 
 Building from source and packaging are described in [`packaging/README.md`](packaging/README.md). The kernel is

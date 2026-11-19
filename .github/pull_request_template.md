@@ -13,7 +13,7 @@ Fixes #
 ## Checks
 
 <!-- The names of the checks that cover the change: a #[test] beside the code, a file in a crate's tests/,
-     for a tool its acceptance contract and a step of user_case. -->
+     for a tool its contract and a step of user_case in qymcad-harness. -->
 
 - [ ] The new or changed checks are red without the change and green with it (how it was seen: …)
 - [ ] `python3 tools/gate.py fast` is green
