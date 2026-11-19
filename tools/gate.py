@@ -1,31 +1,23 @@
 #!/usr/bin/env python3
 """THE GATE: a level of the run of the checks, run and reported.
 
-    tools/gate.py fast      at every edit, minutes: the rules of the code, the checks of the oracles themselves, and the
-                            acceptance probes that do no heavy geometry
-    tools/gate.py full      before a commit: the fast level, plus every other crate - the kernel, the heavy geometry,
-                            the matrices of the testkit - and every acceptance probe, the short generated chains with them
-    tools/gate.py release   before the public repository: the full level with the long generated chains, the heaviest
-                            matrices of the testkit (`RELEASE_ONLY`), and every
-                            breakage on order (`tools/breakages.py`) caught. A whole run of it leaves its mark in
-                            `target/gate-release.json` - the commit, whether the tree was clean, whether it passed - and
-                            `tools/publish.py` refuses without that mark for the commit it publishes
+    tools/gate.py fast      at every edit: the layout, the build with no warning, clippy, the rules of the code, the
+                            maps, and the checks of every crate but the driver of the window
+    tools/gate.py full      before a pull request: the fast level, the checks of the driver of the window with them
+    tools/gate.py release   before a release: the full level at the tier of a release (every language whole, the long
+                            matrices) and the probes of time. A whole run of it leaves its mark in
+                            `target/gate-release.json` - the commit, whether the tree was clean, whether it passed
+    tools/gate.py time      the probes of time alone, one at a time, in a release build; CI sets QYMCAD_TIME_SCALE=2
     tools/gate.py L --step NAME     only the step of the level whose name begins with NAME (and no mark)
     tools/gate.py L --except NAME   every step of the level but that one (and no mark)
-    tools/gate.py L --shard K/N     the acceptance probes and the checks of every crate split in N shares, only the K-th
-                                    run (and no mark)
-    tools/gate.py L --skip-probe P  the acceptance probes matching P left out (and no mark)
-    tools/gate.py time              the probes of time alone, one at a time; CI sets QYMCAD_TIME_SCALE=2
+    tools/gate.py L --shard K/N     the checks of every crate split in N shares, only the K-th run (and no mark)
     tools/gate.py --self-test       the gate's own reckoning checked on cases: the threads it picks, the times it reads
 
 EVERY RED STOPS THE GATE: a red probe is a trouble to mend before the commit, not a row to keep beside it.
 
-`full` leaves `target/gate-full.json` with the tree it ran on, and `tools/hooks/pre-commit` lets a commit through only
-when that tree is the one being committed and the level passed (switched on by `git config core.hooksPath tools/hooks`).
-
-Each step runs under a memory cap without swap - the acceptance set is a process a probe, as many at a time as the
-machine holds (`pick_threads`; QYMCAD_TEST_THREADS sets it by hand). The report names what passed, what is red, how
-long each step took, and the slowest acceptance probes.
+Each step runs under a memory cap without swap - the checks of every crate are a process a check, as many at a time as
+the machine holds (`pick_threads`; QYMCAD_TEST_THREADS sets it by hand). The report names what passed, what is red, how
+long each step took, and the slowest checks.
 """
 import argparse
 import json
@@ -41,230 +33,89 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CAP_GB = 16
 CAP = [] if os.environ.get("CI") else ["systemd-run", "--user", "--scope", "-q", "-p", f"MemoryMax={CAP_GB}G", "-p", "MemorySwapMax=0"]
 
-# THE ACCEPTANCE PROBES SIDE BY SIDE: as many as the machine has threads for and memory for. One number for every machine
-# did not fit: on 20 threads and 31 GB the fast level took 1209 s at 6, 851 s at 12 (the scope's peak 1.38 GB) and 754 s
-# at 20 (1.66 GB), while a laptop of 4 threads was given the same 6.
-# The memory of one probe: the heaviest measured 670 MB (`crates/qymcad-acceptance/src/isolation.rs`, where a probe is
-# stopped past 2 GB). Reckoning every probe at its 2 GB limit would give 8 under the cap of 16 GB, yet 20 side by side
-# peaked at 1.66 GB together.
+# THE CHECKS SIDE BY SIDE: as many as the machine has threads for and memory for - one number for every machine does
+# not fit a desktop of 20 threads and a laptop of 4. Each check of the pool is reckoned at `PROBE_MB` of memory; a
+# machine that needs fewer side by side is told so by QYMCAD_TEST_THREADS.
 PROBE_MB = 700
 # On a desktop a tenth of the threads, at least one, is left to the person's own programs, so the editor and the window
 # stay usable while the gate runs: 18 of 20. A runner of the CI has nobody else on it.
 THREADS_VAR = "QYMCAD_TEST_THREADS"
-# THE TIME OF EACH PROBE, written by the runner (`isolation.rs`, the same variable) as `seconds<TAB>name` a line.
-TIMES_VAR = "QYMCAD_PROBE_TIMES"
 SLOWEST = 10
 
-# THE PROBES OF HEAVY GEOMETRY, left out of the fast level: the kernel's own work - booleans, fillets, meshes, the
-# exchange of files, the placing of parts - and the pictures of the window, which are the release's. A module not
-# named here is in the fast level by itself, so a new one is run at every edit until it is found heavy.
-HEAVY = [
-    "part_", "assembly_", "gizmo_in_space", "import_export", "export_scope", "parts_library", "pictures",
-    "contract::extrude", "contract::fillet",
-    # the matrices of the tools of the part: every tool across bodies, picks and values, the round trips with them at
-    # the level of a release
-    "matrix_",
-    # every rounding and chamfer of the sample PC case rolled back to, suppressed and put back - four rebuilds of the
-    # whole document a node, 340 s; started late among the probes in name order it ran alone for the last 270 s of a fast
-    # step of 819 s. The same check on the filter sample stays in the fast level (41 s)
-    "project_checks::every_rounding_of_the_case_sample",
-]
-
-# THE STEPS BOTH LEVELS SHARE, and the acceptance run each makes.
+# THE STEPS THE LEVELS SHARE.
 BUILDS = ("the code builds with no warning", ["cargo", "check", "--workspace", "--all-targets"], {})
-# THE APPLICATION BUILDS AS IT SHIPS: with no target of a probe the dev-dependencies are not built, so the specimens of
-# the bridge (`qymcad_kernel::specimen`, asked for by dev-dependencies alone) are not there, and code of the window that
-# builds a body past the door does not compile. A build with every target has them, for the probes.
+# THE APPLICATION BUILDS AS IT SHIPS: with no target of a check the dev-dependencies are not built, and code that
+# builds only with them does not compile.
 SHIPPED = ("the application builds as it ships", ["cargo", "check", "--workspace", "--lib", "--bins"], {})
-ORACLES = ("the oracles and the runner", ["cargo", "test", "-p", "qymcad-acceptance", "--lib"], {})
-ACCEPTANCE = ["cargo", "test", "-p", "qymcad-acceptance", "--test", "acceptance", "--no-fail-fast", "--"]
-# the place of the number of threads in a run of the acceptance set, filled once the machine is looked at
+LAYOUT = ("the layout is rustfmt's", ["cargo", "fmt", "--all", "--check"], {})
+# CLIPPY HAS NOTHING TO SAY: every remark is an error in the manifest, and the tree was brought to none.
+CLIPPY = ("clippy has nothing to say", ["cargo", "clippy", "--workspace", "--all-targets"], {})
+# THE RULES OF THE CODE on four threads: on every thread the rules of the whole tree took 16 GB and were stopped.
+RULES = ("the rules of the code", ["cargo", "test", "-p", "qymcad-rules", "--", "--test-threads=4"], {})
+MAPS = ("the maps are what the crates make", ["python3", "tools/map.py", "--check"], {})
+# the place of the number of threads in a run of the pool, filled once the machine is looked at
 PICKED = "--test-threads=PICKED"
 
-# THE PROBES OF TIME: they measure the machine as much as the program. Run apart and one at a time by the `time` level,
-# which CI uses with QYMCAD_TIME_SCALE=2 - on a runner of four cores, among five other probes, a sample project of 3 MB rebuilt in
-# 39.4 s against a budget of 30.
-TIME = "size_and_time"
-# THE PROBES OF TIME OF THE SKETCH, in the core: they pass over at every level but this one, and run one at a time. Beside
-# the checks of every crate a budget of 150 ms read 165 ms on a runner of the CI.
-SKETCH_TIME = (
-    "the probes of time of the sketch, one at a time",
-    ["cargo", "test", "-p", "qymcad-core", "--test", "the_sketch_keeps_its_time", "--", "--test-threads=1"],
-    {"QYMCAD_TIER": "time"},
-)
-
-# THE PROBES OF TIME OF A THREAD, in the bridge: they hold their budgets at this level only, one at a time.
-THREAD_TIME = (
-    "the probes of time of a thread, one at a time",
-    ["cargo", "test", "-p", "qymcad-kernel", "--lib", "thread_perf", "--", "--test-threads=1"],
-    {"QYMCAD_TIER": "time"},
-)
-
-# THE PROBES OF TIME OF A BIG DRAWING, through the window: their budgets hold at this level only, one at a time.
-DRAWING_TIME = (
-    "the probes of time of a big drawing, one at a time",
-    ["cargo", "test", "-p", "qymcad", "--lib", "a_big_drawing_stays_live", "--", "--test-threads=1"],
-    {"QYMCAD_TIER": "time"},
-)
-
-# THE PROBES OF TIME OF THE WINDOW, OF A GRID AND OF THE SKETCH OF THE REPORT: run each to a process beside 17 others in
-# the pool of every crate, they read the load - a grid of 200 moved in 85 ms against 60, the Line tool taken in 5.2 s,
-# eight redraws of a gallery in 216 ms against 180 - so their budgets hold at this level only, one at a time.
-WINDOW_TIME = (
-    "the probes of time of the window, one at a time",
-    ["cargo", "test", "-p", "qymcad", "--lib", "--", "the_sketch_of_the_report_takes_a_line", "selected_bundled_default_redraw_stays_responsive", "--test-threads=1"],
-    {"QYMCAD_TIER": "time"},
-)
-GRID_TIME = (
-    "the probes of time of a grid, one at a time",
-    ["cargo", "test", "-p", "qymcad-core", "--test", "a_line_of_a_connected_grid_is_dragged_within_a_frame", "--", "--test-threads=1"],
-    {"QYMCAD_TIER": "time"},
-)
-# THE TOOLS ON A BIG SKETCH: a pattern of 200 rectangles turned in 320 ms against 247 among the others of the pool
-BIG_SKETCH_TIME = (
-    "the probes of time of a big sketch, one at a time",
-    ["cargo", "test", "-p", "qymcad-core", "--test", "every_tool_keeps_its_time_on_a_big_sketch", "--", "--test-threads=1"],
-    {"QYMCAD_TIER": "time"},
-)
-REPORT_TIME = (
-    "the probes of time of the sketch of the report, one at a time",
-    ["cargo", "test", "-p", "qymcad-testkit", "--test", "every_tool_keeps_its_time_on_the_sketch_of_the_report", "--", "--test-threads=1"],
-    {"QYMCAD_TIER": "time"},
-)
-
-# THE PROBES OF TIME OF THE KERNEL: the examples rebuilt whole, three roundings on three parts, what the threads buy the
-# filter - each a rebuild of seconds on every core, held to its budget at this level only, one at a time
-KERNEL_TIME = (
-    "the probes of time of the kernel, one at a time",
-    ["cargo", "test", "-p", "qymcad-testkit", "--test", "the_kernel_keeps_its_time", "--", "--test-threads=1"],
-    {"QYMCAD_TIER": "time"},
-)
-
-RELEASE_MARK = os.path.join(ROOT, "target", "gate-release.json")
-
 # THE CHECKS OF EVERY CRATE IN ONE POOL. `cargo test` runs the test programs of the workspace one after another, each
-# with its own threads: of 1165 s of a run, 253 s went to five checks of one program (`matrix_names_survive_an_edit`)
-# with 15 of 20 threads idle, and the five slowest programs took 68 %. The pool (`--pool`) builds them, lists their
-# checks and runs each check as a process of its own, as many side by side as the acceptance probes, the slowest of the
-# run before first and a check never timed before them all - so a slow one starts at once rather than last.
-CRATES = ["cargo", "test", "--workspace", "--exclude", "qymcad-acceptance"]
+# with its own threads, the slowest programs holding the run with most threads idle. The pool (`--pool`) builds them,
+# lists their checks and runs each check as a process of its own, as many side by side as the machine holds, the
+# slowest of the run before first and a check never timed before them all - so a slow one starts at once rather than
+# last. The rules have a step of their own; the driver of the window, its checks seconds of frames each, is the full
+# level's.
+CRATES = ["cargo", "test", "--workspace", "--exclude", "qymcad-rules"]
+WINDOW = "qymcad-harness"
 EVERY_CRATE = ("every crate's own checks", ["python3", "tools/gate.py", "--pool", PICKED], {})
+LIGHT_CRATES = ("every crate's own checks but the window's", ["python3", "tools/gate.py", "--pool", PICKED, "--light"], {})
 # the time of each check of the pool, `seconds<TAB>key` a line, read to order the next run
 CHECK_TIMES = os.path.join(ROOT, "target", "gate-check-times.tsv")
 # A CHECK STILL RUNNING AFTER THIS is stopped and red: once a check of a parallel run hung 44 min with no CPU.
 CHECK_TIMEOUT_S = 1200
 # THE QUICK CHECKS GO IN BATCHES. A process a check pays the start of its program every time - the libraries of OCCT
-# loaded, the fonts and the words read: on a runner of four cores the step went from 696 s with `cargo test` to 973 s
-# with a process for each of its 3328 checks. A check that took less than `QUICK_S` the run before is run with others of
-# its program in one process, a batch of about `BATCH_S`; a slow check and one never timed still run alone.
+# loaded, the fonts and the words read. A check that took less than `QUICK_S` the run before is run with others of its
+# program in one process, a batch of about `BATCH_S`; a slow check and one never timed still run alone.
 QUICK_S = 1.0
 BATCH_S = 5.0
 
-# THE HEAVIEST MATRICES OF THE TESTKIT GO TO THE RELEASE: a bolt and its nut screwed through a whole turn (5 checks, 100 -
-# 400 s each among the others of the pool) and the names held through an edit above (3 checks, 145 - 240 s). They are
-# run before a release (`RELEASE_MATRICES`), not at every change; the pool of every crate leaves their programs out.
-RELEASE_ONLY = ["a_bolt_screws_into_its_nut", "matrix_names_survive_an_edit", "an_edit_undone_on_the_case_gives_the_same_names", "matrix_names_on_real_documents"]
-RELEASE_MATRICES = (
-    "the heaviest matrices of the testkit",
-    ["cargo", "test", "-p", "qymcad-testkit", "--no-fail-fast"] + [a for t in RELEASE_ONLY for a in ("--test", t)],
-    {},
-)
+# THE PROBES OF TIME: they measure the machine as much as the program, and hold work to the clock only in a release
+# build at the tier of time (`qymcad_math::work::measures_time`); elsewhere they hold the work done. Run apart and one
+# at a time, each a test program and the modules of its probes of time.
+TIME_PROBES = [
+    ("the files", "qymcad-io", ["--test", "ply_time", "--test", "mesh_at_size"], []),
+    ("the old documents", "qymcad-compat", ["--test", "compat"], ["free"]),
+    ("the curves", "qymcad-curve2", ["--test", "offset_at_its_distance"], []),
+    ("the meshes", "qymcad-mesh", ["--test", "section"], ["section_caps"]),
+    ("the kernel", "qymcad-occt", ["--test", "contract"], ["measure::thread_"]),
+    ("the operations", "qymcad-ops", ["--test", "gaps", "--test", "released"], ["nesting", "offset"]),
+    ("the session", "qymcad-session", ["--test", "doors"], ["cache::", "kernel_time", "sketch_scale"]),
+    ("the window", "qymcad-harness", ["--test", "harness"], ["speed", "sketch::dims::between"]),
+]
+TIME = [
+    (f"the probes of time of {what}, one at a time",
+     ["cargo", "test", "--release", "-p", crate] + targets + ["--"] + filters + ["--test-threads=1"],
+     {"QYMCAD_TIER": "time"})
+    for what, crate, targets, filters in TIME_PROBES
+]
+
+RELEASE_MARK = os.path.join(ROOT, "target", "gate-release.json")
 
 LEVELS = {
-    "release": [
-        BUILDS,
-        SHIPPED,
-        EVERY_CRATE,
-        RELEASE_MATRICES,
-        SKETCH_TIME,
-        THREAD_TIME,
-        DRAWING_TIME,
-        WINDOW_TIME,
-        GRID_TIME,
-        BIG_SKETCH_TIME,
-        REPORT_TIME,
-        KERNEL_TIME,
-        # EVERY LANGUAGE WHOLE: a string missing in a language falls back to English, so the checks of every change pass
-        # with English alone and a contributor is asked for no language they do not know; before a release each
-        # language must hold every key of the reference
-        ("every language is whole", ["cargo", "test", "-p", "qymcad-i18n", "--test", "every_language_is_complete_for_a_release"], {"QYMCAD_TIER": "release"}),
-        ORACLES,
-        # the long chains: six of 150 steps a slot - see `chains::Tier`
-        ("every acceptance probe", ACCEPTANCE + [PICKED], {"QYMCAD_TIER": "release"}),
-        # every path of a person broken on purpose, one line at a time, must turn its probe red; the script puts its
-        # own memory cap on each run and writes every file back as it read it
-        ("every breakage on order caught", ["python3", "tools/breakages.py", "--fresh"], {}),
-    ],
-    "full": [
-        BUILDS,
-        SHIPPED,
-        # every crate but the acceptance set: the rules of the code, the words, the help, the kernel and the heavy
-        # geometry, the testkit's matrices
-        EVERY_CRATE,
-        ORACLES,
-        ("every acceptance probe", ACCEPTANCE + [PICKED], {"QYMCAD_TIER": "full"}),
-    ],
-    "time": [
-        ("the probes of time, one at a time", ACCEPTANCE + ["--test-threads=1", TIME], {"QYMCAD_TIER": "fast"}),
-        SKETCH_TIME,
-        THREAD_TIME,
-        DRAWING_TIME,
-        WINDOW_TIME,
-        GRID_TIME,
-        BIG_SKETCH_TIME,
-        REPORT_TIME,
-        KERNEL_TIME,
-    ],
-    "fast": [
-        # THE LAYOUT IS RUSTFMT'S: the tree was formatted once, and a hand layout coming back would be the next
-        # thousand-line diff nobody can review
-        ("the layout is rustfmt's", ["cargo", "fmt", "--all", "--check"], {}),
-        BUILDS,
-        SHIPPED,
-        # CLIPPY HAS NOTHING TO SAY: every remark is an error in the manifest, and the tree was brought to none. A crate
-        # that fails is not kept as built, so a run from the cache sees again whatever was not mended.
-        ("clippy has nothing to say", ["cargo", "clippy", "--workspace", "--all-targets"], {}),
-        ("the rules of the code", ["cargo", "test", "-p", "qymcad", "--lib", "--", "ratchet"], {}),
-        ("the words of the interface", ["cargo", "test", "-p", "qymcad-i18n"], {}),
-        ("the help", ["cargo", "test", "-p", "qymcad-help"], {}),
-        ORACLES,
-        (
-            "the acceptance probes without heavy geometry",
-            ACCEPTANCE + [PICKED] + [a for h in HEAVY for a in ("--skip", h)],
-            {"QYMCAD_TIER": "fast"},
-        ),
-    ],
+    # every language whole, the long matrices: the checks of every crate at the tier of a release
+    "release": [LAYOUT, BUILDS, SHIPPED, CLIPPY, RULES, MAPS, (EVERY_CRATE[0], EVERY_CRATE[1], {"QYMCAD_TIER": "release"})]
+    + TIME,
+    "full": [LAYOUT, BUILDS, SHIPPED, CLIPPY, RULES, MAPS, EVERY_CRATE],
+    "time": TIME,
+    "fast": [LAYOUT, BUILDS, SHIPPED, CLIPPY, RULES, MAPS, LIGHT_CRATES],
 }
 
 TEST_LINE = re.compile(r"^test (\S+) \.\.\. (ok|FAILED|ignored)$")
-FULL_MARK = os.path.join(ROOT, "target", "gate-full.json")
-
-
-def tree_of_working_copy():
-    """THE TREE THE LEVEL RUNS ON: what `git write-tree` would give were everything in the working copy - untracked
-    files not ignored as well - added. Made in an index of its own, so the real one is not touched."""
-    import tempfile
-
-    with tempfile.TemporaryDirectory() as d:
-        env = {**os.environ, "GIT_INDEX_FILE": os.path.join(d, "index")}
-        subprocess.run(["git", "read-tree", "HEAD"], cwd=ROOT, env=env, check=True)
-        subprocess.run(["git", "add", "-A"], cwd=ROOT, env=env, check=True)
-        return subprocess.run(["git", "write-tree"], cwd=ROOT, env=env, capture_output=True, text=True, check=True).stdout.strip()
 
 
 def run_step(name, cmd, env):
     """Run one step; answer (seconds, passed names, red names, whether the step itself failed without a red test)."""
     began = time.time()
-    # the script of the breakages caps its own runs; cargo and the pool of checks are capped here, the pool as one scope
-    breakages = cmd[:2] == ["python3", "tools/breakages.py"]
-    capped = cmd if breakages else CAP + cmd
-    out = subprocess.run(capped, cwd=ROOT, capture_output=True, text=True, env={**os.environ, **env})
+    # cargo and the pool of checks are capped here, the pool as one scope
+    out = subprocess.run(CAP + cmd, cwd=ROOT, capture_output=True, text=True, env={**os.environ, **env})
     said = out.stdout + out.stderr
-    if breakages:
-        # the breakages speak in lines of their own: "ok <name>" caught, anything else not
-        caught = [l.strip()[3:] for l in said.splitlines() if l.startswith("  ok ")]
-        missed = [l.strip() for l in said.splitlines() if l.startswith("  -- ") or l.startswith("  ?  ")]
-        return time.time() - began, caught, missed, out.returncode != 0 and not missed, said
     passed, red = [], []
     for line in said.splitlines():
         m = TEST_LINE.match(line)
@@ -277,30 +128,9 @@ def run_step(name, cmd, env):
             red.append(f"{name}: {line}")
     # a step that failed with no red test of its own - it did not build, or it is not a run of tests at all
     broken = out.returncode != 0 and not red
-    # the same name in two crates is two checks, so the passed are counted as they come; a red probe of the acceptance
-    # set is named twice - its own process repeats its line in the words the probe fails with - so the red are not
+    # the same name in two crates is two checks, so the passed are counted as they come; a red check may be named twice
+    # in the words of its process, so the red are not
     return time.time() - began, passed, sorted(set(red)), broken, said
-
-
-def listing_of(cmd):
-    """THE COMMAND THAT LISTS THE PROBES of an acceptance run: its own, the number of threads left out - still the
-    placeholder `PICKED` there, which libtest refused, and every share ran every probe: the four machines of CI each
-    ran all 2890 (35 - 40 min), then the eight all 2892."""
-    return [a for a in cmd if a != PICKED] + ["--list", "--format", "terse"]
-
-
-def shard_of(cmd, env, k, n):
-    """THE K-TH OF N SHARES of an acceptance run: its probes listed (the skips of the level applied), every N-th taken
-    from the K-th on, and named exactly. Round the list rather than cut it in blocks: the probes of one module stand
-    together and cost alike, so a block would put the slow modules on one machine."""
-    listed = subprocess.run(CAP + listing_of(cmd), cwd=ROOT, capture_output=True, text=True, env={**os.environ, **env})
-    if listed.returncode != 0:
-        # the build failed; the step itself runs the same build and reports it
-        return cmd
-    names = sorted(l[: -len(": test")] for l in listed.stdout.splitlines() if l.endswith(": test"))
-    mine = names[k - 1 :: n]
-    print(f"share {k}/{n}: {len(mine)} of {len(names)} acceptance probes")
-    return ACCEPTANCE + [PICKED, "--exact"] + mine
 
 
 class TestProgram:
@@ -422,19 +252,20 @@ def states_of(names, said, ended_well):
     return {n: "ok" if ended_well or (failed and n not in failed) else "FAILED" for n in names}
 
 
-def pool(threads, share=(1, 1)):
-    """THE CHECKS OF EVERY CRATE BUT THE ACCEPTANCE SET, run as one pool of processes (`EVERY_CRATE`). Speaks as `cargo
-    test` does - the build's diagnostics, then `test NAME ... ok|FAILED|ignored` a check - so the gate reads it the same
-    way; the words of a red check follow its line. Answers the code to exit with."""
+def pool(threads, share=(1, 1), light=False):
+    """THE CHECKS OF EVERY CRATE, run as one pool of processes (`EVERY_CRATE`; `light`: the driver of the window left
+    out, `LIGHT_CRATES`). Speaks as `cargo test` does - the build's diagnostics, then `test NAME ... ok|FAILED|ignored`
+    a check - so the gate reads it the same way; the words of a red check follow its line. Answers the code to exit
+    with."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
-    build = subprocess.run(CRATES + ["--no-run", "--message-format=json-render-diagnostics"], cwd=ROOT, capture_output=True, text=True)
+    crates = CRATES + (["--exclude", WINDOW] if light else [])
+    build = subprocess.run(crates + ["--no-run", "--message-format=json-render-diagnostics"], cwd=ROOT, capture_output=True, text=True)
     # the diagnostics as cargo renders them: a warning among them is red to the gate
     sys.stdout.write(build.stderr)
     if build.returncode != 0:
         return build.returncode
-    # the matrices kept for the release are not run here (`RELEASE_ONLY`)
-    progs = [p for p in test_programs(build.stdout) if not (p.crate == "qymcad-testkit" and p.key.split("/")[1] in RELEASE_ONLY)]
+    progs = test_programs(build.stdout)
     checks = []
     with ThreadPoolExecutor(max_workers=threads) as ex:
         # the lists asked of every program side by side: one after another they were 762 starts of a program
@@ -473,13 +304,13 @@ def pool(threads, share=(1, 1)):
         return 1 if red else 0
     # THE EXAMPLES IN THE DOCUMENTATION, run by `cargo test` after the programs (by the first share): none today, and a
     # new one is run
-    doc = subprocess.run(CRATES + ["--doc"], cwd=ROOT, capture_output=True, text=True)
+    doc = subprocess.run(crates + ["--doc"], cwd=ROOT, capture_output=True, text=True)
     sys.stdout.write(doc.stdout + doc.stderr)
     return 1 if red or doc.returncode != 0 else 0
 
 
 class Machine:
-    """What a run of the acceptance set has to work with: logical CPUs, memory it may take in megabytes, and whether a
+    """What a run of the checks has to work with: logical CPUs, memory it may take in megabytes, and whether a
     person works at it."""
 
     def __init__(self, cpus, memory_mb, desktop):
@@ -487,7 +318,7 @@ class Machine:
 
 
 class Pick:
-    """How many acceptance probes run side by side, and the words that say why."""
+    """How many checks run side by side, and the words that say why."""
 
     def __init__(self, threads, why):
         self.threads, self.why = threads, why
@@ -572,8 +403,7 @@ def read_load(text=None):
 
 def reds_of_time(red, said):
     """THE REDS OF TIME among `red`, each with the line it said its time in: {name: line}. The words of a red check
-    stand in a block of its own that libtest heads `---- <name> stdout ----` (the runner of the acceptance set repeats
-    the probe's words under its line)."""
+    stand in a block of its own that libtest heads `---- <name> stdout ----`."""
     found = {}
     lines = said.splitlines()
     for name in red:
@@ -665,7 +495,6 @@ def self_test():
     listed = "test a ... ok\ntest b ... FAILED\n\nfailures:\n\n---- b stdout ----\npanicked\n\nfailures:\n    b\n\ntest result: FAILED"
     expect("the checks libtest lists as failed", states_of(["a", "b"], listed, False), {"a": "ok", "b": "FAILED"})
     expect("a process that aborted after its checks", states_of(["a", "b"], "test a ... ok\ntest b ... ok\n", False), {"a": "FAILED", "b": "FAILED"})
-    expect("the listing of the probes of a share has no placeholder of threads", PICKED in listing_of(ACCEPTANCE + [PICKED, "--skip", "part_"]), False)
     meminfo = "MemTotal:       32000000 kB\nMemAvailable:   18061028 kB\n"
     expect("the available memory of /proc/meminfo", read_mb(meminfo, "MemAvailable"), 17637)
     expect("a key that is not there", read_mb(meminfo, "SwapTotal"), None)
@@ -674,12 +503,12 @@ def self_test():
     expect("the times of the run before", read_times(times), {"part::a": 1.5, "sketch::b": 30.2, "asm::c": 7.0})
     built = "\n".join([
         "not json",
-        json.dumps({"reason": "compiler-artifact", "manifest_path": "/w/crates/qymcad-core/Cargo.toml", "target": {"name": "feature", "kind": ["test"]}, "profile": {"test": True}, "executable": "/w/target/debug/deps/feature-1"}),
-        json.dumps({"reason": "compiler-artifact", "manifest_path": "/w/crates/qymcad-core/Cargo.toml", "target": {"name": "qymcad_core", "kind": ["lib"]}, "profile": {"test": False}, "executable": None}),
+        json.dumps({"reason": "compiler-artifact", "manifest_path": "/w/crates/qymcad-ops/Cargo.toml", "target": {"name": "released", "kind": ["test"]}, "profile": {"test": True}, "executable": "/w/target/debug/deps/released-1"}),
+        json.dumps({"reason": "compiler-artifact", "manifest_path": "/w/crates/qymcad-ops/Cargo.toml", "target": {"name": "qymcad_ops", "kind": ["lib"]}, "profile": {"test": False}, "executable": None}),
         json.dumps({"reason": "build-finished", "success": True}),
     ])
     progs = test_programs(built)
-    expect("the test programs of the build", [(p.exe, p.crate_dir, p.crate, p.key) for p in progs], [("/w/target/debug/deps/feature-1", "/w/crates/qymcad-core", "qymcad-core", "qymcad-core/feature/test")])
+    expect("the test programs of the build", [(p.exe, p.crate_dir, p.crate, p.key) for p in progs], [("/w/target/debug/deps/released-1", "/w/crates/qymcad-ops", "qymcad-ops", "qymcad-ops/released/test")])
     a, b, c, d, e = (Check(progs[0], n) for n in ("a", "b", "c", "d", "e"))
     known = {a.key: 3.0, b.key: 90.0, d.key: 0.2, e.key: 0.3}
     expect(
@@ -719,13 +548,12 @@ def main():
     if sys.argv[1:2] == ["--pool"]:
         # the pool of the checks of every crate, run by the step `EVERY_CRATE` with the threads picked, and a share of it
         share = next((tuple(int(x) for x in a.partition("=")[2].split("/")) for a in sys.argv[3:] if a.startswith("--share=")), (1, 1))
-        return pool(int(sys.argv[2].partition("=")[2]), share)
+        return pool(int(sys.argv[2].partition("=")[2]), share, "--light" in sys.argv[3:])
     ap = argparse.ArgumentParser(description="Run a level of the checks and report it.")
     ap.add_argument("level", choices=sorted(LEVELS))
     ap.add_argument("--step", help="run only the step whose name begins with this")
     ap.add_argument("--except", dest="skip", help="run every step but the one whose name begins with this")
-    ap.add_argument("--skip-probe", action="append", default=[], help="leave the acceptance probes matching this out (repeatable)")
-    ap.add_argument("--shard", help="K/N: of the acceptance probes and of the checks of every crate, run only the K-th of N shares (1-based)")
+    ap.add_argument("--shard", help="K/N: of the checks of every crate, run only the K-th of N shares (1-based)")
     args = ap.parse_args()
     steps = [
         s for s in LEVELS[args.level]
@@ -734,9 +562,6 @@ def main():
     if not steps:
         print(f"the {args.level} level has no such step: " + "; ".join(s[0] for s in LEVELS[args.level]))
         return 2
-    if args.skip_probe:
-        extra = [a for p in args.skip_probe for a in ("--skip", p)]
-        steps = [(name, cmd + extra, env) if cmd[:len(ACCEPTANCE)] == ACCEPTANCE else (name, cmd, env) for name, cmd, env in steps]
     if args.shard:
         try:
             k, n = (int(x) for x in args.shard.split("/"))
@@ -744,28 +569,20 @@ def main():
         except (ValueError, AssertionError):
             print(f"--shard takes K/N with 1 <= K <= N, not {args.shard!r}")
             return 2
-        steps = [
-            (name, shard_of(cmd, env, k, n), env) if cmd[: len(ACCEPTANCE)] == ACCEPTANCE else (name, cmd + [f"--share={k}/{n}"], env) if "--pool" in cmd else (name, cmd, env)
-            for name, cmd, env in steps
-        ]
+        steps = [(name, cmd + [f"--share={k}/{n}"], env) if "--pool" in cmd else (name, cmd, env) for name, cmd, env in steps]
     if any(PICKED in cmd for _, cmd, _ in steps):
         try:
             pick = pick_threads(this_machine(), os.environ.get(THREADS_VAR))
         except ValueError as e:
             print(e)
             return 2
-        print(f"acceptance probes and checks side by side: {pick.threads} ({pick.why})", flush=True)
+        print(f"checks side by side: {pick.threads} ({pick.why})", flush=True)
         steps = [(name, [f"--test-threads={pick.threads}" if a == PICKED else a for a in cmd], env) for name, cmd, env in steps]
-    whole = args.step is None and args.skip is None and args.shard is None and not args.skip_probe
+    whole = args.step is None and args.skip is None and args.shard is None
     total_began = time.time()
     all_red, broken_steps = [], []
     for name, cmd, env in steps:
         times = None
-        if cmd[: len(ACCEPTANCE)] == ACCEPTANCE:
-            times = os.path.join(ROOT, "target", f"gate-{args.level}-probe-times.tsv")
-            os.makedirs(os.path.dirname(times), exist_ok=True)
-            open(times, "w", encoding="utf-8").close()
-            env = {**env, TIMES_VAR: times}
         watch = LoadWatch()
         seconds, passed, red, broken, said = run_step(name, cmd, env)
         load = watch.stop()
@@ -808,11 +625,6 @@ def main():
         with open(RELEASE_MARK, "w", encoding="utf-8") as f:
             json.dump({"commit": head, "clean": clean, "passed": passed, "red": all_red, "seconds": round(time.time() - total_began)}, f, ensure_ascii=False, indent=1)
         print(f"the mark of the release level is left in {RELEASE_MARK}: {'passed' if passed else 'not passed'}, commit {head[:9]}, tree {'clean' if clean else 'with uncommitted changes'}")
-    if args.level == "full" and whole:
-        # THE MARK OF A WHOLE FULL RUN, for the hook before a commit: the tree it ran on, and whether it passed
-        os.makedirs(os.path.dirname(FULL_MARK), exist_ok=True)
-        with open(FULL_MARK, "w", encoding="utf-8") as f:
-            json.dump({"tree": tree_of_working_copy(), "passed": passed, "red": all_red}, f, ensure_ascii=False, indent=1)
     return 0 if passed else 1
 
 
