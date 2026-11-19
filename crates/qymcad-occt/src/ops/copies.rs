@@ -1,0 +1,158 @@
+//! The operations that copy, place, split, combine or bring in whole bodies: split by a plane, pattern, mirror, move,
+//! boolean, one solid taken, a mesh made solid, a mesh recognised, an imported solid raised from its bytes.
+
+use qymcad_kernel_port::{
+    BooleanAsk, FeaturePatternAsk, ImportAsk, InputBody, Joining, MeshAsk, MirrorAsk, MoveAsk, Named, PatternAsk,
+    RecogniseAsk, RefusalReason, RoleSources, SplitAsk, TakeSolidAsk,
+};
+
+use qymcad_math::tol;
+
+use super::{Made, OpCx, tool_volume};
+use crate::bridge::{self, Combined, Mirrored, MovedLabels, Precision, Refused, Shape};
+use crate::recognise;
+
+/// The body split by a plane into one body of solids ordered along the plane's normal; the door judges the count.
+pub(super) fn split_body(ocx: &mut OpCx<'_>, ask: &SplitAsk) -> Result<Made, Refused> {
+    Ok(Made::plain(bridge::split_body(ocx.cx, ocx.source()?, ask.plane)?))
+}
+
+/// Copies of the body placed and united by one fuse.
+pub(super) fn pattern(ocx: &mut OpCx<'_>, ask: &PatternAsk) -> Result<Made, Refused> {
+    Ok(Made::plain(bridge::pattern(ocx.cx, ocx.source()?, &ask.copies)?))
+}
+
+/// What features did repeated at every placement of a pattern: per feature the material it added (the body after it
+/// less the body before) and the material it took away (before less after), and every copy laid in turn as the
+/// features would lay it there - for each copy, for each feature in order, its addition united with the body, then its
+/// removal cut - so a copy's boss laid where an earlier copy's hole was fills it, as the feature built there would.
+/// The first placement is the source, which holds the features already. Each copy is named as its instance of the
+/// pattern. A feature that only cut adds nothing - the difference left nothing, refused as empty - and is skipped on
+/// that side, as one that only added is on the other. Applied all additions first, then all removals, a boss of the
+/// second copy over the first copy's hole came out holed (10 pi = 31.4 mm^3 short, the contract row
+/// `a_boss_on_a_hole_of_the_copy_before_laid_copy_by_copy`). Fewer than two placements are refused as a pattern of a
+/// body refuses them.
+pub(super) fn feature_pattern(ocx: &mut OpCx<'_>, ask: &FeaturePatternAsk) -> Result<Made, Refused> {
+    if ask.copies.len() < 2 {
+        return Err(Refused::of(RefusalReason::NothingNamed { what: Named::Copies }, "feature-pattern"));
+    }
+    let mut changes: Vec<Met> = Vec::new();
+    for feature in &ask.features {
+        let after = ocx.held(feature.after, InputBody::Tool)?;
+        let Some(read) = feature.before else {
+            let whole = bridge::moved(ocx.cx, after, qymcad_math::Placement::IDENTITY, MovedLabels::Kept)?;
+            changes.push(Met { shape: whole, joining: Joining::Add });
+            continue;
+        };
+        let before = ocx.held(read, InputBody::Tool)?;
+        // a difference that left nothing is no difference: refused as empty, it is skipped on its side
+        let left = |pair: Combined<'_>| match bridge::boolean(ocx.cx, pair) {
+            Ok(left) => Ok(Some(left)),
+            Err(refused) if matches!(refused.reason(), RefusalReason::EmptyResult) => Ok(None),
+            Err(refused) => Err(refused),
+        };
+        let added = left(Combined { base: after, tool: before, joining: Joining::Cut })?;
+        let removed = left(Combined { base: before, tool: after, joining: Joining::Cut })?;
+        // a feature changes a part of its body: a kernel that saw the body before and after it as apart (measured on a
+        // cylinder recognised from a mesh: the difference came out as the whole body, 3890.2 of 3890.2 mm^3, and no
+        // boolean found the two sharing any volume) or found no difference of a feature that changed the volume would
+        // lose the feature without a word
+        let lost = if added.is_none() && removed.is_none() {
+            let was = bridge::volume(ocx.cx, before, Precision::Exact)?;
+            let is = bridge::volume(ocx.cx, after, Precision::Exact)?;
+            (was.mm3 - is.mm3).abs() > tol::VOLUME_FLOOR.mm3
+        } else {
+            // both at once: a boss many times its block adds nearly the whole body after it and takes nothing away
+            whole_of(ocx, added.as_ref(), after)? && whole_of(ocx, removed.as_ref(), before)?
+        };
+        if lost {
+            return Err(Refused::of(RefusalReason::FeatureChangeNotFound, "feature-pattern/difference"));
+        }
+        changes.extend(added.map(|shape| Met { shape, joining: Joining::Add }));
+        changes.extend(removed.map(|shape| Met { shape, joining: Joining::Cut }));
+    }
+    let source = ocx.source()?;
+    let mut body: Option<Shape> = None;
+    for (k, by) in ask.copies.iter().enumerate().skip(1) {
+        let copy = u32::try_from(k).map_err(|_| Refused::fault("feature-pattern/copy", "a copy past u32"))?;
+        for change in &changes {
+            let placed = bridge::moved(ocx.cx, &change.shape, *by, MovedLabels::Instance(copy))?;
+            let base = body.as_ref().unwrap_or(source);
+            body = Some(bridge::boolean(ocx.cx, Combined { base, tool: &placed, joining: change.joining })?);
+        }
+    }
+    // features that changed nothing leave the body as it stands
+    let body = match body {
+        Some(body) => body,
+        None => bridge::moved(ocx.cx, source, qymcad_math::Placement::IDENTITY, MovedLabels::Kept)?,
+    };
+    Ok(Made::plain(body))
+}
+
+/// Whether `part` is the whole of `body` but a rough share of it: a difference that big means the kernel saw the body
+/// before and after a feature as apart. `None` is no part.
+fn whole_of(ocx: &OpCx<'_>, part: Option<&Shape>, body: &Shape) -> Result<bool, Refused> {
+    let Some(part) = part else { return Ok(false) };
+    let part = bridge::volume(ocx.cx, part, Precision::Exact)?;
+    let body = bridge::volume(ocx.cx, body, Precision::Exact)?;
+    Ok(part.mm3 >= (1.0 - tol::ROUGH_VOLUME.share) * body.mm3)
+}
+
+/// A difference of a feature and how its copies meet the body.
+struct Met {
+    /// The difference.
+    shape: Shape,
+    /// How its copies meet the body: united, or cut.
+    joining: Joining,
+}
+
+/// The body mirrored; the image named as the recipe says, else as its source where it replaces it and as the second
+/// instance where it stands beside it. Named as its source beside it, the groove of a threaded shaft and of its image
+/// wore one name.
+pub(super) fn mirror(ocx: &mut OpCx<'_>, ask: &MirrorAsk) -> Result<Made, Refused> {
+    let image = match &ocx.roles.sources {
+        RoleSources::Image { names } => *names,
+        RoleSources::NodeOnly | RoleSources::Profile { .. } | RoleSources::Blend { .. } => ask.keeps.image_names(),
+    };
+    let mirrored = Mirrored { plane: ask.plane, keeps: ask.keeps, image };
+    Ok(Made::plain(bridge::mirror(ocx.cx, ocx.source()?, mirrored)?))
+}
+
+/// The body moved.
+pub(super) fn moved(ocx: &mut OpCx<'_>, ask: &MoveAsk) -> Result<Made, Refused> {
+    Ok(Made::plain(bridge::moved(ocx.cx, ocx.source()?, ask.by, MovedLabels::Kept)?))
+}
+
+/// A boolean of the body with a held tool, the tool measured for the intent.
+pub(super) fn boolean(ocx: &mut OpCx<'_>, ask: &BooleanAsk) -> Result<Made, Refused> {
+    let base = ocx.source()?;
+    let tool = ocx.held(ask.tool, InputBody::Tool)?;
+    let volume = tool_volume(ocx.cx, tool)?;
+    let shape = bridge::boolean(ocx.cx, Combined { base, tool, joining: ask.joining })?;
+    Ok(Made::with_tool(shape, volume))
+}
+
+/// One solid of several as a body of its own.
+pub(super) fn take_solid(ocx: &mut OpCx<'_>, ask: TakeSolidAsk) -> Result<Made, Refused> {
+    Ok(Made::plain(bridge::take_solid(ocx.cx, ocx.source()?, ask.solid)?))
+}
+
+/// A mesh made a body of its flat faces.
+pub(super) fn from_mesh(ocx: &mut OpCx<'_>, ask: &MeshAsk) -> Result<Made, Refused> {
+    Ok(Made::plain(bridge::from_mesh(ocx.cx, &ask.mesh)?))
+}
+
+/// A mesh recognised into exact surfaces, the stop asked at least once per region.
+pub(super) fn recognise(ocx: &mut OpCx<'_>, ask: &RecogniseAsk) -> Result<Made, Refused> {
+    Ok(Made::plain(recognise::build(ocx.cx, ask, ocx.stop)?))
+}
+
+/// An imported solid raised from its bytes and brought in at its factor; the door lands it, cleaned or as it came.
+pub(super) fn land_import(ocx: &mut OpCx<'_>, ask: &ImportAsk) -> Result<Made, Refused> {
+    let raised = bridge::read_blob(ocx.cx, ask.shape.bytes())?;
+    let factor = ask.scale.share;
+    let shape = if (factor - 1.0).abs() > tol::VALUE { bridge::scaled(ocx.cx, &raised, factor)? } else { raised };
+    let mut made = Made::plain(shape);
+    made.scale = factor;
+    Ok(made)
+}

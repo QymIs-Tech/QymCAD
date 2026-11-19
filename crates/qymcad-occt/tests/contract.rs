@@ -1,0 +1,65 @@
+//! The contract of the one kernel, checked through [`qymcad_kernel_port::KernelSession`] only: the operation matrix and
+//! the cross matrix of every work on every body family, every refusal reachable, the naming contract, threads equal
+//! one, the blob and exchange round trips, the check of the build. One binary, so the fixture is shared and OCCT is set
+//! up once.
+
+mod contract {
+    /// The build door (`KernelSession::apply`): a blend answers alike wherever the seam of a round face stands, a
+    /// result lands sound or is refused, an operation leaves the bodies it was handed as they were.
+    mod apply {
+        mod a_blend_on_a_seam;
+        mod a_result_lands_sound_or_is_refused;
+        mod an_operation_leaves_its_inputs;
+    }
+    /// The body and the bridge: a blend kept by the state of its body, a fault of OCCT is a refusal, a union is a
+    /// monolith, every entry of the bridge is guarded, the legs of a bevel follow the axes.
+    mod body {
+        mod a_blend_is_kept_by_the_state_of_its_body;
+        mod a_fault_of_occt_is_a_refusal;
+        mod a_union_is_a_monolith;
+        mod every_entry_of_the_bridge_is_guarded;
+        mod the_legs_of_a_bevel_follow_the_axes;
+    }
+    /// What the thread probes and the probes of measures and files stand on: rods, sleeves, thread asks, a mesh read.
+    mod kit;
+    /// Threads (their section, their ends, a mating pair), the tessellation of every face, the volume read.
+    mod measure {
+        mod recognised_bodies;
+        mod recognised_volume;
+        mod tessellation;
+        mod thread_ends;
+        mod thread_pair;
+        mod thread_profile;
+        mod volume;
+    }
+    mod blob;
+    mod bodies;
+    mod cross;
+    mod cross_faces;
+    mod cross_shapes;
+    mod cut_ends;
+    mod exact_shapes;
+    mod exchange;
+    mod fixture;
+    mod from_mesh;
+    mod fuzz;
+    mod helix_ends;
+    mod invariant;
+    mod long_splines;
+    mod matrix;
+    mod memos;
+    mod merges;
+    mod naming;
+    mod normals;
+    mod profiles;
+    mod questions;
+    mod reasons;
+    mod refusals;
+    mod seams;
+    mod self_test;
+    mod shells;
+    mod tessellation;
+    mod text_prism;
+    mod threads;
+    mod up_to_face;
+}

@@ -1,0 +1,85 @@
+//! Walls of a thickness: the shell, the plate thickened from a face, faces offset into a sheet. Wraps the entries of
+//! `shell.cpp`.
+
+#![expect(
+    unsafe_code,
+    reason = "the shell entries of `crate::ffi`, called with requests whose lists live for the call"
+)]
+
+use qymcad_kernel_port::{NameId, ShellSide};
+use qymcad_math::Length;
+
+use crate::ffi::{
+    Code, QymOffsetAsk, QymPlateJoin, QymShellAsk, QymShellSide, QymSlice, QymThickenAsk, qym_build_offset_faces,
+    qym_build_shell, qym_build_thicken,
+};
+
+use super::handles::shape_out;
+use super::status::Refused;
+use super::{Context, Shape, name_record, name_records};
+
+/// `open` opened and walls of `thickness` left; each inner wall labelled `ShellWall` after its face.
+pub(crate) fn shell(cx: &Context, source: &Shape, walls: ShellWalls<'_>) -> Result<Shape, Refused> {
+    let names = name_records(walls.open);
+    let side = match walls.side {
+        ShellSide::Inward => QymShellSide::Inward,
+        ShellSide::Outward => QymShellSide::Outward,
+        ShellSide::Centred => QymShellSide::Centred,
+    };
+    let ask = QymShellAsk {
+        source: source.ptr(),
+        thickness: walls.thickness.mm,
+        side: Code::of(side),
+        open: QymSlice::of(&names),
+    };
+    shape_out("shell/build", |out| {
+        // SAFETY: the request, its list and the shape it points to live for the call; `out` points at a local.
+        unsafe { qym_build_shell(cx.record(), &raw const ask, out) }
+    })
+}
+
+/// The walls of a shell.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ShellWalls<'a> {
+    /// The thickness.
+    pub(crate) thickness: Length,
+    /// Which way.
+    pub(crate) side: ShellSide,
+    /// The faces opened.
+    pub(crate) open: &'a [NameId],
+}
+
+/// The face `face` of `source` made a plate of `thickness` (signed), joined into `join` when given.
+pub(crate) fn thicken(cx: &Context, source: &Shape, plate: Plate<'_>) -> Result<Shape, Refused> {
+    let join = match plate.join {
+        None => QymPlateJoin::Apart,
+        Some(body) => QymPlateJoin::Into { body: body.ptr() },
+    };
+    let ask =
+        QymThickenAsk { source: source.ptr(), face: name_record(plate.face), thickness: plate.thickness.mm, join };
+    shape_out("thicken/build", |out| {
+        // SAFETY: the request and the shapes it points to live for the call; `out` points at a local.
+        unsafe { qym_build_thicken(cx.record(), &raw const ask, out) }
+    })
+}
+
+/// A plate as asked.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Plate<'a> {
+    /// The face.
+    pub(crate) face: NameId,
+    /// The thickness, signed along the face's normal.
+    pub(crate) thickness: Length,
+    /// The body it joins.
+    pub(crate) join: Option<&'a Shape>,
+}
+
+/// `faces` of `source` offset by `distance` into a sheet, each labelled `Instance` after its face.
+pub(crate) fn offset_faces(cx: &Context, source: &Shape, faces: &[NameId], distance: Length) -> Result<Shape, Refused> {
+    let names = name_records(faces);
+    let ask = QymOffsetAsk { source: source.ptr(), faces: QymSlice::of(&names), distance: distance.mm };
+    shape_out("offset-faces/build", |out| {
+        // SAFETY: the request, its list and the shape it points to live for the call; `out` points at a local.
+        unsafe { qym_build_offset_faces(cx.record(), &raw const ask, out) }
+    })
+}

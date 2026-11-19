@@ -1,0 +1,223 @@
+//! Fillets and chamfers of named edges, and the exact construction of a blend refused at its size. Wraps the entries
+//! of `blend.cpp` and `blend_limit.cpp`.
+
+#![expect(
+    unsafe_code,
+    reason = "the blend entries of `crate::ffi`, called with requests whose lists live for the call"
+)]
+
+use qymcad_kernel_port::{NameId, RadiusAt, ReferenceFace};
+use qymcad_math::{Angle, Length};
+
+use crate::ffi::{
+    QymAloneAsk, QymAloneTry, QymBlendKeptAsk, QymBlendLimit, QymBlendLimitAsk, QymChamferAsk, QymChamferSize,
+    QymFilletAsk, QymFilletRadius, QymLegAndAngle, QymRadiusAt, QymReferenceFace, QymSlice, QymTwoLegs, QymVertexRadii,
+    qym_blend_kept_in, qym_build_blend_limit, qym_build_chamfer, qym_build_fillet, qym_fillet_alone,
+};
+
+use super::handles::shape_out;
+use super::status::{Refused, check};
+use super::{Context, Shape, name_record, name_records, point_record};
+
+/// How near a vertex of the body a point of a radius at a vertex matches it: 1e-6 mm, the point coming from a
+/// rebuild of the same body, so "nearly the same vertex" would be the neighbouring one.
+const VERTEX_MATCH: f64 = 1e-6;
+
+/// The radius of a fillet at the size it is built at.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum FilletSize<'a> {
+    /// One radius on every edge.
+    Constant {
+        /// The radius.
+        radius: Length,
+    },
+    /// Radii at vertices, every radius already scaled to the size built at.
+    AtVertices {
+        /// The radius at ends not listed.
+        fallback: Length,
+        /// The radii at vertices.
+        at: &'a [RadiusAt],
+    },
+}
+
+/// The size of a chamfer at the size it is built at.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ChamferLegs {
+    /// One leg on both faces.
+    Equal {
+        /// The leg.
+        leg: Length,
+    },
+    /// A leg on each face.
+    Two {
+        /// The leg on the reference face.
+        first: Length,
+        /// The leg on the other.
+        second: Length,
+        /// The reference face.
+        from: ReferenceFace,
+    },
+    /// A leg and an angle.
+    LegAndAngle {
+        /// The leg.
+        leg: Length,
+        /// The angle from the reference face.
+        angle: Angle,
+        /// The reference face.
+        from: ReferenceFace,
+    },
+}
+
+/// The blend a limiting construction builds.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum BlendSize {
+    /// A fillet of a radius.
+    Fillet {
+        /// The radius.
+        radius: Length,
+    },
+    /// A chamfer of two legs.
+    Chamfer {
+        /// The leg on the reference face.
+        first: Length,
+        /// The leg on the other.
+        second: Length,
+        /// The reference face.
+        from: ReferenceFace,
+    },
+}
+
+/// Which edges a blend is asked of, by name, in the order of the pick: edge `k` labels its surface `Blend`
+/// `index = k`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Blended<'a> {
+    /// The body.
+    pub(crate) source: &'a Shape,
+    /// The edges.
+    pub(crate) edges: &'a [NameId],
+}
+
+/// The record of a reference face.
+fn reference_record(from: ReferenceFace) -> QymReferenceFace {
+    match from {
+        ReferenceFace::FirstSide => QymReferenceFace::FirstSide,
+        ReferenceFace::SecondSide => QymReferenceFace::SecondSide,
+        ReferenceFace::FirstByWalk => QymReferenceFace::FirstByWalk,
+        ReferenceFace::SecondByWalk => QymReferenceFace::SecondByWalk,
+        ReferenceFace::Face { face } => QymReferenceFace::Face { face: name_record(face) },
+    }
+}
+
+/// The edges of `blended` rounded.
+pub(crate) fn fillet(cx: &Context, blended: Blended<'_>, size: FilletSize<'_>) -> Result<Shape, Refused> {
+    qymcad_math::work::did(qymcad_math::work::WorkKind::BlendBuilt, 1);
+    let names = name_records(blended.edges);
+    let radii: Vec<QymRadiusAt> = match size {
+        FilletSize::Constant { .. } => Vec::new(),
+        FilletSize::AtVertices { at, .. } => {
+            at.iter().map(|r| QymRadiusAt { at: point_record(r.at), radius: r.radius.mm }).collect()
+        }
+    };
+    let radius = match size {
+        FilletSize::Constant { radius } => QymFilletRadius::Constant { radius: radius.mm },
+        FilletSize::AtVertices { fallback, .. } => QymFilletRadius::AtVertices(QymVertexRadii {
+            fallback: fallback.mm,
+            at: QymSlice::of(&radii),
+            within: VERTEX_MATCH,
+        }),
+    };
+    let ask = QymFilletAsk { source: blended.source.ptr(), edges: QymSlice::of(&names), radius };
+    shape_out("fillet/build", |out| {
+        // SAFETY: the request, its lists and the shape it points to live for the call; `out` points at a local.
+        unsafe { qym_build_fillet(cx.record(), &raw const ask, out) }
+    })
+}
+
+/// The edges of `blended` bevelled.
+pub(crate) fn chamfer(cx: &Context, blended: Blended<'_>, legs: ChamferLegs) -> Result<Shape, Refused> {
+    qymcad_math::work::did(qymcad_math::work::WorkKind::BlendBuilt, 1);
+    let names = name_records(blended.edges);
+    let size = match legs {
+        ChamferLegs::Equal { leg } => QymChamferSize::Equal { leg: leg.mm },
+        ChamferLegs::Two { first, second, from } => {
+            QymChamferSize::TwoLegs(QymTwoLegs { first: first.mm, second: second.mm, from: reference_record(from) })
+        }
+        ChamferLegs::LegAndAngle { leg, angle, from } => QymChamferSize::LegAndAngle(QymLegAndAngle {
+            leg: leg.mm,
+            angle: angle.to_radians(),
+            from: reference_record(from),
+        }),
+    };
+    let ask = QymChamferAsk { source: blended.source.ptr(), edges: QymSlice::of(&names), size };
+    shape_out("chamfer/build", |out| {
+        // SAFETY: the request, its list and the shape it points to live for the call; `out` points at a local.
+        unsafe { qym_build_chamfer(cx.record(), &raw const ask, out) }
+    })
+}
+
+/// The exact construction of a blend refused at its size: straight edges between planar faces meeting convexly and
+/// sharing no vertex; anything else refused with `BlendNotBuilt`.
+pub(crate) fn limit(cx: &Context, blended: Blended<'_>, size: BlendSize) -> Result<Shape, Refused> {
+    let names = name_records(blended.edges);
+    let blend = match size {
+        BlendSize::Fillet { radius } => QymBlendLimit::Fillet { radius: radius.mm },
+        BlendSize::Chamfer { first, second, from } => {
+            QymBlendLimit::Chamfer(QymTwoLegs { first: first.mm, second: second.mm, from: reference_record(from) })
+        }
+    };
+    let ask = QymBlendLimitAsk { source: blended.source.ptr(), edges: QymSlice::of(&names), blend };
+    shape_out("blend/limit", |out| {
+        // SAFETY: the request, its list and the shape it points to live for the call; `out` points at a local.
+        unsafe { qym_build_blend_limit(cx.record(), &raw const ask, out) }
+    })
+}
+
+/// One edge rounded alone at one radius.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct AloneTry {
+    /// The edge.
+    pub(crate) edge: NameId,
+    /// The radius.
+    pub(crate) radius: Length,
+}
+
+/// What one edge came to, rounded alone on a body at a radius.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Alone {
+    /// It took the radius.
+    Takes,
+    /// It refused it.
+    Refuses,
+}
+
+/// What each edge of `tries` comes to rounded alone on `source`, in the order of the tries: each try is the fillet of
+/// that one edge as [`fillet`] would build it, the body thrown away. On OCCT's pool the tries run side by side
+/// (`qym_fillet_alone`).
+pub(crate) fn fillet_alone(cx: &Context, source: &Shape, tries: &[AloneTry]) -> Result<Vec<Alone>, Refused> {
+    let records: Vec<QymAloneTry> =
+        tries.iter().map(|t| QymAloneTry { edge: name_record(t.edge), radius: t.radius.mm }).collect();
+    let ask = QymAloneAsk { source: source.ptr(), tries: QymSlice::of(&records) };
+    let mut took = vec![0_u32; records.len()];
+    // SAFETY: the request, its list and the shape it points to live for the call; `took` has one place a try.
+    let status = unsafe { qym_fillet_alone(cx.record(), &raw const ask, took.as_mut_ptr()) };
+    check(&status, "fillet/alone")?;
+    Ok(took.into_iter().map(|t| if t == 1 { Alone::Takes } else { Alone::Refuses }).collect())
+}
+
+/// A result of a blend and the body it blends, for the check that it stands within it ([`kept_in`]).
+#[derive(Clone, Copy)]
+pub(crate) struct BlendPair<'a> {
+    /// The body blended.
+    pub(crate) source: &'a Shape,
+    /// The result.
+    pub(crate) made: &'a Shape,
+}
+
+/// THE CHECK THAT A BLEND STANDS WITHIN THE BODY IT BLENDS (`qym_blend_kept_in`), the one every blend passes before it
+/// lands: refused `BlendPastBody` where the result stands further past the body than `reach` and its size allow.
+pub(crate) fn kept_in(cx: &Context, pair: BlendPair<'_>, reach: Length) -> Result<(), Refused> {
+    let ask = QymBlendKeptAsk { source: pair.source.ptr(), made: pair.made.ptr(), reach: reach.mm };
+    // SAFETY: the context, the request and both shapes it points to live for the call; the entry writes nothing.
+    let status = unsafe { qym_blend_kept_in(cx.record(), &raw const ask) };
+    check(&status, "blend/check")
+}

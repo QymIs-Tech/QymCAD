@@ -1,0 +1,312 @@
+//! The session of one document: the shapes it holds by [`BodyKey`] behind its one lock, the memory of its blends, and
+//! the doors of the port. Every build goes through the door (`crate::door`); every question is asked of the held
+//! shapes, which the bridge never changes; parallel waves take shapes away in parcels and give them back.
+//!
+//! OCCT's own parallel algorithms run only while a call holds the whole thread budget ([`ThreadBudget::try_whole`]);
+//! otherwise the call runs on its thread alone, so the kernel's threads and the program's never compute at once
+//! beyond the budget, and a result is the same on any number of threads.
+
+mod ask;
+mod parcels;
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use qymcad_kernel_port::{
+    Answer, BodyBlob, BodyBlobs, BodyKey, BodyOperation, DiagnosticSink, ExactFormat, ExactTree, ExchangeError,
+    ExchangeSource, ExportTree, GeomQuality, InputBody, KernelRefusal, KernelSession, KernelSettings, Landed,
+    LengthUnit, NameId, NameLookup, NamedAfter, NewName, OpKind, Parcel, ParcelPlan, Question, RefusalReason,
+    ReleasedBodies, ShapeBytes, Stop, TrialOutcome,
+};
+use qymcad_mesh::Built;
+use qymcad_threads::{ThreadBudget, ThreadCount, Whole};
+
+use crate::bridge::{self, Context, Lanes, Refused, Shape};
+use crate::door::{self, Bodies, Run, land};
+use crate::exchange;
+use crate::memo::SharedMemo;
+use crate::naming;
+
+/// What a session holds behind its lock: the shapes.
+#[derive(Default)]
+pub(crate) struct Held {
+    /// The shapes, by body.
+    pub(crate) shapes: HashMap<BodyKey, Shape>,
+}
+
+/// What a session is opened with: the settings it works by, the shapes it holds, the factory's memory of blends.
+struct Holding {
+    settings: KernelSettings,
+    held: Held,
+    memo: SharedMemo,
+}
+
+/// The context of one call and the lease that lets OCCT's pool run for it.
+struct Call {
+    /// The context.
+    cx: Context,
+    /// The lease of the whole budget, or none; held until the call ends.
+    _lease: Whole,
+}
+
+/// The one implementation of [`KernelSession`].
+pub(crate) struct OcctSession {
+    /// How fine the display meshes are.
+    quality: GeomQuality,
+    /// The program's thread budget.
+    budget: ThreadBudget,
+    /// Where developer detail goes.
+    sink: DiagnosticSink,
+    /// What the session was opened with, for its parcels.
+    settings: KernelSettings,
+    /// The held shapes, behind the one lock.
+    held: Arc<Mutex<Held>>,
+    /// The outcomes of blends, the factory's: shared with every session it opened and every parcel.
+    memo: SharedMemo,
+    /// The holdings of the parcels out on a wave, taken back by [`KernelSession::join`].
+    out: Vec<Arc<Mutex<Held>>>,
+}
+
+/// The holding behind `held`, whatever an earlier call that unwound left in it: the shapes themselves are whole.
+fn lock(held: &Mutex<Held>) -> MutexGuard<'_, Held> {
+    held.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl OcctSession {
+    /// A session holding nothing, working by `settings`, keeping its blends in `memo`.
+    pub(crate) fn new(settings: KernelSettings, memo: SharedMemo) -> OcctSession {
+        OcctSession::holding(Holding { settings, held: Held::default(), memo })
+    }
+
+    /// A session of `holding`: what it works by, what it holds, where it keeps its blends.
+    fn holding(holding: Holding) -> OcctSession {
+        let Holding { settings, held, memo } = holding;
+        OcctSession {
+            quality: settings.quality,
+            budget: settings.threads.clone(),
+            sink: settings.diagnostics.clone(),
+            settings,
+            held: Arc::new(Mutex::new(held)),
+            memo,
+            out: Vec::new(),
+        }
+    }
+
+    /// The context of one call: OCCT's pool on only when the budget is more than one thread and the whole of it is
+    /// free or lent to the parcels of a wave (`ThreadBudget::map_lending`), the pool sized to that budget; held for the
+    /// call.
+    fn call(&self) -> Call {
+        if self.budget.occt_share() == ThreadCount::ONE {
+            return Call { cx: Context::new(Lanes::OneThread), _lease: Whole::Busy };
+        }
+        match self.budget.try_whole() {
+            Whole::Granted(lease) => {
+                // a pool that cannot be sized now computes at the size it has: the call is the same on any number
+                let _sized = bridge::fit_pool(qymcad_value::count32(self.budget.occt_share().get()));
+                Call { cx: Context::new(Lanes::Pool), _lease: Whole::Granted(lease) }
+            }
+            Whole::Busy => Call { cx: Context::new(Lanes::OneThread), _lease: Whole::Busy },
+        }
+    }
+
+    /// The door's run for one call.
+    fn run<'a>(&'a self, call: &'a Call, stop: &'a dyn Stop) -> Run<'a> {
+        Run { cx: &call.cx, quality: self.quality, sink: &self.sink, stop }
+    }
+
+    /// What an exchange of one call works with.
+    fn exchanging<'a>(&'a self, call: &'a Call) -> exchange::Exchanging<'a> {
+        exchange::Exchanging { cx: &call.cx, quality: self.quality, scratch: &self.settings.scratch, sink: &self.sink }
+    }
+
+    /// The refusal of `op`, its detail noted.
+    fn refusal(&self, op: OpKind, refused: &Refused) -> KernelRefusal {
+        door::refusal(&self.sink, op, refused)
+    }
+
+    /// The display mesh of `shape` at the session's quality.
+    fn display(&self, cx: &Context, shape: &Shape) -> Result<Built<NameId>, Refused> {
+        let step = land::step(cx, shape, self.quality)?;
+        land::named(&land::display(cx, shape, step)?)
+    }
+}
+
+impl KernelSession for OcctSession {
+    fn quality(&self) -> GeomQuality {
+        self.quality
+    }
+
+    fn apply(&mut self, op: &BodyOperation, stop: &dyn Stop) -> Result<Landed, KernelRefusal> {
+        let call = self.call();
+        let mut held = lock(&self.held);
+        let Held { shapes } = &mut *held;
+        let finished = door::build(self.run(&call, stop), Bodies { shapes, memo: &self.memo }, op)?;
+        shapes.insert(op.body, finished.shape);
+        Ok(Landed {
+            body: op.body,
+            built: finished.built,
+            names: finished.names,
+            notes: finished.notes,
+            read_faces: finished.read_faces,
+            lines: finished.lines,
+            vertices: finished.vertices,
+        })
+    }
+
+    fn trial(&self, op: &BodyOperation, stop: &dyn Stop) -> Result<TrialOutcome, KernelRefusal> {
+        let call = self.call();
+        let mut held = lock(&self.held);
+        let Held { shapes } = &mut *held;
+        let finished = door::build(self.run(&call, stop), Bodies { shapes, memo: &self.memo }, op)?;
+        Ok(TrialOutcome { built: finished.built, notes: finished.notes })
+    }
+
+    fn ask(&self, question: &Question) -> Result<Answer, KernelRefusal> {
+        let call = self.call();
+        let held = lock(&self.held);
+        ask::answer(&ask::Asking { cx: &call.cx, shapes: &held.shapes, quality: self.quality }, question)
+            .map_err(|refused| self.refusal(OpKind::Ask, &refused))
+    }
+
+    fn mesh(&self, body: BodyKey) -> Result<Built<NameId>, KernelRefusal> {
+        let call = self.call();
+        let held = lock(&self.held);
+        let shape = held.shapes.get(&body).ok_or(KernelRefusal {
+            op: OpKind::Tessellate,
+            reason: RefusalReason::BodyNotHeld { input: InputBody::Asked },
+        })?;
+        self.display(&call.cx, shape).map_err(|refused| self.refusal(OpKind::Tessellate, &refused))
+    }
+
+    fn describe(&self, body: BodyKey, book: &dyn NameLookup) -> Result<Landed, KernelRefusal> {
+        let call = self.call();
+        let held = lock(&self.held);
+        let shape = held.shapes.get(&body).ok_or(KernelRefusal {
+            op: OpKind::Tessellate,
+            reason: RefusalReason::BodyNotHeld { input: InputBody::Asked },
+        })?;
+        let described = || -> Result<Landed, Refused> {
+            let step = land::step(&call.cx, shape, self.quality)?;
+            let display = land::display(&call.cx, shape, step)?;
+            let meetings = land::meetings(&display.list);
+            let built = land::named(&display)?;
+            let mut names = NamedAfter::default();
+            // the vertices are named by the edges they end, as a landing names them; the faces and edges keep the
+            // names their shape carries
+            for edge in built.edges() {
+                if let Some(name) = book.edge(edge.name) {
+                    names.new_names.push(NewName::Edge { id: edge.name, name });
+                }
+            }
+            let vertex_names = naming::vertices(&meetings, book, &mut names);
+            names.new_names.retain(|name| matches!(name, NewName::Vertex { .. }));
+            let lines = land::lines(&display);
+            let vertices = land::vertices(&display.list, meetings, &vertex_names);
+            Ok(Landed { body, built, names, notes: Vec::new(), read_faces: Vec::new(), lines, vertices })
+        };
+        described().map_err(|refused| self.refusal(OpKind::Tessellate, &refused))
+    }
+
+    fn drop_body(&mut self, body: BodyKey) {
+        lock(&self.held).shapes.remove(&body);
+    }
+
+    fn split(&mut self, plan: &ParcelPlan) -> Vec<Parcel> {
+        let call = self.call();
+        let groups = parcels::groups(&call.cx, &lock(&self.held).shapes, plan);
+        let mut out = Vec::with_capacity(groups.len());
+        for group in groups {
+            let mut taken = Held::default();
+            {
+                let mut held = lock(&self.held);
+                for body in &group {
+                    if let Some(shape) = held.shapes.remove(body) {
+                        taken.shapes.insert(*body, shape);
+                    }
+                }
+            }
+            let session =
+                OcctSession::holding(Holding { settings: self.settings.clone(), held: taken, memo: self.memo.clone() });
+            self.out.push(Arc::clone(&session.held));
+            out.push(Parcel::new(Box::new(session), group));
+        }
+        out
+    }
+
+    fn join(&mut self, done: Vec<Parcel>) {
+        // the sessions of the parcels end here, and with them their hold on what they hold: a holding no session
+        // shares any more is this session's again, every body a parcel built with it
+        drop(done);
+        let mut still_out = Vec::new();
+        for holding in std::mem::take(&mut self.out) {
+            match Arc::try_unwrap(holding) {
+                Ok(back) => {
+                    let back = back.into_inner().unwrap_or_else(PoisonError::into_inner);
+                    lock(&self.held).shapes.extend(back.shapes);
+                }
+                Err(shared) => still_out.push(shared),
+            }
+        }
+        self.out = still_out;
+    }
+
+    fn save_bodies(&self, bodies: &[BodyKey]) -> Result<BodyBlobs, KernelRefusal> {
+        let call = self.call();
+        let held = lock(&self.held);
+        let refuse = |refused: Refused| self.refusal(OpKind::SaveBodies, &refused);
+        let blobs = bodies
+            .iter()
+            .map(|body| {
+                let shape = held.shapes.get(body).ok_or_else(|| {
+                    refuse(Refused::of(RefusalReason::BodyNotHeld { input: InputBody::Asked }, "save/held"))
+                })?;
+                let bytes = bridge::settled_blob(&call.cx, shape).map_err(refuse)?;
+                Ok(BodyBlob { body: *body, shape: ShapeBytes::new(bytes.to_vec()) })
+            })
+            .collect::<Result<Vec<_>, KernelRefusal>>()?;
+        Ok(BodyBlobs { blobs })
+    }
+
+    fn load_bodies(&mut self, blobs: &BodyBlobs) -> Result<(), KernelRefusal> {
+        let call = self.call();
+        // every blob read before any is held: a damaged one loads nothing
+        let read = blobs
+            .blobs
+            .iter()
+            .map(|blob| bridge::read_settled_blob(&call.cx, blob.shape.bytes()))
+            .collect::<Result<Vec<_>, Refused>>()
+            .map_err(|refused| self.refusal(OpKind::LoadBodies, &refused))?;
+        let mut held = lock(&self.held);
+        for (blob, shape) in blobs.blobs.iter().zip(read) {
+            held.shapes.insert(blob.body, shape);
+        }
+        Ok(())
+    }
+
+    fn load_released(&mut self, released: &ReleasedBodies) -> Result<(), KernelRefusal> {
+        let call = self.call();
+        // every blob read before any is held, as `load_bodies`: a damaged one loads nothing
+        let read = released
+            .blobs
+            .iter()
+            .map(|blob| bridge::read_released_blob(&call.cx, blob.shape.bytes(), &released.names))
+            .collect::<Result<Vec<_>, Refused>>()
+            .map_err(|refused| self.refusal(OpKind::LoadBodies, &refused))?;
+        let mut held = lock(&self.held);
+        for (blob, shape) in released.blobs.iter().zip(read) {
+            held.shapes.insert(blob.body, shape);
+        }
+        Ok(())
+    }
+
+    fn read(&self, file: &ExchangeSource, format: ExactFormat) -> Result<ExactTree, ExchangeError> {
+        let call = self.call();
+        exchange::read(&self.exchanging(&call), file, format)
+    }
+
+    fn write(&self, tree: &ExportTree, format: ExactFormat, unit: LengthUnit) -> Result<Vec<u8>, ExchangeError> {
+        let call = self.call();
+        let held = lock(&self.held);
+        exchange::write(&self.exchanging(&call), &held.shapes, exchange::Writing { tree, format, unit })
+    }
+}

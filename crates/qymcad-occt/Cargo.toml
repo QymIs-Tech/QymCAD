@@ -1,0 +1,28 @@
+[package]
+name = "qymcad-occt"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+build = "build.rs"
+
+# THE ONLY KERNEL. The one implementation of `qymcad-kernel-port` over a system OCCT: the factory and the session
+# (`KernelFactory`, `KernelSession`), the door every build goes through (step back, clean, intent, tessellate, name),
+# the naming engine that returns `NamedAfter` values, the exact exchange, and the C++ bridge under `cpp/`, reached
+# only through the one `extern "C"` block of `src/ffi.rs`. Only the application and the test harness depend on it;
+# nothing above layer 3 sees a type of it. The contract of the bridge, entry by entry, is `docs/FFI.md`.
+[dependencies]
+qymcad-kernel-port.workspace = true
+qymcad-math.workspace = true
+qymcad-mesh.workspace = true
+qymcad-curve2.workspace = true
+qymcad-meshfit.workspace = true
+qymcad-phrase.workspace = true
+qymcad-threads.workspace = true
+qymcad-value.workspace = true
+
+[build-dependencies]
+cc.workspace = true
+
+[lints]
+workspace = true

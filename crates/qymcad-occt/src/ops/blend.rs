@@ -1,0 +1,408 @@
+//! FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order of their picks), at what size
+//! (stepped back at the limiting case after its exact construction), and, a fillet whose edges do not take together,
+//! which edge refuses and what radius it does take - the rest rounded, the ones left out said in yellow rather than a
+//! wholly red node. The outcome of every blend is kept by the factory's memo under its exact input: a refusal at once,
+//! a body as the door cleaned it.
+
+use std::collections::HashSet;
+
+use qymcad_kernel_port::{
+    ChamferAsk, ChamferSize, EdgeChoice, EdgeScope, EdgeTakes, FilletAsk, FilletEdgeIssue, FilletRadius, Junction,
+    LandingNote, NameId, Named, PickedBy, RadiusAt, ReferenceFace, RefusalReason, RoleSources,
+};
+use qymcad_math::Length;
+
+use super::{Made, OpCx};
+use crate::bridge::{self, Alone, AloneTry, BlendSize, Blended, ChamferLegs, Context, FilletSize, Refused, Shape};
+use crate::door::size::{Attempted, Sized, attempt};
+use crate::memo::{Asked, Group, MemoKey, SharedMemo};
+
+/// The shares of the radius an edge refused alone is tried at, to say what it does take.
+const TAKES_UP_TO: &[f64] = &[0.5, 0.25, 0.1];
+
+/// The edges a blend takes and what it passed over.
+struct Chosen {
+    /// The sharp edges on the body, in the order of their picks.
+    edges: Vec<NameId>,
+    /// The edges asked the body does not have.
+    lost: Vec<NameId>,
+    /// How many edges were asked.
+    asked: usize,
+    /// How many smooth junctions were passed over.
+    smooth: u32,
+    /// Every edge of the body, or the edges asked.
+    scope: EdgeScope,
+}
+
+/// How a pick found an edge and where it stands in the pick: the order of the picks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct PickRank {
+    /// How it was found: by its name before by a translation.
+    by: PickedBy,
+    /// Its place in the pick.
+    place: u16,
+}
+
+/// The order of an edge among the picks: the pick holding it by its name before one translated onto it, then the
+/// lower place; an edge no pick holds after them. A corner patch where blended edges meet is claimed by the first of
+/// them (measured on the filter of the examples: in the order they came, a translation moved "corner after pick 4"
+/// to "corner after pick 30").
+fn pick_rank(sources: &RoleSources, edge: NameId) -> Option<PickRank> {
+    match sources {
+        RoleSources::Blend { picked } => {
+            picked.iter().filter(|p| p.live == edge).map(|p| PickRank { by: p.by, place: p.place }).min()
+        }
+        RoleSources::NodeOnly | RoleSources::Profile { .. } | RoleSources::Image { .. } => None,
+    }
+}
+
+/// The edges of `choice` a blend of `source` takes. Smooth edges (the tangent junctions of earlier blends) have
+/// nothing left to round and are passed over; an edge the body does not have is not handed to OCCT, and said.
+fn choose(ocx: &OpCx<'_>, source: &Shape, choice: &EdgeChoice) -> Result<Chosen, Refused> {
+    let step = "blend/edges";
+    let listing = bridge::edges(ocx.cx, source)?;
+    if listing.edges.is_empty() {
+        return Err(Refused::of(RefusalReason::BodyHasNoEdges, step));
+    }
+    let named = |junction: Junction| -> Vec<NameId> {
+        listing.edges.iter().filter(|e| e.junction == junction).filter_map(|e| e.label.name()).collect()
+    };
+    let smooth: HashSet<NameId> = named(Junction::Smooth).into_iter().collect();
+    let smooth_count = qymcad_value::count32(smooth.len());
+    match choice {
+        EdgeChoice::Every => {
+            let mut sharp = named(Junction::Sharp);
+            sharp.dedup();
+            if sharp.is_empty() {
+                return Err(Refused::of(RefusalReason::AllEdgesSmooth, step));
+            }
+            let asked = sharp.len();
+            Ok(Chosen { edges: sharp, lost: Vec::new(), asked, smooth: smooth_count, scope: EdgeScope::EveryEdge })
+        }
+        EdgeChoice::Named { edges } => {
+            if edges.is_empty() {
+                return Err(Refused::of(RefusalReason::NothingNamed { what: Named::Edges }, step));
+            }
+            let on_body: HashSet<NameId> = listing.edges.iter().filter_map(|e| e.label.name()).collect();
+            let lost: Vec<NameId> = edges.iter().copied().filter(|e| !on_body.contains(e)).collect();
+            if lost.len() == edges.len() {
+                let held = qymcad_value::count32(on_body.len());
+                return Err(Refused::of(RefusalReason::EdgesNotFound { lost, held }, step));
+            }
+            let mut kept: Vec<NameId> = Vec::new();
+            for e in edges {
+                if on_body.contains(e) && !smooth.contains(e) && !kept.contains(e) {
+                    kept.push(*e);
+                }
+            }
+            if kept.is_empty() {
+                return Err(Refused::of(RefusalReason::AllEdgesSmooth, step));
+            }
+            kept.sort_by_key(|e| {
+                let rank = pick_rank(&ocx.roles.sources, *e);
+                (rank.is_none(), rank)
+            });
+            Ok(Chosen { edges: kept, lost, asked: edges.len(), smooth: smooth_count, scope: EdgeScope::TheseEdges })
+        }
+    }
+}
+
+impl Chosen {
+    /// What an attempt of these edges made, the edges left out said.
+    fn made(&self, attempted: Attempted) -> Made {
+        let mut made = Made::plain(attempted.shape);
+        made.size = attempted.size;
+        made.sliver = attempted.sliver;
+        made.blend_edges.clone_from(&self.edges);
+        if !self.lost.is_empty() {
+            made.notes.push(LandingNote::EdgesDropped {
+                asked: qymcad_value::count32(self.asked),
+                dropped: self.lost.clone(),
+            });
+        }
+        made
+    }
+
+    /// A refusal of a blend of every edge says so: the bridge only saw the edges listed.
+    fn scoped(&self, refused: Refused) -> Refused {
+        match (self.scope, refused.reason()) {
+            (EdgeScope::EveryEdge, RefusalReason::BlendNotBuilt { .. }) => {
+                refused.with_reason(RefusalReason::BlendNotBuilt { scope: EdgeScope::EveryEdge })
+            }
+            (EdgeScope::EveryEdge | EdgeScope::TheseEdges, _) => refused,
+        }
+    }
+
+    /// The bytes of the edges for the memo.
+    fn asked(&self, asked: Asked) -> Asked {
+        let scope = match self.scope {
+            EdgeScope::EveryEdge => 1,
+            EdgeScope::TheseEdges => 2,
+        };
+        let asked = asked.tag(scope).count(self.edges.len());
+        let asked = self.edges.iter().fold(asked, |a, e| a.name(*e));
+        self.lost.iter().fold(asked.count(self.lost.len()), |a, e| a.name(*e))
+    }
+}
+
+/// The outcome of `work`, asked of the memo first. A refusal is kept at once; a body is kept by the door once it has
+/// cleaned it (`OpCx::keep_cleaned`), so an answer of the memo lands with nothing left to clean.
+fn remembered(ocx: &mut OpCx<'_>, key: MemoKey, work: impl FnOnce() -> Result<Made, Refused>) -> Result<Made, Refused> {
+    if let Some(found) = ocx.memo.find(ocx.cx, &key) {
+        return found;
+    }
+    let outcome = work();
+    // counted where the kernel worked it out, whether or not it is kept after: a stop before the door keeps the body
+    // still cost the build
+    if !matches!(&outcome, Err(refused) if matches!(refused.reason(), RefusalReason::Stopped)) {
+        ocx.memo.count_whole();
+    }
+    match &outcome {
+        Ok(_) => ocx.keep_cleaned = Some(key),
+        Err(_) => ocx.memo.keep(ocx.cx, key, &outcome),
+    }
+    outcome
+}
+
+/// A FILLET. At the limiting case the door steps it back; if the edges asked do not take together, each is tried
+/// alone and the refusal says which refuse this radius and which radius they do accept, and the rest are rounded.
+pub(super) fn fillet(ocx: &mut OpCx<'_>, ask: &FilletAsk) -> Result<Made, Refused> {
+    let source = ocx.source()?;
+    let chosen = choose(ocx, source, &ask.edges)?;
+    let asked = chosen.asked(Asked::default().tag(1));
+    let asked = match &ask.radius {
+        FilletRadius::Constant { radius } => asked.tag(1).length(*radius),
+        FilletRadius::AtVertices { default, at } => {
+            let asked = asked.tag(2).length(*default).count(at.len());
+            at.iter().fold(asked, |a, r| {
+                a.length(Length::mm(r.at.x)).length(Length::mm(r.at.y)).length(Length::mm(r.at.z)).length(r.radius)
+            })
+        }
+    };
+    // the state of the body read once: the key of the node and the keys of the roundings tried inside it
+    let state = MemoKey::of(ocx.cx, source, Asked::default())?;
+    let key = state.with(asked);
+    let on = Rounding { cx: ocx.cx, memo: ocx.memo, source, state: &state };
+    remembered(ocx, key, || fillet_work(on, &chosen, &ask.radius))
+}
+
+/// What a fillet works on: the session's calls, the factory's memory, the body asked and its state.
+#[derive(Clone, Copy)]
+struct Rounding<'a> {
+    /// The context of the session's calls.
+    cx: &'a Context,
+    /// The factory's memory of blends.
+    memo: &'a SharedMemo,
+    /// The body asked.
+    source: &'a Shape,
+    /// The state of the body asked (`MemoKey::of` with nothing asked).
+    state: &'a MemoKey,
+}
+
+impl Rounding<'_> {
+    /// `edges` rounded together at `radius` on the body asked: a group built on a body in the same state before is
+    /// answered from the memory, a copy of its body handed out.
+    fn group(&self, edges: &[NameId], radius: Length) -> Result<Shape, Refused> {
+        let group = Group { edges, radius };
+        if let Some(found) = self.memo.group(self.cx, self.state, group) {
+            return found;
+        }
+        let built = bridge::fillet(self.cx, Blended { source: self.source, edges }, FilletSize::Constant { radius });
+        self.memo.keep_group(self.cx, self.state, group, &built);
+        built
+    }
+}
+
+/// The fillet of the chosen edges at `radius`.
+fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Result<Made, Refused> {
+    let Rounding { cx, source, .. } = on;
+    let blended = Blended { source, edges: &chosen.edges };
+    match radius {
+        FilletRadius::Constant { radius } => {
+            let radius = *radius;
+            let work = |f: f64| on.group(&chosen.edges, Length::mm(radius.mm * f));
+            let limit = || bridge::limit(cx, blended, BlendSize::Fillet { radius });
+            match attempt(&Sized { size: radius, work: &work, limit: Some(&limit) }) {
+                Ok(attempted) => Ok(chosen.made(attempted)),
+                Err(refused) => match (chosen.scope, refused.reason()) {
+                    (EdgeScope::TheseEdges, RefusalReason::BlendNotBuilt { .. }) => one_by_one(on, chosen, radius),
+                    (EdgeScope::EveryEdge | EdgeScope::TheseEdges, _) => Err(chosen.scoped(refused)),
+                },
+            }
+        }
+        FilletRadius::AtVertices { default, at } => {
+            // every radius steps back by one factor, the default and those at the vertices alike
+            let largest = at.iter().map(|r| r.radius.mm).fold(default.mm, f64::max);
+            let work = |f: f64| {
+                let scaled: Vec<RadiusAt> =
+                    at.iter().map(|r| RadiusAt { at: r.at, radius: Length::mm(r.radius.mm * f) }).collect();
+                let size = FilletSize::AtVertices { fallback: Length::mm(default.mm * f), at: &scaled };
+                bridge::fillet(cx, blended, size)
+            };
+            attempt(&Sized { size: Length::mm(largest), work: &work, limit: None })
+                .map(|attempted| chosen.made(attempted))
+                .map_err(|refused| chosen.scoped(refused))
+        }
+    }
+}
+
+impl Rounding<'_> {
+    /// What each edge of `tries` comes to rounded alone on the body asked, in the order of the tries: an edge tried on
+    /// a body in the same state before is answered from the memory, the others are tried together in one call.
+    fn alone(&self, tries: &[AloneTry]) -> Result<Vec<Alone>, Refused> {
+        let known: Vec<Option<Alone>> = tries.iter().map(|t| self.memo.alone(self.state, t.edge, t.radius)).collect();
+        let open: Vec<AloneTry> = tries.iter().zip(&known).filter(|(_, k)| k.is_none()).map(|(t, _)| *t).collect();
+        let mut built = bridge::fillet_alone(self.cx, self.source, &open)?.into_iter();
+        let mut out = Vec::with_capacity(tries.len());
+        for (t, k) in tries.iter().zip(known) {
+            let alone = k.unwrap_or_else(|| {
+                let alone = built.next().unwrap_or(Alone::Refuses);
+                self.memo.keep_alone(self.state, t.edge, t.radius, alone);
+                alone
+            });
+            out.push(alone);
+        }
+        Ok(out)
+    }
+}
+
+/// THE EDGES THAT REFUSE told with what they take, and what does take built: the rest as a group, or one at a time on
+/// top of one another - edge by edge on the running result often builds where the group fails at once. What an edge
+/// came to alone on the body asked is kept by the factory's memory: a click adding an edge to the fillet asks all the
+/// others of the same body again, and builds only the new one; the edges not known yet are tried side by side.
+fn one_by_one(on: Rounding<'_>, chosen: &Chosen, radius: Length) -> Result<Made, Refused> {
+    let cx = on.cx;
+    let step = "fillet/one-by-one";
+    let one = |base: &Shape, edge: NameId| {
+        bridge::fillet(cx, Blended { source: base, edges: &[edge] }, FilletSize::Constant { radius })
+    };
+    // one edge alone was tried at the radius already: the group refused is that edge refused, and the same build again
+    // refuses again (one build of the eight a refused edge costs, 1.0 s of 7.4 s on the cooler's edges)
+    let at_radius = match chosen.edges.as_slice() {
+        [_] => vec![Alone::Refuses],
+        edges => on.alone(&edges.iter().map(|e| AloneTry { edge: *e, radius }).collect::<Vec<_>>())?,
+    };
+    let refusing: Vec<NameId> =
+        chosen.edges.iter().zip(&at_radius).filter(|(_, a)| **a == Alone::Refuses).map(|(e, _)| *e).collect();
+    // the largest share of the radius each refusing edge does accept, or none: data, not a phrase; the shares tried
+    // in turn, every edge still refusing at once
+    let mut up_to: Vec<EdgeTakes> = vec![EdgeTakes::Nothing; refusing.len()];
+    let mut open: Vec<usize> = (0..refusing.len()).collect();
+    for share in TAKES_UP_TO {
+        if open.is_empty() {
+            break;
+        }
+        let at = Length::mm(radius.mm * share);
+        let tries: Vec<AloneTry> = open.iter().map(|i| AloneTry { edge: refusing[*i], radius: at }).collect();
+        let answers = on.alone(&tries)?;
+        let mut still = Vec::new();
+        for (i, alone) in open.into_iter().zip(answers) {
+            match alone {
+                Alone::Takes => up_to[i] = EdgeTakes::UpTo { radius: at },
+                Alone::Refuses => still.push(i),
+            }
+        }
+        open = still;
+    }
+    let issues: Vec<FilletEdgeIssue> =
+        refusing.iter().zip(up_to).map(|(edge, takes)| FilletEdgeIssue { edge: *edge, takes }).collect();
+    if issues.is_empty() {
+        // each takes alone and not together: neighbouring fillets cross
+        return Err(Refused::of(RefusalReason::FilletEdgesOneByOne { radius }, step));
+    }
+    let good: Vec<NameId> = chosen.edges.iter().copied().filter(|e| issues.iter().all(|i| i.edge != *e)).collect();
+    let mut taken = good.clone();
+    let mut shape = if good.is_empty() { None } else { on.group(&good, radius).ok() };
+    if shape.is_none() && good.len() > 1 {
+        // one that does not take on top of the rest - the rounds conflicting - is passed over, the most is built
+        let mut running: Option<Shape> = None;
+        taken.clear();
+        for edge in &good {
+            let next = match running.as_ref() {
+                Some(base) => one(base, *edge),
+                None => on.group(&[*edge], radius),
+            };
+            if let Ok(next) = next {
+                running = Some(next);
+                taken.push(*edge);
+            }
+        }
+        shape = running;
+    }
+    let Some(shape) = shape else {
+        let issues = issues.clone();
+        return Err(Refused::of(
+            RefusalReason::FilletRadiusTooBig { radius, issues, smooth_skipped: chosen.smooth },
+            step,
+        ));
+    };
+    let mut made = Made::plain(shape);
+    let mut dropped: Vec<NameId> = chosen.edges.iter().copied().filter(|e| !taken.contains(e)).collect();
+    dropped.extend(chosen.lost.iter().copied());
+    made.notes.push(LandingNote::EdgesDropped { asked: qymcad_value::count32(chosen.asked), dropped });
+    made.blend_edges = taken;
+    Ok(made)
+}
+
+/// A CHAMFER: one leg, two legs, or a leg and an angle; both legs step back, an angle is no length and stays as
+/// asked. An asymmetric chamfer of every edge is refused: its reference face is not defined for every edge.
+pub(super) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Made, Refused> {
+    if matches!(ask.edges, EdgeChoice::Every)
+        && matches!(ask.size, ChamferSize::TwoLegs { .. } | ChamferSize::LegAndAngle { .. })
+    {
+        return Err(Refused::of(RefusalReason::ChamferNeedsEdges, "chamfer/edges"));
+    }
+    let source = ocx.source()?;
+    let chosen = choose(ocx, source, &ask.edges)?;
+    let reference = |a: Asked, from: ReferenceFace| match from {
+        ReferenceFace::FirstSide => a.tag(1),
+        ReferenceFace::SecondSide => a.tag(2),
+        ReferenceFace::Face { face } => a.tag(3).name(face),
+        ReferenceFace::FirstByWalk => a.tag(4),
+        ReferenceFace::SecondByWalk => a.tag(5),
+    };
+    let asked = chosen.asked(Asked::default().tag(2));
+    let asked = match ask.size {
+        ChamferSize::Equal { leg } => asked.tag(1).length(leg),
+        ChamferSize::TwoLegs { first, second, from } => reference(asked.tag(2).length(first).length(second), from),
+        ChamferSize::LegAndAngle { leg, angle, from } => reference(asked.tag(3).length(leg).angle(angle), from),
+    };
+    let cx = ocx.cx;
+    let key = MemoKey::of(cx, source, asked)?;
+    remembered(ocx, key, || chamfer_work(cx, source, &chosen, ask.size))
+}
+
+/// The chamfer of the chosen edges.
+fn chamfer_work(cx: &Context, source: &Shape, chosen: &Chosen, size: ChamferSize) -> Result<Made, Refused> {
+    let blended = Blended { source, edges: &chosen.edges };
+    let scaled = |l: Length, f: f64| Length::mm(l.mm * f);
+    let legs = |f: f64| match size {
+        ChamferSize::Equal { leg } => ChamferLegs::Equal { leg: scaled(leg, f) },
+        ChamferSize::TwoLegs { first, second, from } => {
+            ChamferLegs::Two { first: scaled(first, f), second: scaled(second, f), from }
+        }
+        ChamferSize::LegAndAngle { leg, angle, from } => ChamferLegs::LegAndAngle { leg: scaled(leg, f), angle, from },
+    };
+    let largest = match size {
+        ChamferSize::Equal { leg } => leg.mm,
+        ChamferSize::TwoLegs { first, second, .. } => first.mm.max(second.mm),
+        ChamferSize::LegAndAngle { leg, angle, .. } => leg.mm.max(leg.mm * angle.to_radians().tan().abs()),
+    };
+    // the exact construction knows two legs: a leg and an angle make the second leg of the angle between the faces,
+    // which the construction does not
+    let limit_size = match size {
+        ChamferSize::Equal { leg } => {
+            Some(BlendSize::Chamfer { first: leg, second: leg, from: ReferenceFace::FirstSide })
+        }
+        ChamferSize::TwoLegs { first, second, from } => Some(BlendSize::Chamfer { first, second, from }),
+        ChamferSize::LegAndAngle { .. } => None,
+    };
+    let work = |f: f64| bridge::chamfer(cx, blended, legs(f));
+    let exact = || match limit_size {
+        Some(blend) => bridge::limit(cx, blended, blend),
+        None => Err(Refused::of(RefusalReason::BlendNotBuilt { scope: EdgeScope::TheseEdges }, "chamfer/limit")),
+    };
+    attempt(&Sized { size: Length::mm(largest), work: &work, limit: Some(&exact) })
+        .map(|attempted| chosen.made(attempted))
+        .map_err(|refused| chosen.scoped(refused))
+}

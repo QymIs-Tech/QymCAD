@@ -1,0 +1,105 @@
+//! THE BLOB ROUND TRIP: a body saved into the one blob version and loaded into another session is the same body - its
+//! volume, its names, its mesh; damaged bytes load nothing.
+
+use qymcad_kernel_port::{BodyBlob, BodyBlobs, BodyKey, EdgeChoice, FilletAsk, FilletRadius, Intent, ShapeBytes, Work};
+use qymcad_math::{Length, Point3};
+
+use super::fixture::{Ask, Kernel, Lands};
+use super::reasons::tag;
+
+#[test]
+fn a_saved_body_loads_as_the_same_body() {
+    let mut first = Kernel::new();
+    first.block(1, 10.0, Point3 { x: 0.0, y: 0.0, z: 0.0 });
+    let edge = first.edge(1, Point3 { x: 10.0, y: 5.0, z: 10.0 });
+    let fillet = Work::Fillet(FilletAsk {
+        edges: EdgeChoice::Named { edges: vec![edge] },
+        radius: FilletRadius::Constant { radius: Length::mm(2.0) },
+    });
+    first.apply(Ask::on(Lands { body: 2, from: 1 }, fillet, Intent::ChangesFaces)).expect("the fillet");
+    let key = BodyKey::from_bits(2);
+    let blobs = first.session().save_bodies(&[key]).expect("saved");
+    let mut second = Kernel::new();
+    second.session().load_bodies(&blobs).expect("loaded");
+    assert_eq!(first.volume(2).to_bits(), second.volume(2).to_bits(), "the volume changed through the blob");
+    let names = |k: &mut Kernel| -> Vec<_> {
+        let built = k.session().mesh(key).expect("the mesh");
+        built.faces().iter().map(|f| f.name).chain(built.edges().iter().map(|e| e.name)).collect()
+    };
+    assert_eq!(names(&mut first), names(&mut second), "the names changed through the blob");
+    assert_eq!(second.session().save_bodies(&[key]).expect("saved again"), blobs, "the blob is not stable");
+}
+
+/// A BODY LOADED FROM ITS SAVED BYTES IS SAVED AS THEM, and a blend asked of it in the loading session answers what the
+/// saving session kept: the settled blob is remembered on the body, from its first save on one side and from the bytes it
+/// was loaded from on the other, and the two key alike. A body rounded again after the load saves new bytes.
+#[test]
+fn a_body_loaded_from_its_bytes_saves_them_and_keys_its_blends_alike() {
+    let mut first = Kernel::new();
+    first.block(1, 10.0, Point3 { x: 0.0, y: 0.0, z: 0.0 });
+    let edge = first.edge(1, Point3 { x: 10.0, y: 5.0, z: 10.0 });
+    let fillet = |radius: f64| {
+        Work::Fillet(FilletAsk {
+            edges: EdgeChoice::Named { edges: vec![edge] },
+            radius: FilletRadius::Constant { radius: Length::mm(radius) },
+        })
+    };
+    first.apply(Ask::on(Lands { body: 2, from: 1 }, fillet(2.0), Intent::ChangesFaces)).expect("the fillet");
+    let key = BodyKey::from_bits(1);
+    let blobs = first.session().save_bodies(&[key]).expect("saved");
+    assert_eq!(first.session().save_bodies(&[key]).expect("saved again"), blobs, "a second save wrote other bytes");
+    let mut second = first.beside();
+    second.session().load_bodies(&blobs).expect("loaded");
+    assert_eq!(
+        second.session().save_bodies(&[key]).expect("saved from the load"),
+        blobs,
+        "the loaded body saved new bytes"
+    );
+    let landed =
+        second.apply(Ask::on(Lands { body: 2, from: 1 }, fillet(2.0), Intent::ChangesFaces)).expect("the fillet");
+    assert_eq!(first.volume(2).to_bits(), second.volume(2).to_bits(), "the fillet of the loaded body is another body");
+    assert!(!landed.built.faces().is_empty(), "the fillet of the loaded body has no faces");
+    let rounded = second.session().save_bodies(&[BodyKey::from_bits(2)]).expect("the rounded body saved");
+    assert_ne!(rounded.blobs[0].shape, blobs.blobs[0].shape, "the rounded body saved the bytes of the block");
+}
+
+#[test]
+fn damaged_bytes_load_nothing() {
+    let mut k = Kernel::new();
+    k.block(1, 10.0, Point3 { x: 0.0, y: 0.0, z: 0.0 });
+    let mut blobs = k.session().save_bodies(&[BodyKey::from_bits(1)]).expect("saved");
+    blobs.blobs[0].body = BodyKey::from_bits(7);
+    blobs.blobs.push(BodyBlob { body: BodyKey::from_bits(8), shape: ShapeBytes::new(b"QYMB but not".to_vec()) });
+    let refused = k.session().load_bodies(&BodyBlobs { blobs: blobs.blobs }).expect_err("damaged bytes");
+    assert_eq!(tag(&refused.reason), "ShapeBytesUnreadable");
+    assert!(k.session().mesh(BodyKey::from_bits(7)).is_err(), "a blob loaded beside a damaged one");
+}
+
+/// THE WORDS OF THE KERNEL REACH THE NOTE OF A REFUSAL: a saved block whose stream of shape is garbled at its head, its
+/// sum made again so the blob passes as whole, is refused as bytes that do not read, and the note of that refusal
+/// carries what the kernel threw - not only the words of the refusal.
+#[test]
+fn the_words_of_the_kernel_reach_the_note_of_a_refusal() {
+    let mut k = Kernel::new();
+    k.block(1, 10.0, Point3 { x: 0.0, y: 0.0, z: 0.0 });
+    let mut blobs = k.session().save_bodies(&[BodyKey::from_bits(1)]).expect("saved");
+    let _quiet = k.notes();
+    let mut bytes = blobs.blobs[0].shape.bytes().to_vec();
+    // magic 4, version 4, the length of the stream 8: the stream starts at 16; its head is garbled
+    for b in bytes.iter_mut().skip(16).take(12) {
+        *b = b'X';
+    }
+    let body = bytes.len() - 8;
+    let sum = bytes[..body]
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3));
+    bytes[body..].copy_from_slice(&sum.to_le_bytes());
+    blobs.blobs[0] = BodyBlob { body: BodyKey::from_bits(7), shape: ShapeBytes::new(bytes) };
+    let refused = k.session().load_bodies(&blobs).expect_err("a garbled stream");
+    let notes = k.notes();
+    assert_eq!(tag(&refused.reason), "ShapeBytesUnreadable", "refused for {:?}", refused.reason);
+    let said = notes.iter().any(|n| {
+        n.step.starts_with("blob/read") && !n.detail.is_empty() && n.detail != "the shape stream holds no shape"
+    });
+    assert!(said, "no note carries what the kernel threw: {notes:#?}");
+}

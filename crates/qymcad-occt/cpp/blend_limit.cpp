@@ -1,0 +1,386 @@
+// THE LIMITING CASE OF A BLEND, BUILT EXACTLY: `qym_build_blend_limit`. A chamfer or a fillet whose size eats a face
+// whole - a leg as high as the side it lies on, a radius as high as the step it rounds - is refused by the kernel at
+// its size: the blend surface lands exactly on the far edge of the face and the algorithm meets the degenerate strip it
+// would leave. Built a hair smaller with the strip taken out, the result is off the drawing by the step (measured: 7e-6
+// to 1.2e-2 mm^3 on blocks of 4e3 to 1.2e4 mm^3).
+//
+// Where every edge is a straight line between two planar faces meeting convexly, the blend is a prism: its section,
+// across the edge, is the corner the blend takes off - a triangle for a chamfer, the corner less a circle for a fillet -
+// and it runs the length of the edge. That prism, carried past both ends, is cut from the body: one boolean, exact to
+// the drawing, the eaten face gone with no strip. Past the ends of an edge whose end faces bound the body the prism
+// meets nothing; where it would (an edge ending against a wall), a face of the prism other than the blend's is left in
+// the body, and the construction refuses: what bounds the material it took off is then not the blend alone.
+
+#include "common.hpp"
+
+#include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Cut.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepClass_FaceClassifier.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
+#include <BRep_Builder.hxx>
+#include <GC_MakeArcOfCircle.hxx>
+#include <ShapeUpgrade_UnifySameDomain.hxx>
+#include <TopExp.hxx>
+#include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
+#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
+
+#include <algorithm>
+#include <utility>
+#include <vector>
+
+namespace {
+
+/// The probe a little way off the middle of an edge that tells which side of it a face lies on: a thousandth of a
+/// millimetre, or a thousandth of the edge when that is shorter.
+constexpr double PROBE_OFF_EDGE = 1e-3;
+/// How near a probe must stand to a face to count as on it, beside the edge.
+constexpr double PROBE_ON_FACE = 1e-7;
+/// Two faces meet convexly when going into either goes into the body beside the other by more than this cosine.
+constexpr double CONVEX_COSINE = 1e-9;
+/// An edge shorter than this has no direction to run a prism along.
+constexpr double SHORTEST_EDGE = 1e-6;
+
+/// The blend a limiting construction builds: a fillet of `radius`, or a chamfer of legs `first` on the reference face
+/// and `second` on the other.
+enum class LimitForm { Fillet, Chamfer };
+
+/// AN EDGE AND ITS TWO FACES AS THE BLEND SEES THEM: where it runs, and the directions across it - into each face, and
+/// out of each face.
+struct Corner {
+    gp_Pnt start;
+    gp_Dir along;
+    double length;
+    gp_Vec into_first;
+    gp_Vec into_second;
+    gp_Vec out_first;
+    gp_Vec out_second;
+    TopoDS_Face first;
+    TopoDS_Face second;
+};
+
+/// WHETHER THE BLEND LANDS ON ITS FACES: the point `reach` off the edge, across it into `face`, at its start, its middle
+/// and its end, is on the face - inside it or on its boundary. A size past the face is no limiting case but a blend
+/// rolling over the edge of the next one, which the kernel refuses and this construction does not build either
+/// (measured: a chamfer of 10.5 on a side 10 high came in green, the bottom of the block cut).
+bool lands_on(const Corner& c, const TopoDS_Face& face, const gp_Vec& reach, double same_point) {
+    for (double t : {0.0, 0.5, 1.0}) {
+        const gp_Pnt at = c.start.Translated(gp_Vec(c.along) * (c.length * t)).Translated(reach);
+        BRepClass_FaceClassifier cls(face, at, same_point);
+        if (cls.State() == TopAbs_OUT) return false;
+    }
+    return true;
+}
+
+/// The outward normal of a planar face; false where the face is not a plane.
+bool plane_out(const TopoDS_Face& f, gp_Vec& out) {
+    BRepAdaptor_Surface s(f, Standard_False);
+    if (s.GetType() != GeomAbs_Plane) return false;
+    gp_Dir n = s.Plane().Axis().Direction();
+    if (f.Orientation() == TopAbs_REVERSED) n.Reverse();
+    out = gp_Vec(n);
+    return true;
+}
+
+/// The direction across the edge, lying in `face`, that goes into the face: of the two, the one whose point a little
+/// way off the middle of the edge the face holds.
+bool into_face(const TopoDS_Face& face, const gp_Vec& out, const Corner& c, const gp_Pnt& middle, gp_Vec& into) {
+    gp_Vec across = out.Crossed(gp_Vec(c.along));
+    if (across.Magnitude() < gp::Resolution()) return false;
+    across.Normalize();
+    const double reach = std::min(PROBE_OFF_EDGE, c.length * PROBE_OFF_EDGE);
+    for (double sign : {1.0, -1.0}) {
+        BRepClass_FaceClassifier cls(face, middle.Translated(across * (sign * reach)), PROBE_ON_FACE);
+        if (cls.State() == TopAbs_IN) {
+            into = across * sign;
+            return true;
+        }
+    }
+    return false;
+}
+
+/// The corner of `edge`, the first face chosen as the asymmetric chamfer chooses its reference - the one of the two the
+/// side asked names (`qym_reference_pair`), the face in `reference` where it is one of them - or false where the edge
+/// is not a straight line between two planar faces meeting convexly.
+bool corner_of(const TopoDS_Edge& edge, const TopTools_IndexedDataMapOfShapeListOfShape& faces_of,
+               QymReferenceFaceTag side, const std::vector<TopoDS_Face>& reference, Corner& c) {
+    BRepAdaptor_Curve curve(edge);
+    if (curve.GetType() != GeomAbs_Line || !faces_of.Contains(edge)) return false;
+    const TopTools_ListOfShape& faces = faces_of.FindFromKey(edge);
+    if (faces.Extent() != 2) return false;
+    const QymLegFaces legs = qym_reference_pair(faces, side);
+    c.first = legs.first;
+    c.second = legs.second;
+    for (const TopoDS_Face& face : reference)
+        if (c.second.IsSame(face)) std::swap(c.first, c.second);
+    const gp_Pnt a = curve.Value(curve.FirstParameter());
+    const gp_Pnt b = curve.Value(curve.LastParameter());
+    c.length = a.Distance(b);
+    if (c.length < SHORTEST_EDGE) return false;
+    c.start = a;
+    c.along = gp_Dir(gp_Vec(a, b));
+    if (!plane_out(c.first, c.out_first) || !plane_out(c.second, c.out_second)) return false;
+    const gp_Pnt middle = a.Translated(gp_Vec(a, b) * 0.5);
+    if (!into_face(c.first, c.out_first, c, middle, c.into_first)) return false;
+    if (!into_face(c.second, c.out_second, c, middle, c.into_second)) return false;
+    // convex: going into either face goes into the body beside the other
+    return c.into_first.Dot(c.out_second) < -CONVEX_COSINE && c.into_second.Dot(c.out_first) < -CONVEX_COSINE;
+}
+
+/// THE SECTION OF THE PRISM A BLEND TAKES OFF: laid out from `on_first` on the first face to `on_second` on the second -
+/// straight for a chamfer, an arc of `radius` about `centre` for a fillet - and closed outside the body.
+struct Section {
+    gp_Vec on_first;
+    gp_Vec on_second;
+    LimitForm form;
+    gp_Vec centre;
+    double radius;
+};
+
+/// The prism of `sec` along the corner `c`, carried `past` beyond both ends; the face the blend side of the section
+/// sweeps is given back in `surface`. Null where it was not built.
+TopoDS_Shape prism_of(const Corner& c, const Section& sec, double past, TopoDS_Face& surface) {
+    const gp_Pnt origin = c.start.Translated(gp_Vec(c.along) * -past);
+    const auto at = [&](const gp_Vec& v) { return origin.Translated(v); };
+    const double out = 2.0 * (sec.on_first.Magnitude() + sec.on_second.Magnitude()) + 1.0;
+    const gp_Vec p1 = sec.on_first;
+    const gp_Vec p2 = sec.on_first + c.out_first * out;
+    const gp_Vec p3 = (c.out_first + c.out_second) * out;
+    const gp_Vec p4 = sec.on_second + c.out_second * out;
+    const gp_Vec p5 = sec.on_second;
+    BRepBuilderAPI_MakeWire wire;
+    wire.Add(BRepBuilderAPI_MakeEdge(at(p1), at(p2)).Edge());
+    wire.Add(BRepBuilderAPI_MakeEdge(at(p2), at(p3)).Edge());
+    wire.Add(BRepBuilderAPI_MakeEdge(at(p3), at(p4)).Edge());
+    wire.Add(BRepBuilderAPI_MakeEdge(at(p4), at(p5)).Edge());
+    TopoDS_Edge side;
+    if (sec.form == LimitForm::Fillet) {
+        const gp_Vec toward = (gp_Vec(0, 0, 0) - sec.centre).Normalized();
+        const gp_Vec middle = sec.centre + toward * sec.radius;
+        GC_MakeArcOfCircle arc(at(p5), at(middle), at(p1));
+        if (!arc.IsDone()) return TopoDS_Shape();
+        side = BRepBuilderAPI_MakeEdge(arc.Value()).Edge();
+    } else {
+        side = BRepBuilderAPI_MakeEdge(at(p5), at(p1)).Edge();
+    }
+    wire.Add(side);
+    if (!wire.IsDone()) return TopoDS_Shape();
+    // the wire joins the edges at shared vertices and may hold a copy of the one added: the prism sweeps the copy
+    side = wire.Edge();
+    BRepBuilderAPI_MakeFace face(wire.Wire(), Standard_True);
+    if (!face.IsDone()) return TopoDS_Shape();
+    BRepPrimAPI_MakePrism prism(face.Face(), gp_Vec(c.along) * (c.length + 2.0 * past));
+    if (!prism.IsDone()) return TopoDS_Shape();
+    const TopTools_ListOfShape& swept = prism.Generated(side);
+    if (swept.Extent() != 1) return TopoDS_Shape();
+    surface = TopoDS::Face(swept.First());
+    return prism.Shape();
+}
+
+/// The refusal of a limiting construction that does not apply to these edges.
+QymStatus not_built(const char* what) {
+    QymReasonFacts facts = qym_facts();
+    facts.blend_not_built.scope = QymEdgeScope::TheseEdges;
+    facts.blend_not_built.came = QymBlendCame::NotBuilt;
+    return qym_refuse_with(QymReason::BlendNotBuilt, facts, "blend/limit", what);
+}
+
+/// An edge asked: the edge and its place in the ask.
+struct LimitEdge {
+    TopoDS_Edge edge;
+    uint32_t place;
+};
+
+/// The prism of every edge asked and the blend surface each sweeps, labelled `Blend` after the edge's name.
+struct Prisms {
+    TopTools_ListOfShape tools;
+    TopTools_ListOfShape sides;
+    TopoDS_Compound all;
+    std::vector<TopoDS_Face> surfaces;
+    std::vector<QymLabel> labels;
+};
+
+/// A blend laid on its edge: the corner and the section, kept to tell whether two blends cross on a face they share.
+struct Laid {
+    Corner corner;
+    Section section;
+};
+
+/// Whether the strip `b` takes off `face` holds `p` strictly inside: within the length of its edge, and farther than
+/// `tol` from both the edge and the line where `b` touches the face.
+bool strip_holds(const Laid& b, const TopoDS_Face& face, const gp_Pnt& p, double tol) {
+    const gp_Vec from(b.corner.start, p);
+    const double s = from.Dot(gp_Vec(b.corner.along));
+    if (s <= tol || s >= b.corner.length - tol) return false;
+    const auto inside = [&](const TopoDS_Face& f, const gp_Vec& on) {
+        if (!f.IsSame(face)) return false;
+        const double d = from.Dot(on.Normalized());
+        return d > tol && d < on.Magnitude() - tol;
+    };
+    return inside(b.corner.first, b.section.on_first) || inside(b.corner.second, b.section.on_second);
+}
+
+/// WHETHER BLEND `a` CROSSES INTO THE STRIP OF `b` on a face they share: where `a` touches the face, at the middle of
+/// its edge, stands inside the strip `b` takes off. Meeting only along that line is the limiting case and builds (a
+/// cube of 4, its upright edges R2: a cylinder); past it each takes what the other leaves and the cut lands a body no
+/// blend draws (R2.5: 42.7 mm^3 of mesh, six faces, four rounds meeting in cusps). The middle of the edge alone is
+/// looked at: two strips of unequal length may cross past it unseen.
+bool crosses(const Laid& a, const Laid& b, double tol) {
+    const gp_Pnt middle = a.corner.start.Translated(gp_Vec(a.corner.along) * (0.5 * a.corner.length));
+    return strip_holds(b, a.corner.first, middle.Translated(a.section.on_first), tol) ||
+           strip_holds(b, a.corner.second, middle.Translated(a.section.on_second), tol);
+}
+
+}  // namespace
+
+// THE BLEND ON THE EDGES NAMED, BUILT AS THE PRISMS IT TAKES OFF. Refused where an edge is not a straight line between
+// planar faces meeting convexly, where two edges asked share a vertex (their corner is a blend of its own), where the
+// blend reaches past a face it lies on, or where a prism takes off more than the blend.
+extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendLimitAsk* ask, QymShape** out) noexcept {
+    return qym_guarded("blend/limit", [&]() -> QymStatus {
+        if (out != nullptr) *out = nullptr;
+        const QymStatus need =
+            qym_need("blend/limit", {{"null context", cx}, {"null request", ask}, {"null output", out}});
+        if (!qym_is_ok(need)) return need;
+        if (!qym_alive(ask->source)) return qym_not_held(QymInput::Source, "blend/limit");
+        if (!qym_slice_ok(ask->edges)) return qym_fault("blend/limit", "a list of edges with items behind a null pointer");
+        if (ask->edges.len == 0) return qym_nothing_named(QymNamed::Edges, "blend/limit");
+        const QymBlendLimit& how = ask->blend;
+        LimitForm form = LimitForm::Fillet;
+        double a = 0.0;
+        double b = 0.0;
+        QymReferenceFaceTag side = QymReferenceFaceTag::FirstSide;
+        const QymName* reference_name = nullptr;
+        if (how.tag == QymBlendLimitTag::Fillet) {
+            a = how.fillet.radius;
+            if (!(a > 0.0)) return qym_not_above_zero(QymSizeName::Radius, "blend/limit");
+        } else if (how.tag == QymBlendLimitTag::Chamfer) {
+            form = LimitForm::Chamfer;
+            a = how.chamfer.first;
+            b = how.chamfer.second;
+            if (!(a > 0.0) || !(b > 0.0)) return qym_not_above_zero(QymSizeName::Leg, "blend/limit");
+            side = how.chamfer.from.tag;
+            if (side == QymReferenceFaceTag::Face) reference_name = &how.chamfer.from.face.face;
+        } else {
+            return qym_fault("blend/limit", "a limiting blend of no known form");
+        }
+        // ON A COPY: a boolean may move the tolerances of what it is handed, and the body held shares its faces with
+        // the body the door built stepped back - cut on the body itself, the strips of a rim that body leaves were no
+        // longer told apart, and a pinched rim landed as one face
+        const QymShape body = qym_own_copy(*ask->source);
+        // the edges named, each once (a walk of the body meets an edge once for each face it bounds), every one asked
+        std::vector<LimitEdge> edges;
+        const QymByName by = qym_find_by_name(body, TopAbs_EDGE, ask->edges);
+        if (by.lost.missing > 0) return qym_names_lost(QymReason::EdgesNotFound, by.lost, "blend/limit/edges");
+        for (const QymFoundByName& one : by.found) edges.push_back(LimitEdge{TopoDS::Edge(one.element), one.place});
+        std::vector<TopoDS_Face> reference;
+        if (reference_name != nullptr) {
+            const QymByName faces = qym_find_by_name(body, TopAbs_FACE, *reference_name);
+            if (faces.found.empty())
+                return qym_names_lost(QymReason::FacesNotFound, faces.lost, "blend/limit/reference");
+            for (const QymFoundByName& one : faces.found) reference.push_back(TopoDS::Face(one.element));
+        }
+        TopTools_IndexedDataMapOfShapeListOfShape faces_of;
+        TopExp::MapShapesAndAncestors(body.shape, TopAbs_EDGE, TopAbs_FACE, faces_of);
+        Prisms prisms;
+        std::vector<Laid> laid;
+        BRep_Builder bld;
+        bld.MakeCompound(prisms.all);
+        TopTools_MapOfShape ends;
+        for (const LimitEdge& one : edges) {
+            for (TopExp_Explorer v(one.edge, TopAbs_VERTEX); v.More(); v.Next())
+                if (!ends.Add(v.Current())) return not_built("two edges asked meet at a corner");
+            Corner c;
+            if (!corner_of(one.edge, faces_of, side, reference, c))
+                return not_built("an edge is not a straight line between planar faces meeting convexly");
+            Section sec{gp_Vec(), gp_Vec(), form, gp_Vec(), 0.0};
+            if (form == LimitForm::Chamfer) {
+                sec.on_first = c.into_first * a;
+                sec.on_second = c.into_second * b;
+            } else {
+                // the circle touches each face where it lies `a` from the other: `a / tan(angle / 2)` from the edge
+                const double touch = a / std::tan(c.into_first.Angle(c.into_second) / 2.0);
+                sec.on_first = c.into_first * touch;
+                sec.on_second = c.into_second * touch;
+                sec.centre = sec.on_first - c.out_first * a;
+                sec.radius = a;
+            }
+            if (!lands_on(c, c.first, sec.on_first, cx->tolerances.same_point) ||
+                !lands_on(c, c.second, sec.on_second, cx->tolerances.same_point))
+                return not_built("the blend reaches past a face it lies on");
+            laid.push_back(Laid{c, sec});
+            TopoDS_Face surface;
+            const TopoDS_Shape prism = prism_of(c, sec, 2.0 * (a + b) + 1.0, surface);
+            if (prism.IsNull()) return not_built("the prism of a blend was not built");
+            const QymLabel* label = body.edges.Seek(one.edge);
+            prisms.surfaces.push_back(surface);
+            prisms.labels.push_back(qym_role_after(QymFaceRole::Blend, one.place, 0, label->name));
+            for (TopExp_Explorer f(prism, TopAbs_FACE); f.More(); f.Next())
+                if (!f.Current().IsSame(surface)) prisms.sides.Append(f.Current());
+            prisms.tools.Append(prism);
+            bld.Add(prisms.all, prism);
+        }
+        for (size_t i = 0; i < laid.size(); ++i)
+            for (size_t j = 0; j < laid.size(); ++j)
+                if (i != j && crosses(laid[i], laid[j], cx->tolerances.same_point))
+                    return not_built("two blends cross on a face they share");
+        BRepAlgoAPI_Cut algo;
+        TopTools_ListOfShape args;
+        args.Append(body.shape);
+        if (!qym_boolean_many(algo, *cx, args, prisms.tools)) return not_built("the prisms were not cut from the body");
+        const TopoDS_Shape cut_out = algo.Shape();
+        // THE MEASURE OF THE CONSTRUCTION: what bounds the material taken off is the surface of each blend and nothing
+        // else. A face of a prism left in the body - a prism carried past the end of an edge into a wall - took off
+        // what the blend does not, and the construction refuses rather than land a body off its drawing (measured on
+        // a frame whose rim was rounded, a prism each into the walls at the corners: 21 mm^3 more than the blend)
+        TopTools_IndexedMapOfShape left;
+        TopExp::MapShapes(cut_out, TopAbs_FACE, left);
+        for (TopTools_ListIteratorOfListOfShape f(prisms.sides); f.More(); f.Next()) {
+            if (left.Contains(f.Value())) return not_built("a prism reached past the blend into the body");
+            for (TopTools_ListIteratorOfListOfShape m(algo.Modified(f.Value())); m.More(); m.Next())
+                if (left.Contains(m.Value())) return not_built("a prism reached past the blend into the body");
+        }
+        // A cut splits what a blend leaves whole: the edge of a face the prism ends on in two along one line, a face
+        // in two pieces in one plane. A blend gives one edge and one face there; so does the cut, merged in its plane
+        // and along its line (measured: unmerged, a rounding gave four edges an end of two edges, which swapped with
+        // the other end on a second rebuild). Only what the cut touched: two faces it left as they were stay two,
+        // though they lie on one surface (measured: the two quarters of a rounding of a rim 2 thick, on one axis,
+        // merged into a half round the chamfer after it never reached)
+        ShapeUpgrade_UnifySameDomain unify(cut_out, Standard_True, Standard_True, Standard_False);
+        TopTools_MapOfShape kept_faces;
+        for (TopExp_Explorer f(body.shape, TopAbs_FACE); f.More(); f.Next())
+            if (algo.Modified(f.Current()).IsEmpty() && !algo.IsDeleted(f.Current())) kept_faces.Add(f.Current());
+        for (TopAbs_ShapeEnum ty : {TopAbs_EDGE, TopAbs_VERTEX}) {
+            TopTools_IndexedDataMapOfShapeListOfShape around;
+            TopExp::MapShapesAndAncestors(cut_out, ty, TopAbs_FACE, around);
+            for (int i = 1; i <= around.Extent(); ++i) {
+                bool untouched = true;
+                for (TopTools_ListIteratorOfListOfShape f(around(i)); f.More() && untouched; f.Next())
+                    untouched = kept_faces.Contains(f.Value());
+                if (untouched) unify.KeepShape(around.FindKey(i));
+            }
+        }
+        unify.Build();
+        if (unify.Shape().IsNull()) return not_built("the body with the prisms cut did not merge back");
+        // the surface of each blend labelled after its edge, as the blend labels it; nothing else of a prism is left
+        std::unique_ptr<QymShape> tool = qym_born(prisms.all, [&](QymShape& made, QymCounters&) {
+            for (size_t k = 0; k < prisms.surfaces.size(); ++k) made.faces.Bind(prisms.surfaces[k], prisms.labels[k]);
+        });
+        if (!tool) return qym_fault("blend/limit/tool", "the prisms came back as nothing");
+        QymBuilderHistory cutting(algo);
+        QymToolsHistory merging(unify.History());
+        QymChainHistory history(cutting, merging);
+        QymResultSpec spec;
+        spec.operands.push_back(QymOperand{&body, QymCarry::Everything, "blend/limit"});
+        spec.operands.push_back(QymOperand{tool.get(), QymCarry::RecipeOnly, "blend/limit/tool"});
+        std::unique_ptr<QymShape> made = qym_result(history, unify.Shape(), spec);
+        if (!made) return qym_fault("blend/limit/result", "the kernel reported success and returned nothing");
+        if (qym_validity(*made) == QymValidity::Broken) return not_built("the body with the prisms cut is not sound");
+        return qym_hand_out(std::move(made), out, "blend/limit");
+    });
+}
