@@ -1,0 +1,26 @@
+[package]
+name = "qymcad-words"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE WORDS OF THE PROGRAM. The Fluent catalogue of the repository's `i18n/` folder, baked into the binary, and the one
+# door that turns a phrase into text in the person's language: fallback to English, then the key; plural forms by a
+# count; numbers with a dot; keys written the way the platform writes them; the search rule "the shown language, then
+# English". Only the UI crates depend on it: a module says a `Phrase`, never a string.
+[dependencies]
+qymcad-phrase.workspace = true
+qymcad-value.workspace = true
+serde.workspace = true
+fluent-bundle.workspace = true
+fluent-syntax.workspace = true
+unic-langid.workspace = true
+include_dir.workspace = true
+sys-locale.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true
