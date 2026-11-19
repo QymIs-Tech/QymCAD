@@ -1,0 +1,54 @@
+# qymcad-home
+
+Layer: 4 resources
+
+## Owns
+Where a person's files live, and the one way every resource kind is read, saved, removed and watched. `Home` is the one
+folder of the program with typed sub-folders (`Folder`: config, data, cache, crashes, reports, autosave and the rest),
+the settings and machine files inside them, the settings file an earlier version left, and the portable layout where
+the parts library lives beside the executable. `ResourceShelf` is the one engine for built-in, personal and portable
+resources of every `ResourceKind` (schemes, icon themes, templates, library parts and categories, fonts, settings
+profiles, dictionaries, post-processors, machines): each file that does not read becomes a `Rejected` with its words,
+an id met twice is marked with a `Conflict`. The crate also owns the safe file name, the atomic write (with or without
+the previous file kept as a backup), the watcher of resource folders, the name of one run of the program (`RunId`),
+a moment as whole seconds and its `HH:MM` and ISO 8601 forms (`UnixSecs`), and the one door to the operating system:
+open a file or a page, show a folder, choose a file, put up a message box.
+
+## Doors
+- `Home::of_this_user`, `Home::under`, `Home::portable_beside`, `Home::portable_if_marked`, `Home::with_released_folder` - the program's folder of
+  the person, any root a check puts in its place, the portable layout, and where an earlier version's settings are read
+- `Home::folder`, `Folder` - the path of a typed folder of the program
+- `Home::settings_file`, `Home::machine_file`, `Home::released_settings_files` - the files of the settings, of what the
+  machine remembers, and the settings files an earlier version left, in the order they are read
+- `Home::is_portable_for` - whether the folder of a kind is the portable one beside the executable
+- `folders_of` - every sub-folder of a nested kind's folder, an empty one too: the places a person can save into
+- `ResourceShelf::load`, `ResourceShelf::get`, `ResourceShelf::save`, `ResourceShelf::remove` - read the built-ins and
+  the person's folder of a kind, find a resource by id, save one under a free name, remove one
+- `Resource`, `ResourceKind`, `EntryRule`, `Depth`, `Limits` - what a resource crate implements to be shelved, and
+  which entries of a kind's folder are resources of it; a file with an extension the rule names as a mistake (a theme
+  zipped as `.zip`) is rejected with words naming the extension wanted, not passed over
+- `ResourceId`, `ResourceName`, `ResourceBytes`, `Shelved`, `Source`, `Conflict`, `Rejected` - a resource's id, its
+  place in its folder, its content, and how it stands on its shelf
+- `BuiltIn::all_in` - every resource of a kind in a folder embedded into the program at build time
+- `safe_file_stem`, `safe_file_stem_or`, `EmptyStem`, `FileStem` - a typed title turned into a file name that cannot leave its folder; an empty one named `untitled`, or `part` for a part of the library
+- `write_atomically`, `write_folder_atomically` - the one write of a person's file or folder: whole new or the old one
+- `write_keeping_previous`, `Kept` - the same write, the file it replaces kept as a backup
+- `Watcher::start`, `Watcher::start_waking`, `Wake`, `Watcher::drain`, `Watcher::stop`, `Survey`, `ResourceEvent` - the one watcher of resource
+  folders on a service thread; a change is decided by content, not by a clock
+- `Os`, `OsTarget`, `FileAsk`, `FileFilter`, `Chosen` - open, reveal, browse, choose a file, a message box; the
+  program implements it
+- `Recording` - the system stood in for by a run driven from outside: nothing is started or put up, every ask recorded
+- `Platform::current`, `command_for`, `start_on_system` - the system the build runs on, and the command that opens a
+  target on it
+- `RunId::of_this_process`, `APP_ID` - the name of one run, and the reverse-DNS name of the program
+- `UnixSecs::now`, `UnixSecs::local_hh_mm`, `UnixSecs::iso8601` - a moment, and its forms for the status line and files
+- `Refusal` - what every failure of this crate and of the resource crates above it says (`read_failed`,
+  `write_failed`, `remove_failed`, `at`, `failed_at`)
+
+## Must not
+- depend on egui, eframe, wgpu or `qymcad-words`
+- depend on a crate of a higher layer or on a sibling resource crate except the order home -> settings -> the rest
+- write outside the folder it was given: a check uses `Home::under`, never the person's real folder
+- write a file in place: every write of a person's file is `write_atomically` or `write_keeping_previous`
+- start a thread of its own: the watcher runs on a service thread of `qymcad-threads`
+- know a document or a screen: what it cannot do it says as a `qymcad-phrase` phrase

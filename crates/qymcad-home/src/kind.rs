@@ -1,0 +1,191 @@
+//! The kinds of resource a person brings, and how each lies in its folder: which files are one, whether a folder is
+//! one, and whether sub-folders are categories.
+//!
+//! One table, read by the shelf that loads a kind, by the shelf that saves one and by the watcher that notices a
+//! change, so the three never disagree about which file belongs to which kind.
+
+use serde::{Deserialize, Serialize};
+
+/// A kind of file a person brings and chooses without rebuilding the program.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum ResourceKind {
+    /// A colour scheme (`.ron`).
+    Scheme,
+    /// An icon theme: a folder of SVG files with a manifest, or the same packed into one `.qicons` file.
+    IconTheme,
+    /// A document template (`.qcad`): an ordinary document a new one starts from.
+    Template,
+    /// A standard part of the parts library (`.qpart`), in a tree of category folders.
+    LibraryPart,
+    /// The description of a category of the parts library (`category.ron` inside the category's folder).
+    LibraryCategory,
+    /// A font file for the text of sketches.
+    Font,
+    /// A settings profile exported to move settings to another machine (`.ron`).
+    SettingsProfile,
+    /// A dictionary of the interface: a folder per language.
+    Dictionary,
+    /// A post-processor script of a machining add-on (`.rhai`).
+    PostProcessor,
+    /// A machine profile of a machining add-on (`.ron`).
+    Machine,
+}
+
+/// Which entries of a kind's folder are resources of that kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EntryRule {
+    /// Files with one of these extensions (compared without case); the first is the one a saved file gets.
+    Files {
+        /// The extensions, without the dot.
+        extensions: &'static [&'static str],
+    },
+    /// Files with one of these extensions, or folders: a folder is one resource with all the files inside it.
+    FilesOrFolders {
+        /// The extensions of the packed form, without the dot.
+        extensions: &'static [&'static str],
+        /// Extensions a person gives the packed form by mistake (a theme zipped by hand as `.zip`): such a file is
+        /// refused with words naming the extension wanted, not passed over in silence.
+        mistaken: &'static [&'static str],
+    },
+    /// Folders only: each folder is one resource.
+    Folders,
+    /// One file of exactly this name inside a category folder; the resource is the folder it describes.
+    Named {
+        /// The file name.
+        name: &'static str,
+    },
+}
+
+/// Whether sub-folders of a kind's folder are categories to descend into.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Depth {
+    /// Only the entries directly in the folder.
+    Flat,
+    /// Sub-folders are categories, and resources lie at any depth below them.
+    Nested,
+}
+
+impl ResourceKind {
+    /// Every kind, in the order the program lists them.
+    pub const ALL: [ResourceKind; 10] = [
+        ResourceKind::Scheme,
+        ResourceKind::IconTheme,
+        ResourceKind::Template,
+        ResourceKind::LibraryPart,
+        ResourceKind::LibraryCategory,
+        ResourceKind::Font,
+        ResourceKind::SettingsProfile,
+        ResourceKind::Dictionary,
+        ResourceKind::PostProcessor,
+        ResourceKind::Machine,
+    ];
+
+    /// The folder of this kind under the program's folder, `/`-separated. The names are the ones a person's files
+    /// already lie under; renaming one would hide what they hold.
+    #[must_use]
+    pub const fn subfolder(self) -> &'static str {
+        match self {
+            ResourceKind::Scheme => "schemes",
+            ResourceKind::IconTheme => "icon_themes",
+            ResourceKind::Template => "templates",
+            ResourceKind::LibraryPart | ResourceKind::LibraryCategory => "library/parts",
+            ResourceKind::Font => "fonts",
+            ResourceKind::SettingsProfile => "profiles",
+            ResourceKind::Dictionary => "dictionaries",
+            ResourceKind::PostProcessor => "posts",
+            ResourceKind::Machine => "machines",
+        }
+    }
+
+    /// Which entries of the folder are resources of this kind.
+    #[must_use]
+    pub const fn entries(self) -> EntryRule {
+        match self {
+            ResourceKind::Scheme | ResourceKind::SettingsProfile | ResourceKind::Machine => {
+                EntryRule::Files { extensions: &["ron"] }
+            }
+            ResourceKind::IconTheme => EntryRule::FilesOrFolders { extensions: &["qicons"], mistaken: &["zip"] },
+            ResourceKind::Template => EntryRule::Files { extensions: &["qcad"] },
+            ResourceKind::LibraryPart => EntryRule::Files { extensions: &["qpart"] },
+            ResourceKind::LibraryCategory => EntryRule::Named { name: "category.ron" },
+            ResourceKind::Font => EntryRule::Files { extensions: &["ttf", "otf", "ttc"] },
+            ResourceKind::Dictionary => EntryRule::Folders,
+            ResourceKind::PostProcessor => EntryRule::Files { extensions: &["rhai"] },
+        }
+    }
+
+    /// Whether sub-folders are categories. Only the parts library is a tree; in every other folder a sub-folder is
+    /// either a resource itself or not looked at.
+    #[must_use]
+    pub const fn depth(self) -> Depth {
+        match self {
+            ResourceKind::LibraryPart | ResourceKind::LibraryCategory => Depth::Nested,
+            ResourceKind::Scheme
+            | ResourceKind::IconTheme
+            | ResourceKind::Template
+            | ResourceKind::Font
+            | ResourceKind::SettingsProfile
+            | ResourceKind::Dictionary
+            | ResourceKind::PostProcessor
+            | ResourceKind::Machine => Depth::Flat,
+        }
+    }
+
+    /// Whether the portable folder beside the program replaces the person's folder for this kind. Only the parts
+    /// library moves with the program: a library on a stick travels with the program that reads it, while settings
+    /// and schemes belong to the person at the machine.
+    #[must_use]
+    pub const fn travels(self) -> bool {
+        matches!(self, ResourceKind::LibraryPart | ResourceKind::LibraryCategory)
+    }
+}
+
+impl EntryRule {
+    /// The extension a saved file of this rule gets; none for a rule of folders or of one named file.
+    #[must_use]
+    pub const fn save_extension(self) -> Option<&'static str> {
+        match self {
+            EntryRule::Files { extensions } | EntryRule::FilesOrFolders { extensions, .. } => {
+                match extensions.first() {
+                    Some(first) => Some(*first),
+                    None => None,
+                }
+            }
+            EntryRule::Folders | EntryRule::Named { .. } => None,
+        }
+    }
+
+    /// Whether a file name is a resource under this rule.
+    #[must_use]
+    pub fn takes_file(self, file_name: &str) -> bool {
+        match self {
+            EntryRule::Files { extensions } | EntryRule::FilesOrFolders { extensions, .. } => {
+                has_extension(file_name, extensions)
+            }
+            EntryRule::Named { name } => file_name.eq_ignore_ascii_case(name),
+            EntryRule::Folders => false,
+        }
+    }
+
+    /// Whether a file name carries an extension the rule names as a mistake for its own.
+    #[must_use]
+    pub(crate) fn mistakes_file(self, file_name: &str) -> bool {
+        match self {
+            EntryRule::FilesOrFolders { mistaken, .. } => has_extension(file_name, mistaken),
+            EntryRule::Files { .. } | EntryRule::Named { .. } | EntryRule::Folders => false,
+        }
+    }
+
+    /// Whether a folder is itself a resource under this rule.
+    #[must_use]
+    pub const fn takes_folder(self) -> bool {
+        matches!(self, EntryRule::FilesOrFolders { .. } | EntryRule::Folders)
+    }
+}
+
+/// Whether a file name has a stem and one of `extensions` (compared without case) after its last dot.
+fn has_extension(file_name: &str, extensions: &[&str]) -> bool {
+    file_name.rsplit_once('.').is_some_and(|(stem, extension)| {
+        !stem.is_empty() && extensions.iter().any(|known| extension.eq_ignore_ascii_case(known))
+    })
+}

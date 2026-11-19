@@ -1,0 +1,23 @@
+[package]
+name = "qymcad-home"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# WHERE A PERSON'S FILES LIVE AND HOW THEY ARE READ. The one folder of the program and its typed sub-folders, the one
+# engine every resource kind is shelved by (built-in, user, portable; conflicts marked, rejects said), the one file
+# name sanitiser, the one atomic write, the one watcher of resource folders and the one door to the operating system
+# (open, reveal, browse, choose a file, a message box). It knows no document and no screen; what it cannot do it says
+# as a `qymcad-phrase` phrase.
+[dependencies]
+qymcad-value.workspace = true
+qymcad-phrase.workspace = true
+qymcad-threads.workspace = true
+serde.workspace = true
+directories.workspace = true
+chrono.workspace = true
+include_dir.workspace = true
+
+[lints]
+workspace = true
