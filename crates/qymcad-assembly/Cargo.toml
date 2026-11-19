@@ -1,0 +1,34 @@
+[package]
+name = "qymcad-assembly"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE ASSEMBLY WORKBENCH: its tools as specs and pure hooks, its commands, card, panel and path-bar switch
+# as declared data, its help section. It sees only the crates a workbench may see: no other workbench, no session, no
+# shell, no egui. Every change of the document it makes is an operation request; the tool groups of `all` fill the
+# tools.
+[dependencies]
+qymcad-scheme.workspace = true
+qymcad-value.workspace = true
+qymcad-tool.workspace = true
+qymcad-ops.workspace = true
+qymcad-doc.workspace = true
+qymcad-pick.workspace = true
+qymcad-select.workspace = true
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-notice.workspace = true
+qymcad-raster.workspace = true
+qymcad-scene.workspace = true
+qymcad-help.workspace = true
+qymcad-settings.workspace = true
+qymcad-view.workspace = true
+
+[dev-dependencies]
+qymcad-threads.workspace = true
+qymcad-value.workspace = true
+
+[lints]
+workspace = true
