@@ -1,0 +1,246 @@
+//! Every kind of node builds the body it describes, one body per part: the volume and the faces of the body a part
+//! leaves after one node of each kind, on the bodies a person builds them on.
+
+use std::f64::consts::PI;
+
+use qymcad_doc::{
+    ArrayRow, BasePlane, Combine, Extent, FeatureKind, FilletFeature, LinearArrayFeature, PrimitiveFeature,
+    PrimitiveShape, RowStep, ShellFeature, ShellSide, Target, TopoRef, Value, XyzValues,
+};
+use qymcad_math::{Placement, Point2, Vec3};
+use qymcad_ops::SketchSeat;
+use qymcad_rebuild::NodeOutcome;
+
+use crate::bench::{Bench, Circle, Tolerance, UP, Want};
+
+/// A flat body is measured exactly: its mesh is its faces.
+const FLAT: Tolerance = Tolerance { share: 1e-6 };
+
+/// A round body is measured on its display mesh: the chords of its curves stand inside the surface, 3 % at most at
+/// the default fineness on radii of 2 to 10 mm.
+const ROUND: Tolerance = Tolerance { share: 0.03 };
+
+/// A block with one corner rounded is measured on its display mesh too, but the round takes 0.1 to 0.2 mm^3 of a
+/// 4000 mm^3 block: 1e-5 of the block (0.04 mm^3) tells a fillet built from none.
+const ROUNDED_CORNER: Tolerance = Tolerance { share: 1e-5 };
+
+/// The block the finishing nodes are laid on: 20 x 20 x 10 mm, 4000 mm^3.
+const BLOCK: Vec3 = Vec3 { x: 20.0, y: 20.0, z: 10.0 };
+
+/// What a row builds.
+#[derive(Clone, Debug)]
+enum Build {
+    /// A primitive alone in the part.
+    Primitive(PrimitiveShape),
+    /// A circle of this radius on XY extruded 10 mm.
+    Disc { radius: f64 },
+    /// The block, then a fillet of this radius on its first edge.
+    BlockFillet { radius: f64 },
+    /// The block, then a shell of this wall opened at its top.
+    BlockShell { wall: f64 },
+    /// The block, then a linear array of three along X, a step of this many mm apart, the copies overlapping.
+    BlockArray { step: f64 },
+}
+
+/// A row: what is built and the body the part leaves.
+struct Row {
+    build: Build,
+    volume: Want,
+    faces: Option<usize>,
+}
+
+fn rows() -> Vec<Row> {
+    let lit = Value::literal;
+    let flat = |mm3| Want { mm3, within: FLAT };
+    let round = |mm3| Want { mm3, within: ROUND };
+    vec![
+        Row {
+            build: Build::Primitive(PrimitiveShape::Box { width: lit(10.0), depth: lit(20.0), height: lit(30.0) }),
+            volume: flat(6000.0),
+            faces: Some(6),
+        },
+        Row {
+            build: Build::Primitive(PrimitiveShape::Cylinder { radius: lit(5.0), height: lit(10.0) }),
+            volume: round(PI * 25.0 * 10.0),
+            faces: Some(3),
+        },
+        Row {
+            build: Build::Primitive(PrimitiveShape::Sphere { radius: lit(5.0) }),
+            volume: round(4.0 / 3.0 * PI * 125.0),
+            faces: None,
+        },
+        Row {
+            build: Build::Primitive(PrimitiveShape::Cone { radius: lit(5.0), top_radius: lit(2.0), height: lit(10.0) }),
+            volume: round(PI * 10.0 / 3.0 * (25.0 + 10.0 + 4.0)),
+            faces: Some(3),
+        },
+        Row {
+            build: Build::Primitive(PrimitiveShape::Torus { radius: lit(10.0), tube_radius: lit(2.0) }),
+            volume: round(2.0 * PI * PI * 10.0 * 4.0),
+            faces: None,
+        },
+        Row { build: Build::Disc { radius: 5.0 }, volume: round(PI * 25.0 * 10.0), faces: Some(3) },
+        Row { build: Build::BlockShell { wall: 1.0 }, volume: flat(4000.0 - 18.0 * 18.0 * 9.0), faces: Some(11) },
+        Row { build: Build::BlockArray { step: 15.0 }, volume: flat(50.0 * 20.0 * 10.0), faces: None },
+        // The volume of a fillet is checked against the length of the edge it rounds (below), not a fixed number.
+        Row { build: Build::BlockFillet { radius: 1.0 }, volume: round(0.0), faces: Some(7) },
+    ]
+}
+
+/// Builds `build` in the part of `bench`; the volume the row wants when it depends on what was built.
+fn build(bench: &mut Bench, build: &Build) -> Option<f64> {
+    let lit = Value::literal;
+    match build {
+        Build::Primitive(shape) => {
+            let spec = PrimitiveFeature {
+                shape: shape.clone(),
+                placement: Placement::IDENTITY,
+                combine: Combine::Add(Target::PartBody),
+            };
+            let _node = bench.feature(FeatureKind::Primitive(spec));
+            None
+        }
+        Build::Disc { radius } => {
+            let sketch = bench.sketch_on(SketchSeat::World(BasePlane::Xy));
+            bench.circle(sketch, Circle { centre: Point2::ORIGIN, radius: *radius });
+            let _node = bench.prism(sketch, Extent::Length { value: lit(10.0) }, Combine::Add(Target::PartBody));
+            None
+        }
+        Build::BlockFillet { radius } => {
+            let block = bench.block(BLOCK);
+            let line = bench.body(block).lines.first().cloned().expect("the block has edges");
+            let length = line.points.windows(2).map(|w| w[0].distance(w[1])).sum::<f64>();
+            let edges = TopoRef::picks(vec![bench.pick(block, line.name)]);
+            let source = Bench::body_ref(block);
+            let spec = FilletFeature { source, edges, radius: lit(*radius), at_vertices: Vec::new() };
+            let _node = bench.feature(FeatureKind::Fillet(spec));
+            // the corner a fillet takes off: the square of the radius less the quarter circle, along the edge
+            Some(4000.0 - (1.0 - PI / 4.0) * radius * radius * length)
+        }
+        Build::BlockShell { wall } => {
+            let block = bench.block(BLOCK);
+            let top = bench.face_towards(block, UP);
+            let open = TopoRef::picks(vec![bench.pick(block, top)]);
+            let spec =
+                ShellFeature { source: Bench::body_ref(block), open, thickness: lit(*wall), side: ShellSide::Inward };
+            let _node = bench.feature(FeatureKind::Shell(spec));
+            None
+        }
+        Build::BlockArray { step } => {
+            let block = bench.block(BLOCK);
+            let along = |count: f64, by: Vec3| ArrayRow {
+                count: lit(count),
+                step: RowStep::Vector(XyzValues { x: lit(by.x), y: lit(by.y), z: lit(by.z) }),
+            };
+            let spec = LinearArrayFeature {
+                features: Vec::new(),
+                source: Bench::body_ref(block),
+                first: along(3.0, Vec3 { x: *step, y: 0.0, z: 0.0 }),
+                second: along(1.0, Vec3::ZERO),
+                third: along(1.0, Vec3::ZERO),
+            };
+            let _node = bench.feature(FeatureKind::LinearArray(spec));
+            None
+        }
+    }
+}
+
+#[test]
+fn every_kind_of_node_builds_the_body_it_describes_one_body_per_part() {
+    let mut failures = Vec::new();
+    for (index, row) in rows().into_iter().enumerate() {
+        let what = format!("row {index} {:?}", row.build);
+        let mut bench = Bench::new(&format!("features-{index}"));
+        let depends = build(&mut bench, &row.build);
+        let part = bench.part();
+        let failed: Vec<String> = bench
+            .derived()
+            .nodes()
+            .iter()
+            .filter(|(_, n)| n.outcome != NodeOutcome::Built)
+            .map(|(id, n)| format!("{id:?} {:?}", n.outcome))
+            .collect();
+        if !failed.is_empty() {
+            failures.push(format!("{what}: not built {failed:?}"));
+            continue;
+        }
+        let shown = bench.derived().bodies().values().filter(|b| b.owner == part && b.consumed_by.is_none()).count();
+        if shown != 1 {
+            failures.push(format!("{what}: the part leaves {shown} bodies, one wanted"));
+        }
+        let want = depends.map_or(row.volume, |mm3| Want { mm3, within: ROUNDED_CORNER });
+        let got = bench.part_volume(part);
+        if !want.met_by(got) {
+            failures.push(format!("{what}: volume {got:.3} mm^3, want {:.3}", want.mm3));
+        }
+        let faces = bench.part_body(part).map(|b| b.built.faces().len());
+        match row.faces {
+            Some(count) if faces != Some(count) => failures.push(format!("{what}: {faces:?} faces, want {count}")),
+            Some(_) | None => {}
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A POCKET IS REPEATED BY A PATTERN AND A SKETCH IS NOT: the block 60 x 20 x 10 with a pocket 4 x 4 cut 2 deep at
+/// its middle, a pattern of the pocket below it takes two more pockets 8 and 16 along X (12000 - 3 x 32 = 11904
+/// mm^3); the same pattern put in above the pocket is refused, as it would stand before what it repeats;
+/// a pattern of the sketch of the pocket, which makes no body, is refused in words, red.
+#[test]
+fn a_pocket_is_repeated_by_a_pattern_and_a_sketch_is_not() {
+    let mut bench = Bench::new("pattern-of-a-pocket");
+    let block = bench.block(Vec3 { x: 60.0, y: 20.0, z: 10.0 });
+    let pocket = bench.pocket(block, crate::bench::Pocket { half: 2.0, depth: qymcad_math::Length::mm(2.0) });
+    let below = bench.feature(crate::bench::row_of(pocket, Bench::body_ref(pocket), 3.0));
+    bench.settle();
+    let left = bench.exact_volume(qymcad_rebuild::BodyKey::own(below));
+    let above = bench.outcome(
+        &bench
+            .create_at(crate::bench::row_of(pocket, Bench::body_ref(block), 3.0), qymcad_doc::NodePlace::After(block)),
+    );
+    let sketch = bench
+        .doc(|view| {
+            view.timeline().in_order().filter(|n| matches!(n.kind, FeatureKind::Sketch(_))).map(|n| n.id).last()
+        })
+        .expect("the sketch of the pocket");
+    let of_sketch = bench.feature(crate::bench::row_of(sketch, Bench::body_ref(below), 3.0));
+    bench.settle();
+    let state = bench.state(of_sketch);
+    let refused = if let Some(NodeOutcome::Failed { refusal, .. }) = &state {
+        format!("{refusal:?}")
+    } else {
+        format!("not refused: {state:?}")
+    };
+    let order = format!("{above:?}");
+    assert!(
+        (left - 11904.0).abs() < 1e-3
+            && order.contains("OrderBreaksInputs")
+            && refused.contains("rebuild-not-repeatable"),
+        "below: {left} mm^3, wanted 11904; above: {order}; of the sketch: {refused}"
+    );
+}
+
+/// A FEATURE OF ANOTHER PART IS NOT REPEATED: a block in the part worked in and another block in a second part, a
+/// pattern in the first naming the extrusion of the second: refused as reading another part, the first block kept.
+#[test]
+fn a_feature_of_another_part_is_not_repeated() {
+    let mut bench = Bench::new("pattern-of-another-part");
+    let home = bench.part();
+    let block = bench.block(Vec3 { x: 60.0, y: 20.0, z: 10.0 });
+    let other = bench.new_part(Placement::IDENTITY);
+    let other_block = bench.block_in(other, Vec3 { x: 10.0, y: 10.0, z: 10.0 });
+    bench.enter(home);
+    let made = bench.outcome(&bench.create(crate::bench::row_of(other_block, Bench::body_ref(block), 3.0)));
+    bench.settle();
+    let state = if let qymcad_session::OpOutcome::Done { made, .. } = &made {
+        qymcad_doc::first_node(made).and_then(|n| bench.state(n))
+    } else {
+        None
+    };
+    let told = if let Some(NodeOutcome::Failed { refusal, .. }) = &state {
+        format!("{refusal:?}")
+    } else {
+        format!("not refused: {made:?}, {state:?}")
+    };
+    assert!(told.contains("OtherPart") || told.contains("other-part"), "{told}");
+}

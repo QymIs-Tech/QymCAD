@@ -1,0 +1,218 @@
+//! The edges of a body of a bare mesh: its feature edges, where two of its faces meet or the mesh ends. The one job
+//! owned here is "the edges of a mesh body": a mesh read from a file has no edges of its own, and drawn with none it
+//! reads as a blob of colour; drawn with every side of its triangles it fills the frame (a chamfered mesh body grew
+//! the frame's geometry to 402 601 368 bytes). The faces are the mesh's own faces of [`crate::land::mesh_body`], so
+//! the edges follow what a person picks.
+//!
+//! The corners of a mesh file are welded first ([`Weld`] at [`weld_distance`]): a file carries every corner once per
+//! triangle, and two triangles of one face would otherwise meet along no side at all. The sides between two faces
+//! (or with one face only: the rim of an open mesh) are chained end to end into one edge per run, each named by the
+//! pair of its faces and its place among the runs of that pair, so the names stay while the mesh does.
+//!
+//! The vertices are the welded corners where a run starts or ends, each named by the kernel's rule for a vertex
+//! ([`VertexName::of_meetings`] of the runs ending there: the end of a run alone): a run is chained over welded corners, so its ends are corners of
+//! the weld and two runs ending together end at the same corner, with no distance to compare.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use qymcad_kernel_port::{
+    BodyVertex, EdgeEnds, EdgeLine, EdgeName, EndFaces, FacePair, Junction, MeetingEdge, NameId, NewName, VertexName,
+};
+use qymcad_math::{Point3, Unit3};
+use qymcad_mesh::{EdgeShape, FaceTriangles, Mesh, MeshEdge, Weld, weld_distance};
+
+/// The edges of a mesh body: as the display mesh carries them, as they are drawn, and the names they take.
+pub(crate) struct MeshEdges {
+    /// The edges of the display mesh.
+    pub(crate) edges: Vec<MeshEdge<NameId>>,
+    /// The edges as they are drawn.
+    pub(crate) lines: Vec<EdgeLine>,
+    /// The vertices where the edges end.
+    pub(crate) vertices: Vec<BodyVertex>,
+    /// The names the table interns.
+    pub(crate) names: Vec<NewName>,
+}
+
+/// A side of a triangle between two welded corners, the smaller first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+struct Side {
+    low: usize,
+    high: usize,
+}
+
+/// Two ends of a side or two faces of a run, in no order.
+#[derive(Clone, Copy)]
+struct Two<T> {
+    one: T,
+    other: T,
+}
+
+impl Side {
+    fn of(ends: Two<usize>) -> Side {
+        Side { low: ends.one.min(ends.other), high: ends.one.max(ends.other) }
+    }
+
+    /// The other end of the side from `node`.
+    fn other(self, node: usize) -> usize {
+        if self.low == node { self.high } else { self.low }
+    }
+}
+
+/// The two faces a run of sides lies between, the smaller first, as the order of runs reads them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Pair {
+    low: NameId,
+    high: NameId,
+}
+
+impl Pair {
+    fn of(faces: Two<NameId>) -> Pair {
+        Pair { low: faces.one.min(faces.other), high: faces.one.max(faces.other) }
+    }
+}
+
+/// THE FEATURE EDGES of `mesh` cut into `faces`: every run of sides where two faces meet, or where the mesh ends.
+pub(crate) fn feature_edges(mesh: &Mesh, faces: &[FaceTriangles<NameId>]) -> MeshEdges {
+    let mut weld = Weld::new(weld_distance(mesh.bounds()));
+    let nodes: Vec<usize> = mesh.vertices().iter().map(|p| weld.node(*p)).collect();
+    let points = weld.into_points();
+    let mut face_of: Vec<Option<NameId>> = vec![None; mesh.triangles().len()];
+    for face in faces {
+        for t in &face.triangles {
+            if let Some(slot) = usize::try_from(t.get()).ok().and_then(|i| face_of.get_mut(i)) {
+                *slot = Some(face.name);
+            }
+        }
+    }
+    let mut sides: BTreeMap<Side, Vec<NameId>> = BTreeMap::new();
+    for (triangle, face) in mesh.triangles().iter().zip(&face_of) {
+        let Some(face) = face else { continue };
+        let corner = |k: usize| {
+            triangle.corners.get(k).and_then(|c| usize::try_from(c.get()).ok()).and_then(|i| nodes.get(i)).copied()
+        };
+        let (Some(a), Some(b), Some(c)) = (corner(0), corner(1), corner(2)) else { continue };
+        let side = |one: usize, other: usize| Side::of(Two { one, other });
+        for side in [side(a, b), side(b, c), side(c, a)] {
+            if side.low != side.high {
+                sides.entry(side).or_default().push(*face);
+            }
+        }
+    }
+    let mut by_pair: BTreeMap<Pair, BTreeSet<Side>> = BTreeMap::new();
+    for (side, on) in &sides {
+        let pair = match on.as_slice() {
+            [one] => Some(Pair::of(Two { one: *one, other: *one })),
+            [one, other] if one != other => Some(Pair::of(Two { one: *one, other: *other })),
+            [_, _] => None,
+            _ => on.first().zip(on.get(1)).map(|(one, other)| Pair::of(Two { one: *one, other: *other })),
+        };
+        if let Some(pair) = pair {
+            by_pair.entry(pair).or_default().insert(*side);
+        }
+    }
+    let mut out = MeshEdges { edges: Vec::new(), lines: Vec::new(), vertices: Vec::new(), names: Vec::new() };
+    let mut meetings: BTreeMap<usize, Vec<MeetingEdge>> = BTreeMap::new();
+    for (pair, sides) in by_pair {
+        for (index, chain) in runs(sides).into_iter().enumerate() {
+            let run: Vec<Point3> = chain.iter().filter_map(|n| points.get(*n)).copied().collect();
+            let name = EdgeName {
+                faces: FacePair::of([pair.low, pair.high]),
+                ends: EndFaces::of([None, None]),
+                index: u16::try_from(index).unwrap_or(u16::MAX),
+            };
+            let id = NameId::of_edge(&name);
+            let Some(edge) = edge_of(id, &run) else { continue };
+            out.names.push(NewName::Edge { id, name });
+            out.edges.push(edge);
+            out.lines.push(EdgeLine { name: id, points: run, junction: Junction::Sharp });
+            match (chain.first(), chain.last()) {
+                (Some(start), Some(end)) if start == end => {
+                    meetings.entry(*start).or_default().push(MeetingEdge { edge: id, ends: EdgeEnds::Both });
+                }
+                (start, end) => {
+                    if let Some(node) = start {
+                        meetings.entry(*node).or_default().push(MeetingEdge { edge: id, ends: EdgeEnds::Start });
+                    }
+                    if let Some(node) = end {
+                        meetings.entry(*node).or_default().push(MeetingEdge { edge: id, ends: EdgeEnds::Finish });
+                    }
+                }
+            }
+        }
+    }
+    for (node, edges) in meetings {
+        let Some(at) = points.get(node).copied() else { continue };
+        let name = VertexName::of_meetings(&edges, edges.iter().map(|m| m.edge).collect());
+        let id = NameId::of_vertex(&name);
+        out.names.push(NewName::Vertex { id, name });
+        out.vertices.push(BodyVertex { name: id, at, edges });
+    }
+    out
+}
+
+/// The sides of one pair of faces chained end to end: a run goes on through every node where exactly two of its sides
+/// meet, so it starts at an end or a branch; the closed loops left after those are walked from their smallest side.
+fn runs(sides: BTreeSet<Side>) -> Vec<Vec<usize>> {
+    let mut at_node: BTreeMap<usize, Vec<Side>> = BTreeMap::new();
+    for side in &sides {
+        at_node.entry(side.low).or_default().push(*side);
+        at_node.entry(side.high).or_default().push(*side);
+    }
+    let mut left = sides;
+    let starts: Vec<usize> = at_node.iter().filter(|(_, met)| met.len() != 2).map(|(node, _)| *node).collect();
+    let mut out = Vec::new();
+    for start in starts {
+        let from: Vec<Side> = at_node.get(&start).into_iter().flatten().copied().collect();
+        for first in from {
+            if left.contains(&first) {
+                out.push(walk(&mut left, &at_node, start, first));
+            }
+        }
+    }
+    while let Some(first) = left.first().copied() {
+        out.push(walk(&mut left, &at_node, first.low, first));
+    }
+    out
+}
+
+/// The run that starts at `start` along `first`, taking its sides out of `left`: it goes on through every node where
+/// two sides of the pair meet, and ends at an end, a branch, or where it closed.
+fn walk(left: &mut BTreeSet<Side>, at_node: &BTreeMap<usize, Vec<Side>>, start: usize, first: Side) -> Vec<usize> {
+    let mut run = vec![start];
+    let mut at = start;
+    let mut side = first;
+    loop {
+        left.remove(&side);
+        at = side.other(at);
+        run.push(at);
+        let met = at_node.get(&at).map_or(&[][..], Vec::as_slice);
+        let next = match met {
+            [one, other] => [*one, *other].into_iter().find(|s| left.contains(s)),
+            _ => None,
+        };
+        let Some(next) = next else { break };
+        side = next;
+    }
+    run
+}
+
+/// The edge of the display mesh of a run of points: its ends, its middle by length and the way it runs there.
+fn edge_of(name: NameId, run: &[Point3]) -> Option<MeshEdge<NameId>> {
+    let start = *run.first()?;
+    let end = *run.last()?;
+    let lengths: Vec<f64> = run.windows(2).map(|w| w[0].distance(w[1])).collect();
+    let half = lengths.iter().sum::<f64>() * 0.5;
+    let mut gone = 0.0;
+    for (at, length) in lengths.iter().enumerate() {
+        if gone + length >= half && *length > 0.0 {
+            let (from, to) = (run.get(at)?, run.get(at + 1)?);
+            let middle = from.lerp(*to, (half - gone) / length);
+            let tangent: Unit3 = (*to - *from).unit()?;
+            // a run of two points is a line: the display mesh draws a line through its ends alone
+            let shape = if run.len() == 2 { EdgeShape::Straight } else { EdgeShape::Other };
+            return Some(MeshEdge { name, start, end, middle, tangent, shape, face_normal: None });
+        }
+        gone += length;
+    }
+    None
+}

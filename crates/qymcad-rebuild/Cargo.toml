@@ -1,0 +1,37 @@
+[package]
+name = "qymcad-rebuild"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE DERIVED DATA OF A DOCUMENT. One pure pass (`derive`) turns a revision of the document, the previous derived data
+# and a kernel session into the bodies, datum places, solved placements, node states and topological names of that
+# revision; the scheduler (`Rebuilder`) follows the head revision by itself and runs the pass as a job. The translators
+# from records to kernel operations and to the assembly problem, the export set and the per-document kernel lock live
+# here. Nothing here writes the document.
+[dependencies]
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-value.workspace = true
+qymcad-curve2.workspace = true
+qymcad-mesh.workspace = true
+qymcad-solver.workspace = true
+qymcad-kernel-port.workspace = true
+qymcad-threads.workspace = true
+qymcad-doc.workspace = true
+qymcad-ops.workspace = true
+qymcad-jobs.workspace = true
+serde.workspace = true
+ron.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+qymcad-home.workspace = true
+qymcad-occt.workspace = true
+qymcad-session.workspace = true
+qymcad-settings.workspace = true
+qymcad-view.workspace = true
+
+[lints]
+workspace = true

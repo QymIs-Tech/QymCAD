@@ -1,0 +1,384 @@
+//! The bodies of the timeline as the document states them, before anything is built: which node makes a body, which
+//! bodies a node consumes, which body a tool meeting "the body of its part" meets, which body of another part a
+//! mirrored part or an instance repeats. The one job owned here is THE consumed rule and THE part-body rule: the scene,
+//! the export, the tools and the rebuild all read them from [`Chain`], so a body is never hidden by one reader and
+//! shown by another.
+//!
+//! The part body above a node is the body of the part that the nodes above it left unconsumed, the latest made. A
+//! node switched off passes its source body through (its own body is a copy of its source), so the nodes below it keep
+//! building; a node past the rollback bar makes nothing.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use qymcad_doc::{
+    BodyBooleanFeature, BodyRef, Combine, ComponentRec, DocView, FeatureKind, Id, LoftResult, Node, NodeState,
+    RollbackBar, SurfaceReplaceFeature, Target, ThickenJoin, TrimFeature,
+};
+
+use crate::BodyKey;
+
+/// Where a node stands for the rebuild.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Stand {
+    /// Built.
+    Active,
+    /// Switched off by the person.
+    Suppressed,
+    /// Below the rollback bar.
+    PastBar,
+}
+
+/// What the chain says about one node.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Link {
+    /// The body a tool of the node meets, for a combine with the part body or a piece; the body of the part a
+    /// datum's face, edge or vertex lies on.
+    pub(crate) target: Option<BodyKey>,
+    /// The body of another part the node repeats or mirrors, or the copies of a pattern of components repeat.
+    pub(crate) other: Option<BodyKey>,
+    /// The bodies the node consumes.
+    pub(crate) consumes: Vec<BodyKey>,
+    /// Whether the node makes a body.
+    pub(crate) makes: Makes,
+}
+
+/// Whether a node makes a body.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Makes {
+    /// It makes its own body (slot 0, and the pieces after it).
+    Body,
+    /// It makes none: a sketch, a datum, a pattern of components, a node past the bar.
+    #[default]
+    Nothing,
+}
+
+/// The bodies of the whole timeline.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Chain {
+    /// Where every node stands.
+    pub(crate) stands: BTreeMap<Id<Node>, Stand>,
+    /// What the chain says about every node.
+    pub(crate) links: BTreeMap<Id<Node>, Link>,
+    /// The body each part leaves at the end.
+    pub(crate) part_bodies: BTreeMap<Id<ComponentRec>, BodyKey>,
+    /// The node that consumes each consumed body.
+    pub(crate) consumed: BTreeMap<BodyKey, Id<Node>>,
+    /// The bodies made as sheets ([`makes_sheet`]): never the body of a part an operation lands on.
+    sheets: BTreeSet<BodyKey>,
+}
+
+/// What a kind of node does with bodies, read from its record alone.
+struct KindBodies {
+    /// The target of its tool, when it combines with one.
+    target: Option<Target>,
+    /// The bodies it names and consumes.
+    consumes: Vec<BodyRef>,
+    /// Whether it makes a body.
+    makes: Makes,
+    /// The part whose body it repeats.
+    other: Option<Id<ComponentRec>>,
+    /// Whether it reads the body of its part for a face, an edge or a vertex (a datum on a face).
+    on_part_body: OnPartBody,
+}
+
+/// Whether a node reads geometry of the body of its part without naming the body.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OnPartBody {
+    Reads,
+    No,
+}
+
+/// The target of a combine, when the tool meets a body.
+fn combine_target(combine: Combine) -> Option<Target> {
+    match combine {
+        Combine::NewBody => None,
+        Combine::Add(target) | Combine::Cut(target) | Combine::Intersect(target) => Some(target),
+    }
+}
+
+/// What `kind` does with bodies: THE consumed rule. A modifier consumes the body it changes; a boolean of two bodies,
+/// a replacement and a stitch consume every input; a copy of faces, an offset surface, a patch and a thickened plate
+/// left alone read their source and leave it; a thickening welded into a body consumes that body.
+fn kind_bodies(view: DocView<'_>, kind: &FeatureKind) -> KindBodies {
+    let none = KindBodies {
+        target: None,
+        consumes: Vec::new(),
+        makes: Makes::Nothing,
+        other: None,
+        on_part_body: OnPartBody::No,
+    };
+    let body = |target: Option<Target>, consumes: Vec<BodyRef>| KindBodies {
+        target,
+        consumes,
+        makes: Makes::Body,
+        other: None,
+        on_part_body: OnPartBody::No,
+    };
+    match kind {
+        FeatureKind::Sketch(_) => none,
+        FeatureKind::CompPattern(pattern) => {
+            KindBodies { other: view.comp_pattern(*pattern).map(|p| p.source), ..none }
+        }
+        FeatureKind::Plane(plane) => KindBodies {
+            on_part_body: if view.plane(*plane).is_some_and(|p| crate::datum::plane_on_face(&p.def)) {
+                OnPartBody::Reads
+            } else {
+                OnPartBody::No
+            },
+            ..none
+        },
+        FeatureKind::Point(point) => KindBodies {
+            on_part_body: if view.point(*point).is_some_and(|p| crate::datum::point_on_vertex(&p.def)) {
+                OnPartBody::Reads
+            } else {
+                OnPartBody::No
+            },
+            ..none
+        },
+        FeatureKind::Axis(axis) => KindBodies {
+            on_part_body: if view.axis(*axis).is_some_and(|a| crate::datum::axis_on_body(&a.def)) {
+                OnPartBody::Reads
+            } else {
+                OnPartBody::No
+            },
+            ..none
+        },
+        FeatureKind::Prism(f) => body(combine_target(f.combine), Vec::new()),
+        FeatureKind::Revolve(f) => body(combine_target(f.combine), Vec::new()),
+        FeatureKind::Sweep(f) => body(combine_target(f.combine), Vec::new()),
+        FeatureKind::Primitive(f) => body(combine_target(f.combine), Vec::new()),
+        FeatureKind::Loft(f) => match f.result {
+            LoftResult::Solid(combine) => body(combine_target(combine), Vec::new()),
+            LoftResult::Surface => body(None, Vec::new()),
+        },
+        FeatureKind::Fillet(f) => body(None, vec![f.source]),
+        FeatureKind::Chamfer(f) => body(None, vec![f.source]),
+        FeatureKind::Shell(f) => body(None, vec![f.source]),
+        FeatureKind::Draft(f) => body(None, vec![f.source]),
+        FeatureKind::Hole(f) => body(None, vec![f.source]),
+        FeatureKind::Thread(f) => body(None, vec![f.source]),
+        FeatureKind::Auger(f) => body(None, vec![f.source]),
+        FeatureKind::PushFace(f) => body(None, vec![f.source]),
+        FeatureKind::RemoveFace(f) => body(None, vec![f.source]),
+        FeatureKind::SplitFace(f) => body(None, vec![f.source]),
+        FeatureKind::SplitBody(f) => body(None, vec![f.source]),
+        FeatureKind::Mirror(f) => body(None, vec![f.source]),
+        FeatureKind::LinearArray(f) => body(None, vec![f.source]),
+        FeatureKind::CircularArray(f) => body(None, vec![f.source]),
+        FeatureKind::Move(f) => body(None, vec![f.source]),
+        FeatureKind::Piece(f) => body(None, vec![f.source]),
+        FeatureKind::MeshSolid(f) => body(None, vec![f.source]),
+        FeatureKind::MeshRecognised(f) => body(None, vec![f.source]),
+        FeatureKind::Thicken(f) => match f.join {
+            ThickenJoin::Alone => body(None, Vec::new()),
+            ThickenJoin::Into(join) => body(None, vec![join]),
+        },
+        FeatureKind::FaceCopy(_)
+        | FeatureKind::OffsetSurface(_)
+        | FeatureKind::Patch(_)
+        | FeatureKind::Import(_)
+        | FeatureKind::MeshPiece(_) => body(None, Vec::new()),
+        FeatureKind::SurfaceReplace(SurfaceReplaceFeature { source, surface, .. }) => {
+            body(None, vec![*source, *surface])
+        }
+        FeatureKind::Stitch(f) => body(None, f.sheets.clone()),
+        FeatureKind::Trim(TrimFeature { sheet, .. }) => body(None, vec![*sheet]),
+        FeatureKind::BodyBoolean(BodyBooleanFeature { base, tool, .. }) => body(None, vec![*base, *tool]),
+        FeatureKind::MirrorPart(f) => KindBodies { other: Some(f.source), ..body(None, Vec::new()) },
+        FeatureKind::Instance(f) => KindBodies { other: Some(f.source), ..body(None, Vec::new()) },
+    }
+}
+
+/// Whether a kind of node makes a sheet: faces copied out or moved off, a patch, a loft as a surface, a sheet trimmed.
+/// A sheet stands beside the part's solid and is never the body an operation of the part lands on, as the released
+/// program held (`active_body` passed over `is_sheet_body`). Reported behaviour: a boss on the top of a block whose top
+/// was copied out as a sheet joined the sheet and produced nothing.
+fn makes_sheet(kind: &FeatureKind) -> bool {
+    match kind {
+        FeatureKind::FaceCopy(_) | FeatureKind::OffsetSurface(_) | FeatureKind::Patch(_) | FeatureKind::Trim(_) => true,
+        FeatureKind::Loft(f) => f.result == LoftResult::Surface,
+        FeatureKind::Sketch(_)
+        | FeatureKind::Plane(_)
+        | FeatureKind::Point(_)
+        | FeatureKind::Axis(_)
+        | FeatureKind::Prism(_)
+        | FeatureKind::Revolve(_)
+        | FeatureKind::Sweep(_)
+        | FeatureKind::Primitive(_)
+        | FeatureKind::Fillet(_)
+        | FeatureKind::Chamfer(_)
+        | FeatureKind::Shell(_)
+        | FeatureKind::Draft(_)
+        | FeatureKind::Hole(_)
+        | FeatureKind::Thread(_)
+        | FeatureKind::Auger(_)
+        | FeatureKind::PushFace(_)
+        | FeatureKind::RemoveFace(_)
+        | FeatureKind::Thicken(_)
+        | FeatureKind::SurfaceReplace(_)
+        | FeatureKind::Stitch(_)
+        | FeatureKind::SplitFace(_)
+        | FeatureKind::SplitBody(_)
+        | FeatureKind::Mirror(_)
+        | FeatureKind::LinearArray(_)
+        | FeatureKind::CircularArray(_)
+        | FeatureKind::BodyBoolean(_)
+        | FeatureKind::Move(_)
+        | FeatureKind::Piece(_)
+        | FeatureKind::MirrorPart(_)
+        | FeatureKind::Instance(_)
+        | FeatureKind::CompPattern(_)
+        | FeatureKind::Import(_)
+        | FeatureKind::MeshPiece(_)
+        | FeatureKind::MeshSolid(_)
+        | FeatureKind::MeshRecognised(_) => false,
+    }
+}
+
+/// The source body a switched-off node passes through: its first consumed body.
+pub(crate) fn pass_through(link: &Link) -> Option<BodyKey> {
+    link.consumes.first().copied()
+}
+
+impl Chain {
+    /// The chain of the document `view` shows.
+    pub(crate) fn of(view: DocView<'_>) -> Chain {
+        Chain::walked(view, view.timeline().bar())
+    }
+
+    /// The chain of the document walked with the rollback bar at `bar`.
+    fn walked(view: DocView<'_>, bar: RollbackBar) -> Chain {
+        let timeline = view.timeline();
+        let mut chain = Chain::default();
+        let mut live: BTreeMap<Id<ComponentRec>, Vec<BodyKey>> = BTreeMap::new();
+        let mut past_bar = matches!(bar, RollbackBar::AtStart);
+        for node in timeline.in_order() {
+            let stand = if past_bar {
+                Stand::PastBar
+            } else {
+                match node.state {
+                    NodeState::Active => Stand::Active,
+                    NodeState::Suppressed => Stand::Suppressed,
+                }
+            };
+            chain.stands.insert(node.id, stand);
+            if bar == RollbackBar::After(node.id) {
+                past_bar = true;
+            }
+            if stand == Stand::PastBar {
+                chain.links.insert(node.id, Link::default());
+                continue;
+            }
+            let link = chain.link(view, node, &mut live);
+            chain.links.insert(node.id, link);
+        }
+        for (part, bodies) in live {
+            if let Some(last) = bodies.iter().rev().find(|body| !chain.sheets.contains(body)) {
+                chain.part_bodies.insert(part, *last);
+            }
+        }
+        chain
+    }
+
+    /// The link of one node, updating the live bodies of the parts.
+    fn link(&mut self, view: DocView<'_>, node: &Node, live: &mut BTreeMap<Id<ComponentRec>, Vec<BodyKey>>) -> Link {
+        let bodies = kind_bodies(view, &node.kind);
+        let part_body =
+            live.get(&node.part).and_then(|l| l.iter().rev().find(|body| !self.sheets.contains(body)).copied());
+        let target = match bodies.target {
+            Some(Target::PartBody) => part_body,
+            Some(Target::Piece(piece)) => Some(BodyKey::from(piece)),
+            None if bodies.on_part_body == OnPartBody::Reads => part_body,
+            None => None,
+        };
+        let other = bodies.other.and_then(|part| live.get(&part).and_then(|l| l.last().copied()));
+        let mut consumes: Vec<BodyKey> = bodies.consumes.into_iter().map(BodyKey::from).collect();
+        if bodies.target.is_some()
+            && let Some(target) = target
+        {
+            consumes.insert(0, target);
+        }
+        for body in &consumes {
+            self.consumed.entry(*body).or_insert(node.id);
+            for bodies in live.values_mut() {
+                bodies.retain(|b| b != body);
+            }
+        }
+        if bodies.makes == Makes::Body {
+            live.entry(node.part).or_default().push(BodyKey::own(node.id));
+            if makes_sheet(&node.kind) {
+                self.sheets.insert(BodyKey::own(node.id));
+            }
+        }
+        Link { target, other, consumes, makes: bodies.makes }
+    }
+
+    /// Where a node stands; a node the chain does not know stands past the bar.
+    pub(crate) fn stand(&self, node: Id<Node>) -> Stand {
+        self.stands.get(&node).copied().unwrap_or(Stand::PastBar)
+    }
+
+    /// What the chain says about a node.
+    pub(crate) fn link_of(&self, node: Id<Node>) -> Option<&Link> {
+        self.links.get(&node)
+    }
+
+    /// THE BODIES A FEATURE A PATTERN REPEATS STANDS BETWEEN: the body it passed on from (its first consumed; none for
+    /// a feature that read no body) and the body it made. What the graph holds for the pattern and the pattern reads.
+    pub(crate) fn feature_bodies(&self, feature: Id<Node>) -> FeatureBodies {
+        FeatureBodies { before: self.link_of(feature).and_then(pass_through), after: BodyKey::own(feature) }
+    }
+
+    /// Whether a pattern may repeat `feature`: it makes a body. That it stands above the pattern is the check of the
+    /// order of the timeline (a node never stands before what it reads).
+    pub(crate) fn repeatable(&self, feature: Id<Node>) -> bool {
+        self.link_of(feature).is_some_and(|link| link.makes == Makes::Body)
+    }
+}
+
+/// The bodies a feature a pattern repeats stands between.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct FeatureBodies {
+    /// The body it passed on from; `None` for a feature that read no body.
+    pub(crate) before: Option<BodyKey>,
+    /// The body it made.
+    pub(crate) after: BodyKey,
+}
+
+/// The features a node repeats: those of a linear or circular pattern of features, none for every other node.
+pub(crate) fn repeated(kind: &FeatureKind) -> &[Id<Node>] {
+    if let FeatureKind::LinearArray(array) = kind {
+        return &array.features;
+    }
+    if let FeatureKind::CircularArray(array) = kind {
+        return &array.features;
+    }
+    &[]
+}
+
+/// THE BODY A PART LEAVES at the rollback bar, by the document alone: the body of the part the nodes above the bar
+/// leave unconsumed, the latest made, as every reader of the chain takes it. What a new node of the part works on and
+/// what a reopened pick on the part's body stands on, read whether anything is built yet or not. `None` for a part
+/// whose nodes make no body.
+#[must_use]
+pub fn part_body_of(view: DocView<'_>, part: Id<ComponentRec>) -> Option<BodyKey> {
+    Chain::of(view).part_bodies.get(&part).copied()
+}
+
+/// THE BODY THE NODE `node` HANDS ON when it does not build, by the document alone: the body a switched-off node passes
+/// through ([`pass_through`]) - the body its tool meets for a combine with the body of its part, else the first body it
+/// consumes - read with the bar at the end, so a node past the bar answers too. What a reader of the node reads in its
+/// place once the node is deleted alone. `None` for a node that consumes no body: a base, a sketch, a datum, a copy of
+/// faces left beside its source.
+#[must_use]
+pub fn passed_on(view: DocView<'_>, node: Id<Node>) -> Option<BodyKey> {
+    Chain::walked(view, RollbackBar::AtEnd).link_of(node).and_then(pass_through)
+}
+
+/// THE BODY A PART LEAVES AFTER THE NODE `node`, by the document alone, as [`part_body_of`] reads it at the bar: what a
+/// node put in after `node` works on, the rollback bar read as standing after `node`. `None` for a part whose nodes up
+/// to `node` make no body; for a `node` the timeline does not hold, the body the part leaves at its end.
+#[must_use]
+pub fn part_body_after(view: DocView<'_>, part: Id<ComponentRec>, node: Id<Node>) -> Option<BodyKey> {
+    Chain::walked(view, RollbackBar::After(node)).part_bodies.get(&part).copied()
+}

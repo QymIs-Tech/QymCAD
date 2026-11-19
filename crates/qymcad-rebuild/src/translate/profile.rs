@@ -1,0 +1,319 @@
+//! The translators of the nodes that make a solid from a profile or from numbers: prism, revolve, sweep, loft and the
+//! primitives.
+
+use qymcad_curve2::polygon::{RegularCorner, RegularRing};
+use qymcad_curve2::wire::encode_curves;
+use qymcad_curve2::{Curve, Segment2};
+use qymcad_doc::{
+    Axis2, Crossing as DocCrossing, Extent, FaceRef, FeatureField, Id, LoftFeature, LoftResult as DocLoftResult,
+    LoftSection, LoftWalls as DocLoftWalls, Node, PrimitiveFeature, PrimitiveShape as DocShape, PrismFeature, Refusal,
+    RevolveAxis, RevolveFeature, Sides, SweepFeature, SweepPath as DocSweepPath, Way as DocWay,
+};
+use qymcad_kernel_port::{
+    BlockSize, Crossing, FaceOn, LoftAsk, LoftResult, LoftWalls, PlacedWire, PrimitiveAsk, PrimitiveShape, PrismAsk,
+    PrismReach, Profiles, RevolveAsk, RevolveTurn, RoleSources, SweepAsk, SweepPath, ToolEnds, ToolSpan, UpToWay, Way,
+    Work,
+};
+use qymcad_math::{Angle, AxisLine, Frame3, Length, Placement, Point2, Vec3};
+use qymcad_phrase::key;
+
+use super::{Asked, meets};
+use crate::axis::node_axis;
+use crate::ctx::{Ctx, carried, what};
+use crate::sketch::{ForeignSeat, ProfileFound, chain, line_ends, named_section, profile, profile_with_faces};
+use crate::{BodyKey, RebuildRefusal};
+
+/// The way a one-sided extent grows from the plane.
+fn way_of(sides: Sides) -> Way {
+    match sides {
+        Sides::AlongNormal => Way::Forward,
+        Sides::AgainstNormal => Way::Backward,
+    }
+}
+
+/// The way a tool up to a face or a plane runs: toward it while no side is set, else the side set.
+fn up_to_way(side: Option<Sides>) -> UpToWay {
+    match side {
+        None => UpToWay::Toward,
+        Some(Sides::AlongNormal) => UpToWay::Forward,
+        Some(Sides::AgainstNormal) => UpToWay::Backward,
+    }
+}
+
+/// A prism: the regions pushed along the normal of their plane. A face of another part read in context (`seat`) is
+/// carried into this part: as a profile, and as the face it runs up to, which goes as its plane.
+pub(super) fn prism(
+    ctx: &Ctx<'_>,
+    record: &Node,
+    f: &PrismFeature,
+    seat: Option<&ForeignSeat>,
+) -> Result<Asked, Refusal> {
+    let node = record.id;
+    let ProfileFound { profile, mut found } = profile_with_faces(ctx, record, &f.profiles, &f.faces, seat)?;
+    let meets = meets(ctx, node, f.combine)?;
+    let one_sided_cut = meets.combine == qymcad_kernel_port::Combine::Cut && matches!(f.extent, Extent::Length { .. });
+    let ends = if one_sided_cut { ToolEnds::OneSidedCut } else { ToolEnds::Kept };
+    let reach = match &f.extent {
+        // the sign of a length is its side: along the normal of the sketch plane when positive
+        Extent::Length { .. } => {
+            let d = ctx.number(node, FeatureField::Distance)?;
+            PrismReach::Span(ToolSpan { start: Length::mm(d.min(0.0)), length: Length::mm(d.abs()), ends })
+        }
+        Extent::Symmetric { .. } => {
+            let d = ctx.number(node, FeatureField::Distance)?.abs();
+            PrismReach::Span(ToolSpan { start: Length::mm(-d * 0.5), length: Length::mm(d), ends })
+        }
+        // the first along the normal by its sign, the second on the other side of the plane from it
+        Extent::TwoSides { .. } => {
+            let first = ctx.number(node, FeatureField::Distance)?;
+            let second = ctx.number(node, FeatureField::SecondDistance)?;
+            let start = if first < 0.0 { first } else { -second };
+            PrismReach::Span(ToolSpan { start: Length::mm(start), length: Length::mm(first.abs() + second), ends })
+        }
+        Extent::ThroughAll { side } => PrismReach::ThroughAll { way: way_of(*side) },
+        Extent::ThroughAllBothSides => PrismReach::ThroughAll { way: Way::BothWays },
+        // a face of the body worked on, of another body of the part or of a sheet, as the face's own body names it
+        Extent::ToFace { body, face, side, crossing } => {
+            let foreign = ctx.view.node(body.node).is_some_and(|maker| maker.part != record.part);
+            let carry = crate::sketch::face_carry(ctx, record, seat, &FaceRef { body: *body, face: face.clone() })?;
+            let body = BodyKey::from(*body);
+            let one = ctx.resolve_one(face, body, what(key!("rebuild-what-up-to-face")))?;
+            found.extend(carried(&one.resolved));
+            if foreign {
+                // a face of another part is read on its own body and carried here as its plane: the kernel meets a
+                // face only on a body of the part it builds; a curved face of another part is refused, having no plane
+                // a curved face of another part is refused at this node, in the words of a face that is not flat
+                let own = ctx.face_plane(body, one.name).map_err(|_| RebuildRefusal::FaceNotFlat.of_node(node))?;
+                let plane = own.moved(carry);
+                PrismReach::UpToPlane { start: Length::mm(0.0), plane, way: up_to_way(*side) }
+            } else {
+                let face = FaceOn { body: ctx.held(body)?, face: one.name };
+                let crossing = match crossing {
+                    DocCrossing::First => Crossing::First,
+                    DocCrossing::Last => Crossing::Last,
+                };
+                PrismReach::UpToFace { start: Length::mm(0.0), face, way: up_to_way(*side), crossing }
+            }
+        }
+        Extent::ToPlane { plane, side } => {
+            // a face picked is an up-to-face of its own body, never a plane read here
+            let face_plane = || Err(RebuildRefusal::NoPartBody.of_node(node));
+            let read = super::surface::feature_plane(ctx, plane, face_plane)?;
+            found.extend(read.found);
+            PrismReach::UpToPlane { start: Length::mm(0.0), plane: read.plane, way: up_to_way(*side) }
+        }
+    };
+    let work = Work::Prism(PrismAsk {
+        profiles: Profiles { plane: profile.plane, regions: profile.wires },
+        reach,
+        combine: meets.combine,
+    });
+    Ok(Asked::on(meets.source, work)
+        .named(RoleSources::Profile { sides: profile.sides, regions: profile.regions })
+        .found(found)
+        .parting_by(&meets))
+}
+
+/// The turn of a revolve as the kernel reads it: to one side the way the sign of the angle says, or half each way.
+fn turn_of(angle: Angle, way: DocWay) -> RevolveTurn {
+    let size = Angle::radians(angle.to_radians().abs());
+    match way {
+        DocWay::OneWay if angle.to_radians() < 0.0 => RevolveTurn { angle: size, way: Way::Backward },
+        DocWay::OneWay => RevolveTurn { angle: size, way: Way::Forward },
+        DocWay::BothWays => RevolveTurn { angle: size, way: Way::BothWays },
+    }
+}
+
+/// A revolve: the regions turned about an axis in their plane.
+pub(super) fn revolve(
+    ctx: &Ctx<'_>,
+    node: Id<Node>,
+    f: &RevolveFeature,
+    seat: Option<&ForeignSeat>,
+) -> Result<Asked, Refusal> {
+    let profile = profile(ctx, &f.profiles)?;
+    let meets = meets(ctx, node, f.combine)?;
+    let plane = profile.plane;
+    let mut found = Vec::new();
+    let axis = match &f.axis {
+        RevolveAxis::Sketch(Axis2::X) => AxisLine { origin: plane.origin, direction: plane.x },
+        RevolveAxis::Sketch(Axis2::Y) => AxisLine { origin: plane.origin, direction: plane.y },
+        RevolveAxis::Line(line) => {
+            let line = *line;
+            let sketch_id = crate::sketch::sketch_of_contours(ctx, &f.profiles)?;
+            let ends: Segment2 = line_ends(ctx.sketch(sketch_id)?, line)?;
+            let from = plane.lift(ends.from);
+            let direction = (plane.lift(ends.to) - from)
+                .unit()
+                .ok_or_else(|| RebuildRefusal::CurveUnreadable { entity: line }.of_node(node))?;
+            AxisLine { origin: from, direction }
+        }
+        RevolveAxis::Datum(axis) => ctx.axis(*axis)?,
+        RevolveAxis::Body(on) => {
+            let read = node_axis(ctx, on, node, seat)?;
+            found = read.found;
+            read.line
+        }
+    };
+    let turn = turn_of(ctx.angle(node, FeatureField::Angle)?, f.turn.way);
+    let work = Work::Revolve(RevolveAsk {
+        profiles: Profiles { plane, regions: profile.wires },
+        axis,
+        turn,
+        combine: meets.combine,
+    });
+    Ok(Asked::on(meets.source, work)
+        .named(RoleSources::Profile { sides: profile.sides, regions: profile.regions })
+        .parting_by(&meets)
+        .found(found))
+}
+
+/// A sweep: the regions carried along a path of a sketch or of edges; a face of another part read in context (`seat`)
+/// carried into this part.
+pub(super) fn sweep(
+    ctx: &Ctx<'_>,
+    record: &Node,
+    f: &SweepFeature,
+    seat: Option<&ForeignSeat>,
+) -> Result<Asked, Refusal> {
+    let node = record.id;
+    let ProfileFound { profile, mut found } = profile_with_faces(ctx, record, &f.profiles, &f.faces, seat)?;
+    let meets = meets(ctx, node, f.combine)?;
+    let path = match &f.path {
+        DocSweepPath::Contour(contour) => {
+            let run = chain(ctx, *contour)?;
+            SweepPath::Sketch { path: PlacedWire { plane: run.plane, wire: run.wire } }
+        }
+        DocSweepPath::Edges(edges) => {
+            let body = BodyKey::from(edges.body);
+            let resolved = ctx.resolve(&edges.edges, body, what(key!("rebuild-what-path-edges")))?;
+            found.extend(carried(&resolved));
+            SweepPath::Edges { body: ctx.held(body)?, edges: resolved.names }
+        }
+    };
+    let work = Work::Sweep(SweepAsk {
+        profiles: Profiles { plane: profile.plane, regions: profile.wires },
+        path,
+        combine: meets.combine,
+    });
+    Ok(Asked::on(meets.source, work)
+        .named(RoleSources::Profile { sides: profile.sides, regions: profile.regions })
+        .found(found)
+        .parting_by(&meets))
+}
+
+/// A loft through ordered sections, each a contour of its own sketch or a flat face of a body laid on its own plane
+/// ([`profile_with_faces`]): its outer outline is the section, the kernel lofting a section by its outer loop alone. A
+/// face first leaves the walls named by their place, as a profile that does not come from a sketch is named. A face of
+/// another part read in context (`seat`) is carried into this part.
+pub(super) fn loft(
+    ctx: &Ctx<'_>,
+    record: &Node,
+    f: &LoftFeature,
+    seat: Option<&ForeignSeat>,
+) -> Result<Asked, Refusal> {
+    let node = record.id;
+    let order = f.in_order();
+    let mut sections = Vec::with_capacity(order.len());
+    let mut sides = Vec::new();
+    let mut found = Vec::new();
+    for (place, section) in order.into_iter().enumerate() {
+        let run = match section {
+            LoftSection::Contour(contour) if place == 0 => {
+                let first = named_section(ctx, contour)?;
+                sides = first.sides;
+                first.chain
+            }
+            LoftSection::Contour(contour) => chain(ctx, contour)?,
+            LoftSection::Face(face) => {
+                let laid = profile_with_faces(ctx, record, &[], core::slice::from_ref(&face), seat)?;
+                found.extend(laid.found);
+                let wire =
+                    laid.profile.wires.into_iter().next().ok_or_else(|| RebuildRefusal::FaceNoOutline.of_node(node))?;
+                sections.push(PlacedWire { plane: laid.profile.plane, wire });
+                continue;
+            }
+        };
+        sections.push(PlacedWire { plane: run.plane, wire: run.wire });
+    }
+    let named = RoleSources::Profile { sides, regions: Vec::new() };
+    let walls = match f.walls {
+        DocLoftWalls::Smooth => LoftWalls::Smooth,
+        DocLoftWalls::Ruled => LoftWalls::Ruled,
+    };
+    Ok(match f.result {
+        DocLoftResult::Solid(combine) => {
+            let meets = meets(ctx, node, combine)?;
+            let result = LoftResult::Solid { combine: meets.combine };
+            Asked::on(meets.source, Work::Loft(LoftAsk { sections, walls, result }))
+                .named(named)
+                .found(found)
+                .parting_by(&meets)
+        }
+        DocLoftResult::Surface => Asked::on(None, Work::Loft(LoftAsk { sections, walls, result: LoftResult::Surface }))
+            .named(named)
+            .found(found),
+    })
+}
+
+/// The corners of a regular polygon of `sides` sides about the origin, a corner on +X ([`RegularRing::corner`]).
+fn polygon(radius: f64, sides: u32) -> Vec<Curve> {
+    let laid = usize::try_from(sides).unwrap_or(usize::MAX);
+    let count = laid.max(1);
+    let ring = RegularRing { middle: Point2::ORIGIN, radius, first: 0.0 };
+    let corner = |index: usize| ring.corner(RegularCorner { index, sides: count });
+    (0..laid).map(|k| Curve::Line(Segment2 { from: corner(k), to: corner((k + 1) % count) })).collect()
+}
+
+/// A primitive placed in the part, combined with the body of the part.
+pub(super) fn primitive(ctx: &Ctx<'_>, node: Id<Node>, f: &PrimitiveFeature) -> Result<Asked, Refusal> {
+    let meets = meets(ctx, node, f.combine)?;
+    let len = |field: FeatureField| ctx.length(node, field);
+    let shape = match &f.shape {
+        DocShape::Box { .. } => {
+            let size =
+                BlockSize { x: len(FeatureField::Width)?, y: len(FeatureField::Depth)?, z: len(FeatureField::Height)? };
+            let centred = Placement::shift(Vec3 { x: -size.x.mm * 0.5, y: -size.y.mm * 0.5, z: 0.0 });
+            let work = Work::Primitive(PrimitiveAsk {
+                shape: PrimitiveShape::Block { size },
+                placement: centred.then(f.placement),
+                combine: meets.combine,
+            });
+            return Ok(Asked::on(meets.source, work).parting_by(&meets));
+        }
+        DocShape::Cylinder { .. } => {
+            PrimitiveShape::Cylinder { radius: len(FeatureField::Radius)?, height: len(FeatureField::Height)? }
+        }
+        DocShape::Sphere { .. } => PrimitiveShape::Sphere { radius: len(FeatureField::Radius)? },
+        DocShape::Cone { .. } => PrimitiveShape::Cone {
+            bottom: len(FeatureField::Radius)?,
+            top: len(FeatureField::SecondRadius)?,
+            height: len(FeatureField::Height)?,
+        },
+        DocShape::Torus { .. } => {
+            PrimitiveShape::Torus { ring: len(FeatureField::Radius)?, tube: len(FeatureField::SecondRadius)? }
+        }
+        DocShape::Prism { .. } => {
+            let sides = ctx.count(node, FeatureField::Sides)?;
+            let wire = encode_curves(&polygon(len(FeatureField::Radius)?.mm, sides));
+            let at = f.placement;
+            let plane = Frame3 {
+                origin: at.point(qymcad_math::Point3::ORIGIN),
+                x: at.rotation.apply_unit(qymcad_math::Unit3::X),
+                y: at.rotation.apply_unit(qymcad_math::Unit3::Y),
+            };
+            let work = Work::Prism(PrismAsk {
+                profiles: Profiles { plane, regions: vec![wire] },
+                reach: PrismReach::Span(ToolSpan {
+                    start: Length::mm(0.0),
+                    length: len(FeatureField::Height)?,
+                    ends: ToolEnds::Kept,
+                }),
+                combine: meets.combine,
+            });
+            return Ok(Asked::on(meets.source, work).parting_by(&meets));
+        }
+    };
+    let work = Work::Primitive(PrimitiveAsk { shape, placement: f.placement, combine: meets.combine });
+    Ok(Asked::on(meets.source, work).parting_by(&meets))
+}

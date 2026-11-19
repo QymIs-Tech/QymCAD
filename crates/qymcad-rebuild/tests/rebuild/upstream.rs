@@ -1,0 +1,349 @@
+//! An upstream edit rebuilds what stands on it from today's geometry: a pocket on the top of a block goes up with the
+//! top, and a sketch on a face of another part follows that face through an edit and a move of its part until the
+//! reference is broken, when it stays exactly where it stood. A face of another part asked as the part's own is
+//! refused, and a sketch whose reference is removed goes red; a reference to a part turned 30 deg and shifted broken,
+//! the sketch keeps its frame, its origin and both its axes.
+
+use qymcad_doc::{Combine, Extent, Target, TopoRef, Value};
+use qymcad_math::{Box3, Length, Placement, Point2, Vec3};
+use qymcad_ops::{AssemblyOp, OpRequest, PlaceComponent, SketchSeat};
+use qymcad_rebuild::NodeOutcome;
+
+use crate::bench::{Bench, Circle, Pocket, UP};
+
+/// The block of every check: 20 x 20 x 10 mm.
+const BLOCK: Vec3 = Vec3 { x: 20.0, y: 20.0, z: 10.0 };
+
+#[test]
+fn a_pocket_on_the_top_goes_up_and_down_with_the_top() {
+    let mut bench = Bench::new("upstream-pocket");
+    let block = bench.block(BLOCK);
+    let pocket = bench.pocket(block, Pocket { half: 3.0, depth: Length::mm(3.0) });
+    let part = bench.part();
+    let mut failures = Vec::new();
+    for height in [15.0, 8.0, 10.0] {
+        bench.height(block, height);
+        if bench.state(pocket) != Some(NodeOutcome::Built) {
+            failures.push(format!("height {height}: the pocket stands {:?}", bench.state(pocket)));
+            continue;
+        }
+        let want = 20.0 * 20.0 * height - 6.0 * 6.0 * 3.0;
+        let got = bench.part_volume(part);
+        if (got - want).abs() > 1e-6 * want {
+            failures.push(format!("height {height}: {got:.3} mm^3, want {want:.3}"));
+        }
+        let floor = bench.edges_at(pocket, height - 3.0).len();
+        if floor != 4 {
+            failures.push(format!("height {height}: {floor} edges at the floor {} mm, 4 wanted", height - 3.0));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn a_sketch_on_a_face_of_another_part_follows_it_until_broken() {
+    let mut bench = Bench::new("upstream-in-context");
+    let source = bench.part();
+    let block = bench.block(BLOCK);
+    let consumer = bench.new_part(Placement::IDENTITY);
+    bench.enter(consumer);
+    let top = bench.face_towards(block, UP);
+    let face = bench.face_ref(block, top);
+    let sketch = bench.sketch_on(SketchSeat::ForeignFace(face));
+    bench.circle(sketch, Circle { centre: Point2::ORIGIN, radius: 3.0 });
+    let boss = bench.prism(sketch, Extent::Length { value: Value::literal(5.0) }, Combine::Add(Target::PartBody));
+    let bottom = |bench: &Bench| match bench.part_body(consumer).map(|b| b.built.mesh().bounds()) {
+        Some(Box3::Spanned(span)) => Some(span.min.z),
+        Some(Box3::Empty) | None => None,
+    };
+    let mut failures = Vec::new();
+    let mut expect = |bench: &Bench, what: &str, z: f64| match bottom(bench) {
+        Some(at) if (at - z).abs() < 1e-6 => {}
+        other => failures.push(format!("{what}: the boss stands from {other:?}, from {z} wanted")),
+    };
+    expect(&bench, "as drawn", 10.0);
+    bench.enter(source);
+    bench.height(block, 15.0);
+    expect(&bench, "the block made 15 tall", 15.0);
+    bench.in_root();
+    let up = Placement::shift(Vec3 { x: 0.0, y: 0.0, z: 5.0 });
+    let place = PlaceComponent { component: source, placement: up };
+    let _moved = bench.run(&OpRequest::Assembly(AssemblyOp::Place(place)));
+    expect(&bench, "the part of the block moved 5 up", 20.0);
+    let reference = bench
+        .session
+        .read()
+        .doc()
+        .external_refs()
+        .iter()
+        .find(|r| r.consumer == consumer)
+        .map(|r| r.id)
+        .expect("the sketch holds a reference to the face");
+    let _broken = bench.run(&OpRequest::Assembly(AssemblyOp::BreakExternalRef(reference)));
+    expect(&bench, "the reference broken", 20.0);
+    bench.enter(source);
+    bench.height(block, 25.0);
+    expect(&bench, "the block made 25 tall after the break", 20.0);
+    if bench.state(boss) != Some(NodeOutcome::Built) {
+        failures.push(format!("the boss stands {:?}", bench.state(boss)));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn a_fillet_on_a_top_edge_follows_it_by_name_through_edits_above() {
+    let mut bench = Bench::new("upstream-fillet-name");
+    let block = bench.block(BLOCK);
+    let edge = bench.edges_at(block, BLOCK.z).first().copied().expect("an edge of the top");
+    let spec = qymcad_doc::FilletFeature {
+        source: Bench::body_ref(block),
+        edges: TopoRef::picks(vec![bench.pick(block, edge)]),
+        radius: Value::literal(0.5),
+        at_vertices: Vec::new(),
+    };
+    let fillet = bench.feature(qymcad_doc::FeatureKind::Fillet(spec));
+    let part = bench.part();
+    let mut failures = Vec::new();
+    for height in [15.0, 8.0, 10.0] {
+        bench.height(block, height);
+        let derived = bench.derived().node(fillet).cloned();
+        match derived {
+            Some(node) if node.outcome == NodeOutcome::Built && node.notes.is_empty() && node.resolved.is_empty() => {}
+            other => failures.push(format!("height {height}: the fillet stands {other:?}")),
+        }
+        if bench.derived().report().found_by_place != 0 {
+            failures.push(format!("height {height}: a reference was found by place"));
+        }
+        // the corner a fillet takes off: the square of the radius less the quarter circle, along the 20 mm edge
+        let want = 20.0 * 20.0 * height - (1.0 - std::f64::consts::PI / 4.0) * 0.25 * 20.0;
+        let got = bench.part_volume(part);
+        // the round takes 0.054 mm^3 of a 20 mm edge; 0.02 mm^3 tells a fillet built from none
+        if (got - want).abs() > 0.02 {
+            failures.push(format!("height {height}: {got:.3} mm^3, want {want:.3}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// THE PART A SKETCH READ DELETED, THE SKETCH STANDS WHERE IT STOOD: a boss sketched on the top of the block of
+/// another part, the part of the block deleted alone, stands on a datum where the top was, from 10 up, and built.
+#[test]
+fn the_part_a_sketch_read_deleted_leaves_the_sketch_standing_where_it_stood() {
+    let mut bench = Bench::new("upstream-source-deleted");
+    let source = bench.part();
+    let block = bench.block(BLOCK);
+    let consumer = bench.new_part(Placement::IDENTITY);
+    bench.enter(consumer);
+    let top = bench.face_towards(block, UP);
+    let face = bench.face_ref(block, top);
+    let sketch = bench.sketch_on(SketchSeat::ForeignFace(face));
+    bench.circle(sketch, Circle { centre: Point2::ORIGIN, radius: 3.0 });
+    let boss = bench.prism(sketch, Extent::Length { value: Value::literal(5.0) }, Combine::Add(Target::PartBody));
+    bench.settle();
+    bench.in_root();
+    let gone = qymcad_ops::DeleteComponent { component: source, dependents: qymcad_ops::Cascade::Alone };
+    let _deleted = bench.run(&OpRequest::Assembly(AssemblyOp::Delete(gone)));
+    bench.settle();
+    let bottom = match bench.part_body(consumer).map(|b| b.built.mesh().bounds()) {
+        Some(Box3::Spanned(span)) => Some(span.min.z),
+        Some(Box3::Empty) | None => None,
+    };
+    assert_eq!(bench.state(boss), Some(NodeOutcome::Built), "the boss is not built after its source went");
+    assert!(bottom.is_some_and(|z| (z - 10.0).abs() < 1e-6), "the boss stands from {bottom:?}, not from 10");
+}
+
+/// A block in its own part and a second part with a sketch on the block's top, read through a reference: the
+/// bench, the two parts, the sketch and the boss pushed from it.
+struct InContext {
+    bench: Bench,
+    source: qymcad_doc::Id<qymcad_doc::ComponentRec>,
+    consumer: qymcad_doc::Id<qymcad_doc::ComponentRec>,
+    sketch: qymcad_doc::Id<qymcad_doc::SketchRec>,
+    boss: qymcad_doc::Id<qymcad_doc::Node>,
+}
+
+fn in_context(name: &str) -> InContext {
+    let mut bench = Bench::new(name);
+    let source = bench.part();
+    let block = bench.block(BLOCK);
+    let consumer = bench.new_part(Placement::IDENTITY);
+    bench.enter(consumer);
+    let top = bench.face_towards(block, UP);
+    let face = bench.face_ref(block, top);
+    let own = qymcad_ops::NewSketch { seat: SketchSeat::Face(face.clone()), part: consumer, origin: Point2::ORIGIN };
+    let refused = bench.refused(&OpRequest::Sketch(qymcad_ops::SketchOp::Create(own)));
+    assert!(
+        format!("{refused:?}").contains("sketch-seat-face-of-other-part"),
+        "a face of another part asked as the part's own: {refused:?}"
+    );
+    let sketch = bench.sketch_on(SketchSeat::ForeignFace(face));
+    bench.circle(sketch, Circle { centre: Point2::ORIGIN, radius: 3.0 });
+    let boss = bench.prism(sketch, Extent::Length { value: Value::literal(5.0) }, Combine::Add(Target::PartBody));
+    bench.settle();
+    InContext { bench, source, consumer, sketch, boss }
+}
+
+/// The reference the consumer holds.
+fn reference_of(
+    bench: &Bench,
+    consumer: qymcad_doc::Id<qymcad_doc::ComponentRec>,
+) -> qymcad_doc::Id<qymcad_doc::ExternalRefRec> {
+    bench
+        .session
+        .read()
+        .doc()
+        .external_refs()
+        .iter()
+        .find(|r| r.consumer == consumer)
+        .map(|r| r.id)
+        .expect("the reference")
+}
+
+#[test]
+fn a_sketch_on_a_face_of_another_part_with_its_reference_removed_goes_red() {
+    let InContext { mut bench, consumer, boss, .. } = in_context("upstream-reference-removed");
+    assert_eq!(
+        bench.state(boss),
+        Some(NodeOutcome::Built),
+        "GUARD: the boss on the face read through a reference is built"
+    );
+    let reference = reference_of(&bench, consumer);
+    let _removed = bench.run(&OpRequest::Assembly(AssemblyOp::RemoveExternalRef(reference)));
+    bench.settle();
+    let red = matches!(bench.state(boss), Some(NodeOutcome::Failed { .. } | NodeOutcome::Unbuilt { .. }));
+    assert!(red, "the reference removed, the boss on the face of another part stands {:?}", bench.state(boss));
+}
+
+#[test]
+fn a_reference_to_a_part_turned_and_shifted_broken_leaves_the_sketch_in_its_frame() {
+    let InContext { mut bench, source, consumer, sketch, .. } = in_context("upstream-turned-broken");
+    bench.in_root();
+    let turned = Placement {
+        rotation: qymcad_math::Rotation3::about(qymcad_math::Unit3::Z, qymcad_math::Angle::degrees(30.0)),
+        shift: Vec3 { x: 12.0, y: -4.0, z: 3.0 },
+    };
+    let _placed =
+        bench.run(&OpRequest::Assembly(AssemblyOp::Place(PlaceComponent { component: source, placement: turned })));
+    bench.settle();
+    let frame = |bench: &Bench| {
+        bench.session.read().derived().sketch(sketch).map(|s| s.frame).expect("the frame of the sketch")
+    };
+    let live = frame(&bench);
+    let reference = reference_of(&bench, consumer);
+    let _broken = bench.run(&OpRequest::Assembly(AssemblyOp::BreakExternalRef(reference)));
+    bench.settle();
+    let frozen = frame(&bench);
+    let apart = |a: qymcad_math::Unit3, b: qymcad_math::Unit3| (a.get() - b.get()).length();
+    assert!(
+        frozen.origin.distance(live.origin) < 1e-9 && apart(frozen.x, live.x) < 1e-9 && apart(frozen.y, live.y) < 1e-9,
+        "breaking the reference moved or turned the sketch: {live:?} -> {frozen:?}"
+    );
+}
+
+/// How far along Z a body is wanted to reach, mm.
+#[derive(Clone, Copy, Debug)]
+struct Along {
+    from: f64,
+    to: f64,
+}
+
+/// Where the body of `part` reaches along Z, from and to, as the scene would read it.
+fn reach_z(bench: &Bench, part: qymcad_doc::Id<qymcad_doc::ComponentRec>) -> Option<qymcad_math::Span3> {
+    match bench.part_body(part).map(|b| b.built.mesh().bounds()) {
+        Some(Box3::Spanned(span)) => Some(span),
+        Some(Box3::Empty) | None => None,
+    }
+}
+
+/// A FACE OF ANOTHER PART TAKEN AS A PROFILE OR RUN UP TO FOLLOWS THAT PART, as a sketch on such a face does: the block
+/// 20 x 20 x 10 of one part; in another part its top extruded 5 as a profile - 2000 mm^3 from z 10 to 15 - and a circle
+/// of radius 3 on XY extruded up to that top - from z 0 to 10; the part of the block moved 5 up, the profile stands
+/// from 15 to 20 and the column reaches 15. Reported behaviour: a face of another part could not be taken by an
+/// extrusion, as a profile or as the face it runs up to.
+#[test]
+fn a_face_of_another_part_taken_as_a_profile_or_run_up_to_follows_it() {
+    let mut bench = Bench::new("upstream-in-context-faces");
+    let source = bench.part();
+    let block = bench.block(BLOCK);
+    let top = bench.face_ref(block, bench.face_towards(block, UP));
+    let mut failures = Vec::new();
+    let mut expect = |bench: &Bench, what: &str, part, z: Along| match reach_z(bench, part) {
+        Some(span) if (span.min.z - z.from).abs() < 1e-6 && (span.max.z - z.to).abs() < 1e-6 => {}
+        other => failures.push(format!("{what}: stands {other:?}, from {} to {} wanted", z.from, z.to)),
+    };
+    let profiled = bench.new_part(Placement::IDENTITY);
+    bench.enter(profiled);
+    let lid = bench.feature(qymcad_doc::FeatureKind::Prism(qymcad_doc::PrismFeature {
+        profiles: Vec::new(),
+        faces: vec![top.clone()],
+        extent: Extent::Length { value: Value::literal(5.0) },
+        combine: Combine::Add(Target::PartBody),
+    }));
+    bench.settle();
+    expect(&bench, "the top as a profile", profiled, Along { from: 10.0, to: 15.0 });
+    let column = bench.new_part(Placement::IDENTITY);
+    bench.enter(column);
+    let sketch = bench.sketch();
+    bench.circle(sketch, Circle { centre: Point2::ORIGIN, radius: 3.0 });
+    let to_top =
+        Extent::ToFace { body: top.body, face: top.face.clone(), side: None, crossing: qymcad_doc::Crossing::First };
+    let up_to = bench.prism(sketch, to_top, Combine::Add(Target::PartBody));
+    bench.settle();
+    expect(&bench, "the column up to the top", column, Along { from: 0.0, to: 10.0 });
+    bench.in_root();
+    let place = PlaceComponent { component: source, placement: Placement::shift(Vec3 { x: 0.0, y: 0.0, z: 5.0 }) };
+    let _moved = bench.run(&OpRequest::Assembly(AssemblyOp::Place(place)));
+    bench.settle();
+    expect(&bench, "the profile after the block moved 5 up", profiled, Along { from: 15.0, to: 20.0 });
+    expect(&bench, "the column after the block moved 5 up", column, Along { from: 0.0, to: 15.0 });
+    if bench.state(lid) != Some(NodeOutcome::Built) {
+        failures.push(format!("the profile stands {:?}", bench.state(lid)));
+    }
+    if bench.state(up_to) != Some(NodeOutcome::Built) {
+        failures.push(format!("the column stands {:?}", bench.state(up_to)));
+    }
+    let refs = bench
+        .session
+        .read()
+        .doc()
+        .external_refs()
+        .iter()
+        .filter(|r| r.consumer == profiled || r.consumer == column)
+        .count();
+    if refs != 2 {
+        failures.push(format!("{refs} references held by the two parts, 2 wanted"));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A FACE OF ANOTHER PART TAKEN AS A PROFILE TIES ITS PART, AND A BREAK STAYS: the top of a block of another part
+/// extruded 5 in a part of its own - the part is tied to the block's part (a move by hand asks to unlink) by one
+/// reference; the reference broken, a circle extruded after it in the same part makes no reference again, and the
+/// extrusion of the top stands refused, asking for the face again. Reported behaviour: a reference broken by hand was
+/// made again by the next write of the part.
+#[test]
+fn a_face_of_another_part_taken_as_a_profile_ties_its_part_and_a_break_stays() {
+    let mut bench = Bench::new("upstream-in-context-break");
+    let block = bench.block(BLOCK);
+    let top = bench.face_ref(block, bench.face_towards(block, UP));
+    let profiled = bench.new_part(Placement::IDENTITY);
+    bench.enter(profiled);
+    let lid = bench.feature(qymcad_doc::FeatureKind::Prism(qymcad_doc::PrismFeature {
+        profiles: Vec::new(),
+        faces: vec![top],
+        extent: Extent::Length { value: Value::literal(5.0) },
+        combine: Combine::Add(Target::PartBody),
+    }));
+    bench.settle();
+    let ties = bench.doc(|doc| qymcad_ops::ties_of(doc, profiled));
+    let [tie] = ties[..] else { panic!("the part of the extrusion is tied by {ties:?}, one reference wanted") };
+    let _broken = bench.run(&OpRequest::Assembly(AssemblyOp::BreakExternalRef(tie)));
+    let sketch = bench.sketch();
+    bench.circle(sketch, Circle { centre: Point2 { x: 30.0, y: 0.0 }, radius: 3.0 });
+    let _boss = bench.extrude(sketch, 3.0);
+    bench.settle();
+    let refs = bench.doc(|doc| doc.external_refs().iter().filter(|r| r.consumer == profiled).count());
+    let stands = bench.state(lid);
+    assert_eq!(refs, 0, "references of the part after the break and another extrusion");
+    assert_ne!(stands, Some(NodeOutcome::Built), "the extrusion of the top after its reference was broken");
+}

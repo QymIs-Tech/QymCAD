@@ -1,0 +1,21 @@
+//! The checks of the rebuild carried over from the released program, each on the real crates: the real kernel, the
+//! real operations, the real session. A check builds its document as a person's tools build it and reads the derived
+//! data the rebuild leaves.
+
+mod assembly_motion;
+#[expect(dead_code, reason = "the bench is shared whole with the probes of the session, the scene and the operations")]
+#[path = "../../../qymcad-session/tests/common/bench.rs"]
+mod bench;
+mod export_policy;
+mod face_names;
+mod features_build;
+mod fields_read;
+mod host_busy;
+mod idle_refused;
+mod incremental;
+mod interference;
+mod lost_reference;
+mod quality;
+mod same_result;
+mod up_to;
+mod upstream;

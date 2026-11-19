@@ -1,0 +1,633 @@
+//! THE TOPOLOGY RESOLVER: a stored reference ([`TopoRef`]) evaluated afresh against the faces and edges of a body as
+//! it was built this time. The one job owned here is "find what a reference asks for, or say it is not there": a
+//! reference is a query, the result a set, its count judged by [`TopoRef::admit`]; nothing is guessed.
+//!
+//! A picked name is looked for in a fixed order, kept from the measured behaviour: the name itself; the record of a
+//! merge it gave way in ([`NameTable::absorbed_target_among`]); the same edge between the same faces after a face was
+//! split or merged ([`NameTable::canonical_edge`]: the one edge of the pair, else the one with the same faces at its
+//! ends); the one element of the same recipe ([`NameTable::same_recipe`]); the only face of the body, for a face; the
+//! one element standing exactly where it was picked, which is told to the person; the other piece of a split face
+//! ([`NameTable::other_piece`]), told as a find by place is. A twin is never taken by its number. Anything else drops
+//! out and the holder of the reference says so.
+//!
+//! The pass resolves every reference of a node through it; an operation or a fact of the session resolves a reference
+//! on the derived bodies through the same rule ([`Derived::resolve`]), so a reference reads the same everywhere.
+
+use std::borrow::Cow;
+use std::cell::RefCell;
+use std::collections::BTreeSet;
+
+use qymcad_doc::{
+    Axis3, Cardinality, ExtremeEnd, NameId, NameTable, Picked, PlaceHint, RefFault, RoleFilter, TopoKind, TopoQuery,
+    TopoRef, TopoSource,
+};
+use qymcad_kernel_port::{EdgeLine, NameSource, VertexEnd};
+use qymcad_math::{Point3, Unit3, tol};
+use qymcad_mesh::{Built, EdgeShape, MeshEdge};
+use qymcad_phrase::{Phrase, key};
+
+use crate::ctx::{ref_refusal, what};
+use crate::derived::{SeenAt, Witness, Witnesses};
+use crate::{BodyKey, Derived, Found, FoundBy, RebuildRefusal};
+
+#[cfg(test)]
+mod tests;
+
+/// What a reference resolved to.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Resolved {
+    /// The names found, in the order of the query.
+    pub(crate) names: Vec<NameId>,
+    /// The names carried onto another one on the way.
+    pub(crate) found: Vec<Found>,
+    /// The edges picked in the query, at any depth of it, which are gone and were carried onto none: the rest
+    /// resolved without them, and the node says so.
+    pub(crate) lost: Vec<NameId>,
+}
+
+/// The live geometry of one body and the names it stands on.
+pub(crate) struct Live<'a> {
+    pub(crate) built: &'a Built<NameId>,
+    /// The lines its edges are drawn as: where an edge stands for a reference ([`Live::place`]).
+    pub(crate) lines: &'a [EdgeLine],
+    pub(crate) names: &'a NameTable,
+    /// Where the faces references name stood when last found by name, and where a face found by name now is
+    /// written; `None` where no witness is kept (a check of an element that is no reference of a node).
+    pub(crate) witnessing: Option<Witnessing<'a>>,
+    /// The elements a pick is looked for among, when the derived data keeps them; `None` in a pass, whose table of
+    /// names still grows.
+    pub(crate) pools: Option<&'a BodyPools>,
+}
+
+/// THE ELEMENTS A PICK IS LOOKED FOR AMONG on one body of derived data that no longer changes, remembered by the
+/// derived data ([`Derived::resolve`]): a tool reads the references of a node on every frame, and the vertices alone
+/// are a walk of every vertex name of the document against the edges of the body.
+#[derive(Debug, Default)]
+pub(crate) struct BodyPools {
+    faces: Vec<NameId>,
+    edges: Vec<NameId>,
+    vertices: Vec<NameId>,
+}
+
+impl BodyPools {
+    /// The pools of `live`, worked out once.
+    pub(crate) fn of(live: &Live<'_>) -> BodyPools {
+        BodyPools { faces: live.faces(), edges: live.edges(), vertices: live.vertices() }
+    }
+}
+
+/// The witnesses a resolution on one body reads, and where it writes the faces it finds by name.
+#[derive(Clone, Copy)]
+pub(crate) struct Witnessing<'a> {
+    /// The body resolved on.
+    pub(crate) body: BodyKey,
+    /// Where the faces stood when the last run found them by name.
+    pub(crate) before: &'a Witnesses,
+    /// Where this run writes the faces it finds by name; `None` for a resolution that keeps no witness (a tool's read).
+    pub(crate) seen: Option<&'a RefCell<Vec<Witness>>>,
+}
+
+/// The pool a query takes its elements from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pool {
+    Faces,
+    Edges,
+    Vertices,
+}
+
+impl Live<'_> {
+    fn faces(&self) -> Vec<NameId> {
+        self.built.faces().iter().map(|f| f.name).collect()
+    }
+
+    fn edges(&self) -> Vec<NameId> {
+        self.built.edges().iter().map(|e| e.name).collect()
+    }
+
+    /// The vertices of the table whose edges are all live.
+    fn vertices(&self) -> Vec<NameId> {
+        let edges: BTreeSet<NameId> = self.edges().into_iter().collect();
+        self.names
+            .vertex_ids()
+            .filter(|v| self.names.vertex_name(*v).is_some_and(|n| n.edges().iter().all(|e| edges.contains(e))))
+            .collect()
+    }
+
+    /// The elements of a pool: the ones remembered when the body's pools are kept ([`BodyPools`]), else worked out.
+    fn pool(&self, pool: Pool) -> Cow<'_, [NameId]> {
+        match (pool, self.pools) {
+            (Pool::Faces, Some(kept)) => Cow::Borrowed(&kept.faces),
+            (Pool::Edges, Some(kept)) => Cow::Borrowed(&kept.edges),
+            (Pool::Vertices, Some(kept)) => Cow::Borrowed(&kept.vertices),
+            (Pool::Faces, None) => Cow::Owned(self.faces()),
+            (Pool::Edges, None) => Cow::Owned(self.edges()),
+            (Pool::Vertices, None) => Cow::Owned(self.vertices()),
+        }
+    }
+
+    fn edge(&self, name: NameId) -> Option<&MeshEdge<NameId>> {
+        self.built.edges().iter().find(|e| e.name == name)
+    }
+
+    /// Where an element stands and which way it faces: the centre and normal of a face, the middle of the line an
+    /// edge is drawn as and the direction of that line there ([`line_middle`]), the point of a vertex.
+    pub(crate) fn place(&self, name: NameId) -> Option<PlaceHint> {
+        self.standing(name).map(|standing| standing.hint)
+    }
+
+    /// Where an element stands, and how far a place seen of it on another drawing of its line may stand off that: no
+    /// way at all for a face and a vertex, the bend of its line at the middle for an edge ([`line_middle`]).
+    fn standing(&self, name: NameId) -> Option<Standing> {
+        if let Some(face) = self.built.faces().iter().find(|f| f.name == name) {
+            let hint = PlaceHint { at: face.face.centroid(), way: face.face.normal() };
+            return Some(Standing { hint, bend: Bend::NONE, sense: Sense::Facing });
+        }
+        if let Some(edge) = self.edge(name) {
+            let drawn = self.lines.iter().find(|l| l.name == name).and_then(|l| line_middle(&l.points));
+            let exact = Standing {
+                hint: PlaceHint { at: edge.middle, way: Some(edge.tangent) },
+                bend: Bend::NONE,
+                sense: Sense::EitherWay,
+            };
+            return Some(drawn.unwrap_or(exact));
+        }
+        self.vertex_point(name).map(|at| Standing {
+            hint: PlaceHint { at, way: None },
+            bend: Bend::NONE,
+            sense: Sense::EitherWay,
+        })
+    }
+
+    /// The point of a live vertex: the end its edges share, or the end of its one edge the name says.
+    pub(crate) fn vertex_point(&self, vertex: NameId) -> Option<Point3> {
+        let name = self.names.vertex_name(vertex)?;
+        let edges: Vec<&MeshEdge<NameId>> = name.edges().iter().filter_map(|e| self.edge(*e)).collect();
+        let first = edges.first()?;
+        match name.end() {
+            VertexEnd::Start => return Some(first.start),
+            VertexEnd::Finish => return Some(first.end),
+            VertexEnd::Meeting => {}
+        }
+        [first.start, first.end].into_iter().find(|p| {
+            edges
+                .iter()
+                .all(|e| e.start.distance(*p) <= tol::SHARED_VERTEX.mm || e.end.distance(*p) <= tol::SHARED_VERTEX.mm)
+        })
+    }
+}
+
+/// Where an element stands for a reference, the bend of the line it is drawn as there, and whether its direction has
+/// a sense.
+#[derive(Clone, Copy)]
+struct Standing {
+    hint: PlaceHint,
+    bend: Bend,
+    sense: Sense,
+}
+
+/// Whether the direction of an element has a sense: a face faces one way, and the face turned over at the same centre
+/// is another face; an edge is drawn either way along it.
+#[derive(Clone, Copy)]
+enum Sense {
+    Facing,
+    EitherWay,
+}
+
+/// HOW FAR ANOTHER DRAWING OF ONE CURVE MAY PUT ITS MIDDLE: a line drawn of a curve is a run of chords, and a
+/// drawing with other points - the released kernel drew the edges of a body by the faces beside them, and this build
+/// merges faces it split - has its middle on another chord. The middle of either stands off the curve by at most the
+/// sag of a chord there, `off`; the direction of either chord lies within the turn of the line from the chord holding
+/// the middle to its neighbours, `turn` (one less the cosine). Nothing for a straight line, whose every chord is the
+/// line. Measured on the private propeller sample: 18 of the 66 edges of rounding 412 stood 0.03 to 1.4 um and
+/// 2e-5 to 8e-5 of a turn off where the released program kept their picks, on edges drawn with 33 and 41 points
+/// whose chords at the middle sag 1.1 to 4.5 um and turn 8e-5 to 1.3e-3 to their neighbours; the next edge stood
+/// 2 mm away. Exact, the 18 were lost and the rounding was refused for the 48 left.
+#[derive(Clone, Copy, PartialEq)]
+struct Bend {
+    /// The sag of the chord holding the middle, mm.
+    off: f64,
+    /// The turn of the line from that chord to its neighbours, one less the cosine.
+    turn: f64,
+}
+
+impl Bend {
+    /// A place with no drawing behind it: exact.
+    const NONE: Bend = Bend { off: 0.0, turn: 0.0 };
+}
+
+/// WHERE AN EDGE STANDS FOR A REFERENCE, as the released program kept it beside a pick: the middle by length of the
+/// line the edge is drawn as, each point in single precision as that program's kernel handed its lines out, and the
+/// direction of the segment holding that middle; with it the bend of the line there ([`Bend`]). A file of the
+/// released program keeps the place of every pick so, and a pick whose name a build no longer gives is found by an
+/// edge standing there. With the exact middle and tangent of the curve the edges of a rounding stand a chord off their
+/// places: measured on the private cooler sample, 13 picks of rounding 264 stood 0.46 um and 0.5 deg off the edges
+/// they name, were not found, and the rounding was refused for edges it could not find where the released program
+/// found them. `None` for a line of fewer than two points.
+fn line_middle(points: &[Point3]) -> Option<Standing> {
+    let line: Vec<Point3> = points.iter().map(|p| Point3 { x: single(p.x), y: single(p.y), z: single(p.z) }).collect();
+    if line.len() < 2 {
+        return None;
+    }
+    let half = 0.5 * line.windows(2).map(|w| w[0].distance(w[1])).sum::<f64>();
+    let mut run = 0.0;
+    for (k, w) in line.windows(2).enumerate() {
+        let (a, b) = (w[0], w[1]);
+        let length = a.distance(b);
+        if run + length >= half {
+            let share = if length > tol::SAME_POINT.mm { (half - run) / length } else { 0.0 };
+            let way = (b - a).unit();
+            let hint = PlaceHint { at: a + (b - a) * share, way };
+            return Some(Standing { hint, bend: bend_at(&line, k, way), sense: Sense::EitherWay });
+        }
+        run += length;
+    }
+    line.last().map(|at| Standing {
+        hint: PlaceHint { at: *at, way: Some(Unit3::Z) },
+        bend: Bend::NONE,
+        sense: Sense::EitherWay,
+    })
+}
+
+/// The bend of `line` at its chord `k`, whose direction is `way`: the largest turn to the chord before and after it,
+/// and the sag of a chord of that turn, a circle through the three points (`c / 2 * tan(angle / 4)` for a chord `c`
+/// turning `angle` to the next).
+fn bend_at(line: &[Point3], k: usize, way: Option<Unit3>) -> Bend {
+    let Some(way) = way else { return Bend::NONE };
+    let chord = |j: usize| line.get(j).zip(line.get(j + 1)).and_then(|(a, b)| (*b - *a).unit());
+    let before = k.checked_sub(1).and_then(chord);
+    let turn = [before, chord(k + 1)]
+        .into_iter()
+        .flatten()
+        .map(|other| 1.0 - other.get().dot(way.get()).abs().min(1.0))
+        .fold(0.0_f64, f64::max);
+    let length = line.get(k).zip(line.get(k + 1)).map_or(0.0, |(a, b)| a.distance(*b));
+    let angle = (1.0 - turn).clamp(-1.0, 1.0).acos();
+    Bend { off: 0.5 * length * (0.25 * angle).tan(), turn }
+}
+
+/// A coordinate as the released kernel handed it out, in single precision.
+fn single(value: f64) -> f64 {
+    f64::from(qymcad_math::single(value))
+}
+
+/// The pool of a picked name: its kind by the table; a name the table does not hold is taken as a face.
+fn pool_of_name(name: NameId, names: &NameTable) -> Pool {
+    match names.kind(name) {
+        Some(TopoKind::Edge) => Pool::Edges,
+        Some(TopoKind::Vertex) => Pool::Vertices,
+        Some(TopoKind::Face) | None => Pool::Faces,
+    }
+}
+
+/// RESOLVES `reference` on `live`, judging the count it expects. `what` names the reference for the person.
+pub(crate) fn resolve(reference: &TopoRef, live: &Live<'_>, what: Phrase) -> Result<Resolved, RefFault> {
+    let mut trail = Trail { found: Vec::new(), lost: Vec::new() };
+    let names = query(&reference.query, live, &mut trail);
+    let names = reference.admit(names, what)?;
+    Ok(Resolved { names, found: trail.found, lost: trail.lost })
+}
+
+impl Derived {
+    /// THE RESOLVER as a door: `reference` evaluated on the derived body `body` as it was last built, its count judged
+    /// by the reference, the names it finds in the order of its query.
+    ///
+    /// # Errors
+    ///
+    /// [`RebuildRefusal::InputNotBuilt`] when the body is not built; [`RebuildRefusal::Reference`] with the fault of a
+    /// reference that does not resolve or finds a count it does not take.
+    pub fn resolve(&self, reference: &TopoRef, body: BodyKey) -> Result<Vec<NameId>, qymcad_doc::Refusal> {
+        let derived =
+            self.body(body).ok_or_else(|| RebuildRefusal::InputNotBuilt { maker: body.node }.of_node(body.node))?;
+        let witnessing = Some(Witnessing { body, before: self.witnesses(), seen: None });
+        let pools = self.pools_of(body, derived);
+        let live =
+            Live { built: &derived.built, lines: &derived.lines, names: self.names(), witnessing, pools: Some(&pools) };
+        resolve(reference, &live, what(key!("rebuild-what-reference")))
+            .map(|resolved| resolved.names)
+            .map_err(|fault| ref_refusal(fault, body.node))
+    }
+}
+
+/// One element a reference resolved to, with how it was found.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct One {
+    /// The element.
+    pub(crate) name: NameId,
+    /// The resolution, for the names carried on the way.
+    pub(crate) resolved: Resolved,
+}
+
+/// Resolves a reference that must name exactly one element, whatever count it declares.
+pub(crate) fn resolve_one(reference: &TopoRef, live: &Live<'_>, what: Phrase) -> Result<One, RefFault> {
+    let one = TopoRef { query: reference.query.clone(), expect: Cardinality::One };
+    let resolved = resolve(&one, live, what.clone())?;
+    match resolved.names.first() {
+        Some(name) => Ok(One { name: *name, resolved }),
+        None => Err(RefFault::Lost { what, was: None }),
+    }
+}
+
+/// What resolving a query leaves beside the names: the names carried onto others, and the picks found nowhere.
+struct Trail {
+    found: Vec<Found>,
+    lost: Vec<NameId>,
+}
+
+impl Trail {
+    /// One pick looked for ([`pick`]); an edge found nowhere is noted lost, once, wherever in the query it stands. A
+    /// face found nowhere is no edge left out of a blend: it takes its edges with it, and says so by their count.
+    fn pick(&mut self, one: Picked, live: &Live<'_>) -> Option<NameId> {
+        let found = pick(one, live, &mut self.found);
+        if found.is_none() && pool_of_name(one.name, live.names) == Pool::Edges && !self.lost.contains(&one.name) {
+            self.lost.push(one.name);
+        }
+        found
+    }
+}
+
+/// The names a query finds, without judging their count.
+fn query(q: &TopoQuery, live: &Live<'_>, trail: &mut Trail) -> Vec<NameId> {
+    match q {
+        TopoQuery::Pick(one) => trail.pick(*one, live).into_iter().collect(),
+        TopoQuery::Picks(many) => {
+            let mut out = Vec::new();
+            for one in many {
+                if let Some(name) = trail.pick(*one, live)
+                    && !out.contains(&name)
+                {
+                    out.push(name);
+                }
+            }
+            out
+        }
+        TopoQuery::OfNode { node, roles } => live
+            .faces()
+            .into_iter()
+            .filter(|f| {
+                live.names.face_name(*f).is_some_and(|n| {
+                    n.node == node.key()
+                        && match roles {
+                            RoleFilter::Every => true,
+                            RoleFilter::Only(role) => n.role == *role,
+                        }
+                })
+            })
+            .collect(),
+        TopoQuery::FromSource { source } => {
+            let wanted = match source {
+                TopoSource::Entity(entity) => NameSource::Entity { entity: entity.key() },
+                TopoSource::Point(point) => NameSource::Entity { entity: point.key() },
+                TopoSource::Name(name) => NameSource::Name { name: *name },
+            };
+            live.faces().into_iter().filter(|f| live.names.face_name(*f).is_some_and(|n| n.source == wanted)).collect()
+        }
+        TopoQuery::Oriented { direction, within } => {
+            let cos = within.cos();
+            live.built
+                .faces()
+                .iter()
+                .filter(|f| f.face.normal().is_some_and(|n| n.get().dot(direction.get()) >= cos))
+                .map(|f| f.name)
+                .collect()
+        }
+        TopoQuery::Extreme { axis, end } => extreme(live, *axis, *end),
+        TopoQuery::Largest => {
+            let best = live.built.faces().iter().map(|f| f.face.area()).fold(0.0_f64, f64::max);
+            live.built
+                .faces()
+                .iter()
+                .filter(|f| (f.face.area() - best).abs() <= tol::LARGEST_SHARE.share * best.max(1.0))
+                .map(|f| f.name)
+                .collect()
+        }
+        TopoQuery::Adjacent { faces } => {
+            let want = query(faces, live, trail);
+            live.edges()
+                .into_iter()
+                .filter(|e| {
+                    live.names
+                        .edge_name(*e)
+                        .is_some_and(|n| want.contains(&n.faces.low()) || want.contains(&n.faces.high()))
+                })
+                .collect()
+        }
+        TopoQuery::TangentChain { seed, within } => tangent_chain(query(seed, live, trail), live, within.cos()),
+        TopoQuery::Between { first, second } => {
+            let a = query(first, live, trail);
+            let b = query(second, live, trail);
+            live.edges()
+                .into_iter()
+                .filter(|e| {
+                    live.names.edge_name(*e).is_some_and(|n| {
+                        let (low, high) = (n.faces.low(), n.faces.high());
+                        (a.contains(&low) && b.contains(&high)) || (a.contains(&high) && b.contains(&low))
+                    })
+                })
+                .collect()
+        }
+        TopoQuery::Union { first, second } => {
+            let mut out = query(first, live, trail);
+            for name in query(second, live, trail) {
+                if !out.contains(&name) {
+                    out.push(name);
+                }
+            }
+            out
+        }
+        TopoQuery::Minus { from, take } => {
+            let drop = query(take, live, trail);
+            query(from, live, trail).into_iter().filter(|n| !drop.contains(n)).collect()
+        }
+        TopoQuery::Filter { from, keep } => {
+            let keep = query(keep, live, trail);
+            query(from, live, trail).into_iter().filter(|n| keep.contains(n)).collect()
+        }
+    }
+}
+
+/// The faces at one end of an axis: every face whose centre lies within [`tol::EXTREME_SAME`] of the extreme.
+fn extreme(live: &Live<'_>, axis: Axis3, end: ExtremeEnd) -> Vec<NameId> {
+    let along = |p: Point3| axis.of(p.to_vec());
+    let values = live.built.faces().iter().map(|f| along(f.face.centroid()));
+    let best = match end {
+        ExtremeEnd::Least => values.fold(f64::INFINITY, f64::min),
+        ExtremeEnd::Greatest => values.fold(f64::NEG_INFINITY, f64::max),
+    };
+    live.built
+        .faces()
+        .iter()
+        .filter(|f| (along(f.face.centroid()) - best).abs() <= tol::EXTREME_SAME.mm)
+        .map(|f| f.name)
+        .collect()
+}
+
+/// The tangent of an edge at a point on it: exact for a circle, the edge's own direction otherwise. The sign does not
+/// matter.
+fn tangent_at(edge: &MeshEdge<NameId>, at: Point3) -> Option<Unit3> {
+    match edge.shape {
+        EdgeShape::Circular(circle) => circle.axis.get().cross(at - circle.centre).unit(),
+        EdgeShape::Straight | EdgeShape::Other => Some(edge.tangent),
+    }
+}
+
+/// The end two edges share, if they share one. The two are alike in meaning, so they come as one array.
+fn shared_end(edges: [&MeshEdge<NameId>; 2]) -> Option<Point3> {
+    let [a, b] = edges;
+    [a.start, a.end]
+        .into_iter()
+        .find(|p| b.start.distance(*p) <= tol::SHARED_VERTEX.mm || b.end.distance(*p) <= tol::SHARED_VERTEX.mm)
+}
+
+/// The edges continuing `seed` smoothly, grown as a wave across shared vertices, judged at the vertex.
+fn tangent_chain(seed: Vec<NameId>, live: &Live<'_>, cos: f64) -> Vec<NameId> {
+    let mut out = seed.clone();
+    let mut queue = seed;
+    while let Some(name) = queue.pop() {
+        let Some(current) = live.edge(name) else { continue };
+        for other in live.built.edges() {
+            if out.contains(&other.name) {
+                continue;
+            }
+            let Some(at) = shared_end([current, other]) else { continue };
+            let smooth = match (tangent_at(current, at), tangent_at(other, at)) {
+                (Some(t1), Some(t2)) => t1.get().dot(t2.get()).abs() >= cos,
+                (None, _) | (_, None) => false,
+            };
+            if smooth {
+                out.push(other.name);
+                queue.push(other.name);
+            }
+        }
+    }
+    out
+}
+
+/// One picked element, looked for by the steps of the module comment. A face found by its name is written as a
+/// witness of where it stands now ([`Witnesses`]); a face lost is looked for by place where it stood when last found
+/// by name, else where the pick saw it.
+fn pick(one: Picked, live: &Live<'_>, found: &mut Vec<Found>) -> Option<NameId> {
+    let kind = pool_of_name(one.name, live.names);
+    let pool = live.pool(kind);
+    let witness = live.witnessing.filter(|_| kind == Pool::Faces);
+    if pool.contains(&one.name) {
+        if let Some(w) = witness
+            && let Some(seen) = w.seen
+            && let Some(place) = live.place(one.name)
+        {
+            seen.borrow_mut().push(Witness { at: SeenAt { body: w.body, name: one.name }, place });
+        }
+        return Some(one.name);
+    }
+    let mut carried = |now: NameId, by: FoundBy| {
+        found.push(Found { was: one.name, now, by });
+        Some(now)
+    };
+    if let Some(now) = live.names.absorbed_target_among(one.name, &pool) {
+        return carried(now, FoundBy::Absorbed);
+    }
+    if let Some(now) = live.names.canonical_edge(one.name).and_then(|canonical| same_edge(canonical, &pool, live)) {
+        return carried(now, FoundBy::CanonicalEdge);
+    }
+    if let Some(now) = live.names.same_recipe(one.name, &pool) {
+        return carried(now, FoundBy::SameRecipe);
+    }
+    // THE ONLY FACE OF THE BODY: there is nothing to confuse it with, so this is proof rather than similarity (the
+    // face a thicken of a sheet reads)
+    if let (Pool::Faces, [now]) = (kind, &*pool) {
+        return carried(*now, FoundBy::OnlyFace);
+    }
+    let last = witness.and_then(|w| w.before.place(SeenAt { body: w.body, name: one.name }));
+    let seen = last.or(one.seen);
+    if let Some(seen) = seen {
+        let there: Vec<NameId> = pool
+            .iter()
+            .copied()
+            .filter(|n| live.standing(*n).is_some_and(|now| same_place(Sighting { now, seen })))
+            .collect();
+        if let [now] = there.as_slice() {
+            return carried(*now, FoundBy::Place);
+        }
+        // a name the table does not hold - a pick of a file that kept no names - is looked for among the edges too
+        // when no face stands where it was seen and the pick saw a direction there: an edge of such a file is told
+        // from a point only by its tangent
+        if there.is_empty() && seen.way.is_some() && live.names.kind(one.name).is_none() {
+            let edges: Vec<NameId> = live
+                .pool(Pool::Edges)
+                .iter()
+                .copied()
+                .filter(|n| live.standing(*n).is_some_and(|now| same_place(Sighting { now, seen })))
+                .collect();
+            if let [now] = edges.as_slice() {
+                return carried(*now, FoundBy::Place);
+            }
+        }
+    }
+    // THE OTHER PIECE of a split face, last: a face goes to it only when no place was seen - with one, the place
+    // decides and a face standing elsewhere is lost, not carried - while an edge goes to it after its place too
+    if matches!(kind, Pool::Faces) && seen.is_some() {
+        return None;
+    }
+    live.names.other_piece(one.name, &pool).and_then(|now| carried(now, FoundBy::OtherPiece))
+}
+
+/// THE SAME EDGE BETWEEN THE SAME FACES, its faces taken where they were absorbed ([`NameTable::canonical_edge`]): the
+/// one edge of `pool` between the faces of `canonical`, whatever its ends; else, of those, the one with the same faces
+/// at its ends. Its number never takes part: it tells apart only edges of one pair with the same faces at their ends,
+/// by where they stand, and taking the one whose number matches is a coin flip - measured in the released program, it
+/// put a reference on the twin edge and a rounding of R2.0 stopped building. Twins left so go to the place, and with no
+/// place they drop out: a rounding on the wrong edge is worse than a reference said lost.
+fn same_edge(canonical: qymcad_kernel_port::EdgeName, pool: &[NameId], live: &Live<'_>) -> Option<NameId> {
+    let one = |hits: &[NameId]| match hits {
+        [now] => Some(*now),
+        [] | [_, _, ..] => None,
+    };
+    let pair: Vec<NameId> = pool
+        .iter()
+        .copied()
+        .filter(|e| live.names.canonical_edge(*e).is_some_and(|c| c.faces == canonical.faces))
+        .collect();
+    one(&pair).or_else(|| {
+        let at_ends: Vec<NameId> = pair
+            .iter()
+            .copied()
+            .filter(|e| live.names.canonical_edge(*e).is_some_and(|c| c.ends == canonical.ends))
+            .collect();
+        one(&at_ends)
+    })
+}
+
+/// Where an element stands now and where a pick saw it.
+#[derive(Clone, Copy)]
+struct Sighting {
+    now: Standing,
+    seen: PlaceHint,
+}
+
+/// How far a place kept in single precision may stand off the same place in double: half the step of single
+/// precision at the largest of its coordinates, in each of the three. 9.3e-4 mm 9 m out; under the cut of
+/// [`tol::PLACE_EXACT`] within 4.8 m of the origin.
+fn single_rounding(at: Point3) -> f64 {
+    let largest = at.x.abs().max(at.y.abs()).max(at.z.abs());
+    largest * f64::from(f32::EPSILON) / 2.0 * 3.0_f64.sqrt()
+}
+
+/// Whether an element stands exactly where a pick saw it: the same point, and the same direction when both have one -
+/// facing the same way for a face, either way along an edge - each within the bend of the line an edge is drawn as
+/// ([`Bend`]).
+fn same_place(sighting: Sighting) -> bool {
+    let Sighting { now: Standing { hint: now, bend, sense }, seen } = sighting;
+    if now.at.distance(seen.at) > tol::PLACE_EXACT.mm.max(single_rounding(seen.at)) + bend.off {
+        return false;
+    }
+    match (now.way, seen.way) {
+        (Some(a), Some(b)) => {
+            let cosine = a.get().dot(b.get());
+            let along = match sense {
+                Sense::Facing => cosine,
+                Sense::EitherWay => cosine.abs(),
+            };
+            along >= 1.0 - tol::SAME_WAY - bend.turn
+        }
+        (None, _) | (_, None) => true,
+    }
+}

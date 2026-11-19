@@ -1,0 +1,78 @@
+# qymcad-rebuild
+
+Layer: 4 behaviour
+
+## Owns
+The derived data of a document and everything computed from a revision and its bodies. `Derived` is what one revision
+gives: the outcome of every node (`NodeOutcome`, `NodeNote`), every body (`BodyDerived` under its `BodyKey`), every
+datum place, every sketch plane and the sketch as its constraints place it (`SketchDerived::settled`, `SketchSettled`,
+`SettledCopy`: what the nodes reading it are built from, the document left as saved), the solved assembly
+(`AssemblyDerived`), the table of topological names and one `RebuildReport`. A node needs work iff its `RecipeKey`
+differs from the memo's; there is no dirty flag. The `Rebuilder` follows the head revision by itself and runs the pass
+as a job on the document's `KernelHost`, the per-document lock on the kernel session that tool trials and kernel
+questions go through without waiting. The crate also owns the translators from records to the kernel's build request
+(`body_operation`) and to the solver's assembly problem (`asm_problem`), the drag of a mechanism (`pull_poses`), the
+topology resolver and the anchors of connectors read on the bodies as built, a sketch on a face and an axis along an
+edge of another part carried into their own part through its external reference, the projection of body edges into a
+sketch, the flat faces of bodies laid as regions of the profile of an extrusion or a sweep, a pattern of features read
+by the bodies each feature stands between and refused for a feature making no body, the export set, the
+interference check, the freedoms and the state of the joints of an assembly, the first names
+of bodies, the cache section a saved file keeps of the derived data, and the meshes a file of an earlier schema shows
+before its first rebuild lands.
+
+## Doors
+- `Rebuilder` - THE scheduler of one document: `new`, `follow` the head, `tick` once a frame, `land` a finished job,
+  `stop`, `everything` (the next run starts from nothing), `derived` (the data last installed)
+- `Rebuilder::want`, `Rebuilder::ask`, `Rebuilder::held_in_kernel`, `Rebuilder::keep_blobs` - the exact shape of a
+  body wanted in the kernel session, loaded from the bundle's blobs only when wanted; a kernel question asked once
+  the bodies it reads are there
+- `Rebuilder::moved`, `Moved`, `FrameOf` - the head moved in what only part of the derived data reads, and as much derived again: nothing for what no node reads, the assembly alone over the bodies last derived for a frame of a gesture
+- `Rebuilder::take_from_file` - the bodies a file of an earlier schema kept, taken as landed by the next run
+- `Rebuilder::hold`, `Settle::Held` - a sketch open: only the nodes it stands on are built, the rest is held at the memo
+  and built once the sketch is closed
+- `Derived::whole` - whether every node was built for the revision, none held for a sketch open: what an export and a plugin's snapshot wait for
+- `Rebuilder::kernel_moved` - the kernel session moved onto another thread pool; its shapes are loaded again when wanted
+- `KernelHost` - the kernel session of a document behind its lock, and the mesh `quality` it was opened with: `with` for jobs, `trial_if_free` and `ask_if_free`
+  for the window's thread, which never waits
+- `derive`, `RebuildWatch`, `EmbeddedFiles` - the pass alone: revision, memo and kernel session in, `Derived` out
+- `plan`, `RebuildPlan`, `Wave`, `RecipeKey` - what a run will build against a memo at a mesh quality (part of every recipe key), in waves of independent nodes
+- `Derived::empty`, `Derived::node`, `Derived::body`, `Derived::sketch`, `Derived::datums`, `Derived::part_body`,
+  `Derived::assembly`, `Derived::names`, `Derived::report`, `Derived::rev` - the reads of derived data
+- `Derived::resolve` - a stored topological reference evaluated on a body as last built: the names it finds
+- `Derived::seen_place`, `BodyDerived::face_plane` - where an element of a body stands (face centre and normal, edge
+  middle and direction, vertex); the plane of a flat face
+- `Derived::anchor_frame` - the frame in the world an anchor of a connector gives on the bodies as built
+- `Derived::edges_in_sketch` - the edges a projection takes of the bodies, laid into the plane of a sketch
+- `BodyDerived::placed_by` - the component whose world placement places a body; `Derived::body_owner` - the component a
+  body stands for (its part, or the copy a pattern of components laid it for), the part of its node for a body not built
+- `Derived::to_cache`, `Derived::from_cache`, `CacheRefusal`, `CACHE_VERSION` - the derived data as the cache section
+  of a saved file, stamped with the document key, and read back so a document opens without a rebuild
+- `KeptShape`, `shown_body`, `Derived::shown_until_rebuilt` - the meshes a file of an earlier schema kept, shown as
+  derived data until the first rebuild replaces them
+- `body_operation` - THE translator: a node of a revision -> the kernel's `BodyOperation`
+- `values_read` - the keys of the values a node asks while it is translated: what a check holds against the numbers the node stores
+- `asm_problem` - THE translator: the records of an assembly -> the solver's assembly problem
+- `pull_poses`, `PullOf`, `PullOn` - the assembly solved with a grabbed point led toward the pointer
+- `component_freedom`, `FreedomMemo`, `rule_state` - the freedoms a component keeps and the state of a joint, a mate
+  or a relation after the last solve
+- `interference`, `InterferenceAsk`, `InterferenceMemo` - the clashes of the parts of an assembly, measured by the
+  kernel once per revision and remembered
+- `part_body_of`, `part_body_after` - the body a part leaves at the rollback bar, or after a node, by the document alone
+- `passed_on` - the body a node hands on when it does not build, as a switched-off node passes it through; what its
+  readers read once it is deleted alone
+- `export_set`, `ExportTarget`, `ExportShape` - which bodies an export writes, where in the world and in what form
+- `first_names`, `made_bodies` - the name a body gets when a node first makes it ("Body N", or the name of the body it
+  took)
+- `earliest_consumed` - the earliest body in the order of building a node took up (the name carried on, the node a
+  deletion of a body reaches back to)
+- `BodyKey::own`, `BodyKey::kernel` - a body of a node, and its key packed for the kernel port
+- `RebuildReport`, `RebuildEnd`, `NodeFailure` - what one run built, refused, how many parcels each wave ran side by side and how it ended
+- `RebuildRefusal` - what the translation itself refuses, as a phrase with its tone
+
+## Must not
+- write the document or store anything derived in it
+- be asked for "a rebuild": the rebuilder follows the revision, nothing marks a node dirty
+- start a thread: parallel work goes through the one `ThreadBudget`, off-thread work through `qymcad-jobs`
+- depend on `qymcad-occt`, egui, eframe, wgpu or `qymcad-words`; the kernel is reached through the port
+- depend on a workbench crate: a tool reads derived data through these doors
+- write words for the person: `RebuildRefusal` says itself through `Said`

@@ -1,0 +1,451 @@
+//! The translators of the nodes that change a body in place: fillet, chamfer, shell, draft, hole, thread, auger, push
+//! and remove a face, thicken.
+
+use qymcad_curve2::thread::{
+    AugerSpec, CustomProfile, Hand as CurveHand, Pitch, ThreadOnFace, ThreadSide, ThreadSpec, ThreadStandard, runs_past,
+};
+use qymcad_curve2::wire::encode_curves;
+use qymcad_doc::{
+    AugerFeature, ByStandard, ChamferFeature, ChamferSize as DocChamferSize, DraftFeature, FaceOfPair, FeatureField,
+    FilletFeature, HoleFeature, HolePlace, HoleShape, Id, LegOrder, Node, Pull, PushFaceFeature, RefFault, Refusal,
+    RemoveFaceFeature, ShellFeature, ShellSide as DocShellSide, ThickenFeature, ThickenJoin, ThreadFeature,
+    ThreadPitch, TopoRef, VertexSlot,
+};
+use qymcad_kernel_port::{
+    ChamferAsk, ChamferSize, DraftAsk, EdgeChoice, FaceSet, FilletAsk, FilletRadius, Hand, HelicalAsk, HelixKind,
+    HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, KernelRefusal, NameId, OpKind, PickedBy, PickedEdge,
+    PlateJoin, PushAsk, RadiusAt, Recess, ReferenceFace, RefusalReason, RoleSources, ShellAsk, ShellSide, SiteName,
+    ThickenAsk, Work,
+};
+use qymcad_math::{Angle, AxisLine, Box2, Frame3, Length, Plane, tol};
+use qymcad_mesh::EdgeShape;
+use qymcad_mesh::cylinders::{self, Around};
+use qymcad_phrase::key;
+
+use super::Asked;
+use crate::ctx::{Ctx, carried, kernel_refusal, ref_refusal, what};
+use crate::resolve::Resolved;
+use crate::{BodyKey, Found, FoundBy, RebuildRefusal};
+
+/// The picks of a blend for its role recipe: each live edge with its place in the pick, from 1 as the port says and as
+/// the released program counted it (a surface of the first edge picked is `Blend` of place 1 in a document it saved),
+/// and how it was found this time. A described set of edges (every edge of a face) names its surfaces after the node
+/// alone.
+fn blend_roles(edges: &TopoRef, resolved: &Resolved) -> RoleSources {
+    if !edges.query.is_pick_list() {
+        return RoleSources::NodeOnly;
+    }
+    let picked = resolved
+        .names
+        .iter()
+        .enumerate()
+        .map(|(place, live)| PickedEdge {
+            live: *live,
+            place: u16::try_from(place.saturating_add(1)).unwrap_or(u16::MAX),
+            by: if resolved.found.iter().any(|f: &Found| f.now == *live && f.by != FoundBy::Place) {
+                PickedBy::Translation
+            } else {
+                PickedBy::Name
+            },
+        })
+        .collect();
+    RoleSources::Blend { picked }
+}
+
+/// A fillet: the edges rounded at one radius, or at a radius per vertex.
+pub(super) fn fillet(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result<Asked, Refusal> {
+    let body = BodyKey::from(f.source);
+    let resolved = ctx.resolve(&f.edges, body, what(key!("rebuild-what-fillet-edges")))?;
+    let radius = ctx.length(node, FeatureField::Radius)?;
+    let mut found = carried(&resolved);
+    let radius = if f.at_vertices.is_empty() {
+        FilletRadius::Constant { radius }
+    } else {
+        let mut at = Vec::with_capacity(f.at_vertices.len());
+        for (index, vertex) in f.at_vertices.iter().enumerate() {
+            let one = ctx.resolve_one(&vertex.vertex, body, what(key!("rebuild-what-fillet-vertex")))?;
+            found.extend(carried(&one.resolved));
+            let slot = VertexSlot { index: qymcad_value::count32(index) };
+            at.push(RadiusAt {
+                at: ctx.vertex_point(body, one.name)?,
+                radius: ctx.length(node, FeatureField::VertexRadius(slot))?,
+            });
+        }
+        FilletRadius::AtVertices { default: radius, at }
+    };
+    let roles = blend_roles(&f.edges, &resolved);
+    let work = Work::Fillet(FilletAsk { edges: EdgeChoice::Named { edges: resolved.names.clone() }, radius });
+    Ok(Asked::on(Some(ctx.held(body)?), work).named(roles).found(found).lost_edges(&resolved))
+}
+
+/// A chamfer: the edges bevelled by equal legs, two legs or a leg and an angle.
+pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Result<Asked, Refusal> {
+    let body = BodyKey::from(f.source);
+    let resolved = ctx.resolve(&f.edges, body, what(key!("rebuild-what-chamfer-edges")))?;
+    let mut found = carried(&resolved);
+    let from = match &f.reference.face {
+        Some(face) => {
+            let one = ctx.resolve_one(face, body, what(key!("rebuild-what-chamfer-face")))?;
+            found.extend(carried(&one.resolved));
+            ReferenceFace::Face { face: one.name }
+        }
+        None => match f.reference.order {
+            LegOrder::Axes => match f.reference.otherwise {
+                FaceOfPair::First => ReferenceFace::FirstSide,
+                FaceOfPair::Second => ReferenceFace::SecondSide,
+            },
+            LegOrder::Walk => match f.reference.otherwise {
+                FaceOfPair::First => ReferenceFace::FirstByWalk,
+                FaceOfPair::Second => ReferenceFace::SecondByWalk,
+            },
+        },
+    };
+    let first = ctx.length(node, FeatureField::ChamferDistance)?;
+    let size = match f.size {
+        DocChamferSize::Symmetric { .. } => ChamferSize::Equal { leg: first },
+        DocChamferSize::TwoDistances { .. } => {
+            ChamferSize::TwoLegs { first, second: ctx.length(node, FeatureField::ChamferSecond)?, from }
+        }
+        DocChamferSize::DistanceAngle { .. } => {
+            ChamferSize::LegAndAngle { leg: first, angle: ctx.angle(node, FeatureField::ChamferSecond)?, from }
+        }
+    };
+    let roles = blend_roles(&f.edges, &resolved);
+    let work = Work::Chamfer(ChamferAsk { edges: EdgeChoice::Named { edges: resolved.names.clone() }, size });
+    Ok(Asked::on(Some(ctx.held(body)?), work).named(roles).found(found).lost_edges(&resolved))
+}
+
+/// A shell: the body hollowed to walls, the picked faces opened.
+pub(super) fn shell(ctx: &Ctx<'_>, node: Id<Node>, f: &ShellFeature) -> Result<Asked, Refusal> {
+    let body = BodyKey::from(f.source);
+    let open = ctx.resolve(&f.open, body, what(key!("rebuild-what-shell-faces")))?;
+    // A SHELL ASKED TO OPEN THE FACES PICKED AND OPENING FEWER is closed where an opening was asked: refused, as the
+    // released shell refused it, a wrong opening worse than none. Measured: the floor of a pocket cut through, the
+    // shell opened the bottom alone and stood green. A described set of faces takes however many it finds.
+    if f.open.query.is_pick_list() && open.names.len() < f.open.query.picked().len() {
+        let fault = RefFault::Lost { what: what(key!("rebuild-what-shell-faces")), was: None };
+        return Err(ref_refusal(fault, body.node));
+    }
+    let side = match f.side {
+        DocShellSide::Inward => ShellSide::Inward,
+        DocShellSide::Outward => ShellSide::Outward,
+        DocShellSide::Centred => ShellSide::Centred,
+    };
+    let thickness = ctx.length(node, FeatureField::Thickness)?;
+    let work = Work::Shell(ShellAsk { thickness, side, open: open.names.clone() });
+    Ok(Asked::on(Some(ctx.held(body)?), work).found(carried(&open)).one_piece())
+}
+
+/// A draft: the faces tilted about their line with the neutral face, drawn along its normal or against it.
+pub(super) fn draft(ctx: &Ctx<'_>, node: Id<Node>, f: &DraftFeature) -> Result<Asked, Refusal> {
+    let body = BodyKey::from(f.source);
+    let faces = ctx.resolve(&f.faces, body, what(key!("rebuild-what-draft-faces")))?;
+    let neutral = ctx.resolve_one(&f.neutral, body, what(key!("rebuild-what-draft-neutral")))?;
+    let plane = ctx.face_plane(body, neutral.name)?;
+    let pull = match f.pull {
+        Pull::AlongNormal => plane.normal,
+        Pull::AgainstNormal => plane.normal.reversed(),
+    };
+    let mut found = carried(&faces);
+    found.extend(carried(&neutral.resolved));
+    let work = Work::Draft(DraftAsk {
+        faces: faces.names,
+        angle: ctx.angle(node, FeatureField::Angle)?,
+        pull,
+        neutral: plane,
+    });
+    Ok(Asked::on(Some(ctx.held(body)?), work).found(found))
+}
+
+/// The frame of a hole site: its origin on the face, its normal out of the material, so the drill runs against it.
+fn site_frame(origin: qymcad_math::Point3, outward: qymcad_math::Unit3) -> Frame3 {
+    Frame3::from_normal(Plane { origin, normal: outward }, Angle::ZERO)
+}
+
+/// How wide a face of `body` is across, its narrower side, measured in the plane of `frame`: the box of its corners as
+/// it was last built. `None` for a face the body does not show.
+fn face_width(ctx: &Ctx<'_>, body: BodyKey, face: NameId, frame: Frame3) -> Option<Length> {
+    let derived = ctx.body(body).ok()?;
+    let mesh = derived.built.mesh();
+    let named = derived.built.faces().iter().find(|f| f.name == face)?;
+    let corners = named.face.triangles().iter().filter_map(|t| mesh.placed(*t)).flat_map(|t| t.corners);
+    let span = Box2::of_points(corners.map(|p| frame.project(p)));
+    if matches!(span, Box2::Empty) {
+        return None;
+    }
+    let size = span.size();
+    Some(Length::mm(size.x.min(size.y)))
+}
+
+/// Refuses a hole wider than the face it is drilled into: it would cut the face away rather than bore into it.
+fn hole_fits(ctx: &Ctx<'_>, node: Id<Node>, on: &FaceSite, diameter: Length) -> Result<(), Refusal> {
+    let Some(width) = face_width(ctx, on.body, on.face, on.frame) else { return Ok(()) };
+    if diameter.mm > width.mm + tol::PROFILE_WELD.mm {
+        let reason = RefusalReason::HoleWiderThanFace { diameter, face: width };
+        return Err(kernel_refusal(KernelRefusal { op: OpKind::Hole, reason }, node));
+    }
+    Ok(())
+}
+
+/// The face a hole is drilled into, with the frame of its site.
+struct FaceSite {
+    body: BodyKey,
+    face: NameId,
+    frame: Frame3,
+}
+
+/// Holes: one tool at a point of a face or at every lone point of a sketch.
+pub(super) fn hole(ctx: &Ctx<'_>, node: Id<Node>, f: &HoleFeature) -> Result<Asked, Refusal> {
+    let body = BodyKey::from(f.source);
+    let mut found = Vec::new();
+    let mut on_face = None;
+    let sites = match &f.place {
+        HolePlace::Face { face, .. } => {
+            let one = ctx.resolve_one(face, body, what(key!("rebuild-what-hole-face")))?;
+            found.extend(carried(&one.resolved));
+            let plane = ctx.face_plane(body, one.name)?;
+            let frame = site_frame(plane.origin, plane.normal);
+            on_face = Some(FaceSite { body, face: one.name, frame });
+            let u = ctx.number(node, FeatureField::ShiftU)?;
+            let v = ctx.number(node, FeatureField::ShiftV)?;
+            let origin = frame.origin + frame.x.get() * u + frame.y.get() * v;
+            vec![HoleSite { frame: Frame3 { origin, ..frame }, name: SiteName::OnFace }]
+        }
+        HolePlace::SketchPoints { sketch, pull } => {
+            let plane = ctx.sketch_frame(*sketch)?;
+            let outward = match pull {
+                Pull::AlongNormal => plane.normal().reversed(),
+                Pull::AgainstNormal => plane.normal(),
+            };
+            let points: Vec<_> = ctx.sketch(*sketch)?.lone_points().collect();
+            if points.is_empty() {
+                return Err(RebuildRefusal::NoLonePoints.of_node(node));
+            }
+            points
+                .into_iter()
+                .map(|p| HoleSite {
+                    frame: site_frame(plane.lift(p.at), outward),
+                    name: SiteName::AtPoint { point: p.id.key() },
+                })
+                .collect()
+        }
+    };
+    let recess = match f.shape {
+        HoleShape::Simple => Recess::Plain,
+        HoleShape::Counterbore { .. } => Recess::Counterbore {
+            diameter: ctx.length(node, FeatureField::SecondDiameter)?,
+            depth: ctx.length(node, FeatureField::SecondDepth)?,
+        },
+        HoleShape::Countersink { .. } => Recess::Countersink {
+            diameter: ctx.length(node, FeatureField::SecondDiameter)?,
+            depth: ctx.length(node, FeatureField::SecondDepth)?,
+        },
+    };
+    let tool = HoleTool {
+        diameter: ctx.length(node, FeatureField::Diameter)?,
+        depth: HoleDepth::Blind { depth: ctx.length(node, FeatureField::HoleDepth)? },
+        recess,
+    };
+    if let Some(on) = &on_face {
+        hole_fits(ctx, node, on, tool.diameter)?;
+    }
+    Ok(Asked::on(Some(ctx.held(body)?), Work::Hole(HoleAsk { tool, sites })).found(found))
+}
+
+/// The axis and radius of a circular rim, its axis turned along the cylinder of the rim's radius, the way the face it
+/// bounds runs from it ([`qymcad_mesh::cylinders::analyse`]), so the helix runs along the material; towards the centre
+/// of the body's box only where no cylinder of that radius is found. The centre of the box alone misleads where the
+/// mass of the body lies past the rim (a boss on a flange, a collar under the thread): the helix ran into the air and
+/// only the run-outs cut, rings at the end and a step below. The released rebuild took the same rule
+/// (`axis_along_cylinder`).
+fn rim(ctx: &Ctx<'_>, body: BodyKey, edge: &TopoRef) -> Result<Rim, Refusal> {
+    let one = ctx.resolve_one(edge, body, what(key!("rebuild-what-rim")))?;
+    let derived = ctx.body(body)?;
+    let found = derived.built.edges().iter().find(|e| e.name == one.name);
+    let Some(EdgeShape::Circular(circle)) = found.map(|e| e.shape) else {
+        return Err(RebuildRefusal::EdgeNotRound.of_node(body.node));
+    };
+    let around =
+        Around::Rim { axis: AxisLine { origin: circle.centre, direction: circle.axis }, radius: circle.radius };
+    // the cylinder the rim bounds, read off the mesh as the released program read it: the way into the material and
+    // how far the face runs from the rim, what a thread is held to run within
+    let reading = cylinders::analyse(derived.built.mesh(), around).ok();
+    let direction = reading.map_or_else(
+        || {
+            let inward = derived
+                .built
+                .mesh()
+                .bounds()
+                .centre()
+                .is_none_or(|centre| (centre - circle.centre).dot(circle.axis.get()) >= 0.0);
+            if inward { circle.axis } else { circle.axis.reversed() }
+        },
+        |reading| reading.along,
+    );
+    let axis = AxisLine { origin: circle.centre, direction };
+    Ok(Rim { axis, radius: circle.radius, run: reading.map(|r| r.span), found: carried(&one.resolved) })
+}
+
+/// A circular rim read as a helix's axis, and the length of the cylinder it bounds.
+struct Rim {
+    axis: AxisLine,
+    radius: Length,
+    /// How far the cylinder the rim bounds runs from it along the axis; `None` for a rim no cylinder is read at.
+    run: Option<Length>,
+    found: Vec<Found>,
+}
+
+/// The run of a helix along its axis.
+fn helix_run(ctx: &Ctx<'_>, node: Id<Node>) -> Result<HelixRun, Refusal> {
+    Ok(HelixRun {
+        length: ctx.length(node, FeatureField::Length)?,
+        lead_in: ctx.length(node, FeatureField::LeadIn)?,
+        lead_out: ctx.length(node, FeatureField::LeadOut)?,
+    })
+}
+
+/// The hand of a helix as the kernel reads it.
+fn hand_of(hand: CurveHand) -> Hand {
+    match hand {
+        CurveHand::Right => Hand::Right,
+        CurveHand::Left => Hand::Left,
+    }
+}
+
+/// A size the standard gives unless the person set one.
+fn by_standard(
+    ctx: &Ctx<'_>,
+    node: Id<Node>,
+    size: &ByStandard,
+    field: FeatureField,
+) -> Result<Option<Length>, Refusal> {
+    match size {
+        ByStandard::Standard => Ok(None),
+        ByStandard::Given(_) => ctx.length(node, field).map(Some),
+    }
+}
+
+/// A thread cut on a cylinder or in a hole, its groove from the standard's formulas.
+pub(super) fn thread(ctx: &Ctx<'_>, node: Id<Node>, f: &ThreadFeature) -> Result<Asked, Refusal> {
+    let body = BodyKey::from(f.source);
+    let rim = rim(ctx, body, &f.rim)?;
+    let size = &f.size;
+    let spec = ThreadSpec {
+        standard: size.standard,
+        nominal: ctx.length(node, FeatureField::Nominal)?,
+        pitch: match size.pitch {
+            ThreadPitch::Standard => Pitch::Standard,
+            ThreadPitch::Given(_) => Pitch::Given(ctx.length(node, FeatureField::Pitch)?),
+        },
+        starts: ctx.count(node, FeatureField::Starts)?,
+        hand: size.hand,
+        side: size.side,
+        fit: ctx.length(node, FeatureField::Fit)?,
+        crest_radius: by_standard(ctx, node, &size.crest_radius, FeatureField::CrestRadius)?,
+        root_radius: by_standard(ctx, node, &size.root_radius, FeatureField::RootRadius)?,
+        custom: CustomProfile {
+            depth: by_standard(ctx, node, &size.depth, FeatureField::ThreadDepth)?,
+            angle: ctx.angle(node, FeatureField::ProfileAngle)?,
+        },
+    };
+    let face = Length::mm(rim.radius.mm * 2.0);
+    let geom = spec.geometry_in(Some(face));
+    if !spec.fits_face(face) {
+        let reason = RefusalReason::ThreadNotOfFace { nominal: spec.nominal, face };
+        return Err(kernel_refusal(KernelRefusal { op: OpKind::Helical, reason }, node));
+    }
+    if spec.cut_too_deep(&geom, rim.radius) {
+        let reason = RefusalReason::ThreadTooDeep {
+            depth: geom.depth,
+            radius: rim.radius,
+            nominal: spec.nominal,
+            pitch: geom.pitch,
+        };
+        return Err(kernel_refusal(KernelRefusal { op: OpKind::Helical, reason }, node));
+    }
+    let run = helix_run(ctx, node)?;
+    if let Some(face) = rim.run.filter(|face| runs_past(ThreadOnFace { length: run.length, face: *face })) {
+        let reason = RefusalReason::ThreadLongerThanFace { length: run.length, face };
+        return Err(kernel_refusal(KernelRefusal { op: OpKind::Helical, reason }, node));
+    }
+    // A groove deeper than the pitch holds is built, not refused: its half-width is capped at 0.49 of the pitch and
+    // the flanks meet short of the depth, as the released program built it (Filter-v2: pitch 5, depth 3.6 at 80 deg);
+    // the tool says it on its plate. A clearance the groove has no room for moves the groove by the rest
+    // (`crest_relief`), as released: M20 x 2.5 at 0.2 removes 645.9 mm^3 over 10 of a shaft of 20, 464.8 at 0.
+    // The profile is laid from the face the rim lies on, not from the standard's stock: a hole of 34 for a thread of
+    // minor 32.8 laid from the stock cut 26 % less (Filter-v2, 6847 -> 5067 mm^3). An ISO nut drilled under D1 is
+    // cut from D1, where its groove begins.
+    let surface = match (spec.side, spec.standard) {
+        (ThreadSide::Internal, ThreadStandard::MetricIso) => Length::mm(rim.radius.mm.max(geom.minor.mm * 0.5)),
+        (ThreadSide::Internal | ThreadSide::External, _) => rim.radius,
+    };
+    let work = Work::Helical(HelicalAsk {
+        axis: rim.axis,
+        radius: surface,
+        profile: encode_curves(&geom.groove),
+        pitch: HelixPitch { lead: geom.lead, starts: spec.starts, hand: hand_of(spec.hand) },
+        run,
+        kind: HelixKind::Groove,
+        crest_relief: spec.radial_relief(),
+    });
+    Ok(Asked::on(Some(ctx.held(body)?), work).found(rim.found))
+}
+
+/// An auger: a helical flight welded onto a shaft, the shaft's diameter taken from its rim.
+pub(super) fn auger(ctx: &Ctx<'_>, node: Id<Node>, f: &AugerFeature) -> Result<Asked, Refusal> {
+    let body = BodyKey::from(f.source);
+    let rim = rim(ctx, body, &f.rim)?;
+    let spec = AugerSpec {
+        shaft: Length::mm(rim.radius.mm * 2.0),
+        outer: ctx.length(node, FeatureField::OuterDiameter)?,
+        pitch: ctx.length(node, FeatureField::Pitch)?,
+        thickness: ctx.length(node, FeatureField::FlightThickness)?,
+        starts: ctx.count(node, FeatureField::Starts)?,
+        hand: f.size.hand,
+        edge_radius: ctx.length(node, FeatureField::EdgeRadius)?,
+    };
+    if spec.outer.mm <= spec.shaft.mm + tol::PROFILE_WELD.mm {
+        let reason = RefusalReason::AugerOuterNotAboveShaft { outer: spec.outer, shaft: spec.shaft };
+        return Err(kernel_refusal(KernelRefusal { op: OpKind::Helical, reason }, node));
+    }
+    let work = Work::Helical(HelicalAsk {
+        axis: rim.axis,
+        radius: rim.radius,
+        profile: encode_curves(&spec.flight_profile()),
+        pitch: HelixPitch { lead: spec.lead(), starts: spec.starts, hand: hand_of(spec.hand) },
+        run: helix_run(ctx, node)?,
+        kind: HelixKind::Rib,
+        crest_relief: Length::mm(0.0),
+    });
+    Ok(Asked::on(Some(ctx.held(body)?), work).found(rim.found))
+}
+
+/// A planar face pushed along its normal.
+pub(super) fn push_face(ctx: &Ctx<'_>, node: Id<Node>, f: &PushFaceFeature) -> Result<Asked, Refusal> {
+    let body = BodyKey::from(f.source);
+    let one = ctx.resolve_one(&f.face, body, what(key!("rebuild-what-push-face")))?;
+    let work = Work::PushFace(PushAsk { face: one.name, distance: ctx.length(node, FeatureField::Distance)? });
+    Ok(Asked::on(Some(ctx.held(body)?), work).found(carried(&one.resolved)))
+}
+
+/// Faces removed, their neighbours extended to close the body.
+pub(super) fn remove_face(ctx: &Ctx<'_>, f: &RemoveFaceFeature) -> Result<Asked, Refusal> {
+    let body = BodyKey::from(f.source);
+    let faces = ctx.resolve(&f.faces, body, what(key!("rebuild-what-removed-faces")))?;
+    let work = Work::RemoveFaces(FaceSet { faces: faces.names.clone() });
+    Ok(Asked::on(Some(ctx.held(body)?), work).found(carried(&faces)))
+}
+
+/// A face made a plate, alone or welded into a body, growing to the side the sign of its thickness names: out of
+/// the face when positive, into it when negative, as the kernel reads it.
+pub(super) fn thicken(ctx: &Ctx<'_>, node: Id<Node>, f: &ThickenFeature) -> Result<Asked, Refusal> {
+    let body = BodyKey::from(f.source);
+    let one = ctx.resolve_one(&f.face, body, what(key!("rebuild-what-thicken-face")))?;
+    let join = match f.join {
+        ThickenJoin::Alone => PlateJoin::Apart,
+        ThickenJoin::Into(into) => PlateJoin::Into { body: ctx.held(BodyKey::from(into))? },
+    };
+    let thickness = ctx.length(node, FeatureField::Thickness)?;
+    let work = Work::Thicken(ThickenAsk { face: one.name, thickness, join });
+    Ok(Asked::on(Some(ctx.held(body)?), work).found(carried(&one.resolved)))
+}
