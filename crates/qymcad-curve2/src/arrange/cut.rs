@@ -1,0 +1,554 @@
+//! The curves cut at their meetings into exact pieces between welded nodes: the edges of the planar graph.
+
+use rustc_hash::FxHashMap;
+
+use qymcad_math::{Box2, Point2, Span2, Vec2};
+
+use super::{BoxPair, Curve, LeftCurve, LeftReason, Length, Pieces, TaggedCurve, meeting_boxes, tol};
+use crate::MeetReach;
+use crate::Span;
+use crate::meet::bend_radius;
+use crate::weld::Grid;
+
+/// A piece of a curve between two nodes of the graph, as it runs along its curve.
+#[derive(Clone, Debug)]
+pub(super) struct Piece {
+    /// The place of its curve in the list given to the arrangement.
+    pub(super) curve: usize,
+    /// The parameters of its ends along the curve; on a closed curve `to < from` runs through the seam.
+    pub(super) span: Span,
+    /// The piece as a curve, in the running direction of its curve.
+    pub(super) shape: Curve,
+    /// The point half way along it, by its parameter.
+    mid: Point2,
+    /// How near the middle of a piece between the same nodes stands when it lies on top of this one, mm.
+    reach: f64,
+    /// The node it starts at.
+    pub(super) from: usize,
+    /// The node it ends at.
+    pub(super) to: usize,
+    /// The piece of the same curve that follows it, where that one is in the graph.
+    pub(super) next: Option<usize>,
+    /// Whether it is one of the pieces of a closed curve all of whose pieces are in the graph.
+    pub(super) round: Round,
+    /// What the node it ends at is to its curve: where something met it, or a node put in.
+    pub(super) end: EndNode,
+}
+
+/// What the node a piece ends at is to the piece's curve.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum EndNode {
+    /// An end of the curve, or a place another curve (or the curve itself) meets it.
+    Met,
+    /// A node the arrangement put in itself: the seam of a closed curve nothing meets, or the place half way between
+    /// two marks that welded to one node.
+    PutIn,
+}
+
+/// Whether the pieces of a closed curve go all the way round it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Round {
+    /// A piece of an open curve, or of a closed curve one of whose pieces lies on top of another curve's.
+    Part,
+    /// One of `pieces` pieces that together are the whole closed curve.
+    Whole {
+        /// How many pieces the curve was cut into.
+        pieces: usize,
+    },
+}
+
+/// The planar graph: the nodes where pieces end, and the pieces.
+pub(super) struct Graph {
+    /// The welded nodes.
+    pub(super) nodes: Vec<Point2>,
+    /// The pieces.
+    pub(super) pieces: Vec<Piece>,
+    /// The greatest touch distance of the curves, mm: two pieces meeting at a node may end that far apart.
+    pub(super) touch: f64,
+    /// The circles met at fewer than two places, by their place in the list given, left out of the graph as regions by
+    /// themselves ([`Pieces::AtMeetings`]).
+    pub(super) alone: Vec<usize>,
+    /// The curves, by their place in the list given, every piece of which lies on a piece laid before ([`Laid`]).
+    pub(super) covered: Vec<usize>,
+}
+
+/// Why a parameter of a curve became a node.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MarkKind {
+    /// An end of an open curve: kept where a meeting falls on it.
+    End,
+    /// A meeting with another curve, or with the curve itself.
+    Cut,
+    /// A node put in: the seam of a closed curve nothing meets, or one put half way to keep a piece from starting and
+    /// ending at one node.
+    PutIn,
+}
+
+/// A place a curve is cut at: its parameter, where it stands, and why.
+#[derive(Clone, Copy, Debug)]
+struct Mark {
+    t: f64,
+    at: Point2,
+    kind: MarkKind,
+}
+
+/// A mark welded to its node.
+#[derive(Clone, Copy, Debug)]
+struct WeldedMark {
+    t: f64,
+    node: usize,
+    kind: MarkKind,
+}
+
+/// The two nodes of a piece, the lower first: pieces between the same two nodes may lie on top of each other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct NodePair {
+    low: usize,
+    high: usize,
+}
+
+/// How a cut is asked: the weld, how the pieces are laid, and the touch distance its boxes and its walk read.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Cutting {
+    pub(super) tolerance: Length,
+    pub(super) laid: Pieces,
+    pub(super) touch: Touch,
+}
+
+/// The greatest touch distance a cut reads, mm: two pieces meeting at a node may end that far apart, and two curves
+/// whose boxes are that far apart may still touch.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Touch {
+    /// The greatest of the curves cut.
+    OfTheCurves,
+    /// The greatest of a whole drawing a group of its curves is cut out of: what the cut of the whole reads, so the
+    /// group is cut as the whole cuts it.
+    Given(f64),
+}
+
+/// THE GRAPH OF THE CURVES: every curve that can be cut is cut at its meetings with the others, and its pieces are
+/// laid between welded nodes; the curves that cannot are put in `left`. Pieces of two curves that lie on top of each
+/// other (two rectangles sharing a side) are kept once, or the walk would find two ways along one place.
+pub(super) fn cut<T: Copy>(curves: &[TaggedCurve<T>], asked: Cutting, left: &mut Vec<LeftCurve>) -> Graph {
+    let Cutting { tolerance, laid, touch } = asked;
+    qymcad_math::work::did(qymcad_math::work::WorkKind::CurveArranged, curves.len());
+    let admitted = admit(curves, left);
+    let curve_at = |place: usize| admitted.get(place).and_then(|&k| curves.get(k));
+    let kept: Vec<&Curve> = admitted.iter().filter_map(|&k| curves.get(k)).map(|c| &c.curve).collect();
+    let touch = match touch {
+        Touch::OfTheCurves => greatest_touch(&kept),
+        Touch::Given(touch) => touch,
+    };
+    let margin = Length::mm(tolerance.mm + touch);
+    let boxes: Vec<Box2> =
+        kept.iter().map(|c| if c.is_finite() { reach_box(c, margin) } else { Box2::Empty }).collect();
+    let mut marks: Vec<Vec<Mark>> = (0..admitted.len())
+        .map(|place| {
+            // a spline crossing itself is cut at both of its parameters there, as two curves are at their meeting
+            let own = curve_at(place).map_or_else(Vec::new, |c| c.curve.meet_itself());
+            own.into_iter()
+                .flat_map(|m| [m.on_first, m.on_second].map(|t| Mark { t, at: m.at, kind: MarkKind::Cut }))
+                .collect()
+        })
+        .collect();
+    for BoxPair { first, second } in meeting_boxes(&boxes) {
+        let (Some(one), Some(other)) = (curve_at(first), curve_at(second)) else { continue };
+        for m in one.curve.meet(&other.curve, MeetReach::Touch) {
+            let on_first = seam_side(
+                SeamAsk { round: &one.curve, partner: &other.curve, t: m.on_first, on_partner: m.on_second },
+                laid,
+            );
+            let on_second = seam_side(
+                SeamAsk { round: &other.curve, partner: &one.curve, t: m.on_second, on_partner: m.on_first },
+                laid,
+            );
+            if let Some(list) = marks.get_mut(first) {
+                list.push(Mark { t: on_first, at: m.at, kind: MarkKind::Cut });
+            }
+            if let Some(list) = marks.get_mut(second) {
+                list.push(Mark { t: on_second, at: m.at, kind: MarkKind::Cut });
+            }
+        }
+    }
+    let mut grid = Grid::new(tolerance);
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut seen: FxHashMap<NodePair, Vec<usize>> = FxHashMap::default();
+    let mut alone = Vec::new();
+    let mut covered = Vec::new();
+    for (place, own) in marks.into_iter().enumerate() {
+        let Some(&index) = admitted.get(place) else { continue };
+        let Some(tagged) = curves.get(index) else { continue };
+        if laid == Pieces::AtMeetings && met_fewer_than_twice(&tagged.curve, &own) {
+            alone.push(index);
+            continue;
+        }
+        match nodes_of(&tagged.curve, own, &mut grid, tolerance) {
+            Ok(nodes) => {
+                // Two pieces lie on top of each other within the touch distance of their own curves, never of the
+                // largest curve of the drawing: with the largest, a circle of 18.5 mm inside a circle of 50 m lost its
+                // region, as the touch distance of the large one (50 mm) took the two halves of the small one for one
+                // piece laid twice and the second half was left out.
+                let touch = tol::touch_for_radius(Length::mm(bend_radius(&tagged.curve))).mm;
+                let laid = Laying { index, curve: &tagged.curve, reach: tolerance.mm + touch + tol::WELD.mm };
+                if lay_pieces(&laid, &nodes, &mut pieces, &mut seen) == Laid::OnOthers {
+                    covered.push(index);
+                }
+            }
+            Err(reason) => left.push(LeftCurve { index, reason }),
+        }
+    }
+    Graph { nodes: grid.points().to_vec(), pieces, touch, alone, covered }
+}
+
+/// A meeting on a whole circle whose seam side is asked: the circle, the curve meeting it, the parameter on each.
+#[derive(Clone, Copy)]
+struct SeamAsk<'a> {
+    round: &'a Curve,
+    partner: &'a Curve,
+    t: f64,
+    on_partner: f64,
+}
+
+/// THE PARAMETER OF A MEETING ON A WHOLE CIRCLE as the pieces of the circle are ordered by (`Pieces::AtMeetings`): a
+/// circle met by a segment, at the angle about its centre of the segment's own point there, from its start round to
+/// below a whole turn. The pieces of a circle run from its smallest angle, and a meeting at the seam is the first piece
+/// or the last by the sign of a rounding: a segment touching a circle at the angle 0 met it 4e-15 below the axis on the
+/// segment, and the sketch put that piece last; the middle of the two curves' points (`Meeting::at`) stands on the axis
+/// and put it first, which turned the order of the regions round the circle and the names of the faces built from
+/// them (`samples/vacuumCleaner.qcad`, two picks of a rounding lost). Any other meeting keeps its parameter.
+fn seam_side(ask: SeamAsk<'_>, laid: Pieces) -> f64 {
+    let SeamAsk { round, partner, t, on_partner } = ask;
+    let (Pieces::AtMeetings, Curve::Round(arc), Curve::Line(line)) = (laid, round, partner) else { return t };
+    if arc.sweep != crate::Sweep::Whole {
+        return t;
+    }
+    let p = line_point(line, arc, on_partner);
+    arc.share_of(p).min(1.0 - f64::EPSILON)
+}
+
+/// THE POINT OF A SEGMENT WHERE IT MEETS A CIRCLE, from the segment's start along its direction by the roots of the
+/// segment's line and the circle: the point of the line nearest the centre where that stands within the touch
+/// distance of the rim (a touch), else the root nearest the parameter `near` the meeting was found at.
+fn line_point(line: &crate::Segment2, arc: &crate::Arc2, near: f64) -> Point2 {
+    let (a, b, c) = (line.from, line.to, arc.centre);
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let (fx, fy) = (a.x - c.x, a.y - c.y);
+    let aa = dx * dx + dy * dy;
+    let at = |t: f64| Point2 { x: a.x + dx * t, y: a.y + dy * t };
+    if aa <= 0.0 {
+        return a;
+    }
+    let bb = 2.0 * (fx * dx + fy * dy);
+    let t_near = -bb / (2.0 * aa);
+    let foot = at(t_near);
+    let gap = ((foot - c).length() - arc.radius).abs();
+    if gap <= tol::touch_for_radius(Length::mm(arc.radius)).mm {
+        return foot;
+    }
+    let cc = fx * fx + fy * fy - arc.radius * arc.radius;
+    let disc = (bb * bb - 4.0 * aa * cc).max(0.0).sqrt();
+    let roots = [(-bb - disc) / (2.0 * aa), (-bb + disc) / (2.0 * aa)];
+    at(if (roots[0] - near).abs() <= (roots[1] - near).abs() { roots[0] } else { roots[1] })
+}
+
+/// How far apart, in radians round the circle, two meetings are one place.
+const SAME_TURN: f64 = 1e-6;
+
+/// True when `curve` is a whole circle and `marks` hold fewer than two places of it more than [`SAME_TURN`] apart: a
+/// lone touch does not divide a circle.
+fn met_fewer_than_twice(curve: &Curve, marks: &[Mark]) -> bool {
+    let Curve::Round(arc) = curve else { return false };
+    if arc.sweep != crate::Sweep::Whole {
+        return false;
+    }
+    let mut turns: Vec<f64> =
+        marks.iter().map(|m| (m.t * core::f64::consts::TAU).rem_euclid(core::f64::consts::TAU)).collect();
+    turns.sort_by(f64::total_cmp);
+    turns.dedup_by(|later, earlier| (*later - *earlier).abs() < SAME_TURN);
+    turns.len() < 2
+}
+
+/// The places of the curves the arrangement can take: finite, and within `tol::MAX_COORD` (no point of a curve stands
+/// farther from its start than its length). The others go to `left`.
+pub(super) fn admit<T: Copy>(curves: &[TaggedCurve<T>], left: &mut Vec<LeftCurve>) -> Vec<usize> {
+    let mut admitted = Vec::with_capacity(curves.len());
+    for (index, tagged) in curves.iter().enumerate() {
+        let curve = &tagged.curve;
+        if !curve.is_finite() {
+            left.push(LeftCurve { index, reason: LeftReason::NotFinite });
+            continue;
+        }
+        let start = curve.at(curve.range().from);
+        let reach = curve.length();
+        if start.x.abs() + reach > tol::MAX_COORD.mm || start.y.abs() + reach > tol::MAX_COORD.mm {
+            left.push(LeftCurve { index, reason: LeftReason::OutOfRange });
+            continue;
+        }
+        admitted.push(index);
+    }
+    admitted
+}
+
+/// THE GROUPS OF `curves` NO OTHER MEETS: two curves whose boxes of reach meet ([`reach_boxes`]) are of one group,
+/// closed over that. Curves of different groups neither meet nor weld in the arrangement.
+pub(super) fn groups_of(curves: &[&Curve], tolerance: Length) -> qymcad_math::Groups {
+    let mut groups = qymcad_math::Groups::new(curves.len());
+    for BoxPair { first, second } in meeting_boxes(&reach_boxes(curves, tolerance)) {
+        groups.join(qymcad_math::Joined { one: first, other: second });
+    }
+    groups
+}
+
+/// THE PLACES OF THE CURVES TIED TO `seeds` in the arrangement of `curves`, ascending: every curve whose box of reach
+/// (as [`cut`] reads it, with the greatest touch distance of all the curves) meets the box of a curve of the group, the
+/// group closed over that. Curves of different groups neither meet nor weld, so the regions of a group are the regions
+/// the whole arrangement finds bounded by its curves; which region of another group holds one of them it cannot tell.
+pub(super) fn tied<T: Copy>(curves: &[TaggedCurve<T>], seeds: &[usize], tolerance: Length) -> Vec<usize> {
+    let mut groups = groups_of(&curves.iter().map(|c| &c.curve).collect::<Vec<_>>(), tolerance);
+    let seeded: Vec<usize> = seeds.iter().map(|s| groups.group(*s)).collect();
+    (0..curves.len()).filter(|k| seeded.contains(&groups.group(*k))).collect()
+}
+
+/// THE BOXES OF REACH OF `curves`, in their order, as the arrangement reads them: the box of each
+/// ([`super::boxes::curve_box`]) grown by `tolerance` and the greatest touch distance of all of them (a touch is
+/// reported up to that far off either curve), so two curves that meet have boxes that meet; a curve that is not finite
+/// has none. The one reckoning of the cut of the arrangement and of the curves tied to a group.
+#[must_use]
+pub fn reach_boxes(curves: &[&Curve], tolerance: Length) -> Vec<Box2> {
+    let margin = Length::mm(tolerance.mm + greatest_touch(curves));
+    curves.iter().map(|c| if c.is_finite() { reach_box(c, margin) } else { Box2::Empty }).collect()
+}
+
+/// The greatest touch distance of the finite ones of `curves`, mm: how far off either curve a touch is reported.
+pub(super) fn greatest_touch(curves: &[&Curve]) -> f64 {
+    curves
+        .iter()
+        .filter(|c| c.is_finite())
+        .map(|c| tol::touch_for_radius(Length::mm(bend_radius(c))).mm)
+        .fold(0.0, f64::max)
+}
+
+/// The box a meeting of the curve may lie in: its box ([`super::boxes::curve_box`]) grown by `margin` (the weld distance
+/// and the greatest touch distance: a touch is reported up to that far off either curve).
+pub(super) fn reach_box(curve: &Curve, margin: Length) -> Box2 {
+    let grow = Vec2 { x: margin.mm, y: margin.mm };
+    match super::boxes::curve_box(curve) {
+        Box2::Spanned(span) => Box2::Spanned(Span2 { min: span.min - grow, max: span.max + grow }),
+        Box2::Empty => Box2::Empty,
+    }
+}
+
+/// The node a point is welded to.
+fn weld_at(grid: &mut Grid, p: Point2) -> Result<usize, LeftReason> {
+    grid.weld(p).map(crate::weld::PointSlot::index).map_err(|refusal| LeftReason::Weld { refusal })
+}
+
+/// True when the piece of `curve` over `span` is shorter than `tolerance`; a span of no width is.
+fn short(curve: &Curve, span: Span, tolerance: Length) -> bool {
+    if (span.to - span.from).abs() <= 0.0 {
+        return true;
+    }
+    curve.piece(span).length() <= tolerance.mm
+}
+
+/// The parameter half way along the span from `from` to `to`; on a closed curve a span with `to <= from` runs
+/// through the seam (the whole curve where they are equal).
+fn middle(curve: &Curve, span: Span) -> f64 {
+    let Span { from, to } = span;
+    if to > from {
+        return f64::midpoint(from, to);
+    }
+    if !curve.is_closed() {
+        return from;
+    }
+    let range = curve.range();
+    let width = range.to - range.from;
+    let mid = 0.5 * (from + to + width);
+    if mid >= range.to { mid - width } else { mid }
+}
+
+/// THE NODES OF ONE CURVE in the order of its parameter: its ends (an open curve) and its meetings, welded, the marks
+/// that fall on one node within a piece shorter than the weld, or on one place of the curve, taken as one (an end
+/// kept over a meeting on it). Where
+/// two consecutive nodes are one node with a long piece between (a closed curve met once or not at all, an open curve
+/// whose ends meet), a node is put half way, so no piece starts and ends at one node: the walk tells the two ways
+/// along a piece apart by its ends.
+fn nodes_of(
+    curve: &Curve,
+    mut marks: Vec<Mark>,
+    grid: &mut Grid,
+    tolerance: Length,
+) -> Result<Vec<WeldedMark>, LeftReason> {
+    let range = curve.range();
+    let closed = curve.is_closed();
+    if closed {
+        // the end of the range of a closed curve is its start: a meeting at the seam is read at the start, so two
+        // meetings there, one read at each end, are one node and not a piece of no length round the seam
+        let width = range.to - range.from;
+        for mark in &mut marks {
+            if mark.t >= range.to {
+                mark.t -= width;
+            }
+        }
+    } else {
+        marks.push(Mark { t: range.from, at: curve.at(range.from), kind: MarkKind::End });
+        marks.push(Mark { t: range.to, at: curve.at(range.to), kind: MarkKind::End });
+    }
+    marks.sort_by(|x, y| x.t.total_cmp(&y.t));
+    let mut kept: Vec<WeldedMark> = Vec::with_capacity(marks.len());
+    for mark in marks {
+        let here = WeldedMark { t: mark.t, node: weld_at(grid, mark.at)?, kind: mark.kind };
+        // Two marks on one place of the curve are one node even where their points welded apart: a touch read at an
+        // end of a line names the end's parameter and a point half way to the other curve. Reported behaviour: a
+        // circle passing 0.02 mm outside a corner of a square, inside the touch distance, met one side at its end
+        // 0.011 mm from the corner; the side was cut there into a piece of no length and the walk round it was
+        // refused.
+        let span = Span { from: kept.last().map_or(here.t, |last| last.t), to: here.t };
+        if let Some(last) = kept.last_mut()
+            && ((last.node == here.node && short(curve, span, tolerance)) || short(curve, span, tol::SAME_POINT))
+        {
+            if here.kind == MarkKind::End {
+                *last = here;
+            }
+            continue;
+        }
+        kept.push(here);
+    }
+    if closed
+        && kept.len() >= 2
+        && let (Some(first), Some(last)) = (kept.first().copied(), kept.last().copied())
+        && first.node == last.node
+        && short(curve, Span { from: last.t, to: first.t }, tolerance)
+    {
+        kept.pop();
+    }
+    if closed && kept.is_empty() {
+        kept.push(WeldedMark { t: range.from, node: weld_at(grid, curve.at(range.from))?, kind: MarkKind::PutIn });
+    }
+    let mut full: Vec<WeldedMark> = Vec::with_capacity(kept.len() + 1);
+    for (k, here) in kept.iter().enumerate() {
+        full.push(*here);
+        let next = match kept.get(k + 1) {
+            Some(next) => Some(*next),
+            None if closed => kept.first().copied(),
+            None => None,
+        };
+        if let Some(next) = next
+            && next.node == here.node
+        {
+            let t = middle(curve, Span { from: here.t, to: next.t });
+            let node = weld_at(grid, curve.at(t))?;
+            if node == here.node {
+                return Err(LeftReason::TooSmall);
+            }
+            full.push(WeldedMark { t, node, kind: MarkKind::PutIn });
+        }
+    }
+    full.sort_by(|x, y| x.t.total_cmp(&y.t));
+    if full.len() < 2 {
+        return Err(LeftReason::TooSmall);
+    }
+    Ok(full)
+}
+
+/// What laying the pieces of one curve needs to know of it.
+struct Laying<'a> {
+    index: usize,
+    curve: &'a Curve,
+    /// How near the middles of two pieces between the same nodes stand when they lie on top of each other, mm.
+    reach: f64,
+}
+
+/// The pieces of one curve between its consecutive nodes (and from the last round to the first on a closed curve),
+/// added to `pieces`; a piece lying on top of one already there (the same two nodes, the middles within reach) is
+/// left out. The pieces kept are linked to the one that follows each along the curve. Answers whether the curve laid
+/// a piece of its own.
+fn lay_pieces(
+    laid: &Laying<'_>,
+    nodes: &[WeldedMark],
+    pieces: &mut Vec<Piece>,
+    seen: &mut FxHashMap<NodePair, Vec<usize>>,
+) -> Laid {
+    let closed = laid.curve.is_closed();
+    let mut ends: Vec<PieceEnds> = nodes
+        .windows(2)
+        .filter_map(|pair| match pair {
+            [from, to] => Some(PieceEnds { from: *from, to: *to }),
+            _ => None,
+        })
+        .collect();
+    if closed && let (Some(last), Some(first)) = (nodes.last(), nodes.first()) {
+        ends.push(PieceEnds { from: *last, to: *first });
+    }
+    let reach = laid.reach;
+    let mut own: Vec<Option<usize>> = Vec::with_capacity(ends.len());
+    let mut on_others = 0_usize;
+    for end in &ends {
+        if end.from.node == end.to.node {
+            own.push(None);
+            continue;
+        }
+        let span = Span { from: end.from.t, to: end.to.t };
+        let mid = laid.curve.at(middle(laid.curve, span));
+        let key = NodePair { low: end.from.node.min(end.to.node), high: end.from.node.max(end.to.node) };
+        let on_top = seen.get(&key).is_some_and(|list| {
+            list.iter().filter_map(|&p| pieces.get(p)).any(|p| p.mid.distance(mid) <= reach.min(p.reach))
+        });
+        if on_top {
+            on_others += 1;
+            own.push(None);
+            continue;
+        }
+        let index = pieces.len();
+        pieces.push(Piece {
+            curve: laid.index,
+            span,
+            shape: laid.curve.piece(span),
+            mid,
+            reach,
+            from: end.from.node,
+            to: end.to.node,
+            next: None,
+            round: Round::Part,
+            end: if end.to.kind == MarkKind::PutIn { EndNode::PutIn } else { EndNode::Met },
+        });
+        seen.entry(key).or_default().push(index);
+        own.push(Some(index));
+    }
+    for (k, here) in own.iter().enumerate() {
+        let next = match own.get(k + 1) {
+            Some(next) => *next,
+            None if closed => own.first().copied().flatten(),
+            None => None,
+        };
+        if let (Some(here), Some(next)) = (*here, next)
+            && let Some(piece) = pieces.get_mut(here)
+        {
+            piece.next = Some(next);
+        }
+    }
+    if closed && own.iter().all(Option::is_some) {
+        for &index in own.iter().flatten() {
+            if let Some(piece) = pieces.get_mut(index) {
+                piece.round = Round::Whole { pieces: own.len() };
+            }
+        }
+    }
+    if on_others > 0 && own.iter().all(Option::is_none) { Laid::OnOthers } else { Laid::Own }
+}
+
+/// What a curve laid of its pieces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Laid {
+    /// A piece of its own, or nothing at all (a curve of one node).
+    Own,
+    /// Every piece lay on a piece of a curve laid before it: the curve is drawn again on top of others.
+    OnOthers,
+}
+
+/// The two nodes a piece runs between, in the running direction of its curve.
+#[derive(Clone, Copy, Debug)]
+struct PieceEnds {
+    from: WeldedMark,
+    to: WeldedMark,
+}

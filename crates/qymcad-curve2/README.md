@@ -1,0 +1,54 @@
+# qymcad-curve2
+
+Layer: 1 geometry
+
+## Owns
+Plane geometry of sketches, profiles and drawings: one exact curve type and one function per job on it. `Curve` is THE 2D curve of the program (a segment, a circle or an arc, an ellipse or an arc of one, a clamped cubic B-spline): sketch entities, profile edges handed to the kernel, offsets, trimmed pieces and imported drawings are all `Curve`s. On a curve the crate evaluates points, tangents and derivatives, lays a polyline within a sag, measures the length, finds the nearest place, the quadrants and the half-way point, cuts a piece, reverses, maps, scales and stretches it to another curve, and finds where curves meet (crossing or touching, one pair, a whole list, or a curve with itself). It builds and edits B-splines (through nodes as a sketch draws them, fitted or approximated by least squares, Bezier pieces, knot insertion, joining, pieces). It rounds and chamfers the corner of two curves and finds the circles touching both, offsets a curve or a chain, and keeps rigid maps of the plane (`Map2`: shift, turn, mirror). A `Contour` is a chain of exact curves with a tag per edge (its points derived, never stored), with its area, centroid, box, winding and containment, and its form as a bulge polyline. The crate finds the regions a set of curves encloses, combines regions by booleans, decides which point loop holds which, welds points and joins loose edges into contours, encodes a profile for the kernel (`wire`), lays out the corners of a regular polygon, builds the plane profiles of thread standards and augers with their standard pitch tables, and turns text in a font into outline loops (reading the faces and names a font file holds).
+
+## Doors
+- `Curve`, `Segment2`, `Segment2::nearest_share`, `Segment2::distance`, `Segment2::line_distance`, `Arc2`, `EllipseArc2`, `BSpline`, `Sweep`, `Span`, `Ends2` - THE plane curve and its kinds; the nearest place of a segment to a point and how far the point stands from it and from its whole straight
+- `Curve::at`, `Curve::tangent`, `Curve::velocity`, `Curve::acceleration`, `Curve::range`, `Curve::ends`, `Curve::held`, `Curve::is_closed`, `Curve::is_finite` - points, tangents and derivatives along a curve
+- `Curve::length`, `Curve::polyline` - the length, and the points laid within a sag (`tol::sag_for_radius`)
+- `Curve::piece`, `Curve::reversed`, `Curve::mapped`, `Curve::scaled` - a piece between two parameters, the curve run the other way, taken through a `Map2`, scaled about a point
+- `Curve::nearest`, `At`, `Curve::quadrants`, `Curve::half_way`, `Curve::lies_along`, `Curve::touching_share` - the nearest place to a point, the quadrant points, the middle by length, whether one curve lies along another
+- `Curve::meet`, `Curve::meet_itself`, `meetings_among`, `MeetReach`, `Meeting`, `ListedMeeting` - the one intersection engine; regions, trim, corners, offsets and snapping all use it
+- `Curve::way_on`, `Curve::stretched`, `End` - the way a curve goes on past an end, and the curve stretched to meet another
+- `Curve::halves_at`, `Curve::halves_leaving`, `Half` - the pieces of a curve leaving a crossing, as a cut there leaves them
+- `rounding`, `rounding_within`, `Rounding`, `ArmPair` - the fillet of a radius in the corner two curves make
+- `chamfer`, `ChamferLegs`, `ChamferCut` - where a chamfer cuts the two arms of a corner
+- `Curve::centres_touching` - the centres of the circles of a radius touching two curves
+- `Curve::offset`, `Contour::offset`, `Contour::offset_joined`, `Offset`, `OffsetSide`, `LineJoints` - the one offset of a curve or a chain; an inward offset past the radius is a refusal
+- `Arc2::from_ends`, `Arc2::share_of`, `EllipseArc2::between_ends`, `EllipseArc2::eccentric_of`, `Sweep::between`, `Sweep::of_radians` - an arc from its centre and ends, the eccentric angle of a point on an ellipse, the sweep between two angles, the share of an arc at the direction of a point
+- `BSpline::new`, `BSpline::through`, `BSpline::tangents_through`, `BSpline::hermite`, `SplineThrough`, `NodeTangents` - a spline of knots and poles, the spline through nodes as a sketch draws it, and back to nodes
+- `BSpline::fit`, `BSpline::approximate`, `FitSample`, `Approximation` - a spline fitted to samples by least squares, or approximating any curve within a tolerance
+- `BSpline::bezier`, `BSpline::beziers`, `BSpline::of_spans`, `CubicBezier`, `CubicSpan` - Bezier pieces and Hermite spans to a spline and back
+- `BSpline::inserted`, `BSpline::without_knot`, `BSpline::piece`, `BSpline::clamped_over`, `BSpline::over`, `BSpline::joined`, `BSpline::closed`, `BSpline::reversed`, `BSpline::mapped` - knot insertion and removal, a piece, a reparameterisation, two splines joined
+- `BSpline::knots`, `BSpline::poles`, `BSpline::inner_knots`, `BSpline::spans`, `BSpline::derivatives`, `Derivatives` - what a spline holds and its first two derivatives
+- `Map2::shift`, `Map2::turn`, `Map2::mirror`, `Map2::then`, `Map2::inverse`, `Map2::point`, `Map2::vector`, `Map2::handedness` - a rigid map of the plane
+- `Contour::new`, `TaggedEdge`, `Closure`, `Winding`, `Contour::edges`, `Contour::closure`, `Contour::canonical`, `Contour::transformed` - a chain of exact curves with a tag per edge, turned to a winding or carried by a map
+- `Contour::signed_area`, `Contour::centroid`, `Contour::bounds`, `Contour::length`, `Contour::contains`, `Contour::points`, `Contour::as_circle` - what is read off a contour
+- `Contour::of_bulges`, `Contour::bulges`, `Bulge` - a contour from a bulge polyline and back
+- `arrange::regions`, `arrange::regions_laid`, `arrange::walked`, `arrange::tied`, `arrange::TaggedCurve`, `arrange::Region` - THE regions a set of curves encloses, the walks round the faces, the curves tied to a group, and the curves drawn again on top of others (`Regions::covered`)
+- `arrange::KeptArrangement`, `KeptArrangement::regions_laid`, `KeptArrangement::changed_groups` - the regions of a drawing found again and again, bit for bit what `regions_laid` answers: each group of curves no other meets cut and walked again only where its curves changed; `KeptArrangement::changed_groups` - the curves tied to what changed since the drawing before, from the groups kept, what `tied` gives, the pairs of boxes tried only round what changed
+- `arrange::meeting_boxes`, `arrange::BoxGrid`, `arrange::reach_boxes` - which boxes may meet, without a look at every pair, and the boxes of reach of curves as the arrangement reads them (two curves that meet have boxes that meet)
+- `boolean2::apply`, `boolean2::apply_as_laid`, `boolean2::Op`, `boolean2::Operands` - union, subtraction and intersection of closed contours
+- `polygon::holds_all`, `polygon::touches`, `polygon::Loops` - whether one loop of points lies inside another, or touches its boundary
+- `polygon::RegularRing::corner` - the corners of a regular polygon
+- `weld::Grid::new`, `weld::Grid::square`, `weld::Grid::weld`, `weld::PointSlot` - THE weld of points of the plane within a distance
+- `weld::chains` - loose edges joined into contours by their welded ends
+- `weld::stitched` - the lines and arcs of a sketch walked into runs as the sketch stitches them
+- `wire::encode`, `wire::encode_curves`, `wire::ProfileWire`, `wire::WireEdge::curve` - a profile encoded for the kernel, and an edge record read back as a curve
+- `thread::ThreadSpec`, `thread::ThreadSpec::geometry`, `thread::ThreadSpec::geometry_in`, `thread::ThreadSpec::blank_diameters`, `thread::ThreadSpec::fits_face`, `thread::ThreadSpec::cut_too_deep`, `thread::DEEPEST_OF_RADIUS`, `thread::runs_past`, `thread::ThreadOnFace`, `thread::ThreadGeom` - a thread as a person specifies it, its computed geometry and the blank and tap drill diameters, and the rules a thread is refused by against its face (not of its size, cut nearly through, longer than it)
+- `thread::ThreadSpec::fit_overflow`, `thread::ThreadSpec::profile_overflow`, `thread::ThreadSpec::radial_relief`, `thread::ThreadSpec::mating` - whether the clearance and the groove fit the pitch, and the counterpart thread
+- `thread::ThreadStandard`, `thread::metric_coarse_pitch`, `thread::tr_coarse_pitch`, `thread::iso_261_rows`, `thread::iso_2904_rows` - the thread standards and their tables of standard pitches
+- `thread::AugerSpec::flight_profile` - the axial section of an auger's flight
+- `text::label`, `text::flattened`, `text::TextSpec`, `text::LabelLoop` - the outline loops of a text in a font, as a sketch writes a label
+- `text::placed_loop`, `text::TextPlace`, `text::loop_lines` - a loop traced at 1 mm written at its place and height, and a closed loop of lines through points
+- `text::face_name`, `text::family_name`, `text::faces_in`, `text::writes` - what a font file holds: the names of a face, how many faces, whether a face can write a text
+- `ContourRefusal`, `OffsetRefusal`, `SplineRefusal`, `arrange::LeftReason`, `weld::WeldRefusal`, `text::TextRefusal` - why a contour, an offset, a spline, a curve of an arrangement, a weld or a text was not made; each says itself through `Said`
+
+## Must not
+- keep a second 2D curve representation to convert to and from
+- store points that the curves already give
+- depend on egui, eframe, wgpu, `qymcad-words`, the kernel or a crate of a higher layer
+- write words for the person: refusals (`OffsetRefusal`, `ContourRefusal`) say themselves through `Said`

@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 3fd5118f4868dbe03dcfae5e28bb4b76be1753ecb50125a89759d2575ec5399f # shrinks to c = Corner { at: Point2 { x: 0.0, y: 0.0 }, first: Vec2 { x: 1.0, y: 0.0 }, second: Vec2 { x: 0.9961946980917455, y: -0.08715574274765817 }, first_length: 0.7056042433124564, second_length: 0.01 }, first = 0.3072605314836876, second = 0.9568434686632447, turn = 5.0

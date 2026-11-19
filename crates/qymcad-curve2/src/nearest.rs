@@ -1,0 +1,326 @@
+//! The place of a curve nearest a point, and the marked places a person snaps to: quadrants and the point half way
+//! along. One door for "nearest point on a curve" ([`Curve::nearest`]); every mark here is found through it.
+
+use qymcad_math::{Point2, Vec2, tol};
+
+use crate::meet::{Reading, golden_least};
+use crate::{Curve, Segment2, Span, Sweep};
+
+/// How many even places of each span of a spline the search for the nearest place starts from.
+const NEAR_LOOKS: u32 = 8;
+
+/// How many even places of a curve, at the least, the search for the nearest place starts from.
+const NEAR_LOOKS_LEAST: u32 = 64;
+
+/// How many places the nearest hollow of the even places is looked at finely in, over two of them either side.
+const FINE_LOOKS: u32 = 32;
+
+/// How many Newton steps polish a nearest place, and how many times a step that would stand farther is halved.
+const POLISH_STEPS: u32 = 30;
+
+/// The step of the parameter below which polishing stops. A step that stands no nearer is still taken: next to the
+/// nearest place the distance is flat to its last bit over some 1e-7 mm along the curve, and steps that had to come
+/// strictly nearer stopped at the edge of that flat, 2.2e-7 mm from where the derivative of the distance is nought.
+const POLISH_LEAST: f64 = 1e-14;
+
+/// How the steps toward a foot on a curve are taken.
+#[derive(Clone, Copy)]
+enum Way {
+    /// Along the descent of the distance, even where the curve bends away from the point: the nearest place.
+    Descent,
+    /// As Newton's method gives them: the place where the distance stops changing.
+    Newton,
+}
+
+/// Where the search for a foot starts and how it steps.
+#[derive(Clone, Copy)]
+struct Seek {
+    start: f64,
+    way: Way,
+}
+
+/// How many even places a curve is looked along for where it runs along a line.
+const ALONG_LOOKS: u32 = 64;
+
+/// How many golden sections narrow the place where a curve runs along a line: 40 shrink the bracket by 0.618^40,
+/// below 1e-8 of the spacing of the even places.
+const GOLDEN_STEPS: usize = 40;
+
+/// How far past the ends of a line drawn by a curve the place the curve runs along it may stand, in lengths of the
+/// line: a tenth, so a line drawn a little short of the place it touches still counts.
+const PAST_THE_LINE: f64 = 0.1;
+
+/// A place on a curve: its parameter and the point there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct At {
+    /// The parameter.
+    pub t: f64,
+    /// The point.
+    pub point: Point2,
+}
+
+impl Curve {
+    /// The place of the curve nearest to `p`: exact for a line and a circle or arc; for an ellipse or a spline found
+    /// among even places and polished by Newton steps on the derivative of the distance.
+    #[must_use]
+    pub fn nearest(&self, p: Point2) -> At {
+        let t = match self {
+            Curve::Line(s) => s.nearest_share(p),
+            Curve::Round(arc) => {
+                let inside = arc.share_of(p);
+                match arc.sweep {
+                    Sweep::Whole => inside,
+                    Sweep::Part(_) => {
+                        if inside <= 1.0 {
+                            inside
+                        } else if p.distance(self.at(0.0)) <= p.distance(self.at(1.0)) {
+                            0.0
+                        } else {
+                            1.0
+                        }
+                    }
+                }
+            }
+            Curve::Oval(_) | Curve::Spline(_) => self.nearest_sampled(p),
+        };
+        At { t, point: self.at(t) }
+    }
+
+    /// The nearest of even places along the curve, polished. Every hollow of the distance among the even places that
+    /// may hold the nearest place is looked at finely and polished from its nearest fine place, and the nearest answer
+    /// taken. A hollow may hold it when its even place stands no farther than the nearest even place by the longest
+    /// step between two even places: the curve between two even places lies within that step of both. At a bend as
+    /// tight as the spacing the distance dips twice between two even places (a point 3 off a spline, polished from the
+    /// even places alone, came to a dip 3.31 off and not to the one 3.007 off), at a notch the nearest even place lies
+    /// in the hollow next to the one the curve is nearest in, and where a spline of 40 nodes passes a point of its
+    /// own twice the third hollow by the distance of its even place held the point (it was answered 1.36 off from the
+    /// first two).
+    fn nearest_sampled(&self, p: Point2) -> f64 {
+        let range = self.range();
+        let places = self.near_places();
+        let points: Vec<Point2> = places.iter().map(|t| self.at(*t)).collect();
+        let off: Vec<f64> = points.iter().map(|q| q.distance(p)).collect();
+        let step = points.windows(2).map(|w| w[0].distance(w[1])).fold(0.0, f64::max);
+        let closed = self.is_closed();
+        let last = off.len() - 1;
+        let hollow = |look: usize| {
+            let before = if look > 0 { Some(off[look - 1]) } else { closed.then(|| off[last - 1]) };
+            let after = if look < last { Some(off[look + 1]) } else { closed.then(|| off[1]) };
+            before.is_none_or(|near| off[look] <= near) && after.is_none_or(|near| off[look] <= near)
+        };
+        let hollows: Vec<usize> = (0..=last).filter(|look| hollow(*look)).collect();
+        let nearest = hollows.iter().map(|look| off[*look]).fold(f64::INFINITY, f64::min);
+        let distance_at = |t: f64| self.at(t).distance(p);
+        let finely = |look: usize| -> f64 {
+            let from = places[look.saturating_sub(2)];
+            let to = places[(look + 2).min(last)];
+            let fine = (to - from) / f64::from(FINE_LOOKS);
+            (0..=FINE_LOOKS)
+                .map(|k| self.held(from + fine * f64::from(k)))
+                .min_by(|one, other| distance_at(*one).total_cmp(&distance_at(*other)))
+                .unwrap_or(places[look])
+        };
+        // The seeds stand among the answers beside their polish: at a node where a spline turns back sharply the
+        // distance has a corner, and the Newton steps from a fine place beside the node settled 7e-4 mm off on the
+        // far leg while the node itself, an even place, lay on the point.
+        hollows
+            .iter()
+            .filter(|look| off[**look] <= nearest + step)
+            .flat_map(|look| {
+                let seed = finely(*look);
+                [self.polish(p, seed), seed, self.polish(p, places[*look]), places[*look]]
+            })
+            .min_by(|one, other| distance_at(*one).total_cmp(&distance_at(*other)))
+            .unwrap_or(range.from)
+    }
+
+    /// The even places the search for the nearest place starts from: for a spline [`NEAR_LOOKS`] in every span between
+    /// its knots, however short its run of the parameter, and at least [`NEAR_LOOKS_LEAST`] over the whole; for an
+    /// ellipse [`NEAR_LOOKS_LEAST`] evenly. Reported behaviour: a spline through a node 1 mm from the one before,
+    /// among nodes 10 to 30 mm apart, ran that span in 0.003 of its parameter, the even places stepped over it, and
+    /// the node was answered 0.02 mm off on another stretch passing near it.
+    fn near_places(&self) -> Vec<f64> {
+        let range = self.range();
+        let even = |run: Span, looks: u32| {
+            (0..looks).map(move |k| run.from + (run.to - run.from) * f64::from(k) / f64::from(looks))
+        };
+        let mut places: Vec<f64> = match self {
+            Curve::Spline(b) => {
+                let knots: Vec<f64> =
+                    core::iter::once(range.from).chain(b.inner_knots()).chain(core::iter::once(range.to)).collect();
+                let spans = u32::try_from(b.spans()).unwrap_or(1).max(1);
+                let per_span = NEAR_LOOKS.max(NEAR_LOOKS_LEAST.div_ceil(spans));
+                knots.windows(2).flat_map(|w| even(Span { from: w[0], to: w[1] }, per_span)).collect()
+            }
+            Curve::Line(_) | Curve::Round(_) | Curve::Oval(_) => even(range, NEAR_LOOKS_LEAST).collect(),
+        };
+        places.push(range.to);
+        places
+    }
+
+    /// The parameter near `start` where the curve is nearest to `p`, by Newton steps on the derivative of the squared
+    /// distance, held on the curve (round past the seam of a closed one: a point 0.001 of the way before the start of
+    /// a closed spline, held at the end, was answered 0.025 mm off). A step that would stand farther from `p` is
+    /// halved until it does not: near a bend a full step leapt to the far side of a spline, and a point 2 off it was
+    /// answered 42 off. The steps stop when a step stands farther or is below [`POLISH_LEAST`].
+    pub(crate) fn polish(&self, p: Point2, start: f64) -> f64 {
+        self.stepped(p, Seek { start, way: Way::Descent })
+    }
+
+    /// The parameter near `start` where the distance to `p` stops changing along the curve: its nearest place there,
+    /// or, where `p` stands past the centre of the bend there (the offset of a bend tighter than its distance), the
+    /// place `start` itself, whose normal `p` stands on. Newton steps on the derivative of the squared distance as
+    /// they come, a step that would stand farther halved until it does not, and none taken where it still does.
+    /// Sought by descent instead, the foot of a point of the offset 4.3 past the centre of a bend of radius 0.011 mm
+    /// slid to another stretch standing 2.57 mm nearer than the distance.
+    pub(crate) fn foot(&self, p: Point2, start: f64) -> f64 {
+        self.stepped(p, Seek { start, way: Way::Newton })
+    }
+
+    /// The steps of [`Curve::polish`] and [`Curve::foot`].
+    fn stepped(&self, p: Point2, seek: Seek) -> f64 {
+        let mut t = self.held(seek.start);
+        for _ in 0..POLISH_STEPS {
+            let velocity = self.velocity(t);
+            let gap = self.at(t) - p;
+            let slope = gap.dot(velocity);
+            let bend = velocity.dot(velocity) + gap.dot(self.acceleration(t));
+            let usable = bend.abs() > 0.0 && bend.is_finite() && slope.is_finite();
+            if !usable {
+                break;
+            }
+            let here = gap.length();
+            let mut step = match seek.way {
+                Way::Descent => -slope / bend.abs(),
+                Way::Newton => -slope / bend,
+            };
+            let mut next = self.held(t + step);
+            for _ in 0..POLISH_STEPS {
+                if self.at(next).distance(p) <= here {
+                    break;
+                }
+                step *= 0.5;
+                next = self.held(t + step);
+            }
+            if self.at(next).distance(p) > here || (next - t).abs() < POLISH_LEAST {
+                break;
+            }
+            t = next;
+        }
+        t
+    }
+
+    /// The quadrants that lie on the curve: the points of a circle or an arc at 0, 90, 180 and 270 deg, the four ends
+    /// of the axes of an ellipse or an arc of one; none for a line or a spline.
+    #[must_use]
+    pub fn quadrants(&self) -> Vec<At> {
+        let candidates: Vec<Point2> = match self {
+            Curve::Round(arc) => [Vec2 { x: 1.0, y: 0.0 }, Vec2 { x: 0.0, y: 1.0 }]
+                .into_iter()
+                .flat_map(|v| [arc.centre + v * arc.radius, arc.centre - v * arc.radius])
+                .collect(),
+            Curve::Oval(oval) => {
+                [oval.major, oval.minor].into_iter().flat_map(|v| [oval.centre + v, oval.centre - v]).collect()
+            }
+            Curve::Line(_) | Curve::Spline(_) => Vec::new(),
+        };
+        candidates
+            .into_iter()
+            .filter_map(|candidate| {
+                let found = self.nearest(candidate);
+                (found.point.distance(candidate) <= tol::SAME_POINT.mm).then_some(found)
+            })
+            .collect()
+    }
+
+    /// The point half way along the curve by its length: on a line or an arc the middle of its parameter; on any
+    /// other the place its laid points put half way, taken onto the curve.
+    #[must_use]
+    pub fn half_way(&self) -> At {
+        let range = self.range();
+        let middle = f64::midpoint(range.from, range.to);
+        if let Curve::Line(_) | Curve::Round(_) = self {
+            return At { t: middle, point: self.at(middle) };
+        }
+        let line = self.polyline(tol::SAG_MIN);
+        let total: f64 = line.windows(2).map(|w| w[0].distance(w[1])).sum();
+        let mut left = 0.5 * total;
+        for w in line.windows(2) {
+            let piece = w[0].distance(w[1]);
+            if piece >= left && piece > 0.0 {
+                return self.nearest(w[0].lerp(w[1], left / piece));
+            }
+            left -= piece;
+        }
+        At { t: middle, point: self.at(middle) }
+    }
+
+    /// Whether the curve lies along `other` over more than a point, whatever kinds the two are: a stretch of it
+    /// (between its laid places and the places nearest the ends of the other) stands on the other at both its ends
+    /// and its middle, within [`tol::SAME_POINT`]. Two lines along one straight that overlap, two arcs of one circle
+    /// that share a stretch, a spline drawn twice.
+    #[must_use]
+    pub fn lies_along(&self, other: &Curve) -> bool {
+        let on = |q: Point2| other.nearest(q).point.distance(q) <= tol::SAME_POINT.mm;
+        let mut places = self.places(tol::SAG_MAX);
+        if let Some(ends) = other.ends() {
+            places.push(self.nearest(ends.start).t);
+            places.push(self.nearest(ends.end).t);
+        }
+        places.sort_by(f64::total_cmp);
+        places.dedup_by(|a, b| a.total_cmp(b).is_eq());
+        places.windows(2).any(|w| on(self.at(w[0])) && on(self.at(w[1])) && on(self.at(f64::midpoint(w[0], w[1]))))
+    }
+
+    /// How far the curve stands from touching the straight through `line`, as a share of the radius of its bend,
+    /// where it runs along that straight within the line (a tenth of the line past either end allowed); `None` where
+    /// it runs along it nowhere there, or for a line. A circle a line passes at its radius gives nought.
+    #[must_use]
+    pub fn touching_share(&self, line: Segment2) -> Option<f64> {
+        let run = line.to - line.from;
+        let way = run.unit()?;
+        if let Curve::Line(_) = self {
+            return None;
+        }
+        let normal = way.get().left();
+        let off = |t: f64| (self.at(t) - line.from).dot(normal);
+        let range = self.range();
+        let spans = match self {
+            Curve::Spline(b) => qymcad_value::count32(b.spans()),
+            Curve::Line(_) | Curve::Round(_) | Curve::Oval(_) => 1,
+        };
+        let looks = spans.saturating_mul(ALONG_LOOKS / 8).max(ALONG_LOOKS);
+        let place = |k: u32| range.from + (range.to - range.from) * f64::from(k) / f64::from(looks);
+        let mut best: Option<f64> = None;
+        for k in 1..looks {
+            let (before, here, after) = (off(place(k - 1)), off(place(k)), off(place(k + 1)));
+            if (here - before) * (after - here) > 0.0 {
+                continue;
+            }
+            // the place the distance turns, by golden sections between the places either side
+            let sign = if here >= before { -1.0 } else { 1.0 };
+            let bracket = Span { from: place(k - 1), to: place(k + 1) };
+            let t = golden_least(bracket, GOLDEN_STEPS, |t| Reading { t, value: sign * off(t), with: () }).t;
+            let share_along = (self.at(t) - line.from).dot(run) / run.dot(run);
+            let Some(bend) = self.bend_radius(t) else { continue };
+            if !(-PAST_THE_LINE..=1.0 + PAST_THE_LINE).contains(&share_along) || bend <= tol::SAME_POINT.mm {
+                continue;
+            }
+            let share = off(t).abs() / bend;
+            if best.is_none_or(|kept| share < kept) {
+                best = Some(share);
+            }
+        }
+        best
+    }
+
+    /// The radius of the bend of the curve at `t`, from its first two derivatives; `None` on a straight, or where
+    /// the radius is past [`tol::MAX_COORD`] (no bend a drawing can hold).
+    fn bend_radius(&self, t: f64) -> Option<f64> {
+        let v = self.velocity(t);
+        let a = self.acceleration(t);
+        let speed = v.length();
+        let curvature = v.cross(a).abs() / (speed * speed * speed);
+        (curvature.is_finite() && curvature * tol::MAX_COORD.mm > 1.0).then(|| 1.0 / curvature)
+    }
+}

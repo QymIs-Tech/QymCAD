@@ -1,0 +1,209 @@
+//! The exact plane curves and the methods every other module of the crate builds on: point at a parameter, tangent,
+//! ends, length, the laid polyline, reversal and a piece between two parameters.
+//!
+//! Parameters: a segment runs `t` in [0, 1]; an arc and an elliptic arc run the angle (eccentric angle for an ellipse)
+//! from `start` through `sweep`, `t` in [0, 1] mapping onto it; a spline runs its own knot range. A whole circle or
+//! ellipse has no ends ([`Sweep::Whole`]); its parameter wraps.
+
+use serde::{Deserialize, Serialize};
+
+use qymcad_math::{Angle, Length, Point2, Unit2, Vec2};
+
+use crate::BSpline;
+
+/// A straight piece between two points.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Segment2 {
+    /// Where it starts.
+    pub from: Point2,
+    /// Where it ends.
+    pub to: Point2,
+}
+
+/// A segment shorter than this squared (1e-15 mm long) has no run to share out: its nearest place is its start. A
+/// line of 1e-14 mm a solve left of a line drawn to no length still answers a point past its end with its end.
+const NO_RUN_SQUARED: f64 = 1e-30;
+
+impl Segment2 {
+    /// The share of the run from `from` to `to`, in [0, 1], of the point of the segment nearest to `p`; 0 for a
+    /// segment of no length.
+    #[must_use]
+    pub fn nearest_share(self, p: Point2) -> f64 {
+        let run = self.to - self.from;
+        let squared = run.dot(run);
+        if squared < NO_RUN_SQUARED { 0.0 } else { ((p - self.from).dot(run) / squared).clamp(0.0, 1.0) }
+    }
+
+    /// How far `p` stands from the whole straight through the segment, past its ends too; from `from` for a segment
+    /// of no length.
+    #[must_use]
+    pub fn line_distance(self, p: Point2) -> f64 {
+        let run = self.to - self.from;
+        let length = run.length();
+        if length <= 0.0 { p.distance(self.from) } else { run.cross(p - self.from).abs() / length }
+    }
+
+    /// How far `p` stands from the segment: from its nearest place ([`Segment2::nearest_share`]).
+    #[must_use]
+    pub fn distance(self, p: Point2) -> f64 {
+        p.distance(self.from.lerp(self.to, self.nearest_share(p)))
+    }
+}
+
+/// How far an arc runs.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Sweep {
+    /// The whole closed curve; it has no ends.
+    Whole,
+    /// A part of it, signed: positive runs counter-clockwise. Never zero, never a whole turn or more.
+    Part(Angle),
+}
+
+/// The angles an arc runs between: the angle of its start and the angle of its end (eccentric angles on an ellipse).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ArcRun {
+    /// The angle of the start.
+    pub from: Angle,
+    /// The angle of the end.
+    pub to: Angle,
+}
+
+/// A circle or an arc of one.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Arc2 {
+    /// The centre.
+    pub centre: Point2,
+    /// The radius, above zero.
+    pub radius: f64,
+    /// The angle of the start point, from the +X axis.
+    pub start: Angle,
+    /// How far it runs.
+    pub sweep: Sweep,
+}
+
+/// An ellipse or an arc of one.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EllipseArc2 {
+    /// The centre.
+    pub centre: Point2,
+    /// The semi-major axis as a displacement from the centre.
+    pub major: Vec2,
+    /// The semi-minor axis as a displacement from the centre, square to `major`.
+    pub minor: Vec2,
+    /// The eccentric angle of the start point.
+    pub start: Angle,
+    /// How far it runs, in eccentric angle.
+    pub sweep: Sweep,
+}
+
+impl EllipseArc2 {
+    /// The eccentric angle of `p`: the `t` of the point `centre + cos t major + sin t minor` on the ray from the centre
+    /// to `p`, in (-pi, pi]. A point off the ellipse is taken along that ray, not to its nearest point, so a click
+    /// beside an ellipse names the angle the person aimed at. THE door for this angle: a stored span and an arc being
+    /// drawn are read by it alike. Both semi-axes must have a size; a zero one gives an angle of no meaning.
+    #[must_use]
+    pub fn eccentric_of(&self, p: Point2) -> Angle {
+        let d = p - self.centre;
+        let across = d.dot(self.minor) / self.minor.dot(self.minor);
+        let along = d.dot(self.major) / self.major.dot(self.major);
+        Angle::radians(across.atan2(along))
+    }
+}
+
+/// THE plane curve of the program.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Curve {
+    /// A straight piece.
+    Line(Segment2),
+    /// A circle or a circular arc.
+    Round(Arc2),
+    /// An ellipse or an elliptic arc.
+    Oval(EllipseArc2),
+    /// A clamped cubic B-spline.
+    Spline(BSpline),
+}
+
+/// The two ends of an open curve.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Ends2 {
+    /// The start point.
+    pub start: Point2,
+    /// The end point.
+    pub end: Point2,
+}
+
+/// A run of a curve's parameter, `from` to `to` (for a closed curve `to < from` wraps through the seam).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Span {
+    /// Where the piece starts.
+    pub from: f64,
+    /// Where the piece ends.
+    pub to: f64,
+}
+
+/// What every module of this crate may ask of a curve. Implemented in this file only.
+impl Curve {
+    /// The point at parameter `t`.
+    #[must_use]
+    pub fn at(&self, t: f64) -> Point2 {
+        shapes_impl::at(self, t)
+    }
+
+    /// The unit tangent at `t`, in the running direction; `None` where the curve has a cusp or zero speed.
+    #[must_use]
+    pub fn tangent(&self, t: f64) -> Option<Unit2> {
+        shapes_impl::tangent(self, t)
+    }
+
+    /// The ends, or `None` for a whole circle or ellipse or a closed spline.
+    #[must_use]
+    pub fn ends(&self) -> Option<Ends2> {
+        shapes_impl::ends(self)
+    }
+
+    /// The parameter range: [0, 1] for line, arc, ellipse; the knot range for a spline.
+    #[must_use]
+    pub fn range(&self) -> Span {
+        shapes_impl::range(self)
+    }
+
+    /// The length.
+    #[must_use]
+    pub fn length(&self) -> f64 {
+        shapes_impl::length(self)
+    }
+
+    /// The points of the curve laid with sag at most `sag` (see `qymcad_math::tol::sag_for_radius`), first and last
+    /// point exactly at the ends.
+    #[must_use]
+    pub fn polyline(&self, sag: Length) -> Vec<Point2> {
+        shapes_impl::polyline(self, sag)
+    }
+
+    /// The same curve run the other way. A whole circle or ellipse stays as it is.
+    #[must_use]
+    pub fn reversed(&self) -> Curve {
+        shapes_impl::reversed(self)
+    }
+
+    /// The piece between two parameters; on a closed curve a span with `to < from` runs through the seam.
+    #[must_use]
+    pub fn piece(&self, span: Span) -> Curve {
+        shapes_impl::piece(self, span)
+    }
+
+    /// True when every number of the curve is finite and its sizes are above zero.
+    #[must_use]
+    pub fn is_finite(&self) -> bool {
+        shapes_impl::is_finite(self)
+    }
+
+    /// True when the curve has no ends (whole circle, whole ellipse, closed spline).
+    #[must_use]
+    pub fn is_closed(&self) -> bool {
+        self.ends().is_none()
+    }
+}
+
+/// The bodies of the methods above, kept in a private module so this file reads as the types and their signatures.
+mod shapes_impl;

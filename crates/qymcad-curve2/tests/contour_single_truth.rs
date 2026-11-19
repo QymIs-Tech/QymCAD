@@ -1,0 +1,96 @@
+//! A contour has one truth: its exact edges. Canonical, a closed contour runs counter-clockwise whatever it came in as,
+//! its area kept; its points are laid from its edges, a circle of two half arcs laid inside the exact area within half
+//! a percent and starting at the start of the first edge; canonical twice is canonical once; an outer loop and a hole
+//! made canonical whatever their windings leave a material of 8 400 mm^2 for 100 x 100 less 40 x 40.
+//!
+//! A contour of the released program kept its points beside its edges and the probe
+//! `polyline_is_rebuilt_from_exact_edges` broke them on purpose; a `Contour` here keeps no points (`Contour::points`
+//! lays them), so that case has no input to give and is held by the type.
+
+use core::f64::consts::PI;
+
+use qymcad_curve2::{Arc2, Contour, Curve, Segment2, Sweep, TaggedEdge, Winding};
+use qymcad_math::{Angle, Length, Point2};
+
+#[macro_use]
+#[expect(dead_code, reason = "each probe of the curves takes what it needs of the shared kit")]
+#[path = "common/kit.rs"]
+mod kit;
+
+/// The way a rectangle is given.
+#[derive(Clone, Copy, Debug)]
+enum Way {
+    CounterClockwise,
+    Clockwise,
+}
+
+/// The rectangle `w` by `h` from the origin, its sides run the way asked.
+struct Rect {
+    w: f64,
+    h: f64,
+    way: Way,
+}
+
+fn rect(r: &Rect) -> Contour<u32> {
+    let ccw = [p!(0.0, 0.0), p!(r.w, 0.0), p!(r.w, r.h), p!(0.0, r.h)];
+    let corners = match r.way {
+        Way::CounterClockwise => ccw,
+        Way::Clockwise => [ccw[3], ccw[2], ccw[1], ccw[0]],
+    };
+    let side = |k: usize| Curve::Line(Segment2 { from: corners[k], to: corners[(k + 1) % 4] });
+    let edges = (0..4_u32).zip(0..4_usize).map(|(tag, k)| TaggedEdge { curve: side(k), tag }).collect();
+    Contour::new(edges).expect("a rectangle")
+}
+
+/// The circle of radius 10 about the origin as two half arcs, from (10, 0) round to (-10, 0) and back.
+fn two_halves() -> Contour<u32> {
+    let half = |start: Angle| {
+        Curve::Round(Arc2 { centre: Point2::ORIGIN, radius: 10.0, start, sweep: Sweep::Part(Angle::HALF_TURN) })
+    };
+    let edges =
+        vec![TaggedEdge { curve: half(Angle::ZERO), tag: 0 }, TaggedEdge { curve: half(Angle::HALF_TURN), tag: 1 }];
+    Contour::new(edges).expect("two halves of a circle")
+}
+
+#[test]
+fn closed_contour_is_counter_clockwise_after_canonical() {
+    for way in [Way::CounterClockwise, Way::Clockwise] {
+        let c = rect(&Rect { w: 30.0, h: 20.0, way }).canonical(Winding::CounterClockwise);
+        assert!((c.signed_area() - 600.0).abs() < 1e-6, "input {way:?}: {}", c.signed_area());
+    }
+}
+
+#[test]
+fn points_follow_edges_on_arcs_too() {
+    let c = two_halves().canonical(Winding::CounterClockwise);
+    let laid = c.points(Length::mm(0.005));
+    let exact = PI * 100.0;
+    let area = qymcad_math::ring_area(&laid);
+    assert!(area > 0.0 && area <= exact, "counter-clockwise and no larger than the exact area: {area} against {exact}");
+    assert!((exact - area) / exact < 0.005, "the laid points follow the arcs: {area} against {exact}");
+    assert!(laid.len() > 20, "the arcs are laid in {} points", laid.len());
+    assert!(laid[0].distance(p!(10.0, 0.0)) < 1e-9, "the points start at the start of the first edge: {:?}", laid[0]);
+    assert!((c.signed_area() - exact).abs() < 1e-9, "the edges measure the exact area: {}", c.signed_area());
+}
+
+#[test]
+fn canonical_is_idempotent() {
+    for c in [rect(&Rect { w: 7.0, h: 3.0, way: Way::Clockwise }), two_halves()] {
+        let once = c.canonical(Winding::CounterClockwise);
+        let twice = once.canonical(Winding::CounterClockwise);
+        assert_eq!(once, twice, "a second canonical call moved the contour");
+    }
+}
+
+#[test]
+fn face_of_canonical_contours_subtracts_the_hole() {
+    for outer_way in [Way::CounterClockwise, Way::Clockwise] {
+        for hole_way in [Way::CounterClockwise, Way::Clockwise] {
+            let outer = rect(&Rect { w: 100.0, h: 100.0, way: outer_way }).canonical(Winding::CounterClockwise);
+            let hole = rect(&Rect { w: 40.0, h: 40.0, way: hole_way }).canonical(Winding::CounterClockwise);
+            assert!(outer.signed_area() > 0.0 && hole.signed_area() > 0.0, "both loops brought counter-clockwise");
+            let material = outer.signed_area() - hole.signed_area();
+            assert!((material - 8400.0).abs() < 1e-6, "{outer_way:?} / {hole_way:?}: material {material}, not 8400");
+        }
+    }
+}

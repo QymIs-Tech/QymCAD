@@ -1,0 +1,25 @@
+[package]
+name = "qymcad-curve2"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE PLANE GEOMETRY OF SKETCHES AND PROFILES. Exact curves (segment, circular arc, elliptic arc, cubic B-spline),
+# where they cross, their offsets and corners, contours built from them, the regions a sketch encloses, 2D booleans,
+# the weld of curve ends, and the profile wire handed to the kernel. It knows no document: a contour edge carries a
+# generic tag the caller chooses (a sketch entity id, a piece key).
+[dependencies]
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-value.workspace = true
+serde.workspace = true
+rustc-hash.workspace = true
+cavalier_contours.workspace = true
+ttf-parser.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc ecc31b4b9c292b7c5e8bea5004d1dee74e6b7c4a0f7349b57714fc72d2ae0414 # shrinks to a = Round(Arc2 { centre: Point2 { x: 0.0, y: 188.60824594066776 }, radius: 194.90744060510428, start: Angle { radians: 0.0 }, sweep: Part(Angle { radians: -1.6462675138580045 }) }), b = Oval(EllipseArc2 { centre: Point2 { x: 0.0, y: 0.0 }, major: Vec2 { x: -14.71099142482832, y: -4.344205566398916 }, minor: Vec2 { x: 1.3305481208091614, y: -4.505698843291711 }, start: Angle { radians: 0.0 }, sweep: Whole })
+cc 93b3e2a9628e292a2173132188e5b6254bfeff2180c4af5706726f774e7dfb0c # shrinks to a = Line(Segment2 { from: Point2 { x: -0.00047457798615743117, y: 0.0 }, to: Point2 { x: 0.0005271895248640196, y: 0.009949696570944357 } }), b = Line(Segment2 { from: Point2 { x: 0.0, y: 0.0 }, to: Point2 { x: 0.01, y: 0.0 } })
+cc 01e550099c12e86fe9bef7b3ff30d108934e65afd75801e6b98ea35d8ee1b66c # shrinks to a = Line(Segment2 { from: Point2 { x: -0.17182547394098238, y: 0.0 }, to: Point2 { x: 0.4243039946660224, y: 0.003017835920899067 } }), b = Line(Segment2 { from: Point2 { x: 0.0, y: 0.0 }, to: Point2 { x: 0.01, y: 0.0 } })
