@@ -1,0 +1,2 @@
+# Keys named in code before their English words exist, one `key # crate` per line. The list only shrinks: a key
+# whose words are written is removed in the same change, and a new missing key is never added here.

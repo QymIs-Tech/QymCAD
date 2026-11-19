@@ -1,0 +1,24 @@
+[package]
+name = "qymcad-rules"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+# THE SOURCE RULES OF THE WORKSPACE. Every `.rs` file under `crates/` is parsed with `syn` and every manifest is read;
+# each rule is one test in `tests/` over the whole tree, and a red rule lists every breach with its file and line. It
+# checks what the compiler's lints cannot: named data, no panics in product code, one thread budget, the layer table,
+# the length of a file, no test hooks in product code, the catalogue keys, and the place of `unsafe`. Dev only: no
+# crate depends on it.
+[dependencies]
+syn.workspace = true
+fluent-syntax.workspace = true
+# `span-locations` gives a parsed token its line, so a breach is reported as `file:line`; the version is the one the
+# lock file already holds for `syn`.
+proc-macro2 = { version = "1", features = ["span-locations"] }
+# The text of a type, to compare two neighbouring parameters and to name the type in a breach.
+quote = "1"
+
+[lints]
+workspace = true
