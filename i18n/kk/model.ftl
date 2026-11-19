@@ -99,6 +99,12 @@ op-sketch-projection-remove = Проекцияны алып тастау
 op-sketch-projections-lay = Проекцияланған қырларды салу
 op-sketch-figure-size = Фигура өлшемін өзгерту
 op-sketch-accept-found = «{ $name }» эскизі үшін табылған жазықтықты қабылдау
+op-sketch-reference-point = Тірек нүктесін қою
+op-sketch-switch-dimension = Өлшемді ауыстыру
+op-sketch-move-note = Ескертпені жылжыту
+op-sketch-node-tangent = Сплайн түйініндегі жанаманы өзгерту
+op-sketch-stitch = Жақын нүктелерді тігу
+op-sketch-move-to-component = «{ $name }» эскизін басқа компонентке көшіру
 
 # Assembly
 op-new-part = Жаңа бөлшек
@@ -141,6 +147,14 @@ op-clear-value = Мәнді тазарту
 op-set-meta = Жоба қасиеттерін өзгерту
 op-set-units = Бірліктер: { $units }
 op-date-created = Құжатқа күн қою
+op-free-contour-offset = Контурды ығыстыру
+op-free-contour-mirror = Контурды айналы бейнелеу
+op-free-contour-row = Контурды қатарға қою
+op-free-contour-combine = Екі контурды біріктіру
+op-free-contour-move = Контурды жылжыту
+op-free-contour-turn = Контурды бұру
+op-free-contour-scale = Контурды масштабтау
+op-free-contour-delete = Контурларды жою
 units-millimetre = Миллиметр
 units-inch = Дюйм
 
@@ -227,6 +241,16 @@ sketch-constraint-measures = Бұл байланыс емес, өлшем. Он�
 sketch-dimension-edge-no-curve = Қыр эскиз жазықтығында жалғыз қисық бермейді, сондықтан өлшейтін ештеңе жоқ. Жазықтықта жатқан не оған бір қисық болып проекцияланатын қырды таңдаңыз.
 sketch-dimension-measures-nothing = Бұл байланыс ештеңені өлшемейді, сондықтан өлшем бола алмайды.
 sketch-not-a-dimension = Бұл байланыс өлшем емес.
+sketch-reference-no-place = Қисықта мұндай орын жоқ. Кесіндінің не доғаның ортасын немесе қисық жететін ширекті көрсетіңіз.
+sketch-reference-held = Онда нүкте бар. Сол нүктені пайдаланыңыз.
+sketch-dimension-no-switch = Бұл өлшемді бұлай ауыстыруға болмайды.
+sketch-not-a-spline-node = Бұл нүкте сплайн түйіні емес.
+sketch-move-same-component = Эскиз осы компонентте тұр.
+sketch-move-on-face = Дененің бетіндегі эскиз сол дененің компонентінде қалады.
+free-contour-gone = Контур енді құжатта жоқ.
+free-contour-broken = Контур қисықтары тұйықталмайды. Контурды жойып, қайта сызыңыз.
+free-contour-not-closed = Контур тұйық емес. Тұйық контурды таңдаңыз.
+free-contour-combine-itself = Екі түрлі контурды таңдаңыз.
 sketch-constraint-same-point = Байланыс нүктені өзіне байлай алмайды. Екі түрлі нүктені таңдаңыз.
 sketch-text-empty = Мәтін бос. Кемінде бір әріп теріңіз.
 sketch-note-empty = Ескертпе бос. Кемінде бір әріп теріңіз.
@@ -340,6 +364,7 @@ paste-sketch-not-made = Кірістіру үшін эскиз жасау мүм
 clip-nothing-picked = Көшіру үшін ештеңе таңдалмаған.
 batch-empty = Орындайтын қадам жоқ.
 batch-made-step-not-before = Қадам кейінгі қадам жасайтын мәнді оқиды.
+batch-made-record-missing = Қадам алдыңғы қадамдар жасамаған нүктені не қисықты атайды.
 
 ## qymcad-rebuild - what a reference names, in a message about the reference
 

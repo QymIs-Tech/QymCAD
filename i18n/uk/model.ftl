@@ -99,6 +99,12 @@ op-sketch-projection-remove = Прибрати проєкцію
 op-sketch-projections-lay = Покласти спроєктовані ребра
 op-sketch-figure-size = Змінити розмір фігури
 op-sketch-accept-found = Прийняти площину, знайдену для ескізу «{ $name }»
+op-sketch-reference-point = Розмістити опорну точку
+op-sketch-switch-dimension = Перемкнути розмір
+op-sketch-move-note = Перемістити нотатку
+op-sketch-node-tangent = Змінити дотичну у вузлі сплайна
+op-sketch-stitch = Зшити близькі точки
+op-sketch-move-to-component = Перенести ескіз «{ $name }» до іншого компонента
 
 # Збірка
 op-new-part = Нова деталь
@@ -141,6 +147,14 @@ op-clear-value = Очистити значення
 op-set-meta = Змінити властивості проєкту
 op-set-units = Одиниці: { $units }
 op-date-created = Датувати документ
+op-free-contour-offset = Змістити контур
+op-free-contour-mirror = Віддзеркалити контур
+op-free-contour-row = Розставити контур у ряд
+op-free-contour-combine = Об'єднати два контури
+op-free-contour-move = Перемістити контур
+op-free-contour-turn = Повернути контур
+op-free-contour-scale = Масштабувати контур
+op-free-contour-delete = Видалити контури
 units-millimetre = Міліметри
 units-inch = Дюйми
 
@@ -228,6 +242,16 @@ sketch-constraint-measures = Це розмір, а не зв'язок. Дода�
 sketch-dimension-edge-no-curve = Ребро не дає єдиної кривої в площині ескізу, тож задавати розмір нема чому. Виберіть ребро, що лежить у площині або проєктується на неї однією кривою.
 sketch-dimension-measures-nothing = Цей зв'язок нічого не вимірює, тож розміром він бути не може.
 sketch-not-a-dimension = Цей зв'язок не є розміром.
+sketch-reference-no-place = Крива не має такого місця. Вкажіть середину відрізка чи дуги або чверть, до якої доходить крива.
+sketch-reference-held = Там уже стоїть точка. Скористайтеся цією точкою.
+sketch-dimension-no-switch = Цей розмір так перемкнути не можна.
+sketch-not-a-spline-node = Ця точка не є вузлом сплайна.
+sketch-move-same-component = Ескіз уже в цьому компоненті.
+sketch-move-on-face = Ескіз на грані тіла лишається в компоненті цього тіла.
+free-contour-gone = Контуру вже немає в документі.
+free-contour-broken = Криві контуру не з'єднуються. Видаліть контур і накресліть його знову.
+free-contour-not-closed = Контур розімкнений. Виберіть замкнений контур.
+free-contour-combine-itself = Виберіть два різні контури.
 sketch-constraint-same-point = Зв'язок не може прив'язати точку до неї самої. Виберіть дві різні точки.
 sketch-text-empty = Текст порожній. Введіть хоча б одну літеру.
 sketch-note-empty = Нотатка порожня. Введіть хоча б одну літеру.
@@ -341,6 +365,7 @@ paste-sketch-not-made = Ескіз для вставлення не вдалос
 clip-nothing-picked = Для копіювання нічого не вибрано.
 batch-empty = Немає жодного кроку для виконання.
 batch-made-step-not-before = Крок читає значення, створене пізнішим кроком.
+batch-made-record-missing = Крок називає точку чи криву, яку не створив жоден попередній крок.
 
 ## qymcad-rebuild — що називає посилання в повідомленні про нього
 
