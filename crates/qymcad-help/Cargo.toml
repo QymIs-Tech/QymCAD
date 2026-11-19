@@ -1,0 +1,21 @@
+[package]
+name = "qymcad-help"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE HELP. The articles of the repository's `docs/help/<language>/**.md` and their pictures, baked into the binary;
+# the contents of the sections the workbenches register, an article with its English fallback, the search over titles
+# and text, the address of the same article on the site, and the parser of the Markdown subset the articles are
+# written in. It draws nothing and knows no workbench by name: the window that shows an article lives in the UI.
+[dependencies]
+qymcad-phrase.workspace = true
+include_dir.workspace = true
+
+# the pictures of the help decoded by the raster's reader of PNG, to read what they show
+[dev-dependencies]
+qymcad-raster.workspace = true
+
+[lints]
+workspace = true
