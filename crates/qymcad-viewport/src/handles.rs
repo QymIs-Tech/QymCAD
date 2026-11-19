@@ -1,0 +1,297 @@
+//! The handles of the tool in hand, laid out once on the screen and both drawn and hit from that one layout. The one
+//! job owned here: where an arrow or a ring of a tool stands on the screen, and how far a drag of it moves the field it
+//! drives, in the field's own quantity.
+//!
+//! An arrow is 60 points long where its direction lies across the sight and shorter as it turns towards the eye, a
+//! ring 42 points round its axis, so a handle stays the size of the hand however the view is zoomed; the ring stands
+//! inside the arrows, so the ball at an arrow's tip stands clear of the rings while the arrow lies across the sight;
+//! where a ring and an arrow both reach the pointer the pick takes the arrow. Only the handles of the fields the box
+//! shows are laid: a handle of a field the tool hides would drive a value the person cannot see.
+//!
+//! Each handle is drawn by its look, in the colours and widths a person knows them by: a handle of a command in
+//! the colour of a handle on a face, ring 1.6 points, arrow 2.5, ball 5, and the one dragged in the colour of the
+//! hover, ring 2.8, arrow 3.5, ball 6; an arrow or a ring of the move gizmo in the colour of its axis, ring 1.3,
+//! arrow 2.5, ball 5, the one dragged ring 2.8, arrow 4, ball 7.5; a freedom of a joint its ring in the colour of what
+//! is active, 1.8 points, 3.2 dragged, its arrow in the colour of a preview, 2.5 and ball 5, 4 and 7.5 dragged.
+
+use qymcad_doc::Axis3;
+use qymcad_math::{Point3, Unit3};
+use qymcad_pick::{
+    ElementId, ElementRole, HitLayout, HitShape, LayoutElement, LayoutId, Reach, ScreenSegment, Showing,
+};
+use qymcad_raster::{Anchor, DrawLayout, GlyphPiece, GlyphShape, Overlay, OverlayRole, Stroke};
+use qymcad_select::Modifiers;
+use qymcad_tool::{HandleKey, HandleKind, HandleLook, HandleMove, ToolView};
+use qymcad_view::{Camera, ScreenPoint, ScreenVec};
+
+use crate::ScreenMove;
+
+/// The number of the layout of the tool's handles, among the layouts drawn over the view. The other layouts of the
+/// 3D view (the badges of joints, the rings of a gizmo) are numbered by their makers from 2 up.
+pub const TOOL_HANDLES: LayoutId = LayoutId { number: 1 };
+
+/// The length of an arrow across the sight, points.
+const ARROW_LENGTH: f64 = 60.0;
+/// The radius of a ring, points: inside the arrows, so the ball at an arrow's tip stands clear of every ring.
+const RING_RADIUS: f64 = 42.0;
+/// The chords a ring is laid as: 48 keep a ring of 42 points within a third of a point of the circle.
+const RING_CHORDS: u32 = 48;
+/// How a handle of a command is drawn, at rest and dragged.
+const COMMAND: Widths =
+    Widths { rest: Weight { ring: 1.6, arrow: 2.5, ball: 5.0 }, hot: Weight { ring: 2.8, arrow: 3.5, ball: 6.0 } };
+/// How an arrow or a ring of the move gizmo is drawn, at rest and dragged.
+const GIZMO: Widths =
+    Widths { rest: Weight { ring: 1.3, arrow: 2.5, ball: 5.0 }, hot: Weight { ring: 2.8, arrow: 4.0, ball: 7.5 } };
+/// How a freedom of a joint is drawn, at rest and dragged.
+const FREEDOM: Widths =
+    Widths { rest: Weight { ring: 1.8, arrow: 2.5, ball: 5.0 }, hot: Weight { ring: 3.2, arrow: 4.0, ball: 7.5 } };
+/// An arrow whose millimetre takes less than this share of the view's millimetre points at the eye: dragged across
+/// the screen it would move its value by thousands for a point of travel, so it is not laid.
+const END_ON_SHARE: f64 = 0.05;
+/// A length on the screen under this many points is none: a degenerate camera.
+const NO_LENGTH: f64 = 1e-9;
+
+/// One handle as laid on the screen.
+#[derive(Clone, Debug, PartialEq)]
+struct Laid {
+    handle: HandleKey,
+    shape: Shape,
+    look: HandleLook,
+    held: Held,
+}
+
+/// Whether the pointer holds a handle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Held {
+    /// At rest.
+    Rest,
+    /// Dragged.
+    Dragged,
+}
+
+/// The widths of a handle's lines and of its tip's ball, points.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Weight {
+    ring: f64,
+    arrow: f64,
+    ball: f64,
+}
+
+/// How a kind of handle is drawn at rest and dragged.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Widths {
+    rest: Weight,
+    hot: Weight,
+}
+
+/// The colour and the widths a handle is drawn in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Paint {
+    role: OverlayRole,
+    weight: Weight,
+}
+
+impl Laid {
+    /// The colour and the widths of the handle, by its look, its kind and whether it is dragged.
+    fn paint(&self) -> Paint {
+        let ring = matches!(self.shape, Shape::Ring { .. });
+        let (widths, role) = match self.look {
+            HandleLook::Command if self.held == Held::Dragged => (COMMAND, OverlayRole::Highlight),
+            HandleLook::Command => (COMMAND, OverlayRole::HandleFace),
+            HandleLook::Axis(Axis3::X) => (GIZMO, OverlayRole::AxisX),
+            HandleLook::Axis(Axis3::Y) => (GIZMO, OverlayRole::AxisY),
+            HandleLook::Axis(Axis3::Z) => (GIZMO, OverlayRole::AxisZ),
+            HandleLook::Freedom if ring => (FREEDOM, OverlayRole::Active),
+            HandleLook::Freedom => (FREEDOM, OverlayRole::Preview),
+        };
+        let weight = match self.held {
+            Held::Rest => widths.rest,
+            Held::Dragged => widths.hot,
+        };
+        Paint { role, weight }
+    }
+}
+
+/// How a handle is laid.
+#[derive(Clone, Debug, PartialEq)]
+enum Shape {
+    /// An arrow from `from` to `tip`; `per_mm` is the screen movement of a millimetre along it.
+    Arrow { from: ScreenPoint, tip: ScreenPoint, per_mm: ScreenVec },
+    /// A ring round `centre` laid through `rim`; `turn` is the sign of a turn about the axis seen on the screen.
+    Ring { centre: ScreenPoint, rim: Vec<ScreenPoint>, turn: Turn },
+}
+
+/// Which way a turn about a ring's axis goes on the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Turn {
+    /// The axis points at the eye: counter-clockwise about it is counter-clockwise as seen.
+    TowardsEye,
+    /// The axis points away.
+    AwayFromEye,
+}
+
+/// THE HANDLES OF THE TOOL IN HAND, laid on the screen by the camera of the frame: the value the pick hits
+/// ([`HitLayout`]) and the painters draw ([`DrawLayout`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ToolHandles {
+    laid: Vec<Laid>,
+    elements: Vec<LayoutElement>,
+}
+
+impl ToolHandles {
+    /// The handles of `view` as `camera` lays them: one element per handle the tool derived whose field the box shows,
+    /// in the tool's order, the element's number its place among those laid. An arrow pointing at the eye is not laid.
+    #[must_use]
+    pub fn lay(view: &ToolView<'_>, camera: &Camera) -> ToolHandles {
+        let shown = view.shown_fields();
+        let mut laid = Vec::new();
+        for place in &view.derived.handles {
+            let Some(spec) = view.spec.handle(&place.handle) else { continue };
+            if !shown.iter().any(|field| spec.drives.moves(&field.key) && !view.derived.inactive.contains(&field.key)) {
+                continue;
+            }
+            let shape = match spec.kind {
+                HandleKind::Arrow => arrow(camera, place.at, place.dir),
+                HandleKind::Ring => Some(ring(camera, place.at, place.dir)),
+            };
+            if let Some(shape) = shape {
+                let held = if view.dragged == Some(&place.handle) { Held::Dragged } else { Held::Rest };
+                laid.push(Laid { handle: place.handle.clone(), shape, look: spec.look, held });
+            }
+        }
+        let elements = laid
+            .iter()
+            .enumerate()
+            .map(|(number, one)| LayoutElement {
+                id: ElementId { number: qymcad_value::count32(number) },
+                shape: match &one.shape {
+                    Shape::Arrow { from, tip, .. } => HitShape::Segment(ScreenSegment { from: *from, to: *tip }),
+                    Shape::Ring { rim, .. } => HitShape::Polyline(rim.clone()),
+                },
+                reach: Reach::Handle,
+                shown: Showing::Shown,
+                role: ElementRole::Handle(match &one.shape {
+                    Shape::Arrow { .. } => HandleKind::Arrow,
+                    Shape::Ring { .. } => HandleKind::Ring,
+                }),
+            })
+            .collect();
+        ToolHandles { laid, elements }
+    }
+
+    /// The handle of the element `element`.
+    #[must_use]
+    pub fn handle(&self, element: ElementId) -> Option<&HandleKey> {
+        self.laid_at(element).map(|one| &one.handle)
+    }
+
+    /// How far a drag of `element` by `moved` drives its field: millimetres along an arrow, the screen movement read
+    /// along the arrow's own direction on the screen; degrees about a ring's axis by the right hand, positive
+    /// counter-clockwise looking from the axis' tip (seen on the screen: counter-clockwise when the axis points at
+    /// the eye, clockwise when it points away). `None` for no handle of this layout.
+    #[must_use]
+    pub fn moved(&self, element: ElementId, moved: ScreenMove, held: Modifiers) -> Option<HandleMove> {
+        let one = self.laid_at(element)?;
+        let by = match &one.shape {
+            Shape::Arrow { per_mm, .. } => {
+                let length = per_mm.x * per_mm.x + per_mm.y * per_mm.y;
+                if length <= NO_LENGTH {
+                    return None;
+                }
+                let d = moved.to.since(moved.from);
+                (d.x * per_mm.x + d.y * per_mm.y) / length
+            }
+            Shape::Ring { centre, turn, .. } => {
+                let a = moved.from.since(*centre);
+                let b = moved.to.since(*centre);
+                // Seen on the screen, whose y runs down, a positive cross product is a clockwise turn.
+                let seen = (a.x * b.y - a.y * b.x).atan2(a.x * b.x + a.y * b.y).to_degrees();
+                match turn {
+                    Turn::TowardsEye => -seen,
+                    Turn::AwayFromEye => seen,
+                }
+            }
+        };
+        Some(HandleMove { handle: one.handle.clone(), by, held })
+    }
+
+    fn laid_at(&self, element: ElementId) -> Option<&Laid> {
+        usize::try_from(element.number).ok().and_then(|at| self.laid.get(at))
+    }
+}
+
+/// The points of the screen a millimetre across the sight at `at` spans: the camera's scale at the depth of `at`.
+fn points_per_mm(camera: &Camera, at: Point3) -> f64 {
+    let right = camera.basis().right.get();
+    camera.project(at + right).screen.distance(camera.project(at).screen).max(NO_LENGTH)
+}
+
+/// An arrow at `at` along `dir`: as long as 60 points of the sight across, foreshortened as `dir` turns to the eye;
+/// `None` when it points at the eye.
+fn arrow(camera: &Camera, at: Point3, dir: Unit3) -> Option<Shape> {
+    let from = camera.project(at).screen;
+    let per_mm = camera.project(at + dir.get()).screen.since(from);
+    let across = points_per_mm(camera, at);
+    if per_mm.length() < END_ON_SHARE * across {
+        return None;
+    }
+    let reach = ARROW_LENGTH / across;
+    let tip = from.moved(ScreenVec { x: per_mm.x * reach, y: per_mm.y * reach });
+    Some(Shape::Arrow { from, tip, per_mm })
+}
+
+/// A ring at `at` about `dir`.
+fn ring(camera: &Camera, at: Point3, dir: Unit3) -> Shape {
+    let radius = RING_RADIUS / points_per_mm(camera, at);
+    let u = dir.any_perpendicular().get();
+    let v = dir.get().cross(u);
+    let step = std::f64::consts::TAU / f64::from(RING_CHORDS);
+    let rim = (0..=RING_CHORDS)
+        .map(|k| {
+            let angle = step * f64::from(k);
+            camera.project(at + u * (radius * angle.cos()) + v * (radius * angle.sin())).screen
+        })
+        .collect();
+    let towards_eye = dir.get().dot(camera.basis().forward.get()) < 0.0;
+    let turn = if towards_eye { Turn::TowardsEye } else { Turn::AwayFromEye };
+    Shape::Ring { centre: camera.project(at).screen, rim, turn }
+}
+
+impl HitLayout for ToolHandles {
+    fn id(&self) -> LayoutId {
+        TOOL_HANDLES
+    }
+
+    fn elements(&self) -> &[LayoutElement] {
+        &self.elements
+    }
+}
+
+impl DrawLayout for ToolHandles {
+    /// The rings first and the arrows over them, as on a body's gizmo: an arrow's ball stands inside the rings. Each
+    /// handle is drawn by its look, the one dragged thicker; the one under the pointer is lit by the hover.
+    fn marks(&self) -> Vec<Overlay> {
+        let on_top = |width: f64| Stroke { depth: qymcad_raster::OverDepth::OnTop, ..Stroke::solid(width) };
+        let mut rings = Vec::new();
+        let mut marks = Vec::new();
+        for one in &self.laid {
+            let Paint { role, weight } = one.paint();
+            match &one.shape {
+                Shape::Arrow { from, tip, .. } => {
+                    marks.push(Overlay::ScreenLines { points: vec![*from, *tip], role, stroke: on_top(weight.arrow) });
+                    let ball =
+                        GlyphShape { pieces: vec![GlyphPiece::Disc { centre: ScreenVec::ZERO, radius: weight.ball }] };
+                    marks.push(Overlay::Glyph { at: Anchor::Screen(*tip), glyph: std::sync::Arc::new(ball), role });
+                }
+                Shape::Ring { rim, .. } => {
+                    rings.push(Overlay::ScreenLines { points: rim.clone(), role, stroke: on_top(weight.ring) });
+                }
+            }
+        }
+        rings.extend(marks);
+        rings
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,43 @@
+[package]
+name = "qymcad-viewport"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE 3D AREA OF THE WINDOW. The one place a pointer and its keys over the view become typed events: a change of the
+# camera by the mouse layout the settings name, the hover, a click, a drag, a box; what is under the pointer through
+# the one picker with the tool's wish. The frame of the view is drawn through the renderer contract (the processor's
+# raster or the graphics card) with the overlays laid by the one producer: datums, base planes, sketches, the tool's
+# inputs, preview and handles, and what lights. Nothing here changes the document, the selection or the tool in hand.
+[dependencies]
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-value.workspace = true
+qymcad-curve2.workspace = true
+qymcad-mesh.workspace = true
+qymcad-doc.workspace = true
+qymcad-ops.workspace = true
+qymcad-settings.workspace = true
+qymcad-scheme.workspace = true
+qymcad-words.workspace = true
+qymcad-fonts.workspace = true
+qymcad-view.workspace = true
+qymcad-scene.workspace = true
+qymcad-pick.workspace = true
+qymcad-select.workspace = true
+qymcad-raster.workspace = true
+qymcad-tool.workspace = true
+qymcad-ui.workspace = true
+egui.workspace = true
+egui-phosphor.workspace = true
+
+[dev-dependencies]
+qymcad-kernel-port.workspace = true
+qymcad-rebuild.workspace = true
+qymcad-threads.workspace = true
+qymcad-jobs.workspace = true
+qymcad-help.workspace = true
+
+[lints]
+workspace = true
