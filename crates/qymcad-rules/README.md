@@ -23,7 +23,7 @@ the workspace; no source names a document of work; no Russian in a literal of wo
 why in fewer than four words; the words of every workbench of the layer table are listed; some build script stamps
 the release tag. Its tests run each rule over the tree, plant one
 breach of each rule in a scratch tree to prove the rule sees it, and check that every key of the English catalogue is
-named by product code or by another message.
+named by product code or by another message. The direct dependencies are held to the snapshot of their releases (`tools/deps.toml`, written by `tools/check_deps.py --refresh`): every one there with a note of what it does, the releases behind at their mark, one package at one version.
 
 ## Doors
 - `SourceTree::load`, `SourceTree::files`, `SourceTree::manifests`, `SourceTree::parse_faults`, `SourceTree::root`, `LoadError` - read and parse every source file and manifest under a workspace root, and the files that did not parse
