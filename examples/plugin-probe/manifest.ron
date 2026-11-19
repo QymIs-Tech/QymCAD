@@ -1,0 +1,7 @@
+(
+    id: "qymcad.probe",
+    version: "0.1.0",
+    api: "0.1",
+    asks: [Ui, Log],
+    component: "probe.wasm",
+)

@@ -1,0 +1,21 @@
+[package]
+name = "qymcad-plugin-probe"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+# THE PROBE PLUGIN: a plugin written with the guest SDK whose one tool reaches for what WASI could hand a plugin (the
+# folders, the environment, the arguments, sockets, a name lookup), writes to its standard output and error, sleeps
+# and reads the clock in a loop, through Rust's own standard library built for `wasm32-wasip2`. It is shipped to no one:
+# the host's check `qymcad-plugin-host/tests/wasi_probe.rs` builds and loads it and reads what it met. On the build
+# machine's own target it builds without its exports, so the workspace's build and lints cover it.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+qymcad-plugin-sdk.workspace = true
+
+[lints]
+workspace = true
