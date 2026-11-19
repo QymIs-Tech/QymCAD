@@ -1,0 +1,23 @@
+[package]
+name = "qymcad-plugin-box"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+# THE EXAMPLE PLUGIN: one workbench, one tool laying a box through `doc-ops`, written with the guest SDK. Built for
+# `wasm32-wasip2` (`cargo build -p qymcad-plugin-box --target wasm32-wasip2`) its `cdylib` is the component the host
+# loads; its folder holds the manifest, the words and the help it ships with. On the build machine's own target it
+# builds without its exports, so the workspace's build and lints cover it and its checks read its declaration. It
+# lives outside `crates/`: a plugin is not a crate of the program's layers. The host's check
+# `qymcad-plugin-host/tests/sdk_example.rs` builds and loads it.
+[lib]
+# `rlib` beside: the plugin's own checks in `tests/` read its declaration on the build machine's target.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+qymcad-plugin-sdk.workspace = true
+
+[lints]
+workspace = true
