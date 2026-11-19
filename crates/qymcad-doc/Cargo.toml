@@ -1,0 +1,26 @@
+[package]
+name = "qymcad-doc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE DOCUMENT AND THE ONE DOOR THAT CHANGES IT. What the person authored - sketches, the timeline, datums, parts,
+# components, joints, parameters - with private fields; the read view every other crate uses; the values, names and
+# their evaluation; the references between records; the invariant check; the file schema; and the edit transaction
+# with its history, which is the only place a mutable document exists. Nothing derived lives here.
+[dependencies]
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-value.workspace = true
+qymcad-curve2.workspace = true
+qymcad-kernel-port.workspace = true
+serde.workspace = true
+ron.workspace = true
+rustc-hash.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

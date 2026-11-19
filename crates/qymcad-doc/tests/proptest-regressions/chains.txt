@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 4babfc2af71cd4aae07e2a4cb03a15a642ac6fdf5cba2aae7ce4f8bfc0c07174 # shrinks to steps = [AddComponent { parent: Index(0), kind: Part, placement: Placement { rotation: Rotation3 { m: Matrix3 { x: Vec3 { x: -0.9466509204378887, y: -0.3222608180249317, z: 0.0 }, y: Vec3 { x: 0.3222608180249317, y: -0.9466509204378887, z: 0.0 }, z: Vec3 { x: 0.0, y: -0.0, z: 0.9999999999999999 } } }, shift: Vec3 { x: 0.0, y: 0.0, z: 0.0 } } }, SaveOpen]

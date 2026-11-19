@@ -1,0 +1,409 @@
+//! The records of a sketch: the sketch itself, its points, curves, constraints and dimensions, figures, patterns,
+//! texts, notes, projections, offsets and closed contours. Authored data only: what the last solve did not reach,
+//! drag state, laid loops, check memos and id-place tables are derived and live with their owners.
+//!
+//! Every reference is a typed id given at creation; a point is an `Id<SketchPointRec>`, a curve an `Id<EntityRec>`.
+//! Ids are allocated by the document's one allocator, so a point id is unique in the whole document, not only in its
+//! sketch.
+
+use serde::{Deserialize, Serialize};
+
+use qymcad_math::{Frame3, Point2, Point3, Unit3};
+
+use crate::records::BodyRef;
+use crate::records::{PlaneRec, SourceRec, TopoRef};
+use crate::{Id, Name, Store};
+
+mod anchors;
+mod constraint;
+mod contour;
+mod curves;
+mod entity;
+mod items;
+
+pub use anchors::*;
+pub use constraint::*;
+pub use contour::*;
+pub use curves::*;
+pub use entity::*;
+pub use items::*;
+
+/// A sketch: plane geometry placed on a plane of the world, a datum plane or a face of a body.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SketchRec {
+    /// The id.
+    pub id: Id<SketchRec>,
+    /// The name shown in the tree.
+    pub name: Name,
+    /// Where the sketch lies in 3D. The 2D geometry is lifted through the frame of this plane.
+    pub plane: SketchPlane,
+    /// The points of the frame of reference (origin, anchor, axis guides) and the shift of the origin in the plane.
+    pub frame: SketchFrame,
+    /// The embedded original when the sketch was imported from a file.
+    pub source: Option<Id<SourceRec>>,
+    /// The points, shared between curves: moving a point moves every curve standing on it, which is what dimensions
+    /// and constraints act on.
+    pub points: Store<SketchPointRec>,
+    /// The curves, each standing on points of [`SketchRec::points`].
+    pub entities: Store<EntityRec>,
+    /// The constraints and dimensions, solved by the sketch solver.
+    pub constraints: Store<ConstraintRec>,
+    /// The figures kept as one shape: rectangles, regular polygons, slots.
+    pub figures: Store<FigureRec>,
+    /// The editable patterns: a source, the layout values and the copies made from them.
+    pub patterns: Store<PatternRec>,
+    /// The texts whose glyph outlines are geometry (they reach profiles and toolpaths).
+    pub texts: Store<TextRec>,
+    /// The notes: annotations that never reach a profile or a toolpath.
+    pub notes: Store<NoteRec>,
+    /// The projections of body geometry: driven curves that follow their source on every rebuild.
+    pub projections: Store<ProjectionRec>,
+    /// The curves offset from a curve of the sketch and held to it.
+    pub offsets: Store<OffsetRec>,
+    /// The contours the curves enclose, with ids that stay stable across edits so operations can refer to them.
+    pub contours: Store<ContourRec>,
+}
+
+impl SketchRec {
+    /// WHAT THE POINTS OF THE SKETCH MEASURE FOR `item`, a value the geometry holds where its place stands empty (a
+    /// turn left to the geometry reads as a reference): the turn of a polygon from its centre to its first corner, the
+    /// width and the height of an ellipse twice its semi-axes, its turn that of its major axis, in degrees - as the
+    /// released turn of a polygon and axes of an ellipse were measured at every reading (`polygon_value`,
+    /// `ellipse_value`). `None` for a value no point measures (the sides of a polygon, the numbers of a pattern, the
+    /// height of a text) or an item not in the sketch.
+    #[must_use]
+    pub fn measured(&self, item: crate::SketchItem) -> Option<f64> {
+        use crate::SketchItem;
+        let at = |point: Id<SketchPointRec>| self.point_at(point);
+        let heading = |from: Point2, to: Point2| (to - from).heading().to_radians().to_degrees();
+        let ellipse = |entity: Id<EntityRec>| match &self.entities.get(entity)?.kind {
+            EntityKind::Ellipse { frame, .. } => Some(*frame),
+            EntityKind::Line(_) | EntityKind::Arc(_) | EntityKind::Circle { .. } | EntityKind::Spline { .. } => None,
+        };
+        match item {
+            SketchItem::PolygonTurn(figure) => {
+                let figure = self.figures.get(figure)?;
+                let FigureShape::Polygon(polygon) = &figure.shape else { return None };
+                let centre = match &self.entities.get(polygon.circle)?.kind {
+                    EntityKind::Circle { centre, .. } => at(*centre)?,
+                    EntityKind::Line(_)
+                    | EntityKind::Arc(_)
+                    | EntityKind::Ellipse { .. }
+                    | EntityKind::Spline { .. } => {
+                        return None;
+                    }
+                };
+                let first = figure.curves.iter().find_map(|curve| match &self.entities.get(*curve)?.kind {
+                    EntityKind::Line(line) => at(line.start),
+                    EntityKind::Arc(_)
+                    | EntityKind::Circle { .. }
+                    | EntityKind::Ellipse { .. }
+                    | EntityKind::Spline { .. } => None,
+                })?;
+                Some(heading(centre, first))
+            }
+            SketchItem::EllipseWidth(entity) => {
+                let frame = ellipse(entity)?;
+                Some(2.0 * at(frame.centre)?.distance(at(frame.major)?))
+            }
+            SketchItem::EllipseHeight(entity) => {
+                let frame = ellipse(entity)?;
+                Some(2.0 * at(frame.centre)?.distance(at(frame.minor)?))
+            }
+            SketchItem::EllipseTurn(entity) => {
+                let frame = ellipse(entity)?;
+                Some(heading(at(frame.centre)?, at(frame.major)?))
+            }
+            SketchItem::Pattern(_) | SketchItem::TextHeight(_) | SketchItem::PolygonSides(_) => None,
+        }
+    }
+
+    /// THE PATTERN OR THE MIRROR A RECORD OF THE SKETCH IS OR BELONGS TO: the record itself, the one a curve or a point
+    /// is a copy of, or the one whose source it is - the first so found. `None` for a record of none.
+    #[must_use]
+    pub fn pattern_of(&self, item: crate::AnyId) -> Option<&PatternRec> {
+        match item {
+            crate::AnyId::Pattern(pattern) => self.patterns.get(pattern),
+            crate::AnyId::Entity(curve) => {
+                self.patterns.iter().find(|p| p.copies.contains(&curve) || p.source.contains(&curve))
+            }
+            crate::AnyId::SketchPoint(point) => {
+                self.patterns.iter().find(|p| p.point_copies.contains(&point) || p.points.contains(&point))
+            }
+            crate::AnyId::Param(_)
+            | crate::AnyId::Sketch(_)
+            | crate::AnyId::Constraint(_)
+            | crate::AnyId::Figure(_)
+            | crate::AnyId::Text(_)
+            | crate::AnyId::Note(_)
+            | crate::AnyId::Projection(_)
+            | crate::AnyId::Offset(_)
+            | crate::AnyId::Contour(_)
+            | crate::AnyId::Node(_)
+            | crate::AnyId::Plane(_)
+            | crate::AnyId::Point(_)
+            | crate::AnyId::Axis(_)
+            | crate::AnyId::Component(_)
+            | crate::AnyId::Connector(_)
+            | crate::AnyId::Joint(_)
+            | crate::AnyId::Mate(_)
+            | crate::AnyId::Relation(_)
+            | crate::AnyId::CompPattern(_)
+            | crate::AnyId::ExternalRef(_)
+            | crate::AnyId::Source(_)
+            | crate::AnyId::FreeContour(_) => None,
+        }
+    }
+
+    /// THE FIGURE A RECORD OF THE SKETCH IS OR BELONGS TO: the figure itself, the figure one of whose curves it is, or
+    /// the polygon whose construction circle a round dimension sizes (the released double click on that dimension
+    /// opened the box of the polygon, `open_dim_box`). `None` for a record of no figure.
+    #[must_use]
+    pub fn figure_of(&self, item: crate::AnyId) -> Option<&FigureRec> {
+        if let crate::AnyId::Figure(figure) = item {
+            return self.figures.get(figure);
+        }
+        if let crate::AnyId::Entity(curve) = item {
+            return self.figures.iter().find(|figure| figure.curves.contains(&curve));
+        }
+        let crate::AnyId::Constraint(constraint) = item else { return None };
+        let ConstraintKind::Diameter { centre, .. } = self.constraints.get(constraint)?.kind else { return None };
+        self.figures.iter().find(|figure| {
+            let FigureShape::Polygon(frame) = &figure.shape else { return false };
+            self.entities
+                .get(frame.circle)
+                .is_some_and(|circle| matches!(circle.kind, EntityKind::Circle { centre: at, .. } if at == centre))
+        })
+    }
+
+    /// Whether an offset holds the curve `entity` as one of its copies: laid again from the curve offset after every
+    /// change of it, so nothing of it is handled by hand (its handles, the inner nodes of a spline).
+    #[must_use]
+    pub fn held_by_offset(&self, entity: Id<EntityRec>) -> bool {
+        self.offsets.iter().any(|offset| offset.copies.contains(&entity))
+    }
+
+    /// THE POINTS A PERSON NEVER SEES AS POINTS of the sketch: the points of its frame but the origin, the inner
+    /// nodes of the splines an offset holds ([`SketchRec::held_copy_nodes`]) and the points the dimensions stand on by
+    /// themselves ([`SketchRec::dimension_anchors`]). The view neither dots nor numbers them, as the released sheet did
+    /// not (`unseen_points`); the origin is seen, drawn as itself.
+    #[must_use]
+    pub fn unseen_points(&self) -> std::collections::BTreeSet<Id<SketchPointRec>> {
+        let mut unseen = self.held_copy_nodes();
+        unseen.extend(self.dimension_anchors().points);
+        unseen.extend(self.frame.points().filter(|point| *point != self.frame.origin));
+        unseen
+    }
+
+    /// THE INNER NODES OF THE SPLINES AN OFFSET HOLDS: every node of a closed one, every node but its ends of an open
+    /// one, laid again from the curve offset.
+    #[must_use]
+    pub fn held_copy_nodes(&self) -> std::collections::BTreeSet<Id<SketchPointRec>> {
+        let mut inner = std::collections::BTreeSet::new();
+        for entity in self.entities.iter().filter(|entity| self.held_by_offset(entity.id)) {
+            let EntityKind::Spline { nodes, ends } = &entity.kind else { continue };
+            let held = match ends {
+                SplineEnds::Closed => nodes.as_slice(),
+                SplineEnds::Open => nodes.get(1..nodes.len().saturating_sub(1)).unwrap_or_default(),
+            };
+            inner.extend(held.iter().map(|node| node.point));
+        }
+        inner
+    }
+
+    /// The lone points of the sketch: every point no curve stands on ([`EntityKind::points`]), the four points of its
+    /// frame and the points the dimensions stand on by themselves ([`SketchRec::dimension_anchors`]) left out. THE
+    /// door for "the points a hole at a sketch's points drills at": the check of a hole by a sketch refuses a sketch
+    /// with none, and the rebuild drills one hole at each.
+    pub fn lone_points(&self) -> impl Iterator<Item = &SketchPointRec> + '_ {
+        let mut used: std::collections::BTreeSet<Id<SketchPointRec>> =
+            self.entities.iter().flat_map(|e| e.kind.points()).collect();
+        used.extend(self.dimension_anchors().points);
+        self.points.iter().filter(move |p| !used.contains(&p.id) && !self.frame.holds(p.id))
+    }
+
+    /// THE RADIUS OF THE ROUND CURVE `entity` as the sketch stands: the radius of the exact curve the document lays for
+    /// it ([`SketchRec::curve`]) - a circle's own, an arc's the distance from its centre to its start. `None` for a
+    /// curve that is not round, or one the document does not lay (a radius at or under the size of a point). The one
+    /// reading of a radius the labels of dimensions, their measures, a dimension switched and a touching read.
+    #[must_use]
+    pub fn radius_of(&self, entity: &EntityRec) -> Option<qymcad_math::Length> {
+        match &entity.kind {
+            EntityKind::Circle { .. } | EntityKind::Arc(_) => match self.curve(entity)? {
+                qymcad_curve2::Curve::Round(round) => Some(qymcad_math::Length::mm(round.radius)),
+                qymcad_curve2::Curve::Line(_) | qymcad_curve2::Curve::Oval(_) | qymcad_curve2::Curve::Spline(_) => None,
+            },
+            EntityKind::Line(_) | EntityKind::Ellipse { .. } | EntityKind::Spline { .. } => None,
+        }
+    }
+
+    /// The radius ([`SketchRec::radius_of`]) of the first circle or arc whose centre is `centre`.
+    #[must_use]
+    pub fn radius_about(&self, centre: Id<SketchPointRec>) -> Option<qymcad_math::Length> {
+        self.rounds_about(centre).find_map(|e| self.radius_of(e))
+    }
+
+    /// THE CIRCLES AND ARCS ON THE CENTRE `centre`, in the order of the records: one for a curve drawn, more for the
+    /// pieces of one circle cut apart, which keep one centre.
+    pub fn rounds_about(&self, centre: Id<SketchPointRec>) -> impl Iterator<Item = &EntityRec> {
+        self.entities.iter().filter(move |e| match &e.kind {
+            EntityKind::Circle { centre: about, .. } => *about == centre,
+            EntityKind::Arc(arc) => arc.centre == centre,
+            EntityKind::Line(_) | EntityKind::Ellipse { .. } | EntityKind::Spline { .. } => false,
+        })
+    }
+}
+
+/// Where a sketch lies in 3D.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum SketchPlane {
+    /// A base plane of the world.
+    World(BasePlane),
+    /// A datum plane.
+    Datum(Id<PlaneRec>),
+    /// A planar face of a body, held by its topological name so it survives rebuilds above it. A face of another
+    /// component is held the same way; the cross-component dependency is the document's external reference record.
+    Face {
+        /// The body the face belongs to.
+        body: BodyRef,
+        /// The face.
+        face: TopoRef,
+    },
+}
+
+/// A base plane of the world coordinate system.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BasePlane {
+    /// The XY plane.
+    Xy,
+    /// The XZ plane.
+    Xz,
+    /// The YZ plane.
+    Yz,
+}
+
+impl BasePlane {
+    /// Every base plane, XY, XZ, YZ.
+    pub const ALL: [BasePlane; 3] = [BasePlane::Xy, BasePlane::Xz, BasePlane::Yz];
+
+    /// The word of the base plane (`XY`), as the tree and the cards write it.
+    #[must_use]
+    pub fn word(self) -> qymcad_phrase::Key {
+        match self {
+            BasePlane::Xy => qymcad_phrase::key!("pp-base-xy"),
+            BasePlane::Xz => qymcad_phrase::key!("pp-base-xz"),
+            BasePlane::Yz => qymcad_phrase::key!("pp-base-yz"),
+        }
+    }
+
+    /// The frame of the base plane in the frame of its component: XY looks along +Z (X along X, Y along Y), XZ along
+    /// -Y (X along X, Y along Z), YZ along +X (X along Y, Y along Z). THE door for these frames: a sketch on a base
+    /// plane, a datum offset from one, a connector anchored on one and the square the view draws all stand on it, so
+    /// a sketch drawn on XZ lies where its plane is drawn.
+    #[must_use]
+    pub fn frame(self) -> Frame3 {
+        match self {
+            BasePlane::Xy => Frame3::WORLD,
+            BasePlane::Xz => Frame3 { origin: Point3::ORIGIN, x: Unit3::X, y: Unit3::Z },
+            BasePlane::Yz => Frame3 { origin: Point3::ORIGIN, x: Unit3::Y, y: Unit3::Z },
+        }
+    }
+
+    /// The positive axis across the base plane: +Z from XY, +Y from XZ, +X from YZ. THE side a datum offset from the
+    /// plane goes to and a section of the view is shifted along. It is not the normal of [`BasePlane::frame`], which
+    /// for XZ is X x Z = -Y, kept so a sketch on XZ is seen from the front. Reported behaviour: an offset of 100 from
+    /// XZ was previewed on one side, and Enter put the plane on the other.
+    #[must_use]
+    pub fn across(self) -> Unit3 {
+        match self {
+            BasePlane::Xy => Unit3::Z,
+            BasePlane::Xz => Unit3::Y,
+            BasePlane::Yz => Unit3::X,
+        }
+    }
+}
+
+/// The frame of reference of a sketch: four fixed points and the shift of the origin within the plane.
+///
+/// The anchor and the origin are separate points on purpose. The origin is a point a person may snap geometry to, and
+/// welding glues a point landing on it into it, so the centre of a circle drawn at zero becomes the origin itself. If
+/// the axes stood on the origin, moving that circle would move both axes. Reported behaviour: "a dimension to the X or
+/// Y axis comes out crooked" (the origin stood at (-23.45, 18.70), the axes had become diagonals), and then "I cannot
+/// move a circle away from the origin". The anchor is nobody's geometry: never picked, never welded, never moved; both
+/// axis lines run from it to their guides.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SketchFrame {
+    /// The anchor of the axes at (0, 0).
+    pub anchor: Id<SketchPointRec>,
+    /// The origin at (0, 0): a point geometry may be tied to.
+    pub origin: Id<SketchPointRec>,
+    /// The guide of the X axis at (1, 0).
+    pub x_guide: Id<SketchPointRec>,
+    /// The guide of the Y axis at (0, 1).
+    pub y_guide: Id<SketchPointRec>,
+    /// Where the origin lies within the plane.
+    pub shift: FrameShift,
+}
+
+impl SketchFrame {
+    /// The four points of the frame: the anchor, the origin and the two guides. THE door for "the frame's points":
+    /// what nothing moves and nothing deletes, what no drawn curve counts as standing on, what a pasted sketch maps
+    /// onto the frame of the sketch it lands in.
+    pub fn points(&self) -> impl Iterator<Item = Id<SketchPointRec>> + use<> {
+        [self.anchor, self.origin, self.x_guide, self.y_guide].into_iter()
+    }
+
+    /// Whether `point` is one of the four points of the frame ([`SketchFrame::points`]).
+    #[must_use]
+    pub fn holds(&self, point: Id<SketchPointRec>) -> bool {
+        self.points().any(|p| p == point)
+    }
+}
+
+/// Where the origin of a sketch lies within its plane.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum FrameShift {
+    /// At the projection of the plane's own origin.
+    Projected,
+    /// Shifted along the plane's axes by this much (snapped to an edge or a vertex when the plane was chosen). It
+    /// travels with the plane frame, so it does not depend on where the body is placed.
+    Shifted(Point2),
+}
+
+/// A point of a sketch.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SketchPointRec {
+    /// The id.
+    pub id: Id<SketchPointRec>,
+    /// Where it stands, in sketch units.
+    pub at: Point2,
+    /// Who made it: the person, or a dimension standing on a place of a curve ([`SketchRec::dimension_anchors`]).
+    #[serde(default, skip_serializing_if = "PointMade::is_drawn")]
+    pub made: PointMade,
+}
+
+impl SketchPointRec {
+    /// A point the person drew, or one laid as drawn: `id` standing at `at`.
+    #[must_use]
+    pub fn drawn(id: Id<SketchPointRec>, at: Point2) -> SketchPointRec {
+        SketchPointRec { id, at, made: PointMade::Drawn }
+    }
+}
+
+/// Who made a point of a sketch.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PointMade {
+    /// The person, a tool laying it as theirs, or a file read.
+    #[default]
+    Drawn,
+    /// A dimension from a middle or a quadrant of a curve, made there for it to stand on: the dimension's own.
+    ForDimension,
+}
+
+impl PointMade {
+    /// Whether the point is drawn: the shape the file leaves out.
+    #[must_use]
+    pub fn is_drawn(&self) -> bool {
+        *self == PointMade::Drawn
+    }
+}

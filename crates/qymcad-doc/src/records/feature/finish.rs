@@ -1,0 +1,362 @@
+//! The operations that change a body in place: fillet, chamfer, shell, draft, hole, thread, auger, push and remove a
+//! face, thicken. Each reads one body ([`BodyRef`]) and picks its faces and edges by topological name ([`TopoRef`]),
+//! a query that either finds them by recipe or is refused with a named reason, never matched to the nearest look-alike.
+
+use super::{BodyRef, Deserialize, Hand, Id, Serialize, SketchRec, ThreadSide, ThreadStandard, TopoRef, Value};
+
+/// Rounded edges, at one radius or at a radius per vertex.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FilletFeature {
+    /// The body.
+    pub source: BodyRef,
+    /// The edges: a hand-picked set as well as "every edge of this face", which keeps up when the body gains edges.
+    pub edges: TopoRef,
+    /// The radius (key [`crate::FeatureField::Radius`]).
+    pub radius: Value,
+    /// Radii set at vertices; empty for one radius everywhere. Kept per vertex, not as "at the start and at the end",
+    /// because a set of edges has no direction.
+    pub at_vertices: Vec<VertexRadius>,
+}
+
+/// A radius set at a vertex of a variable fillet.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct VertexRadius {
+    /// The vertex.
+    pub vertex: TopoRef,
+    /// The radius there (key [`crate::FeatureField::VertexRadius`] with this entry's place in the list).
+    pub radius: Value,
+}
+
+/// Bevelled edges.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ChamferFeature {
+    /// The body.
+    pub source: BodyRef,
+    /// The edges.
+    pub edges: TopoRef,
+    /// The sizes.
+    pub size: ChamferSize,
+    /// Which face of each edge's pair the first size is measured on.
+    pub reference: ChamferReference,
+}
+
+/// The sizes of a chamfer.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ChamferSize {
+    /// One setback on both faces.
+    Symmetric {
+        /// The setback (key [`crate::FeatureField::ChamferDistance`]).
+        distance: Value,
+    },
+    /// A setback on each face.
+    TwoDistances {
+        /// On the reference face (key [`crate::FeatureField::ChamferDistance`]).
+        first: Value,
+        /// On the other face (key [`crate::FeatureField::ChamferSecond`]).
+        second: Value,
+    },
+    /// A setback on the reference face and an angle from it.
+    DistanceAngle {
+        /// On the reference face (key [`crate::FeatureField::ChamferDistance`]).
+        distance: Value,
+        /// The angle (key [`crate::FeatureField::ChamferSecond`]).
+        angle: Value,
+    },
+}
+
+/// Which face of an edge's pair a non-symmetric chamfer measures its first size on.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ChamferReference {
+    /// A face chosen by hand: every picked edge on it measures from it. `None` when none was chosen.
+    pub face: Option<TopoRef>,
+    /// For the edges not on the chosen face: which face of the pair.
+    pub otherwise: FaceOfPair,
+    /// How the two faces of an edge are told first and second.
+    #[serde(default)]
+    pub order: LegOrder,
+}
+
+/// How the faces of an edge are told first and second for a non-symmetric chamfer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LegOrder {
+    /// By the axes: the face whose normal stands nearest the Z axis first, then the Y axis, then the X axis.
+    #[default]
+    Axes,
+    /// By the walk of the body, as the released program laid the legs: a chamfer of a file of schema 2 with no face
+    /// chosen, so it builds as it was drawn.
+    Walk,
+}
+
+/// One of the two faces an edge runs between, first or second as its chamfer's [`LegOrder`] tells them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum FaceOfPair {
+    /// The first.
+    First,
+    /// The second.
+    Second,
+}
+
+/// A body hollowed to walls, some faces opened.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ShellFeature {
+    /// The body.
+    pub source: BodyRef,
+    /// The faces opened.
+    pub open: TopoRef,
+    /// The wall thickness (key [`crate::FeatureField::Thickness`]).
+    pub thickness: Value,
+    /// Where the wall goes from the faces.
+    pub side: ShellSide,
+}
+
+/// Where the wall of a shell goes from the face it is measured on. Three words where two flags used to stand, one of
+/// them silently overriding the other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ShellSide {
+    /// Into the body; the outer surface stays.
+    Inward,
+    /// Outside the body; the inner surface stays.
+    Outward,
+    /// Half on each side of the face.
+    Centred,
+}
+
+/// Faces tilted about their line with a neutral face, for a mould to come out.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DraftFeature {
+    /// The body.
+    pub source: BodyRef,
+    /// The faces tilted.
+    pub faces: TopoRef,
+    /// The neutral face: its line with each tilted face stays where it is, and its normal is the pull direction.
+    pub neutral: TopoRef,
+    /// The angle (key [`crate::FeatureField::Angle`]).
+    pub angle: Value,
+    /// Which way the mould is drawn.
+    pub pull: Pull,
+}
+
+/// A direction along a normal: the normal itself or its reverse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Pull {
+    /// Along the normal.
+    AlongNormal,
+    /// Against it.
+    AgainstNormal,
+}
+
+/// Holes drilled in a body.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HoleFeature {
+    /// The body.
+    pub source: BodyRef,
+    /// Where the holes stand.
+    pub place: HolePlace,
+    /// The diameter (key [`crate::FeatureField::Diameter`]).
+    pub diameter: Value,
+    /// The depth (key [`crate::FeatureField::HoleDepth`]).
+    pub depth: Value,
+    /// A plain hole or a recess at its mouth.
+    pub shape: HoleShape,
+}
+
+/// Where the holes of a hole node stand.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum HolePlace {
+    /// One hole on a face, shifted from the centre of the face along the axes of its frame, so it travels with the
+    /// face.
+    Face {
+        /// The face drilled.
+        face: TopoRef,
+        /// The shift from the face's centre.
+        shift: HoleShift,
+    },
+    /// One hole at each lone point of a sketch, many at once.
+    SketchPoints {
+        /// The sketch.
+        sketch: Id<SketchRec>,
+        /// Along the sketch normal or against it.
+        pull: Pull,
+    },
+}
+
+/// The shift of a hole from the centre of its face, along the axes of the face's frame.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HoleShift {
+    /// Along the first axis (key [`crate::FeatureField::ShiftU`]).
+    pub u: Value,
+    /// Along the second axis (key [`crate::FeatureField::ShiftV`]).
+    pub v: Value,
+}
+
+/// The shape of a hole at its mouth.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum HoleShape {
+    /// A plain cylinder.
+    Simple,
+    /// A wider cylindrical recess.
+    Counterbore {
+        /// The recess diameter (key [`crate::FeatureField::SecondDiameter`]).
+        diameter: Value,
+        /// The recess depth (key [`crate::FeatureField::SecondDepth`]).
+        depth: Value,
+    },
+    /// A conical recess.
+    Countersink {
+        /// The diameter at the mouth (key [`crate::FeatureField::SecondDiameter`]).
+        diameter: Value,
+        /// The depth of the cone (key [`crate::FeatureField::SecondDepth`]).
+        depth: Value,
+    },
+}
+
+/// A thread cut on a cylinder or in a hole, given by a standard and a size; the diameters, the depth and the profile
+/// come from the standard's formulas, never from typed coefficients.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ThreadFeature {
+    /// The body.
+    pub source: BodyRef,
+    /// The circular rim of the cylinder or the hole: it gives the axis, a point on it and the radius.
+    pub rim: TopoRef,
+    /// The standard, size, fit and rounding.
+    pub size: ThreadSize,
+    /// The helix along the axis.
+    pub run: HelixRun,
+}
+
+/// A thread as the person sets it, every number a [`Value`] so it can follow a formula. The rebuild makes
+/// `qymcad_curve2::thread::ThreadSpec` from the evaluated numbers; the standard's tables live there.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ThreadSize {
+    /// The profile family.
+    pub standard: ThreadStandard,
+    /// The nominal (major) diameter (key [`crate::FeatureField::Nominal`]).
+    pub nominal: Value,
+    /// The pitch.
+    pub pitch: ThreadPitch,
+    /// The fit clearance per side: an external thread thins and an internal one thickens by it, so a pair screws
+    /// together; 0.1 to 0.4 mm suits 3D printing (key [`crate::FeatureField::Fit`]).
+    pub fit: Value,
+    /// The crest rounding.
+    pub crest_radius: ByStandard,
+    /// The root rounding.
+    pub root_radius: ByStandard,
+    /// The included angle of the flanks of a custom profile (key [`crate::FeatureField::ProfileAngle`]); read only
+    /// for [`ThreadStandard::Custom`].
+    pub profile_angle: Value,
+    /// The radial depth of a custom profile; read only for [`ThreadStandard::Custom`].
+    pub depth: ByStandard,
+    /// The number of starts; the lead is the pitch times the starts (key [`crate::FeatureField::Starts`]).
+    pub starts: Value,
+    /// The hand of the helix.
+    pub hand: Hand,
+    /// Shaft or hole.
+    pub side: ThreadSide,
+}
+
+/// The pitch of a thread.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ThreadPitch {
+    /// The coarse (metric) or preferred (trapezoidal) pitch the standard gives the nominal diameter.
+    Standard,
+    /// A pitch the person chose (key [`crate::FeatureField::Pitch`]).
+    Given(Value),
+}
+
+/// A size the standard gives unless the person sets it: a rounding radius, the depth of a custom profile.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ByStandard {
+    /// The standard's.
+    Standard,
+    /// Set by the person (key [`crate::FeatureField::CrestRadius`], [`crate::FeatureField::RootRadius`] or
+    /// [`crate::FeatureField::ThreadDepth`], by the field that holds it).
+    Given(Value),
+}
+
+/// A helical flight welded onto a shaft: a thread's inverse, adding a flight rather than cutting a groove.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AugerFeature {
+    /// The body of the shaft.
+    pub source: BodyRef,
+    /// The circular rim of the shaft: it gives the axis and the shaft diameter.
+    pub rim: TopoRef,
+    /// The flight, pitch and starts.
+    pub size: AugerSize,
+    /// The helix along the axis.
+    pub run: HelixRun,
+}
+
+/// An auger as the person sets it, every number a [`Value`]. The rebuild makes `qymcad_curve2::thread::AugerSpec`
+/// from the evaluated numbers, the shaft diameter taken from the rim.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AugerSize {
+    /// The advance per revolution of one start (key [`crate::FeatureField::Pitch`]).
+    pub pitch: Value,
+    /// The outer diameter of the flight (key [`crate::FeatureField::OuterDiameter`]).
+    pub outer_diameter: Value,
+    /// The thickness of the flight along the axis (key [`crate::FeatureField::FlightThickness`]).
+    pub flight_thickness: Value,
+    /// The rounding of the outer edges of the flight; zero leaves them sharp (key
+    /// [`crate::FeatureField::EdgeRadius`]).
+    pub edge_radius: Value,
+    /// The number of starts (key [`crate::FeatureField::Starts`]).
+    pub starts: Value,
+    /// The hand of the helix.
+    pub hand: Hand,
+}
+
+/// How far a thread or a flight runs along its axis and how it fades in and out.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HelixRun {
+    /// The length along the axis (key [`crate::FeatureField::Length`]).
+    pub length: Value,
+    /// The run-in at the start, where the groove or the flight sinks smoothly into the surface (key
+    /// [`crate::FeatureField::LeadIn`]); without it the end is an abrupt transverse cut.
+    pub lead_in: Value,
+    /// The run-out at the end (key [`crate::FeatureField::LeadOut`]).
+    pub lead_out: Value,
+}
+
+/// A planar face moved along its own normal.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PushFaceFeature {
+    /// The body.
+    pub source: BodyRef,
+    /// The face.
+    pub face: TopoRef,
+    /// How far; negative goes in (key [`crate::FeatureField::Distance`]).
+    pub distance: Value,
+}
+
+/// Faces removed from a body, their neighbours extended to close it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RemoveFaceFeature {
+    /// The body.
+    pub source: BodyRef,
+    /// The faces.
+    pub faces: TopoRef,
+}
+
+/// A face made a plate of a thickness. The source body is read, not consumed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ThickenFeature {
+    /// The body.
+    pub source: BodyRef,
+    /// The face.
+    pub face: TopoRef,
+    /// The thickness, never zero (key [`crate::FeatureField::Thickness`]): its sign is the side the plate grows to,
+    /// out of the face along its outward normal when positive, into it when negative.
+    pub thickness: Value,
+    /// What the plate becomes.
+    pub join: ThickenJoin,
+}
+
+/// What a thickened plate becomes. Welding it on keeps a part one body: a plate left alone beside the body of its part
+/// shows as a second, differently coloured body.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ThickenJoin {
+    /// A body of its own.
+    Alone,
+    /// Welded onto this body.
+    Into(BodyRef),
+}

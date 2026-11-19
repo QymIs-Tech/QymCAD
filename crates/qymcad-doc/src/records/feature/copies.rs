@@ -1,0 +1,176 @@
+//! The operations that copy, place or combine whole bodies: mirror, linear and circular arrays, the boolean of two
+//! bodies, a rigid move, a piece made a part, and the bodies a part takes from another part (mirrored part, instance).
+
+use super::{
+    AxisOnBody, AxisRec, BodyRef, ComponentRec, Deserialize, FeaturePlane, Id, Node, Serialize, TopoRef, Unit3, Value,
+    XyzValues,
+};
+
+/// A body reflected in a plane.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MirrorFeature {
+    /// The body.
+    pub source: BodyRef,
+    /// The plane, read at every rebuild.
+    pub plane: FeaturePlane,
+    /// What the node keeps.
+    pub keeps: MirrorKeeps,
+}
+
+/// What a mirror keeps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum MirrorKeeps {
+    /// The image alone.
+    Image,
+    /// The image united with the body it reflects.
+    Both,
+}
+
+/// Copies of a body along up to three directions, united into one body: a row, a grid or a 3D grid.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LinearArrayFeature {
+    /// The body: copied whole while [`Self::features`] is empty, else the body the copies of the features are laid on.
+    pub source: BodyRef,
+    /// The features repeated - what each added to its body and took away from it - in place of the whole body.
+    #[serde(default)]
+    pub features: Vec<Id<Node>>,
+    /// The first direction ([`crate::ArrayDirection::First`]).
+    pub first: ArrayRow,
+    /// The second direction ([`crate::ArrayDirection::Second`]); a count of one leaves it unused.
+    pub second: ArrayRow,
+    /// The third direction ([`crate::ArrayDirection::Third`]); a count of one leaves it unused.
+    pub third: ArrayRow,
+}
+
+/// One direction of a linear array: how many copies and the step between neighbours.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ArrayRow {
+    /// The number of instances along it, the source counted (key [`crate::FeatureField::Count`]).
+    pub count: Value,
+    /// The step between neighbours.
+    pub step: RowStep,
+}
+
+/// The step between neighbours of one direction of a linear array.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum RowStep {
+    /// A vector along the axes of the part, so its direction and its length are the same three numbers (keys
+    /// [`crate::FeatureField::Step`]).
+    Vector(XyzValues),
+    /// A length along an edge of the body copied, read at every rebuild, so the copies follow the edge when it turns.
+    AlongEdge(EdgeStep),
+}
+
+/// A step of a linear array along an edge: the line of a straight edge, the axis of a circular one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EdgeStep {
+    /// The body the edge lies on: the body the array copies, or another body of the same part.
+    pub body: BodyRef,
+    /// The edge, on [`EdgeStep::body`].
+    pub edge: TopoRef,
+    /// The step between neighbours along it (key [`crate::FeatureField::StepAlong`]); a negative one runs against the
+    /// edge's direction.
+    pub length: Value,
+}
+
+/// Copies of a body filling an angle about an axis, united into one body.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CircularArrayFeature {
+    /// The body: copied whole while [`Self::features`] is empty, else the body the copies of the features are laid on.
+    pub source: BodyRef,
+    /// The features repeated - what each added to its body and took away from it - in place of the whole body.
+    #[serde(default)]
+    pub features: Vec<Id<Node>>,
+    /// The number of instances, the source counted (key [`crate::FeatureField::Count`] of
+    /// [`crate::ArrayDirection::First`]).
+    pub count: Value,
+    /// The angle the instances fill (key [`crate::FeatureField::Angle`]).
+    pub angle: Value,
+    /// The axis.
+    pub axis: ArrayAxis,
+}
+
+/// What a circular array turns about.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ArrayAxis {
+    /// The Z axis of the part.
+    PartZ,
+    /// A datum axis, read at every rebuild.
+    Datum(Id<AxisRec>),
+    /// An edge, a round face or two vertices of the body the array copies or of another body of the same part,
+    /// followed through every rebuild.
+    Body(AxisOnBody),
+}
+
+/// A boolean of two bodies of one part (pieces of a split or a cut). Both inputs are consumed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BodyBooleanFeature {
+    /// The base.
+    pub base: BodyRef,
+    /// The tool.
+    pub tool: BodyRef,
+    /// The boolean.
+    pub op: BodyOp,
+}
+
+/// The boolean of two bodies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BodyOp {
+    /// The base minus the tool.
+    Cut,
+    /// Both united.
+    Union,
+    /// What both have in common.
+    Intersect,
+}
+
+/// A body moved and turned rigidly, as a modifier in its chain: the exact body moves, not its mesh. Every gizmo step
+/// and every number typed at the gizmo accumulates into the one move node of that body.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MoveFeature {
+    /// The body.
+    pub source: BodyRef,
+    /// The move. The rebuild makes the [`qymcad_math::Placement`] from these numbers.
+    pub by: MoveBy,
+}
+
+/// The six numbers of a rigid move. The placement is the turns about the part's X, then Y, then Z axes, all through
+/// the part's origin, followed by the shift.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MoveBy {
+    /// The shift along X, Y and Z (keys [`crate::FeatureField::Move`]).
+    pub shift: XyzValues,
+    /// The turns about X, Y and Z (keys [`crate::FeatureField::Turn`]).
+    pub turn: XyzValues,
+}
+
+/// A piece of a cut or a split of another part, made a part of its own by hand, in the same place. It reads the body
+/// of the part it came from - the named exception to the isolation of parts - so an edit of the cut rebuilds both.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PieceFeature {
+    /// The piece.
+    pub source: BodyRef,
+}
+
+/// The body of a part reflected from the active body of another part, through a plane through the source's local
+/// origin. The shape follows the source; the placement of the mirrored part is its own, set once when it is made.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MirrorPartFeature {
+    /// The part reflected.
+    pub source: Id<ComponentRec>,
+    /// The normal of the plane, in the source's local frame.
+    pub normal: Unit3,
+    /// The sub-assembly this part was mirrored as a member of, when the mirror was of a sub-assembly: every node of
+    /// one image with the same sub-assembly is one mirror, reopened and changed together. `None` for a part mirrored
+    /// alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of: Option<Id<ComponentRec>>,
+}
+
+/// The body of a part repeated one to one from the active body of another part: a clone. The shape follows the source;
+/// the placement is the part's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct InstanceFeature {
+    /// The part repeated.
+    pub source: Id<ComponentRec>,
+}
