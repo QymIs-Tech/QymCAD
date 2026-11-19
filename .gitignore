@@ -63,3 +63,7 @@ CLAUDE.local.md
 
 # Samples that cannot be distributed: a link to them in a working copy, checks pass them over when absent
 /samples
+
+# Claude Code: the skills of the repository are kept, an agent's own settings beside them are not
+.claude/*
+!.claude/skills/

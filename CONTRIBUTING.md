@@ -76,8 +76,8 @@ By making a contribution to this project, I certify that:
 - **History stays a line.** `main` takes a pull request by fast-forward only, so a merge commit is dropped
   when it is taken. Bring your branch up to date with `git rebase origin/main`, not with a merge of `main`.
 
-- **The run must be green.** `cargo test --workspace`; read cargo's exit code rather than the tail of
-  the output.
+- **The run must be green.** `python3 tools/gate.py fast` (or at least `cargo test --workspace` and
+  `cargo check --workspace --all-targets`); read cargo's exit code rather than the tail of the output.
 - **Code comes with its checks.** What the existing checks do not cover, the pull request covers itself:
   a `#[test]` beside the code or a file in the crate's `tests/`; a new tool also brings its contract
   (`crates/qymcad-harness/tests/contracts`) and a step of the chain of real use
@@ -88,8 +88,10 @@ By making a contribution to this project, I certify that:
   the fix: one that is green beforehand proves nothing. The pull request names the checks and says how
   the red was seen.
 - **All checks green** — the existing ones and the new ones. A pull request with a red check is not merged.
-- **Comments and assertion messages are in English.** Interface strings go through the `i18n/`
-  catalogue only, never inline in the code.
+- **Comments and assertion messages are in English**, ASCII only (`->`, `deg`, `mm^2`). Interface strings go
+  through the `i18n/` catalogue only, never inline in the code: a module returns a `Phrase` (a key with typed
+  arguments), and only the interface turns it into words. The voice of the interface is in
+  [`i18n/README.md`](i18n/README.md).
 - **New interface strings are required in English only.** If you know other languages of the catalogue, add
   the strings in them too; the maintainers fill in the rest.
 - **Formatted by rustfmt.** Run `cargo fmt` before sending; the layout is set by `rustfmt.toml` and the
@@ -99,19 +101,23 @@ By making a contribution to this project, I certify that:
   --workspace --all-targets` before sending. A remark is mended, not silenced: no `#[allow(clippy::...)]`.
 - **Values say what they are.** A group of values that travels together is a struct with named fields — not
   a tuple, not a list of tuples, not a type alias of a tuple. A switch is an enum, not a `bool`. No function
-  takes more than seven arguments, and none takes a run of one type (`bool, bool`, `f64, f64, f64`): two
+  takes more than five arguments, and none takes two neighbours of one type (`bool, bool`, `f64, f64`): two
   neighbours of one type swap and still compile.
 
   ```rust
   // refused
   fn field(ui: &mut Ui, id: Id, text: &str, hint: &str, valid: &dyn Fn(&str) -> bool, with_list: bool, autofocus: bool)
-  let rows: Vec<(&str, fn(&mut App))> = vec![("move", |a| ...)];
+  let rows: Vec<(&str, fn(&mut Session))> = vec![("move", |s| ...)];
 
   // accepted
+  pub struct FieldWords<'a> { pub text: &'a str, pub hint: &'a str }
   pub struct FieldRules<'a> { pub valid: &'a dyn Fn(&str) -> bool, pub list: NameList, pub focus: Focus }
-  fn field(ui: &mut Ui, id: Id, text: &str, hint: &str, rules: FieldRules)
-  struct Edit { what: &'static str, make: fn(&mut App) }
+  fn field(ui: &mut Ui, id: Id, words: FieldWords, rules: FieldRules)
+  struct Row { what: &'static str, make: fn(&mut Session) }
   ```
+- **A source file holds at most 800 lines**; past that it is split into modules by what they hold.
+- **No fakes in checks.** A check runs the real crates - the real kernel, the real session, the real tools, the
+  program through `qymcad-harness` - never a stub or a mock of a crate of the program.
 - **Zero warnings.** `dead_code` and `unused_must_use` are denied in the manifest: something written
   and never wired up reddens the build at once.
 - **Every pull request is checked on Linux** by the same gate a developer runs: `python3 tools/gate.py
@@ -119,6 +125,46 @@ By making a contribution to this project, I certify that:
   window's), the checks of the window, and the probes of time. Running the fast level before sending saves a round
   trip.
   When a check goes red, the job lists its name; what it said is in the `gate-logs-…` artifacts of the run.
+
+## Working with an AI agent
+
+The repository carries the rules and procedures for Claude Code: [`CLAUDE.md`](CLAUDE.md) (the rules of the code,
+read by the agent at start), [`ARCHITECTURE.md`](ARCHITECTURE.md) and the skills in `.claude/skills/`, loaded by the
+agent itself:
+
+- `qymcad-find-before-write` - before any new function, type or helper, the existing door is looked for through
+  [`MAP.md`](MAP.md), the README of the crate and its inventory; a second way to do one job is refused at review;
+- `qymcad-gate-in-shards` - how the whole gate is run step by step and in shares.
+
+## Looking at a change: repeats and complexity
+
+`python3 tools/review.py` looks at the change of the working tree before a commit; `--range origin/main..HEAD` looks
+at the commits about to be sent. It says two things, each with `path:line`:
+
+- **repeats** - every function the change touches compared by the shape of its syntax tree with every function of
+  `crates/` and `examples/`, the checks included ([dryer](https://github.com/unclebob/dryer)); a pair at 0.82 or
+  above is the same work written twice and is made one door;
+- **complexity** - each touched function of product code with its cyclomatic complexity, and with `--coverage "-p
+  <crate> --test <file>"` (the checks of the change, may be repeated) its coverage and its CRAP score
+  ([crapper](https://github.com/unclebob/crapper)); above 10 the function is split, or covered, or both.
+
+The two tools live outside the tree. Once:
+
+```sh
+git clone https://github.com/unclebob/dryer ~/src/dryer && python3 -m venv ~/src/dryer/.venv \
+  && ~/src/dryer/.venv/bin/pip install -e ~/src/dryer
+git clone https://github.com/unclebob/crapper ~/src/crapper && python3 -m venv ~/src/crapper/.venv \
+  && ~/src/crapper/.venv/bin/pip install -e ~/src/crapper
+cargo install cargo-llvm-cov --locked      # or the package of your system (Arch: pacman -S cargo-llvm-cov)
+export QYMCAD_DRYER=~/src/dryer QYMCAD_CRAPPER=~/src/crapper
+```
+
+A tool not named says `PASSED OVER` and its part is skipped. Without `--coverage` the run takes about half a minute;
+with the checks of one small crate, about three minutes the first time (the build under coverage is made once, in
+`target/llvm-cov-target`).
+
+A pull request made with an agent is checked by the same gate and the same checks as one made by hand, and its
+author answers for it the same way.
 
 Building from source and packaging are described in [`packaging/README.md`](packaging/README.md). The kernel is
 OCCT 7.9.3 built from source with the `cmake` line given there ("The kernel"): the version the program is tested
