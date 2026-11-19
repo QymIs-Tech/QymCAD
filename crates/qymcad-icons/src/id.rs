@@ -1,0 +1,334 @@
+//! The icons the program draws, named by what they stand for.
+//!
+//! The list is written here once, each id with the path of its file inside a theme (`icons/sketch/line.svg`). Themes,
+//! the cascade, the gallery and the checks walk [`IconId::ALL`]; nothing scans source text to learn the list.
+
+use qymcad_phrase::{Key, key};
+
+/// The folder of a theme the icon files live in.
+pub const ICONS_FOLDER: &str = "icons";
+
+macro_rules! icons {
+    ($( $(#[doc = $doc:literal])+ $id:ident = $path:literal; )+) => {
+        /// An icon of the program.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        pub enum IconId {
+            $( $(#[doc = $doc])+ $id, )+
+        }
+
+        impl IconId {
+            /// Every icon, in the order of the gallery.
+            pub const ALL: &'static [IconId] = &[ $( IconId::$id, )+ ];
+
+            /// The path of the icon inside `icons/`, without `.svg` (`sketch/line`).
+            #[must_use]
+            pub const fn path(self) -> &'static str {
+                match self {
+                    $( IconId::$id => $path, )+
+                }
+            }
+        }
+    };
+}
+
+icons! {
+    // --- Sketch creation ---
+    /// Sketch: select.
+    SketchSelect = "sketch/select";
+    /// Sketch: point.
+    SketchPoint = "sketch/point";
+    /// Sketch: line.
+    SketchLine = "sketch/line";
+    /// Sketch: rect.
+    SketchRect = "sketch/rect";
+    /// Sketch: circle.
+    SketchCircle = "sketch/circle";
+    /// Sketch: arc.
+    SketchArc = "sketch/arc";
+    /// Sketch: polygon.
+    SketchPolygon = "sketch/polygon";
+    /// Sketch: slot.
+    SketchSlot = "sketch/slot";
+    /// Sketch: ellipse.
+    SketchEllipse = "sketch/ellipse";
+    /// Sketch: spline.
+    SketchSpline = "sketch/spline";
+    /// Sketch: text.
+    SketchText = "sketch/text";
+    /// Sketch: construction.
+    SketchConstruction = "sketch/construction";
+    /// Sketch: the curves clicked one by one turned into construction.
+    SketchConstructionPick = "sketch/construction_pick";
+
+    // --- Sketch modification ---
+    /// Sketch: fillet.
+    SketchFillet = "sketch/fillet";
+    /// Sketch: fillet all.
+    SketchFilletAll = "sketch/fillet_all";
+    /// Sketch: chamfer.
+    SketchChamfer = "sketch/chamfer";
+    /// Sketch: trim.
+    SketchTrim = "sketch/trim";
+    /// Sketch: cut to the clipboard.
+    SketchClipCut = "sketch/clip_cut";
+    /// Sketch: extend.
+    SketchExtend = "sketch/extend";
+    /// Sketch: break.
+    SketchBreak = "sketch/break";
+    /// Sketch: offset.
+    SketchOffset = "sketch/offset";
+    /// Sketch: mirror.
+    SketchMirror = "sketch/mirror";
+    /// Sketch: copy.
+    SketchCopy = "sketch/copy";
+    /// Sketch: paste the copied curves.
+    SketchPaste = "sketch/paste";
+    /// Sketch: copy to the clipboard.
+    SketchClipCopy = "sketch/clip_copy";
+    /// Sketch: array linear.
+    SketchArrayLinear = "sketch/array_linear";
+    /// Sketch: array circular.
+    SketchArrayCircular = "sketch/array_circular";
+    /// Sketch: delete.
+    SketchDelete = "sketch/delete";
+    /// Sketch: move.
+    SketchMove = "sketch/move";
+    /// Sketch: rotate.
+    SketchRotate = "sketch/rotate";
+    /// Sketch: measure.
+    SketchMeasure = "sketch/measure";
+    /// Sketch: project.
+    SketchProject = "sketch/project";
+    /// Sketch: dim linear.
+    SketchDimLinear = "sketch/dim_linear";
+    /// Sketch: dim angle.
+    SketchDimAngle = "sketch/dim_angle";
+    /// Sketch: dim radius.
+    SketchDimRadius = "sketch/dim_radius";
+    /// Sketch: arc length dimension.
+    SketchDimArcLength = "sketch/dim_arc_length";
+    /// Sketch: tangent dimension between two edges.
+    SketchDimEdgeDistance = "sketch/dim_edge_distance";
+
+    // --- Sketch constraints ---
+    /// Constraint: coincident.
+    ConstraintCoincident = "constraint/coincident";
+    /// Constraint: horizontal.
+    ConstraintHorizontal = "constraint/horizontal";
+    /// Constraint: vertical.
+    ConstraintVertical = "constraint/vertical";
+    /// Constraint: parallel.
+    ConstraintParallel = "constraint/parallel";
+    /// Constraint: perpendicular.
+    ConstraintPerpendicular = "constraint/perpendicular";
+    /// Constraint: equal.
+    ConstraintEqual = "constraint/equal";
+    /// Constraint: collinear.
+    ConstraintCollinear = "constraint/collinear";
+    /// Constraint: concentric.
+    ConstraintConcentric = "constraint/concentric";
+    /// Constraint: tangent.
+    ConstraintTangent = "constraint/tangent";
+    /// Constraint: symmetric.
+    ConstraintSymmetric = "constraint/symmetric";
+    /// Constraint: midpoint.
+    ConstraintMidpoint = "constraint/midpoint";
+    /// Constraint: lock.
+    ConstraintLock = "constraint/lock";
+
+    // --- Datums & Planes ---
+    /// Datum: plane.
+    DatumPlane = "datum/plane";
+    /// Datum: point.
+    DatumPoint = "datum/point";
+    /// Datum: axis.
+    DatumAxis = "datum/axis";
+    /// Datum: sketch pick plane.
+    SketchPickPlane = "datum/sketch_pick_plane";
+
+    // --- 3D Solids ---
+    /// Part: extrude.
+    PartExtrude = "part/extrude";
+    /// Part: cut by an extrusion.
+    PartCut = "part/cut";
+    /// Part: back to picking contours for the active command.
+    PartContourReselect = "part/contour_reselect";
+    /// Part: revolve.
+    PartRevolve = "part/revolve";
+    /// Part: sweep.
+    PartSweep = "part/sweep";
+    /// Part: loft.
+    PartLoft = "part/loft";
+    /// Part: fillet.
+    PartFillet = "part/fillet";
+    /// Part: chamfer.
+    PartChamfer = "part/chamfer";
+    /// Part: shell.
+    PartShell = "part/shell";
+    /// Part: hole.
+    PartHole = "part/hole";
+    /// Part: draft.
+    PartDraft = "part/draft";
+    /// Part: section.
+    PartSection = "part/section";
+    /// Part: thread.
+    PartThread = "part/thread";
+    /// Part: push face.
+    PartPushFace = "part/push_face";
+    /// Part: remove face.
+    PartRemoveFace = "part/remove_face";
+    /// Part: split body.
+    PartSplitBody = "part/split_body";
+    /// Part: make a piece of a body a part of its own.
+    PartPieceToPart = "part/piece_to_part";
+    /// Part: split face.
+    PartSplitFace = "part/split_face";
+    /// Part: thicken.
+    PartThicken = "part/thicken";
+    /// Part: face copy.
+    PartFaceCopy = "part/face_copy";
+    /// Part: measure.
+    PartMeasure = "part/measure";
+
+    // --- 3D Primitives ---
+    /// Part: box.
+    PartBox = "part/box";
+    /// Part: cylinder.
+    PartCylinder = "part/cylinder";
+    /// Part: sphere.
+    PartSphere = "part/sphere";
+    /// Part: cone.
+    PartCone = "part/cone";
+    /// Part: torus.
+    PartTorus = "part/torus";
+    /// Part: prism.
+    PartPrism = "part/prism";
+
+    // --- Booleans ---
+    /// Part: boolean bodies.
+    PartBooleanBodies = "part/boolean_bodies";
+
+    // --- Surfaces ---
+    /// Part: offset surface.
+    PartOffsetSurface = "part/offset_surface";
+    /// Part: surface replace.
+    PartSurfaceReplace = "part/surface_replace";
+    /// Part: patch.
+    PartPatch = "part/patch";
+    /// Part: stitch.
+    PartStitch = "part/stitch";
+    /// Part: trim surface.
+    PartTrimSurface = "part/trim_surface";
+    /// Part: recognise.
+    PartRecognise = "part/recognise";
+
+    // --- 3D Patterns ---
+    /// Part: array linear.
+    PartArrayLinear = "part/array_linear";
+    /// Part: array circular.
+    PartArrayCircular = "part/array_circular";
+    /// Part: mirror.
+    PartMirror = "part/mirror";
+
+    // --- Assembly ---
+    /// Assembly: new part.
+    AssemblyNewPart = "assembly/new_part";
+    /// Assembly: new subassembly.
+    AssemblyNewSubassembly = "assembly/new_subassembly";
+    /// Assembly: insert component.
+    AssemblyInsertComponent = "assembly/insert_component";
+    /// Assembly: joint.
+    AssemblyJoint = "assembly/joint";
+    /// Assembly: rigid joint.
+    AssemblyRigidJoint = "assembly/rigid_joint";
+    /// Assembly: ground.
+    AssemblyGround = "assembly/ground";
+    /// Assembly: group.
+    AssemblyGroup = "assembly/group";
+    /// Assembly: width.
+    AssemblyWidth = "assembly/width";
+    /// Assembly: tangent.
+    AssemblyTangent = "assembly/tangent";
+    /// Assembly: relation.
+    AssemblyRelation = "assembly/relation";
+    /// Assembly: array linear.
+    AssemblyArrayLinear = "assembly/array_linear";
+    /// Assembly: array circular.
+    AssemblyArrayCircular = "assembly/array_circular";
+    /// Assembly: mirror.
+    AssemblyMirror = "assembly/mirror";
+    /// Assembly: section.
+    AssemblySection = "assembly/section";
+}
+
+impl IconId {
+    /// The icon of a path inside `icons/`, with or without `.svg`, or none for a file no icon of the program has.
+    #[must_use]
+    pub fn from_path(path: &str) -> Option<IconId> {
+        let bare = path.trim().trim_start_matches('/').trim_end_matches(".svg");
+        IconId::ALL.iter().copied().find(|id| id.path() == bare)
+    }
+
+    /// The file name of the icon inside a theme (`icons/sketch/line.svg`).
+    #[must_use]
+    pub fn file(self) -> String {
+        format!("{ICONS_FOLDER}/{}.svg", self.path())
+    }
+
+    /// The gallery category of the icon.
+    #[must_use]
+    pub fn category(self) -> IconCategory {
+        let folder = self.path().split('/').next().unwrap_or_default();
+        IconCategory::ALL.iter().copied().find(|category| category.folder() == folder).unwrap_or(IconCategory::Part)
+    }
+}
+
+/// A category of the icon gallery: the first folder of an icon's path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum IconCategory {
+    /// Sketch tools.
+    Sketch,
+    /// Sketch constraints.
+    Constraint,
+    /// Datums and view.
+    Datum,
+    /// Part tools.
+    Part,
+    /// Assembly tools.
+    Assembly,
+}
+
+impl IconCategory {
+    /// Every category, in gallery order.
+    pub const ALL: &'static [IconCategory] = &[
+        IconCategory::Sketch,
+        IconCategory::Constraint,
+        IconCategory::Part,
+        IconCategory::Assembly,
+        IconCategory::Datum,
+    ];
+
+    /// The folder of the category inside `icons/`.
+    #[must_use]
+    pub const fn folder(self) -> &'static str {
+        match self {
+            IconCategory::Sketch => "sketch",
+            IconCategory::Constraint => "constraint",
+            IconCategory::Datum => "datum",
+            IconCategory::Part => "part",
+            IconCategory::Assembly => "assembly",
+        }
+    }
+
+    /// The catalogue key of the gallery filter of the category.
+    #[must_use]
+    pub const fn key(self) -> Key {
+        match self {
+            IconCategory::Sketch => key!("icontheme-mgr-filter-sketch"),
+            IconCategory::Constraint => key!("icontheme-mgr-filter-constraint"),
+            IconCategory::Datum => key!("icontheme-mgr-filter-datum"),
+            IconCategory::Part => key!("icontheme-mgr-filter-part"),
+            IconCategory::Assembly => key!("icontheme-mgr-filter-assembly"),
+        }
+    }
+}

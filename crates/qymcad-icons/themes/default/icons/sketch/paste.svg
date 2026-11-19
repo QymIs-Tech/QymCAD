@@ -1,0 +1,25 @@
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="sketch/paste">
+<g transform="scale(0.8125)">
+<g id="sketch-paste-copy">
+<path id="sketch-paste-Union" d="M28 20H20V28H4V12H12V4H28V20Z" stroke-width="2" stroke="var(--icon-sketch-secondary, #333333FF)"/>
+<g id="sketch-paste-Rectangle 11">
+<path d="M12 4H28V20H12V4Z" fill="var(--icon-dimmed, #7C7C7CFF)"/>
+<mask id="sketch-paste-stroke0_1_478" fill="#FFFFFF">
+<path d="M12 4H28V20H12V4Z"/>
+</mask>
+<path d="M12 4H28V20H12V4Z" stroke-width="4" stroke="var(--icon-neutral, #BCBCBCFF)" mask="url(#sketch-paste-stroke0_1_478)"/>
+</g>
+<g id="sketch-paste-Rectangle 12">
+<path d="M4 12H20V28H4V12Z" fill="var(--icon-dimmed, #7C7C7CFF)"/>
+<mask id="sketch-paste-stroke1_1_478" fill="#FFFFFF">
+<path d="M4 12H20V28H4V12Z"/>
+</mask>
+<path d="M4 12H20V28H4V12Z" stroke-width="4" stroke="var(--icon-accent, #18F2F2FF)" mask="url(#sketch-paste-stroke1_1_478)"/>
+</g>
+</g>
+</g>
+<circle cx="24" cy="24" r="7.5" fill="var(--icon-dimmed, #7C7C7CFF)"/>
+<path d="M24 18.5V25M21 22.5L24 25.5L27 22.5M20 28.5H28" stroke-width="1.6" stroke="var(--icon-accent, #18F2F2FF)" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</svg>

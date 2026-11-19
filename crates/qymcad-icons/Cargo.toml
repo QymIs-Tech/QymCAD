@@ -1,0 +1,32 @@
+[package]
+name = "qymcad-icons"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# THE ICONS OF THE PROGRAM AND THE THEMES THAT DRAW THEM. An icon theme is a resource: a folder or a sealed `.qicons`
+# package a person brings, read by one validator (manifest, archive safety, SVG policy). The crate holds the list of
+# icons, the SVG checker and the cleaner that cleans to exactly its rules, the packager, the cascade that picks the
+# theme an icon comes from, and the painting of colour tokens in the scheme's colours. The built-in themes are the
+# folders under `themes/`, compiled in. It knows no screen: installing the SVGs into the toolkit is the UI crate's.
+[dependencies]
+qymcad-value.workspace = true
+qymcad-math.workspace = true
+qymcad-phrase.workspace = true
+qymcad-home.workspace = true
+qymcad-scheme.workspace = true
+serde.workspace = true
+ron.workspace = true
+quick-xml.workspace = true
+zip.workspace = true
+sha2.workspace = true
+unic-langid.workspace = true
+include_dir.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true
