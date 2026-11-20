@@ -153,6 +153,28 @@ pub(super) fn lay_polygon(
         OnCircle::Sides => radius.mm / half_side.cos(),
     };
     let ring = PolygonRing { middle, radius: reach, first: turn };
+    let corners = corners_laid(work, ring, &old_corners, sides)?;
+    let lines = sides_laid(work, &corners, &old_sides)?;
+    let mut gone: Vec<AnyId> = record.own.iter().map(|c| AnyId::Constraint(*c)).collect();
+    gone.extend(old_sides.iter().skip(sides).map(|s| AnyId::Entity(*s)));
+    gone.extend(old_corners.iter().skip(sides).map(|p| AnyId::SketchPoint(*p)));
+    let own = polygon_held(work, &corners, Circled { centre, radius, on: polygon.on_circle })?;
+    let mut curves = vec![polygon.circle];
+    curves.extend(lines);
+    if let Some(figure) = StoreEdit::over(&mut work.sketch.figures).get_mut(figure) {
+        figure.curves = curves;
+        figure.own = own;
+    }
+    Ok(gone)
+}
+
+/// The corners of the ring, the corners kept moved onto it and the rest made.
+fn corners_laid(
+    work: &mut Work<'_, '_>,
+    ring: PolygonRing,
+    old_corners: &[Id<SketchPointRec>],
+    sides: usize,
+) -> Result<Vec<Id<SketchPointRec>>, Refusal> {
     let mut corners = Vec::with_capacity(sides);
     for k in 0..sides {
         let at = ring.corner(CornerAt { k, sides });
@@ -164,6 +186,16 @@ pub(super) fn lay_polygon(
             None => corners.push(work.point(at)?),
         }
     }
+    Ok(corners)
+}
+
+/// The sides between the corners, the sides kept reshaped onto them and the rest made.
+fn sides_laid(
+    work: &mut Work<'_, '_>,
+    corners: &[Id<SketchPointRec>],
+    old_sides: &[Id<EntityRec>],
+) -> Result<Vec<Id<EntityRec>>, Refusal> {
+    let sides = corners.len();
     let mut lines = Vec::with_capacity(sides);
     for k in 0..sides {
         let (Some(start), Some(end)) = (corners.get(k), corners.get((k + 1) % sides)) else {
@@ -178,15 +210,33 @@ pub(super) fn lay_polygon(
             None => lines.push(work.entity(kind, qymcad_doc::EntityUse::Geometry)?),
         }
     }
-    let mut gone: Vec<AnyId> = record.own.iter().map(|c| AnyId::Constraint(*c)).collect();
-    gone.extend(old_sides.iter().skip(sides).map(|s| AnyId::Entity(*s)));
-    gone.extend(old_corners.iter().skip(sides).map(|p| AnyId::SketchPoint(*p)));
+    Ok(lines)
+}
+
+/// The circle of a polygon and how the polygon stands on it.
+#[derive(Clone, Copy)]
+struct Circled {
+    centre: Id<SketchPointRec>,
+    radius: qymcad_math::Length,
+    on: OnCircle,
+}
+
+/// The polygon's own constraints: inscribed, its corners on the circle and every side equal to the first;
+/// circumscribed, every side touching the circle, the first two corners as far from the centre and every side but
+/// the last equal to the first.
+fn polygon_held(
+    work: &mut Work<'_, '_>,
+    corners: &[Id<SketchPointRec>],
+    circled: Circled,
+) -> Result<Vec<Id<ConstraintRec>>, Refusal> {
+    let Circled { centre, radius, on } = circled;
+    let sides = corners.len();
     let mut own = Vec::with_capacity(2 * sides);
     let side =
         |k: usize| corners.get(k).zip(corners.get((k + 1) % sides)).map(|(a, b)| LinePoints { start: *a, end: *b });
-    let equal_sides = match polygon.on_circle {
+    let equal_sides = match on {
         OnCircle::Corners => {
-            for corner in &corners {
+            for corner in corners {
                 own.push(work.constraint(ConstraintKind::PointOnCircle { point: *corner, centre })?);
             }
             sides
@@ -209,13 +259,7 @@ pub(super) fn lay_polygon(
             }
         }
     }
-    let mut curves = vec![polygon.circle];
-    curves.extend(lines);
-    if let Some(figure) = StoreEdit::over(&mut work.sketch.figures).get_mut(figure) {
-        figure.curves = curves;
-        figure.own = own;
-    }
-    Ok(gone)
+    Ok(own)
 }
 
 /// LAYS THE COPIES OF A PATTERN AGAIN from its source, through the map of each instance but the first (the source

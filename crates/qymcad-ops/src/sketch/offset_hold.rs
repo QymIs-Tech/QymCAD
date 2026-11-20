@@ -88,14 +88,46 @@ pub(super) fn hold_plain(
     if ends.len() != n || n == 0 {
         return Ok(());
     }
-    let held = || Dimension {
+    arcs_held(work, chain, sources)?;
+    let closed = chain.closure == Closure::Closed;
+    let joints: Vec<Joint> = if closed {
+        (0..n).map(|k| Joint { at: ends[k].start, before: (k + n - 1) % n, after: k }).collect()
+    } else {
+        (1..n).map(|k| Joint { at: ends[k].start, before: k - 1, after: k }).collect()
+    };
+    let mut sized = vec![Sized::Not; n];
+    for joint in joints {
+        joint_held(work, joint, sources, &mut sized, distance)?;
+    }
+    if closed {
+        return Ok(());
+    }
+    hold_free_ends(work, &FreeEnds { first: ends[0].start, last: ends[n - 1].end, sources, distance }, &mut sized)
+}
+
+/// Whether a copy of an arc holds its size as a dimension yet: an arc's copy is sized once, at its first joint or
+/// free end.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Sized {
+    /// Not sized yet.
+    Not,
+    /// Sized.
+    Done,
+}
+
+/// The offset typed, held as a driving dimension.
+fn offset_size(distance: &ValueInput) -> Dimension {
+    Dimension {
         value: qymcad_doc::Value::typed(distance.clone()),
         mode: DimMode::Driving,
         label: default_label(),
         kept: None,
-    };
-    // the arcs: about their source's centre, or about the corner they round
-    for (copied, source) in copies.iter().zip(sources) {
+    }
+}
+
+/// The arcs of the copy held about their source's centre, or about the corner they round.
+fn arcs_held(work: &mut Work<'_, '_>, chain: &Chained<'_>, sources: &[Source]) -> Result<(), Refusal> {
+    for (copied, source) in chain.copies.iter().zip(sources) {
         let Some(EntityKind::Arc(arc)) = work.sketch.entities.get(copied.copy).map(|e| e.kind.clone()) else {
             continue;
         };
@@ -109,69 +141,62 @@ pub(super) fn hold_plain(
             Source::Corner(_) | Source::Line(_) => {}
         }
     }
-    let closed = chain.closure == Closure::Closed;
-    let joints: Vec<Joint> = if closed {
-        (0..n).map(|k| Joint { at: ends[k].start, before: (k + n - 1) % n, after: k }).collect()
-    } else {
-        (1..n).map(|k| Joint { at: ends[k].start, before: k - 1, after: k }).collect()
+    Ok(())
+}
+
+/// A joint of the copy held to its sources: between two lines the offset from each; at an arc on the ray from its
+/// centre through the source point they met at; at a corner rounded square to the line beside it. An arc's copy is
+/// sized once (`sized`), by the offset from that source point.
+fn joint_held(
+    work: &mut Work<'_, '_>,
+    joint: Joint,
+    sources: &[Source],
+    sized: &mut [Sized],
+    distance: &ValueInput,
+) -> Result<(), Refusal> {
+    let v = joint.at;
+    let (prev, next) = (sources[joint.before], sources[joint.after]);
+    let mut size = |work: &mut Work<'_, '_>, arc_at: usize, from: Id<SketchPointRec>| {
+        if sized[arc_at] == Sized::Done {
+            return Ok(());
+        }
+        sized[arc_at] = Sized::Done;
+        let kind = ConstraintKind::Distance { first: from, second: v, axis: DistanceAxis::Aligned };
+        work.constraint_with(kind, Some(offset_size(distance))).map(|_| ())
     };
-    let mut sized = vec![false; n];
-    let size = |work: &mut Work<'_, '_>, from: Id<SketchPointRec>, to: Id<SketchPointRec>| {
-        let kind = ConstraintKind::Distance { first: from, second: to, axis: DistanceAxis::Aligned };
-        work.constraint_with(kind, Some(held())).map(|_| ())
-    };
-    for joint in joints {
-        let v = joint.at;
-        let (prev, next) = (sources[joint.before], sources[joint.after]);
-        match (prev, next) {
-            (Source::Line(first), Source::Line(second)) => {
-                let kind = point_from_line(&work.sketch, v, first);
-                work.constraint_with(kind, Some(held()))?;
-                let kind = point_from_line(&work.sketch, v, second);
-                work.constraint_with(kind, Some(held()))?;
+    match (prev, next) {
+        (Source::Line(first), Source::Line(second)) => {
+            let kind = point_from_line(&work.sketch, v, first);
+            work.constraint_with(kind, Some(offset_size(distance)))?;
+            let kind = point_from_line(&work.sketch, v, second);
+            work.constraint_with(kind, Some(offset_size(distance)))?;
+        }
+        (Source::Arc { centre, start, end }, other) | (other, Source::Arc { centre, start, end }) => {
+            let arc_at =
+                if matches!(prev, Source::Arc { centre: c, .. } if c == centre) { joint.before } else { joint.after };
+            // the source point the two met at: the arc's end the other source shares
+            let shared = match other {
+                Source::Line(line) => [start, end].into_iter().find(|e| *e == line.start || *e == line.end),
+                Source::Arc { start: s, end: e, .. } => [start, end].into_iter().find(|x| *x == s || *x == e),
+                Source::Corner(c) => Some(c),
+            };
+            if let Some(s) = shared {
+                work.constraint(ConstraintKind::PointOnLine { point: v, line: LinePoints { start: centre, end: s } })?;
+                size(work, arc_at, s)?;
             }
-            (Source::Arc { centre, start, end }, other) | (other, Source::Arc { centre, start, end }) => {
-                let arc_at = if matches!(prev, Source::Arc { centre: c, .. } if c == centre) {
-                    joint.before
-                } else {
-                    joint.after
-                };
-                // the source point the two met at: the arc's end the other source shares
-                let shared = match other {
-                    Source::Line(line) => [start, end].into_iter().find(|e| *e == line.start || *e == line.end),
-                    Source::Arc { start: s, end: e, .. } => [start, end].into_iter().find(|x| *x == s || *x == e),
-                    Source::Corner(c) => Some(c),
-                };
-                if let Some(s) = shared {
-                    work.constraint(ConstraintKind::PointOnLine {
-                        point: v,
-                        line: LinePoints { start: centre, end: s },
-                    })?;
-                    if !sized[arc_at] {
-                        sized[arc_at] = true;
-                        size(work, s, v)?;
-                    }
-                }
-            }
-            (Source::Corner(c), other) | (other, Source::Corner(c)) => {
-                let arc_at = if matches!(prev, Source::Corner(_)) { joint.before } else { joint.after };
-                if let Source::Line(line) = other {
-                    work.constraint(ConstraintKind::Perpendicular {
-                        first: LinePoints { start: c, end: v },
-                        second: line,
-                    })?;
-                    if !sized[arc_at] {
-                        sized[arc_at] = true;
-                        size(work, c, v)?;
-                    }
-                }
+        }
+        (Source::Corner(c), other) | (other, Source::Corner(c)) => {
+            let arc_at = if matches!(prev, Source::Corner(_)) { joint.before } else { joint.after };
+            if let Source::Line(line) = other {
+                work.constraint(ConstraintKind::Perpendicular {
+                    first: LinePoints { start: c, end: v },
+                    second: line,
+                })?;
+                size(work, arc_at, c)?;
             }
         }
     }
-    if closed {
-        return Ok(());
-    }
-    hold_free_ends(work, &FreeEnds { first: ends[0].start, last: ends[n - 1].end, sources, distance }, &mut sized)
+    Ok(())
 }
 
 /// The free ends of an open chain of copies and what they are held by.
@@ -189,13 +214,7 @@ struct FreeEnds<'s> {
 /// THE FREE ENDS OF A CHAIN, each square to the end of its source it was offset from where that end is known: on the
 /// line as far as the offset and square to it from that end, or on the ray from the source arc's centre through that
 /// end, the offset away.
-fn hold_free_ends(work: &mut Work<'_, '_>, free: &FreeEnds<'_>, sized: &mut [bool]) -> Result<(), Refusal> {
-    let held = || Dimension {
-        value: qymcad_doc::Value::typed(free.distance.clone()),
-        mode: DimMode::Driving,
-        label: default_label(),
-        kept: None,
-    };
+fn hold_free_ends(work: &mut Work<'_, '_>, free: &FreeEnds<'_>, sized: &mut [Sized]) -> Result<(), Refusal> {
     let length = super::check::number(super::work::numbers(work.edit).as_ref(), free.distance).map_or(0.0, f64::abs);
     let source_ends = chain_ends(free.sources);
     let end_of = |work: &Work<'_, '_>, v: Id<SketchPointRec>| {
@@ -211,7 +230,7 @@ fn hold_free_ends(work: &mut Work<'_, '_>, free: &FreeEnds<'_>, sized: &mut [boo
         match free.sources[end.copy] {
             Source::Line(line) => {
                 let kind = point_from_line(&work.sketch, v, line);
-                work.constraint_with(kind, Some(held()))?;
+                work.constraint_with(kind, Some(offset_size(free.distance)))?;
                 work.constraint(ConstraintKind::Perpendicular {
                     first: LinePoints { start: src, end: v },
                     second: line,
@@ -222,10 +241,10 @@ fn hold_free_ends(work: &mut Work<'_, '_>, free: &FreeEnds<'_>, sized: &mut [boo
                     point: v,
                     line: LinePoints { start: centre, end: src },
                 })?;
-                if !sized[end.copy] {
-                    sized[end.copy] = true;
+                if sized[end.copy] == Sized::Not {
+                    sized[end.copy] = Sized::Done;
                     let kind = ConstraintKind::Distance { first: src, second: v, axis: DistanceAxis::Aligned };
-                    work.constraint_with(kind, Some(held()))?;
+                    work.constraint_with(kind, Some(offset_size(free.distance)))?;
                 }
             }
             Source::Corner(_) => {}

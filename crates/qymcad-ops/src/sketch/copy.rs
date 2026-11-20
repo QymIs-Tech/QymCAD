@@ -160,22 +160,10 @@ pub(super) fn copy_through(
     entities: &[Id<EntityRec>],
     copy: Copying,
 ) -> Result<Copied, Refusal> {
-    let Copying { map, carry } = copy;
+    let Copying { map, .. } = copy;
     let whole = wholes(&work.sketch, entities);
-    let mut taken: Vec<Id<EntityRec>> = entities.to_vec();
-    for figure in &whole {
-        for curve in &figure.curves {
-            if !taken.contains(curve) {
-                taken.push(*curve);
-            }
-        }
-    }
-    let mut sources: BTreeSet<Id<SketchPointRec>> =
-        taken.iter().filter_map(|e| work.sketch.entities.get(*e)).flat_map(|e| e.kind.points()).collect();
-    sources.extend(whole.iter().filter_map(|f| match &f.shape {
-        FigureShape::Rectangle(frame) => Some(frame.centre),
-        FigureShape::Polygon(_) | FigureShape::Slot => None,
-    }));
+    let taken = taken_with(entities, &whole);
+    let sources = source_points(&work.sketch, &taken, &whole);
     let mut points: BTreeMap<Id<SketchPointRec>, Id<SketchPointRec>> = BTreeMap::new();
     for point in &sources {
         if let Some(at) = work.at(*point)
@@ -206,29 +194,8 @@ pub(super) fn copy_through(
     for (from, to) in &points {
         ids.insert(IdMove { from: *from, to: *to });
     }
-    let flips = map.handedness() == Handedness::Mirrored;
     let own: BTreeSet<Id<ConstraintRec>> = whole.iter().flat_map(|f| f.own.iter().copied()).collect();
-    let chosen: Vec<ConstraintRec> = work
-        .sketch
-        .constraints
-        .iter()
-        .filter(|c| !matches!(c.kind, ConstraintKind::Fixed { .. }))
-        .filter(|c| {
-            let mut inside = true;
-            let mut any = false;
-            c.kind.each_point(&mut |p| {
-                inside &= sources.contains(&p);
-                any = true;
-            });
-            any && inside
-        })
-        .filter(|c| match carry {
-            Carry::Internal => true,
-            Carry::Own => own.contains(&c.id) || !(flips && matches!(c.kind, ConstraintKind::Angle { .. })),
-            Carry::Nothing => false,
-        })
-        .cloned()
-        .collect();
+    let chosen = ties_inside(&work.sketch, &sources, &own, copy);
     let mut copied_own = Vec::new();
     let mut ties = Vec::new();
     for source in chosen {
@@ -253,6 +220,65 @@ pub(super) fn copy_through(
     }
     copy_figures(work, &whole, &ids)?;
     Ok(Copied { made, points, ties })
+}
+
+/// The curves asked and the curves of the figures they take whole, each once, the asked first.
+fn taken_with(entities: &[Id<EntityRec>], whole: &[FigureRec]) -> Vec<Id<EntityRec>> {
+    let mut taken: Vec<Id<EntityRec>> = entities.to_vec();
+    for figure in whole {
+        for curve in &figure.curves {
+            if !taken.contains(curve) {
+                taken.push(*curve);
+            }
+        }
+    }
+    taken
+}
+
+/// The points of the curves taken, and the centre of each rectangle taken whole.
+fn source_points(
+    sketch: &qymcad_doc::SketchRec,
+    taken: &[Id<EntityRec>],
+    whole: &[FigureRec],
+) -> BTreeSet<Id<SketchPointRec>> {
+    let mut sources: BTreeSet<Id<SketchPointRec>> =
+        taken.iter().filter_map(|e| sketch.entities.get(*e)).flat_map(|e| e.kind.points()).collect();
+    sources.extend(whole.iter().filter_map(|f| match &f.shape {
+        FigureShape::Rectangle(frame) => Some(frame.centre),
+        FigureShape::Polygon(_) | FigureShape::Slot => None,
+    }));
+    sources
+}
+
+/// The constraints standing wholly on the points copied, not fixes, that the copy carries: all of them, or the own
+/// ties of the figures taken and every one but an angle a mirror would turn, or none.
+fn ties_inside(
+    sketch: &qymcad_doc::SketchRec,
+    sources: &BTreeSet<Id<SketchPointRec>>,
+    own: &BTreeSet<Id<ConstraintRec>>,
+    copy: Copying,
+) -> Vec<ConstraintRec> {
+    let flips = copy.map.handedness() == Handedness::Mirrored;
+    sketch
+        .constraints
+        .iter()
+        .filter(|c| !matches!(c.kind, ConstraintKind::Fixed { .. }))
+        .filter(|c| {
+            let mut inside = true;
+            let mut any = false;
+            c.kind.each_point(&mut |p| {
+                inside &= sources.contains(&p);
+                any = true;
+            });
+            any && inside
+        })
+        .filter(|c| match copy.carry {
+            Carry::Internal => true,
+            Carry::Own => own.contains(&c.id) || !(flips && matches!(c.kind, ConstraintKind::Angle { .. })),
+            Carry::Nothing => false,
+        })
+        .cloned()
+        .collect()
 }
 
 /// The figures taken whole laid again under the copy, their points, curves and own ties those of the copy.

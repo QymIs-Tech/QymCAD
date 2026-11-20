@@ -1753,6 +1753,10 @@ The contours of a sketch kept with stable ids. After every run that changed the 
 - `fn texts_resized(edit: &Edit<'_>, sketch: &SketchRec, evaluation: &Evaluation) -> bool` - Whether the height of a text of the sketch came out otherwise than in the revision the edit started from.
 - `fn in_place(found: &Found, old: &ContourRec) -> bool` - Whether the region `found` stands where the one `old` names stood: their boxes meet.
 - `fn match_ids(before: &Before<'_>, found: &[Found], mut fresh: impl FnMut() -> Id<ContourRec>) -> Vec<Id<ContourRec>>` - The id of every found contour: the id of the contour it was before when one matches, else a new one.
+- `fn curve_set(boundary: &[Id<EntityRec>]) -> BTreeSet<Id<EntityRec>>` - The curves of a boundary as a set.
+- `fn same_first<'a>(matchable: &[&'a ContourRec], found: &[Found], ids: &mut [Option<Id<ContourRec>>]) -> Vec<&'a ContourRec>` - The contours found matched to the ones that were the same ([`Same`]), the pairs of a group nearest marks first; answers the contours that were and are still unmatched.
+- `fn most_shared(free: &mut Vec<&ContourRec>, found: &[Found], ids: &mut [Option<Id<ContourRec>>])` - The contours left paired by the most curves shared, greedily, a closed one only with a closed one.
+- `fn redrawn(before: &Before<'_>, free: &[&ContourRec], found: &[Found], ids: &mut [Option<Id<ContourRec>>])` - A profile drawn again of new curves in the place of one deleted: one new contour of each closure and one gone of the same take its id where it stands in the old one's place.
 - `enum Same` - What makes a found contour the same as one that was: the loop of a text it is, or the curves it is cut from and whether it closes.
 - `impl Same`
   - `fn of(glyph: Option<GlyphOf>, closure: ContourClosure, curves: BTreeSet<Id<EntityRec>>) -> Same` - The key of a contour of `glyph`, or else of `curves` closing as `closure` says.
@@ -1816,6 +1820,9 @@ Curves copied, moved, turned, scaled and mirrored, and the patterns of curves. A
 - `pub(super) enum Carry` - What a copy carries of the constraints among what it copies.
 - `fn wholes(sketch: &qymcad_doc::SketchRec, entities: &[Id<EntityRec>]) -> Vec<FigureRec>` - A FIGURE COPIED IS A FIGURE: the figures of the sketch taken whole by `entities` (a rectangle by its four sides, any other figure by all of its curves), each carried with its record, its points beyond its curves (the centre of a rectangle) and its other curves (the diagonals of a rectangle drawn from its centre).
 - `pub(super) fn copy_through(work: &mut Work<'_, '_>, entities: &[Id<EntityRec>], copy: Copying) -> Result<Copied, Refusal>` - Copies the curves `entities` through `map`, with the figures they take whole and the constraints `carry` says; a copied point that lands on its own source (a point on a mirror line) is the source point itself, so a mirrored half joins its source.
+- `fn taken_with(entities: &[Id<EntityRec>], whole: &[FigureRec]) -> Vec<Id<EntityRec>>` - The curves asked and the curves of the figures they take whole, each once, the asked first.
+- `fn source_points(sketch: &qymcad_doc::SketchRec, taken: &[Id<EntityRec>], whole: &[FigureRec]) -> BTreeSet<Id<SketchPointRec>>` - The points of the curves taken, and the centre of each rectangle taken whole.
+- `fn ties_inside(sketch: &qymcad_doc::SketchRec, sources: &BTreeSet<Id<SketchPointRec>>, own: &BTreeSet<Id<ConstraintRec>>, copy: Copying) -> Vec<ConstraintRec>` - The constraints standing wholly on the points copied, not fixes, that the copy carries: all of them, or the own ties of the figures taken and every one but an angle a mirror would turn, or none.
 - `fn copy_figures(work: &mut Work<'_, '_>, whole: &[FigureRec], ids: &IdMap) -> Result<(), Refusal>` - The figures taken whole laid again under the copy, their points, curves and own ties those of the copy.
 - `pub(super) fn radius_ties(centres: &[Id<SketchPointRec>], images: &BTreeMap<Id<SketchPointRec>, Id<SketchPointRec>>) -> Vec<ConstraintKind>` - THE TIES OF THE IMAGES OF ROUND CURVES TO THE RADII OF THEIR SOURCES: each of `centres` whose image `images` gives is tied equal in radius to it; a centre the map leaves in place is its own image and is tied to nothing.
 - `pub(super) struct Copied` - What a copy through a map made: the curves, and the image of every point of the source (a point the map leaves in place is its own image).
@@ -1888,6 +1895,10 @@ Corners rounded or bevelled: at a point where two curves end, at a pair of curve
 - `enum Spline` - Whether a side is a spline, whose way on past its end is no point of it.
 - `fn before(work: &Work<'_, '_>, entity: Id<EntityRec>, corner: Id<SketchPointRec>) -> Option<Before>` - The side `entity` of the corner at `corner` before the cut.
 - `fn cut_corner(work: &mut Work<'_, '_>, corner: Corner, cut: Cut, tool: &CornerTool) -> Result<Vec<Id<EntityRec>>, Refusal>` - Cuts one corner; answers the sides the cut took whole, which go.
+- `struct Laying` - The two sides of a corner cut back, the use the cut takes from the first curve, and the curves the cut ate.
+- `fn lay_cut(work: &mut Work<'_, '_>, laying: Laying<'_>, cut: Cut, tool: &CornerTool) -> Result<Option<Id<SketchPointRec>>, Refusal>` - The cut laid between the two sides: a rounding's arc, touching each side left and holding its size as a dimension, with its centre; for a bevel the line of the cut, and no centre.
+- `struct BevelAt` - A bevel cut at the corner `point`: its first side cut back, the end of the cut on the second, and the cut.
+- `fn bevel_kept(work: &mut Work<'_, '_>, tool: &CornerTool, at: BevelAt) -> Result<(), Refusal>` - The size of a bevel held as dimensions; a rounding holds its own in [`lay_cut`].
 - `pub(super) struct KeptRound` - The size a rounding keeps: how it was given and the value typed.
 - `pub(super) enum KeptBy` - Which measure of a rounding is its dimension.
 - `pub(super) fn kept_round(tool: &CornerTool) -> Option<KeptRound<'_>>` - The size a rounding tool keeps; `None` for a bevel.
@@ -1906,6 +1917,10 @@ What the counts of a sketch lay: the sides of a regular polygon and the copies o
 - `pub(super) fn sides_of(sketch: &SketchRec, figure: &FigureRec) -> Vec<Id<EntityRec>>` - The sides of a polygon figure, in order round it.
 - `pub(super) struct PolygonSides` - How a polygon's sides are laid.
 - `pub(super) fn lay_polygon(work: &mut Work<'_, '_>, figure: Id<FigureRec>, lay: PolygonSides) -> Result<Vec<AnyId>, Refusal>` - Lays the sides of the polygon `figure` as equal sides with their corners on its circle, or touching it (a polygon circumscribed about it, [`OnCircle::Sides`]): the corners and the sides that stay keep their ids, the turn of the first corner is kept, the figure's own constraints are laid again.
+- `fn corners_laid(work: &mut Work<'_, '_>, ring: PolygonRing, old_corners: &[Id<SketchPointRec>], sides: usize) -> Result<Vec<Id<SketchPointRec>>, Refusal>` - The corners of the ring, the corners kept moved onto it and the rest made.
+- `fn sides_laid(work: &mut Work<'_, '_>, corners: &[Id<SketchPointRec>], old_sides: &[Id<EntityRec>]) -> Result<Vec<Id<EntityRec>>, Refusal>` - The sides between the corners, the sides kept reshaped onto them and the rest made.
+- `struct Circled` - The circle of a polygon and how the polygon stands on it.
+- `fn polygon_held(work: &mut Work<'_, '_>, corners: &[Id<SketchPointRec>], circled: Circled) -> Result<Vec<Id<ConstraintRec>>, Refusal>` - The polygon's own constraints: inscribed, its corners on the circle and every side equal to the first; circumscribed, every side touching the circle, the first two corners as far from the centre and every side but the last equal to the first.
 - `fn relay_pattern(edit: &mut Edit<'_>, at: PatternAt, maps: &[Map2]) -> Result<(), Refusal>` - LAYS THE COPIES OF A PATTERN AGAIN from its source, through the map of each instance but the first (the source itself): the copies it had go with what stood on them, and each instance is a copy as a mirror makes one - the copies keep the ties and the sizes of the source among themselves ([`super::copy::Carry::Own`]), as references the images hold, every point of a copy stands as the image of its source ([`qymcad_doc::PointImage`]), and each round copy is tied to the radius of its source.
 - `pub(super) fn drop_laid(edit: &mut Edit<'_>, at: PatternAt) -> Result<Option<Applied>, Refusal>` - THE COPIES A PATTERN LAID TAKEN OFF IT AND DELETED, with what stood on them, its record kept: before it is laid again, deleted, or a mirror laid anew.
 - `pub(super) struct Laid` - What a pattern laid, taken off its record before it is laid again or deleted: its copies are parts of the record, and deleted while it still held them they would take the record with them.
@@ -2006,6 +2021,9 @@ Drawing: every shape of [`Shape`] laid into a sketch as points, curves and the c
   - `pub(super) fn landed(&self) -> &[Id<SketchPointRec>]` - The new points the shape put, which may have landed on a curve.
 - `pub(super) fn suggested(work: &Work<'_, '_>, laid: &Laid, shape: &Shape) -> Vec<ConstraintKind>` - The ties a shape laid into `work` suggests ([`super::ties`]): the shape's own (level lines, a round curve touching what it was drawn against), each new point on the curve it landed on, each loose line lined up with the lines drawn before it.
 - `pub(super) fn lay_shape(work: &mut Work<'_, '_>, op: &DrawShape) -> Result<Laid, Refusal>` - Lays the points, curves and own constraints of a shape into `work`, without its ties.
+- `fn line_shape(work: &mut Work<'_, '_>, by: LineBy, use_: EntityUse, drawn: &mut Drawn) -> Result<(), Refusal>` - A line from one spot to another, levelled when it lies along an axis; its new ends landed where clicked.
+- `fn text(work: &mut Work<'_, '_>, by: &crate::TextBy, use_: EntityUse) -> Result<(), Refusal>` - A text laid with its outlines, its height a value of its own.
+- `fn landed_where_clicked(work: &Work<'_, '_>, shape: &Shape, points_before: &BTreeSet<Id<SketchPointRec>>, drawn: &mut Drawn)` - The new points standing where the shape was clicked ([`clicked`]), not counted yet, counted as landed.
 - `fn clicked(shape: &Shape) -> Vec<Point2>` - The places a shape was clicked at where it puts a point of its own (a spot on a point of the sketch is that point already), besides the ends of lines and the end of an arc, which are tied as they are laid.
 - `fn lines_drawn(shape: &Shape) -> bool` - Whether a shape is drawn as loose lines, which a drawing ties to the lines they line up with; the sides of a figure are held by the figure itself.
 - `fn polyline(work: &mut Work<'_, '_>, by: &crate::PolylineBy, use_: EntityUse, drawn: &mut Drawn) -> Result<(), Refusal>` - A chain of lines, closed when asked.
@@ -2333,8 +2351,12 @@ An offset of lines and arcs held to its source by one constraint for each freedo
 - `pub(super) fn plain_sources(work: &Work<'_, '_>, copies: &[Copied]) -> Option<Vec<Source>>` - The source of every copy of a chain, when every copy is a line or an arc offset from a line, an arc or a corner; `None` otherwise (a circle, an ellipse, a spline: held their own way).
 - `struct Joint` - A joint of the copy: the corner between two copies and the places of the two in the chain.
 - `pub(super) fn hold_plain(work: &mut Work<'_, '_>, chain: &Chained<'_>, sources: &[Source], distance: &ValueInput) -> Result<(), Refusal>` - Holds a chain of copies of lines and arcs to its source.
+- `enum Sized` - Whether a copy of an arc holds its size as a dimension yet: an arc's copy is sized once, at its first joint or free end.
+- `fn offset_size(distance: &ValueInput) -> Dimension` - The offset typed, held as a driving dimension.
+- `fn arcs_held(work: &mut Work<'_, '_>, chain: &Chained<'_>, sources: &[Source]) -> Result<(), Refusal>` - The arcs of the copy held about their source's centre, or about the corner they round.
+- `fn joint_held(work: &mut Work<'_, '_>, joint: Joint, sources: &[Source], sized: &mut [Sized], distance: &ValueInput) -> Result<(), Refusal>` - A joint of the copy held to its sources: between two lines the offset from each; at an arc on the ray from its centre through the source point they met at; at a corner rounded square to the line beside it.
 - `struct FreeEnds` - The free ends of an open chain of copies and what they are held by.
-- `fn hold_free_ends(work: &mut Work<'_, '_>, free: &FreeEnds<'_>, sized: &mut [bool]) -> Result<(), Refusal>` - THE FREE ENDS OF A CHAIN, each square to the end of its source it was offset from where that end is known: on the line as far as the offset and square to it from that end, or on the ray from the source arc's centre through that end, the offset away.
+- `fn hold_free_ends(work: &mut Work<'_, '_>, free: &FreeEnds<'_>, sized: &mut [Sized]) -> Result<(), Refusal>` - THE FREE ENDS OF A CHAIN, each square to the end of its source it was offset from where that end is known: on the line as far as the offset and square to it from that end, or on the ray from the source arc's centre through that end, the offset away.
 - `struct FreeEnd` - A free end of a chain: the copy it ends and the point.
 - `fn chain_ends(sources: &[Source]) -> Vec<Id<SketchPointRec>>` - The ends of the source chain: the ends of its lines and arcs that no other of them shares.
 

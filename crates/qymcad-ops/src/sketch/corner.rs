@@ -597,35 +597,10 @@ fn cut_corner(
     };
     let cuts = [side(first, first_at), side(second, second_at)];
     carry_equal(work, corner.point, &cuts);
-    let centre = if let (Some(kept), Some(centre_at)) = (kept_round(tool), cut.centre) {
-        let centre = work.point(centre_at)?;
-        let turning = if (cut.first_at - centre_at).cross(cut.second_at - centre_at) > 0.0 {
-            Turning::CounterClockwise
-        } else {
-            Turning::Clockwise
-        };
-        let arc = qymcad_doc::ArcPoints { centre, start: first_at, end: second_at, turning };
-        let id = work.entity(EntityKind::Arc(arc), usage)?;
-        for side in [first, second].iter().filter(|s| !eaten.contains(&s.entity)) {
-            if let Some(tie) = tangency(work, Touching { other: side.entity, round: id }) {
-                work.constraint(tie)?;
-            }
-        }
-        let value = Dimension {
-            value: qymcad_doc::Value::typed(kept.value.clone()),
-            mode: DimMode::Driving,
-            label: default_label(),
-            kept: None,
-        };
-        work.constraint_with(round_measure(kept.by, arc), Some(value))?;
-        Some(centre)
-    } else {
-        work.entity(EntityKind::Line(LinePoints { start: first_at, end: second_at }), usage)?;
-        None
-    };
-    let whole = !eaten.contains(&first.entity) && !eaten.contains(&second.entity);
     let sides =
         Rounded { first: Touched { side: first, at: first_at }, second: Touched { side: second, at: second_at } };
+    let centre = lay_cut(work, Laying { sides, usage, eaten: &eaten }, cut, tool)?;
+    let whole = !eaten.contains(&first.entity) && !eaten.contains(&second.entity);
     if centre.is_some()
         && whole
         && let Some(place) = sharp_of_rounding(work, sides, corner.point)
@@ -638,9 +613,69 @@ fn cut_corner(
     if !eaten.contains(&second.entity) {
         hold_sharp(work, Sharp { point: corner.point, side: second, at: second_at, centre })?;
     }
+    bevel_kept(work, tool, BevelAt { point: corner.point, first: sides.first, second_at, cut })?;
+    Ok(eaten)
+}
+
+/// The two sides of a corner cut back, the use the cut takes from the first curve, and the curves the cut ate.
+#[derive(Clone, Copy)]
+struct Laying<'e> {
+    sides: Rounded,
+    usage: EntityUse,
+    eaten: &'e [Id<EntityRec>],
+}
+
+/// The cut laid between the two sides: a rounding's arc, touching each side left and holding its size as a
+/// dimension, with its centre; for a bevel the line of the cut, and no centre.
+fn lay_cut(
+    work: &mut Work<'_, '_>,
+    laying: Laying<'_>,
+    cut: Cut,
+    tool: &CornerTool,
+) -> Result<Option<Id<SketchPointRec>>, Refusal> {
+    let Laying { sides: Rounded { first, second }, usage, eaten } = laying;
+    let (Some(kept), Some(centre_at)) = (kept_round(tool), cut.centre) else {
+        work.entity(EntityKind::Line(LinePoints { start: first.at, end: second.at }), usage)?;
+        return Ok(None);
+    };
+    let centre = work.point(centre_at)?;
+    let turning = if (cut.first_at - centre_at).cross(cut.second_at - centre_at) > 0.0 {
+        Turning::CounterClockwise
+    } else {
+        Turning::Clockwise
+    };
+    let arc = qymcad_doc::ArcPoints { centre, start: first.at, end: second.at, turning };
+    let id = work.entity(EntityKind::Arc(arc), usage)?;
+    for side in [first.side, second.side].iter().filter(|s| !eaten.contains(&s.entity)) {
+        if let Some(tie) = tangency(work, Touching { other: side.entity, round: id }) {
+            work.constraint(tie)?;
+        }
+    }
+    let value = Dimension {
+        value: qymcad_doc::Value::typed(kept.value.clone()),
+        mode: DimMode::Driving,
+        label: default_label(),
+        kept: None,
+    };
+    work.constraint_with(round_measure(kept.by, arc), Some(value))?;
+    Ok(Some(centre))
+}
+
+/// A bevel cut at the corner `point`: its first side cut back, the end of the cut on the second, and the cut.
+#[derive(Clone, Copy)]
+struct BevelAt {
+    point: Id<SketchPointRec>,
+    first: Touched,
+    second_at: Id<SketchPointRec>,
+    cut: Cut,
+}
+
+/// The size of a bevel held as dimensions; a rounding holds its own in [`lay_cut`].
+fn bevel_kept(work: &mut Work<'_, '_>, tool: &CornerTool, at: BevelAt) -> Result<(), Refusal> {
     // THE BEVEL KEEPS ITS SIZE AS DIMENSIONS, so it can be changed afterwards and the cut follows: a bevel of equal legs
     // by its cut, its two legs from the sharp held equal; two legs each from the sharp; a leg and the angle between the
     // way of the first side to the sharp and the cut, the arc of the angle 1.25 of the cut out
+    let BevelAt { point, first: Touched { side: first, at: first_at }, second_at, cut } = at;
     match tool {
         CornerTool::ChamferEqual { cut: length } => {
             let cut_line = ConstraintKind::Distance { first: first_at, second: second_at, axis: DistanceAxis::Aligned };
@@ -652,17 +687,17 @@ fn cut_corner(
             };
             work.constraint_with(cut_line, Some(held))?;
             work.constraint(ConstraintKind::Equal {
-                first: LinePoints { start: corner.point, end: first_at },
-                second: LinePoints { start: corner.point, end: second_at },
+                first: LinePoints { start: point, end: first_at },
+                second: LinePoints { start: point, end: second_at },
             })?;
         }
         CornerTool::Chamfer { first: one, second: two } => {
-            leg(work, Leg { from: corner.point, to: first_at }, one)?;
-            leg(work, Leg { from: corner.point, to: second_at }, two)?;
+            leg(work, Leg { from: point, to: first_at }, one)?;
+            leg(work, Leg { from: point, to: second_at }, two)?;
         }
         CornerTool::ChamferAngle { leg: one, angle } => {
-            leg(work, Leg { from: corner.point, to: first_at }, one)?;
-            let way = if line_points(&work.sketch, first.entity).is_some() { first.far } else { corner.point };
+            leg(work, Leg { from: point, to: first_at }, one)?;
+            let way = if line_points(&work.sketch, first.entity).is_some() { first.far } else { point };
             let at = bevel_angle(BevelLine { start: first_at, end: second_at }, way);
             let arc = 1.25 * cut.first_at.distance(cut.second_at);
             let label = DimLabel { stand: LabelStand::Off(Length::mm(arc)), along: LabelAlong::Default };
@@ -672,7 +707,7 @@ fn cut_corner(
         }
         CornerTool::Fillet { .. } | CornerTool::FilletChord { .. } | CornerTool::FilletArc { .. } => {}
     }
-    Ok(eaten)
+    Ok(())
 }
 
 /// The size a rounding keeps: how it was given and the value typed.

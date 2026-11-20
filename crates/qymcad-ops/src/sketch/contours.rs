@@ -547,17 +547,34 @@ fn in_place(found: &Found, old: &ContourRec) -> bool {
 /// the rectangle a prism stood on was deleted is another profile, and the prism stays red with its profile lost instead
 /// of building quietly from the circle. A record that never kept its place takes it as before.
 fn match_ids(before: &Before<'_>, found: &[Found], mut fresh: impl FnMut() -> Id<ContourRec>) -> Vec<Id<ContourRec>> {
-    let set = |b: &[Id<EntityRec>]| -> BTreeSet<Id<EntityRec>> { b.iter().copied().collect() };
     qymcad_math::work::did(qymcad_math::work::WorkKind::RecordWalked, before.matchable.len() + found.len());
-    let mut free: Vec<&ContourRec> = before.matchable.clone();
     let mut ids: Vec<Option<Id<ContourRec>>> = vec![None; found.len()];
+    let mut free = same_first(&before.matchable, found, &mut ids);
+    most_shared(&mut free, found, &mut ids);
+    redrawn(before, &free, found, &mut ids);
+    ids.into_iter().map(|id| id.unwrap_or_else(&mut fresh)).collect()
+}
+
+/// The curves of a boundary as a set.
+fn curve_set(boundary: &[Id<EntityRec>]) -> BTreeSet<Id<EntityRec>> {
+    boundary.iter().copied().collect()
+}
+
+/// The contours found matched to the ones that were the same ([`Same`]), the pairs of a group nearest marks first;
+/// answers the contours that were and are still unmatched.
+fn same_first<'a>(
+    matchable: &[&'a ContourRec],
+    found: &[Found],
+    ids: &mut [Option<Id<ContourRec>>],
+) -> Vec<&'a ContourRec> {
+    let mut free: Vec<&ContourRec> = matchable.to_vec();
     let mut groups: HashMap<Same, Group> = HashMap::new();
     for (index, contour) in found.iter().enumerate() {
-        let key = Same::of(contour.glyph, contour.closure, set(&contour.boundary));
+        let key = Same::of(contour.glyph, contour.closure, curve_set(&contour.boundary));
         groups.entry(key).or_default().found.push(index);
     }
     for (at, old) in free.iter().enumerate() {
-        if let Some(group) = groups.get_mut(&Same::of(old.glyph, old.closure, set(&old.boundary))) {
+        if let Some(group) = groups.get_mut(&Same::of(old.glyph, old.closure, curve_set(&old.boundary))) {
             group.old.push(at);
         }
     }
@@ -592,6 +609,11 @@ fn match_ids(before: &Before<'_>, found: &[Found], mut fresh: impl FnMut() -> Id
     }
     let mut left = taken.iter();
     free.retain(|_| left.next().is_some_and(|t| !*t));
+    free
+}
+
+/// The contours left paired by the most curves shared, greedily, a closed one only with a closed one.
+fn most_shared(free: &mut Vec<&ContourRec>, found: &[Found], ids: &mut [Option<Id<ContourRec>>]) {
     // Then the contour of curves sharing the most curves with one that was, greedily, a closed one only with a closed
     // one: an L of six lines drawn line by line is an open chain of five before the sixth closes it, and a closed loop
     // paired with that chain leaves the deleted profile waiting in its place with no loop. Reported behaviour: a
@@ -599,9 +621,9 @@ fn match_ids(before: &Before<'_>, found: &[Found], mut fresh: impl FnMut() -> Id
     loop {
         let mut best = Best::most();
         for (index, contour) in found.iter().enumerate().filter(|(i, c)| ids[*i].is_none() && c.glyph.is_none()) {
-            let wanted = set(&contour.boundary);
+            let wanted = curve_set(&contour.boundary);
             for (at, old) in free.iter().enumerate().filter(|(_, old)| old.closure == contour.closure) {
-                let shared = set(&old.boundary).intersection(&wanted).count();
+                let shared = curve_set(&old.boundary).intersection(&wanted).count();
                 if shared > 0 {
                     best.offer(shared, Pairing { found: index, old: at });
                 }
@@ -612,6 +634,11 @@ fn match_ids(before: &Before<'_>, found: &[Found], mut fresh: impl FnMut() -> Id
         };
         ids[pairing.found] = Some(free.swap_remove(pairing.old).id);
     }
+}
+
+/// A profile drawn again of new curves in the place of one deleted: one new contour of each closure and one gone of
+/// the same take its id where it stands in the old one's place.
+fn redrawn(before: &Before<'_>, free: &[&ContourRec], found: &[Found], ids: &mut [Option<Id<ContourRec>>]) {
     for closure in [ContourClosure::Closed, ContourClosure::Open] {
         let new: Vec<usize> = found
             .iter()
@@ -632,7 +659,6 @@ fn match_ids(before: &Before<'_>, found: &[Found], mut fresh: impl FnMut() -> Id
             ids[*index] = Some(old.id);
         }
     }
-    ids.into_iter().map(|id| id.unwrap_or_else(&mut fresh)).collect()
 }
 
 /// What makes a found contour the same as one that was: the loop of a text it is, or the curves it is cut from and

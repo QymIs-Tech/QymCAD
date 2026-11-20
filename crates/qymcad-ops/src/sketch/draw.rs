@@ -105,13 +105,7 @@ pub(super) fn lay_shape(work: &mut Work<'_, '_>, op: &DrawShape) -> Result<Laid,
     let use_ = op.usage;
     match &op.shape {
         Shape::Point(spot) => drawn.landed.push(spot_point(work, *spot)?),
-        Shape::Line(LineBy { from, to }) => {
-            let start = spot_point(work, *from)?;
-            let end = spot_point(work, *to)?;
-            work.entity(EntityKind::Line(LinePoints { start, end }), use_)?;
-            level(work, LinePoints { start, end }, &mut drawn.ties);
-            drawn.landed.extend(new_points(*from, start).into_iter().chain(new_points(*to, end)));
-        }
+        Shape::Line(by) => line_shape(work, *by, use_, &mut drawn)?,
         Shape::Polyline(by) => polyline(work, by, use_, &mut drawn)?,
         Shape::Rect(by) => rect(work, *by, use_)?,
         Shape::Circle(by) => circle(work, by, use_, &mut drawn.ties)?,
@@ -127,29 +121,55 @@ pub(super) fn lay_shape(work: &mut Work<'_, '_>, op: &DrawShape) -> Result<Laid,
             ellipse(work, by.ellipse.centre, &Curve::Oval(oval), use_)?;
         }
         Shape::Spline(by) => spline(work, by, use_)?,
-        Shape::Text(by) => {
-            let id = work.edit.new_id();
-            StoreEdit::over(&mut work.sketch.texts).insert(TextRec {
-                id,
-                at: by.at,
-                height: Value::typed(by.height.clone()),
-                turn: by.turn,
-                text: by.content.clone(),
-                usage: use_,
-                outlines: by.outlines.clone(),
-                font: by.font.clone(),
-            })?;
-            work.made(AnyId::Text(id));
-        }
+        Shape::Text(by) => text(work, by, use_)?,
         Shape::Note(by) => {
             let id = work.edit.new_id();
             StoreEdit::over(&mut work.sketch.notes).insert(NoteRec { id, at: by.at, text: by.content.clone() })?;
             work.made(AnyId::Note(id));
         }
     }
+    landed_where_clicked(work, &op.shape, &points_before, &mut drawn);
+    Ok(Laid { before, drawn })
+}
+
+/// A line from one spot to another, levelled when it lies along an axis; its new ends landed where clicked.
+fn line_shape(work: &mut Work<'_, '_>, by: LineBy, use_: EntityUse, drawn: &mut Drawn) -> Result<(), Refusal> {
+    let LineBy { from, to } = by;
+    let start = spot_point(work, from)?;
+    let end = spot_point(work, to)?;
+    work.entity(EntityKind::Line(LinePoints { start, end }), use_)?;
+    level(work, LinePoints { start, end }, &mut drawn.ties);
+    drawn.landed.extend(new_points(from, start).into_iter().chain(new_points(to, end)));
+    Ok(())
+}
+
+/// A text laid with its outlines, its height a value of its own.
+fn text(work: &mut Work<'_, '_>, by: &crate::TextBy, use_: EntityUse) -> Result<(), Refusal> {
+    let id = work.edit.new_id();
+    StoreEdit::over(&mut work.sketch.texts).insert(TextRec {
+        id,
+        at: by.at,
+        height: Value::typed(by.height.clone()),
+        turn: by.turn,
+        text: by.content.clone(),
+        usage: use_,
+        outlines: by.outlines.clone(),
+        font: by.font.clone(),
+    })?;
+    work.made(AnyId::Text(id));
+    Ok(())
+}
+
+/// The new points standing where the shape was clicked ([`clicked`]), not counted yet, counted as landed.
+fn landed_where_clicked(
+    work: &Work<'_, '_>,
+    shape: &Shape,
+    points_before: &BTreeSet<Id<SketchPointRec>>,
+    drawn: &mut Drawn,
+) {
     // THE POINTS A DRAWING TOOL PUT DOWN WHERE IT WAS CLICKED are tied to what they landed on, whatever the tool: the
     // corners of a rectangle clicked, a centre, the ends of an arc, the nodes of a spline
-    for place in clicked(&op.shape) {
+    for place in clicked(shape) {
         let landed = work.sketch.points.iter().find(|p| {
             !points_before.contains(&p.id)
                 && !drawn.landed.contains(&p.id)
@@ -159,7 +179,6 @@ pub(super) fn lay_shape(work: &mut Work<'_, '_>, op: &DrawShape) -> Result<Laid,
             drawn.landed.push(point);
         }
     }
-    Ok(Laid { before, drawn })
 }
 
 /// The places a shape was clicked at where it puts a point of its own (a spot on a point of the sketch is that point
