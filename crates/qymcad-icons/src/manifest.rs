@@ -352,46 +352,69 @@ fn fallbacks(language: &str) -> Vec<String> {
     if exact == primary { vec![exact] } else { vec![exact, primary] }
 }
 
+/// The id of a manifest checked: not empty, not too long, lower-case letters and digits with `-` and `_` inside.
+fn checked_id(id: &str) -> Result<ResourceId, ManifestProblem> {
+    if id.is_empty() {
+        return Err(ManifestProblem::Empty { field: ManifestField::Id });
+    }
+    if id.chars().count() > MAX_ID_CHARS {
+        return Err(ManifestProblem::TooLong { field: ManifestField::Id, locale: None, limit: MAX_ID_CHARS });
+    }
+    let edge = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
+    let inner = |c: char| edge(c) || c == '-' || c == '_';
+    if !id.starts_with(edge) || !id.ends_with(edge) || !id.chars().all(inner) {
+        return Err(ManifestProblem::IdCharacters);
+    }
+    ResourceId::new(id).ok_or(ManifestProblem::IdCharacters)
+}
+
+/// The rule of a text of one line of `field`, at most `limit` characters.
+fn one_line(field: ManifestField, limit: usize) -> TextRule<'static> {
+    TextRule { field, limit, lines: Lines::One, locale: None }
+}
+
+/// The rule of the description: many lines, at most [`MAX_DESCRIPTION_CHARS`].
+fn description_rule() -> TextRule<'static> {
+    TextRule { lines: Lines::Many, ..one_line(ManifestField::Description, MAX_DESCRIPTION_CHARS) }
+}
+
+/// The texts of the manifest checked: a name, then each text within its rule.
+fn texts_checked(fields: &ManifestFields) -> Result<(), ManifestProblem> {
+    if fields.name.trim().is_empty() {
+        return Err(ManifestProblem::Empty { field: ManifestField::Name });
+    }
+    text_rules(&fields.name, one_line(ManifestField::Name, MAX_NAME_CHARS))?;
+    text_rules(&fields.version, one_line(ManifestField::Version, MAX_VERSION_CHARS))?;
+    text_rules(&fields.author, one_line(ManifestField::Author, MAX_AUTHOR_CHARS))?;
+    text_rules(&fields.license, one_line(ManifestField::License, MAX_LICENSE_CHARS))?;
+    text_rules(&fields.description, description_rule())
+}
+
+/// The translations checked: not too many, each of a language tag, its name and description within their rules.
+fn translations_checked(fields: &ManifestFields) -> Result<(), ManifestProblem> {
+    if fields.translations.len() > MAX_TRANSLATIONS {
+        return Err(ManifestProblem::TooManyTranslations { limit: MAX_TRANSLATIONS });
+    }
+    for (tag, text) in &fields.translations {
+        if tag.chars().count() > MAX_LOCALE_CHARS || tag.parse::<LanguageIdentifier>().is_err() {
+            return Err(ManifestProblem::BadLocale { tag: tag.clone() });
+        }
+        let locale = Some(tag.as_str());
+        text_rules(&text.name, TextRule { locale, ..one_line(ManifestField::Name, MAX_NAME_CHARS) })?;
+        text_rules(&text.description, TextRule { locale, ..description_rule() })?;
+    }
+    Ok(())
+}
+
 impl IconManifest {
     /// A manifest from its fields, checked.
     ///
     /// # Errors
     /// The first [`ManifestProblem`] of the fields.
     pub fn new(fields: ManifestFields) -> Result<IconManifest, ManifestProblem> {
-        let id = &fields.id;
-        if id.is_empty() {
-            return Err(ManifestProblem::Empty { field: ManifestField::Id });
-        }
-        if id.chars().count() > MAX_ID_CHARS {
-            return Err(ManifestProblem::TooLong { field: ManifestField::Id, locale: None, limit: MAX_ID_CHARS });
-        }
-        let edge = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
-        let inner = |c: char| edge(c) || c == '-' || c == '_';
-        if !id.starts_with(edge) || !id.ends_with(edge) || !id.chars().all(inner) {
-            return Err(ManifestProblem::IdCharacters);
-        }
-        let resource = ResourceId::new(id).ok_or(ManifestProblem::IdCharacters)?;
-        if fields.name.trim().is_empty() {
-            return Err(ManifestProblem::Empty { field: ManifestField::Name });
-        }
-        let one = |field, limit| TextRule { field, limit, lines: Lines::One, locale: None };
-        text_rules(&fields.name, one(ManifestField::Name, MAX_NAME_CHARS))?;
-        text_rules(&fields.version, one(ManifestField::Version, MAX_VERSION_CHARS))?;
-        text_rules(&fields.author, one(ManifestField::Author, MAX_AUTHOR_CHARS))?;
-        text_rules(&fields.license, one(ManifestField::License, MAX_LICENSE_CHARS))?;
-        let description = TextRule { lines: Lines::Many, ..one(ManifestField::Description, MAX_DESCRIPTION_CHARS) };
-        text_rules(&fields.description, description)?;
-        if fields.translations.len() > MAX_TRANSLATIONS {
-            return Err(ManifestProblem::TooManyTranslations { limit: MAX_TRANSLATIONS });
-        }
-        for (tag, text) in &fields.translations {
-            if tag.chars().count() > MAX_LOCALE_CHARS || tag.parse::<LanguageIdentifier>().is_err() {
-                return Err(ManifestProblem::BadLocale { tag: tag.clone() });
-            }
-            let name = TextRule { locale: Some(tag.as_str()), ..one(ManifestField::Name, MAX_NAME_CHARS) };
-            text_rules(&text.name, name)?;
-            text_rules(&text.description, TextRule { locale: Some(tag.as_str()), ..description })?;
-        }
+        let resource = checked_id(&fields.id)?;
+        texts_checked(&fields)?;
+        translations_checked(&fields)?;
         Ok(IconManifest { fields, resource })
     }
 

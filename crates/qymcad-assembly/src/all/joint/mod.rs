@@ -256,64 +256,13 @@ impl Recipe for Joint {
             }
             return answer;
         }
-        let picked_connector = connector_of(&put.value);
-        if picked_connector.is_none() && anchor_of(&put.value, read).is_none() {
-            return HitAnswer::Refuse(refused(key!("j-geometry-missing")));
+        if let Some(refusal) = self.anchor_refused(state, put, read) {
+            return HitAnswer::Refuse(refusal);
         }
-        if let Some(record) = Joint::edited(state.editing, read) {
-            let now = if put.slot == keys.first { record.first } else { record.second };
-            if picked_connector.is_some_and(|picked| picked != now) {
-                return HitAnswer::Refuse(refused(key!("j-conn-pick")));
-            }
+        if let Some(answer) = self.against_other(state, put, read) {
+            return answer;
         }
-        let other = if put.slot == keys.second { &keys.first } else { &keys.second };
-        if let Some(held) = held(state, other) {
-            // the same place again lets the other anchor go and the joint asks for it anew, as the released second
-            // click on the place of anchor A did, saying `jt-click-a` (the fact `let_go`, read by the derive)
-            // by origins the pick is the part as a whole: a second click on the same part is no place clicked again
-            if *held == put.value && state.lit(&keys.origin) == Lit::Off {
-                let mut next = state.clone();
-                next.slots.remove(other);
-                next.set_fact(&keys.let_go, Found::Holds);
-                return HitAnswer::Replace(Box::new(self.with_ends(next, read)));
-            }
-            if let Some(level) = Joint::owner(held, read)
-                && Joint::owner(&put.value, read) == Some(level)
-            {
-                // one part waits for an anchor on the other, said as information; two parts of one subassembly are
-                // refused: their joint is made inside it, as the released click said
-                if Joint::part(held, read) == Joint::part(&put.value, read) {
-                    // a reopened joint refuses an anchor on the part of its other end, as the released re-pick did
-                    if Joint::editing(state.editing).is_some() {
-                        return HitAnswer::Refuse(refused(key!("j-same-part")));
-                    }
-                    let told = Phrase::new(key!("j-pick-other-part"));
-                    return HitAnswer::Refuse(Refusal::informed(told, RefusalPlace::Whole));
-                }
-                return HitAnswer::Refuse(refused(key!("j-same-subassembly")));
-            }
-        }
-        let mut next = state.clone();
-        next.slots.insert(put.slot.clone(), SlotFill { values: vec![put.value] });
-        next.set_fact(&keys.let_go, Found::Not);
-        next.set_fact(&keys.axis_off, Found::Not);
-        next.set_fact(&keys.end_back, Found::Not);
-        // an end of a reopened joint picked anew shows the side the joint will stand on at once
-        if Joint::editing(state.editing).is_some()
-            && let Some(lit) = change::side_after_pick(self, &next, read)
-        {
-            next.switches.insert(keys.side.clone(), lit);
-        }
-        let next = self.with_ends(next, read);
-        // the second end of a new joint makes it, and the take goes on editing it, as the released second click made
-        // the joint and opened it ("Editing: Revolute 1"): its freedoms play, its side turns, at once
-        if Joint::editing(state.editing).is_none()
-            && held(&next, &keys.first).is_some()
-            && held(&next, &keys.second).is_some()
-        {
-            return HitAnswer::Finish(Box::new(next));
-        }
-        HitAnswer::Replace(Box::new(next))
+        self.anchor_taken(state, put, read)
     }
 
     /// The quarter turn of an end adds 90 deg to that end's turn; a play of a freedom starts it over the range of its
@@ -362,70 +311,23 @@ impl Recipe for Joint {
     /// (`assembly_hotkey`); its first anchor held, that part B is next (`joint_pick_anchor_click`). A joint reopened
     /// says the kind chosen on its bar while it differs from the record's (`g-joint-kind-set`).
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
-        let mut derived = said_done(change::plate(self, state, read), state, &Done::Joint);
-        // a joint reopened says its editing is over at Apply too, a change applied or none, as the released
-        // `exit_joint_edit` said, reached at Apply through `joint_edit_keep`
-        if let Some(joint) = Joint::editing(state.editing).and_then(|joint| read.doc.joint(joint)) {
-            // the range of every bounded freedom and its axis drawn while the joint is edited, as released
-            derived.inputs.items.extend(marks::marks(joint, read));
-        }
-        if Joint::editing(state.editing).is_some() {
-            // a joint made by this take is said made at its Apply, and taken back at Esc
-            let over = if state.facts.contains(&self.keys.made_here) {
-                derived.takes_back = qymcad_tool::TakesBack::MadeStep;
-                Notice::of(&Done::Joint)
-            } else {
-                Notice { tone: Tone::Info, phrase: Phrase::new(EDIT_DONE) }
-            };
-            derived.said_done = Some(over.clone());
-            derived.said_unchanged = Some(over);
-        }
-        let asked = match (held(state, &self.keys.first), held(state, &self.keys.second)) {
-            (None, None) if state.facts.contains(&self.keys.preset) => Some(Asked::RigidJoint),
-            (None, None) => Some(Asked::Joint { kind: Joint::kind(state.choice(&self.keys.kind)) }),
-            (Some(_), None) => Some(Asked::AnchorAPicked),
-            // both held: the line of messages says so, not that part B is still wanted
-            (Some(_), Some(_)) => Some(Asked::BothPicked),
-            (None, Some(_)) => None,
-        };
-        let mut derived = said_asked(derived, state, asked);
+        let derived = self.editing_said(said_done(change::plate(self, state, read), state, &Done::Joint), state, read);
+        let mut derived = said_asked(derived, state, self.asked(state));
         // the sort of anchor is inferred under the cursor, and the bar says so, as the released bar did
         derived.bar_says.push(super::kit::anchor_inferred());
-        // each value of the box is captioned by what it is for the kind, as the released box named it
         let kind = Joint::kind(state.choice(&self.keys.kind));
+        // each value of the box is captioned by what it is for the kind, as the released box named it
         for one in &self.keys.slots {
-            let word = Phrase::new(slot_caption(kind, one.slot));
             derived.words.push(qymcad_tool::OptionWords {
                 of: qymcad_tool::OptionOf::Field(one.drive.clone()),
-                word,
+                word: Phrase::new(slot_caption(kind, one.slot)),
                 hint: None,
             });
         }
         // each end of a reopened joint is described by what it stands on, "A: face - Block 2", as the released bar
         // read it (`anchor_desc`)
         derived.words.extend(change::ends_said(self, state, read));
-        // the anchors are asked for as the released bar asked: a place on the part, or the part by its origin, on part
-        // A, then on part B (`jt-click-a`, `jt-click-b`)
-        let target = match state.lit(&self.keys.origin) {
-            Lit::On => key!("j-origin-lower"),
-            Lit::Off => key!("j-place-lower"),
-        };
-        let what = || Arg::Phrase(Box::new(Phrase::new(target)));
-        let asks = [
-            AnchorAsk { slot: &self.keys.first, words: key!("jt-click-a") },
-            AnchorAsk { slot: &self.keys.second, words: key!("jt-click-b") },
-        ];
-        for ask in &asks {
-            derived.words.extend(usual::slot_asks(state, ask.slot, Phrase::new(ask.words).with("what", what())));
-        }
-        // Esc put away the pick of an axis, or put an end picked anew back: said once, as the released step back said
-        if state.facts.contains(&self.keys.axis_off) {
-            derived.said_once = Some(Notice { tone: Tone::Info, phrase: Phrase::new(key!("in-axis-pick-cancelled")) });
-        }
-        if state.facts.contains(&self.keys.end_back) {
-            derived.said_once =
-                Some(Notice { tone: Tone::Info, phrase: Phrase::new(key!("in-anchor-swap-cancelled")) });
-        }
+        derived.words.extend(self.anchor_asks(state));
         // the lower limit of each slot captioned by what the slot is for the kind, the row holding no caption
         for one in &self.keys.slots {
             let what = Arg::Phrase(Box::new(Phrase::new(slot_caption(kind, one.slot))));
@@ -435,13 +337,10 @@ impl Recipe for Joint {
                 hint: None,
             });
         }
-        // anchor A let go by a second click on its place: said once, as the released second click said it
-        if state.facts.contains(&self.keys.let_go) && held(state, &self.keys.first).is_none() {
-            derived.said_once =
-                Some(Notice { tone: Tone::Info, phrase: Phrase::new(key!("jt-click-a")).with("what", what()) });
+        if let Some(once) = self.stepped_back_said(state) {
+            derived.said_once = Some(once);
         }
         // a joint reopened says the kind chosen once, as the released change of kind said it (`g-joint-kind-set`)
-        let kind = Joint::kind(state.choice(&self.keys.kind));
         match Joint::edited(state.editing, read) {
             Some(record) if record.kind != kind => {
                 Derived { said_once: Some(Notice::of(&Asked::KindSet { kind })), ..derived }
@@ -526,6 +425,144 @@ struct AnchorAsk<'a> {
 }
 
 impl Joint {
+    /// An anchor refused in words: no connector and no geometry the last rebuild can tell, or a connector picked anew
+    /// for an end of a reopened joint (it is re-anchored on geometry, not moved onto another connector).
+    fn anchor_refused(&self, state: &ToolState, put: &qymcad_tool::SlotPut, read: &ToolRead<'_>) -> Option<Refusal> {
+        let picked_connector = connector_of(&put.value);
+        if picked_connector.is_none() && anchor_of(&put.value, read).is_none() {
+            return Some(refused(key!("j-geometry-missing")));
+        }
+        let record = Joint::edited(state.editing, read)?;
+        let now = if put.slot == self.keys.first { record.first } else { record.second };
+        picked_connector.is_some_and(|picked| picked != now).then(|| refused(key!("j-conn-pick")))
+    }
+
+    /// An anchor met against the one the other end holds: the same place again lets the other anchor go and the
+    /// joint asks for it anew, as the released second click on the place of anchor A did, saying `jt-click-a` (the
+    /// fact `let_go`, read by the derive); by origins the pick is the part as a whole, so a second click on the same
+    /// part is no place clicked again. One part waits for an anchor on the other, said as information; two parts of
+    /// one subassembly are refused: their joint is made inside it, as the released click said.
+    fn against_other(&self, state: &ToolState, put: &qymcad_tool::SlotPut, read: &ToolRead<'_>) -> Option<HitAnswer> {
+        let keys = &self.keys;
+        let other = if put.slot == keys.second { &keys.first } else { &keys.second };
+        let held = held(state, other)?;
+        if *held == put.value && state.lit(&keys.origin) == Lit::Off {
+            let mut next = state.clone();
+            next.slots.remove(other);
+            next.set_fact(&keys.let_go, Found::Holds);
+            return Some(HitAnswer::Replace(Box::new(self.with_ends(next, read))));
+        }
+        let level = Joint::owner(held, read)?;
+        if Joint::owner(&put.value, read) != Some(level) {
+            return None;
+        }
+        if Joint::part(held, read) != Joint::part(&put.value, read) {
+            return Some(HitAnswer::Refuse(refused(key!("j-same-subassembly"))));
+        }
+        // a reopened joint refuses an anchor on the part of its other end, as the released re-pick did
+        if Joint::editing(state.editing).is_some() {
+            return Some(HitAnswer::Refuse(refused(key!("j-same-part"))));
+        }
+        let told = Phrase::new(key!("j-pick-other-part"));
+        Some(HitAnswer::Refuse(Refusal::informed(told, RefusalPlace::Whole)))
+    }
+
+    /// An anchor taken into its slot. An end of a reopened joint picked anew shows the side the joint will stand on
+    /// at once; the second end of a new joint makes it, and the take goes on editing it, as the released second click
+    /// made the joint and opened it ("Editing: Revolute 1"): its freedoms play, its side turns, at once.
+    fn anchor_taken(&self, state: &ToolState, put: &qymcad_tool::SlotPut, read: &ToolRead<'_>) -> HitAnswer {
+        let keys = &self.keys;
+        let mut next = state.clone();
+        next.slots.insert(put.slot.clone(), SlotFill { values: vec![put.value] });
+        next.set_fact(&keys.let_go, Found::Not);
+        next.set_fact(&keys.axis_off, Found::Not);
+        next.set_fact(&keys.end_back, Found::Not);
+        if Joint::editing(state.editing).is_some()
+            && let Some(lit) = change::side_after_pick(self, &next, read)
+        {
+            next.switches.insert(keys.side.clone(), lit);
+        }
+        let next = self.with_ends(next, read);
+        if Joint::editing(state.editing).is_none()
+            && held(&next, &keys.first).is_some()
+            && held(&next, &keys.second).is_some()
+        {
+            return HitAnswer::Finish(Box::new(next));
+        }
+        HitAnswer::Replace(Box::new(next))
+    }
+
+    /// A joint reopened: the range of every bounded freedom and its axis drawn while it is edited, as released; its
+    /// editing said over at Apply too, a change applied or none, as the released `exit_joint_edit` said, reached at
+    /// Apply through `joint_edit_keep`; a joint made by this take said made at its Apply, and taken back at Esc.
+    fn editing_said(&self, mut derived: Derived, state: &ToolState, read: &ToolRead<'_>) -> Derived {
+        if let Some(joint) = Joint::editing(state.editing).and_then(|joint| read.doc.joint(joint)) {
+            derived.inputs.items.extend(marks::marks(joint, read));
+        }
+        if Joint::editing(state.editing).is_some() {
+            let over = if state.facts.contains(&self.keys.made_here) {
+                derived.takes_back = qymcad_tool::TakesBack::MadeStep;
+                Notice::of(&Done::Joint)
+            } else {
+                Notice { tone: Tone::Info, phrase: Phrase::new(EDIT_DONE) }
+            };
+            derived.said_done = Some(over.clone());
+            derived.said_unchanged = Some(over);
+        }
+        derived
+    }
+
+    /// What the status line asks for by the anchors held: the kind and a place on each part, the rigid joint's hint
+    /// by the key J, part B once anchor A is held; both held, the line of messages says so, not that part B is still
+    /// wanted.
+    fn asked(&self, state: &ToolState) -> Option<Asked> {
+        match (held(state, &self.keys.first), held(state, &self.keys.second)) {
+            (None, None) if state.facts.contains(&self.keys.preset) => Some(Asked::RigidJoint),
+            (None, None) => Some(Asked::Joint { kind: Joint::kind(state.choice(&self.keys.kind)) }),
+            (Some(_), None) => Some(Asked::AnchorAPicked),
+            (Some(_), Some(_)) => Some(Asked::BothPicked),
+            (None, Some(_)) => None,
+        }
+    }
+
+    /// The anchors asked for as the released bar asked: a place on the part, or the part by its origin, on part A,
+    /// then on part B (`jt-click-a`, `jt-click-b`).
+    fn anchor_asks(&self, state: &ToolState) -> Vec<qymcad_tool::OptionWords> {
+        let what = Arg::Phrase(Box::new(Phrase::new(self.anchor_target(state))));
+        let asks = [
+            AnchorAsk { slot: &self.keys.first, words: key!("jt-click-a") },
+            AnchorAsk { slot: &self.keys.second, words: key!("jt-click-b") },
+        ];
+        asks.iter()
+            .filter_map(|ask| usual::slot_asks(state, ask.slot, Phrase::new(ask.words).with("what", what.clone())))
+            .collect()
+    }
+
+    /// What an anchor is by the switch of origins: the part by its origin, or a place on it.
+    fn anchor_target(&self, state: &ToolState) -> Key {
+        match state.lit(&self.keys.origin) {
+            Lit::On => key!("j-origin-lower"),
+            Lit::Off => key!("j-place-lower"),
+        }
+    }
+
+    /// A step back said once, as the released step back said it: anchor A let go by a second click on its place,
+    /// else an end picked anew put back, else the pick of an axis put away by Esc.
+    fn stepped_back_said(&self, state: &ToolState) -> Option<Notice> {
+        let info = |phrase| Some(Notice { tone: Tone::Info, phrase });
+        if state.facts.contains(&self.keys.let_go) && held(state, &self.keys.first).is_none() {
+            let what = Arg::Phrase(Box::new(Phrase::new(self.anchor_target(state))));
+            return info(Phrase::new(key!("jt-click-a")).with("what", what));
+        }
+        if state.facts.contains(&self.keys.end_back) {
+            return info(Phrase::new(key!("in-anchor-swap-cancelled")));
+        }
+        if state.facts.contains(&self.keys.axis_off) {
+            return info(Phrase::new(key!("in-axis-pick-cancelled")));
+        }
+        None
+    }
+
     /// Esc on a reopened joint steps back as the released editing did: the pick of an axis armed is put away ("Picking
     /// the axis is cancelled"), then an end picked anew is put back on the connector it stood on ("Swapping the anchor
     /// is cancelled"), then the editing ends.

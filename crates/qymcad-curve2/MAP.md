@@ -57,7 +57,11 @@ The curves cut at their meetings into exact pieces between welded nodes: the edg
 - `fn weld_at(grid: &mut Grid, p: Point2) -> Result<usize, LeftReason>` - The node a point is welded to.
 - `fn short(curve: &Curve, span: Span, tolerance: Length) -> bool` - True when the piece of `curve` over `span` is shorter than `tolerance`; a span of no width is.
 - `fn middle(curve: &Curve, span: Span) -> f64` - The parameter half way along the span from `from` to `to`; on a closed curve a span with `to <= from` runs through the seam (the whole curve where they are equal).
-- `fn nodes_of(curve: &Curve, mut marks: Vec<Mark>, grid: &mut Grid, tolerance: Length) -> Result<Vec<WeldedMark>, LeftReason>` - THE NODES OF ONE CURVE in the order of its parameter: its ends (an open curve) and its meetings, welded, the marks that fall on one node within a piece shorter than the weld, or on one place of the curve, taken as one (an end kept over a meeting on it).
+- `fn nodes_of(curve: &Curve, marks: Vec<Mark>, grid: &mut Grid, tolerance: Length) -> Result<Vec<WeldedMark>, LeftReason>` - THE NODES OF ONE CURVE in the order of its parameter: its ends (an open curve) and its meetings, welded, the marks that fall on one node within a piece shorter than the weld, or on one place of the curve, taken as one (an end kept over a meeting on it).
+- `fn seated(curve: &Curve, mut marks: Vec<Mark>) -> Vec<Mark>` - The marks of a curve in the order of its parameter: the ends of an open curve added; on a closed one a meeting at the seam read at its start, as the end of the range of a closed curve is its start, so two meetings there, one read at each end, are one node and not a piece of no length round the seam.
+- `fn welded_marks(curve: &Curve, marks: Vec<Mark>, grid: &mut Grid, tolerance: Length) -> Result<Vec<WeldedMark>, LeftReason>` - The marks welded into nodes, those that fall on one node within a piece shorter than the weld, or on one place of the curve, taken as one (an end kept over a meeting on it).
+- `fn close_seam(curve: &Curve, kept: &mut Vec<WeldedMark>, grid: &mut Grid, tolerance: Length) -> Result<(), LeftReason>` - The seam of a closed curve closed: a last node that is the first one across a short piece goes, and a curve met nowhere takes a node at its start.
+- `fn halves(curve: &Curve, kept: &[WeldedMark], grid: &mut Grid) -> Result<Vec<WeldedMark>, LeftReason>` - The nodes with a node put half way where two consecutive nodes are one node with a long piece between (a closed curve met once or not at all, an open curve whose ends meet), so no piece starts and ends at one node.
 - `struct Laying` - What laying the pieces of one curve needs to know of it.
 - `fn lay_pieces(laid: &Laying<'_>, nodes: &[WeldedMark], pieces: &mut Vec<Piece>, seen: &mut FxHashMap<NodePair, Vec<usize>>) -> Laid` - The pieces of one curve between its consecutive nodes (and from the last round to the first on a closed curve), added to `pieces`; a piece lying on top of one already there (the same two nodes, the middles within reach) is left out.
 - `enum Laid` - What a curve laid of its pieces.
@@ -623,6 +627,16 @@ The offset of a chain of curves: every edge offset, neighbours trimmed or run on
   - `pub fn offset_joined(&self, by: Offset, joints: LineJoints) -> Result<Vec<Contour<T>>, OffsetRefusal>` - As [`Contour::offset`], the joint of two lines laid as `joints` says: run on to a sharp corner, or rounded by an arc about the input corner as every other convex joint is.
 - `struct Around` - The vertices of a span before and after a vertex.
 - `fn sharpened(pline: &Polyline<f64>, corners: &[LineCorner], signed: f64) -> Polyline<f64>` - The polyline with every arc the offset put on a convex joint of two lines taken out and the offsets of the two lines run on to meet: an arc centred on a corner of two input lines, of the offset for its radius, between two straight spans.
+- `struct Spans` - A polyline of the offset read by its vertices, an index taken round its count.
+- `impl Spans<'_>`
+  - `fn vertex(self, index: usize) -> PlineVertex<f64>` - The vertex at `index`, round the count.
+  - `fn point(self, index: usize) -> Point2` - Where the vertex at `index` stands.
+  - `fn around(self, index: usize) -> Option<Around>` - The vertices of the spans before and after vertex `index`; `None` at an end of an open polyline.
+  - `fn straight(self, index: usize) -> bool` - Whether the span from vertex `index` is straight.
+- `fn arc_sharpened(spans: Spans<'_>, corners: &[LineCorner], joint: Corner, arc_from: usize) -> Option<Vec<Sharp>>` - The sharp corner an arc of the offset from vertex `arc_from` becomes: an arc between two straight spans, about a corner of the input's lines at the distance of the offset; `None` for any other span.
+- `fn chosen_arcs(spans: Spans<'_>, corners: &[LineCorner], joint: Corner) -> Vec<Option<Vec<Sharp>>>` - The sharp corner chosen for each arc of the offset, by the vertex it starts from.
+- `fn turned_back(laid: &[Sharp], pline: &Polyline<f64>, close: f64) -> Vec<usize>` - The arcs whose sharp corners turn a span of `laid` against the way of its line by more than `close`.
+- `fn polyline_of(laid: &[Sharp], like: &Polyline<f64>) -> Polyline<f64>` - The polyline of the vertices `laid`, closed as `like` is.
 - `struct Sharp` - A vertex of a sharpened polyline: where it stands, the bulge of the span from it, the way of the line that span runs along (none for an arc), and the arc whose sharpening put it there (none for a vertex of the offset).
 - `struct Beside` - The straight spans on either side of an arc of the offset: the span before runs from `before` to the arc's `start`, the span after from the arc's `end` to `after`.
 - `struct Corner` - How a corner is run on: the signed distance of the offset and how near two points stand to be one.
@@ -723,6 +737,11 @@ The bodies of the curve methods declared in `shapes.rs`, and the derivatives and
 - `fn point_piece(curve: &Curve, t: f64) -> Curve` - A line of no length where the curve stands at `t`: the piece of no length.
 - `pub(super) fn piece(curve: &Curve, span: Span) -> Curve`
 - `pub(super) fn is_finite(curve: &Curve) -> bool`
+- `fn sweep_fine(sweep: Sweep, size: f64) -> bool` - Whether a sweep of a curve of `size` is whole, or a part under a whole turn that runs farther than one point.
+- `fn line_finite(s: &Segment2) -> bool` - Whether a line has finite ends apart.
+- `fn round_finite(arc: &Arc2) -> bool` - Whether an arc has a finite centre, radius and start, and a sweep that runs.
+- `fn oval_finite(oval: &EllipseArc2) -> bool` - Whether an ellipse has a finite centre, axes and start, and a sweep that runs.
+- `fn spline_finite(b: &crate::BSpline) -> bool` - Whether a spline has two poles apart.
 - `impl Curve`
   - `pub fn velocity(&self, t: f64) -> Vec2` - The derivative of the point by the parameter at `t`: the way the curve runs there, as fast as it runs per unit of its parameter.
   - `pub fn acceleration(&self, t: f64) -> Vec2` - The second derivative of the point by the parameter at `t`.

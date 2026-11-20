@@ -375,15 +375,28 @@ fn middle(curve: &Curve, span: Span) -> f64 {
 /// along a piece apart by its ends.
 fn nodes_of(
     curve: &Curve,
-    mut marks: Vec<Mark>,
+    marks: Vec<Mark>,
     grid: &mut Grid,
     tolerance: Length,
 ) -> Result<Vec<WeldedMark>, LeftReason> {
+    let marks = seated(curve, marks);
+    let mut kept = welded_marks(curve, marks, grid, tolerance)?;
+    if curve.is_closed() {
+        close_seam(curve, &mut kept, grid, tolerance)?;
+    }
+    let full = halves(curve, &kept, grid)?;
+    if full.len() < 2 {
+        return Err(LeftReason::TooSmall);
+    }
+    Ok(full)
+}
+
+/// The marks of a curve in the order of its parameter: the ends of an open curve added; on a closed one a meeting at
+/// the seam read at its start, as the end of the range of a closed curve is its start, so two meetings there, one
+/// read at each end, are one node and not a piece of no length round the seam.
+fn seated(curve: &Curve, mut marks: Vec<Mark>) -> Vec<Mark> {
     let range = curve.range();
-    let closed = curve.is_closed();
-    if closed {
-        // the end of the range of a closed curve is its start: a meeting at the seam is read at the start, so two
-        // meetings there, one read at each end, are one node and not a piece of no length round the seam
+    if curve.is_closed() {
         let width = range.to - range.from;
         for mark in &mut marks {
             if mark.t >= range.to {
@@ -395,6 +408,17 @@ fn nodes_of(
         marks.push(Mark { t: range.to, at: curve.at(range.to), kind: MarkKind::End });
     }
     marks.sort_by(|x, y| x.t.total_cmp(&y.t));
+    marks
+}
+
+/// The marks welded into nodes, those that fall on one node within a piece shorter than the weld, or on one place of
+/// the curve, taken as one (an end kept over a meeting on it).
+fn welded_marks(
+    curve: &Curve,
+    marks: Vec<Mark>,
+    grid: &mut Grid,
+    tolerance: Length,
+) -> Result<Vec<WeldedMark>, LeftReason> {
     let mut kept: Vec<WeldedMark> = Vec::with_capacity(marks.len());
     for mark in marks {
         let here = WeldedMark { t: mark.t, node: weld_at(grid, mark.at)?, kind: mark.kind };
@@ -414,17 +438,31 @@ fn nodes_of(
         }
         kept.push(here);
     }
-    if closed
-        && kept.len() >= 2
-        && let (Some(first), Some(last)) = (kept.first().copied(), kept.last().copied())
+    Ok(kept)
+}
+
+/// The seam of a closed curve closed: a last node that is the first one across a short piece goes, and a curve met
+/// nowhere takes a node at its start.
+fn close_seam(curve: &Curve, kept: &mut Vec<WeldedMark>, grid: &mut Grid, tolerance: Length) -> Result<(), LeftReason> {
+    if kept.len() >= 2
+        && let Some(first) = kept.first().copied()
+        && let Some(last) = kept.last().copied()
         && first.node == last.node
         && short(curve, Span { from: last.t, to: first.t }, tolerance)
     {
         kept.pop();
     }
-    if closed && kept.is_empty() {
+    if kept.is_empty() {
+        let range = curve.range();
         kept.push(WeldedMark { t: range.from, node: weld_at(grid, curve.at(range.from))?, kind: MarkKind::PutIn });
     }
+    Ok(())
+}
+
+/// The nodes with a node put half way where two consecutive nodes are one node with a long piece between (a closed
+/// curve met once or not at all, an open curve whose ends meet), so no piece starts and ends at one node.
+fn halves(curve: &Curve, kept: &[WeldedMark], grid: &mut Grid) -> Result<Vec<WeldedMark>, LeftReason> {
+    let closed = curve.is_closed();
     let mut full: Vec<WeldedMark> = Vec::with_capacity(kept.len() + 1);
     for (k, here) in kept.iter().enumerate() {
         full.push(*here);
@@ -445,9 +483,6 @@ fn nodes_of(
         }
     }
     full.sort_by(|x, y| x.t.total_cmp(&y.t));
-    if full.len() < 2 {
-        return Err(LeftReason::TooSmall);
-    }
     Ok(full)
 }
 

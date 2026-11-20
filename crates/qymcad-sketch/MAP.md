@@ -1495,6 +1495,10 @@ The dimension tool: a length on a line, a distance between two points, from a po
   - `fn keys(&self, state: &ToolState) -> ValueKeys<'_>` - The keys a draft is made by: the size the sign of a round dimension reopened shows among them.
   - `fn laid(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Laying, Wanted>` - The dimension the picks make, or what it still waits for.
   - `fn suits(&self, state: &ToolState, read: &ToolRead<'_>, answer: &HitAnswer) -> Suits` - Whether a pick for a slot of the picks can make a dimension of the mode, with the other pick held.
+- `fn first_suits(read: &ToolRead<'_>, sheet: Sheet<'_>, measures: Measures, value: &SlotValue) -> Suits` - Whether the first pick can make a dimension of the mode alone.
+- `fn picks_its_curve(first: Option<&SlotValue>, value: &SlotValue) -> bool` - Whether the second pick is the curve the first picked, or a quadrant of it.
+- `fn same_point(sheet: Sheet<'_>, first: Option<&DimPick>, value: &SlotValue) -> bool` - Whether the second pick is a point standing where the first point stands.
+- `fn pair_suits(read: &ToolRead<'_>, sheet: Sheet<'_>, measures: Measures, first: DimPick, value: &SlotValue) -> Suits` - Whether the second pick makes a dimension of the mode with the first.
 
 ## `qymcad_sketch::measure::edge`
 
@@ -1831,6 +1835,19 @@ What the picks of the constraint tool tie, for each of the twelve constraints: w
 - `enum Class` - What a pick is to the question whether a constraint can take it.
 - `fn class(held: Held) -> Class`
 - `pub(super) fn could_take(choice: ConstraintChoice, picks: &[Held]) -> bool` - Whether what is picked could take the constraint, given more picks: every pick of a kind the constraint ties.
+- `enum Also` - What a constraint asks of the picks beyond the classes it takes.
+- `struct Asks` - The classes a constraint takes and what it asks beyond them.
+- `const ANY: &[Class]` - Every class of pick.
+- `fn asks(choice: ConstraintChoice) -> Asks` - What `choice` asks of the picks.
+- `struct Classes` - The picks and the class of each.
+- `impl Classes<'_>`
+  - `fn of(picks: &[Held]) -> Classes<'_>`
+  - `fn all(&self, ok: &[Class]) -> bool` - Whether every pick is of a class of `ok`.
+  - `fn one_point_at_most(&self) -> bool` - Whether one point at most is picked.
+  - `fn one_curve_at_most(&self) -> bool` - Whether one curve at most is picked.
+  - `fn no_whole_circle(&self) -> bool` - Whether no whole circle is picked: a whole circle has no middle.
+  - `fn middles_as_points(&self) -> bool` - Whether the middles picked read as points of their own: no point picked, one curve at most besides them, and no middle onto its own line, which its midpoint holds there already (refused at the click, not at Apply).
+  - `fn also(&self, also: Also) -> bool` - Whether the picks give what a constraint asks beyond its classes.
 - `pub(super) struct Ties` - The constraints of one Apply and the steps that go with them.
 - `pub(super) fn ties(sheet: Sheet<'_>, choice: ConstraintChoice, picks: &[Held]) -> Option<Ties>` - The constraints the picks make for `choice` and the steps that go with them; `None` while it still waits for picks.
 - `pub(super) fn point_on(point: Id<SketchPointRec>, on: Held) -> Option<ConstraintKind>` - A point tied onto a curve: onto the straight of a line or an axis, the circle of a round curve, an ellipse, any curve; onto the middle of a line picked at its middle.

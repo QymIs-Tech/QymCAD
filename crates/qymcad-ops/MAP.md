@@ -1722,6 +1722,21 @@ Constraints and dimensions of a sketch: added (after the check found them indepe
 - `pub(super) fn move_label(edit: &mut Edit<'_>, op: MoveDimLabel) -> Result<Applied, Refusal>` - Moves the label of a dimension.
 - `pub(super) fn set_use(edit: &mut Edit<'_>, op: &SetUse) -> Result<Applied, Refusal>` - Switches curves between geometry and construction.
 
+## `qymcad_ops::sketch::contours::frame`
+
+The pass of a frame of a held gesture over the contours of a sketch: only the curves that moved since the frame
+
+- `pub(super) const GROUPED_FROM: usize` - The fewest curves a frame looks for the group of what moved among: the group is found from the box of every curve, a spline laid as points for it, and among a few curves the whole pass costs no more.
+- `pub(super) fn frame(edit: &mut Edit<'_>, sketch: &SketchRec, refound: &Refound<'_>, kept: &mut KeptCurves) -> Result<(), Refusal>` - THE PASS OF A FRAME that follows the frame before (see [`super::ContourPass::Frame`]): the curves that moved since the frame before and the curves tied to them ([`qymcad_curve2::arrange::tied`]) have their regions and open chains found again and matched to the contours of those curves; a contour of the group no region of it holds goes or waits as in the whole pass ([`super::left_behind`]); every other contour stands as it was.
+- `struct FrameCurves` - The geometry curves of a sketch before the frame and now: before only where the base holds the sketch with the same texts, taken from the frame before where it laid them.
+- `fn frame_curves(edit: &Edit<'_>, sketch: &SketchRec, refound: &Refound<'_>, kept: &mut KeptCurves) -> FrameCurves` - The curves of the frame before and of this frame; only the curves of points that moved are laid again ([`laid_again`]).
+- `enum Moved` - What a frame moved: nothing, a group of the curves to find again, or so much that every contour is found again.
+- `fn moved_group(curves: &FrameCurves, kept: &mut KeptCurves) -> Moved` - The group of the curves that moved, by their places among the curves now; every contour is found again where the curves were added or taken away, or the group is empty or most of the sketch.
+- `struct Matched` - The contours a frame found, the ids matched to them by place, the contours looked at, and the ids found again.
+- `fn written_frame(sketch: &SketchRec, matched: &Matched<'_>) -> Result<SketchRec, Refusal>` - The sketch with every contour found written under its id.
+- `struct Relay` - The curves of a sketch laid before its points moved, and the sketch now.
+- `fn laid_again(relay: &Relay<'_>) -> Option<Vec<TaggedCurve<Id<EntityRec>>>>` - THE GEOMETRY CURVES OF THE SKETCH NOW, what [`SketchRec::geometry_curves`] lays, from the curves laid before its points moved: a curve none of whose points moved is the curve it was; only the curves of the points that moved are laid again.
+
 ## `qymcad_ops::sketch::contours::regions`
 
 The regions of the contours of a sketch: the boundary of a contour, the nesting of contours in each other, the
@@ -1750,11 +1765,7 @@ The contours of a sketch kept with stable ids. After every run that changed the 
 - `struct Leftover` - The contours a pass left without a region, by what becomes of them.
 - `fn left_behind(edit: &Edit<'_>, left: &[Id<ContourRec>]) -> Leftover` - WHAT BECOMES OF THE CONTOURS `left` WITHOUT A REGION: one a node still reads waits for its region, so the node stays red meanwhile and the region drawn again in its place takes its id ([`match_ids`]); one nothing reads goes.
 - `fn empty_waiting(sketch: &mut SketchRec, waits: &[Id<ContourRec>]) -> Result<(), Refusal>` - The contours `waits` of `sketch` emptied to wait for their region: no boundary, no parent.
-- `const GROUPED_FROM: usize` - The fewest curves a frame looks for the group of what moved among: the group is found from the box of every curve, a spline laid as points for it, and among a few curves the whole pass costs no more.
 - `struct Whole` - How the whole pass is asked: what it finds again, the contours a held gesture found already, and the regions of the groups of the curves kept from the pass before.
-- `fn frame(edit: &mut Edit<'_>, sketch: &SketchRec, refound: &Refound<'_>, kept: &mut KeptCurves) -> Result<(), Refusal>` - THE PASS OF A FRAME that follows the frame before (see [`ContourPass::Frame`]): the curves that moved since the frame before and the curves tied to them ([`qymcad_curve2::arrange::tied`]) have their regions and open chains found again and matched to the contours of those curves; a contour of the group no region of it holds goes or waits as in the whole pass ([`left_behind`]); every other contour stands as it was.
-- `struct Relay` - The curves of a sketch laid before its points moved, and the sketch now.
-- `fn laid_again(relay: &Relay<'_>) -> Option<Vec<TaggedCurve<Id<EntityRec>>>>` - THE GEOMETRY CURVES OF THE SKETCH NOW, what [`SketchRec::geometry_curves`] lays, from the curves laid before its points moved: a curve none of whose points moved is the curve it was; only the curves of the points that moved are laid again.
 - `pub(crate) struct KeptCurves` - THE CURVES THE FRAME BEFORE FOUND ITS CONTOURS FROM, kept by the gesture that holds the frames of a drag ([`super::DragHold`]): the curves of the revision a frame starts from are the curves of the frame before, which laid them already.
 - `struct LaidFrom` - Curves laid and what they were laid from, and what the whole pass found in them where a frame made it.
 - `impl KeptCurves`

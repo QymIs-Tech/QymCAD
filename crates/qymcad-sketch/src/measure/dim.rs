@@ -467,86 +467,96 @@ impl DimTool {
     fn suits(&self, state: &ToolState, read: &ToolRead<'_>, answer: &HitAnswer) -> Suits {
         let Some(sheet) = Sheet::open(read) else { return Suits::Yes };
         let measures = self.measures(state);
-        let curve = |edge: &EdgeRef| edge::laid_curve(read, sheet, edge);
         if let Some(value) = put_into(answer, &self.names.first) {
-            let [first, _] = settled(sheet, measures, [dim_pick(sheet, value), None]);
-            let fits = match first {
-                Some(DimPick::Edge(edge)) => match measures {
-                    Measures::Distance => true,
-                    Measures::ArcLength => edge::alone(curve(&edge).as_ref(), measures, None).is_some(),
-                    Measures::EdgeDistance => curve(&edge).as_ref().is_none_or(geometry::edge_round),
-                },
-                Some(DimPick::Sheet(first)) => match measures {
-                    Measures::ArcLength => arc_length(first).is_some(),
-                    Measures::EdgeDistance => edge_end(first).is_some(),
-                    Measures::Distance => true,
-                },
-                Some(DimPick::Made(_)) => true,
-                None => false,
-            };
-            return if fits { Suits::Yes } else { Suits::No };
+            return first_suits(read, sheet, measures, value);
         }
+        let Some(value) = put_into(answer, &self.names.second) else { return Suits::Yes };
+        let first = state.values(&self.names.first).first();
         // the curve the dimension measures, picked again while it is placed, is no second pick: it is where the label
         // goes, and so is a quadrant of it (the released tool switched a circle's size to a distance of nought to the
         // point it made on its own quadrant)
-        let first_curve = state.values(&self.names.first).first().and_then(made::curve_of_pick);
-        if let Some(value) = put_into(answer, &self.names.second)
-            && first_curve.is_some()
-            && made::curve_of_pick(value).or_else(|| made::quadrant_curve(value)) == first_curve
-        {
+        if picks_its_curve(first, value) {
             return Suits::Ignored;
         }
-        let held_first = state.values(&self.names.first).first().and_then(|v| dim_pick(sheet, v));
+        let held_first = first.and_then(|v| dim_pick(sheet, v));
         // ONE POINT GIVEN TWICE IS NO PAIR: a point clicked again, or a point standing where the first stands, is no
         // second thing to measure from - laid, it was a dimension of nought. Reported behaviour: two clicks on one
         // point laid a reference dimension of 0, and the sketch misbehaved after it.
-        if let Some(value) = put_into(answer, &self.names.second)
-            && let Some(first) = held_first.as_ref().and_then(|first| point_place(sheet, first))
-            && let Some(second) = dim_pick(sheet, value).and_then(|second| point_place(sheet, &second))
-            && first.distance(second) <= tol::SKETCH_RESIDUAL.mm
-        {
+        if same_point(sheet, held_first.as_ref(), value) {
             return Suits::Nothing;
         }
-        if let Some(value) = put_into(answer, &self.names.second)
-            && held_first.is_some()
-        {
-            let [Some(first), Some(second)] = settled(sheet, measures, [held_first, dim_pick(sheet, value)]) else {
+        let Some(held_first) = held_first else { return Suits::Yes };
+        pair_suits(read, sheet, measures, held_first, value)
+    }
+}
+
+/// Whether the first pick can make a dimension of the mode alone.
+fn first_suits(read: &ToolRead<'_>, sheet: Sheet<'_>, measures: Measures, value: &SlotValue) -> Suits {
+    let [first, _] = settled(sheet, measures, [dim_pick(sheet, value), None]);
+    let fits = match first {
+        Some(DimPick::Edge(edge)) => match measures {
+            Measures::Distance => true,
+            Measures::ArcLength => edge::alone(edge::laid_curve(read, sheet, &edge).as_ref(), measures, None).is_some(),
+            Measures::EdgeDistance => edge::laid_curve(read, sheet, &edge).as_ref().is_none_or(geometry::edge_round),
+        },
+        Some(DimPick::Sheet(first)) => match measures {
+            Measures::ArcLength => arc_length(first).is_some(),
+            Measures::EdgeDistance => edge_end(first).is_some(),
+            Measures::Distance => true,
+        },
+        Some(DimPick::Made(_)) => true,
+        None => false,
+    };
+    if fits { Suits::Yes } else { Suits::No }
+}
+
+/// Whether the second pick is the curve the first picked, or a quadrant of it.
+fn picks_its_curve(first: Option<&SlotValue>, value: &SlotValue) -> bool {
+    let first_curve = first.and_then(made::curve_of_pick);
+    first_curve.is_some() && made::curve_of_pick(value).or_else(|| made::quadrant_curve(value)) == first_curve
+}
+
+/// Whether the second pick is a point standing where the first point stands.
+fn same_point(sheet: Sheet<'_>, first: Option<&DimPick>, value: &SlotValue) -> bool {
+    let Some(first) = first.and_then(|first| point_place(sheet, first)) else { return false };
+    let Some(second) = dim_pick(sheet, value).and_then(|second| point_place(sheet, &second)) else { return false };
+    first.distance(second) <= tol::SKETCH_RESIDUAL.mm
+}
+
+/// Whether the second pick makes a dimension of the mode with the first.
+fn pair_suits(read: &ToolRead<'_>, sheet: Sheet<'_>, measures: Measures, first: DimPick, value: &SlotValue) -> Suits {
+    let [Some(first), Some(second)] = settled(sheet, measures, [Some(first), dim_pick(sheet, value)]) else {
+        return Suits::No;
+    };
+    match (first, second) {
+        // two edges are measured between, both projected in the one step; the same edge twice is not
+        (DimPick::Edge(first), DimPick::Edge(second)) => {
+            let two = edge::TwoEdges { first: &first, second: &second };
+            if edge::between_edges(two, measures).is_some() { Suits::Yes } else { Suits::No }
+        }
+        (DimPick::Edge(edge), DimPick::Sheet(other)) | (DimPick::Sheet(other), DimPick::Edge(edge)) => {
+            if edge::with(other, edge::laid_curve(read, sheet, &edge).as_ref(), measures).is_some() {
+                Suits::Yes
+            } else {
+                Suits::No
+            }
+        }
+        // a point made with an edge is its curve ([`settled`])
+        (DimPick::Edge(_), DimPick::Made(_)) | (DimPick::Made(_), DimPick::Edge(_)) => Suits::No,
+        (first @ (DimPick::Sheet(_) | DimPick::Made(_)), second @ (DimPick::Sheet(_) | DimPick::Made(_))) => {
+            let mut made = MadePoints::default();
+            let (Some(first), Some(second)) = (held_in(&mut made, &first), held_in(&mut made, &second)) else {
                 return Suits::No;
             };
-            return match (first, second) {
-                // two edges are measured between, both projected in the one step; the same edge twice is not
-                (DimPick::Edge(first), DimPick::Edge(second)) => {
-                    let two = edge::TwoEdges { first: &first, second: &second };
-                    if edge::between_edges(two, measures).is_some() { Suits::Yes } else { Suits::No }
-                }
-                (DimPick::Edge(edge), DimPick::Sheet(other)) | (DimPick::Sheet(other), DimPick::Edge(edge)) => {
-                    if edge::with(other, curve(&edge).as_ref(), measures).is_some() {
-                        Suits::Yes
-                    } else {
-                        Suits::No
-                    }
-                }
-                // a point made with an edge is its curve ([`settled`])
-                (DimPick::Edge(_), DimPick::Made(_)) | (DimPick::Made(_), DimPick::Edge(_)) => Suits::No,
-                (first @ (DimPick::Sheet(_) | DimPick::Made(_)), second @ (DimPick::Sheet(_) | DimPick::Made(_))) => {
-                    let mut made = MadePoints::default();
-                    let (Some(first), Some(second)) = (held_in(&mut made, &first), held_in(&mut made, &second)) else {
-                        return Suits::No;
-                    };
-                    let sheet = made.on(sheet);
-                    match measures {
-                        Measures::EdgeDistance if edge_distance(TwoPicks { first, second }).is_none() => Suits::No,
-                        // a second line that is not parallel to the first does not turn the length into a distance:
-                        // the click is taken for nothing, as placing the label near the edge of a shape must not
-                        // switch it
-                        Measures::Distance if between(sheet, TwoPicks { first, second }, None).is_none() => {
-                            Suits::Ignored
-                        }
-                        Measures::Distance | Measures::EdgeDistance | Measures::ArcLength => Suits::Yes,
-                    }
-                }
-            };
+            let sheet = made.on(sheet);
+            match measures {
+                Measures::EdgeDistance if edge_distance(TwoPicks { first, second }).is_none() => Suits::No,
+                // a second line that is not parallel to the first does not turn the length into a distance:
+                // the click is taken for nothing, as placing the label near the edge of a shape must not
+                // switch it
+                Measures::Distance if between(sheet, TwoPicks { first, second }, None).is_none() => Suits::Ignored,
+                Measures::Distance | Measures::EdgeDistance | Measures::ArcLength => Suits::Yes,
+            }
         }
-        Suits::Yes
     }
 }

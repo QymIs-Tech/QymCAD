@@ -272,37 +272,56 @@ pub(super) fn piece(curve: &Curve, span: Span) -> Curve {
 }
 
 pub(super) fn is_finite(curve: &Curve) -> bool {
-    let sweep_fine = |sweep: Sweep, size: f64| match sweep {
+    match curve {
+        Curve::Line(s) => line_finite(s),
+        Curve::Round(arc) => round_finite(arc),
+        Curve::Oval(oval) => oval_finite(oval),
+        Curve::Spline(b) => spline_finite(b),
+    }
+}
+
+/// Whether a sweep of a curve of `size` is whole, or a part under a whole turn that runs farther than one point.
+fn sweep_fine(sweep: Sweep, size: f64) -> bool {
+    match sweep {
         Sweep::Whole => true,
         Sweep::Part(angle) => {
             let radians = angle.to_radians();
             radians.is_finite() && radians.abs() < TAU && size * radians.abs() > tol::SAME_POINT.mm
         }
-    };
-    match curve {
-        Curve::Line(s) => s.from.is_finite() && s.to.is_finite() && s.from.distance(s.to) > tol::SAME_POINT.mm,
-        Curve::Round(arc) => {
-            arc.centre.is_finite()
-                && arc.radius.is_finite()
-                && arc.radius > tol::SAME_POINT.mm
-                && arc.start.to_radians().is_finite()
-                && sweep_fine(arc.sweep, arc.radius)
-        }
-        Curve::Oval(oval) => {
-            let (major, minor) = (oval.major.length(), oval.minor.length());
-            oval.centre.is_finite()
-                && major.is_finite()
-                && minor.is_finite()
-                && major > tol::SAME_POINT.mm
-                && minor > tol::SAME_POINT.mm
-                && oval.start.to_radians().is_finite()
-                && sweep_fine(oval.sweep, major.max(minor))
-        }
-        Curve::Spline(b) => {
-            let poles = b.poles();
-            poles.iter().any(|p| p.distance(poles[0]) > tol::SAME_POINT.mm)
-        }
     }
+}
+
+/// Whether a line has finite ends apart.
+fn line_finite(s: &Segment2) -> bool {
+    s.from.is_finite() && s.to.is_finite() && s.from.distance(s.to) > tol::SAME_POINT.mm
+}
+
+/// Whether an arc has a finite centre, radius and start, and a sweep that runs.
+fn round_finite(arc: &Arc2) -> bool {
+    arc.centre.is_finite()
+        && arc.radius.is_finite()
+        && arc.radius > tol::SAME_POINT.mm
+        && arc.start.to_radians().is_finite()
+        && sweep_fine(arc.sweep, arc.radius)
+}
+
+/// Whether an ellipse has a finite centre, axes and start, and a sweep that runs.
+fn oval_finite(oval: &EllipseArc2) -> bool {
+    let major = oval.major.length();
+    let minor = oval.minor.length();
+    oval.centre.is_finite()
+        && major.is_finite()
+        && minor.is_finite()
+        && major > tol::SAME_POINT.mm
+        && minor > tol::SAME_POINT.mm
+        && oval.start.to_radians().is_finite()
+        && sweep_fine(oval.sweep, major.max(minor))
+}
+
+/// Whether a spline has two poles apart.
+fn spline_finite(b: &crate::BSpline) -> bool {
+    let poles = b.poles();
+    poles.first().is_some_and(|first| poles.iter().any(|p| p.distance(*first) > tol::SAME_POINT.mm))
 }
 
 impl Curve {

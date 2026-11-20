@@ -110,6 +110,11 @@ The manifest of an icon theme: its id, name, version, author, licence, descripti
 - `fn text_rules(text: &str, rule: TextRule<'_>) -> Result<(), ManifestProblem>` - The checks every free-text field shares.
 - `struct TextRule` - What a free-text field is checked against.
 - `fn fallbacks(language: &str) -> Vec<String>` - The language tags to look a text up by, most specific first: `pt-BR`, then `pt`.
+- `fn checked_id(id: &str) -> Result<ResourceId, ManifestProblem>` - The id of a manifest checked: not empty, not too long, lower-case letters and digits with `-` and `_` inside.
+- `fn one_line(field: ManifestField, limit: usize) -> TextRule<'static>` - The rule of a text of one line of `field`, at most `limit` characters.
+- `fn description_rule() -> TextRule<'static>` - The rule of the description: many lines, at most [`MAX_DESCRIPTION_CHARS`].
+- `fn texts_checked(fields: &ManifestFields) -> Result<(), ManifestProblem>` - The texts of the manifest checked: a name, then each text within its rule.
+- `fn translations_checked(fields: &ManifestFields) -> Result<(), ManifestProblem>` - The translations checked: not too many, each of a language tag, its name and description within their rules.
 - `impl IconManifest`
   - `pub fn new(fields: ManifestFields) -> Result<IconManifest, ManifestProblem>` - A manifest from its fields, checked.
   - `pub fn parse(text: &str) -> Result<IconManifest, ManifestProblem>` - A manifest from the text of `manifest.ron`, checked.

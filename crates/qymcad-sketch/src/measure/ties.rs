@@ -51,47 +51,124 @@ fn class(held: Held) -> Class {
 /// most, a middle with no point picked being a point of its own that lands on another curve or meets another middle. A
 /// pick that never can is answered at once: waiting for more picks said nothing and left the person guessing.
 pub(super) fn could_take(choice: ConstraintChoice, picks: &[Held]) -> bool {
-    let classes: Vec<Class> = picks.iter().map(|held| class(*held)).collect();
-    let all = |ok: &[Class]| classes.iter().all(|c| ok.contains(c));
-    let one_point_at_most = classes.iter().filter(|c| **c == Class::Point).count() < 2;
-    let one_curve_at_most = classes.iter().filter(|c| **c != Class::Point).count() < 2;
-    // a middle onto its own line is held there already by its midpoint: refused at the click, not at Apply
-    let on_its_own_line = picks.iter().any(|held| {
-        matches!(held, Held::Middle(of) if picks.iter().any(|other| matches!(other, Held::Straight(s) if s.line == *of)))
-    });
-    let middles_as_points = !classes.contains(&Class::Point)
-        && !on_its_own_line
-        && classes.iter().filter(|c| !matches!(c, Class::Point | Class::Middle)).count() < 2;
-    let no_whole_circle =
-        !picks.iter().any(|held| matches!(held, Held::Round(Round { shape: RoundShape::Circle, .. })));
+    let classes = Classes::of(picks);
+    let asks = asks(choice);
+    classes.all(asks.classes) && classes.also(asks.also)
+}
+
+/// What a constraint asks of the picks beyond the classes it takes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Also {
+    /// Nothing more.
+    Nothing,
+    /// One curve at most, or the middles read as points.
+    OneCurveOrMiddles,
+    /// Every pick of one class.
+    OneClass,
+    /// One point at most.
+    OnePointAtMost,
+    /// One straight (or middle) at most.
+    OneStraightAtMost,
+    /// One point at most and one curve at most, and no whole circle.
+    MidpointPair,
+}
+
+/// The classes a constraint takes and what it asks beyond them.
+#[derive(Clone, Copy)]
+struct Asks {
+    classes: &'static [Class],
+    also: Also,
+}
+
+/// Every class of pick.
+const ANY: &[Class] = &[Class::Point, Class::Straight, Class::Round, Class::Oval, Class::Other, Class::Middle];
+
+/// What `choice` asks of the picks.
+fn asks(choice: ConstraintChoice) -> Asks {
     match choice {
         // a point meets a point or lands on a curve: two curves have no point to meet by, unless one is a middle, read
         // as a point of its own
-        ConstraintChoice::Coincident => one_curve_at_most || middles_as_points,
+        ConstraintChoice::Coincident => Asks { classes: ANY, also: Also::OneCurveOrMiddles },
         // a line picked at its middle is its middle with a point picked, else its line ([`super::middles`])
         ConstraintChoice::Horizontal | ConstraintChoice::Vertical => {
-            all(&[Class::Point, Class::Straight, Class::Oval, Class::Middle])
+            Asks { classes: &[Class::Point, Class::Straight, Class::Oval, Class::Middle], also: Also::Nothing }
         }
-        ConstraintChoice::Parallel | ConstraintChoice::Perpendicular => all(&[Class::Straight, Class::Oval]),
-        ConstraintChoice::Equal => {
-            all(&[Class::Straight, Class::Round]) && classes.windows(2).all(|w| w.first() == w.last())
+        ConstraintChoice::Parallel | ConstraintChoice::Perpendicular => {
+            Asks { classes: &[Class::Straight, Class::Oval], also: Also::Nothing }
         }
-        ConstraintChoice::Fix => {
-            all(&[Class::Point, Class::Straight, Class::Round, Class::Oval, Class::Other, Class::Middle])
+        ConstraintChoice::Equal => Asks { classes: &[Class::Straight, Class::Round], also: Also::OneClass },
+        ConstraintChoice::Fix => Asks { classes: ANY, also: Also::Nothing },
+        ConstraintChoice::Collinear => Asks { classes: &[Class::Straight], also: Also::Nothing },
+        ConstraintChoice::Concentric => {
+            Asks { classes: &[Class::Point, Class::Round, Class::Oval], also: Also::OnePointAtMost }
         }
-        ConstraintChoice::Collinear => all(&[Class::Straight]),
-        ConstraintChoice::Concentric => all(&[Class::Point, Class::Round, Class::Oval]) && one_point_at_most,
         // a line picked at its middle is the line, carried onto the other by its middle ([`super::middles`])
-        ConstraintChoice::Tangent => {
-            all(&[Class::Straight, Class::Round, Class::Oval, Class::Other, Class::Middle])
-                && classes.iter().filter(|c| matches!(c, Class::Straight | Class::Middle)).count() < 2
+        ConstraintChoice::Tangent => Asks {
+            classes: &[Class::Straight, Class::Round, Class::Oval, Class::Other, Class::Middle],
+            also: Also::OneStraightAtMost,
+        },
+        ConstraintChoice::Symmetric => {
+            Asks { classes: &[Class::Point, Class::Straight, Class::Round], also: Also::Nothing }
         }
-        ConstraintChoice::Symmetric => all(&[Class::Point, Class::Straight, Class::Round]),
         ConstraintChoice::Midpoint => {
-            all(&[Class::Point, Class::Straight, Class::Round])
-                && one_point_at_most
-                && one_curve_at_most
-                && no_whole_circle
+            Asks { classes: &[Class::Point, Class::Straight, Class::Round], also: Also::MidpointPair }
+        }
+    }
+}
+
+/// The picks and the class of each.
+struct Classes<'a> {
+    picks: &'a [Held],
+    classes: Vec<Class>,
+}
+
+impl Classes<'_> {
+    fn of(picks: &[Held]) -> Classes<'_> {
+        Classes { picks, classes: picks.iter().map(|held| class(*held)).collect() }
+    }
+
+    /// Whether every pick is of a class of `ok`.
+    fn all(&self, ok: &[Class]) -> bool {
+        self.classes.iter().all(|c| ok.contains(c))
+    }
+
+    /// Whether one point at most is picked.
+    fn one_point_at_most(&self) -> bool {
+        self.classes.iter().filter(|c| **c == Class::Point).count() < 2
+    }
+
+    /// Whether one curve at most is picked.
+    fn one_curve_at_most(&self) -> bool {
+        self.classes.iter().filter(|c| **c != Class::Point).count() < 2
+    }
+
+    /// Whether no whole circle is picked: a whole circle has no middle.
+    fn no_whole_circle(&self) -> bool {
+        !self.picks.iter().any(|held| matches!(held, Held::Round(Round { shape: RoundShape::Circle, .. })))
+    }
+
+    /// Whether the middles picked read as points of their own: no point picked, one curve at most besides them, and
+    /// no middle onto its own line, which its midpoint holds there already (refused at the click, not at Apply).
+    fn middles_as_points(&self) -> bool {
+        let line_held =
+            |of: &LinePoints| self.picks.iter().any(|other| matches!(other, Held::Straight(s) if s.line == *of));
+        let on_its_own_line = self.picks.iter().any(|held| matches!(held, Held::Middle(of) if line_held(of)));
+        !self.classes.contains(&Class::Point)
+            && !on_its_own_line
+            && self.classes.iter().filter(|c| !matches!(c, Class::Point | Class::Middle)).count() < 2
+    }
+
+    /// Whether the picks give what a constraint asks beyond its classes.
+    fn also(&self, also: Also) -> bool {
+        match also {
+            Also::Nothing => true,
+            Also::OneCurveOrMiddles => self.one_curve_at_most() || self.middles_as_points(),
+            Also::OneClass => self.classes.windows(2).all(|w| w.first() == w.last()),
+            Also::OnePointAtMost => self.one_point_at_most(),
+            Also::OneStraightAtMost => {
+                self.classes.iter().filter(|c| matches!(c, Class::Straight | Class::Middle)).count() < 2
+            }
+            Also::MidpointPair => self.one_point_at_most() && self.one_curve_at_most() && self.no_whole_circle(),
         }
     }
 }

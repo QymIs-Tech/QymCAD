@@ -92,70 +92,17 @@ struct Around {
 ///
 /// A sharpened corner that would turn a span against the way of its line is left rounded.
 fn sharpened(pline: &Polyline<f64>, corners: &[LineCorner], signed: f64) -> Polyline<f64> {
-    let closed = pline.is_closed();
-    let count = pline.vertex_count();
-    let vertex = |index: usize| -> PlineVertex<f64> { pline.at(index % count.max(1)) };
-    let point = |index: usize| {
-        let at = vertex(index);
-        Point2 { x: at.x, y: at.y }
-    };
-    let around = |index: usize| -> Option<Around> {
-        if closed && count >= 3 {
-            Some(Around { before: (index + count - 1) % count, after: index })
-        } else if !closed && index >= 1 && index + 1 < count {
-            Some(Around { before: index - 1, after: index })
-        } else {
-            None
-        }
-    };
-    let straight = |index: usize| vertex(index).bulge.abs() <= tol::PARALLEL.to_radians();
-    let distance = signed.abs();
-    let close = CORNER_SHARE * (1.0 + distance);
-    let spans = if closed { count } else { count.saturating_sub(1) };
-    let mut sharp: Vec<Option<Vec<Sharp>>> = vec![None; count];
-    for arc_from in 0..spans {
-        let arc_to = (arc_from + 1) % count;
-        let (Some(at_from), Some(at_to)) = (around(arc_from), around(arc_to)) else { continue };
-        if straight(arc_from) || !straight(at_from.before) || !straight(at_to.after) {
-            continue;
-        }
-        let (start, end) = (point(arc_from), point(arc_to));
-        let Some(Curve::Round(arc)) = (BulgeSpan { from: start, to: end, bulge: vertex(arc_from).bulge }).curve()
-        else {
-            continue;
-        };
-        if (arc.centre.distance(start) - distance).abs() > close {
-            continue;
-        }
-        let beside = Beside { before: point(at_from.before), start, end, after: point(arc_to + 1) };
-        let laid = Corner { signed, close };
-        let found = corners
-            .iter()
-            .filter(|corner| corner.at.distance(arc.centre) < close)
-            .find_map(|corner| laid.run_on(corner, &beside));
-        if let (Some(slot), Some(found)) = (sharp.get_mut(arc_from), found) {
-            *slot = Some(found);
-        }
-    }
+    let spans = Spans { pline, count: pline.vertex_count() };
+    let straight = |index: usize| spans.straight(index);
+    let joint = Corner { signed, close: CORNER_SHARE * (1.0 + signed.abs()) };
+    let mut sharp = chosen_arcs(spans, corners, joint);
     // A sharpened corner that turns a span against its way is put back, and the others are laid again: the spans of a
     // corner end where the next corner moves them.
     loop {
         let laid = lay_sharp(&Unsharp { pline, sharp: &sharp, straight: &straight });
-        let mut wrong: Vec<usize> = Vec::new();
-        let ends = if closed { laid.len() } else { laid.len().saturating_sub(1) };
-        for k in 0..ends {
-            let (Some(here), Some(next)) = (laid.get(k), laid.get((k + 1) % laid.len().max(1))) else { continue };
-            if here.way.is_some_and(|way| (next.at - here.at).dot(way) < -close) {
-                wrong.extend(here.owner);
-                wrong.extend(next.owner);
-            }
-        }
+        let wrong = turned_back(&laid, pline, joint.close);
         if wrong.is_empty() {
-            let mut out = if closed { Polyline::new_closed() } else { Polyline::new() };
-            for v in laid {
-                out.add(v.at.x, v.at.y, v.bulge);
-            }
-            return out;
+            return polyline_of(&laid, pline);
         }
         for owner in wrong {
             if let Some(slot) = sharp.get_mut(owner) {
@@ -163,6 +110,106 @@ fn sharpened(pline: &Polyline<f64>, corners: &[LineCorner], signed: f64) -> Poly
             }
         }
     }
+}
+
+/// A polyline of the offset read by its vertices, an index taken round its count.
+#[derive(Clone, Copy)]
+struct Spans<'a> {
+    pline: &'a Polyline<f64>,
+    count: usize,
+}
+
+impl Spans<'_> {
+    /// The vertex at `index`, round the count.
+    fn vertex(self, index: usize) -> PlineVertex<f64> {
+        self.pline.at(index % self.count.max(1))
+    }
+
+    /// Where the vertex at `index` stands.
+    fn point(self, index: usize) -> Point2 {
+        let at = self.vertex(index);
+        Point2 { x: at.x, y: at.y }
+    }
+
+    /// The vertices of the spans before and after vertex `index`; `None` at an end of an open polyline.
+    fn around(self, index: usize) -> Option<Around> {
+        let count = self.count;
+        if self.pline.is_closed() && count >= 3 {
+            Some(Around { before: (index + count - 1) % count, after: index })
+        } else if !self.pline.is_closed() && index >= 1 && index + 1 < count {
+            Some(Around { before: index - 1, after: index })
+        } else {
+            None
+        }
+    }
+
+    /// Whether the span from vertex `index` is straight.
+    fn straight(self, index: usize) -> bool {
+        self.vertex(index).bulge.abs() <= tol::PARALLEL.to_radians()
+    }
+}
+
+/// The sharp corner an arc of the offset from vertex `arc_from` becomes: an arc between two straight spans, about a
+/// corner of the input's lines at the distance of the offset; `None` for any other span.
+fn arc_sharpened(spans: Spans<'_>, corners: &[LineCorner], joint: Corner, arc_from: usize) -> Option<Vec<Sharp>> {
+    let arc_to = (arc_from + 1) % spans.count;
+    let at_from = spans.around(arc_from)?;
+    let at_to = spans.around(arc_to)?;
+    if spans.straight(arc_from) || !spans.straight(at_from.before) || !spans.straight(at_to.after) {
+        return None;
+    }
+    let start = spans.point(arc_from);
+    let end = spans.point(arc_to);
+    let Some(Curve::Round(arc)) = (BulgeSpan { from: start, to: end, bulge: spans.vertex(arc_from).bulge }).curve()
+    else {
+        return None;
+    };
+    if (arc.centre.distance(start) - joint.signed.abs()).abs() > joint.close {
+        return None;
+    }
+    let beside = Beside { before: spans.point(at_from.before), start, end, after: spans.point(arc_to + 1) };
+    corners
+        .iter()
+        .filter(|corner| corner.at.distance(arc.centre) < joint.close)
+        .find_map(|corner| joint.run_on(corner, &beside))
+}
+
+/// The sharp corner chosen for each arc of the offset, by the vertex it starts from.
+fn chosen_arcs(spans: Spans<'_>, corners: &[LineCorner], joint: Corner) -> Vec<Option<Vec<Sharp>>> {
+    let ends = if spans.pline.is_closed() { spans.count } else { spans.count.saturating_sub(1) };
+    let mut sharp: Vec<Option<Vec<Sharp>>> = vec![None; spans.count];
+    for arc_from in 0..ends {
+        if let Some(found) = arc_sharpened(spans, corners, joint, arc_from)
+            && let Some(slot) = sharp.get_mut(arc_from)
+        {
+            *slot = Some(found);
+        }
+    }
+    sharp
+}
+
+/// The arcs whose sharp corners turn a span of `laid` against the way of its line by more than `close`.
+fn turned_back(laid: &[Sharp], pline: &Polyline<f64>, close: f64) -> Vec<usize> {
+    let mut wrong: Vec<usize> = Vec::new();
+    let ends = if pline.is_closed() { laid.len() } else { laid.len().saturating_sub(1) };
+    for k in 0..ends {
+        let Some(here) = laid.get(k) else { continue };
+        let Some(next) = laid.get((k + 1) % laid.len().max(1)) else { continue };
+        if here.way.is_some_and(|way| (next.at - here.at).dot(way) < -close) {
+            wrong.extend(here.owner);
+            wrong.extend(next.owner);
+        }
+    }
+    wrong
+}
+
+/// The polyline of the vertices `laid`, closed as `like` is.
+fn polyline_of(laid: &[Sharp], like: &Polyline<f64>) -> Polyline<f64> {
+    let mut out = if like.is_closed() { Polyline::new_closed() } else { Polyline::new() };
+    for v in laid {
+        out.add(v.at.x, v.at.y, v.bulge);
+    }
+    out
 }
 
 /// A vertex of a sharpened polyline: where it stands, the bulge of the span from it, the way of the line that span
