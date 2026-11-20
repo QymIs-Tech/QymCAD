@@ -16,7 +16,7 @@ use qymcad_math::Unit3;
 use super::super::old::feature::{AxisDef as OldAxis, PlaneDef as OldPlane, PointDef as OldPoint, WorkPlane};
 use super::super::old::shape::Xyz;
 use super::sketch::base_plane;
-use super::topo::{Print, RefOf, point3, seen, unit3};
+use super::topo::{Picks, Print, RefOf, point3, seen, unit3};
 use super::{Ctx, Ordinals, id, name_of};
 use crate::note::LeftWhat;
 use crate::refusal::UpgradeRefusal;
@@ -68,7 +68,7 @@ fn plane_def(cx: &mut Ctx<'_>, plane: &WorkPlane) -> Result<PlaneDef, UpgradeRef
             if cx.bodies.contains_key(body) {
                 let old = cx.old;
                 let hint = seen(Print { at: &face.centroid, way: &face.normal });
-                OffsetBase::Face(RefOf { node: n, hint, names: &mut cx.names }.one(old, face.id))
+                OffsetBase::Face(RefOf { node: n, hint, names: &mut cx.names, picks: Picks::Any }.one(old, face.id))
             } else {
                 OffsetBase::GoneBody(gone_body(*body)?)
             }

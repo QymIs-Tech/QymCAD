@@ -25,6 +25,8 @@ mod opened_in;
 mod opening;
 #[path = "compat/pieces.rs"]
 mod pieces;
+#[path = "compat/positional.rs"]
+mod positional;
 #[expect(dead_code, reason = "the samples are shared whole with the probes of the session, ops and the window")]
 #[path = "../../qymcad-session/tests/common/samples.rs"]
 mod private_samples;

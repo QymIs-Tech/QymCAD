@@ -116,6 +116,31 @@ pub(crate) fn makes(kind: &OldKind, body: u64) -> bool {
     made(kind).contains(&body)
 }
 
+/// The old extrusion of one region that makes `body`, seen back through the changes in place that keep the numbers of
+/// the faces of their source (a blend, a shell, a draft, a face pushed or removed, a thread).
+pub(crate) fn extrusion_making(old: &OldDocument, body: u64) -> Option<u64> {
+    let mut at = body;
+    for _ in 0..old.timeline.len() {
+        let node = old.timeline.iter().find(|n| makes(&n.kind, at))?;
+        if matches!(node.kind, OldKind::Extrude { .. }) {
+            return (regions(old, &node.kind)?.len() == 1).then_some(node.id);
+        }
+        if let OldKind::Fillet { src, .. }
+        | OldKind::Chamfer { src, .. }
+        | OldKind::Shell { src, .. }
+        | OldKind::Draft { src, .. }
+        | OldKind::PushFace { src, .. }
+        | OldKind::RemoveFace { src, .. }
+        | OldKind::Thread { src, .. } = &node.kind
+        {
+            at = *src;
+        } else {
+            return None;
+        }
+    }
+    None
+}
+
 /// What an old node reads that must be there for it to stand: bodies, sketches, datums and components, each by its
 /// old id.
 #[derive(Default)]

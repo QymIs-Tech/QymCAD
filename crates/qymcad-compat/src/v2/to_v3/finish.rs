@@ -14,9 +14,18 @@ use super::super::old::feature::{
     ThreadStandard as OldStandard,
 };
 use super::super::old::names::Ref;
-use super::topo::{Print, RefOf, seen};
+use super::topo::{Picks, Print, RefOf, seen};
 use super::{Ctx, broken, id};
 use crate::refusal::UpgradeRefusal;
+
+/// An old node and the old body whose faces its reference picks.
+#[derive(Clone, Copy)]
+pub(crate) struct FacesAt {
+    /// The node.
+    pub(crate) node: u64,
+    /// The body.
+    pub(crate) body: u64,
+}
 
 impl Ctx<'_> {
     /// The body of schema 3 old body `src` is.
@@ -27,13 +36,21 @@ impl Ctx<'_> {
     /// An old reference of node `node` as a reference of schema 3.
     pub(crate) fn topo(&mut self, node: u64, reference: &Ref) -> Result<TopoRef, UpgradeRefusal> {
         let old = self.old;
-        RefOf { node, hint: None, names: &mut self.names }.topo(old, reference)
+        RefOf { node, hint: None, names: &mut self.names, picks: Picks::Any }.topo(old, reference)
+    }
+
+    /// An old reference of node `node` to faces of the old body `body`: a positional number names a cap of the
+    /// extrusion the body is ([`super::topo::Names::positional_cap`]).
+    pub(crate) fn faces_of(&mut self, at: FacesAt, reference: &Ref) -> Result<TopoRef, UpgradeRefusal> {
+        let old = self.old;
+        let picks = Picks::FacesOf { body: at.body };
+        RefOf { node: at.node, hint: None, names: &mut self.names, picks }.topo(old, reference)
     }
 
     /// A reference of node `node` to the one element picked as `desc`.
     pub(crate) fn one(&mut self, node: u64, desc: u32) -> TopoRef {
         let old = self.old;
-        RefOf { node, hint: None, names: &mut self.names }.one(old, desc)
+        RefOf { node, hint: None, names: &mut self.names, picks: Picks::Any }.one(old, desc)
     }
 }
 
@@ -44,7 +61,7 @@ pub(crate) fn kind(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<Option<Featur
         OldKind::Fillet { .. } | OldKind::Chamfer { .. } => blend(cx, node)?,
         OldKind::Shell { src, thickness, faces, side, .. } => FeatureKind::Shell(ShellFeature {
             source: cx.body(*src)?,
-            open: cx.topo(n, faces)?,
+            open: cx.faces_of(FacesAt { node: n, body: *src }, faces)?,
             thickness: cx.value(n, "thickness", *thickness),
             side: match side {
                 OldShellSide::Inward => ShellSide::Inward,
@@ -54,8 +71,8 @@ pub(crate) fn kind(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<Option<Featur
         }),
         OldKind::Draft { src, faces, neutral, angle, flip, .. } => FeatureKind::Draft(DraftFeature {
             source: cx.body(*src)?,
-            faces: cx.topo(n, faces)?,
-            neutral: cx.topo(n, neutral)?,
+            faces: cx.faces_of(FacesAt { node: n, body: *src }, faces)?,
+            neutral: cx.faces_of(FacesAt { node: n, body: *src }, neutral)?,
             angle: cx.value(n, "angle", *angle),
             pull: if *flip { Pull::AgainstNormal } else { Pull::AlongNormal },
         }),
@@ -68,11 +85,13 @@ pub(crate) fn kind(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<Option<Featur
         }
         OldKind::PushFace { src, face, dist, .. } => FeatureKind::PushFace(PushFaceFeature {
             source: cx.body(*src)?,
-            face: cx.topo(n, face)?,
+            face: cx.faces_of(FacesAt { node: n, body: *src }, face)?,
             distance: cx.value(n, "dist", *dist),
         }),
         OldKind::RemoveFace { src, faces, .. } => {
-            FeatureKind::RemoveFace(RemoveFaceFeature { source: cx.body(*src)?, faces: cx.topo(n, faces)? })
+            let source = cx.body(*src)?;
+            let faces = cx.faces_of(FacesAt { node: n, body: *src }, faces)?;
+            FeatureKind::RemoveFace(RemoveFaceFeature { source, faces })
         }
         OldKind::Thicken { src, face, thickness, join, .. } => FeatureKind::Thicken(ThickenFeature {
             source: cx.body(*src)?,
@@ -218,7 +237,8 @@ fn hole(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<FeatureKind, UpgradeRefu
     let place = if *sketch == 0 {
         let old = cx.old;
         let face =
-            RefOf { node: n, hint: seen(Print { at: point, way: normal }), names: &mut cx.names }.topo(old, face)?;
+            RefOf { node: n, hint: seen(Print { at: point, way: normal }), names: &mut cx.names, picks: Picks::Any }
+                .topo(old, face)?;
         let shift = HoleShift { u: cx.value(n, "off_u", shift.u), v: cx.value(n, "off_v", shift.v) };
         HolePlace::Face { face, shift }
     } else {

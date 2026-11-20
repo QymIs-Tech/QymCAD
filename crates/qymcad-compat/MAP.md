@@ -333,9 +333,11 @@ The kinds of node that make a body from a profile or from nothing - the extrusio
 
 The kinds of node that change a body in place - fillet, chamfer, shell, draft, hole, thread, auger, push and remove
 
+- `pub(crate) struct FacesAt` - An old node and the old body whose faces its reference picks.
 - `impl Ctx<'_>`
   - `pub(crate) fn body(&self, src: u64) -> Result<BodyRef, UpgradeRefusal>` - The body of schema 3 old body `src` is.
   - `pub(crate) fn topo(&mut self, node: u64, reference: &Ref) -> Result<TopoRef, UpgradeRefusal>` - An old reference of node `node` as a reference of schema 3.
+  - `pub(crate) fn faces_of(&mut self, at: FacesAt, reference: &Ref) -> Result<TopoRef, UpgradeRefusal>` - An old reference of node `node` to faces of the old body `body`: a positional number names a cap of the extrusion the body is ([`super::topo::Names::positional_cap`]).
   - `pub(crate) fn one(&mut self, node: u64, desc: u32) -> TopoRef` - A reference of node `node` to the one element picked as `desc`.
 - `pub(crate) fn kind(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<Option<FeatureKind>, UpgradeRefusal>` - The kind of schema 3 an old node that changes a body in place is.
 - `fn blend(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<FeatureKind, UpgradeRefusal>` - A fillet or a chamfer.
@@ -423,6 +425,7 @@ The timeline: which old nodes the step keeps and the bodies they make, then each
 - `pub(crate) fn part_of(cx: &Ctx<'_>, node: &FeatureNode) -> u64` - The part a node of the old timeline stands in.
 - `fn made(kind: &OldKind) -> Vec<u64>` - The bodies an old node makes, each with its slot.
 - `pub(crate) fn makes(kind: &OldKind, body: u64) -> bool` - Whether an old node makes old body `body`.
+- `pub(crate) fn extrusion_making(old: &OldDocument, body: u64) -> Option<u64>` - The old extrusion of one region that makes `body`, seen back through the changes in place that keep the numbers of the faces of their source (a blend, a shell, a draft, a face pushed or removed, a thread).
 - `struct Reads` - What an old node reads that must be there for it to stand: bodies, sketches, datums and components, each by its old id.
 - `fn reads(kind: &OldKind) -> Reads` - What an old node reads.
 - `fn stands(cx: &Ctx<'_>, kind: &OldKind) -> bool` - Whether everything an old node reads is there.
@@ -466,6 +469,8 @@ References to faces, edges and vertices: the old descriptors translated into the
   - `fn face(&mut self, old: &OldDocument, desc: u32) -> Option<NameId>` - The name of a face descriptor.
   - `pub(crate) fn face_name(&mut self, old: &OldDocument, desc: u32) -> Option<FaceName>` - The recipe of schema 3 a face descriptor translates to, the merges it gave way in followed first; `None` for a descriptor that names no face or whose recipe names what the document does not keep.
   - `fn face_recipe(&mut self, old: &OldDocument, desc: u32) -> Option<FaceName>` - The recipe of a face descriptor.
+  - `pub(crate) fn positional_cap(&mut self, old: &OldDocument, at: CapAt) -> Option<NameId>` - The name of the cap a positional number of the old kernel stands for among the faces of old body `body`: 1 the cap the extrusion starts at, 2 the one it ends at, as the released kernel bound the first and the last shape of a prism (`seeded_sweep`) and carried those numbers through the changes in place after it; `None` for another number, or a body that is no extrusion of one region seen through changes in place.
+  - `fn geo_face(&mut self, old: &OldDocument, geo: &GeoName) -> Option<FaceName>` - The recipe of the face `geo` of the old table names.
   - `fn recipe(&mut self, old: &OldDocument, geo: &GeoName) -> Option<Made>` - What the face named by `geo` is made from and which piece of it it is, as schema 3 writes them.
   - `fn corner(&mut self, old: &OldDocument, geo: &GeoName) -> Option<Made>` - A corner patch of a blend: schema 2 named it after `2 x place + end` of the edge of the lowest place in the pick meeting at its vertex (an edge no pick holds by its descriptor in place of the place), schema 3 after the place - or the edge's name - with the end as its piece.
   - `fn source(&mut self, old: &OldDocument, geo: &GeoName) -> Option<NameSource>` - What the face named by `geo` is made from, as schema 3 writes it.
@@ -496,6 +501,8 @@ References to faces, edges and vertices: the old descriptors translated into the
 - `pub(crate) struct Print` - A fingerprint of an element as schema 2 kept it: its centre or middle, and its normal or direction.
 - `pub(crate) fn seen(print: Print<'_>) -> Option<PlaceHint>` - The place an element was seen at, from its centre or middle and its normal or direction; a fingerprint left at zero is none.
 - `fn snapshot(old: &OldDocument, node: u64, desc: u32) -> Option<PlaceHint>` - Where the pick `desc` of the node `node` stood, as schema 2 wrote it beside the node.
+- `pub(crate) struct CapAt` - A positional number of a face, and the old body whose faces it numbers.
+- `pub(crate) enum Picks` - What a positional number of a reference picks.
 - `pub(crate) struct RefOf` - What turns old references of one node into references of schema 3.
 - `impl RefOf<'_>`
   - `pub(crate) fn pick(&mut self, old: &OldDocument, desc: u32) -> Picked` - A pick of `desc`.

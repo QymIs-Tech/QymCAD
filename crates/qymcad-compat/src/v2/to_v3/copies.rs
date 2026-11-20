@@ -13,7 +13,7 @@ use qymcad_kernel_port::PieceCount;
 use qymcad_math::Unit3;
 
 use super::super::old::feature::{BodyFace, FeatureKind as OldKind, FeatureNode};
-use super::topo::{Print, RefOf, point3, seen, unit3};
+use super::topo::{Picks, Print, RefOf, point3, seen, unit3};
 use super::{Ctx, broken, id};
 use crate::refusal::UpgradeRefusal;
 
@@ -238,7 +238,7 @@ fn feature_plane(cx: &mut Ctx<'_>, n: u64, plane: &Plane<'_>) -> Result<FeatureP
     if let Some(face) = plane.face {
         let old = cx.old;
         let hint = seen(Print { at: &face.face.centroid, way: &face.face.normal });
-        let mut refs = RefOf { node: n, hint, names: &mut cx.names };
+        let mut refs = RefOf { node: n, hint, names: &mut cx.names, picks: Picks::Any };
         return Ok(FeaturePlane::Face(refs.one(old, face.face.id)));
     }
     if plane.datum != 0 {

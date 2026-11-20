@@ -26,7 +26,7 @@ use super::super::old::sketch::{
 };
 use super::constraint::Constraints;
 use super::timeline::Kept;
-use super::topo::{Print, RefOf, seen};
+use super::topo::{Picks, Print, RefOf, seen};
 use super::{Ctx, Ordinals, id, name_of};
 use crate::note::LeftWhat;
 use crate::refusal::UpgradeRefusal;
@@ -129,7 +129,7 @@ fn plane(cx: &mut Ctx<'_>, sketch: &Sketch) -> Result<SketchPlane, UpgradeRefusa
             let old = cx.old;
             let node = body.node.raw();
             let hint = seen(Print { at: &face.centroid, way: &face.normal });
-            let face = RefOf { node, hint, names: &mut cx.names }.one(old, face.id);
+            let face = RefOf { node, hint, names: &mut cx.names, picks: Picks::Any }.one(old, face.id);
             SketchPlane::Face { body, face }
         }
         OldPlane::Datum(_) | OldPlane::Face(..) => {
@@ -452,7 +452,7 @@ fn projections(cx: &mut Ctx<'_>, sketch: &Sketch) -> Result<Vec<ProjectionRec>, 
         }
         let body = at.body_ref()?;
         let old = cx.old;
-        let mut refs = RefOf { node: at.node, hint: None, names: &mut cx.names };
+        let mut refs = RefOf { node: at.node, hint: None, names: &mut cx.names, picks: Picks::Any };
         let source = match p.src {
             ProjSource::Edge(edge) => ProjectionSource::Edge { body, edge: refs.one(old, edge) },
             ProjSource::Face(face) => ProjectionSource::Face { body, face: refs.one(old, face) },

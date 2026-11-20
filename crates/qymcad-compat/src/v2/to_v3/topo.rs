@@ -178,6 +178,27 @@ impl Names {
     /// The recipe of a face descriptor.
     fn face_recipe(&mut self, old: &OldDocument, desc: u32) -> Option<FaceName> {
         let geo = *old.names.list.get(index_of(desc))?;
+        self.geo_face(old, &geo)
+    }
+
+    /// The name of the cap a positional number of the old kernel stands for among the faces of old body `body`: 1 the
+    /// cap the extrusion starts at, 2 the one it ends at, as the released kernel bound the first and the last shape of
+    /// a prism (`seeded_sweep`) and carried those numbers through the changes in place after it; `None` for another
+    /// number, or a body that is no extrusion of one region seen through changes in place.
+    pub(crate) fn positional_cap(&mut self, old: &OldDocument, at: CapAt) -> Option<NameId> {
+        let role = match at.desc {
+            1 => Role::CapStart,
+            2 => Role::CapEnd,
+            _ => return None,
+        };
+        let feature = timeline::extrusion_making(old, at.body)?;
+        let geo = GeoName { feature, role, src: 0, split: 0, cut: None };
+        Some(NameId::of_face(&self.geo_face(old, &geo)?))
+    }
+
+    /// The recipe of the face `geo` of the old table names.
+    fn geo_face(&mut self, old: &OldDocument, geo: &GeoName) -> Option<FaceName> {
+        let geo = *geo;
         let made = self.recipe(old, &geo)?;
         let cut = match geo.cut {
             Some(cut) => Some(self.cut(old, &cut)?),
@@ -626,6 +647,27 @@ fn snapshot(old: &OldDocument, node: u64, desc: u32) -> Option<PlaceHint> {
     })
 }
 
+/// A positional number of a face, and the old body whose faces it numbers.
+#[derive(Clone, Copy)]
+pub(crate) struct CapAt {
+    /// The old body.
+    pub(crate) body: u64,
+    /// The positional number.
+    pub(crate) desc: u32,
+}
+
+/// What a positional number of a reference picks.
+#[derive(Clone, Copy)]
+pub(crate) enum Picks {
+    /// Whatever it named, found by its place.
+    Any,
+    /// A face of the old body `body`, its caps by their numbers ([`Names::positional_cap`]).
+    FacesOf {
+        /// The old body.
+        body: u64,
+    },
+}
+
 /// What turns old references of one node into references of schema 3.
 pub(crate) struct RefOf<'n> {
     /// The node the reference belongs to: whose snapshots give the places of its picks.
@@ -634,12 +676,20 @@ pub(crate) struct RefOf<'n> {
     pub(crate) hint: Option<PlaceHint>,
     /// The names.
     pub(crate) names: &'n mut Names,
+    /// What a positional number of the reference picks.
+    pub(crate) picks: Picks,
 }
 
 impl RefOf<'_> {
     /// A pick of `desc`.
     pub(crate) fn pick(&mut self, old: &OldDocument, desc: u32) -> Picked {
-        let name = self.names.pick_name(old, desc);
+        let cap = match self.picks {
+            Picks::FacesOf { body } if kind_of(desc) == DescKind::Positional => {
+                self.names.positional_cap(old, CapAt { body, desc })
+            }
+            Picks::FacesOf { .. } | Picks::Any => None,
+        };
+        let name = cap.unwrap_or_else(|| self.names.pick_name(old, desc));
         let seen = snapshot(old, self.node, desc).or(self.hint);
         Picked { name, seen }
     }

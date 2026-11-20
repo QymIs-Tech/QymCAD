@@ -25,7 +25,7 @@ use super::super::old::assembly::{
 };
 use super::super::old::feature::{CompPatternKind, FeatureKind as OldKind, FeatureNode};
 use super::sketch::base_plane;
-use super::topo::{Print, RefOf, point3, seen, unit3};
+use super::topo::{Picks, Print, RefOf, point3, seen, unit3};
 use super::{Ctx, Ordinals, id, name_of};
 use crate::note::LeftWhat;
 use crate::refusal::UpgradeRefusal;
@@ -176,17 +176,17 @@ fn anchor(cx: &mut Ctx<'_>, anchor: &AnchorRef) -> Result<Option<ConnectorAnchor
         AnchorRef::FaceCenter(body, face) => {
             let Some(at) = cx.bodies.get(body).copied() else { return Ok(None) };
             let hint = seen(Print { at: &face.centroid, way: &face.normal });
-            let face = RefOf { node: at.node, hint, names: &mut cx.names }.one(old, face.id);
+            let face = RefOf { node: at.node, hint, names: &mut cx.names, picks: Picks::Any }.one(old, face.id);
             ConnectorAnchor::FaceCentre { body: at.body_ref()?, face }
         }
         AnchorRef::EdgeMid(body, edge) => {
             let Some(at) = cx.bodies.get(body).copied() else { return Ok(None) };
-            let edge = RefOf { node: at.node, hint: None, names: &mut cx.names }.one(old, *edge);
+            let edge = RefOf { node: at.node, hint: None, names: &mut cx.names, picks: Picks::Any }.one(old, *edge);
             ConnectorAnchor::EdgeMiddle { body: at.body_ref()?, edge }
         }
         AnchorRef::Vertex(body, edge, end) => {
             let Some(at) = cx.bodies.get(body).copied() else { return Ok(None) };
-            let edge = RefOf { node: at.node, hint: None, names: &mut cx.names }.one(old, *edge);
+            let edge = RefOf { node: at.node, hint: None, names: &mut cx.names, picks: Picks::Any }.one(old, *edge);
             ConnectorAnchor::Vertex {
                 body: at.body_ref()?,
                 edge,
@@ -485,7 +485,7 @@ fn external_refs(cx: &mut Ctx<'_>) -> Result<BTreeMap<Id<ExternalRefRec>, Extern
             continue;
         };
         let hint = seen(Print { at: &face.centroid, way: &face.normal });
-        let face = RefOf { node: at.node, hint, names: &mut cx.names }.one(old, face.id);
+        let face = RefOf { node: at.node, hint, names: &mut cx.names, picks: Picks::Any }.one(old, face.id);
         let made = ExternalRefRec {
             id: id(r.id)?,
             consumer: id(r.from_component)?,

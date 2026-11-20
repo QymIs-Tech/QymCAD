@@ -16,7 +16,7 @@ use qymcad_math::Placement;
 use super::super::old::feature::{Extent as OldExtent, FeatureKind as OldKind, FeatureNode, Reach};
 use super::sketch::Sketches;
 use super::timeline::{Live, closed_contours, part_of, regions};
-use super::topo::RefOf;
+use super::topo::{Picks, RefOf};
 use super::{Ctx, id};
 use crate::refusal::UpgradeRefusal;
 
@@ -198,7 +198,8 @@ fn sweep(
     let path = if let Some(along) = along {
         let Some(body) = cx.bodies.get(&along.body).copied() else { return Ok(None) };
         let old = cx.old;
-        let edges = RefOf { node: node.id, hint: None, names: &mut cx.names }.topo(old, &along.edges)?;
+        let edges =
+            RefOf { node: node.id, hint: None, names: &mut cx.names, picks: Picks::Any }.topo(old, &along.edges)?;
         SweepPath::Edges(EdgePath { body: body.body_ref()?, edges })
     } else {
         let chosen = if *path != 0 { Some(*path) } else { path_contour(cx, *path_sketch) };
