@@ -254,15 +254,9 @@ fn kind_of(sketch: &Sketch, old: &Old, pt: &dyn Fn(u64) -> u64) -> Result<Constr
         Old::Vertical { a, b } => ConstraintKind::Vertical { first: i(*a)?, second: i(*b)? },
         Old::Orientation { a, b, deg } => ConstraintKind::Orientation { side: l(*a, *b)?, turn: Angle::degrees(*deg) },
         Old::Coincident { a, b } => ConstraintKind::Coincident { first: i(*a)?, second: i(*b)? },
-        Old::Distance { a, b, axis, .. } => ConstraintKind::Distance {
-            first: i(*a)?,
-            second: i(*b)?,
-            axis: match axis {
-                1 => DistanceAxis::Horizontal,
-                2 => DistanceAxis::Vertical,
-                _ => DistanceAxis::Aligned,
-            },
-        },
+        Old::Distance { a, b, axis, .. } => {
+            ConstraintKind::Distance { first: i(*a)?, second: i(*b)?, axis: distance_axis(*axis) }
+        }
         Old::Parallel { a, b, c, d } => ConstraintKind::Parallel { first: l(*a, *b)?, second: l(*c, *d)? },
         Old::Perpendicular { a, b, c, d } => ConstraintKind::Perpendicular { first: l(*a, *b)?, second: l(*c, *d)? },
         Old::Equal { a, b, c, d } => ConstraintKind::Equal { first: l(*a, *b)?, second: l(*c, *d)? },
@@ -303,12 +297,9 @@ fn kind_of(sketch: &Sketch, old: &Old, pt: &dyn Fn(u64) -> u64) -> Result<Constr
             centre: i(*c)?,
             size: if *diam { RoundSize::Diameter } else { RoundSize::Radius },
         },
-        // the released sign of the number was the side: below nought the point stood to the right of the line
-        Old::DistancePL { p, a, b, d, .. } => ConstraintKind::DistancePL {
-            point: i(*p)?,
-            line: l(*a, *b)?,
-            side: if *d < 0.0 { CurveSide::Right } else { CurveSide::Left },
-        },
+        Old::DistancePL { p, a, b, d, .. } => {
+            ConstraintKind::DistancePL { point: i(*p)?, line: l(*a, *b)?, side: side_of_sign(*d) }
+        }
         Old::EdgeDistance { c1, c2, m1, m2, .. } => ConstraintKind::EdgeDistance {
             first: EdgeEnd { centre: i(*c1)?, side: edge_side(*m1) },
             second: EdgeEnd { centre: i(*c2)?, side: edge_side(*m2) },
@@ -364,6 +355,21 @@ fn held_of(old: &Old) -> Option<OldDimension<'_>> {
         | Old::TangentCurves { .. }
         | Old::Concentric { .. } => None,
     }
+}
+
+/// The axis of an old distance by its code: 1 level, 2 upright, any other aligned.
+fn distance_axis(code: u8) -> DistanceAxis {
+    match code {
+        1 => DistanceAxis::Horizontal,
+        2 => DistanceAxis::Vertical,
+        _ => DistanceAxis::Aligned,
+    }
+}
+
+/// The side of a point-line distance by the sign schema 2 kept: below nought the point stands to the right of the
+/// line.
+fn side_of_sign(d: f64) -> CurveSide {
+    if d < 0.0 { CurveSide::Right } else { CurveSide::Left }
 }
 
 /// Where on a circle an edge distance is taken, by the sign schema 2 kept.

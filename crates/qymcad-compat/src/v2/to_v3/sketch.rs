@@ -139,21 +139,42 @@ fn plane(cx: &mut Ctx<'_>, sketch: &Sketch) -> Result<SketchPlane, UpgradeRefusa
     })
 }
 
-/// One sketch.
-fn one(cx: &mut Ctx<'_>, sketch: &Sketch, ordinal: u32, made: &mut Sketches) -> Result<SketchRec, UpgradeRefusal> {
-    let FramePoints { frame, added } = frame(cx, sketch)?;
-    let plane = plane(cx, sketch)?;
+/// The points of the sketch, then those of the frame schema 2 never made.
+fn points_of(sketch: &Sketch, added: Vec<SketchPointRec>) -> Result<Vec<SketchPointRec>, UpgradeRefusal> {
     let mut points: Vec<SketchPointRec> = Vec::with_capacity(sketch.points.len() + added.len());
     for p in &sketch.points {
         points.push(SketchPointRec::drawn(id(p.id)?, Point2 { x: p.x, y: p.y }));
     }
     points.extend(added);
+    Ok(points)
+}
+
+/// The curves of the sketch, each noted among the old entities kept.
+fn entities_of(cx: &mut Ctx<'_>, sketch: &Sketch, kept: &mut BTreeSet<u64>) -> Result<Vec<EntityRec>, UpgradeRefusal> {
     let mut entities = Vec::with_capacity(sketch.entities.len());
     for e in &sketch.entities {
         let usage = if e.construction { EntityUse::Construction } else { EntityUse::Geometry };
         entities.push(EntityRec { id: id(e.id)?, kind: entity(cx, &e.kind)?, usage });
-        made.entities.insert(e.id);
+        kept.insert(e.id);
     }
+    Ok(entities)
+}
+
+/// The notes of the sketch, each with a fresh id.
+fn notes_of(cx: &mut Ctx<'_>, sketch: &Sketch) -> Result<Vec<NoteRec>, UpgradeRefusal> {
+    let mut notes = Vec::with_capacity(sketch.notes.len());
+    for note in &sketch.notes {
+        notes.push(NoteRec { id: cx.fresh()?, at: Point2 { x: note.x, y: note.y }, text: note.text.clone() });
+    }
+    Ok(notes)
+}
+
+/// One sketch.
+fn one(cx: &mut Ctx<'_>, sketch: &Sketch, ordinal: u32, made: &mut Sketches) -> Result<SketchRec, UpgradeRefusal> {
+    let FramePoints { frame, added } = frame(cx, sketch)?;
+    let plane = plane(cx, sketch)?;
+    let mut points = points_of(sketch, added)?;
+    let mut entities = entities_of(cx, sketch, &mut made.entities)?;
     let freed = off_the_frame(cx, &frame, &mut points, &mut entities)?;
     let mut constraints = Constraints::of(cx, sketch, &frame)?;
     constraints.records.extend(freed);
@@ -164,10 +185,7 @@ fn one(cx: &mut Ctx<'_>, sketch: &Sketch, ordinal: u32, made: &mut Sketches) -> 
         made.contours.insert(contour.id.raw(), sketch.id);
     }
     made.dimensions.extend(constraints.dimensions_of(sketch));
-    let mut notes = Vec::with_capacity(sketch.notes.len());
-    for note in &sketch.notes {
-        notes.push(NoteRec { id: cx.fresh()?, at: Point2 { x: note.x, y: note.y }, text: note.text.clone() });
-    }
+    let notes = notes_of(cx, sketch)?;
     let mut patterns = patterns(cx, sketch)?;
     let converted =
         super::held::Converted { points: &points, entities: &entities, constraints: &mut constraints.records };

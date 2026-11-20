@@ -216,6 +216,10 @@ The assembly: components and their placements, connectors on geometry, joints be
 - `struct SlotKeys` - The keys of the formulas of one slot.
 - `fn joints(cx: &mut Ctx<'_>, connectors: &BTreeMap<Id<ConnectorRec>, ConnectorRec>) -> Result<BTreeMap<Id<JointRec>, JointRec>, UpgradeRefusal>` - The joints on connectors the step keeps.
 - `fn mates(cx: &mut Ctx<'_>, connectors: &BTreeMap<Id<ConnectorRec>, ConnectorRec>) -> Result<BTreeMap<Id<MateRec>, MateRec>, UpgradeRefusal>` - The groups, widths and tangencies on records the step keeps.
+- `fn mate_kind(cx: &mut Ctx<'_>, m: &MateConstraint, connectors: &BTreeMap<Id<ConnectorRec>, ConnectorRec>) -> Result<Option<MateKind>, UpgradeRefusal>` - The schema-3 kind of an old mate; `None` when what it ties is not kept.
+- `fn group(old: &OldDocument, m: &MateConstraint) -> Result<Option<MateKind>, UpgradeRefusal>` - A group of the components kept, of two at least.
+- `fn width(m: &MateConstraint, connectors: &BTreeMap<Id<ConnectorRec>, ConnectorRec>) -> Result<Option<MateKind>, UpgradeRefusal>` - A width over three different connectors kept.
+- `fn tangent(cx: &mut Ctx<'_>, m: &MateConstraint) -> Result<Option<MateKind>, UpgradeRefusal>` - A tangency of two surfaces whose anchors read.
 - `fn joint_slot(slot: usize) -> Option<JointSlot>` - A slot of a joint by its number.
 - `fn relations(cx: &mut Ctx<'_>, joints: &BTreeMap<Id<JointRec>, JointRec>) -> Result<BTreeMap<Id<RelationRec>, RelationRec>, UpgradeRefusal>` - The relations between slots of joints the step keeps.
 - `fn external_refs(cx: &mut Ctx<'_>) -> Result<BTreeMap<Id<ExternalRefRec>, ExternalRefRec>, UpgradeRefusal>` - The references into another component's geometry whose body the step keeps.
@@ -242,6 +246,8 @@ The constraints and dimensions of a sketch, and the figures that hold themselves
 - `fn convert(cx: &mut Ctx<'_>, sketch: &Sketch, old: &Old, pt: &dyn Fn(u64) -> u64) -> Result<Option<Made>, UpgradeRefusal>` - A constraint of schema 3 and its dimension, the points it ties taken through `pt`.
 - `fn kind_of(sketch: &Sketch, old: &Old, pt: &dyn Fn(u64) -> u64) -> Result<ConstraintKind, UpgradeRefusal>` - The kind of schema 3 an old constraint is, the points it ties taken through `pt`.
 - `fn held_of(old: &Old) -> Option<OldDimension<'_>>` - What an old dimension held besides its points; `None` for a constraint that measures nothing.
+- `fn distance_axis(code: u8) -> DistanceAxis` - The axis of an old distance by its code: 1 level, 2 upright, any other aligned.
+- `fn side_of_sign(d: f64) -> CurveSide` - The side of a point-line distance by the sign schema 2 kept: below nought the point stands to the right of the line.
 - `fn edge_side(sign: i8) -> EdgeSide` - Where on a circle an edge distance is taken, by the sign schema 2 kept.
 - `impl Constraints`
   - `pub(crate) fn of(cx: &mut Ctx<'_>, sketch: &Sketch, frame: &SketchFrame) -> Result<Constraints, UpgradeRefusal>` - The constraints of `sketch`, a constraint naming the origin with an axis guide put on the anchor of `frame`.
@@ -356,6 +362,18 @@ THE COPIES OF A PATTERN OF A RELEASED FILE HELD BY THEIR IMAGES: the released pr
 - `pub(super) fn hold_copies(cx: &mut Ctx<'_>, sketch: &Sketch, converted: Converted<'_>, patterns: &mut [PatternRec]) -> Result<(), UpgradeRefusal>` - Holds the copies of every pattern of `sketch` by the images their points stand at.
 - `fn numbers(kind: &OldPattern) -> PatternNumbers` - The numbers a released pattern laid its copies by: the values it kept, which were its numbers.
 
+## `qymcad_compat::v2::to_v3::holders`
+
+The nodes that hold the sketches and datums no kept node of schema 2 held: one each, put right before the first
+
+- `pub(super) fn holders(cx: &mut Ctx<'_>, sketches: &Sketches, order: &mut Vec<Id<Node>>, nodes: &mut BTreeMap<Id<Node>, Node>) -> Result<(), UpgradeRefusal>` - A node holding every sketch and datum no kept node holds: put right before the first node that reads it, at the end of the timeline when none does.
+- `struct Timeline` - The nodes of the timeline and their order, as the holders are put into it.
+- `fn push_unheld(wanted: &mut Vec<FeatureKind>, held: &BTreeSet<AnyId>, record: AnyId, kind: FeatureKind)` - The holder of `kind` wanted where no node holds `record`.
+- `fn unheld(cx: &Ctx<'_>, sketches: &Sketches, held: &BTreeSet<AnyId>) -> Result<Vec<FeatureKind>, UpgradeRefusal>` - The holders wanted: of the sketches, the planes, the points and the axes no node holds, in that order.
+- `fn name_kind_of(kind: &FeatureKind) -> NameKind` - The kind of name a holding node of `kind` takes.
+- `fn put_holder(cx: &mut Ctx<'_>, kind: FeatureKind, root: Id<ComponentRec>, timeline: &mut Timeline<'_>) -> Result<(), UpgradeRefusal>` - One holding node of `kind` put before the first node that reads what it holds, in that node's part, or at the end in the root.
+- `fn reads_record(node: &Node, record: AnyId) -> bool` - Whether `node` reads the record `record`.
+
 ## `qymcad_compat::v2::to_v3::order`
 
 Datum planes moved up to the sketches that lie on them. The released program let a sketch be put onto a plane made
@@ -377,6 +395,9 @@ The sketches: their plane and frame, points and curves, figures, patterns, texts
 - `struct FramePoints` - The frame of a sketch: the four points schema 3 holds, the ones schema 2 never made added where they stand.
 - `fn frame(cx: &mut Ctx<'_>, sketch: &Sketch) -> Result<FramePoints, UpgradeRefusal>` - The frame of `sketch`.
 - `fn plane(cx: &mut Ctx<'_>, sketch: &Sketch) -> Result<SketchPlane, UpgradeRefusal>` - Where a sketch lies; a face of a body that is gone leaves it on XY, counted.
+- `fn points_of(sketch: &Sketch, added: Vec<SketchPointRec>) -> Result<Vec<SketchPointRec>, UpgradeRefusal>` - The points of the sketch, then those of the frame schema 2 never made.
+- `fn entities_of(cx: &mut Ctx<'_>, sketch: &Sketch, kept: &mut BTreeSet<u64>) -> Result<Vec<EntityRec>, UpgradeRefusal>` - The curves of the sketch, each noted among the old entities kept.
+- `fn notes_of(cx: &mut Ctx<'_>, sketch: &Sketch) -> Result<Vec<NoteRec>, UpgradeRefusal>` - The notes of the sketch, each with a fresh id.
 - `fn one(cx: &mut Ctx<'_>, sketch: &Sketch, ordinal: u32, made: &mut Sketches) -> Result<SketchRec, UpgradeRefusal>` - One sketch.
 - `fn off_the_frame(cx: &mut Ctx<'_>, frame: &SketchFrame, points: &mut Vec<SketchPointRec>, entities: &mut [EntityRec]) -> Result<Vec<ConstraintRec>, UpgradeRefusal>` - THE CURVES TAKEN OFF THE FRAME: schema 2 let a curve stand on a point of the frame itself (the released drawing welded an end drawn at zero into the origin), and schema 3 keeps the frame the sketch's reference and the curves the person's.
 - `fn rewired(kind: &mut EntityKind, moved: &dyn Fn(&mut Id<SketchPointRec>))` - Every point `kind` stands on passed through `moved`.
@@ -420,8 +441,6 @@ The timeline: which old nodes the step keeps and the bodies they make, then each
 - `fn meet(live: &mut Live, cx: &Ctx<'_>, part: u64, kind: &FeatureKind)` - A combine target's body taken out of the live bodies as the chain takes it: the body a tool meets is consumed.
 - `pub(crate) fn nodes(cx: &mut Ctx<'_>, kept: &Kept, sketches: &Sketches) -> Result<Built, UpgradeRefusal>` - THE SECOND PASS: every kept node as a node of schema 3, the holders the old timeline lacked, the rollback bar.
 - `fn bar(old: &OldDocument, last_kept: &BTreeMap<usize, Id<Node>>) -> RollbackBar` - Where the rollback bar stands: below the kept node the old bar stood below, or at the start or the end.
-- `fn holders(cx: &mut Ctx<'_>, sketches: &Sketches, order: &mut Vec<Id<Node>>, nodes: &mut BTreeMap<Id<Node>, Node>) -> Result<(), UpgradeRefusal>` - A node holding every sketch and datum no kept node holds: put right before the first node that reads it, at the end of the timeline when none does.
-- `fn reads_record(node: &Node, record: qymcad_doc::AnyId) -> bool` - Whether `node` reads the record `record`.
 
 ## `qymcad_compat::v2::to_v3::topo`
 

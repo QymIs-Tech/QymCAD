@@ -18,9 +18,10 @@ use qymcad_doc::{
 };
 use qymcad_math::{Placement, PlacementRows, Unit3};
 
+use super::super::old::DocumentFile as OldDocument;
 use super::super::old::assembly::{
     AnchorRef, AttachPoint as OldAttach, ComponentKind as OldComponentKind, ExternalGeom, JointKind as OldJoint,
-    MateKind as OldMate, RelationKind as OldRelation,
+    MateConstraint, MateKind as OldMate, RelationKind as OldRelation,
 };
 use super::super::old::feature::{CompPatternKind, FeatureKind as OldKind, FeatureNode};
 use super::sketch::base_plane;
@@ -350,49 +351,7 @@ fn mates(
     let mut ordinals = Ordinals::default();
     for m in &old.mate_constraints {
         let ordinal = ordinals.next(NameKind::Mate);
-        let kind = match m.kind {
-            OldMate::Group => {
-                let members: Vec<Id<ComponentRec>> = m
-                    .members
-                    .iter()
-                    .filter(|c| old.components.iter().any(|k| k.id == **c))
-                    .map(|c| id(*c))
-                    .collect::<Result<_, _>>()?;
-                (members.len() >= 2).then_some(MateKind::Group { members })
-            }
-            OldMate::Width => {
-                let ends: Vec<Id<ConnectorRec>> = m.anchors.iter().map(|c| id(*c)).collect::<Result<_, _>>()?;
-                match ends.as_slice() {
-                    [first_wall, second_wall, tab]
-                        if [first_wall, second_wall, tab].iter().all(|c| connectors.contains_key(c))
-                            && first_wall != second_wall
-                            && first_wall != tab
-                            && second_wall != tab =>
-                    {
-                        Some(MateKind::Width(WidthMate {
-                            first_wall: *first_wall,
-                            second_wall: *second_wall,
-                            tab: *tab,
-                        }))
-                    }
-                    _ => None,
-                }
-            }
-            OldMate::Tangent => match m.faces.as_slice() {
-                [first, second] => {
-                    let a = anchor(cx, &first.anchor)?;
-                    let b = anchor(cx, &second.anchor)?;
-                    match (a, b) {
-                        (Some(a), Some(b)) => Some(MateKind::Tangent(TangentMate {
-                            first: TangentSurface { owner: id(first.owner)?, surface: a },
-                            second: TangentSurface { owner: id(second.owner)?, surface: b },
-                        })),
-                        _ => None,
-                    }
-                }
-                _ => None,
-            },
-        };
+        let kind = mate_kind(cx, m, connectors)?;
         let Some(kind) = kind else {
             cx.left(LeftWhat::AssemblyRecord);
             continue;
@@ -401,6 +360,63 @@ fn mates(
         out.insert(made.id, made);
     }
     Ok(out)
+}
+
+/// The schema-3 kind of an old mate; `None` when what it ties is not kept.
+fn mate_kind(
+    cx: &mut Ctx<'_>,
+    m: &MateConstraint,
+    connectors: &BTreeMap<Id<ConnectorRec>, ConnectorRec>,
+) -> Result<Option<MateKind>, UpgradeRefusal> {
+    match m.kind {
+        OldMate::Group => group(cx.old, m),
+        OldMate::Width => width(m, connectors),
+        OldMate::Tangent => tangent(cx, m),
+    }
+}
+
+/// A group of the components kept, of two at least.
+fn group(old: &OldDocument, m: &MateConstraint) -> Result<Option<MateKind>, UpgradeRefusal> {
+    let members: Vec<Id<ComponentRec>> = m
+        .members
+        .iter()
+        .filter(|c| old.components.iter().any(|k| k.id == **c))
+        .map(|c| id(*c))
+        .collect::<Result<_, _>>()?;
+    Ok((members.len() >= 2).then_some(MateKind::Group { members }))
+}
+
+/// A width over three different connectors kept.
+fn width(
+    m: &MateConstraint,
+    connectors: &BTreeMap<Id<ConnectorRec>, ConnectorRec>,
+) -> Result<Option<MateKind>, UpgradeRefusal> {
+    let ends: Vec<Id<ConnectorRec>> = m.anchors.iter().map(|c| id(*c)).collect::<Result<_, _>>()?;
+    Ok(match ends.as_slice() {
+        [first_wall, second_wall, tab]
+            if [first_wall, second_wall, tab].iter().all(|c| connectors.contains_key(c))
+                && first_wall != second_wall
+                && first_wall != tab
+                && second_wall != tab =>
+        {
+            Some(MateKind::Width(WidthMate { first_wall: *first_wall, second_wall: *second_wall, tab: *tab }))
+        }
+        _ => None,
+    })
+}
+
+/// A tangency of two surfaces whose anchors read.
+fn tangent(cx: &mut Ctx<'_>, m: &MateConstraint) -> Result<Option<MateKind>, UpgradeRefusal> {
+    let [first, second] = m.faces.as_slice() else { return Ok(None) };
+    let a = anchor(cx, &first.anchor)?;
+    let b = anchor(cx, &second.anchor)?;
+    Ok(match (a, b) {
+        (Some(a), Some(b)) => Some(MateKind::Tangent(TangentMate {
+            first: TangentSurface { owner: id(first.owner)?, surface: a },
+            second: TangentSurface { owner: id(second.owner)?, surface: b },
+        })),
+        _ => None,
+    })
 }
 
 /// A slot of a joint by its number.

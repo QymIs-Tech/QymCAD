@@ -16,6 +16,7 @@ use qymcad_doc::{
 
 use super::super::old::DocumentFile as OldDocument;
 use super::super::old::feature::{FeatureKind as OldKind, FeatureNode};
+use super::holders::holders;
 use super::sketch::Sketches;
 use super::{Ctx, id, name_of};
 use crate::note::LeftWhat;
@@ -729,70 +730,4 @@ fn bar(old: &OldDocument, last_kept: &BTreeMap<usize, Id<Node>>) -> RollbackBar 
         Some((_, node)) => RollbackBar::After(*node),
         None => RollbackBar::AtStart,
     }
-}
-
-/// A node holding every sketch and datum no kept node holds: put right before the first node that reads it, at the
-/// end of the timeline when none does. Schema 3 keeps the order of building of a sketch and a datum by its node.
-fn holders(
-    cx: &mut Ctx<'_>,
-    sketches: &Sketches,
-    order: &mut Vec<Id<Node>>,
-    nodes: &mut BTreeMap<Id<Node>, Node>,
-) -> Result<(), UpgradeRefusal> {
-    let held: BTreeSet<qymcad_doc::AnyId> = nodes.values().filter_map(|n| qymcad_doc::held_by(&n.kind)).collect();
-    let mut wanted: Vec<FeatureKind> = Vec::new();
-    for sketch in sketches.records.keys() {
-        if !held.contains(&qymcad_doc::AnyId::Sketch(*sketch)) {
-            wanted.push(FeatureKind::Sketch(*sketch));
-        }
-    }
-    for plane in &cx.old.planes {
-        let plane = id(plane.id)?;
-        if !held.contains(&qymcad_doc::AnyId::Plane(plane)) {
-            wanted.push(FeatureKind::Plane(plane));
-        }
-    }
-    for point in &cx.old.datum_points {
-        let point = id(point.id)?;
-        if !held.contains(&qymcad_doc::AnyId::Point(point)) {
-            wanted.push(FeatureKind::Point(point));
-        }
-    }
-    for axis in &cx.old.datum_axes {
-        let axis = id(axis.id)?;
-        if !held.contains(&qymcad_doc::AnyId::Axis(axis)) {
-            wanted.push(FeatureKind::Axis(axis));
-        }
-    }
-    let root = id::<ComponentRec>(cx.root)?;
-    for kind in wanted {
-        let Some(holds) = qymcad_doc::held_by(&kind) else { continue };
-        let reader = order.iter().position(|n| nodes.get(n).is_some_and(|node| reads_record(node, holds)));
-        let part = reader.and_then(|at| order.get(at)).and_then(|n| nodes.get(n)).map_or(root, |n| n.part);
-        let node_id: Id<Node> = cx.fresh()?;
-        let name_kind = if matches!(kind, FeatureKind::Plane(_)) {
-            NameKind::Plane
-        } else if matches!(kind, FeatureKind::Point(_)) {
-            NameKind::Point
-        } else if matches!(kind, FeatureKind::Axis(_)) {
-            NameKind::Axis
-        } else {
-            NameKind::Sketch
-        };
-        let made = Node { id: node_id, name: name_of("", name_kind, 1), kind, part, state: NodeState::Active };
-        nodes.insert(node_id, made);
-        match reader {
-            Some(at) => order.insert(at, node_id),
-            None => order.push(node_id),
-        }
-    }
-    Ok(())
-}
-
-/// Whether `node` reads the record `record`.
-fn reads_record(node: &Node, record: qymcad_doc::AnyId) -> bool {
-    use qymcad_doc::Record;
-    let mut refs = qymcad_doc::RefSet::new();
-    node.refs(&mut refs);
-    refs.ids().any(|held| held == record)
 }
