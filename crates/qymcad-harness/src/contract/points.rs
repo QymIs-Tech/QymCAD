@@ -537,8 +537,9 @@ impl Run<'_> {
         }
         // a tool that holds no pick and no record after its ordinary use (a point laid on its click), one with no step
         // back (a pattern of a sketch, put down with what it picked), one holding a step it made until Enter (its Esc
-        // takes the step back), and one a click on the selection took (the gizmo: Esc lets it go with the selection
-        // it was drawn on, as the released gizmo went with the selection) are put down by their Esc
+        // takes the step back), one a click on the selection took (the gizmo: Esc lets it go with the selection
+        // it was drawn on, as the released gizmo went with the selection), and a record reopened that the first Esc
+        // lets go (`ToolView::lets_go_at_esc`) are put down by their Esc
         let grabbed = self.contract.taken == TakenBy::Grab(qymcad_tool::GrabBy::Click);
         let holds = !grabbed
             && !self.driver.holds_made_step()
@@ -546,7 +547,8 @@ impl Run<'_> {
                 .driver
                 .harness()
                 .held(|tool| {
-                    tool.steps_back
+                    !tool.lets_go_at_esc()
+                        && tool.steps_back
                         && (tool.state.slots.values().any(|fill| !fill.values.is_empty())
                             || tool.state.editing.kind() == qymcad_tool::EditingKind::Existing)
                 })

@@ -373,8 +373,10 @@ const LOFT_LEAN: f64 = 5.0;
 /// above (the second sketch, from (-5, -5)), both selected before the tool - a frustum of 30 / 3 * (100 + 400 +
 /// sqrt(100 * 400)) = 7000; a click on nothing refused; a cut or an intersection with no body refused; ruled walls make
 /// the same frustum, two sections having nothing to be smooth between; left a surface, the four walls alone, each a
-/// trapezoid of sides 10 and 20 whose height is the slant sqrt(30^2 + 5^2) = 30.41; the first square's dimension set
-/// to 20 makes a slanted prism of 20 x 20 x 30 = 12000. A sketch laid on the top of the frustum follows it.
+/// trapezoid of sides 10 and 20 whose height is the slant sqrt(30^2 + 5^2) = 30.41; the first square's first
+/// dimension, its width, set to 20 makes it 20 x 10 (the square is two sizes, not one): a loft whose width stays 20 and
+/// whose depth goes 10 -> 20 over 30, 20 * 15 * 30 = 9000, out to (20, 15, 30). A sketch laid on the top of the frustum
+/// follows it.
 pub(super) fn contract(keys: &Keys) -> Result<ToolContract, PartFault> {
     let low = Point3 { x: -LOFT_LEAN, y: -LOFT_LEAN, z: 0.0 };
     let high = Point3 { x: 15.0, y: 15.0, z: LOFT_RISE };
@@ -392,8 +394,8 @@ pub(super) fn contract(keys: &Keys) -> Result<ToolContract, PartFault> {
         outcome: ModeOutcome::Builds(frustum.clone()),
     });
     let slanted = body(
-        Size { volume: 12000.0, faces: 6, edges: 12 },
-        Corners { low: Point3 { x: -5.0, y: -5.0, z: 0.0 }, high: Point3 { x: 20.0, y: 20.0, z: 30.0 } },
+        Size { volume: 9000.0, faces: 6, edges: 12 },
+        Corners { low: Point3 { x: -5.0, y: -5.0, z: 0.0 }, high: Point3 { x: 20.0, y: 15.0, z: 30.0 } },
     );
     Ok(ToolContract {
         taken: qymcad_tool::TakenBy::Command,
