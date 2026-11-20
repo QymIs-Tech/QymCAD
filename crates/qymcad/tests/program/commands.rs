@@ -51,8 +51,10 @@ fn every_command_of_the_registry_is_reached_on_screen() {
         commands.iter().filter(|command| command.bench == bench && command.shelf == Shelf::Bar).collect();
     let mut beyond: Vec<&CommandSeen> =
         on_bar.into_iter().filter(|command| shown(&harness, &command.name) == 0).collect();
+    // the button of the rest is named by its hint, for a reader of the screen
+    let more_words = harness.say(&Phrase::new(key!("bar-more-hint")));
     if !beyond.is_empty()
-        && let Some(more) = harness.seen().labelled(egui_phosphor::regular::DOTS_THREE).cloned()
+        && let Some(more) = harness.seen().labelled(&more_words).cloned()
     {
         click_at(&mut harness, middle(&more));
         beyond.retain(|command| shown(&harness, &command.name) == 0);
