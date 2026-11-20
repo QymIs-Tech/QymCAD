@@ -11,7 +11,7 @@ use std::time::Instant;
 use qymcad_diag::JournalEvent;
 use qymcad_doc::DocRev;
 use qymcad_home::UnixSecs;
-use qymcad_jobs::{JobDone, JobKind, JobSpec, Landed, Presence, Stoppable};
+use qymcad_jobs::{JobDone, JobId, JobKind, JobSpec, Landed, Presence, Stoppable, Unfinished};
 use qymcad_notice::{Notice, Source};
 use qymcad_phrase::{Arg, Phrase, Tone, key};
 use qymcad_rebuild::{Derived, RebuildLanding};
@@ -70,82 +70,84 @@ impl Session {
     pub(crate) fn route(&mut self, landed: Landed<JobOut>) {
         let Landed { id, done } = landed;
         match done {
-            JobDone::Finished { output, kind: _ } => match output {
-                JobOut::Rebuilt(rebuilt) => {
-                    if let Some(ran_for) = self.host.jobs.rebuilds.remove(&id) {
-                        let derived = self.host.rebuilder.land(id, RebuildLanding::Finished(rebuilt));
-                        self.install(derived, ran_for);
-                    }
-                }
-                JobOut::Loaded(loaded) => self.landed_load(id, *loaded),
-                JobOut::Saved(saved) => self.landed_save(id, saved),
-                JobOut::Autosaved => {
-                    if self.host.jobs.autosaves.remove(&id) {
-                        // the clock of the person's own zone, as the released status line told it
-                        let time = Arg::Text(UnixSecs::now().local_hh_mm());
-                        let phrase = Phrase::new(key!("io-autosaved")).with("time", time);
-                        self.board.say(Notice { tone: Tone::Info, phrase }, Source::File);
-                    }
-                }
-                JobOut::Trial(done) => {
-                    if self.host.trials.owns(id) {
-                        self.host.trials.landed(id, *done, self.clock);
-                    }
-                }
-                JobOut::Found(offers) => {
-                    for offer in offers {
-                        let dialog = Dialog::Recovery(offer);
-                        if !self.dialogs.contains(&dialog) {
-                            self.dialogs.push(dialog);
-                        }
-                    }
-                }
-                JobOut::Forgot => {}
-                JobOut::Imported(read) => {
-                    if self.host.jobs.imports.remove(&id) {
-                        self.landed_import(*read);
-                    }
-                }
-                JobOut::Exported(written) => {
-                    if self.host.jobs.exports.remove(&id) {
-                        self.landed_export(&written);
-                    }
-                }
-                JobOut::PartSaved(saved) => {
-                    if self.host.jobs.library.remove(&id) {
-                        self.landed_part_saved(&saved);
-                    }
-                }
-                JobOut::PartRead(read) => {
-                    if self.host.jobs.library.remove(&id) {
-                        let _put = self.landed_part_read(*read);
-                    }
-                }
-                JobOut::Failed(failed) => self.file_failed(id, &failed),
-                JobOut::Classified(classified) => {
-                    let _ours = self.host.kinds.lock().unwrap_or_else(PoisonError::into_inner).landed(id, &classified);
-                }
-            },
-            JobDone::Unfinished(unfinished) => {
+            JobDone::Finished { output, kind: _ } => self.route_finished(id, output),
+            JobDone::Unfinished(unfinished) => self.route_unfinished(id, unfinished),
+        }
+    }
+
+    /// Hands a job that finished with an output to what started it.
+    fn route_finished(&mut self, id: JobId, output: JobOut) {
+        match output {
+            JobOut::Rebuilt(rebuilt) => {
                 if let Some(ran_for) = self.host.jobs.rebuilds.remove(&id) {
-                    let derived = self.host.rebuilder.land(id, RebuildLanding::Unfinished(unfinished));
+                    let derived = self.host.rebuilder.land(id, RebuildLanding::Finished(rebuilt));
                     self.install(derived, ran_for);
-                } else if self.host.trials.owns(id) {
-                    self.host.trials.dropped(id);
-                } else if self.host.kinds.lock().unwrap_or_else(PoisonError::into_inner).ended(id) {
-                    // A count nobody waits for any more, or one that failed: the tool says it found nothing.
-                } else {
-                    let ours = self.loads.remove(&id).is_some()
-                        || self.host.jobs.saves.remove(&id).is_some()
-                        || self.host.jobs.templates.remove(&id)
-                        || self.host.jobs.autosaves.remove(&id)
-                        || self.host.jobs.imports.remove(&id)
-                        || self.host.jobs.exports.remove(&id)
-                        || self.host.jobs.library.remove(&id);
-                    if ours {
-                        self.board.say(Notice::of(&unfinished), Source::File);
+                }
+            }
+            JobOut::Loaded(loaded) => self.landed_load(id, *loaded),
+            JobOut::Saved(saved) => self.landed_save(id, saved),
+            JobOut::Autosaved => {
+                if self.host.jobs.autosaves.remove(&id) {
+                    // the clock of the person's own zone, as the released status line told it
+                    let time = Arg::Text(UnixSecs::now().local_hh_mm());
+                    let phrase = Phrase::new(key!("io-autosaved")).with("time", time);
+                    self.board.say(Notice { tone: Tone::Info, phrase }, Source::File);
+                }
+            }
+            JobOut::Trial(done) => {
+                if self.host.trials.owns(id) {
+                    self.host.trials.landed(id, *done, self.clock);
+                }
+            }
+            JobOut::Found(offers) => {
+                for offer in offers {
+                    let dialog = Dialog::Recovery(offer);
+                    if !self.dialogs.contains(&dialog) {
+                        self.dialogs.push(dialog);
                     }
                 }
+            }
+            JobOut::Forgot => {}
+            JobOut::Imported(read) => {
+                if self.host.jobs.imports.remove(&id) {
+                    self.landed_import(*read);
+                }
+            }
+            JobOut::Exported(written) => {
+                if self.host.jobs.exports.remove(&id) {
+                    self.landed_export(&written);
+                }
+            }
+            JobOut::PartSaved(saved) => {
+                if self.host.jobs.library.remove(&id) {
+                    self.landed_part_saved(&saved);
+                }
+            }
+            JobOut::PartRead(read) => {
+                if self.host.jobs.library.remove(&id) {
+                    let _put = self.landed_part_read(*read);
+                }
+            }
+            JobOut::Failed(failed) => self.file_failed(id, &failed),
+            JobOut::Classified(classified) => {
+                let _ours = self.host.kinds.lock().unwrap_or_else(PoisonError::into_inner).landed(id, &classified);
+            }
+        }
+    }
+
+    /// Hands a job that ended without an output to what started it.
+    fn route_unfinished(&mut self, id: JobId, unfinished: Unfinished) {
+        if let Some(ran_for) = self.host.jobs.rebuilds.remove(&id) {
+            let derived = self.host.rebuilder.land(id, RebuildLanding::Unfinished(unfinished));
+            self.install(derived, ran_for);
+        } else if self.host.trials.owns(id) {
+            self.host.trials.dropped(id);
+        } else if self.host.kinds.lock().unwrap_or_else(PoisonError::into_inner).ended(id) {
+            // A count nobody waits for any more, or one that failed: the tool says it found nothing.
+        } else {
+            let ours = self.loads.remove(&id).is_some() || self.host.jobs.forget(id);
+            if ours {
+                self.board.say(Notice::of(&unfinished), Source::File);
             }
         }
     }

@@ -141,6 +141,19 @@ pub(crate) struct HostJobs {
     pub(crate) library: BTreeSet<JobId>,
 }
 
+impl HostJobs {
+    /// Forgets the job `id` among the saves, the templates, the autosaves, the imports, the exports and the jobs of the
+    /// library, in that order; whether one of them held it.
+    pub(crate) fn forget(&mut self, id: JobId) -> bool {
+        self.saves.remove(&id).is_some()
+            || self.templates.remove(&id)
+            || self.autosaves.remove(&id)
+            || self.imports.remove(&id)
+            || self.exports.remove(&id)
+            || self.library.remove(&id)
+    }
+}
+
 /// What the cache section of an opened bundle gave: the derived data of the document and the shapes of its bodies.
 pub(crate) struct OpenedCache {
     /// The derived data, of no revision until the scheduler follows the first head.

@@ -271,6 +271,8 @@ The host of one open document: everything that belongs to it and to nothing else
 - `pub(crate) enum Frames` - Which revision the frames of a gesture apply its request to.
 - `pub(crate) enum GestureOf` - Whose gesture is open.
 - `pub(crate) struct HostJobs` - The ids of the jobs started for this host, so a landing of a job of a host already replaced is dropped.
+- `impl HostJobs`
+  - `pub(crate) fn forget(&mut self, id: JobId) -> bool` - Forgets the job `id` among the saves, the templates, the autosaves, the imports, the exports and the jobs of the library, in that order; whether one of them held it.
 - `pub(crate) struct OpenedCache` - What the cache section of an opened bundle gave: the derived data of the document and the shapes of its bodies.
 - `pub(crate) enum CacheStands` - What the derived data a document opened with stands for.
 - `pub(crate) struct Made` - What a new host is made of.
@@ -670,6 +672,8 @@ The tick of the session, once per frame: the jobs that ended land, the rebuild f
 - `impl Session`
   - `pub fn tick(&mut self, now: Instant) -> Tick` - Once per frame.
   - `pub(crate) fn route(&mut self, landed: Landed<JobOut>)` - Hands one landed job to what started it.
+  - `fn route_finished(&mut self, id: JobId, output: JobOut)` - Hands a job that finished with an output to what started it.
+  - `fn route_unfinished(&mut self, id: JobId, unfinished: Unfinished)` - Hands a job that ended without an output to what started it.
   - `fn install(&mut self, derived: Option<Arc<Derived>>, ran_for: DocRev)` - Installs derived data of the head and says how its rebuild, run for `ran_for`, ended; an edit whose rebuild the person stopped or that unwound is taken back ([`crate::rollback`]); an export that waited for it starts, and the projections it found unlaid are laid.
   - `fn trial_tick(&mut self, now: Instant)` - Starts the trial whose pause has passed, stopping the trials of older asks.
   - `fn kinds_tick(&mut self)` - Starts the counts of surfaces the tools asked since the last tick ([`crate::kinds`]).

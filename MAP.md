@@ -3978,7 +3978,7 @@ Must not:
 | `qymcad_ui::frame::plate` | WHERE A TOOL SPEAKS: one plate in the lower left corner of the view, each sentence in its tone, said through the | `PlateLook` | `draw_plate`, `plate_words` |
 | `qymcad_ui::frame::rows` | THE ROWS OF A BOX, laid out as the tool's layout says ([`BoxLayout`]): the fields no row names first, a row each |  |  |
 | `qymcad_ui::frame::words` | A FIELD OF WORDS of the tool in hand (the text of a text, the name of a part made from a piece, the face of a font): |  | `rows_matching` |
-| `qymcad_ui::frame` | THE FRAME OF THE TOOL IN HAND, drawn from the host's read side ([`ToolView`]): the bar of options ([`draw_bar`]), | `NoPressTips`, `NoToolIcons`, `PressTips`, `ToolFrameState`, `ToolIcons` | `box_spot`, `field`, `moved_to`, `new` |
+| `qymcad_ui::frame` | THE FRAME OF THE TOOL IN HAND, drawn from the host's read side ([`ToolView`]): the bar of options ([`draw_bar`]), | `NoPressTips`, `NoToolIcons`, `PressTips`, `ToolFrameState`, `ToolIcons` | `box_spot`, `field`, `let_go`, `moved_to`, `new` |
 | `qymcad_ui::icon` | A button showing an icon: a glyph of the toolkit's icon font, or a tool icon an icon theme resolved | `ButtonIcon`, `ButtonState`, `IconButton`, `ThemeIcon` | `glyph_words`, `icon_button`, `icon_widget`, `install_loaders` |
 | `qymcad_ui::icon_page` | THE PAGE OF THE ICON THEMES: the cascade of the themes turned on, the first asked first, each moved up, down or | `IconPageAsk`, `IconPageState`, `IconPageView`, `IconTab` | `icon_page` |
 | `qymcad_ui::icon_tools` | THE TOOLS OF AN ICON THEME'S AUTHOR on the page of the icon themes, for a theme read from a folder: its SVG files | `FolderAsk`, `FolderNote`, `FolderTool`, `PackageAsk`, `PackagerForm` |  |
