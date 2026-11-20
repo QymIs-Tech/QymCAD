@@ -14,7 +14,7 @@ use core::f64::consts::TAU;
 
 use qymcad_curve2::{Curve, End, MeetReach, meetings_among};
 use qymcad_doc::{EntityRec, EntityUse, Id, SketchPointRec, SketchRec};
-use qymcad_math::{Point2, Vec2, tol};
+use qymcad_math::{Best, Point2, Vec2, tol};
 use qymcad_pick::SketchHit;
 use qymcad_tool::{Pick, SheetPoint, SlotValue};
 
@@ -56,20 +56,6 @@ pub(super) struct Arms {
     pub(super) second: Id<EntityRec>,
 }
 
-/// The nearest thing found so far and how far off it stands.
-#[derive(Clone, Copy)]
-struct Nearest<T> {
-    off: f64,
-    what: T,
-}
-
-/// Keeps `what` when it stands nearer than the nearest found so far.
-fn keep<T>(best: &mut Option<Nearest<T>>, off: f64, what: T) {
-    if best.as_ref().is_none_or(|found| off < found.off) {
-        *best = Some(Nearest { off, what });
-    }
-}
-
 /// A curve of the drawing and its exact geometry.
 struct Laid {
     id: Id<EntityRec>,
@@ -94,15 +80,15 @@ struct Arm {
 pub(super) fn zoned(pick: &Pick, sketch: &SketchRec) -> Option<Zoned> {
     let here = pointer_on_sheet(pick.at)?;
     let zone = pick.grab.on_screen(ZONE);
-    let mut point: Option<Nearest<Id<SketchPointRec>>> = None;
+    let mut point: Best<f64, Id<SketchPointRec>> = Best::least();
     for record in sketch.points.iter() {
         let off = record.at.distance(here);
         if off <= zone && makes_a_corner(sketch, record.id) {
-            keep(&mut point, off, record.id);
+            point.offer(off, record.id);
         }
     }
-    if let Some(found) = point {
-        return Some(Zoned::Point(found.what));
+    if let Some(found) = point.found() {
+        return Some(Zoned::Point(found));
     }
     crossing_near(sketch, here, zone)
 }
@@ -188,7 +174,7 @@ fn crossing_near(sketch: &SketchRec, here: Point2, zone: f64) -> Option<Zoned> {
         .filter(|laid| laid.curve.nearest(here).point.distance(here) <= zone)
         .collect();
     let curves: Vec<&Curve> = near.iter().map(|laid| &laid.curve).collect();
-    let mut best: Option<Nearest<Zoned>> = None;
+    let mut best: Best<f64, Zoned> = Best::least();
     for listed in meetings_among(&curves, MeetReach::Stitch) {
         let Some(one) = near.get(listed.first) else { continue };
         let Some(other) = near.get(listed.second) else { continue };
@@ -196,10 +182,10 @@ fn crossing_near(sketch: &SketchRec, here: Point2, zone: f64) -> Option<Zoned> {
         let through = inside(&one.curve, meeting.on_first) || inside(&other.curve, meeting.on_second);
         let off = meeting.at.distance(here);
         if through && off <= zone {
-            keep(&mut best, off, Zoned::Crossing { curve: one.id, with: other.id, at: meeting.at });
+            best.offer(off, Zoned::Crossing { curve: one.id, with: other.id, at: meeting.at });
         }
     }
-    best.map(|found| found.what)
+    best.found()
 }
 
 /// Whether the place `t` lies inside a curve: anywhere on a closed curve, short of both ends on an open one.
@@ -230,15 +216,15 @@ pub(super) fn nearest_curve(
     reach: f64,
     but: Option<Id<EntityRec>>,
 ) -> Option<SheetPoint> {
-    let mut best: Option<Nearest<SheetPoint>> = None;
+    let mut best: Best<f64, SheetPoint> = Best::least();
     for record in sketch.entities.iter().filter(|record| Some(record.id) != but) {
         let Some(curve) = sketch.curve(record) else { continue };
         let at = curve.nearest(here).point;
         let off = at.distance(here);
         if off <= reach {
             let on = Some(SketchHit::Curve { curve: record.id, at });
-            keep(&mut best, off, SheetPoint { sketch: sketch.id, at, on });
+            best.offer(off, SheetPoint { sketch: sketch.id, at, on });
         }
     }
-    best.map(|found| found.what)
+    best.found()
 }

@@ -391,7 +391,6 @@ What is under the pointer. The one job owned here: the one question the click, t
 - `fn face_at(scene: &SpaceScene<'_>, at: ScreenPoint) -> Option<Point3>` - The face of a body under `at`, by the one picker, through the face alone: no layout, no edge, no point.
 - `pub fn point_under(scene: &Scene, camera: &Camera, at: ScreenPoint) -> Point3` - THE POINT UNDER the screen point `at` that the view turns about, a pan grabs, a zoom holds and a middle click looks at: the point of the face of a body seen there; over empty space the point of the ray there at the depth of the body whose box lands nearest to `at` on the screen, of the bodies wholly in front of the eye; and only with no body in sight, the point of the plane through the centre square to the view.
 - `fn nearest_body_depth(scene: &Scene, camera: &Camera, at: ScreenPoint) -> Option<Depth>` - The depth of the middle of the body whose box lands nearest to `at`, of the bodies standing wholly in front of the eye.
-- `struct Nearest` - The body nearest the pointer so far.
 - `fn gap_to_box(at: ScreenPoint, points: impl Iterator<Item = ScreenPoint>) -> f64` - How far `at` is from the screen box of `points`: nought inside it.
 
 ## `qymcad_viewport::view`

@@ -232,12 +232,11 @@ Things drawn over the view that the pointer takes: handles, glyphs, badges, dime
   - `fn id(&self) -> LayoutId`
   - `fn elements(&self) -> &[LayoutElement]`
 - `pub(crate) struct LayoutAsk` - What the layouts of a sheet are asked.
-- `struct Near` - An element found within its reach, and how far.
+- `struct Standing` - How an element found within its reach stands: its rank first, then how far; the lesser is taken (the order of the fields is the order of the comparison).
 - `pub(crate) fn layout_hit(layouts: &[&dyn HitLayout], ask: &LayoutAsk<'_>) -> Option<Hit>` - The element of `layouts` the pointer takes, by the rank of its role ([`Rank`]) and the nearest within a rank; only elements shown, within their reach, and giving a hit the tool takes.
 - `enum Rank` - WHICH ELEMENT A PRESS TAKES FIRST where several stand within reach, the first variant first: an arrow of the tool in hand (the ball at an arrow's tip stands inside the rings and over the geometry it drives), a ring of it, a note, the marks of the constraints (a dimension, a badge, a size caption, a glyph: the nearest of them), the handle of a spline.
 - `impl Rank`
   - `fn of(role: ElementRole) -> Rank` - The rank of an element of `role`.
-- `struct Ranked` - An element found, its rank and how far.
 - `fn role_hit(role: ElementRole, layout: LayoutId, element: ElementId, sketch: Option<Id<SketchRec>>) -> Option<Hit>` - The hit an element of a role gives; `None` for an element of a sketch where no sketch is named.
 
 ## `qymcad_pick::radial`
@@ -287,7 +286,6 @@ The edges of a reference body as a sheet shows them. The one job owned here: rea
 - `pub(crate) struct ReferencePiece` - One piece of a reference edge.
 - `impl ReferencePiece`
   - `pub(crate) fn line(self) -> Curve` - The piece on the sheet as a line.
-- `struct NearOnPiece` - A place nearest on one piece and how far it is.
 
 ## `qymcad_pick::screen`
 
@@ -315,8 +313,6 @@ What is under the pointer on the sheet of a sketch. The one job owned here: [`pi
 - `pub struct SheetScene` - The sheet as it stands in one frame: the sketch shown on it, how it is laid on the screen and the layouts drawn over it.
 - `pub fn pick_sheet(scene: &SheetScene<'_>, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Option<Hit>` - The hit the pointer takes on the sheet, for the tool's wish; `None` where nothing it takes is within reach.
 - `struct Look` - One pick on a sheet.
-- `pub(crate) struct Nearest` - The nearest found so far.
-- `pub(crate) fn keep<T>(slot: &mut Option<Nearest<T>>, off: f64, what: T)` - Keeps `what` in `slot` when it is nearer than what the slot holds; the first of two as near stays.
 - `impl Look<'_, '_>`
   - `fn off(&self, p: Point2) -> f64` - How far the sheet point `p` lands from the pointer.
   - `fn here(&self) -> Point2` - The sheet point under the pointer.
@@ -361,8 +357,8 @@ Where the cursor snaps on the sheet while drawing. The one job owned here: [`sna
   - `fn new(scene: &'s SheetScene<'a>, ask: &'s SnapAsk, reach: ReachTable) -> Snapper<'s, 'a>`
   - `fn off(&self, p: Point2) -> f64` - How far the sheet point `p` lands from the pointer.
   - `fn moves(&self, p: Point2) -> bool` - Whether `p` stands where a moving point stands.
-  - `fn vertex(&self) -> Option<Nearest<Snapped>>` - The nearest point of the sketch, joint of two curves on a closed contour or end of a reference edge within reach.
-  - `fn touch(&self, from: Point2) -> Option<Nearest<Snapped>>` - The nearest place within reach where the line drawn from `from` touches a curve near the pointer.
+  - `fn vertex(&self) -> Best<f64, Snapped>` - The nearest point of the sketch, joint of two curves on a closed contour or end of a reference edge within reach.
+  - `fn touch(&self, from: Point2) -> Best<f64, Snapped>` - The nearest place within reach where the line drawn from `from` touches a curve near the pointer.
   - `fn inferred(&self) -> Option<Snapped>` - The best inferred place within reach.
   - `fn grid_on(&self, line: &Curve) -> Vec<Point2>` - The places where the grid lines nearest the pointer's place on `line` cross it: across it the point sticks to the line, along it to the nearest grid line, so the crossing of a line and the grid can be hit exactly.
   - `fn to_grid(&self, v: f64) -> f64` - The nearest grid coordinate.
@@ -457,7 +453,6 @@ The regions of the sketches shown in the 3D view a pick takes: their texts, by t
 - `fn on_plane(probe: &Probe<'_>, sketch: &SceneSketch) -> Option<OnPlane>` - Where the ray of sight under the pointer meets the plane of `sketch`, when it does ahead of where the ray starts.
 - `pub(crate) fn text(probe: &Probe<'_>) -> Option<Hit>` - The nearest text whose box the pointer is on, or within the reach of a label of, measured on the screen; taken over a face that hides it, as its letters are drawn.
 - `pub(crate) fn contour(probe: &Probe<'_>) -> Option<Hit>` - The closed contour whose rim runs nearest within the reach of a curve (taken over a face that hides it, as the rim is drawn), else the smallest one around the pointer where no face hides the sketch's plane.
-- `struct Around` - The smallest contour around the pointer so far.
 - `fn nearest_in(bounds: Span2, p: Point2) -> Point2` - The point of the box `bounds` nearest `p`: `p` itself inside it.
 
 ## `qymcad_pick::space::surfaces`

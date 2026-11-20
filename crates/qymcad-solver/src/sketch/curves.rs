@@ -7,7 +7,7 @@
 use super::plain::PlainProducts;
 
 use qymcad_curve2::{Arc2, BSpline, Closure, Curve, EllipseArc2, Ends2, Segment2, Span, SplineThrough, Sweep};
-use qymcad_math::{Angle, Point2, Vec2};
+use qymcad_math::{Angle, Best, Point2, Vec2};
 
 use super::layout::{Now, curve_points};
 use super::{CurvePair, CurveVar, CurvesApart, DistanceEnds, PointKey, TouchPlaces};
@@ -437,12 +437,6 @@ fn looks(along: &Gone) -> Vec<f64> {
     places
 }
 
-/// A place found and what it is chosen by.
-struct Found {
-    score: f64,
-    places: Places,
-}
-
 /// The places where the signed distance from the curve read along to the curve read to stops growing or shrinking
 /// along it: those nearest `near` where it is given, else those standing nearest nought; `None` where there are none.
 fn turning_place(pair: &GonePair, near: Option<Places>) -> Option<Places> {
@@ -454,7 +448,7 @@ fn turning_place(pair: &GonePair, near: Option<Places>) -> Option<Places> {
     }
     let off: Vec<f64> = places.iter().map(|t| across(pair, *t).off).collect();
     let range = if closed { 0..count } else { 1..count - 1 };
-    let mut best: Option<Found> = None;
+    let mut best = Best::least();
     for k in range {
         let (before, after) = ((k + count - 1) % count, (k + 1) % count);
         let (l, m, r) = (off[before], off[k], off[after]);
@@ -481,11 +475,9 @@ fn turning_place(pair: &GonePair, near: Option<Places>) -> Option<Places> {
             apart(&pair.to, Shares { share: on_to, hint: hint.on_to })
                 + apart(&pair.along, Shares { share: t_along, hint: hint.on_along })
         });
-        if best.as_ref().is_none_or(|b| score < b.score) {
-            best = Some(Found { score, places: Places { on_to, on_along: t_along } });
-        }
+        best.offer(score, Places { on_to, on_along: t_along });
     }
-    best.map(|b| b.places)
+    best.found()
 }
 
 /// A run of shares a turning place lies in.

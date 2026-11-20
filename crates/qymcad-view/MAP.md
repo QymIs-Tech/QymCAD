@@ -60,7 +60,6 @@ The view cube: 26 zones - 6 faces, 12 edges, 8 corners - of one truncated cube, 
 - `static ZONES: OnceLock<Vec<ViewCubeZone>>` - The table of zones, computed once: an immutable table, never written after it is made.
 - `pub fn viewcube_zones() -> &'static [ViewCubeZone]` - THE 26 zones, computed once from one geometry.
 - `pub fn viewcube_zone_at(cube: &CubeLayout, s: ScreenPoint) -> Option<&'static ViewCubeZone>` - The front zone under `s`, the nearest when two overlap; none over the far side or off the cube.
-- `struct Nearest` - The nearest zone so far.
 - `impl ViewCubeZone`
   - `pub fn depth(&self, cube: &CubeLayout) -> f64` - The mean depth of the zone's corners as the cube is turned: the order zones are drawn in, far first.
   - `pub fn faces_eye(&self, cube: &CubeLayout) -> bool` - Whether the zone faces the eye and is drawn and clicked.

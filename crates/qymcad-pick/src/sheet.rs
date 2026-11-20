@@ -19,7 +19,7 @@
 
 use qymcad_curve2::{Contour, Curve, MeetReach, Meeting, meetings_among};
 use qymcad_doc::{ContourRec, EntityRec, EntityUse, Id, SketchPointRec, SketchRec, TextRec};
-use qymcad_math::{Point2, Span2, Unit2, Vec2, tol};
+use qymcad_math::{Best, Point2, Span2, Unit2, Vec2, tol};
 use qymcad_view::{ScreenPoint, ScreenRect, Sheet};
 
 use crate::layout::{LayoutAsk, layout_hit};
@@ -167,19 +167,6 @@ struct Look<'s, 'a> {
     reach: &'s ReachTable,
 }
 
-/// The nearest found so far.
-pub(crate) struct Nearest<T> {
-    pub(crate) off: f64,
-    pub(crate) what: T,
-}
-
-/// Keeps `what` in `slot` when it is nearer than what the slot holds; the first of two as near stays.
-pub(crate) fn keep<T>(slot: &mut Option<Nearest<T>>, off: f64, what: T) {
-    if slot.as_ref().is_none_or(|best| off < best.off) {
-        *slot = Some(Nearest { off, what });
-    }
-}
-
 impl Look<'_, '_> {
     /// How far the sheet point `p` lands from the pointer.
     fn off(&self, p: Point2) -> f64 {
@@ -194,8 +181,8 @@ impl Look<'_, '_> {
     /// A point, the middle of a line, a quadrant or a crossing of two curves within the reach of a point.
     fn point(&self) -> Option<SketchHit> {
         let within = self.reach.px(Reach::Point).points;
-        let mut drawn: Option<Nearest<SketchHit>> = None;
-        let mut origin: Option<Nearest<SketchHit>> = None;
+        let mut drawn: Best<f64, SketchHit> = Best::least();
+        let mut origin: Best<f64, SketchHit> = Best::least();
         if self.wants.takes_sketch(SketchKind::Point) {
             for point in &self.scene.sketch.points {
                 let off = self.off(point.at);
@@ -206,7 +193,7 @@ impl Look<'_, '_> {
                     PointRole::Drawn => &mut drawn,
                     PointRole::Origin => &mut origin,
                 };
-                keep(slot, off, SketchHit::Point(point.id));
+                slot.offer(off, SketchHit::Point(point.id));
             }
         }
         let mut places: Vec<Place> = self.scene.sketch.curves.iter().flat_map(|item| self.places_of(item)).collect();
@@ -216,10 +203,10 @@ impl Look<'_, '_> {
         for place in places {
             let off = self.off(place.at);
             if off <= within {
-                keep(&mut drawn, off, place.hit);
+                drawn.offer(off, place.hit);
             }
         }
-        drawn.or(origin).map(|near| near.what)
+        drawn.found().or(origin.found())
     }
 
     /// The places two curves passing within `within` of the pointer cross, where no point of the sketch stands: a
@@ -264,7 +251,7 @@ impl Look<'_, '_> {
         }
         let within = self.reach.px(Reach::Curve).points;
         let here = self.here();
-        let mut best: Option<Nearest<SketchHit>> = None;
+        let mut best: Best<f64, SketchHit> = Best::least();
         for item in &self.scene.sketch.curves {
             let at = item.curve.nearest(here).point;
             let off = self.off(at);
@@ -275,9 +262,9 @@ impl Look<'_, '_> {
                 EntityUse::Geometry => off,
                 EntityUse::Construction => off + CONSTRUCTION_YIELDS,
             };
-            keep(&mut best, ranked, SketchHit::Curve { curve: item.id, at });
+            best.offer(ranked, SketchHit::Curve { curve: item.id, at });
         }
-        best.map(|near| near.what)
+        best.found()
     }
 
     /// The nearest edge of a reference body within the reach of a curve, as the edge of the body it is.
@@ -287,15 +274,15 @@ impl Look<'_, '_> {
         }
         let within = self.reach.px(Reach::Curve).points;
         let here = self.here();
-        let mut best: Option<Nearest<Hit>> = None;
+        let mut best: Best<f64, Hit> = Best::least();
         for reference in &self.scene.sketch.references {
             let Some(near) = reference.nearest(here) else { continue };
             let off = self.off(near.on_sheet);
             if off <= within {
-                keep(&mut best, off, Hit::Edge { item: reference.item, edge: reference.edge, at: near.in_world });
+                best.offer(off, Hit::Edge { item: reference.item, edge: reference.edge, at: near.in_world });
             }
         }
-        best.map(|near| near.what)
+        best.found()
     }
 
     /// The nearest text whose drawn box the pointer is on or within the reach of a label of.
@@ -304,14 +291,14 @@ impl Look<'_, '_> {
             return None;
         }
         let within = self.reach.px(Reach::Label).points;
-        let mut best: Option<Nearest<SketchHit>> = None;
+        let mut best: Best<f64, SketchHit> = Best::least();
         for text in &self.scene.sketch.texts {
             let off = to_rect(self.at, screen_rect(self.scene.sheet, text.bounds));
             if off <= within {
-                keep(&mut best, off, SketchHit::Text(text.id));
+                best.offer(off, SketchHit::Text(text.id));
             }
         }
-        best.map(|near| near.what)
+        best.found()
     }
 
     /// The contour whose rim runs nearest within the reach of a curve, else the smallest one around the pointer.
@@ -321,8 +308,8 @@ impl Look<'_, '_> {
         }
         let within = self.reach.px(Reach::Curve).points;
         let here = self.here();
-        let mut rim: Option<Nearest<Id<ContourRec>>> = None;
-        let mut around: Option<Nearest<Id<ContourRec>>> = None;
+        let mut rim: Best<f64, Id<ContourRec>> = Best::least();
+        let mut around: Best<f64, Id<ContourRec>> = Best::least();
         for contour in &self.scene.sketch.contours {
             let off = contour
                 .outline
@@ -331,12 +318,12 @@ impl Look<'_, '_> {
                 .map(|edge| self.off(edge.curve.nearest(here).point))
                 .fold(f64::INFINITY, f64::min);
             if off <= within {
-                keep(&mut rim, off, contour.id);
+                rim.offer(off, contour.id);
             } else if contour.outline.contains(here) {
-                keep(&mut around, contour.outline.signed_area().abs(), contour.id);
+                around.offer(contour.outline.signed_area().abs(), contour.id);
             }
         }
-        rim.or(around).map(|near| near.what)
+        rim.found().or(around.found())
     }
 
     /// The nearest axis of the sheet within the reach of a guide, when the axes are drawn.
@@ -346,17 +333,17 @@ impl Look<'_, '_> {
         }
         let within = self.reach.px(Reach::Guide).points;
         let zero = self.scene.sheet.project(Point2::ORIGIN);
-        let mut best: Option<Nearest<SketchHit>> = None;
+        let mut best: Best<f64, SketchHit> = Best::least();
         for axis in [SheetAxis::X, SheetAxis::Y] {
             let off = match axis {
                 SheetAxis::X => (self.at.y - zero.y).abs(),
                 SheetAxis::Y => (self.at.x - zero.x).abs(),
             };
             if off <= within {
-                keep(&mut best, off, SketchHit::Axis(axis));
+                best.offer(off, SketchHit::Axis(axis));
             }
         }
-        best.map(|near| near.what)
+        best.found()
     }
 }
 

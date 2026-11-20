@@ -9,7 +9,7 @@
 
 use std::sync::OnceLock;
 
-use qymcad_math::{Point2, Point3, Unit3, Vec3};
+use qymcad_math::{Best, Point2, Point3, Unit3, Vec3};
 use qymcad_phrase::Key;
 use qymcad_settings::ViewcubeSize;
 
@@ -98,7 +98,7 @@ pub fn viewcube_zones() -> &'static [ViewCubeZone] {
 #[must_use]
 pub fn viewcube_zone_at(cube: &CubeLayout, s: ScreenPoint) -> Option<&'static ViewCubeZone> {
     let forward = cube.basis.forward.get();
-    let mut best: Option<Nearest> = None;
+    let mut best = Best::least();
     for zone in viewcube_zones() {
         if zone.dir.get().dot(forward) > FAR_SIDE {
             continue;
@@ -107,18 +107,9 @@ pub fn viewcube_zone_at(cube: &CubeLayout, s: ScreenPoint) -> Option<&'static Vi
         if !inside_convex(s, &corners) {
             continue;
         }
-        let depth = zone.depth(cube);
-        if best.as_ref().is_none_or(|nearest| depth < nearest.depth) {
-            best = Some(Nearest { depth, zone });
-        }
+        best.offer(zone.depth(cube), zone);
     }
-    best.map(|nearest| nearest.zone)
-}
-
-/// The nearest zone so far.
-struct Nearest {
-    depth: f64,
-    zone: &'static ViewCubeZone,
+    best.found()
 }
 
 impl ViewCubeZone {

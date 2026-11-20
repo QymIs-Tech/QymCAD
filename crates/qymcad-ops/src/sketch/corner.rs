@@ -19,7 +19,7 @@ use qymcad_doc::{
     AnyId, ConstraintKind, DimLabel, DimMode, Dimension, DistanceAxis, Edit, EntityKind, EntityRec, EntityUse, Id,
     LabelAlong, LabelStand, LinePoints, Refusal, RoundSize, SketchPointRec, SketchRec, StoreEdit, Turning, ValueInput,
 };
-use qymcad_math::{Angle, Length, Point2, tol};
+use qymcad_math::{Angle, Best, Length, Point2, tol};
 
 use super::crossing::{arms_at, corner_of, drop_beyond};
 use super::cut::cut_through;
@@ -474,19 +474,16 @@ impl CutPieces {
                 .filter(|piece| sketch.entities.contains(*piece) && !gone.contains(&AnyId::Entity(*piece)))
                 .collect()
         };
-        let mut best: Option<Nearest> = None;
+        let mut best = Best::least();
         for first in standing(named.first) {
             for second in standing(named.second) {
                 let tried = CrossingAt { first, second, ..named };
                 if let Some(at) = super::cut::crossing_of(sketch, tried) {
-                    let off = at.distance(named.near);
-                    if best.as_ref().is_none_or(|was| off < was.off) {
-                        best = Some(Nearest { off, crossing: tried });
-                    }
+                    best.offer(at.distance(named.near), tried);
                 }
             }
         }
-        best.map_or(named, |found| found.crossing)
+        best.found().unwrap_or(named)
     }
 }
 
@@ -497,14 +494,6 @@ struct Named<'n> {
     crossing: CrossingAt,
     /// The curves let go so far.
     gone: &'n [AnyId],
-}
-
-/// A crossing of two pieces and how far it stands from where it was named.
-struct Nearest {
-    /// The distance, mm.
-    off: f64,
-    /// The crossing.
-    crossing: CrossingAt,
 }
 
 /// A side of a corner as it stood before the cut.

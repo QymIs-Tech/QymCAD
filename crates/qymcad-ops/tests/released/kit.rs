@@ -4,7 +4,7 @@
 use qymcad_doc::{
     AnyId, Combine, EntityKind, EntityRec, FeatureKind, Id, Node, Picked, SketchRec, TopoRef, ValueInput,
 };
-use qymcad_math::{Point2, Vec3};
+use qymcad_math::{Best, Point2, Vec3};
 use qymcad_ops::{
     CornerCut, CornerSet, CornerTool, FreedomAnswer, ItemTransform, LineBy, OpRequest, Shape, SketchFreedom, SketchOp,
     Spot, TransformItems, sketch_freedom,
@@ -162,7 +162,7 @@ pub(crate) fn face_facing(bench: &Bench, way: Vec3) -> TopoRef {
 /// The face [`face_facing`] takes, as one pick of a set.
 pub(crate) fn face_picked(bench: &Bench, way: Vec3) -> Picked {
     let read = bench.session.read();
-    let mut best: Option<Farthest> = None;
+    let mut best = Best::most();
     for body in read.derived().bodies().values() {
         if body.owner != bench.part() || body.consumed_by.is_some() {
             continue;
@@ -172,19 +172,10 @@ pub(crate) fn face_picked(bench: &Bench, way: Vec3) -> Picked {
             if normal.get().dot(way) < 1.0 - 1e-9 {
                 continue;
             }
-            let reach = face.face.centroid().to_vec().dot(way);
-            if best.as_ref().is_none_or(|far| reach > far.reach) {
-                best = Some(Farthest { reach, pick: Picked { name: face.name, seen: None } });
-            }
+            best.offer(face.face.centroid().to_vec().dot(way), Picked { name: face.name, seen: None });
         }
     }
-    best.map(|far| far.pick).expect("a face facing that way")
-}
-
-/// A face found so far and how far along the way asked it stands.
-struct Farthest {
-    reach: f64,
-    pick: Picked,
+    best.found().expect("a face facing that way")
 }
 
 /// A block 20 x 20 x 20 standing on the table, its node.

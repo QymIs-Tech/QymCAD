@@ -377,7 +377,6 @@ THE READING OF CURVES OF ANY KIND for the constraints on them: a point on a curv
 - `struct Across` - The distance from the curve read along at `t` to the curve read to, to its left positive, and the share on it.
 - `fn across(pair: &GonePair, t: f64) -> Across`
 - `fn looks(along: &Gone) -> Vec<f64>` - The shares to look at along the curve read along.
-- `struct Found` - A place found and what it is chosen by.
 - `fn turning_place(pair: &GonePair, near: Option<Places>) -> Option<Places>` - The places where the signed distance from the curve read along to the curve read to stops growing or shrinking along it: those nearest `near` where it is given, else those standing nearest nought; `None` where there are none.
 - `struct Bracket` - A run of shares a turning place lies in.
 - `fn golden(pair: &GonePair, bracket: Bracket, sign: f64) -> f64` - The least of `sign x off` within the bracket by golden sections: the distance is flat there, so the sections leave it exact.

@@ -6,7 +6,7 @@
 use qymcad_curve2::Curve;
 use qymcad_doc::{AnyId, EntityUse, ItemRef};
 use qymcad_kernel_port::Junction;
-use qymcad_math::{Point2, Point3};
+use qymcad_math::{Best, Point2, Point3};
 use qymcad_scene::{DatumShape, DrawnPiece, EdgesNear, SceneEdge, SceneSketch};
 use qymcad_select::SubRef;
 use qymcad_view::ScreenPoint;
@@ -127,17 +127,14 @@ pub(crate) struct CurveNear {
 /// that piece.
 pub(crate) fn nearest_on_curve(probe: &Probe<'_>, sketch: &SceneSketch, curve: &Curve) -> Option<CurveNear> {
     let laid: Vec<Point3> = curve.polyline(probe.sag()).into_iter().map(|p| sketch.lift(p)).collect();
-    let mut best: Option<CurveNear> = None;
+    let mut best = Best::least();
     for pair in laid.windows(2) {
         let piece = DrawnPiece { from: pair[0], to: pair[1] };
         let Some(off) = piece_off(probe, piece) else { continue };
-        if best.as_ref().is_none_or(|b| off < b.off) {
-            let world = probe.nearest_on_piece(piece);
-            let on_sheet = curve.nearest(sketch.frame.project(world)).point;
-            best = Some(CurveNear { off, on_sheet });
-        }
+        best.offer_with(off, || curve.nearest(sketch.frame.project(probe.nearest_on_piece(piece))).point);
     }
-    best
+    let off = *best.measure()?;
+    best.found().map(|on_sheet| CurveNear { off, on_sheet })
 }
 
 /// The pieces of a sketch's curve on the screen, for the boxes: `None` when a point stands behind the eye.

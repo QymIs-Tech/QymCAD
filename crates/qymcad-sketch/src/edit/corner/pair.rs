@@ -1,6 +1,8 @@
 //! The pair of curves a corner stands between: the end they share, where the corner of two curves that do not meet is
 //! looked for, and the straight joint a line joining the set would be cut against.
 
+use qymcad_math::Best;
+
 use super::{
     Arg, EntityRec, Id, Phrase, Point2, SketchPointRec, SketchRec, SlotValue, corner_pairs, curve_of, curves, ends_of,
     key, place_of, point_rec_of,
@@ -36,23 +38,13 @@ pub(super) fn pair_near(values: &[SlotValue], sketch: &SketchRec, pair: Pair) ->
     let first = ends_of(sketch, pair.first)?;
     let second = ends_of(sketch, pair.second)?;
     let place = |id| sketch.point_at(id);
-    let mut best: Option<Nearest> = None;
+    let mut best = Best::least();
     for a in [first.start, first.end].into_iter().filter_map(place) {
         for b in [second.start, second.end].into_iter().filter_map(place) {
-            let gap = a.distance(b);
-            if best.is_none_or(|best| gap < best.gap) {
-                best = Some(Nearest { middle: a.lerp(b, 0.5), gap });
-            }
+            best.offer_with(a.distance(b), || a.lerp(b, 0.5));
         }
     }
-    best.map(|best| best.middle)
-}
-
-/// The middle of two nearest ends and how far apart they stand.
-#[derive(Clone, Copy)]
-struct Nearest {
-    middle: Point2,
-    gap: f64,
+    best.found()
 }
 
 /// THE POINT AT WHICH A LINE JOINING THE SET STANDS AT A STRAIGHT JOINT: an end of the line clicked where two lines of

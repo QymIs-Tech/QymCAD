@@ -10,10 +10,12 @@
 //!   general affine map (scale, mirror) are different types; the stored twelve numbers are only [`PlacementRows`].
 //! - [`Plane`], [`AxisLine`], [`Frame3`]: one rule for the in-plane basis of a normal ([`Frame3::from_normal`]).
 //! - [`tol`]: every tolerance of the program, each with the reason for its value.
+//! - [`Best`]: of values offered one by one with their measures, the one measured least (or most) so far.
 //! - [`basis`]: the basis functions of a B-spline at a parameter, for the splines of the plane and the fitted surfaces.
 //! - [`linalg`], [`lm`], [`fit`], [`measure`]: least squares, the rank and the Levenberg-Marquardt engine shared by the
 //!   two solvers and the mesh fitting, the fits of planes, circles and spheres, and the measurement case table.
 
+mod best;
 mod bounds;
 mod colour;
 mod digest;
@@ -34,6 +36,7 @@ pub mod measure;
 pub mod tol;
 pub mod work;
 
+pub use best::{Best, Wanted};
 pub use bounds::{Box2, Box3, Span2, Span3};
 pub use colour::Rgb;
 pub use digest::{Fnv64, Fnv128};

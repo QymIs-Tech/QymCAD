@@ -13,7 +13,7 @@
 //! [`Snapped::hit`]: qymcad_pick::Snapped::hit
 
 use qymcad_doc::{Id, SketchPointRec};
-use qymcad_math::{Point2, Point3};
+use qymcad_math::{Best, Point2, Point3};
 use qymcad_pick::space::{FacesSeen, SpaceScene, in_box, pick_space};
 use qymcad_pick::{
     EmptyPlace, Hit, PickScope, PlaceKind, PointerAt, ReachTable, ScreenBox, SheetScene, SketchHit, SnapAsk,
@@ -234,7 +234,7 @@ pub fn point_under(scene: &Scene, camera: &Camera, at: ScreenPoint) -> Point3 {
 /// eye.
 fn nearest_body_depth(scene: &Scene, camera: &Camera, at: ScreenPoint) -> Option<Depth> {
     let inv = camera.inv_d_eye();
-    let mut best: Option<Nearest> = None;
+    let mut best = Best::least();
     for item in scene.items() {
         let Some(span) = item.bounds() else { continue };
         let projected: Vec<_> = span.corners().into_iter().map(|c| camera.project(c)).collect();
@@ -243,19 +243,9 @@ fn nearest_body_depth(scene: &Scene, camera: &Camera, at: ScreenPoint) -> Option
             continue;
         }
         let gap = gap_to_box(at, projected.iter().map(|p| p.screen));
-        if best.is_none_or(|b| gap < b.gap) {
-            let middle = span.min.lerp(span.max, 0.5);
-            best = Some(Nearest { gap, depth: camera.project(middle).depth });
-        }
+        best.offer_with(gap, || camera.project(span.min.lerp(span.max, 0.5)).depth);
     }
-    best.map(|b| b.depth)
-}
-
-/// The body nearest the pointer so far.
-#[derive(Clone, Copy)]
-struct Nearest {
-    gap: f64,
-    depth: Depth,
+    best.found()
 }
 
 /// How far `at` is from the screen box of `points`: nought inside it.

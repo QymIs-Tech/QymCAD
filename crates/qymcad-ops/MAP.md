@@ -16,7 +16,6 @@ A drag of a body whose part a joint places, turned into the drive of that joint:
 - `pub struct DrivenSlot` - The slot a drag leads and the value its drive started the drag at, in the units of the drive (deg for a turn, mm for a travel).
 - `pub fn drag_slot(ask: &DragDriveAsk<'_>) -> Option<DrivenSlot>` - THE SLOT A DRAG LEADS: of the freedoms a hand may move ([`hand_slots`]), the one that moves the grip most the way the pointer moved from it (a travel along its axis, a turn round it), so a slide and a turn about one axis (a cylindrical joint) are told apart by the move; with the value its drive starts from.
 - `fn slot_way(line: AxisLine, motion: RelationMotion, grip: Point3) -> Option<Vec3>` - The way the grip goes when a slot moves, as a unit: along the axis for a travel, round it for a turn (square to the axis and to the grip's offset from it).
-- `struct Led` - A slot with its drive and how much of the move runs the way it moves the grip.
 - `pub fn dragged_drive(ask: &DragDriveAsk<'_>, driven: DrivenSlot) -> Option<f64>` - THE DRIVE A DRAG GIVES the slot it leads, with the pointer where it is: the drive it started at moved by the pointer's travel along the slot's axis, or turned by the angle the pointer went round the axis from the grip, that amount snapped as the drag snaps ([`DragSnap::amount`]: whole steps of the grid or of a turn from where the drag began, as the old gizmo of a joint snapped it), held within the slot's limits (a drive is clamped to them, while dragged as in the solve).
 - `pub fn drive_within(ask: &HandAsk<'_>, slot: JointSlot, value: f64) -> f64` - THE DRIVE A HAND GIVES A SLOT, held within the slot's limits: `value` raised to the lower limit and lowered to the upper one where they are set and read as numbers, as it is otherwise (and for a joint gone).
 - `struct Swing` - A point moved from one place to another.
@@ -1851,7 +1850,6 @@ Corners rounded or bevelled: at a point where two curves end, at a pair of curve
   - `fn cut(&mut self, named: Id<EntityRec>, cut: &[Id<EntityRec>])` - The pieces `cut` the curve `named` - or a piece of it - stands in now.
   - `fn crossing(&self, sketch: &SketchRec, asked: Named<'_>) -> CrossingAt` - The crossing named on the pieces its curves stand in: the pair of pieces still in `sketch`, and not among the curves an earlier step lets go, whose crossing is nearest where it was named; as named where no curve of it was cut.
 - `struct Named` - A crossing a set names, and the curves the steps before it let go.
-- `struct Nearest` - A crossing of two pieces and how far it stands from where it was named.
 - `struct Before` - A side of a corner as it stood before the cut.
 - `struct Touched` - A side of a rounding cut back, and the point the arc touches it at.
 - `struct Rounded` - The two sides of a rounding, cut back.

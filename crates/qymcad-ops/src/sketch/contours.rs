@@ -19,7 +19,7 @@ use qymcad_doc::{
     AnyId, ContourClosure, ContourRec, DependencyIndex, Edit, EntityRec, Evaluation, GlyphOf, Id, LaidCurves,
     NameLinks, Refusal, RegionMark, SketchRec, StoreEdit,
 };
-use qymcad_math::{Box2, Point2, Span2, tol};
+use qymcad_math::{Best, Box2, Point2, Span2, tol};
 
 use super::glyphs::{GlyphLoopAt, text_loops};
 use crate::Cascade;
@@ -597,17 +597,17 @@ fn match_ids(before: &Before<'_>, found: &[Found], mut fresh: impl FnMut() -> Id
     // paired with that chain leaves the deleted profile waiting in its place with no loop. Reported behaviour: a
     // profile drawn again in the place of a deleted one did not build again.
     loop {
-        let mut best: Option<Pairing> = None;
+        let mut best = Best::most();
         for (index, contour) in found.iter().enumerate().filter(|(i, c)| ids[*i].is_none() && c.glyph.is_none()) {
             let wanted = set(&contour.boundary);
             for (at, old) in free.iter().enumerate().filter(|(_, old)| old.closure == contour.closure) {
                 let shared = set(&old.boundary).intersection(&wanted).count();
-                if shared > 0 && best.as_ref().is_none_or(|b| shared > b.shared) {
-                    best = Some(Pairing { found: index, old: at, shared });
+                if shared > 0 {
+                    best.offer(shared, Pairing { found: index, old: at });
                 }
             }
         }
-        let Some(pairing) = best else {
+        let Some(pairing) = best.found() else {
             break;
         };
         ids[pairing.found] = Some(free.swap_remove(pairing.old).id);
@@ -685,8 +685,6 @@ struct Pairing {
     found: usize,
     /// The place of the contour that was, among the free ones.
     old: usize,
-    /// How many curves they share.
-    shared: usize,
 }
 
 /// The contours the geometry curves and texts of the sketch make: every region, with the region it lies directly

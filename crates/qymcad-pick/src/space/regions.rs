@@ -7,7 +7,7 @@
 //! before them does not keep them from the pointer; the inside of a contour is not drawn in the 3D view, so a face
 //! before the place the pointer meets the sketch's plane hides it.
 
-use qymcad_math::{Point2, Point3, Span2};
+use qymcad_math::{Best, Point2, Point3, Span2};
 use qymcad_scene::SceneSketch;
 
 use crate::space::lines::nearest_on_curve;
@@ -57,7 +57,7 @@ pub(crate) fn contour(probe: &Probe<'_>) -> Option<Hit> {
     }
     let within = probe.reach.px(Reach::Curve).points;
     let mut rims: Vec<Candidate<Hit>> = Vec::new();
-    let mut around: Option<Around> = None;
+    let mut around = Best::least();
     for sketch in probe.scene.sketches().iter().filter(|s| probe.takes_pass(s.look.pass)) {
         let on = on_plane(probe, sketch);
         for contour in &sketch.contours {
@@ -74,20 +74,11 @@ pub(crate) fn contour(probe: &Probe<'_>) -> Option<Hit> {
                 && contour.outline.contains(on.here)
                 && probe.seen(on.at)
             {
-                let area = contour.outline.signed_area().abs();
-                if around.as_ref().is_none_or(|a| area < a.area) {
-                    around = Some(Around { area, hit });
-                }
+                around.offer(contour.outline.signed_area().abs(), hit);
             }
         }
     }
-    nearest_seen(probe, rims).or(around.map(|a| a.hit))
-}
-
-/// The smallest contour around the pointer so far.
-struct Around {
-    area: f64,
-    hit: Hit,
+    nearest_seen(probe, rims).or(around.found())
 }
 
 /// The point of the box `bounds` nearest `p`: `p` itself inside it.

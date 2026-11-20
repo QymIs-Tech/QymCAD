@@ -10,6 +10,22 @@ The basis functions of a B-spline of degree at most three at one parameter (Cox 
 - `pub struct SpanAt` - A parameter and the index of the knot span holding it (`knots[span] <= t < knots[span + 1]`, or the last span at the end of the range).
 - `pub fn functions(knots: &[f64], at: SpanAt, degree: usize) -> [f64; MOST_FUNCTIONS]` - The `degree + 1` basis functions of degree `degree` (at most three) that are not zero in the span: entry `j` is the function of pole `span - degree + j`.
 
+## `qymcad_math::best`
+
+THE BEST SO FAR: of values offered one by one, each with the number that measures it, the one measured least - the
+
+- `pub enum Wanted` - Which end of the measures a [`Best`] keeps.
+- `struct Kept` - A value and the measure it was offered with.
+- `pub struct Best` - The value of the least (or the greatest) measure offered so far.
+- `impl<M: PartialOrd, T> Best<M, T>`
+  - `pub const fn least() -> Self` - Nothing offered yet, keeping the value of the least measure.
+  - `pub const fn most() -> Self` - Nothing offered yet, keeping the value of the greatest measure.
+  - `pub fn beats(&self, measure: &M) -> bool` - Whether a value offered with `measure` would be kept: nothing is kept yet, or `measure` stands strictly past the measure kept, on the side wanted.
+  - `pub fn offer(&mut self, measure: M, value: T)` - Keeps `value` when its `measure` [`beats`](Self::beats) the one kept.
+  - `pub fn offer_with(&mut self, measure: M, make: impl FnOnce() -> T)` - Keeps the value `make` gives when `measure` beats the one kept; `make` runs only then, for a value that costs work to make.
+  - `pub fn measure(&self) -> Option<&M>` - The measure of the value kept, or `None` when nothing was offered.
+  - `pub fn found(self) -> Option<T>` - The value kept, or `None` when nothing was offered.
+
 ## `qymcad_math::bounds`
 
 Axis-aligned boxes in the plane and in space. An empty box is a state of its own, not a box with inverted corners.

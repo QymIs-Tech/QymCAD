@@ -20,10 +20,10 @@
 
 use qymcad_curve2::{Curve, MeetReach, Segment2};
 use qymcad_doc::{EntityRec, Id, SketchPointRec};
-use qymcad_math::{Length, Point2, tol};
+use qymcad_math::{Best, Length, Point2, tol};
 use qymcad_select::SubRef;
 
-use crate::sheet::{Nearest, crossings_among, keep, quadrant_side};
+use crate::sheet::{crossings_among, quadrant_side};
 use crate::touch::{TouchAsk, touch_from};
 use crate::{
     CentreLine, CentreWay, EmptyPlace, Hit, PointerAt, Reach, ReachTable, SheetAxis, SheetCurve, SheetReference,
@@ -258,14 +258,16 @@ pub fn snap_sheet(scene: &SheetScene<'_>, ask: &SnapAsk, reach: &ReachTable) -> 
     }
     let snap = Snapper::new(scene, ask, *reach);
     let vertex = snap.vertex();
-    if let Some(from) = ask.drawing_from
-        && let Some(touch) = snap.touch(from)
-        && vertex.as_ref().is_none_or(|best| touch.off < best.off)
-    {
-        return touch.what;
+    if let Some(from) = ask.drawing_from {
+        let touch = snap.touch(from);
+        if touch.measure().is_some_and(|off| vertex.beats(off))
+            && let Some(found) = touch.found()
+        {
+            return found;
+        }
     }
-    if let Some(found) = vertex {
-        return found.what;
+    if let Some(found) = vertex.found() {
+        return found;
     }
     if ask.settings.inference == Inference::Off {
         return free;
@@ -384,14 +386,14 @@ impl<'s, 'a> Snapper<'s, 'a> {
     }
 
     /// The nearest point of the sketch, joint of two curves on a closed contour or end of a reference edge within reach.
-    fn vertex(&self) -> Option<Nearest<Snapped>> {
-        let mut best: Option<Nearest<Snapped>> = None;
+    fn vertex(&self) -> Best<f64, Snapped> {
+        let mut best: Best<f64, Snapped> = Best::least();
         // the first node of a spline being drawn, before the points: the preview of the spline lays a point of its own
         // on the same place, which the tool drawing it does not hold
         if let Some(first) = self.closes_at {
             let off = self.off(first);
             if off <= self.within {
-                keep(&mut best, off, Snapped { point: first, kind: SnapKind::Closing });
+                best.offer(off, Snapped { point: first, kind: SnapKind::Closing });
             }
         }
         for point in &self.scene.sketch.points {
@@ -404,7 +406,7 @@ impl<'s, 'a> Snapper<'s, 'a> {
             }
             let centre = self.scene.sketch.curves.iter().any(|c| c.centre == Some(point.id));
             let kind = if centre { SnapKind::Centre(point.id) } else { SnapKind::End(point.id) };
-            keep(&mut best, off, Snapped { point: point.at, kind });
+            best.offer(off, Snapped { point: point.at, kind });
         }
         // WHERE TWO CURVES MEET ON A CLOSED CONTOUR, and nowhere else along it:
         // the end of an edge whose neighbour is cut from another curve. Any other crossing of two curves is an inferred
@@ -420,7 +422,7 @@ impl<'s, 'a> Snapper<'s, 'a> {
                 let off = self.off(ends.end);
                 if off <= self.within {
                     let kind = SnapKind::Crossing { curve: edge.tag, with: CrossedWith::Curve(next.tag) };
-                    keep(&mut best, off, Snapped { point: ends.end, kind });
+                    best.offer(off, Snapped { point: ends.end, kind });
                 }
             }
         }
@@ -428,7 +430,7 @@ impl<'s, 'a> Snapper<'s, 'a> {
             for end in reference.ends() {
                 let off = self.off(end);
                 if off <= self.within {
-                    keep(&mut best, off, Snapped { point: end, kind: SnapKind::ReferenceEnd { edge: reference.edge } });
+                    best.offer(off, Snapped { point: end, kind: SnapKind::ReferenceEnd { edge: reference.edge } });
                 }
             }
         }
@@ -436,13 +438,13 @@ impl<'s, 'a> Snapper<'s, 'a> {
     }
 
     /// The nearest place within reach where the line drawn from `from` touches a curve near the pointer.
-    fn touch(&self, from: Point2) -> Option<Nearest<Snapped>> {
-        let mut best: Option<Nearest<Snapped>> = None;
+    fn touch(&self, from: Point2) -> Best<f64, Snapped> {
+        let mut best: Best<f64, Snapped> = Best::least();
         for item in &self.near {
             let Some(at) = touch_from(&item.curve, TouchAsk { from, near: self.here }) else { continue };
             let off = self.off(at);
             if off <= self.within {
-                keep(&mut best, off, Snapped { point: at, kind: SnapKind::Touch { curve: item.id } });
+                best.offer(off, Snapped { point: at, kind: SnapKind::Touch { curve: item.id } });
             }
         }
         best

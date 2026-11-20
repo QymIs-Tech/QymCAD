@@ -9,7 +9,7 @@
 //! never hit.
 
 use qymcad_doc::{AnyId, ConstraintRec, EntityRec, Id, NoteRec, SketchRec};
-use qymcad_math::Angle;
+use qymcad_math::{Angle, Best};
 use qymcad_view::{ScreenPoint, ScreenRect, ScreenVec};
 use serde::{Deserialize, Serialize};
 
@@ -215,16 +215,18 @@ pub(crate) struct LayoutAsk<'a> {
     pub(crate) sketch: Option<Id<SketchRec>>,
 }
 
-/// An element found within its reach, and how far.
-struct Near {
+/// How an element found within its reach stands: its rank first, then how far; the lesser is taken (the order of the
+/// fields is the order of the comparison).
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
+struct Standing {
+    rank: Rank,
     off: f64,
-    hit: Hit,
 }
 
 /// The element of `layouts` the pointer takes, by the rank of its role ([`Rank`]) and the nearest within a rank; only
 /// elements shown, within their reach, and giving a hit the tool takes.
 pub(crate) fn layout_hit(layouts: &[&dyn HitLayout], ask: &LayoutAsk<'_>) -> Option<Hit> {
-    let mut best: Option<Ranked> = None;
+    let mut best = Best::least();
     for layout in layouts {
         for element in layout.elements() {
             if element.shown == Showing::Hidden {
@@ -238,13 +240,10 @@ pub(crate) fn layout_hit(layouts: &[&dyn HitLayout], ask: &LayoutAsk<'_>) -> Opt
             if off > ask.reach.px(element.reach).points {
                 continue;
             }
-            let rank = Rank::of(element.role);
-            if best.as_ref().is_none_or(|held| rank < held.rank || (rank == held.rank && off < held.near.off)) {
-                best = Some(Ranked { rank, near: Near { off, hit } });
-            }
+            best.offer(Standing { rank: Rank::of(element.role), off }, hit);
         }
     }
-    best.map(|held| held.near.hit)
+    best.found()
 }
 
 /// WHICH ELEMENT A PRESS TAKES FIRST where several stand within reach, the first variant first: an arrow of the tool in
@@ -280,12 +279,6 @@ impl Rank {
             ElementRole::SplineHandle(_) => Rank::SplineHandle,
         }
     }
-}
-
-/// An element found, its rank and how far.
-struct Ranked {
-    rank: Rank,
-    near: Near,
 }
 
 /// The hit an element of a role gives; `None` for an element of a sketch where no sketch is named.

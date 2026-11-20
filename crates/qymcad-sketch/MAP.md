@@ -880,7 +880,6 @@ The pair of curves a corner stands between: the end they share, where the corner
 - `pub(super) struct Pair` - Two curves.
 - `pub(super) fn shared_end(sketch: &SketchRec, pair: Pair) -> Option<Id<SketchPointRec>>` - The end two curves share.
 - `pub(super) fn pair_near(values: &[SlotValue], sketch: &SketchRec, pair: Pair) -> Option<Point2>` - Where the corner of the crossing of two curves that do not meet is looked for: between the places they were clicked, else between their nearest ends.
-- `struct Nearest` - The middle of two nearest ends and how far apart they stand.
 - `pub(super) fn straight_joint_in_the_way(held: &[SlotValue], value: &SlotValue, sketch: &SketchRec) -> Option<Point2>` - THE POINT AT WHICH A LINE JOINING THE SET STANDS AT A STRAIGHT JOINT: an end of the line clicked where two lines of the set, not spoken for by a corner named at that point, run on along one straight.
 - `pub(super) fn straight_joint(at: Point2) -> Phrase` - The words of a line not taken at a straight joint at `at`: the point's two coordinates as lengths shown alone, as the released words named it (`corner_point_name`), without the second pair of brackets they wrapped it in.
 
@@ -981,8 +980,6 @@ The zone of a corner under the pointer of a corner tool. The one job owned here:
 - `pub(super) const ON_A_POINT: f64` - The reach of a point, logical points of the screen: a click this near the point of a corner stands on the point, not on a side of it.
 - `pub(super) enum Zoned` - What the pointer of a corner tool stands near.
 - `pub(super) struct Arms` - Two curves leaving a point, in the turn of the circle.
-- `struct Nearest` - The nearest thing found so far and how far off it stands.
-- `fn keep<T>(best: &mut Option<Nearest<T>>, off: f64, what: T)` - Keeps `what` when it stands nearer than the nearest found so far.
 - `struct Laid` - A curve of the drawing and its exact geometry.
 - `struct EndOn` - An end of a curve and the point it stands on.
 - `struct Arm` - A curve leaving a point and the angle of the way it leaves.

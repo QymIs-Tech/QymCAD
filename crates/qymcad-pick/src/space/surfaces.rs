@@ -4,6 +4,7 @@
 
 use qymcad_doc::{AnyId, ItemRef};
 use qymcad_kernel_port::SurfaceKind;
+use qymcad_math::Best;
 use qymcad_scene::{DatumShape, DrawnSquare, PlaneMet};
 use qymcad_select::SubRef;
 
@@ -59,12 +60,10 @@ pub(crate) fn plane(probe: &Probe<'_>) -> Option<Hit> {
     if !probe.wants.takes(WantKind::DatumPlane) || probe.surface_at(probe.at, Surfaces::Hiding).is_some() {
         return None;
     }
-    let mut best: Option<Taken> = None;
+    let mut best = Best::least();
     let mut offer = |square: &DrawnSquare, plane: PlaneRef| {
         let Some(met) = ahead(probe, square) else { return };
-        if best.as_ref().is_none_or(|b| met.t < b.met.t) {
-            best = Some(Taken { met, plane });
-        }
+        best.offer(met.t, Taken { met, plane });
     };
     for datum in probe.scene.datums().iter().filter(|d| probe.takes_pass(d.look.pass)) {
         if let (DatumShape::Square(square), ItemRef::Record(AnyId::Plane(id))) = (datum.shape, datum.item) {
@@ -74,7 +73,7 @@ pub(crate) fn plane(probe: &Probe<'_>) -> Option<Hit> {
     for base in probe.scene.base_planes().iter().filter(|_| probe.wants.takes(WantKind::Plane)) {
         offer(&base.square, PlaneRef::Base(base.plane));
     }
-    best.map(|taken| Hit::Plane { plane: taken.plane, at: taken.met.at })
+    best.found().map(|taken| Hit::Plane { plane: taken.plane, at: taken.met.at })
 }
 
 /// A plane met, and which.

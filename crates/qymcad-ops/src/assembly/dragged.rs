@@ -13,7 +13,7 @@ use qymcad_doc::{
     Axis3, DocView, Evaluation, Id, JointKind, JointRec, JointSlot, JointValue, RelationMotion, RelationSlot,
     SideChoice, SideFacing, SideRoll, SlotRole, ValueKey,
 };
-use qymcad_math::{Angle, AxisLine, Frame3, Point3, Vec3, tol};
+use qymcad_math::{Angle, AxisLine, Best, Frame3, Point3, Vec3, tol};
 
 use super::side::side_in_effect;
 use crate::{DerivedFacts, DragSnap, JointEnd, SlotAxis, slot_axis, slot_frees, slot_motion};
@@ -119,15 +119,15 @@ pub fn drag_slot(ask: &DragDriveAsk<'_>) -> Option<DrivenSlot> {
     if length <= tol::SAME_POINT.mm {
         return None;
     }
-    let mut best: Option<Led> = None;
+    let mut best = Best::most();
     for free in hand_slots(&ask.hand()) {
         let Some(way) = slot_way(free.line, free.motion, ask.grip) else { continue };
         let share = moved.dot(way).abs() / length;
-        if share > LEAST_SHARE && best.is_none_or(|led| share > led.share) {
-            best = Some(Led { slot: DrivenSlot { slot: free.slot, from: free.from }, share });
+        if share > LEAST_SHARE {
+            best.offer(share, DrivenSlot { slot: free.slot, from: free.from });
         }
     }
-    Some(best?.slot)
+    best.found()
 }
 
 /// The way the grip goes when a slot moves, as a unit: along the axis for a travel, round it for a turn (square to the
@@ -142,13 +142,6 @@ fn slot_way(line: AxisLine, motion: RelationMotion, grip: Point3) -> Option<Vec3
             (length > tol::SAME_POINT.mm).then(|| round * (1.0 / length))
         }
     }
-}
-
-/// A slot with its drive and how much of the move runs the way it moves the grip.
-#[derive(Clone, Copy)]
-struct Led {
-    slot: DrivenSlot,
-    share: f64,
 }
 
 /// THE DRIVE A DRAG GIVES the slot it leads, with the pointer where it is: the drive it started at moved by the

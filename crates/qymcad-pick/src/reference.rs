@@ -8,7 +8,7 @@
 
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::ItemRef;
-use qymcad_math::{Point2, Point3, tol};
+use qymcad_math::{Best, Point2, Point3, tol};
 use qymcad_select::SubRef;
 
 /// A point of a reference edge: where it lands on the sheet, and where it stands in the world.
@@ -72,25 +72,18 @@ impl SheetReference {
     /// The place of the edge nearest `here`, a point of the sheet; `None` for an edge with no piece. The sheet is seen
     /// square on, so the place nearest on the sheet is the place nearest on the screen.
     pub(crate) fn nearest(&self, here: Point2) -> Option<ReferenceNear> {
-        let mut best: Option<NearOnPiece> = None;
+        let mut best = Best::least();
         for piece in self.pieces() {
             let line = piece.line();
             let found = line.nearest(here);
-            let off = found.point.distance(here);
-            if best.as_ref().is_none_or(|b| off < b.off) {
+            best.offer_with(found.point.distance(here), || {
                 let range = line.range();
                 let run = range.to - range.from;
                 let share = if run.abs() > tol::DIRECTION { (found.t - range.from) / run } else { 0.0 };
-                best = Some(NearOnPiece {
-                    off,
-                    near: ReferenceNear {
-                        on_sheet: found.point,
-                        in_world: piece.from.in_world.lerp(piece.to.in_world, share),
-                    },
-                });
-            }
+                ReferenceNear { on_sheet: found.point, in_world: piece.from.in_world.lerp(piece.to.in_world, share) }
+            });
         }
-        best.map(|b| b.near)
+        best.found()
     }
 }
 
@@ -106,10 +99,4 @@ impl ReferencePiece {
     pub(crate) fn line(self) -> Curve {
         Curve::Line(Segment2 { from: self.from.on_sheet, to: self.to.on_sheet })
     }
-}
-
-/// A place nearest on one piece and how far it is.
-struct NearOnPiece {
-    off: f64,
-    near: ReferenceNear,
 }
