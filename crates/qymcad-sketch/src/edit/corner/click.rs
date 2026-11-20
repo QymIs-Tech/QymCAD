@@ -82,16 +82,7 @@ fn landed(spec: &ToolSpec, state: &ToolState, pick: &Pick, sketch: &SketchRec, s
     {
         return HitAnswer::Replace(Box::new(next));
     }
-    let zoned_point = match zone {
-        Some(Zoned::Point(point)) => Some(SlotValue::Item(Picked::whole(ItemRef::Record(AnyId::SketchPoint(point))))),
-        Some(Zoned::Crossing { .. }) | None => None,
-    };
-    let placed = matches!(pick.on, Hit::Place { .. });
-    let value = zoned_point
-        .or_else(|| point_at(pick, sketch.id))
-        .or_else(|| curve_at(pick, sketch))
-        .or_else(|| if placed { curve_under(pick, sketch) } else { None });
-    let Some(value) = value else {
+    let Some(value) = clicked_value(pick, sketch, zone) else {
         // A CLICK ON NOTHING CHANGES NOTHING AND SAYS NOTHING, the set kept: the released corner tools answered it with
         // no word of a miss (`CornerClick::SingleMode`; stand `the_fillet_of_corners_at_a_straight_joint_and_a_click_
         // on_nothing`), and the take hint stands on the plate
@@ -100,11 +91,11 @@ fn landed(spec: &ToolSpec, state: &ToolState, pick: &Pick, sketch: &SketchRec, s
         }
         return usual::fill_by_wants(spec, state, pick);
     };
-    let grows = adds(pick) || !state.facts.contains(&CLICKED);
+    let click = Click::of(state, pick);
     if let Some(point) = point_rec_of(&value)
         && made_by_lines(state.values(&CORNERS), sketch).contains(&point)
     {
-        if grows {
+        if click == Click::Grows {
             return HitAnswer::Replace(Box::new(put_away_or_back(state, value)));
         }
         // a plain click at a corner the lines make is a single selection of a point the set holds: the whole set
@@ -114,52 +105,66 @@ fn landed(spec: &ToolSpec, state: &ToolState, pick: &Pick, sketch: &SketchRec, s
         next.facts.insert(POINT_TAKEN);
         return HitAnswer::Replace(Box::new(next));
     }
+    regrouped(state, Clicked { pick, value, click }, sketch, sides)
+}
+
+/// How a click treats the set: with Shift, or as the first click since the tool was taken ([`CLICKED`]), it puts in
+/// or takes out; otherwise it singles out what it lands on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Click {
+    /// Into the set, or out when the set holds it.
+    Grows,
+    /// The set replaced by what the click lands on.
+    Single,
+}
+
+impl Click {
+    fn of(state: &ToolState, pick: &Pick) -> Self {
+        if adds(pick) || !state.facts.contains(&CLICKED) { Self::Grows } else { Self::Single }
+    }
+}
+
+/// A click that landed on something of the sketch: the pick, what it took and how it treats the set.
+#[derive(Clone, Copy)]
+struct Clicked<'a> {
+    pick: &'a Pick,
+    value: SlotValue,
+    click: Click,
+}
+
+/// What a click takes: the point its zone names, else a point or a curve under it, else - placed on the sheet - the
+/// curve beneath.
+fn clicked_value(pick: &Pick, sketch: &SketchRec, zone: Option<Zoned>) -> Option<SlotValue> {
+    let zoned_point = match zone {
+        Some(Zoned::Point(point)) => Some(SlotValue::Item(Picked::whole(ItemRef::Record(AnyId::SketchPoint(point))))),
+        Some(Zoned::Crossing { .. }) | None => None,
+    };
+    let placed = matches!(pick.on, Hit::Place { .. });
+    zoned_point
+        .or_else(|| point_at(pick, sketch.id))
+        .or_else(|| curve_at(pick, sketch))
+        .or_else(|| if placed { curve_under(pick, sketch) } else { None })
+}
+
+/// The set of corners a click on a point or a curve leaves - or the refusal of a straight joint in the way - then
+/// fixed at the click or following the pointer ([`settled`]).
+fn regrouped(state: &ToolState, clicked: Clicked<'_>, sketch: &SketchRec, sides: Sides) -> HitAnswer {
+    let Clicked { pick, value, click } = clicked;
     let mut next = unmarked(state);
     // a point names a corner where two curves end at it and turn there ([`makes_a_corner`]): a free end or a joint of
     // 180 deg names none, as the released tool said nothing of a click at such a point
     let names_a_corner = point_rec_of(&value).is_some_and(|point| makes_a_corner(sketch, point));
     let held = next.slots.entry(CORNERS).or_default();
     let at = held.values.iter().position(|v| same_pick(Picks { held: v, clicked: &value }));
-    let joins = grows && at.is_none();
+    let joins = click == Click::Grows && at.is_none();
     if (joins || second_of_a_pair(&held.values, &value, sketch))
         && let Some(at) = straight_joint_in_the_way(&held.values, &value, sketch)
     {
         return HitAnswer::Refuse(common::said(straight_joint(at)));
     }
-    if grows || (at.is_some() && curve_of(&value).is_some()) {
-        // Shift puts in or takes out; a chosen curve clicked again goes, with Shift or without, its corner with it
-        // (the released `LineLetGo`)
-        if let Some(at) = at {
-            match crossing_of_side(&held.values, at) {
-                Some(start) => {
-                    held.values.drain(start..start + 2);
-                }
-                None => {
-                    held.values.remove(at);
-                }
-            }
-            if names_a_corner {
-                next.facts.insert(POINT_TAKEN);
-            }
-        } else {
-            held.values.push(value);
-            if names_a_corner {
-                next.facts.insert(POINT_NAMED);
-            }
-        }
-    } else if at.is_some() {
-        // a chosen point clicked again without Shift empties the set (the released `PointRemoved` of a plain click)
-        held.values.clear();
-        if names_a_corner {
-            next.facts.insert(POINT_TAKEN);
-        }
-    } else if second_of_a_pair(&held.values, &value, sketch) {
-        held.values.push(value);
-    } else {
-        *held = SlotFill { values: vec![value] };
-        if names_a_corner {
-            next.facts.insert(POINT_NAMED);
-        }
+    let said = changed(held, Change { value, at, click }, sketch);
+    if names_a_corner && let Some(fact) = said {
+        next.facts.insert(fact);
     }
     // the points of the set follow the lines this click changed
     if let Some(fill) = next.slots.get_mut(&CORNERS) {
@@ -168,13 +173,60 @@ fn landed(spec: &ToolSpec, state: &ToolState, pick: &Pick, sketch: &SketchRec, s
     if next.values(&CORNERS).is_empty() {
         next.slots.remove(&CORNERS);
     }
+    settled(next, &value, pick, sketch, sides)
+}
+
+/// A value clicked, where the set holds it (if it does), and how the click treats the set.
+#[derive(Clone, Copy)]
+struct Change {
+    value: SlotValue,
+    at: Option<usize>,
+    click: Click,
+}
+
+/// The set `held` changed by a click, and what it says of the corner at a point that names one: named, or taken.
+fn changed(held: &mut SlotFill, change: Change, sketch: &SketchRec) -> Option<FactKey> {
+    let Change { value, at, click } = change;
+    if click == Click::Grows || (at.is_some() && curve_of(&value).is_some()) {
+        // Shift puts in or takes out; a chosen curve clicked again goes, with Shift or without, its corner with it
+        // (the released `LineLetGo`)
+        let Some(at) = at else {
+            held.values.push(value);
+            return Some(POINT_NAMED);
+        };
+        match crossing_of_side(&held.values, at) {
+            Some(start) => {
+                held.values.drain(start..start + 2);
+            }
+            None => {
+                held.values.remove(at);
+            }
+        }
+        return Some(POINT_TAKEN);
+    }
+    if at.is_some() {
+        // a chosen point clicked again without Shift empties the set (the released `PointRemoved` of a plain click)
+        held.values.clear();
+        return Some(POINT_TAKEN);
+    }
+    if second_of_a_pair(&held.values, &value, sketch) {
+        held.values.push(value);
+        return None;
+    }
+    *held = SlotFill { values: vec![value] };
+    Some(POINT_NAMED)
+}
+
+/// The state a click on the set leaves, the corner fixed at the click or following the pointer when the set has a
+/// side to give.
+fn settled(next: ToolState, value: &SlotValue, pick: &Pick, sketch: &SketchRec, sides: Sides) -> HitAnswer {
     if let Some(place) = pointer_on_sheet(pick.at).filter(|_| has_sides(next.values(&CORNERS), sketch, sides)) {
         // A click beside the corner's point, or on one of its lines, is on a side already - the side the preview
         // showed under the pointer - and fixes the corner there; a click right on the point, or on two curves that
         // cross, leaves the side to the pointer until a click fixes it.
         // only the point of several corners follows the pointer, as the released tools let it: at a corner of two
         // curves the click fixes it at once, the curve nearer the click the first leg of a bevel
-        let on_point = point_rec_of(&value)
+        let on_point = point_rec_of(value)
             .is_some_and(|point| arm_count(sketch, point) > 2 && on_the_point(pick, sketch, point, place));
         let crossing = matches!(corner_set(next.values(&CORNERS), sketch, None), Some(CornerSet::Pair { .. }));
         let mark = if on_point || crossing { Mark::Following } else { Mark::Fixed };

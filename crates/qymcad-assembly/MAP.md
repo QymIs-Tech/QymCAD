@@ -302,6 +302,10 @@ The requests of the joint tool and the state it is reopened with. A new joint is
 - `pub(super) fn hold_pressed(keys: &super::bar::Keys, state: &ToolState, press: &qymcad_tool::PressKey) -> Option<ToolState>` - The state after a press of the hold of a reopened joint, written at Enter as the switches were: hold as it stands and take it again hold the arrangement (the second takes it anew), line up lets it go.
 - `pub(super) struct Edit` - A reopened joint as the bar holds it: the fields, the record and the freedom playing.
 - `pub(super) fn changed(tool: &Joint, edit: &Edit<'_>, read: &ToolRead<'_>) -> OpRequest` - Every change the bar makes to a reopened joint, in one step; nothing changed reads as the side written as it stands, the one change of a joint that decides nothing again (the kind kept would take the side again from where the bodies stand, undoing a flip asked before).
+- `impl OfRecord<'_>`
+  - `fn hold(&mut self, keys: &super::bar::Keys)` - The hold of the bar against the joint's: held as it stands from where the bodies stand now (taken again on the press of again), or let go to line up.
+  - `fn ends_and_slots(&mut self, tool: &Joint, kind: JointKind)` - The ends picked anew and the slots of `kind`; a drive whose lock was let go stays where it was solved.
+  - `fn side(&mut self, keys: &super::bar::Keys, kind: JointKind)` - THE SIDE LAST: a change of the kind, the hold, the roles or an end decides the side again.
 - `pub(super) fn ends_said(tool: &Joint, state: &ToolState, read: &ToolRead<'_>) -> Vec<qymcad_tool::OptionWords>` - The words of each end of a reopened joint on its slot: "A: " or "B: " and what the end stands on - the origin, a base plane, a face, an edge or a vertex of the part named - as the released bar read the anchors (`anchor_desc`), for the connector the record holds or the geometry picked anew.
 - `struct EndTag` - A slot of an end of a joint, and the letter it is told by.
 - `fn end_tags(tool: &Joint) -> [EndTag<'_>; 2]` - The two ends of the joint tool, A then B, each by its slot and its letter: the one place they are told apart.

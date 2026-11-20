@@ -429,8 +429,7 @@ pub(super) fn changed(tool: &Joint, edit: &Edit<'_>, read: &ToolRead<'_>) -> OpR
     let Edit { inputs, record, play } = *edit;
     let keys = &tool.keys;
     let mut of = OfRecord { steps: Steps::default(), record, inputs, read, play };
-    let swapped = inputs.lit(&keys.swap.switch) == Lit::On;
-    if swapped {
+    if inputs.lit(&keys.swap.switch) == Lit::On {
         of.joint(keys.swap.switch.code(), JointChange::SwapRoles);
     }
     let kind = Joint::kind(inputs.choice(&keys.kind));
@@ -441,27 +440,7 @@ pub(super) fn changed(tool: &Joint, edit: &Edit<'_>, read: &ToolRead<'_>) -> OpR
     if slide != record.slide {
         of.joint(keys.slide.code(), JointChange::Slide(slide));
     }
-    let built_now = matches!(record.hold, JointHold::AsBuilt { .. });
-    let take = match (inputs.lit(&keys.as_built), built_now) {
-        (Lit::On, false) => Some(&keys.as_built),
-        (Lit::On, true) => (inputs.lit(&keys.again) == Lit::On).then_some(&keys.again),
-        (Lit::Off, true) => {
-            of.joint(keys.as_built.code(), JointChange::Hold(JointHold::Align));
-            None
-        }
-        (Lit::Off, false) => None,
-    };
-    if let Some(at) = take {
-        let frame = |connector| read.facts.connector_frame(connector);
-        let taken = if swapped {
-            as_built(&Known { first: frame(record.second), second: frame(record.first) })
-        } else {
-            as_built(&Known { first: frame(record.first), second: frame(record.second) })
-        };
-        if let Some(hold) = taken {
-            of.joint(at.code(), JointChange::Hold(hold));
-        }
-    }
+    of.hold(keys);
     let scope = match inputs.lit(&keys.global) {
         Lit::On => JointScope::Global,
         Lit::Off => JointScope::Local,
@@ -469,42 +448,8 @@ pub(super) fn changed(tool: &Joint, edit: &Edit<'_>, read: &ToolRead<'_>) -> OpR
     if scope != record.scope {
         of.joint(keys.global.code(), JointChange::Scope(scope));
     }
-    for end in ends_of(tool, record) {
-        if let Some(connector) = read.doc.connector(end.connector) {
-            of.end(end.keys, end.slot, connector);
-        }
-    }
-    for one in &keys.slots {
-        of.slot(one, kind);
-    }
-    let let_go = keys.slots.iter().find(|one| {
-        slot_takes(kind, one.slot, SlotRole::Drive)
-            && record.slots.get(one.slot).drive.is_some()
-            && inputs.lit(&one.lock) == Lit::Off
-    });
-    if let Some(one) = let_go {
-        of.stay_where_solved(&one.lock);
-    }
-    // THE SIDE LAST: a change of the kind, the hold, the roles or an end decides the side again. While the switch of
-    // the side is on the bar (a rigid joint between two faces, not held as it stands) the side it shows, turned over
-    // once more by the flip, is laid over whatever they decided, so the joint stands on the side the bar showed; with
-    // no other step, only when it differs from the side the joint stands on. Without the switch, the flip alone turns
-    // the side in effect - but not over a hold as it stands written in the same Enter, which has no side.
-    let now = side_in_effect(record, read.facts);
-    let shown = kind == JointKind::Rigid && inputs.lit(&keys.as_built) == Lit::Off && on_faces(record, read.doc);
-    let facing = match (shown, now.facing) {
-        (true, _) => inputs.lit(&keys.side),
-        (false, SideFacing::Turned) => Lit::On,
-        (false, SideFacing::Kept) => Lit::Off,
-    };
-    let switches = SideSwitches { facing, flip: inputs.lit(&keys.flip.switch) };
-    let others = of.steps.next().index > 0;
-    let held = inputs.lit(&keys.as_built) == Lit::On;
-    let asked = if held && others { None } else { side_asked(now, switches) };
-    if let Some(side) = asked.or_else(|| (shown && others).then(|| laid_side(now, switches))) {
-        let by = if switches.flip == Lit::On { &keys.flip.switch } else { &keys.side };
-        of.joint(by.code(), JointChange::Side(side));
-    }
+    of.ends_and_slots(tool, kind);
+    of.side(keys, kind);
     let kept = || {
         OpRequest::Assembly(AssemblyOp::ChangeJoint(ChangeJoint {
             joint: record.id,
@@ -512,6 +457,79 @@ pub(super) fn changed(tool: &Joint, edit: &Edit<'_>, read: &ToolRead<'_>) -> OpR
         }))
     };
     of.steps.request().unwrap_or_else(kept)
+}
+
+impl OfRecord<'_> {
+    /// The hold of the bar against the joint's: held as it stands from where the bodies stand now (taken again on
+    /// the press of again), or let go to line up.
+    fn hold(&mut self, keys: &super::bar::Keys) {
+        let Self { record, inputs, read, .. } = *self;
+        let built_now = matches!(record.hold, JointHold::AsBuilt { .. });
+        let take = match (inputs.lit(&keys.as_built), built_now) {
+            (Lit::On, false) => Some(&keys.as_built),
+            (Lit::On, true) => (inputs.lit(&keys.again) == Lit::On).then_some(&keys.again),
+            (Lit::Off, true) => {
+                self.joint(keys.as_built.code(), JointChange::Hold(JointHold::Align));
+                None
+            }
+            (Lit::Off, false) => None,
+        };
+        let Some(at) = take else { return };
+        let frame = |connector| read.facts.connector_frame(connector);
+        let taken = match inputs.lit(&keys.swap.switch) {
+            Lit::On => as_built(&Known { first: frame(record.second), second: frame(record.first) }),
+            Lit::Off => as_built(&Known { first: frame(record.first), second: frame(record.second) }),
+        };
+        if let Some(hold) = taken {
+            self.joint(at.code(), JointChange::Hold(hold));
+        }
+    }
+
+    /// The ends picked anew and the slots of `kind`; a drive whose lock was let go stays where it was solved.
+    fn ends_and_slots(&mut self, tool: &Joint, kind: JointKind) {
+        let Self { record, inputs, read, .. } = *self;
+        let keys = &tool.keys;
+        for end in ends_of(tool, record) {
+            if let Some(connector) = read.doc.connector(end.connector) {
+                self.end(end.keys, end.slot, connector);
+            }
+        }
+        for one in &keys.slots {
+            self.slot(one, kind);
+        }
+        let let_go = keys.slots.iter().find(|one| {
+            slot_takes(kind, one.slot, SlotRole::Drive)
+                && record.slots.get(one.slot).drive.is_some()
+                && inputs.lit(&one.lock) == Lit::Off
+        });
+        if let Some(one) = let_go {
+            self.stay_where_solved(&one.lock);
+        }
+    }
+
+    /// THE SIDE LAST: a change of the kind, the hold, the roles or an end decides the side again. While the switch of
+    /// the side is on the bar (a rigid joint between two faces, not held as it stands) the side it shows, turned over
+    /// once more by the flip, is laid over whatever they decided, so the joint stands on the side the bar showed;
+    /// with no other step, only when it differs from the side the joint stands on. Without the switch, the flip alone
+    /// turns the side in effect - but not over a hold as it stands written in the same Enter, which has no side.
+    fn side(&mut self, keys: &super::bar::Keys, kind: JointKind) {
+        let Self { record, inputs, read, .. } = *self;
+        let now = side_in_effect(record, read.facts);
+        let shown = kind == JointKind::Rigid && inputs.lit(&keys.as_built) == Lit::Off && on_faces(record, read.doc);
+        let facing = match (shown, now.facing) {
+            (true, _) => inputs.lit(&keys.side),
+            (false, SideFacing::Turned) => Lit::On,
+            (false, SideFacing::Kept) => Lit::Off,
+        };
+        let switches = SideSwitches { facing, flip: inputs.lit(&keys.flip.switch) };
+        let others = self.steps.next().index > 0;
+        let held = inputs.lit(&keys.as_built) == Lit::On;
+        let asked = if held && others { None } else { side_asked(now, switches) };
+        if let Some(side) = asked.or_else(|| (shown && others).then(|| laid_side(now, switches))) {
+            let by = if switches.flip == Lit::On { &keys.flip.switch } else { &keys.side };
+            self.joint(by.code(), JointChange::Side(side));
+        }
+    }
 }
 
 /// The words of each end of a reopened joint on its slot: "A: " or "B: " and what the end stands on - the origin, a
