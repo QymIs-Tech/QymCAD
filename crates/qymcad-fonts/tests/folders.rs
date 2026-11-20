@@ -22,17 +22,17 @@ fn every_machine_of_the_table_lists_its_font_folders() {
         Row {
             places: FontPlaces {
                 os: Platform::Linux,
-                home: Some(path("/home/ann")),
+                home: Some(path("/home/someone")),
                 local_app_data: None,
                 windows: None,
-                own: Some(path("/home/ann/.local/share/qymcad/fonts")),
+                own: Some(path("/home/someone/.local/share/qymcad/fonts")),
             },
             want: &[
-                "/home/ann/.local/share/qymcad/fonts",
+                "/home/someone/.local/share/qymcad/fonts",
                 "/usr/share/fonts",
                 "/usr/local/share/fonts",
-                "/home/ann/.local/share/fonts",
-                "/home/ann/.fonts",
+                "/home/someone/.local/share/fonts",
+                "/home/someone/.fonts",
                 "/run/host/fonts",
                 "/run/host/local-fonts",
                 "/run/host/user-fonts",
@@ -53,22 +53,22 @@ fn every_machine_of_the_table_lists_its_font_folders() {
         Row {
             places: FontPlaces {
                 os: Platform::Mac,
-                home: Some(path("/Users/ann")),
+                home: Some(path("/Users/someone")),
                 local_app_data: None,
                 windows: None,
                 own: None,
             },
-            want: &["/System/Library/Fonts", "/Library/Fonts", "/Users/ann/Library/Fonts"],
+            want: &["/System/Library/Fonts", "/Library/Fonts", "/Users/someone/Library/Fonts"],
         },
         Row {
             places: FontPlaces {
                 os: Platform::Windows,
                 home: None,
-                local_app_data: Some(path("D:/Users/ann/AppData/Local")),
+                local_app_data: Some(path("D:/Users/someone/AppData/Local")),
                 windows: Some(path("D:/Win")),
                 own: None,
             },
-            want: &["D:/Win/Fonts", "D:/Users/ann/AppData/Local/Microsoft/Windows/Fonts"],
+            want: &["D:/Win/Fonts", "D:/Users/someone/AppData/Local/Microsoft/Windows/Fonts"],
         },
     ];
     for row in &rows {

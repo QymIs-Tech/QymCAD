@@ -14,7 +14,7 @@ struct Shown {
 const SHOWN: &[Shown] = &[
     Shown { path: "/tmp/qym cad settings" },
     Shown { path: "/home/user/Application Support/qym cad" },
-    Shown { path: "C:\\Users\\Some One\\My Documents\\qymcad" },
+    Shown { path: "C:\\Users\\someone\\My Documents\\qymcad" },
     Shown { path: "/plain" },
 ];
 
