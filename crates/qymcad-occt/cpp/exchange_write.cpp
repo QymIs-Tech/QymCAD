@@ -14,6 +14,7 @@
 #include <Interface_Static.hxx>
 #include <Quantity_Color.hxx>
 #include <STEPCAFControl_Writer.hxx>
+#include <STEPControl_Controller.hxx>
 #include <STEPControl_StepModelType.hxx>
 #include <TCollection_ExtendedString.hxx>
 #include <TDF_Label.hxx>
@@ -75,6 +76,9 @@ void qym_colour_faces(const QymWriteAsk& ask, const QymExportNodeRow& n, const H
 
 /// The tree as a STEP document written into `os`; whether the writer did its work.
 bool qym_write_step(const QymWriteAsk& ask, const std::vector<gp_Trsf>& places, std::ostream& os) {
+    // the statics of the STEP writer are defined by its controller: set before it, the unit is dropped and the first
+    // file a process writes says millimetres, whatever was asked
+    STEPControl_Controller::Init();
     Interface_Static::SetCVal("write.step.unit", ask.unit == QymLengthUnit::Inch ? "INCH" : "MM");
     Handle(XCAFApp_Application) app = XCAFApp_Application::GetApplication();
     Handle(TDocStd_Document) doc;
