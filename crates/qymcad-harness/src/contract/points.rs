@@ -539,9 +539,10 @@ impl Run<'_> {
     fn esc_steps(&mut self) -> Result<Done, DriverError> {
         let before = self.ordinary_kept()?;
         let mut faults = Vec::new();
-        // the one Esc ladder: list, field, a step back, the tool - a field holding the keyboard (a command of the Part
-        // opens with it in its first field) gives it up first and the tool stays
-        if matches!(self.keyboard(), Some(Keyboard::InField(_))) {
+        // the one Esc ladder: list, field, a step back, the tool - a field holding the keyboard gives it up first and
+        // the tool stays, but for a record the first Esc lets go (`ToolView::lets_go_at_esc`), field and all
+        let field_first = self.driver.harness().held(|tool| !tool.lets_go_at_esc()).unwrap_or(true);
+        if field_first && matches!(self.keyboard(), Some(Keyboard::InField(_))) {
             self.key(egui::Key::Escape)?;
             faults.extend(unless((!self.in_hand()).then_some(PointFault::NotInHand)));
         }
