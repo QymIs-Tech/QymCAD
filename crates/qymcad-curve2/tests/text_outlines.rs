@@ -16,10 +16,9 @@ use qymcad_math::{Box2, Length, Point2, Span2};
 mod kit;
 use kit::corners;
 
-fn font() -> Vec<u8> {
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../..");
-    std::fs::read(format!("{root}/assets/fonts/LiberationSans-Bold.ttf")).expect("the font of the program")
-}
+#[path = "common/font.rs"]
+mod font;
+use font::font;
 
 /// How a text is asked of a font.
 struct Asked<'a> {

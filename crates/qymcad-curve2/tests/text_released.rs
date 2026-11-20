@@ -5,6 +5,9 @@
 //! the machine where they are (`QYMCAD_TEXT_TABLES`, the path of the font on the first line of each), passed over
 //! where not. The label the text tool lays ([`label`]) is the loop of straight pieces through those very points.
 
+#[path = "common/font.rs"]
+mod font;
+use font::font;
 use qymcad_curve2::Curve;
 use qymcad_curve2::text::{TextSpec, flattened, label};
 use qymcad_math::{Length, Point2};
@@ -70,8 +73,7 @@ fn parted(font: &[u8], table: &str) -> Vec<String> {
 
 #[test]
 fn the_font_the_program_carries_writes_as_released() {
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../..");
-    let font = std::fs::read(format!("{root}/assets/fonts/LiberationSans-Bold.ttf")).expect("the font of the program");
+    let font = font();
     let table =
         std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/text/LiberationSans-Bold.txt"))
             .expect("the released table");
@@ -84,8 +86,7 @@ fn the_font_the_program_carries_writes_as_released() {
 /// point the released program laid the label by, in its order, the place of the loop's character beside it.
 #[test]
 fn a_label_is_the_loop_of_lines_through_the_released_points() {
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../..");
-    let font = std::fs::read(format!("{root}/assets/fonts/LiberationSans-Bold.ttf")).expect("the font of the program");
+    let font = font();
     let table =
         std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/text/LiberationSans-Bold.txt"))
             .expect("the released table");

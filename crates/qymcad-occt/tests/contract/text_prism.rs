@@ -23,7 +23,7 @@ const PUSH: f64 = 3.0;
 const VOLUME_SHARE: f64 = 1e-6;
 
 fn font() -> Vec<u8> {
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../..");
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     std::fs::read(format!("{root}/assets/fonts/LiberationSans-Bold.ttf")).expect("the font of the program")
 }
 
