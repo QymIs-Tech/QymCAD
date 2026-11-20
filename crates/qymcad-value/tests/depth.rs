@@ -3,7 +3,7 @@
 //! `tests/language.rs` holds each way of nesting at the limit and one past it. These rows go to 20 000 levels, past
 //! where a 2 MiB stack ran out in the released parser (about 4 375 parentheses): the limit is counted before the parse
 //! descends, so a formula past it is refused in words, not by a stack run out, and a stored formula of that depth is
-//! refused by the file reader by the key of its refusal. They run on the thread of the check, 2 MiB, a quarter of the
+//! read, its file kept open, and named by its refusal at every evaluation. They run on the thread of the check, 2 MiB, a quarter of the
 //! 8 MiB every thread of the program has, so a limit that holds here holds there with the rest of the stack in use.
 
 use std::collections::BTreeMap;
@@ -91,11 +91,25 @@ fn a_long_flat_formula_is_not_counted_as_deep() {
     assert_eq!(got.map(f64::to_bits), Ok(100_001.0_f64.to_bits()));
 }
 
+/// A stored formula nested too deep keeps its file open: the reader takes it, its text kept, and every evaluation of
+/// it names the refusal, as the released program opened the file and named the value.
 #[test]
-fn a_stored_formula_nested_too_deep_is_refused_by_the_reader_with_its_key() {
+fn a_stored_formula_nested_too_deep_is_read_and_its_evaluation_names_the_refusal() {
+    let mut wrong = Vec::new();
     for Nesting { what, text } in nestings(DEEP) {
-        let stored: serde::de::value::StringDeserializer<ReadError> = text.into_deserializer();
-        let got = Formula::deserialize(stored).map(|_| ()).map_err(|error| error.to_string());
-        assert_eq!(got.err().as_deref(), Some("error-expr-too-deep"), "a stored formula of {DEEP} levels of {what}");
+        let stored: serde::de::value::StringDeserializer<ReadError> = text.clone().into_deserializer();
+        match Formula::deserialize(stored) {
+            Ok(formula) => {
+                let named = formula.eval(&BTreeMap::new());
+                if named != Err(ExprError::TooDeep { limit: Limits::MAX_FORMULA_DEPTH }) {
+                    wrong.push(format!("{DEEP} levels of {what}: its evaluation named {named:?}"));
+                }
+                if formula.text() != text {
+                    wrong.push(format!("{DEEP} levels of {what}: its text was not kept"));
+                }
+            }
+            Err(error) => wrong.push(format!("{DEEP} levels of {what}: the reader refused it: {error}")),
+        }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
