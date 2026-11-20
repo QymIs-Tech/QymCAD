@@ -187,6 +187,8 @@ The regions a set of plane curves encloses: THE regions door of the program ([`r
 - `fn weld_of(tolerance: Length) -> Length` - The weld an arrangement reads: `tolerance`, or the weld of the program where it is finer or no number.
 - `pub fn regions_laid<T: Copy>(curves: &[TaggedCurve<T>], tolerance: Length, pieces: Pieces) -> Regions<T>` - THE REGIONS `curves` ENCLOSE as [`regions`] finds them, their boundaries made of pieces as `pieces` says.
 - `pub fn walked<T: Copy>(curves: &[TaggedCurve<T>], tolerance: Length, pieces: Pieces) -> Walked<T>` - THE REGIONS `curves` ENCLOSE AND EVERY WALK ROUND THE FACES of the graph they were found from, as walked: the walks that made a region, and those that made none - the outline of a piece of the drawing, the walk out along a chain that encloses nothing and back.
+- `struct Arranging` - How the curves are arranged: the weld, the pieces they are laid in, and whether the walks are kept.
+- `fn arranged<T: Copy>(curves: &[TaggedCurve<T>], how: Arranging) -> Walked<T>` - The regions `curves` enclose and, when `how` keeps them, every walk round the faces of their graph.
 - `pub struct Walked` - What [`walked`] found.
 - `pub struct Walk` - A closed walk round a face of the graph of the curves, as walked.
 - `pub struct Step` - A piece of a curve as a walk goes along it.

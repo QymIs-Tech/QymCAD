@@ -335,7 +335,7 @@ fn near_point(pair: Against<Point3>) -> bool {
 
 /// Which bodies a measure reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum BodyKind {
+pub(crate) enum BodyKind {
     /// Closed solids, and bodies of a mesh standing in for one.
     Solid,
     /// Open sheets.
@@ -448,25 +448,11 @@ pub(crate) fn areas_agree(pair: Against<&[f64]>) -> bool {
         && want.iter().zip(got).all(|(one, other)| (one - other).abs() <= one.abs().max(other.abs()) * MEASURE_SHARE)
 }
 
-/// EVERY SHEET THE SCENE SHOWS standing in the context worked in, measured as a body is (the volume its open mesh
-/// closes against the origin of its frame, its faces, edges and box), largest first.
+/// EVERY BODY OF `kind` THE SCENE SHOWS standing in the context worked in, measured as a body is (a sheet's volume is
+/// the one its open mesh closes against the origin of its frame; its faces, edges and box), largest first.
 #[must_use]
-pub(crate) fn sheet_measures(driver: &mut Driver) -> Vec<BodyOutcome> {
-    shown_bodies(driver, BodyKind::Sheet)
-        .into_iter()
-        .map(|body| BodyOutcome {
-            volume: body.volume,
-            faces: Some(body.faces),
-            edges: Some(body.edges),
-            bounds: body.bounds,
-        })
-        .collect()
-}
-
-/// EVERY SOLID THE SCENE SHOWS standing in the context worked in, measured, largest first.
-#[must_use]
-pub(crate) fn solid_measures(driver: &mut Driver) -> Vec<BodyOutcome> {
-    shown_bodies(driver, BodyKind::Solid)
+pub(crate) fn body_measures(driver: &mut Driver, kind: BodyKind) -> Vec<BodyOutcome> {
+    shown_bodies(driver, kind)
         .into_iter()
         .map(|body| BodyOutcome {
             volume: body.volume,
@@ -494,7 +480,7 @@ pub fn derived_now(driver: &mut Driver) -> DerivedSeen {
         .into_iter()
         .map(|body| SheetOutcome { area: body.area, bounds: body.bounds })
         .collect();
-    DerivedSeen { solids: solid_measures(driver), sheets }
+    DerivedSeen { solids: body_measures(driver, BodyKind::Solid), sheets }
 }
 
 /// WHAT DIFFERS BETWEEN TWO MEASURES OF THE DERIVED DATA: the count of solids and of sheets, and body by body, largest

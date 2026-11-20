@@ -7,8 +7,8 @@ use super::{
     ModeIs, ModeOutcome, Moved, OverlayList, Phrase, Pick, Point2, Point3, PressAnswer, PressKey, Refusal, RefusalKind,
     ReopenTarget, Sheet, SketchReopen, Standing, SwitchCase, SwitchIs, Tool, ToolContract, ToolRead, ToolSpec,
     ToolStart, ToolState, WrongAim, as_a_dimension, builtin, dimension_draft, edge, edited, fixture, geometry,
-    held_round, key, made, measured_default, offered, open_sketch, pick_not_taken, put_into, read_reference,
-    reopened_dimension, steps, usual,
+    held_round, key, made, measured_default, offered, pick_not_taken, put_into, read_reference, reopened_dimension,
+    start_in_sketch, steps, usual,
 };
 
 /// Whether a pick suits the dimension being laid.
@@ -52,8 +52,7 @@ impl Tool for DimTool {
     }
 
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        open_sketch(read)?;
-        Ok(usual::start_from_selection(&self.spec, start))
+        start_in_sketch(&self.spec, start, read)
     }
 
     /// A click the dimension takes no second pick from - the line it measures itself, a line across it - puts its

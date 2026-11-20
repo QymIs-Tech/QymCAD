@@ -39,7 +39,7 @@ pub(super) fn rectangle_sketch(driver: &mut Driver, setup: Setup) -> Result<(), 
     new_part(driver, setup)?;
     sketch_on(driver, plane_xy())?;
     sized_rectangle(driver, Corners { from: Point2 { x: 0.0, y: 0.0 }, to: block_far() })?;
-    driver.finish_sketch()?;
+    driver.finish_open()?;
     let sketch = driver.last_node(Some(qymcad_doc::FeatureCode::Sketch))?;
     driver.select_row(sketch)
 }
@@ -86,7 +86,7 @@ pub(super) fn block_sheet_and_boss(driver: &mut Driver, setup: Setup) -> Result<
     face_copy(driver, TOP)?;
     sketch_on(driver, Aim::Face(TOP))?;
     circle(driver, Point2 { x: 20.0, y: 15.0 }, 5.0)?;
-    driver.finish_sketch()?;
+    driver.finish_open()?;
     extrude(driver, 10.0)
 }
 
@@ -181,11 +181,11 @@ pub(super) fn sweep_straight(driver: &mut Driver, setup: Setup) -> Result<(), Dr
     new_part(driver, setup)?;
     sketch_on(driver, plane_xy())?;
     sized_rectangle(driver, Corners { from: Point2 { x: 0.0, y: 0.0 }, to: Point2 { x: 10.0, y: 10.0 } })?;
-    driver.finish_sketch()?;
+    driver.finish_open()?;
     let profile = driver.last_node(Some(qymcad_doc::FeatureCode::Sketch))?;
     sketch_on(driver, plane_xz())?;
     super::steps::lines(driver, &[Point2 { x: 0.0, y: 0.0 }, Point2 { x: 0.0, y: 40.0 }])?;
-    driver.finish_sketch()?;
+    driver.finish_open()?;
     let path = driver.last_node(Some(qymcad_doc::FeatureCode::Sketch))?;
     select_rows(driver, &[profile, path])
 }
@@ -198,7 +198,7 @@ pub(super) fn square_over_edge(driver: &mut Driver, setup: Setup) -> Result<(), 
         driver,
         Corners { from: Point2 { x: 0.0, y: BLOCK.height }, to: Point2 { x: 4.0, y: BLOCK.height + 4.0 } },
     )?;
-    driver.finish_sketch()?;
+    driver.finish_open()?;
     let profile = driver.last_node(Some(qymcad_doc::FeatureCode::Sketch))?;
     select_rows(driver, &[profile])
 }
@@ -208,7 +208,7 @@ pub(super) fn loft_squares(driver: &mut Driver, setup: Setup) -> Result<(), Driv
     new_part(driver, setup)?;
     sketch_on(driver, plane_xy())?;
     sized_rectangle(driver, Corners { from: Point2 { x: 0.0, y: 0.0 }, to: Point2 { x: 10.0, y: 10.0 } })?;
-    driver.finish_sketch()?;
+    driver.finish_open()?;
     let lower = driver.last_node(Some(qymcad_doc::FeatureCode::Sketch))?;
     let datum = driver.tool(PART, code!("datum-plane"))?;
     driver.use_tool(&ToolUse::of(datum, vec![plane_xy()], vec![Typed::number(code!("offset"), LOFT_RISE)]))?;
@@ -216,7 +216,7 @@ pub(super) fn loft_squares(driver: &mut Driver, setup: Setup) -> Result<(), Driv
     let words = driver.row_words(plane)?;
     sketch_on(driver, Aim::Named(words))?;
     sized_rectangle(driver, Corners { from: Point2 { x: -5.0, y: -5.0 }, to: Point2 { x: 15.0, y: 15.0 } })?;
-    driver.finish_sketch()?;
+    driver.finish_open()?;
     let upper = driver.last_node(Some(qymcad_doc::FeatureCode::Sketch))?;
     select_rows(driver, &[lower, upper])
 }
@@ -230,7 +230,7 @@ pub(super) fn block_off_axis(driver: &mut Driver, setup: Setup) -> Result<(), Dr
     // there took the axis as the dimension's second curve
     width_dimension(driver, OFF_AXIS, 40.0)?;
     dimension(driver, Point2 { x: 240.0, y: 5.0 }, Side::Right, 20.0)?;
-    driver.finish_sketch()?;
+    driver.finish_open()?;
     extrude(driver, 10.0)
 }
 
@@ -248,7 +248,7 @@ pub(super) fn overlapping_pieces_upper_picked(driver: &mut Driver, setup: Setup)
     // lower piece and reaches 1000 mm^3 into the upper one, as the released fixture laid it
     sketch_on(driver, Aim::Face(TOP))?;
     rectangle(driver, Corners { from: Point2 { x: 10.0, y: 10.0 }, to: Point2 { x: 30.0, y: 20.0 } })?;
-    driver.finish_sketch()?;
+    driver.finish_open()?;
     let sketch = driver.last_node(Some(qymcad_doc::FeatureCode::Sketch))?;
     driver.select_row(sketch)?;
     let extrude = driver.tool(PART, code!("extrude"))?;

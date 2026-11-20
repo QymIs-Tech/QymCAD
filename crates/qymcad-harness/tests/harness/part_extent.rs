@@ -497,7 +497,7 @@ fn a_sketch_with_no_closed_contour_is_no_section_of_a_loft() {
     let mut driver = start("loft-no-contour");
     qymcad_harness::Fixture::LineInSketch.build(&mut driver).expect("a line in a sketch");
     let sketch = driver.last_node(Some(FeatureCode::Sketch)).expect("the sketch");
-    driver.leave_context().expect("the sketch left");
+    driver.finish_open().expect("the sketch left");
     driver.select_row(sketch).expect("the sketch selected");
     let loft = driver.tool("part", code!("loft")).expect("the loft");
     let _taken = driver.take(&loft);

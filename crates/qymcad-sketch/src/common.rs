@@ -18,7 +18,7 @@ use qymcad_pick::{EmptyPlace, Hit, PickScope, PlaceKind, SketchHit, SketchKind, 
 use qymcad_select::{Picked, SubRef};
 use qymcad_tool::{
     Aim, Budget, CodeError, Draft, FieldKey, OpKind, Outcome, Pick, Product, ProductKind, ProductSet, RefusalKind,
-    SheetPoint, SketchOutcome, SlotKey, SlotValue, SwitchKey, ToolId, ToolRead, ToolSpec, ToolState, Wanted,
+    SheetPoint, SketchOutcome, SlotKey, SlotValue, SwitchKey, ToolId, ToolRead, ToolSpec, ToolStart, ToolState, Wanted,
     WorkbenchId, WrongAim,
 };
 
@@ -99,6 +99,17 @@ pub(crate) use qymcad_tool::usual::{pick_not_taken, pointer_on_sheet, reopens_no
 /// The sketch open for editing, or the refusal of a sketch tool taken outside one.
 pub(crate) fn open_sketch(read: &ToolRead<'_>) -> Result<Id<SketchRec>, Refusal> {
     read.sketch.ok_or_else(|| said(Phrase::new(key!("sk-tool-outside-sketch"))))
+}
+
+/// THE START OF A SKETCH TOOL that takes what was selected and asks nothing more: refused outside an open sketch
+/// ([`open_sketch`]), else in hand with the selection ([`qymcad_tool::usual::start_from_selection`]).
+///
+/// # Errors
+///
+/// `sk-tool-outside-sketch` when no sketch is open.
+pub(crate) fn start_in_sketch(spec: &ToolSpec, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
+    open_sketch(read)?;
+    Ok(qymcad_tool::usual::start_from_selection(spec, start))
 }
 
 /// Whether a slot takes a click on empty sheet as a place.

@@ -124,11 +124,7 @@ fn weld_of(tolerance: Length) -> Length {
 /// THE REGIONS `curves` ENCLOSE as [`regions`] finds them, their boundaries made of pieces as `pieces` says.
 #[must_use]
 pub fn regions_laid<T: Copy>(curves: &[TaggedCurve<T>], tolerance: Length, pieces: Pieces) -> Regions<T> {
-    let tolerance = weld_of(tolerance);
-    let mut left = Vec::new();
-    let graph = cut::cut(curves, cut::Cutting { tolerance, laid: pieces, touch: cut::Touch::OfTheCurves }, &mut left);
-    let faces = walk::faces(&graph, curves, tolerance, pieces, walk::Record::Regions);
-    Regions { list: faces.regions, outlines: faces.outlines, left, covered: graph.covered, refused: faces.refused }
+    arranged(curves, Arranging { tolerance, pieces, record: walk::Record::Regions }).regions
 }
 
 /// THE REGIONS `curves` ENCLOSE AND EVERY WALK ROUND THE FACES of the graph they were found from, as walked: the walks
@@ -137,10 +133,24 @@ pub fn regions_laid<T: Copy>(curves: &[TaggedCurve<T>], tolerance: Length, piece
 /// may run on past the window. `tolerance` and `pieces` as [`regions_laid`] takes them.
 #[must_use]
 pub fn walked<T: Copy>(curves: &[TaggedCurve<T>], tolerance: Length, pieces: Pieces) -> Walked<T> {
-    let tolerance = weld_of(tolerance);
+    arranged(curves, Arranging { tolerance, pieces, record: walk::Record::Walks })
+}
+
+/// How the curves are arranged: the weld, the pieces they are laid in, and whether the walks are kept.
+#[derive(Clone, Copy)]
+struct Arranging {
+    tolerance: Length,
+    pieces: Pieces,
+    record: walk::Record,
+}
+
+/// The regions `curves` enclose and, when `how` keeps them, every walk round the faces of their graph.
+fn arranged<T: Copy>(curves: &[TaggedCurve<T>], how: Arranging) -> Walked<T> {
+    let tolerance = weld_of(how.tolerance);
+    let pieces = how.pieces;
     let mut left = Vec::new();
     let graph = cut::cut(curves, cut::Cutting { tolerance, laid: pieces, touch: cut::Touch::OfTheCurves }, &mut left);
-    let faces = walk::faces(&graph, curves, tolerance, pieces, walk::Record::Walks);
+    let faces = walk::faces(&graph, curves, tolerance, pieces, how.record);
     Walked {
         regions: Regions {
             list: faces.regions,

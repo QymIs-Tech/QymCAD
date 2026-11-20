@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use qymcad_math::{Angle, Box2, Box3, Point3, Relative, Unit3};
+use qymcad_math::{Angle, Box2, Box3, Point3, Relative, Unit3, tol};
 use qymcad_settings::{ViewportSettings, ZoomAt, ZoomWhileEditing};
 
 use crate::gesture::GestureState;
@@ -251,6 +251,14 @@ impl ZoomLimits {
     /// stands past would make the next notch jump.
     fn holding(self, scale: f64) -> ZoomLimits {
         ZoomLimits { least: self.least.min(scale), most: self.most.max(scale) }
+    }
+
+    /// The scale `factor` makes of `before`, held inside these limits; `None` when that leaves it where it was, within
+    /// [`tol::VALUE`] of it (a scale that compares with nothing is a change).
+    pub(crate) fn zoomed(self, before: Scale, factor: f64) -> Option<Scale> {
+        let was = before.px_per_mm;
+        let after = (was * factor).clamp(self.least, self.most);
+        if (after - was).abs() <= tol::VALUE * was { None } else { Some(Scale::px_per_mm(after)) }
     }
 }
 
@@ -550,7 +558,7 @@ fn move_camera(camera: &mut Camera, change: CameraChange, room: Option<ScreenRec
 fn move_sheet(sheet: &mut Sheet, change: CameraChange, room: Option<ScreenRect>) -> Applied {
     match change {
         CameraChange::PanSheet { by } => {
-            if by.length() <= qymcad_math::tol::VALUE {
+            if by.length() <= tol::VALUE {
                 return Applied::Unchanged;
             }
             sheet.pan(by);

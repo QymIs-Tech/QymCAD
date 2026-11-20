@@ -144,7 +144,7 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
     let back = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH, z: HOUSING_HEIGHT / 2.0 });
     let datum = part_tool(driver, code!("datum-plane"), vec![back], vec![Typed::number(code!("offset"), 10.0)]);
     watch.step(driver, "a datum plane 10 off the back of the housing", datum);
-    let left = driver.leave_context().map(|()| StepKind::Look);
+    let left = driver.finish_open().map(|()| StepKind::Look);
     watch.step(driver, "the housing left", left);
     let _picture = driver.save_picture("user-case-housing");
     Ok(part)
@@ -193,7 +193,7 @@ fn lid(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError> {
     let outer = Aim::Face(Point3 { x: HOUSING_WIDTH + 5.0, y: 15.0, z: 15.0 });
     let thicker = part_tool(driver, code!("extrude"), vec![outer], vec![Typed::number(code!("length"), 2.0)]);
     watch.step(driver, "the outer face of the lid extruded 2 as it is", thicker);
-    let left = driver.leave_context().map(|()| StepKind::Look);
+    let left = driver.finish_open().map(|()| StepKind::Look);
     watch.step(driver, "the lid left", left);
     Ok(part)
 }
@@ -271,7 +271,7 @@ fn taller(driver: &mut Driver, housing: AnyId) -> Result<StepKind, DriverError> 
     driver.type_field(&qymcad_tool::FieldKey::of(code!("length")), &format!("{HOUSING_TALLER}"))?;
     driver.enter()?;
     driver.put_down()?;
-    driver.leave_context()?;
+    driver.finish_open()?;
     Ok(StepKind::Edit)
 }
 
@@ -298,7 +298,7 @@ fn rectangle_sketch(driver: &mut Driver, watch: &mut Watch, sketch: &RectangleSk
     watch.step(driver, &format!("{name}: its width dimensioned"), width);
     let height = height_dimension(driver, *corners, (to.y - from.y).abs()).map(|()| StepKind::Edit);
     watch.step(driver, &format!("{name}: its height dimensioned"), height);
-    let finished = driver.finish_sketch().map(|()| StepKind::Edit);
+    let finished = driver.finish_open().map(|()| StepKind::Edit);
     watch.step(driver, &format!("{name}: finished"), finished);
 }
 

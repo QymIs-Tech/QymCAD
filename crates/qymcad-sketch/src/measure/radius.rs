@@ -30,7 +30,7 @@ use super::value::{
 use crate::commands::head;
 use crate::common::reopens_no_record;
 use crate::common::{
-    BUDGET, Counted, EmptySheet, fixture, named, open_sketch, said, set_value, sheet_wants, sketch_or_value,
+    BUDGET, Counted, EmptySheet, fixture, named, said, set_value, sheet_wants, sketch_or_value, start_in_sketch,
     steps_draft, tool_id,
 };
 use crate::names::SketchTool;
@@ -205,8 +205,7 @@ impl Tool for RadiusTool {
     }
 
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        open_sketch(read)?;
-        Ok(usual::start_from_selection(&self.spec, start))
+        start_in_sketch(&self.spec, start, read)
     }
 
     fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {

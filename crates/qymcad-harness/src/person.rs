@@ -448,20 +448,12 @@ impl Driver {
         }
     }
 
-    /// FINISH THE SKETCH open: its button on the bar of the path.
+    /// FINISH WHAT IS OPEN, one level up: the Finish of the bar of the path - the sketch open, the part or assembly
+    /// stepped into - the tool in hand put down first.
     ///
     /// # Errors
-    /// [`DriverError::NoSuchWords`] when no sketch is open.
-    pub fn finish_sketch(&mut self) -> Result<(), DriverError> {
-        self.put_down()?;
-        self.press(key!("wb-finish"))
-    }
-
-    /// LEAVE THE PART OR ASSEMBLY stepped into: the Finish of the bar of the path, one level up.
-    ///
-    /// # Errors
-    /// [`DriverError::NoSuchWords`] when nothing is stepped into.
-    pub fn leave_context(&mut self) -> Result<(), DriverError> {
+    /// [`DriverError::NoSuchWords`] when nothing is open.
+    pub fn finish_open(&mut self) -> Result<(), DriverError> {
         self.put_down()?;
         self.press(key!("wb-finish"))
     }

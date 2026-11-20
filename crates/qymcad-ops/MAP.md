@@ -2404,6 +2404,7 @@ The refusals of the sketch family, one function each: a catalogue key, its argum
 - `pub(super) fn not_a_corner_at(point: Option<Id<SketchPointRec>>) -> Refusal` - A corner asked where two curves do not end at one point.
 - `pub(super) fn straight_joint(point: Id<SketchPointRec>) -> Refusal` - Picked curves whose only pair joins along one straight: a joint of 180 deg has no corner to round or bevel.
 - `pub(super) fn corner_does_not_fit(point: Option<Id<SketchPointRec>>) -> Refusal` - A rounding or a bevel that does not fit its corner: the whole set is refused, placed at the corner where it has a point (a corner at a crossing has none until it is cut).
+- `fn at_point(point: Option<Id<SketchPointRec>>) -> RefusalPlace` - The place of a refusal at a sketch point where there is one, else the whole sketch.
 - `pub(super) fn not_a_corner() -> Refusal` - The size of a corner asked of a curve that is no rounding or bevel.
 - `pub(super) fn figure_size() -> Refusal` - A size asked of a figure of another kind.
 - `pub(super) fn no_crossing() -> Refusal` - Two curves that do not cross.

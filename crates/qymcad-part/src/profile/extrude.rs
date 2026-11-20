@@ -76,12 +76,6 @@ impl Keys {
     }
 }
 
-/// The extrusion tool.
-pub(super) fn tool() -> Result<Framed<Keys>, PartFault> {
-    let keys = Keys::new()?;
-    Ok(Framed { spec: spec(&keys)?, hooks: keys })
-}
-
 /// The spec: the sketch and its regions (the region picker one press away), the face an extrusion up to a face reaches;
 /// how it meets the body and how far it reaches; the length (and the second side's for two sides) at the geometry,
 /// its sign its side: along the normal of the sketch plane when positive. The length of a fresh take is the Part's
@@ -546,7 +540,5 @@ pub(super) fn contract(keys: &Keys) -> Result<ToolContract, PartFault> {
 
 /// The extrusion and its contract.
 pub(super) fn made() -> Result<super::Made, PartFault> {
-    let made = tool()?;
-    let contract = contract(&made.hooks)?;
-    Ok(super::Made { tool: std::sync::Arc::new(made), contract })
+    super::Made::framed(Framed::keyed(Keys::new()?, spec)?, |made| contract(&made.hooks))
 }

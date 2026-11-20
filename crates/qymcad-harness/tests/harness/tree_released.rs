@@ -136,7 +136,7 @@ fn the_tree_of_an_example_says_what_the_released_tree_said() {
         driver.settle().expect("the example is read");
         for context in contexts(file) {
             while depth(&driver) > 0 {
-                driver.leave_context().expect("one level up");
+                driver.finish_open().expect("one level up");
                 driver.settle().expect("the program comes to rest");
             }
             let raw = context.strip_prefix("in ").and_then(|raw| raw.parse::<u64>().ok());

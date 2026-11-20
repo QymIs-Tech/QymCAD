@@ -277,7 +277,7 @@ fn the_panel_of_a_sketch_wears_the_released_glyphs_colours_and_hints_and_names_i
         faults.push(format!("before Enter the sketch is named {name:?}"));
     }
     driver.escape().expect("the field left");
-    driver.finish_sketch().expect("the sketch left");
+    driver.finish_open().expect("the sketch left");
     driver.settle().expect("settled");
     let row = driver.tree_row_showing("Bracket").ok().map(|rect| rect.center());
     if let Some(at) = row {

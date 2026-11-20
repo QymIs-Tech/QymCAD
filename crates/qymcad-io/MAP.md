@@ -317,6 +317,8 @@ How much one file may make: pieces placed, triangles, curves and the bytes of on
   - `pub(crate) fn triangles(&mut self, count: usize) -> Result<(), FileRefusal>` - `count` more triangles.
   - `pub(crate) fn curve(&mut self) -> Result<(), FileRefusal>` - One more curve.
   - `pub(crate) fn entry_bytes(&self) -> u64` - The most bytes one entry may unpack to.
+- `struct Grown` - How a count of a budget grows: by how much, the most it may reach, and what it counts.
+- `fn counted(seen: &mut u64, grown: Grown) -> Result<(), FileRefusal>` - Grows the count `seen` and refuses it past its most, naming what was too many.
 
 ## `qymcad_io::mesh::amf`
 

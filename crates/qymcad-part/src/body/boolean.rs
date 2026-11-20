@@ -17,7 +17,7 @@ use qymcad_tool::{
 
 use super::{
     BOOLEAN, BUDGET, Built, Fixture, block, body_of, body_slot, body_value, command_spec, empty_click, from_origin, id,
-    needs_body,
+    start_with_body,
 };
 use crate::common::BLOCK;
 use crate::common::{PartFault, builtin, sketch_on};
@@ -120,8 +120,7 @@ impl Tool for BooleanTool {
     }
 
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        needs_body(read)?;
-        Ok(usual::start_from_selection(&self.spec, start))
+        start_with_body(&self.spec, start, read)
     }
 
     fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {

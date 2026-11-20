@@ -44,7 +44,7 @@ impl Run<'_> {
         // a tool whose click opens a sketch (a sketch laid on a face) has applied: the sketch is finished, as a person
         // finishes it, before the bar and the view are read again
         if self.driver.view()?.sketch.is_some() && rest_sketch.is_none() {
-            let finished = self.driver.finish_sketch();
+            let finished = self.driver.finish_open();
             self.watched("the sketch finished", StepKind::Edit, finished)?;
         }
         let down = self.stand()?;

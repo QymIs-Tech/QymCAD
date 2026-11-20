@@ -111,7 +111,6 @@ THE NUMBERS A FRAME IS DRAWN WITH, laid out byte by byte as the shader's uniform
   - `pub(crate) fn done(self) -> Vec<u8>` - The bytes written.
 - `pub(crate) struct FrameAsk` - What a frame's numbers are made from.
 - `fn covering(colour: Rgb, alpha: f32) -> Four` - A colour as shares of its bytes, covering `alpha` of a pixel and premultiplied by it.
-- `fn ghost_alpha(ghost: GhostAlpha) -> f32` - The coverage of a ghost, 0..1.
 - `pub(crate) fn frame_bytes(ask: &FrameAsk<'_>) -> Vec<u8>` - THE UNIFORM BLOCK OF A FRAME: the camera's own uniforms, the shading, the floor and the pixels.
 - `pub(crate) struct LightKey` - What the light table was made from: it is made again only when one of them changes.
 - `impl LightKey`

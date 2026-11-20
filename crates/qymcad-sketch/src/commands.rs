@@ -662,13 +662,15 @@ fn row(bench: &WorkbenchId, decl: &RowDecl) -> Result<CommandRow, KitFault> {
     let group = qymcad_tool::BarGroup::of(decl.group.code(), decl.group.caption()).map_err(KitFault::from)?;
     let runs = match decl.runs {
         RowRuns::Tool(tool) | RowRuns::FromMenu(tool) => Runs::Tool(ToolRun { tool: tool_id(tool)?, preset: None }),
-        RowRuns::Constrain(choice) => {
-            Runs::Tool(ToolRun { tool: tool_id(SketchTool::Constrain)?, preset: Some(preset(choice)?) })
-        }
+        RowRuns::Constrain(choice) => Runs::Tool(ToolRun {
+            tool: tool_id(SketchTool::Constrain)?,
+            preset: Some(mode_preset(ModeSet { group: CONSTRAINT_MODE, choice: choice.code() })?),
+        }),
         RowRuns::Act(action) => Runs::Action(named(action.code(), ActionCode::new)?),
-        RowRuns::Measure(choice) => {
-            Runs::Tool(ToolRun { tool: tool_id(SketchTool::Dim)?, preset: Some(measure_preset(choice)?) })
-        }
+        RowRuns::Measure(choice) => Runs::Tool(ToolRun {
+            tool: tool_id(SketchTool::Dim)?,
+            preset: Some(mode_preset(ModeSet { group: DIM_MODE, choice: choice.code() })?),
+        }),
     };
     // the button of construction stands lit while what is drawn next is construction; the arrow while nothing is in
     // hand, as the released bar lit Select once a tool was put down
@@ -707,16 +709,19 @@ fn row(bench: &WorkbenchId, decl: &RowDecl) -> Result<CommandRow, KitFault> {
     })
 }
 
-/// The preset of a constraint row: the constraint tool's mode group set to `choice`.
-fn preset(choice: ConstraintChoice) -> Result<Preset, KitFault> {
-    let group = named(CONSTRAINT_MODE, ModeKey::new)?;
-    let choice = named(choice.code(), ChoiceKey::new)?;
-    Ok(Preset { modes: vec![ModeIs { group, choice }], switches: Vec::new() })
+/// A mode group of a tool and the choice it is set to, by their codes.
+#[derive(Clone, Copy)]
+struct ModeSet {
+    /// The code of the mode group.
+    group: &'static str,
+    /// The code of the choice.
+    choice: &'static str,
 }
 
-/// The preset of a row of the dimension tool: its mode group set to `choice`.
-fn measure_preset(choice: DimChoice) -> Result<Preset, KitFault> {
-    let group = named(DIM_MODE, ModeKey::new)?;
-    let choice = named(choice.code(), ChoiceKey::new)?;
+/// The preset of a row that takes a tool with a mode group set (`set`): a constraint row, a row of the dimension
+/// tool.
+fn mode_preset(set: ModeSet) -> Result<Preset, KitFault> {
+    let group = named(set.group, ModeKey::new)?;
+    let choice = named(set.choice, ChoiceKey::new)?;
     Ok(Preset { modes: vec![ModeIs { group, choice }], switches: Vec::new() })
 }

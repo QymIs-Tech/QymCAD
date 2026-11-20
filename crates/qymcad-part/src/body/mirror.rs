@@ -16,7 +16,7 @@ use qymcad_tool::{
 
 use super::{
     BUDGET, Built, Fixture, MIRROR, block, body_of, body_slot, body_value, command_spec, empty_click, from_origin, id,
-    needs_body, plane_value,
+    plane_value, start_with_body,
 };
 use crate::common::BLOCK;
 use crate::common::{PartFault, builtin, flat_plane_hit, plane_seen, plane_slot, sketch_on};
@@ -74,8 +74,7 @@ impl Tool for MirrorTool {
     }
 
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        needs_body(read)?;
-        Ok(usual::start_from_selection(&self.spec, start))
+        start_with_body(&self.spec, start, read)
     }
 
     /// A face that is not flat gives no plane to reflect in: it is refused in words at the click.

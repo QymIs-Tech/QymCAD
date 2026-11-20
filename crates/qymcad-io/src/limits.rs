@@ -80,33 +80,39 @@ impl Budget {
 
     /// One more placement.
     pub(crate) fn piece(&mut self) -> Result<(), FileRefusal> {
-        self.pieces = self.pieces.saturating_add(1);
-        if self.pieces > self.limits.pieces.most {
-            return Err(FileRefusal::TooMany { what: CountWhat::Pieces, limit: self.limits.pieces.most });
-        }
-        Ok(())
+        counted(&mut self.pieces, Grown { more: 1, most: self.limits.pieces.most, what: CountWhat::Pieces })
     }
 
     /// `count` more triangles.
     pub(crate) fn triangles(&mut self, count: usize) -> Result<(), FileRefusal> {
-        self.triangles = self.triangles.saturating_add(u64::try_from(count).unwrap_or(u64::MAX));
-        if self.triangles > self.limits.triangles.most {
-            return Err(FileRefusal::TooMany { what: CountWhat::Triangles, limit: self.limits.triangles.most });
-        }
-        Ok(())
+        let more = u64::try_from(count).unwrap_or(u64::MAX);
+        counted(&mut self.triangles, Grown { more, most: self.limits.triangles.most, what: CountWhat::Triangles })
     }
 
     /// One more curve.
     pub(crate) fn curve(&mut self) -> Result<(), FileRefusal> {
-        self.curves = self.curves.saturating_add(1);
-        if self.curves > self.limits.curves.most {
-            return Err(FileRefusal::TooMany { what: CountWhat::Curves, limit: self.limits.curves.most });
-        }
-        Ok(())
+        counted(&mut self.curves, Grown { more: 1, most: self.limits.curves.most, what: CountWhat::Curves })
     }
 
     /// The most bytes one entry may unpack to.
     pub(crate) fn entry_bytes(&self) -> u64 {
         self.limits.entry.most
     }
+}
+
+/// How a count of a budget grows: by how much, the most it may reach, and what it counts.
+#[derive(Clone, Copy)]
+struct Grown {
+    more: u64,
+    most: u64,
+    what: CountWhat,
+}
+
+/// Grows the count `seen` and refuses it past its most, naming what was too many.
+fn counted(seen: &mut u64, grown: Grown) -> Result<(), FileRefusal> {
+    *seen = seen.saturating_add(grown.more);
+    if *seen > grown.most {
+        return Err(FileRefusal::TooMany { what: grown.what, limit: grown.most });
+    }
+    Ok(())
 }

@@ -24,7 +24,7 @@ use qymcad_tool::{
 };
 
 use super::super::{
-    ARRAY_LINEAR, BUDGET, Built, Fixture, body_of, body_slot, body_value, command_spec, id, needs_body, refused,
+    ARRAY_LINEAR, BUDGET, Built, Fixture, body_of, body_slot, body_value, command_spec, id, refused, start_with_body,
 };
 use super::{
     Copied, CopiedSlots, OpNumber, and, body_of_features, copied, feature_hit, feature_rows, features_slot, is_one,
@@ -357,8 +357,7 @@ impl Tool for LinearTool {
     }
 
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        needs_body(read)?;
-        Ok(body_of_features(usual::start_from_selection(&self.spec, start), self.keys.copied(), read))
+        Ok(body_of_features(start_with_body(&self.spec, start, read)?, self.keys.copied(), read))
     }
 
     /// An edge a direction goes along is an edge of a body of the part copied, the body copied or another one: the

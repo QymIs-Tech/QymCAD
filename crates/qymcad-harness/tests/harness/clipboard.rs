@@ -188,7 +188,7 @@ fn a_copy_is_laid_into_another_sketch_and_the_first_is_left_as_it_was() {
     select_all(&mut driver);
     give(&mut driver, Clip::Copy, By::Keys);
     click(&mut driver, Point2 { x: 0.0, y: 0.0 });
-    driver.finish_sketch().expect("the sketch is finished");
+    driver.finish_open().expect("the sketch is finished");
     let tool = driver.tool("part", code!("sketch")).expect("the part makes sketches");
     let on = Aim::Space(Point3 { x: 15.0, y: 0.0, z: 15.0 });
     driver.use_tool(&ToolUse { end: End::InHand, ..ToolUse::of(tool, vec![on], Vec::new()) }).expect("a sketch on XZ");
@@ -418,7 +418,7 @@ fn a_subassembly_copied_by_the_keys_is_pasted_beside_it_not_into_it() {
     let setup =
         qymcad_harness::Setup { place: qymcad_harness::Place::Subassembly, parameter: qymcad_harness::Parameter::None };
     Fixture::Block.build_in(&mut driver, setup).expect("the block in a sub-assembly");
-    while driver.leave_context().is_ok() {}
+    while driver.finish_open().is_ok() {}
     driver.settle().expect("settled");
     let sub = driver
         .harness()

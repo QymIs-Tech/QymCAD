@@ -599,7 +599,7 @@ fn a_second_anchor_in_the_subassembly_of_the_first_is_refused() {
     let mut driver = start("asm-joint-same-subassembly");
     let setup = Setup { place: Place::Subassembly, parameter: Parameter::None };
     Fixture::TwoBlocksInAssembly.build_in(&mut driver, setup).expect("two blocks in a subassembly");
-    driver.leave_context().expect("back in the assembly above");
+    driver.finish_open().expect("back in the assembly above");
     let seen = second_anchor(&mut driver, &Aim::Face(TOP), SECOND_TOP);
     let refused = driver.say(key!("j-same-subassembly"));
     driver.quit();
@@ -615,7 +615,7 @@ fn a_second_anchor_on_the_part_under_a_connector_of_a_subassembly_waits_for_the_
     let mut driver = start("asm-joint-connector-part");
     let setup = Setup { place: Place::Subassembly, parameter: Parameter::None };
     Fixture::TwoBlocksInAssembly.build_in(&mut driver, setup).expect("two blocks in a subassembly");
-    driver.leave_context().expect("back in the assembly above");
+    driver.finish_open().expect("back in the assembly above");
     driver.press(key!("j-conn-new")).expect("a connector of its own");
     driver.click_aim(&Aim::Face(TOP)).expect("its anchor on the top of the first block");
     driver.enter().expect("Enter");

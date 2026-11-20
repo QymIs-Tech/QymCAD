@@ -37,6 +37,19 @@ pub struct SheetSnap<'a> {
     pub moving: &'a [Id<SketchPointRec>],
 }
 
+impl SheetSnap<'_> {
+    /// What to ask of the sheet when the cursor is at `at`, with these choices.
+    fn ask(&self, at: PointerAt) -> SnapAsk {
+        SnapAsk {
+            at,
+            settings: self.settings,
+            drawing_from: self.drawing_from,
+            closes_at: self.closes_at,
+            moving: self.moving.to_vec(),
+        }
+    }
+}
+
 /// THE PICKER of one frame: the view shown, with what the pick reads in it.
 #[derive(Clone, Copy)]
 pub enum Picker<'a> {
@@ -82,32 +95,18 @@ impl Picker<'_> {
     /// in the 3D view and on a sheet that does not snap.
     pub(crate) fn snap_at(&self, at: PointerAt, reach: ReachTable) -> Option<Snapped> {
         let Picker::Sheet { scene, snap: Some(snap) } = self else { return None };
-        let ask = SnapAsk {
-            at,
-            settings: snap.settings,
-            drawing_from: snap.drawing_from,
-            closes_at: snap.closes_at,
-            moving: snap.moving.to_vec(),
-        };
-        Some(snap_sheet(scene, &ask, &reach))
+        Some(snap_sheet(scene, &snap.ask(at), &reach))
     }
 
     /// Where the cursor at `at` snaps on a sheet while a drag moves points of it ([`SheetSnap::moving`], no targets),
     /// and to what: the mark of the snap is drawn from it; `None` in the 3D view, on a sheet that does not snap, and
     /// while no point of the sheet moves.
     pub(crate) fn snapped(&self, at: PointerAt, reach: ReachTable) -> Option<Snapped> {
-        let Picker::Sheet { scene, snap: Some(snap) } = self else { return None };
+        let Picker::Sheet { snap: Some(snap), .. } = self else { return None };
         if snap.moving.is_empty() {
             return None;
         }
-        let ask = SnapAsk {
-            at,
-            settings: snap.settings,
-            drawing_from: snap.drawing_from,
-            closes_at: snap.closes_at,
-            moving: snap.moving.to_vec(),
-        };
-        Some(snap_sheet(scene, &ask, &reach))
+        self.snap_at(at, reach)
     }
 
     /// What a box takes by `wants`, by the rule its direction gives.
@@ -175,14 +174,7 @@ pub(crate) fn laid_over(hit: &Hit) -> bool {
 /// What a click on the sheet of `scene` takes where the cursor at `at` snaps: the snapped thing when `wants` takes its
 /// kind, else the place of the sheet the cursor snapped to.
 fn snapped(scene: &SheetScene<'_>, snap: &SheetSnap<'_>, at: PointerAt, wants: &Wants, reach: ReachTable) -> Hit {
-    let ask = SnapAsk {
-        at,
-        settings: snap.settings,
-        drawing_from: snap.drawing_from,
-        closes_at: snap.closes_at,
-        moving: snap.moving.to_vec(),
-    };
-    let snapped = snap_sheet(scene, &ask, &reach);
+    let snapped = snap_sheet(scene, &snap.ask(at), &reach);
     let hit = snapped.hit(scene);
     if wants.takes(hit.kind()) {
         hit

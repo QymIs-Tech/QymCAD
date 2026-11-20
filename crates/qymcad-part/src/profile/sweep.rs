@@ -52,12 +52,6 @@ impl Keys {
     }
 }
 
-/// The sweep tool.
-pub(super) fn tool() -> Result<Framed<Keys>, PartFault> {
-    let keys = Keys::new()?;
-    Ok(Framed { spec: spec(&keys)?, hooks: keys })
-}
-
 /// The spec: the profile sketch and its regions (the region picker one press away), then the path - the row of a
 /// second sketch or a contour of it, or edges of a body clicked in the view - with a reset; how it meets the body. No
 /// value: the shape is the sketches'. Two sketches selected before the tool are the profile and the path, in the order
@@ -385,7 +379,5 @@ pub(super) fn contract(keys: &Keys) -> Result<ToolContract, PartFault> {
 
 /// The sweep and its contract.
 pub(super) fn made() -> Result<super::Made, PartFault> {
-    let made = tool()?;
-    let contract = contract(&made.hooks)?;
-    Ok(super::Made { tool: std::sync::Arc::new(made), contract })
+    super::Made::framed(Framed::keyed(Keys::new()?, spec)?, |made| contract(&made.hooks))
 }

@@ -79,13 +79,9 @@ impl Sheet {
     /// Changing the scale alone keeps the middle of the viewport still, and what a person looks at slides away from the
     /// cursor as the view grows.
     pub(crate) fn zoom_at(&mut self, anchor: ScreenPoint, factor: f64, limits: ZoomLimits) -> Applied {
-        let before = self.scale.px_per_mm;
-        let after = (before * factor).clamp(limits.least, limits.most);
-        if (after - before).abs() <= tol::VALUE * before {
-            return Applied::Unchanged;
-        }
+        let Some(after) = limits.zoomed(self.scale, factor) else { return Applied::Unchanged };
         let held = self.unproject(anchor);
-        self.scale = Scale::px_per_mm(after);
+        self.scale = after;
         let now = self.unproject(anchor);
         self.centre += held - now;
         Applied::Changed

@@ -243,7 +243,7 @@ fn a_part_grounded_inside_a_sub_assembly_a_joint_moves_is_said_under_the_groundi
     let at = in_panel(&driver, &row).expect("the first block has its grounding row");
     driver.click(at).expect("the first block grounded inside the sub-assembly");
     driver.settle().expect("the program settles");
-    driver.leave_context().expect("back at the root");
+    driver.finish_open().expect("back at the root");
     driver.settle().expect("the program settles");
     // the third block grounded at the root, so the joint moves the sub-assembly and grounds nothing of its own
     let row = part_row(&driver, all[2]);
@@ -294,7 +294,7 @@ fn a_joint_whose_anchor_is_gone_says_so_and_comes_back_when_its_anchor_is_picked
     driver.key(egui::Key::Delete).expect("Delete");
     driver.enter().expect("the delete is confirmed");
     driver.settle().expect("the program settles");
-    driver.leave_context().expect("back to the assembly");
+    driver.finish_open().expect("back to the assembly");
     driver.settle().expect("the program settles");
     let said = fault_words(&driver);
     if said.is_empty() {
@@ -623,7 +623,7 @@ fn a_joint_reopened_whose_anchor_is_gone_says_so_on_its_plate() {
     driver.key(egui::Key::Delete).expect("Delete");
     driver.enter().expect("the delete is confirmed");
     driver.settle().expect("the program settles");
-    driver.leave_context().expect("back to the assembly");
+    driver.finish_open().expect("back to the assembly");
     driver.settle().expect("the program settles");
     let id = driver.harness().read(|read| read.doc().joints().iter().map(|j| j.id).next()).flatten().expect("a joint");
     let row = row_in_panel(&driver, AnyId::Joint(id)).expect("the joint has its row");

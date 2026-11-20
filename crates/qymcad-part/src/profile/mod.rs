@@ -18,6 +18,7 @@ use std::sync::Arc;
 use qymcad_tool::{Tool, ToolContract};
 
 use crate::common::{PartFault, ToolGroup};
+use frame::{Framed, Hooks};
 
 /// A new sketch on a world plane, a datum plane or a face.
 pub(crate) const SKETCH: &str = "sketch";
@@ -64,6 +65,17 @@ pub(super) struct Made {
     tool: Arc<dyn Tool>,
     /// Its contract.
     contract: ToolContract,
+}
+
+impl Made {
+    /// A tool of the group framed about its hooks, and the contract `contract` reads from it.
+    fn framed<H: Hooks + 'static>(
+        tool: Framed<H>,
+        contract: impl FnOnce(&Framed<H>) -> Result<ToolContract, PartFault>,
+    ) -> Result<Made, PartFault> {
+        let contract = contract(&tool)?;
+        Ok(Made { tool: Arc::new(tool), contract })
+    }
 }
 
 /// The profile tools and their contracts, in the order of the bar: the new sketch and its move to another plane, the

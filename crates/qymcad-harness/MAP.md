@@ -532,6 +532,7 @@ THE POINTER: it comes over a place, rests there, and presses and lets go, each i
   - `pub fn drag(&mut self, path: &DragPath) -> Result<(), DriverError>` - DRAG along `path`: pressed, carried over in even steps a frame each, let go; then the program comes to rest.
   - `pub fn drag_holding(&mut self, path: &DragPath, modifiers: egui::Modifiers) -> Result<(), DriverError>` - DRAG along `path` WITH `modifiers` HELD through it all (Shift takes a part of an assembly), then let the program come to rest.
   - `pub fn drag_seen(&mut self, path: &DragPath, modifiers: egui::Modifiers, seen: impl FnMut(&Driver)) -> Result<(), DriverError>` - DRAG along `path` as [`Driver::drag`] does with `modifiers` held, `seen` called after every frame of the way with the button still held: what the window shows while the hand moves, not only where it is let go.
+  - `fn carry(&mut self, path: &DragPath, mut each: impl FnMut(&mut Driver))` - The pointer carried from `path.from` to `path.to` in even steps, a frame each, the buttons held as they are; `each` runs after every step.
   - `fn drag_watched(&mut self, path: &DragPath, mut seen: impl FnMut(&Driver)) -> Result<(), DriverError>` - The drag of [`Driver::drag_seen`] with the modifiers as they are held.
   - `pub fn wheel(&mut self, at: egui::Pos2, lines: f32) -> Result<(), DriverError>` - THE WHEEL turned `lines` lines (up is positive) with the pointer at `at`.
 - `enum Press` - Whether a button goes down or comes up.
@@ -794,7 +795,7 @@ WHAT A TOOL LEFT BEHIND, MEASURED AS A PERSON SEES IT: the bodies the scene show
 - `pub struct Against` - What is wanted against what was found: two measures, two pictures, two places of one kind.
 - `fn near_box(pair: Against<Box3>) -> bool` - Whether two boxes stand within [`BOUNDS_SLACK`] of each other, corner by corner.
 - `fn near_point(pair: Against<Point3>) -> bool`
-- `enum BodyKind` - Which bodies a measure reads.
+- `pub(crate) enum BodyKind` - Which bodies a measure reads.
 - `struct BodyMeasure` - One body as the scene shows it, measured.
 - `fn shown_bodies(driver: &mut Driver, kind: BodyKind) -> Vec<BodyMeasure>` - The bodies of `kind` the scene shows standing in the context worked in, largest first.
 - `fn measure_item(item: &SceneItem) -> BodyMeasure`
@@ -804,8 +805,7 @@ WHAT A TOOL LEFT BEHIND, MEASURED AS A PERSON SEES IT: the bodies the scene show
 - `pub(crate) fn measure_faced<T>(built: &Built<T>) -> Faced` - A BODY A KERNEL TRIAL WOULD LAND, measured with the area of each of its faces.
 - `pub(crate) fn solids_together(driver: &mut Driver) -> Option<Faced>` - EVERY SOLID THE SCENE SHOWS TAKEN TOGETHER as one trial lands them: the volumes, faces and edges summed, the boxes joined, the areas of every face; `None` with fewer than two shown.
 - `pub(crate) fn areas_agree(pair: Against<&[f64]>) -> bool` - WHETHER THE AREAS OF THE FACES OF TWO SOLIDS AGREE face by face, smallest first, each within [`MEASURE_SHARE`].
-- `pub(crate) fn sheet_measures(driver: &mut Driver) -> Vec<BodyOutcome>` - EVERY SHEET THE SCENE SHOWS standing in the context worked in, measured as a body is (the volume its open mesh closes against the origin of its frame, its faces, edges and box), largest first.
-- `pub(crate) fn solid_measures(driver: &mut Driver) -> Vec<BodyOutcome>` - EVERY SOLID THE SCENE SHOWS standing in the context worked in, measured, largest first.
+- `pub(crate) fn body_measures(driver: &mut Driver, kind: BodyKind) -> Vec<BodyOutcome>` - EVERY BODY OF `kind` THE SCENE SHOWS standing in the context worked in, measured as a body is (a sheet's volume is the one its open mesh closes against the origin of its frame; its faces, edges and box), largest first.
 - `pub struct DerivedSeen` - THE DERIVED DATA THE VIEW SHOWS, measured: every solid and every sheet standing in the context worked in, each largest first.
 - `pub fn derived_now(driver: &mut Driver) -> DerivedSeen` - THE DERIVED DATA SHOWN NOW, measured.
 - `pub fn derived_differ(pair: Against<&DerivedSeen>) -> Vec<Mismatch>` - WHAT DIFFERS BETWEEN TWO MEASURES OF THE DERIVED DATA: the count of solids and of sheets, and body by body, largest first, the volume, the faces, the edges and the box of a solid, the area and the box of a sheet; empty when they agree.
@@ -850,8 +850,7 @@ WHAT A PERSON DOES, in the person's own steps, each made of the driver's gesture
   - `pub fn open(&mut self, path: &Path) -> Result<(), DriverError>` - OPEN THE DOCUMENT AT `path`: File, Open, work left unsaved let go when the program asks about it (before the chooser, as released), the chooser answered.
   - `pub fn import(&mut self, path: &Path) -> Result<(), DriverError>` - IMPORT THE FILE AT `path` into the document: File, Import, the chooser answered.
   - `pub fn answer_file(&mut self, path: &Path) -> Result<(), DriverError>` - ANSWER THE CHOOSER the program put up with `path`, then let the program come to rest.
-  - `pub fn finish_sketch(&mut self) -> Result<(), DriverError>` - FINISH THE SKETCH open: its button on the bar of the path.
-  - `pub fn leave_context(&mut self) -> Result<(), DriverError>` - LEAVE THE PART OR ASSEMBLY stepped into: the Finish of the bar of the path, one level up.
+  - `pub fn finish_open(&mut self) -> Result<(), DriverError>` - FINISH WHAT IS OPEN, one level up: the Finish of the bar of the path - the sketch open, the part or assembly stepped into - the tool in hand put down first.
   - `pub fn undo_steps(&self) -> Result<usize, DriverError>` - THE STEPS THE HISTORY CAN UNDO now.
   - `pub fn redo_steps(&self) -> Result<usize, DriverError>` - THE STEPS THE HISTORY CAN REDO now.
   - `pub fn row_words(&self, item: AnyId) -> Result<String, DriverError>` - The words of the row of a record in the tree: its name as the tree shows it (a node by what it does, "Fillet R2 (1 edges)").

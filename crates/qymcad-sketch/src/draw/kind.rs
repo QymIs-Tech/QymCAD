@@ -17,7 +17,7 @@ use qymcad_tool::{
 };
 
 use super::frame::{head, named, open_sketch, tool_id};
-use crate::common::curves;
+use crate::common::{curves, start_in_sketch};
 use crate::names::SketchTool;
 use qymcad_tool::kit::KitFault;
 
@@ -72,8 +72,7 @@ impl Tool for ConstructionTool {
     }
 
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        open_sketch(read)?;
-        Ok(usual::start_from_selection(&self.spec, start))
+        start_in_sketch(&self.spec, start, read)
     }
 
     fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {

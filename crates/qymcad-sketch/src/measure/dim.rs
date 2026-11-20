@@ -38,8 +38,8 @@ use super::value::{
 };
 use crate::commands::head;
 use crate::common::{
-    BUDGET, Counted, EmptySheet, fixture, named, open_sketch, pick_not_taken, place_in, pointer_on_sheet, sheet_wants,
-    sketch_or_value, tool_id,
+    BUDGET, Counted, EmptySheet, fixture, named, pick_not_taken, place_in, pointer_on_sheet, sheet_wants,
+    sketch_or_value, start_in_sketch, tool_id,
 };
 use crate::names::{DIM_MODE, DimChoice, SketchTool};
 use qymcad_tool::FrameHooks;

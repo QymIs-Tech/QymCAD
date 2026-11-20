@@ -103,7 +103,7 @@ pub(crate) fn shade(row: LookRow, light: f64, frame: &ShadeFrame<'_>) -> Ink {
     let base = match row.pass {
         Pass::Solid => own,
         Pass::Ghost => {
-            let alpha = ghost_alpha(frame.ghost);
+            let alpha = frame.ghost.share();
             own.towards(frame.palette.colour(Role::GhostTarget), 1.0 - GHOST_OWN).times(alpha)
         }
     };
@@ -111,12 +111,6 @@ pub(crate) fn shade(row: LookRow, light: f64, frame: &ShadeFrame<'_>) -> Ink {
         Paint::Plain => base,
         Paint::Hot => base.towards(frame.palette.colour(Role::Emphasis), HOT_LIFT),
     }
-}
-
-/// The coverage of a ghost, 0..1.
-pub(crate) fn ghost_alpha(ghost: GhostAlpha) -> f32 {
-    let held = u16::try_from(ghost.0.min(255)).unwrap_or(u16::MAX);
-    f32::from(held) / 255.0
 }
 
 /// THE COLOUR OF AN OVERLAY ROLE: the one place a meaning of the display list becomes a colour of the palette.

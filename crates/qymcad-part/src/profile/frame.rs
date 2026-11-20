@@ -75,6 +75,17 @@ pub(super) struct Framed<H: Hooks> {
     pub(super) hooks: H,
 }
 
+impl<H: Hooks> Framed<H> {
+    /// The tool about its own hooks, with the spec `spec` builds from them.
+    ///
+    /// # Errors
+    ///
+    /// The fault of the spec.
+    pub(super) fn keyed(hooks: H, spec: fn(&H) -> Result<ToolSpec, PartFault>) -> Result<Framed<H>, PartFault> {
+        Ok(Framed { spec: spec(&hooks)?, hooks })
+    }
+}
+
 impl<H: Hooks> Tool for Framed<H> {
     fn spec(&self) -> &ToolSpec {
         &self.spec

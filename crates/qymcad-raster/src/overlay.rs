@@ -602,10 +602,7 @@ impl Letters {
     /// The refusals of the size ([`PixelSize::checked`]) and [`PictureRefused::Mismatch`] when the coverage is not one
     /// per pixel.
     pub fn new(size: PixelSize, coverage: Vec<u8>) -> Result<Letters, PictureRefused> {
-        let counted = size.checked()?;
-        if coverage.len() != counted.all() {
-            return Err(PictureRefused::Mismatch { size, given: coverage.len() });
-        }
+        size.holds(coverage.len())?;
         Ok(Letters { size, coverage })
     }
 

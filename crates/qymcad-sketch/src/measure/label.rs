@@ -34,7 +34,7 @@ use qymcad_tool::{
 use super::Built;
 use super::shared::builtin;
 use crate::common::{
-    BUDGET, Counted, EmptySheet, bench_id, fixture, missed_at, named, open_sketch, pointer_on_sheet, sheet_wants,
+    BUDGET, Counted, EmptySheet, bench_id, fixture, missed_at, named, pointer_on_sheet, sheet_wants, start_in_sketch,
 };
 use crate::dimension_marks::DIMENSIONS;
 use qymcad_tool::kit::KitFault;
@@ -151,8 +151,7 @@ impl Tool for LabelDrag {
     }
 
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        open_sketch(read)?;
-        Ok(usual::start_from_selection(&self.spec, start))
+        start_in_sketch(&self.spec, start, read)
     }
 
     /// The press that begins the drag takes the dimension and holds the point grabbed; the release moves the hold to

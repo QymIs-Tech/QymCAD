@@ -189,6 +189,7 @@ THE ONE DOOR A CHECK DRIVES THE PROGRAM THROUGH: the program started on a home t
   - `pub fn window_would_not_open(start: HarnessStart)` - A START WHOSE WINDOW WOULD NOT OPEN on the graphics it planned, as the toolkit fails on a driver that cannot draw: the graphics planned and journalled, then the run ended as a failed start ends, with its report.
 - `fn drawing_of(graphics: MachineGraphics, started: &qymcad_diag::Started, store: &SettingsStore) -> Drawing` - What draws a run on a machine with `graphics`, planned after the journal of the run before `started`.
 - `fn toolkit_rect(rect: &egui::accesskit::Rect) -> egui::Rect` - A rectangle of the accessibility tree as the toolkit's: the tree keeps the toolkit's f32 points as f64.
+- `fn picture_of(frontend: &Frontend, cache: &mut SceneCache, renderer: &mut dyn qymcad_raster::Renderer, size: PixelSize) -> Result<Picture, PictureRefused>` - A picture of the 3D view of the program `frontend` runs, `size` pixels, drawn by `renderer`; refused as empty when no program runs.
 
 ## `qymcad::help_tables`
 

@@ -29,12 +29,6 @@ pub(super) struct Keys {
     plane: SlotKey,
 }
 
-/// The tool.
-fn tool() -> Result<Framed<Keys>, PartFault> {
-    let keys = Keys { sketch: SlotKey::new("sketch")?, plane: SlotKey::new("plane")? };
-    Ok(Framed { spec: spec(&keys)?, hooks: keys })
-}
-
 /// The spec: the sketch - its row in the tree, or selected before - then the plane, as the new sketch takes it;
 /// the sketch moves as soon as both are filled.
 fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
@@ -166,5 +160,6 @@ fn contract() -> Result<ToolContract, PartFault> {
 
 /// The tool and its contract.
 pub(super) fn made() -> Result<super::Made, PartFault> {
-    Ok(super::Made { tool: std::sync::Arc::new(tool()?), contract: contract()? })
+    let keys = Keys { sketch: SlotKey::new("sketch")?, plane: SlotKey::new("plane")? };
+    super::Made::framed(Framed::keyed(keys, spec)?, |_| contract())
 }

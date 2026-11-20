@@ -496,8 +496,10 @@ impl History {
         Ok(RunResult { committed, applied: done.applied })
     }
 
-    /// Takes back the last step the scope reaches. With a gesture open, drops the gesture instead.
-    pub fn undo(&mut self) -> UndoOutcome {
+    /// Pops the last step the scope reaches, the head going to the revision before it, and hands it to `then` for what
+    /// becomes of it. With a gesture open, drops the gesture instead; at the bottom of the scope, says why nothing came
+    /// off.
+    fn pop_reached(&mut self, then: impl FnOnce(&mut History, Step) -> UndoOutcome) -> UndoOutcome {
         if let Some(gesture) = self.gesture.take() {
             return UndoOutcome::GestureDropped { name: gesture.name };
         }
@@ -511,9 +513,16 @@ impl History {
             return UndoOutcome::Nothing;
         };
         self.head = step.before.renumbered(self.fresh_rev());
-        let name = step.name.clone();
-        self.redo.push(step);
-        UndoOutcome::Undone { name }
+        then(self, step)
+    }
+
+    /// Takes back the last step the scope reaches. With a gesture open, drops the gesture instead.
+    pub fn undo(&mut self) -> UndoOutcome {
+        self.pop_reached(|history, step| {
+            let name = step.name.clone();
+            history.redo.push(step);
+            UndoOutcome::Undone { name }
+        })
     }
 
     /// Brings back the last step taken back. With a gesture open, drops the gesture instead.
@@ -537,21 +546,10 @@ impl History {
     /// bringing one back would bring the forgotten change with it. With a gesture open, drops the gesture instead, as
     /// undo does.
     pub fn take_back(&mut self) -> UndoOutcome {
-        if let Some(gesture) = self.gesture.take() {
-            return UndoOutcome::GestureDropped { name: gesture.name };
-        }
-        if !self.undo.back().is_some_and(|s| self.reaches(s)) {
-            return match self.scope {
-                Scope::Document => UndoOutcome::Nothing,
-                Scope::Sketch(_) => UndoOutcome::AtSketchFloor,
-            };
-        }
-        let Some(step) = self.undo.pop_back() else {
-            return UndoOutcome::Nothing;
-        };
-        self.head = step.before.renumbered(self.fresh_rev());
-        self.redo.clear();
-        UndoOutcome::Undone { name: step.name }
+        self.pop_reached(|history, step| {
+            history.redo.clear();
+            UndoOutcome::Undone { name: step.name }
+        })
     }
 
     /// The last step undo reaches in the scope, if any: what it changed from and to, read before it is taken back.

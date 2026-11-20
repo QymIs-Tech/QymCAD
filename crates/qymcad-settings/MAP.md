@@ -332,6 +332,8 @@ The sections of how the program looks and moves: appearance, the viewport, graph
 - `pub struct GhostAlpha` - The opacity of ghosts (a part outside the context, a preview), 0 to 255.
 - `impl Default for GhostAlpha`
   - `fn default() -> GhostAlpha` - 115 of 255.
+- `impl GhostAlpha`
+  - `pub fn share(self) -> f32` - The coverage of a ghost, 0..1: the opacity as a share of 255, held to it.
 - `pub struct FieldOfView` - The full vertical angle of the perspective view, in degrees.
 - `impl Default for FieldOfView`
   - `fn default() -> FieldOfView` - 35.5 deg: `2 * atan(0.32)`, the half-angle tangent the view had before it was a setting.

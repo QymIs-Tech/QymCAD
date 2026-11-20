@@ -167,7 +167,7 @@ fn a_component_stepped_into_is_drawn_as_it_is_not_lit() {
                 faults.push(format!("stepped into {part:?}, its body changes colour"));
             }
         }
-        driver.leave_context().expect("back to the assembly");
+        driver.finish_open().expect("back to the assembly");
         driver.settle().expect("the program settles");
     }
     driver.quit();

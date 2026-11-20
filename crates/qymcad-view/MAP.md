@@ -293,6 +293,7 @@ The view of a document window and its one door for changes. The one job owned he
 - `impl ZoomLimits`
   - `pub(crate) fn of(framed: f64) -> ZoomLimits` - Two hundred times either way from where the view was framed, and never tighter than 0.05 - 400 px/mm.
   - `fn holding(self, scale: f64) -> ZoomLimits` - The limits widened to hold `scale`: sliding the centre in perspective changes the scale, and a limit it now stands past would make the next notch jump.
+  - `pub(crate) fn zoomed(self, before: Scale, factor: f64) -> Option<Scale>` - The scale `factor` makes of `before`, held inside these limits; `None` when that leaves it where it was, within [`tol::VALUE`] of it (a scale that compares with nothing is a change).
 - `pub struct ZoomPlaces` - Where the pointer and the edited part are, for the choice of what a zoom holds.
 - `pub fn zoom_anchor(settings: &ViewportSettings, viewport: ScreenRect, places: ZoomPlaces) -> ScreenPoint` - THE rule of where a zoom holds still, for the 3D view and the sheet alike: the middle of the part being edited while a command is open (its fields stand at the geometry, and zooming from the cursor would carry them away from the typing hand), else the cursor or the middle of the viewport as the settings say.
 - `pub fn projection_of(settings: &ViewportSettings) -> Projection` - The projection a camera takes from the settings.

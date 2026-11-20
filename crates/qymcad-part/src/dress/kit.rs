@@ -18,9 +18,9 @@ use qymcad_pick::{Hit, WantKind};
 use qymcad_select::SubRef;
 use qymcad_tool::{
     After, Aim, Back, BoxKeyboard, BoxPlace, ChoiceKey, Derived, Draft, DraftRefusal, FieldAnchor, FieldDefault,
-    FieldKey, FieldSpec, FieldValue, Follow, HitAnswer, IconId, Lit, Made, ModeKey, NameReach, Naming, Need, OpField,
-    OpKind, Outcome, Pick, PressAnswer, PressKey, PressSpec, PreviewKind, ProductKind, ReopenTarget, Reopens, Shown,
-    SlotKey, SlotSpec, SlotValue, SwitchKey, SwitchSpec, Takes, Tool, ToolContract, ToolId, ToolRead, ToolSpec,
+    FieldKey, FieldSpec, FieldValue, Follow, HitAnswer, IconId, Lit, Made, Memo, ModeKey, NameReach, Naming, Need,
+    OpField, OpKind, Outcome, Pick, PressAnswer, PressKey, PressSpec, PreviewKind, ProductKind, ReopenTarget, Reopens,
+    Shown, SlotKey, SlotSpec, SlotValue, SwitchKey, SwitchSpec, Takes, Tool, ToolContract, ToolId, ToolRead, ToolSpec,
     ToolStart, ToolState, Upstream, UpstreamChange, Wanted, Within, usual,
 };
 
@@ -748,4 +748,25 @@ pub(super) fn pick_body(pick: &Pick) -> Option<BodyRef> {
         | Hit::Row { .. }
         | Hit::Place { .. } => None,
     }
+}
+
+/// A button of a dressing tool that arms its memo with one byte and a second press clears.
+#[derive(Clone, Copy)]
+pub(super) struct Toggle<'b> {
+    /// The button.
+    pub(super) button: &'b PressKey,
+    /// The byte the memo is armed with.
+    pub(super) armed: u8,
+}
+
+/// The answer to `press`: the memo of the tool armed by the button of `toggle`, or cleared when it already holds it;
+/// any other key passes.
+pub(super) fn toggled_on_press(state: &ToolState, press: &PressKey, toggle: Toggle<'_>) -> PressAnswer {
+    if press != toggle.button {
+        return PressAnswer::Pass;
+    }
+    let mut next = state.clone();
+    let armed = toggle.armed;
+    next.memo = if state.memo.bytes() == [armed] { Memo::empty() } else { Memo::of(vec![armed]) };
+    PressAnswer::Replace(Box::new(next))
 }

@@ -397,6 +397,15 @@ impl Default for GhostAlpha {
     }
 }
 
+impl GhostAlpha {
+    /// The coverage of a ghost, 0..1: the opacity as a share of 255, held to it.
+    #[must_use]
+    pub fn share(self) -> f32 {
+        let held = u16::try_from(self.0.min(255)).unwrap_or(u16::MAX);
+        f32::from(held) / 255.0
+    }
+}
+
 /// The full vertical angle of the perspective view, in degrees. The range is in the row table.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]

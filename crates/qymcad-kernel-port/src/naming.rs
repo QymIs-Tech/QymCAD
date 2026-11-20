@@ -555,15 +555,11 @@ impl Fnv {
     }
 
     fn u64(&mut self, v: u64) {
-        for b in v.to_le_bytes() {
-            self.byte(b);
-        }
+        self.state.bytes(&v.to_le_bytes());
     }
 
     fn u16(&mut self, v: u16) {
-        for b in v.to_le_bytes() {
-            self.byte(b);
-        }
+        self.state.bytes(&v.to_le_bytes());
     }
 
     fn id(&mut self, id: NameId) {

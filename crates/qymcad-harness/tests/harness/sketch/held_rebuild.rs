@@ -33,7 +33,7 @@ fn a_change_in_a_sketch_open_rebuilds_the_model_when_the_sketch_is_closed() {
     driver.settle().expect("settled");
     driver.put_down().expect("put down");
     let open = width(&driver);
-    driver.finish_sketch().expect("the sketch closed");
+    driver.finish_open().expect("the sketch closed");
     driver.settle().expect("settled");
     let closed = width(&driver);
     driver.quit();

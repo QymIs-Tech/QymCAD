@@ -82,7 +82,7 @@ pub(super) fn last_move(driver: &mut Driver, chain: &mut Chain, step: &EditStep)
             let standing = standing_rectangle(driver).unwrap_or(DRAWN);
             let deep = height_dimension(driver, standing, *depth).map(|()| StepKind::Edit);
             chain.step(driver, "a block: its depth typed", deep);
-            let finished = driver.finish_sketch().map(|()| StepKind::Edit);
+            let finished = driver.finish_open().map(|()| StepKind::Edit);
             chain.step(driver, "a block: the sketch finished", finished);
             extrude(driver, *height)?;
             Ok(StepKind::Edit)
@@ -221,7 +221,7 @@ fn reopened_field(driver: &mut Driver) -> Result<Option<FieldKey>, DriverError> 
         driver.put_down()?;
         // The last node a sketch: its double click opened it, and it is finished again as it was.
         if driver.harness().bench().is_some_and(|bench| bench.to_string() == SKETCH) {
-            driver.finish_sketch()?;
+            driver.finish_open()?;
         }
     }
     Ok(field)
@@ -251,7 +251,7 @@ fn sketched(
     }
     let sized = dimension(driver, marks.on, size).map(|()| StepKind::Edit);
     chain.step(driver, "a sketch: a dimension typed", sized);
-    driver.finish_sketch()?;
+    driver.finish_open()?;
     Ok(StepKind::Edit)
 }
 

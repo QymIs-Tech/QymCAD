@@ -164,7 +164,7 @@ fn the_menu_bar_names_the_file_of_the_document() {
 fn a_clone_part_is_marked_in_the_tree() {
     let mut driver = start("clone-mark");
     Fixture::BlockAndCopyInAssembly.build(&mut driver).expect("a block and its copy");
-    driver.leave_context().expect("out of the copy");
+    driver.finish_open().expect("out of the copy");
     let mark = driver.say(key!("tree-clone-mark"));
     let marked = tree_shows(&driver, &mark);
     driver.quit();
@@ -497,7 +497,7 @@ fn paste_here_on_a_subassembly_row_pastes_into_it() {
         .unwrap_or_default();
     driver.run_named("assembly", qymcad_tool::code!("new-subassembly")).expect("a new sub-assembly");
     if driver.harness().read(|read| read.context().active()).flatten().is_some() {
-        driver.leave_context().expect("back at the root");
+        driver.finish_open().expect("back at the root");
     }
     let sub = driver
         .harness()

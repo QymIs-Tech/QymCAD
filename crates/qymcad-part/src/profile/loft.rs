@@ -62,12 +62,6 @@ impl Keys {
     }
 }
 
-/// The loft tool.
-pub(super) fn tool() -> Result<Framed<Keys>, PartFault> {
-    let keys = Keys::new()?;
-    Ok(Framed { spec: spec(&keys)?, hooks: keys })
-}
-
 /// The spec: the sections in order - rows of sketches in the tree (a sketch of one closed contour gives it, of several
 /// asks which) or contours picked in the view - with a reset; what it makes and how its walls run. The sketches
 /// selected before the tool are its first sections, in the order selected. No value: the shape is the sections'.
@@ -431,7 +425,5 @@ pub(super) fn contract(keys: &Keys) -> Result<ToolContract, PartFault> {
 
 /// The loft and its contract.
 pub(super) fn made() -> Result<super::Made, PartFault> {
-    let made = tool()?;
-    let contract = contract(&made.hooks)?;
-    Ok(super::Made { tool: std::sync::Arc::new(made), contract })
+    super::Made::framed(Framed::keyed(Keys::new()?, spec)?, |made| contract(&made.hooks))
 }

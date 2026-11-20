@@ -12,10 +12,10 @@ use qymcad_doc::{
     ThreadPitch, TopoRef, VertexSlot,
 };
 use qymcad_kernel_port::{
-    ChamferAsk, ChamferSize, DraftAsk, EdgeChoice, FaceSet, FilletAsk, FilletRadius, Hand, HelicalAsk, HelixKind,
-    HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, KernelRefusal, NameId, OpKind, PickedBy, PickedEdge,
-    PlateJoin, PushAsk, RadiusAt, Recess, ReferenceFace, RefusalReason, RoleSources, ShellAsk, ShellSide, SiteName,
-    ThickenAsk, Work,
+    ChamferAsk, ChamferSize, DraftAsk, EdgeChoice, FilletAsk, FilletRadius, Hand, HelicalAsk, HelixKind, HelixPitch,
+    HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, KernelRefusal, NameId, OpKind, PickedBy, PickedEdge, PlateJoin,
+    PushAsk, RadiusAt, Recess, ReferenceFace, RefusalReason, RoleSources, ShellAsk, ShellSide, SiteName, ThickenAsk,
+    Work,
 };
 use qymcad_math::{Angle, AxisLine, Box2, Frame3, Length, Plane, tol};
 use qymcad_mesh::EdgeShape;
@@ -23,6 +23,7 @@ use qymcad_mesh::cylinders::{self, Around};
 use qymcad_phrase::key;
 
 use super::Asked;
+use super::surface::{FacesOf, on_face_set};
 use crate::ctx::{Ctx, carried, kernel_refusal, ref_refusal, what};
 use crate::resolve::Resolved;
 use crate::{BodyKey, Found, FoundBy, RebuildRefusal};
@@ -430,10 +431,8 @@ pub(super) fn push_face(ctx: &Ctx<'_>, node: Id<Node>, f: &PushFaceFeature) -> R
 
 /// Faces removed, their neighbours extended to close the body.
 pub(super) fn remove_face(ctx: &Ctx<'_>, f: &RemoveFaceFeature) -> Result<Asked, Refusal> {
-    let body = BodyKey::from(f.source);
-    let faces = ctx.resolve(&f.faces, body, what(key!("rebuild-what-removed-faces")))?;
-    let work = Work::RemoveFaces(FaceSet { faces: faces.names.clone() });
-    Ok(Asked::on(Some(ctx.held(body)?), work).found(carried(&faces)))
+    let of = FacesOf { source: f.source, faces: &f.faces, what: key!("rebuild-what-removed-faces") };
+    on_face_set(ctx, of, Work::RemoveFaces)
 }
 
 /// A face made a plate, alone or welded into a body, growing to the side the sign of its thickness names: out of

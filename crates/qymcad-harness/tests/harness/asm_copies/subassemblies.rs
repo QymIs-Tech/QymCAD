@@ -8,7 +8,7 @@ fn block_in_subassembly(driver: &mut Driver) -> qymcad_doc::Id<qymcad_doc::Compo
     let setup =
         qymcad_harness::Setup { place: qymcad_harness::Place::Subassembly, parameter: qymcad_harness::Parameter::None };
     Fixture::Block.build_in(driver, setup).expect("the block in a sub-assembly");
-    while driver.leave_context().is_ok() {}
+    while driver.finish_open().is_ok() {}
     driver.settle().expect("settled");
     driver
         .harness()
@@ -123,7 +123,7 @@ fn the_mirror_of_a_subassembly_carries_its_joints() {
     let setup =
         qymcad_harness::Setup { place: qymcad_harness::Place::Subassembly, parameter: qymcad_harness::Parameter::None };
     Fixture::TwoHingesInAssembly.build_in(&mut driver, setup).expect("two hinges in a sub-assembly");
-    while driver.leave_context().is_ok() {}
+    while driver.finish_open().is_ok() {}
     driver.settle().expect("settled");
     let sub = driver
         .harness()
@@ -181,7 +181,7 @@ fn the_mirror_plane_of_a_subassembly_changed_moves_all_its_parts() {
     let setup =
         qymcad_harness::Setup { place: qymcad_harness::Place::Subassembly, parameter: qymcad_harness::Parameter::None };
     Fixture::TwoBlocksInAssembly.build_in(&mut driver, setup).expect("two blocks in a sub-assembly");
-    while driver.leave_context().is_ok() {}
+    while driver.finish_open().is_ok() {}
     driver.settle().expect("settled");
     let sub = driver
         .harness()
@@ -228,7 +228,7 @@ fn the_mirror_plane_of_a_subassembly_changed_moves_all_its_parts() {
     driver.settle().expect("settled");
     driver.enter().expect("Enter");
     driver.settle().expect("settled");
-    while driver.leave_context().is_ok() {}
+    while driver.finish_open().is_ok() {}
     driver.settle().expect("settled");
     let mut spans = Vec::new();
     for part in &image {
@@ -271,7 +271,7 @@ fn the_mirror_plane_of_a_part_changed_by_its_row_moves_the_image() {
     driver.settle().expect("settled");
     driver.enter().expect("Enter");
     driver.settle().expect("settled");
-    while driver.leave_context().is_ok() {}
+    while driver.finish_open().is_ok() {}
     driver.settle().expect("settled");
     let span = part_box(&mut driver, image);
     driver.quit();
@@ -295,7 +295,7 @@ fn the_mirror_of_a_subassembly_carries_its_mates() {
     driver.click_aim(&Aim::Face(crate::assembly::SECOND_TOP)).expect("the second block");
     driver.enter().expect("Enter");
     driver.settle().expect("settled");
-    while driver.leave_context().is_ok() {}
+    while driver.finish_open().is_ok() {}
     driver.settle().expect("settled");
     let sub = driver
         .harness()
@@ -352,7 +352,7 @@ fn the_mirror_of_a_subassembly_carries_its_pattern_of_components() {
     driver.settle().expect("settled");
     driver.use_tool(&linear(&driver)).expect("the pattern in the sub-assembly");
     driver.settle().expect("settled");
-    while driver.leave_context().is_ok() {}
+    while driver.finish_open().is_ok() {}
     driver.settle().expect("settled");
     driver.select_row(qymcad_doc::AnyId::Component(sub)).expect("the sub-assembly selected");
     let tool = driver.tool("assembly", code!("mirror-part")).expect("the mirror");
@@ -404,7 +404,7 @@ fn the_mirror_of_a_subassembly_reflects_the_offset_and_turn_of_its_connectors() 
     driver.enter().expect("Enter");
     driver.settle().expect("settled");
     driver.put_down().expect("put down");
-    while driver.leave_context().is_ok() {}
+    while driver.finish_open().is_ok() {}
     driver.settle().expect("settled");
     driver.select_row(qymcad_doc::AnyId::Component(sub)).expect("the sub-assembly selected");
     let mirror = driver.tool("assembly", code!("mirror-part")).expect("the mirror");

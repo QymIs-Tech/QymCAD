@@ -398,16 +398,7 @@ impl Harness {
     /// # Errors
     /// The raster's refusal.
     pub fn picture(&mut self, size: PixelSize) -> Result<Picture, PictureRefused> {
-        let Some(program) = self.frontend.program() else {
-            return Err(PictureRefused::Empty { size });
-        };
-        crate::scene::picture(
-            &program.world,
-            &crate::scene::held_ask(program),
-            &mut self.cache,
-            &mut self.renderer,
-            size,
-        )
+        picture_of(&self.frontend, &mut self.cache, &mut self.renderer, size)
     }
 
     /// A PICTURE OF THE 3D VIEW drawn by `renderer` the check brings (a graphics card's) from the scene the window
@@ -420,10 +411,7 @@ impl Harness {
         renderer: &mut dyn qymcad_raster::Renderer,
         size: PixelSize,
     ) -> Result<Picture, PictureRefused> {
-        let Some(program) = self.frontend.program() else {
-            return Err(PictureRefused::Empty { size });
-        };
-        crate::scene::picture(&program.world, &crate::scene::held_ask(program), &mut self.cache, renderer, size)
+        picture_of(&self.frontend, &mut self.cache, renderer, size)
     }
 
     /// A PICTURE OF THE WHOLE WINDOW as the last frame laid it out - bars, panels, boxes and the 3D view's picture -
@@ -760,4 +748,18 @@ fn drawing_of(graphics: MachineGraphics, started: &qymcad_diag::Started, store: 
 fn toolkit_rect(rect: &egui::accesskit::Rect) -> egui::Rect {
     let narrow = qymcad_math::single;
     egui::Rect::from_min_max(egui::pos2(narrow(rect.x0), narrow(rect.y0)), egui::pos2(narrow(rect.x1), narrow(rect.y1)))
+}
+
+/// A picture of the 3D view of the program `frontend` runs, `size` pixels, drawn by `renderer`; refused as empty when
+/// no program runs.
+fn picture_of(
+    frontend: &Frontend,
+    cache: &mut SceneCache,
+    renderer: &mut dyn qymcad_raster::Renderer,
+    size: PixelSize,
+) -> Result<Picture, PictureRefused> {
+    let Some(program) = frontend.program() else {
+        return Err(PictureRefused::Empty { size });
+    };
+    crate::scene::picture(&program.world, &crate::scene::held_ask(program), cache, renderer, size)
 }

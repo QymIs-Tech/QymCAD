@@ -62,7 +62,7 @@ impl RowKind {
 fn stand_for(driver: &mut Driver, kind: RowKind) {
     let inside = driver.harness().read(|read| read.context().active()).expect("the program runs");
     match (kind, inside) {
-        (RowKind::Part, Some(_)) => driver.leave_context().expect("the part is left"),
+        (RowKind::Part, Some(_)) => driver.finish_open().expect("the part is left"),
         (RowKind::Sketch | RowKind::Feature, None) => {
             let part = parts(driver)[0];
             driver.open_row(AnyId::Component(part)).expect("the part is stepped into");
@@ -461,7 +461,7 @@ fn the_search_is_let_go_when_the_component_worked_in_changes_and_finds_a_row_of_
             faults.push(format!("the search for {words:?} in the part hides its row"));
         }
     }
-    driver.leave_context().expect("back in the assembly");
+    driver.finish_open().expect("back in the assembly");
     let still_hidden: Vec<_> = all.iter().filter(|id| !shown(&driver, AnyId::Component(**id))).collect();
     driver.quit();
     if !still_hidden.is_empty() {

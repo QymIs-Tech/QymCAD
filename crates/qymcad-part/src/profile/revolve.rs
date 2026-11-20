@@ -69,12 +69,6 @@ impl Keys {
     }
 }
 
-/// The revolution tool.
-pub(super) fn tool() -> Result<Framed<Keys>, PartFault> {
-    let keys = Keys::new()?;
-    Ok(Framed { spec: spec(&keys)?, hooks: keys })
-}
-
 /// The spec: the sketch and its regions (the region picker one press away), then the axis - one of the two axes of the
 /// sketch's own plane chosen in the group "Axis" when none is picked; an axis of the sheet, a line of the sketch, a
 /// datum axis, an edge or a round face of a body of the part, or two of its vertices one after the other; how it meets
@@ -518,7 +512,5 @@ pub(super) fn contract(keys: &Keys) -> Result<ToolContract, PartFault> {
 
 /// The revolution and its contract.
 pub(super) fn made() -> Result<super::Made, PartFault> {
-    let made = tool()?;
-    let contract = contract(&made.hooks)?;
-    Ok(super::Made { tool: std::sync::Arc::new(made), contract })
+    super::Made::framed(Framed::keyed(Keys::new()?, spec)?, |made| contract(&made.hooks))
 }

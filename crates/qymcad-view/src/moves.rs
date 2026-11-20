@@ -41,13 +41,9 @@ impl Camera {
     /// The scale changed by `factor` within `limits`, the point of the plane of the centre under `anchor` held where it
     /// is on screen. A point of that plane projects at the same spot in both projections, so holding it is one step.
     pub(crate) fn zoom_at(&mut self, anchor: ScreenPoint, factor: f64, limits: ZoomLimits) -> Applied {
-        let before = self.scale.px_per_mm;
-        let after = (before * factor).clamp(limits.least, limits.most);
-        if (after - before).abs() <= tol::VALUE * before {
-            return Applied::Unchanged;
-        }
+        let Some(after) = limits.zoomed(self.scale, factor) else { return Applied::Unchanged };
         let held = self.on_ray_at_depth(anchor, Depth::CENTRE);
-        self.scale = Scale::px_per_mm(after);
+        self.scale = after;
         let now = self.on_ray_at_depth(anchor, Depth::CENTRE);
         self.target += held - now;
         Applied::Changed

@@ -169,7 +169,7 @@ struct FieldOf {
 }
 
 /// A primitive tool.
-pub(super) fn tool(shape: Shape) -> Result<Framed<Hooked>, PartFault> {
+fn tool(shape: Shape) -> Result<Framed<Hooked>, PartFault> {
     let at = SlotKey::new("at")?;
     let shift = Xyz::new("shift")?;
     let sizes = shape.sizes();
@@ -532,7 +532,5 @@ fn contract(made: &Framed<Hooked>) -> Result<ToolContract, PartFault> {
 
 /// A primitive tool and its contract.
 pub(super) fn made(shape: Shape) -> Result<super::Made, PartFault> {
-    let made = tool(shape)?;
-    let contract = contract(&made)?;
-    Ok(super::Made { tool: std::sync::Arc::new(made), contract })
+    super::Made::framed(tool(shape)?, contract)
 }

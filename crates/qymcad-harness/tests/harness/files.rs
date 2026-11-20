@@ -220,7 +220,7 @@ fn a_file_opens_in_the_part_it_was_saved_in() {
     assert_eq!(inside(&driver), None, "a new assembly stands at its root");
     driver.open(&saved).expect("opened");
     assert_eq!(inside(&driver), Some(part), "the file saved in its part opened elsewhere");
-    driver.leave_context().expect("out to the assembly");
+    driver.finish_open().expect("out to the assembly");
     driver.save_as(&saved).expect("saved at the root");
     driver.new_document(NewDoc::Part).expect("a new part");
     driver.open(&saved).expect("opened again");
@@ -385,7 +385,7 @@ fn a_drawing_brought_in_lands_on_the_face_clicked_and_opens_its_sketch() {
         let landed = drawn_from_files(&driver);
         let open = driver.view().ok().and_then(|seen| seen.sketch);
         let said = driver.harness().told().into_iter().rev().take(3).map(|told| told.words).collect::<Vec<_>>();
-        driver.leave_context().ok();
+        driver.finish_open().ok();
         driver.import(&released_drawing(extension)).expect("the second import");
         driver.escape().expect("Esc");
         driver.settle().expect("settled");

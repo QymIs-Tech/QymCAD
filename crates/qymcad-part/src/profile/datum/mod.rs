@@ -522,7 +522,5 @@ impl Hooked {
 
 /// A datum tool and its contract.
 pub(super) fn made(datum: Datum) -> Result<super::Made, PartFault> {
-    let made = tool(datum)?;
-    let contract = contract::contract(&made)?;
-    Ok(super::Made { tool: std::sync::Arc::new(made), contract })
+    super::Made::framed(tool(datum)?, contract::contract)
 }

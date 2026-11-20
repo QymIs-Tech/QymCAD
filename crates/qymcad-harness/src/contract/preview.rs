@@ -16,8 +16,7 @@ use super::points::{Done, unless};
 use crate::check::StepKind;
 use crate::error::DriverError;
 use crate::measure::{
-    Faced, Mismatch, areas_agree, measure_faced, measure_like, measures_agree, sheet_measures, solid_measures,
-    solids_together,
+    BodyKind, Faced, Mismatch, areas_agree, body_measures, measure_faced, measure_like, measures_agree, solids_together,
 };
 
 /// How far apart two values must stand to show two previews: past the tolerance the judge takes as one number.
@@ -107,8 +106,8 @@ impl Run<'_> {
             Some(Shown::Body(Faced { body: trial, areas })) => {
                 let together = solids_together(self.driver);
                 // a trial of a sheet (stitched, trimmed, offset) lands as a sheet
-                let mut built = solid_measures(self.driver);
-                built.extend(sheet_measures(self.driver));
+                let mut built = body_measures(self.driver, BodyKind::Solid);
+                built.extend(body_measures(self.driver, BodyKind::Sheet));
                 let agrees = |body: &BodyOutcome| {
                     let want = Outcome::Body(BodyOutcome { bounds: body.bounds, ..trial.clone() });
                     measures_agree(crate::Against { want: &want, got: &Outcome::Body(body.clone()) })

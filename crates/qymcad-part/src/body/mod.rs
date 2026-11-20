@@ -22,7 +22,7 @@ use qymcad_phrase::{Key, key};
 use qymcad_pick::WantKind;
 use qymcad_tool::{
     BodyOutcome, Budget, FixtureRef, OptionWords, Outcome, SlotKey, SlotSpec, Tool, ToolContract, ToolId, ToolRead,
-    ToolState, usual,
+    ToolSpec, ToolStart, ToolState, usual,
 };
 
 use crate::common::{
@@ -110,6 +110,17 @@ fn body_slot(key: SlotKey, ask: Key) -> SlotSpec {
 /// `msg-no-body` when the part worked in holds no node that makes a body.
 fn needs_body(read: &ToolRead<'_>) -> Result<(), Refusal> {
     crate::common::needs_body(read, key!("msg-no-body"))
+}
+
+/// THE START OF A BODY TOOL that takes what was selected and asks nothing more: refused in a part with no body
+/// ([`needs_body`]), else in hand with the selection ([`qymcad_tool::usual::start_from_selection`]).
+///
+/// # Errors
+///
+/// `msg-no-body` when the part worked in holds no node that makes a body.
+fn start_with_body(spec: &ToolSpec, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
+    needs_body(read)?;
+    Ok(usual::start_from_selection(spec, start))
 }
 
 /// The fixtures the contracts of the group start from.

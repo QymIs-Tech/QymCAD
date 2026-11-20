@@ -21,7 +21,7 @@ use qymcad_tool::{
 };
 use qymcad_tool::{Condition, DraftRefusal, FactKey, FieldEntry, FieldOrigin, FieldSpec, InputRef};
 
-use super::{BUDGET, Built, Fixture, GIZMO_STEP, block, body_of, body_slot, command_spec, head, id, needs_body};
+use super::{BUDGET, Built, Fixture, GIZMO_STEP, block, body_of, body_slot, command_spec, head, id, start_with_body};
 use crate::common::{PartFault, WIDER, follows_unchanged, refused, sketch_on};
 
 /// The field of the node a number of the gizmo gives.
@@ -223,8 +223,7 @@ impl Tool for GizmoTool {
     }
 
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        needs_body(read)?;
-        let state = usual::start_from_selection(&self.spec, start);
+        let state = start_with_body(&self.spec, start, read)?;
         match state.values(&self.body).first().and_then(body_of) {
             Some(body) => self.on_body(&state, body, read),
             None => Ok(state),

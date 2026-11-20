@@ -185,7 +185,7 @@ pub(super) fn named_parameter(driver: &mut Driver) -> Result<(), DriverError> {
     driver.use_tool(&using)?;
     driver.name_field(&FieldKey::of(code!("value")), PARAMETER)?;
     driver.enter()?;
-    driver.finish_sketch()
+    driver.finish_open()
 }
 
 /// A NEW PART with a sketch opened on `place` (a plane's row, a face).
@@ -295,7 +295,7 @@ pub(crate) fn extrude(driver: &mut Driver, length: f64) -> Result<(), DriverErro
 pub(crate) fn block(driver: &mut Driver, corners: Corners, height: f64) -> Result<(), DriverError> {
     sketch_on(driver, plane_xy())?;
     sized_rectangle(driver, corners)?;
-    driver.finish_sketch()?;
+    driver.finish_open()?;
     extrude(driver, height)
 }
 
@@ -304,7 +304,7 @@ pub(crate) fn cylinder(driver: &mut Driver, round: Round, height: f64) -> Result
     sketch_on(driver, plane_xy())?;
     let Round { centre, radius } = round;
     circle(driver, centre, radius)?;
-    driver.finish_sketch()?;
+    driver.finish_open()?;
     extrude(driver, height)
 }
 
@@ -328,7 +328,7 @@ pub(crate) fn part_in_assembly(
 ) -> Result<(), DriverError> {
     driver.run_named(ASSEMBLY, code!("new-part"))?;
     build(driver)?;
-    driver.leave_context()
+    driver.finish_open()
 }
 
 /// A BLOCK 40 x 30 x 10 as a new part of the assembly worked in, standing `along` mm along X.

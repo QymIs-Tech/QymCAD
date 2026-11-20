@@ -143,8 +143,8 @@ The command rows of the Sketch workbench, in the order of its bar: from drawing 
 - `pub(crate) fn head(tool: SketchTool) -> Result<ToolHead, KitFault>` - The head of a tool: the name, icon and article of the command row that takes it - for the arrow, the row of the action it stands for - so a button and the bar of the tool it takes cannot drift apart.
 - `pub(crate) fn rows(bench: &WorkbenchId) -> Result<Vec<CommandRow>, KitFault>` - Every command row of the workbench, in the order of its bar.
 - `fn row(bench: &WorkbenchId, decl: &RowDecl) -> Result<CommandRow, KitFault>` - One row of the table.
-- `fn preset(choice: ConstraintChoice) -> Result<Preset, KitFault>` - The preset of a constraint row: the constraint tool's mode group set to `choice`.
-- `fn measure_preset(choice: DimChoice) -> Result<Preset, KitFault>` - The preset of a row of the dimension tool: its mode group set to `choice`.
+- `struct ModeSet` - A mode group of a tool and the choice it is set to, by their codes.
+- `fn mode_preset(set: ModeSet) -> Result<Preset, KitFault>` - The preset of a row that takes a tool with a mode group set (`set`): a constraint row, a row of the dimension tool.
 
 ## `qymcad_sketch::common`
 
@@ -164,6 +164,7 @@ What the three tool groups of the workbench share. The one job owned here: a hel
 - `pub(crate) fn tool_put_down() -> qymcad_notice::Notice` - What a drawing or a dimension tool says when Esc or Close puts it down.
 - `pub(crate) fn hint_first(state: &ToolState, hint: Key, mut says: Vec<qymcad_notice::Notice>) -> Vec<qymcad_notice::Notice>` - The words on the plate with the hint of a tool first, the one its released bar held while it was taken anew (the hint of a tool stands on the plate); a tool reopened on a record says no hint of a take.
 - `pub(crate) fn open_sketch(read: &ToolRead<'_>) -> Result<Id<SketchRec>, Refusal>` - The sketch open for editing, or the refusal of a sketch tool taken outside one.
+- `pub(crate) fn start_in_sketch(spec: &ToolSpec, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - THE START OF A SKETCH TOOL that takes what was selected and asks nothing more: refused outside an open sketch ([`open_sketch`]), else in hand with the selection ([`qymcad_tool::usual::start_from_selection`]).
 - `pub(crate) enum EmptySheet` - Whether a slot takes a click on empty sheet as a place.
 - `pub(crate) fn sheet_wants(kinds: &[SketchKind], place: EmptySheet) -> Wants` - The wish of a slot over the sheet of the open sketch: these kinds of what is drawn, and a click on empty sheet as a place when `place` says so.
 - `pub(crate) fn edge_ref(sub: SubRef) -> EdgeRef` - The body edge `sub` names, as an operation takes it: the edge a projection lays, a dimension on an edge measures, a drawing takes in under a point put on it.

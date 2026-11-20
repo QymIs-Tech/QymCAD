@@ -490,6 +490,7 @@ The screen grant: what a plugin registers inside its start, checked as it comes.
 
 - `enum Taking` - Whether the call running may register, and keeps what it registers.
 - `type Registered` - A registration taken, or refused: boxed, a refusal is many times the size of nothing.
+- `enum BenchFor` - Where a registration made for a workbench goes on: with the workbench it names, or with the answer already given.
 - `impl PluginState`
   - `fn taking(&self) -> Taking`
   - `fn register_refused(&mut self, cause: wit_ui::RegisterCause, phrase: Phrase) -> Registered` - A refused registration: its cause for the plugin, its words for the plugin's row of the settings.
@@ -503,6 +504,7 @@ The screen grant: what a plugin registers inside its start, checked as it comes.
   - `fn bench_taken(&mut self, bench: &wit_uit::BenchDecl) -> Registered`
   - `fn command_taken(&mut self, row: &wit_uit::CommandRow) -> Registered`
   - `fn tool_taken(&mut self, spec: &wit_uit::ToolSpec) -> Registered`
+  - `fn bench_for(&mut self, code: &str) -> BenchFor` - The workbench `code` names for a panel or a card, or the answer already given: registering closed, a workbench unknown, a code unreadable.
   - `fn panel_taken(&mut self, panel: &wit_uit::PanelSpec) -> Registered`
   - `fn card_taken(&mut self, card: &wit_uit::CardSpec) -> Registered`
   - `fn contract_taken(&mut self, contract: &wit_uit::ToolContract) -> Registered`

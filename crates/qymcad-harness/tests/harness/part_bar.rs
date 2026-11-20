@@ -363,7 +363,7 @@ fn the_bar_of_a_hole_at_a_sketchs_points_names_the_sketch_and_counts_them() {
         driver.click_aim(&Aim::Sheet(at)).expect("a point put");
     }
     driver.put_down().expect("put down");
-    driver.finish_sketch().expect("the sketch finished");
+    driver.finish_open().expect("the sketch finished");
     let sketch = driver.last_node(Some(qymcad_doc::FeatureCode::Sketch)).expect("the sketch");
     let hole = driver.tool("part", code!("hole")).expect("the hole");
     driver.take(&hole).expect("the hole taken");

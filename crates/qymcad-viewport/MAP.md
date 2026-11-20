@@ -374,6 +374,8 @@ The overlays of the tool in hand. The one job owned here: what the tool's own st
 What is under the pointer. The one job owned here: the one question the click, the hover, the menu and the box ask
 
 - `pub struct SheetSnap` - How the cursor snaps on the sheet of the open sketch while a tool that takes a place of the sheet is in hand.
+- `impl SheetSnap<'_>`
+  - `fn ask(&self, at: PointerAt) -> SnapAsk` - What to ask of the sheet when the cursor is at `at`, with these choices.
 - `pub enum Picker` - THE PICKER of one frame: the view shown, with what the pick reads in it.
 - `impl Picker<'_>`
   - `pub fn hit(&self, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Option<Hit>` - What the pointer at `at` takes by `wants`: the thing the one picker finds, else the place under the pointer when the wish takes a place of this view's kind, else `None`.

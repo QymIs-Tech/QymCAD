@@ -2,14 +2,14 @@
 //! stitch, trim, and the splits of faces and bodies by a plane.
 
 use qymcad_doc::{
-    FaceCopyFeature, FeatureField, FeaturePlane, Id, Node, OffsetSurfaceFeature, PatchFeature, PatchMeeting, Refusal,
-    SplitBodyFeature, SplitFaceFeature, StitchFeature, SurfaceReplaceFeature, TrimFeature,
+    BodyRef, FaceCopyFeature, FeatureField, FeaturePlane, Id, Node, OffsetSurfaceFeature, PatchFeature, PatchMeeting,
+    Refusal, SplitBodyFeature, SplitFaceFeature, StitchFeature, SurfaceReplaceFeature, TopoRef, TrimFeature,
 };
 use qymcad_kernel_port::{
     Continuity, FaceSet, OffsetAsk, PatchAsk, ReplaceAsk, SplitAsk, SplitFacesAsk, StitchAsk, TrimAsk, Work,
 };
 use qymcad_math::Plane;
-use qymcad_phrase::key;
+use qymcad_phrase::{Key, key};
 
 use super::Asked;
 use crate::BodyKey;
@@ -53,9 +53,29 @@ fn offset_plane(ctx: &Ctx<'_>, node: Id<Node>, read: &PlaneRead) -> Result<Plane
 
 /// Faces copied out as a sheet.
 pub(super) fn face_copy(ctx: &Ctx<'_>, f: &FaceCopyFeature) -> Result<Asked, Refusal> {
-    let body = BodyKey::from(f.source);
-    let faces = ctx.resolve(&f.faces, body, what(key!("rebuild-what-copied-faces")))?;
-    let work = Work::CopyFaces(FaceSet { faces: faces.names.clone() });
+    on_face_set(
+        ctx,
+        FacesOf { source: f.source, faces: &f.faces, what: key!("rebuild-what-copied-faces") },
+        Work::CopyFaces,
+    )
+}
+
+/// Faces of a body a node works on, and the word for them in a refusal.
+#[derive(Clone, Copy)]
+pub(super) struct FacesOf<'f> {
+    /// The body the faces are of.
+    pub(super) source: BodyRef,
+    /// The faces, as the node names them.
+    pub(super) faces: &'f TopoRef,
+    /// What they are called when one is not found.
+    pub(super) what: Key,
+}
+
+/// The faces of `of` resolved on their body and handed, as one set, to the work `work` makes of them.
+pub(super) fn on_face_set(ctx: &Ctx<'_>, of: FacesOf<'_>, work: fn(FaceSet) -> Work) -> Result<Asked, Refusal> {
+    let body = BodyKey::from(of.source);
+    let faces = ctx.resolve(of.faces, body, what(of.what))?;
+    let work = work(FaceSet { faces: faces.names.clone() });
     Ok(Asked::on(Some(ctx.held(body)?), work).found(carried(&faces)))
 }
 

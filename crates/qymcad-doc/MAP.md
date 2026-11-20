@@ -695,6 +695,7 @@ The history: revisions of the document, the one commit pipeline, undo and redo, 
   - `pub fn gesture(&self) -> Option<&Gesture>` - The open gesture, if any.
   - `pub fn names(&self) -> HistoryNames` - The names of the steps undo and redo can reach, for the Edit menu.
   - `pub fn run<A>(&mut self, name: OpName, settle: &dyn Settle, body: &mut RunBody<'_, A>) -> Result<RunResult<A>, Refusal>` - Runs one change: the one way the document changes.
+  - `fn pop_reached(&mut self, then: impl FnOnce(&mut History, Step) -> UndoOutcome) -> UndoOutcome` - Pops the last step the scope reaches, the head going to the revision before it, and hands it to `then` for what becomes of it.
   - `pub fn undo(&mut self) -> UndoOutcome` - Takes back the last step the scope reaches.
   - `pub fn redo(&mut self) -> UndoOutcome` - Brings back the last step taken back.
   - `pub fn take_back(&mut self) -> UndoOutcome` - TAKES BACK AND FORGETS the last step the scope reaches: the head is the revision before it and no redo brings it back.

@@ -37,6 +37,7 @@ use qymcad_tool::{
 };
 
 pub(super) use crate::commands::head;
+use crate::common::start_in_sketch;
 pub(super) use crate::common::{choice, hinted, named, open_sketch, sketch_or_value, tool_id, when_existing};
 
 use super::sizes::{PutHow, left_box, with_put};
@@ -554,8 +555,7 @@ impl<R: ShapeRule> Tool for Drawer<R> {
     /// A drawing tool takes construction as the sketch holds it ([`crate::common::CONSTRUCTION`]), the mode the bar with
     /// nothing in hand and every drawing tool set together.
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        open_sketch(read)?;
-        let mut state = self.rule.started(usual::start_from_selection(self.rule.spec(), start), read);
+        let mut state = self.rule.started(start_in_sketch(self.rule.spec(), start, read)?, read);
         let spec = self.rule.spec();
         if let Some(mode) = spec.switches.iter().find(|s| s.key.as_str() == crate::common::CONSTRUCTION)
             && let Some(lit) = read.switch(&spec.id.bench, &mode.key)

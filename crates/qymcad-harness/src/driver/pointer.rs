@@ -151,11 +151,7 @@ impl Driver {
     pub fn drag(&mut self, path: &DragPath) -> Result<(), DriverError> {
         self.rest_over(path.from);
         self.button(path.button, Press::Down);
-        let steps = path.steps.unwrap_or(DRAG_STEPS).max(1);
-        for step in 1..=steps {
-            let share = f64::from(step) / f64::from(steps);
-            self.move_to(path.from.lerp(path.to, qymcad_math::single(share)));
-        }
+        self.carry(path, |_| {});
         self.button(path.button, Press::Up);
         self.settle()
     }
@@ -191,17 +187,25 @@ impl Driver {
         dragged
     }
 
-    /// The drag of [`Driver::drag_seen`] with the modifiers as they are held.
-    fn drag_watched(&mut self, path: &DragPath, mut seen: impl FnMut(&Driver)) -> Result<(), DriverError> {
-        self.rest_over(path.from);
-        self.button(path.button, Press::Down);
+    /// The pointer carried from `path.from` to `path.to` in even steps, a frame each, the buttons held as they are;
+    /// `each` runs after every step.
+    fn carry(&mut self, path: &DragPath, mut each: impl FnMut(&mut Driver)) {
         let steps = path.steps.unwrap_or(DRAG_STEPS).max(1);
         for step in 1..=steps {
             let share = f64::from(step) / f64::from(steps);
             self.move_to(path.from.lerp(path.to, qymcad_math::single(share)));
-            Self::frame_time();
-            seen(self);
+            each(self);
         }
+    }
+
+    /// The drag of [`Driver::drag_seen`] with the modifiers as they are held.
+    fn drag_watched(&mut self, path: &DragPath, mut seen: impl FnMut(&Driver)) -> Result<(), DriverError> {
+        self.rest_over(path.from);
+        self.button(path.button, Press::Down);
+        self.carry(path, |driver| {
+            Self::frame_time();
+            seen(driver);
+        });
         self.button(path.button, Press::Up);
         self.settle()
     }
@@ -243,11 +247,7 @@ impl Driver {
     pub fn drag_given_up(&mut self, path: &DragPath) -> Result<(), DriverError> {
         self.rest_over(path.from);
         self.button(path.button, Press::Down);
-        let steps = path.steps.unwrap_or(DRAG_STEPS).max(1);
-        for step in 1..=steps {
-            let share = f64::from(step) / f64::from(steps);
-            self.move_to(path.from.lerp(path.to, qymcad_math::single(share)));
-        }
+        self.carry(path, |_| {});
         self.key_now(egui::Key::Escape, egui::Modifiers::NONE);
         self.button(path.button, Press::Up);
         self.settle()
@@ -264,11 +264,7 @@ impl Driver {
         self.rest_over(path.from);
         self.button(path.button, Press::Down);
         self.button(with, Press::Down);
-        let steps = path.steps.unwrap_or(DRAG_STEPS).max(1);
-        for step in 1..=steps {
-            let share = f64::from(step) / f64::from(steps);
-            self.move_to(path.from.lerp(path.to, qymcad_math::single(share)));
-        }
+        self.carry(path, |_| {});
         self.button(with, Press::Up);
         self.button(path.button, Press::Up);
         self.settle()

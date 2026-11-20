@@ -401,13 +401,7 @@ impl Recipe for Chamfer {
 
     /// "Reference face" sends the next click to the reference face; pressed again it takes that back.
     fn pressed(&self, state: &ToolState, press: &PressKey) -> PressAnswer {
-        if *press != self.to_reference {
-            return PressAnswer::Pass;
-        }
-        let mut next = state.clone();
-        let armed = state.memo.bytes() == [REFERENCE_NEXT];
-        next.memo = if armed { Memo::empty() } else { Memo::of(vec![REFERENCE_NEXT]) };
-        PressAnswer::Replace(Box::new(next))
+        kit::toggled_on_press(state, press, kit::Toggle { button: &self.to_reference, armed: REFERENCE_NEXT })
     }
 
     fn frame(&self) -> Option<&dyn FrameHooks> {

@@ -27,7 +27,7 @@ use super::ties::{Ties, could_take, ties};
 use crate::commands::head;
 use crate::common::reopens_no_record;
 use crate::common::{
-    BUDGET, Counted, EmptySheet, fixture, named, open_sketch, pick_not_taken, said, sheet_wants, tool_id,
+    BUDGET, Counted, EmptySheet, fixture, named, pick_not_taken, said, sheet_wants, start_in_sketch, tool_id,
 };
 use crate::names::{CONSTRAINT_MODE, ConstraintChoice, SketchTool};
 use qymcad_tool::kit::KitFault;
@@ -216,8 +216,7 @@ impl Tool for ConstrainTool {
     }
 
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        open_sketch(read)?;
-        let mut state = usual::start_from_selection(&self.spec, start);
+        let mut state = start_in_sketch(&self.spec, start, read)?;
         if reads_middles(self.choice(&state))
             && let Some(fill) = state.slots.get_mut(&self.picks)
         {

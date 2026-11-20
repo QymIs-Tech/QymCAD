@@ -191,7 +191,7 @@ fn a_double_click_on_the_row_of_a_subassembly_steps_into_it() {
     let setup = Setup { place: Place::Subassembly, parameter: Parameter::None };
     Fixture::TwoBlocksInAssembly.build_in(&mut driver, setup).expect("two blocks in a subassembly");
     let sub = driver.harness().read(|read| read.context().active()).flatten().expect("the subassembly is worked in");
-    driver.leave_context().expect("the root worked in again");
+    driver.finish_open().expect("the root worked in again");
     let at_root = driver.harness().read(|read| read.context().active()).flatten();
     driver.open_row(qymcad_doc::AnyId::Component(sub)).expect("the subassembly's row double-clicked");
     driver.settle().expect("the program comes to rest");

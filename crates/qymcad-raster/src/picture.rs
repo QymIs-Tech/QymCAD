@@ -49,6 +49,17 @@ impl PixelSize {
         Ok(Counted { width, height })
     }
 
+    /// The size [`checked`](Self::checked) and holding `given` values, one a pixel.
+    ///
+    /// # Errors
+    /// The refusals of [`checked`](Self::checked), and [`PictureRefused::Mismatch`] when `given` is not one a pixel.
+    pub(crate) fn holds(self, given: usize) -> Result<(), PictureRefused> {
+        if given != self.checked()?.all() {
+            return Err(PictureRefused::Mismatch { size: self, given });
+        }
+        Ok(())
+    }
+
     /// The size `factor` times larger on each side, held at the largest `u32`.
     #[must_use]
     pub fn times(self, factor: Factor) -> PixelSize {
@@ -153,10 +164,7 @@ impl Picture {
     /// [`PictureRefused::Empty`] or [`PictureRefused::TooLarge`] for the size, [`PictureRefused::Mismatch`] when the
     /// pixels are not one per place.
     pub fn new(size: PixelSize, pixels: Vec<Rgba8>) -> Result<Picture, PictureRefused> {
-        let counted = size.checked()?;
-        if pixels.len() != counted.all() {
-            return Err(PictureRefused::Mismatch { size, given: pixels.len() });
-        }
+        size.holds(pixels.len())?;
         Ok(Picture { size, pixels })
     }
 

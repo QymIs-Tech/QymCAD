@@ -42,13 +42,13 @@ use qymcad_tool::{
     Follow, Gesture, GrabBy, GrabHands, HitAnswer, IconId, IconRef, Made, Memo, ModeOutcome, Moved, Need, OpKind, Pick,
     PressAnswer, PressKey, PreviewKind, Product, ProductKind, RefusalKind, Remember, ReopenTarget, Reset, Shown,
     SlotFill, SlotKey, SlotSpec, SlotValue, Takes, TakesBefore, Tool, ToolContract, ToolHead, ToolId, ToolRead,
-    ToolRun, ToolSpec, ToolStart, ToolState, Wanted, code, usual,
+    ToolRun, ToolSpec, ToolStart, ToolState, Wanted, code,
 };
 
 use crate::commands::head;
 use crate::common::{
-    BUDGET, Counted, EmptySheet, bench_id, fixture, missed_at, named, open_sketch, pinned, pointer_on_sheet,
-    reopens_no_record, said, sheet_wants,
+    BUDGET, Counted, EmptySheet, bench_id, fixture, missed_at, named, pinned, pointer_on_sheet, reopens_no_record,
+    said, sheet_wants, start_in_sketch,
 };
 use crate::names::SketchTool;
 use crate::{ToolGroup, common};
@@ -396,8 +396,7 @@ impl Tool for Drag {
 
     /// Taken inside the open sketch, with what was selected: a press on a curve selected drags all of it.
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        open_sketch(read)?;
-        Ok(usual::start_from_selection(&self.spec, start))
+        start_in_sketch(&self.spec, start, read)
     }
 
     /// The press takes what it was on; the release moves the hold to where the button went up (the host then finishes

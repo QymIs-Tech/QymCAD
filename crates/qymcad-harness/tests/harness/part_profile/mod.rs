@@ -39,7 +39,7 @@ pub(crate) fn sketch(driver: &mut Driver, plane: Aim, draw: impl FnOnce(&mut Dri
     }
     driver.put_down().expect("the sketch tool put down");
     draw(driver);
-    driver.finish_sketch().expect("the sketch finished");
+    driver.finish_open().expect("the sketch finished");
 }
 
 /// The base plane XY clicked in the view where its square stands in front of the other two.

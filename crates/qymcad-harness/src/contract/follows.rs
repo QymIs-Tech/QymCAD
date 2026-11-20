@@ -90,7 +90,7 @@ impl Run<'_> {
         self.use_tool(&downstream)?;
         // A sketch laid downstream is open after it: it is finished before the node is reopened.
         if self.driver.view()?.sketch.is_some() {
-            let finished = self.driver.finish_sketch();
+            let finished = self.driver.finish_open();
             self.watched("the sketch finished", StepKind::Edit, finished)?;
         }
         if !changes.is_empty() {
@@ -223,7 +223,7 @@ impl Run<'_> {
         };
         self.type_number(&key, to)?;
         self.enter()?;
-        let finished = self.driver.finish_sketch();
+        let finished = self.driver.finish_open();
         self.watched("the sketch finished", StepKind::Edit, finished)?;
         let faults = outcome_faults(self.driver, outcome, &before);
         Ok(Done::of(faults))

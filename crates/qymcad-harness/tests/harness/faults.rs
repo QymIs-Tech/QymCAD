@@ -133,7 +133,7 @@ fn several_faults_open_their_window_and_a_row_of_it_leads_to_its_place() {
         driver.key(egui::Key::Delete).expect("Delete");
         driver.press(key!("confirm-yes")).expect("the question answered yes");
         driver.settle().expect("the program comes to rest");
-        driver.leave_context().expect("out of the part");
+        driver.finish_open().expect("out of the part");
     }
     let at = badge(&driver, 2).expect("the line counts two faults");
     driver.click(at).expect("the badge clicked");

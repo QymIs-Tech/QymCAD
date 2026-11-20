@@ -329,7 +329,7 @@ impl Run<'_> {
         // an Apply that opened the sketch it made is finished first, as a person finishes it: undo inside the sketch
         // stops at its floor, the step that made it, which one undo takes back once the sketch is finished
         if Snapshot::of(self.driver)?.scope != before.scope && self.driver.view()?.sketch.is_some() {
-            let finished = self.driver.finish_sketch();
+            let finished = self.driver.finish_open();
             self.watched("the sketch finished", StepKind::Edit, finished)?;
         }
         let names = self.driver.harness().read(|read| read.names()).ok_or(DriverError::NotRunning)?;

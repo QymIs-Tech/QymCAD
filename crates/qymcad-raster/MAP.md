@@ -219,7 +219,6 @@ THE LIGHT OF A FACE AND THE COLOUR OF A MEANING. The two lights carried with the
 - `const GHOST_OWN: f32` - The share of its own lit colour a ghost keeps ([`crate::ShadeNumbers::ghost_own`]).
 - `pub(crate) struct ShadeFrame` - What the colour of a face is made from besides its look.
 - `pub(crate) fn shade(row: LookRow, light: f64, frame: &ShadeFrame<'_>) -> Ink` - The ink of a face of look `row` taking `light` (0..1 from [`Lights::on`]).
-- `pub(crate) fn ghost_alpha(ghost: GhostAlpha) -> f32` - The coverage of a ghost, 0..1.
 - `pub fn role_colour(role: OverlayRole, palette: &Palette) -> Rgb` - THE COLOUR OF AN OVERLAY ROLE: the one place a meaning of the display list becomes a colour of the palette.
 
 ## `qymcad_raster::marks`
@@ -318,6 +317,7 @@ THE PICTURE: pixels of a known size, its PNG both ways and its one downscale rul
 - `impl PixelSize`
   - `pub fn pixels(self) -> u64` - How many pixels the picture holds.
   - `pub fn checked(self) -> Result<Counted, PictureRefused>` - The size as counts, when it holds at least one pixel and no more than [`MAX_PIXELS`].
+  - `pub(crate) fn holds(self, given: usize) -> Result<(), PictureRefused>` - The size [`checked`](Self::checked) and holding `given` values, one a pixel.
   - `pub fn times(self, factor: Factor) -> PixelSize` - The size `factor` times larger on each side, held at the largest `u32`.
 - `pub struct Counted` - A picture's size as counts of the memory it takes.
 - `impl Counted`

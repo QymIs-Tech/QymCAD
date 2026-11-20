@@ -6,7 +6,7 @@
 
 use qymcad_notice::Notice;
 use qymcad_phrase::{Arg, Phrase, Tone, key};
-use qymcad_tool::{ArticleRef, IconRef, Owned, ToolSpec};
+use qymcad_tool::{ArticleRef, IconRef, Owned, ToolSpec, WorkbenchId};
 
 use crate::Capability;
 use crate::bindings::{wit, wit_ui, wit_uit};
@@ -26,6 +26,14 @@ enum Taking {
 
 /// A registration taken, or refused: boxed, a refusal is many times the size of nothing.
 type Registered = Result<(), Box<wit_ui::RegisterRefusal>>;
+
+/// Where a registration made for a workbench goes on: with the workbench it names, or with the answer already given.
+enum BenchFor {
+    /// The workbench named.
+    Taken(WorkbenchId),
+    /// The answer the registration gets without it.
+    Answered(Registered),
+}
 
 impl PluginState {
     fn taking(&self) -> Taking {
@@ -182,14 +190,26 @@ impl PluginState {
         self.tool_checked(spec, tool)
     }
 
-    fn panel_taken(&mut self, panel: &wit_uit::PanelSpec) -> Registered {
+    /// The workbench `code` names for a panel or a card, or the answer already given: registering closed, a workbench
+    /// unknown, a code unreadable.
+    fn bench_for(&mut self, code: &str) -> BenchFor {
         if let Some(answer) = self.open_to() {
-            return answer;
+            return BenchFor::Answered(answer);
         }
-        if !self.has_bench(&panel.bench) {
-            return self.unknown_bench(&panel.bench);
+        if !self.has_bench(code) {
+            return BenchFor::Answered(self.unknown_bench(code));
         }
-        let Some(bench) = self.scope().bench(&panel.bench) else { return self.unreadable(&panel.bench) };
+        match self.scope().bench(code) {
+            Some(bench) => BenchFor::Taken(bench),
+            None => BenchFor::Answered(self.unreadable(code)),
+        }
+    }
+
+    fn panel_taken(&mut self, panel: &wit_uit::PanelSpec) -> Registered {
+        let bench = match self.bench_for(&panel.bench) {
+            BenchFor::Taken(bench) => bench,
+            BenchFor::Answered(answer) => return answer,
+        };
         let Some(item) = self.scope().panel_spec(panel) else { return self.unreadable(&panel.key) };
         if self.found.panels.iter().any(|known| known.bench == bench && known.item.key == item.key) {
             return self.duplicate(&panel.key);
@@ -199,13 +219,10 @@ impl PluginState {
     }
 
     fn card_taken(&mut self, card: &wit_uit::CardSpec) -> Registered {
-        if let Some(answer) = self.open_to() {
-            return answer;
-        }
-        if !self.has_bench(&card.bench) {
-            return self.unknown_bench(&card.bench);
-        }
-        let Some(bench) = self.scope().bench(&card.bench) else { return self.unreadable(&card.bench) };
+        let bench = match self.bench_for(&card.bench) {
+            BenchFor::Taken(bench) => bench,
+            BenchFor::Answered(answer) => return answer,
+        };
         let Some(item) = Scope::card_spec(card) else { return self.unreadable(&card.key) };
         if self.found.cards.iter().any(|known| known.bench == bench && known.item.key == item.key) {
             return self.duplicate(&card.key);

@@ -62,8 +62,7 @@ pub(super) fn mirror_about(about: MirrorAbout) -> Refusal {
 
 /// A corner asked where two curves do not end at one point.
 pub(super) fn not_a_corner_at(point: Option<Id<SketchPointRec>>) -> Refusal {
-    let at = point.map_or(RefusalPlace::Whole, |p| RefusalPlace::Record(AnyId::SketchPoint(p)));
-    said(Phrase::new(key!("sketch-corner-not-two-curves")), at)
+    said(Phrase::new(key!("sketch-corner-not-two-curves")), at_point(point))
 }
 
 /// Picked curves whose only pair joins along one straight: a joint of 180 deg has no corner to round or bevel.
@@ -74,8 +73,12 @@ pub(super) fn straight_joint(point: Id<SketchPointRec>) -> Refusal {
 /// A rounding or a bevel that does not fit its corner: the whole set is refused, placed at the corner where it has a
 /// point (a corner at a crossing has none until it is cut).
 pub(super) fn corner_does_not_fit(point: Option<Id<SketchPointRec>>) -> Refusal {
-    let at = point.map_or(RefusalPlace::Whole, |p| RefusalPlace::Record(AnyId::SketchPoint(p)));
-    said(Phrase::new(key!("sketch-corner-does-not-fit")), at)
+    said(Phrase::new(key!("sketch-corner-does-not-fit")), at_point(point))
+}
+
+/// The place of a refusal at a sketch point where there is one, else the whole sketch.
+fn at_point(point: Option<Id<SketchPointRec>>) -> RefusalPlace {
+    point.map_or(RefusalPlace::Whole, |p| RefusalPlace::Record(AnyId::SketchPoint(p)))
 }
 
 /// The size of a corner asked of a curve that is no rounding or bevel.

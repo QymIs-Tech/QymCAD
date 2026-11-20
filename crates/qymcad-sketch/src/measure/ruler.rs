@@ -19,8 +19,8 @@ use super::shared::{builtin, note};
 use crate::commands::head;
 use crate::common::reopens_no_record;
 use crate::common::{
-    BUDGET, EmptySheet, fixture, named, open_sketch, pick_not_taken, place_in, pointer_on_sheet, sheet_point,
-    sheet_wants, tool_id,
+    BUDGET, EmptySheet, fixture, named, pick_not_taken, place_in, pointer_on_sheet, sheet_point, sheet_wants,
+    start_in_sketch, tool_id,
 };
 use crate::names::SketchTool;
 use qymcad_tool::kit::KitFault;
@@ -117,8 +117,7 @@ impl Tool for RulerTool {
     }
 
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        open_sketch(read)?;
-        Ok(usual::start_from_selection(&self.spec, start))
+        start_in_sketch(&self.spec, start, read)
     }
 
     fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {

@@ -74,7 +74,7 @@ fn a_part_whose_last_operation_failed_is_shown_only_where_a_part_is() {
     let mut driver = start("part-broken-ghost");
     Fixture::BlockInAssembly.build(&mut driver).expect("the block is built");
     driver.run_named("assembly", code!("new-part")).expect("a second part");
-    driver.leave_context().expect("back from the second part, entered as it is made");
+    driver.finish_open().expect("back from the second part, entered as it is made");
     let [first, second] = crate::assembly::parts(&driver)[..] else { panic!("the assembly holds two parts") };
 
     driver.open_row(AnyId::Component(first)).expect("the first part is stepped into");
@@ -99,7 +99,7 @@ fn a_part_whose_last_operation_failed_is_shown_only_where_a_part_is() {
         driver.harness().told().into_iter().map(|told| told.words).collect::<Vec<_>>()
     );
     let inside = seen(&standing_of(&mut driver, first));
-    driver.leave_context().expect("the part is left");
+    driver.finish_open().expect("the part is left");
     let top = seen(&standing_of(&mut driver, first));
 
     driver.open_row(AnyId::Component(second)).expect("the second part is stepped into");
@@ -109,7 +109,7 @@ fn a_part_whose_last_operation_failed_is_shown_only_where_a_part_is() {
     driver.settle().expect("the view settles");
     let in_context = seen(&standing_of(&mut driver, first));
     driver.press_words(&switch).expect("the switch In context, off again");
-    driver.leave_context().expect("the second part is left");
+    driver.finish_open().expect("the second part is left");
 
     let row = driver.row_words(AnyId::Component(first)).expect("the first part's row");
     let tick = tick_of(&driver, &row);

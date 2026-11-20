@@ -232,6 +232,7 @@ The body tools of the Part: what works whole bodies. The boolean of two bodies, 
 - `fn body_readout(read: &ToolRead<'_>, state: &ToolState, slot: &SlotKey, words: Key) -> Option<OptionWords>` - THE READOUT OF THE BODY A SLOT HOLDS, named in the words `words` (`name` its argument): the released bars said "Body: name" for the body a pattern copies and "A = name", "B = name" for the bodies of a boolean.
 - `fn body_slot(key: SlotKey, ask: Key) -> SlotSpec` - A slot of one body of the part worked in, taken from the selection: a face, an edge or a vertex picked is taken as its body.
 - `fn needs_body(read: &ToolRead<'_>) -> Result<(), Refusal>` - A tool that works a body of the part refuses to be taken in a part with no body: there is nothing to pick.
+- `fn start_with_body(spec: &ToolSpec, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - THE START OF A BODY TOOL that takes what was selected and asks nothing more: refused in a part with no body ([`needs_body`]), else in hand with the selection ([`qymcad_tool::usual::start_from_selection`]).
 - `enum Fixture` - The fixtures the contracts of the group start from.
 - `impl Fixture`
   - `fn of(self) -> Result<FixtureRef, PartFault>` - The fixture of a contract.
@@ -581,6 +582,8 @@ What the dressing tools share: one [`Tool`] written over a [`Recipe`] (its spec,
 - `pub(super) fn let_go(state: &ToolState, slot: &SlotKey) -> HitAnswer` - A state with a slot emptied: a pick let go by a second click on it.
 - `pub(super) const LONG_APPLY: Duration` - The time an Apply of a thread or of a recognition may take: a minute, as the old contracts gave it.
 - `pub(super) fn pick_body(pick: &Pick) -> Option<BodyRef>` - The body under a pick: the body of a face, an edge or a vertex hit, or a body hit whole.
+- `pub(super) struct Toggle` - A button of a dressing tool that arms its memo with one byte and a second press clears.
+- `pub(super) fn toggled_on_press(state: &ToolState, press: &PressKey, toggle: Toggle<'_>) -> PressAnswer` - The answer to `press`: the memo of the tool armed by the button of `toggle`, or cleared when it already holds it; any other key passes.
 
 ## `qymcad_part::dress::live`
 
@@ -1065,7 +1068,6 @@ The extrusion: regions of a sketch pushed along the normal of its plane, added t
 - `pub(super) struct Keys` - The keys of the extrusion's spec, the hooks read them back.
 - `impl Keys`
   - `fn new() -> Result<Keys, PartFault>`
-- `pub(super) fn tool() -> Result<Framed<Keys>, PartFault>` - The extrusion tool.
 - `fn spec(keys: &Keys) -> Result<ToolSpec, PartFault>` - The spec: the sketch and its regions (the region picker one press away), the face an extrusion up to a face reaches; how it meets the body and how far it reaches; the length (and the second side's for two sides) at the geometry, its sign its side: along the normal of the sketch plane when positive.
 - `fn arrow(key: &HandleKey, drives: Drives) -> HandleSpec` - An arrow of the extrusion driving what `drives` says, free of the snap as the released command's arrows were: the arrow of the length moves its number along the normal, dragged back past the sketch it goes negative; the arrow of the second side moves its number.
 - `impl Keys`
@@ -1096,6 +1098,8 @@ What every profile tool is built from: the one [`Tool`] wrapper over the hooks a
 
 - `pub(super) trait Hooks` - The hooks a profile tool writes itself; the rest of its [`Tool`] is the same for every profile tool ([`Framed`]).
 - `pub(super) struct Framed` - A profile tool: its spec and its own hooks.
+- `impl<H: Hooks> Framed<H>`
+  - `pub(super) fn keyed(hooks: H, spec: fn(&H) -> Result<ToolSpec, PartFault>) -> Result<Framed<H>, PartFault>` - The tool about its own hooks, with the spec `spec` builds from them.
 - `impl<H: Hooks> Tool for Framed<H>`
   - `fn spec(&self) -> &ToolSpec`
   - `fn keyboard_at_box(&self) -> BoxKeyboard`
@@ -1133,7 +1137,6 @@ The loft: a body or a surface through ordered sections, one contour of a sketch 
 - `pub(super) struct Keys` - The keys of the loft's spec.
 - `impl Keys`
   - `fn new() -> Result<Keys, PartFault>`
-- `pub(super) fn tool() -> Result<Framed<Keys>, PartFault>` - The loft tool.
 - `fn spec(keys: &Keys) -> Result<ToolSpec, PartFault>` - The spec: the sections in order - rows of sketches in the tree (a sketch of one closed contour gives it, of several asks which) or contours picked in the view - with a reset; what it makes and how its walls run.
 - `enum Section` - What a section stands for.
 - `fn section_of(value: &SlotValue, read: &ToolRead<'_>) -> Section` - The section a value of the sections slot stands for.
@@ -1178,6 +1181,8 @@ The profile tools of the Part: what starts a body or stands beside it. A new ske
 - `pub(crate) const CUT: &str` - The choice of [`COMBINE`] that cuts: the preset of the Cut command.
 - `pub(crate) const LENGTH_SETTING: &str` - The name of the length of a new extrusion in the Part's settings: the number a fresh take starts with, 10 as the program comes (its row is the Part's section of the settings).
 - `pub(super) struct Made` - One tool of the group and its contract.
+- `impl Made`
+  - `fn framed<H: Hooks + 'static>(tool: Framed<H>, contract: impl FnOnce(&Framed<H>) -> Result<ToolContract, PartFault>) -> Result<Made, PartFault>` - A tool of the group framed about its hooks, and the contract `contract` reads from it.
 - `pub(crate) fn group() -> ToolGroup` - The profile tools and their contracts, in the order of the bar: the new sketch and its move to another plane, the datums, what is made from a sketch, the primitives.
 
 ## `qymcad_part::profile::primitive`
@@ -1197,7 +1202,7 @@ The six primitives: a box, a cylinder, a sphere, a cone, a torus and a regular p
   - `fn sizes(self) -> Vec<SizeDecl>` - Its sizes, in the order of the box: the keys of the regen, the captions and the first values of the bar.
 - `pub(super) struct Hooked` - The hooks of a primitive: which it is, the slot it is placed by and its fields by the number of the node.
 - `struct FieldOf` - A field of a primitive and the number of the node it is.
-- `pub(super) fn tool(shape: Shape) -> Result<Framed<Hooked>, PartFault>` - A primitive tool.
+- `fn tool(shape: Shape) -> Result<Framed<Hooked>, PartFault>` - A primitive tool.
 - `fn shift_field(shift: &Xyz, axis: Axis3) -> FieldSpec` - The number along `axis` the primitive is moved by from its place, at the geometry with its arrow, starting at 0 on every take: a step of the placement, as the gizmo of a component steps it ([`qymcad_ops::PlacementField`]), not a stored number - written into the placement of the node, it reopens at 0 with the place moved by it.
 - `impl Hooked`
   - `fn origin(&self, state: &ToolState, read: &ToolRead<'_>) -> Point3` - The point the primitive's own origin stands at, in the world: the place clicked (else the zero of the part), moved by the three numbers along the axes of the part.
@@ -1266,7 +1271,6 @@ The revolution: regions of a sketch turned about an axis - an axis of the sketch
 - `pub(super) struct Keys` - The keys of the revolution's spec.
 - `impl Keys`
   - `fn new() -> Result<Keys, PartFault>`
-- `pub(super) fn tool() -> Result<Framed<Keys>, PartFault>` - The revolution tool.
 - `fn spec(keys: &Keys) -> Result<ToolSpec, PartFault>` - The spec: the sketch and its regions (the region picker one press away), then the axis - one of the two axes of the sketch's own plane chosen in the group "Axis" when none is picked; an axis of the sheet, a line of the sketch, a datum axis, an edge or a round face of a body of the part, or two of its vertices one after the other; how it meets the body, to one side or about the plane; the angle at the geometry, a whole turn by default, its sign the way it turns to one side (no flip: a negative angle turns the other way).
 - `enum AxisHeld` - What the axis slot holds, read as the axis a revolution stores.
 - `impl Keys`
@@ -1299,7 +1303,6 @@ The revolution: regions of a sketch turned about an axis - an axis of the sketch
 A sketch moved onto another plane: the sketch (its row in the tree, or selected before), then a click on the new
 
 - `pub(super) struct Keys` - The keys of the tool's spec.
-- `fn tool() -> Result<Framed<Keys>, PartFault>` - The tool.
 - `fn spec(keys: &Keys) -> Result<ToolSpec, PartFault>` - The spec: the sketch - its row in the tree, or selected before - then the plane, as the new sketch takes it; the sketch moves as soon as both are filled.
 - `fn sketch_of(value: &SlotValue) -> Option<qymcad_doc::Id<SketchRec>>` - The sketch a value of the sketch slot names: the sketch of its row.
 - `impl Hooks for Keys`
@@ -1318,7 +1321,6 @@ A sketch moved onto another plane: the sketch (its row in the tree, or selected 
 A new sketch: on a base plane of the world, on a datum plane, on a planar face of the part, or - with the path
 
 - `pub(super) struct Keys` - The keys of the new sketch's spec.
-- `pub(super) fn tool() -> Result<Framed<Keys>, PartFault>` - The new-sketch tool.
 - `fn spec(keys: &Keys) -> Result<ToolSpec, PartFault>` - The spec: one slot, the plane - a base plane or a datum plane (also as its row), or a planar face shown anywhere; the sketch is made as soon as it is filled.
 - `pub(super) fn seat_of(value: &SlotValue, read: &ToolRead<'_>) -> Option<SketchSeat>` - Where a sketch lies on what the plane slot holds: a face of a body of the part worked in is its own face, a face of another part is designed in context; the face is held with the place it stood at.
 - `pub(super) fn own_face(value: &SlotValue, read: &ToolRead<'_>) -> bool` - Whether a slot value is anything but a face of another part than the one worked in.
@@ -1347,7 +1349,6 @@ The sweep: regions of a profile sketch carried along a path - a contour of anoth
 - `pub(super) struct Keys` - The keys of the sweep's spec.
 - `impl Keys`
   - `fn new() -> Result<Keys, PartFault>`
-- `pub(super) fn tool() -> Result<Framed<Keys>, PartFault>` - The sweep tool.
 - `fn spec(keys: &Keys) -> Result<ToolSpec, PartFault>` - The spec: the profile sketch and its regions (the region picker one press away), then the path - the row of a second sketch or a contour of it, or edges of a body clicked in the view - with a reset; how it meets the body.
 - `fn contour_pick(key: &PressKey, slot: &SlotKey, hint: qymcad_phrase::Key) -> PressSpec` - THE PICK OF A CONTOUR on the bar, once `slot` holds what it picks among: lit while its contour is picked on the flat sheet, its words the contour held of how many ("contour 2/3 - pick"), offered only where there are two or more, as the released bar offered the pick of the profile's contour and of the path's.
 - `struct ContourPick` - A pick of a contour as it stands: what it picks among, the contour held, and whether it is being picked.

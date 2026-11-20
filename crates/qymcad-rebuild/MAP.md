@@ -1032,6 +1032,8 @@ The translators of the nodes on surfaces and on the faces of a body as a surface
 - `pub(super) struct PlaneRead` - A plane read, with the names carried on the way.
 - `fn offset_plane(ctx: &Ctx<'_>, node: Id<Node>, read: &PlaneRead) -> Result<Plane, Refusal>` - The plane shifted along its normal by the node's split offset.
 - `pub(super) fn face_copy(ctx: &Ctx<'_>, f: &FaceCopyFeature) -> Result<Asked, Refusal>` - Faces copied out as a sheet.
+- `pub(super) struct FacesOf` - Faces of a body a node works on, and the word for them in a refusal.
+- `pub(super) fn on_face_set(ctx: &Ctx<'_>, of: FacesOf<'_>, work: fn(FaceSet) -> Work) -> Result<Asked, Refusal>` - The faces of `of` resolved on their body and handed, as one set, to the work `work` makes of them.
 - `pub(super) fn offset_surface(ctx: &Ctx<'_>, node: Id<Node>, f: &OffsetSurfaceFeature) -> Result<Asked, Refusal>` - Faces copied out as a sheet moved along their normals.
 - `pub(super) fn surface_replace(ctx: &Ctx<'_>, f: &SurfaceReplaceFeature) -> Result<Asked, Refusal>` - Faces of a body replaced by a sheet.
 - `pub(super) fn patch(ctx: &Ctx<'_>, f: &PatchFeature) -> Result<Asked, Refusal>` - A surface spanned over a chain of edges.

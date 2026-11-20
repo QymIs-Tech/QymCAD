@@ -28,12 +28,6 @@ pub(super) struct Keys {
     plane: SlotKey,
 }
 
-/// The new-sketch tool.
-pub(super) fn tool() -> Result<Framed<Keys>, PartFault> {
-    let keys = Keys { plane: SlotKey::new("plane")? };
-    Ok(Framed { spec: spec(&keys)?, hooks: keys })
-}
-
 /// The spec: one slot, the plane - a base plane or a datum plane (also as its row), or a planar face shown anywhere;
 /// the sketch is made as soon as it is filled. A plane or face selected before the tool makes the sketch at once.
 fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
@@ -344,5 +338,5 @@ pub(super) fn contract() -> Result<ToolContract, PartFault> {
 
 /// The new-sketch tool and its contract.
 pub(super) fn made() -> Result<super::Made, PartFault> {
-    Ok(super::Made { tool: std::sync::Arc::new(tool()?), contract: contract()? })
+    super::Made::framed(Framed::keyed(Keys { plane: SlotKey::new("plane")? }, spec)?, |_| contract())
 }

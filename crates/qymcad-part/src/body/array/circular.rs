@@ -18,7 +18,8 @@ use qymcad_tool::{
 };
 
 use super::super::{
-    ARRAY_CIRCULAR, BUDGET, Built, Fixture, body_of, body_slot, body_value, command_spec, empty_click, id, needs_body,
+    ARRAY_CIRCULAR, BUDGET, Built, Fixture, body_of, body_slot, body_value, command_spec, empty_click, id,
+    start_with_body,
 };
 use super::{
     Copied, CopiedSlots, OpNumber, body_of_features, copied, feature_hit, feature_rows, features_slot, pattern_field,
@@ -152,8 +153,7 @@ impl Tool for CircularTool {
     }
 
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        needs_body(read)?;
-        let state = body_of_features(usual::start_from_selection(&self.spec, start), self.keys.copied(), read);
+        let state = body_of_features(start_with_body(&self.spec, start, read)?, self.keys.copied(), read);
         let home = state.values(&self.keys.body).first().and_then(body_of).and_then(|body| part_of(read, body));
         Ok(crate::common::kept_axis_picks(state, &self.keys.axis, read, home))
     }

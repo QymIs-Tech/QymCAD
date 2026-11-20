@@ -97,12 +97,6 @@ fn covering(colour: Rgb, alpha: f32) -> Four {
     Four { x: share(colour.r), y: share(colour.g), z: share(colour.b), w: alpha }
 }
 
-/// The coverage of a ghost, 0..1.
-fn ghost_alpha(ghost: GhostAlpha) -> f32 {
-    let held = u16::try_from(ghost.0.min(255)).unwrap_or(u16::MAX);
-    f32::from(held) / 255.0
-}
-
 /// THE UNIFORM BLOCK OF A FRAME: the camera's own uniforms, the shading, the floor and the pixels.
 pub(crate) fn frame_bytes(ask: &FrameAsk<'_>) -> Vec<u8> {
     let camera = ask.camera;
@@ -122,7 +116,7 @@ pub(crate) fn frame_bytes(ask: &FrameAsk<'_>) -> Vec<u8> {
     out.four(Four { x: depth.near, y: depth.depth_half, z: depth.floor, w: depth.pad });
     // The shading.
     let ghost = covering(palette.colour(Role::GhostTarget), 1.0);
-    out.four(Four { w: ghost_alpha(ask.ghost), ..ghost });
+    out.four(Four { w: ask.ghost.share(), ..ghost });
     let emphasis = covering(palette.colour(Role::Emphasis), 1.0);
     out.four(Four { w: SHADE.hot_lift, ..emphasis });
     out.four(Four { x: SHADE.ghost_own, ..Four::default() });

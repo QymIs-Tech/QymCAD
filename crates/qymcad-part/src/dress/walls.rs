@@ -464,12 +464,7 @@ impl Recipe for Draft {
 
     /// "Neutral face" sends the next click to the neutral face; pressed again it takes that back.
     fn pressed(&self, state: &ToolState, press: &PressKey) -> PressAnswer {
-        if *press != self.to_neutral {
-            return PressAnswer::Pass;
-        }
-        let mut next = state.clone();
-        next.memo = if state.memo.bytes() == [NEUTRAL_NEXT] { Memo::empty() } else { Memo::of(vec![NEUTRAL_NEXT]) };
-        PressAnswer::Replace(Box::new(next))
+        kit::toggled_on_press(state, press, kit::Toggle { button: &self.to_neutral, armed: NEUTRAL_NEXT })
     }
 }
 
