@@ -334,11 +334,15 @@ struct Trail {
 }
 
 impl Trail {
-    /// One pick looked for ([`pick`]); an edge found nowhere is noted lost, once, wherever in the query it stands. A
-    /// face found nowhere is no edge left out of a blend: it takes its edges with it, and says so by their count.
+    /// One pick looked for ([`pick`]); an edge found nowhere is noted lost, once, wherever in the query it stands, and
+    /// so is a name the table never held (the number of an old kernel no recipe named: what it was cannot be told,
+    /// and its loss is said rather than passed over). A face the table knows, found nowhere, is no edge left out of a
+    /// blend: it takes its edges with it, and says so by their count.
     fn pick(&mut self, one: Picked, live: &Live<'_>) -> Option<NameId> {
         let found = pick(one, live, &mut self.found);
-        if found.is_none() && pool_of_name(one.name, live.names) == Pool::Edges && !self.lost.contains(&one.name) {
+        let unknown = live.names.kind(one.name).is_none();
+        let edge = pool_of_name(one.name, live.names) == Pool::Edges;
+        if found.is_none() && (edge || unknown) && !self.lost.contains(&one.name) {
             self.lost.push(one.name);
         }
         found

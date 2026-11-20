@@ -884,7 +884,7 @@ THE TOPOLOGY RESOLVER: a stored reference ([`TopoRef`]) evaluated afresh against
 - `pub(crate) fn resolve_one(reference: &TopoRef, live: &Live<'_>, what: Phrase) -> Result<One, RefFault>` - Resolves a reference that must name exactly one element, whatever count it declares.
 - `struct Trail` - What resolving a query leaves beside the names: the names carried onto others, and the picks found nowhere.
 - `impl Trail`
-  - `fn pick(&mut self, one: Picked, live: &Live<'_>) -> Option<NameId>` - One pick looked for ([`pick`]); an edge found nowhere is noted lost, once, wherever in the query it stands.
+  - `fn pick(&mut self, one: Picked, live: &Live<'_>) -> Option<NameId>` - One pick looked for ([`pick`]); an edge found nowhere is noted lost, once, wherever in the query it stands, and so is a name the table never held (the number of an old kernel no recipe named: what it was cannot be told, and its loss is said rather than passed over).
 - `fn query(q: &TopoQuery, live: &Live<'_>, trail: &mut Trail) -> Vec<NameId>` - The names a query finds, without judging their count.
 - `fn extreme(live: &Live<'_>, axis: Axis3, end: ExtremeEnd) -> Vec<NameId>` - The faces at one end of an axis: every face whose centre lies within [`tol::EXTREME_SAME`] of the extreme.
 - `fn tangent_at(edge: &MeshEdge<NameId>, at: Point3) -> Option<Unit3>` - The tangent of an edge at a point on it: exact for a circle, the edge's own direction otherwise.

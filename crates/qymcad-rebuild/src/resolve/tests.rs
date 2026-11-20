@@ -219,6 +219,26 @@ fn twins_of_a_pair_are_told_by_place_never_by_their_number() {
     assert!(matches!(said, Err(RefFault::Lost { .. })), "the reference says it is lost: {said:?}");
 }
 
+/// A PICK THE TABLE NEVER HELD, FOUND NOWHERE, IS SAID LOST: the number of an old kernel no recipe named (an edge of
+/// a rounding of a file of schema 2) names what cannot be told, and a rounding on the rest says it left one out.
+/// Reported behaviour: the rounding of a reported file built on three of its four edges and said nothing.
+#[test]
+fn a_pick_the_table_never_held_found_nowhere_is_said_lost() {
+    let mut names = NameTable::default();
+    let p = pair(&mut names);
+    let kept = edge(&mut names, EdgeOf { faces: [p.wall, p.base_piece], ends: [p.end_a, p.end_b], index: 0 });
+    let built = Built::new(Mesh::default(), Vec::new(), vec![straight(kept, 0.0)]).expect("a body of one edge");
+    let bench = Bench { names, built };
+    let never = NameId::of_face(&face_name(FaceRole::Placed, 99, 0));
+    let picks = TopoRef {
+        query: TopoQuery::Picks(vec![Picked { name: kept, seen: None }, Picked { name: never, seen: None }]),
+        expect: Cardinality::AtLeastOne,
+    };
+    let said = resolve(&picks, &bench.live(), Phrase::new(key!("rebuild-what-fillet-edges")));
+    let lost = said.map(|resolved| resolved.lost).unwrap_or_default();
+    assert_eq!(lost, vec![never], "the pick never held is said lost");
+}
+
 /// THE ONLY FACE OF A BODY is the face a lost face pick names: there is nothing to confuse it with (the face of a sheet
 /// a thicken reads). Measured before: lost.
 #[test]
