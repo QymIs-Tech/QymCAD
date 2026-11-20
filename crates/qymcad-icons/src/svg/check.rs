@@ -18,13 +18,35 @@ struct ViewBox {
     offset: usize,
 }
 
+/// How far the root element has been read.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Root {
+    /// No element yet.
+    #[default]
+    Missing,
+    /// The root opened and not yet closed.
+    Open,
+    /// The root read to its end.
+    Closed,
+}
+
 /// What the walk of the elements has found so far.
 #[derive(Default)]
 struct Walk {
-    root_found: bool,
+    root: Root,
+    /// How many elements stand open around the reader.
+    depth: usize,
     view_box: Option<ViewBox>,
     /// The depth of the content of an open `<style>`, while one is open.
     style_depth: Option<usize>,
+}
+
+/// Whether the walk goes on past an event.
+enum Read {
+    /// The next event is read.
+    Next,
+    /// The end of the file.
+    End,
 }
 
 /// The byte offset of `fragment` at or after `from` in `data`, or `from`.
@@ -54,6 +76,40 @@ fn position(value: u64) -> usize {
 /// # Errors
 /// The [`SvgProblem`] of the first fault found, with its line and column.
 pub fn check_svg(data: &[u8], usage: SvgUse) -> Result<(), SvgProblem> {
+    let text = byte_rules(data, usage)?;
+    let mut reader = Reader::from_str(text);
+    reader.config_mut().check_end_names = true;
+    let mut walk = Walk::default();
+    loop {
+        let event_start = position(reader.buffer_position());
+        let event = reader
+            .read_event()
+            .map_err(|_| SvgProblem::at(data, position(reader.error_position()), SvgFault::NotXml))?;
+        let at = Place { data, event_start, usage };
+        match event_rules(at, event, &mut walk)? {
+            Read::Next => {}
+            Read::End => break,
+        }
+    }
+    if walk.root == Root::Missing {
+        return Err(SvgProblem::at(data, 0, SvgFault::MissingRoot));
+    }
+    if walk.depth != 0 || walk.root != Root::Closed {
+        return Err(SvgProblem::at(data, data.len(), SvgFault::UnclosedRoot));
+    }
+    view_box_rules(data, walk.view_box, usage)?;
+    // Colour variables may stand in any presentation attribute (`fill="var(...)"`, `stop-color="var(...)"`), not only
+    // in `style`; one pass over the whole text covers them all. Under the 512 KiB limit it takes under 0.2 ms.
+    if usage == SvgUse::Icon
+        && let Some(found) = token_fault(text)
+    {
+        return Err(SvgProblem::at(data, found.offset, found.fault));
+    }
+    Ok(())
+}
+
+/// The rules of the bytes before any XML is read: the size of the use, UTF-8, no NUL, no `javascript:` anywhere.
+fn byte_rules(data: &[u8], usage: SvgUse) -> Result<&str, SvgProblem> {
     let limit = usage.max_bytes();
     if data.len() > limit {
         return Err(SvgProblem::at(data, 0, SvgFault::TooBig { limit }));
@@ -66,85 +122,82 @@ pub fn check_svg(data: &[u8], usage: SvgUse) -> Result<(), SvgProblem> {
     if let Some(offset) = text.to_ascii_lowercase().find("javascript:") {
         return Err(SvgProblem::at(data, offset, SvgFault::Script));
     }
-    let mut reader = Reader::from_str(text);
-    reader.config_mut().check_end_names = true;
-    let mut depth = 0usize;
-    let mut walk = Walk::default();
-    let mut root_closed = false;
-    loop {
-        let event_start = position(reader.buffer_position());
-        let event = reader
-            .read_event()
-            .map_err(|_| SvgProblem::at(data, position(reader.error_position()), SvgFault::NotXml))?;
-        match event {
-            Event::Start(element) => {
-                element_rules(data, event_start, &element, depth, &mut walk)?;
-                depth += 1;
-            }
-            Event::Empty(element) => {
-                element_rules(data, event_start, &element, depth, &mut walk)?;
-                root_closed |= depth == 0;
-            }
-            Event::End(_) => {
-                if depth == 0 {
-                    return Err(SvgProblem::at(data, event_start, SvgFault::UnexpectedClose));
-                }
-                if walk.style_depth == Some(depth) {
-                    walk.style_depth = None;
-                }
-                depth -= 1;
-                root_closed |= depth == 0;
-            }
-            Event::Text(content) => {
-                let bytes: &[u8] = content.as_ref();
-                if depth == 0 && !bytes.iter().all(u8::is_ascii_whitespace) {
-                    return Err(SvgProblem::at(data, event_start, SvgFault::OutsideRoot));
-                }
-                if walk.style_depth.is_some() {
-                    let decoded =
-                        content.xml11_content().map_err(|_| SvgProblem::at(data, event_start, SvgFault::NotXml))?;
-                    style_rules(data, event_start, &decoded, usage)?;
-                }
-            }
-            Event::CData(content) => {
-                if depth == 0 {
-                    return Err(SvgProblem::at(data, event_start, SvgFault::OutsideRoot));
-                }
-                if walk.style_depth.is_some() {
-                    let style = std::str::from_utf8(content.as_ref())
-                        .map_err(|_| SvgProblem::at(data, event_start, SvgFault::NotUtf8))?;
-                    style_rules(data, event_start, style, usage)?;
-                }
-            }
-            Event::GeneralRef(reference) => {
-                if depth == 0 {
-                    return Err(SvgProblem::at(data, event_start, SvgFault::OutsideRoot));
-                }
-                if !predefined_entity(reference.as_ref()) {
-                    return Err(SvgProblem::at(data, event_start, SvgFault::UndeclaredEntity));
-                }
-            }
-            Event::DocType(_) => return Err(SvgProblem::at(data, event_start, SvgFault::Doctype)),
-            Event::PI(_) => return Err(SvgProblem::at(data, event_start, SvgFault::ProcessingInstruction)),
-            Event::Comment(_) | Event::Decl(_) => {}
-            Event::Eof => break,
+    Ok(text)
+}
+
+/// Where an event stands: the file, the offset the event starts at, and the use the file is checked for.
+#[derive(Clone, Copy)]
+struct Place<'a> {
+    data: &'a [u8],
+    event_start: usize,
+    usage: SvgUse,
+}
+
+impl Place<'_> {
+    fn fault(self, fault: SvgFault) -> SvgProblem {
+        SvgProblem::at(self.data, self.event_start, fault)
+    }
+}
+
+/// The rules of one event of the reader, the walk moved past it.
+fn event_rules(at: Place<'_>, event: Event<'_>, walk: &mut Walk) -> Result<Read, SvgProblem> {
+    let Place { data, event_start, usage } = at;
+    match event {
+        Event::Start(element) => {
+            element_rules(at, &element, walk)?;
+            walk.depth += 1;
         }
+        Event::Empty(element) => {
+            element_rules(at, &element, walk)?;
+            if walk.depth == 0 {
+                walk.root = Root::Closed;
+            }
+        }
+        Event::End(_) => {
+            if walk.depth == 0 {
+                return Err(at.fault(SvgFault::UnexpectedClose));
+            }
+            if walk.style_depth == Some(walk.depth) {
+                walk.style_depth = None;
+            }
+            walk.depth -= 1;
+            if walk.depth == 0 {
+                walk.root = Root::Closed;
+            }
+        }
+        Event::Text(content) => {
+            let bytes: &[u8] = content.as_ref();
+            if walk.depth == 0 && !bytes.iter().all(u8::is_ascii_whitespace) {
+                return Err(at.fault(SvgFault::OutsideRoot));
+            }
+            if walk.style_depth.is_some() {
+                let decoded = content.xml11_content().map_err(|_| at.fault(SvgFault::NotXml))?;
+                style_rules(data, event_start, &decoded, usage)?;
+            }
+        }
+        Event::CData(content) => {
+            if walk.depth == 0 {
+                return Err(at.fault(SvgFault::OutsideRoot));
+            }
+            if walk.style_depth.is_some() {
+                let style = std::str::from_utf8(content.as_ref()).map_err(|_| at.fault(SvgFault::NotUtf8))?;
+                style_rules(data, event_start, style, usage)?;
+            }
+        }
+        Event::GeneralRef(reference) => {
+            if walk.depth == 0 {
+                return Err(at.fault(SvgFault::OutsideRoot));
+            }
+            if !predefined_entity(reference.as_ref()) {
+                return Err(at.fault(SvgFault::UndeclaredEntity));
+            }
+        }
+        Event::DocType(_) => return Err(at.fault(SvgFault::Doctype)),
+        Event::PI(_) => return Err(at.fault(SvgFault::ProcessingInstruction)),
+        Event::Comment(_) | Event::Decl(_) => {}
+        Event::Eof => return Ok(Read::End),
     }
-    if !walk.root_found {
-        return Err(SvgProblem::at(data, 0, SvgFault::MissingRoot));
-    }
-    if depth != 0 || !root_closed {
-        return Err(SvgProblem::at(data, data.len(), SvgFault::UnclosedRoot));
-    }
-    view_box_rules(data, walk.view_box, usage)?;
-    // Colour variables may stand in any presentation attribute (`fill="var(...)"`, `stop-color="var(...)"`), not only
-    // in `style`; one pass over the whole text covers them all. Under the 512 KiB limit it takes under 0.2 ms.
-    if usage == SvgUse::Icon
-        && let Some(found) = token_fault(text)
-    {
-        return Err(SvgProblem::at(data, found.offset, found.fault));
-    }
-    Ok(())
+    Ok(Read::Next)
 }
 
 /// The rules of the text of a `<style>`.
@@ -161,47 +214,43 @@ fn style_rules(data: &[u8], base: usize, style: &str, usage: SvgUse) -> Result<(
 }
 
 /// The rules of one element and its attributes.
-fn element_rules(
-    data: &[u8],
-    event_start: usize,
-    element: &BytesStart<'_>,
-    depth: usize,
-    walk: &mut Walk,
-) -> Result<(), SvgProblem> {
+fn element_rules(at: Place<'_>, element: &BytesStart<'_>, walk: &mut Walk) -> Result<(), SvgProblem> {
+    let Place { data, event_start, .. } = at;
+    let depth = walk.depth;
     let qualified = String::from_utf8_lossy(element.name().as_ref()).into_owned();
     let local = String::from_utf8_lossy(element.local_name().as_ref()).to_ascii_lowercase();
     if depth == 0 {
-        if walk.root_found {
-            return Err(SvgProblem::at(data, event_start, SvgFault::MultipleRoots));
+        if walk.root != Root::Missing {
+            return Err(at.fault(SvgFault::MultipleRoots));
         }
         if local != "svg" {
-            return Err(SvgProblem::at(data, event_start, SvgFault::RootNotSvg { found: qualified }));
+            return Err(at.fault(SvgFault::RootNotSvg { found: qualified }));
         }
-        walk.root_found = true;
+        walk.root = Root::Open;
     }
     if let Some(fault) = element_fault(&qualified) {
-        return Err(SvgProblem::at(data, event_start, fault));
+        return Err(at.fault(fault));
     }
     if local == "style" {
         walk.style_depth = Some(depth + 1);
     }
     for attribute in element.attributes() {
-        let attribute = attribute.map_err(|_| SvgProblem::at(data, event_start, SvgFault::NotXml))?;
+        let attribute = attribute.map_err(|_| at.fault(SvgFault::NotXml))?;
         let key = String::from_utf8_lossy(attribute.key.as_ref()).into_owned();
-        let value = attribute_value(&attribute).ok_or_else(|| SvgProblem::at(data, event_start, SvgFault::NotXml))?;
-        let at = offset_of(data, event_start, key.as_bytes());
+        let value = attribute_value(&attribute).ok_or_else(|| at.fault(SvgFault::NotXml))?;
+        let offset = offset_of(data, event_start, key.as_bytes());
         if let Some(fault) = attribute_fault(AttributeText { key: &key, value: &value }) {
             // An outside reference in CSS is placed where it stands in the value, as in a `<style>`, not at the
             // attribute: the value starts past the quote after the name, and the offset holds while no entity
             // stands before the reference.
-            let at = match external_css(&value).filter(|_| fault == SvgFault::ExternalCss) {
-                Some(inside) => value_start(data, at) + inside,
-                None => at,
+            let placed = match external_css(&value).filter(|_| fault == SvgFault::ExternalCss) {
+                Some(inside) => value_start(data, offset) + inside,
+                None => offset,
             };
-            return Err(SvgProblem::at(data, at, fault));
+            return Err(SvgProblem::at(data, placed, fault));
         }
         if depth == 0 && key.eq_ignore_ascii_case("viewbox") {
-            walk.view_box = Some(ViewBox { text: value.into_owned(), offset: at });
+            walk.view_box = Some(ViewBox { text: value.into_owned(), offset });
         }
     }
     Ok(())

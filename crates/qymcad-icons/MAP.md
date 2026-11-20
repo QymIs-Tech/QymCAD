@@ -146,13 +146,20 @@ The checker: an SVG passes or is refused with the fault and its place in the fil
 
 - `const SQUARE_SLACK: f32` - The aspect ratio an icon's view box may be off square: 5 %, past the rounding an editor leaves in a square artboard.
 - `struct ViewBox` - The view box of the root, as written, and where.
+- `enum Root` - How far the root element has been read.
 - `struct Walk` - What the walk of the elements has found so far.
+- `enum Read` - Whether the walk goes on past an event.
 - `fn offset_of(data: &[u8], from: usize, fragment: &[u8]) -> usize` - The byte offset of `fragment` at or after `from` in `data`, or `from`.
 - `fn value_start(data: &[u8], name: usize) -> usize` - The offset of the first byte of an attribute's value: past the first quote from the attribute's name at `name`.
 - `fn position(value: u64) -> usize` - A position of the reader as a byte offset.
 - `pub fn check_svg(data: &[u8], usage: SvgUse) -> Result<(), SvgProblem>` - Check an SVG against the policy of its use.
+- `fn byte_rules(data: &[u8], usage: SvgUse) -> Result<&str, SvgProblem>` - The rules of the bytes before any XML is read: the size of the use, UTF-8, no NUL, no `javascript:` anywhere.
+- `struct Place` - Where an event stands: the file, the offset the event starts at, and the use the file is checked for.
+- `impl Place<'_>`
+  - `fn fault(self, fault: SvgFault) -> SvgProblem`
+- `fn event_rules(at: Place<'_>, event: Event<'_>, walk: &mut Walk) -> Result<Read, SvgProblem>` - The rules of one event of the reader, the walk moved past it.
 - `fn style_rules(data: &[u8], base: usize, style: &str, usage: SvgUse) -> Result<(), SvgProblem>` - The rules of the text of a `<style>`.
-- `fn element_rules(data: &[u8], event_start: usize, element: &BytesStart<'_>, depth: usize, walk: &mut Walk) -> Result<(), SvgProblem>` - The rules of one element and its attributes.
+- `fn element_rules(at: Place<'_>, element: &BytesStart<'_>, walk: &mut Walk) -> Result<(), SvgProblem>` - The rules of one element and its attributes.
 - `fn view_box_rules(data: &[u8], view_box: Option<ViewBox>, usage: SvgUse) -> Result<(), SvgProblem>` - The rules of the root's view box: four finite numbers, a positive size, square for an icon.
 
 ## `qymcad_icons::svg::clean`
@@ -172,6 +179,11 @@ The cleaner: an SVG rewritten so it passes [`check_svg`], by removing exactly wh
 - `fn cleaned_start(start: &BytesStart<'_>, place: Place, links: Links, changed: &mut Cleaning) -> Result<BytesStart<'static>, SvgFault>` - The element with its refused and junk attributes removed; `changed` is set when anything was.
 - `fn place_of(open: usize, name: &[u8], root_seen: &mut RootSeen) -> Result<Place, SvgFault>` - Where an element opening at depth `open` stands; the root must be the one `<svg>`.
 - `pub fn clean_svg(data: &[u8]) -> Result<Vec<u8>, SvgProblem>` - Clean an icon so it passes [`check_svg`] for [`SvgUse::Icon`].
+- `enum Out` - What the cleaner does with one event read.
+- `struct Cleaner` - The walk of the cleaner: whether the file links, how deep it stands in an element left out, how many elements are open, whether the root was met, and whether anything was taken out.
+- `impl Cleaner`
+  - `fn cleaned<'a>(&mut self, event: Event<'a>) -> Result<Out<'a>, SvgFault>` - One event cleaned: an element the checker refuses left out with all it holds, the junk of editors left out, the rest written as it stands, its attributes cleaned.
+- `fn refused(element: &BytesStart<'_>) -> bool` - Whether the checker refuses the element itself, whatever it holds.
 
 ## `qymcad_icons::svg`
 

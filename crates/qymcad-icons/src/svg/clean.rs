@@ -149,89 +149,119 @@ pub fn clean_svg(data: &[u8]) -> Result<Vec<u8>, SvgProblem> {
     let mut reader = Reader::from_str(source);
     let mut writer = Writer::new(Vec::with_capacity(data.len()));
     let fail = |fault: SvgFault| SvgProblem::at(data, 0, fault);
-    let mut skipped = 0usize;
-    let mut open = 0usize;
-    let mut root_seen = RootSeen::Not;
-    let mut changed = Cleaning::Untouched;
+    let mut cleaner = Cleaner { links, skipped: 0, open: 0, root_seen: RootSeen::Not, changed: Cleaning::Untouched };
     loop {
         let event = reader.read_event().map_err(|_| fail(SvgFault::NotXml))?;
-        let written = match event {
-            Event::Start(_) if skipped > 0 => {
-                skipped += 1;
-                open += 1;
-                None
+        match cleaner.cleaned(event).map_err(fail)? {
+            Out::Write(event) => writer.write_event(event).map_err(|_| fail(SvgFault::NotXml))?,
+            Out::Drop => {}
+            Out::End => break,
+        }
+    }
+    if cleaner.root_seen == RootSeen::Not || cleaner.open != 0 || cleaner.skipped != 0 {
+        return Err(fail(SvgFault::UnclosedRoot));
+    }
+    let mut out = writer.into_inner();
+    if !out.ends_with(b"\n") {
+        out.push(b'\n');
+    }
+    match check_svg(&out, SvgUse::Icon) {
+        Ok(()) => Ok(out),
+        Err(problem) if cleaner.changed == Cleaning::Changed => Err(problem),
+        Err(problem) => Err(SvgProblem { fault: SvgFault::NeedsManualRepair, ..problem }),
+    }
+}
+
+/// What the cleaner does with one event read.
+enum Out<'a> {
+    /// The event written, as read or cleaned.
+    Write(Event<'a>),
+    /// The event left out.
+    Drop,
+    /// The end of the file.
+    End,
+}
+
+/// The walk of the cleaner: whether the file links, how deep it stands in an element left out, how many elements
+/// are open, whether the root was met, and whether anything was taken out.
+struct Cleaner {
+    links: Links,
+    skipped: usize,
+    open: usize,
+    root_seen: RootSeen,
+    changed: Cleaning,
+}
+
+impl Cleaner {
+    /// One event cleaned: an element the checker refuses left out with all it holds, the junk of editors left out,
+    /// the rest written as it stands, its attributes cleaned.
+    fn cleaned<'a>(&mut self, event: Event<'a>) -> Result<Out<'a>, SvgFault> {
+        Ok(match event {
+            Event::Start(_) if self.skipped > 0 => {
+                self.skipped += 1;
+                self.open += 1;
+                Out::Drop
             }
             Event::Start(start) => {
-                let place = place_of(open, start.name().as_ref(), &mut root_seen).map_err(fail)?;
-                open += 1;
-                let name = String::from_utf8_lossy(start.name().as_ref()).into_owned();
-                if element_fault(&name).is_some() {
-                    skipped = 1;
-                    changed = Cleaning::Changed;
-                    None
+                let place = place_of(self.open, start.name().as_ref(), &mut self.root_seen)?;
+                self.open += 1;
+                if refused(&start) {
+                    self.skipped = 1;
+                    self.changed = Cleaning::Changed;
+                    Out::Drop
                 } else {
-                    Some(Event::Start(cleaned_start(&start, place, links, &mut changed).map_err(fail)?))
+                    Out::Write(Event::Start(cleaned_start(&start, place, self.links, &mut self.changed)?))
                 }
             }
-            Event::Empty(_) if skipped > 0 => None,
+            Event::Empty(_) if self.skipped > 0 => Out::Drop,
             Event::Empty(empty) => {
-                let place = place_of(open, empty.name().as_ref(), &mut root_seen).map_err(fail)?;
-                let name = String::from_utf8_lossy(empty.name().as_ref()).into_owned();
-                if element_fault(&name).is_some() {
-                    changed = Cleaning::Changed;
-                    None
+                let place = place_of(self.open, empty.name().as_ref(), &mut self.root_seen)?;
+                if refused(&empty) {
+                    self.changed = Cleaning::Changed;
+                    Out::Drop
                 } else {
-                    Some(Event::Empty(cleaned_start(&empty, place, links, &mut changed).map_err(fail)?))
+                    Out::Write(Event::Empty(cleaned_start(&empty, place, self.links, &mut self.changed)?))
                 }
             }
             Event::End(end) => {
-                open = open.checked_sub(1).ok_or_else(|| fail(SvgFault::UnexpectedClose))?;
-                if skipped > 0 {
-                    skipped -= 1;
-                    None
+                self.open = self.open.checked_sub(1).ok_or(SvgFault::UnexpectedClose)?;
+                if self.skipped > 0 {
+                    self.skipped -= 1;
+                    Out::Drop
                 } else {
-                    Some(Event::End(end))
+                    Out::Write(Event::End(end))
                 }
             }
-            Event::Text(text) if open == 0 => {
+            Event::Text(text) if self.open == 0 => {
                 let bytes: &[u8] = text.as_ref();
                 if !bytes.iter().all(u8::is_ascii_whitespace) {
-                    return Err(fail(SvgFault::OutsideRoot));
+                    return Err(SvgFault::OutsideRoot);
                 }
-                changed = Cleaning::Changed;
-                None
+                self.changed = Cleaning::Changed;
+                Out::Drop
             }
-            Event::CData(_) | Event::GeneralRef(_) if open == 0 => return Err(fail(SvgFault::OutsideRoot)),
+            Event::CData(_) | Event::GeneralRef(_) if self.open == 0 => return Err(SvgFault::OutsideRoot),
             Event::Decl(_) | Event::DocType(_) | Event::PI(_) | Event::Comment(_) => {
-                changed = Cleaning::Changed;
-                None
+                self.changed = Cleaning::Changed;
+                Out::Drop
             }
-            Event::Eof => break,
-            Event::Text(_) | Event::CData(_) | Event::GeneralRef(_) if skipped > 0 => None,
+            Event::Eof => Out::End,
+            Event::Text(_) | Event::CData(_) | Event::GeneralRef(_) if self.skipped > 0 => Out::Drop,
             Event::GeneralRef(reference) => {
                 if predefined_entity(reference.as_ref()) {
-                    Some(Event::GeneralRef(reference))
+                    Out::Write(Event::GeneralRef(reference))
                 } else {
-                    changed = Cleaning::Changed;
-                    None
+                    self.changed = Cleaning::Changed;
+                    Out::Drop
                 }
             }
-            other @ (Event::Text(_) | Event::CData(_)) => Some(other),
-        };
-        if let Some(event) = written {
-            writer.write_event(event).map_err(|_| fail(SvgFault::NotXml))?;
-        }
+            other @ (Event::Text(_) | Event::CData(_)) => Out::Write(other),
+        })
     }
-    if root_seen == RootSeen::Not || open != 0 || skipped != 0 {
-        return Err(fail(SvgFault::UnclosedRoot));
-    }
-    let mut cleaned = writer.into_inner();
-    if !cleaned.ends_with(b"\n") {
-        cleaned.push(b'\n');
-    }
-    match check_svg(&cleaned, SvgUse::Icon) {
-        Ok(()) => Ok(cleaned),
-        Err(problem) if changed == Cleaning::Changed => Err(problem),
-        Err(problem) => Err(SvgProblem { fault: SvgFault::NeedsManualRepair, ..problem }),
-    }
+}
+
+/// Whether the checker refuses the element itself, whatever it holds.
+fn refused(element: &BytesStart<'_>) -> bool {
+    let name = String::from_utf8_lossy(element.name().as_ref()).into_owned();
+    element_fault(&name).is_some()
 }
