@@ -3,6 +3,7 @@
 //! tells pieces apart is kept, its markup escapes read back to the characters they stand for, and the names a slicer's
 //! project gives the parts of a 3MF are taken.
 
+use crate::base64;
 use std::fmt::Write as _;
 use std::io::{Cursor, Write};
 
@@ -63,26 +64,6 @@ fn gltf(nodes: &[Option<&str>], mesh: Option<&str>) -> Vec<u8> {
         "buffers": [{"byteLength": 36, "uri": format!("data:application/octet-stream;base64,{}", base64(&bin))}]
     });
     serde_json::to_vec(&doc).expect("json")
-}
-
-/// Base64 for a data URI.
-fn base64(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::new();
-    for chunk in bytes.chunks(3) {
-        let mut n = 0u32;
-        for (k, b) in chunk.iter().enumerate() {
-            n |= u32::from(*b) << (16 - 8 * k);
-        }
-        for k in 0..=chunk.len() {
-            let six = usize::try_from((n >> (18 - 6 * k)) & 63).expect("six bits");
-            out.push(char::from(ALPHABET[six]));
-        }
-        for _ in chunk.len()..3 {
-            out.push('=');
-        }
-    }
-    out
 }
 
 /// A 3MF package of these entries.

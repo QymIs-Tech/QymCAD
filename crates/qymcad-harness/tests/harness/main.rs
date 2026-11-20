@@ -452,3 +452,11 @@ pub(crate) fn pixels_about(at: egui::Pos2, half: u32) -> Vec<qymcad_raster::Pixe
         })
         .collect()
 }
+
+/// What the window holds selected: each item as the selection names it.
+pub(crate) fn selected(driver: &Driver) -> Vec<qymcad_doc::ItemRef> {
+    driver
+        .harness()
+        .read(|read| read.selection().items().iter().map(|picked| picked.item).collect())
+        .unwrap_or_default()
+}

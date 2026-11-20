@@ -4,7 +4,7 @@
 //! program has a place for, writes its own files and says so; the next start reads its own files and says nothing.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use qymcad_home::{Home, ResourceId, UnixSecs};
 use qymcad_phrase::{LanguageChoice, LanguageCode, Phrase, key};
@@ -16,16 +16,12 @@ use qymcad_settings::{
     ZoomWhileEditing,
 };
 
-const RELEASED: &str = include_str!("released-app.ron");
+#[path = "common/scratch.rs"]
+mod scratch;
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qymcad-settings-released").join(name);
-    if dir.exists() {
-        fs::remove_dir_all(&dir).unwrap();
-    }
-    fs::create_dir_all(&dir).unwrap();
-    dir
-}
+use scratch::scratch;
+
+const RELEASED: &str = include_str!("released-app.ron");
 
 /// A setting carried, as read back, and as the released file holds it.
 struct Carried {

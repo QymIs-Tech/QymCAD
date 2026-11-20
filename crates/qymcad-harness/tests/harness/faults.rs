@@ -2,6 +2,7 @@
 //! of the line count the errors and the warnings, a click with one fault goes straight to it, with several the window
 //! of faults opens and a row of it goes to its place - into its part, the operation selected.
 
+use crate::selected;
 use qymcad_doc::{AnyId, FeatureCode, ItemRef};
 use qymcad_harness::{Driver, Fixture, words_of};
 use qymcad_phrase::key;
@@ -11,14 +12,6 @@ use crate::start;
 /// The words of a widget with the icons dropped: an icon of the icon font is a letter of the private range.
 fn plain(words: &str) -> String {
     words.chars().filter(|c| !('\u{e000}'..='\u{f8ff}').contains(c)).collect::<String>().trim().to_owned()
-}
-
-/// What is selected.
-fn selected(driver: &Driver) -> Vec<ItemRef> {
-    driver
-        .harness()
-        .read(|read| read.selection().items().iter().map(|picked| picked.item).collect())
-        .unwrap_or_default()
 }
 
 /// Where the badge of the faults counting `count` stands on the line of messages, the lowest widget saying that

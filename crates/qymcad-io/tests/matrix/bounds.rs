@@ -6,6 +6,7 @@
 //! refusal comes before anything is reserved by the count (a count past the data never reaches an allocation; a
 //! reservation of it would abort the check). An accessor inside its data reads.
 
+use crate::base64;
 use proptest::prelude::*;
 use proptest::test_runner::TestCaseError;
 use qymcad_io::{ElementKind, FileRefusal, FileSpot, FormatId, NoSideFiles, ReadLimits, read_mesh};
@@ -175,26 +176,6 @@ impl Header {
         });
         serde_json::to_vec(&doc).expect("json")
     }
-}
-
-/// Base64 for a data URI.
-fn base64(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::new();
-    for chunk in bytes.chunks(3) {
-        let mut n = 0u32;
-        for (k, b) in chunk.iter().enumerate() {
-            n |= u32::from(*b) << (16 - 8 * k);
-        }
-        for k in 0..=chunk.len() {
-            let six = usize::try_from((n >> (18 - 6 * k)) & 63).expect("six bits");
-            out.push(char::from(ALPHABET[six]));
-        }
-        for _ in chunk.len()..3 {
-            out.push('=');
-        }
-    }
-    out
 }
 
 #[test]

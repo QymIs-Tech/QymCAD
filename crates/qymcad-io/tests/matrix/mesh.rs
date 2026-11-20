@@ -1,6 +1,8 @@
 //! The mesh rows: a fixture tree written and read back compared by what the format keeps ([`Keeps`]), and the
 //! damaged files of every mesh reader.
 
+use crate::base64;
+use crate::generate::{groups, groups_held};
 use std::io::{Cursor, Write};
 
 use qymcad_io::{
@@ -107,25 +109,6 @@ fn seen(tree: &MeshTree, keeps: Keeps) -> Vec<Seen> {
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));
     out
-}
-
-/// The names of the groups of a tree, sorted.
-fn groups(tree: &MeshTree) -> Vec<Option<String>> {
-    let mut names: Vec<Option<String>> =
-        tree.nodes().iter().filter(|n| n.content == NodeContent::Group).map(|n| n.name.clone()).collect();
-    names.sort();
-    names
-}
-
-/// The names of the groups of a tree written that a file of `format` gives back, sorted. A 3MF holds a group at the
-/// top as a build item of an object of parts and reads such an item back as its parts at the top, as the released
-/// reader did: the groups below the top come back, the top ones do not.
-fn groups_held(tree: &MeshTree, format: FormatId) -> Vec<Option<String>> {
-    let held = |n: &MeshNode| format != FormatId::ThreeMf || n.parent.is_some();
-    let mut names: Vec<Option<String>> =
-        tree.nodes().iter().filter(|n| n.content == NodeContent::Group && held(n)).map(|n| n.name.clone()).collect();
-    names.sort();
-    names
 }
 
 impl SeenTriangle {
@@ -245,26 +228,6 @@ fn amf(spoil: Spoil<'_>) -> Vec<u8> {
         vertex("0", "1")
     )
     .into_bytes()
-}
-
-/// Base64 for a data URI.
-fn base64(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::new();
-    for chunk in bytes.chunks(3) {
-        let mut n = 0u32;
-        for (k, b) in chunk.iter().enumerate() {
-            n |= u32::from(*b) << (16 - 8 * k);
-        }
-        for k in 0..=chunk.len() {
-            let six = usize::try_from((n >> (18 - 6 * k)) & 63).expect("six bits");
-            out.push(char::from(ALPHABET[six]));
-        }
-        for _ in chunk.len()..3 {
-            out.push('=');
-        }
-    }
-    out
 }
 
 /// A glTF of one triangle: three positions, the second's x given, indices given; `nodes` and `uri` as given.

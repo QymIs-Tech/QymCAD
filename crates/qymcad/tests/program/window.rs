@@ -10,14 +10,7 @@ use qymcad_home::{Chosen, OsTarget};
 use qymcad_io::{FORMATS, Writes};
 use qymcad_phrase::{Arg, Phrase, Tone, key};
 
-use crate::hand::{CheckHome, SCREEN, click_at, empty_home, frame, middle, start_on};
-
-/// Frames with no input.
-fn frames(harness: &mut Harness, count: u32) {
-    for _ in 0..count {
-        frame(harness, Vec::new());
-    }
-}
+use crate::hand::{CheckHome, SCREEN, click_at, empty_home, frame, frames, middle, start_on};
 
 /// The first widget whose words end with `words` (an item of a menu carries its icon first, a submenu its arrow
 /// after).

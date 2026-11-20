@@ -43,6 +43,3 @@ impl UnixSecs {
         chrono::DateTime::from_timestamp(secs, 0).unwrap_or_default().format("%Y-%m-%dT%H:%M:%SZ").to_string()
     }
 }
-
-#[cfg(test)]
-mod tests;

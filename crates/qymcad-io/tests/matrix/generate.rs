@@ -360,7 +360,7 @@ fn as_named_by(tree: &MeshTree, format: FormatId) -> MeshTree {
 }
 
 /// The names of the groups of a tree, sorted.
-fn groups(tree: &MeshTree) -> Vec<Option<String>> {
+pub(crate) fn groups(tree: &MeshTree) -> Vec<Option<String>> {
     let mut names: Vec<Option<String>> =
         tree.nodes().iter().filter(|n| n.content == NodeContent::Group).map(|n| n.name.clone()).collect();
     names.sort();
@@ -370,7 +370,7 @@ fn groups(tree: &MeshTree) -> Vec<Option<String>> {
 /// The names of the groups of a tree written that a file of `format` gives back, sorted. A 3MF holds a group at the
 /// top as a build item of an object of parts and reads such an item back as its parts at the top, as the released
 /// reader did: the groups below the top come back, the top ones do not.
-fn groups_held(tree: &MeshTree, format: FormatId) -> Vec<Option<String>> {
+pub(crate) fn groups_held(tree: &MeshTree, format: FormatId) -> Vec<Option<String>> {
     let held = |n: &MeshNode| format != FormatId::ThreeMf || n.parent.is_some();
     let mut names: Vec<Option<String>> =
         tree.nodes().iter().filter(|n| n.content == NodeContent::Group && held(n)).map(|n| n.name.clone()).collect();

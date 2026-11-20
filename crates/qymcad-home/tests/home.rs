@@ -37,19 +37,16 @@ fn the_folder_of_this_user_carries_the_programs_name_never_the_last_part_of_the_
     assert!(!home.root().components().any(|c| c.as_os_str() == "cad"), "{root}");
 }
 
-/// A fresh folder of the check under the build's folder of temporary files, named `name`.
-fn fresh_folder(name: &str) -> PathBuf {
-    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("qymcad-home-portable").join(name);
-    let _gone = std::fs::remove_dir_all(&path);
-    std::fs::create_dir_all(&path).expect("the folder of the check");
-    path
-}
+#[expect(dead_code, reason = "the common folder is shared with the shelf and the watcher; this file takes the scratch")]
+mod common;
+
+use common::scratch;
 
 #[test]
 fn a_library_folder_beside_the_executable_makes_the_home_portable() {
-    let exe = fresh_folder("marked");
+    let exe = scratch("marked");
     std::fs::create_dir_all(exe.join("library")).expect("the library folder");
-    let home = Home::under(fresh_folder("marked-home")).portable_if_marked(Some(exe.clone()));
+    let home = Home::under(scratch("marked-home")).portable_if_marked(Some(exe.clone()));
     assert!(
         matches!(home.portability(), Portability::Portable { beside_exe } if *beside_exe == exe),
         "a library beside the executable left the home {:?}",
@@ -60,9 +57,9 @@ fn a_library_folder_beside_the_executable_makes_the_home_portable() {
 
 #[test]
 fn no_library_folder_beside_the_executable_leaves_the_home_installed() {
-    let home = Home::under(fresh_folder("unmarked-home")).portable_if_marked(Some(fresh_folder("unmarked")));
+    let home = Home::under(scratch("unmarked-home")).portable_if_marked(Some(scratch("unmarked")));
     assert_eq!(home.portability(), &Portability::Installed, "a folder without a library made the home portable");
     assert!(!home.is_portable_for(ResourceKind::LibraryPart), "the parts library of an installed home is portable");
-    let unknown = Home::under(fresh_folder("unknown-home")).portable_if_marked(None);
+    let unknown = Home::under(scratch("unknown-home")).portable_if_marked(None);
     assert_eq!(unknown.portability(), &Portability::Installed, "no folder known made the home portable");
 }

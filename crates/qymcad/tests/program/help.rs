@@ -19,7 +19,7 @@ use std::sync::Arc;
 use qymcad_phrase::LanguageChoice;
 use qymcad_words::{Catalogue, KeyStyle, SystemLocale, Words};
 
-use crate::hand::{CheckHome, click_at, empty_home, frame, middle, start_on, type_text};
+use crate::hand::{CheckHome, click_at, empty_home, frame, frames, middle, start_on, type_text};
 
 /// Every language the catalogue speaks.
 fn languages() -> Vec<String> {
@@ -112,14 +112,6 @@ fn open_reference(harness: &mut Harness) {
     assert!(harness.dialog_open("settings"), "the item opened the settings");
     let hint = harness.say(&Phrase::new(key!("hotkeys-filter-hint")));
     assert!(harness.seen().labelled(&hint).is_some(), "the settings opened on the page of the keys");
-}
-
-/// `count` frames with no input, whatever the program is doing: a window shown for the first time lays itself out
-/// over its first frames.
-fn frames(harness: &mut Harness, count: u32) {
-    for _ in 0..count {
-        frame(harness, Vec::new());
-    }
 }
 
 /// The words of the catalogue in the language the help is read in, which the help writes its tables in.

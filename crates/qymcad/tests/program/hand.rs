@@ -58,6 +58,13 @@ pub(crate) fn frame(harness: &mut Harness, events: Vec<egui::Event>) {
     let _seen = harness.frame(egui::RawInput { events, ..egui::RawInput::default() });
 }
 
+/// `count` frames with nothing pressed: the program comes on as a person waits.
+pub(crate) fn frames(harness: &mut Harness, count: u32) {
+    for _ in 0..count {
+        frame(harness, Vec::new());
+    }
+}
+
 /// The middle of a widget.
 pub(crate) fn middle(node: &SeenNode) -> egui::Pos2 {
     node.bounds.expect("a widget on screen has bounds").center()

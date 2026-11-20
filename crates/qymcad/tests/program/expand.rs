@@ -9,7 +9,7 @@ use qymcad_phrase::Phrase;
 use qymcad_scene::{BoundsOf, scene_bounds};
 use qymcad_tool::Expansion;
 
-use crate::hand::{click_at, empty_home, frame, middle, press_key, start_on};
+use crate::hand::{click_at, empty_home, frame, frames, middle, press_key, start_on};
 
 /// A tool of the check: its button, and what its slot takes.
 struct Taken {
@@ -28,13 +28,6 @@ enum Kind {
 
 const TOOLS: [Taken; 2] =
     [Taken { button: "Fillet", takes: Kind::Edges }, Taken { button: "Shell", takes: Kind::Faces }];
-
-/// Frames with no input.
-fn frames(harness: &mut Harness, count: u32) {
-    for _ in 0..count {
-        frame(harness, Vec::new());
-    }
-}
 
 /// The button whose words are `words`.
 fn button(harness: &Harness, words: &str) -> Option<SeenNode> {

@@ -3,19 +3,14 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
 
 use qymcad_home::{safe_file_stem, write_atomically, write_folder_atomically};
 use qymcad_phrase::MessageKey;
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qymcad-home").join(name);
-    if dir.exists() {
-        fs::remove_dir_all(&dir).unwrap();
-    }
-    fs::create_dir_all(&dir).unwrap();
-    dir
-}
+#[expect(dead_code, reason = "the common folder is shared with the shelf and the watcher; this file takes the scratch")]
+mod common;
+
+use common::scratch;
 
 /// A title and the stem it becomes.
 struct Stem {

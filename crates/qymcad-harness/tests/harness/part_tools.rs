@@ -1,6 +1,7 @@
 //! THE PART'S TOOLS driven through the window where their behaviour is read against the released program: what a tool
 //! says on its plate and what it builds from the values a person types in its box.
 
+use crate::selected;
 use qymcad_doc::TopoKind;
 use qymcad_harness::{Driver, Fixture, measure_like, words_of};
 use qymcad_math::{Box3, Point3};
@@ -88,14 +89,6 @@ fn a_click_on_the_side_of_a_cylinder_selects_it_and_the_thread_taken_after_holds
     let held = driver.harness().held(|tool| tool.state.slots.values().map(|fill| fill.values.len()).sum::<usize>());
     assert_eq!(held, Some(1), "the thread taken after the click holds nothing");
     driver.quit();
-}
-
-/// What the window holds selected: each item as the selection names it.
-fn selected(driver: &Driver) -> Vec<qymcad_doc::ItemRef> {
-    driver
-        .harness()
-        .read(|read| read.selection().items().iter().map(|picked| picked.item).collect())
-        .unwrap_or_default()
 }
 
 /// A COMMAND OF THE PART APPLIED LEAVES NOTHING SELECTED, A BOOLEAN ITS BODY: the released Part put a command down

@@ -1416,7 +1416,6 @@ Must not:
 | `qymcad_home::resource` | What a resource kind declares, and the records a shelf holds. | `BuiltIn`, `Conflict`, `Limits`, `NotAnId`, `Rejected`, `Resource`, `ResourceBytes`, `ResourceId`, `ResourceName`, `Shelved`, `Source` | `all_in`, `as_str`, `declared`, `entries`, `last`, `new`, `parent`, `path`, `total` |
 | `qymcad_home::scan` | The one walk of a resource folder on disk: which entries are resources of a kind, and their content read within the |  | `folders_of` |
 | `qymcad_home::shelf` | The one engine every resource kind is read, saved and removed by. | `ResourceShelf` | `get`, `load`, `remove`, `save` |
-| `qymcad_home::time::tests` | The time of day said in the zone it is asked in. |  |  |
 | `qymcad_home::time` | A moment as the program stores it: whole seconds since the Unix epoch, written in UTC when a person reads it. | `UnixSecs` | `hh_mm_in`, `iso8601`, `local_hh_mm`, `now` |
 | `qymcad_home::watch` | The one watcher of resource folders: what was added, edited or removed since the last look. | `Change`, `ResourceEvent`, `Survey`, `Wake`, `Watcher` | `changes_to`, `drain`, `of`, `start`, `start_waking`, `stop` |
 

@@ -159,3 +159,23 @@ fn every_format_row_round_trips_its_fixture_and_refuses_every_damage_exactly() {
     failures.extend(damages.iter().filter_map(check_damage));
     assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
 }
+
+/// Base64 for a data URI.
+pub(crate) fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let mut n = 0u32;
+        for (k, b) in chunk.iter().enumerate() {
+            n |= u32::from(*b) << (16 - 8 * k);
+        }
+        for k in 0..=chunk.len() {
+            let six = usize::try_from((n >> (18 - 6 * k)) & 63).expect("six bits");
+            out.push(char::from(ALPHABET[six]));
+        }
+        for _ in chunk.len()..3 {
+            out.push('=');
+        }
+    }
+    out
+}
