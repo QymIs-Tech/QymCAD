@@ -1139,6 +1139,7 @@ Must not:
 | `qymcad_compat::v2::to_v3::finish` | The kinds of node that change a body in place - fillet, chamfer, shell, draft, hole, thread, auger, push and remove |  |  |
 | `qymcad_compat::v2::to_v3::free` | The free contours of a schema-2 document: the contours of its one list that no sketch holds, carried over as the |  |  |
 | `qymcad_compat::v2::to_v3::held` | THE COPIES OF A PATTERN OF A RELEASED FILE HELD BY THEIR IMAGES: the released program laid the copies of a pattern |  |  |
+| `qymcad_compat::v2::to_v3::holders` | The nodes that hold the sketches and datums no kept node of schema 2 held: one each, put right before the first |  |  |
 | `qymcad_compat::v2::to_v3::order` | Datum planes moved up to the sketches that lie on them. The released program let a sketch be put onto a plane made |  |  |
 | `qymcad_compat::v2::to_v3::sketch` | The sketches: their plane and frame, points and curves, figures, patterns, texts, notes, projections and offsets. |  |  |
 | `qymcad_compat::v2::to_v3::timeline` | The timeline: which old nodes the step keeps and the bodies they make, then each kept node as a node of schema 3, |  |  |

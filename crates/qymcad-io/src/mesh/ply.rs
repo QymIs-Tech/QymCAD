@@ -340,6 +340,19 @@ struct Channels {
 }
 
 impl Channels {
+    /// The channel a property of `name` gives, read from `cur` where it names one as a single scalar.
+    fn read(&mut self, name: &str, prop: Prop, cur: &mut Cursor<'_>) -> Result<ChannelProp, FileRefusal> {
+        let Prop::One(s) = prop else { return Ok(ChannelProp::Other) };
+        let slot = match name {
+            "red" | "diffuse_red" => &mut self.r,
+            "green" | "diffuse_green" => &mut self.g,
+            "blue" | "diffuse_blue" => &mut self.b,
+            _ => return Ok(ChannelProp::Other),
+        };
+        *slot = Some(cur.channel(s)?);
+        Ok(ChannelProp::Read)
+    }
+
     /// The colour, where all three channels are given.
     fn colour(self) -> Option<Rgb> {
         Some(Rgb { r: self.r?, g: self.g?, b: self.b? })
@@ -356,10 +369,11 @@ fn vertex(cur: &mut Cursor<'_>, element: &Element, body: &mut Body) -> Result<()
             ("x", Prop::One(s)) => p.x = cur.coordinate(*s, number)?,
             ("y", Prop::One(s)) => p.y = cur.coordinate(*s, number)?,
             ("z", Prop::One(s)) => p.z = cur.coordinate(*s, number)?,
-            ("red" | "diffuse_red", Prop::One(s)) => rgb.r = Some(cur.channel(*s)?),
-            ("green" | "diffuse_green", Prop::One(s)) => rgb.g = Some(cur.channel(*s)?),
-            ("blue" | "diffuse_blue", Prop::One(s)) => rgb.b = Some(cur.channel(*s)?),
-            _ => cur.skip(*prop)?,
+            _ => {
+                if rgb.read(name, *prop, cur)? == ChannelProp::Other {
+                    cur.skip(*prop)?;
+                }
+            }
         }
     }
     body.mesh.verts.push(p);
@@ -374,26 +388,13 @@ fn face(cur: &mut Cursor<'_>, element: &Element, body: &mut Body, budget: &mut B
     for NamedProp { name, prop } in &element.props {
         match (name.as_str(), prop) {
             ("vertex_indices" | "vertex_index", Prop::List { count, item }) => {
-                let n = cur.list_count(*count)?;
-                budget.triangles(n.saturating_sub(2))?;
-                let mut corners = Vec::new();
-                for _ in 0..n {
-                    let at = FileSpot::Element { kind: ElementKind::Triangle, number: body.mesh.tris.len() + 1 };
-                    let raw = cur.value(*item).ok_or(FileRefusal::Truncated { format: FormatId::Ply })?;
-                    corners.push(whole_index(raw).ok_or(FileRefusal::IndexOutOfRange { format: FormatId::Ply, at })?);
-                }
-                if let Some((&first, rest)) = corners.split_first() {
-                    for pair in rest.windows(2) {
-                        if let [b, c] = pair {
-                            body.mesh.tris.push(Triangle::from([first, *b, *c]));
-                        }
-                    }
+                fan(cur, ListProp { count: *count, item: *item }, &mut body.mesh.tris, budget)?;
+            }
+            _ => {
+                if rgb.read(name, *prop, cur)? == ChannelProp::Other {
+                    cur.skip(*prop)?;
                 }
             }
-            ("red" | "diffuse_red", Prop::One(s)) => rgb.r = Some(cur.channel(*s)?),
-            ("green" | "diffuse_green", Prop::One(s)) => rgb.g = Some(cur.channel(*s)?),
-            ("blue" | "diffuse_blue", Prop::One(s)) => rgb.b = Some(cur.channel(*s)?),
-            _ => cur.skip(*prop)?,
         }
     }
     if let Some(colour) = rgb.colour() {
@@ -401,6 +402,42 @@ fn face(cur: &mut Cursor<'_>, element: &Element, body: &mut Body, budget: &mut B
         body.face_colours.extend(std::iter::repeat_n(colour, made));
     }
     Ok(())
+}
+
+/// The types of a list property: of its count and of its items.
+#[derive(Clone, Copy)]
+struct ListProp {
+    count: Scalar,
+    item: Scalar,
+}
+
+/// A face's list of corners read and fanned from its first corner into `tris`, the budget counted first.
+fn fan(cur: &mut Cursor<'_>, list: ListProp, tris: &mut Vec<Triangle>, budget: &mut Budget) -> Result<(), FileRefusal> {
+    let n = cur.list_count(list.count)?;
+    budget.triangles(n.saturating_sub(2))?;
+    let mut corners = Vec::new();
+    for _ in 0..n {
+        let at = FileSpot::Element { kind: ElementKind::Triangle, number: tris.len() + 1 };
+        let raw = cur.value(list.item).ok_or(FileRefusal::Truncated { format: FormatId::Ply })?;
+        corners.push(whole_index(raw).ok_or(FileRefusal::IndexOutOfRange { format: FormatId::Ply, at })?);
+    }
+    if let Some((&first, rest)) = corners.split_first() {
+        for pair in rest.windows(2) {
+            if let [b, c] = pair {
+                tris.push(Triangle::from([first, *b, *c]));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether a property was a colour channel.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ChannelProp {
+    /// A channel, read.
+    Read,
+    /// Another property, not read.
+    Other,
 }
 
 /// The binary PLY of the tree: every triangle in the world in one mesh, coordinates as doubles so they read back

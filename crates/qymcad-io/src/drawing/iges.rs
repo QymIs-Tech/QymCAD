@@ -179,65 +179,66 @@ impl Drawing<'_> {
             return Ok(false);
         }
         let place = self.own_matrix(at.de).then(at.place);
-        let v = |k: usize| e.params.get(k).and_then(|s| num(s)).unwrap_or(0.0);
-        let given = |k: usize| e.params.get(k).is_some_and(|x| !x.trim().is_empty());
-        let or = |k: usize, default: f64| if given(k) { v(k) } else { default };
         let mark = pen.mark();
-        let curve = matches!(e.typ, types::ARC | types::COPIOUS | types::LINE | types::SPLINE);
-        // a number that is not a number leaves its curve out, named
-        if curve && !e.params.iter().skip(1).all(|s| num(s).is_none_or(f64::is_finite)) {
-            pen.count(type_name(e.typ), LeftOutWhy::Invalid);
-            return Ok(false);
+        if matches!(e.typ, types::ARC | types::COPIOUS | types::LINE | types::SPLINE) {
+            // a number that is not a number leaves its curve out, named
+            if !e.params.iter().skip(1).all(|s| num(s).is_none_or(f64::is_finite)) {
+                pen.count(type_name(e.typ), LeftOutWhy::Invalid);
+                return Ok(false);
+            }
+            draw_curve(place, e, pen)?;
+            pen.keep_finite(mark, &type_name(e.typ));
+        } else {
+            self.draw_structure(at, place, e, pen)?;
         }
-        let point = |x: usize| Point3 { x: v(x), y: v(x + 1), z: v(x + 2) };
+        Ok(pen.mark() > mark)
+    }
+
+    /// A structural entity at `at`: the members of a composite or a subfigure under `place` (its place with its own
+    /// matrix), the base of an instance or an array under the place it stands in (an instance turns by itself), or an
+    /// entity not read.
+    fn draw_structure(&self, at: Placed, place: Affine3, e: &Entity, pen: &mut Pen) -> Result<(), FileRefusal> {
         match e.typ {
-            types::LINE => line(place, Ends3 { from: point(1), to: point(4) }, pen)?,
-            types::ARC => {
-                let flat = |k: usize| Point2 { x: v(k), y: v(k + 1) };
-                arc(place, &ArcParams { zt: v(1), centre: flat(2), start: flat(4), end: flat(6) }, pen)?;
-            }
-            types::COPIOUS => copious(place, e, pen)?,
-            types::SPLINE => {
-                if !spline(place, &e.params, pen)? {
-                    pen.count(type_name(e.typ), LeftOutWhy::Invalid);
-                }
-            }
             types::COMPOSITE | types::SUBFIGURE | types::NETWORK_SUBFIGURE => {
                 for c in self.references(at.de) {
                     pen.budget().piece()?;
                     self.draw_one(Placed { de: c, place, depth: at.depth + 1 }, pen)?;
                 }
             }
-            types::INSTANCE | types::NETWORK_INSTANCE => {
-                // DE, X, Y, Z, then the scale (408) or the scales XS, YS, ZS (420), 1 and XS when not given
-                let xs = or(5, 1.0);
-                let scales = if e.typ == types::INSTANCE {
-                    Vec3 { x: xs, y: xs, z: xs }
-                } else {
-                    Vec3 { x: xs, y: or(6, xs), z: or(7, xs) }
-                };
-                let inst = Instance { at: Vec3 { x: v(2), y: v(3), z: v(4) }, scale: scales };
-                if let Some(base) = self.references(at.de).first() {
-                    pen.budget().piece()?;
-                    let placed = self.instance(at.de, at.place, &inst);
-                    self.draw_one(Placed { de: *base, place: placed, depth: at.depth + 1 }, pen)?;
-                }
-            }
+            types::INSTANCE | types::NETWORK_INSTANCE => self.draw_instance(at, e, pen)?,
             types::ARRAY => self.array(at, e, pen)?,
             types::TRANSFORM | types::GROUP | types::PROPERTY | types::VIEW => {}
             other => pen.count(type_name(other), LeftOutWhy::NotRead),
         }
-        if curve {
-            pen.keep_finite(mark, &type_name(e.typ));
+        Ok(())
+    }
+
+    /// An instance (408) or a network instance (420): its base drawn under the instance's place.
+    fn draw_instance(&self, at: Placed, e: &Entity, pen: &mut Pen) -> Result<(), FileRefusal> {
+        let v = |k: usize| number(e, k);
+        let given = |k: usize| e.params.get(k).is_some_and(|x| !x.trim().is_empty());
+        let or = |k: usize, default: f64| if given(k) { v(k) } else { default };
+        // DE, X, Y, Z, then the scale (408) or the scales XS, YS, ZS (420), 1 and XS when not given
+        let xs = or(5, 1.0);
+        let scales = if e.typ == types::INSTANCE {
+            Vec3 { x: xs, y: xs, z: xs }
+        } else {
+            Vec3 { x: xs, y: or(6, xs), z: or(7, xs) }
+        };
+        let inst = Instance { at: Vec3 { x: v(2), y: v(3), z: v(4) }, scale: scales };
+        if let Some(base) = self.references(at.de).first() {
+            pen.budget().piece()?;
+            let placed = self.instance(at.de, at.place, &inst);
+            self.draw_one(Placed { de: *base, place: placed, depth: at.depth + 1 }, pen)?;
         }
-        Ok(pen.mark() > mark)
+        Ok(())
     }
 
     /// A rectangular array (412): base, scale, lower-left corner, columns, rows, column and row spacing, rotation;
     /// then the count of the DO/DON'T list (0: every position), DO (0) or DON'T (1), and the positions, numbered
     /// from 1 at the lower left up each column, then up the next (IGES 5.3, 4.136).
     fn array(&self, at: Placed, e: &Entity, pen: &mut Pen) -> Result<(), FileRefusal> {
-        let v = |k: usize| e.params.get(k).and_then(|s| num(s)).unwrap_or(0.0);
+        let v = |k: usize| number(e, k);
         let integer = |k: usize| e.params.get(k).and_then(|s| int(s)).unwrap_or(0);
         let given = |k: usize| e.params.get(k).is_some_and(|x| !x.trim().is_empty());
         let s = if given(2) { v(2) } else { 1.0 };
@@ -277,6 +278,29 @@ struct ArcParams {
     end: Point2,
 }
 
+/// The number at `k` of the parameters of `e`, or 0 where it is missing or no number.
+fn number(e: &Entity, k: usize) -> f64 {
+    e.params.get(k).and_then(|s| num(s)).unwrap_or(0.0)
+}
+
+/// A curve entity - a line, an arc, copious data or a spline - drawn under `place`; a spline whose counts make no
+/// curve is left out, named.
+fn draw_curve(place: Affine3, e: &Entity, pen: &mut Pen) -> Result<(), FileRefusal> {
+    let v = |k: usize| number(e, k);
+    let point = |x: usize| Point3 { x: v(x), y: v(x + 1), z: v(x + 2) };
+    match e.typ {
+        types::LINE => line(place, Ends3 { from: point(1), to: point(4) }, pen)?,
+        types::ARC => {
+            let flat = |k: usize| Point2 { x: v(k), y: v(k + 1) };
+            arc(place, &ArcParams { zt: v(1), centre: flat(2), start: flat(4), end: flat(6) }, pen)?;
+        }
+        types::COPIOUS => copious(place, e, pen)?,
+        types::SPLINE if !spline(place, &e.params, pen)? => pen.count(type_name(e.typ), LeftOutWhy::Invalid),
+        _ => {}
+    }
+    Ok(())
+}
+
 /// An arc, a whole circle when its two ends meet.
 fn arc(place: Affine3, p: &ArcParams, pen: &mut Pen) -> Result<(), FileRefusal> {
     let lifted = Affine3 { linear: Matrix3::IDENTITY, shift: Vec3 { x: 0.0, y: 0.0, z: p.zt } }.then(place);
@@ -294,7 +318,7 @@ fn arc(place: Affine3, p: &ArcParams, pen: &mut Pen) -> Result<(), FileRefusal> 
 /// A copious data entity (106): forms 11 and 63 (points in a plane at a common height), 12 (points in space), 13
 /// (points with vectors) as a polyline, 63 closed; other forms are points or witness lines, not drawn.
 fn copious(place: Affine3, e: &Entity, pen: &mut Pen) -> Result<(), FileRefusal> {
-    let v = |k: usize| e.params.get(k).and_then(|s| num(s)).unwrap_or(0.0);
+    let v = |k: usize| number(e, k);
     let ip = e.params.get(1).and_then(|s| int(s)).unwrap_or(0);
     let n = e.params.get(2).and_then(|s| int(s)).and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
     // a count past the parameters given names points that are not there

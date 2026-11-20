@@ -211,10 +211,23 @@ impl Reading<'_> {
         mesh: &mut MeshBuild,
         budget: &mut Budget,
     ) -> Result<(), FileRefusal> {
-        let mode = prim["mode"].as_u64().unwrap_or(4);
-        if !(4..=6).contains(&mode) {
-            return Ok(());
+        let Some(topology) = Topology::of(prim["mode"].as_u64().unwrap_or(4)) else { return Ok(()) };
+        let at = self.vertices(prim, frame, mesh)?;
+        let indices = self.indices(prim, at.count)?;
+        let first = mesh.tris.len();
+        unroll(Unrolled { topology, indices: &indices, at }, &mut mesh.tris, budget)?;
+        // A mirror turns the triangles over: glTF takes the winding as counter-clockwise where the determinant of a
+        // node's global transform is positive. The places above are turns, so that sign is the sign of `frame`.
+        if frame.handedness() == qymcad_math::Handedness::Mirrored {
+            for t in mesh.tris.get_mut(first..).unwrap_or_default() {
+                *t = t.reversed();
+            }
         }
+        Ok(())
+    }
+
+    /// The points of a primitive's POSITION accessor laid through `frame` into `mesh`: where they start, how many.
+    fn vertices(&self, prim: &Value, frame: Affine3, mesh: &mut MeshBuild) -> Result<Vertices, FileRefusal> {
         let position = prim["attributes"]["POSITION"].as_u64().and_then(|a| usize::try_from(a).ok()).ok_or(
             FileRefusal::Broken {
                 format: FormatId::Glb,
@@ -227,51 +240,89 @@ impl Reading<'_> {
             let ours = to_ours(Vec3 { x: *x, y: *y, z: *z });
             mesh.verts.push(frame.point(Point3::from_vec(ours)));
         }
-        let n = index_u32(pos.len() / 3).unwrap_or(u32::MAX);
-        let indices: Vec<u32> = match prim["indices"].as_u64().and_then(|a| usize::try_from(a).ok()) {
-            Some(a) => {
-                let at = FileSpot::Element { kind: ElementKind::Accessor, number: a + 1 };
-                let mut out = Vec::new();
-                for v in accessor(self.doc, self.buffers, a)? {
-                    let index = whole_index(v).filter(|i| *i < n);
-                    out.push(index.ok_or(FileRefusal::IndexOutOfRange { format: FormatId::Glb, at: at.clone() })?);
-                }
-                out
-            }
-            None => (0..n).collect(),
-        };
-        let first = mesh.tris.len();
-        let tri = |a: u32, b: u32, c: u32| Triangle::from([base + a, base + b, base + c]);
-        let count = indices.len();
-        if mode == 4 {
-            budget.triangles(count / 3)?;
-            for [a, b, c] in indices.as_chunks::<3>().0 {
-                mesh.tris.push(tri(*a, *b, *c));
-            }
-        } else {
-            budget.triangles(count.saturating_sub(2))?;
-            for k in 2..count {
-                let (Some(&a), Some(&b), Some(&c), Some(&head)) =
-                    (indices.get(k - 2), indices.get(k - 1), indices.get(k), indices.first())
-                else {
-                    continue;
-                };
-                mesh.tris.push(match (mode, k % 2) {
-                    (5, 0) => tri(a, b, c),
-                    (5, _) => tri(b, a, c),
-                    _ => tri(head, b, c),
-                });
-            }
-        }
-        // A mirror turns the triangles over: glTF takes the winding as counter-clockwise where the determinant of a
-        // node's global transform is positive. The places above are turns, so that sign is the sign of `frame`.
-        if frame.handedness() == qymcad_math::Handedness::Mirrored {
-            for t in mesh.tris.get_mut(first..).unwrap_or_default() {
-                *t = t.reversed();
-            }
-        }
-        Ok(())
+        Ok(Vertices { base, count: index_u32(pos.len() / 3).unwrap_or(u32::MAX) })
     }
+
+    /// The indices of a primitive, each checked to name one of its `count` vertices; every vertex in order where it
+    /// has none.
+    fn indices(&self, prim: &Value, count: u32) -> Result<Vec<u32>, FileRefusal> {
+        let Some(a) = prim["indices"].as_u64().and_then(|a| usize::try_from(a).ok()) else {
+            return Ok((0..count).collect());
+        };
+        let at = FileSpot::Element { kind: ElementKind::Accessor, number: a + 1 };
+        let mut out = Vec::new();
+        for v in accessor(self.doc, self.buffers, a)? {
+            let index = whole_index(v).filter(|i| *i < count);
+            out.push(index.ok_or(FileRefusal::IndexOutOfRange { format: FormatId::Glb, at: at.clone() })?);
+        }
+        Ok(out)
+    }
+}
+
+/// How the indices of a primitive make triangles: glTF modes 4, 5 and 6.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Topology {
+    /// Every three, a triangle.
+    Triangles,
+    /// A strip: each index after the second closes a triangle with the two before it.
+    Strip,
+    /// A fan: each index after the second closes a triangle with the one before it and the first.
+    Fan,
+}
+
+impl Topology {
+    /// The topology of a mode; `None` for points and lines, which have no surface.
+    fn of(mode: u64) -> Option<Topology> {
+        match mode {
+            4 => Some(Topology::Triangles),
+            5 => Some(Topology::Strip),
+            6 => Some(Topology::Fan),
+            _ => None,
+        }
+    }
+}
+
+/// Where the vertices of a primitive start in the mesh, and how many it laid.
+#[derive(Clone, Copy)]
+struct Vertices {
+    base: u32,
+    count: u32,
+}
+
+/// The indices of a primitive, how they make triangles, and where its vertices stand.
+#[derive(Clone, Copy)]
+struct Unrolled<'i> {
+    topology: Topology,
+    indices: &'i [u32],
+    at: Vertices,
+}
+
+/// The triangles of a primitive into `tris`, the budget counted first; a strip and a fan unrolled.
+fn unroll(unrolled: Unrolled<'_>, tris: &mut Vec<Triangle>, budget: &mut Budget) -> Result<(), FileRefusal> {
+    let Unrolled { topology, indices, at } = unrolled;
+    let tri = |a: u32, b: u32, c: u32| Triangle::from([at.base + a, at.base + b, at.base + c]);
+    let count = indices.len();
+    if topology == Topology::Triangles {
+        budget.triangles(count / 3)?;
+        for [a, b, c] in indices.as_chunks::<3>().0 {
+            tris.push(tri(*a, *b, *c));
+        }
+        return Ok(());
+    }
+    budget.triangles(count.saturating_sub(2))?;
+    for k in 2..count {
+        let (Some(&a), Some(&b), Some(&c), Some(&head)) =
+            (indices.get(k - 2), indices.get(k - 1), indices.get(k), indices.first())
+        else {
+            continue;
+        };
+        tris.push(match (topology, k % 2) {
+            (Topology::Strip, 0) => tri(a, b, c),
+            (Topology::Strip, _) => tri(b, a, c),
+            (Topology::Triangles | Topology::Fan, _) => tri(head, b, c),
+        });
+    }
+    Ok(())
 }
 
 /// A node's own transform: its matrix (column-major 4x4), or translation * rotation * scale.

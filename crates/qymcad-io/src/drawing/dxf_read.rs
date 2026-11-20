@@ -343,6 +343,7 @@ fn ellipse(place: Affine3, e: &dxf::entities::Ellipse, pen: &mut Pen) -> Result<
 }
 
 /// What became of a spline.
+#[derive(Clone, Copy)]
 enum SplineRead {
     /// Drawn by its control data, or by its fit points when it is given by them alone.
     Drawn,
@@ -360,39 +361,85 @@ enum SplineRead {
 /// is told its numbers were invalid.
 fn spline(place: Affine3, s: &dxf::entities::Spline, pen: &mut Pen) -> Result<(), FileRefusal> {
     let mark = pen.mark();
+    let rational = rational_of(s);
+    let plan = spline_plan(s, &rational);
+    match plan.by {
+        DrawBy::Control => rational.lay(place, pen)?,
+        DrawBy::FitPoints => through_fit_points(place, s, pen)?,
+        DrawBy::Nothing => {}
+    }
+    let read = if pen.keep_finite(mark, &named("SPLINE")) { plan.read } else { SplineRead::Drawn };
+    read.tell(pen);
+    Ok(())
+}
+
+/// The rational B-spline of a SPLINE's control points, knots and weights (a weight of 1 each where they do not match
+/// the points).
+fn rational_of(s: &dxf::entities::Spline) -> Rational {
     let poles: Vec<Point3> = s.control_points.iter().map(flat).collect();
     let weights = if s.weight_values.len() == poles.len() { s.weight_values.clone() } else { vec![1.0; poles.len()] };
     let degree = usize::try_from(s.degree_of_curve.max(1)).unwrap_or(1);
-    let rational = Rational { degree, knots: s.knot_values.clone(), weights, poles, span: None };
+    Rational { degree, knots: s.knot_values.clone(), weights, poles, span: None }
+}
+
+/// What a spline is drawn by.
+#[derive(Clone, Copy)]
+enum DrawBy {
+    /// Its control data, which makes a curve.
+    Control,
+    /// The points it runs through.
+    FitPoints,
+    /// Nothing.
+    Nothing,
+}
+
+/// How a spline is drawn, and what is said of it when it lays a finite curve.
+struct SplinePlan {
+    by: DrawBy,
+    read: SplineRead,
+}
+
+/// The plan of a spline from what its data makes: the control data where it makes a curve, else the fit points
+/// where there are two finite ones at least; invalid where control data or a fit point is there and makes nothing.
+fn spline_plan(s: &dxf::entities::Spline, rational: &Rational) -> SplinePlan {
     let made = rational.makes_a_curve();
     let fit_finite = s.fit_points.iter().all(|q| q.x.is_finite() && q.y.is_finite());
     let invalid = !made && (!rational.poles.is_empty() || !rational.knots.is_empty() || !fit_finite);
     let drawn = made || (s.fit_points.len() >= 2 && fit_finite);
-    if made {
-        rational.lay(place, pen)?;
+    let by = if made {
+        DrawBy::Control
     } else if drawn {
-        let nodes: Vec<Point2> = s.fit_points.iter().map(|q| crate::drawing::lay::at(place, flat(q))).collect();
-        let through =
-            qymcad_curve2::SplineThrough { nodes, handles: Vec::new(), closure: qymcad_curve2::Closure::Open };
-        if let Ok(b) = qymcad_curve2::BSpline::through(&through) {
-            pen.push(qymcad_curve2::Curve::Spline(b))?;
-        }
-    }
-    let read = if pen.keep_finite(mark, &named("SPLINE")) {
-        match (drawn, invalid) {
-            (true, false) => SplineRead::Drawn,
-            (true, true) => SplineRead::Redrawn,
-            (false, true) => SplineRead::Invalid,
-            (false, false) => SplineRead::Skipped,
-        }
+        DrawBy::FitPoints
     } else {
-        SplineRead::Drawn
+        DrawBy::Nothing
     };
-    match read {
-        SplineRead::Drawn => {}
-        SplineRead::Redrawn => pen.count(named("SPLINE"), LeftOutWhy::Redrawn),
-        SplineRead::Invalid => pen.count(named("SPLINE"), LeftOutWhy::Invalid),
-        SplineRead::Skipped => pen.count(named("SPLINE"), LeftOutWhy::NotRead),
+    let read = match (drawn, invalid) {
+        (true, false) => SplineRead::Drawn,
+        (true, true) => SplineRead::Redrawn,
+        (false, true) => SplineRead::Invalid,
+        (false, false) => SplineRead::Skipped,
+    };
+    SplinePlan { by, read }
+}
+
+/// A spline through the fit points of `s`, laid through `place` as the sketch draws a spline through its nodes.
+fn through_fit_points(place: Affine3, s: &dxf::entities::Spline, pen: &mut Pen) -> Result<(), FileRefusal> {
+    let nodes: Vec<Point2> = s.fit_points.iter().map(|q| crate::drawing::lay::at(place, flat(q))).collect();
+    let through = qymcad_curve2::SplineThrough { nodes, handles: Vec::new(), closure: qymcad_curve2::Closure::Open };
+    if let Ok(b) = qymcad_curve2::BSpline::through(&through) {
+        pen.push(qymcad_curve2::Curve::Spline(b))?;
     }
     Ok(())
+}
+
+impl SplineRead {
+    /// What became of the spline said on the pen; nothing for a spline drawn.
+    fn tell(self, pen: &mut Pen) {
+        match self {
+            SplineRead::Drawn => {}
+            SplineRead::Redrawn => pen.count(named("SPLINE"), LeftOutWhy::Redrawn),
+            SplineRead::Invalid => pen.count(named("SPLINE"), LeftOutWhy::Invalid),
+            SplineRead::Skipped => pen.count(named("SPLINE"), LeftOutWhy::NotRead),
+        }
+    }
 }

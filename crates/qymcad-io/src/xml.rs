@@ -149,42 +149,81 @@ pub(crate) fn parse(text: &str) -> Result<XmlNode, XmlRefusal> {
     let mut line = 1usize;
     while let Some(&byte) = b.get(i) {
         if byte != b'<' {
-            let end = find_from(text, i, "<").map_or(b.len(), |k| i + k);
-            let t = unescape(text.get(i..end).ok_or(Malformed)?).ok_or(Malformed)?;
-            stack.last_mut().ok_or(Malformed)?.text.push_str(&t);
-            i = end;
+            i = text_run(text, i, &mut stack)?;
             continue;
         }
         let rest = text.get(i..).ok_or(Malformed)?;
-        if rest.starts_with("<!--") {
-            i += rest.find("-->").ok_or(Malformed)? + 3;
-        } else if rest.starts_with("<![CDATA[") {
-            let end = rest.find("]]>").ok_or(Malformed)?;
-            stack.last_mut().ok_or(Malformed)?.text.push_str(rest.get(9..end).ok_or(Malformed)?);
-            i += end + 3;
-        } else if rest.starts_with("<?") {
-            i += rest.find("?>").ok_or(Malformed)? + 2;
-        } else if rest.starts_with("<!") {
-            // a doctype; an internal subset with brackets of its own is not written by these formats
-            i += rest.find('>').ok_or(Malformed)? + 1;
-        } else if rest.starts_with("</") {
-            let end = rest.find('>').ok_or(Malformed)?;
-            let name = local(rest.get(2..end).ok_or(Malformed)?.trim());
-            let done = stack.pop().ok_or(Malformed)?;
-            if done.name != name || stack.is_empty() {
-                return Err(Malformed);
+        match markup(rest, &mut stack)? {
+            AtAngle::Read { length } => i += length,
+            AtAngle::OpeningTag => {
+                line += text.get(counted..i).ok_or(Malformed)?.matches('\n').count();
+                counted = i;
+                if stack.len() > Limits::MAX_DEPTH_XML {
+                    return Err(XmlRefusal::TooDeep);
+                }
+                i = open_tag(text, TagAt { start: i, line }, &mut stack)?;
             }
-            stack.last_mut().ok_or(Malformed)?.children.push(done);
-            i += end + 1;
-        } else {
-            line += text.get(counted..i).ok_or(Malformed)?.matches('\n').count();
-            counted = i;
-            if stack.len() > Limits::MAX_DEPTH_XML {
-                return Err(XmlRefusal::TooDeep);
-            }
-            i = open_tag(text, TagAt { start: i, line }, &mut stack)?;
         }
     }
+    finish(stack)
+}
+
+/// A run of text from `i` up to the next `<`, its entities decoded into the open element; the place it ends.
+fn text_run(text: &str, i: usize, stack: &mut [XmlNode]) -> Result<usize, XmlRefusal> {
+    use XmlRefusal::Malformed;
+    let end = find_from(text, i, "<").map_or(text.len(), |k| i + k);
+    let t = unescape(text.get(i..end).ok_or(Malformed)?).ok_or(Malformed)?;
+    stack.last_mut().ok_or(Malformed)?.text.push_str(&t);
+    Ok(end)
+}
+
+/// What stands at a `<`: markup read to its end, or an opening tag.
+enum AtAngle {
+    /// Markup of `length` bytes, read.
+    Read { length: usize },
+    /// An opening tag, read by [`open_tag`].
+    OpeningTag,
+}
+
+/// The markup at the start of `rest` that is no opening tag: a comment, CDATA (its text into the open element), a
+/// processing instruction, a doctype, or a closing tag.
+fn markup(rest: &str, stack: &mut Vec<XmlNode>) -> Result<AtAngle, XmlRefusal> {
+    use XmlRefusal::Malformed;
+    let length = if rest.starts_with("<!--") {
+        rest.find("-->").ok_or(Malformed)? + 3
+    } else if rest.starts_with("<![CDATA[") {
+        let end = rest.find("]]>").ok_or(Malformed)?;
+        stack.last_mut().ok_or(Malformed)?.text.push_str(rest.get(9..end).ok_or(Malformed)?);
+        end + 3
+    } else if rest.starts_with("<?") {
+        rest.find("?>").ok_or(Malformed)? + 2
+    } else if rest.starts_with("<!") {
+        // a doctype; an internal subset with brackets of its own is not written by these formats
+        rest.find('>').ok_or(Malformed)? + 1
+    } else if rest.starts_with("</") {
+        close_tag(rest, stack)?
+    } else {
+        return Ok(AtAngle::OpeningTag);
+    };
+    Ok(AtAngle::Read { length })
+}
+
+/// A closing tag at the start of `rest`: the open element popped and put into its parent; the tag's length.
+fn close_tag(rest: &str, stack: &mut Vec<XmlNode>) -> Result<usize, XmlRefusal> {
+    use XmlRefusal::Malformed;
+    let end = rest.find('>').ok_or(Malformed)?;
+    let name = local(rest.get(2..end).ok_or(Malformed)?.trim());
+    let done = stack.pop().ok_or(Malformed)?;
+    if done.name != name || stack.is_empty() {
+        return Err(Malformed);
+    }
+    stack.last_mut().ok_or(Malformed)?.children.push(done);
+    Ok(end + 1)
+}
+
+/// The root out of its holder: one element, nothing left open.
+fn finish(mut stack: Vec<XmlNode>) -> Result<XmlNode, XmlRefusal> {
+    use XmlRefusal::Malformed;
     let mut holder = stack.pop().ok_or(Malformed)?;
     if !stack.is_empty() || holder.children.len() != 1 {
         return Err(Malformed);
@@ -197,6 +236,15 @@ pub(crate) fn parse(text: &str) -> Result<XmlNode, XmlRefusal> {
 struct TagAt {
     start: usize,
     line: usize,
+}
+
+/// The place after the ASCII whitespace from `from` in `b`: the one skip of spaces of the readers of markup.
+pub(crate) fn past_spaces(b: &[u8], from: usize) -> usize {
+    let mut k = from;
+    while b.get(k).is_some_and(u8::is_ascii_whitespace) {
+        k += 1;
+    }
+    k
 }
 
 /// An opening tag: its name, then attributes up to `>` (the element stays open) or `/>` (it is closed at once).
@@ -213,9 +261,7 @@ fn open_tag(text: &str, at: TagAt, stack: &mut Vec<XmlNode>) -> Result<usize, Xm
     // every field named: `XmlNode` has a `Drop` of its own, so `..Default::default()` cannot move out of it
     let mut node = XmlNode { name, attrs: Vec::new(), children: Vec::new(), text: String::new(), line };
     loop {
-        while b.get(k).is_some_and(u8::is_ascii_whitespace) {
-            k += 1;
-        }
+        k = past_spaces(b, k);
         match b.get(k).ok_or(Malformed)? {
             b'>' => {
                 stack.push(node);
@@ -226,23 +272,34 @@ fn open_tag(text: &str, at: TagAt, stack: &mut Vec<XmlNode>) -> Result<usize, Xm
                 return Ok(k + 2);
             }
             _ => {
-                let eq = find_from(text, k, "=").ok_or(Malformed)? + k;
-                let attr_name = local(text.get(k..eq).ok_or(Malformed)?.trim()).to_owned();
-                let mut q = eq + 1;
-                while b.get(q).is_some_and(u8::is_ascii_whitespace) {
-                    q += 1;
-                }
-                let quote = *b.get(q).ok_or(Malformed)?;
-                if quote != b'"' && quote != b'\'' {
-                    return Err(Malformed);
-                }
-                let close = find_from(text, q + 1, if quote == b'"' { "\"" } else { "'" }).ok_or(Malformed)? + q + 1;
-                let value = unescape(text.get(q + 1..close).ok_or(Malformed)?).ok_or(Malformed)?;
-                node.attrs.push(Attr { name: attr_name, value });
-                k = close + 1;
+                let read = attribute(text, k)?;
+                node.attrs.push(read.attr);
+                k = read.after;
             }
         }
     }
+}
+
+/// An attribute read, and the place after its closing quote.
+struct AttrRead {
+    attr: Attr,
+    after: usize,
+}
+
+/// The attribute at `k`: its name up to `=`, its value in either quotes, entities decoded.
+fn attribute(text: &str, k: usize) -> Result<AttrRead, XmlRefusal> {
+    use XmlRefusal::Malformed;
+    let b = text.as_bytes();
+    let eq = find_from(text, k, "=").ok_or(Malformed)? + k;
+    let attr_name = local(text.get(k..eq).ok_or(Malformed)?.trim()).to_owned();
+    let q = past_spaces(b, eq + 1);
+    let quote = *b.get(q).ok_or(Malformed)?;
+    if quote != b'"' && quote != b'\'' {
+        return Err(Malformed);
+    }
+    let close = find_from(text, q + 1, if quote == b'"' { "\"" } else { "'" }).ok_or(Malformed)? + q + 1;
+    let value = unescape(text.get(q + 1..close).ok_or(Malformed)?).ok_or(Malformed)?;
+    Ok(AttrRead { attr: Attr { name: attr_name, value }, after: close + 1 })
 }
 
 #[cfg(test)]

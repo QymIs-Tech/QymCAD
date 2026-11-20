@@ -55,6 +55,14 @@ The bundle as a zip: the one writer and the one reader of its entries.
 - `fn format_of(kind: BundleKind) -> FormatId` - The format a bundle of a kind is.
 - `fn broken(kind: BundleKind, name: &str) -> FileRefusal` - A refusal at an entry.
 - `pub fn write_bundle(bundle: &Bundle, previous: Option<&[u8]>) -> Result<Vec<u8>, FileRefusal>` - The bytes of the bundle.
+- `struct Writer` - The zip of a bundle being written, the kind of the bundle, and how its entries are packed.
+- `impl Writer`
+  - `fn put(&mut self, name: &str, bytes: &[u8]) -> Result<(), FileRefusal>` - One entry, compressed.
+  - `fn put_ron<T: Serialize>(&mut self, name: &str, value: &T) -> Result<(), FileRefusal>` - One entry of a value as RON text.
+  - `fn copy_raw(&mut self, old: &mut ZipArchive<Cursor<&[u8]>>, name: &str) -> bool` - An entry copied as it lies from the previous file; whether it was.
+  - `fn put_sources(&mut self, document: &DocumentFile, previous: Option<&[u8]>) -> Result<(), FileRefusal>` - The embedded originals - each copied from `previous` as it lies where the digest it records is the one the original has now - then their digests.
+  - `fn put_cache(&mut self, bundle: &Bundle) -> Result<(), FileRefusal>` - The cache of the bodies; a template is written without one, as a new document starts from it and rebuilds.
+- `fn recorded_digests(old: Option<&mut ZipArchive<Cursor<&[u8]>>>) -> BTreeMap<u64, String>` - The digests the previous file records, by the raw id of their source.
 - `fn ron_text<T: Serialize>(value: &T) -> Option<String>` - A value as RON text.
 - `fn entry<R: Read + Seek>(zip: &mut ZipArchive<R>, name: &str, most: u64) -> Result<Option<Vec<u8>>, FileRefusal>` - The bytes of an entry, unpacked to at most `most` bytes; `None` when the bundle has no such entry.
 - `struct Package` - A bundle opened as a zip, its kind and the schema of its document read.
@@ -115,6 +123,13 @@ DXF read: LINE, CIRCLE, ARC, polylines with bulge arcs, ELLIPSE, SPLINE, and INS
 - `fn ellipse(place: Affine3, e: &dxf::entities::Ellipse, pen: &mut Pen) -> Result<(), FileRefusal>` - An ELLIPSE: its minor axis is the extrusion crossed with the major one, shortened by the ratio.
 - `enum SplineRead` - What became of a spline.
 - `fn spline(place: Affine3, s: &dxf::entities::Spline, pen: &mut Pen) -> Result<(), FileRefusal>` - A SPLINE: the rational B-spline of its control points, knots and weights; one given only by the points it runs through goes through them as the sketch draws a spline through its nodes.
+- `fn rational_of(s: &dxf::entities::Spline) -> Rational` - The rational B-spline of a SPLINE's control points, knots and weights (a weight of 1 each where they do not match the points).
+- `enum DrawBy` - What a spline is drawn by.
+- `struct SplinePlan` - How a spline is drawn, and what is said of it when it lays a finite curve.
+- `fn spline_plan(s: &dxf::entities::Spline, rational: &Rational) -> SplinePlan` - The plan of a spline from what its data makes: the control data where it makes a curve, else the fit points where there are two finite ones at least; invalid where control data or a fit point is there and makes nothing.
+- `fn through_fit_points(place: Affine3, s: &dxf::entities::Spline, pen: &mut Pen) -> Result<(), FileRefusal>` - A spline through the fit points of `s`, laid through `place` as the sketch draws a spline through its nodes.
+- `impl SplineRead`
+  - `fn tell(self, pen: &mut Pen)` - What became of the spline said on the pen; nothing for a spline drawn.
 
 ## `qymcad_io::drawing::dxf_write`
 
@@ -144,8 +159,12 @@ IGES as a drawing: the curves of a flat drawing - lines, arcs, polylines, spline
   - `fn references(&self, de: usize) -> Vec<usize>` - The entities a subfigure, a composite curve or an instance refers to.
   - `fn draw(&self, pen: &mut Pen) -> Result<Shown, FileRefusal>` - What is drawn at the top: visible, not an annotation, and independent - or a member of a group that nothing places, since a group only gathers what exists on its own.
   - `fn draw_one(&self, at: Placed, pen: &mut Pen) -> Result<bool, FileRefusal>` - Draw one entity under its place.
+  - `fn draw_structure(&self, at: Placed, place: Affine3, e: &Entity, pen: &mut Pen) -> Result<(), FileRefusal>` - A structural entity at `at`: the members of a composite or a subfigure under `place` (its place with its own matrix), the base of an instance or an array under the place it stands in (an instance turns by itself), or an entity not read.
+  - `fn draw_instance(&self, at: Placed, e: &Entity, pen: &mut Pen) -> Result<(), FileRefusal>` - An instance (408) or a network instance (420): its base drawn under the instance's place.
   - `fn array(&self, at: Placed, e: &Entity, pen: &mut Pen) -> Result<(), FileRefusal>` - A rectangular array (412): base, scale, lower-left corner, columns, rows, column and row spacing, rotation; then the count of the DO/DON'T list (0: every position), DO (0) or DON'T (1), and the positions, numbered from 1 at the lower left up each column, then up the next (IGES 5.3, 4.136).
 - `struct ArcParams` - The parameters of an arc (100): its height, centre, start and end, counter-clockwise from start to end.
+- `fn number(e: &Entity, k: usize) -> f64` - The number at `k` of the parameters of `e`, or 0 where it is missing or no number.
+- `fn draw_curve(place: Affine3, e: &Entity, pen: &mut Pen) -> Result<(), FileRefusal>` - A curve entity - a line, an arc, copious data or a spline - drawn under `place`; a spline whose counts make no curve is left out, named.
 - `fn arc(place: Affine3, p: &ArcParams, pen: &mut Pen) -> Result<(), FileRefusal>` - An arc, a whole circle when its two ends meet.
 - `fn copious(place: Affine3, e: &Entity, pen: &mut Pen) -> Result<(), FileRefusal>` - A copious data entity (106): forms 11 and 63 (points in a plane at a common height), 12 (points in space), 13 (points with vectors) as a polyline, 63 closed; other forms are points or witness lines, not drawn.
 - `fn spline(place: Affine3, p: &[String], pen: &mut Pen) -> Result<bool, FileRefusal>` - A rational B-spline curve (126).
@@ -245,8 +264,17 @@ How deep the elements of an SVG text nest, found by a scan of the bytes before t
   - `fn find(self, what: &[u8]) -> Option<usize>` - The place of the first `what`.
 - `impl<'a> Depth<'a>`
   - `fn reach(&mut self, b: &'a [u8], scan: Scan) -> usize` - How far the markup `b` reaches below where it stands: 1 for an element, 2 for one with an element inside it, and an entity used reaches as far as its text does from there.
+  - `fn used_entity(&mut self, rest: &'a [u8], level: usize) -> Option<EntityUse>` - The entity reference at the start of `rest` (`&name;`), where it is one: its elements nest from here.
   - `fn entity(&mut self, name: &'a [u8], level: usize) -> usize` - The reach of the entity `name` used `level` expansions deep: none past the nesting of expansions, for a name not declared, for the five names XML reads as characters, or for a character reference.
   - `fn doctype(&mut self, b: &'a [u8]) -> usize` - The doctype at the start of `b`; returns its length.
+  - `fn entity_declaration(&mut self, b: &'a [u8], i: usize) -> Option<usize>` - The ENTITY declaration at `i` of `b`: an entity with a quoted value kept (the first declaration of a name counts); the place after its `>`, or `None` where the text ends inside it.
+- `enum DoctypeHead` - How the head of a doctype ends: at its `>` with no internal subset, or at the `[` of one.
+- `fn doctype_head(b: &[u8]) -> DoctypeHead` - The head of the doctype at the start of `b`, past its quoted literals.
+- `fn past(b: &[u8], i: usize, what: &[u8]) -> usize` - The place after the first `what` from `i` of `b`, or the end of `b`.
+- `fn quoted(b: &[u8], i: usize) -> Option<Quoted<'_>>` - The quoted literal at `i` of `b`, where one stands there: its text and the place after it.
+- `struct EntityUse` - An entity used in text: the length of its reference, and how far its text reaches.
+- `enum OpeningTag` - An opening tag read to its `>` past quoted values.
+- `fn opening_tag(rest: &[u8]) -> OpeningTag` - The opening tag at the start of `rest`.
 - `struct Quoted` - A quoted literal: its text and the place after its closing quote.
 
 ## `qymcad_io::drawing::svg_read`
@@ -366,6 +394,14 @@ glTF 2.0 read: a scene of nodes with their places, each carrying meshes; a `.glb
   - `fn piece(&self, m: usize, frame: Affine3, budget: &mut Budget) -> Result<Option<MeshPiece>, FileRefusal>` - The piece of mesh `m` under the rest `frame`; `None` when it has no triangle.
   - `fn colour(&self, k: usize) -> Option<Rgb>` - The colour of a material as sRGB bytes: glTF writes `baseColorFactor` in linear light.
   - `fn primitive(&self, prim: &Value, frame: Affine3, mesh: &mut MeshBuild, budget: &mut Budget) -> Result<(), FileRefusal>` - One primitive into `mesh`: triangles as they are, a strip or a fan unrolled; points and lines have no surface and are passed over.
+  - `fn vertices(&self, prim: &Value, frame: Affine3, mesh: &mut MeshBuild) -> Result<Vertices, FileRefusal>` - The points of a primitive's POSITION accessor laid through `frame` into `mesh`: where they start, how many.
+  - `fn indices(&self, prim: &Value, count: u32) -> Result<Vec<u32>, FileRefusal>` - The indices of a primitive, each checked to name one of its `count` vertices; every vertex in order where it has none.
+- `enum Topology` - How the indices of a primitive make triangles: glTF modes 4, 5 and 6.
+- `impl Topology`
+  - `fn of(mode: u64) -> Option<Topology>` - The topology of a mode; `None` for points and lines, which have no surface.
+- `struct Vertices` - Where the vertices of a primitive start in the mesh, and how many it laid.
+- `struct Unrolled` - The indices of a primitive, how they make triangles, and where its vertices stand.
+- `fn unroll(unrolled: Unrolled<'_>, tris: &mut Vec<Triangle>, budget: &mut Budget) -> Result<(), FileRefusal>` - The triangles of a primitive into `tris`, the budget counted first; a strip and a fan unrolled.
 - `fn local(node: &Value, at: &FileSpot) -> Result<Affine3, FileRefusal>` - A node's own transform: its matrix (column-major 4x4), or translation * rotation * scale.
 - `pub(crate) fn srgb_of_linear(c: f64) -> f64` - A colour channel in linear light as sRGB, as the format says.
 - `fn accessor(doc: &Value, buffers: &[Vec<u8>], index: usize) -> Result<Vec<f64>, FileRefusal>` - The numbers of an accessor, whatever their component type, as `f64`.
@@ -468,9 +504,13 @@ PLY: the format of 3D scanners - a header that says what follows, then vertices 
 - `fn per_triangle(body: &Body) -> Vec<Option<Rgb>>` - The colour of each triangle: the faces' colours where every face has one.
 - `struct Channels` - The colour channels an item gives, each where it gives it.
 - `impl Channels`
+  - `fn read(&mut self, name: &str, prop: Prop, cur: &mut Cursor<'_>) -> Result<ChannelProp, FileRefusal>` - The channel a property of `name` gives, read from `cur` where it names one as a single scalar.
   - `fn colour(self) -> Option<Rgb>` - The colour, where all three channels are given.
 - `fn vertex(cur: &mut Cursor<'_>, element: &Element, body: &mut Body) -> Result<(), FileRefusal>` - One vertex.
 - `fn face(cur: &mut Cursor<'_>, element: &Element, body: &mut Body, budget: &mut Budget) -> Result<(), FileRefusal>` - One face, fanned from its first corner; its colour, where it carries one, on every triangle of the fan.
+- `struct ListProp` - The types of a list property: of its count and of its items.
+- `fn fan(cur: &mut Cursor<'_>, list: ListProp, tris: &mut Vec<Triangle>, budget: &mut Budget) -> Result<(), FileRefusal>` - A face's list of corners read and fanned from its first corner into `tris`, the budget counted first.
+- `enum ChannelProp` - Whether a property was a colour channel.
 - `pub(crate) fn write(tree: &MeshTree) -> Result<Vec<u8>, FileRefusal>` - The binary PLY of the tree: every triangle in the world in one mesh, coordinates as doubles so they read back to the bit, and a colour on every face where any triangle has one (a triangle of no colour in such a file takes the first colour met).
 
 ## `qymcad_io::mesh::stl`
@@ -523,6 +563,8 @@ STL, text and binary.
 - `struct Sink` - The nodes made so far and the budget they spend.
 - `impl<'a> Model<'a>`
   - `fn read(model: &'a XmlNode, names: &'a HashMap<String, String>, budget: &mut Budget) -> Result<MeshTree, FileRefusal>`
+  - `fn colours_of(resources: &[&'a XmlNode]) -> HashMap<&'a str, Vec<Option<Rgb>>>` - The colour lists of the resources, base materials and colour groups, by their id.
+  - `fn item(&self, item: &'a XmlNode, to_mm: Affine3, sink: &mut Sink<'_>) -> Result<(), FileRefusal>` - One build item into `sink`: its named parts laid at the top, or one piece baked from its object.
   - `fn named(&self, id: &str) -> bool` - Whether object `id` is a part someone named.
   - `fn of_parts(&self, id: &str) -> bool` - Whether object `id` is made of components at least one of which is a named part.
   - `fn components(&self, id: &str) -> Vec<&'a XmlNode>`
@@ -724,5 +766,13 @@ A small XML reader for the formats that are XML: 3MF, AMF and the package parts 
 - `pub(crate) fn escape(s: &str) -> String` - Text for an attribute or an element of an XML being written: the characters XML gives a meaning, as entities.
 - `fn find_from(text: &str, from: usize, what: &str) -> Option<usize>` - The text from `from` to the first `what` after it, as a byte count past `from`.
 - `pub(crate) fn parse(text: &str) -> Result<XmlNode, XmlRefusal>` - A document parsed into its root element.
+- `fn text_run(text: &str, i: usize, stack: &mut [XmlNode]) -> Result<usize, XmlRefusal>` - A run of text from `i` up to the next `<`, its entities decoded into the open element; the place it ends.
+- `enum AtAngle` - What stands at a `<`: markup read to its end, or an opening tag.
+- `fn markup(rest: &str, stack: &mut Vec<XmlNode>) -> Result<AtAngle, XmlRefusal>` - The markup at the start of `rest` that is no opening tag: a comment, CDATA (its text into the open element), a processing instruction, a doctype, or a closing tag.
+- `fn close_tag(rest: &str, stack: &mut Vec<XmlNode>) -> Result<usize, XmlRefusal>` - A closing tag at the start of `rest`: the open element popped and put into its parent; the tag's length.
+- `fn finish(mut stack: Vec<XmlNode>) -> Result<XmlNode, XmlRefusal>` - The root out of its holder: one element, nothing left open.
 - `struct TagAt` - Where an opening tag starts: its byte and its line.
+- `pub(crate) fn past_spaces(b: &[u8], from: usize) -> usize` - The place after the ASCII whitespace from `from` in `b`: the one skip of spaces of the readers of markup.
 - `fn open_tag(text: &str, at: TagAt, stack: &mut Vec<XmlNode>) -> Result<usize, XmlRefusal>` - An opening tag: its name, then attributes up to `>` (the element stays open) or `/>` (it is closed at once).
+- `struct AttrRead` - An attribute read, and the place after its closing quote.
+- `fn attribute(text: &str, k: usize) -> Result<AttrRead, XmlRefusal>` - The attribute at `k`: its name up to `=`, its value in either quotes, entities decoded.

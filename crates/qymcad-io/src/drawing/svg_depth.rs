@@ -7,6 +7,7 @@
 //! attribute values where a `>` may stand) and reads the doctype's internal subset for its entities, as the parser
 //! reads it, since the text of an entity is parsed where the entity is used.
 
+use crate::xml::past_spaces;
 use std::collections::HashMap;
 
 /// How many entity expansions the parser nests inside one another: it refuses the file at the next one.
@@ -64,20 +65,12 @@ impl<'a> Depth<'a> {
         while let Some(rest) = b.get(i..).filter(|r| !r.is_empty() && deepest <= stop) {
             let first = rest.first().copied().unwrap_or(0);
             if first == b'&' {
-                // an entity used in text: its elements nest from here; the name ends at the `;`, looked for only as
-                // far as a name goes, so a text of many bare `&` is not read over and over
-                let k = 1 + rest
-                    .get(1..)
-                    .unwrap_or_default()
-                    .iter()
-                    .take_while(|&&c| c != b';' && c != b'&' && c != b'<' && !c.is_ascii_whitespace())
-                    .count();
-                if rest.get(k) == Some(&b';') {
-                    let name = rest.get(1..k).unwrap_or_default();
-                    deepest = deepest.max(open + self.entity(name, level));
-                    i += k + 1;
-                } else {
-                    i += 1;
+                match self.used_entity(rest, level) {
+                    Some(used) => {
+                        deepest = deepest.max(open + used.reach);
+                        i += used.length;
+                    }
+                    None => i += 1,
                 }
                 continue;
             }
@@ -103,32 +96,33 @@ impl<'a> Depth<'a> {
             } else {
                 // an opening tag, to its `>` past quoted values
                 deepest = deepest.max(open + 1);
-                let mut quote = 0u8;
-                let end = rest.iter().enumerate().skip(1).find(|&(_, &c)| {
-                    if quote != 0 {
-                        if c == quote {
-                            quote = 0;
-                        }
-                        false
-                    } else if c == b'"' || c == b'\'' {
-                        quote = c;
-                        false
-                    } else {
-                        c == b'>'
+                match opening_tag(rest) {
+                    OpeningTag::Stays { length } => {
+                        open += 1;
+                        length
                     }
-                });
-                match end {
-                    Some((k, _)) => {
-                        if rest.get(k - 1) != Some(&b'/') {
-                            open += 1;
-                        }
-                        k + 1
-                    }
-                    None => rest.len(),
+                    OpeningTag::SelfClosed { length } => length,
+                    OpeningTag::Unended => rest.len(),
                 }
             };
         }
         deepest
+    }
+
+    /// The entity reference at the start of `rest` (`&name;`), where it is one: its elements nest from here. The name
+    /// ends at the `;`, looked for only as far as a name goes, so a text of many bare `&` is not read over and over.
+    fn used_entity(&mut self, rest: &'a [u8], level: usize) -> Option<EntityUse> {
+        let k = 1 + rest
+            .get(1..)
+            .unwrap_or_default()
+            .iter()
+            .take_while(|&&c| c != b';' && c != b'&' && c != b'<' && !c.is_ascii_whitespace())
+            .count();
+        if rest.get(k) != Some(&b';') {
+            return None;
+        }
+        let name = rest.get(1..k).unwrap_or_default();
+        Some(EntityUse { length: k + 1, reach: self.entity(name, level) })
     }
 
     /// The reach of the entity `name` used `level` expansions deep: none past the nesting of expansions, for a name
@@ -151,75 +145,138 @@ impl<'a> Depth<'a> {
     /// comments, processing instructions, and ENTITY, ELEMENT, ATTLIST and NOTATION declarations. An entity with a
     /// quoted value is kept. Anything else ends the scan of the file: the parser refuses the file there.
     fn doctype(&mut self, b: &'a [u8]) -> usize {
-        let spaces =
-            |i: usize| i + b.get(i..).unwrap_or_default().iter().take_while(|c| c.is_ascii_whitespace()).count();
-        let to = |i: usize, what: &[u8]| {
-            Hay { bytes: b.get(i..).unwrap_or_default() }.find(what).map_or(b.len(), |k| i + k + what.len())
+        let mut i = match doctype_head(b) {
+            DoctypeHead::Closed { length } => return length,
+            DoctypeHead::Subset { from } => from,
         };
-        // past a quoted literal from `i`: its text and the place after it
-        let quoted = |i: usize| match b.get(i) {
-            Some(&q) if q == b'"' || q == b'\'' => {
-                let body = b.get(i + 1..).unwrap_or_default();
-                body.iter()
-                    .position(|&c| c == q)
-                    .map(|k| Quoted { text: body.get(..k).unwrap_or_default(), after: i + k + 2 })
-            }
-            _ => None,
-        };
-        let mut i = b"<!DOCTYPE".len();
         loop {
-            match b.get(i) {
-                None => return b.len(),
-                Some(b'>') => return i + 1,
-                Some(b'[') => break,
-                _ => i = quoted(i).map_or(i + 1, |q| q.after),
-            }
-        }
-        i += 1;
-        loop {
-            i = spaces(i);
+            i = past_spaces(b, i);
             let rest = b.get(i..).unwrap_or_default();
             if rest.starts_with(b"<!ENTITY") {
-                let mut k = spaces(i + b"<!ENTITY".len());
-                if b.get(k) == Some(&b'%') {
-                    k = spaces(k + 1);
-                }
-                let name_end = k + b
-                    .get(k..)
-                    .unwrap_or_default()
-                    .iter()
-                    .take_while(|&&c| !c.is_ascii_whitespace() && c != b'"' && c != b'\'')
-                    .count();
-                let name = b.get(k..name_end).unwrap_or_default();
-                k = spaces(name_end);
-                if let Some(q) = quoted(k) {
-                    self.entities.entry(name).or_insert(q.text);
-                    k = q.after;
-                }
-                loop {
-                    match b.get(k) {
-                        None => return b.len(),
-                        Some(b'>') => break,
-                        _ => k = quoted(k).map_or(k + 1, |q| q.after),
-                    }
-                }
-                i = k + 1;
+                let Some(after) = self.entity_declaration(b, i) else { return b.len() };
+                i = after;
             } else if rest.starts_with(b"<!--") {
-                i = to(i, b"-->");
+                i = past(b, i, b"-->");
             } else if rest.starts_with(b"<?") {
-                i = to(i, b"?>");
+                i = past(b, i, b"?>");
             } else if rest.starts_with(b"<!ELEMENT")
                 || rest.starts_with(b"<!ATTLIST")
                 || rest.starts_with(b"<!NOTATION")
             {
-                i = to(i, b">");
+                i = past(b, i, b">");
             } else if rest.starts_with(b"]") {
-                let after = spaces(i + 1);
+                let after = past_spaces(b, i + 1);
                 return if b.get(after) == Some(&b'>') { after + 1 } else { b.len() };
             } else {
                 return b.len();
             }
         }
+    }
+
+    /// The ENTITY declaration at `i` of `b`: an entity with a quoted value kept (the first declaration of a name
+    /// counts); the place after its `>`, or `None` where the text ends inside it.
+    fn entity_declaration(&mut self, b: &'a [u8], i: usize) -> Option<usize> {
+        let mut k = past_spaces(b, i + b"<!ENTITY".len());
+        if b.get(k) == Some(&b'%') {
+            k = past_spaces(b, k + 1);
+        }
+        let name_end = k + b
+            .get(k..)
+            .unwrap_or_default()
+            .iter()
+            .take_while(|&&c| !c.is_ascii_whitespace() && c != b'"' && c != b'\'')
+            .count();
+        let name = b.get(k..name_end).unwrap_or_default();
+        k = past_spaces(b, name_end);
+        if let Some(q) = quoted(b, k) {
+            self.entities.entry(name).or_insert(q.text);
+            k = q.after;
+        }
+        loop {
+            match b.get(k) {
+                None => return None,
+                Some(b'>') => return Some(k + 1),
+                _ => k = quoted(b, k).map_or(k + 1, |q| q.after),
+            }
+        }
+    }
+}
+
+/// How the head of a doctype ends: at its `>` with no internal subset, or at the `[` of one.
+enum DoctypeHead {
+    /// The doctype ends, `length` bytes long.
+    Closed { length: usize },
+    /// Its internal subset starts at `from`.
+    Subset { from: usize },
+}
+
+/// The head of the doctype at the start of `b`, past its quoted literals.
+fn doctype_head(b: &[u8]) -> DoctypeHead {
+    let mut i = b"<!DOCTYPE".len();
+    loop {
+        match b.get(i) {
+            None => return DoctypeHead::Closed { length: b.len() },
+            Some(b'>') => return DoctypeHead::Closed { length: i + 1 },
+            Some(b'[') => return DoctypeHead::Subset { from: i + 1 },
+            _ => i = quoted(b, i).map_or(i + 1, |q| q.after),
+        }
+    }
+}
+
+/// The place after the first `what` from `i` of `b`, or the end of `b`.
+fn past(b: &[u8], i: usize, what: &[u8]) -> usize {
+    Hay { bytes: b.get(i..).unwrap_or_default() }.find(what).map_or(b.len(), |k| i + k + what.len())
+}
+
+/// The quoted literal at `i` of `b`, where one stands there: its text and the place after it.
+fn quoted(b: &[u8], i: usize) -> Option<Quoted<'_>> {
+    match b.get(i) {
+        Some(&q) if q == b'"' || q == b'\'' => {
+            let body = b.get(i + 1..).unwrap_or_default();
+            body.iter()
+                .position(|&c| c == q)
+                .map(|k| Quoted { text: body.get(..k).unwrap_or_default(), after: i + k + 2 })
+        }
+        _ => None,
+    }
+}
+
+/// An entity used in text: the length of its reference, and how far its text reaches.
+struct EntityUse {
+    length: usize,
+    reach: usize,
+}
+
+/// An opening tag read to its `>` past quoted values.
+enum OpeningTag {
+    /// An element that stays open, the tag `length` bytes long.
+    Stays { length: usize },
+    /// An element closed by its own tag (`/>`), the tag `length` bytes long.
+    SelfClosed { length: usize },
+    /// A tag the text ends inside.
+    Unended,
+}
+
+/// The opening tag at the start of `rest`.
+fn opening_tag(rest: &[u8]) -> OpeningTag {
+    let mut quote = 0u8;
+    let end = rest.iter().enumerate().skip(1).find(|&(_, &c)| {
+        if quote != 0 {
+            if c == quote {
+                quote = 0;
+            }
+            false
+        } else if c == b'"' || c == b'\'' {
+            quote = c;
+            false
+        } else {
+            c == b'>'
+        }
+    });
+    match end {
+        Some((k, _)) if rest.get(k - 1) == Some(&b'/') => OpeningTag::SelfClosed { length: k + 1 },
+        Some((k, _)) => OpeningTag::Stays { length: k + 1 },
+        None => OpeningTag::Unended,
     }
 }
 

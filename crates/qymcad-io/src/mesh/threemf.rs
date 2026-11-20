@@ -206,8 +206,19 @@ impl<'a> Model<'a> {
         let resources: Vec<&XmlNode> = model.all("resources").flat_map(|r| r.children.iter()).collect();
         let objects =
             resources.iter().filter(|n| n.name == "object").filter_map(|o| Some((o.attr("id")?, *o))).collect();
+        let reading = Model { objects, colours: Self::colours_of(&resources), names };
+        let to_mm = Affine3::scale(unit.length().mm);
+        let mut sink = Sink { nodes: Vec::new(), budget };
+        for item in model.all("build").flat_map(|b| b.all("item")) {
+            reading.item(item, to_mm, &mut sink)?;
+        }
+        MeshTree::new(sink.nodes, FileUnitSeen::Stated(unit))
+    }
+
+    /// The colour lists of the resources, base materials and colour groups, by their id.
+    fn colours_of(resources: &[&'a XmlNode]) -> HashMap<&'a str, Vec<Option<Rgb>>> {
         let mut colours = HashMap::new();
-        for n in &resources {
+        for n in resources {
             let list = match n.name.as_str() {
                 "basematerials" => n.all("base").map(|b| b.attr("displaycolor").and_then(hex)).collect(),
                 "colorgroup" => n.all("color").map(|c| c.attr("color").and_then(hex)).collect(),
@@ -217,31 +228,31 @@ impl<'a> Model<'a> {
                 colours.insert(id, list);
             }
         }
-        let reading = Model { objects, colours, names };
-        let to_mm = Affine3::scale(unit.length().mm);
-        let mut sink = Sink { nodes: Vec::new(), budget };
-        for item in model.all("build").flat_map(|b| b.all("item")) {
-            sink.budget.piece()?;
-            let id = object_of(item)?;
-            let at = Placed { id, map: transform(item)?.then(to_mm), depth: 0 };
-            // an item of named parts lays its parts at the top, each where its component and the item put it: the item's
-            // own object is no group, as the released reader read it - the window lays several tops into one
-            // subassembly under the file's name
-            if reading.of_parts(id) {
-                for c in reading.components(id) {
-                    let child = Placed { id: object_of(c)?, map: transform(c)?.then(at.map), depth: 1 };
-                    reading.part(child, None, &mut sink)?;
-                }
-                continue;
+        colours
+    }
+
+    /// One build item into `sink`: its named parts laid at the top, or one piece baked from its object.
+    fn item(&self, item: &'a XmlNode, to_mm: Affine3, sink: &mut Sink<'_>) -> Result<(), FileRefusal> {
+        sink.budget.piece()?;
+        let id = object_of(item)?;
+        let at = Placed { id, map: transform(item)?.then(to_mm), depth: 0 };
+        // an item of named parts lays its parts at the top, each where its component and the item put it: the item's
+        // own object is no group, as the released reader read it - the window lays several tops into one
+        // subassembly under the file's name
+        if self.of_parts(id) {
+            for c in self.components(id) {
+                let child = Placed { id: object_of(c)?, map: transform(c)?.then(at.map), depth: 1 };
+                self.part(child, None, sink)?;
             }
-            let mut baked = Baked::default();
-            reading.bake(at, &mut baked, sink.budget)?;
-            if !baked.mesh.tris.is_empty() {
-                let node = reading.piece_node(id, Stand { parent: None, place: Placement::IDENTITY }, baked)?;
-                sink.nodes.push(node);
-            }
+            return Ok(());
         }
-        MeshTree::new(sink.nodes, FileUnitSeen::Stated(unit))
+        let mut baked = Baked::default();
+        self.bake(at, &mut baked, sink.budget)?;
+        if !baked.mesh.tris.is_empty() {
+            let node = self.piece_node(id, Stand { parent: None, place: Placement::IDENTITY }, baked)?;
+            sink.nodes.push(node);
+        }
+        Ok(())
     }
 
     /// Whether object `id` is a part someone named.

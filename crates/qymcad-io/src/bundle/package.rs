@@ -152,63 +152,98 @@ fn broken(kind: BundleKind, name: &str) -> FileRefusal {
 pub fn write_bundle(bundle: &Bundle, previous: Option<&[u8]>) -> Result<Vec<u8>, FileRefusal> {
     let kind = bundle.kind;
     let text = to_ron(&bundle.document).map_err(|error| FileRefusal::Document { error })?;
-    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    let put = |zip: &mut zip::ZipWriter<Cursor<Vec<u8>>>, name: &str, bytes: &[u8]| -> Result<(), FileRefusal> {
-        zip.start_file(name, options).map_err(|_| broken(kind, name))?;
-        zip.write_all(bytes).map_err(|_| broken(kind, name))
+    let mut out = Writer {
+        zip: zip::ZipWriter::new(Cursor::new(Vec::new())),
+        kind,
+        options: SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated),
     };
-    let head = ron_text(&Head { kind, schema_version: SCHEMA }).ok_or(broken(kind, HEAD))?;
-    put(&mut zip, HEAD, head.as_bytes())?;
-    put(&mut zip, DOCUMENT, text.as_bytes())?;
-    let mut old = previous.and_then(|p| ZipArchive::new(Cursor::new(p)).ok());
-    let old_digests: BTreeMap<u64, String> = old
-        .as_mut()
-        .and_then(|z| entry(z, SOURCES, u64::MAX).ok().flatten())
+    out.put_ron(HEAD, &Head { kind, schema_version: SCHEMA })?;
+    out.put(DOCUMENT, text.as_bytes())?;
+    out.put_sources(&bundle.document, previous)?;
+    for (code, bytes) in &bundle.document.sections {
+        out.put(&section_entry(code), bytes)?;
+    }
+    if let Some(part) = &bundle.part {
+        out.put_ron(PART, part)?;
+    }
+    if let Some(names) = &bundle.names {
+        out.put_ron(NAMES, names)?;
+    }
+    if let Some(png) = &bundle.thumbnail {
+        out.put(THUMBNAIL, &png.bytes)?;
+    }
+    out.put_cache(bundle)?;
+    out.zip.finish().map(Cursor::into_inner).map_err(|_| broken(kind, DOCUMENT))
+}
+
+/// The zip of a bundle being written, the kind of the bundle, and how its entries are packed.
+struct Writer {
+    zip: zip::ZipWriter<Cursor<Vec<u8>>>,
+    kind: BundleKind,
+    options: SimpleFileOptions,
+}
+
+impl Writer {
+    /// One entry, compressed.
+    fn put(&mut self, name: &str, bytes: &[u8]) -> Result<(), FileRefusal> {
+        self.zip.start_file(name, self.options).map_err(|_| broken(self.kind, name))?;
+        self.zip.write_all(bytes).map_err(|_| broken(self.kind, name))
+    }
+
+    /// One entry of a value as RON text.
+    fn put_ron<T: Serialize>(&mut self, name: &str, value: &T) -> Result<(), FileRefusal> {
+        let text = ron_text(value).ok_or(broken(self.kind, name))?;
+        self.put(name, text.as_bytes())
+    }
+
+    /// An entry copied as it lies from the previous file; whether it was.
+    fn copy_raw(&mut self, old: &mut ZipArchive<Cursor<&[u8]>>, name: &str) -> bool {
+        let Some(index) = old.index_for_name(name) else { return false };
+        old.by_index_raw(index).is_ok_and(|file| self.zip.raw_copy_file(file).is_ok())
+    }
+
+    /// The embedded originals - each copied from `previous` as it lies where the digest it records is the one the
+    /// original has now - then their digests.
+    fn put_sources(&mut self, document: &DocumentFile, previous: Option<&[u8]>) -> Result<(), FileRefusal> {
+        let mut old = previous.and_then(|p| ZipArchive::new(Cursor::new(p)).ok());
+        let old_digests = recorded_digests(old.as_mut());
+        let mut digests = Vec::with_capacity(document.sources.len());
+        for (id, source) in &document.sources {
+            let entries = packed(id.raw(), source);
+            let sha256 = digest_of(&entries);
+            let same = old_digests.get(&id.raw()) == Some(&sha256);
+            for Packed { name, bytes } in &entries {
+                let reused = same && old.as_mut().is_some_and(|z| self.copy_raw(z, name));
+                if !reused {
+                    self.put(name, bytes)?;
+                }
+            }
+            digests.push(SourceDigest { id: id.raw(), sha256 });
+        }
+        self.put_ron(SOURCES, &digests)
+    }
+
+    /// The cache of the bodies; a template is written without one, as a new document starts from it and rebuilds.
+    fn put_cache(&mut self, bundle: &Bundle) -> Result<(), FileRefusal> {
+        if let (Some(cache), BundleKind::Project | BundleKind::Part) = (&bundle.cache, self.kind) {
+            self.put(DERIVED, &cache.derived.bytes)?;
+            for blob in &cache.blobs.blobs {
+                let name = format!("{BREP_FOLDER}{}{BREP_EXTENSION}", blob.body.bits());
+                self.put(&name, blob.shape.bytes())?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The digests the previous file records, by the raw id of their source.
+fn recorded_digests(old: Option<&mut ZipArchive<Cursor<&[u8]>>>) -> BTreeMap<u64, String> {
+    old.and_then(|z| entry(z, SOURCES, u64::MAX).ok().flatten())
         .and_then(|b| ron::de::from_bytes::<Vec<SourceDigest>>(&b).ok())
         .unwrap_or_default()
         .into_iter()
         .map(|d| (d.id, d.sha256))
-        .collect();
-    let mut digests = Vec::with_capacity(bundle.document.sources.len());
-    for (id, source) in &bundle.document.sources {
-        let entries = packed(id.raw(), source);
-        let sha256 = digest_of(&entries);
-        let same = old_digests.get(&id.raw()) == Some(&sha256);
-        for Packed { name, bytes } in &entries {
-            let reused = same
-                && old.as_mut().is_some_and(|z| {
-                    let Some(index) = z.index_for_name(name) else { return false };
-                    z.by_index_raw(index).is_ok_and(|file| zip.raw_copy_file(file).is_ok())
-                });
-            if !reused {
-                put(&mut zip, name, bytes)?;
-            }
-        }
-        digests.push(SourceDigest { id: id.raw(), sha256 });
-    }
-    put(&mut zip, SOURCES, ron_text(&digests).ok_or(broken(kind, SOURCES))?.as_bytes())?;
-    for (code, bytes) in &bundle.document.sections {
-        put(&mut zip, &section_entry(code), bytes)?;
-    }
-    if let Some(part) = &bundle.part {
-        put(&mut zip, PART, ron_text(part).ok_or(broken(kind, PART))?.as_bytes())?;
-    }
-    if let Some(names) = &bundle.names {
-        put(&mut zip, NAMES, ron_text(names).ok_or(broken(kind, NAMES))?.as_bytes())?;
-    }
-    if let Some(png) = &bundle.thumbnail {
-        put(&mut zip, THUMBNAIL, &png.bytes)?;
-    }
-    // a template is written without a cache: a new document starts from it and rebuilds
-    if let (Some(cache), BundleKind::Project | BundleKind::Part) = (&bundle.cache, kind) {
-        put(&mut zip, DERIVED, &cache.derived.bytes)?;
-        for blob in &cache.blobs.blobs {
-            let name = format!("{BREP_FOLDER}{}{BREP_EXTENSION}", blob.body.bits());
-            put(&mut zip, &name, blob.shape.bytes())?;
-        }
-    }
-    zip.finish().map(Cursor::into_inner).map_err(|_| broken(kind, DOCUMENT))
+        .collect()
 }
 
 /// A value as RON text.
