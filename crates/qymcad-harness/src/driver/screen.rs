@@ -146,17 +146,21 @@ impl Driver {
     /// [`DriverError::NoSuchWords`] when the bar of the command shows no such button.
     pub fn press_on_command_bar(&mut self, key: Key) -> Result<(), DriverError> {
         let words = self.say(key);
-        let bar = self.harness.panel_laid(COMMAND_BAR);
-        let at = bar.and_then(|bar| {
-            self.widgets(&words)
-                .into_iter()
-                .filter(|node| node.role != LABEL)
-                .filter_map(|node| node.bounds)
-                .find(|rect| bar.contains(rect.center()))
-                .map(|rect| rect.center())
-        });
-        let at = at.ok_or(DriverError::NoSuchWords { words })?;
+        let at = self.command_bar_place(&words).ok_or(DriverError::NoSuchWords { words })?;
         self.click(at)
+    }
+
+    /// Where the bar of the command shows a button of `words`, if it does: the one door that tells a button of the bar
+    /// from a button elsewhere with the same words (the choice "Dimension" of the dimension tool and the command
+    /// "Dimension" of the ribbon).
+    pub(crate) fn command_bar_place(&self, words: &str) -> Option<Pos2> {
+        let bar = self.harness.panel_laid(COMMAND_BAR)?;
+        self.widgets(words)
+            .into_iter()
+            .filter(|node| node.role != LABEL)
+            .filter_map(|node| node.bounds)
+            .find(|rect| bar.contains(rect.center()))
+            .map(|rect| rect.center())
     }
 
     /// DOUBLE-CLICK THE WIDGET showing `words`: a row of the tree steps into its part, opens its sketch, reopens its

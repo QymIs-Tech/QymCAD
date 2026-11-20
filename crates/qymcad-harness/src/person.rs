@@ -262,6 +262,11 @@ impl Driver {
         });
         let word = word.flatten().ok_or_else(|| DriverError::NoSuchWords { words: format!("{mode:?}") })?;
         let words = self.harness().say(&word);
+        // the choice on the tool's own bar first: a choice may share its words with a command of the ribbon (the
+        // distance of a dimension is "Dimension"), whose press puts the tool down and takes it again as it was
+        if let Some(at) = self.command_bar_place(&words) {
+            return self.click(at);
+        }
         if self.widget(&words).is_some() {
             return self.press_words(&words);
         }

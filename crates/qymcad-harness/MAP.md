@@ -142,6 +142,8 @@ THE MOVES THE POINTS OF A CONTRACT ARE MADE OF: the contract's fixture built afr
 - `pub(super) enum ApplyBy` - How Apply is given: by its key, or by the bar's button.
 - `pub(super) enum Applied` - Whether Apply was given.
 - `pub(super) struct Run` - A contract being run: the driver, the contract and the tool's spec.
+- `impl<'a> Run<'a>`
+  - `pub(super) fn new(driver: &'a mut Driver, contract: &'a ToolContract, spec: &'a ToolSpec) -> Run<'a>` - A run of `contract` on the driver, the spec of its tool read; no fixture built yet.
 - `impl Run<'_>`
   - `pub(super) fn fresh(&mut self) -> Result<Snapshot, DriverError>` - THE CONTRACT'S FIXTURE built afresh; the program as it stands then.
   - `pub(super) fn fresh_on(&mut self, fixture: &FixtureRef) -> Result<Snapshot, DriverError>` - ANOTHER FIXTURE built afresh.
@@ -164,6 +166,8 @@ THE MOVES THE POINTS OF A CONTRACT ARE MADE OF: the contract's fixture built afr
   - `pub(super) fn click(&mut self, aim: &Aim) -> Result<(), DriverError>` - A click made where the contract aims it.
   - `pub(super) fn click_all(&mut self, aims: &[Aim]) -> Result<(), DriverError>` - Clicks made where the contract aims them.
   - `pub(super) fn down(&mut self) -> Result<(), DriverError>` - The tool in hand put down.
+  - `pub(super) fn modes_to_defaults(&mut self) -> Result<(), DriverError>` - The choices of the tool's bar put back on the choices of a fresh take, on a fixture of its own.
+  - `fn shown_modes_to_defaults(&mut self) -> Result<(), DriverError>` - The mode groups the tool in hand shows now, each off its fresh choice, put back on it.
   - `pub(super) fn enter(&mut self) -> Result<(), DriverError>` - Enter.
   - `pub(super) fn key(&mut self, key: egui::Key) -> Result<(), DriverError>` - A key pressed and let go.
   - `pub(super) fn binding(&mut self, binding: &Binding) -> Result<KeyGiven, DriverError>` - A binding of the settings pressed.
@@ -567,6 +571,7 @@ THE SCREEN AS THE ACCESSIBILITY TREE READS IT: every widget of the last frame wi
   - `pub fn press_words(&mut self, words: &str) -> Result<(), DriverError>` - PRESS THE WIDGET showing `words`.
   - `pub fn press(&mut self, key: Key) -> Result<(), DriverError>` - PRESS THE WIDGET showing the words of `key`.
   - `pub fn press_on_command_bar(&mut self, key: Key) -> Result<(), DriverError>` - PRESS THE BUTTON OF THE BAR OF THE COMMAND IN HAND showing the words of `key`: the box at the geometry shows buttons of the same words (its Cancel steps back where the bar's puts the tool down), and which of the two a frame lists last follows the order of the layers, so the bar's is taken by where it stands.
+  - `pub(crate) fn command_bar_place(&self, words: &str) -> Option<Pos2>` - Where the bar of the command shows a button of `words`, if it does: the one door that tells a button of the bar from a button elsewhere with the same words (the choice "Dimension" of the dimension tool and the command "Dimension" of the ribbon).
   - `pub fn double_click_words(&mut self, words: &str) -> Result<(), DriverError>` - DOUBLE-CLICK THE WIDGET showing `words`: a row of the tree steps into its part, opens its sketch, reopens its node.
   - `pub fn menu(&mut self, way: &[Key]) -> Result<(), DriverError>` - PRESS A WAY THROUGH THE MENUS: each key's words pressed in turn (the menu, then its item).
   - `pub fn menu_words(&mut self, way: &[String]) -> Result<(), DriverError>` - WALK DOWN THE MENUS BY THEIR WORDS as shown: the title of the bar, then each item under it, as [`Driver::menu`] does by keys.

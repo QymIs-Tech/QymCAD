@@ -56,6 +56,13 @@ pub(super) struct Run<'a> {
     pub(super) earlier: Vec<StepFault>,
 }
 
+impl<'a> Run<'a> {
+    /// A run of `contract` on the driver, the spec of its tool read; no fixture built yet.
+    pub(super) fn new(driver: &'a mut Driver, contract: &'a ToolContract, spec: &'a ToolSpec) -> Run<'a> {
+        Run { driver, contract, spec, watch: None, earlier: Vec::new() }
+    }
+}
+
 impl Run<'_> {
     /// THE CONTRACT'S FIXTURE built afresh; the program as it stands then.
     pub(super) fn fresh(&mut self) -> Result<Snapshot, DriverError> {
@@ -251,6 +258,46 @@ impl Run<'_> {
         let kind = if self.driver.holds_made_step() { StepKind::TakeBack } else { StepKind::Edit };
         let done = self.driver.put_down();
         self.watched("the tool put down", kind, done)
+    }
+
+    /// The choices of the tool's bar put back on the choices of a fresh take, on a fixture of its own. A tool keeps
+    /// the choice it is put down with until its next take, and the fixtures of the tools after it take it: a
+    /// dimension kept on the arc length refuses the line of the next tool's block. The choices are put back where the
+    /// walk of the modes chooses them ([`ContractPoint::ModeWalk`](qymcad_tool::ContractPoint::ModeWalk)): a drawing
+    /// on the fresh take, before its shape is begun; any other tool after its ordinary clicks, as a dimension shows the
+    /// kinds it measures only with a curve picked. A tool with no modes takes no fixture.
+    pub(super) fn modes_to_defaults(&mut self) -> Result<(), DriverError> {
+        if self.spec.modes.is_empty() {
+            return Ok(());
+        }
+        if matches!(self.spec.flow, qymcad_tool::Flow::Drawing(_)) {
+            let _fixture = self.fresh()?;
+            self.take()?;
+        } else {
+            let _fixture = self.ordinary()?;
+        }
+        self.shown_modes_to_defaults()?;
+        self.down()
+    }
+
+    /// The mode groups the tool in hand shows now, each off its fresh choice, put back on it.
+    fn shown_modes_to_defaults(&mut self) -> Result<(), DriverError> {
+        let changed: Vec<ModeIs> = self
+            .driver
+            .harness()
+            .held(|tool| {
+                tool.spec
+                    .modes
+                    .iter()
+                    .filter(|mode| mode.shown.holds(tool.state) && tool.chosen(mode) != &mode.default)
+                    .map(|mode| ModeIs { group: mode.key.clone(), choice: mode.default.clone() })
+                    .collect()
+            })
+            .unwrap_or_default();
+        for mode in &changed {
+            self.mode(mode)?;
+        }
+        Ok(())
     }
 
     /// Enter.
