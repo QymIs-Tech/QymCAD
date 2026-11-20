@@ -297,9 +297,11 @@ fn one_by_one(on: Rounding<'_>, chosen: &Chosen, radius: Length) -> Result<Made,
         let answers = on.alone(&tries)?;
         let mut still = Vec::new();
         for (i, alone) in open.into_iter().zip(answers) {
+            // the glance at an edge alone checks only the faces the rounding made; the radius said to the person is
+            // one the whole build of that edge takes, so a share the glance takes is built whole before it is said
             match alone {
-                Alone::Takes => up_to[i] = EdgeTakes::UpTo { radius: at },
-                Alone::Refuses => still.push(i),
+                Alone::Takes if on.group(&[refusing[i]], at).is_ok() => up_to[i] = EdgeTakes::UpTo { radius: at },
+                Alone::Takes | Alone::Refuses => still.push(i),
             }
         }
         open = still;
