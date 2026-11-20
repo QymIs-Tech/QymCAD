@@ -231,95 +231,199 @@ enum Switch {
 /// ONE PANEL ON THE DIAGRAM: its whole name to carry it by, its eye, at the top or the bottom its place over the view.
 /// A pinned panel wears a lock and is not carried; one that neither moves nor hides is drawn as the menu is.
 fn tile_ui(ui: &mut Ui, view: &LayoutDiagramView<'_>, tabs: &Tabs, tile: Rect) -> Vec<ShellChange> {
-    let mut changes = Vec::new();
-    let Some(key) = tabs.head() else { return changes };
-    let Some(place) = view.layout.place_of(key) else { return changes };
-    let names: Vec<String> = tabs.keys.iter().map(|key| (view.names)(key)).collect();
-    let name = names.join(", ");
-    let name = if place.float.is_some() { format!("{}  {name}", ph::APP_WINDOW) } else { name };
-    // a tile of tabs is hidden when every one of them is
-    let hidden = tabs.keys.iter().all(|key| view.layout.place_of(key).is_none_or(|place| place.seen == Seen::Hidden));
-    let pinned = pinned(view.layout, key);
-    let visuals = ui.visuals().clone();
-    let mut switches = Vec::new();
-    if hideable(view.layout, key) {
-        switches.push(Switch::Eye);
-    }
-    if !place.edge.upright() && !pinned && place.float.is_none() {
-        switches.push(Switch::Over);
-    }
+    let Some(key) = tabs.head() else { return Vec::new() };
+    let Some(place) = view.layout.place_of(key) else { return Vec::new() };
+    let name = tile_name(view, tabs, &place);
+    let lock = if pinned(view.layout, key) { Lock::Pinned } else { Lock::Free };
+    let switches = switches_of(view.layout, key, &place, lock);
     let row = SWITCH * qymcad_math::single(qymcad_value::real(switches.len()));
     let body = if place.edge.upright() {
         Rect::from_min_max(pos2(tile.min.x, tile.min.y + SWITCH), tile.max)
     } else {
         Rect::from_min_max(tile.min, pos2(tile.max.x - row, tile.max.y))
     };
-    if pinned && !hideable(view.layout, key) {
-        ui.painter().rect_filled(tile, 0.0, visuals.faint_bg_color);
-        let _band = ui.painter().text(
-            tile.left_center() + vec2(6.0, 0.0),
-            Align2::LEFT_CENTER,
-            format!("{}  {name}", ph::LOCK_SIMPLE),
-            FontId::proportional(TILE_TEXT),
-            visuals.weak_text_color(),
-        );
-        return changes;
+    if lock == Lock::Pinned && !hideable(view.layout, key) {
+        fixed_tile(ui, tile, &name);
+        return Vec::new();
     }
-    let carried_id = Id::new(("layout-tile", key.0.as_str()));
-    let lifted = ui.ctx().is_being_dragged(carried_id);
-    let fill = if hidden || lifted { visuals.faint_bg_color } else { visuals.widgets.inactive.weak_bg_fill };
-    ui.painter().rect_filled(tile, 3.0, fill);
-    let text = if pinned { format!("{} {name}", ph::LOCK_SIMPLE) } else { name.clone() };
+    let carried = Id::new(("layout-tile", key.0.as_str()));
+    let lift = if ui.ctx().is_being_dragged(carried) { Lift::Lifted } else { Lift::Resting };
+    let at = TileAt {
+        key,
+        tabs,
+        over: place.over,
+        tile,
+        body,
+        row,
+        name,
+        seen: tile_seen(view.layout, tabs),
+        lock,
+        carried,
+        lift,
+    };
+    tile_face(ui, view, &at);
+    tile_switches(ui, view, &at, &switches)
+}
+
+/// Whether a tile is pinned: it wears a lock and is not carried.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Lock {
+    /// Pinned.
+    Pinned,
+    /// Free to carry.
+    Free,
+}
+
+/// Whether a tile is being carried: drawn faint, its plate under the pointer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Lift {
+    /// Carried.
+    Lifted,
+    /// Where it stands.
+    Resting,
+}
+
+/// ONE TILE AS DRAWN, read once: its panel and tabs, its place over the view, its rectangles and the width of its
+/// switches, its name, whether it is hidden, pinned and carried, and the id it is carried by.
+struct TileAt<'a> {
+    key: &'a PanelKey,
+    tabs: &'a Tabs,
+    over: Over,
+    tile: Rect,
+    body: Rect,
+    row: f32,
+    name: String,
+    seen: Seen,
+    lock: Lock,
+    carried: Id,
+    lift: Lift,
+}
+
+impl TileAt<'_> {
+    /// Words of the page with the tile's name in them.
+    fn said(&self, words: &Words, which: Key) -> String {
+        words.say(&Phrase::new(which).with("name", Arg::Text(self.name.clone())))
+    }
+}
+
+/// The names of a tile's tabs, a floating window marked.
+fn tile_name(view: &LayoutDiagramView<'_>, tabs: &Tabs, place: &qymcad_shell::PanelPlace) -> String {
+    let names: Vec<String> = tabs.keys.iter().map(|key| (view.names)(key)).collect();
+    let name = names.join(", ");
+    if place.float.is_some() { format!("{}  {name}", ph::APP_WINDOW) } else { name }
+}
+
+/// Hidden when every tab of the tile is.
+fn tile_seen(layout: &Layout, tabs: &Tabs) -> Seen {
+    let hidden = tabs.keys.iter().all(|key| layout.place_of(key).is_none_or(|place| place.seen == Seen::Hidden));
+    if hidden { Seen::Hidden } else { Seen::Shown }
+}
+
+/// The switches a tile wears: the eye where it may hide, the place over the view at the top or the bottom of one
+/// docked and free.
+fn switches_of(layout: &Layout, key: &PanelKey, place: &qymcad_shell::PanelPlace, lock: Lock) -> Vec<Switch> {
+    let mut switches = Vec::new();
+    if hideable(layout, key) {
+        switches.push(Switch::Eye);
+    }
+    if !place.edge.upright() && lock == Lock::Free && place.float.is_none() {
+        switches.push(Switch::Over);
+    }
+    switches
+}
+
+/// A panel that neither moves nor hides, drawn as the menu is.
+fn fixed_tile(ui: &Ui, tile: Rect, name: &str) {
+    let visuals = ui.visuals();
+    ui.painter().rect_filled(tile, 0.0, visuals.faint_bg_color);
+    let _band = ui.painter().text(
+        tile.left_center() + vec2(6.0, 0.0),
+        Align2::LEFT_CENTER,
+        format!("{}  {name}", ph::LOCK_SIMPLE),
+        FontId::proportional(TILE_TEXT),
+        visuals.weak_text_color(),
+    );
+}
+
+/// The face of a tile: its ground, its name, its handle to carry it (a pinned one says so under the pointer), its
+/// plate while carried.
+fn tile_face(ui: &mut Ui, view: &LayoutDiagramView<'_>, at: &TileAt<'_>) {
+    let visuals = ui.visuals().clone();
+    let hidden = at.seen == Seen::Hidden;
+    let fill =
+        if hidden || at.lift == Lift::Lifted { visuals.faint_bg_color } else { visuals.widgets.inactive.weak_bg_fill };
+    ui.painter().rect_filled(at.tile, 3.0, fill);
+    let text = if at.lock == Lock::Pinned { format!("{} {}", ph::LOCK_SIMPLE, at.name) } else { at.name.clone() };
     let shown = RichText::new(text).size(TILE_TEXT);
     let label = egui::Label::new(if hidden { shown.weak() } else { shown }).wrap().selectable(false);
     let mut child = ui.new_child(
         UiBuilder::new()
-            .max_rect(body.shrink(3.0))
+            .max_rect(at.body.shrink(3.0))
             .layout(egui::Layout::left_to_right(egui::Align::Center))
-            .id(Id::new(("tile-name", key.0.as_str()))),
+            .id(Id::new(("tile-name", at.key.0.as_str()))),
     );
     let _name = child.add(label);
-    let said = |which: Key| view.words.say(&Phrase::new(which).with("name", Arg::Text(name.clone())));
-    if pinned {
-        let _pinned = ui.interact(body, carried_id, Sense::hover()).on_hover_text(said(key!("settings-layout-pinned")));
+    if at.lock == Lock::Pinned {
+        let pinned = at.said(view.words, key!("settings-layout-pinned"));
+        let _pinned = ui.interact(at.body, at.carried, Sense::hover()).on_hover_text(pinned);
     } else {
-        let mut handle = ui.new_child(UiBuilder::new().max_rect(body).id(Id::new(("tile-handle", key.0.as_str()))));
-        let payload = Carried { key: key.clone() };
-        let dragged = handle.dnd_drag_source(carried_id, payload, |ui| ui.allocate_space(body.size()));
-        let _hint = dragged.response.on_hover_text(&name);
+        let mut handle =
+            ui.new_child(UiBuilder::new().max_rect(at.body).id(Id::new(("tile-handle", at.key.0.as_str()))));
+        let payload = Carried { key: at.key.clone() };
+        let body = at.body;
+        let dragged = handle.dnd_drag_source(at.carried, payload, |ui| ui.allocate_space(body.size()));
+        let _hint = dragged.response.on_hover_text(&at.name);
     }
-    if lifted {
-        carried_plate(ui.ctx(), &name);
+    if at.lift == Lift::Lifted {
+        carried_plate(ui.ctx(), &at.name);
     }
+}
+
+/// The switches of a tile, at its top right, and what their clicks change.
+fn tile_switches(ui: &mut Ui, view: &LayoutDiagramView<'_>, at: &TileAt<'_>, switches: &[Switch]) -> Vec<ShellChange> {
+    let mut changes = Vec::new();
     for (nth, switch) in switches.iter().enumerate() {
-        let at = Rect::from_min_size(
-            pos2(tile.max.x - row + qymcad_math::single(qymcad_value::real(nth)) * SWITCH, tile.min.y + 1.0),
+        let rect = Rect::from_min_size(
+            pos2(at.tile.max.x - at.row + qymcad_math::single(qymcad_value::real(nth)) * SWITCH, at.tile.min.y + 1.0),
             vec2(SWITCH, SWITCH),
         );
         match switch {
-            Switch::Eye => {
-                let glyph = if hidden { ph::EYE_SLASH } else { ph::EYE };
-                let hint = if hidden { key!("settings-layout-show") } else { key!("settings-layout-hide") };
-                let eye = ui.put(at, egui::Button::new(glyph).small().frame(false));
-                if eye.on_hover_text(said(hint)).clicked() {
-                    let seen = if hidden { Seen::Shown } else { Seen::Hidden };
-                    let hideable = tabs.keys.iter().filter(|key| hideable(view.layout, key));
-                    changes.extend(hideable.map(|key| ShellChange::Seen { key: key.clone(), seen }));
-                }
-            }
-            Switch::Over => {
-                let on = place.over == Over::Over;
-                let hint = if on { key!("settings-layout-beside") } else { key!("settings-layout-over") };
-                let button = egui::Button::new(ph::STACK_SIMPLE).small().frame(false).selected(on);
-                let over = ui.put(at, button);
-                if over.on_hover_text(said(hint)).clicked() {
-                    let over = if on { Over::Beside } else { Over::Over };
-                    changes.push(ShellChange::Over { key: key.clone(), over });
-                }
-            }
+            Switch::Eye => changes.extend(eye(ui, view, at, rect)),
+            Switch::Over => changes.extend(over_switch(ui, view, at, rect)),
         }
     }
     changes
+}
+
+/// The eye of a tile: shows or hides every tab of it that may hide.
+fn eye(ui: &mut Ui, view: &LayoutDiagramView<'_>, at: &TileAt<'_>, rect: Rect) -> Vec<ShellChange> {
+    let hidden = at.seen == Seen::Hidden;
+    let glyph = if hidden { ph::EYE_SLASH } else { ph::EYE };
+    let hint = if hidden { key!("settings-layout-show") } else { key!("settings-layout-hide") };
+    let eye = ui.put(rect, egui::Button::new(glyph).small().frame(false));
+    if !eye.on_hover_text(at.said(view.words, hint)).clicked() {
+        return Vec::new();
+    }
+    let seen = if hidden { Seen::Shown } else { Seen::Hidden };
+    at.tabs
+        .keys
+        .iter()
+        .filter(|key| hideable(view.layout, key))
+        .map(|key| ShellChange::Seen { key: key.clone(), seen })
+        .collect()
+}
+
+/// The place of a tile over the view, switched.
+fn over_switch(ui: &mut Ui, view: &LayoutDiagramView<'_>, at: &TileAt<'_>, rect: Rect) -> Option<ShellChange> {
+    let on = at.over == Over::Over;
+    let hint = if on { key!("settings-layout-beside") } else { key!("settings-layout-over") };
+    let button = egui::Button::new(ph::STACK_SIMPLE).small().frame(false).selected(on);
+    let over = ui.put(rect, button);
+    if !over.on_hover_text(at.said(view.words, hint)).clicked() {
+        return None;
+    }
+    let over = if on { Over::Beside } else { Over::Over };
+    Some(ShellChange::Over { key: at.key.clone(), over })
 }
 
 /// The widest the plate of a carried panel is, points.

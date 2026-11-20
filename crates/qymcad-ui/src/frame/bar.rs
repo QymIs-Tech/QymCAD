@@ -56,101 +56,123 @@ pub enum Tally {
 /// Draws the bar of the tool in hand into the row `ui` is bounded by, and answers what the person did on it.
 pub fn draw_bar(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<ToolEvent> {
     let mut events = Vec::new();
-    let gate = view.gate();
     let _row = ui.horizontal_wrapped(|ui| {
         head(ui, view, look);
-        // a group drawn as a list (the kind of a joint) or one that leads (the kind of a relation) names what the tool
-        // makes and stands first, by the head; a row of choices (the way a circle is drawn) stands after the
-        // switches, as the released program laid them
-        // an option the box lays out stands in the box, not here
-        let placed = |option: BoxOption| view.spec.layout.places(&option);
-        let shown: Vec<&ModeGroup> = view
-            .spec
-            .modes
-            .iter()
-            .filter(|g| g.shown.holds(view.state) && !placed(BoxOption::Mode(g.key.clone())))
-            .collect();
-        // a group listed by its look (the extent of an extrusion) keeps the place of a row
-        let first = |group: &&ModeGroup| group.choices.len() > ROW_OF_CHOICES || group.look == ChoicesLook::Leading;
-        let listed: Vec<&ModeGroup> = shown.iter().copied().filter(first).collect();
-        let rowed: Vec<&ModeGroup> = shown.iter().copied().filter(|group| !first(group)).collect();
-        let options = OptionLook { words: look.words, palette: look.palette, tips: look.tips, caption: GroupCaption::Said };
-        for group in listed {
-            ui.separator();
-            events.extend(modes(ui, view, group, &options));
-        }
-        for switch in view
-            .spec
-            .switches
-            .iter()
-            .filter(|s| s.shown.holds(view.state) && !placed(BoxOption::Switch(s.key.clone())))
-        {
-            ui.separator();
-            events.extend(switch_box(ui, view, switch, &options));
-        }
-        for group in rowed {
-            ui.separator();
-            events.extend(modes(ui, view, group, &options));
-        }
-        for press in view
-            .spec
-            .presses
-            .iter()
-            .filter(|p| {
-                let option = BoxOption::Press(p.key.clone());
-                option_shown(view, &option) && !placed(option)
-            })
-        {
-            ui.separator();
-            events.extend(press_button(ui, view, press, &options));
-        }
-        // a slot shows what it holds, and the slot aimed at while it holds nothing what it asks for
-        let aimed = |slot: &SlotSpec| {
-            matches!(view.stage, Stage::Waiting { wanted: Wanted::Slot(waiting) } if *waiting == slot.key)
-        };
-        // The points a drawing lays are not picks to read; and a bar that tells the count of the selection reads no
-        // slot besides it: the sketch's bars said only what the tool waits for, and the count at the end.
-        let readouts = match (view.spec.flow, look.tally) {
-            (Flow::Drawing(_), _) => Readouts::None,
-            (_, Tally::Selected(_)) => Readouts::Asked,
-            (Flow::Command | Flow::Action | Flow::Drag, Tally::Nothing) => Readouts::All,
-        };
-        for slot in view.spec.slots.iter().filter(|s| {
-            let held = !view.state.values(&s.key).is_empty();
-            s.shown.holds(view.state)
-                && match readouts {
-                    Readouts::None => false,
-                    Readouts::Asked => !held && aimed(s),
-                    // an optional slot holding nothing stands too where the tool says what stands in its place
-                    // ("Z (world)" of a circular pattern with no axis picked, as the released bar said it)
-                    Readouts::All => {
-                        held || aimed(s)
-                            || (s.need == Need::Optional
-                                && view.derived.words_of(&OptionOf::Slot(s.key.clone())).is_some())
-                    }
-                }
-        }) {
-            ui.separator();
-            events.extend(slot_readout(ui, view, slot, look));
-        }
+        let options =
+            OptionLook { words: look.words, palette: look.palette, tips: look.tips, caption: GroupCaption::Said };
+        events.extend(bar_options(ui, view, &options));
+        events.extend(bar_slots(ui, view, look));
         // what the tool reads of the document or found, of no option, after the slots
         for said in &view.derived.bar_says {
             ui.separator();
             weak_words(ui, look.words.say(said));
         }
-        let ends = EndsLook { ends: view.ends(), gate: &gate, words: look.words, palette: look.palette };
-        // the ends outermost, the count of what is selected beside them, as the bar always told it
-        let ended = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let pressed = draw_ends(ui, &ends);
-            tool_tally(ui, view, look);
-            // how far the ends and the count reach in from the right, kept for the words of the next frame
-            let reach = ui.min_rect().width();
-            super::kept::keep(ui, ends_id(ui), reach, super::kept::Keep::Moved);
-            pressed
-        });
-        events.extend(ended.inner);
+        events.extend(bar_ends(ui, view, look));
     });
     events
+}
+
+/// Whether the box lays the option out: it stands in the box then, not on the bar.
+fn placed(view: &ToolView<'_>, option: &BoxOption) -> bool {
+    view.spec.layout.places(option)
+}
+
+/// Whether a mode group stands first, by the head: a group drawn as a list (the kind of a joint) or one that leads (the
+/// kind of a relation) names what the tool makes; a group listed by its look (the extent of an extrusion) keeps the
+/// place of a row.
+fn leads(group: &ModeGroup) -> bool {
+    group.choices.len() > ROW_OF_CHOICES || group.look == ChoicesLook::Leading
+}
+
+/// The options of the bar in the released order, each after a separator: the leading groups, the switches, the rows
+/// of choices (the way a circle is drawn), the presses.
+fn bar_options(ui: &mut Ui, view: &ToolView<'_>, options: &OptionLook<'_>) -> Vec<ToolEvent> {
+    let mut events = Vec::new();
+    let shown: Vec<&ModeGroup> = view
+        .spec
+        .modes
+        .iter()
+        .filter(|g| g.shown.holds(view.state) && !placed(view, &BoxOption::Mode(g.key.clone())))
+        .collect();
+    for group in shown.iter().copied().filter(|group| leads(group)) {
+        ui.separator();
+        events.extend(modes(ui, view, group, options));
+    }
+    for switch in view
+        .spec
+        .switches
+        .iter()
+        .filter(|s| s.shown.holds(view.state) && !placed(view, &BoxOption::Switch(s.key.clone())))
+    {
+        ui.separator();
+        events.extend(switch_box(ui, view, switch, options));
+    }
+    for group in shown.iter().copied().filter(|group| !leads(group)) {
+        ui.separator();
+        events.extend(modes(ui, view, group, options));
+    }
+    for press in view.spec.presses.iter().filter(|p| {
+        let option = BoxOption::Press(p.key.clone());
+        option_shown(view, &option) && !placed(view, &option)
+    }) {
+        ui.separator();
+        events.extend(press_button(ui, view, press, options));
+    }
+    events
+}
+
+/// Whether the tool waits for the slot.
+fn aimed(view: &ToolView<'_>, slot: &SlotSpec) -> bool {
+    matches!(view.stage, Stage::Waiting { wanted: Wanted::Slot(waiting) } if *waiting == slot.key)
+}
+
+/// Whether the bar reads the slot out: shown, and by what it holds and the readouts of the bar. An optional slot
+/// holding nothing stands too where the tool says what stands in its place ("Z (world)" of a circular pattern with no
+/// axis picked, as the released bar said it).
+fn read_out(view: &ToolView<'_>, slot: &SlotSpec, readouts: Readouts) -> bool {
+    let held = !view.state.values(&slot.key).is_empty();
+    slot.shown.holds(view.state)
+        && match readouts {
+            Readouts::None => false,
+            Readouts::Asked => !held && aimed(view, slot),
+            Readouts::All => {
+                held || aimed(view, slot)
+                    || (slot.need == Need::Optional
+                        && view.derived.words_of(&OptionOf::Slot(slot.key.clone())).is_some())
+            }
+        }
+}
+
+/// The slots read out, each after a separator: a slot shows what it holds, and the slot aimed at while it holds
+/// nothing what it asks for. The points a drawing lays are not picks to read; and a bar that tells the count of the
+/// selection reads no slot besides it: the sketch's bars said only what the tool waits for, and the count at the end.
+fn bar_slots(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<ToolEvent> {
+    let readouts = match (view.spec.flow, look.tally) {
+        (Flow::Drawing(_), _) => Readouts::None,
+        (_, Tally::Selected(_)) => Readouts::Asked,
+        (Flow::Command | Flow::Action | Flow::Drag, Tally::Nothing) => Readouts::All,
+    };
+    let mut events = Vec::new();
+    for slot in view.spec.slots.iter().filter(|s| read_out(view, s, readouts)) {
+        ui.separator();
+        events.extend(slot_readout(ui, view, slot, look));
+    }
+    events
+}
+
+/// The ends outermost from the right, the count of what is selected beside them, as the bar always told it; how far
+/// they reach in from the right kept for the words of the next frame.
+fn bar_ends(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<ToolEvent> {
+    let gate = view.gate();
+    let ends = EndsLook { ends: view.ends(), gate: &gate, words: look.words, palette: look.palette };
+    let ended = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        let pressed = draw_ends(ui, &ends);
+        tool_tally(ui, view, look);
+        let reach = ui.min_rect().width();
+        super::kept::keep(ui, ends_id(ui), reach, super::kept::Keep::Moved);
+        pressed
+    });
+    ended.inner
 }
 
 /// The id the reach of the ends of a bar is kept under.

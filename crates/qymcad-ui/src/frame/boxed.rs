@@ -20,8 +20,8 @@ use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_scheme::Palette;
 use qymcad_tool::usual::field_value_spec;
 use qymcad_tool::{
-    BoxPlace, Ends, FieldAnchor, FieldNamed, FieldSpec, FieldTyped, FieldValue, InputRef, ItemField, ItemTyped,
-    Keyboard, NameEntry, SlotKey, TabWay, ToolEvent, ToolView,
+    BoxPlace, Ends, FieldAnchor, FieldKey, FieldNamed, FieldSpec, FieldTyped, FieldValue, InputRef, ItemField,
+    ItemTyped, Keyboard, NameEntry, SlotKey, TabWay, ToolEvent, ToolView,
 };
 use qymcad_value::{Quantity, Scope};
 use qymcad_words::Words;
@@ -411,15 +411,11 @@ pub(super) fn one_field(
     let key = &field.key;
     let id = state.field_id(key);
     let stored = view.state.entry(key).map_or("", |entry| entry.text.as_str());
-    // a refusal of the name given with the value stands on the name row, not on the value
-    let refusal = view
-        .refusal_at(&InputRef::Field(key.clone()))
-        .filter(|refusal| !refusal.of_name())
-        .map(|refusal| Notice::of(refusal));
+    let refusal = value_refusal(view, key);
     let quantity = quantity_of(field, view, look.doc);
     let judging = Judging { stored, refusal: refusal.as_ref(), scope: look.scope, quantity };
     let judge = |text: &str| judging.judge(text);
-    let focus = if *view.keyboard == Keyboard::InField(key.clone()) { Focus::Takes } else { Focus::Waits };
+    let focus = focus_of(view, key);
     let hint = Phrase::new(key!("f-number-or-expr"));
     let context = FieldContext {
         stored,
@@ -442,8 +438,33 @@ pub(super) fn one_field(
     if let Some(response) = ui.ctx().read_response(id) {
         let _said = response.on_hover_text(look.words.say_key(key!("sk-enter-apply-expr")));
     }
+    let mut events = told(&event, &before, key, stored, view);
+    let mut after = before;
+    after.follow(&event);
+    let _kept = state.fields.insert(key.clone(), after);
+    lock_tab(ui, id);
+    if had_focus {
+        events.extend(keys_after(ui));
+    }
+    events
+}
+
+/// The refusal standing at the value of a field; one of the name given with the value stands on the name row.
+fn value_refusal(view: &ToolView<'_>, key: &FieldKey) -> Option<Notice> {
+    view.refusal_at(&InputRef::Field(key.clone()))
+        .filter(|refusal| !refusal.of_name())
+        .map(|refusal| Notice::of(refusal))
+}
+
+/// Whether the field takes the keyboard: the host's keyboard stands in it.
+fn focus_of(view: &ToolView<'_>, key: &FieldKey) -> Focus {
+    if *view.keyboard == Keyboard::InField(key.clone()) { Focus::Takes } else { Focus::Waits }
+}
+
+/// The host's events a field's event tells: focused, typed, left, and Esc for a record opened for editing.
+fn told(event: &FieldEvent, before: &FieldState, key: &FieldKey, stored: &str, view: &ToolView<'_>) -> Vec<ToolEvent> {
     let mut events = Vec::new();
-    match &event {
+    match event {
         FieldEvent::None => {}
         FieldEvent::Typing(next) => {
             if before.editing().is_none() && next.editing().is_some() {
@@ -471,27 +492,31 @@ pub(super) fn one_field(
             }
         }
     }
-    let mut after = before;
-    after.follow(&event);
-    let _kept = state.fields.insert(key.clone(), after);
+    events
+}
+
+/// Tab stays with a field holding the keyboard: the host takes the keyboard round the fields in the order of the spec,
+/// not the toolkit in the order the widgets happen to be drawn.
+fn lock_tab(ui: &mut Ui, id: Id) {
     if ui.memory(|memory| memory.has_focus(id)) {
-        // Tab stays with the field: the host takes the keyboard round the fields in the order of the spec, not the
-        // toolkit in the order the widgets happen to be drawn.
         let filter = EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true };
         ui.memory_mut(|memory| memory.set_focus_lock_filter(id, filter));
     }
-    if had_focus {
-        let back = ui.input_mut(|input| input.consume_key(Modifiers::SHIFT, Key::Tab));
-        let forward = !back && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Tab));
-        if back {
-            events.push(ToolEvent::Tab(TabWay::Back));
-        } else if forward {
-            events.push(ToolEvent::Tab(TabWay::Forward));
-        }
-        // Enter in a field applies, as Enter anywhere does; a list of names that took the Enter consumed it.
-        if ui.input(|input| input.key_pressed(Key::Enter) && !input.modifiers.command) {
-            events.push(ToolEvent::Enter);
-        }
+}
+
+/// Tab, Shift+Tab and Enter pressed in a field that held the keyboard this frame.
+fn keys_after(ui: &mut Ui) -> Vec<ToolEvent> {
+    let mut events = Vec::new();
+    let back = ui.input_mut(|input| input.consume_key(Modifiers::SHIFT, Key::Tab));
+    let forward = !back && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Tab));
+    if back {
+        events.push(ToolEvent::Tab(TabWay::Back));
+    } else if forward {
+        events.push(ToolEvent::Tab(TabWay::Forward));
+    }
+    // Enter in a field applies, as Enter anywhere does; a list of names that took the Enter consumed it.
+    if ui.input(|input| input.key_pressed(Key::Enter) && !input.modifiers.command) {
+        events.push(ToolEvent::Enter);
     }
     events
 }

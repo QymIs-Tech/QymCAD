@@ -35,6 +35,19 @@ A BAR OF BUTTONS LAID OUT BY ITS PLACE: in one or two columns at a side, in one 
 - `pub struct BarItem` - A BUTTON TO LAY: only its group counts here - a line stands between two groups, and a group starts a slot of its own along the edge.
 - `fn free_after(walked: &Walk, count: usize, look: BarGeometry) -> Spot` - The free spot after the first `count` items of a walk: a free lane of the last slot, or the slot after it.
 - `pub fn plan_bar(edge: Edge, look: &BarGeometry, room: Rect, items: &[BarItem], more: MoreSlot) -> BarPlan` - THE PLAN OF A BAR at `edge` in `room`, for `items` in order.
+- `struct Fit` - A bar walked along one edge: its items, its geometry, the way it runs, and the room along it.
+- `struct Fitted` - The items laid: their walk, how many stand on the bar, and where "More" stands.
+- `impl Fit<'_>`
+  - `fn fits(&self, walked: &Walk, count: usize) -> bool` - Whether the first `count` items of `walked` leave room for one more button.
+  - `fn fitted(&self, more: MoreSlot) -> Fitted` - The walk of the items fitted as `more` asks: every item, "More" after them where it is always shown and there is room; else the longest start of them that leaves room for "More".
+  - `fn cut(&self, walked: Walk) -> Fitted` - The longest start of the items that leaves room for "More" in a free lane of its last slot or a slot after it; none at all: nothing laid, "More" first.
+  - `fn shift(&self, end: f32) -> f32` - How far the bar is shifted along the room to its alignment, for what it lays to `end`.
+- `struct Laying` - Where a walk is laid in the room of an edge: the room, the way the bar runs, its geometry, its shift to its alignment, the head before it and its thickness.
+- `impl Laying`
+  - `fn place(&self, spot: Spot) -> Rect` - The rectangle of a button at `spot`.
+  - `fn line(&self, at: f32) -> Rect` - The rectangle of a line between groups at `at` along the edge.
+  - `fn captions(&self, walked: &Walk, shown: usize) -> Vec<BarCaption>` - The captions of the groups, each reaching along its group: at a side across the whole bar, at the top or the bottom over its slots, the first `shown` items laid.
+  - `fn used(&self, length: f32) -> Rect` - The room the bar uses, `length` along the edge.
 
 ## `qymcad_shell::contribution`
 
@@ -134,11 +147,39 @@ THE LAYOUT EDITED BY HAND. While the layout is open to change ([`crate::LayoutMo
 - `fn dragged_splits(before: &[Share], state: &DockState<PanelKey>) -> BTreeSet<usize>` - THE SPLITS OF THE MAIN SURFACE WHOSE BORDER WAS DRAGGED: the same splits before and after, a share moved.
 - `enum Read` - What the dock says of the layout after a frame.
 - `fn read_back(state: &DockState<PanelKey>, centre: &PanelKey, reading: &Reading<'_>) -> Read` - THE PLACES THE DOCK SHOWS. The splits on the way from the root to the view are the strips, outermost first: the side of each split away from the view is the edge, and the containers in it stand along the strip.
+- `struct Turn` - One step of the path from the root of the dock to the view: a split and its side toward the view.
+- `fn path_from_root(view: NodeIndex) -> Vec<Turn>` - The splits from the root of the dock to `view`, outermost first.
+- `fn away_of(state: &DockState<PanelKey>, turn: Turn) -> Option<Away>` - The side of a split away from the view and the edge it stands at; `None` for a leaf or an empty node.
+- `struct Away` - The side of a split away from the view, and the edge it stands at.
+- `enum Drag` - Whether the border across a strip was dragged this frame.
+- `struct InStrip` - A strip being read: its edge, its number at the edge and its depth from the root, whether its border across was dragged, and the panels in it.
+- `fn docked_places(state: &DockState<PanelKey>, reading: &Reading<'_>, view: NodeIndex) -> Option<BTreeMap<PanelKey, PanelPlace>>` - The places of the docked panels, strip by strip from the root inward: a strip split off nearer the root stands further out; `None` where the layout of the dock cannot say.
+- `fn strip_places(reading: &Reading<'_>, strip: &InStrip<'_>, containers: &[Container], out: &mut BTreeMap<PanelKey, PanelPlace>)` - The places of the panels of one strip, each container in its order along it, its tabs after its head.
+- `struct KeyAt` - A key of a container: itself, the container's head, the container's order along the strip and the key's rank among its tabs.
+- `fn placed(reading: &Reading<'_>, strip: &InStrip<'_>, container: &Container, at: &KeyAt<'_>) -> PanelPlace` - The place of one key of a container: its thickness across as dragged or carried from before, its length along as dragged or carried, over the view as it stood at this edge.
+- `fn windows_read(state: &DockState<PanelKey>, reading: &Reading<'_>, mut out: BTreeMap<PanelKey, PanelPlace>) -> Read` - The windows of the dock read where the toolkit laid them, added to the places docked; not yet for a window the toolkit has not laid this frame.
 - `fn mates_of<'p>(before: &'p BTreeMap<PanelKey, PanelPlace>, place: &PanelPlace) -> BTreeSet<&'p PanelKey>` - The panels that stood in one strip with a place before this frame.
 - `fn first_strip(layout: &Layout, edge: Edge) -> u32` - THE FIRST STRIP NUMBER the dock's strips take at an edge: past the strips of the pinned panels there, which stay outermost as the dock draws them.
 - `fn strips_of(state: &DockState<PanelKey>, node: NodeIndex, edge: Edge, dragged: &BTreeSet<usize>) -> Vec<Vec<Container>>` - THE STRIPS IN ONE SIDE OF A SPLIT at `edge`, outermost first, each with its containers along it.
 - `fn whole(rect: Rect) -> Rect` - A rectangle in whole points: a window is placed by the point, and a fraction kept would write the layout again at every frame the toolkit rounds it another way.
 - `pub(crate) fn inner_of(window: Rect, style: &egui::Style) -> Rect` - THE ROOM INSIDE A WINDOW whose outer rectangle is `window`: the toolkit sizes a window by what is inside its frame, and the layout keeps the window as the person sees it.
+
+## `qymcad_shell::draw::strip`
+
+ONE STRIP OF THE SHELL: a panel of the toolkit at an edge, its thickness asked, kept or dragged, and in it the
+
+- `enum Give` - Whether the places of a strip let the person drag its thickness.
+- `struct Sizing` - The thickness a strip asks and whether it may be dragged.
+- `enum Held` - How a strip holds its thickness this frame.
+- `impl<A: ShellAsk> Drawer<'_, A>`
+  - `pub(super) fn strip(&mut self, at: StripAt, members: &[Tabs], ui: &mut Ui)` - ONE STRIP: a panel of the toolkit at the edge, and in it the panels of the strip.
+  - `fn sizing(&self, edge: Edge, keys: &[&PanelKey], places: &[Place], margin: egui::Vec2) -> Sizing` - THE THICKNESS A STRIP ASKS: kept by the person, else registered or measured from its content with the frame's `margin`, else a side's default, which may be dragged.
+  - `fn note_over(&mut self, edge: Edge, members: &[Tabs], outer: Rect)` - A strip over the view recorded, with the panels drawn in it.
+  - `fn ask_across(&mut self, edge: Edge, members: &[Tabs], outer: Rect, size: Option<f32>)` - The thickness the strip was dragged to, asked of the layout on its first panel where it differs from the one asked.
+- `fn panel_at(edge: Edge, id: Id) -> egui::Panel` - The panel of the toolkit at `edge`.
+- `fn held_of(ui: &Ui, id: Id, edge: Edge, give: Give) -> Held` - How the strip holds its thickness: where it stood last frame, a press begun on its border drags it.
+- `fn sized(panel: egui::Panel, across: f32, held: Held) -> egui::Panel` - The panel sized as it holds its thickness.
+- `fn dressed(panel: egui::Panel, places: &[Place], frame: egui::Frame) -> egui::Panel` - The panel's ground at the opacity of its places, its line dropped where every place is bare.
 
 ## `qymcad_shell::draw`
 
@@ -185,7 +226,6 @@ THE SHELL DRAWN: the menu, the strips of each edge as the toolkit's panels, the 
   - `pub(crate) fn pinned(&self, key: &PanelKey) -> bool` - Does the panel stay at its edge whatever the layout?
   - `fn drawn_beside(&self, key: &PanelKey) -> bool` - Is the panel drawn in a strip this frame: wanted, shown and not over the view?
   - `fn frame_of(&self, places: &[Place], style: &egui::Style) -> egui::Frame` - THE FRAME OF A PLACE: the program's bar frame or the plain one of a panel, with the place's own margin.
-  - `fn strip(&mut self, at: StripAt, members: &[Tabs], ui: &mut Ui)` - ONE STRIP: a panel of the toolkit at the edge, and in it the panels of the strip.
   - `fn note_members(&mut self, edge: Edge, members: &[Tabs], outer: Rect, spans: &[Rect])` - WHERE EACH PANEL OF A STRIP STOOD. A panel of a stack reaches across to the edges of the strip, and along to the middle of the border on either side of it: that is where a person sees it end and where the border is taken.
   - `fn stack(&mut self, edge: Edge, members: &[Tabs], ui: &mut Ui) -> Vec<Rect>` - THE PANELS OF A STRIP one after another along the edge, with a dragged border between them; where each was laid.
   - `fn border(&mut self, border: &Border<'_>, ui: &Ui)` - THE BORDER after a panel of a stack: a hairline, and a handle the person drags to change the lengths.

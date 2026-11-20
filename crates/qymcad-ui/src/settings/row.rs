@@ -59,6 +59,88 @@ pub(super) fn draw_row(ui: &mut Ui, row: &SettingRow, drawn: &mut Drawn<'_, '_>)
     ui.add_enabled_ui(!idle, |ui| draw_row_live(ui, row, drawn)).inner
 }
 
+/// What a row is drawn with, read once: its value, its id, its name, and the line of what it does, in words.
+struct RowParts<'a> {
+    value: &'a SettingValue,
+    id: Id,
+    name: &'a str,
+    hint: Option<&'a str>,
+}
+
+/// The control of a row by its kind and how it stands; the value chosen on it, if one was.
+fn row_control(ui: &mut Ui, row: &SettingRow, parts: &RowParts<'_>, drawn: &mut Drawn<'_, '_>) -> Option<SettingValue> {
+    let words = drawn.view.words;
+    match (&row.kind, look_of(row)) {
+        (RowKind::Switch, _) => switch_row(ui, parts.value, parts.name, parts.hint),
+        (RowKind::Panel, RowLook::Own) => drawn.host.fill(ui, row, parts.value),
+        (RowKind::Resource(_) | RowKind::Panel, RowLook::Panel) => {
+            ui.add_space(4.0);
+            ui.label(RichText::new(parts.name).strong());
+            if let Some(hint) = parts.hint {
+                ui.label(RichText::new(hint).small().weak());
+            }
+            drawn.host.fill(ui, row, parts.value)
+        }
+        (RowKind::Resource(_) | RowKind::Panel, _) => {
+            ui.label(parts.name);
+            drawn.host.fill(ui, row, parts.value)
+        }
+        (RowKind::Language, _) => {
+            ui.label(parts.name);
+            ui.horizontal_wrapped(|ui| language_row(ui, parts.value, drawn.view)).inner
+        }
+        (RowKind::Choice(items), RowLook::Stacked) => {
+            ui.label(parts.name);
+            ui.horizontal_wrapped(|ui| {
+                choice_row(ui, &ChoiceRow { id: parts.id, items, value: parts.value, words, look: RowLook::Inline })
+            })
+            .inner
+        }
+        (RowKind::Choice(items), look) => {
+            ui.horizontal(|ui| {
+                name_cell(ui, parts.name, parts.hint);
+                choice_row(ui, &ChoiceRow { id: parts.id, items, value: parts.value, words, look })
+            })
+            .inner
+        }
+        (RowKind::Number(range), RowLook::Slider) => slider_row(ui, row, range, parts.value, drawn),
+        (RowKind::Number(range), RowLook::StepsBefore) => stepped_row(ui, row, range, parts.value, drawn),
+        (RowKind::Number(range), RowLook::StepsAround(steps)) => {
+            steps_around_row(ui, &Around { row, range, steps, value: parts.value }, drawn.view.words)
+        }
+        (RowKind::Number(range), _) => {
+            ui.horizontal(|ui| {
+                name_cell(ui, parts.name, parts.hint);
+                number_row(ui, range, parts.value, drawn)
+            })
+            .inner
+        }
+    }
+}
+
+/// The lines under a row: its hint where its name stands alone (a stacked choice, the languages) and says why, and
+/// what the mouse layout chosen does.
+fn row_lines(ui: &mut Ui, row: &SettingRow, parts: &RowParts<'_>, view: &SettingsView<'_>) {
+    // The field of view says why it stands greyed, and only then: under the perspective it needs no word.
+    let said_why = row.field != FieldId::FieldOfView || !perspective(view.store);
+    // a row with its name in the column of names says its hint on the name; a stacked row or the languages under it
+    let under = matches!(row.kind, RowKind::Language)
+        || matches!((&row.kind, look_of(row)), (RowKind::Choice(_), RowLook::Stacked));
+    if under
+        && said_why
+        && let Some(hint) = parts.hint
+    {
+        ui.label(RichText::new(hint).small().weak());
+    }
+    if row.field == FieldId::Mouse
+        && let Some(hint) = chosen_hint(row, parts.value)
+    {
+        // The layout of the mouse says what the chosen one does on a line under its list, the line following the
+        // pick: a layout is learnt by reading what it does, and a hint has to be summoned first.
+        ui.label(RichText::new(view.words.say_key(hint)).small().weak());
+    }
+}
+
 /// One row as [`draw_row`] draws it, live or greyed by the frame around it.
 fn draw_row_live(ui: &mut Ui, row: &SettingRow, drawn: &mut Drawn<'_, '_>) -> Option<SettingsChange> {
     let words = drawn.view.words;
@@ -76,70 +158,9 @@ fn draw_row_live(ui: &mut Ui, row: &SettingRow, drawn: &mut Drawn<'_, '_>) -> Op
         return antialiasing_row(ui, row, &value, drawn)
             .map(|value| SettingsChange { field: row.field.clone(), value });
     }
-    let changed = match (&row.kind, look_of(row)) {
-        (RowKind::Switch, _) => switch_row(ui, &value, &name, hint.as_deref()),
-        (RowKind::Panel, RowLook::Own) => drawn.host.fill(ui, row, &value),
-        (RowKind::Resource(_) | RowKind::Panel, RowLook::Panel) => {
-            ui.add_space(4.0);
-            ui.label(RichText::new(name).strong());
-            if let Some(hint) = &hint {
-                ui.label(RichText::new(hint).small().weak());
-            }
-            drawn.host.fill(ui, row, &value)
-        }
-        (RowKind::Resource(_) | RowKind::Panel, _) => {
-            ui.label(name);
-            drawn.host.fill(ui, row, &value)
-        }
-        (RowKind::Language, _) => {
-            ui.label(name);
-            ui.horizontal_wrapped(|ui| language_row(ui, &value, drawn.view)).inner
-        }
-        (RowKind::Choice(items), RowLook::Stacked) => {
-            ui.label(name);
-            ui.horizontal_wrapped(|ui| {
-                choice_row(ui, &ChoiceRow { id, items, value: &value, words, look: RowLook::Inline })
-            })
-            .inner
-        }
-        (RowKind::Choice(items), look) => {
-            ui.horizontal(|ui| {
-                name_cell(ui, &name, hint.as_deref());
-                choice_row(ui, &ChoiceRow { id, items, value: &value, words, look })
-            })
-            .inner
-        }
-        (RowKind::Number(range), RowLook::Slider) => slider_row(ui, row, range, &value, drawn),
-        (RowKind::Number(range), RowLook::StepsBefore) => stepped_row(ui, row, range, &value, drawn),
-        (RowKind::Number(range), RowLook::StepsAround(steps)) => {
-            steps_around_row(ui, &Around { row, range, steps, value: &value }, drawn.view.words)
-        }
-        (RowKind::Number(range), _) => {
-            ui.horizontal(|ui| {
-                name_cell(ui, &name, hint.as_deref());
-                number_row(ui, range, &value, drawn)
-            })
-            .inner
-        }
-    };
-    // The field of view says why it stands greyed, and only then: under the perspective it needs no word.
-    let said_why = row.field != FieldId::FieldOfView || !perspective(drawn.view.store);
-    // a row with its name in the column of names says its hint on the name; a stacked row or the languages under it
-    let under = matches!(row.kind, RowKind::Language)
-        || matches!((&row.kind, look_of(row)), (RowKind::Choice(_), RowLook::Stacked));
-    if under
-        && said_why
-        && let Some(hint) = hint
-    {
-        ui.label(RichText::new(hint).small().weak());
-    }
-    if row.field == FieldId::Mouse
-        && let Some(hint) = chosen_hint(row, &value)
-    {
-        // The layout of the mouse says what the chosen one does on a line under its list, the line following the
-        // pick: a layout is learnt by reading what it does, and a hint has to be summoned first.
-        ui.label(RichText::new(words.say_key(hint)).small().weak());
-    }
+    let parts = RowParts { value: &value, id, name: &name, hint: hint.as_deref() };
+    let changed = row_control(ui, row, &parts, drawn);
+    row_lines(ui, row, &parts, drawn.view);
     changed.map(|value| SettingsChange { field: row.field.clone(), value })
 }
 

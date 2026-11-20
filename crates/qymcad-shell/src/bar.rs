@@ -199,46 +199,12 @@ pub fn plan_bar(edge: Edge, look: &BarGeometry, room: Rect, items: &[BarItem], m
     let upright = edge.upright();
     let along = if upright { Along::Side } else { Along::Flat };
     let along_room = if upright { room.height() } else { room.width() };
-    let fits = |walked: &Walk, count: usize| free_after(walked, count, *look).slot + look.button <= along_room + FITS;
-    let mut walked = walk(items, *look, along);
-    let mut shown = items.len();
-    let mut more_at = None;
-    if more == MoreSlot::Always && fits(&walked, items.len()) {
-        more_at = Some(free_after(&walked, items.len(), *look));
-    } else if more == MoreSlot::Always || walked.end > along_room + FITS {
-        // the longest start of the items that leaves room for "More" in a free lane of its last slot or a slot after it
-        shown = 0;
-        for count in (0..items.len()).rev() {
-            let prefix = walk(items.get(..count).unwrap_or_default(), *look, along);
-            if fits(&prefix, count) {
-                shown = count;
-                more_at = Some(free_after(&prefix, count, *look));
-                walked = prefix;
-                break;
-            }
-        }
-        if more_at.is_none() {
-            more_at = Some(Spot { slot: 0.0, lane: 0 });
-        }
-    }
+    let fit = Fit { items, look: *look, along, room: along_room };
+    let Fitted { walked, shown, more_at } = fit.fitted(more);
     let laid_end = if shown > 0 { walked.end } else { 0.0 };
     let end = more_at.map_or(walked.end, |spot| spot.slot + look.button).max(laid_end);
-    let shift = match look.align {
-        BarAlign::Start => 0.0,
-        BarAlign::Centre => ((along_room - end) / 2.0).max(0.0),
-        BarAlign::End => (along_room - end).max(0.0),
-    };
-    let head = look.head(edge);
-    let place = |spot: Spot| {
-        let across = f32::from(spot.lane) * (look.button + BUTTON_GAP);
-        let min = if upright {
-            egui::pos2(room.min.x + across, room.min.y + shift + spot.slot)
-        } else {
-            egui::pos2(room.min.x + shift + spot.slot, room.min.y + head + across)
-        };
-        Rect::from_min_size(min, egui::vec2(look.button, look.button))
-    };
-    let thick = look.across(edge);
+    let laying =
+        Laying { room, along, look: *look, shift: fit.shift(end), head: look.head(edge), thick: look.across(edge) };
     let mut plan = BarPlan {
         on_bar: Vec::new(),
         lines: Vec::new(),
@@ -248,49 +214,151 @@ pub fn plan_bar(edge: Edge, look: &BarGeometry, room: Rect, items: &[BarItem], m
         used: Rect::NOTHING,
     };
     for (item, spot) in walked.spots.iter().enumerate().take(shown) {
-        plan.on_bar.push(BarPlace { item, rect: place(*spot) });
+        plan.on_bar.push(BarPlace { item, rect: laying.place(*spot) });
     }
-    for at in &walked.lines {
-        let mid = shift + at;
-        plan.lines.push(if upright {
-            Rect::from_min_max(
-                egui::pos2(room.min.x, room.min.y + mid),
-                egui::pos2(room.min.x + thick, room.min.y + mid),
-            )
-        } else {
-            Rect::from_min_max(
-                egui::pos2(room.min.x + mid, room.min.y + head),
-                egui::pos2(room.min.x + mid, room.min.y + thick),
-            )
-        });
-    }
-    // a caption reaches along its group: at a side across the whole bar, at the top or the bottom over its slots
-    for (number, caption) in walked.captions.iter().enumerate() {
-        let ends = walked.captions.get(number + 1).map_or(shown, |next| next.item);
-        let last = ends.saturating_sub(1).max(caption.item);
-        let rect = if upright {
-            Rect::from_min_size(
-                egui::pos2(room.min.x, room.min.y + shift + caption.at),
-                egui::vec2(thick, CAPTION_HEIGHT),
-            )
-        } else {
-            let to = walked.spots.get(last).map_or(caption.at + look.button, |spot| spot.slot + look.button);
-            Rect::from_min_max(
-                egui::pos2(room.min.x + shift + caption.at, room.min.y),
-                egui::pos2(room.min.x + shift + to, room.min.y + CAPTION_HEIGHT),
-            )
-        };
-        plan.captions.push(BarCaption { item: caption.item, rect });
-    }
+    plan.lines = walked.lines.iter().map(|at| laying.line(*at)).collect();
+    plan.captions = laying.captions(&walked, shown);
     if let Some(spot) = more_at {
-        plan.more = Some(place(spot));
+        plan.more = Some(laying.place(spot));
         plan.in_more = (shown..items.len()).collect();
     }
-    let length = shift + end;
-    plan.used = if upright {
-        Rect::from_min_size(room.min, egui::vec2(thick, length))
-    } else {
-        Rect::from_min_size(room.min, egui::vec2(length, thick))
-    };
+    plan.used = laying.used(laying.shift + end);
     plan
+}
+
+/// A bar walked along one edge: its items, its geometry, the way it runs, and the room along it.
+struct Fit<'a> {
+    items: &'a [BarItem],
+    look: BarGeometry,
+    along: Along,
+    room: f32,
+}
+
+/// The items laid: their walk, how many stand on the bar, and where "More" stands.
+struct Fitted {
+    walked: Walk,
+    shown: usize,
+    more_at: Option<Spot>,
+}
+
+impl Fit<'_> {
+    /// Whether the first `count` items of `walked` leave room for one more button.
+    fn fits(&self, walked: &Walk, count: usize) -> bool {
+        free_after(walked, count, self.look).slot + self.look.button <= self.room + FITS
+    }
+
+    /// The walk of the items fitted as `more` asks: every item, "More" after them where it is always shown and there is
+    /// room; else the longest start of them that leaves room for "More".
+    fn fitted(&self, more: MoreSlot) -> Fitted {
+        let walked = walk(self.items, self.look, self.along);
+        let all = self.items.len();
+        if more == MoreSlot::Always && self.fits(&walked, all) {
+            let more_at = Some(free_after(&walked, all, self.look));
+            return Fitted { walked, shown: all, more_at };
+        }
+        if more == MoreSlot::Always || walked.end > self.room + FITS {
+            return self.cut(walked);
+        }
+        Fitted { walked, shown: all, more_at: None }
+    }
+
+    /// The longest start of the items that leaves room for "More" in a free lane of its last slot or a slot after it;
+    /// none at all: nothing laid, "More" first.
+    fn cut(&self, walked: Walk) -> Fitted {
+        for count in (0..self.items.len()).rev() {
+            let prefix = walk(self.items.get(..count).unwrap_or_default(), self.look, self.along);
+            if self.fits(&prefix, count) {
+                let more_at = Some(free_after(&prefix, count, self.look));
+                return Fitted { walked: prefix, shown: count, more_at };
+            }
+        }
+        Fitted { walked, shown: 0, more_at: Some(Spot { slot: 0.0, lane: 0 }) }
+    }
+
+    /// How far the bar is shifted along the room to its alignment, for what it lays to `end`.
+    fn shift(&self, end: f32) -> f32 {
+        match self.look.align {
+            BarAlign::Start => 0.0,
+            BarAlign::Centre => ((self.room - end) / 2.0).max(0.0),
+            BarAlign::End => (self.room - end).max(0.0),
+        }
+    }
+}
+
+/// Where a walk is laid in the room of an edge: the room, the way the bar runs, its geometry, its shift to its
+/// alignment, the head before it and its thickness.
+#[derive(Clone, Copy)]
+struct Laying {
+    room: Rect,
+    along: Along,
+    look: BarGeometry,
+    shift: f32,
+    head: f32,
+    thick: f32,
+}
+
+impl Laying {
+    /// The rectangle of a button at `spot`.
+    fn place(&self, spot: Spot) -> Rect {
+        let across = f32::from(spot.lane) * (self.look.button + BUTTON_GAP);
+        let room = self.room;
+        let min = match self.along {
+            Along::Side => egui::pos2(room.min.x + across, room.min.y + self.shift + spot.slot),
+            Along::Flat => egui::pos2(room.min.x + self.shift + spot.slot, room.min.y + self.head + across),
+        };
+        Rect::from_min_size(min, egui::vec2(self.look.button, self.look.button))
+    }
+
+    /// The rectangle of a line between groups at `at` along the edge.
+    fn line(&self, at: f32) -> Rect {
+        let mid = self.shift + at;
+        let room = self.room;
+        match self.along {
+            Along::Side => Rect::from_min_max(
+                egui::pos2(room.min.x, room.min.y + mid),
+                egui::pos2(room.min.x + self.thick, room.min.y + mid),
+            ),
+            Along::Flat => Rect::from_min_max(
+                egui::pos2(room.min.x + mid, room.min.y + self.head),
+                egui::pos2(room.min.x + mid, room.min.y + self.thick),
+            ),
+        }
+    }
+
+    /// The captions of the groups, each reaching along its group: at a side across the whole bar, at the top or the
+    /// bottom over its slots, the first `shown` items laid.
+    fn captions(&self, walked: &Walk, shown: usize) -> Vec<BarCaption> {
+        let room = self.room;
+        let mut out = Vec::new();
+        for (number, caption) in walked.captions.iter().enumerate() {
+            let ends = walked.captions.get(number + 1).map_or(shown, |next| next.item);
+            let last = ends.saturating_sub(1).max(caption.item);
+            let rect = match self.along {
+                Along::Side => Rect::from_min_size(
+                    egui::pos2(room.min.x, room.min.y + self.shift + caption.at),
+                    egui::vec2(self.thick, CAPTION_HEIGHT),
+                ),
+                Along::Flat => {
+                    let to = walked
+                        .spots
+                        .get(last)
+                        .map_or(caption.at + self.look.button, |spot| spot.slot + self.look.button);
+                    Rect::from_min_max(
+                        egui::pos2(room.min.x + self.shift + caption.at, room.min.y),
+                        egui::pos2(room.min.x + self.shift + to, room.min.y + CAPTION_HEIGHT),
+                    )
+                }
+            };
+            out.push(BarCaption { item: caption.item, rect });
+        }
+        out
+    }
+
+    /// The room the bar uses, `length` along the edge.
+    fn used(&self, length: f32) -> Rect {
+        match self.along {
+            Along::Side => Rect::from_min_size(self.room.min, egui::vec2(self.thick, length)),
+            Along::Flat => Rect::from_min_size(self.room.min, egui::vec2(length, self.thick)),
+        }
+    }
 }

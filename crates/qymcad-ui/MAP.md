@@ -139,6 +139,9 @@ THE value field of the program: one text field for a number or a formula, used b
 - `pub enum SaidAt` - WHERE THE WORDS OF A REFUSAL OF A FIELD STAND: under the field, or handed to its row, which says them on a line of its own under the whole row - in a box at the geometry the column of a field is narrow, and its words wrapped in it a word a line.
 - `pub fn expr_field(ui: &mut Ui, field: &FieldState, ctx: &FieldContext<'_>) -> FieldEvent` - Draws the value field and answers what the person did.
 - `fn frame(ui: &mut Ui, field: &FieldState, ctx: &FieldContext<'_>) -> FieldEvent` - One frame of the field: keys, the text box, the list, the end of the edit, the caption.
+- `fn read_keys(ui: &mut Ui, next: &mut FieldState, stored: &str, ctx: &FieldContext<'_>) -> ControlFlow<FieldEvent, list::Keys>` - The keys the field takes before its text box: the first Escape closes an open list, the next ends the edit (the box drawn as the edit ends); the arrows move the row of the list.
+- `fn edit_box(ui: &mut Ui, next: &mut FieldState, stored: &str, ctx: &FieldContext<'_>) -> Response` - The text box drawn with what the field shows; the focus taken begins an edit with the text selected, else the edit follows the box.
+- `fn offer_list(ui: &mut Ui, next: &mut FieldState, field: egui::Rect, take: list::Pressed, ctx: &FieldContext<'_>)` - The list of names under the box while a formula is typed; a click on a row gives the focus back to the field.
 - `fn follow_box(edit: &mut Editing, text: String, caret: Caret, changed: Typed, completion: Completion<'_>)` - The state of an edited field after the text box was drawn: the text and caret as the box left them, the list opened by typing a name and closed by typing anything else.
 - `fn cancel(ui: &mut Ui, next: &mut FieldState, stored: &str, ctx: &FieldContext<'_>) -> FieldEvent` - The end of an edit by Escape: the document's text stands, as the person reads it, and the field lets the keyboard go.
 - `fn leave(ui: &Ui, next: &mut FieldState, stored: &str, ctx: &FieldContext<'_>) -> Option<FieldEvent>` - The focus left an edited field (Enter, Tab, a click elsewhere): commit what was typed when the judge takes it; keep the text and give the focus back when it does not.
@@ -163,6 +166,13 @@ THE BAR OF THE TOOL IN HAND: its head (icon and name), its options as the spec d
 - `pub struct BarLook` - What the bar is drawn with.
 - `pub enum Tally` - The count a bar tells at its end, beside Apply and Cancel: how many things are selected, where the workbench worked in says its bars tell it (every tool of the Sketch did), or nothing.
 - `pub fn draw_bar(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<ToolEvent>` - Draws the bar of the tool in hand into the row `ui` is bounded by, and answers what the person did on it.
+- `fn placed(view: &ToolView<'_>, option: &BoxOption) -> bool` - Whether the box lays the option out: it stands in the box then, not on the bar.
+- `fn leads(group: &ModeGroup) -> bool` - Whether a mode group stands first, by the head: a group drawn as a list (the kind of a joint) or one that leads (the kind of a relation) names what the tool makes; a group listed by its look (the extent of an extrusion) keeps the place of a row.
+- `fn bar_options(ui: &mut Ui, view: &ToolView<'_>, options: &OptionLook<'_>) -> Vec<ToolEvent>` - The options of the bar in the released order, each after a separator: the leading groups, the switches, the rows of choices (the way a circle is drawn), the presses.
+- `fn aimed(view: &ToolView<'_>, slot: &SlotSpec) -> bool` - Whether the tool waits for the slot.
+- `fn read_out(view: &ToolView<'_>, slot: &SlotSpec, readouts: Readouts) -> bool` - Whether the bar reads the slot out: shown, and by what it holds and the readouts of the bar.
+- `fn bar_slots(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<ToolEvent>` - The slots read out, each after a separator: a slot shows what it holds, and the slot aimed at while it holds nothing what it asks for.
+- `fn bar_ends(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<ToolEvent>` - The ends outermost from the right, the count of what is selected beside them, as the bar always told it; how far they reach in from the right kept for the words of the next frame.
 - `fn ends_id(ui: &Ui) -> egui::Id` - The id the reach of the ends of a bar is kept under.
 - `fn weak_words(ui: &mut Ui, words: String)` - Weak words on the bar, cut short with an ellipsis where they would run under the ends: the bar keeps one row, and words laid over Apply and Cancel hid them.
 - `enum Readouts` - Which slots a bar reads out.
@@ -210,6 +220,11 @@ THE BOX OF THE TOOL IN HAND AT THE GEOMETRY: its fields, each THE value field of
 - `struct ItemAt` - One value of a field given to each value of a slot apart: where it stands, what it holds, what the field holds.
 - `fn item_field(ui: &mut Ui, item: &ItemAt<'_>) -> Vec<ToolEvent>` - The field of one value of a slot, its text told as typed, Enter in it told.
 - `pub(super) fn one_field(ui: &mut Ui, view: &ToolView<'_>, field: &FieldSpec, look: &BoxLook<'_>, state: &mut ToolFrameState) -> Vec<ToolEvent>` - One field: drawn from what the host holds, its events told as the host's events.
+- `fn value_refusal(view: &ToolView<'_>, key: &FieldKey) -> Option<Notice>` - The refusal standing at the value of a field; one of the name given with the value stands on the name row.
+- `fn focus_of(view: &ToolView<'_>, key: &FieldKey) -> Focus` - Whether the field takes the keyboard: the host's keyboard stands in it.
+- `fn told(event: &FieldEvent, before: &FieldState, key: &FieldKey, stored: &str, view: &ToolView<'_>) -> Vec<ToolEvent>` - The host's events a field's event tells: focused, typed, left, and Esc for a record opened for editing.
+- `fn lock_tab(ui: &mut Ui, id: Id)` - Tab stays with a field holding the keyboard: the host takes the keyboard round the fields in the order of the spec, not the toolkit in the order the widgets happen to be drawn.
+- `fn keys_after(ui: &mut Ui) -> Vec<ToolEvent>` - Tab, Shift+Tab and Enter pressed in a field that held the keyboard this frame.
 - `pub(super) fn name_row(ui: &mut Ui, view: &ToolView<'_>, field: &FieldSpec, look: &BoxLook<'_>, state: &ToolFrameState) -> Vec<ToolEvent>` - The name row of a field: the name given with its value, typed in a plain field with no list (a name is not a formula, and a list would take the Enter the name is given with).
 - `pub(super) fn name_refused(view: &ToolView<'_>, field: &FieldSpec) -> Option<Refused>` - The refusal of the name given with the value of `field` standing at it (taken, or no name), when there is one: the name row is framed by it, and its words stand under the row of the value, from the value's column, saying under the pointer what the refusal says past them ([`qymcad_doc::Refusal::hint`]).
 - `struct Judging` - What a field's text is judged against: the text the host holds, the refusal standing at the field, the names, and what the field's number measures.
@@ -554,6 +569,9 @@ THE ROWS OF THE SETTINGS WINDOW: how each row is drawn by the kind of its value.
 - `const SIDE_BY_SIDE: usize` - The most variants a choice lays side by side; more drop down from a list, unless the row asks for them inline.
 - `fn look_of(row: &SettingRow) -> RowLook` - How a row stands: the element its owner asked for, else its kind's own.
 - `pub(super) fn draw_row(ui: &mut Ui, row: &SettingRow, drawn: &mut Drawn<'_, '_>) -> Option<SettingsChange>` - One row: its name, its control by kind, and the line that says what it does.
+- `struct RowParts` - What a row is drawn with, read once: its value, its id, its name, and the line of what it does, in words.
+- `fn row_control(ui: &mut Ui, row: &SettingRow, parts: &RowParts<'_>, drawn: &mut Drawn<'_, '_>) -> Option<SettingValue>` - The control of a row by its kind and how it stands; the value chosen on it, if one was.
+- `fn row_lines(ui: &mut Ui, row: &SettingRow, parts: &RowParts<'_>, view: &SettingsView<'_>)` - The lines under a row: its hint where its name stands alone (a stacked choice, the languages) and says why, and what the mouse layout chosen does.
 - `fn draw_row_live(ui: &mut Ui, row: &SettingRow, drawn: &mut Drawn<'_, '_>) -> Option<SettingsChange>` - One row as [`draw_row`] draws it, live or greyed by the frame around it.
 - `fn chosen_hint(row: &SettingRow, value: &SettingValue) -> Option<Key>` - What the variant chosen in a choice row does, when it says.
 - `fn perspective(store: &SettingsStore) -> bool` - Whether the view looks through the perspective projection.

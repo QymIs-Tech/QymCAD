@@ -20,6 +20,8 @@
 mod caret;
 mod list;
 
+use std::ops::ControlFlow;
+
 use egui::{Id, Response, RichText, Ui};
 use qymcad_doc::{DocView, DriverRow, Refusal};
 use qymcad_notice::Notice;
@@ -288,50 +290,16 @@ fn frame(ui: &mut Ui, field: &FieldState, ctx: &FieldContext<'_>) -> FieldEvent 
     if let Some(edit) = &mut next.edit {
         edit.yield_to(&stored);
     }
-    let keys = match (&next.edit, ctx.completion) {
-        (Some(edit), Completion::Offered(drivers)) => list::keys(ui, id, edit, &drivers),
-        (Some(_), Completion::Not) => list::keys_without_list(ui),
-        (None, Completion::Offered(_) | Completion::Not) => list::Keys::NONE,
+    let keys = match read_keys(ui, &mut next, &stored, ctx) {
+        ControlFlow::Continue(keys) => keys,
+        ControlFlow::Break(event) => return event,
     };
-    if let (Some(edit), list::Pressed::Yes) = (&mut next.edit, keys.escape) {
-        // The first Escape closes an open list and the field stays; with the list closed Escape cancels the edit.
-        match edit.list {
-            ListState::Open(_) => edit.list = ListState::Closed,
-            ListState::Closed => return cancel(ui, &mut next, &stored, ctx),
-        }
-    }
-    if let (Some(edit), Completion::Offered(drivers)) = (&mut next.edit, ctx.completion) {
-        list::move_row(edit, &keys, &drivers);
-    }
     let was_editing = next.edit.is_some();
     if ctx.focus == Focus::Takes && !was_editing {
         ui.memory_mut(|memory| memory.request_focus(id));
     }
-
-    let mut text = next.shown(&stored).to_owned();
-    if let Some(edit) = &next.edit {
-        caret::store(ui.ctx(), id, edit.caret);
-    }
-    let response = text_box(ui, id, &mut text, ctx);
-    let caret_now = caret::load(ui.ctx(), id, &text);
-    if response.has_focus() && next.edit.is_none() {
-        // Focusing selects what the field holds, so what is typed stands instead of it.
-        let begun = Editing::begin(&text);
-        caret::store(ui.ctx(), id, begun.caret);
-        next.edit = Some(begun);
-    } else if let Some(edit) = &mut next.edit {
-        let changed = if response.changed() { Typed::Yes } else { Typed::Not };
-        follow_box(edit, text, caret_now, changed, ctx.completion);
-    }
-
-    let mut picked = list::Picked::Nothing;
-    if let (Some(edit), Completion::Offered(drivers)) = (&mut next.edit, ctx.completion) {
-        picked = list::show(ui, edit, &list::Around { id, field: response.rect, take: keys.take, drivers, ctx });
-    }
-    if let list::Picked::Name = picked {
-        // A click on a row takes the focus from the field while the formula is still being written: it goes back.
-        ui.memory_mut(|memory| memory.request_focus(id));
-    }
+    let response = edit_box(ui, &mut next, &stored, ctx);
+    offer_list(ui, &mut next, response.rect, keys.take, ctx);
 
     let focused = ui.memory(|memory| memory.has_focus(id));
     if focused {
@@ -346,6 +314,68 @@ fn frame(ui: &mut Ui, field: &FieldState, ctx: &FieldContext<'_>) -> FieldEvent 
     }
     caption(ui, &Shown::of(&next, &stored, response.rect), ctx);
     if next == *field { FieldEvent::None } else { FieldEvent::Typing(next) }
+}
+
+/// The keys the field takes before its text box: the first Escape closes an open list, the next ends the edit (the
+/// box drawn as the edit ends); the arrows move the row of the list.
+fn read_keys(
+    ui: &mut Ui,
+    next: &mut FieldState,
+    stored: &str,
+    ctx: &FieldContext<'_>,
+) -> ControlFlow<FieldEvent, list::Keys> {
+    let id = next.id;
+    let keys = match (&next.edit, ctx.completion) {
+        (Some(edit), Completion::Offered(drivers)) => list::keys(ui, id, edit, &drivers),
+        (Some(_), Completion::Not) => list::keys_without_list(ui),
+        (None, Completion::Offered(_) | Completion::Not) => list::Keys::NONE,
+    };
+    if let (Some(edit), list::Pressed::Yes) = (&mut next.edit, keys.escape) {
+        // The first Escape closes an open list and the field stays; with the list closed Escape cancels the edit.
+        match edit.list {
+            ListState::Open(_) => edit.list = ListState::Closed,
+            ListState::Closed => return ControlFlow::Break(cancel(ui, next, stored, ctx)),
+        }
+    }
+    if let (Some(edit), Completion::Offered(drivers)) = (&mut next.edit, ctx.completion) {
+        list::move_row(edit, &keys, &drivers);
+    }
+    ControlFlow::Continue(keys)
+}
+
+/// The text box drawn with what the field shows; the focus taken begins an edit with the text selected, else the edit
+/// follows the box.
+fn edit_box(ui: &mut Ui, next: &mut FieldState, stored: &str, ctx: &FieldContext<'_>) -> Response {
+    let id = next.id;
+    let mut text = next.shown(stored).to_owned();
+    if let Some(edit) = &next.edit {
+        caret::store(ui.ctx(), id, edit.caret);
+    }
+    let response = text_box(ui, id, &mut text, ctx);
+    let caret_now = caret::load(ui.ctx(), id, &text);
+    if response.has_focus() && next.edit.is_none() {
+        // Focusing selects what the field holds, so what is typed stands instead of it.
+        let begun = Editing::begin(&text);
+        caret::store(ui.ctx(), id, begun.caret);
+        next.edit = Some(begun);
+    } else if let Some(edit) = &mut next.edit {
+        let changed = if response.changed() { Typed::Yes } else { Typed::Not };
+        follow_box(edit, text, caret_now, changed, ctx.completion);
+    }
+    response
+}
+
+/// The list of names under the box while a formula is typed; a click on a row gives the focus back to the field.
+fn offer_list(ui: &mut Ui, next: &mut FieldState, field: egui::Rect, take: list::Pressed, ctx: &FieldContext<'_>) {
+    let id = next.id;
+    let mut picked = list::Picked::Nothing;
+    if let (Some(edit), Completion::Offered(drivers)) = (&mut next.edit, ctx.completion) {
+        picked = list::show(ui, edit, &list::Around { id, field, take, drivers, ctx });
+    }
+    if let list::Picked::Name = picked {
+        // A click on a row takes the focus from the field while the formula is still being written: it goes back.
+        ui.memory_mut(|memory| memory.request_focus(id));
+    }
 }
 
 /// The state of an edited field after the text box was drawn: the text and caret as the box left them, the list

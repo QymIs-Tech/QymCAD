@@ -414,69 +414,158 @@ fn read_back(state: &DockState<PanelKey>, centre: &PanelKey, reading: &Reading<'
     if nodes[view].tabs_count() != 1 {
         return Read::Unsaid;
     }
+    let Some(out) = docked_places(state, reading, view) else { return Read::Unsaid };
+    windows_read(state, reading, out)
+}
+
+/// One step of the path from the root of the dock to the view: a split and its side toward the view.
+#[derive(Clone, Copy)]
+struct Turn {
+    parent: NodeIndex,
+    toward: NodeIndex,
+}
+
+/// The splits from the root of the dock to `view`, outermost first.
+fn path_from_root(view: NodeIndex) -> Vec<Turn> {
     let mut path = Vec::new();
     let mut node = view;
     while let Some(parent) = node.parent() {
-        path.push((parent, node));
+        path.push(Turn { parent, toward: node });
         node = parent;
     }
     path.reverse();
+    path
+}
+
+/// The side of a split away from the view and the edge it stands at; `None` for a leaf or an empty node.
+fn away_of(state: &DockState<PanelKey>, turn: Turn) -> Option<Away> {
+    let nodes = state.main_surface();
+    let Turn { parent, toward } = turn;
+    let node = if toward == parent.left() { parent.right() } else { parent.left() };
+    let first = node == parent.left();
+    let edge = match &nodes[parent] {
+        Node::Horizontal(_) if first => Edge::Left,
+        Node::Horizontal(_) => Edge::Right,
+        Node::Vertical(_) if first => Edge::Top,
+        Node::Vertical(_) => Edge::Bottom,
+        Node::Leaf(_) | Node::Empty => return None,
+    };
+    Some(Away { node, edge })
+}
+
+/// The side of a split away from the view, and the edge it stands at.
+#[derive(Clone, Copy)]
+struct Away {
+    node: NodeIndex,
+    edge: Edge,
+}
+
+/// Whether the border across a strip was dragged this frame.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Drag {
+    /// It was.
+    Dragged,
+    /// It was not.
+    Still,
+}
+
+/// A strip being read: its edge, its number at the edge and its depth from the root, whether its border across was
+/// dragged, and the panels in it.
+struct InStrip<'a> {
+    edge: Edge,
+    number: u32,
+    depth: u32,
+    across: Drag,
+    mates: BTreeSet<&'a PanelKey>,
+}
+
+/// The places of the docked panels, strip by strip from the root inward: a strip split off nearer the root stands
+/// further out; `None` where the layout of the dock cannot say.
+fn docked_places(
+    state: &DockState<PanelKey>,
+    reading: &Reading<'_>,
+    view: NodeIndex,
+) -> Option<BTreeMap<PanelKey, PanelPlace>> {
     let mut next = EDGE_ORDER.map(|edge| first_strip(reading.layout, edge));
     let mut out = BTreeMap::new();
-    // the splits from the root of the dock inward: a strip split off nearer the root stands further out
     let mut depth: u32 = 0;
-    for (parent, toward) in path {
-        let away = if toward == parent.left() { parent.right() } else { parent.left() };
-        let edge = match (&nodes[parent], away == parent.left()) {
-            (Node::Horizontal(_), true) => Edge::Left,
-            (Node::Horizontal(_), false) => Edge::Right,
-            (Node::Vertical(_), true) => Edge::Top,
-            (Node::Vertical(_), false) => Edge::Bottom,
-            (Node::Leaf(_) | Node::Empty, _) => return Read::Unsaid,
-        };
-        let across_dragged = reading.dragged.contains(&parent.0);
-        let slot = EDGE_ORDER.iter().position(|laid| *laid == edge).unwrap_or(0);
-        for strip in strips_of(state, away, edge, reading.dragged) {
-            let strip_depth = depth;
-            depth = depth.saturating_add(1);
-            let strip_number = next[slot];
-            next[slot] = strip_number.saturating_add(1);
+    for turn in path_from_root(view) {
+        let away = away_of(state, turn)?;
+        let across = if reading.dragged.contains(&turn.parent.0) { Drag::Dragged } else { Drag::Still };
+        let slot = EDGE_ORDER.iter().position(|laid| *laid == away.edge).unwrap_or(0);
+        for strip in strips_of(state, away.node, away.edge, reading.dragged) {
             let mates: BTreeSet<&PanelKey> = strip.iter().flat_map(|container| container.keys.iter()).collect();
-            for (order, container) in strip.iter().enumerate() {
-                let Some(head) = container.keys.first() else { continue };
-                for (rank, key) in container.keys.iter().enumerate() {
-                    let was = reading.before.get(key);
-                    let carried = was.filter(|was| was.edge == edge && mates_of(reading.before, was) == mates);
-                    let across = if !reading.layout.keeps_across(key) {
-                        None
-                    } else if across_dragged {
-                        Some(across(container.rect, edge).round())
-                    } else {
-                        carried.and_then(|was| was.across)
-                    };
-                    let along = if container.along_dragged {
-                        Some(along(container.rect, edge).round())
-                    } else {
-                        carried.and_then(|was| was.along)
-                    };
-                    let over = was.filter(|was| was.edge == edge).map_or(Over::Beside, |was| was.over);
-                    let place = PanelPlace {
-                        edge,
-                        strip: strip_number,
-                        order: qymcad_value::count32(if rank == 0 { order } else { rank }),
-                        across,
-                        along,
-                        seen: Seen::Shown,
-                        over,
-                        tab: (rank > 0).then(|| head.clone()),
-                        float: None,
-                        depth: Some(strip_depth),
-                    };
-                    let _kept = out.insert(key.clone(), place.normalised());
-                }
-            }
+            let in_strip = InStrip { edge: away.edge, number: next[slot], depth, across, mates };
+            depth = depth.saturating_add(1);
+            next[slot] = in_strip.number.saturating_add(1);
+            strip_places(reading, &in_strip, &strip, &mut out);
         }
     }
+    Some(out)
+}
+
+/// The places of the panels of one strip, each container in its order along it, its tabs after its head.
+fn strip_places(
+    reading: &Reading<'_>,
+    strip: &InStrip<'_>,
+    containers: &[Container],
+    out: &mut BTreeMap<PanelKey, PanelPlace>,
+) {
+    for (order, container) in containers.iter().enumerate() {
+        let Some(head) = container.keys.first() else { continue };
+        for (rank, key) in container.keys.iter().enumerate() {
+            let at = KeyAt { key, head, order, rank };
+            let _kept = out.insert(key.clone(), placed(reading, strip, container, &at).normalised());
+        }
+    }
+}
+
+/// A key of a container: itself, the container's head, the container's order along the strip and the key's rank
+/// among its tabs.
+struct KeyAt<'k> {
+    key: &'k PanelKey,
+    head: &'k PanelKey,
+    order: usize,
+    rank: usize,
+}
+
+/// The place of one key of a container: its thickness across as dragged or carried from before, its length along as
+/// dragged or carried, over the view as it stood at this edge.
+fn placed(reading: &Reading<'_>, strip: &InStrip<'_>, container: &Container, at: &KeyAt<'_>) -> PanelPlace {
+    let KeyAt { key, head, order, rank } = *at;
+    let edge = strip.edge;
+    let was = reading.before.get(key);
+    let carried = was.filter(|was| was.edge == edge && mates_of(reading.before, was) == strip.mates);
+    let across = if !reading.layout.keeps_across(key) {
+        None
+    } else if strip.across == Drag::Dragged {
+        Some(across(container.rect, edge).round())
+    } else {
+        carried.and_then(|was| was.across)
+    };
+    let along = if container.along_dragged {
+        Some(along(container.rect, edge).round())
+    } else {
+        carried.and_then(|was| was.along)
+    };
+    let over = was.filter(|was| was.edge == edge).map_or(Over::Beside, |was| was.over);
+    PanelPlace {
+        edge,
+        strip: strip.number,
+        order: qymcad_value::count32(if rank == 0 { order } else { rank }),
+        across,
+        along,
+        seen: Seen::Shown,
+        over,
+        tab: (rank > 0).then(|| head.clone()),
+        float: None,
+        depth: Some(strip.depth),
+    }
+}
+
+/// The windows of the dock read where the toolkit laid them, added to the places docked; not yet for a window the
+/// toolkit has not laid this frame.
+fn windows_read(state: &DockState<PanelKey>, reading: &Reading<'_>, mut out: BTreeMap<PanelKey, PanelPlace>) -> Read {
     for (surface, held) in state.iter_surfaces_indexed() {
         let Surface::Window(nodes, _) = held else { continue };
         let keys: Vec<PanelKey> = nodes.iter().filter_map(Node::tabs).flatten().cloned().collect();

@@ -122,15 +122,22 @@ fn one(panel: &str, place: PanelPlace) -> SavedLayout {
     SavedLayout::from_places(places)
 }
 
-/// THE SHELL DOES NOT KNOW A SINGLE PANEL OR WORKBENCH BY NAME: the keys travel through it as opaque values. Every
-/// file of its source is read - not a hand-made list that a new module escapes - and only the code, not the prose,
-/// which names a tree or a bar on purpose as examples of what might stand in a place.
+/// THE SHELL DOES NOT KNOW A SINGLE PANEL OR WORKBENCH BY NAME: the keys travel through it as opaque values. Every file
+/// of its source, in every folder, is read - not a hand-made list that a new module escapes - and only the code, not
+/// the prose, which names a tree or a bar on purpose as examples of what might stand in a place.
 #[test]
 fn the_shell_names_no_workbench_and_no_panel_in_its_code() {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut folders = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
+    let mut files = Vec::new();
+    // the folders of child modules too: a module split into a folder is no way out of the check
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder).expect("a source folder reads") {
+            let path = entry.expect("an entry reads").path();
+            if path.is_dir() { folders.push(path) } else { files.push(path) }
+        }
+    }
     let mut read = 0;
-    for entry in fs::read_dir(&source).expect("the source folder reads") {
-        let path = entry.expect("an entry reads").path();
+    for path in files {
         let text = fs::read_to_string(&path).expect("a source file reads");
         read += 1;
         let code: Vec<&str> =

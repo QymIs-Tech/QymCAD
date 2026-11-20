@@ -642,6 +642,19 @@ THE DIAGRAM OF THE WINDOW on the page of the panels: the menu band above, the vi
 - `fn hideable(layout: &Layout, key: &PanelKey) -> bool` - Whether a place may be hidden.
 - `enum Switch` - A switch on a tile of the diagram.
 - `fn tile_ui(ui: &mut Ui, view: &LayoutDiagramView<'_>, tabs: &Tabs, tile: Rect) -> Vec<ShellChange>` - ONE PANEL ON THE DIAGRAM: its whole name to carry it by, its eye, at the top or the bottom its place over the view.
+- `enum Lock` - Whether a tile is pinned: it wears a lock and is not carried.
+- `enum Lift` - Whether a tile is being carried: drawn faint, its plate under the pointer.
+- `struct TileAt` - ONE TILE AS DRAWN, read once: its panel and tabs, its place over the view, its rectangles and the width of its switches, its name, whether it is hidden, pinned and carried, and the id it is carried by.
+- `impl TileAt<'_>`
+  - `fn said(&self, words: &Words, which: Key) -> String` - Words of the page with the tile's name in them.
+- `fn tile_name(view: &LayoutDiagramView<'_>, tabs: &Tabs, place: &qymcad_shell::PanelPlace) -> String` - The names of a tile's tabs, a floating window marked.
+- `fn tile_seen(layout: &Layout, tabs: &Tabs) -> Seen` - Hidden when every tab of the tile is.
+- `fn switches_of(layout: &Layout, key: &PanelKey, place: &qymcad_shell::PanelPlace, lock: Lock) -> Vec<Switch>` - The switches a tile wears: the eye where it may hide, the place over the view at the top or the bottom of one docked and free.
+- `fn fixed_tile(ui: &Ui, tile: Rect, name: &str)` - A panel that neither moves nor hides, drawn as the menu is.
+- `fn tile_face(ui: &mut Ui, view: &LayoutDiagramView<'_>, at: &TileAt<'_>)` - The face of a tile: its ground, its name, its handle to carry it (a pinned one says so under the pointer), its plate while carried.
+- `fn tile_switches(ui: &mut Ui, view: &LayoutDiagramView<'_>, at: &TileAt<'_>, switches: &[Switch]) -> Vec<ShellChange>` - The switches of a tile, at its top right, and what their clicks change.
+- `fn eye(ui: &mut Ui, view: &LayoutDiagramView<'_>, at: &TileAt<'_>, rect: Rect) -> Vec<ShellChange>` - The eye of a tile: shows or hides every tab of it that may hide.
+- `fn over_switch(ui: &mut Ui, view: &LayoutDiagramView<'_>, at: &TileAt<'_>, rect: Rect) -> Option<ShellChange>` - The place of a tile over the view, switched.
 - `const PLATE_WIDTH: f32` - The widest the plate of a carried panel is, points.
 - `const PLATE_OFFSET: f32` - How far the plate stands from the pointer, points.
 - `fn carried_plate(ctx: &egui::Context, name: &str)` - THE PANEL IN HAND while it is carried: a small solid plate under the pointer with its name, kept inside the window.
