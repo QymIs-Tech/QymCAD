@@ -103,7 +103,9 @@ class ArgError(Exception):
 
 
 def git(*args):
-    done = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True)
+    # a binary file cut or changed in the range (an IGES file of another code page) holds bytes that are no UTF-8:
+    # its lines are read with the bytes replaced, as only the Rust sources are judged
+    done = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if done.returncode != 0:
         raise RuntimeError(f"git {' '.join(args)}: {done.stderr.strip()}")
     return done.stdout
