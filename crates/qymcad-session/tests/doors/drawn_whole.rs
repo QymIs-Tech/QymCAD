@@ -9,13 +9,12 @@ use qymcad_kernel_port::{Answer, Question};
 use qymcad_math::Length;
 use qymcad_rebuild::{AskAnswer, BodyAsk, BodyKey};
 
-use crate::bench::{Bench, samples_folder};
+use crate::bench::Bench;
 
 #[test]
 fn the_rounded_boss_of_the_frame_sample_is_drawn_whole() {
     let mut bench = Bench::new("drawn-whole-frame");
     if !bench.sample_opened("bugs_fillet_again.qcad") {
-        println!("PASSED OVER: the private sample bugs_fillet_again.qcad is not in {}", samples_folder().display());
         return;
     }
     bench.session.rebuild_everything();

@@ -7,7 +7,7 @@
 //! same ids handed out) and one step, which undo takes back to the document the drag began on.
 //!
 //! The documents: a sketch drawn here (a rectangle, a circle in it, a stick dragged through it), the shipped
-//! examples, and the private samples where `QYMCAD_SAMPLES` names their folder (passed over where it does not).
+//! examples, and the private samples where this tree has them (passed over where it has not).
 
 use std::path::{Path, PathBuf};
 
@@ -494,13 +494,8 @@ fn a_drag_held_by_its_gesture_ends_as_the_drag_run_frame_by_frame_on_the_example
 /// The private samples the speed bench drags, where they are in this tree.
 #[test]
 fn a_drag_held_by_its_gesture_ends_as_the_drag_run_frame_by_frame_on_the_samples() {
-    let folder = crate::bench::samples_folder();
     for name in ["sketch_line_test.qcad", "from-778e2bb/коробочка.qcad", "spline_geometry_extrude.qcad"] {
-        let path = folder.join(name);
-        if !path.is_file() {
-            println!("PASSED OVER: the private sample {name} is not in {}", folder.display());
-            continue;
-        }
+        let Some(path) = crate::bench::sample(name) else { continue };
         let mut bench = Bench::new("held-sample");
         let most = document(&mut bench, &path);
         println!("{name}: the points of a held frame and of a frame run stood at most {most:e} mm apart");

@@ -45,7 +45,6 @@ fn fault_of(bench: &Bench, raw: u64) -> Option<String> {
 #[test]
 fn the_roundings_of_the_vacuum_cleaner_take_all_their_edges() {
     let Some(bench) = opened("ported-vacuum") else {
-        println!("PASSED OVER: the private sample vacuumCleaner.qcad is not in this tree");
         return;
     };
     let faults: Vec<String> = [EIGHT, LAST].into_iter().filter_map(|raw| fault_of(&bench, raw)).collect();
@@ -55,7 +54,6 @@ fn the_roundings_of_the_vacuum_cleaner_take_all_their_edges() {
 #[test]
 fn the_rounding_of_eight_edges_of_the_vacuum_cleaner_takes_them_all_after_a_width_changed() {
     let Some(mut bench) = opened("ported-vacuum-edited") else {
-        println!("PASSED OVER: the private sample vacuumCleaner.qcad is not in this tree");
         return;
     };
     assert_eq!(fault_of(&bench, EIGHT), None, "GUARD: the rounding 177 takes every edge as drawn");

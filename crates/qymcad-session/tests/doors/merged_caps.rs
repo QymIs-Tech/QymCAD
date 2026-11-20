@@ -18,7 +18,7 @@ use qymcad_math::Point2;
 use qymcad_ops::{CircleBy, DragPoints, OpRequest, RectBy, Shape, SketchOp, Spot};
 use qymcad_rebuild::BodyKey;
 
-use crate::bench::{Bench, curves, samples_folder};
+use crate::bench::{Bench, curves};
 
 /// The corners the pads stand at.
 const CORNERS: [Point2; 4] =
@@ -139,7 +139,6 @@ fn the_caps_of_pads_of_two_pieces_are_caps_and_keep_their_names_when_the_corner_
 fn the_caps_of_the_vacuum_cleaner_keep_their_names_through_a_parameter_that_moves_none() {
     let mut bench = Bench::new("merged-caps-vacuum-param");
     if !bench.sample_opened("vacuumCleaner.qcad") {
-        println!("PASSED OVER: the private sample vacuumCleaner.qcad is not in {}", samples_folder().display());
         return;
     }
     let before = caps(&bench);
@@ -159,7 +158,6 @@ fn the_caps_of_the_vacuum_cleaner_keep_their_names_through_a_parameter_that_move
 fn a_cap_of_the_vacuum_cleaner_keeps_its_name_when_the_side_it_is_named_after_is_cut_in_more_pieces() {
     let mut bench = Bench::new("merged-caps-vacuum-side");
     if !bench.sample_opened("vacuumCleaner.qcad") {
-        println!("PASSED OVER: the private sample vacuumCleaner.qcad is not in {}", samples_folder().display());
         return;
     }
     let before = caps(&bench);

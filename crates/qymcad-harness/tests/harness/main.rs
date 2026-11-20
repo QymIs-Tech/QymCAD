@@ -51,6 +51,9 @@ mod part_words;
 mod pick_in_space;
 mod pictures;
 mod pieces;
+#[expect(dead_code, reason = "the samples are shared whole with the probes of the session, compat and ops")]
+#[path = "../../../qymcad-session/tests/common/samples.rs"]
+mod private_samples;
 mod props;
 mod rules;
 mod settings_pages;

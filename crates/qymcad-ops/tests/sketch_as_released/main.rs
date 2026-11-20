@@ -26,6 +26,9 @@
 
 #[path = "../../../qymcad-session/tests/common/opening.rs"]
 mod opening;
+#[expect(dead_code, reason = "the samples are shared whole with the probes of the session, compat and the window")]
+#[path = "../../../qymcad-session/tests/common/samples.rs"]
+mod private_samples;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

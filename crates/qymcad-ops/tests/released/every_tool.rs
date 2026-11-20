@@ -778,7 +778,6 @@ fn every_tool_costs_a_few_settles_of_a_big_sketch_and_leaves_its_contours() {
 fn every_tool_keeps_its_work_on_the_sketch_of_the_report() {
     let mut bench = Bench::new("ported-every-tool-report");
     if !bench.sample_opened("pref_sketch.qcad") {
-        println!("PASSED OVER: the private sample pref_sketch.qcad is not in this tree");
         return;
     }
     let sketch = bench

@@ -13,7 +13,7 @@ use qymcad_session::{FileOutcome, FileRequest, NewKind};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-use crate::bench::Bench;
+use crate::bench::{Bench, documents_under, every_sample, sample};
 
 /// One change of the text of a document: the first `from` becomes `to`.
 struct TextEdit {
@@ -119,28 +119,11 @@ fn a_formula_left_out_on_opening_stays_among_the_faults() {
     assert_eq!(opened(&mut bench), Vec::<String>::new());
 }
 
-/// The examples the released program shipped, and the private samples where they are (`QYMCAD_SAMPLES`, else
-/// `private/samples` of the tree; none where the folder is not): files of schema 2.
+/// The examples the released program shipped, and the private samples where they are ([`every_sample`]): files of
+/// schema 2.
 pub(crate) fn released_files() -> Vec<PathBuf> {
-    let listed = |folder: &Path| -> Vec<PathBuf> {
-        let mut files = Vec::new();
-        let mut stack = vec![folder.to_path_buf()];
-        while let Some(dir) = stack.pop() {
-            let Ok(entries) = fs::read_dir(&dir) else { continue };
-            for path in entries.flatten().map(|entry| entry.path()) {
-                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                if path.is_dir() {
-                    stack.push(path);
-                } else if path.extension().is_some_and(|e| e == "qcad") && !name.contains(".autosave") {
-                    files.push(path);
-                }
-            }
-        }
-        files.sort();
-        files
-    };
-    let mut files = listed(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../qymcad-compat/tests/fixtures"));
-    files.extend(listed(&crate::bench::samples_folder()));
+    let mut files = documents_under(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../qymcad-compat/tests/fixtures"));
+    files.extend(every_sample().unwrap_or_default());
     files
 }
 
@@ -236,10 +219,10 @@ fn an_axis_on_a_deleted_body_of_a_released_file_is_red_saying_so() {
     assert!(refused[0].contains("rebuild-input-gone") && refused[0].contains("Count(900)"), "{refused:?}");
 }
 
-/// The private sample `file` of the folder of files an older build saved with every body built, or `None` when the
-/// samples are not in this tree.
+/// The private sample `file` of the folder of files an older build saved with every body built, or `None` where it
+/// is not in this tree, said as passed over.
 fn older_sample(file: &str) -> Option<PathBuf> {
-    Some(crate::bench::samples_folder().join("from-778e2bb").join(file)).filter(|path| path.is_file())
+    sample(&format!("from-778e2bb/{file}"))
 }
 
 /// What a rounding of an older file came to: the nodes refused, and how many edges its picks find on its source.
@@ -273,7 +256,6 @@ fn rounding_of_older(file: &str, node: u64) -> Option<RoundingRead> {
 fn the_rounding_of_the_old_cooler_finds_its_22_edges_where_they_stood_and_builds() {
     // the sample's name is the Russian word for a cooler, written by its letters so no Russian stands in the source
     let Some(read) = rounding_of_older("\u{43a}\u{443}\u{43b}\u{435}\u{440}.qcad", 264) else {
-        println!("PASSED OVER: the private cooler sample is not in this tree");
         return;
     };
     assert_eq!(read.failed, Vec::<u64>::new(), "nodes refused");
@@ -290,7 +272,6 @@ fn the_rounding_of_the_old_propeller_finds_its_66_edges_where_they_stood_and_bui
     // the sample's name is the Russian word for a propeller as its author spelled it, written by its letters
     let file = "\u{43f}\u{440}\u{43e}\u{43f}\u{435}\u{439}\u{43b}\u{435}\u{440}.qcad";
     let Some(read) = rounding_of_older(file, 412) else {
-        println!("PASSED OVER: the private propeller sample is not in this tree");
         return;
     };
     assert_eq!(read.failed, Vec::<u64>::new(), "nodes refused");

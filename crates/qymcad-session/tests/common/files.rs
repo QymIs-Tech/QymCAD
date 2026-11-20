@@ -45,12 +45,9 @@ impl Bench {
     }
 
     /// The private sample `name` copied into the bench's folder and opened there, landed; `false` where this tree has
-    /// it not.
+    /// it not, said as passed over ([`sample`]).
     pub(crate) fn sample_opened(&mut self, name: &str) -> bool {
-        let path = samples_folder().join(name);
-        if !path.is_file() {
-            return false;
-        }
+        let Some(path) = sample(name) else { return false };
         self.opened_copy(&path, name);
         true
     }

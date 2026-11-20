@@ -1,6 +1,5 @@
 //! A bundle of schema 2 read for a check: the number of its schema, the text of its document, the meshes it kept, and
-//! where the files of schema 2 are found - the fixtures of this crate, and the private samples of the machine the
-//! checks run on, which a check needing one passes over in words where they are absent.
+//! where the files of schema 2 of this crate are found - its fixtures and the parts of the library.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -85,51 +84,6 @@ pub(crate) fn library_parts() -> Vec<PathBuf> {
     }
     files.sort();
     files
-}
-
-/// The folder of the private samples: `QYMCAD_SAMPLES` where it is set, else `private/samples` of the tree.
-fn samples_folder() -> PathBuf {
-    std::env::var_os("QYMCAD_SAMPLES")
-        .map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../private/samples"), PathBuf::from)
-}
-
-/// The private samples of the machine, or where they were looked for.
-pub(crate) enum Samples {
-    /// The folder is not in this tree: the checks on them run only where they are.
-    Absent {
-        /// Where they were looked for.
-        folder: PathBuf,
-    },
-    /// The files found.
-    Here {
-        /// The files.
-        files: Vec<PathBuf>,
-    },
-}
-
-/// The private samples of schema 2 (`.qcad`, autosaves and copies left out), or the folder they were looked for in:
-/// the samples cannot be given out, and a check on them runs only where they are.
-pub(crate) fn samples() -> Samples {
-    let folder = samples_folder();
-    if !folder.is_dir() {
-        return Samples::Absent { folder };
-    }
-    let mut found = Vec::new();
-    let mut stack = vec![folder];
-    while let Some(dir) = stack.pop() {
-        let Ok(entries) = fs::read_dir(&dir) else { continue };
-        for entry in entries.filter_map(Result::ok) {
-            let path = entry.path();
-            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            if path.is_dir() {
-                stack.push(path);
-            } else if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("qcad")) && !name.contains(".autosave") {
-                found.push(path);
-            }
-        }
-    }
-    found.sort();
-    Samples::Here { files: found }
 }
 
 /// The name a file is reported by.

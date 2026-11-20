@@ -30,7 +30,6 @@ fn grip(bench: &Bench) -> Grip {
 fn every_frame_of_the_drag_of_a_point_laid_anew_lands() {
     let mut bench = Bench::new("frames-laid-anew");
     if !bench.sample_opened("spline_geometry_extrude.qcad") {
-        println!("PASSED OVER: the private sample spline_geometry_extrude is not in this tree");
         return;
     }
     let grip = grip(&bench);

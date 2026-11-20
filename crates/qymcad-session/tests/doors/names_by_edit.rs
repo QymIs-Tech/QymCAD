@@ -258,7 +258,6 @@ fn the_piece_of_a_wall_of_the_vacuum_cleaner_that_did_not_move_keeps_its_name() 
         factor: 0.9,
     };
     let Some(still) = still_after(&edit, 250) else {
-        println!("PASSED OVER: the private sample {} is not in this tree", edit.file);
         return;
     };
     // the small piece of the wall, at y 17.317, is among the faces that stood still and were compared

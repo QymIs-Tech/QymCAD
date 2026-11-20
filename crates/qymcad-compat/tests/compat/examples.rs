@@ -27,7 +27,8 @@ use qymcad_session::{FileOutcome, FileRequest, NoJournal, NoRunsSeen, Session, S
 use qymcad_settings::GeneralSettings;
 use qymcad_threads::{ThreadCount, ThreadPool};
 
-use crate::old_bundle::{OldBundle, Samples, fixtures, name, open, samples};
+use crate::old_bundle::{OldBundle, fixtures, name, open};
+use crate::private_samples::every_sample;
 
 /// The share of a body's diagonal its display mesh may stand off its exact surface at the normal quality: the sag of
 /// one tessellation. Two tessellations of one body differ in volume by at most the area times twice the sag.
@@ -390,13 +391,7 @@ fn every_shipped_example_of_schema_two_rebuilds_into_the_bodies_its_bundle_kept(
 
 #[test]
 fn every_private_sample_of_schema_two_rebuilds_into_the_bodies_its_bundle_kept() {
-    let files = match samples() {
-        Samples::Absent { folder } => {
-            println!("PASSED OVER: the private samples are not in this tree ({})", folder.display());
-            return;
-        }
-        Samples::Here { files } => files,
-    };
+    let Some(files) = every_sample() else { return };
     let found = check_all(&files);
     for line in &found.lines {
         println!("{line}");

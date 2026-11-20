@@ -45,6 +45,9 @@ pub(crate) use made::*;
 mod files;
 #[path = "opening.rs"]
 mod opening;
+#[path = "samples.rs"]
+mod samples;
+pub(crate) use samples::*;
 #[path = "shot.rs"]
 pub(crate) mod shot;
 

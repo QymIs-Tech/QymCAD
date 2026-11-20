@@ -15,7 +15,8 @@ use qymcad_rebuild::{BodyKey, ShapeHeld};
 use qymcad_session::{FileOutcome, FileRequest};
 
 use crate::examples::{Bench, Jobs, PATIENCE, folder, measured};
-use crate::old_bundle::{OldBundle, Samples, fixtures, name, open, samples};
+use crate::old_bundle::{OldBundle, fixtures, name, open};
+use crate::private_samples::every_sample;
 
 /// How far a body once the jobs settled may stand off the mesh the bundle kept: a body taken from its kept shape is
 /// that shape tessellated again, a body built is this kernel's, which the step holds to the released volumes within
@@ -130,13 +131,7 @@ fn every_shipped_example_of_schema_two_shows_the_bodies_its_bundle_kept_while_it
 
 #[test]
 fn every_private_sample_of_schema_two_shows_the_bodies_its_bundle_kept_while_it_rebuilds() {
-    let files = match samples() {
-        Samples::Absent { folder } => {
-            println!("PASSED OVER: the private samples are not in this tree ({})", folder.display());
-            return;
-        }
-        Samples::Here { files } => files,
-    };
+    let Some(files) = every_sample() else { return };
     let wrong = shown_all(&files);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
