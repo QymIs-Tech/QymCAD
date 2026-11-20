@@ -4,7 +4,9 @@
 
 use syn::visit::{self, Visit};
 
-use crate::syntax::{line, macro_name, walk_impl_fn_outside_tests, walk_item_outside_tests, walk_macro};
+use crate::syntax::{
+    Finds, Found, breaches_found, line, macro_name, walk_impl_fn_outside_tests, walk_item_outside_tests, walk_macro,
+};
 use crate::{Breach, Place, Reads, Rule, SourceTree};
 
 /// The methods that stop the program on `None` or `Err`.
@@ -38,24 +40,18 @@ impl Rule for NoPanics {
     }
 
     fn check(&self, tree: &SourceTree) -> Vec<Breach> {
-        let mut breaches = Vec::new();
-        for file in tree.files().iter().filter(|file| file.place() == Place::Product) {
-            let Some(syntax) = file.syntax() else { continue };
-            let mut finder = Finder { found: Vec::new() };
-            finder.visit_file(syntax);
-            breaches.extend(finder.found.into_iter().map(|found| Breach::new(file.path(), found.line, found.what)));
-        }
-        breaches
+        breaches_found(tree, |file| (file.place() == Place::Product).then(|| Finder { found: Vec::new() }))
     }
-}
-
-struct Found {
-    line: usize,
-    what: String,
 }
 
 struct Finder {
     found: Vec<Found>,
+}
+
+impl Finds for Finder {
+    fn found(self) -> Vec<Found> {
+        self.found
+    }
 }
 
 impl<'ast> Visit<'ast> for Finder {

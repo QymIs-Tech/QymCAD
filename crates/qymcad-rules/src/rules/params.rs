@@ -5,7 +5,7 @@
 use syn::visit::{self, Visit};
 use syn::{FnArg, Signature, Type, Visibility};
 
-use crate::syntax::{line, type_text, walk_macro};
+use crate::syntax::{Finds, Found, breaches_found, line, type_text, walk_macro};
 use crate::{Allowed, Breach, Place, Reads, Reason, Rule, SourceTree, allowed};
 
 /// The files whose signatures are not ours to name.
@@ -42,14 +42,10 @@ impl Rule for NamedParameters {
     }
 
     fn check(&self, tree: &SourceTree) -> Vec<Breach> {
-        let mut breaches = Vec::new();
-        for file in tree.files().iter().filter(|file| file.place() != Place::Build && !allowed(&EXEMPT, file.path())) {
-            let Some(syntax) = file.syntax() else { continue };
-            let mut finder = Finder { found: Vec::new(), in_public_trait: Public::No };
-            finder.visit_file(syntax);
-            breaches.extend(finder.found.into_iter().map(|found| Breach::new(file.path(), found.line, found.what)));
-        }
-        breaches
+        breaches_found(tree, |file| {
+            (file.place() != Place::Build && !allowed(&EXEMPT, file.path()))
+                .then(|| Finder { found: Vec::new(), in_public_trait: Public::No })
+        })
     }
 }
 
@@ -68,14 +64,15 @@ fn public(vis: &Visibility) -> Public {
     }
 }
 
-struct Found {
-    line: usize,
-    what: String,
-}
-
 struct Finder {
     found: Vec<Found>,
     in_public_trait: Public,
+}
+
+impl Finds for Finder {
+    fn found(self) -> Vec<Found> {
+        self.found
+    }
 }
 
 impl Finder {

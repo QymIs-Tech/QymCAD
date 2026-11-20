@@ -4,7 +4,7 @@
 use syn::LitStr;
 use syn::visit::Visit;
 
-use crate::syntax::{line, walk_macro};
+use crate::syntax::{Finds, Found, breaches_found, line, walk_macro};
 use crate::{Allowed, Breach, Place, Reads, Reason, Rule, SourceTree, allowed};
 
 /// The files whose Cyrillic is input fed to the program, not words it shows.
@@ -27,13 +27,20 @@ fn has_cyrillic(text: &str) -> bool {
 /// Finds the string literals of one file that hold Cyrillic.
 #[derive(Default)]
 struct CyrillicFinder {
-    lines: Vec<usize>,
+    found: Vec<Found>,
+}
+
+impl Finds for CyrillicFinder {
+    fn found(self) -> Vec<Found> {
+        self.found
+    }
 }
 
 impl<'ast> Visit<'ast> for CyrillicFinder {
     fn visit_lit_str(&mut self, node: &'ast LitStr) {
         if has_cyrillic(&node.value()) {
-            self.lines.push(line(node.span()));
+            let what = "a Russian literal in working code: say it through the catalogue".to_owned();
+            self.found.push(Found { line: line(node.span()), what });
         }
     }
 
@@ -56,15 +63,8 @@ impl Rule for NoRussianLiterals {
     }
 
     fn check(&self, tree: &SourceTree) -> Vec<Breach> {
-        let mut breaches = Vec::new();
-        for file in tree.files().iter().filter(|file| file.place() == Place::Product && !allowed(&EXEMPT, file.path()))
-        {
-            let Some(syntax) = file.syntax() else { continue };
-            let mut finder = CyrillicFinder::default();
-            finder.visit_file(syntax);
-            let what = || "a Russian literal in working code: say it through the catalogue".to_owned();
-            breaches.extend(finder.lines.into_iter().map(|line| Breach::new(file.path(), line, what())));
-        }
-        breaches
+        breaches_found(tree, |file| {
+            (file.place() == Place::Product && !allowed(&EXEMPT, file.path())).then(CyrillicFinder::default)
+        })
     }
 }

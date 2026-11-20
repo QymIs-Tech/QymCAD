@@ -115,6 +115,8 @@ No colour of the interface is written as a number outside the scheme. A colour i
 - `const CONSTRUCTORS: [&str; 6]` - The constructors of a colour of the toolkit.
 - `const SCHEME: &str` - The crate whose tables are the colours, as numbers by right.
 - `struct ColourFinder` - Finds the colours written as numbers in one file.
+- `impl Finds for ColourFinder`
+  - `fn found(self) -> Vec<Found>`
 - `impl<'ast> Visit<'ast> for ColourFinder`
   - `fn visit_expr_call(&mut self, node: &'ast ExprCall)`
   - `fn visit_macro(&mut self, node: &'ast syn::Macro)`
@@ -213,8 +215,9 @@ The checks reach the program through its one door for checks, `qymcad::harness`,
 - `const PROGRAM: &str` - The program crate as a path names it.
 - `const DOORS: [&str; 2]` - What a check may name after `qymcad::`: the door for checks, and the refusal of a start the harness's error carries.
 - `fn is_check(file: &SourceFile) -> bool` - Whether a file is a check that must keep to the door: any file of the harness, a test file of the program.
-- `struct Around` - A way around the door, met in a source.
 - `struct DoorFinder` - Finds the paths into the program that name something besides its door.
+- `impl Finds for DoorFinder`
+  - `fn found(self) -> Vec<Found>`
 - `impl DoorFinder`
   - `fn judge(&mut self, name: &str, span: proc_macro2::Span)`
   - `fn use_below(&mut self, tree: &UseTree)` - The first names of a use tree under `qymcad::`.
@@ -240,8 +243,9 @@ A workbench holds its own tools and words, never another workbench's. The layer 
 - `const BENCH_CONST: &str` - The name of the const a workbench builds its ids from.
 - `fn bench_of(krate: &str) -> Option<&str>` - The workbench a crate is, by the layer table: `qymcad-part` -> `part`.
 - `fn owner_of(key: &str) -> Option<&'static str>` - The workbench that owns a key, when one does.
-- `struct Foreign` - Something of another workbench met in a source.
 - `struct ForeignFinder` - Finds the words and the ids of other workbenches in one file of a workbench.
+- `impl Finds for ForeignFinder`
+  - `fn found(self) -> Vec<Found>`
 - `impl<'ast> Visit<'ast> for ForeignFinder`
   - `fn visit_macro(&mut self, node: &'ast syn::Macro)`
   - `fn visit_item_const(&mut self, node: &'ast ItemConst)`
@@ -262,8 +266,9 @@ No panics in product code: a failure is a typed refusal the person is told, neve
   - `fn name(&self) -> &'static str`
   - `fn reads(&self) -> Reads`
   - `fn check(&self, tree: &SourceTree) -> Vec<Breach>`
-- `struct Found`
 - `struct Finder`
+- `impl Finds for Finder`
+  - `fn found(self) -> Vec<Found>`
 - `impl<'ast> Visit<'ast> for Finder`
   - `fn visit_item(&mut self, node: &'ast syn::Item)`
   - `fn visit_impl_item_fn(&mut self, node: &'ast syn::ImplItemFn)`
@@ -284,8 +289,9 @@ Named parameters: a switch is an enum with named variants, never a `bool` parame
   - `fn check(&self, tree: &SourceTree) -> Vec<Breach>`
 - `enum Public` - Whether a function is seen from outside its module.
 - `fn public(vis: &Visibility) -> Public`
-- `struct Found`
 - `struct Finder`
+- `impl Finds for Finder`
+  - `fn found(self) -> Vec<Found>`
 - `impl Finder`
   - `fn signature(&mut self, sig: &Signature, visibility: Public)`
 - `fn is_bool(ty: &Type) -> bool`
@@ -393,6 +399,8 @@ No string literal of working code holds Russian: the words on screen come from t
 - `const EXEMPT: [Allowed; 2]` - The files whose Cyrillic is input fed to the program, not words it shows.
 - `fn has_cyrillic(text: &str) -> bool` - Whether a text holds a letter of the Cyrillic block.
 - `struct CyrillicFinder` - Finds the string literals of one file that hold Cyrillic.
+- `impl Finds for CyrillicFinder`
+  - `fn found(self) -> Vec<Found>`
 - `impl<'ast> Visit<'ast> for CyrillicFinder`
   - `fn visit_lit_str(&mut self, node: &'ast LitStr)`
   - `fn visit_macro(&mut self, node: &'ast syn::Macro)`
@@ -412,8 +420,9 @@ No test entry points in product code: a test checks the program the person runs,
   - `fn name(&self) -> &'static str`
   - `fn reads(&self) -> Reads`
   - `fn check(&self, tree: &SourceTree) -> Vec<Breach>`
-- `struct Found`
 - `struct Finder`
+- `impl Finds for Finder`
+  - `fn found(self) -> Vec<Found>`
 - `impl Finder`
   - `fn name(&mut self, ident: &syn::Ident)`
 - `impl<'ast> Visit<'ast> for Finder`
@@ -460,8 +469,9 @@ No tuple types: a group of values that travels together is a struct with named f
   - `fn name(&self) -> &'static str`
   - `fn reads(&self) -> Reads`
   - `fn check(&self, tree: &SourceTree) -> Vec<Breach>`
-- `struct Found`
 - `struct Finder`
+- `impl Finds for Finder`
+  - `fn found(self) -> Vec<Found>`
 - `impl<'ast> Visit<'ast> for Finder`
   - `fn visit_type_tuple(&mut self, node: &'ast syn::TypeTuple)`
   - `fn visit_item_struct(&mut self, node: &'ast syn::ItemStruct)`
@@ -527,6 +537,9 @@ Helpers over the syntax tree shared by the rules: the line of a token, the expre
 - `pub(crate) struct Embed` - A folder a source bakes in with `include_dir!`: the literal as written and its line.
 - `impl Embed`
   - `pub(crate) fn under_crate(&self) -> Option<&str>` - The folder below the crate's folder, when the literal starts at it; `/` at either end left out.
+- `pub(crate) struct Found` - A place a finder of a rule found in one file: its line and what is wrong there, in one sentence.
+- `pub(crate) trait Finds` - A visitor of a rule that gathers the places it finds in one file.
+- `pub(crate) fn breaches_found<F: Finds>(tree: &crate::SourceTree, finder_for: impl Fn(&crate::SourceFile) -> Option<F>) -> Vec<crate::Breach>` - THE BREACHES ONE FINDER FINDS IN A TREE: every file `finder_for` gives a finder for (the files the rule judges) is read whole by that finder, and every place it found is a breach of that file; a file that does not parse is passed.
 - `pub(crate) fn embedded_folders(file: &syn::File) -> Vec<Embed>` - Every folder one file bakes in with `include_dir!`, in the order written, macros looked into.
 - `struct EmbedFinder` - Finds the `include_dir!` literals of one file.
 - `impl<'ast> Visit<'ast> for EmbedFinder`

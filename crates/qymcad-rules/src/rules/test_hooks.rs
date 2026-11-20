@@ -5,7 +5,7 @@
 
 use syn::visit::{self, Visit};
 
-use crate::syntax::{is_cfg_test, line, macro_name, mentions_test, walk_macro};
+use crate::syntax::{Finds, Found, breaches_found, is_cfg_test, line, macro_name, mentions_test, walk_macro};
 use crate::{Breach, Place, Reads, Rule, SourceTree};
 
 /// The name endings of a test entry point.
@@ -25,24 +25,18 @@ impl Rule for NoTestHooks {
     }
 
     fn check(&self, tree: &SourceTree) -> Vec<Breach> {
-        let mut breaches = Vec::new();
-        for file in tree.files().iter().filter(|file| file.place() == Place::Product) {
-            let Some(syntax) = file.syntax() else { continue };
-            let mut finder = Finder { found: Vec::new() };
-            finder.visit_file(syntax);
-            breaches.extend(finder.found.into_iter().map(|found| Breach::new(file.path(), found.line, found.what)));
-        }
-        breaches
+        breaches_found(tree, |file| (file.place() == Place::Product).then(|| Finder { found: Vec::new() }))
     }
-}
-
-struct Found {
-    line: usize,
-    what: String,
 }
 
 struct Finder {
     found: Vec<Found>,
+}
+
+impl Finds for Finder {
+    fn found(self) -> Vec<Found> {
+        self.found
+    }
 }
 
 impl Finder {

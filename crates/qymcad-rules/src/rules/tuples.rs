@@ -7,7 +7,7 @@
 
 use syn::visit::{self, Visit};
 
-use crate::syntax::{line, type_text, walk_macro};
+use crate::syntax::{Finds, Found, breaches_found, line, type_text, walk_macro};
 use crate::{Allowed, Breach, Place, Reads, Reason, Rule, SourceTree, allowed};
 
 /// The files whose groups are spelled by a file format they mirror.
@@ -30,27 +30,20 @@ impl Rule for NoTuples {
     }
 
     fn check(&self, tree: &SourceTree) -> Vec<Breach> {
-        let mut breaches = Vec::new();
-        for file in tree.files().iter().filter(|file| file.place() != Place::Build && !allowed(&EXEMPT, file.path())) {
-            let Some(syntax) = file.syntax() else { continue };
-            let mut finder = Finder { found: Vec::new() };
-            finder.visit_file(syntax);
-            for found in finder.found {
-                breaches.push(Breach::new(file.path(), found.line, found.text));
-            }
-        }
-        breaches
+        breaches_found(tree, |file| {
+            (file.place() != Place::Build && !allowed(&EXEMPT, file.path())).then(|| Finder { found: Vec::new() })
+        })
     }
-}
-
-struct Found {
-    line: usize,
-    /// What is wrong, in words.
-    text: String,
 }
 
 struct Finder {
     found: Vec<Found>,
+}
+
+impl Finds for Finder {
+    fn found(self) -> Vec<Found> {
+        self.found
+    }
 }
 
 impl<'ast> Visit<'ast> for Finder {
@@ -59,7 +52,7 @@ impl<'ast> Visit<'ast> for Finder {
             let text = type_text(&syn::Type::Tuple(node.clone()));
             self.found.push(Found {
                 line: line(node.paren_token.span.open()),
-                text: format!("tuple type `{text}`: name its places with a struct"),
+                what: format!("tuple type `{text}`: name its places with a struct"),
             });
         }
         visit::visit_type_tuple(self, node);
@@ -71,7 +64,7 @@ impl<'ast> Visit<'ast> for Finder {
         {
             self.found.push(Found {
                 line: line(node.ident.span()),
-                text: format!("struct `{}` holds {} unnamed fields: name them", node.ident, fields.unnamed.len()),
+                what: format!("struct `{}` holds {} unnamed fields: name them", node.ident, fields.unnamed.len()),
             });
         }
         visit::visit_item_struct(self, node);
@@ -83,7 +76,7 @@ impl<'ast> Visit<'ast> for Finder {
         {
             self.found.push(Found {
                 line: line(node.ident.span()),
-                text: format!("variant `{}` holds {} unnamed fields: name them", node.ident, fields.unnamed.len()),
+                what: format!("variant `{}` holds {} unnamed fields: name them", node.ident, fields.unnamed.len()),
             });
         }
         visit::visit_variant(self, node);

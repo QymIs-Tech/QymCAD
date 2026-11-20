@@ -134,6 +134,37 @@ impl Embed {
     }
 }
 
+/// A place a finder of a rule found in one file: its line and what is wrong there, in one sentence.
+pub(crate) struct Found {
+    /// The line.
+    pub(crate) line: usize,
+    /// What is wrong there.
+    pub(crate) what: String,
+}
+
+/// A visitor of a rule that gathers the places it finds in one file.
+pub(crate) trait Finds: for<'ast> Visit<'ast> {
+    /// What it found, in the order met.
+    fn found(self) -> Vec<Found>;
+}
+
+/// THE BREACHES ONE FINDER FINDS IN A TREE: every file `finder_for` gives a finder for (the files the rule judges) is
+/// read whole by that finder, and every place it found is a breach of that file; a file that does not parse is passed.
+pub(crate) fn breaches_found<F: Finds>(
+    tree: &crate::SourceTree,
+    finder_for: impl Fn(&crate::SourceFile) -> Option<F>,
+) -> Vec<crate::Breach> {
+    let mut breaches = Vec::new();
+    for file in tree.files() {
+        let Some(mut finder) = finder_for(file) else { continue };
+        let Some(syntax) = file.syntax() else { continue };
+        finder.visit_file(syntax);
+        breaches
+            .extend(finder.found().into_iter().map(|found| crate::Breach::new(file.path(), found.line, found.what)));
+    }
+    breaches
+}
+
 /// Every folder one file bakes in with `include_dir!`, in the order written, macros looked into.
 pub(crate) fn embedded_folders(file: &syn::File) -> Vec<Embed> {
     let mut finder = EmbedFinder { found: Vec::new() };

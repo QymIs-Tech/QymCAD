@@ -7,7 +7,7 @@
 use syn::visit::{self, Visit};
 use syn::{Expr, ExprCall, ExprLit, Lit};
 
-use crate::syntax::{line, walk_macro};
+use crate::syntax::{Finds, Found, breaches_found, line, walk_macro};
 use crate::{Breach, Place, Reads, Rule, SourceTree};
 
 /// The constructors of a colour of the toolkit.
@@ -26,7 +26,13 @@ const SCHEME: &str = "qymcad-scheme";
 /// Finds the colours written as numbers in one file.
 #[derive(Default)]
 struct ColourFinder {
-    found: Vec<usize>,
+    found: Vec<Found>,
+}
+
+impl Finds for ColourFinder {
+    fn found(self) -> Vec<Found> {
+        self.found
+    }
 }
 
 impl<'ast> Visit<'ast> for ColourFinder {
@@ -36,7 +42,8 @@ impl<'ast> Visit<'ast> for ColourFinder {
             && CONSTRUCTORS.contains(&last.ident.to_string().as_str())
             && let Some(Expr::Lit(ExprLit { lit: Lit::Int(_) | Lit::Float(_), .. })) = node.args.first()
         {
-            self.found.push(line(last.ident.span()));
+            let what = "a colour written as a number: ask the scheme for it by its role".to_owned();
+            self.found.push(Found { line: line(last.ident.span()), what });
         }
         visit::visit_expr_call(self, node);
     }
@@ -60,15 +67,8 @@ impl Rule for NoColourAsANumber {
     }
 
     fn check(&self, tree: &SourceTree) -> Vec<Breach> {
-        let mut breaches = Vec::new();
-        let judged = tree.files().iter().filter(|file| file.place() == Place::Product && file.crate_name() != SCHEME);
-        for file in judged {
-            let Some(syntax) = file.syntax() else { continue };
-            let mut finder = ColourFinder::default();
-            finder.visit_file(syntax);
-            let what = || "a colour written as a number: ask the scheme for it by its role".to_owned();
-            breaches.extend(finder.found.into_iter().map(|line| Breach::new(file.path(), line, what())));
-        }
-        breaches
+        breaches_found(tree, |file| {
+            (file.place() == Place::Product && file.crate_name() != SCHEME).then(ColourFinder::default)
+        })
     }
 }

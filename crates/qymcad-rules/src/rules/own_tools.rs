@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use syn::visit::{self, Visit};
 use syn::{Expr, ExprLit, ItemConst, Lit};
 
-use crate::syntax::{line, macro_name, walk_macro};
+use crate::syntax::{Finds, Found, breaches_found, line, macro_name, walk_macro};
 use crate::{Breach, Kind, LAYER_TABLE, Place, Reads, Rule, SourceTree, row_of};
 
 /// The key prefixes one workbench owns: the words of its tools, its constraints, its joints, its own name.
@@ -43,16 +43,16 @@ fn owner_of(key: &str) -> Option<&'static str> {
     OWNED.iter().find(|owned| owned.prefixes.iter().any(|prefix| key.starts_with(prefix))).map(|owned| owned.bench)
 }
 
-/// Something of another workbench met in a source.
-struct Foreign {
-    line: usize,
-    what: String,
-}
-
 /// Finds the words and the ids of other workbenches in one file of a workbench.
 struct ForeignFinder {
     me: String,
-    found: Vec<Foreign>,
+    found: Vec<Found>,
+}
+
+impl Finds for ForeignFinder {
+    fn found(self) -> Vec<Found> {
+        self.found
+    }
 }
 
 impl<'ast> Visit<'ast> for ForeignFinder {
@@ -64,7 +64,7 @@ impl<'ast> Visit<'ast> for ForeignFinder {
         {
             let line = line(literal.span());
             let what = format!("key `{}` is a word of the workbench `{owner}`", literal.value());
-            self.found.push(Foreign { line, what });
+            self.found.push(Found { line, what });
         }
         walk_macro(self, node);
     }
@@ -76,7 +76,7 @@ impl<'ast> Visit<'ast> for ForeignFinder {
         {
             let line = line(literal.span());
             let what = format!("the tools are built under the workbench `{}`, not `{}`", literal.value(), self.me);
-            self.found.push(Foreign { line, what });
+            self.found.push(Found { line, what });
         }
         visit::visit_item_const(self, node);
     }
@@ -97,15 +97,10 @@ impl Rule for OwnTools {
     }
 
     fn check(&self, tree: &SourceTree) -> Vec<Breach> {
-        let mut breaches = Vec::new();
-        for file in tree.files().iter().filter(|file| file.place() == Place::Product) {
-            let Some(me) = bench_of(file.crate_name()) else { continue };
-            let Some(syntax) = file.syntax() else { continue };
-            let mut finder = ForeignFinder { me: me.to_owned(), found: Vec::new() };
-            finder.visit_file(syntax);
-            let found = finder.found.into_iter();
-            breaches.extend(found.map(|foreign| Breach::new(file.path(), foreign.line, foreign.what)));
-        }
+        let mut breaches = breaches_found(tree, |file| {
+            let me = bench_of(file.crate_name()).filter(|_| file.place() == Place::Product)?;
+            Some(ForeignFinder { me: me.to_owned(), found: Vec::new() })
+        });
         for row in LAYER_TABLE.iter().filter(|row| row.kind == Kind::Workbench) {
             let Some(bench) = bench_of(row.name) else { continue };
             if !OWNED.iter().any(|owned| owned.bench == bench) {

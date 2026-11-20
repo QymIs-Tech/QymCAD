@@ -8,7 +8,7 @@ use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{ItemUse, UseTree};
 
-use crate::syntax::{line, walk_macro};
+use crate::syntax::{Finds, Found, breaches_found, line, walk_macro};
 use crate::{Breach, Place, Reads, Rule, SourceFile, SourceTree};
 
 /// The program crate as a path names it.
@@ -22,23 +22,23 @@ fn is_check(file: &SourceFile) -> bool {
     file.crate_name() == "qymcad-harness" || (file.crate_name() == PROGRAM && file.place() == Place::Test)
 }
 
-/// A way around the door, met in a source.
-struct Around {
-    line: usize,
-    what: String,
-}
-
 /// Finds the paths into the program that name something besides its door.
 #[derive(Default)]
 struct DoorFinder {
-    found: Vec<Around>,
+    found: Vec<Found>,
+}
+
+impl Finds for DoorFinder {
+    fn found(self) -> Vec<Found> {
+        self.found
+    }
 }
 
 impl DoorFinder {
     fn judge(&mut self, name: &str, span: proc_macro2::Span) {
         if !DOORS.contains(&name) {
             let line = line(span);
-            self.found.push(Around { line, what: format!("`{PROGRAM}::{name}` goes around `{PROGRAM}::harness`") });
+            self.found.push(Found { line, what: format!("`{PROGRAM}::{name}` goes around `{PROGRAM}::harness`") });
         }
     }
 
@@ -65,7 +65,7 @@ impl DoorFinder {
             UseTree::Rename(rename) if rename.ident == PROGRAM => {
                 let line = line(rename.rename.span());
                 let what = format!("`{PROGRAM}` renamed `{}`: name the door as `{PROGRAM}::harness`", rename.rename);
-                self.found.push(Around { line, what });
+                self.found.push(Found { line, what });
             }
             UseTree::Group(group) => {
                 for item in &group.items {
@@ -120,13 +120,6 @@ impl Rule for OneDoorForChecks {
     }
 
     fn check(&self, tree: &SourceTree) -> Vec<Breach> {
-        let mut breaches = Vec::new();
-        for file in tree.files().iter().filter(|file| is_check(file)) {
-            let Some(syntax) = file.syntax() else { continue };
-            let mut finder = DoorFinder::default();
-            finder.visit_file(syntax);
-            breaches.extend(finder.found.into_iter().map(|around| Breach::new(file.path(), around.line, around.what)));
-        }
-        breaches
+        breaches_found(tree, |file| is_check(file).then(DoorFinder::default))
     }
 }
