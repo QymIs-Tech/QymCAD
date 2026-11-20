@@ -595,32 +595,56 @@ impl Session {
     /// A file job refused: said on the board in the released window's words, the refusal's own words inside them; a
     /// leaving that waited for a save stays where it is.
     pub(crate) fn file_failed(&mut self, id: JobId, failed: &FileFailed) {
-        let framed = match failed.what {
-            FileWhat::Open => match self.loads.remove(&id) {
-                Some(Choice::Open) => Framed::In(key!("io-open-error")),
-                Some(Choice::Template) => Framed::In(key!("tpl-open-failed")),
-                None => Framed::NotOurs,
-            },
-            FileWhat::Save => {
-                let framed = if self.host.jobs.saves.remove(&id).is_some() {
-                    Framed::In(key!("io-save-error"))
-                } else if self.host.jobs.templates.remove(&id) {
-                    Framed::In(key!("tpl-save-failed"))
-                } else {
-                    Framed::NotOurs
-                };
-                if framed != Framed::NotOurs && self.pending.as_ref().is_some_and(|p| p.stage == Stage::SavingFirst) {
-                    self.pending = None;
-                }
-                framed
-            }
+        let framed = self.failed_framed(id, failed.what);
+        let ours = framed != Framed::NotOurs;
+        self.say_failed(framed, failed);
+        if failed.what == FileWhat::Save
+            && ours
+            && let Some(queued) = self.host.queued.take()
+        {
+            let _next = self.save_to(queued.path, queued.kind);
+        }
+    }
+
+    /// How the refusal of the file job `id` is said; the job let go where this session waits for it.
+    fn failed_framed(&mut self, id: JobId, what: FileWhat) -> Framed {
+        match what {
+            FileWhat::Open => self.open_failed(id),
+            FileWhat::Save => self.save_failed(id),
             FileWhat::Autosave if self.host.jobs.autosaves.remove(&id) => Framed::In(key!("io-autosave-failed")),
             FileWhat::Import if self.host.jobs.imports.remove(&id) => Framed::Alone,
             FileWhat::Export if self.host.jobs.exports.remove(&id) => Framed::Alone,
             FileWhat::Library if self.host.jobs.library.remove(&id) => Framed::Alone,
             FileWhat::Autosave | FileWhat::Import | FileWhat::Export | FileWhat::Library => Framed::NotOurs,
+        }
+    }
+
+    /// An opening refused: of a document or of a template, where this session waits for it.
+    fn open_failed(&mut self, id: JobId) -> Framed {
+        match self.loads.remove(&id) {
+            Some(Choice::Open) => Framed::In(key!("io-open-error")),
+            Some(Choice::Template) => Framed::In(key!("tpl-open-failed")),
+            None => Framed::NotOurs,
+        }
+    }
+
+    /// A save refused: of a document or of a template; a leaving that waited for its first save goes on no more.
+    fn save_failed(&mut self, id: JobId) -> Framed {
+        let framed = if self.host.jobs.saves.remove(&id).is_some() {
+            Framed::In(key!("io-save-error"))
+        } else if self.host.jobs.templates.remove(&id) {
+            Framed::In(key!("tpl-save-failed"))
+        } else {
+            Framed::NotOurs
         };
-        let ours = framed != Framed::NotOurs;
+        if framed != Framed::NotOurs && self.pending.as_ref().is_some_and(|p| p.stage == Stage::SavingFirst) {
+            self.pending = None;
+        }
+        framed
+    }
+
+    /// The refusal said on the board as `framed` says it.
+    fn say_failed(&mut self, framed: Framed, failed: &FileFailed) {
         match framed {
             Framed::In(words) => {
                 let error = Arg::Phrase(Box::new(Notice::of(&failed.refusal).phrase));
@@ -628,12 +652,6 @@ impl Session {
             }
             Framed::Alone => self.board.say(Notice::of(&failed.refusal), Source::File),
             Framed::NotOurs => {}
-        }
-        if failed.what == FileWhat::Save
-            && ours
-            && let Some(queued) = self.host.queued.take()
-        {
-            let _next = self.save_to(queued.path, queued.kind);
         }
     }
 }

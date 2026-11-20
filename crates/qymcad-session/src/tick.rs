@@ -78,60 +78,83 @@ impl Session {
     /// Hands a job that finished with an output to what started it.
     fn route_finished(&mut self, id: JobId, output: JobOut) {
         match output {
-            JobOut::Rebuilt(rebuilt) => {
-                if let Some(ran_for) = self.host.jobs.rebuilds.remove(&id) {
-                    let derived = self.host.rebuilder.land(id, RebuildLanding::Finished(rebuilt));
-                    self.install(derived, ran_for);
-                }
-            }
+            JobOut::Rebuilt(rebuilt) => self.route_rebuilt(id, rebuilt),
             JobOut::Loaded(loaded) => self.landed_load(id, *loaded),
             JobOut::Saved(saved) => self.landed_save(id, saved),
-            JobOut::Autosaved => {
-                if self.host.jobs.autosaves.remove(&id) {
-                    // the clock of the person's own zone, as the released status line told it
-                    let time = Arg::Text(UnixSecs::now().local_hh_mm());
-                    let phrase = Phrase::new(key!("io-autosaved")).with("time", time);
-                    self.board.say(Notice { tone: Tone::Info, phrase }, Source::File);
-                }
-            }
-            JobOut::Trial(done) => {
-                if self.host.trials.owns(id) {
-                    self.host.trials.landed(id, *done, self.clock);
-                }
-            }
-            JobOut::Found(offers) => {
-                for offer in offers {
-                    let dialog = Dialog::Recovery(offer);
-                    if !self.dialogs.contains(&dialog) {
-                        self.dialogs.push(dialog);
-                    }
-                }
-            }
+            JobOut::Autosaved => self.route_autosaved(id),
+            JobOut::Trial(done) => self.route_trial(id, *done),
+            JobOut::Found(offers) => self.offer_recoveries(offers),
             JobOut::Forgot => {}
-            JobOut::Imported(read) => {
-                if self.host.jobs.imports.remove(&id) {
-                    self.landed_import(*read);
-                }
-            }
-            JobOut::Exported(written) => {
-                if self.host.jobs.exports.remove(&id) {
-                    self.landed_export(&written);
-                }
-            }
-            JobOut::PartSaved(saved) => {
-                if self.host.jobs.library.remove(&id) {
-                    self.landed_part_saved(&saved);
-                }
-            }
-            JobOut::PartRead(read) => {
-                if self.host.jobs.library.remove(&id) {
-                    let _put = self.landed_part_read(*read);
-                }
-            }
+            JobOut::Imported(read) => self.route_imported(id, *read),
+            JobOut::Exported(written) => self.route_exported(id, &written),
+            JobOut::PartSaved(saved) => self.route_part_saved(id, &saved),
+            JobOut::PartRead(read) => self.route_part_read(id, *read),
             JobOut::Failed(failed) => self.file_failed(id, &failed),
             JobOut::Classified(classified) => {
                 let _ours = self.host.kinds.lock().unwrap_or_else(PoisonError::into_inner).landed(id, &classified);
             }
+        }
+    }
+
+    /// A rebuild finished: its derived data landed and installed, where this session waits for it.
+    fn route_rebuilt(&mut self, id: JobId, rebuilt: Box<qymcad_rebuild::Rebuilt>) {
+        if let Some(ran_for) = self.host.jobs.rebuilds.remove(&id) {
+            let derived = self.host.rebuilder.land(id, RebuildLanding::Finished(rebuilt));
+            self.install(derived, ran_for);
+        }
+    }
+
+    /// An autosave written: said with the clock of the person's own zone, as the released status line told it.
+    fn route_autosaved(&mut self, id: JobId) {
+        if self.host.jobs.autosaves.remove(&id) {
+            let time = Arg::Text(UnixSecs::now().local_hh_mm());
+            let phrase = Phrase::new(key!("io-autosaved")).with("time", time);
+            self.board.say(Notice { tone: Tone::Info, phrase }, Source::File);
+        }
+    }
+
+    /// A trial done, where this session still waits for it.
+    fn route_trial(&mut self, id: JobId, done: crate::probe::TrialDone) {
+        if self.host.trials.owns(id) {
+            self.host.trials.landed(id, done, self.clock);
+        }
+    }
+
+    /// The recoveries found offered, each once.
+    fn offer_recoveries(&mut self, offers: Vec<crate::autosave::RecoveryOffer>) {
+        for offer in offers {
+            let dialog = Dialog::Recovery(offer);
+            if !self.dialogs.contains(&dialog) {
+                self.dialogs.push(dialog);
+            }
+        }
+    }
+
+    /// A file imported, where this session waits for it.
+    fn route_imported(&mut self, id: JobId, read: crate::import::ImportRead) {
+        if self.host.jobs.imports.remove(&id) {
+            self.landed_import(read);
+        }
+    }
+
+    /// An export written, where this session waits for it.
+    fn route_exported(&mut self, id: JobId, written: &crate::export::Written) {
+        if self.host.jobs.exports.remove(&id) {
+            self.landed_export(written);
+        }
+    }
+
+    /// A part saved to the library, where this session waits for it.
+    fn route_part_saved(&mut self, id: JobId, saved: &crate::library::SavedPart) {
+        if self.host.jobs.library.remove(&id) {
+            self.landed_part_saved(saved);
+        }
+    }
+
+    /// A part of the library read, where this session waits for it.
+    fn route_part_read(&mut self, id: JobId, read: crate::library::PartRead) {
+        if self.host.jobs.library.remove(&id) {
+            let _put = self.landed_part_read(read);
         }
     }
 

@@ -443,6 +443,80 @@ fn export_job(work: ExportWork, written: Written) -> Box<dyn Job<JobOut>> {
     })
 }
 
+/// The bodies an export writes, or a wait while a shape it needs is still coming.
+enum Gathered {
+    /// The bodies, ready.
+    Ready(Vec<ExportItem>),
+    /// A shape is still coming.
+    Coming,
+}
+
+/// The bodies an export writes, laid as the file nests them, and the derived data they are read from.
+struct LaidBodies {
+    laid: Vec<Laid>,
+    items: Vec<ExportItem>,
+    derived: Arc<Derived>,
+}
+
+/// What the format writes when it writes bodies: an exact shape or a mesh; `None` for a format of no bodies.
+fn written_by(format: &Format) -> Option<Writes> {
+    match format.writes {
+        Some(writes @ (Writes::Exact | Writes::Mesh)) => Some(writes),
+        Some(Writes::Project | Writes::Part | Writes::Drawing) | None => None,
+    }
+}
+
+/// The exact shapes held among `items`; a wait while one of them is coming. Every body is asked for, the wait
+/// counted only after.
+fn exact_items(rebuilder: &mut qymcad_rebuild::Rebuilder, items: Vec<ExportItem>) -> Gathered {
+    let mut exact = Vec::new();
+    let mut coming = false;
+    for item in items.into_iter().filter(|i| i.shape == ExportShape::Exact) {
+        match rebuilder.want(item.body) {
+            Wanted::Held => exact.push(item),
+            Wanted::Coming => coming = true,
+            Wanted::NoShape => {}
+        }
+    }
+    if coming { Gathered::Coming } else { Gathered::Ready(exact) }
+}
+
+/// Every body of `items` for a mesh; at a deflection of its own, a wait while an exact shape it is laid from is
+/// coming.
+fn mesh_items(rebuilder: &mut qymcad_rebuild::Rebuilder, detail: MeshDetail, items: Vec<ExportItem>) -> Gathered {
+    if let MeshDetail::Deflection(_) = detail {
+        let mut coming = false;
+        for item in items.iter().filter(|i| i.shape == ExportShape::Exact) {
+            coming |= rebuilder.want(item.body) == Wanted::Coming;
+        }
+        if coming {
+            return Gathered::Coming;
+        }
+    }
+    Gathered::Ready(items)
+}
+
+/// What an export finds nothing of: no exact shape among bodies shown, or no body at all.
+fn nothing_in(writes: Writes, all: usize, format: &'static str) -> NothingIn {
+    match writes {
+        Writes::Exact if all > 0 => NothingIn::NoExact { format },
+        Writes::Exact | Writes::Mesh | Writes::Project | Writes::Part | Writes::Drawing => NothingIn::Bodies { format },
+    }
+}
+
+/// The component an export starts from.
+fn top_of(view: DocView<'_>, target: ExportTarget) -> Id<ComponentRec> {
+    match target {
+        ExportTarget::Everything => view.root(),
+        ExportTarget::Component(component) => component,
+    }
+}
+
+/// How the file nests the bodies: as the tree where the format keeps it, else flat.
+fn nesting_of(format: &Format) -> Nesting {
+    if format.keeps.tree == Holds::Kept { Nesting::Tree } else { Nesting::Flat }
+}
+
 /// The row of a format.
 fn format_row(id: FormatId) -> Option<&'static Format> {
     FORMATS.iter().find(|f| f.id == id)
@@ -512,86 +586,75 @@ impl Session {
         let view = head.view();
         let set = export_set(&view, &derived, ask.target);
         let all = set.items.len();
-        let writes = match format.writes {
-            Some(writes @ (Writes::Exact | Writes::Mesh)) => writes,
-            Some(Writes::Project | Writes::Part | Writes::Drawing) | None => {
-                return self.refuse_file(&FileTrouble::NotWritten { format: format.name });
-            }
+        let Some(writes) = written_by(format) else {
+            return self.refuse_file(&FileTrouble::NotWritten { format: format.name });
         };
-        let items = match writes {
-            Writes::Exact => {
-                let mut exact = Vec::new();
-                let mut coming = false;
-                for item in set.items.into_iter().filter(|i| i.shape == ExportShape::Exact) {
-                    match self.host.rebuilder.want(item.body) {
-                        Wanted::Held => exact.push(item),
-                        Wanted::Coming => coming = true,
-                        Wanted::NoShape => {}
-                    }
-                }
-                if coming {
-                    self.host.waiting_export = Some(ask);
-                    return FileOutcome::Queued;
-                }
-                exact
-            }
-            Writes::Mesh | Writes::Project | Writes::Part | Writes::Drawing => {
-                if let MeshDetail::Deflection(_) = ask.detail {
-                    let mut coming = false;
-                    for item in set.items.iter().filter(|i| i.shape == ExportShape::Exact) {
-                        coming |= self.host.rebuilder.want(item.body) == Wanted::Coming;
-                    }
-                    if coming {
-                        self.host.waiting_export = Some(ask);
-                        return FileOutcome::Queued;
-                    }
-                }
-                set.items
+        let items = match self.gathered(writes, ask.detail, set.items) {
+            Gathered::Ready(items) => items,
+            Gathered::Coming => {
+                self.host.waiting_export = Some(ask);
+                return FileOutcome::Queued;
             }
         };
         if items.is_empty() {
             // bodies shown with no exact shape among them told apart from no body at all, as released
-            let nothing = match writes {
-                Writes::Exact if all > 0 => NothingIn::NoExact { format: format.name },
-                Writes::Exact | Writes::Mesh | Writes::Project | Writes::Part | Writes::Drawing => {
-                    NothingIn::Bodies { format: format.name }
-                }
-            };
-            return self.refuse_file(&FileTrouble::Nothing(nothing));
+            return self.refuse_file(&FileTrouble::Nothing(nothing_in(writes, all, format.name)));
         }
-        let top = match ask.target {
-            ExportTarget::Everything => view.root(),
-            ExportTarget::Component(component) => component,
-        };
-        let nesting = if format.keeps.tree == Holds::Kept { Nesting::Tree } else { Nesting::Flat };
-        let laid = lay(&Laying { view, derived: &derived, names: &ask.names, top }, &items, nesting);
+        let top = top_of(view, ask.target);
+        let laid = lay(&Laying { view, derived: &derived, names: &ask.names, top }, &items, nesting_of(format));
         let written = Written {
             path: ask.to.clone(),
             count: items.len(),
             left_out: all.saturating_sub(items.len()),
             what: WrittenWhat::Bodies,
         };
-        let work = match writes {
-            Writes::Exact => match ExactFormat::try_from(format.id) {
-                Ok(exact) => ExportWork::Exact {
-                    tree: exact_tree(&laid, &items),
-                    format: exact,
-                    kernel: self.host.kernel.clone(),
-                },
-                Err(refusal) => return self.refuse_file(&FileTrouble::writing(format.id)(refusal)),
-            },
-            Writes::Mesh | Writes::Project | Writes::Part | Writes::Drawing => {
-                let again = match ask.detail {
-                    MeshDetail::AsShown => None,
-                    MeshDetail::Deflection(deflection) => Some(Again { kernel: self.host.kernel.clone(), deflection }),
-                };
-                ExportWork::Mesh { laid, items, derived, format: format.id, again }
-            }
+        let work = match self.export_work(writes, format.id, LaidBodies { laid, items, derived }, ask.detail) {
+            Ok(work) => work,
+            Err(trouble) => return self.refuse_file(&trouble),
         };
         let id = self.jobs.spawn(export_spec(format), export_job(work, written));
         self.host.jobs.exports.insert(id);
         self.host.file.export_folder = ask.to.parent().map(std::path::Path::to_path_buf);
         FileOutcome::Started(id)
+    }
+
+    /// The bodies an export writes: the exact shapes held, or every body for a mesh; a wait while a shape it needs is
+    /// still coming.
+    fn gathered(&mut self, writes: Writes, detail: MeshDetail, items: Vec<ExportItem>) -> Gathered {
+        match writes {
+            Writes::Exact => exact_items(&mut self.host.rebuilder, items),
+            Writes::Mesh | Writes::Project | Writes::Part | Writes::Drawing => {
+                mesh_items(&mut self.host.rebuilder, detail, items)
+            }
+        }
+    }
+
+    /// The work of an export: the exact tree for the kernel, or the meshes laid, laid again at a deflection asked.
+    fn export_work(
+        &self,
+        writes: Writes,
+        format: FormatId,
+        bodies: LaidBodies,
+        detail: MeshDetail,
+    ) -> Result<ExportWork, FileTrouble> {
+        match writes {
+            Writes::Exact => {
+                let exact = ExactFormat::try_from(format).map_err(FileTrouble::writing(format))?;
+                Ok(ExportWork::Exact {
+                    tree: exact_tree(&bodies.laid, &bodies.items),
+                    format: exact,
+                    kernel: self.host.kernel.clone(),
+                })
+            }
+            Writes::Mesh | Writes::Project | Writes::Part | Writes::Drawing => {
+                let again = match detail {
+                    MeshDetail::AsShown => None,
+                    MeshDetail::Deflection(deflection) => Some(Again { kernel: self.host.kernel.clone(), deflection }),
+                };
+                let LaidBodies { laid, items, derived } = bodies;
+                Ok(ExportWork::Mesh { laid, items, derived, format, again })
+            }
+        }
     }
 
     /// Starts an export of the curves of a sketch.

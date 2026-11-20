@@ -2,8 +2,8 @@
 //! boolean, one solid taken, a mesh made solid, a mesh recognised, an imported solid raised from its bytes.
 
 use qymcad_kernel_port::{
-    BooleanAsk, FeaturePatternAsk, ImportAsk, InputBody, Joining, MeshAsk, MirrorAsk, MoveAsk, Named, PatternAsk,
-    RecogniseAsk, RefusalReason, RoleSources, SplitAsk, TakeSolidAsk,
+    BooleanAsk, FeatureCopy, FeaturePatternAsk, ImportAsk, InputBody, Joining, MeshAsk, MirrorAsk, MoveAsk, Named,
+    PatternAsk, RecogniseAsk, RefusalReason, RoleSources, SplitAsk, TakeSolidAsk,
 };
 
 use qymcad_math::tol;
@@ -38,55 +38,83 @@ pub(super) fn feature_pattern(ocx: &mut OpCx<'_>, ask: &FeaturePatternAsk) -> Re
     }
     let mut changes: Vec<Met> = Vec::new();
     for feature in &ask.features {
-        let after = ocx.held(feature.after, InputBody::Tool)?;
-        let Some(read) = feature.before else {
-            let whole = bridge::moved(ocx.cx, after, qymcad_math::Placement::IDENTITY, MovedLabels::Kept)?;
-            changes.push(Met { shape: whole, joining: Joining::Add });
-            continue;
-        };
-        let before = ocx.held(read, InputBody::Tool)?;
-        // a difference that left nothing is no difference: refused as empty, it is skipped on its side
-        let left = |pair: Combined<'_>| match bridge::boolean(ocx.cx, pair) {
-            Ok(left) => Ok(Some(left)),
-            Err(refused) if matches!(refused.reason(), RefusalReason::EmptyResult) => Ok(None),
-            Err(refused) => Err(refused),
-        };
-        let added = left(Combined { base: after, tool: before, joining: Joining::Cut })?;
-        let removed = left(Combined { base: before, tool: after, joining: Joining::Cut })?;
-        // a feature changes a part of its body: a kernel that saw the body before and after it as apart (measured on a
-        // cylinder recognised from a mesh: the difference came out as the whole body, 3890.2 of 3890.2 mm^3, and no
-        // boolean found the two sharing any volume) or found no difference of a feature that changed the volume would
-        // lose the feature without a word
-        let lost = if added.is_none() && removed.is_none() {
-            let was = bridge::volume(ocx.cx, before, Precision::Exact)?;
-            let is = bridge::volume(ocx.cx, after, Precision::Exact)?;
-            (was.mm3 - is.mm3).abs() > tol::VOLUME_FLOOR.mm3
-        } else {
-            // both at once: a boss many times its block adds nearly the whole body after it and takes nothing away
-            whole_of(ocx, added.as_ref(), after)? && whole_of(ocx, removed.as_ref(), before)?
-        };
-        if lost {
-            return Err(Refused::of(RefusalReason::FeatureChangeNotFound, "feature-pattern/difference"));
-        }
-        changes.extend(added.map(|shape| Met { shape, joining: Joining::Add }));
-        changes.extend(removed.map(|shape| Met { shape, joining: Joining::Cut }));
+        changes.extend(feature_changes(ocx, feature)?);
     }
+    Ok(Made::plain(laid_copies(ocx, &ask.copies, &changes)?))
+}
+
+/// What a feature changed of its body, to lay on each copy: a feature with no body before it is laid whole; one that
+/// changed a part of its body, what it added and what it took away.
+fn feature_changes(ocx: &OpCx<'_>, feature: &FeatureCopy) -> Result<Vec<Met>, Refused> {
+    let after = ocx.held(feature.after, InputBody::Tool)?;
+    let Some(read) = feature.before else {
+        let whole = bridge::moved(ocx.cx, after, qymcad_math::Placement::IDENTITY, MovedLabels::Kept)?;
+        return Ok(vec![Met { shape: whole, joining: Joining::Add }]);
+    };
+    let before = ocx.held(read, InputBody::Tool)?;
+    let added = difference(ocx, Combined { base: after, tool: before, joining: Joining::Cut })?;
+    let removed = difference(ocx, Combined { base: before, tool: after, joining: Joining::Cut })?;
+    // a feature changes a part of its body: a kernel that saw the body before and after it as apart (measured on a
+    // cylinder recognised from a mesh: the difference came out as the whole body, 3890.2 of 3890.2 mm^3, and no
+    // boolean found the two sharing any volume) or found no difference of a feature that changed the volume would
+    // lose the feature without a word
+    let lost = change_lost(ocx, Sides { before, after, added: added.as_ref(), removed: removed.as_ref() })?;
+    if lost {
+        return Err(Refused::of(RefusalReason::FeatureChangeNotFound, "feature-pattern/difference"));
+    }
+    let mut changes = Vec::new();
+    changes.extend(added.map(|shape| Met { shape, joining: Joining::Add }));
+    changes.extend(removed.map(|shape| Met { shape, joining: Joining::Cut }));
+    Ok(changes)
+}
+
+/// The difference of a boolean; a difference that left nothing is no difference: refused as empty, it is `None`.
+fn difference(ocx: &OpCx<'_>, pair: Combined<'_>) -> Result<Option<Shape>, Refused> {
+    match bridge::boolean(ocx.cx, pair) {
+        Ok(left) => Ok(Some(left)),
+        Err(refused) if matches!(refused.reason(), RefusalReason::EmptyResult) => Ok(None),
+        Err(refused) => Err(refused),
+    }
+}
+
+/// The bodies before and after a feature and what it added and took away.
+#[derive(Clone, Copy)]
+struct Sides<'a> {
+    before: &'a Shape,
+    after: &'a Shape,
+    added: Option<&'a Shape>,
+    removed: Option<&'a Shape>,
+}
+
+/// Whether the change of a feature is lost: no difference found of a feature that changed the volume, or both
+/// differences the whole body at once (a boss many times its block adds nearly the whole body after it and takes
+/// nothing away).
+fn change_lost(ocx: &OpCx<'_>, sides: Sides<'_>) -> Result<bool, Refused> {
+    if sides.added.is_none() && sides.removed.is_none() {
+        let was = bridge::volume(ocx.cx, sides.before, Precision::Exact)?;
+        let is = bridge::volume(ocx.cx, sides.after, Precision::Exact)?;
+        return Ok((was.mm3 - is.mm3).abs() > tol::VOLUME_FLOOR.mm3);
+    }
+    Ok(whole_of(ocx, sides.added, sides.after)? && whole_of(ocx, sides.removed, sides.before)?)
+}
+
+/// The changes laid on the source copy by copy, each copy named as its instance; features that changed nothing leave
+/// the body as it stands.
+fn laid_copies(ocx: &OpCx<'_>, copies: &[qymcad_math::Placement], changes: &[Met]) -> Result<Shape, Refused> {
     let source = ocx.source()?;
     let mut body: Option<Shape> = None;
-    for (k, by) in ask.copies.iter().enumerate().skip(1) {
+    for (k, by) in copies.iter().enumerate().skip(1) {
         let copy = u32::try_from(k).map_err(|_| Refused::fault("feature-pattern/copy", "a copy past u32"))?;
-        for change in &changes {
+        for change in changes {
             let placed = bridge::moved(ocx.cx, &change.shape, *by, MovedLabels::Instance(copy))?;
             let base = body.as_ref().unwrap_or(source);
             body = Some(bridge::boolean(ocx.cx, Combined { base, tool: &placed, joining: change.joining })?);
         }
     }
-    // features that changed nothing leave the body as it stands
-    let body = match body {
-        Some(body) => body,
-        None => bridge::moved(ocx.cx, source, qymcad_math::Placement::IDENTITY, MovedLabels::Kept)?,
-    };
-    Ok(Made::plain(body))
+    match body {
+        Some(body) => Ok(body),
+        None => bridge::moved(ocx.cx, source, qymcad_math::Placement::IDENTITY, MovedLabels::Kept),
+    }
 }
 
 /// Whether `part` is the whole of `body` but a rough share of it: a difference that big means the kernel saw the body

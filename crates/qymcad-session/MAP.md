@@ -120,12 +120,22 @@ THE EXPORT DOORS: the bodies of the document written into an exact or a mesh fil
 - `fn mesh_tree(laid: &[Laid], items: &[ExportItem], derived: &Derived, again: Option<&Again>, format: FormatId) -> Result<MeshTree, FileTrouble>` - The mesh tree of laid nodes, for a file of `format`.
 - `fn export_bytes(work: ExportWork) -> Result<Vec<u8>, FileTrouble>` - The bytes of an export.
 - `fn export_job(work: ExportWork, written: Written) -> Box<dyn Job<JobOut>>` - The export job: the bytes made, then written atomically.
+- `enum Gathered` - The bodies an export writes, or a wait while a shape it needs is still coming.
+- `struct LaidBodies` - The bodies an export writes, laid as the file nests them, and the derived data they are read from.
+- `fn written_by(format: &Format) -> Option<Writes>` - What the format writes when it writes bodies: an exact shape or a mesh; `None` for a format of no bodies.
+- `fn exact_items(rebuilder: &mut qymcad_rebuild::Rebuilder, items: Vec<ExportItem>) -> Gathered` - The exact shapes held among `items`; a wait while one of them is coming.
+- `fn mesh_items(rebuilder: &mut qymcad_rebuild::Rebuilder, detail: MeshDetail, items: Vec<ExportItem>) -> Gathered` - Every body of `items` for a mesh; at a deflection of its own, a wait while an exact shape it is laid from is coming.
+- `fn nothing_in(writes: Writes, all: usize, format: &'static str) -> NothingIn` - What an export finds nothing of: no exact shape among bodies shown, or no body at all.
+- `fn top_of(view: DocView<'_>, target: ExportTarget) -> Id<ComponentRec>` - The component an export starts from.
+- `fn nesting_of(format: &Format) -> Nesting` - How the file nests the bodies: as the tree where the format keeps it, else flat.
 - `fn format_row(id: FormatId) -> Option<&'static Format>` - The row of a format.
 - `fn export_spec(format: &Format) -> JobSpec` - The spec of an export job into `format`, said as the released card said it: "Exporting STEP...".
 - `fn exact_tree(laid: &[Laid], items: &[ExportItem]) -> ExportTree` - The exact tree of laid nodes.
 - `impl Session`
   - `pub(crate) fn refuse_file(&mut self, trouble: &FileTrouble) -> FileOutcome` - Says a refusal of a file door on the board and hands it back.
   - `pub(crate) fn export(&mut self, ask: ExportAsk) -> FileOutcome` - Starts an export of bodies.
+  - `fn gathered(&mut self, writes: Writes, detail: MeshDetail, items: Vec<ExportItem>) -> Gathered` - The bodies an export writes: the exact shapes held, or every body for a mesh; a wait while a shape it needs is still coming.
+  - `fn export_work(&self, writes: Writes, format: FormatId, bodies: LaidBodies, detail: MeshDetail) -> Result<ExportWork, FileTrouble>` - The work of an export: the exact tree for the kernel, or the meshes laid, laid again at a deflection asked.
   - `pub(crate) fn export_sketch(&mut self, ask: &SketchExportAsk) -> FileOutcome` - Starts an export of the curves of a sketch.
   - `pub(crate) fn landed_export(&mut self, written: &Written)` - An export written: the count said, and what did not reach the file said beside it.
   - `pub(crate) fn export_again(&mut self)` - An export that waited for the derived data of the head, or for shapes to come into the session, starts again.
@@ -245,6 +255,10 @@ The files service of the session: new, open, save, save as, templates, recovery,
   - `pub(crate) fn landed_load(&mut self, id: JobId, loaded: LoadedFile)` - A bundle read: the host is replaced, and an autosave newer than the file is offered as a dialog.
   - `pub(crate) fn landed_save(&mut self, id: JobId, saved: SavedFile)` - A save landed: the document is marked saved with the key of the revision written, and what waited for it goes on.
   - `pub(crate) fn file_failed(&mut self, id: JobId, failed: &FileFailed)` - A file job refused: said on the board in the released window's words, the refusal's own words inside them; a leaving that waited for a save stays where it is.
+  - `fn failed_framed(&mut self, id: JobId, what: FileWhat) -> Framed` - How the refusal of the file job `id` is said; the job let go where this session waits for it.
+  - `fn open_failed(&mut self, id: JobId) -> Framed` - An opening refused: of a document or of a template, where this session waits for it.
+  - `fn save_failed(&mut self, id: JobId) -> Framed` - A save refused: of a document or of a template; a leaving that waited for its first save goes on no more.
+  - `fn say_failed(&mut self, framed: Framed, failed: &FileFailed)` - The refusal said on the board as `framed` says it.
 - `fn opened_context(view: qymcad_doc::DocView<'_>, opened_in: Option<Id<ComponentRec>>) -> ContextPath` - The path from the root down to `opened_in`, the component a file was saved in: the released program opened a file in the part it was saved in.
 - `enum Framed` - How a refusal of a file job is said.
 - `fn quiet_spec(kind: JobKind, label: Phrase) -> JobSpec` - A quiet job that may not be stopped: a write or a removal on the disk.
@@ -673,6 +687,14 @@ The tick of the session, once per frame: the jobs that ended land, the rebuild f
   - `pub fn tick(&mut self, now: Instant) -> Tick` - Once per frame.
   - `pub(crate) fn route(&mut self, landed: Landed<JobOut>)` - Hands one landed job to what started it.
   - `fn route_finished(&mut self, id: JobId, output: JobOut)` - Hands a job that finished with an output to what started it.
+  - `fn route_rebuilt(&mut self, id: JobId, rebuilt: Box<qymcad_rebuild::Rebuilt>)` - A rebuild finished: its derived data landed and installed, where this session waits for it.
+  - `fn route_autosaved(&mut self, id: JobId)` - An autosave written: said with the clock of the person's own zone, as the released status line told it.
+  - `fn route_trial(&mut self, id: JobId, done: crate::probe::TrialDone)` - A trial done, where this session still waits for it.
+  - `fn offer_recoveries(&mut self, offers: Vec<crate::autosave::RecoveryOffer>)` - The recoveries found offered, each once.
+  - `fn route_imported(&mut self, id: JobId, read: crate::import::ImportRead)` - A file imported, where this session waits for it.
+  - `fn route_exported(&mut self, id: JobId, written: &crate::export::Written)` - An export written, where this session waits for it.
+  - `fn route_part_saved(&mut self, id: JobId, saved: &crate::library::SavedPart)` - A part saved to the library, where this session waits for it.
+  - `fn route_part_read(&mut self, id: JobId, read: crate::library::PartRead)` - A part of the library read, where this session waits for it.
   - `fn route_unfinished(&mut self, id: JobId, unfinished: Unfinished)` - Hands a job that ended without an output to what started it.
   - `fn install(&mut self, derived: Option<Arc<Derived>>, ran_for: DocRev)` - Installs derived data of the head and says how its rebuild, run for `ran_for`, ended; an edit whose rebuild the person stopped or that unwound is taken back ([`crate::rollback`]); an export that waited for it starts, and the projections it found unlaid are laid.
   - `fn trial_tick(&mut self, now: Instant)` - Starts the trial whose pause has passed, stopping the trials of older asks.

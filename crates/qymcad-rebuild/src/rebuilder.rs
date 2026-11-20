@@ -368,78 +368,84 @@ impl Rebuilder {
         T: From<Rebuilt> + Send + 'static,
     {
         let head = self.head.clone()?;
-        if let Some(running) = &mut self.running {
-            let stale = running.rev != head.rev || (self.next == Start::Scratch && running.from == Start::Memo);
-            if stale && running.asked == Asked::No && jobs.stop(running.id).is_ok() {
-                running.asked = Asked::Yes;
-            }
+        if self.running.is_some() {
+            self.stop_if_stale(jobs, head.rev);
             return None;
         }
         let from = if self.kernel == KernelState::Unknown { Start::Scratch } else { self.next };
-        let loads = match from {
-            Start::Memo => self.loads(),
-            Start::Scratch => Loads::default(),
-        };
-        // derived data of another mesh quality than the kernel session's (a bundle saved at another density, the
-        // density changed) is not current: its meshes are laid again
-        let current = self.memo.for_doc() == Some(head.rev) && self.memo.meshed_at() == kernel.quality();
-        let again = current && self.memo.settle() == Settle::Again && self.settled_for != Some(head.rev);
-        // a revision built with nodes held for a sketch open is built again once the sketch is closed
-        let released = current && self.memo.settle() == Settle::Held && self.hold.is_none();
-        if from == Start::Memo && current && !again && !released && loads.is_empty() {
-            return None;
-        }
-        if again {
-            self.settled_for = Some(head.rev);
+        let loads = self.loads_from(from);
+        match self.owed(from, &loads, head.rev, kernel) {
+            Owed::Nothing => return None,
+            Owed::Again => self.settled_for = Some(head.rev),
+            Owed::Run => {}
         }
         self.tried.bodies.extend(loads.blobs.iter().map(|l| l.body).chain(loads.lost.iter().copied()));
-        let memo = match from {
-            Start::Memo => Arc::clone(&self.memo),
-            Start::Scratch => Arc::new(self.memo.names_only()),
-        };
+        let memo = self.memo_from(from);
         // the look is the run's own: planned on the memo it starts from, the bodies it loads counted as loaded
         let look = rebuild_look(&crate::plan::plan_as_loaded(&head, &memo, kernel.quality()), head.view());
-        let kernel = kernel.clone();
-        let threads = self.threads.clone();
-        let files = Arc::clone(&self.files);
-        let imports = Arc::clone(&self.imports);
-        let blobs = Arc::clone(&self.blobs);
-        let from_file = Arc::clone(&self.from_file);
-        let kept_notes = Arc::clone(&self.kept_notes);
-        let state = head.clone();
-        let hold = self.hold;
-        let job = move |watch: &JobWatch<'_>| {
-            let rebuild = RebuildWatch {
-                stop: watch.stop,
-                progress: watch.progress,
-                threads: &threads,
-                files: files.as_ref(),
-                imports: imports.as_ref(),
-                from_file: from_file.as_ref(),
-                kept_notes: kept_notes.as_ref(),
-            };
-            let derived = kernel.with(|session| {
-                if loads.is_empty() {
-                    derive_from(&state, &memo, session, &rebuild, &Given { blobs: &blobs, hold })
-                } else {
-                    derive_from(
-                        &state,
-                        &loaded(&memo, session, &loads),
-                        session,
-                        &rebuild,
-                        &Given { blobs: &blobs, hold },
-                    )
-                }
-            });
-            JobEnd::Finished(T::from(Rebuilt { derived }))
+        let rev = head.rev;
+        let given = RunGiven {
+            state: head,
+            memo,
+            loads,
+            kernel: kernel.clone(),
+            threads: self.threads.clone(),
+            files: Arc::clone(&self.files),
+            imports: Arc::clone(&self.imports),
+            blobs: Arc::clone(&self.blobs),
+            from_file: Arc::clone(&self.from_file),
+            kept_notes: Arc::clone(&self.kept_notes),
+            hold: self.hold,
         };
+        let job = move |watch: &JobWatch<'_>| JobEnd::Finished(T::from(Rebuilt { derived: given.run(watch) }));
         let spec =
             JobSpec { kind: JobKind::Rebuild, presence: look.presence, label: look.label, stoppable: Stoppable::Yes };
         let id = jobs.spawn(spec, Box::new(job));
-        self.running = Some(Running { id, rev: head.rev, from, asked: Asked::No });
+        self.running = Some(Running { id, rev, from, asked: Asked::No });
         self.next = Start::Memo;
         self.kernel = KernelState::Known;
         Some(id)
+    }
+
+    /// Asks the run going to stop when it is for a revision older than `rev`, or started from the memo while
+    /// everything was asked; asked once.
+    fn stop_if_stale<T: Send + 'static>(&mut self, jobs: &mut JobRunner<T>, rev: DocRev) {
+        let scratch = self.next == Start::Scratch;
+        let Some(running) = self.running.as_mut() else { return };
+        let stale = running.rev != rev || (scratch && running.from == Start::Memo);
+        if stale && running.asked == Asked::No && jobs.stop(running.id).is_ok() {
+            running.asked = Asked::Yes;
+        }
+    }
+
+    /// The bodies the next run loads first: the wanted ones from the memo, none from nothing.
+    fn loads_from(&self, from: Start) -> Loads {
+        match from {
+            Start::Memo => self.loads(),
+            Start::Scratch => Loads::default(),
+        }
+    }
+
+    /// The memo the next run starts from: the memo, or only its table of names.
+    fn memo_from(&self, from: Start) -> Arc<Derived> {
+        match from {
+            Start::Memo => Arc::clone(&self.memo),
+            Start::Scratch => Arc::new(self.memo.names_only()),
+        }
+    }
+
+    /// What the head `rev` is owed when the next run starts `from` with `loads` to load. Derived data of another mesh
+    /// quality than the kernel session's (a bundle saved at another density, the density changed) is not current: its
+    /// meshes are laid again; a revision built with nodes held for a sketch open is built again once the sketch is
+    /// closed.
+    fn owed(&self, from: Start, loads: &Loads, rev: DocRev, kernel: &KernelHost) -> Owed {
+        let current = self.memo.for_doc() == Some(rev) && self.memo.meshed_at() == kernel.quality();
+        let again = current && self.memo.settle() == Settle::Again && self.settled_for != Some(rev);
+        let released = current && self.memo.settle() == Settle::Held && self.hold.is_none();
+        if again {
+            return Owed::Again;
+        }
+        if from == Start::Memo && current && !released && loads.is_empty() { Owed::Nothing } else { Owed::Run }
     }
 
     /// Takes the landing of job `id`. Returns the derived data to install when it is of the head revision; the result
@@ -540,5 +546,55 @@ fn rebuild_look(plan: &crate::RebuildPlan, view: qymcad_doc::DocView<'_>) -> Reb
         RebuildLook { presence: Presence::Quiet, label: Phrase::new(key!("io-rebuilding-quiet")).with("n", nodes) }
     } else {
         RebuildLook { presence: Presence::Loud, label: Phrase::new(key!("io-rebuilding")) }
+    }
+}
+
+/// What the head is owed by a tick with no run going.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Owed {
+    /// Nothing: the derived data is of the head, settled, wanting nothing loaded.
+    Nothing,
+    /// A run.
+    Run,
+    /// A run again from the result of a solve that moved what a sketch stands on, once a revision.
+    Again,
+}
+
+/// What one run of the rebuild is given, owned by its job: the head, the memo it starts from, the bodies it loads
+/// first, the kernel and the reads it shares.
+struct RunGiven {
+    state: DocState,
+    memo: Arc<Derived>,
+    loads: Loads,
+    kernel: KernelHost,
+    threads: ThreadBudget,
+    files: Arc<dyn EmbeddedFiles + Send>,
+    imports: Arc<ImportReads>,
+    blobs: Arc<BTreeMap<KernelKey, BodyBlob>>,
+    from_file: Arc<BTreeSet<BodyKey>>,
+    kept_notes: Arc<BTreeMap<Id<qymcad_doc::Node>, KeptNote>>,
+    hold: Option<Id<qymcad_doc::SketchRec>>,
+}
+
+impl RunGiven {
+    /// The derived data of the head, the bodies wanted loaded first.
+    fn run(&self, watch: &JobWatch<'_>) -> Derived {
+        let rebuild = RebuildWatch {
+            stop: watch.stop,
+            progress: watch.progress,
+            threads: &self.threads,
+            files: self.files.as_ref(),
+            imports: self.imports.as_ref(),
+            from_file: self.from_file.as_ref(),
+            kept_notes: self.kept_notes.as_ref(),
+        };
+        let given = Given { blobs: &self.blobs, hold: self.hold };
+        self.kernel.with(|session| {
+            if self.loads.is_empty() {
+                derive_from(&self.state, &self.memo, session, &rebuild, &given)
+            } else {
+                derive_from(&self.state, &loaded(&self.memo, session, &self.loads), session, &rebuild, &given)
+            }
+        })
     }
 }

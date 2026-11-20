@@ -21,47 +21,74 @@ const EMPTY_VOLUME: f64 = 1e-9;
 /// volume by nature and is judged by whether it exists at all.
 pub(super) fn clean(run: Run<'_>, op: OpKind, shape: Shape, sliver: Length) -> Result<Shape, Refused> {
     let mut shape = shape;
-    let empty = || Refused::of(RefusalReason::EmptyResult, "clean/empty");
-    // a face lying in two places under one label (a blend eating a face down to zero width) is not a face
-    let taken_apart = bridge::pinched(run.cx, &mut shape)?;
-    noted(run, Change { op, step: "clean/pinched", count: taken_apart, what: "faces lying in two places taken apart" });
-    heard(run.stop)?;
-    // a crack narrower than the sliver width left standing breaks the next blend beside it
-    let taken_out = bridge::drop_slivers(run.cx, &mut shape, sliver)?;
-    noted(run, Change { op, step: "clean/slivers", count: taken_out, what: "cracks taken out" });
-    heard(run.stop)?;
+    flaws_taken_out(run, Flawed { op, sliver }, &mut shape)?;
     let made = bridge::kind(run.cx, &shape)?.body;
     if made == BodyKindOf::Empty {
         return Err(empty());
     }
+    let shape = repaired(run, shape)?;
+    judged(run, made, &shape)?;
+    heard(run.stop)?;
+    Ok(shape)
+}
+
+/// The refusal of a result that is empty.
+fn empty() -> Refused {
+    Refused::of(RefusalReason::EmptyResult, "clean/empty")
+}
+
+/// The operation a result came of, and the width of the cracks taken out of it.
+#[derive(Clone, Copy)]
+struct Flawed {
+    op: OpKind,
+    sliver: Length,
+}
+
+/// The flaws taken out of a result: a face lying in two places under one label (a blend eating a face down to zero
+/// width) is not a face; a crack narrower than the sliver width left standing breaks the next blend beside it.
+fn flaws_taken_out(run: Run<'_>, flawed: Flawed, shape: &mut Shape) -> Result<(), Refused> {
+    let Flawed { op, sliver } = flawed;
+    let taken_apart = bridge::pinched(run.cx, shape)?;
+    noted(run, Change { op, step: "clean/pinched", count: taken_apart, what: "faces lying in two places taken apart" });
+    heard(run.stop)?;
+    let taken_out = bridge::drop_slivers(run.cx, shape, sliver)?;
+    noted(run, Change { op, step: "clean/slivers", count: taken_out, what: "cracks taken out" });
+    heard(run.stop)
+}
+
+/// A broken result repaired; a sound one as it is.
+fn repaired(run: Run<'_>, shape: Shape) -> Result<Shape, Refused> {
     if bridge::validity(run.cx, &shape)? == Validity::Broken {
         heard(run.stop)?;
-        shape = bridge::fix(run.cx, &shape)?;
+        return bridge::fix(run.cx, &shape);
     }
-    let kind = bridge::kind(run.cx, &shape)?;
+    Ok(shape)
+}
+
+/// The result judged by what it is after the repair: a solid the repair turned into a sheet refused, an empty one
+/// refused, a solid of no volume refused; a sheet stands.
+fn judged(run: Run<'_>, made: BodyKindOf, shape: &Shape) -> Result<(), Refused> {
+    let kind = bridge::kind(run.cx, shape)?;
     // A REPAIR DOES NOT TURN A SOLID INTO A SHEET: a broken shell of a block read from a file came out of the repair as
     // faces with no inside, and a part made solid by every node before landed as a surface
     if made == BodyKindOf::Solid && kind.body != BodyKindOf::Solid {
         return Err(Refused::of(RefusalReason::BrokenSolid, "clean/fix"));
     }
     match kind.body {
-        BodyKindOf::Empty => return Err(empty()),
-        BodyKindOf::Solid => {
-            // THE ROUGH VOLUME IS NOT TRUSTED TO SAY EMPTY: on helical faces OCCT's rough integrator is off by more than
-            // the body - a shaft of M12 x 1.75 with a fit of 0.15, 20 of thread on 30, read -192 to -661 mm^3 for every
-            // standard against an exact 2842 to 2945, and the shafts of M30 read 13 833 to 16 650 against 17 976 to
-            // 19 646. A body the rough measure calls empty is measured exactly before it is refused; the exact measure
-            // is asked of those alone, every other body passes on the rough one as before.
-            if bridge::volume(run.cx, &shape, Precision::Rough)?.mm3 <= EMPTY_VOLUME
-                && bridge::volume(run.cx, &shape, Precision::Exact)?.mm3 <= EMPTY_VOLUME
-            {
-                return Err(empty());
-            }
-        }
-        BodyKindOf::Sheet => {}
+        BodyKindOf::Empty => Err(empty()),
+        BodyKindOf::Solid if empty_solid(run, shape)? => Err(empty()),
+        BodyKindOf::Solid | BodyKindOf::Sheet => Ok(()),
     }
-    heard(run.stop)?;
-    Ok(shape)
+}
+
+/// Whether a solid holds no volume. THE ROUGH VOLUME IS NOT TRUSTED TO SAY EMPTY: on helical faces OCCT's rough
+/// integrator is off by more than the body - a shaft of M12 x 1.75 with a fit of 0.15, 20 of thread on 30, read -192 to
+/// -661 mm^3 for every standard against an exact 2842 to 2945, and the shafts of M30 read 13 833 to 16 650 against
+/// 17 976 to 19 646. A body the rough measure calls empty is measured exactly before it is refused; the exact measure
+/// is asked of those alone, every other body passes on the rough one.
+fn empty_solid(run: Run<'_>, shape: &Shape) -> Result<bool, Refused> {
+    Ok(bridge::volume(run.cx, shape, Precision::Rough)?.mm3 <= EMPTY_VOLUME
+        && bridge::volume(run.cx, shape, Precision::Exact)?.mm3 <= EMPTY_VOLUME)
 }
 
 /// What a step of the cleaning changed.

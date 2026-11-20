@@ -190,7 +190,12 @@ THE OVERLAYS LAID OUT: every item of a display list placed by the camera into ma
 - `struct Fill` - The colour and the cover of a fill.
 - `fn cover_of(cover: Cover) -> f32` - How much of what lies beneath a fill of `cover` lets through.
 - `fn fill_one(work: &Work<'_>, triangle: Triangle3, fill: Fill, marks: &mut Vec<LaidMark>)` - THE FILL OF ONE TRIANGLE OVER THE MODEL: laid when it faces the eye and stands wholly in front of it, behind what the model hides - what a fill of the faces of an item and a fill of triangles of no item both lay.
-- `fn lay(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOverlays)` - The marks of one overlay, appended.
+- `fn lay(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOverlays)` - The marks of one overlay, appended, and the overlay counted as drawn when it laid any.
+- `enum Counted` - How an overlay is counted as drawn.
+- `fn lay_marks(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOverlays) -> Counted` - The marks of one overlay, by its kind.
+- `struct Shaded` - Faces of an item shaded: the item, the faces, and the fill they take.
+- `fn fill_faces(work: &Work<'_>, shaded: Shaded<'_>, marks: &mut Vec<LaidMark>)` - The triangles of the faces of an item shown, filled.
+- `fn fill_region(work: &Work<'_>, region: crate::region::RegionOf, fill: RegionFill, marks: &mut Vec<LaidMark>)` - The triangles of a region of a sketch in front of the camera, filled on top.
 - `struct RegionLook` - How the fill of a region is drawn.
 - `fn region_look(fill: RegionFill) -> RegionLook` - THE LOOK OF A FILL OF A REGION: a profile picked in the colour of a profile at 110 of 255, the region a click would take in the colour of a contour under the pointer at 90 of 255, as the sketcher filled them.
 - `struct Pen` - How a polyline is drawn.

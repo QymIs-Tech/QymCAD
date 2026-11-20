@@ -834,12 +834,20 @@ THE SCHEDULER of the rebuild. The one job owned here is "keep the derived data f
   - `pub fn moved(&mut self, to: &DocState, moved: Moved) -> Arc<Derived>` - THE HEAD MOVED TO `to` IN WHAT ONLY PART OF THE DERIVED DATA READS, and as much is derived again as reads what moved: nothing for what no node reads (the names of bodies the session wrote in after the rebuild of `from`, [`crate::first_names`]: the derived data of `from` stands for `to` as it is, unless a run is going or the derived data is of another revision, left to the next tick); the assembly alone for a frame of a gesture, solved over the bodies last derived and installed for `to` (a frame going starts no run for its revision, the revision a gesture finished as is run once from it, [`FrameOf::Finished`]).
   - `pub fn everything(&mut self)` - The next run starts from nothing.
   - `pub fn tick<T>(&mut self, jobs: &mut JobRunner<T>, kernel: &KernelHost) -> Option<JobId> where T: From<Rebuilt> + Send + 'static` - Once per frame: asks a run for an older revision (or one started from the memo while everything was asked) to stop, or starts a run when the derived data is not of the head and none is going.
+  - `fn stop_if_stale<T: Send + 'static>(&mut self, jobs: &mut JobRunner<T>, rev: DocRev)` - Asks the run going to stop when it is for a revision older than `rev`, or started from the memo while everything was asked; asked once.
+  - `fn loads_from(&self, from: Start) -> Loads` - The bodies the next run loads first: the wanted ones from the memo, none from nothing.
+  - `fn memo_from(&self, from: Start) -> Arc<Derived>` - The memo the next run starts from: the memo, or only its table of names.
+  - `fn owed(&self, from: Start, loads: &Loads, rev: DocRev, kernel: &KernelHost) -> Owed` - What the head `rev` is owed when the next run starts `from` with `loads` to load.
   - `pub fn land(&mut self, id: JobId, landing: RebuildLanding) -> Option<Arc<Derived>>` - Takes the landing of job `id`.
   - `pub fn stop<T>(&mut self, jobs: &mut JobRunner<T>) -> StopOutcome where T: Send + 'static` - Asks the running rebuild to stop.
   - `fn forget_held(&mut self)` - Forgets the wants that are met and the blobs that are loaded or whose bodies are gone.
 - `fn loaded(memo: &Derived, session: &mut dyn KernelSession, loads: &Loads) -> Derived` - The memo of a run with the blobs of the bodies wanted loaded into the session, each on its own so one damaged blob does not keep the others out; a body whose blob does not load, or that has none, has its node built again.
 - `struct RebuildLook` - How a rebuild shows while it runs, and what it says.
 - `fn rebuild_look(plan: &crate::RebuildPlan, view: qymcad_doc::DocView<'_>) -> RebuildLook` - HOW A REBUILD OF `plan` SHOWS, as the released program chose it: loud - the panels dimmed and a card over the view - when a thread is among its nodes or it builds half the timeline or more; quiet - a veil and a spinner over the view - otherwise.
+- `enum Owed` - What the head is owed by a tick with no run going.
+- `struct RunGiven` - What one run of the rebuild is given, owned by its job: the head, the memo it starts from, the bodies it loads first, the kernel and the reads it shares.
+- `impl RunGiven`
+  - `fn run(&self, watch: &JobWatch<'_>) -> Derived` - The derived data of the head, the bodies wanted loaded first.
 
 ## `qymcad_rebuild::refusal`
 
@@ -889,7 +897,7 @@ THE TOPOLOGY RESOLVER: a stored reference ([`TopoRef`]) evaluated afresh against
 - `impl Bend`
   - `const NONE: Bend` - A place with no drawing behind it: exact.
 - `fn line_middle(points: &[Point3]) -> Option<Standing>` - WHERE AN EDGE STANDS FOR A REFERENCE, as the released program kept it beside a pick: the middle by length of the line the edge is drawn as, each point in single precision as that program's kernel handed its lines out, and the direction of the segment holding that middle; with it the bend of the line there ([`Bend`]).
-- `fn bend_at(line: &[Point3], k: usize, way: Option<Unit3>) -> Bend` - The bend of `line` at its chord `k`, whose direction is `way`: the largest turn to the chord before and after it, and the sag of a chord of that turn, a circle through the three points (`c / 2 * tan(angle / 4)` for a chord `c` turning `angle` to the next).
+- `fn bend_at(line: &[Point3], k: usize, way: Option<Unit3>) -> Bend` - The bend of `line` at its chord `k`, whose direction is `way`: the largest turn to the chord before and after it or from the one before to the one after, and the sag of a chord of that turn, a circle through the three points (`c / 2 * tan(angle / 4)` for a chord `c` turning `angle` to the next).
 - `fn single(value: f64) -> f64` - A coordinate as the released kernel handed it out, in single precision.
 - `fn pool_of_name(name: NameId, names: &NameTable) -> Pool` - The pool of a picked name: its kind by the table; a name the table does not hold is taken as a face.
 - `pub(crate) fn resolve(reference: &TopoRef, live: &Live<'_>, what: Phrase) -> Result<Resolved, RefFault>` - RESOLVES `reference` on `live`, judging the count it expects.

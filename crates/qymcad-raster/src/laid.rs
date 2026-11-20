@@ -264,9 +264,25 @@ fn fill_one(work: &Work<'_>, triangle: Triangle3, fill: Fill, marks: &mut Vec<La
     marks.push(LaidMark::Fill(MarkFill { corners, colour: fill.colour, cover: fill.cover, depth: fill.depth }));
 }
 
-/// The marks of one overlay, appended.
+/// The marks of one overlay, appended, and the overlay counted as drawn when it laid any.
 fn lay(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOverlays) {
     let before = laid.marks.len();
+    if lay_marks(work, overlay, depth, laid) == Counted::ByItsMarks && laid.marks.len() > before {
+        laid.drawn = laid.drawn.saturating_add(1);
+    }
+}
+
+/// How an overlay is counted as drawn.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Counted {
+    /// By the marks it laid.
+    ByItsMarks,
+    /// A layout, whose marks are each an overlay counted by itself.
+    ByEachMark,
+}
+
+/// The marks of one overlay, by its kind.
+fn lay_marks(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOverlays) -> Counted {
     let palette = work.ask.palette;
     match overlay {
         Overlay::Lines { space, points, role, stroke } => {
@@ -281,38 +297,15 @@ fn lay(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOverlays) 
         }
         Overlay::Faces { item, faces, role, cover } => {
             let fill = Fill { colour: role_colour(*role, palette), cover: cover_of(*cover), depth: OverDepth::Hidden };
-            if let Some(shown) = work.ask.scene.item(*item) {
-                for t in shown.triangles().iter().filter(|t| t.face.is_some_and(|f| faces.contains(&f))) {
-                    fill_one(work, t.corners, fill, &mut laid.marks);
-                }
-            }
+            fill_faces(work, Shaded { item: *item, faces, fill }, &mut laid.marks);
         }
         Overlay::Triangles { space, triangles, role, cover, depth } => {
             let look = TrianglesLook { space: *space, role: *role, cover: *cover, depth: *depth };
             fill_triangles(work, triangles, look, &mut laid.marks);
         }
         Overlay::Region { sketch, contour, fill } => {
-            let look = region_look(*fill);
-            let colour = role_colour(look.role, palette);
-            let camera = work.ask.camera;
             let region = crate::region::RegionOf { sketch: *sketch, contour: *contour };
-            let sag = qymcad_math::tol::sag_on_screen(camera.scale.px_per_mm);
-            for triangle in region_triangles(work.ask.scene, region, sag) {
-                if !triangle.corners.iter().all(|c| work.projector.in_front(*c)) {
-                    continue;
-                }
-                let corner = |p: Point3| {
-                    let projected = camera.project(p);
-                    MarkPoint { at: projected.screen, depth: camera.depth_ndc(projected.depth) }
-                };
-                let corners = triangle.corners.map(corner);
-                laid.marks.push(LaidMark::Fill(MarkFill {
-                    corners,
-                    colour,
-                    cover: look.cover,
-                    depth: OverDepth::OnTop,
-                }));
-            }
+            fill_region(work, region, *fill, &mut laid.marks);
         }
         Overlay::Glyph { at, glyph, role } => {
             if let Some(centre) = anchored(work, *at) {
@@ -336,11 +329,46 @@ fn lay(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOverlays) 
                     lay(work, &mark, depth + 1, laid);
                 }
             }
-            return;
+            return Counted::ByEachMark;
         }
     }
-    if laid.marks.len() > before {
-        laid.drawn = laid.drawn.saturating_add(1);
+    Counted::ByItsMarks
+}
+
+/// Faces of an item shaded: the item, the faces, and the fill they take.
+#[derive(Clone, Copy)]
+struct Shaded<'a> {
+    item: qymcad_doc::ItemRef,
+    faces: &'a [qymcad_doc::NameId],
+    fill: Fill,
+}
+
+/// The triangles of the faces of an item shown, filled.
+fn fill_faces(work: &Work<'_>, shaded: Shaded<'_>, marks: &mut Vec<LaidMark>) {
+    let Shaded { item, faces, fill } = shaded;
+    if let Some(shown) = work.ask.scene.item(item) {
+        for t in shown.triangles().iter().filter(|t| t.face.is_some_and(|f| faces.contains(&f))) {
+            fill_one(work, t.corners, fill, marks);
+        }
+    }
+}
+
+/// The triangles of a region of a sketch in front of the camera, filled on top.
+fn fill_region(work: &Work<'_>, region: crate::region::RegionOf, fill: RegionFill, marks: &mut Vec<LaidMark>) {
+    let look = region_look(fill);
+    let colour = role_colour(look.role, work.ask.palette);
+    let camera = work.ask.camera;
+    let sag = qymcad_math::tol::sag_on_screen(camera.scale.px_per_mm);
+    for triangle in region_triangles(work.ask.scene, region, sag) {
+        if !triangle.corners.iter().all(|c| work.projector.in_front(*c)) {
+            continue;
+        }
+        let corner = |p: Point3| {
+            let projected = camera.project(p);
+            MarkPoint { at: projected.screen, depth: camera.depth_ndc(projected.depth) }
+        };
+        let corners = triangle.corners.map(corner);
+        marks.push(LaidMark::Fill(MarkFill { corners, colour, cover: look.cover, depth: OverDepth::OnTop }));
     }
 }
 

@@ -347,6 +347,12 @@ THE CLEANING AND THE CHECK of a result before it lands or answers a trial: pinch
 
 - `const EMPTY_VOLUME: f64` - The rough volume a solid must exceed to be a body, mm^3: pushing an inner wall gave a formally sound result of zero volume, the part disappeared and the timeline said nothing; a negative volume is a shell turned inside out.
 - `pub(super) fn clean(run: Run<'_>, op: OpKind, shape: Shape, sliver: Length) -> Result<Shape, Refused>` - `shape`, the result of `op`, cleaned and checked; what the cleaning changed is noted in the sink.
+- `fn empty() -> Refused` - The refusal of a result that is empty.
+- `struct Flawed` - The operation a result came of, and the width of the cracks taken out of it.
+- `fn flaws_taken_out(run: Run<'_>, flawed: Flawed, shape: &mut Shape) -> Result<(), Refused>` - The flaws taken out of a result: a face lying in two places under one label (a blend eating a face down to zero width) is not a face; a crack narrower than the sliver width left standing breaks the next blend beside it.
+- `fn repaired(run: Run<'_>, shape: Shape) -> Result<Shape, Refused>` - A broken result repaired; a sound one as it is.
+- `fn judged(run: Run<'_>, made: BodyKindOf, shape: &Shape) -> Result<(), Refused>` - The result judged by what it is after the repair: a solid the repair turned into a sheet refused, an empty one refused, a solid of no volume refused; a sheet stands.
+- `fn empty_solid(run: Run<'_>, shape: &Shape) -> Result<bool, Refused>` - Whether a solid holds no volume.
 - `struct Change` - What a step of the cleaning changed.
 - `fn noted(run: Run<'_>, change: Change)` - `change` noted in the sink; a step that changed nothing is not noted.
 
@@ -968,6 +974,11 @@ The operations that copy, place, split, combine or bring in whole bodies: split 
 - `pub(super) fn split_body(ocx: &mut OpCx<'_>, ask: &SplitAsk) -> Result<Made, Refused>` - The body split by a plane into one body of solids ordered along the plane's normal; the door judges the count.
 - `pub(super) fn pattern(ocx: &mut OpCx<'_>, ask: &PatternAsk) -> Result<Made, Refused>` - Copies of the body placed and united by one fuse.
 - `pub(super) fn feature_pattern(ocx: &mut OpCx<'_>, ask: &FeaturePatternAsk) -> Result<Made, Refused>` - What features did repeated at every placement of a pattern: per feature the material it added (the body after it less the body before) and the material it took away (before less after), and every copy laid in turn as the features would lay it there - for each copy, for each feature in order, its addition united with the body, then its removal cut - so a copy's boss laid where an earlier copy's hole was fills it, as the feature built there would.
+- `fn feature_changes(ocx: &OpCx<'_>, feature: &FeatureCopy) -> Result<Vec<Met>, Refused>` - What a feature changed of its body, to lay on each copy: a feature with no body before it is laid whole; one that changed a part of its body, what it added and what it took away.
+- `fn difference(ocx: &OpCx<'_>, pair: Combined<'_>) -> Result<Option<Shape>, Refused>` - The difference of a boolean; a difference that left nothing is no difference: refused as empty, it is `None`.
+- `struct Sides` - The bodies before and after a feature and what it added and took away.
+- `fn change_lost(ocx: &OpCx<'_>, sides: Sides<'_>) -> Result<bool, Refused>` - Whether the change of a feature is lost: no difference found of a feature that changed the volume, or both differences the whole body at once (a boss many times its block adds nearly the whole body after it and takes nothing away).
+- `fn laid_copies(ocx: &OpCx<'_>, copies: &[qymcad_math::Placement], changes: &[Met]) -> Result<Shape, Refused>` - The changes laid on the source copy by copy, each copy named as its instance; features that changed nothing leave the body as it stands.
 - `fn whole_of(ocx: &OpCx<'_>, part: Option<&Shape>, body: &Shape) -> Result<bool, Refused>` - Whether `part` is the whole of `body` but a rough share of it: a difference that big means the kernel saw the body before and after a feature as apart.
 - `struct Met` - A difference of a feature and how its copies meet the body.
 - `pub(super) fn mirror(ocx: &mut OpCx<'_>, ask: &MirrorAsk) -> Result<Made, Refused>` - The body mirrored; the image named as the recipe says, else as its source where it replaces it and as the second instance where it stands beside it.
