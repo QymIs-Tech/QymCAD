@@ -130,7 +130,7 @@ The outlines of the pieces of the drawing given to the regions they stand in as 
 The faces of the planar graph walked, the spikes taken out of them, the runs along one curve joined back, and the
 
 - `const BEND_STEP: f64` - The share of a piece's parameter range the curvature of an ellipse or a spline is read over at its start: fine enough to see the bend at the node, coarse enough to stay clear of rounding (a piece of 1 m is read over 1 mm).
-- `const SLACK_MOST: f64` - The most the slack of a half-edge may be, radians (about 3 deg): the slack makes two tangents within it a tie the bend decides, which only curves leaving a node along one way need.
+- `const SLACK_MOST: f64` - The most the slack of a half-edge may be, radians (about 3 deg): the slack makes two tangents within it a tie the bend decides, which only curves of different bends leaving a node along one way need (two of one bend along one way would be one line or one circle, laid once, so their order is the angle's).
 - `enum Way` - Which way a half-edge runs along its piece.
 - `struct Half` - One way along a piece: the half-edges of piece `p` are `2p` (along) and `2p + 1` (against), so the twin of a half-edge `h` is `h ^ 1`.
 - `pub(super) struct Face` - A face walked and kept.

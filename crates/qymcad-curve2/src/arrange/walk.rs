@@ -18,10 +18,10 @@ use holes::{FacesFound, holes_of};
 const BEND_STEP: f64 = 1e-3;
 
 /// The most the slack of a half-edge may be, radians (about 3 deg): the slack makes two tangents within it a tie the
-/// bend decides, which only curves leaving a node along one way need. Unbounded on a piece about as short as the weld,
-/// it was 0.6 rad: at the tip of a triangle 0.044 mm across poking out of a square, straight sides 70 deg apart were
-/// one tie, the order round the node differed walk to walk, and the walks ran into each other - the outline and two of
-/// the three faces were lost. The cost: an arc leaving along a line, both under 0.02 mm and their node moved by the
+/// bend decides, which only curves of different bends leaving a node along one way need (two of one bend along one way
+/// would be one line or one circle, laid once, so their order is the angle's). Unbounded on a piece about as short as
+/// the weld it reaches 0.6 rad, and at the tip of a triangle 0.044 mm across poking out of a square straight sides 70
+/// deg apart stand in one tie. The cost: an arc leaving along a line, both under 0.02 mm and their node moved by the
 /// weld more than 3 deg off, is ordered by angle rather than by bend.
 const SLACK_MOST: f64 = 0.05;
 
@@ -374,6 +374,8 @@ fn bend(shape: &Curve) -> f64 {
 struct Group {
     angle: f64,
     slack: f64,
+    /// The bend of the half-edge the group was begun by: a tie needs another bend.
+    bend: f64,
 }
 
 /// A candidate for the next half-edge: its clockwise turn from the way back (the tie with the way back put first or
@@ -408,7 +410,7 @@ fn next_half(halves: &[Half], leaving_node: &[Vec<usize>], current: usize, group
     let back = here.enter + PI;
     let turn_of = |h: &Half| (back - h.leave).rem_euclid(TAU);
     groups.clear();
-    groups.push(Group { angle: turn_of(back_half), slack: back_half.slack });
+    groups.push(Group { angle: turn_of(back_half), slack: back_half.slack, bend: back_half.bend });
     let mut best: Option<Choice> = None;
     for &index in leaving_node.get(here.to)? {
         if index == twin {
@@ -416,9 +418,13 @@ fn next_half(halves: &[Half], leaving_node: &[Vec<usize>], current: usize, group
         }
         let Some(candidate) = halves.get(index) else { continue };
         let raw = turn_of(candidate);
+        // two halves of one bend leaving along one way would be one line or one circle, laid once: no tie, the angle
+        // decides - two sides 0.015 mm long and 3.8 deg apart, each with a slack of 0.05 rad, stand in no tie; the
+        // bends are compared with the sign of a nought dropped (+ 0.0), as -0.0 and 0.0 are one bend
         let found = groups.iter().position(|g| {
             let apart = (raw - g.angle).rem_euclid(TAU);
             apart.min(TAU - apart) <= candidate.slack + g.slack
+                && (candidate.bend + 0.0).total_cmp(&(g.bend + 0.0)).is_ne()
         });
         let base = groups.first().map_or(0.0, |g| g.angle);
         let turn = match found {
@@ -431,7 +437,7 @@ fn next_half(halves: &[Half], leaving_node: &[Vec<usize>], current: usize, group
             }
             Some(k) => groups.get(k).map_or(raw, |g| g.angle - base).rem_euclid(TAU),
             None => {
-                groups.push(Group { angle: raw, slack: candidate.slack });
+                groups.push(Group { angle: raw, slack: candidate.slack, bend: candidate.bend });
                 (raw - base).rem_euclid(TAU)
             }
         };
