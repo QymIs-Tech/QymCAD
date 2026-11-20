@@ -338,6 +338,7 @@ THE READING OF CURVES OF ANY KIND for the constraints on them: a point on a curv
 - `const SHORTEST: f64` - The shortest length a curve is read along.
 - `const GOLDEN: f64` - The golden section: 40 sections shrink a bracket by 0.618^40, below 1e-8 of the spacing of the looks.
 - `const GOLDEN_STEPS: u32` - How many golden sections narrow a turning place.
+- `const ROOT_STEPS: u32` - How many halvings find where the sine between the two ways turns nought: 60 halve a bracket of two looks below 1e-18 of it, past the resolution of a share.
 - `const CORNER: f64` - A turning of the distance where the place nearest on the other curve leaps from one branch to another is a corner of the distance, not a place the two run the same way: past this sine between the way of one and the normal of the other the place is passed over.
 - `pub(super) enum Reading` - How a curve is read.
 - `enum Reach` - How far a line reaches.
@@ -381,6 +382,9 @@ THE READING OF CURVES OF ANY KIND for the constraints on them: a point on a curv
 - `fn across(pair: &GonePair, t: f64) -> Across`
 - `fn looks(along: &Gone) -> Vec<f64>` - The shares to look at along the curve read along.
 - `fn turning_place(pair: &GonePair, near: Option<Places>) -> Option<Places>` - The places where the signed distance from the curve read along to the curve read to stops growing or shrinking along it: those nearest `near` where it is given, else those standing nearest nought; `None` where there are none.
+- `fn turning_share(pair: &GonePair, bracket: Bracket, sign: f64) -> f64` - The share of the turning place within `bracket`: the least of `sign x off` by golden sections, or, where the sine there stands over [`CORNER`], the root of the sine.
+- `fn sine_at(pair: &GonePair, t: f64) -> f64` - The sine between the way of the curve read along at `t` and the normal of the other at the place nearest it: nought where the two run the same way.
+- `fn sine_root(pair: &GonePair, bracket: Bracket) -> Option<f64>` - Where in `bracket` the sine of [`sine_at`] turns nought, by halving; `None` where it keeps its sign at both ends.
 - `struct Bracket` - A run of shares a turning place lies in.
 - `fn golden(pair: &GonePair, bracket: Bracket, sign: f64) -> f64` - The least of `sign x off` within the bracket by golden sections: the distance is flat there, so the sections leave it exact.
 - `struct Shares` - A share found and the share it is compared with.

@@ -12,7 +12,7 @@ const NEAR_LOOKS: u32 = 8;
 /// How many even places of a curve, at the least, the search for the nearest place starts from.
 const NEAR_LOOKS_LEAST: u32 = 64;
 
-/// How many places the nearest hollow of the even places is looked at finely in, over two of them either side.
+/// How many fine steps each stretch between two even places is looked at in.
 const FINE_LOOKS: u32 = 32;
 
 /// How many Newton steps polish a nearest place, and how many times a step that would stand farther is halved.
@@ -86,52 +86,78 @@ impl Curve {
         At { t, point: self.at(t) }
     }
 
-    /// The nearest of even places along the curve, polished. Every hollow of the distance among the even places that
-    /// may hold the nearest place is looked at finely and polished from its nearest fine place, and the nearest answer
-    /// taken. A hollow may hold it when its even place stands no farther than the nearest even place by the longest
-    /// step between two even places: the curve between two even places lies within that step of both. At a bend as
-    /// tight as the spacing the distance dips twice between two even places (a point 3 off a spline, polished from the
-    /// even places alone, came to a dip 3.31 off and not to the one 3.007 off), at a notch the nearest even place lies
-    /// in the hollow next to the one the curve is nearest in, and where a spline of 40 nodes passes a point of its
-    /// own twice the third hollow by the distance of its even place held the point (it was answered 1.36 off from the
-    /// first two).
+    /// The nearest of even places along the curve, polished. Every stretch between two even places that may hold the
+    /// nearest place is looked at finely and polished from its fine dips and from its two places, and the nearest
+    /// answer taken. A stretch is taken to hold it when the curve there, read as lying within the longest chord
+    /// between two even places of both its places, can come nearer than the nearest even place (a loop longer than
+    /// that chord between two places is not bounded so). At a bend as tight as the spacing the distance
+    /// dips twice between two even places (a point 3 off a spline, polished from the even places alone, came to a dip
+    /// 3.31 off and not to the one 3.007 off), at a notch the nearest even place lies beside the stretch the curve is
+    /// nearest in, and where a spline of 40 nodes passes a point of its own twice the third stretch by the distance of
+    /// its places held the point (a search from the two nearest stretches answers 1.36 off).
     fn nearest_sampled(&self, p: Point2) -> f64 {
         let range = self.range();
         let places = self.near_places();
         let points: Vec<Point2> = places.iter().map(|t| self.at(*t)).collect();
         let off: Vec<f64> = points.iter().map(|q| q.distance(p)).collect();
         let step = points.windows(2).map(|w| w[0].distance(w[1])).fold(0.0, f64::max);
-        let closed = self.is_closed();
         let last = off.len() - 1;
-        let hollow = |look: usize| {
-            let before = if look > 0 { Some(off[look - 1]) } else { closed.then(|| off[last - 1]) };
-            let after = if look < last { Some(off[look + 1]) } else { closed.then(|| off[1]) };
-            before.is_none_or(|near| off[look] <= near) && after.is_none_or(|near| off[look] <= near)
-        };
-        let hollows: Vec<usize> = (0..=last).filter(|look| hollow(*look)).collect();
-        let nearest = hollows.iter().map(|look| off[*look]).fold(f64::INFINITY, f64::min);
+        let nearest = off.iter().copied().fold(f64::INFINITY, f64::min);
+        // the stretch between even places i and i + 1 may hold the nearest place when the curve there, within `step`
+        // of both its places, can come nearer than the nearest even place: a point between two places on a run where
+        // the distance only rises (a curve looping round the point) shows no dip at either, and a search from the
+        // dips alone answers 0.289 off, from the dip of another stretch
+        let gaps: Vec<usize> = (0..last).filter(|i| 0.5 * (off[*i] + off[*i + 1] - step) <= nearest).collect();
         let distance_at = |t: f64| self.at(t).distance(p);
-        let finely = |look: usize| -> f64 {
-            let from = places[look.saturating_sub(2)];
-            let to = places[(look + 2).min(last)];
+        // Where a spline turns back at a near cusp (its speed 8 against 690 either side) it runs back within 0.022 mm
+        // of its own leg: the distance dips twice among the fine places, the fine place on the far leg (0.024 off)
+        // stood nearer than the one on the point's leg (0.056 off), and a point of the curve polished from the nearer
+        // alone answers 0.0217 off. So every fine dip within the longest fine step of the nearest is a seed. Each gap
+        // is looked at finely on its own stretch and seeded from its two places: over the solver's matrix of kinds a
+        // look polishes 5.9 seeds.
+        let finely = |gap: usize| -> Vec<f64> {
+            let from = places[gap];
+            let to = places[gap + 1];
             let fine = (to - from) / f64::from(FINE_LOOKS);
-            (0..=FINE_LOOKS)
-                .map(|k| self.held(from + fine * f64::from(k)))
-                .min_by(|one, other| distance_at(*one).total_cmp(&distance_at(*other)))
-                .unwrap_or(places[look])
+            let seeds: Vec<f64> = (0..=FINE_LOOKS).map(|k| self.held(from + fine * f64::from(k))).collect();
+            let at: Vec<Point2> = seeds.iter().map(|t| self.at(*t)).collect();
+            let fine_off: Vec<f64> = at.iter().map(|q| q.distance(p)).collect();
+            let fine_step = at.windows(2).map(|w| w[0].distance(w[1])).fold(0.0, f64::max);
+            let fine_dips = dips(&fine_off);
+            let nearest_fine = fine_dips.iter().map(|k| fine_off[*k]).fold(f64::INFINITY, f64::min);
+            fine_dips.into_iter().filter(|k| fine_off[*k] <= nearest_fine + fine_step).map(|k| seeds[k]).collect()
         };
+        // neighbouring gaps share a place: each seed is polished once
+        let mut seeds: Vec<f64> = gaps
+            .iter()
+            .flat_map(|gap| {
+                let mut seeds = finely(*gap);
+                seeds.extend([places[*gap], places[*gap + 1]]);
+                seeds
+            })
+            .collect();
+        seeds.sort_by(f64::total_cmp);
+        seeds.dedup();
+        let answers: Vec<f64> = seeds.iter().map(|seed| self.polish(p, *seed)).collect();
+        let nearest_answer = answers.iter().map(|t| distance_at(*t)).fold(f64::INFINITY, f64::min);
+        // the polished answers as near as the nearest, within one point, are one answer by their distance: told
+        // apart by the way to the point standing square to the curve, a difference of distance under the rounding
+        // of f64 (two answers of an ellipse 1e-16 apart leaned 1.9e-9 and 1e-11 along the curve)
+        let polished = answers
+            .iter()
+            .copied()
+            .filter(|t| distance_at(*t) <= nearest_answer + tol::SAME_POINT.mm)
+            .min_by(|one, other| self.lean(p, *one).total_cmp(&self.lean(p, *other)))
+            .unwrap_or(range.from);
+        let seed = seeds
+            .iter()
+            .copied()
+            .min_by(|one, other| distance_at(*one).total_cmp(&distance_at(*other)))
+            .unwrap_or(range.from);
         // The seeds stand among the answers beside their polish: at a node where a spline turns back sharply the
         // distance has a corner, and the Newton steps from a fine place beside the node settled 7e-4 mm off on the
-        // far leg while the node itself, an even place, lay on the point.
-        hollows
-            .iter()
-            .filter(|look| off[**look] <= nearest + step)
-            .flat_map(|look| {
-                let seed = finely(*look);
-                [self.polish(p, seed), seed, self.polish(p, places[*look]), places[*look]]
-            })
-            .min_by(|one, other| distance_at(*one).total_cmp(&distance_at(*other)))
-            .unwrap_or(range.from)
+        // far leg while the node itself, an even place, lay on the point. A seed wins only by more than one point.
+        if distance_at(seed) < distance_at(polished) - tol::SAME_POINT.mm { seed } else { polished }
     }
 
     /// The even places the search for the nearest place starts from: for a spline [`NEAR_LOOKS`] in every span between
@@ -156,6 +182,14 @@ impl Curve {
         };
         places.push(range.to);
         places
+    }
+
+    /// How far the way from the curve at `t` to `p` leans along the curve: 0 where it stands square to it.
+    fn lean(&self, p: Point2, t: f64) -> f64 {
+        let gap = self.at(t) - p;
+        let way = self.velocity(t);
+        let lengths = gap.length() * way.length();
+        if lengths > 0.0 { (gap.dot(way) / lengths).abs() } else { 0.0 }
     }
 
     /// The parameter near `start` where the curve is nearest to `p`, by Newton steps on the derivative of the squared
@@ -323,4 +357,15 @@ impl Curve {
         let curvature = v.cross(a).abs() / (speed * speed * speed);
         (curvature.is_finite() && curvature * tol::MAX_COORD.mm > 1.0).then(|| 1.0 / curvature)
     }
+}
+
+/// The places of `off` where the distance dips: no farther than either neighbour.
+fn dips(off: &[f64]) -> Vec<usize> {
+    let Some(last) = off.len().checked_sub(1) else { return Vec::new() };
+    let hollow = |look: usize| {
+        let before = look.checked_sub(1).map(|k| off[k]);
+        let after = (look < last).then(|| off[look + 1]);
+        before.is_none_or(|near| off[look] <= near) && after.is_none_or(|near| off[look] <= near)
+    };
+    (0..=last).filter(|look| hollow(*look)).collect()
 }

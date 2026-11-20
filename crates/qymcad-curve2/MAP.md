@@ -595,7 +595,7 @@ The place of a curve nearest a point, and the marked places a person snaps to: q
 
 - `const NEAR_LOOKS: u32` - How many even places of each span of a spline the search for the nearest place starts from.
 - `const NEAR_LOOKS_LEAST: u32` - How many even places of a curve, at the least, the search for the nearest place starts from.
-- `const FINE_LOOKS: u32` - How many places the nearest hollow of the even places is looked at finely in, over two of them either side.
+- `const FINE_LOOKS: u32` - How many fine steps each stretch between two even places is looked at in.
 - `const POLISH_STEPS: u32` - How many Newton steps polish a nearest place, and how many times a step that would stand farther is halved.
 - `const POLISH_LEAST: f64` - The step of the parameter below which polishing stops.
 - `enum Way` - How the steps toward a foot on a curve are taken.
@@ -608,6 +608,7 @@ The place of a curve nearest a point, and the marked places a person snaps to: q
   - `pub fn nearest(&self, p: Point2) -> At` - The place of the curve nearest to `p`: exact for a line and a circle or arc; for an ellipse or a spline found among even places and polished by Newton steps on the derivative of the distance.
   - `fn nearest_sampled(&self, p: Point2) -> f64` - The nearest of even places along the curve, polished.
   - `fn near_places(&self) -> Vec<f64>` - The even places the search for the nearest place starts from: for a spline [`NEAR_LOOKS`] in every span between its knots, however short its run of the parameter, and at least [`NEAR_LOOKS_LEAST`] over the whole; for an ellipse [`NEAR_LOOKS_LEAST`] evenly.
+  - `fn lean(&self, p: Point2, t: f64) -> f64` - How far the way from the curve at `t` to `p` leans along the curve: 0 where it stands square to it.
   - `pub(crate) fn polish(&self, p: Point2, start: f64) -> f64` - The parameter near `start` where the curve is nearest to `p`, by Newton steps on the derivative of the squared distance, held on the curve (round past the seam of a closed one: a point 0.001 of the way before the start of a closed spline, held at the end, was answered 0.025 mm off).
   - `pub(crate) fn foot(&self, p: Point2, start: f64) -> f64` - The parameter near `start` where the distance to `p` stops changing along the curve: its nearest place there, or, where `p` stands past the centre of the bend there (the offset of a bend tighter than its distance), the place `start` itself, whose normal `p` stands on.
   - `fn stepped(&self, p: Point2, seek: Seek) -> f64` - The steps of [`Curve::polish`] and [`Curve::foot`].
@@ -616,6 +617,7 @@ The place of a curve nearest a point, and the marked places a person snaps to: q
   - `pub fn lies_along(&self, other: &Curve) -> bool` - Whether the curve lies along `other` over more than a point, whatever kinds the two are: a stretch of it (between its laid places and the places nearest the ends of the other) stands on the other at both its ends and its middle, within [`tol::SAME_POINT`].
   - `pub fn touching_share(&self, line: Segment2) -> Option<f64>` - How far the curve stands from touching the straight through `line`, as a share of the radius of its bend, where it runs along that straight within the line (a tenth of the line past either end allowed); `None` where it runs along it nowhere there, or for a line.
   - `fn bend_radius(&self, t: f64) -> Option<f64>` - The radius of the bend of the curve at `t`, from its first two derivatives; `None` on a straight, or where the radius is past [`tol::MAX_COORD`] (no bend a drawing can hold).
+- `fn dips(off: &[f64]) -> Vec<usize>` - The places of `off` where the distance dips: no farther than either neighbour.
 
 ## `qymcad_curve2::offset::chain`
 

@@ -46,6 +46,10 @@ const GOLDEN: f64 = 0.618_033_988_749_895;
 /// How many golden sections narrow a turning place.
 const GOLDEN_STEPS: u32 = 40;
 
+/// How many halvings find where the sine between the two ways turns nought: 60 halve a bracket of two looks below
+/// 1e-18 of it, past the resolution of a share.
+const ROOT_STEPS: u32 = 60;
+
 /// A turning of the distance where the place nearest on the other curve leaps from one branch to another is a corner
 /// of the distance, not a place the two run the same way: past this sine between the way of one and the normal of
 /// the other the place is passed over. Measured: the ways at such a corner stood 0.33 deg apart, and the gap read
@@ -464,7 +468,7 @@ fn turning_place(pair: &GonePair, near: Option<Places>) -> Option<Places> {
         if closed && high < low {
             high += 1.0;
         }
-        let t_along = golden(pair, Bracket { low, high }, sign);
+        let t_along = turning_share(pair, Bracket { low, high }, sign);
         let t_along = if closed { t_along.rem_euclid(1.0) } else { t_along };
         let found = across(pair, t_along);
         if pair.along.tangent(t_along).plain_dot(pair.to.normal(found.on_to)).abs() > CORNER {
@@ -478,6 +482,46 @@ fn turning_place(pair: &GonePair, near: Option<Places>) -> Option<Places> {
         best.offer(score, Places { on_to, on_along: t_along });
     }
     best.found()
+}
+
+/// The share of the turning place within `bracket`: the least of `sign x off` by golden sections, or, where the sine
+/// there stands over [`CORNER`], the root of the sine. The least of the gap is known only to the flat of the gap: 1e5
+/// off the origin the gap of a circle touching a spline is flat to its last bit over 8e-6 mm, and the sine at the
+/// least found stood 1.2e-6 to 3.6e-6; the sine, the slope of the gap, crosses nought there and is found by halving.
+fn turning_share(pair: &GonePair, bracket: Bracket, sign: f64) -> f64 {
+    let least = golden(pair, bracket, sign);
+    if sine_at(pair, least).abs() > CORNER { sine_root(pair, bracket).unwrap_or(least) } else { least }
+}
+
+/// The sine between the way of the curve read along at `t` and the normal of the other at the place nearest it: nought
+/// where the two run the same way.
+fn sine_at(pair: &GonePair, t: f64) -> f64 {
+    pair.along.tangent(t).plain_dot(pair.to.normal(across(pair, t).on_to))
+}
+
+/// Where in `bracket` the sine of [`sine_at`] turns nought, by halving; `None` where it keeps its sign at both ends.
+/// A leap of the nearest place from one branch to another turns the sign too, but the sine stays far from nought
+/// there (5.8e-3 at the corner measured for [`CORNER`]), so the corner is still passed over. A bracket holding both a
+/// corner and a true root turns the sign twice: no root is found, and the golden least stands as found. The halving
+/// stops where the middle is one of the ends: the bracket holds no share between them.
+fn sine_root(pair: &GonePair, bracket: Bracket) -> Option<f64> {
+    let mut run = bracket;
+    let low_below = sine_at(pair, run.low) < 0.0;
+    if low_below == (sine_at(pair, run.high) < 0.0) {
+        return None;
+    }
+    for _ in 0..ROOT_STEPS {
+        let middle = f64::midpoint(run.low, run.high);
+        if middle <= run.low || middle >= run.high {
+            break;
+        }
+        if (sine_at(pair, middle) < 0.0) == low_below {
+            run.low = middle;
+        } else {
+            run.high = middle;
+        }
+    }
+    Some(f64::midpoint(run.low, run.high))
 }
 
 /// A run of shares a turning place lies in.
