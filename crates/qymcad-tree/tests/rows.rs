@@ -2,15 +2,20 @@
 //! words of an operation with its numbers, a datum named as the released program named it, a node switched off or
 //! past the rollback bar, the rebuild's red mark, and the bodies a part shows.
 
+#[path = "common/plain.rs"]
+mod plain;
+
+use plain::{Plain, run};
+
 use std::collections::BTreeMap;
 
 use qymcad_doc::{
     AnyId, AutoName, BasePlane, BodyBooleanFeature, BodyOp, BodyRef, BodySlot, Cardinality, Combine, ComponentKind,
-    ComponentRec, DocView, Document, Edit, FeatureKind, FeaturePlane, FrameShift, Grounding, History, Id, IdAlloc,
-    ItemRef, Name, NameKind, Node, NodePlace, NodeState, OffsetBase, OpName, PieceFeature, PlaneDef, PlaneOffset,
-    PlaneRec, PlaneTilt, PrimitiveFeature, PrimitiveShape, Refusal, RollbackBar, Settle, ShellFeature, ShellSide,
-    SketchFrame, SketchPlane, SketchPointRec, SketchRec, SpecSource, SplitBodyFeature, Store, StoreEdit, Target,
-    ThickenFeature, ThickenJoin, TopoQuery, TopoRef, UndoCap, Value, ValueKey, Visibility,
+    ComponentRec, Document, Edit, FeatureKind, FeaturePlane, FrameShift, Grounding, History, Id, IdAlloc, ItemRef,
+    Name, NameKind, Node, NodePlace, NodeState, OffsetBase, PieceFeature, PlaneDef, PlaneOffset, PlaneRec, PlaneTilt,
+    PrimitiveFeature, PrimitiveShape, Refusal, RollbackBar, ShellFeature, ShellSide, SketchFrame, SketchPlane,
+    SketchPointRec, SketchRec, SplitBodyFeature, Store, StoreEdit, Target, ThickenFeature, ThickenJoin, TopoQuery,
+    TopoRef, UndoCap, Value, Visibility,
 };
 use qymcad_math::{Placement, Point2};
 use qymcad_phrase::{Arg, DisplayName, MessageKey, Phrase, key};
@@ -19,27 +24,7 @@ use qymcad_tree::{
     Building, Facts, Glyph, Group, MadeBody, Mark, PartBody, RowLook, Shows, TreeInput, TreeRow, built_above_bar, look,
     rows,
 };
-use qymcad_value::{NumberKind, NumberStyle, Quantity, Range, ValueSpec, ZeroRule, format_value};
-
-/// A settle that takes any real number: the contract here is the tree's, not the operations'.
-struct Plain;
-
-impl SpecSource for Plain {
-    fn spec(&self, _view: DocView<'_>, _key: &ValueKey) -> ValueSpec {
-        ValueSpec {
-            quantity: Quantity::Plain,
-            range: Range::new(-1.0e12..=1.0e12).expect("a range"),
-            number: NumberKind::Real,
-            zero: ZeroRule::Takes,
-        }
-    }
-}
-
-impl Settle for Plain {
-    fn settle(&self, _edit: &mut Edit<'_>) -> Result<(), Refusal> {
-        Ok(())
-    }
-}
+use qymcad_value::{NumberStyle, Quantity, format_value};
 
 /// A document of a root assembly holding a part and a part named "Lid", and the steps made in the part.
 struct Start {
@@ -47,11 +32,6 @@ struct Start {
     root: Id<ComponentRec>,
     part: Id<ComponentRec>,
     lid: Id<ComponentRec>,
-}
-
-fn run<A>(history: &mut History, body: &mut dyn FnMut(&mut Edit<'_>) -> Result<A, Refusal>) -> A {
-    let name = OpName::new(Phrase::new(key!("op-test")).with("step", Arg::Text(String::from("tree"))));
-    history.run(name, &Plain, body).expect("the step commits").applied
 }
 
 fn auto(kind: NameKind) -> Name {

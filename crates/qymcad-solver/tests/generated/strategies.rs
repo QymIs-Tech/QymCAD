@@ -1,8 +1,7 @@
 //! The generators of the solvers' inputs: sketches made of independent pieces of known freedom, and assemblies made
 //! of chains of joints from one grounded body; the pools the solves spread over.
 
-use std::sync::OnceLock;
-
+use crate::pool::budget;
 use proptest::prelude::*;
 use proptest::test_runner::Config;
 use qymcad_math::lm::NoDeadline;
@@ -15,7 +14,6 @@ use qymcad_solver::sketch::{
     Budget, ConstraintKey, DistanceAxis, Fixedness, KeyedConstraint, LineKeys, PointKey, PointVar, RadiusVar, Role,
     SizeHold, SketchProblem, SolveRequest, SolverConstraint,
 };
-use qymcad_threads::{ThreadBudget, ThreadCount, ThreadPool};
 
 /// The cases a property draws: the run's `PROPTEST_CASES` when it is set, else `usual`, a count that keeps the
 /// suite of this crate within its budget.
@@ -26,28 +24,6 @@ pub(crate) fn config(usual: u32) -> Config {
 
 /// The clock of every whole solve.
 static NEVER: NoDeadline = NoDeadline;
-
-/// The most threads a solve is asked to spread over.
-const MOST_THREADS: usize = 4;
-
-/// A pool kept for the whole run, and its budget.
-struct Kept {
-    _pool: ThreadPool,
-    budget: ThreadBudget,
-}
-
-/// One pool per thread count, started at the first ask and kept to the end of the run, so a request can borrow its
-/// budget for `'static`.
-static KEPT: [OnceLock<Kept>; MOST_THREADS + 1] = [const { OnceLock::new() }; MOST_THREADS + 1];
-
-/// The budget of `threads` threads.
-pub(crate) fn budget(threads: usize) -> &'static ThreadBudget {
-    let kept = KEPT[threads].get_or_init(|| {
-        let pool = ThreadPool::start(ThreadCount::new(threads)).unwrap();
-        Kept { budget: pool.budget(), _pool: pool }
-    });
-    &kept.budget
-}
 
 /// A whole sketch solve on `threads` threads: every step, no clock, sizes held.
 pub(crate) fn whole(threads: usize) -> SolveRequest<'static> {

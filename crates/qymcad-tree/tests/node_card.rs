@@ -1,47 +1,27 @@
 //! The card of an operation: the word of its kind, its name, what it is built on and what depends on it, and its
 //! numbers under the keys the released card wrote, each with its formula, its number and the name it drives by.
 
+#[path = "common/plain.rs"]
+mod plain;
+
+use plain::{Plain, run};
+
 use qymcad_doc::{
-    AutoName, BodyRef, BodySlot, Cardinality, Combine, ComponentKind, ComponentRec, DocView, Document, Edit,
-    FeatureField, FeatureKind, FeatureValue, Grounding, History, Id, IdAlloc, Name, NameKind, Node, NodePlace,
-    NodeState, OpName, PrimitiveFeature, PrimitiveShape, Refusal, Settle, ShellFeature, ShellSide, SpecSource,
-    TopoQuery, TopoRef, UndoCap, Value, ValueInput, ValueKey, Visibility, name_value, set_value,
+    AutoName, BodyRef, BodySlot, Cardinality, Combine, ComponentKind, ComponentRec, Document, FeatureField,
+    FeatureKind, FeatureValue, Grounding, History, Id, IdAlloc, Name, NameKind, Node, NodePlace, NodeState,
+    PrimitiveFeature, PrimitiveShape, ShellFeature, ShellSide, TopoQuery, TopoRef, UndoCap, Value, ValueInput,
+    ValueKey, Visibility, name_value, set_value,
 };
 use qymcad_math::Placement;
-use qymcad_phrase::{Arg, DisplayName, Phrase, key};
+use qymcad_phrase::{DisplayName, Phrase, key};
 use qymcad_rebuild::Derived;
 use qymcad_tree::{Building, Editing, Facts, NodeCard, TreeInput, node_card};
-use qymcad_value::{Formula, Ident, NumberKind, Quantity, Range, ValueSpec, ZeroRule};
-
-/// A settle that takes any real number: the contract here is the card's, not the operations'.
-struct Plain;
-
-impl SpecSource for Plain {
-    fn spec(&self, _view: DocView<'_>, _key: &ValueKey) -> ValueSpec {
-        ValueSpec {
-            quantity: Quantity::Plain,
-            range: Range::new(-1.0e12..=1.0e12).expect("a range"),
-            number: NumberKind::Real,
-            zero: ZeroRule::Takes,
-        }
-    }
-}
-
-impl Settle for Plain {
-    fn settle(&self, _edit: &mut Edit<'_>) -> Result<(), Refusal> {
-        Ok(())
-    }
-}
+use qymcad_value::{Formula, Ident};
 
 /// A document of a root assembly holding one part.
 struct Start {
     history: History,
     part: Id<ComponentRec>,
-}
-
-fn run<A>(history: &mut History, body: &mut dyn FnMut(&mut Edit<'_>) -> Result<A, Refusal>) -> A {
-    let name = OpName::new(Phrase::new(key!("op-test")).with("step", Arg::Text(String::from("card"))));
-    history.run(name, &Plain, body).expect("the step commits").applied
 }
 
 fn start() -> Start {

@@ -12,5 +12,7 @@
 //! document builds its problems through its own translator).
 
 mod assembly;
+#[path = "../common/pool.rs"]
+mod pool;
 mod sketch;
 mod strategies;

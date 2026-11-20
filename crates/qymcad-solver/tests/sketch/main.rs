@@ -14,6 +14,8 @@ mod kinds_of_sketches;
 mod least_apart;
 mod parts_and_threads;
 mod parts_by_kind;
+#[path = "../common/pool.rs"]
+mod pool;
 mod robustness;
 mod row_kind_matrix;
 mod verdicts;

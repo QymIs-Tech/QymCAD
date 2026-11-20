@@ -1,17 +1,21 @@
 //! The settings window driven through real frames of the toolkit: the pages of the list in their order, and the reset
 //! under the rows of a page answers the reset of the page shown, once.
 
+#[path = "common/words.rs"]
+mod english;
+
+use english::english_words;
+
 use std::path::Path;
-use std::sync::Arc;
 
 use egui::epaint::Shape;
 use egui::{Context, Event, Id, Modifiers, PointerButton, Pos2, RawInput, Rect, Ui, vec2};
 use qymcad_home::Home;
-use qymcad_phrase::{LanguageChoice, LanguageCode, Phrase, key};
+use qymcad_phrase::{Phrase, key};
 use qymcad_scheme::{Palette, dark};
 use qymcad_settings::{PageId, SettingRow, SettingValue, SettingsStore, WorkbenchCode};
 use qymcad_ui::{SettingsAsk, SettingsHost, SettingsView, SettingsWindowState, settings_window};
-use qymcad_words::{Catalogue, FtlFile, KeyStyle, LanguageSource, SystemLocale, Words};
+use qymcad_words::Words;
 
 /// The words the checks read on screen.
 const ENGLISH: &str = "language-name = English
@@ -47,16 +51,7 @@ const OWN_PAGES: [OwnPage; 7] = [
 const SCREEN: egui::Vec2 = vec2(1000.0, 800.0);
 
 fn words() -> Words {
-    let catalogue = Catalogue::from_sources(vec![LanguageSource {
-        folder: "en".to_owned(),
-        files: vec![FtlFile { name: "main.ftl".to_owned(), bytes: ENGLISH.as_bytes().to_vec() }],
-    }]);
-    Words::new(
-        Arc::new(catalogue),
-        &LanguageChoice::Chosen(LanguageCode::english()),
-        &SystemLocale::stand_in("en"),
-        KeyStyle::Plain,
-    )
+    english_words(ENGLISH)
 }
 
 /// A store of factory settings in a folder of its own.

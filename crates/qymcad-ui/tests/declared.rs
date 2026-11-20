@@ -4,13 +4,16 @@
 //! the delete of that item, a value typed and Entered the document's one
 //! request for that value; a group folded hides its rows.
 
-use std::sync::Arc;
+#[path = "common/words.rs"]
+mod english;
+
+use english::english_words;
 
 use egui::epaint::Shape;
 use egui::{Context, Event, Id, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, vec2};
 use qymcad_doc::{IdAlloc, ValueInput, ValueKey};
 use qymcad_notice::Notice;
-use qymcad_phrase::{LanguageChoice, LanguageCode, Phrase, key};
+use qymcad_phrase::{Phrase, key};
 use qymcad_scheme::{Palette, dark};
 use qymcad_tool::kit::builtin;
 use qymcad_tool::{
@@ -23,7 +26,7 @@ use qymcad_ui::{
     declared_card,
 };
 use qymcad_value::{Ident, Quantity};
-use qymcad_words::{Catalogue, FtlFile, KeyStyle, LanguageSource, SystemLocale, Words};
+use qymcad_words::Words;
 
 #[path = "declared/icons_painted.rs"]
 mod icons_painted;
@@ -50,16 +53,7 @@ f-number-or-expr = 50 or w/2
 const SCREEN: egui::Vec2 = vec2(800.0, 600.0);
 
 fn words() -> Words {
-    let catalogue = Catalogue::from_sources(vec![LanguageSource {
-        folder: "en".to_owned(),
-        files: vec![FtlFile { name: "main.ftl".to_owned(), bytes: ENGLISH.as_bytes().to_vec() }],
-    }]);
-    Words::new(
-        Arc::new(catalogue),
-        &LanguageChoice::Chosen(LanguageCode::english()),
-        &SystemLocale::stand_in("en"),
-        KeyStyle::Plain,
-    )
+    english_words(ENGLISH)
 }
 
 fn row(code: &str) -> RowCode {

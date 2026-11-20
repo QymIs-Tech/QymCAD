@@ -4,6 +4,8 @@
 //!
 //! A module of `tests/declared.rs`: it takes the words of that target ([`words`]).
 
+use std::sync::Arc;
+
 use qymcad_icons::{IconId, IconSource, ResolvedIcon, builtin_themes, paint_tokens};
 use qymcad_ui::{ButtonIcon, ButtonState, IconButton, ThemeIcon, icon_button, install_loaders};
 

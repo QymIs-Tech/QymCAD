@@ -9,7 +9,8 @@ use qymcad_solver::sketch::{
     SolveRequest, SolverConstraint, residuals, solve,
 };
 
-use crate::fixtures::{NEVER, PLACES, Sketch, budget, moved_to};
+use crate::fixtures::{NEVER, PLACES, Sketch, moved_to};
+use crate::pool::budget;
 
 /// One frame of a drag: the point led towards the pointer, the steps of a frame, sizes left free.
 fn frame(point: PointKey, to: Point2) -> SolveRequest<'static> {

@@ -11,7 +11,8 @@ use qymcad_solver::sketch::{
     diagnose_standing, freedom_taken, part_holding, residuals, residuals_standing, solve, solve_part,
 };
 
-use crate::fixtures::{PLACES, Sketch, answered, budget, whole};
+use crate::fixtures::{PLACES, Sketch, answered, whole};
+use crate::pool::budget;
 
 /// A clock out before the first part: the solution is the sketch as given.
 struct Spent;

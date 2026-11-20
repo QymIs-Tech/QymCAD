@@ -9,7 +9,10 @@
 //! field answers the name typed; a field of words lists the rows of its list that hold what is typed and types a row
 //! clicked; the words a tool offers are said every frame.
 
-use std::sync::Arc;
+#[path = "common/words.rs"]
+mod english;
+
+use english::english_words;
 
 use egui::epaint::{ClippedShape, Shape};
 use egui::{Context, Event, Id, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, vec2};
@@ -19,7 +22,7 @@ use qymcad_doc::{
 };
 use qymcad_math::{Placement, Point3};
 use qymcad_notice::Notice;
-use qymcad_phrase::{LanguageChoice, LanguageCode, Phrase, Tone, key};
+use qymcad_phrase::{Phrase, Tone, key};
 use qymcad_pick::{HitShape, PickScope, PlaceKind, ScreenSegment, WantKind, Wants};
 use qymcad_scheme::{Palette, dark};
 use qymcad_settings::hotkeys::Focus;
@@ -38,7 +41,7 @@ use qymcad_ui::{
 };
 use qymcad_value::Ident;
 use qymcad_view::ScreenPoint;
-use qymcad_words::{Catalogue, FtlFile, KeyStyle, LanguageSource, SystemLocale, Words};
+use qymcad_words::Words;
 
 /// The words the checks read on screen.
 #[path = "frame/words.rs"]
@@ -93,16 +96,7 @@ sk-driven-hint = A reference only shows the value
 const SCREEN: egui::Vec2 = vec2(800.0, 600.0);
 
 fn words() -> Words {
-    let catalogue = Catalogue::from_sources(vec![LanguageSource {
-        folder: "en".to_owned(),
-        files: vec![FtlFile { name: "main.ftl".to_owned(), bytes: ENGLISH.as_bytes().to_vec() }],
-    }]);
-    Words::new(
-        Arc::new(catalogue),
-        &LanguageChoice::Chosen(LanguageCode::english()),
-        &SystemLocale::stand_in("en"),
-        KeyStyle::Plain,
-    )
+    english_words(ENGLISH)
 }
 
 fn width() -> FieldKey {

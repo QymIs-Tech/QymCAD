@@ -4,41 +4,24 @@
 //! against a reference of keys, the committed key against the key from scratch, what is shown while a gesture is open.
 //! Over the whole run: every id handed out is greater than every id before it, undo or not.
 
+#[expect(
+    dead_code,
+    reason = "the fixture is shared with the edit and key checks; this file takes its settle and its step names"
+)]
+mod fixture;
+
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
+use fixture::{Plain, step};
 use qymcad_doc::{
-    AutoName, Committed, ComponentKind, ComponentRec, DocKey, DocView, Document, Edit, GestureId, Grounding, History,
-    Id, IdAlloc, Name, NameKind, OpName, ParamRec, Refusal, RefusalCode, RefusalPlace, Settle, SketchEntered,
-    SketchRec, SpecSource, StructureRefusal, UndoCap, UndoOutcome, Value, ValueKey, Visibility,
+    AutoName, Committed, ComponentKind, ComponentRec, DocKey, Document, Edit, GestureId, Grounding, History, Id,
+    IdAlloc, Name, NameKind, OpName, ParamRec, Refusal, RefusalCode, RefusalPlace, SketchEntered, SketchRec,
+    StructureRefusal, UndoCap, UndoOutcome, Value, Visibility,
 };
 use qymcad_math::Placement;
-use qymcad_phrase::{Arg, Phrase, key};
-use qymcad_value::{Ident, NumberKind, Quantity, Range, ValueSpec, ZeroRule};
-
-struct Plain;
-
-impl SpecSource for Plain {
-    fn spec(&self, _view: DocView<'_>, _key: &ValueKey) -> ValueSpec {
-        ValueSpec {
-            quantity: Quantity::Plain,
-            range: Range::new(-1.0e12..=1.0e12).expect("a range"),
-            number: NumberKind::Real,
-            zero: ZeroRule::Takes,
-        }
-    }
-}
-
-impl Settle for Plain {
-    fn settle(&self, _edit: &mut Edit<'_>) -> Result<(), Refusal> {
-        Ok(())
-    }
-}
-
-fn step(text: &str) -> OpName {
-    OpName::new(Phrase::new(key!("op-test")).with("step", Arg::Text(text.to_owned())))
-}
+use qymcad_value::Ident;
 
 /// An action on the history.
 #[derive(Clone, Copy, Debug)]

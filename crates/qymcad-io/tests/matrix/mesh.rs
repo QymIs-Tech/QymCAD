@@ -1,16 +1,16 @@
-//! The mesh rows: a fixture tree written and read back compared by what the format keeps ([`Keeps`]), and the
-//! damaged files of every mesh reader.
+//! The mesh rows: a fixture tree written and read back compared by what the format keeps ([`qymcad_io::Keeps`]), and
+//! the damaged files of every mesh reader.
 
 use crate::base64;
-use crate::generate::{groups, groups_held};
+use crate::generate::{Trip, differences};
 use std::io::{Cursor, Write};
 
 use qymcad_io::{
-    ColourHold, CountWhat, ElementKind, FileRefusal, FileSpot, Format, FormatId, Holds, Keeps, MeshNode, MeshPiece,
-    MeshTree, NoSideFiles, NodeContent, PieceLimit, ReadLimits, SideWhy, TreeIndex, read_mesh, write_mesh,
+    CountWhat, ElementKind, FileRefusal, FileSpot, Format, FormatId, MeshNode, MeshPiece, MeshTree, NoSideFiles,
+    NodeContent, PieceLimit, ReadLimits, SideWhy, TreeIndex, read_mesh, write_mesh,
 };
 use qymcad_math::{Angle, Placement, Point3, Rgb, Rotation3, Unit3, Vec3};
-use qymcad_mesh::{Mesh, Triangle, Triangle3};
+use qymcad_mesh::{Mesh, Triangle};
 use qymcad_value::Limits;
 use serde_json::json;
 
@@ -68,93 +68,6 @@ pub(crate) fn fixture_tree() -> MeshTree {
     MeshTree::new(nodes, qymcad_io::FileUnitSeen::NotStated).expect("the fixture tree")
 }
 
-/// A triangle in the world with the colour it shows.
-#[derive(Debug)]
-struct SeenTriangle {
-    corners: Triangle3,
-    colour: Option<Rgb>,
-}
-
-/// A piece as a format keeps it.
-#[derive(Debug)]
-struct Seen {
-    name: Option<String>,
-    triangles: Vec<SeenTriangle>,
-}
-
-/// The pieces of a tree as `keeps` holds them: names, colours and pieces apart only where the format keeps them.
-fn seen(tree: &MeshTree, keeps: Keeps) -> Vec<Seen> {
-    let mut out: Vec<Seen> = Vec::new();
-    for world in tree.flattened().expect("the tree in the world") {
-        let piece = &world.piece;
-        let triangles = piece
-            .mesh
-            .placed_triangles()
-            .enumerate()
-            .map(|(k, corners)| {
-                let colour = match keeps.colours {
-                    ColourHold::PerTriangle => piece.triangle_colours.get(k).copied().flatten().or(piece.colour),
-                    ColourHold::PerPiece => piece.colour,
-                    ColourHold::Dropped => None,
-                };
-                SeenTriangle { corners, colour }
-            })
-            .collect();
-        let name = if keeps.names == Holds::Kept { world.name.clone() } else { None };
-        out.push(Seen { name, triangles });
-    }
-    if keeps.pieces == Holds::Dropped {
-        let triangles = out.into_iter().flat_map(|s| s.triangles).collect();
-        return vec![Seen { name: None, triangles }];
-    }
-    out.sort_by(|a, b| a.name.cmp(&b.name));
-    out
-}
-
-impl SeenTriangle {
-    /// Whether two triangles are one within `tolerance`, corner by corner in winding order.
-    fn same_as(&self, other: &SeenTriangle, tolerance: f64) -> bool {
-        self.colour == other.colour
-            && self.corners.corners.iter().zip(other.corners.corners.iter()).all(|(p, q)| p.distance(*q) <= tolerance)
-    }
-}
-
-/// What was written and what was read.
-#[derive(Clone, Copy)]
-struct Pair<'a> {
-    wanted: &'a [Seen],
-    got: &'a [Seen],
-}
-
-/// Every difference between what was written and what was read.
-fn differences(pair: Pair<'_>, tolerance: f64) -> Vec<String> {
-    let Pair { wanted, got } = pair;
-    if wanted.len() != got.len() {
-        return vec![format!("{} pieces written, {} read", wanted.len(), got.len())];
-    }
-    let mut out = Vec::new();
-    for (w, g) in wanted.iter().zip(got) {
-        if w.name != g.name {
-            out.push(format!("piece {:?} came back as {:?}", w.name, g.name));
-            continue;
-        }
-        if w.triangles.len() != g.triangles.len() {
-            out.push(format!("piece {:?}: {} triangles, {} read", w.name, w.triangles.len(), g.triangles.len()));
-            continue;
-        }
-        let mut free: Vec<&SeenTriangle> = g.triangles.iter().collect();
-        for t in &w.triangles {
-            match free.iter().position(|f| t.same_as(f, tolerance)) {
-                Some(k) => {
-                    free.swap_remove(k);
-                }
-                None => out.push(format!("piece {:?}: triangle {t:?} not read back", w.name)),
-            }
-        }
-    }
-    out
-}
-
 /// The round trip of the fixture through a mesh format, compared by what it keeps.
 pub(crate) fn round_trip(format: &Format) -> Vec<String> {
     let id = format.id;
@@ -169,14 +82,8 @@ pub(crate) fn round_trip(format: &Format) -> Vec<String> {
     };
     // single precision (STL, glTF) holds a coordinate of tens of millimetres to about 1e-6 mm
     let tolerance = if matches!(id, FormatId::Stl | FormatId::Glb) { 1e-4 } else { 1e-9 };
-    let mut out: Vec<String> =
-        differences(Pair { wanted: &seen(&tree, format.keeps), got: &seen(&read, format.keeps) }, tolerance)
-            .into_iter()
-            .map(|d| format!("{id:?}: {d}"))
-            .collect();
-    if format.keeps.tree == Holds::Kept && groups_held(&tree, id) != groups(&read) {
-        out.push(format!("{id:?}: groups {:?} came back as {:?}", groups_held(&tree, id), groups(&read)));
-    }
+    let trip = Trip { written: &tree, read: &read, keeps: format.keeps, format: id, tolerance };
+    let mut out: Vec<String> = differences(trip).into_iter().map(|d| format!("{id:?}: {d}")).collect();
     if write_mesh(&MeshTree::new(Vec::new(), qymcad_io::FileUnitSeen::NotStated).expect("a tree"), id).err()
         != Some(FileRefusal::Empty { format: id })
     {

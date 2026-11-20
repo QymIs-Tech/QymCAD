@@ -1,13 +1,11 @@
 //! A small builder of assembly problems and the requests the tests send.
 
-use std::sync::OnceLock;
-
+use crate::pool::budget;
 use qymcad_math::{Angle, Placement, Rotation3, Vec3};
 use qymcad_solver::assembly::{
     Anchor, Anchoring, AsmBody, AsmProblem, AsmRequest, AsmResult, AsmSolution, BodyKey, Drive, JointKind, Limits,
     Mate, MateKey, RollKnowledge, Side, WidthMate, group_freedoms,
 };
-use qymcad_threads::{ThreadBudget, ThreadCount, ThreadPool};
 
 pub(crate) fn turn(axis: Vec3, radians: f64) -> Rotation3 {
     Rotation3::about(axis.unit().unwrap(), Angle::radians(radians))
@@ -88,28 +86,6 @@ pub(crate) struct Ends {
 
 pub(crate) fn anchor(body: BodyKey, local: Placement) -> Anchor {
     Anchor { body, local, roll: RollKnowledge::Known }
-}
-
-/// The most threads a test asks a solve to spread over.
-const MOST_THREADS: usize = 8;
-
-/// A pool kept for the whole test run, and its budget.
-struct Kept {
-    _pool: ThreadPool,
-    budget: ThreadBudget,
-}
-
-/// One pool per thread count a test asks for, started at the first ask and kept to the end of the run, so a request
-/// can borrow its budget for `'static`.
-static KEPT: [OnceLock<Kept>; MOST_THREADS + 1] = [const { OnceLock::new() }; MOST_THREADS + 1];
-
-/// The budget of `threads` threads, at most [`MOST_THREADS`].
-pub(crate) fn budget(threads: usize) -> &'static ThreadBudget {
-    let kept = KEPT[threads].get_or_init(|| {
-        let pool = ThreadPool::start(ThreadCount::new(threads)).unwrap();
-        Kept { budget: pool.budget(), _pool: pool }
-    });
-    &kept.budget
 }
 
 pub(crate) fn request(threads: usize) -> AsmRequest<'static> {

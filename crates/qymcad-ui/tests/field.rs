@@ -6,8 +6,12 @@
 //! the arrows, the insertion at the caret that keeps the rest of the formula), and the selection of what the field
 //! holds when it takes the focus.
 
+#[path = "common/words.rs"]
+mod english;
+
+use english::english_words;
+
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
 use egui::epaint::{ClippedShape, Shape};
 use egui::{Context, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect};
@@ -17,14 +21,14 @@ use qymcad_doc::{
 };
 use qymcad_math::Placement;
 use qymcad_notice::Notice;
-use qymcad_phrase::{LanguageChoice, LanguageCode, Phrase, key};
+use qymcad_phrase::{Phrase, key};
 use qymcad_scheme::{Palette, dark};
 use qymcad_ui::{
     Completion, Drivers, FieldContext, FieldEvent, FieldState, Focus, Judged, ListRow, ListState, NumberEvent,
     NumberView, Step as NumberStep, expr_field, number_field,
 };
 use qymcad_value::{Ident, NumberKind, Quantity, Range, ValueSpec, ZeroRule};
-use qymcad_words::{Catalogue, FtlFile, KeyStyle, LanguageSource, SystemLocale, Words};
+use qymcad_words::Words;
 
 #[path = "field/completion_cases.rs"]
 mod completion_cases;
@@ -48,16 +52,7 @@ name-assembly = Assembly
 const WIDTH: f32 = 160.0;
 
 fn words() -> Words {
-    let catalogue = Catalogue::from_sources(vec![LanguageSource {
-        folder: "en".to_owned(),
-        files: vec![FtlFile { name: "main.ftl".to_owned(), bytes: ENGLISH.as_bytes().to_vec() }],
-    }]);
-    Words::new(
-        Arc::new(catalogue),
-        &LanguageChoice::Chosen(LanguageCode::english()),
-        &SystemLocale::stand_in("en"),
-        KeyStyle::Plain,
-    )
+    english_words(ENGLISH)
 }
 
 /// The value the checks' field edits: a length from 0 to 1000 mm.
