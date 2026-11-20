@@ -27,6 +27,9 @@ THE ASSEMBLY SOLVE DOOR: what of a problem may be solved, the groups no joint ti
 - `fn slot_of<T: Copy>(slot: SlotIndex, values: PerSlot<T>) -> T`
 - `fn bounds_of(mate: &Mate, slot: SlotIndex) -> Bounds`
 - `fn prepare(problem: &AsmProblem) -> Prepared`
+- `struct MateSlots` - What a mate pins and bounds in each of its slots.
+- `fn mate_slots(mate: &Mate, refusals: &mut Vec<AsmRefusal>) -> MateSlots` - The pins and the ranges of each slot of `mate`, a drive of a free slot clamped to its range; a value or a limit given to a slot its kind has not, or of the wrong motion, is refused.
+- `fn widths_taken(problem: &AsmProblem, body_of: &BTreeMap<BodyKey, usize>, refusals: &mut Vec<AsmRefusal>) -> Vec<TakenWidth>` - The widths whose walls and tab stand on bodies of the problem, on more than one body; the rest are refused.
 - `fn take_relation(problem: &AsmProblem, taken: &[Taken], taken_of: &BTreeMap<super::MateKey, usize>, index: usize) -> Option<TakenRelation>`
 - `struct Group` - A group: its bodies, joints, width mates and relations by their places, each ascending.
 - `fn groups(problem: &AsmProblem, prepared: &Prepared) -> Vec<Group>` - The groups of bodies joints tie together, in the order of their first body; a width mate ties its three bodies, a relation the bodies of its two joints, so a gear pair is one group.

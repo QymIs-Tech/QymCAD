@@ -485,46 +485,35 @@ fn put(edit: &mut Edit<'_>, graft: Graft, names: &TopoMap) -> Result<(), Refusal
         colours,
         names: _,
     } = graft;
-    for record in sources {
-        edit.sources().insert(record)?;
-    }
+    insert_all(edit.sources(), sources)?;
     for record in components {
         edit.components().insert(record)?;
     }
-    for record in sketches {
-        edit.sketches().insert(record)?;
-    }
-    for record in planes {
-        edit.planes().insert(record)?;
-    }
-    for record in points {
-        edit.points().insert(record)?;
-    }
-    for record in axes {
-        edit.axes().insert(record)?;
-    }
-    for record in comp_patterns {
-        edit.comp_patterns().insert(record)?;
-    }
+    insert_all(edit.sketches(), sketches)?;
+    insert_all(edit.planes(), planes)?;
+    insert_all(edit.points(), points)?;
+    insert_all(edit.axes(), axes)?;
+    insert_all(edit.comp_patterns(), comp_patterns)?;
     for record in nodes {
         edit.timeline().insert(record, NodePlace::AtBar)?;
     }
-    for record in connectors {
-        edit.connectors().insert(record)?;
-    }
-    for record in joints {
-        edit.joints().insert(record)?;
-    }
-    for record in mates {
-        edit.mates().insert(record)?;
-    }
-    for record in relations {
-        edit.relations().insert(record)?;
-    }
-    for record in external_refs {
-        edit.external_refs().insert(record)?;
-    }
+    insert_all(edit.connectors(), connectors)?;
+    insert_all(edit.joints(), joints)?;
+    insert_all(edit.mates(), mates)?;
+    insert_all(edit.relations(), relations)?;
+    insert_all(edit.external_refs(), external_refs)?;
     put_colours(edit, colours, names);
+    Ok(())
+}
+
+/// Every record of `records` inserted into `store`, in order; the first id already taken refuses the graft.
+fn insert_all<T: crate::edit::Stored>(
+    mut store: crate::edit::StoreEdit<'_, T>,
+    records: impl IntoIterator<Item = T>,
+) -> Result<(), Refusal> {
+    for record in records {
+        store.insert(record)?;
+    }
     Ok(())
 }
 

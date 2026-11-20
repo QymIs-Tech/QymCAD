@@ -334,7 +334,9 @@ The one Levenberg-Marquardt engine of the program, shared by the sketch solver (
 - `enum Tried` - What became of a step tried.
 - `struct Normal` - The normal equations at a point: the lower triangle of `J^T J` summed by place, its diagonal and `J^T r`.
 - `struct Run` - The state of one run.
+- `enum Next` - Whether a run goes on after a step, and at which damping.
 - `impl<'p> Run<'p>`
+  - `fn advance(&mut self, settings: &LmSettings, clock: &dyn Clock, lambda: f64) -> Next` - One step of the run at the damping `lambda`: the run ends converged, out of time or refused, or goes on at the damping the step leaves - lower after a step taken, higher after one refused or a system it could not solve.
   - `fn new(problem: &'p dyn Residuals, start: &[f64], expected: Shape) -> Run<'p>`
   - `fn end(self, verdict: LmVerdict) -> LmOutcome`
   - `fn step(&mut self, damping: Damping, lambda: f64) -> Result<Vec<f64>, StepRefusal>` - The step at the current point under damping `lambda`.

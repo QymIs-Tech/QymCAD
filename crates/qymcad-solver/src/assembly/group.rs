@@ -183,38 +183,68 @@ fn prepare(problem: &AsmProblem) -> Prepared {
             refusals.push(AsmRefusal::OneBody { mate: mate.key });
             continue;
         }
-        let mut pins = Pins::default();
-        let mut ranges = SlotRanges::default();
-        let roll = roll_of(mate);
-        for slot in SlotIndex::ALL {
-            let given =
-                slot_of(slot, PerSlot { first: mate.drive.first, second: mate.drive.second, third: mate.drive.third });
-            let bounds = bounds_of(mate, slot);
-            let asked = given.is_some() || bounds.low.is_some() || bounds.high.is_some();
-            let Some(meaning) = mate.kind.slot(slot) else {
-                if asked {
-                    refusals.push(AsmRefusal::NotOfSlot { mate: mate.key, slot });
-                }
-                continue;
-            };
-            let convert = |a: Option<Amount>| a.map(|a| solver_value(a, meaning.motion));
-            let (value, low, high) = (convert(given), convert(bounds.low), convert(bounds.high));
-            if [value, low, high].iter().any(|v| matches!(v, Some(None))) {
-                refusals.push(AsmRefusal::NotOfSlot { mate: mate.key, slot });
-            }
-            let range = Range { low: low.flatten(), high: high.flatten() };
-            if let Some(Some(v)) = value {
-                // A drive of a free slot is clamped to its range before it is pinned: a value typed, worked out by a
-                // formula or left past a limit changed afterwards places the joint at the limit, as a drive the hand
-                // gives does. The settings of a rigid joint are no freedom and are taken as given.
-                let v = if slot_is_free(mate.kind, slot, roll) { range.clamp(v) } else { v };
-                pins.set(slot, v);
-            }
-            ranges.set(slot, range);
-        }
+        let MateSlots { pins, ranges } = mate_slots(mate, &mut refusals);
         taken_of.insert(mate.key, taken.len());
         taken.push(Taken { mate: index, first, second, pins, ranges });
     }
+    let widths = widths_taken(problem, &body_of, &mut refusals);
+    let mut relations = Vec::new();
+    for (index, relation) in problem.relations.iter().enumerate() {
+        match take_relation(problem, &taken, &taken_of, index) {
+            Some(r) => relations.push(r),
+            None => refusals.push(AsmRefusal::LooseRelation { relation: relation.key }),
+        }
+    }
+    Prepared { taken, widths, relations, refusals, body_of }
+}
+
+/// What a mate pins and bounds in each of its slots.
+struct MateSlots {
+    pins: Pins,
+    ranges: SlotRanges,
+}
+
+/// The pins and the ranges of each slot of `mate`, a drive of a free slot clamped to its range; a value or a limit
+/// given to a slot its kind has not, or of the wrong motion, is refused.
+fn mate_slots(mate: &Mate, refusals: &mut Vec<AsmRefusal>) -> MateSlots {
+    let mut pins = Pins::default();
+    let mut ranges = SlotRanges::default();
+    let roll = roll_of(mate);
+    for slot in SlotIndex::ALL {
+        let given =
+            slot_of(slot, PerSlot { first: mate.drive.first, second: mate.drive.second, third: mate.drive.third });
+        let bounds = bounds_of(mate, slot);
+        let asked = given.is_some() || bounds.low.is_some() || bounds.high.is_some();
+        let Some(meaning) = mate.kind.slot(slot) else {
+            if asked {
+                refusals.push(AsmRefusal::NotOfSlot { mate: mate.key, slot });
+            }
+            continue;
+        };
+        let convert = |a: Option<Amount>| a.map(|a| solver_value(a, meaning.motion));
+        let (value, low, high) = (convert(given), convert(bounds.low), convert(bounds.high));
+        if [value, low, high].iter().any(|v| matches!(v, Some(None))) {
+            refusals.push(AsmRefusal::NotOfSlot { mate: mate.key, slot });
+        }
+        let range = Range { low: low.flatten(), high: high.flatten() };
+        if let Some(Some(v)) = value {
+            // A drive of a free slot is clamped to its range before it is pinned: a value typed, worked out by a
+            // formula or left past a limit changed afterwards places the joint at the limit, as a drive the hand
+            // gives does. The settings of a rigid joint are no freedom and are taken as given.
+            let v = if slot_is_free(mate.kind, slot, roll) { range.clamp(v) } else { v };
+            pins.set(slot, v);
+        }
+        ranges.set(slot, range);
+    }
+    MateSlots { pins, ranges }
+}
+
+/// The widths whose walls and tab stand on bodies of the problem, on more than one body; the rest are refused.
+fn widths_taken(
+    problem: &AsmProblem,
+    body_of: &BTreeMap<BodyKey, usize>,
+    refusals: &mut Vec<AsmRefusal>,
+) -> Vec<TakenWidth> {
     let mut widths = Vec::new();
     for (index, width) in problem.widths.iter().enumerate() {
         let place = |anchor: &Anchor| body_of.get(&anchor.body).copied();
@@ -238,14 +268,7 @@ fn prepare(problem: &AsmProblem) -> Prepared {
             }
         }
     }
-    let mut relations = Vec::new();
-    for (index, relation) in problem.relations.iter().enumerate() {
-        match take_relation(problem, &taken, &taken_of, index) {
-            Some(r) => relations.push(r),
-            None => refusals.push(AsmRefusal::LooseRelation { relation: relation.key }),
-        }
-    }
-    Prepared { taken, widths, relations, refusals, body_of }
+    widths
 }
 
 fn take_relation(

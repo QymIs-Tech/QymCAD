@@ -260,51 +260,12 @@ pub fn minimise(problem: &dyn Residuals, start: &[f64], settings: &LmSettings, c
     if !run.cost.is_finite() || !start.iter().all(|v| v.is_finite()) {
         return run.end(LmVerdict::NotFinite);
     }
-    let damping = settings.damping;
-    let mut lambda = damping.start();
     let stop = settings.stop;
+    let mut lambda = settings.damping.start();
     for _ in 0..settings.steps {
-        if run.cost.sqrt() <= stop.residual {
-            return run.end(LmVerdict::Converged);
-        }
-        if clock.left() == TimeLeft::Out {
-            return run.end(LmVerdict::OutOfTime);
-        }
-        let delta = match run.step(damping, lambda) {
-            Ok(delta) => delta,
-            Err(StepRefusal::Verdict(verdict)) => return run.end(verdict),
-            Err(StepRefusal::Unsolvable) => match damping.grow(lambda) {
-                Some(grown) => {
-                    lambda = grown;
-                    continue;
-                }
-                None => return run.end(LmVerdict::Converged),
-            },
-        };
-        let step_length = norm(&delta);
-        let before = step_length < stop.step.share * norm(&run.x).max(1.0);
-        let tried = run.try_step(&delta);
-        // the pivoted run reads the length of the point where the step left it, the coordinates held fixed taken in
-        let short = match damping {
-            Damping::Pivoted(steps) => step_length < stop.step.share * point_length(&run.x, steps.held_squares),
-            Damping::Uniform { .. } | Damping::Curvature { .. } => before,
-        };
-        match tried {
-            Tried::Accepted { gain } => {
-                lambda = damping.shrink(lambda);
-                if short || gain < stop.gain {
-                    return run.end(LmVerdict::Converged);
-                }
-            }
-            Tried::Refused => {
-                if short {
-                    return run.end(LmVerdict::Converged);
-                }
-                match damping.grow(lambda) {
-                    Some(grown) => lambda = grown,
-                    None => return run.end(LmVerdict::Converged),
-                }
-            }
+        match run.advance(settings, clock, lambda) {
+            Next::Damped(next) => lambda = next,
+            Next::End(verdict) => return run.end(verdict),
         }
     }
     let verdict = if run.cost.sqrt() <= stop.residual { LmVerdict::Converged } else { LmVerdict::StepsSpent };
@@ -398,7 +359,48 @@ struct Run<'p> {
     plan: pivoted::SumPlan,
 }
 
+/// Whether a run goes on after a step, and at which damping.
+enum Next {
+    /// On, at this damping.
+    Damped(f64),
+    /// The run ends so.
+    End(LmVerdict),
+}
+
 impl<'p> Run<'p> {
+    /// One step of the run at the damping `lambda`: the run ends converged, out of time or refused, or goes on at the
+    /// damping the step leaves - lower after a step taken, higher after one refused or a system it could not solve.
+    fn advance(&mut self, settings: &LmSettings, clock: &dyn Clock, lambda: f64) -> Next {
+        let damping = settings.damping;
+        let stop = settings.stop;
+        let grown = |lambda: f64| damping.grow(lambda).map_or(Next::End(LmVerdict::Converged), Next::Damped);
+        if self.cost.sqrt() <= stop.residual {
+            return Next::End(LmVerdict::Converged);
+        }
+        if clock.left() == TimeLeft::Out {
+            return Next::End(LmVerdict::OutOfTime);
+        }
+        let delta = match self.step(damping, lambda) {
+            Ok(delta) => delta,
+            Err(StepRefusal::Verdict(verdict)) => return Next::End(verdict),
+            Err(StepRefusal::Unsolvable) => return grown(lambda),
+        };
+        let step_length = norm(&delta);
+        let before = step_length < stop.step.share * norm(&self.x).max(1.0);
+        let tried = self.try_step(&delta);
+        // the pivoted run reads the length of the point where the step left it, the coordinates held fixed taken in
+        let short = match damping {
+            Damping::Pivoted(steps) => step_length < stop.step.share * point_length(&self.x, steps.held_squares),
+            Damping::Uniform { .. } | Damping::Curvature { .. } => before,
+        };
+        match tried {
+            Tried::Accepted { gain } if short || gain < stop.gain => Next::End(LmVerdict::Converged),
+            Tried::Accepted { .. } => Next::Damped(damping.shrink(lambda)),
+            Tried::Refused if short => Next::End(LmVerdict::Converged),
+            Tried::Refused => grown(lambda),
+        }
+    }
+
     fn new(problem: &'p dyn Residuals, start: &[f64], expected: Shape) -> Run<'p> {
         let x = start.to_vec();
         let mut r = vec![0.0; expected.rows];

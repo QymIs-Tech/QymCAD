@@ -666,6 +666,11 @@ The edges of a body of a bare mesh: its feature edges, where two of its faces me
 - `impl Pair`
   - `fn of(faces: Two<NameId>) -> Pair`
 - `pub(crate) fn feature_edges(mesh: &Mesh, faces: &[FaceTriangles<NameId>]) -> MeshEdges` - THE FEATURE EDGES of `mesh` cut into `faces`: every run of sides where two faces meet, or where the mesh ends.
+- `fn face_of_triangles(mesh: &Mesh, faces: &[FaceTriangles<NameId>]) -> Vec<Option<NameId>>` - The face each triangle of the mesh lies in.
+- `fn sides_of(mesh: &Mesh, face_of: &[Option<NameId>], nodes: &[usize]) -> BTreeMap<Side, Vec<NameId>>` - The faces each side of a triangle (between two welded corners) lies on.
+- `fn by_pairs(sides: &BTreeMap<Side, Vec<NameId>>) -> BTreeMap<Pair, BTreeSet<Side>>` - The sides of each pair of faces a side lies between (a face and itself at the rim of an open mesh); a side inside one face, between two triangles of it, is no edge.
+- `fn lay_runs(by_pair: BTreeMap<Pair, BTreeSet<Side>>, points: &[Point3], out: &mut MeshEdges) -> BTreeMap<usize, Vec<MeetingEdge>>` - The edges of the runs of every pair laid into `out`, each named by its pair and its place among the runs of that pair; the edges that end at each welded corner.
+- `fn lay_vertices(meetings: BTreeMap<usize, Vec<MeetingEdge>>, points: &[Point3], out: &mut MeshEdges)` - The vertices where the runs end laid into `out`, each named by the runs that end there.
 - `fn runs(sides: BTreeSet<Side>) -> Vec<Vec<usize>>` - The sides of one pair of faces chained end to end: a run goes on through every node where exactly two of its sides meet, so it starts at an end or a branch; the closed loops left after those are walked from their smallest side.
 - `fn walk(left: &mut BTreeSet<Side>, at_node: &BTreeMap<usize, Vec<Side>>, start: usize, first: Side) -> Vec<usize>` - The run that starts at `start` along `first`, taking its sides out of `left`: it goes on through every node where two sides of the pair meet, and ends at an end, a branch, or where it closed.
 - `fn edge_of(name: NameId, run: &[Point3]) -> Option<MeshEdge<NameId>>` - The edge of the display mesh of a run of points: its ends, its middle by length and the way it runs there.

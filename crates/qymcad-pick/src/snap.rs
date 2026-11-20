@@ -450,17 +450,37 @@ impl<'s, 'a> Snapper<'s, 'a> {
         best
     }
 
-    /// The best inferred place within reach.
+    /// The best inferred place within reach: the place of the best rank, the nearest of that rank.
     fn inferred(&self) -> Option<Snapped> {
         let mut offers: Vec<Offer> = Vec::new();
-        let mut offer = |rank: Rank, snapped: Snapped| {
-            let off = self.off(snapped.point);
-            if off <= self.within {
-                offers.push(Offer { rank, off, snapped });
-            }
-        };
+        let axes = self.axes();
+        for item in &self.near {
+            self.on_curve(item, &axes, &mut offers);
+        }
+        for found in crossings_among(&self.near) {
+            let kind = SnapKind::Crossing { curve: found.first.id, with: CrossedWith::Curve(found.second.id) };
+            self.offer(&mut offers, Rank::Marked, Snapped { point: found.meeting.at, kind });
+        }
+        self.on_references(&axes, &mut offers);
+        self.on_centre_lines(&mut offers);
+        offers
+            .into_iter()
+            .min_by(|one, other| one.rank.cmp(&other.rank).then(one.off.total_cmp(&other.off)))
+            .map(|best| best.snapped)
+    }
+
+    /// `snapped` offered at `rank` when it stands within reach of the pointer.
+    fn offer(&self, offers: &mut Vec<Offer>, rank: Rank, snapped: Snapped) {
+        let off = self.off(snapped.point);
+        if off <= self.within {
+            offers.push(Offer { rank, off, snapped });
+        }
+    }
+
+    /// The two axes of the sheet as pieces of line across the pointer, as far as a crossing is looked for.
+    fn axes(&self) -> [Axis; 2] {
         let span = CROSS_SPAN * self.reach_mm;
-        let axes = [
+        [
             Axis {
                 axis: SheetAxis::X,
                 piece: Segment2 {
@@ -475,85 +495,106 @@ impl<'s, 'a> Snapper<'s, 'a> {
                     to: Point2 { x: 0.0, y: self.here.y + span },
                 },
             },
-        ];
-        for item in &self.near {
-            let curve = &item.curve;
-            let id = item.id;
-            // where the line crosses an axis the crossing is the snap, not a node of the grid that falls on it: the
-            // cursor names the crossing, as the released snap did
-            let crossings = axis_meetings(curve, &axes);
-            if let Curve::Line(_) = curve {
-                offer(Rank::Middle, Snapped { point: curve.half_way().point, kind: SnapKind::Middle { line: id } });
-                for at in self.grid_on(curve) {
-                    if crossings.iter().all(|crossing| crossing.at.distance(at) > tol::SAME_POINT.mm) {
-                        offer(Rank::Marked, Snapped { point: at, kind: SnapKind::GridOnLine { line: id } });
-                    }
-                }
-            } else if !curve.is_closed() {
-                offer(Rank::Marked, Snapped { point: curve.half_way().point, kind: SnapKind::HalfWay { curve: id } });
-            }
-            for crossing in &crossings {
-                let kind = SnapKind::Crossing { curve: id, with: CrossedWith::Axis(crossing.axis) };
-                offer(Rank::Marked, Snapped { point: crossing.at, kind });
-            }
-            for found in curve.quadrants() {
-                offer(Rank::Marked, Snapped { point: found.point, kind: SnapKind::Quadrant { curve: id } });
-            }
-            let nearest = curve.nearest(self.here).point;
-            offer(Rank::OnCurve, Snapped { point: nearest, kind: SnapKind::OnCurve { curve: id } });
-            for line in self.near_centre_lines.iter().filter(|line| line.circle != id) {
-                for meeting in curve.meet(&Curve::Line(line.piece), MeetReach::Stitch) {
-                    let with = CrossedWith::CentreLine { circle: line.circle, way: line.way };
-                    offer(Rank::Marked, Snapped { point: meeting.at, kind: SnapKind::Crossing { curve: id, with } });
+        ]
+    }
+
+    /// The places a curve near the pointer offers: its middle or half way, the grid on a line, its crossings with
+    /// the axes, the centre lines and the reference edges, its quadrants, and the place on it nearest the pointer.
+    fn on_curve(&self, item: &SheetCurve, axes: &[Axis], offers: &mut Vec<Offer>) {
+        let curve = &item.curve;
+        let id = item.id;
+        // where the line crosses an axis the crossing is the snap, not a node of the grid that falls on it: the
+        // cursor names the crossing, as the released snap did
+        let crossings = axis_meetings(curve, axes);
+        if let Curve::Line(_) = curve {
+            self.offer(
+                offers,
+                Rank::Middle,
+                Snapped { point: curve.half_way().point, kind: SnapKind::Middle { line: id } },
+            );
+            for at in self.grid_on(curve) {
+                if crossings.iter().all(|crossing| crossing.at.distance(at) > tol::SAME_POINT.mm) {
+                    self.offer(offers, Rank::Marked, Snapped { point: at, kind: SnapKind::GridOnLine { line: id } });
                 }
             }
-            for reference in &self.near_references {
-                for piece in reference.pieces() {
-                    for meeting in curve.meet(&piece.line(), MeetReach::Stitch) {
-                        let with = CrossedWith::Reference(reference.edge);
-                        offer(
-                            Rank::Marked,
-                            Snapped { point: meeting.at, kind: SnapKind::Crossing { curve: id, with } },
-                        );
-                    }
+        } else if !curve.is_closed() {
+            self.offer(
+                offers,
+                Rank::Marked,
+                Snapped { point: curve.half_way().point, kind: SnapKind::HalfWay { curve: id } },
+            );
+        }
+        for crossing in &crossings {
+            let kind = SnapKind::Crossing { curve: id, with: CrossedWith::Axis(crossing.axis) };
+            self.offer(offers, Rank::Marked, Snapped { point: crossing.at, kind });
+        }
+        for found in curve.quadrants() {
+            self.offer(offers, Rank::Marked, Snapped { point: found.point, kind: SnapKind::Quadrant { curve: id } });
+        }
+        let nearest = curve.nearest(self.here).point;
+        self.offer(offers, Rank::OnCurve, Snapped { point: nearest, kind: SnapKind::OnCurve { curve: id } });
+        for line in self.near_centre_lines.iter().filter(|line| line.circle != id) {
+            for meeting in curve.meet(&Curve::Line(line.piece), MeetReach::Stitch) {
+                let with = CrossedWith::CentreLine { circle: line.circle, way: line.way };
+                self.offer(
+                    offers,
+                    Rank::Marked,
+                    Snapped { point: meeting.at, kind: SnapKind::Crossing { curve: id, with } },
+                );
+            }
+        }
+        for reference in &self.near_references {
+            for piece in reference.pieces() {
+                for meeting in curve.meet(&piece.line(), MeetReach::Stitch) {
+                    let with = CrossedWith::Reference(reference.edge);
+                    self.offer(
+                        offers,
+                        Rank::Marked,
+                        Snapped { point: meeting.at, kind: SnapKind::Crossing { curve: id, with } },
+                    );
                 }
             }
         }
-        for found in crossings_among(&self.near) {
-            let kind = SnapKind::Crossing { curve: found.first.id, with: CrossedWith::Curve(found.second.id) };
-            offer(Rank::Marked, Snapped { point: found.meeting.at, kind });
-        }
+    }
+
+    /// The places the reference edges near the pointer offer: their crossings with the axes, the grid on them, and
+    /// the place on them nearest the pointer.
+    fn on_references(&self, axes: &[Axis], offers: &mut Vec<Offer>) {
         for reference in &self.near_references {
             let edge = reference.edge;
             for piece in reference.pieces() {
                 let line = piece.line();
-                for axis in &axes {
+                for axis in axes {
                     for meeting in line.meet(&Curve::Line(axis.piece), MeetReach::Stitch) {
                         let kind = SnapKind::ReferenceCrossing { edge, with: CrossedWith::Axis(axis.axis) };
-                        offer(Rank::Marked, Snapped { point: meeting.at, kind });
+                        self.offer(offers, Rank::Marked, Snapped { point: meeting.at, kind });
                     }
                 }
                 for at in self.grid_on(&line) {
-                    offer(Rank::Marked, Snapped { point: at, kind: SnapKind::GridOnReference { edge } });
+                    self.offer(offers, Rank::Marked, Snapped { point: at, kind: SnapKind::GridOnReference { edge } });
                 }
             }
             if let Some(near) = reference.nearest(self.here) {
-                offer(Rank::OnCurve, Snapped { point: near.on_sheet, kind: SnapKind::OnReference { edge } });
+                self.offer(
+                    offers,
+                    Rank::OnCurve,
+                    Snapped { point: near.on_sheet, kind: SnapKind::OnReference { edge } },
+                );
             }
         }
+    }
+
+    /// The place on a centre line nearest the pointer, between its ends.
+    fn on_centre_lines(&self, offers: &mut Vec<Offer>) {
         for line in &self.near_centre_lines {
             let along = Curve::Line(line.piece);
             let found = along.nearest(self.here);
             let range = along.range();
             if found.t > range.from && found.t < range.to {
                 let kind = SnapKind::OnCentreLine { circle: line.circle };
-                offer(Rank::OnCurve, Snapped { point: found.point, kind });
+                self.offer(offers, Rank::OnCurve, Snapped { point: found.point, kind });
             }
         }
-        offers
-            .into_iter()
-            .min_by(|one, other| one.rank.cmp(&other.rank).then(one.off.total_cmp(&other.off)))
-            .map(|best| best.snapped)
     }
 
     /// The places where the grid lines nearest the pointer's place on `line` cross it: across it the point sticks to

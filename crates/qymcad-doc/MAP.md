@@ -1035,6 +1035,7 @@ A subtree of components copied: within one document (a copy of a part), out of i
 - `fn fresh_ids(edit: &mut Edit<'_>, graft: &Graft, origin: Origin) -> IdMap` - A fresh id for every record the graft carries; for a graft from another document, also for every id its records refer to outside it, so such a reference points at nothing rather than at an unrelated record.
 - `fn fresh(edit: &mut Edit<'_>, map: &mut IdMap, id: AnyId)` - Maps `id` to a fresh id of its kind.
 - `fn put(edit: &mut Edit<'_>, graft: Graft, names: &TopoMap) -> Result<(), Refusal>` - Writes the moved records of a graft into the edit: the files, the components parents first, the sketches, datums and patterns the nodes hold, the nodes in their order at the bar, then what stands between components.
+- `fn insert_all<T: crate::edit::Stored>(mut store: crate::edit::StoreEdit<'_, T>, records: impl IntoIterator<Item = T>) -> Result<(), Refusal>` - Every record of `records` inserted into `store`, in order; the first id already taken refuses the graft.
 - `fn colours_moved(colours: Colours, map: &IdMap) -> Colours` - The colours of the carried components keyed by the ids `map` gives them.
 - `fn put_colours(edit: &mut Edit<'_>, colours: Colours, names: &TopoMap)` - Writes the colours of a graft, already keyed by the copied components, with the face names moved onto the copy's.
 - `struct AsCopied` - The settle of the run that builds a subproject: nothing to settle.

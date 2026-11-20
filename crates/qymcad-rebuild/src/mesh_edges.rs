@@ -76,6 +76,16 @@ pub(crate) fn feature_edges(mesh: &Mesh, faces: &[FaceTriangles<NameId>]) -> Mes
     let mut weld = Weld::new(weld_distance(mesh.bounds()));
     let nodes: Vec<usize> = mesh.vertices().iter().map(|p| weld.node(*p)).collect();
     let points = weld.into_points();
+    let face_of = face_of_triangles(mesh, faces);
+    let sides = sides_of(mesh, &face_of, &nodes);
+    let mut out = MeshEdges { edges: Vec::new(), lines: Vec::new(), vertices: Vec::new(), names: Vec::new() };
+    let meetings = lay_runs(by_pairs(&sides), &points, &mut out);
+    lay_vertices(meetings, &points, &mut out);
+    out
+}
+
+/// The face each triangle of the mesh lies in.
+fn face_of_triangles(mesh: &Mesh, faces: &[FaceTriangles<NameId>]) -> Vec<Option<NameId>> {
     let mut face_of: Vec<Option<NameId>> = vec![None; mesh.triangles().len()];
     for face in faces {
         for t in &face.triangles {
@@ -84,8 +94,13 @@ pub(crate) fn feature_edges(mesh: &Mesh, faces: &[FaceTriangles<NameId>]) -> Mes
             }
         }
     }
+    face_of
+}
+
+/// The faces each side of a triangle (between two welded corners) lies on.
+fn sides_of(mesh: &Mesh, face_of: &[Option<NameId>], nodes: &[usize]) -> BTreeMap<Side, Vec<NameId>> {
     let mut sides: BTreeMap<Side, Vec<NameId>> = BTreeMap::new();
-    for (triangle, face) in mesh.triangles().iter().zip(&face_of) {
+    for (triangle, face) in mesh.triangles().iter().zip(face_of) {
         let Some(face) = face else { continue };
         let corner = |k: usize| {
             triangle.corners.get(k).and_then(|c| usize::try_from(c.get()).ok()).and_then(|i| nodes.get(i)).copied()
@@ -98,8 +113,14 @@ pub(crate) fn feature_edges(mesh: &Mesh, faces: &[FaceTriangles<NameId>]) -> Mes
             }
         }
     }
+    sides
+}
+
+/// The sides of each pair of faces a side lies between (a face and itself at the rim of an open mesh); a side inside
+/// one face, between two triangles of it, is no edge.
+fn by_pairs(sides: &BTreeMap<Side, Vec<NameId>>) -> BTreeMap<Pair, BTreeSet<Side>> {
     let mut by_pair: BTreeMap<Pair, BTreeSet<Side>> = BTreeMap::new();
-    for (side, on) in &sides {
+    for (side, on) in sides {
         let pair = match on.as_slice() {
             [one] => Some(Pair::of(Two { one: *one, other: *one })),
             [one, other] if one != other => Some(Pair::of(Two { one: *one, other: *other })),
@@ -110,7 +131,16 @@ pub(crate) fn feature_edges(mesh: &Mesh, faces: &[FaceTriangles<NameId>]) -> Mes
             by_pair.entry(pair).or_default().insert(*side);
         }
     }
-    let mut out = MeshEdges { edges: Vec::new(), lines: Vec::new(), vertices: Vec::new(), names: Vec::new() };
+    by_pair
+}
+
+/// The edges of the runs of every pair laid into `out`, each named by its pair and its place among the runs of that
+/// pair; the edges that end at each welded corner.
+fn lay_runs(
+    by_pair: BTreeMap<Pair, BTreeSet<Side>>,
+    points: &[Point3],
+    out: &mut MeshEdges,
+) -> BTreeMap<usize, Vec<MeetingEdge>> {
     let mut meetings: BTreeMap<usize, Vec<MeetingEdge>> = BTreeMap::new();
     for (pair, sides) in by_pair {
         for (index, chain) in runs(sides).into_iter().enumerate() {
@@ -140,6 +170,11 @@ pub(crate) fn feature_edges(mesh: &Mesh, faces: &[FaceTriangles<NameId>]) -> Mes
             }
         }
     }
+    meetings
+}
+
+/// The vertices where the runs end laid into `out`, each named by the runs that end there.
+fn lay_vertices(meetings: BTreeMap<usize, Vec<MeetingEdge>>, points: &[Point3], out: &mut MeshEdges) {
     for (node, edges) in meetings {
         let Some(at) = points.get(node).copied() else { continue };
         let name = VertexName::of_meetings(&edges, edges.iter().map(|m| m.edge).collect());
@@ -147,7 +182,6 @@ pub(crate) fn feature_edges(mesh: &Mesh, faces: &[FaceTriangles<NameId>]) -> Mes
         out.names.push(NewName::Vertex { id, name });
         out.vertices.push(BodyVertex { name: id, at, edges });
     }
-    out
 }
 
 /// The sides of one pair of faces chained end to end: a run goes on through every node where exactly two of its sides

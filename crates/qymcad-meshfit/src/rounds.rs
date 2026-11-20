@@ -62,16 +62,41 @@ pub(crate) fn built(
     trial: &dyn FaceTrial,
     stop: &dyn Stop,
 ) -> Result<Recognition, Stopped> {
+    let made = described(fixed, &start, stop)?;
+    let report = trial.try_faces(&made, stop);
+    let mut round = Round { kept: start, made, report };
+    let asked = Asked { fixed, trial, stop };
+    free_forms_for_wrong_faces(&mut round, asked)?;
+    unsewn_back_to_mesh(&mut round, asked)?;
+    Ok(round.made)
+}
+
+/// What the rounds are built with: the fixed inputs, the kernel's trial of the faces, and the stop.
+#[derive(Clone, Copy)]
+struct Asked<'a> {
+    fixed: &'a Fixed<'a>,
+    trial: &'a dyn FaceTrial,
+    stop: &'a dyn Stop,
+}
+
+/// Where the rounds stand: the regions kept, the recognition they make, and what the kernel made of its faces.
+struct Round {
+    kept: Partition,
+    made: Recognition,
+    report: FaceTrialReport,
+}
+
+/// The rounds of the area: a region whose face took a wrong share of its triangles' area gets a free form, then mesh.
+fn free_forms_for_wrong_faces(round: &mut Round, asked: Asked<'_>) -> Result<(), Stopped> {
+    let Asked { fixed, trial, stop } = asked;
     let g = Grower::new(fixed.prepared, fixed.tol);
-    let mut kept = start;
-    let mut made = described(fixed, &kept, stop)?;
-    let mut report = trial.try_faces(&made, stop);
     let mut sag = None;
     for _ in 0..AREA_ROUNDS {
         heard(stop)?;
+        let kept = &round.kept;
         let area = |r: usize| kept.tris(r).iter().map(|&t| fixed.prepared.area(t)).sum::<f64>();
         let wrong: Vec<usize> =
-            kept.ids().filter(|&r| kept.surface(r).is_some() && !took_its_own(&report, r, area(r))).collect();
+            kept.ids().filter(|&r| kept.surface(r).is_some() && !took_its_own(&round.report, r, area(r))).collect();
         if wrong.is_empty() {
             break;
         }
@@ -80,24 +105,33 @@ pub(crate) fn built(
         // loose triangles; a region that fails on a free form too is mesh
         for r in wrong {
             heard(stop)?;
-            let next = match kept.surface(r) {
+            let next = match round.kept.surface(r) {
                 Some(Surface::Spline(_)) | None => None,
                 Some(_) => {
                     let deflection = *sag.get_or_insert_with(|| chord_deflection(fixed.prepared, fixed.tol.sharp));
-                    wall_surface(&g, kept.tris(r), deflection).map(|wall| Surface::Spline(Box::new(wall)))
+                    wall_surface(&g, round.kept.tris(r), deflection).map(|wall| Surface::Spline(Box::new(wall)))
                 }
             };
-            kept.set_surface(r, next);
+            round.kept.set_surface(r, next);
         }
-        made = described(fixed, &kept, stop)?;
-        report = trial.try_faces(&made, stop);
+        round.made = described(fixed, &round.kept, stop)?;
+        round.report = trial.try_faces(&round.made, stop);
     }
+    Ok(())
+}
+
+/// The closing rounds: the regions at the unsewn sides of the shell go back to the mesh while fewer sides stay
+/// unsewn.
+fn unsewn_back_to_mesh(round: &mut Round, asked: Asked<'_>) -> Result<(), Stopped> {
+    let Asked { fixed, trial, stop } = asked;
     for _ in 0..CLOSING_ROUNDS {
         heard(stop)?;
-        let unsewn = report.unsewn();
+        let unsewn = round.report.unsewn();
         if unsewn == 0 {
             break;
         }
+        let kept = &round.kept;
+        let report = &round.report;
         let back: Vec<usize> = kept
             .ids()
             .filter(|&r| kept.surface(r).is_some() && report.faces.get(r).is_some_and(|tried| tried.unsewn > 0))
@@ -105,7 +139,7 @@ pub(crate) fn built(
         if back.is_empty() {
             break;
         }
-        let mut tried = kept.clone();
+        let mut tried = round.kept.clone();
         for r in back {
             tried.set_surface(r, None);
         }
@@ -115,9 +149,7 @@ pub(crate) fn built(
         if next_report.unsewn() >= unsewn {
             break;
         }
-        kept = tried;
-        made = next;
-        report = next_report;
+        *round = Round { kept: tried, made: next, report: next_report };
     }
-    Ok(made)
+    Ok(())
 }

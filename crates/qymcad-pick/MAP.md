@@ -359,7 +359,12 @@ Where the cursor snaps on the sheet while drawing. The one job owned here: [`sna
   - `fn moves(&self, p: Point2) -> bool` - Whether `p` stands where a moving point stands.
   - `fn vertex(&self) -> Best<f64, Snapped>` - The nearest point of the sketch, joint of two curves on a closed contour or end of a reference edge within reach.
   - `fn touch(&self, from: Point2) -> Best<f64, Snapped>` - The nearest place within reach where the line drawn from `from` touches a curve near the pointer.
-  - `fn inferred(&self) -> Option<Snapped>` - The best inferred place within reach.
+  - `fn inferred(&self) -> Option<Snapped>` - The best inferred place within reach: the place of the best rank, the nearest of that rank.
+  - `fn offer(&self, offers: &mut Vec<Offer>, rank: Rank, snapped: Snapped)` - `snapped` offered at `rank` when it stands within reach of the pointer.
+  - `fn axes(&self) -> [Axis; 2]` - The two axes of the sheet as pieces of line across the pointer, as far as a crossing is looked for.
+  - `fn on_curve(&self, item: &SheetCurve, axes: &[Axis], offers: &mut Vec<Offer>)` - The places a curve near the pointer offers: its middle or half way, the grid on a line, its crossings with the axes, the centre lines and the reference edges, its quadrants, and the place on it nearest the pointer.
+  - `fn on_references(&self, axes: &[Axis], offers: &mut Vec<Offer>)` - The places the reference edges near the pointer offer: their crossings with the axes, the grid on them, and the place on them nearest the pointer.
+  - `fn on_centre_lines(&self, offers: &mut Vec<Offer>)` - The place on a centre line nearest the pointer, between its ends.
   - `fn grid_on(&self, line: &Curve) -> Vec<Point2>` - The places where the grid lines nearest the pointer's place on `line` cross it: across it the point sticks to the line, along it to the nearest grid line, so the crossing of a line and the grid can be hit exactly.
   - `fn to_grid(&self, v: f64) -> f64` - The nearest grid coordinate.
   - `fn on_axis(&self) -> Option<Snapped>` - An axis of the sheet within reach: across it the coordinate becomes nought, along it it goes to the grid when a grid line is within reach.

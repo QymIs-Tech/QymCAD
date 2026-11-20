@@ -464,6 +464,10 @@ The rounds a recognition is built in: the faces are tried by the kernel ([`FaceT
 - `fn described(fixed: &Fixed<'_>, part: &Partition, stop: &dyn Stop) -> Result<Recognition, Stopped>` - The recognition of `part`: its curves traced again on its surfaces, and its faces made.
 - `fn took_its_own(report: &FaceTrialReport, r: usize, region_area: f64) -> bool` - Whether the face of region `r` took its own piece of its surface.
 - `pub(crate) fn built(fixed: &Fixed<'_>, start: Partition, trial: &dyn FaceTrial, stop: &dyn Stop) -> Result<Recognition, Stopped>` - The recognition built in rounds from the regions `start`, asking `trial` what each round's faces came to.
+- `struct Asked` - What the rounds are built with: the fixed inputs, the kernel's trial of the faces, and the stop.
+- `struct Round` - Where the rounds stand: the regions kept, the recognition they make, and what the kernel made of its faces.
+- `fn free_forms_for_wrong_faces(round: &mut Round, asked: Asked<'_>) -> Result<(), Stopped>` - The rounds of the area: a region whose face took a wrong share of its triangles' area gets a free form, then mesh.
+- `fn unsewn_back_to_mesh(round: &mut Round, asked: Asked<'_>) -> Result<(), Stopped>` - The closing rounds: the regions at the unsewn sides of the shell go back to the mesh while fewer sides stay unsewn.
 
 ## `qymcad_meshfit::split`
 
