@@ -248,18 +248,21 @@ fn line_middle(points: &[Point3]) -> Option<Standing> {
     })
 }
 
-/// The bend of `line` at its chord `k`, whose direction is `way`: the largest turn to the chord before and after it,
-/// and the sag of a chord of that turn, a circle through the three points (`c / 2 * tan(angle / 4)` for a chord `c`
-/// turning `angle` to the next).
+/// The bend of `line` at its chord `k`, whose direction is `way`: the largest turn to the chord before and after it or
+/// from the one before to the one after, and the sag of a chord of that turn, a circle through the three points
+/// (`c / 2 * tan(angle / 4)` for a chord `c` turning `angle` to the next).
 fn bend_at(line: &[Point3], k: usize, way: Option<Unit3>) -> Bend {
     let Some(way) = way else { return Bend::NONE };
     let chord = |j: usize| line.get(j).zip(line.get(j + 1)).and_then(|(a, b)| (*b - *a).unit());
     let before = k.checked_sub(1).and_then(chord);
-    let turn = [before, chord(k + 1)]
-        .into_iter()
-        .flatten()
-        .map(|other| 1.0 - other.get().dot(way.get()).abs().min(1.0))
-        .fold(0.0_f64, f64::max);
+    let after = chord(k + 1);
+    let to_neighbours =
+        [before, after].into_iter().flatten().map(|other| 1.0 - other.get().dot(way.get()).abs().min(1.0));
+    // the turn across the chord too, from the one before it to the one after: another drawing of the curve holds the
+    // middle on a chord anywhere in that run. Drawn in 51 points, the edges of nine of the 22 picks of a rounding
+    // of a cooler stood 6.2e-5 of a turn from the chord of their middle, past its turn to its neighbours (5.07e-5).
+    let across = before.zip(after).map(|(b, a)| 1.0 - b.get().dot(a.get()).abs().min(1.0));
+    let turn = to_neighbours.chain(across).fold(0.0_f64, f64::max);
     let length = line.get(k).zip(line.get(k + 1)).map_or(0.0, |(a, b)| a.distance(*b));
     let angle = (1.0 - turn).clamp(-1.0, 1.0).acos();
     Bend { off: 0.5 * length * (0.25 * angle).tan(), turn }
