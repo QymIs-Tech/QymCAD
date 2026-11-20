@@ -485,6 +485,17 @@ fn gaps(spec: &ToolSpec, contract: &ToolContract, facts: Facts<'_>) -> Vec<Contr
     if contract.tool != spec.id {
         gaps.push(ContractGap::OtherTool);
     }
+    gaps.extend(lacking_cases(spec, contract, facts));
+    gaps.extend(names_of_nothing(spec, contract, facts));
+    gaps.extend(cases_of_nothing(spec, contract, facts));
+    gaps.extend(coverage_gaps(spec, contract, facts));
+    gaps.extend(step_gaps(contract, facts));
+    gaps
+}
+
+/// The cases the spec requires that the contract lacks: wrong picks, words, typical values.
+fn lacking_cases(spec: &ToolSpec, contract: &ToolContract, facts: Facts<'_>) -> Vec<ContractGap> {
+    let mut gaps = Vec::new();
     let every_click = contract.skips.iter().any(|skip| skip.why == SkipWhy::TakesEveryClick);
     // a tool only reopened takes its slots from the node, and no click of its own is refused
     let reopened = matches!(contract.taken, TakenBy::Reopen(_));
@@ -502,6 +513,12 @@ fn gaps(spec: &ToolSpec, contract: &ToolContract, facts: Facts<'_>) -> Vec<Contr
             gaps.push(ContractGap::NoTypical { field: field.key.clone() });
         }
     }
+    gaps
+}
+
+/// Words, reopened cases, switches and presses of the contract that name nothing of the spec.
+fn names_of_nothing(spec: &ToolSpec, contract: &ToolContract, facts: Facts<'_>) -> Vec<ContractGap> {
+    let mut gaps = Vec::new();
     for case in &contract.words {
         if spec.field(&case.field).is_none_or(|field| field.value != FieldValue::Words) {
             gaps.push(ContractGap::WordsOfNoField { field: case.field.clone() });
@@ -530,6 +547,12 @@ fn gaps(spec: &ToolSpec, contract: &ToolContract, facts: Facts<'_>) -> Vec<Contr
             gaps.push(ContractGap::PressOfNoPress { press: press.clone() });
         }
     }
+    gaps
+}
+
+/// Typical values, items, sequences, held slots and modes of the contract that name nothing of the spec.
+fn cases_of_nothing(spec: &ToolSpec, contract: &ToolContract, facts: Facts<'_>) -> Vec<ContractGap> {
+    let mut gaps = Vec::new();
     for case in &contract.typical {
         if spec.field(&case.field).is_none() {
             gaps.push(ContractGap::TypicalOfNoField { field: case.field.clone() });
@@ -555,7 +578,12 @@ fn gaps(spec: &ToolSpec, contract: &ToolContract, facts: Facts<'_>) -> Vec<Contr
             gaps.push(ContractGap::ModeOfNoMode { mode: case.mode.clone() });
         }
     }
-    gaps.extend(coverage_gaps(spec, contract, facts));
+    gaps
+}
+
+/// The facts of the steps: one undo step, the node reopened, a view tool that changes nothing, upstream and dependency.
+fn step_gaps(contract: &ToolContract, facts: Facts<'_>) -> Vec<ContractGap> {
+    let mut gaps = Vec::new();
     // a tool only reopened, applied with the values it read, changes nothing and makes no step: its ordinary use is
     // unchanged, and every value typed on it is a case of its own
     let reopened_only = matches!(contract.taken, TakenBy::Reopen(_))

@@ -243,6 +243,10 @@ The points a tool's contract is checked at, generated from its spec and its cont
 - `fn taking_points(contract: &ToolContract, facts: Facts<'_>) -> Vec<Planned>` - The points of how the tool is taken: every door of entry, the key against the button, the language changed with the tool in hand.
 - `fn door_skipped(door: EntryDoor, facts: Facts<'_>, grabbed: Option<SkipWhy>) -> Option<SkipWhy>` - Why a door of entry does not apply: the double click on a row of a tool that reopens nothing, a door of a command for a tool a press of the view takes.
 - `fn gaps(spec: &ToolSpec, contract: &ToolContract, facts: Facts<'_>) -> Vec<ContractGap>` - What the contract lacks against the spec.
+- `fn lacking_cases(spec: &ToolSpec, contract: &ToolContract, facts: Facts<'_>) -> Vec<ContractGap>` - The cases the spec requires that the contract lacks: wrong picks, words, typical values.
+- `fn names_of_nothing(spec: &ToolSpec, contract: &ToolContract, facts: Facts<'_>) -> Vec<ContractGap>` - Words, reopened cases, switches and presses of the contract that name nothing of the spec.
+- `fn cases_of_nothing(spec: &ToolSpec, contract: &ToolContract, facts: Facts<'_>) -> Vec<ContractGap>` - Typical values, items, sequences, held slots and modes of the contract that name nothing of the spec.
+- `fn step_gaps(contract: &ToolContract, facts: Facts<'_>) -> Vec<ContractGap>` - The facts of the steps: one undo step, the node reopened, a view tool that changes nothing, upstream and dependency.
 - `fn coverage_gaps(spec: &ToolSpec, contract: &ToolContract, facts: Facts<'_>) -> Vec<ContractGap>` - What the contract leaves uncovered of the tool's input space: a choice of a mode with no case, no context of work for a tool that changes the document, a kind of curve with no case for a tool that takes sketch curves (and a case of a curve for a tool that takes none).
 - `impl Said for ContractGap`
   - `fn phrase(&self) -> Phrase`
