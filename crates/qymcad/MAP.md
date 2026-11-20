@@ -1463,6 +1463,20 @@ AN IMPORT SCALED AGAIN, wired: the node double-clicked found the file it came fr
   - `fn rescale_leave(&mut self)` - The import left as it was: the factors tried dropped, the asking forgotten.
   - `fn rescale_open(&mut self, node: Id<Node>)` - The window opened on the import `node` reads, at the factor it stands at; an asking still open is left first.
 
+## `qymcad::program::route::answers`
+
+The answers of the table of `route.rs` whose work is more than a call: an event of a workbench's panel, a change
+
+- `impl Program`
+  - `pub(super) fn bench_event(&mut self, BenchEvent { bench, event }: BenchEvent)` - An event of a workbench's own panel, handed to its registry with the tools held, and what it asks carried out.
+  - `pub(super) fn select(&mut self, change: SelectionChange)` - A change of the selection, read against the rows of the tree in their order.
+  - `pub(super) fn navigate(&mut self, change: ContextChange)` - A step into or out of a component: the tool of a workbench left is put down, a refusal said.
+  - `pub(super) fn history(&mut self, step: HistoryMove)` - Undo or Redo: a step taken back or brought back puts back the component it was worked in with, and a tool of the workbench left is put down, as a step into a component puts it down.
+  - `pub(super) fn focus_search(&self)` - The search field of the commands given the keyboard on the next frame.
+  - `pub(super) fn crashes_seen(&mut self)` - Every crash report waiting marked seen; a mark that fails is said.
+  - `pub(super) fn graphics_back_to_normal(&mut self)` - The graphics taken back to their usual settings, and the window told it was asked.
+  - `pub(super) fn quit(&self)` - The window asked to close.
+
 ## `qymcad::program::route::clip`
 
 Where a copy, a cut and a paste of a sketch go: the sketch they read and land in, the filters of what is taken, and

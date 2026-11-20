@@ -957,6 +957,14 @@ The behaviour of the requests on the free contours ([`FreeContourOp`]): the chec
   - `fn made(made: Vec<Contour<()>>) -> Outcome` - New contours only.
   - `fn rewritten(id: Id<FreeContourRec>, contour: Contour<()>) -> Outcome` - One contour rewritten.
 - `fn worked(view: DocView<'_>, op: &FreeContourOp) -> Result<Outcome, Refusal>` - THE WORK of a request on the free contours, read off the document: the check and the write both run it, so the field and Apply refuse alike.
+- `fn offset_worked(view: DocView<'_>, offset: &crate::FreeOffset) -> Result<Outcome, Refusal>` - The copies of a closed contour offset, kept on the side its way names.
+- `fn mirror_worked(view: DocView<'_>, mirror: &crate::FreeMirror) -> Result<Outcome, Refusal>` - A copy mirrored across the upright or level line through the contour's centre.
+- `fn row_worked(view: DocView<'_>, row: &crate::FreeRow) -> Result<Outcome, Refusal>` - The copies of a row, each one step further.
+- `fn combine_worked(view: DocView<'_>, combine: &crate::FreeCombine) -> Result<Outcome, Refusal>` - The union, the cut or the common part of two closed contours.
+- `fn move_worked(view: DocView<'_>, shift: &crate::FreeMove) -> Result<Outcome, Refusal>` - A contour moved, rewritten in place.
+- `fn turn_worked(view: DocView<'_>, turn: &crate::FreeTurn) -> Result<Outcome, Refusal>` - A contour turned about its centre, rewritten in place.
+- `fn scale_worked(view: DocView<'_>, scale: &crate::FreeScale) -> Result<Outcome, Refusal>` - A contour scaled about its centre, rewritten in place.
+- `fn delete_worked(view: DocView<'_>, delete: &crate::FreeDelete) -> Result<Outcome, Refusal>` - Contours deleted, every one of them still there.
 - `fn nothing_made(outcome: Outcome) -> Result<Outcome, Refusal>` - An outcome that makes no contour, refused with the count of what came out (none).
 - `pub(crate) fn refusal(view: DocView<'_>, op: &FreeContourOp) -> Option<Refusal>` - THE CHECK of a request on the free contours.
 - `fn curves_of(contour: &Contour<()>) -> Vec<qymcad_curve2::Curve>` - The curves of a contour, as a record keeps them.
@@ -1599,6 +1607,29 @@ What holds a curve goes with the curve when it is laid again: a trim, a break, a
 - `fn carry_span(work: &mut Work<'_, '_>, change: SpanMove)` - Carries the curve references naming an arc of an ellipse by its span onto the span as it is laid now.
 - `pub(super) fn each_line_mut(kind: &mut ConstraintKind, f: &mut dyn FnMut(&mut LinePoints))` - Hands every line a constraint names by its ends as a direction or a straight to `f`, to be changed in place: a turn, a parallel, a square, a collinear, an angle, a touching, a point on it, a distance to it, a mirror axis, a curve reference to it.
 - `pub(super) fn ties_to_what_stays(sketch: &SketchRec, going: &BTreeSet<Id<SketchPointRec>>) -> Vec<AnyId>` - The ties between a point of `going` and a point that stays, which a move takes out: what moves keeps the ties among its own points and every dimension.
+
+## `qymcad_ops::sketch::check::arms`
+
+The checks of the requests on a sketch that are more than a call, one function a request: the tables of
+
+- `pub(super) fn create_check(view: Checked<'_>, new: &crate::NewSketch) -> Result<(), Refusal>` - The component of a new sketch is there and its seat is one it may take.
+- `pub(super) fn reseat_check(view: Checked<'_>, change: &crate::ReplaceSeat) -> Result<(), Refusal>` - A sketch seated again: it is there, and the new seat suits its part.
+- `pub(super) fn origin_check(view: Checked<'_>, origin: &crate::SketchOrigin) -> Result<(), Refusal>` - The sketch is there and its new origin is a place.
+- `pub(super) fn rename_check(view: Checked<'_>, rename: &crate::RenameRec<SketchRec>) -> Result<(), Refusal>` - A name given is not empty and not taken beside it.
+- `pub(super) fn label_check(view: Checked<'_>, label: &crate::MoveDimLabel) -> Result<(), Refusal>` - The label moved is of a dimension still there.
+- `pub(super) fn driven_check(view: Checked<'_>, probe: &dyn TrialProbe, change: &crate::SetDimMode) -> Result<(), Refusal>` - The dimension is there, and made driving it adds a hold that argues with nothing.
+- `pub(super) fn trim_check(view: Checked<'_>, trim: &crate::TrimAt) -> Result<(), Refusal>` - The curve trimmed is there and has a piece to take near the click.
+- `pub(super) fn extend_check(view: Checked<'_>, extend: &crate::ExtendCurve) -> Result<(), Refusal>` - The curve and the curve it runs to are there, and its way on meets something.
+- `pub(super) fn break_check(view: Checked<'_>, at: &crate::BreakAt) -> Result<(), Refusal>` - The curve is there and is not broken at an end.
+- `pub(super) fn crossing_check(view: Checked<'_>, at: &crate::CrossingAt) -> Result<(), Refusal>` - Two curves of the sketch, not one, that cross.
+- `pub(super) fn power_trim_check(view: Checked<'_>, path: &crate::TrimPath) -> Result<(), Refusal>` - A trail of two points or more that crosses a curve.
+- `pub(super) fn corner_check(view: Checked<'_>, cut: &crate::CornerCut) -> Result<(), Refusal>` - The curves of the corners are there and each corner fits its size.
+- `pub(super) fn corner_size_check(view: Checked<'_>, size: &crate::CornerSize) -> Result<(), Refusal>` - A corner is resized, and its new size is in range.
+- `pub(super) fn offset_check(view: Checked<'_>, offset: &crate::OffsetItems) -> Result<(), Refusal>` - The curves are there, the distance is in range, and the offset can be laid.
+- `pub(super) fn transform_check(view: Checked<'_>, transform: &crate::TransformItems) -> Result<(), Refusal>` - The items are there, a scale factor is above zero, an angle is in range.
+- `pub(super) fn pattern_check(view: Checked<'_>, pattern: &crate::SketchPattern) -> Result<(), Refusal>` - The sources are there, a pattern reopened is a layout, the layout is in range.
+- `pub(super) fn note_check(view: Checked<'_>, note: &crate::SetNote) -> Result<(), Refusal>` - The note is there and has words.
+- `pub(super) fn found_check(view: Checked<'_>, found: &crate::AcceptSketchFound) -> Result<(), Refusal>` - The sketch is there and something is bound again.
 
 ## `qymcad_ops::sketch::check::drawing`
 

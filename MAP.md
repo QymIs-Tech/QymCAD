@@ -1866,6 +1866,7 @@ Must not:
 | `qymcad_ops::sketch::apart` | Where a distance to a curve of a sketch is measured. The one job owned here: the two places a curve distance | `ApartSide`, `SketchApart` | `curve_distance_places`, `least_distance` |
 | `qymcad_ops::sketch::badges` | The ties a drawing would lay, before the click: what a drawing tool shows as badges while the pointer moves. The one | `TieKind`, `TieMark` | `draw_ties` |
 | `qymcad_ops::sketch::carry` | What holds a curve goes with the curve when it is laid again: a trim, a break, an extension or a corner lays a |  |  |
+| `qymcad_ops::sketch::check::arms` | The checks of the requests on a sketch that are more than a call, one function a request: the tables of |  |  |
 | `qymcad_ops::sketch::check::drawing` | The check of a drawing ([`crate::SketchOp::Draw`]): the points it stands on are there, its typed values are in |  |  |
 | `qymcad_ops::sketch::check::holds` | The check of a constraint or a dimension added ([`crate::SketchOp::Constrain`], [`crate::SketchOp::Dimension`]): its |  |  |
 | `qymcad_ops::sketch::check` | THE CHECK of every sketch request ([`refusal`]): the field on every keystroke, the pick, the preview, Apply and the |  |  |
@@ -4191,6 +4192,7 @@ Must not:
 | `qymcad::program::keys` | THE KEYS OF A FRAME, as the settings name them: a key the toolkit reports pressed made a [`Chord`] of the settings' |  |  |
 | `qymcad::program` | THE PROGRAM: one value owning every owner of the running program - the session, the registry of the workbenches, |  |  |
 | `qymcad::program::rescale` | AN IMPORT SCALED AGAIN, wired: the node double-clicked found the file it came from and the factor it stands at, the |  |  |
+| `qymcad::program::route::answers` | The answers of the table of `route.rs` whose work is more than a call: an event of a workbench's panel, a change |  |  |
 | `qymcad::program::route::clip` | Where a copy, a cut and a paste of a sketch go: the sketch they read and land in, the filters of what is taken, and |  |  |
 | `qymcad::program::route` | THE ONE PLACE A REQUEST OF THE WINDOW IS ANSWERED: every [`Ask`] of a frame, in the order it was made, carried to |  |  |
 | `qymcad::program::said` | WHAT THE PROGRAM SAYS of a sketch entered and of a profile of the settings written or read, as the released window |  |  |

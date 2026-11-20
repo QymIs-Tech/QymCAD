@@ -117,100 +117,122 @@ impl Outcome {
 /// field and Apply refuse alike.
 fn worked(view: DocView<'_>, op: &FreeContourOp) -> Result<Outcome, Refusal> {
     match op {
-        FreeContourOp::Offset(offset) => {
-            let contour = closed_of(view, offset.contour)?;
-            if !(offset.distance.mm.is_finite() && offset.distance.mm > 0.0) {
-                return Err(no_size());
-            }
-            let base = contour.signed_area().abs();
-            let mut made = Vec::new();
-            for side in [OffsetSide::Left, OffsetSide::Right] {
-                let copies = contour.offset(Offset { distance: offset.distance, side }).unwrap_or_default();
-                made.extend(copies.into_iter().filter(|copy| {
-                    let area = copy.signed_area().abs();
-                    match offset.way {
-                        OffsetWay::Outwards => area > base,
-                        OffsetWay::Inwards => area < base,
-                    }
-                }));
-            }
-            nothing_made(Outcome::made(made))
-        }
-        FreeContourOp::Mirror(mirror) => {
-            let contour = source_of(view, mirror.contour)?;
-            let centre = centre_of(&contour).ok_or_else(no_size)?;
-            let way = match mirror.across {
-                MirrorAcross::Upright => Vec2 { x: 0.0, y: 1.0 },
-                MirrorAcross::Level => Vec2 { x: 1.0, y: 0.0 },
-            };
-            let line = Segment2 { from: centre, to: centre + way };
-            let map = Map2::mirror(line).ok_or_else(no_size)?;
-            Ok(Outcome::made(vec![mapped(&contour, map)]))
-        }
-        FreeContourOp::Row(row) => {
-            let contour = source_of(view, row.contour)?;
-            let fits = row.count >= 2 && row.count <= Limits::MAX_PATTERN_INSTANCES;
-            let steps = row.step.x.is_finite() && row.step.y.is_finite() && row.step.length() > 0.0;
-            if !fits || !steps {
-                return Err(no_size());
-            }
-            let made = (1..row.count).map(|k| mapped(&contour, Map2::shift(row.step * f64::from(k)))).collect();
-            Ok(Outcome::made(made))
-        }
-        FreeContourOp::Combine(combine) => {
-            let first = closed_of(view, combine.first)?;
-            let second = closed_of(view, combine.second)?;
-            if combine.first == combine.second {
-                return Err(said(Phrase::new(key!("free-contour-combine-itself")), RefusalPlace::Whole));
-            }
-            let how = match combine.how {
-                CombineHow::Cut => Op::Subtract,
-                CombineHow::Union => Op::Union,
-                CombineHow::Intersect => Op::Intersect,
-            };
-            let made = apply(Operands { first: &[first], second: &[second] }, how);
-            nothing_made(Outcome::made(made))
-        }
-        FreeContourOp::Move(shift) => {
-            let contour = contour_of(view, shift.contour)?;
-            if !(shift.by.x.is_finite() && shift.by.y.is_finite()) {
-                return Err(no_size());
-            }
-            Ok(Outcome::rewritten(shift.contour, mapped(&contour, Map2::shift(shift.by))))
-        }
-        FreeContourOp::Turn(turn) => {
-            let contour = contour_of(view, turn.contour)?;
-            let centre = centre_of(&contour).ok_or_else(no_size)?;
-            if !turn.by.to_radians().is_finite() {
-                return Err(no_size());
-            }
-            Ok(Outcome::rewritten(turn.contour, mapped(&contour, Map2::turn(centre, turn.by))))
-        }
-        FreeContourOp::Scale(scale) => {
-            let contour = contour_of(view, scale.contour)?;
-            let centre = centre_of(&contour).ok_or_else(no_size)?;
-            if !(scale.factor.is_finite() && scale.factor > 0.0) {
-                return Err(no_size());
-            }
-            let curves: Option<Vec<_>> =
-                contour.edges().iter().map(|edge| edge.curve.scaled(centre, scale.factor)).collect();
-            let edges = curves.ok_or_else(no_size)?;
-            let scaled = Contour::new(edges.into_iter().map(|curve| TaggedEdge { curve, tag: () }).collect())
-                .map_err(|_| no_size())?;
-            Ok(Outcome::rewritten(scale.contour, scaled))
-        }
-        FreeContourOp::Delete(delete) => {
-            if delete.contours.is_empty() {
-                return Err(said(Phrase::new(key!("sketch-nothing-chosen")), RefusalPlace::Whole));
-            }
-            if delete.contours.iter().any(|id| view.free_contour(*id).is_none()) {
-                return Err(gone());
-            }
-            Ok(Outcome { made: Vec::new(), rewritten: Vec::new(), deleted: delete.contours.clone() })
-        }
+        FreeContourOp::Offset(offset) => offset_worked(view, offset),
+        FreeContourOp::Mirror(mirror) => mirror_worked(view, mirror),
+        FreeContourOp::Row(row) => row_worked(view, row),
+        FreeContourOp::Combine(combine) => combine_worked(view, combine),
+        FreeContourOp::Move(shift) => move_worked(view, shift),
+        FreeContourOp::Turn(turn) => turn_worked(view, turn),
+        FreeContourOp::Scale(scale) => scale_worked(view, scale),
+        FreeContourOp::Delete(delete) => delete_worked(view, delete),
     }
 }
 
+/// The copies of a closed contour offset, kept on the side its way names.
+fn offset_worked(view: DocView<'_>, offset: &crate::FreeOffset) -> Result<Outcome, Refusal> {
+    let contour = closed_of(view, offset.contour)?;
+    if !(offset.distance.mm.is_finite() && offset.distance.mm > 0.0) {
+        return Err(no_size());
+    }
+    let base = contour.signed_area().abs();
+    let mut made = Vec::new();
+    for side in [OffsetSide::Left, OffsetSide::Right] {
+        let copies = contour.offset(Offset { distance: offset.distance, side }).unwrap_or_default();
+        made.extend(copies.into_iter().filter(|copy| {
+            let area = copy.signed_area().abs();
+            match offset.way {
+                OffsetWay::Outwards => area > base,
+                OffsetWay::Inwards => area < base,
+            }
+        }));
+    }
+    nothing_made(Outcome::made(made))
+}
+
+/// A copy mirrored across the upright or level line through the contour's centre.
+fn mirror_worked(view: DocView<'_>, mirror: &crate::FreeMirror) -> Result<Outcome, Refusal> {
+    let contour = source_of(view, mirror.contour)?;
+    let centre = centre_of(&contour).ok_or_else(no_size)?;
+    let way = match mirror.across {
+        MirrorAcross::Upright => Vec2 { x: 0.0, y: 1.0 },
+        MirrorAcross::Level => Vec2 { x: 1.0, y: 0.0 },
+    };
+    let line = Segment2 { from: centre, to: centre + way };
+    let map = Map2::mirror(line).ok_or_else(no_size)?;
+    Ok(Outcome::made(vec![mapped(&contour, map)]))
+}
+
+/// The copies of a row, each one step further.
+fn row_worked(view: DocView<'_>, row: &crate::FreeRow) -> Result<Outcome, Refusal> {
+    let contour = source_of(view, row.contour)?;
+    let fits = row.count >= 2 && row.count <= Limits::MAX_PATTERN_INSTANCES;
+    let steps = row.step.x.is_finite() && row.step.y.is_finite() && row.step.length() > 0.0;
+    if !fits || !steps {
+        return Err(no_size());
+    }
+    let made = (1..row.count).map(|k| mapped(&contour, Map2::shift(row.step * f64::from(k)))).collect();
+    Ok(Outcome::made(made))
+}
+
+/// The union, the cut or the common part of two closed contours.
+fn combine_worked(view: DocView<'_>, combine: &crate::FreeCombine) -> Result<Outcome, Refusal> {
+    let first = closed_of(view, combine.first)?;
+    let second = closed_of(view, combine.second)?;
+    if combine.first == combine.second {
+        return Err(said(Phrase::new(key!("free-contour-combine-itself")), RefusalPlace::Whole));
+    }
+    let how = match combine.how {
+        CombineHow::Cut => Op::Subtract,
+        CombineHow::Union => Op::Union,
+        CombineHow::Intersect => Op::Intersect,
+    };
+    let made = apply(Operands { first: &[first], second: &[second] }, how);
+    nothing_made(Outcome::made(made))
+}
+
+/// A contour moved, rewritten in place.
+fn move_worked(view: DocView<'_>, shift: &crate::FreeMove) -> Result<Outcome, Refusal> {
+    let contour = contour_of(view, shift.contour)?;
+    if !(shift.by.x.is_finite() && shift.by.y.is_finite()) {
+        return Err(no_size());
+    }
+    Ok(Outcome::rewritten(shift.contour, mapped(&contour, Map2::shift(shift.by))))
+}
+
+/// A contour turned about its centre, rewritten in place.
+fn turn_worked(view: DocView<'_>, turn: &crate::FreeTurn) -> Result<Outcome, Refusal> {
+    let contour = contour_of(view, turn.contour)?;
+    let centre = centre_of(&contour).ok_or_else(no_size)?;
+    if !turn.by.to_radians().is_finite() {
+        return Err(no_size());
+    }
+    Ok(Outcome::rewritten(turn.contour, mapped(&contour, Map2::turn(centre, turn.by))))
+}
+
+/// A contour scaled about its centre, rewritten in place.
+fn scale_worked(view: DocView<'_>, scale: &crate::FreeScale) -> Result<Outcome, Refusal> {
+    let contour = contour_of(view, scale.contour)?;
+    let centre = centre_of(&contour).ok_or_else(no_size)?;
+    if !(scale.factor.is_finite() && scale.factor > 0.0) {
+        return Err(no_size());
+    }
+    let curves: Option<Vec<_>> = contour.edges().iter().map(|edge| edge.curve.scaled(centre, scale.factor)).collect();
+    let edges = curves.ok_or_else(no_size)?;
+    let scaled =
+        Contour::new(edges.into_iter().map(|curve| TaggedEdge { curve, tag: () }).collect()).map_err(|_| no_size())?;
+    Ok(Outcome::rewritten(scale.contour, scaled))
+}
+
+/// Contours deleted, every one of them still there.
+fn delete_worked(view: DocView<'_>, delete: &crate::FreeDelete) -> Result<Outcome, Refusal> {
+    if delete.contours.is_empty() {
+        return Err(said(Phrase::new(key!("sketch-nothing-chosen")), RefusalPlace::Whole));
+    }
+    if delete.contours.iter().any(|id| view.free_contour(*id).is_none()) {
+        return Err(gone());
+    }
+    Ok(Outcome { made: Vec::new(), rewritten: Vec::new(), deleted: delete.contours.clone() })
+}
 /// An outcome that makes no contour, refused with the count of what came out (none).
 fn nothing_made(outcome: Outcome) -> Result<Outcome, Refusal> {
     if outcome.made.is_empty() {

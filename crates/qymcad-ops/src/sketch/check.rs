@@ -5,14 +5,20 @@
 //! hold the sketch does not have and argues with nothing (by the rank of its rows at a solve); an offset inward past a
 //! radius, a corner set where one corner does not fit, a curve whose way on meets nothing are refused here.
 
+mod arms;
 mod drawing;
 mod holds;
+
+use arms::{
+    break_check, corner_check, corner_size_check, create_check, crossing_check, driven_check, extend_check,
+    found_check, label_check, note_check, offset_check, origin_check, pattern_check, power_trim_check, rename_check,
+    reseat_check, transform_check, trim_check,
+};
 
 use std::ops::Deref;
 
 use qymcad_doc::{
-    AnyId, DimMode, DocState, DocView, Evaluation, Id, Name, Refusal, SketchItemKind, SketchRec, ValueInput,
-    ValueRefusal, evaluate,
+    AnyId, DocState, DocView, Evaluation, Id, Refusal, SketchItemKind, SketchRec, ValueInput, ValueRefusal, evaluate,
 };
 use qymcad_value::{CountRange, Ident, Limits, Scope, ValueSpec, count_of};
 
@@ -21,16 +27,13 @@ pub(super) use holds::{dimension, laid_mode, misfit, standing, tie_holding};
 
 use holds::constraint;
 
-use super::corner::{corners, cut_of};
-use super::cut::{at_an_end, extensions, trail_crosses, trim_plan};
 use super::refusals::{self as r, Foreign, input};
 use super::shapes::{Round, Three, circumcircle, spot_at};
-use super::sizes::{corner_size, resize_fits};
-use super::solve::{Independence, independence};
+use super::solve::Independence;
 use crate::scratch::ScratchFrom;
 use crate::{
-    CheckCtx, CircleBy, CornerSet, FigureSize, ItemTransform, PatternLayout, ProjSource, SketchOp, SketchSeat,
-    SketchSize, Specs, TrialProbe, sketch_item_spec, sketch_size_spec,
+    CheckCtx, CircleBy, FigureSize, PatternLayout, ProjSource, SketchOp, SketchSeat, SketchSize, Specs, TrialProbe,
+    sketch_item_spec, sketch_size_spec,
 };
 
 /// WHAT THE CHECK OF A SKETCH REQUEST READS: the document checked, its numbers, and the revision it shows, if it shows
@@ -208,64 +211,16 @@ fn whole(op: &SketchOp, view: Checked<'_>, probe: &dyn TrialProbe) -> Result<(),
 /// The check of the requests on a sketch as a whole, its drawing, constraints and items.
 fn whole_sketch(op: &SketchOp, view: Checked<'_>, probe: &dyn TrialProbe) -> Result<(), Refusal> {
     match op {
-        SketchOp::Create(new) => {
-            let part = view.component(new.part).ok_or_else(|| Refusal::gone(AnyId::Component(new.part)))?;
-            seat(view, part.id, &new.seat, None)
-        }
-        SketchOp::ReplaceSeat(change) => {
-            sketch(view, change.sketch)?;
-            let part = qymcad_doc::node_holding(view.view, AnyId::Sketch(change.sketch))
-                .map(|n| n.part)
-                .ok_or_else(|| Refusal::gone(AnyId::Sketch(change.sketch)))?;
-            seat(view, part, &change.seat, Some(change.sketch))
-        }
-        SketchOp::SetOrigin(origin) => {
-            sketch(view, origin.sketch).and_then(|_| if origin.at.is_finite() { Ok(()) } else { Err(r::no_size()) })
-        }
-        SketchOp::Rename(rename) => {
-            sketch(view, rename.id)?;
-            match &rename.name {
-                Name::Given(text) if text.trim().is_empty() => Err(r::name_empty(rename.id)),
-                Name::Given(text) if rename.beside.iter().any(|shown| shown == text.trim()) => {
-                    Err(r::name_taken_here(rename.id, text.trim()))
-                }
-                Name::Given(_) | Name::Auto(_) => Ok(()),
-            }
-        }
+        SketchOp::Create(new) => create_check(view, new),
+        SketchOp::ReplaceSeat(change) => reseat_check(view, change),
+        SketchOp::SetOrigin(origin) => origin_check(view, origin),
+        SketchOp::Rename(rename) => rename_check(view, rename),
         SketchOp::DeleteSketch(delete) => sketch(view, delete.sketch).map(|_| ()),
         SketchOp::Draw(draw) => drawing(view, draw),
         SketchOp::Constrain(add) => constraint(view, add, probe),
         SketchOp::Dimension(add) => dimension(view, add, probe).map(drop),
-        SketchOp::SetDriven(change) => {
-            let s = sketch(view, change.sketch)?;
-            let held = s
-                .constraints
-                .get(change.constraint)
-                .ok_or_else(|| Refusal::gone(AnyId::Constraint(change.constraint)))?;
-            if held.dimension.is_none() {
-                return Err(r::not_a_dimension(change.constraint));
-            }
-            if change.mode == DimMode::Driving {
-                let mut driving = s.clone();
-                if let Some(c) = qymcad_doc::StoreEdit::over(&mut driving.constraints).get_mut(change.constraint)
-                    && let Some(d) = c.dimension.as_mut()
-                {
-                    d.mode = DimMode::Driving;
-                }
-                let problem = probe.sketch_problem(&driving, view.values);
-                let key = qymcad_solver::sketch::ConstraintKey { raw: change.constraint.raw() };
-                held_alone(independence(&problem, key, probe))?;
-            }
-            Ok(())
-        }
-        SketchOp::MoveLabel(label) => {
-            let s = sketch(view, label.sketch)?;
-            let held = s
-                .constraints
-                .get(label.constraint)
-                .ok_or_else(|| Refusal::gone(AnyId::Constraint(label.constraint)))?;
-            if held.dimension.is_none() { Err(r::not_a_dimension(label.constraint)) } else { Ok(()) }
-        }
+        SketchOp::SetDriven(change) => driven_check(view, probe, change),
+        SketchOp::MoveLabel(label) => label_check(view, label),
         SketchOp::SetConstruction(change) => entities(view, change.sketch, &change.entities),
         SketchOp::DeleteItems(delete) => items(view, delete),
         SketchOp::Trim(_)
@@ -303,69 +258,13 @@ fn whole_sketch(op: &SketchOp, view: Checked<'_>, probe: &dyn TrialProbe) -> Res
 /// The check of the requests that cut curves and corners.
 fn cutting(op: &SketchOp, view: Checked<'_>) -> Result<(), Refusal> {
     match op {
-        SketchOp::Trim(trim) => {
-            let s = sketch(view, trim.sketch)?;
-            there(s.entities.get(trim.entity), AnyId::Entity(trim.entity))?;
-            trim_plan(s, trim.entity, trim.near).map(|_| ()).ok_or_else(r::no_size)
-        }
-        SketchOp::Extend(extend) => {
-            let s = sketch(view, extend.sketch)?;
-            there(s.entities.get(extend.entity), AnyId::Entity(extend.entity))?;
-            if let crate::ExtendTill::Curve(to) = extend.till {
-                there(s.entities.get(to), AnyId::Entity(to))?;
-            }
-            extensions(s, *extend).map(|_| ())
-        }
-        SketchOp::Break(at) => {
-            let s = sketch(view, at.sketch)?;
-            there(s.entities.get(at.entity), AnyId::Entity(at.entity))?;
-            if at_an_end(s, at.entity, at.at) { Err(r::break_at_end()) } else { Ok(()) }
-        }
-        SketchOp::CutAtCrossing(at) => {
-            let s = sketch(view, at.sketch)?;
-            there(s.entities.get(at.first), AnyId::Entity(at.first))?;
-            there(s.entities.get(at.second), AnyId::Entity(at.second))?;
-            if at.first == at.second {
-                return Err(r::no_crossing());
-            }
-            super::cut::crossing_to_cut(s, *at).map(drop)
-        }
-        SketchOp::PowerTrim(path) => {
-            let s = sketch(view, path.sketch)?;
-            if path.path.len() < 2 {
-                return Err(r::too_few_points());
-            }
-            if trail_crosses(s, &path.path) { Ok(()) } else { Err(r::no_crossing()) }
-        }
-        SketchOp::Corner(cut) => {
-            let s = sketch(view, cut.sketch)?;
-            if let CornerSet::Pair { first, second, .. } = &cut.corners {
-                there(s.entities.get(*first), AnyId::Entity(*first))?;
-                there(s.entities.get(*second), AnyId::Entity(*second))?;
-            }
-            if let CornerSet::Curves(picked) = &cut.corners {
-                picked.iter().try_for_each(|e| there(s.entities.get(*e), AnyId::Entity(*e)))?;
-            }
-            if let CornerSet::Set { crossings, .. } = &cut.corners {
-                crossings
-                    .iter()
-                    .flat_map(|c| [c.first, c.second])
-                    .try_for_each(|e| there(s.entities.get(e), AnyId::Entity(e)))?;
-            }
-            let size = corner_size(view.values, &cut.tool)?;
-            for at in corners(s, &cut.corners)? {
-                cut_of(s, &at, size).ok_or_else(|| r::corner_does_not_fit(at.place()))?;
-            }
-            Ok(())
-        }
-        SketchOp::SetCornerSize(size) => {
-            let s = sketch(view, size.sketch)?;
-            there(s.entities.get(size.corner), AnyId::Entity(size.corner))?;
-            if !resize_fits(s, size) {
-                return Err(r::not_a_corner());
-            }
-            corner_size(view.values, &size.tool).map(|_| ())
-        }
+        SketchOp::Trim(trim) => trim_check(view, trim),
+        SketchOp::Extend(extend) => extend_check(view, extend),
+        SketchOp::Break(at) => break_check(view, at),
+        SketchOp::CutAtCrossing(at) => crossing_check(view, at),
+        SketchOp::PowerTrim(path) => power_trim_check(view, path),
+        SketchOp::Corner(cut) => corner_check(view, cut),
+        SketchOp::SetCornerSize(size) => corner_size_check(view, size),
         SketchOp::Create(_)
         | SketchOp::ReplaceSeat(_)
         | SketchOp::SetOrigin(_)
@@ -431,44 +330,10 @@ fn mirror_check(view: Checked<'_>, mirror: &crate::MirrorItems) -> Result<(), Re
 /// The check of the requests that make copies, patterns and projections, and that edit items.
 fn making(op: &SketchOp, view: Checked<'_>) -> Result<(), Refusal> {
     match op {
-        SketchOp::Offset(offset) => {
-            let s = sketch(view, offset.sketch)?;
-            entities(view, offset.sketch, &offset.entities)?;
-            let distance =
-                judged(view.values, &offset.distance, sketch_size_spec(SketchSize::OffsetDistance), "distance")?;
-            let laid = super::offset::laying(offset, distance);
-            super::offset::plan(s, &laid.op, laid.distance).map(|_| ()).map_err(r::offset)
-        }
+        SketchOp::Offset(offset) => offset_check(view, offset),
         SketchOp::Mirror(mirror) => mirror_check(view, mirror),
-        SketchOp::Transform(transform) => {
-            let s = sketch(view, transform.sketch)?;
-            if (transform.texts.is_empty() && transform.points.is_empty()) || !transform.entities.is_empty() {
-                entities(view, transform.sketch, &transform.entities)?;
-            }
-            transform.texts.iter().try_for_each(|t| there(s.texts.get(*t), AnyId::Text(*t)))?;
-            transform.points.iter().try_for_each(|p| there(s.points.get(*p), AnyId::SketchPoint(*p)))?;
-            match &transform.how {
-                ItemTransform::Scale { factor, .. } if !(factor.is_finite() && *factor > 0.0) => Err(r::scale_factor()),
-                ItemTransform::Rotate { by, .. } => {
-                    judged(view.values, by, sketch_size_spec(SketchSize::RotateTurn), "angle").map(|_| ())
-                }
-                ItemTransform::Scale { .. } | ItemTransform::Move { .. } | ItemTransform::Copy { .. } => Ok(()),
-            }
-        }
-        SketchOp::Pattern(pattern) => {
-            let s = sketch(view, pattern.sketch)?;
-            if pattern.points.is_empty() {
-                entities(view, pattern.sketch, &pattern.source)?;
-            }
-            pattern.source.iter().try_for_each(|e| there(s.entities.get(*e), AnyId::Entity(*e)))?;
-            pattern.points.iter().try_for_each(|p| there(s.points.get(*p), AnyId::SketchPoint(*p)))?;
-            // a pattern reopened is a record of a layout, never a mirror, whose kind the layout would overwrite
-            if let Some(id) = pattern.pattern {
-                let laid = s.patterns.get(id).filter(|p| !matches!(p.kind, qymcad_doc::PatternKind::Mirror(_)));
-                there(laid, AnyId::Pattern(id))?;
-            }
-            layout(view, &pattern.layout, pattern.pattern)
-        }
+        SketchOp::Transform(transform) => transform_check(view, transform),
+        SketchOp::Pattern(pattern) => pattern_check(view, pattern),
         SketchOp::DeletePattern(at) => {
             there(sketch(view, at.sketch)?.patterns.get(at.pattern), AnyId::Pattern(at.pattern))
         }
@@ -481,15 +346,9 @@ fn making(op: &SketchOp, view: Checked<'_>) -> Result<(), Refusal> {
         SketchOp::DragPoints(drag) => drag_check(view, drag),
         SketchOp::PlacePoints(place) => place_check(view, place),
         SketchOp::SetText(text) => text_check(view, text),
-        SketchOp::SetNote(note) => {
-            there(sketch(view, note.sketch)?.notes.get(note.note), AnyId::Note(note.note))?;
-            if note.content.trim().is_empty() { Err(r::note_empty()) } else { Ok(()) }
-        }
+        SketchOp::SetNote(note) => note_check(view, note),
         SketchOp::SetFigure(figure) => figure_size(view, figure),
-        SketchOp::AcceptFoundByPlace(found) => {
-            sketch(view, found.sketch)?;
-            if found.rebinds.is_empty() { Err(r::rebind_unknown()) } else { Ok(()) }
-        }
+        SketchOp::AcceptFoundByPlace(found) => found_check(view, found),
         SketchOp::Create(_)
         | SketchOp::ReplaceSeat(_)
         | SketchOp::SetOrigin(_)

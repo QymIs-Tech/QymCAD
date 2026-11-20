@@ -13,8 +13,8 @@ use qymcad_notice::{Notice, Source};
 use qymcad_ops::{ClipHow, ClipRequest, OpRequest};
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_session::{
-    Choice, ChooserFor, ChosenFile, ClipOutcome, FileOutcome, FileRequest, ImportFrom, ImportRequest, Navigated,
-    OpOutcome, PendingAnswer, SketchScopeChange, SketchScoped, UnsavedAnswer,
+    Choice, ChooserFor, ChosenFile, ClipOutcome, FileOutcome, FileRequest, ImportFrom, ImportRequest, OpOutcome,
+    PendingAnswer, SketchScopeChange, SketchScoped, UnsavedAnswer,
 };
 use qymcad_settings::{Effect, SettingsChange};
 use qymcad_shell::{DialogId, ModalChange, ModalWait, ShellRequest};
@@ -23,12 +23,11 @@ use qymcad_ui::SettingsAsk;
 use qymcad_words::Words;
 
 use super::{Program, World};
-use crate::ask::{
-    Ask, BenchEvent, ChooseFor, CommandAsk, ExportChoice, FileAsk, HistoryMove, LookAsk, Opening, SwitchAsk, ToolAsk,
-};
-use crate::panels::{dialogs, tree};
+use crate::ask::{Ask, ChooseFor, CommandAsk, ExportChoice, FileAsk, LookAsk, Opening, SwitchAsk, ToolAsk};
+use crate::panels::dialogs;
 use crate::said::AppSaid;
 
+mod answers;
 mod clip;
 pub(crate) use clip::bench_command;
 use clip::{SKETCH_COPY, SKETCH_CUT, SKETCH_PASTE, filters, paste_into, sketch_landing};
@@ -57,40 +56,19 @@ impl Program {
             Ask::Command(command) => self.run_command(&command),
             Ask::Tool(ToolAsk::Request { request, origin }) => self.tool_request(request, origin),
             Ask::Tool(ToolAsk::Event(event)) => self.tool_event(event),
-            Ask::Bench(BenchEvent { bench, event }) => {
-                let held = super::tool::held_records(&self.hand.tools);
-                let outcome = self.world.with_bench(&held, |view| self.world.registry.ui_event(&bench, &event, view));
-                self.bench_asks(outcome.asks);
-            }
+            Ask::Bench(event) => self.bench_event(event),
             Ask::BenchAsks(asks) => self.bench_asks(asks),
             Ask::HandShow(tick) => self.world.session.hand_show(tick),
             Ask::MeshDetail(choice) => self.mesh_detail(choice),
-            Ask::Select(change) => {
-                let rows = tree::order(&self.world);
-                self.world.session.select(change, &rows);
-            }
+            Ask::Select(change) => self.select(change),
             Ask::View(change) => {
                 let _applied = self.world.session.view(change);
             }
             Ask::Orbit3d(tick) => self.orbit_3d(tick),
             Ask::Fit => self.fit_view(),
-            Ask::Navigate(change) => match self.world.session.navigate(change) {
-                Navigated::Moved => self.left_bench(),
-                Navigated::Stayed(refused) => self.say(Notice::of(&refused), Source::Window),
-            },
+            Ask::Navigate(change) => self.navigate(change),
             Ask::Sketch(change) => self.sketch_scope(change),
-            Ask::History(step) => {
-                let worked_in = self.world.session.read().context().clone();
-                let _moved = match step {
-                    HistoryMove::Undo => self.undo_past_box(),
-                    HistoryMove::Redo => self.world.session.redo(),
-                };
-                // a step taken back or brought back puts back the component it was worked in with: a tool of the
-                // workbench left is put down, as a step into a component puts it down
-                if *self.world.session.read().context() != worked_in {
-                    self.left_bench();
-                }
-            }
+            Ask::History(step) => self.history(step),
             Ask::RebuildEverything => self.world.session.rebuild_everything(),
             Ask::File(FileAsk::Request(request)) => self.file(request),
             Ask::File(FileAsk::Choose(ChooseFor::Open)) => self.file(FileRequest::Choose(Choice::Open)),
@@ -117,35 +95,18 @@ impl Program {
             Ask::Delete(ask) => self.delete(ask),
             Ask::Unlink(ask) => super::unlink::answered(self, ask),
             Ask::SelectAll => self.select_all(),
-            Ask::FocusSearch => {
-                if let Some(ctx) = &self.hand.ctx {
-                    ctx.data_mut(|data| data.insert_temp(crate::panels::bars::search_id(), true));
-                }
-            }
+            Ask::FocusSearch => self.focus_search(),
             Ask::OpenRecent(path) => self.open_recent(&path),
             Ask::ClearRecent => self.clear_recent(),
             Ask::CloseStart => self.hand.start = crate::program::StartScreenState::Closed,
             Ask::UpdatesSeen => self.world.updates.seen(),
-            Ask::CrashesSeen => {
-                for report in std::mem::take(&mut self.hand.crashes) {
-                    if let Err(refusal) = report.mark_seen() {
-                        self.say(Notice::of(&refusal), Source::Window);
-                    }
-                }
-            }
-            Ask::GraphicsBackToNormal => {
-                self.world.lifecycle.back_to_normal();
-                self.hand.back_to_normal = crate::program::BackToNormal::Asked;
-            }
+            Ask::CrashesSeen => self.crashes_seen(),
+            Ask::GraphicsBackToNormal => self.graphics_back_to_normal(),
             Ask::Expand(ask) => self.expand(ask),
             Ask::Say(notice) => self.say(notice, Source::Window),
             Ask::Open(opening) => self.open(opening, Press::Opens),
             Ask::Toggle(opening) => self.open(opening, Press::Toggles),
-            Ask::Quit => {
-                if let Some(ctx) = &self.hand.ctx {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                }
-            }
+            Ask::Quit => self.quit(),
         }
     }
 
