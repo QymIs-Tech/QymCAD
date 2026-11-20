@@ -222,6 +222,16 @@ impl Run<'_> {
         if !self.in_hand() {
             return Ok(Done::Gap(Gap::PutDownByUse));
         }
+        // the way of a shape stands on the bar while the shape is new: a shape laid keeps the way it was drawn, so its
+        // group is walked on a fresh take, before the shape is begun
+        let group = second.group.clone();
+        let shown = self.driver.harness().held(|tool| {
+            tool.spec.modes.iter().find(|mode| mode.key == group).is_some_and(|mode| mode.shown.holds(tool.state))
+        });
+        if shown == Some(false) {
+            self.down()?;
+            self.take()?;
+        }
         let at = Snapshot::of(self.driver)?;
         self.mode(&pair.start)?;
         let dimmed = self.driver.harness().held(|tool| tool.derived.unavailable.contains(&second));
