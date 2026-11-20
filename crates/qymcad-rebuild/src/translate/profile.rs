@@ -21,7 +21,7 @@ use super::{Asked, meets};
 use crate::axis::node_axis;
 use crate::ctx::{Ctx, carried, what};
 use crate::sketch::{ForeignSeat, ProfileFound, chain, line_ends, named_section, profile, profile_with_faces};
-use crate::{BodyKey, RebuildRefusal};
+use crate::{BodyKey, Found, RebuildRefusal};
 
 /// The way a one-sided extent grows from the plane.
 fn way_of(sides: Sides) -> Way {
@@ -53,56 +53,7 @@ pub(super) fn prism(
     let meets = meets(ctx, node, f.combine)?;
     let one_sided_cut = meets.combine == qymcad_kernel_port::Combine::Cut && matches!(f.extent, Extent::Length { .. });
     let ends = if one_sided_cut { ToolEnds::OneSidedCut } else { ToolEnds::Kept };
-    let reach = match &f.extent {
-        // the sign of a length is its side: along the normal of the sketch plane when positive
-        Extent::Length { .. } => {
-            let d = ctx.number(node, FeatureField::Distance)?;
-            PrismReach::Span(ToolSpan { start: Length::mm(d.min(0.0)), length: Length::mm(d.abs()), ends })
-        }
-        Extent::Symmetric { .. } => {
-            let d = ctx.number(node, FeatureField::Distance)?.abs();
-            PrismReach::Span(ToolSpan { start: Length::mm(-d * 0.5), length: Length::mm(d), ends })
-        }
-        // the first along the normal by its sign, the second on the other side of the plane from it
-        Extent::TwoSides { .. } => {
-            let first = ctx.number(node, FeatureField::Distance)?;
-            let second = ctx.number(node, FeatureField::SecondDistance)?;
-            let start = if first < 0.0 { first } else { -second };
-            PrismReach::Span(ToolSpan { start: Length::mm(start), length: Length::mm(first.abs() + second), ends })
-        }
-        Extent::ThroughAll { side } => PrismReach::ThroughAll { way: way_of(*side) },
-        Extent::ThroughAllBothSides => PrismReach::ThroughAll { way: Way::BothWays },
-        // a face of the body worked on, of another body of the part or of a sheet, as the face's own body names it
-        Extent::ToFace { body, face, side, crossing } => {
-            let foreign = ctx.view.node(body.node).is_some_and(|maker| maker.part != record.part);
-            let carry = crate::sketch::face_carry(ctx, record, seat, &FaceRef { body: *body, face: face.clone() })?;
-            let body = BodyKey::from(*body);
-            let one = ctx.resolve_one(face, body, what(key!("rebuild-what-up-to-face")))?;
-            found.extend(carried(&one.resolved));
-            if foreign {
-                // a face of another part is read on its own body and carried here as its plane: the kernel meets a
-                // face only on a body of the part it builds; a curved face of another part is refused, having no plane
-                // a curved face of another part is refused at this node, in the words of a face that is not flat
-                let own = ctx.face_plane(body, one.name).map_err(|_| RebuildRefusal::FaceNotFlat.of_node(node))?;
-                let plane = own.moved(carry);
-                PrismReach::UpToPlane { start: Length::mm(0.0), plane, way: up_to_way(*side) }
-            } else {
-                let face = FaceOn { body: ctx.held(body)?, face: one.name };
-                let crossing = match crossing {
-                    DocCrossing::First => Crossing::First,
-                    DocCrossing::Last => Crossing::Last,
-                };
-                PrismReach::UpToFace { start: Length::mm(0.0), face, way: up_to_way(*side), crossing }
-            }
-        }
-        Extent::ToPlane { plane, side } => {
-            // a face picked is an up-to-face of its own body, never a plane read here
-            let face_plane = || Err(RebuildRefusal::NoPartBody.of_node(node));
-            let read = super::surface::feature_plane(ctx, plane, face_plane)?;
-            found.extend(read.found);
-            PrismReach::UpToPlane { start: Length::mm(0.0), plane: read.plane, way: up_to_way(*side) }
-        }
-    };
+    let reach = reach(&PrismOn { ctx, record, seat }, &f.extent, ends, &mut found)?;
     let work = Work::Prism(PrismAsk {
         profiles: Profiles { plane: profile.plane, regions: profile.wires },
         reach,
@@ -112,6 +63,85 @@ pub(super) fn prism(
         .named(RoleSources::Profile { sides: profile.sides, regions: profile.regions })
         .found(found)
         .parting_by(&meets))
+}
+
+/// Where a prism reads its extent: the context, its node, and the face of another part it is seated on.
+struct PrismOn<'r, 'c> {
+    ctx: &'r Ctx<'c>,
+    record: &'r Node,
+    seat: Option<&'r ForeignSeat>,
+}
+
+/// The face a prism runs up to, as its extent names it.
+#[derive(Clone, Copy)]
+struct UpToFace<'e> {
+    body: qymcad_doc::BodyRef,
+    face: &'e qymcad_doc::TopoRef,
+    side: Option<Sides>,
+    crossing: DocCrossing,
+}
+
+/// How far a prism reaches by its extent, the names read on the way added to `found`.
+fn reach(on: &PrismOn<'_, '_>, extent: &Extent, ends: ToolEnds, found: &mut Vec<Found>) -> Result<PrismReach, Refusal> {
+    let node = on.record.id;
+    Ok(match extent {
+        // the sign of a length is its side: along the normal of the sketch plane when positive
+        Extent::Length { .. } => {
+            let d = on.ctx.number(node, FeatureField::Distance)?;
+            PrismReach::Span(ToolSpan { start: Length::mm(d.min(0.0)), length: Length::mm(d.abs()), ends })
+        }
+        Extent::Symmetric { .. } => {
+            let d = on.ctx.number(node, FeatureField::Distance)?.abs();
+            PrismReach::Span(ToolSpan { start: Length::mm(-d * 0.5), length: Length::mm(d), ends })
+        }
+        // the first along the normal by its sign, the second on the other side of the plane from it
+        Extent::TwoSides { .. } => {
+            let first = on.ctx.number(node, FeatureField::Distance)?;
+            let second = on.ctx.number(node, FeatureField::SecondDistance)?;
+            let start = if first < 0.0 { first } else { -second };
+            PrismReach::Span(ToolSpan { start: Length::mm(start), length: Length::mm(first.abs() + second), ends })
+        }
+        Extent::ThroughAll { side } => PrismReach::ThroughAll { way: way_of(*side) },
+        Extent::ThroughAllBothSides => PrismReach::ThroughAll { way: Way::BothWays },
+        // a face of the body worked on, of another body of the part or of a sheet, as the face's own body names it
+        Extent::ToFace { body, face, side, crossing } => {
+            up_to_face(on, UpToFace { body: *body, face, side: *side, crossing: *crossing }, found)?
+        }
+        Extent::ToPlane { plane, side } => {
+            // a face picked is an up-to-face of its own body, never a plane read here
+            let face_plane = || Err(RebuildRefusal::NoPartBody.of_node(node));
+            let read = super::surface::feature_plane(on.ctx, plane, face_plane)?;
+            found.extend(read.found);
+            PrismReach::UpToPlane { start: Length::mm(0.0), plane: read.plane, way: up_to_way(*side) }
+        }
+    })
+}
+
+/// The reach up to a face: a face of another part carried here as its plane, one of this part met as a face.
+fn up_to_face(on: &PrismOn<'_, '_>, to: UpToFace<'_>, found: &mut Vec<Found>) -> Result<PrismReach, Refusal> {
+    let PrismOn { ctx, record, seat } = *on;
+    let UpToFace { body, face, side, crossing } = to;
+    let node = record.id;
+    let foreign = ctx.view.node(body.node).is_some_and(|maker| maker.part != record.part);
+    let carry = crate::sketch::face_carry(ctx, record, seat, &FaceRef { body, face: face.clone() })?;
+    let body = BodyKey::from(body);
+    let one = ctx.resolve_one(face, body, what(key!("rebuild-what-up-to-face")))?;
+    found.extend(carried(&one.resolved));
+    Ok(if foreign {
+        // a face of another part is read on its own body and carried here as its plane: the kernel meets a
+        // face only on a body of the part it builds; a curved face of another part is refused, having no plane
+        // a curved face of another part is refused at this node, in the words of a face that is not flat
+        let own = ctx.face_plane(body, one.name).map_err(|_| RebuildRefusal::FaceNotFlat.of_node(node))?;
+        let plane = own.moved(carry);
+        PrismReach::UpToPlane { start: Length::mm(0.0), plane, way: up_to_way(side) }
+    } else {
+        let face = FaceOn { body: ctx.held(body)?, face: one.name };
+        let crossing = match crossing {
+            DocCrossing::First => Crossing::First,
+            DocCrossing::Last => Crossing::Last,
+        };
+        PrismReach::UpToFace { start: Length::mm(0.0), face, way: up_to_way(side), crossing }
+    })
 }
 
 /// The turn of a revolve as the kernel reads it: to one side the way the sign of the angle says, or half each way.

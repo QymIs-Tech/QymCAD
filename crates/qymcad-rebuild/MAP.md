@@ -78,13 +78,28 @@ THE TRANSLATOR from the assembly records to the solver's problem ([`asm_problem`
 - `impl qymcad_doc::Placements for Patterned<'_>`
   - `fn placement_of(&self, component: &ComponentRec) -> Placement`
 - `fn pattern_steps(view: DocView<'_>, evaluation: &Evaluation, on: &LaidOn<'_>, pattern: &CompPatternRec) -> Result<Vec<Placement>, qymcad_doc::Refusal>` - The world moves of the copies of a pattern of components from its source, in the order of its copies: a grid of up to three rows with the source at its first place, or turns about an axis sharing a whole turn or ending at a partial angle, the rule the circular array of bodies keeps.
+- `struct PatternNumbers` - The numbers of one pattern of components, read from the evaluation.
+- `impl PatternNumbers<'_>`
+  - `fn number(&self, field: CompPatternField) -> Result<f64, qymcad_doc::Refusal>` - A number of the pattern; its fault placed at its value.
+  - `fn count(&self, direction: ArrayDirection) -> Result<u32, qymcad_doc::Refusal>` - The count of copies along a direction, at least one.
+- `struct Steps` - The steps of the three rows of a grid.
+- `fn linear_steps(numbers: &PatternNumbers<'_>, rows: &qymcad_doc::CompRows) -> Result<Vec<Placement>, qymcad_doc::Refusal>` - The moves of a linear pattern: the steps of its rows, then its counts, read in that order.
+- `fn grid(steps: &Steps, counts: &Counts) -> Vec<Placement>` - Every place of the grid but the source's first one.
+- `fn circular_line(view: DocView<'_>, on: &LaidOn<'_>, pattern: &CompPatternRec, axis: &CompPatternAxis) -> Result<AxisLine, qymcad_doc::Refusal>` - The world line of the axis of a circular pattern: given, a datum axis where it stands, or an axis of a body.
+- `fn turns(numbers: &PatternNumbers<'_>, line: AxisLine) -> Result<Vec<Placement>, qymcad_doc::Refusal>` - The turns of a circular pattern about `line`: its copies share a whole turn, or step up to a partial angle with the last at its end.
 - `struct Counts` - The instances along each row of a grid.
 - `const WHOLE_TURN: f64` - How close to a whole turn the angle of a circular pattern is taken as one, in degrees: its copies then share the turn instead of the last landing on the source.
 - `pub(crate) struct LaidOn` - What the assembly is laid on besides its records: the datums placed, the bodies built and the table of names their references resolve against.
 - `fn pattern_body_axis(view: DocView<'_>, on: &LaidOn<'_>, pattern: &CompPatternRec, axis: &AxisOnBody) -> Result<AxisLine, qymcad_doc::Refusal>` - The world line of a circular pattern's axis taken off a body: read on the body as built by the one reading of a body axis ([`crate::axis::read_axis`]), in the frame of the body's part, and carried into the world by where the part stands, so the pattern follows the edge or the face it was picked on.
 - `pub(crate) struct Problem` - The problem and what could not go into it.
-- `fn grounded_in_sub(component: &ComponentRec, root: Id<ComponentRec>) -> bool` - The assembly problem of a revision, its anchors and tangent surfaces as the rebuild placed them.
-- `fn problem(view: DocView<'_>, evaluation: &Evaluation, anchors: &BTreeMap<Id<qymcad_doc::ConnectorRec>, Placement>, tangents: &BTreeMap<Id<MateRec>, TangentPlaces>, on: &LaidOn<'_>) -> Problem`
+- `fn grounded_in_sub(component: &ComponentRec, root: Id<ComponentRec>) -> bool` - Whether `component` is grounded inside a sub-assembly: fixed in its parent, not in the world, as the released program held it (grounded means fixed within its own assembly) and as a part grounded in a sub-assembly of Fusion moves with it.
+- `fn problem(view: DocView<'_>, evaluation: &Evaluation, anchors: &BTreeMap<Id<qymcad_doc::ConnectorRec>, Placement>, tangents: &BTreeMap<Id<MateRec>, TangentPlaces>, on: &LaidOn<'_>) -> Problem` - The assembly problem of a revision, its anchors and tangent surfaces as the rebuild placed them.
+- `struct Laid` - What the joints and the mates of the assembly lay for the solver, and the faults met on the way.
+- `fn solver_bodies(view: DocView<'_>, poses: &BTreeMap<Id<ComponentRec>, Placement>, copies: &[Id<ComponentRec>]) -> Vec<AsmBody>` - The bodies of the solver: every component but the root at its pose, grounded where it is grounded in the world or a copy of a pattern.
+- `fn lay_joints(view: DocView<'_>, evaluation: &Evaluation, places: &MatePlaces<'_>, laid: &mut Laid)` - The mates of the joints; a joint that cannot be laid is a fault of it.
+- `fn lay_mates(view: DocView<'_>, places: &MatePlaces<'_>, laid: &mut Laid)` - The mates and widths of the mate records; one that cannot be laid is a fault of it.
+- `fn hold_grounded_in_sub(view: DocView<'_>, poses: &BTreeMap<Id<ComponentRec>, Placement>, laid: &mut Laid)` - Every component grounded inside a sub-assembly that a joint or a mate touches, held rigid to its parent.
+- `fn relations(view: DocView<'_>, evaluation: &Evaluation, faults: &mut Vec<AssemblyFault>) -> Vec<Relation>` - The relations between slots of joints; a loose one is a fault of it.
 - `fn anchor_of(anchors: &BTreeMap<Id<qymcad_doc::ConnectorRec>, Placement>, view: DocView<'_>, connector: Id<qymcad_doc::ConnectorRec>) -> Result<Anchor, qymcad_doc::Refusal>` - The world frame of a connector: its owner's world placement after its frame in the owner.
 - `fn joint_mate(view: DocView<'_>, evaluation: &Evaluation, anchors: &BTreeMap<Id<qymcad_doc::ConnectorRec>, Placement>, poses: &BTreeMap<Id<ComponentRec>, Placement>, joint: &JointRec) -> Result<JointLaid, qymcad_doc::Refusal>` - The solver's mate of one joint.
 - `struct JointLaid` - A joint laid for the solver, and the values of its slots that did not read: the joint holds without them, each said beside it.
@@ -886,6 +901,16 @@ THE TOPOLOGY RESOLVER: a stored reference ([`TopoRef`]) evaluated afresh against
 - `impl Trail`
   - `fn pick(&mut self, one: Picked, live: &Live<'_>) -> Option<NameId>` - One pick looked for ([`pick`]); an edge found nowhere is noted lost, once, wherever in the query it stands, and so is a name the table never held (the number of an old kernel no recipe named: what it was cannot be told, and its loss is said rather than passed over).
 - `fn query(q: &TopoQuery, live: &Live<'_>, trail: &mut Trail) -> Vec<NameId>` - The names a query finds, without judging their count.
+- `fn push_new(out: &mut Vec<NameId>, name: NameId)` - `name` added to `out` unless it stands there already.
+- `fn picks(many: &[Picked], live: &Live<'_>, trail: &mut Trail) -> Vec<NameId>` - The picks found, each once, in their order.
+- `fn of_node(live: &Live<'_>, node: Id<Node>, roles: RoleFilter) -> Vec<NameId>` - The faces a node made, of every role or of one.
+- `fn from_source(live: &Live<'_>, source: &TopoSource) -> Vec<NameId>` - The faces made from one source: a curve, a point or a name.
+- `fn oriented(live: &Live<'_>, direction: Unit3, within: Angle) -> Vec<NameId>` - The faces whose normal lies within `within` of `direction`.
+- `fn largest(live: &Live<'_>) -> Vec<NameId>` - The faces of the largest area, within [`tol::LARGEST_SHARE`] of it.
+- `fn adjacent(faces: &[NameId], live: &Live<'_>) -> Vec<NameId>` - The edges bounding any of `faces`.
+- `struct Sides` - The faces on the two sides of an edge looked for.
+- `impl Sides`
+  - `fn joined_by(&self, live: &Live<'_>) -> Vec<NameId>` - The edges between a face of `first` and one of `second`.
 - `fn extreme(live: &Live<'_>, axis: Axis3, end: ExtremeEnd) -> Vec<NameId>` - The faces at one end of an axis: every face whose centre lies within [`tol::EXTREME_SAME`] of the extreme.
 - `fn tangent_at(edge: &MeshEdge<NameId>, at: Point3) -> Option<Unit3>` - The tangent of an edge at a point on it: exact for a circle, the edge's own direction otherwise.
 - `fn shared_end(edges: [&MeshEdge<NameId>; 2]) -> Option<Point3>` - The end two edges share, if they share one.
@@ -1022,6 +1047,10 @@ The translators of the nodes that make a solid from a profile or from numbers: p
 - `fn way_of(sides: Sides) -> Way` - The way a one-sided extent grows from the plane.
 - `fn up_to_way(side: Option<Sides>) -> UpToWay` - The way a tool up to a face or a plane runs: toward it while no side is set, else the side set.
 - `pub(super) fn prism(ctx: &Ctx<'_>, record: &Node, f: &PrismFeature, seat: Option<&ForeignSeat>) -> Result<Asked, Refusal>` - A prism: the regions pushed along the normal of their plane.
+- `struct PrismOn` - Where a prism reads its extent: the context, its node, and the face of another part it is seated on.
+- `struct UpToFace` - The face a prism runs up to, as its extent names it.
+- `fn reach(on: &PrismOn<'_, '_>, extent: &Extent, ends: ToolEnds, found: &mut Vec<Found>) -> Result<PrismReach, Refusal>` - How far a prism reaches by its extent, the names read on the way added to `found`.
+- `fn up_to_face(on: &PrismOn<'_, '_>, to: UpToFace<'_>, found: &mut Vec<Found>) -> Result<PrismReach, Refusal>` - The reach up to a face: a face of another part carried here as its plane, one of this part met as a face.
 - `fn turn_of(angle: Angle, way: DocWay) -> RevolveTurn` - The turn of a revolve as the kernel reads it: to one side the way the sign of the angle says, or half each way.
 - `pub(super) fn revolve(ctx: &Ctx<'_>, node: Id<Node>, f: &RevolveFeature, seat: Option<&ForeignSeat>) -> Result<Asked, Refusal>` - A revolve: the regions turned about an axis in their plane.
 - `pub(super) fn sweep(ctx: &Ctx<'_>, record: &Node, f: &SweepFeature, seat: Option<&ForeignSeat>) -> Result<Asked, Refusal>` - A sweep: the regions carried along a path of a sketch or of edges; a face of another part read in context (`seat`) carried into this part.

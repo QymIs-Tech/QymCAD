@@ -289,7 +289,7 @@ fn a_face_pick_with_a_place_is_not_carried_onto_the_other_piece_elsewhere() {
 #[test]
 fn the_other_piece_is_told_as_a_find_by_place() {
     let mut report = crate::RebuildReport::default();
-    let node = qymcad_doc::IdAlloc::past(1, None).fresh::<qymcad_doc::Node>();
+    let node = qymcad_doc::IdAlloc::past(1, None).fresh::<Node>();
     let mut names = NameTable::default();
     let was = face(&mut names, face_name(FaceRole::Wall, 1, 1));
     let now = face(&mut names, face_name(FaceRole::Wall, 1, 2));
@@ -320,7 +320,7 @@ fn an_edge_found_as_the_other_piece_marks_its_step() {
     let carried = Picking { now: Some(of_piece), by: vec![FoundBy::OtherPiece] };
     assert_eq!(bench.pick(Picked { name: picked, seen: None }), carried, "the edge on the other piece");
     let mut report = crate::RebuildReport::default();
-    let node = qymcad_doc::IdAlloc::past(1, None).fresh::<qymcad_doc::Node>();
+    let node = qymcad_doc::IdAlloc::past(1, None).fresh::<Node>();
     let found = Found { was: picked, now: of_piece, by: FoundBy::OtherPiece };
     let notes = crate::land::notes_of(&[found], &mut report, node);
     assert_eq!(notes, vec![crate::NodeNote::FoundByPlace { was: picked, now: of_piece }], "the step is marked");

@@ -182,62 +182,115 @@ fn pattern_steps(
     on: &LaidOn<'_>,
     pattern: &CompPatternRec,
 ) -> Result<Vec<Placement>, qymcad_doc::Refusal> {
-    let number = |field: CompPatternField| {
-        let key = ValueKey::CompPattern(CompPatternValue { pattern: pattern.id, field });
-        evaluation.number(&key).map_err(|fault| fault.refusal().at(key))
-    };
-    let count = |direction: ArrayDirection| number(CompPatternField::Count(direction)).map(|n| whole(n).max(1));
+    let numbers = PatternNumbers { evaluation, pattern: pattern.id };
     match &pattern.layout {
-        CompPatternLayout::Linear(rows) => {
-            let along = |row: &qymcad_doc::CompRow, direction: ArrayDirection| -> Result<Vec3, qymcad_doc::Refusal> {
-                Ok(row.direction.get() * number(CompPatternField::Step(direction))?)
-            };
-            let first = along(&rows.first, ArrayDirection::First)?;
-            let second = along(&rows.second, ArrayDirection::Second)?;
-            let third = along(&rows.third, ArrayDirection::Third)?;
-            let counts = Counts {
-                first: count(ArrayDirection::First)?,
-                second: count(ArrayDirection::Second)?,
-                third: count(ArrayDirection::Third)?,
-            };
-            let mut out = Vec::new();
-            for l in 0..counts.third {
-                for j in 0..counts.second {
-                    for i in 0..counts.first {
-                        if i == 0 && j == 0 && l == 0 {
-                            continue;
-                        }
-                        out.push(Placement::shift(first * f64::from(i) + second * f64::from(j) + third * f64::from(l)));
-                    }
-                }
-            }
-            Ok(out)
-        }
+        CompPatternLayout::Linear(rows) => linear_steps(&numbers, rows),
         CompPatternLayout::Circular { axis, .. } => {
-            let line = match axis {
-                CompPatternAxis::Fixed { origin, direction } => AxisLine { origin: *origin, direction: *direction },
-                CompPatternAxis::Datum(datum) => {
-                    let not_placed = || {
-                        RebuildRefusal::DatumNotPlaced { datum: AnyId::Axis(*datum) }
-                            .at(qymcad_doc::RefusalPlace::Record(AnyId::CompPattern(pattern.id)))
-                    };
-                    let Some(DatumPlace::Axis(local)) = on.datums.get(&AnyId::Axis(*datum)).copied() else {
-                        return Err(not_placed());
-                    };
-                    let world = world_by(&view, ItemRef::Record(AnyId::Axis(*datum)), &qymcad_doc::Authored)
-                        .map_err(|_| not_placed())?;
-                    local.moved(world)
-                }
-                CompPatternAxis::Body(axis) => pattern_body_axis(view, on, pattern, axis)?,
-            };
-            let angle = number(CompPatternField::Angle)?;
-            let copies = count(ArrayDirection::First)?;
-            let whole_turn = (angle.abs() - 360.0).abs() <= WHOLE_TURN || angle.abs() > 360.0;
-            let gaps = if whole_turn { copies } else { copies.saturating_sub(1).max(1) };
-            let step = angle / f64::from(gaps);
-            Ok((1..copies).map(|k| Placement::about_line(line, Angle::degrees(step * f64::from(k)))).collect())
+            let line = circular_line(view, on, pattern, axis)?;
+            turns(&numbers, line)
         }
     }
+}
+
+/// The numbers of one pattern of components, read from the evaluation.
+struct PatternNumbers<'e> {
+    evaluation: &'e Evaluation,
+    pattern: Id<CompPatternRec>,
+}
+
+impl PatternNumbers<'_> {
+    /// A number of the pattern; its fault placed at its value.
+    fn number(&self, field: CompPatternField) -> Result<f64, qymcad_doc::Refusal> {
+        let key = ValueKey::CompPattern(CompPatternValue { pattern: self.pattern, field });
+        self.evaluation.number(&key).map_err(|fault| fault.refusal().at(key))
+    }
+
+    /// The count of copies along a direction, at least one.
+    fn count(&self, direction: ArrayDirection) -> Result<u32, qymcad_doc::Refusal> {
+        self.number(CompPatternField::Count(direction)).map(|n| whole(n).max(1))
+    }
+}
+
+/// The steps of the three rows of a grid.
+struct Steps {
+    first: Vec3,
+    second: Vec3,
+    third: Vec3,
+}
+
+/// The moves of a linear pattern: the steps of its rows, then its counts, read in that order.
+fn linear_steps(
+    numbers: &PatternNumbers<'_>,
+    rows: &qymcad_doc::CompRows,
+) -> Result<Vec<Placement>, qymcad_doc::Refusal> {
+    let along = |row: &qymcad_doc::CompRow, direction: ArrayDirection| -> Result<Vec3, qymcad_doc::Refusal> {
+        Ok(row.direction.get() * numbers.number(CompPatternField::Step(direction))?)
+    };
+    let steps = Steps {
+        first: along(&rows.first, ArrayDirection::First)?,
+        second: along(&rows.second, ArrayDirection::Second)?,
+        third: along(&rows.third, ArrayDirection::Third)?,
+    };
+    let counts = Counts {
+        first: numbers.count(ArrayDirection::First)?,
+        second: numbers.count(ArrayDirection::Second)?,
+        third: numbers.count(ArrayDirection::Third)?,
+    };
+    Ok(grid(&steps, &counts))
+}
+
+/// Every place of the grid but the source's first one.
+fn grid(steps: &Steps, counts: &Counts) -> Vec<Placement> {
+    let mut out = Vec::new();
+    for l in 0..counts.third {
+        for j in 0..counts.second {
+            for i in 0..counts.first {
+                if i == 0 && j == 0 && l == 0 {
+                    continue;
+                }
+                out.push(Placement::shift(
+                    steps.first * f64::from(i) + steps.second * f64::from(j) + steps.third * f64::from(l),
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// The world line of the axis of a circular pattern: given, a datum axis where it stands, or an axis of a body.
+fn circular_line(
+    view: DocView<'_>,
+    on: &LaidOn<'_>,
+    pattern: &CompPatternRec,
+    axis: &CompPatternAxis,
+) -> Result<AxisLine, qymcad_doc::Refusal> {
+    Ok(match axis {
+        CompPatternAxis::Fixed { origin, direction } => AxisLine { origin: *origin, direction: *direction },
+        CompPatternAxis::Datum(datum) => {
+            let not_placed = || {
+                RebuildRefusal::DatumNotPlaced { datum: AnyId::Axis(*datum) }
+                    .at(qymcad_doc::RefusalPlace::Record(AnyId::CompPattern(pattern.id)))
+            };
+            let Some(DatumPlace::Axis(local)) = on.datums.get(&AnyId::Axis(*datum)).copied() else {
+                return Err(not_placed());
+            };
+            let world = world_by(&view, ItemRef::Record(AnyId::Axis(*datum)), &qymcad_doc::Authored)
+                .map_err(|_| not_placed())?;
+            local.moved(world)
+        }
+        CompPatternAxis::Body(axis) => pattern_body_axis(view, on, pattern, axis)?,
+    })
+}
+
+/// The turns of a circular pattern about `line`: its copies share a whole turn, or step up to a partial angle with
+/// the last at its end.
+fn turns(numbers: &PatternNumbers<'_>, line: AxisLine) -> Result<Vec<Placement>, qymcad_doc::Refusal> {
+    let angle = numbers.number(CompPatternField::Angle)?;
+    let copies = numbers.count(ArrayDirection::First)?;
+    let whole_turn = (angle.abs() - 360.0).abs() <= WHOLE_TURN || angle.abs() > 360.0;
+    let gaps = if whole_turn { copies } else { copies.saturating_sub(1).max(1) };
+    let step = angle / f64::from(gaps);
+    Ok((1..copies).map(|k| Placement::about_line(line, Angle::degrees(step * f64::from(k)))).collect())
 }
 
 /// The instances along each row of a grid.
@@ -290,7 +343,6 @@ pub(crate) struct Problem {
     joints: BTreeMap<MateKey, Id<JointRec>>,
 }
 
-/// The assembly problem of a revision, its anchors and tangent surfaces as the rebuild placed them.
 /// Whether `component` is grounded inside a sub-assembly: fixed in its parent, not in the world, as the released
 /// program held it (grounded means fixed within its own assembly) and as a part grounded in a sub-assembly of Fusion
 /// moves with it. The first joint made inside a sub-assembly grounds one of its children.
@@ -298,6 +350,7 @@ fn grounded_in_sub(component: &ComponentRec, root: Id<ComponentRec>) -> bool {
     component.grounding == Grounding::Grounded && component.parent.is_some_and(|parent| parent != root)
 }
 
+/// The assembly problem of a revision, its anchors and tangent surfaces as the rebuild placed them.
 fn problem(
     view: DocView<'_>,
     evaluation: &Evaluation,
@@ -307,9 +360,34 @@ fn problem(
 ) -> Problem {
     let Poses { poses, faults: placed_faults } = world_poses(view, evaluation, on);
     let copies: Vec<Id<ComponentRec>> = view.comp_patterns().iter().flat_map(|p| p.copies.iter().copied()).collect();
+    let bodies = solver_bodies(view, &poses, &copies);
+    let mut laid = Laid { mates: Vec::new(), widths: Vec::new(), faults: placed_faults, joints: BTreeMap::new() };
+    let places = MatePlaces { anchors, tangents, poses: &poses };
+    lay_joints(view, evaluation, &places, &mut laid);
+    lay_mates(view, &places, &mut laid);
+    hold_grounded_in_sub(view, &poses, &mut laid);
+    let relations = relations(view, evaluation, &mut laid.faults);
+    let Laid { mates, widths, faults, joints } = laid;
+    Problem { asm: AsmProblem { bodies, mates, widths, relations }, faults, joints }
+}
+
+/// What the joints and the mates of the assembly lay for the solver, and the faults met on the way.
+struct Laid {
+    mates: Vec<Mate>,
+    widths: Vec<WidthMate>,
+    faults: Vec<AssemblyFault>,
+    joints: BTreeMap<MateKey, Id<JointRec>>,
+}
+
+/// The bodies of the solver: every component but the root at its pose, grounded where it is grounded in the world or
+/// a copy of a pattern.
+fn solver_bodies(
+    view: DocView<'_>,
+    poses: &BTreeMap<Id<ComponentRec>, Placement>,
+    copies: &[Id<ComponentRec>],
+) -> Vec<AsmBody> {
     let root = view.root();
-    let bodies: Vec<AsmBody> = view
-        .components()
+    view.components()
         .store()
         .iter()
         .filter(|c| c.id != root)
@@ -323,38 +401,48 @@ fn problem(
                 };
             Some(AsmBody { key: solver_body(c.id), pose, anchoring })
         })
-        .collect();
-    let mut faults = placed_faults;
-    let mut mates = Vec::new();
-    let mut widths = Vec::new();
-    let mut joints = BTreeMap::new();
+        .collect()
+}
+
+/// The mates of the joints; a joint that cannot be laid is a fault of it.
+fn lay_joints(view: DocView<'_>, evaluation: &Evaluation, places: &MatePlaces<'_>, laid: &mut Laid) {
     for joint in view.joints().iter() {
-        match joint_mate(view, evaluation, anchors, &poses, joint) {
+        match joint_mate(view, evaluation, places.anchors, places.poses, joint) {
             Ok(JointLaid { mate, unread }) => {
-                faults.extend(unread.into_iter().map(|refusal| AssemblyFault { at: AnyId::Joint(joint.id), refusal }));
-                joints.insert(mate.key, joint.id);
-                mates.push(mate);
+                laid.faults
+                    .extend(unread.into_iter().map(|refusal| AssemblyFault { at: AnyId::Joint(joint.id), refusal }));
+                laid.joints.insert(mate.key, joint.id);
+                laid.mates.push(mate);
             }
-            Err(refusal) => faults.push(AssemblyFault { at: AnyId::Joint(joint.id), refusal }),
+            Err(refusal) => laid.faults.push(AssemblyFault { at: AnyId::Joint(joint.id), refusal }),
         }
     }
+}
+
+/// The mates and widths of the mate records; one that cannot be laid is a fault of it.
+fn lay_mates(view: DocView<'_>, places: &MatePlaces<'_>, laid: &mut Laid) {
     for mate in view.mates().iter() {
-        let places = MatePlaces { anchors, tangents, poses: &poses };
-        match mate_mates(&places, view, mate) {
-            Ok(SolverMates::Joints(mut more)) => mates.append(&mut more),
-            Ok(SolverMates::Width(width)) => widths.push(*width),
-            Err(refusal) => faults.push(AssemblyFault { at: AnyId::Mate(mate.id), refusal }),
+        match mate_mates(places, view, mate) {
+            Ok(SolverMates::Joints(mut more)) => laid.mates.append(&mut more),
+            Ok(SolverMates::Width(width)) => laid.widths.push(*width),
+            Err(refusal) => laid.faults.push(AssemblyFault { at: AnyId::Mate(mate.id), refusal }),
         }
     }
+}
+
+/// Every component grounded inside a sub-assembly that a joint or a mate touches, held rigid to its parent.
+fn hold_grounded_in_sub(view: DocView<'_>, poses: &BTreeMap<Id<ComponentRec>, Placement>, laid: &mut Laid) {
+    let root = view.root();
     // A COMPONENT GROUNDED INSIDE A SUB-ASSEMBLY IS HELD RIGID TO ITS PARENT, so a joint on it moves the sub-assembly
     // with it. Held fixed in the world instead, a machine nested three deep (the beam grounded in its assembly, the
     // carriage in its own) put two grounded bodies on each slider, the one group of the machine did not hold, and the
     // solve gave no reading and left the head where it was authored whatever its drive. Only a component a joint or a
     // mate touches is held: one nothing touches is carried by its parent the same either way.
-    let touched: BTreeSet<SolverBody> = mates
+    let touched: BTreeSet<SolverBody> = laid
+        .mates
         .iter()
         .flat_map(|m| [m.first.body, m.second.body])
-        .chain(widths.iter().flat_map(|w| [w.first_wall.body, w.second_wall.body, w.tab.body]))
+        .chain(laid.widths.iter().flat_map(|w| [w.first_wall.body, w.second_wall.body, w.tab.body]))
         .collect();
     for c in view.components().store().iter().filter(|c| grounded_in_sub(c, root)) {
         let Some(parent) = c.parent else { continue };
@@ -362,7 +450,7 @@ fn problem(
         if !touched.contains(&solver_body(c.id)) {
             continue;
         }
-        mates.push(Mate {
+        laid.mates.push(Mate {
             key: grounding_key(c.id),
             kind: JointKind::Rigid,
             first: Anchor {
@@ -376,6 +464,10 @@ fn problem(
             limits: Limits::default(),
         });
     }
+}
+
+/// The relations between slots of joints; a loose one is a fault of it.
+fn relations(view: DocView<'_>, evaluation: &Evaluation, faults: &mut Vec<AssemblyFault>) -> Vec<Relation> {
     let mut relations = Vec::new();
     for r in view.relations().iter() {
         // a relation whose first joint is gone or has no such slot is as loose as one the solver refuses, and said so
@@ -410,7 +502,7 @@ fn problem(
             },
         });
     }
-    Problem { asm: AsmProblem { bodies, mates, widths, relations }, faults, joints }
+    relations
 }
 
 /// The world frame of a connector: its owner's world placement after its frame in the owner.

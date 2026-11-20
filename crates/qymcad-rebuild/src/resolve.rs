@@ -18,11 +18,11 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use qymcad_doc::{
-    Axis3, Cardinality, ExtremeEnd, NameId, NameTable, Picked, PlaceHint, RefFault, RoleFilter, TopoKind, TopoQuery,
-    TopoRef, TopoSource,
+    Axis3, Cardinality, ExtremeEnd, Id, NameId, NameTable, Node, Picked, PlaceHint, RefFault, RoleFilter, TopoKind,
+    TopoQuery, TopoRef, TopoSource,
 };
 use qymcad_kernel_port::{EdgeLine, NameSource, VertexEnd};
-use qymcad_math::{Point3, Unit3, tol};
+use qymcad_math::{Angle, Point3, Unit3, tol};
 use qymcad_mesh::{Built, EdgeShape, MeshEdge};
 use qymcad_phrase::{Phrase, key};
 
@@ -353,88 +353,22 @@ impl Trail {
 fn query(q: &TopoQuery, live: &Live<'_>, trail: &mut Trail) -> Vec<NameId> {
     match q {
         TopoQuery::Pick(one) => trail.pick(*one, live).into_iter().collect(),
-        TopoQuery::Picks(many) => {
-            let mut out = Vec::new();
-            for one in many {
-                if let Some(name) = trail.pick(*one, live)
-                    && !out.contains(&name)
-                {
-                    out.push(name);
-                }
-            }
-            out
-        }
-        TopoQuery::OfNode { node, roles } => live
-            .faces()
-            .into_iter()
-            .filter(|f| {
-                live.names.face_name(*f).is_some_and(|n| {
-                    n.node == node.key()
-                        && match roles {
-                            RoleFilter::Every => true,
-                            RoleFilter::Only(role) => n.role == *role,
-                        }
-                })
-            })
-            .collect(),
-        TopoQuery::FromSource { source } => {
-            let wanted = match source {
-                TopoSource::Entity(entity) => NameSource::Entity { entity: entity.key() },
-                TopoSource::Point(point) => NameSource::Entity { entity: point.key() },
-                TopoSource::Name(name) => NameSource::Name { name: *name },
-            };
-            live.faces().into_iter().filter(|f| live.names.face_name(*f).is_some_and(|n| n.source == wanted)).collect()
-        }
-        TopoQuery::Oriented { direction, within } => {
-            let cos = within.cos();
-            live.built
-                .faces()
-                .iter()
-                .filter(|f| f.face.normal().is_some_and(|n| n.get().dot(direction.get()) >= cos))
-                .map(|f| f.name)
-                .collect()
-        }
+        TopoQuery::Picks(many) => picks(many, live, trail),
+        TopoQuery::OfNode { node, roles } => of_node(live, *node, *roles),
+        TopoQuery::FromSource { source } => from_source(live, source),
+        TopoQuery::Oriented { direction, within } => oriented(live, *direction, *within),
         TopoQuery::Extreme { axis, end } => extreme(live, *axis, *end),
-        TopoQuery::Largest => {
-            let best = live.built.faces().iter().map(|f| f.face.area()).fold(0.0_f64, f64::max);
-            live.built
-                .faces()
-                .iter()
-                .filter(|f| (f.face.area() - best).abs() <= tol::LARGEST_SHARE.share * best.max(1.0))
-                .map(|f| f.name)
-                .collect()
-        }
-        TopoQuery::Adjacent { faces } => {
-            let want = query(faces, live, trail);
-            live.edges()
-                .into_iter()
-                .filter(|e| {
-                    live.names
-                        .edge_name(*e)
-                        .is_some_and(|n| want.contains(&n.faces.low()) || want.contains(&n.faces.high()))
-                })
-                .collect()
-        }
+        TopoQuery::Largest => largest(live),
+        TopoQuery::Adjacent { faces } => adjacent(&query(faces, live, trail), live),
         TopoQuery::TangentChain { seed, within } => tangent_chain(query(seed, live, trail), live, within.cos()),
         TopoQuery::Between { first, second } => {
-            let a = query(first, live, trail);
-            let b = query(second, live, trail);
-            live.edges()
-                .into_iter()
-                .filter(|e| {
-                    live.names.edge_name(*e).is_some_and(|n| {
-                        let (low, high) = (n.faces.low(), n.faces.high());
-                        (a.contains(&low) && b.contains(&high)) || (a.contains(&high) && b.contains(&low))
-                    })
-                })
-                .collect()
+            let sides = Sides { first: query(first, live, trail), second: query(second, live, trail) };
+            sides.joined_by(live)
         }
         TopoQuery::Union { first, second } => {
             let mut out = query(first, live, trail);
             for name in query(second, live, trail) {
-                if !out.contains(&name) {
-                    out.push(name);
-                }
+                push_new(&mut out, name);
             }
             out
         }
@@ -446,6 +380,104 @@ fn query(q: &TopoQuery, live: &Live<'_>, trail: &mut Trail) -> Vec<NameId> {
             let keep = query(keep, live, trail);
             query(from, live, trail).into_iter().filter(|n| keep.contains(n)).collect()
         }
+    }
+}
+
+/// `name` added to `out` unless it stands there already.
+fn push_new(out: &mut Vec<NameId>, name: NameId) {
+    if !out.contains(&name) {
+        out.push(name);
+    }
+}
+
+/// The picks found, each once, in their order.
+fn picks(many: &[Picked], live: &Live<'_>, trail: &mut Trail) -> Vec<NameId> {
+    let mut out = Vec::new();
+    for one in many {
+        if let Some(name) = trail.pick(*one, live) {
+            push_new(&mut out, name);
+        }
+    }
+    out
+}
+
+/// The faces a node made, of every role or of one.
+fn of_node(live: &Live<'_>, node: Id<Node>, roles: RoleFilter) -> Vec<NameId> {
+    live.faces()
+        .into_iter()
+        .filter(|f| {
+            live.names.face_name(*f).is_some_and(|n| {
+                n.node == node.key()
+                    && match roles {
+                        RoleFilter::Every => true,
+                        RoleFilter::Only(role) => n.role == role,
+                    }
+            })
+        })
+        .collect()
+}
+
+/// The faces made from one source: a curve, a point or a name.
+fn from_source(live: &Live<'_>, source: &TopoSource) -> Vec<NameId> {
+    let wanted = match source {
+        TopoSource::Entity(entity) => NameSource::Entity { entity: entity.key() },
+        TopoSource::Point(point) => NameSource::Entity { entity: point.key() },
+        TopoSource::Name(name) => NameSource::Name { name: *name },
+    };
+    live.faces().into_iter().filter(|f| live.names.face_name(*f).is_some_and(|n| n.source == wanted)).collect()
+}
+
+/// The faces whose normal lies within `within` of `direction`.
+fn oriented(live: &Live<'_>, direction: Unit3, within: Angle) -> Vec<NameId> {
+    let cos = within.cos();
+    live.built
+        .faces()
+        .iter()
+        .filter(|f| f.face.normal().is_some_and(|n| n.get().dot(direction.get()) >= cos))
+        .map(|f| f.name)
+        .collect()
+}
+
+/// The faces of the largest area, within [`tol::LARGEST_SHARE`] of it.
+fn largest(live: &Live<'_>) -> Vec<NameId> {
+    let best = live.built.faces().iter().map(|f| f.face.area()).fold(0.0_f64, f64::max);
+    live.built
+        .faces()
+        .iter()
+        .filter(|f| (f.face.area() - best).abs() <= tol::LARGEST_SHARE.share * best.max(1.0))
+        .map(|f| f.name)
+        .collect()
+}
+
+/// The edges bounding any of `faces`.
+fn adjacent(faces: &[NameId], live: &Live<'_>) -> Vec<NameId> {
+    live.edges()
+        .into_iter()
+        .filter(|e| {
+            live.names.edge_name(*e).is_some_and(|n| faces.contains(&n.faces.low()) || faces.contains(&n.faces.high()))
+        })
+        .collect()
+}
+
+/// The faces on the two sides of an edge looked for.
+struct Sides {
+    first: Vec<NameId>,
+    second: Vec<NameId>,
+}
+
+impl Sides {
+    /// The edges between a face of `first` and one of `second`.
+    fn joined_by(&self, live: &Live<'_>) -> Vec<NameId> {
+        let (a, b) = (&self.first, &self.second);
+        live.edges()
+            .into_iter()
+            .filter(|e| {
+                live.names.edge_name(*e).is_some_and(|n| {
+                    let (low, high) = (n.faces.low(), n.faces.high());
+                    (a.contains(&low) && b.contains(&high)) || (a.contains(&high) && b.contains(&low))
+                })
+            })
+            .collect()
     }
 }
 
