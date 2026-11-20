@@ -58,13 +58,12 @@ fn the_extrusion_waits_for_a_sketch_lets_go_one_with_no_closed_contour_and_start
 }
 
 /// THE EXTRUSION'S ARROWS STAND AT ITS SIZES AND A DRAG OF ONE SETS THE LENGTH, as the released command drew and
-/// dragged them (`feat_cmd_arrows`, `drag_cmd_arrow`): none while the sheet is flat for the pick of contours; Enter with
-/// the ring taken gives the view back saying "Drag the arrow or type a size" (`in-drag-or-type`), and the arrow of the
-/// length stands over the middle of the plate at the length, pointing up; a drag of it upward through the window's
+/// dragged them (`feat_cmd_arrows`, `drag_cmd_arrow`): none while the sheet is flat for the pick of contours; Enter
+/// with the ring taken gives the view back saying "Drag the arrow or type a size" (`in-drag-or-type`), and the arrow of
+/// the length stands over the middle of the plate at the length, pointing up; a drag of it upward through the window's
 /// frames lengthens the extrusion, dragged back down past the plate it makes the length negative and stands below the
-/// plate, still pointing up (the side is the sign of the length, where the released `set_flip(t < 0)` turned a
-/// flip); with two sides a second arrow stands below the plate at the second side, pointing
-/// down.
+/// plate, still pointing up (the side is the sign of the length, where the released `set_flip(t < 0)` turned a flip);
+/// with two sides a second arrow stands below the plate at the second side, pointing down.
 #[test]
 fn the_arrows_of_the_extrusion_stand_at_its_sizes_and_a_drag_sets_the_length() {
     let mut driver = plate_and_line("extrude-arrows");
@@ -242,8 +241,8 @@ fn no_button_of_the_contours_stands_on_the_bar_and_the_profiles_are_counted() {
 }
 
 /// THE EXTRUSION IN TWO SIDES SAYS ITS SECOND SIDE IS A FIELD AT THE GEOMETRY, as the released bar said (`cmd-second-
-/// side-note`): the plate's ring taken and Enter, "two sides" chosen, the note stands on the plate; to a length, it does
-/// not.
+/// side-note`): the plate's ring taken and Enter, "two sides" chosen, the note stands on the plate; to a length, it
+/// does not.
 #[test]
 fn the_extrusion_in_two_sides_says_its_second_side_is_a_field_at_the_geometry() {
     let mut driver = plate_and_line("extrude-second-side-note");
@@ -534,8 +533,8 @@ fn the_contours_of_a_profile_are_taken_by_a_window_and_by_a_crossing_box() {
 
 /// A CONTOUR UNDER THE POINTER IN THE VIEW IS FILLED, not only outlined: the plate of a ring and a hole, the ring taken
 /// and the view given back, the pointer resting in the hole paints the middle of the hole, 5 from its rim, otherwise
-/// than with the pointer away, as the sheet fills the region a click would take. Reported behaviour: a line of the contour lit, not
-/// the closed contour.
+/// than with the pointer away, as the sheet fills the region a click would take. Reported behaviour: a line of the
+/// contour lit, not the closed contour.
 #[test]
 fn a_contour_under_the_pointer_in_the_view_is_filled() {
     let mut driver = plate_and_line("extrude-contour-filled");
@@ -554,4 +553,86 @@ fn a_contour_under_the_pointer_in_the_view_is_filled() {
     let changed = crate::sketch::changed_near(&crate::sketch::Shots { before: &away, after: &over }, inside, 1.0);
     driver.quit();
     assert!(changed > 0, "the hole under the pointer is not filled in its middle");
+}
+
+/// THE PLATE OF THE GRILL OPENED FROM ITS FILE IS EXTRUDED AGAIN AT ONCE, by the reporter's path: the example opened,
+/// its sketch selected, the extrusion taken, the outer contour clicked, 2 typed and Enter pressed; a new extrusion is
+/// made, with no refusal said on the way, at the density the file was saved at. Reported behaviour: on the grill opened
+/// from its file the extrusion of the contour to 2 mm did not go, and went only after the project was opened again -
+/// the body the extrusion adds to stood only in the file's cache, and the trial refused it as a body not built.
+#[test]
+fn the_plate_of_the_grill_opened_from_its_file_is_extruded_again_at_once() {
+    let mut driver = start("extrude-grill");
+    // the density the grill was saved at: the file opens whole from its cache, with no run of the rebuild
+    driver.settings_page(key!("settings-sec-system")).expect("the page of the system");
+    let fine = driver.say(key!("quality-fine"));
+    let button = crate::settings_pages::settings_buttons(&driver, &fine).into_iter().next().expect("the fine density");
+    driver.click(button.center()).expect("fine pressed");
+    driver.close_settings_if_open().expect("the settings closed");
+    driver.settle().expect("settled");
+    let grill = crate::tree_released::example(&driver, "grill.qcad");
+    driver.open(&grill).expect("the grill opened");
+    driver.settle().expect("settled");
+    let before = driver.last_node(Some(FeatureCode::Prism)).expect("GUARD: the grill holds its extrusion");
+    let [sketch] = sketches(&driver)[..] else { panic!("GUARD: one sketch") };
+    let said = troubles(&driver).len();
+    driver.select_row(sketch).expect("the sketch selected");
+    let extrude = driver.tool("part", code!("extrude")).expect("the extrusion");
+    driver.take(&extrude).expect("the extrusion taken");
+    let AnyId::Sketch(sketch_id) = sketch else { panic!("GUARD: a sketch") };
+    let plate = on_the_plate(&driver, sketch_id).expect("GUARD: a place on the plate, out of its holes");
+    driver.click_aim(&Aim::Space(Point3 { x: plate.x, y: plate.y, z: 0.0 })).expect("the plate clicked");
+    assert_eq!(
+        driver.held_count("profiles"),
+        1,
+        "GUARD: the outer contour taken at {plate:?}; said {:?}",
+        refusals(&driver)
+    );
+    driver.enter().expect("Enter in the pick of contours");
+    driver.settle().expect("settled");
+    driver.type_field(&qymcad_tool::FieldKey::new("length").expect("a field key"), "2").expect("2 typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    let made = driver.last_node(Some(FeatureCode::Prism)).expect("an extrusion");
+    let refused = troubles(&driver)[said..].to_vec();
+    assert!(made != before && refused.is_empty(), "the extrusion made {made:?} (before {before:?}); said {refused:?}");
+}
+
+/// A place of the sheet of `sketch` inside its contour of no parent and outside every closed contour standing in it:
+/// the first of a grid of 64 x 64 over the box of the outline; none where the outline is not laid.
+fn on_the_plate(driver: &Driver, sketch: qymcad_doc::Id<qymcad_doc::SketchRec>) -> Option<Point2> {
+    driver
+        .harness()
+        .read(|read| {
+            let doc = read.doc();
+            let record = doc.sketch(sketch)?;
+            let outline = |contour| record.contour_outline(contour, qymcad_doc::LaidCurves::Nothing);
+            let outer = record.contours.iter().find(|c| c.parent.is_none() && outline(c).is_some())?;
+            let plate = outline(outer)?;
+            let holes: Vec<_> = record
+                .contours
+                .iter()
+                .filter(|c| c.parent == Some(outer.id))
+                .filter_map(outline)
+                .filter(|hole| hole.closure() == qymcad_curve2::Closure::Closed)
+                .collect();
+            let qymcad_math::Box2::Spanned(bounds) = plate.bounds() else { return None };
+            let along = |from: f64, to: f64, k: u32| from + (to - from) * f64::from(k) / 64.0;
+            (1..64)
+                .flat_map(|i| {
+                    (1..64).map(move |j| Point2 {
+                        x: along(bounds.min.x, bounds.max.x, i),
+                        y: along(bounds.min.y, bounds.max.y, j),
+                    })
+                })
+                .find(|at| plate.contains(*at) && !holes.iter().any(|hole| hole.contains(*at)))
+        })
+        .flatten()
+}
+
+/// The words said in the tones of trouble - a refusal, an error, a warning: a kernel that holds no shape of a body
+/// says so as an error.
+fn troubles(driver: &Driver) -> Vec<String> {
+    let trouble = |tone| matches!(tone, Tone::Refusal | Tone::Error | Tone::Warning);
+    driver.harness().told().into_iter().filter(|told| trouble(told.tone)).map(|told| told.words).collect()
 }

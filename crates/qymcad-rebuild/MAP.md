@@ -828,6 +828,8 @@ THE SCHEDULER of the rebuild. The one job owned here is "keep the derived data f
   - `pub fn keep_blobs(&mut self, blobs: BodyBlobs)` - Keeps the shapes saved in the bundle beside the derived data the scheduler was made with: each is loaded into the session only when its body is wanted.
   - `pub fn want(&mut self, body: BodyKey) -> Wanted` - Wants the exact shape of `body` in the session: held, it is ready; only in a blob, or nowhere, the next tick starts a run that loads it or builds its node again.
   - `pub fn ask(&mut self, kernel: &KernelHost, ask: &BodyAsk) -> AskAnswer` - Asks a question about bodies without waiting: [`AskAnswer::NotReady`] while a body it reads is still coming into the session ([`Rebuilder::want`]), the kernel's answer otherwise ([`KernelHost::ask_if_free`]).
+  - `pub fn want_all(&mut self, bodies: impl IntoIterator<Item = BodyKey>) -> Wanted` - WANTS EVERY BODY OF `bodies` ([`Rebuilder::want`]), each asked for before the answer is read: [`Wanted::Coming`] while one of them is still coming, [`Wanted::Held`] otherwise (a body with no shape to have is no wait).
+  - `pub fn want_blobs(&mut self) -> Wanted` - WANTS EVERY BODY THE MEMO HOLDS ONLY AS A BLOB OF THE BUNDLE ([`Rebuilder::want_all`]): a document opened whole from its cache holds no shape in the kernel, and an operation tried on such a body is refused as a body not held.
   - `fn loads(&self) -> Loads` - The bodies wanted and not held, as the next run loads or builds them.
   - `pub fn derived(&self) -> Arc<Derived>` - The derived data last installed.
   - `pub fn follow(&mut self, head: &DocState)` - Remembers the newest head revision; the next tick derives it.

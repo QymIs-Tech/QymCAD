@@ -1958,7 +1958,7 @@ Doors:
 
 - `Rebuilder` - THE scheduler of one document: `new`, `follow` the head, `tick` once a frame, `land` a finished job,
   `stop`, `everything` (the next run starts from nothing), `derived` (the data last installed)
-- `Rebuilder::want`, `Rebuilder::ask`, `Rebuilder::held_in_kernel`, `Rebuilder::keep_blobs` - the exact shape of a
+- `Rebuilder::want`, `Rebuilder::want_all`, `Rebuilder::want_blobs`, `Rebuilder::ask`, `Rebuilder::held_in_kernel`, `Rebuilder::keep_blobs` - the exact shape of a
   body wanted in the kernel session, loaded from the bundle's blobs only when wanted; a kernel question asked once
   the bodies it reads are there
 - `Rebuilder::moved`, `Moved`, `FrameOf` - the head moved in what only part of the derived data reads, and as much derived again: nothing for what no node reads, the assembly alone over the bodies last derived for a frame of a gesture
@@ -2055,7 +2055,7 @@ Must not:
 | `qymcad_rebuild::pieces` | THE SOURCE OF EVERY PIECE OF A CURVE a profile runs along: the sketch curve, and - a curve cut by its neighbours |  |  |
 | `qymcad_rebuild::plan` | The plan of a rebuild: which nodes a revision needs built against the previous derived data, in which waves, and | `RebuildPlan`, `Wave` | `plan` |
 | `qymcad_rebuild::project` | Body geometry projected into a sketch, as derived data: the edges a projection takes, laid into the plane of its |  | `edges_in_sketch` |
-| `qymcad_rebuild::rebuilder` | THE SCHEDULER of the rebuild. The one job owned here is "keep the derived data following the head revision": there | `BodyAsk`, `Moved`, `RebuildLanding`, `Rebuilder`, `Rebuilt`, `RunHolds`, `StopOutcome`, `Wanted` | `ask`, `derived`, `everything`, `follow`, `held_in_kernel`, `hold`, `keep_blobs`, `kernel_moved`, `land`, `moved`, `new`, `stop`, `take_from_file`, `tick`, `want` |
+| `qymcad_rebuild::rebuilder` | THE SCHEDULER of the rebuild. The one job owned here is "keep the derived data following the head revision": there | `BodyAsk`, `Moved`, `RebuildLanding`, `Rebuilder`, `Rebuilt`, `RunHolds`, `StopOutcome`, `Wanted` | `ask`, `derived`, `everything`, `follow`, `held_in_kernel`, `hold`, `keep_blobs`, `kernel_moved`, `land`, `moved`, `new`, `stop`, `take_from_file`, `tick`, `want`, `want_all`, `want_blobs` |
 | `qymcad_rebuild::refusal` | Why the rebuild could not build a node, place a datum or translate a mate, as a typed reason with words. The one | `RebuildRefusal` | `at`, `of_node` |
 | `qymcad_rebuild::report` | The one report of one rebuild run: what it built, what it could not, the references it carried onto another name | `NodeFailure`, `Rebound`, `RebuildEnd`, `RebuildReport` |  |
 | `qymcad_rebuild::resolve::tests` | The steps a pick is looked for by: the place of an edge a pick saw, found again on another drawing of the same |  |  |

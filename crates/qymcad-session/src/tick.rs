@@ -14,7 +14,7 @@ use qymcad_home::UnixSecs;
 use qymcad_jobs::{JobDone, JobId, JobKind, JobSpec, Landed, Presence, Stoppable, Unfinished};
 use qymcad_notice::{Notice, Source};
 use qymcad_phrase::{Arg, Phrase, Tone, key};
-use qymcad_rebuild::{Derived, RebuildLanding};
+use qymcad_rebuild::{Derived, RebuildLanding, Wanted};
 
 use crate::Tick;
 use crate::autosave::{AutosaveAsk, AutosaveManifest, Due, autosave_file, run_folder};
@@ -197,6 +197,12 @@ impl Session {
     fn trial_tick(&mut self, now: Instant) {
         let host = &mut self.host;
         let Some(waiting) = host.trials.due(now, host.stamp()) else { return };
+        // a body the document holds only as a blob of its bundle (opened whole from its cache) answers no trial: the
+        // kernel holds no shape of it and refuses an operation on it as a body not held. Every such body is wanted
+        // first; the ask is dropped meanwhile and asked again by the next look, at the revision that loaded them
+        if host.rebuilder.want_blobs() == Wanted::Coming {
+            return;
+        }
         for older in host.trials.older_than(&waiting) {
             // A trial that already ended is not running: there is nothing to stop, and its landing is kept.
             let _not_running = self.jobs.stop(older);

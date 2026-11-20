@@ -485,11 +485,8 @@ fn exact_items(rebuilder: &mut qymcad_rebuild::Rebuilder, items: Vec<ExportItem>
 /// coming.
 fn mesh_items(rebuilder: &mut qymcad_rebuild::Rebuilder, detail: MeshDetail, items: Vec<ExportItem>) -> Gathered {
     if let MeshDetail::Deflection(_) = detail {
-        let mut coming = false;
-        for item in items.iter().filter(|i| i.shape == ExportShape::Exact) {
-            coming |= rebuilder.want(item.body) == Wanted::Coming;
-        }
-        if coming {
+        let exact = items.iter().filter(|i| i.shape == ExportShape::Exact).map(|i| i.body);
+        if rebuilder.want_all(exact) == Wanted::Coming {
             return Gathered::Coming;
         }
     }

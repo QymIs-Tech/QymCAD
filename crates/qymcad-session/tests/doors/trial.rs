@@ -10,7 +10,8 @@ use qymcad_doc::{
 };
 use qymcad_ops::{FeatureOp, NewFeature, OpDoor, OpRequest, Preview};
 use qymcad_rebuild::BodyKey;
-use qymcad_session::DEBOUNCE;
+use qymcad_session::{DEBOUNCE, FileOutcome, FileRequest};
+use qymcad_settings::{GeneralSettings, MeshDensity};
 
 use qymcad_math::Vec3;
 
@@ -100,6 +101,50 @@ fn the_check_and_the_preview_of_a_new_node_read_one_trial() {
         }
         if trials != 1 {
             wrong.push(format!("{command:?}: {trials} trials ran, one answers the check and the preview"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A PREVIEW ON A DOCUMENT OPENED FROM ITS WHOLE CACHE SHOWS A BODY: at every mesh density, a block saved and opened by
+/// the next run at the same density comes back from the cache with no run of the rebuild; the preview of every kind of
+/// command on the block then shows a body, as on the block built in this run. Reported behaviour: an extrusion on the
+/// plate of an example opened from its cache was not shown and Enter built nothing, until the file was opened again.
+#[test]
+fn a_preview_on_a_document_opened_from_its_whole_cache_shows_a_body() {
+    let mut wrong = Vec::new();
+    for density in [MeshDensity::Draft, MeshDensity::Normal, MeshDensity::Fine] {
+        let mut bench = Bench::new(&format!("trial-cache-{density:?}"));
+        let general = GeneralSettings { mesh_density: density, ..bench.session.read().general().clone() };
+        bench.session.settings_changed(general.clone());
+        let block = bench.block(Vec3 { x: 20.0, y: 20.0, z: 10.0 });
+        let saved = bench.folder().join("cached.qcad");
+        assert!(matches!(bench.session.file(FileRequest::SaveAs(saved.clone())), FileOutcome::Started(_)));
+        bench.settle();
+        let mut opened = bench.next_run();
+        opened.session.settings_changed(general);
+        assert!(matches!(opened.session.file(FileRequest::Open(saved)), FileOutcome::Started(_)), "{density:?}");
+        opened.settle();
+        let part = opened.part();
+        for command in COMMANDS {
+            let request = OpRequest::Feature(FeatureOp::Create(Box::new(NewFeature {
+                spec: spec(&opened, BodyKey::own(block), command),
+                part,
+                place: NodePlace::AtBar,
+            })));
+            let mut later = Instant::now();
+            let mut answer = opened.session.preview(&request);
+            for _ in 0..TICKS {
+                if !matches!(answer, Preview::Pending) {
+                    break;
+                }
+                later += DEBOUNCE + DEBOUNCE;
+                let _landed = opened.session.tick(later);
+                answer = opened.session.preview(&request);
+            }
+            if !matches!(answer, Preview::Body(_)) {
+                wrong.push(format!("{density:?} {command:?}: the preview shows {answer:?}"));
+            }
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

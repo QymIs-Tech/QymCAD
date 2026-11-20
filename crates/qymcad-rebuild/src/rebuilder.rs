@@ -287,13 +287,38 @@ impl Rebuilder {
     /// Asks a question about bodies without waiting: [`AskAnswer::NotReady`] while a body it reads is still coming
     /// into the session ([`Rebuilder::want`]), the kernel's answer otherwise ([`KernelHost::ask_if_free`]).
     pub fn ask(&mut self, kernel: &KernelHost, ask: &BodyAsk) -> AskAnswer {
-        let mut coming = false;
-        for body in &ask.reads {
-            if self.want(*body) == Wanted::Coming {
-                coming = true;
+        match self.want_all(ask.reads.iter().copied()) {
+            Wanted::Coming => AskAnswer::NotReady,
+            Wanted::Held | Wanted::NoShape => kernel.ask_if_free(&ask.question),
+        }
+    }
+
+    /// WANTS EVERY BODY OF `bodies` ([`Rebuilder::want`]), each asked for before the answer is read:
+    /// [`Wanted::Coming`] while one of them is still coming, [`Wanted::Held`] otherwise (a body with no shape to have
+    /// is no wait).
+    pub fn want_all(&mut self, bodies: impl IntoIterator<Item = BodyKey>) -> Wanted {
+        let mut wanted = Wanted::Held;
+        for body in bodies {
+            if self.want(body) == Wanted::Coming {
+                wanted = Wanted::Coming;
             }
         }
-        if coming { AskAnswer::NotReady } else { kernel.ask_if_free(&ask.question) }
+        wanted
+    }
+
+    /// WANTS EVERY BODY THE MEMO HOLDS ONLY AS A BLOB OF THE BUNDLE ([`Rebuilder::want_all`]): a document opened whole
+    /// from its cache holds no shape in the kernel, and an operation tried on such a body is refused as a body not
+    /// held. Every such body is wanted, not only those an operation reads: the bodies a trial reads are known only
+    /// inside it.
+    pub fn want_blobs(&mut self) -> Wanted {
+        let blobs: Vec<BodyKey> = self
+            .memo
+            .bodies()
+            .iter()
+            .filter(|(_, body)| body.shape == ShapeHeld::BlobOnly)
+            .map(|(key, _)| *key)
+            .collect();
+        self.want_all(blobs)
     }
 
     /// The bodies wanted and not held, as the next run loads or builds them.
