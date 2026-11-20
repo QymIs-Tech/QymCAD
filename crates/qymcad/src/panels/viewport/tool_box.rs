@@ -45,7 +45,10 @@ impl ShownTool<'_, '_> {
             };
             return tool_frame(ui, program, tool, &spots, state);
         }
-        let Some(left) = program.hand.tools.standing() else { return Vec::new() };
+        let Some(left) = program.hand.tools.standing() else {
+            state.let_go();
+            return Vec::new();
+        };
         let laid = ToolHandles::lay(&left, at.camera);
         let spots = FrameSpots {
             area: at.area,

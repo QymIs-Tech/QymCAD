@@ -131,6 +131,17 @@ impl ToolFrameState {
         self.stood.filter(|stood| stood.frame + 1 >= frame).map(|stood| stood.hold)
     }
 
+    /// Forgets the tool once nothing is in hand: the same tool taken again starts its fields and its box anew, as a tool
+    /// taken for the first time does; where a person moved a box stays. Reported behaviour: a dimension whose take was
+    /// put down by Esc in its value field kept that field's state, and at its next take the Cancel of the bar left it
+    /// in hand.
+    pub fn let_go(&mut self) {
+        if self.tool.is_some() {
+            let moved = std::mem::take(&mut self.moved);
+            *self = ToolFrameState { moved, ..ToolFrameState::new(self.id) };
+        }
+    }
+
     /// Follows the tool in hand: a tool other than the one the state was kept for starts the state anew.
     fn follow(&mut self, spec: &ToolSpec) {
         if self.tool.as_ref() != Some(&spec.id) {

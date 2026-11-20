@@ -347,6 +347,7 @@ THE FRAME OF THE TOOL IN HAND, drawn from the host's read side ([`ToolView`]): t
   - `pub fn field(&self, field: &FieldKey) -> Option<&FieldState>` - The state of a field of the box, as the field widget keeps it.
   - `pub fn moved_to(&self) -> Option<Pos2>` - Where a person moved the box, when they did since the tool was taken.
   - `pub fn box_spot(&self, frame: u64) -> Option<Pos2>` - THE POINT A ZOOM HOLDS STILL while the box of the tool in hand was drawn in the frame `frame` or the one before: what the box stands by, or for an arrow its foot, a box moved by hand aside.
+  - `pub fn let_go(&mut self)` - Forgets the tool once nothing is in hand: the same tool taken again starts its fields and its box anew, as a tool taken for the first time does; where a person moved a box stays.
   - `fn follow(&mut self, spec: &ToolSpec)` - Follows the tool in hand: a tool other than the one the state was kept for starts the state anew.
   - `fn field_id(&self, field: &FieldKey) -> Id` - The id of the widget of field `field`.
 - `pub(crate) fn checking_notice() -> Notice` - The words of a value being checked: said while the check of a trial runs, before Enter is pressed.
