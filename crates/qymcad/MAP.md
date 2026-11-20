@@ -1057,6 +1057,7 @@ THE MENU OF A ROW OF THE TREE, by the kind of the row, as the released menus lai
 - `fn operation_menu(ui: &mut egui::Ui, menu: &mut Menu<'_>, place: OperationPlace)` - THE MENU OF AN OPERATION'S ROW: edit, rename, switch off or on; the rollback bar here or cleared; one row up or down; delete.
 - `fn component_menu(ui: &mut egui::Ui, menu: &mut Menu<'_>, component: qymcad_doc::Id<qymcad_doc::ComponentRec>)` - THE MENU OF A COMPONENT'S ROW: rename, copy and cut (the components selected with it, when it is one of them), delete.
 - `fn workbench_commands(ui: &mut egui::Ui, program: &Program, row: &SeenRow, asks: &mut Vec<Ask>)` - The commands of the workbench worked in placed on rows of this kind (a plugin's own entries); on the row of a body, the commands the menu of the view offers over that body too, as the released menu of a piece's row offered "Make a part" beside the one over the piece in the view.
+- `fn picked_kind(picked: &qymcad_select::Picked) -> Option<RowKind>` - The kind of the record a row picks, when it picks a record.
 
 ## `qymcad::panels::tree`
 

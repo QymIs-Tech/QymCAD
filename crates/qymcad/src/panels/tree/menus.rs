@@ -323,12 +323,15 @@ fn component_menu(ui: &mut egui::Ui, menu: &mut Menu<'_>, component: qymcad_doc:
 /// a part" beside the one over the piece in the view.
 fn workbench_commands(ui: &mut egui::Ui, program: &Program, row: &SeenRow, asks: &mut Vec<Ask>) {
     let Some(bench) = program.world.active_bench() else { return };
-    let kind = RowKind::of(row.row.id);
+    // a row is offered the commands of its own kind and of the record it picks: a sketch's row stands for the node of
+    // the timeline and picks the sketch, and a command of a sketch's row is declared for the sketch
+    let kinds = [Some(RowKind::of(row.row.id)), picked_kind(&row.row.picked)];
     let body = matches!(row.row.shows, Shows::Body { .. });
     let piece = super::super::menu::piece_at(program, Some(&row.row.picked));
     let spot = CanvasSpot { kind: WantKind::Body, picked: Some(&row.row.picked), piece };
     let offered = |place: &CommandPlace| {
-        matches!(place, CommandPlace::TreeMenu(kinds) if kinds.contains(&kind)) || (body && place.over_canvas(&spot))
+        matches!(place, CommandPlace::TreeMenu(offered) if kinds.iter().flatten().any(|kind| offered.contains(kind)))
+            || (body && place.over_canvas(&spot))
     };
     let commands: Vec<_> = program
         .world
@@ -351,5 +354,13 @@ fn workbench_commands(ui: &mut egui::Ui, program: &Program, row: &SeenRow, asks:
             asks.push(Ask::Select(SelectionChange::of(SelectionOp::Replace, vec![row.row.picked])));
             asks.extend(chosen);
         }
+    }
+}
+
+/// The kind of the record a row picks, when it picks a record.
+fn picked_kind(picked: &qymcad_select::Picked) -> Option<RowKind> {
+    match picked.item {
+        ItemRef::Record(id) => Some(RowKind::of(id)),
+        ItemRef::Body(_) => None,
     }
 }
