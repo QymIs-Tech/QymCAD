@@ -566,6 +566,7 @@ THE SCREEN AS THE ACCESSIBILITY TREE READS IT: every widget of the last frame wi
   - `pub fn place_of(&self, words: &str) -> Result<Pos2, DriverError>` - The middle of the widget showing `words`.
   - `pub fn press_words(&mut self, words: &str) -> Result<(), DriverError>` - PRESS THE WIDGET showing `words`.
   - `pub fn press(&mut self, key: Key) -> Result<(), DriverError>` - PRESS THE WIDGET showing the words of `key`.
+  - `pub fn press_on_command_bar(&mut self, key: Key) -> Result<(), DriverError>` - PRESS THE BUTTON OF THE BAR OF THE COMMAND IN HAND showing the words of `key`: the box at the geometry shows buttons of the same words (its Cancel steps back where the bar's puts the tool down), and which of the two a frame lists last follows the order of the layers, so the bar's is taken by where it stands.
   - `pub fn double_click_words(&mut self, words: &str) -> Result<(), DriverError>` - DOUBLE-CLICK THE WIDGET showing `words`: a row of the tree steps into its part, opens its sketch, reopens its node.
   - `pub fn menu(&mut self, way: &[Key]) -> Result<(), DriverError>` - PRESS A WAY THROUGH THE MENUS: each key's words pressed in turn (the menu, then its item).
   - `pub fn menu_words(&mut self, way: &[String]) -> Result<(), DriverError>` - WALK DOWN THE MENUS BY THEIR WORDS as shown: the title of the bar, then each item under it, as [`Driver::menu`] does by keys.
@@ -589,7 +590,8 @@ THE SCREEN AS THE ACCESSIBILITY TREE READS IT: every widget of the last frame wi
   - `pub fn holds_made_step(&self) -> bool` - Whether the tool in hand holds a step it made until Enter, taken back when it is put down (a joint made at its second click).
   - `pub fn give_up_drag(&mut self) -> Result<(), DriverError>` - A DRAG STILL HELD GIVEN UP by Esc: whatever the tool did with it, the button comes up; nothing without a drag.
   - `pub fn put_down(&mut self) -> Result<(), DriverError>` - PUT THE TOOL IN HAND DOWN: Esc until nothing is in hand, at most as many times as a tool has steps back.
-- `pub(crate) fn on_window(node: &SeenNode) -> bool` - Whether a widget stands inside the window, where a person can press it.
+- `const COMMAND_BAR: &str` - Whether a widget stands inside the window, where a person can press it.
+- `pub(crate) fn on_window(node: &SeenNode) -> bool`
 - `fn distance(node: &SeenNode, from: Pos2) -> f32` - HOW FAR A WIDGET STANDS FROM A POINT, to its nearest edge; a widget with no place stands nowhere near.
 - `pub enum MoreList` - What the "More" list of the bar of tools holds of a name ([`Driver::more_lists`]).
 - `pub struct MoreRow` - The row of a name the open "More" list shows, and the button that opened the list, which closes it again.

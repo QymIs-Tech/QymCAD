@@ -138,6 +138,27 @@ impl Driver {
         self.press_words(&words)
     }
 
+    /// PRESS THE BUTTON OF THE BAR OF THE COMMAND IN HAND showing the words of `key`: the box at the geometry shows
+    /// buttons of the same words (its Cancel steps back where the bar's puts the tool down), and which of the two a
+    /// frame lists last follows the order of the layers, so the bar's is taken by where it stands.
+    ///
+    /// # Errors
+    /// [`DriverError::NoSuchWords`] when the bar of the command shows no such button.
+    pub fn press_on_command_bar(&mut self, key: Key) -> Result<(), DriverError> {
+        let words = self.say(key);
+        let bar = self.harness.panel_laid(COMMAND_BAR);
+        let at = bar.and_then(|bar| {
+            self.widgets(&words)
+                .into_iter()
+                .filter(|node| node.role != LABEL)
+                .filter_map(|node| node.bounds)
+                .find(|rect| bar.contains(rect.center()))
+                .map(|rect| rect.center())
+        });
+        let at = at.ok_or(DriverError::NoSuchWords { words })?;
+        self.click(at)
+    }
+
     /// DOUBLE-CLICK THE WIDGET showing `words`: a row of the tree steps into its part, opens its sketch, reopens its
     /// node.
     ///
@@ -454,6 +475,9 @@ impl Driver {
 }
 
 /// Whether a widget stands inside the window, where a person can press it.
+/// The key of the panel of the bar of the command in hand, as the program lays it.
+const COMMAND_BAR: &str = "command_bar";
+
 pub(crate) fn on_window(node: &SeenNode) -> bool {
     let window = egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(SCREEN.width, SCREEN.height));
     node.bounds.is_some_and(|rect| window.contains(rect.center()))

@@ -191,7 +191,7 @@ impl Run<'_> {
         let steps_back =
             self.driver.harness().held(|tool| tool.derived.box_cancel) == Some(qymcad_tool::BoxCancel::StepBack);
         let kind = if self.driver.holds_made_step() { StepKind::TakeBack } else { StepKind::Edit };
-        let pressed = self.driver.press(button);
+        let pressed = self.driver.press_on_command_bar(button);
         self.watched("the Cancel button pressed", kind, pressed)?;
         if steps_back && self.in_hand() && self.ends_now() == Some(qymcad_tool::Ends::Close) {
             let kind = if self.driver.holds_made_step() { StepKind::TakeBack } else { StepKind::Edit };
@@ -222,13 +222,13 @@ impl Run<'_> {
         if !self.in_hand() {
             return Ok(Done::Gap(Gap::PutDownByUse));
         }
-        // the way of a shape stands on the bar while the shape is new: a shape laid keeps the way it was drawn, so its
+        // the way of a drawing stands on the bar while the shape is new: a shape laid keeps the way it was drawn, so its
         // group is walked on a fresh take, before the shape is begun
         let group = second.group.clone();
         let shown = self.driver.harness().held(|tool| {
             tool.spec.modes.iter().find(|mode| mode.key == group).is_some_and(|mode| mode.shown.holds(tool.state))
         });
-        if shown == Some(false) {
+        if matches!(self.spec.flow, qymcad_tool::Flow::Drawing(_)) && shown == Some(false) {
             self.down()?;
             self.take()?;
         }
