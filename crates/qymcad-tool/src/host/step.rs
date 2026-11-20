@@ -12,13 +12,15 @@ use super::{
 };
 use crate::said::{self, HostSaid};
 use crate::{
-    Back, Drawing, FieldEntry, FieldOrigin, FieldValue, Finish, Flow, Gesture, HitAnswer, InputRef, ItemField, Lays,
-    NameEntry, PerItemField, Pick, Product, SlotKey, SlotPut, Takes, Wanted, usual,
+    Back, Drawing, FieldEntry, FieldKey, FieldOrigin, FieldValue, Finish, Flow, Gesture, HandleKey, HitAnswer,
+    InputRef, ItemField, Lays, NameEntry, PerItemField, Pick, Product, SlotKey, SlotPut, Takes, Wanted, usual,
 };
 
+mod click;
 mod missed;
 mod typed;
 
+use click::{clicked, steps_the_tool};
 use missed::{forget_told, missed, missed_beside};
 use typed::{named_in, typed_at, typed_in};
 
@@ -45,18 +47,8 @@ pub(super) fn step(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -
         ToolEvent::FileChosen(chosen) => given::file_chosen(host, chosen, view),
         ToolEvent::Typed(typed) => typed_in(host, typed, view),
         ToolEvent::TypedAt(typed) => typed_at(host, typed, view),
-        ToolEvent::Focused(field) => {
-            if held.tool.spec().field(&field).is_some() {
-                held.keyboard = Keyboard::InField(field);
-            }
-            Vec::new()
-        }
-        ToolEvent::LeftField(field) => {
-            if held.keyboard == Keyboard::InField(field) {
-                held.keyboard = Keyboard::Free;
-            }
-            Vec::new()
-        }
+        ToolEvent::Focused(field) => focused(held, field),
+        ToolEvent::LeftField(field) => left_field(held, field),
         ToolEvent::Named(named) => named_in(host, named, view),
         ToolEvent::Chose(mode) => choice::chose(host, &mode, view),
         ToolEvent::Switched(switch) => choice::switched(host, &switch, view),
@@ -65,18 +57,8 @@ pub(super) fn step(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -
         ToolEvent::Item(item) => super::items::pressed(host, &item, view),
         ToolEvent::Described(fill) => described::filled(host, fill, view),
         ToolEvent::HandleMoved(moved) => handle::moved(host, &moved, view),
-        ToolEvent::HandleClicked(handle) => match held.tool.handle_clicked(&held.state, &handle) {
-            Some(next) => {
-                held.state = next;
-                refresh::refresh(host, view)
-            }
-            None => Vec::new(),
-        },
-        ToolEvent::HandleReleased(_) => {
-            held.dragging = None;
-            // handles held at the press come to where the drag put what they move
-            if held.tool.spec().flow == Flow::Drag { enter(host, view) } else { refresh::refresh(host, view) }
-        }
+        ToolEvent::HandleClicked(handle) => handle_clicked(host, &handle, view),
+        ToolEvent::HandleReleased(_) => handle_released(host, view),
         ToolEvent::Enter | ToolEvent::ApplyButton => enter(host, view),
         ToolEvent::Esc => esc(host, view),
         ToolEvent::Tab(way) => {
@@ -93,6 +75,42 @@ pub(super) fn step(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -
         ToolEvent::Previewed(answer) => previewed(held, answer),
         ToolEvent::Applied(_) => Vec::new(),
     }
+}
+
+/// A field takes the keyboard, where the tool has it.
+fn focused(held: &mut HeldTool, field: FieldKey) -> Vec<HostEffect> {
+    if held.tool.spec().field(&field).is_some() {
+        held.keyboard = Keyboard::InField(field);
+    }
+    Vec::new()
+}
+
+/// A field gives the keyboard up, where it held it.
+fn left_field(held: &mut HeldTool, field: FieldKey) -> Vec<HostEffect> {
+    if held.keyboard == Keyboard::InField(field) {
+        held.keyboard = Keyboard::Free;
+    }
+    Vec::new()
+}
+
+/// A handle clicked: the state the tool answers it with, the stage worked out again; nothing where it answers none.
+fn handle_clicked(host: &mut ToolHost, handle: &HandleKey, view: &HostView<'_>) -> Vec<HostEffect> {
+    let Some(held) = host.held.as_mut() else { return Vec::new() };
+    match held.tool.handle_clicked(&held.state, handle) {
+        Some(next) => {
+            held.state = next;
+            refresh::refresh(host, view)
+        }
+        None => Vec::new(),
+    }
+}
+
+/// A handle let go: the drag ends; a drag tool applies, any other works its stage out again.
+fn handle_released(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect> {
+    let Some(held) = host.held.as_mut() else { return Vec::new() };
+    held.dragging = None;
+    // handles held at the press come to where the drag put what they move
+    if held.tool.spec().flow == Flow::Drag { enter(host, view) } else { refresh::refresh(host, view) }
 }
 
 /// An event while the request is with the session: only its answer and the pointer count; anything else is said to
@@ -237,103 +255,6 @@ enum Took {
 fn handed_over(over: crate::HandOver) -> Vec<HostEffect> {
     let origin = crate::Origin::DoubleClick;
     vec![HostEffect::Reopen(super::Reopening { target: over.target, origin }), HostEffect::Say(over.said)]
-}
-
-/// What a click took, for whether it owes the keyboard to the box: the values of the slots and the entries of the
-/// fields.
-#[derive(PartialEq)]
-struct Taken {
-    /// What the slots hold.
-    slots: std::collections::BTreeMap<SlotKey, crate::SlotFill>,
-    /// What the fields hold.
-    fields: std::collections::BTreeMap<crate::FieldKey, FieldEntry>,
-}
-
-impl Taken {
-    fn of(state: &crate::ToolState) -> Taken {
-        Taken { slots: state.slots.clone(), fields: state.fields.clone() }
-    }
-}
-
-/// A click, a press or a release: the pick taken, then the draft applied when the click completes it - a drawing
-/// that lays on its last click (no Enter), a pick the tool says finishes it, the release of a drag whatever the
-/// release took (one step for the drag).
-fn clicked(host: &mut ToolHost, pick: &Pick, view: &HostView<'_>, completes: Completes) -> Vec<HostEffect> {
-    if let Some(held) = host.held.as_mut() {
-        held.in_drag = held.in_drag.after(pick.gesture);
-    }
-    let picks_before = host.held.as_ref().map(|held| Taken::of(&held.state));
-    let took = take_pick(host, pick, view);
-    // A PICK TAKEN GIVES THE KEYBOARD BACK TO THE BOX: the click in the view took it from the field, and the next number
-    // is typed there. Reported behaviour: an extrusion's contour picked, the size could not be typed - no caret in the
-    // field.
-    // a drawing is left out: its box comes up when its shape is laid, and each click of it is a corner, not a pick; a
-    // click that changes neither a pick nor a field (a tool marking itself clicked) leaves the keyboard where it is
-    // typing, one that fills the fields (a datum point at a vertex) brings it
-    let picks_changed = host.held.as_ref().map(|held| Taken::of(&held.state)) != picks_before;
-    if took == Took::Changed
-        && picks_changed
-        && let Some(held) = host.held.as_mut()
-        && held.tool.keyboard_at_box() != crate::BoxKeyboard::Stays
-        && !matches!(held.tool.spec().flow, Flow::Drawing(_))
-    {
-        held.first_field = super::KeyboardOwed::Owed;
-    }
-    let mut effects = match &took {
-        Took::Changed | Took::Finished => refresh::refresh(host, view),
-        Took::Nothing => Vec::new(),
-        Took::HandedOver(over) => return handed_over((**over).clone()),
-        Took::Informed(notice) => return vec![HostEffect::Say(notice.clone())],
-    };
-    let counter = &host.numbers;
-    let Some(held) = host.held.as_mut() else {
-        return effects;
-    };
-    let finishes = completes == Completes::Always || took == Took::Finished;
-    // a pick that finishes a box of a shape left untouched closes it as Enter does, nothing laid
-    if took == Took::Finished && box_left_untouched(held) {
-        effects.extend(leave_box(host, view));
-        return effects;
-    }
-    let applies = finishes || (took == Took::Changed && applies_on_click(held));
-    let ready = lets_apply(held);
-    let applying = effects.iter().any(steps_the_tool);
-    if applies && ready && !applying {
-        // A draft that changes no document (a view, a copy put on the clipboard) is done as Enter does it.
-        if matches!(held.product, Some(Product::View(_) | Product::Clip(_))) {
-            effects.extend(enter(host, view));
-        } else {
-            effects.extend(refresh::apply(held, counter));
-        }
-    } else if finishes {
-        // A drag let go, or a finishing pick, on a draft that cannot apply says why, as Enter does: it is never
-        // silently lost.
-        if held.told.is_empty() {
-            match &held.stage {
-                Stage::Waiting { wanted } => {
-                    held.told = vec![wanted_notice(wanted, held.tool.spec(), &held.state, &held.derived)];
-                }
-                Stage::Refused { refusal, at } => {
-                    held.told = vec![refusal_told(held.tool.spec(), &held.derived, refusal, at)];
-                }
-                Stage::Checking { .. } | Stage::Ready { .. } | Stage::Applying { .. } => {}
-            }
-        }
-        // A drag tool has nothing to wait for once its drag is let go: it is put down, and why it laid nothing is said
-        // on the board, so the next press of the view is not taken by a tool the person never chose.
-        if completes == Completes::Always && held.tool.spec().flow == Flow::Drag {
-            let told = std::mem::take(&mut held.told);
-            effects.extend(told.into_iter().map(HostEffect::Say));
-            effects.extend(take::put_down(host, PutDownWhy::Cancelled));
-        }
-    }
-    effects
-}
-
-/// Whether an effect hands a request to the session as the step of the tool: an Apply, or the finish of the gesture a
-/// draft was laid in.
-fn steps_the_tool(effect: &HostEffect) -> bool {
-    matches!(effect, HostEffect::Apply(_) | HostEffect::Gesture(super::GestureJob::Finish(_)))
 }
 
 /// The second click of a double click: a drawing laid once when a double click finishes it applies; any other

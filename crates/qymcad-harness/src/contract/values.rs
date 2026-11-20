@@ -1,10 +1,11 @@
 //! THE VALUES OF A FIELD, typed through the window: its range swept (each number of [`value_sweep`] builds, or is
-//! refused in words for what it would build and never as a value, and no two numbers taken build the same body), every bad text of [`bad_texts`] refused at the
-//! field and Enter refused with the tool kept, a formula over a named value building what its number builds, a formula
-//! kept a formula on the record reopened, and the number given to one value of a slot.
+//! refused in words for what it would build and never as a value, and no two numbers taken build the same body), every
+//! bad text of [`bad_texts`] refused at the field and Enter refused with the tool kept, a formula over a named value
+//! building what its number builds, a formula kept a formula on the record reopened, and the number given to one value
+//! of a slot.
 
 use qymcad_tool::{
-    About, BadKind, BadText, FieldKey, FieldValue, InputRef, Outcome, RefusalKind, Stage, Wanted, bad_texts,
+    About, BadKind, BadText, FieldCase, FieldKey, FieldValue, InputRef, Outcome, RefusalKind, Stage, Wanted, bad_texts,
     number_text, usual, value_sweep,
 };
 use qymcad_value::ValueSpec;
@@ -15,6 +16,23 @@ use super::{Gap, PointFault};
 use crate::error::DriverError;
 use crate::fixture::{PARAMETER, PARAMETER_VALUE, Parameter, Place, Setup};
 use crate::measure::{measure_like, measures_agree};
+
+/// Whether typing a value changed the document.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Applied {
+    /// It did.
+    Changed,
+    /// It did not.
+    Unchanged,
+}
+
+/// What typing one number of the sweep came to: the refusal at the field, whether it changed the document, the
+/// refusals said.
+struct Typed {
+    at_field: Option<RefusalKind>,
+    applied: Applied,
+    said: Vec<RefusalKind>,
+}
 
 /// What a value of the sweep built.
 struct Built {
@@ -43,43 +61,48 @@ impl Run<'_> {
     pub(super) fn valid_values(&mut self, about: &About) -> Result<Done, DriverError> {
         let Some(field) = field_of(about) else { return self.nothing() };
         let cases: Vec<_> = self.contract.typical.iter().filter(|case| case.field == field).cloned().collect();
-        let mut faults = Vec::new();
-        for case in &cases {
-            for text in [number_text(case.typical), formula_of(case.typical)] {
-                let before = self.ordinary()?;
-                self.type_text(&field, &text)?;
-                self.apply(&before)?;
-                self.down()?;
-                faults.extend(outcome_faults(self.driver, &case.outcome, &before));
-            }
-        }
+        let mut faults = self.typical_faults(&field, &cases)?;
         let Some(typical) = cases.first().map(|case| case.typical) else { return self.answered_after_fixture(faults) };
         self.ordinary()?;
         let spec = self.field_spec(&field);
         self.down()?;
         let Some(spec) = spec else { return Ok(Done::of(faults)) };
-        let changes = self.contract.result != Outcome::Unchanged;
+        faults.extend(self.sweep_faults(&field, &spec, typical)?);
+        Ok(Done::of(faults))
+    }
+
+    /// The typical values typed, each as a number and as a formula coming to it, making what the contract says.
+    fn typical_faults(&mut self, field: &FieldKey, cases: &[FieldCase]) -> Result<Vec<PointFault>, DriverError> {
+        let mut faults = Vec::new();
+        for case in cases {
+            for text in [number_text(case.typical), formula_of(case.typical)] {
+                let before = self.ordinary()?;
+                self.type_text(field, &text)?;
+                self.apply(&before)?;
+                self.down()?;
+                faults.extend(outcome_faults(self.driver, &case.outcome, &before));
+            }
+        }
+        Ok(faults)
+    }
+
+    /// Every number of the sweep of the field's spec typed: taken and built, or refused for what it would build, in
+    /// words, never as a value out of range; two values that build a body the same to the last bit read as one.
+    fn sweep_faults(
+        &mut self,
+        field: &FieldKey,
+        spec: &ValueSpec,
+        typical: f64,
+    ) -> Result<Vec<PointFault>, DriverError> {
+        let mut faults = Vec::new();
         let mut built: Vec<Built> = Vec::new();
-        // only a body or a sheet is measured with its bounds, so only there does another number show as another
-        // outcome: a sketch, pieces and parts are counted, and the fields of a tool of tolerances alone (the
-        // recognition of a block's mesh: the same six planes at every value) rightly build the same
-        let tolerances = self.contract.skips.iter().any(|skip| skip.why == qymcad_tool::SkipWhy::TolerancesOnly);
-        let bounded = matches!(self.contract.result, Outcome::Body(_) | Outcome::Sheet(_));
-        let apart = changes && bounded && !tolerances;
-        for swept in value_sweep(&spec, typical) {
+        for swept in value_sweep(spec, typical) {
             let text = number_text(swept.value);
-            let before = self.ordinary()?;
-            self.type_text(&field, &text)?;
-            let at_field = self.refusal_at_field(&field);
-            self.apply(&before)?;
-            let applied = self.unchanged(&before).is_err();
-            let said = self.refusals(&before);
-            self.down()?;
-            let refused_as_value = at_field == Some(RefusalKind::Value) || said.contains(&RefusalKind::Value);
-            if refused_as_value || (changes && !applied && said.is_empty()) {
+            let typed = self.typed(field, &text)?;
+            if self.refused_by_sweep(&typed) {
                 faults.push(PointFault::ValueRefused { text });
-            } else if apart
-                && applied
+            } else if self.tells_apart()
+                && typed.applied == Applied::Changed
                 && let Some(made) = measure_like(self.driver, &self.contract.result)
             {
                 // every value taken gives a body of its own: two values that build a body the same to the last bit are
@@ -90,7 +113,40 @@ impl Run<'_> {
                 built.push(Built { text, made });
             }
         }
-        Ok(Done::of(faults))
+        Ok(faults)
+    }
+
+    /// One number typed into the field after the ordinary clicks and applied: the refusal standing at the field,
+    /// whether the document changed, and the refusals said.
+    fn typed(&mut self, field: &FieldKey, text: &str) -> Result<Typed, DriverError> {
+        let before = self.ordinary()?;
+        self.type_text(field, text)?;
+        let at_field = self.refusal_at_field(field);
+        self.apply(&before)?;
+        let applied = if self.unchanged(&before).is_err() { Applied::Changed } else { Applied::Unchanged };
+        let said = self.refusals(&before);
+        self.down()?;
+        Ok(Typed { at_field, applied, said })
+    }
+
+    /// Whether a number of the sweep was refused when it should have been taken: refused as a value, or a change the
+    /// contract makes made by none, with no words.
+    fn refused_by_sweep(&self, typed: &Typed) -> bool {
+        let as_value = typed.at_field == Some(RefusalKind::Value) || typed.said.contains(&RefusalKind::Value);
+        as_value
+            || (self.contract.result != Outcome::Unchanged
+                && typed.applied == Applied::Unchanged
+                && typed.said.is_empty())
+    }
+
+    /// Whether another number shows as another outcome: only a body or a sheet is measured with its bounds; a sketch,
+    /// pieces and parts are counted, and the fields of a tool of tolerances alone (the recognition of a block's mesh:
+    /// the same six planes at every value) rightly build the same.
+    fn tells_apart(&self) -> bool {
+        let changes = self.contract.result != Outcome::Unchanged;
+        let tolerances = self.contract.skips.iter().any(|skip| skip.why == qymcad_tool::SkipWhy::TolerancesOnly);
+        let bounded = matches!(self.contract.result, Outcome::Body(_) | Outcome::Sheet(_));
+        changes && bounded && !tolerances
     }
 
     /// The fixture built and checked when a point has nothing of its own to type, with the faults found before.

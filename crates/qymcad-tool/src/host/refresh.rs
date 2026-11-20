@@ -116,34 +116,16 @@ pub(super) fn refresh(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffec
     let derived = tool.derive(&held.state, &view.read());
     usual::put_derived_defaults(spec, &mut held.state, &derived);
     let mut effects = borrowed(held, derived.borrows);
-    // words said once, as they first stand
-    if let Some(said) = derived.said_once.as_ref().filter(|said| held.derived.said_once.as_ref() != Some(*said)) {
-        effects.push(HostEffect::Say(said.clone()));
-    }
+    effects.extend(said_first(held, &derived));
     // A CHOICE IN FORCE THAT BECAME DIMMED falls back to its group's default: the extent of an extrusion stayed through
     // everything once the operation was switched back from cutting to adding, and the addition was built through the
     // body's box
-    for dimmed in &derived.unavailable {
-        if held.state.choice(&dimmed.group) == Some(&dimmed.choice)
-            && let Some(group) = spec.mode(&dimmed.group)
-        {
-            held.state.modes.insert(dimmed.group.clone(), group.default.clone());
-        }
-    }
-    // the handles of a drag that holds them at the press stand there until the release: each handle laid now takes the
-    // place it had at the press, a handle that was not laid then stands where it is laid now
-    let stays = held.dragging.as_ref().is_some_and(|drag| {
-        spec.handles.iter().any(|one| one.key == drag.handle && one.held == crate::HandleHeld::StaysAtPress)
-    });
-    let laid = if stays { std::mem::take(&mut held.derived.handles) } else { Vec::new() };
+    fall_back_dimmed(spec, &mut held.state, &derived.unavailable);
+    let laid = held_at_press(spec, held);
     let stood = held.derived.handles.clone();
     let same_picks = held.laid_for == LaidFor::of(&held.state);
     held.derived = derived;
-    for handle in &mut held.derived.handles {
-        if let Some(at_press) = laid.iter().find(|was| was.handle == handle.handle) {
-            handle.clone_from(at_press);
-        }
-    }
+    stand_as(&mut held.derived.handles, &laid);
     keyboard_to_box(held);
     let draft = tool.request(&held.state, &view.read());
     // A FIELD TYPED THAT DOES NOT READ LEAVES EACH HANDLE WHERE THE LAST NUMBER READ PUT IT, while the picks and the
@@ -152,11 +134,7 @@ pub(super) fn refresh(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffec
     let waits_on_text = matches!(&draft, Draft::Waiting(Wanted::Field(field))
         if held.state.fields.get(field).is_some_and(|entry| entry.input != FieldInput::Empty));
     if waits_on_text && same_picks {
-        for handle in &mut held.derived.handles {
-            if let Some(was) = stood.iter().find(|was| was.handle == handle.handle) {
-                handle.clone_from(was);
-            }
-        }
+        stand_as(&mut held.derived.handles, &stood);
     } else {
         held.laid_for = LaidFor::of(&held.state);
     }
@@ -178,21 +156,68 @@ pub(super) fn refresh(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffec
     if let Some(phrase) = settled {
         return settle(host, phrase, effects);
     }
+    forget_product(held);
+    effects.extend(dropped_gesture(held));
+    effects.extend(dropped_view(held));
+    if acts_at_once(spec, held) {
+        effects.extend(apply(held, counter));
+    }
+    effects
+}
+
+/// The words a tool says once, the first time they stand.
+fn said_first(held: &HeldTool, derived: &crate::Derived) -> Option<HostEffect> {
+    derived
+        .said_once
+        .as_ref()
+        .filter(|said| held.derived.said_once.as_ref() != Some(*said))
+        .map(|said| HostEffect::Say(said.clone()))
+}
+
+/// Each choice in force that the tool now dims falls back to its group's default.
+fn fall_back_dimmed(spec: &ToolSpec, state: &mut ToolState, unavailable: &[crate::ModeIs]) {
+    for dimmed in unavailable {
+        if state.choice(&dimmed.group) == Some(&dimmed.choice)
+            && let Some(group) = spec.mode(&dimmed.group)
+        {
+            state.modes.insert(dimmed.group.clone(), group.default.clone());
+        }
+    }
+}
+
+/// The handles of a drag that holds them at the press, taken off the values derived last: they stand there until the
+/// release, each handle laid now taking the place it had at the press; none for any other drag.
+fn held_at_press(spec: &ToolSpec, held: &mut HeldTool) -> Vec<crate::HandlePlace> {
+    let stays = held.dragging.as_ref().is_some_and(|drag| {
+        spec.handles.iter().any(|one| one.key == drag.handle && one.held == crate::HandleHeld::StaysAtPress)
+    });
+    if stays { std::mem::take(&mut held.derived.handles) } else { Vec::new() }
+}
+
+/// Each handle of `handles` that stood in `were` takes its place there; a handle that was not there stands where it
+/// is laid now.
+fn stand_as(handles: &mut [crate::HandlePlace], were: &[crate::HandlePlace]) {
+    for handle in handles {
+        if let Some(was) = were.iter().find(|was| was.handle == handle.handle) {
+            handle.clone_from(was);
+        }
+    }
+}
+
+/// A stage that is no draft forgets its product and its previews.
+fn forget_product(held: &mut HeldTool) {
     if !matches!(held.stage, Stage::Checking { .. } | Stage::Ready { .. }) {
         held.product = None;
         held.previewed = None;
         held.preview = None;
     }
-    effects.extend(dropped_gesture(held));
-    effects.extend(dropped_view(held));
-    // an action whose drag lays its draft step by step applies once, at the release
+}
+
+/// Whether an action applies its draft at once: not while the drag of one that lays its draft step by step goes on,
+/// which applies once, at the release.
+fn acts_at_once(spec: &ToolSpec, held: &HeldTool) -> bool {
     let trailing = spec.preview == PreviewKind::InputsOrTrail && held.in_drag == InDrag::Yes;
-    let acts_at_once =
-        spec.flow == Flow::Action && !trailing && matches!(held.stage, Stage::Checking { .. } | Stage::Ready { .. });
-    if acts_at_once {
-        effects.extend(apply(held, counter));
-    }
-    effects
+    spec.flow == Flow::Action && !trailing && matches!(held.stage, Stage::Checking { .. } | Stage::Ready { .. })
 }
 
 /// The box of the tool in hand made anew, by a way chosen that [`crate::Derived::box_anew_on`] names: it comes up
@@ -368,10 +393,8 @@ fn ready(held: &mut HeldTool, view: &HostView<'_>, product: &Product, asked: &mu
         }),
         Product::Section(_) | Product::View(_) | Product::Clip(_) | Product::Nothing => None,
     };
-    if let Some(stage @ Stage::Refused { refusal, .. }) = &checked
-        && matches!(refusal.cause, RefusalCode::Value(ValueRefusal::Circle { .. }))
-    {
-        return stage.clone();
+    if let Some(stage) = reads_itself(checked.as_ref()) {
+        return stage;
     }
     if let Some(stage) = own_refusal(spec, &held.state, view) {
         return stage;
@@ -380,71 +403,109 @@ fn ready(held: &mut HeldTool, view: &HostView<'_>, product: &Product, asked: &mu
         return Stage::Refused { refusal: said::refusal(&HostSaid::ProductMismatch), at: InputRef::Whole };
     }
     match product {
-        Product::Operation(boxed) => {
-            let request: &OpRequest = boxed;
-            if let Some(stage) = checked {
-                return stage;
-            }
-            let marks_only = match spec.preview {
-                PreviewKind::InputsOnly => true,
-                PreviewKind::InputsOrTrail => held.in_drag == InDrag::No,
-                PreviewKind::OfOperation | PreviewKind::Trial | PreviewKind::Gesture => false,
-            };
-            if marks_only {
-                return Stage::Ready { preview: None };
-            }
-            let shown = match &held.derived.previews {
-                Previews::Draft => request.clone(),
-                // A request shown in place of the draft is checked as the draft is; one refused shows nothing and
-                // leaves the draft to Enter.
-                Previews::Request(other) if view.ops.check(other).is_none() => (**other).clone(),
-                Previews::Request(_) => {
-                    held.previewed = None;
-                    held.preview = None;
-                    return Stage::Ready { preview: None };
-                }
-            };
-            let same = held.previewed.as_ref() == Some(&shown);
-            if same && matches!(held.stage, Stage::Checking { .. } | Stage::Ready { .. }) {
-                return held.stage.clone();
-            }
-            let ticket = PreviewTicket { number: asked.counter.next().number() };
-            let job = PreviewJob { ticket, request: shown.clone() };
-            asked.effects.push(if matches!(spec.preview, PreviewKind::Gesture | PreviewKind::InputsOrTrail) {
-                // the draft laid in the document: the gesture begins with the first, moves on with every later one
-                let step = match held.gesturing {
-                    Gesturing::Closed => GestureStage::Begins,
-                    Gesturing::Open => GestureStage::Moves,
-                };
-                held.gesturing = Gesturing::Open;
-                HostEffect::Gesture(GestureJob::Show(GestureShow { job, step }))
-            } else {
-                HostEffect::Preview(job)
-            });
-            held.previewed = Some(shown);
-            // the last preview stands while the new one is worked out, as the released tool kept its last answer:
-            // cleared on every job, the body of an extrusion blinked out at every key typed into its field. An answer
-            // to an older job is dropped by its ticket, and a refusal clears it
-            Stage::Checking { ticket }
-        }
+        Product::Operation(boxed) => operation_stage(held, view, boxed, checked, asked),
         Product::Section(request) => match view.sections.check(request) {
             Some(refusal) => Stage::Refused { refusal, at: InputRef::Whole },
             None => Stage::Ready { preview: None },
         },
-        Product::View(request) => {
-            let shown = ShownView { request: *request, by: ShownBy::Product };
-            if held.shown_view != Some(shown) {
-                asked.effects.push(HostEffect::View(*request));
-                held.shown_view = Some(shown);
-            }
-            Stage::Ready { preview: None }
-        }
+        Product::View(request) => view_stage(held, *request, asked),
         Product::Clip(request) => match qymcad_ops::clip_refusal(&view.doc, request) {
             Some(refusal) => Stage::Refused { refusal, at: InputRef::Whole },
             None => Stage::Ready { preview: None },
         },
         Product::Nothing => Stage::Ready { preview: None },
     }
+}
+
+/// The refusal of a value that reads itself through a chain of names, which stands first, before the tool's own
+/// refusals, as the released gate put the document's refusal first.
+fn reads_itself(checked: Option<&Stage>) -> Option<Stage> {
+    if let Some(stage @ Stage::Refused { refusal, .. }) = checked
+        && matches!(refusal.cause, RefusalCode::Value(ValueRefusal::Circle { .. }))
+    {
+        return Some(stage.clone());
+    }
+    None
+}
+
+/// The stage of the draft of an operation: its check, its input marks alone, or a preview asked of what is shown.
+fn operation_stage(
+    held: &mut HeldTool,
+    view: &HostView<'_>,
+    request: &OpRequest,
+    checked: Option<Stage>,
+    asked: &mut Asked<'_>,
+) -> Stage {
+    let tool = Arc::clone(&held.tool);
+    let spec = tool.spec();
+    if let Some(stage) = checked {
+        return stage;
+    }
+    if marks_only(spec, held.in_drag) {
+        return Stage::Ready { preview: None };
+    }
+    let Some(shown) = shown_request(held, request, view) else { return Stage::Ready { preview: None } };
+    ask_preview(held, spec, shown, asked)
+}
+
+/// Whether the preview of the draft is its input marks alone.
+fn marks_only(spec: &ToolSpec, in_drag: InDrag) -> bool {
+    match spec.preview {
+        PreviewKind::InputsOnly => true,
+        PreviewKind::InputsOrTrail => in_drag == InDrag::No,
+        PreviewKind::OfOperation | PreviewKind::Trial | PreviewKind::Gesture => false,
+    }
+}
+
+/// The request shown for the draft: the draft, or a request shown in its place, checked as the draft is; `None` for
+/// one refused, which shows nothing and leaves the draft to Enter.
+fn shown_request(held: &mut HeldTool, request: &OpRequest, view: &HostView<'_>) -> Option<OpRequest> {
+    match &held.derived.previews {
+        Previews::Draft => Some(request.clone()),
+        Previews::Request(other) if view.ops.check(other).is_none() => Some((**other).clone()),
+        Previews::Request(_) => {
+            held.previewed = None;
+            held.preview = None;
+            None
+        }
+    }
+}
+
+/// The preview of `shown` asked, a gesture for a draft laid in the document; the stage kept when it is the one shown
+/// already.
+fn ask_preview(held: &mut HeldTool, spec: &ToolSpec, shown: OpRequest, asked: &mut Asked<'_>) -> Stage {
+    let same = held.previewed.as_ref() == Some(&shown);
+    if same && matches!(held.stage, Stage::Checking { .. } | Stage::Ready { .. }) {
+        return held.stage.clone();
+    }
+    let ticket = PreviewTicket { number: asked.counter.next().number() };
+    let job = PreviewJob { ticket, request: shown.clone() };
+    asked.effects.push(if matches!(spec.preview, PreviewKind::Gesture | PreviewKind::InputsOrTrail) {
+        // the draft laid in the document: the gesture begins with the first, moves on with every later one
+        let step = match held.gesturing {
+            Gesturing::Closed => GestureStage::Begins,
+            Gesturing::Open => GestureStage::Moves,
+        };
+        held.gesturing = Gesturing::Open;
+        HostEffect::Gesture(GestureJob::Show(GestureShow { job, step }))
+    } else {
+        HostEffect::Preview(job)
+    });
+    held.previewed = Some(shown);
+    // the last preview stands while the new one is worked out, as the released tool kept its last answer: cleared on
+    // every job, the body of an extrusion blinked out at every key typed into its field. An answer to an older job is
+    // dropped by its ticket, and a refusal clears it
+    Stage::Checking { ticket }
+}
+
+/// The stage of the draft of a view: the view shown, once.
+fn view_stage(held: &mut HeldTool, request: ViewRequest, asked: &mut Asked<'_>) -> Stage {
+    let shown = ShownView { request, by: ShownBy::Product };
+    if held.shown_view != Some(shown) {
+        asked.effects.push(HostEffect::View(request));
+        held.shown_view = Some(shown);
+    }
+    Stage::Ready { preview: None }
 }
 
 /// Whether a draft makes what the tool's spec says it makes, one of its kinds for a spec of several; a draft that

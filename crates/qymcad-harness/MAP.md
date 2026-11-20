@@ -340,11 +340,18 @@ THE PREVIEW OF A TOOL, read as the window holds it: the body a kernel trial woul
 
 THE VALUES OF A FIELD, typed through the window: its range swept (each number of [`value_sweep`] builds, or is
 
+- `enum Applied` - Whether typing a value changed the document.
+- `struct Typed` - What typing one number of the sweep came to: the refusal at the field, whether it changed the document, the refusals said.
 - `struct Built` - What a value of the sweep built.
 - `fn formula_of(value: f64) -> String` - A formula with no names that comes to a number: the number tripled, then divided by three.
 - `fn over_parameter(value: f64) -> String` - A formula over the named value of the harness that comes to a number: the number times the value, divided by the value's number.
 - `impl Run<'_>`
   - `pub(super) fn valid_values(&mut self, about: &About) -> Result<Done, DriverError>` - EVERY VALUE OF THE FIELD'S RANGE: the typical values make what the contract says, and so does a formula of numbers coming to the first of them; every number the sweep of the field's spec types (its ends, zero where taken, a fraction) is taken by the field and builds, or is refused for what it would build, in words, never as a value out of range.
+  - `fn typical_faults(&mut self, field: &FieldKey, cases: &[FieldCase]) -> Result<Vec<PointFault>, DriverError>` - The typical values typed, each as a number and as a formula coming to it, making what the contract says.
+  - `fn sweep_faults(&mut self, field: &FieldKey, spec: &ValueSpec, typical: f64) -> Result<Vec<PointFault>, DriverError>` - Every number of the sweep of the field's spec typed: taken and built, or refused for what it would build, in words, never as a value out of range; two values that build a body the same to the last bit read as one.
+  - `fn typed(&mut self, field: &FieldKey, text: &str) -> Result<Typed, DriverError>` - One number typed into the field after the ordinary clicks and applied: the refusal standing at the field, whether the document changed, and the refusals said.
+  - `fn refused_by_sweep(&self, typed: &Typed) -> bool` - Whether a number of the sweep was refused when it should have been taken: refused as a value, or a change the contract makes made by none, with no words.
+  - `fn tells_apart(&self) -> bool` - Whether another number shows as another outcome: only a body or a sheet is measured with its bounds; a sketch, pieces and parts are counted, and the fields of a tool of tolerances alone (the recognition of a block's mesh: the same six planes at every value) rightly build the same.
   - `fn answered_after_fixture(&mut self, faults: Vec<PointFault>) -> Result<Done, DriverError>` - The fixture built and checked when a point has nothing of its own to type, with the faults found before.
   - `pub(super) fn invalid_values(&mut self, about: &About) -> Result<Done, DriverError>` - EVERY BAD TEXT IS REFUSED AT THE FIELD: typed into it after the ordinary clicks, it stands refused at that field (an empty field waits for its value), and Enter keeps the tool in hand and the document as it was.
   - `fn stands_refused(&self, field: &FieldKey, bad: &BadText) -> bool` - Whether the tool in hand holds a bad text refused at its field: the check refused at that field, or, for an empty field, the draft waiting for its value.
@@ -361,10 +368,18 @@ THE WINDOW AROUND A TOOL: the bar of the tools of the workbench and the 3D view 
 
 - `impl Run<'_>`
   - `pub(super) fn bar_stays(&mut self) -> Result<Done, DriverError>` - THE BARS AND THE VIEW STAY: the bar of the tools and the rectangle of the view are the same at rest, with the tool in hand and after it is put down; the bar of the tool in hand (its name on it) stands where it stood when taken after the ordinary clicks; the camera with the tool in hand and after it is put down is the camera at rest, for every tool but one of the view, which moves the camera by its nature.
+  - `fn at_rest(&mut self) -> Result<Rest, DriverError>` - The window at rest on a fresh fixture: a person who cannot see where the clicks go turns the wheel before taking the tool, so the view at rest is the view the clicks are made in and a turn of the wheel the harness makes to reach a pick is not the tool's.
+  - `fn used_bar(&self, name: &str, taken: Option<egui::Rect>) -> Option<egui::Rect>` - Where the bar of the tool in hand stands after its clicks: where it stood when a widget of its name still stands there, as the clicks may lay a record the panel lists under the same name (a dimension listed as "Dimension"), which is no bar.
+  - `fn finish_opened(&mut self, rest_sketch: Option<qymcad_doc::Id<qymcad_doc::SketchRec>>) -> Result<(), DriverError>` - A tool whose click opens a sketch (a sketch laid on a face) has applied: the sketch is finished, as a person finishes it, before the bar and the view are read again.
+  - `fn view_moved(&self, stands: &Stands) -> bool` - Whether the view moved: its rectangle with the tool in hand against at rest, or after the tool against with it.
+  - `fn stand_faults(&self, stands: &Stands, bars: Bars) -> Vec<PointFault>` - What moved: a button of the bar of tools, the view, the bar of the tool in hand, or the camera of a tool that is none of the view.
   - `fn stand(&mut self) -> Result<Stand, DriverError>` - Where the bar of the tools and the camera of the view stand now.
   - `pub(super) fn language_keeps_box(&mut self) -> Result<Done, DriverError>` - A CHANGE OF LANGUAGE KEEPS THE BOX: after the ordinary clicks and the first typical value typed, the language switched in the settings window leaves the tool in hand, the language changed, and every field shown after its caption (said in the new language) holding the text it held; the language is switched back after, and the document is as the ordinary clicks left it (a drawing has laid its shape by them, a step of its own).
   - `fn field_texts(&mut self) -> Vec<FieldText>` - The text of every field the tool in hand shows, read on screen after its caption in the language shown.
 - `fn in_the_view(aim: &qymcad_tool::Aim) -> bool` - Whether a click lands in the view (a place of the model or the sheet), which the wheel may have to bring into it; a row of the tree and a button of the bar are no place of the view.
+- `struct Rest` - The window at rest before the tool is taken: the bar of the tools and the camera, and the sketch open.
+- `struct Stands` - Where the bars and the camera stood at rest, with the tool in hand, and after it was put down.
+- `struct Bars` - Where the bar of the tool in hand stood when it was taken and after its clicks.
 - `struct Stand` - Where the bar of the tools and the camera stand.
 - `impl Stand`
   - `fn looks_otherwise(&self, then: &Stand) -> bool` - Whether the camera looks otherwise than it did `then`: its turn, its centre, its zoom or its projection.

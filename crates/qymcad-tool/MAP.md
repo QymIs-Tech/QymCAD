@@ -205,6 +205,37 @@ What a tool leaves behind, as the harness measures it: one body, separate pieces
 - `pub struct SourceIs` - The node an Apply made and the record it reads.
 - `pub struct SketchOutcome` - The geometry of the open sketch, counted.
 
+## `qymcad_tool::contract::points::facts`
+
+The facts of a spec and its contract that the points and the skips of a contract are decided by.
+
+- `pub(super) struct Facts` - The facts of a spec and its contract the points and the skips are decided by.
+- `impl<'s> Facts<'s>`
+  - `pub(super) fn of(spec: &'s ToolSpec, contract: &'s ToolContract) -> Facts<'s>`
+  - `pub(super) fn hidden_skipped(self) -> bool` - Whether the contract skips the typical values of the fields hidden on a fresh take: a skip of that reason stands at [`ContractPoint::ValidValues`] alone and is taken field by field.
+  - `pub(super) fn picks_nothing(self) -> bool` - Whether the ordinary result reads nothing the document holds upstream: every ordinary click is a point of empty space or a button of the bar (a primitive placed at the origin, a datum given outright), so no sketch, body or record it was made from can change under it.
+  - `pub(super) fn slots(self) -> bool`
+  - `pub(super) fn required(self) -> bool` - Whether a slot the tool shows as it is taken must be filled: a required slot of a mode not chosen at the take (the vertex of a datum point, whose fresh take stands at coordinates) asks nothing of a fresh Enter, which applies the standing values.
+  - `pub(super) fn taken_before(self) -> bool` - Whether a slot the tool shows as it is taken takes the selection: a slot of a mode not chosen at the take (the curves a touching circle touches) waits for its mode, and what was selected before is no pick of it.
+  - `pub(super) fn fields(self) -> bool`
+  - `pub(super) fn operates(self) -> bool`
+  - `pub(super) fn previews(self) -> bool`
+  - `pub(super) fn reopens(self) -> bool`
+  - `pub(super) fn no_node(self) -> bool` - Whether the tool puts no node and reopens nothing.
+  - `pub(super) fn not_reopened(self) -> Option<SkipWhy>` - Why the tool is not reopened, when it is not: it puts no node, or no command reopens the node it puts.
+  - `pub(super) fn takes_every_click(self) -> bool` - Whether the tool takes a click anywhere on the sheet, so a click on a curve, a point or a dimension is a place too: a drawing whose first slot takes a place of the sheet, or a tool every slot of which does (the measure).
+  - `pub(super) fn takes_curves(self) -> bool` - Whether a slot of the tool takes the curves of a sketch.
+  - `pub(super) fn node(self) -> Option<FeatureCode>` - The kind of node the tool makes: the first among its kinds.
+  - `pub(super) fn fresh(self) -> crate::ToolState` - The state of a fresh take of the tool with nothing selected.
+  - `pub(super) fn hidden_by_default(self, field: &FieldSpec) -> bool` - Whether a field is hidden on a fresh take of the tool with nothing selected.
+  - `pub(super) fn hidden_skip(self, field: &FieldSpec) -> Option<SkipWhy>` - The skip of a field's values, for a contract that skips the fields hidden on a fresh take: a field hidden then that no ordinary click, mode or switch shows ([`Facts::revealable`]); `None` for any other.
+  - `pub(super) fn revealable(self, field: &FieldSpec) -> bool` - Whether a field hidden on a fresh take is shown by the ordinary clicks and the modes and switches its condition names ([`Condition::revealable`]): the contract sets them and types into it.
+  - `pub(super) fn proves(self, skip: Skip) -> bool` - Whether the reason of a skip holds for the tool at its point: a reason tied to one point stands at it alone.
+  - `fn point_of(why: SkipWhy) -> Option<ContractPoint>` - The one point a reason of skip stands at, for a reason tied to one.
+  - `fn holds(self, why: SkipWhy) -> bool` - Whether the fact behind a reason of skip holds for the tool.
+  - `fn hides_by_default(self) -> bool` - Whether a field of the tool is hidden on a fresh take.
+  - `fn tells_wrong_picks(self) -> bool` - Whether the tool has slots and none of them takes a kind: a wrong pick is told, not refused.
+
 ## `qymcad_tool::contract::points`
 
 The points a tool's contract is checked at, generated from its spec and its contract, and what a contract lacks
@@ -215,29 +246,14 @@ The points a tool's contract is checked at, generated from its spec and its cont
   - `pub fn second(&self) -> ModeIs` - The choice taken between, as a mode.
 - `pub fn mode_walk_pair(contract: &ToolContract) -> Option<ModeWalkPair>` - The pair a mode walk takes: the first mode of the contract whose group has another choice cased, and the first such choice; `None` when no group of the contract has two.
 - `pub fn contract_points(spec: &ToolSpec, contract: &ToolContract) -> Result<Vec<CheckPoint>, Vec<ContractGap>>` - The points the harness checks for a tool: generated from its spec and its contract.
+- `struct Gathered` - The points of a contract gathered in their order.
+- `impl Gathered<'_>`
+  - `fn add(&mut self, point: ContractPoint, about: About, reason: Option<SkipWhy>)` - One point: run, or skipped by `reason`, else by the contract's own skip of the whole point.
+- `fn pick_points(gathered: &mut Gathered<'_>, facts: Facts<'_>)` - The points every tool has, and those of picking, refusing, stepping back and Enter.
+- `fn field_points(gathered: &mut Gathered<'_>, spec: &ToolSpec, facts: Facts<'_>)` - The points of the fields.
+- `fn result_points(gathered: &mut Gathered<'_>, facts: Facts<'_>)` - The points of applying, the preview, reopening, what stands upstream and the kernel.
+- `fn case_points(gathered: &mut Gathered<'_>)` - The points of the cases the contract lists: modes, switches, items, sequences, fixtures and kinds of curve.
 - `fn numbers(count: usize) -> impl Iterator<Item = CaseNumber>` - The places of `count` cases of a list, first at zero.
-- `struct Facts` - The facts of a spec and its contract the points and the skips are decided by.
-- `impl<'s> Facts<'s>`
-  - `fn of(spec: &'s ToolSpec, contract: &'s ToolContract) -> Facts<'s>`
-  - `fn hidden_skipped(self) -> bool` - Whether the contract skips the typical values of the fields hidden on a fresh take: a skip of that reason stands at [`ContractPoint::ValidValues`] alone and is taken field by field.
-  - `fn picks_nothing(self) -> bool` - Whether the ordinary result reads nothing the document holds upstream: every ordinary click is a point of empty space or a button of the bar (a primitive placed at the origin, a datum given outright), so no sketch, body or record it was made from can change under it.
-  - `fn slots(self) -> bool`
-  - `fn required(self) -> bool` - Whether a slot the tool shows as it is taken must be filled: a required slot of a mode not chosen at the take (the vertex of a datum point, whose fresh take stands at coordinates) asks nothing of a fresh Enter, which applies the standing values.
-  - `fn taken_before(self) -> bool` - Whether a slot the tool shows as it is taken takes the selection: a slot of a mode not chosen at the take (the curves a touching circle touches) waits for its mode, and what was selected before is no pick of it.
-  - `fn fields(self) -> bool`
-  - `fn operates(self) -> bool`
-  - `fn previews(self) -> bool`
-  - `fn reopens(self) -> bool`
-  - `fn no_node(self) -> bool` - Whether the tool puts no node and reopens nothing.
-  - `fn not_reopened(self) -> Option<SkipWhy>` - Why the tool is not reopened, when it is not: it puts no node, or no command reopens the node it puts.
-  - `fn takes_every_click(self) -> bool` - Whether the tool takes a click anywhere on the sheet, so a click on a curve, a point or a dimension is a place too: a drawing whose first slot takes a place of the sheet, or a tool every slot of which does (the measure).
-  - `fn takes_curves(self) -> bool` - Whether a slot of the tool takes the curves of a sketch.
-  - `fn node(self) -> Option<FeatureCode>` - The kind of node the tool makes: the first among its kinds.
-  - `fn fresh(self) -> crate::ToolState` - The state of a fresh take of the tool with nothing selected.
-  - `fn hidden_by_default(self, field: &FieldSpec) -> bool` - Whether a field is hidden on a fresh take of the tool with nothing selected.
-  - `fn hidden_skip(self, field: &FieldSpec) -> Option<SkipWhy>` - The skip of a field's values, for a contract that skips the fields hidden on a fresh take: a field hidden then that no ordinary click, mode or switch shows ([`Facts::revealable`]); `None` for any other.
-  - `fn revealable(self, field: &FieldSpec) -> bool` - Whether a field hidden on a fresh take is shown by the ordinary clicks and the modes and switches its condition names ([`Condition::revealable`]): the contract sets them and types into it.
-  - `fn proves(self, skip: Skip) -> bool` - Whether the reason of a skip holds for the tool at its point.
 - `fn every_gap(spec: &ToolSpec, contract: &ToolContract, facts: Facts<'_>) -> Result<(), Vec<ContractGap>>` - Every gap of the contract against the spec, the skips whose reasons do not hold among them.
 - `struct Planned` - A point to add with the reason it is skipped, if any.
 - `fn taking_points(contract: &ToolContract, facts: Facts<'_>) -> Vec<Planned>` - The points of how the tool is taken: every door of entry, the key against the button, the language changed with the tool in hand.
@@ -607,6 +623,12 @@ The stage of the tool in hand worked out again after its state changed: the tool
 - `impl LaidFor`
   - `fn of(state: &ToolState) -> LaidFor` - What `state` holds of picks and choices.
 - `pub(super) fn refresh(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect>` - Works the stage out again; answers the effects of the change (a preview job, a view, an Apply of an action tool).
+- `fn said_first(held: &HeldTool, derived: &crate::Derived) -> Option<HostEffect>` - The words a tool says once, the first time they stand.
+- `fn fall_back_dimmed(spec: &ToolSpec, state: &mut ToolState, unavailable: &[crate::ModeIs])` - Each choice in force that the tool now dims falls back to its group's default.
+- `fn held_at_press(spec: &ToolSpec, held: &mut HeldTool) -> Vec<crate::HandlePlace>` - The handles of a drag that holds them at the press, taken off the values derived last: they stand there until the release, each handle laid now taking the place it had at the press; none for any other drag.
+- `fn stand_as(handles: &mut [crate::HandlePlace], were: &[crate::HandlePlace])` - Each handle of `handles` that stood in `were` takes its place there; a handle that was not there stands where it is laid now.
+- `fn forget_product(held: &mut HeldTool)` - A stage that is no draft forgets its product and its previews.
+- `fn acts_at_once(spec: &ToolSpec, held: &HeldTool) -> bool` - Whether an action applies its draft at once: not while the drag of one that lays its draft step by step goes on, which applies once, at the release.
 - `pub(super) fn box_anew(held: &mut HeldTool)` - The box of the tool in hand made anew, by a way chosen that [`crate::Derived::box_anew_on`] names: it comes up again at the next refresh, so the keyboard goes to it as [`crate::Tool::keyboard_at_box`] asks.
 - `fn keyboard_to_box(held: &mut HeldTool)` - THE KEYBOARD GIVEN TO THE BOX as the tool asks ([`crate::Tool::keyboard_at_box`]).
 - `fn settle(host: &mut ToolHost, phrase: qymcad_phrase::Phrase, mut effects: Vec<HostEffect>) -> Vec<HostEffect>` - A draft the document holds already ([`Draft::Settled`]): its words said in the tone of information, the selection let go, the tool put down, a gesture it laid taken back by the put-down.
@@ -617,6 +639,12 @@ The stage of the tool in hand worked out again after its state changed: the tool
 - `struct Asked` - Where the effects of a refresh go, and the numbering of the jobs asked.
 - `pub(super) fn restated(tool: &dyn crate::Tool, refusal: Refusal) -> Refusal` - A refusal of the tool's own operation in the tool's words ([`crate::FrameHooks::restate`]), whether its check, its trial or its Apply refused: the check of a split tries the kernel, and its refusal of a plane crossing no face stood in the kernel's words while the trial's was restated.
 - `fn ready(held: &mut HeldTool, view: &HostView<'_>, product: &Product, asked: &mut Asked<'_>) -> Stage` - The stage of a complete draft.
+- `fn reads_itself(checked: Option<&Stage>) -> Option<Stage>` - The refusal of a value that reads itself through a chain of names, which stands first, before the tool's own refusals, as the released gate put the document's refusal first.
+- `fn operation_stage(held: &mut HeldTool, view: &HostView<'_>, request: &OpRequest, checked: Option<Stage>, asked: &mut Asked<'_>) -> Stage` - The stage of the draft of an operation: its check, its input marks alone, or a preview asked of what is shown.
+- `fn marks_only(spec: &ToolSpec, in_drag: InDrag) -> bool` - Whether the preview of the draft is its input marks alone.
+- `fn shown_request(held: &mut HeldTool, request: &OpRequest, view: &HostView<'_>) -> Option<OpRequest>` - The request shown for the draft: the draft, or a request shown in its place, checked as the draft is; `None` for one refused, which shows nothing and leaves the draft to Enter.
+- `fn ask_preview(held: &mut HeldTool, spec: &ToolSpec, shown: OpRequest, asked: &mut Asked<'_>) -> Stage` - The preview of `shown` asked, a gesture for a draft laid in the document; the stage kept when it is the one shown already.
+- `fn view_stage(held: &mut HeldTool, request: ViewRequest, asked: &mut Asked<'_>) -> Stage` - The stage of the draft of a view: the view shown, once.
 - `fn fits(spec: &ToolSpec, product: &Product) -> bool` - Whether a draft makes what the tool's spec says it makes, one of its kinds for a spec of several; a draft that does not is a fault of the tool, refused rather than applied.
 - `fn own_refusal(spec: &ToolSpec, state: &ToolState, view: &HostView<'_>) -> Option<Stage>` - A refusal the tool's own fields give before the operation is asked: a name that does not read as a name, a number of a field of the tool's own outside its spec.
 - `fn with_names(product: Product, spec: &ToolSpec, state: &ToolState, view: &HostView<'_>) -> Product` - The draft with the names typed with the values of its fields: a request of the document carries them ([`OpRequest::Named`]), so the operation checks them with its own check and gives them in its own edit, one undo step with the values.
@@ -632,6 +660,22 @@ A REQUEST TO TAKE A TOOL: the tool, its preset, how it starts and where the pers
   - `pub fn fresh(tool: ToolId, preset: Option<Preset>, origin: Origin) -> TakeRequest` - The tool taken fresh, with what was selected before, its modes and switches as `preset` sets them.
 - `pub enum StartKind` - How a tool is taken.
 - `pub enum Origin` - Where a person took a tool or ran a command.
+
+## `qymcad_tool::host::step::click`
+
+A click, a press or a release of the tool in hand: the pick taken, the keyboard owed to the box, then the draft
+
+- `struct Taken` - What a click took, for whether it owes the keyboard to the box: the values of the slots and the entries of the fields.
+- `impl Taken`
+  - `fn of(state: &crate::ToolState) -> Taken`
+- `pub(super) fn clicked(host: &mut ToolHost, pick: &Pick, view: &HostView<'_>, completes: Completes) -> Vec<HostEffect>` - A click, a press or a release: the pick taken, then the draft applied when the click completes it - a drawing that lays on its last click (no Enter), a pick the tool says finishes it, the release of a drag whatever the release took (one step for the drag).
+- `fn owe_keyboard(host: &mut ToolHost, took: &Took, before: Option<&Taken>)` - A PICK TAKEN GIVES THE KEYBOARD BACK TO THE BOX: the click in the view took it from the field, and the next number is typed there.
+- `enum AfterClick` - What a click does once its pick is taken.
+- `fn after_click(held: &HeldTool, took: &Took, completes: Completes, effects: &[HostEffect]) -> AfterClick` - What a click does after its pick, as its flow, its finish and the stage of the draft say; a click whose refresh already hands a step to the session applies nothing more.
+- `fn apply_click(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect>` - The draft applied by its click: a draft that changes no document (a view, a copy put on the clipboard) as Enter does it, an operation handed to the session.
+- `fn finish_refused(host: &mut ToolHost, completes: Completes) -> Vec<HostEffect>` - A drag let go, or a finishing pick, on a draft that cannot apply says why, as Enter does: it is never silently lost.
+- `fn say_why_not(held: &mut HeldTool)` - Why the draft cannot apply, told once: what it waits for, or why it is refused.
+- `pub(super) fn steps_the_tool(effect: &HostEffect) -> bool` - Whether an effect hands a request to the session as the step of the tool: an Apply, or the finish of the gesture a draft was laid in.
 
 ## `qymcad_tool::host::step::missed`
 
@@ -654,6 +698,10 @@ A value typed into a field of the tool, at an item of a list of fields, or a nam
 One event of the tool in hand: the transition of the stage machine. Every row of the contract table
 
 - `pub(super) fn step(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -> Vec<HostEffect>` - One event.
+- `fn focused(held: &mut HeldTool, field: FieldKey) -> Vec<HostEffect>` - A field takes the keyboard, where the tool has it.
+- `fn left_field(held: &mut HeldTool, field: FieldKey) -> Vec<HostEffect>` - A field gives the keyboard up, where it held it.
+- `fn handle_clicked(host: &mut ToolHost, handle: &HandleKey, view: &HostView<'_>) -> Vec<HostEffect>` - A handle clicked: the state the tool answers it with, the stage worked out again; nothing where it answers none.
+- `fn handle_released(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect>` - A handle let go: the drag ends; a drag tool applies, any other works its stage out again.
 - `fn applying(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -> Vec<HostEffect>` - An event while the request is with the session: only its answer and the pointer count; anything else is said to wait.
 - `fn marked(pick: Pick, gesture: Gesture) -> Pick` - The pick of an event, marked with the gesture the event is: the host marks it, so the gesture a tool reads always agrees with the event that carried the pick.
 - `pub(super) fn unknown(held: &mut HeldTool, key: &str) -> Vec<HostEffect>` - Says that an event named a key the tool does not declare.
@@ -663,11 +711,6 @@ One event of the tool in hand: the transition of the stage machine. Every row of
 - `enum Completes` - When a click applies the draft it completes.
 - `enum Took` - Whether a pick changed the state of the tool.
 - `fn handed_over(over: crate::HandOver) -> Vec<HostEffect>` - The effects of a hand-over: the record reopened by its own tool, then the words of what to type there.
-- `struct Taken` - What a click took, for whether it owes the keyboard to the box: the values of the slots and the entries of the fields.
-- `impl Taken`
-  - `fn of(state: &crate::ToolState) -> Taken`
-- `fn clicked(host: &mut ToolHost, pick: &Pick, view: &HostView<'_>, completes: Completes) -> Vec<HostEffect>` - A click, a press or a release: the pick taken, then the draft applied when the click completes it - a drawing that lays on its last click (no Enter), a pick the tool says finishes it, the release of a drag whatever the release took (one step for the drag).
-- `fn steps_the_tool(effect: &HostEffect) -> bool` - Whether an effect hands a request to the session as the step of the tool: an Apply, or the finish of the gesture a draft was laid in.
 - `fn double_click(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect>` - The second click of a double click: a drawing laid once when a double click finishes it applies; any other drawing ends its chain and starts again, fresh; a tool that does not draw takes nothing more.
 - `pub(super) fn picked(host: &mut ToolHost, pick: &Pick, view: &HostView<'_>) -> Vec<HostEffect>` - A click: the tool's answer put into its state, the stage worked out again when it changed.
 - `fn take_pick(host: &mut ToolHost, pick: &Pick, view: &HostView<'_>) -> Took` - The tool's answer to a pick put into its state.

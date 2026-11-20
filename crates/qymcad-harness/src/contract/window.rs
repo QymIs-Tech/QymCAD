@@ -17,57 +17,83 @@ impl Run<'_> {
     /// taken after the ordinary clicks; the camera with the tool in hand and after it is put down is the camera at rest,
     /// for every tool but one of the view, which moves the camera by its nature.
     pub(super) fn bar_stays(&mut self) -> Result<Done, DriverError> {
+        let rest = self.at_rest()?;
+        self.take()?;
+        let held = self.stand()?;
+        let name = self.driver.say_message(&self.spec.head.name);
+        let taken = self.driver.widget(&name).and_then(|node| node.bounds);
+        let picks = self.picks_after_take();
+        self.click_all(&picks)?;
+        let used = self.used_bar(&name, taken);
+        self.down()?;
+        self.finish_opened(rest.sketch)?;
+        let down = self.stand()?;
+        Ok(Done::of(self.stand_faults(&Stands { rest: rest.stand, held, down }, Bars { taken, used })))
+    }
+
+    /// The window at rest on a fresh fixture: a person who cannot see where the clicks go turns the wheel before taking
+    /// the tool, so the view at rest is the view the clicks are made in and a turn of the wheel the harness makes to
+    /// reach a pick is not the tool's.
+    fn at_rest(&mut self) -> Result<Rest, DriverError> {
         self.fresh()?;
-        // a person who cannot see where the clicks go turns the wheel before taking the tool: the view at rest is the
-        // view the clicks are made in, so a turn of the wheel the harness makes to reach a pick is not the tool's
         let picks = self.contract.picks.clone();
         for pick in picks.iter().filter(|pick| in_the_view(pick)) {
             let _seen = self.driver.aim(pick)?;
         }
-        let rest = self.stand()?;
-        let rest_sketch = self.driver.view()?.sketch;
-        self.take()?;
-        let held = self.stand()?;
-        let name = self.driver.say_message(&self.spec.head.name);
-        let taken_bar = self.driver.widget(&name).and_then(|node| node.bounds);
-        let picks = self.picks_after_take();
-        self.click_all(&picks)?;
-        // the bar stands where it stood when a widget of its name still stands there: the clicks may lay a record the
-        // panel lists under the same name (a dimension listed as "Dimension"), which is no bar
-        let still = |bounds| self.driver.widgets(&name).iter().any(|node| node.bounds == bounds);
-        let used_bar = if !self.in_hand() || still(taken_bar) {
-            taken_bar
+        let stand = self.stand()?;
+        let sketch = self.driver.view()?.sketch;
+        Ok(Rest { stand, sketch })
+    }
+
+    /// Where the bar of the tool in hand stands after its clicks: where it stood when a widget of its name still stands
+    /// there, as the clicks may lay a record the panel lists under the same name (a dimension listed as "Dimension"),
+    /// which is no bar.
+    fn used_bar(&self, name: &str, taken: Option<egui::Rect>) -> Option<egui::Rect> {
+        if !self.in_hand() || self.driver.widgets(name).iter().any(|node| node.bounds == taken) {
+            taken
         } else {
-            self.driver.widget(&name).and_then(|node| node.bounds)
-        };
-        self.down()?;
-        // a tool whose click opens a sketch (a sketch laid on a face) has applied: the sketch is finished, as a person
-        // finishes it, before the bar and the view are read again
+            self.driver.widget(name).and_then(|node| node.bounds)
+        }
+    }
+
+    /// A tool whose click opens a sketch (a sketch laid on a face) has applied: the sketch is finished, as a person
+    /// finishes it, before the bar and the view are read again.
+    fn finish_opened(&mut self, rest_sketch: Option<qymcad_doc::Id<qymcad_doc::SketchRec>>) -> Result<(), DriverError> {
         if self.driver.view()?.sketch.is_some() && rest_sketch.is_none() {
             let finished = self.driver.finish_open();
             self.watched("the sketch finished", StepKind::Edit, finished)?;
         }
-        let down = self.stand()?;
-        let mut faults = Vec::new();
-        // every button of the bar at rest stands where it stood with the tool in hand and after it is put down; a
-        // button of the tool's own bar named as a command is no button of the bar of tools
-        let stays = |then: &Stand| rest.tools.iter().all(|button| then.tools.contains(button));
-        faults.extend(unless((!stays(&held) || !stays(&down)).then_some(PointFault::ToolsBarMoved)));
-        // a panel beside the view widened by what the tool listed, as the released panel of joints did, narrows the
-        // view from its right after Apply and moves nothing else
+        Ok(())
+    }
+
+    /// Whether the view moved: its rectangle with the tool in hand against at rest, or after the tool against with it.
+    /// A panel beside the view widened by what the tool listed, as the released panel of joints did, narrows the view
+    /// from its right after Apply and moves nothing else.
+    fn view_moved(&self, stands: &Stands) -> bool {
         let widens = self.contract.skips.iter().any(|skip| skip.why == SkipWhy::ListWidensPanel);
-        let (then, now) = (held.camera.viewport, down.camera.viewport);
+        let then = stands.held.camera.viewport;
+        let now = stands.down.camera.viewport;
         let level = qymcad_view::ScreenPoint { x: now.max.x, ..then.max } == now.max;
         let narrowed = then.min == now.min && level && now.max.x <= then.max.x;
         let after = if widens { !narrowed } else { then != now };
-        let view_moved = rest.camera.viewport != held.camera.viewport || after;
-        faults.extend(unless(view_moved.then_some(PointFault::Moved)));
-        faults.extend(unless((taken_bar != used_bar).then_some(PointFault::CommandBarMoved)));
+        stands.rest.camera.viewport != stands.held.camera.viewport || after
+    }
+
+    /// What moved: a button of the bar of tools, the view, the bar of the tool in hand, or the camera of a tool that
+    /// is none of the view.
+    fn stand_faults(&self, stands: &Stands, bars: Bars) -> Vec<PointFault> {
+        let mut faults = Vec::new();
+        // every button of the bar at rest stands where it stood with the tool in hand and after it is put down; a
+        // button of the tool's own bar named as a command is no button of the bar of tools
+        let stays = |then: &Stand| stands.rest.tools.iter().all(|button| then.tools.contains(button));
+        faults.extend(unless((!stays(&stands.held) || !stays(&stands.down)).then_some(PointFault::ToolsBarMoved)));
+        faults.extend(unless(self.view_moved(stands).then_some(PointFault::Moved)));
+        faults.extend(unless((bars.taken != bars.used).then_some(PointFault::CommandBarMoved)));
         // a measure, a switch of the bar, a constraint move no camera either: only a tool of the view turns it
         let views = self.spec.product.each().contains(&qymcad_tool::ProductKind::View);
-        let moved = held.looks_otherwise(&rest) || down.looks_otherwise(&rest);
+        let moved = stands.held.looks_otherwise(&stands.rest) || stands.down.looks_otherwise(&stands.rest);
         faults.extend(unless((!views && moved).then_some(PointFault::CameraMoved)));
-        Ok(Done::of(faults))
+        faults
     }
 
     /// Where the bar of the tools and the camera of the view stand now.
@@ -157,6 +183,26 @@ fn in_the_view(aim: &qymcad_tool::Aim) -> bool {
         | Aim::DatumPoint(_) => true,
         Aim::Row(_) | Aim::Named(_) | Aim::Press(_) => false,
     }
+}
+
+/// The window at rest before the tool is taken: the bar of the tools and the camera, and the sketch open.
+struct Rest {
+    stand: Stand,
+    sketch: Option<qymcad_doc::Id<qymcad_doc::SketchRec>>,
+}
+
+/// Where the bars and the camera stood at rest, with the tool in hand, and after it was put down.
+struct Stands {
+    rest: Stand,
+    held: Stand,
+    down: Stand,
+}
+
+/// Where the bar of the tool in hand stood when it was taken and after its clicks.
+#[derive(Clone, Copy)]
+struct Bars {
+    taken: Option<egui::Rect>,
+    used: Option<egui::Rect>,
 }
 
 /// Where the bar of the tools and the camera stand.

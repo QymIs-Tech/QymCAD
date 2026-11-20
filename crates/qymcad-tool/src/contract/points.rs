@@ -1,19 +1,16 @@
 //! The points a tool's contract is checked at, generated from its spec and its contract, and what a contract lacks
 //! or says against its spec.
 
-use qymcad_doc::FeatureCode;
-use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
+mod facts;
 
-use qymcad_pick::{SketchKind, WantKind};
+use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 
 use super::{
     About, Aim, CaseNumber, Check, CheckPoint, ContractPoint, CurveKind, EntryDoor, Outcome, SequenceOutcome, Skip,
     SkipWhy, TakenBy, ToolContract,
 };
-use crate::{
-    FieldKey, FieldSpec, FieldValue, ModeIs, Need, OpKind, Origin, PressKey, PreviewKind, SlotKey, SwitchIs,
-    TakesBefore, ToolSpec, ToolStart, usual,
-};
+use crate::{FieldKey, FieldValue, ModeIs, Origin, PressKey, SlotKey, SwitchIs, ToolSpec, ToolStart, usual};
+use facts::Facts;
 
 /// What a contract lacks or says against its spec.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -144,17 +141,37 @@ pub fn mode_walk_pair(contract: &ToolContract) -> Option<ModeWalkPair> {
 pub fn contract_points(spec: &ToolSpec, contract: &ToolContract) -> Result<Vec<CheckPoint>, Vec<ContractGap>> {
     let facts = Facts::of(spec, contract);
     every_gap(spec, contract, facts)?;
-    let mut points = Vec::new();
-    // A skip of a part of a point runs the point: the fields hidden by default are taken field by field, a panel
-    // widened by the list judged by the point itself.
-    let mut add = |point: ContractPoint, about: About, reason: Option<SkipWhy>| {
-        let explicit = contract.skips.iter().find(|s| s.point == point && !s.why.in_part()).map(|s| s.why);
-        let check = reason.or(explicit).map_or(Check::Run, Check::Skipped);
-        points.push(CheckPoint { point, about, check });
-    };
+    let mut gathered = Gathered { contract, points: Vec::new() };
     for planned in taking_points(contract, facts) {
-        add(planned.point, planned.about, planned.reason);
+        gathered.add(planned.point, planned.about, planned.reason);
     }
+    pick_points(&mut gathered, facts);
+    field_points(&mut gathered, spec, facts);
+    result_points(&mut gathered, facts);
+    case_points(&mut gathered);
+    Ok(gathered.points)
+}
+
+/// The points of a contract gathered in their order.
+struct Gathered<'c> {
+    contract: &'c ToolContract,
+    points: Vec<CheckPoint>,
+}
+
+impl Gathered<'_> {
+    /// One point: run, or skipped by `reason`, else by the contract's own skip of the whole point. A skip of a part of
+    /// a point runs the point: the fields hidden by default are taken field by field, a panel widened by the list
+    /// judged by the point itself.
+    fn add(&mut self, point: ContractPoint, about: About, reason: Option<SkipWhy>) {
+        let explicit = self.contract.skips.iter().find(|s| s.point == point && !s.why.in_part()).map(|s| s.why);
+        let check = reason.or(explicit).map_or(Check::Run, Check::Skipped);
+        self.points.push(CheckPoint { point, about, check });
+    }
+}
+
+/// The points every tool has, and those of picking, refusing, stepping back and Enter.
+fn pick_points(gathered: &mut Gathered<'_>, facts: Facts<'_>) {
+    let contract = gathered.contract;
     let held_drag = contract.taken.drags().then_some(SkipWhy::DragHeld);
     // a press of the view is the tool's first pick, a reopen reads the picks from the node: a take never stands with
     // nothing picked, so Enter waits for nothing
@@ -172,261 +189,100 @@ pub fn contract_points(spec: &ToolSpec, contract: &ToolContract) -> Result<Vec<C
         ContractPoint::Exclusive,
     ];
     for point in always {
-        add(point, About::Tool, None);
+        gathered.add(point, About::Tool, None);
     }
     let no_slots = (!facts.slots()).then_some(SkipWhy::NoSlots);
-    add(ContractPoint::Picks, About::Tool, no_slots);
-    add(ContractPoint::WrongPicks, About::Tool, no_slots.or(reopened));
-    add(ContractPoint::EscSteps, About::Tool, no_slots.or(held_drag));
-    add(
+    gathered.add(ContractPoint::Picks, About::Tool, no_slots);
+    gathered.add(ContractPoint::WrongPicks, About::Tool, no_slots.or(reopened));
+    gathered.add(ContractPoint::EscSteps, About::Tool, no_slots.or(held_drag));
+    gathered.add(
         ContractPoint::TakenBefore,
         About::Tool,
         no_slots.or(reopened).or((!facts.taken_before()).then_some(SkipWhy::NothingTakenBefore)),
     );
-    add(
+    gathered.add(
         ContractPoint::EnterWaits,
         About::Tool,
         no_slots.or((!facts.required()).then_some(SkipWhy::NoSlots)).or(held_drag).or(pressed),
     );
+}
+
+/// The points of the fields.
+fn field_points(gathered: &mut Gathered<'_>, spec: &ToolSpec, facts: Facts<'_>) {
     let no_fields = (!facts.fields()).then_some(SkipWhy::NoFields);
     for point in [ContractPoint::AtGeometry, ContractPoint::Tab, ContractPoint::EveryField] {
-        add(point, About::Tool, no_fields);
+        gathered.add(point, About::Tool, no_fields);
     }
     for field in &spec.fields {
         let words = (field.value == FieldValue::Words).then_some(SkipWhy::Words);
         let hidden = facts.hidden_skip(field);
-        add(ContractPoint::ValidValues, About::Field(field.key.clone()), hidden);
+        gathered.add(ContractPoint::ValidValues, About::Field(field.key.clone()), hidden);
         // a field hidden on a fresh take is typed into only where a case shows it: its values are checked there
         for point in [ContractPoint::InvalidValues, ContractPoint::FormulaKept, ContractPoint::ByParameter] {
-            add(point, About::Field(field.key.clone()), words.or(hidden));
+            gathered.add(point, About::Field(field.key.clone()), words.or(hidden));
         }
     }
+}
+
+/// The points of applying, the preview, reopening, what stands upstream and the kernel.
+fn result_points(gathered: &mut Gathered<'_>, facts: Facts<'_>) {
+    let contract = gathered.contract;
     let view_only = (!facts.operates()).then_some(SkipWhy::ViewOnly);
     for point in [ContractPoint::Apply, ContractPoint::ApplyByButton, ContractPoint::Result, ContractPoint::SaveOpen] {
-        add(point, About::Tool, view_only);
+        gathered.add(point, About::Tool, view_only);
     }
     for case in &contract.contexts {
-        add(ContractPoint::Contexts, About::Context(case.context), view_only);
+        gathered.add(ContractPoint::Contexts, About::Context(case.context), view_only);
     }
-    add(ContractPoint::Undo, About::Tool, view_only.map(|_| SkipWhy::NoUndo));
+    gathered.add(ContractPoint::Undo, About::Tool, view_only.map(|_| SkipWhy::NoUndo));
     let previews = view_only.or((!facts.previews()).then_some(SkipWhy::InputsOnly));
-    add(ContractPoint::Preview, About::Tool, previews);
-    add(ContractPoint::PreviewIsResult, About::Tool, previews);
+    gathered.add(ContractPoint::Preview, About::Tool, previews);
+    gathered.add(ContractPoint::PreviewIsResult, About::Tool, previews);
     for point in [ContractPoint::Reopen, ContractPoint::ReopenRoundTrip] {
-        add(point, About::Tool, facts.not_reopened());
+        gathered.add(point, About::Tool, facts.not_reopened());
     }
     let no_node = facts.no_node().then_some(SkipWhy::NoNode);
     for point in [ContractPoint::Upstream, ContractPoint::Dependency] {
-        add(point, About::Tool, no_node);
+        gathered.add(point, About::Tool, no_node);
     }
     // a tool that only reopens what stands makes no node of its own to stand on a base
-    add(ContractPoint::BaseGone, About::Tool, no_node.or(contract.node.is_none().then_some(SkipWhy::NoNode)));
+    gathered.add(ContractPoint::BaseGone, About::Tool, no_node.or(contract.node.is_none().then_some(SkipWhy::NoNode)));
     for case in &contract.reopened {
-        add(ContractPoint::ReopenedValues, About::Field(case.field.clone()), None);
+        gathered.add(ContractPoint::ReopenedValues, About::Field(case.field.clone()), None);
     }
     let kernel = view_only.or(contract.kernel_refusal.is_none().then_some(SkipWhy::NoKernelWork));
-    add(ContractPoint::KernelRefusal, About::Tool, kernel);
+    gathered.add(ContractPoint::KernelRefusal, About::Tool, kernel);
+}
+
+/// The points of the cases the contract lists: modes, switches, items, sequences, fixtures and kinds of curve.
+fn case_points(gathered: &mut Gathered<'_>) {
+    let contract = gathered.contract;
     for mode in &contract.modes {
-        add(ContractPoint::Result, About::Mode(mode.mode.clone()), None);
+        gathered.add(ContractPoint::Result, About::Mode(mode.mode.clone()), None);
     }
     if mode_walk_pair(contract).is_some() {
-        add(ContractPoint::ModeWalk, About::Tool, None);
+        gathered.add(ContractPoint::ModeWalk, About::Tool, None);
     }
     for switch in &contract.switches {
-        add(ContractPoint::Result, About::Switch(switch.switch.clone()), None);
+        gathered.add(ContractPoint::Result, About::Switch(switch.switch.clone()), None);
     }
     for case in &contract.items {
-        add(ContractPoint::ItemValues, About::Item(case.at.clone()), None);
+        gathered.add(ContractPoint::ItemValues, About::Item(case.at.clone()), None);
     }
     for number in numbers(contract.sequences.len()) {
-        add(ContractPoint::Sequence, About::Case(number), None);
+        gathered.add(ContractPoint::Sequence, About::Case(number), None);
     }
     for number in numbers(contract.fixtures.len()) {
-        add(ContractPoint::OtherFixture, About::Case(number), None);
+        gathered.add(ContractPoint::OtherFixture, About::Case(number), None);
     }
     for case in &contract.curves {
-        add(ContractPoint::CurveKinds, About::Curve(case.curve), None);
+        gathered.add(ContractPoint::CurveKinds, About::Curve(case.curve), None);
     }
-    Ok(points)
 }
 
 /// The places of `count` cases of a list, first at zero.
 fn numbers(count: usize) -> impl Iterator<Item = CaseNumber> {
     (0..count).map(|at| CaseNumber { number: qymcad_value::count32(at) })
-}
-
-/// The facts of a spec and its contract the points and the skips are decided by.
-#[derive(Clone, Copy)]
-struct Facts<'s> {
-    spec: &'s ToolSpec,
-    contract: &'s ToolContract,
-}
-
-impl<'s> Facts<'s> {
-    fn of(spec: &'s ToolSpec, contract: &'s ToolContract) -> Facts<'s> {
-        Facts { spec, contract }
-    }
-
-    /// Whether the contract skips the typical values of the fields hidden on a fresh take: a skip of that reason
-    /// stands at [`ContractPoint::ValidValues`] alone and is taken field by field.
-    fn hidden_skipped(self) -> bool {
-        self.contract.skips.iter().any(|s| s.why == SkipWhy::HiddenByDefault && s.point == ContractPoint::ValidValues)
-    }
-
-    /// Whether the ordinary result reads nothing the document holds upstream: every ordinary click is a point of
-    /// empty space or a button of the bar (a primitive placed at the origin, a datum given outright), so no sketch,
-    /// body or record it was made from can change under it.
-    fn picks_nothing(self) -> bool {
-        self.contract.picks.iter().all(|aim| matches!(aim, Aim::Space(_) | Aim::Press(_)))
-    }
-
-    fn slots(self) -> bool {
-        !self.spec.slots.is_empty()
-    }
-
-    /// Whether a slot the tool shows as it is taken must be filled: a required slot of a mode not chosen at the take
-    /// (the vertex of a datum point, whose fresh take stands at coordinates) asks nothing of a fresh Enter, which
-    /// applies the standing values.
-    fn required(self) -> bool {
-        let fresh = usual::start_from_selection(self.spec, &ToolStart::nothing(Origin::Button));
-        self.spec.slots.iter().any(|s| s.need == Need::Required && s.shown.holds(&fresh))
-    }
-
-    /// Whether a slot the tool shows as it is taken takes the selection: a slot of a mode not chosen at the take (the
-    /// curves a touching circle touches) waits for its mode, and what was selected before is no pick of it.
-    fn taken_before(self) -> bool {
-        let fresh = usual::start_from_selection(self.spec, &ToolStart::nothing(Origin::Button));
-        self.spec.slots.iter().any(|s| s.before == TakesBefore::FromSelection && s.shown.holds(&fresh))
-    }
-
-    fn fields(self) -> bool {
-        !self.spec.fields.is_empty()
-    }
-
-    fn operates(self) -> bool {
-        self.spec.product.operates()
-    }
-
-    fn previews(self) -> bool {
-        self.operates()
-            && matches!(self.spec.preview, PreviewKind::OfOperation | PreviewKind::Trial | PreviewKind::Gesture)
-    }
-
-    fn reopens(self) -> bool {
-        !self.spec.reopens.is_empty()
-    }
-
-    /// Whether the tool puts no node and reopens nothing.
-    fn no_node(self) -> bool {
-        !self.reopens() && self.contract.node.is_none()
-    }
-
-    /// Why the tool is not reopened, when it is not: it puts no node, or no command reopens the node it puts.
-    fn not_reopened(self) -> Option<SkipWhy> {
-        if self.reopens() {
-            None
-        } else if self.contract.node.is_some() {
-            Some(SkipWhy::NotReopened)
-        } else {
-            Some(SkipWhy::NoNode)
-        }
-    }
-
-    /// Whether the tool takes a click anywhere on the sheet, so a click on a curve, a point or a dimension is a place
-    /// too: a drawing whose first slot takes a place of the sheet, or a tool every slot of which does (the measure).
-    fn takes_every_click(self) -> bool {
-        let sheet = |slot: &crate::SlotSpec| slot.wants.takes(WantKind::Place(qymcad_pick::PlaceKind::Sheet));
-        let drawing = matches!(self.spec.flow, crate::Flow::Drawing(_)) && self.spec.slots.first().is_some_and(sheet);
-        // a tool that works on what is selected (move, copy, rotate, the circular pattern): every slot that takes no
-        // place of the sheet is filled from the selection at the take, so once what it works on is selected every
-        // click lands in a slot that takes the sheet
-        let selected_first = |slot: &crate::SlotSpec| sheet(slot) || slot.before == TakesBefore::FromSelection;
-        // a tool placed in space (a primitive): a click that finds nothing it takes lands on the place under it
-        let space = |slot: &crate::SlotSpec| slot.wants.takes(WantKind::Place(qymcad_pick::PlaceKind::Space));
-        let placed = !self.spec.slots.is_empty() && self.spec.slots.iter().all(space);
-        drawing || placed || (self.spec.slots.iter().any(sheet) && self.spec.slots.iter().all(selected_first))
-    }
-
-    /// Whether a slot of the tool takes the curves of a sketch.
-    fn takes_curves(self) -> bool {
-        self.spec.slots.iter().any(|slot| slot.wants.takes(WantKind::Sketch(SketchKind::Curve)))
-    }
-
-    /// The kind of node the tool makes: the first among its kinds.
-    fn node(self) -> Option<FeatureCode> {
-        self.spec.product.operations().into_iter().find_map(|kind| match kind {
-            OpKind::Feature(code) => Some(code),
-            OpKind::Doc
-            | OpKind::Value
-            | OpKind::Sketch
-            | OpKind::Body
-            | OpKind::Timeline
-            | OpKind::Assembly
-            | OpKind::Land
-            | OpKind::Paste => None,
-        })
-    }
-
-    /// The state of a fresh take of the tool with nothing selected.
-    fn fresh(self) -> crate::ToolState {
-        usual::start_from_selection(self.spec, &ToolStart::nothing(Origin::Button))
-    }
-
-    /// Whether a field is hidden on a fresh take of the tool with nothing selected.
-    fn hidden_by_default(self, field: &FieldSpec) -> bool {
-        !field.shown.holds(&self.fresh())
-    }
-
-    /// The skip of a field's values, for a contract that skips the fields hidden on a fresh take: a field hidden then
-    /// that no ordinary click, mode or switch shows ([`Facts::revealable`]); `None` for any other.
-    fn hidden_skip(self, field: &FieldSpec) -> Option<SkipWhy> {
-        (self.hidden_skipped() && self.hidden_by_default(field) && !self.revealable(field))
-            .then_some(SkipWhy::HiddenByDefault)
-    }
-
-    /// Whether a field hidden on a fresh take is shown by the ordinary clicks and the modes and switches its condition
-    /// names ([`Condition::revealable`]): the contract sets them and types into it. A field always shown is never
-    /// hidden on a fresh take, and so never asked here.
-    fn revealable(self, field: &FieldSpec) -> bool {
-        match &field.shown {
-            crate::Shown::Always => true,
-            crate::Shown::When(condition) => condition.revealable(&self.fresh()),
-        }
-    }
-
-    /// Whether the reason of a skip holds for the tool at its point.
-    fn proves(self, skip: Skip) -> bool {
-        match skip.why {
-            SkipWhy::NoSlots => !self.slots(),
-            SkipWhy::NoKey | SkipWhy::NoButton | SkipWhy::NoMenu | SkipWhy::TakenByGrab | SkipWhy::DragHeld => false,
-            SkipWhy::TakesEveryClick => skip.point == ContractPoint::WrongPicks && self.takes_every_click(),
-            SkipWhy::NothingUpstream => self.picks_nothing(),
-            SkipWhy::BroughtFromFile => skip.point == ContractPoint::Upstream,
-            SkipWhy::NoFields => !self.fields(),
-            SkipWhy::NoNode => self.no_node(),
-            SkipWhy::NotReopened => !self.reopens() && self.contract.node.is_some(),
-            SkipWhy::NoUndo | SkipWhy::ViewOnly => !self.operates(),
-            SkipWhy::InputsOnly => !self.previews(),
-            SkipWhy::NothingTakenBefore => !self.taken_before(),
-            SkipWhy::NoKernelWork => true,
-            SkipWhy::HiddenByDefault => {
-                skip.point == ContractPoint::ValidValues
-                    && self.spec.fields.iter().any(|field| self.hidden_by_default(field))
-            }
-            SkipWhy::Words => self.spec.fields.iter().any(|field| field.value == FieldValue::Words),
-            SkipWhy::RefusedUntilValue => skip.point == ContractPoint::Picks && self.slots() && self.fields(),
-            SkipWhy::TolerancesOnly => skip.point == ContractPoint::Preview && self.fields() && self.previews(),
-            SkipWhy::ListWidensPanel => skip.point == ContractPoint::BarStays && self.operates(),
-            SkipWhy::ToldNotRefused => {
-                skip.point == ContractPoint::WrongPicks
-                    && self.slots()
-                    && self.spec.slots.iter().all(|slot| slot.wants.kinds.is_empty())
-            }
-            SkipWhy::NeedsClipboard => {
-                skip.point == ContractPoint::CurveKinds && self.spec.product.operations().contains(&OpKind::Paste)
-            }
-        }
-    }
 }
 
 /// Every gap of the contract against the spec, the skips whose reasons do not hold among them.
