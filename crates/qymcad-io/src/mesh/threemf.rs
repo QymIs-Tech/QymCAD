@@ -341,34 +341,9 @@ impl<'a> Model<'a> {
             let k = o.attr("pindex").and_then(|k| k.parse::<usize>().ok()).unwrap_or(0);
             self.colours.get(p)?.get(k).copied().flatten()
         });
-        // a mirror turns the triangles over: a transform with a negative determinant must not change the sign of
-        // the volume (3MF Core, 3.3)
-        let mirrored = at.map.handedness() == Handedness::Mirrored;
         if let Some(m) = o.child("mesh") {
-            let base = baked.mesh.base()?;
-            let mut n = 0u32;
-            for v in m.child("vertices").map(|v| v.all("vertex").collect::<Vec<_>>()).unwrap_or_default() {
-                let p = Point3 { x: number(v, "x")?, y: number(v, "y")?, z: number(v, "z")? };
-                baked.mesh.verts.push(at.map.point(p));
-                n = n.saturating_add(1);
-            }
-            let triangles: Vec<&XmlNode> =
-                m.child("triangles").map(|t| t.all("triangle").collect()).unwrap_or_default();
-            budget.triangles(triangles.len())?;
-            for tr in triangles {
-                let corners = [index(tr, "v1")?, index(tr, "v2")?, index(tr, "v3")?];
-                if corners.iter().any(|k| *k >= n) {
-                    let spot = FileSpot::Line { line: tr.line };
-                    return Err(FileRefusal::IndexOutOfRange { format: FormatId::ThreeMf, at: spot });
-                }
-                let t = Triangle::from(corners.map(|k| base + k));
-                baked.mesh.tris.push(if mirrored { t.reversed() } else { t });
-                let own_colour = tr
-                    .attr("p1")
-                    .and_then(|k| k.parse::<usize>().ok())
-                    .and_then(|k| self.colours.get(tr.attr("pid").or(own_pid)?)?.get(k).copied().flatten());
-                baked.per.push(own_colour.or(own));
-            }
+            let baking = Baking { mesh: m, paint: Painted { pid: own_pid, colour: own }, at: &at };
+            self.bake_mesh(baking, baked, budget)?;
         }
         for c in self.components(at.id) {
             let child = Placed { id: object_of(c)?, map: transform(c)?.then(at.map), depth: at.depth + 1 };
@@ -376,6 +351,54 @@ impl<'a> Model<'a> {
         }
         Ok(())
     }
+
+    /// The vertices and triangles of the mesh of an object placed, into `baked`, each triangle with its own colour or
+    /// the object's.
+    fn bake_mesh(&self, baking: Baking<'_>, baked: &mut Baked, budget: &mut Budget) -> Result<(), FileRefusal> {
+        let Baking { mesh: m, paint, at } = baking;
+        // a mirror turns the triangles over: a transform with a negative determinant must not change the sign of
+        // the volume (3MF Core, 3.3)
+        let mirrored = at.map.handedness() == Handedness::Mirrored;
+        let base = baked.mesh.base()?;
+        let mut n = 0u32;
+        for v in m.child("vertices").map(|v| v.all("vertex").collect::<Vec<_>>()).unwrap_or_default() {
+            let p = Point3 { x: number(v, "x")?, y: number(v, "y")?, z: number(v, "z")? };
+            baked.mesh.verts.push(at.map.point(p));
+            n = n.saturating_add(1);
+        }
+        let triangles: Vec<&XmlNode> = m.child("triangles").map(|t| t.all("triangle").collect()).unwrap_or_default();
+        budget.triangles(triangles.len())?;
+        for tr in triangles {
+            let corners = [index(tr, "v1")?, index(tr, "v2")?, index(tr, "v3")?];
+            if corners.iter().any(|k| *k >= n) {
+                let spot = FileSpot::Line { line: tr.line };
+                return Err(FileRefusal::IndexOutOfRange { format: FormatId::ThreeMf, at: spot });
+            }
+            let t = Triangle::from(corners.map(|k| base + k));
+            baked.mesh.tris.push(if mirrored { t.reversed() } else { t });
+            let own_colour = tr
+                .attr("p1")
+                .and_then(|k| k.parse::<usize>().ok())
+                .and_then(|k| self.colours.get(tr.attr("pid").or(paint.pid)?)?.get(k).copied().flatten());
+            baked.per.push(own_colour.or(paint.colour));
+        }
+        Ok(())
+    }
+}
+
+/// The mesh of an object, the colour it names for its triangles, and where it is placed.
+#[derive(Clone, Copy)]
+struct Baking<'a> {
+    mesh: &'a XmlNode,
+    paint: Painted<'a>,
+    at: &'a Placed<'a>,
+}
+
+/// The colour an object names for its triangles: its group of colours and the colour itself.
+#[derive(Clone, Copy)]
+struct Painted<'a> {
+    pid: Option<&'a str>,
+    colour: Option<Rgb>,
 }
 
 /// The object an item or a component places.

@@ -264,6 +264,24 @@ struct Body {
 /// The tree of a PLY file: one piece, its colour the one most of its triangles have, a colour per triangle where
 /// they have more than one.
 pub(crate) fn read(bytes: &[u8], budget: &mut Budget) -> Result<MeshTree, FileRefusal> {
+    let body = body_of(bytes, budget)?;
+    let vertices = body.mesh.verts.len();
+    for (k, t) in body.mesh.tris.iter().enumerate() {
+        if t.corners.iter().any(|c| crate::numbers::place_of(c.get()) >= vertices) {
+            let at = FileSpot::Element { kind: ElementKind::Triangle, number: k + 1 };
+            return Err(FileRefusal::IndexOutOfRange { format: FormatId::Ply, at });
+        }
+    }
+    let per = per_triangle(&body);
+    let colour = majority(&per);
+    let triangle_colours = several_colours(&per, colour);
+    let mesh = body.mesh.finish()?;
+    MeshTree::new(vec![top_piece(None, MeshPiece { mesh, colour, triangle_colours })], FileUnitSeen::NotStated)
+}
+
+/// The body of the file read element by element after its header: the vertices and the faces taken, every other
+/// element passed over property by property.
+fn body_of(bytes: &[u8], budget: &mut Budget) -> Result<Body, FileRefusal> {
     let Header { encoding, elements, body: start } = header(bytes)?;
     let mut cur = Cursor { bytes, at: start, encoding };
     let mut body = Body::default();
@@ -288,38 +306,29 @@ pub(crate) fn read(bytes: &[u8], budget: &mut Budget) -> Result<MeshTree, FileRe
             }
         }
     }
-    let vertices = body.mesh.verts.len();
-    for (k, t) in body.mesh.tris.iter().enumerate() {
-        if t.corners.iter().any(|c| crate::numbers::place_of(c.get()) >= vertices) {
-            let at = FileSpot::Element { kind: ElementKind::Triangle, number: k + 1 };
-            return Err(FileRefusal::IndexOutOfRange { format: FormatId::Ply, at });
-        }
+    Ok(body)
+}
+
+/// The colour of each triangle: the faces' colours where every face has one. Colours on some faces only are no
+/// colours of the mesh; the vertices' colours then, where every vertex has one: a triangle takes the colour most of
+/// its corners have, its first corner's where all three differ. Empty where neither gives one to all.
+fn per_triangle(body: &Body) -> Vec<Option<Rgb>> {
+    if body.face_colours.len() == body.mesh.tris.len() {
+        return body.face_colours.iter().copied().map(Some).collect();
     }
-    let triangles = body.mesh.tris.len();
-    let mut per: Vec<Option<Rgb>> = if body.face_colours.len() == triangles {
-        body.face_colours.iter().copied().map(Some).collect()
-    } else {
-        Vec::new()
-    };
-    // colours on some faces only are no colours of the mesh; the vertices' colours then, where every vertex has
-    // one: a triangle takes the colour most of its corners have, its first corner's where all three differ
-    if per.is_empty() && !body.vertex_colours.is_empty() && body.vertex_colours.iter().all(Option::is_some) {
-        let of =
-            |v: qymcad_mesh::VertexIndex| body.vertex_colours.get(crate::numbers::place_of(v.get())).copied().flatten();
-        per = body
-            .mesh
-            .tris
-            .iter()
-            .map(|t| {
-                let [a, b, c] = t.corners.map(of);
-                if b == c { b } else { a }
-            })
-            .collect();
+    if body.vertex_colours.is_empty() || !body.vertex_colours.iter().all(Option::is_some) {
+        return Vec::new();
     }
-    let colour = majority(&per);
-    let triangle_colours = several_colours(&per, colour);
-    let mesh = body.mesh.finish()?;
-    MeshTree::new(vec![top_piece(None, MeshPiece { mesh, colour, triangle_colours })], FileUnitSeen::NotStated)
+    let of =
+        |v: qymcad_mesh::VertexIndex| body.vertex_colours.get(crate::numbers::place_of(v.get())).copied().flatten();
+    body.mesh
+        .tris
+        .iter()
+        .map(|t| {
+            let [a, b, c] = t.corners.map(of);
+            if b == c { b } else { a }
+        })
+        .collect()
 }
 
 /// The colour channels an item gives, each where it gives it.

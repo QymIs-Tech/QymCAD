@@ -1587,7 +1587,7 @@ Must not:
 | `qymcad_io::mesh::stl` | STL, text and binary. |  |  |
 | `qymcad_io::mesh::threemf` | 3MF read: a zip package holding an XML model - meshes, a unit, and a build of placed objects. |  |  |
 | `qymcad_io::mesh::threemf_write` | 3MF write: the tree with its groups, as 3MF holds them - an object per piece under its name and in its colour, |  |  |
-| `qymcad_io::numbers` | The number conversions of the readers and writers, each checked: a vertex index read as a float, and a colour |  |  |
+| `qymcad_io::numbers` | The number conversions of the readers and writers, each checked: a vertex index read as a float, a colour |  |  |
 | `qymcad_io::place` | The placements of files, taken into the program's types: every matrix a format writes becomes an [`Affine3`] |  |  |
 | `qymcad_io::refusal` | Why a file was not read or written: [`FileRefusal`], the one refusal of the crate, and the place in a file it | `CountWhat`, `ElementKind`, `FileRefusal`, `FileSpot`, `SideWhy`, `TreeFault` | `key`, `phrase` |
 | `qymcad_io::released` | THE WORDS THE RELEASED PROGRAM SAID when it did not read or write a file. Reading: a [`FileRefusal`] of a mesh |  | `released_read_words`, `released_write_words` |

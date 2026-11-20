@@ -342,19 +342,43 @@ pub(crate) fn srgb_of_linear(c: f64) -> f64 {
 /// program. So the last item must end inside the buffer view and the buffer, computed without overflow, before a
 /// single item is read.
 fn accessor(doc: &Value, buffers: &[Vec<u8>], index: usize) -> Result<Vec<f64>, FileRefusal> {
-    let at = FileSpot::Element { kind: ElementKind::Accessor, number: index + 1 };
-    let bad = || FileRefusal::Broken { format: FormatId::Glb, at: at.clone() };
-    // A field the file leaves out takes its default; a field written but holding no whole number (negative,
-    // fractional, text) places nothing, and is refused rather than read as its default: a `byteOffset` of -12 read as
-    // 0 would take another item's bytes for this one's.
-    let field = |v: &Value| -> Result<Option<usize>, FileRefusal> {
-        if v.is_null() {
-            return Ok(None);
-        }
-        v.as_u64().and_then(|n| usize::try_from(n).ok()).map(Some).ok_or_else(bad)
-    };
+    laid_out(doc, buffers, index)?.numbers(index)
+}
+
+/// The refusal of the accessor `index` (counted from 0) as broken.
+fn broken(index: usize) -> FileRefusal {
+    FileRefusal::Broken {
+        format: FormatId::Glb,
+        at: FileSpot::Element { kind: ElementKind::Accessor, number: index + 1 },
+    }
+}
+
+/// A whole number of the accessor `index`, or `None` when the file leaves it out. A field written but holding no
+/// whole number (negative, fractional, text) places nothing, and is refused rather than read as its default: a
+/// `byteOffset` of -12 read as 0 would take another item's bytes for this one's.
+fn whole(v: &Value, index: usize) -> Result<Option<usize>, FileRefusal> {
+    if v.is_null() {
+        return Ok(None);
+    }
+    v.as_u64().and_then(|n| usize::try_from(n).ok()).map(Some).ok_or_else(|| broken(index))
+}
+
+/// Where the items of an accessor lie: the buffer, how many, of how many components of which type, how far apart,
+/// from which byte.
+struct Laid<'a> {
+    buf: &'a [u8],
+    count: usize,
+    width: usize,
+    kind: Component,
+    stride: usize,
+    start: usize,
+}
+
+/// Where the accessor `index` lies, its last item checked to end inside its buffer view and its buffer.
+fn laid_out<'a>(doc: &Value, buffers: &'a [Vec<u8>], index: usize) -> Result<Laid<'a>, FileRefusal> {
+    let bad = || broken(index);
     let a = &doc["accessors"][index];
-    let count = field(&a["count"])?.ok_or_else(bad)?;
+    let count = whole(&a["count"], index)?.ok_or_else(bad)?;
     let width = match a["type"].as_str().ok_or_else(bad)? {
         "SCALAR" => 1,
         "VEC2" => 2,
@@ -363,23 +387,22 @@ fn accessor(doc: &Value, buffers: &[Vec<u8>], index: usize) -> Result<Vec<f64>, 
         _ => return Err(bad()),
     };
     let kind = Component::of(a["componentType"].as_u64().ok_or_else(bad)?).ok_or_else(bad)?;
-    let size = kind.size();
-    let view = &doc["bufferViews"][field(&a["bufferView"])?.ok_or_else(bad)?];
-    let buf = buffers.get(field(&view["buffer"])?.ok_or_else(bad)?).ok_or_else(bad)?;
-    let element = size * width;
+    let view = &doc["bufferViews"][whole(&a["bufferView"], index)?.ok_or_else(bad)?];
+    let buf = buffers.get(whole(&view["buffer"], index)?.ok_or_else(bad)?).ok_or_else(bad)?;
+    let element = kind.size() * width;
     // glTF 2.0 writes no stride, or one of 4 to 252; a stride of 0 is glTF 1.0's way of saying the items lie side by
     // side, and older writers still emit it. A stride narrower than one item would make the items overlap.
-    let stride = match field(&view["byteStride"])? {
+    let stride = match whole(&view["byteStride"], index)? {
         None | Some(0) => element,
         Some(s) if s >= element => s,
         Some(_) => return Err(bad()),
     };
-    let view_start = field(&view["byteOffset"])?.unwrap_or(0);
-    let view_end = match field(&view["byteLength"])? {
+    let view_start = whole(&view["byteOffset"], index)?.unwrap_or(0);
+    let view_end = match whole(&view["byteLength"], index)? {
         Some(len) => view_start.checked_add(len).ok_or_else(bad)?,
         None => buf.len(),
     };
-    let start = view_start.checked_add(field(&a["byteOffset"])?.unwrap_or(0)).ok_or_else(bad)?;
+    let start = view_start.checked_add(whole(&a["byteOffset"], index)?.unwrap_or(0)).ok_or_else(bad)?;
     if count > 0 {
         let end = (count - 1)
             .checked_mul(stride)
@@ -390,19 +413,29 @@ fn accessor(doc: &Value, buffers: &[Vec<u8>], index: usize) -> Result<Vec<f64>, 
             return Err(bad());
         }
     }
-    let mut out = Vec::with_capacity(count * width);
-    for i in 0..count {
-        for k in 0..width {
-            let byte = start + i * stride + k * size;
-            let value = kind.read(buf.get(byte..byte + size).ok_or_else(bad)?).ok_or_else(bad)?;
-            if !value.is_finite() {
-                let at = FileSpot::ItemAt { kind: ElementKind::Accessor, number: index + 1, item: i + 1, offset: byte };
-                return Err(FileRefusal::NotFinite { format: FormatId::Glb, at, read: value.to_string() });
+    Ok(Laid { buf, count, width, kind, stride, start })
+}
+
+impl Laid<'_> {
+    /// The numbers of the items, each component as `f64`; a number that is not finite is refused at its byte.
+    fn numbers(&self, index: usize) -> Result<Vec<f64>, FileRefusal> {
+        let size = self.kind.size();
+        let mut out = Vec::with_capacity(self.count * self.width);
+        for i in 0..self.count {
+            for k in 0..self.width {
+                let byte = self.start + i * self.stride + k * size;
+                let bytes = self.buf.get(byte..byte + size).ok_or_else(|| broken(index))?;
+                let value = self.kind.read(bytes).ok_or_else(|| broken(index))?;
+                if !value.is_finite() {
+                    let at =
+                        FileSpot::ItemAt { kind: ElementKind::Accessor, number: index + 1, item: i + 1, offset: byte };
+                    return Err(FileRefusal::NotFinite { format: FormatId::Glb, at, read: value.to_string() });
+                }
+                out.push(value);
             }
-            out.push(value);
         }
+        Ok(out)
     }
-    Ok(out)
 }
 
 /// A component type of an accessor.

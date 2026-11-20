@@ -369,6 +369,12 @@ glTF 2.0 read: a scene of nodes with their places, each carrying meshes; a `.glb
 - `fn local(node: &Value, at: &FileSpot) -> Result<Affine3, FileRefusal>` - A node's own transform: its matrix (column-major 4x4), or translation * rotation * scale.
 - `pub(crate) fn srgb_of_linear(c: f64) -> f64` - A colour channel in linear light as sRGB, as the format says.
 - `fn accessor(doc: &Value, buffers: &[Vec<u8>], index: usize) -> Result<Vec<f64>, FileRefusal>` - The numbers of an accessor, whatever their component type, as `f64`.
+- `fn broken(index: usize) -> FileRefusal` - The refusal of the accessor `index` (counted from 0) as broken.
+- `fn whole(v: &Value, index: usize) -> Result<Option<usize>, FileRefusal>` - A whole number of the accessor `index`, or `None` when the file leaves it out.
+- `struct Laid` - Where the items of an accessor lie: the buffer, how many, of how many components of which type, how far apart, from which byte.
+- `fn laid_out<'a>(doc: &Value, buffers: &'a [Vec<u8>], index: usize) -> Result<Laid<'a>, FileRefusal>` - Where the accessor `index` lies, its last item checked to end inside its buffer view and its buffer.
+- `impl Laid<'_>`
+  - `fn numbers(&self, index: usize) -> Result<Vec<f64>, FileRefusal>` - The numbers of the items, each component as `f64`; a number that is not finite is refused at its byte.
 - `enum Component` - A component type of an accessor.
 - `impl Component`
   - `fn of(code: u64) -> Option<Component>`
@@ -416,9 +422,10 @@ The mesh formats: one reader and one writer per format, reached through [`read_m
 OBJ: a mesh as text - vertices and polygons, an object per piece.
 
 - `struct Object` - An object of the file being read: its name, its polygons cut into triangles (by places in the whole file's vertex list) and the first material it names.
-- `struct ReadNumber` - A number of the file: its word and its value.
 - `struct FileTriangle` - A triangle by places in the file's vertex list.
 - `pub(crate) fn read(bytes: &[u8], budget: &mut Budget, beside: &dyn SideFiles) -> Result<MeshTree, FileRefusal>` - The tree of an OBJ file: a piece per object (`o`, not `g`, which also marks material groups inside one object).
+- `fn face_of(words: std::str::SplitWhitespace<'_>, all: &[Point3], at: &FileSpot, budget: &mut Budget) -> Result<Vec<FileTriangle>, FileRefusal>` - The triangles of an `f` line at `at` over the vertices `all` read so far, counted against the budget.
+- `fn colours(libraries: &[String], beside: &dyn SideFiles) -> HashMap<String, Rgb>` - The colours of the materials beside the file: `Kd` taken as sRGB. A library that is missing or whose name leaves the folder gives no colour; the geometry still comes in.
 - `fn vertex_place(index: i64, count: usize) -> Option<usize>` - The place in the vertex list an index of a face names: from 1, or counted back from the end when negative.
 - `fn diffuse(mtl: &str) -> Vec<NamedColour>` - The diffuse colour of every material of an MTL library.
 - `struct NamedColour` - A material and its colour.
@@ -457,6 +464,8 @@ PLY: the format of 3D scanners - a header that says what follows, then vertices 
 - `fn header(bytes: &[u8]) -> Result<Header, FileRefusal>`
 - `struct Body` - What the body gives.
 - `pub(crate) fn read(bytes: &[u8], budget: &mut Budget) -> Result<MeshTree, FileRefusal>` - The tree of a PLY file: one piece, its colour the one most of its triangles have, a colour per triangle where they have more than one.
+- `fn body_of(bytes: &[u8], budget: &mut Budget) -> Result<Body, FileRefusal>` - The body of the file read element by element after its header: the vertices and the faces taken, every other element passed over property by property.
+- `fn per_triangle(body: &Body) -> Vec<Option<Rgb>>` - The colour of each triangle: the faces' colours where every face has one.
 - `struct Channels` - The colour channels an item gives, each where it gives it.
 - `impl Channels`
   - `fn colour(self) -> Option<Rgb>` - The colour, where all three channels are given.
@@ -481,8 +490,8 @@ STL, text and binary.
 - `impl Weld`
   - `fn corner(&mut self, p: Corner) -> Result<u32, FileRefusal>`
   - `fn triangle(&mut self, corners: [Corner; 3]) -> Result<(), FileRefusal>`
+- `fn loop_closed(corners: &[Corner], solid: &mut Option<Open>, budget: &mut Budget, at: FileSpot) -> Result<(), FileRefusal>` - The loop of `corners` closed at `at`: counted against the budget, then fanned from its first corner into the weld of the open solid (a loop before any `solid` opens a nameless one); a loop of fewer than three corners is a broken facet.
 - `fn ascii(bytes: &[u8], budget: &mut Budget) -> Result<Vec<Named>, FileRefusal>` - A text file: a piece per `solid`.
-- `struct ReadNumber` - A number of a text file: its word and its value.
 - `struct Open` - A solid of a text file being read.
 - `impl Open`
   - `fn finish(self) -> Result<Named, FileRefusal>`
@@ -522,6 +531,9 @@ STL, text and binary.
   - `fn piece_node(&self, id: &str, stand: Stand, baked: Baked) -> Result<MeshNode, FileRefusal>` - The node of a piece baked from object `id`.
   - `fn part(&self, at: Placed<'_>, parent: Option<TreeIndex>, sink: &mut Sink<'_>) -> Result<(), FileRefusal>` - A part placed: a group of its own parts where its object is made of named parts, otherwise one piece with its components baked in.
   - `fn bake(&self, at: Placed<'_>, baked: &mut Baked, budget: &mut Budget) -> Result<(), FileRefusal>` - An object placed, into `baked`: its own triangles, then its components, each under its transform.
+  - `fn bake_mesh(&self, baking: Baking<'_>, baked: &mut Baked, budget: &mut Budget) -> Result<(), FileRefusal>` - The vertices and triangles of the mesh of an object placed, into `baked`, each triangle with its own colour or the object's.
+- `struct Baking` - The mesh of an object, the colour it names for its triangles, and where it is placed.
+- `struct Painted` - The colour an object names for its triangles: its group of colours and the colour itself.
 - `fn object_of(n: &XmlNode) -> Result<&str, FileRefusal>` - The object an item or a component places.
 
 ## `qymcad_io::mesh::threemf_write`
@@ -544,13 +556,21 @@ STL, text and binary.
 
 ## `qymcad_io::numbers`
 
-The number conversions of the readers and writers, each checked: a vertex index read as a float, and a colour
+The number conversions of the readers and writers, each checked: a vertex index read as a float, a colour
 
 - `pub(crate) fn whole_index(value: f64) -> Option<u32>` - The vertex index a file writes as a number: `None` unless it is a whole number from 0 to `u32::MAX`.
 - `pub(crate) fn index_u32(place: usize) -> Option<u32>` - A place in a list as a `u32` index, `None` past it.
 - `pub(crate) fn place_of(index: u32) -> usize` - A `u32` read from a file as a place in a list (`usize` holds every `u32` on the platforms the program runs on).
 - `pub(crate) fn channel_of_share(share: f64) -> u8` - A colour channel given as a share of full (0..1, sRGB) as a byte: rounded, clamped.
 - `pub(crate) fn share_of_channel(byte: u8) -> f64` - A byte as a share of full.
+- `pub(crate) trait WordNumber` - A number a text file writes as a word: read from it, and finite or not (`NaN` and `inf` parse, and "1e39" overflows a single-precision number into an infinity).
+- `impl WordNumber for f32`
+  - `fn finite(self) -> bool`
+- `impl WordNumber for f64`
+  - `fn finite(self) -> bool`
+- `pub(crate) struct Xyz` - The three numbers of a line of a text file, in the order written.
+- `struct ReadNumber` - A number of a text file: its word and its value.
+- `pub(crate) fn xyz<T: WordNumber>(words: &mut SplitWhitespace<'_>, at: &FileSpot, format: FormatId) -> Result<Xyz<T>, FileRefusal>` - The next three numbers of a line of `format` at `at`, all three read before any is judged, as the released readers did: a word missing or no number is a broken line even where an earlier one is `nan`; a number that is not finite is refused with its word.
 
 ## `qymcad_io::place`
 

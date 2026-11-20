@@ -13,7 +13,7 @@ use qymcad_mesh::{Triangle, flatten, triangulate};
 use crate::format::FormatId;
 use crate::limits::Budget;
 use crate::mesh::{MeshBuild, shortest};
-use crate::numbers::{channel_of_share, index_u32, place_of};
+use crate::numbers::{Xyz, channel_of_share, index_u32, place_of, xyz};
 use crate::refusal::{FileRefusal, FileSpot};
 use crate::side::{RelativeName, SideFiles};
 use crate::tree::{MeshPiece, MeshTree, authored, top_piece};
@@ -25,12 +25,6 @@ struct Object {
     name: String,
     faces: Vec<FileTriangle>,
     material: Option<String>,
-}
-
-/// A number of the file: its word and its value.
-struct ReadNumber<'t> {
-    word: &'t str,
-    value: f64,
 }
 
 /// A triangle by places in the file's vertex list.
@@ -49,38 +43,15 @@ pub(crate) fn read(bytes: &[u8], budget: &mut Budget, beside: &dyn SideFiles) ->
     let mut libraries: Vec<String> = Vec::new();
     for (no, raw) in joined.lines().enumerate() {
         let at = FileSpot::Line { line: no + 1 };
-        let broken = || FileRefusal::Broken { format: FormatId::Obj, at: at.clone() };
         let line = raw.split('#').next().unwrap_or("").trim();
         let mut words = line.split_whitespace();
         match words.next() {
             Some("v") => {
-                // the three numbers are read before any is judged, as the released reader did
-                let mut read = Vec::with_capacity(3);
-                for word in words.by_ref().take(3) {
-                    let value: f64 = word.parse().map_err(|_| broken())?;
-                    read.push(ReadNumber { word, value });
-                }
-                let [x, y, z] = read.as_slice() else { return Err(broken()) };
-                // `NaN` and `inf` parse as f64
-                if let Some(bad) = read.iter().find(|n| !n.value.is_finite()) {
-                    return Err(FileRefusal::NotFinite { format: FormatId::Obj, at, read: bad.word.to_owned() });
-                }
-                all.push(Point3 { x: x.value, y: y.value, z: z.value });
+                let Xyz { x, y, z } = xyz(&mut words, &at, FormatId::Obj)?;
+                all.push(Point3 { x, y, z });
             }
             Some("f") => {
-                let mut corners = Vec::new();
-                for word in words {
-                    let index: i64 = word.split('/').next().unwrap_or("").parse().map_err(|_| broken())?;
-                    corners.push(
-                        vertex_place(index, all.len())
-                            .ok_or_else(|| FileRefusal::IndexOutOfRange { format: FormatId::Obj, at: at.clone() })?,
-                    );
-                }
-                if corners.len() < 3 {
-                    return Err(broken());
-                }
-                budget.triangles(corners.len() - 2)?;
-                let cut = cut_polygon(&corners, &all);
+                let cut = face_of(words, &all, &at, budget)?;
                 if let Some(last) = objects.last_mut() {
                     last.faces.extend(cut);
                 }
@@ -103,16 +74,7 @@ pub(crate) fn read(bytes: &[u8], budget: &mut Budget, beside: &dyn SideFiles) ->
             _ => {}
         }
     }
-    // The materials beside the file give the colours: `Kd` taken as sRGB. A library that is missing or whose name
-    // leaves the folder gives no colour; the geometry still comes in.
-    let mut diffuse_of: HashMap<String, Rgb> = HashMap::new();
-    for library in &libraries {
-        let Ok(name) = RelativeName::new(library) else { continue };
-        let Ok(mtl) = beside.read(&name) else { continue };
-        for material in diffuse(&String::from_utf8_lossy(&mtl)) {
-            diffuse_of.insert(material.name, material.rgb);
-        }
-    }
+    let diffuse_of = colours(&libraries, beside);
     let mut nodes = Vec::new();
     for object in objects.into_iter().filter(|o| !o.faces.is_empty()) {
         // each object keeps only the vertices its faces use, in the file's order, numbered from zero, so a file
@@ -133,6 +95,43 @@ pub(crate) fn read(bytes: &[u8], budget: &mut Budget, beside: &dyn SideFiles) ->
         nodes.push(top_piece(authored(&object.name), piece));
     }
     MeshTree::new(nodes, FileUnitSeen::NotStated)
+}
+
+/// The triangles of an `f` line at `at` over the vertices `all` read so far, counted against the budget.
+fn face_of(
+    words: std::str::SplitWhitespace<'_>,
+    all: &[Point3],
+    at: &FileSpot,
+    budget: &mut Budget,
+) -> Result<Vec<FileTriangle>, FileRefusal> {
+    let broken = || FileRefusal::Broken { format: FormatId::Obj, at: at.clone() };
+    let mut corners = Vec::new();
+    for word in words {
+        let index: i64 = word.split('/').next().unwrap_or("").parse().map_err(|_| broken())?;
+        corners.push(
+            vertex_place(index, all.len())
+                .ok_or_else(|| FileRefusal::IndexOutOfRange { format: FormatId::Obj, at: at.clone() })?,
+        );
+    }
+    if corners.len() < 3 {
+        return Err(broken());
+    }
+    budget.triangles(corners.len() - 2)?;
+    Ok(cut_polygon(&corners, all))
+}
+
+/// The colours of the materials beside the file: `Kd` taken as sRGB. A library that is missing or whose name leaves
+/// the folder gives no colour; the geometry still comes in.
+fn colours(libraries: &[String], beside: &dyn SideFiles) -> HashMap<String, Rgb> {
+    let mut diffuse_of: HashMap<String, Rgb> = HashMap::new();
+    for library in libraries {
+        let Ok(name) = RelativeName::new(library) else { continue };
+        let Ok(mtl) = beside.read(&name) else { continue };
+        for material in diffuse(&String::from_utf8_lossy(&mtl)) {
+            diffuse_of.insert(material.name, material.rgb);
+        }
+    }
+    diffuse_of
 }
 
 /// The place in the vertex list an index of a face names: from 1, or counted back from the end when negative.

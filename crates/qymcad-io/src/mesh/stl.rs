@@ -14,7 +14,7 @@ use qymcad_mesh::Triangle;
 use crate::format::FormatId;
 use crate::limits::Budget;
 use crate::mesh::{MeshBuild, le_u32};
-use crate::numbers::index_u32;
+use crate::numbers::{Xyz, index_u32, xyz};
 use crate::refusal::{CountWhat, ElementKind, FileRefusal, FileSpot};
 use crate::tree::{MeshPiece, MeshTree, majority, several_colours, top_piece};
 use crate::unit::FileUnitSeen;
@@ -104,6 +104,28 @@ impl Weld {
     }
 }
 
+/// The loop of `corners` closed at `at`: counted against the budget, then fanned from its first corner into the weld
+/// of the open solid (a loop before any `solid` opens a nameless one); a loop of fewer than three corners is a broken
+/// facet.
+fn loop_closed(
+    corners: &[Corner],
+    solid: &mut Option<Open>,
+    budget: &mut Budget,
+    at: FileSpot,
+) -> Result<(), FileRefusal> {
+    if corners.len() < 3 {
+        return Err(FileRefusal::Broken { format: FormatId::Stl, at });
+    }
+    budget.triangles(corners.len() - 2)?;
+    let weld = &mut solid.get_or_insert_with(|| Open { name: String::new(), weld: Weld::default() }).weld;
+    for k in 1..corners.len() - 1 {
+        if let (Some(first), Some(b), Some(c)) = (corners.first(), corners.get(k), corners.get(k + 1)) {
+            weld.triangle([*first, *b, *c])?;
+        }
+    }
+    Ok(())
+}
+
 /// A text file: a piece per `solid`. A facet is its corners - the normal the file writes is taken again from them
 /// - and a loop of more than three corners is fanned from its first.
 fn ascii(bytes: &[u8], budget: &mut Budget) -> Result<Vec<Named>, FileRefusal> {
@@ -130,34 +152,11 @@ fn ascii(bytes: &[u8], budget: &mut Budget) -> Result<Vec<Named>, FileRefusal> {
                 }
             }
             Some("vertex") => {
-                // the three numbers are read before any is judged, as the released reader did: a corner with a word
-                // that is no number is a broken facet even where an earlier one is `nan`
-                let mut read = Vec::with_capacity(3);
-                for _ in 0..3 {
-                    let word = words.next().ok_or(FileRefusal::Broken { format: FormatId::Stl, at: at.clone() })?;
-                    let value: f32 =
-                        word.parse().map_err(|_| FileRefusal::Broken { format: FormatId::Stl, at: at.clone() })?;
-                    read.push(ReadNumber { word, value });
-                }
-                // `NaN` and `inf` parse as f32, and "1e39" overflows into an infinity
-                if let Some(bad) = read.iter().find(|n| !n.value.is_finite()) {
-                    return Err(FileRefusal::NotFinite { format: FormatId::Stl, at, read: bad.word.to_owned() });
-                }
-                if let [x, y, z] = read.as_slice() {
-                    corners.push(Corner { x: x.value, y: y.value, z: z.value });
-                }
+                let Xyz { x, y, z } = xyz(&mut words, &at, FormatId::Stl)?;
+                corners.push(Corner { x, y, z });
             }
             Some("endloop") => {
-                if corners.len() < 3 {
-                    return Err(FileRefusal::Broken { format: FormatId::Stl, at });
-                }
-                budget.triangles(corners.len() - 2)?;
-                let weld = &mut solid.get_or_insert_with(|| Open { name: String::new(), weld: Weld::default() }).weld;
-                for k in 1..corners.len() - 1 {
-                    if let (Some(first), Some(b), Some(c)) = (corners.first(), corners.get(k), corners.get(k + 1)) {
-                        weld.triangle([*first, *b, *c])?;
-                    }
-                }
+                loop_closed(&corners, &mut solid, budget, at)?;
                 corners.clear();
             }
             _ => {}
@@ -168,12 +167,6 @@ fn ascii(bytes: &[u8], budget: &mut Budget) -> Result<Vec<Named>, FileRefusal> {
         out.push(done.finish()?);
     }
     Ok(out)
-}
-
-/// A number of a text file: its word and its value.
-struct ReadNumber<'t> {
-    word: &'t str,
-    value: f32,
 }
 
 /// A solid of a text file being read.
