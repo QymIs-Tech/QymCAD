@@ -8,7 +8,7 @@ use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{ItemUse, UseTree};
 
-use crate::syntax::{line, macro_exprs};
+use crate::syntax::{line, walk_macro};
 use crate::{Breach, Place, Reads, Rule, SourceFile, SourceTree};
 
 /// The program crate as a path names it.
@@ -93,9 +93,7 @@ impl<'ast> Visit<'ast> for DoorFinder {
     }
 
     fn visit_macro(&mut self, node: &'ast syn::Macro) {
-        for expr in macro_exprs(node) {
-            self.visit_expr(&expr);
-        }
+        walk_macro(self, node);
     }
 }
 

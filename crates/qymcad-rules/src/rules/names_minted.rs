@@ -13,7 +13,7 @@ use quote::ToTokens;
 use syn::visit::{self, Visit};
 use syn::{Expr, ExprCall, ExprMethodCall, ImplItemFn, ItemFn};
 
-use crate::syntax::{line, macro_exprs};
+use crate::syntax::{line, walk_macro};
 use crate::{Breach, Place, Reads, Reason, Rule, SourceTree, slash_path};
 
 /// A function allowed to file names into the table: its file, its name (`*` - every function of the file), and why.
@@ -134,9 +134,7 @@ impl<'ast> Visit<'ast> for MintFinder {
     }
 
     fn visit_macro(&mut self, node: &'ast syn::Macro) {
-        for expr in macro_exprs(node) {
-            self.visit_expr(&expr);
-        }
+        walk_macro(self, node);
     }
 }
 

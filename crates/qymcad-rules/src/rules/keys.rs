@@ -12,10 +12,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
-use syn::visit::{self, Visit};
+use syn::visit::Visit;
 
 use super::catalogue::english;
-use crate::syntax::{has_cfg_test, item_attrs, line, macro_exprs, macro_name};
+use crate::syntax::{line, macro_name, walk_impl_fn_outside_tests, walk_item_outside_tests, walk_macro};
 use crate::{Breach, Place, Reads, Rule, SourceTree};
 
 /// The list of keys named before their words exist, relative to the workspace root.
@@ -84,18 +84,13 @@ struct KeyFinder {
 }
 
 impl<'ast> Visit<'ast> for KeyFinder {
-    // a key a test module asks is the test's own: a module of tests written inside a product file is skipped as a
-    // file of tests is
+    // a key a test module asks is the test's own
     fn visit_item(&mut self, node: &'ast syn::Item) {
-        if !has_cfg_test(item_attrs(node)) {
-            visit::visit_item(self, node);
-        }
+        walk_item_outside_tests(self, node);
     }
 
     fn visit_impl_item_fn(&mut self, node: &'ast syn::ImplItemFn) {
-        if !has_cfg_test(&node.attrs) {
-            visit::visit_impl_item_fn(self, node);
-        }
+        walk_impl_fn_outside_tests(self, node);
     }
 
     fn visit_macro(&mut self, node: &'ast syn::Macro) {
@@ -104,10 +99,7 @@ impl<'ast> Visit<'ast> for KeyFinder {
         {
             self.found.push(FoundKey { line: line(literal.span()), key: literal.value() });
         }
-        for expr in macro_exprs(node) {
-            self.visit_expr(&expr);
-        }
-        visit::visit_macro(self, node);
+        walk_macro(self, node);
     }
 }
 

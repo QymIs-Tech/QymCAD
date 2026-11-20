@@ -4,7 +4,7 @@
 
 use syn::visit::{self, Visit};
 
-use crate::syntax::{has_cfg_test, item_attrs, line, macro_exprs, macro_name};
+use crate::syntax::{line, macro_name, walk_impl_fn_outside_tests, walk_item_outside_tests, walk_macro};
 use crate::{Breach, Place, Reads, Rule, SourceTree};
 
 /// The methods that stop the program on `None` or `Err`.
@@ -60,15 +60,11 @@ struct Finder {
 
 impl<'ast> Visit<'ast> for Finder {
     fn visit_item(&mut self, node: &'ast syn::Item) {
-        if !has_cfg_test(item_attrs(node)) {
-            visit::visit_item(self, node);
-        }
+        walk_item_outside_tests(self, node);
     }
 
     fn visit_impl_item_fn(&mut self, node: &'ast syn::ImplItemFn) {
-        if !has_cfg_test(&node.attrs) {
-            visit::visit_impl_item_fn(self, node);
-        }
+        walk_impl_fn_outside_tests(self, node);
     }
 
     fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
@@ -102,9 +98,6 @@ impl<'ast> Visit<'ast> for Finder {
                 node.path.segments.last().map_or_else(|| line(node.bang_token.span), |last| line(last.ident.span()));
             self.found.push(Found { line: at, what: format!("`{name}!` in product code: return a typed refusal") });
         }
-        for expr in macro_exprs(node) {
-            self.visit_expr(&expr);
-        }
-        visit::visit_macro(self, node);
+        walk_macro(self, node);
     }
 }

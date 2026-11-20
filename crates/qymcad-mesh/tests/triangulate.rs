@@ -1,7 +1,7 @@
 //! The one triangulation: polygons with and without holes come back as triangles covering them once, each corner
 //! traced to the point it came from; a polygon that has no triangulation comes back as a typed refusal.
 
-use qymcad_math::{Point2, Point3};
+use qymcad_math::{Point2, Point3, ring_area, ring_holds};
 use qymcad_mesh::{Ring, Triangle2, TriangulateRefusal, flatten, triangulate};
 use qymcad_phrase::{MessageKey, Said, Tone};
 
@@ -14,22 +14,6 @@ macro_rules! ring {
     ($(($x:expr, $y:expr)),* $(,)?) => {
         vec![$(Point2 { x: $x, y: $y }),*]
     };
-}
-
-fn area(points: &[Point2]) -> f64 {
-    let doubled: f64 =
-        points.iter().zip(points.iter().cycle().skip(1)).map(|(a, b)| a.to_vec().cross(b.to_vec())).sum();
-    doubled / 2.0
-}
-
-fn inside(points: &[Point2], p: Point2) -> bool {
-    let mut crossings = false;
-    for (a, b) in points.iter().zip(points.iter().cycle().skip(1)) {
-        if (a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x) {
-            crossings = !crossings;
-        }
-    }
-    crossings
 }
 
 /// A polygon that has a triangulation, and its area.
@@ -156,7 +140,7 @@ fn faults(row: &Fills, triangles: &[Triangle2]) -> Vec<String> {
         }
         let [first, second, third] = t.corners.map(|c| c.point.to_vec());
         let centre = Point2 { x: 0.0, y: 0.0 } + (first + second + third) * (1.0 / 3.0);
-        if !inside(&row.outer, centre) || row.holes.iter().any(|h| inside(h, centre)) {
+        if !ring_holds(&row.outer, centre) || row.holes.iter().any(|h| ring_holds(h, centre)) {
             found.push(format!("{}: a triangle lies outside the material: {t:?}", row.name));
         }
         for corner in t.corners {
@@ -180,7 +164,7 @@ fn every_polygon_of_the_table_is_covered_once() {
             Ok(triangles) => failures.extend(faults(&row, &triangles)),
             Err(why) => failures.push(format!("{}: refused: {why:?}", row.name)),
         }
-        let area_check = area(&row.outer).abs() - row.holes.iter().map(|h| area(h).abs()).sum::<f64>();
+        let area_check = ring_area(&row.outer).abs() - row.holes.iter().map(|h| ring_area(h).abs()).sum::<f64>();
         assert!((area_check - row.area).abs() < 1e-9, "{}: the table's own area is wrong", row.name);
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
@@ -294,7 +278,7 @@ fn a_polygon_in_space_is_laid_flat_and_triangulated() {
         Point3 { x: 5.0, y: 0.0, z: 3.0 },
     ];
     let flat = flatten(&square).unwrap();
-    assert!(area(&flat) > 0.0, "laid flat counter-clockwise about its own normal: {}", area(&flat));
+    assert!(ring_area(&flat) > 0.0, "laid flat counter-clockwise about its own normal: {}", ring_area(&flat));
     let triangles = triangulate(&flat, &[]).unwrap();
     let covered: f64 = triangles.iter().map(|t| t.signed_area()).sum();
     assert!((covered - 6.0).abs() < 1e-9, "the 2 x 3 square in the plane x = 5: {covered}");

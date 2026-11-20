@@ -21,7 +21,7 @@ use syn::visit::{self, Visit};
 use syn::{Expr, FnArg, Pat, Type};
 
 use super::catalogue::{English, english};
-use crate::syntax::{line, macro_exprs, macro_name};
+use crate::syntax::{line, macro_name, walk_macro};
 use crate::{Breach, Place, Reads, Rule, SourceTree};
 
 /// Every phrase passes the placeholders its English entry names, no more, no fewer.
@@ -701,10 +701,7 @@ impl<'ast> Visit<'ast> for SiteFinder<'_> {
         // the expressions of a macro are parsed afresh and dropped after the walk: their addresses are forgotten with
         // them, so a later expression at the same address is not taken for a site recorded here
         let claimed = self.claimed.clone();
-        for expr in macro_exprs(node) {
-            self.visit_expr(&expr);
-        }
+        walk_macro(self, node);
         self.claimed = claimed;
-        visit::visit_macro(self, node);
     }
 }

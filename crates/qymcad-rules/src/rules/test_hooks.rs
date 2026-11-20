@@ -5,7 +5,7 @@
 
 use syn::visit::{self, Visit};
 
-use crate::syntax::{is_cfg_test, line, macro_exprs, macro_name, mentions_test};
+use crate::syntax::{is_cfg_test, line, macro_name, mentions_test, walk_macro};
 use crate::{Breach, Place, Reads, Rule, SourceTree};
 
 /// The name endings of a test entry point.
@@ -97,9 +97,6 @@ impl<'ast> Visit<'ast> for Finder {
                 what: "`cfg!(test)` in product code: the test runs the program the person runs".to_owned(),
             });
         }
-        for expr in macro_exprs(node) {
-            self.visit_expr(&expr);
-        }
-        visit::visit_macro(self, node);
+        walk_macro(self, node);
     }
 }

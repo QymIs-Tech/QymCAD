@@ -7,7 +7,7 @@
 use syn::visit::{self, Visit};
 use syn::{Expr, ExprCall, ExprLit, Lit};
 
-use crate::syntax::{line, macro_exprs};
+use crate::syntax::{line, walk_macro};
 use crate::{Breach, Place, Reads, Rule, SourceTree};
 
 /// The constructors of a colour of the toolkit.
@@ -42,9 +42,7 @@ impl<'ast> Visit<'ast> for ColourFinder {
     }
 
     fn visit_macro(&mut self, node: &'ast syn::Macro) {
-        for expr in macro_exprs(node) {
-            self.visit_expr(&expr);
-        }
+        walk_macro(self, node);
     }
 }
 

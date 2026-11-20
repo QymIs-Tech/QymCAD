@@ -5,7 +5,7 @@
 use syn::visit::{self, Visit};
 use syn::{FnArg, Signature, Type, Visibility};
 
-use crate::syntax::{line, macro_exprs, type_text};
+use crate::syntax::{line, type_text, walk_macro};
 use crate::{Allowed, Breach, Place, Reads, Reason, Rule, SourceTree, allowed};
 
 /// The files whose signatures are not ours to name.
@@ -175,9 +175,6 @@ impl<'ast> Visit<'ast> for Finder {
     }
 
     fn visit_macro(&mut self, node: &'ast syn::Macro) {
-        for expr in macro_exprs(node) {
-            self.visit_expr(&expr);
-        }
-        visit::visit_macro(self, node);
+        walk_macro(self, node);
     }
 }

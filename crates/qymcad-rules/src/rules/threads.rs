@@ -9,7 +9,7 @@
 use syn::visit::{self, Visit};
 use syn::{UseTree, spanned::Spanned};
 
-use crate::syntax::{line, macro_exprs};
+use crate::syntax::{line, walk_macro};
 use crate::{Allowed, Breach, Reads, Reason, Rule, SourceTree, allowed};
 
 /// The names under `std::thread` that start a thread.
@@ -153,9 +153,6 @@ impl<'ast> Visit<'ast> for Finder {
     }
 
     fn visit_macro(&mut self, node: &'ast syn::Macro) {
-        for expr in macro_exprs(node) {
-            self.visit_expr(&expr);
-        }
-        visit::visit_macro(self, node);
+        walk_macro(self, node);
     }
 }

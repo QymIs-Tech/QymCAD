@@ -5,7 +5,7 @@
 use proc_macro2::Span;
 use syn::visit::{self, Visit};
 
-use crate::syntax::{line, macro_exprs};
+use crate::syntax::{line, walk_macro};
 use crate::{Allowed, Breach, Reads, Reason, Rule, SourceTree, allowed};
 
 /// The comment that must stand before an `unsafe` block.
@@ -146,9 +146,6 @@ impl<'ast> Visit<'ast> for Finder {
     }
 
     fn visit_macro(&mut self, node: &'ast syn::Macro) {
-        for expr in macro_exprs(node) {
-            self.visit_expr(&expr);
-        }
-        visit::visit_macro(self, node);
+        walk_macro(self, node);
     }
 }

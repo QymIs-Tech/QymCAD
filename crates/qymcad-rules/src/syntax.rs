@@ -4,8 +4,8 @@
 use proc_macro2::{Span, TokenStream, TokenTree};
 use quote::ToTokens;
 use syn::punctuated::Punctuated;
-use syn::visit::Visit;
-use syn::{Attribute, Expr, Item, Macro, Token};
+use syn::visit::{self, Visit};
+use syn::{Attribute, Expr, ImplItemFn, Item, Macro, Token};
 
 /// The line of a token, counted from 1.
 pub(crate) fn line(span: Span) -> usize {
@@ -26,6 +26,18 @@ pub(crate) fn macro_exprs(mac: &Macro) -> Vec<Expr> {
         .unwrap_or_default()
 }
 
+/// Walks into a macro call as far as the rules see: the expressions of its body (a macro nested in them comes back to
+/// the visitor's `visit_macro`) and the path of the macro. Every rule's `visit_macro` ends with this.
+pub(crate) fn walk_macro<V>(visitor: &mut V, mac: &Macro)
+where
+    V: for<'any> Visit<'any> + ?Sized,
+{
+    for expr in macro_exprs(mac) {
+        visitor.visit_expr(&expr);
+    }
+    visit::visit_macro(visitor, mac);
+}
+
 /// Whether a token stream names `test` anywhere, at any depth: `test`, `not(test)`, `any(test, feature = "x")`.
 pub(crate) fn mentions_test(tokens: TokenStream) -> bool {
     tokens.into_iter().any(|tree| match tree {
@@ -44,6 +56,21 @@ pub(crate) fn is_cfg_test(attr: &Attribute) -> bool {
 /// Whether any attribute of a list makes code depend on the test build.
 pub(crate) fn has_cfg_test(attrs: &[Attribute]) -> bool {
     attrs.iter().any(is_cfg_test)
+}
+
+/// Walks an item unless it is built for tests only: a module of tests written inside a product file is test code, as a
+/// file of tests is.
+pub(crate) fn walk_item_outside_tests<'ast, V: Visit<'ast> + ?Sized>(visitor: &mut V, item: &'ast Item) {
+    if !has_cfg_test(item_attrs(item)) {
+        visit::visit_item(visitor, item);
+    }
+}
+
+/// Walks a function of an impl block unless it is built for tests only.
+pub(crate) fn walk_impl_fn_outside_tests<'ast, V: Visit<'ast> + ?Sized>(visitor: &mut V, function: &'ast ImplItemFn) {
+    if !has_cfg_test(&function.attrs) {
+        visit::visit_impl_item_fn(visitor, function);
+    }
 }
 
 /// The attributes of an item of any kind.

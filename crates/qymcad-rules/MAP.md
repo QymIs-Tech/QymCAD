@@ -514,9 +514,12 @@ Helpers over the syntax tree shared by the rules: the line of a token, the expre
 - `pub(crate) fn line(span: Span) -> usize` - The line of a token, counted from 1.
 - `pub(crate) fn macro_name(mac: &Macro) -> String` - The last name of a macro's path: `key` for `qymcad_phrase::key!`.
 - `pub(crate) fn macro_exprs(mac: &Macro) -> Vec<Expr>` - The expressions of a macro call whose body is a list of expressions separated by commas (`vec!`, `format!`, `assert_eq!`, ...).
+- `pub(crate) fn walk_macro<V>(visitor: &mut V, mac: &Macro) where V: for<'any> Visit<'any> + ?Sized` - Walks into a macro call as far as the rules see: the expressions of its body (a macro nested in them comes back to the visitor's `visit_macro`) and the path of the macro.
 - `pub(crate) fn mentions_test(tokens: TokenStream) -> bool` - Whether a token stream names `test` anywhere, at any depth: `test`, `not(test)`, `any(test, feature = "x")`.
 - `pub(crate) fn is_cfg_test(attr: &Attribute) -> bool` - Whether an attribute makes code depend on the test build: `#[cfg(...test...)]` or `#[cfg_attr(...test..., ...)]`.
 - `pub(crate) fn has_cfg_test(attrs: &[Attribute]) -> bool` - Whether any attribute of a list makes code depend on the test build.
+- `pub(crate) fn walk_item_outside_tests<'ast, V: Visit<'ast> + ?Sized>(visitor: &mut V, item: &'ast Item)` - Walks an item unless it is built for tests only: a module of tests written inside a product file is test code, as a file of tests is.
+- `pub(crate) fn walk_impl_fn_outside_tests<'ast, V: Visit<'ast> + ?Sized>(visitor: &mut V, function: &'ast ImplItemFn)` - Walks a function of an impl block unless it is built for tests only.
 - `pub(crate) fn item_attrs(item: &Item) -> &[Attribute]` - The attributes of an item of any kind.
 - `pub(crate) fn cfg_test_module_names(file: &syn::File) -> Vec<String>` - The names of the modules a file declares, without a body, under `#[cfg(test)]`: the files they load are test code.
 - `pub(crate) fn type_text(ty: &syn::Type) -> String` - The text of a type, as rustfmt-free tokens: `& 'a str`, `Vec < f64 >`.

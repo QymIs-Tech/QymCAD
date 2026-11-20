@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use syn::visit::{self, Visit};
 use syn::{Expr, ExprLit, ItemConst, Lit};
 
-use crate::syntax::{line, macro_exprs, macro_name};
+use crate::syntax::{line, macro_name, walk_macro};
 use crate::{Breach, Kind, LAYER_TABLE, Place, Reads, Rule, SourceTree, row_of};
 
 /// The key prefixes one workbench owns: the words of its tools, its constraints, its joints, its own name.
@@ -66,9 +66,7 @@ impl<'ast> Visit<'ast> for ForeignFinder {
             let what = format!("key `{}` is a word of the workbench `{owner}`", literal.value());
             self.found.push(Foreign { line, what });
         }
-        for expr in macro_exprs(node) {
-            self.visit_expr(&expr);
-        }
+        walk_macro(self, node);
     }
 
     fn visit_item_const(&mut self, node: &'ast ItemConst) {

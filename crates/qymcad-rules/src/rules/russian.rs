@@ -4,7 +4,7 @@
 use syn::LitStr;
 use syn::visit::Visit;
 
-use crate::syntax::{line, macro_exprs};
+use crate::syntax::{line, walk_macro};
 use crate::{Allowed, Breach, Place, Reads, Reason, Rule, SourceTree, allowed};
 
 /// The files whose Cyrillic is input fed to the program, not words it shows.
@@ -38,9 +38,7 @@ impl<'ast> Visit<'ast> for CyrillicFinder {
     }
 
     fn visit_macro(&mut self, node: &'ast syn::Macro) {
-        for expr in macro_exprs(node) {
-            self.visit_expr(&expr);
-        }
+        walk_macro(self, node);
     }
 }
 
