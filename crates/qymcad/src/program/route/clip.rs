@@ -2,9 +2,10 @@
 //! the command of a workbench the program runs.
 
 use super::{
-    AnyId, Arg, Ask, Code, CommandAsk, CommandId, ComponentKind, FORMATS, FileFilter, Format, ItemRef, Origin, Phrase,
-    World, code, key,
+    AnyId, Arg, Ask, Code, CommandAsk, CommandId, ComponentKind, FileFilter, Format, ItemRef, Origin, Phrase, World,
+    code, key,
 };
+use qymcad_io::FORMATS;
 
 /// WHERE COMPONENTS ARE PASTED, as the released program pasted them: into the sub-assembly selected alone, into the
 /// parent of the part selected alone ("Paste here" on a row selects it first), and otherwise into the assembly worked

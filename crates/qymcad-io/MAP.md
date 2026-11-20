@@ -319,6 +319,7 @@ The one table of file formats, for import and export alike.
   - `pub fn format(self) -> &'static Format` - The row of the table of this format.
 - `pub fn format_of(path: &Path) -> Option<&'static Format>` - The format of a file, told by its extension in any case (`PART.STP` is as much STEP as `part.step`); `None` for a file the program neither reads nor writes, `.ron` among them.
 - `pub fn format_of_extension(extension: &str) -> Option<&'static Format>` - The row of the format a file of `extension` is in, in any case: what an embedded file, stored under its extension, is read by.
+- `pub fn named_for(path: &Path, format: FormatId) -> PathBuf` - THE FILE A FILE OF `format` IS WRITTEN UNDER when a person named it `path`: the name as typed where it ends in one of the format's extensions, in any case (`part.STP` is a STEP file); otherwise the format's first extension added after the whole name, whatever extension it held (`chosen` -> `chosen.qcad`, `chosen.step` -> `chosen.step.qcad`), as the professional programs name a file typed without its extension; a name ending in a dot takes the extension after that dot (`chosen.` -> `chosen.qcad`), and a path that names no file (a folder, `..`) is left for the writer to refuse.
 - `pub enum Choose` - What a chooser is for.
 - `pub enum Want` - What an import is for.
 - `pub enum ExportWhat` - What an export writes.

@@ -37,7 +37,7 @@ pub use bundle::{
 };
 pub use drawing::{DrawingCurves, EntityName, LeftOutCount, LeftOutWhy, Shown, read_drawing, write_drawing};
 pub use format::{Choose, ColourHold, ExportWhat, FORMATS, Format, FormatId, Holds, Keeps, Lands, Want, Writes};
-pub use format::{choosable, format_of, format_of_extension};
+pub use format::{choosable, format_of, format_of_extension, named_for};
 pub use limits::{ByteLimit, CurveLimit, PieceLimit, ReadLimits, TriangleLimit};
 pub use mesh::{read_mesh, write_mesh};
 pub use refusal::{CountWhat, ElementKind, FileRefusal, FileSpot, SideWhy, TreeFault};

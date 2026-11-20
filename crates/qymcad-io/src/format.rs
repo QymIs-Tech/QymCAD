@@ -5,7 +5,7 @@
 //! a reader that is not listed cannot hide; a second list of formats elsewhere is a second door. `.ron` is not a
 //! project extension: a project is a bundle and only a bundle.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use qymcad_kernel_port::ExactFormat;
 
@@ -276,6 +276,35 @@ pub fn format_of(path: &Path) -> Option<&'static Format> {
 pub fn format_of_extension(extension: &str) -> Option<&'static Format> {
     let extension = extension.to_ascii_lowercase();
     FORMATS.iter().find(|f| f.extensions.contains(&extension.as_str()))
+}
+
+/// THE FILE A FILE OF `format` IS WRITTEN UNDER when a person named it `path`: the name as typed where it ends in one
+/// of the format's extensions, in any case (`part.STP` is a STEP file); otherwise the format's first extension added
+/// after the whole name, whatever extension it held (`chosen` -> `chosen.qcad`, `chosen.step` -> `chosen.step.qcad`),
+/// as the professional programs name a file typed without its extension; a name ending in a dot takes the extension
+/// after that dot (`chosen.` -> `chosen.qcad`), and a path that names no file (a folder, `..`) is left for the writer
+/// to refuse. Reported behaviour: a project saved under a
+/// name typed without `.qcad` was written under the bare name, and the file was not known as a project after.
+#[must_use]
+pub fn named_for(path: &Path, format: FormatId) -> PathBuf {
+    let row = format.format();
+    let Some(file) = path.file_name() else { return path.to_path_buf() };
+    let dotted = file.as_encoded_bytes().ends_with(b".");
+    let held = path.extension().and_then(|extension| extension.to_str()).is_some_and(|extension| {
+        let extension = extension.to_ascii_lowercase();
+        row.extensions.contains(&extension.as_str())
+    });
+    match row.extensions.first() {
+        Some(first) if !held => {
+            let mut name = path.as_os_str().to_owned();
+            if !dotted {
+                name.push(".");
+            }
+            name.push(first);
+            PathBuf::from(name)
+        }
+        Some(_) | None => path.to_path_buf(),
+    }
 }
 
 /// What a chooser is for.

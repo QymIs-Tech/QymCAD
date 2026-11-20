@@ -21,7 +21,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use qymcad_doc::{ComponentRec, History, Id, Refusal};
-use qymcad_io::BundleKind;
+use qymcad_io::{BundleKind, FormatId};
 use qymcad_jobs::{Ending, JobId, JobKind, JobSpec, Presence, RunningView, Stoppable};
 use qymcad_notice::{Notice, Source};
 use qymcad_ops::{ContextPath, DocOp, OpRequest};
@@ -37,6 +37,7 @@ use crate::import::ImportRequest;
 use crate::library::{InsertPartAsk, SavePartAsk};
 use crate::output::{FileFailed, FileWhat};
 use crate::session::{NewKind, Session, new_document, start_with, undo_cap};
+use crate::trouble::named_file;
 
 /// A request of the File menu, the start screen, the recent list or the system.
 #[derive(Clone, Debug, PartialEq)]
@@ -215,8 +216,14 @@ impl Session {
                 Some(path) => self.save_to(path, BundleKind::Project),
                 None => FileOutcome::NeedsPath,
             },
-            FileRequest::SaveAs(path) => self.save_to(path, BundleKind::Project),
-            FileRequest::SaveTemplate(path) => self.save_to(path, BundleKind::Template),
+            FileRequest::SaveAs(path) => match named_file(&path, FormatId::Qcad) {
+                Ok(named) => self.save_to(named, BundleKind::Project),
+                Err(trouble) => self.refuse_file(&trouble),
+            },
+            FileRequest::SaveTemplate(path) => match named_file(&path, FormatId::Qcad) {
+                Ok(named) => self.save_to(named, BundleKind::Template),
+                Err(trouble) => self.refuse_file(&trouble),
+            },
             FileRequest::LookForRecovery => {
                 let spec = quiet_spec(JobKind::Autosave, Phrase::new(key!("session-recovery-looking")));
                 let job = scan_job(self.home.clone(), self.run.clone(), std::sync::Arc::clone(&self.runs));

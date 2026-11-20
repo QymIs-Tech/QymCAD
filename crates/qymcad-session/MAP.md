@@ -716,6 +716,7 @@ Why a job of the files service did not do what it was asked: a file that does no
 - `impl Said for FileTrouble`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
+- `pub(crate) fn named_file(path: &Path, format: FormatId) -> Result<PathBuf, FileTrouble>` - THE FILE A PERSON'S NAME FOR A FILE OF `format` IS WRITTEN UNDER ([`qymcad_io::named_for`]), or the refusal where the name typed lacked the extension and the file of the name with it is there already: the chooser confirmed writing over the name typed, not over that file.
 
 ## `qymcad_session::undo`
 

@@ -7,7 +7,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 
 use qymcad_doc::{AnyId, ComponentKind, ItemRef, UndoOutcome};
 use qymcad_home::{Chooser, Chosen, FileFilter, OsTarget};
-use qymcad_io::{FORMATS, Format, FormatId};
+use qymcad_io::{Format, FormatId};
 use qymcad_math::Point2;
 use qymcad_notice::{Notice, Source};
 use qymcad_ops::{ClipHow, ClipRequest, OpRequest};
@@ -297,7 +297,7 @@ impl Program {
                 (Chooser::Open, std::iter::once(all).chain(each).collect(), ChooserFor::Import)
             }
             ChosenFor::File(ChooseFor::Export(ExportChoice { format: id, .. })) => {
-                let extension = FORMATS.iter().find(|format| format.id == *id).and_then(|f| f.extensions.first());
+                let extension = id.format().extensions.first();
                 (
                     Chooser::Save,
                     filters(|format| format.id == *id),

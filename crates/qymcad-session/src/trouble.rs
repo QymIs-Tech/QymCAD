@@ -2,6 +2,8 @@
 //! exchange it, a format that does not go where it was asked, nothing to write, a document or library refusal. Every
 //! cause comes with the words and the tone of the code that refused, and reaches the person as a notice of the board.
 
+use std::path::{Path, PathBuf};
+
 use qymcad_doc::Refusal;
 use qymcad_home::Refusal as HomeRefusal;
 use qymcad_io::{FileRefusal, FormatId};
@@ -29,6 +31,12 @@ pub(crate) enum FileTrouble {
     NotWritten {
         /// The name of the format.
         format: &'static str,
+    },
+    /// The name typed lacked the extension of its format, and the file of the name with it is there already: the
+    /// chooser asked about writing over the name typed, not about this file, so nothing is written over unasked.
+    NamedTaken {
+        /// The file of the name with its extension.
+        path: PathBuf,
     },
     /// Nothing that the format holds is there to write: no format of that id, or a body the kernel gave no mesh of.
     NothingToWrite,
@@ -123,6 +131,9 @@ impl Said for FileTrouble {
             FileTrouble::NotWritten { format } => {
                 Phrase::new(key!("session-file-not-exported")).with("format", Arg::Text((*format).to_owned()))
             }
+            FileTrouble::NamedTaken { path } => {
+                Phrase::new(key!("session-file-named-taken")).with("path", Arg::path(path))
+            }
             FileTrouble::NothingToWrite => Phrase::new(key!("session-export-nothing")),
             FileTrouble::Nothing(nothing) => {
                 let named = |words, format: &str| Phrase::new(words).with("format", Arg::Text(format.to_owned()));
@@ -145,6 +156,7 @@ impl Said for FileTrouble {
             FileTrouble::Unknown { .. }
             | FileTrouble::NotLanded { .. }
             | FileTrouble::NotWritten { .. }
+            | FileTrouble::NamedTaken { .. }
             | FileTrouble::NothingToWrite
             | FileTrouble::Nothing(_) => Tone::Refusal,
             FileTrouble::Document(refusal) => refusal.tone(),
@@ -152,4 +164,12 @@ impl Said for FileTrouble {
             FileTrouble::Kernel(refusal) => refusal.tone(),
         }
     }
+}
+
+/// THE FILE A PERSON'S NAME FOR A FILE OF `format` IS WRITTEN UNDER ([`qymcad_io::named_for`]), or the refusal where
+/// the name typed lacked the extension and the file of the name with it is there already: the chooser confirmed
+/// writing over the name typed, not over that file.
+pub(crate) fn named_file(path: &Path, format: FormatId) -> Result<PathBuf, FileTrouble> {
+    let named = qymcad_io::named_for(path, format);
+    if named != path && named.exists() { Err(FileTrouble::NamedTaken { path: named }) } else { Ok(named) }
 }

@@ -13,6 +13,10 @@ shows how it is built. After that the program opens with the start screen: **New
 geometry: a large project opens at once, with no recomputing. If the document has unsaved edits, the program asks
 whether to save them before opening another one or making a new one.
 
+A name typed without `.qcad` gets it: `bracket` is saved as `bracket.qcad`, and an export gets the extension of
+its format the same way. If a file of that full name is there already, nothing is written over and the program says
+so: choose that file by its full name to write over it, or type another name.
+
 ## Document properties
 
 ![Document properties: they travel with the file.](img/doc-props.png)

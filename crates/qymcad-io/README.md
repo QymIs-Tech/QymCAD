@@ -30,6 +30,7 @@ count and size within `ReadLimits` - and refuses with a `FileRefusal`, never a p
 - `content_weight` - how many records a document file holds beyond the root assembly
 - `FORMATS`, `FormatId::format` - the one table of every format, and the row of one format
 - `format_of`, `format_of_extension` - the format of a file by its extension, in any case
+- `named_for` - the file a file of a format is written under: its extension added where the name typed lacks it
 - `choosable`, `Choose` - the formats a chooser offers for opening, saving, importing or exporting
 - `read_mesh`, `write_mesh` - bytes <-> `MeshTree`, with what the format keeps of the tree (`Keeps`)
 - `MeshTree::numbered_pieces`, `MeshTree::world_places`, `MeshTree::flattened`, `MeshTree::pieces_in_groups` - the

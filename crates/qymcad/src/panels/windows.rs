@@ -340,7 +340,7 @@ impl Dialog<Ask> for TemplateName {
         });
         if (saved || entered) && named {
             let folder = read.home().folder(Folder::Resource(ResourceKind::Template));
-            let path = folder.join(format!("{}.qcad", stem.as_str()));
+            let path = qymcad_io::named_for(&folder.join(stem.as_str()), qymcad_io::FormatId::Qcad);
             self.name = None;
             return DialogOutcome::Closed(vec![Ask::File(FileAsk::Request(FileRequest::SaveTemplate(path)))]);
         }

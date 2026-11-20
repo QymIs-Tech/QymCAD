@@ -40,7 +40,7 @@ use qymcad_rebuild::{Derived, ExportItem, ExportShape, ExportTarget, KernelHost,
 use crate::files::FileOutcome;
 use crate::output::{FileFailed, FileWhat, JobOut};
 use crate::session::Session;
-use crate::trouble::{FileTrouble, NothingIn};
+use crate::trouble::{FileTrouble, NothingIn, named_file};
 
 /// The names of the components as the tree shows them, in the person's words: each is the document's one name door
 /// ([`display_name`]) said by the window, which holds the catalogue, so a file names its assemblies and parts as the
@@ -601,13 +601,13 @@ impl Session {
             return self.refuse_file(&FileTrouble::Nothing(nothing_in(writes, all, format.name)));
         }
         let top = top_of(view, ask.target);
-        let laid = lay(&Laying { view, derived: &derived, names: &ask.names, top }, &items, nesting_of(format));
-        let written = Written {
-            path: ask.to.clone(),
-            count: items.len(),
-            left_out: all.saturating_sub(items.len()),
-            what: WrittenWhat::Bodies,
+        let path = match named_file(&ask.to, format.id) {
+            Ok(path) => path,
+            Err(trouble) => return self.refuse_file(&trouble),
         };
+        let laid = lay(&Laying { view, derived: &derived, names: &ask.names, top }, &items, nesting_of(format));
+        let written =
+            Written { path, count: items.len(), left_out: all.saturating_sub(items.len()), what: WrittenWhat::Bodies };
         let work = match self.export_work(writes, format.id, LaidBodies { laid, items, derived }, ask.detail) {
             Ok(work) => work,
             Err(trouble) => return self.refuse_file(&trouble),
@@ -667,12 +667,12 @@ impl Session {
         if curves.is_empty() {
             return self.refuse_file(&FileTrouble::Nothing(NothingIn::Sketch));
         }
-        let written = Written {
-            path: ask.to.clone(),
-            count: curves.len(),
-            left_out: 0,
-            what: WrittenWhat::Drawing { format: format.name },
+        let path = match named_file(&ask.to, format.id) {
+            Ok(path) => path,
+            Err(trouble) => return self.refuse_file(&trouble),
         };
+        let written =
+            Written { path, count: curves.len(), left_out: 0, what: WrittenWhat::Drawing { format: format.name } };
         let work = ExportWork::Drawing { curves, format: format.id };
         let id = self.jobs.spawn(export_spec(format), export_job(work, written));
         self.host.jobs.exports.insert(id);

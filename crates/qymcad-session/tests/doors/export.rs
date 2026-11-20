@@ -5,7 +5,7 @@ use std::path::Path;
 use qymcad_io::{FormatId, NoSideFiles, ReadLimits, TreeIndex, read_mesh};
 use qymcad_math::{Length, Point2};
 use qymcad_rebuild::{BodyKey, ExportTarget};
-use qymcad_session::{ExportAsk, FileOutcome, FileRequest, MeshDeflection, MeshDetail, ShownNames};
+use qymcad_session::{ExportAsk, FileOutcome, FileRequest, MeshDeflection, MeshDetail, ShownNames, SketchExportAsk};
 
 use crate::bench::{Bench, Circle};
 
@@ -107,10 +107,10 @@ fn released_drawings() -> Vec<FileDrawn> {
     files
 }
 
-/// A DRAWING OF A SKETCH WRITES WHAT THE RELEASED EXPORT WROTE: the edges of its contours, a curve cut by its neighbours
-/// as its pieces, a piece two contours share once for each, no curve outside a contour. Every sketch of the four
-/// examples, against the released export of the same file: the count of edges and of straight ones, sketch by sketch in
-/// the order the file keeps them.
+/// A DRAWING OF A SKETCH WRITES WHAT THE RELEASED EXPORT WROTE: the edges of its contours, a curve cut by its
+/// neighbours as its pieces, a piece two contours share once for each, no curve outside a contour. Every sketch of the
+/// four examples, against the released export of the same file: the count of edges and of straight ones, sketch by
+/// sketch in the order the file keeps them.
 #[test]
 fn a_drawing_of_a_sketch_of_an_example_holds_the_edges_the_released_export_wrote() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../qymcad-compat/tests/fixtures");
@@ -196,4 +196,55 @@ fn a_part_and_its_clone_go_out_as_one_mesh_placed_twice() {
     let meshes = text.matches("\"primitives\"").count();
     let placed = text.matches("\"mesh\"").count();
     assert!(meshes == 1 && placed == 2, "the glTF holds {meshes} meshes placed {placed} times, not one placed twice");
+}
+
+/// AN EXPORT NAMED WITHOUT ITS EXTENSION IS WRITTEN WITH IT: a block exported in every format that writes bodies, and
+/// a square of a sketch in every drawing format, under
+/// a name typed bare, lands in a file of the format's first extension and nothing lands under the bare name; a name
+/// typed with an extension of the format, in any case, lands as typed.
+#[test]
+fn an_export_named_without_its_extension_is_written_with_it() {
+    let mut bench = Bench::new("export-named");
+    let _block = bench.block(qymcad_math::Vec3 { x: 20.0, y: 20.0, z: 10.0 });
+    let sketch = bench.sketch();
+    bench.square(sketch, 5.0);
+    let mut faults = Vec::new();
+    let written = qymcad_io::FORMATS.iter().filter(|format| {
+        matches!(format.writes, Some(qymcad_io::Writes::Exact | qymcad_io::Writes::Mesh | qymcad_io::Writes::Drawing))
+    });
+    for format in written {
+        let Some(first) = format.extensions.first() else { continue };
+        let bare = bench.folder().join(format!("bare-{first}"));
+        let lands = bench.folder().join(format!("bare-{first}.{first}"));
+        let upper = bench.folder().join(format!("upper.{}", first.to_ascii_uppercase()));
+        for to in [&bare, &upper] {
+            let request = if format.writes == Some(qymcad_io::Writes::Drawing) {
+                FileRequest::ExportSketch(SketchExportAsk { sketch, format: format.id, to: to.clone() })
+            } else {
+                FileRequest::Export(ExportAsk {
+                    target: ExportTarget::Everything,
+                    format: format.id,
+                    to: to.clone(),
+                    names: ShownNames::default(),
+                    detail: MeshDetail::AsShown,
+                })
+            };
+            if !matches!(bench.session.file(request), FileOutcome::Started(_)) {
+                faults.push(format!("{}: the export to {} did not start", format.name, to.display()));
+            }
+            bench.settle();
+        }
+        if !lands.is_file() || bare.exists() {
+            faults.push(format!(
+                "{}: a bare name landed at {} and not at {}",
+                format.name,
+                bare.display(),
+                lands.display()
+            ));
+        }
+        if !upper.is_file() {
+            faults.push(format!("{}: {} is not written as typed", format.name, upper.display()));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

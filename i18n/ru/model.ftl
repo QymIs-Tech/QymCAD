@@ -529,6 +529,7 @@ session-recovery-discarding = Несохранённая работа отбра
 session-autosave-removing = Удаление автосохранения…
 session-file-not-imported = Файлы { $format } не импортируются: проект открывается через Файл -> Открыть проект…, а изделие вставляется из Библиотеки изделий.
 session-file-not-exported = Выбранное нельзя записать в { $format }. Выберите другой формат.
+session-file-named-taken = Файл { $path } уже есть. Чтобы записать поверх, выберите его по полному имени или наберите другое имя.
 session-pending-nothing = Ни один импорт не ждёт ответа.
 session-pending-other-answer = Ответ не подходит к вопросу импорта. Ответьте на заданный вопрос.
 session-import-running = Чтение файла…
