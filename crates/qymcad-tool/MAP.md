@@ -629,6 +629,14 @@ A REQUEST TO TAKE A TOOL: the tool, its preset, how it starts and where the pers
 - `pub enum StartKind` - How a tool is taken.
 - `pub enum Origin` - Where a person took a tool or ran a command.
 
+## `qymcad_tool::host::step::missed`
+
+A click on nothing or beside what the tool takes, and the words of the event before forgotten.
+
+- `pub(super) fn forget_told(held: &mut HeldTool, event: &ToolEvent)` - The words of the last event forgotten on every event but the pointer's, the frame's and an offer said.
+- `pub(super) fn missed(held: &mut HeldTool) -> Vec<HostEffect>` - A click on nothing is no fault: the tool says its own words for it where it has some (the sketch tool asks for a plane), else nothing.
+- `pub(super) fn missed_beside(held: &mut HeldTool, hit: &Hit) -> Vec<HostEffect>` - A click beside what the tool takes: its own words for that, else its words for a click on nothing.
+
 ## `qymcad_tool::host::step::typed`
 
 A value typed into a field of the tool, at an item of a list of fields, or a name typed into a name row.

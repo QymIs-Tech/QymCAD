@@ -16,8 +16,10 @@ use crate::{
     NameEntry, PerItemField, Pick, Product, SlotKey, SlotPut, Takes, Wanted, usual,
 };
 
+mod missed;
 mod typed;
 
+use missed::{forget_told, missed, missed_beside};
 use typed::{named_in, typed_at, typed_in};
 
 /// One event.
@@ -28,30 +30,14 @@ pub(super) fn step(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -
     if let Stage::Applying { .. } = held.stage {
         return applying(host, event, view);
     }
-    if !matches!(event, ToolEvent::Hover(_) | ToolEvent::DragStep(_) | ToolEvent::Frame(_) | ToolEvent::OfferSaid(_)) {
-        held.told.clear();
-    }
+    forget_told(held, &event);
     match event {
         ToolEvent::Pick(pick) => clicked(host, &marked(pick, Gesture::Click), view, Completes::ByFlow),
         ToolEvent::DragBegin(pick) => clicked(host, &marked(pick, Gesture::DragBegin), view, Completes::ByFlow),
         ToolEvent::DragEnd(pick) => clicked(host, &marked(pick, Gesture::DragEnd), view, Completes::Always),
         ToolEvent::DoubleClick(_) => double_click(host, view),
-        // A click on nothing is no fault: the tool says its own words for it where it has some (the sketch tool asks for
-        // a plane), else nothing. Reported behaviour: after a click on the empty view the status line said in red that
-        // the tool did not take what was clicked, and kept saying it while the pointer stood still.
-        ToolEvent::Missed => {
-            let own = held.tool.hooks().and_then(|hooks| hooks.missed(&held.state));
-            held.told = own.iter().map(|refusal| Notice::of(refusal)).collect();
-            Vec::new()
-        }
-        ToolEvent::MissedBeside(hit) => {
-            let own = held
-                .tool
-                .hooks()
-                .and_then(|hooks| hooks.beside(&held.state, &hit).or_else(|| hooks.missed(&held.state)));
-            held.told = own.iter().map(|refusal| Notice::of(refusal)).collect();
-            Vec::new()
-        }
+        ToolEvent::Missed => missed(held),
+        ToolEvent::MissedBeside(hit) => missed_beside(held, &hit),
         ToolEvent::Hover(pick) => follow::followed(host, &marked(pick, Gesture::Rest), view),
         ToolEvent::DragStep(pick) => follow::followed(host, &marked(pick, Gesture::DragStep), view),
         ToolEvent::Frame(tick) => follow::frame(host, tick, view),
