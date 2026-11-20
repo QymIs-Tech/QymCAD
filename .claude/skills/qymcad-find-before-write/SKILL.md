@@ -64,11 +64,12 @@ Every time, whatever the size of the change, and once more before saying "done":
    another door does, code copied from an existing door, an existing door bypassed under another name, a breach of
    the rules of `CLAUDE.md`; or 'nothing' with what was searched". The reviewer also runs `python3 tools/review.py`
    (the working tree; `--range A..B` for commits already made) and judges each line of it:
-   - a repeat (a pair at 0.82 or above, one side in the change) is made one door - the change calls the existing one,
-     or the shared job moves where section 4 says - or is named as not a repeat with the reason: two `match` tables
-     of different enums, two tests of different cases that share only their frame;
+   - a group of repeats (functions joined by pairs at 0.82 or above, one side in the change) is made one door - the
+     change calls the existing one, or the shared job moves where section 4 says - or is named as not a repeat with
+     the reason: two `match` tables of different enums, two tests of different cases that share only their frame;
    - a touched function of product code above 10 (CRAP with `--coverage`, CC alone without) is split by what it does,
-     or covered by probes of its own crate, or both;
+     or covered by probes of its own crate, or both; its kind (`logic`, `chain`, `table`) says what its CC is made
+     of, and `logic` comes first;
    - `PASSED OVER` (a tool not installed) is said in the report, never taken for "nothing".
 
    Every finding is mended before the commit, and the next piece of work starts only after it. Before a push the same

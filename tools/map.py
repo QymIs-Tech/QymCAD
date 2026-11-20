@@ -36,6 +36,17 @@ PUBLIC = re.compile(r"^\s*pub (?:const |async |unsafe )*(fn|struct|enum|trait|ty
 LAYER = re.compile(r"^Layer: *(\S+)(.*)$", re.M)
 
 
+def is_product(relative: str) -> bool:
+    """Whether a `.rs` file, named from the root of the repository, is product code: under `src/` of a crate of
+    `crates/` or of a plugin of `examples/`, outside a `tests.rs` or `tests/` module (the tree declares a test module
+    only as `#[cfg(test)] mod tests;`). A build script, `tests/`, `benches/` and `examples/` of a crate are not. The
+    inventory lists these files alone, and `tools/review.py` judges their complexity."""
+    parts = pathlib.PurePosixPath(relative).parts
+    if len(parts) < 4 or parts[0] not in ("crates", "examples") or parts[2] != "src":
+        return False
+    return not any(part in ("tests", "tests.rs") for part in parts[3:])
+
+
 class Fault(Exception):
     """A crate whose README.md the map cannot be made from."""
 
@@ -173,7 +184,7 @@ def crate_map(crate: pathlib.Path) -> str:
         "what it must not do: `README.md`. Every function is listed with what it takes and gives, tests left out.",
     ]
     for file in sorted((crate / "src").rglob("*.rs")):
-        if file.name == "tests.rs" or "tests" in file.relative_to(crate / "src").parts[:-1]:
+        if not is_product(file.relative_to(NEXT).as_posix()):
             continue
         text = file.read_text(encoding="utf-8")
         rows = inventory(file)
