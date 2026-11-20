@@ -16,6 +16,7 @@ use qymcad_math::Rgb;
 use qymcad_value::Ident;
 
 use super::super::old::sketch::EntityKind as OldEntity;
+use super::super::old::sketch::Sketch as OldSketch;
 use super::super::old::{
     DimTarget, DocMeta as OldMeta, DocumentFile as OldDocument, Param, Units as OldUnits, Warning as OldWarning,
 };
@@ -165,62 +166,98 @@ fn feature_key(cx: &Ctx<'_>, built: &Built, owner: u64, key: &str) -> Result<Opt
         return Ok(node_key(node, key));
     }
     if old.planes.iter().any(|p| p.id == owner) {
-        let field = match key {
-            "dist" => DatumNumber::Offset,
-            "tilt_x" => DatumNumber::TiltX,
-            "tilt_y" => DatumNumber::TiltY,
-            "turn" => DatumNumber::Turn,
-            _ => return Ok(None),
-        };
-        return Ok(Some(ValueKey::Datum(DatumValue::Plane { datum: id(owner)?, field })));
+        return plane_key(owner, key);
     }
     if old.datum_points.iter().any(|p| p.id == owner) {
-        return Ok(match axis_of(key) {
-            Some(axis) => Some(ValueKey::Datum(DatumValue::Point { datum: id(owner)?, field: DatumNumber::At(axis) })),
-            None => None,
-        });
+        return datum_point_key(owner, key);
     }
     if old.datum_axes.iter().any(|a| a.id == owner) {
-        let field = match key {
-            "ox" => Some(DatumNumber::At(Axis3::X)),
-            "oy" => Some(DatumNumber::At(Axis3::Y)),
-            "oz" => Some(DatumNumber::At(Axis3::Z)),
-            "dx" => Some(DatumNumber::Direction(Axis3::X)),
-            "dy" => Some(DatumNumber::Direction(Axis3::Y)),
-            "dz" => Some(DatumNumber::Direction(Axis3::Z)),
-            _ => None,
-        };
-        return Ok(match field {
-            Some(field) => Some(ValueKey::Datum(DatumValue::Axis { datum: id(owner)?, field })),
-            None => None,
-        });
+        return datum_axis_key(owner, key);
     }
     if old.joints.iter().any(|j| j.id == owner) {
-        let (slot, role) = match key {
-            "angle" => (JointSlot::First, SlotRole::Drive),
-            "offset" => (JointSlot::Second, SlotRole::Drive),
-            "offset2" => (JointSlot::Third, SlotRole::Drive),
-            "min0" => (JointSlot::First, SlotRole::LimitMin),
-            "min1" => (JointSlot::Second, SlotRole::LimitMin),
-            "min2" => (JointSlot::Third, SlotRole::LimitMin),
-            "max0" => (JointSlot::First, SlotRole::LimitMax),
-            "max1" => (JointSlot::Second, SlotRole::LimitMax),
-            "max2" => (JointSlot::Third, SlotRole::LimitMax),
-            _ => return Ok(None),
-        };
-        return Ok(Some(ValueKey::Joint(JointValue { joint: id(owner)?, slot, role })));
+        return joint_key(owner, key);
     }
     if old.connectors.iter().any(|c| c.id == owner) {
-        let field = if key == "turn" { Some(ConnectorField::Turn) } else { axis_of(key).map(ConnectorField::Offset) };
-        return Ok(match field {
-            Some(field) => Some(ValueKey::Connector(ConnectorValue { connector: id(owner)?, field })),
-            None => None,
-        });
+        return connector_key(owner, key);
     }
     if old.relations.iter().any(|r| r.id == owner) {
-        return Ok((key == "ratio").then(|| id(owner)).transpose()?.map(ValueKey::Relation));
+        return relation_key(owner, key);
     }
-    for sketch in &old.sketches {
+    sketch_key(&old.sketches, owner, key)
+}
+
+/// The value of schema 3 a number of an old plane is.
+fn plane_key(owner: u64, key: &str) -> Result<Option<ValueKey>, UpgradeRefusal> {
+    let field = match key {
+        "dist" => DatumNumber::Offset,
+        "tilt_x" => DatumNumber::TiltX,
+        "tilt_y" => DatumNumber::TiltY,
+        "turn" => DatumNumber::Turn,
+        _ => return Ok(None),
+    };
+    Ok(Some(ValueKey::Datum(DatumValue::Plane { datum: id(owner)?, field })))
+}
+
+/// The value of schema 3 a number of an old datum point is.
+fn datum_point_key(owner: u64, key: &str) -> Result<Option<ValueKey>, UpgradeRefusal> {
+    Ok(match axis_of(key) {
+        Some(axis) => Some(ValueKey::Datum(DatumValue::Point { datum: id(owner)?, field: DatumNumber::At(axis) })),
+        None => None,
+    })
+}
+
+/// The value of schema 3 a number of an old datum axis is.
+fn datum_axis_key(owner: u64, key: &str) -> Result<Option<ValueKey>, UpgradeRefusal> {
+    let field = match key {
+        "ox" => Some(DatumNumber::At(Axis3::X)),
+        "oy" => Some(DatumNumber::At(Axis3::Y)),
+        "oz" => Some(DatumNumber::At(Axis3::Z)),
+        "dx" => Some(DatumNumber::Direction(Axis3::X)),
+        "dy" => Some(DatumNumber::Direction(Axis3::Y)),
+        "dz" => Some(DatumNumber::Direction(Axis3::Z)),
+        _ => None,
+    };
+    Ok(match field {
+        Some(field) => Some(ValueKey::Datum(DatumValue::Axis { datum: id(owner)?, field })),
+        None => None,
+    })
+}
+
+/// The value of schema 3 a number of an old joint is.
+fn joint_key(owner: u64, key: &str) -> Result<Option<ValueKey>, UpgradeRefusal> {
+    let (slot, role) = match key {
+        "angle" => (JointSlot::First, SlotRole::Drive),
+        "offset" => (JointSlot::Second, SlotRole::Drive),
+        "offset2" => (JointSlot::Third, SlotRole::Drive),
+        "min0" => (JointSlot::First, SlotRole::LimitMin),
+        "min1" => (JointSlot::Second, SlotRole::LimitMin),
+        "min2" => (JointSlot::Third, SlotRole::LimitMin),
+        "max0" => (JointSlot::First, SlotRole::LimitMax),
+        "max1" => (JointSlot::Second, SlotRole::LimitMax),
+        "max2" => (JointSlot::Third, SlotRole::LimitMax),
+        _ => return Ok(None),
+    };
+    Ok(Some(ValueKey::Joint(JointValue { joint: id(owner)?, slot, role })))
+}
+
+/// The value of schema 3 a number of an old connector is.
+fn connector_key(owner: u64, key: &str) -> Result<Option<ValueKey>, UpgradeRefusal> {
+    let field = if key == "turn" { Some(ConnectorField::Turn) } else { axis_of(key).map(ConnectorField::Offset) };
+    Ok(match field {
+        Some(field) => Some(ValueKey::Connector(ConnectorValue { connector: id(owner)?, field })),
+        None => None,
+    })
+}
+
+/// The value of schema 3 a number of an old relation is: its ratio.
+fn relation_key(owner: u64, key: &str) -> Result<Option<ValueKey>, UpgradeRefusal> {
+    Ok((key == "ratio").then(|| id(owner)).transpose()?.map(ValueKey::Relation))
+}
+
+/// The value of schema 3 a number of an item of an old sketch is: a pattern, a text, the centre of a polygon or of
+/// an ellipse.
+fn sketch_key(sketches: &[OldSketch], owner: u64, key: &str) -> Result<Option<ValueKey>, UpgradeRefusal> {
+    for sketch in sketches {
         let item = if sketch.patterns.iter().any(|p| p.id == owner) {
             let field = match key {
                 "count" => PatternField::Count,

@@ -496,6 +496,13 @@ The parts of the document beside the records: the parameters, the names given to
 - `pub(crate) fn names(cx: &mut Ctx<'_>, sketches: &Sketches, built: &Built, taken_by: &BTreeMap<Id<ParamRec>, ParamRec>) -> Result<Vec<NameGiven>, UpgradeRefusal>` - THE NAMES GIVEN TO VALUES, each to the value of schema 3 its target is, in the order schema 2 listed them (the order they were named in, which the table of parameters lists); a name taken by a parameter or already given is told apart by a number, a name whose target is gone is counted left out.
 - `fn axis_of(letter: &str) -> Option<Axis3>` - An axis of the world by the letter schema 2 named it with.
 - `fn feature_key(cx: &Ctx<'_>, built: &Built, owner: u64, key: &str) -> Result<Option<ValueKey>, UpgradeRefusal>` - The value of schema 3 number `key` of old record `owner` is, by the kind of the record.
+- `fn plane_key(owner: u64, key: &str) -> Result<Option<ValueKey>, UpgradeRefusal>` - The value of schema 3 a number of an old plane is.
+- `fn datum_point_key(owner: u64, key: &str) -> Result<Option<ValueKey>, UpgradeRefusal>` - The value of schema 3 a number of an old datum point is.
+- `fn datum_axis_key(owner: u64, key: &str) -> Result<Option<ValueKey>, UpgradeRefusal>` - The value of schema 3 a number of an old datum axis is.
+- `fn joint_key(owner: u64, key: &str) -> Result<Option<ValueKey>, UpgradeRefusal>` - The value of schema 3 a number of an old joint is.
+- `fn connector_key(owner: u64, key: &str) -> Result<Option<ValueKey>, UpgradeRefusal>` - The value of schema 3 a number of an old connector is.
+- `fn relation_key(owner: u64, key: &str) -> Result<Option<ValueKey>, UpgradeRefusal>` - The value of schema 3 a number of an old relation is: its ratio.
+- `fn sketch_key(sketches: &[OldSketch], owner: u64, key: &str) -> Result<Option<ValueKey>, UpgradeRefusal>` - The value of schema 3 a number of an item of an old sketch is: a pattern, a text, the centre of a polygon or of an ellipse.
 - `fn centre_item(sketch: &super::super::old::sketch::Sketch, centre: u64, key: &str) -> Result<Option<SketchItem>, UpgradeRefusal>` - A number held under the centre of a polygon or of an ellipse.
 - `fn node_key(node: &Node, key: &str) -> Option<ValueKey>` - The value of schema 3 number `key` of a node is.
 - `enum Field` - A number of a node: of the node itself, or of the pattern of components it holds.
