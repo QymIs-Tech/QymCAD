@@ -95,72 +95,91 @@ pub fn rename_request(view: DocView<'_>, id: AnyId, name: Name, shown: &ShownNam
 pub fn delete_request(view: DocView<'_>, items: &[ItemRef], dependents: Cascade) -> Option<OpRequest> {
     let mut requests: Vec<OpRequest> = Vec::new();
     for item in items {
-        let id = match *item {
-            ItemRef::Record(id) => id,
-            ItemRef::Body(body) => {
-                let request = OpRequest::Feature(FeatureOp::DeleteBody(body));
-                if !requests.contains(&request) {
-                    requests.push(request);
-                }
-                continue;
-            }
-        };
-        let request = match id {
-            AnyId::Component(component) => {
-                let delete = OpRequest::Assembly(AssemblyOp::Delete(DeleteComponent { component, dependents }));
-                match view.comp_patterns().iter().find(|p| p.source == component || p.copies.contains(&component)) {
-                    Some(pattern) => {
-                        let pattern_goes = OpRequest::Assembly(AssemblyOp::DeletePattern(pattern.id));
-                        if !requests.contains(&pattern_goes) {
-                            requests.push(pattern_goes);
-                        }
-                        (pattern.source == component).then_some(delete)
-                    }
-                    None => Some(delete),
+        match *item {
+            ItemRef::Body(body) => add_once(&mut requests, OpRequest::Feature(FeatureOp::DeleteBody(body))),
+            ItemRef::Record(id) => {
+                if let Some(request) = record_delete(view, id, dependents, &mut requests) {
+                    add_once(&mut requests, request);
                 }
             }
-            AnyId::Sketch(sketch) => {
-                Some(OpRequest::Sketch(SketchOp::DeleteSketch(DeleteSketch { sketch, dependents })))
-            }
-            AnyId::Node(node) => view.node(node).map(|record| {
-                if let FeatureKind::Sketch(sketch) = record.kind {
-                    OpRequest::Sketch(SketchOp::DeleteSketch(DeleteSketch { sketch, dependents }))
-                } else {
-                    OpRequest::Timeline(TimelineOp::Delete(DeleteNode { node, dependents }))
-                }
-            }),
-            AnyId::Joint(joint) => Some(OpRequest::Assembly(AssemblyOp::DeleteJoint(joint))),
-            AnyId::Mate(mate) => Some(OpRequest::Assembly(AssemblyOp::DeleteMate(mate))),
-            AnyId::Relation(relation) => Some(OpRequest::Assembly(AssemblyOp::DeleteRelation(relation))),
-            AnyId::Connector(connector) => Some(OpRequest::Assembly(AssemblyOp::DeleteConnector(connector))),
-            AnyId::CompPattern(pattern) => Some(OpRequest::Assembly(AssemblyOp::DeletePattern(pattern))),
-            AnyId::FreeContour(contour) => {
-                Some(OpRequest::Doc(DocOp::Contour(FreeContourOp::Delete(FreeDelete { contours: vec![contour] }))))
-            }
-            // a datum selected in the view goes with the node that holds it, as its row of the tree does
-            AnyId::Plane(_) | AnyId::Point(_) | AnyId::Axis(_) => qymcad_doc::node_holding(view, id)
-                .map(|holder| OpRequest::Timeline(TimelineOp::Delete(DeleteNode { node: holder.id, dependents }))),
-            AnyId::Param(_)
-            | AnyId::SketchPoint(_)
-            | AnyId::Entity(_)
-            | AnyId::Constraint(_)
-            | AnyId::Figure(_)
-            | AnyId::Pattern(_)
-            | AnyId::Text(_)
-            | AnyId::Note(_)
-            | AnyId::Projection(_)
-            | AnyId::Offset(_)
-            | AnyId::Contour(_)
-            | AnyId::ExternalRef(_)
-            | AnyId::Source(_) => None,
-        };
-        if let Some(request) = request
-            && !requests.contains(&request)
-        {
-            requests.push(request);
         }
     }
     one_step(requests)
+}
+
+/// `request` added to `requests` where they do not hold it yet.
+fn add_once(requests: &mut Vec<OpRequest>, request: OpRequest) {
+    if !requests.contains(&request) {
+        requests.push(request);
+    }
+}
+
+/// The delete of one record by its family; `None` for one the tree does not delete. A component in a pattern adds
+/// the pattern's delete to `requests` first.
+fn record_delete(
+    view: DocView<'_>,
+    id: AnyId,
+    dependents: Cascade,
+    requests: &mut Vec<OpRequest>,
+) -> Option<OpRequest> {
+    match id {
+        AnyId::Component(component) => component_delete(view, component, dependents, requests),
+        AnyId::Sketch(sketch) => Some(OpRequest::Sketch(SketchOp::DeleteSketch(DeleteSketch { sketch, dependents }))),
+        AnyId::Node(node) => node_delete(view, node, dependents),
+        AnyId::Joint(joint) => Some(OpRequest::Assembly(AssemblyOp::DeleteJoint(joint))),
+        AnyId::Mate(mate) => Some(OpRequest::Assembly(AssemblyOp::DeleteMate(mate))),
+        AnyId::Relation(relation) => Some(OpRequest::Assembly(AssemblyOp::DeleteRelation(relation))),
+        AnyId::Connector(connector) => Some(OpRequest::Assembly(AssemblyOp::DeleteConnector(connector))),
+        AnyId::CompPattern(pattern) => Some(OpRequest::Assembly(AssemblyOp::DeletePattern(pattern))),
+        AnyId::FreeContour(contour) => {
+            Some(OpRequest::Doc(DocOp::Contour(FreeContourOp::Delete(FreeDelete { contours: vec![contour] }))))
+        }
+        // a datum selected in the view goes with the node that holds it, as its row of the tree does
+        AnyId::Plane(_) | AnyId::Point(_) | AnyId::Axis(_) => qymcad_doc::node_holding(view, id)
+            .map(|holder| OpRequest::Timeline(TimelineOp::Delete(DeleteNode { node: holder.id, dependents }))),
+        AnyId::Param(_)
+        | AnyId::SketchPoint(_)
+        | AnyId::Entity(_)
+        | AnyId::Constraint(_)
+        | AnyId::Figure(_)
+        | AnyId::Pattern(_)
+        | AnyId::Text(_)
+        | AnyId::Note(_)
+        | AnyId::Projection(_)
+        | AnyId::Offset(_)
+        | AnyId::Contour(_)
+        | AnyId::ExternalRef(_)
+        | AnyId::Source(_) => None,
+    }
+}
+
+/// The delete of a component: the pattern it is in goes instead (added to `requests`), and the component with it
+/// only where it is that pattern's source.
+fn component_delete(
+    view: DocView<'_>,
+    component: Id<ComponentRec>,
+    dependents: Cascade,
+    requests: &mut Vec<OpRequest>,
+) -> Option<OpRequest> {
+    let delete = OpRequest::Assembly(AssemblyOp::Delete(DeleteComponent { component, dependents }));
+    match view.comp_patterns().iter().find(|p| p.source == component || p.copies.contains(&component)) {
+        Some(pattern) => {
+            add_once(requests, OpRequest::Assembly(AssemblyOp::DeletePattern(pattern.id)));
+            (pattern.source == component).then_some(delete)
+        }
+        None => Some(delete),
+    }
+}
+
+/// The delete of a node: of its sketch where it is the node of a sketch.
+fn node_delete(view: DocView<'_>, node: Id<Node>, dependents: Cascade) -> Option<OpRequest> {
+    view.node(node).map(|record| {
+        if let FeatureKind::Sketch(sketch) = record.kind {
+            OpRequest::Sketch(SketchOp::DeleteSketch(DeleteSketch { sketch, dependents }))
+        } else {
+            OpRequest::Timeline(TimelineOp::Delete(DeleteNode { node, dependents }))
+        }
+    })
 }
 
 /// WHAT A DELETE OF `ids` TAKES BEYOND THEM when what is built on them goes too: every record the delete with its

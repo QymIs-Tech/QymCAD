@@ -339,6 +339,46 @@ struct Placed {
     dimension: Option<Dimension>,
 }
 
+/// A level or upright distance as the map meets it: its points, its axis, and the offset its label stands at.
+#[derive(Clone, Copy)]
+struct AxisDistance {
+    first: Id<SketchPointRec>,
+    second: Id<SketchPointRec>,
+    axis: DistanceAxis,
+    off: f64,
+}
+
+/// Where the map takes a level or upright distance: its axis and its label's offset.
+#[derive(Clone, Copy)]
+struct AxisStood {
+    axis: DistanceAxis,
+    off: f64,
+}
+
+/// A level or upright distance through `map`: kept, swapped where the map swaps the axes, made aligned where it turns
+/// them aslant and its points stood level (or upright); `None` where it measured across a slant.
+fn axis_through(work: &Work<'_, '_>, map: Map2, at: AxisDistance) -> Option<AxisStood> {
+    let x = map.vector(Vec2 { x: 1.0, y: 0.0 });
+    let level = at.axis == DistanceAxis::Horizontal;
+    let stood = |off: f64| if level { Vec2 { x: 0.0, y: -off } } else { Vec2 { x: off, y: 0.0 } };
+    let v = map.vector(stood(at.off));
+    if x.y.abs() < AXIS_KEPT {
+        return Some(AxisStood { axis: at.axis, off: if level { -v.y } else { v.x } });
+    }
+    if x.x.abs() < AXIS_KEPT {
+        let axis = if level { DistanceAxis::Vertical } else { DistanceAxis::Horizontal };
+        return Some(AxisStood { axis, off: if level { v.x } else { -v.y } });
+    }
+    let way = work.at(at.second)? - work.at(at.first)?;
+    let len = way.length().max(LONG_ENOUGH);
+    let across = if level { way.y.abs() } else { way.x.abs() };
+    if across > AXIS_KEPT * len {
+        return None;
+    }
+    let u = map.vector(way * (1.0 / len));
+    Some(AxisStood { axis: DistanceAxis::Aligned, off: v.x * u.y - v.y * u.x })
+}
+
 /// A DIMENSION STANDING WHERE THE MAP TAKES IT: laid outside the source, it stands outside the copy. An aligned length
 /// stands off the way from its first point to its second, which a mirror turns over; a level one stands up or down
 /// and an upright one left or right, through the map - a quarter turn makes a level one upright, a turn of any other
@@ -355,30 +395,13 @@ fn placed_through(work: &Work<'_, '_>, source: &ConstraintRec, map: Map2) -> Opt
         LabelStand::Off(off) => Some(off.mm),
         LabelStand::Default | LabelStand::Toward(_) => None,
     };
-    let x = map.vector(Vec2 { x: 1.0, y: 0.0 });
     match &mut kind {
         ConstraintKind::Distance { first, second, axis } if *axis != DistanceAxis::Aligned => {
-            let level = *axis == DistanceAxis::Horizontal;
-            let stood = |off: f64| if level { Vec2 { x: 0.0, y: -off } } else { Vec2 { x: off, y: 0.0 } };
-            let v = map.vector(stood(off.unwrap_or(0.0)));
-            let new_off = if x.y.abs() < AXIS_KEPT {
-                if level { -v.y } else { v.x }
-            } else if x.x.abs() < AXIS_KEPT {
-                *axis = if level { DistanceAxis::Vertical } else { DistanceAxis::Horizontal };
-                if level { v.x } else { -v.y }
-            } else {
-                let way = work.at(*second)? - work.at(*first)?;
-                let len = way.length().max(LONG_ENOUGH);
-                let across = if level { way.y.abs() } else { way.x.abs() };
-                if across > AXIS_KEPT * len {
-                    return None;
-                }
-                let u = map.vector(way * (1.0 / len));
-                *axis = DistanceAxis::Aligned;
-                v.x * u.y - v.y * u.x
-            };
+            let at = AxisDistance { first: *first, second: *second, axis: *axis, off: off.unwrap_or(0.0) };
+            let stood = axis_through(work, map, at)?;
+            *axis = stood.axis;
             if off.is_some() {
-                dimension.label.stand = LabelStand::Off(Length::mm(new_off));
+                dimension.label.stand = LabelStand::Off(Length::mm(stood.off));
             }
         }
         ConstraintKind::Distance { .. }
@@ -508,26 +531,13 @@ pub(super) fn mirror_map(work: &Work<'_, '_>, about: MirrorAbout) -> Option<Map2
 /// about in a record of the mirror ([`PatternKind::Mirror`]), so a double click on a copy reopens it. A mirror reopened
 /// lets its old copies go first and lays the new ones under its record.
 pub(super) fn mirror(edit: &mut Edit<'_>, op: &MirrorItems) -> Result<Applied, Refusal> {
-    let dropped = match op.mirror {
-        Some(pattern) => Some(
-            super::counts::drop_laid(edit, PatternAt { sketch: op.sketch, pattern })?
-                .ok_or_else(|| Refusal::gone(AnyId::Pattern(pattern)))?,
-        ),
-        None => None,
-    };
+    let dropped = old_copies_dropped(edit, op)?;
     let mut work = Work::open(edit, op.sketch)?;
     let map = mirror_map(&work, op.about).ok_or_else(|| super::refusals::mirror_about(op.about))?;
     let copied = copy_through(&mut work, &op.entities, Copying { map, carry: Carry::Nothing })?;
     // a whole circle's radius is a number of its own the symmetry of its centre does not hold: its image is held to
     // the same radius (an arc's is held by its ends and its centre)
-    let circles: Vec<Id<SketchPointRec>> = op
-        .entities
-        .iter()
-        .filter_map(|e| match work.sketch.entities.get(*e).map(|e| &e.kind) {
-            Some(EntityKind::Circle { centre, .. }) => Some(*centre),
-            Some(_) | None => None,
-        })
-        .collect();
+    let circles = circle_centres(&work, &op.entities);
     for tie in radius_ties(&circles, &copied.points) {
         work.constraint(tie)?;
     }
@@ -545,17 +555,59 @@ pub(super) fn mirror(edit: &mut Edit<'_>, op: &MirrorItems) -> Result<Applied, R
         ties: Vec::new(),
         images: Vec::new(),
     };
-    let pairs = copied.points.into_iter().chain(standing.into_iter().zip(alone));
-    for (source, image) in pairs {
-        if let Some(kind) = held_by_the_mirror(&work, op.about, Pair { source, image }) {
-            // a tie that names no copy (a point the mirror leaves on its line) is the record's own to take away
-            let names_no_copy = source == image;
+    let pairs: Vec<Pair> = copied
+        .points
+        .into_iter()
+        .chain(standing.into_iter().zip(alone))
+        .map(|(source, image)| Pair { source, image })
+        .collect();
+    record.ties = tie_to_sources(&mut work, op.about, &pairs)?;
+    keep_record(&mut work, record)?;
+    let applied = work.close()?;
+    Ok(joined(dropped, applied))
+}
+
+/// The copies a reopened mirror laid, let go first; `None` for a new mirror.
+fn old_copies_dropped(edit: &mut Edit<'_>, op: &MirrorItems) -> Result<Option<Applied>, Refusal> {
+    let Some(pattern) = op.mirror else { return Ok(None) };
+    let dropped = super::counts::drop_laid(edit, PatternAt { sketch: op.sketch, pattern })?
+        .ok_or_else(|| Refusal::gone(AnyId::Pattern(pattern)))?;
+    Ok(Some(dropped))
+}
+
+/// The centres of the whole circles among `entities`.
+fn circle_centres(work: &Work<'_, '_>, entities: &[Id<EntityRec>]) -> Vec<Id<SketchPointRec>> {
+    entities
+        .iter()
+        .filter_map(|e| match work.sketch.entities.get(*e).map(|e| &e.kind) {
+            Some(EntityKind::Circle { centre, .. }) => Some(*centre),
+            Some(_) | None => None,
+        })
+        .collect()
+}
+
+/// Each image held to its source by the mirror's tie; the ties that name no copy (a point the mirror leaves on its
+/// line), which the record takes away itself.
+fn tie_to_sources(
+    work: &mut Work<'_, '_>,
+    about: MirrorAbout,
+    pairs: &[Pair],
+) -> Result<Vec<Id<ConstraintRec>>, Refusal> {
+    let mut own = Vec::new();
+    for pair in pairs {
+        if let Some(kind) = held_by_the_mirror(work, about, *pair) {
+            let names_no_copy = pair.source == pair.image;
             let tie = work.constraint(kind)?;
             if names_no_copy {
-                record.ties.push(tie);
+                own.push(tie);
             }
         }
     }
+    Ok(own)
+}
+
+/// The mirror's record written over its old one, or added and named made.
+fn keep_record(work: &mut Work<'_, '_>, record: PatternRec) -> Result<(), Refusal> {
     let mut patterns = StoreEdit::over(&mut work.sketch.patterns);
     if let Some(kept) = patterns.get_mut(record.id) {
         *kept = record;
@@ -564,14 +616,18 @@ pub(super) fn mirror(edit: &mut Edit<'_>, op: &MirrorItems) -> Result<Applied, R
         patterns.insert(record)?;
         work.made(AnyId::Pattern(id));
     }
-    let applied = work.close()?;
-    Ok(match dropped {
+    Ok(())
+}
+
+/// What the drop of the old copies applied, joined with what the mirror applied.
+fn joined(dropped: Option<Applied>, applied: Applied) -> Applied {
+    match dropped {
         Some(mut dropped) => {
             dropped.absorb(applied);
             dropped
         }
         None => applied,
-    })
+    }
 }
 
 /// A point of the source and its image through a mirror.

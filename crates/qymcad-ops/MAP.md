@@ -58,6 +58,10 @@ Joints and the connectors they stand on: a joint added (on connectors that exist
 - `fn reowned(view: DocView<'_>, record: &JointRec, end: JointEnd, on: &ConnectorAnchor) -> Result<Id<ComponentRec>, Refusal>` - THE OWNER AN END OF A JOINT STANDS ON once it takes the anchor `on`: the owner it has, when `on` lies on it or is its origin or base plane; else the component holding `on` at the level of that owner (a part beside it in the same assembly), so a joint whose anchor's body is gone is mended by pointing at live geometry of another part, as the released program mended it.
 - `enum Arrangement` - Whether deciding again takes a joint's arrangement held as built from where the bodies stand now.
 - `pub(super) fn change(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, change: &ChangeJoint) -> Result<Applied, Refusal>` - Changes a joint.
+- `fn rekind(j: &mut JointRec, kind: qymcad_doc::JointKind)` - A joint of another kind: the drive and limits of a slot the new kind holds no value in, and the limits of a slot that is no freedom of it, go with the change, in its step - the bar of the joint shows no field for them, so nothing else could clear them.
+- `fn swap_roles(j: &mut JointRec)` - A joint with its roles swapped: its ends trade places, and an arrangement held as built is inverted.
+- `struct MovedEnd` - An end of a joint given a new anchor.
+- `fn move_anchor(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, moved: MovedEnd<'_>) -> Result<Applied, Refusal>` - The connector at an end of a joint stood on its new anchor, owned by the part that holds it; a secondary axis on the part the end leaves is that part's geometry, so the new part derives its own.
 - `fn write(edit: &mut Edit<'_>, id: Id<JointRec>, f: impl FnOnce(&mut JointRec)) -> Result<(), Refusal>` - Writes a joint through `f`.
 - `fn decide_again(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, ids: &[Id<JointRec>], arrangement: Arrangement) -> Result<(), Refusal>` - Decides the side of every joint of `ids` again from where the bodies are seen now, after taking the arrangement of the ones held as built again when `arrangement` says so.
 - `fn reshape(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, id: Id<ConnectorRec>, f: impl FnOnce(&mut ConnectorRec)) -> Result<Applied, Refusal>` - Changes what a connector stands on through `f`, and takes again the arrangement and the side of every joint standing on it.
@@ -1214,6 +1218,10 @@ The one delete policy of every record, and the removal of a set of records from 
 - `pub(crate) fn deletion(view: DocView<'_>, roots: &[AnyId], cascade: Cascade) -> BTreeSet<AnyId>` - Every record a delete of `roots` takes, by the one policy (see the module documentation).
 - `fn waits(view: DocView<'_>, user: AnyId, doomed: &BTreeSet<AnyId>) -> bool` - WHETHER `user`, REACHED THROUGH THE CURVES IT IS CUT FROM, IS A CONTOUR LEFT TO THE PASS OF ITS SKETCH: while the sketch stays, the pass of the contours that follows every change of its curves decides it - emptied to wait for its region or chain where a node still reads it, so the one drawn again in its place takes its id, else removed.
 - `pub(crate) fn remove_all(edit: &mut Edit<'_>, doomed: &BTreeSet<AnyId>) -> Result<(), Refusal>` - Removes every record of `doomed` from the draft, and takes the names of their values off.
+- `fn remove_records(edit: &mut Edit<'_>, doomed: &BTreeSet<AnyId>) -> Vec<Id<ComponentRec>>` - Every record of `doomed` but the components removed; the components, for the tree to let out.
+- `fn remove_components(edit: &mut Edit<'_>, components: &mut [Id<ComponentRec>]) -> Result<(), Refusal>` - The components let out of the tree, children before their parents.
+- `fn forget_colours(edit: &mut Edit<'_>, components: &[Id<ComponentRec>])` - The colours of the components removed taken off.
+- `fn forget_body_marks(edit: &mut Edit<'_>, doomed: &BTreeSet<AnyId>)` - The marks of the bodies of the nodes removed taken off.
 - `fn remove_item(edit: &mut Edit<'_>, id: AnyId)` - Removes one item from the sketch that holds it.
 - `fn structure_in(refs: &RefSet, doomed: &BTreeSet<AnyId>) -> bool` - Whether `refs` holds a structural reference to a record of `doomed`.
 - `struct Gathered` - What the delete policy reads of a document, gathered once per delete.
@@ -1636,6 +1644,14 @@ The checks of the requests on a sketch that are more than a call, one function a
 The check of a drawing ([`crate::SketchOp::Draw`]): the points it stands on are there, its typed values are in
 
 - `pub(in crate::sketch) fn drawing(view: Checked<'_>, draw: &DrawShape) -> Result<(), Refusal>` - The check of a drawing: the points it stands on are there, its typed values are in range, it has a size.
+- `fn point_check(s: &SketchRec, at: Spot) -> Result<(), Refusal>` - The check of a point: it stands on a point of the sketch or at a place.
+- `fn line_check(s: &SketchRec, line: &LineBy) -> Result<(), Refusal>` - The check of a line: its ends are there and apart.
+- `fn chain_check(s: &SketchRec, spots: &[Spot]) -> Result<(), Refusal>` - The check of a chain of spots (a polyline, a spline): each is there, and there are two at least.
+- `fn rect_check(s: &SketchRec, by: RectBy) -> Result<(), Refusal>` - The check of a rectangle: its first spot is there and it has a size.
+- `fn polygon_check(view: Checked<'_>, s: &SketchRec, by: &PolygonBy) -> Result<(), Refusal>` - The check of a polygon: its first spot is there, its count of sides in range, its size not nil.
+- `fn slot_check(view: Checked<'_>, s: &SketchRec, by: &SlotBy) -> Result<(), Refusal>` - The check of a slot: its first spot is there, its width in range, its size not nil.
+- `fn ellipse_arc_check(s: &SketchRec, by: &EllipseArcBy) -> Result<(), Refusal>` - The check of an arc of an ellipse: its centre is there, the ellipse has a size and the arc a length.
+- `fn written(content: &str, empty: fn() -> Refusal) -> Result<(), Refusal>` - `Ok` for a content with more than spaces in it, else the refusal `empty` gives.
 - `fn sized<T>(found: Option<T>) -> Result<(), Refusal>` - `Ok` when a shape has a size (the shape worked out is there), else the refusal that it has none.
 - `fn spot_there(s: &SketchRec, spot: Spot) -> Result<(), Refusal>` - A spot of a drawing is a point of the sketch, or a place given in numbers.
 - `fn circle_check(view: Checked<'_>, s: &SketchRec, by: &CircleBy) -> Result<(), Refusal>` - The check of a circle: its centre is there, a circle touching curves touches two of the sketch at a radius in range, and it has a size.
@@ -1828,12 +1844,20 @@ Curves copied, moved, turned, scaled and mirrored, and the patterns of curves. A
 - `pub(super) struct Copied` - What a copy through a map made: the curves, and the image of every point of the source (a point the map leaves in place is its own image).
 - `pub(super) struct Copying` - A copy through a map: the map, and what it carries of the constraints.
 - `struct Placed` - A constraint as a copy holds it before its points are taken to the copy's: its kind and its dimension.
+- `struct AxisDistance` - A level or upright distance as the map meets it: its points, its axis, and the offset its label stands at.
+- `struct AxisStood` - Where the map takes a level or upright distance: its axis and its label's offset.
+- `fn axis_through(work: &Work<'_, '_>, map: Map2, at: AxisDistance) -> Option<AxisStood>` - A level or upright distance through `map`: kept, swapped where the map swaps the axes, made aligned where it turns them aslant and its points stood level (or upright); `None` where it measured across a slant.
 - `fn placed_through(work: &Work<'_, '_>, source: &ConstraintRec, map: Map2) -> Option<Placed>` - A DIMENSION STANDING WHERE THE MAP TAKES IT: laid outside the source, it stands outside the copy.
 - `const AXIS_KEPT: f64` - How near zero a component of the map's image of the X axis is for the map to keep the axes (or swap them).
 - `const LONG_ENOUGH: f64` - The shortest run between two points a direction is read off.
 - `fn carried(kind: ConstraintKind, map: Map2) -> Option<ConstraintKind>` - A constraint carried through a map: the held turn of a side turned with the map; a horizontal or vertical tie kept where the map keeps the axes, swapped where it swaps them, and dropped where it turns them aslant; the side of the line a point is measured from turned over by a mirror, which takes the point to the other side of the copied line.
 - `pub(super) fn mirror_map(work: &Work<'_, '_>, about: MirrorAbout) -> Option<Map2>` - The map of a mirror request.
 - `pub(super) fn mirror(edit: &mut Edit<'_>, op: &MirrorItems) -> Result<Applied, Refusal>` - Mirrors curves and points standing alone: copies of them through the mirror, kept with what they reflect and what about in a record of the mirror ([`PatternKind::Mirror`]), so a double click on a copy reopens it.
+- `fn old_copies_dropped(edit: &mut Edit<'_>, op: &MirrorItems) -> Result<Option<Applied>, Refusal>` - The copies a reopened mirror laid, let go first; `None` for a new mirror.
+- `fn circle_centres(work: &Work<'_, '_>, entities: &[Id<EntityRec>]) -> Vec<Id<SketchPointRec>>` - The centres of the whole circles among `entities`.
+- `fn tie_to_sources(work: &mut Work<'_, '_>, about: MirrorAbout, pairs: &[Pair]) -> Result<Vec<Id<ConstraintRec>>, Refusal>` - Each image held to its source by the mirror's tie; the ties that name no copy (a point the mirror leaves on its line), which the record takes away itself.
+- `fn keep_record(work: &mut Work<'_, '_>, record: PatternRec) -> Result<(), Refusal>` - The mirror's record written over its old one, or added and named made.
+- `fn joined(dropped: Option<Applied>, applied: Applied) -> Applied` - What the drop of the old copies applied, joined with what the mirror applied.
 - `struct Pair` - A point of the source and its image through a mirror.
 - `fn held_by_the_mirror(work: &Work<'_, '_>, about: MirrorAbout, pair: Pair) -> Option<ConstraintKind>` - THE TIE THAT HOLDS AN IMAGE OF A MIRROR TO ITS SOURCE, so the copy follows when the source is edited, as pro CAD's mirror lays it: the two points symmetric about the line or the axis, the point the mirror leaves on its line held there, the two points about a point with it at their middle.
 
@@ -2888,6 +2912,10 @@ THE REQUESTS OF A ROW OF THE TREE: the request that renames the record a row sho
 - `pub type ShownName` - How the window names a record it shows: a typed name as typed, a made one in the person's words.
 - `pub fn rename_request(view: DocView<'_>, id: AnyId, name: Name, shown: &ShownName<'_>) -> Option<OpRequest>` - THE REQUEST THAT RENAMES what a row of the tree shows: a component, a sketch, a node of the timeline (a datum among them).
 - `pub fn delete_request(view: DocView<'_>, items: &[ItemRef], dependents: Cascade) -> Option<OpRequest>` - THE REQUEST THAT DELETES the records of the rows picked, each by the delete of its own family, as one step: a component, a sketch (by its node or itself), a node, a joint, a mate, a relation, a connector, a pattern of components, a free contour, a datum plane, axis or point (by the node that holds it); and a piece of a split ([`FeatureOp::DeleteBody`]).
+- `fn add_once(requests: &mut Vec<OpRequest>, request: OpRequest)` - `request` added to `requests` where they do not hold it yet.
+- `fn record_delete(view: DocView<'_>, id: AnyId, dependents: Cascade, requests: &mut Vec<OpRequest>) -> Option<OpRequest>` - The delete of one record by its family; `None` for one the tree does not delete.
+- `fn component_delete(view: DocView<'_>, component: Id<ComponentRec>, dependents: Cascade, requests: &mut Vec<OpRequest>) -> Option<OpRequest>` - The delete of a component: the pattern it is in goes instead (added to `requests`), and the component with it only where it is that pattern's source.
+- `fn node_delete(view: DocView<'_>, node: Id<Node>, dependents: Cascade) -> Option<OpRequest>` - The delete of a node: of its sketch where it is the node of a sketch.
 - `pub fn built_on(view: DocView<'_>, ids: &[AnyId]) -> BTreeSet<AnyId>` - WHAT A DELETE OF `ids` TAKES BEYOND THEM when what is built on them goes too: every record the delete with its dependents takes and the delete alone leaves, by the one delete policy - the list the question before a delete names, so the question names exactly what the tick takes.
 - `pub enum DropZone` - Where on the target row a drop lands.
 - `impl DropZone`

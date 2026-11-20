@@ -438,25 +438,9 @@ enum Arrangement {
 /// arrangement and its side again.
 pub(super) fn change(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, change: &ChangeJoint) -> Result<Applied, Refusal> {
     let id = change.joint;
-    let ends = {
-        let record = joint(edit.view().as_view(), id)?;
-        Ends { first: record.first, second: record.second }
-    };
     let arrangement = match &change.change {
         JointChange::Kind(kind) => {
-            write(edit, id, |j| {
-                j.kind = *kind;
-                // the drive and limits of a slot the new kind holds no value in, and the limits of a slot that is no
-                // freedom of it, go with the change, in its step: the bar of the joint shows no field for them, so
-                // nothing else could clear them
-                for slot in JointSlot::ALL {
-                    if !slot_takes(*kind, slot, SlotRole::Drive) {
-                        *j.slots.get_mut(slot) = SlotRec::free();
-                    } else if !slot_takes(*kind, slot, SlotRole::LimitMin) {
-                        j.slots.get_mut(slot).limits = SlotRec::free().limits;
-                    }
-                }
-            })?;
+            write(edit, id, |j| rekind(j, *kind))?;
             Arrangement::Retaken
         }
         JointChange::Side(side) => {
@@ -464,12 +448,7 @@ pub(super) fn change(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, change: &ChangeJoi
             return Ok(Applied::in_place());
         }
         JointChange::SwapRoles => {
-            write(edit, id, |j| {
-                core::mem::swap(&mut j.first, &mut j.second);
-                if let JointHold::AsBuilt { relative } = j.hold {
-                    j.hold = JointHold::AsBuilt { relative: relative.inverse() };
-                }
-            })?;
+            write(edit, id, swap_roles)?;
             Arrangement::Kept
         }
         JointChange::Hold(hold) => {
@@ -486,33 +465,62 @@ pub(super) fn change(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, change: &ChangeJoi
             Arrangement::Kept
         }
         JointChange::Anchor { end, anchor: on } => {
-            let connector = match end {
-                JointEnd::First => ends.first,
-                JointEnd::Second => ends.second,
-            };
-            let owner = {
-                let view = edit.view().as_view();
-                reowned(view, joint(view, id)?, *end, on)?
-            };
-            return reshape(edit, ctx, connector, |c| {
-                // a secondary axis on the part the end leaves is that part's geometry: the new part derives its own
-                if c.owner != owner {
-                    c.secondary = SecondaryAxis::Derived;
-                }
-                c.anchor = on.clone();
-                c.owner = owner;
-            });
+            return move_anchor(edit, ctx, MovedEnd { joint: id, end: *end, on });
         }
         JointChange::Axis { end, secondary: along } => {
-            let connector = match end {
-                JointEnd::First => ends.first,
-                JointEnd::Second => ends.second,
-            };
+            let connector = end_of(joint(edit.view().as_view(), id)?, *end);
             return reshape(edit, ctx, connector, |c| c.secondary = along.clone());
         }
     };
     decide_again(edit, ctx, &[id], arrangement)?;
     Ok(Applied::in_place())
+}
+
+/// A joint of another kind: the drive and limits of a slot the new kind holds no value in, and the limits of a slot
+/// that is no freedom of it, go with the change, in its step - the bar of the joint shows no field for them, so
+/// nothing else could clear them.
+fn rekind(j: &mut JointRec, kind: qymcad_doc::JointKind) {
+    j.kind = kind;
+    for slot in JointSlot::ALL {
+        if !slot_takes(kind, slot, SlotRole::Drive) {
+            *j.slots.get_mut(slot) = SlotRec::free();
+        } else if !slot_takes(kind, slot, SlotRole::LimitMin) {
+            j.slots.get_mut(slot).limits = SlotRec::free().limits;
+        }
+    }
+}
+
+/// A joint with its roles swapped: its ends trade places, and an arrangement held as built is inverted.
+fn swap_roles(j: &mut JointRec) {
+    core::mem::swap(&mut j.first, &mut j.second);
+    if let JointHold::AsBuilt { relative } = j.hold {
+        j.hold = JointHold::AsBuilt { relative: relative.inverse() };
+    }
+}
+
+/// An end of a joint given a new anchor.
+#[derive(Clone, Copy)]
+struct MovedEnd<'a> {
+    joint: Id<JointRec>,
+    end: JointEnd,
+    on: &'a ConnectorAnchor,
+}
+
+/// The connector at an end of a joint stood on its new anchor, owned by the part that holds it; a secondary axis on
+/// the part the end leaves is that part's geometry, so the new part derives its own.
+fn move_anchor(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, moved: MovedEnd<'_>) -> Result<Applied, Refusal> {
+    let MovedEnd { joint: id, end, on } = moved;
+    let view = edit.view().as_view();
+    let record = joint(view, id)?;
+    let connector = end_of(record, end);
+    let owner = reowned(view, record, end, on)?;
+    reshape(edit, ctx, connector, |c| {
+        if c.owner != owner {
+            c.secondary = SecondaryAxis::Derived;
+        }
+        c.anchor = on.clone();
+        c.owner = owner;
+    })
 }
 
 /// Writes a joint through `f`.

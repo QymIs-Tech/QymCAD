@@ -14,8 +14,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::{
-    AnyId, ConnectorLife, DependencyIndex, DocView, Edit, Id, NameLinks, RefRole, RefSet, Refusal, SketchItem,
-    SketchRec, StoreEdit, ValueKey, held_by,
+    AnyId, ComponentRec, ConnectorLife, DependencyIndex, DocView, Edit, Id, NameLinks, RefRole, RefSet, Refusal,
+    SketchItem, SketchRec, StoreEdit, ValueKey, held_by,
 };
 
 use crate::Cascade;
@@ -79,6 +79,19 @@ pub(crate) fn remove_all(edit: &mut Edit<'_>, doomed: &BTreeSet<AnyId>) -> Resul
         .filter(|named| holders(named.key).iter().any(|h| doomed.contains(h)))
         .map(|named| named.name.clone())
         .collect();
+    let mut components = remove_records(edit, doomed);
+    remove_components(edit, &mut components)?;
+    forget_colours(edit, &components);
+    forget_body_marks(edit, doomed);
+    let held = edit.names();
+    for name in &names {
+        held.take(name);
+    }
+    Ok(())
+}
+
+/// Every record of `doomed` but the components removed; the components, for the tree to let out.
+fn remove_records(edit: &mut Edit<'_>, doomed: &BTreeSet<AnyId>) -> Vec<Id<ComponentRec>> {
     let mut components = Vec::new();
     for id in doomed {
         match *id {
@@ -109,11 +122,21 @@ pub(crate) fn remove_all(edit: &mut Edit<'_>, doomed: &BTreeSet<AnyId>) -> Resul
             | AnyId::Contour(_) => remove_item(edit, *id),
         }
     }
+    components
+}
+
+/// The components let out of the tree, children before their parents.
+fn remove_components(edit: &mut Edit<'_>, components: &mut [Id<ComponentRec>]) -> Result<(), Refusal> {
     // Children before their parents: the tree lets a component out only when nothing stands in it.
     components.sort_by_key(|c| core::cmp::Reverse(edit.view().components().depth(*c)));
-    for component in &components {
+    for component in components.iter() {
         edit.components().remove(*component)?;
     }
+    Ok(())
+}
+
+/// The colours of the components removed taken off.
+fn forget_colours(edit: &mut Edit<'_>, components: &[Id<ComponentRec>]) {
     let coloured = {
         let view = edit.view();
         let colours = view.colours();
@@ -123,12 +146,16 @@ pub(crate) fn remove_all(edit: &mut Edit<'_>, doomed: &BTreeSet<AnyId>) -> Resul
     };
     if coloured {
         let colours = edit.colours();
-        for component in &components {
+        for component in components {
             colours.parts.remove(component);
             colours.faces.remove(component);
             colours.triangles.remove(component);
         }
     }
+}
+
+/// The marks of the bodies of the nodes removed taken off.
+fn forget_body_marks(edit: &mut Edit<'_>, doomed: &BTreeSet<AnyId>) {
     let named_bodies = {
         let view = edit.view();
         let kept = view.body_marks();
@@ -142,11 +169,6 @@ pub(crate) fn remove_all(edit: &mut Edit<'_>, doomed: &BTreeSet<AnyId>) -> Resul
             }
         }
     }
-    let held = edit.names();
-    for name in &names {
-        held.take(name);
-    }
-    Ok(())
 }
 
 /// Removes one item from the sketch that holds it. An item of a sketch that is removed itself is gone with it.
