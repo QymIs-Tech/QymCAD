@@ -290,18 +290,24 @@ pub(crate) fn rows(view: &BenchView<'_>, names: &PanelRows, at: Id<ComponentRec>
     rows
 }
 
+/// The records that stand lit as picked: those selected and those the tool in hand holds in its slots - the row of a
+/// joint in the list and its glyph in the view read it alike, as the released row and glyph of a joint picked, held or
+/// taken by the relation stood lit.
+pub(crate) fn picked_or_held(view: &BenchView<'_>) -> Vec<AnyId> {
+    view.selection
+        .items()
+        .iter()
+        .filter_map(|picked| if let ItemRef::Record(id) = picked.item { Some(id) } else { None })
+        .chain(view.held.iter().copied())
+        .collect()
+}
+
 /// THE ROWS OF THE RULES of the list: each its name, its kind and parts weak after it (a relation its ratio too); a
 /// joint lit while it is picked or held by the tool in hand, as the released row of a joint picked, held or taken by
 /// the relation stood lit (a mate or a relation stands plain, as released).
 fn rule_items(view: &BenchView<'_>, all: &[AssemblyRule]) -> Vec<ListItem> {
     let doc = view.doc;
-    let picked_rules: Vec<AnyId> = view
-        .selection
-        .items()
-        .iter()
-        .filter_map(|picked| if let ItemRef::Record(id) = picked.item { Some(id) } else { None })
-        .chain(view.held.iter().copied())
-        .collect();
+    let picked_rules = picked_or_held(view);
     all.iter()
         .enumerate()
         .filter_map(|(place, rule)| {

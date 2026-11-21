@@ -853,7 +853,7 @@ The glyphs of the joints in the 3D view: a badge with the mark of the joint's ki
 - `fn shown(view: &BenchView<'_>) -> bool` - Whether the settings show the glyphs of the joints.
 - `pub(crate) fn switched_on(view: &BenchView<'_>, name: &str) -> bool` - Whether the switch `name` of the Assembly's settings stands on; on while the settings do not hold it.
 - `fn camera_point(camera: &Camera, point: Point3) -> ScreenPoint` - The point of the screen a point of the model stands at.
-- `fn lit_of(view: &BenchView<'_>, over: &ViewOver<'_>, joint: &JointRec) -> Shine` - How the glyph of `joint` is lit: selected, else under the pointer, else at rest.
+- `fn lit_of(picked: &[AnyId], over: &ViewOver<'_>, joint: &JointRec) -> Shine` - How the glyph of `joint` is lit: among `picked` - selected or held by the tool in hand, as its row in the list ([`crate::panel::picked_or_held`]) - else under the pointer, else at rest.
 - `impl HitLayout for JointGlyphs`
   - `fn id(&self) -> LayoutId`
   - `fn elements(&self) -> &[LayoutElement]`
@@ -929,6 +929,7 @@ The panel of joints of the Assembly, as data: the start of a joint, the groundin
   - `fn word(self) -> Key` - The words of its button.
 - `fn stop_menu(place: usize, joint: &JointRec) -> Option<ItemButton>` - THE BUTTON OF THE STOPS of a joint with a limit set, on its row, as the released row offered them: one menu, an entry per stop a freedom has ("to the lower stop", "to the upper stop"), each with the freedom it is of where the joint has stops on more than one; `None` for a joint with no limit.
 - `pub(crate) fn rows(view: &BenchView<'_>, names: &PanelRows, at: Id<ComponentRec>, new_connector: UiRow) -> Vec<UiRow>` - The rows of the panel below the start of a joint, for the assembly `at`.
+- `pub(crate) fn picked_or_held(view: &BenchView<'_>) -> Vec<AnyId>` - The records that stand lit as picked: those selected and those the tool in hand holds in its slots - the row of a joint in the list and its glyph in the view read it alike, as the released row and glyph of a joint picked, held or taken by the relation stood lit.
 - `fn rule_items(view: &BenchView<'_>, all: &[AssemblyRule]) -> Vec<ListItem>` - THE ROWS OF THE RULES of the list: each its name, its kind and parts weak after it (a relation its ratio too); a joint lit while it is picked or held by the tool in hand, as the released row of a joint picked, held or taken by the relation stood lit (a mate or a relation stands plain, as released).
 - `fn joined(names: impl Iterator<Item = Arg>) -> Arg` - Names joined by "<->", as the released row of a rule joined the parts it ties: the first two, then each next after them.
 - `struct Ratio` - The number of a relation and what it means.

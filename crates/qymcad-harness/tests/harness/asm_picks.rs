@@ -10,6 +10,8 @@ use qymcad_tool::{Aim, Code, SlotKey, code};
 use crate::assembly::SECOND_TOP;
 use crate::start;
 
+mod glyphs;
+
 /// The top of the first block of the fixture, and of the second, 60 along X.
 const TOP: Point3 = Point3 { x: 20.0, y: 15.0, z: 10.0 };
 

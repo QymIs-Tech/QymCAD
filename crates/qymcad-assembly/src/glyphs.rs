@@ -3,11 +3,10 @@
 //! (`draw_joints`, `joint_glyphs`). The one job owned here: lay them once as a value the painters draw and the picker
 //! hits, so a click on a badge selects its joint and a double click reopens it.
 
-use qymcad_doc::{AnyId, ComponentRec, Id, ItemRef, JointKind, JointRec, joint_acts_in};
+use qymcad_doc::{AnyId, ComponentRec, Id, JointKind, JointRec, joint_acts_in};
 use qymcad_math::Point3;
 use qymcad_pick::{ElementId, ElementRole, Hit, HitLayout, HitShape, LayoutElement, LayoutId, Reach, Showing};
 use qymcad_raster::{Anchor, DrawLayout, GlyphPiece, GlyphShape, Overlay, OverlayRole, Stroke};
-use qymcad_select::Picked;
 use qymcad_settings::Switched;
 use qymcad_tool::{BenchView, Code, SettingRef, ViewOver};
 use qymcad_view::{Camera, ScreenPoint, ScreenVec};
@@ -106,6 +105,7 @@ impl JointGlyphs {
         let screen = |point: Point3| camera_point(camera, point);
         let mut laid = Vec::new();
         let mut elements = Vec::new();
+        let picked = crate::panel::picked_or_held(view);
         for joint in view.doc.joints().iter().filter(|joint| joint_acts_in(view.doc, joint, at)) {
             let Some(first) = view.facts.connector_frame(joint.first) else { continue };
             let Some(second) = view.facts.connector_frame(joint.second) else { continue };
@@ -117,7 +117,7 @@ impl JointGlyphs {
                 shown: Showing::Shown,
                 role: ElementRole::Glyph(AnyId::Joint(joint.id)),
             });
-            laid.push(Laid { ends, kind: joint.kind, lit: lit_of(view, over, joint) });
+            laid.push(Laid { ends, kind: joint.kind, lit: lit_of(&picked, over, joint) });
         }
         // the parts grounded in the assembly marked at their origin, as the released view anchored them
         let grounded = view
@@ -149,10 +149,12 @@ fn camera_point(camera: &Camera, point: Point3) -> ScreenPoint {
     camera.project(point).screen
 }
 
-/// How the glyph of `joint` is lit: selected, else under the pointer, else at rest.
-fn lit_of(view: &BenchView<'_>, over: &ViewOver<'_>, joint: &JointRec) -> Shine {
+/// How the glyph of `joint` is lit: among `picked` - selected or held by the tool in hand, as its row in the list
+/// ([`crate::panel::picked_or_held`]) - else under the pointer, else at rest. Reported behaviour: a joint the relation
+/// took by its row stood lit in the list and plain in the view.
+fn lit_of(picked: &[AnyId], over: &ViewOver<'_>, joint: &JointRec) -> Shine {
     let record = AnyId::Joint(joint.id);
-    let picked = view.selection.items().iter().any(|p| *p == Picked::whole(ItemRef::Record(record)));
+    let picked = picked.contains(&record);
     // under the pointer in the view, or its row in the list under the pointer, as the released glyph and row lit each
     // other
     let glyph =
