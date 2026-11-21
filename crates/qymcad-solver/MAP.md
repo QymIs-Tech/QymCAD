@@ -643,6 +643,8 @@ THE ROWS OF THE CONSTRAINTS: the residual of every constraint kind and its exact
 - `const AXIS_AT_ZERO: f64` - An axis distance whose two points stood closer than this along the axis at the start of the run is read signed (`delta - d`), farther as `\|delta\| - d`.
 - `const LEAST_SEMI_AXIS: f64` - The least semi-axis an ellipse row is scaled by.
 - `pub(crate) enum Slope` - How a row changes with one unknown.
+- `impl Slope`
+  - `pub(crate) fn times(self, weight: f64) -> Slope` - The slope of a row weighed by `weight`.
 - `pub(crate) struct Row` - One residual row and its slopes.
 - `impl Row`
   - `fn of(value: f64) -> Row`
@@ -706,6 +708,8 @@ THE SOLVE DOOR: a sketch split into parts, each solved alone in stages, the answ
   - `pub(crate) fn holds_below(self) -> f64` - The residual at or under which a part holds: [`tol::SKETCH_RESIDUAL`], tighter on a small sketch.
 - `enum Job` - What to do with a part.
 - `struct Task`
+- `impl Task<'_>`
+  - `fn stands_free(&self) -> bool` - WHETHER THE PART STANDS AS IT IS, answered without its layout, the threads spread over the parts that solve: a part holding no constraint and no drag, and a part a drag leaves.
 - `pub(crate) struct PartAnswer` - What a part came to: where its points and radii came to, its residual and its outcome.
 - `enum Placed` - Where the points and the radii of a part came to.
 - `pub(crate) struct Taken` - What a solve runs on: the problem, what the accept took of it, its parts, and the keys of the points of each part in the order of the part (what the report of the part names).
@@ -738,8 +742,8 @@ THE SOLVE DOOR: a sketch split into parts, each solved alone in stages, the answ
   - `fn of(self, p: Point2) -> f64`
   - `fn column(self, columns: super::layout::Columns) -> usize`
 - `struct Flip` - One coordinate mirrored about a value.
-- `fn gather(taken: Taken<'_>, tasks: &[Task<'_>], answers: &[Option<Cow<'_, PartAnswer>>], scale: Scale) -> SketchSolution` - The answers of the parts put together into the solution and its verdict.
-- `pub(crate) fn verdict_of(reports: &[PartReport], scale: Scale) -> SolveVerdict`
+- `fn gather(taken: Taken<'_>, tasks: &[Task<'_>], answers: &[Option<Cow<'_, PartAnswer>>]) -> SketchSolution` - The answers of the parts put together into the solution and its verdict.
+- `pub(crate) fn verdict_of(reports: &[PartReport]) -> SolveVerdict`
 
 ## `qymcad_solver::sketch::said`
 
@@ -769,6 +773,9 @@ THE LEAST SQUARES OF ONE RUN over a part: the rows of its constraints, and the s
   - `pub(crate) const SETTLE: Pull` - The first stage: the solution nearest to how the sketch stands.
   - `pub(crate) const RELEASED: Pull` - The first stage again without the holds, where they fought a dimension: a chamfer whose angle went from 30 to 45 deg must lengthen its cut from 5.77 to 7.07, and stopped at a residual of 0.057 with its arms held.
   - `pub(crate) const POLISH: Pull` - The polish of a solved sketch to the last bits: it starts on a solution, so no turn is left to choose, and an arm held 1e-6 off its solved length kept a residual of 1.9e-6.
+- `const PULL_SHARED_PAST: usize` - The unknowns of a part past which its pull towards the start is shared out ([`Pull::over`]).
+- `impl Pull`
+  - `pub(crate) fn over(self, unknowns: usize) -> Pull` - The pull of a run over a part of `unknowns` unknowns: past [`PULL_SHARED_PAST`] its weight falls as the root of their number.
 - `pub(crate) struct DragAt` - A point the pointer leads, and its columns.
 - `pub(crate) struct PartCtx` - What every run of a part shares.
 - `struct Arm` - An arm of an angle dimension held at the length it had at the start.
@@ -776,7 +783,13 @@ THE LEAST SQUARES OF ONE RUN over a part: the rows of its constraints, and the s
 - `impl<'s> System<'s>`
   - `pub(crate) fn new(ctx: &'s PartCtx<'s>, start: &'s [f64], pull: Pull) -> System<'s>`
   - `fn eval<'a>(&'a self, at: &'a [f64]) -> Eval<'a>`
-- `fn arms_of(ctx: &PartCtx<'_>, now: &Now<'_>) -> Vec<Arm>` - The arms of the angle dimensions of a part, but those whose length a distance dimension already holds.
+- `struct AngleArms` - The two arms of an angle dimension: the lines from its vertex to its arms, or its two lines.
+- `fn angle_arms(constraint: &SolverConstraint) -> Option<AngleArms>` - The arms of `constraint` when it is an angle dimension.
+- `fn distance_between(ctx: &PartCtx<'_>, arm: LineKeys) -> Option<DistanceAxis>` - The axis of the distance dimension of the part between the two ends of `arm`, in either order, if there is one.
+- `enum RowWeight` - How a row of a constraint is weighed in a run.
+- `fn angle_weight(ctx: &PartCtx<'_>, constraint: &SolverConstraint, now: &Now<'_>) -> RowWeight` - The weight of the rows of `constraint` in a run without holds: an angle whose arms another constraint holds the length of ([`length_held`]) is weighed by the mean length of its arms where the run starts, never below 1 mm; every other row reads plain.
+- `fn length_held(ctx: &PartCtx<'_>, arm: LineKeys) -> bool` - Whether a constraint of the part holds the length of `arm`: a direct distance dimension between its ends, or one end on a circle about the other whose radius is given.
+- `fn arms_of(ctx: &PartCtx<'_>, now: &Now<'_>) -> Vec<Arm>` - The arms of the angle dimensions of a part, but those a distance dimension stands between the ends of.
 - `fn held_sizes(ctx: &PartCtx<'_>) -> Vec<PointKey>` - The centres whose size is held: every circle but the one the pointer drags, by its centre or by a point on it - a rim dragged must still resize it.
 - `impl Residuals for System<'_>`
   - `fn unknowns(&self) -> usize`
@@ -835,6 +848,8 @@ THE SKETCH SOLVER: points and circle radii placed so that the constraints of a s
 - `pub struct PartId` - A part of a sketch, named by the first of its points in the order of the problem.
 - `pub enum PartFailure` - Why a part has no answer of its own.
 - `pub enum PartOutcome` - What became of one part.
+- `impl PartOutcome`
+  - `pub fn reads_residual(self) -> bool` - Whether a part of this outcome had its residual read: every part but one a drag left untouched.
 - `pub struct PartReport` - The report of one part.
 - `pub enum SolveVerdict` - THE VERDICT OF A SOLVE, compared with what was asked.
 - `pub enum ReadValue` - A measured value of a constraint that carries one: a reference dimension's reading, and the value a driving one actually reached.

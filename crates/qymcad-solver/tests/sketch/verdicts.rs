@@ -127,3 +127,55 @@ fn the_unsolved_parts_are_counted_by_part_and_a_solved_sketch_has_none() {
     let argued = solve(&s.problem, &whole(1));
     assert_eq!(argued.unsolved_parts(), 2, "{:?}", argued.parts());
 }
+
+/// What a solve of the two-part sketch of [`a_drag_is_judged_by_the_part_it_moves_and_a_whole_solve_by_every_part`]
+/// is asked: a whole solve, or a drag of a point of one part.
+#[derive(Clone, Copy, Debug)]
+enum Asked {
+    /// Every part solved.
+    Whole,
+    /// The free end of the line pulled to two lengths at once dragged.
+    DragArgued,
+    /// The free end of the level line dragged.
+    DragLevel,
+}
+
+/// A DRAG IS JUDGED BY THE PART IT MOVES AND A WHOLE SOLVE BY EVERY PART, at every place of [`PLACES`]: a sketch of two
+/// parts no constraint ties together, a line pulled to 10 and 20 mm at once and a level line. Solved whole, or with the
+/// argued line's end dragged, it is not solved; with the level line's end dragged it is solved - the argued part is
+/// left untouched by that drag, and a frame of a drag reads only the part under the pointer.
+#[test]
+fn a_drag_is_judged_by_the_part_it_moves_and_a_whole_solve_by_every_part() {
+    let mut wrong = Vec::new();
+    for place in PLACES {
+        let mut s = Sketch::new(place);
+        let argued = LineKeys { from: s.fixed(Point2 { x: 0.0, y: 0.0 }), to: s.free(Point2 { x: 10.0, y: 0.0 }) };
+        for mm in [10.0, 20.0] {
+            let value = s.length(mm);
+            s.hold(SolverConstraint::Distance { between: argued, along: DistanceAxis::Direct, value });
+        }
+        let level = LineKeys { from: s.fixed(Point2 { x: 100.0, y: 0.0 }), to: s.free(Point2 { x: 110.0, y: 0.0 }) };
+        s.hold(SolverConstraint::Horizontal(level));
+        let step = s.length(1.0).mm;
+        let at = |key: PointKey| s.problem.points.iter().find(|p| p.key == key).map(|p| p.at);
+        for asked in [Asked::Whole, Asked::DragArgued, Asked::DragLevel] {
+            let drag = match asked {
+                Asked::Whole => None,
+                Asked::DragArgued => {
+                    at(argued.to).map(|p| Drag { point: argued.to, to: Point2 { y: p.y + step, ..p } })
+                }
+                Asked::DragLevel => at(level.to).map(|p| Drag { point: level.to, to: Point2 { x: p.x + step, ..p } }),
+            };
+            let solution = solve(&s.problem, &SolveRequest { drag, ..whole(1) });
+            let solved = solution.verdict() == SolveVerdict::Solved;
+            let wanted = match asked {
+                Asked::Whole | Asked::DragArgued => false,
+                Asked::DragLevel => true,
+            };
+            if solved != wanted {
+                wrong.push(format!("{place:?} {asked:?}: {:?}", solution.verdict()));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

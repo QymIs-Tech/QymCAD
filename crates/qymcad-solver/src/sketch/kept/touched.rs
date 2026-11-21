@@ -308,7 +308,7 @@ impl Last {
         }
         geometry.readings = problem.constraints.iter().filter_map(|k| self.readings.get(&k.key)).copied().collect();
         let reports: Vec<PartReport> = self.parts.values().map(|p| p.report.clone()).collect();
-        let verdict = verdict_of(&reports, self.scale);
+        let verdict = verdict_of(&reports);
         self.solution = SketchSolution { geometry, verdict, parts: reports, refusals: Vec::new() };
         self.solution.clone()
     }

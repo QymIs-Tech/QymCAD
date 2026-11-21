@@ -54,6 +54,17 @@ pub(crate) enum Slope {
     Column { column: usize, by: f64 },
 }
 
+impl Slope {
+    /// The slope of a row weighed by `weight`.
+    pub(crate) fn times(self, weight: f64) -> Slope {
+        match self {
+            Slope::Point { key, by } => Slope::Point { key, by: Vec2 { x: by.x * weight, y: by.y * weight } },
+            Slope::Radius { centre, by } => Slope::Radius { centre, by: by * weight },
+            Slope::Column { column, by } => Slope::Column { column, by: by * weight },
+        }
+    }
+}
+
 /// One residual row and its slopes.
 #[derive(Clone, Debug)]
 pub(crate) struct Row {

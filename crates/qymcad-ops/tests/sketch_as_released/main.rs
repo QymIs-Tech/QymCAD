@@ -48,9 +48,9 @@ use qymcad_ops::{SketchReadings, Specs, drag_request, read_sketch_on, repeated_p
 use qymcad_session::{FileOutcome, FileRequest, NoJournal, NoRunsSeen, Session, SessionStart};
 use qymcad_settings::GeneralSettings;
 use qymcad_solver::sketch::{
-    ConstraintKey, DiagnosisMemo, Drag, Fixedness, KeyedConstraint, LineKeys, PartOutcome, PointKey, ReadValue, Role,
-    SketchProblem, SketchRefusal, SketchResult, SketchSolution, SolverConstraint, checks_standing, conflicts_standing,
-    freedom_taken, residuals_standing, solve,
+    ConstraintKey, DiagnosisMemo, Drag, Fixedness, KeyedConstraint, LineKeys, PointKey, ReadValue, Role, SketchProblem,
+    SketchRefusal, SketchResult, SketchSolution, SolverConstraint, checks_standing, conflicts_standing, freedom_taken,
+    residuals_standing, solve,
 };
 use qymcad_threads::{ThreadBudget, ThreadCount, ThreadPool};
 
@@ -360,11 +360,7 @@ fn residual_of(solution: &SketchSolution) -> f64 {
     if solution.refusals().iter().any(|r| matches!(r, SketchRefusal::PointNotFinite { .. })) {
         return f64::INFINITY;
     }
-    let squares = solution
-        .parts()
-        .iter()
-        .filter(|p| p.outcome != PartOutcome::Untouched)
-        .fold(0.0, |sum, p| sum + p.residual * p.residual);
+    let squares = solution.parts().iter().filter_map(|p| p.residual).fold(0.0, |sum, r| sum + r * r);
     squares.sqrt()
 }
 

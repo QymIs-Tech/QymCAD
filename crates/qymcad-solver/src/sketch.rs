@@ -578,6 +578,21 @@ pub enum PartOutcome {
     },
 }
 
+impl PartOutcome {
+    /// Whether a part of this outcome had its residual read: every part but one a drag left untouched.
+    #[must_use]
+    pub fn reads_residual(self) -> bool {
+        match self {
+            PartOutcome::Untouched => false,
+            PartOutcome::Solved
+            | PartOutcome::NotSolved
+            | PartOutcome::Cut
+            | PartOutcome::NotBegun
+            | PartOutcome::Failed { .. } => true,
+        }
+    }
+}
+
 /// The report of one part.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PartReport {
@@ -586,8 +601,9 @@ pub struct PartReport {
     /// Its points, in the order of the part: shared by every report of the part a kept split gives
     /// ([`KeptLayout`]).
     pub points: std::sync::Arc<[PointKey]>,
-    /// The length of the residual vector of its constraints, as returned.
-    pub residual: f64,
+    /// The length of the residual vector of its constraints, as returned; none for a part left untouched
+    /// ([`PartOutcome::Untouched`]): a drag asks its own part alone and leaves the others unread.
+    pub residual: Option<f64>,
     /// What became of it.
     pub outcome: PartOutcome,
 }

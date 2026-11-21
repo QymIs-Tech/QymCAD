@@ -114,6 +114,20 @@ struct Task<'a> {
     job: Job,
 }
 
+impl Task<'_> {
+    /// WHETHER THE PART STANDS AS IT IS, answered without its layout, the threads spread over the parts that solve: a
+    /// part holding no constraint and no drag, and a part a drag leaves. A sketch of 566 curves and 40 constraints is
+    /// some 500 parts of one free line, each of which would be laid out and read for a residual of nothing; a frame of
+    /// a drag among 10 000 lines would lay out and read every one of them.
+    fn stands_free(&self) -> bool {
+        match self.job {
+            Job::Leave => true,
+            Job::Solve { drag: Some(_) } => false,
+            Job::Solve { drag: None } => self.part.constraints.is_empty(),
+        }
+    }
+}
+
 /// What a part came to: where its points and radii came to, its residual and its outcome.
 #[derive(Clone, Debug)]
 pub(crate) struct PartAnswer {
@@ -242,10 +256,7 @@ pub(crate) fn solve_split(taken: Taken<'_>, request: &SolveRequest<'_>, split: S
             Task { part, job }
         })
         .collect();
-    // A PART HOLDING NO CONSTRAINT AND NO DRAG stands as it is: answered here, without its layout, and the threads are
-    // spread over the parts that solve. A sketch of 566 curves and 40 constraints is some 500 parts of one free line,
-    // each laid out and read for a residual of nothing, and enough of them to be spread over two threads.
-    let free = |task: &Task<'_>| task.part.constraints.is_empty() && !matches!(task.job, Job::Solve { drag: Some(_) });
+    let free = |task: &Task<'_>| task.stands_free();
     let asking = |place: usize| {
         tasks.get(place).map(|task| PartAsked { part: task.part, accepted, asked: asked_of(task.job, request, scale) })
     };
@@ -270,7 +281,8 @@ pub(crate) fn solve_split(taken: Taken<'_>, request: &SolveRequest<'_>, split: S
         .collect();
     let solving: Vec<&Task<'_>> =
         tasks.iter().zip(&ways).filter(|(_, way)| matches!(way, Way::Work)).map(|(task, _)| task).collect();
-    qymcad_math::work::did(qymcad_math::work::WorkKind::PointPosed, problem.points.len());
+    let posed: usize = solving.iter().map(|task| task.part.points.len()).sum();
+    qymcad_math::work::did(qymcad_math::work::WorkKind::PointPosed, posed);
     qymcad_math::work::did(qymcad_math::work::WorkKind::PartWorked, solving.len());
     let mut solved = each(&solving, request.threads, |task| answer(accepted, task, request, scale)).into_iter();
     let answers: Vec<Option<Cow<'_, PartAnswer>>> = tasks
@@ -282,7 +294,7 @@ pub(crate) fn solve_split(taken: Taken<'_>, request: &SolveRequest<'_>, split: S
             Way::Work => solved.next().flatten().map(Cow::Owned),
         })
         .collect();
-    let solution = gather(taken, &tasks, &answers, scale);
+    let solution = gather(taken, &tasks, &answers);
     let worked: Vec<Worked> = answers
         .into_iter()
         .zip(&ways)
@@ -420,6 +432,7 @@ struct Stages<'s> {
 
 impl Stages<'_> {
     fn run(&self, from: &[f64], pull: Pull, steps: u32) -> Ran {
+        let pull = pull.over(self.ctx.layout.unknowns());
         let system = System::new(self.ctx, from, pull);
         let pivoted = PivotedSteps {
             start: pull.damping,
@@ -599,12 +612,7 @@ struct Flip {
 }
 
 /// The answers of the parts put together into the solution and its verdict.
-fn gather(
-    taken: Taken<'_>,
-    tasks: &[Task<'_>],
-    answers: &[Option<Cow<'_, PartAnswer>>],
-    scale: Scale,
-) -> SketchSolution {
+fn gather(taken: Taken<'_>, tasks: &[Task<'_>], answers: &[Option<Cow<'_, PartAnswer>>]) -> SketchSolution {
     let Taken { problem, accepted, keys, .. } = taken;
     let mut points: Vec<Point2> = problem.points.iter().map(|p| p.at).collect();
     let mut radii: Vec<Length> = problem.radii.iter().map(|r| r.value).collect();
@@ -635,10 +643,11 @@ fn gather(
         {
             let id = PartId { first };
             let points = Arc::clone(keys);
-            reports.push(PartReport { id, points, residual: answer.residual, outcome: answer.outcome });
+            let residual = answer.outcome.reads_residual().then_some(answer.residual);
+            reports.push(PartReport { id, points, residual, outcome: answer.outcome });
         }
     }
-    let verdict = verdict_of(&reports, scale);
+    let verdict = verdict_of(&reports);
     let moved: Vec<PointVar> = accepted
         .points
         .iter()
@@ -660,7 +669,7 @@ fn gather(
     }
 }
 
-pub(crate) fn verdict_of(reports: &[PartReport], scale: Scale) -> SolveVerdict {
+pub(crate) fn verdict_of(reports: &[PartReport]) -> SolveVerdict {
     let failed = reports.iter().find_map(|r| match r.outcome {
         PartOutcome::Failed { failure } => Some(SolveVerdict::PartFailed { part: r.id, failure }),
         PartOutcome::Solved
@@ -678,11 +687,14 @@ pub(crate) fn verdict_of(reports: &[PartReport], scale: Scale) -> SolveVerdict {
     }
     let unsolved = reports.iter().any(|r| match r.outcome {
         PartOutcome::NotSolved => true,
-        PartOutcome::Untouched => r.residual > scale.holds_below(),
-        PartOutcome::Solved | PartOutcome::Cut | PartOutcome::NotBegun | PartOutcome::Failed { .. } => false,
+        PartOutcome::Solved
+        | PartOutcome::Untouched
+        | PartOutcome::Cut
+        | PartOutcome::NotBegun
+        | PartOutcome::Failed { .. } => false,
     });
     if unsolved {
-        let residual = reports.iter().map(|r| r.residual * r.residual).sum::<f64>().sqrt();
+        let residual = reports.iter().filter_map(|r| r.residual).map(|r| r * r).sum::<f64>().sqrt();
         SolveVerdict::NotSolved { residual }
     } else {
         SolveVerdict::Solved

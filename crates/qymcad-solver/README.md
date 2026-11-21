@@ -32,7 +32,8 @@ Sketch, solving:
 - `sketch::SolveRequest`, `Drag`, `SizeHold`, `Budget` - what a solve is asked: a drag, what a free circle keeps, the
   steps and the clock
 - `sketch::SketchSolution`, `SketchResult`, `SolveVerdict`, `SolvedGeometry`, `Reading`, `ReadValue`, `PartReport`,
-  `PartOutcome`, `PartFailure`, `PartId`, `SketchRefusal` - the answer, reached through its verdict, part by part
+  `PartOutcome`, `PartOutcome::reads_residual`, `PartFailure`, `PartId`, `SketchRefusal` - the answer, reached through its
+  verdict, part by part (a part a drag left untouched has no residual read)
 - `sketch::part_holding`, `sketch::solve_part`, `PartPlaces`, `SketchSize`, `SketchSize::of` - one part of a sketch
   alone, solved as the whole solve would
 

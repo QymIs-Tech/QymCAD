@@ -9,7 +9,7 @@ use qymcad_math::{Point2, Vec2};
 
 use super::layout::{Columns, Layout, Now};
 use super::rows::{Eval, Row, Slope, Want, row_count, rows};
-use super::{PointKey, SizeHold, SolverConstraint};
+use super::{DistanceAxis, LineKeys, PointKey, SizeHold, SolverConstraint};
 
 /// The weight of the pointer. Below the weight of the constraints, not above it: at 5.0 the pointer outranked any
 /// dimension fivefold, and a fully constrained 40 x 25 rectangle stretched some fifty millimetres after the pointer
@@ -69,9 +69,30 @@ impl Pull {
     /// The first stage again without the holds, where they fought a dimension: a chamfer whose angle went from 30 to
     /// 45 deg must lengthen its cut from 5.77 to 7.07, and stopped at a residual of 0.057 with its arms held.
     pub(crate) const RELEASED: Pull = Pull { towards_start: 1e-3, damping: 1e-3, holds: Holds::Released };
-    /// The polish of a solved sketch to the last bits: it starts on a solution, so no turn is left to choose, and an arm
-    /// held 1e-6 off its solved length kept a residual of 1.9e-6.
+    /// The polish of a solved sketch to the last bits: it starts on a solution, so no turn is left to choose, and an
+    /// arm held 1e-6 off its solved length kept a residual of 1.9e-6.
     pub(crate) const POLISH: Pull = Pull { towards_start: 1e-9, damping: 0.0, holds: Holds::Released };
+}
+
+/// The unknowns of a part past which its pull towards the start is shared out ([`Pull::over`]).
+const PULL_SHARED_PAST: usize = 200;
+
+impl Pull {
+    /// The pull of a run over a part of `unknowns` unknowns: past [`PULL_SHARED_PAST`] its weight falls as the root of
+    /// their number. Every link of a chain carries the pull of all that lies past it, so the residual a settle leaves
+    /// grows with the length of the chain: an array of 1 000 rectangles tied by steps of 21 settled at 8.22 (a linear
+    /// model of the chain gives 8.2217; 0.003 for 37 rectangles, 0.036 for 100), above the share of its span below
+    /// which the polish is taken (2.04), so it reads as not solved. The residual goes with the square of the weight, so
+    /// the chain of 8 000 unknowns settles at about 0.2 and is polished; a contradiction keeps its residual whatever
+    /// the pull, and is still told apart in one run.
+    pub(crate) fn over(self, unknowns: usize) -> Pull {
+        if unknowns <= PULL_SHARED_PAST {
+            return self;
+        }
+        let share =
+            (f64::from(qymcad_value::count32(PULL_SHARED_PAST)) / f64::from(qymcad_value::count32(unknowns))).sqrt();
+        Pull { towards_start: self.towards_start * share, ..self }
+    }
 }
 
 /// A point the pointer leads, and its columns.
@@ -104,6 +125,8 @@ pub(crate) struct System<'s> {
     start: &'s [f64],
     arms: Vec<Arm>,
     weights: Vec<f64>,
+    /// The weight of every row of the constraints, in the order they are made ([`angle_weight`]).
+    row_weights: Vec<RowWeight>,
     constraint_rows: usize,
 }
 
@@ -122,8 +145,16 @@ impl<'s> System<'s> {
                 }
             }
         }
-        let constraint_rows = ctx.constraints.iter().map(|c| row_count(c)).sum::<usize>();
-        System { ctx, start, arms, weights, constraint_rows }
+        let mut row_weights = Vec::new();
+        for constraint in &ctx.constraints {
+            let weight = match pull.holds {
+                Holds::Released => angle_weight(ctx, constraint, &now),
+                Holds::Kept => RowWeight::Plain,
+            };
+            row_weights.extend(std::iter::repeat_n(weight, row_count(constraint)));
+        }
+        let constraint_rows = row_weights.len();
+        System { ctx, start, arms, weights, row_weights, constraint_rows }
     }
 
     fn eval<'a>(&'a self, at: &'a [f64]) -> Eval<'a> {
@@ -131,32 +162,97 @@ impl<'s> System<'s> {
     }
 }
 
-/// The arms of the angle dimensions of a part, but those whose length a distance dimension already holds.
-fn arms_of(ctx: &PartCtx<'_>, now: &Now<'_>) -> Vec<Arm> {
-    let dimensioned = |one: PointKey, other: PointKey| {
-        ctx.constraints.iter().any(|c| {
-            if let SolverConstraint::Distance { between, .. } = c {
-                (between.from == one && between.to == other) || (between.from == other && between.to == one)
-            } else {
-                false
-            }
+/// The two arms of an angle dimension: the lines from its vertex to its arms, or its two lines.
+#[derive(Clone, Copy)]
+struct AngleArms {
+    first: LineKeys,
+    second: LineKeys,
+}
+
+/// The arms of `constraint` when it is an angle dimension.
+fn angle_arms(constraint: &SolverConstraint) -> Option<AngleArms> {
+    if let SolverConstraint::Angle { vertex, first_arm, second_arm, .. } = constraint {
+        Some(AngleArms {
+            first: LineKeys { from: *vertex, to: *first_arm },
+            second: LineKeys { from: *vertex, to: *second_arm },
         })
+    } else if let SolverConstraint::AngleLines { first, second, .. } = constraint {
+        Some(AngleArms { first: *first, second: *second })
+    } else {
+        None
+    }
+}
+
+/// The axis of the distance dimension of the part between the two ends of `arm`, in either order, if there is one.
+fn distance_between(ctx: &PartCtx<'_>, arm: LineKeys) -> Option<DistanceAxis> {
+    ctx.constraints.iter().find_map(|c| {
+        let SolverConstraint::Distance { between, along, .. } = c else { return None };
+        let same =
+            (between.from == arm.from && between.to == arm.to) || (between.from == arm.to && between.to == arm.from);
+        same.then_some(*along)
+    })
+}
+
+/// How a row of a constraint is weighed in a run.
+#[derive(Clone, Copy)]
+enum RowWeight {
+    /// As it reads.
+    Plain,
+    /// Times this ([`angle_weight`]).
+    Weighed(f64),
+}
+
+/// The weight of the rows of `constraint` in a run without holds: an angle whose arms another constraint holds the
+/// length of ([`length_held`]) is weighed by the mean length of its arms where the run starts, never below 1 mm; every
+/// other row reads plain. An angle row reads radians, and its slope at the end of an arm of length L is 1 / L: against
+/// the pull towards the start (1e-3 per mm) a run on the radii of an arc of 2168 mm leaves 0.82 of the angle's error,
+/// and each solve again takes off a fifth more, a second solve of an answer moving a point 338 mm. Weighed by the arms
+/// it has at the start, the row reads millimetres along them for the whole run. Only where the arms keep their length:
+/// two free lines at 45 deg made parallel, the row weighed by its 20 mm arms draws the second line to a point, where
+/// neither row reads anything, and the contradiction reads as solved. Not in the settle: there the arms are held at 0.1
+/// per mm, and a row heavier by its arms tips the balance towards shortening them.
+fn angle_weight(ctx: &PartCtx<'_>, constraint: &SolverConstraint, now: &Now<'_>) -> RowWeight {
+    let length = |arm: LineKeys| match (now.point(arm.from), now.point(arm.to)) {
+        (Some(a), Some(b)) => a.plain_distance(b),
+        (None, _) | (_, None) => 0.0,
     };
-    let arm = |from: PointKey, to: PointKey| -> Option<Arm> {
-        if dimensioned(from, to) {
+    match angle_arms(constraint) {
+        Some(arms) if length_held(ctx, arms.first) && length_held(ctx, arms.second) => {
+            RowWeight::Weighed((length(arms.first) * length(arms.second)).sqrt().max(1.0))
+        }
+        Some(_) | None => RowWeight::Plain,
+    }
+}
+
+/// Whether a constraint of the part holds the length of `arm`: a direct distance dimension between its ends, or one end
+/// on a circle about the other whose radius is given.
+fn length_held(ctx: &PartCtx<'_>, arm: LineKeys) -> bool {
+    let sized = |centre: PointKey| {
+        ctx.constraints.iter().any(|c| matches!(c, SolverConstraint::Radius { centre: o, .. } if *o == centre))
+    };
+    let on_circle = |point: PointKey, centre: PointKey| {
+        sized(centre)
+            && ctx.constraints.iter().any(
+                |c| matches!(c, SolverConstraint::PointOnCircle { point: p, centre: o } if *p == point && *o == centre),
+            )
+    };
+    distance_between(ctx, arm) == Some(DistanceAxis::Direct)
+        || on_circle(arm.to, arm.from)
+        || on_circle(arm.from, arm.to)
+}
+
+/// The arms of the angle dimensions of a part, but those a distance dimension stands between the ends of.
+fn arms_of(ctx: &PartCtx<'_>, now: &Now<'_>) -> Vec<Arm> {
+    let arm = |line: LineKeys| -> Option<Arm> {
+        if distance_between(ctx, line).is_some() {
             return None;
         }
-        Some(Arm { from, to, length: now.point(from)?.plain_distance(now.point(to)?) })
+        Some(Arm { from: line.from, to: line.to, length: now.point(line.from)?.plain_distance(now.point(line.to)?) })
     };
     let mut out = Vec::new();
-    for constraint in &ctx.constraints {
-        if let SolverConstraint::Angle { vertex, first_arm, second_arm, .. } = constraint {
-            out.extend(arm(*vertex, *first_arm));
-            out.extend(arm(*vertex, *second_arm));
-        } else if let SolverConstraint::AngleLines { first, second, .. } = constraint {
-            out.extend(arm(first.from, first.to));
-            out.extend(arm(second.from, second.to));
-        }
+    for arms in ctx.constraints.iter().filter_map(|c| angle_arms(c)) {
+        out.extend(arm(arms.first));
+        out.extend(arm(arms.second));
     }
     out
 }
@@ -199,7 +295,14 @@ impl Residuals for System<'_> {
         for constraint in &self.ctx.constraints {
             rows(constraint, &eval, Want::Values, &mut made);
         }
-        let mut values: Vec<f64> = made.iter().map(|r| r.value).collect();
+        let mut values: Vec<f64> = made
+            .iter()
+            .zip(&self.row_weights)
+            .map(|(r, w)| match w {
+                RowWeight::Plain => r.value,
+                RowWeight::Weighed(weight) => weight * r.value,
+            })
+            .collect();
         for (k, weight) in self.weights.iter().enumerate() {
             let (now, then) = (at.get(k).copied().unwrap_or(0.0), self.start.get(k).copied().unwrap_or(0.0));
             values.push(weight * (now - then));
@@ -228,8 +331,14 @@ impl Residuals for System<'_> {
         for constraint in &self.ctx.constraints {
             rows(constraint, &eval, Want::Slopes, &mut made);
         }
-        for (row, made_row) in made.iter().enumerate() {
-            place(row, &made_row.slopes, self.ctx.layout, out);
+        for (row, (made_row, weight)) in made.iter().zip(&self.row_weights).enumerate() {
+            match weight {
+                RowWeight::Plain => place(row, &made_row.slopes, self.ctx.layout, out),
+                RowWeight::Weighed(weight) => {
+                    let slopes: Vec<Slope> = made_row.slopes.iter().map(|slope| slope.times(*weight)).collect();
+                    place(row, &slopes, self.ctx.layout, out);
+                }
+            }
         }
         let mut row = made.len();
         for (column, weight) in self.weights.iter().enumerate() {
