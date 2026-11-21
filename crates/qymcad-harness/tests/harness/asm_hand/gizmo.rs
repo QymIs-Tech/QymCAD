@@ -374,3 +374,58 @@ fn the_box_of_the_gizmo_stands_by_its_arrows() {
     driver.quit();
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+/// How the part is selected before it is deleted.
+#[derive(Clone, Copy, Debug)]
+enum SelectedBy {
+    /// A click on its top in the view.
+    Click,
+    /// A click on its row in the tree.
+    Row,
+}
+
+/// A PART DELETED PUTS ITS GIZMO DOWN AND NO BOX OF IT STAYS: the gizmo stands on the component selected and on nothing
+/// once it is deleted (`gizmo_component`): of two blocks in an assembly, the second block's part
+/// selected by a click on its top or by its row, Delete, the question answered yes - the part is gone, no tool is in
+/// hand and no field of the gizmo is drawn. Reported behaviour: a part deleted, the box of its gizmo hung in the top
+/// left corner of the window.
+#[test]
+fn a_part_deleted_puts_its_gizmo_down_and_no_box_of_it_stays() {
+    let mut faults = Vec::new();
+    for by in [SelectedBy::Click, SelectedBy::Row] {
+        let mut driver = start("asm-gizmo-of-a-part-deleted");
+        Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks");
+        let doomed = driver
+            .harness()
+            .read(|read| {
+                let doc = read.doc();
+                doc.components().children(doc.root()).map(|c| c.id).last()
+            })
+            .flatten()
+            .expect("a component under the root");
+        match by {
+            SelectedBy::Click => driver.click_aim(&Aim::Face(SECOND_TOP)).expect("the second block clicked"),
+            SelectedBy::Row => driver.select_row(AnyId::Component(doomed)).expect("its row clicked"),
+        }
+        driver.settle().expect("settled");
+        let caption = driver.say(key!("f-move-x"));
+        let drawn = |driver: &Driver| driver.widgets(&caption).iter().any(|node| node.bounds.is_some());
+        let before = driver.tool_in_hand().is_some() && drawn(&driver);
+        driver.key(egui::Key::Delete).expect("Delete");
+        driver.settle().expect("settled");
+        driver.press(key!("confirm-yes")).expect("the question answered yes");
+        driver.settle().expect("settled");
+        driver.calm_frames();
+        let gone = driver.harness().read(|read| !read.doc().holds(AnyId::Component(doomed))).unwrap_or(false);
+        let in_hand = driver.tool_in_hand();
+        let boxed = drawn(&driver);
+        driver.quit();
+        if !before {
+            faults.push(format!("GUARD {by:?}: the gizmo and its box do not stand before the delete"));
+        }
+        if !gone || in_hand.is_some() || boxed {
+            faults.push(format!("{by:?}: deleted {gone}, in hand {in_hand:?}, its box drawn {boxed}"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

@@ -678,7 +678,8 @@ Sketch, solving:
 - `sketch::SolveRequest`, `Drag`, `SizeHold`, `Budget` - what a solve is asked: a drag, what a free circle keeps, the
   steps and the clock
 - `sketch::SketchSolution`, `SketchResult`, `SolveVerdict`, `SolvedGeometry`, `Reading`, `ReadValue`, `PartReport`,
-  `PartOutcome`, `PartFailure`, `PartId`, `SketchRefusal` - the answer, reached through its verdict, part by part
+  `PartOutcome`, `PartOutcome::reads_residual`, `PartFailure`, `PartId`, `SketchRefusal` - the answer, reached through its
+  verdict, part by part (a part a drag left untouched has no residual read)
 - `sketch::part_holding`, `sketch::solve_part`, `PartPlaces`, `SketchSize`, `SketchSize::of` - one part of a sketch
   alone, solved as the whole solve would
 
@@ -759,7 +760,7 @@ Must not:
 | `qymcad_solver::sketch::said` | What the verdicts and refusals of the sketch solver say to the person. |  |  |
 | `qymcad_solver::sketch::system` | THE LEAST SQUARES OF ONE RUN over a part: the rows of its constraints, and the soft rows that choose among the |  |  |
 | `qymcad_solver::sketch::touch` | Where two curves of a sketch touch, and between which two points a least distance is drawn: the places the | `DistanceSide`, `SidesApart` | `distance_ends`, `least_apart`, `touching_places` |
-| `qymcad_solver::sketch` | THE SKETCH SOLVER: points and circle radii placed so that the constraints of a sketch hold. | `ArcKeys`, `Budget`, `ConstraintKey`, `CurveVar`, `DistanceAxis`, `Drag`, `EllipseKeys`, `EllipseSpan`, `Fixedness`, `KeyedConstraint`, `LineKeys`, `PartFailure`, `PartId`, `PartOutcome`, `PartReport`, `PointKey`, `PointVar`, `RadiusVar`, `ReadValue`, `Reading`, `Rim`, `RimSide`, `Role`, `SizeHold`, `SketchProblem`, `SketchRefusal`, `SketchResult`, `SketchSolution`, `SolveRequest`, `SolveVerdict`, `SolvedGeometry`, `SolverConstraint`, `SplineVar`, `Touch`, `TouchPlaces` | `parts`, `refusals`, `result`, `unsolved_parts`, `verdict` |
+| `qymcad_solver::sketch` | THE SKETCH SOLVER: points and circle radii placed so that the constraints of a sketch hold. | `ArcKeys`, `Budget`, `ConstraintKey`, `CurveVar`, `DistanceAxis`, `Drag`, `EllipseKeys`, `EllipseSpan`, `Fixedness`, `KeyedConstraint`, `LineKeys`, `PartFailure`, `PartId`, `PartOutcome`, `PartReport`, `PointKey`, `PointVar`, `RadiusVar`, `ReadValue`, `Reading`, `Rim`, `RimSide`, `Role`, `SizeHold`, `SketchProblem`, `SketchRefusal`, `SketchResult`, `SketchSolution`, `SolveRequest`, `SolveVerdict`, `SolvedGeometry`, `SolverConstraint`, `SplineVar`, `Touch`, `TouchPlaces` | `parts`, `reads_residual`, `refusals`, `result`, `unsolved_parts`, `verdict` |
 
 ## qymcad-doc
 
@@ -1780,7 +1781,7 @@ Doors:
 - `farther_end`, `LineFrom` - the end of a line a distance from a straight is measured at
 - `tangency`, `TouchPair`, `Tangency` - the constraints that make two curves of a sketch touch
 - `corner_pairs`, `CornerPairs`, `CornerPairs::passed_over`, `CornerPair` - the corners a set of picked curves makes, paired in pick order
-- `curves_ending_at`, `ends_of`, `EndIds` - the sides of a corner at a point: the curves of the sketch ending there, a construction line left out; the ends of a curve in the order it runs
+- `curves_ending_at`, `ends_of`, `EndIds`, `EndIds::has` - the sides of a corner at a point: the curves of the sketch ending there, a construction line left out; the ends of a curve in the order it runs, and whether a point is one of them
 - `corner_limit`, `CornerLimit` - the largest size a set of corners takes
 - `reference_point` - the point a reference place of a sketch holds already
 - `stitched_points` - how many points a stitch within a distance would make one, the ends of curves by the origin made one with it, counted with the numbers and the solver given as the stitch takes its pairs: only those after which a sketch that solved still solves
@@ -1893,7 +1894,7 @@ Must not:
 | `qymcad_ops::sketch::edge_dim` | A dimension on a body edge ([`DimensionOnEdge`]): the edge projected into the sketch as construction that follows |  |  |
 | `qymcad_ops::sketch::follow` | The driven copies of a sketch laid where their source puts them: the copies of a held offset at the distance its |  |  |
 | `qymcad_ops::sketch::frames` | THE FRAMES OF A DRAG OF SKETCH POINTS, HELD BY THEIR GESTURE. A drag is one edit: its frames work on what the | `DragHold`, `FrameCtx` | `begin`, `frame` |
-| `qymcad_ops::sketch::geometry` | A sketch read as geometry: where a point stands and the two ends of a curve. The exact curve of a stored curve | `EndIds`, `LineFrom` | `ends_of`, `farther_end` |
+| `qymcad_ops::sketch::geometry` | A sketch read as geometry: where a point stands and the two ends of a curve. The exact curve of a stored curve | `EndIds`, `LineFrom` | `ends_of`, `farther_end`, `has` |
 | `qymcad_ops::sketch::ghost` | Where a shape a drawing tool would lay, the corners a fillet or a chamfer would cut, the copies an offset would make | `MarkKind`, `SheetLine`, `SheetMark` | `break_marks`, `corner_lines`, `extend_lines`, `extend_marks`, `of_curve`, `offset_lines`, `offset_side`, `shape_lines`, `trim_lines` |
 | `qymcad_ops::sketch::glyphs` | The letters of a text as contours of its sketch. A text keeps its outlines for a height of 1 mm in its own frame |  | `text_lines`, `text_place` |
 | `qymcad_ops::sketch::held` | The copies of every held offset ([`OffsetRec`]) laid again from their source at the distance its dimension holds, |  |  |
@@ -1979,6 +1980,8 @@ Doors:
   middle and direction, vertex); the plane of a flat face
 - `Derived::anchor_frame` - the frame in the world an anchor of a connector gives on the bodies as built
 - `Derived::edges_in_sketch` - the edges a projection takes of the bodies, laid into the plane of a sketch
+- `BodyDerived::lighter` - THE mesh a node made of a mesh body reads (a recognition and its count before Enter, a mesh
+  made solid): the body's mesh made lighter within a distance, simplified once per distance and kept beside the body
 - `BodyDerived::placed_by` - the component whose world placement places a body; `Derived::body_owner` - the component a
   body stands for (its part, or the copy a pattern of components laid it for), the part of its node for a body not built
 - `Derived::to_cache`, `Derived::from_cache`, `CacheRefusal`, `CACHE_VERSION` - the derived data as the cache section
@@ -2032,6 +2035,7 @@ Must not:
 | `qymcad_rebuild::ctx` | What a translation reads: the revision, its evaluated values, the bodies of the timeline as the document states |  |  |
 | `qymcad_rebuild::datum` | Where the datums of a part stand: planes, points and axes placed from their definitions at every rebuild, so a |  |  |
 | `qymcad_rebuild::derive` | THE PASS: the derived data of one revision from the revision, the previous derived data and the document's kernel | `EmbeddedFiles`, `RebuildWatch` | `derive` |
+| `qymcad_rebuild::derived::lighter` | The mesh a node made of a mesh body reads: the body's mesh made lighter within the simplification the node asks |  | `lighter` |
 | `qymcad_rebuild::derived::settled` | What a pass knows of a sketch as its constraints place it: not looked at, standing where they place it, or a copy | `SettledCopy`, `SketchSettled` |  |
 | `qymcad_rebuild::derived::solved` | What the assembly solve derived: the placement of every component, what every joint slot reads, the anchors of | `AssemblyDerived`, `AssemblyFault`, `SlotOf`, `SurfacePlace`, `TangentPlaces` |  |
 | `qymcad_rebuild::derived` | What a rebuild derives from one revision of the document: the state of every node, every body with its mesh and | `BodyDerived`, `DatumPlace`, `Derived`, `DerivedRev`, `Found`, `FoundBy`, `Kept`, `KeptNote`, `NodeDerived`, `NodeNote`, `NodeOutcome`, `PieceAt`, `PieceMemo`, `ShapeHeld`, `Sheetness`, `SketchDerived`, `ToLay`, `UnbuiltCause` | `as_opened`, `assembly`, `bodies`, `body`, `body_owner`, `datums`, `empty`, `face_plane`, `for_doc`, `for_key`, `meshed_at`, `names`, `node`, `nodes`, `number`, `part_body`, `placed_by`, `report`, `rev`, `seen_place`, `sketch`, `whole`, `with_report` |
@@ -3284,7 +3288,7 @@ Inventory of every function, with what it takes and gives: [`crates/qymcad-tool/
 
 Doors:
 
-- `ToolHost::new`, `ToolHost::take`, `ToolHost::step`, `ToolHost::put_down`, `ToolHost::replace_tools`, `ToolHost::let_go_gone`, `ToolHost::landed` - the one place a tool is held: take it, feed it one event, put it down, swap the tools of a new registry, put it down when the record it edits went (else let go of its picks with words when one of them went), work it out again when jobs of the session landed; each answers `HostEffect`s
+- `ToolHost::new`, `ToolHost::take`, `ToolHost::step`, `ToolHost::put_down`, `ToolHost::replace_tools`, `ToolHost::let_go_gone`, `ToolHost::landed` - the one place a tool is held: take it, feed it one event, put it down, swap the tools of a new registry, put it down when the record it edits or the pick a click on a body took it on went (else let go of its picks with words when one of them went), work it out again when jobs of the session landed; each answers `HostEffect`s
 - `TakeRequest`, `TakeRequest::fresh`, `TakeAnswer`, `Origin`, `StartKind`, `GrabStart`, `ToolEvent`, `HostEffect`, `PutDownWhy` - what a take asks and answers, the events the frame feeds, the effects it performs
 - `ToolHost::held`, `ToolHost::standing`, `ToolHost::drafted`, `ToolHost::held_tool`, `ToolHost::held_origin`, `ToolHost::holds`, `ToolHost::undo_at_box`, `ToolHost::animates` - the tool in hand as the frame draws it, the view tool left on, the request it would apply, whether a command's tool is in hand, where Undo stands for it, whether it is told every frame
 - `ToolHost::aim`, `ToolHost::wants`, `Aiming` - the slot the next pick fills and the kinds the picker filters by

@@ -40,7 +40,8 @@ impl ToolHost {
 /// is let go at once ([`usual::release_every_pick`]), as the released command cleared its picks, and the tool says
 /// "What was picked is gone from the document - <what to pick now>" (`apply_feature_cmd`: `cmd-picks-gone`) on the
 /// status line. The names are those of the last rebuild landed, as the selection's are: a face merged by a rebuild
-/// still running is found gone only by a later move of the head.
+/// still running is found gone only by a later move of the head. A tool a click on a body took is put down instead: it
+/// stands on what was clicked.
 pub(super) fn picks_gone(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect> {
     let Some(held) = host.held.as_mut() else { return Vec::new() };
     // the tool's own step moved the head: what it goes on with is its own answer, not a pick undo took away
@@ -58,6 +59,13 @@ pub(super) fn picks_gone(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEf
         .any(|picked| picked.fate(&view.doc, names).is_some());
     if !gone {
         return Vec::new();
+    }
+    // A TOOL A CLICK ON A BODY TOOK STANDS ON WHAT WAS CLICKED, as the gizmo stands on the component selected and on
+    // nothing once it is gone (`gizmo_component`): its pick gone, it is put down with its box, not left waiting for a
+    // pick no one asked it for. Reported behaviour: a part selected and deleted, the box of its
+    // gizmo hung in the top left corner of the window.
+    if held.origin == crate::Origin::Grab(crate::GrabBy::Click) {
+        return super::take::put_down(host, super::PutDownWhy::RecordGone);
     }
     let Back::Replace(state) = usual::release_every_pick(held.tool.spec(), &held.state) else { return Vec::new() };
     held.state = *state;

@@ -331,10 +331,10 @@ pub enum HostEffect {
     Select(SelectionChange),
     /// Tell the person, on the board: only for what outlives the tool (it was put down, nothing changed).
     Say(Notice),
-    /// Tell the person what the step the tool applied came to ([`crate::Derived::said_made`] with the name of the record
-    /// made, else [`crate::Derived::said_done`]): the words take the place of the document's own word of the step on
-    /// the status line ("Moved", not "Done: Move"; "Done: Extrusion 3", not "Done: Extrusion"), as the released sketch
-    /// and the released command said them.
+    /// Tell the person what the step the tool applied came to ([`crate::Derived::said_made`] with the name of the
+    /// record made, else [`crate::Derived::said_done`]): the words take the place of the document's own word of the
+    /// step on the status line ("Moved", not "Done: Move"; "Done: Extrusion 3", not "Done: Extrusion"), as the released
+    /// sketch and the released command said them.
     SayStep(Notice),
     /// The tool was put down.
     PutDown(PutDownWhy),
@@ -388,7 +388,8 @@ pub struct ApplyJob {
 pub enum ApplyRequest {
     /// A request of the document.
     Operation(OpRequest),
-    /// A request of an add-on's own section: the frame turns it into the document's request ([`crate::section_request`]).
+    /// A request of an add-on's own section: the frame turns it into the document's request
+    /// ([`crate::section_request`]).
     Section(SectionRequest),
 }
 
@@ -413,7 +414,8 @@ pub enum PutDownWhy {
     PluginFaulted,
     /// The registry no longer holds the tool (its add-on was switched off).
     Withdrawn,
-    /// The record the tool edits went from the document by another door while it was open.
+    /// The record the tool edits, or the pick a click on a body took the tool on, went from the document by another
+    /// door while it was open.
     RecordGone,
 }
 
@@ -491,9 +493,9 @@ fn on_the_line(tone: qymcad_phrase::Tone) -> bool {
     }
 }
 
-/// THE ASK OF A SLOT FOR THIS TAKE: the words the tool gave the slot while it holds nothing ([`crate::usual::slot_asks`]:
-/// "Pick the mirror plane for Part 2"), else the ask of its spec. The one rule the bar, the gate, Enter and a finishing
-/// pick say what a slot waits for by.
+/// THE ASK OF A SLOT FOR THIS TAKE: the words the tool gave the slot while it holds nothing
+/// ([`crate::usual::slot_asks`]: "Pick the mirror plane for Part 2"), else the ask of its spec. The one rule the bar,
+/// the gate, Enter and a finishing pick say what a slot waits for by.
 pub(crate) fn ask_of(slot: &crate::SlotSpec, state: &ToolState, derived: &Derived) -> qymcad_phrase::Phrase {
     let own = derived.words_of(&crate::OptionOf::Slot(slot.key.clone())).filter(|_| state.values(&slot.key).is_empty());
     own.map_or_else(|| qymcad_phrase::Phrase::of_key(slot.ask.clone()), |words| words.word)
@@ -557,9 +559,9 @@ impl HeldTool {
     }
 
     /// Whether it holds a record reopened for editing and its spec leaves what follows Apply to the host (any
-    /// [`crate::AfterApply`] but `Continue`). A tool that goes on by its own [`Tool::after`] - a drawing tool, whose box
-    /// of a shape just laid edits that shape, the joint, the ruler, the section of the view - says itself what its Esc
-    /// and its Apply do with a record it holds.
+    /// [`crate::AfterApply`] but `Continue`). A tool that goes on by its own [`Tool::after`] - a drawing tool, whose
+    /// box of a shape just laid edits that shape, the joint, the ruler, the section of the view - says itself what its
+    /// Esc and its Apply do with a record it holds.
     fn reopened(&self) -> bool {
         view::reopened(self.tool.spec(), &self.state)
     }
@@ -769,8 +771,8 @@ impl ToolHost {
     /// The tool in hand put down without a word when the record it edits is no longer in the head of the history -
     /// deleted by another door (the cross of its row, the tree) or taken away by undo while the tool was open - as the
     /// released editing of a joint was left when its joint went (`edit = None`); else its picks let go with words when
-    /// one of them is gone ([`refresh::picks_gone`]). The head, not the revision shown: a gesture of the tool's own
-    /// may lay its record anew while it is open.
+    /// one of them is gone, or the tool put down when a click on a body took it ([`refresh::picks_gone`]). The head,
+    /// not the revision shown: a gesture of the tool's own may lay its record anew while it is open.
     pub fn let_go_gone(&mut self, view: &HostView<'_>) -> Vec<HostEffect> {
         let doc = view.read().doc;
         let gone =
