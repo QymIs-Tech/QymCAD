@@ -23,6 +23,7 @@ use qymcad_solver::sketch::KeptLayout;
 
 use super::contours::{ContourPass, Found};
 use super::solve::{Pace, SettleLayouts, Settling, settle_sketch};
+use super::translate::KeptProblem;
 use crate::{Applied, ApplyCtx, DragPoints, OpsSettle, SketchOp, SolveAnswer};
 
 /// What the gesture of a drag of sketch points holds from frame to frame.
@@ -34,6 +35,8 @@ pub struct DragHold {
     drag: KeptLayout,
     /// The splits of the problems the settle of the sketch solves.
     settle: SettleLayouts,
+    /// The problem the drag of the frame before put to the solver, patched to the next.
+    problem: KeptProblem,
 }
 
 /// What a frame reads besides the hold: the context of the run and the settle of every run, for its thread budget.
@@ -49,7 +52,12 @@ impl DragHold {
     /// The hold of a drag of the points of `op`'s sketch.
     #[must_use]
     pub fn begin(op: &DragPoints) -> DragHold {
-        DragHold { sketch: op.sketch, drag: KeptLayout::default(), settle: SettleLayouts::default() }
+        DragHold {
+            sketch: op.sketch,
+            drag: KeptLayout::default(),
+            settle: SettleLayouts::default(),
+            problem: KeptProblem::default(),
+        }
     }
 
     /// ONE FRAME of the drag `op`, written into `edit`, an edit of the revision of the frame before: what it wrote and
@@ -75,9 +83,14 @@ impl DragHold {
         let values = Arc::clone(&edit.base().evaluation);
         let threads = ctx.settle.budget();
         let drag = &mut self.drag;
-        let applied = super::items::drag_solving(edit, op, &values, &mut |problem, led| {
-            SolveAnswer::Solved(drag.solve(problem, &crate::probe::drag_request(threads, led)))
-        })?;
+        let kept = &mut self.problem;
+        let doors = super::items::DragDoors {
+            solve: &mut |problem, led| {
+                SolveAnswer::Solved(drag.solve(problem, &crate::probe::drag_request(threads, led)))
+            },
+            problem: &mut |sketch, evaluation| kept.problem(sketch, evaluation),
+        };
+        let applied = super::items::drag_solving(edit, op, &values, doors)?;
         if changed(edit, op.sketch) {
             let settling = Settling {
                 evaluation: &values,

@@ -299,7 +299,21 @@ pub(super) fn set_note(edit: &mut Edit<'_>, op: &SetNote) -> Result<Applied, Ref
 /// Drags points: the first to `to`, the others by as much.
 pub(super) fn drag(edit: &mut Edit<'_>, op: &DragPoints, probe: &dyn crate::TrialProbe) -> Result<Applied, Refusal> {
     let evaluation = super::work::numbers(edit);
-    drag_solving(edit, op, &evaluation, &mut |problem, led| probe.drag_sketch(problem, led))
+    let doors = DragDoors {
+        solve: &mut |problem, led| probe.drag_sketch(problem, led),
+        problem: &mut |sketch, evaluation| probe.sketch_problem(sketch, evaluation),
+    };
+    drag_solving(edit, op, &evaluation, doors)
+}
+
+/// What a drag of sketch points asks of its caller: the solve of the pull, and the problem the sketch puts to the
+/// solver, from the memo the caller keeps (the probe's for a run, the gesture's own for a frame) - built whole, a frame
+/// among 4 096 lines walked every record of the sketch four times.
+pub(super) struct DragDoors<'d> {
+    /// The solve of the pull.
+    pub(super) solve: &'d mut dyn FnMut(&qymcad_solver::sketch::SketchProblem, Drag) -> crate::SolveAnswer,
+    /// The problem `sketch` puts to the solver with the numbers of the evaluation, as `sketch_problem` builds it.
+    pub(super) problem: &'d mut dyn FnMut(&SketchRec, &qymcad_doc::Evaluation) -> qymcad_solver::sketch::SketchProblem,
 }
 
 /// THE ONE DRAG OF SKETCH POINTS, with the values `evaluation`: the first point gripped led by the pointer through the
@@ -319,8 +333,9 @@ pub(super) fn drag_solving(
     edit: &mut Edit<'_>,
     op: &DragPoints,
     evaluation: &qymcad_doc::Evaluation,
-    solve: &mut dyn FnMut(&qymcad_solver::sketch::SketchProblem, Drag) -> crate::SolveAnswer,
+    doors: DragDoors<'_>,
 ) -> Result<Applied, Refusal> {
+    let DragDoors { solve, problem: problem_of } = doors;
     let before = edit.base().view().sketch(op.sketch).cloned();
     let mut work = Work::open(edit, op.sketch)?;
     let Some((&lead, others)) = op.grip.split_first() else {
@@ -352,7 +367,7 @@ pub(super) fn drag_solving(
         &super::rect::naming(&work.sketch),
     ));
     super::touch::touchings_follow(&mut work.sketch);
-    let problem = super::translate::sketch_problem(&work.sketch, evaluation);
+    let problem = problem_of(&work.sketch, evaluation);
     if !problem.constraints.is_empty() {
         let keys: BTreeSet<_> = held.iter().filter(|p| **p != lead).map(|p| super::translate::pk(*p)).collect();
         let holding = super::translate::held_still(&problem, &keys);
