@@ -27,6 +27,8 @@ const HELP_ORDER: u16 = 4;
 pub(crate) const INTERFERENCE: &str = "interference";
 /// The switch and the field of the Assembly's settings that show the contours of the sketches of the parts.
 pub(crate) const CONTOURS: &str = "show-contours";
+/// The switch and the field of the Assembly's settings that show the datums of the parts.
+pub(crate) const DATUMS: &str = "show-datums";
 /// The switch and the field of the Assembly's settings that show the glyphs of the joints.
 pub(crate) const JOINTS: &str = "show-joints";
 /// The field of the Assembly's record of the settings that holds the check of the interferences, which the switch
@@ -138,6 +140,13 @@ pub(crate) fn register(help: &SectionId, reg: &mut Registrar) -> Result<(), KitF
         held: SwitchHeld::Setting { field: FieldId::Workbench { bench: code.clone(), name: CONTOURS.to_owned() } },
         shown: SwitchShown::PathBar,
     });
+    // the datums of the parts, the same value as the row of the settings, as the contours beside it
+    reg.path_switch(PathSwitchSpec {
+        key: SwitchKey::new(DATUMS)?,
+        word: builtin(key!("tree-datums-toggle")),
+        held: SwitchHeld::Setting { field: FieldId::Workbench { bench: code.clone(), name: DATUMS.to_owned() } },
+        shown: SwitchShown::PathBar,
+    });
     // the glyphs of the joints, the same value as the row of the settings, as the released tree held its tick
     reg.path_switch(PathSwitchSpec {
         key: SwitchKey::new(JOINTS)?,
@@ -163,13 +172,20 @@ struct SwitchRow {
 }
 
 /// The switches of the Assembly's page of the settings, as the released page had them: the contours of the sketches of
-/// the parts shown in an assembly (the same value as the switch of the assembly's tree), the glyphs of the joints, and
+/// the parts shown in an assembly (the same value as the switch of the assembly's tree), the datums of the parts alike,
+/// the glyphs of the joints, and
 /// the check of the interferences, off as the program comes because measuring every pair of bodies is dear.
-const SWITCHES: [SwitchRow; 3] = [
+const SWITCHES: [SwitchRow; 4] = [
     SwitchRow {
         name: CONTOURS,
         label: key!("settings-show-contours"),
         hint: Some(key!("tree-contours-hint")),
+        factory: Switched::On,
+    },
+    SwitchRow {
+        name: DATUMS,
+        label: key!("settings-show-datums"),
+        hint: Some(key!("tree-datums-hint")),
         factory: Switched::On,
     },
     SwitchRow {

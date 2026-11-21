@@ -190,7 +190,8 @@ What a scene is made from: the revision of the document and its derived data, an
 - `pub enum UsedSketches` - Whether a sketch an operation is made of stands in the 3D view while the person has not ticked it either way: the setting "Hide the sketch after the first operation".
 - `pub enum BasePlaneRule` - When the base planes stand in the 3D view.
 - `pub enum Neighbours` - Whether the components beside the context are shown ("in context").
-- `pub enum SketchOutlines` - Whether sketches are drawn in the 3D view.
+- `pub enum Outlines` - Whether a kind of helper geometry (the sketches, the datums) is drawn in the 3D view.
+- `pub struct HelperOutlines` - What of the helper geometry the switches of the workbenches leave drawn where the person stands.
 - `pub trait SketchCurves` - The door that reads the stored geometry of a sketch as exact curves: a curve as a line, an arc, a circle, an ellipse or a spline, and a contour as the outline its curves enclose.
 - `pub struct DocCurves` - The program's door to the curves of sketches: the document's own reader of stored curves, with the curves of the projections that follow their body read as `derived` laid them, so the scene draws the curves and the regions the rebuild builds from.
 - `impl<'a> DocCurves<'a>`
@@ -325,7 +326,8 @@ THE VISIBILITY RULE: whether an item of the document is shown in the view, and i
   - `fn component(&self, component: Id<ComponentRec>) -> Shown` - The rule for a component that is no copy: the components above it and the context.
   - `fn copy(&self, copy: Id<ComponentRec>) -> Shown` - The rule for a copy of a pattern: the body the rebuild made for it, a body of the pattern's node owned by the copy.
   - `pub(crate) fn sketch(&self, sketch: Id<SketchRec>) -> Shown` - The rule for a sketch.
-  - `fn datum(&self, id: AnyId) -> Shown` - The rule for a datum: shown in its own component and from every assembly its part stands in, as the part's body is; the datums of an assembly above the context only with the neighbours shown, as ghosts.
+  - `fn datum(&self, id: AnyId) -> Shown` - The rule for a datum: shown in its own component and from every assembly its part stands in, as the part's body is, unless the switch of the datums of the workbench hides those of the parts ([`ShowRules::datums`]) and no tool asks for it; the datums of an assembly above the context only with the neighbours shown, as ghosts.
+  - `fn asked_in_hand(&self, item: ItemRef) -> bool` - Whether the tool in hand asks for `item` (a sketch, a datum): it stands though its switch of the workbench is off.
   - `fn host_part(&self, sketch: Id<SketchRec>) -> Option<Id<ComponentRec>>` - The part whose face `sketch` lies on, when it lies on a face.
   - `fn placed(&self, owner: Id<ComponentRec>) -> Shown` - The rule of the components for something standing in `owner`: inside the context, every component from it up to the context must be shown; beside it, only with the neighbours shown and never while a sketch is open.
   - `fn chain(&self, nest: Nest, standing: Standing) -> Shown` - Every component from the inner one up to the outer one (not the outer one itself, so a hidden assembly stepped into shows what is inside it) is shown.
@@ -342,6 +344,7 @@ THE VISIBILITY RULE: whether an item of the document is shown in the view, and i
   - `pub fn of(view: DocView<'_>, hand: &'a [HandShown], used: UsedSketches) -> SketchTicks<'a>` - The ticks of the sketches of `view`, the person's `hand` and whether the view hides a sketch an operation is made of (`used`).
   - `pub fn ticked(&self, sketch: Id<SketchRec>) -> Visibility` - The tick of `sketch`.
   - `static NONE: BTreeSet<Id<Node>>`
+  - `pub fn datum_ticked(&self, datum: AnyId) -> Visibility` - The tick of a datum's row: hidden only by the person's tick, as the scene hides it (`hand_hidden`).
 
 ## `qymcad_scene::sketch`
 

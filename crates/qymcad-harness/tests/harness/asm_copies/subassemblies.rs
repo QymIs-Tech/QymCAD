@@ -713,3 +713,49 @@ fn the_mirror_of_a_subassembly_reflects_connectors_on_edges_vertices_and_the_ori
     }
     assert!(faults.is_empty(), "the connectors of the image: {faults:#?}");
 }
+
+/// THE SWITCH "DATUMS" OF AN ASSEMBLY HIDES THE DATUMS OF ITS PARTS AND SHOWS THEM BACK, as "Contours" does their
+/// sketches: a datum axis made in the part of the block stands drawn from the sub-assembly; the switch of the path bar
+/// pressed, it is not drawn, and no step is made; pressed again, it is drawn. Red before: an assembly had no such switch.
+#[test]
+fn the_switch_of_the_datums_of_an_assembly_hides_the_datums_of_its_parts_and_shows_them_back() {
+    let mut driver = start("asm-datums-switch");
+    let sub = block_in_subassembly(&mut driver);
+    let block = assemblies_at_root(&driver).first().and_then(|parts| parts.first().copied()).expect("GUARD: the block");
+    driver.open_row(qymcad_doc::AnyId::Component(sub)).expect("the sub-assembly stepped into");
+    driver.settle().expect("settled");
+    driver.open_row(qymcad_doc::AnyId::Component(block)).expect("the part of the block stepped into");
+    driver.settle().expect("settled");
+    let datum = driver.tool("part", code!("datum-axis")).expect("the datum axis");
+    driver.take(&datum).expect("taken");
+    driver.click_aim(&Aim::Edge(Point3 { x: 40.0, y: 30.0, z: 5.0 })).expect("the upright edge at (40, 30)");
+    driver.settle().expect("settled");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    while driver.finish_open().is_ok() {}
+    driver.settle().expect("settled");
+    driver.open_row(qymcad_doc::AnyId::Component(sub)).expect("the sub-assembly stepped into again");
+    driver.settle().expect("settled");
+    let drawn = |driver: &mut Driver| driver.view().expect("the view").scene.datums().len();
+    let steps = crate::undo_steps(&driver);
+    let switch = driver.say(qymcad_phrase::key!("tree-datums-toggle"));
+    let mut faults = Vec::new();
+    if drawn(&mut driver) != 1 {
+        faults.push(format!("at first: {} datums drawn, wanted 1", drawn(&mut driver)));
+    }
+    driver.press_words(&switch).expect("the switch of the datums");
+    driver.settle().expect("settled");
+    if drawn(&mut driver) != 0 {
+        faults.push(format!("switched off: {} datums drawn, wanted 0", drawn(&mut driver)));
+    }
+    driver.press_words(&switch).expect("the switch of the datums again");
+    driver.settle().expect("settled");
+    if drawn(&mut driver) != 1 {
+        faults.push(format!("switched on: {} datums drawn, wanted 1", drawn(&mut driver)));
+    }
+    if crate::undo_steps(&driver) != steps {
+        faults.push(format!("the switch made steps: {} -> {}", steps, crate::undo_steps(&driver)));
+    }
+    driver.quit();
+    assert!(faults.is_empty(), "{faults:#?}");
+}

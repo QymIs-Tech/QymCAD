@@ -563,7 +563,8 @@ struct Ticks<'a> {
 
 /// THE TICK of a component's or a body's row: it shows or hides that alone, one step
 /// ([`qymcad_ops::visibility_request`]); the tick of a sketch's row shows or hides the sketch in 3D, view state of the
-/// document and no step, as the released row ticked it (`tree-sketch-visible-hint`).
+/// document and no step, as the released row ticked it (`tree-sketch-visible-hint`); the tick of a datum's row alike
+/// (`tree-datum-visible-hint`).
 fn tick(ui: &mut egui::Ui, ticks: &Ticks<'_>, row: &SeenRow, asks: &mut Vec<Ask>) {
     let doc = ticks.doc;
     if let (Shows::Record, ItemRef::Record(AnyId::Sketch(sketch))) = (row.row.shows, row.row.picked.item) {
@@ -572,6 +573,17 @@ fn tick(ui: &mut egui::Ui, ticks: &Ticks<'_>, row: &SeenRow, asks: &mut Vec<Ask>
         if ui.checkbox(&mut shown, "").on_hover_text(hint).changed() {
             let visibility = if shown { Visibility::Shown } else { Visibility::Hidden };
             asks.push(Ask::HandShow(HandShown { item: ItemRef::Record(AnyId::Sketch(sketch)), visibility }));
+        }
+        return;
+    }
+    if let (Shows::Record, ItemRef::Record(datum @ (AnyId::Plane(_) | AnyId::Point(_) | AnyId::Axis(_)))) =
+        (row.row.shows, row.row.picked.item)
+    {
+        let mut shown = ticks.sketches.datum_ticked(datum) == Visibility::Shown;
+        let hint = ticks.words.say_key(key!("tree-datum-visible-hint"));
+        if ui.checkbox(&mut shown, "").on_hover_text(hint).changed() {
+            let visibility = if shown { Visibility::Shown } else { Visibility::Hidden };
+            asks.push(Ask::HandShow(HandShown { item: ItemRef::Record(datum), visibility }));
         }
         return;
     }

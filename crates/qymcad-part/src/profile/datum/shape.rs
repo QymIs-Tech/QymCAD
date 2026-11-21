@@ -54,6 +54,11 @@ pub(super) fn hit(tool: &Hooked, spec: &ToolSpec, state: &ToolState, pick: &Pick
     if put.slot == keys.vertex_numbers {
         return numbers_of_vertex(keys, state, read.facts.seen_place(body, element.sub.name()).map(|p| p.at));
     }
+    // an assembly holds no body a datum's face, edge or vertex is named on, as the check of the datum says
+    let worked = read.doc.component(part_worked(read)).map(|component| component.kind);
+    if worked == Some(qymcad_doc::ComponentKind::Assembly) {
+        return HitAnswer::Refuse(refused(key!("datum-assembly-on-body"), RefusalPlace::Whole));
+    }
     if part_of(read, body) != Some(part_worked(read)) {
         return HitAnswer::Refuse(refused(key!("part-element-other-part"), RefusalPlace::Whole));
     }

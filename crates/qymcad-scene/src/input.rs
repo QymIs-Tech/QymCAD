@@ -133,7 +133,9 @@ pub struct ShowRules {
     /// Whether the neighbours of the context are shown.
     pub neighbours: Neighbours,
     /// Whether sketches are drawn in the 3D view.
-    pub sketches: SketchOutlines,
+    pub sketches: Outlines,
+    /// Whether the datums of the parts placed in the context are drawn in the 3D view.
+    pub datums: Outlines,
     /// When the base planes of the component worked in stand.
     pub base_planes: BasePlaneRule,
     /// Whether a sketch an operation is made of is hidden while the person has not ticked it.
@@ -187,14 +189,23 @@ pub enum Neighbours {
     Ghosted,
 }
 
-/// Whether sketches are drawn in the 3D view.
+/// Whether a kind of helper geometry (the sketches, the datums) is drawn in the 3D view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
-pub enum SketchOutlines {
-    /// Every sketch shown in the context.
+pub enum Outlines {
+    /// Every one shown in the context that its tick does not hide.
     #[default]
     Shown,
-    /// Only the sketch open for editing and the sketches the tool in hand asks for ([`LookAsk::InHand`]).
+    /// Only what is open for editing and what the tool in hand asks for ([`LookAsk::InHand`]).
     OnlyInHand,
+}
+
+/// What of the helper geometry the switches of the workbenches leave drawn where the person stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub struct HelperOutlines {
+    /// The sketches.
+    pub sketches: Outlines,
+    /// The datums of the parts placed in the context; the context's own datums stand by their ticks alone.
+    pub datums: Outlines,
 }
 
 /// The door that reads the stored geometry of a sketch as exact curves: a curve as a line, an arc, a circle, an

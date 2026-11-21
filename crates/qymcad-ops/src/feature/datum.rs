@@ -162,15 +162,31 @@ struct Standing {
     above: Above,
 }
 
-/// THE check of a datum shape standing at `stand`: it stands in a part; the datums it is placed from are there, stand
-/// above it and are not itself; every number evaluates within its spec; a direction given by hand is not zero.
+/// Whether a datum shape stands on a face, an edge or a vertex of a body: such a reference is held by the body of the
+/// component the datum stands in, which an assembly has none of.
+fn on_a_body(shape: &DatumShape) -> bool {
+    match shape {
+        DatumShape::Plane(PlaneShape { def: PlaneDef::Offset(offset), .. }) => {
+            matches!(offset.from, OffsetBase::Face(_) | OffsetBase::GoneBody(_))
+        }
+        DatumShape::Axis(AxisDef::FromEdge { .. } | AxisDef::FromFace { .. } | AxisDef::GoneBody { .. })
+        | DatumShape::Point(PointDef::AtVertex { .. }) => true,
+        DatumShape::Plane(PlaneShape { def: PlaneDef::Manual { .. }, .. })
+        | DatumShape::Axis(AxisDef::Manual { .. } | AxisDef::TwoPoints { .. })
+        | DatumShape::Point(PointDef::Manual { .. }) => false,
+    }
+}
+
+/// THE check of a datum shape standing at `stand`: it stands in a part or an assembly, an assembly's on no body; the
+/// datums it is placed from are there, stand above it and are not itself; every number evaluates within its spec; a
+/// direction given by hand is not zero.
 fn check_shape(ctx: &CheckCtx<'_>, shape: &DatumShape, stand: Standing) -> Result<(), Refusal> {
     let view = ctx.view;
     let Some(part) = view.component(stand.part) else {
         return Err(Refusal::gone(AnyId::Component(stand.part)));
     };
-    if part.kind != ComponentKind::Part {
-        return Err(said(Phrase::new(key!("feature-needs-part")), stand.at.whole()));
+    if part.kind == ComponentKind::Assembly && on_a_body(shape) {
+        return Err(said(Phrase::new(key!("datum-assembly-on-body")), stand.at.whole()));
     }
     check_bases(view, shape, stand)?;
     let worked = worked_out(ctx, shape, stand.at)?;

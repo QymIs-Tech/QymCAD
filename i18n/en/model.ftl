@@ -297,6 +297,7 @@ delete-piece-last = This is the last piece left. Delete the operation instead.
 accept-name-not-held = The operation does not hold the reference named here. Pick it again.
 datum-axis-direction-zero = The direction is zero. Set at least one of X, Y and Z.
 datum-axis-points-same = The axis needs two different points.
+datum-assembly-on-body = In an assembly, a datum is placed from a base plane, another datum or by values. Pick one of these.
 datum-placed-from-itself = A datum cannot be placed from itself. Pick another reference.
 rebuild-face-off-profile = The face does not lie on the plane of the other regions of the profile. Pick a face on that plane.
 rebuild-face-no-outline = The outline of the face closes into no region. Pick another face.

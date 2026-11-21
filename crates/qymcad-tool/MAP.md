@@ -1029,7 +1029,7 @@ The registry: what every workbench that is on contributes, gathered once and che
   - `pub fn ui_event(&self, bench: &WorkbenchId, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome` - An event of a declared row, to the workbench that declared it.
   - `pub fn looks(&self, view: &BenchView<'_>) -> Vec<qymcad_scene::ItemLook>` - THE LOOKS EVERY WORKBENCH ASKS of the scene where the person stands ([`Workbench::looks`]), in the order the workbenches were registered.
   - `pub fn faces_seen(&self, view: &BenchView<'_>, key: crate::KeyHeld) -> qymcad_pick::space::FacesSeen` - How a tool waiting for a face takes one: through the near faces when any workbench asks it where the person stands ([`crate::Workbench::faces_seen`]).
-  - `pub fn sketch_outlines(&self, view: &BenchView<'_>) -> qymcad_scene::SketchOutlines` - Whether the outlines of the sketches stand: hidden when any workbench hides them where the person stands ([`crate::Workbench::sketch_outlines`]).
+  - `pub fn outlines(&self, view: &BenchView<'_>) -> qymcad_scene::HelperOutlines` - Whether the helper geometry stands: each kind hidden when any workbench hides it where the person stands ([`crate::Workbench::outlines`]).
   - `pub fn layouts(&self, view: &BenchView<'_>, over: &crate::ViewOver<'_>) -> Vec<Arc<dyn crate::ViewLayout>>` - The layouts every workbench lays over the view where the person stands ([`crate::Workbench::layouts`]).
   - `pub fn rest_bar(&self, bench: &WorkbenchId) -> Option<crate::RestBar>` - The bar of workbench `bench` with nothing in hand ([`Workbench::rest_bar`]).
   - `pub fn bar_tells(&self, bench: &WorkbenchId) -> crate::BarTells` - What the bars of workbench `bench` tell beside their ends ([`Workbench::bar_tells`]).

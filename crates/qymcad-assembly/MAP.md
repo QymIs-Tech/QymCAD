@@ -811,6 +811,7 @@ What the Assembly puts on screen besides its tools, as data: the panel of joints
 - `const HELP_ORDER: u16` - The place of the Assembly's section in the contents of the help: after the start, the groundwork, the sketch and the part.
 - `pub(crate) const INTERFERENCE: &str` - The switch of the path bar that counts the clashes of the assembly worked in on the panel of joints: off before the person sets it, as the old check was, a measure of every pair of bodies by the kernel being dear.
 - `pub(crate) const CONTOURS: &str` - The switch and the field of the Assembly's settings that show the contours of the sketches of the parts.
+- `pub(crate) const DATUMS: &str` - The switch and the field of the Assembly's settings that show the datums of the parts.
 - `pub(crate) const JOINTS: &str` - The switch and the field of the Assembly's settings that show the glyphs of the joints.
 - `const INTERFERENCE_SETTING: &str` - The field of the Assembly's record of the settings that holds the check of the interferences, which the switch [`INTERFERENCE`] of the path bar sets.
 - `const NEW_CONNECTOR: &str` - The button of the panel that takes the connector tool.
@@ -826,7 +827,7 @@ What the Assembly puts on screen besides its tools, as data: the panel of joints
   - `pub(crate) fn new(bench: &WorkbenchId) -> Result<Rows, KitFault>` - The names of the rows of the Assembly.
 - `pub(crate) fn register(help: &SectionId, reg: &mut Registrar) -> Result<(), KitFault>` - Registers the panel, the switch of the path bar and the help section.
 - `struct SwitchRow` - A switch of the Assembly's record of the settings, as the page shows it.
-- `const SWITCHES: [SwitchRow; 3]` - The switches of the Assembly's page of the settings, as the released page had them: the contours of the sketches of the parts shown in an assembly (the same value as the switch of the assembly's tree), the glyphs of the joints, and the check of the interferences, off as the program comes because measuring every pair of bodies is dear.
+- `const SWITCHES: [SwitchRow; 4]` - The switches of the Assembly's page of the settings, as the released page had them: the contours of the sketches of the parts shown in an assembly (the same value as the switch of the assembly's tree), the datums of the parts alike, the glyphs of the joints, and the check of the interferences, off as the program comes because measuring every pair of bodies is dear.
 - `fn settings_rows() -> Result<Vec<SettingRow>, KitFault>` - The rows of the Assembly's page of the settings.
 - `pub(crate) fn panel(code: &PanelCode, view: &BenchView<'_>, names: &Rows) -> DeclaredPanel` - The content of a panel.
 - `pub(crate) fn ui_event(event: &UiEvent, view: &BenchView<'_>, names: &Rows) -> ActOutcome` - What a row of the panel asks.
@@ -900,7 +901,7 @@ The Assembly workbench: the work inside an assembly, in 3D. The one job owned he
   - `fn section(&self) -> SectionUse` - A CAD workbench keeps no section: its data is the document itself.
   - `fn looks(&self, view: &BenchView<'_>) -> Vec<qymcad_scene::ItemLook>`
   - `fn record_card(&self, record: AnyId, view: &BenchView<'_>) -> Option<DeclaredCard>` - The card of a joint selected: the values of its slots.
-  - `fn sketch_outlines(&self, view: &BenchView<'_>) -> qymcad_scene::SketchOutlines` - The outlines of the sketches of the parts hidden in an assembly worked in while its switch "Contours" is off, as the released assembly hid them (`contours_switched_off`); the sketch open and the ones a tool takes stand.
+  - `fn outlines(&self, view: &BenchView<'_>) -> qymcad_scene::HelperOutlines` - The outlines of the sketches and the datums of the parts hidden in an assembly worked in while its switches "Contours" and "Datums" are off, as the released assembly hid the contours (`contours_switched_off`); the sketch open and what a tool takes stand, and a datum the part's own tick hides stays hidden with the switch on.
   - `fn layouts(&self, view: &BenchView<'_>, over: &ViewOver<'_>) -> Vec<Arc<dyn ViewLayout>>` - The glyphs of the joints of the assembly worked in, in the 3D view, while the Assembly is worked in.
 
 ## `qymcad_assembly::panel`

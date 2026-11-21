@@ -16,7 +16,7 @@ use qymcad_rebuild::{BodyKey, NodeOutcome};
 
 use qymcad_doc::{DependencyIndex, NameLinks};
 
-use crate::{Editing, HandShown, LookAsk, Neighbours, SceneInput, SketchOutlines, UsedSketches};
+use crate::{Editing, HandShown, LookAsk, Neighbours, Outlines, SceneInput, UsedSketches};
 
 /// Whether an item is shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -441,19 +441,14 @@ impl<'a> Rules<'a> {
         }
         let item = ItemRef::Record(AnyId::Sketch(sketch));
         let open = self.input.editing == Editing::Sketch(sketch);
-        let in_hand = open
-            || self
-                .input
-                .tool_looks
-                .iter()
-                .any(|look| look.item == item && matches!(look.ask, LookAsk::InHand | LookAsk::Hot));
+        let in_hand = open || self.asked_in_hand(item);
         let ticks = Ticks { hand: self.input.hand, used: self.input.show.used_sketches };
         if let Some(because) = ticks.hidden(sketch, self.made_of(sketch))
             && !in_hand
         {
             return Shown::No(because);
         }
-        if self.input.show.sketches == SketchOutlines::OnlyInHand && !in_hand {
+        if self.input.show.sketches == Outlines::OnlyInHand && !in_hand {
             return Shown::No(HiddenBecause::OutlinesOff);
         }
         if open {
@@ -468,7 +463,8 @@ impl<'a> Rules<'a> {
     }
 
     /// The rule for a datum: shown in its own component and from every assembly its part stands in, as the part's body
-    /// is; the datums of an assembly above the context only with the neighbours shown, as ghosts.
+    /// is, unless the switch of the datums of the workbench hides those of the parts ([`ShowRules::datums`]) and no
+    /// tool asks for it; the datums of an assembly above the context only with the neighbours shown, as ghosts.
     fn datum(&self, id: AnyId) -> Shown {
         if !self.view.holds(id) {
             return Shown::No(HiddenBecause::Gone);
@@ -495,6 +491,8 @@ impl<'a> Rules<'a> {
         // could not be clicked from the sub-assembly it stood in, so no pattern turned about it.
         if owner == seen_from {
             Shown::Yes(Standing::Own)
+        } else if self.input.show.datums == Outlines::OnlyInHand && !self.asked_in_hand(ItemRef::Record(id)) {
+            Shown::No(HiddenBecause::OutlinesOff)
         } else if self.view.components().within(Nest { inner: owner, outer: seen_from }) {
             self.chain(Nest { inner: owner, outer: seen_from }, Standing::Own)
         } else if self.view.components().within(Nest { inner: seen_from, outer: owner })
@@ -504,6 +502,12 @@ impl<'a> Rules<'a> {
         } else {
             Shown::No(HiddenBecause::OutsideContext { context: self.context })
         }
+    }
+
+    /// Whether the tool in hand asks for `item` (a sketch, a datum): it stands though its switch of the workbench is
+    /// off.
+    fn asked_in_hand(&self, item: ItemRef) -> bool {
+        self.input.tool_looks.iter().any(|look| look.item == item && matches!(look.ask, LookAsk::InHand | LookAsk::Hot))
     }
 
     /// The part whose face `sketch` lies on, when it lies on a face.
@@ -672,5 +676,11 @@ impl<'a> SketchTicks<'a> {
         static NONE: BTreeSet<Id<Node>> = BTreeSet::new();
         let made = self.made_of.get(&sketch).unwrap_or(&NONE);
         if self.ticks.hidden(sketch, made).is_some() { Visibility::Hidden } else { Visibility::Shown }
+    }
+
+    /// The tick of a datum's row: hidden only by the person's tick, as the scene hides it (`hand_hidden`).
+    #[must_use]
+    pub fn datum_ticked(&self, datum: AnyId) -> Visibility {
+        hand_tick(self.ticks.hand, ItemRef::Record(datum)).unwrap_or(Visibility::Shown)
     }
 }

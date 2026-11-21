@@ -172,6 +172,7 @@ pub(crate) fn scene_cut(
         all.extend(bodies.map(|body| ItemLook { item: ItemRef::Body(body), ask: LookAsk::Ghost }));
     }
     let looks = all.as_slice();
+    let outlines = world.with_bench(&hand.records, |view| world.registry.outlines(view));
     let read = world.session.read();
     let curves = DocCurves::new(read.derived());
     // a node reopened shows what it is built from: the bodies it consumes drawn and picked, its outputs and what is
@@ -191,7 +192,8 @@ pub(crate) fn scene_cut(
             base_planes: hand.planes,
             used_sketches: used_sketches(world),
             sketch_bodies: sketch_bodies(world),
-            sketches: world.with_bench(&hand.records, |view| world.registry.sketch_outlines(view)),
+            sketches: outlines.sketches,
+            datums: outlines.datums,
         },
         hand: read.hand_shown(),
         palette: &world.looks.palette,

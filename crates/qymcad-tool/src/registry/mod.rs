@@ -643,13 +643,19 @@ impl Registry {
         if through { qymcad_pick::space::FacesSeen::Through } else { qymcad_pick::space::FacesSeen::Front }
     }
 
-    /// Whether the outlines of the sketches stand: hidden when any workbench hides them where the person stands
-    /// ([`crate::Workbench::sketch_outlines`]).
+    /// Whether the helper geometry stands: each kind hidden when any workbench hides it where the person stands
+    /// ([`crate::Workbench::outlines`]).
     #[must_use]
-    pub fn sketch_outlines(&self, view: &BenchView<'_>) -> qymcad_scene::SketchOutlines {
-        let hidden =
-            self.benches.iter().any(|bench| bench.sketch_outlines(view) == qymcad_scene::SketchOutlines::OnlyInHand);
-        if hidden { qymcad_scene::SketchOutlines::OnlyInHand } else { qymcad_scene::SketchOutlines::Shown }
+    pub fn outlines(&self, view: &BenchView<'_>) -> qymcad_scene::HelperOutlines {
+        let asked: Vec<qymcad_scene::HelperOutlines> = self.benches.iter().map(|bench| bench.outlines(view)).collect();
+        let kind = |of: fn(&qymcad_scene::HelperOutlines) -> qymcad_scene::Outlines| {
+            if asked.iter().any(|one| of(one) == qymcad_scene::Outlines::OnlyInHand) {
+                qymcad_scene::Outlines::OnlyInHand
+            } else {
+                qymcad_scene::Outlines::Shown
+            }
+        };
+        qymcad_scene::HelperOutlines { sketches: kind(|one| one.sketches), datums: kind(|one| one.datums) }
     }
 
     /// The layouts every workbench lays over the view where the person stands ([`crate::Workbench::layouts`]).

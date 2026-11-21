@@ -145,15 +145,19 @@ impl Workbench for AssemblyBench {
         joint_card::card(record, view)
     }
 
-    /// The outlines of the sketches of the parts hidden in an assembly worked in while its switch "Contours" is off, as
-    /// the released assembly hid them (`contours_switched_off`); the sketch open and the ones a tool takes stand.
-    fn sketch_outlines(&self, view: &BenchView<'_>) -> qymcad_scene::SketchOutlines {
+    /// The outlines of the sketches and the datums of the parts hidden in an assembly worked in while its switches
+    /// "Contours" and "Datums" are off, as the released assembly hid the contours (`contours_switched_off`); the sketch
+    /// open and what a tool takes stand, and a datum the part's own tick hides stays hidden with the switch on.
+    fn outlines(&self, view: &BenchView<'_>) -> qymcad_scene::HelperOutlines {
         let worked = assembly_worked_in(view.doc, view.context).is_some() && self.claims(view) == Claim::Active;
-        if worked && !glyphs::switched_on(view, declared::CONTOURS) {
-            qymcad_scene::SketchOutlines::OnlyInHand
-        } else {
-            qymcad_scene::SketchOutlines::Shown
-        }
+        let kind = |switch: &str| {
+            if worked && !glyphs::switched_on(view, switch) {
+                qymcad_scene::Outlines::OnlyInHand
+            } else {
+                qymcad_scene::Outlines::Shown
+            }
+        };
+        qymcad_scene::HelperOutlines { sketches: kind(declared::CONTOURS), datums: kind(declared::DATUMS) }
     }
 
     /// The glyphs of the joints of the assembly worked in, in the 3D view, while the Assembly is worked in.

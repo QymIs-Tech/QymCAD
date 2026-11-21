@@ -82,11 +82,11 @@ pub trait Workbench: Send + Sync {
         qymcad_pick::space::FacesSeen::Front
     }
 
-    /// Whether the outlines of the sketches stand in the view while the person stands where `view` says: hidden by a
-    /// switch of the workbench (the contours of an assembly's parts), else shown, the sketch open and the ones a tool
-    /// takes always. Shown by default.
-    fn sketch_outlines(&self, _view: &BenchView<'_>) -> qymcad_scene::SketchOutlines {
-        qymcad_scene::SketchOutlines::Shown
+    /// Whether the helper geometry stands in the view while the person stands where `view` says: the sketches and the
+    /// datums of the parts, each hidden by a switch of the workbench (the contours and the datums of an assembly's
+    /// parts), else shown; what is open and what a tool takes always. Shown by default.
+    fn outlines(&self, _view: &BenchView<'_>) -> qymcad_scene::HelperOutlines {
+        qymcad_scene::HelperOutlines::default()
     }
 
     /// The layouts it lays over the view while the person stands where `view` says, over what `over` says: each one

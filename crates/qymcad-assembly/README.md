@@ -13,10 +13,11 @@ joint and the rigid joint on the key J; the grounding; the group, width and tang
 with their contracts (each contract also run in a subassembly), the press of the view on a body that takes the drag of
 a part and the click on a body that takes the gizmo of its component, the panel of joints (the start of a joint, the
 new connector, the parts grounded or free, the connectors made on their own, one list of the joints, mates and
-relations with what the last solve left of each, the stops of a freedom, and the count of clashes), three switches of
+relations with what the last solve left of each, the stops of a freedom, and the count of clashes), the switches of
 the path bar (the snap the gizmo and the drag step by; the parts of the assemblies above shown in context; the
-interference check), its section of the settings (the contours
-of the parts' sketches shown, the glyphs of the joints, the interference check) and its help section; and it paints
+interference check; the contours of the parts' sketches and the datums of the parts shown; the glyphs of the joints),
+its section of the settings (the contours of the parts' sketches shown, the datums of the parts shown, the glyphs of
+the joints, the interference check) and its help section; and it paints
 the bodies that clash in the colour of a clash while the interference switch is on. The tools stand in modules under
 `all`: `components` (the insert of a copy of a part brought from a file, reopened), `pattern`, `mirror`, `section` (the
 one section tool of the view under the Assembly's id), `joint` (two anchors on two parts, its kind, values and limits of

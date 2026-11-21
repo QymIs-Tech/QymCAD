@@ -24,13 +24,13 @@ limit of a buffer, smooth shading normals). `SceneCache` and `BlockCache` are ow
 ## Doors
 - `scene_of`, `Scene`, `SceneCache` - THE ONLY PRODUCER of what is shown: the scene of an input, the last one when every input is the same
 - `part_scene` - the scene of one component cut out of a scene: its bodies alone, for the picture of a part saved into the library
-- `SceneInput`, `Editing`, `SectionPlane`, `ShowRules`, `Neighbours`, `SketchOutlines`, `BasePlaneRule`, `UsedSketches`, `SketchBodies`, `HandShown` - what a scene is made from: the revision, the context, what is edited, the section, the switches of the view (a sketch an operation is made of hidden by the setting, the bodies behind a sketch open put aside by its switch, among them) and the items the person ticked shown or hidden
+- `SceneInput`, `Editing`, `SectionPlane`, `ShowRules`, `Neighbours`, `Outlines`, `HelperOutlines`, `BasePlaneRule`, `UsedSketches`, `SketchBodies`, `HandShown` - what a scene is made from: the revision, the context, what is edited, the section, the switches of the view (a sketch an operation is made of hidden by the setting, the bodies behind a sketch open put aside by its switch, among them) and the items the person ticked shown or hidden
 - `SectionPlane::depth`, `SectionPlane::cuts_away` - the signed depth of a point past the section plane, and whether it lies on the side cut away
 - `SketchCurves`, `DocCurves`, `DocCurves::new`, `NoCurves` - the door that reads a sketch's stored geometry as exact curves and contours, and one that reads none
 - `ItemLook`, `LookAsk` - a look a tool asks for one item: hot, ghost, in hand, clash
 - `clash_looks` - the bodies of an assembly that go into each other, or could not be measured, as looks painted in the colour of a clash
 - `shown`, `Shown`, `Shown::standing`, `Standing`, `HiddenBecause` - THE visibility rule for every kind of item: shown as own or neighbour, or hidden with the reason, said through `Said`
-- `SketchTicks`, `SketchTicks::of`, `SketchTicks::ticked` - the tick of a sketch in the tree by the same rule, gathered once for a drawing of the tree
+- `SketchTicks`, `SketchTicks::of`, `SketchTicks::ticked`, `SketchTicks::datum_ticked` - the tick of a sketch in the tree by the same rule, gathered once for a drawing of the tree, and the tick of a datum by the person's tick alone
 - `Scene::items`, `Scene::item`, `Scene::key` - the bodies shown in a stable order, one of them by its item, and the key the scene was made under
 - `SceneItem`, `SceneItem::item`, `SceneItem::body`, `SceneItem::owner`, `SceneItem::world`, `SceneItem::standing`, `SceneItem::look`, `SceneItem::sheet` - one body shown: what it is, the part it stands in, its world placement, how it stands and looks, solid, sheet or bare mesh
 - `SceneItem::built`, `SceneItem::colours`, `SceneItem::surface`, `FaceColours`, `FaceColours::colours`, `FaceColours::slots`, `FaceColours::slot`, `FaceColours::rows` - its mesh with faces and edges, the colours a file gave its faces, the kind of surface of a face

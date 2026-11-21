@@ -12,8 +12,8 @@ use qymcad_math::{Placement, Point2, Vec2, Vec3};
 use qymcad_ops::{ContextPath, FaceRef, OpRequest, SetValue, SketchSeat, ValueOp};
 use qymcad_rebuild::{BodyKey, NodeOutcome};
 use qymcad_scene::{
-    BlockAsk, BlockCache, BufferLimits, Editing, HandShown, HiddenBecause, ItemLook, LookAsk, Neighbours, Paint, Pass,
-    Scene, SceneCache, ShowRules, Shown, SketchOutlines, Standing, gpu_blocks,
+    BlockAsk, BlockCache, BufferLimits, Editing, HandShown, HiddenBecause, ItemLook, LookAsk, Neighbours, Outlines,
+    Paint, Pass, Scene, SceneCache, ShowRules, Shown, Standing, gpu_blocks,
 };
 use qymcad_settings::FaceShading;
 
@@ -241,7 +241,7 @@ fn a_sketch_is_hidden_by_its_own_tick_and_by_the_switch_of_the_outlines() {
     let root = Some(ContextPath::root());
     let off = vec![HandShown { item: sketch_item(sketch), visibility: Visibility::Hidden }];
     let on = vec![HandShown { item: sketch_item(sketch), visibility: Visibility::Shown }];
-    let only_in_hand = ShowRules { sketches: SketchOutlines::OnlyInHand, ..ShowRules::default() };
+    let only_in_hand = ShowRules { sketches: Outlines::OnlyInHand, ..ShowRules::default() };
     let rows = vec![
         SketchRow {
             name: "by default",
@@ -351,6 +351,94 @@ fn a_datum_is_shown_from_every_assembly_its_part_stands_in() {
         }
         if let Some(hidden) = case.hidden {
             bench.tick(hidden, Visibility::Shown);
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Whether the tool in hand asks for an item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Asked {
+    /// It asks for it.
+    InHand,
+    /// It does not.
+    Not,
+}
+
+/// Where a datum is looked at from under the switch of the datums, and what the rule should say.
+struct DatumSwitched {
+    /// The components worked in, from the root.
+    context: Vec<Id<ComponentRec>>,
+    /// The switch of the datums of the parts.
+    datums: Outlines,
+    /// The person's tick of the datum, if any.
+    tick: Option<Visibility>,
+    /// Whether the tool in hand asks for the datum.
+    hand: Asked,
+    /// The rule wanted.
+    wanted: Shown,
+}
+
+/// THE SWITCH OF THE DATUMS HIDES THOSE OF THE PARTS IN AN ASSEMBLY, as the switch of the contours hides their
+/// sketches: off, a datum plane of the part of [`nested`] is hidden from the sub-assembly and the root unless the tool
+/// in hand asks for it, and stands from the part itself; on, it stands unless its own tick hides it. A datum plane of
+/// the root assembly stands by its tick alone. Red before: no switch, and no datum could be made in an assembly.
+#[test]
+fn the_switch_of_the_datums_hides_those_of_the_parts_in_an_assembly_and_a_tick_hides_one() {
+    let Nested { mut bench, sub, part, .. } = nested("shown-datum-switch");
+    let from_xy = || crate::kit::plane_from(qymcad_doc::OffsetBase::World(qymcad_doc::BasePlane::Xy), 5.0);
+    let made = bench.run(&crate::kit::datum_in(part, from_xy()));
+    let plane = crate::kit::plane_made(&made).expect("GUARD: a datum plane of the part made");
+    let root = bench.root();
+    let made = bench.run(&crate::kit::datum_in(root, from_xy()));
+    let own_plane = crate::kit::plane_made(&made).expect("a datum plane of the assembly made");
+    let own = Shown::Yes(Standing::Own);
+    let off = Shown::No(HiddenBecause::OutlinesOff);
+    let hand = Shown::No(HiddenBecause::HandHidden);
+    let case = |context: Vec<Id<ComponentRec>>, datums, tick, hand, wanted| DatumSwitched {
+        context,
+        datums,
+        tick,
+        hand,
+        wanted,
+    };
+    let cases = [
+        case(vec![], Outlines::Shown, None, Asked::Not, own),
+        case(vec![sub], Outlines::Shown, None, Asked::Not, own),
+        case(vec![], Outlines::OnlyInHand, None, Asked::Not, off),
+        case(vec![sub], Outlines::OnlyInHand, None, Asked::Not, off),
+        case(vec![], Outlines::OnlyInHand, None, Asked::InHand, own),
+        case(vec![sub, part], Outlines::OnlyInHand, None, Asked::Not, own),
+        case(vec![], Outlines::Shown, Some(Visibility::Hidden), Asked::Not, hand),
+        case(vec![], Outlines::OnlyInHand, Some(Visibility::Hidden), Asked::InHand, hand),
+        case(vec![sub, part], Outlines::Shown, Some(Visibility::Hidden), Asked::Not, hand),
+        case(vec![], Outlines::Shown, Some(Visibility::Shown), Asked::Not, own),
+    ];
+    let item = ItemRef::Record(AnyId::Plane(plane));
+    let mut failures = Vec::new();
+    for case in &cases {
+        let context =
+            if case.context.is_empty() { ContextPath::root() } else { ContextPath::through(case.context.clone()) };
+        let show = ShowRules { datums: case.datums, ..ShowRules::default() };
+        let hand: Vec<HandShown> = case.tick.map(|visibility| HandShown { item, visibility }).into_iter().collect();
+        let looks: Vec<ItemLook> =
+            if case.hand == Asked::InHand { vec![ItemLook { item, ask: LookAsk::InHand }] } else { Vec::new() };
+        let ask = ViewAsk { context: Some(context), show, hand, looks, ..ViewAsk::default() };
+        let rule = bench.shown(&ask, item);
+        if rule != case.wanted {
+            failures.push(format!(
+                "from {:?}, {:?}, tick {:?}, {:?}: {rule:?}, wanted {:?}",
+                case.context, case.datums, case.tick, case.hand, case.wanted
+            ));
+        }
+    }
+    let own_item = ItemRef::Record(AnyId::Plane(own_plane));
+    for datums in [Outlines::Shown, Outlines::OnlyInHand] {
+        let show = ShowRules { datums, ..ShowRules::default() };
+        let ask = ViewAsk { context: Some(ContextPath::root()), show, ..ViewAsk::default() };
+        let rule = bench.shown(&ask, own_item);
+        if rule != own {
+            failures.push(format!("the assembly's own datum under {datums:?}: {rule:?}"));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

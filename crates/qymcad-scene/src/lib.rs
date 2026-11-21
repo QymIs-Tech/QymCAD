@@ -58,8 +58,8 @@ pub use gpu::{
     INDEX_BYTES, PieceOf, VERTEX_BYTES, gpu_blocks,
 };
 pub use input::{
-    BasePlaneRule, DocCurves, Editing, HandShown, ItemLook, LookAsk, Neighbours, NoCurves, SceneInput, SectionPlane,
-    ShowRules, SketchBodies, SketchCurves, SketchOutlines, UsedSketches, clash_looks,
+    BasePlaneRule, DocCurves, Editing, HandShown, HelperOutlines, ItemLook, LookAsk, Neighbours, NoCurves, Outlines,
+    SceneInput, SectionPlane, ShowRules, SketchBodies, SketchCurves, UsedSketches, clash_looks,
 };
 pub use look::{FaceColours, Fill, Look, LookRow, Paint, Pass};
 pub use scene::{BoundsOf, Scene, SceneDatum, SceneItem, part_scene, scene_bounds, scene_of};
