@@ -166,8 +166,6 @@ THE MOVES THE POINTS OF A CONTRACT ARE MADE OF: the contract's fixture built afr
   - `pub(super) fn click(&mut self, aim: &Aim) -> Result<(), DriverError>` - A click made where the contract aims it.
   - `pub(super) fn click_all(&mut self, aims: &[Aim]) -> Result<(), DriverError>` - Clicks made where the contract aims them.
   - `pub(super) fn down(&mut self) -> Result<(), DriverError>` - The tool in hand put down.
-  - `pub(super) fn modes_to_defaults(&mut self) -> Result<(), DriverError>` - The choices of the tool's bar put back on the choices of a fresh take, on a fixture of its own.
-  - `fn shown_modes_to_defaults(&mut self) -> Result<(), DriverError>` - The mode groups the tool in hand shows now, each off its fresh choice, put back on it.
   - `pub(super) fn enter(&mut self) -> Result<(), DriverError>` - Enter.
   - `pub(super) fn key(&mut self, key: egui::Key) -> Result<(), DriverError>` - A key pressed and let go.
   - `pub(super) fn binding(&mut self, binding: &Binding) -> Result<KeyGiven, DriverError>` - A binding of the settings pressed.
@@ -335,6 +333,18 @@ THE PREVIEW OF A TOOL, read as the window holds it: the body a kernel trial woul
 - `const DATUM_SLACK: f64` - How far a line drawn for a datum may stand off the datum Apply made, mm: both are laid by one rule from one value, so they stand apart by rounding alone.
 - `fn datum_lines(inputs: &OverlayList) -> Vec<Vec<Point3>>` - The lines a tool draws in the colour of a datum preview ([`OverlayRole::PreviewHelper`]), in the world.
 - `fn datum_drawn_at(place: DatumPlace, lines: &[Vec<Point3>]) -> bool` - Whether the lines drawn before Enter stand where the datum `place` stands: every point on its plane, every point on its axis, or the middle of the drawing at its point.
+
+## `qymcad_harness::contract::put_back`
+
+THE CHOICES OF THE TOOLS' BARS PUT BACK on a fresh take's before a fixture is laid: the one door that drives the
+
+- `pub(super) enum Kept` - What a fixture does with the choices of their bars the tools keep from their last use.
+- `pub(crate) fn put_back_kept(driver: &mut Driver) -> Result<(), DriverError>` - EVERY TOOL'S BAR PUT BACK ON A FRESH TAKE'S CHOICES before a fixture is laid: a tool keeps the choices it was put down with until its next take, and the gestures of a fixture take them - a dimension kept on the arc length refuses the line of a block, a rectangle kept from its centre lays a plane 80 x 30 where 40 x 30 was meant.
+- `impl<'a> Run<'a>`
+  - `fn putting_back(driver: &'a mut Driver, contract: &'a ToolContract, spec: &'a ToolSpec) -> Run<'a>` - The run that puts the bar of the tool of `contract` back, its fixtures laid with the tools as they stand.
+- `impl Run<'_>`
+  - `fn modes_to_defaults(&mut self) -> Result<(), DriverError>` - The choices of the tool's bar put back on the choices of a fresh take, on a fixture of its own.
+  - `fn shown_modes_to_defaults(&mut self) -> Result<(), DriverError>` - The mode groups the tool in hand shows now, each off its fresh choice, put back on it.
 
 ## `qymcad_harness::contract::values`
 
@@ -666,7 +676,9 @@ THE DOCUMENTS THE TOOL CONTRACTS START FROM, each built through the driver as a 
   - `pub fn of_curve(kind: CurveKind) -> Fixture` - The sketch of the harness holding one curve of `kind`.
   - `pub fn build(self, driver: &mut Driver) -> Result<(), DriverError>` - BUILD THE FIXTURE through the driver, from a new document, as a person builds it.
   - `pub fn build_in(self, driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - BUILD THE FIXTURE as `setup` places it: in a part of an assembly, in a sub-assembly, with a named value made first.
+  - `pub(crate) fn laid_in(self, driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - The fixture laid as `setup` places it, the tools as they stand: what their bars keep is put back by the one door that drives the bars back ([`Fixture::build_in`]), which lays the fixtures it needs by this.
   - `pub fn build_named(fixture: &FixtureRef, driver: &mut Driver) -> Result<(), DriverError>` - BUILD THE FIXTURE A CONTRACT NAMES.
+  - `pub fn named(fixture: &FixtureRef) -> Result<Fixture, DriverError>` - THE FIXTURE A CONTRACT NAMES, as the harness builds it.
 
 ## `qymcad_harness::fixture::part`
 

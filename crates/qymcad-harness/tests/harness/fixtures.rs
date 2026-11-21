@@ -7,6 +7,8 @@ use qymcad_doc::Nest;
 use qymcad_harness::{
     Fixture, PARAMETER, PARAMETER_VALUE, Parameter, Place, Setup, Snapshot, StepKind, Tier, check_all,
 };
+use qymcad_math::Point2;
+use qymcad_tool::{Aim, ModeIs, code};
 
 use crate::start;
 
@@ -199,4 +201,45 @@ fn a_double_click_on_the_row_of_a_subassembly_steps_into_it() {
     driver.quit();
     assert_ne!(at_root, Some(sub), "GUARD: the root is worked in before the double click");
     assert_eq!(worked_in, Some(sub), "the double click on the subassembly's row worked in {worked_in:?}");
+}
+
+/// A FIXTURE BUILT AFTER A TOOL WAS PUT DOWN ON ANOTHER CHOICE LAYS WHAT IT LAYS ON A FRESH PROGRAM: the rectangle
+/// taken, each choice of its way that is not a fresh take's chosen, a rectangle drawn and the tool put down - as the
+/// steps of a chain leave it - then the rectangle of [`Fixture::RectangleInSketch`] built on the same program; its lines
+/// are the ones a fresh program's build lays, and no tool keeps a choice off a fresh take's after the build. Red before:
+/// a rectangle kept from its centre laid the fixture's rectangle about its first corner.
+#[test]
+fn a_fixture_built_after_a_tool_was_put_down_on_another_choice_lays_what_it_lays_fresh() {
+    let mut fresh = start("fixture-fresh");
+    Fixture::RectangleInSketch.build(&mut fresh).expect("the rectangle on a fresh program");
+    let laid = crate::sketch::line_ends(&mut fresh);
+    let rect = fresh.tool("sketch", code!("rect")).expect("the rectangle");
+    let spec = fresh.harness().spec(&rect).expect("the spec of the rectangle");
+    fresh.quit();
+    let mut faults = Vec::new();
+    for group in &spec.modes {
+        for choice in group.choices.iter().filter(|choice| choice.key != group.default) {
+            let mut driver = start("fixture-after-choice");
+            Fixture::LineInSketch.build(&mut driver).expect("a sketch");
+            driver.take(&rect).expect("taken");
+            let mode = ModeIs { group: group.key.clone(), choice: choice.key.clone() };
+            driver.set_mode(&mode).expect("the choice pressed");
+            driver.click_aim(&Aim::Sheet(Point2 { x: 60.0, y: 60.0 })).expect("a first point");
+            driver.click_aim(&Aim::Sheet(Point2 { x: 70.0, y: 75.0 })).expect("a second point");
+            driver.put_down().expect("put down");
+            assert!(!driver.harness().kept_off_fresh().is_empty(), "GUARD: the rectangle keeps {mode:?}");
+            match Fixture::RectangleInSketch.build(&mut driver) {
+                Ok(()) => {
+                    let after = crate::sketch::line_ends(&mut driver);
+                    let kept = driver.harness().kept_off_fresh();
+                    if after != laid || !kept.is_empty() {
+                        faults.push(format!("{mode:?}: lines {after:?} against {laid:?}, kept {kept:?}"));
+                    }
+                }
+                Err(error) => faults.push(format!("{mode:?}: {error}")),
+            }
+            driver.quit();
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

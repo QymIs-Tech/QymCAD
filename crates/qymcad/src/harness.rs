@@ -552,6 +552,30 @@ impl Harness {
         self.frontend.program().map(|program| program.world.registry.contracts().to_vec()).unwrap_or_default()
     }
 
+    /// THE TOOLS THAT KEEP A CHOICE OF THEIR BAR OFF A FRESH TAKE'S: a tool keeps the choices it was put down with until
+    /// its next take, and a tool whose kept choice of a group differs from the default of the group is named, in the
+    /// order of the tools.
+    #[must_use]
+    pub fn kept_off_fresh(&self) -> Vec<ToolId> {
+        let Some(program) = self.frontend.program() else { return Vec::new() };
+        let tools = program.world.registry.tools();
+        program
+            .world
+            .tool_settings
+            .kept
+            .values()
+            .filter(|kept| {
+                tools.get(&kept.tool).is_some_and(|held| {
+                    held.spec()
+                        .modes
+                        .iter()
+                        .any(|group| kept.modes.iter().any(|set| set.group == group.key && set.choice != group.default))
+                })
+            })
+            .map(|kept| kept.tool.clone())
+            .collect()
+    }
+
     /// The spec of a tool of the registry.
     #[must_use]
     pub fn spec(&self, tool: &ToolId) -> Option<ToolSpec> {

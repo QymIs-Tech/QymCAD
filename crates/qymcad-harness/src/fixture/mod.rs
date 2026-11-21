@@ -274,6 +274,13 @@ impl Fixture {
     /// # Errors
     /// The first gesture of the building that could not be made.
     pub fn build_in(self, driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+        crate::contract::put_back_kept(driver)?;
+        self.laid_in(driver, setup)
+    }
+
+    /// The fixture laid as `setup` places it, the tools as they stand: what their bars keep is put back by the one
+    /// door that drives the bars back ([`Fixture::build_in`]), which lays the fixtures it needs by this.
+    pub(crate) fn laid_in(self, driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
         match self {
             Fixture::RectangleInSketch => sketch::rectangle_in_sketch(driver, setup),
             Fixture::SizedRectangleInSketch => sketch::sized_rectangle_in_sketch(driver, setup),
@@ -327,6 +334,14 @@ impl Fixture {
     /// # Errors
     /// [`DriverError::NoSuchFixture`] for a fixture the harness does not build; what [`Fixture::build`] answers.
     pub fn build_named(fixture: &FixtureRef, driver: &mut Driver) -> Result<(), DriverError> {
-        Fixture::of(fixture).ok_or_else(|| DriverError::NoSuchFixture { fixture: fixture.clone() })?.build(driver)
+        Fixture::named(fixture)?.build(driver)
+    }
+
+    /// THE FIXTURE A CONTRACT NAMES, as the harness builds it.
+    ///
+    /// # Errors
+    /// [`DriverError::NoSuchFixture`] for a fixture the harness does not build: a document of a plugin's archive.
+    pub fn named(fixture: &FixtureRef) -> Result<Fixture, DriverError> {
+        Fixture::of(fixture).ok_or_else(|| DriverError::NoSuchFixture { fixture: fixture.clone() })
     }
 }

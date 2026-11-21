@@ -165,6 +165,7 @@ THE ONE DOOR A CHECK DRIVES THE PROGRAM THROUGH: the program started on a home t
   - `pub fn commands(&self) -> Vec<CommandSeen>` - THE COMMANDS OF THE REGISTRY, with their words in the language of the program.
   - `pub fn grab_of(&self, tool: &ToolId) -> Option<GrabBy>` - THE PRESS OF THE VIEW that takes `tool` with nothing in hand, when the registry holds one: a tool no command row takes (the drag of a point of a sketch, the label of a dimension dragged) comes into hand by it.
   - `pub fn contracts(&self) -> Vec<ToolContract>` - THE CONTRACTS of every tool of the registry, built-in and plugin alike.
+  - `pub fn kept_off_fresh(&self) -> Vec<ToolId>` - THE TOOLS THAT KEEP A CHOICE OF THEIR BAR OFF A FRESH TAKE'S: a tool keeps the choices it was put down with until its next take, and a tool whose kept choice of a group differs from the default of the group is named, in the order of the tools.
   - `pub fn spec(&self, tool: &ToolId) -> Option<ToolSpec>` - The spec of a tool of the registry.
   - `pub fn read<R>(&self, read: impl FnOnce(SessionView<'_>) -> R) -> Option<R>` - A READ OF THE SESSION: the document shown and its derived data, the history's names, the selection, the board.
   - `pub fn held<R>(&self, read: impl FnOnce(&ToolView<'_>) -> R) -> Option<R>` - A READ OF THE TOOL IN HAND: its spec, state, stage, the field holding the keyboard, what it told; `None` with nothing in hand.

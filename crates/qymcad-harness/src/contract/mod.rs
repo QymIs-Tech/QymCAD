@@ -23,6 +23,8 @@ pub(crate) use flow::held_for;
 mod picks;
 mod places;
 mod points;
+mod put_back;
+pub(crate) use put_back::put_back_kept;
 mod preview;
 mod values;
 mod window;
@@ -353,14 +355,6 @@ pub fn run_contract_only(driver: &mut Driver, contract: &ToolContract, only: &On
             Check::Run => flow::Run::new(driver, contract, &spec).point(point, &about),
         };
         reports.push(PointReport { point, about, answer });
-    }
-    // the tools after this one build their fixtures with it: its bar goes back to a fresh take's choices once a point
-    // ran; a put-back that cannot be driven is a fault of this tool, said under its walk of the modes
-    let ran =
-        reports.iter().any(|report| !matches!(report.answer, PointAnswer::Skipped { .. } | PointAnswer::PassedOver));
-    if ran && let Err(error) = flow::Run::new(driver, contract, &spec).modes_to_defaults() {
-        let answer = PointAnswer::Failed { faults: vec![PointFault::Driver { error }] };
-        reports.push(PointReport { point: ContractPoint::ModeWalk, about: About::Tool, answer });
     }
     ContractReport { tool, gaps: Vec::new(), points: reports }
 }

@@ -105,6 +105,11 @@ pub enum DriverError {
         /// The fixture.
         fixture: FixtureRef,
     },
+    /// A tool keeps a choice of its bar off a fresh take's, and its bar could not be put back before a fixture.
+    ChoicesKept {
+        /// The tool.
+        tool: ToolId,
+    },
 }
 
 /// What kept the program from coming to rest.
@@ -151,6 +156,9 @@ impl fmt::Display for DriverError {
             DriverError::NotRunning => write!(f, "the program is not running"),
             DriverError::Picture { refused } => write!(f, "the picture of the view was refused: {refused:?}"),
             DriverError::NoSuchFixture { fixture } => write!(f, "the harness builds no fixture {fixture:?}"),
+            DriverError::ChoicesKept { tool } => {
+                write!(f, "the bar of {tool:?} keeps a choice off a fresh take's that could not be put back")
+            }
         }
     }
 }
