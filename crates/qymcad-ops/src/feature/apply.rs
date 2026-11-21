@@ -83,12 +83,13 @@ fn change_kind(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, change: &ChangeFeature) 
     let kind = counted(&ctx.check_on(view), &change.spec, stand)?;
     // the faces of other parts the change lets go, whose references go unless something else reads them
     let now_read = crate::assembly::faces_read(&kind);
-    let was_read: Vec<qymcad_doc::FaceRef> = view
+    let was_read: Vec<qymcad_doc::ExternalSource> = view
         .node(change.node)
         .map(|node| crate::assembly::faces_read(&node.kind))
         .unwrap_or_default()
         .into_iter()
         .filter(|face| !now_read.contains(face))
+        .map(|face| qymcad_doc::ExternalSource::Face { body: face.body, face: face.face })
         .collect();
     let kept: BTreeSet<FeatureField> = fields_of(&kind).into_iter().map(|d| d.field).collect();
     let dropped: Vec<Ident> = edit

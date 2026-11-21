@@ -11,6 +11,7 @@ pub(super) fn other_cases() -> Vec<Case> {
             from,
             offset: v(),
             tilt: PlaneTilt { about_x: v(), about_y: v() },
+            body: DatumBody::OfPart,
         })),
         turn: v(),
     };
@@ -69,7 +70,7 @@ pub(super) fn other_cases() -> Vec<Case> {
         case("point at a vertex", |m| PointRec {
             id: m.own(),
             name: named(),
-            def: PointDef::AtVertex { vertex: m.face() },
+            def: PointDef::AtVertex { vertex: m.face(), body: DatumBody::OfPart },
         }),
         case("manual axis", |m| AxisRec {
             id: m.own(),
@@ -84,9 +85,13 @@ pub(super) fn other_cases() -> Vec<Case> {
         case("axis along an edge", |m| AxisRec {
             id: m.own(),
             name: named(),
-            def: AxisDef::FromEdge { edge: m.face() },
+            def: AxisDef::FromEdge { edge: m.face(), body: DatumBody::OfPart },
         }),
-        case("axis of a face", |m| AxisRec { id: m.own(), name: named(), def: AxisDef::FromFace { face: m.face() } }),
+        case("axis of a face", |m| AxisRec {
+            id: m.own(),
+            name: named(),
+            def: AxisDef::FromFace { face: m.face(), body: DatumBody::OfPart },
+        }),
         case("component", |m| ComponentRec {
             id: m.own(),
             name: named(),

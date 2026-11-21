@@ -738,6 +738,13 @@ pub enum ExternalSource {
         /// The edge.
         edge: TopoRef,
     },
+    /// A vertex of a body of another component: the place of a datum point of an assembly.
+    Vertex {
+        /// The body.
+        body: BodyRef,
+        /// The vertex.
+        vertex: TopoRef,
+    },
 }
 
 impl ExternalSource {
@@ -745,7 +752,9 @@ impl ExternalSource {
     #[must_use]
     pub fn body(&self) -> BodyRef {
         match self {
-            ExternalSource::Face { body, .. } | ExternalSource::Edge { body, .. } => *body,
+            ExternalSource::Face { body, .. }
+            | ExternalSource::Edge { body, .. }
+            | ExternalSource::Vertex { body, .. } => *body,
         }
     }
 }

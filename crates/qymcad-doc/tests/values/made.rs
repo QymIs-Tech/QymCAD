@@ -178,6 +178,7 @@ fn build_timeline(edit: &mut Edit<'_>, part: Id<ComponentRec>) -> Result<Vec<Rep
             from: OffsetBase::World(BasePlane::Xy),
             offset: literal(5.0),
             tilt: PlaneTilt { about_x: literal(0.0), about_y: literal(0.0) },
+            body: qymcad_doc::DatumBody::OfPart,
         })),
         turn: literal(0.0),
     };

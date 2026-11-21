@@ -146,11 +146,10 @@ pub(crate) fn apply_timeline(op: &TimelineOp, edit: &mut Edit<'_>, ctx: &ApplyCt
             let doomed = deletion(edit.view().as_view(), &[AnyId::Node(*node)], *dependents);
             // the faces of other parts the nodes deleted read, whose references go unless something else reads them
             let view = edit.view().as_view();
-            let dropped: Vec<qymcad_doc::FaceRef> = doomed
-                .iter()
-                .filter_map(|id| if let AnyId::Node(n) = id { view.node(*n) } else { None })
-                .flat_map(|n| crate::assembly::faces_read(&n.kind))
-                .collect();
+            let dropped = crate::assembly::sources_read(
+                view,
+                doomed.iter().filter_map(|id| if let AnyId::Node(n) = id { view.node(*n) } else { None }),
+            );
             // deleted alone, a node that carried a body on hands every reader of its body the body it stood on, as it
             // does switched off: the chamfer below goes on chamfering, a sketch on its face stands on that face below;
             // a node with no body under it freezes the sketches on its faces where the faces were last

@@ -207,6 +207,7 @@ fn reads_later(edit: &mut Edit<'_>, ids: &Ids) {
         from: OffsetBase::World(BasePlane::Yz),
         offset: lit(1.0),
         tilt: PlaneTilt { about_x: lit(0.0), about_y: lit(0.0) },
+        body: DatumBody::OfPart,
     }));
     let plane = PlaneRec { id: later, name: Name::Given("later".to_owned()), def, turn: lit(0.0) };
     edit.planes().insert(plane).expect("a fresh plane id");
@@ -217,6 +218,7 @@ fn reads_later(edit: &mut Edit<'_>, ids: &Ids) {
         from: OffsetBase::Plane(later),
         offset: lit(1.0),
         tilt: PlaneTilt { about_x: lit(0.0), about_y: lit(0.0) },
+        body: DatumBody::OfPart,
     }));
 }
 

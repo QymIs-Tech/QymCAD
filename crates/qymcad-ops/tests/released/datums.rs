@@ -147,7 +147,8 @@ fn a_point_on_either_pole_of_a_sphere_stands_at_that_pole() {
         let Pole { end, at } = pole;
         let name = NameId::of_vertex(&VertexName::at_end(seam.name, end));
         let vertex = TopoRef::one(bench.pick(node, name));
-        let request = datum(&bench, DatumShape::Point(PointDef::AtVertex { vertex }));
+        let request =
+            datum(&bench, DatumShape::Point(PointDef::AtVertex { vertex, body: qymcad_doc::DatumBody::OfPart }));
         match placed(&mut bench, &request) {
             Some(DatumPlace::Point(p)) if p.distance(at) <= SAME => {}
             other => faults.push(format!("{end:?}: {other:?}, the pole stands at {at:?}")),

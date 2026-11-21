@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use qymcad_math::{Point3, Unit3};
 
-use crate::records::{BasePlane, BodyRef, TopoRef};
+use crate::records::{BasePlane, BodyRef, ExternalSource, TopoRef};
 use crate::{AnyId, DatumNumber, DatumValue, FeatureKind, Id, Name, Value, ValueKey};
 
 /// Three typed numbers along the world axes X, Y and Z: a coordinate, a direction before normalisation, a shift or a
@@ -78,6 +78,22 @@ pub struct PlaneOffset {
     pub offset: Value,
     /// The tilt applied to the normal the base gives.
     pub tilt: PlaneTilt,
+    /// The body a face it is offset from lies on ([`OffsetBase::Face`]); a file written before an assembly could hold
+    /// such a plane reads the body of its own part.
+    #[serde(default)]
+    pub body: DatumBody,
+}
+
+/// THE BODY A DATUM'S FACE, EDGE OR VERTEX LIES ON: the body of the part the datum stands in, or a body of a part
+/// placed in the assembly the datum stands in, read in that part's place and carried into the assembly through an
+/// external reference.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DatumBody {
+    /// The body of the part the datum stands in, as it stands at the datum's place in the timeline.
+    #[default]
+    OfPart,
+    /// A body of a part placed in the assembly the datum stands in.
+    Of(BodyRef),
 }
 
 /// What a datum plane is offset from.
@@ -129,6 +145,9 @@ pub enum PointDef {
     AtVertex {
         /// The vertex.
         vertex: TopoRef,
+        /// The body it lies on.
+        #[serde(default)]
+        body: DatumBody,
     },
 }
 
@@ -168,11 +187,17 @@ pub enum AxisDef {
     FromEdge {
         /// The edge.
         edge: TopoRef,
+        /// The body it lies on.
+        #[serde(default)]
+        body: DatumBody,
     },
     /// Along the axis of a cylindrical or conical face of a body, held by its topological name.
     FromFace {
         /// The face.
         face: TopoRef,
+        /// The body it lies on.
+        #[serde(default)]
+        body: DatumBody,
     },
     /// Along an edge or a face of a body whose node is no longer in the document: a file of the released program
     /// holds axes on bodies deleted. The axis is placed nowhere, and its node says that what it was built on is gone
@@ -181,6 +206,58 @@ pub enum AxisDef {
         /// The body that is gone.
         body: BodyRef,
     },
+}
+
+impl DatumBody {
+    /// THE GEOMETRY OF ANOTHER PART a datum reads, made by `source` from the body: `None` for the body of its own part.
+    fn read_on(self, source: impl FnOnce(BodyRef) -> ExternalSource) -> Option<ExternalSource> {
+        match self {
+            DatumBody::OfPart => None,
+            DatumBody::Of(body) => Some(source(body)),
+        }
+    }
+}
+
+impl PlaneDef {
+    /// THE FACE OF ANOTHER PART a datum plane is offset from, as the external reference it reads it through names it;
+    /// `None` for a plane on its own part, a base plane, a datum plane or by hand.
+    #[must_use]
+    pub fn read_on(&self) -> Option<ExternalSource> {
+        match self {
+            PlaneDef::Offset(offset) => match &offset.from {
+                OffsetBase::Face(face) => offset.body.read_on(|body| ExternalSource::Face { body, face: face.clone() }),
+                OffsetBase::World(_) | OffsetBase::Plane(_) | OffsetBase::GoneBody(_) => None,
+            },
+            PlaneDef::Manual { .. } => None,
+        }
+    }
+}
+
+impl AxisDef {
+    /// THE EDGE OR THE ROUND FACE OF ANOTHER PART a datum axis lies along, as the external reference it reads it
+    /// through names it; `None` for an axis on its own part, through points or by hand.
+    #[must_use]
+    pub fn read_on(&self) -> Option<ExternalSource> {
+        match self {
+            AxisDef::FromEdge { edge, body } => body.read_on(|body| ExternalSource::Edge { body, edge: edge.clone() }),
+            AxisDef::FromFace { face, body } => body.read_on(|body| ExternalSource::Face { body, face: face.clone() }),
+            AxisDef::Manual { .. } | AxisDef::TwoPoints { .. } | AxisDef::GoneBody { .. } => None,
+        }
+    }
+}
+
+impl PointDef {
+    /// THE VERTEX OF ANOTHER PART a datum point stands at, as the external reference it reads it through names it;
+    /// `None` for a point on its own part or by hand.
+    #[must_use]
+    pub fn read_on(&self) -> Option<ExternalSource> {
+        match self {
+            PointDef::AtVertex { vertex, body } => {
+                body.read_on(|body| ExternalSource::Vertex { body, vertex: vertex.clone() })
+            }
+            PointDef::Manual { .. } => None,
+        }
+    }
 }
 
 /// The record of a datum: a work plane, a datum axis or a datum point.
@@ -214,6 +291,17 @@ impl DatumRec {
             return Some(DatumRec::Point(point));
         }
         None
+    }
+
+    /// THE GEOMETRY OF ANOTHER PART the datum reads through an external reference of its assembly, as `view` holds
+    /// it ([`PlaneDef::read_on`]); `None` for one that reads none or is gone.
+    #[must_use]
+    pub fn read_on(self, view: crate::DocView<'_>) -> Option<ExternalSource> {
+        match self {
+            DatumRec::Plane(id) => view.plane(id)?.def.read_on(),
+            DatumRec::Axis(id) => view.axis(id)?.def.read_on(),
+            DatumRec::Point(id) => view.point(id)?.def.read_on(),
+        }
     }
 
     /// The record as an id of any kind.

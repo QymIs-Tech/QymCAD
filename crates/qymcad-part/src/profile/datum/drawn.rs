@@ -119,7 +119,7 @@ fn place_of(value: &SlotValue, read: &ToolRead<'_>) -> Option<Point3> {
             qymcad_ops::DatumAt::Plane(_) | qymcad_ops::DatumAt::Axis(_) => None,
         };
     }
-    // a vertex is seen in the frame of its body, which stands where its part does
+    // a vertex is read in the frame of the component worked in (`vertex_at`), which stands where it is seen
     let element = element_of(value)?;
-    read.facts.seen_place(element.sub.body(), element.sub.name()).map(|place| read.worked_world().point(place.at))
+    super::shape::vertex_at(read, &element).map(|at| read.worked_world().point(at))
 }

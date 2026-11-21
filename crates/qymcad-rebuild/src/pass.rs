@@ -19,7 +19,7 @@ use qymcad_math::Placement;
 use crate::build::NodeJob;
 use crate::chain::{Stand, pass_through};
 use crate::ctx::{Ctx, ImportOf, WitnessDesk};
-use crate::datum::{place_axis, place_plane, place_point};
+use crate::datum::{DatumAt, place_axis, place_plane, place_point};
 use crate::derived::Witness;
 use crate::graph::Graph;
 use crate::imports::ImportFile;
@@ -547,6 +547,7 @@ struct Seat<'s> {
 /// projections laid from the bodies built so far.
 fn place_held(ctx: &Ctx<'_>, node: &Node, seat: &Seat<'_>) -> Option<Result<Placed, Refusal>> {
     let id = node.id;
+    let at = DatumAt { node: id, seat: seat.foreign };
     match &node.kind {
         FeatureKind::Sketch(sketch) => Some(ctx.sketch(*sketch).and_then(|s| {
             let placed = sketch_frame(ctx, s, seat.foreign)?;
@@ -558,7 +559,7 @@ fn place_held(ctx: &Ctx<'_>, node: &Node, seat: &Seat<'_>) -> Option<Result<Plac
         })),
         FeatureKind::Plane(plane) => {
             Some(ctx.view.plane(*plane).ok_or_else(|| crate::ctx::gone(AnyId::Plane(*plane))).and_then(|p| {
-                place_plane(ctx, id, p).map(|d| Placed::Datum {
+                place_plane(ctx, at, p).map(|d| Placed::Datum {
                     datum: AnyId::Plane(*plane),
                     place: d.place,
                     found: d.found,
@@ -567,7 +568,7 @@ fn place_held(ctx: &Ctx<'_>, node: &Node, seat: &Seat<'_>) -> Option<Result<Plac
         }
         FeatureKind::Point(point) => {
             Some(ctx.view.point(*point).ok_or_else(|| crate::ctx::gone(AnyId::Point(*point))).and_then(|p| {
-                place_point(ctx, id, p).map(|d| Placed::Datum {
+                place_point(ctx, at, p).map(|d| Placed::Datum {
                     datum: AnyId::Point(*point),
                     place: d.place,
                     found: d.found,
@@ -576,7 +577,7 @@ fn place_held(ctx: &Ctx<'_>, node: &Node, seat: &Seat<'_>) -> Option<Result<Plac
         }
         FeatureKind::Axis(axis) => {
             Some(ctx.view.axis(*axis).ok_or_else(|| crate::ctx::gone(AnyId::Axis(*axis))).and_then(|a| {
-                place_axis(ctx, id, a).map(|d| Placed::Datum {
+                place_axis(ctx, at, a).map(|d| Placed::Datum {
                     datum: AnyId::Axis(*axis),
                     place: d.place,
                     found: d.found,

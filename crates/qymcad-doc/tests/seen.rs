@@ -66,21 +66,24 @@ fn holders() -> Vec<Holder> {
             what: "a datum point at a vertex",
             write: |edit, vertex| {
                 let id = edit.view().points().ids().next().expect("a point");
-                edit.points().get_mut(id).expect("the point").def = PointDef::AtVertex { vertex };
+                edit.points().get_mut(id).expect("the point").def =
+                    PointDef::AtVertex { vertex, body: qymcad_doc::DatumBody::OfPart };
             },
         },
         Holder {
             what: "a datum axis along an edge",
             write: |edit, edge| {
                 let id = edit.view().axes().ids().next().expect("an axis");
-                edit.axes().get_mut(id).expect("the axis").def = AxisDef::FromEdge { edge };
+                edit.axes().get_mut(id).expect("the axis").def =
+                    AxisDef::FromEdge { edge, body: qymcad_doc::DatumBody::OfPart };
             },
         },
         Holder {
             what: "a datum axis along a face",
             write: |edit, face| {
                 let id = edit.view().axes().ids().next().expect("an axis");
-                edit.axes().get_mut(id).expect("the axis").def = AxisDef::FromFace { face };
+                edit.axes().get_mut(id).expect("the axis").def =
+                    AxisDef::FromFace { face, body: qymcad_doc::DatumBody::OfPart };
             },
         },
         Holder {
@@ -88,7 +91,12 @@ fn holders() -> Vec<Holder> {
             write: |edit, face| {
                 let id = edit.view().planes().ids().next().expect("a plane");
                 let tilt = PlaneTilt { about_x: Value::literal(0.0), about_y: Value::literal(0.0) };
-                let offset = PlaneOffset { from: OffsetBase::Face(face), offset: Value::literal(0.0), tilt };
+                let offset = PlaneOffset {
+                    from: OffsetBase::Face(face),
+                    offset: Value::literal(0.0),
+                    tilt,
+                    body: qymcad_doc::DatumBody::OfPart,
+                };
                 edit.planes().get_mut(id).expect("the plane").def = PlaneDef::Offset(Box::new(offset));
             },
         },

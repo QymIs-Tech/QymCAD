@@ -14,7 +14,7 @@
 
 use qymcad_doc::Nest;
 use qymcad_doc::{
-    AnyId, ArrayAxis, AxisDef, AxisOnBody, AxisRec, BodyAxis, BodyRef, ComponentRec, DocView, Edit, Extent,
+    AnyId, ArrayAxis, AxisDef, AxisOnBody, AxisRec, BodyAxis, BodyRef, ComponentRec, DatumRec, DocView, Edit, Extent,
     ExternalRefRec, ExternalSource, FaceRef, FeatureKind, Id, NameKind, Node, NodePlace, NodeState, PlaneDef, PlaneRec,
     Refusal, RevolveAxis, SketchPlane, SketchRec, Value, XyzValues, held_by,
 };
@@ -74,6 +74,9 @@ enum Reads {
     /// The node takes the face as a profile or runs up to it: nothing to freeze it onto, so a break leaves it red,
     /// asking for the face again.
     Profile,
+    /// A datum of the assembly stands on the face, the edge or the vertex: a break leaves it red, asking for its base
+    /// again, as a profile.
+    Datum,
 }
 
 /// A datum plane a face is frozen onto in one part: where it lies in the frame of the part, and the sketches of the part
@@ -102,7 +105,11 @@ pub fn frozen_by_break(view: DocView<'_>, id: Id<ExternalRefRec>) -> usize {
 /// What of the consumer of `record` reads the geometry it reads, in timeline order: the sketches seated on its face and
 /// the nodes taking it as a profile or running up to it, or the nodes whose axis lies along its edge.
 fn readers(view: DocView<'_>, record: &ExternalRefRec) -> Vec<Reader> {
+    let datum = |node: &Node| {
+        DatumRec::held_by(&node.kind).and_then(|datum| datum.read_on(view)).filter(|read| *read == record.source)
+    };
     let reads = |node: &Node| match &record.source {
+        _ if datum(node).is_some() => Some(Reads::Datum),
         ExternalSource::Face { body, face } => match held_by(&node.kind) {
             Some(AnyId::Sketch(sketch)) => view
                 .sketch(sketch)
@@ -117,6 +124,7 @@ fn readers(view: DocView<'_>, record: &ExternalRefRec) -> Vec<Reader> {
             let along = BodyAxis::Edge(edge.clone());
             axis_on_body(&node.kind).filter(|on| on.body == *body && on.axis == along).map(|_| Reads::Axis)
         }
+        ExternalSource::Vertex { .. } => None,
     };
     view.timeline()
         .in_order()
@@ -208,12 +216,25 @@ pub(super) fn delete_freezing(
 }
 
 /// A write of the timeline the references of a part are settled after ([`hold_edge_refs`]): the part, the node written
-/// (made or changed; none for a node deleted), and the faces of other parts the write stopped reading (those of a node
-/// deleted, or let go by a change).
+/// (made or changed; none for a node deleted), and the faces and vertices of other parts the write stopped reading
+/// (those of a node deleted, or let go by a change).
 pub(crate) struct HoldAfter {
     pub(crate) part: Id<ComponentRec>,
     pub(crate) written: Option<Id<Node>>,
-    pub(crate) dropped: Vec<FaceRef>,
+    pub(crate) dropped: Vec<ExternalSource>,
+}
+
+/// The faces of other parts `nodes` read, as the references they read them through name them: the faces each takes or
+/// runs up to ([`faces_read`]), and the face, the edge or the vertex a datum of an assembly stands on.
+pub(crate) fn sources_read<'n>(view: DocView<'_>, nodes: impl Iterator<Item = &'n Node>) -> Vec<ExternalSource> {
+    let mut read = Vec::new();
+    for node in nodes {
+        read.extend(
+            faces_read(&node.kind).into_iter().map(|face| ExternalSource::Face { body: face.body, face: face.face }),
+        );
+        read.extend(DatumRec::held_by(&node.kind).and_then(|datum| datum.read_on(view)));
+    }
+    read
 }
 
 /// THE REFERENCES TO EDGES AND FACES OF OTHER PARTS a part HOLDS, settled after a write of its timeline: one for each
@@ -232,7 +253,15 @@ pub(crate) fn hold_edge_refs(edit: &mut Edit<'_>, after: &HoldAfter) -> Result<V
     let view = edit.view().as_view();
     let across = |body: BodyRef| view.node(body.node).is_some_and(|maker| maker.part != part);
     let face_source = |face: FaceRef| ExternalSource::Face { body: face.body, face: face.face };
-    let mut edges: Vec<ExternalSource> = Vec::new();
+    // what the datums of the part (an assembly) read on its parts: each is held while its datum reads it
+    let datums: Vec<ExternalSource> = view
+        .timeline()
+        .in_order()
+        .filter(|node| node.part == part)
+        .filter_map(|node| DatumRec::held_by(&node.kind).and_then(|datum| datum.read_on(view)))
+        .collect();
+    let mut edges: Vec<ExternalSource> =
+        datums.iter().filter(|source| matches!(source, ExternalSource::Edge { .. })).cloned().collect();
     for node in view.timeline().in_order().filter(|node| node.part == part) {
         if let Some(on) = axis_on_body(&node.kind)
             && let BodyAxis::Edge(edge) = &on.axis
@@ -249,8 +278,11 @@ pub(crate) fn hold_edge_refs(edit: &mut Edit<'_>, after: &HoldAfter) -> Result<V
         .and_then(|node| view.node(node))
         .map(|node| faces_read(&node.kind).into_iter().filter(|face| across(face.body)).map(face_source).collect())
         .unwrap_or_default();
-    // a face still read by a node or a sketch of the part keeps its reference
+    // a face still read by a node, a sketch or a datum of the part keeps its reference, a vertex by a datum
     let read_still = |source: &ExternalSource| {
+        if datums.contains(source) {
+            return true;
+        }
         let ExternalSource::Face { body, face } = source else { return false };
         let by_node = view
             .timeline()
@@ -264,16 +296,23 @@ pub(crate) fn hold_edge_refs(edit: &mut Edit<'_>, after: &HoldAfter) -> Result<V
         });
         by_node || by_sketch
     };
-    let dropped: Vec<ExternalSource> = after.dropped.iter().cloned().map(face_source).collect();
+    let dropped = &after.dropped;
     let held = |source: &ExternalSource| view.external_refs().iter().any(|r| r.consumer == part && r.source == *source);
-    let missing: Vec<ExternalSource> = edges.iter().chain(&faces).filter(|source| !held(source)).cloned().collect();
+    let mut missing: Vec<ExternalSource> = Vec::new();
+    for source in edges.iter().chain(&faces).chain(&datums) {
+        if !held(source) && !missing.contains(source) {
+            missing.push(source.clone());
+        }
+    }
     let stale: Vec<Id<ExternalRefRec>> = view
         .external_refs()
         .iter()
         .filter(|r| r.consumer == part)
         .filter(|r| match &r.source {
             ExternalSource::Edge { .. } => !edges.contains(&r.source),
-            ExternalSource::Face { .. } => dropped.contains(&r.source) && !read_still(&r.source),
+            ExternalSource::Face { .. } | ExternalSource::Vertex { .. } => {
+                dropped.contains(&r.source) && !read_still(&r.source)
+            }
         })
         .map(|r| r.id)
         .collect();
@@ -489,7 +528,7 @@ fn frozen(view: DocView<'_>, facts: &dyn DerivedFacts, record: &ExternalRefRec) 
     let unknown = |words| {
         let at = match first.reads {
             Reads::Sketch(sketch) => AnyId::Sketch(sketch),
-            Reads::Axis | Reads::Profile => AnyId::Node(first.node),
+            Reads::Axis | Reads::Profile | Reads::Datum => AnyId::Node(first.node),
         };
         at_record(Phrase::new(words), at)
     };
@@ -512,7 +551,7 @@ fn frozen(view: DocView<'_>, facts: &dyn DerivedFacts, record: &ExternalRefRec) 
             let facts_of = facts.edge_facts(*body, edge).ok_or_else(|| unknown(key!("external-ref-edge-not-known")))?;
             let world = facts_of.edge.axis();
             let mut axes: Vec<FrozenAxis> = Vec::new();
-            for reader in readers {
+            for reader in readers.into_iter().filter(|reader| reader.reads == Reads::Axis) {
                 if let Some(axis) = axes.iter_mut().find(|a| a.first.part == reader.part) {
                     axis.nodes.push(reader.node);
                     continue;
@@ -524,6 +563,8 @@ fn frozen(view: DocView<'_>, facts: &dyn DerivedFacts, record: &ExternalRefRec) 
             }
             Ok(Freezing::Axes(axes))
         }
+        // only a datum point of an assembly reads a vertex, and a break leaves it red, as a profile
+        ExternalSource::Vertex { .. } => Ok(Freezing::Planes(Vec::new())),
     }
 }
 

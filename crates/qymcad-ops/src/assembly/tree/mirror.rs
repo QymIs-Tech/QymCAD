@@ -384,7 +384,7 @@ struct LaidDef {
 /// whose mirror normal runs along none of its axes.
 fn reflected_def(view: DocView<'_>, facts: &dyn DerivedFacts, def: &AxisDef, on: DatumOwner) -> Option<LaidDef> {
     match def {
-        AxisDef::FromEdge { edge } => {
+        AxisDef::FromEdge { edge, .. } => {
             let run = facts.part_body(on.owner).map_or(ImageRun::Reflected, |body| edge_run(facts, body, edge));
             Some(LaidDef { def: def.clone(), run })
         }

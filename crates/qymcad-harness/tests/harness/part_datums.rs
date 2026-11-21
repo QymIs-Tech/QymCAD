@@ -290,3 +290,55 @@ fn the_preview_of_a_datum_plane_off_xz_stands_where_enter_puts_it() {
     assert!(!ys.is_empty(), "GUARD: the plane is previewed");
     assert!(ys.iter().all(|y| (y - 10.0).abs() < 1e-6), "the square stands at y {ys:?}, not at 10");
 }
+
+/// A DATUM PLANE OF AN ASSEMBLY STANDS ON A FACE OF A PART PLACED IN IT: the datum plane taken in the assembly, the top
+/// of the block clicked and 5 typed - the plane is a record of the assembly, it stands 5 over the top at 15, and the
+/// assembly holds a reference to the face it reads. Red before: the click on the block was refused, "an assembly holds
+/// no body".
+#[test]
+fn a_datum_plane_of_an_assembly_stands_on_a_face_of_a_part_placed_in_it() {
+    let mut driver = start("datum-plane-in-assembly");
+    Fixture::BlockInAssembly.build(&mut driver).expect("the block in an assembly");
+    let plane = driver.tool("part", code!("datum-plane")).expect("the datum plane");
+    let using = qymcad_harness::ToolUse::of(
+        plane,
+        vec![Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 })],
+        vec![qymcad_harness::Typed::number(code!("offset"), 5.0)],
+    );
+    let used = driver.use_tool(&using);
+    driver.settle().expect("settled");
+    let seen = driver.harness().read(|read| {
+        let doc = read.doc();
+        let made = doc.timeline().in_order().find(|node| matches!(node.kind, qymcad_doc::FeatureKind::Plane(_)));
+        let plane = made
+            .and_then(|node| if let qymcad_doc::FeatureKind::Plane(plane) = node.kind { Some(plane) } else { None });
+        let height = plane.and_then(|plane| match read.derived().datums().get(&qymcad_doc::AnyId::Plane(plane)) {
+            Some(qymcad_rebuild::DatumPlace::Plane(frame)) => Some(frame.origin.z),
+            Some(qymcad_rebuild::DatumPlace::Axis(_) | qymcad_rebuild::DatumPlace::Point(_)) | None => None,
+        });
+        let root = doc.root();
+        AssemblyPlane {
+            root,
+            owner: made.map(|node| node.part),
+            height,
+            refs: doc.external_refs().iter().filter(|r| r.consumer == root).count(),
+        }
+    });
+    driver.quit();
+    let seen = seen.expect("the program runs");
+    let stands = seen.height.is_some_and(|z| (z - 15.0).abs() < 1e-6);
+    assert!(used.is_ok() && seen.owner == Some(seen.root) && stands && seen.refs == 1, "used {used:?}, {seen:?}");
+}
+
+/// What a check reads of the datum plane made in an assembly.
+#[derive(Debug)]
+struct AssemblyPlane {
+    /// The root assembly.
+    root: qymcad_doc::Id<qymcad_doc::ComponentRec>,
+    /// The component the plane's node stands in.
+    owner: Option<qymcad_doc::Id<qymcad_doc::ComponentRec>>,
+    /// The height the plane stands at.
+    height: Option<f64>,
+    /// The references the root holds.
+    refs: usize,
+}

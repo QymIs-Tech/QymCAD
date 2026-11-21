@@ -146,7 +146,9 @@ impl Walk for ExternalRefRec {
         walk_own(w, id);
         walk_part(w, consumer);
         match source {
-            ExternalSource::Face { body: of, face: read } | ExternalSource::Edge { body: of, edge: read } => {
+            ExternalSource::Face { body: of, face: read }
+            | ExternalSource::Edge { body: of, edge: read }
+            | ExternalSource::Vertex { body: of, vertex: read } => {
                 walk_body(w, of);
                 topo(w, read);
             }

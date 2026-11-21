@@ -246,6 +246,7 @@ pub(super) fn build(edit: &mut Edit<'_>) -> Ids {
         from: OffsetBase::World(BasePlane::Xy),
         offset: lit(5.0),
         tilt: PlaneTilt { about_x: lit(0.0), about_y: lit(0.0) },
+        body: DatumBody::OfPart,
     }));
     let record = PlaneRec { id: plane, name: Name::Given("plane".to_owned()), def, turn: lit(0.0) };
     edit.planes().insert(record).expect("an id");

@@ -97,7 +97,7 @@ fn offset_def(cx: &mut Ctx<'_>, plane: &WorkPlane, from: OffsetBase, offset: Val
         about_x: cx.value(n, "tilt_x", plane.tilt.about_x),
         about_y: cx.value(n, "tilt_y", plane.tilt.about_y),
     };
-    PlaneDef::Offset(Box::new(PlaneOffset { from, offset, tilt }))
+    PlaneDef::Offset(Box::new(PlaneOffset { from, offset, tilt, body: qymcad_doc::DatumBody::OfPart }))
 }
 
 /// What the side of an offset from a base plane is read from.
@@ -192,10 +192,10 @@ pub(crate) fn axes(cx: &mut Ctx<'_>) -> Result<BTreeMap<Id<AxisRec>, AxisRec>, U
                 }
             }
             OldAxis::FromEdge { body, edge } if cx.bodies.contains_key(body) => {
-                AxisDef::FromEdge { edge: cx.one(n, *edge) }
+                AxisDef::FromEdge { edge: cx.one(n, *edge), body: qymcad_doc::DatumBody::OfPart }
             }
             OldAxis::FromFace { body, face } if cx.bodies.contains_key(body) => {
-                AxisDef::FromFace { face: cx.one(n, *face) }
+                AxisDef::FromFace { face: cx.one(n, *face), body: qymcad_doc::DatumBody::OfPart }
             }
             OldAxis::FromEdge { body, .. } | OldAxis::FromFace { body, .. } => {
                 AxisDef::GoneBody { body: gone_body(*body)? }

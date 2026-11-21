@@ -152,11 +152,14 @@ fn plane_shape(doc: DocView<'_>, derived: &Derived, plane: Id<PlaneRec>, to: &Pl
     let offset = if let PlaneDef::Offset(offset) = &record.def { Some(offset.as_ref()) } else { None };
     let offset_from = |kept: bool, start: f64, from: OffsetBase| {
         let placed = match offset {
-            Some(was) if kept => PlaneOffset { from, offset: was.offset.clone(), tilt: was.tilt.clone() },
+            Some(was) if kept => {
+                PlaneOffset { from, offset: was.offset.clone(), tilt: was.tilt.clone(), body: was.body }
+            }
             Some(_) | None => PlaneOffset {
                 from,
                 offset: Value::literal(start),
                 tilt: PlaneTilt { about_x: Value::literal(0.0), about_y: Value::literal(0.0) },
+                body: qymcad_doc::DatumBody::OfPart,
             },
         };
         PlaneDef::Offset(Box::new(placed))

@@ -7,7 +7,8 @@
 //! 1. a new assembly, and in it a housing: a sketch on XY of 60 x 40, extruded 30, its vertical edge rounded, shelled
 //!    from its top, a hole drilled in its front, a datum plane off its back;
 //! 2. a lid: a second part whose sketch stands on the side of the housing (a face of another part), extruded;
-//! 3. the lid joined to the housing, and the joint still in hand made a slider sliding along X of the front;
+//! 3. the lid joined to the housing, and the joint still in hand made a slider sliding along X of the front; a datum
+//!    plane of the assembly off the left side of the housing;
 //! 4. the extrusion of the housing reopened in the middle of the history and made 35 tall, everything after it
 //!    following;
 //! 5. the document saved and opened again;
@@ -66,6 +67,8 @@ pub fn user_case(driver: &mut Driver) -> Result<CaseReport, DriverError> {
         watch.step(driver, "the lid joined to the housing", joined);
         let slides = slide(driver);
         watch.step(driver, "the joint made a slider sliding along X", slides);
+        let datum = assembly_datum(driver, housing);
+        watch.step(driver, "a datum plane of the assembly 10 off the left side of the housing", datum);
     }
     let taller = housing.and_then(|housing| taller(driver, housing));
     watch.step(driver, "the housing made taller in the middle of the history", taller);
@@ -219,6 +222,14 @@ fn join(driver: &mut Driver, pair: Pair) -> Result<StepKind, DriverError> {
     let using = ToolUse { end: End::InHand, ..ToolUse::of(tool, vec![Aim::Face(front), Aim::Face(outer)], Vec::new()) };
     driver.use_tool(&using)?;
     Ok(StepKind::Edit)
+}
+
+/// A DATUM PLANE OF THE ASSEMBLY ON A FACE OF A PART: the datum plane taken in the assembly, the left side of the
+/// housing clicked where the scene shows it, 10 off it; the plane stands in the assembly and follows the housing.
+fn assembly_datum(driver: &mut Driver, housing: AnyId) -> Result<StepKind, DriverError> {
+    let at = body_box(driver, housing).ok_or(DriverError::NotRunning)?;
+    let left = Point3 { x: at.min.x, y: f64::midpoint(at.min.y, at.max.y), z: f64::midpoint(at.min.z, at.max.z) };
+    part_tool(driver, code!("datum-plane"), vec![Aim::Face(left)], vec![Typed::number(code!("offset"), 10.0)])
 }
 
 /// THE JOINT MADE A SLIDER SLIDING ALONG X: the joint of the lid, still in hand after its second click, made a slider

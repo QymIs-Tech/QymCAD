@@ -358,15 +358,18 @@ What a translation reads: the revision, its evaluated values, the bodies of the 
 
 Where the datums of a part stand: planes, points and axes placed from their definitions at every rebuild, so a
 
+- `pub(crate) struct DatumAt` - Where a datum is placed: the node holding it, and the seat of its assembly on another part it reads, when it reads one ([`crate::sketch::foreign_seat`]).
+- `struct ReadOn` - The body a datum's face, edge or vertex is read on, and the carry of what is read there into the datum's own component.
+- `fn read_on(ctx: &Ctx<'_>, at: DatumAt<'_>, read: Option<ExternalSource>) -> Result<ReadOn, Refusal>` - THE BODY A DATUM READS ITS FACE, EDGE OR VERTEX ON: the body of its own part at its place, read as it stands, for a datum that reads no other part (`read` is `None`); or the body of a part placed in its assembly ([`DatumBody::Of`]), read through the external reference the assembly holds to that very geometry and carried into the assembly by the seat ([`seat_carry`]), as a sketch on a face of another part is.
 - `pub(crate) fn plane_on_face(def: &PlaneDef) -> bool` - Whether a plane is defined from a face of the body of its part.
 - `pub(crate) fn point_on_vertex(def: &PointDef) -> bool` - Whether a point is defined at a vertex of the body of its part.
 - `pub(crate) fn axis_on_body(def: &AxisDef) -> bool` - Whether an axis is defined from an edge or a face of the body of its part.
 - `pub(crate) struct DatumPlaced` - A datum placed, with the names carried onto others on the way.
 - `fn datum_number(ctx: &Ctx<'_>, value: DatumValue) -> Result<f64, Refusal>` - The number of a datum value.
 - `fn xyz(ctx: &Ctx<'_>, make: impl Fn(Axis3) -> DatumValue) -> Result<Vec3, Refusal>` - The three numbers of an XYZ datum value.
-- `pub(crate) fn place_plane(ctx: &Ctx<'_>, node: Id<Node>, plane: &PlaneRec) -> Result<DatumPlaced, Refusal>` - Places a datum plane held by `node`.
-- `pub(crate) fn place_point(ctx: &Ctx<'_>, node: Id<Node>, point: &PointRec) -> Result<DatumPlaced, Refusal>` - Places a datum point held by `node`.
-- `pub(crate) fn place_axis(ctx: &Ctx<'_>, node: Id<Node>, axis: &AxisRec) -> Result<DatumPlaced, Refusal>` - Places a datum axis held by `node`; an axis from an edge or a round face is read by the one door of a body axis (`crate::axis`), as a revolve and a circular pattern read theirs.
+- `pub(crate) fn place_plane(ctx: &Ctx<'_>, at: DatumAt<'_>, plane: &PlaneRec) -> Result<DatumPlaced, Refusal>` - Places a datum plane held by `node`.
+- `pub(crate) fn place_point(ctx: &Ctx<'_>, at: DatumAt<'_>, point: &PointRec) -> Result<DatumPlaced, Refusal>` - Places a datum point held by `node`.
+- `pub(crate) fn place_axis(ctx: &Ctx<'_>, at: DatumAt<'_>, axis: &AxisRec) -> Result<DatumPlaced, Refusal>` - Places a datum axis held by `node`; an axis from an edge or a round face is read by the one door of a body axis (`crate::axis`), as a revolve and a circular pattern read theirs.
 - `fn body_gone(node: Id<Node>, body: BodyRef) -> Refusal` - The refusal of a datum held by `node` that stood on `body`, a body whose node is no longer in the document: what it was built on is gone, as the released program said of a datum on a deleted body (`SourceBodyDeleted`).
 
 ## `qymcad_rebuild::derive`
@@ -964,6 +967,7 @@ A sketch read as building input: where its plane stands in its part, the region 
   - `pub(crate) fn same_seat(&self, other: &ForeignSeat) -> bool` - Whether two seats carry a face alike: the same components, and carries that move no point of a unit ball by more than [`tol::SAME_POINT`].
 - `pub(crate) enum SeatMiss` - Why a seat gives no carry for what a node reads on another part ([`seat_carry`]).
 - `pub(crate) fn seat_carry(view: DocView<'_>, seat: &ForeignSeat, source: &ExternalSource) -> Result<Placement, SeatMiss>` - THE CARRY OF GEOMETRY OF ANOTHER PART a node reads through `seat`: the dependency checked first - the node's component, or one it lies in, must hold an external reference to `source` - then the carry of the seat.
+- `pub(crate) fn seat_refusal(source: &ExternalSource, miss: SeatMiss, node: Id<Node>) -> Refusal` - THE REFUSAL OF A SEAT THAT GIVES NO CARRY of `source` for `node`: the words of an edge for an edge, of a face read for a face or a vertex - with no reference held, or with a component that cannot be placed.
 - `pub(crate) fn face_carry(ctx: &Ctx<'_>, node: &Node, seat: Option<&ForeignSeat>, face: &FaceRef) -> Result<Placement, Refusal>` - THE CARRY OF A FACE A NODE READS into the node's own part: none for a face of its own part; for a face of another part, read in context ([`foreign_read`]), the carry of the seat ([`seat_carry`]).
 - `fn carried_plane(ctx: &Ctx<'_>, sketch: &SketchRec, seat: &ForeignSeat, read: &ForeignFace<'_>) -> Result<Plane, Refusal>` - The face plane of a sketch on a face of another component carried into the frame of the sketch's own part, the dependency checked first: the sketch's component, or one it lies in, must hold an external reference to that very face.
 - `struct ForeignFace` - The face of another component a sketch reads, as its own part's frame does not yet see it.

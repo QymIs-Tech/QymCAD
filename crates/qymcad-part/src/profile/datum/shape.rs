@@ -4,9 +4,10 @@
 //! its tool's state are each other's image, so Enter on a datum reopened unchanged applies what it holds.
 
 use qymcad_doc::{
-    AnyId, Axis3, AxisDef, BodyRef, FeatureKind, ItemRef, NodePlace, OffsetBase, PlaneDef, PlaneOffset, PlaneTilt,
-    PointDef, Refusal, RefusalPlace, TopoKind, TopoRef, Value, XyzValues,
+    AnyId, Axis3, AxisDef, BodyRef, ComponentKind, DatumBody, FeatureKind, ItemRef, NodePlace, OffsetBase, PlaneDef,
+    PlaneOffset, PlaneTilt, PointDef, Refusal, RefusalPlace, TopoKind, TopoRef, Value, XyzValues,
 };
+use qymcad_math::Point3;
 use qymcad_ops::{
     ChangeDatum, DatumBase, DatumOn, DatumShape, FeatureOp, NewDatum, OpRequest, PlaneShape, datum_base_refusal,
 };
@@ -20,7 +21,7 @@ use qymcad_tool::{
 
 use super::super::frame::refused;
 use super::{Datum, Hooked, Keys, Xyz};
-use crate::common::{bare, element_of, part_of, part_worked, picked_names, seen_ref};
+use crate::common::{Element, bare, element_of, part_of, part_worked, picked_names, seen_ref};
 
 /// What the datum tool does with a pick: the usual rule, then the judge of what was picked. A datum axis is no edge or
 /// face an axis is laid along; a datum point picked twice makes no axis (`msg-points-coincide`), and with two held a
@@ -52,14 +53,15 @@ pub(super) fn hit(tool: &Hooked, spec: &ToolSpec, state: &ToolState, pick: &Pick
     let Some(element) = element_of(&put.value) else { return answer };
     let body = element.sub.body();
     if put.slot == keys.vertex_numbers {
-        return numbers_of_vertex(keys, state, read.facts.seen_place(body, element.sub.name()).map(|p| p.at));
+        return numbers_of_vertex(keys, state, vertex_at(read, &element));
     }
-    // an assembly holds no body a datum's face, edge or vertex is named on, as the check of the datum says
-    let worked = read.doc.component(part_worked(read)).map(|component| component.kind);
-    if worked == Some(qymcad_doc::ComponentKind::Assembly) {
-        return HitAnswer::Refuse(refused(key!("datum-assembly-on-body"), RefusalPlace::Whole));
-    }
-    if part_of(read, body) != Some(part_worked(read)) {
+    // in an assembly a face, an edge or a vertex of any part placed in it; in a part, one of its own body
+    let worked = part_worked(read);
+    let stands = part_of(read, body).is_some_and(|part| match worked_kind(read) {
+        Some(ComponentKind::Assembly) => read.doc.components().within(qymcad_doc::Nest { inner: part, outer: worked }),
+        Some(ComponentKind::Part) | None => part == worked,
+    });
+    if !stands {
         return HitAnswer::Refuse(refused(key!("part-element-other-part"), RefusalPlace::Whole));
     }
     let on = match element.sub.kind() {
@@ -75,7 +77,7 @@ pub(super) fn hit(tool: &Hooked, spec: &ToolSpec, state: &ToolState, pick: &Pick
 
 /// A vertex clicked for a point at coordinates: its X, Y and Z typed into the fields once, written to three decimals as
 /// the released snap wrote them (`datum_point_snap`), the slot left empty; a vertex not built is refused as a miss.
-fn numbers_of_vertex(keys: &Keys, state: &ToolState, at: Option<qymcad_math::Point3>) -> HitAnswer {
+fn numbers_of_vertex(keys: &Keys, state: &ToolState, at: Option<Point3>) -> HitAnswer {
     let Some(at) = at else {
         return HitAnswer::Refuse(refused(key!("vp-miss-vertex-or-xyz"), RefusalPlace::Whole));
     };
@@ -169,10 +171,12 @@ fn plane(keys: &Keys, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<
             OffsetBase::Face(seen_ref(read, face.ok_or_else(|| Wanted::Slot(keys.base.clone()))?))
         }
     };
+    let face = element_of(held).filter(|e| e.sub.kind() == TopoKind::Face && matches!(from, OffsetBase::Face(_)));
     let offset = PlaneOffset {
         from,
         offset: value(inputs, &keys.offset),
         tilt: PlaneTilt { about_x: value(inputs, &keys.tilt_x), about_y: value(inputs, &keys.tilt_y) },
+        body: face.map_or(DatumBody::OfPart, |face| body_of(read, &face)),
     };
     Ok(DatumShape::Plane(PlaneShape { def: PlaneDef::Offset(Box::new(offset)), turn: value(inputs, &keys.turn) }))
 }
@@ -197,8 +201,8 @@ fn axis(keys: &Keys, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<D
         .ok_or_else(|| Wanted::Slot(keys.reference.clone()))?;
     let along = seen_ref(read, element);
     Ok(DatumShape::Axis(match element.sub.kind() {
-        TopoKind::Face => AxisDef::FromFace { face: along },
-        TopoKind::Edge | TopoKind::Vertex => AxisDef::FromEdge { edge: along },
+        TopoKind::Face => AxisDef::FromFace { face: along, body: body_of(read, &element) },
+        TopoKind::Edge | TopoKind::Vertex => AxisDef::FromEdge { edge: along, body: body_of(read, &element) },
     }))
 }
 
@@ -223,8 +227,8 @@ fn two_points(through: Through<'_>, read: &ToolRead<'_>) -> Option<DatumShape> {
     if let (Some(from), Some(to)) = (datum(through.from), datum(through.to)) {
         return Some(DatumShape::Axis(AxisDef::TwoPoints { from, to }));
     }
-    // the axis is kept in numbers of the part: a datum point is seen in the world and is brought back into the part,
-    // a vertex is seen in the frame of its body, the part's own
+    // the axis is kept in numbers of the component worked in: a datum point is seen in the world and is brought back
+    // into it, a vertex is read by `vertex_at`
     let back = read.worked_world().inverse();
     let at = |value: &SlotValue| {
         if let Some(point) = datum(value) {
@@ -234,7 +238,7 @@ fn two_points(through: Through<'_>, read: &ToolRead<'_>) -> Option<DatumShape> {
             };
         }
         let element = element_of(value).filter(|e| e.sub.kind() == TopoKind::Vertex)?;
-        read.facts.seen_place(element.sub.body(), element.sub.name()).map(|place| place.at)
+        vertex_at(read, &element)
     };
     let from = at(through.from)?;
     let to = at(through.to)?;
@@ -256,7 +260,10 @@ fn point(keys: &Keys, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<
             .find_map(element_of)
             .filter(|e| e.sub.kind() == TopoKind::Vertex)
             .ok_or_else(|| Wanted::Slot(keys.vertex.clone()))?;
-        return Ok(DatumShape::Point(PointDef::AtVertex { vertex: seen_ref(read, vertex) }));
+        return Ok(DatumShape::Point(PointDef::AtVertex {
+            vertex: seen_ref(read, vertex),
+            body: body_of(read, &vertex),
+        }));
     }
     Ok(DatumShape::Point(PointDef::Manual { at: values(inputs, &keys.at) }))
 }
@@ -280,7 +287,11 @@ pub(super) fn reopen(
     let mut state = usual::reopen_from_values(spec, target, &read.doc)?;
     let ReopenTarget::Node(node) = target else { return Ok(state) };
     let Some(record) = read.doc.node(*node) else { return Ok(state) };
-    let body = read.facts.part_body(record.part);
+    let own = read.facts.part_body(record.part);
+    let body = |on: DatumBody| match on {
+        DatumBody::OfPart => own,
+        DatumBody::Of(body) => Some(body),
+    };
     let keys = &tool.keys;
     if let (FeatureKind::Plane(id), Datum::Plane) = (&record.kind, tool.datum)
         && let Some(plane) = read.doc.plane(*id)
@@ -293,7 +304,7 @@ pub(super) fn reopen(
         let base = match &offset.from {
             OffsetBase::World(base) => vec![SlotValue::Plane(PlaneRef::Base(*base))],
             OffsetBase::Plane(other) => vec![SlotValue::Plane(PlaneRef::Datum(*other))],
-            OffsetBase::Face(face) => elements(face, body, SubRef::face),
+            OffsetBase::Face(face) => elements(face, body(offset.body), SubRef::face),
             // the body the face stood on is deleted: the base waits for another face to be picked
             OffsetBase::GoneBody(_) => Vec::new(),
         };
@@ -309,12 +320,12 @@ pub(super) fn reopen(
                 put(&mut state, &keys.points, vec![point(*from), point(*to)]);
                 &keys.two_points
             }
-            AxisDef::FromEdge { edge } => {
-                put(&mut state, &keys.reference, as_axes(elements(edge, body, SubRef::edge)));
+            AxisDef::FromEdge { edge, body: on } => {
+                put(&mut state, &keys.reference, as_axes(elements(edge, body(*on), SubRef::edge)));
                 &keys.edge_face
             }
-            AxisDef::FromFace { face } => {
-                put(&mut state, &keys.reference, as_axes(elements(face, body, SubRef::face)));
+            AxisDef::FromFace { face, body: on } => {
+                put(&mut state, &keys.reference, as_axes(elements(face, body(*on), SubRef::face)));
                 &keys.edge_face
             }
             // the body the edge or face stood on is deleted: the reference waits for another to be picked
@@ -327,14 +338,39 @@ pub(super) fn reopen(
     {
         let by = match &point.def {
             PointDef::Manual { .. } => &keys.coordinates,
-            PointDef::AtVertex { vertex } => {
-                put(&mut state, &keys.vertex, elements(vertex, body, SubRef::vertex));
+            PointDef::AtVertex { vertex, body: on } => {
+                put(&mut state, &keys.vertex, elements(vertex, body(*on), SubRef::vertex));
                 &keys.at_vertex
             }
         };
         state.modes.insert(keys.by.clone(), by.clone());
     }
     Ok(state)
+}
+
+/// The kind of the component a datum tool works in: a part, or an assembly it takes faces, edges and vertices of its
+/// parts in.
+fn worked_kind(read: &ToolRead<'_>) -> Option<ComponentKind> {
+    read.doc.component(part_worked(read)).map(|component| component.kind)
+}
+
+/// THE BODY A DATUM RECORDS ITS FACE, EDGE OR VERTEX ON: in an assembly, the body of the part picked, read through a
+/// reference of the assembly; in a part, its own body at the datum's place.
+fn body_of(read: &ToolRead<'_>, element: &Element) -> DatumBody {
+    match worked_kind(read) {
+        Some(ComponentKind::Assembly) => DatumBody::Of(element.sub.body()),
+        Some(ComponentKind::Part) | None => DatumBody::OfPart,
+    }
+}
+
+/// WHERE A VERTEX PICKED STANDS in the frame of the component worked in: read in the frame of its body, seen in the
+/// world through its part, brought back into the component - the part's own frame in a part, the assembly's in one.
+pub(super) fn vertex_at(read: &ToolRead<'_>, element: &Element) -> Option<Point3> {
+    let body = element.sub.body();
+    let at = read.facts.seen_place(body, element.sub.name())?.at;
+    let part = part_of(read, body)?;
+    let world = qymcad_ops::seen_world(read.doc, read.facts, AnyId::Component(part)).ok()?;
+    Some(read.worked_world().inverse().point(world.point(at)))
 }
 
 /// A slot of the state given these values.

@@ -44,7 +44,9 @@ pub use joints::{
 pub use lead::{DragLead, Grab, drag_lead};
 pub use limits::{LimitEnd, LimitReached, limits_reached};
 pub use mates::GROUP_FEWEST;
-pub(crate) use refs::{HoldAfter, edge_axis_body, freeze_face_readers, held_ref, hold_edge_refs, without_faces_read};
+pub(crate) use refs::{
+    HoldAfter, edge_axis_body, freeze_face_readers, held_ref, hold_edge_refs, sources_read, without_faces_read,
+};
 pub use refs::{faces_read, frozen_by_break, ties_of};
 pub use side::{Reanchored, SideSeen, as_built_hold, side_between, side_choice, side_in_effect, side_reanchored};
 pub use stepped::stepped_placement;

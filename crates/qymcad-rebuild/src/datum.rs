@@ -4,16 +4,48 @@
 //! back to a default place.
 
 use qymcad_doc::{
-    AnyId, Axis3, AxisDef, AxisRec, BodyRef, DatumNumber, DatumRec, DatumValue, Id, Node, OffsetBase, PlaneDef,
-    PlaneRec, PointDef, PointRec, Refusal, ValueKey,
+    AnyId, Axis3, AxisDef, AxisRec, BodyRef, DatumNumber, DatumRec, DatumValue, ExternalSource, Id, Node, OffsetBase,
+    PlaneDef, PlaneRec, PointDef, PointRec, Refusal, ValueKey,
 };
-use qymcad_math::{Angle, AxisLine, Frame3, Plane, Point3, Vec3};
+use qymcad_math::{Angle, AxisLine, Frame3, Placement, Plane, Point3, Vec3};
 use qymcad_ops::{OffsetBy, OffsetFrom, offset_plane};
 use qymcad_phrase::key;
 
 use crate::axis::{edge_axis, face_axis};
 use crate::ctx::{Ctx, carried, what};
-use crate::{DatumPlace, Found, RebuildRefusal};
+use crate::sketch::{ForeignSeat, SeatMiss, seat_carry, seat_refusal};
+use crate::{BodyKey, DatumPlace, Found, RebuildRefusal};
+
+/// Where a datum is placed: the node holding it, and the seat of its assembly on another part it reads, when it reads
+/// one ([`crate::sketch::foreign_seat`]).
+#[derive(Clone, Copy)]
+pub(crate) struct DatumAt<'s> {
+    /// The node holding the datum.
+    pub(crate) node: Id<Node>,
+    /// The seat of the part read in the datum's component.
+    pub(crate) seat: Option<&'s ForeignSeat>,
+}
+
+/// The body a datum's face, edge or vertex is read on, and the carry of what is read there into the datum's own
+/// component.
+struct ReadOn {
+    body: BodyKey,
+    carry: Placement,
+}
+
+/// THE BODY A DATUM READS ITS FACE, EDGE OR VERTEX ON: the body of its own part at its place, read as it stands, for a
+/// datum that reads no other part (`read` is `None`); or the body of a part placed in its assembly
+/// ([`DatumBody::Of`]), read through the external reference the assembly holds to that very geometry and carried into
+/// the assembly by the seat ([`seat_carry`]), as a sketch on a face of another part is.
+fn read_on(ctx: &Ctx<'_>, at: DatumAt<'_>, read: Option<ExternalSource>) -> Result<ReadOn, Refusal> {
+    let node = at.node;
+    let Some(source) = read else {
+        return Ok(ReadOn { body: ctx.target(node)?, carry: Placement::IDENTITY });
+    };
+    let seat = at.seat.ok_or_else(|| seat_refusal(&source, SeatMiss::Unheld, node))?;
+    let carry = seat_carry(ctx.view, seat, &source).map_err(|miss| seat_refusal(&source, miss, node))?;
+    Ok(ReadOn { body: BodyKey::from(source.body()), carry })
+}
 
 /// Whether a plane is defined from a face of the body of its part.
 pub(crate) fn plane_on_face(def: &PlaneDef) -> bool {
@@ -54,7 +86,8 @@ fn xyz(ctx: &Ctx<'_>, make: impl Fn(Axis3) -> DatumValue) -> Result<Vec3, Refusa
 }
 
 /// Places a datum plane held by `node`.
-pub(crate) fn place_plane(ctx: &Ctx<'_>, node: Id<Node>, plane: &PlaneRec) -> Result<DatumPlaced, Refusal> {
+pub(crate) fn place_plane(ctx: &Ctx<'_>, at: DatumAt<'_>, plane: &PlaneRec) -> Result<DatumPlaced, Refusal> {
+    let node = at.node;
     let number = |field: DatumNumber| datum_number(ctx, DatumRec::Plane(plane.id).value(field));
     let turn = Angle::degrees(number(DatumNumber::Turn)?);
     let mut found = Vec::new();
@@ -66,10 +99,10 @@ pub(crate) fn place_plane(ctx: &Ctx<'_>, node: Id<Node>, plane: &PlaneRec) -> Re
                 OffsetBase::Plane(other) => OffsetFrom::Frame(ctx.plane(*other)?),
                 OffsetBase::GoneBody(body) => return Err(body_gone(node, *body)),
                 OffsetBase::Face(face) => {
-                    let body = ctx.target(node)?;
-                    let one = ctx.resolve_one(face, body, what(key!("rebuild-what-plane-face")))?;
+                    let on = read_on(ctx, at, plane.def.read_on())?;
+                    let one = ctx.resolve_one(face, on.body, what(key!("rebuild-what-plane-face")))?;
                     found.extend(carried(&one.resolved));
-                    let flat = ctx.face_plane(body, one.name)?;
+                    let flat = ctx.face_plane(on.body, one.name)?.moved(on.carry);
                     OffsetFrom::Frame(Frame3::from_normal(
                         Plane { origin: flat.project(Point3::ORIGIN), normal: flat.normal },
                         Angle::ZERO,
@@ -89,24 +122,25 @@ pub(crate) fn place_plane(ctx: &Ctx<'_>, node: Id<Node>, plane: &PlaneRec) -> Re
 }
 
 /// Places a datum point held by `node`.
-pub(crate) fn place_point(ctx: &Ctx<'_>, node: Id<Node>, point: &PointRec) -> Result<DatumPlaced, Refusal> {
+pub(crate) fn place_point(ctx: &Ctx<'_>, at: DatumAt<'_>, point: &PointRec) -> Result<DatumPlaced, Refusal> {
     match &point.def {
         PointDef::Manual { at: _ } => {
             let v = xyz(ctx, |axis| DatumRec::Point(point.id).value(DatumNumber::At(axis)))?;
             Ok(DatumPlaced { place: DatumPlace::Point(Point3::from_vec(v)), found: Vec::new() })
         }
-        PointDef::AtVertex { vertex } => {
-            let body = ctx.target(node)?;
-            let one = ctx.resolve_one(vertex, body, what(key!("rebuild-what-point-vertex")))?;
-            let at = ctx.vertex_point(body, one.name)?;
-            Ok(DatumPlaced { place: DatumPlace::Point(at), found: carried(&one.resolved) })
+        PointDef::AtVertex { vertex, .. } => {
+            let on = read_on(ctx, at, point.def.read_on())?;
+            let one = ctx.resolve_one(vertex, on.body, what(key!("rebuild-what-point-vertex")))?;
+            let place = on.carry.point(ctx.vertex_point(on.body, one.name)?);
+            Ok(DatumPlaced { place: DatumPlace::Point(place), found: carried(&one.resolved) })
         }
     }
 }
 
 /// Places a datum axis held by `node`; an axis from an edge or a round face is read by the one door of a body axis
 /// (`crate::axis`), as a revolve and a circular pattern read theirs.
-pub(crate) fn place_axis(ctx: &Ctx<'_>, node: Id<Node>, axis: &AxisRec) -> Result<DatumPlaced, Refusal> {
+pub(crate) fn place_axis(ctx: &Ctx<'_>, at: DatumAt<'_>, axis: &AxisRec) -> Result<DatumPlaced, Refusal> {
+    let node = at.node;
     let not_placed = || RebuildRefusal::DatumNotPlaced { datum: AnyId::Axis(axis.id) }.of_node(node);
     match &axis.def {
         AxisDef::Manual { origin: _, direction: _ } => {
@@ -124,13 +158,15 @@ pub(crate) fn place_axis(ctx: &Ctx<'_>, node: Id<Node>, axis: &AxisRec) -> Resul
             let direction = (to - from).unit().ok_or_else(not_placed)?;
             Ok(DatumPlaced { place: DatumPlace::Axis(AxisLine { origin: from, direction }), found: Vec::new() })
         }
-        AxisDef::FromEdge { edge } => {
-            let read = edge_axis(ctx, ctx.target(node)?, edge)?;
-            Ok(DatumPlaced { place: DatumPlace::Axis(read.line), found: read.found })
+        AxisDef::FromEdge { edge, .. } => {
+            let on = read_on(ctx, at, axis.def.read_on())?;
+            let read = edge_axis(ctx, on.body, edge)?;
+            Ok(DatumPlaced { place: DatumPlace::Axis(read.line.moved(on.carry)), found: read.found })
         }
-        AxisDef::FromFace { face } => {
-            let read = face_axis(ctx, ctx.target(node)?, face, node)?;
-            Ok(DatumPlaced { place: DatumPlace::Axis(read.line), found: read.found })
+        AxisDef::FromFace { face, .. } => {
+            let on = read_on(ctx, at, axis.def.read_on())?;
+            let read = face_axis(ctx, on.body, face, node)?;
+            Ok(DatumPlaced { place: DatumPlace::Axis(read.line.moved(on.carry)), found: read.found })
         }
         AxisDef::GoneBody { body } => Err(body_gone(node, *body)),
     }

@@ -241,6 +241,7 @@ fn place_ranked(edit: &mut Edit<'_>) -> Result<Placed, Refusal> {
             from: OffsetBase::World(BasePlane::Xy),
             offset: Value::literal(5.0),
             tilt: PlaneTilt { about_x: Value::literal(0.0), about_y: Value::literal(0.0) },
+            body: qymcad_doc::DatumBody::OfPart,
         })),
         turn: Value::literal(0.0),
     })?;

@@ -2,6 +2,7 @@
 //! real operations, the real session. A check builds its document as a person's tools build it and reads the derived
 //! data the rebuild leaves.
 
+mod assembly_datums;
 mod assembly_motion;
 #[expect(dead_code, reason = "the bench is shared whole with the probes of the session, the scene and the operations")]
 #[path = "../../../qymcad-session/tests/common/bench.rs"]

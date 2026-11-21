@@ -234,7 +234,10 @@ fn a_datum_on_a_body_deleted_alone_goes_red() {
     );
     bench.settle();
     let side = *bench.body(tube).axes.keys().next().expect("the round face of the cylinder");
-    let from_face = AxisDef::FromFace { face: qymcad_doc::TopoRef::one(bench.pick(tube, side)) };
+    let from_face = AxisDef::FromFace {
+        face: qymcad_doc::TopoRef::one(bench.pick(tube, side)),
+        body: qymcad_doc::DatumBody::OfPart,
+    };
     let made = bench.run(&datum(&bench, DatumShape::Axis(from_face)));
     let axis = made.iter().find_map(|id| if let AnyId::Axis(a) = id { Some(*a) } else { None }).expect("an axis");
     bench.settle();

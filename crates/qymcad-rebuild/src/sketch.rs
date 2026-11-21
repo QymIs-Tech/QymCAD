@@ -82,10 +82,11 @@ pub(crate) fn foreign_read(view: DocView<'_>, node: &Node) -> Option<BodyRef> {
         FeatureKind::Prism(_) | FeatureKind::Sweep(_) | FeatureKind::Loft(_) => {
             other_part(qymcad_ops::faces_read(&node.kind).into_iter().map(|face| face.body).collect())
         }
-        FeatureKind::Plane(_)
-        | FeatureKind::Point(_)
-        | FeatureKind::Axis(_)
-        | FeatureKind::Primitive(_)
+        // a datum of an assembly on a face, an edge or a vertex of a part placed in it ([`qymcad_doc::DatumBody::Of`])
+        FeatureKind::Plane(_) | FeatureKind::Point(_) | FeatureKind::Axis(_) => {
+            qymcad_doc::DatumRec::held_by(&node.kind).and_then(|datum| datum.read_on(view)).map(|read| read.body())
+        }
+        FeatureKind::Primitive(_)
         | FeatureKind::Fillet(_)
         | FeatureKind::Chamfer(_)
         | FeatureKind::Shell(_)
@@ -182,6 +183,22 @@ pub(crate) fn seat_carry(
     seat.carry.ok_or(SeatMiss::Unplaced)
 }
 
+/// THE REFUSAL OF A SEAT THAT GIVES NO CARRY of `source` for `node`: the words of an edge for an edge, of a face read
+/// for a face or a vertex - with no reference held, or with a component that cannot be placed. The one mapping of a
+/// [`SeatMiss`] every reader of another part's geometry says.
+pub(crate) fn seat_refusal(source: &ExternalSource, miss: SeatMiss, node: Id<Node>) -> Refusal {
+    match (source, miss) {
+        (ExternalSource::Edge { .. }, SeatMiss::Unheld) => RebuildRefusal::ForeignEdgeUnheld { node }.of_node(node),
+        (ExternalSource::Edge { .. }, SeatMiss::Unplaced) => RebuildRefusal::ForeignEdgeUnplaced { node }.of_node(node),
+        (ExternalSource::Face { .. } | ExternalSource::Vertex { .. }, SeatMiss::Unheld) => {
+            RebuildRefusal::ForeignFaceReadUnheld { node }.of_node(node)
+        }
+        (ExternalSource::Face { .. } | ExternalSource::Vertex { .. }, SeatMiss::Unplaced) => {
+            RebuildRefusal::ForeignFaceReadUnplaced { node }.of_node(node)
+        }
+    }
+}
+
 /// THE CARRY OF A FACE A NODE READS into the node's own part: none for a face of its own part; for a face of another
 /// part, read in context ([`foreign_read`]), the carry of the seat ([`seat_carry`]).
 ///
@@ -199,13 +216,10 @@ pub(crate) fn face_carry(
     if maker.part == node.part {
         return Ok(Placement::IDENTITY);
     }
-    let unheld = || RebuildRefusal::ForeignFaceReadUnheld { node: node.id }.of_node(node.id);
-    let seat = seat.filter(|seat| seat.from == maker.part).ok_or_else(unheld)?;
     let source = ExternalSource::Face { body: face.body, face: face.face.clone() };
-    seat_carry(ctx.view, seat, &source).map_err(|miss| match miss {
-        SeatMiss::Unheld => unheld(),
-        SeatMiss::Unplaced => RebuildRefusal::ForeignFaceReadUnplaced { node: node.id }.of_node(node.id),
-    })
+    let seat =
+        seat.filter(|seat| seat.from == maker.part).ok_or_else(|| seat_refusal(&source, SeatMiss::Unheld, node.id))?;
+    seat_carry(ctx.view, seat, &source).map_err(|miss| seat_refusal(&source, miss, node.id))
 }
 
 /// The face plane of a sketch on a face of another component carried into the frame of the sketch's own part, the

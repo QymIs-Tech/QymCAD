@@ -976,6 +976,7 @@ The walks of the datums, the parameters, the embedded sources and the free conto
   - `fn walk(&mut self, w: &mut dyn Walker)`
 - `impl Walk for FreeContourRec`
   - `fn walk(&mut self, w: &mut dyn Walker)`
+- `fn datum_body(w: &mut dyn Walker, body: &mut DatumBody)` - The body a datum's face, edge or vertex lies on walked: a body of another part is read as an input.
 - `impl Walk for PlaneRec`
   - `fn walk(&mut self, w: &mut dyn Walker)`
 - `impl Walk for PointRec`
@@ -1262,16 +1263,26 @@ The datum records: planes, points and axes a person places to build on. Each hol
 - `pub struct PlaneRec` - A datum plane.
 - `pub enum PlaneDef` - How a datum plane is placed.
 - `pub struct PlaneOffset` - A datum plane offset from a base plane, a face or another datum plane.
+- `pub enum DatumBody` - THE BODY A DATUM'S FACE, EDGE OR VERTEX LIES ON: the body of the part the datum stands in, or a body of a part placed in the assembly the datum stands in, read in that part's place and carried into the assembly through an external reference.
 - `pub enum OffsetBase` - What a datum plane is offset from.
 - `pub struct PlaneTilt` - The tilt of an offset plane: about the plane's own X axis first, then about its own Y axis, both axes of the plane before the tilt.
 - `pub struct PointRec` - A datum point.
 - `pub enum PointDef` - How a datum point is placed.
 - `pub struct AxisRec` - A datum axis.
 - `pub enum AxisDef` - How a datum axis is placed.
+- `impl DatumBody`
+  - `fn read_on(self, source: impl FnOnce(BodyRef) -> ExternalSource) -> Option<ExternalSource>` - THE GEOMETRY OF ANOTHER PART a datum reads, made by `source` from the body: `None` for the body of its own part.
+- `impl PlaneDef`
+  - `pub fn read_on(&self) -> Option<ExternalSource>` - THE FACE OF ANOTHER PART a datum plane is offset from, as the external reference it reads it through names it; `None` for a plane on its own part, a base plane, a datum plane or by hand.
+- `impl AxisDef`
+  - `pub fn read_on(&self) -> Option<ExternalSource>` - THE EDGE OR THE ROUND FACE OF ANOTHER PART a datum axis lies along, as the external reference it reads it through names it; `None` for an axis on its own part, through points or by hand.
+- `impl PointDef`
+  - `pub fn read_on(&self) -> Option<ExternalSource>` - THE VERTEX OF ANOTHER PART a datum point stands at, as the external reference it reads it through names it; `None` for a point on its own part or by hand.
 - `pub enum DatumRec` - The record of a datum: a work plane, a datum axis or a datum point.
 - `impl DatumRec`
   - `pub fn held_by(kind: &FeatureKind) -> Option<DatumRec>` - The record a datum node holds; `None` for a node that holds no datum.
   - `pub fn of(id: AnyId) -> Option<DatumRec>` - The datum `id` names; `None` for a record of another kind.
+  - `pub fn read_on(self, view: crate::DocView<'_>) -> Option<ExternalSource>` - THE GEOMETRY OF ANOTHER PART the datum reads through an external reference of its assembly, as `view` holds it ([`PlaneDef::read_on`]); `None` for one that reads none or is gone.
   - `pub fn id(self) -> AnyId` - The record as an id of any kind.
   - `pub fn value(self, field: DatumNumber) -> DatumValue` - Number `field` of the datum.
   - `pub fn key(self, field: DatumNumber) -> ValueKey` - The key of number `field` of the datum.

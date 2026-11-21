@@ -7,7 +7,7 @@ use super::{
 };
 
 use super::topo::topo;
-use crate::records::{AxisDef, OffsetBase, PlaneDef, PlaneOffset, PlaneTilt, PointDef};
+use crate::records::{AxisDef, DatumBody, OffsetBase, PlaneDef, PlaneOffset, PlaneTilt, PointDef};
 
 impl Walk for ParamRec {
     fn walk(&mut self, w: &mut dyn Walker) {
@@ -31,6 +31,14 @@ impl Walk for FreeContourRec {
     }
 }
 
+/// The body a datum's face, edge or vertex lies on walked: a body of another part is read as an input.
+fn datum_body(w: &mut dyn Walker, body: &mut DatumBody) {
+    match body {
+        DatumBody::OfPart => {}
+        DatumBody::Of(body) => walk_body(w, body),
+    }
+}
+
 impl Walk for PlaneRec {
     fn walk(&mut self, w: &mut dyn Walker) {
         let PlaneRec { id, name: _, def, turn: _ } = self;
@@ -38,8 +46,9 @@ impl Walk for PlaneRec {
         match def {
             PlaneDef::Manual { origin: _, normal: _ } => {}
             PlaneDef::Offset(offset) => {
-                let PlaneOffset { from, offset: _, tilt } = offset.as_mut();
+                let PlaneOffset { from, offset: _, tilt, body } = offset.as_mut();
                 let PlaneTilt { about_x: _, about_y: _ } = tilt;
+                datum_body(w, body);
                 match from {
                     OffsetBase::World(_) => {}
                     OffsetBase::Face(face) => topo(w, face),
@@ -57,7 +66,10 @@ impl Walk for PointRec {
         walk_own(w, id);
         match def {
             PointDef::Manual { at: _ } => {}
-            PointDef::AtVertex { vertex } => topo(w, vertex),
+            PointDef::AtVertex { vertex, body } => {
+                topo(w, vertex);
+                datum_body(w, body);
+            }
         }
     }
 }
@@ -72,7 +84,10 @@ impl Walk for AxisRec {
                 walk_input(w, from);
                 walk_input(w, to);
             }
-            AxisDef::FromEdge { edge: geometry } | AxisDef::FromFace { face: geometry } => topo(w, geometry),
+            AxisDef::FromEdge { edge: geometry, body } | AxisDef::FromFace { face: geometry, body } => {
+                topo(w, geometry);
+                datum_body(w, body);
+            }
             AxisDef::GoneBody { body } => walk_body(w, body),
         }
     }

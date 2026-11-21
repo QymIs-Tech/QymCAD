@@ -111,6 +111,7 @@ fn a_plane_card_says_its_base_its_offset_as_a_typed_number_and_where_it_stands()
         from: OffsetBase::World(BasePlane::Xy),
         offset: Value::literal(20.0),
         tilt: PlaneTilt { about_x: Value::literal(0.0), about_y: Value::literal(0.0) },
+        body: qymcad_doc::DatumBody::OfPart,
     }));
     let shape = DatumShape::Plane(PlaneShape { def, turn: Value::literal(0.0) });
     let made = run(
@@ -168,6 +169,7 @@ fn a_switch_on_the_card_of_a_plane_starts_it_where_the_released_card_started_it(
         from: OffsetBase::World(BasePlane::Xy),
         offset: Value::literal(20.0),
         tilt: PlaneTilt { about_x: Value::literal(0.0), about_y: Value::literal(0.0) },
+        body: qymcad_doc::DatumBody::OfPart,
     }));
     let shape = DatumShape::Plane(PlaneShape { def, turn: Value::literal(0.0) });
     let made = run(

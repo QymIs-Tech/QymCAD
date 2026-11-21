@@ -109,7 +109,8 @@ reader. Nothing derived lives here.
 - `MirrorFeature`, `LinearArrayFeature`, `CircularArrayFeature`, `BodyBooleanFeature`, `MoveFeature`, `PieceFeature`, `MirrorPartFeature`, `InstanceFeature` - the operations that copy, place or combine whole bodies; a linear or circular array copies its body whole or repeats the features it names
 - `ImportFeature`, `MeshPieceFeature`, `MeshSolidFeature`, `MeshRecognisedFeature`, `SourceItem` - the operations that bring a body from a file or a mesh
 - `FaceCopyFeature`, `OffsetSurfaceFeature`, `SurfaceReplaceFeature`, `PatchFeature`, `StitchFeature`, `TrimFeature`, `SplitFaceFeature`, `SplitBodyFeature`, `FeaturePlane`, `BodyAxis`, `AxisOnBody` - the operations on surfaces and the splits by a plane; a plane or an axis read from a body at every rebuild
-- `PlaneRec`, `PlaneDef`, `PlaneOffset`, `OffsetBase`, `PointRec`, `PointDef`, `AxisRec`, `AxisDef`, `XyzValues`, `XyzValues::along` - datum planes, points and axes, by their definition
+- `PlaneRec`, `PlaneDef`, `PlaneOffset`, `OffsetBase`, `PointRec`, `PointDef`, `AxisRec`, `AxisDef`, `DatumBody`, `XyzValues`, `XyzValues::along` - datum planes, points and axes, by their definition; the body a face, an edge or a vertex of one lies on (its own part's, or a part placed in its assembly)
+- `PlaneDef::read_on`, `AxisDef::read_on`, `PointDef::read_on`, `DatumRec::read_on` - the geometry of another part a datum of an assembly reads, as the external reference it reads it through names it
 - `DatumRec`, `DatumRec::held_by`, `DatumRec::of`, `DatumRec::id`, `DatumRec::value`, `DatumRec::key`, `DatumRec::field_of`, `DatumValue::record` - the record of a datum: held by a node, named by an id, each of its numbers and their keys, and the datum a number belongs to
 - `ParamRec` - a global parameter
 - `ComponentRec`, `ComponentKind`, `Visibility`, `Grounding` - a part or an assembly, shown or hidden, grounded or free
@@ -118,7 +119,7 @@ reader. Nothing derived lives here.
 - `MateRec`, `MateKind`, `WidthMate`, `TangentMate`, `TangentSurface` - mates that are not a joint between a pair of connectors
 - `RelationRec`, `RelationKind`, `RelationKind::motions`, `RelationKind::joints`, `RelationKind::ratio_meaning`, `RelationSlot`, `RelationSense` - a relation between two joint slots
 - `CompPatternRec`, `CompPatternLayout`, `CompPatternAxis`, `CompRows`, `CopiesMade` - a pattern of components
-- `ExternalRefRec`, `ExternalSource`, `ExternalSource::body` - a reference from one component into another's geometry: a face a sketch stands on, or an edge an axis of a revolution or a circular pattern lies along
+- `ExternalRefRec`, `ExternalSource`, `ExternalSource::body` - a reference from one component into another's geometry: a face a sketch or a datum plane stands on, an edge an axis of a revolution, a circular pattern or a datum lies along, or a vertex a datum point stands at
 - `FreeContourRec`, `FreeContourRec::contour` - a contour standing outside every sketch and the exact contour its curves make
 - `SourceRec`, `SideRec`, `Colours`, `FaceColour`, `TriangleColours`, `TriangleColours::new`, `TriangleColours::of_triangles`, `TriangleColours::of_triangle`, `TriangleColours::palette`, `MAX_PALETTE` - the embedded originals of imported files and the colours files gave to parts, faces and triangles
 - `Colours::of_part`, `PART_COLOURS`, `part_turns`, `PartTurns`, `keep_colours_past_a_deletion` - the colour of a part (kept, else the colour of its turn among the parts), and the colours of their turns kept for the parts left when an edit takes a part away

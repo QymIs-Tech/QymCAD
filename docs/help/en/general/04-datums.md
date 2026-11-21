@@ -41,6 +41,15 @@ from: the part changes — the datum rebuilds, and everything standing on it wit
 and an axis or a point given in numbers do not depend on the part — you start from them when there is nothing yet to
 build on.
 
+## Datums in an assembly
+
+In an assembly or a sub-assembly the same three commands make datums of the assembly: from its base planes, from
+another datum, by values, or on a face, an edge or a vertex of a part placed in it. Such a datum follows the part when
+the part is moved or changed.
+
+Each datum in the tree has its own checkbox: untick it to hide the datum in 3D. In an assembly the switch "Datums" on
+the path bar hides the datums of all its parts at once; switched on, it shows every datum whose own checkbox is ticked.
+
 ## If it did not work
 
 - The datum is red — what it was taken from is gone: a fillet ate the face, an edge went away after an edit. Open the

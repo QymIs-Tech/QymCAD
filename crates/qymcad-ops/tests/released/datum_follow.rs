@@ -111,7 +111,8 @@ fn a_point_at_a_vertex_follows_the_vertex_when_its_block_grows() {
     let Upright { top: corner, foot, .. } = upright_top(&bench, block);
     let point_at = |bench: &mut Bench, at: &Corner| {
         let vertex = TopoRef::one(bench.pick(block, at.name));
-        let made = bench.run(&datum(bench, DatumShape::Point(PointDef::AtVertex { vertex })));
+        let made = bench
+            .run(&datum(bench, DatumShape::Point(PointDef::AtVertex { vertex, body: qymcad_doc::DatumBody::OfPart })));
         made_of(&made, |id| if let AnyId::Point(p) = id { Some(*p) } else { None })
     };
     let point = point_at(&mut bench, &corner);
@@ -142,7 +143,8 @@ fn an_axis_along_an_edge_and_one_along_a_round_face_follow_what_they_stand_on() 
     let block = bench.block(Vec3 { x: 20.0, y: 20.0, z: 10.0 });
     let Upright { edge, top: corner, .. } = upright_top(&bench, block);
     let along = TopoRef::one(bench.pick(block, edge));
-    let made = bench.run(&datum(&bench, DatumShape::Axis(AxisDef::FromEdge { edge: along })));
+    let made = bench
+        .run(&datum(&bench, DatumShape::Axis(AxisDef::FromEdge { edge: along, body: qymcad_doc::DatumBody::OfPart })));
     let axis = made_of(&made, |id| if let AnyId::Axis(a) = id { Some(*a) } else { None });
     bench.height(block, 20.0);
     bench.settle();
@@ -173,8 +175,13 @@ fn an_axis_along_an_edge_and_one_along_a_round_face_follow_what_they_stand_on() 
                 .is_some_and(|seen| seen.way.is_none_or(|w| w.get().z.abs() < 0.5))
         })
         .expect("the side of the drum");
-    let made =
-        bench.run(&datum(&bench, DatumShape::Axis(AxisDef::FromFace { face: TopoRef::one(bench.pick(drum, side)) })));
+    let made = bench.run(&datum(
+        &bench,
+        DatumShape::Axis(AxisDef::FromFace {
+            face: TopoRef::one(bench.pick(drum, side)),
+            body: qymcad_doc::DatumBody::OfPart,
+        }),
+    ));
     let axis = made_of(&made, |id| if let AnyId::Axis(a) = id { Some(*a) } else { None });
     let held = bench.sketch_held(sketch);
     let centre = held
@@ -293,7 +300,8 @@ fn an_axis_taken_from_a_level_edge_runs_along_it_at_once() {
         .map(|e| e.name)
         .expect("the top edge of the front");
     let along = TopoRef::one(bench.pick(block, front));
-    let made = bench.run(&datum(&bench, DatumShape::Axis(AxisDef::FromEdge { edge: along })));
+    let made = bench
+        .run(&datum(&bench, DatumShape::Axis(AxisDef::FromEdge { edge: along, body: qymcad_doc::DatumBody::OfPart })));
     let axis = made_of(&made, |id| if let AnyId::Axis(a) = id { Some(*a) } else { None });
     match place_of(&bench, AnyId::Axis(axis)) {
         Some(DatumPlace::Axis(line))

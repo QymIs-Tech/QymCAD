@@ -108,6 +108,17 @@ impl DatumShape {
             DatumShape::Point(_) => FeatureCode::Point,
         }
     }
+
+    /// The geometry of another part the datum reads through an external reference of its assembly
+    /// ([`qymcad_doc::PlaneDef::read_on`]); `None` for one that reads none.
+    #[must_use]
+    pub fn read_on(&self) -> Option<qymcad_doc::ExternalSource> {
+        match self {
+            DatumShape::Plane(shape) => shape.def.read_on(),
+            DatumShape::Axis(def) => def.read_on(),
+            DatumShape::Point(def) => def.read_on(),
+        }
+    }
 }
 
 /// How a datum plane is placed, and its turn about its normal.

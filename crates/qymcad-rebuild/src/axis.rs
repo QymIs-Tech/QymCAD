@@ -127,10 +127,8 @@ pub(crate) fn node_axis(
     let read = body_axis(ctx, BodyKey::from(on.body), &on.axis, node)?;
     let (Some(seat), BodyAxis::Edge(edge)) = (seat, &on.axis) else { return Ok(read) };
     let source = ExternalSource::Edge { body: on.body, edge: edge.clone() };
-    let carry = crate::sketch::seat_carry(ctx.view, seat, &source).map_err(|miss| match miss {
-        crate::sketch::SeatMiss::Unheld => RebuildRefusal::ForeignEdgeUnheld { node }.of_node(node),
-        crate::sketch::SeatMiss::Unplaced => RebuildRefusal::ForeignEdgeUnplaced { node }.of_node(node),
-    })?;
+    let carry = crate::sketch::seat_carry(ctx.view, seat, &source)
+        .map_err(|miss| crate::sketch::seat_refusal(&source, miss, node))?;
     let line =
         AxisLine { origin: carry.point(read.line.origin), direction: carry.rotation.apply_unit(read.line.direction) };
     Ok(AxisRead { line, found: read.found })

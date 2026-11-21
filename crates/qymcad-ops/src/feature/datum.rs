@@ -14,9 +14,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::{
-    AnyId, Axis3, AxisDef, AxisRec, ComponentKind, ComponentRec, DatumNumber, DatumRec, DocView, Edit, FeatureKind, Id,
-    NameKind, Node, NodePlace, NodeState, OffsetBase, PlaneDef, PlaneRec, PointDef, PointRec, Refusal, RefusalPlace,
-    StructureRefusal, TopoRef, Value, ValueChange, ValueKey, XyzValues, check_values, stored_value,
+    AnyId, Axis3, AxisDef, AxisRec, ComponentKind, ComponentRec, DatumBody, DatumNumber, DatumRec, DocView, Edit,
+    FeatureKind, Id, NameKind, Node, NodePlace, NodeState, OffsetBase, PlaneDef, PlaneRec, PointDef, PointRec, Refusal,
+    RefusalPlace, StructureRefusal, TopoRef, Value, ValueChange, ValueKey, XyzValues, check_values, stored_value,
 };
 use qymcad_math::{Vec3, tol};
 use qymcad_phrase::{Phrase, key};
@@ -121,15 +121,18 @@ fn base_refusal<'n>(ctx: &CheckCtx<'_>, new: &'n NewDatum) -> Option<Refusal> {
     if new.place != NodePlace::AtBar {
         return None;
     }
-    let body = ctx.facts.part_body(new.part)?;
-    let on = |on: DatumOn, geometry: &'n TopoRef| Some(DatumBase { on, body, geometry });
+    let of = |body: DatumBody| match body {
+        DatumBody::Of(body) => Some(body),
+        DatumBody::OfPart => ctx.facts.part_body(new.part),
+    };
+    let on = |on: DatumOn, body: DatumBody, geometry: &'n TopoRef| Some(DatumBase { on, body: of(body)?, geometry });
     let base = match &new.shape {
         DatumShape::Plane(PlaneShape { def: PlaneDef::Offset(offset), .. }) => match &offset.from {
-            OffsetBase::Face(face) => on(DatumOn::PlaneFace, face),
+            OffsetBase::Face(face) => on(DatumOn::PlaneFace, offset.body, face),
             OffsetBase::World(_) | OffsetBase::Plane(_) | OffsetBase::GoneBody(_) => None,
         },
-        DatumShape::Axis(AxisDef::FromEdge { edge }) => on(DatumOn::AxisEdge, edge),
-        DatumShape::Axis(AxisDef::FromFace { face }) => on(DatumOn::AxisFace, face),
+        DatumShape::Axis(AxisDef::FromEdge { edge, body }) => on(DatumOn::AxisEdge, *body, edge),
+        DatumShape::Axis(AxisDef::FromFace { face, body }) => on(DatumOn::AxisFace, *body, face),
         DatumShape::Plane(PlaneShape { def: PlaneDef::Manual { .. }, .. })
         | DatumShape::Axis(AxisDef::Manual { .. } | AxisDef::TwoPoints { .. } | AxisDef::GoneBody { .. })
         | DatumShape::Point(_) => None,
@@ -162,19 +165,29 @@ struct Standing {
     above: Above,
 }
 
-/// Whether a datum shape stands on a face, an edge or a vertex of a body: such a reference is held by the body of the
-/// component the datum stands in, which an assembly has none of.
-fn on_a_body(shape: &DatumShape) -> bool {
-    match shape {
+/// THE READ OF A DATUM OF AN ASSEMBLY: a face, an edge or a vertex it stands on lies on a body of a part placed in the
+/// assembly ([`DatumBody::Of`]), never on the body of its own part, which an assembly has none of.
+fn assembly_reads(view: DocView<'_>, shape: &DatumShape, stand: Standing) -> Result<(), Refusal> {
+    let own = match shape {
         DatumShape::Plane(PlaneShape { def: PlaneDef::Offset(offset), .. }) => {
-            matches!(offset.from, OffsetBase::Face(_) | OffsetBase::GoneBody(_))
+            matches!(offset.from, OffsetBase::Face(_)) && offset.body == DatumBody::OfPart
         }
-        DatumShape::Axis(AxisDef::FromEdge { .. } | AxisDef::FromFace { .. } | AxisDef::GoneBody { .. })
-        | DatumShape::Point(PointDef::AtVertex { .. }) => true,
+        DatumShape::Axis(AxisDef::FromEdge { body, .. } | AxisDef::FromFace { body, .. })
+        | DatumShape::Point(PointDef::AtVertex { body, .. }) => *body == DatumBody::OfPart,
         DatumShape::Plane(PlaneShape { def: PlaneDef::Manual { .. }, .. })
-        | DatumShape::Axis(AxisDef::Manual { .. } | AxisDef::TwoPoints { .. })
+        | DatumShape::Axis(AxisDef::Manual { .. } | AxisDef::TwoPoints { .. } | AxisDef::GoneBody { .. })
         | DatumShape::Point(PointDef::Manual { .. }) => false,
+    };
+    if own {
+        return Err(said(Phrase::new(key!("datum-assembly-on-body")), stand.at.whole()));
     }
+    let Some(source) = shape.read_on() else { return Ok(()) };
+    let body = source.body();
+    let maker = view.node(body.node).ok_or_else(|| Refusal::gone(AnyId::Node(body.node)))?;
+    if !view.components().within(qymcad_doc::Nest { inner: maker.part, outer: stand.part }) {
+        return Err(said(Phrase::new(key!("datum-assembly-part-elsewhere")), stand.at.whole()));
+    }
+    Ok(())
 }
 
 /// THE check of a datum shape standing at `stand`: it stands in a part or an assembly, an assembly's on no body; the
@@ -185,8 +198,8 @@ fn check_shape(ctx: &CheckCtx<'_>, shape: &DatumShape, stand: Standing) -> Resul
     let Some(part) = view.component(stand.part) else {
         return Err(Refusal::gone(AnyId::Component(stand.part)));
     };
-    if part.kind == ComponentKind::Assembly && on_a_body(shape) {
-        return Err(said(Phrase::new(key!("datum-assembly-on-body")), stand.at.whole()));
+    if part.kind == ComponentKind::Assembly {
+        assembly_reads(view, shape, stand)?;
     }
     check_bases(view, shape, stand)?;
     let worked = worked_out(ctx, shape, stand.at)?;
@@ -347,7 +360,13 @@ pub(crate) fn make(edit: &mut Edit<'_>, new: &NewDatum) -> Result<Applied, Refus
     };
     let node = Node { id: edit.new_id(), name, kind, part: new.part, state: NodeState::Active };
     let node = edit.timeline().insert(node, new.place)?;
-    Ok(Applied { made: vec![record.id(), AnyId::Node(node)], removed: Vec::new() })
+    let mut made = vec![record.id(), AnyId::Node(node)];
+    // a datum of an assembly on a face, an edge or a vertex of a part placed in it reads it through a reference of the
+    // assembly, as a sketch on a face of another part does
+    if let Some(source) = new.shape.read_on() {
+        made.push(crate::assembly::held_ref(edit, new.part, source)?);
+    }
+    Ok(Applied { made, removed: Vec::new() })
 }
 
 /// Replaces how a datum is placed. A name given to a number the new shape no longer holds (the offset of a plane now
@@ -357,6 +376,9 @@ pub(super) fn change(edit: &mut Edit<'_>, change: &ChangeDatum) -> Result<Applie
     let Some(record) = view.node(change.node).and_then(|node| DatumRec::held_by(&node.kind)) else {
         return Err(Refusal::gone(AnyId::Node(change.node)));
     };
+    let part = view.node(change.node).map(|node| node.part);
+    let was_read: Vec<qymcad_doc::ExternalSource> =
+        record.read_on(view).into_iter().filter(|read| Some(read) != change.shape.read_on().as_ref()).collect();
     let kept: BTreeSet<DatumNumber> = numbers(&change.shape).into_iter().map(|n| n.field).collect();
     let dropped: Vec<Ident> = view
         .names()
@@ -380,5 +402,11 @@ pub(super) fn change(edit: &mut Edit<'_>, change: &ChangeDatum) -> Result<Applie
     for name in &dropped {
         names.take(name);
     }
-    Ok(Applied::in_place())
+    // the reference to what the datum now reads made, the one to what it read before gone unless something reads it
+    let mut applied = Applied::in_place();
+    if let Some(part) = part {
+        let after = crate::assembly::HoldAfter { part, written: Some(change.node), dropped: was_read };
+        applied.made.extend(crate::assembly::hold_edge_refs(edit, &after)?);
+    }
+    Ok(applied)
 }
