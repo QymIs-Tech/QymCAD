@@ -56,6 +56,14 @@ pub struct EndIds {
     pub end: Id<SketchPointRec>,
 }
 
+impl EndIds {
+    /// Whether `point` is one of the two ends.
+    #[must_use]
+    pub fn has(self, point: Id<SketchPointRec>) -> bool {
+        self.start == point || self.end == point
+    }
+}
+
 /// The ends of a curve, in the order its exact curve runs; `None` for a whole circle or ellipse or a closed spline.
 #[must_use]
 pub fn ends_of(kind: &EntityKind) -> Option<EndIds> {

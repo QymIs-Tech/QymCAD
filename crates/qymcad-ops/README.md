@@ -77,7 +77,7 @@ derived geometry only through the `DerivedFacts` trait and asks the kernel and t
 - `farther_end`, `LineFrom` - the end of a line a distance from a straight is measured at
 - `tangency`, `TouchPair`, `Tangency` - the constraints that make two curves of a sketch touch
 - `corner_pairs`, `CornerPairs`, `CornerPairs::passed_over`, `CornerPair` - the corners a set of picked curves makes, paired in pick order
-- `curves_ending_at`, `ends_of`, `EndIds` - the sides of a corner at a point: the curves of the sketch ending there, a construction line left out; the ends of a curve in the order it runs
+- `curves_ending_at`, `ends_of`, `EndIds`, `EndIds::has` - the sides of a corner at a point: the curves of the sketch ending there, a construction line left out; the ends of a curve in the order it runs, and whether a point is one of them
 - `corner_limit`, `CornerLimit` - the largest size a set of corners takes
 - `reference_point` - the point a reference place of a sketch holds already
 - `stitched_points` - how many points a stitch within a distance would make one, the ends of curves by the origin made one with it, counted with the numbers and the solver given as the stitch takes its pairs: only those after which a sketch that solved still solves

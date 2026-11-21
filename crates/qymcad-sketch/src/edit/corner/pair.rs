@@ -60,11 +60,8 @@ pub(super) fn straight_joint_in_the_way(held: &[SlotValue], value: &SlotValue, s
         if spoken.contains(point) {
             return false;
         }
-        let there: Vec<Id<EntityRec>> = chosen
-            .iter()
-            .copied()
-            .filter(|curve| ends_of(sketch, *curve).is_some_and(|e| e.start == *point || e.end == *point))
-            .collect();
+        let there: Vec<Id<EntityRec>> =
+            chosen.iter().copied().filter(|curve| ends_of(sketch, *curve).is_some_and(|e| e.has(*point))).collect();
         there.iter().enumerate().any(|(i, first)| {
             there[i + 1..].iter().any(|second| corner_pairs(sketch, &[*first, *second]).straight.contains(point))
         })

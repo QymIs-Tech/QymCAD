@@ -17,6 +17,7 @@ use super::{arc_radii, arcs, chain, curve_count, line_ends, round_sizes};
 use crate::{start, undo_steps};
 
 mod clicks;
+mod kinds;
 
 /// A square 40 x 30 from (0, 10), drawn as one chain: clear of the fixture's line along y = 0.
 pub(super) const SQUARE: [Point2; 5] = [

@@ -880,7 +880,7 @@ Fillet all corners: a shape clicked or selected, every corner of it rounded by o
   - `fn missed(&self, _state: &ToolState) -> Option<Refusal>` - A click off every shape is refused in the tool's own words.
 - `impl FilletAll`
   - `fn cut(state: &ToolState, sketch: &SketchRec) -> Result<CornerCut, Wanted>` - The cut of every corner of the shape held by the radius typed, or what it waits for.
-- `fn shape_corners(sketch: &SketchRec, start: &[Id<EntityRec>]) -> Vec<Id<SketchPointRec>>` - The corners of the shapes the curves belong to: the curves joined end to end with them, and every point where two of those curves meet.
+- `fn shape_corners(sketch: &SketchRec, start: &[Id<EntityRec>]) -> Vec<Id<SketchPointRec>>` - The corners of the shapes the curves belong to: the curves joined end to end with them by the rule of the operation's corners ([`qymcad_ops::curves_ending_at`]: a spline and an ellipse arc are sides, a construction line is none), and every point where two of those curves meet.
 - `pub(super) fn fillet_all() -> Result<Built, KitFault>` - Fillet all corners: a shape clicked or selected, one radius for every corner of it.
 
 ## `qymcad_sketch::edit::corner::pair`
@@ -1088,10 +1088,7 @@ What the editing tools of a sketch share: the frame every one of them is held in
 - `pub(super) fn adds(pick: &Pick) -> bool` - Whether Shift is held: a click with it adds to a set or takes out of it, a click without it replaces the set.
 - `pub(super) fn point_rec_of(value: &SlotValue) -> Option<Id<SketchPointRec>>` - The point of the sketch a held value names: a point selected, or clicked.
 - `pub(super) fn place_of(value: &SlotValue, sketch: &SketchRec) -> Option<Point2>` - The place of the sheet a held value stands at, reading a selected point of the sketch where it stands.
-- `pub(super) fn ends_of(sketch: &SketchRec, curve: Id<EntityRec>) -> Option<Ends2>` - The two ends of a curve that has ends: a line or an arc.
-- `pub(super) struct Ends2` - The two ends of a curve.
-- `impl Ends2`
-  - `pub(super) fn has(self, point: Id<SketchPointRec>) -> bool` - Whether `point` is one of the ends.
+- `pub(super) fn ends_of(sketch: &SketchRec, curve: Id<EntityRec>) -> Option<EndIds>` - The two ends of a curve of the sketch by the rule of the operations ([`qymcad_ops::ends_of`]): a line, an arc, an ellipse with a span and an open spline have them; a circle, a whole ellipse and a closed spline have none.
 - `pub(super) fn nearest_end(sketch: &SketchRec, curve: Id<EntityRec>, near: Point2) -> Option<Id<SketchPointRec>>` - The end of a curve nearest a place, by where the ends stand.
 - `pub(super) trait EditHooks` - The hooks of an editing tool that are its own; the frame ([`Framed`]) answers the rest the same way for every one: the take refused outside an open sketch, the request built over the record of the open sketch, the words and the inputs of the plate worked out over it.
 - `pub(super) struct Framed` - An editing tool held in the frame every editing tool shares.

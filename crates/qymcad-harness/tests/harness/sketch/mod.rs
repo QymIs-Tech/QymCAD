@@ -280,14 +280,24 @@ pub(crate) fn named_input(driver: &Driver, name: &str) -> Option<String> {
     input.flatten()
 }
 
-/// A chain of the line tool through `points`, then the tool put down.
-pub(crate) fn chain(driver: &mut Driver, points: &[Point2]) {
-    let tool = driver.tool("sketch", qymcad_tool::code!("line")).expect("the line tool");
+/// The sketch tool `code` taken, the sheet clicked at each of `points`, then the tool put down.
+fn clicked_through(driver: &mut Driver, code: qymcad_tool::Code, points: &[Point2]) {
+    let tool = driver.tool("sketch", code).expect("the tool");
     driver.take(&tool).expect("taken");
     for at in points {
-        driver.click_aim(&qymcad_tool::Aim::Sheet(*at)).expect("a node of the chain");
+        driver.click_aim(&qymcad_tool::Aim::Sheet(*at)).expect("a node");
     }
     driver.put_down().expect("put down");
+}
+
+/// A chain of the line tool through `points`, then the tool put down.
+pub(crate) fn chain(driver: &mut Driver, points: &[Point2]) {
+    clicked_through(driver, qymcad_tool::code!("line"), points);
+}
+
+/// An open spline of the spline tool through the nodes `nodes`, then the tool put down.
+pub(crate) fn spline(driver: &mut Driver, nodes: &[Point2]) {
+    clicked_through(driver, qymcad_tool::code!("spline"), nodes);
 }
 
 /// Two pictures of the window, before and after something changed.

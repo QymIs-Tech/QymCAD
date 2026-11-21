@@ -598,8 +598,7 @@ fn curve_ending_at(read: &ToolRead<'_>, sketch: Id<SketchRec>, point: Id<SketchP
         .entities
         .iter()
         .find(|entity| match &entity.kind {
-            EntityKind::Line(line) => line.start == point || line.end == point,
-            EntityKind::Arc(arc) => arc.start == point || arc.end == point,
+            EntityKind::Line(_) | EntityKind::Arc(_) => qymcad_ops::ends_of(&entity.kind).is_some_and(|e| e.has(point)),
             EntityKind::Circle { .. } | EntityKind::Ellipse { .. } | EntityKind::Spline { .. } => false,
         })
         .map(|entity| entity.id)

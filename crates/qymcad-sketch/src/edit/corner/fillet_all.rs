@@ -105,8 +105,10 @@ impl FilletAll {
     }
 }
 
-/// The corners of the shapes the curves belong to: the curves joined end to end with them, and every point where two
-/// of those curves meet. A point where three or more curves end is no corner of one shape.
+/// The corners of the shapes the curves belong to: the curves joined end to end with them by the rule of the
+/// operation's corners ([`qymcad_ops::curves_ending_at`]: a spline and an ellipse arc are sides, a construction line is
+/// none), and every point where two of those curves meet. A point where three or more curves end is no corner of one
+/// shape.
 fn shape_corners(sketch: &SketchRec, start: &[Id<EntityRec>]) -> Vec<Id<SketchPointRec>> {
     let mut shape: Vec<Id<EntityRec>> = Vec::new();
     let mut next: Vec<Id<EntityRec>> = start.to_vec();
@@ -116,12 +118,8 @@ fn shape_corners(sketch: &SketchRec, start: &[Id<EntityRec>]) -> Vec<Id<SketchPo
         }
         shape.push(curve);
         let Some(ends) = ends_of(sketch, curve) else { continue };
-        for other in sketch.entities.ids() {
-            if !shape.contains(&other)
-                && ends_of(sketch, other).is_some_and(|theirs| theirs.has(ends.start) || theirs.has(ends.end))
-            {
-                next.push(other);
-            }
+        for end in [ends.start, ends.end] {
+            next.extend(qymcad_ops::curves_ending_at(sketch, end).into_iter().filter(|other| !shape.contains(other)));
         }
     }
     let mut corners = Vec::new();

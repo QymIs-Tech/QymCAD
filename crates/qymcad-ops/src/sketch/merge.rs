@@ -102,7 +102,7 @@ pub(super) fn join_of(sketch: &SketchRec, meet: Meet) -> Option<Merge> {
         sketch
             .entities
             .iter()
-            .filter(|e| super::geometry::ends_of(&e.kind).is_some_and(|ends| ends.start == p || ends.end == p))
+            .filter(|e| super::geometry::ends_of(&e.kind).is_some_and(|ends| ends.has(p)))
             .map(|e| e.id)
             .collect()
     };

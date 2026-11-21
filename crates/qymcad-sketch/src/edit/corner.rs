@@ -484,9 +484,8 @@ fn points_follow_lines(before: &[SlotValue], after: &mut Vec<SlotValue>, sketch:
     let kept = curves(&crossings_of(after).rest);
     let lost: Vec<Id<EntityRec>> =
         curves(&crossings_of(before).rest).into_iter().filter(|curve| !kept.contains(curve)).collect();
-    let ends_at = |curve: &Id<EntityRec>, point: Id<SketchPointRec>| {
-        ends_of(sketch, *curve).is_some_and(|ends| ends.start == point || ends.end == point)
-    };
+    let ends_at =
+        |curve: &Id<EntityRec>, point: Id<SketchPointRec>| ends_of(sketch, *curve).is_some_and(|ends| ends.has(point));
     after.retain(|value| {
         point_rec_of(value).is_none_or(|point| {
             made_before.contains(&point) == made_after.contains(&point)

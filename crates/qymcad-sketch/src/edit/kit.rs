@@ -7,12 +7,12 @@
 use std::sync::Arc;
 
 use qymcad_doc::{
-    AnyId, ConstraintKind, EntityKind, EntityRec, FigureShape, Id, ItemRef, PatternRec, Refusal, SketchPointRec,
-    SketchRec, ValueInput,
+    AnyId, ConstraintKind, EntityRec, FigureShape, Id, ItemRef, PatternRec, Refusal, SketchPointRec, SketchRec,
+    ValueInput,
 };
 use qymcad_math::Point2;
 use qymcad_notice::Notice;
-use qymcad_ops::{OpRequest, SketchOp};
+use qymcad_ops::{EndIds, OpRequest, SketchOp};
 use qymcad_phrase::{Key, MessageKey, Phrase, key};
 use qymcad_pick::{Hit, SketchHit, Wants};
 use qymcad_raster::OverlayList;
@@ -207,29 +207,10 @@ pub(super) fn place_of(value: &SlotValue, sketch: &SketchRec) -> Option<Point2> 
     }
 }
 
-/// The two ends of a curve that has ends: a line or an arc. A circle, an ellipse and a spline have none here.
-pub(super) fn ends_of(sketch: &SketchRec, curve: Id<EntityRec>) -> Option<Ends2> {
-    match sketch.entities.get(curve)?.kind {
-        EntityKind::Line(line) => Some(Ends2 { start: line.start, end: line.end }),
-        EntityKind::Arc(arc) => Some(Ends2 { start: arc.start, end: arc.end }),
-        EntityKind::Circle { .. } | EntityKind::Ellipse { .. } | EntityKind::Spline { .. } => None,
-    }
-}
-
-/// The two ends of a curve.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Ends2 {
-    /// The first end.
-    pub(super) start: Id<SketchPointRec>,
-    /// The second end.
-    pub(super) end: Id<SketchPointRec>,
-}
-
-impl Ends2 {
-    /// Whether `point` is one of the ends.
-    pub(super) fn has(self, point: Id<SketchPointRec>) -> bool {
-        self.start == point || self.end == point
-    }
+/// The two ends of a curve of the sketch by the rule of the operations ([`qymcad_ops::ends_of`]): a line, an arc, an
+/// ellipse with a span and an open spline have them; a circle, a whole ellipse and a closed spline have none.
+pub(super) fn ends_of(sketch: &SketchRec, curve: Id<EntityRec>) -> Option<EndIds> {
+    qymcad_ops::ends_of(&sketch.entities.get(curve)?.kind)
 }
 
 /// The end of a curve nearest a place, by where the ends stand.

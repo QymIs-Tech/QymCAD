@@ -77,7 +77,7 @@ pub fn curves_ending_at(sketch: &SketchRec, point: Id<SketchPointRec>) -> Vec<Id
         .entities
         .iter()
         .filter(|e| e.usage != EntityUse::Construction)
-        .filter(|e| ends_of(&e.kind).is_some_and(|ends| ends.start == point || ends.end == point))
+        .filter(|e| ends_of(&e.kind).is_some_and(|ends| ends.has(point)))
         .map(|e| e.id)
         .collect()
 }

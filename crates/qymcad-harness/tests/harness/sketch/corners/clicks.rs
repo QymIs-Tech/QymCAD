@@ -93,12 +93,10 @@ fn a_corner_of_a_line_and_a_spline_at_a_point_of_three_curves_is_rounded_by_its_
     let mut driver = start("corner-line-spline-sector");
     Fixture::LineInSketch.build(&mut driver).expect("a sketch");
     chain(&mut driver, &[Point2 { x: 0.0, y: 40.0 }, Point2 { x: 40.0, y: 40.0 }, Point2 { x: 40.0, y: 0.0 }]);
-    let spline = driver.tool("sketch", code!("spline")).expect("the spline tool");
-    driver.take(&spline).expect("taken");
-    for node in [Point2 { x: 40.0, y: 40.0 }, Point2 { x: 55.0, y: 48.0 }, Point2 { x: 60.0, y: 65.0 }] {
-        driver.click_aim(&Aim::Sheet(node)).expect("a node");
-    }
-    driver.put_down().expect("put down");
+    crate::sketch::spline(
+        &mut driver,
+        &[Point2 { x: 40.0, y: 40.0 }, Point2 { x: 55.0, y: 48.0 }, Point2 { x: 60.0, y: 65.0 }],
+    );
     let before = curve_count(&mut driver);
     cut(&mut driver, &code!("corner"), None, &[Point2 { x: 39.6, y: 40.8 }], 3.0);
     let laid: Vec<Point2> =

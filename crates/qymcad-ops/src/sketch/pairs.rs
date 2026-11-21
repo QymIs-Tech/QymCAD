@@ -57,7 +57,7 @@ pub fn corner_pairs(sketch: &SketchRec, picked: &[Id<EntityRec>]) -> CornerPairs
         }
     }
     let ends_at = |curve: Id<EntityRec>, point: Id<SketchPointRec>| {
-        sketch.entities.get(curve).and_then(|e| ends_of(&e.kind)).is_some_and(|e| e.start == point || e.end == point)
+        sketch.entities.get(curve).and_then(|e| ends_of(&e.kind)).is_some_and(|e| e.has(point))
     };
     let mut out = CornerPairs::default();
     let mut seen: Vec<Id<SketchPointRec>> = Vec::new();

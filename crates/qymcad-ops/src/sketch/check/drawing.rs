@@ -140,7 +140,7 @@ fn arc_check(s: &SketchRec, by: ArcBy) -> Result<(), Refusal> {
         ArcBy::Tangent { from, at, .. } => {
             let entity = s.entities.get(from).ok_or_else(|| Refusal::gone(AnyId::Entity(from)))?;
             let ends = super::super::geometry::ends_of(&entity.kind);
-            if !ends.is_some_and(|e| e.start == at || e.end == at) {
+            if !ends.is_some_and(|e| e.has(at)) {
                 return Err(r::not_an_end());
             }
         }

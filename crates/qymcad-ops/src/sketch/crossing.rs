@@ -206,7 +206,7 @@ fn joins_a_side_alone(sketch: &SketchRec, joining: Joining) -> bool {
         .entities
         .iter()
         .filter(|e| e.id != joining.half)
-        .filter(|e| ends_of(&e.kind).is_some_and(|ends| ends.start == joining.far || ends.end == joining.far))
+        .filter(|e| ends_of(&e.kind).is_some_and(|ends| ends.has(joining.far)))
         .map(|e| e.id)
         .collect();
     matches!(there[..], [one] if one == joining.corner.first || one == joining.corner.second)
