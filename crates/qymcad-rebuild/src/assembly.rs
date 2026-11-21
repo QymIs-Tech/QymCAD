@@ -18,8 +18,7 @@ use qymcad_math::{Angle, AxisLine, Length, Placement, Point3, Unit3, Vec3, tol};
 use qymcad_ops::{PlacedComponent, joint_slot, slot_index, slot_takes, solver_kind};
 use qymcad_solver::assembly::{
     Amount, Anchor, Anchoring, AsmBody, AsmProblem, AsmRefusal, AsmRequest, AsmResult, Bounds, Contact, Drive,
-    JointKind, Limits, Mate, MateKey, Relation, RollKnowledge, Side, SlotIndex, SlotMotion, SlotRef, Tangency,
-    WidthMate,
+    JointKind, Limits, Mate, MateKey, Relation, RollKnowledge, Side, SlotIndex, SlotRef, Tangency, TurnUnit, WidthMate,
 };
 use qymcad_solver::assembly::{BodyKey as SolverBody, Pull as SolverPull};
 use qymcad_threads::ThreadBudget;
@@ -89,14 +88,6 @@ fn side_of(side: JointSide, nearest: Side) -> Side {
             (SideFacing::Kept, SideRoll::HalfTurn) => Side::RollReversed,
             (SideFacing::Turned, SideRoll::HalfTurn) => Side::BothReversed,
         },
-    }
-}
-
-/// An amount of a slot from a number: degrees for a turn, millimetres for a travel.
-fn amount(motion: SlotMotion, number: f64) -> Amount {
-    match motion {
-        SlotMotion::Turn => Amount::Turn(Angle::degrees(number)),
-        SlotMotion::Travel => Amount::Travel(Length::mm(number)),
     }
 }
 
@@ -496,10 +487,7 @@ fn relations(view: DocView<'_>, evaluation: &Evaluation, faults: &mut Vec<Assemb
             driven: SlotRef { mate: joint_key(r.second.joint), slot: slot_index(r.second.slot) },
             ratio: ratio * sense,
             // captured from the readings (`phase_of`), so in their units: radians for a turn
-            phase: match motion {
-                SlotMotion::Turn => Amount::Turn(Angle::radians(r.phase)),
-                SlotMotion::Travel => Amount::Travel(Length::mm(r.phase)),
-            },
+            phase: Amount::of(motion, r.phase, TurnUnit::Radians),
         });
     }
     relations
@@ -561,7 +549,7 @@ fn joint_mate(
             return None;
         }
         match evaluation.number(&key) {
-            Ok(number) => Some(amount(motion, number)),
+            Ok(number) => Some(Amount::of(motion, number, TurnUnit::Degrees)),
             Err(fault) => {
                 not_read.borrow_mut().push(fault.refusal().at(key));
                 None

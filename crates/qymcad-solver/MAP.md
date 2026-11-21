@@ -22,7 +22,6 @@ THE ASSEMBLY SOLVE DOOR: what of a problem may be solved, the groups no joint ti
 - `struct Prepared`
 - `fn unit_of(motion: SlotMotion) -> f64` - Degrees per radian of a turn, one for a travel: how many units of the boundary (degrees, millimetres) a solver unit (radian, millimetre) is.
 - `fn solver_value(amount: Amount, motion: SlotMotion) -> Option<f64>` - An amount in the solver units of a motion; `None` for a turn given for a travel or the other way.
-- `fn amount_of(value: f64, motion: SlotMotion) -> Amount`
 - `struct PerSlot` - The values of the three slots of a joint, read by [`slot_of`].
 - `fn slot_of<T: Copy>(slot: SlotIndex, values: PerSlot<T>) -> T`
 - `fn bounds_of(mate: &Mate, slot: SlotIndex) -> Bounds`
@@ -255,6 +254,9 @@ THE ASSEMBLY SOLVER: bodies placed so that their joints hold.
 - `pub enum SlotFrame` - Which anchor of a joint the axis of a slot is an axis of ([`JointKind::slot_frame`]).
 - `pub struct Slot` - What a slot of a joint kind moves: along or about which axis of the first anchor (of the second one for the travel of a pin in its slot).
 - `pub enum Amount` - A value of a slot: a turn or a travel.
+- `pub enum TurnUnit` - The unit the number of a turn is written in; a travel is always in millimetres.
+- `impl Amount`
+  - `pub fn of(motion: SlotMotion, number: f64, turn: TurnUnit) -> Amount` - The amount of a slot of `motion` from `number`: in `turn` units for a turn, millimetres for a travel.
 - `pub struct Drive` - The values a joint is driven to; `None` leaves the slot free.
 - `pub struct Bounds` - The range a free slot may move in; `None` leaves that end open.
 - `pub struct Limits` - The ranges of the three slots of a joint.

@@ -584,6 +584,7 @@ The records every entry shares: geometry, borrowed slices and text, names and la
 - `pub(crate) struct QymName` - A name of the document: the bits of a [`qymcad_kernel_port::NameId`].
 - `pub(crate) struct QymLabel` - What the C++ side calls a face or an edge of a shape it holds.
 - `pub(crate) struct QymOptIndex` - A place in a list that may hold none: a parent, a solid, a repeated node, a vertex.
+- `fn present<T>(state: Code<QymHas>, value: T) -> Option<T>` - `value` where `state` says it is present; `None` where it says absent or holds no state.
 - `impl QymOptIndex`
   - `pub(crate) fn held(self) -> Option<u32>` - The place it holds, `None` where it holds none.
 - `pub(crate) struct QymOptRgb` - A colour that may be absent.

@@ -527,10 +527,7 @@ impl Helix {
 
 /// Whether a value stands for the standard's number: the plain number 0.
 fn standing_for_standard(value: &Value) -> bool {
-    match value.input() {
-        ValueInput::Literal(number) => *number == 0.0,
-        ValueInput::Formula(formula) => formula.as_literal() == Some(0.0),
-    }
+    value.input().plain_number() == Some(0.0)
 }
 
 /// The rim a helix runs from, as its node holds it: the edge with the place it stood at ([`seen_ref`]).

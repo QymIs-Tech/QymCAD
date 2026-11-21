@@ -36,10 +36,7 @@ fn body(node: u64, slot: u32) -> BodyRef {
 
 /// The number a value holds as a plain number.
 fn number(value: &Value) -> Option<f64> {
-    match value.input() {
-        ValueInput::Literal(n) => Some(*n),
-        ValueInput::Formula(f) => f.as_literal(),
-    }
+    value.input().plain_number()
 }
 
 /// The text of a value held as a formula.

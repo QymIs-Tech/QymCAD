@@ -8,7 +8,7 @@
 use qymcad_math::{Angle, Length, Placement, Vec3};
 use qymcad_solver::assembly::{
     Amount, Anchoring, AsmResult, AsmSolution, AsmVerdict, AxisIndex, Bounds, Drive, JointKind, Limits, MateKey,
-    SlotIndex, SlotMotion, SlotRef, solve,
+    SlotIndex, SlotMotion, SlotRef, TurnUnit, solve,
 };
 
 use crate::fixtures::{Assembly, Both, Ends, anchor, at, poses, request, turn};
@@ -19,14 +19,6 @@ fn unit(axis: AxisIndex) -> Vec3 {
         AxisIndex::X => Vec3 { x: 1.0, y: 0.0, z: 0.0 },
         AxisIndex::Y => Vec3 { x: 0.0, y: 1.0, z: 0.0 },
         AxisIndex::Z => Vec3 { x: 0.0, y: 0.0, z: 1.0 },
-    }
-}
-
-/// An amount of the motion of a slot: degrees of a turn, millimetres of a travel.
-fn amount(motion: SlotMotion, value: f64) -> Amount {
-    match motion {
-        SlotMotion::Turn => Amount::Turn(Angle::degrees(value)),
-        SlotMotion::Travel => Amount::Travel(Length::mm(value)),
     }
 }
 
@@ -90,7 +82,7 @@ fn free_then_driven(kind: JointKind, slot: SlotIndex, failures: &mut Vec<String>
         failures.push(format!("{label}: a free slot at 7 reads {:?}", reading(&solution, slot_ref)));
     }
     for value in [19.0, 0.0] {
-        let driven = pair(kind, put, in_slot(slot, amount(table.motion, value)));
+        let driven = pair(kind, put, in_slot(slot, Amount::of(table.motion, value, TurnUnit::Degrees)));
         let solution = solve(&driven.assembly.problem, &request(1));
         let landed = poses(&solution)[1];
         let wanted = pose_at(table.axis, table.motion, value);

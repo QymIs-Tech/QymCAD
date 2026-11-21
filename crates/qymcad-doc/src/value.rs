@@ -100,9 +100,16 @@ impl ValueInput {
     /// against a formula that works a number out.
     #[must_use]
     pub fn is_plain_number(&self) -> bool {
+        self.plain_number().is_some()
+    }
+
+    /// The number the input stands for when it is a plain number ([`ValueInput::is_plain_number`]); `None` for a
+    /// formula that works a number out, which only its evaluation answers.
+    #[must_use]
+    pub fn plain_number(&self) -> Option<f64> {
         match self {
-            ValueInput::Literal(_) => true,
-            ValueInput::Formula(formula) => formula.as_literal().is_some(),
+            ValueInput::Literal(number) => Some(*number),
+            ValueInput::Formula(formula) => formula.as_literal(),
         }
     }
 }

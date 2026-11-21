@@ -164,6 +164,29 @@ pub enum Amount {
     Travel(Length),
 }
 
+/// The unit the number of a turn is written in; a travel is always in millimetres.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TurnUnit {
+    /// Degrees, as a person writes a turn.
+    Degrees,
+    /// Radians, as the solver reads a turn.
+    Radians,
+}
+
+impl Amount {
+    /// The amount of a slot of `motion` from `number`: in `turn` units for a turn, millimetres for a travel.
+    #[must_use]
+    pub fn of(motion: SlotMotion, number: f64, turn: TurnUnit) -> Amount {
+        match motion {
+            SlotMotion::Turn => Amount::Turn(match turn {
+                TurnUnit::Degrees => Angle::degrees(number),
+                TurnUnit::Radians => Angle::radians(number),
+            }),
+            SlotMotion::Travel => Amount::Travel(Length::mm(number)),
+        }
+    }
+}
+
 /// The values a joint is driven to; `None` leaves the slot free.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Drive {

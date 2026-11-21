@@ -70,7 +70,6 @@ THE TRANSLATOR from the assembly records to the solver's problem ([`asm_problem`
 - `const HOLD_STEP: u64` - The step between the keys of two holds of one group mate: above every id a document hands out (one allocator counts every record up from 1; 2^48 records are past any document), so a hold never takes the key of another joint, mate or relation, as the id of a record made after the mate would.
 - `pub(crate) fn hold_key(mate: Id<MateRec>, index: usize) -> MateKey` - The solver's key of the hold `index` of a group mate (its member `index + 1` held to its first): the mate's own key for the first hold, the next ones a [`HOLD_STEP`] apart above it.
 - `fn side_of(side: JointSide, nearest: Side) -> Side` - The solver's side of a decided side; an undecided side is the one nearest to how the bodies stand.
-- `fn amount(motion: SlotMotion, number: f64) -> Amount` - An amount of a slot from a number: degrees for a turn, millimetres for a travel.
 - `fn reading_of(amount: Amount) -> f64` - A number of an amount as a reading holds it ([`qymcad_ops::DerivedFacts::slot_reading`]): radians for a turn, millimetres for a travel.
 - `struct Poses` - The world placements of the components, and what could not be placed.
 - `fn world_poses(view: DocView<'_>, evaluation: &Evaluation, on: &LaidOn<'_>) -> Poses` - The world placement of every component, the copies of patterns placed by their patterns.

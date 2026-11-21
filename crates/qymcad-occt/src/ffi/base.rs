@@ -197,13 +197,18 @@ pub(crate) struct QymOptIndex {
 }
 layout!(QymOptIndex, size 8, align 4, state @ 0, index @ 4);
 
+/// `value` where `state` says it is present; `None` where it says absent or holds no state.
+fn present<T>(state: Code<QymHas>, value: T) -> Option<T> {
+    match state.get() {
+        Some(QymHas::Present) => Some(value),
+        Some(QymHas::Absent) | None => None,
+    }
+}
+
 impl QymOptIndex {
     /// The place it holds, `None` where it holds none.
     pub(crate) fn held(self) -> Option<u32> {
-        match self.state.get() {
-            Some(QymHas::Present) => Some(self.index),
-            Some(QymHas::Absent) | None => None,
-        }
+        present(self.state, self.index)
     }
 }
 
@@ -221,10 +226,7 @@ layout!(QymOptRgb, size 8, align 4, state @ 0, rgb @ 4);
 impl QymOptRgb {
     /// The colour it holds, `None` where it holds none.
     pub(crate) fn held(self) -> Option<QymRgb> {
-        match self.state.get() {
-            Some(QymHas::Present) => Some(self.rgb),
-            Some(QymHas::Absent) | None => None,
-        }
+        present(self.state, self.rgb)
     }
 }
 
@@ -242,10 +244,7 @@ layout!(QymOptStr, size 24, align 8, state @ 0, text @ 8);
 impl QymOptStr {
     /// The text it holds, `None` where it holds none.
     pub(crate) fn held(self) -> Option<QymStr> {
-        match self.state.get() {
-            Some(QymHas::Present) => Some(self.text),
-            Some(QymHas::Absent) | None => None,
-        }
+        present(self.state, self.text)
     }
 }
 
@@ -263,10 +262,7 @@ layout!(QymOptVec3, size 32, align 8, state @ 0, value @ 8);
 impl QymOptVec3 {
     /// The direction it holds, `None` where it holds none.
     pub(crate) fn held(self) -> Option<QymVec3> {
-        match self.state.get() {
-            Some(QymHas::Present) => Some(self.value),
-            Some(QymHas::Absent) | None => None,
-        }
+        present(self.state, self.value)
     }
 }
 

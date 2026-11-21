@@ -11,7 +11,6 @@ use qymcad_math::tol;
 use crate::file::all_finite;
 use crate::record::{Held, Seen, Walker, on_held};
 use crate::records::{JointSlots, SlotLimits, SlotRec};
-use crate::{Value, ValueInput};
 
 /// Runs the checks of stored values.
 pub(super) fn check(view: DocView<'_>, entries: &[RecordEntry<'_>], faults: &mut Faults) {
@@ -91,22 +90,15 @@ fn looks(entry: &RecordEntry<'_>, faults: &mut Faults) {
     }
 }
 
-/// The number a value stands for when it is a plain number; a formula is judged with the evaluation, not here.
-pub(super) fn plain(value: &Value) -> Option<f64> {
-    match value.input() {
-        ValueInput::Literal(number) => Some(*number),
-        ValueInput::Formula(formula) => formula.as_literal(),
-    }
-}
-
 /// The lower limit of each joint slot is not above its upper limit, where both are plain numbers. Limits given by
 /// formulas are judged with the evaluation, which reports a crossed pair as a fault of its values.
 fn limits(slots: &JointSlots, joint: AnyId, faults: &mut Faults) {
     let JointSlots { first, second, third } = slots;
     for slot in [first, second, third] {
         let SlotRec { drive: _, limits: SlotLimits { min, max } } = slot;
-        let low = min.as_ref().and_then(plain);
-        let high = max.as_ref().and_then(plain);
+        // a formula is judged with the evaluation, not here
+        let low = min.as_ref().and_then(|value| value.input().plain_number());
+        let high = max.as_ref().and_then(|value| value.input().plain_number());
         if let Some(low) = low
             && let Some(high) = high
             && low > high + tol::VALUE

@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use qymcad_doc::{
     AnyId, AxisDef, AxisRec, Combine, ContourRec, Extent, FaceRef, FeatureField, Id, LoftFeature, LoftResult,
     OffsetBase, PlaneDef, PrimitiveFeature, PrimitiveShape, PrismFeature, Refusal, RevolveAxis, RevolveFeature,
-    SketchPlane, SketchRec, SweepFeature, SweepPath, Value, ValueInput, XyzValues,
+    SketchPlane, SketchRec, SweepFeature, SweepPath, Value, XyzValues,
 };
 use qymcad_kernel_port::Intent;
 use qymcad_math::{Unit3, Vec3, tol};
@@ -324,10 +324,7 @@ fn untilted(value: &Value) -> bool {
 
 /// The number a value holds when it is a plain number.
 fn literal(value: &Value) -> Option<f64> {
-    match value.input() {
-        ValueInput::Literal(n) => Some(*n),
-        ValueInput::Formula(formula) => formula.as_literal(),
-    }
+    value.input().plain_number()
 }
 
 /// Three values that are all plain numbers, as a vector.

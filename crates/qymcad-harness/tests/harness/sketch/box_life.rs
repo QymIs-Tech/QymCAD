@@ -1,7 +1,7 @@
 //! THE LIFE OF THE BOX OF A SHAPE JUST DRAWN, as the released window lived it (stand
 //! `the_life_of_the_box_of_a_rectangle`): the keyboard in its first field, Esc, and a new click of the tool.
 
-use qymcad_doc::{ConstraintKind, ValueInput};
+use qymcad_doc::ConstraintKind;
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point2;
 use qymcad_tool::{Aim, Code, FieldKey, Keyboard, code};
@@ -52,19 +52,11 @@ struct BoxNow {
     first: Option<f64>,
 }
 
-/// A value as its number; `None` for a formula over names.
-fn number(input: &ValueInput) -> Option<f64> {
-    match input {
-        ValueInput::Literal(value) => Some(*value),
-        ValueInput::Formula(formula) => formula.as_literal(),
-    }
-}
-
 /// The box of the tool in hand; `None` with nothing in hand.
 fn box_now(driver: &Driver) -> Option<BoxNow> {
     driver.harness().held(|held| {
         let first = qymcad_tool::box_order(held.spec, held.state, held.derived).first().map(|field| field.key.clone());
-        BoxNow { keyboard: held.keyboard.clone(), first: first.and_then(|key| number(held.state.input(&key)?)) }
+        BoxNow { keyboard: held.keyboard.clone(), first: first.and_then(|key| held.state.input(&key)?.plain_number()) }
     })
 }
 
@@ -79,7 +71,7 @@ fn lengths(driver: &mut Driver) -> Vec<f64> {
                 held.constraints
                     .iter()
                     .filter(|c| matches!(c.kind, ConstraintKind::Distance { .. }))
-                    .filter_map(|c| number(c.dimension()?.value.input()))
+                    .filter_map(|c| c.dimension()?.value.input().plain_number())
                     .collect(),
             )
         })

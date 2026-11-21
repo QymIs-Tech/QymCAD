@@ -10,7 +10,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use qymcad_math::tol;
 use qymcad_value::{CountRange, Limits, count_of};
 
-use super::values::plain;
 use crate::Value;
 use crate::records::{
     CompPatternLayout, CompPatternRec, CompRow, CompRows, ComponentKind, ComponentRec, ConnectorLife, MateKind,
@@ -225,7 +224,8 @@ fn total(layout: &CompPatternLayout) -> Option<u64> {
     // A count that is not whole within the tolerance of values is no count the audit can compare: the judge of values
     // refuses it in its own words (not whole), and a rounded count here would answer a fault of the copies instead.
     let whole = |number: f64| (number - number.round()).abs() <= tol::VALUE;
-    let count = |value: &Value| plain(value).filter(|n| whole(*n)).and_then(|number| count_of(number, range));
+    let count =
+        |value: &Value| value.input().plain_number().filter(|n| whole(*n)).and_then(|number| count_of(number, range));
     match layout {
         CompPatternLayout::Linear(rows) => {
             let CompRows { first, second, third } = rows.as_ref();

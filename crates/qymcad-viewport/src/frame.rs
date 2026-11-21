@@ -305,7 +305,7 @@ fn press(frame: &Frame<'_>, ctx: &egui::Context, reach: PressArea, memory: &mut 
     }
     let flat = matches!(frame.shown.view, View::Flat(_));
     // a press on a thing of the sheet the press does not take begins on the model, and its drag moves the sheet
-    // ([`sheet_pan`]): no box is drawn from it
+    // ([`sheet_drag`]): no box is drawn from it
     let on_model = match frame.picker {
         Picker::Space(_) => frame.picker.on_model(at) || (flat && grab.is_some()),
         Picker::Sheet { .. } => under.is_some() || grab.is_some(),
@@ -332,7 +332,7 @@ fn navigate(
     let frame_from = gesture.frame_from;
     let action = match frame.shown.view {
         View::Space(_) => gesture.action(&frame.table, input),
-        View::Flat(_) => sheet_action(&frame.table, input).or_else(|| sheet_box(input)).or_else(|| sheet_pan(input)),
+        View::Flat(_) => sheet_action(&frame.table, input).or_else(|| sheet_drag(input)),
     };
     if action != Some(NavAction::Frame) {
         gesture.frame_from = None;
@@ -475,19 +475,15 @@ fn trail_begun(frame: &Frame<'_>, at: PointerAt) -> Option<Hit> {
     frame.hit(at).filter(|hit| matches!(hit, Hit::Place { place: EmptyPlace::Sheet { .. } }))
 }
 
-/// The box of a sheet: a drag of the left button alone that began on empty sheet. The left button is the sketch's own
-/// there, so no layout's row draws it; a drag that began on a thing of the sketch carries the thing instead.
-fn sheet_box(input: &PointerInput) -> Option<NavAction> {
+/// The drag of a sheet by the left button alone: begun on empty sheet it draws the box of a selection (the left button
+/// is the sketch's own there, so no layout's row draws it); begun on a thing of the sheet the press did not take (a
+/// curve not selected, a point a drag does not lead) it moves the sheet, under every layout.
+fn sheet_drag(input: &PointerInput) -> Option<NavAction> {
     let left_alone = input.held == qymcad_view::ButtonSet::of(&[qymcad_view::Button::Left]);
-    (left_alone && input.drag == qymcad_view::Drag::OnCanvas && input.began == Began::OnEmpty)
-        .then_some(NavAction::Frame)
-}
-
-/// The move of a sheet by the left button alone: a drag that began on a thing of the sheet the press did not take (a
-/// curve not selected, a point a drag does not lead) moves the sheet, under every layout.
-fn sheet_pan(input: &PointerInput) -> Option<NavAction> {
-    let left_alone = input.held == qymcad_view::ButtonSet::of(&[qymcad_view::Button::Left]);
-    (left_alone && input.drag == qymcad_view::Drag::OnCanvas && input.began == Began::OnModel).then_some(NavAction::Pan)
+    (left_alone && input.drag == qymcad_view::Drag::OnCanvas).then_some(match input.began {
+        Began::OnEmpty => NavAction::Frame,
+        Began::OnModel => NavAction::Pan,
+    })
 }
 
 /// The rectangle the view is laid in.

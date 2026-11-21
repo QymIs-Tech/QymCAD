@@ -55,8 +55,9 @@ Assembly:
   (called by the rebuild)
 - `assembly::AsmProblem`, `AsmRequest`, `Pull`, `BodyKey`, `MateKey`, `AsmBody`, `Anchoring`, `Anchor`,
   `RollKnowledge` - the assembly as the solver sees it, with its opaque keys
-- `assembly::Mate`, `WidthMate`, `Relation`, `SlotRef`, `Drive`, `Amount`, `Bounds`, `Limits`, `Tangency`, `Contact`,
-  `Side` - joints, width mates and relations between slots (gear, rack, screw)
+- `assembly::Mate`, `WidthMate`, `Relation`, `SlotRef`, `Drive`, `Amount`, `Amount::of`, `TurnUnit`, `Bounds`, `Limits`,
+  `Tangency`, `Contact`, `Side` - joints, width mates and relations between slots (gear, rack, screw); an amount of a
+  slot from a number, its turn in degrees or radians
 - `assembly::AsmSolution`, `AsmResult`, `AsmVerdict`, `GroupReport`, `Violation`, `SlotReading`, `PullOutcome`,
   `AsmRefusal` - the answer, reached through its verdict, group by group
 - `assembly::SolveSteps` - whether the run of a group's solve whose poses were kept settled within its steps

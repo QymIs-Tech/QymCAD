@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
-use qymcad_math::{Angle, Groups, Joined, Length, Placement, Vec3, tol};
+use qymcad_math::{Angle, Groups, Joined, Placement, Vec3, tol};
 
 use super::kinds::{Geared, Pins, ReadyMate, held_driver_period, primitives, ratio_period, slot_is_free, slot_measure};
 use super::motion::{Grip, lead, return_free, settle, start_of};
@@ -21,7 +21,7 @@ use super::system::{GroupSys, Owned, Settled};
 use super::{
     Amount, Anchor, Anchoring, AsmProblem, AsmRefusal, AsmRequest, AsmSolution, AsmVerdict, BodyFreedom, BodyKey,
     BodyUnknown, Bounds, GroupReport, JointKind, JointRows, Mate, Motion, PullOutcome, RollKnowledge, SlotIndex,
-    SlotMotion, SlotReading, SlotRef, SolveStart, SolveSteps,
+    SlotMotion, SlotReading, SlotRef, SolveStart, SolveSteps, TurnUnit,
 };
 use crate::parallel::each;
 
@@ -131,13 +131,6 @@ fn solver_value(amount: Amount, motion: SlotMotion) -> Option<f64> {
         (Amount::Turn(angle), SlotMotion::Turn) => Some(angle.to_radians()),
         (Amount::Travel(length), SlotMotion::Travel) => Some(length.mm),
         (Amount::Turn(_), SlotMotion::Travel) | (Amount::Travel(_), SlotMotion::Turn) => None,
-    }
-}
-
-fn amount_of(value: f64, motion: SlotMotion) -> Amount {
-    match motion {
-        SlotMotion::Turn => Amount::Turn(Angle::radians(value)),
-        SlotMotion::Travel => Amount::Travel(Length::mm(value)),
     }
 }
 
@@ -452,7 +445,10 @@ impl Staged<'_> {
             for slot in SlotIndex::ALL {
                 let Some(signed) = slot_measure(&ready, slot) else { continue };
                 let value = signed.sign * measure(&signed.measure, poses).value;
-                out.push(SlotReading { slot: SlotRef { mate, slot }, value: amount_of(value, signed.measure.motion) });
+                out.push(SlotReading {
+                    slot: SlotRef { mate, slot },
+                    value: Amount::of(signed.measure.motion, value, TurnUnit::Radians),
+                });
             }
         }
         out

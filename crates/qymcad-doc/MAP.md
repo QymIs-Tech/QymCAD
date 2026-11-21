@@ -70,7 +70,6 @@ The stored values: queries within their depth, finite numbers, unique parameter 
   - `fn query(&mut self, depth: usize)`
 - `fn may_query(id: AnyId) -> bool` - Whether a record of the kind of `id` may hold a query of topology: a sketch (the face it stands on), a projection (the edges or the face it lays), and every record outside a sketch.
 - `fn looks(entry: &RecordEntry<'_>, faults: &mut Faults)` - A record's queries are within their depth.
-- `pub(super) fn plain(value: &Value) -> Option<f64>` - The number a value stands for when it is a plain number; a formula is judged with the evaluation, not here.
 - `fn limits(slots: &JointSlots, joint: AnyId, faults: &mut Faults)` - The lower limit of each joint slot is not above its upper limit, where both are plain numbers.
 - `fn params(view: DocView<'_>, faults: &mut Faults)` - No two parameters share a name.
 - `fn colours(view: DocView<'_>, faults: &mut Faults)` - The triangle colours of every part are sound.
@@ -1852,6 +1851,7 @@ Every number a person can type: stored as a [`Value`] in exactly one record fiel
   - `pub fn units_fit(&self, quantity: Quantity) -> Result<(), ExprError>` - Whether every unit typed in the input measures `quantity`, the quantity of the field it is typed for ([`Formula::units_fit`]); a plain number carries no unit.
   - `pub fn judged(&self, spec: &ValueSpec, scope: &dyn Scope) -> Result<f64, ValueRefusal>` - THE NUMBER THE INPUT GIVES A FIELD OF `spec`: [`ValueInput::number_for`] with the quantity of the spec, then the number judged against the spec as the evaluation of the document judges it: a count worked out from a formula is its nearest whole number.
   - `pub fn is_plain_number(&self) -> bool` - Whether the input is a plain number: typed as one, or a formula that is one ([`Formula::as_literal`]), as against a formula that works a number out.
+  - `pub fn plain_number(&self) -> Option<f64>` - The number the input stands for when it is a plain number ([`ValueInput::is_plain_number`]); `None` for a formula that works a number out, which only its evaluation answers.
 - `pub struct Value` - A stored value.
 - `impl Value`
   - `pub fn literal(number: f64) -> Value` - A value holding a plain number.

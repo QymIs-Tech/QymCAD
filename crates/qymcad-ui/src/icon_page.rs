@@ -102,7 +102,7 @@ pub fn icon_page(ui: &mut Ui, view: &IconPageView<'_>, state: &mut IconPageState
             }
             let off = ui.add(egui::Button::new(ph::MINUS).small());
             if off.on_hover_text(words.say_key(key!("icontheme-mgr-deactivate-btn"))).clicked() {
-                asked = Some(IconPageAsk::Choice(turned_off(view.choice, id)));
+                asked = Some(IconPageAsk::Choice(turned(view.choice, id, Turn::Off)));
             }
         });
     }
@@ -145,7 +145,7 @@ pub fn icon_page(ui: &mut Ui, view: &IconPageView<'_>, state: &mut IconPageState
                     .add(egui::Button::new(glyph_words(ph::PLUS, &words.say_key(key!("icontheme-mgr-activate-btn")))));
                 if on.clicked() {
                     state.inspected = Some(Inspected::Used(id.clone()));
-                    asked = Some(IconPageAsk::Choice(turned_on(view.choice, id)));
+                    asked = Some(IconPageAsk::Choice(turned(view.choice, id, Turn::On)));
                 }
             } else {
                 let conflict = Notice { tone: Tone::Error, phrase: Phrase::new(key!("icontheme-mgr-conflict-badge")) };
@@ -380,22 +380,32 @@ fn moved(choice: &IconChoice, id: &ResourceId, step: Move) -> IconChoice {
     next
 }
 
-/// The choice with `id` turned off: out of the cascade, among the installed themes turned off.
-fn turned_off(choice: &IconChoice, id: &ResourceId) -> IconChoice {
-    let mut next = choice.clone();
-    next.active.retain(|active| active != id);
-    if !next.inactive.contains(id) {
-        next.inactive.push(id.clone());
-    }
-    next
+/// Which way a theme is turned: out of the cascade or into it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Turn {
+    /// Out of the cascade, among the installed themes turned off.
+    Off,
+    /// Last of the themes turned on, over the default one, as the released manager did.
+    On,
 }
 
-/// The choice with `id` turned on: last of the themes turned on, over the default one, as the released manager did.
-fn turned_on(choice: &IconChoice, id: &ResourceId) -> IconChoice {
+/// The two lists of a choice a turn moves a theme between.
+struct Lists<'a> {
+    from: &'a mut Vec<ResourceId>,
+    to: &'a mut Vec<ResourceId>,
+}
+
+/// The choice with `id` turned `turn`.
+fn turned(choice: &IconChoice, id: &ResourceId, turn: Turn) -> IconChoice {
     let mut next = choice.clone();
-    next.inactive.retain(|inactive| inactive != id);
-    if !next.active.contains(id) {
-        next.active.push(id.clone());
+    let IconChoice { active, inactive, .. } = &mut next;
+    let Lists { from, to } = match turn {
+        Turn::Off => Lists { from: active, to: inactive },
+        Turn::On => Lists { from: inactive, to: active },
+    };
+    from.retain(|other| other != id);
+    if !to.contains(id) {
+        to.push(id.clone());
     }
     next
 }

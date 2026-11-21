@@ -4,8 +4,7 @@
 use qymcad_curve2::thread::{CustomProfile, Pitch, ThreadSide, ThreadSpec, ThreadStandard};
 use qymcad_doc::{
     AnyId, BodyOp, ByStandard, ChamferSize, Combine, Extent, FeatureField, FeatureKind, FeaturePlane, FeatureValue,
-    HolePlace, Id, LoftResult, Node, PrimitiveShape, ThreadPitch, TopoQuery, TopoRef, Value, ValueInput, ValueKey,
-    body_part_name,
+    HolePlace, Id, LoftResult, Node, PrimitiveShape, ThreadPitch, TopoQuery, TopoRef, Value, ValueKey, body_part_name,
 };
 use qymcad_math::{Length, tol};
 use qymcad_phrase::{Arg, DisplayName, Measure, Phrase, Precision, key};
@@ -24,10 +23,7 @@ impl Numbers<'_> {
     /// The number of `field`, its value as typed when the evaluation has none.
     fn of(&self, field: FeatureField, value: &Value) -> f64 {
         let key = ValueKey::Feature(FeatureValue { node: self.node, field });
-        self.input.numbers.number(&key).unwrap_or_else(|_| match value.input() {
-            ValueInput::Literal(number) => *number,
-            ValueInput::Formula(formula) => formula.as_literal().unwrap_or(0.0),
-        })
+        self.input.numbers.number(&key).unwrap_or_else(|_| value.input().plain_number().unwrap_or(0.0))
     }
 
     /// The number of `field` as the tree writes it: digits alone, in millimetres and the person's decimals for a length

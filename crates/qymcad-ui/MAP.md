@@ -409,8 +409,9 @@ THE PAGE OF THE ICON THEMES: the cascade of the themes turned on, the first aske
 - `fn category_key(category: IconCategory) -> qymcad_phrase::Key` - The catalogue key of a category's caption in the gallery.
 - `enum Move` - A move of a theme in the cascade.
 - `fn moved(choice: &IconChoice, id: &ResourceId, step: Move) -> IconChoice` - The choice with `id` moved one place up or down the cascade.
-- `fn turned_off(choice: &IconChoice, id: &ResourceId) -> IconChoice` - The choice with `id` turned off: out of the cascade, among the installed themes turned off.
-- `fn turned_on(choice: &IconChoice, id: &ResourceId) -> IconChoice` - The choice with `id` turned on: last of the themes turned on, over the default one, as the released manager did.
+- `enum Turn` - Which way a theme is turned: out of the cascade or into it.
+- `struct Lists` - The two lists of a choice a turn moves a theme between.
+- `fn turned(choice: &IconChoice, id: &ResourceId, turn: Turn) -> IconChoice` - The choice with `id` turned `turn`.
 - `fn watched_as(choice: &IconChoice, id: &ResourceId, watched: DevWatch) -> IconChoice` - The choice with the folder theme `id` watched (`On`) or not; watching is on while any theme is watched.
 
 ## `qymcad_ui::icon_tools`

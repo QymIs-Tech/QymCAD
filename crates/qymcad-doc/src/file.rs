@@ -40,7 +40,7 @@ use crate::records::{
 };
 use crate::{
     BodyMarks, ComponentTree, DocMeta, DocSettings, DocView, Document, Id, IdAlloc, Sections, SpecSource, Store,
-    Timeline, ValueInput, value_keys,
+    Timeline, value_keys,
 };
 
 /// Which build of the program wrote a file: a stamp of the file, passed to the writer, never a property of the
@@ -383,11 +383,7 @@ fn read_error(refused: &ron::error::SpannedError) -> LoadError {
 /// Every value stored as a plain number, judged against its declared spec; the first outside it refuses the file.
 fn judge_literals(view: DocView<'_>, specs: &dyn SpecSource) -> Result<(), LoadError> {
     for keyed in value_keys(&view) {
-        let number = match keyed.value.input() {
-            ValueInput::Literal(number) => Some(*number),
-            ValueInput::Formula(formula) => formula.as_literal(),
-        };
-        let Some(number) = number else { continue };
+        let Some(number) = keyed.value.input().plain_number() else { continue };
         if let Err(error) = specs.spec(view, &keyed.key).judge(number) {
             return Err(LoadError::OutOfRange { at: FieldPath::Value(keyed.key), error });
         }
