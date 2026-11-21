@@ -336,11 +336,17 @@ enum Sheet {
     Flat,
     /// Each corner inside the edge up or down by `RIPPLE` or on the plane, in a pattern: a scan of a flat plate.
     Rippled,
+    /// The same pattern by `STEEP_RIPPLE`: neighbouring triangles tilted 24 to 32 deg apart, a rough scan of a plate.
+    Steep,
 }
 
 /// How far a corner of a rippled sheet stands off its plane, mm: under the 0.02 mm it is simplified within, above
 /// the hundred-thousandth of the 14 mm diagonal of a sheet of 10 (0.00014 mm) it is held to unsimplified.
 const RIPPLE: f32 = 0.01;
+
+/// How far a corner of the steep sheet stands off its plane, mm: every triangle tilted past the 10 deg a region of a
+/// recognition grows within, so the mesh as it came splits where the mesh made lighter lies flat.
+const STEEP_RIPPLE: f32 = 0.15;
 
 /// The side of the rippled sheet, squares: 200 triangles, light enough to be counted at once.
 const RIPPLED_SIDE: u16 = 10;
@@ -363,7 +369,8 @@ fn sheet_stl(of: &SheetOf) -> Vec<u8> {
         let inside = i > 0 && j > 0 && i < side && j < side;
         let z = match sheet {
             Sheet::Rippled if inside => RIPPLE * (f32::from((i * 7 + j * 13) % 3) - 1.0),
-            Sheet::Flat | Sheet::Rippled => 0.0,
+            Sheet::Steep if inside => STEEP_RIPPLE * (f32::from((i * 7 + j * 13) % 3) - 1.0),
+            Sheet::Flat | Sheet::Rippled | Sheet::Steep => 0.0,
         };
         [f32::from(i), f32::from(j), z]
     };
@@ -466,21 +473,35 @@ fn the_recognition_counts_within_the_simplification_typed() {
     assert!(drawn.contains(&plane) && besides == 0, "the bar says {drawn:?}, not {plane:?} alone");
 }
 
-/// The simplifications the rippled sheet is recognised within, mm: at, past and well past its ripple of 0.01 mm, where
-/// its regions lie on planes within the distance and none is left mesh - the body built carries the triangles of a
-/// region left mesh as faces of their own on planes, which its faces could not tell from a plane recognised.
-const SIMPLIFIED_WITHIN: [&str; 4] = ["0.01", "0.015", "0.02", "0.05"];
+/// A sheet and a simplification it is recognised within, mm.
+struct Within {
+    sheet: Sheet,
+    within: &'static str,
+}
 
-/// THE RECOGNITION COUNTS ON THE MESH ENTER RECOGNISES, at every simplification of [`SIMPLIFIED_WITHIN`]: the rippled
+/// The sheets and simplifications the count is tried at: the rippled sheet at, past and well past its ripple of 0.01
+/// mm, where its regions lie on planes within the distance and none is left mesh - the body built carries the
+/// triangles of a region left mesh as faces of their own on planes, which its faces could not tell from a plane
+/// recognised; the steep sheet at 0.3 mm, where the mesh as it came counts a free form beside the plane the lighter
+/// mesh is (measured: one plane and one free form against one plane).
+const SIMPLIFIED_WITHIN: [Within; 5] = [
+    Within { sheet: Sheet::Rippled, within: "0.01" },
+    Within { sheet: Sheet::Rippled, within: "0.015" },
+    Within { sheet: Sheet::Rippled, within: "0.02" },
+    Within { sheet: Sheet::Rippled, within: "0.05" },
+    Within { sheet: Sheet::Steep, within: "0.3" },
+];
+
+/// THE RECOGNITION COUNTS ON THE MESH ENTER RECOGNISES, at every sheet and simplification of [`SIMPLIFIED_WITHIN`]: the
 /// sheet clicked with the recognition in hand, the simplification typed, the count waited for, Enter - the surfaces
 /// the bar counted are the kinds of the faces of the body Enter built, kind by kind. Reported behaviour: the count read
 /// the mesh as it came while the build read it made lighter within the simplification, so the bar before Enter could
 /// say what Enter did not build.
 #[test]
 fn the_recognition_counts_on_the_mesh_enter_recognises() {
-    let file = sheet_stl(&SheetOf { side: RIPPLED_SIDE, sheet: Sheet::Rippled });
     let mut faults = Vec::new();
-    for (at, within) in SIMPLIFIED_WITHIN.iter().enumerate() {
+    for (at, Within { sheet, within }) in SIMPLIFIED_WITHIN.iter().enumerate() {
+        let file = sheet_stl(&SheetOf { side: RIPPLED_SIDE, sheet: *sheet });
         let mut driver = start(&format!("import-counted-as-built-{at}"));
         brought_in(&mut driver, qymcad_harness::NewDoc::Part, "rippled.stl", &file);
         let recognise = driver.tool("part", qymcad_tool::code!("recognise")).expect("the recognition");
