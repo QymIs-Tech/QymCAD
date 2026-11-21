@@ -581,7 +581,7 @@ fn the_tick_of_a_sketch_hides_and_shows_it_in_3d() {
 
 /// THE TICK OF A DATUM'S ROW HIDES AND SHOWS IT IN 3D, as a sketch's (`tree-datum-visible-hint`): a datum axis made
 /// along an edge of the block stands ticked and drawn; its tick pressed, it is neither, and no step is made; pressed again, it is back. Red
-/// before: a datum's row had no tick.
+/// before: a datum's row had no tick; the row is found by the numbered name the tree writes ("Axis 1").
 #[test]
 fn the_tick_of_a_datum_hides_and_shows_it_in_3d() {
     let mut driver = start("tree-datum-tick");
@@ -600,29 +600,17 @@ fn the_tick_of_a_datum_hides_and_shows_it_in_3d() {
     let drawn = |driver: &mut Driver| driver.view().expect("the view").scene.datums().iter().any(|d| d.item == item);
     let steps = undo_steps(&driver);
     let mut faults = Vec::new();
-    // the tree writes a datum of a made name by the word of its kind alone ("Axis"), not by the name it bears elsewhere
-    let words = driver.say(key!("name-datum-axis"));
-    let tick = |driver: &Driver| {
-        let at = driver.tree_row_showing(&words).expect("the row of the axis");
-        crate::tick_left_of(driver, at).and_then(|node| node.ticked)
-    };
-    let press = |driver: &mut Driver| {
-        let at = driver.tree_row_showing(&words).expect("the row of the axis");
-        let tick = crate::tick_left_of(driver, at).and_then(|node| node.bounds).expect("the tick of the row");
-        driver.click(tick.center()).expect("the tick pressed");
-        driver.settle().expect("settled");
-    };
-    let first = tick(&driver);
+    let first = row_tick(&driver, row).and_then(|node| node.ticked);
     if first != Some(qymcad_settings::Switched::On) || !drawn(&mut driver) {
         faults.push(format!("at first: tick {first:?}"));
     }
     if first.is_some() {
-        press(&mut driver);
-        let ticked = tick(&driver);
+        press_row_tick(&mut driver, row);
+        let ticked = row_tick(&driver, row).and_then(|node| node.ticked);
         if ticked != Some(qymcad_settings::Switched::Off) || drawn(&mut driver) {
             faults.push(format!("hidden: tick {ticked:?}"));
         }
-        press(&mut driver);
+        press_row_tick(&mut driver, row);
         if !drawn(&mut driver) {
             faults.push("shown again: not drawn".to_owned());
         }

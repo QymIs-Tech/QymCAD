@@ -1,8 +1,8 @@
 //! What a row of the tree says: its glyph, its words, red or yellow with the rebuild's words, and whether it builds.
 
 use qymcad_doc::{
-    AnyId, Combine, CompPatternLayout, ComponentRec, DocView, FeatureKind, Id, Name, NameKind, Node, NodeState,
-    PrimitiveShape, RollbackBar, display_name, shown_name,
+    AnyId, Combine, CompPatternLayout, ComponentRec, DocView, FeatureKind, Id, Name, Node, NodeState, PrimitiveShape,
+    RollbackBar, display_name, shown_name,
 };
 use qymcad_phrase::{Arg, DisplayName, Phrase, key};
 
@@ -245,20 +245,11 @@ pub(crate) fn record_words(doc: DocView<'_>, node: &Node) -> DisplayName {
     }
 }
 
-/// A datum's row: the name typed, else the word of its kind alone, as every datum the released program made was
-/// called ("Plane"); a plane frozen where a face or a deleted plane stood, by its own made words ("Plane from a face
-/// (frozen)").
+/// A datum's row: the name typed, else its made name with its number ("Plane 2"), so two datums of one kind are told
+/// apart in the tree as on their cards; a plane frozen where a face or a deleted plane stood, by its own made words
+/// ("Plane from a face (frozen)").
 fn datum(name: Option<&Name>, glyph: Glyph, word: qymcad_phrase::Key) -> RowLook {
-    let words = match name {
-        Some(Name::Given(text)) => DisplayName::Given(text.clone()),
-        Some(frozen @ Name::Auto(made))
-            if matches!(made.kind, NameKind::FrozenFacePlane | NameKind::FrozenDeletedPlane) =>
-        {
-            shown_name(frozen)
-        }
-        Some(Name::Auto(_)) | None => DisplayName::Made(Phrase::new(word)),
-    };
-    RowLook::plain(glyph, words)
+    RowLook::plain(glyph, name.map_or_else(|| DisplayName::Made(Phrase::new(word)), shown_name))
 }
 
 /// A pattern of components: its name and how many instances it lays, the source among them.

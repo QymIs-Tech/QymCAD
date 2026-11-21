@@ -140,6 +140,7 @@ fn plane(start: &mut Start) -> Id<Node> {
                 from: OffsetBase::World(BasePlane::Xy),
                 offset: Value::literal(5.0),
                 tilt: PlaneTilt { about_x: Value::literal(0.0), about_y: Value::literal(0.0) },
+                body: qymcad_doc::DatumBody::OfPart,
             })),
             turn: Value::literal(0.0),
         };
@@ -238,7 +239,13 @@ fn a_part_lists_its_bodies_sketches_datums_and_operations_in_that_order() {
     let words: Vec<String> = tree.looks.iter().map(said).collect();
     assert_eq!(
         words,
-        ["name-auto-body ordinal=1", "given Base", "name-plane", "feat-box x=20 y=10.5 z=5", "feat-shell t=1.25 n=0",]
+        [
+            "name-auto-body ordinal=1",
+            "given Base",
+            "name-auto-plane ordinal=1",
+            "feat-box x=20 y=10.5 z=5",
+            "feat-shell t=1.25 n=0",
+        ]
     );
     let glyphs: Vec<Glyph> = tree.looks.iter().map(|look| look.glyph).collect();
     assert_eq!(glyphs, [Glyph::Cube, Glyph::Sketch, Glyph::Plane, Glyph::Cube, Glyph::Shell]);
