@@ -6,8 +6,8 @@
 //! by the solver's reading of curves ([`touching_places`]) for every pair that has no equation of its own.
 
 use qymcad_doc::{
-    ConstraintKind, ConstraintRec, CurveRef, Edit, EllipseFrame, EntityKind, EntityRec, Evaluation, Id, LinePoints,
-    Refusal, SketchPointRec, SketchRec, StoreEdit, Touch, TouchPlaces,
+    ConstraintKind, ConstraintRec, CurveRef, EllipseFrame, EntityKind, EntityRec, Evaluation, Id, LinePoints, Refusal,
+    SketchPointRec, SketchRec, StoreEdit, Touch, TouchPlaces,
 };
 use qymcad_math::{Length, tol};
 use qymcad_solver::sketch::{CurvePair, SketchProblem, TouchPlaces as SolverPlaces, touching_places};
@@ -325,11 +325,15 @@ struct Moved {
     at: TouchPlaces,
 }
 
-/// EVERY TOUCHING A SOLVE CARRIED PAST AN END of a curve that has ends, held at that end: the end put on the other curve
-/// (unless it is a point of that curve already or of the sheet's frame) and the touching read at it, by the rule a
-/// touching is laid by. Answers whether any was, so the caller solves again. A solve moves the curves and the place they
-/// touch with them: a line touching a spline at 0.83 of its length was carried 1.1 mm past its end.
-pub(super) fn held_past_ends(sketch: &mut SketchRec, edit: &mut Edit<'_>) -> Result<bool, Refusal> {
+/// EVERY TOUCHING A SOLVE CARRIED PAST AN END of a curve that has ends, held at that end: the end put on the other
+/// curve (unless it is a point of that curve already or of the sheet's frame) and the touching read at it, by the rule
+/// a touching is laid by. Answers whether any was, so the caller solves again. A solve moves the curves and the place
+/// they touch with them: a line touching a spline at 0.83 of its length was carried 1.1 mm past its end. A constraint
+/// laid at an end takes its id of `ids`: the document's for a settle, the copy's own for a check.
+pub(super) fn held_past_ends(
+    sketch: &mut SketchRec,
+    ids: &mut dyn FnMut() -> Id<ConstraintRec>,
+) -> Result<bool, Refusal> {
     let follow = followed(sketch);
     if follow.is_empty() {
         return Ok(false);
@@ -353,7 +357,7 @@ pub(super) fn held_past_ends(sketch: &mut SketchRec, edit: &mut Edit<'_>) -> Res
             *at_end = Some(end.end);
         }
         if let Some(kind) = end.held {
-            let _held = constraints.insert(ConstraintRec { id: edit.new_id(), kind, dimension: None })?;
+            let _held = constraints.insert(ConstraintRec { id: ids(), kind, dimension: None })?;
         }
     }
     Ok(any)

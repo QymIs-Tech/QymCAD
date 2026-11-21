@@ -7,8 +7,8 @@ use qymcad_doc::{
 };
 use qymcad_math::Point2;
 use qymcad_ops::{
-    AddConstraint, AddDimension, CircleBy, DragPoints, EllipseBy, HeldSize, HeldTie, LineBy, OpRequest, Shape,
-    SketchOp, SplineBy, Spot, TouchPair, tangency,
+    AddConstraint, AddDimension, CircleBy, DragPoints, EllipseBy, HeldSize, HeldTie, LineBy, OpDoor, OpRequest,
+    SetValue, Shape, SketchOp, SplineBy, Spot, TouchPair, ValueOp, tangency,
 };
 
 use crate::bench::{Bench, at, curves};
@@ -271,8 +271,9 @@ fn a_touching_a_value_carries_past_an_end_is_held_there_and_the_sketch_holds() {
 /// A SECOND SOLVE THAT DOES NOT REACH REFUSES THE VALUE AS THE FIRST DOES: the [`Arch`] with the end of its line
 /// pinned, the dimension typed 13 - the first solve reaches (the line turns about its pinned end to touch the arch),
 /// the touching goes past the start and is held there, and the start cannot be both on the arch 13 from the node and on
-/// a line through the pinned end that touches it: the value is refused in words and the start stands where it stood.
-/// Red before: the second solve's best compromise was written as solved and the value taken.
+/// a line through the pinned end that touches it: the value is refused in words - by the check before Enter as by the
+/// run - and the start stands where it stood. Red before: the second solve's best compromise was written as solved
+/// and the value taken; the check, solving once, let it pass.
 #[test]
 fn a_second_solve_that_does_not_reach_refuses_the_value_as_the_first_does() {
     let Arch { mut bench, sketch, line, first, dimension } = arch("touching-past-end-pinned");
@@ -282,15 +283,18 @@ fn a_second_solve_that_does_not_reach_refuses_the_value_as_the_first_does() {
         if_held: HeldTie::Refused,
     })));
     let start_before = at(&bench, sketch, line.start);
-    let typed = bench.set(
-        qymcad_doc::ValueKey::Dimension(qymcad_doc::DimensionValue { sketch, constraint: dimension }),
-        ValueInput::Literal(13.0),
-    );
+    let key = qymcad_doc::ValueKey::Dimension(qymcad_doc::DimensionValue { sketch, constraint: dimension });
+    let thirteen = ValueInput::Literal(13.0);
+    let checked = bench
+        .session
+        .check(&OpRequest::Value(ValueOp::SetValue(SetValue { key: key.clone(), input: thirteen.clone() })));
+    let typed = bench.set(key, thirteen);
     bench.settle();
     let from_node = at(&bench, sketch, line.start).x - at(&bench, sketch, first).x;
     assert!(
-        matches!(typed, qymcad_session::OpOutcome::Refused(_))
+        checked.is_some()
+            && matches!(typed, qymcad_session::OpOutcome::Refused(_))
             && at(&bench, sketch, line.start).distance(start_before) < 1e-9,
-        "typed 13: {typed:?}; the start stands {from_node} from the node"
+        "checked {checked:?}; typed 13: {typed:?}; the start stands {from_node} from the node"
     );
 }

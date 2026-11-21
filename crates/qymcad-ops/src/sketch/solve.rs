@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::{
     ConstraintKind, ConstraintRec, DimensionValue, DocState, DocView, Edit, EntityKind, EntityRec, Evaluation, Id,
-    Refusal, SketchItem, SketchItemValue, SketchPointRec, SketchRec, ValueKey,
+    IdAlloc, Refusal, SketchItem, SketchItemValue, SketchPointRec, SketchRec, ValueKey,
 };
 use qymcad_math::tol;
 use qymcad_solver::sketch::{
@@ -65,10 +65,17 @@ pub(crate) fn solve_touched(edit: &mut Edit<'_>, settling: Settling<'_>, kept: &
 /// not answered judges nothing - it is taken as solving.
 pub(super) fn solves(sketch: &SketchRec, evaluation: &Evaluation, probe: &dyn TrialProbe) -> bool {
     let mut copy = sketch.clone();
-    let named = super::rect::naming(&copy);
-    super::rect::centres_to_middle(&mut copy, &named);
-    super::touch::touchings_follow(&mut copy);
+    prepared(&mut copy);
     solve_said(&copy, evaluation, Solver::Probe(probe)) != SolveSaid::Fails
+}
+
+/// `sketch` PREPARED FOR A SOLVE, by a settle and a check alike: the centres of its rectangles in their middles, its
+/// touchings followed. Answers the rectangles named, which a settle holds for a size.
+fn prepared(sketch: &mut SketchRec) -> super::rect::Named {
+    let named = super::rect::naming(sketch);
+    super::rect::centres_to_middle(sketch, &named);
+    super::touch::touchings_follow(sketch);
+    named
 }
 
 /// Who solves the sketch a check or a settle asks about.
@@ -157,16 +164,22 @@ pub(crate) fn values_reached(ran: &crate::scratch::Scratched, probe: &dyn TrialP
     let view = after.view();
     for id in touched(base, view, evaluation) {
         let (Some(was), Some(now)) = (before.sketch(id), view.sketch(id)) else { continue };
-        let problem = probe.sketch_problem(now, evaluation);
+        // prepared as the settle prepares it, so the check meets the touchings the run holds past an end
+        let mut copy = now.clone();
+        prepared(&mut copy);
+        let held = || solve_said(was, &base.evaluation, Solver::Probe(probe)) == SolveSaid::Solves;
+        let problem = probe.sketch_problem(&copy, evaluation);
         if problem.constraints.is_empty() {
             continue;
         }
         let Some(solution) = solution_by(&problem, Solver::Probe(probe)) else { continue };
-        if matches!(solution.result(), SketchResult::Solved { .. }) {
-            continue;
-        }
-        if solve_said(was, &base.evaluation, Solver::Probe(probe)) == SolveSaid::Solves {
-            return Err(unreached(now, &problem, &solution));
+        reached_into(&mut copy, Solved { problem: &problem, solution: &solution }, held)?;
+        // the second solve of the settle, after a touching held past an end, is checked as the run does it
+        let mut ids = IdAlloc::past(1, copy.constraints.iter().map(|c| c.id.raw()).max());
+        if super::touch::held_past_ends(&mut copy, &mut || ids.fresh())? {
+            let problem = probe.sketch_problem(&copy, evaluation);
+            let Some(again) = solution_by(&problem, Solver::Probe(probe)) else { continue };
+            reached_into(&mut copy, Solved { problem: &problem, solution: &again }, held)?;
         }
     }
     Ok(())
@@ -267,9 +280,7 @@ pub(super) fn settle_sketch(
     let moved = moved_dimensions(Evaluations { before: &edit.base().evaluation, now: evaluation }, &sketch);
     let relaid = relaid::relaid(&sketch, facts);
     relaid::write_back(&mut sketch, &relaid);
-    let named = super::rect::naming(&sketch);
-    super::rect::centres_to_middle(&mut sketch, &named);
-    super::touch::touchings_follow(&mut sketch);
+    let named = prepared(&mut sketch);
     let given = layouts.problem.given(&sketch, evaluation);
     let problem = &given.problem;
     let held = super::rect::held_for_size(&sketch, edit.base().view().sketch(id), None, &named);
@@ -288,16 +299,16 @@ pub(super) fn settle_sketch(
     let mut written = sketch;
     let judge = Judge { id, pace, threads };
     if let Some(solution) = &solved {
-        judge.written(edit, &mut written, Solved { problem, solution })?;
+        reached_into(&mut written, Solved { problem, solution }, || judge.refuses(edit))?;
         // a touching the solve carried past an end of a curve is held at that end, and the sketch solved again - by a
         // whole solve, as the released one held it (`solve_sketch_drag`); a frame of a gesture follows the touching
         // and leaves the hold to the release
-        if !frame && super::touch::held_past_ends(&mut written, edit)? {
+        if !frame && super::touch::held_past_ends(&mut written, &mut || edit.new_id())? {
             let problem = sketch_problem(&written, evaluation);
             // a problem not given out: the plain split solves it whole
             let again = solve_settled(&problem, holds, Solving { given: None, ..solving }, layouts);
             // the second solve is read as the first: one that does not reach refuses the run alike
-            judge.written(edit, &mut written, Solved { problem: &problem, solution: &again })?;
+            reached_into(&mut written, Solved { problem: &problem, solution: &again }, || judge.refuses(edit))?;
         }
     }
     if let Some(slot) = edit.sketches().get_mut(id) {
@@ -324,28 +335,31 @@ struct Judge<'j> {
 }
 
 impl Judge<'_> {
-    /// THE ONE READING OF A SOLVE OF A SETTLE, the first and the one after a touching held past an end alike: what it
-    /// reached written into `written`; one that did not reach refuses the run, but a frame of a drag (a compromise with
-    /// the pointer until the release solves it), a dimension laid that argues with the others (laid, the sketch showing
-    /// the conflict), and a sketch that did not hold before the edit either.
-    fn written(self, edit: &Edit<'_>, written: &mut SketchRec, solved: Solved<'_>) -> Result<(), Refusal> {
-        let Solved { problem, solution } = solved;
-        let reached = match solution.result() {
-            SketchResult::Solved { geometry } => geometry,
-            SketchResult::Unsolved { best, .. } => {
-                let refuses = matches!(self.pace, Pace::Whole)
-                    && !lays_dimension(edit, self.id)
-                    && held_before(edit, self.id, self.threads);
-                if refuses {
-                    return Err(unreached(written, problem, solution));
-                }
-                best
-            }
-        };
-        write_back(written, problem, reached);
-        read_back(written, problem, reached);
-        Ok(())
+    /// Whether a solve of the settle that did not reach refuses the run: it does, but a frame of a drag (a compromise
+    /// with the pointer until the release solves it), a dimension laid that argues with the others (laid, the sketch
+    /// showing the conflict), and a sketch that did not hold before the edit either.
+    fn refuses(self, edit: &Edit<'_>) -> bool {
+        matches!(self.pace, Pace::Whole) && !lays_dimension(edit, self.id) && held_before(edit, self.id, self.threads)
     }
+}
+
+/// THE ONE READING OF A SOLVE, of a settle and of a check, the first and the one after a touching held past an end
+/// alike: what it reached written into `written`; one that did not reach refuses where `refuses` says (asked only
+/// then), and is written as far as it got otherwise.
+fn reached_into(written: &mut SketchRec, solved: Solved<'_>, refuses: impl FnOnce() -> bool) -> Result<(), Refusal> {
+    let Solved { problem, solution } = solved;
+    let reached = match solution.result() {
+        SketchResult::Solved { geometry } => geometry,
+        SketchResult::Unsolved { best, .. } => {
+            if refuses() {
+                return Err(unreached(written, problem, solution));
+            }
+            best
+        }
+    };
+    write_back(written, problem, reached);
+    read_back(written, problem, reached);
+    Ok(())
 }
 
 /// The points a settle tries to keep where they stand: those a value typed anew leaves alone, and those held for a
