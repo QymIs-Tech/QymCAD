@@ -32,13 +32,13 @@ pub(super) fn helical(ocx: &mut OpCx<'_>, ask: &HelicalAsk) -> Result<Made, Refu
     Ok(Made::plain(bridge::helical(ocx.cx, ocx.source()?, ask)?))
 }
 
-/// Why a shell did not come out, said after a real failure, never before the attempt: a wall at least as thick as the
-/// smallest rounding eats it whole; a body of several shells is not shelled whole; otherwise the refusal stands.
+/// Why a shell did not come out, said after a real failure, never before the attempt: a wall thicker than the smallest
+/// rounding eats it whole; a body of several shells is not shelled whole; otherwise the refusal stands.
 fn shell_refusal(ocx: &OpCx<'_>, source: &Shape, ask: &ShellAsk, refused: Refused) -> Refused {
     let step = "shell/diagnosis";
     let thickness = ask.thickness;
     if let Ok(Some(round)) = bridge::min_round(ocx.cx, source)
-        && thickness.mm >= round.mm - tol::SAME_POINT.mm
+        && thickness.mm > round.mm + tol::SAME_POINT.mm
     {
         return Refused::of(RefusalReason::ShellThicknessOverRound { thickness, round }, step);
     }
@@ -62,9 +62,11 @@ struct Walled<'s> {
 /// THE ROUND WALL A SHELL TURNS INSIDE OUT: the smallest radius of a round face kept closed whose wall the offset
 /// carries past its axis - a shaft for an inward wall, a bore for an outward one, either for a centred wall at half the
 /// thickness - told by the wall `made`: OCCT builds such a wall without a word, a shell of 6 inward of a cylinder of
-/// radius 5 came back sound with a bore of radius 1 on the cylinder's axis where its inner wall turned through it,
-/// 12.6 mm^3 taken out of 785. A round of an edge the wall swallows leaves no bore on its axis - its wall meets sharp
-/// behind it - and is no fault; a wall reaching the axis exactly leaves no bore either and is one.
+/// radius 5 came back sound with a bore of radius 1 on the cylinder's axis where its inner wall turned through it, 12.6
+/// mm^3 taken out of 785. A round of an edge the wall swallows leaves no bore on its axis - its wall meets sharp behind
+/// it - and is no fault, the wall reaching its axis exactly too: a block with an upright edge rounded R2 walled 2
+/// inward stands with a sharp inner corner there, as walled 1 and 3. A shaft walled exactly to its axis is judged by
+/// the body built (its soundness, the volume it hollowed).
 fn round_turned_over(ocx: &OpCx<'_>, walled: Walled<'_>, ask: &ShellAsk) -> Result<Option<Length>, Refused> {
     let Walled { source, made } = walled;
     let mut smallest: Option<Length> = None;
@@ -82,10 +84,10 @@ fn round_turned_over(ocx: &OpCx<'_>, walled: Walled<'_>, ask: &ShellAsk) -> Resu
             (ShellSide::Inward, false) | (ShellSide::Outward, true) => continue,
         };
         let turned = reach - radius;
-        if turned < -tol::SAME_POINT.mm || smallest.is_some_and(|r| radius >= r.mm) {
+        if turned <= tol::SAME_POINT.mm || smallest.is_some_and(|r| radius >= r.mm) {
             continue;
         }
-        if turned <= tol::SAME_POINT.mm || bore_on(ocx, made, axis, Length::mm(turned))? {
+        if bore_on(ocx, made, axis, Length::mm(turned))? {
             smallest = Some(Length::mm(radius));
         }
     }

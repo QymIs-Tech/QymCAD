@@ -97,3 +97,94 @@ fn a_wall_thicker_than_a_round_meets_sharp_behind_it() {
         "walled 10: {v:?}, not {want:.3}"
     );
 }
+
+/// The block 40 x 30 x 20 of [`a_wall_of_any_thickness_on_a_rounded_and_bevelled_block_holds_its_volume`]: one upright
+/// edge rounded R2, another bevelled 2, opened on top.
+const ROUNDED_AND_BEVELLED: Box3Size = Box3Size { long: 40.0, wide: 30.0, high: 20.0 };
+
+/// The sides of a block, mm.
+#[derive(Clone, Copy)]
+struct Box3Size {
+    long: f64,
+    wide: f64,
+    high: f64,
+}
+
+/// The round and the bevel of its edges, mm.
+const ROUND: f64 = 2.0;
+/// The leg of the bevel.
+const BEVEL: f64 = 2.0;
+
+/// The volume of the wall of `t` to `side` on the rounded and bevelled block, by the areas of its sections: a corner
+/// rounded r takes (1 - pi/4) r^2 off the section, a bevel of leg c takes c^2 / 2. Inward the round of the inner corner
+/// is R - t, nought past it, and the bevel's plane moved in by t cuts the inner corner at a leg of c - (2 - sqrt 2) t;
+/// outward the round grows to R + t and the bevel's leg to c + (2 - sqrt 2) t, the walls meeting sharp.
+fn wall_of(t: f64, side: ShellSide) -> f64 {
+    let Box3Size { long, wide, high } = ROUNDED_AND_BEVELLED;
+    let k = 1.0 - PI / 4.0;
+    let s = 2.0 - 2.0_f64.sqrt();
+    let body = (long * wide - k * ROUND * ROUND - BEVEL * BEVEL / 2.0) * high;
+    match side {
+        ShellSide::Inward => {
+            let round = (ROUND - t).max(0.0);
+            let leg = (BEVEL - s * t).max(0.0);
+            let inner = (long - 2.0 * t) * (wide - 2.0 * t) - k * round * round - leg * leg / 2.0;
+            body - inner * (high - t)
+        }
+        ShellSide::Outward | ShellSide::Centred => {
+            let round = ROUND + t;
+            let leg = BEVEL + s * t;
+            let grown = (long + 2.0 * t) * (wide + 2.0 * t) - k * round * round - leg * leg / 2.0;
+            grown * (high + t) - body
+        }
+    }
+}
+
+/// A WALL OF ANY THICKNESS ON A ROUNDED AND BEVELLED BLOCK HOLDS ITS VOLUME: the block 40 x 30 x 20 with one upright
+/// edge rounded R2 and another bevelled 2, opened on top, walled 1, 2 and 3 inward and outward - every wall lands and
+/// holds the volume its sections give ([`wall_of`]): inward at 2 and 3 the round is swallowed and its inner corner
+/// stands sharp, the bevel's inner face narrower. Reported behaviour: walls of 1 and 3 inward built and a wall of 2,
+/// the radius of the round, was refused, while outward 2 built.
+#[test]
+fn a_wall_of_any_thickness_on_a_rounded_and_bevelled_block_holds_its_volume() {
+    use qymcad_kernel_port::{ChamferAsk, ChamferSize, EdgeChoice};
+    let Box3Size { long, wide, high } = ROUNDED_AND_BEVELLED;
+    let mut faults = Vec::new();
+    for t in [1.0, 2.0, 3.0] {
+        for side in [ShellSide::Inward, ShellSide::Outward] {
+            let mut k = Kernel::new();
+            let block = super::fixture::block_at(
+                Vec3 { x: long, y: wide, z: high },
+                Point3::ORIGIN,
+                qymcad_kernel_port::Combine::NewBody,
+            );
+            k.apply(Ask::new_body(BLOCK, block)).expect("the block");
+            let rounded = k.edge(BLOCK, Point3 { x: long, y: wide, z: high / 2.0 });
+            k.apply(Ask::on(
+                Lands { body: 3, from: BLOCK },
+                super::matrix::fillet(vec![rounded], ROUND),
+                Intent::ChangesFaces,
+            ))
+            .expect("the round");
+            let bevelled = k.edge(3, Point3 { x: 0.0, y: 0.0, z: high / 2.0 });
+            let bevel = Work::Chamfer(ChamferAsk {
+                edges: EdgeChoice::Named { edges: vec![bevelled] },
+                size: ChamferSize::Equal { leg: qymcad_math::Length::mm(BEVEL) },
+            });
+            k.apply(Ask::on(Lands { body: 4, from: 3 }, bevel, Intent::ChangesFaces)).expect("the bevel");
+            let top = k.face(4, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: long / 2.0, y: wide / 2.0, z: high });
+            let work = Work::Shell(ShellAsk { thickness: qymcad_math::Length::mm(t), side, open: vec![top] });
+            let want = wall_of(t, side);
+            match k.apply(Ask::on(Lands { body: WALL, from: 4 }, work, Intent::ChangesFaces)) {
+                Ok(_) => {
+                    let v = k.volume(WALL);
+                    if !near(v, Within { expected: want, tolerance: 1e-3 }) {
+                        faults.push(format!("{side:?} {t}: holds {v:.4}, not {want:.4}"));
+                    }
+                }
+                Err(refusal) => faults.push(format!("{side:?} {t}: refused {:?}", refusal.reason)),
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

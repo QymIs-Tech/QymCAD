@@ -509,6 +509,8 @@ unsafe extern "C" {
         out: *mut *mut QymShape,
     ) -> QymStatus;
 
+    // --- offset_faces.cpp: faces moved along their normals ----------------------------------------------------------
+
     /// Faces offset into a sheet; a round face moved to or past its axis refused with `OffsetPastRadius`.
     pub(crate) fn qym_build_offset_faces(
         cx: *const QymContext,

@@ -35,6 +35,7 @@
 #include <gp.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Ax3.hxx>
+#include <gp_Cylinder.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
@@ -402,6 +403,12 @@ inline bool qym_label_wins(const QymLabel& a, const QymLabel& b) noexcept {
 
 /// Labels of the faces or the edges of a shape.
 using QymLabels = NCollection_DataMap<TopoDS_Shape, QymLabel, TopTools_ShapeMapHasher>;
+/// The label `labels` holds for `s`, or a label with every field zero (no kind) when it holds none.
+inline QymLabel qym_label_of(const QymLabels& labels, const TopoDS_Shape& s) {
+    const QymLabel* label = labels.Seek(s);
+    return label == nullptr ? qym_label_zero() : *label;
+}
+
 /// A place per sub-shape: the place of a piece among the pieces of a split face.
 using QymPlaces = NCollection_DataMap<TopoDS_Shape, uint32_t, TopTools_ShapeMapHasher>;
 
@@ -541,8 +548,9 @@ struct QymFaceMiddle {
 /// of the body. From the B-rep, not from the triangles: the centre of a curved face taken from its mesh moves with the
 /// deflection, and a name or an answer made from it would move when the quality of the drawing is changed. Not the
 /// centre of mass either: integrated exactly over a fitted wall it took 1.4 s of an 11.6 s node for 162 faces. Read by
-/// the naming facts (`naming.cpp`), the faces asked of a body (`questions.cpp`), the shell (`shell.cpp`), a face
-/// replaced by a sheet (`faces_design.cpp`) and the order of the legs of a chamfer (`qym_leg_faces`).
+/// the naming facts (`naming.cpp`), the faces asked of a body (`questions.cpp`), the shell (`shell.cpp`), the faces
+/// offset (`offset_faces.cpp`), a face replaced by a sheet (`faces_design.cpp`) and the order of the legs of a chamfer
+/// (`qym_leg_faces`).
 inline QymFaceMiddle qym_face_middle(const TopoDS_Face& f) {
     double u0 = 0.0, u1 = 0.0, v0 = 0.0, v1 = 0.0;
     BRepTools::UVBounds(f, u0, u1, v0, v1);
@@ -554,6 +562,17 @@ inline QymFaceMiddle qym_face_middle(const TopoDS_Face& f) {
     if (normal.Magnitude() > QYM_NORMAL_FLOOR) normal.Normalize();
     if (f.Orientation() == TopAbs_REVERSED) normal.Reverse();
     return QymFaceMiddle{c, normal};
+}
+
+/// Whether the round face `face` on `cylinder` faces away from its axis - the outside of a shaft or of the round of an
+/// outer edge - rather than towards it, as the wall of a hole does; told by its normal at its middle
+/// (`qym_face_middle`). Read by the shell (`shell.cpp`) and the faces offset (`offset_faces.cpp`).
+inline bool qym_faces_out(const TopoDS_Face& face, const gp_Cylinder& cylinder) {
+    const QymFaceMiddle middle = qym_face_middle(face);
+    const gp_Dir axis = cylinder.Axis().Direction();
+    const gp_Vec v(cylinder.Location(), middle.point);
+    const gp_Vec radial = v - gp_Vec(axis) * v.Dot(gp_Vec(axis));
+    return middle.normal.Dot(radial) > 0.0;
 }
 
 /// THE NORMAL OF A FACE'S SURFACE AT THE MIDDLE OF THE SURFACE'S OWN PARAMETER BOUNDS, out of the body: the face's

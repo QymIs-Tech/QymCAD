@@ -1,5 +1,5 @@
 //! Walls of a thickness: the shell, the plate thickened from a face, faces offset into a sheet. Wraps the entries of
-//! `shell.cpp`.
+//! `shell.cpp` and `offset_faces.cpp`.
 
 #![expect(
     unsafe_code,
