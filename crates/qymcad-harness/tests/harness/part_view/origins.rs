@@ -5,10 +5,9 @@ use super::{Aim, Fixture, Point3, code, key, start};
 
 /// A SKETCH LAID BY A CORNER OF A FACE HAS ITS ORIGIN THERE, as the released sketch bound its origin to the corner the
 /// point ran to: the block's top clicked by its corner (40, 30), the new sketch is shifted to (40, 30); clicked by the
-/// middle of its back edge, the origin goes onto the edge, (20, 30) to where the click falls along it, within 1e-3; clicked
-/// in its middle, it is not shifted. A sketch
-/// whose origin went onto the geometry says so, as the released one did. Reported behaviour: no point ran over the
-/// corners to choose the origin of the sketch.
+/// middle of its back edge, the origin goes onto the edge, (20, 30) to where the click falls along it, within 1e-3;
+/// clicked in its middle, it is not shifted. A sketch whose origin went onto the geometry says so, as the released one
+/// did. Reported behaviour: no point ran over the corners to choose the origin of the sketch.
 #[test]
 fn a_sketch_laid_by_a_corner_of_a_face_has_its_origin_there() {
     let mut faults = Vec::new();
@@ -54,8 +53,8 @@ struct Lands {
     along: f64,
 }
 
-/// A SKETCH LAID ON A BASE PLANE BY A VERTEX OF A BODY HAS ITS ORIGIN THERE, as the released sketch ran its origin to the
-/// vertices of the bodies over a plane too, then to a point of an edge: XY clicked just beside the block's corner
+/// A SKETCH LAID ON A BASE PLANE BY A VERTEX OF A BODY HAS ITS ORIGIN THERE, as the released sketch ran its origin to
+/// the vertices of the bodies over a plane too, then to a point of an edge: XY clicked just beside the block's corner
 /// (40, 0, 0), off every face of it, the new sketch is shifted to (40, 0) within 1e-3 and says so; beside the middle of
 /// its front edge, onto the edge (y = 0 within 1e-3) by (20, 0) within 0.5 along it (19.8 measured in the default
 /// view); XY clicked away from the block, it is not shifted. Reported behaviour: over a base plane the origin of a new
@@ -242,8 +241,8 @@ fn a_panel_over_the_view_takes_the_pointer_on_all_of_itself() {
 }
 
 /// A CLICK ON NOTHING WITH A TOOL IN HAND SAYS NO FAULT: the block drawn, the extrusion taken and the empty view far
-/// from the block clicked - no words of a pick not taken stand. Reported behaviour: the status line said in red that the
-/// tool did not take what was clicked, and kept saying it while the pointer stood still.
+/// from the block clicked - no words of a pick not taken stand. Reported behaviour: the status line said in red that
+/// the tool did not take what was clicked, and kept saying it while the pointer stood still.
 #[test]
 fn a_click_on_nothing_with_a_tool_in_hand_says_no_fault() {
     let mut driver = start("click-on-nothing-no-fault");
@@ -258,4 +257,68 @@ fn a_click_on_nothing_with_a_tool_in_hand_says_no_fault() {
     let said = crate::sketch::words_drawn(&driver).iter().any(|words| words.contains(&not_taken));
     driver.quit();
     assert!(!said, "{not_taken:?} said after a click on the empty view");
+}
+
+/// A PANEL OVER THE VIEW TAKES THE HOVER AND THE WHEEL ON ALL OF ITSELF: the block drawn and zoomed in until it fills
+/// the view under the panel left of it; the pointer rested on the room of that panel over the block changes no pixel of
+/// the room no panel covers (the face under it would light whole, most of it there), and the wheel turned there leaves
+/// the camera as it was - while the same rest and wheel in the view light the face under the pointer and zoom. Reported
+/// behaviour: the pointer over the empty room of the tree lit the faces under it and the wheel there zoomed the view.
+#[test]
+fn a_panel_over_the_view_takes_the_hover_and_the_wheel_on_all_of_itself() {
+    use qymcad_harness::Driver;
+    let mut driver = start("panel-takes-the-hover");
+    Fixture::Block.build(&mut driver).expect("the block");
+    driver.clear_selection().expect("nothing selected");
+    let clear = driver.view().expect("the view").clear;
+    let middle = qymcad_math::single(clear.min.y.midpoint(clear.max.y));
+    let in_view = egui::pos2(qymcad_math::single(clear.min.x) + 40.0, middle);
+    let under_panel = egui::pos2(qymcad_math::single(clear.min.x) - 40.0, middle);
+    let block = driver.on_screen(Point3 { x: 20.0, y: 15.0, z: 10.0 }).expect("the block on screen");
+    driver.wheel(block, 40.0).expect("zoomed in on the block");
+    driver.settle().expect("settled");
+    // the pointer first rests in the corner of the window, off the view: the hover lights nothing there
+    let away = egui::pos2(2.0, 2.0);
+    let rest = |driver: &mut Driver, at: egui::Pos2| {
+        driver.rest_over(away);
+        driver.calm_frames();
+        let before = driver.harness().window_picture().expect("a picture").picture;
+        driver.rest_over(at);
+        driver.calm_frames();
+        let after = driver.harness().window_picture().expect("a picture").picture;
+        changed_in(&crate::sketch::Shots { before: &before, after: &after }, clear)
+    };
+    let lit_in_view = rest(&mut driver, in_view);
+    let lit_under_panel = rest(&mut driver, under_panel);
+    let camera = driver.view().expect("the view").camera;
+    driver.wheel(under_panel, -10.0).expect("the wheel on the panel");
+    driver.settle().expect("settled");
+    let after_panel = driver.view().expect("the view").camera;
+    driver.wheel(in_view, -10.0).expect("the wheel in the view");
+    driver.settle().expect("settled");
+    let after_view = driver.view().expect("the view").camera;
+    driver.quit();
+    assert!(clear.min.x > 60.0, "GUARD: a panel stands left of the view, its room from {}", clear.min.x);
+    assert!(lit_in_view > 0, "GUARD: the pointer rested in the view over the block lights it");
+    assert!(after_view.scale != after_panel.scale, "GUARD: the wheel in the view zooms");
+    assert_eq!(lit_under_panel, 0, "the pointer on the panel lit {lit_under_panel} pixels about it");
+    assert!(after_panel.scale == camera.scale, "the wheel on the panel zoomed the view");
+}
+
+/// How many pixels of the room `clear` differ between two pictures of the window (one pixel a point).
+fn changed_in(shots: &crate::sketch::Shots<'_>, clear: qymcad_view::ScreenRect) -> usize {
+    let crate::sketch::Shots { before, after } = shots;
+    let size = before.size();
+    let mut changed = 0;
+    for row in 0..size.height {
+        for column in 0..size.width {
+            let inside = (clear.min.x..clear.max.x).contains(&f64::from(column))
+                && (clear.min.y..clear.max.y).contains(&f64::from(row));
+            let pixel = qymcad_raster::PixelAt { column, row };
+            if inside && before.at(pixel) != after.at(pixel) {
+                changed += 1;
+            }
+        }
+    }
+    changed
 }

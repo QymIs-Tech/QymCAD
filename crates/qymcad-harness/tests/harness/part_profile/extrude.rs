@@ -149,9 +149,14 @@ fn the_arrows_of_the_extrusion_stand_at_its_sizes_and_a_drag_sets_the_length() {
 fn the_box_of_the_extrusion_stands_by_the_tip_of_its_arrow() {
     let mut driver = plate_and_line("extrude-box-by-arrow");
     let mut faults = Vec::new();
-    // seen from farther off, so the plate does not fill the room beside the tip and the box stands by the tip itself
-    let middle = driver.on_screen(Point3 { x: PLATE.x / 2.0, y: PLATE.y / 2.0, z: 0.0 }).expect("the plate is seen");
-    driver.wheel(middle, -15.0).expect("zoomed out");
+    // seen from farther off, so the plate does not fill the room beside the tip and the box stands by the tip itself;
+    // the wheel turned in the middle of the part of the view no panel covers, where it zooms
+    let clear = driver.view().expect("the view").clear;
+    let middle = egui::pos2(
+        qymcad_math::single(f64::midpoint(clear.min.x, clear.max.x)),
+        qymcad_math::single(f64::midpoint(clear.min.y, clear.max.y)),
+    );
+    driver.wheel(middle, -30.0).expect("zoomed out");
     let [plate, _] = sketches(&driver)[..] else { panic!("two sketches") };
     driver.select_row(plate).expect("the plate's sketch selected");
     let extrude = driver.tool("part", code!("extrude")).expect("the extrusion");

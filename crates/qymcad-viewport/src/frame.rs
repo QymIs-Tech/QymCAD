@@ -181,10 +181,10 @@ pub fn viewport_frame(ui: &mut Ui, view: &ViewportView<'_>, hand: ViewportHand<'
         (View::Flat(_) | View::Space(_), _) => Picker::Space(space),
     };
     // A widget laid over the area (the box of the tool, a plate, a menu) takes the pointer where it stands: a press, the
-    // wheel and the hover there are its, not the view's. A panel set over the view takes a press on all of itself, the
-    // empty room under its rows too: a press begins in the view only in the part no panel lies over. Reported
-    // behaviour: a drag on the empty room of the tree drew a box of selection in the view under it, and the right button
-    // there turned the view.
+    // wheel and the hover there are its, not the view's. A panel set over the view takes the pointer on all of itself,
+    // the empty room under its rows too: a press, the wheel and the hover reach the view only in the part no panel lies
+    // over. Reported behaviour: a drag on the empty room of the tree drew a box of selection in the view under it, the
+    // right button there turned the view, and the wheel there zoomed it.
     let in_room =
         ui.ctx().input(|i| i.pointer.latest_pos()).is_some_and(|at| view.clear.contains(qymcad_ui::screen_of(at)));
     let over = if response.contains_pointer() && in_room { Over::Canvas } else { Over::Elsewhere };
@@ -202,9 +202,7 @@ pub fn viewport_frame(ui: &mut Ui, view: &ViewportView<'_>, hand: ViewportHand<'
     };
     let memory = hand.memory;
     press(&frame, &ctx, PressArea { area, over }, memory);
-    // the hover and the wheel read the pointer over the whole area; the press alone is held to the room
-    let seen = if response.contains_pointer() { Over::Canvas } else { Over::Elsewhere };
-    let mut input = ctx.input(|i| pointer_input(i, Reading { area, over: seen, began: memory.press.map(|p| p.began) }));
+    let mut input = ctx.input(|i| pointer_input(i, Reading { area, over, began: memory.press.map(|p| p.began) }));
     // "Select other": Alt with the wheel steps through the faces under the pointer and zooms nothing
     if memory.other.follow(&input, keys, view.other) == crate::other::Wheel::Stepped {
         input.wheel = 0.0;
