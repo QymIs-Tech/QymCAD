@@ -291,3 +291,67 @@ fn a_sketch_is_hidden_by_its_own_tick_and_by_the_switch_of_the_outlines() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// Where the datum plane of [`a_datum_is_shown_from_every_assembly_its_part_stands_in`] is looked at from, and what
+/// the rule should say.
+struct DatumSeen {
+    /// The components worked in, from the root.
+    context: Vec<Id<ComponentRec>>,
+    /// Whether the neighbours are drawn as ghosts.
+    neighbours: Neighbours,
+    /// The component ticked off first, if any.
+    hidden: Option<Id<ComponentRec>>,
+    /// The rule wanted.
+    wanted: Shown,
+}
+
+/// A DATUM IS SHOWN FROM EVERY ASSEMBLY ITS PART STANDS IN, as the part's body is: a datum plane of the part of
+/// [`nested`] stands as its own from the part, from the sub-assembly and from the root; the part or the sub-assembly
+/// ticked off hides it. Reported behaviour: a datum axis of a part could not be clicked from the sub-assembly it stood in.
+#[test]
+fn a_datum_is_shown_from_every_assembly_its_part_stands_in() {
+    let Nested { mut bench, sub, part, .. } = nested("shown-datum-from-above");
+    let made = bench.run(&crate::kit::datum_in(
+        part,
+        crate::kit::plane_from(qymcad_doc::OffsetBase::World(qymcad_doc::BasePlane::Xy), 5.0),
+    ));
+    let plane = crate::kit::plane_made(&made).expect("GUARD: a datum plane made");
+    let item = ItemRef::Record(AnyId::Plane(plane));
+    let own = Shown::Yes(Standing::Own);
+    let cases = [
+        DatumSeen { context: vec![sub, part], neighbours: Neighbours::Hidden, hidden: None, wanted: own },
+        DatumSeen { context: vec![sub], neighbours: Neighbours::Hidden, hidden: None, wanted: own },
+        DatumSeen { context: vec![], neighbours: Neighbours::Hidden, hidden: None, wanted: own },
+        DatumSeen {
+            context: vec![],
+            neighbours: Neighbours::Hidden,
+            hidden: Some(part),
+            wanted: Shown::No(HiddenBecause::ComponentHidden { component: part }),
+        },
+        DatumSeen {
+            context: vec![sub],
+            neighbours: Neighbours::Hidden,
+            hidden: Some(part),
+            wanted: Shown::No(HiddenBecause::ComponentHidden { component: part }),
+        },
+    ];
+    let mut failures = Vec::new();
+    for case in cases {
+        if let Some(hidden) = case.hidden {
+            bench.tick(hidden, Visibility::Hidden);
+        }
+        let context =
+            if case.context.is_empty() { ContextPath::root() } else { ContextPath::through(case.context.clone()) };
+        let show = ShowRules { neighbours: case.neighbours, ..ShowRules::default() };
+        let ask = ViewAsk { context: Some(context), show, ..ViewAsk::default() };
+        let rule = bench.shown(&ask, item);
+        if rule != case.wanted {
+            failures
+                .push(format!("from {:?}, {:?} hidden: {rule:?}, wanted {:?}", case.context, case.hidden, case.wanted));
+        }
+        if let Some(hidden) = case.hidden {
+            bench.tick(hidden, Visibility::Shown);
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

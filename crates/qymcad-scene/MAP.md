@@ -325,7 +325,7 @@ THE VISIBILITY RULE: whether an item of the document is shown in the view, and i
   - `fn component(&self, component: Id<ComponentRec>) -> Shown` - The rule for a component that is no copy: the components above it and the context.
   - `fn copy(&self, copy: Id<ComponentRec>) -> Shown` - The rule for a copy of a pattern: the body the rebuild made for it, a body of the pattern's node owned by the copy.
   - `pub(crate) fn sketch(&self, sketch: Id<SketchRec>) -> Shown` - The rule for a sketch.
-  - `fn datum(&self, id: AnyId) -> Shown` - The rule for a datum: shown in its own component and the components inside it; the datums of an assembly above the context only with the neighbours shown, as ghosts.
+  - `fn datum(&self, id: AnyId) -> Shown` - The rule for a datum: shown in its own component and from every assembly its part stands in, as the part's body is; the datums of an assembly above the context only with the neighbours shown, as ghosts.
   - `fn host_part(&self, sketch: Id<SketchRec>) -> Option<Id<ComponentRec>>` - The part whose face `sketch` lies on, when it lies on a face.
   - `fn placed(&self, owner: Id<ComponentRec>) -> Shown` - The rule of the components for something standing in `owner`: inside the context, every component from it up to the context must be shown; beside it, only with the neighbours shown and never while a sketch is open.
   - `fn chain(&self, nest: Nest, standing: Standing) -> Shown` - Every component from the inner one up to the outer one (not the outer one itself, so a hidden assembly stepped into shows what is inside it) is shown.

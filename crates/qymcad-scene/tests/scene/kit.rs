@@ -23,7 +23,7 @@ use qymcad_session::{ContextChange, Navigated};
 #[path = "../../../qymcad-session/tests/common/bench.rs"]
 mod bench;
 
-pub(crate) use bench::{Bench, Rect};
+pub(crate) use bench::{Bench, Rect, datum_in, plane_from, plane_made};
 
 /// What kind of component a new one is.
 #[derive(Clone, Copy, Debug)]

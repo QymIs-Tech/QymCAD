@@ -429,6 +429,117 @@ fn the_mirror_of_a_subassembly_reflects_the_offset_and_turn_of_its_connectors() 
     assert!(stands, "the connector of the image stands at {frame:?}");
 }
 
+/// `span` to the thousandth of a millimetre, -0 written as 0.
+fn rounded(span: qymcad_math::Span3) -> qymcad_math::Span3 {
+    let mm = |v: f64| (v * 1e3).round() / 1e3 + 0.0;
+    let point = |p: Point3| Point3 { x: mm(p.x), y: mm(p.y), z: mm(p.z) };
+    qymcad_math::Span3 { min: point(span.min), max: point(span.max) }
+}
+
+/// `spans` in the order of their lower corners, X first.
+fn in_order(mut spans: Vec<qymcad_math::Span3>) -> Vec<qymcad_math::Span3> {
+    spans.sort_by(|a, b| {
+        a.min.x.total_cmp(&b.min.x).then(a.min.y.total_cmp(&b.min.y)).then(a.min.z.total_cmp(&b.min.z))
+    });
+    spans
+}
+
+/// The boxes of the bodies of `parts` where they stand, rounded and in order: what two sets of blocks are compared by.
+fn boxes_of(driver: &mut Driver, parts: &[qymcad_doc::Id<qymcad_doc::ComponentRec>]) -> Vec<qymcad_math::Span3> {
+    in_order(parts.iter().filter_map(|part| part_box(driver, *part)).map(rounded).collect())
+}
+
+/// THE MIRROR OF A SUB-ASSEMBLY TURNS ITS PATTERN ABOUT THE IMAGE OF A DATUM AXIS: the block in a part of a
+/// sub-assembly, a datum axis laid along its upright edge at (40, 30), inside the sub-assembly a circular pattern of 2
+/// over 90 deg about that axis (the copy a quarter turn off, so a copy turned the wrong way stands elsewhere), the
+/// sub-assembly mirrored through the front of the block (y = 0): the image part holds a datum axis of its own, the
+/// image's pattern turns about it, and the image blocks stand where the source's stand reflected across y = 0.
+/// Reported behaviour: the copies of a pattern about a datum axis were lost by the mirror without a word.
+#[test]
+fn the_mirror_of_a_subassembly_turns_its_pattern_about_the_image_of_a_datum_axis() {
+    let mut driver = start("asm-mirror-subassembly-datum-pattern");
+    let sub = block_in_subassembly(&mut driver);
+    let block = assemblies_at_root(&driver).first().and_then(|parts| parts.first().copied()).expect("GUARD: the block");
+    driver.open_row(qymcad_doc::AnyId::Component(sub)).expect("the sub-assembly stepped into");
+    driver.settle().expect("settled");
+    driver.open_row(qymcad_doc::AnyId::Component(block)).expect("the part of the block stepped into");
+    driver.settle().expect("settled");
+    let edge = Point3 { x: 40.0, y: 30.0, z: 5.0 };
+    let datum = driver.tool("part", code!("datum-axis")).expect("the datum axis");
+    driver.take(&datum).expect("taken");
+    driver.click_aim(&Aim::Edge(edge)).expect("the upright edge at (40, 30)");
+    driver.settle().expect("settled");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    while driver.finish_open().is_ok() {}
+    driver.settle().expect("settled");
+    driver.open_row(qymcad_doc::AnyId::Component(sub)).expect("the sub-assembly stepped into again");
+    driver.settle().expect("settled");
+    let tool = driver.tool("assembly", code!("comp-pattern")).expect("the pattern of components");
+    let circular = qymcad_tool::ModeIs {
+        group: qymcad_tool::ModeKey::new("layout").expect("a key"),
+        choice: qymcad_tool::ChoiceKey::new("circular").expect("a key"),
+    };
+    let values = vec![Typed::number(code!("round-count"), 2.0), Typed::number(code!("angle"), 90.0)];
+    // the datum of the part is clicked above the block, where it runs alone: on the edge the edge is met first
+    let above = Point3 { z: 25.0, ..edge };
+    let picks = vec![Aim::Face(TOP), Aim::DatumAxis(above)];
+    let using = ToolUse { modes: vec![circular], ..ToolUse::of(tool, picks, values) };
+    driver.use_tool(&using).expect("the pattern about the datum axis");
+    driver.settle().expect("settled");
+    while driver.finish_open().is_ok() {}
+    driver.settle().expect("settled");
+    let about_datum = |driver: &Driver| {
+        driver
+            .harness()
+            .read(|read| {
+                read.doc()
+                    .comp_patterns()
+                    .iter()
+                    .filter(|p| {
+                        matches!(
+                            p.layout,
+                            qymcad_doc::CompPatternLayout::Circular { axis: qymcad_doc::CompPatternAxis::Datum(_), .. }
+                        )
+                    })
+                    .count()
+            })
+            .unwrap_or_default()
+    };
+    assert_eq!(about_datum(&driver), 1, "GUARD: the pattern turns about the datum axis");
+    driver.select_row(qymcad_doc::AnyId::Component(sub)).expect("the sub-assembly selected");
+    let mirror = driver.tool("assembly", code!("mirror-part")).expect("the mirror");
+    let using = ToolUse::of(mirror, vec![Aim::Face(Point3 { x: 20.0, y: 0.0, z: 5.0 })], Vec::new());
+    driver.use_tool(&using).expect("mirrored");
+    driver.settle().expect("settled");
+    let groups = assemblies_at_root(&driver);
+    let source: Vec<_> = groups.first().cloned().unwrap_or_default();
+    let image: Vec<_> = groups.get(1).cloned().unwrap_or_default();
+    let image_axes = driver
+        .harness()
+        .read(|read| {
+            read.doc()
+                .timeline()
+                .in_order()
+                .filter(|n| matches!(n.kind, qymcad_doc::FeatureKind::Axis(_)) && image.contains(&n.part))
+                .count()
+        })
+        .unwrap_or_default();
+    let patterns_about_datum = about_datum(&driver);
+    let source_boxes = boxes_of(&mut driver, &source);
+    let image_boxes = boxes_of(&mut driver, &image);
+    driver.quit();
+    // the source's blocks reflected across y = 0: y from -max to -min
+    let across = |s: &qymcad_math::Span3| {
+        rounded(qymcad_math::Span3 { min: Point3 { y: -s.max.y, ..s.min }, max: Point3 { y: -s.min.y, ..s.max } })
+    };
+    let reflected = in_order(source_boxes.iter().map(across).collect());
+    assert_eq!(source_boxes.len(), 2, "GUARD: the block and its copy, {source_boxes:?}");
+    assert_eq!(image_axes, 1, "the datum axes on the image parts {image:?}");
+    assert_eq!(patterns_about_datum, 2, "the patterns about a datum axis, the source's and the image's");
+    assert_eq!(image_boxes, reflected, "the image blocks against the source's {source_boxes:?} reflected");
+}
+
 /// What a connector of the table stands on: an edge or a vertex clicked at a point of the block, or the origin of the
 /// block's part, clicked by its row.
 #[derive(Clone, Copy, Debug)]

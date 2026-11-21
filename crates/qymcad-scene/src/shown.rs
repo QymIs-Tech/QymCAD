@@ -467,8 +467,8 @@ impl<'a> Rules<'a> {
         Shown::No(HiddenBecause::OutsideContext { context: self.context })
     }
 
-    /// The rule for a datum: shown in its own component and the components inside it; the datums of an assembly
-    /// above the context only with the neighbours shown, as ghosts.
+    /// The rule for a datum: shown in its own component and from every assembly its part stands in, as the part's body
+    /// is; the datums of an assembly above the context only with the neighbours shown, as ghosts.
     fn datum(&self, id: AnyId) -> Shown {
         if !self.view.holds(id) {
             return Shown::No(HiddenBecause::Gone);
@@ -490,8 +490,13 @@ impl<'a> Rules<'a> {
             }
             Editing::Nothing | Editing::Feature(_) => self.context,
         };
+        // a datum of a part inside the assembly worked in stands with the part, as its body does: picked there as a
+        // reference of the assembly (the axis of a pattern of components). Reported behaviour: the datum axis of a part
+        // could not be clicked from the sub-assembly it stood in, so no pattern turned about it.
         if owner == seen_from {
             Shown::Yes(Standing::Own)
+        } else if self.view.components().within(Nest { inner: owner, outer: seen_from }) {
+            self.chain(Nest { inner: owner, outer: seen_from }, Standing::Own)
         } else if self.view.components().within(Nest { inner: seen_from, outer: owner })
             && self.input.show.neighbours == Neighbours::Ghosted
         {
