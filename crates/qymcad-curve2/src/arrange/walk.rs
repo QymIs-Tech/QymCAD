@@ -165,15 +165,16 @@ pub(super) fn found<T: Copy>(
     // a region by its place among the inner faces, before the circles left alone are put in front of them
     let mut walked_inner: Vec<Option<usize>> = Vec::new();
     let order = start_order(graph, curves, laid);
-    for walk in walks(graph.nodes.len(), &halves, &order) {
+    let Walks { closed, open } = walks(graph.nodes.len(), &halves, &order);
+    refused.extend(open_refused(&open, &halves, &graph.pieces));
+    for walk in closed {
         if record == Record::Walks {
             walked.push(as_walked(&walk, &halves, &graph.pieces, curves));
             walked_inner.push(None);
         }
         let walked_from = walk.first().copied();
         // the curve the walk began on, spikes and all: the order the walks of the whole graph begin in
-        let began_on =
-            walked_from.and_then(|h| halves.get(h)).and_then(|h| graph.pieces.get(h.piece)).map_or(0, |p| p.curve);
+        let began_on = walked_from.and_then(|h| curve_of(h, &halves, &graph.pieces)).unwrap_or(0);
         let walk = without_spikes(walk);
         let start = if walk.first().copied() == walked_from { Start::Kept } else { Start::Spiked };
         let Some(first) = walk.first().and_then(|&h| halves.get(h)) else { continue };
@@ -509,8 +510,29 @@ fn start_order<T>(graph: &Graph, curves: &[TaggedCurve<T>], laid: Pieces) -> Vec
     order
 }
 
-/// Every closed walk of the graph, each half-edge in one walk, begun in `order`.
-fn walks(node_count: usize, halves: &[Half], order: &[usize]) -> Vec<Vec<usize>> {
+/// The curve a half-edge is a piece of; `None` for a half-edge or a piece the graph does not hold.
+fn curve_of(half: usize, halves: &[Half], pieces: &[Piece]) -> Option<usize> {
+    halves.get(half).and_then(|h| pieces.get(h.piece)).map(|p| p.curve)
+}
+
+/// The walks that did not come back to the half-edge they began on, each refused by the curve it began on.
+fn open_refused(open: &[usize], halves: &[Half], pieces: &[Piece]) -> Vec<Refused> {
+    open.iter()
+        .filter_map(|&start| curve_of(start, halves, pieces))
+        .map(|curve| Refused { start: curve, refusal: ContourRefusal::NotClosed { edge: curve } })
+        .collect()
+}
+
+/// The walks of the graph: the closed ones, and the half-edges a walk began on that did not come back to it.
+struct Walks {
+    closed: Vec<Vec<usize>>,
+    open: Vec<usize>,
+}
+
+/// Every walk of the graph, each half-edge in one walk, begun in `order`: a walk closes when the next half-edge is
+/// the one it began on; one that meets a half-edge another walk took, or none to go on by, is open - the choice at
+/// a node gave one half-edge to two walks, and the face it bounds is lost unless it is said.
+fn walks(node_count: usize, halves: &[Half], order: &[usize]) -> Walks {
     let mut leaving_node: Vec<Vec<usize>> = vec![Vec::new(); node_count];
     for (index, half) in halves.iter().enumerate() {
         if let Some(list) = leaving_node.get_mut(half.from) {
@@ -518,7 +540,7 @@ fn walks(node_count: usize, halves: &[Half], order: &[usize]) -> Vec<Vec<usize>>
         }
     }
     let mut used = vec![Use::Free; halves.len()];
-    let mut out = Vec::new();
+    let mut out = Walks { closed: Vec::new(), open: Vec::new() };
     let mut groups: Vec<Group> = Vec::new();
     for &start in order {
         if used.get(start) != Some(&Use::Free) {
@@ -526,6 +548,7 @@ fn walks(node_count: usize, halves: &[Half], order: &[usize]) -> Vec<Vec<usize>>
         }
         let mut walk = Vec::new();
         let mut current = start;
+        let mut closed = false;
         for _ in 0..halves.len() + 2 {
             if let Some(u) = used.get_mut(current) {
                 *u = Use::Taken;
@@ -533,13 +556,18 @@ fn walks(node_count: usize, halves: &[Half], order: &[usize]) -> Vec<Vec<usize>>
             walk.push(current);
             let Some(next) = next_half(halves, &leaving_node, current, &mut groups) else { break };
             if next == start {
-                out.push(walk);
+                closed = true;
                 break;
             }
             if used.get(next) != Some(&Use::Free) {
                 break;
             }
             current = next;
+        }
+        if closed {
+            out.closed.push(walk);
+        } else {
+            out.open.push(start);
         }
     }
     out

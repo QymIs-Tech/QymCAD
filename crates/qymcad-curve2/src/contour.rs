@@ -70,6 +70,12 @@ pub enum ContourRefusal {
         /// How far the end stands from the next start.
         gap: Length,
     },
+    /// The walk round a region from a curve did not come back to it: the curves meeting at one point were taken in an
+    /// order that gave one of them to two regions.
+    NotClosed {
+        /// The place of the curve the walk began on.
+        edge: usize,
+    },
 }
 
 /// A chain of exact curves, each with a tag; open or closed. The edges are private: a contour is made only by
@@ -400,6 +406,9 @@ impl Said for ContourRefusal {
             ContourRefusal::Gap { after, gap } => {
                 Phrase::new(key!("curve-contour-gap")).with("edge", Arg::place(after)).with("gap", Arg::length(gap.mm))
             }
+            ContourRefusal::NotClosed { edge } => {
+                Phrase::new(key!("curve-contour-not-closed")).with("edge", Arg::place(edge))
+            }
         }
     }
 
@@ -408,7 +417,8 @@ impl Said for ContourRefusal {
             ContourRefusal::NoEdges
             | ContourRefusal::NotFinite { .. }
             | ContourRefusal::WholeAmongOthers { .. }
-            | ContourRefusal::Gap { .. } => Tone::Refusal,
+            | ContourRefusal::Gap { .. }
+            | ContourRefusal::NotClosed { .. } => Tone::Refusal,
         }
     }
 }

@@ -849,6 +849,7 @@ curve-contour-no-edges = The contour has no curves.
 curve-contour-not-finite = Curve { $edge } of the contour holds a number that is not finite, or has no size.
 curve-contour-whole-among-others = Curve { $edge } is closed on itself and has no ends to join the other curves of the contour. Make it a contour of its own.
 curve-contour-gap = The end of curve { $edge } stands { $gap } away from the start of the next one. Join their ends.
+curve-contour-not-closed = The region at curve { $edge } does not close where the curves meet. Move the curves that meet there or draw them again.
 
 # A curve left out when the regions of a sketch are found.
 curve-region-curve-not-finite = A curve holds a number that is not finite, or has no size, and is left out of the regions.

@@ -172,7 +172,7 @@ proptest! {
         let once = regions(&curves, tol::SKETCH_WELD);
         prop_assert_eq!(&regions(&curves, tol::SKETCH_WELD), &once, "deterministic");
         let reversed: Vec<TaggedCurve<u32>> = curves.iter().rev().cloned().collect();
-        let back = regions(&reversed, tol::WELD);
+        let back = regions(&reversed, tol::SKETCH_WELD);
         let (a, b) = (outer_areas(&once), outer_areas(&back));
         prop_assert_eq!(a.len(), b.len(), "as many regions either order");
         let slack = 1e-6 * box_area(&curves).max(1.0);
