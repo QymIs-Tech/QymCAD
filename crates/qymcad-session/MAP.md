@@ -411,7 +411,7 @@ The seat of the counts of surfaces a mesh body is found to hold before a recogni
   - `pub(crate) fn ended(&mut self, id: JobId) -> bool` - The job `id` ended without an answer; `false` when no count of the seat runs as that job.
   - `fn settle(&mut self, id: JobId, to: KindsState) -> bool` - The count running as `id` put in `to`.
 - `pub(crate) fn count_spec() -> JobSpec` - The spec of a count: quiet, stopped when nobody waits for it.
-- `fn count_job(body: BodyKey, derived: Arc<Derived>, settings: RecogniseSettings) -> Box<dyn Job<JobOut>>` - The job counting the regions of `body` in `derived`: the one split a recognition makes ([`classify`]), on the body's own mesh, held to the simplification asked as the node holds its lighter mesh to it; a body not there counts nothing and ends without an answer.
+- `fn count_job(body: BodyKey, derived: Arc<Derived>, settings: RecogniseSettings) -> Box<dyn Job<JobOut>>` - The job counting the regions of `body` in `derived`: the one split a recognition makes ([`classify`]), on the mesh the node recognises ([`qymcad_rebuild::BodyDerived::lighter`]: the body's mesh made lighter within the simplification asked) and held to that distance, so the count before Enter reads what Enter builds from.
 
 ## `qymcad_session::lay`
 

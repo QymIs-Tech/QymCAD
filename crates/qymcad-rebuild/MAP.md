@@ -385,6 +385,25 @@ THE PASS: the derived data of one revision from the revision, the previous deriv
 - `struct Ended` - How a run ended.
 - `fn finish(mut pass: Pass<'_>, kernel: &mut dyn KernelSession, watch: &RebuildWatch<'_>, ended: Ended) -> Derived` - The stages after the waves: consumed bodies, the body each part leaves, the session cleaned, the assembly solved, the report.
 
+## `qymcad_rebuild::derived::lighter`
+
+The mesh a node made of a mesh body reads: the body's mesh made lighter within the simplification the node asks
+
+- `const KEPT: usize` - How many lighter meshes the bodies sharing one memo keep, the latest asked first: the count of a recognition and its build ask one distance, so one serves both; the second keeps the distance asked before it, so a value typed and typed back, or a body rebuilt beside the one it was copied from, does not simplify again.
+- `pub(crate) struct LighterMemo` - The lighter meshes of a body.
+- `impl PartialEq for LighterMemo`
+  - `fn eq(&self, _other: &LighterMemo) -> bool`
+- `impl core::fmt::Debug for LighterMemo`
+  - `fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result`
+- `struct Lighter` - One lighter mesh: the body's mesh it is made of (by its place; the weak hold keeps the place from being given to another mesh while it is kept), the distance, and the mesh once it is made - a second reader asking while the first makes it waits for that one instead of making it again.
+- `enum Within` - The distance a mesh is made lighter within, by the bits of its number.
+- `impl Within`
+  - `fn of(within: Length) -> Within` - The distance `within` asks.
+- `impl BodyDerived`
+  - `pub fn lighter(&self, within: Length) -> Arc<Mesh>` - THE MESH A NODE MADE OF A MESH BODY READS - a recognition, the count of its surfaces before Enter, a mesh made solid: the body's mesh made lighter within `within` ([`Mesh::simplified`]); `within` of zero or less, or not a number, keeps every triangle as the mesh came.
+- `impl LighterMemo`
+  - `fn cell(&self, of: &Arc<Built<NameId>>, within: Within) -> Arc<OnceLock<Arc<Mesh>>>` - Where the mesh `of` made lighter within `within` is kept, taken as the latest asked; a new place, empty, when none is.
+
 ## `qymcad_rebuild::derived::settled`
 
 What a pass knows of a sketch as its constraints place it: not looked at, standing where they place it, or a copy
@@ -995,7 +1014,6 @@ The translators of the nodes that copy, place or combine whole bodies, and of th
 - `pub(super) fn mirror_part(ctx: &Ctx<'_>, node: Id<Node>, f: &MirrorPartFeature) -> Result<Asked, Refusal>` - The body of another part reflected through a plane through its origin.
 - `pub(super) fn instance(ctx: &Ctx<'_>, node: Id<Node>, f: InstanceFeature) -> Result<Asked, Refusal>` - The body of another part repeated one to one.
 - `pub(super) fn import(ctx: &Ctx<'_>, node: Id<Node>, f: &ImportFeature) -> Result<Asked, Refusal>` - A solid of an imported exact file, at the scale the node gives.
-- `fn lighter(ctx: &Ctx<'_>, body: BodyKey, within: Length) -> Result<Arc<Mesh>, Refusal>` - The mesh of a mesh body made lighter within `within`; zero keeps every triangle.
 - `pub(super) fn mesh_solid(ctx: &Ctx<'_>, node: Id<Node>, f: &MeshSolidFeature) -> Result<Asked, Refusal>` - A mesh body made a solid of flat faces.
 - `pub(super) fn mesh_recognised(ctx: &Ctx<'_>, node: Id<Node>, f: &MeshRecognisedFeature) -> Result<Asked, Refusal>` - A mesh body recognised into exact surfaces.
 

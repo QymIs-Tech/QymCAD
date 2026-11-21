@@ -216,9 +216,9 @@ impl Recognise {
         else {
             return Vec::new();
         };
-        // the node recognises the mesh made lighter within the simplification and holds it to that distance at least;
-        // the count holds the mesh as it came to the same distance and does not make it lighter (see the count job of
-        // the session), so where the simplification itself joins or splits regions the count before Enter can differ
+        // the count reads the mesh the node recognises, made lighter within the simplification and held to that
+        // distance at least (see the count job of the session); a face the kernel's trial turns to a free form or
+        // back to mesh after Enter is counted before it as the surface its region was split on
         let settings = RecogniseSettings {
             tolerance_factor: Relative::of(tolerance),
             sharp: Angle::degrees(sharp),

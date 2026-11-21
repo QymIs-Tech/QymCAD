@@ -473,7 +473,7 @@ fn a_recognition_reopened_offers_no_choice_of_what_comes_out() {
 
 /// The most times the program is let settle while the count of the surfaces of a mesh is waited for: the count is a
 /// job started on the tick after it is asked.
-const COUNT_WAIT: u32 = 10;
+pub(crate) const COUNT_WAIT: u32 = 10;
 
 /// THE RECOGNITION COUNTS WHAT IT FINDS ON THE BAR, as the released bar read one count per kind of surface found
 /// ("Planes: 6", `recognise_opts`): the mesh of the block taken by the recognition - once the count lands, with no

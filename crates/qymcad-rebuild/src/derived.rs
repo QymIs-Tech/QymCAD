@@ -20,9 +20,11 @@ use qymcad_mesh::Built;
 use qymcad_ops::ProjectedEdge;
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 
+mod lighter;
 mod settled;
 mod solved;
 
+pub(crate) use lighter::LighterMemo;
 pub use settled::{SettledCopy, SketchSettled};
 pub use solved::{AssemblyDerived, AssemblyFault, SlotOf, SurfacePlace, TangentPlaces};
 
@@ -404,6 +406,8 @@ pub struct BodyDerived {
     /// kernel gives them; for a bare mesh, the ends of its feature edges, named by the same rule. A reader takes these
     /// and never matches the ends of [`BodyDerived::built`]'s edges by distance.
     pub vertices: Arc<Vec<BodyVertex>>,
+    /// Its mesh made lighter for the nodes that read it as a mesh ([`BodyDerived::lighter`]), shared by its copies.
+    pub(crate) lighter: LighterMemo,
 }
 
 impl BodyDerived {

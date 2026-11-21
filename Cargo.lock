@@ -4254,6 +4254,7 @@ dependencies = [
  "qymcad-home",
  "qymcad-icons",
  "qymcad-io",
+ "qymcad-kernel-port",
  "qymcad-math",
  "qymcad-mesh",
  "qymcad-notice",

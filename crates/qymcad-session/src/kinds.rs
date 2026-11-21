@@ -133,14 +133,16 @@ pub(crate) fn count_spec() -> JobSpec {
     }
 }
 
-/// The job counting the regions of `body` in `derived`: the one split a recognition makes ([`classify`]), on the
-/// body's own mesh, held to the simplification asked as the node holds its lighter mesh to it; a body not there counts
-/// nothing and ends without an answer. The mesh is not made lighter for the count: on a sheet of 51 200 triangles the
-/// count took 25 s longer so, and the tolerance raised to the simplification is what turns the regions to surfaces.
+/// The job counting the regions of `body` in `derived`: the one split a recognition makes ([`classify`]), on the mesh
+/// the node recognises ([`qymcad_rebuild::BodyDerived::lighter`]: the body's mesh made lighter within the
+/// simplification asked) and held to that distance, so the count before Enter reads what Enter builds from. The
+/// lighter mesh is kept beside the body, and the build after Enter takes it as made: a sheet of 51 200 triangles took
+/// 25 s to simplify, paid once. A body not there counts nothing and ends without an answer.
 fn count_job(body: BodyKey, derived: Arc<Derived>, settings: RecogniseSettings) -> Box<dyn Job<JobOut>> {
     Box::new(move |watch: &JobWatch<'_>| {
         let Some(found) = derived.body(body) else { return JobEnd::Stopped };
-        match classify(found.built.mesh(), &settings, watch.stop) {
+        let mesh = found.lighter(settings.within);
+        match classify(&mesh, &settings, watch.stop) {
             Ok(classification) => JobEnd::Finished(JobOut::Classified(Classified { counts: classification.counts })),
             Err(_stopped) => JobEnd::Stopped,
         }

@@ -2,8 +2,6 @@
 //! or a mesh: mirror, the arrays, the boolean of two bodies, a move, a piece made a part, a mirrored part, an instance,
 //! an import, a mesh made solid and a mesh recognised.
 
-use std::sync::Arc;
-
 use qymcad_doc::{
     ArrayAxis, ArrayDirection, ArrayRow, ArrayStep, Axis3, BodyBooleanFeature, BodyOp, CircularArrayFeature,
     FeatureField, Id, ImportFeature, InstanceFeature, LinearArrayFeature, MeshRecognisedFeature, MeshSolidFeature,
@@ -14,7 +12,6 @@ use qymcad_kernel_port::{
     MoveAsk, PatternAsk, RecogniseAsk, RoleSources, Work,
 };
 use qymcad_math::{Angle, AxisLine, Length, Placement, Plane, Point3, Relative, Rotation3, Unit3, Vec3, XyzTurns};
-use qymcad_mesh::Mesh;
 use qymcad_value::Limits;
 
 use super::surface::feature_plane;
@@ -245,22 +242,16 @@ pub(super) fn import(ctx: &Ctx<'_>, node: Id<Node>, f: &ImportFeature) -> Result
     Ok(Asked::on(None, Work::LandImport(ImportAsk { shape, scale })))
 }
 
-/// The mesh of a mesh body made lighter within `within`; zero keeps every triangle.
-fn lighter(ctx: &Ctx<'_>, body: BodyKey, within: Length) -> Result<Arc<Mesh>, Refusal> {
-    let mesh = ctx.body(body)?.built.mesh();
-    Ok(Arc::new(if within.mm > 0.0 { mesh.simplified(within) } else { mesh.clone() }))
-}
-
 /// A mesh body made a solid of flat faces.
 pub(super) fn mesh_solid(ctx: &Ctx<'_>, node: Id<Node>, f: &MeshSolidFeature) -> Result<Asked, Refusal> {
-    let mesh = lighter(ctx, BodyKey::from(f.source), ctx.length(node, FeatureField::Simplify)?)?;
+    let mesh = ctx.body(BodyKey::from(f.source))?.lighter(ctx.length(node, FeatureField::Simplify)?);
     Ok(Asked::on(None, Work::FromMesh(MeshAsk { mesh })))
 }
 
 /// A mesh body recognised into exact surfaces.
 pub(super) fn mesh_recognised(ctx: &Ctx<'_>, node: Id<Node>, f: &MeshRecognisedFeature) -> Result<Asked, Refusal> {
     let within = ctx.length(node, FeatureField::Simplify)?;
-    let mesh = lighter(ctx, BodyKey::from(f.source), within)?;
+    let mesh = ctx.body(BodyKey::from(f.source))?.lighter(within);
     let work = Work::Recognise(RecogniseAsk {
         mesh,
         tolerance: Relative { share: ctx.number(node, FeatureField::RecogniseTolerance)? },

@@ -43,6 +43,8 @@ before its first rebuild lands.
   middle and direction, vertex); the plane of a flat face
 - `Derived::anchor_frame` - the frame in the world an anchor of a connector gives on the bodies as built
 - `Derived::edges_in_sketch` - the edges a projection takes of the bodies, laid into the plane of a sketch
+- `BodyDerived::lighter` - THE mesh a node made of a mesh body reads (a recognition and its count before Enter, a mesh
+  made solid): the body's mesh made lighter within a distance, simplified once per distance and kept beside the body
 - `BodyDerived::placed_by` - the component whose world placement places a body; `Derived::body_owner` - the component a
   body stands for (its part, or the copy a pattern of components laid it for), the part of its node for a body not built
 - `Derived::to_cache`, `Derived::from_cache`, `CacheRefusal`, `CACHE_VERSION` - the derived data as the cache section

@@ -19,7 +19,7 @@ use qymcad_kernel_port::{BodyVertex, EdgeLine, FaceName, GeomQuality, NameId, Ne
 use qymcad_mesh::{Built, FaceTriangles, Mesh, MeshRefusal};
 
 use crate::chain::Chain;
-use crate::derived::{DerivedParts, Settle};
+use crate::derived::{DerivedParts, LighterMemo, Settle};
 use crate::{
     AssemblyDerived, BodyDerived, BodyKey, Derived, DerivedRev, RebuildEnd, RebuildReport, ShapeHeld, Sheetness,
 };
@@ -95,6 +95,7 @@ impl Derived {
                 face_colours: Arc::new(BTreeMap::new()),
                 lines: Arc::new(body.lines),
                 vertices: Arc::new(body.vertices),
+                lighter: LighterMemo::default(),
             };
             shown.insert(body.body, derived);
         }

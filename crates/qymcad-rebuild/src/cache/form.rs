@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use super::packed::{CachedMesh, points_of, points_text, triangles_of, triangles_text};
 use super::solve::CachedAssembly;
-use crate::derived::{SeenAt, Witness};
+use crate::derived::{LighterMemo, SeenAt, Witness};
 use crate::{
     BodyDerived, BodyKey, DatumPlace, Found, FoundBy, KeptNote, NodeDerived, NodeNote, NodeOutcome, PieceAt, PieceMemo,
     RecipeKey, ShapeHeld, Sheetness, SketchDerived, SketchSettled, ToLay, UnbuiltCause,
@@ -654,6 +654,7 @@ impl CachedBody {
             face_colours: Arc::new(self.colours.into_iter().map(|c| (c.name, c.colour)).collect()),
             lines: Arc::new(lines),
             vertices: Arc::new(self.vertices.into_iter().map(CachedVertex::read).collect()),
+            lighter: LighterMemo::default(),
         };
         Some(BodyRead { key: self.key.key(), derived })
     }

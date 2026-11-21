@@ -465,3 +465,97 @@ fn the_recognition_counts_within_the_simplification_typed() {
     driver.quit();
     assert!(drawn.contains(&plane) && besides == 0, "the bar says {drawn:?}, not {plane:?} alone");
 }
+
+/// The simplifications the rippled sheet is recognised within, mm: at, past and well past its ripple of 0.01 mm, where
+/// its regions lie on planes within the distance and none is left mesh - the body built carries the triangles of a
+/// region left mesh as faces of their own on planes, which its faces could not tell from a plane recognised.
+const SIMPLIFIED_WITHIN: [&str; 4] = ["0.01", "0.015", "0.02", "0.05"];
+
+/// THE RECOGNITION COUNTS ON THE MESH ENTER RECOGNISES, at every simplification of [`SIMPLIFIED_WITHIN`]: the rippled
+/// sheet clicked with the recognition in hand, the simplification typed, the count waited for, Enter - the surfaces
+/// the bar counted are the kinds of the faces of the body Enter built, kind by kind. Reported behaviour: the count read
+/// the mesh as it came while the build read it made lighter within the simplification, so the bar before Enter could
+/// say what Enter did not build.
+#[test]
+fn the_recognition_counts_on_the_mesh_enter_recognises() {
+    let file = sheet_stl(&SheetOf { side: RIPPLED_SIDE, sheet: Sheet::Rippled });
+    let mut faults = Vec::new();
+    for (at, within) in SIMPLIFIED_WITHIN.iter().enumerate() {
+        let mut driver = start(&format!("import-counted-as-built-{at}"));
+        brought_in(&mut driver, qymcad_harness::NewDoc::Part, "rippled.stl", &file);
+        let recognise = driver.tool("part", qymcad_tool::code!("recognise")).expect("the recognition");
+        driver.take(&recognise).expect("taken");
+        let half = f64::from(RIPPLED_SIDE) / 2.0;
+        let middle = driver.on_screen(qymcad_math::Point3 { x: half, y: half, z: 0.0 }).expect("the sheet is seen");
+        driver.click(middle).expect("the sheet clicked");
+        driver.settle().expect("settled");
+        driver.type_field(&qymcad_tool::FieldKey::of(qymcad_tool::code!("simplify")), within).expect("typed");
+        let counted = counted_on_bar(&mut driver);
+        driver.enter().expect("Enter");
+        driver.settle().expect("recognised");
+        let made = driver.last_node(Some(qymcad_doc::FeatureCode::MeshRecognised));
+        let built = made.map(|made| kinds_built(&driver, made));
+        driver.quit();
+        match built {
+            Ok(built) if built == counted => {}
+            Ok(built) => faults.push(format!("within {within}: the bar counted {counted:?}, Enter built {built:?}")),
+            Err(error) => faults.push(format!("within {within}: Enter recognised nothing ({error:?})")),
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// What the bar of the recognition in hand counts once its count landed, waited for over at most
+/// [`crate::part_bar::COUNT_WAIT`] settles: the phrases of the kinds found, in the bar's order.
+fn counted_on_bar(driver: &mut Driver) -> Vec<qymcad_phrase::Phrase> {
+    let counting = qymcad_phrase::Phrase::new(key!("recognise-counting"));
+    let says = |driver: &Driver| driver.harness().held(|held| held.derived.bar_says.clone()).unwrap_or_default();
+    let landed = |says: &[qymcad_phrase::Phrase]| !says.is_empty() && !says.contains(&counting);
+    let mut waited = 0;
+    while !landed(&says(driver)) && waited < crate::part_bar::COUNT_WAIT {
+        driver.settle().expect("settled");
+        waited += 1;
+    }
+    says(driver)
+}
+
+/// A kind of surface of a face as the bar of the recognition counts it.
+struct CountedAs {
+    /// The kind of the face, as the kernel reads it.
+    kind: qymcad_kernel_port::SurfaceKind,
+    /// The words of the bar counting it.
+    words: qymcad_phrase::Key,
+}
+
+/// The kinds of the faces of the body the node `made` built, said as the bar of the recognition counts them, in its
+/// order; a screw surface and a coil are free forms to the kernel, and the sheet has neither.
+fn kinds_built(driver: &Driver, made: qymcad_doc::AnyId) -> Vec<qymcad_phrase::Phrase> {
+    use qymcad_kernel_port::SurfaceKind;
+    let qymcad_doc::AnyId::Node(node) = made else { return Vec::new() };
+    let kinds: Vec<SurfaceKind> = driver
+        .harness()
+        .read(|read| {
+            let derived = read.derived();
+            let outputs = derived.node(node).map(|done| done.outputs.clone()).unwrap_or_default();
+            outputs
+                .iter()
+                .filter_map(|body| derived.body(*body))
+                .flat_map(|body| body.surfaces.values().copied())
+                .collect()
+        })
+        .unwrap_or_default();
+    [
+        CountedAs { kind: SurfaceKind::Plane, words: key!("recognise-planes") },
+        CountedAs { kind: SurfaceKind::Cylinder, words: key!("recognise-cylinders") },
+        CountedAs { kind: SurfaceKind::Cone, words: key!("recognise-cones") },
+        CountedAs { kind: SurfaceKind::Sphere, words: key!("recognise-spheres") },
+        CountedAs { kind: SurfaceKind::Torus, words: key!("recognise-tori") },
+        CountedAs { kind: SurfaceKind::Free, words: key!("recognise-free") },
+    ]
+    .into_iter()
+    .filter_map(|counted| {
+        let count = kinds.iter().filter(|kind| **kind == counted.kind).count();
+        (count > 0).then(|| qymcad_phrase::Phrase::new(counted.words).with("n", qymcad_phrase::Arg::count(count)))
+    })
+    .collect()
+}

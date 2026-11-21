@@ -44,6 +44,7 @@ workspace = true
 
 [dev-dependencies]
 egui-phosphor.workspace = true
+qymcad-kernel-port.workspace = true
 qymcad-icons.workspace = true
 qymcad-scheme.workspace = true
 qymcad-diag.workspace = true

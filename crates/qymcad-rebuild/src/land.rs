@@ -15,6 +15,7 @@ use qymcad_math::{Affine3, Angle, Rgb};
 use qymcad_mesh::{Built, FaceTriangles};
 
 use crate::build::{HeldAfter, LandedBody, Made, NodeBuilt, described};
+use crate::derived::LighterMemo;
 use crate::pass::Pass;
 use crate::{
     BodyDerived, BodyKey, EmbeddedFiles, Found, FoundBy, Kept, NodeDerived, NodeFailure, NodeNote, NodeOutcome,
@@ -185,6 +186,7 @@ impl Pass<'_> {
                     face_colours,
                     lines: Arc::new(body.landed.lines),
                     vertices: Arc::new(body.landed.vertices),
+                    lighter: LighterMemo::default(),
                 },
             );
         }
@@ -271,6 +273,7 @@ impl Pass<'_> {
                 face_colours,
                 lines: Arc::new(body.landed.lines),
                 vertices: Arc::new(body.landed.vertices),
+                lighter: LighterMemo::default(),
             },
         );
         self.report.failed.push(NodeFailure { node: id, refusal: refusal.clone() });
@@ -372,5 +375,6 @@ pub(crate) fn mesh_body(
         face_colours: Arc::new(BTreeMap::new()),
         lines: Arc::new(edges.lines),
         vertices: Arc::new(edges.vertices),
+        lighter: LighterMemo::default(),
     })
 }
