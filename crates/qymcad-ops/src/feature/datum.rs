@@ -293,8 +293,9 @@ fn holds_key(view: DocView<'_>, key: &ValueKey) -> bool {
     stored_value(&view, key).is_some()
 }
 
-/// Makes a datum: its record under an automatic name of its kind, and its node at its place, named alike.
-pub(super) fn make(edit: &mut Edit<'_>, new: &NewDatum) -> Result<Applied, Refusal> {
+/// Makes a datum: its record under an automatic name of its kind, and its node at its place, named alike. THE one
+/// writer of a new datum: a request of the Part, and the axis a mirror of a sub-assembly lays on the image of a part.
+pub(crate) fn make(edit: &mut Edit<'_>, new: &NewDatum) -> Result<Applied, Refusal> {
     let kind_name = match &new.shape {
         DatumShape::Plane(_) => NameKind::Plane,
         DatumShape::Axis(_) => NameKind::Axis,

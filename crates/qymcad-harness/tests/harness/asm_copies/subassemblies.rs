@@ -428,3 +428,177 @@ fn the_mirror_of_a_subassembly_reflects_the_offset_and_turn_of_its_connectors() 
     });
     assert!(stands, "the connector of the image stands at {frame:?}");
 }
+
+/// What a connector of the table stands on: an edge or a vertex clicked at a point of the block, or the origin of the
+/// block's part, clicked by its row.
+#[derive(Clone, Copy, Debug)]
+enum OnAnchor {
+    /// The edge nearest the point.
+    Edge(Point3),
+    /// The vertex at the point.
+    Vertex(Point3),
+    /// The origin of the part.
+    Origin,
+}
+
+/// A connector of the table: what it stands on, and the words a fault names it by.
+struct AnchorCase {
+    name: &'static str,
+    on: OnAnchor,
+}
+
+/// A connector made for a case of the table, by the name it was given; `None` when none was made.
+struct MadeOn<'c> {
+    anchor: &'c AnchorCase,
+    name: Option<qymcad_doc::Name>,
+}
+
+/// A mirror of the table: the face of the block clicked as its plane, that plane, and the words a fault names it by.
+struct MirrorCase {
+    name: &'static str,
+    face: Point3,
+    plane: qymcad_math::Plane,
+}
+
+/// A connector made on `on` of the block `block`, in the sub-assembly stepped into: shifted 5 along its X and 8 along
+/// its Y and turned 30 deg, typed at once.
+fn connector_on(driver: &mut Driver, block: qymcad_doc::Id<qymcad_doc::ComponentRec>, on: OnAnchor) {
+    let aim = match on {
+        OnAnchor::Edge(at) => Aim::Edge(at),
+        OnAnchor::Vertex(at) => Aim::Vertex(at),
+        OnAnchor::Origin => {
+            Aim::Named(driver.row_words(qymcad_doc::AnyId::Component(block)).expect("the row of the block"))
+        }
+    };
+    let tool = driver.tool("assembly", code!("connector")).expect("the connector");
+    driver.take_by_panel(&tool, &qymcad_phrase::MessageKey::Builtin(qymcad_phrase::key!("j-conn-new"))).expect("taken");
+    driver.click_aim(&aim).expect("the anchor clicked");
+    driver.settle().expect("settled");
+    driver.type_field(&qymcad_tool::FieldKey::of(code!("x")), "5").expect("5 along X");
+    driver.type_field(&qymcad_tool::FieldKey::of(code!("y")), "8").expect("8 along Y");
+    driver.type_field(&qymcad_tool::FieldKey::of(code!("turn")), "30").expect("turned 30");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    driver.put_down().expect("put down");
+}
+
+/// A connector of the document: its name, the component it stands on and its frame in the world.
+struct SeenConnector {
+    name: qymcad_doc::Name,
+    owner: qymcad_doc::Id<qymcad_doc::ComponentRec>,
+    frame: Option<qymcad_math::Frame3>,
+}
+
+/// Every connector of the document, where the last rebuild and solve put it.
+fn connectors_seen(driver: &Driver) -> Vec<SeenConnector> {
+    driver
+        .harness()
+        .read(|read| {
+            let facts = read.facts();
+            read.doc()
+                .connectors()
+                .iter()
+                .map(|c| SeenConnector {
+                    name: c.name.clone(),
+                    owner: c.owner,
+                    frame: qymcad_ops::DerivedFacts::connector_frame(&facts, c.id),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// `frame` reflected through `plane` and turned over: its origin and its zero reflected, its secondary axis across the
+/// zero, so its main axis is the reflection of the source's - where a connector of a mirrored part stands.
+fn reflected_frame(frame: qymcad_math::Frame3, plane: qymcad_math::Plane) -> qymcad_math::Frame3 {
+    let n = plane.normal.get();
+    let flip = |v: qymcad_math::Unit3| (v.get() - n * (2.0 * v.get().dot(n))).unit().expect("a reflected unit");
+    let origin = frame.origin - n * (2.0 * plane.depth(frame.origin));
+    qymcad_math::Frame3 { origin, x: flip(frame.x), y: flip(frame.y).reversed() }
+}
+
+/// A frame found and the frame it should be.
+#[derive(Clone, Copy)]
+struct Frames {
+    got: qymcad_math::Frame3,
+    wanted: qymcad_math::Frame3,
+}
+
+/// Whether two frames stand at one place with the same axes, within a millionth.
+fn same_frame(frames: Frames) -> bool {
+    let Frames { got, wanted } = frames;
+    got.origin.distance(wanted.origin) < 1e-6
+        && (got.x.get() - wanted.x.get()).length() < 1e-6
+        && (got.y.get() - wanted.y.get()).length() < 1e-6
+}
+
+/// THE MIRROR OF A SUB-ASSEMBLY REFLECTS CONNECTORS ON EDGES, VERTICES AND THE ORIGIN: the block in a part of a
+/// sub-assembly, a connector on each of an edge along X, an edge along Y, the far top corner and the origin of the
+/// part, each shifted (5, 8) and turned 30 deg; the sub-assembly mirrored through the front (y = 0) and, again, through
+/// the top (z = 10): every connector of the image stands at the reflection of its source's frame - its origin and zero
+/// reflected, its main axis the reflected one (the origin's Z across the top turned over by the facing). Reported
+/// behaviour: a connector anywhere but on a flat face went over with the offset and turn of the source, standing off
+/// the reflection.
+#[test]
+fn the_mirror_of_a_subassembly_reflects_connectors_on_edges_vertices_and_the_origin() {
+    let planes = [
+        MirrorCase {
+            name: "through the front (y = 0)",
+            face: Point3 { x: 20.0, y: 0.0, z: 5.0 },
+            plane: qymcad_math::Plane { origin: Point3::ORIGIN, normal: qymcad_math::Unit3::Y },
+        },
+        MirrorCase {
+            name: "through the top (z = 10)",
+            face: Point3 { x: 10.0, y: 10.0, z: 10.0 },
+            plane: qymcad_math::Plane { origin: Point3 { x: 0.0, y: 0.0, z: 10.0 }, normal: qymcad_math::Unit3::Z },
+        },
+    ];
+    let anchors = [
+        AnchorCase { name: "the top edge along X", on: OnAnchor::Edge(Point3 { x: 20.0, y: 30.0, z: 10.0 }) },
+        AnchorCase { name: "the top edge along Y", on: OnAnchor::Edge(Point3 { x: 40.0, y: 15.0, z: 10.0 }) },
+        AnchorCase { name: "the far top corner", on: OnAnchor::Vertex(Point3 { x: 40.0, y: 30.0, z: 10.0 }) },
+        AnchorCase { name: "the origin of the part", on: OnAnchor::Origin },
+    ];
+    let mut faults: Vec<String> = Vec::new();
+    for case in &planes {
+        let mut driver = start("asm-mirror-subassembly-anchors");
+        let sub = block_in_subassembly(&mut driver);
+        let block =
+            assemblies_at_root(&driver).first().and_then(|parts| parts.first().copied()).expect("GUARD: the block");
+        driver.open_row(qymcad_doc::AnyId::Component(sub)).expect("the sub-assembly stepped into");
+        driver.settle().expect("settled");
+        let mut made = Vec::new();
+        for anchor in &anchors {
+            let before: Vec<qymcad_doc::Name> = connectors_seen(&driver).into_iter().map(|c| c.name).collect();
+            connector_on(&mut driver, block, anchor.on);
+            let name = connectors_seen(&driver).into_iter().map(|c| c.name).find(|name| !before.contains(name));
+            made.push(MadeOn { anchor, name });
+        }
+        while driver.finish_open().is_ok() {}
+        driver.settle().expect("settled");
+        driver.select_row(qymcad_doc::AnyId::Component(sub)).expect("the sub-assembly selected");
+        let mirror = driver.tool("assembly", code!("mirror-part")).expect("the mirror");
+        let done = driver.use_tool(&ToolUse::of(mirror, vec![Aim::Face(case.face)], Vec::new()));
+        driver.settle().expect("settled");
+        let image: Vec<_> = assemblies_at_root(&driver).get(1).cloned().unwrap_or_default();
+        let seen = connectors_seen(&driver);
+        driver.quit();
+        if let Err(error) = done {
+            faults.push(format!("{}: the mirror: {error}", case.name));
+            continue;
+        }
+        for one in made {
+            let Some(name) = one.name else {
+                faults.push(format!("{}: no connector made on {}", case.name, one.anchor.name));
+                continue;
+            };
+            let source = seen.iter().find(|c| c.owner == block && c.name == name).and_then(|c| c.frame);
+            let copy = seen.iter().find(|c| image.contains(&c.owner) && c.name == name).and_then(|c| c.frame);
+            let wanted = source.map(|frame| reflected_frame(frame, case.plane));
+            if !copy.is_some_and(|got| wanted.is_some_and(|wanted| same_frame(Frames { got, wanted }))) {
+                faults.push(format!("{}, {}: the image at {copy:?}, wanted {wanted:?}", case.name, one.anchor.name));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "the connectors of the image: {faults:#?}");
+}

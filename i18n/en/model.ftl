@@ -344,6 +344,7 @@ pull-nothing-moved = Nothing was moved.
 pull-component-twice = The same component is moved twice in one drag.
 mirror-source-no-body = There is nothing to mirror: no part with a body stands in it. Pick a part or a sub-assembly holding one.
 mirror-plane-not-finite = The mirror plane holds a number that is not finite. Pick the plane again.
+mirror-pattern-not-laid = A pattern of components inside the sub-assembly cannot be laid in the mirror: its axis stands nowhere, or its angle is a formula too deep to turn the other way. Mend the axis or the angle of the pattern, then mirror again.
 
 ## qymcad-ops - refusals of files, the clipboard and batches
 

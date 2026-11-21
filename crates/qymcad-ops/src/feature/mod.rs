@@ -52,6 +52,7 @@ mod table;
 mod values;
 
 pub(crate) use apply::apply_feature;
+pub(crate) use datum::make as make_datum;
 pub use datum_base::{DatumBase, DatumOn, datum_base_refusal};
 pub use datum_frame::{OffsetBy, OffsetFrom, OffsetLaid, offset_plane};
 pub(crate) use holds::kind_holds;
