@@ -1,12 +1,14 @@
 //! The mesh density of the program sets how finely bodies are laid: the same cylinder laid at the draft, the normal and
 //! the fine density holds more triangles at each and stands nearer the volume of the exact cylinder, within 1 % at
 //! the fine one, and its wall strays less from the round it is laid on; a thin rod, whose round the angle of the
-//! density decides, turns by no more than that angle between two nodes of its rim.
+//! density decides, turns by no more than that angle between two nodes of its rim; and the rim of the cylinder is
+//! drawn within the deflection of the fine density at every density.
 
 use std::f64::consts::PI;
 
 use qymcad_doc::{Combine, FeatureKind, PrimitiveFeature, PrimitiveShape, Value};
-use qymcad_math::Placement;
+use qymcad_kernel_port::{EdgeLine, GeomQuality};
+use qymcad_math::{Length, Placement, Point3};
 use qymcad_settings::MeshDensity;
 
 use crate::bench::Bench;
@@ -134,4 +136,58 @@ fn a_finer_quality_lays_the_same_body_in_more_triangles() {
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// The density of the table and the rim of the cylinder as its edge is drawn at it.
+#[derive(Debug)]
+struct Rim {
+    density: MeshDensity,
+    points: usize,
+    /// How far the middle of a piece of the rim stands in from the round, at most, mm.
+    sag: f64,
+}
+
+/// The rim of the cylinder of R10 about Z at z = 0 as its edge is drawn: the points of the line of the body every point
+/// of which stands on that round; empty when no line does.
+fn rim_of(lines: &[EdgeLine]) -> Vec<Point3> {
+    let on_rim = |p: &Point3| p.z.abs() < 1e-6 && (p.x.hypot(p.y) - 10.0).abs() < 1e-6;
+    lines.iter().find(|line| line.points.iter().all(&on_rim)).map(|line| line.points.clone()).unwrap_or_default()
+}
+
+/// How far the middle of a piece of `rim` stands in from the round of R10, at most, mm.
+fn largest_sag(rim: &[Point3]) -> f64 {
+    rim.windows(2)
+        .map(|pair| 10.0 - f64::midpoint(pair[0].x, pair[1].x).hypot(f64::midpoint(pair[0].y, pair[1].y)))
+        .fold(0.0, f64::max)
+}
+
+/// THE RIM OF A CYLINDER IS DRAWN WITHIN THE FINE DEFLECTION AT EVERY DENSITY: a cylinder of R10 and height 20, its box
+/// 20 x 20 x 20 - laid at the draft, the normal and the fine density, no piece of its rim stands farther in from the
+/// round than the deflection of the fine density (0.0139 mm of its diagonal 34.64): an edge is drawn by its own turn
+/// and sag (`QYM_EDGE_ANGLE`, `QYM_EDGE_SAG_SHARE` of the kernel), finer than the faces at any density, so the rims of
+/// a draft body stand round too. Drawn by 24 points, the rim stood 0.0856 mm off its round. Reported behaviour: the
+/// edges of bodies stood angular.
+#[test]
+fn the_rim_of_a_cylinder_is_drawn_within_the_fine_deflection_at_every_density() {
+    let mut bench = Bench::new("rebuild-density-rim");
+    let rod = bench.feature(FeatureKind::Primitive(PrimitiveFeature {
+        shape: PrimitiveShape::Cylinder { radius: Value::literal(10.0), height: Value::literal(20.0) },
+        placement: Placement::IDENTITY,
+        combine: Combine::NewBody,
+    }));
+    let mut rims = Vec::new();
+    for density in [MeshDensity::Draft, MeshDensity::Normal, MeshDensity::Fine] {
+        drawn_at(&mut bench, density);
+        let rim = rim_of(&bench.body(rod).lines);
+        rims.push(Rim { density, points: rim.len(), sag: largest_sag(&rim) });
+    }
+    assert!(rims.iter().all(|rim| rim.points > 2), "GUARD: the rim is drawn at every density, {rims:#?}");
+    // the box of the cylinder is 20 x 20 x 20
+    let deflection = GeomQuality::Fine.deflection(Length::mm(20.0 * 3.0_f64.sqrt())).mm;
+    let coarse: Vec<String> = rims
+        .iter()
+        .filter(|rim| rim.sag > deflection + 1e-9)
+        .map(|rim| format!("{:?}: {} points, {} mm off", rim.density, rim.points, rim.sag))
+        .collect();
+    assert!(coarse.is_empty(), "the rim strays past {deflection} mm from the round: {coarse:#?}");
 }
