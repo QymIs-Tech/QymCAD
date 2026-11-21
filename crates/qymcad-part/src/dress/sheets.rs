@@ -16,9 +16,9 @@ use qymcad_pick::WantKind;
 use qymcad_select::Picked;
 use qymcad_tool::{
     Aim, BodiesOutcome, ChoiceKey, Condition, ContractPoint, DraftRefusal, FieldCase, FieldKey, HitAnswer, IconId,
-    InputRef, ModeCase, ModeIs, ModeKey, ModeOutcome, Need, Outcome, Pick, SheetOutcome, Shown, Skip, SkipWhy,
-    SlotFill, SlotKey, SlotPut, SlotSpec, SlotValue, SpacePoint, Takes, ToolRead, ToolSpec, ToolState, Wanted,
-    WorkbenchId, usual,
+    InputRef, ModeCase, ModeIs, ModeKey, ModeOutcome, Need, Outcome, Pick, SequenceCase, SequenceOutcome, SheetOutcome,
+    Shown, Skip, SkipWhy, SlotFill, SlotHeld, SlotKey, SlotPut, SlotSpec, SlotValue, SpacePoint, Takes, ToolRead,
+    ToolSpec, ToolState, Wanted, WorkbenchId, usual,
 };
 
 use super::kit::{self, BLOCK, Basis, Dressed, Dressing, FieldDraft, MANY, Recipe, SlotDraft, SpecBase, WIDER};
@@ -650,10 +650,17 @@ pub(super) fn offset_surface(bench: &WorkbenchId) -> Result<Dressing, PartFault>
 }
 
 /// Replace face and its contract: the top face of the block and the sheet copied from it; the face takes its own
-/// shape back, the sheet handed back is used up and the other stays.
+/// shape back, the sheet handed back is used up and the other stays. Its two picks are one place (the second click on
+/// the top takes the sheet lying on it), so the letting go of a face is run as a sequence of its own on the right side
+/// of the block, which no sheet covers: the top and the side taken, the side clicked again, one face held.
 pub(super) fn surface_replace(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
     let recipe = SurfaceReplace::new(bench)?;
-    let contract = kit::contract(Basis {
+    let side = Aim::Face(Point3 { x: BLOCK.width, y: BLOCK.depth / 2.0, z: BLOCK.height / 2.0 });
+    let let_go = SequenceCase {
+        clicks: vec![Aim::Face(TOP), side.clone(), side],
+        outcome: SequenceOutcome::Holds(vec![SlotHeld { slot: recipe.faces.clone(), count: 1 }]),
+    };
+    let mut contract = kit::contract(Basis {
         tool: recipe.spec.id.clone(),
         fixture: "block-and-two-sheets",
         picks: vec![Aim::Face(TOP), Aim::Face(TOP)],
@@ -663,6 +670,7 @@ pub(super) fn surface_replace(bench: &WorkbenchId) -> Result<Dressing, PartFault
         node: FeatureCode::SurfaceReplace,
         undo: key!("f-surface-replace"),
     })?;
+    contract.sequences.push(let_go);
     Ok(Dressing { tool: Dressed::tool(recipe), contract })
 }
 
