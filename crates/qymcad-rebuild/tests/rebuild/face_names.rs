@@ -1,13 +1,18 @@
 //! The faces an extrusion makes from a face of a body taken as its profile are named after that face and its edges,
-//! not by their place among the regions: a contour taken or let go beside the face renames none of them.
+//! not by their place among the regions: a contour taken or let go beside the face renames none of them. A loft whose
+//! first section is the top of a block names its walls after the top's edges: the outline walked from another edge
+//! renames none of them.
 
-use qymcad_doc::{Combine, ContourRec, Extent, FaceRef, FeatureKind, Id, Node, PrismFeature, SketchRec, Value};
+use qymcad_doc::{
+    BasePlane, Combine, ContourRec, EntityRec, Extent, FaceRef, FeatureKind, Id, LoftFeature, LoftResult, LoftSection,
+    LoftWalls, Node, OffsetBase, PrismFeature, SketchRec, Target, Value,
+};
 use qymcad_kernel_port::NameId;
-use qymcad_math::{Point2, Vec2};
-use qymcad_ops::{ChangeFeature, FeatureOp, OpRequest, SketchSeat};
-use qymcad_rebuild::BodyKey;
+use qymcad_math::{Point2, Point3, Vec2};
+use qymcad_ops::{ChangeFeature, FeatureOp, LineBy, OpRequest, Shape, SketchItems, SketchSeat, Spot};
+use qymcad_rebuild::{BodyKey, NodeOutcome};
 
-use crate::bench::{Bench, Rect, UP};
+use crate::bench::{Bench, Rect, UP, curves, datum, delete_items, plane_from, plane_made};
 
 /// The extrusion of `profiles` and the face `top`, 5 up, a body of its own.
 fn prism_of(profiles: Vec<Id<ContourRec>>, top: &FaceRef) -> FeatureKind {
@@ -66,4 +71,99 @@ fn the_faces_a_face_makes_keep_their_names_when_a_contour_beside_it_is_let_go() 
     let after = over_the_top(&bench, prism);
     assert_eq!(before.len(), 6, "GUARD: four walls and two caps over the top, {before:?}");
     assert_eq!(after, before, "the names of the faces the top made");
+}
+
+/// The corners of the L a block and the section above it are drawn by, counter-clockwise from the origin: 30 x 20
+/// less the notch 18 x 10. Its first side, drawn first, runs along y = 0.
+const ELL: [Point2; 6] = [
+    Point2 { x: 0.0, y: 0.0 },
+    Point2 { x: 30.0, y: 0.0 },
+    Point2 { x: 30.0, y: 10.0 },
+    Point2 { x: 12.0, y: 10.0 },
+    Point2 { x: 12.0, y: 20.0 },
+    Point2 { x: 0.0, y: 20.0 },
+];
+
+/// The middles of the three sides of the L that meet neither end of its first side: the edges of a top drawn by the L
+/// over these keep their faces and the faces at their ends when the first side is drawn again.
+const AWAY_FROM_THE_FIRST: [Point2; 3] =
+    [Point2 { x: 21.0, y: 10.0 }, Point2 { x: 12.0, y: 15.0 }, Point2 { x: 6.0, y: 20.0 }];
+
+/// The L drawn into `sketch` as six lines, side after side from the origin; the lines in the order drawn.
+fn ell(bench: &mut Bench, sketch: Id<SketchRec>) -> Vec<Id<EntityRec>> {
+    let mut lines = Vec::new();
+    for (k, from) in ELL.iter().enumerate() {
+        let to = ELL[(k + 1) % ELL.len()];
+        lines.extend(curves(&bench.draw(sketch, Shape::Line(LineBy { from: Spot::At(*from), to: Spot::At(to) }))));
+    }
+    lines
+}
+
+/// Where the first edge of the top of `block` (z = 10) stands among the edges its body lists: the edge the outline of
+/// the top, taken as a section, is walked from.
+fn first_top_edge(bench: &Bench, block: Id<Node>) -> Option<Point3> {
+    let on_top = |z: f64| (z - 10.0).abs() < 1e-6;
+    bench.body(block).built.edges().iter().find(|e| on_top(e.start.z) && on_top(e.end.z)).map(|e| e.middle)
+}
+
+/// The name of the wall of the body of `loft` standing over the middle of each side of `AWAY_FROM_THE_FIRST`, in that
+/// order: an upright face whose middle stands there, halfway up the loft (z = 25).
+fn walls_away_from_the_first(bench: &Bench, loft: Id<Node>) -> Vec<Option<NameId>> {
+    let faces = bench.body(loft).built.faces();
+    AWAY_FROM_THE_FIRST
+        .iter()
+        .map(|middle| {
+            faces
+                .iter()
+                .find(|face| {
+                    let at = face.face.centroid();
+                    face.face.normal().is_some_and(|n| n.get().z.abs() < 1e-6)
+                        && (at.x - middle.x).hypot(at.y - middle.y) < 1e-6
+                        && (at.z - 25.0).abs() < 1e-6
+                })
+                .map(|face| face.name)
+        })
+        .collect()
+}
+
+/// THE WALLS A LOFT RAISES FROM A FACE KEEP THEIR NAMES WHEN THE OUTLINE OF THE FACE IS WALKED FROM ANOTHER EDGE: an L
+/// 30 x 20 less a notch 18 x 10 pushed 10 up, its top lofted by straight walls to the same L drawn on a plane 40 above
+/// the sheet, a body of its own; the first side of the block's L deleted and drawn again in its place, the last curve
+/// of its sketch now, so the block's top lists its edges, and the loft walks its outline, from the next side. The walls
+/// over the three sides that meet neither end of the redrawn one carry the same names. Named by their place along the
+/// outline, every one of them moved by one.
+#[test]
+fn the_walls_a_loft_raises_from_a_face_keep_their_names_when_the_outline_of_the_face_is_walked_from_another_edge() {
+    let mut bench = Bench::new("rebuild-loft-face-names");
+    let foot = bench.sketch();
+    let sides = ell(&mut bench, foot);
+    let block = bench.prism(foot, Extent::Length { value: Value::literal(10.0) }, Combine::Add(Target::PartBody));
+    bench.settle();
+    let top = bench.face_ref(block, bench.face_towards(block, UP));
+    let made = bench.run(&datum(&bench, plane_from(OffsetBase::World(BasePlane::Xy), 40.0)));
+    let above = bench.sketch_on(SketchSeat::Datum(plane_made(&made).expect("a plane")));
+    let _above_sides = ell(&mut bench, above);
+    let upper: Vec<Id<ContourRec>> = bench.sketch_held(above).contours.ids().collect();
+    let mut sections = vec![LoftSection::Face(top)];
+    sections.extend(upper.into_iter().map(LoftSection::Contour));
+    let spec = LoftFeature::of_sections(sections, LoftWalls::Ruled, LoftResult::Solid(Combine::NewBody));
+    let loft = bench.feature(FeatureKind::Loft(spec));
+    bench.settle();
+    let built_before = bench.state(loft);
+    let walked_before = first_top_edge(&bench, block);
+    let before = walls_away_from_the_first(&bench, loft);
+    // the first side drawn deleted and drawn again in its place: the last curve of the sketch now
+    let first = sides.first().copied().expect("the first side drawn");
+    let _deleted = bench.run(&delete_items(foot, SketchItems { entities: vec![first], ..SketchItems::default() }));
+    let _redrawn = bench.draw(foot, Shape::Line(LineBy { from: Spot::At(ELL[0]), to: Spot::At(ELL[1]) }));
+    bench.settle();
+    let built_after = bench.state(loft);
+    let walked_after = first_top_edge(&bench, block);
+    let after = walls_away_from_the_first(&bench, loft);
+    assert_eq!(built_before, Some(NodeOutcome::Built), "GUARD: the loft builds from the top of the block");
+    assert_eq!(built_after, Some(NodeOutcome::Built), "GUARD: the loft builds again with the first side redrawn");
+    assert_eq!(before.iter().flatten().count(), 3, "GUARD: a wall over each of the three sides, {before:?}");
+    assert_eq!(after.iter().flatten().count(), 3, "GUARD: the walls stand untwisted after the redraw, {after:?}");
+    assert_ne!(walked_after, walked_before, "GUARD: the top of the block lists its edges from another side");
+    assert_eq!(after, before, "the names of the walls over the sides the redraw left alone");
 }

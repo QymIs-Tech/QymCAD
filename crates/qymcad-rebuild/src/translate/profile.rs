@@ -233,9 +233,9 @@ pub(super) fn sweep(
 }
 
 /// A loft through ordered sections, each a contour of its own sketch or a flat face of a body laid on its own plane
-/// ([`profile_with_faces`]): its outer outline is the section, the kernel lofting a section by its outer loop alone. A
-/// face first leaves the walls named by their place, as a profile that does not come from a sketch is named. A face of
-/// another part read in context (`seat`) is carried into this part.
+/// ([`profile_with_faces`]): its outer outline is the section, the kernel lofting a section by its outer loop alone.
+/// The walls are named after the edges of the first section: a contour's curves, a face's own edges (as an extrusion of
+/// a face names its walls). A face of another part read in context (`seat`) is carried into this part.
 pub(super) fn loft(
     ctx: &Ctx<'_>,
     record: &Node,
@@ -258,6 +258,11 @@ pub(super) fn loft(
             LoftSection::Face(face) => {
                 let laid = profile_with_faces(ctx, record, &[], core::slice::from_ref(&face), seat)?;
                 found.extend(laid.found);
+                // the walls are named after the edges of the first section, a face's by its own edges as an
+                // extrusion of a face names them: its outline walked otherwise upstream renames none
+                if place == 0 {
+                    sides = laid.profile.sides;
+                }
                 let wire =
                     laid.profile.wires.into_iter().next().ok_or_else(|| RebuildRefusal::FaceNoOutline.of_node(node))?;
                 sections.push(PlacedWire { plane: laid.profile.plane, wire });
