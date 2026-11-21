@@ -183,9 +183,19 @@ fn a_touching_carried_past_an_end_is_held_at_that_end() {
 /// node of the arch along X and the dimension typed 13 - the start goes past the top the line touched at, the touching
 /// is held at the start, and the second solve, which the end held still cannot satisfy, gives way: every row of the
 /// sketch holds where it stands, the start 13 from the node, the end moved off where it stood.
-#[test]
-fn a_touching_a_value_carries_past_an_end_is_held_there_and_the_sketch_holds() {
-    let mut bench = Bench::new("touching-past-end-by-value");
+/// The arch of three pinned nodes (0, 0) - (10, 5) - (20, 0), a line (5, 5.5) - (15, 5.5) made to touch it, and the
+/// start of the line dimensioned along X from the first node.
+struct Arch {
+    bench: Bench,
+    sketch: Id<SketchRec>,
+    line: qymcad_doc::LinePoints,
+    first: Id<SketchPointRec>,
+    dimension: Id<qymcad_doc::ConstraintRec>,
+}
+
+/// The [`Arch`] drawn on a bench of its own named `name`.
+fn arch(name: &str) -> Arch {
+    let mut bench = Bench::new(name);
     let sketch = bench.sketch();
     let p = |x, y| Point2 { x, y };
     let nodes = vec![Spot::At(p(0.0, 0.0)), Spot::At(p(10.0, 5.0)), Spot::At(p(20.0, 0.0))];
@@ -203,7 +213,6 @@ fn a_touching_a_value_carries_past_an_end_is_held_there_and_the_sketch_holds() {
     let made = bench.draw(sketch, Shape::Line(LineBy { from: Spot::At(p(5.0, 5.5)), to: Spot::At(p(15.0, 5.5)) }));
     let EntityKind::Line(line) = kind_of(&bench, sketch, curves(&made)[0]) else { panic!("a line was drawn") };
     touch(&mut bench, sketch, &TouchPair { first: CurveRef::Line(line), second: CurveRef::Spline { curve: spline } });
-    let end_before = at(&bench, sketch, line.end);
     let along = (at(&bench, sketch, line.start).x - at(&bench, sketch, first).x).abs();
     let laid = bench.run(&OpRequest::Sketch(SketchOp::Dimension(AddDimension {
         sketch,
@@ -218,6 +227,13 @@ fn a_touching_a_value_carries_past_an_end_is_held_there_and_the_sketch_holds() {
         .iter()
         .find_map(|id| if let qymcad_doc::AnyId::Constraint(c) = id { Some(*c) } else { None })
         .expect("GUARD: the dimension laid");
+    Arch { bench, sketch, line, first, dimension }
+}
+
+#[test]
+fn a_touching_a_value_carries_past_an_end_is_held_there_and_the_sketch_holds() {
+    let Arch { mut bench, sketch, line, first, dimension } = arch("touching-past-end-by-value");
+    let end_before = at(&bench, sketch, line.end);
     let _typed = bench.set(
         qymcad_doc::ValueKey::Dimension(qymcad_doc::DimensionValue { sketch, constraint: dimension }),
         ValueInput::Literal(13.0),
@@ -250,4 +266,31 @@ fn a_touching_a_value_carries_past_an_end_is_held_there_and_the_sketch_holds() {
         faults.push("the end stayed where it stood: the held solve was kept".to_owned());
     }
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A SECOND SOLVE THAT DOES NOT REACH REFUSES THE VALUE AS THE FIRST DOES: the [`Arch`] with the end of its line
+/// pinned, the dimension typed 13 - the first solve reaches (the line turns about its pinned end to touch the arch),
+/// the touching goes past the start and is held there, and the start cannot be both on the arch 13 from the node and on
+/// a line through the pinned end that touches it: the value is refused in words and the start stands where it stood.
+/// Red before: the second solve's best compromise was written as solved and the value taken.
+#[test]
+fn a_second_solve_that_does_not_reach_refuses_the_value_as_the_first_does() {
+    let Arch { mut bench, sketch, line, first, dimension } = arch("touching-past-end-pinned");
+    let _pinned = bench.run(&OpRequest::Sketch(SketchOp::Constrain(AddConstraint {
+        sketch,
+        kind: ConstraintKind::Fixed { point: line.end },
+        if_held: HeldTie::Refused,
+    })));
+    let start_before = at(&bench, sketch, line.start);
+    let typed = bench.set(
+        qymcad_doc::ValueKey::Dimension(qymcad_doc::DimensionValue { sketch, constraint: dimension }),
+        ValueInput::Literal(13.0),
+    );
+    bench.settle();
+    let from_node = at(&bench, sketch, line.start).x - at(&bench, sketch, first).x;
+    assert!(
+        matches!(typed, qymcad_session::OpOutcome::Refused(_))
+            && at(&bench, sketch, line.start).distance(start_before) < 1e-9,
+        "typed 13: {typed:?}; the start stands {from_node} from the node"
+    );
 }

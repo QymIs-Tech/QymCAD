@@ -286,22 +286,9 @@ pub(super) fn settle_sketch(
     let solved =
         if problem.constraints.is_empty() { None } else { Some(solve_settled(problem, holds, solving, layouts)) };
     let mut written = sketch;
+    let judge = Judge { id, pace, threads };
     if let Some(solution) = &solved {
-        match solution.result() {
-            SketchResult::Solved { geometry } => {
-                write_back(&mut written, problem, geometry);
-                read_back(&mut written, problem, geometry);
-            }
-            SketchResult::Unsolved { best, .. } => {
-                // a frame of a drag is a compromise with the pointer until the release solves it; a dimension laid
-                // that argues with the others is laid, the sketch showing the conflict
-                if matches!(pace, Pace::Whole) && !lays_dimension(edit, id) && held_before(edit, id, threads) {
-                    return Err(unreached(&written, problem, solution));
-                }
-                write_back(&mut written, problem, best);
-                read_back(&mut written, problem, best);
-            }
-        }
+        judge.written(edit, &mut written, Solved { problem, solution })?;
         // a touching the solve carried past an end of a curve is held at that end, and the sketch solved again - by a
         // whole solve, as the released one held it (`solve_sketch_drag`); a frame of a gesture follows the touching
         // and leaves the hold to the release
@@ -309,11 +296,8 @@ pub(super) fn settle_sketch(
             let problem = sketch_problem(&written, evaluation);
             // a problem not given out: the plain split solves it whole
             let again = solve_settled(&problem, holds, Solving { given: None, ..solving }, layouts);
-            let reached = match again.result() {
-                SketchResult::Solved { geometry } | SketchResult::Unsolved { best: geometry, .. } => geometry,
-            };
-            write_back(&mut written, &problem, reached);
-            read_back(&mut written, &problem, reached);
+            // the second solve is read as the first: one that does not reach refuses the run alike
+            judge.written(edit, &mut written, Solved { problem: &problem, solution: &again })?;
         }
     }
     if let Some(slot) = edit.sketches().get_mut(id) {
@@ -322,6 +306,46 @@ pub(super) fn settle_sketch(
     follow::copies(edit, id, evaluation)?;
     let refound = Refound { sketch: id, evaluation, relaid: &relaid, pass: contours };
     super::contours::refresh(edit, &refound, &mut layouts.curves)
+}
+
+/// A solve of a settle and the problem it solved.
+#[derive(Clone, Copy)]
+struct Solved<'s> {
+    problem: &'s SketchProblem,
+    solution: &'s SketchSolution,
+}
+
+/// What a solve of the settle of the sketch `id` is read by: how far the solves go, the threads.
+#[derive(Clone, Copy)]
+struct Judge<'j> {
+    id: Id<SketchRec>,
+    pace: Pace<'j>,
+    threads: &'j ThreadBudget,
+}
+
+impl Judge<'_> {
+    /// THE ONE READING OF A SOLVE OF A SETTLE, the first and the one after a touching held past an end alike: what it
+    /// reached written into `written`; one that did not reach refuses the run, but a frame of a drag (a compromise with
+    /// the pointer until the release solves it), a dimension laid that argues with the others (laid, the sketch showing
+    /// the conflict), and a sketch that did not hold before the edit either.
+    fn written(self, edit: &Edit<'_>, written: &mut SketchRec, solved: Solved<'_>) -> Result<(), Refusal> {
+        let Solved { problem, solution } = solved;
+        let reached = match solution.result() {
+            SketchResult::Solved { geometry } => geometry,
+            SketchResult::Unsolved { best, .. } => {
+                let refuses = matches!(self.pace, Pace::Whole)
+                    && !lays_dimension(edit, self.id)
+                    && held_before(edit, self.id, self.threads);
+                if refuses {
+                    return Err(unreached(written, problem, solution));
+                }
+                best
+            }
+        };
+        write_back(written, problem, reached);
+        read_back(written, problem, reached);
+        Ok(())
+    }
 }
 
 /// The points a settle tries to keep where they stand: those a value typed anew leaves alone, and those held for a
