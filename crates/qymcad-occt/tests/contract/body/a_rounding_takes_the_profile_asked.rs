@@ -9,9 +9,10 @@ use std::f64::consts::PI;
 
 use qymcad_kernel_port::{
     Answer, BodyKey, ChainReach, Combine, EdgeChoice, FilletAsk, FilletCorner, FilletRadius, FilletSection, Intent,
-    LandingNote, Question, RadiusAt, Validity, Work,
+    LandingNote, PieceCount, PiecesTaken, PrimitiveAsk, PrimitiveShape, Question, RadiusAt, SolidIndex, SplitAsk,
+    TakeSolidAsk, Validity, Work,
 };
-use qymcad_math::{Length, Point3, Relative, Vec3};
+use qymcad_math::{Length, Placement, Plane, Point3, Relative, Unit3, Vec3};
 
 use super::super::measure::the_curvature_across_an_edge_is_each_faces_own::across_edge;
 use crate::contract::fixture::{Ask, Kernel, Lands, Rod, TeeAt, block_at, rod_at, tee};
@@ -273,4 +274,82 @@ fn a_rounding_running_onto_an_edge_keeps_its_profile() {
         }
     }
     assert!(off.is_empty(), "the roundings onto the plate's edge: {off:#?}");
+}
+
+/// The ball the half ball is cut from.
+const BALL: u64 = 30;
+/// The halves of the ball.
+const HALVES: u64 = 31;
+/// The half ball.
+const HALF: u64 = 32;
+/// The radius of the ball.
+const BALL_RADIUS: f64 = 5.0;
+/// How far the bend of a rounding continuous in curvature may stand from its curved face's across their line of
+/// touch, 1/mm: the approximation of the rounding along its edge, measured within 3e-8 on this ball.
+const FACE_BEND_WITHIN: f64 = 1e-4;
+
+/// A curve across the rounding of the half ball and its bend where it meets the ball, 1/mm.
+struct AtTheBall {
+    /// The curve.
+    section: FilletSection,
+    /// Its bend at the ball.
+    bend: f64,
+}
+
+/// A CURVE CONTINUOUS IN CURVATURE BENDS AS ITS CURVED FACE DOES: the equator of half a ball of R5 rounded R1 meets
+/// the ball along a circle where the ball bends 1/5 across it; the curve continuous in curvature bends there by the
+/// same 1/5, the arc by its own 1/1 - the step the curve continuous in curvature takes away.
+#[test]
+fn a_rounding_continuous_in_curvature_bends_as_its_curved_face_does() {
+    let mut off = Vec::new();
+    let rows = [
+        AtTheBall { section: FilletSection::CurvatureContinuous, bend: 1.0 / BALL_RADIUS },
+        AtTheBall { section: FilletSection::Circular, bend: 1.0 },
+    ];
+    for AtTheBall { section, bend: want } in rows {
+        let mut k = Kernel::new();
+        let ball = PrimitiveShape::Sphere { radius: Length::mm(BALL_RADIUS) };
+        k.apply(Ask::new_body(
+            BALL,
+            Work::Primitive(PrimitiveAsk { shape: ball, placement: Placement::IDENTITY, combine: Combine::NewBody }),
+        ))
+        .expect("the ball");
+        let split = Work::SplitBody(SplitAsk { plane: Plane { origin: Point3::ORIGIN, normal: Unit3::Z } });
+        k.apply(Ask::on(Lands { body: HALVES, from: BALL }, split, Intent::SplitsInto { pieces: PieceCount::of(2) }))
+            .expect("the split");
+        let half = Work::TakeSolid(TakeSolidAsk { solid: SolidIndex { index: 0 }, pieces: PiecesTaken::AsCarried });
+        k.apply(Ask::on(Lands { body: HALF, from: HALVES }, half, Intent::ChangesFaces)).expect("the half");
+        let equator = k.edge(HALF, Point3 { x: 0.0, y: -BALL_RADIUS, z: 0.0 });
+        let work = Work::Fillet(FilletAsk {
+            edges: EdgeChoice::Named { edges: vec![equator] },
+            radius: FilletRadius::Constant { radius: Length::mm(1.0) },
+            chain: ChainReach::Asked,
+            corner: FilletCorner::Ball,
+            section,
+        });
+        if let Err(refused) = k.apply(Ask::on(Lands { body: ROUNDED, from: HALF }, work, Intent::ChangesFaces)) {
+            off.push(format!("{section:?}: refused {:?}", refused.reason));
+            continue;
+        }
+        // the line where the rounding meets the ball: of its edges, the one whose one face bends 1/5 across it
+        let bends: Vec<f64> = k
+            .edges(ROUNDED)
+            .iter()
+            .flat_map(|edge| across_edge(&k, ROUNDED, edge.edge.name))
+            .filter_map(|s| {
+                let on_the_ball = |k: f64| (k.abs() - 1.0 / BALL_RADIUS).abs() < FACE_BEND_WITHIN;
+                if on_the_ball(s.first.curvature) {
+                    Some(s.second.curvature.abs())
+                } else if on_the_ball(s.second.curvature) {
+                    Some(s.first.curvature.abs())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        if bends.is_empty() || bends.iter().any(|b| (b - want).abs() > FACE_BEND_WITHIN.max(1e-3 * want)) {
+            off.push(format!("{section:?}: the rounding bends {bends:?} at the ball, not {want}"));
+        }
+    }
+    assert!(off.is_empty(), "{off:#?}");
 }

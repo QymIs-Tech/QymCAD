@@ -34,8 +34,8 @@ pub struct FilletFeature {
 
 /// THE CURVE ACROSS A FILLET, between the lines where it touches its two faces - the lines the ball of its radius
 /// touches them along: the arc of that ball; a conic of shoulder `rho` tangent to the faces there (0.5 a parabola,
-/// under it flatter, over it fuller - the arc at 90 deg is 0.4142); or a curve whose curvature runs from zero at each
-/// face, so a flat face flows into it with no step of curvature (a curved face keeps the step of its own bend).
+/// under it flatter, over it fuller - the arc at 90 deg is 0.4142); or a curve that bends at each face as the face
+/// bends across it, so the faces flow into it with no step of curvature.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum FilletSection {
     /// The arc of the radius.
@@ -47,7 +47,7 @@ pub enum FilletSection {
         /// that line (key [`crate::FeatureField::Rho`]).
         rho: Value,
     },
-    /// A curve of curvature zero where it meets its faces: continuous in curvature with a flat face.
+    /// A curve continuous in curvature with its faces.
     CurvatureContinuous,
 }
 

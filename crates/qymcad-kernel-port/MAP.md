@@ -174,7 +174,7 @@ The ask records of fillets and chamfers. The size of a blend is the one length t
 - `pub struct RadiusAt` - A radius given at a vertex of a variable fillet: where the vertex stands and the radius there.
 - `pub enum FilletRadius` - The radius of a fillet.
 - `pub struct FilletAsk` - A fillet.
-- `pub enum FilletSection` - THE CURVE ACROSS A ROUNDING, between the lines the ball of its radius touches its two faces along: the arc of that ball; a conic of shoulder `rho` tangent to the faces there; or a curve of curvature zero at both faces, continuous in curvature with a flat face (a curved face keeps the step of its own bend).
+- `pub enum FilletSection` - THE CURVE ACROSS A ROUNDING, between the lines the ball of its radius touches its two faces along: the arc of that ball; a conic of shoulder `rho` tangent to the faces there; or a curve that bends at each face as the face bends across their line of touch, continuous in curvature with them.
 - `pub enum FilletCorner` - HOW THE ROUNDINGS MEET AT A CORNER of three or more: in the patch the kernel rolls there (a ball where the radii are equal), or each stopped `distance` from the vertex along it and the corner filled between the ends.
 - `pub enum ChainReach` - HOW FAR ALONG TANGENT EDGES A ROUNDING OR A BEVEL REACHES: the chain of edges tangent to the one asked, or the edges asked only, the blend stopping where its neighbour is tangent and not asked.
 - `pub enum ReferenceFace` - The face of an edge the setback of an asymmetric chamfer is measured on.

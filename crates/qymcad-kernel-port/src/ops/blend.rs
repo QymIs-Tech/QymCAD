@@ -68,9 +68,9 @@ pub struct FilletAsk {
 }
 
 /// THE CURVE ACROSS A ROUNDING, between the lines the ball of its radius touches its two faces along: the arc of that
-/// ball; a conic of shoulder `rho` tangent to the faces there; or a curve of curvature zero at both faces, continuous in
-/// curvature with a flat face (a curved face keeps the step of its own bend). Laid on every stripe of the rounding, a
-/// stripe running onto an edge of the body included.
+/// ball; a conic of shoulder `rho` tangent to the faces there; or a curve that bends at each face as the face bends
+/// across their line of touch, continuous in curvature with them. Laid on every stripe of the rounding, a stripe
+/// running onto an edge of the body included (there, at the face it rolls on, it bends as a flat face would).
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum FilletSection {
     /// The arc of the radius.
@@ -82,7 +82,7 @@ pub enum FilletSection {
         /// The shoulder.
         rho: Relative,
     },
-    /// A curve of curvature zero where it meets its faces: continuous in curvature with a flat face.
+    /// A curve continuous in curvature with its faces.
     CurvatureContinuous,
 }
 

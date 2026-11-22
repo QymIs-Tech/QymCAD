@@ -131,7 +131,7 @@ codes! {
         Circular = 1,
         /// A conic of the shoulder the request carries.
         Conic = 2,
-        /// A curve of curvature zero at both its faces.
+        /// A curve continuous in curvature with its faces.
         CurvatureContinuous = 3,
     }
 }

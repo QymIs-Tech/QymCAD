@@ -163,7 +163,7 @@ enum class QymChainReach : uint32_t {
 enum class QymFilletSection : uint32_t {
     Circular = 1,  ///< The arc of the radius.
     Conic = 2,  ///< A conic of the shoulder the request carries.
-    CurvatureContinuous = 3,  ///< A curve of curvature zero at both its faces.
+    CurvatureContinuous = 3,  ///< A curve continuous in curvature with its faces.
 };
 
 /// How far a blend refused came: not built by the kernel, or built and not a sound solid.

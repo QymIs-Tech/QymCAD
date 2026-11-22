@@ -24,8 +24,8 @@ edge, the radius changes with it and the width stays the same. A different radiu
 **Profile** in the bar above — the curve across the fillet, between the same lines where it touches its faces:
 **Circular** (as the tool opens) is the arc of the radius; **Conic** is a conic curve whose fullness is set by **Rho** —
 0.5 is a parabola, smaller is flatter and closer to the edge's chamfer, larger is fuller and closer to the sharp
-corner; **Curvature continuous** starts out straight at both faces, so a flat face flows into the fillet with no visible
-line of light; on a curved face the fillet still meets it smoothly, but the reflection bends there.
+corner; **Curvature continuous** starts out bending exactly as each face bends, so the faces flow into the fillet with no
+visible line of light.
 
 **Along tangent edges** in the bar above: ticked (as the tool opens), the edges that go on smoothly from a picked edge
 are rounded with it — round one edge of a rounded rectangle and the whole rim is rounded. Untick it to round only the

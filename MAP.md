@@ -483,7 +483,7 @@ Building:
   made or carved from numbers: primitives, holes, threads and augers
 - `FilletAsk`, `FilletRadius`, `EdgeChoice`, `ChamferAsk`, `ChamferSize`, `ChainReach`, `FilletCorner`, `FilletSection`, `ChamferCorner`
   - fillets (a constant radius, a chord across the edge, or radii at vertices; the curve across them the arc, a conic
-    of a shoulder, or a curve of curvature zero at its faces) and chamfers, reaching along the
+    of a shoulder, or a curve continuous in curvature with its faces) and chamfers, reaching along the
   tangent chain of the edges asked or the edges asked only, the corners of roundings met there or set back, the
   bevels of a chamfer met in a flat patch or mitred
 - `ShellAsk`, `ThickenAsk`, `DraftAsk`, `PushAsk`, `FaceSet`, `SplitFacesAsk`, `OffsetAsk`, `PatchAsk`, `ReplaceAsk`,
