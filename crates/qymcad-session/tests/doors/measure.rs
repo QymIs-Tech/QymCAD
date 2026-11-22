@@ -180,6 +180,7 @@ fn a_hole_a_boss_and_a_rounding_read_their_sizes_and_the_measure_changes_nothing
         edges: TopoRef::picks(vec![bench.pick(block, upright)]),
         radius: Value::literal(2.0),
         at_vertices: Vec::new(),
+        reach: qymcad_doc::EdgeReach::TangentChain,
     }));
     let across = wall_diameter(&bench, rounding);
     if !across.is_some_and(|d| (d - 4.0).abs() < 1e-3) {
@@ -214,6 +215,7 @@ fn a_chamfer_stands_at_45_to_the_top_and_two_faces_of_a_block_at_90() {
         edges: TopoRef::picks(vec![bench.pick(block, edge)]),
         size: ChamferSize::Symmetric { distance: Value::literal(2.0) },
         reference: ChamferReference { face: None, otherwise: FaceOfPair::First, order: qymcad_doc::LegOrder::Axes },
+        reach: qymcad_doc::EdgeReach::TangentChain,
     }));
     let slant = Vec3 { x: 0.0, y: -1.0, z: 1.0 } * (1.0 / 2f64.sqrt());
     let opening = between(

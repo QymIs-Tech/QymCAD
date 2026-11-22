@@ -134,6 +134,9 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
     let edge = Aim::Edge(Point3 { x: 0.0, y: 0.0, z: HOUSING_HEIGHT / 2.0 });
     let rounded = part_tool(driver, code!("fillet"), vec![edge], vec![Typed::number(code!("radius"), 3.0)]);
     watch.step(driver, "a vertical edge of the housing rounded 3", rounded);
+    let bottom = Aim::Edge(Point3 { x: HOUSING_WIDTH / 2.0, y: 0.0, z: 0.0 });
+    let bevelled = picked_only(driver, code!("chamfer"), bottom, Typed::number(code!("leg"), 1.0));
+    watch.step(driver, "the bottom front edge of the housing bevelled 1, not along the rounded corner", bevelled);
     let top = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH / 2.0, z: HOUSING_HEIGHT });
     let shelled = part_tool(driver, code!("shell"), vec![top], vec![Typed::number(code!("thickness"), 2.0)]);
     watch.step(driver, "the housing shelled 2 from its top", shelled);
@@ -322,6 +325,17 @@ fn part_tool(
 ) -> Result<StepKind, DriverError> {
     let tool = driver.tool(PART, tool)?;
     driver.use_tool(&ToolUse::of(tool, picks, values))?;
+    Ok(StepKind::Edit)
+}
+
+/// A blend of the part on one edge with its switch "Along tangent edges" unticked, its size typed, applied by Enter.
+fn picked_only(driver: &mut Driver, tool: qymcad_tool::Code, edge: Aim, size: Typed) -> Result<StepKind, DriverError> {
+    let tool = driver.tool(PART, tool)?;
+    driver.clear_selection()?;
+    let mut using = ToolUse::of(tool, vec![edge], vec![size]);
+    using.switches =
+        vec![qymcad_tool::SwitchIs { key: qymcad_tool::SwitchKey::of(code!("tangent")), is: qymcad_tool::Lit::Off }];
+    driver.use_tool(&using)?;
     Ok(StepKind::Edit)
 }
 

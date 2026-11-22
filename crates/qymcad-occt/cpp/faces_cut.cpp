@@ -9,7 +9,8 @@
 #include <BRepFeat_SplitShape.hxx>
 #include <BRep_Builder.hxx>
 #include <TopExp.hxx>
-#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shell.hxx>
@@ -17,9 +18,12 @@
 #include <map>
 
 #include "common.hpp"
+#include <NCollection_List.hxx>
+#include <TopoDS_Shape.hxx>
+#include "collections.hpp"
 
 static int count_faces(const TopoDS_Shape& s) {
-    TopTools_IndexedMapOfShape faces;
+    QymShapeIndex faces;
     TopExp::MapShapes(s, TopAbs_FACE, faces);
     return faces.Extent();
 }
@@ -44,7 +48,7 @@ extern "C" QymStatus qym_build_remove_faces(const QymContext* cx, const QymFaceS
         const QymLostFacts lost = by.lost;
         const std::vector<TopoDS_Shape> found = qym_elements_of(by);
         if (found.empty()) return qym_names_lost(QymReason::FacesNotFound, lost, "remove faces/faces");
-        TopTools_ListOfShape faces;
+        QymShapeList faces;
         for (const TopoDS_Shape& f : found) faces.Append(f);
         BRepAlgoAPI_Defeaturing algo;
         qym_configure(algo, *cx);
@@ -82,10 +86,10 @@ extern "C" QymStatus qym_build_split_faces(const QymContext* cx, const QymPlaneA
         gp_Pln plane;
         if (!qym_pln(ask->plane, plane)) return qym_fault("split faces", "the plane has no normal");
         const QymShape body = qym_own_copy(*ask->shape);
-        BRepAlgoAPI_Section section(body.shape, plane, Standard_False);  // not run yet: the options come first
+        BRepAlgoAPI_Section section(body.shape, plane, false);  // not run yet: the options come first
         qym_configure(section, *cx);
-        section.ComputePCurveOn1(Standard_True);
-        section.Approximation(Standard_True);
+        section.ComputePCurveOn1(true);
+        section.Approximation(true);
         section.Build();
         if (!section.IsDone()) return qym_fault("split faces/section", "the body could not be cut by the plane");
         BRepFeat_SplitShape split(body.shape);
@@ -133,7 +137,7 @@ static Pieces pieces_of(const TopoDS_Shape& cut, const TopoDS_Shape& tool, doubl
     for (TopExp_Explorer ex(cut, TopAbs_FACE); ex.More(); ex.Next()) p.faces.push_back(ex.Current());
     p.parent.resize(p.faces.size());
     for (size_t i = 0; i < p.faces.size(); ++i) p.parent[i] = i;
-    TopTools_IndexedMapOfShape edges;
+    QymShapeIndex edges;
     TopExp::MapShapes(cut, TopAbs_EDGE, edges);
     std::map<int, size_t> first_face;  // an edge -> the first face met on it
     std::map<int, bool> on_tool;
@@ -172,8 +176,8 @@ extern "C" QymStatus qym_build_trim(const QymContext* cx, const QymTrimAsk* ask,
         if (!qym_alive(ask->tool)) return qym_not_held(QymInput::Tool, "trim");
         const QymShape body = qym_own_copy(*ask->source);
         const QymShape tool = qym_own_copy(*ask->tool);
-        TopTools_ListOfShape args;
-        TopTools_ListOfShape tools;
+        QymShapeList args;
+        QymShapeList tools;
         args.Append(body.shape);
         tools.Append(tool.shape);
         BRepAlgoAPI_Splitter algo;
@@ -221,7 +225,7 @@ extern "C" QymStatus qym_build_trim(const QymContext* cx, const QymTrimAsk* ask,
         if (!made) return qym_refuse(QymReason::TrimKeepsNothing, "trim/keep", "the piece kept is empty");
         // AN EDGE OF THE CUT lies on the tool, and the face of the tool it lies on is beside it. Measured: a copy of a
         // face trimmed across held 2 of its 4 edges on positional numbers without it.
-        TopTools_IndexedMapOfShape kept_edges;
+        QymShapeIndex kept_edges;
         TopExp::MapShapes(made->shape, TopAbs_EDGE, kept_edges);
         for (int i = 1; i <= kept_edges.Extent(); ++i) {
             const TopoDS_Shape& e = kept_edges(i);

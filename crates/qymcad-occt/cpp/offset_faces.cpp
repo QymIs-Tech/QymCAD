@@ -13,7 +13,8 @@
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
-#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
 #include <gp_Cylinder.hxx>
@@ -24,6 +25,9 @@
 #include <vector>
 
 #include "common.hpp"
+#include <NCollection_List.hxx>
+#include <TopoDS_Shape.hxx>
+#include "collections.hpp"
 
 // --- faces offset into a sheet ---------------------------------------------------------------------------------------
 
@@ -54,8 +58,8 @@ static bool went_the_distance(const TopoDS_Face& f0, const TopoDS_Face& f1, doub
     const gp_Pnt want = p0.Translated(n0 * dist);
     GeomAPI_ProjectPointOnSurf onto(want, BRep_Tool::Surface(f1));
     if (onto.NbPoints() == 0) return false;
-    Standard_Real pu = 0.0;
-    Standard_Real pv = 0.0;
+    double pu = 0.0;
+    double pv = 0.0;
     onto.LowerDistanceParameters(pu, pv);
     gp_Pnt p1;
     gp_Vec du;
@@ -80,7 +84,7 @@ struct SimpleOffset {
         BRep_Builder bb;
         for (TopExp_Explorer ex(shell, TopAbs_EDGE); ex.More(); ex.Next())
             if (BRep_Tool::Degenerated(TopoDS::Edge(ex.Current())))
-                bb.Degenerated(TopoDS::Edge(mod.ModifiedShape(ex.Current())), Standard_True);
+                bb.Degenerated(TopoDS::Edge(mod.ModifiedShape(ex.Current())), true);
     }
 };
 
@@ -97,9 +101,9 @@ struct TakenFace {
 /// reversed refused the top and the front of a block lifted 5 apart as turned inside out.
 static bool label_one_moved(QymHistory& history, const TopoDS_Shape& out, const TakenFace& t, double dist,
                             QymLabels& faces) {
-    TopTools_IndexedMapOfShape standing;
+    QymShapeIndex standing;
     TopExp::MapShapes(out, TopAbs_FACE, standing);
-    const TopTools_ListOfShape& images = history.Modified(t.copy->Shape());
+    const QymShapeList& images = history.Modified(t.copy->Shape());
     if (images.Extent() != 1) return false;
     const int at = standing.FindIndex(images.First());
     if (at < 1) return false;

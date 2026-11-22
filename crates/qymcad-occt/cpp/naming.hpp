@@ -22,4 +22,4 @@ void qym_round_faces_laid(const TopoDS_Shape& s, const QymLaidWork& work);
 /// turned alike, their edges do not chain or the face is not sound. The face is healed so its lines run on across a
 /// vertex of its seam, the edges the healing remakes recorded in `context`, to be applied to the shape the pieces stand
 /// in. Defined in `naming_surfaces.cpp`.
-TopoDS_Face qym_pieces_joined(const std::vector<TopoDS_Face>& pieces, const Handle(ShapeBuild_ReShape)& context);
+TopoDS_Face qym_pieces_joined(const std::vector<TopoDS_Face>& pieces, const occ::handle<ShapeBuild_ReShape>& context);

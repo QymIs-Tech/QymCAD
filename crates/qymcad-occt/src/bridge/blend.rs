@@ -6,13 +6,13 @@
     reason = "the blend entries of `crate::ffi`, called with requests whose lists live for the call"
 )]
 
-use qymcad_kernel_port::{NameId, RadiusAt, ReferenceFace};
+use qymcad_kernel_port::{ChainReach, NameId, RadiusAt, ReferenceFace};
 use qymcad_math::{Angle, Length};
 
 use crate::ffi::{
-    QymAloneAsk, QymAloneTry, QymBlendKeptAsk, QymBlendLimit, QymBlendLimitAsk, QymChamferAsk, QymChamferSize,
-    QymFilletAsk, QymFilletRadius, QymLegAndAngle, QymRadiusAt, QymReferenceFace, QymSlice, QymTwoLegs, QymVertexRadii,
-    qym_blend_kept_in, qym_build_blend_limit, qym_build_chamfer, qym_build_fillet, qym_fillet_alone,
+    Code, QymAloneAsk, QymAloneTry, QymBlendKeptAsk, QymBlendLimit, QymBlendLimitAsk, QymChainReach, QymChamferAsk,
+    QymChamferSize, QymFilletAsk, QymFilletRadius, QymLegAndAngle, QymRadiusAt, QymReferenceFace, QymSlice, QymTwoLegs,
+    QymVertexRadii, qym_blend_kept_in, qym_build_blend_limit, qym_build_chamfer, qym_build_fillet, qym_fillet_alone,
 };
 
 use super::handles::shape_out;
@@ -95,6 +95,16 @@ pub(crate) struct Blended<'a> {
     pub(crate) source: &'a Shape,
     /// The edges.
     pub(crate) edges: &'a [NameId],
+    /// How far along tangent edges the blend reaches.
+    pub(crate) chain: ChainReach,
+}
+
+/// The code of how far a blend reaches along tangent edges.
+fn chain_record(chain: ChainReach) -> Code<QymChainReach> {
+    Code::of(match chain {
+        ChainReach::Tangent => QymChainReach::Tangent,
+        ChainReach::Asked => QymChainReach::Asked,
+    })
 }
 
 /// The record of a reference face.
@@ -126,7 +136,12 @@ pub(crate) fn fillet(cx: &Context, blended: Blended<'_>, size: FilletSize<'_>) -
             within: VERTEX_MATCH,
         }),
     };
-    let ask = QymFilletAsk { source: blended.source.ptr(), edges: QymSlice::of(&names), radius };
+    let ask = QymFilletAsk {
+        source: blended.source.ptr(),
+        edges: QymSlice::of(&names),
+        radius,
+        chain: chain_record(blended.chain),
+    };
     shape_out("fillet/build", |out| {
         // SAFETY: the request, its lists and the shape it points to live for the call; `out` points at a local.
         unsafe { qym_build_fillet(cx.record(), &raw const ask, out) }
@@ -148,7 +163,12 @@ pub(crate) fn chamfer(cx: &Context, blended: Blended<'_>, legs: ChamferLegs) -> 
             from: reference_record(from),
         }),
     };
-    let ask = QymChamferAsk { source: blended.source.ptr(), edges: QymSlice::of(&names), size };
+    let ask = QymChamferAsk {
+        source: blended.source.ptr(),
+        edges: QymSlice::of(&names),
+        size,
+        chain: chain_record(blended.chain),
+    };
     shape_out("chamfer/build", |out| {
         // SAFETY: the request, its list and the shape it points to live for the call; `out` points at a local.
         unsafe { qym_build_chamfer(cx.record(), &raw const ask, out) }
@@ -156,7 +176,8 @@ pub(crate) fn chamfer(cx: &Context, blended: Blended<'_>, legs: ChamferLegs) -> 
 }
 
 /// The exact construction of a blend refused at its size: straight edges between planar faces meeting convexly and
-/// sharing no vertex; anything else refused with `BlendNotBuilt`.
+/// sharing no vertex, and, reaching along the tangent chain, with no tangent edge running on from them; anything else
+/// refused with `BlendNotBuilt`.
 pub(crate) fn limit(cx: &Context, blended: Blended<'_>, size: BlendSize) -> Result<Shape, Refused> {
     let names = name_records(blended.edges);
     let blend = match size {
@@ -165,7 +186,12 @@ pub(crate) fn limit(cx: &Context, blended: Blended<'_>, size: BlendSize) -> Resu
             QymBlendLimit::Chamfer(QymTwoLegs { first: first.mm, second: second.mm, from: reference_record(from) })
         }
     };
-    let ask = QymBlendLimitAsk { source: blended.source.ptr(), edges: QymSlice::of(&names), blend };
+    let ask = QymBlendLimitAsk {
+        source: blended.source.ptr(),
+        edges: QymSlice::of(&names),
+        blend,
+        chain: chain_record(blended.chain),
+    };
     shape_out("blend/limit", |out| {
         // SAFETY: the request, its list and the shape it points to live for the call; `out` points at a local.
         unsafe { qym_build_blend_limit(cx.record(), &raw const ask, out) }
@@ -190,13 +216,18 @@ pub(crate) enum Alone {
     Refuses,
 }
 
-/// What each edge of `tries` comes to rounded alone on `source`, in the order of the tries: each try is the fillet of
-/// that one edge as [`fillet`] would build it, the body thrown away. On OCCT's pool the tries run side by side
-/// (`qym_fillet_alone`).
-pub(crate) fn fillet_alone(cx: &Context, source: &Shape, tries: &[AloneTry]) -> Result<Vec<Alone>, Refused> {
+/// What each edge of `tries` comes to rounded alone on `source` reaching `chain`, in the order of the tries: each try
+/// is the fillet of that one edge as [`fillet`] would build it, the body thrown away. On OCCT's pool the tries run side
+/// by side (`qym_fillet_alone`).
+pub(crate) fn fillet_alone(
+    cx: &Context,
+    source: &Shape,
+    tries: &[AloneTry],
+    chain: ChainReach,
+) -> Result<Vec<Alone>, Refused> {
     let records: Vec<QymAloneTry> =
         tries.iter().map(|t| QymAloneTry { edge: name_record(t.edge), radius: t.radius.mm }).collect();
-    let ask = QymAloneAsk { source: source.ptr(), tries: QymSlice::of(&records) };
+    let ask = QymAloneAsk { source: source.ptr(), tries: QymSlice::of(&records), chain: chain_record(chain) };
     let mut took = vec![0_u32; records.len()];
     // SAFETY: the request, its list and the shape it points to live for the call; `took` has one place a try.
     let status = unsafe { qym_fillet_alone(cx.record(), &raw const ask, took.as_mut_ptr()) };

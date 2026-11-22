@@ -9,16 +9,17 @@ use std::sync::Arc;
 use qymcad_curve2::wire::encode_curves;
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_kernel_port::{
-    BodyKey, BooleanAsk, ChamferAsk, ChamferSize, Combine, Continuity, EdgeChoice, FaceOn, FaceSet, FilletAsk,
-    FilletRadius, Hand, HelicalAsk, HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, ImportAsk,
-    Intent, Joining, Junction, KernelRefusal, Landed, LoftAsk, LoftResult, LoftWalls, NameId, OffsetAsk, PatchAsk,
-    PieceCount, PiecesTaken, PlacedWire, PrimitiveAsk, PrimitiveShape, PrismAsk, PrismReach, Recess, RecogniseAsk,
-    ReferenceFace, RevolveAsk, RevolveTurn, ShapeBytes, ShellAsk, ShellSide, SiteName, SolidIndex, SplitAsk,
-    SplitFacesAsk, StitchAsk, SweepAsk, SweepPath, TakeSolidAsk, ToolEnds, ToolSpan, TrimAsk, Way, Work,
+    BodyKey, BooleanAsk, ChamferAsk, ChamferSize, Combine, Continuity, EdgeChoice, FaceOn, FaceSet, Hand, HelicalAsk,
+    HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, ImportAsk, Intent, Joining, Junction,
+    KernelRefusal, Landed, LoftAsk, LoftResult, LoftWalls, NameId, OffsetAsk, PatchAsk, PieceCount, PiecesTaken,
+    PlacedWire, PrimitiveAsk, PrimitiveShape, PrismAsk, PrismReach, Recess, RecogniseAsk, ReferenceFace, RevolveAsk,
+    RevolveTurn, ShapeBytes, ShellAsk, ShellSide, SiteName, SolidIndex, SplitAsk, SplitFacesAsk, StitchAsk, SweepAsk,
+    SweepPath, TakeSolidAsk, ToolEnds, ToolSpan, TrimAsk, Way, Work,
 };
 use qymcad_math::{Angle, AxisLine, Frame3, Length, Placement, Point2, Point3, Relative, Span2, Unit3, Vec3};
 use qymcad_mesh::Mesh;
 
+use super::cross_shapes::fillet;
 use super::fixture::{Ask, Asked, Kernel, Lands, block_work, level, on_table, rectangle};
 use super::reasons::{ALL, tag};
 
@@ -43,11 +44,6 @@ fn stale() -> NameId {
 /// A block of 10 at the origin as body 1.
 fn with_block(k: &mut Kernel) {
     k.block(BLOCK, 10.0, Point3 { x: 0.0, y: 0.0, z: 0.0 });
-}
-
-/// A fillet of `edges` at `radius`.
-fn fillet(edges: EdgeChoice, radius: f64) -> Work {
-    Work::Fillet(FilletAsk { edges, radius: FilletRadius::Constant { radius: Length::mm(radius) } })
 }
 
 /// How deep a groove reaches in and how long it runs.
@@ -218,6 +214,7 @@ fn rows() -> Vec<Row> {
                 let work = Work::Chamfer(ChamferAsk {
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     size: ChamferSize::Equal { leg: Length::mm(20.0) },
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
                 });
                 k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::ChangesFaces))
             },
@@ -233,7 +230,11 @@ fn rows() -> Vec<Row> {
                 };
                 k.apply(Ask::on(
                     Lands { body: OUT, from: BLOCK },
-                    Work::Chamfer(ChamferAsk { edges: EdgeChoice::Every, size }),
+                    Work::Chamfer(ChamferAsk {
+                        edges: EdgeChoice::Every,
+                        size,
+                        chain: qymcad_kernel_port::ChainReach::Tangent,
+                    }),
                     Intent::ChangesFaces,
                 ))
             },

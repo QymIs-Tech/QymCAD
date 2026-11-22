@@ -96,6 +96,7 @@ pub(crate) fn fillet(edges: Vec<qymcad_kernel_port::NameId>, radius: f64) -> Wor
     Work::Fillet(FilletAsk {
         edges: EdgeChoice::Named { edges },
         radius: FilletRadius::Constant { radius: Length::mm(radius) },
+        chain: qymcad_kernel_port::ChainReach::Tangent,
     })
 }
 

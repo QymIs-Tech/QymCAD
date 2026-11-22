@@ -20,12 +20,15 @@
 #include <Geom_Ellipse.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
-#include <TColStd_Array1OfInteger.hxx>
-#include <TColStd_Array1OfReal.hxx>
-#include <TColgp_Array1OfPnt.hxx>
+#include <Standard_Integer.hxx>
+#include <NCollection_Array1.hxx>
+#include <gp_Pnt.hxx>
 #include <TopExp.hxx>
-#include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
-#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopoDS_Shape.hxx>
+#include <TopTools_ListOfShape.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Face.hxx>
@@ -38,6 +41,9 @@
 #include <gp_Vec2d.hxx>
 
 #include "build.hpp"
+#include <NCollection_List.hxx>
+#include <NCollection_Map.hxx>
+#include "collections.hpp"
 
 namespace {
 
@@ -177,7 +183,7 @@ TopoDS_Edge oval_edge(const ReadEdge& g, const Lift& on) {
     if (!(b > gp::Resolution())) return TopoDS_Edge();
     const gp_Dir up = m.Crossed(n) >= 0.0 ? on.normal : on.normal.Reversed();
     const gp_Elips el(gp_Ax2(on.at(g.centre), up, gp_Dir(on.along(m))), a, b);
-    Handle(Geom_Ellipse) curve = new Geom_Ellipse(el);
+    occ::handle<Geom_Ellipse> curve = new Geom_Ellipse(el);
     if (g.whole()) return BRepBuilderAPI_MakeEdge(curve).Edge();
     if (g.sweep > 0.0) return BRepBuilderAPI_MakeEdge(curve, from, from + g.sweep).Edge();
     TopoDS_Edge e = BRepBuilderAPI_MakeEdge(curve, from + g.sweep, from).Edge();
@@ -189,7 +195,7 @@ TopoDS_Edge oval_edge(const ReadEdge& g, const Lift& on) {
 /// stand together counted into their multiplicities - one edge and one smooth face a piece.
 TopoDS_Edge spline_edge(const ReadEdge& g, const Lift& on) {
     const int n = static_cast<int>(g.poles.size());
-    TColgp_Array1OfPnt poles(1, n);
+    NCollection_Array1<gp_Pnt> poles(1, n);
     for (int k = 0; k < n; ++k) poles.SetValue(k + 1, on.at(g.poles[static_cast<size_t>(k)]));
     std::vector<double> at;
     std::vector<int> times;
@@ -202,13 +208,13 @@ TopoDS_Edge spline_edge(const ReadEdge& g, const Lift& on) {
         }
     }
     const int m = static_cast<int>(at.size());
-    TColStd_Array1OfReal knots(1, m);
-    TColStd_Array1OfInteger mults(1, m);
+    NCollection_Array1<double> knots(1, m);
+    NCollection_Array1<int> mults(1, m);
     for (int k = 0; k < m; ++k) {
         knots.SetValue(k + 1, at[static_cast<size_t>(k)]);
         mults.SetValue(k + 1, times[static_cast<size_t>(k)]);
     }
-    Handle(Geom_BSplineCurve) c = new Geom_BSplineCurve(poles, knots, mults, 3);
+    occ::handle<Geom_BSplineCurve> c = new Geom_BSplineCurve(poles, knots, mults, 3);
     return BRepBuilderAPI_MakeEdge(c).Edge();
 }
 
@@ -335,7 +341,7 @@ struct EdgeTag {
     /// wall this one sweeps.
     std::vector<QymLabel> lost;
 };
-using EdgeTags = NCollection_DataMap<TopoDS_Shape, EdgeTag, TopTools_ShapeMapHasher>;
+using EdgeTags = QymShapeMap<EdgeTag>;
 
 /// Two tags meeting on one edge: the label by the merge rule (`qym_label_wins`), whatever the order of the walk, and
 /// the lower region. With the first of the walk winning, a circle cut in four took the label of whichever piece the
@@ -360,12 +366,12 @@ void tag_into(EdgeTags& tags, const TopoDS_Shape& edge, const EdgeTag& tag) {
 void carry_tags(QymHistory& history, EdgeTags& tags) {
     EdgeTags carried;
     for (EdgeTags::Iterator it(tags); it.More(); it.Next()) {
-        const TopTools_ListOfShape images = history.Modified(it.Key());
+        const QymShapeList images = history.Modified(it.Key());
         if (images.IsEmpty()) {
             if (!history.Removed(it.Key())) tag_into(carried, it.Key(), it.Value());
             continue;
         }
-        for (TopTools_ListIteratorOfListOfShape im(images); im.More(); im.Next())
+        for (QymShapeList::Iterator im(images); im.More(); im.Next())
             if (im.Value().ShapeType() == TopAbs_EDGE) tag_into(carried, im.Value(), it.Value());
     }
     tags = carried;
@@ -384,13 +390,13 @@ void arcs_of(const TopoDS_Shape& face, const EdgeTags& tags, std::vector<Profile
         const TopoDS_Edge& e = TopoDS::Edge(ex.Current());
         // a whole circle is no arc: it was never cut, and its seam stays where its curve starts
         if (tag == nullptr || BRep_Tool::IsClosed(e)) continue;
-        Standard_Real f = 0.0;
-        Standard_Real l = 0.0;
-        const Handle(Geom_Curve) c = BRep_Tool::Curve(e, f, l);
-        Handle(Geom_Circle) circle = Handle(Geom_Circle)::DownCast(c);
+        double f = 0.0;
+        double l = 0.0;
+        const occ::handle<Geom_Curve> c = BRep_Tool::Curve(e, f, l);
+        occ::handle<Geom_Circle> circle = occ::down_cast<Geom_Circle>(c);
         if (circle.IsNull()) {
-            const Handle(Geom_TrimmedCurve) t = Handle(Geom_TrimmedCurve)::DownCast(c);
-            if (!t.IsNull()) circle = Handle(Geom_Circle)::DownCast(t->BasisCurve());
+            const occ::handle<Geom_TrimmedCurve> t = occ::down_cast<Geom_TrimmedCurve>(c);
+            if (!t.IsNull()) circle = occ::down_cast<Geom_Circle>(t->BasisCurve());
         }
         if (circle.IsNull()) continue;
         out.push_back(ProfileArc{circle->Circ(), c->Value(0.5 * (f + l)), tag->label});
@@ -407,12 +413,12 @@ void arcs_of(const TopoDS_Shape& face, const EdgeTags& tags, std::vector<Profile
 /// other edge, is closed again: a vertex another edge meets holds the outline together.
 TopoDS_Shape seams_inside_arcs(const QymContext& cx, const TopoDS_Shape& merged, const std::vector<ProfileArc>& arcs,
                                EdgeTags& tags) {
-    TopTools_IndexedDataMapOfShapeListOfShape v2e;
+    QymShapeAncestors v2e;
     TopExp::MapShapesAndAncestors(merged, TopAbs_VERTEX, TopAbs_EDGE, v2e);
-    Handle(BRepTools_ReShape) re = new BRepTools_ReShape();
+    occ::handle<BRepTools_ReShape> re = new BRepTools_ReShape();
     std::vector<TopoDS_Edge> was;
     std::vector<TopoDS_Edge> now;
-    TopTools_MapOfShape seen;
+    QymShapeSet seen;
     const double same = cx.tolerances.same_point;
     for (TopExp_Explorer ex(merged, TopAbs_EDGE); ex.More(); ex.Next()) {
         const TopoDS_Edge e = TopoDS::Edge(ex.Current());
@@ -422,13 +428,13 @@ TopoDS_Shape seams_inside_arcs(const QymContext& cx, const TopoDS_Shape& merged,
         TopExp::Vertices(e, v0, v1);
         const int vi = v0.IsNull() ? 0 : v2e.FindIndex(v0);
         if (vi < 1) continue;
-        TopTools_MapOfShape meeting;
-        for (TopTools_ListIteratorOfListOfShape it(v2e.FindFromIndex(vi)); it.More(); it.Next())
+        QymShapeSet meeting;
+        for (QymShapeList::Iterator it(v2e.FindFromIndex(vi)); it.More(); it.Next())
             meeting.Add(it.Value());
         if (meeting.Extent() != 1) continue;
-        Standard_Real f = 0.0;
-        Standard_Real l = 0.0;
-        const Handle(Geom_Circle) circle = Handle(Geom_Circle)::DownCast(BRep_Tool::Curve(e, f, l));
+        double f = 0.0;
+        double l = 0.0;
+        const occ::handle<Geom_Circle> circle = occ::down_cast<Geom_Circle>(BRep_Tool::Curve(e, f, l));
         if (circle.IsNull()) continue;
         const gp_Circ c = circle->Circ();
         const ProfileArc* first = nullptr;
@@ -476,15 +482,15 @@ QymStatus islands_of(const QymContext& cx, const gp_Ax3& plane, const QymSlice<Q
                      std::vector<Island>& out, EdgeTags& tags) {
     if (!qym_slice_ok(regions)) return qym_fault("profile", "null region list");
     if (regions.len == 0) return qym_refuse(QymReason::NoProfile, "profile", "no region was given");
-    TopTools_ListOfShape args;
-    TopTools_ListOfShape tools;
+    QymShapeList args;
+    QymShapeList tools;
     std::vector<ProfileArc> arcs;
     uint32_t region = 0;
     for (const QymWire& wire : qym_items(regions)) {
         QymBuiltWire built;
         const QymStatus read = qym_wire_build(cx, plane, wire, role, region, built);
         if (!qym_is_ok(read)) return read;
-        BRepBuilderAPI_MakeFace mk(gp_Pln(plane), built.outer.wire, Standard_True);
+        BRepBuilderAPI_MakeFace mk(gp_Pln(plane), built.outer.wire, true);
         for (const QymBuiltLoop& hole : built.holes) mk.Add(hole.wire);
         if (!mk.IsDone()) return qym_fault("profile/face", "the loops of a region did not make a face");
         const auto tag_loop = [&](const QymBuiltLoop& loop) {
@@ -513,7 +519,7 @@ QymStatus islands_of(const QymContext& cx, const gp_Ax3& plane, const QymSlice<Q
         // profile with seams, so its failure is not a refusal.
         try {
             OCC_CATCH_SIGNALS
-            ShapeUpgrade_UnifySameDomain uni(merged, Standard_True, Standard_True, Standard_False);
+            ShapeUpgrade_UnifySameDomain uni(merged, true, true, false);
             uni.Build();
             if (!uni.Shape().IsNull()) {
                 QymToolsHistory history(uni.History());
@@ -540,7 +546,7 @@ QymStatus islands_of(const QymContext& cx, const gp_Ax3& plane, const QymSlice<Q
 std::unique_ptr<QymShape> island_labelled(BRepPrimAPI_MakeSweep& mk, const Island& island, const EdgeTags& tags) {
     const TopoDS_Shape res = mk.Shape();
     return qym_born(res, [&](QymShape& made, QymCounters&) {
-        TopTools_IndexedMapOfShape held;
+        QymShapeIndex held;
         TopExp::MapShapes(res, TopAbs_FACE, held);
         // a face of the result no label was given yet
         const auto fresh = [&](const TopoDS_Shape& f) {
@@ -560,7 +566,7 @@ std::unique_ptr<QymShape> island_labelled(BRepPrimAPI_MakeSweep& mk, const Islan
             // two walls a side of a square made going up and going on round a corner were one name for two faces.
             bool walled = false;
             uint32_t piece = 0;
-            for (TopTools_ListIteratorOfListOfShape it(mk.Generated(ex.Current())); it.More(); it.Next()) {
+            for (QymShapeList::Iterator it(mk.Generated(ex.Current())); it.More(); it.Next()) {
                 const TopoDS_Shape& f = it.Value();
                 if (!fresh(f)) continue;
                 qym_give_piece(made, f, tag->label, piece);

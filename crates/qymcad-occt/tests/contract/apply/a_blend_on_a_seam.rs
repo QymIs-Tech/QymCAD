@@ -23,7 +23,7 @@ use qymcad_math::{Angle, Box3, Frame3, Length, Placement, Point2, Point3, Span2,
 use crate::contract::fixture::{Ask, Kernel, Lands, on_table, rectangle};
 use crate::contract::invariant::Held;
 use crate::contract::naming::kit::{ByPlace, bar, kind_of};
-use crate::contract::seams::{Quarter, Round, blends, rounds};
+use crate::contract::seams::{Quarter, Round, SAME_VOLUME, blends, rounds};
 
 /// The round body.
 const ROUND: u64 = 1;
@@ -31,10 +31,6 @@ const ROUND: u64 = 1;
 const CUT: u64 = 2;
 /// The blend.
 const BLENDED: u64 = 3;
-
-/// How far the two blends may stand apart, as a share of the volume: they are one body turned (the bound of the round
-/// trip of the contract).
-const SAME_VOLUME: f64 = 1e-6;
 
 /// The least change of volume a blend that took its edge makes, mm^3: a rounding of R0.3 along an edge 4 long takes
 /// 0.08 mm^3; the release told "changed nothing" under 1e-3.
@@ -67,6 +63,8 @@ struct Tool {
     name: &'static str,
     /// The work.
     work: BlendWork,
+    /// How far the blend at the seam and turned away may stand apart, as a share of the volume.
+    same: f64,
 }
 
 /// The blends the round trip of the contract does not run.
@@ -81,8 +79,10 @@ fn new_tools() -> Vec<Tool> {
                         default: Length::mm(0.4),
                         at: vec![RadiusAt { at: edge.edge.start, radius: Length::mm(0.6) }],
                     },
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
                 })
             }),
+            same: SAME_VOLUME,
         },
         Tool {
             name: "every edge bevelled 0.3",
@@ -90,8 +90,10 @@ fn new_tools() -> Vec<Tool> {
                 Work::Chamfer(ChamferAsk {
                     edges: EdgeChoice::Every,
                     size: ChamferSize::Equal { leg: Length::mm(0.3) },
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
                 })
             }),
+            same: SAME_VOLUME,
         },
     ]
 }
@@ -99,7 +101,7 @@ fn new_tools() -> Vec<Tool> {
 /// Every blend: those of the round trip of the contract and the new ones.
 fn every_tool() -> Vec<Tool> {
     let mut all: Vec<Tool> =
-        blends().into_iter().map(|b| Tool { name: b.name, work: BlendWork::Named(b.work) }).collect();
+        blends().into_iter().map(|b| Tool { name: b.name, work: BlendWork::Named(b.work), same: b.same }).collect();
     all.extend(new_tools());
     all
 }
@@ -220,8 +222,7 @@ fn round_trip(depth: Depth, tools: &[Tool]) -> Vec<String> {
             let at = blended(&round, Quarter::AtTheSeam, depth, tool);
             let away = blended(&round, Quarter::TurnedHalfATurn, depth, tool);
             match (at, away) {
-                (Outcome::Took { volume: a }, Outcome::Took { volume: b })
-                    if (a - b).abs() <= SAME_VOLUME * b.abs() => {}
+                (Outcome::Took { volume: a }, Outcome::Took { volume: b }) if (a - b).abs() <= tool.same * b.abs() => {}
                 (Outcome::Refused { .. }, Outcome::Refused { .. }) => {}
                 (at, away) => faults.push(format!("{what}: at the seam {}; turned away {}", at.told(), away.told())),
             }
@@ -264,8 +265,10 @@ fn an_upright_edge_under_the_seam_of_a_cylinder_takes_a_rounding_and_a_bevel_of_
                 Work::Fillet(FilletAsk {
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     radius: FilletRadius::Constant { radius: Length::mm(1.0) },
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
                 })
             }),
+            same: SAME_VOLUME,
         },
         Tool {
             name: "a bevel of 1",
@@ -273,8 +276,10 @@ fn an_upright_edge_under_the_seam_of_a_cylinder_takes_a_rounding_and_a_bevel_of_
                 Work::Chamfer(ChamferAsk {
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     size: ChamferSize::Equal { leg: Length::mm(1.0) },
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
                 })
             }),
+            same: SAME_VOLUME,
         },
     ];
     let mut faults = Vec::new();
@@ -383,6 +388,7 @@ fn post_and_boss(k: &mut Kernel, r: f64) -> Vec<String> {
     let rounding = Work::Fillet(FilletAsk {
         edges: EdgeChoice::Named { edges: meeting },
         radius: FilletRadius::Constant { radius: Length::mm(1.0) },
+        chain: qymcad_kernel_port::ChainReach::Tangent,
     });
     match k.apply(Ask::on(Lands { body: ROUNDED, from: BOSS }, rounding, Intent::ChangesFaces)) {
         Err(refusal) => faults.push(format!("r = {r}: the rounding refused: {:?}", refusal.reason)),

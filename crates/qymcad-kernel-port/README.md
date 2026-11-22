@@ -47,7 +47,8 @@ Building:
   `Crossing` - plane profiles swept into a body
 - `PrimitiveAsk`, `PrimitiveShape`, `BlockSize`, `HoleAsk`, `HoleTool`, `HoleSite`, `HelicalAsk`, `HelixKind` - solids
   made or carved from numbers: primitives, holes, threads and augers
-- `FilletAsk`, `FilletRadius`, `EdgeChoice`, `ChamferAsk`, `ChamferSize` - fillets and chamfers
+- `FilletAsk`, `FilletRadius`, `EdgeChoice`, `ChamferAsk`, `ChamferSize`, `ChainReach` - fillets and chamfers, reaching
+  along the tangent chain of the edges asked or the edges asked only
 - `ShellAsk`, `ThickenAsk`, `DraftAsk`, `PushAsk`, `FaceSet`, `SplitFacesAsk`, `OffsetAsk`, `PatchAsk`, `ReplaceAsk`,
   `StitchAsk`, `TrimAsk` - the operations on faces of a held body
 - `SplitAsk`, `PatternAsk`, `FeaturePatternAsk`, `FeatureCopy`, `MirrorAsk`, `MoveAsk`, `BooleanAsk`, `TakeSolidAsk`,
@@ -64,8 +65,9 @@ Results and refusals:
 - `Landed`, `EdgeLine`, `BodyVertex`, `MeetingEdge`, `EdgeEnds`, `LandingNote` - a body landed: display mesh, edges as
   drawn, vertices, names, yellow notes
 - `KernelRefusal`, `RefusalReason`, `RefusalReason::key` - every refusal of the kernel, typed, said through `Said`
-- `FilletEdgeIssue`, `EdgeTakes`, `EdgeScope`, `ShellStage`, `PushStage`, `HelixStage`, `PathFault`, `RecogniseStage` -
-  what a refusal carries: which edge of a fillet refused and what it takes, the step that failed
+- `FilletEdgeIssue`, `EdgeTakes`, `EdgeScope`, `BlendStage`, `ShellStage`, `PushStage`, `HelixStage`, `PathFault`,
+  `RecogniseStage` - what a refusal carries: which edge of a fillet refused and what it takes, where the kernel stopped
+  a blend it did not build, the step that failed
 
 Questions:
 - `KernelSession::ask`, `Question`, `Answer` - every question about held bodies answered on copies, the answer named

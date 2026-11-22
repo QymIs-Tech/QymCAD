@@ -99,6 +99,23 @@ pub enum EdgeScope {
     TheseEdges,
 }
 
+/// WHERE A ROUNDING THE KERNEL DID NOT BUILD STOPPED, as the kernel tells it after the attempt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BlendStage {
+    /// The kernel said no more than that it did not build it.
+    Unsaid,
+    /// No start of the rounding was found on its faces: the size is past what they hold.
+    NoStart,
+    /// The rounding was begun and stopped along its edge.
+    WalkStopped,
+    /// The surface of the rounding came out twisted.
+    Twisted,
+    /// The roundings could not be joined at a vertex where they meet.
+    Corner,
+    /// It was built, and the body is not a sound solid.
+    NotSound,
+}
+
 /// What one edge of a fillet does accept, tried alone at a half, a quarter and a tenth of the radius asked.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum EdgeTakes {
@@ -257,6 +274,8 @@ pub enum RefusalReason {
     BlendNotBuilt {
         /// How much of it.
         scope: EdgeScope,
+        /// Where the kernel stopped, as it tells it.
+        stage: BlendStage,
     },
     /// An edge lies along the seam of a round face and the seam could not be moved off it.
     BlendSeamStuck,

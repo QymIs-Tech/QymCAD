@@ -442,6 +442,7 @@ fn a_ring_of_a_large_spline_is_a_wall_a_curve_and_rounds_lightly() {
         edges: TopoRef::picks(rim),
         radius: Value::literal(1.0),
         at_vertices: Vec::new(),
+        reach: qymcad_doc::EdgeReach::TangentChain,
     });
     let start = Instant::now();
     let came = make(&mut bench, rounding);

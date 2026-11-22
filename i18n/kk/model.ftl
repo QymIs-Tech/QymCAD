@@ -959,7 +959,13 @@ kernel-all-edges-smooth = Таңдалған барлық қырлар ерте�
 # A revolve refusal: the axis does not lie in the plane of the profile.
 kernel-axis-across-profile-plane = Айналу осі профиль жазықтығында жатпайды. Эскиз жазықтығындағы осьті таңдаңыз.
 # A fillet or chamfer refusal; $scope is kernel-scope-every-edge or kernel-scope-these-edges.
-kernel-blend-not-built = Бұл өлшемде { $scope } дөңгелектеу не фаска алу мүмкін емес. Өлшемді кішірейтіңіз не азырақ қыр таңдаңыз.
+kernel-blend-not-built = Бұл өлшемде { $scope } дөңгелектеу не фаска алу мүмкін емес: { $why }. Өлшемді кішірейтіңіз не азырақ қыр таңдаңыз.
+kernel-blend-stage-unsaid = ядро себебін айтпады
+kernel-blend-stage-no-start = беттер мұндай үлкен дөңгелектеуді сыйдырмайды
+kernel-blend-stage-walk-stopped = дөңгелектеу қыр бойында үзілді
+kernel-blend-stage-twisted = дөңгелектеу беті бұралып шықты
+kernel-blend-stage-corner = дөңгелектеулер түйіскен төбеде қосылмайды
+kernel-blend-stage-not-sound = шыққан дене тұтас емес
 # A fillet or chamfer fault: the result stands past the body it was made from.
 kernel-blend-past-body = Дөңгелектеуден кейінгі дене бастапқы денеден { $beyond } шығып кетті, мұндай нәтиже жарамсыз. Басқа өлшемді байқап көріңіз не бір мезгілде азырақ қырды дөңгелектеңіз.
 # A fillet or chamfer fault: an edge lies on the seam of a round face.

@@ -29,12 +29,16 @@
 #include <Poly_Triangulation.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
-#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 
 #include <unordered_set>
 #include <vector>
+#include <NCollection_Map.hxx>
+#include <TopoDS_Shape.hxx>
+#include "collections.hpp"
 
 namespace {
 
@@ -71,7 +75,7 @@ QymStatus qym_face_named(const QymShape& s, QymName name, const char* where, Top
 
 /// The kind of surface a face lies on.
 QymSurfaceKind qym_surface_kind(const TopoDS_Face& f) {
-    switch (BRepAdaptor_Surface(f, Standard_False).GetType()) {
+    switch (BRepAdaptor_Surface(f, false).GetType()) {
         case GeomAbs_Plane: return QymSurfaceKind::Plane;
         case GeomAbs_Cylinder: return QymSurfaceKind::Cylinder;
         case GeomAbs_Cone: return QymSurfaceKind::Cone;
@@ -116,7 +120,7 @@ QymFaceRow qym_face_row(const TopoDS_Face& f, const QymLabel& label) {
 bool qym_placed_copy(const QymPlacedShape& placed, TopoDS_Shape& out) {
     gp_Trsf place;
     if (!qym_trsf(placed.place, place)) return false;
-    BRepBuilderAPI_Transform moved(placed.shape->shape, place, Standard_True);
+    BRepBuilderAPI_Transform moved(placed.shape->shape, place, true);
     if (!moved.IsDone()) return false;
     out = moved.Shape();
     return true;
@@ -158,7 +162,7 @@ gp_Pnt qym_volume_origin(const TopoDS_Shape& solid) {
     }
     for (TopExp_Explorer ex(solid, TopAbs_FACE); ex.More(); ex.Next()) {
         TopLoc_Location at;
-        const Handle(Poly_Triangulation)& tri = BRep_Tool::Triangulation(TopoDS::Face(ex.Current()), at);
+        const occ::handle<Poly_Triangulation>& tri = BRep_Tool::Triangulation(TopoDS::Face(ex.Current()), at);
         if (!tri.IsNull() && tri->NbNodes() > 0) {
             xyz = tri->Node(1).XYZ();
             if (!at.IsIdentity()) at.Transformation().Transforms(xyz);
@@ -174,7 +178,7 @@ gp_Pnt qym_volume_origin(const TopoDS_Shape& solid) {
 /// sample whose wall was a spline of 690 poles the block of 1 078 706.8 mm^3 weighed 1 842 103.7 and the ring around it
 /// -4 016 683.4, and their union was refused as turned inside out.
 bool qym_fixed_rule_holds(const TopoDS_Face& face) {
-    switch (BRepAdaptor_Surface(face, Standard_False).GetType()) {
+    switch (BRepAdaptor_Surface(face, false).GetType()) {
         case GeomAbs_Plane:
         case GeomAbs_Cylinder:
         case GeomAbs_Cone:
@@ -200,7 +204,7 @@ bool qym_fixed_rule_holds(const TopoDS_Face& face) {
 /// took 1, so only the faces that need them take them.
 GProp_GProps qym_face_share(const TopoDS_Face& face, const gp_Pnt& origin) {
     if (!qym_fixed_rule_holds(face)) {
-        BRepGProp_Face spans(face, Standard_True);
+        BRepGProp_Face spans(face, true);
         if (face.NbChildren() == 0) return BRepGProp_VinertGK(spans, origin, QYM_MEASURED_VOLUME);
         BRepGProp_Domain domain(face);
         return BRepGProp_VinertGK(spans, domain, origin, QYM_MEASURED_VOLUME);
@@ -239,7 +243,7 @@ double qym_solid_volume(const TopoDS_Shape& solid, QymParallel lanes) {
     if (odd || faces.size() < 2) {
         GProp_GProps g;
         if (spans) {
-            BRepGProp::VolumePropertiesGK(solid, g, QYM_MEASURED_VOLUME, Standard_False, Standard_True);
+            BRepGProp::VolumePropertiesGK(solid, g, QYM_MEASURED_VOLUME, false, true);
         } else {
             BRepGProp::VolumeProperties(solid, g);
         }
@@ -272,7 +276,7 @@ double qym_solid_volume(const TopoDS_Shape& solid, QymParallel lanes) {
 Bnd_Box qym_exact_box_of(const TopoDS_Shape& shape, QymParallel lanes) {
     const auto whole = [&shape]() {
         Bnd_Box box;
-        BRepBndLib::AddOptimal(shape, box, Standard_False, Standard_False);
+        BRepBndLib::AddOptimal(shape, box, false, false);
         return box;
     };
     if (lanes != QymParallel::Pool) return whole();
@@ -290,8 +294,8 @@ Bnd_Box qym_exact_box_of(const TopoDS_Shape& shape, QymParallel lanes) {
     if (alone.size() < 2) return whole();
     std::vector<Bnd_Box> boxes(alone.size());
     OSD_Parallel::For(0, static_cast<int>(alone.size()), [&](int i) {
-        BRepBndLib::AddOptimal(alone[static_cast<size_t>(i)], boxes[static_cast<size_t>(i)], Standard_False,
-                               Standard_False);
+        BRepBndLib::AddOptimal(alone[static_cast<size_t>(i)], boxes[static_cast<size_t>(i)], false,
+                               false);
     });
     Bnd_Box box;
     for (const Bnd_Box& face : boxes) {
@@ -320,7 +324,7 @@ double qym_measured_volume(const QymShape& s) {
     double v = 0.0;
     for (TopExp_Explorer ex(s.shape, TopAbs_SOLID); ex.More(); ex.Next()) {
         GProp_GProps g;
-        BRepGProp::VolumePropertiesGK(ex.Current(), g, QYM_MEASURED_VOLUME, Standard_False, Standard_True);
+        BRepGProp::VolumePropertiesGK(ex.Current(), g, QYM_MEASURED_VOLUME, false, true);
         v += g.Mass();
     }
     if (v >= 0.0) s.measured_volume = v;
@@ -362,7 +366,7 @@ QymValidity qym_validity(const QymShape& s, QymParallel lanes) {
     if (s.validity) return *s.validity;
     QymValidity v = QymValidity::Broken;
     if (!s.shape.IsNull()) {
-        BRepCheck_Analyzer an(s.shape, Standard_True, lanes == QymParallel::Pool ? Standard_True : Standard_False);
+        BRepCheck_Analyzer an(s.shape, true, lanes == QymParallel::Pool ? true : false);
         v = an.IsValid() && qym_solids_closed(s.shape) ? QymValidity::Sound : QymValidity::Broken;
     }
     s.validity = v;
@@ -471,7 +475,7 @@ namespace {
 /// edge whose curve throws stands by its two vertices. An offset curve whose basis starts degenerate throws when a
 /// point of it is asked for (`GeomEvaluator_OffsetCurve: Undefined normal vector`), and the box of a body holding it
 /// refused the whole body: nothing of it was drawn. `use_triangulation` as `BRepBndLib::Add` takes it.
-void qym_box_by_pieces(const TopoDS_Shape& shape, Standard_Boolean use_triangulation, Bnd_Box& box) {
+void qym_box_by_pieces(const TopoDS_Shape& shape, bool use_triangulation, Bnd_Box& box) {
     try {
         OCC_CATCH_SIGNALS
         BRepBndLib::Add(shape, box, use_triangulation);
@@ -512,8 +516,8 @@ QymStatus qym_ask_bounds(const QymContext* cx, const QymBoundsAsk* ask, QymBound
         const QymShape& s = *ask->shape;
         Bnd_Box box;
         switch (ask->method) {
-            case QymBoxMethod::Loose: qym_box_by_pieces(s.shape, Standard_True, box); break;
-            case QymBoxMethod::Poles: qym_box_by_pieces(s.shape, Standard_False, box); break;
+            case QymBoxMethod::Loose: qym_box_by_pieces(s.shape, true, box); break;
+            case QymBoxMethod::Poles: qym_box_by_pieces(s.shape, false, box); break;
             case QymBoxMethod::Exact:
                 if (!s.exact_box) {
                     s.exact_box = qym_exact_box_of(s.shape, cx->parallel);
@@ -523,7 +527,7 @@ QymStatus qym_ask_bounds(const QymContext* cx, const QymBoundsAsk* ask, QymBound
             case QymBoxMethod::NewFaces:
                 for (TopExp_Explorer ex(s.shape, TopAbs_FACE); ex.More(); ex.Next())
                     if (!s.fresh || s.fresh->Contains(ex.Current()))
-                        BRepBndLib::AddOptimal(ex.Current(), box, Standard_False, Standard_False);
+                        BRepBndLib::AddOptimal(ex.Current(), box, false, false);
                 break;
             default: return qym_fault("ask/bounds", "a box method of no known code");
         }
@@ -541,8 +545,8 @@ QymStatus qym_ask_solids(const QymContext* cx, const QymShape* shape, QymRows** 
         std::vector<QymSolidRow> out;
         for (TopExp_Explorer ex(shape->shape, TopAbs_SOLID); ex.More(); ex.Next()) {
             GProp_GProps g;
-            BRepGProp::VolumePropertiesGK(ex.Current(), g, QYM_MEASURED_VOLUME, Standard_False, Standard_True,
-                                          Standard_True);
+            BRepGProp::VolumePropertiesGK(ex.Current(), g, QYM_MEASURED_VOLUME, false, true,
+                                          true);
             out.push_back(QymSolidRow{qym_point_of(g.CentreOfMass()), g.Mass()});
         }
         return qym_hand_out(qym_rows_of(std::move(out)), rows, "ask/solids");
@@ -555,7 +559,7 @@ QymStatus qym_ask_faces(const QymContext* cx, const QymShape* shape, QymRows** r
         if (!qym_is_ok(need)) return need;
         *rows = nullptr;
         if (!qym_alive(shape)) return qym_not_held(QymInput::Asked, "ask/faces");
-        TopTools_IndexedMapOfShape faces;
+        QymShapeIndex faces;
         TopExp::MapShapes(shape->shape, TopAbs_FACE, faces);
         std::vector<QymFaceRow> out;
         out.reserve(static_cast<size_t>(faces.Extent()));
@@ -594,7 +598,7 @@ QymStatus qym_ask_face_edges(const QymContext* cx, const QymFaceAsk* ask, QymRow
         const QymStatus named = qym_face_named(*ask->shape, ask->face, "ask/face-edges", face);
         if (!qym_is_ok(named)) return named;
         // the edges of the face, to select all of them for a fillet or a chamfer: a face walks a seam twice, taken once
-        TopTools_MapOfShape seen;
+        QymShapeSet seen;
         std::vector<QymLabel> out;
         for (TopExp_Explorer ex(face, TopAbs_EDGE); ex.More(); ex.Next()) {
             const QymLabel* label = ask->shape->edges.Seek(ex.Current());
@@ -615,18 +619,18 @@ QymStatus qym_ask_min_round(const QymContext* cx, const QymShape* shape, QymMinR
         double best = 0.0;
         for (TopExp_Explorer ex(shape->shape, TopAbs_FACE); ex.More(); ex.Next()) {
             const TopoDS_Face& f = TopoDS::Face(ex.Current());
-            const Handle(Geom_Surface) su = BRep_Tool::Surface(f);
+            const occ::handle<Geom_Surface> su = BRep_Tool::Surface(f);
             if (su.IsNull()) continue;
             double r = 0.0;
-            if (const Handle(Geom_CylindricalSurface) c = Handle(Geom_CylindricalSurface)::DownCast(su)) {
+            if (const occ::handle<Geom_CylindricalSurface> c = occ::down_cast<Geom_CylindricalSurface>(su)) {
                 r = c->Radius();
-            } else if (const Handle(Geom_ToroidalSurface) t = Handle(Geom_ToroidalSurface)::DownCast(su)) {
+            } else if (const occ::handle<Geom_ToroidalSurface> t = occ::down_cast<Geom_ToroidalSurface>(su)) {
                 r = t->MinorRadius();
-            } else if (Handle(Geom_ConicalSurface)::DownCast(su)) {
+            } else if (occ::down_cast<Geom_ConicalSurface>(su)) {
                 // A CHAMFER IS A CONE, and its width limits the shell as a fillet's radius does: an offset thicker than
                 // it eats the face whole. The width of the cone's strip along V (the generatrix) is measured, not its
                 // radius: there the radius is the size of the hole.
-                Standard_Real u1 = 0.0, u2 = 0.0, v1 = 0.0, v2 = 0.0;
+                double u1 = 0.0, u2 = 0.0, v1 = 0.0, v2 = 0.0;
                 BRepTools::UVBounds(f, u1, u2, v1, v2);
                 r = std::abs(v2 - v1);
             }

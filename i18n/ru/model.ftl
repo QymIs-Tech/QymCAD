@@ -1033,7 +1033,13 @@ kernel-all-edges-smooth = Все выбранные рёбра являются 
 # A revolve refusal: the axis does not lie in the plane of the profile.
 kernel-axis-across-profile-plane = Ось вращения не лежит в плоскости профиля. Выберите ось в плоскости эскиза.
 # A fillet or chamfer refusal; $scope is kernel-scope-every-edge or kernel-scope-these-edges.
-kernel-blend-not-built = При этом размере не удаётся скруглить рёбра или снять фаску { $scope }. Уменьшите размер или выберите меньше рёбер.
+kernel-blend-not-built = При этом размере не удаётся скруглить рёбра или снять фаску { $scope }: { $why }. Уменьшите размер или выберите меньше рёбер.
+kernel-blend-stage-unsaid = ядро не назвало причину
+kernel-blend-stage-no-start = грани не вмещают скругление такого размера
+kernel-blend-stage-walk-stopped = скругление оборвалось вдоль ребра
+kernel-blend-stage-twisted = поверхность скругления вышла скрученной
+kernel-blend-stage-corner = скругления не сходятся в вершине, где встречаются
+kernel-blend-stage-not-sound = получившееся тело не цельное
 # A fillet or chamfer fault: the result stands past the body it was made from.
 kernel-blend-past-body = Тело после скругления вышло на { $beyond } за пределы исходного тела, такой результат негоден. Попробуйте другой размер или скруглите меньше рёбер за раз.
 # A fillet or chamfer fault: an edge lies on the seam of a round face.

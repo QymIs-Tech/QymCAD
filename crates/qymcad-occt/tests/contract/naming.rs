@@ -102,6 +102,7 @@ fn document(height: f64, hole: Hole) -> Vec<Shown> {
     let fillet = Work::Fillet(FilletAsk {
         edges: EdgeChoice::Named { edges: vec![edge] },
         radius: FilletRadius::Constant { radius: Length::mm(1.0) },
+        chain: qymcad_kernel_port::ChainReach::Tangent,
     });
     let ask = Ask {
         sources: RoleSources::Blend { picked },

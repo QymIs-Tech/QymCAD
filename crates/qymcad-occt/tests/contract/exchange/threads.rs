@@ -490,6 +490,7 @@ fn rounding(edge: NameId) -> Ask {
     let work = Work::Fillet(FilletAsk {
         edges: EdgeChoice::Named { edges: vec![edge] },
         radius: FilletRadius::Constant { radius: Length::mm(2.0) },
+        chain: qymcad_kernel_port::ChainReach::Tangent,
     });
     Ask::on(Lands { body: 2, from: 1 }, work, Intent::ChangesFaces)
 }

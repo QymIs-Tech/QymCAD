@@ -1,7 +1,7 @@
 //! EVERYTHING AUTHORED SURVIVES SAVE AND OPEN, AND A FILE NAMES THE BUILD THAT WROTE IT.
 //!
 //! The grown document (`every_kind_document.rs`: a dimension of every kind, every primitive shape, a fillet picking
-//! 60 edges, a chamfer, a shell, two arrays) with a node switched off, a node renamed, the rollback bar moved, a value
+//! 60 edges, a chamfer of the edges picked only, a shell, two arrays) with a node switched off, a node renamed, the rollback bar moved, a value
 //! named, a value under a formula, every property of the document written and the settings off their factory values,
 //! goes through the file and its text and comes back equal, with the same key. A pick list stays one level deep
 //! however many elements are picked, so the file of 60 or 200 picks reads back; the document's tessellation quality and

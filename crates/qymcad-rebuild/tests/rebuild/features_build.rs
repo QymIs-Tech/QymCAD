@@ -112,7 +112,13 @@ fn build(bench: &mut Bench, build: &Build) -> Option<f64> {
             let length = line.points.windows(2).map(|w| w[0].distance(w[1])).sum::<f64>();
             let edges = TopoRef::picks(vec![bench.pick(block, line.name)]);
             let source = Bench::body_ref(block);
-            let spec = FilletFeature { source, edges, radius: lit(*radius), at_vertices: Vec::new() };
+            let spec = FilletFeature {
+                source,
+                edges,
+                radius: lit(*radius),
+                at_vertices: Vec::new(),
+                reach: qymcad_doc::EdgeReach::TangentChain,
+            };
             let _node = bench.feature(FeatureKind::Fillet(spec));
             // the corner a fillet takes off: the square of the radius less the quarter circle, along the edge
             Some(4000.0 - (1.0 - PI / 4.0) * radius * radius * length)

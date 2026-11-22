@@ -90,6 +90,7 @@ fn commands(bench: &Bench, key: BodyKey) -> Vec<Command> {
                 edges: TopoRef::picks(vec![pick(bench, key, *edge)]),
                 radius: Value::literal(FILLET_RADIUS),
                 at_vertices: Vec::new(),
+                reach: qymcad_doc::EdgeReach::TangentChain,
             }),
         });
     }

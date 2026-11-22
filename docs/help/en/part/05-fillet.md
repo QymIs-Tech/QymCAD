@@ -15,6 +15,10 @@ Key **F**.
 **A different radius at the ends**: with the tool in hand, click a corner (a vertex) on a picked edge — a radius field
 of its own appears at the corner. The radius varies along the edge from corner to corner.
 
+**Along tangent edges** in the bar above: ticked (as the tool opens), the edges that go on smoothly from a picked edge
+are rounded with it — round one edge of a rounded rectangle and the whole rim is rounded. Untick it to round only the
+edges you picked: the fillet ends where the next edge goes on smoothly.
+
 A fillet holds on to the edge, not to its number: change the extrusion height or move a wall — the fillet stays on
 the same edge.
 

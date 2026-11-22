@@ -71,6 +71,7 @@ fn rows_that_change_faces() -> Vec<Row> {
                 Work::Chamfer(ChamferAsk {
                     edges: EdgeChoice::Every,
                     size: ChamferSize::Equal { leg: Length::mm(3.0) },
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
                 })
             },
             intent: Intent::ChangesFaces,
@@ -82,6 +83,7 @@ fn rows_that_change_faces() -> Vec<Row> {
                 Work::Fillet(FilletAsk {
                     edges: EdgeChoice::Every,
                     radius: FilletRadius::Constant { radius: Length::mm(0.5) },
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
                 })
             },
             intent: Intent::ChangesFaces,
@@ -205,8 +207,11 @@ fn rows_that_change_bodies() -> Vec<Row> {
 /// The block, the block bevelled 3 on every edge, and the tool, landed.
 fn held_bodies(k: &mut Kernel) {
     k.block(BLOCK, 20.0, Point3::ORIGIN);
-    let bevel =
-        Work::Chamfer(ChamferAsk { edges: EdgeChoice::Every, size: ChamferSize::Equal { leg: Length::mm(3.0) } });
+    let bevel = Work::Chamfer(ChamferAsk {
+        edges: EdgeChoice::Every,
+        size: ChamferSize::Equal { leg: Length::mm(3.0) },
+        chain: qymcad_kernel_port::ChainReach::Tangent,
+    });
     k.apply(Ask::on(Lands { body: BEVELLED, from: BLOCK }, bevel, Intent::ChangesFaces)).expect("setup: the bevel");
     k.block(TOOL, 10.0, Point3 { x: 15.0, y: 15.0, z: 15.0 });
 }

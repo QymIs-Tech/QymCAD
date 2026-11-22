@@ -25,6 +25,7 @@ pub(crate) fn refused_rounding(bench: &mut Bench) -> Refused {
         edges: TopoRef::picks(vec![bench.pick(block, edge)]),
         radius: Value::literal(50.0),
         at_vertices: Vec::new(),
+        reach: qymcad_doc::EdgeReach::TangentChain,
     }));
     Refused { block, rounding }
 }

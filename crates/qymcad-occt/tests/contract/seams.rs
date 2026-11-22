@@ -28,8 +28,13 @@ const CUT: u64 = 2;
 /// The blend.
 const BLENDED: u64 = 3;
 
-/// How far the two blends may stand apart, as a share of the volume: they are one body turned.
-const SAME_VOLUME: f64 = 1e-6;
+/// How far the two blends of one edge may stand apart, as a share of the volume: they are one body turned.
+pub(crate) const SAME_VOLUME: f64 = 1e-6;
+/// How far two blends that meet three at a corner may stand apart, as a share of the volume: the kernel fills such a
+/// corner with a patch whose shape follows the order of its three sides, and the order follows where the seam and the
+/// edges stand. Every edge of the cone rounded R0.3, laid eight ways about its axis, spanned 1.59e-3 of 229.42 mm^3
+/// (6.9e-6), on corner patches of 0.58 mm^2 in all; the long strips of the same bodies agreed to 1e-6.
+pub(crate) const CORNER_FILL: f64 = 1e-5;
 
 /// Where the quarter is cut out.
 #[derive(Clone, Copy, Debug)]
@@ -133,6 +138,8 @@ pub(crate) struct Blend {
     pub(crate) name: &'static str,
     /// The work on the edge.
     pub(crate) work: fn(NameId) -> Work,
+    /// How far the blend at the seam and turned away may stand apart, as a share of the volume.
+    pub(crate) same: f64,
 }
 
 /// The blends.
@@ -144,8 +151,10 @@ pub(crate) fn blends() -> Vec<Blend> {
                 Work::Fillet(FilletAsk {
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     radius: FilletRadius::Constant { radius: Length::mm(0.5) },
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
                 })
             },
+            same: SAME_VOLUME,
         },
         Blend {
             name: "a bevel of 0.5",
@@ -153,8 +162,10 @@ pub(crate) fn blends() -> Vec<Blend> {
                 Work::Chamfer(ChamferAsk {
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     size: ChamferSize::Equal { leg: Length::mm(0.5) },
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
                 })
             },
+            same: SAME_VOLUME,
         },
         Blend {
             name: "a bevel of 0.5 by 0.3",
@@ -166,8 +177,10 @@ pub(crate) fn blends() -> Vec<Blend> {
                         second: Length::mm(0.3),
                         from: ReferenceFace::FirstSide,
                     },
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
                 })
             },
+            same: SAME_VOLUME,
         },
         Blend {
             name: "every edge rounded R0.3",
@@ -175,8 +188,10 @@ pub(crate) fn blends() -> Vec<Blend> {
                 Work::Fillet(FilletAsk {
                     edges: EdgeChoice::Every,
                     radius: FilletRadius::Constant { radius: Length::mm(0.3) },
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
                 })
             },
+            same: CORNER_FILL,
         },
     ]
 }
@@ -219,7 +234,7 @@ fn every_blend_on_the_seam_of_every_round_surface_answers_as_the_same_blend_turn
         for blend in blends() {
             let what = format!("{}, {}", round.name, blend.name);
             match (blended(&round, Quarter::AtTheSeam, &blend), blended(&round, Quarter::TurnedHalfATurn, &blend)) {
-                (Ok(at), Ok(away)) if (at - away).abs() <= SAME_VOLUME * away.abs() => {}
+                (Ok(at), Ok(away)) if (at - away).abs() <= blend.same * away.abs() => {}
                 (Ok(at), Ok(away)) => faults.push(format!("{what}: {at} at the seam, {away} turned away")),
                 (at, away) => faults.push(format!("{what}: at the seam {at:?}; turned away {away:?}")),
             }

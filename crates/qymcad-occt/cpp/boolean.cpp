@@ -18,12 +18,19 @@
 #include <GProp_GProps.hxx>
 #include <ShapeAnalysis_FreeBounds.hxx>
 #include <TopoDS.hxx>
-#include <TopTools_HSequenceOfShape.hxx>
+#include <TopoDS_Shape.hxx>
+#include <TopTools_SequenceOfShape.hxx>
+#include <NCollection_HSequence.hxx>
 #include <TopoDS_Compound.hxx>
 #include <algorithm>
 #include <cstdio>
 
 #include "common.hpp"
+#include <NCollection_IndexedMap.hxx>
+#include <NCollection_List.hxx>
+#include <NCollection_Map.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include "collections.hpp"
 
 namespace {
 
@@ -57,7 +64,7 @@ enum class Copy { AsIs, Instance };
 /// `copy` of a pattern. The body is only read: the transform copies its geometry (`copy` on), so the body handed stays
 /// as it was. THE door of every transformed body - a copy of a pattern, a move, a scale.
 std::unique_ptr<QymShape> placed(const QymShape& own, const gp_Trsf& t, Copy kind, uint32_t copy) {
-    BRepBuilderAPI_Transform tr(own.shape, t, Standard_True);
+    BRepBuilderAPI_Transform tr(own.shape, t, true);
     if (!tr.IsDone()) return nullptr;
     QymBuilderHistory history(tr);
     QymResultSpec spec;
@@ -71,8 +78,8 @@ std::unique_ptr<QymShape> placed(const QymShape& own, const gp_Trsf& t, Copy kin
 /// combinations the same union gave different volumes by the order of its operands (3954.2 against 4008.1). The first
 /// body gives every label, the others the labels their recipes made, and faces left split along a seam are merged.
 QymStatus united(const QymContext& cx, const std::vector<const QymShape*>& parts, std::unique_ptr<QymShape>& out) {
-    TopTools_ListOfShape args;
-    TopTools_ListOfShape tools;
+    QymShapeList args;
+    QymShapeList tools;
     for (const QymShape* p : parts) (args.IsEmpty() ? args : tools).Append(p->shape);
     BRepAlgoAPI_Fuse fuse;
     // An empty union is not a result but lost copies: four copies over 360 deg once gave a body of 2078 instead of
@@ -250,8 +257,8 @@ struct Piece {
 
 /// `body` split by the faces of `cutter`; whether the splitter gave a result with no error.
 bool split_by(BRepAlgoAPI_Splitter& algo, const QymContext& cx, const TopoDS_Shape& body, const TopoDS_Shape& cutter) {
-    TopTools_ListOfShape args;
-    TopTools_ListOfShape tools;
+    QymShapeList args;
+    QymShapeList tools;
     args.Append(body);
     for (TopExp_Explorer ex(cutter, TopAbs_FACE); ex.More(); ex.Next()) tools.Append(ex.Current());
     return qym_boolean_many(algo, cx, args, tools) && !algo.HasErrors();
@@ -261,19 +268,19 @@ bool split_by(BRepAlgoAPI_Splitter& algo, const QymContext& cx, const TopoDS_Sha
 /// faces as OCCT lays wires on a plane (`BOPAlgo_Tools::WiresToFaces`), the outer outlines and their holes told apart
 /// and turned, one face to each outer outline; a void compound where the section has no wire or one left open.
 TopoDS_Shape section_faces(const QymContext& cx, const TopoDS_Shape& body, const gp_Pln& plane) {
-    BRepAlgoAPI_Section section(body, plane, Standard_False);
+    BRepAlgoAPI_Section section(body, plane, false);
     qym_configure(section, cx);
-    section.Approximation(Standard_True);
+    section.Approximation(true);
     section.Build();
     TopoDS_Compound none;
     BRep_Builder bb;
     bb.MakeCompound(none);
     if (!section.IsDone()) return none;
-    Handle(TopTools_HSequenceOfShape) edges = new TopTools_HSequenceOfShape;
+    occ::handle<NCollection_HSequence<TopoDS_Shape>> edges = new NCollection_HSequence<TopoDS_Shape>;
     for (TopExp_Explorer ex(section.Shape(), TopAbs_EDGE); ex.More(); ex.Next()) edges->Append(ex.Current());
     if (edges->IsEmpty()) return none;
-    Handle(TopTools_HSequenceOfShape) wires;
-    ShapeAnalysis_FreeBounds::ConnectEdgesToWires(edges, SECTION_JOIN, Standard_False, wires);
+    const occ::handle<NCollection_HSequence<TopoDS_Shape>> wires =
+        ShapeAnalysis_FreeBounds::ConnectEdgesToWires(edges, SECTION_JOIN, false);
     if (wires.IsNull() || wires->IsEmpty()) return none;
     TopoDS_Compound all;
     bb.MakeCompound(all);
@@ -315,18 +322,18 @@ bool each_on_one_side(const TopoDS_Shape& pieces, const gp_Pln& plane) {
 /// the pieces, what became of each element written into `apart`; an empty list when a copy failed.
 std::vector<TopoDS_Shape> set_apart(const std::vector<Piece>& pieces, QymImagesHistory& apart) {
     std::vector<TopoDS_Shape> solids;
-    TopTools_MapOfShape first;
+    QymShapeSet first;
     for (const TopAbs_ShapeEnum type : {TopAbs_FACE, TopAbs_EDGE})
         for (TopExp_Explorer ex(pieces.front().solid, type); ex.More(); ex.Next()) first.Add(ex.Current());
     solids.push_back(pieces.front().solid);
     for (size_t k = 1; k < pieces.size(); ++k) {
-        BRepBuilderAPI_Copy copy(pieces[k].solid, Standard_False);
+        BRepBuilderAPI_Copy copy(pieces[k].solid, false);
         if (!copy.IsDone() || copy.Shape().IsNull()) return {};
         for (const TopAbs_ShapeEnum type : {TopAbs_FACE, TopAbs_EDGE}) {
-            TopTools_IndexedMapOfShape elements;
+            QymShapeIndex elements;
             TopExp::MapShapes(pieces[k].solid, type, elements);
             for (int i = 1; i <= elements.Extent(); ++i) {
-                const TopTools_ListOfShape& made = copy.Modified(elements(i));
+                const QymShapeList& made = copy.Modified(elements(i));
                 if (made.IsEmpty()) continue;
                 if (!apart.images.IsBound(elements(i)) && first.Contains(elements(i)))
                     apart.Add(elements(i), elements(i));

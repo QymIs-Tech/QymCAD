@@ -331,10 +331,12 @@ struct QymFilletAsk {
     const QymShape* source;
     QymSlice<QymName> edges;
     QymFilletRadius radius;
+    QymChainReach chain;
 };
-QYM_LAYOUT(QymFilletAsk, 64, 8);
+QYM_LAYOUT(QymFilletAsk, 72, 8);
 QYM_AT(QymFilletAsk, edges, 8);
 QYM_AT(QymFilletAsk, radius, 24);
+QYM_AT(QymFilletAsk, chain, 64);
 
 struct QymPickedFace {
     QymName face;
@@ -393,9 +395,11 @@ struct QymChamferAsk {
     const QymShape* source;
     QymSlice<QymName> edges;
     QymChamferSize size;
+    QymChainReach chain;
 };
-QYM_LAYOUT(QymChamferAsk, 64, 8);
+QYM_LAYOUT(QymChamferAsk, 72, 8);
 QYM_AT(QymChamferAsk, size, 24);
+QYM_AT(QymChamferAsk, chain, 64);
 
 enum class QymBlendLimitTag : uint32_t { Fillet = 1, Chamfer = 2 };
 /// The blend a limiting construction builds.
@@ -413,9 +417,11 @@ struct QymBlendLimitAsk {
     const QymShape* source;
     QymSlice<QymName> edges;
     QymBlendLimit blend;
+    QymChainReach chain;
 };
-QYM_LAYOUT(QymBlendLimitAsk, 64, 8);
+QYM_LAYOUT(QymBlendLimitAsk, 72, 8);
 QYM_AT(QymBlendLimitAsk, blend, 24);
+QYM_AT(QymBlendLimitAsk, chain, 64);
 
 /// One edge rounded alone at one radius, for `qym_fillet_alone`.
 struct QymAloneTry {
@@ -429,9 +435,11 @@ QYM_AT(QymAloneTry, radius, 8);
 struct QymAloneAsk {
     const QymShape* source;
     QymSlice<QymAloneTry> tries;
+    QymChainReach chain;
 };
-QYM_LAYOUT(QymAloneAsk, 24, 8);
+QYM_LAYOUT(QymAloneAsk, 32, 8);
 QYM_AT(QymAloneAsk, tries, 8);
+QYM_AT(QymAloneAsk, chain, 24);
 
 // --- walls of a thickness (shell.cpp) --------------------------------------------------------------------------------
 

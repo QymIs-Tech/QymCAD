@@ -638,7 +638,7 @@ Where a datum plane offset from a base stands: the base's frame moved by the off
 The behaviour of the kinds that change a body in place: fillet, chamfer, shell, draft, hole, thread, auger, push and
 
 - `const FILLET: Span` - A fillet radius.
-- `const AT_VERTEX: Span` - A fillet radius at one vertex: zero brings the blend to a point there.
+- `const AT_VERTEX: Span` - A fillet radius at one vertex, as at the edge: the kernel refuses a radius of zero (a blend brought to a point at a vertex is not built), so the field refuses it before Enter rather than the rebuild after it.
 - `const SETBACK: Span` - A chamfer setback.
 - `const BEVEL: Span` - The angle of a chamfer from its reference face: a bevel lies strictly between the two faces.
 - `const WALL: Span` - A shell wall and a thickened plate.

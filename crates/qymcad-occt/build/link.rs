@@ -4,10 +4,12 @@
 //! check of its table (`tests/link.rs`), so the decisions are checked without running a build.
 
 /// The OCCT the bridge is written against and measured on: the simple offset of a sheet gives no history, the
-/// history of a split seam is partial, the loose bounding box is built from poles. Another version may behave
-/// otherwise under the same calls, so a build against it is warned about, not refused: a distribution may build
-/// against its own OCCT at its own risk. The build recipe is in `packaging/README.md`.
-pub(crate) const OCCT_VERSION: &str = "7.9.3";
+/// history of a split seam is partial, the loose bounding box is built from poles. The bridge calls three entries a
+/// plain 8.0.1 lacks, which the patches of the fillets this program is built with add: `BRepFilletAPI_MakeFillet::StripeMessage` and
+/// `FaultyVertexMessage` (the words of a failure kept per chain and per vertex) and `SetTangentPropagation` on the
+/// fillet and the chamfer (the edges asked only); without them the bridge does not compile. Another version may behave
+/// otherwise under the same calls, so a build against it is warned about, not refused.
+pub(crate) const OCCT_VERSION: &str = "8.0.1";
 
 /// Every OCCT library the bridge links (OCCT 7.8 and later, consolidated toolkits), most dependent first.
 pub(crate) const OCCT_LIBRARIES: &[&str] = &[

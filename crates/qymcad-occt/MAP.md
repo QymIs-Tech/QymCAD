@@ -11,13 +11,14 @@ Fillets and chamfers of named edges, and the exact construction of a blend refus
 - `pub(crate) enum ChamferLegs` - The size of a chamfer at the size it is built at.
 - `pub(crate) enum BlendSize` - The blend a limiting construction builds.
 - `pub(crate) struct Blended` - Which edges a blend is asked of, by name, in the order of the pick: edge `k` labels its surface `Blend` `index = k`.
+- `fn chain_record(chain: ChainReach) -> Code<QymChainReach>` - The code of how far a blend reaches along tangent edges.
 - `fn reference_record(from: ReferenceFace) -> QymReferenceFace` - The record of a reference face.
 - `pub(crate) fn fillet(cx: &Context, blended: Blended<'_>, size: FilletSize<'_>) -> Result<Shape, Refused>` - The edges of `blended` rounded.
 - `pub(crate) fn chamfer(cx: &Context, blended: Blended<'_>, legs: ChamferLegs) -> Result<Shape, Refused>` - The edges of `blended` bevelled.
-- `pub(crate) fn limit(cx: &Context, blended: Blended<'_>, size: BlendSize) -> Result<Shape, Refused>` - The exact construction of a blend refused at its size: straight edges between planar faces meeting convexly and sharing no vertex; anything else refused with `BlendNotBuilt`.
+- `pub(crate) fn limit(cx: &Context, blended: Blended<'_>, size: BlendSize) -> Result<Shape, Refused>` - The exact construction of a blend refused at its size: straight edges between planar faces meeting convexly and sharing no vertex, and, reaching along the tangent chain, with no tangent edge running on from them; anything else refused with `BlendNotBuilt`.
 - `pub(crate) struct AloneTry` - One edge rounded alone at one radius.
 - `pub(crate) enum Alone` - What one edge came to, rounded alone on a body at a radius.
-- `pub(crate) fn fillet_alone(cx: &Context, source: &Shape, tries: &[AloneTry]) -> Result<Vec<Alone>, Refused>` - What each edge of `tries` comes to rounded alone on `source`, in the order of the tries: each try is the fillet of that one edge as [`fillet`] would build it, the body thrown away.
+- `pub(crate) fn fillet_alone(cx: &Context, source: &Shape, tries: &[AloneTry], chain: ChainReach) -> Result<Vec<Alone>, Refused>` - What each edge of `tries` comes to rounded alone on `source` reaching `chain`, in the order of the tries: each try is the fillet of that one edge as [`fillet`] would build it, the body thrown away.
 - `pub(crate) struct BlendPair` - A result of a blend and the body it blends, for the check that it stands within it ([`kept_in`]).
 - `pub(crate) fn kept_in(cx: &Context, pair: BlendPair<'_>, reach: Length) -> Result<(), Refused>` - THE CHECK THAT A BLEND STANDS WITHIN THE BODY IT BLENDS (`qym_blend_kept_in`), the one every blend passes before it lands: refused `BlendPastBody` where the result stands further past the body than `reach` and its size allow.
 
@@ -294,6 +295,7 @@ The reading of a status: a [`QymStatus`] the C++ side returned turned into the t
   - `pub(crate) fn with_reason(self, reason: RefusalReason) -> Refused` - The same refusal with another reason, the words kept: a payload the Rust side fills in (the lost names).
   - `pub(crate) fn diagnostic(&self, op: OpKind) -> Diagnostic` - The developer detail of the refusal for the session's sink.
 - `pub(super) fn check(status: &QymStatus, step: &'static str) -> Result<(), Refused>` - `Ok` for a status of [`QymReason::Ok`]; the refusal it says otherwise.
+- `fn stage_of(came: QymBlendCame) -> BlendStage` - Where a rounding the kernel did not build stopped, as the bridge read it from the kernel.
 - `fn reason_of(status: &QymStatus, reason: QymReason) -> Option<RefusalReason>` - The port's reason of a code, its payload read from the facts; `None` for a payload code of no variant.
 - `fn input_of(code: QymInput) -> InputBody` - [`InputBody`] of its code.
 - `fn size_name_of(code: QymSizeName) -> SizeName` - [`SizeName`] of its code.
@@ -958,6 +960,8 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
   - `fn asked(&self, asked: Asked) -> Asked` - The bytes of the edges for the memo.
 - `fn remembered(ocx: &mut OpCx<'_>, key: MemoKey, work: impl FnOnce() -> Result<Made, Refused>) -> Result<Made, Refused>` - The outcome of `work`, asked of the memo first.
 - `pub(super) fn fillet(ocx: &mut OpCx<'_>, ask: &FilletAsk) -> Result<Made, Refused>` - A FILLET. At the limiting case the door steps it back; if the edges asked do not take together, each is tried alone and the refusal says which refuse this radius and which radius they do accept, and the rest are rounded.
+- `fn reach_asked(asked: Asked, chain: ChainReach) -> Asked` - The key of a blend asked of the edges asked only, told apart from one reaching along the tangent chain; a blend reaching the chain adds nothing to its key.
+- `const REACH_ASKED: u8` - The tag of a blend asked of the edges asked only, in the key of its node.
 - `struct Rounding` - What a fillet works on: the session's calls, the factory's memory, the body asked and its state.
 - `impl Rounding<'_>`
   - `fn group(&self, edges: &[NameId], radius: Length) -> Result<Shape, Refused>` - `edges` rounded together at `radius` on the body asked: a group built on a body in the same state before is answered from the memory, a copy of its body handed out.
@@ -966,7 +970,7 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
   - `fn alone(&self, tries: &[AloneTry]) -> Result<Vec<Alone>, Refused>` - What each edge of `tries` comes to rounded alone on the body asked, in the order of the tries: an edge tried on a body in the same state before is answered from the memory, the others are tried together in one call.
 - `fn one_by_one(on: Rounding<'_>, chosen: &Chosen, radius: Length) -> Result<Made, Refused>` - THE EDGES THAT REFUSE told with what they take, and what does take built: the rest as a group, or one at a time on top of one another - edge by edge on the running result often builds where the group fails at once.
 - `pub(super) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Made, Refused>` - A CHAMFER: one leg, two legs, or a leg and an angle; both legs step back, an angle is no length and stays as asked.
-- `fn chamfer_work(cx: &Context, source: &Shape, chosen: &Chosen, size: ChamferSize) -> Result<Made, Refused>` - The chamfer of the chosen edges.
+- `fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, size: ChamferSize) -> Result<Made, Refused>` - The chamfer of the chosen edges.
 
 ## `qymcad_occt::ops::copies`
 

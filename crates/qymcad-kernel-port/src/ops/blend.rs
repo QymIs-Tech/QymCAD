@@ -53,6 +53,19 @@ pub struct FilletAsk {
     pub edges: EdgeChoice,
     /// The radius.
     pub radius: FilletRadius,
+    /// How far along tangent edges it reaches.
+    pub chain: ChainReach,
+}
+
+/// HOW FAR ALONG TANGENT EDGES A ROUNDING OR A BEVEL REACHES: the chain of edges tangent to the one asked, or the
+/// edges asked only, the blend stopping where its neighbour is tangent and not asked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum ChainReach {
+    /// Every edge tangent to an edge asked.
+    #[default]
+    Tangent,
+    /// The edges asked only.
+    Asked,
 }
 
 /// The face of an edge the setback of an asymmetric chamfer is measured on.
@@ -111,4 +124,6 @@ pub struct ChamferAsk {
     pub edges: EdgeChoice,
     /// The size.
     pub size: ChamferSize,
+    /// How far along tangent edges it reaches.
+    pub chain: ChainReach,
 }

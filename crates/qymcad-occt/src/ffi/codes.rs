@@ -93,12 +93,30 @@ codes! {
 }
 
 codes! {
+    /// How far along tangent edges a blend reaches ([`qymcad_kernel_port::ChainReach`]).
+    QymChainReach {
+        /// Every edge tangent to an edge asked.
+        Tangent = 1,
+        /// The edges asked only.
+        Asked = 2,
+    }
+}
+
+codes! {
     /// How far a blend refused came ([`crate::bridge::BlendCame`]).
     QymBlendCame {
-        /// The kernel did not build it.
+        /// The kernel did not build it, and said no more.
         NotBuilt = 1,
         /// Built, and not a sound solid.
         NotSound = 2,
+        /// No start of the rounding was found on the faces: the size is past what they hold.
+        NoStart = 3,
+        /// The rounding was begun and stopped along its edge.
+        WalkStopped = 4,
+        /// The surface of the rounding came out twisted.
+        Twisted = 5,
+        /// The roundings could not be joined at a vertex where they meet.
+        Corner = 6,
     }
 }
 

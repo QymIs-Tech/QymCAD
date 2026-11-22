@@ -97,6 +97,7 @@ impl Blend {
                     otherwise: FaceOfPair::First,
                     order: qymcad_doc::LegOrder::Axes,
                 },
+                reach: qymcad_doc::EdgeReach::TangentChain,
             })
         };
         let at_vertices = match self {
@@ -120,9 +121,13 @@ impl Blend {
             Blend::ChamferLegAndAngle => {
                 chamfer(ChamferSize::DistanceAngle { distance: Value::literal(size), angle: Value::literal(45.0) })
             }
-            Blend::Fillet | Blend::FilletAtVertices => {
-                FeatureKind::Fillet(FilletFeature { source, edges, radius: Value::literal(size), at_vertices })
-            }
+            Blend::Fillet | Blend::FilletAtVertices => FeatureKind::Fillet(FilletFeature {
+                source,
+                edges,
+                radius: Value::literal(size),
+                at_vertices,
+                reach: qymcad_doc::EdgeReach::TangentChain,
+            }),
         }
     }
 
@@ -190,6 +195,7 @@ fn a_blend_lands_on_the_edge_of_a_step() {
                 edges: TopoRef::picks(vec![bench.pick(node, next)]),
                 radius: Value::literal(1.0),
                 at_vertices: Vec::new(),
+                reach: qymcad_doc::EdgeReach::TangentChain,
             });
             if let Came::Refused(why) = make(&mut bench, beside) {
                 faults.push(format!("{cell}: the rounding R1 beside it refused - {why}"));
@@ -345,6 +351,7 @@ fn a_cut_or_a_boss_lands_flush() {
             edges: TopoRef::picks(vec![bench.pick(node, next)]),
             radius: Value::literal(1.0),
             at_vertices: Vec::new(),
+            reach: qymcad_doc::EdgeReach::TangentChain,
         });
         if let Came::Refused(why) = make(&mut bench, after) {
             faults.push(format!("{}: the rounding R1 after it refused - {why}", row.name));
@@ -392,6 +399,7 @@ fn a_node_keeps_what_its_rebuild_said_through_saving_and_opening() {
         edges: TopoRef::picks(top),
         radius: Value::literal(5.0),
         at_vertices: Vec::new(),
+        reach: qymcad_doc::EdgeReach::TangentChain,
     });
     let _warned = make(&mut bench, warned);
     // a square far off the bar cut 5 into it: it takes nothing and the node goes red with its reason

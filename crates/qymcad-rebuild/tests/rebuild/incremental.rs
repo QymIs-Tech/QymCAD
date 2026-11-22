@@ -40,6 +40,7 @@ pub(crate) fn chain(bench: &mut Bench) -> Chain {
         edges: TopoRef::picks(vec![bench.pick(pocket, edge)]),
         radius: Value::literal(1.0),
         at_vertices: Vec::new(),
+        reach: qymcad_doc::EdgeReach::TangentChain,
     };
     let fillet = bench.feature(FeatureKind::Fillet(spec));
     Chain { block, pocket, fillet }

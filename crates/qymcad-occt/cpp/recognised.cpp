@@ -25,16 +25,19 @@
 #include <ShapeFix_Shell.hxx>
 #include <ShapeFix_Solid.hxx>
 #include <TopExp.hxx>
-#include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
+#include <TopoDS_Shape.hxx>
+#include <TopTools_ListOfShape.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <NCollection_IndexedDataMap.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Iterator.hxx>
 #include <TopoDS_Shell.hxx>
 #include <TopoDS_Solid.hxx>
 #include <TopoDS_Vertex.hxx>
-#include <TColStd_Array1OfInteger.hxx>
-#include <TColStd_Array1OfReal.hxx>
-#include <TColgp_Array1OfPnt.hxx>
+#include <Standard_Integer.hxx>
+#include <NCollection_Array1.hxx>
+#include <gp_Pnt.hxx>
 #include <gp_Circ.hxx>
 #include <gp_Elips.hxx>
 #include <gp_Lin.hxx>
@@ -42,6 +45,8 @@
 #include <algorithm>
 #include <map>
 #include <unordered_map>
+#include <NCollection_List.hxx>
+#include "collections.hpp"
 
 namespace {
 
@@ -75,7 +80,7 @@ double qym_ahead(double a, double b) {
 
 /// A curve of an edge, trimmed at its corners.
 struct QymPiece {
-    Handle(Geom_Curve) curve;
+    occ::handle<Geom_Curve> curve;
     double u0 = 0.0;
     double u1 = 0.0;
     gp_Pnt start;
@@ -159,9 +164,9 @@ QymPiece qym_piece(const QymRecEdge& edge, const std::vector<gp_Pnt>& at, double
                 if (q.empty() || one.Distance(q.back()) > QYM_NO_RANGE) q.push_back(one);
             if (q.size() < 2) return pc;
             const int n = static_cast<int>(q.size());
-            TColgp_Array1OfPnt poles(1, n);
-            TColStd_Array1OfReal knots(1, n);
-            TColStd_Array1OfInteger mults(1, n);
+            NCollection_Array1<gp_Pnt> poles(1, n);
+            NCollection_Array1<double> knots(1, n);
+            NCollection_Array1<int> mults(1, n);
             double run = 0.0;
             for (int k = 0; k < n; ++k) {
                 if (k > 0) run += q[static_cast<size_t>(k)].Distance(q[static_cast<size_t>(k) - 1]);
@@ -176,7 +181,7 @@ QymPiece qym_piece(const QymRecEdge& edge, const std::vector<gp_Pnt>& at, double
         }
         case QymRecCurveTag::Through: {
             if (closed) p.push_back(p.front());
-            TColgp_Array1OfPnt arr(1, static_cast<int>(p.size()));
+            NCollection_Array1<gp_Pnt> arr(1, static_cast<int>(p.size()));
             for (size_t k = 0; k < p.size(); ++k) arr.SetValue(static_cast<int>(k) + 1, p[k]);
             const double hold = edge.curve.through.hold == QymHold::Close ? QYM_HOLD_CLOSE : QYM_HOLD_LOOSE;
             GeomAPI_PointsToBSpline fit(arr, 1, 3, GeomAbs_C1, hold * step);
@@ -401,13 +406,13 @@ TopoDS_Shape qym_put_together(const QymRecognisedAsk& ask, const QymRecognisedFa
             ++lost;
             continue;
         }
-        w.Closed(Standard_True);
+        w.Closed(true);
         // the triangle's own plane: the plane through its wire is searched for on the curves of its sides, and a side
         // shared with a face ends in a corner off the mesh by its tolerance
         const gp_Pnt m0 = qym_pnt(loose[t].corners[0]);
         const gp_Pnt m1 = qym_pnt(loose[t].corners[1]);
         const gp_Pnt m2 = qym_pnt(loose[t].corners[2]);
-        BRepBuilderAPI_MakeFace mf(gp_Pln(m0, gp_Dir(gp_Vec(m0, m1).Crossed(gp_Vec(m0, m2)))), w, Standard_True);
+        BRepBuilderAPI_MakeFace mf(gp_Pln(m0, gp_Dir(gp_Vec(m0, m1).Crossed(gp_Vec(m0, m2)))), w, true);
         if (!mf.IsDone()) {
             ++lost;
             continue;
@@ -418,13 +423,13 @@ TopoDS_Shape qym_put_together(const QymRecognisedAsk& ask, const QymRecognisedFa
     }
     if (lost != 0) return TopoDS_Shape();
     // does every side pair up: two faces on it, or one face it closes on itself (a seam)
-    TopTools_IndexedDataMapOfShapeListOfShape by;
+    QymShapeAncestors by;
     TopExp::MapShapesAndUniqueAncestors(shell, TopAbs_EDGE, TopAbs_FACE, by);
     int open = 0;
     for (int i = 1; i <= by.Extent(); ++i) {
         const TopoDS_Edge& side = TopoDS::Edge(by.FindKey(i));
         if (BRep_Tool::Degenerated(side)) continue;
-        const TopTools_ListOfShape& on = by(i);
+        const QymShapeList& on = by(i);
         if (on.Extent() == 2) continue;
         if (on.Extent() == 1 && BRep_Tool::IsClosed(side, TopoDS::Face(on.First()))) continue;
         ++open;
@@ -432,8 +437,8 @@ TopoDS_Shape qym_put_together(const QymRecognisedAsk& ask, const QymRecognisedFa
     direct.shell = shell;
     direct.triangles = made;
     if (open != 0) return TopoDS_Shape();
-    shell.Closed(Standard_True);
-    BRepLib::UpdateTolerances(shell, Standard_False);
+    shell.Closed(true);
+    BRepLib::UpdateTolerances(shell, false);
     ShapeFix_Solid fs;
     return fs.SolidFromShell(shell);
 }
@@ -472,12 +477,12 @@ void qym_patches(const std::vector<QymTriangle3>& loose, std::vector<TopoDS_Shap
             ++dropped;
             continue;
         }
-        BRepBuilderAPI_MakePolygon w(a, b, c, Standard_True);
+        BRepBuilderAPI_MakePolygon w(a, b, c, true);
         if (!w.IsDone()) {
             ++dropped;
             continue;
         }
-        BRepBuilderAPI_MakeFace mf(w.Wire(), Standard_True);
+        BRepBuilderAPI_MakeFace mf(w.Wire(), true);
         if (mf.IsDone())
             faces.push_back(mf.Face());
         else
@@ -607,11 +612,11 @@ void qym_count_unsewn(BRepBuilderAPI_Sewing& sew, const std::vector<QymOwnedInpu
         for (TopExp_Explorer ex(now, TopAbs_FACE); ex.More(); ex.Next())
             if (!owner.IsBound(ex.Current())) owner.Bind(ex.Current(), in.place);
     }
-    TopTools_IndexedDataMapOfShapeListOfShape by;
+    QymShapeAncestors by;
     TopExp::MapShapesAndUniqueAncestors(sewn, TopAbs_EDGE, TopAbs_FACE, by);
     for (int i = 1; i <= by.Extent(); ++i) {
         const TopoDS_Edge& side = TopoDS::Edge(by.FindKey(i));
-        const TopTools_ListOfShape& on = by(i);
+        const QymShapeList& on = by(i);
         if (BRep_Tool::Degenerated(side) || on.Extent() != 1) continue;
         const TopoDS_Face& face = TopoDS::Face(on.First());
         if (BRep_Tool::IsClosed(side, face)) continue;

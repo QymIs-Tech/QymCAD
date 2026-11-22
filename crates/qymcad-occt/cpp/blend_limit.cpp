@@ -22,17 +22,25 @@
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRep_Builder.hxx>
+#include <BRep_Tool.hxx>
+#include <ChFi3d.hxx>
 #include <GC_MakeArcOfCircle.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <TopExp.hxx>
-#include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
-#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopoDS_Shape.hxx>
+#include <TopTools_ListOfShape.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 
 #include <algorithm>
 #include <utility>
 #include <vector>
+#include <NCollection_List.hxx>
+#include <NCollection_Map.hxx>
+#include "collections.hpp"
 
 namespace {
 
@@ -79,7 +87,7 @@ bool lands_on(const Corner& c, const TopoDS_Face& face, const gp_Vec& reach, dou
 
 /// The outward normal of a planar face; false where the face is not a plane.
 bool plane_out(const TopoDS_Face& f, gp_Vec& out) {
-    BRepAdaptor_Surface s(f, Standard_False);
+    BRepAdaptor_Surface s(f, false);
     if (s.GetType() != GeomAbs_Plane) return false;
     gp_Dir n = s.Plane().Axis().Direction();
     if (f.Orientation() == TopAbs_REVERSED) n.Reverse();
@@ -107,11 +115,11 @@ bool into_face(const TopoDS_Face& face, const gp_Vec& out, const Corner& c, cons
 /// The corner of `edge`, the first face chosen as the asymmetric chamfer chooses its reference - the one of the two the
 /// side asked names (`qym_reference_pair`), the face in `reference` where it is one of them - or false where the edge
 /// is not a straight line between two planar faces meeting convexly.
-bool corner_of(const TopoDS_Edge& edge, const TopTools_IndexedDataMapOfShapeListOfShape& faces_of,
+bool corner_of(const TopoDS_Edge& edge, const QymShapeAncestors& faces_of,
                QymReferenceFaceTag side, const std::vector<TopoDS_Face>& reference, Corner& c) {
     BRepAdaptor_Curve curve(edge);
     if (curve.GetType() != GeomAbs_Line || !faces_of.Contains(edge)) return false;
-    const TopTools_ListOfShape& faces = faces_of.FindFromKey(edge);
+    const QymShapeList& faces = faces_of.FindFromKey(edge);
     if (faces.Extent() != 2) return false;
     const QymLegFaces legs = qym_reference_pair(faces, side);
     c.first = legs.first;
@@ -172,11 +180,11 @@ TopoDS_Shape prism_of(const Corner& c, const Section& sec, double past, TopoDS_F
     if (!wire.IsDone()) return TopoDS_Shape();
     // the wire joins the edges at shared vertices and may hold a copy of the one added: the prism sweeps the copy
     side = wire.Edge();
-    BRepBuilderAPI_MakeFace face(wire.Wire(), Standard_True);
+    BRepBuilderAPI_MakeFace face(wire.Wire(), true);
     if (!face.IsDone()) return TopoDS_Shape();
     BRepPrimAPI_MakePrism prism(face.Face(), gp_Vec(c.along) * (c.length + 2.0 * past));
     if (!prism.IsDone()) return TopoDS_Shape();
-    const TopTools_ListOfShape& swept = prism.Generated(side);
+    const QymShapeList& swept = prism.Generated(side);
     if (swept.Extent() != 1) return TopoDS_Shape();
     surface = TopoDS::Face(swept.First());
     return prism.Shape();
@@ -190,6 +198,40 @@ QymStatus not_built(const char* what) {
     return qym_refuse_with(QymReason::BlendNotBuilt, facts, "blend/limit", what);
 }
 
+/// How an edge joins its faces: two faces tangent along it, two faces at an angle, or not two faces.
+enum class Joint { Smooth, Sharp, Other };
+
+/// How `edge` joins its faces, by the kernel's own test of tangent faces.
+Joint joint_of(const TopoDS_Shape& edge, const QymShapeAncestors& faces_of) {
+    const TopoDS_Edge& e = TopoDS::Edge(edge);
+    if (BRep_Tool::Degenerated(e) || !faces_of.Contains(e)) return Joint::Other;
+    const QymShapeList& faces = faces_of.FindFromKey(e);
+    if (faces.Extent() != 2) return Joint::Other;
+    return ChFi3d::IsTangentFaces(e, TopoDS::Face(faces.First()), TopoDS::Face(faces.Last())) ? Joint::Smooth
+                                                                                               : Joint::Sharp;
+}
+
+/// Whether a tangent edge runs on from `edge` at one of its ends, as the kernel's walk of a tangent chain finds one: at
+/// the vertex a sharp edge beside it, and every other edge there a smooth joint.
+bool runs_on(const TopoDS_Edge& edge, const QymShapeAncestors& faces_of, const QymShapeAncestors& edges_at) {
+    TopoDS_Vertex first;
+    TopoDS_Vertex last;
+    TopExp::Vertices(edge, first, last);
+    for (const TopoDS_Vertex& v : {first, last}) {
+        if (v.IsNull() || !edges_at.Contains(v)) continue;
+        const QymShapeList& at = edges_at.FindFromKey(v);
+        for (const TopoDS_Shape& next : at) {
+            if (next.IsSame(edge) || joint_of(next, faces_of) != Joint::Sharp) continue;
+            bool rest_smooth = true;
+            for (const TopoDS_Shape& other : at)
+                if (!other.IsSame(edge) && !other.IsSame(next) && joint_of(other, faces_of) != Joint::Smooth)
+                    rest_smooth = false;
+            if (rest_smooth) return true;
+        }
+    }
+    return false;
+}
+
 /// An edge asked: the edge and its place in the ask.
 struct LimitEdge {
     TopoDS_Edge edge;
@@ -198,8 +240,8 @@ struct LimitEdge {
 
 /// The prism of every edge asked and the blend surface each sweeps, labelled `Blend` after the edge's name.
 struct Prisms {
-    TopTools_ListOfShape tools;
-    TopTools_ListOfShape sides;
+    QymShapeList tools;
+    QymShapeList sides;
     TopoDS_Compound all;
     std::vector<TopoDS_Face> surfaces;
     std::vector<QymLabel> labels;
@@ -239,8 +281,9 @@ bool crosses(const Laid& a, const Laid& b, double tol) {
 }  // namespace
 
 // THE BLEND ON THE EDGES NAMED, BUILT AS THE PRISMS IT TAKES OFF. Refused where an edge is not a straight line between
-// planar faces meeting convexly, where two edges asked share a vertex (their corner is a blend of its own), where the
-// blend reaches past a face it lies on, or where a prism takes off more than the blend.
+// planar faces meeting convexly, where two edges asked share a vertex (their corner is a blend of its own), where a
+// tangent edge runs on from one reaching along the chain, where the blend reaches past a face it lies on, or where a
+// prism takes off more than the blend.
 extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendLimitAsk* ask, QymShape** out) noexcept {
     return qym_guarded("blend/limit", [&]() -> QymStatus {
         if (out != nullptr) *out = nullptr;
@@ -285,13 +328,23 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
                 return qym_names_lost(QymReason::FacesNotFound, faces.lost, "blend/limit/reference");
             for (const QymFoundByName& one : faces.found) reference.push_back(TopoDS::Face(one.element));
         }
-        TopTools_IndexedDataMapOfShapeListOfShape faces_of;
+        QymShapeAncestors faces_of;
         TopExp::MapShapesAndAncestors(body.shape, TopAbs_EDGE, TopAbs_FACE, faces_of);
+        // reaching along the tangent chain, the blend is the kernel's walk of the chain, which prisms of the edges
+        // asked do not make
+        if (ask->chain == QymChainReach::Tangent) {
+            QymShapeAncestors edges_at;
+            TopExp::MapShapesAndAncestors(body.shape, TopAbs_VERTEX, TopAbs_EDGE, edges_at);
+            for (const LimitEdge& one : edges)
+                if (runs_on(one.edge, faces_of, edges_at)) return not_built("a tangent edge runs on from an edge asked");
+        } else if (ask->chain != QymChainReach::Asked) {
+            return qym_fault("blend/limit", "a reach along tangent edges of no known form");
+        }
         Prisms prisms;
         std::vector<Laid> laid;
         BRep_Builder bld;
         bld.MakeCompound(prisms.all);
-        TopTools_MapOfShape ends;
+        QymShapeSet ends;
         for (const LimitEdge& one : edges) {
             for (TopExp_Explorer v(one.edge, TopAbs_VERTEX); v.More(); v.Next())
                 if (!ends.Add(v.Current())) return not_built("two edges asked meet at a corner");
@@ -330,7 +383,7 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
                 if (i != j && crosses(laid[i], laid[j], cx->tolerances.same_point))
                     return not_built("two blends cross on a face they share");
         BRepAlgoAPI_Cut algo;
-        TopTools_ListOfShape args;
+        QymShapeList args;
         args.Append(body.shape);
         if (!qym_boolean_many(algo, *cx, args, prisms.tools)) return not_built("the prisms were not cut from the body");
         const TopoDS_Shape cut_out = algo.Shape();
@@ -338,11 +391,11 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
         // else. A face of a prism left in the body - a prism carried past the end of an edge into a wall - took off
         // what the blend does not, and the construction refuses rather than land a body off its drawing (measured on
         // a frame whose rim was rounded, a prism each into the walls at the corners: 21 mm^3 more than the blend)
-        TopTools_IndexedMapOfShape left;
+        QymShapeIndex left;
         TopExp::MapShapes(cut_out, TopAbs_FACE, left);
-        for (TopTools_ListIteratorOfListOfShape f(prisms.sides); f.More(); f.Next()) {
+        for (QymShapeList::Iterator f(prisms.sides); f.More(); f.Next()) {
             if (left.Contains(f.Value())) return not_built("a prism reached past the blend into the body");
-            for (TopTools_ListIteratorOfListOfShape m(algo.Modified(f.Value())); m.More(); m.Next())
+            for (QymShapeList::Iterator m(algo.Modified(f.Value())); m.More(); m.Next())
                 if (left.Contains(m.Value())) return not_built("a prism reached past the blend into the body");
         }
         // A cut splits what a blend leaves whole: the edge of a face the prism ends on in two along one line, a face
@@ -351,16 +404,16 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
         // the other end on a second rebuild). Only what the cut touched: two faces it left as they were stay two,
         // though they lie on one surface (measured: the two quarters of a rounding of a rim 2 thick, on one axis,
         // merged into a half round the chamfer after it never reached)
-        ShapeUpgrade_UnifySameDomain unify(cut_out, Standard_True, Standard_True, Standard_False);
-        TopTools_MapOfShape kept_faces;
+        ShapeUpgrade_UnifySameDomain unify(cut_out, true, true, false);
+        QymShapeSet kept_faces;
         for (TopExp_Explorer f(body.shape, TopAbs_FACE); f.More(); f.Next())
             if (algo.Modified(f.Current()).IsEmpty() && !algo.IsDeleted(f.Current())) kept_faces.Add(f.Current());
         for (TopAbs_ShapeEnum ty : {TopAbs_EDGE, TopAbs_VERTEX}) {
-            TopTools_IndexedDataMapOfShapeListOfShape around;
+            QymShapeAncestors around;
             TopExp::MapShapesAndAncestors(cut_out, ty, TopAbs_FACE, around);
             for (int i = 1; i <= around.Extent(); ++i) {
                 bool untouched = true;
-                for (TopTools_ListIteratorOfListOfShape f(around(i)); f.More() && untouched; f.Next())
+                for (QymShapeList::Iterator f(around(i)); f.More() && untouched; f.Next())
                     untouched = kept_faces.Contains(f.Value());
                 if (untouched) unify.KeepShape(around.FindKey(i));
             }

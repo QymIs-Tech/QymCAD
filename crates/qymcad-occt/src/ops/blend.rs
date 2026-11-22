@@ -7,8 +7,8 @@
 use std::collections::HashSet;
 
 use qymcad_kernel_port::{
-    ChamferAsk, ChamferSize, EdgeChoice, EdgeScope, EdgeTakes, FilletAsk, FilletEdgeIssue, FilletRadius, Junction,
-    LandingNote, NameId, Named, PickedBy, RadiusAt, ReferenceFace, RefusalReason, RoleSources,
+    BlendStage, ChainReach, ChamferAsk, ChamferSize, EdgeChoice, EdgeScope, EdgeTakes, FilletAsk, FilletEdgeIssue,
+    FilletRadius, Junction, LandingNote, NameId, Named, PickedBy, RadiusAt, ReferenceFace, RefusalReason, RoleSources,
 };
 use qymcad_math::Length;
 
@@ -126,8 +126,8 @@ impl Chosen {
     /// A refusal of a blend of every edge says so: the bridge only saw the edges listed.
     fn scoped(&self, refused: Refused) -> Refused {
         match (self.scope, refused.reason()) {
-            (EdgeScope::EveryEdge, RefusalReason::BlendNotBuilt { .. }) => {
-                refused.with_reason(RefusalReason::BlendNotBuilt { scope: EdgeScope::EveryEdge })
+            (EdgeScope::EveryEdge, RefusalReason::BlendNotBuilt { stage, .. }) => {
+                refused.with_reason(RefusalReason::BlendNotBuilt { scope: EdgeScope::EveryEdge, stage })
             }
             (EdgeScope::EveryEdge | EdgeScope::TheseEdges, _) => refused,
         }
@@ -179,12 +179,25 @@ pub(super) fn fillet(ocx: &mut OpCx<'_>, ask: &FilletAsk) -> Result<Made, Refuse
             })
         }
     };
-    // the state of the body read once: the key of the node and the keys of the roundings tried inside it
-    let state = MemoKey::of(ocx.cx, source, Asked::default())?;
+    // the state of the body and the reach read once: the key of the node and the keys of the groups and the edges tried
+    // alone inside it, each told apart by the reach
+    let state = MemoKey::of(ocx.cx, source, reach_asked(Asked::default(), ask.chain))?;
     let key = state.with(asked);
-    let on = Rounding { cx: ocx.cx, memo: ocx.memo, source, state: &state };
+    let on = Rounding { cx: ocx.cx, memo: ocx.memo, source, state: &state, chain: ask.chain };
     remembered(ocx, key, || fillet_work(on, &chosen, &ask.radius))
 }
+
+/// The key of a blend asked of the edges asked only, told apart from one reaching along the tangent chain; a blend
+/// reaching the chain adds nothing to its key.
+fn reach_asked(asked: Asked, chain: ChainReach) -> Asked {
+    match chain {
+        ChainReach::Tangent => asked,
+        ChainReach::Asked => asked.tag(REACH_ASKED),
+    }
+}
+
+/// The tag of a blend asked of the edges asked only, in the key of its node.
+const REACH_ASKED: u8 = 7;
 
 /// What a fillet works on: the session's calls, the factory's memory, the body asked and its state.
 #[derive(Clone, Copy)]
@@ -195,19 +208,22 @@ struct Rounding<'a> {
     memo: &'a SharedMemo,
     /// The body asked.
     source: &'a Shape,
-    /// The state of the body asked (`MemoKey::of` with nothing asked).
+    /// The state of the body asked and the reach (`MemoKey::of` with the reach asked only).
     state: &'a MemoKey,
+    /// How far along tangent edges the rounding reaches.
+    chain: ChainReach,
 }
 
 impl Rounding<'_> {
     /// `edges` rounded together at `radius` on the body asked: a group built on a body in the same state before is
     /// answered from the memory, a copy of its body handed out.
     fn group(&self, edges: &[NameId], radius: Length) -> Result<Shape, Refused> {
+        let blended = Blended { source: self.source, edges, chain: self.chain };
         let group = Group { edges, radius };
         if let Some(found) = self.memo.group(self.cx, self.state, group) {
             return found;
         }
-        let built = bridge::fillet(self.cx, Blended { source: self.source, edges }, FilletSize::Constant { radius });
+        let built = bridge::fillet(self.cx, blended, FilletSize::Constant { radius });
         self.memo.keep_group(self.cx, self.state, group, &built);
         built
     }
@@ -215,8 +231,8 @@ impl Rounding<'_> {
 
 /// The fillet of the chosen edges at `radius`.
 fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Result<Made, Refused> {
-    let Rounding { cx, source, .. } = on;
-    let blended = Blended { source, edges: &chosen.edges };
+    let Rounding { cx, source, chain, .. } = on;
+    let blended = Blended { source, edges: &chosen.edges, chain };
     match radius {
         FilletRadius::Constant { radius } => {
             let radius = *radius;
@@ -252,7 +268,7 @@ impl Rounding<'_> {
     fn alone(&self, tries: &[AloneTry]) -> Result<Vec<Alone>, Refused> {
         let known: Vec<Option<Alone>> = tries.iter().map(|t| self.memo.alone(self.state, t.edge, t.radius)).collect();
         let open: Vec<AloneTry> = tries.iter().zip(&known).filter(|(_, k)| k.is_none()).map(|(t, _)| *t).collect();
-        let mut built = bridge::fillet_alone(self.cx, self.source, &open)?.into_iter();
+        let mut built = bridge::fillet_alone(self.cx, self.source, &open, self.chain)?.into_iter();
         let mut out = Vec::with_capacity(tries.len());
         for (t, k) in tries.iter().zip(known) {
             let alone = k.unwrap_or_else(|| {
@@ -274,7 +290,7 @@ fn one_by_one(on: Rounding<'_>, chosen: &Chosen, radius: Length) -> Result<Made,
     let cx = on.cx;
     let step = "fillet/one-by-one";
     let one = |base: &Shape, edge: NameId| {
-        bridge::fillet(cx, Blended { source: base, edges: &[edge] }, FilletSize::Constant { radius })
+        bridge::fillet(cx, Blended { source: base, edges: &[edge], chain: on.chain }, FilletSize::Constant { radius })
     };
     // one edge alone was tried at the radius already: the group refused is that edge refused, and the same build again
     // refuses again (one build of the eight a refused edge costs, 1.0 s of 7.4 s on the cooler's edges)
@@ -370,13 +386,14 @@ pub(super) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Made, Refu
         ChamferSize::LegAndAngle { leg, angle, from } => reference(asked.tag(3).length(leg).angle(angle), from),
     };
     let cx = ocx.cx;
-    let key = MemoKey::of(cx, source, asked)?;
-    remembered(ocx, key, || chamfer_work(cx, source, &chosen, ask.size))
+    let key = MemoKey::of(cx, source, reach_asked(asked, ask.chain))?;
+    remembered(ocx, key, || {
+        chamfer_work(cx, Blended { source, edges: &chosen.edges, chain: ask.chain }, &chosen, ask.size)
+    })
 }
 
 /// The chamfer of the chosen edges.
-fn chamfer_work(cx: &Context, source: &Shape, chosen: &Chosen, size: ChamferSize) -> Result<Made, Refused> {
-    let blended = Blended { source, edges: &chosen.edges };
+fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, size: ChamferSize) -> Result<Made, Refused> {
     let scaled = |l: Length, f: f64| Length::mm(l.mm * f);
     let legs = |f: f64| match size {
         ChamferSize::Equal { leg } => ChamferLegs::Equal { leg: scaled(leg, f) },
@@ -402,7 +419,10 @@ fn chamfer_work(cx: &Context, source: &Shape, chosen: &Chosen, size: ChamferSize
     let work = |f: f64| bridge::chamfer(cx, blended, legs(f));
     let exact = || match limit_size {
         Some(blend) => bridge::limit(cx, blended, blend),
-        None => Err(Refused::of(RefusalReason::BlendNotBuilt { scope: EdgeScope::TheseEdges }, "chamfer/limit")),
+        None => Err(Refused::of(
+            RefusalReason::BlendNotBuilt { scope: EdgeScope::TheseEdges, stage: BlendStage::Unsaid },
+            "chamfer/limit",
+        )),
     };
     attempt(&Sized { size: Length::mm(largest), work: &work, limit: Some(&exact) })
         .map(|attempted| chosen.made(attempted))

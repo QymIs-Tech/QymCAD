@@ -80,9 +80,14 @@ fn shown(path: &Path, old: &OldBundle) -> Vec<String> {
         let kept = stored_mesh(bytes).expect("a kept mesh").volume();
         let key = BodyKey::own(crate::table::id(*body));
         let Some(now) = after_open.bodies.iter().find(|b| b.body == key) else { continue };
-        if (now.volume - kept).abs() > DRIFT * kept.abs().max(1.0) {
+        // A KEPT MESH THAT MISSED PART OF ITS OWN SHAPE is no measure: the released kernel meshed half of a flat face of
+        // QymBoxPc-Case (292 of its 584 mm^2) and kept 21670.813 mm^3 for a shape of 21087.300, which this kernel
+        // meshes whole. The body stands where its bundle kept it, or at the exact volume of its shape.
+        let near = |to: f64| (now.volume - to).abs() <= DRIFT * to.abs().max(1.0);
+        let exact = bench.exact_volume(key);
+        if !near(kept) && !exact.is_some_and(near) {
             wrong.push(format!(
-                "{label}: body {body} is {:.3} mm^3 once settled, its bundle kept {kept:.3}",
+                "{label}: body {body} is {:.3} mm^3 once settled, its bundle kept {kept:.3}, its shape {exact:?}",
                 now.volume
             ));
         }

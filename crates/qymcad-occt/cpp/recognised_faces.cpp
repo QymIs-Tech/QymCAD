@@ -24,11 +24,12 @@
 #include <Geom2d_Line.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <ShapeFix_Face.hxx>
-#include <TColStd_Array1OfInteger.hxx>
+#include <Standard_Integer.hxx>
+#include <NCollection_Array1.hxx>
 #include <TColStd_Array1OfReal.hxx>
-#include <TColStd_HArray1OfReal.hxx>
+#include <NCollection_HArray1.hxx>
+#include <gp_Pnt2d.hxx>
 #include <TColgp_Array1OfPnt2d.hxx>
-#include <TColgp_HArray1OfPnt2d.hxx>
 #include <TopExp.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Vertex.hxx>
@@ -78,7 +79,7 @@ bool qym_crosses_itself(const TopoDS_Face& face) {
             loop.InContext(face);
             TopoDS_Edge e1;
             TopoDS_Edge e2;
-            crossed = loop.SelfIntersect(face, e1, e2, Standard_True) == BRepCheck_SelfIntersectingWire;
+            crossed = loop.SelfIntersect(face, e1, e2, true) == BRepCheck_SelfIntersectingWire;
         }
         return qym_ok();
     });
@@ -166,8 +167,8 @@ private:
     /// and 250 edges of a vaulted box stood off their walls past their tolerance - and measured by it, it took 300 of
     /// 370 s on a smooth handle, approximating every curve anew. An edge that parts from the surface by a hundred steps
     /// has swung off it, and the face is not built.
-    bool held(const TopoDS_Edge& edge, const Handle(Geom_Curve) & c3, const Handle(Geom2d_Curve) & c2,
-              const Handle(Geom_Surface) & on, const std::vector<double>& at_t) {
+    bool held(const TopoDS_Edge& edge, const occ::handle<Geom_Curve> & c3, const occ::handle<Geom2d_Curve> & c2,
+              const occ::handle<Geom_Surface> & on, const std::vector<double>& at_t) {
         double apart = 0.0;
         for (const double t : at_t) {
             const gp_Pnt2d uv = c2->Value(t);
@@ -182,8 +183,8 @@ private:
     /// The parameters an edge is laid at and checked at: a polyline at its corners and the middles between them,
     /// checked at quarters of every piece; any other curve at two points a point of it, 8 to 200, checked at four times
     /// as many.
-    void lay_points(const QymEdgeUse& u, const Handle(Geom_Curve) & c, double a, double z, QymLaid& one) const {
-        const Handle(Geom_BSplineCurve) broken = Handle(Geom_BSplineCurve)::DownCast(c);
+    void lay_points(const QymEdgeUse& u, const occ::handle<Geom_Curve> & c, double a, double z, QymLaid& one) const {
+        const occ::handle<Geom_BSplineCurve> broken = occ::down_cast<Geom_BSplineCurve>(c);
         if (polyline(u) && !broken.IsNull() && broken->Degree() == 1) {
             for (int j = 1; j <= broken->NbKnots(); ++j) {
                 one.t.push_back(broken->Knot(j));
@@ -204,7 +205,7 @@ private:
     /// where the surface is not one of those, a loop goes round it otherwise or passes by a pole, an edge parts from
     /// it, or the face does not hold the point amid its region; `face` is then what was begun, its curves to be taken
     /// off.
-    bool laid_on_primitive(const QymRecSurfaceFace& f, const Handle(Geom_Surface) & surf,
+    bool laid_on_primitive(const QymRecSurfaceFace& f, const occ::handle<Geom_Surface> & surf,
                            std::vector<TopoDS_Edge>& touched, TopoDS_Face& face) {
         const GeomAdaptor_Surface ad(surf);
         const GeomAbs_SurfaceType ty = ad.GetType();
@@ -242,7 +243,7 @@ private:
                     const TopoDS_Edge& e = edge_of(u);
                     if (e.IsNull()) return qym_ok();
                     double a = 0.0, z = 0.0;
-                    const Handle(Geom_Curve) c = BRep_Tool::Curve(e, a, z);
+                    const occ::handle<Geom_Curve> c = BRep_Tool::Curve(e, a, z);
                     if (c.IsNull() || z <= a) return qym_ok();
                     QymLaid one{u.edge, u.way, {}, {}, {}};
                     lay_points(u, c, a, z, one);
@@ -255,7 +256,7 @@ private:
                         if (first) {
                             loop.start = q;
                             loop.first = TopExp::FirstVertex(TopoDS::Edge(along ? TopoDS_Shape(e) : e.Reversed()),
-                                                             Standard_True);
+                                                             true);
                             first = false;
                         } else {
                             q = turned_to(q, prev);
@@ -324,19 +325,19 @@ private:
                 for (const QymLaid& one : loop.edges) {
                     const TopoDS_Edge& edge = built_.edges[one.edge];
                     double a = 0.0, z = 0.0;
-                    const Handle(Geom_Curve) c = BRep_Tool::Curve(edge, a, z);
+                    const occ::handle<Geom_Curve> c = BRep_Tool::Curve(edge, a, z);
                     const int n = static_cast<int>(one.t.size());
-                    Handle(TColgp_HArray1OfPnt2d) pts = new TColgp_HArray1OfPnt2d(1, n);
-                    Handle(TColStd_HArray1OfReal) prm = new TColStd_HArray1OfReal(1, n);
+                    occ::handle<NCollection_HArray1<gp_Pnt2d>> pts = new NCollection_HArray1<gp_Pnt2d>(1, n);
+                    occ::handle<NCollection_HArray1<double>> prm = new NCollection_HArray1<double>(1, n);
                     for (int j = 0; j < n; ++j) {
                         pts->SetValue(j + 1, one.uv[static_cast<size_t>(j)].Translated(by));
                         prm->SetValue(j + 1, one.t[static_cast<size_t>(j)]);
                     }
-                    Geom2dAPI_Interpolate lay(pts, prm, Standard_False, QYM_FIT_2D);
+                    Geom2dAPI_Interpolate lay(pts, prm, false, QYM_FIT_2D);
                     lay.Perform();
                     if (!lay.IsDone()) return false;
                     // its own type: OCCT 7.8 does not copy it into a base handle
-                    const Handle(Geom2d_BSplineCurve) on = lay.Curve();
+                    const occ::handle<Geom2d_BSplineCurve> on = lay.Curve();
                     b_.UpdateEdge(edge, on, face, step());
                     touched.push_back(edge);
                     if (!held(edge, c, on, surf, one.check)) return false;
@@ -349,20 +350,20 @@ private:
                     TopoDS_Wire w;
                     b_.MakeWire(w);
                     if (!lay_edges(loop, gp_Vec2d(0.0, 0.0), w)) return qym_ok();
-                    w.Closed(Standard_True);
+                    w.Closed(true);
                     b_.Add(face, out ? w : TopoDS::Wire(w.Reversed()));
                 }
             } else {
                 const gp_Pnt2d p = loops[0].end;
                 const gp_Pnt2d q = loops[1].start.Translated(shift);
                 if (p.Distance(q) <= QYM_FIT_2D || loops[0].first.IsSame(loops[1].first)) return qym_ok();
-                const Handle(Geom2d_Line) there = new Geom2d_Line(p, gp_Dir2d(gp_Vec2d(p, q)));
+                const occ::handle<Geom2d_Line> there = new Geom2d_Line(p, gp_Dir2d(gp_Vec2d(p, q)));
                 const double length = p.Distance(q);
                 BRepBuilderAPI_MakeEdge mk(there, surf, loops[0].first, loops[1].first, 0.0, length);
                 if (!mk.IsDone()) return qym_ok();
                 TopoDS_Edge seam = mk.Edge();
                 if (!BRepLib::BuildCurve3d(seam, step())) return qym_ok();
-                const Handle(Geom2d_Curve) back = Handle(Geom2d_Curve)::DownCast(there->Translated(-turn));
+                const occ::handle<Geom2d_Curve> back = occ::down_cast<Geom2d_Curve>(there->Translated(-turn));
                 // the seam walked forwards lies on `there`: in a wire turned round for a face looking in, that walk is
                 // the reversed one
                 if (out)
@@ -370,12 +371,12 @@ private:
                 else
                     b_.UpdateEdge(seam, back, there, face, step());
                 b_.Range(seam, 0.0, length);
-                b_.SameRange(seam, Standard_False);
-                b_.SameParameter(seam, Standard_False);
+                b_.SameRange(seam, false);
+                b_.SameParameter(seam, false);
                 BRepLib::SameParameter(seam, step());
                 if (!BRep_Tool::SameParameter(seam)) return qym_ok();
                 double a = 0.0, z = 0.0;
-                const Handle(Geom_Curve) c3 = BRep_Tool::Curve(seam, a, z);
+                const occ::handle<Geom_Curve> c3 = BRep_Tool::Curve(seam, a, z);
                 if (c3.IsNull()) return qym_ok();
                 std::vector<double> at_t;
                 for (int j = 0; j <= QYM_SEAM_CHECKS; ++j) at_t.push_back(a + (z - a) * j / QYM_SEAM_CHECKS);
@@ -386,7 +387,7 @@ private:
                 b_.Add(w, seam);
                 if (!lay_edges(loops[1], shift, w)) return qym_ok();
                 b_.Add(w, TopoDS::Edge(seam.Reversed()));
-                w.Closed(Standard_True);
+                w.Closed(true);
                 b_.Add(face, out ? w : TopoDS::Wire(w.Reversed()));
             }
             // the face holds the point amid its region, brought to the face's own turn
@@ -405,13 +406,13 @@ private:
     /// came out with copies of their edges - measured on a smooth handle, 33 sides no second face held, 18 of them
     /// still free after sewing. THE CURVES A FAILED TRY LAID ON THE EDGES ARE TAKEN OFF AGAIN: they are kept by the
     /// surface, and the mending that builds the face next on the same surface took them for its own.
-    TopoDS_Face on_primitive(const QymRecSurfaceFace& f, const Handle(Geom_Surface) & surf) {
+    TopoDS_Face on_primitive(const QymRecSurfaceFace& f, const occ::handle<Geom_Surface> & surf) {
         std::vector<TopoDS_Edge> touched;
         TopoDS_Face face;
         if (laid_on_primitive(f, surf, touched, face)) return face;
         if (!face.IsNull())
             for (const TopoDS_Edge& edge : touched)
-                b_.UpdateEdge(edge, Handle(Geom2d_Curve)(), face, BRep_Tool::Tolerance(edge));
+                b_.UpdateEdge(edge, occ::handle<Geom2d_Curve>(), face, BRep_Tool::Tolerance(edge));
         return TopoDS_Face();
     }
 
@@ -420,7 +421,7 @@ private:
     TopoDS_Face free_form(const QymRecSurfaceFace& f) {
         const QymFreeFace& free = f.surface.free_form;
         if (f.loops.len != 1 || !qym_slice_ok(free.samples)) return TopoDS_Face();
-        BRepOffsetAPI_MakeFilling fill(3, 15, 2, Standard_False, QYM_FILL_TOL_2D, QYM_HOLD_STEPS * step(),
+        BRepOffsetAPI_MakeFilling fill(3, 15, 2, false, QYM_FILL_TOL_2D, QYM_HOLD_STEPS * step(),
                                        QYM_FILL_TOL_ANGLE, QYM_FILL_TOL_CURVATURE, 8, 9);
         for (const QymEdgeUse& u : qym_items(f.loops.ptr[0].uses)) {
             if (edge_of(u).IsNull()) return TopoDS_Face();
@@ -455,7 +456,7 @@ private:
     /// coordinates of the edge's own points, at the edge's own parameters. The search the mending of a face makes found
     /// them on the far side of the surface where it runs on past the region: measured on a smooth handle, faces took 5
     /// to 20 % more or less than their regions, and 70 of 120 walls went back to the mesh.
-    TopoDS_Face fitted_wall(const QymRecSurfaceFace& f, const Handle(Geom_Surface) & surf) {
+    TopoDS_Face fitted_wall(const QymRecSurfaceFace& f, const occ::handle<Geom_Surface> & surf) {
         const QymSplineFrame& fr = f.surface.spline.frame;
         if (!(std::abs(fr.u.length) > 0.0) || !(std::abs(fr.v.length) > 0.0)) return TopoDS_Face();
         const gp_XYZ e1(fr.first.x, fr.first.y, fr.first.z);
@@ -475,22 +476,20 @@ private:
                     const TopoDS_Edge& edge = edge_of(u);
                     if (edge.IsNull()) return qym_ok();
                     double a = 0.0, z = 0.0;
-                    const Handle(Geom_Curve) c = BRep_Tool::Curve(edge, a, z);
+                    const occ::handle<Geom_Curve> c = BRep_Tool::Curve(edge, a, z);
                     if (c.IsNull() || z <= a) return qym_ok();
-                    Handle(Geom2d_Curve) on;
+                    occ::handle<Geom2d_Curve> on;
                     std::vector<double> at_t;
-                    const Handle(Geom_BSplineCurve) broken = Handle(Geom_BSplineCurve)::DownCast(c);
+                    const occ::handle<Geom_BSplineCurve> broken = occ::down_cast<Geom_BSplineCurve>(c);
                     if (polyline(u) && !broken.IsNull() && broken->Degree() == 1) {
                         // A POLYLINE LIES ON THE WALL AS A POLYLINE: the wall was laid flat by a linear map, so the
                         // image of each straight piece is straight, at the same knots. A cubic through samples of it
                         // swung off between the corners, past the edge's tolerance: measured on a vaulted box, 8 edges
                         // of two walls.
-                        TColgp_Array1OfPnt2d poles2(1, broken->NbPoles());
+                        NCollection_Array1<gp_Pnt2d> poles2(1, broken->NbPoles());
                         for (int j = 1; j <= broken->NbPoles(); ++j) poles2.SetValue(j, flat(broken->Pole(j)));
-                        TColStd_Array1OfReal knots2(1, broken->NbKnots());
-                        TColStd_Array1OfInteger mults2(1, broken->NbKnots());
-                        broken->Knots(knots2);
-                        broken->Multiplicities(mults2);
+                        const NCollection_Array1<double>& knots2 = broken->Knots();
+                        const NCollection_Array1<int>& mults2 = broken->Multiplicities();
                         on = new Geom2d_BSplineCurve(poles2, knots2, mults2, 1);
                         for (int j = 1; j <= knots2.Length(); ++j) {
                             if (j == knots2.Length()) {
@@ -505,17 +504,17 @@ private:
                     } else {
                         const int n =
                             static_cast<int>(std::clamp<size_t>(2 * points_of(u), QYM_LAY_LEAST, QYM_LAY_MOST));
-                        Handle(TColgp_HArray1OfPnt2d) pts = new TColgp_HArray1OfPnt2d(1, n);
-                        Handle(TColStd_HArray1OfReal) prm = new TColStd_HArray1OfReal(1, n);
+                        occ::handle<NCollection_HArray1<gp_Pnt2d>> pts = new NCollection_HArray1<gp_Pnt2d>(1, n);
+                        occ::handle<NCollection_HArray1<double>> prm = new NCollection_HArray1<double>(1, n);
                         for (int j = 0; j < n; ++j) {
                             const double t = a + (z - a) * j / (n - 1);
                             pts->SetValue(j + 1, flat(c->Value(t)));
                             prm->SetValue(j + 1, t);
                         }
-                        Geom2dAPI_Interpolate lay(pts, prm, Standard_False, QYM_FIT_2D);
+                        Geom2dAPI_Interpolate lay(pts, prm, false, QYM_FIT_2D);
                         lay.Perform();
                         if (!lay.IsDone()) return qym_ok();
-                        const Handle(Geom2d_BSplineCurve) fitted = lay.Curve();
+                        const occ::handle<Geom2d_BSplineCurve> fitted = lay.Curve();
                         on = fitted;
                         for (int j = 0; j <= 4 * n; ++j) at_t.push_back(a + (z - a) * j / (4 * n));
                     }
@@ -523,7 +522,7 @@ private:
                     if (!held(edge, c, on, surf, at_t)) return qym_ok();
                     b_.Add(w, u.way == QymRunWay::Along ? edge : TopoDS::Edge(edge.Reversed()));
                 }
-                w.Closed(Standard_True);
+                w.Closed(true);
                 b_.Add(face, w);
             }
             whole = true;
@@ -535,12 +534,12 @@ private:
     }
 
     /// The face on a surface whose loops the mending lays on it (`ShapeFix_Face`), built the way `how` says.
-    TopoDS_Face mended_once(const Handle(Geom_Surface) & surf, const std::vector<TopoDS_Wire>& wires,
+    TopoDS_Face mended_once(const occ::handle<Geom_Surface> & surf, const std::vector<TopoDS_Wire>& wires,
                             QymFaceTry how) const {
         const auto turned = [&](const TopoDS_Wire& w) {
             return how.loops == QymLoopsTurned::Reversed ? TopoDS::Wire(w.Reversed()) : w;
         };
-        BRepBuilderAPI_MakeFace mf(surf, turned(wires[0]), Standard_True);
+        BRepBuilderAPI_MakeFace mf(surf, turned(wires[0]), true);
         for (size_t i = 1; i < wires.size() && mf.IsDone(); ++i) mf.Add(turned(wires[i]));
         if (!mf.IsDone()) return TopoDS_Face();
         ShapeFix_Face fix(mf.Face());
@@ -555,7 +554,7 @@ private:
 
     /// Whether a face holds the point amid its region; the projection's angle may stand a whole turn off the face's own
     /// range, brought into it, or the point of the right piece reads as out and the wrong piece is kept.
-    bool holds(const TopoDS_Face& face, const Handle(Geom_Surface) & surf, GeomAPI_ProjectPointOnSurf& onto) const {
+    bool holds(const TopoDS_Face& face, const occ::handle<Geom_Surface> & surf, GeomAPI_ProjectPointOnSurf& onto) const {
         if (face.IsNull()) return false;
         if (!onto.IsDone() || onto.NbPoints() == 0) return true;
         double u = 0.0, v = 0.0;
@@ -577,7 +576,7 @@ private:
     /// on the bar rounded by 2 mm: every corner's sphere came back as the rest of the sphere, 43.66 mm^2 of its 50.27
     /// instead of 6.24, and the bar 268 mm^3 short. So the face has to hold the point amid its region; it is built
     /// again without the mending deciding the turn, then on its loops turned round, until it does.
-    TopoDS_Face mended(const QymRecSurfaceFace& f, const Handle(Geom_Surface) & surf) {
+    TopoDS_Face mended(const QymRecSurfaceFace& f, const occ::handle<Geom_Surface> & surf) {
         const bool out = f.facing == QymFacing::Out;
         std::vector<TopoDS_Wire> wires;
         for (const QymRecLoop& l : qym_items(f.loops)) {
@@ -615,7 +614,7 @@ private:
     /// built on its wires turned round and then turned over.
     TopoDS_Face face_of(const QymRecSurfaceFace& f) {
         if (f.surface.tag == QymRecSurfaceTag::Free) return free_form(f);
-        const Handle(Geom_Surface) surf = qym_recognised_surface(f.surface, qym_pnt(f.inside));
+        const occ::handle<Geom_Surface> surf = qym_recognised_surface(f.surface, qym_pnt(f.inside));
         if (surf.IsNull()) return TopoDS_Face();
         if (f.surface.tag == QymRecSurfaceTag::Spline) return fitted_wall(f, surf);
         if (f.loops.len == 0) {

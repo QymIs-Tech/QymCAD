@@ -344,6 +344,7 @@ fn a_body_carries_its_name_through_a_shell_and_a_rounding() {
             edges: TopoRef::picks(vec![edge]),
             radius: Value::literal(1.0),
             at_vertices: Vec::new(),
+            reach: qymcad_doc::EdgeReach::TangentChain,
         }),
     );
     let housing = DisplayName::Given(String::from("Housing"));

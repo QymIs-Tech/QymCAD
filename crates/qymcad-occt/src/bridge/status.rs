@@ -4,8 +4,8 @@
 //! C++ side wrote something the contract does not hold.
 
 use qymcad_kernel_port::{
-    Diagnostic, EdgeScope, HelixStage, InputBody, Named, OpKind, PathFault, PieceCount, PushStage, RecogniseStage,
-    RefusalReason, ShellStage, SizeName, SolidIndex,
+    BlendStage, Diagnostic, EdgeScope, HelixStage, InputBody, Named, OpKind, PathFault, PieceCount, PushStage,
+    RecogniseStage, RefusalReason, ShellStage, SizeName, SolidIndex,
 };
 use qymcad_math::{Angle, Length, Volume};
 
@@ -115,9 +115,32 @@ pub(super) fn check(status: &QymStatus, step: &'static str) -> Result<(), Refuse
     };
     let came = match (status.reason.get(), status.blend_not_built().came.get()) {
         (Some(QymReason::BlendNotBuilt), Some(QymBlendCame::NotSound)) => BlendCame::NotSound,
-        (Some(_) | None, Some(QymBlendCame::NotBuilt | QymBlendCame::NotSound) | None) => BlendCame::NotBuilt,
+        (
+            Some(_) | None,
+            Some(
+                QymBlendCame::NotBuilt
+                | QymBlendCame::NotSound
+                | QymBlendCame::NoStart
+                | QymBlendCame::WalkStopped
+                | QymBlendCame::Twisted
+                | QymBlendCame::Corner,
+            )
+            | None,
+        ) => BlendCame::NotBuilt,
     };
     Err(Refused { why, step, detail, came })
+}
+
+/// Where a rounding the kernel did not build stopped, as the bridge read it from the kernel.
+fn stage_of(came: QymBlendCame) -> BlendStage {
+    match came {
+        QymBlendCame::NotBuilt => BlendStage::Unsaid,
+        QymBlendCame::NotSound => BlendStage::NotSound,
+        QymBlendCame::NoStart => BlendStage::NoStart,
+        QymBlendCame::WalkStopped => BlendStage::WalkStopped,
+        QymBlendCame::Twisted => BlendStage::Twisted,
+        QymBlendCame::Corner => BlendStage::Corner,
+    }
 }
 
 /// The port's reason of a code, its payload read from the facts; `None` for a payload code of no variant. The lists
@@ -163,7 +186,8 @@ fn reason_of(status: &QymStatus, reason: QymReason) -> Option<RefusalReason> {
         QymReason::ChamferTooBig => RefusalReason::ChamferTooBig { leg: length(status.chamfer_too_big().leg) },
         QymReason::ChamferNeedsEdges => RefusalReason::ChamferNeedsEdges,
         QymReason::BlendNotBuilt => {
-            RefusalReason::BlendNotBuilt { scope: scope_of(status.blend_not_built().scope.get()?) }
+            let facts = status.blend_not_built();
+            RefusalReason::BlendNotBuilt { scope: scope_of(facts.scope.get()?), stage: stage_of(facts.came.get()?) }
         }
         QymReason::BlendSeamStuck => RefusalReason::BlendSeamStuck,
         QymReason::BlendPastBody => RefusalReason::BlendPastBody { beyond: length(status.blend_past_body().beyond) },

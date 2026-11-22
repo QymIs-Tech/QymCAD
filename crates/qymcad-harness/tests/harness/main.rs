@@ -43,6 +43,7 @@ mod part_import;
 mod part_patterns;
 mod part_placed;
 mod part_profile;
+mod part_reach;
 mod part_reopen;
 mod part_thread;
 mod part_tools;
@@ -372,6 +373,20 @@ pub(crate) fn body_words(driver: &Driver, ordinal: i64) -> String {
         &qymcad_phrase::Phrase::new(qymcad_phrase::key!("name-auto-body"))
             .with("ordinal", qymcad_phrase::Arg::Count(ordinal)),
     )
+}
+
+/// The volume of the largest body of the part, mm^3, from its display mesh.
+pub(crate) fn volume(driver: &mut Driver) -> f64 {
+    let like = qymcad_tool::Outcome::Body(qymcad_tool::BodyOutcome {
+        volume: 0.0,
+        faces: None,
+        edges: None,
+        bounds: qymcad_math::Box3::of_points([qymcad_math::Point3::ORIGIN]),
+    });
+    match qymcad_harness::measure_like(driver, &like) {
+        Some(qymcad_tool::Outcome::Body(body)) => body.volume,
+        other => panic!("no body measured: {other:?}"),
+    }
 }
 
 /// THE PROGRAM STARTED for the check `name` on a fresh home under the build's folder of checks.

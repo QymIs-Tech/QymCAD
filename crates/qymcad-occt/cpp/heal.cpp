@@ -10,7 +10,9 @@
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepCheck.hxx>
 #include <BRepCheck_Analyzer.hxx>
-#include <BRepCheck_ListOfStatus.hxx>
+#include <BRepCheck_Status.hxx>
+#include <NCollection_List.hxx>
+#include <NCollection_Shared.hxx>
 #include <BRepCheck_Result.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
@@ -33,10 +35,13 @@
 #include <ShapeBuild_ReShape.hxx>
 #include <ShapeFix_FixSmallFace.hxx>
 #include <ShapeFix_Shape.hxx>
-#include <TColStd_Array1OfReal.hxx>
+#include <NCollection_Array1.hxx>
 #include <TopExp.hxx>
-#include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
-#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopoDS_Shape.hxx>
+#include <TopTools_ListOfShape.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 
@@ -46,6 +51,8 @@
 #include <string>
 
 #include "common.hpp"
+#include <NCollection_Map.hxx>
+#include "collections.hpp"
 
 namespace {
 
@@ -73,14 +80,14 @@ constexpr double QYM_CRACK_WIDTH_FLOOR = 1e-5;
 bool straight_pieces(const TopoDS_Shape& e, std::vector<gp_Pnt>& at) {
     double t0 = 0.0;
     double t1 = 0.0;
-    Handle(Geom_Curve) c = BRep_Tool::Curve(TopoDS::Edge(e), t0, t1);
+    occ::handle<Geom_Curve> c = BRep_Tool::Curve(TopoDS::Edge(e), t0, t1);
     if (c.IsNull()) return false;
     at.clear();
     if (c->DynamicType() == STANDARD_TYPE(Geom_Line)) {
         at = {c->Value(t0), c->Value(t1)};
         return true;
     }
-    Handle(Geom_BSplineCurve) bs = Handle(Geom_BSplineCurve)::DownCast(c);
+    occ::handle<Geom_BSplineCurve> bs = occ::down_cast<Geom_BSplineCurve>(c);
     if (bs.IsNull() || bs->Degree() != 1) return false;
     at.push_back(c->Value(t0));
     for (int k = 1; k <= bs->NbKnots(); ++k)
@@ -222,35 +229,34 @@ bool face_is_pinched(const TopoDS_Face& f, double tol) {
 /// piece lies on the source's curve, so its 2D curve is a piece of the source's, trimmed at its ends and stretched
 /// onto the piece's own range: a merged edge carries the parametrisation of one of the two and the 2D curve of the
 /// other, and without the stretch the face inflates. Null where it does not come out exactly.
-Handle(Geom2d_Curve) pcurve_of_piece(const TopoDS_Edge& src, const TopoDS_Edge& part, const TopoDS_Face& host) {
-    if (!BRep_Tool::SameRange(src)) return Handle(Geom2d_Curve)();
-    Standard_Real a2 = 0.0;
-    Standard_Real b2 = 0.0;
-    Handle(Geom2d_Curve) pc = BRep_Tool::CurveOnSurface(src, host, a2, b2);
-    if (pc.IsNull()) return Handle(Geom2d_Curve)();
-    Standard_Real s0 = 0.0;
-    Standard_Real s1 = 0.0;
-    Handle(Geom_Curve) sc = BRep_Tool::Curve(src, s0, s1);
-    if (sc.IsNull() || s1 - s0 < Precision::PConfusion()) return Handle(Geom2d_Curve)();
-    const TopoDS_Vertex v0 = TopExp::FirstVertex(part, Standard_True);
-    const TopoDS_Vertex v1 = TopExp::LastVertex(part, Standard_True);
-    if (v0.IsNull() || v1.IsNull()) return Handle(Geom2d_Curve)();
+occ::handle<Geom2d_Curve> pcurve_of_piece(const TopoDS_Edge& src, const TopoDS_Edge& part, const TopoDS_Face& host) {
+    if (!BRep_Tool::SameRange(src)) return occ::handle<Geom2d_Curve>();
+    double a2 = 0.0;
+    double b2 = 0.0;
+    occ::handle<Geom2d_Curve> pc = BRep_Tool::CurveOnSurface(src, host, a2, b2);
+    if (pc.IsNull()) return occ::handle<Geom2d_Curve>();
+    double s0 = 0.0;
+    double s1 = 0.0;
+    occ::handle<Geom_Curve> sc = BRep_Tool::Curve(src, s0, s1);
+    if (sc.IsNull() || s1 - s0 < Precision::PConfusion()) return occ::handle<Geom2d_Curve>();
+    const TopoDS_Vertex v0 = TopExp::FirstVertex(part, true);
+    const TopoDS_Vertex v1 = TopExp::LastVertex(part, true);
+    if (v0.IsNull() || v1.IsNull()) return occ::handle<Geom2d_Curve>();
     GeomAPI_ProjectPointOnCurve j0(BRep_Tool::Pnt(v0), sc, s0, s1);
     GeomAPI_ProjectPointOnCurve j1(BRep_Tool::Pnt(v1), sc, s0, s1);
-    if (j0.NbPoints() < 1 || j1.NbPoints() < 1) return Handle(Geom2d_Curve)();
-    const Standard_Real ta = j0.LowerDistanceParameter();
-    const Standard_Real tb = j1.LowerDistanceParameter();
-    if (std::abs(tb - ta) < Precision::PConfusion()) return Handle(Geom2d_Curve)();
-    Standard_Real p0 = 0.0;
-    Standard_Real p1 = 0.0;
+    if (j0.NbPoints() < 1 || j1.NbPoints() < 1) return occ::handle<Geom2d_Curve>();
+    const double ta = j0.LowerDistanceParameter();
+    const double tb = j1.LowerDistanceParameter();
+    if (std::abs(tb - ta) < Precision::PConfusion()) return occ::handle<Geom2d_Curve>();
+    double p0 = 0.0;
+    double p1 = 0.0;
     BRep_Tool::Range(part, p0, p1);
-    if (p1 - p0 < Precision::PConfusion()) return Handle(Geom2d_Curve)();
-    Handle(Geom2d_TrimmedCurve) cut = new Geom2d_TrimmedCurve(pc, std::min(ta, tb), std::max(ta, tb));
-    Handle(Geom2d_BSplineCurve) bs = Geom2dConvert::CurveToBSplineCurve(cut);
-    if (bs.IsNull()) return Handle(Geom2d_Curve)();
+    if (p1 - p0 < Precision::PConfusion()) return occ::handle<Geom2d_Curve>();
+    occ::handle<Geom2d_TrimmedCurve> cut = new Geom2d_TrimmedCurve(pc, std::min(ta, tb), std::max(ta, tb));
+    occ::handle<Geom2d_BSplineCurve> bs = Geom2dConvert::CurveToBSplineCurve(cut);
+    if (bs.IsNull()) return occ::handle<Geom2d_Curve>();
     if (tb < ta) bs->Reverse();  // the piece runs against the source, so its 2D curve runs that way too
-    TColStd_Array1OfReal knots(1, bs->NbKnots());
-    bs->Knots(knots);
+    NCollection_Array1<double> knots = bs->Knots();
     BSplCLib::Reparametrize(p0, p1, knots);
     bs->SetKnots(knots);
     return bs;
@@ -277,10 +283,10 @@ bool same_measure(double a, double b) {
 
 /// The pinched face `f` of `work` taken apart: its pieces and the pieces of its edges laid into `rs`; false where it
 /// stays as it is.
-bool take_apart(const QymContext& cx, const TopoDS_Face& f, const TopTools_IndexedDataMapOfShapeListOfShape& owners,
-                const Handle(BRepTools_ReShape) & rs) {
+bool take_apart(const QymContext& cx, const TopoDS_Face& f, const QymShapeAncestors& owners,
+                const occ::handle<BRepTools_ReShape> & rs) {
     BRep_Builder bb;
-    TopTools_ListOfShape raw;
+    QymShapeList raw;
     for (TopExp_Explorer e(f, TopAbs_EDGE); e.More(); e.Next()) raw.Append(e.Current());
     // SELF-INTERSECTING THE EDGES: coincident pieces become ONE edge, a long one is cut at the points of contact.
     // Without this the region builder reads the contours as "a hole inside" and returns one region over two places.
@@ -288,89 +294,90 @@ bool take_apart(const QymContext& cx, const TopoDS_Face& f, const TopTools_Index
     // take OCCT's shared incremental allocator by default and keep shared state with no protection at all; with
     // another part computed alongside, the neighbouring thread got a chamfer in the wrong place or a fillet of the
     // wrong depth.
-    const std::unique_lock<std::recursive_mutex> alone = qym_alone(QymShared::LowBooleans);
-    Handle(NCollection_IncAllocator) heap = new NCollection_IncAllocator();
-    BOPAlgo_Builder gf(heap);
-    for (TopTools_ListIteratorOfListOfShape it(raw); it.More(); it.Next()) gf.AddArgument(it.Value());
-    qym_configure(gf, cx);
-    gf.Perform();
-    if (gf.HasErrors()) return false;
-    TopTools_ListOfShape parts;
-    TopTools_MapOfShape uniq;
-    for (TopExp_Explorer e(gf.Shape(), TopAbs_EDGE); e.More(); e.Next())
-        if (uniq.Add(e.Current())) parts.Append(e.Current());
-    BOPAlgo_BuilderFace bf(heap);
-    bf.SetFace(TopoDS::Face(f.Oriented(TopAbs_FORWARD)));
-    bf.SetShapes(parts);
-    qym_configure(bf, cx);
-    bf.Perform();
-    if (bf.HasErrors() || bf.Areas().IsEmpty()) return false;
-    // ONE REGION IS A REASON ONLY WHEN THE FACE DOES NOT TESSELLATE: eaten from one side the piece stays connected, but
-    // a contour so invalid the tessellator returns nothing makes the face vanish from the part. A healthy face whose
-    // contours merely touched is left alone: rebuilding it for nothing shifts the geometry, and the next operation (a
-    // chamfer fitted tight) stopped passing.
-    if (bf.Areas().Extent() == 1) {
-        const TopoDS_Shape probe = BRepBuilderAPI_Copy(f).Shape();
-        BRepMesh_IncrementalMesh(probe, 0.1, Standard_False, 0.3, Standard_False).Perform();
-        TopLoc_Location loc;
-        if (!BRep_Tool::Triangulation(TopoDS::Face(probe), loc).IsNull()) return false;
-    }
-    // A GUARD: the total area matches the face's, or this is a substitution of the geometry, not a repair
-    double sum = 0.0;
-    for (TopTools_ListIteratorOfListOfShape it(bf.Areas()); it.More(); it.Next()) sum += area_of(it.Value());
-    if (!same_measure(area_of(f), sum)) return false;
-    for (TopTools_ListIteratorOfListOfShape it(raw); it.More(); it.Next()) {
-        const TopoDS_Edge& src = TopoDS::Edge(it.Value());
-        const TopTools_ListOfShape& im = gf.Modified(src);
-        if (im.IsEmpty()) continue;
-        // AN IMAGE EQUAL TO ITS SOURCE is not a replacement: an edge replaced by a wire holding that very edge sends
-        // the rebuild into endless recursion
-        if (im.Extent() == 1 && im.First().IsSame(src)) continue;
-        // THE PIECES GET THEIR 2D CURVES FROM THE SOURCE EDGE on every face that holds it (a cut edge has a second
-        // face, and that face needs the same pieces)
-        if (owners.Contains(src)) {
-            for (TopTools_ListIteratorOfListOfShape of(owners.FindFromKey(src)); of.More(); of.Next()) {
-                const TopoDS_Face& host = TopoDS::Face(of.Value());
-                for (TopTools_ListIteratorOfListOfShape k(im); k.More(); k.Next()) {
-                    const TopoDS_Edge& part = TopoDS::Edge(k.Value());
-                    Standard_Real c2 = 0.0;
-                    Standard_Real d2 = 0.0;
-                    if (!BRep_Tool::CurveOnSurface(part, host, c2, d2).IsNull()) continue;
-                    Handle(Geom2d_Curve) pc = pcurve_of_piece(src, part, host);
-                    if (pc.IsNull()) continue;  // not exact: the guards over the whole body decide
-                    bb.UpdateEdge(part, pc, host, BRep_Tool::Tolerance(src));
-                    bb.SameRange(part, Standard_True);
-                    bb.SameParameter(part, Standard_False);  // `BRepLib::SameParameter` brings it together below
+    return qym_locked(QymShared::LowBooleans, [&]() -> bool {
+        occ::handle<NCollection_IncAllocator> heap = new NCollection_IncAllocator();
+        BOPAlgo_Builder gf(heap);
+        for (QymShapeList::Iterator it(raw); it.More(); it.Next()) gf.AddArgument(it.Value());
+        qym_configure(gf, cx);
+        gf.Perform();
+        if (gf.HasErrors()) return false;
+        QymShapeList parts;
+        QymShapeSet uniq;
+        for (TopExp_Explorer e(gf.Shape(), TopAbs_EDGE); e.More(); e.Next())
+            if (uniq.Add(e.Current())) parts.Append(e.Current());
+        BOPAlgo_BuilderFace bf(heap);
+        bf.SetFace(TopoDS::Face(f.Oriented(TopAbs_FORWARD)));
+        bf.SetShapes(parts);
+        qym_configure(bf, cx);
+        bf.Perform();
+        if (bf.HasErrors() || bf.Areas().IsEmpty()) return false;
+        // ONE REGION IS A REASON ONLY WHEN THE FACE DOES NOT TESSELLATE: eaten from one side the piece stays connected, but
+        // a contour so invalid the tessellator returns nothing makes the face vanish from the part. A healthy face whose
+        // contours merely touched is left alone: rebuilding it for nothing shifts the geometry, and the next operation (a
+        // chamfer fitted tight) stopped passing.
+        if (bf.Areas().Extent() == 1) {
+            const TopoDS_Shape probe = BRepBuilderAPI_Copy(f).Shape();
+            BRepMesh_IncrementalMesh(probe, 0.1, false, 0.3, false).Perform();
+            TopLoc_Location loc;
+            if (!BRep_Tool::Triangulation(TopoDS::Face(probe), loc).IsNull()) return false;
+        }
+        // A GUARD: the total area matches the face's, or this is a substitution of the geometry, not a repair
+        double sum = 0.0;
+        for (QymShapeList::Iterator it(bf.Areas()); it.More(); it.Next()) sum += area_of(it.Value());
+        if (!same_measure(area_of(f), sum)) return false;
+        for (QymShapeList::Iterator it(raw); it.More(); it.Next()) {
+            const TopoDS_Edge& src = TopoDS::Edge(it.Value());
+            const QymShapeList& im = gf.Modified(src);
+            if (im.IsEmpty()) continue;
+            // AN IMAGE EQUAL TO ITS SOURCE is not a replacement: an edge replaced by a wire holding that very edge sends
+            // the rebuild into endless recursion
+            if (im.Extent() == 1 && im.First().IsSame(src)) continue;
+            // THE PIECES GET THEIR 2D CURVES FROM THE SOURCE EDGE on every face that holds it (a cut edge has a second
+            // face, and that face needs the same pieces)
+            if (owners.Contains(src)) {
+                for (QymShapeList::Iterator of(owners.FindFromKey(src)); of.More(); of.Next()) {
+                    const TopoDS_Face& host = TopoDS::Face(of.Value());
+                    for (QymShapeList::Iterator k(im); k.More(); k.Next()) {
+                        const TopoDS_Edge& part = TopoDS::Edge(k.Value());
+                        double c2 = 0.0;
+                        double d2 = 0.0;
+                        if (!BRep_Tool::CurveOnSurface(part, host, c2, d2).IsNull()) continue;
+                        occ::handle<Geom2d_Curve> pc = pcurve_of_piece(src, part, host);
+                        if (pc.IsNull()) continue;  // not exact: the guards over the whole body decide
+                        bb.UpdateEdge(part, pc, host, BRep_Tool::Tolerance(src));
+                        bb.SameRange(part, true);
+                        bb.SameParameter(part, false);  // `BRepLib::SameParameter` brings it together below
+                    }
                 }
             }
+            // THE PIECES ARE LAID IN ORDER ALONG THE SOURCE EDGE and face its way: out of order they give the neighbouring
+            // face a contour that cannot be walked, and the body comes out invalid
+            std::vector<TopoDS_Shape> ordered;
+            for (QymShapeList::Iterator k(im); k.More(); k.Next()) ordered.push_back(k.Value().Oriented(TopAbs_FORWARD));
+            std::sort(ordered.begin(), ordered.end(), [](const TopoDS_Shape& u, const TopoDS_Shape& v) {
+                double u0 = 0.0;
+                double u1 = 0.0;
+                double v0 = 0.0;
+                double v1 = 0.0;
+                BRep_Tool::Range(TopoDS::Edge(u), u0, u1);
+                BRep_Tool::Range(TopoDS::Edge(v), v0, v1);
+                return u0 < v0;
+            });
+            TopoDS_Wire w;
+            bb.MakeWire(w);
+            for (const TopoDS_Shape& q : ordered) bb.Add(w, q);
+            rs->Replace(src.Oriented(TopAbs_FORWARD), w);
         }
-        // THE PIECES ARE LAID IN ORDER ALONG THE SOURCE EDGE and face its way: out of order they give the neighbouring
-        // face a contour that cannot be walked, and the body comes out invalid
-        std::vector<TopoDS_Shape> ordered;
-        for (TopTools_ListIteratorOfListOfShape k(im); k.More(); k.Next()) ordered.push_back(k.Value().Oriented(TopAbs_FORWARD));
-        std::sort(ordered.begin(), ordered.end(), [](const TopoDS_Shape& u, const TopoDS_Shape& v) {
-            Standard_Real u0 = 0.0;
-            Standard_Real u1 = 0.0;
-            Standard_Real v0 = 0.0;
-            Standard_Real v1 = 0.0;
-            BRep_Tool::Range(TopoDS::Edge(u), u0, u1);
-            BRep_Tool::Range(TopoDS::Edge(v), v0, v1);
-            return u0 < v0;
-        });
-        TopoDS_Wire w;
-        bb.MakeWire(w);
-        for (const TopoDS_Shape& q : ordered) bb.Add(w, q);
-        rs->Replace(src.Oriented(TopAbs_FORWARD), w);
-    }
-    TopoDS_Compound pieces;
-    bb.MakeCompound(pieces);
-    for (TopTools_ListIteratorOfListOfShape it(bf.Areas()); it.More(); it.Next()) {
-        TopoDS_Shape a = it.Value();
-        if (f.Orientation() == TopAbs_REVERSED) a.Reverse();  // the piece faces the way the source did
-        bb.Add(pieces, a);
-    }
-    rs->Replace(f, pieces);
-    return true;
+        TopoDS_Compound pieces;
+        bb.MakeCompound(pieces);
+        for (QymShapeList::Iterator it(bf.Areas()); it.More(); it.Next()) {
+            TopoDS_Shape a = it.Value();
+            if (f.Orientation() == TopAbs_REVERSED) a.Reverse();  // the piece faces the way the source did
+            bb.Add(pieces, a);
+        }
+        rs->Replace(f, pieces);
+        return true;
+    });
 }
 
 /// IS THE FACE A CRACK? Under 1e-3 mm^2 of area (or a thousand widths) AND narrow: its width - twice the area over
@@ -416,11 +423,11 @@ uint32_t qym_heal_pinched_faces(const QymContext& cx, QymShape& s) {
     BRepBuilderAPI_Copy cp(s.shape);
     const TopoDS_Shape work = cp.Shape();
     if (work.IsNull()) return 0;
-    TopTools_IndexedMapOfShape faces;
+    QymShapeIndex faces;
     TopExp::MapShapes(work, TopAbs_FACE, faces);
-    TopTools_IndexedDataMapOfShapeListOfShape owners;
+    QymShapeAncestors owners;
     TopExp::MapShapesAndAncestors(work, TopAbs_EDGE, TopAbs_FACE, owners);
-    Handle(BRepTools_ReShape) rs = new BRepTools_ReShape();
+    occ::handle<BRepTools_ReShape> rs = new BRepTools_ReShape();
     uint32_t healed = 0;
     for (int i = 1; i <= faces.Extent(); ++i) {
         const TopoDS_Face& f = TopoDS::Face(faces(i));
@@ -431,7 +438,7 @@ uint32_t qym_heal_pinched_faces(const QymContext& cx, QymShape& s) {
     if (out.IsNull()) return 0;
     // BRING THE PARAMETRISATION TOGETHER BEFORE MEASURING: a wrong-branch 2D curve on a cylinder is otherwise invisible
     // to both the check and the area, and surfaces only after tessellation
-    BRepLib::SameParameter(out, Precision::Confusion(), Standard_True);
+    BRepLib::SameParameter(out, Precision::Confusion(), true);
     // A GUARD OVER THE WHOLE BODY: the topology changes, the geometry stays to the micron. On a cylindrical neighbour a
     // carried 2D curve can miss by a branch and that face's area grows fivefold; area and volume catch it together.
     if (!same_measure(area_of(work), area_of(out)) || !same_measure(volume_of(work), volume_of(out))) return 0;
@@ -450,11 +457,11 @@ uint32_t qym_heal_pinched_faces(const QymContext& cx, QymShape& s) {
     // the whole operation, this repair included
     spec.recipe = [&](QymShape& q, QymCounters&) {
         for (QymLabels::Iterator it(before.split_of); it.More(); it.Next()) {
-            TopTools_ListOfShape images;
-            for (TopTools_ListIteratorOfListOfShape m(history.Modified(it.Key())); m.More(); m.Next())
+            QymShapeList images;
+            for (QymShapeList::Iterator m(history.Modified(it.Key())); m.More(); m.Next())
                 images.Append(m.Value());
             if (images.IsEmpty() && !history.Removed(it.Key())) images.Append(it.Key());
-            for (TopTools_ListIteratorOfListOfShape m(images); m.More(); m.Next()) {
+            for (QymShapeList::Iterator m(images); m.More(); m.Next()) {
                 if (q.split_of.IsBound(m.Value())) continue;
                 q.split_of.Bind(m.Value(), it.Value());
                 const uint32_t* place = before.split_index.Seek(it.Key());
@@ -514,7 +521,7 @@ extern "C" QymStatus qym_heal_drop_slivers(const QymContext* cx, const QymSliver
         // took labels off a threaded shaft it then left as it was (88 faces, 86 labels)
         BRepBuilderAPI_Copy copier(s.shape);
         const TopoDS_Shape copy = copier.Shape();
-        Handle(ShapeFix_FixSmallFace) fix = new ShapeFix_FixSmallFace();
+        occ::handle<ShapeFix_FixSmallFace> fix = new ShapeFix_FixSmallFace();
         fix->Init(copy);
         // the precision is the width a crack is told by: at 1e-6 the fixing left a strip exactly 1e-6 wide (a blend of
         // 3.999999 on a face 4 wide, 20 long) standing, on all five ways of blending
@@ -593,14 +600,14 @@ std::string qym_check_word(BRepCheck_Status status) {
 /// so the words go with the refusal to the diagnostics. An element the analyzer holds no record of is passed over.
 std::string qym_broken_words(const BRepCheck_Analyzer& check, const TopoDS_Shape& shape) {
     std::map<std::string, int> counts;
-    const auto count = [&](const char* kind, const BRepCheck_ListOfStatus& statuses) {
-        for (BRepCheck_ListIteratorOfListOfStatus it(statuses); it.More(); it.Next())
+    const auto count = [&](const char* kind, const NCollection_List<BRepCheck_Status>& statuses) {
+        for (NCollection_List<BRepCheck_Status>::Iterator it(statuses); it.More(); it.Next())
             if (it.Value() != BRepCheck_NoError) ++counts[std::string(kind) + " " + qym_check_word(it.Value())];
     };
     const auto of = [&](const char* kind, const TopoDS_Shape& element) {
         try {
             OCC_CATCH_SIGNALS
-            const Handle(BRepCheck_Result) result = check.Result(element);
+            const occ::handle<BRepCheck_Result> result = check.Result(element);
             if (result.IsNull()) return;
             count(kind, result->Status());
             for (result->InitContextIterator(); result->MoreShapeInContext(); result->NextShapeInContext())
@@ -612,7 +619,7 @@ std::string qym_broken_words(const BRepCheck_Analyzer& check, const TopoDS_Shape
     const TopAbs_ShapeEnum kinds[] = {TopAbs_SOLID, TopAbs_SHELL, TopAbs_FACE, TopAbs_WIRE, TopAbs_EDGE, TopAbs_VERTEX};
     const char* words[] = {"solid", "shell", "face", "wire", "edge", "vertex"};
     for (size_t k = 0; k < std::size(kinds); ++k) {
-        TopTools_IndexedMapOfShape elements;
+        QymShapeIndex elements;
         TopExp::MapShapes(shape, kinds[k], elements);
         for (int i = 1; i <= elements.Extent(); ++i) of(words[k], elements(i));
     }
@@ -645,7 +652,7 @@ extern "C" QymStatus qym_heal_fix(const QymContext* cx, const QymShape* shape, Q
         const TopoDS_Shape res = fx.Shape();
         if (res.IsNull() || qym_kind_of(res) == QymBodyKind::Empty)
             return qym_refuse(QymReason::EmptyResult, "heal/fix", "nothing was left after the repair");
-        const BRepCheck_Analyzer check(res, Standard_True);
+        const BRepCheck_Analyzer check(res, true);
         if (!check.IsValid())
             return qym_refuse(QymReason::BrokenSolid, "heal/fix", qym_broken_words(check, res).c_str());
         if (!qym_solids_closed(res))

@@ -42,13 +42,15 @@
 #include <BRep_Tool.hxx>
 #include <BinTools.hxx>
 #include <TopExp.hxx>
-#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <TopoDS.hxx>
 
 #include <algorithm>
 #include <cstring>
 #include <sstream>
 #include <unordered_map>
+#include "collections.hpp"
 
 namespace {
 
@@ -85,7 +87,7 @@ struct QymBlobWriter {
         u64(l.name.bits);
     }
     /// The rows of the labels of the elements in `order`: a count, then a row per labelled element.
-    void rows(const TopTools_IndexedMapOfShape& order, const QymLabels& labels) {
+    void rows(const QymShapeIndex& order, const QymLabels& labels) {
         uint32_t count = 0;
         for (int i = 1; i <= order.Extent(); ++i)
             if (labels.IsBound(order(i))) ++count;
@@ -141,7 +143,7 @@ struct QymBlobReader {
         return true;
     }
     /// The rows of one list onto the elements of `order`; false when a row is cut short or its place is past them.
-    bool rows(const TopTools_IndexedMapOfShape& order, QymLabels& labels) {
+    bool rows(const QymShapeIndex& order, QymLabels& labels) {
         uint32_t count = 0;
         if (!u32(count)) return false;
         for (uint32_t k = 0; k < count; ++k) {
@@ -227,7 +229,7 @@ bool qym_descriptors(QymBlobReader& r, uint32_t count, QymDescriptors& out) {
 /// translate to; a descriptor with no translation leaves its element without a label. The list is as long as `order`
 /// or shorter (a version 2 blob has no face beside an edge).
 void qym_released_labels(const QymDescriptors& descriptors, const std::unordered_map<uint32_t, QymLabel>& names,
-                         const TopTools_IndexedMapOfShape& order, QymLabels& labels) {
+                         const QymShapeIndex& order, QymLabels& labels) {
     const size_t places = std::min(descriptors.size(), static_cast<size_t>(order.Extent()));
     for (size_t k = 0; k < places; ++k) {
         const auto name = names.find(descriptors[k]);
@@ -239,8 +241,8 @@ void qym_released_labels(const QymDescriptors& descriptors, const std::unordered
 /// the order both blobs key their labels by.
 struct QymOrdered {
     TopoDS_Shape shape;
-    TopTools_IndexedMapOfShape faces;
-    TopTools_IndexedMapOfShape edges;
+    QymShapeIndex faces;
+    QymShapeIndex edges;
 };
 
 /// THE SHAPE OF A STREAM (`BinTools`, no triangulation) of `length` bytes at `data`, with the order of its faces and
@@ -293,10 +295,10 @@ QymStatus qym_blob_write(const QymContext* cx, const QymShape* shape, QymRows** 
         // BINARY AND WITHOUT TRIANGULATION: on a real document the text format came to 7.4 MB of raw solids, and the
         // triangles are kept apart from the solid and drawn from there
         std::ostringstream os(std::ios::binary);
-        BinTools::Write(shape->shape, os, Standard_False, Standard_False, BinTools_FormatVersion_CURRENT);
+        BinTools::Write(shape->shape, os, false, false, BinTools_FormatVersion_CURRENT);
         const std::string stream = os.str();
-        TopTools_IndexedMapOfShape faces;
-        TopTools_IndexedMapOfShape edges;
+        QymShapeIndex faces;
+        QymShapeIndex edges;
         TopExp::MapShapes(shape->shape, TopAbs_FACE, faces);
         TopExp::MapShapes(shape->shape, TopAbs_EDGE, edges);
         QymBlobWriter w;
@@ -403,7 +405,7 @@ QymStatus qym_blob_state(const QymContext* cx, const QymShape* shape, QymRows** 
         if (!qym_is_ok(need)) return need;
         *bytes = nullptr;
         if (!qym_alive(shape)) return qym_not_held(QymInput::Asked, "blob/state");
-        TopTools_IndexedMapOfShape solids, shells, faces, edges, vertices;
+        QymShapeIndex solids, shells, faces, edges, vertices;
         TopExp::MapShapes(shape->shape, TopAbs_SOLID, solids);
         TopExp::MapShapes(shape->shape, TopAbs_SHELL, shells);
         TopExp::MapShapes(shape->shape, TopAbs_FACE, faces);
@@ -416,9 +418,9 @@ QymStatus qym_blob_state(const QymContext* cx, const QymShape* shape, QymRows** 
             QymBlobWriter w;
             qym_state_label(w, shape->faces, f);
             w.u32(static_cast<uint32_t>(f.Orientation()));
-            Standard_Real u0 = 0.0, u1 = 0.0, v0 = 0.0, v1 = 0.0;
+            double u0 = 0.0, u1 = 0.0, v0 = 0.0, v1 = 0.0;
             BRepTools::UVBounds(f, u0, u1, v0, v1);
-            const BRepAdaptor_Surface surface(f, Standard_False);
+            const BRepAdaptor_Surface surface(f, false);
             w.u32(static_cast<uint32_t>(surface.GetType()));
             const double last = QYM_STATE_FACE_STEPS - 1;
             for (int a = 0; a < QYM_STATE_FACE_STEPS; ++a)

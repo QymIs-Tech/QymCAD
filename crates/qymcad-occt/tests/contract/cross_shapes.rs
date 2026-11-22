@@ -201,12 +201,20 @@ fn primitive_rows() -> Vec<Probe> {
 
 /// A fillet of `edges` at `radius`.
 pub(crate) fn fillet(edges: EdgeChoice, radius: f64) -> Work {
-    Work::Fillet(FilletAsk { edges, radius: FilletRadius::Constant { radius: Length::mm(radius) } })
+    Work::Fillet(FilletAsk {
+        edges,
+        radius: FilletRadius::Constant { radius: Length::mm(radius) },
+        chain: qymcad_kernel_port::ChainReach::Tangent,
+    })
 }
 
 /// A chamfer of `edges` at `leg`.
 pub(crate) fn chamfer(edges: EdgeChoice, leg: f64) -> Work {
-    Work::Chamfer(ChamferAsk { edges, size: ChamferSize::Equal { leg: Length::mm(leg) } })
+    Work::Chamfer(ChamferAsk {
+        edges,
+        size: ChamferSize::Equal { leg: Length::mm(leg) },
+        chain: qymcad_kernel_port::ChainReach::Tangent,
+    })
 }
 
 /// Edges blended: how long they run and the size of the blend, mm.

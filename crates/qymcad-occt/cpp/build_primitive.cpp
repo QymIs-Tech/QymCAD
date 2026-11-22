@@ -20,6 +20,9 @@
 #include <algorithm>
 
 #include "common.hpp"
+#include <NCollection_List.hxx>
+#include <TopoDS_Shape.hxx>
+#include "collections.hpp"
 
 namespace {
 
@@ -59,7 +62,7 @@ void label_primitive(QymShape& q, const QymPrimitiveShape& shape) {
     }
     for (TopExp_Explorer ex(q.shape, TopAbs_FACE); ex.More(); ex.Next()) {
         const TopoDS_Face& f = TopoDS::Face(ex.Current());
-        const BRepAdaptor_Surface surf(f, Standard_False);
+        const BRepAdaptor_Surface surf(f, false);
         if (surf.GetType() != GeomAbs_Plane) {
             q.faces.Bind(f, qym_role(QymFaceRole::Side, 0, 0));
             continue;
@@ -137,7 +140,7 @@ extern "C" QymStatus qym_build_primitive(const QymContext* cx, const QymPrimitiv
         const std::unique_ptr<QymShape> own =
             qym_born(local, [&](QymShape& q, QymCounters&) { label_primitive(q, ask->shape); });
         if (!own) return qym_fault("primitive", "the primitive was not built");
-        BRepBuilderAPI_Transform placing(own->shape, place, Standard_True);
+        BRepBuilderAPI_Transform placing(own->shape, place, true);
         if (!placing.IsDone()) return qym_fault("primitive/place", "the primitive could not be placed");
         QymBuilderHistory history(placing);
         QymResultSpec spec;
@@ -187,7 +190,7 @@ void label_drill(const QymContext& cx, QymShape& q, const Drill& d, uint32_t sit
     };
     for (TopExp_Explorer ex(q.shape, TopAbs_FACE); ex.More(); ex.Next()) {
         const TopoDS_Face& f = TopoDS::Face(ex.Current());
-        const BRepAdaptor_Surface surf(f, Standard_False);
+        const BRepAdaptor_Surface surf(f, false);
         switch (surf.GetType()) {
             case GeomAbs_Cylinder:
                 q.faces.Bind(f, std::abs(surf.Cylinder().Radius() - d.radius) <= cx.tolerances.same_point
@@ -293,8 +296,8 @@ extern "C" QymStatus qym_build_hole_tool(const QymContext* cx, const QymHoleAsk*
             ++site;
         }
         if (drills.size() == 1) return qym_hand_out(std::move(drills.front()), out, "hole/result");
-        TopTools_ListOfShape args;
-        TopTools_ListOfShape tools;
+        QymShapeList args;
+        QymShapeList tools;
         for (const auto& d : drills) (args.IsEmpty() ? args : tools).Append(d->shape);
         BRepAlgoAPI_Fuse fuse;
         if (!qym_boolean_many(fuse, *cx, args, tools)) return qym_fault("hole/fuse", "the drills did not fuse");

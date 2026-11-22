@@ -33,8 +33,11 @@
 #include <Geom_ToroidalSurface.hxx>
 #include <ShapeFix_Face.hxx>
 #include <TopExp.hxx>
-#include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
-#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopoDS_Shape.hxx>
+#include <TopTools_ListOfShape.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Trsf2d.hxx>
 #include <gp_Vec2d.hxx>
@@ -42,6 +45,9 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#include <NCollection_List.hxx>
+#include <NCollection_Map.hxx>
+#include "collections.hpp"
 
 namespace {
 
@@ -61,29 +67,29 @@ constexpr double LINES_MEET = 1e-7;
 
 /// The round surface a face lies on, a trimmed piece taken whole: null for any other face, and for a face placed by a
 /// location.
-Handle(Geom_ElementarySurface) round_of(const TopoDS_Face& f, bool& trimmed) {
+occ::handle<Geom_ElementarySurface> round_of(const TopoDS_Face& f, bool& trimmed) {
     TopLoc_Location at;
-    Handle(Geom_Surface) s = BRep_Tool::Surface(f, at);
+    occ::handle<Geom_Surface> s = BRep_Tool::Surface(f, at);
     trimmed = false;
     if (s.IsNull() || !at.IsIdentity()) return nullptr;
-    if (auto t = Handle(Geom_RectangularTrimmedSurface)::DownCast(s)) {
+    if (auto t = occ::down_cast<Geom_RectangularTrimmedSurface>(s)) {
         s = t->BasisSurface();
         trimmed = true;
     }
     if (s->IsKind(STANDARD_TYPE(Geom_CylindricalSurface)) || s->IsKind(STANDARD_TYPE(Geom_ConicalSurface)) ||
         s->IsKind(STANDARD_TYPE(Geom_SphericalSurface)) || s->IsKind(STANDARD_TYPE(Geom_ToroidalSurface)))
-        return Handle(Geom_ElementarySurface)::DownCast(s);
+        return occ::down_cast<Geom_ElementarySurface>(s);
     return nullptr;
 }
 
 /// The parameters of `p` on the round surface `s`.
-gp_Pnt2d params_on(const Handle(Geom_ElementarySurface)& s, const gp_Pnt& p) {
+gp_Pnt2d params_on(const occ::handle<Geom_ElementarySurface>& s, const gp_Pnt& p) {
     double u = 0.0;
     double v = 0.0;
-    if (auto c = Handle(Geom_CylindricalSurface)::DownCast(s)) ElSLib::Parameters(c->Cylinder(), p, u, v);
-    if (auto c = Handle(Geom_ConicalSurface)::DownCast(s)) ElSLib::Parameters(c->Cone(), p, u, v);
-    if (auto c = Handle(Geom_SphericalSurface)::DownCast(s)) ElSLib::Parameters(c->Sphere(), p, u, v);
-    if (auto c = Handle(Geom_ToroidalSurface)::DownCast(s)) ElSLib::Parameters(c->Torus(), p, u, v);
+    if (auto c = occ::down_cast<Geom_CylindricalSurface>(s)) ElSLib::Parameters(c->Cylinder(), p, u, v);
+    if (auto c = occ::down_cast<Geom_ConicalSurface>(s)) ElSLib::Parameters(c->Cone(), p, u, v);
+    if (auto c = occ::down_cast<Geom_SphericalSurface>(s)) ElSLib::Parameters(c->Sphere(), p, u, v);
+    if (auto c = occ::down_cast<Geom_ToroidalSurface>(s)) ElSLib::Parameters(c->Torus(), p, u, v);
     return gp_Pnt2d(u, v);
 }
 
@@ -103,7 +109,7 @@ double wrapped(double d, bool periodic) { return periodic ? std::remainder(d, FU
 
 /// The map from the parameters of `from` to those of `to` over the face `f`, read at the middle of the face and checked
 /// at its corners; false where the two are not one surface.
-bool map_between(const Handle(Geom_ElementarySurface)& from, const Handle(Geom_ElementarySurface)& to,
+bool map_between(const occ::handle<Geom_ElementarySurface>& from, const occ::handle<Geom_ElementarySurface>& to,
                  const TopoDS_Face& f, UvMap& m) {
     if (from->DynamicType() != to->DynamicType()) return false;
     double u0 = 0.0;
@@ -140,7 +146,7 @@ bool map_between(const Handle(Geom_ElementarySurface)& from, const Handle(Geom_E
 /// A round face and how it is laid.
 struct Member {
     TopoDS_Face face;
-    Handle(Geom_ElementarySurface) surface;
+    occ::handle<Geom_ElementarySurface> surface;
     bool trimmed;
     size_t group;
     UvMap map;
@@ -164,15 +170,15 @@ gp_Pnt2d middle_on(const TopoDS_Edge& edge, const TopoDS_Face& face) {
         }
     double a = 0.0;
     double b = 0.0;
-    const Handle(Geom2d_Curve) c = BRep_Tool::CurveOnSurface(as_in, face, a, b);
+    const occ::handle<Geom2d_Curve> c = BRep_Tool::CurveOnSurface(as_in, face, a, b);
     return c.IsNull() ? gp_Pnt2d(0.0, 0.0) : c->Value(0.5 * (a + b));
 }
 
 /// The lines of `edge` as `face` sees it, moved by `m`; null where the face has none.
-Handle(Geom2d_Curve) laid_curve(const TopoDS_Edge& edge, const TopoDS_Face& face, const UvMap& m) {
-    Standard_Real a = 0.0;
-    Standard_Real b = 0.0;
-    const Handle(Geom2d_Curve) old = BRep_Tool::CurveOnSurface(edge, face, a, b);
+occ::handle<Geom2d_Curve> laid_curve(const TopoDS_Edge& edge, const TopoDS_Face& face, const UvMap& m) {
+    double a = 0.0;
+    double b = 0.0;
+    const occ::handle<Geom2d_Curve> old = BRep_Tool::CurveOnSurface(edge, face, a, b);
     if (old.IsNull()) return old;
     gp_Trsf2d turn;
     if (m.su < 0.0 && m.sv < 0.0)
@@ -181,7 +187,7 @@ Handle(Geom2d_Curve) laid_curve(const TopoDS_Edge& edge, const TopoDS_Face& face
         turn.SetMirror(gp::OY2d());
     else if (m.sv < 0.0)
         turn.SetMirror(gp::OX2d());
-    Handle(Geom2d_Curve) c = Handle(Geom2d_Curve)::DownCast(old->Transformed(turn));
+    occ::handle<Geom2d_Curve> c = occ::down_cast<Geom2d_Curve>(old->Transformed(turn));
     c->Translate(gp_Vec2d(m.cu, m.cv));
     return c;
 }
@@ -203,40 +209,40 @@ size_t root(std::vector<size_t>& up, size_t i) {
 class Laying : public BRepTools_Modification {
 public:
     struct Laid {
-        Handle(Geom_Surface) surface;
+        occ::handle<Geom_Surface> surface;
         UvMap map;
     };
     std::vector<Laid> laid;
     QymPlaces face_to;
 
-    Standard_Boolean NewSurface(const TopoDS_Face& F, Handle(Geom_Surface) & S, TopLoc_Location& L, Standard_Real& Tol,
-                                Standard_Boolean& RevWires, Standard_Boolean& RevFace) override {
+    bool NewSurface(const TopoDS_Face& F, occ::handle<Geom_Surface> & S, TopLoc_Location& L, double& Tol,
+                                bool& RevWires, bool& RevFace) override {
         const uint32_t* at = face_to.Seek(F);
-        if (at == nullptr) return Standard_False;
+        if (at == nullptr) return false;
         const Laid& l = laid[*at];
         S = l.surface;
         L = TopLoc_Location();
         Tol = BRep_Tool::Tolerance(F);
         const bool over = l.map.su * l.map.sv < 0.0;
-        RevWires = over ? Standard_True : Standard_False;
-        RevFace = over ? Standard_True : Standard_False;
-        return Standard_True;
+        RevWires = over ? true : false;
+        RevFace = over ? true : false;
+        return true;
     }
-    Standard_Boolean NewCurve(const TopoDS_Edge&, Handle(Geom_Curve) &, TopLoc_Location&, Standard_Real&) override {
-        return Standard_False;
+    bool NewCurve(const TopoDS_Edge&, occ::handle<Geom_Curve> &, TopLoc_Location&, double&) override {
+        return false;
     }
-    Standard_Boolean NewPoint(const TopoDS_Vertex&, gp_Pnt&, Standard_Real&) override { return Standard_False; }
-    Standard_Boolean NewCurve2d(const TopoDS_Edge& E, const TopoDS_Face& F, const TopoDS_Edge&, const TopoDS_Face&,
-                                Handle(Geom2d_Curve) & C, Standard_Real& Tol) override {
+    bool NewPoint(const TopoDS_Vertex&, gp_Pnt&, double&) override { return false; }
+    bool NewCurve2d(const TopoDS_Edge& E, const TopoDS_Face& F, const TopoDS_Edge&, const TopoDS_Face&,
+                                occ::handle<Geom2d_Curve> & C, double& Tol) override {
         const uint32_t* at = face_to.Seek(F);
-        if (at == nullptr) return Standard_False;
+        if (at == nullptr) return false;
         C = laid_curve(E, F, laid[*at].map);
-        if (C.IsNull()) return Standard_False;
+        if (C.IsNull()) return false;
         Tol = BRep_Tool::Tolerance(E);
-        return Standard_True;
+        return true;
     }
-    Standard_Boolean NewParameter(const TopoDS_Vertex&, const TopoDS_Edge&, Standard_Real&, Standard_Real&) override {
-        return Standard_False;
+    bool NewParameter(const TopoDS_Vertex&, const TopoDS_Edge&, double&, double&) override {
+        return false;
     }
     GeomAbs_Shape Continuity(const TopoDS_Edge& E, const TopoDS_Face& F1, const TopoDS_Face& F2, const TopoDS_Edge&,
                              const TopoDS_Face&, const TopoDS_Face&) override {
@@ -246,10 +252,10 @@ public:
 
 /// A history that changed nothing.
 struct Unchanged : QymHistory {
-    const TopTools_ListOfShape& Modified(const TopoDS_Shape&) override { return none; }
-    const TopTools_ListOfShape& Generated(const TopoDS_Shape&) override { return none; }
+    const QymShapeList& Modified(const TopoDS_Shape&) override { return none; }
+    const QymShapeList& Generated(const TopoDS_Shape&) override { return none; }
     bool Removed(const TopoDS_Shape&) override { return false; }
-    TopTools_ListOfShape none;
+    QymShapeList none;
 };
 
 /// Whether a group needs laying: a face on a trimmed piece, two surface objects, or an edge between two of its faces
@@ -270,9 +276,9 @@ bool needs_laying(const std::vector<Member>& members, const std::vector<size_t>&
 /// whose lines stand whole periods apart is where the group goes round and meets itself: it is told in `closing`, to
 /// carry both lines as a seam does. False where a face is not on that surface or two lines meet otherwise.
 bool lay_out(std::vector<Member>& members, const std::vector<size_t>& group, const std::vector<Between>& between,
-             const std::vector<Between>& touching, Handle(Geom_ElementarySurface)& surface,
+             const std::vector<Between>& touching, occ::handle<Geom_ElementarySurface>& surface,
              std::vector<Between>& closing) {
-    surface = Handle(Geom_ElementarySurface)::DownCast(members[group.front()].surface->Copy());
+    surface = occ::down_cast<Geom_ElementarySurface>(members[group.front()].surface->Copy());
     gp_Ax3 frame = surface->Position();
     if (!frame.Direct()) {
         frame.YReverse();
@@ -345,8 +351,8 @@ void one_trace(const TopoDS_Face& face) {
         double b = 0.0;
         const TopoDS_Edge ahead = TopoDS::Edge(e.Oriented(TopAbs_FORWARD));
         const TopoDS_Edge back = TopoDS::Edge(e.Oriented(TopAbs_REVERSED));
-        const Handle(Geom2d_Curve) one = BRep_Tool::CurveOnSurface(ahead, face, a, b);
-        const Handle(Geom2d_Curve) two = BRep_Tool::CurveOnSurface(back, face, a, b);
+        const occ::handle<Geom2d_Curve> one = BRep_Tool::CurveOnSurface(ahead, face, a, b);
+        const occ::handle<Geom2d_Curve> two = BRep_Tool::CurveOnSurface(back, face, a, b);
         if (one.IsNull() || two.IsNull()) continue;
         const double t = 0.5 * (a + b);
         if (one->Value(t).Distance(two->Value(t)) > LINES_MEET) continue;
@@ -388,7 +394,7 @@ enum class Joined { AsItStands, Healed };
 /// their lines meet - an edge the group goes round through is run twice, on its two lines, as a seam is. Null where the
 /// faces are not turned alike or the edges do not chain.
 TopoDS_Face joined(const std::vector<TopoDS_Face>& faces, const Periods& periods, Joined check,
-                   const Handle(ShapeBuild_ReShape)& context) {
+                   const occ::handle<ShapeBuild_ReShape>& context) {
     std::vector<Run> runs;
     for (const TopoDS_Face& face : faces) {
         if (face.Orientation() != faces.front().Orientation()) return TopoDS_Face();
@@ -397,7 +403,7 @@ TopoDS_Face joined(const std::vector<TopoDS_Face>& faces, const Periods& periods
             const TopoDS_Edge e = TopoDS::Edge(ex.Current());
             double a = 0.0;
             double b = 0.0;
-            const Handle(Geom2d_Curve) c = BRep_Tool::CurveOnSurface(e, ahead, a, b);
+            const occ::handle<Geom2d_Curve> c = BRep_Tool::CurveOnSurface(e, ahead, a, b);
             if (c.IsNull()) return TopoDS_Face();
             const bool along = e.Orientation() != TopAbs_REVERSED;
             runs.push_back(Run{e, c->Value(along ? a : b), c->Value(along ? b : a)});
@@ -440,7 +446,7 @@ TopoDS_Face joined(const std::vector<TopoDS_Face>& faces, const Periods& periods
                 }
             if (!more) return TopoDS_Face();
         }
-        wire.Closed(Standard_True);
+        wire.Closed(true);
         bb.Add(face, wire);
     }
     if (check == Joined::Healed) {
@@ -461,10 +467,10 @@ TopoDS_Face joined(const std::vector<TopoDS_Face>& faces, const Periods& periods
 
 }  // namespace
 
-TopoDS_Face qym_pieces_joined(const std::vector<TopoDS_Face>& pieces, const Handle(ShapeBuild_ReShape)& context) {
+TopoDS_Face qym_pieces_joined(const std::vector<TopoDS_Face>& pieces, const occ::handle<ShapeBuild_ReShape>& context) {
     if (pieces.empty()) return TopoDS_Face();
     for (const TopoDS_Face& piece : pieces) one_trace(piece);
-    const Handle(Geom_Surface) surface = BRep_Tool::Surface(pieces.front());
+    const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(pieces.front());
     if (surface.IsNull()) return TopoDS_Face();
     return joined(pieces, Periods{surface->IsUPeriodic() ? surface->UPeriod() : 0.0,
                                   surface->IsVPeriodic() ? surface->VPeriod() : 0.0},
@@ -478,7 +484,7 @@ void qym_round_faces_laid(const TopoDS_Shape& s, const QymLaidWork& work) {
     for (TopExp_Explorer ex(s, TopAbs_FACE); ex.More(); ex.Next()) {
         const TopoDS_Face f = TopoDS::Face(ex.Current());
         bool trimmed = false;
-        const Handle(Geom_ElementarySurface) round = round_of(f, trimmed);
+        const occ::handle<Geom_ElementarySurface> round = round_of(f, trimmed);
         if (round.IsNull() || member_of.IsBound(f)) continue;
         member_of.Bind(f, static_cast<uint32_t>(members.size()));
         members.push_back(Member{f, round, trimmed, members.size(), UvMap{1.0, 0.0, 1.0, 0.0}, false});
@@ -487,10 +493,10 @@ void qym_round_faces_laid(const TopoDS_Shape& s, const QymLaidWork& work) {
     std::vector<size_t> up(members.size());
     for (size_t i = 0; i < up.size(); ++i) up[i] = i;
     std::vector<Between> between;
-    TopTools_IndexedDataMapOfShapeListOfShape e2f;
+    QymShapeAncestors e2f;
     TopExp::MapShapesAndUniqueAncestors(s, TopAbs_EDGE, TopAbs_FACE, e2f);
     for (int i = 1; i <= e2f.Extent(); ++i) {
-        const TopTools_ListOfShape& faces = e2f.FindFromIndex(i);
+        const QymShapeList& faces = e2f.FindFromIndex(i);
         if (faces.Extent() != 2) continue;
         const uint32_t* a = member_of.Seek(faces.First());
         const uint32_t* b = member_of.Seek(faces.Last());
@@ -509,7 +515,7 @@ void qym_round_faces_laid(const TopoDS_Shape& s, const QymLaidWork& work) {
     std::vector<Between> touching;
     for (int i = 1; i <= e2f.Extent(); ++i) {
         std::vector<size_t> on;
-        for (TopTools_ListIteratorOfListOfShape it(e2f.FindFromIndex(i)); it.More(); it.Next())
+        for (QymShapeList::Iterator it(e2f.FindFromIndex(i)); it.More(); it.Next())
             if (const uint32_t* m = member_of.Seek(it.Value())) on.push_back(*m);
         for (size_t x = 0; x < on.size(); ++x)
             for (size_t y = x + 1; y < on.size(); ++y)
@@ -518,10 +524,10 @@ void qym_round_faces_laid(const TopoDS_Shape& s, const QymLaidWork& work) {
     }
     std::vector<Between> closing;
     auto laying = new Laying();
-    const Handle(Laying) keep(laying);
+    const occ::handle<Laying> keep(laying);
     for (const std::vector<size_t>& group : groups) {
         if (group.empty() || !needs_laying(members, group, between)) continue;
-        Handle(Geom_ElementarySurface) surface;
+        occ::handle<Geom_ElementarySurface> surface;
         std::vector<Between> round_trip;
         if (!lay_out(members, group, between, touching, surface, round_trip)) continue;
         closing.insert(closing.end(), round_trip.begin(), round_trip.end());
@@ -535,7 +541,7 @@ void qym_round_faces_laid(const TopoDS_Shape& s, const QymLaidWork& work) {
     if (!mod.IsDone()) return work(s, unchanged);
     const TopoDS_Shape laid = mod.ModifiedShape(s);
     // every face laid, and every face beside one, checked: a face the laying spoilt leaves the shape as it was
-    TopTools_IndexedDataMapOfShapeListOfShape now_e2f;
+    QymShapeAncestors now_e2f;
     TopExp::MapShapesAndUniqueAncestors(laid, TopAbs_EDGE, TopAbs_FACE, now_e2f);
     for (QymPlaces::Iterator it(laying->face_to); it.More(); it.Next())
         one_trace(TopoDS::Face(mod.ModifiedShape(it.Key())));
@@ -545,8 +551,8 @@ void qym_round_faces_laid(const TopoDS_Shape& s, const QymLaidWork& work) {
     for (const Between& e : closing) {
         const Member& a = members[e.a];
         const Member& b = members[e.b];
-        const Handle(Geom2d_Curve) on_a = laid_curve(as_in(e.edge, a.face), a.face, a.map);
-        const Handle(Geom2d_Curve) on_b = laid_curve(as_in(e.edge, b.face), b.face, b.map);
+        const occ::handle<Geom2d_Curve> on_a = laid_curve(as_in(e.edge, a.face), a.face, a.map);
+        const occ::handle<Geom2d_Curve> on_b = laid_curve(as_in(e.edge, b.face), b.face, b.map);
         if (on_a.IsNull() || on_b.IsNull()) return work(s, unchanged);
         const TopoDS_Face now_a = TopoDS::Face(mod.ModifiedShape(a.face).Oriented(TopAbs_FORWARD));
         const TopoDS_Edge now = as_in(TopoDS::Edge(mod.ModifiedShape(e.edge)), now_a);
@@ -556,13 +562,13 @@ void qym_round_faces_laid(const TopoDS_Shape& s, const QymLaidWork& work) {
         else
             bb.UpdateEdge(plain, on_b, on_a, now_a, BRep_Tool::Tolerance(plain));
     }
-    TopTools_MapOfShape checked;
+    QymShapeSet checked;
     for (QymPlaces::Iterator it(laying->face_to); it.More(); it.Next()) {
         const TopoDS_Face now = TopoDS::Face(mod.ModifiedShape(it.Key()));
         for (TopExp_Explorer ex(now, TopAbs_EDGE); ex.More(); ex.Next()) {
             const int k = now_e2f.FindIndex(ex.Current());
             if (k < 1) continue;
-            for (TopTools_ListIteratorOfListOfShape f(now_e2f.FindFromIndex(k)); f.More(); f.Next()) {
+            for (QymShapeList::Iterator f(now_e2f.FindFromIndex(k)); f.More(); f.Next()) {
                 if (!checked.Add(f.Value())) continue;
                 if (!BRepCheck_Analyzer(f.Value()).IsValid()) return work(s, unchanged);
             }
@@ -573,7 +579,7 @@ void qym_round_faces_laid(const TopoDS_Shape& s, const QymLaidWork& work) {
     // face beside an edge of more than two faces as it is. Measured: a recognised cylinder joined with its image along
     // the line where the two touch kept its round face in two (u 3.191..3.341 and the rest), the seam beside the line;
     // a cylinder whose seam lies on that line has one.
-    Handle(BRepTools_ReShape) joins = new BRepTools_ReShape();
+    occ::handle<BRepTools_ReShape> joins = new BRepTools_ReShape();
     QymImagesHistory into_one;
     std::vector<size_t> joined_groups;
     for (const Between& e : closing) {

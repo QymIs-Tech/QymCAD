@@ -133,6 +133,7 @@ fn broken(name: &str) -> Broken {
         edges: TopoRef::picks(vec![bench.pick(pocket, floor)]),
         radius: Value::literal(0.5),
         at_vertices: Vec::new(),
+        reach: qymcad_doc::EdgeReach::TangentChain,
     }));
     let depth = ValueKey::Feature(FeatureValue { node: pocket, field: FeatureField::Distance });
     let set = SetValue { key: depth, input: ValueInput::Literal(-BLOCK.z) };

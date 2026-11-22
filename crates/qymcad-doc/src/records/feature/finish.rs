@@ -16,6 +16,21 @@ pub struct FilletFeature {
     /// Radii set at vertices; empty for one radius everywhere. Kept per vertex, not as "at the start and at the end",
     /// because a set of edges has no direction.
     pub at_vertices: Vec<VertexRadius>,
+    /// How far along tangent edges it reaches; a file that holds no reach reads the tangent chain.
+    #[serde(default)]
+    pub reach: EdgeReach,
+}
+
+/// HOW FAR ALONG TANGENT EDGES A ROUNDING OR A BEVEL REACHES: the chain of edges tangent to an edge picked ("Along
+/// tangent edges" ticked, as a fresh blend opens), or the edges picked only, the blend stopping where its neighbour is
+/// tangent and not picked.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EdgeReach {
+    /// Every edge tangent to an edge picked.
+    #[default]
+    TangentChain,
+    /// The edges picked only.
+    PickedOnly,
 }
 
 /// A radius set at a vertex of a variable fillet.
@@ -38,6 +53,9 @@ pub struct ChamferFeature {
     pub size: ChamferSize,
     /// Which face of each edge's pair the first size is measured on.
     pub reference: ChamferReference,
+    /// How far along tangent edges it reaches; a file that holds no reach reads the tangent chain.
+    #[serde(default)]
+    pub reach: EdgeReach,
 }
 
 /// The sizes of a chamfer.

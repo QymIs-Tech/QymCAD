@@ -60,8 +60,8 @@ Quantity_Color qym_colour(const QymRgb& c) {
 /// FACES OF A COLOUR OF THEIR OWN: found by their names in the live body, coloured as its sub-shapes.
 /// `moved` is the copy the shape of a part at the top was written as, or null: a face of the body is coloured as the
 /// face of the copy it became.
-void qym_colour_faces(const QymWriteAsk& ask, const QymExportNodeRow& n, const Handle(XCAFDoc_ShapeTool) & st,
-                      const Handle(XCAFDoc_ColorTool) & ct, const TDF_Label& product,
+void qym_colour_faces(const QymWriteAsk& ask, const QymExportNodeRow& n, const occ::handle<XCAFDoc_ShapeTool> & st,
+                      const occ::handle<XCAFDoc_ColorTool> & ct, const TDF_Label& product,
                       const BRepBuilderAPI_Transform* moved) {
     const QymShape& body = *n.body.shape;
     for (uint32_t k = 0; k < n.face_colours_count; ++k) {
@@ -80,14 +80,14 @@ bool qym_write_step(const QymWriteAsk& ask, const std::vector<gp_Trsf>& places, 
     // file a process writes says millimetres, whatever was asked
     STEPControl_Controller::Init();
     Interface_Static::SetCVal("write.step.unit", ask.unit == QymLengthUnit::Inch ? "INCH" : "MM");
-    Handle(XCAFApp_Application) app = XCAFApp_Application::GetApplication();
-    Handle(TDocStd_Document) doc;
+    occ::handle<XCAFApp_Application> app = XCAFApp_Application::GetApplication();
+    occ::handle<TDocStd_Document> doc;
     app->NewDocument("MDTV-XCAF", doc);
     bool written = false;
     // the document is closed whatever the writer throws, then the throw goes on to be told
     try {
-        const Handle(XCAFDoc_ShapeTool) st = XCAFDoc_DocumentTool::ShapeTool(doc->Main());
-        const Handle(XCAFDoc_ColorTool) ct = XCAFDoc_DocumentTool::ColorTool(doc->Main());
+        const occ::handle<XCAFDoc_ShapeTool> st = XCAFDoc_DocumentTool::ShapeTool(doc->Main());
+        const occ::handle<XCAFDoc_ColorTool> ct = XCAFDoc_DocumentTool::ColorTool(doc->Main());
         std::vector<TDF_Label> product(ask.nodes.len);
         std::vector<std::string> names;
         for (size_t i = 0; i < ask.nodes.len; ++i) {
@@ -104,27 +104,27 @@ bool qym_write_step(const QymWriteAsk& ask, const std::vector<gp_Trsf>& places, 
                 // origin of the file: a block placed at x = 30 read back at x = 0.
                 const bool top = !qym_earlier(n.parent, i) && places[i].Form() != gp_Identity;
                 std::optional<BRepBuilderAPI_Transform> moved;
-                if (top) moved.emplace(n.body.shape->shape, places[i], Standard_True);
-                product[i] = st->AddShape(moved ? moved->Shape() : n.body.shape->shape, Standard_False);
+                if (top) moved.emplace(n.body.shape->shape, places[i], true);
+                product[i] = st->AddShape(moved ? moved->Shape() : n.body.shape->shape, false);
                 if (n.colour.state == QymHas::Present)
                     ct->SetColor(product[i], qym_colour(n.colour.rgb), XCAFDoc_ColorSurf);
                 qym_colour_faces(ask, n, st, ct, product[i], moved ? &*moved : nullptr);
             } else {
                 product[i] = st->NewShape();
             }
-            TDataStd_Name::Set(product[i], TCollection_ExtendedString(names[i].c_str(), Standard_True));
+            TDataStd_Name::Set(product[i], TCollection_ExtendedString(names[i].c_str(), true));
         }
         for (size_t i = 0; i < ask.nodes.len; ++i) {
             const QymExportNodeRow& n = ask.nodes.ptr[i];
             if (!qym_earlier(n.parent, i)) continue;
             const TDF_Label occurrence =
                 st->AddComponent(product[n.parent.index], product[i], TopLoc_Location(places[i]));
-            TDataStd_Name::Set(occurrence, TCollection_ExtendedString(names[i].c_str(), Standard_True));
+            TDataStd_Name::Set(occurrence, TCollection_ExtendedString(names[i].c_str(), true));
         }
         st->UpdateAssemblies();
         STEPCAFControl_Writer writer;
-        writer.SetNameMode(Standard_True);
-        writer.SetColorMode(Standard_True);
+        writer.SetNameMode(true);
+        writer.SetColorMode(true);
         written = writer.Transfer(doc, STEPControl_AsIs) && writer.WriteStream(os) == IFSelect_RetDone;
     } catch (...) {
         app->Close(doc);
@@ -146,11 +146,11 @@ bool qym_write_iges(const QymWriteAsk& ask, const std::vector<gp_Trsf>& places, 
         const QymOptShape* body = &n.body;
         if (body->state != QymHas::Present && qym_earlier(n.same_as, i)) body = &ask.nodes.ptr[n.same_as.index].body;
         if (body->state != QymHas::Present || body->shape->shape.IsNull()) continue;
-        BRepBuilderAPI_Transform placed(body->shape->shape, world[i], Standard_True);
+        BRepBuilderAPI_Transform placed(body->shape->shape, world[i], true);
         if (!writer.AddShape(placed.Shape())) return false;
     }
     writer.ComputeModel();
-    return writer.Write(os) != Standard_False;
+    return writer.Write(os) != false;
 }
 
 }  // namespace
@@ -166,18 +166,19 @@ QymStatus qym_exchange_write(const QymContext* cx, const QymWriteAsk* ask, QymRo
         std::vector<gp_Trsf> places;
         const QymStatus holds = qym_tree_holds(*ask, places);
         if (!qym_is_ok(holds)) return holds;
-        const std::unique_lock<std::recursive_mutex> one_at_a_time = qym_alone(QymShared::Exchange);
-        std::ostringstream os(std::ios::binary);
-        bool written = false;
-        switch (ask->format) {
-            case QymFormat::Step: written = qym_write_step(*ask, places, os); break;
-            case QymFormat::Iges: written = qym_write_iges(*ask, places, os); break;
-            default: return qym_fault("exchange/write", "a format of no known code");
-        }
-        if (!written)
-            return qym_refuse(QymReason::FileWriteFailed, "exchange/write", "the writer of the format failed");
-        const std::string text = os.str();
-        return qym_hand_out(qym_rows_of(std::vector<uint8_t>(text.begin(), text.end())), bytes, "exchange/write");
+        return qym_locked(QymShared::Exchange, [&]() -> QymStatus {
+            std::ostringstream os(std::ios::binary);
+            bool written = false;
+            switch (ask->format) {
+                case QymFormat::Step: written = qym_write_step(*ask, places, os); break;
+                case QymFormat::Iges: written = qym_write_iges(*ask, places, os); break;
+                default: return qym_fault("exchange/write", "a format of no known code");
+            }
+            if (!written)
+                return qym_refuse(QymReason::FileWriteFailed, "exchange/write", "the writer of the format failed");
+            const std::string text = os.str();
+            return qym_hand_out(qym_rows_of(std::vector<uint8_t>(text.begin(), text.end())), bytes, "exchange/write");
+        });
     });
 }
 

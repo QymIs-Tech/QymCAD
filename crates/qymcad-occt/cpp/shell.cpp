@@ -25,8 +25,11 @@
 #include <ShapeFix_Solid.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <TopExp.hxx>
-#include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
-#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopoDS_Shape.hxx>
+#include <TopTools_ListOfShape.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Face.hxx>
@@ -36,6 +39,9 @@
 #include <algorithm>
 
 #include "common.hpp"
+#include <NCollection_List.hxx>
+#include <NCollection_Map.hxx>
+#include "collections.hpp"
 
 // --- the shell -------------------------------------------------------------------------------------------------------
 
@@ -76,17 +82,17 @@ static WallTry wall_made(std::unique_ptr<QymShape> made) {
 /// WHETHER AN INWARD WALL KEEPS THE OUTSIDE OF THE BODY: every face left closed bounds the wall, so the box of the wall
 /// holds the box of those faces. A thick solid of a wall past half the body came back as a body of its own inside it:
 /// a cube of 20 opened at the top, walls of 10.5 inward, landed as 10.5 mm^3 and six faces.
-static bool keeps_the_outside(const QymShape& body, const QymShape& made, const TopTools_ListOfShape& open) {
+static bool keeps_the_outside(const QymShape& body, const QymShape& made, const QymShapeList& open) {
     Bnd_Box kept;
     for (TopExp_Explorer ex(body.shape, TopAbs_FACE); ex.More(); ex.Next()) {
         bool opened = false;
-        for (TopTools_ListIteratorOfListOfShape it(open); it.More() && !opened; it.Next())
+        for (QymShapeList::Iterator it(open); it.More() && !opened; it.Next())
             opened = it.Value().IsSame(ex.Current());
-        if (!opened) BRepBndLib::AddOptimal(ex.Current(), kept, Standard_False, Standard_False);
+        if (!opened) BRepBndLib::AddOptimal(ex.Current(), kept, false, false);
     }
     if (kept.IsVoid()) return true;
     Bnd_Box wall;
-    BRepBndLib::Add(made.shape, wall, Standard_False);
+    BRepBndLib::Add(made.shape, wall, false);
     wall.Enlarge(SHELL_LOOSE_TOLERANCE);
     return !wall.IsOut(kept.CornerMin()) && !wall.IsOut(kept.CornerMax());
 }
@@ -97,8 +103,8 @@ static bool keeps_the_outside(const QymShape& body, const QymShape& made, const 
 static bool shrunk_inside(const TopoDS_Shape& body, const TopoDS_Shape& shrunk, double t, double same_point) {
     Bnd_Box outer;
     Bnd_Box inner;
-    BRepBndLib::AddOptimal(body, outer, Standard_False, Standard_False);
-    BRepBndLib::AddOptimal(shrunk, inner, Standard_False, Standard_False);
+    BRepBndLib::AddOptimal(body, outer, false, false);
+    BRepBndLib::AddOptimal(shrunk, inner, false, false);
     if (outer.IsVoid() || inner.IsVoid()) return false;
     const gp_Pnt lo = outer.CornerMin();
     const gp_Pnt hi = outer.CornerMax();
@@ -118,7 +124,7 @@ static bool shrunk_inside(const TopoDS_Shape& body, const TopoDS_Shape& shrunk, 
 /// them. Held to "more than the body" outward, every outward wall was refused, and a wall centred on the surface kept
 /// its inner half alone (2424 of 5167.46 mm^3 on that block).
 static bool walled_the_way(const QymShape& body, const QymShape& made, double offset,
-                           const TopTools_ListOfShape& open) {
+                           const QymShapeList& open) {
     const double before = qym_exact_volume(body);
     const double after = qym_exact_volume(made);
     return offset < 0.0 ? after < before - 1e-6 && keeps_the_outside(body, made, open)
@@ -128,7 +134,7 @@ static bool walled_the_way(const QymShape& body, const QymShape& made, double of
 /// The thick solid of `body`, the faces `open` opened, by its history, or null when this configuration fails or hands
 /// back a body its wall did not change.
 static std::unique_ptr<QymShape> thick_solid(BRepOffsetAPI_MakeThickSolid& mk, const QymResultSpec& spec,
-                                             const QymShape& body, double offset, const TopTools_ListOfShape& open) {
+                                             const QymShape& body, double offset, const QymShapeList& open) {
     mk.Build();
     if (!mk.IsDone() || mk.Shape().IsNull()) return nullptr;
     QymBuilderHistory history(mk);
@@ -145,13 +151,13 @@ static const double QYM_TANGENT_ANGLE = 1e-4;
 /// edge, whose neighbours run on where it ends. Taken off, the faces it joined meet at a corner standing r + sqrt(2)
 /// (t - r) from it, inside a wall of t >= r; an arc meeting its neighbours at an angle leaves a corner beyond that.
 static bool rounds_an_edge(const TopoDS_Shape& body, const TopoDS_Face& face) {
-    TopTools_IndexedDataMapOfShapeListOfShape faces_of;
+    QymShapeAncestors faces_of;
     TopExp::MapShapesAndAncestors(body, TopAbs_EDGE, TopAbs_FACE, faces_of);
     bool any = false;
     for (TopExp_Explorer ex(face, TopAbs_EDGE); ex.More(); ex.Next()) {
         const TopoDS_Edge edge = TopoDS::Edge(ex.Current());
         if (BRepAdaptor_Curve(edge).GetType() != GeomAbs_Line || !faces_of.Contains(edge)) continue;
-        for (TopTools_ListIteratorOfListOfShape it(faces_of.FindFromKey(edge)); it.More(); it.Next()) {
+        for (QymShapeList::Iterator it(faces_of.FindFromKey(edge)); it.More(); it.Next()) {
             if (it.Value().IsSame(face)) continue;
             if (BRepLib::ContinuityOfFaces(edge, face, TopoDS::Face(it.Value()), QYM_TANGENT_ANGLE) < GeomAbs_G1)
                 return false;
@@ -164,13 +170,13 @@ static bool rounds_an_edge(const TopoDS_Shape& body, const TopoDS_Face& face) {
 /// The rounds of edges of `body` a wall of `thickness` inward swallows: cylinders not opened whose radius is at most
 /// the thickness, their outside facing away from their axis (the round of an outer edge, not the wall of a hole), each
 /// meeting its neighbours tangentially ([`rounds_an_edge`]).
-static TopTools_ListOfShape swallowed_rounds(const QymContext& cx, const TopoDS_Shape& body,
-                                             const TopTools_ListOfShape& open, double thickness) {
-    TopTools_ListOfShape out;
+static QymShapeList swallowed_rounds(const QymContext& cx, const TopoDS_Shape& body,
+                                             const QymShapeList& open, double thickness) {
+    QymShapeList out;
     for (TopExp_Explorer ex(body, TopAbs_FACE); ex.More(); ex.Next()) {
         const TopoDS_Face face = TopoDS::Face(ex.Current());
         bool opened = false;
-        for (TopTools_ListIteratorOfListOfShape it(open); it.More(); it.Next())
+        for (QymShapeList::Iterator it(open); it.More(); it.Next())
             opened = opened || it.Value().IsSame(face);
         BRepAdaptor_Surface surface(face);
         if (opened || surface.GetType() != GeomAbs_Cylinder) continue;
@@ -189,11 +195,11 @@ static TopTools_ListOfShape swallowed_rounds(const QymContext& cx, const TopoDS_
 /// x 14 x 12 - 1000 = 1352 mm^3). The rounded join stays where it adds no face: walled inward, a convex body has no
 /// join to round, and the frame opened top and bottom with its rim rounded R1 left a face with no triangles when its
 /// walls met by intersection (a mesh of 14379 of 19178.5 mm^3).
-static std::unique_ptr<QymShape> thick_walls(const QymShape& body, const TopTools_ListOfShape& open, double offset,
+static std::unique_ptr<QymShape> thick_walls(const QymShape& body, const QymShapeList& open, double offset,
                                              const QymResultSpec& spec) {
     BRepOffsetAPI_MakeThickSolid met;
-    met.MakeThickSolidByJoin(body.shape, open, offset, SHELL_JOIN_TOLERANCE, BRepOffset_Skin, Standard_True,
-                             Standard_False, GeomAbs_Intersection);
+    met.MakeThickSolidByJoin(body.shape, open, offset, SHELL_JOIN_TOLERANCE, BRepOffset_Skin, true,
+                             false, GeomAbs_Intersection);
     std::unique_ptr<QymShape> sharp = thick_solid(met, spec, body, offset, open);
     {
         BRepOffsetAPI_MakeThickSolid rounded;
@@ -209,14 +215,14 @@ static std::unique_ptr<QymShape> thick_walls(const QymShape& body, const TopTool
     if (sharp) return sharp;
     // a looser tolerance, and the internal edges removed
     BRepOffsetAPI_MakeThickSolid loose;
-    loose.MakeThickSolidByJoin(body.shape, open, offset, SHELL_LOOSE_TOLERANCE, BRepOffset_Skin, Standard_True,
-                               Standard_False, GeomAbs_Intersection, Standard_True);
+    loose.MakeThickSolidByJoin(body.shape, open, offset, SHELL_LOOSE_TOLERANCE, BRepOffset_Skin, true,
+                               false, GeomAbs_Intersection, true);
     return thick_solid(loose, spec, body, offset, open);
 }
 
 /// ONE SET OF ATTEMPTS AT A WALL, for any shape it is handed: the body as it is, one solid of a body of several, the
 /// unified copy of the body. `offset` is signed: below zero the wall goes inward.
-static WallTry walls_of(const QymContext& cx, const QymShape& body, const TopTools_ListOfShape& open, double offset,
+static WallTry walls_of(const QymContext& cx, const QymShape& body, const QymShapeList& open, double offset,
                         const QymGenerated& generated) {
     if (open.IsEmpty()) return wall_refused(shell_not_built(QymShellStage::Opening, "shell/faces", "no face to open"));
     QymResultSpec spec;
@@ -226,8 +232,8 @@ static WallTry walls_of(const QymContext& cx, const QymShape& body, const TopToo
     // under a wall of t >= r has no surface, and at t == r (a radius of nought, a degenerated offset) the thick solid
     // gives a body the checks refuse, while a pro-CAD shell builds a block with an upright edge rounded R2 walled 2
     // inward with a sharp inner corner
-    const TopTools_ListOfShape rounds =
-        offset < 0.0 ? swallowed_rounds(cx, body.shape, open, -offset) : TopTools_ListOfShape();
+    const QymShapeList rounds =
+        offset < 0.0 ? swallowed_rounds(cx, body.shape, open, -offset) : QymShapeList();
     if (rounds.IsEmpty()) {
         if (std::unique_ptr<QymShape> made = thick_walls(body, open, offset, spec)) return wall_made(std::move(made));
     }
@@ -253,7 +259,7 @@ static WallTry walls_of(const QymContext& cx, const QymShape& body, const TopToo
     }
     const bool plained = !inner.IsSame(body.shape);
     BRepOffsetAPI_MakeOffsetShape shrink;
-    shrink.PerformByJoin(inner, offset, SHELL_JOIN_TOLERANCE, BRepOffset_Skin, Standard_False, Standard_False,
+    shrink.PerformByJoin(inner, offset, SHELL_JOIN_TOLERANCE, BRepOffset_Skin, false, false,
                          GeomAbs_Intersection);
     if (!shrink.IsDone() || shrink.Shape().IsNull())
         return wall_refused(shell_not_built(QymShellStage::Offset, "shell/offset", "the faces could not be offset"));
@@ -282,7 +288,7 @@ static WallTry walls_of(const QymContext& cx, const QymShape& body, const TopToo
     std::unique_ptr<QymShape> walled = qym_result(walled_by, wall.Shape(), spec);
     if (!walled) return wall_refused(shell_not_built(QymShellStage::Wall, "shell/wall", "the wall left no body"));
     const double depth = std::abs(offset) * 2.0;  // certainly through the wall: beyond it is already empty
-    for (TopTools_ListIteratorOfListOfShape it(open); it.More(); it.Next()) {
+    for (QymShapeList::Iterator it(open); it.More(); it.Next()) {
         const QymFaceMiddle middle = qym_face_middle(TopoDS::Face(it.Value()));
         const gp_Vec n = middle.normal;
         if (!middle.has_normal())
@@ -298,10 +304,10 @@ static WallTry walls_of(const QymContext& cx, const QymShape& body, const TopToo
         // list of their own, so it is copied before it is asked again
         TopoDS_Shape on_inner = it.Value();
         if (plained) {
-            const TopTools_ListOfShape& modified = plain.Modified(it.Value());
+            const QymShapeList& modified = plain.Modified(it.Value());
             if (modified.Extent() == 1) on_inner = modified.First();
         }
-        const TopTools_ListOfShape images = shrink.Generated(on_inner);
+        const QymShapeList images = shrink.Generated(on_inner);
         if (offset < 0.0 && images.Extent() == 1 && images.First().ShapeType() == TopAbs_FACE) {
             from = images.First();
             along = depth;
@@ -343,7 +349,7 @@ static bool smallest_label(const QymShape& s, const TopoDS_Shape& solid, QymLabe
 /// A SOLID MADE OF COPIES IS SEVERAL SOLIDS: a pattern or a mirror gives a compound of separate solids, which the
 /// offset cannot take at once (it crashed inside itself). The shell goes onto every solid, the faces to open onto the
 /// solid that owns them; a solid with none goes through as it is.
-static WallTry walls_per_solid(const QymContext& cx, const QymShape& body, const TopTools_ListOfShape& open,
+static WallTry walls_per_solid(const QymContext& cx, const QymShape& body, const QymShapeList& open,
                                double offset, const QymGenerated& generated) {
     std::vector<TopoDS_Shape> solids;
     for (TopExp_Explorer ex(body.shape, TopAbs_SOLID); ex.More(); ex.Next()) solids.push_back(ex.Current());
@@ -364,9 +370,9 @@ static WallTry walls_per_solid(const QymContext& cx, const QymShape& body, const
     TopoDS_Compound all;
     bb.MakeCompound(all);
     for (const size_t i : order) {
-        TopTools_ListOfShape mine;
+        QymShapeList mine;
         for (TopExp_Explorer fx(solids[i], TopAbs_FACE); fx.More(); fx.Next())
-            for (TopTools_ListIteratorOfListOfShape it(open); it.More(); it.Next())
+            for (QymShapeList::Iterator it(open); it.More(); it.Next())
                 if (it.Value().IsSame(fx.Current())) mine.Append(fx.Current());
         if (mine.IsEmpty()) {
             bb.Add(all, solids[i]);
@@ -383,7 +389,7 @@ static WallTry walls_per_solid(const QymContext& cx, const QymShape& body, const
     // since every piece numbered from the same start
     std::unique_ptr<QymShape> made = qym_born(all, [&](QymShape& q, QymCounters&) {
         const auto take = [&](TopAbs_ShapeEnum type, QymLabels QymShape::* labels) {
-            TopTools_IndexedMapOfShape elements;
+            QymShapeIndex elements;
             TopExp::MapShapes(q.shape, type, elements);
             for (int k = 1; k <= elements.Extent(); ++k) {
                 const QymLabel* given = nullptr;
@@ -403,11 +409,11 @@ static WallTry walls_per_solid(const QymContext& cx, const QymShape& body, const
 
 /// The faces of `unified` standing where the faces `open` of the body stood: a merged face takes the label of one of
 /// its pieces, so the name of a face to open may not survive the merge, its place does.
-static TopTools_ListOfShape found_again(const QymContext& cx, const TopoDS_Shape& unified,
-                                        const TopTools_ListOfShape& open) {
-    TopTools_ListOfShape out;
-    TopTools_MapOfShape taken;
-    for (TopTools_ListIteratorOfListOfShape it(open); it.More(); it.Next()) {
+static QymShapeList found_again(const QymContext& cx, const TopoDS_Shape& unified,
+                                        const QymShapeList& open) {
+    QymShapeList out;
+    QymShapeSet taken;
+    for (QymShapeList::Iterator it(open); it.More(); it.Next()) {
         GProp_GProps props;
         BRepGProp::SurfaceProperties(it.Value(), props);
         const TopoDS_Vertex middle = BRepBuilderAPI_MakeVertex(props.CentreOfMass());
@@ -426,7 +432,7 @@ static TopTools_ListOfShape found_again(const QymContext& cx, const TopoDS_Shape
 
 /// EVERY WAY A WALL IS TRIED: the body as it is, each of its solids apart, its unified copy. Splitting faces leaves
 /// coplanar pieces in a solid, and the offset does not converge on them; for a wall those seams mean nothing.
-static WallTry shell_once(const QymContext& cx, const QymShape& body, const TopTools_ListOfShape& open, double offset,
+static WallTry shell_once(const QymContext& cx, const QymShape& body, const QymShapeList& open, double offset,
                           const QymGenerated& generated) {
     WallTry first = walls_of(cx, body, open, offset, generated);
     if (first.made) return first;
@@ -434,7 +440,7 @@ static WallTry shell_once(const QymContext& cx, const QymShape& body, const TopT
         WallTry each = walls_per_solid(cx, body, open, offset, generated);
         if (each.made) return each;
     }
-    ShapeUpgrade_UnifySameDomain unify(body.shape, Standard_True, Standard_True, Standard_False);
+    ShapeUpgrade_UnifySameDomain unify(body.shape, true, true, false);
     unify.Build();
     if (unify.Shape().IsNull() || unify.Shape().IsSame(body.shape)) return first;
     QymToolsHistory merged(unify.History());
@@ -460,7 +466,7 @@ extern "C" QymStatus qym_build_shell(const QymContext* cx, const QymShellAsk* as
         const QymLostFacts lost = by.lost;
         const std::vector<TopoDS_Shape> found = qym_elements_of(by);
         if (found.empty()) return qym_names_lost(QymReason::FacesNotFound, lost, "shell/faces");
-        TopTools_ListOfShape open;
+        QymShapeList open;
         for (const TopoDS_Shape& f : found) open.Append(f);
         // THE INNER WALL IS NAMED AFTER ITS OUTER FACE: without a label of its own it took the label of the face it was
         // offset from and could not be told from it. Only a face with a name gives a wall one.
@@ -531,21 +537,21 @@ static void label_plate(QymShape& q, const QymShape& source, const TopoDS_Shape&
         const QymLabel own = qym_label_of(source.faces, ex.Current());
         if (own.kind != QymLabelKind::Named) continue;
         if (!q.faces.IsBound(ex.Current())) q.faces.Bind(ex.Current(), own);
-        for (TopTools_ListIteratorOfListOfShape it(made.Generated(ex.Current())); it.More(); it.Next())
+        for (QymShapeList::Iterator it(made.Generated(ex.Current())); it.More(); it.Next())
             if (it.Value().ShapeType() == TopAbs_FACE && !q.faces.IsBound(it.Value()))
                 q.faces.Bind(it.Value(), qym_role_after(QymFaceRole::Thickened, 0, 0, own.name));
     }
-    TopTools_IndexedDataMapOfShapeListOfShape e2f;
+    QymShapeAncestors e2f;
     TopExp::MapShapesAndAncestors(q.shape, TopAbs_EDGE, TopAbs_FACE, e2f);
     for (TopExp_Explorer ex(from, TopAbs_EDGE); ex.More(); ex.Next()) {
         const QymLabel edge = qym_label_of(source.edges, ex.Current());
         if (edge.kind != QymLabelKind::Named) continue;
         const QymLabel wall = qym_role_after(QymFaceRole::ThickenWall, 0, 0, edge.name);
-        for (TopTools_ListIteratorOfListOfShape it(made.Generated(ex.Current())); it.More(); it.Next())
+        for (QymShapeList::Iterator it(made.Generated(ex.Current())); it.More(); it.Next())
             if (it.Value().ShapeType() == TopAbs_FACE && !q.faces.IsBound(it.Value())) q.faces.Bind(it.Value(), wall);
         const int at = e2f.FindIndex(ex.Current());
         if (at < 1) continue;
-        for (TopTools_ListIteratorOfListOfShape it(e2f.FindFromIndex(at)); it.More(); it.Next())
+        for (QymShapeList::Iterator it(e2f.FindFromIndex(at)); it.More(); it.Next())
             if (!q.faces.IsBound(it.Value())) q.faces.Bind(it.Value(), wall);
     }
 }
@@ -553,8 +559,8 @@ static void label_plate(QymShape& q, const QymShape& source, const TopoDS_Shape&
 /// The history of a thickening by offset, asked of the offset itself.
 struct OffsetMade : QymHistory {
     explicit OffsetMade(BRepOffset_MakeOffset& m) : mk(m) {}
-    const TopTools_ListOfShape& Modified(const TopoDS_Shape& s) override { return mk.Modified(s); }
-    const TopTools_ListOfShape& Generated(const TopoDS_Shape& s) override { return mk.Generated(s); }
+    const QymShapeList& Modified(const TopoDS_Shape& s) override { return mk.Modified(s); }
+    const QymShapeList& Generated(const TopoDS_Shape& s) override { return mk.Generated(s); }
     bool Removed(const TopoDS_Shape& s) override { return mk.IsDeleted(s); }
     BRepOffset_MakeOffset& mk;
 };
@@ -563,8 +569,8 @@ struct OffsetMade : QymHistory {
 /// face, its offset copy and the sides, not a lone second surface.
 static std::unique_ptr<QymShape> offset_plate(const QymShape& source, const TopoDS_Shape& from, double thickness) {
     BRepOffset_MakeOffset mk;
-    mk.Initialize(from, thickness, THICKEN_TOLERANCE, BRepOffset_Skin, Standard_False, Standard_False, GeomAbs_Arc,
-                  Standard_True);
+    mk.Initialize(from, thickness, THICKEN_TOLERANCE, BRepOffset_Skin, false, false, GeomAbs_Arc,
+                  true);
     mk.MakeOffsetShape();
     if (!mk.IsDone() || mk.Shape().IsNull()) return nullptr;
     OffsetMade history(mk);

@@ -156,6 +156,7 @@ fn blend(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<FeatureKind, UpgradeRef
                 edges: cx.topo(n, edges)?,
                 radius: cx.value(n, "radius", *radius),
                 at_vertices: vertices,
+                reach: qymcad_doc::EdgeReach::TangentChain,
             })
         }
         OldKind::Chamfer { src, dist, edges, mode, d2, flip, ref_face, .. } => {
@@ -177,6 +178,7 @@ fn blend(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<FeatureKind, UpgradeRef
                 edges: cx.topo(n, edges)?,
                 size,
                 reference: ChamferReference { face, otherwise, order },
+                reach: qymcad_doc::EdgeReach::TangentChain,
             })
         }
         OldKind::Sketch { .. }

@@ -11,7 +11,7 @@ use std::io::{Cursor, Write as _};
 use qymcad_doc::{Id, Node};
 use qymcad_kernel_port::{Answer, LandingNote, Question, Validity};
 use qymcad_phrase::Said as _;
-use qymcad_rebuild::{AskAnswer, BodyAsk, BodyKey, NodeNote};
+use qymcad_rebuild::{AskAnswer, BodyKey, NodeNote};
 use qymcad_session::{FileOutcome, FileRequest};
 use zip::write::SimpleFileOptions;
 
@@ -35,18 +35,6 @@ fn bundle(document: &str) -> Vec<u8> {
     out.start_file("document.ron", SimpleFileOptions::default()).expect("an entry written");
     out.write_all(document.as_bytes()).expect("its bytes written");
     out.finish().expect("a zip written").into_inner()
-}
-
-/// The answer of `question` about `body`, asked until the session is free to answer it.
-fn asked(bench: &mut Bench, body: BodyKey, question: Question) -> AskAnswer {
-    let ask = BodyAsk { reads: vec![body], question };
-    for _ in 0..64 {
-        match bench.session.ask_kernel(&ask) {
-            AskAnswer::Busy | AskAnswer::NotReady => bench.settle(),
-            answer @ (AskAnswer::Answer(_) | AskAnswer::Refused(_)) => return answer,
-        }
-    }
-    bench.session.ask_kernel(&ask)
 }
 
 #[test]
@@ -86,8 +74,8 @@ fn the_cut_of_the_reported_file_is_one_sound_solid() {
     assert_eq!(dropped, Some(1), "the rounding says the edge it cannot tell is left out");
     let body = BodyKey::own(cut);
     let held = body.kernel().expect("a body of the kernel");
-    let solids = asked(&mut bench, body, Question::SolidCount { body: held });
-    let validity = asked(&mut bench, body, Question::Validity { body: held });
+    let solids = bench.asked(body, Question::SolidCount { body: held });
+    let validity = bench.asked(body, Question::Validity { body: held });
     assert!(matches!(solids, AskAnswer::Answer(Answer::SolidCount(1))), "a part is one solid: {solids:?}");
     let sound = matches!(validity, AskAnswer::Answer(Answer::Validity(ref v)) if *v != Validity::Broken);
     assert!(sound, "the body of the cut is not sound: {validity:?}");

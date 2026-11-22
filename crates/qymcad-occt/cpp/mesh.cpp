@@ -23,11 +23,16 @@
 #include <IMeshTools_Parameters.hxx>
 #include <Poly_Triangulation.hxx>
 #include <TopExp.hxx>
-#include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
-#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopoDS_Shape.hxx>
+#include <TopTools_ListOfShape.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <TopoDS.hxx>
 
 #include <algorithm>
+#include <NCollection_List.hxx>
+#include "collections.hpp"
 
 /// A tessellation: one normal per vertex (zero where it has none), triangles wound outward, a run of triangles per face
 /// in the order of the shape's unique faces (a face that did not mesh has a run of none and is counted).
@@ -73,7 +78,7 @@ constexpr double QYM_PARAMETER_SLACK = 1e-9;
 bool qym_keeps_its_triangles(const TopoDS_Face& f) {
     TopLoc_Location loc;
     if (BRep_Tool::Triangulation(f, loc).IsNull()) return false;
-    if (BRepAdaptor_Surface(f, Standard_False).GetType() != GeomAbs_Plane) return false;
+    if (BRepAdaptor_Surface(f, false).GetType() != GeomAbs_Plane) return false;
     for (TopExp_Explorer ex(f, TopAbs_EDGE); ex.More(); ex.Next()) {
         if (BRep_Tool::Degenerated(TopoDS::Edge(ex.Current()))) continue;
         if (BRepAdaptor_Curve(TopoDS::Edge(ex.Current())).GetType() != GeomAbs_Line) return false;
@@ -97,10 +102,10 @@ void qym_mesh_again(const TopoDS_Shape& face, double deflection, double angle) {
             IMeshTools_Parameters prm;
             prm.Deflection = deflection * finer;
             prm.Angle = angle;
-            prm.Relative = Standard_False;
-            prm.InParallel = Standard_False;
-            prm.AllowQualityDecrease = Standard_True;
-            prm.ControlSurfaceDeflection = Standard_False;
+            prm.Relative = false;
+            prm.InParallel = false;
+            prm.AllowQualityDecrease = true;
+            prm.ControlSurfaceDeflection = false;
             BRepMesh_IncrementalMesh one(face, prm);
             one.Perform();
             return qym_ok();
@@ -116,7 +121,7 @@ void qym_mesh_again(const TopoDS_Shape& face, double deflection, double angle) {
 void qym_add_face(const TopoDS_Face& face, const QymLabel& label, QymMesh& mesh) {
     QymMeshFace record{label, static_cast<uint32_t>(mesh.triangles.size()), 0};
     TopLoc_Location loc;
-    const Handle(Poly_Triangulation) t = BRep_Tool::Triangulation(face, loc);
+    const occ::handle<Poly_Triangulation> t = BRep_Tool::Triangulation(face, loc);
     if (t.IsNull()) {
         mesh.faces.push_back(record);
         ++mesh.faces_unmeshed;
@@ -159,26 +164,26 @@ void qym_add_face(const TopoDS_Face& face, const QymLabel& label, QymMesh& mesh)
 /// point onto the surface only where the edge has no such curve: projected, a grid of the surface searched for each of
 /// two faces of each edge, the edges of a ring between a closed spline and its offset (900 edges on 303 faces) took
 /// most of the listing.
-bool qym_mid_on_face(const TopoDS_Edge& ed, const TopoDS_Face& fc, Standard_Real t, const gp_Pnt& mid, gp_Pnt2d& uv) {
-    Standard_Real pf = 0.0, pl = 0.0;
-    const Handle(Geom2d_Curve) pc = BRep_Tool::CurveOnSurface(ed, fc, pf, pl);
+bool qym_mid_on_face(const TopoDS_Edge& ed, const TopoDS_Face& fc, double t, const gp_Pnt& mid, gp_Pnt2d& uv) {
+    double pf = 0.0, pl = 0.0;
+    const occ::handle<Geom2d_Curve> pc = BRep_Tool::CurveOnSurface(ed, fc, pf, pl);
     if (!pc.IsNull() && t >= std::min(pf, pl) - QYM_PARAMETER_SLACK && t <= std::max(pf, pl) + QYM_PARAMETER_SLACK) {
         uv = pc->Value(t);
         return true;
     }
-    const Handle(Geom_Surface) su = BRep_Tool::Surface(fc);
+    const occ::handle<Geom_Surface> su = BRep_Tool::Surface(fc);
     if (su.IsNull()) return false;
     GeomAPI_ProjectPointOnSurf pj(mid, su);
     if (!pj.IsDone() || pj.NbPoints() < 1) return false;
-    Standard_Real u = 0.0, v = 0.0;
+    double u = 0.0, v = 0.0;
     pj.LowerDistanceParameters(u, v);
     uv = gp_Pnt2d(u, v);
     return true;
 }
 
 /// The normal of a face out of the body at the middle of an edge of it, or false where it has none there.
-bool qym_normal_at(const TopoDS_Edge& ed, const TopoDS_Face& fc, Standard_Real t, const gp_Pnt& mid, gp_Dir& out) {
-    const Handle(Geom_Surface) su = BRep_Tool::Surface(fc);
+bool qym_normal_at(const TopoDS_Edge& ed, const TopoDS_Face& fc, double t, const gp_Pnt& mid, gp_Dir& out) {
+    const occ::handle<Geom_Surface> su = BRep_Tool::Surface(fc);
     gp_Pnt2d uv;
     if (su.IsNull() || !qym_mid_on_face(ed, fc, t, mid, uv)) return false;
     GeomLProp_SLProps pr(su, uv.X(), uv.Y(), 1, QYM_NORMAL_TOLERANCE);
@@ -195,13 +200,13 @@ bool qym_normal_at(const TopoDS_Edge& ed, const TopoDS_Face& fc, Standard_Real t
 /// mated got different secondary axes and the joint set the part at an arbitrary turn. Which face: the one whose label
 /// wins by the rule of every merge - a choice "by geometry" (the smaller normal, say) jumps by 90 deg when the part
 /// turns a little in its own frame, and the order of the kernel's map shifts on a rebuild.
-void qym_edge_faces_at(const QymShape& s, const TopoDS_Edge& ed, const TopTools_ListOfShape& faces, Standard_Real t,
+void qym_edge_faces_at(const QymShape& s, const TopoDS_Edge& ed, const QymShapeList& faces, double t,
                        const gp_Pnt& mid, QymEdgeRow& row) {
     TopoDS_Face pick;
     const QymLabel* best = nullptr;
     gp_Dir normals[2];
     int got = 0;
-    for (TopTools_ListIteratorOfListOfShape it(faces); it.More(); it.Next()) {
+    for (QymShapeList::Iterator it(faces); it.More(); it.Next()) {
         const TopoDS_Face& fc = TopoDS::Face(it.Value());
         const QymLabel* label = s.faces.Seek(fc);
         if (pick.IsNull() || (label != nullptr && (best == nullptr || qym_label_wins(*label, *best)))) {
@@ -219,7 +224,7 @@ void qym_edge_faces_at(const QymShape& s, const TopoDS_Edge& ed, const TopTools_
     // quarter cut out of a cylinder at its seam kept that upright edge sharp: 352.148 mm^3 against 352.025 for the
     // same quarter turned away).
     bool one_face = !faces.IsEmpty();
-    for (TopTools_ListIteratorOfListOfShape it(faces); it.More(); it.Next())
+    for (QymShapeList::Iterator it(faces); it.More(); it.Next())
         one_face = one_face && it.Value().IsSame(faces.First());
     if (one_face && BRep_Tool::IsClosed(ed, TopoDS::Face(faces.First()))) row.junction = QymJunction::Seam;
     gp_Dir n;
@@ -230,8 +235,8 @@ void qym_edge_faces_at(const QymShape& s, const TopoDS_Edge& ed, const TopTools_
 /// One edge as the listing gives it; an edge whose curve throws when a point of it is asked for (an offset curve over a
 /// basis that starts degenerate) loses its line and its middle, and the rest of the body is still drawn.
 QymEdgeRow qym_edge_row(const QymShape& s, const TopoDS_Edge& ed, const QymLabel& label,
-                        const TopTools_IndexedDataMapOfShapeListOfShape& e2f,
-                        const TopTools_IndexedMapOfShape& vertices, std::vector<QymPoint3>& points) {
+                        const QymShapeAncestors& e2f,
+                        const QymShapeIndex& vertices, std::vector<QymPoint3>& points) {
     QymEdgeRow row;
     std::memset(&row, 0, sizeof row);
     row.label = label;
@@ -254,11 +259,11 @@ QymEdgeRow qym_edge_row(const QymShape& s, const TopoDS_Edge& ed, const QymLabel
     if (BRep_Tool::Degenerated(ed)) return row;
     const size_t before = points.size();
     gp_Pnt mid;
-    Standard_Real t_mid = 0.0;
+    double t_mid = 0.0;
     const QymStatus drawn = qym_guarded("edges/curve", [&]() -> QymStatus {
         const BRepAdaptor_Curve ac(ed);
-        const Standard_Real f = ac.FirstParameter();
-        const Standard_Real l = ac.LastParameter();
+        const double f = ac.FirstParameter();
+        const double l = ac.LastParameter();
         // a line is drawn through its two ends: its 24 segments (25 points) spent the budget of segments of a frame
         // 24 times as fast on a body of straight edges, and said nothing more
         const bool line = ac.GetType() == GeomAbs_Line;
@@ -323,7 +328,7 @@ QymStatus qym_mesh_tessellate(const QymContext* cx, const QymTessellateAsk* ask,
         if (!(ask->deflection > 0.0)) return qym_not_above_zero(QymSizeName::Distance, "mesh");
         if (!(ask->angle > 0.0) || !(ask->fallback > 0.0)) return qym_not_above_zero(QymSizeName::Angle, "mesh");
         const QymShape& s = *ask->shape;
-        TopTools_IndexedMapOfShape faces;
+        QymShapeIndex faces;
         TopExp::MapShapes(s.shape, TopAbs_FACE, faces);
         // THE TRIANGLES ARE STORED INSIDE THE HELD SHAPE, OCCT's own cache on its faces: the one write a question may
         // make into a shape handed as `const`. It is allowed because the triangles are no part of the shape's
@@ -336,7 +341,7 @@ QymStatus qym_mesh_tessellate(const QymContext* cx, const QymTessellateAsk* ask,
         // did not touch keeps them after it
         for (int i = 1; i <= faces.Extent(); ++i)
             if (!qym_keeps_its_triangles(TopoDS::Face(faces(i)))) BRepTools::Clean(faces(i));
-        BRepMesh_IncrementalMesh mesher(s.shape, ask->deflection, Standard_False, ask->angle, Standard_True);
+        BRepMesh_IncrementalMesh mesher(s.shape, ask->deflection, false, ask->angle, true);
         mesher.Perform();
         for (int i = 1; i <= faces.Extent(); ++i)
             if (!qym_has_triangles(faces(i))) qym_mesh_again(faces(i), ask->deflection, ask->angle);
@@ -386,9 +391,9 @@ QymStatus qym_edges_list(const QymContext* cx, const QymShape* shape, QymEdges**
         *out = nullptr;
         if (!qym_alive(shape)) return qym_not_held(QymInput::Asked, "edges");
         auto listed = std::make_unique<QymEdges>();
-        TopTools_IndexedMapOfShape edges;
-        TopTools_IndexedMapOfShape vertices;
-        TopTools_IndexedDataMapOfShapeListOfShape e2f;
+        QymShapeIndex edges;
+        QymShapeIndex vertices;
+        QymShapeAncestors e2f;
         TopExp::MapShapes(shape->shape, TopAbs_EDGE, edges);
         TopExp::MapShapes(shape->shape, TopAbs_VERTEX, vertices);
         TopExp::MapShapesAndAncestors(shape->shape, TopAbs_EDGE, TopAbs_FACE, e2f);

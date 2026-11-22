@@ -296,7 +296,8 @@ fn feature(node: Id<Node>, field: FeatureField) -> ValueKey {
     ValueKey::Feature(FeatureValue { node, field })
 }
 
-/// A fillet, a chamfer, a shell, a circular and a linear array of the prism's body.
+/// A fillet along its tangent chain, a chamfer of the edges picked only, a shell, a circular and a linear array of the
+/// prism's body.
 fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
     let radius = rows.literal();
     let at_vertex = rows.literal();
@@ -305,6 +306,7 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
         edges: edge_picks(PICKED_EDGES),
         radius: radius.value,
         at_vertices: vec![VertexRadius { vertex: edge_picks(1), radius: at_vertex.value }],
+        reach: EdgeReach::TangentChain,
     };
     let fillet = fixture::node(edit, on.part, FeatureKind::Fillet(fillet));
     rows.keep("fillet radius".to_owned(), feature(fillet, FeatureField::Radius), radius.number);
@@ -318,6 +320,7 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
         edges: edge_picks(3),
         size: ChamferSize::TwoDistances { first: first.value, second: second.value },
         reference: ChamferReference { face: None, otherwise: FaceOfPair::First, order: LegOrder::Walk },
+        reach: EdgeReach::PickedOnly,
     };
     let chamfer = fixture::node(edit, on.part, FeatureKind::Chamfer(chamfer));
     rows.keep("chamfer first distance".to_owned(), feature(chamfer, FeatureField::ChamferDistance), first.number);

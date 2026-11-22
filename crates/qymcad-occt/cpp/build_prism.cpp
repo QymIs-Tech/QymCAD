@@ -20,7 +20,8 @@
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
-#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Face.hxx>
@@ -110,7 +111,7 @@ constexpr double QYM_BOX_SLACK = 1e-6;
 /// The bounds of `body` along the normal of the plane; false where the poles hold nothing.
 bool along_bounds(const QymShape& body, const gp_Ax3& plane, AlongBounds& out) {
     Bnd_Box poles;
-    BRepBndLib::Add(body.shape, poles, Standard_False);
+    BRepBndLib::Add(body.shape, poles, false);
     if (poles.IsVoid()) return false;
     const Along poles_along = along_box(poles.CornerMin(), poles.CornerMax(), plane);
     out.outer = Along{poles_along.min - QYM_BOX_SLACK, poles_along.max + QYM_BOX_SLACK};
@@ -172,7 +173,7 @@ QymStatus up_to(const QymContext& cx, const gp_Ax3& plane, double start, const T
                Reach& out) {
     const double same = cx.tolerances.same_point;
     const gp_Vec n(plane.Direction());
-    const BRepAdaptor_Surface surf(face, Standard_False);
+    const BRepAdaptor_Surface surf(face, false);
     if (surf.GetType() == GeomAbs_Plane &&
         surf.Plane().Axis().IsParallel(gp_Ax1(plane.Location(), plane.Direction()), QYM_PARALLEL_ANGLE)) {
         // a plane parallel to the sketch: the tool ends on it exactly, on the side asked
@@ -191,7 +192,7 @@ QymStatus up_to(const QymContext& cx, const gp_Ax3& plane, double start, const T
     }
     // any other face: the tool runs the way asked past the face's far point there and is cut by its surface
     Bnd_Box box;
-    BRepBndLib::AddOptimal(face, box, Standard_False, Standard_False);
+    BRepBndLib::AddOptimal(face, box, false, false);
     if (box.IsVoid()) return qym_refuse(QymReason::FaceNotAhead, "prism/reach", "the face holds no point");
     const Along spans = along_box(box.CornerMin(), box.CornerMax(), plane);
     const double far = spans.max;

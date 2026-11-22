@@ -83,3 +83,31 @@ fn the_turn_of_a_connector_reaches_ten_whole_turns_either_way() {
     assert!(matches!(spec.judge(3_700.0), Err(LimitError::Above(_))), "3700 deg taken");
     assert!(matches!(spec.judge(-3_700.0), Err(LimitError::Below(_))), "-3700 deg taken");
 }
+
+/// A RADIUS OF A FILLET TAKES 0.05 TO 1000 AT ITS EDGE AND AT EVERY VERTEX ALIKE: the kernel builds no blend brought to
+/// a point, so zero and a hair above it are refused before Enter, at the edge and at each of four vertices; 0.05 and
+/// 1000 are taken and 1001 refused. Red before: a radius at a vertex took zero, and the rebuild refused it after.
+#[test]
+fn a_radius_of_a_fillet_takes_the_same_span_at_its_edge_and_at_every_vertex() {
+    use qymcad_doc::{FeatureCode, FeatureField, VertexSlot};
+    let mut fields = vec![FeatureField::Radius];
+    fields.extend((0..4).map(|index| FeatureField::VertexRadius(VertexSlot { index })));
+    let mut wrong = Vec::new();
+    for field in fields {
+        let Some(spec) = qymcad_ops::kind_field_spec(FeatureCode::Fillet, field) else {
+            wrong.push(format!("{field:?}: no span"));
+            continue;
+        };
+        for refused in [0.0, 0.01, 1001.0] {
+            if spec.judge(refused).is_ok() {
+                wrong.push(format!("{field:?}: {refused} taken"));
+            }
+        }
+        for taken in [0.05, 1000.0] {
+            if spec.judge(taken) != Ok(taken) {
+                wrong.push(format!("{field:?}: {taken} not taken"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

@@ -60,6 +60,7 @@ fn rounding(k: &Kernel, asked: Rounded) -> Work {
     Work::Fillet(FilletAsk {
         edges: EdgeChoice::Named { edges: vec![edge] },
         radius: FilletRadius::Constant { radius: Length::mm(asked.radius) },
+        chain: qymcad_kernel_port::ChainReach::Tangent,
     })
 }
 
@@ -165,6 +166,7 @@ fn a_blend_of_another_body_under_the_same_key_or_after_many_others_answers_as_a_
         let bevel = Work::Chamfer(ChamferAsk {
             edges: EdgeChoice::Named { edges: vec![edge] },
             size: ChamferSize::Equal { leg: Length::mm(leg) },
+            chain: qymcad_kernel_port::ChainReach::Tangent,
         });
         let _tried = k.trial(Ask::on(Lands { body: 4, from: BLOCK }, bevel, Intent::ChangesFaces));
     }
@@ -200,6 +202,7 @@ fn a_rounding_tried_on_copies_answers_the_build_on_the_document() {
     let work = Work::Fillet(FilletAsk {
         edges: EdgeChoice::Named { edges },
         radius: FilletRadius::Constant { radius: Length::mm(6.0) },
+        chain: qymcad_kernel_port::ChainReach::Tangent,
     });
     let mut trial = document.beside();
     let copies = document.session().save_bodies(&[BodyKey::from_bits(BLOCK)]).expect("the block saved");
@@ -243,6 +246,7 @@ fn a_blend_the_memo_answers_lands_with_no_crack_to_take_out_again() {
         Work::Fillet(FilletAsk {
             edges: EdgeChoice::Named { edges: vec![edge] },
             radius: FilletRadius::Constant { radius: Length::mm(3.999_999) },
+            chain: qymcad_kernel_port::ChainReach::Tangent,
         })
     };
     let cracks = |k: &Kernel| k.notes().iter().filter(|n| n.step == "clean/slivers").count();
@@ -269,6 +273,7 @@ fn rounding_at(k: &Kernel, at: &[Point3]) -> Work {
     Work::Fillet(FilletAsk {
         edges: EdgeChoice::Named { edges: at.iter().map(|p| k.edge(BLOCK, *p)).collect() },
         radius: FilletRadius::Constant { radius: Length::mm(10.0) },
+        chain: qymcad_kernel_port::ChainReach::Tangent,
     })
 }
 

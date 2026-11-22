@@ -6,10 +6,10 @@ use qymcad_curve2::thread::{
 };
 use qymcad_curve2::wire::encode_curves;
 use qymcad_doc::{
-    AugerFeature, ByStandard, ChamferFeature, ChamferSize as DocChamferSize, DraftFeature, FaceOfPair, FeatureField,
-    FilletFeature, HoleFeature, HolePlace, HoleShape, Id, LegOrder, Node, Pull, PushFaceFeature, RefFault, Refusal,
-    RemoveFaceFeature, ShellFeature, ShellSide as DocShellSide, ThickenFeature, ThickenJoin, ThreadFeature,
-    ThreadPitch, TopoRef, VertexSlot,
+    AugerFeature, ByStandard, ChamferFeature, ChamferSize as DocChamferSize, DraftFeature, EdgeReach, FaceOfPair,
+    FeatureField, FilletFeature, HoleFeature, HolePlace, HoleShape, Id, LegOrder, Node, Pull, PushFaceFeature,
+    RefFault, Refusal, RemoveFaceFeature, ShellFeature, ShellSide as DocShellSide, ThickenFeature, ThickenJoin,
+    ThreadFeature, ThreadPitch, TopoRef, VertexSlot,
 };
 use qymcad_kernel_port::{
     ChamferAsk, ChamferSize, DraftAsk, EdgeChoice, FilletAsk, FilletRadius, Hand, HelicalAsk, HelixKind, HelixPitch,
@@ -75,8 +75,20 @@ pub(super) fn fillet(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result
         FilletRadius::AtVertices { default: radius, at }
     };
     let roles = blend_roles(&f.edges, &resolved);
-    let work = Work::Fillet(FilletAsk { edges: EdgeChoice::Named { edges: resolved.names.clone() }, radius });
+    let work = Work::Fillet(FilletAsk {
+        edges: EdgeChoice::Named { edges: resolved.names.clone() },
+        radius,
+        chain: reach_of(f.reach),
+    });
     Ok(Asked::on(Some(ctx.held(body)?), work).named(roles).found(found).lost_edges(&resolved))
+}
+
+/// How far along tangent edges a blend of the document reaches, as the kernel is asked.
+fn reach_of(reach: EdgeReach) -> qymcad_kernel_port::ChainReach {
+    match reach {
+        EdgeReach::TangentChain => qymcad_kernel_port::ChainReach::Tangent,
+        EdgeReach::PickedOnly => qymcad_kernel_port::ChainReach::Asked,
+    }
 }
 
 /// A chamfer: the edges bevelled by equal legs, two legs or a leg and an angle.
@@ -112,7 +124,11 @@ pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Resu
         }
     };
     let roles = blend_roles(&f.edges, &resolved);
-    let work = Work::Chamfer(ChamferAsk { edges: EdgeChoice::Named { edges: resolved.names.clone() }, size });
+    let work = Work::Chamfer(ChamferAsk {
+        edges: EdgeChoice::Named { edges: resolved.names.clone() },
+        size,
+        chain: reach_of(f.reach),
+    });
     Ok(Asked::on(Some(ctx.held(body)?), work).named(roles).found(found).lost_edges(&resolved))
 }
 

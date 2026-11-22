@@ -130,9 +130,9 @@ TopoDS_Shape qym_mesh_sewn(const std::vector<gp_Pnt>& p, const std::vector<QymTr
         // a triangle with no area makes no face: two of its corners meet, or all three lie on a line
         const gp_Vec n = gp_Vec(p[a], p[b]).Crossed(gp_Vec(p[a], p[c]));
         if (n.Magnitude() <= QYM_AREA_SHARE * size * size) continue;
-        BRepBuilderAPI_MakePolygon w(p[a], p[b], p[c], Standard_True);
+        BRepBuilderAPI_MakePolygon w(p[a], p[b], p[c], true);
         if (!w.IsDone()) continue;
-        BRepBuilderAPI_MakeFace f(w.Wire(), Standard_True);
+        BRepBuilderAPI_MakeFace f(w.Wire(), true);
         if (!f.IsDone()) continue;
         sew.Add(f.Face());
         ++faces;
@@ -154,7 +154,7 @@ TopoDS_Shape qym_mesh_sewn(const std::vector<gp_Pnt>& p, const std::vector<QymTr
         }
         bld.Add(out, piece);
     }
-    ShapeUpgrade_UnifySameDomain unify(out, Standard_True, Standard_True, Standard_False);
+    ShapeUpgrade_UnifySameDomain unify(out, true, true, false);
     unify.Build();
     return qym_alone_or_all(unify.Shape());
 }
@@ -396,7 +396,7 @@ TopoDS_Shape qym_mesh_shells(const std::vector<gp_Pnt>& corners, const std::vect
                     if (next == own_sides.size()) break;
                     s = next;
                 }
-                wire.Closed(Standard_True);
+                wire.Closed(true);
                 bld.Add(fc, wire);
             }
         }
@@ -407,8 +407,8 @@ TopoDS_Shape qym_mesh_shells(const std::vector<gp_Pnt>& corners, const std::vect
             for (int k = 0; k < 3; ++k)
                 if (local.emplace(corner(t, k), static_cast<int>(nodes.size()) + 1).second)
                     nodes.push_back(corner(t, k));
-        Handle(Poly_Triangulation) mesh =
-            new Poly_Triangulation(static_cast<int>(nodes.size()), static_cast<int>(own.size()), Standard_False);
+        occ::handle<Poly_Triangulation> mesh =
+            new Poly_Triangulation(static_cast<int>(nodes.size()), static_cast<int>(own.size()), false);
         for (size_t i = 0; i < nodes.size(); ++i) mesh->SetNode(static_cast<int>(i) + 1, gp_Pnt(point(nodes[i])));
         for (size_t i = 0; i < own.size(); ++i)
             mesh->SetTriangle(static_cast<int>(i) + 1, Poly_Triangle(local[corner(own[i], 0)], local[corner(own[i], 1)],
@@ -428,7 +428,7 @@ TopoDS_Shape qym_mesh_shells(const std::vector<gp_Pnt>& corners, const std::vect
     for (auto& ps : shells) {
         TopoDS_Shape made = ps.second;
         if (solids && closed[ps.first]) {
-            ps.second.Closed(Standard_True);
+            ps.second.Closed(true);
             TopoDS_Solid solid;
             bld.MakeSolid(solid);
             bld.Add(solid, ps.second);

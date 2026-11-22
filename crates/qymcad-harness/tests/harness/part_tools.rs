@@ -3,22 +3,12 @@
 
 use crate::selected;
 use qymcad_doc::TopoKind;
-use qymcad_harness::{Driver, Fixture, measure_like, words_of};
-use qymcad_math::{Box3, Point3};
+use qymcad_harness::{Driver, Fixture, words_of};
+use qymcad_math::Point3;
 use qymcad_phrase::{MessageKey, Tone, key};
-use qymcad_tool::{Aim, BodyOutcome, FieldKey, Outcome, code};
+use qymcad_tool::{Aim, FieldKey, code};
 
-use crate::start;
-
-/// The volume of the largest body of the part, mm^3, from its display mesh.
-fn volume(driver: &mut Driver) -> f64 {
-    let like =
-        Outcome::Body(BodyOutcome { volume: 0.0, faces: None, edges: None, bounds: Box3::of_points([Point3::ORIGIN]) });
-    match measure_like(driver, &like) {
-        Some(Outcome::Body(body)) => body.volume,
-        other => panic!("no body measured: {other:?}"),
-    }
-}
+use crate::{start, volume};
 
 /// A THREAD WHOSE CLEARANCE THE PITCH HAS NO ROOM FOR IS CAPPED, SAID IN RED AND BUILT, as the released program did:
 /// an outer M20 x 2.5 on the cylinder of 20 across and 10 high, cut its whole height from the top with no run-outs at

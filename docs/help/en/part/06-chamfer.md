@@ -13,6 +13,9 @@ Key **C**.
 3. The values go into the fields at the geometry; the preview shows the cut before it is applied. **Enter** applies,
    **Esc** cancels.
 
+**Along tangent edges** in the bar above works as for a fillet: ticked, the edges that go on smoothly from a picked edge
+are cut with it; unticked, only the picked edges, the chamfer ending square at their ends.
+
 ## How it differs from a fillet
 
 A chamfer cuts the corner with a plane, a fillet with an arc: a chamfer on an edge eases a part in and removes a burr,

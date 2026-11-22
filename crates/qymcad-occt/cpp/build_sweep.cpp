@@ -20,13 +20,17 @@
 #include <BRepTools_WireExplorer.hxx>
 #include <BRep_Builder.hxx>
 #include <TopExp.hxx>
-#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Face.hxx>
 #include <algorithm>
 
 #include "build.hpp"
+#include <NCollection_List.hxx>
+#include <TopoDS_Shape.hxx>
+#include "collections.hpp"
 
 namespace {
 
@@ -153,7 +157,7 @@ QymStatus chain_of_edges(const QymEdgesPath& path, TopoDS_Wire& spine) {
     for (const QymFoundByName& one : by.found) bb.Add(taken, one.element);
     const uint32_t found = static_cast<uint32_t>(by.found.size());
     BRepBuilderAPI_Copy copied(taken);
-    TopTools_ListOfShape edges;
+    QymShapeList edges;
     for (TopExp_Explorer ex(copied.Shape(), TopAbs_EDGE); ex.More(); ex.Next()) edges.Append(ex.Current());
     BRepBuilderAPI_MakeWire mw;
     mw.Add(edges);
@@ -302,28 +306,28 @@ public:
     }
     TopoDS_Shape FirstShape() override { return first_image(runs_.front()->FirstShape()); }
     TopoDS_Shape LastShape() override { return first_image(runs_.front()->LastShape()); }
-    const TopTools_ListOfShape& Generated(const TopoDS_Shape& s) override {
+    const QymShapeList& Generated(const TopoDS_Shape& s) override {
         myGenerated.Clear();
         for (const auto& run : runs_)
-            for (TopTools_ListIteratorOfListOfShape it(run->Generated(s)); it.More(); it.Next())
+            for (QymShapeList::Iterator it(run->Generated(s)); it.More(); it.Next())
                 images(it.Value(), myGenerated);
         return myGenerated;
     }
 
 private:
     /// What `f` became in the cut, appended to `into`: itself where the cut left it as it was.
-    void images(const TopoDS_Shape& f, TopTools_ListOfShape& into) {
+    void images(const TopoDS_Shape& f, QymShapeList& into) {
         if (f.IsNull() || cut_->IsDeleted(f)) return;
-        const TopTools_ListOfShape& mods = cut_->Modified(f);
+        const QymShapeList& mods = cut_->Modified(f);
         if (mods.IsEmpty()) {
             into.Append(f);
             return;
         }
-        for (TopTools_ListIteratorOfListOfShape it(mods); it.More(); it.Next()) into.Append(it.Value());
+        for (QymShapeList::Iterator it(mods); it.More(); it.Next()) into.Append(it.Value());
     }
     /// The first face `f` became in the cut, in a list of its own: a list `Generated` handed out stays as it was.
     TopoDS_Shape first_image(const TopoDS_Shape& f) {
-        TopTools_ListOfShape found;
+        QymShapeList found;
         images(f, found);
         return found.IsEmpty() ? TopoDS_Shape() : found.First();
     }
@@ -358,7 +362,7 @@ extern "C" QymStatus qym_build_sweep(const QymContext* cx, const QymSweepAsk* as
                 const TopoDS_Wire outer = BRepTools::OuterWire(face);
                 std::vector<std::unique_ptr<BRepOffsetAPI_MakePipeShell>> runs;
                 runs.push_back(mitred_run(spine, outer));
-                TopTools_ListOfShape holes;
+                QymShapeList holes;
                 for (TopExp_Explorer ex(face, TopAbs_WIRE); ex.More(); ex.Next()) {
                     const TopoDS_Wire& loop = TopoDS::Wire(ex.Current());
                     if (loop.IsSame(outer)) continue;
@@ -373,7 +377,7 @@ extern "C" QymStatus qym_build_sweep(const QymContext* cx, const QymSweepAsk* as
                     return qym_ok();
                 }
                 auto cut = std::make_unique<BRepAlgoAPI_Cut>();
-                TopTools_ListOfShape args;
+                QymShapeList args;
                 args.Append(runs.front()->Shape());
                 if (!qym_boolean_many(*cut, *cx, args, holes) || qym_kind_of(cut->Shape()) != QymBodyKind::Solid)
                     return qym_refuse(QymReason::SweepProfileLost, "sweep/pipe",
@@ -420,8 +424,8 @@ extern "C" QymStatus qym_build_loft(const QymContext* cx, const QymLoftAsk* ask,
         if (ask->result != QymLoftResult::Solid && ask->result != QymLoftResult::Surface)
             return qym_fault("loft", "unknown result");
         const bool solid = ask->result == QymLoftResult::Solid;
-        BRepOffsetAPI_ThruSections gen(solid ? Standard_True : Standard_False,
-                                       ask->walls == QymLoftWalls::Ruled ? Standard_True : Standard_False,
+        BRepOffsetAPI_ThruSections gen(solid ? true : false,
+                                       ask->walls == QymLoftWalls::Ruled ? true : false,
                                        QYM_LOFT_PRECISION);
         // A face between sections is labelled after the edge of THE FIRST section that generated it (`GeneratedFace`):
         // it has no other source in the recipe, and a number in the walk would drift with any edit.
@@ -451,7 +455,7 @@ extern "C" QymStatus qym_build_loft(const QymContext* cx, const QymLoftAsk* ask,
             return qym_refuse(QymReason::LoftNotBuilt, "loft/build", "no surface could be run through these sections");
         const TopoDS_Shape res = gen.Shape();
         std::unique_ptr<QymShape> made = qym_born(res, [&](QymShape& q, QymCounters&) {
-            TopTools_IndexedMapOfShape held;
+            QymShapeIndex held;
             TopExp::MapShapes(res, TopAbs_FACE, held);
             const auto bind = [&](const TopoDS_Shape& f, const QymLabel& label) {
                 if (!f.IsNull() && f.ShapeType() == TopAbs_FACE && held.Contains(f) && !q.faces.IsBound(f))

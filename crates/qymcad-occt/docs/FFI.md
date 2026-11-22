@@ -118,7 +118,7 @@ exchange and blob. A file of half A calls into half B only through the declarati
 | 31 | `qym_build_take_solid` | `boolean.cpp` | A | `bridge::boolean` | `BodyNotHeld{Source}`, `SolidMissing` |
 | 32 | `qym_build_fillet` | `blend.cpp` (seams: `blend_seams.cpp`) | A | `bridge::blend` | `BodyNotHeld{Source}`, `NeedsSolid`, `NothingNamed{Edges}`, `EdgesNotFound`, `BodyHasNoEdges`, `NotAboveZero{Radius}`, `BlendNotBuilt`, `BlendSeamStuck`, `BlendPastBody`, `BlendVolumeWrong` |
 | 33 | `qym_build_chamfer` | `blend.cpp` (seams: `blend_seams.cpp`) | A | `bridge::blend` | as #32 with `NotAboveZero{Leg, Angle}`, `FacesNotFound` (reference face), `ChamferTooBig` |
-| 34 | `qym_build_blend_limit` | `blend_limit.cpp` | A | `bridge::blend` | `BodyNotHeld{Source}`, `EdgesNotFound`, `BlendNotBuilt{TheseEdges}` |
+| 34 | `qym_build_blend_limit` | `blend_limit.cpp` | A | `bridge::blend` | `BodyNotHeld{Source}`, `EdgesNotFound`, `BlendNotBuilt{TheseEdges}` (also where a tangent edge runs on from one, `chain` reaching along the chain) |
 | 35 | `qym_build_shell` | `shell.cpp` | A | `bridge::shell` | `BodyNotHeld{Source}`, `NeedsSolid`, `NotAboveZero{Thickness}`, `NothingNamed{Faces}`, `FacesNotFound`, `ShellThicknessOverRound`, `ShellOfMultiShellBody`, `ShellNotBuilt` |
 | 36 | `qym_build_thicken` | `shell.cpp` | A | `bridge::shell` | `BodyNotHeld{Source, Join}`, `NotAboveZero{Thickness}`, `FacesNotFound`, `ThickenNotBuilt`, `PlateNotJoined` |
 | 37 | `qym_build_offset_faces` | `shell.cpp` | A | `bridge::shell` | `BodyNotHeld{Source}`, `NothingNamed{Faces}`, `FacesNotFound`, `OffsetPastRadius`, `EmptyResult` |
@@ -161,7 +161,7 @@ exchange and blob. A file of half A calls into half B only through the declarati
 | 74 | `qym_pool_fit` | `signals.cpp` | B | `bridge::process` | - |
 | 75 | `qym_pool_threads` | `signals.cpp` | B | `bridge::process` | - |
 | 76 | `qym_keep_exact_box` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
-| 77 | `qym_fillet_alone` | `blend.cpp` | A | `bridge::blend` | `BodyNotHeld{Source}`; what each edge came to rounded alone (the refusals of #32 inside a try say only that it did not take) |
+| 77 | `qym_fillet_alone` | `blend.cpp` | A | `bridge::blend` | `BodyNotHeld{Source}`; what each edge came to rounded alone, reaching as `chain` asks (the refusals of #32 inside a try say only that it did not take) |
 | 78 | `qym_blob_read_released` | `blob.cpp` | B | `bridge::blob` | `ShapeBytesUnreadable` |
 | 79 | `qym_blend_kept_in` | `blend.cpp` | A | `bridge::blend` | `BodyNotHeld{Source, Asked}`, `BlendPastBody` |
 | 80 | `qym_ask_marks` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
@@ -312,7 +312,7 @@ diagnostic can name it). A list payload of the port is filled by the Rust side f
 | 15 | `FilletEdgesOneByOne` | `fillet_edges_one_by_one.radius` -> `radius` | Rust |
 | 16 | `ChamferTooBig` | `chamfer_too_big.leg` -> `leg` | C++, Rust |
 | 17 | `ChamferNeedsEdges` | - | Rust |
-| 18 | `BlendNotBuilt` | `blend_not_built.scope` -> `scope`; `blend_not_built.came` (built or not, sound or not) steers the step back of a size | C++ |
+| 18 | `BlendNotBuilt` | `blend_not_built.scope` -> `scope`; `blend_not_built.came` (built or not, sound or not) steers the step back of a size, and where the kernel stopped (`NoStart`, `WalkStopped`, `Twisted`, `Corner`) -> `stage` | C++ |
 | 19 | `BlendSeamStuck` | - | C++ |
 | 20 | `BlendPastBody` | `blend_past_body.beyond` -> `beyond` | C++ |
 | 21 | `BlendVolumeWrong` | `blend_volume_wrong.{before, after}` -> `Volume`s | C++ |

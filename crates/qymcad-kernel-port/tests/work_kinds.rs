@@ -99,8 +99,13 @@ fn samples() -> Vec<Sample> {
         reads(Work::Fillet(FilletAsk {
             edges: edges.clone(),
             radius: FilletRadius::Constant { radius: Length::mm(2.0) },
+            chain: qymcad_kernel_port::ChainReach::Tangent,
         })),
-        reads(Work::Chamfer(ChamferAsk { edges, size: ChamferSize::Equal { leg: Length::mm(1.0) } })),
+        reads(Work::Chamfer(ChamferAsk {
+            edges,
+            size: ChamferSize::Equal { leg: Length::mm(1.0) },
+            chain: qymcad_kernel_port::ChainReach::Tangent,
+        })),
         reads(Work::Hole(HoleAsk {
             tool: HoleTool {
                 diameter: Length::mm(6.0),

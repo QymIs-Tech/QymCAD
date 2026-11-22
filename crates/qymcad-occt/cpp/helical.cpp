@@ -42,6 +42,9 @@
 #include <algorithm>
 
 #include "common.hpp"
+#include <NCollection_List.hxx>
+#include <TopoDS_Shape.hxx>
+#include "collections.hpp"
 
 namespace {
 
@@ -180,9 +183,9 @@ struct Helix {
         const double umag = std::sqrt(1.0 + asc * asc);
         TopoDS_Edge e;
         if (std::abs(r1 - r0) < 1e-12) {
-            Handle(Geom_CylindricalSurface) cyl = new Geom_CylindricalSurface(axes, r0);
-            Handle(Geom2d_Line) ln = new Geom2d_Line(gp_Pnt2d(sgn * u0, p.X() + u0 * asc), gp_Dir2d(sgn, asc));
-            Handle(Geom2d_TrimmedCurve) seg = new Geom2d_TrimmedCurve(ln, 0.0, (u1 - u0) * umag);
+            occ::handle<Geom_CylindricalSurface> cyl = new Geom_CylindricalSurface(axes, r0);
+            occ::handle<Geom2d_Line> ln = new Geom2d_Line(gp_Pnt2d(sgn * u0, p.X() + u0 * asc), gp_Dir2d(sgn, asc));
+            occ::handle<Geom2d_TrimmedCurve> seg = new Geom2d_TrimmedCurve(ln, 0.0, (u1 - u0) * umag);
             e = BRepBuilderAPI_MakeEdge(seg, cyl).Edge();
         } else {
             const double dz = (u1 - u0) * asc;  // the rise over this stretch
@@ -193,15 +196,15 @@ struct Helix {
             const double rbase = grow ? r0 : r1;
             const gp_Dir cdir = grow ? d : gp_Dir(gp_Vec(d) * -1.0);
             const gp_Ax3 cax(o.Translated(gp_Vec(d) * (p.X() + zbase)), cdir, axes.XDirection());
-            Handle(Geom_ConicalSurface) cone = new Geom_ConicalSurface(cax, ang, rbase);
+            occ::handle<Geom_ConicalSurface> cone = new Geom_ConicalSurface(cax, ang, rbase);
             // With the axis flipped, only the STARTING angle changes sign: the direction of travel along the parameter
             // stays the same, because the angle is measured from the axis that flipped with it.
             const double asign = grow ? sgn : -sgn;
             const double ustart = grow ? u0 : u1;
             const double dv = dz / std::cos(ang);
-            Handle(Geom2d_Line) ln = new Geom2d_Line(gp_Pnt2d(asign * ustart, 0.0), gp_Dir2d(sgn * (u1 - u0) / dv, 1.0));
+            occ::handle<Geom2d_Line> ln = new Geom2d_Line(gp_Pnt2d(asign * ustart, 0.0), gp_Dir2d(sgn * (u1 - u0) / dv, 1.0));
             const double len2d = dv * std::sqrt(1.0 + ((u1 - u0) / dv) * ((u1 - u0) / dv));
-            Handle(Geom2d_TrimmedCurve) seg = new Geom2d_TrimmedCurve(ln, 0.0, len2d);
+            occ::handle<Geom2d_TrimmedCurve> seg = new Geom2d_TrimmedCurve(ln, 0.0, len2d);
             e = BRepBuilderAPI_MakeEdge(seg, cone).Edge();
             if (!grow) e.Reverse();  // the pieces run the same way along the axis
         }
@@ -229,7 +232,7 @@ double mesh_volume(const TopoDS_Shape& s) {
     for (TopExp_Explorer ex(s, TopAbs_FACE); ex.More(); ex.Next()) {
         const TopoDS_Face f = TopoDS::Face(ex.Current());
         TopLoc_Location loc;
-        Handle(Poly_Triangulation) tr = BRep_Tool::Triangulation(f, loc);
+        occ::handle<Poly_Triangulation> tr = BRep_Tool::Triangulation(f, loc);
         if (tr.IsNull()) continue;
         const bool rev = f.Orientation() == TopAbs_REVERSED;
         for (int t = 1; t <= tr->NbTriangles(); ++t) {
@@ -293,7 +296,7 @@ QymStatus groove_of(const Helix& hx, const LaidProfile& prof, const HelixSpan& s
         for (const ProfilePoint& p : pts) mp.Add(hx.point_at(p.at, u, span.depth(u * hx.asc)));
         mp.Close();
         if (!mp.IsDone()) return helix_not_built(QymHelixStage::Cap, "an end cap did not close into a loop");
-        BRepBuilderAPI_MakeFace mf(mp.Wire(), Standard_True);
+        BRepBuilderAPI_MakeFace mf(mp.Wire(), true);
         if (!mf.IsDone()) return helix_not_built(QymHelixStage::Cap, "the loop of an end cap did not become a face");
         sew.Add(mf.Face());
     }
@@ -324,7 +327,7 @@ QymStatus groove_of(const Helix& hx, const LaidProfile& prof, const HelixSpan& s
         // behaviour: along +Z it removed 12.6 cm^3, along -Z nothing). `VolumeProperties` is off by whole multiples on
         // helical surfaces and its sign came out positive both ways; the signed volume of a coarse mesh is honest.
         BRepTools::Clean(groove);
-        BRepMesh_IncrementalMesh im(groove, std::max(hx.radius * 0.05, 0.05), Standard_False, 0.6, Standard_True);
+        BRepMesh_IncrementalMesh im(groove, std::max(hx.radius * 0.05, 0.05), false, 0.6, true);
         im.Perform();
         if (mesh_volume(groove) < 0.0) groove.Reverse();
         BRepTools::Clean(groove);
@@ -366,7 +369,7 @@ QymLabels relief_labels(const TopoDS_Shape& tool, QymReliefKind kind, QymHelixEn
     QymLabels out;
     const QymLabel label = qym_role(QymFaceRole::ThreadRelief, static_cast<uint32_t>(kind), static_cast<uint32_t>(end));
     for (TopExp_Explorer ex(tool, TopAbs_FACE); ex.More(); ex.Next()) {
-        BRepAdaptor_Surface as(TopoDS::Face(ex.Current()), Standard_False);
+        BRepAdaptor_Surface as(TopoDS::Face(ex.Current()), false);
         const bool principal = kind != QymReliefKind::LeadIn
                                    ? as.GetType() == GeomAbs_Cylinder && std::abs(as.Cylinder().Radius() - root) < 1e-6
                                    : as.GetType() == GeomAbs_Cone;
@@ -546,7 +549,7 @@ extern "C" QymStatus qym_build_helical(const QymContext* cx, const QymHelicalAsk
         for (uint32_t k = 1; k < ns; ++k) {
             gp_Trsf turn;
             turn.SetRotation(gp_Ax1(o, d), 2.0 * M_PI * k / ns);
-            BRepBuilderAPI_Transform xf(first.shape, turn, Standard_True);
+            BRepBuilderAPI_Transform xf(first.shape, turn, true);
             LabelledTool copy;
             copy.shape = xf.Shape();
             for (QymLabels::Iterator it(first.faces); it.More(); it.Next()) {
@@ -640,8 +643,8 @@ extern "C" QymStatus qym_build_helical(const QymContext* cx, const QymHelicalAsk
 
         // THE BODY: the base gives all its labels, every tool those its recipe made; the pieces of the crests between
         // turns recorded as pieces of the face they were cut from
-        TopTools_ListOfShape args;
-        TopTools_ListOfShape tool_list;
+        QymShapeList args;
+        QymShapeList tool_list;
         args.Append(base->shape);
         std::vector<QymShape> named(tools.size());
         QymResultSpec spec;
@@ -705,7 +708,7 @@ extern "C" QymStatus qym_build_helical(const QymContext* cx, const QymHelicalAsk
                     if (!before.split_of.IsBound(f)) continue;
                     const QymLabel of = before.split_of.Find(f);
                     const uint32_t ix = before.split_index.IsBound(f) ? before.split_index.Find(f) : 1;
-                    const TopTools_ListOfShape& mod = cut.Modified(f);
+                    const QymShapeList& mod = cut.Modified(f);
                     if (mod.IsEmpty()) {
                         if (!n.split_of.IsBound(f) && n.faces.IsBound(f)) {
                             n.split_of.Bind(f, of);
@@ -713,7 +716,7 @@ extern "C" QymStatus qym_build_helical(const QymContext* cx, const QymHelicalAsk
                         }
                         continue;
                     }
-                    for (TopTools_ListIteratorOfListOfShape it(mod); it.More(); it.Next()) {
+                    for (QymShapeList::Iterator it(mod); it.More(); it.Next()) {
                         if (n.split_of.IsBound(it.Value())) continue;
                         n.split_of.Bind(it.Value(), of);
                         n.split_index.Bind(it.Value(), ix);

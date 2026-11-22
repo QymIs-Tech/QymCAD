@@ -237,6 +237,7 @@ fn rim_blends() -> [RimBlend; 2] {
                 Work::Fillet(FilletAsk {
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     radius: FilletRadius::Constant { radius: Length::mm(1.0) },
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
                 })
             },
         },
@@ -246,6 +247,7 @@ fn rim_blends() -> [RimBlend; 2] {
                 Work::Chamfer(ChamferAsk {
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     size: ChamferSize::Equal { leg: Length::mm(1.0) },
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
                 })
             },
         },
@@ -386,6 +388,7 @@ fn a_thread_on_a_shaft_bevelled_at_its_end_lands() {
         let work = Work::Chamfer(ChamferAsk {
             edges: EdgeChoice::Named { edges: vec![rim] },
             size: ChamferSize::Equal { leg: Length::mm(1.0) },
+            chain: qymcad_kernel_port::ChainReach::Tangent,
         });
         k.apply(Ask::on(Lands { body: BEVELLED, from: TUBE }, work, Intent::ChangesFaces)).expect("the bevel");
         BEVELLED

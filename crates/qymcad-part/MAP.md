@@ -419,6 +419,13 @@ The tools that work the edges of a body: the fillet (edges, the edges of faces, 
 - `const FILLET_VARIED_TOO_WIDE: f64` - A radius at the left end of the top front edge the kernel cannot run to 2 at its right end: the released kernel built the fillet running from 12 and from 20 to 2 (11481.6 and 10727.4 mm^3) and refused it from 30 and from 45 (`fillet_at_vertices`: "the kernel could not round these edges with the radii given at their vertices"; stand `bench-old` `fillet_wide`).
 - `const CHAMFER_LEG: f64` - The setback a chamfer opens with.
 - `const CHAMFER_ANGLE: f64` - The angle a chamfer by a setback and an angle opens with: the same cut as two equal setbacks.
+- `const TANGENT: &str` - The switch of a rounding and a bevel that takes the edges tangent to an edge picked along with it.
+- `fn along_tangent(key: &SwitchKey) -> qymcad_tool::SwitchSpec` - THE SWITCH "ALONG TANGENT EDGES", ticked as a fresh take opens: ticked, the chain of edges tangent to an edge picked is blended; unticked, the edges picked only, the blend stopping where its neighbour is tangent and not picked.
+- `fn reach_of(lit: Lit) -> EdgeReach` - How far a blend reaches, by the switch "Along tangent edges".
+- `fn lit_of(reach: EdgeReach) -> Lit` - The switch "Along tangent edges" of a blend reopened.
+- `fn side_switch(key: &SwitchKey, asymmetric: &Shown) -> qymcad_tool::SwitchSpec` - The switch of a two-sized chamfer that measures its first size on the other face of each edge's pair, shown while the sizes are not equal.
+- `fn bevelled_slot(edges: &SlotKey) -> qymcad_tool::SlotSpec` - The slot of the edges a chamfer bevels (or faces, every edge of which is bevelled).
+- `fn reference_slot(reference: &SlotKey, asymmetric: &Shown) -> qymcad_tool::SlotSpec` - The slot of the face a two-sized chamfer measures its first size on, offered off the symmetric chamfer only.
 - `struct Fillet` - The fillet: edges picked (or faces, every edge of which is rounded and keeps up as the face gains edges), one radius; each vertex picked gets a radius of its own, the field's number until one is typed at that vertex.
 - `impl Fillet`
   - `fn new(bench: &WorkbenchId) -> Result<Fillet, PartFault>`

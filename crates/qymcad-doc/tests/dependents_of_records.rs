@@ -43,6 +43,7 @@ fn built() -> Grown {
             edges: picked(ids.face),
             size: ChamferSize::Symmetric { distance: lit(1.0) },
             reference: ChamferReference { face: None, otherwise: FaceOfPair::First, order: LegOrder::Axes },
+            reach: EdgeReach::TangentChain,
         };
         Ok(fixture::node(edit, ids.part_a, FeatureKind::Chamfer(chamfer)))
     });

@@ -198,6 +198,7 @@ fn a_body_deleted_alone_leaves_nothing_of_it_and_its_rounding_red() {
         edges: qymcad_doc::TopoRef::picks(vec![bench.pick(base, edge)]),
         radius: Value::literal(1.0),
         at_vertices: Vec::new(),
+        reach: qymcad_doc::EdgeReach::TangentChain,
     });
     let rounding = made_node(&mut bench, spec);
     bench.settle();

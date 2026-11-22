@@ -16,7 +16,7 @@
 std::string qym_step_name(const TDF_Label& l);
 
 /// A name as an IGES file writes it, in UTF-8.
-std::string qym_iges_name(const Handle(TCollection_HAsciiString) & h);
+std::string qym_iges_name(const occ::handle<TCollection_HAsciiString> & h);
 
 /// The name an IGES entity carries as a name property.
-std::string qym_iges_own_name(const Handle(IGESData_IGESEntity) & e);
+std::string qym_iges_own_name(const occ::handle<IGESData_IGESEntity> & e);

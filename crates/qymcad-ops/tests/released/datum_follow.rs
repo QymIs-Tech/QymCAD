@@ -350,6 +350,7 @@ fn rounded_plate(bench: &mut Bench, width: f64) -> Plate {
             vertex: TopoRef::one(bench.pick(plate, vertex)),
             radius: qymcad_doc::Value::literal(2.0),
         }],
+        reach: qymcad_doc::EdgeReach::TangentChain,
     }));
     bench.settle();
     Plate { sketch, rounding }

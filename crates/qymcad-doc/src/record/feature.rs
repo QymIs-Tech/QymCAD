@@ -233,7 +233,7 @@ fn profiles(w: &mut dyn Walker, kind: &mut FeatureKind) {
 /// Walks the operations that change a body in place.
 fn finishes(w: &mut dyn Walker, kind: &mut FeatureKind) {
     match kind {
-        FeatureKind::Fillet(FilletFeature { source, edges, radius: _, at_vertices }) => {
+        FeatureKind::Fillet(FilletFeature { source, edges, radius: _, at_vertices, reach: _ }) => {
             walk_body(w, source);
             topo(w, edges);
             for at in at_vertices {
@@ -241,7 +241,7 @@ fn finishes(w: &mut dyn Walker, kind: &mut FeatureKind) {
                 topo(w, vertex);
             }
         }
-        FeatureKind::Chamfer(ChamferFeature { source, edges, size: _, reference }) => {
+        FeatureKind::Chamfer(ChamferFeature { source, edges, size: _, reference, reach: _ }) => {
             walk_body(w, source);
             topo(w, edges);
             let ChamferReference { face, otherwise: _, order: _ } = reference;

@@ -61,7 +61,11 @@ fn the_edges_of_a_cube_keep_their_names_and_are_rounded_by_them() {
         default: Length::mm(0.5),
         at: vec![RadiusAt { at: upright.edge.end, radius: Length::mm(3.0) }],
     };
-    let work = Work::Fillet(FilletAsk { edges: EdgeChoice::Named { edges: vec![edge] }, radius: growing });
+    let work = Work::Fillet(FilletAsk {
+        edges: EdgeChoice::Named { edges: vec![edge] },
+        radius: growing,
+        chain: qymcad_kernel_port::ChainReach::Tangent,
+    });
     let step = Step { work, intent: Intent::ChangesFaces, sources: picks(&[edge]) };
     match n.on(body, step) {
         Ok(rounded) => {

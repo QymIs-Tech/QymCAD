@@ -58,6 +58,7 @@ fn rounded(bench: &mut Bench) -> Rounded {
         edges: TopoRef::picks(vec![bench.pick(plate, front)]),
         radius: Value::literal(2.0),
         at_vertices: Vec::new(),
+        reach: qymcad_doc::EdgeReach::TangentChain,
     });
     let rounding = made_node(bench, spec);
     bench.settle();
@@ -74,6 +75,7 @@ fn deleting_a_rounding_does_not_break_a_chamfer_on_the_other_side() {
         edges: TopoRef::picks(vec![bench.pick(rounding, back)]),
         size: ChamferSize::Symmetric { distance: Value::literal(2.0) },
         reference: ChamferReference { face: None, otherwise: FaceOfPair::First, order: qymcad_doc::LegOrder::Axes },
+        reach: qymcad_doc::EdgeReach::TangentChain,
     });
     let chamfer = made_node(&mut bench, spec);
     bench.settle();
@@ -159,6 +161,7 @@ fn what_stands_on_a_red_node_is_red_too() {
         edges: TopoRef::picks(vec![bench.pick(plate, back)]),
         size: ChamferSize::Symmetric { distance: Value::literal(2.0) },
         reference: ChamferReference { face: None, otherwise: FaceOfPair::First, order: qymcad_doc::LegOrder::Axes },
+        reach: qymcad_doc::EdgeReach::TangentChain,
     });
     let chamfer = made_node(&mut bench, spec);
     bench.settle();
@@ -168,6 +171,7 @@ fn what_stands_on_a_red_node_is_red_too() {
         edges: TopoRef::picks(vec![bench.pick(chamfer, front)]),
         radius: Value::literal(2.0),
         at_vertices: Vec::new(),
+        reach: qymcad_doc::EdgeReach::TangentChain,
     });
     let rounding = made_node(&mut bench, spec);
     bench.settle();
@@ -194,6 +198,7 @@ fn deleting_a_pocket_on_the_part_body_does_not_break_the_chamfer_below_it() {
         edges: TopoRef::picks(vec![bench.pick(pocket, back)]),
         size: ChamferSize::Symmetric { distance: Value::literal(2.0) },
         reference: ChamferReference { face: None, otherwise: FaceOfPair::First, order: qymcad_doc::LegOrder::Axes },
+        reach: qymcad_doc::EdgeReach::TangentChain,
     });
     let chamfer = made_node(&mut bench, spec);
     bench.settle();
@@ -222,6 +227,7 @@ fn every_reader_of_a_rounding_deleted_reads_the_body_under_it() {
         edges: TopoRef::picks(vec![bench.pick(rounding, back)]),
         size: ChamferSize::Symmetric { distance: Value::literal(2.0) },
         reference: ChamferReference { face: None, otherwise: FaceOfPair::First, order: qymcad_doc::LegOrder::Axes },
+        reach: qymcad_doc::EdgeReach::TangentChain,
     });
     let chamfer = made_node(&mut bench, spec);
     bench.settle();

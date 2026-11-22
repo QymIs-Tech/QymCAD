@@ -12,9 +12,10 @@
 #include <Geom_Plane.hxx>
 #include <Geom_SphericalSurface.hxx>
 #include <Geom_ToroidalSurface.hxx>
-#include <TColStd_Array1OfInteger.hxx>
-#include <TColStd_Array1OfReal.hxx>
-#include <TColgp_Array2OfPnt.hxx>
+
+#include <NCollection_Array1.hxx>
+#include <gp_Pnt.hxx>
+#include <NCollection_Array2.hxx>
 
 #include <algorithm>
 
@@ -73,25 +74,25 @@ int qym_samples(double span, int least) {
 }
 
 /// A surface interpolated through a grid, or null where it does not come through.
-Handle(Geom_Surface) qym_through(const TColgp_Array2OfPnt& grid, Standard_Boolean closed) {
+occ::handle<Geom_Surface> qym_through(const NCollection_Array2<gp_Pnt>& grid, bool closed) {
     GeomAPI_PointsToBSplineSurface fit;
     fit.Interpolate(grid, closed);
-    return fit.IsDone() ? Handle(Geom_Surface)(fit.Surface()) : Handle(Geom_Surface)();
+    return fit.IsDone() ? occ::handle<Geom_Surface>(fit.Surface()) : occ::handle<Geom_Surface>();
 }
 
 /// A HELIX: sampled every 5 deg of its turn and at four distances across its reach, interpolated. Along the distance
 /// the profile is straight, which a cubic holds exactly. The distance runs outside in, so that the surface's own normal
 /// points the way (radial, axial) does; past the face's own distances it reaches on by half its reach.
-Handle(Geom_Surface) qym_helix_surface(const QymHelixFace& h) {
+occ::handle<Geom_Surface> qym_helix_surface(const QymHelixFace& h) {
     QymScrewFrame f;
-    if (!qym_screw_frame(h.screw, f) || std::abs(h.axial) < QYM_AXIAL_FLOOR) return Handle(Geom_Surface)();
+    if (!qym_screw_frame(h.screw, f) || std::abs(h.axial) < QYM_AXIAL_FLOOR) return occ::handle<Geom_Surface>();
     const double t0 = h.turn.from - QYM_REACH_ON;
     const double t1 = h.turn.to + QYM_REACH_ON;
     const double wide = std::max(h.reach.to - h.reach.from, QYM_LEAST_REACH);
     const double r0 = std::max(h.reach.from - 0.5 * wide, 0.5 * h.reach.from);
     const double r1 = h.reach.to + 0.5 * wide;
     const int nu = qym_samples(t1 - t0, 8);
-    TColgp_Array2OfPnt grid(1, nu, 1, 4);
+    NCollection_Array2<gp_Pnt> grid(1, nu, 1, 4);
     for (int i = 0; i < nu; ++i) {
         const double t = t0 + (t1 - t0) * i / (nu - 1);
         for (int j = 0; j < 4; ++j) {
@@ -101,22 +102,22 @@ Handle(Geom_Surface) qym_helix_surface(const QymHelixFace& h) {
                                               f.axis * (h.screw.rise * t + (h.offset - h.radial * r) / h.axial)));
         }
     }
-    return qym_through(grid, Standard_False);
+    return qym_through(grid, false);
 }
 
 /// A ROUND HELIX, sampled every 5 deg along its turn and round its circle, closed round the circle where the face goes
 /// all round it. Round the circle it runs backwards, so that its own normal points away from the middle.
-Handle(Geom_Surface) qym_round_helix_surface(const QymRoundHelixFace& h) {
+occ::handle<Geom_Surface> qym_round_helix_surface(const QymRoundHelixFace& h) {
     QymScrewFrame f;
-    if (!qym_screw_frame(h.screw, f)) return Handle(Geom_Surface)();
+    if (!qym_screw_frame(h.screw, f)) return occ::handle<Geom_Surface>();
     const double t0 = h.turn.from - QYM_REACH_ON;
     const double t1 = h.turn.to + QYM_REACH_ON;
-    const Standard_Boolean closed = h.circle.to - h.circle.from > 2.0 * M_PI - 2.0 * QYM_REACH_ON;
+    const bool closed = h.circle.to - h.circle.from > 2.0 * M_PI - 2.0 * QYM_REACH_ON;
     const double f0 = closed ? 0.0 : h.circle.from - QYM_REACH_ON;
     const double f1 = closed ? 2.0 * M_PI : h.circle.to + QYM_REACH_ON;
     const int nu = closed ? QYM_ROUND_HELIX_ROUND : qym_samples(f1 - f0, 4);
     const int nv = qym_samples(t1 - t0, 8);
-    TColgp_Array2OfPnt grid(1, nu, 1, nv);
+    NCollection_Array2<gp_Pnt> grid(1, nu, 1, nv);
     for (int j = 0; j < nv; ++j) {
         const double t = t0 + (t1 - t0) * j / (nv - 1);
         const gp_Vec out = f.x * std::cos(t) + f.y * std::sin(t);
@@ -132,18 +133,18 @@ Handle(Geom_Surface) qym_round_helix_surface(const QymRoundHelixFace& h) {
 
 /// A COIL, sampled every 10 deg round the wire and every 5 deg along its turn, interpolated closed round the wire.
 /// Round the wire it runs the way that keeps its own normal pointing out of the wire.
-Handle(Geom_Surface) qym_coil_surface(const QymCoilFace& c) {
+occ::handle<Geom_Surface> qym_coil_surface(const QymCoilFace& c) {
     QymScrewFrame f;
-    if (!qym_screw_frame(c.screw, f)) return Handle(Geom_Surface)();
+    if (!qym_screw_frame(c.screw, f)) return occ::handle<Geom_Surface>();
     const double t0 = c.turn.from - QYM_REACH_ON;
     const double t1 = c.turn.to + QYM_REACH_ON;
     const int nv = qym_samples(t1 - t0, 8);
-    TColgp_Array2OfPnt grid(1, QYM_COIL_ROUND, 1, nv);
+    NCollection_Array2<gp_Pnt> grid(1, QYM_COIL_ROUND, 1, nv);
     for (int j = 0; j < nv; ++j) {
         const double t = t0 + (t1 - t0) * j / (nv - 1);
         const gp_Vec out = f.x * std::cos(t) + f.y * std::sin(t);
         const gp_Vec ahead = (f.y * std::cos(t) - f.x * std::sin(t)) * c.radius + f.axis * c.screw.rise;
-        if (!(ahead.Magnitude() > gp::Resolution())) return Handle(Geom_Surface)();
+        if (!(ahead.Magnitude() > gp::Resolution())) return occ::handle<Geom_Surface>();
         const gp_Vec tangent = ahead.Normalized();
         const gp_Vec normal = -out;
         const gp_Vec binormal = tangent.Crossed(normal);
@@ -154,7 +155,7 @@ Handle(Geom_Surface) qym_coil_surface(const QymCoilFace& c) {
                           middle.Translated((normal * std::cos(phi) + binormal * std::sin(phi)) * c.wire));
         }
     }
-    return qym_through(grid, Standard_True);
+    return qym_through(grid, true);
 }
 
 /// Clamped knots as distinct values and their multiplicities, or false where they do not count `poles + 4`.
@@ -171,26 +172,26 @@ bool qym_knots(const QymSlice<double>& flat, uint32_t poles, std::vector<double>
 }
 
 /// A FITTED WALL: a bicubic B-spline surface on its clamped knots, its poles row by row.
-Handle(Geom_Surface) qym_spline_surface(const QymSplineFace& s) {
+occ::handle<Geom_Surface> qym_spline_surface(const QymSplineFace& s) {
     if (s.poles_u < 4 || s.poles_v < 4 || !qym_slice_ok(s.poles) || !qym_slice_ok(s.knots_u) ||
         !qym_slice_ok(s.knots_v))
-        return Handle(Geom_Surface)();
-    if (s.poles.len != static_cast<size_t>(s.poles_u) * s.poles_v) return Handle(Geom_Surface)();
+        return occ::handle<Geom_Surface>();
+    if (s.poles.len != static_cast<size_t>(s.poles_u) * s.poles_v) return occ::handle<Geom_Surface>();
     std::vector<double> ku;
     std::vector<double> kv;
     std::vector<int> mu;
     std::vector<int> mv;
     if (!qym_knots(s.knots_u, s.poles_u, ku, mu) || !qym_knots(s.knots_v, s.poles_v, kv, mv))
-        return Handle(Geom_Surface)();
+        return occ::handle<Geom_Surface>();
     const int nu = static_cast<int>(s.poles_u);
     const int nv = static_cast<int>(s.poles_v);
-    TColgp_Array2OfPnt poles(1, nu, 1, nv);
+    NCollection_Array2<gp_Pnt> poles(1, nu, 1, nv);
     for (int b = 0; b < nv; ++b)
         for (int a = 0; a < nu; ++a) poles(a + 1, b + 1) = qym_pnt(s.poles.ptr[static_cast<size_t>(b * nu + a)]);
-    TColStd_Array1OfReal knots_u(1, static_cast<int>(ku.size()));
-    TColStd_Array1OfReal knots_v(1, static_cast<int>(kv.size()));
-    TColStd_Array1OfInteger mults_u(1, static_cast<int>(mu.size()));
-    TColStd_Array1OfInteger mults_v(1, static_cast<int>(mv.size()));
+    NCollection_Array1<double> knots_u(1, static_cast<int>(ku.size()));
+    NCollection_Array1<double> knots_v(1, static_cast<int>(kv.size()));
+    NCollection_Array1<int> mults_u(1, static_cast<int>(mu.size()));
+    NCollection_Array1<int> mults_v(1, static_cast<int>(mv.size()));
     for (size_t i = 0; i < ku.size(); ++i) {
         knots_u(static_cast<int>(i) + 1) = ku[i];
         mults_u(static_cast<int>(i) + 1) = mu[i];
@@ -207,7 +208,7 @@ Handle(Geom_Surface) qym_spline_surface(const QymSplineFace& s) {
 /// THE SURFACE OF A FACE; `inside` a point amid it. A sphere's axis is laid square to the way the face lies from the
 /// centre, so both poles stand aside of it. Null for a free form (it fills its border) and where a direction has no
 /// length.
-Handle(Geom_Surface) qym_recognised_surface(const QymRecSurface& s, const gp_Pnt& inside) {
+occ::handle<Geom_Surface> qym_recognised_surface(const QymRecSurface& s, const gp_Pnt& inside) {
     gp_Dir z;
     switch (s.tag) {
         case QymRecSurfaceTag::Plane:
@@ -237,5 +238,5 @@ Handle(Geom_Surface) qym_recognised_surface(const QymRecSurface& s, const gp_Pnt
         case QymRecSurfaceTag::Spline: return qym_spline_surface(s.spline);
         case QymRecSurfaceTag::Free: break;
     }
-    return Handle(Geom_Surface)();
+    return occ::handle<Geom_Surface>();
 }

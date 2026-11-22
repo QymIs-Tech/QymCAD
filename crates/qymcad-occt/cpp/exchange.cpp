@@ -30,7 +30,8 @@
 #include <ShapeFix_Solid.hxx>
 #include <TCollection_AsciiString.hxx>
 #include <TCollection_HAsciiString.hxx>
-#include <TDF_LabelSequence.hxx>
+#include <TDF_Label.hxx>
+#include <NCollection_Sequence.hxx>
 #include <TDF_Tool.hxx>
 #include <TDocStd_Document.hxx>
 #include <TopoDS.hxx>
@@ -51,6 +52,11 @@
 #include <istream>
 #include <map>
 #include <streambuf>
+#include <NCollection_IndexedMap.hxx>
+#include <NCollection_Map.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <TopoDS_Shape.hxx>
+#include "collections.hpp"
 
 /// An exact file read: the tree as rows, the face colours, and the solids, which the import owns.
 struct QymImport {
@@ -146,28 +152,28 @@ QymOptIndex qym_index(size_t i) { return QymOptIndex{QymHas::Present, static_cas
 // --- STEP ------------------------------------------------------------------------------------------------------------
 
 QymSrgb qym_srgb(const Quantity_Color& c) {
-    Standard_Real r = 0.0, g = 0.0, b = 0.0;
+    double r = 0.0, g = 0.0, b = 0.0;
     c.Values(r, g, b, Quantity_TOC_sRGB);
     return QymSrgb{r, g, b};
 }
 
-std::optional<QymSrgb> qym_colour_of(const Handle(XCAFDoc_ColorTool) & ct, const TDF_Label& l) {
+std::optional<QymSrgb> qym_colour_of(const occ::handle<XCAFDoc_ColorTool> & ct, const TDF_Label& l) {
     Quantity_Color c;
     if (l.IsNull()) return std::nullopt;
     if (ct->GetColor(l, XCAFDoc_ColorSurf, c) || ct->GetColor(l, XCAFDoc_ColorGen, c)) return qym_srgb(c);
     return std::nullopt;
 }
 
-std::optional<QymSrgb> qym_colour_of(const Handle(XCAFDoc_ColorTool) & ct, const TopoDS_Shape& s) {
+std::optional<QymSrgb> qym_colour_of(const occ::handle<XCAFDoc_ColorTool> & ct, const TopoDS_Shape& s) {
     Quantity_Color c;
     if (ct->GetColor(s, XCAFDoc_ColorSurf, c) || ct->GetColor(s, XCAFDoc_ColorGen, c)) return qym_srgb(c);
     return std::nullopt;
 }
 
 /// The colours the file gives single faces of `solid`, by the place of the face in its unique-face order.
-void qym_step_face_colours(const Handle(XCAFDoc_ColorTool) & ct, const TopoDS_Shape& solid,
+void qym_step_face_colours(const occ::handle<XCAFDoc_ColorTool> & ct, const TopoDS_Shape& solid,
                            std::vector<QymFaceColour>& out) {
-    TopTools_MapOfShape seen;
+    QymShapeSet seen;
     uint32_t place = 0;
     for (TopExp_Explorer ex(solid, TopAbs_FACE); ex.More(); ex.Next()) {
         if (!seen.Add(ex.Current())) continue;
@@ -204,7 +210,7 @@ void qym_repeat_pieces(QymTree& tree, size_t was, size_t at) {
 
 /// A body stays in the coordinates of its own product and the tree places it: a body baked into the world where it
 /// stands could not be moved or mated as a part.
-void qym_step_walk(const Handle(XCAFDoc_ColorTool) & ct, const TDF_Label& label, QymOptIndex parent, QymTree& tree,
+void qym_step_walk(const occ::handle<XCAFDoc_ColorTool> & ct, const TDF_Label& label, QymOptIndex parent, QymTree& tree,
                    std::map<std::string, size_t>& first) {
     TDF_Label product = label;
     TopLoc_Location loc;
@@ -222,9 +228,9 @@ void qym_step_walk(const Handle(XCAFDoc_ColorTool) & ct, const TDF_Label& label,
     const size_t at = tree.nodes.size();
     tree.nodes.push_back(node);
     if (XCAFDoc_ShapeTool::IsAssembly(product)) {
-        TDF_LabelSequence parts;
+        NCollection_Sequence<TDF_Label> parts;
         XCAFDoc_ShapeTool::GetComponents(product, parts);
-        for (Standard_Integer i = 1; i <= parts.Length(); ++i)
+        for (int i = 1; i <= parts.Length(); ++i)
             qym_step_walk(ct, parts.Value(i), qym_index(at), tree, first);
         return;
     }
@@ -277,8 +283,8 @@ struct QymStepDefaults : STEPControl_Reader {
 /// and the person mends it with faces and patches.
 IFSelect_ReturnStatus qym_step_tree(const QymSlice<uint8_t>& bytes, QymTree& tree) {
     Interface_Static::SetCVal("xstep.cascade.unit", "MM");
-    Handle(XCAFApp_Application) app = XCAFApp_Application::GetApplication();
-    Handle(TDocStd_Document) doc;
+    occ::handle<XCAFApp_Application> app = XCAFApp_Application::GetApplication();
+    occ::handle<TDocStd_Document> doc;
     app->NewDocument("MDTV-XCAF", doc);
     STEPCAFControl_Reader reader;
     reader.SetNameMode(true);
@@ -294,11 +300,11 @@ IFSelect_ReturnStatus qym_step_tree(const QymSlice<uint8_t>& bytes, QymTree& tre
     // the document is closed whatever the transfer throws, then the throw goes on to be told
     try {
         if (read == IFSelect_RetDone && reader.Transfer(doc)) {
-            const Handle(XCAFDoc_ColorTool) ct = XCAFDoc_DocumentTool::ColorTool(doc->Main());
-            TDF_LabelSequence roots;
+            const occ::handle<XCAFDoc_ColorTool> ct = XCAFDoc_DocumentTool::ColorTool(doc->Main());
+            NCollection_Sequence<TDF_Label> roots;
             XCAFDoc_DocumentTool::ShapeTool(doc->Main())->GetFreeShapes(roots);
             std::map<std::string, size_t> first;  // the node of each product's first occurrence, by its label
-            for (Standard_Integer i = 1; i <= roots.Length(); ++i)
+            for (int i = 1; i <= roots.Length(); ++i)
                 qym_step_walk(ct, roots.Value(i), QymOptIndex{QymHas::Absent, 0}, tree, first);
         }
     } catch (...) {
@@ -313,30 +319,30 @@ IFSelect_ReturnStatus qym_step_tree(const QymSlice<uint8_t>& bytes, QymTree& tre
 
 /// The colour an IGES entity is drawn in: a colour entity (314, its components in per cent) or one of the eight
 /// numbered colours of the standard.
-std::optional<QymSrgb> qym_iges_colour(const Handle(IGESData_IGESEntity) & e) {
+std::optional<QymSrgb> qym_iges_colour(const occ::handle<IGESData_IGESEntity> & e) {
     if (e.IsNull()) return std::nullopt;
     if (e->DefColor() == IGESData_DefReference) {
-        const Handle(IGESGraph_Color) c = Handle(IGESGraph_Color)::DownCast(e->Color());
+        const occ::handle<IGESGraph_Color> c = occ::down_cast<IGESGraph_Color>(e->Color());
         if (c.IsNull()) return std::nullopt;
-        Standard_Real r = 0.0, g = 0.0, b = 0.0;
+        double r = 0.0, g = 0.0, b = 0.0;
         c->RGBIntensity(r, g, b);
         return QymSrgb{r / 100.0, g / 100.0, b / 100.0};
     }
     static const QymSrgb numbered[8] = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1},
                                         {1, 1, 0}, {1, 0, 1}, {0, 1, 1}, {1, 1, 1}};
-    const Standard_Integer n = e->DefColor() == IGESData_DefValue ? e->RankColor() : 0;
+    const int n = e->DefColor() == IGESData_DefValue ? e->RankColor() : 0;
     if (n < 1 || n > 8) return std::nullopt;
     return numbered[n - 1];
 }
 
 /// The colour of a solid: its own, or the one most of its faces have. Files colour faces only, and a face of another
 /// colour - a thread, a label - is a face of a colour of its own, not a reason to leave the whole part without one.
-std::optional<QymSrgb> qym_solid_colour(const Handle(IGESData_IGESEntity) & e) {
+std::optional<QymSrgb> qym_solid_colour(const occ::handle<IGESData_IGESEntity> & e) {
     if (const std::optional<QymSrgb> own = qym_iges_colour(e)) return own;
-    const Handle(IGESSolid_ManifoldSolid) m = Handle(IGESSolid_ManifoldSolid)::DownCast(e);
+    const occ::handle<IGESSolid_ManifoldSolid> m = occ::down_cast<IGESSolid_ManifoldSolid>(e);
     if (m.IsNull() || m->Shell().IsNull()) return std::nullopt;
     std::vector<QymSrgb> seen;
-    for (Standard_Integer i = 1; i <= m->Shell()->NbFaces(); ++i)
+    for (int i = 1; i <= m->Shell()->NbFaces(); ++i)
         if (const std::optional<QymSrgb> c = qym_iges_colour(m->Shell()->Face(i))) seen.push_back(*c);
     return qym_most(seen);
 }
@@ -344,14 +350,14 @@ std::optional<QymSrgb> qym_solid_colour(const Handle(IGESData_IGESEntity) & e) {
 /// The faces of `solid` whose colour in the file differs from the body's (every coloured face when the body has none),
 /// by the place of the face in the solid's unique-face order. A face of the file is found in the body through what the
 /// reading made of it.
-void qym_iges_face_colours(IGESControl_Reader& reader, const Handle(IGESData_IGESEntity) & e, const TopoDS_Shape& solid,
+void qym_iges_face_colours(IGESControl_Reader& reader, const occ::handle<IGESData_IGESEntity> & e, const TopoDS_Shape& solid,
                            QymTreeNode& node) {
-    const Handle(IGESSolid_ManifoldSolid) m = Handle(IGESSolid_ManifoldSolid)::DownCast(e);
+    const occ::handle<IGESSolid_ManifoldSolid> m = occ::down_cast<IGESSolid_ManifoldSolid>(e);
     if (m.IsNull() || m->Shell().IsNull()) return;
-    TopTools_IndexedMapOfShape places;
+    QymShapeIndex places;
     TopExp::MapShapes(solid, TopAbs_FACE, places);
-    const Handle(Transfer_TransientProcess) & tp = reader.WS()->TransferReader()->TransientProcess();
-    for (Standard_Integer i = 1; i <= m->Shell()->NbFaces(); ++i) {
+    const occ::handle<Transfer_TransientProcess> & tp = reader.WS()->TransferReader()->TransientProcess();
+    for (int i = 1; i <= m->Shell()->NbFaces(); ++i) {
         const std::optional<QymSrgb> c = qym_iges_colour(m->Shell()->Face(i));
         if (!c || (node.colour && qym_same_colour(*c, *node.colour))) continue;
         const TopoDS_Shape f = TransferBRep::ShapeResult(tp, m->Shell()->Face(i));
@@ -381,19 +387,19 @@ std::vector<TopoDS_Shape> qym_pieces_of(const TopoDS_Shape& sewn) {
 /// anew, and its history says which surface it was. Each body is a node under `parent`, named `name` (numbered when the
 /// set sews into several), its colour the one most of its faces have, and the faces of another colour faces of a colour
 /// of their own.
-void qym_iges_sewn(IGESControl_Reader& reader, const std::vector<Handle(IGESData_IGESEntity)>& members,
+void qym_iges_sewn(IGESControl_Reader& reader, const std::vector<occ::handle<IGESData_IGESEntity>>& members,
                    QymOptIndex parent, const std::string& name, QymTree& tree) {
-    BRepBuilderAPI_Sewing sew(QYM_IGES_SEWING, Standard_True, Standard_True, Standard_True);
+    BRepBuilderAPI_Sewing sew(QYM_IGES_SEWING, true, true, true);
     struct Painted {
         TopoDS_Shape face;
         QymSrgb colour;
     };
     std::vector<Painted> painted;
-    for (const Handle(IGESData_IGESEntity) & e : members) {
+    for (const occ::handle<IGESData_IGESEntity> & e : members) {
         const std::optional<QymSrgb> c = qym_iges_colour(e);
-        const Standard_Integer before = reader.NbShapes();
+        const int before = reader.NbShapes();
         reader.TransferEntity(e);
-        for (Standard_Integer k = before + 1; k <= reader.NbShapes(); ++k)
+        for (int k = before + 1; k <= reader.NbShapes(); ++k)
             for (TopExp_Explorer ex(reader.Shape(k), TopAbs_FACE); ex.More(); ex.Next()) {
                 sew.Add(ex.Current());
                 if (c) painted.push_back(Painted{ex.Current(), *c});
@@ -402,7 +408,7 @@ void qym_iges_sewn(IGESControl_Reader& reader, const std::vector<Handle(IGESData
     sew.Perform();
     const TopoDS_Shape sewn = sew.SewedShape();
     if (sewn.IsNull()) return;
-    NCollection_DataMap<TopoDS_Shape, QymSrgb, TopTools_ShapeMapHasher> colour_of;
+    QymShapeMap<QymSrgb> colour_of;
     for (const Painted& p : painted) {
         const TopoDS_Shape now = sew.IsModified(p.face) ? sew.Modified(p.face) : p.face;
         colour_of.UnBind(now);
@@ -413,7 +419,7 @@ void qym_iges_sewn(IGESControl_Reader& reader, const std::vector<Handle(IGESData
         QymTreeNode node;
         node.parent = parent;
         node.name = pieces.size() == 1 || name.empty() ? name : name + " " + std::to_string(k + 1);
-        TopTools_IndexedMapOfShape places;
+        QymShapeIndex places;
         TopExp::MapShapes(pieces[k], TopAbs_FACE, places);
         std::vector<QymFaceColour> coloured;
         for (int i = 1; i <= places.Extent(); ++i)
@@ -433,14 +439,14 @@ void qym_iges_sewn(IGESControl_Reader& reader, const std::vector<Handle(IGESData
 /// The solids an entity transfers into, each with the entity it came from.
 struct QymOwnSolid {
     TopoDS_Shape solid;
-    Handle(IGESData_IGESEntity) entity;
+    occ::handle<IGESData_IGESEntity> entity;
 };
 
-void qym_transfer_solids(IGESControl_Reader& reader, const Handle(IGESData_IGESEntity) & e,
+void qym_transfer_solids(IGESControl_Reader& reader, const occ::handle<IGESData_IGESEntity> & e,
                          std::vector<QymOwnSolid>& own) {
-    const Standard_Integer before = reader.NbShapes();
+    const int before = reader.NbShapes();
     reader.TransferEntity(e);
-    for (Standard_Integer k = before + 1; k <= reader.NbShapes(); ++k)
+    for (int k = before + 1; k <= reader.NbShapes(); ++k)
         for (TopExp_Explorer ex(reader.Shape(k), TopAbs_SOLID); ex.More(); ex.Next())
             own.push_back(QymOwnSolid{ex.Current(), e});
 }
@@ -448,9 +454,9 @@ void qym_transfer_solids(IGESControl_Reader& reader, const Handle(IGESData_IGESE
 /// One instance of a subfigure (408) and what its definition (308) holds. A definition met before is not read again
 /// when it holds bodies: its instance repeats the first one's, as a repeated STEP product does; one that holds
 /// instances is walked again, so the parts under it come as repeats themselves.
-void qym_iges_walk(IGESControl_Reader& reader, const Handle(IGESBasic_SingularSubfigure) & inst, QymOptIndex parent,
+void qym_iges_walk(IGESControl_Reader& reader, const occ::handle<IGESBasic_SingularSubfigure> & inst, QymOptIndex parent,
                    QymTree& tree, std::map<const Standard_Transient*, size_t>& first) {
-    const Handle(IGESBasic_SubfigureDef) def = inst->Subfigure();
+    const occ::handle<IGESBasic_SubfigureDef> def = inst->Subfigure();
     QymTreeNode node;
     node.parent = parent;
     // THE PRODUCT'S NAME IS ON ITS DEFINITION. The name property of an instance (406) names the assembly it stands in:
@@ -477,18 +483,18 @@ void qym_iges_walk(IGESControl_Reader& reader, const Handle(IGESBasic_SingularSu
     const size_t at = tree.nodes.size();
     tree.nodes.push_back(node);
     if (def.IsNull()) return;
-    std::vector<Handle(IGESData_IGESEntity)> bodies;
-    std::vector<Handle(IGESBasic_SingularSubfigure)> inner;
-    for (Standard_Integer i = 1; i <= def->NbEntities(); ++i) {
-        const Handle(IGESData_IGESEntity) e = def->AssociatedEntity(i);
+    std::vector<occ::handle<IGESData_IGESEntity>> bodies;
+    std::vector<occ::handle<IGESBasic_SingularSubfigure>> inner;
+    for (int i = 1; i <= def->NbEntities(); ++i) {
+        const occ::handle<IGESData_IGESEntity> e = def->AssociatedEntity(i);
         if (e.IsNull()) continue;
-        const Handle(IGESBasic_SingularSubfigure) sub = Handle(IGESBasic_SingularSubfigure)::DownCast(e);
+        const occ::handle<IGESBasic_SingularSubfigure> sub = occ::down_cast<IGESBasic_SingularSubfigure>(e);
         if (!sub.IsNull())
             inner.push_back(sub);
         else if (e->TypeNumber() == 186 || e->TypeNumber() == 514)
             bodies.push_back(e);
     }
-    for (const Handle(IGESBasic_SingularSubfigure) & sub : inner)
+    for (const occ::handle<IGESBasic_SingularSubfigure> & sub : inner)
         qym_iges_walk(reader, sub, qym_index(at), tree, first);
     if (bodies.empty()) return;
     const auto seen = first.find(def.get());
@@ -503,7 +509,7 @@ void qym_iges_walk(IGESControl_Reader& reader, const Handle(IGESBasic_SingularSu
     // every body in the definition's own coordinates: an entity transferred by itself carries only its own
     // transformation, not the instance's
     std::vector<QymOwnSolid> own;
-    for (const Handle(IGESData_IGESEntity) & e : bodies) qym_transfer_solids(reader, e, own);
+    for (const occ::handle<IGESData_IGESEntity> & e : bodies) qym_transfer_solids(reader, e, own);
     if (own.size() == 1 && inner.empty()) {
         tree.solids.push_back(own[0].solid);
         QymTreeNode& here = tree.nodes[at];
@@ -525,8 +531,8 @@ void qym_iges_walk(IGESControl_Reader& reader, const Handle(IGESBasic_SingularSu
 }
 
 /// Surfaces and open shells standing on their own: sewn by the group that lists them.
-bool qym_iges_loose(const Handle(IGESData_IGESEntity) & e) {
-    static const Standard_Integer loose_types[] = {514, 144, 143, 128, 108, 114, 118, 120,
+bool qym_iges_loose(const occ::handle<IGESData_IGESEntity> & e) {
+    static const int loose_types[] = {514, 144, 143, 128, 108, 114, 118, 120,
                                                    122, 140, 190, 192, 194, 196, 198};
     return !e.IsNull() &&
            std::find(std::begin(loose_types), std::end(loose_types), e->TypeNumber()) != std::end(loose_types);
@@ -537,33 +543,33 @@ bool qym_iges_loose(const Handle(IGESData_IGESEntity) & e) {
 /// subassembly holding what it lists, a group listed in another stands under it. A member of a group is logically
 /// dependent on it (status 2) and still a body of its own; only a physically dependent entity (1, 3) is a part of
 /// another. Surfaces and open shells (514) standing on their own are sewn by the group that lists them.
-bool qym_iges_flat(IGESControl_Reader& reader, const Handle(IGESData_IGESModel) & model, QymTree& tree) {
-    std::vector<Handle(IGESData_IGESEntity)> bodies;
-    std::vector<Handle(IGESData_IGESEntity)> loose;
-    std::vector<Handle(IGESBasic_Group)> groups;
-    for (Standard_Integer i = 1; i <= model->NbEntities(); ++i) {
-        const Handle(IGESData_IGESEntity) e = model->Entity(i);
-        const Standard_Integer dep = e->SubordinateStatus();
+bool qym_iges_flat(IGESControl_Reader& reader, const occ::handle<IGESData_IGESModel> & model, QymTree& tree) {
+    std::vector<occ::handle<IGESData_IGESEntity>> bodies;
+    std::vector<occ::handle<IGESData_IGESEntity>> loose;
+    std::vector<occ::handle<IGESBasic_Group>> groups;
+    for (int i = 1; i <= model->NbEntities(); ++i) {
+        const occ::handle<IGESData_IGESEntity> e = model->Entity(i);
+        const int dep = e->SubordinateStatus();
         if (dep == 1 || dep == 3 || e->BlankStatus() != 0) continue;
         if (qym_iges_loose(e)) {
             loose.push_back(e);
             continue;
         }
         if (e->TypeNumber() == 186) bodies.push_back(e);
-        const Handle(IGESBasic_Group) g = Handle(IGESBasic_Group)::DownCast(e);
+        const occ::handle<IGESBasic_Group> g = occ::down_cast<IGESBasic_Group>(e);
         if (!g.IsNull()) groups.push_back(g);
     }
     if (bodies.empty() && loose.empty()) return false;
     // the group each body and each group stands in: the first that lists it
-    std::map<const Standard_Transient*, Handle(IGESBasic_Group)> within;
-    for (const Handle(IGESBasic_Group) & g : groups)
-        for (Standard_Integer k = 1; k <= g->NbEntities(); ++k) {
-            const Handle(IGESData_IGESEntity) m = g->Entity(k);
+    std::map<const Standard_Transient*, occ::handle<IGESBasic_Group>> within;
+    for (const occ::handle<IGESBasic_Group> & g : groups)
+        for (int k = 1; k <= g->NbEntities(); ++k) {
+            const occ::handle<IGESData_IGESEntity> m = g->Entity(k);
             if (!m.IsNull() && within.count(m.get()) == 0) within[m.get()] = g;
         }
     // a group's node, made when the first body under it is met; a group listing itself does not go round
     std::map<const Standard_Transient*, QymOptIndex> made;
-    const std::function<QymOptIndex(const Handle(IGESBasic_Group) &)> node_of = [&](const Handle(IGESBasic_Group) & g) {
+    const std::function<QymOptIndex(const occ::handle<IGESBasic_Group> &)> node_of = [&](const occ::handle<IGESBasic_Group> & g) {
         const auto was = made.find(g.get());
         if (was != made.end()) return was->second;
         made[g.get()] = QymOptIndex{QymHas::Absent, 0};
@@ -575,11 +581,11 @@ bool qym_iges_flat(IGESControl_Reader& reader, const Handle(IGESData_IGESModel) 
         tree.nodes.push_back(node);
         return made[g.get()] = qym_index(tree.nodes.size() - 1);
     };
-    const auto parent_of = [&](const Handle(IGESData_IGESEntity) & e) {
+    const auto parent_of = [&](const occ::handle<IGESData_IGESEntity> & e) {
         const auto up = within.find(e.get());
         return up == within.end() ? QymOptIndex{QymHas::Absent, 0} : node_of(up->second);
     };
-    for (const Handle(IGESData_IGESEntity) & e : bodies) {
+    for (const occ::handle<IGESData_IGESEntity> & e : bodies) {
         const QymOptIndex parent = parent_of(e);
         const std::string name = qym_iges_own_name(e);
         std::vector<QymOwnSolid> own;
@@ -598,13 +604,13 @@ bool qym_iges_flat(IGESControl_Reader& reader, const Handle(IGESData_IGESModel) 
     // THE SURFACES, BY THE GROUP THAT LISTS THEM: a group of surfaces alone is a part, its bodies standing where it
     // stands; a group listing other things too is a subassembly holding them. Loose surfaces are sewn together.
     struct LooseSet {
-        Handle(IGESBasic_Group) group;
-        std::vector<Handle(IGESData_IGESEntity)> members;
+        occ::handle<IGESBasic_Group> group;
+        std::vector<occ::handle<IGESData_IGESEntity>> members;
     };
     std::vector<LooseSet> sets;
-    for (const Handle(IGESData_IGESEntity) & e : loose) {
+    for (const occ::handle<IGESData_IGESEntity> & e : loose) {
         const auto up = within.find(e.get());
-        const Handle(IGESBasic_Group) g = up == within.end() ? Handle(IGESBasic_Group)() : up->second;
+        const occ::handle<IGESBasic_Group> g = up == within.end() ? occ::handle<IGESBasic_Group>() : up->second;
         auto set = std::find_if(sets.begin(), sets.end(), [&](const LooseSet& s) { return s.group == g; });
         if (set == sets.end()) set = sets.insert(sets.end(), LooseSet{g, {}});
         set->members.push_back(e);
@@ -615,7 +621,7 @@ bool qym_iges_flat(IGESControl_Reader& reader, const Handle(IGESData_IGESModel) 
         if (!set.group.IsNull()) {
             name = qym_iges_own_name(set.group);
             bool surfaces_alone = true;
-            for (Standard_Integer k = 1; k <= set.group->NbEntities() && surfaces_alone; ++k)
+            for (int k = 1; k <= set.group->NbEntities() && surfaces_alone; ++k)
                 surfaces_alone = qym_iges_loose(set.group->Entity(k));
             parent = surfaces_alone ? parent_of(set.group) : node_of(set.group);
         }
@@ -641,20 +647,20 @@ IFSelect_ReturnStatus qym_iges_tree(const std::string& path, QymTree& tree) {
     IGESControl_Reader reader;
     const IFSelect_ReturnStatus read = qym_iges_read(path, reader);
     if (read != IFSelect_RetDone) return read;
-    const Handle(IGESData_IGESModel) model = Handle(IGESData_IGESModel)::DownCast(reader.Model());
+    const occ::handle<IGESData_IGESModel> model = occ::down_cast<IGESData_IGESModel>(reader.Model());
     if (model.IsNull()) return IFSelect_RetVoid;
-    std::vector<Handle(IGESBasic_SingularSubfigure)> tops;
-    for (Standard_Integer i = 1; i <= model->NbEntities(); ++i) {
-        const Handle(IGESData_IGESEntity) e = model->Entity(i);
+    std::vector<occ::handle<IGESBasic_SingularSubfigure>> tops;
+    for (int i = 1; i <= model->NbEntities(); ++i) {
+        const occ::handle<IGESData_IGESEntity> e = model->Entity(i);
         if (e->TypeNumber() == 408 && e->SubordinateStatus() == 0 && e->BlankStatus() == 0)
-            tops.push_back(Handle(IGESBasic_SingularSubfigure)::DownCast(e));
+            tops.push_back(occ::down_cast<IGESBasic_SingularSubfigure>(e));
     }
     if (tops.empty()) {
         qym_iges_flat(reader, model, tree);
         return read;
     }
     std::map<const Standard_Transient*, size_t> first;
-    for (const Handle(IGESBasic_SingularSubfigure) & t : tops)
+    for (const occ::handle<IGESBasic_SingularSubfigure> & t : tops)
         if (!t.IsNull()) qym_iges_walk(reader, t, QymOptIndex{QymHas::Absent, 0}, tree, first);
     return read;
 }
@@ -669,17 +675,17 @@ IFSelect_ReturnStatus qym_iges_tree(const std::string& path, QymTree& tree) {
 TopoDS_Shape qym_iges_shape(const std::string& path) {
     IGESControl_Reader reader;
     if (qym_iges_read(path, reader) != IFSelect_RetDone) return TopoDS_Shape();
-    const Handle(IGESData_IGESModel) model = Handle(IGESData_IGESModel)::DownCast(reader.Model());
+    const occ::handle<IGESData_IGESModel> model = occ::down_cast<IGESData_IGESModel>(reader.Model());
     bool has_bodies = false;
-    for (Standard_Integer i = 1; !model.IsNull() && i <= model->NbEntities() && !has_bodies; ++i) {
-        const Handle(IGESData_IGESEntity) e = model->Entity(i);
+    for (int i = 1; !model.IsNull() && i <= model->NbEntities() && !has_bodies; ++i) {
+        const occ::handle<IGESData_IGESEntity> e = model->Entity(i);
         has_bodies =
             (e->TypeNumber() == 186 || e->TypeNumber() == 514) && e->SubordinateStatus() == 0 && e->BlankStatus() == 0;
     }
     if (has_bodies) {
-        for (Standard_Integer i = 1; i <= model->NbEntities(); ++i) {
-            const Handle(IGESData_IGESEntity) e = model->Entity(i);
-            const Standard_Integer t = e->TypeNumber();
+        for (int i = 1; i <= model->NbEntities(); ++i) {
+            const occ::handle<IGESData_IGESEntity> e = model->Entity(i);
+            const int t = e->TypeNumber();
             const bool describes_others = t == 402 || t == 406 || t == 124 || t == 314 || t == 312;
             if (e->SubordinateStatus() == 0 && e->BlankStatus() == 0 && !describes_others) reader.TransferEntity(e);
         }
@@ -688,7 +694,7 @@ TopoDS_Shape qym_iges_shape(const std::string& path) {
     }
     const TopoDS_Shape shape = reader.OneShape();
     if (shape.IsNull() || TopExp_Explorer(shape, TopAbs_SOLID).More()) return shape;
-    BRepBuilderAPI_Sewing sew(QYM_IGES_SEWING, Standard_True, Standard_True, Standard_True);
+    BRepBuilderAPI_Sewing sew(QYM_IGES_SEWING, true, true, true);
     for (TopExp_Explorer ex(shape, TopAbs_FACE); ex.More(); ex.Next()) sew.Add(ex.Current());
     sew.Perform();
     const TopoDS_Shape sewn = sew.SewedShape();
@@ -773,29 +779,30 @@ QymStatus qym_exchange_read(const QymContext* cx, const QymReadAsk* ask, QymImpo
         if (!qym_slice_ok(ask->bytes)) return qym_fault("exchange/read", "null list of bytes");
         if (ask->path.len != 0 && ask->path.ptr == nullptr) return qym_fault("exchange/read", "null path");
         const std::string path = ask->path.len == 0 ? std::string() : std::string(ask->path.ptr, ask->path.len);
-        const std::unique_lock<std::recursive_mutex> one_at_a_time = qym_alone(QymShared::Exchange);
-        QymTree tree;
-        IFSelect_ReturnStatus read = IFSelect_RetVoid;
-        switch (ask->format) {
-            case QymFormat::Step: read = qym_step_tree(ask->bytes, tree); break;
-            case QymFormat::Iges:
-                if (path.empty())
-                    return qym_fault("exchange/read", "an IGES file is read from a path, and none was given");
-                read = qym_iges_tree(path, tree);
-                if (read == IFSelect_RetDone && tree.solids.empty()) {
-                    tree = QymTree();
-                    qym_flat_tree(qym_iges_shape(path), tree);
-                    if (tree.solids.size() == 1 && tree.solids[0].IsNull()) tree = QymTree();
-                }
-                break;
-            default: return qym_fault("exchange/read", "a format of no known code");
-        }
-        if (read != IFSelect_RetDone)
-            return qym_refuse(QymReason::FileNotReadable, "exchange/read",
-                              "the reader of the format refused the bytes");
-        if (tree.solids.empty())
-            return qym_refuse(QymReason::FileNothingInside, "exchange/read", "the file holds no shape");
-        return qym_hand_out(qym_import_of(tree), out, "exchange/read");
+        return qym_locked(QymShared::Exchange, [&]() -> QymStatus {
+            QymTree tree;
+            IFSelect_ReturnStatus read = IFSelect_RetVoid;
+            switch (ask->format) {
+                case QymFormat::Step: read = qym_step_tree(ask->bytes, tree); break;
+                case QymFormat::Iges:
+                    if (path.empty())
+                        return qym_fault("exchange/read", "an IGES file is read from a path, and none was given");
+                    read = qym_iges_tree(path, tree);
+                    if (read == IFSelect_RetDone && tree.solids.empty()) {
+                        tree = QymTree();
+                        qym_flat_tree(qym_iges_shape(path), tree);
+                        if (tree.solids.size() == 1 && tree.solids[0].IsNull()) tree = QymTree();
+                    }
+                    break;
+                default: return qym_fault("exchange/read", "a format of no known code");
+            }
+            if (read != IFSelect_RetDone)
+                return qym_refuse(QymReason::FileNotReadable, "exchange/read",
+                                  "the reader of the format refused the bytes");
+            if (tree.solids.empty())
+                return qym_refuse(QymReason::FileNothingInside, "exchange/read", "the file holds no shape");
+            return qym_hand_out(qym_import_of(tree), out, "exchange/read");
+        });
     });
 }
 

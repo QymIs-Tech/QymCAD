@@ -169,6 +169,7 @@ The ask records of fillets and chamfers. The size of a blend is the one length t
 - `pub struct RadiusAt` - A radius given at a vertex of a variable fillet: where the vertex stands and the radius there.
 - `pub enum FilletRadius` - The radius of a fillet.
 - `pub struct FilletAsk` - A fillet.
+- `pub enum ChainReach` - HOW FAR ALONG TANGENT EDGES A ROUNDING OR A BEVEL REACHES: the chain of edges tangent to the one asked, or the edges asked only, the blend stopping where its neighbour is tangent and not asked.
 - `pub enum ReferenceFace` - The face of an edge the setback of an asymmetric chamfer is measured on.
 - `pub enum ChamferSize` - The size of a chamfer.
 - `pub struct ChamferAsk` - A chamfer.
@@ -354,6 +355,7 @@ How every refusal of the kernel is said: a catalogue key per reason, its numbers
 - `fn size_name(size: SizeName) -> Phrase` - The name of a size.
 - `fn named_name(what: Named) -> Phrase` - The name of what was to be named.
 - `fn scope_name(scope: EdgeScope) -> Phrase` - The name of the scope of a blend.
+- `fn stage_name(stage: BlendStage) -> Phrase` - The words of where a rounding the kernel did not build stopped.
 - `fn shell_stage_name(stage: ShellStage) -> Phrase` - The name of a step of a shell.
 - `fn push_stage_name(stage: PushStage) -> Phrase` - The name of a step of a push.
 - `fn helix_stage_name(stage: HelixStage) -> Phrase` - The name of a step of a helix.
@@ -376,6 +378,7 @@ Every refusal the kernel can give, typed, with the operation it was given for. T
 - `pub enum SizeName` - A size of an operation, as a refusal names it.
 - `pub enum Named` - What an operation needs named and was given none of.
 - `pub enum EdgeScope` - How much of a blend the kernel could not build.
+- `pub enum BlendStage` - WHERE A ROUNDING THE KERNEL DID NOT BUILD STOPPED, as the kernel tells it after the attempt.
 - `pub enum EdgeTakes` - What one edge of a fillet does accept, tried alone at a half, a quarter and a tenth of the radius asked.
 - `pub struct FilletEdgeIssue` - One edge a fillet refused at its radius, with what it does take.
 - `pub enum ShellStage` - The step of a shell that did not come out.

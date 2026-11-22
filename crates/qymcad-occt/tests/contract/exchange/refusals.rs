@@ -80,12 +80,17 @@ fn fillet(edges: Vec<NameId>, radius: f64) -> Work {
     Work::Fillet(FilletAsk {
         edges: EdgeChoice::Named { edges },
         radius: FilletRadius::Constant { radius: Length::mm(radius) },
+        chain: qymcad_kernel_port::ChainReach::Tangent,
     })
 }
 
 /// A chamfer of `edges` with legs of `leg`.
 fn chamfer(edges: Vec<NameId>, leg: f64) -> Work {
-    Work::Chamfer(ChamferAsk { edges: EdgeChoice::Named { edges }, size: ChamferSize::Equal { leg: Length::mm(leg) } })
+    Work::Chamfer(ChamferAsk {
+        edges: EdgeChoice::Named { edges },
+        size: ChamferSize::Equal { leg: Length::mm(leg) },
+        chain: qymcad_kernel_port::ChainReach::Tangent,
+    })
 }
 
 /// A shell of `thickness` inward, opening `open`.

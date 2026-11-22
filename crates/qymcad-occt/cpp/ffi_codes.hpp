@@ -137,10 +137,20 @@ enum class QymEdgeScope : uint32_t {
     TheseEdges = 2,  ///< The edges asked.
 };
 
+/// How far along tangent edges a blend reaches: the chain of edges tangent to the one asked, or the edges asked only.
+enum class QymChainReach : uint32_t {
+    Tangent = 1,  ///< Every edge tangent to an edge asked, as the kernel always reached.
+    Asked = 2,  ///< The edges asked only; a blend stops where its neighbour is tangent and not asked.
+};
+
 /// How far a blend refused came: not built by the kernel, or built and not a sound solid.
 enum class QymBlendCame : uint32_t {
-    NotBuilt = 1,  ///< The kernel did not build it.
+    NotBuilt = 1,  ///< The kernel did not build it, and said no more.
     NotSound = 2,  ///< Built, and not a sound solid.
+    NoStart = 3,  ///< No start of the rounding was found on the faces: the size is past what they hold.
+    WalkStopped = 4,  ///< The rounding was begun and stopped along its edge.
+    Twisted = 5,  ///< The surface of the rounding came out twisted.
+    Corner = 6,  ///< The roundings could not be joined at a vertex where they meet.
 };
 
 /// `ShellStage`.

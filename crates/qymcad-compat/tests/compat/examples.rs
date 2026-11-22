@@ -18,11 +18,11 @@ use qymcad_compat::stored_mesh;
 use qymcad_doc::{FeatureKind, Id, Node, Producer};
 use qymcad_home::{Home, RunId, UnixSecs};
 use qymcad_jobs::RunMode;
-use qymcad_kernel_port::DiagnosticSink;
+use qymcad_kernel_port::{Answer, DiagnosticSink, Question};
 use qymcad_mesh::Mesh;
 use qymcad_occt::OcctFactory;
 use qymcad_phrase::{Arg, Phrase, Said, Tone};
-use qymcad_rebuild::{BodyKey, ShapeHeld};
+use qymcad_rebuild::{AskAnswer, BodyAsk, BodyKey, ShapeHeld};
 use qymcad_session::{FileOutcome, FileRequest, NoJournal, NoRunsSeen, Session, SessionStart};
 use qymcad_settings::GeneralSettings;
 use qymcad_threads::{ThreadCount, ThreadPool};
@@ -86,6 +86,27 @@ impl Bench {
             runs: Arc::new(NoRunsSeen),
         };
         Bench { session: Session::new(start).expect("a session"), _pool: pool }
+    }
+
+    /// The answer of `question` about `body`, asked until the session is free to answer it.
+    pub(crate) fn asked(&mut self, body: BodyKey, question: Question) -> AskAnswer {
+        let ask = BodyAsk { reads: vec![body], question };
+        for _ in 0..64 {
+            match self.session.ask_kernel(&ask) {
+                AskAnswer::Busy | AskAnswer::NotReady => self.settle(),
+                answer @ (AskAnswer::Answer(_) | AskAnswer::Refused(_)) => return answer,
+            }
+        }
+        self.session.ask_kernel(&ask)
+    }
+
+    /// The exact volume of `body` held by the kernel; `None` when it is not held or not answered.
+    pub(crate) fn exact_volume(&mut self, body: BodyKey) -> Option<f64> {
+        let held = body.kernel().ok()?;
+        match self.asked(body, Question::Volume { body: held }) {
+            AskAnswer::Answer(Answer::Volume(volume)) => Some(volume.mm3),
+            AskAnswer::Answer(_) | AskAnswer::Refused(_) | AskAnswer::Busy | AskAnswer::NotReady => None,
+        }
     }
 
     /// Ticks until no job runs, waiting for the workers, at most [`PATIENCE`]. Sixty-four ticks with no wait came back

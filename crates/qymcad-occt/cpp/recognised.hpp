@@ -32,4 +32,4 @@ void qym_recognised_faces(const QymRecognisedAsk& ask, QymRecognisedFaces& built
 
 /// The surface of a recognised face, `inside` a point amid it; null for a free form and where it cannot be made.
 /// Defined in `recognised_surfaces.cpp`.
-Handle(Geom_Surface) qym_recognised_surface(const QymRecSurface& s, const gp_Pnt& inside);
+occ::handle<Geom_Surface> qym_recognised_surface(const QymRecSurface& s, const gp_Pnt& inside);

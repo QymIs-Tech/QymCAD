@@ -4,8 +4,9 @@
 use std::f64::consts::PI;
 
 use qymcad_doc::{
-    Cardinality, ChamferFeature, ChamferReference, ChamferSize, FaceOfPair, FeatureCode, FeatureField, FeatureKind,
-    FilletFeature, LegOrder, Refusal, RefusalPlace, TopoKind, TopoQuery, TopoRef, VertexRadius, VertexSlot,
+    Cardinality, ChamferFeature, ChamferReference, ChamferSize, EdgeReach, FaceOfPair, FeatureCode, FeatureField,
+    FeatureKind, FilletFeature, LegOrder, Refusal, RefusalPlace, TopoKind, TopoQuery, TopoRef, VertexRadius,
+    VertexSlot,
 };
 use qymcad_math::Point3;
 use qymcad_phrase::{Arg, Phrase, key};
@@ -42,6 +43,69 @@ const CHAMFER_LEG: f64 = 1.5;
 /// The angle a chamfer by a setback and an angle opens with: the same cut as two equal setbacks.
 const CHAMFER_ANGLE: f64 = 45.0;
 
+/// The switch of a rounding and a bevel that takes the edges tangent to an edge picked along with it.
+const TANGENT: &str = "tangent";
+
+/// THE SWITCH "ALONG TANGENT EDGES", ticked as a fresh take opens: ticked, the chain of edges tangent to an edge picked is blended; unticked, the edges picked only,
+/// the blend stopping where its neighbour is tangent and not picked.
+fn along_tangent(key: &SwitchKey) -> qymcad_tool::SwitchSpec {
+    let mut spec = kit::switch(key, key!("cmd-along-tangent"));
+    spec.hint = Some(builtin(key!("cmd-along-tangent-hint")));
+    spec.default = Lit::On;
+    spec
+}
+
+/// How far a blend reaches, by the switch "Along tangent edges".
+fn reach_of(lit: Lit) -> EdgeReach {
+    match lit {
+        Lit::On => EdgeReach::TangentChain,
+        Lit::Off => EdgeReach::PickedOnly,
+    }
+}
+
+/// The switch "Along tangent edges" of a blend reopened.
+fn lit_of(reach: EdgeReach) -> Lit {
+    match reach {
+        EdgeReach::TangentChain => Lit::On,
+        EdgeReach::PickedOnly => Lit::Off,
+    }
+}
+
+/// The switch of a two-sized chamfer that measures its first size on the other face of each edge's pair, shown while
+/// the sizes are not equal.
+fn side_switch(key: &SwitchKey, asymmetric: &Shown) -> qymcad_tool::SwitchSpec {
+    let mut spec = kit::switch(key, key!("cmd-side-btn"));
+    spec.hint = Some(builtin(key!("cmd-swap-ref-face")));
+    spec.shown = asymmetric.clone();
+    spec
+}
+
+/// The slot of the edges a chamfer bevels (or faces, every edge of which is bevelled).
+fn bevelled_slot(edges: &SlotKey) -> qymcad_tool::SlotSpec {
+    kit::slot(SlotDraft {
+        key: edges.clone(),
+        ask: key!("hint-body-edges"),
+        readout: key!("cmd-taken-edges"),
+        kinds: vec![WantKind::SharpEdge, WantKind::Face],
+        takes: MANY,
+        need: Need::Required,
+        shown: Shown::Always,
+    })
+}
+
+/// The slot of the face a two-sized chamfer measures its first size on, offered off the symmetric chamfer only.
+fn reference_slot(reference: &SlotKey, asymmetric: &Shown) -> qymcad_tool::SlotSpec {
+    kit::slot(SlotDraft {
+        key: reference.clone(),
+        ask: key!("hint-body-face"),
+        readout: key!("cmd-taken-faces"),
+        kinds: vec![WantKind::Face],
+        takes: Takes::One,
+        need: Need::Optional,
+        shown: asymmetric.clone(),
+    })
+}
+
 /// The fillet: edges picked (or faces, every edge of which is rounded and keeps up as the face gains edges), one
 /// radius; each vertex picked gets a radius of its own, the field's number until one is typed at that vertex.
 struct Fillet {
@@ -50,6 +114,7 @@ struct Fillet {
     vertices: SlotKey,
     radius: FieldKey,
     at_vertex: FieldKey,
+    tangent: SwitchKey,
 }
 
 impl Fillet {
@@ -118,7 +183,9 @@ impl Fillet {
             }),
             per_vertex,
         ];
-        Ok(Fillet { spec, edges, vertices, radius, at_vertex })
+        let tangent = SwitchKey::new(TANGENT)?;
+        spec.switches = vec![along_tangent(&tangent)];
+        Ok(Fillet { spec, edges, vertices, radius, at_vertex, tangent })
     }
 }
 
@@ -150,12 +217,14 @@ impl Recipe for Fillet {
             edges: TopoRef { query: edges.query, expect: Cardinality::AtLeastOne },
             radius: kit::value(inputs, &self.radius)?,
             at_vertices,
+            reach: reach_of(inputs.lit(&self.tangent)),
         }))
     }
 
     fn read_back(&self, kind: &FeatureKind, state: &mut ToolState) {
         let FeatureKind::Fillet(fillet) = kind else { return };
         kit::put_edges_or_faces(state, &self.edges, fillet.source, &fillet.edges.query);
+        kit::set_switch(state, &self.tangent, lit_of(fillet.reach));
         // The field holds the first vertex's radius (read with its name by the reopen); every other vertex is given
         // its own number back, so a vertex typed apart stays apart.
         for (item, vertex) in (0u32..).zip(&fillet.at_vertices) {
@@ -197,6 +266,7 @@ struct Chamfer {
     leg2: FieldKey,
     angle: FieldKey,
     to_reference: PressKey,
+    tangent: SwitchKey,
 }
 
 /// The chamfer's own record while the next click goes to the reference face.
@@ -242,30 +312,9 @@ impl Chamfer {
             group: size.clone(),
             choice: symmetric.clone(),
         }))));
-        let mut swapping = kit::switch(&swap, key!("cmd-side-btn"));
-        swapping.hint = Some(builtin(key!("cmd-swap-ref-face")));
-        swapping.shown = asymmetric.clone();
-        spec.switches = vec![swapping];
-        spec.slots = vec![
-            kit::slot(SlotDraft {
-                key: edges.clone(),
-                ask: key!("hint-body-edges"),
-                readout: key!("cmd-taken-edges"),
-                kinds: vec![WantKind::SharpEdge, WantKind::Face],
-                takes: MANY,
-                need: Need::Required,
-                shown: Shown::Always,
-            }),
-            kit::slot(SlotDraft {
-                key: reference.clone(),
-                ask: key!("hint-body-face"),
-                readout: key!("cmd-taken-faces"),
-                kinds: vec![WantKind::Face],
-                takes: Takes::One,
-                need: Need::Optional,
-                shown: asymmetric.clone(),
-            }),
-        ];
+        let tangent = SwitchKey::new(TANGENT)?;
+        spec.switches = vec![side_switch(&swap, &asymmetric), along_tangent(&tangent)];
+        spec.slots = vec![bevelled_slot(&edges), reference_slot(&reference, &asymmetric)];
         spec.fields = vec![
             kit::field(FieldDraft {
                 key: leg.clone(),
@@ -301,7 +350,21 @@ impl Chamfer {
         let mut pressing = kit::press(&to_reference, key!("cmd-ref-face"));
         pressing.shown = asymmetric;
         spec.presses = vec![pressing];
-        Ok(Chamfer { spec, edges, reference, size, symmetric, two, angled, swap, leg, leg2, angle, to_reference })
+        Ok(Chamfer {
+            spec,
+            edges,
+            reference,
+            size,
+            symmetric,
+            two,
+            angled,
+            swap,
+            leg,
+            leg2,
+            angle,
+            to_reference,
+            tangent,
+        })
     }
 }
 
@@ -338,6 +401,7 @@ impl Recipe for Chamfer {
             // a chamfer drawn or edited here is laid by the axes, a chamfer of a released file reopened too: its
             // preview shows the legs as they will lie before Enter
             reference: ChamferReference { face: face.map(TopoRef::one), otherwise, order: LegOrder::Axes },
+            reach: reach_of(inputs.lit(&self.tangent)),
         }))
     }
 
@@ -358,6 +422,7 @@ impl Recipe for Chamfer {
             FaceOfPair::Second => Lit::On,
         };
         kit::set_switch(state, &self.swap, swapped);
+        kit::set_switch(state, &self.tangent, lit_of(chamfer.reach));
     }
 
     /// While "Reference face" sent the next click there, a face clicked is the reference face - the one held clicked
@@ -518,6 +583,11 @@ pub(super) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
         outcome: ModeOutcome::Builds(rim_filleted(FILLET_RADIUS)),
         mode: None,
     }];
+    // the top front edge of the block has no tangent edge running on from it: the edges picked only round it alike
+    contract.switches = vec![SwitchCase {
+        switch: SwitchIs { key: recipe.tangent.clone(), is: Lit::Off },
+        outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
+    }];
     // the vertex at the right end is clicked and holds 2: the radius typed runs to it
     contract.kernel_refusal =
         Some(RefusalCase { field: recipe.radius.clone(), value: FILLET_VARIED_TOO_WIDE, refused: RefusalKind::Kernel });
@@ -541,10 +611,17 @@ pub(super) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
     })?;
     contract.reopened = vec![FieldCase { field: recipe.leg.clone(), typical: CHAMFER_REOPENED, outcome: changed }];
     // The swap chooses the face the first setback is measured on; two equal setbacks cut the same either way.
-    contract.switches = vec![SwitchCase {
-        switch: SwitchIs { key: recipe.swap.clone(), is: Lit::On },
-        outcome: ModeOutcome::Builds(cut.clone()),
-    }];
+    // The edges picked only cut the top front edge alike: no tangent edge runs on from it.
+    contract.switches = vec![
+        SwitchCase {
+            switch: SwitchIs { key: recipe.swap.clone(), is: Lit::On },
+            outcome: ModeOutcome::Builds(cut.clone()),
+        },
+        SwitchCase {
+            switch: SwitchIs { key: recipe.tangent.clone(), is: Lit::Off },
+            outcome: ModeOutcome::Builds(cut.clone()),
+        },
+    ];
     contract.typical = vec![
         FieldCase { field: recipe.leg.clone(), typical: CHAMFER_LEG, outcome: cut.clone() },
         FieldCase { field: recipe.leg2.clone(), typical: CHAMFER_LEG, outcome: cut.clone() },

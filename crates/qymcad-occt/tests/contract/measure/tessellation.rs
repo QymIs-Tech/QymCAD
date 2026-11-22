@@ -38,6 +38,7 @@ fn eaten_frame(k: &mut Kernel) -> Result<u64, String> {
     let round = Work::Fillet(FilletAsk {
         edges: EdgeChoice::Named { edges },
         radius: FilletRadius::Constant { radius: Length::mm(1.0) },
+        chain: qymcad_kernel_port::ChainReach::Tangent,
     });
     k.apply(Ask::on(Lands { body: 3, from: 2 }, round, Intent::ChangesFaces))
         .map_err(|r| format!("the rounding: {:?}", r.reason))?;
@@ -67,6 +68,7 @@ fn bodies() -> Vec<Drawn> {
                 let round = Work::Fillet(FilletAsk {
                     edges: EdgeChoice::Every,
                     radius: FilletRadius::Constant { radius: Length::mm(1.0) },
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
                 });
                 k.apply(Ask::on(Lands { body: 2, from: 1 }, round, Intent::ChangesFaces))
                     .map(|_| 2)

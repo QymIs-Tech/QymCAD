@@ -311,7 +311,11 @@ fn every_blend_names_its_surface_after_the_place_of_its_edge_in_the_pick() {
             what: "a fillet of one radius",
             work: |e| {
                 let radius = FilletRadius::Constant { radius: Length::mm(2.0) };
-                Work::Fillet(FilletAsk { edges: EdgeChoice::Named { edges: vec![e] }, radius })
+                Work::Fillet(FilletAsk {
+                    edges: EdgeChoice::Named { edges: vec![e] },
+                    radius,
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
+                })
             },
         },
         Way {
@@ -319,14 +323,22 @@ fn every_blend_names_its_surface_after_the_place_of_its_edge_in_the_pick() {
             work: |e| {
                 let at = vec![RadiusAt { at: Point3 { x: 0.0, y: 0.0, z: 10.0 }, radius: Length::mm(3.0) }];
                 let radius = FilletRadius::AtVertices { default: Length::mm(2.0), at };
-                Work::Fillet(FilletAsk { edges: EdgeChoice::Named { edges: vec![e] }, radius })
+                Work::Fillet(FilletAsk {
+                    edges: EdgeChoice::Named { edges: vec![e] },
+                    radius,
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
+                })
             },
         },
         Way {
             what: "a bevel by one leg",
             work: |e| {
                 let size = ChamferSize::Equal { leg: Length::mm(2.0) };
-                Work::Chamfer(ChamferAsk { edges: EdgeChoice::Named { edges: vec![e] }, size })
+                Work::Chamfer(ChamferAsk {
+                    edges: EdgeChoice::Named { edges: vec![e] },
+                    size,
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
+                })
             },
         },
         Way {
@@ -337,7 +349,11 @@ fn every_blend_names_its_surface_after_the_place_of_its_edge_in_the_pick() {
                     second: Length::mm(3.0),
                     from: ReferenceFace::FirstSide,
                 };
-                Work::Chamfer(ChamferAsk { edges: EdgeChoice::Named { edges: vec![e] }, size })
+                Work::Chamfer(ChamferAsk {
+                    edges: EdgeChoice::Named { edges: vec![e] },
+                    size,
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
+                })
             },
         },
         Way {
@@ -345,7 +361,11 @@ fn every_blend_names_its_surface_after_the_place_of_its_edge_in_the_pick() {
             work: |e| {
                 let from = ReferenceFace::FirstSide;
                 let size = ChamferSize::LegAndAngle { leg: Length::mm(2.0), angle: Angle::degrees(30.0), from };
-                Work::Chamfer(ChamferAsk { edges: EdgeChoice::Named { edges: vec![e] }, size })
+                Work::Chamfer(ChamferAsk {
+                    edges: EdgeChoice::Named { edges: vec![e] },
+                    size,
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
+                })
             },
         },
     ];
@@ -437,6 +457,7 @@ fn two_picks_found_on_one_edge_name_its_surface_after_the_pick_holding_it_by_its
         let work = Work::Fillet(FilletAsk {
             edges: EdgeChoice::Named { edges: vec![edge] },
             radius: FilletRadius::Constant { radius: Length::mm(2.0) },
+            chain: qymcad_kernel_port::ChainReach::Tangent,
         });
         let sources = qymcad_kernel_port::RoleSources::Blend { picked };
         let node = n.on(b, Step { work, intent: Intent::ChangesFaces, sources }).expect("the rounding");

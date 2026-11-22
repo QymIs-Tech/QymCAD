@@ -5,9 +5,9 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use qymcad_kernel_port::{
-    BodyKey, EdgeScope, EdgeTakes, ExactFormat, ExchangeError, FaceName, FaceRole, FilletEdgeIssue, HelixStage,
-    InputBody, KernelRefusal, LandingNote, NameId, NameSource, Named, NodeKey, OpKind, PathFault, PieceCount,
-    PushStage, RecogniseStage, RefusalReason, ShellStage, SizeName, SolidIndex, Volume,
+    BlendStage, BodyKey, EdgeScope, EdgeTakes, ExactFormat, ExchangeError, FaceName, FaceRole, FilletEdgeIssue,
+    HelixStage, InputBody, KernelRefusal, LandingNote, NameId, NameSource, Named, NodeKey, OpKind, PathFault,
+    PieceCount, PushStage, RecogniseStage, RefusalReason, ShellStage, SizeName, SolidIndex, Volume,
 };
 use qymcad_math::{Angle, Length, Relative};
 use qymcad_phrase::{Arg, MessageKey, Phrase, Precision, Said, Tone};
@@ -44,7 +44,7 @@ fn every_reason() -> Vec<RefusalReason> {
         RefusalReason::FilletEdgesOneByOne { radius: Length::mm(3.0) },
         RefusalReason::ChamferTooBig { leg: Length::mm(4.0) },
         RefusalReason::ChamferNeedsEdges,
-        RefusalReason::BlendNotBuilt { scope: EdgeScope::TheseEdges },
+        RefusalReason::BlendNotBuilt { scope: EdgeScope::TheseEdges, stage: BlendStage::NoStart },
         RefusalReason::BlendSeamStuck,
         RefusalReason::BlendPastBody { beyond: Length::mm(1.5) },
         RefusalReason::BlendVolumeWrong { before: Volume::mm3(1000.0), after: Volume::mm3(1200.0) },

@@ -20,7 +20,7 @@ constexpr const char* QYM_WRITER_STAND_IN = "Open CASCADE STEP translator";
 }  // namespace
 
 std::string qym_step_name(const TDF_Label& l) {
-    Handle(TDataStd_Name) n;
+    occ::handle<TDataStd_Name> n;
     if (l.IsNull() || !l.FindAttribute(TDataStd_Name::GetID(), n)) return std::string();
     // an extended string goes to UTF-8 when no stand-in is given
     const std::string s = TCollection_AsciiString(n->Get()).ToCString();
@@ -31,7 +31,7 @@ std::string qym_step_name(const TDF_Label& l) {
 /// Windows-1251, the code page the print head of a report is written in - a letter a byte, and the Hollerith counts
 /// agree (a seven-letter Cyrillic name written twice is 19H). The occurrence number a writer appends ("Belt:4 Belt:1")
 /// is dropped: the name is the text before the first ":<digits>" that ends a word.
-std::string qym_iges_name(const Handle(TCollection_HAsciiString) & h) {
+std::string qym_iges_name(const occ::handle<TCollection_HAsciiString> & h) {
     if (h.IsNull()) return std::string();
     std::string raw = h->ToCString();
     for (size_t i = 0; i < raw.size(); ++i) {
@@ -78,10 +78,10 @@ std::string qym_iges_name(const Handle(TCollection_HAsciiString) & h) {
 
 /// A NAME AN ENTITY CARRIES AS A NAME PROPERTY (406, form 15). The short label of the directory entry is not taken:
 /// writers put the entity's type there ("MSBO"), and a part called so says less than the file's name with a number.
-std::string qym_iges_own_name(const Handle(IGESData_IGESEntity) & e) {
+std::string qym_iges_own_name(const occ::handle<IGESData_IGESEntity> & e) {
     Interface_EntityIterator props = e->Properties();
     for (props.Start(); props.More(); props.Next()) {
-        const Handle(IGESBasic_Name) n = Handle(IGESBasic_Name)::DownCast(props.Value());
+        const occ::handle<IGESBasic_Name> n = occ::down_cast<IGESBasic_Name>(props.Value());
         if (!n.IsNull()) return qym_iges_name(n->Value());
     }
     return std::string();

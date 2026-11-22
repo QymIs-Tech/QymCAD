@@ -170,6 +170,7 @@ fn a_wall_of_any_thickness_on_a_rounded_and_bevelled_block_holds_its_volume() {
             let bevel = Work::Chamfer(ChamferAsk {
                 edges: EdgeChoice::Named { edges: vec![bevelled] },
                 size: ChamferSize::Equal { leg: qymcad_math::Length::mm(BEVEL) },
+                chain: qymcad_kernel_port::ChainReach::Tangent,
             });
             k.apply(Ask::on(Lands { body: 4, from: 3 }, bevel, Intent::ChangesFaces)).expect("the bevel");
             let top = k.face(4, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: long / 2.0, y: wide / 2.0, z: high });

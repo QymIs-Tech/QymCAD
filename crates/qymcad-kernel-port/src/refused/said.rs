@@ -5,8 +5,8 @@ use qymcad_math::{Angle, Length};
 use qymcad_phrase::{Arg, Key, Measure, Phrase, Precision, Said, Tone, key};
 
 use super::{
-    EdgeScope, EdgeTakes, HelixStage, InputBody, KernelRefusal, Named, PathFault, PushStage, RecogniseStage,
-    RefusalReason, ShellStage, SizeName,
+    BlendStage, EdgeScope, EdgeTakes, HelixStage, InputBody, KernelRefusal, Named, PathFault, PushStage,
+    RecogniseStage, RefusalReason, ShellStage, SizeName,
 };
 use crate::{NameId, PieceCount, Volume};
 
@@ -129,7 +129,9 @@ impl Said for RefusalReason {
             }
             RefusalReason::FilletEdgesOneByOne { radius } => phrase.with("radius", length(*radius)),
             RefusalReason::ChamferTooBig { leg } => phrase.with("leg", length(*leg)),
-            RefusalReason::BlendNotBuilt { scope } => phrase.with("scope", nested(scope_name(*scope))),
+            RefusalReason::BlendNotBuilt { scope, stage } => {
+                phrase.with("scope", nested(scope_name(*scope))).with("why", nested(stage_name(*stage)))
+            }
             RefusalReason::BlendPastBody { beyond } => phrase.with("beyond", length(*beyond)),
             RefusalReason::BlendVolumeWrong { before, after }
             | RefusalReason::NothingRemoved { before, after }
@@ -380,6 +382,18 @@ fn scope_name(scope: EdgeScope) -> Phrase {
     Phrase::new(match scope {
         EdgeScope::EveryEdge => key!("kernel-scope-every-edge"),
         EdgeScope::TheseEdges => key!("kernel-scope-these-edges"),
+    })
+}
+
+/// The words of where a rounding the kernel did not build stopped.
+fn stage_name(stage: BlendStage) -> Phrase {
+    Phrase::new(match stage {
+        BlendStage::Unsaid => key!("kernel-blend-stage-unsaid"),
+        BlendStage::NoStart => key!("kernel-blend-stage-no-start"),
+        BlendStage::WalkStopped => key!("kernel-blend-stage-walk-stopped"),
+        BlendStage::Twisted => key!("kernel-blend-stage-twisted"),
+        BlendStage::Corner => key!("kernel-blend-stage-corner"),
+        BlendStage::NotSound => key!("kernel-blend-stage-not-sound"),
     })
 }
 

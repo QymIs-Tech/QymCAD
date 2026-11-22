@@ -1313,6 +1313,7 @@ The operations that copy, place or combine whole bodies: mirror, linear and circ
 The operations that change a body in place: fillet, chamfer, shell, draft, hole, thread, auger, push and remove a
 
 - `pub struct FilletFeature` - Rounded edges, at one radius or at a radius per vertex.
+- `pub enum EdgeReach` - HOW FAR ALONG TANGENT EDGES A ROUNDING OR A BEVEL REACHES: the chain of edges tangent to an edge picked ("Along tangent edges" ticked, as a fresh blend opens), or the edges picked only, the blend stopping where its neighbour is tangent and not picked.
 - `pub struct VertexRadius` - A radius set at a vertex of a variable fillet.
 - `pub struct ChamferFeature` - Bevelled edges.
 - `pub enum ChamferSize` - The sizes of a chamfer.

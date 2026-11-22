@@ -25,6 +25,7 @@ fn rounded(bench: &mut Bench) -> Id<Node> {
         edges: TopoRef::picks(vec![bench.pick(block, upright)]),
         radius: Value::literal(5.0),
         at_vertices: Vec::new(),
+        reach: qymcad_doc::EdgeReach::TangentChain,
     }));
     bench.settle();
     rounding

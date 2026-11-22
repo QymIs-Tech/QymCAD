@@ -23,14 +23,20 @@
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <ShapeFix_Solid.hxx>
 #include <TopExp.hxx>
-#include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
-#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopoDS_Shape.hxx>
+#include <TopTools_ListOfShape.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shell.hxx>
 
 #include "common.hpp"
+#include <NCollection_List.hxx>
+#include <NCollection_Map.hxx>
+#include "collections.hpp"
 
 /// The closed shell of a sewing made a solid, or null when it does not close into one.
 static TopoDS_Shape solid_of_sewn(const TopoDS_Shape& sewn) {
@@ -92,11 +98,11 @@ extern "C" QymStatus qym_build_copy_faces(const QymContext* cx, const QymFaceSet
 /// The largest face of `body` beside the edge at `at` in `e2f` among those carrying a label, or null: the face the
 /// shape is continued from, the one a tangent patch takes for its support, a choice that does not move from rebuild to
 /// rebuild ("whichever comes first" did, and one patch came out flat one time and bulged the next).
-static const TopoDS_Shape* largest_beside(const QymShape& body, const TopTools_IndexedDataMapOfShapeListOfShape& e2f,
+static const TopoDS_Shape* largest_beside(const QymShape& body, const QymShapeAncestors& e2f,
                                           int at, bool labelled_only) {
     const TopoDS_Shape* best = nullptr;
     double area = -1.0;
-    for (TopTools_ListIteratorOfListOfShape it(e2f.FindFromIndex(at)); it.More(); it.Next()) {
+    for (QymShapeList::Iterator it(e2f.FindFromIndex(at)); it.More(); it.Next()) {
         if (labelled_only && !body.faces.IsBound(it.Value())) continue;
         GProp_GProps props;
         BRepGProp::SurfaceProperties(it.Value(), props);
@@ -124,7 +130,7 @@ extern "C" QymStatus qym_build_patch(const QymContext* cx, const QymPatchAsk* as
         const QymLostFacts lost = by.lost;
         const std::vector<TopoDS_Shape> found = qym_elements_of(by);
         if (found.empty()) return qym_names_lost(QymReason::EdgesNotFound, lost, "patch/edges");
-        TopTools_IndexedDataMapOfShapeListOfShape e2f;
+        QymShapeAncestors e2f;
         TopExp::MapShapesAndAncestors(body.shape, TopAbs_EDGE, TopAbs_FACE, e2f);
         BRepOffsetAPI_MakeFilling filling;
         for (const TopoDS_Shape& e : found) {
@@ -149,7 +155,7 @@ extern "C" QymStatus qym_build_patch(const QymContext* cx, const QymPatchAsk* as
         TopoDS_Shape face = filled ? filling.Shape() : TopoDS_Shape();
         // a closed flat edge the filling does not take is spanned by the plane it lies in: the disc over a circle
         if (face.IsNull() && ring) {
-            BRepBuilderAPI_MakeFace disc(BRepBuilderAPI_MakeWire(TopoDS::Edge(found.front())).Wire(), Standard_True);
+            BRepBuilderAPI_MakeFace disc(BRepBuilderAPI_MakeWire(TopoDS::Edge(found.front())).Wire(), true);
             if (disc.IsDone()) face = disc.Face();
         }
         if (face.IsNull()) return qym_refuse(QymReason::PatchNotBuilt, "patch/build", "no face spans these edges");
@@ -157,10 +163,10 @@ extern "C" QymStatus qym_build_patch(const QymContext* cx, const QymPatchAsk* as
         // itself where the patch is a plane spanned on a closed edge
         QymBuilderHistory made_by(filling);
         std::unique_ptr<QymShape> made = qym_born(face, [&](QymShape& q, QymCounters&) {
-            TopTools_IndexedMapOfShape faces;
+            QymShapeIndex faces;
             TopExp::MapShapes(q.shape, TopAbs_FACE, faces);
             for (int i = 1; i <= faces.Extent(); ++i) q.faces.Bind(faces(i), qym_role(QymFaceRole::Patch, 0, 0));
-            TopTools_IndexedMapOfShape kept;
+            QymShapeIndex kept;
             TopExp::MapShapes(q.shape, TopAbs_EDGE, kept);
             for (const TopoDS_Shape& b : found) {
                 const int at = e2f.FindIndex(b);
@@ -168,10 +174,10 @@ extern "C" QymStatus qym_build_patch(const QymContext* cx, const QymPatchAsk* as
                 const TopoDS_Shape* across = largest_beside(body, e2f, at, true);
                 if (across == nullptr) continue;
                 const QymLabel label = body.faces.Find(*across);
-                TopTools_ListOfShape images;
+                QymShapeList images;
                 if (filled) images = made_by.Generated(b);
                 if (images.IsEmpty() && kept.Contains(b)) images.Append(b);
-                for (TopTools_ListIteratorOfListOfShape it(images); it.More(); it.Next())
+                for (QymShapeList::Iterator it(images); it.More(); it.Next())
                     if (kept.Contains(it.Value()) && !q.beside.IsBound(it.Value())) q.beside.Bind(it.Value(), label);
             }
         });
@@ -207,17 +213,17 @@ static std::unique_ptr<QymShape> replace_by_reaching(const QymContext& cx, const
     BRepAlgoAPI_Fuse grow;
     if (!qym_boolean(grow, cx, base.shape, prism.Shape())) return nullptr;
     TopoDS_Face reach;
-    BRepLib::ExtendFace(sheet, far_off, Standard_True, Standard_True, Standard_True, Standard_True, reach);
+    BRepLib::ExtendFace(sheet, far_off, true, true, true, true, reach);
     if (reach.IsNull()) return nullptr;
     BRepAlgoAPI_Splitter cut;
-    TopTools_ListOfShape args;
-    TopTools_ListOfShape tools;
+    QymShapeList args;
+    QymShapeList tools;
     args.Append(grow.Shape());
     tools.Append(reach);
     if (!qym_boolean_many(cut, cx, args, tools)) return nullptr;
     // the pieces on the body's side of the sheet: their middle lies against the way out
     GeomAPI_ProjectPointOnSurf onto(middle, BRep_Tool::Surface(reach));
-    TopTools_ListOfShape kept;
+    QymShapeList kept;
     for (TopExp_Explorer ex(cut.Shape(), TopAbs_SOLID); ex.More(); ex.Next()) {
         GProp_GProps props;
         BRepGProp::VolumeProperties(ex.Current(), props);
@@ -232,7 +238,7 @@ static std::unique_ptr<QymShape> replace_by_reaching(const QymContext& cx, const
     TopoDS_Shape result = kept.First();
     const bool joined = kept.Extent() > 1;
     if (joined) {
-        TopTools_ListOfShape first;
+        QymShapeList first;
         first.Append(kept.First());
         kept.RemoveFirst();
         if (!qym_boolean_many(join, cx, first, kept)) return nullptr;
@@ -254,18 +260,18 @@ static std::unique_ptr<QymShape> replace_by_reaching(const QymContext& cx, const
     spec.operands.push_back(QymOperand{&base_kept, QymCarry::Everything, "replace faces"});
     spec.recipe = [&](QymShape& q, QymCounters&) {
         if (sheet_label == nullptr || !qym_label_is_recipe(*sheet_label)) return;
-        TopTools_ListOfShape now;
-        for (TopTools_ListIteratorOfListOfShape it(cut.Modified(reach)); it.More(); it.Next()) {
-            const TopTools_ListOfShape none;
-            const TopTools_ListOfShape& again = joined ? join.Modified(it.Value()) : none;
+        QymShapeList now;
+        for (QymShapeList::Iterator it(cut.Modified(reach)); it.More(); it.Next()) {
+            const QymShapeList none;
+            const QymShapeList& again = joined ? join.Modified(it.Value()) : none;
             if (again.IsEmpty())
                 now.Append(it.Value());
             else
-                for (TopTools_ListIteratorOfListOfShape k(again); k.More(); k.Next()) now.Append(k.Value());
+                for (QymShapeList::Iterator k(again); k.More(); k.Next()) now.Append(k.Value());
         }
-        TopTools_IndexedMapOfShape standing;
+        QymShapeIndex standing;
         TopExp::MapShapes(result, TopAbs_FACE, standing);
-        for (TopTools_ListIteratorOfListOfShape it(now); it.More(); it.Next()) {
+        for (QymShapeList::Iterator it(now); it.More(); it.Next()) {
             const int at = standing.FindIndex(it.Value());
             if (at >= 1 && !q.faces.IsBound(standing(at))) q.faces.Bind(standing(at), *sheet_label);
         }
@@ -294,13 +300,13 @@ extern "C" QymStatus qym_build_replace_faces(const QymContext* cx, const QymRepl
         const QymLostFacts lost = by.lost;
         const std::vector<TopoDS_Shape> found = qym_elements_of(by);
         if (found.empty()) return qym_names_lost(QymReason::FacesNotFound, lost, "replace faces/faces");
-        TopTools_MapOfShape replaced;
+        QymShapeSet replaced;
         for (const TopoDS_Shape& f : found) replaced.Add(f);
         BRepBuilderAPI_Sewing sew(cx->tolerances.weld);
         // the labels of the faces kept; a face replaced leaves with its label, which the sheet does not inherit
         QymShape base_kept(base);
         int kept = 0;
-        TopTools_IndexedMapOfShape faces;
+        QymShapeIndex faces;
         TopExp::MapShapes(base.shape, TopAbs_FACE, faces);
         for (int i = 1; i <= faces.Extent(); ++i) {
             if (replaced.Contains(faces(i))) {

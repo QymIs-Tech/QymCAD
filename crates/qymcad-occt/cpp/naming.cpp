@@ -17,13 +17,18 @@
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <TopExp.hxx>
 #include <TopoDS.hxx>
-#include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
-#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopoDS_Shape.hxx>
+#include <TopTools_ListOfShape.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_IndexedMap.hxx>
 
 #include <algorithm>
 #include <map>
 #include <set>
-
+#include <NCollection_List.hxx>
+#include <NCollection_Map.hxx>
+#include "collections.hpp"
 
 namespace {
 
@@ -167,7 +172,7 @@ void qym_carry_labels(QymHistory& history, const TopoDS_Shape& from, TopAbs_Shap
         // upper and lower segments of a vertical edge are DIFFERENT edges). The Modified order is deterministic, so the
         // labels stay stable across a change of parameters: the same topology gives the same split.
         uint32_t piece = 0;
-        for (TopTools_ListIteratorOfListOfShape it(history.Modified(f)); it.More(); it.Next()) {
+        for (QymShapeList::Iterator it(history.Modified(f)); it.More(); it.Next()) {
             const TopoDS_Shape image = it.Value();
             if (into.out.IsBound(image)) {
                 if (qym_merge_label(into.out, image, f, id, into.record) && piece == 0) ++piece;
@@ -201,7 +206,7 @@ void qym_carry_labels(QymHistory& history, const TopoDS_Shape& from, TopAbs_Shap
         // A GENERATED ELEMENT TAKES THE SOURCE'S LABEL ONLY IF THE SOURCE GAVE IT UP. Shelling a through pocket: the
         // outer edge of the end face stays itself and keeps its label, while the inner one is born from it - and used
         // to take the very same label. On a real part 8 pairs of edges out of 24 stuck together this way.
-        for (TopTools_ListIteratorOfListOfShape it(history.Generated(f)); it.More(); it.Next()) {
+        for (QymShapeList::Iterator it(history.Generated(f)); it.More(); it.Next()) {
             if (into.out.IsBound(it.Value())) continue;
             const QymLabel use = into.record.taken.count(gid) != 0 ? qym_positional(into.next++) : gid;
             into.out.Bind(it.Value(), use);
@@ -234,8 +239,8 @@ void qym_fill_unlabelled(const TopoDS_Shape& res, TopAbs_ShapeEnum type, QymLabe
 /// Only the elements of type `type` that stand in `res` kept: the carrying binds a source element too, gone or not.
 template <class Value>
 void qym_keep_standing(const TopoDS_Shape& res, TopAbs_ShapeEnum type,
-                       NCollection_DataMap<TopoDS_Shape, Value, TopTools_ShapeMapHasher>& records) {
-    NCollection_DataMap<TopoDS_Shape, Value, TopTools_ShapeMapHasher> kept;
+                       QymShapeMap<Value>& records) {
+    QymShapeMap<Value> kept;
     for (TopExp_Explorer ex(res, type); ex.More(); ex.Next()) {
         const Value* value = records.Seek(ex.Current());
         if (value != nullptr && !kept.IsBound(ex.Current())) kept.Bind(ex.Current(), *value);
@@ -247,12 +252,12 @@ void qym_keep_standing(const TopoDS_Shape& res, TopAbs_ShapeEnum type,
 /// the face its whole stood against, an edge left as it was keeps its own.
 void qym_carry_beside(QymHistory& history, const QymShape& source, const TopoDS_Shape& res, QymLabels& out) {
     if (source.beside.IsEmpty()) return;
-    TopTools_IndexedMapOfShape kept;
+    QymShapeIndex kept;
     TopExp::MapShapes(res, TopAbs_EDGE, kept);
     for (QymLabels::Iterator it(source.beside); it.More(); it.Next()) {
-        const TopTools_ListOfShape& pieces = history.Modified(it.Key());
+        const QymShapeList& pieces = history.Modified(it.Key());
         if (pieces.IsEmpty() && kept.Contains(it.Key()) && !out.IsBound(it.Key())) out.Bind(it.Key(), it.Value());
-        for (TopTools_ListIteratorOfListOfShape pc(pieces); pc.More(); pc.Next())
+        for (QymShapeList::Iterator pc(pieces); pc.More(); pc.Next())
             if (kept.Contains(pc.Value()) && !out.IsBound(pc.Value())) out.Bind(pc.Value(), it.Value());
     }
 }
@@ -299,9 +304,9 @@ QymSplits qym_splits_through(QymHistory& history, const TopoDS_Shape& in, const 
             out.of.Bind(image, *of);
             out.index.Bind(image, *index);
         };
-        const TopTools_ListOfShape& images = history.Modified(ex.Current());
+        const QymShapeList& images = history.Modified(ex.Current());
         if (images.IsEmpty()) bind(ex.Current());
-        for (TopTools_ListIteratorOfListOfShape im(images); im.More(); im.Next()) bind(im.Value());
+        for (QymShapeList::Iterator im(images); im.More(); im.Next()) bind(im.Value());
     }
     return out;
 }
@@ -324,7 +329,7 @@ void qym_unify(QymShape& q) {
         // whose lines run on across the edge between them (`naming_surfaces.cpp`)
         QymStatus said = qym_fault("result/unify", "the merging gave nothing");
         qym_round_faces_laid(q.shape, [&](const TopoDS_Shape& laid, QymHistory& relaid) {
-            const Handle(ShapeUpgrade_UnifySameDomain) uni = qym_merge_same_domain(laid, nullptr);
+            const occ::handle<ShapeUpgrade_UnifySameDomain> uni = qym_merge_same_domain(laid, nullptr);
             if (uni->Shape().IsNull()) return;
             QymToolsHistory merging(uni->History());
             QymChainHistory history(relaid, merging);
@@ -350,9 +355,9 @@ void qym_unify(QymShape& q) {
     qym_keep_standing(q.shape, TopAbs_FACE, q.split_index);
 }
 
-Handle(ShapeUpgrade_UnifySameDomain) qym_merge_same_domain(const TopoDS_Shape& in, const TopTools_MapOfShape* keep) {
-    Handle(ShapeUpgrade_UnifySameDomain) uni = new ShapeUpgrade_UnifySameDomain(in, Standard_True, Standard_True,
-                                                                                 Standard_False);
+occ::handle<ShapeUpgrade_UnifySameDomain> qym_merge_same_domain(const TopoDS_Shape& in, const QymShapeSet* keep) {
+    occ::handle<ShapeUpgrade_UnifySameDomain> uni = new ShapeUpgrade_UnifySameDomain(in, true, true,
+                                                                                 false);
     if (keep != nullptr) uni->KeepShapes(*keep);
     uni->SetLinearTolerance(QYM_UNIFY_TOLERANCE);
     uni->SetAngularTolerance(QYM_UNIFY_TOLERANCE);
@@ -395,10 +400,10 @@ std::unique_ptr<QymShape> qym_result(QymHistory& history, const TopoDS_Shape& re
     // THE FACES THE OPERATION MADE OR TRIMMED: every face that is not one of its operands' as it was. A face trimmed on
     // a plane keeps its surface and not its bounds - a boundary that ran off is where a botched body stands past its
     // source - so it counts with the faces made.
-    TopTools_MapOfShape old;
+    QymShapeSet old;
     for (const QymOperand& o : spec.operands)
         for (TopExp_Explorer ex(o.body->shape, TopAbs_FACE); ex.More(); ex.Next()) old.Add(ex.Current());
-    TopTools_MapOfShape fresh;
+    QymShapeSet fresh;
     for (TopExp_Explorer ex(q->shape, TopAbs_FACE); ex.More(); ex.Next())
         if (!old.Contains(ex.Current())) fresh.Add(ex.Current());
     q->fresh = fresh;
@@ -424,20 +429,20 @@ std::unique_ptr<QymShape> qym_born(const TopoDS_Shape& s, const QymRecipe& recip
 // A copied or offset face has edges with one face only, and an edge is named after the pair of its faces: the face that
 // stood across its source edge in the body is the second of the pair.
 void qym_note_beside(const QymShape& body, const TopoDS_Shape& taken, QymHistory& made, QymLabels& beside) {
-    TopTools_IndexedDataMapOfShapeListOfShape e2f;
+    QymShapeAncestors e2f;
     TopExp::MapShapesAndAncestors(body.shape, TopAbs_EDGE, TopAbs_FACE, e2f);
-    TopTools_MapOfShape own;
+    QymShapeSet own;
     for (TopExp_Explorer f(taken, TopAbs_FACE); f.More(); f.Next()) own.Add(f.Current());
-    TopTools_MapOfShape seen;
+    QymShapeSet seen;
     for (TopExp_Explorer ex(taken, TopAbs_EDGE); ex.More(); ex.Next()) {
         if (!seen.Add(ex.Current())) continue;
         const int i = e2f.FindIndex(ex.Current());
         if (i < 1) continue;
         const QymLabel* across = nullptr;
-        for (TopTools_ListIteratorOfListOfShape it(e2f.FindFromIndex(i)); it.More() && across == nullptr; it.Next())
+        for (QymShapeList::Iterator it(e2f.FindFromIndex(i)); it.More() && across == nullptr; it.Next())
             if (!own.Contains(it.Value())) across = body.faces.Seek(it.Value());
         if (across == nullptr) continue;
-        for (TopTools_ListIteratorOfListOfShape it(made.Modified(ex.Current())); it.More(); it.Next())
+        for (QymShapeList::Iterator it(made.Modified(ex.Current())); it.More(); it.Next())
             if (it.Value().ShapeType() == TopAbs_EDGE) beside.Bind(it.Value(), *across);
     }
 }
@@ -467,7 +472,7 @@ constexpr double QYM_SIDE_UNTOLD = 1e-9;
 
 /// WHERE EACH LABELLED FACE LIES: its middle (`qym_face_middle`), the one point a name of a face is made from.
 void qym_face_places(const QymShape& s, std::vector<QymFacePlaceRow>& out) {
-    TopTools_MapOfShape seen;
+    QymShapeSet seen;
     for (TopExp_Explorer ex(s.shape, TopAbs_FACE); ex.More(); ex.Next()) {
         const QymLabel* label = s.faces.Seek(ex.Current());
         if (!seen.Add(ex.Current()) || label == nullptr) continue;
@@ -483,7 +488,7 @@ void qym_face_places(const QymShape& s, std::vector<QymFacePlaceRow>& out) {
 /// plane hold surfaces of their own and are not told.
 void qym_same_surfaces(const QymShape& s, std::vector<QymSameSurfaceRow>& out) {
     struct Held {
-        Handle(Geom_Surface) surface;
+        occ::handle<Geom_Surface> surface;
         TopLoc_Location at;
         QymLabel first;
         size_t count;
@@ -494,12 +499,12 @@ void qym_same_surfaces(const QymShape& s, std::vector<QymSameSurfaceRow>& out) {
     };
     std::vector<Held> surfaces;
     std::vector<OnSurface> faces;
-    TopTools_MapOfShape seen;
+    QymShapeSet seen;
     for (TopExp_Explorer ex(s.shape, TopAbs_FACE); ex.More(); ex.Next()) {
         const QymLabel* label = s.faces.Seek(ex.Current());
         if (!seen.Add(ex.Current()) || label == nullptr) continue;
         TopLoc_Location at;
-        const Handle(Geom_Surface) su = BRep_Tool::Surface(TopoDS::Face(ex.Current()), at);
+        const occ::handle<Geom_Surface> su = BRep_Tool::Surface(TopoDS::Face(ex.Current()), at);
         if (su.IsNull()) continue;
         size_t k = 0;
         while (k < surfaces.size() && !(surfaces[k].surface == su && surfaces[k].at.IsEqual(at))) ++k;
@@ -513,11 +518,11 @@ void qym_same_surfaces(const QymShape& s, std::vector<QymSameSurfaceRow>& out) {
 
 /// AN EDGE'S NAME IS MADE OF THE PAIR OF ITS FACES. The kernel only reports the pairs, for edges with exactly two
 /// faces, a free edge of a sheet with the face that stood beside it, and an edge inside one face with that face twice.
-void qym_edge_faces(const QymShape& s, const TopTools_IndexedDataMapOfShapeListOfShape& e2f,
+void qym_edge_faces(const QymShape& s, const QymShapeAncestors& e2f,
                     std::vector<QymEdgeFacesRow>& out) {
     for (int i = 1; i <= e2f.Extent(); ++i) {
         const TopoDS_Shape& e = e2f.FindKey(i);
-        const TopTools_ListOfShape& fs = e2f.FindFromIndex(i);
+        const QymShapeList& fs = e2f.FindFromIndex(i);
         const QymLabel* edge = s.edges.Seek(e);
         if (edge == nullptr || fs.IsEmpty()) continue;
         // a free edge of a sheet pairs its one face with the face that stood beside it in the body it came from
@@ -545,20 +550,20 @@ void qym_edge_faces(const QymShape& s, const TopTools_IndexedDataMapOfShapeListO
 /// lower edge between the same walls; ranked by the kernel's number, the twins swapped places silently on any edit
 /// higher up (on a real part 12 edges of 36, and a fillet landed in the wrong spot). The stable mark is which faces
 /// meet at the edge's ends apart from its own two: the cap for the upper edge, the floor for the lower one.
-void qym_end_faces(const QymShape& s, const TopTools_IndexedDataMapOfShapeListOfShape& e2f,
-                   const TopTools_IndexedDataMapOfShapeListOfShape& v2f, std::vector<QymEndFaceRow>& out) {
+void qym_end_faces(const QymShape& s, const QymShapeAncestors& e2f,
+                   const QymShapeAncestors& v2f, std::vector<QymEndFaceRow>& out) {
     for (int i = 1; i <= e2f.Extent(); ++i) {
         const TopoDS_Shape& e = e2f.FindKey(i);
         const QymLabel* edge = s.edges.Seek(e);
         if (edge == nullptr) continue;
         std::set<QymLabel, QymLabelLess> mine;
-        for (TopTools_ListIteratorOfListOfShape it(e2f.FindFromIndex(i)); it.More(); it.Next())
+        for (QymShapeList::Iterator it(e2f.FindFromIndex(i)); it.More(); it.Next())
             if (const QymLabel* f = s.faces.Seek(it.Value())) mine.insert(*f);
         std::set<QymLabel, QymLabelLess> around;
         for (TopExp_Explorer vx(e, TopAbs_VERTEX); vx.More(); vx.Next()) {
             const int vi = v2f.FindIndex(vx.Current());
             if (vi < 1) continue;
-            for (TopTools_ListIteratorOfListOfShape it(v2f.FindFromIndex(vi)); it.More(); it.Next())
+            for (QymShapeList::Iterator it(v2f.FindFromIndex(vi)); it.More(); it.Next())
                 if (const QymLabel* f = s.faces.Seek(it.Value()))
                     if (mine.count(*f) == 0) around.insert(*f);
         }
@@ -570,15 +575,15 @@ void qym_end_faces(const QymShape& s, const TopTools_IndexedDataMapOfShapeListOf
 /// point of the curve, not a polyline: what the naming asks is a place to order edges it cannot tell apart, and a
 /// polyline of every edge took 183 ms of 752 ms of the naming of the 18 blends of the case example.
 void qym_edge_middles(const QymShape& s, std::vector<QymEdgeMiddleRow>& out) {
-    TopTools_MapOfShape seen;
+    QymShapeSet seen;
     for (TopExp_Explorer ex(s.shape, TopAbs_EDGE); ex.More(); ex.Next()) {
         const QymLabel* label = s.edges.Seek(ex.Current());
         if (!seen.Add(ex.Current()) || label == nullptr) continue;
         const TopoDS_Edge& e = TopoDS::Edge(ex.Current());
         gp_Pnt at;
-        Standard_Real f = 0.0, l = 0.0;
+        double f = 0.0, l = 0.0;
         TopLoc_Location loc;
-        const Handle(Geom_Curve) c = BRep_Tool::Degenerated(e) ? Handle(Geom_Curve)() : BRep_Tool::Curve(e, loc, f, l);
+        const occ::handle<Geom_Curve> c = BRep_Tool::Degenerated(e) ? occ::handle<Geom_Curve>() : BRep_Tool::Curve(e, loc, f, l);
         if (!c.IsNull()) {
             at = c->Value(0.5 * (f + l)).Transformed(loc.Transformation());
         } else {
@@ -598,28 +603,28 @@ uint32_t qym_part_of(double v, double lo, double hi) noexcept {
 /// THE EDGES THAT HAVE ONE FACE ON BOTH SIDES - the seam where a round face closes, an edge lying inside a face - and
 /// where each stands on its face: for a seam, along it and then across; for an edge inside, along U and then V. The
 /// name of such an edge is told by this, never by the order the edges come in.
-void qym_edges_on_face(const QymShape& s, const TopTools_IndexedDataMapOfShapeListOfShape& e2f,
+void qym_edges_on_face(const QymShape& s, const QymShapeAncestors& e2f,
                        std::vector<QymEdgeOnFaceRow>& out) {
     for (int i = 1; i <= e2f.Extent(); ++i) {
         const TopoDS_Edge edge = TopoDS::Edge(e2f.FindKey(i));
-        const TopTools_ListOfShape& fs = e2f.FindFromIndex(i);
+        const QymShapeList& fs = e2f.FindFromIndex(i);
         const QymLabel* label = s.edges.Seek(edge);
         if (label == nullptr || fs.IsEmpty() || BRep_Tool::Degenerated(edge)) continue;
         const TopoDS_Face face = TopoDS::Face(fs.First());
         bool one_face = true;
-        for (TopTools_ListIteratorOfListOfShape it(fs); it.More(); it.Next())
+        for (QymShapeList::Iterator it(fs); it.More(); it.Next())
             one_face = one_face && it.Value().IsSame(face);
         if (!one_face) continue;
-        Standard_Real u0 = 0.0, u1 = 0.0, v0 = 0.0, v1 = 0.0;
+        double u0 = 0.0, u1 = 0.0, v0 = 0.0, v1 = 0.0;
         BRepTools::UVBounds(face, u0, u1, v0, v1);
-        Standard_Real a = 0.0, b = 0.0;
-        const Handle(Geom2d_Curve) on = BRep_Tool::CurveOnSurface(edge, face, a, b);
+        double a = 0.0, b = 0.0;
+        const occ::handle<Geom2d_Curve> on = BRep_Tool::CurveOnSurface(edge, face, a, b);
         if (on.IsNull()) continue;
         const gp_Pnt2d mid = on->Value(0.5 * (a + b));
         QymEdgeOnFaceRow row{*label, QymOnFace::Inside, qym_part_of(mid.X(), u0, u1), qym_part_of(mid.Y(), v0, v1)};
         if (BRep_Tool::IsClosed(edge, face)) {
-            Standard_Real c = 0.0, d = 0.0;
-            const Handle(Geom2d_Curve) other = BRep_Tool::CurveOnSurface(TopoDS::Edge(edge.Reversed()), face, c, d);
+            double c = 0.0, d = 0.0;
+            const occ::handle<Geom2d_Curve> other = BRep_Tool::CurveOnSurface(TopoDS::Edge(edge.Reversed()), face, c, d);
             const gp_Pnt2d there = other.IsNull() ? mid : other->Value(0.5 * (c + d));
             const bool closes_along_u = std::abs(there.X() - mid.X()) >= std::abs(there.Y() - mid.Y());
             // a revolution closes along U at the plane of its profile, a cylinder at the start of its curve; along the
@@ -635,7 +640,7 @@ void qym_edges_on_face(const QymShape& s, const TopTools_IndexedDataMapOfShapeLi
 
 /// The pieces of faces the operation split, each with the label of the face it was cut from and its place.
 void qym_face_splits(const QymShape& s, std::vector<QymFaceSplitRow>& out) {
-    TopTools_MapOfShape seen;
+    QymShapeSet seen;
     for (TopExp_Explorer ex(s.shape, TopAbs_FACE); ex.More(); ex.Next()) {
         const QymLabel* of = s.split_of.Seek(ex.Current());
         const QymLabel* label = s.faces.Seek(ex.Current());
@@ -663,8 +668,8 @@ struct QymPieceBesideLess {
 /// The side of the face `beside` the piece lies on, at the middle of the edge `edge` between the two: the normal of the
 /// face beside there (its orientation in the body counted) against the line from there to the centre of the piece.
 QymSide qym_side_of(const TopoDS_Edge& edge, const TopoDS_Face& beside, const gp_Pnt& centre) {
-    Standard_Real u0 = 0.0, u1 = 0.0;
-    const Handle(Geom2d_Curve) uv = BRep_Tool::CurveOnSurface(edge, beside, u0, u1);
+    double u0 = 0.0, u1 = 0.0;
+    const occ::handle<Geom2d_Curve> uv = BRep_Tool::CurveOnSurface(edge, beside, u0, u1);
     if (uv.IsNull()) return QymSide::On;
     const gp_Pnt2d at = uv->Value(0.5 * (u0 + u1));
     BRepGProp_Face face(beside);
@@ -688,8 +693,8 @@ QymStatus qym_naming_facts(const QymContext* cx, const QymShape* shape, QymNamin
         *out = nullptr;
         if (!qym_alive(shape)) return qym_not_held(QymInput::Asked, "naming/facts");
         auto facts = std::make_unique<QymNamingFacts>();
-        TopTools_IndexedDataMapOfShapeListOfShape e2f;
-        TopTools_IndexedDataMapOfShapeListOfShape v2f;
+        QymShapeAncestors e2f;
+        QymShapeAncestors v2f;
         TopExp::MapShapesAndAncestors(shape->shape, TopAbs_EDGE, TopAbs_FACE, e2f);
         TopExp::MapShapesAndAncestors(shape->shape, TopAbs_VERTEX, TopAbs_FACE, v2f);
         qym_face_places(*shape, facts->face_places);
@@ -738,7 +743,7 @@ QymStatus qym_naming_piece_sides(const QymContext* cx, const QymPieceSidesAsk* a
         const QymShape& s = *ask->shape;
         std::set<QymLabel, QymLabelLess> wanted;
         for (const QymLabel& p : qym_items(ask->pieces)) wanted.insert(p);
-        TopTools_IndexedDataMapOfShapeListOfShape e2f;
+        QymShapeAncestors e2f;
         TopExp::MapShapesAndAncestors(s.shape, TopAbs_EDGE, TopAbs_FACE, e2f);
         std::map<const TopoDS_TShape*, gp_Pnt> centres;
         const auto centre = [&](const TopoDS_Face& f) {
@@ -751,7 +756,7 @@ QymStatus qym_naming_piece_sides(const QymContext* cx, const QymPieceSidesAsk* a
         std::set<QymPieceBeside, QymPieceBesideLess> told;
         std::vector<QymPieceSideRow> out;
         for (int i = 1; i <= e2f.Extent() && !wanted.empty(); ++i) {
-            const TopTools_ListOfShape& fs = e2f.FindFromIndex(i);
+            const QymShapeList& fs = e2f.FindFromIndex(i);
             if (fs.Extent() != 2 || fs.First().IsSame(fs.Last())) continue;
             const TopoDS_Edge edge = TopoDS::Edge(e2f.FindKey(i));
             if (BRep_Tool::Degenerated(edge)) continue;
@@ -817,7 +822,7 @@ QymStatus qym_naming_unshare_edges(const QymContext* cx, QymShape* shape, QymUns
         const QymStatus need = qym_need("naming/unshare-edges", {{"null context", cx}, {"null output", out}});
         if (!qym_is_ok(need)) return need;
         if (!qym_alive(shape)) return qym_not_held(QymInput::Source, "naming/unshare-edges");
-        TopTools_IndexedMapOfShape edges;
+        QymShapeIndex edges;
         TopExp::MapShapes(shape->shape, TopAbs_EDGE, edges);
         std::map<QymLabel, uint32_t, QymLabelLess> wearing;
         for (int i = 1; i <= edges.Extent(); ++i)

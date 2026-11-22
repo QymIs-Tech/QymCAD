@@ -85,6 +85,7 @@ fn the_roundings_of_three_blocks_rebuild_within_their_time() {
             edges: TopoRef::picks(upright),
             radius: Value::literal(2.0),
             at_vertices: Vec::new(),
+            reach: qymcad_doc::EdgeReach::TangentChain,
         })));
     }
     bench.settle();

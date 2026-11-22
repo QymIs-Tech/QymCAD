@@ -250,6 +250,7 @@ fn a_cut_put_in_below_a_rounding_joins_the_chain() {
         edges: qymcad_doc::TopoRef::picks(vec![bench.pick(block, back)]),
         radius: Value::literal(2.0),
         at_vertices: Vec::new(),
+        reach: qymcad_doc::EdgeReach::TangentChain,
     }));
     bench.run(&timeline(TimelineOp::SetBar(RollbackBar::After(block))));
     let sketch = bench.sketch();

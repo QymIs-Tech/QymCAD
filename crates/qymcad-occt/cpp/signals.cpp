@@ -43,7 +43,7 @@ bool qym_set_process_handlers() noexcept {
     struct sigaction before[QYM_PERSON_SIGNAL_COUNT];
     for (size_t i = 0; i < QYM_PERSON_SIGNAL_COUNT; ++i) sigaction(QYM_PERSON_SIGNALS[i], nullptr, &before[i]);
 #endif
-    OSD::SetSignal(OSD_SignalMode_Set, Standard_False);
+    OSD::SetSignal(OSD_SignalMode_Set, false);
 #ifndef _WIN32
     for (size_t i = 0; i < QYM_PERSON_SIGNAL_COUNT; ++i) sigaction(QYM_PERSON_SIGNALS[i], &before[i], nullptr);
 #endif
@@ -123,7 +123,7 @@ void qym_size_pool(uint32_t asked) {
     const unsigned cores = std::thread::hardware_concurrency();
     const int all_but_one = std::max(1, static_cast<int>(cores) - 1);
     const int want = asked > 0 ? static_cast<int>(std::min<uint32_t>(asked, 1U << 16)) : all_but_one;
-    const Handle(OSD_ThreadPool)& pool = OSD_ThreadPool::DefaultPool();
+    const occ::handle<OSD_ThreadPool>& pool = OSD_ThreadPool::DefaultPool();
     if (pool->NbThreads() == want) return;
     try {
         pool->Init(want);
@@ -140,7 +140,7 @@ void qym_signals_here() noexcept {
     (void)process;
     // and the translation on this thread: on Windows a fault becomes an exception per thread; elsewhere this keeps the
     // floating-point traps off on the thread, as the process asked
-    OSD::SetThreadLocalSignal(OSD_SignalMode_Set, Standard_False);
+    OSD::SetThreadLocalSignal(OSD_SignalMode_Set, false);
 }
 
 std::unique_lock<std::recursive_mutex> qym_alone(QymShared what) {

@@ -22,10 +22,11 @@
 #include <Standard_Failure.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
-#include <TopTools_IndexedMapOfShape.hxx>
-#include <TopTools_ListIteratorOfListOfShape.hxx>
-#include <TopTools_ListOfShape.hxx>
-#include <TopTools_MapOfShape.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <NCollection_IndexedMap.hxx>
+#include <TopoDS_Shape.hxx>
+#include <NCollection_List.hxx>
+#include <NCollection_Map.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
@@ -56,6 +57,7 @@
 
 #include "ffi.hpp"
 #include "histories.hpp"
+#include "collections.hpp"
 
 // --- the status ------------------------------------------------------------------------------------------------------
 
@@ -166,7 +168,7 @@ QymStatus qym_guarded(const char* where, Work&& work) noexcept {
         OCC_CATCH_SIGNALS
         return work();
     } catch (Standard_Failure const& failure) {
-        return qym_fault(where, failure.GetMessageString());
+        return qym_fault(where, failure.what());
     } catch (std::exception const& failure) {
         return qym_fault(where, failure.what());
     } catch (...) {
@@ -402,7 +404,7 @@ inline bool qym_label_wins(const QymLabel& a, const QymLabel& b) noexcept {
 // --- the shape a handle points to ------------------------------------------------------------------------------------
 
 /// Labels of the faces or the edges of a shape.
-using QymLabels = NCollection_DataMap<TopoDS_Shape, QymLabel, TopTools_ShapeMapHasher>;
+using QymLabels = QymShapeMap<QymLabel>;
 /// The label `labels` holds for `s`, or a label with every field zero (no kind) when it holds none.
 inline QymLabel qym_label_of(const QymLabels& labels, const TopoDS_Shape& s) {
     const QymLabel* label = labels.Seek(s);
@@ -410,7 +412,7 @@ inline QymLabel qym_label_of(const QymLabels& labels, const TopoDS_Shape& s) {
 }
 
 /// A place per sub-shape: the place of a piece among the pieces of a split face.
-using QymPlaces = NCollection_DataMap<TopoDS_Shape, uint32_t, TopTools_ShapeMapHasher>;
+using QymPlaces = QymShapeMap<uint32_t>;
 
 /// What a live `QymShape` holds in `magic`: a pointer that does not hold it is no shape of the bridge.
 constexpr uint64_t QYM_SHAPE_MAGIC = 0x51594d5348415045ULL;  // "QYMSHAPE"
@@ -445,7 +447,7 @@ struct QymShape {
     /// The exact box once counted: 0.6 s on 80 faces, 51 of them splines.
     mutable std::optional<Bnd_Box> exact_box;
     /// The faces the operation that made the shape made or trimmed, known once the result passed `qym_result`.
-    std::optional<TopTools_MapOfShape> fresh;
+    std::optional<QymShapeSet> fresh;
 
     QymShape() = default;
     QymShape(const QymShape&) = default;
@@ -493,7 +495,7 @@ struct QymByName {
 /// Named label is one of `names`. Every entry that takes names from its request finds them here.
 inline QymByName qym_find_by_name(const QymShape& s, TopAbs_ShapeEnum type, const QymName* names, size_t count) {
     const QymLabels& labels = type == TopAbs_FACE ? s.faces : s.edges;
-    TopTools_IndexedMapOfShape all;
+    QymShapeIndex all;
     TopExp::MapShapes(s.shape, type, all);
     std::vector<bool> met(count, false);
     QymByName out{{}, QymLostFacts{0, 0}};
@@ -576,14 +578,14 @@ inline bool qym_faces_out(const TopoDS_Face& face, const gp_Cylinder& cylinder) 
 }
 
 /// THE NORMAL OF A FACE'S SURFACE AT THE MIDDLE OF THE SURFACE'S OWN PARAMETER BOUNDS, out of the body: the face's
-/// trimming is not read (`BRepAdaptor_Surface(f, Standard_False)`), so an unbounded direction gives its middle 0 (a
+/// trimming is not read (`BRepAdaptor_Surface(f, false)`), so an unbounded direction gives its middle 0 (a
 /// cylinder at u = pi, v = 0). This is the normal the face card writes; for a curved face it is not the normal at
 /// `qym_face_middle` (a quarter round of a fillet points elsewhere). A zero vector when the derivatives give no normal
 /// or the surface cannot be evaluated there.
 inline gp_Vec qym_surface_normal(const TopoDS_Face& f) {
     try {
         OCC_CATCH_SIGNALS
-        BRepAdaptor_Surface a(f, Standard_False);
+        BRepAdaptor_Surface a(f, false);
         gp_Pnt c;
         gp_Vec du, dv;
         a.D1(0.5 * (a.FirstUParameter() + a.LastUParameter()), 0.5 * (a.FirstVParameter() + a.LastVParameter()), c, du,
@@ -614,7 +616,7 @@ struct QymLegFaces {
 /// Read by the asymmetric chamfer (`blend.cpp`) and the chamfer a blend is limited by (`blend_limit.cpp`), so both lay
 /// one leg on one face. Reported behaviour: by the walk of the body the four edges of the top of a cube took their two
 /// legs in no order.
-inline QymLegFaces qym_leg_faces(const TopTools_ListOfShape& faces) {
+inline QymLegFaces qym_leg_faces(const QymShapeList& faces) {
     const TopoDS_Face a = TopoDS::Face(faces.First());
     const TopoDS_Face b = TopoDS::Face(faces.Last());
     try {
@@ -637,7 +639,7 @@ inline QymLegFaces qym_leg_faces(const TopTools_ListOfShape& faces) {
 /// THE FACES OF AN EDGE IN THE ORDER OF ITS LEGS FOR `tag`: by the axes ([`qym_leg_faces`]) for a side named by
 /// the axes or a face picked by hand, by the walk of the body for a side named as the released program laid it (a
 /// chamfer of a file of schema 2 with no face chosen); the other face first for a second side.
-inline QymLegFaces qym_reference_pair(const TopTools_ListOfShape& faces, QymReferenceFaceTag tag) {
+inline QymLegFaces qym_reference_pair(const QymShapeList& faces, QymReferenceFaceTag tag) {
     const bool walk = tag == QymReferenceFaceTag::FirstByWalk || tag == QymReferenceFaceTag::SecondByWalk;
     QymLegFaces legs =
         walk ? QymLegFaces{TopoDS::Face(faces.First()), TopoDS::Face(faces.Last())} : qym_leg_faces(faces);
@@ -710,8 +712,8 @@ inline void qym_configure(Algo& algo, const QymContext& cx) {
 /// history carries the labels.
 template <class Algo>
 inline bool qym_boolean(Algo& algo, const QymContext& cx, const TopoDS_Shape& base, const TopoDS_Shape& tool) {
-    TopTools_ListOfShape args;
-    TopTools_ListOfShape tools;
+    QymShapeList args;
+    QymShapeList tools;
     args.Append(base);
     tools.Append(tool);
     algo.SetArguments(args);
@@ -724,8 +726,8 @@ inline bool qym_boolean(Algo& algo, const QymContext& cx, const TopoDS_Shape& ba
 /// The same over lists: every argument intersected once, which is how a grid of holes is cut and a pattern united
 /// (a chain of pairwise unions on a hollow conical part came out empty at the third, and order-dependent beside it).
 template <class Algo>
-inline bool qym_boolean_many(Algo& algo, const QymContext& cx, const TopTools_ListOfShape& args,
-                             const TopTools_ListOfShape& tools) {
+inline bool qym_boolean_many(Algo& algo, const QymContext& cx, const QymShapeList& args,
+                             const QymShapeList& tools) {
     algo.SetArguments(args);
     algo.SetTools(tools);
     qym_configure(algo, cx);
@@ -750,11 +752,30 @@ enum class QymShared {
 /// One thread at a time on what `what` names, while the guard lives; recursive. Defined in `signals.cpp`.
 std::unique_lock<std::recursive_mutex> qym_alone(QymShared what);
 
+/// THE WORK `work` ONE THREAD AT A TIME ON WHAT `what` NAMES, the lock let go however the work ends. A fault inside
+/// OCCT is converted by a jump to the nearest handler of signals, which skips every destructor between: a lock held
+/// across that jump stayed held, and every later call on it waited forever (measured on the examples of schema 2 with
+/// OCCT 8.0.1: three roundings waiting on the lock of blends, no thread holding it). The handler is set inside the
+/// lock, and the failure rethrown once the lock is let go. The one door every lock of `QymShared` is held through.
+template <class Work>
+inline auto qym_locked(QymShared what, Work&& work) -> decltype(work()) {
+    std::exception_ptr failed;
+    {
+        const std::unique_lock<std::recursive_mutex> alone = qym_alone(what);
+        try {
+            OCC_CATCH_SIGNALS
+            return work();
+        } catch (...) {
+            failed = std::current_exception();
+        }
+    }
+    std::rethrow_exception(failed);
+}
+
 /// The work of an algorithm, one thread at a time on what it shares.
 template <class Algo>
 inline void qym_build_alone(QymShared what, Algo& algo) {
-    const std::unique_lock<std::recursive_mutex> alone = qym_alone(what);
-    algo.Build();
+    qym_locked(what, [&]() { algo.Build(); });
 }
 
 // --- the door a result is named through (naming.cpp) -----------------------------------------------------------------
@@ -807,7 +828,7 @@ enum class QymUnify { Keep, Merge };
 /// the shapes of `keep` (null for none) left standing. The monolith after a boolean (`qym_unify`) and the gluing of
 /// the pieces of a face cut opposite its seam (`blend_seams.cpp`) merge through it; the caller carries its labels
 /// through the history. Defined in `naming.cpp`.
-Handle(ShapeUpgrade_UnifySameDomain) qym_merge_same_domain(const TopoDS_Shape& in, const TopTools_MapOfShape* keep);
+occ::handle<ShapeUpgrade_UnifySameDomain> qym_merge_same_domain(const TopoDS_Shape& in, const QymShapeSet* keep);
 
 /// The faces of `q` on one surface and its edges on one line merged in place, labels carried: what a result built with
 /// `QymUnify::Merge` gets, for a builder that merges after its last step rather than in it. Defined in `naming.cpp`.
@@ -882,7 +903,7 @@ QymBodyKind qym_kind_of(const TopoDS_Shape& s);
 
 /// The number of distinct sub-shapes of `type` in `s`.
 inline uint32_t qym_count(const TopoDS_Shape& s, TopAbs_ShapeEnum type) {
-    TopTools_IndexedMapOfShape all;
+    QymShapeIndex all;
     TopExp::MapShapes(s, type, all);
     return static_cast<uint32_t>(all.Extent());
 }

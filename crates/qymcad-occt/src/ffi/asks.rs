@@ -8,8 +8,9 @@
 //! the entry and counted, and the safe wrapper asks `qym_ask_names_held` first, so a refusal can name the lost.
 
 use super::{
-    Code, QymAxis, QymContinuity, QymHand, QymHelixKind, QymImageNames, QymJoining, QymLabel, QymMirrorKeeps, QymName,
-    QymPlacement, QymPlane, QymPoint3, QymShape, QymShellSide, QymSlice, QymTriangle, QymVec3, QymWire,
+    Code, QymAxis, QymChainReach, QymContinuity, QymHand, QymHelixKind, QymImageNames, QymJoining, QymLabel,
+    QymMirrorKeeps, QymName, QymPlacement, QymPlane, QymPoint3, QymShape, QymShellSide, QymSlice, QymTriangle, QymVec3,
+    QymWire,
 };
 
 /// `qym_build_boolean`: a boolean of two shapes, faces that a union leaves split along its seam merged. The base
@@ -167,8 +168,10 @@ pub(crate) struct QymFilletAsk {
     pub(crate) edges: QymSlice<QymName>,
     /// The radius.
     pub(crate) radius: QymFilletRadius,
+    /// How far along tangent edges it reaches.
+    pub(crate) chain: Code<QymChainReach>,
 }
-layout!(QymFilletAsk, size 64, align 8, source @ 0, edges @ 8, radius @ 24);
+layout!(QymFilletAsk, size 72, align 8, source @ 0, edges @ 8, radius @ 24, chain @ 64);
 
 /// The face of an edge an asymmetric chamfer measures from: [`qymcad_kernel_port::ReferenceFace`].
 #[repr(C, u32)]
@@ -244,8 +247,10 @@ pub(crate) struct QymChamferAsk {
     pub(crate) edges: QymSlice<QymName>,
     /// The size.
     pub(crate) size: QymChamferSize,
+    /// How far along tangent edges it reaches.
+    pub(crate) chain: Code<QymChainReach>,
 }
-layout!(QymChamferAsk, size 64, align 8, source @ 0, edges @ 8, size @ 24);
+layout!(QymChamferAsk, size 72, align 8, source @ 0, edges @ 8, size @ 24, chain @ 64);
 
 /// The blend a limiting construction builds as the prisms it takes off.
 #[repr(C, u32)]
@@ -274,8 +279,10 @@ pub(crate) struct QymBlendLimitAsk {
     pub(crate) edges: QymSlice<QymName>,
     /// The blend.
     pub(crate) blend: QymBlendLimit,
+    /// How far along tangent edges the blend reaches.
+    pub(crate) chain: Code<QymChainReach>,
 }
-layout!(QymBlendLimitAsk, size 64, align 8, source @ 0, edges @ 8, blend @ 24);
+layout!(QymBlendLimitAsk, size 72, align 8, source @ 0, edges @ 8, blend @ 24, chain @ 64);
 
 /// One edge rounded alone at one radius, for `qym_fillet_alone`.
 #[repr(C)]
@@ -297,8 +304,10 @@ pub(crate) struct QymAloneAsk {
     pub(crate) source: *const QymShape,
     /// The tries.
     pub(crate) tries: QymSlice<QymAloneTry>,
+    /// How far along tangent edges each try reaches.
+    pub(crate) chain: Code<QymChainReach>,
 }
-layout!(QymAloneAsk, size 24, align 8, source @ 0, tries @ 8);
+layout!(QymAloneAsk, size 32, align 8, source @ 0, tries @ 8, chain @ 24);
 
 /// `qym_build_shell`: faces opened, walls left; each inner wall labelled `ShellWall` after the name of the face it
 /// is the image of.

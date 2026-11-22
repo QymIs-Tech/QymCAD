@@ -8,17 +8,25 @@
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
+#include <ChFiDS_ErrorStatus.hxx>
 #include <BRep_Tool.hxx>
 #include <TopExp.hxx>
-#include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
-#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopoDS_Shape.hxx>
+#include <TopTools_ListOfShape.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <TopoDS.hxx>
 
 #include <OSD_Parallel.hxx>
 
 #include <algorithm>
+#include <type_traits>
 #include <map>
 #include <string>
+#include <NCollection_List.hxx>
+#include <NCollection_Map.hxx>
+#include "collections.hpp"
 
 namespace {
 
@@ -42,7 +50,20 @@ struct BlendJob {
     /// partway at its seam, a bevel of 0.5 x 0.3 took its legs the other way round, 329.559264 mm^3 against 329.565563
     /// turned away - so the face is found there by this label.
     std::map<uint64_t, std::vector<QymLabel>> sides;
+    /// How far along tangent edges the blend reaches.
+    QymChainReach chain = QymChainReach::Tangent;
 };
+
+/// Whether `chain` is a reach this bridge knows: the request is read once here, at its door.
+bool chain_known(QymChainReach chain) {
+    return chain == QymChainReach::Tangent || chain == QymChainReach::Asked;
+}
+
+/// The maker `mk` set to reach as `job` asks: along the tangent chain of the edges asked, or the edges asked only.
+template <class Maker>
+void propagate(Maker& mk, const BlendJob& job) {
+    mk.SetTangentPropagation(job.chain == QymChainReach::Tangent);
+}
 
 /// Whether the body a blend is tried on has had its seams moved: the result is then glued along the lines the moving
 /// left, and it is tried no further.
@@ -84,8 +105,8 @@ std::vector<TopoDS_Edge> edges_of(const BlendEdges& found) {
     return out;
 }
 
-TopTools_IndexedDataMapOfShapeListOfShape faces_of_edges(const TopoDS_Shape& body) {
-    TopTools_IndexedDataMapOfShapeListOfShape e2f;
+QymShapeAncestors faces_of_edges(const TopoDS_Shape& body) {
+    QymShapeAncestors e2f;
     TopExp::MapShapesAndAncestors(body, TopAbs_EDGE, TopAbs_FACE, e2f);
     return e2f;
 }
@@ -95,9 +116,9 @@ TopTools_IndexedDataMapOfShapeListOfShape faces_of_edges(const TopoDS_Shape& bod
 /// of a ball cut by a quarter crashed the program outright (SIGSEGV in the corner of three bevels at the pole). An edge
 /// closed on one of its faces and bounding another is still an edge: the cut lying along a seam leaves one so, and
 /// that is what the moving of seams is for.
-bool bladeable(const TopoDS_Edge& e, const TopTools_IndexedDataMapOfShapeListOfShape& e2f) {
+bool bladeable(const TopoDS_Edge& e, const QymShapeAncestors& e2f) {
     if (BRep_Tool::Degenerated(e) || !e2f.Contains(e)) return false;
-    const TopTools_ListOfShape& faces = e2f.FindFromKey(e);
+    const QymShapeList& faces = e2f.FindFromKey(e);
     return faces.Extent() == 2 && !faces.First().IsSame(faces.Last());
 }
 
@@ -105,10 +126,10 @@ bool bladeable(const TopoDS_Edge& e, const TopTools_IndexedDataMapOfShapeListOfS
 /// too. The cut lying on the seam of a round face leaves its edge so; the kernel handed one crashes outright in the
 /// corner of three bevels at a pole (SIGSEGV), and elsewhere fails, so its seam is moved before the blend is tried.
 bool along_a_seam(const QymShape& body, const BlendEdges& found) {
-    const TopTools_IndexedDataMapOfShapeListOfShape e2f = faces_of_edges(body.shape);
+    const QymShapeAncestors e2f = faces_of_edges(body.shape);
     for (const AskedEdge& one : found.edges) {
         if (!e2f.Contains(one.edge)) continue;
-        const TopTools_ListOfShape& faces = e2f.FindFromKey(one.edge);
+        const QymShapeList& faces = e2f.FindFromKey(one.edge);
         if (faces.Extent() != 2 || faces.First().IsSame(faces.Last())) continue;
         if (BRep_Tool::IsClosed(one.edge, TopoDS::Face(faces.First())) ||
             BRep_Tool::IsClosed(one.edge, TopoDS::Face(faces.Last())))
@@ -135,6 +156,51 @@ std::vector<TopoDS_Face> faces_named(const QymShape& body, QymName name) {
     return out;
 }
 
+/// HOW FAR A ROUNDING THE KERNEL DID NOT BUILD CAME, as the kernel tells it: a vertex where the roundings could not be
+/// joined first, then the stage the first faulty chain of edges stopped at (no start on the faces, a walk stopped, a
+/// twisted surface); `NotBuilt` where it says nothing. A chamfer tells no stage. The index of a faulty chain is checked
+/// against the chains the builder holds before it is read: one past them carries no spine and is dereferenced unchecked
+/// by the kernel. Reported behaviour: a rounding refused read its faulty chain past the chains held and the program
+/// fell.
+template <class Maker>
+QymBlendCame stage_of(const Maker& mk) {
+    if constexpr (std::is_same_v<Maker, BRepFilletAPI_MakeFillet>) {
+        if (mk.NbFaultyVertices() > 0) return QymBlendCame::Corner;
+        for (int i = 1; i <= mk.NbFaultyContours(); ++i) {
+            const int contour = mk.FaultyContour(i);
+            if (contour < 1 || contour > mk.NbContours()) continue;
+            switch (mk.StripeStatus(contour)) {
+                case ChFiDS_StartsolFailure: return QymBlendCame::NoStart;
+                case ChFiDS_WalkingFailure: return QymBlendCame::WalkStopped;
+                case ChFiDS_TwistedSurface: return QymBlendCame::Twisted;
+                case ChFiDS_Ok:
+                case ChFiDS_Error: break;
+            }
+        }
+    }
+    return QymBlendCame::NotBuilt;
+}
+
+/// THE WORDS THE KERNEL GAVE for a rounding it did not build: those of the first faulty vertex, else of the first
+/// faulty chain of edges (the message of the exception that stopped it, as the kernel keeps it); empty where it said nothing.
+/// A chamfer tells none.
+template <class Maker>
+std::string told_by(const Maker& mk) {
+    if constexpr (std::is_same_v<Maker, BRepFilletAPI_MakeFillet>) {
+        for (int i = 1; i <= mk.NbFaultyVertices(); ++i) {
+            const TCollection_AsciiString said = mk.FaultyVertexMessage(i);
+            if (!said.IsEmpty()) return said.ToCString();
+        }
+        for (int i = 1; i <= mk.NbFaultyContours(); ++i) {
+            const int contour = mk.FaultyContour(i);
+            if (contour < 1 || contour > mk.NbContours()) continue;
+            const TCollection_AsciiString said = mk.StripeMessage(contour);
+            if (!said.IsEmpty()) return said.ToCString();
+        }
+    }
+    return std::string();
+}
+
 /// THE REFUSAL OF A BLEND THE KERNEL DID NOT BUILD: a symmetric chamfer whose leg the faces cannot hold says its leg;
 /// every other blend says which edges it was asked.
 QymStatus not_built(const BlendJob& job, const char* where, const char* what,
@@ -158,12 +224,12 @@ QymStatus not_built(const BlendJob& job, const char* where, const char* what,
 /// piece of the first, by the order the vertices were walked in, measured on the corners of a cube).
 void label_blend_faces(BRepBuilderAPI_MakeShape& mk, const QymShape& body, const BlendEdges& found, size_t asked,
                        QymShape& made) {
-    TopTools_MapOfShape done;
+    QymShapeSet done;
     std::map<uint32_t, uint32_t> surface_pieces;
     for (const AskedEdge& one : found.edges) {
         uint32_t& piece = surface_pieces[one.place];
         const QymLabel label = qym_role_after(QymFaceRole::Blend, one.place, 0, one.name);
-        for (TopTools_ListIteratorOfListOfShape it(mk.Generated(one.edge)); it.More(); it.Next()) {
+        for (QymShapeList::Iterator it(mk.Generated(one.edge)); it.More(); it.Next()) {
             if (it.Value().IsNull() || it.Value().ShapeType() != TopAbs_FACE || !done.Add(it.Value())) continue;
             qym_give_piece(made, it.Value(), label, piece);
         }
@@ -171,14 +237,14 @@ void label_blend_faces(BRepBuilderAPI_MakeShape& mk, const QymShape& body, const
     QymPlaces place_of;
     for (const AskedEdge& one : found.edges)
         if (!place_of.IsBound(one.edge)) place_of.Bind(one.edge, one.place);
-    TopTools_IndexedDataMapOfShapeListOfShape v2e;
+    QymShapeAncestors v2e;
     TopExp::MapShapesAndAncestors(body.shape, TopAbs_VERTEX, TopAbs_EDGE, v2e);
     std::map<uint32_t, uint32_t> corner_pieces;
     for (int vi = 1; vi <= v2e.Extent(); ++vi) {
         const TopoDS_Shape& vertex = v2e.FindKey(vi);
         const uint32_t* lowest = nullptr;
         TopoDS_Shape lowest_edge;
-        for (TopTools_ListIteratorOfListOfShape it(v2e.FindFromIndex(vi)); it.More(); it.Next()) {
+        for (QymShapeList::Iterator it(v2e.FindFromIndex(vi)); it.More(); it.Next()) {
             const uint32_t* at = place_of.Seek(it.Value());
             if (at != nullptr && (lowest == nullptr || *at < *lowest)) {
                 lowest = at;
@@ -186,11 +252,11 @@ void label_blend_faces(BRepBuilderAPI_MakeShape& mk, const QymShape& body, const
             }
         }
         if (lowest == nullptr) continue;
-        const bool at_start = TopExp::FirstVertex(TopoDS::Edge(lowest_edge), Standard_False).IsSame(vertex);
+        const bool at_start = TopExp::FirstVertex(TopoDS::Edge(lowest_edge), false).IsSame(vertex);
         const uint32_t end = at_start ? 0U : 1U;
         uint32_t& piece = corner_pieces[*lowest * 2U + end];
         const QymLabel label = qym_role(QymFaceRole::Corner, *lowest, end);
-        for (TopTools_ListIteratorOfListOfShape it(mk.Generated(vertex)); it.More(); it.Next()) {
+        for (QymShapeList::Iterator it(mk.Generated(vertex)); it.More(); it.Next()) {
             if (it.Value().IsNull() || it.Value().ShapeType() != TopAbs_FACE || !done.Add(it.Value())) continue;
             qym_give_piece(made, it.Value(), label, piece);
         }
@@ -201,7 +267,7 @@ void label_blend_faces(BRepBuilderAPI_MakeShape& mk, const QymShape& body, const
     // name no other edge of the body carries: two edges sharing one name gave their surfaces one label, and a reference
     // led to two faces (measured: a mirror gave 7 such pairs of 20 edges).
     std::map<uint64_t, uint32_t> carried;
-    TopTools_IndexedMapOfShape edges;
+    QymShapeIndex edges;
     TopExp::MapShapes(body.shape, TopAbs_EDGE, edges);
     for (int i = 1; i <= edges.Extent(); ++i) {
         const QymLabel* label = body.edges.Seek(edges(i));
@@ -214,7 +280,7 @@ void label_blend_faces(BRepBuilderAPI_MakeShape& mk, const QymShape& body, const
         if (place_of.IsBound(edges(i))) continue;
         uint32_t piece = 0;
         const QymLabel surface = qym_role_after(QymFaceRole::Blend, past_the_ask, 0, label->name);
-        for (TopTools_ListIteratorOfListOfShape it(mk.Generated(edges(i))); it.More(); it.Next()) {
+        for (QymShapeList::Iterator it(mk.Generated(edges(i))); it.More(); it.Next()) {
             const TopoDS_Shape& face = it.Value();
             if (face.IsNull() || face.ShapeType() != TopAbs_FACE) continue;
             const QymLabel* has = made.faces.Seek(face);
@@ -247,16 +313,16 @@ double radius_at(const QymVertexRadii& radii, const gp_Pnt& p) {
 /// edge: a set of edges has no direction, and neighbours meeting at one vertex then meet at one radius. The edges that
 /// can carry a blend only; their count.
 size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const QymFilletRadius& radius, const BlendEdges& found,
-                        const TopTools_IndexedDataMapOfShapeListOfShape& e2f) {
+                        const QymShapeAncestors& e2f) {
     size_t added = 0;
-    TopTools_MapOfShape seen;
+    QymShapeSet seen;
     for (const AskedEdge& one : found.edges) {
         if (!seen.Add(one.edge) || !bladeable(one.edge, e2f)) continue;
         if (radius.tag == QymFilletRadiusTag::Constant) {
             mk.Add(radius.constant.radius, one.edge);
         } else {
-            const TopoDS_Vertex v0 = TopExp::FirstVertex(one.edge, Standard_True);
-            const TopoDS_Vertex v1 = TopExp::LastVertex(one.edge, Standard_True);
+            const TopoDS_Vertex v0 = TopExp::FirstVertex(one.edge, true);
+            const TopoDS_Vertex v1 = TopExp::LastVertex(one.edge, true);
             if (v0.IsNull() || v1.IsNull()) continue;
             mk.Add(radius_at(radius.at_vertices, BRep_Tool::Pnt(v0)), radius_at(radius.at_vertices, BRep_Tool::Pnt(v1)),
                    one.edge);
@@ -271,7 +337,7 @@ size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const QymFilletRadius& rad
 /// the walk for a chamfer of a released file), and the face named where it is one of the two (otherwise the first). The edges that can carry a blend only; their
 /// count.
 size_t add_chamfer_edges(BRepFilletAPI_MakeChamfer& mk, const QymShape& body, const BlendJob& job,
-                         const BlendEdges& found, const TopTools_IndexedDataMapOfShapeListOfShape& e2f) {
+                         const BlendEdges& found, const QymShapeAncestors& e2f) {
     const QymChamferSize& size = *job.chamfer;
     const QymReferenceFace* from = reference_of(size);
     std::vector<TopoDS_Face> named;
@@ -279,7 +345,7 @@ size_t add_chamfer_edges(BRepFilletAPI_MakeChamfer& mk, const QymShape& body, co
         named = faces_named(body, from->face.face);
     }
     size_t added = 0;
-    TopTools_MapOfShape seen;
+    QymShapeSet seen;
     for (const AskedEdge& one : found.edges) {
         if (!seen.Add(one.edge) || !bladeable(one.edge, e2f)) continue;
         if (from == nullptr) {
@@ -287,7 +353,7 @@ size_t add_chamfer_edges(BRepFilletAPI_MakeChamfer& mk, const QymShape& body, co
             ++added;
             continue;
         }
-        const TopTools_ListOfShape& faces = e2f.FindFromKey(one.edge);
+        const QymShapeList& faces = e2f.FindFromKey(one.edge);
         TopoDS_Face reference = qym_reference_pair(faces, from->tag).first;
         // the face of the two whose label the body as handed gave the reference, where one and only one has it: two
         // faces of one label tell nothing, and the axes stand
@@ -305,7 +371,7 @@ size_t add_chamfer_edges(BRepFilletAPI_MakeChamfer& mk, const QymShape& body, co
             if (first != last) reference = TopoDS::Face(first ? faces.First() : faces.Last());
         }
         for (const TopoDS_Face& face : named)
-            for (TopTools_ListIteratorOfListOfShape it(faces); it.More(); it.Next())
+            for (QymShapeList::Iterator it(faces); it.More(); it.Next())
                 if (it.Value().IsSame(face)) reference = TopoDS::Face(it.Value());
         if (size.tag == QymChamferSizeTag::TwoLegs)
             mk.Add(size.two_legs.first, size.two_legs.second, one.edge, reference);
@@ -324,7 +390,11 @@ template <class Maker>
 Tried finish(Maker& mk, size_t added, const QymShape& body, const BlendJob& job, const BlendEdges& found, Seams seams) {
     if (added == 0) return Tried{not_built(job, "blend/edges", "no edge asked can carry a blend"), nullptr};
     qym_build_alone(QymShared::Blend, mk);
-    if (!mk.IsDone()) return Tried{not_built(job, "blend/build", "the kernel could not blend these edges at this size"), nullptr};
+    if (!mk.IsDone()) {
+        const std::string told = told_by(mk);
+        const char* what = told.empty() ? "the kernel could not blend these edges at this size" : told.c_str();
+        return Tried{not_built(job, "blend/build", what, stage_of(mk)), nullptr};
+    }
     QymBuilderHistory history(mk);
     QymResultSpec spec;
     spec.operands.push_back(QymOperand{&body, QymCarry::Everything, "blend"});
@@ -355,13 +425,15 @@ Tried finish(Maker& mk, size_t added, const QymShape& body, const BlendJob& job,
 /// The blend of `job` tried once on `body`.
 Tried attempt(const QymShape& body, const BlendJob& job, Seams seams) {
     const BlendEdges found = edges_named(body, job.names);
-    const TopTools_IndexedDataMapOfShapeListOfShape e2f = faces_of_edges(body.shape);
+    const QymShapeAncestors e2f = faces_of_edges(body.shape);
     if (job.form == BlendForm::Fillet) {
         BRepFilletAPI_MakeFillet mk(body.shape);
+        propagate(mk, job);
         const size_t added = add_fillet_edges(mk, *job.radius, found, e2f);
         return finish(mk, added, body, job, found, seams);
     }
     BRepFilletAPI_MakeChamfer mk(body.shape);
+    propagate(mk, job);
     const size_t added = add_chamfer_edges(mk, body, job, found, e2f);
     return finish(mk, added, body, job, found, seams);
 }
@@ -428,8 +500,8 @@ QymStatus kept_in(const QymContext& cx, const QymShape& source, const QymShape& 
 
 /// Whether the edges asked are every edge of the body that can carry a blend.
 QymEdgeScope scope_of(const QymShape& body, const BlendEdges& found) {
-    const TopTools_IndexedDataMapOfShapeListOfShape e2f = faces_of_edges(body.shape);
-    TopTools_MapOfShape asked;
+    const QymShapeAncestors e2f = faces_of_edges(body.shape);
+    QymShapeSet asked;
     for (const AskedEdge& one : found.edges) asked.Add(one.edge);
     for (int i = 1; i <= e2f.Extent(); ++i)
         if (bladeable(TopoDS::Edge(e2f.FindKey(i)), e2f) && !asked.Contains(e2f.FindKey(i)))
@@ -450,10 +522,10 @@ QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, Qym
     job.scope = scope_of(handed, found);
     const QymReferenceFace* from = job.chamfer != nullptr ? reference_of(*job.chamfer) : nullptr;
     if (from != nullptr && from->tag != QymReferenceFaceTag::Face) {
-        const TopTools_IndexedDataMapOfShapeListOfShape e2f = faces_of_edges(handed.shape);
+        const QymShapeAncestors e2f = faces_of_edges(handed.shape);
         for (const AskedEdge& one : found.edges) {
             if (!e2f.Contains(one.edge)) continue;
-            const TopTools_ListOfShape& faces = e2f.FindFromKey(one.edge);
+            const QymShapeList& faces = e2f.FindFromKey(one.edge);
             const TopoDS_Face reference = qym_reference_pair(faces, from->tag).first;
             const QymLabel* label = handed.faces.Seek(reference);
             if (label != nullptr) job.sides[one.name.bits].push_back(*label);
@@ -487,8 +559,9 @@ QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, Qym
     }
     // EVERY OTHER BLEND, and one along a seam the moving did not carry, is tried on a copy: measured on a quarter cut out
     // at the seam, a rounding R0.5, a bevel of 0.5, a bevel of 0.5 x 0.3 and every edge rounded R0.3, the body as handed
-    // refused all four on a cone and three on a torus; the copy took them all, each within 5e-7 of the volume of the same
-    // blend turned half a turn from the seam (229.427839 against 229.427950 mm^3, every edge of the cone)
+    // refused all four on a cone and three on a torus; the copy took them all, each within 1e-6 of the volume of the same
+    // blend turned half a turn from the seam, every edge of the cone within 1e-5 (229.425569 against 229.424571 mm^3):
+    // the patch the kernel fills a corner of three roundings with follows the order of its sides
     Tried tried = attempt(own, job, Seams::AsHanded);
     if (!qym_is_ok(tried.status) && on_seam) {
         if (!moved_tried)
@@ -506,7 +579,7 @@ QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, Qym
                 if (qym_is_ok(again.status)) tried = std::move(again);
             }
         } catch (Standard_Failure const& failure) {
-            const char* said = failure.GetMessageString();
+            const char* said = failure.what();
             const std::string words = std::string(tried.status.detail.text, tried.status.detail.len) +
                                       "; off the seams: " + (said != nullptr ? said : "a fault with no words");
             return qym_refuse_with(tried.status.reason, tried.status.facts, "blend/seam", words.c_str());
@@ -550,8 +623,9 @@ extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* 
         } else {
             return qym_fault("fillet", "a fillet radius of no known form");
         }
+        if (!chain_known(ask->chain)) return qym_fault("fillet", "a reach along tangent edges of no known form");
         BlendJob job{cx, BlendForm::Fillet, &ask->radius, nullptr, names_of(ask->edges), reach,
-                     QymEdgeScope::TheseEdges, "fillet", {}};
+                     QymEdgeScope::TheseEdges, "fillet", {}, ask->chain};
         return blend(*cx, *ask->source, job, out);
     });
 }
@@ -589,15 +663,16 @@ extern "C" QymStatus qym_build_chamfer(const QymContext* cx, const QymChamferAsk
             const QymByName by = qym_find_by_name(*ask->source, TopAbs_FACE, from->face.face);
             if (by.found.empty()) return qym_names_lost(QymReason::FacesNotFound, by.lost, "chamfer/reference");
         }
+        if (!chain_known(ask->chain)) return qym_fault("chamfer", "a reach along tangent edges of no known form");
         BlendJob job{cx, BlendForm::Chamfer, nullptr, &size, names_of(ask->edges), reach,
-                     QymEdgeScope::TheseEdges, "chamfer", {}};
+                     QymEdgeScope::TheseEdges, "chamfer", {}, ask->chain};
         return blend(*cx, *ask->source, job, out);
     });
 }
 
 /// Whether the faces `made` lists are each sound.
-bool sound(const TopTools_ListOfShape& made) {
-    for (TopTools_ListIteratorOfListOfShape it(made); it.More(); it.Next())
+bool sound(const QymShapeList& made) {
+    for (QymShapeList::Iterator it(made); it.More(); it.Next())
         if (!BRepCheck_Analyzer(it.Value()).IsValid()) return false;
     return true;
 }
@@ -611,6 +686,7 @@ bool takes_alone(const QymShape& body, const BlendJob& job) {
     const BlendEdges found = edges_named(body, job.names);
     if (found.edges.empty()) return false;
     BRepFilletAPI_MakeFillet mk(body.shape);
+    propagate(mk, job);
     if (add_fillet_edges(mk, *job.radius, found, faces_of_edges(body.shape)) == 0) return false;
     qym_build_alone(QymShared::Blend, mk);
     if (!mk.IsDone()) return false;
@@ -636,6 +712,7 @@ extern "C" QymStatus qym_fillet_alone(const QymContext* cx, const QymAloneAsk* a
         if (!qym_is_ok(need)) return need;
         if (!qym_alive(ask->source)) return qym_not_held(QymInput::Source, "fillet/alone");
         if (!qym_slice_ok(ask->tries)) return qym_fault("fillet/alone", "a list of tries with items behind a null pointer");
+        if (!chain_known(ask->chain)) return qym_fault("fillet/alone", "a reach along tangent edges of no known form");
         std::vector<QymAloneTry> tries;
         for (const QymAloneTry& one : qym_items(ask->tries)) tries.push_back(one);
         std::vector<QymName> names;
@@ -658,7 +735,7 @@ extern "C" QymStatus qym_fillet_alone(const QymContext* cx, const QymAloneAsk* a
             radius.tag = QymFilletRadiusTag::Constant;
             radius.constant.radius = tries[at].radius;
             BlendJob job{&lane, BlendForm::Fillet, &radius, nullptr, {tries[at].edge}, tries[at].radius,
-                         QymEdgeScope::TheseEdges, "fillet", {}};
+                         QymEdgeScope::TheseEdges, "fillet", {}, ask->chain};
             const QymShape& body = side_by_side ? copies[at] : handed;
             if (!seam) {
                 bool takes = false;

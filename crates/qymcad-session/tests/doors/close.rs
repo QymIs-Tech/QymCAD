@@ -41,6 +41,7 @@ fn running(running: Running, intent: CloseIntent) -> Bench {
                 edges: TopoRef::picks(vec![bench.pick(block, edge)]),
                 radius: Value::literal(2.0),
                 at_vertices: Vec::new(),
+                reach: qymcad_doc::EdgeReach::TangentChain,
             }));
             let _asked = bench.session.check(&rounding);
             JobKind::Trial

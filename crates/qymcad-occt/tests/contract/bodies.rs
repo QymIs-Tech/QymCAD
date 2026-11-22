@@ -169,6 +169,7 @@ pub(crate) fn families() -> Vec<Family> {
                 let work = Work::Fillet(FilletAsk {
                     edges: EdgeChoice::Every,
                     radius: FilletRadius::Constant { radius: Length::mm(2.0) },
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
                 });
                 k.apply(Ask::on(Lands { body: BASE, from: STEP }, work, Intent::ChangesFaces))
             },

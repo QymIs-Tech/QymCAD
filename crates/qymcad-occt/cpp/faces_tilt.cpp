@@ -17,14 +17,19 @@
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <GProp_GProps.hxx>
 #include <TopExp.hxx>
-#include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
-#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopoDS_Shape.hxx>
+#include <TopTools_ListOfShape.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shell.hxx>
 #include <TopoDS_Solid.hxx>
 
 #include "common.hpp"
+#include <NCollection_List.hxx>
+#include "collections.hpp"
 
 // --- the draft -------------------------------------------------------------------------------------------------------
 
@@ -100,12 +105,12 @@ static std::unique_ptr<QymShape> tilted_by_cut(const QymContext& cx, const QymSh
     if (!qym_boolean(cut, cx, body.shape, tool->shape) || qym_kind_of(cut.Shape()) != QymBodyKind::Solid)
         return nullptr;
     // the cut touches the face and what meets it, nothing farther
-    TopTools_IndexedMapOfShape near;
+    QymShapeIndex near;
     near.Add(face);
-    TopTools_IndexedDataMapOfShapeListOfShape v2f;
+    QymShapeAncestors v2f;
     TopExp::MapShapesAndAncestors(body.shape, TopAbs_VERTEX, TopAbs_FACE, v2f);
     for (TopExp_Explorer vx(face, TopAbs_VERTEX); vx.More(); vx.Next())
-        for (TopTools_ListIteratorOfListOfShape it(v2f.FindFromKey(vx.Current())); it.More(); it.Next())
+        for (QymShapeList::Iterator it(v2f.FindFromKey(vx.Current())); it.More(); it.Next())
             near.Add(it.Value());
     for (TopExp_Explorer fx(body.shape, TopAbs_FACE); fx.More(); fx.Next())
         if (!near.Contains(fx.Current()) && (cut.IsDeleted(fx.Current()) || !cut.Modified(fx.Current()).IsEmpty())) {
@@ -208,24 +213,24 @@ struct OffsetMoved : QymHistory {
         TopExp::MapShapes(result, TopAbs_FACE, in_result);
         TopExp::MapShapes(result, TopAbs_EDGE, in_result);
     }
-    const TopTools_ListOfShape& Modified(const TopoDS_Shape& s) override {
-        const TopTools_ListOfShape& own = mk.Modified(s);
+    const QymShapeList& Modified(const TopoDS_Shape& s) override {
+        const QymShapeList& own = mk.Modified(s);
         if (!own.IsEmpty()) return own;
         images.Clear();
         const BRepAlgo_Image& image =
             s.ShapeType() == TopAbs_FACE ? mk.OffsetFacesFromShapes() : mk.OffsetEdgesFromShapes();
         if (!image.HasImage(s)) return images;
-        TopTools_ListOfShape last;
+        QymShapeList last;
         image.LastImage(s, last);
-        for (TopTools_ListIteratorOfListOfShape it(last); it.More(); it.Next())
+        for (QymShapeList::Iterator it(last); it.More(); it.Next())
             if (!it.Value().IsSame(s) && in_result.Contains(it.Value())) images.Append(it.Value());
         return images;
     }
-    const TopTools_ListOfShape& Generated(const TopoDS_Shape& s) override { return mk.Generated(s); }
+    const QymShapeList& Generated(const TopoDS_Shape& s) override { return mk.Generated(s); }
     bool Removed(const TopoDS_Shape& s) override { return mk.IsDeleted(s); }
     BRepOffset_MakeOffset& mk;
-    TopTools_IndexedMapOfShape in_result;
-    TopTools_ListOfShape images;
+    QymShapeIndex in_result;
+    QymShapeList images;
 };
 
 /// The solid inside what the offset of a solid hands back (its skin), or null when it is not one solid.
@@ -255,12 +260,12 @@ static TopoDS_Shape solid_of(const TopoDS_Shape& got) {
 /// Whether every face beside `face` in `body` is flat: curved neighbours extended by intersection run off (a rim
 /// between two roundings pushed 5 gained 19178 mm^3 for a strip of 2 x 36).
 static bool flat_ring(const TopoDS_Shape& body, const TopoDS_Face& face) {
-    TopTools_IndexedDataMapOfShapeListOfShape e2f;
+    QymShapeAncestors e2f;
     TopExp::MapShapesAndAncestors(body, TopAbs_EDGE, TopAbs_FACE, e2f);
     for (TopExp_Explorer ee(face, TopAbs_EDGE); ee.More(); ee.Next()) {
         const int k = e2f.FindIndex(ee.Current());
         if (k < 1) continue;
-        for (TopTools_ListIteratorOfListOfShape it(e2f.FindFromIndex(k)); it.More(); it.Next())
+        for (QymShapeList::Iterator it(e2f.FindFromIndex(k)); it.More(); it.Next())
             if (!it.Value().IsSame(face) && BRepAdaptor_Surface(TopoDS::Face(it.Value())).GetType() != GeomAbs_Plane)
                 return false;
     }
@@ -277,7 +282,7 @@ static std::unique_ptr<QymShape> pushed(QymHistory& history, const TopoDS_Shape&
     spec.recipe = [&](QymShape& q, QymCounters&) {
         if (moved.IsNull()) return;
         bool bound = false;
-        for (TopTools_ListIteratorOfListOfShape it(history.Modified(moved)); it.More(); it.Next()) {
+        for (QymShapeList::Iterator it(history.Modified(moved)); it.More(); it.Next()) {
             if (q.faces.IsBound(it.Value())) continue;
             q.faces.Bind(it.Value(), label);
             bound = true;
@@ -295,8 +300,8 @@ static std::unique_ptr<QymShape> pushed(QymHistory& history, const TopoDS_Shape&
 static std::unique_ptr<QymShape> push_by_offset(const QymShape& body, const TopoDS_Face& face, double dist,
                                                 const QymLabel& label) {
     BRepOffset_MakeOffset mk;
-    mk.Initialize(body.shape, 0.0, PUSH_OFFSET_TOLERANCE, BRepOffset_Skin, Standard_True, Standard_False,
-                  GeomAbs_Intersection, Standard_False);
+    mk.Initialize(body.shape, 0.0, PUSH_OFFSET_TOLERANCE, BRepOffset_Skin, true, false,
+                  GeomAbs_Intersection, false);
     mk.SetOffsetOnFace(face, dist);
     mk.MakeOffsetShape();
     // the offset of a solid comes back as its skin; the part is the solid inside it

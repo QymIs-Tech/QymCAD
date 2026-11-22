@@ -103,6 +103,7 @@ pub(super) fn node_cases() -> Vec<Case> {
                 edges: m.face(),
                 radius: v(),
                 at_vertices: vec![VertexRadius { vertex: m.face(), radius: v() }],
+                reach: EdgeReach::TangentChain,
             })
         }),
         node_case("chamfer from a face", |m| {
@@ -115,6 +116,7 @@ pub(super) fn node_cases() -> Vec<Case> {
                     otherwise: FaceOfPair::First,
                     order: LegOrder::Axes,
                 },
+                reach: EdgeReach::TangentChain,
             })
         }),
         node_case("shell", |m| {

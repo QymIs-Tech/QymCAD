@@ -27,8 +27,9 @@ use super::{FeatureBehaviour, Trial};
 /// A fillet radius.
 const FILLET: Span = Span { min: 0.05, max: 1000.0 };
 
-/// A fillet radius at one vertex: zero brings the blend to a point there.
-const AT_VERTEX: Span = Span { min: 0.0, max: 1000.0 };
+/// A fillet radius at one vertex, as at the edge: the kernel refuses a radius of zero (a blend brought to a point at a
+/// vertex is not built), so the field refuses it before Enter rather than the rebuild after it.
+const AT_VERTEX: Span = Span { min: 0.05, max: 1000.0 };
 
 /// A chamfer setback.
 const SETBACK: Span = Span { min: 0.05, max: 1000.0 };
@@ -96,7 +97,7 @@ pub(super) fn fillet_takes(field: FeatureField) -> Option<Takes> {
     if field == FeatureField::Radius {
         Some(size(FILLET))
     } else {
-        matches!(field, FeatureField::VertexRadius(_)).then_some(offset(AT_VERTEX))
+        matches!(field, FeatureField::VertexRadius(_)).then_some(size(AT_VERTEX))
     }
 }
 

@@ -5,22 +5,26 @@
 
 #include <BRepBuilderAPI_Copy.hxx>
 #include <TopExp.hxx>
-#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <NCollection_IndexedMap.hxx>
+#include <NCollection_List.hxx>
+#include <TopoDS_Shape.hxx>
+#include "collections.hpp"
 
 namespace {
 
 /// Every record of `from` about the elements of type `type` of `s`, carried to what the copy made of each.
 template <class Value>
 void qym_carry_to_copy(const TopoDS_Shape& s, TopAbs_ShapeEnum type, BRepBuilderAPI_Copy& copier,
-                       const NCollection_DataMap<TopoDS_Shape, Value, TopTools_ShapeMapHasher>& from,
-                       NCollection_DataMap<TopoDS_Shape, Value, TopTools_ShapeMapHasher>& to) {
+                       const QymShapeMap<Value>& from,
+                       QymShapeMap<Value>& to) {
     if (from.IsEmpty()) return;
-    TopTools_IndexedMapOfShape own;
+    QymShapeIndex own;
     TopExp::MapShapes(s, type, own);
     for (int i = 1; i <= own.Extent(); ++i) {
         const Value* value = from.Seek(own(i));
         if (value == nullptr) continue;
-        for (TopTools_ListIteratorOfListOfShape c(copier.Modified(own(i))); c.More(); c.Next())
+        for (QymShapeList::Iterator c(copier.Modified(own(i))); c.More(); c.Next())
             to.Bind(c.Value(), *value);
     }
 }
