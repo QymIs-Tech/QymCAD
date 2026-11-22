@@ -50,10 +50,34 @@ QymChordLaid qym_chord_rounding(BRepFilletAPI_MakeFillet& mk, const QymShapeAnce
                                 const std::function<void(BRepFilletAPI_MakeFillet&)>& prepare,
                                 const TopoDS_Shape& body);
 
+/// Whether a rounding was run out: at an end of a contour at least; at no end, none needing it; or only over less than
+/// the share asked, every end that runs out lying on a contour of one edge that runs out at both its ends, whose ramps
+/// meet at its middle - the law of a shorter share, already tried.
+enum class QymRanOut { RanOut, NoEnd, Shorter };
+
+/// THE ROUNDING OF `mk` RUN OUT TO NOTHING at the ends of its contours that cannot end at its radius - an edge going
+/// on from the end along the contour, or a face of the end edge closing to a point there: the radius `run.radius`
+/// along every edge, brought down to exactly zero by a smooth step over the share `run.over` of each such end edge.
+/// The edges of `mk` added without a radius. Defined in `blend_runout.cpp`.
+QymRanOut qym_runout_rounding(BRepFilletAPI_MakeFillet& mk, const TopoDS_Shape& body, const QymShapeAncestors& e2f,
+                              const QymRunOut& run);
+
 /// THE CHECK THAT A BLEND OF `source` STANDS WITHIN IT: `made` stands no further past the box of `source` than `reach`,
 /// the size of the blend, and keeps a volume above zero and within that box; refused `BlendPastBody` or
 /// `BlendVolumeWrong` otherwise. Defined in `blend_kept.cpp`.
 QymStatus qym_kept_in(const QymContext& cx, const QymShape& source, const QymShape& made, double reach);
+
+/// How the edges of a blend lie along a seam: `Curves` where one carries two curves on the surface of a face beside it,
+/// `Wire` where that face also meets it twice in its wire. The half of a cone split through its seam keeps both curves
+/// on its half face, which meets the edge once: there is no seam to move (`ShapeUpgrade_ShapeDivideClosed` refused it),
+/// and the edge is blended as any other.
+enum class QymOnSeam { None, Curves, Wire };
+
+/// AN EDGE ALONG A SEAM: closed on a round face - the face comes round to it from both sides - and bounding another face
+/// too. The cut lying on the seam of a round face leaves its edge so; the kernel handed one crashes outright in the
+/// corner of three bevels at a pole (SIGSEGV), and elsewhere fails, so its seam is moved before the blend is tried.
+/// Defined in `blend_seams.cpp`.
+QymOnSeam qym_along_a_seam(const QymShape& body, const std::vector<TopoDS_Edge>& edges);
 
 /// THE BODY WITH THE SEAMS AT THE ENDS OF `edges` MOVED HALF A TURN AWAY, every label carried and healed, a body of its
 /// own; null when no seam touches an end of those edges or it could not be moved. Defined in `blend_seams.cpp`.

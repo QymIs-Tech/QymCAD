@@ -980,6 +980,7 @@ THE NAMING ENGINE: every face and edge of a result named, by one rule for every 
 
 FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order of their picks), at what size
 
+- `const RUN_OUT_OVER: &[f64]` - The shares of the end edge a rounding the kernel did not build is tried run out over, the shorter first: on a cone rounded into its apex a run-out over a quarter of the edge was not built, over half and over the whole of it was.
 - `const TAKES_UP_TO: &[f64]` - The shares of the radius an edge refused alone is tried at, to say what it does take.
 - `struct Chosen` - The edges a blend takes and what it passed over.
 - `enum Meeting` - Whether two of the edges of a blend share a vertex: a corner its bevels can be mitred at.
@@ -1004,6 +1005,7 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 - `impl Rounding<'_>`
   - `fn alone(&self, tries: &[AloneTry]) -> Result<Vec<Alone>, Refused>` - What each edge of `tries` comes to rounded alone on the body asked, in the order of the tries: an edge tried on a body in the same state before is answered from the memory, the others are tried together in one call.
 - `fn past_room(edges: &[NameId], rooms: &[Room], radius: Length) -> Vec<FilletEdgeIssue>` - The edges of `edges` whose faces hold less than `radius`, each with the largest it takes: a radius the step back of a size lands within the largest is held, and the exact construction at the limit or the step back builds it.
+- `fn ran_out(on: Rounding<'_>, chosen: &Chosen, radius: Length) -> Option<Made>` - THE ROUNDING RUN OUT TO NOTHING where it cannot end at its radius: refused at its size, it is tried with the radius brought down to zero at the ends of its contours that need it, over each share of [`RUN_OUT_OVER`] of the end edge in turn; the first that builds lands, said in yellow.
 - `fn setback_refused(on: Rounding<'_>, chosen: &Chosen, radius: Length, refused: Refused) -> Refused` - The refusal of a rounding whose corners set back the kernel did not build: the setback said where the same edges round with their corners met (a setback under the radius, or past an edge beside the corner), else what refused.
 - `fn measured_takes(on: Rounding<'_>, edge: NameId, known: &[FilletEdgeIssue]) -> Option<EdgeTakes>` - What `edge` takes by the measure of its faces in `known`: the largest they hold, where the edge alone builds at it.
 - `fn size_builds(on: Rounding<'_>, edges: &[NameId], radius: Length) -> bool` - Whether `edges` round together at `radius` as the door builds a size: at it, at the exact construction of its limiting case, or a hair short.

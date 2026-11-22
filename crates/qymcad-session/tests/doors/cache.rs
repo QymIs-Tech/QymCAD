@@ -108,6 +108,75 @@ fn a_body_brought_in_as_it_came_opens_from_its_cache_without_a_run() {
     assert!(spent == Duration::ZERO && still, "on opening a run spent {spent:?}; the warning kept {still}");
 }
 
+/// A ROUNDING RUN OUT TO NOTHING OPENS FROM ITS CACHE SAYING SO: an upright cylinder of R5 and a lying one of R5 united
+/// into a tee, one upper edge where they cross rounded R2, the edges picked only - its node notes the rounding run out
+/// at the ends where the crossing goes on; saved and opened again, no rebuild runs and the node still notes it run out
+/// over the same share.
+#[test]
+fn a_rounding_run_out_to_nothing_opens_from_its_cache_saying_so() {
+    use qymcad_doc::{
+        Combine, EdgeReach, FeatureKind, FilletBy, FilletCorner, FilletFeature, PrimitiveFeature, PrimitiveShape,
+        Target, TopoRef, Value,
+    };
+    use qymcad_kernel_port::LandingNote;
+    use qymcad_math::{Angle, Placement, Point3, Rotation3, Unit3, Vec3};
+    use qymcad_rebuild::NodeNote;
+    let rod = |placement, combine| {
+        FeatureKind::Primitive(PrimitiveFeature {
+            shape: PrimitiveShape::Cylinder { radius: Value::literal(5.0), height: Value::literal(20.0) },
+            placement,
+            combine,
+        })
+    };
+    let mut bench = Bench::new("cache-ran-out");
+    bench.feature(rod(Placement::IDENTITY, Combine::NewBody));
+    let lying = Placement {
+        rotation: Rotation3::about(Unit3::X, Angle::degrees(-90.0)),
+        shift: Vec3 { x: 0.0, y: -10.0, z: 10.0 },
+    };
+    let tee = bench.feature(rod(lying, Combine::Add(Target::PartBody)));
+    bench.settle();
+    // the upper edge where the cylinders cross, from (5, 0, 10) to (0, 5, 15): its middle near (3.536, 3.536, 13.536)
+    let middle = Point3 { x: 3.536, y: 3.536, z: 13.536 };
+    let edge = bench
+        .body(tee)
+        .lines
+        .iter()
+        .find(|line| line.points.iter().any(|p| p.distance(middle) < 0.05))
+        .map(|line| line.name)
+        .expect("the upper edge of the crossing");
+    let rounding = bench.feature(FeatureKind::Fillet(FilletFeature {
+        source: Bench::body_ref(tee),
+        edges: TopoRef::picks(vec![bench.pick(tee, edge)]),
+        radius: Value::literal(2.0),
+        at_vertices: Vec::new(),
+        reach: EdgeReach::PickedOnly,
+        corner: FilletCorner::Ball,
+        by: FilletBy::Radius,
+    }));
+    bench.settle();
+    let shares = |bench: &Bench| -> Vec<f64> {
+        bench.derived().node(rounding).map_or_else(Vec::new, |derived| {
+            derived
+                .notes
+                .iter()
+                .filter_map(|note| {
+                    if let NodeNote::Landing(LandingNote::RanOut { over }) = note { Some(over.share) } else { None }
+                })
+                .collect()
+        })
+    };
+    let built = shares(&bench);
+    assert!(!built.is_empty(), "GUARD: the edge of the tee rounded R2 runs out: {:?}", bench.state(rounding));
+    let opened = bench.reopened("cache-ran-out.qcad");
+    let spent = opened.session.read().derived().report().spent;
+    let kept = shares(&opened);
+    assert!(
+        spent == Duration::ZERO && kept == built,
+        "on opening a run spent {spent:?}; run out over {kept:?}, not {built:?}"
+    );
+}
+
 /// The triangles the cylinder of `node` is drawn in.
 fn cylinder_triangles(bench: &Bench, node: qymcad_doc::Id<qymcad_doc::Node>) -> usize {
     bench.body(node).built.mesh().triangles().len()

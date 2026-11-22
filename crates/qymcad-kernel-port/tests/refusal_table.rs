@@ -327,6 +327,7 @@ fn every_landing_note_is_a_warning_with_its_own_key() {
         LandingNote::SteppedBack { by: Relative::of(2e-8) },
         LandingNote::EdgesDropped { asked: 4, dropped: vec![a_name(1)] },
         LandingNote::KeptAsItCame { why: RefusalReason::BrokenSolid },
+        LandingNote::RanOut { over: Relative::of(0.5) },
     ];
     let mut keys = BTreeSet::new();
     for note in &notes {

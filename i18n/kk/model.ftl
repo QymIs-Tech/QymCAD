@@ -1124,6 +1124,8 @@ kernel-note-edges-dropped = { $dropped ->
 kernel-note-kept-as-it-came = Импортталған денені ретке келтіру мүмкін болмады, ол файлдан келген күйінде қалды. { $why }
 # A warning on a built body: it was built a hair short of the size asked; $by is the share.
 kernel-note-stepped-back = Өлшем дәл құрылмайды, сондықтан дене сәл кішірек құрылды ({ $parts } бөліктің бір бөлігіне). Нәтижені тексеріңіз.
+# A warning on a built body: a rounding ran out to nothing at an end; $percent is the share of the end edge.
+kernel-note-ran-out = Дөңгелектеу өз радиусында аяқтала алмады, сондықтан соңғы қырдың { $percent } % дейінгі бөлігінде жоққа шығады. Нәтижені тексеріңіз.
 # An operation refusal: it was to add material and added none; volumes in mm^3.
 kernel-nothing-added = Операция материал қоспады ({ $before } -> { $after } мм³). Операция мәндерін және оның денеге қатысты орнын тексеріңіз.
 # An intersection refusal: the bodies share no volume.

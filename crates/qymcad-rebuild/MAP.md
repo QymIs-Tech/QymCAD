@@ -278,7 +278,7 @@ The stored form of what the assembly solve derived: the placements, the readings
 
 The derived data as the cache section of a saved file holds it: written by [`Derived::to_cache`], read back by
 
-- `pub const CACHE_VERSION: u32` - The layout of the cache bytes, and of the recipe keys they are stamped with: 14 since the quality the meshes were laid at is kept with them and is part of every recipe key, 13 since a joint reading is held in radians and a seat's recipe holds the references it is let read by, 12 since a sweep along a path with corners is mitred there, 11 since an edge keeps the kind of its curve as one value (a circle, a line, another), and since a datum plane is tilted about its offset point and a mirror or a pattern that adds nothing builds.
+- `pub const CACHE_VERSION: u32` - The layout of the cache bytes, and of the recipe keys they are stamped with: 15 since a rounding run out to nothing says so, 14 since the quality the meshes were laid at is kept with them and is part of every recipe key, 13 since a joint reading is held in radians and a seat's recipe holds the references it is let read by, 12 since a sweep along a path with corners is mitred there, 11 since an edge keeps the kind of its curve as one value (a circle, a line, another), and since a datum plane is tilted about its offset point and a mirror or a pattern that adds nothing builds.
 - `pub enum CacheRefusal` - Why derived data was not written to a cache, or a cache was not read back.
 - `impl Said for CacheRefusal`
   - `fn phrase(&self) -> Phrase`

@@ -907,8 +907,11 @@ inline std::optional<double> qym_second_leg(double leg, double angle, double apa
     return leg * std::sin(angle) / across;
 }
 
-/// Two faces whose normals at the middle of their edge agree to this cosine meet smoothly: about 1.5 deg. Read by the
-/// listing of edges (`mesh.cpp`) and by the rounding by a chord (`blend_chord.cpp`).
+/// Two faces whose normals at the middle of their edge agree to this cosine meet smoothly, and two edges whose
+/// directions away from a vertex are this near opposite run on from one another: about 1.5 deg. Read by the listing of
+/// edges (`mesh.cpp`), the rounding by a chord (`blend_chord.cpp`) and the run-out of a rounding (`blend_runout.cpp`:
+/// the edges going on from the end of an edge of a tee of two cylinders of one radius run on from it exactly, a sharp
+/// corner of a block stands 90 deg off).
 constexpr double QYM_SMOOTH_COSINE = 0.99965;
 /// The tolerance of the derivatives a normal or a curvature of a surface at a point is read with (`GeomLProp_SLProps`).
 constexpr double QYM_NORMAL_TOLERANCE = 1e-6;

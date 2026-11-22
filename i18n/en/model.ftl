@@ -1130,6 +1130,8 @@ kernel-note-edges-dropped = { $dropped ->
 kernel-note-kept-as-it-came = The imported body could not be cleaned up and is kept as it came from the file. { $why }
 # A warning on a built body: it was built a hair short of the size asked; $by is the share.
 kernel-note-stepped-back = The size could not be built exactly, so the body is built a hair short of it (by one part in { $parts }). Check the result.
+# A warning on a built body: a rounding ran out to nothing at an end; $percent is the share of the end edge.
+kernel-note-ran-out = The fillet could not end at its radius, so it runs out to nothing over up to { $percent } % of the end edge. Check the result.
 # An operation refusal: it was to add material and added none; volumes in mm^3.
 kernel-nothing-added = The operation added no material ({ $before } -> { $after } mm³). Check the values of the operation and where it stands against the body.
 # An intersection refusal: the bodies share no volume.

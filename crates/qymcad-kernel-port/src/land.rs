@@ -94,6 +94,12 @@ pub enum LandingNote {
         /// The edges left out.
         dropped: Vec<NameId>,
     },
+    /// A rounding that could not end at its radius where an edge goes on from its end, or a face closes to a point
+    /// there, was run out to nothing at that end.
+    RanOut {
+        /// The share of the end edge the radius runs out over.
+        over: Relative,
+    },
     /// An imported body the door could not clean landed as it came from the file.
     KeptAsItCame {
         /// Why the door refused the cleaned copy.
@@ -122,6 +128,8 @@ impl Said for LandingNote {
             LandingNote::EdgesDropped { asked, dropped } => Phrase::new(key!("kernel-note-edges-dropped"))
                 .with("asked", Arg::count(*asked))
                 .with("dropped", Arg::count(dropped.len())),
+            LandingNote::RanOut { over } => Phrase::new(key!("kernel-note-ran-out"))
+                .with("percent", Arg::Number(Measure { value: 100.0 * over.share, precision: Precision::Whole })),
             LandingNote::KeptAsItCame { why } => {
                 Phrase::new(key!("kernel-note-kept-as-it-came")).with("why", Arg::Phrase(Box::new(why.phrase())))
             }
@@ -130,9 +138,10 @@ impl Said for LandingNote {
 
     fn tone(&self) -> Tone {
         match self {
-            LandingNote::SteppedBack { .. } | LandingNote::EdgesDropped { .. } | LandingNote::KeptAsItCame { .. } => {
-                Tone::Warning
-            }
+            LandingNote::SteppedBack { .. }
+            | LandingNote::EdgesDropped { .. }
+            | LandingNote::RanOut { .. }
+            | LandingNote::KeptAsItCame { .. } => Tone::Warning,
         }
     }
 }

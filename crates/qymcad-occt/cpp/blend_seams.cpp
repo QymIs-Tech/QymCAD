@@ -1,7 +1,8 @@
 // THE SEAMS MOVED OFF THE ENDS OF THE EDGES OF A BLEND: a rounding or a bevel meeting the seam of a round face at the
 // end of its edge - the seam going straight on from it - is refused by the kernel or comes back broken, and handed an
 // edge lying along a seam it crashes in the corner of three bevels at a pole. The body is given its round faces with
-// their seams half a turn away, every label carried, and the blend (`blend.cpp`) is tried on that.
+// their seams half a turn away, every label carried, and the blend (`blend.cpp`) is tried on that; whether an edge of
+// the blend lies along a seam at all is told here too (`qym_along_a_seam`).
 
 #include "build.hpp"
 #include "naming.hpp"
@@ -368,6 +369,25 @@ void exact_isos(const TopoDS_Face& f) {
 /// pieces glued back: the face takes its seam where the turned surface has it, and nothing goes straight on from the
 /// end of the edge any more.
 }  // namespace
+
+/// How the edges of a blend lie along a seam (`build.hpp`).
+QymOnSeam qym_along_a_seam(const QymShape& body, const std::vector<TopoDS_Edge>& edges) {
+    QymShapeAncestors e2f;
+    TopExp::MapShapesAndAncestors(body.shape, TopAbs_EDGE, TopAbs_FACE, e2f);
+    QymOnSeam most = QymOnSeam::None;
+    for (const TopoDS_Edge& edge : edges) {
+        if (!e2f.Contains(edge)) continue;
+        const QymShapeList& faces = e2f.FindFromKey(edge);
+        if (faces.Extent() != 2 || faces.First().IsSame(faces.Last())) continue;
+        for (const TopoDS_Shape& side : {faces.First(), faces.Last()}) {
+            const TopoDS_Face face = TopoDS::Face(side);
+            if (!BRep_Tool::IsClosed(edge, face)) continue;
+            if (BRepTools::IsReallyClosed(edge, face)) return QymOnSeam::Wire;
+            most = QymOnSeam::Curves;
+        }
+    }
+    return most;
+}
 
 std::unique_ptr<QymShape> qym_blend_seams_moved_off(const QymContext& cx, const QymShape& body,
                                                      const std::vector<TopoDS_Edge>& edges) {

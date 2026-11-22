@@ -17,7 +17,7 @@ use crate::ffi::{
 };
 
 use super::handles::shape_out;
-use super::status::{Refused, check};
+use super::status::{BlendCame, Refused, check};
 use super::{Context, Shape, name_record, name_records, point_record};
 
 /// How near a vertex of the body a point of a radius at a vertex matches it: 1e-6 mm, the point coming from a
@@ -31,6 +31,14 @@ pub(crate) enum FilletSize<'a> {
     Constant {
         /// The radius.
         radius: Length,
+    },
+    /// A radius run out to zero at the ends of a contour that cannot end at it, over the share `over` of each such
+    /// end edge.
+    RunOut {
+        /// The radius.
+        radius: Length,
+        /// The share of the end edge.
+        over: f64,
     },
     /// A chord across the edge, already scaled to the size built at.
     Chord {
@@ -149,10 +157,9 @@ pub(crate) fn fillet(
     size: FilletSize<'_>,
     corner: FilletCorner,
 ) -> Result<Shape, Refused> {
-    qymcad_math::work::did(qymcad_math::work::WorkKind::BlendBuilt, 1);
     let names = name_records(blended.edges);
     let radii: Vec<QymRadiusAt> = match size {
-        FilletSize::Constant { .. } | FilletSize::Chord { .. } => Vec::new(),
+        FilletSize::Constant { .. } | FilletSize::Chord { .. } | FilletSize::RunOut { .. } => Vec::new(),
         FilletSize::AtVertices { at, .. } => {
             at.iter().map(|r| QymRadiusAt { at: point_record(r.at), radius: r.radius.mm }).collect()
         }
@@ -160,6 +167,7 @@ pub(crate) fn fillet(
     let radius = match size {
         FilletSize::Constant { radius } => QymFilletRadius::Constant { radius: radius.mm },
         FilletSize::Chord { width } => QymFilletRadius::Chord { width: width.mm },
+        FilletSize::RunOut { radius, over } => QymFilletRadius::RunOut { radius: radius.mm, over },
         FilletSize::AtVertices { fallback, .. } => QymFilletRadius::AtVertices(QymVertexRadii {
             fallback: fallback.mm,
             at: QymSlice::of(&radii),
@@ -176,10 +184,15 @@ pub(crate) fn fillet(
             FilletCorner::Setback { distance } => distance.mm,
         },
     };
-    shape_out("fillet/build", |out| {
+    let made = shape_out("fillet/build", |out| {
         // SAFETY: the request, its lists and the shape it points to live for the call; `out` points at a local.
         unsafe { qym_build_fillet(cx.record(), &raw const ask, out) }
-    })
+    });
+    // a blend the kernel was handed is work done, built or refused; a run-out with no end to run out at was not
+    if !matches!(&made, Err(refused) if refused.came == BlendCame::Unasked) {
+        qymcad_math::work::did(qymcad_math::work::WorkKind::BlendBuilt, 1);
+    }
+    made
 }
 
 /// The edges of `blended` bevelled.

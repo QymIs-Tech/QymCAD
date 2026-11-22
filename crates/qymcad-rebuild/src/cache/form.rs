@@ -128,6 +128,7 @@ enum CachedOutcome {
 #[derive(Clone, Serialize, Deserialize)]
 enum CachedNote {
     SteppedBack { share: f64 },
+    RanOut { share: f64 },
     EdgesDropped { asked: u32, dropped: Vec<NameId> },
     FoundByPlace { was: NameId, now: NameId },
     Kept(CachedKept),
@@ -206,6 +207,9 @@ impl CachedNode {
                 NodeNote::Landing(LandingNote::EdgesDropped { asked, dropped }) => {
                     notes.push(CachedNote::EdgesDropped { asked: *asked, dropped: dropped.clone() });
                 }
+                NodeNote::Landing(LandingNote::RanOut { over }) => {
+                    notes.push(CachedNote::RanOut { share: over.share });
+                }
                 // a body kept as it came is held as built, with the warning of it kept: the reason the door gave is not
                 // held, and opened again it is not laid anew
                 NodeNote::Landing(LandingNote::KeptAsItCame { .. }) => {
@@ -262,6 +266,7 @@ impl CachedNode {
                 CachedNote::EdgesDropped { asked, dropped } => {
                     NodeNote::Landing(LandingNote::EdgesDropped { asked, dropped })
                 }
+                CachedNote::RanOut { share } => NodeNote::Landing(LandingNote::RanOut { over: Relative { share } }),
                 CachedNote::FoundByPlace { was, now } => NodeNote::FoundByPlace { was, now },
                 CachedNote::Kept(kept) => NodeNote::Kept(match kept {
                     CachedKept::EdgesDropped { asked, dropped } => KeptNote::EdgesDropped { asked, dropped },

@@ -139,6 +139,8 @@ codes! {
         Twisted = 5,
         /// The roundings could not be joined at a vertex where they meet.
         Corner = 6,
+        /// Nothing was handed to the kernel: a run-out with no end to run out at, or no other law.
+        Unasked = 7,
     }
 }
 

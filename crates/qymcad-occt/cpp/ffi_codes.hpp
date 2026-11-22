@@ -167,6 +167,7 @@ enum class QymBlendCame : uint32_t {
     WalkStopped = 4,  ///< The rounding was begun and stopped along its edge.
     Twisted = 5,  ///< The surface of the rounding came out twisted.
     Corner = 6,  ///< The roundings could not be joined at a vertex where they meet.
+    Unasked = 7,  ///< Nothing was handed to the kernel: a run-out with no end to run out at, or no other law.
 };
 
 /// `ShellStage`.

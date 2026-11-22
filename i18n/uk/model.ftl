@@ -1157,6 +1157,8 @@ kernel-note-edges-dropped = { $dropped ->
 kernel-note-kept-as-it-came = Імпортоване тіло не вдалося впорядкувати, його залишено таким, яким воно прийшло з файлу. { $why }
 # A warning on a built body: it was built a hair short of the size asked; $by is the share.
 kernel-note-stepped-back = Розмір точно не будується, тому тіло побудовано трохи меншим (на одну частину з { $parts }). Перевірте результат.
+# A warning on a built body: a rounding ran out to nothing at an end; $percent is the share of the end edge.
+kernel-note-ran-out = Заокруглення не могло закінчитися на своєму радіусі й сходить нанівець на відрізку до { $percent } % кінцевого ребра. Перевірте результат.
 # An operation refusal: it was to add material and added none; volumes in mm^3.
 kernel-nothing-added = Операція не додала матеріалу ({ $before } -> { $after } мм³). Перевірте значення операції та її положення відносно тіла.
 # An intersection refusal: the bodies share no volume.

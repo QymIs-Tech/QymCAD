@@ -22,7 +22,7 @@ when one of them finds the contract wrong or missing something, it stops and say
 | `cpp/ffi_records.hpp`, `cpp/ffi_asks.hpp`, `cpp/ffi_recognised.hpp`, `cpp/ffi_answers.hpp` | the C++ twins of the records | contract |
 | `cpp/common.hpp` | the helpers every C++ file is written with: status and guard, checks, conversions, labels, the shape, the one lookup of faces and edges by name (`qym_find_by_name`), the one middle of a face (`qym_face_middle`), the order of the legs of a chamfer by the axes (`qym_leg_faces`), rows, booleans, locks, the naming door, the one heal of a shape (`qym_healed`), the largest tolerance (`qym_largest_tolerance`), a solid turned to face out (`qym_face_out`), whether an edge can carry a blend (`qym_bladeable`), the tolerance of the derivatives a normal or a curvature is read with (`QYM_NORMAL_TOLERANCE`), the shared declarations | contract |
 | `cpp/histories.hpp` | what became of an element in an algorithm: the history records the carrying of labels reads (included by `common.hpp`) | contract |
-| `cpp/build.hpp` | the declarations shared by the split files of half A: `qym_chain_build`, `qym_islands_swept` (`build.cpp`), `qym_blend_seams_moved_off` (`blend_seams.cpp`) | half A |
+| `cpp/build.hpp` | the declarations shared by the split files of half A: `qym_chain_build`, `qym_islands_swept` (`build.cpp`), `qym_blend_seams_moved_off` (`blend_seams.cpp`), `qym_chord_rounding` (`blend_chord.cpp`), `qym_runout_rounding` (`blend_runout.cpp`) | half A |
 | `cpp/recognised.hpp` | what the split recognised files share: `QymRecognisedFaces`, `qym_recognised_faces`, `qym_recognised_surface` | half B |
 | `cpp/naming.hpp` | what the split naming files share: `qym_round_faces_laid` (`naming_surfaces.cpp`), run by the merging of faces in `naming.cpp` | half B |
 | `cpp/exchange.hpp` | what the split exchange files share: `qym_step_name`, `qym_iges_name`, `qym_iges_own_name` | half B |
@@ -119,7 +119,7 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 29 | `qym_build_scale` | `boolean.cpp` | A | `bridge::boolean` | `BodyNotHeld{Source}` |
 | 30 | `qym_build_split_body` | `boolean.cpp` | A | `bridge::boolean` | `BodyNotHeld{Source}`, `NeedsSolid`, `PlaneCrossesNoFace`, `EmptyResult` |
 | 31 | `qym_build_take_solid` | `boolean.cpp` | A | `bridge::boolean` | `BodyNotHeld{Source}`, `SolidMissing` |
-| 32 | `qym_build_fillet` | `blend.cpp` (seams: `blend_seams.cpp`) | A | `bridge::blend` | `BodyNotHeld{Source}`, `NeedsSolid`, `NothingNamed{Edges}`, `EdgesNotFound`, `BodyHasNoEdges`, `NotAboveZero{Radius}`, `BlendNotBuilt`, `BlendSeamStuck`, `BlendPastBody`, `BlendVolumeWrong` |
+| 32 | `qym_build_fillet` | `blend.cpp` (seams: `blend_seams.cpp`, a chord: `blend_chord.cpp`, a run-out: `blend_runout.cpp`) | A | `bridge::blend` | `BodyNotHeld{Source}`, `NeedsSolid`, `NothingNamed{Edges}`, `EdgesNotFound`, `BodyHasNoEdges`, `NotAboveZero{Radius}`, `BlendNotBuilt`, `BlendSeamStuck`, `BlendPastBody`, `BlendVolumeWrong` |
 | 33 | `qym_build_chamfer` | `blend.cpp` (seams: `blend_seams.cpp`) | A | `bridge::blend` | as #32 with `NotAboveZero{Leg, Angle}`, `FacesNotFound` (reference face), `ChamferReferenceApart` (the reference face borders none of the edges), `ChamferAngleOpen` (the angle at or past that between the faces of an edge), `ChamferTooBig` |
 | 34 | `qym_build_blend_limit` | `blend_limit.cpp` | A | `bridge::blend` | `BodyNotHeld{Source}`, `EdgesNotFound`, `BlendNotBuilt{TheseEdges}` (also where a tangent edge runs on from one, `chain` reaching along the chain); a chamfer by two legs or by a leg and an angle, the second leg of the angle made by each edge's faces |
 | 35 | `qym_build_shell` | `shell.cpp` | A | `bridge::shell` | `BodyNotHeld{Source}`, `NeedsSolid`, `NotAboveZero{Thickness}`, `NothingNamed{Faces}`, `FacesNotFound`, `ShellThicknessOverRound`, `ShellOfMultiShellBody`, `ShellNotBuilt` |
@@ -250,7 +250,7 @@ The door asks `qym_ask_names_held` before every work that names faces or edges, 
 | `Sweep` | `qym_build_sweep`, then `qym_build_boolean` unless `NewBody` |
 | `Loft` | `qym_build_loft`; a solid then `qym_build_boolean` unless `NewBody` |
 | `Primitive` | `qym_build_primitive`, then `qym_build_boolean` unless `NewBody` |
-| `Fillet` | `qym_edges_list` (sharp edges for `EdgeChoice::Every`, smooth ones counted), `qym_blend_room` for a constant radius (an edge past what its faces hold refused `FilletRadiusTooBig` with that largest, nothing built), `qym_build_fillet` at the size, `qym_build_blend_limit` at the limiting case, `qym_build_fillet` stepped back; `qym_fillet_alone` edge by edge at the radius and at 0.5, 0.25, 0.1 of it for `FilletRadiusTooBig`, what each edge came to kept by the factory's memory |
+| `Fillet` | `qym_edges_list` (sharp edges for `EdgeChoice::Every`, smooth ones counted), `qym_blend_room` for a constant radius (an edge past what its faces hold refused `FilletRadiusTooBig` with that largest, nothing built), `qym_build_fillet` at the size, `qym_build_blend_limit` at the limiting case, `qym_build_fillet` stepped back; a constant radius not built, `qym_build_fillet` run out to nothing at the ends that need it over 0.5 and over the whole of the end edge (`LandingNote::RanOut`); `qym_fillet_alone` edge by edge at the radius and at 0.5, 0.25, 0.1 of it for `FilletRadiusTooBig`, what each edge came to kept by the factory's memory |
 | `Chamfer` | as `Fillet` with `qym_build_chamfer` |
 | `Hole` | `qym_build_hole_tool`, then `qym_build_boolean{Cut}` |
 | `Helical` | `qym_build_helical` |
@@ -321,7 +321,7 @@ diagnostic can name it). A list payload of the port is filled by the Rust side f
 | 14 | `FilletRadiusTooBig` | `fillet_radius_too_big.{radius, smooth_skipped}`; `issues` from edge-by-edge trials | Rust |
 | 15 | `FilletEdgesOneByOne` | `fillet_edges_one_by_one.radius` -> `radius` | Rust |
 | 16 | `ChamferTooBig` | `chamfer_too_big.leg` -> `leg` (a symmetric chamfer the kernel did not build; the stage it stopped at is not carried) | C++, Rust |
-| 18 | `BlendNotBuilt` | `blend_not_built.scope` -> `scope`; `blend_not_built.came` (built or not, sound or not) steers the step back of a size, and where the kernel stopped (`NoStart`, `WalkStopped`, `Twisted`, `Corner`) -> `stage` | C++ |
+| 18 | `BlendNotBuilt` | `blend_not_built.scope` -> `scope`; `blend_not_built.came` (built or not, sound or not) steers the step back of a size, and where the kernel stopped (`NoStart`, `WalkStopped`, `Twisted`, `Corner`) -> `stage`; `Unasked` where nothing was handed to the kernel (a run-out with no end to run out at), which counts no blend built | C++ |
 | 19 | `BlendSeamStuck` | - | C++ |
 | 20 | `BlendPastBody` | `blend_past_body.beyond` -> `beyond` | C++ |
 | 21 | `BlendVolumeWrong` | `blend_volume_wrong.{before, after}` -> `Volume`s | C++ |

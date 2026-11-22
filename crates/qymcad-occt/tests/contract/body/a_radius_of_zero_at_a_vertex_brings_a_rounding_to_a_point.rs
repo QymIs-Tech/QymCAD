@@ -1,11 +1,12 @@
 //! A RADIUS OF ZERO AT A VERTEX BRINGS A ROUNDING TO A POINT: the top front edge of a block of 10 rounded R2 at one end
-//! and zero at the other runs linearly from 2 to a point and lands sound; rounded R2 along, it lands as asked.
+//! and zero at the other runs linearly from 2 to a point and lands sound; rounded R2 along, it lands as asked, no
+//! run-out said. Holds the one rounding of an edge the probes of the body ask and read back ([`rounded`]).
 
 use std::f64::consts::PI;
 
 use qymcad_kernel_port::{
-    Answer, BodyKey, ChainReach, EdgeChoice, FilletAsk, FilletCorner, FilletRadius, Intent, Question, RadiusAt,
-    Validity, Work,
+    Answer, BodyKey, ChainReach, EdgeChoice, FilletAsk, FilletCorner, FilletRadius, Intent, LandingNote, Question,
+    RadiusAt, Validity, Work,
 };
 use qymcad_math::{Length, Point3};
 
@@ -13,12 +14,12 @@ use crate::contract::fixture::{Ask, Kernel, Lands};
 
 /// The block.
 const BODY: u64 = 1;
-/// The body the rounding lands.
-const OUT: u64 = 3;
+/// The body a rounding of [`rounded`] lands.
+pub(crate) const OUT: u64 = 3;
 
-/// What a rounding of `radius` of the edge of `body` nearest `at` came to: the body sound or not and the volume it
-/// took off; or the refusal said.
-fn rounded(k: &mut Kernel, body: u64, at: Point3, radius: FilletRadius) -> Result<Came, String> {
+/// What a rounding of `radius` of the edge of `body` nearest `at`, the edge alone, came to as [`OUT`]: its notes, the
+/// body sound or not, and the volume it took off; or the refusal said.
+pub(crate) fn rounded(k: &mut Kernel, body: u64, at: Point3, radius: FilletRadius) -> Result<Came, String> {
     let edge = k.edge(body, at);
     let work = Work::Fillet(FilletAsk {
         edges: EdgeChoice::Named { edges: vec![edge] },
@@ -26,17 +27,33 @@ fn rounded(k: &mut Kernel, body: u64, at: Point3, radius: FilletRadius) -> Resul
         chain: ChainReach::Asked,
         corner: FilletCorner::Ball,
     });
-    k.apply(Ask::on(Lands { body: OUT, from: body }, work, Intent::ChangesFaces))
+    let landed = k
+        .apply(Ask::on(Lands { body: OUT, from: body }, work, Intent::ChangesFaces))
         .map_err(|refusal| format!("{:?}", refusal.reason))?;
     let sound = k.ask(&Question::Validity { body: BodyKey::from_bits(OUT) });
-    Ok(Came { sound: matches!(sound, Answer::Validity(Validity::Sound)), taken: k.volume(body) - k.volume(OUT) })
+    Ok(Came {
+        notes: landed.notes,
+        sound: matches!(sound, Answer::Validity(Validity::Sound)),
+        taken: k.volume(body) - k.volume(OUT),
+    })
 }
 
 /// What a rounding came to.
 #[derive(Debug)]
-struct Came {
-    sound: bool,
-    taken: f64,
+pub(crate) struct Came {
+    /// What the landing said of it.
+    pub(crate) notes: Vec<LandingNote>,
+    /// Whether the body the check reads is sound.
+    pub(crate) sound: bool,
+    /// The volume it took off, mm^3.
+    pub(crate) taken: f64,
+}
+
+impl Came {
+    /// Whether it ran out to nothing at an end.
+    pub(crate) fn ran_out(&self) -> bool {
+        self.notes.iter().any(|note| matches!(note, LandingNote::RanOut { .. }))
+    }
 }
 
 /// The end of the top front edge of the block a radius of zero is set at.
@@ -68,7 +85,7 @@ fn zero_at_either_end_of_an_edge_brings_its_rounding_to_a_point_at_every_radius(
         k.block(BODY, 10.0, Point3::ORIGIN);
         let whole = 10.0 * r * r * (1.0 - PI / 4.0);
         match rounded(&mut k, BODY, front, FilletRadius::Constant { radius: Length::mm(r) }) {
-            Ok(came) if came.sound && (came.taken - whole).abs() < 1e-6 => {}
+            Ok(came) if came.sound && !came.ran_out() && (came.taken - whole).abs() < 1e-6 => {}
             other => off.push(format!("R{r} along: {other:?}, not {whole}")),
         }
         for end in [End::Left, End::Right] {

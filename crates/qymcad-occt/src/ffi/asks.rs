@@ -158,6 +158,13 @@ pub(crate) enum QymFilletRadius {
         /// The width, mm.
         width: f64,
     } = 3,
+    /// A radius run out to zero at the ends of a contour that cannot end at it.
+    RunOut {
+        /// The radius, mm.
+        radius: f64,
+        /// The share of the end edge the radius runs out over.
+        over: f64,
+    } = 4,
 }
 layout!(QymFilletRadius, size 40, align 8);
 

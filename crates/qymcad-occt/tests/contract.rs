@@ -28,6 +28,7 @@ mod contract {
         mod a_radius_of_zero_at_a_vertex_brings_a_rounding_to_a_point;
         mod a_rounded_body_splits_across_its_rounding;
         mod a_rounding_by_a_chord_keeps_its_width_across_its_edge;
+        mod a_rounding_that_cannot_end_at_its_radius_runs_out_to_nothing;
         mod a_union_is_a_monolith;
         mod every_entry_of_the_bridge_is_guarded;
         mod the_legs_of_a_bevel_follow_the_axes;

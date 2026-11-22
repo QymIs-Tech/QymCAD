@@ -55,6 +55,8 @@ pub(crate) enum BlendCame {
     NotBuilt,
     /// The kernel built it, and it is not a sound solid: a size a hair smaller builds no other body.
     NotSound,
+    /// Nothing was handed to the kernel: a run-out with no end to run out at, or one laying the law of a shorter one.
+    Unasked,
 }
 
 impl Refused {
@@ -115,6 +117,7 @@ pub(super) fn check(status: &QymStatus, step: &'static str) -> Result<(), Refuse
     };
     let came = match (status.reason.get(), status.blend_not_built().came.get()) {
         (Some(QymReason::BlendNotBuilt), Some(QymBlendCame::NotSound)) => BlendCame::NotSound,
+        (Some(QymReason::BlendNotBuilt), Some(QymBlendCame::Unasked)) => BlendCame::Unasked,
         (
             Some(_) | None,
             Some(
@@ -123,7 +126,8 @@ pub(super) fn check(status: &QymStatus, step: &'static str) -> Result<(), Refuse
                 | QymBlendCame::NoStart
                 | QymBlendCame::WalkStopped
                 | QymBlendCame::Twisted
-                | QymBlendCame::Corner,
+                | QymBlendCame::Corner
+                | QymBlendCame::Unasked,
             )
             | None,
         ) => BlendCame::NotBuilt,
@@ -134,7 +138,7 @@ pub(super) fn check(status: &QymStatus, step: &'static str) -> Result<(), Refuse
 /// Where a rounding the kernel did not build stopped, as the bridge read it from the kernel.
 fn stage_of(came: QymBlendCame) -> BlendStage {
     match came {
-        QymBlendCame::NotBuilt => BlendStage::Unsaid,
+        QymBlendCame::NotBuilt | QymBlendCame::Unasked => BlendStage::Unsaid,
         QymBlendCame::NotSound => BlendStage::NotSound,
         QymBlendCame::NoStart => BlendStage::NoStart,
         QymBlendCame::WalkStopped => BlendStage::WalkStopped,

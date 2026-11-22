@@ -11,14 +11,18 @@ use qymcad_kernel_port::{
     FilletEdgeIssue, FilletRadius, Junction, LandingNote, NameId, Named, PickedBy, RadiusAt, ReferenceFace,
     RefusalReason, RoleSources,
 };
-use qymcad_math::Length;
+use qymcad_math::{Length, Relative};
 
-use super::{Made, OpCx};
+use super::{CRACK, Made, OpCx, SizeTaken};
 use crate::bridge::{
     self, Alone, AloneTry, BlendSize, Blended, ChamferLegs, Context, FilletSize, LimitCorners, Refused, Room, Shape,
 };
 use crate::door::size::{Against, Attempted, Sized, attempt, steps_within};
 use crate::memo::{Asked, Group, MemoKey, SharedMemo};
+
+/// The shares of the end edge a rounding the kernel did not build is tried run out over, the shorter first: on a cone
+/// rounded into its apex a run-out over a quarter of the edge was not built, over half and over the whole of it was.
+const RUN_OUT_OVER: &[f64] = &[0.5, 1.0];
 
 /// The shares of the radius an edge refused alone is tried at, to say what it does take.
 const TAKES_UP_TO: &[f64] = &[0.5, 0.25, 0.1];
@@ -304,6 +308,9 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
                     (_, RefusalReason::BlendNotBuilt { .. }) if matches!(on.corner, FilletCorner::Setback { .. }) => {
                         Err(setback_refused(on, chosen, radius, refused))
                     }
+                    (_, RefusalReason::BlendNotBuilt { .. }) if let Some(made) = ran_out(on, chosen, radius) => {
+                        Ok(made)
+                    }
                     (EdgeScope::TheseEdges, RefusalReason::BlendNotBuilt { .. }) => {
                         // refused: what the faces hold, measured, says the largest an edge past it takes
                         let measured = past_room(&chosen.edges, &bridge::room(cx, blended)?, radius);
@@ -371,6 +378,19 @@ fn past_room(edges: &[NameId], rooms: &[Room], radius: Length) -> Vec<FilletEdge
             Room::Holds { .. } | Room::Unbounded => None,
         })
         .collect()
+}
+
+/// THE ROUNDING RUN OUT TO NOTHING where it cannot end at its radius: refused at its size, it is tried with the radius
+/// brought down to zero at the ends of its contours that need it, over each share of [`RUN_OUT_OVER`] of the end edge in
+/// turn; the first that builds lands, said in yellow. Built afresh, past the memory of groups, whose key is the radius.
+fn ran_out(on: Rounding<'_>, chosen: &Chosen, radius: Length) -> Option<Made> {
+    let blended = Blended { source: on.source, edges: &chosen.edges, chain: on.chain };
+    RUN_OUT_OVER.iter().find_map(|over| {
+        let shape = bridge::fillet(on.cx, blended, FilletSize::RunOut { radius, over: *over }, on.corner).ok()?;
+        let mut made = chosen.made(Attempted { shape, size: SizeTaken::AsAsked, sliver: CRACK });
+        made.notes.push(LandingNote::RanOut { over: Relative { share: *over } });
+        Some(made)
+    })
 }
 
 /// The refusal of a rounding whose corners set back the kernel did not build: the setback said where the same edges

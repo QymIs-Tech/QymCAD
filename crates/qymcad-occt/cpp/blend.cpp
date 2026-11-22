@@ -117,23 +117,6 @@ QymShapeAncestors faces_of_edges(const TopoDS_Shape& body) {
     return e2f;
 }
 
-
-/// AN EDGE ALONG A SEAM: closed on a round face - the face comes round to it from both sides - and bounding another face
-/// too. The cut lying on the seam of a round face leaves its edge so; the kernel handed one crashes outright in the
-/// corner of three bevels at a pole (SIGSEGV), and elsewhere fails, so its seam is moved before the blend is tried.
-bool along_a_seam(const QymShape& body, const BlendEdges& found) {
-    const QymShapeAncestors e2f = faces_of_edges(body.shape);
-    for (const AskedEdge& one : found.edges) {
-        if (!e2f.Contains(one.edge)) continue;
-        const QymShapeList& faces = e2f.FindFromKey(one.edge);
-        if (faces.Extent() != 2 || faces.First().IsSame(faces.Last())) continue;
-        if (BRep_Tool::IsClosed(one.edge, TopoDS::Face(faces.First())) ||
-            BRep_Tool::IsClosed(one.edge, TopoDS::Face(faces.Last())))
-            return true;
-    }
-    return false;
-}
-
 /// The reference face of a chamfer of two legs or of a leg and an angle, or null for the symmetric form.
 const QymReferenceFace* reference_of(const QymChamferSize& size) {
     switch (size.tag) {
@@ -312,8 +295,8 @@ size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const QymFilletRadius& rad
         if (!seen.Add(one.edge) || !qym_bladeable(one.edge, e2f)) continue;
         if (radius.tag == QymFilletRadiusTag::Constant) {
             mk.Add(radius.constant.radius, one.edge);
-        } else if (radius.tag == QymFilletRadiusTag::Chord) {
-            // the law of the radius is laid on the contour after (`qym_chord_rounding`)
+        } else if (radius.tag == QymFilletRadiusTag::Chord || radius.tag == QymFilletRadiusTag::RunOut) {
+            // the law of the radius is laid on the contour after (`qym_chord_rounding`, `qym_runout_rounding`)
             mk.Add(one.edge);
         } else {
             const TopoDS_Vertex v0 = TopExp::FirstVertex(one.edge, true);
@@ -386,7 +369,7 @@ Tried finish(Maker& mk, size_t added, const QymShape& body, const BlendJob& job,
     if (added == 0) return Tried{not_built(job, "blend/edges", "no edge asked can carry a blend"), nullptr};
     // AN EXCEPTION OF THE BUILD IS A BLEND NOT BUILT: the walk of the kernel throwing on its own data is its way of
     // failing these edges, said as where it stopped, and the door tries what it tries after a blend not built (measured:
-    // one edge of a tee of two cylinders of R5 rounded R2 alone throws `TopOpeBRepDS_DataStructure::Point`)
+    // a full-width end of one edge of a tee of two cylinders of R5 rounded R2 where only two edges meet is not built)
     try {
         OCC_CATCH_SIGNALS
         qym_build_alone(QymShared::Blend, mk);
@@ -447,7 +430,19 @@ Tried attempt(const QymShape& body, const BlendJob& job, Seams seams) {
             propagate(maker, job);
             added = add_fillet_edges(maker, *job.radius, found, e2f);
         };
-        if (job.radius->tag != QymFilletRadiusTag::Chord) {
+        if (job.radius->tag == QymFilletRadiusTag::RunOut) {
+            prepare(mk);
+            switch (qym_runout_rounding(mk, body.shape, e2f, job.radius->run_out)) {
+                case QymRanOut::RanOut: break;
+                case QymRanOut::NoEnd:
+                    return Tried{not_built(job, "blend/run-out", "no end of a contour runs out", QymBlendCame::Unasked),
+                                 nullptr};
+                case QymRanOut::Shorter:
+                    return Tried{not_built(job, "blend/run-out", "the run-out lays the law of a shorter share",
+                                           QymBlendCame::Unasked),
+                                 nullptr};
+            }
+        } else if (job.radius->tag != QymFilletRadiusTag::Chord) {
             prepare(mk);
         } else {
             switch (qym_chord_rounding(mk, e2f, job.radius->chord.width, prepare, body.shape)) {
@@ -559,7 +554,8 @@ QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, Qym
     // 1.00 mm past, a bevel of 0.5 x 0.3 1.80 mm past; on the body with its seam moved the bevel leaves 452.2424 mm^3,
     // the volume of the same bevel with the quarter turned half a turn away from the seam (452.2424) and of the released
     // program (452.24).
-    const bool on_seam = along_a_seam(handed, found);
+    const QymOnSeam seam = qym_along_a_seam(handed, edges_of(found));
+    const bool on_seam = seam != QymOnSeam::None;
     const QymShape own = qym_own_copy(handed);
     Tried moved_try{qym_ok(), nullptr};
     bool moved_tried = false;
@@ -584,10 +580,10 @@ QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, Qym
     // the patch the kernel fills a corner of three roundings with follows the order of its sides
     Tried tried = attempt(own, job, Seams::AsHanded);
     if (!qym_is_ok(tried.status) && on_seam) {
-        if (!moved_tried)
+        if (!moved_tried && seam == QymOnSeam::Wire)
             return qym_refuse(QymReason::BlendSeamStuck, "blend/seam",
                               "an edge lies along the seam of a round face, and the seam could not be moved off it");
-        if (!qym_is_ok(moved_try.status)) tried = std::move(moved_try);
+        if (moved_tried && !qym_is_ok(moved_try.status)) tried = std::move(moved_try);
     } else if (!qym_is_ok(tried.status)) {
         // a seam on the end of an edge is moved away and the blend tried once more; a fault in that second try leaves
         // the first refusal standing, the fault's words joined to its own
@@ -642,6 +638,11 @@ extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* 
                     return qym_not_above_zero(QymSizeName::Radius, "fillet");
                 reach = std::max(reach, at.radius);
             }
+        } else if (ask->radius.tag == QymFilletRadiusTag::RunOut) {
+            reach = ask->radius.run_out.radius;
+            if (!(reach > 0.0)) return qym_not_above_zero(QymSizeName::Radius, "fillet");
+            if (!(ask->radius.run_out.over > 0.0) || !(ask->radius.run_out.over <= 1.0))
+                return qym_fault("fillet", "a run-out over no share of its end edge");
         } else if (ask->radius.tag == QymFilletRadiusTag::Chord) {
             // the rounding stands within its chord of the edge, whatever its radius
             reach = ask->radius.chord.width;
@@ -745,7 +746,7 @@ extern "C" QymStatus qym_fillet_alone(const QymContext* cx, const QymAloneAsk* a
         std::vector<QymName> names;
         for (const QymAloneTry& one : tries) names.push_back(one.edge);
         const QymShape& handed = *ask->source;
-        const bool seam = along_a_seam(handed, edges_named(handed, names));
+        const bool seam = qym_along_a_seam(handed, edges_of(edges_named(handed, names))) != QymOnSeam::None;
         const bool side_by_side = cx->parallel == QymParallel::Pool && !seam && tries.size() > 1;
         // a try on a thread of the pool runs on that thread alone: the pool is shared out over the tries
         QymContext lane = *cx;
