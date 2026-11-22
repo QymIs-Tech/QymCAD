@@ -31,6 +31,11 @@ QymStatus qym_islands_swept(const QymContext& cx, const gp_Ax3& plane, const Qym
                             QymFaceRole role, const QymIslandSweep& sweep, const QymIslandFinish& finish,
                             std::unique_ptr<QymShape>& out);
 
+/// THE CHECK THAT A BLEND OF `source` STANDS WITHIN IT: `made` stands no further past the box of `source` than `reach`,
+/// the size of the blend, and keeps a volume above zero and within that box; refused `BlendPastBody` or
+/// `BlendVolumeWrong` otherwise. Defined in `blend_kept.cpp`.
+QymStatus qym_kept_in(const QymContext& cx, const QymShape& source, const QymShape& made, double reach);
+
 /// THE BODY WITH THE SEAMS AT THE ENDS OF `edges` MOVED HALF A TURN AWAY, every label carried and healed, a body of its
 /// own; null when no seam touches an end of those edges or it could not be moved. Defined in `blend_seams.cpp`.
 std::unique_ptr<QymShape> qym_blend_seams_moved_off(const QymContext& cx, const QymShape& body,

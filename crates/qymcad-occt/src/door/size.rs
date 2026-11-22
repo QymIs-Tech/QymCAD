@@ -4,6 +4,7 @@
 //! purpose, so a limiting case the operation builds exactly is built so first, and only then is the work retried a
 //! hair short, the landing saying so in yellow.
 
+use qymcad_kernel_port::RefusalReason;
 use qymcad_math::Length;
 
 use crate::bridge::{BlendCame, Refused, Shape};
@@ -66,13 +67,13 @@ fn strip(size: Length, factor: f64) -> Length {
 
 /// The work at the asked size; refused there, the exact limiting construction; refused again, the work at each step
 /// back in turn. The refusal told is the one at the asked size: a step back is the door's business, the person asked
-/// for the size. A stop is told as it is, never stepped back over.
+/// for the size. A stop is told as it is, never stepped back over, and so is a refusal no size mends ([`told_as_is`]).
 pub(crate) fn attempt(sized: &Sized<'_>) -> Result<Attempted, Refused> {
     let first = match (sized.work)(1.0) {
         Ok(shape) => return Ok(Attempted { shape, size: SizeTaken::AsAsked, sliver: CRACK }),
         Err(refused) => refused,
     };
-    if matches!(first.reason(), qymcad_kernel_port::RefusalReason::Stopped) {
+    if told_as_is(&first.reason()) {
         return Err(first);
     }
     if let Some(Ok(shape)) = sized.limit.map(|limit| limit()) {
@@ -93,6 +94,16 @@ pub(crate) fn attempt(sized: &Sized<'_>) -> Result<Attempted, Refused> {
         }
     }
     Err(first)
+}
+
+/// Whether `reason` is told as it is, never tried at the limit or stepped back over: a stop, and a refusal of what was
+/// asked that no size mends - a reference face apart from the edges, an angle past the faces of an edge. Tried at its
+/// limit, a bevel from a face apart is built by the axes, as if no face were named.
+fn told_as_is(reason: &RefusalReason) -> bool {
+    matches!(
+        reason,
+        RefusalReason::Stopped | RefusalReason::ChamferReferenceApart { .. } | RefusalReason::ChamferAngleOpen { .. }
+    )
 }
 
 #[cfg(test)]

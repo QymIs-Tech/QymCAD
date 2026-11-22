@@ -14,6 +14,7 @@ mod contract {
     /// The body and the bridge: a blend kept by the state of its body, a fault of OCCT is a refusal, a union is a
     /// monolith, every entry of the bridge is guarded, the legs of a bevel follow the axes.
     mod body {
+        mod a_bevel_by_a_leg_and_an_angle_reaches_the_other_face_by_their_angle;
         mod a_blend_is_kept_by_the_state_of_its_body;
         mod a_blend_leaves_its_body_within_the_ceiling;
         mod a_blend_not_built_says_where_it_stopped;

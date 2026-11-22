@@ -999,8 +999,6 @@ kernel-body-has-no-edges = Тіло не має ребер для скругле
 kernel-body-not-held = Не побудовано тіло, потрібне цій операції: { $input }. Виправте операцію, яка його будує.
 # An operation fault: the result is not a sound solid.
 kernel-broken-solid = Результат не є цілісним тілом, і виправити його не вдалося. Спробуйте інший розмір або поставте операцію раніше за сусідні скруглення й фаски.
-# A chamfer refusal: a chamfer with two legs was asked of every edge.
-kernel-chamfer-needs-edges = Фасці з різними катетами потрібні вибрані ребра: на всіх ребрах одразу не визначено, від якої грані відкладати кожен катет. Виберіть ребра.
 # A chamfer refusal: the leg is larger than a face beside the edge.
 kernel-chamfer-too-big = Катет фаски { $leg } більший за грань поруч із ребром. Зменште катет.
 # A draft refusal: one face cannot be tilted from this neutral plane.
@@ -1022,6 +1020,10 @@ kernel-edges-not-found = { $asked ->
 kernel-empty-result = Операція нічого не побудувала. Перевірте її значення й тіла, до яких вона застосовується.
 # Відмова заокруглення: кути не стають на такому відступі від вершин.
 kernel-corner-setback-not-built = Кути не стають на відступі { $setback }: ближче за радіус або далі за ребро біля кута вони не вміщуються. Задайте відступ більший за радіус і коротший за ребра або зніміть «Відступ на кутах».
+# A chamfer refusal: the reference face borders none of the edges.
+kernel-chamfer-reference-apart = Опорна грань не прилягає до жодного ребра фаски. Виберіть грань біля ребра або зніміть опорну грань.
+# A chamfer refusal: the angle runs the bevel past the other face of an edge.
+kernel-chamfer-angle-open = За кута { $angle } фаска не доходить до другої грані ребра. Задайте кут менший за { $most }.
 # Відмова: результат став придатним лише після ремонту, що лишив зазори, більші за допустимі.
 kernel-tolerance-over-ceiling = Результат тримається лише із зазорами до { $tolerance } мкм, а допустимо не більше { $ceiling } мкм. Змініть розмір або побудуйте інакше.
 # An extrude refusal: the face it should reach up to is behind its start.

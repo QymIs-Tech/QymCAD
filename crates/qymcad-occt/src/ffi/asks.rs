@@ -266,6 +266,8 @@ pub(crate) enum QymBlendLimit {
     } = 1,
     /// A chamfer of two legs.
     Chamfer(QymTwoLegs) = 2,
+    /// A chamfer of a leg and an angle.
+    LegAndAngle(QymLegAndAngle) = 3,
 }
 layout!(QymBlendLimit, size 40, align 8);
 

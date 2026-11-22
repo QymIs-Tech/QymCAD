@@ -4,7 +4,7 @@
 //! C++ side wrote something the contract does not hold.
 
 use qymcad_kernel_port::{
-    BlendStage, Diagnostic, EdgeScope, HelixStage, InputBody, Named, OpKind, PathFault, PieceCount, PushStage,
+    BlendStage, Diagnostic, EdgeScope, HelixStage, InputBody, NameId, Named, OpKind, PathFault, PieceCount, PushStage,
     RecogniseStage, RefusalReason, ShellStage, SizeName, SolidIndex,
 };
 use qymcad_math::{Angle, Length, Volume};
@@ -184,13 +184,19 @@ fn reason_of(status: &QymStatus, reason: QymReason) -> Option<RefusalReason> {
             RefusalReason::FilletEdgesOneByOne { radius: length(status.fillet_edges_one_by_one().radius) }
         }
         QymReason::ChamferTooBig => RefusalReason::ChamferTooBig { leg: length(status.chamfer_too_big().leg) },
-        QymReason::ChamferNeedsEdges => RefusalReason::ChamferNeedsEdges,
         QymReason::BlendNotBuilt => {
             let facts = status.blend_not_built();
             RefusalReason::BlendNotBuilt { scope: scope_of(facts.scope.get()?), stage: stage_of(facts.came.get()?) }
         }
         QymReason::BlendSeamStuck => RefusalReason::BlendSeamStuck,
         QymReason::BlendPastBody => RefusalReason::BlendPastBody { beyond: length(status.blend_past_body().beyond) },
+        QymReason::ChamferReferenceApart => {
+            RefusalReason::ChamferReferenceApart { face: NameId::from_bits(status.chamfer_reference_apart().face.bits) }
+        }
+        QymReason::ChamferAngleOpen => {
+            let facts = status.chamfer_angle_open();
+            RefusalReason::ChamferAngleOpen { angle: Angle::radians(facts.angle), most: Angle::radians(facts.most) }
+        }
         QymReason::ToleranceOverCeiling => {
             let facts = status.tolerance_over_ceiling();
             RefusalReason::ToleranceOverCeiling { tolerance: length(facts.tolerance), ceiling: length(facts.ceiling) }

@@ -21,7 +21,6 @@ pub(crate) fn tag(reason: &RefusalReason) -> &'static str {
         RefusalReason::FilletRadiusTooBig { .. } => "FilletRadiusTooBig",
         RefusalReason::FilletEdgesOneByOne { .. } => "FilletEdgesOneByOne",
         RefusalReason::ChamferTooBig { .. } => "ChamferTooBig",
-        RefusalReason::ChamferNeedsEdges => "ChamferNeedsEdges",
         RefusalReason::BlendNotBuilt { .. } => "BlendNotBuilt",
         RefusalReason::BlendSeamStuck => "BlendSeamStuck",
         RefusalReason::BlendPastBody { .. } => "BlendPastBody",
@@ -85,6 +84,8 @@ pub(crate) fn tag(reason: &RefusalReason) -> &'static str {
         RefusalReason::FeatureChangeNotFound => "FeatureChangeNotFound",
         RefusalReason::ToleranceOverCeiling { .. } => "ToleranceOverCeiling",
         RefusalReason::CornerSetbackNotBuilt { .. } => "CornerSetbackNotBuilt",
+        RefusalReason::ChamferReferenceApart { .. } => "ChamferReferenceApart",
+        RefusalReason::ChamferAngleOpen { .. } => "ChamferAngleOpen",
     }
 }
 
@@ -105,7 +106,6 @@ pub(crate) const ALL: &[&str] = &[
     "FilletRadiusTooBig",
     "FilletEdgesOneByOne",
     "ChamferTooBig",
-    "ChamferNeedsEdges",
     "BlendNotBuilt",
     "BlendSeamStuck",
     "BlendPastBody",
@@ -169,4 +169,6 @@ pub(crate) const ALL: &[&str] = &[
     "FeatureChangeNotFound",
     "ToleranceOverCeiling",
     "CornerSetbackNotBuilt",
+    "ChamferReferenceApart",
+    "ChamferAngleOpen",
 ];

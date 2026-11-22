@@ -112,7 +112,7 @@ pub enum ChamferSize {
         /// The leg, above zero.
         leg: Length,
     },
-    /// A leg on each face. Needs named edges: asymmetry is not defined for every edge of a body.
+    /// A leg on each face.
     TwoLegs {
         /// The leg on the reference face.
         first: Length,
@@ -121,12 +121,13 @@ pub enum ChamferSize {
         /// The reference face.
         from: ReferenceFace,
     },
-    /// A leg on the reference face and the angle of the bevel from it. Needs named edges. The angle does not step
-    /// back with the size; the leg does.
+    /// A leg on the reference face and the angle of the bevel from it. The angle does not step back with the size;
+    /// the leg does.
     LegAndAngle {
         /// The leg on the reference face.
         leg: Length,
-        /// The angle from the reference face, strictly between zero and a quarter turn.
+        /// The angle from the reference face: above zero and under the angle between the normals of the faces of
+        /// each edge (refused `ChamferAngleOpen` past it).
         angle: Angle,
         /// The reference face.
         from: ReferenceFace,

@@ -89,22 +89,39 @@ fn the_limiting_case_is_built_stepped_back() {
     );
 }
 
+/// A stop, and a refusal of what was asked that no size mends, is told at once: one work, no limit tried, no step back.
 #[test]
-fn a_stop_is_told_at_once() {
+fn a_stop_and_a_refusal_no_size_mends_are_told_at_once() {
     let cx = Context::new(Lanes::OneThread);
-    let asked = Cell::new(0);
-    let limits = Cell::new(0);
-    let work = |_: f64| {
-        asked.set(asked.get() + 1);
-        Err(Refused::of(RefusalReason::Stopped, "size check"))
-    };
-    let limit = || {
-        limits.set(limits.get() + 1);
-        ball(&cx)
-    };
-    let got = attempt(&Sized { size: SIZE, work: &work, limit: Some(&limit) });
-    assert_eq!(got.err().map(|r| r.reason()), Some(RefusalReason::Stopped), "a stop was not told as a stop");
-    assert_eq!(asked.get() + limits.get(), 1, "a stop was stepped back over");
+    let told = [
+        RefusalReason::Stopped,
+        RefusalReason::ChamferReferenceApart { face: qymcad_kernel_port::NameId::from_bits(7) },
+        RefusalReason::ChamferAngleOpen {
+            angle: qymcad_math::Angle::degrees(50.0),
+            most: qymcad_math::Angle::degrees(45.0),
+        },
+    ];
+    for reason in told {
+        let asked = Cell::new(0);
+        let limits = Cell::new(0);
+        let work = |_: f64| {
+            asked.set(asked.get() + 1);
+            Err(Refused::of(reason.clone(), "size check"))
+        };
+        let limit = || {
+            limits.set(limits.get() + 1);
+            ball(&cx)
+        };
+        let got = attempt(&Sized { size: SIZE, work: &work, limit: Some(&limit) });
+        assert_eq!(got.err().map(|r| r.reason()), Some(reason.clone()), "{reason:?} was not told as it is");
+        assert_eq!(
+            asked.get() + limits.get(),
+            1,
+            "{reason:?} was tried again: {} works, {} limits",
+            asked.get(),
+            limits.get()
+        );
+    }
 }
 
 #[test]

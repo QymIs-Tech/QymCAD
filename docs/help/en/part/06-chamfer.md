@@ -28,6 +28,10 @@ a fillet lowers stress concentration. On a hole a chamfer is a countersink; if t
   field.
 - The node is yellow, some edges stayed sharp — those edges could not be taken, the rest are cut. Open the node with a
   double-click and pick other edges or another leg.
+- The angle is refused — at that angle the chamfer does not reach the other face of the edge. Make the angle smaller
+  than the one shown.
+- The reference face is refused — it does not border the chamfered edges. Pick a face beside an edge, or clear the
+  reference face.
 
 ## See also
 

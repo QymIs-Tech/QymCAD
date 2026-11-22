@@ -29,7 +29,6 @@ enum class QymReason : uint32_t {
     FilletRadiusTooBig = 14,  ///< `RefusalReason::FilletRadiusTooBig`.
     FilletEdgesOneByOne = 15,  ///< `RefusalReason::FilletEdgesOneByOne`.
     ChamferTooBig = 16,  ///< `RefusalReason::ChamferTooBig`.
-    ChamferNeedsEdges = 17,  ///< `RefusalReason::ChamferNeedsEdges`.
     BlendNotBuilt = 18,  ///< `RefusalReason::BlendNotBuilt`.
     BlendSeamStuck = 19,  ///< `RefusalReason::BlendSeamStuck`.
     BlendPastBody = 20,  ///< `RefusalReason::BlendPastBody`.
@@ -89,6 +88,8 @@ enum class QymReason : uint32_t {
     AugerOuterNotAboveShaft = 74,  ///< `RefusalReason::AugerOuterNotAboveShaft`.
     ThreadNotOfFace = 75,  ///< `RefusalReason::ThreadNotOfFace`.
     ToleranceOverCeiling = 76,  ///< `RefusalReason::ToleranceOverCeiling`.
+    ChamferReferenceApart = 77,  ///< `RefusalReason::ChamferReferenceApart`.
+    ChamferAngleOpen = 78,  ///< `RefusalReason::ChamferAngleOpen`.
     FileNotReadable = 80,  ///< `ExchangeError::NotReadable`: the bytes are not a file of the format.
     FileNothingInside = 81,  ///< `ExchangeError::NothingInside`: the file was read and holds no shape.
     FileWriteFailed = 82,  ///< `ExchangeError::WriteFailed`: the writer failed.

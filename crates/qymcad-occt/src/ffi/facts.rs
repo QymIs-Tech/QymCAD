@@ -3,8 +3,8 @@
 //! offsets as compile-time checks on both sides.
 
 use super::{
-    Code, QymBlendCame, QymEdgeScope, QymHelixStage, QymInput, QymNamed, QymPathFault, QymPushStage, QymRecogniseStage,
-    QymShellStage, QymSizeName,
+    Code, QymBlendCame, QymEdgeScope, QymHelixStage, QymInput, QymName, QymNamed, QymPathFault, QymPushStage,
+    QymRecogniseStage, QymShellStage, QymSizeName,
 };
 
 /// The payload of a [`QymReason`] that names its target.
@@ -104,6 +104,26 @@ pub(crate) struct QymCeilingFacts {
     pub(crate) ceiling: f64,
 }
 layout!(QymCeilingFacts, size 16, align 8, tolerance @ 0, ceiling @ 8);
+
+/// The payload of `ChamferReferenceApart`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct QymFaceFacts {
+    /// The face named as the reference.
+    pub(crate) face: QymName,
+}
+layout!(QymFaceFacts, size 8, align 8, face @ 0);
+
+/// The payload of `ChamferAngleOpen`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct QymAngleOpenFacts {
+    /// The angle asked, radians.
+    pub(crate) angle: f64,
+    /// The angle between the faces of the edge, radians: the angle must stay under it.
+    pub(crate) most: f64,
+}
+layout!(QymAngleOpenFacts, size 16, align 8, angle @ 0, most @ 8);
 
 /// The payload of `BlendPastBody`.
 #[repr(C)]
@@ -335,6 +355,10 @@ pub(crate) union QymReasonFacts {
     pub(crate) blend_past_body: QymBeyondFacts,
     /// `ToleranceOverCeiling`.
     pub(crate) tolerance_over_ceiling: QymCeilingFacts,
+    /// `ChamferReferenceApart`.
+    pub(crate) chamfer_reference_apart: QymFaceFacts,
+    /// `ChamferAngleOpen`.
+    pub(crate) chamfer_angle_open: QymAngleOpenFacts,
     /// `BlendVolumeWrong`.
     pub(crate) blend_volume_wrong: QymVolumeFacts,
     /// `ShellThicknessOverRound`.

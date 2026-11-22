@@ -82,3 +82,123 @@ fn a_bevel_of_a_released_file_lays_its_legs_by_the_walk() {
         "the faces of the bevel by the walk stand their middles at heights {leaning:?}, not four at 9.5"
     );
 }
+
+/// The body of the long block, 10 x 20 x 30, every edge of which is bevelled.
+const LONG: u64 = 3;
+/// The long block bevelled.
+const LONG_BEVELLED: u64 = 4;
+
+/// The volume of the long block bevelled `size` on the edges `choice` asks.
+fn long_bevelled(size: ChamferSize, choice: Choice) -> f64 {
+    let mut k = Kernel::new();
+    let block = crate::contract::fixture::block_at(
+        qymcad_math::Vec3 { x: 10.0, y: 20.0, z: 30.0 },
+        Point3::ORIGIN,
+        qymcad_kernel_port::Combine::NewBody,
+    );
+    k.apply(Ask::new_body(LONG, block)).expect("the long block");
+    let edges = match choice {
+        Choice::Every => EdgeChoice::Every,
+        Choice::EachNamed => EdgeChoice::Named { edges: k.edges(LONG).iter().map(|e| e.edge.name).collect() },
+    };
+    let bevel = Work::Chamfer(ChamferAsk { edges, size, chain: ChainReach::Tangent });
+    k.apply(Ask::on(Lands { body: LONG_BEVELLED, from: LONG }, bevel, Intent::ChangesFaces)).expect("the bevel");
+    k.volume(LONG_BEVELLED)
+}
+
+/// How the edges of the long block are asked.
+#[derive(Clone, Copy, Debug)]
+enum Choice {
+    /// Every edge of the body.
+    Every,
+    /// Each sharp edge named.
+    EachNamed,
+}
+
+/// A BEVEL OF TWO LEGS OF EVERY EDGE IS THE BEVEL OF EACH EDGE NAMED: every edge of a block 10 x 20 x 30 bevelled 1 x 2
+/// and 1 x 3, from the first side and from the second, lays its legs by the axes as the same bevel of its twelve
+/// edges named, to a millionth of a cubic millimetre; and the legs swapped cut another volume, so the reference holds.
+#[test]
+fn a_bevel_of_two_legs_of_every_edge_is_the_bevel_of_each_edge_named() {
+    let block = 10.0 * 20.0 * 30.0;
+    for second in [2.0, 3.0] {
+        let mut cut = Vec::new();
+        for from in [ReferenceFace::FirstSide, ReferenceFace::SecondSide] {
+            let size = ChamferSize::TwoLegs { first: Length::mm(1.0), second: Length::mm(second), from };
+            let every = long_bevelled(size, Choice::Every);
+            let named = long_bevelled(size, Choice::EachNamed);
+            assert!(
+                (every - named).abs() < 1e-6,
+                "1 x {second} from {from:?}: every edge left {every} mm^3, each edge named {named} mm^3"
+            );
+            assert!(every < block, "1 x {second} from {from:?} took nothing off the block: {every} mm^3");
+            cut.push(every);
+        }
+        assert!(
+            (cut[0] - cut[1]).abs() > 1e-3,
+            "1 x {second}: the first side and the second cut the same volume, {cut:?}"
+        );
+    }
+}
+
+/// What the bevel 1 x 3 of the top front edge of the long block comes to measured from the face whose normal is
+/// `normal` near `near`: the heights of the middles of its leaning faces, or the refusal said.
+fn from_face(normal: qymcad_math::Vec3, near: Point3) -> Result<Vec<f64>, String> {
+    let mut k = Kernel::new();
+    let block = crate::contract::fixture::block_at(
+        qymcad_math::Vec3 { x: 30.0, y: 10.0, z: 10.0 },
+        Point3::ORIGIN,
+        qymcad_kernel_port::Combine::NewBody,
+    );
+    k.apply(Ask::new_body(LONG, block)).expect("the long block");
+    let edge = k.edge(LONG, Point3 { x: 15.0, y: 0.0, z: 10.0 });
+    let face = k.face(LONG, normal, near);
+    let size =
+        ChamferSize::TwoLegs { first: Length::mm(1.0), second: Length::mm(3.0), from: ReferenceFace::Face { face } };
+    let bevel =
+        Work::Chamfer(ChamferAsk { edges: EdgeChoice::Named { edges: vec![edge] }, size, chain: ChainReach::Tangent });
+    match k.apply(Ask::on(Lands { body: LONG_BEVELLED, from: LONG }, bevel, Intent::ChangesFaces)) {
+        Ok(_) => Ok(k
+            .faces(LONG_BEVELLED)
+            .iter()
+            .filter(|face| {
+                let n = face.normal.get();
+                n.z.abs() > 1e-6 && n.z.abs() < 1.0 - 1e-6
+            })
+            .map(|face| face.at.z)
+            .collect()),
+        Err(refusal) => Err(format!("{:?}", refusal.reason)),
+    }
+}
+
+/// A face of the long block: its normal and a point near its middle.
+#[derive(Clone, Copy, Debug)]
+struct Side {
+    normal: qymcad_math::Vec3,
+    near: Point3,
+}
+
+/// THE REFERENCE FACE OF A BEVEL BORDERS ITS EDGE: the top front edge of a block 30 x 10 x 10 bevelled 1 x 3 from the
+/// top lays the leg of 1 on the top (the bevel's middle at 8.5), from the front lays it on the front (9.5); from the
+/// bottom, the back or an end - an end meets the edge at a vertex only - it is refused in words, where the kernel laid
+/// it by the axes and said nothing.
+#[test]
+fn a_bevel_from_a_face_beside_its_edge_lays_its_first_leg_there_and_from_a_face_apart_is_refused() {
+    use qymcad_math::Vec3;
+    let top = from_face(Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: 15.0, y: 5.0, z: 10.0 });
+    assert!(top.as_ref().is_ok_and(|h| all_at(h, 1, 8.5)), "from the top: {top:?}, not one face at 8.5");
+    let front = from_face(Vec3 { x: 0.0, y: -1.0, z: 0.0 }, Point3 { x: 15.0, y: 0.0, z: 5.0 });
+    assert!(front.as_ref().is_ok_and(|h| all_at(h, 1, 9.5)), "from the front: {front:?}, not one face at 9.5");
+    let apart = [
+        Side { normal: Vec3 { x: 0.0, y: 0.0, z: -1.0 }, near: Point3 { x: 15.0, y: 5.0, z: 0.0 } },
+        Side { normal: Vec3 { x: 0.0, y: 1.0, z: 0.0 }, near: Point3 { x: 15.0, y: 10.0, z: 5.0 } },
+        Side { normal: Vec3 { x: -1.0, y: 0.0, z: 0.0 }, near: Point3 { x: 0.0, y: 5.0, z: 5.0 } },
+    ];
+    for Side { normal, near } in apart {
+        let got = from_face(normal, near);
+        assert!(
+            got.as_ref().is_err_and(|reason| reason.starts_with("ChamferReferenceApart")),
+            "from the face of normal {normal:?}: {got:?}, not refused apart"
+        );
+    }
+}

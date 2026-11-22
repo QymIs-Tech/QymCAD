@@ -4,6 +4,7 @@
 //! these tools, their specs, hooks and contracts.
 
 mod arrow;
+mod chamfer;
 mod edges;
 mod groove;
 mod hole;
@@ -63,7 +64,7 @@ type Maker = fn(&WorkbenchId) -> Result<kit::Dressing, PartFault>;
 /// The makers of the dressing tools, in the order of the bar.
 const MAKERS: [Maker; 18] = [
     edges::fillet,
-    edges::chamfer,
+    chamfer::chamfer,
     walls::shell,
     hole::hole,
     walls::draft,

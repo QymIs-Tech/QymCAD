@@ -86,6 +86,15 @@ pub(crate) enum BlendSize {
         /// The reference face.
         from: ReferenceFace,
     },
+    /// A chamfer of a leg and an angle: the second leg is the one the faces of each edge make of the angle.
+    LegAndAngle {
+        /// The leg on the reference face.
+        leg: Length,
+        /// The angle from the reference face.
+        angle: Angle,
+        /// The reference face.
+        from: ReferenceFace,
+    },
 }
 
 /// Which edges a blend is asked of, by name, in the order of the pick: edge `k` labels its surface `Blend`
@@ -195,6 +204,11 @@ pub(crate) fn limit(cx: &Context, blended: Blended<'_>, size: BlendSize) -> Resu
         BlendSize::Chamfer { first, second, from } => {
             QymBlendLimit::Chamfer(QymTwoLegs { first: first.mm, second: second.mm, from: reference_record(from) })
         }
+        BlendSize::LegAndAngle { leg, angle, from } => QymBlendLimit::LegAndAngle(QymLegAndAngle {
+            leg: leg.mm,
+            angle: angle.to_radians(),
+            from: reference_record(from),
+        }),
     };
     let ask = QymBlendLimitAsk {
         source: blended.source.ptr(),

@@ -30,7 +30,6 @@ impl RefusalReason {
             RefusalReason::FilletRadiusTooBig { .. } => key!("kernel-fillet-radius-too-big"),
             RefusalReason::FilletEdgesOneByOne { .. } => key!("kernel-fillet-edges-one-by-one"),
             RefusalReason::ChamferTooBig { .. } => key!("kernel-chamfer-too-big"),
-            RefusalReason::ChamferNeedsEdges => key!("kernel-chamfer-needs-edges"),
             RefusalReason::BlendNotBuilt { .. } => key!("kernel-blend-not-built"),
             RefusalReason::BlendSeamStuck => key!("kernel-blend-seam-stuck"),
             RefusalReason::BlendPastBody { .. } => key!("kernel-blend-past-body"),
@@ -81,6 +80,8 @@ impl RefusalReason {
             RefusalReason::EmptyResult => key!("kernel-empty-result"),
             RefusalReason::CornerSetbackNotBuilt { .. } => key!("kernel-corner-setback-not-built"),
             RefusalReason::ToleranceOverCeiling { .. } => key!("kernel-tolerance-over-ceiling"),
+            RefusalReason::ChamferReferenceApart { .. } => key!("kernel-chamfer-reference-apart"),
+            RefusalReason::ChamferAngleOpen { .. } => key!("kernel-chamfer-angle-open"),
             RefusalReason::BrokenSolid => key!("kernel-broken-solid"),
             RefusalReason::MeshNotSewn => key!("kernel-mesh-not-sewn"),
             RefusalReason::MeshNotRecognised { .. } => key!("kernel-mesh-not-recognised"),
@@ -136,6 +137,9 @@ impl Said for RefusalReason {
             }
             RefusalReason::BlendPastBody { beyond } => phrase.with("beyond", length(*beyond)),
             RefusalReason::CornerSetbackNotBuilt { setback } => phrase.with("setback", length(*setback)),
+            RefusalReason::ChamferAngleOpen { angle, most } => {
+                phrase.with("angle", degrees(*angle)).with("most", degrees(*most))
+            }
             RefusalReason::ToleranceOverCeiling { tolerance, ceiling } => {
                 phrase.with("tolerance", micrometres(*tolerance)).with("ceiling", micrometres(*ceiling))
             }
@@ -202,8 +206,8 @@ impl Said for RefusalReason {
             | RefusalReason::PathEdgesApart
             | RefusalReason::AllEdgesSmooth
             | RefusalReason::BodyHasNoEdges
-            | RefusalReason::ChamferNeedsEdges
             | RefusalReason::BlendSeamStuck
+            | RefusalReason::ChamferReferenceApart { .. }
             | RefusalReason::ThickenNotBuilt
             | RefusalReason::PlateNotJoined
             | RefusalReason::PushCurvedFace
@@ -254,7 +258,6 @@ impl Said for RefusalReason {
             | RefusalReason::FilletRadiusTooBig { .. }
             | RefusalReason::FilletEdgesOneByOne { .. }
             | RefusalReason::ChamferTooBig { .. }
-            | RefusalReason::ChamferNeedsEdges
             | RefusalReason::BlendNotBuilt { .. }
             | RefusalReason::ShellThicknessOverRound { .. }
             | RefusalReason::ShellOfMultiShellBody { .. }
@@ -307,7 +310,9 @@ impl Said for RefusalReason {
             | RefusalReason::EmptyResult
             | RefusalReason::MeshNotSewn
             | RefusalReason::MeshNotRecognised { .. }
-            | RefusalReason::CornerSetbackNotBuilt { .. } => Tone::Refusal,
+            | RefusalReason::CornerSetbackNotBuilt { .. }
+            | RefusalReason::ChamferReferenceApart { .. }
+            | RefusalReason::ChamferAngleOpen { .. } => Tone::Refusal,
             // something failed that the person did not cause: a malformed request, a missing input, the kernel itself
             RefusalReason::SourceUnused
             | RefusalReason::BodyNotHeld { .. }

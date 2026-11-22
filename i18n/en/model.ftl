@@ -984,8 +984,6 @@ kernel-body-has-no-edges = The body has no edges to round or chamfer.
 kernel-body-not-held = A body this operation needs is not built: { $input }. Fix the operation that makes it.
 # An operation fault: the result is not a sound solid.
 kernel-broken-solid = The result is not a sound solid and could not be repaired. Try another size, or move the operation before the fillets and chamfers next to it.
-# A chamfer refusal: a chamfer with two legs was asked of every edge.
-kernel-chamfer-needs-edges = A chamfer with two different legs needs selected edges: on every edge at once it is not defined which face each leg is measured on. Select the edges.
 # A chamfer refusal: the leg is larger than a face beside the edge.
 kernel-chamfer-too-big = A chamfer leg of { $leg } is larger than a face beside the edge. Make the leg smaller.
 # A draft refusal: one face cannot be tilted from this neutral plane.
@@ -1004,6 +1002,10 @@ kernel-edges-not-found = { $asked ->
 kernel-empty-result = The operation produced nothing. Check its values and the bodies it works on.
 # A fillet refusal: its corners cannot stand back so far from their vertices.
 kernel-corner-setback-not-built = The corners cannot be set back { $setback }: nearer than the radius, or past an edge beside a corner, they do not fit. Set a setback longer than the radius and shorter than the edges, or untick Set corners back.
+# A chamfer refusal: the reference face borders none of the edges.
+kernel-chamfer-reference-apart = The reference face does not border any of the chamfered edges. Pick a face beside an edge, or clear the reference face.
+# A chamfer refusal: the angle runs the bevel past the other face of an edge.
+kernel-chamfer-angle-open = At { $angle } the chamfer does not reach the other face of the edge. Make the angle smaller than { $most }.
 # A refusal: the result was made sound only by a repair that left gaps wider than a result may hold.
 kernel-tolerance-over-ceiling = The result holds together only with gaps up to { $tolerance } micrometres; a result may hold at most { $ceiling } micrometres. Change the size or build it another way.
 # An extrude refusal: the face it should reach up to is behind its start.

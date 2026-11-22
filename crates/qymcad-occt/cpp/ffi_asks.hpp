@@ -403,13 +403,14 @@ QYM_LAYOUT(QymChamferAsk, 72, 8);
 QYM_AT(QymChamferAsk, size, 24);
 QYM_AT(QymChamferAsk, chain, 64);
 
-enum class QymBlendLimitTag : uint32_t { Fillet = 1, Chamfer = 2 };
+enum class QymBlendLimitTag : uint32_t { Fillet = 1, Chamfer = 2, LegAndAngle = 3 };
 /// The blend a limiting construction builds.
 struct QymBlendLimit {
     QymBlendLimitTag tag;
     union {
         QymConstantRadius fillet;
         QymTwoLegs chamfer;
+        QymLegAndAngle leg_and_angle;
     };
 };
 QYM_LAYOUT(QymBlendLimit, 40, 8);

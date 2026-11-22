@@ -5,6 +5,7 @@
 
 #include "build.hpp"
 
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
@@ -448,62 +449,58 @@ Tried attempt(const QymShape& body, const BlendJob& job, Seams seams) {
     return finish(mk, added, body, job, found, seams);
 }
 
-/// A box of `shape` by `method` through the question of boxes; false where it holds nothing or was not measured.
-bool box_of(const QymContext& cx, const QymShape& shape, QymBoxMethod method, QymBoundsOut& box) {
-    const QymBoundsAsk ask{&shape, method};
-    return qym_is_ok(qym_ask_bounds(&cx, &ask, &box)) && box.state == QymBoxState::Spanned;
+/// The angle between the normals out of faces `a` and `b` of `edge` at its middle, radians; none where a face has no
+/// normal there.
+std::optional<double> apart_at(const TopoDS_Edge& edge, const TopoDS_Face& a, const TopoDS_Face& b) {
+    const BRepAdaptor_Curve curve(edge);
+    const double t = 0.5 * (curve.FirstParameter() + curve.LastParameter());
+    const gp_Pnt mid = curve.Value(t);
+    gp_Dir on_a;
+    gp_Dir on_b;
+    if (!qym_normal_at(edge, a, t, mid, on_a) || !qym_normal_at(edge, b, t, mid, on_b)) return std::nullopt;
+    return on_a.Angle(on_b);
 }
 
-/// How far `b` stands past `a` on any side.
-double past(const QymBoundsOut& a, const QymBoundsOut& b) {
-    return std::max({a.min.x - b.min.x, a.min.y - b.min.y, a.min.z - b.min.z, b.max.x - a.max.x, b.max.y - a.max.y,
-                     b.max.z - a.max.z, 0.0});
-}
-
-double diagonal(const QymBoundsOut& a) {
-    return gp_Pnt(a.min.x, a.min.y, a.min.z).Distance(gp_Pnt(a.max.x, a.max.y, a.max.z));
-}
-
-/// A BLEND OF EDGES STAYS IN ITS BODY. A fillet or a chamfer takes material off a convex edge and puts it into a
-/// concave corner: either way the result stands inside the box of the body it was made from - give or take `reach`,
-/// the size of the blend - and its volume stays above zero and within that box. OCCT answers some limiting cases with
-/// a body that does neither and that its check calls sound: a rounding of R1.99999996 on the arc of an R10 rounding
-/// ending in the corners of two chamfers that ate their faces came back 3.6e6 mm^3, reaching 590 mm out of a block of
-/// 48,916 mm^3.
-///
-/// The two boxes are read off the poles first, which stand round the geometry by millimetres, both the same way: the
-/// box of the poles of every sound fillet of a propeller stood past it, so a result whose poles stand within a
-/// twentieth of the size of the body past its poles is taken. Past that, the exact box of the source whole and of the
-/// faces the blend made or trimmed - the faces it kept stand where they stood. The bodies refused stand hundreds of
-/// millimetres past.
-QymStatus kept_in(const QymContext& cx, const QymShape& source, const QymShape& made, double reach) {
-    QymBoundsOut a{};
-    QymBoundsOut b{};
-    const auto limit = [&](const QymBoundsOut& box) { return std::abs(reach) + 1e-3 * std::max(diagonal(box), 1.0); };
-    const bool within = box_of(cx, source, QymBoxMethod::Poles, a) && box_of(cx, made, QymBoxMethod::Poles, b) &&
-                        past(a, b) <= limit(a) + 0.05 * diagonal(a);
-    if (!within && box_of(cx, source, QymBoxMethod::Exact, a)) {
-        const double beyond = box_of(cx, made, QymBoxMethod::NewFaces, b) ? past(a, b) : 0.0;
-        if (beyond > limit(a)) {
+/// THE REFERENCE AND THE ANGLE OF A BEVEL CHECKED BEFORE IT IS BUILT, and its reach. A face named as the reference that
+/// borders none of the edges asked is refused `ChamferReferenceApart`: the kernel lays such a bevel by the axes and
+/// says nothing. A leg and an angle reach the other face of each edge by the second leg ([`qym_second_leg`]) of the
+/// angle between its faces at its middle; the largest is the reach of the bevel, and an angle at or past that between
+/// the faces of an edge is refused `ChamferAngleOpen` - the bevel there runs off into the air.
+QymStatus chamfer_laid(const QymShape& body, const BlendEdges& found, const QymShapeAncestors& e2f, BlendJob& job) {
+    const QymReferenceFace* from = job.chamfer != nullptr ? reference_of(*job.chamfer) : nullptr;
+    if (from == nullptr) return qym_ok();
+    if (from->tag == QymReferenceFaceTag::Face) {
+        const std::vector<TopoDS_Face> named = faces_named(body, from->face.face);
+        bool borders = false;
+        for (const AskedEdge& one : found.edges) {
+            if (!e2f.Contains(one.edge)) continue;
+            for (QymShapeList::Iterator it(e2f.FindFromKey(one.edge)); it.More(); it.Next())
+                for (const TopoDS_Face& face : named) borders = borders || it.Value().IsSame(face);
+        }
+        if (!borders) {
             QymReasonFacts facts = qym_facts();
-            facts.blend_past_body.beyond = beyond;
-            return qym_refuse_with(QymReason::BlendPastBody, facts, "blend/check",
-                                   ("the kernel gave a body standing " + std::to_string(beyond) +
-                                    " mm past the body it blends")
-                                       .c_str());
+            facts.chamfer_reference_apart.face = from->face.face;
+            return qym_refuse_with(QymReason::ChamferReferenceApart, facts, "chamfer/reference",
+                                   "the reference face borders none of the edges asked");
         }
     }
-    // THE BLEND OF A BODY KEEPS A VOLUME: above zero and within the box of the body it was made from
-    if (!box_of(cx, source, QymBoxMethod::Loose, a)) return qym_ok();
-    const double before = qym_rough_volume(source, cx);
-    const double after = qym_rough_volume(made, cx);
-    const double room = (a.max.x - a.min.x) * (a.max.y - a.min.y) * (a.max.z - a.min.z);
-    if (before > 0.0 && (after <= 0.0 || after > room)) {
-        QymReasonFacts facts = qym_facts();
-        facts.blend_volume_wrong.before = before;
-        facts.blend_volume_wrong.after = after;
-        return qym_refuse_with(QymReason::BlendVolumeWrong, facts, "blend/check",
-                               "the kernel gave a body of no volume or of more than its box holds");
+    if (job.chamfer->tag != QymChamferSizeTag::LegAndAngle) return qym_ok();
+    const QymLegAndAngle& asked = job.chamfer->leg_and_angle;
+    for (const AskedEdge& one : found.edges) {
+        if (!bladeable(one.edge, e2f)) continue;
+        const QymShapeList& faces = e2f.FindFromKey(one.edge);
+        const std::optional<double> apart =
+            apart_at(one.edge, TopoDS::Face(faces.First()), TopoDS::Face(faces.Last()));
+        if (!apart) continue;
+        const std::optional<double> second = qym_second_leg(asked.leg, asked.angle, *apart);
+        if (!second) {
+            QymReasonFacts facts = qym_facts();
+            facts.chamfer_angle_open.angle = asked.angle;
+            facts.chamfer_angle_open.most = *apart;
+            return qym_refuse_with(QymReason::ChamferAngleOpen, facts, "chamfer/angle",
+                                   "the angle runs the bevel past the other face of an edge");
+        }
+        job.reach = std::max(job.reach, *second);
     }
     return qym_ok();
 }
@@ -531,8 +528,8 @@ QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, Qym
         return qym_names_lost(QymReason::EdgesNotFound, QymLostFacts{found.missing, found.held}, job.step);
     job.scope = scope_of(handed, found);
     const QymReferenceFace* from = job.chamfer != nullptr ? reference_of(*job.chamfer) : nullptr;
+    const QymShapeAncestors e2f = from != nullptr ? faces_of_edges(handed.shape) : QymShapeAncestors();
     if (from != nullptr && from->tag != QymReferenceFaceTag::Face) {
-        const QymShapeAncestors e2f = faces_of_edges(handed.shape);
         for (const AskedEdge& one : found.edges) {
             if (!e2f.Contains(one.edge)) continue;
             const QymShapeList& faces = e2f.FindFromKey(one.edge);
@@ -541,6 +538,8 @@ QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, Qym
             if (label != nullptr) job.sides[one.name.bits].push_back(*label);
         }
     }
+    const QymStatus laid = chamfer_laid(handed, found, e2f, job);
+    if (!qym_is_ok(laid)) return laid;
     // AN EDGE ALONG A SEAM IS BLENDED ON THE BODY WITH ITS SEAMS MOVED OFF FIRST, as the released program took it. The
     // cut lying on the seam leaves its edge with two traces on the round face though the face meets it once; handed as
     // it is the kernel crashes in the corner of three bevels at a pole, and a copy of the body - which keeps the trace
@@ -563,7 +562,7 @@ QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, Qym
         if (moved) {
             moved_tried = true;
             moved_try = attempt(*moved, job, Seams::Moved);
-            if (qym_is_ok(moved_try.status) && qym_is_ok(kept_in(cx, handed, *moved_try.made, job.reach)))
+            if (qym_is_ok(moved_try.status) && qym_is_ok(qym_kept_in(cx, handed, *moved_try.made, job.reach)))
                 return qym_hand_out(std::move(moved_try.made), out, job.step);
         }
     }
@@ -596,7 +595,7 @@ QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, Qym
         }
     }
     if (!qym_is_ok(tried.status)) return tried.status;
-    const QymStatus kept = kept_in(cx, handed, *tried.made, job.reach);
+    const QymStatus kept = qym_kept_in(cx, handed, *tried.made, job.reach);
     if (!qym_is_ok(kept)) return kept;
     return qym_hand_out(std::move(tried.made), out, job.step);
 }
@@ -664,9 +663,8 @@ extern "C" QymStatus qym_build_chamfer(const QymContext* cx, const QymChamferAsk
             case QymChamferSizeTag::LegAndAngle:
                 if (!(size.leg_and_angle.leg > 0.0)) return qym_not_above_zero(QymSizeName::Leg, "chamfer");
                 if (!(size.leg_and_angle.angle > 0.0)) return qym_not_above_zero(QymSizeName::Angle, "chamfer");
-                // the second leg is the one the angle makes from the first
-                reach = std::max(size.leg_and_angle.leg,
-                                 size.leg_and_angle.leg * std::abs(std::tan(size.leg_and_angle.angle)));
+                // the second leg each edge's faces make of the angle is added to the reach where the edges are found
+                reach = size.leg_and_angle.leg;
                 break;
             default: return qym_fault("chamfer", "a chamfer size of no known form");
         }
@@ -775,18 +773,5 @@ extern "C" QymStatus qym_fillet_alone(const QymContext* cx, const QymAloneAsk* a
             for (int i = 0; i < static_cast<int>(tries.size()); ++i) try_one(i);
         }
         return qym_ok();
-    });
-}
-
-// THE CHECK THAT A BLEND STANDS WITHIN THE BODY IT BLENDS, asked of two held bodies: the check every result of a blend
-// passes before it lands (`kept_in`), refused `BlendPastBody` where the result stands further past the body than
-// `reach` and the size of the body allow.
-extern "C" QymStatus qym_blend_kept_in(const QymContext* cx, const QymBlendKeptAsk* ask) noexcept {
-    return qym_guarded("blend/check", [&]() -> QymStatus {
-        const QymStatus need = qym_need("blend/check", {{"null context", cx}, {"null request", ask}});
-        if (!qym_is_ok(need)) return need;
-        if (!qym_alive(ask->source)) return qym_not_held(QymInput::Source, "blend/check");
-        if (!qym_alive(ask->made)) return qym_not_held(QymInput::Asked, "blend/check");
-        return kept_in(*cx, *ask->source, *ask->made, ask->reach);
     });
 }

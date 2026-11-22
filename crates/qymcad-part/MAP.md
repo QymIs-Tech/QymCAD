@@ -409,39 +409,15 @@ The arrow of a tool that sizes a wall from a face it holds - a shell's thickness
   - `pub(super) fn spec(&self) -> HandleSpec` - The spec of the arrow: free of the snap, as the released arrows of a command were.
   - `pub(super) fn places(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<HandlePlace>` - Where the arrow stands: out of the centre of the first face held along its outward normal, at the size the field reads (zero for a field that reads no number).
 
-## `qymcad_part::dress::edges`
+## `qymcad_part::dress::chamfer`
 
-The tools that work the edges of a body: the fillet (edges, the edges of faces, radii at vertices) and the chamfer
+The chamfer of the edges of a body: one setback, two, or a setback and an angle, measured from a reference face, and
 
-- `pub(super) const RADIUS: &str` - The key of the fillet's radius: what a contract laying a fillet downstream types its radius into.
-- `const FILLET_RADIUS: f64` - The radius a fillet opens with, and its typical value on the block.
-- `const FILLET_TOO_WIDE: f64` - A radius the kernel cannot lay on the block 10 high and 30 deep: wider than the faces beside the edge.
-- `const FILLET_VARIED_TOO_WIDE: f64` - A radius at the left end of the top front edge the kernel cannot run to 2 at its right end: the released kernel built the fillet running from 12 and from 20 to 2 (11481.6 and 10727.4 mm^3) and refused it from 30 and from 45 (`fillet_at_vertices`: "the kernel could not round these edges with the radii given at their vertices"; stand `bench-old` `fillet_wide`).
 - `const CHAMFER_LEG: f64` - The setback a chamfer opens with.
 - `const CHAMFER_ANGLE: f64` - The angle a chamfer by a setback and an angle opens with: the same cut as two equal setbacks.
-- `const TANGENT: &str` - The switch of a rounding and a bevel that takes the edges tangent to an edge picked along with it.
-- `const SETBACK_CORNERS: &str` - The switch of a rounding whose corners stand back from their vertices.
-- `const SETBACK: &str` - The field of how far a corner stands back.
-- `const CORNER_SETBACK: f64` - How far a corner stands back as the switch is ticked: past the end of the ball of [`FILLET_RADIUS`], which the kernel does not build nearer.
-- `fn along_tangent(key: &SwitchKey) -> qymcad_tool::SwitchSpec` - THE SWITCH "ALONG TANGENT EDGES", ticked as a fresh take opens: ticked, the chain of edges tangent to an edge picked is blended; unticked, the edges picked only, the blend stopping where its neighbour is tangent and not picked.
-- `fn reach_of(lit: Lit) -> EdgeReach` - How far a blend reaches, by the switch "Along tangent edges".
-- `fn set_back(corner: &FilletCorner) -> Lit` - The switch "Set corners back" of a fillet reopened.
-- `fn lit_of(reach: EdgeReach) -> Lit` - The switch "Along tangent edges" of a blend reopened.
 - `fn side_switch(key: &SwitchKey, asymmetric: &Shown) -> qymcad_tool::SwitchSpec` - The switch of a two-sized chamfer that measures its first size on the other face of each edge's pair, shown while the sizes are not equal.
 - `fn bevelled_slot(edges: &SlotKey) -> qymcad_tool::SlotSpec` - The slot of the edges a chamfer bevels (or faces, every edge of which is bevelled).
 - `fn reference_slot(reference: &SlotKey, asymmetric: &Shown) -> qymcad_tool::SlotSpec` - The slot of the face a two-sized chamfer measures its first size on, offered off the symmetric chamfer only.
-- `struct Fillet` - The fillet: edges picked (or faces, every edge of which is rounded and keeps up as the face gains edges), one radius; each vertex picked gets a radius of its own, the field's number until one is typed at that vertex.
-- `impl Fillet`
-  - `fn new(bench: &WorkbenchId) -> Result<Fillet, PartFault>`
-- `impl Recipe for Fillet`
-  - `fn spec(&self) -> &ToolSpec`
-  - `fn derive(&self, state: &ToolState, _read: &ToolRead<'_>) -> Derived`
-  - `fn build(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<FeatureKind, Wanted>`
-  - `fn read_back(&self, kind: &FeatureKind, state: &mut ToolState)`
-  - `fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer`
-  - `fn frame(&self) -> Option<&dyn FrameHooks>`
-- `impl FrameHooks for Fillet`
-  - `fn beside(&self, _state: &ToolState, hit: &Hit) -> Option<Refusal>`
 - `struct Chamfer` - The chamfer: edges picked, sized by one setback, two, or a setback and an angle; the first size measured on the reference face picked, else on the face of each pair the swap chooses.
 - `const REFERENCE_NEXT: u8` - The chamfer's own record while the next click goes to the reference face.
 - `const REFERENCE_LET_GO: u8` - The chamfer's own record after the reference face held was clicked again and let go.
@@ -457,7 +433,40 @@ The tools that work the edges of a body: the fillet (edges, the edges of faces, 
   - `fn frame(&self) -> Option<&dyn FrameHooks>`
 - `impl FrameHooks for Chamfer`
   - `fn beside(&self, _state: &ToolState, hit: &Hit) -> Option<Refusal>`
-- `const TOP_FRONT: Point3` - The top front edge of the block, where the contracts click.
+- `fn rim_chamfered(d: f64) -> Outcome` - The cylinder of the fixture with the rim of its top chamfered by `d`: the triangle d^2 / 2 swept round the axis at the radius of its centroid, d / 3 in from the side (Pappus).
+- `fn chamfered(size: BlockSize, d: f64) -> Outcome` - The block with its top front edge cut by a chamfer of equal setbacks `d`: the triangle d^2 / 2 along the edge.
+- `const CHAMFER_REOPENED: f64` - The setback the contracts type into a chamfer reopened.
+- `pub(super) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - The chamfer and its contract: its three sizes start at the same cut, so each makes the same body of the clicks.
+
+## `qymcad_part::dress::edges`
+
+The rounding of the edges of a body: the fillet (edges, the edges of faces, radii at vertices, corners set back),
+
+- `pub(super) const RADIUS: &str` - The key of the fillet's radius: what a contract laying a fillet downstream types its radius into.
+- `const FILLET_RADIUS: f64` - The radius a fillet opens with, and its typical value on the block.
+- `pub(super) const FILLET_TOO_WIDE: f64` - A radius the kernel cannot lay on the block 10 high and 30 deep: wider than the faces beside the edge.
+- `const FILLET_VARIED_TOO_WIDE: f64` - A radius at the left end of the top front edge the kernel cannot run to 2 at its right end: the released kernel built the fillet running from 12 and from 20 to 2 (11481.6 and 10727.4 mm^3) and refused it from 30 and from 45 (`fillet_at_vertices`: "the kernel could not round these edges with the radii given at their vertices"; stand `bench-old` `fillet_wide`).
+- `pub(super) const TANGENT: &str` - The switch of a rounding and a bevel that takes the edges tangent to an edge picked along with it.
+- `const SETBACK_CORNERS: &str` - The switch of a rounding whose corners stand back from their vertices.
+- `const SETBACK: &str` - The field of how far a corner stands back.
+- `const CORNER_SETBACK: f64` - How far a corner stands back as the switch is ticked: past the end of the ball of [`FILLET_RADIUS`], which the kernel does not build nearer.
+- `pub(super) fn along_tangent(key: &SwitchKey) -> qymcad_tool::SwitchSpec` - THE SWITCH "ALONG TANGENT EDGES", ticked as a fresh take opens: ticked, the chain of edges tangent to an edge picked is blended; unticked, the edges picked only, the blend stopping where its neighbour is tangent and not picked.
+- `pub(super) fn reach_of(lit: Lit) -> EdgeReach` - How far a blend reaches, by the switch "Along tangent edges".
+- `fn set_back(corner: &FilletCorner) -> Lit` - The switch "Set corners back" of a fillet reopened.
+- `pub(super) fn lit_of(reach: EdgeReach) -> Lit` - The switch "Along tangent edges" of a blend reopened.
+- `struct Fillet` - The fillet: edges picked (or faces, every edge of which is rounded and keeps up as the face gains edges), one radius; each vertex picked gets a radius of its own, the field's number until one is typed at that vertex.
+- `impl Fillet`
+  - `fn new(bench: &WorkbenchId) -> Result<Fillet, PartFault>`
+- `impl Recipe for Fillet`
+  - `fn spec(&self) -> &ToolSpec`
+  - `fn derive(&self, state: &ToolState, _read: &ToolRead<'_>) -> Derived`
+  - `fn build(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<FeatureKind, Wanted>`
+  - `fn read_back(&self, kind: &FeatureKind, state: &mut ToolState)`
+  - `fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer`
+  - `fn frame(&self) -> Option<&dyn FrameHooks>`
+- `impl FrameHooks for Fillet`
+  - `fn beside(&self, _state: &ToolState, hit: &Hit) -> Option<Refusal>`
+- `pub(super) const TOP_FRONT: Point3` - The top front edge of the block, where the contracts click.
 - `const FRONT_RIGHT: Point3` - The right end of the top front edge: the vertex the fillet's contract gives a radius of its own.
 - `const AT_VERTEX: f64` - The radius the fillet's contract gives the vertex at [`FRONT_RIGHT`] apart.
 - `const VARIED_WITHIN: f64` - How far the volume of a fillet whose radius runs from one end of its edge to the other may be from the sum of its sections, mm^3: the kernel carries the radius along the edge as a linear law and rolls a ball of that radius, whose section across the edge leans by the slope of the law (1 in 40 here, 0.06 % of the rounding's 54 mm^3), and the rest is the kernel's own approximation of the blend.
@@ -467,16 +476,12 @@ The tools that work the edges of a body: the fillet (edges, the edges of faces, 
 - `struct Ends` - The radii at the two ends of the rounded edge, the left end first.
 - `fn varied(ends: Ends) -> Outcome` - The block with its top front edge rounded from `ends.left` at its left end to `ends.right` at its right, the radius running linearly along it: the share of the square taken across the edge integrated along it, width (1 - pi/4) (a^2 + a b + b^2) / 3; the faces and edges of a constant rounding, within [`VARIED_WITHIN`].
 - `fn rim_filleted(r: f64) -> Outcome` - The cylinder of the fixture with the rim of its top rounded to `r`: the area the rounding takes across the rim swept round the axis at the radius of its centroid (Pappus), 2 pi (R - c r) (1 - pi/4) r^2.
-- `fn rim_chamfered(d: f64) -> Outcome` - The cylinder of the fixture with the rim of its top chamfered by `d`: the triangle d^2 / 2 swept round the axis at the radius of its centroid, d / 3 in from the side (Pappus).
-- `fn chamfered(size: BlockSize, d: f64) -> Outcome` - The block with its top front edge cut by a chamfer of equal setbacks `d`: the triangle d^2 / 2 along the edge.
-- `const WIDE: BlockSize` - The block made wider by the change upstream.
+- `pub(super) const WIDE: BlockSize` - The block made wider by the change upstream.
 - `const FILLET_REOPENED: f64` - The radius the contracts type into a fillet reopened.
-- `const CHAMFER_REOPENED: f64` - The setback the contracts type into a chamfer reopened.
 - `pub(super) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - The fillet and its contract: the top front edge of the block and the vertex at its right end clicked.
-- `pub(super) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - The chamfer and its contract: its three sizes start at the same cut, so each makes the same body of the clicks.
-- `fn edges_of_the_moment(inputs: usual::Inputs<'_>, slot: &SlotKey, read: &ToolRead<'_>) -> Result<kit::EdgesOrFaces, Wanted>` - The edges the slot `slot` names, every face held turned into the edges it has now ([`qymcad_ops::DerivedFacts::names_now`]): a list of edges that does not follow a face gaining or losing edges, as the released asymmetric chamfer was laid on the edges a face click gave (`apply_edge_cmd`: `add_chamfer_ex` with the list).
-- `fn edge_of_another_part(hit: &Hit) -> Option<Refusal>` - An edge of a part beside the one worked in, clicked with the fillet or the chamfer in hand, refused as the released command refused it: "The edge belongs to another part - step into its context" (`apply_edge_cmd`: `msg-edge-other-part`).
-- `fn edges_said(state: &ToolState, slot: &SlotKey) -> Option<qymcad_tool::OptionWords>` - THE EDGES OF A ROUNDING READ AS RECORDED: a face picked takes every edge of it, the set following the part, and the slot says so in words, as the released readout did ("All edges of this face - the set follows the part", `expand-described`), not a count that is a snapshot of today; edges picked one by one are counted.
+- `pub(super) fn edges_of_the_moment(inputs: usual::Inputs<'_>, slot: &SlotKey, read: &ToolRead<'_>) -> Result<kit::EdgesOrFaces, Wanted>` - The edges the slot `slot` names, every face held turned into the edges it has now ([`qymcad_ops::DerivedFacts::names_now`]): a list of edges that does not follow a face gaining or losing edges, as the released asymmetric chamfer was laid on the edges a face click gave (`apply_edge_cmd`: `add_chamfer_ex` with the list).
+- `pub(super) fn edge_of_another_part(hit: &Hit) -> Option<Refusal>` - An edge of a part beside the one worked in, clicked with the fillet or the chamfer in hand, refused as the released command refused it: "The edge belongs to another part - step into its context" (`apply_edge_cmd`: `msg-edge-other-part`).
+- `pub(super) fn edges_said(state: &ToolState, slot: &SlotKey) -> Option<qymcad_tool::OptionWords>` - THE EDGES OF A ROUNDING READ AS RECORDED: a face picked takes every edge of it, the set following the part, and the slot says so in words, as the released readout did ("All edges of this face - the set follows the part", `expand-described`), not a count that is a snapshot of today; edges picked one by one are counted.
 
 ## `qymcad_part::dress::groove`
 

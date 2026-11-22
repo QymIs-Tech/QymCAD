@@ -58,7 +58,7 @@ constexpr double CONVEX_COSINE = 1e-9;
 constexpr double SHORTEST_EDGE = 1e-6;
 
 /// The blend a limiting construction builds: a fillet of `radius`, or a chamfer of legs `first` on the reference face
-/// and `second` on the other.
+/// and `second` on the other - asked by a leg and an angle, the second leg is the one each edge's faces make of it.
 enum class LimitForm { Fillet, Chamfer };
 
 /// AN EDGE AND ITS TWO FACES AS THE BLEND SEES THEM: where it runs, and the directions across it - into each face, and
@@ -368,6 +368,7 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
         double b = 0.0;
         QymReferenceFaceTag side = QymReferenceFaceTag::FirstSide;
         const QymName* reference_name = nullptr;
+        std::optional<double> angle;
         if (how.tag == QymBlendLimitTag::Fillet) {
             a = how.fillet.radius;
             if (!(a > 0.0)) return qym_not_above_zero(QymSizeName::Radius, "blend/limit");
@@ -378,6 +379,14 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
             if (!(a > 0.0) || !(b > 0.0)) return qym_not_above_zero(QymSizeName::Leg, "blend/limit");
             side = how.chamfer.from.tag;
             if (side == QymReferenceFaceTag::Face) reference_name = &how.chamfer.from.face.face;
+        } else if (how.tag == QymBlendLimitTag::LegAndAngle) {
+            form = LimitForm::Chamfer;
+            a = how.leg_and_angle.leg;
+            angle = how.leg_and_angle.angle;
+            if (!(a > 0.0)) return qym_not_above_zero(QymSizeName::Leg, "blend/limit");
+            if (!(*angle > 0.0)) return qym_not_above_zero(QymSizeName::Angle, "blend/limit");
+            side = how.leg_and_angle.from.tag;
+            if (side == QymReferenceFaceTag::Face) reference_name = &how.leg_and_angle.from.face.face;
         } else {
             return qym_fault("blend/limit", "a limiting blend of no known form");
         }
@@ -421,6 +430,11 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
             if (!corner_of(one.edge, faces_of, side, reference, c))
                 return not_built("an edge is not a straight line between planar faces meeting convexly");
             Section sec{gp_Vec(), gp_Vec(), form, gp_Vec(), 0.0};
+            if (angle) {
+                const std::optional<double> second = qym_second_leg(a, *angle, c.out_first.Angle(c.out_second));
+                if (!second) return not_built("the angle runs the bevel past the other face of an edge");
+                b = *second;
+            }
             if (form == LimitForm::Chamfer) {
                 sec.on_first = c.into_first * a;
                 sec.on_second = c.into_second * b;

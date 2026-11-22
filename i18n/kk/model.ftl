@@ -978,8 +978,6 @@ kernel-body-has-no-edges = Денеде дөңгелектеуге не фаск
 kernel-body-not-held = Бұл операцияға керек дене құрылмаған: { $input }. Оны құратын операцияны түзетіңіз.
 # An operation fault: the result is not a sound solid.
 kernel-broken-solid = Нәтиже бүтін дене емес, оны түзету мүмкін болмады. Басқа өлшемді байқап көріңіз не операцияны көршілес дөңгелектеулер мен фаскалардан бұрын қойыңыз.
-# A chamfer refusal: a chamfer with two legs was asked of every edge.
-kernel-chamfer-needs-edges = Катеттері әртүрлі фаскаға таңдалған қырлар керек: барлық қырларда бірден әр катет қай беттен өлшенетіні анықталмаған. Қырларды таңдаңыз.
 # A chamfer refusal: the leg is larger than a face beside the edge.
 kernel-chamfer-too-big = { $leg } фаска катеті қыр жанындағы беттен үлкен. Катетті кішірейтіңіз.
 # A draft refusal: one face cannot be tilted from this neutral plane.
@@ -998,6 +996,10 @@ kernel-edges-not-found = { $asked ->
 kernel-empty-result = Операция ештеңе құрмады. Оның мәндерін және ол қолданылатын денелерді тексеріңіз.
 # Дөңгелету бас тартуы: бұрыштар төбелерден мұндай шегініспен тұрмайды.
 kernel-corner-setback-not-built = Бұрыштар { $setback } шегініспен тұрмайды: радиустан жақын немесе бұрыш жанындағы қырдан әрі олар сыймайды. Радиустан үлкен, қырлардан қысқа шегініс беріңіз немесе «Бұрыштарда шегініс» белгісін алыңыз.
+# A chamfer refusal: the reference face borders none of the edges.
+kernel-chamfer-reference-apart = Тірек беті фасканың бірде-бір қырына жанаспайды. Қыр жанындағы бетті таңдаңыз немесе тірек бетін алыңыз.
+# A chamfer refusal: the angle runs the bevel past the other face of an edge.
+kernel-chamfer-angle-open = { $angle } бұрышында фаска қырдың екінші бетіне жетпейді. Бұрышты { $most } мәнінен кіші етіп беріңіз.
 # Бас тарту: нәтиже тек рұқсат етілгеннен үлкен саңылаулар қалдырған жөндеуден кейін ғана жарамды болды.
 kernel-tolerance-over-ceiling = Нәтиже тек { $tolerance } мкм дейінгі саңылаулармен тұрады, ал нәтижеге { $ceiling } мкм-ден аспайтын саңылау рұқсат. Өлшемді өзгертіңіз немесе басқаша құрыңыз.
 # An extrude refusal: the face it should reach up to is behind its start.

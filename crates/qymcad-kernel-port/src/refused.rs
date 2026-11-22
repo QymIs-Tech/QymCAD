@@ -269,8 +269,6 @@ pub enum RefusalReason {
         /// The leg asked.
         leg: Length,
     },
-    /// An asymmetric chamfer was asked of every edge, where its reference face is not defined.
-    ChamferNeedsEdges,
     /// The kernel could not blend at this size.
     BlendNotBuilt {
         /// How much of it.
@@ -466,6 +464,19 @@ pub enum RefusalReason {
     CornerSetbackNotBuilt {
         /// The setback asked.
         setback: Length,
+    },
+    /// The face named as the reference of a bevel borders none of the edges it bevels.
+    ChamferReferenceApart {
+        /// The face named.
+        face: NameId,
+    },
+    /// The angle of a bevel from its reference face runs it past the other face of an edge: the faces of that edge
+    /// stand `most` apart, and the angle must stay under it.
+    ChamferAngleOpen {
+        /// The angle asked.
+        angle: Angle,
+        /// The angle between the faces of the edge.
+        most: Angle,
     },
     /// The result was made sound only by a repair that left its elements further apart than a result may hold them.
     ToleranceOverCeiling {

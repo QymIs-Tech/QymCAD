@@ -27,6 +27,8 @@ use super::reasons::{ALL, tag};
 const BLOCK: u64 = 1;
 /// The body a row lands.
 const OUT: u64 = 10;
+/// The block with its top front edge bevelled 3: two edges of 135 deg beside the bevel.
+const OBTUSE: u64 = 2;
 
 /// One row: the reason and the minimal input that reaches it.
 struct Row {
@@ -239,23 +241,49 @@ fn rows() -> Vec<Row> {
             },
         },
         Row {
-            reason: "ChamferNeedsEdges",
+            reason: "ChamferReferenceApart",
             run: |k| {
+                // the bottom of the block borders none of the edges of its top
                 with_block(k);
-                let size = ChamferSize::TwoLegs {
-                    first: Length::mm(1.0),
-                    second: Length::mm(2.0),
-                    from: ReferenceFace::FirstSide,
-                };
-                k.apply(Ask::on(
-                    Lands { body: OUT, from: BLOCK },
-                    Work::Chamfer(ChamferAsk {
-                        edges: EdgeChoice::Every,
-                        size,
-                        chain: qymcad_kernel_port::ChainReach::Tangent,
-                    }),
-                    Intent::ChangesFaces,
-                ))
+                let edge = k.edge(BLOCK, Point3 { x: 5.0, y: 0.0, z: 10.0 });
+                let bottom = k.face(BLOCK, Vec3 { x: 0.0, y: 0.0, z: -1.0 }, Point3 { x: 5.0, y: 5.0, z: 0.0 });
+                let work = Work::Chamfer(ChamferAsk {
+                    edges: EdgeChoice::Named { edges: vec![edge] },
+                    size: ChamferSize::TwoLegs {
+                        first: Length::mm(1.0),
+                        second: Length::mm(3.0),
+                        from: ReferenceFace::Face { face: bottom },
+                    },
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
+                });
+                k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::ChangesFaces))
+            },
+        },
+        Row {
+            reason: "ChamferAngleOpen",
+            run: |k| {
+                // the top front edge bevelled 3 leaves an edge of 135 deg between the bevel and the top, whose faces
+                // stand 45 deg apart: a bevel at 50 deg from either runs off into the air
+                with_block(k);
+                let edge = k.edge(BLOCK, Point3 { x: 5.0, y: 0.0, z: 10.0 });
+                let first = Work::Chamfer(ChamferAsk {
+                    edges: EdgeChoice::Named { edges: vec![edge] },
+                    size: ChamferSize::Equal { leg: Length::mm(3.0) },
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
+                });
+                k.apply(Ask::on(Lands { body: OBTUSE, from: BLOCK }, first, Intent::ChangesFaces))
+                    .expect("the first bevel");
+                let obtuse = k.edge(OBTUSE, Point3 { x: 5.0, y: 3.0, z: 10.0 });
+                let work = Work::Chamfer(ChamferAsk {
+                    edges: EdgeChoice::Named { edges: vec![obtuse] },
+                    size: ChamferSize::LegAndAngle {
+                        leg: Length::mm(1.0),
+                        angle: Angle::degrees(50.0),
+                        from: ReferenceFace::FirstSide,
+                    },
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
+                });
+                k.apply(Ask::on(Lands { body: OUT, from: OBTUSE }, work, Intent::ChangesFaces))
             },
         },
         Row {

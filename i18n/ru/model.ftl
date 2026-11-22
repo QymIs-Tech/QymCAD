@@ -1052,8 +1052,6 @@ kernel-body-has-no-edges = У тела нет рёбер для скруглен
 kernel-body-not-held = Не построено тело, нужное этой операции: { $input }. Исправьте операцию, которая его строит.
 # An operation fault: the result is not a sound solid.
 kernel-broken-solid = Результат не является целостным телом, и исправить его не удалось. Попробуйте другой размер или поставьте операцию раньше соседних скруглений и фасок.
-# A chamfer refusal: a chamfer with two legs was asked of every edge.
-kernel-chamfer-needs-edges = Фаске с разными катетами нужны выбранные рёбра: на всех рёбрах сразу не определено, от какой грани откладывать каждый катет. Выберите рёбра.
 # A chamfer refusal: the leg is larger than a face beside the edge.
 kernel-chamfer-too-big = Катет фаски { $leg } больше грани рядом с ребром. Уменьшите катет.
 # A draft refusal: one face cannot be tilted from this neutral plane.
@@ -1075,6 +1073,10 @@ kernel-edges-not-found = { $asked ->
 kernel-empty-result = Операция ничего не построила. Проверьте её значения и тела, к которым она применяется.
 # Отказ скругления: углы не встают на таком отступе от вершин.
 kernel-corner-setback-not-built = Углы не встают на отступе { $setback }: ближе радиуса или дальше ребра у угла они не помещаются. Задайте отступ больше радиуса и короче рёбер или снимите «Отступ на углах».
+# A chamfer refusal: the reference face borders none of the edges.
+kernel-chamfer-reference-apart = Опорная грань не прилегает ни к одному ребру фаски. Выберите грань у ребра или снимите опорную грань.
+# A chamfer refusal: the angle runs the bevel past the other face of an edge.
+kernel-chamfer-angle-open = При угле { $angle } фаска не доходит до второй грани ребра. Задайте угол меньше { $most }.
 # Отказ: результат стал годным только после починки, оставившей зазоры больше допустимых.
 kernel-tolerance-over-ceiling = Результат держится только с зазорами до { $tolerance } мкм, а допустимо не больше { $ceiling } мкм. Измените размер или постройте иначе.
 # An extrude refusal: the face it should reach up to is behind its start.

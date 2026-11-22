@@ -389,6 +389,7 @@ THE STEP BACK OF AN OPERATION WITH A SIZE. OCCT fails exactly at the boundary of
 - `pub(crate) struct Attempted` - What an attempt built, and at what size.
 - `fn strip(size: Length, factor: f64) -> Length` - THE STRIPS A STEP BACK LEAVES. The asked size eats a face whole - a chamfer of 10 x 30 across the top of a step 30 deep and 10 high - and is refused; a hair smaller it builds and leaves that face standing as a strip as wide as the step: 3e-4 mm at 1 - 1e-5 of 30.
 - `pub(crate) fn attempt(sized: &Sized<'_>) -> Result<Attempted, Refused>` - The work at the asked size; refused there, the exact limiting construction; refused again, the work at each step back in turn.
+- `fn told_as_is(reason: &RefusalReason) -> bool` - Whether `reason` is told as it is, never tried at the limit or stepped back over: a stop, and a refusal of what was asked that no size mends - a reference face apart from the edges, an angle past the faces of an edge.
 
 ## `qymcad_occt::door`
 
@@ -641,6 +642,8 @@ The facts a status carries: one record per [`super::QymReason`] that carries a p
 - `pub(crate) struct QymLegFacts` - The payload of `ChamferTooBig`.
 - `pub(crate) struct QymScopeFacts` - The payload of `BlendNotBuilt`.
 - `pub(crate) struct QymCeilingFacts` - The payload of `ToleranceOverCeiling`.
+- `pub(crate) struct QymFaceFacts` - The payload of `ChamferReferenceApart`.
+- `pub(crate) struct QymAngleOpenFacts` - The payload of `ChamferAngleOpen`.
 - `pub(crate) struct QymBeyondFacts` - The payload of `BlendPastBody`.
 - `pub(crate) struct QymVolumeFacts` - A volume before and after: `BlendVolumeWrong`, `NothingRemoved`, `NothingAdded`.
 - `pub(crate) struct QymOverRoundFacts` - The payload of `ShellThicknessOverRound`.

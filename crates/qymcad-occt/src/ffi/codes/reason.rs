@@ -39,8 +39,6 @@ codes! {
         FilletEdgesOneByOne = 15,
         /// [`qymcad_kernel_port::RefusalReason::ChamferTooBig`].
         ChamferTooBig = 16,
-        /// [`qymcad_kernel_port::RefusalReason::ChamferNeedsEdges`].
-        ChamferNeedsEdges = 17,
         /// [`qymcad_kernel_port::RefusalReason::BlendNotBuilt`].
         BlendNotBuilt = 18,
         /// [`qymcad_kernel_port::RefusalReason::BlendSeamStuck`].
@@ -159,6 +157,10 @@ codes! {
         ThreadNotOfFace = 75,
         /// [`qymcad_kernel_port::RefusalReason::ToleranceOverCeiling`].
         ToleranceOverCeiling = 76,
+        /// [`qymcad_kernel_port::RefusalReason::ChamferReferenceApart`].
+        ChamferReferenceApart = 77,
+        /// [`qymcad_kernel_port::RefusalReason::ChamferAngleOpen`].
+        ChamferAngleOpen = 78,
         /// [`qymcad_kernel_port::ExchangeError::NotReadable`]: the bytes are not a file of the format.
         FileNotReadable = 80,
         /// [`qymcad_kernel_port::ExchangeError::NothingInside`]: the file was read and holds no shape.

@@ -3608,7 +3608,8 @@ Must not:
 | `qymcad_part::common` | What the tool groups of the Part and its declarations share: the workbench's code, the names built from codes, the | `PartFault` |  |
 | `qymcad_part::declared` | What the Part puts on screen besides its tools, as data: its cards of the properties, its switches of the path bar, |  |  |
 | `qymcad_part::dress::arrow` | The arrow of a tool that sizes a wall from a face it holds - a shell's thickness, a plate's thickness, the push of a |  |  |
-| `qymcad_part::dress::edges` | The tools that work the edges of a body: the fillet (edges, the edges of faces, radii at vertices) and the chamfer |  |  |
+| `qymcad_part::dress::chamfer` | The chamfer of the edges of a body: one setback, two, or a setback and an angle, measured from a reference face, and |  |  |
+| `qymcad_part::dress::edges` | The rounding of the edges of a body: the fillet (edges, the edges of faces, radii at vertices, corners set back), |  |  |
 | `qymcad_part::dress::groove` | What the groove of a thread takes off its stock, as the thread's contract states it: the volume a profile swept |  |  |
 | `qymcad_part::dress::hole` | The hole: one hole on a face, shifted from its centre to where the face was clicked, or one at each lone point of a |  |  |
 | `qymcad_part::dress::kit` | What the dressing tools share: one [`Tool`] written over a [`Recipe`] (its spec, the node it builds from the |  |  |

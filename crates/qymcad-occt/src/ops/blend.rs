@@ -7,9 +7,8 @@
 use std::collections::HashSet;
 
 use qymcad_kernel_port::{
-    BlendStage, ChainReach, ChamferAsk, ChamferSize, EdgeChoice, EdgeScope, EdgeTakes, FilletAsk, FilletCorner,
-    FilletEdgeIssue, FilletRadius, Junction, LandingNote, NameId, Named, PickedBy, RadiusAt, ReferenceFace,
-    RefusalReason, RoleSources,
+    ChainReach, ChamferAsk, ChamferSize, EdgeChoice, EdgeScope, EdgeTakes, FilletAsk, FilletCorner, FilletEdgeIssue,
+    FilletRadius, Junction, LandingNote, NameId, Named, PickedBy, RadiusAt, ReferenceFace, RefusalReason, RoleSources,
 };
 use qymcad_math::Length;
 
@@ -456,13 +455,8 @@ fn one_by_one(on: Rounding<'_>, chosen: &Chosen, radius: Length, known: &[Fillet
 }
 
 /// A CHAMFER: one leg, two legs, or a leg and an angle; both legs step back, an angle is no length and stays as
-/// asked. An asymmetric chamfer of every edge is refused: its reference face is not defined for every edge.
+/// asked. Of every edge, each leg is measured on the face of its pair the reference asks, as of edges named.
 pub(super) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Made, Refused> {
-    if matches!(ask.edges, EdgeChoice::Every)
-        && matches!(ask.size, ChamferSize::TwoLegs { .. } | ChamferSize::LegAndAngle { .. })
-    {
-        return Err(Refused::of(RefusalReason::ChamferNeedsEdges, "chamfer/edges"));
-    }
     let source = ocx.source()?;
     let chosen = choose(ocx, source, &ask.edges)?;
     let reference = |a: Asked, from: ReferenceFace| match from {
@@ -495,28 +489,18 @@ fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, size: Chamf
         }
         ChamferSize::LegAndAngle { leg, angle, from } => ChamferLegs::LegAndAngle { leg: scaled(leg, f), angle, from },
     };
+    // the length a step back scales: the second leg of an angle is the kernel's, made of the faces of each edge
     let largest = match size {
-        ChamferSize::Equal { leg } => leg.mm,
+        ChamferSize::Equal { leg } | ChamferSize::LegAndAngle { leg, .. } => leg.mm,
         ChamferSize::TwoLegs { first, second, .. } => first.mm.max(second.mm),
-        ChamferSize::LegAndAngle { leg, angle, .. } => leg.mm.max(leg.mm * angle.to_radians().tan().abs()),
     };
-    // the exact construction knows two legs: a leg and an angle make the second leg of the angle between the faces,
-    // which the construction does not
     let limit_size = match size {
-        ChamferSize::Equal { leg } => {
-            Some(BlendSize::Chamfer { first: leg, second: leg, from: ReferenceFace::FirstSide })
-        }
-        ChamferSize::TwoLegs { first, second, from } => Some(BlendSize::Chamfer { first, second, from }),
-        ChamferSize::LegAndAngle { .. } => None,
+        ChamferSize::Equal { leg } => BlendSize::Chamfer { first: leg, second: leg, from: ReferenceFace::FirstSide },
+        ChamferSize::TwoLegs { first, second, from } => BlendSize::Chamfer { first, second, from },
+        ChamferSize::LegAndAngle { leg, angle, from } => BlendSize::LegAndAngle { leg, angle, from },
     };
     let work = |f: f64| bridge::chamfer(cx, blended, legs(f));
-    let exact = || match limit_size {
-        Some(blend) => bridge::limit(cx, blended, blend),
-        None => Err(Refused::of(
-            RefusalReason::BlendNotBuilt { scope: EdgeScope::TheseEdges, stage: BlendStage::Unsaid },
-            "chamfer/limit",
-        )),
-    };
+    let exact = || bridge::limit(cx, blended, limit_size);
     attempt(&Sized { size: Length::mm(largest), work: &work, limit: Some(&exact) })
         .map(|attempted| chosen.made(attempted))
         .map_err(|refused| chosen.scoped(refused))

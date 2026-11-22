@@ -896,6 +896,21 @@ double qym_measured_volume(const QymShape& s);
 /// Whether the shape is a sound solid, remembered; its sub-shapes checked on the pool with `QymParallel::Pool`. Defined
 /// in `questions.cpp`.
 QymValidity qym_validity(const QymShape& s, QymParallel lanes = QymParallel::OneThread);
+/// THE SECOND LEG OF A BEVEL OF `leg` AT `angle` FROM ITS REFERENCE FACE, across an edge whose two faces have their
+/// normals `apart` (radians): leg sin(angle) / sin(apart - angle), the side on the other face of the triangle the bevel
+/// cuts - the interior angle of a convex edge is pi - apart, the wedge of air at a concave one alike. None where the
+/// bevel does not reach the other face: `angle` at or past `apart`. One formula for the bevel's reach, its refusal and
+/// its exact construction at the limit (the kernel's own, `ChFiKPart_ComputeData_ChAsymPlnPln`): a block's edge
+/// bevelled 2 at 20 deg across faces 45 deg apart (an edge of 135 deg) cuts 1.618577 on the other face, as the formula.
+inline std::optional<double> qym_second_leg(double leg, double angle, double apart) {
+    const double across = std::sin(apart - angle);
+    if (!(across > 0.0)) return std::nullopt;
+    return leg * std::sin(angle) / across;
+}
+
+/// The normal of face `fc` out of the body at the point `mid` at parameter `t` of edge `ed`, or false where it has
+/// none there. Defined in `mesh.cpp`.
+bool qym_normal_at(const TopoDS_Edge& ed, const TopoDS_Face& fc, double t, const gp_Pnt& mid, gp_Dir& out);
 /// Every shell of every solid of `s` closed: no edge borders one face only. Defined in `questions.cpp`.
 bool qym_solids_closed(const TopoDS_Shape& s);
 /// Solid, sheet or empty. Defined in `questions.cpp`.
