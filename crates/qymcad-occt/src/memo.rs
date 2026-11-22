@@ -20,7 +20,7 @@
 //! body of a document, and an answer lands with nothing left to clean.
 
 use qymcad_kernel_port::{NameId, RefusalReason};
-use qymcad_math::{Angle, Length};
+use qymcad_math::{Angle, Length, Relative};
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -65,18 +65,28 @@ impl Asked {
         self
     }
 
+    /// A number, by its bits: the one way a length, an angle or a share enters the key.
+    fn bits(mut self, value: f64) -> Asked {
+        self.bytes.extend(value.to_bits().to_le_bytes());
+        self
+    }
+
     /// A length, by its bits.
     #[must_use]
-    pub(crate) fn length(mut self, length: Length) -> Asked {
-        self.bytes.extend(length.mm.to_bits().to_le_bytes());
-        self
+    pub(crate) fn length(self, length: Length) -> Asked {
+        self.bits(length.mm)
     }
 
     /// An angle, by its bits.
     #[must_use]
-    pub(crate) fn angle(mut self, angle: Angle) -> Asked {
-        self.bytes.extend(angle.to_radians().to_bits().to_le_bytes());
-        self
+    pub(crate) fn angle(self, angle: Angle) -> Asked {
+        self.bits(angle.to_radians())
+    }
+
+    /// A share, by its bits.
+    #[must_use]
+    pub(crate) fn share(self, share: Relative) -> Asked {
+        self.bits(share.share)
     }
 }
 

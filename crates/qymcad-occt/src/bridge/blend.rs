@@ -6,13 +6,13 @@
     reason = "the blend entries of `crate::ffi`, called with requests whose lists live for the call"
 )]
 
-use qymcad_kernel_port::{ChainReach, FilletCorner, NameId, RadiusAt, ReferenceFace};
+use qymcad_kernel_port::{ChainReach, FilletCorner, FilletSection, NameId, RadiusAt, ReferenceFace};
 use qymcad_math::{Angle, Length};
 
 use crate::ffi::{
     Code, QymAloneAsk, QymAloneTry, QymBlendCorners, QymBlendKeptAsk, QymBlendLimit, QymBlendLimitAsk, QymChainReach,
-    QymChamferAsk, QymChamferSize, QymFilletAsk, QymFilletRadius, QymLegAndAngle, QymRadiusAt, QymReferenceFace,
-    QymRoomOut, QymRoomTag, QymSlice, QymTwoLegs, QymVertexRadii, qym_blend_kept_in, qym_blend_room,
+    QymChamferAsk, QymChamferSize, QymFilletAsk, QymFilletRadius, QymFilletSection, QymLegAndAngle, QymRadiusAt,
+    QymReferenceFace, QymRoomOut, QymRoomTag, QymSlice, QymTwoLegs, QymVertexRadii, qym_blend_kept_in, qym_blend_room,
     qym_build_blend_limit, qym_build_chamfer, qym_build_fillet, qym_fillet_alone,
 };
 
@@ -23,6 +23,16 @@ use super::{Context, Shape, name_record, name_records, point_record};
 /// How near a vertex of the body a point of a radius at a vertex matches it: 1e-6 mm, the point coming from a
 /// rebuild of the same body, so "nearly the same vertex" would be the neighbouring one.
 const VERTEX_MATCH: f64 = 1e-6;
+
+/// How the roundings of a fillet meet at a corner and the curve across them: what travels with every build of one
+/// fillet, whatever its size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct FilletForm {
+    /// How the roundings meet at a corner of three or more.
+    pub(crate) corner: FilletCorner,
+    /// The curve across them.
+    pub(crate) section: FilletSection,
+}
 
 /// The radius of a fillet at the size it is built at.
 #[derive(Clone, Copy, Debug)]
@@ -139,6 +149,32 @@ fn chain_record(chain: ChainReach) -> Code<QymChainReach> {
     })
 }
 
+/// The code of the curve across a rounding.
+fn section_record(section: FilletSection) -> Code<QymFilletSection> {
+    Code::of(match section {
+        FilletSection::Circular => QymFilletSection::Circular,
+        FilletSection::Conic { .. } => QymFilletSection::Conic,
+        FilletSection::CurvatureContinuous => QymFilletSection::CurvatureContinuous,
+    })
+}
+
+/// The shoulder of the curve across a rounding as the request carries it: a conic's, nought for any other curve.
+fn rho_record(section: FilletSection) -> f64 {
+    match section {
+        FilletSection::Conic { rho } => rho.share,
+        FilletSection::Circular | FilletSection::CurvatureContinuous => 0.0,
+    }
+}
+
+/// How each edge tried alone reaches along tangent edges and the curve across its rounding.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AloneReach {
+    /// How far along tangent edges each try reaches.
+    pub(crate) chain: ChainReach,
+    /// The curve across each rounding tried.
+    pub(crate) section: FilletSection,
+}
+
 /// The record of a reference face.
 fn reference_record(from: ReferenceFace) -> QymReferenceFace {
     match from {
@@ -155,7 +191,7 @@ pub(crate) fn fillet(
     cx: &Context,
     blended: Blended<'_>,
     size: FilletSize<'_>,
-    corner: FilletCorner,
+    form: FilletForm,
 ) -> Result<Shape, Refused> {
     let names = name_records(blended.edges);
     let radii: Vec<QymRadiusAt> = match size {
@@ -179,10 +215,12 @@ pub(crate) fn fillet(
         edges: QymSlice::of(&names),
         radius,
         chain: chain_record(blended.chain),
-        setback: match corner {
+        section: section_record(form.section),
+        setback: match form.corner {
             FilletCorner::Ball => 0.0,
             FilletCorner::Setback { distance } => distance.mm,
         },
+        rho: rho_record(form.section),
     };
     let made = shape_out("fillet/build", |out| {
         // SAFETY: the request, its lists and the shape it points to live for the call; `out` points at a local.
@@ -322,11 +360,17 @@ pub(crate) fn fillet_alone(
     cx: &Context,
     source: &Shape,
     tries: &[AloneTry],
-    chain: ChainReach,
+    reach: AloneReach,
 ) -> Result<Vec<Alone>, Refused> {
     let records: Vec<QymAloneTry> =
         tries.iter().map(|t| QymAloneTry { edge: name_record(t.edge), radius: t.radius.mm }).collect();
-    let ask = QymAloneAsk { source: source.ptr(), tries: QymSlice::of(&records), chain: chain_record(chain) };
+    let ask = QymAloneAsk {
+        source: source.ptr(),
+        tries: QymSlice::of(&records),
+        chain: chain_record(reach.chain),
+        section: section_record(reach.section),
+        rho: rho_record(reach.section),
+    };
     let mut took = vec![0_u32; records.len()];
     // SAFETY: the request, its list and the shape it points to live for the call; `took` has one place a try.
     let status = unsafe { qym_fillet_alone(cx.record(), &raw const ask, took.as_mut_ptr()) };

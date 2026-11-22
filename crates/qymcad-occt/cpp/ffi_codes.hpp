@@ -159,6 +159,13 @@ enum class QymChainReach : uint32_t {
     Asked = 2,  ///< The edges asked only; a blend stops where its neighbour is tangent and not asked.
 };
 
+/// The curve across a fillet: the arc of its radius, a conic of a shoulder, or a curve continuous in curvature.
+enum class QymFilletSection : uint32_t {
+    Circular = 1,  ///< The arc of the radius.
+    Conic = 2,  ///< A conic of the shoulder the request carries.
+    CurvatureContinuous = 3,  ///< A curve of curvature zero at both its faces.
+};
+
 /// How far a blend refused came: not built by the kernel, or built and not a sound solid.
 enum class QymBlendCame : uint32_t {
     NotBuilt = 1,  ///< The kernel did not build it, and said no more.

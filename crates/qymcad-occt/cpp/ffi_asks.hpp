@@ -341,13 +341,17 @@ struct QymFilletAsk {
     QymSlice<QymName> edges;
     QymFilletRadius radius;
     QymChainReach chain;
+    QymFilletSection section;  ///< the curve across the fillet
     double setback;  ///< how far from a corner of three or more each rounding stops; 0: as they meet there
+    double rho;  ///< the shoulder of a conic section, in (0, 1); read only for `Conic`
 };
-QYM_LAYOUT(QymFilletAsk, 80, 8);
+QYM_LAYOUT(QymFilletAsk, 88, 8);
 QYM_AT(QymFilletAsk, edges, 8);
 QYM_AT(QymFilletAsk, radius, 24);
 QYM_AT(QymFilletAsk, chain, 64);
+QYM_AT(QymFilletAsk, section, 68);
 QYM_AT(QymFilletAsk, setback, 72);
+QYM_AT(QymFilletAsk, rho, 80);
 
 struct QymPickedFace {
     QymName face;
@@ -450,10 +454,14 @@ struct QymAloneAsk {
     const QymShape* source;
     QymSlice<QymAloneTry> tries;
     QymChainReach chain;
+    QymFilletSection section;  ///< the curve across each rounding tried
+    double rho;  ///< the shoulder of a conic section, in (0, 1); read only for `Conic`
 };
-QYM_LAYOUT(QymAloneAsk, 32, 8);
+QYM_LAYOUT(QymAloneAsk, 40, 8);
 QYM_AT(QymAloneAsk, tries, 8);
 QYM_AT(QymAloneAsk, chain, 24);
+QYM_AT(QymAloneAsk, section, 28);
+QYM_AT(QymAloneAsk, rho, 32);
 
 // --- walls of a thickness (shell.cpp) --------------------------------------------------------------------------------
 

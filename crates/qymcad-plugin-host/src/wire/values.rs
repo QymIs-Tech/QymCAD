@@ -145,6 +145,7 @@ feature_fields!(
     Starts,
     FlightThickness,
     EdgeRadius,
+    Rho,
 );
 
 /// What is typed into a value, as the package writes it.

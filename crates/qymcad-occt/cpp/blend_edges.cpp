@@ -1,6 +1,7 @@
 // THE ANGLE ACROSS AN EDGE OF A BLEND: the angle between its two faces at a point of it (`qym_faces_apart`) - read by
-// the blends of `blend.cpp`, the bevel by an angle and the rounding by a chord (`blend_chord.cpp`). Whether an edge can
-// carry a blend at all is `qym_bladeable` of `common.hpp`, which the questions read too.
+// the blends of `blend.cpp`, the bevel by an angle and the rounding by a chord (`blend_chord.cpp`) - and the curve
+// across a rounding laid on its contours (`qym_lay_section`). Whether an edge can carry a blend at all is
+// `qym_bladeable` of `common.hpp`, which the questions read too.
 
 #include "build.hpp"
 
@@ -14,4 +15,20 @@ std::optional<double> qym_faces_apart(const TopoDS_Edge& edge, const TopoDS_Face
     gp_Dir on_b;
     if (!qym_normal_at(edge, a, t, at, on_a) || !qym_normal_at(edge, b, t, at, on_b)) return std::nullopt;
     return on_a.Angle(on_b);
+}
+
+/// Whether `section` is a curve across a rounding the bridge knows, a conic with its shoulder strictly inside (0, 1).
+bool qym_section_known(QymFilletSection section, double rho) {
+    if (section == QymFilletSection::Conic) return rho > 0.0 && rho < 1.0;
+    return section == QymFilletSection::Circular || section == QymFilletSection::CurvatureContinuous;
+}
+
+/// The curve `section` (of shoulder `rho`, a conic) laid on every contour of `mk`: the kernel takes it per contour, so
+/// it is laid once the edges are added; the arc of the radius is the kernel's own and lays nothing.
+void qym_lay_section(BRepFilletAPI_MakeFillet& mk, QymFilletSection section, double rho) {
+    if (section == QymFilletSection::Circular) return;
+    BlendFunc_SectionFamily family;
+    family.Kind = section == QymFilletSection::Conic ? BlendFunc_ConicSection : BlendFunc_CurvatureContinuousSection;
+    family.Rho = rho;
+    for (int ic = 1; ic <= mk.NbContours(); ++ic) mk.SetSection(family, ic);
 }

@@ -33,6 +33,14 @@ QymStatus qym_islands_swept(const QymContext& cx, const gp_Ax3& plane, const Qym
                             std::unique_ptr<QymShape>& out);
 
 
+/// Whether `section` is a curve across a rounding the bridge knows, a conic with its shoulder strictly inside (0, 1).
+/// Defined in `blend_edges.cpp`.
+bool qym_section_known(QymFilletSection section, double rho);
+
+/// The curve `section` (of shoulder `rho`, a conic) laid on every contour of `mk`, once its edges are added. Defined in
+/// `blend_edges.cpp`.
+void qym_lay_section(BRepFilletAPI_MakeFillet& mk, QymFilletSection section, double rho);
+
 /// The angle between the normals out of faces `a` and `b` of `edge` at the parameter `t` of its curve, radians; none
 /// where a face has no normal there. Defined in `blend_edges.cpp`; read by the bevel by an angle and the rounding by
 /// a chord.

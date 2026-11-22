@@ -1,7 +1,7 @@
 //! The ask records of fillets and chamfers. The size of a blend is the one length the door steps back by when the
 //! kernel refuses it exactly at a limiting case, so every length of a blend is named here and none hides in a code.
 
-use qymcad_math::{Angle, Length, Point3};
+use qymcad_math::{Angle, Length, Point3, Relative};
 
 use crate::NameId;
 
@@ -63,6 +63,27 @@ pub struct FilletAsk {
     pub chain: ChainReach,
     /// How its roundings meet at a corner of three or more.
     pub corner: FilletCorner,
+    /// The curve of its section across its edges.
+    pub section: FilletSection,
+}
+
+/// THE CURVE ACROSS A ROUNDING, between the lines the ball of its radius touches its two faces along: the arc of that
+/// ball; a conic of shoulder `rho` tangent to the faces there; or a curve of curvature zero at both faces, continuous in
+/// curvature with a flat face (a curved face keeps the step of its own bend). Laid on every stripe of the rounding, a
+/// stripe running onto an edge of the body included.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub enum FilletSection {
+    /// The arc of the radius.
+    #[default]
+    Circular,
+    /// A conic of shoulder `rho`: where it crosses the line from the middle of its chord to the meeting of the
+    /// tangents, as a share of that line, strictly between nothing and the whole.
+    Conic {
+        /// The shoulder.
+        rho: Relative,
+    },
+    /// A curve of curvature zero where it meets its faces: continuous in curvature with a flat face.
+    CurvatureContinuous,
 }
 
 /// HOW THE ROUNDINGS MEET AT A CORNER of three or more: in the patch the kernel rolls there (a ball where the radii are

@@ -233,7 +233,16 @@ fn profiles(w: &mut dyn Walker, kind: &mut FeatureKind) {
 /// Walks the operations that change a body in place.
 fn finishes(w: &mut dyn Walker, kind: &mut FeatureKind) {
     match kind {
-        FeatureKind::Fillet(FilletFeature { source, edges, radius: _, at_vertices, reach: _, corner: _, by: _ }) => {
+        FeatureKind::Fillet(FilletFeature {
+            source,
+            edges,
+            radius: _,
+            at_vertices,
+            reach: _,
+            corner: _,
+            by: _,
+            section: _,
+        }) => {
             walk_body(w, source);
             topo(w, edges);
             for at in at_vertices {

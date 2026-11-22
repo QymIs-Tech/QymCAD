@@ -7,15 +7,16 @@ use qymcad_curve2::thread::{
 use qymcad_curve2::wire::encode_curves;
 use qymcad_doc::{
     AugerFeature, ByStandard, ChamferFeature, ChamferSize as DocChamferSize, DraftFeature, EdgeReach, FaceOfPair,
-    FeatureField, FilletBy, FilletCorner as DocFilletCorner, FilletFeature, HoleFeature, HolePlace, HoleShape, Id,
-    LegOrder, Node, Pull, PushFaceFeature, RefFault, Refusal, RemoveFaceFeature, ShellFeature,
-    ShellSide as DocShellSide, ThickenFeature, ThickenJoin, ThreadFeature, ThreadPitch, TopoRef, VertexSlot,
+    FeatureField, FilletBy, FilletCorner as DocFilletCorner, FilletFeature, FilletSection as DocFilletSection,
+    HoleFeature, HolePlace, HoleShape, Id, LegOrder, Node, Pull, PushFaceFeature, RefFault, Refusal, RemoveFaceFeature,
+    ShellFeature, ShellSide as DocShellSide, ThickenFeature, ThickenJoin, ThreadFeature, ThreadPitch, TopoRef,
+    VertexSlot,
 };
 use qymcad_kernel_port::{
-    ChamferAsk, ChamferSize, DraftAsk, EdgeChoice, FilletAsk, FilletCorner, FilletRadius, Hand, HelicalAsk, HelixKind,
-    HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, KernelRefusal, NameId, OpKind, PickedBy, PickedEdge,
-    PlateJoin, PushAsk, RadiusAt, Recess, ReferenceFace, RefusalReason, RoleSources, ShellAsk, ShellSide, SiteName,
-    ThickenAsk, Work,
+    ChamferAsk, ChamferSize, DraftAsk, EdgeChoice, FilletAsk, FilletCorner, FilletRadius, FilletSection, Hand,
+    HelicalAsk, HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, KernelRefusal, NameId, OpKind,
+    PickedBy, PickedEdge, PlateJoin, PushAsk, RadiusAt, Recess, ReferenceFace, RefusalReason, RoleSources, ShellAsk,
+    ShellSide, SiteName, ThickenAsk, Work,
 };
 use qymcad_math::{Angle, AxisLine, Box2, Frame3, Length, Plane, tol};
 use qymcad_mesh::EdgeShape;
@@ -85,6 +86,7 @@ pub(super) fn fillet(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result
         radius,
         chain: reach_of(f.reach),
         corner: corner_of(ctx, node, &f.corner)?,
+        section: section_of(ctx, node, &f.section)?,
     });
     Ok(Asked::on(Some(ctx.held(body)?), work).named(roles).found(found).lost_edges(&resolved))
 }
@@ -97,6 +99,15 @@ fn corner_of(ctx: &Ctx<'_>, node: Id<Node>, corner: &DocFilletCorner) -> Result<
         DocFilletCorner::Setback { .. } => {
             FilletCorner::Setback { distance: ctx.length(node, FeatureField::Distance)? }
         }
+    })
+}
+
+/// The curve across a fillet of the document, as the kernel is asked: the shoulder of a conic read as the node's rho.
+fn section_of(ctx: &Ctx<'_>, node: Id<Node>, section: &DocFilletSection) -> Result<FilletSection, Refusal> {
+    Ok(match section {
+        DocFilletSection::Circular => FilletSection::Circular,
+        DocFilletSection::Conic { .. } => FilletSection::Conic { rho: ctx.share(node, FeatureField::Rho)? },
+        DocFilletSection::CurvatureContinuous => FilletSection::CurvatureContinuous,
     })
 }
 

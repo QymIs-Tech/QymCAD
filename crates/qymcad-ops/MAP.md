@@ -639,6 +639,7 @@ The behaviour of the kinds that change a body in place: fillet, chamfer, shell, 
 
 - `const FILLET: Span` - A fillet radius.
 - `const AT_VERTEX: Span` - A fillet radius at one vertex: the span of the edge, or exactly zero - the rounding brought to a point there, which the kernel takes as a point only at zero itself (`ChFi3d_Builder` compares the end of a section with zero exactly); zero at a corner of a block lands sound (`a_radius_of_zero_at_a_vertex_brings_a_rounding_to_a_point`).
+- `const RHO: Span` - The shoulder of a conic section of a fillet: a share of the line from the middle of its chord to the meeting of the tangents, strictly inside it - nought is the chord, one the corner; a hundredth off either end keeps the conic's middle weight within 0.0101 .. 99 (rho / (1 - rho)), which the kernel's section takes.
 - `const SETBACK: Span` - A chamfer setback.
 - `const CORNER_SETBACK: Span` - How far a corner of a fillet stands back from its vertex, along each rounding: a corner nearer than its radius is refused by the kernel, a nought is the corner as the roundings meet, which the switch asks.
 - `const BEVEL: Span` - The angle of a chamfer from its reference face: a bevel lies strictly between the two faces.
@@ -867,6 +868,7 @@ What the behaviour of every kind is written with: a typed number of a kind with 
 - `pub(crate) const fn point_or(span: Span) -> Takes` - A length taken in `span`, or zero as a point below it: the radius of a rounding at a vertex, brought to nothing there.
 - `pub(crate) const fn angle(span: Span, zero: ZeroRule) -> Takes` - An angle in degrees; `zero` says whether zero builds anything.
 - `pub(crate) const fn count(span: Span) -> Takes` - A whole count above zero.
+- `pub(crate) const fn ratio(span: Span) -> Takes` - A share strictly between nothing and the whole: the shoulder of a conic.
 - `pub(crate) const fn factor(span: Span) -> Takes` - A factor above zero.
 - `pub(crate) struct Declared` - What one field of a kind takes: a row of a kind's table of spans, for [`declared`].
 - `pub(crate) fn declared(rows: &[Declared], field: FeatureField) -> Option<Takes>` - What `field` takes by the rows of a kind's table of spans, when a row names it.

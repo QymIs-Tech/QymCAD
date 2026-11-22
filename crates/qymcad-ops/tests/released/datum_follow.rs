@@ -353,6 +353,7 @@ fn rounded_plate(bench: &mut Bench, width: f64) -> Plate {
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,
+        section: qymcad_doc::FilletSection::Circular,
     }));
     bench.settle();
     Plate { sketch, rounding }

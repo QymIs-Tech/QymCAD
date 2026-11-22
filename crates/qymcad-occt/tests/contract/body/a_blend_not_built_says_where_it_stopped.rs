@@ -32,6 +32,7 @@ fn a_rounding_the_kernel_does_not_build_says_where_it_stopped() {
             radius: FilletRadius::Constant { radius: Length::mm(radius) },
             chain: ChainReach::Tangent,
             corner: qymcad_kernel_port::FilletCorner::Ball,
+            section: qymcad_kernel_port::FilletSection::Circular,
         });
         match k.apply(Ask::on(Lands { body: OUT, from: ASKED }, work, Intent::ChangesFaces)) {
             Err(refused) => {
@@ -105,6 +106,7 @@ fn a_rounding_the_kernel_does_not_build_is_refused_as_not_built_and_not_as_a_fau
         radius: FilletRadius::Constant { radius: Length::mm(5.0) },
         chain: ChainReach::Asked,
         corner: qymcad_kernel_port::FilletCorner::Ball,
+        section: qymcad_kernel_port::FilletSection::Circular,
     });
     let got = k.apply(Ask::on(Lands { body: OUT, from: ASKED }, work, Intent::ChangesFaces));
     assert!(

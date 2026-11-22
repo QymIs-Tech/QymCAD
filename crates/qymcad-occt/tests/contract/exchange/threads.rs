@@ -492,6 +492,7 @@ fn rounding(edge: NameId) -> Ask {
         radius: FilletRadius::Constant { radius: Length::mm(2.0) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
+        section: qymcad_kernel_port::FilletSection::Circular,
     });
     Ask::on(Lands { body: 2, from: 1 }, work, Intent::ChangesFaces)
 }

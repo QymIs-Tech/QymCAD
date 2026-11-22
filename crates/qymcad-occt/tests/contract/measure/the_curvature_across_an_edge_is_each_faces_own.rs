@@ -31,7 +31,7 @@ fn across(k: &Kernel, body: u64, at: Point3) -> Vec<CurvatureStation> {
 }
 
 /// The curvature of the faces of `edge` of `body` at the stations.
-fn across_edge(k: &Kernel, body: u64, edge: NameId) -> Vec<CurvatureStation> {
+pub(crate) fn across_edge(k: &Kernel, body: u64, edge: NameId) -> Vec<CurvatureStation> {
     let stations = StationCount::of(STATIONS).expect("a count of stations");
     let answer = k.ask(&Question::EdgeCurvature { body: BodyKey::from_bits(body), edge, stations });
     let Answer::EdgeCurvature(stations) = answer else { panic!("a curvature question answered {answer:?}") };
@@ -66,6 +66,7 @@ fn rounded(k: &mut Kernel, body: u64, at: Point3, r: f64) {
         radius: FilletRadius::Constant { radius: Length::mm(r) },
         chain: ChainReach::Tangent,
         corner: FilletCorner::Ball,
+        section: qymcad_kernel_port::FilletSection::Circular,
     });
     k.apply(Ask::on(Lands { body: BODY, from: body }, work, Intent::ChangesFaces)).expect("the rounding");
 }

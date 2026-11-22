@@ -5,8 +5,8 @@
 use std::f64::consts::PI;
 
 use qymcad_doc::{
-    Cardinality, EdgeReach, FeatureCode, FeatureField, FeatureKind, FilletBy, FilletCorner, FilletFeature, Refusal,
-    RefusalPlace, TopoKind, TopoQuery, TopoRef, VertexRadius, VertexSlot,
+    Cardinality, EdgeReach, FeatureCode, FeatureField, FeatureKind, FilletBy, FilletCorner, FilletFeature,
+    FilletSection, Refusal, RefusalPlace, TopoKind, TopoQuery, TopoRef, VertexRadius, VertexSlot,
 };
 use qymcad_math::Point3;
 use qymcad_phrase::{Arg, Phrase, key};
@@ -35,6 +35,11 @@ const FILLET_RADIUS: f64 = 2.0;
 const CHORD: &str = "chord";
 /// The chord a rounding by a chord opens with: on the right-angled edge of the block, the rounding of radius 3 / sqrt 2.
 const FILLET_CHORD: f64 = 3.0;
+/// The key of the shoulder of a conic profile.
+const RHO: &str = "rho";
+/// The shoulder a conic profile opens with: the parabola, fuller than the arc (0.4142 at a right angle); the contract's
+/// volume of it is [`PARABOLA_SHARE`].
+const FILLET_RHO: f64 = 0.5;
 /// A radius the kernel cannot lay on the block 10 high and 30 deep: wider than the faces beside the edge.
 pub(super) const FILLET_TOO_WIDE: f64 = 12.0;
 /// A radius at the left end of the top front edge the kernel cannot run to 2 at its right end: the released kernel
@@ -126,6 +131,53 @@ fn by_mode(by: &By) -> qymcad_tool::ModeGroup {
     )
 }
 
+/// THE MODE "PROFILE" of the fillet - the curve across it: circular as a fresh take opens, conic, or curvature
+/// continuous.
+fn profile_mode(profile: &Profile) -> qymcad_tool::ModeGroup {
+    kit::captioned(
+        key!("cmd-profile"),
+        kit::modes(
+            &profile.group,
+            &profile.circular,
+            vec![
+                kit::choice(&profile.circular, builtin(key!("cmd-profile-circular"))),
+                kit::choice(&profile.conic, builtin(key!("cmd-profile-conic"))),
+                kit::choice(&profile.curvature, builtin(key!("cmd-profile-curvature"))),
+            ],
+        ),
+    )
+}
+
+/// The mode group of the curve across a fillet, and its three choices.
+struct Profile {
+    group: ModeKey,
+    circular: ChoiceKey,
+    conic: ChoiceKey,
+    curvature: ChoiceKey,
+}
+
+impl Profile {
+    fn new() -> Result<Profile, PartFault> {
+        Ok(Profile {
+            group: ModeKey::new("profile")?,
+            circular: ChoiceKey::new("circular")?,
+            conic: ChoiceKey::new("conic")?,
+            curvature: ChoiceKey::new("curvature")?,
+        })
+    }
+
+    /// The curve across the fillet the choice of `inputs` names, the shoulder of a conic read from `rho`.
+    fn section(&self, inputs: usual::Inputs<'_>, rho: &FieldKey) -> Result<FilletSection, Wanted> {
+        Ok(if kit::chosen(inputs, &self.group, &self.conic) {
+            FilletSection::Conic { rho: kit::value(inputs, rho)? }
+        } else if kit::chosen(inputs, &self.group, &self.curvature) {
+            FilletSection::CurvatureContinuous
+        } else {
+            FilletSection::Circular
+        })
+    }
+}
+
 /// The mode group of what the size of a fillet is, and its two choices.
 struct By {
     group: ModeKey,
@@ -140,8 +192,10 @@ struct Fillet {
     edges: SlotKey,
     vertices: SlotKey,
     by: By,
+    profile: Profile,
     radius: FieldKey,
     chord: FieldKey,
+    rho: FieldKey,
     at_vertex: FieldKey,
     tangent: SwitchKey,
     corners: SwitchKey,
@@ -157,6 +211,8 @@ impl Fillet {
         let at_vertex = FieldKey::new("vertex-radius")?;
         let by =
             By { group: ModeKey::new("by")?, radius: ChoiceKey::new("by-radius")?, chord: ChoiceKey::new("by-chord")? };
+        let profile = Profile::new()?;
+        let rho = FieldKey::new(RHO)?;
         let mut spec = kit::spec(SpecBase {
             id: tool_id(bench, FILLET)?,
             name: key!("cmd-fillet"),
@@ -165,7 +221,7 @@ impl Fillet {
             node: FeatureCode::Fillet,
             by: edges.clone(),
         })?;
-        spec.modes = vec![by_mode(&by)];
+        spec.modes = vec![by_mode(&by), profile_mode(&profile)];
         // radii at vertices are a law of the radius: a rounding by a chord makes its own
         let radius_mode = Condition::Mode(ModeIs { group: by.group.clone(), choice: by.radius.clone() });
         spec.slots = vec![
@@ -210,6 +266,15 @@ impl Fillet {
                 at: edges.clone(),
                 shown: kit::when_mode(&by.group, &by.chord),
             }),
+            kit::field(FieldDraft {
+                key: rho.clone(),
+                caption: key!("f-rho"),
+                kind: FeatureCode::Fillet,
+                field: FeatureField::Rho,
+                default: FILLET_RHO,
+                at: edges.clone(),
+                shown: kit::when_mode(&profile.group, &profile.conic),
+            }),
             per_vertex,
         ];
         let tangent = SwitchKey::new(TANGENT)?;
@@ -227,7 +292,7 @@ impl Fillet {
         let mut standing = kit::switch(&corners, key!("cmd-corner-setback"));
         standing.hint = Some(builtin(key!("cmd-corner-setback-hint")));
         spec.switches = vec![along_tangent(&tangent), standing];
-        Ok(Fillet { spec, edges, vertices, by, radius, chord, at_vertex, tangent, corners, setback })
+        Ok(Fillet { spec, edges, vertices, by, profile, radius, chord, rho, at_vertex, tangent, corners, setback })
     }
 }
 
@@ -268,6 +333,7 @@ impl Recipe for Fillet {
                 Lit::Off => FilletCorner::Ball,
             },
             by: if chorded { FilletBy::Chord } else { FilletBy::Radius },
+            section: self.profile.section(inputs, &self.rho)?,
         }))
     }
 
@@ -281,6 +347,12 @@ impl Recipe for Fillet {
             FilletBy::Chord => &self.by.chord,
         };
         kit::set_mode(state, &self.by.group, by);
+        let profile = match fillet.section {
+            FilletSection::Circular => &self.profile.circular,
+            FilletSection::Conic { .. } => &self.profile.conic,
+            FilletSection::CurvatureContinuous => &self.profile.curvature,
+        };
+        kit::set_mode(state, &self.profile.group, profile);
         // The field holds the first vertex's radius (read with its name by the reopen); every other vertex is given
         // its own number back, so a vertex typed apart stays apart.
         for (item, vertex) in (0u32..).zip(&fillet.at_vertices) {
@@ -329,6 +401,23 @@ const ROUNDING_CENTROID: f64 = (10.0 - 3.0 * PI) / (3.0 * (4.0 - PI));
 fn filleted(size: BlockSize, r: f64) -> Outcome {
     let volume = size.width * size.depth * size.height - size.width * r * r * ROUNDING_SHARE;
     kit::in_block(Size { volume, faces: 7, edges: 15 }, size)
+}
+
+/// The share of the square of a radius a rounding of a right-angled edge takes across it with the conic the shoulder
+/// field opens with, [`FILLET_RHO`]: the parabola, the triangle of its legs (a half) less its segment (two thirds of
+/// the triangle) - a sixth.
+const PARABOLA_SHARE: f64 = 1.0 / 6.0;
+
+/// The share of the square of a radius a rounding of a right-angled edge takes across it with the curve continuous in
+/// curvature the kernel lays: the area between the corner and its rational quartic of unit legs, measured on the
+/// section of a rounding of R2 (0.854829 mm^2 across) and by the integral of the quartic itself (0.2137073).
+const CURVATURE_SHARE: f64 = 0.213_707_3;
+
+/// The block with its top front edge rounded to the radius a fillet opens with, [`FILLET_RADIUS`], with a curve across
+/// it that takes the share `share` of the square of the radius: as [`filleted`], that share in place of the arc's.
+fn sectioned(share: f64) -> Outcome {
+    let volume = BLOCK.volume() - BLOCK.width * FILLET_RADIUS * FILLET_RADIUS * share;
+    kit::in_block(Size { volume, faces: 7, edges: 15 }, BLOCK)
 }
 
 /// The block with its top front edge rounded by the chord `c`: the faces of the edge meet at a right angle, so the
@@ -392,6 +481,7 @@ pub(super) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
         // one edge has no corner of three: a setback typed rounds it alike
         FieldCase { field: recipe.setback.clone(), typical: CORNER_SETBACK, outcome: filleted(BLOCK, FILLET_RADIUS) },
         FieldCase { field: recipe.chord.clone(), typical: FILLET_CHORD, outcome: chorded(FILLET_CHORD) },
+        FieldCase { field: recipe.rho.clone(), typical: FILLET_RHO, outcome: sectioned(PARABOLA_SHARE) },
     ];
     // by the radius the edge rounds to the field's radius; by a chord, across the right angle of the block, to the
     // radius c / sqrt 2 - the vertex clicked holds no radius of its own there
@@ -403,6 +493,20 @@ pub(super) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
         ModeCase {
             mode: ModeIs { group: recipe.by.group.clone(), choice: recipe.by.chord.clone() },
             outcome: ModeOutcome::Builds(chorded(FILLET_CHORD)),
+        },
+        // the profile is the curve across the rounding between the same lines: circular the arc, conic of the shoulder
+        // the field opens with (the parabola, a sixth of the square of the radius), curvature continuous the quartic
+        ModeCase {
+            mode: ModeIs { group: recipe.profile.group.clone(), choice: recipe.profile.circular.clone() },
+            outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
+        },
+        ModeCase {
+            mode: ModeIs { group: recipe.profile.group.clone(), choice: recipe.profile.conic.clone() },
+            outcome: ModeOutcome::Builds(sectioned(PARABOLA_SHARE)),
+        },
+        ModeCase {
+            mode: ModeIs { group: recipe.profile.group.clone(), choice: recipe.profile.curvature.clone() },
+            outcome: ModeOutcome::Builds(sectioned(CURVATURE_SHARE)),
         },
     ];
     contract.items = vec![ItemCase {

@@ -88,6 +88,7 @@ fn the_roundings_of_three_blocks_rebuild_within_their_time() {
             reach: qymcad_doc::EdgeReach::TangentChain,
             corner: qymcad_doc::FilletCorner::Ball,
             by: qymcad_doc::FilletBy::Radius,
+            section: qymcad_doc::FilletSection::Circular,
         })));
     }
     bench.settle();

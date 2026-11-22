@@ -1,0 +1,122 @@
+// THE JOB OF A BLEND AND ITS EDGES: what a fillet or a chamfer is asked (`BlendJob`), the edges of a body carrying the
+// names asked, and the build of one blend through the door every try passes (`blend`) - shared by the blends of
+// `blend.cpp` and the edges tried one at a time of `blend_alone.cpp`.
+
+#pragma once
+
+#include "build.hpp"
+#include "collections.hpp"
+
+#include <BRepFilletAPI_MakeChamfer.hxx>
+#include <BRepFilletAPI_MakeFillet.hxx>
+#include <TopExp.hxx>
+#include <TopoDS.hxx>
+
+#include <map>
+#include <memory>
+#include <type_traits>
+#include <vector>
+
+namespace qym_blend {
+
+/// Which blend is built.
+enum class BlendForm { Fillet, Chamfer };
+
+/// WHAT A BLEND IS ASKED: its form and size as the request holds them, the names of its edges, how far it may reach
+/// past its body (its largest size), and whether the edges asked are every edge that can carry one.
+struct BlendJob {
+    const QymContext* cx;
+    BlendForm form;
+    const QymFilletRadius* radius;
+    const QymChamferSize* chamfer;
+    std::vector<QymName> names;
+    double reach;
+    QymEdgeScope scope;
+    const char* step;
+    /// The labels of the faces a chamfer's first leg lies on, by the bits of the name an edge was asked by - one for
+    /// each piece of an edge cut in pieces: the face of the edge the side asked names ([`qym_reference_pair`]) in the
+    /// body as handed. The body with its seams moved walks its faces in another order - measured on a tube cut
+    /// partway at its seam, a bevel of 0.5 x 0.3 took its legs the other way round, 329.559264 mm^3 against 329.565563
+    /// turned away - so the face is found there by this label.
+    std::map<uint64_t, std::vector<QymLabel>> sides;
+    /// How far along tangent edges the blend reaches.
+    QymChainReach chain = QymChainReach::Tangent;
+    /// How far from a corner of three or more each rounding stops; zero for the corner as they meet there.
+    double setback = 0.0;
+    /// The curve across a rounding.
+    QymFilletSection section = QymFilletSection::Circular;
+    /// The shoulder of a conic section, in (0, 1).
+    double rho = 0.0;
+};
+
+/// Whether `chain` is a reach this bridge knows: the request is read once here, at its door.
+inline bool chain_known(QymChainReach chain) {
+    return chain == QymChainReach::Tangent || chain == QymChainReach::Asked;
+}
+
+/// The maker `mk` set as `job` asks: to reach along the tangent chain of the edges asked or the edges asked only, and,
+/// a rounding, to stand its corners back from their vertices.
+template <class Maker>
+void propagate(Maker& mk, const BlendJob& job) {
+    mk.SetTangentPropagation(job.chain == QymChainReach::Tangent);
+    if constexpr (std::is_same_v<Maker, BRepFilletAPI_MakeFillet>) mk.SetCornerSetback(job.setback);
+}
+
+/// Whether the body a blend is tried on has had its seams moved: the result is then glued along the lines the moving
+/// left, and it is tried no further.
+enum class Seams { AsHanded, Moved };
+
+/// A blend tried: `Ok` with the result, or the refusal.
+struct Tried {
+    QymStatus status;
+    std::unique_ptr<QymShape> made;
+};
+
+/// An edge of a body a blend was asked of: the edge, its place in the ask, and the name it was asked by.
+struct AskedEdge {
+    TopoDS_Edge edge;
+    uint32_t place;
+    QymName name;
+};
+
+/// The edges of a body carrying the names asked - every edge carrying one, so the pieces of an edge cut in two all
+/// take the blend - and how many names no edge carries and how many edges carry a name of the document.
+struct BlendEdges {
+    std::vector<AskedEdge> edges;
+    uint32_t missing;
+    uint32_t held;
+};
+
+/// The edges of `body` carrying the names `names`.
+inline BlendEdges edges_named(const QymShape& body, const std::vector<QymName>& names) {
+    const QymByName by = qym_find_by_name(body, TopAbs_EDGE, names.data(), names.size());
+    BlendEdges found{{}, by.lost.missing, by.lost.held};
+    for (const QymFoundByName& one : by.found)
+        found.edges.push_back(AskedEdge{TopoDS::Edge(one.element), one.place, one.name});
+    return found;
+}
+
+/// The edges of a lookup.
+inline std::vector<TopoDS_Edge> edges_of(const BlendEdges& found) {
+    std::vector<TopoDS_Edge> out;
+    for (const AskedEdge& one : found.edges) out.push_back(one.edge);
+    return out;
+}
+
+/// The faces of every edge of `body`.
+inline QymShapeAncestors faces_of_edges(const TopoDS_Shape& body) {
+    QymShapeAncestors e2f;
+    TopExp::MapShapesAndAncestors(body, TopAbs_EDGE, TopAbs_FACE, e2f);
+    return e2f;
+}
+
+/// The edges of `found` added to the rounding `mk` at `radius`, those that can carry one; how many were added.
+/// Defined in `blend.cpp`.
+size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const QymFilletRadius& radius, const BlendEdges& found,
+                        const QymShapeAncestors& e2f);
+
+/// THE BLEND OF `job` BUILT on `handed` as `qym_build_fillet` and `qym_build_chamfer` build it - the seams moved where
+/// an edge lies along one, the result checked to stand within the body - handed out in `out`. Defined in `blend.cpp`.
+QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, QymShape** out);
+
+}  // namespace qym_blend

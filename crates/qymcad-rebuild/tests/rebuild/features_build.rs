@@ -126,6 +126,7 @@ fn build(bench: &mut Bench, build: &Build) -> Option<f64> {
                 reach: qymcad_doc::EdgeReach::TangentChain,
                 corner: qymcad_doc::FilletCorner::Ball,
                 by: *by,
+                section: qymcad_doc::FilletSection::Circular,
             };
             let _node = bench.feature(FeatureKind::Fillet(spec));
             // the corner a fillet takes off: the square of the radius less the quarter circle, along the edge; a chord
@@ -286,6 +287,7 @@ fn a_fillet_by_a_chord_with_a_radius_at_a_vertex_is_refused_in_words() {
             reach: qymcad_doc::EdgeReach::TangentChain,
             corner: qymcad_doc::FilletCorner::Ball,
             by,
+            section: qymcad_doc::FilletSection::Circular,
         };
         let node = bench.feature(FeatureKind::Fillet(spec));
         bench.settle();

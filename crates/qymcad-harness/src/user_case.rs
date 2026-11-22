@@ -146,6 +146,18 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
         },
     );
     watch.step(driver, "the back vertical edge of the housing rounded by a chord of 5", chorded);
+    let front_right = Aim::Edge(Point3 { x: HOUSING_WIDTH, y: 0.0, z: HOUSING_HEIGHT / 2.0 });
+    let conic = part_tool_switched(
+        driver,
+        code!("fillet"),
+        Switched {
+            picks: vec![front_right],
+            values: vec![Typed::number(code!("radius"), 3.0), Typed::number(code!("rho"), 0.5)],
+            switches: Vec::new(),
+            modes: vec![fillet_by(code!("by-radius")), fillet_profile(code!("conic"))],
+        },
+    );
+    watch.step(driver, "the front right vertical edge of the housing rounded 3 with a conic of rho 0.5", conic);
     let bottom = Aim::Edge(Point3 { x: HOUSING_WIDTH / 2.0, y: 0.0, z: 0.0 });
     let bevelled = part_tool_switched(
         driver,
@@ -256,7 +268,7 @@ fn lid_corner(driver: &mut Driver, part: AnyId) -> Result<StepKind, DriverError>
     ];
     let values = vec![Typed::number(code!("radius"), 1.0), Typed::number(code!("setback"), 1.5)];
     let switches = vec![switch(code!("setback-corners"), qymcad_tool::Lit::On)];
-    let modes = vec![fillet_by(code!("by-radius"))];
+    let modes = vec![fillet_by(code!("by-radius")), fillet_profile(code!("circular"))];
     part_tool_switched(driver, code!("fillet"), Switched { picks, values, switches, modes })
 }
 
@@ -408,6 +420,15 @@ struct Switched {
 /// in, so a step names it.
 fn fillet_by(choice: qymcad_tool::Code) -> qymcad_tool::ModeIs {
     qymcad_tool::ModeIs { group: qymcad_tool::ModeKey::of(code!("by")), choice: qymcad_tool::ChoiceKey::of(choice) }
+}
+
+/// The mode "profile" of the fillet set to `choice`: circular, conic or curvature continuous. The tool keeps the mode
+/// it was last used in, so a step names it.
+fn fillet_profile(choice: qymcad_tool::Code) -> qymcad_tool::ModeIs {
+    qymcad_tool::ModeIs {
+        group: qymcad_tool::ModeKey::of(code!("profile")),
+        choice: qymcad_tool::ChoiceKey::of(choice),
+    }
 }
 
 /// A switch of a tool's bar set to `is`.

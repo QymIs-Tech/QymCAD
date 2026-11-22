@@ -310,6 +310,7 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
         reach: EdgeReach::TangentChain,
         corner: FilletCorner::Setback { distance: setback.value },
         by: FilletBy::Radius,
+        section: FilletSection::Circular,
     };
     let fillet = fixture::node(edit, on.part, FeatureKind::Fillet(fillet));
     rows.keep("fillet radius".to_owned(), feature(fillet, FeatureField::Radius), radius.number);

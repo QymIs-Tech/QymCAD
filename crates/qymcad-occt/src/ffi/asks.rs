@@ -8,9 +8,9 @@
 //! the entry and counted, and the safe wrapper asks `qym_ask_names_held` first, so a refusal can name the lost.
 
 use super::{
-    Code, QymAxis, QymBlendCorners, QymChainReach, QymContinuity, QymHand, QymHelixKind, QymImageNames, QymJoining,
-    QymLabel, QymMirrorKeeps, QymName, QymPlacement, QymPlane, QymPoint3, QymShape, QymShellSide, QymSlice,
-    QymTriangle, QymVec3, QymWire,
+    Code, QymAxis, QymBlendCorners, QymChainReach, QymContinuity, QymFilletSection, QymHand, QymHelixKind,
+    QymImageNames, QymJoining, QymLabel, QymMirrorKeeps, QymName, QymPlacement, QymPlane, QymPoint3, QymShape,
+    QymShellSide, QymSlice, QymTriangle, QymVec3, QymWire,
 };
 
 /// `qym_build_boolean`: a boolean of two shapes, faces that a union leaves split along its seam merged. The base
@@ -182,10 +182,25 @@ pub(crate) struct QymFilletAsk {
     pub(crate) radius: QymFilletRadius,
     /// How far along tangent edges it reaches.
     pub(crate) chain: Code<QymChainReach>,
+    /// The curve across it.
+    pub(crate) section: Code<QymFilletSection>,
     /// How far from a corner of three or more each rounding stops, mm; zero for the corner as they meet there.
     pub(crate) setback: f64,
+    /// The shoulder of a conic section, in (0, 1); read only for [`QymFilletSection::Conic`].
+    pub(crate) rho: f64,
 }
-layout!(QymFilletAsk, size 80, align 8, source @ 0, edges @ 8, radius @ 24, chain @ 64, setback @ 72);
+layout!(
+    QymFilletAsk,
+    size 88,
+    align 8,
+    source @ 0,
+    edges @ 8,
+    radius @ 24,
+    chain @ 64,
+    section @ 68,
+    setback @ 72,
+    rho @ 80
+);
 
 /// The face of an edge an asymmetric chamfer measures from: [`qymcad_kernel_port::ReferenceFace`].
 #[repr(C, u32)]
@@ -324,8 +339,12 @@ pub(crate) struct QymAloneAsk {
     pub(crate) tries: QymSlice<QymAloneTry>,
     /// How far along tangent edges each try reaches.
     pub(crate) chain: Code<QymChainReach>,
+    /// The curve across each rounding tried.
+    pub(crate) section: Code<QymFilletSection>,
+    /// The shoulder of a conic section, in (0, 1); read only for [`QymFilletSection::Conic`].
+    pub(crate) rho: f64,
 }
-layout!(QymAloneAsk, size 32, align 8, source @ 0, tries @ 8, chain @ 24);
+layout!(QymAloneAsk, size 40, align 8, source @ 0, tries @ 8, chain @ 24, section @ 28, rho @ 32);
 
 /// `qym_build_shell`: faces opened, walls left; each inner wall labelled `ShellWall` after the name of the face it
 /// is the image of.

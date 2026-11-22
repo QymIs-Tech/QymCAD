@@ -104,6 +104,7 @@ fn document(height: f64, hole: Hole) -> Vec<Shown> {
         radius: FilletRadius::Constant { radius: Length::mm(1.0) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
+        section: qymcad_kernel_port::FilletSection::Circular,
     });
     let ask = Ask {
         sources: RoleSources::Blend { picked },

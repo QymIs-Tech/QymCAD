@@ -286,6 +286,8 @@ pub enum FeatureField {
     FlightThickness,
     /// The edge radius of an auger flight.
     EdgeRadius,
+    /// The shoulder of a conic section of a fillet, a share in (0, 1).
+    Rho,
 }
 
 /// One of the three directions of a linear array.

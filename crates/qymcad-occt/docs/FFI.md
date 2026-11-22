@@ -23,6 +23,7 @@ when one of them finds the contract wrong or missing something, it stops and say
 | `cpp/common.hpp` | the helpers every C++ file is written with: status and guard, checks, conversions, labels, the shape, the one lookup of faces and edges by name (`qym_find_by_name`), the one middle of a face (`qym_face_middle`), the order of the legs of a chamfer by the axes (`qym_leg_faces`), rows, booleans, locks, the naming door, the one heal of a shape (`qym_healed`), the largest tolerance (`qym_largest_tolerance`), a solid turned to face out (`qym_face_out`), whether an edge can carry a blend (`qym_bladeable`), the tolerance of the derivatives a normal or a curvature is read with (`QYM_NORMAL_TOLERANCE`), the shared declarations | contract |
 | `cpp/histories.hpp` | what became of an element in an algorithm: the history records the carrying of labels reads (included by `common.hpp`) | contract |
 | `cpp/build.hpp` | the declarations shared by the split files of half A: `qym_chain_build`, `qym_islands_swept` (`build.cpp`), `qym_blend_seams_moved_off` (`blend_seams.cpp`), `qym_chord_rounding` (`blend_chord.cpp`), `qym_runout_rounding` (`blend_runout.cpp`) | half A |
+| `cpp/blend_job.hpp` | the job of a blend (`BlendJob`), the edges of a body carrying the names asked, and the one build of a blend (`blend`) - shared by `blend.cpp` and `blend_alone.cpp` | half A |
 | `cpp/recognised.hpp` | what the split recognised files share: `QymRecognisedFaces`, `qym_recognised_faces`, `qym_recognised_surface` | half B |
 | `cpp/naming.hpp` | what the split naming files share: `qym_round_faces_laid` (`naming_surfaces.cpp`), run by the merging of faces in `naming.cpp` | half B |
 | `cpp/exchange.hpp` | what the split exchange files share: `qym_step_name`, `qym_iges_name`, `qym_iges_own_name` | half B |
@@ -119,7 +120,7 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 29 | `qym_build_scale` | `boolean.cpp` | A | `bridge::boolean` | `BodyNotHeld{Source}` |
 | 30 | `qym_build_split_body` | `boolean.cpp` | A | `bridge::boolean` | `BodyNotHeld{Source}`, `NeedsSolid`, `PlaneCrossesNoFace`, `EmptyResult` |
 | 31 | `qym_build_take_solid` | `boolean.cpp` | A | `bridge::boolean` | `BodyNotHeld{Source}`, `SolidMissing` |
-| 32 | `qym_build_fillet` | `blend.cpp` (seams: `blend_seams.cpp`, a chord: `blend_chord.cpp`, a run-out: `blend_runout.cpp`) | A | `bridge::blend` | `BodyNotHeld{Source}`, `NeedsSolid`, `NothingNamed{Edges}`, `EdgesNotFound`, `BodyHasNoEdges`, `NotAboveZero{Radius}`, `BlendNotBuilt`, `BlendSeamStuck`, `BlendPastBody`, `BlendVolumeWrong` |
+| 32 | `qym_build_fillet` | `blend.cpp` (seams: `blend_seams.cpp`, a chord: `blend_chord.cpp`, a run-out: `blend_runout.cpp`, the curve across: `blend_edges.cpp`, `QymFilletSection` and `rho` laid on every contour, a section of no known form or a shoulder past (0, 1) a fault) | A | `bridge::blend` | `BodyNotHeld{Source}`, `NeedsSolid`, `NothingNamed{Edges}`, `EdgesNotFound`, `BodyHasNoEdges`, `NotAboveZero{Radius}`, `BlendNotBuilt`, `BlendSeamStuck`, `BlendPastBody`, `BlendVolumeWrong` |
 | 33 | `qym_build_chamfer` | `blend.cpp` (seams: `blend_seams.cpp`) | A | `bridge::blend` | as #32 with `NotAboveZero{Leg, Angle}`, `FacesNotFound` (reference face), `ChamferReferenceApart` (the reference face borders none of the edges), `ChamferAngleOpen` (the angle at or past that between the faces of an edge), `ChamferTooBig` |
 | 34 | `qym_build_blend_limit` | `blend_limit.cpp` | A | `bridge::blend` | `BodyNotHeld{Source}`, `EdgesNotFound`, `BlendNotBuilt{TheseEdges}` (also where a tangent edge runs on from one, `chain` reaching along the chain); a chamfer by two legs or by a leg and an angle, the second leg of the angle made by each edge's faces |
 | 35 | `qym_build_shell` | `shell.cpp` | A | `bridge::shell` | `BodyNotHeld{Source}`, `NeedsSolid`, `NotAboveZero{Thickness}`, `NothingNamed{Faces}`, `FacesNotFound`, `ShellThicknessOverRound`, `ShellOfMultiShellBody`, `ShellNotBuilt` |
@@ -164,7 +165,7 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 74 | `qym_pool_fit` | `signals.cpp` | B | `bridge::process` | - |
 | 75 | `qym_pool_threads` | `signals.cpp` | B | `bridge::process` | - |
 | 76 | `qym_keep_exact_box` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
-| 77 | `qym_fillet_alone` | `blend.cpp` | A | `bridge::blend` | `BodyNotHeld{Source}`; what each edge came to rounded alone, reaching as `chain` asks (the refusals of #32 inside a try say only that it did not take) |
+| 77 | `qym_fillet_alone` | `blend_alone.cpp` (the job and the door of a blend: `blend_job.hpp`) | A | `bridge::blend` | `BodyNotHeld{Source}`; what each edge came to rounded alone, reaching as `chain` asks with the curve across `section` (a conic of `rho`) (the refusals of #32 inside a try say only that it did not take) |
 | 78 | `qym_blob_read_released` | `blob.cpp` | B | `bridge::blob` | `ShapeBytesUnreadable` |
 | 79 | `qym_blend_kept_in` | `blend_kept.cpp` | A | `bridge::blend` | `BodyNotHeld{Source, Asked}`, `BlendPastBody`, `BlendVolumeWrong` |
 | 80 | `qym_ask_marks` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
@@ -173,7 +174,7 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 83 | `qym_ask_edge_curvature` | `questions_curvature.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}`, `EdgesNotFound`; rows of `QymCurvatureRow`: the normal curvature of the two faces of an edge across it at the stations asked |
 
 Split summary: half A, 8 jobs in 14 files, 35 entries (`build.cpp` 0 - the reader of profiles and the sweep of regions
--, `build_prism.cpp` 1, `build_sweep.cpp` 3, `build_primitive.cpp` 2, `boolean.cpp` 7, `blend.cpp` 4, `blend_seams.cpp`
+-, `build_prism.cpp` 1, `build_sweep.cpp` 3, `build_primitive.cpp` 2, `boolean.cpp` 7, `blend.cpp` 3 with `blend_alone.cpp` 1, `blend_seams.cpp`
 0 - the seams moved off -, `blend_limit.cpp` 2, `shell.cpp` 3, `faces_tilt.cpp` 2, `faces_cut.cpp` 3, `faces_design.cpp`
 4, `helical.cpp` 1, `heal.cpp` 3); half B, 15 files, 48 entries (`signals.cpp` 5, `handles.cpp` 4, `questions.cpp` 15
 with `questions_curvature.cpp` 1, `mesh.cpp` 6, `mesh_body.cpp` 1, `recognised.cpp` 2 with `recognised_faces.cpp` and
@@ -202,7 +203,7 @@ Where the behaviour is ported from, in the old tree (`crates/qymcad-kernel/src/`
 | `questions.cpp` | `occt_helical.cpp` 725-1760 (volumes, boxes, kind, counts, round radius, validity, interference, solids), `occt_io.cpp` 795-845, 2149 (face axis, face edges, face cylinder) |
 | `build*.cpp` | `occt_bridge.cpp` 2335-2595 (profile decode), 2939-3573 (prisms, primitives, revolve, sweep, loft), `occt_io.cpp` 186-257 (holes) |
 | `boolean.cpp` | `occt_bridge.cpp` 4064-4140 (fuse many, boolean), `occt_io.cpp` 118 (transform), 258-290 (mirror), 2230 (split by plane), `occt_helical.cpp` 1751 (solid at), `ops/copies.rs` (pattern instances) |
-| `blend.cpp`, `blend_seams.cpp` | `occt_io.cpp` 292-1907 (seams moved off, fillets, radii at vertices, chamfers) |
+| `blend.cpp`, `blend_alone.cpp`, `blend_seams.cpp` | `occt_io.cpp` 292-1907 (seams moved off, fillets, radii at vertices, chamfers) |
 | `blend_limit.cpp` | `occt_limits.cpp` |
 | `shell.cpp` | `occt_io.cpp` 531-794 (shell), 2042-2148 (thicken), `occt_helical.cpp` 1380 (offset faces) |
 | `faces_*.cpp` | `occt_io.cpp` 1908 (draft), 2180 (split faces), 2293 (trim), 2400 (remove faces), 2487 (push face); `occt_helical.cpp` 1001 (replace), 1071 (stitch), 1163 (patch), 1274 (copy faces) |

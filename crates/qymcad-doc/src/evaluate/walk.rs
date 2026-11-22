@@ -159,6 +159,9 @@ macro_rules! walks {
             if let crate::FilletCorner::Setback { distance } = & $($m)? fillet.corner {
                 f(FeatureField::Distance, distance);
             }
+            if let crate::FilletSection::Conic { rho } = & $($m)? fillet.section {
+                f(FeatureField::Rho, rho);
+            }
         }
 
         fn chamfer_values $(<$lt>)? (

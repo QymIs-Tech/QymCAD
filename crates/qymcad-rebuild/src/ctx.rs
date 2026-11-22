@@ -12,7 +12,7 @@ use qymcad_doc::{
     Refusal, RefusalCode, RefusalPlace, SketchRec, SourceRec, TopoRef, ValueKey,
 };
 use qymcad_kernel_port::{BodyKey as KernelKey, ShapeBytes};
-use qymcad_math::{Angle, AxisLine, Frame3, Length, Point3};
+use qymcad_math::{Angle, AxisLine, Frame3, Length, Point3, Relative};
 use qymcad_phrase::{Phrase, key};
 use qymcad_value::{CountRange, count_of};
 
@@ -92,6 +92,11 @@ impl Ctx<'_> {
     /// A field of `node` as an angle in degrees.
     pub(crate) fn angle(&self, node: Id<Node>, field: FeatureField) -> Result<Angle, Refusal> {
         self.number(node, field).map(Angle::degrees)
+    }
+
+    /// A field of `node` as a share: a scale, a tolerance as a part of a size, the shoulder of a conic.
+    pub(crate) fn share(&self, node: Id<Node>, field: FeatureField) -> Result<Relative, Refusal> {
+        self.number(node, field).map(|share| Relative { share })
     }
 
     /// A field of `node` as a whole count, rounded to the nearest whole number, at least zero.

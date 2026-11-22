@@ -28,6 +28,7 @@ fn splits_refused(radius: &FilletRadius) -> Vec<String> {
         radius: radius.clone(),
         chain: ChainReach::Tangent,
         corner: FilletCorner::Ball,
+        section: qymcad_kernel_port::FilletSection::Circular,
     });
     k.apply(Ask::on(Lands { body: ROUNDED, from: CUT }, work, Intent::ChangesFaces)).expect("the rounding");
     let whole = k.volume(ROUNDED);

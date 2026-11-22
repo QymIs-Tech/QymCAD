@@ -316,6 +316,7 @@ fn every_blend_names_its_surface_after_the_place_of_its_edge_in_the_pick() {
                     radius,
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::FilletCorner::Ball,
+                    section: qymcad_kernel_port::FilletSection::Circular,
                 })
             },
         },
@@ -329,6 +330,7 @@ fn every_blend_names_its_surface_after_the_place_of_its_edge_in_the_pick() {
                     radius,
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::FilletCorner::Ball,
+                    section: qymcad_kernel_port::FilletSection::Circular,
                 })
             },
         },
@@ -464,6 +466,7 @@ fn two_picks_found_on_one_edge_name_its_surface_after_the_pick_holding_it_by_its
             radius: FilletRadius::Constant { radius: Length::mm(2.0) },
             chain: qymcad_kernel_port::ChainReach::Tangent,
             corner: qymcad_kernel_port::FilletCorner::Ball,
+            section: qymcad_kernel_port::FilletSection::Circular,
         });
         let sources = qymcad_kernel_port::RoleSources::Blend { picked };
         let node = n.on(b, Step { work, intent: Intent::ChangesFaces, sources }).expect("the rounding");

@@ -54,6 +54,7 @@ fn spec(bench: &Bench, key: BodyKey, command: Command) -> FeatureKind {
             reach: qymcad_doc::EdgeReach::TangentChain,
             corner: qymcad_doc::FilletCorner::Ball,
             by: qymcad_doc::FilletBy::Radius,
+            section: qymcad_doc::FilletSection::Circular,
         }),
         Command::Shell => FeatureKind::Shell(ShellFeature {
             source,

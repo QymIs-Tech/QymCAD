@@ -77,6 +77,11 @@ pub(crate) const fn count(span: Span) -> Takes {
     Takes { quantity: Quantity::Count, span, number: NumberKind::Whole, zero: ZeroRule::Refused }
 }
 
+/// A share strictly between nothing and the whole: the shoulder of a conic.
+pub(crate) const fn ratio(span: Span) -> Takes {
+    Takes { quantity: Quantity::Ratio, span, number: NumberKind::Real, zero: ZeroRule::Refused }
+}
+
 /// A factor above zero.
 pub(crate) const fn factor(span: Span) -> Takes {
     Takes { quantity: Quantity::Scale, span, number: NumberKind::Real, zero: ZeroRule::Refused }

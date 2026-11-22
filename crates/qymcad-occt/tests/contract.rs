@@ -28,6 +28,7 @@ mod contract {
         mod a_radius_of_zero_at_a_vertex_brings_a_rounding_to_a_point;
         mod a_rounded_body_splits_across_its_rounding;
         mod a_rounding_by_a_chord_keeps_its_width_across_its_edge;
+        mod a_rounding_takes_the_profile_asked;
         mod a_rounding_that_cannot_end_at_its_radius_runs_out_to_nothing;
         mod a_union_is_a_monolith;
         mod every_entry_of_the_bridge_is_guarded;
@@ -40,7 +41,7 @@ mod contract {
         mod recognised_bodies;
         mod recognised_volume;
         mod tessellation;
-        mod the_curvature_across_an_edge_is_each_faces_own;
+        pub(crate) mod the_curvature_across_an_edge_is_each_faces_own;
         mod thread_ends;
         mod thread_pair;
         mod thread_profile;

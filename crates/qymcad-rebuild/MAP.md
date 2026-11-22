@@ -332,6 +332,7 @@ What a translation reads: the revision, its evaluated values, the bodies of the 
   - `pub(crate) fn value(&self, key: &ValueKey) -> Result<f64, Refusal>` - The evaluated number of any value.
   - `pub(crate) fn length(&self, node: Id<Node>, field: FeatureField) -> Result<Length, Refusal>` - A field of `node` as a length in mm.
   - `pub(crate) fn angle(&self, node: Id<Node>, field: FeatureField) -> Result<Angle, Refusal>` - A field of `node` as an angle in degrees.
+  - `pub(crate) fn share(&self, node: Id<Node>, field: FeatureField) -> Result<Relative, Refusal>` - A field of `node` as a share: a scale, a tolerance as a part of a size, the shoulder of a conic.
   - `pub(crate) fn count(&self, node: Id<Node>, field: FeatureField) -> Result<u32, Refusal>` - A field of `node` as a whole count, rounded to the nearest whole number, at least zero.
   - `pub(crate) fn body(&self, body: BodyKey) -> Result<&BodyDerived, Refusal>` - The derived body `body`, or the refusal of a body that was not built.
   - `pub(crate) fn held(&self, body: BodyKey) -> Result<KernelKey, Refusal>` - The kernel key of a body the node reads, which must be built.
@@ -1028,6 +1029,7 @@ The translators of the nodes that change a body in place: fillet, chamfer, shell
 - `fn blend_roles(edges: &TopoRef, resolved: &Resolved) -> RoleSources` - The picks of a blend for its role recipe: each live edge with its place in the pick, from 1 as the port says and as the released program counted it (a surface of the first edge picked is `Blend` of place 1 in a document it saved), and how it was found this time.
 - `pub(super) fn fillet(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result<Asked, Refusal>` - A fillet: the edges rounded at one radius, or at a radius per vertex.
 - `fn corner_of(ctx: &Ctx<'_>, node: Id<Node>, corner: &DocFilletCorner) -> Result<FilletCorner, Refusal>` - How the roundings of a fillet of the document meet at a corner, as the kernel is asked: the setback read as the node's distance.
+- `fn section_of(ctx: &Ctx<'_>, node: Id<Node>, section: &DocFilletSection) -> Result<FilletSection, Refusal>` - The curve across a fillet of the document, as the kernel is asked: the shoulder of a conic read as the node's rho.
 - `fn reach_of(reach: EdgeReach) -> qymcad_kernel_port::ChainReach` - How far along tangent edges a blend of the document reaches, as the kernel is asked.
 - `fn bevel_corner_of(corner: qymcad_doc::ChamferCorner) -> qymcad_kernel_port::ChamferCorner` - How the bevels of a chamfer of the document meet at a corner, as the kernel is asked.
 - `pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Result<Asked, Refusal>` - A chamfer: the edges bevelled by equal legs, two legs or a leg and an angle.

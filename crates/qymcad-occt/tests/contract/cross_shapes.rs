@@ -206,6 +206,7 @@ pub(crate) fn fillet(edges: EdgeChoice, radius: f64) -> Work {
         radius: FilletRadius::Constant { radius: Length::mm(radius) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
+        section: qymcad_kernel_port::FilletSection::Circular,
     })
 }
 

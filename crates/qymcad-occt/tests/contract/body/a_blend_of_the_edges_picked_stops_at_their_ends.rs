@@ -62,6 +62,7 @@ impl Form {
                 radius: FilletRadius::Constant { radius: Length::mm(SIZE) },
                 chain,
                 corner: qymcad_kernel_port::FilletCorner::Ball,
+                section: qymcad_kernel_port::FilletSection::Circular,
             }),
             Form::Bevel => Work::Chamfer(ChamferAsk {
                 edges,
@@ -118,6 +119,7 @@ fn posts(k: &mut Kernel) {
         radius: FilletRadius::Constant { radius: Length::mm(UPRIGHT) },
         chain: ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
+        section: qymcad_kernel_port::FilletSection::Circular,
     });
     k.apply(Ask::on(Lands { body: POSTS, from: BLOCK }, work, Intent::ChangesFaces)).expect("the posts");
 }

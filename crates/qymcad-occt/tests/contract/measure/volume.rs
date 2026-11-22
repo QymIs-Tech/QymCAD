@@ -28,6 +28,7 @@ fn the_volume_read_of_a_rounded_block_is_exact() {
         radius: FilletRadius::Constant { radius: Length::mm(3.0) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
+        section: qymcad_kernel_port::FilletSection::Circular,
     });
     k.apply(Ask::on(Lands { body: 2, from: 1 }, round, Intent::ChangesFaces)).expect("R3 on a block 10 high");
     let want = 12_000.0 - (9.0 - std::f64::consts::PI * 9.0 / 4.0) * 40.0;

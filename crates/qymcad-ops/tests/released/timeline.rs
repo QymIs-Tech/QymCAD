@@ -253,6 +253,7 @@ fn a_cut_put_in_below_a_rounding_joins_the_chain() {
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,
+        section: qymcad_doc::FilletSection::Circular,
     }));
     bench.run(&timeline(TimelineOp::SetBar(RollbackBar::After(block))));
     let sketch = bench.sketch();

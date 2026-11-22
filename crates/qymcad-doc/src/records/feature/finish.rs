@@ -26,6 +26,29 @@ pub struct FilletFeature {
     /// holds none reads the radius.
     #[serde(default)]
     pub by: FilletBy,
+    /// The curve of its section across the edge, between the lines it touches its faces along; a file that holds none
+    /// reads the arc.
+    #[serde(default)]
+    pub section: FilletSection,
+}
+
+/// THE CURVE ACROSS A FILLET, between the lines where it touches its two faces - the lines the ball of its radius
+/// touches them along: the arc of that ball; a conic of shoulder `rho` tangent to the faces there (0.5 a parabola,
+/// under it flatter, over it fuller - the arc at 90 deg is 0.4142); or a curve whose curvature runs from zero at each
+/// face, so a flat face flows into it with no step of curvature (a curved face keeps the step of its own bend).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum FilletSection {
+    /// The arc of the radius.
+    #[default]
+    Circular,
+    /// A conic of shoulder `rho`.
+    Conic {
+        /// Where the conic crosses the line from the middle of its chord to the meeting of the tangents, as a share of
+        /// that line (key [`crate::FeatureField::Rho`]).
+        rho: Value,
+    },
+    /// A curve of curvature zero where it meets its faces: continuous in curvature with a flat face.
+    CurvatureContinuous,
 }
 
 /// WHAT THE SIZE OF A FILLET IS: the radius of the ball rolled along its edges, or the chord - the width of the

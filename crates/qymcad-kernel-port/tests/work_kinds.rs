@@ -101,6 +101,7 @@ fn samples() -> Vec<Sample> {
             radius: FilletRadius::Constant { radius: Length::mm(2.0) },
             chain: qymcad_kernel_port::ChainReach::Tangent,
             corner: qymcad_kernel_port::FilletCorner::Ball,
+            section: qymcad_kernel_port::FilletSection::Circular,
         })),
         reads(Work::Chamfer(ChamferAsk {
             edges,

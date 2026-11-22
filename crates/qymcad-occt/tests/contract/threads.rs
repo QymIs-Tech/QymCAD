@@ -39,6 +39,7 @@ fn rounded(threads: ThreadCount) -> Rounded {
         radius: FilletRadius::Constant { radius: Length::mm(1.0) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
+        section: qymcad_kernel_port::FilletSection::Circular,
     });
     let landed: Landed =
         k.apply(Ask::on(Lands { body: 2, from: 1 }, fillet, Intent::ChangesFaces)).expect("the fillet");
@@ -102,6 +103,7 @@ fn cleaned(threads: ThreadCount) -> Cleaned {
         radius: FilletRadius::Constant { radius: Length::mm(3.999_999) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
+        section: qymcad_kernel_port::FilletSection::Circular,
     });
     k.notes();
     k.apply(Ask::on(Lands { body: 2, from: 1 }, rounding, Intent::ChangesFaces)).expect("the rounding");

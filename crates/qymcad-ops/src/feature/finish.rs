@@ -11,8 +11,8 @@
 use qymcad_curve2::thread::{CustomProfile, Pitch, ThreadSpec, ThreadStandard};
 use qymcad_doc::{
     AugerFeature, ByStandard, ChamferFeature, ChamferSize, DraftFeature, FeatureField, FilletCorner, FilletFeature,
-    HelixRun, HoleFeature, HolePlace, HoleShape, PushFaceFeature, Refusal, RemoveFaceFeature, ShellFeature, ShellSide,
-    ThickenFeature, ThreadFeature, ThreadPitch, VertexSlot,
+    FilletSection, HelixRun, HoleFeature, HolePlace, HoleShape, PushFaceFeature, Refusal, RemoveFaceFeature,
+    ShellFeature, ShellSide, ThickenFeature, ThreadFeature, ThreadPitch, VertexSlot,
 };
 use qymcad_kernel_port::Intent;
 use qymcad_math::{Angle, Length};
@@ -20,7 +20,7 @@ use qymcad_phrase::{Arg, Measure, Phrase, Precision, key};
 use qymcad_value::{Limits, ZeroRule};
 
 use super::table::{
-    Declared, LONGEST, Number, Read, Span, Takes, angle, count, declared, listed, number, offset, point_or, size,
+    Declared, LONGEST, Number, Read, Span, Takes, angle, count, declared, listed, number, offset, point_or, ratio, size,
 };
 use super::{FeatureBehaviour, Trial};
 
@@ -31,6 +31,11 @@ const FILLET: Span = Span { min: 0.05, max: 1000.0 };
 /// the kernel takes as a point only at zero itself (`ChFi3d_Builder` compares the end of a section with zero exactly);
 /// zero at a corner of a block lands sound (`a_radius_of_zero_at_a_vertex_brings_a_rounding_to_a_point`).
 const AT_VERTEX: Span = Span { min: 0.05, max: 1000.0 };
+
+/// The shoulder of a conic section of a fillet: a share of the line from the middle of its chord to the meeting of the
+/// tangents, strictly inside it - nought is the chord, one the corner; a hundredth off either end keeps the conic's
+/// middle weight within 0.0101 .. 99 (rho / (1 - rho)), which the kernel's section takes.
+const RHO: Span = Span { min: 0.01, max: 0.99 };
 
 /// A chamfer setback.
 const SETBACK: Span = Span { min: 0.05, max: 1000.0 };
@@ -103,6 +108,8 @@ pub(super) fn fillet_takes(field: FeatureField) -> Option<Takes> {
         Some(size(FILLET))
     } else if field == FeatureField::Distance {
         Some(size(CORNER_SETBACK))
+    } else if field == FeatureField::Rho {
+        Some(ratio(RHO))
     } else {
         matches!(field, FeatureField::VertexRadius(_)).then_some(point_or(AT_VERTEX))
     }
@@ -195,6 +202,9 @@ impl FeatureBehaviour for FilletFeature {
         }
         if let FilletCorner::Setback { distance } = &self.corner {
             numbers.push(listed(fillet_takes, FeatureField::Distance, key!("f-corner-setback"), distance));
+        }
+        if let FilletSection::Conic { rho } = &self.section {
+            numbers.push(listed(fillet_takes, FeatureField::Rho, key!("f-rho"), rho));
         }
         numbers
     }

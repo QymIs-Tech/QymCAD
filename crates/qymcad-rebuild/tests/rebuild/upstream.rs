@@ -103,6 +103,7 @@ fn a_fillet_on_a_top_edge_follows_it_by_name_through_edits_above() {
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,
+        section: qymcad_doc::FilletSection::Circular,
     };
     let fillet = bench.feature(qymcad_doc::FeatureKind::Fillet(spec));
     let part = bench.part();

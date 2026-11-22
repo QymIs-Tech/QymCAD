@@ -3,6 +3,7 @@
 // A blend that meets the seam of a round face at the end of an edge is tried on the body with that seam moved half a
 // turn away (`blend_seams.cpp`), and every result is checked to stand inside its body and keep a volume.
 
+#include "blend_job.hpp"
 #include "build.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
@@ -30,92 +31,7 @@
 #include <NCollection_Map.hxx>
 #include "collections.hpp"
 
-namespace {
-
-/// Which blend is built.
-enum class BlendForm { Fillet, Chamfer };
-
-/// WHAT A BLEND IS ASKED: its form and size as the request holds them, the names of its edges, how far it may reach
-/// past its body (its largest size), and whether the edges asked are every edge that can carry one.
-struct BlendJob {
-    const QymContext* cx;
-    BlendForm form;
-    const QymFilletRadius* radius;
-    const QymChamferSize* chamfer;
-    std::vector<QymName> names;
-    double reach;
-    QymEdgeScope scope;
-    const char* step;
-    /// The labels of the faces a chamfer's first leg lies on, by the bits of the name an edge was asked by - one for
-    /// each piece of an edge cut in pieces: the face of the edge the side asked names ([`qym_reference_pair`]) in the
-    /// body as handed. The body with its seams moved walks its faces in another order - measured on a tube cut
-    /// partway at its seam, a bevel of 0.5 x 0.3 took its legs the other way round, 329.559264 mm^3 against 329.565563
-    /// turned away - so the face is found there by this label.
-    std::map<uint64_t, std::vector<QymLabel>> sides;
-    /// How far along tangent edges the blend reaches.
-    QymChainReach chain = QymChainReach::Tangent;
-    /// How far from a corner of three or more each rounding stops; zero for the corner as they meet there.
-    double setback = 0.0;
-};
-
-/// Whether `chain` is a reach this bridge knows: the request is read once here, at its door.
-bool chain_known(QymChainReach chain) {
-    return chain == QymChainReach::Tangent || chain == QymChainReach::Asked;
-}
-
-/// The maker `mk` set as `job` asks: to reach along the tangent chain of the edges asked or the edges asked only, and,
-/// a rounding, to stand its corners back from their vertices.
-template <class Maker>
-void propagate(Maker& mk, const BlendJob& job) {
-    mk.SetTangentPropagation(job.chain == QymChainReach::Tangent);
-    if constexpr (std::is_same_v<Maker, BRepFilletAPI_MakeFillet>) mk.SetCornerSetback(job.setback);
-}
-
-/// Whether the body a blend is tried on has had its seams moved: the result is then glued along the lines the moving
-/// left, and it is tried no further.
-enum class Seams { AsHanded, Moved };
-
-/// A blend tried: `Ok` with the result, or the refusal.
-struct Tried {
-    QymStatus status;
-    std::unique_ptr<QymShape> made;
-};
-
-/// An edge of a body a blend was asked of: the edge, its place in the ask, and the name it was asked by.
-struct AskedEdge {
-    TopoDS_Edge edge;
-    uint32_t place;
-    QymName name;
-};
-
-/// The edges of a body carrying the names asked - every edge carrying one, so the pieces of an edge cut in two all
-/// take the blend - and how many names no edge carries and how many edges carry a name of the document.
-struct BlendEdges {
-    std::vector<AskedEdge> edges;
-    uint32_t missing;
-    uint32_t held;
-};
-
-BlendEdges edges_named(const QymShape& body, const std::vector<QymName>& names) {
-    const QymByName by = qym_find_by_name(body, TopAbs_EDGE, names.data(), names.size());
-    BlendEdges found{{}, by.lost.missing, by.lost.held};
-    for (const QymFoundByName& one : by.found)
-        found.edges.push_back(AskedEdge{TopoDS::Edge(one.element), one.place, one.name});
-    return found;
-}
-
-/// The edges of a lookup.
-std::vector<TopoDS_Edge> edges_of(const BlendEdges& found) {
-    std::vector<TopoDS_Edge> out;
-    for (const AskedEdge& one : found.edges) out.push_back(one.edge);
-    return out;
-}
-
-QymShapeAncestors faces_of_edges(const TopoDS_Shape& body) {
-    QymShapeAncestors e2f;
-    TopExp::MapShapesAndAncestors(body, TopAbs_EDGE, TopAbs_FACE, e2f);
-    return e2f;
-}
+namespace qym_blend {
 
 /// The reference face of a chamfer of two legs or of a leg and an angle, or null for the symmetric form.
 const QymReferenceFace* reference_of(const QymChamferSize& size) {
@@ -429,6 +345,7 @@ Tried attempt(const QymShape& body, const BlendJob& job, Seams seams) {
         const auto prepare = [&](BRepFilletAPI_MakeFillet& maker) {
             propagate(maker, job);
             added = add_fillet_edges(maker, *job.radius, found, e2f);
+            qym_lay_section(maker, job.section, job.rho);
         };
         if (job.radius->tag == QymFilletRadiusTag::RunOut) {
             prepare(mk);
@@ -463,7 +380,6 @@ Tried attempt(const QymShape& body, const BlendJob& job, Seams seams) {
     const size_t added = add_chamfer_edges(mk, body, job, found, e2f);
     return finish(mk, added, body, job, found, seams);
 }
-
 
 /// THE REFERENCE AND THE ANGLE OF A BEVEL CHECKED BEFORE IT IS BUILT, and its reach. A face named as the reference that
 /// borders none of the edges asked is refused `ChamferReferenceApart`: the kernel lays such a bevel by the axes and
@@ -614,7 +530,9 @@ std::vector<QymName> names_of(const QymSlice<QymName>& edges) {
     return out;
 }
 
-}  // namespace
+}  // namespace qym_blend
+
+using namespace qym_blend;
 
 extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* ask, QymShape** out) noexcept {
     return qym_guarded("fillet", [&]() -> QymStatus {
@@ -651,10 +569,12 @@ extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* 
             return qym_fault("fillet", "a fillet radius of no known form");
         }
         if (!chain_known(ask->chain)) return qym_fault("fillet", "a reach along tangent edges of no known form");
+        if (!qym_section_known(ask->section, ask->rho))
+            return qym_fault("fillet", "a curve across a rounding of no known form, or a conic's shoulder past (0, 1)");
         if (!(ask->setback >= 0.0) || !std::isfinite(ask->setback))
             return qym_not_above_zero(QymSizeName::Distance, "fillet");
         BlendJob job{cx, BlendForm::Fillet, &ask->radius, nullptr, names_of(ask->edges), reach,
-                     QymEdgeScope::TheseEdges, "fillet", {}, ask->chain, ask->setback};
+                     QymEdgeScope::TheseEdges, "fillet", {}, ask->chain, ask->setback, ask->section, ask->rho};
         return blend(*cx, *ask->source, job, out);
     });
 }
@@ -695,101 +615,5 @@ extern "C" QymStatus qym_build_chamfer(const QymContext* cx, const QymChamferAsk
         BlendJob job{cx, BlendForm::Chamfer, nullptr, &size, names_of(ask->edges), reach,
                      QymEdgeScope::TheseEdges, "chamfer", {}, ask->chain};
         return blend(*cx, *ask->source, job, out);
-    });
-}
-
-/// Whether the faces `made` lists are each sound.
-bool sound(const QymShapeList& made) {
-    for (QymShapeList::Iterator it(made); it.More(); it.Next())
-        if (!BRepCheck_Analyzer(it.Value()).IsValid()) return false;
-    return true;
-}
-
-/// WHETHER THE ONE EDGE OF `job` TAKES ITS ROUNDING ALONE on `body` at a glance: built by the kernel, and every face
-/// the rounding made or changed sound. A glance that takes is left to the checks of the body that lands, which round
-/// the edges again whole; one that refuses is tried again as `qym_build_fillet` tries it, with the seam at an end of the
-/// edge moved and a broken face healed. The check of the whole body, the names and the box of the result were 70 ms
-/// of the 90 ms a try took on a plate of 45 holes, where a face is checked in well under one.
-bool takes_alone(const QymShape& body, const BlendJob& job) {
-    const BlendEdges found = edges_named(body, job.names);
-    if (found.edges.empty()) return false;
-    BRepFilletAPI_MakeFillet mk(body.shape);
-    propagate(mk, job);
-    if (add_fillet_edges(mk, *job.radius, found, faces_of_edges(body.shape)) == 0) return false;
-    qym_build_alone(QymShared::Blend, mk);
-    if (!mk.IsDone()) return false;
-    for (const AskedEdge& one : found.edges)
-        if (!sound(mk.Generated(one.edge))) return false;
-    for (TopExp_Explorer ex(body.shape, TopAbs_FACE); ex.More(); ex.Next())
-        if (!sound(mk.Modified(ex.Current()))) return false;
-    return true;
-}
-
-// EDGES ROUNDED ALONE, EACH ON ITS OWN: `qym_fillet_alone`. A fillet whose edges do not take together is told edge by
-// edge - which edge takes the radius alone and which refuses it - and each try is the fillet of that one edge built
-// by the kernel with the faces it made or changed checked (`takes_alone`); only whether it took comes back (1 took, 0
-// refused). On the pool the tries run side by side: the kernel's build of a blend is one at a time across the process
-// (`QymShared::Blend`), and the checks run beside the next build. Every try works on its own copy of the body, made
-// here before the tries start: two threads reading one shape's caches would race. An edge along a seam is blended on
-// the body as handed with its seam moved (`blend`), which no copy carries, so a list holding one is tried one after
-// another on the body as handed, built, checked and judged as `qym_build_fillet` builds it.
-extern "C" QymStatus qym_fillet_alone(const QymContext* cx, const QymAloneAsk* ask, uint32_t* took) noexcept {
-    return qym_guarded("fillet/alone", [&]() -> QymStatus {
-        const QymStatus need =
-            qym_need("fillet/alone", {{"null context", cx}, {"null request", ask}, {"null output", took}});
-        if (!qym_is_ok(need)) return need;
-        if (!qym_alive(ask->source)) return qym_not_held(QymInput::Source, "fillet/alone");
-        if (!qym_slice_ok(ask->tries)) return qym_fault("fillet/alone", "a list of tries with items behind a null pointer");
-        if (!chain_known(ask->chain)) return qym_fault("fillet/alone", "a reach along tangent edges of no known form");
-        std::vector<QymAloneTry> tries;
-        for (const QymAloneTry& one : qym_items(ask->tries)) tries.push_back(one);
-        std::vector<QymName> names;
-        for (const QymAloneTry& one : tries) names.push_back(one.edge);
-        const QymShape& handed = *ask->source;
-        const bool seam = qym_along_a_seam(handed, edges_of(edges_named(handed, names))) != QymOnSeam::None;
-        const bool side_by_side = cx->parallel == QymParallel::Pool && !seam && tries.size() > 1;
-        // a try on a thread of the pool runs on that thread alone: the pool is shared out over the tries
-        QymContext lane = *cx;
-        if (side_by_side) lane.parallel = QymParallel::OneThread;
-        std::vector<QymShape> copies;
-        if (side_by_side) copies.reserve(tries.size());
-        // the glances one after another read one copy, as the tries side by side read a copy each
-        const QymShape glance = !side_by_side && !seam ? qym_own_copy(handed) : QymShape{};
-        if (side_by_side)
-            for (size_t i = 0; i < tries.size(); ++i) copies.push_back(qym_own_copy(handed));
-        const auto try_one = [&](int i) {
-            const size_t at = static_cast<size_t>(i);
-            QymFilletRadius radius{};
-            radius.tag = QymFilletRadiusTag::Constant;
-            radius.constant.radius = tries[at].radius;
-            BlendJob job{&lane, BlendForm::Fillet, &radius, nullptr, {tries[at].edge}, tries[at].radius,
-                         QymEdgeScope::TheseEdges, "fillet", {}, ask->chain};
-            const QymShape& body = side_by_side ? copies[at] : handed;
-            if (!seam) {
-                bool takes = false;
-                const QymStatus status = qym_guarded("fillet/alone", [&]() -> QymStatus {
-                    if (!(tries[at].radius > 0.0)) return qym_not_above_zero(QymSizeName::Radius, "fillet");
-                    takes = takes_alone(side_by_side ? copies[at] : glance, job);
-                    return qym_ok();
-                });
-                if (qym_is_ok(status) && takes) {
-                    took[at] = 1U;
-                    return;
-                }
-            }
-            QymShape* made = nullptr;
-            const QymStatus status = qym_guarded("fillet/alone", [&]() -> QymStatus {
-                if (!(tries[at].radius > 0.0)) return qym_not_above_zero(QymSizeName::Radius, "fillet");
-                return blend(lane, body, job, &made);
-            });
-            delete made;
-            took[at] = qym_is_ok(status) ? 1U : 0U;
-        };
-        if (side_by_side) {
-            OSD_Parallel::For(0, static_cast<int>(tries.size()), try_one);
-        } else {
-            for (int i = 0; i < static_cast<int>(tries.size()); ++i) try_one(i);
-        }
-        return qym_ok();
     });
 }

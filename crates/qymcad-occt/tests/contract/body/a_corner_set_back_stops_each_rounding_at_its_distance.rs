@@ -37,6 +37,7 @@ fn rounded(k: &mut Kernel, setback: f64) -> Result<(), String> {
         radius: FilletRadius::Constant { radius: Length::mm(R) },
         chain: ChainReach::Tangent,
         corner: FilletCorner::Setback { distance: Length::mm(setback) },
+        section: qymcad_kernel_port::FilletSection::Circular,
     });
     k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::ChangesFaces))
         .map(|_| ())

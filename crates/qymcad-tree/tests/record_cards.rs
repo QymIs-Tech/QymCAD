@@ -347,6 +347,7 @@ fn a_body_carries_its_name_through_a_shell_and_a_rounding() {
             reach: qymcad_doc::EdgeReach::TangentChain,
             corner: qymcad_doc::FilletCorner::Ball,
             by: qymcad_doc::FilletBy::Radius,
+            section: qymcad_doc::FilletSection::Circular,
         }),
     );
     let housing = DisplayName::Given(String::from("Housing"));

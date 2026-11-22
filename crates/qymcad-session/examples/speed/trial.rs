@@ -93,6 +93,7 @@ fn commands(bench: &Bench, key: BodyKey) -> Vec<Command> {
                 reach: qymcad_doc::EdgeReach::TangentChain,
                 corner: qymcad_doc::FilletCorner::Ball,
                 by: qymcad_doc::FilletBy::Radius,
+                section: qymcad_doc::FilletSection::Circular,
             }),
         });
     }

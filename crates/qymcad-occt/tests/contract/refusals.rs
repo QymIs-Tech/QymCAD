@@ -223,6 +223,7 @@ fn rows() -> Vec<Row> {
                     radius: FilletRadius::Constant { radius: Length::mm(3.0) },
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::FilletCorner::Setback { distance: Length::mm(2.0) },
+                    section: qymcad_kernel_port::FilletSection::Circular,
                 });
                 k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::ChangesFaces))
             },
@@ -252,6 +253,7 @@ fn rows() -> Vec<Row> {
                     radius: FilletRadius::Chord { width: Length::mm(2.0) },
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::FilletCorner::Ball,
+                    section: qymcad_kernel_port::FilletSection::Circular,
                 });
                 k.apply(Ask::on(Lands { body: OUT, from: OBTUSE }, work, Intent::ChangesFaces))
             },

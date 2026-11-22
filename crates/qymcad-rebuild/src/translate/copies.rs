@@ -11,7 +11,7 @@ use qymcad_kernel_port::{
     BooleanAsk, FeatureCopy, FeaturePatternAsk, ImageNames, ImportAsk, Joining, MeshAsk, MirrorAsk, MirrorKeeps,
     MoveAsk, PatternAsk, RecogniseAsk, RoleSources, Work,
 };
-use qymcad_math::{Angle, AxisLine, Length, Placement, Plane, Point3, Relative, Rotation3, Unit3, Vec3, XyzTurns};
+use qymcad_math::{Angle, AxisLine, Length, Placement, Plane, Point3, Rotation3, Unit3, Vec3, XyzTurns};
 use qymcad_value::Limits;
 
 use super::surface::feature_plane;
@@ -238,7 +238,7 @@ pub(super) fn instance(ctx: &Ctx<'_>, node: Id<Node>, f: InstanceFeature) -> Res
 /// A solid of an imported exact file, at the scale the node gives.
 pub(super) fn import(ctx: &Ctx<'_>, node: Id<Node>, f: &ImportFeature) -> Result<Asked, Refusal> {
     let shape = import_shape(ctx, ImportOf { source: f.source, solid: f.solid.index })?;
-    let scale = Relative { share: ctx.number(node, FeatureField::Scale)? };
+    let scale = ctx.share(node, FeatureField::Scale)?;
     Ok(Asked::on(None, Work::LandImport(ImportAsk { shape, scale })))
 }
 
@@ -254,7 +254,7 @@ pub(super) fn mesh_recognised(ctx: &Ctx<'_>, node: Id<Node>, f: &MeshRecognisedF
     let mesh = ctx.body(BodyKey::from(f.source))?.lighter(within);
     let work = Work::Recognise(RecogniseAsk {
         mesh,
-        tolerance: Relative { share: ctx.number(node, FeatureField::RecogniseTolerance)? },
+        tolerance: ctx.share(node, FeatureField::RecogniseTolerance)?,
         sharp: ctx.angle(node, FeatureField::SharpAngle)?,
         within: Length::mm(within.mm.max(0.0)),
     });

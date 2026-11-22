@@ -66,6 +66,7 @@ fn the_edges_of_a_cube_keep_their_names_and_are_rounded_by_them() {
         radius: growing,
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
+        section: qymcad_kernel_port::FilletSection::Circular,
     });
     let step = Step { work, intent: Intent::ChangesFaces, sources: picks(&[edge]) };
     match n.on(body, step) {

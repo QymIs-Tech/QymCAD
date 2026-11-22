@@ -439,6 +439,8 @@ interface types {
         starts,
         flight-thickness,
         edge-radius,
+        /// The shoulder of a conic section of a fillet, a share in (0, 1).
+        rho,
     }
 
     /// A number of a node: the node and which of its numbers.

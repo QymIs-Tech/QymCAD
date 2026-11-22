@@ -125,6 +125,18 @@ codes! {
 }
 
 codes! {
+    /// The curve across a fillet ([`qymcad_kernel_port::FilletSection`]).
+    QymFilletSection {
+        /// The arc of the radius.
+        Circular = 1,
+        /// A conic of the shoulder the request carries.
+        Conic = 2,
+        /// A curve of curvature zero at both its faces.
+        CurvatureContinuous = 3,
+    }
+}
+
+codes! {
     /// How far a blend refused came ([`crate::bridge::BlendCame`]).
     QymBlendCame {
         /// The kernel did not build it, and said no more.

@@ -153,6 +153,7 @@ fn a_rounding_run_out_to_nothing_opens_from_its_cache_saying_so() {
         reach: EdgeReach::PickedOnly,
         corner: FilletCorner::Ball,
         by: FilletBy::Radius,
+        section: qymcad_doc::FilletSection::Circular,
     }));
     bench.settle();
     let shares = |bench: &Bench| -> Vec<f64> {

@@ -191,6 +191,7 @@ fn a_rounding_holds_its_edge_when_the_mesh_is_recognised_again() {
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,
+        section: qymcad_doc::FilletSection::Circular,
     }));
     bench.settle();
     let set = |bench: &mut Bench, field: FeatureField, value: f64| {
@@ -279,6 +280,7 @@ fn a_rescaled_import_holds_its_names_through_opening() {
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,
+        section: qymcad_doc::FilletSection::Circular,
     }));
     bench.settle();
     assert!(

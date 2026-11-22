@@ -62,6 +62,7 @@ fn rounding(k: &Kernel, asked: Rounded) -> Work {
         radius: FilletRadius::Constant { radius: Length::mm(asked.radius) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
+        section: qymcad_kernel_port::FilletSection::Circular,
     })
 }
 
@@ -206,6 +207,7 @@ fn a_rounding_tried_on_copies_answers_the_build_on_the_document() {
         radius: FilletRadius::Constant { radius: Length::mm(6.0) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
+        section: qymcad_kernel_port::FilletSection::Circular,
     });
     let mut trial = document.beside();
     let copies = document.session().save_bodies(&[BodyKey::from_bits(BLOCK)]).expect("the block saved");
@@ -251,6 +253,7 @@ fn a_blend_the_memo_answers_lands_with_no_crack_to_take_out_again() {
             radius: FilletRadius::Constant { radius: Length::mm(3.999_999) },
             chain: qymcad_kernel_port::ChainReach::Tangent,
             corner: qymcad_kernel_port::FilletCorner::Ball,
+            section: qymcad_kernel_port::FilletSection::Circular,
         })
     };
     let cracks = |k: &Kernel| k.notes().iter().filter(|n| n.step == "clean/slivers").count();
@@ -279,6 +282,7 @@ fn rounding_at(k: &Kernel, at: &[Point3]) -> Work {
         radius: FilletRadius::Constant { radius: Length::mm(10.0) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::FilletCorner::Ball,
+        section: qymcad_kernel_port::FilletSection::Circular,
     })
 }
 
@@ -327,6 +331,7 @@ fn corner_taken(k: &mut Kernel, body: u64, corner: qymcad_kernel_port::FilletCor
         radius: FilletRadius::Constant { radius: Length::mm(1.0) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner,
+        section: qymcad_kernel_port::FilletSection::Circular,
     });
     k.apply(Ask::on(Lands { body, from: BLOCK }, work, Intent::ChangesFaces)).expect("the rounding of the corner");
     k.volume(BLOCK) - k.volume(body)
