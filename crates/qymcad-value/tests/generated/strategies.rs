@@ -502,7 +502,7 @@ pub(crate) fn limits() -> BoxedStrategy<Limits> {
         end(),
         end(),
         proptest::sample::select(&[NumberKind::Real, NumberKind::Whole][..]),
-        proptest::sample::select(&[ZeroRule::Takes, ZeroRule::Refused][..]),
+        proptest::sample::select(&[ZeroRule::Takes, ZeroRule::Refused, ZeroRule::Point][..]),
     )
         .prop_filter_map("a range with a finite number in it", |parts| {
             let min = parts.0.min(parts.1);

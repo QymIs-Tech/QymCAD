@@ -55,8 +55,6 @@ pub(crate) enum Precision {
     Exact,
     /// To about one per cent.
     Rough,
-    /// Span by span to a millionth: what a question answers.
-    Measured,
 }
 
 /// How a box is measured.
@@ -159,7 +157,6 @@ pub(crate) fn volume(cx: &Context, shape: &Shape, precision: Precision) -> Resul
     let precision = match precision {
         Precision::Exact => QymPrecision::Exact,
         Precision::Rough => QymPrecision::Rough,
-        Precision::Measured => QymPrecision::Measured,
     };
     let ask = QymVolumeAsk { shape: shape.ptr(), precision: Code::of(precision) };
     let mut out = QymVolumeOut { volume: 0.0 };

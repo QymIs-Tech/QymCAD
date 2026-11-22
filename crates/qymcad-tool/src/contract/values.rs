@@ -53,7 +53,7 @@ pub fn value_sweep(spec: &ValueSpec, typical: f64) -> Vec<SweptValue> {
         SweptValue { value: spec.range.min(), at: SweepAt::Low },
         SweptValue { value: spec.range.max(), at: SweepAt::High },
     ];
-    if spec.zero == ZeroRule::Takes {
+    if matches!(spec.zero, ZeroRule::Takes | ZeroRule::Point) {
         wanted.push(SweptValue { value: 0.0, at: SweepAt::Zero });
     }
     if spec.number == NumberKind::Real {

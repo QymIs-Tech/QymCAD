@@ -24,6 +24,8 @@ mod contract {
         mod a_corner_of_three_roundings_is_a_ball;
         mod a_corner_set_back_stops_each_rounding_at_its_distance;
         mod a_fault_of_occt_is_a_refusal;
+        mod a_radius_of_zero_at_a_vertex_brings_a_rounding_to_a_point;
+        mod a_rounded_body_splits_across_its_rounding;
         mod a_rounding_by_a_chord_keeps_its_width_across_its_edge;
         mod a_union_is_a_monolith;
         mod every_entry_of_the_bridge_is_guarded;

@@ -90,3 +90,28 @@ fn a_bevel_the_kernel_does_not_build_says_where_it_stopped() {
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+/// A BUILD THE KERNEL THROWS IN IS A BLEND NOT BUILT, said in words: one upper edge of a tee of two cylinders of R5
+/// rounded R2 alone (the edges picked only) throws inside the kernel's walk; the rounding is refused as an edge that
+/// takes no radius, never as a fault of the kernel.
+#[test]
+fn a_rounding_the_kernel_throws_on_is_refused_as_not_built_and_not_as_a_fault() {
+    let mut k = Kernel::new();
+    let at = crate::contract::fixture::tee(&mut k, crate::contract::fixture::TeeAt { upright: OUT + 1, tee: ASKED });
+    let edge = k.edge(ASKED, at);
+    let work = Work::Fillet(FilletAsk {
+        edges: EdgeChoice::Named { edges: vec![edge] },
+        radius: FilletRadius::Constant { radius: Length::mm(2.0) },
+        chain: ChainReach::Asked,
+        corner: qymcad_kernel_port::FilletCorner::Ball,
+    });
+    let got = k.apply(Ask::on(Lands { body: OUT, from: ASKED }, work, Intent::ChangesFaces));
+    assert!(
+        matches!(&got, Err(refused) if matches!(
+            refused.reason,
+            RefusalReason::BlendNotBuilt { .. } | RefusalReason::FilletRadiusTooBig { .. }
+        )),
+        "the edge of the tee rounded R2 alone came to {:?}, not refused as not built",
+        got.as_ref().map(|_| ()).map_err(|refused| &refused.reason)
+    );
+}

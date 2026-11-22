@@ -44,14 +44,17 @@
 
 namespace {
 
-/// How finely a volume a question asks is measured: by Gauss-Kronrod, span by span of every spline, to a millionth.
-/// The fixed rule the exact volume of a build is integrated by (asked without a precision) is exact on planes and
-/// quadrics and not on a spline: a prism of a closed spline of 60 mm came out 0.16 per cent short (452042 of
-/// 452784 mm^3, the area of its profile summed over 20000 points times its height); the adaptive rule asked a precision
-/// without spans came out 2 per cent over. Measured by spans every face takes three times the work (the cross matrix of
-/// the contract: 46 s -> 154 s with every volume so), so the exact volume a build judges its intent by takes the spans
-/// only on the faces of splines ([`qym_face_share`]); a question measures every face so.
+/// How finely the share of a face of a spline in a volume is measured: by Gauss-Kronrod, span by span, to a millionth.
+/// The fixed rule is exact on planes and quadrics and not on a spline: a prism of a closed spline of 60 mm came out
+/// 0.16 per cent short (452042 of 452784 mm^3, the area of its profile summed over 20000 points times its height); the
+/// adaptive rule asked a precision without spans came out 2 per cent over. By spans every face takes three times the
+/// work (the cross matrix of the contract: 46 s -> 154 s with every volume so), so only the faces of splines take them
+/// ([`qym_face_share`]).
 constexpr double QYM_MEASURED_VOLUME = 1e-6;
+/// The distance of `origin` from the plane of a face under which the face's share of a volume is left out: the share of
+/// a face d off its plane is d times its area over three, so a face of 10^4 mm^2 at 1e-7 mm weighs under 3.4e-4 mm^3,
+/// under the millionth Gauss-Kronrod measures a share to on a body of 340 mm^3 and more.
+constexpr double QYM_SHARE_LEFT_OUT = 1e-7;
 /// A radius at or below this is no round at all: a degenerate strip of a cone or a pole.
 constexpr double QYM_ROUND_FLOOR = 1e-9;
 
@@ -128,6 +131,9 @@ bool qym_placed_copy(const QymPlacedShape& placed, TopoDS_Shape& out) {
     return true;
 }
 
+/// The exact volume of one solid and its centre (defined below).
+GProp_GProps qym_solid_props(const TopoDS_Shape& solid, QymParallel lanes);
+
 /// THE VOLUME OF THE COMMON PART of two placed shapes, or `Unmeasured`. A quick rejection by their boxes comes first:
 /// boxes apart mean no interference, a measured nothing, and no costly boolean. Face-to-face contact gives about 0,
 /// which is not interference. A MEASURED ZERO AND A FAILURE ARE DIFFERENT ANSWERS: both used to be the same zero, and
@@ -145,9 +151,11 @@ QymInterferenceOut qym_interference(const QymContext& cx, const QymClashAsk& ask
     if (box_a.IsOut(box_b)) return QymInterferenceOut{QymMeasure::Measured, 0.0};
     BRepAlgoAPI_Common common;
     if (!qym_boolean(common, cx, a, b)) return unmeasured;
-    GProp_GProps props;
-    BRepGProp::VolumeProperties(common.Shape(), props);
-    return QymInterferenceOut{QymMeasure::Measured, std::max(0.0, props.Mass())};
+    // the common measured as every volume is, face by face (`qym_solid_props`)
+    double v = 0.0;
+    for (TopExp_Explorer ex(common.Shape(), TopAbs_SOLID); ex.More(); ex.Next())
+        v += qym_solid_props(ex.Current(), QymParallel::OneThread).Mass();
+    return QymInterferenceOut{QymMeasure::Measured, std::max(0.0, v)};
 }
 
 /// The point the integral of a solid's volume is taken about, as `BRepGProp::VolumeProperties` of OCCT 7.9 takes it
@@ -201,11 +209,21 @@ bool qym_fixed_rule_holds(const TopoDS_Face& face) {
     return true;
 }
 
-/// The share of `face` in the volume of its solid about `origin`: by the fixed rule where it is exact, else by
-/// Gauss-Kronrod span by span to a millionth. The spans cost: the block of 690 poles took 66 ms where the fixed rule
-/// took 1, so only the faces that need them take them.
+/// The share of `face` in the volume of its solid about `origin`: by the fixed rule where it is exact, nothing for a
+/// plane through `origin`, else by Gauss-Kronrod span by span to a millionth. The spans cost: the block of 690 poles
+/// took 66 ms where the fixed rule took 1, so only the faces that need them take them.
 GProp_GProps qym_face_share(const TopoDS_Face& face, const gp_Pnt& origin) {
-    if (!qym_fixed_rule_holds(face)) {
+    const bool fixed = qym_fixed_rule_holds(face);
+    // A PLANE THROUGH `origin` HAS NO SHARE: every point of it stands square to its normal from `origin`, so its share
+    // of the volume and every moment of it are zero exactly. Gauss-Kronrod, asked for a share of its value, does not
+    // reach a share of zero and runs on without end (measured: a piece of a cut cylinder rounded R1 and split through
+    // its axis, the mean of its vertices on the plane of the split)
+    if (!fixed) {
+        const BRepAdaptor_Surface surface(face, false);
+        if (surface.GetType() == GeomAbs_Plane && surface.Plane().Distance(origin) <= QYM_SHARE_LEFT_OUT)
+            return GProp_GProps(origin);
+    }
+    if (!fixed) {
         BRepGProp_Face spans(face, true);
         if (face.NbChildren() == 0) return BRepGProp_VinertGK(spans, origin, QYM_MEASURED_VOLUME);
         BRepGProp_Domain domain(face);
@@ -223,14 +241,16 @@ GProp_GProps qym_face_share(const TopoDS_Face& face, const gp_Pnt& origin) {
     return share;
 }
 
-/// THE EXACT VOLUME OF ONE SOLID, ITS FACES ON THE POOL: `BRepGProp::VolumeProperties` integrates face after face about
-/// one point and adds each face's share in the order of the walk; here every face is integrated about the same point,
-/// on a thread of its own when the pool is asked, and the shares added in that order, so a solid of planes and quadrics
-/// weighs what OCCT gives it to the last bit, and a face of a spline is measured by its spans ([`qym_face_share`]).
-/// Measured on the shipped propeller: the body after its five fillets (34 faces of fillet splines, 40 ms each) took
-/// 2.0 s on one thread, every cut of it asking it twice. A face OCCT integrates otherwise - no surface, an orientation
-/// neither forward nor reversed - sends the solid back to OCCT's own walk, by spans when a face needs them.
-double qym_solid_volume(const TopoDS_Shape& solid, QymParallel lanes) {
+/// THE EXACT VOLUME OF ONE SOLID AND ITS CENTRE, ITS FACES ON THE POOL: `BRepGProp::VolumeProperties` integrates face
+/// after face about one point and adds each face's share in the order of the walk; here every face is integrated about
+/// the same point, on a thread of its own when the pool is asked, and the shares added in that order, so a solid of
+/// planes and quadrics weighs what OCCT gives it to the last bit, and a face of a spline is measured by its spans
+/// ([`qym_face_share`]). Measured on the shipped propeller: the body after its five fillets (34 faces of fillet
+/// splines, 40 ms each) took 2.0 s on one thread, every cut of it asking it twice. A face OCCT integrates otherwise -
+/// no surface, an orientation neither forward nor reversed - sends the solid back to OCCT's own walk, by spans when a
+/// face needs them; that walk does not leave out the share of a plane through its point, and no body built or read so
+/// far has had such a face.
+GProp_GProps qym_solid_props(const TopoDS_Shape& solid, QymParallel lanes) {
     std::vector<TopoDS_Face> faces;
     bool spans = false;
     bool odd = false;
@@ -249,7 +269,7 @@ double qym_solid_volume(const TopoDS_Shape& solid, QymParallel lanes) {
         } else {
             BRepGProp::VolumeProperties(solid, g);
         }
-        return g.Mass();
+        return g;
     }
     const gp_Pnt origin = qym_volume_origin(solid);
     std::vector<GProp_GProps> shares(faces.size());
@@ -265,8 +285,11 @@ double qym_solid_volume(const TopoDS_Shape& solid, QymParallel lanes) {
     at.Transform(solid.Location());
     GProp_GProps sum(at);
     for (const GProp_GProps& share : shares) sum.Add(share);
-    return sum.Mass();
+    return sum;
 }
+
+/// The exact volume of one solid ([`qym_solid_props`]).
+double qym_solid_volume(const TopoDS_Shape& solid, QymParallel lanes) { return qym_solid_props(solid, lanes).Mass(); }
 
 /// THE EXACT BOX OF A SHAPE, ITS FACES ON THE POOL: `BRepBndLib::AddOptimal` boxes face after face (a search over each
 /// surface) and widens the box by each face's box in the order of the walk; here every face is boxed by the same call
@@ -321,17 +344,6 @@ double qym_exact_volume(const QymShape& s, QymParallel lanes) {
     return v;
 }
 
-double qym_measured_volume(const QymShape& s) {
-    if (s.measured_volume) return *s.measured_volume;
-    double v = 0.0;
-    for (TopExp_Explorer ex(s.shape, TopAbs_SOLID); ex.More(); ex.Next()) {
-        GProp_GProps g;
-        BRepGProp::VolumePropertiesGK(ex.Current(), g, QYM_MEASURED_VOLUME, false, true);
-        v += g.Mass();
-    }
-    if (v >= 0.0) s.measured_volume = v;
-    return v;
-}
 
 // A READING TO A PERCENT NEVER STANDS FURTHER OFF THAN THE SHARE ASKED: the adaptive rule answers its own estimate of
 // the relative error it reached, and on a spline face it can come out above the share asked; such a solid, or one of
@@ -429,7 +441,6 @@ QymStatus qym_ask_volume(const QymContext* cx, const QymVolumeAsk* ask, QymVolum
                 *out = QymVolumeOut{qym_exact_volume(*ask->shape, cx->parallel)};
                 return qym_ok();
             case QymPrecision::Rough: *out = QymVolumeOut{qym_rough_volume(*ask->shape, *cx)}; return qym_ok();
-            case QymPrecision::Measured: *out = QymVolumeOut{qym_measured_volume(*ask->shape)}; return qym_ok();
         }
         return qym_fault("ask/volume", "a precision of no known code");
     });
@@ -560,10 +571,9 @@ QymStatus qym_ask_solids(const QymContext* cx, const QymShape* shape, QymRows** 
         *rows = nullptr;
         if (!qym_alive(shape)) return qym_not_held(QymInput::Asked, "ask/solids");
         std::vector<QymSolidRow> out;
+        // face by face, as the exact volume is (`qym_solid_props`)
         for (TopExp_Explorer ex(shape->shape, TopAbs_SOLID); ex.More(); ex.Next()) {
-            GProp_GProps g;
-            BRepGProp::VolumePropertiesGK(ex.Current(), g, QYM_MEASURED_VOLUME, false, true,
-                                          true);
+            const GProp_GProps g = qym_solid_props(ex.Current(), QymParallel::OneThread);
             out.push_back(QymSolidRow{qym_point_of(g.CentreOfMass()), g.Mass()});
         }
         return qym_hand_out(qym_rows_of(std::move(out)), rows, "ask/solids");

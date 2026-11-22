@@ -23,3 +23,25 @@ void qym_round_faces_laid(const TopoDS_Shape& s, const QymLaidWork& work);
 /// vertex of its seam, the edges the healing remakes recorded in `context`, to be applied to the shape the pieces stand
 /// in. Defined in `naming_surfaces.cpp`.
 TopoDS_Face qym_pieces_joined(const std::vector<TopoDS_Face>& pieces, const occ::handle<ShapeBuild_ReShape>& context);
+
+/// The labels of type `type` of `in` carried through the merging `history` into `res`, the elements it made numbered
+/// after the last of `labels`; the Named labels of faces that gave way written to `absorbed` (null for none). Defined in
+/// `naming.cpp`; read by the monolith (`naming_merge.cpp`).
+QymLabels qym_through_merge(QymHistory& history, const TopoDS_Shape& in, const TopoDS_Shape& res, TopAbs_ShapeEnum type,
+                            const QymLabels& labels, std::vector<QymAbsorbedRow>* absorbed);
+
+/// Everything of type `type` in `res` left unlabelled (the operation's new geometry) given a Positional number from
+/// `next`, in the order of the shape. Defined in `naming.cpp`.
+void qym_fill_unlabelled(const TopoDS_Shape& res, TopAbs_ShapeEnum type, QymLabels& out, uint32_t& next);
+
+/// Only the elements of type `type` that stand in `res` kept: the carrying binds a source element too, gone or not.
+template <class Value>
+void qym_keep_standing(const TopoDS_Shape& res, TopAbs_ShapeEnum type,
+                       QymShapeMap<Value>& records) {
+    QymShapeMap<Value> kept;
+    for (TopExp_Explorer ex(res, type); ex.More(); ex.Next()) {
+        const Value* value = records.Seek(ex.Current());
+        if (value != nullptr && !kept.IsBound(ex.Current())) kept.Bind(ex.Current(), *value);
+    }
+    records = kept;
+}

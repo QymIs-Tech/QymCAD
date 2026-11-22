@@ -45,6 +45,9 @@ pub enum ZeroRule {
     Takes,
     /// Zero is refused: an offset or a thickness of zero builds nothing.
     Refused,
+    /// Zero is taken as a point, below the range: a rounding brought to nothing at a vertex; any other number holds
+    /// to the range.
+    Point,
 }
 
 /// An inclusive range of numbers, `min <= max`. The fields are private: every `Range` went through [`Range::new`].
@@ -104,11 +107,26 @@ impl Range {
     }
 }
 
+impl ZeroRule {
+    /// What the rule says of `value` where it is zero within [`tol::VALUE`]: refused, taken as zero, or nothing - the
+    /// range judges it - and nothing for any other number.
+    fn at_zero(self, value: f64) -> Option<Result<f64, LimitError>> {
+        if value.abs() > tol::VALUE {
+            return None;
+        }
+        match self {
+            ZeroRule::Refused => Some(Err(LimitError::Zero)),
+            ZeroRule::Point => Some(Ok(0.0)),
+            ZeroRule::Takes => None,
+        }
+    }
+}
+
 impl ValueSpec {
     /// The number `value` judged against this spec: the value itself when it is taken.
     ///
     /// The checks run in a fixed order, so one number gets one answer: not finite, then zero, then a fraction, then
-    /// the range. Zero, whole numbers and the range ends are compared within [`tol::VALUE`], so a formula that lands
+    /// the range. Zero under [`ZeroRule::Point`] is taken as zero, below the range. Zero, whole numbers and the range ends are compared within [`tol::VALUE`], so a formula that lands
     /// a rounding off its intent (`0.1*30` is 4e-15 off 3) is taken: a whole number is returned rounded, and a
     /// number within the tolerance outside an end is returned as that end.
     ///
@@ -119,8 +137,8 @@ impl ValueSpec {
         if !value.is_finite() {
             return Err(LimitError::NotFinite);
         }
-        if self.zero == ZeroRule::Refused && value.abs() <= tol::VALUE {
-            return Err(LimitError::Zero);
+        if let Some(said) = self.zero.at_zero(value) {
+            return said;
         }
         let value = match self.number {
             NumberKind::Real => value,

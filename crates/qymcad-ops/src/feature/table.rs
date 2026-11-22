@@ -62,6 +62,11 @@ pub(crate) const fn offset(span: Span) -> Takes {
     Takes { quantity: Quantity::Length, span, number: NumberKind::Real, zero: ZeroRule::Takes }
 }
 
+/// A length taken in `span`, or zero as a point below it: the radius of a rounding at a vertex, brought to nothing there.
+pub(crate) const fn point_or(span: Span) -> Takes {
+    Takes { quantity: Quantity::Length, span, number: NumberKind::Real, zero: ZeroRule::Point }
+}
+
 /// An angle in degrees; `zero` says whether zero builds anything.
 pub(crate) const fn angle(span: Span, zero: ZeroRule) -> Takes {
     Takes { quantity: Quantity::Angle, span, number: NumberKind::Real, zero }

@@ -141,7 +141,8 @@ proptest! {
         match spec.judge(x) {
             Ok(taken) => {
                 prop_assert!(taken.is_finite());
-                prop_assert!(min <= taken && taken <= max, "{} not in {}..={}", taken, min, max);
+                let point = case.limits.zero == ZeroRule::Point && taken == 0.0 && x.abs() <= tol::VALUE;
+                prop_assert!(point || (min <= taken && taken <= max), "{} not in {}..={}", taken, min, max);
                 prop_assert!((taken - x).abs() <= tol::VALUE * 2.0 + x.abs() * f64::EPSILON, "{} for {}", taken, x);
                 if case.limits.number == NumberKind::Whole && max - min >= 1.0 {
                     let at_an_end = taken.to_bits() == min.to_bits() || taken.to_bits() == max.to_bits();
@@ -161,6 +162,7 @@ proptest! {
                 prop_assert!((x - x.round()).abs() > tol::VALUE);
             }
             Err(LimitError::Below(said)) => {
+                prop_assert!(!(case.limits.zero == ZeroRule::Point && x.abs() <= tol::VALUE), "zero refused as a point");
                 prop_assert_eq!(said.min().to_bits(), min.to_bits());
                 prop_assert!(x.is_finite() && x.round().min(x) < min);
             }

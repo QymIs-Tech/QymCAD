@@ -638,7 +638,7 @@ Where a datum plane offset from a base stands: the base's frame moved by the off
 The behaviour of the kinds that change a body in place: fillet, chamfer, shell, draft, hole, thread, auger, push and
 
 - `const FILLET: Span` - A fillet radius.
-- `const AT_VERTEX: Span` - A fillet radius at one vertex, as at the edge: the kernel refuses a radius of zero (a blend brought to a point at a vertex is not built), so the field refuses it before Enter rather than the rebuild after it.
+- `const AT_VERTEX: Span` - A fillet radius at one vertex: the span of the edge, or exactly zero - the rounding brought to a point there, which the kernel takes as a point only at zero itself (`ChFi3d_Builder` compares the end of a section with zero exactly); zero at a corner of a block lands sound (`a_radius_of_zero_at_a_vertex_brings_a_rounding_to_a_point`).
 - `const SETBACK: Span` - A chamfer setback.
 - `const CORNER_SETBACK: Span` - How far a corner of a fillet stands back from its vertex, along each rounding: a corner nearer than its radius is refused by the kernel, a nought is the corner as the roundings meet, which the switch asks.
 - `const BEVEL: Span` - The angle of a chamfer from its reference face: a bevel lies strictly between the two faces.
@@ -864,6 +864,7 @@ What the behaviour of every kind is written with: a typed number of a kind with 
 - `pub(crate) struct Takes` - What a field takes: what it measures, its span, whether it takes fractions and whether zero is a value.
 - `pub(crate) const fn size(span: Span) -> Takes` - A size that builds nothing at zero: a length above zero.
 - `pub(crate) const fn offset(span: Span) -> Takes` - A length where zero is a value: a shift, an offset, a run-out, a rounding left out.
+- `pub(crate) const fn point_or(span: Span) -> Takes` - A length taken in `span`, or zero as a point below it: the radius of a rounding at a vertex, brought to nothing there.
 - `pub(crate) const fn angle(span: Span, zero: ZeroRule) -> Takes` - An angle in degrees; `zero` says whether zero builds anything.
 - `pub(crate) const fn count(span: Span) -> Takes` - A whole count above zero.
 - `pub(crate) const fn factor(span: Span) -> Takes` - A factor above zero.

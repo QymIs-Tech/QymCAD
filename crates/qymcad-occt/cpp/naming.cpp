@@ -32,11 +32,6 @@
 
 namespace {
 
-/// THE MERGING TOLERANCE of a monolith, linear (mm) and angular (rad): real models carry about 1e-5 of noise
-/// (snapping to the tessellation, dragged heights) - "nearly coplanar" walls would not merge, the body was fractured by
-/// seams and fillets died. 1e-4 is an order of magnitude below any design intent, so only noise merges.
-constexpr double QYM_UNIFY_TOLERANCE = 1e-4;
-
 /// The fields of a label its kind reads, the others zero: two labels `qym_same_label` calls one have one key.
 struct QymLabelKey {
     uint32_t kind;
@@ -230,23 +225,6 @@ void qym_after_the_recipe(const QymShape& q, QymCounters& next) noexcept {
     next.edges = std::max(next.edges, qym_next_positional(q.edges));
 }
 
-/// Everything left unlabelled (the operation's new geometry) gets a Positional number, in the order of the shape.
-void qym_fill_unlabelled(const TopoDS_Shape& res, TopAbs_ShapeEnum type, QymLabels& out, uint32_t& next) {
-    for (TopExp_Explorer ex(res, type); ex.More(); ex.Next())
-        if (!out.IsBound(ex.Current())) out.Bind(ex.Current(), qym_positional(next++));
-}
-
-/// Only the elements of type `type` that stand in `res` kept: the carrying binds a source element too, gone or not.
-template <class Value>
-void qym_keep_standing(const TopoDS_Shape& res, TopAbs_ShapeEnum type,
-                       QymShapeMap<Value>& records) {
-    QymShapeMap<Value> kept;
-    for (TopExp_Explorer ex(res, type); ex.More(); ex.Next()) {
-        const Value* value = records.Seek(ex.Current());
-        if (value != nullptr && !kept.IsBound(ex.Current())) kept.Bind(ex.Current(), *value);
-    }
-    records = kept;
-}
 
 /// THE FACE BESIDE EACH FREE EDGE OF A SHEET, carried to the edges of the result made from it: a piece of an edge keeps
 /// the face its whole stood against, an edge left as it was keeps its own.
@@ -262,7 +240,9 @@ void qym_carry_beside(QymHistory& history, const QymShape& source, const TopoDS_
     }
 }
 
-/// The labels of type `type` carried through the merging of a monolith, the new elements numbered.
+}  // namespace
+
+// The labels of type `type` carried through the merging of a monolith, the new elements numbered.
 QymLabels qym_through_merge(QymHistory& history, const TopoDS_Shape& in, const TopoDS_Shape& res, TopAbs_ShapeEnum type,
                             const QymLabels& labels, std::vector<QymAbsorbedRow>* absorbed) {
     QymLabels out;
@@ -275,94 +255,10 @@ QymLabels qym_through_merge(QymHistory& history, const TopoDS_Shape& in, const T
     return out;
 }
 
-/// The records of the pieces of a split: which face a piece is a piece of, and its place among the pieces.
-struct QymSplits {
-    QymLabels of;
-    QymPlaces index;
-};
-
-/// THE RECORDS OF THE PIECES OF A SPLIT carried through the merging of a monolith: a piece the merging rebuilt - its
-/// neighbour merged, an edge of it joined - is still that piece of that face, at that place. A merged face keeps the
-/// record of the one source whose label it wears (`after`), the winner of `qym_label_wins`, so the record and the label
-/// tell one face; a source that lost the label hands no record on. Left on the faces as they were before, a rebuilt
-/// piece kept only its Positional number: measured on a pattern of three copies of a shelled ring turned about an axis
-/// across it, 12 faces of the union were named by where they lie. The faces are walked in the order of `in`.
-QymSplits qym_splits_through(QymHistory& history, const TopoDS_Shape& in, const QymShape& before,
-                             const QymLabels& after) {
-    QymSplits out;
-    for (TopExp_Explorer ex(in, TopAbs_FACE); ex.More(); ex.Next()) {
-        const QymLabel* of = before.split_of.Seek(ex.Current());
-        const uint32_t* index = before.split_index.Seek(ex.Current());
-        const QymLabel* own = before.faces.Seek(ex.Current());
-        // a piece wears a number and takes its name from the record; a face wearing a name of the document is that
-        // face, whatever record a merge before left on it: carried, the record renamed the wall of the earlier of two
-        // bars united into a piece of the later one
-        if (of == nullptr || index == nullptr || own == nullptr || own->kind == QymLabelKind::Named) continue;
-        const auto bind = [&](const TopoDS_Shape& image) {
-            const QymLabel* wears = after.Seek(image);
-            if (wears == nullptr || !qym_same_label(*wears, *own) || out.of.IsBound(image)) return;
-            out.of.Bind(image, *of);
-            out.index.Bind(image, *index);
-        };
-        const QymShapeList& images = history.Modified(ex.Current());
-        if (images.IsEmpty()) bind(ex.Current());
-        for (QymShapeList::Iterator im(images); im.More(); im.Next()) bind(im.Value());
-    }
-    return out;
-}
-
-}  // namespace
-
-/// A MONOLITH: after a boolean, COPLANAR faces and COLLINEAR edges merged (`qym_merge_same_domain`). Without it
-/// the seam left by a fuse or a cut keeps doubled edges, and the tools (chamfer, fillet, shell) see "two edges instead
-/// of one" - the body becomes unusable. Labels are carried through the history of the merging by the one carrying of
-/// the bridge; the Named labels of faces that gave way are recorded as absorbed. A merging that fails leaves the shape
-/// as it was, no worse than before; the failure is not the operation's.
-void qym_unify(QymShape& q) {
-    TopoDS_Shape merged;
-    QymLabels faces;
-    QymLabels edges;
-    QymSplits splits;
-    std::vector<QymAbsorbedRow> absorbed = q.absorbed;
-    const QymStatus done = qym_guarded("result/unify", [&]() -> QymStatus {
-        // the round faces of one surface laid on one first: the merging joins only faces on one surface object
-        // whose lines run on across the edge between them (`naming_surfaces.cpp`)
-        QymStatus said = qym_fault("result/unify", "the merging gave nothing");
-        qym_round_faces_laid(q.shape, [&](const TopoDS_Shape& laid, QymHistory& relaid) {
-            const occ::handle<ShapeUpgrade_UnifySameDomain> uni = qym_merge_same_domain(laid, nullptr);
-            if (uni->Shape().IsNull()) return;
-            QymToolsHistory merging(uni->History());
-            QymChainHistory history(relaid, merging);
-            faces = qym_through_merge(history, q.shape, uni->Shape(), TopAbs_FACE, q.faces, &absorbed);
-            edges = qym_through_merge(history, q.shape, uni->Shape(), TopAbs_EDGE, q.edges, nullptr);
-            splits = qym_splits_through(history, q.shape, q, faces);
-            merged = uni->Shape();
-            said = qym_ok();
-        });
-        return said;
-    });
-    if (!qym_is_ok(done)) return;
-    q.shape = merged;
-    q.faces = faces;
-    q.edges = edges;
-    q.split_of = splits.of;
-    q.split_index = splits.index;
-    q.absorbed = absorbed;
-    // the carrying binds the elements that merged away too: only what stands in the monolith keeps a label
-    qym_keep_standing(q.shape, TopAbs_FACE, q.faces);
-    qym_keep_standing(q.shape, TopAbs_EDGE, q.edges);
-    qym_keep_standing(q.shape, TopAbs_FACE, q.split_of);
-    qym_keep_standing(q.shape, TopAbs_FACE, q.split_index);
-}
-
-occ::handle<ShapeUpgrade_UnifySameDomain> qym_merge_same_domain(const TopoDS_Shape& in, const QymShapeSet* keep) {
-    occ::handle<ShapeUpgrade_UnifySameDomain> uni = new ShapeUpgrade_UnifySameDomain(in, true, true,
-                                                                                 false);
-    if (keep != nullptr) uni->KeepShapes(*keep);
-    uni->SetLinearTolerance(QYM_UNIFY_TOLERANCE);
-    uni->SetAngularTolerance(QYM_UNIFY_TOLERANCE);
-    uni->Build();
-    return uni;
+// Everything left unlabelled (the operation's new geometry) gets a Positional number, in the order of the shape.
+void qym_fill_unlabelled(const TopoDS_Shape& res, TopAbs_ShapeEnum type, QymLabels& out, uint32_t& next) {
+    for (TopExp_Explorer ex(res, type); ex.More(); ex.Next())
+        if (!out.IsBound(ex.Current())) out.Bind(ex.Current(), qym_positional(next++));
 }
 
 std::unique_ptr<QymShape> qym_result(QymHistory& history, const TopoDS_Shape& res, const QymResultSpec& spec) {

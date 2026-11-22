@@ -40,7 +40,9 @@ The records of `src/ffi` and the headers of `cpp/` are split by what they hold b
 1. Every entry returns `QymStatus`: `QymReason::Ok` and every output written, or the reason, its facts and the
    kernel's own words in `detail`, and no output written. `Ok` with a null shape or result object is never returned.
 2. Every entry is `noexcept` and runs its body in `qym_guarded` (`common.hpp`): OCCT's signals turned into exceptions
-   on the thread, every exception caught and written as `KernelFault` with its words. No `catch` drops its words.
+   on the thread, every exception caught and written as `KernelFault` with its words; an exception of the build of a
+   blend is caught where it is built and said as the blend not built (`BlendNotBuilt`, the kernel's words kept). No
+   `catch` drops its words.
 3. Pointers are checked before use, first thing: a null context, request, view or output is `KernelFault` ("null
    ..."; `qym_need`); a null shape inside a request is `BodyNotHeld` naming the input its field documents
    (`qym_alive`, `qym_not_held`); a list of one or more items behind a null pointer is `KernelFault`
@@ -173,9 +175,9 @@ regions -, `build_prism.cpp` 1, `build_sweep.cpp` 3, `build_primitive.cpp` 2, `b
 `blend_seams.cpp` 0 - the seams moved off -, `blend_limit.cpp` 2, `shell.cpp` 3, `faces_tilt.cpp` 2, `faces_cut.cpp` 3,
 `faces_design.cpp` 4, `helical.cpp` 1, `heal.cpp` 3); half B, 13 files, 47 entries (`signals.cpp` 5,
 `handles.cpp` 4, `questions.cpp` 15, `mesh.cpp` 6, `mesh_body.cpp` 1, `recognised.cpp` 2 with `recognised_faces.cpp` and
-`recognised_surfaces.cpp`, `naming.cpp` 6, `exchange.cpp` 3 with `exchange_names.cpp`, `exchange_write.cpp` 1, `blob.cpp`
+`recognised_surfaces.cpp`, `naming.cpp` 6 with `naming_merge.cpp`, `exchange.cpp` 3 with `exchange_names.cpp`, `exchange_write.cpp` 1, `blob.cpp`
 4). Half B also defines the shared functions `common.hpp` declares for it: `qym_signals_here`, `qym_alone`
-(`signals.cpp`), `qym_own_copy` (`handles.cpp`), `qym_exact_volume`, `qym_rough_volume`, `qym_measured_volume`, `qym_validity`, `qym_kind_of`,
+(`signals.cpp`), `qym_own_copy` (`handles.cpp`), `qym_exact_volume`, `qym_rough_volume`, `qym_validity`, `qym_kind_of`,
 `qym_largest_tolerance` (`questions.cpp`), `qym_result`, `qym_born`, `qym_note_beside` (`naming.cpp`), `qym_mesh_shells` (`mesh_body.cpp`); half A
 defines `qym_wire_build` (`build.cpp`), the one heal `qym_healed`, `qym_over_ceiling`, `qym_face_out` and
 `qym_heal_pinched_faces` (`heal.cpp`, the last given the session's context so its

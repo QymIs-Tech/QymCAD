@@ -17,7 +17,7 @@ same_cases!(joint_slot_out, joint_slot_in, JointSlot, wit::JointSlot, [First, Se
 same_cases!(slot_role_out, slot_role_in, SlotRole, wit::SlotRole, [Drive, LimitMin, LimitMax]);
 same_cases!(quantity_out, quantity_in, Quantity, wit::Quantity, [Length, Angle, Count, Ratio, Scale, Plain]);
 same_cases!(number_kind_out, number_kind_in, NumberKind, wit::NumberKind, [Real, Whole]);
-same_cases!(zero_out, zero_in, ZeroRule, wit::ZeroRule, [Takes, Refused]);
+same_cases!(zero_out, zero_in, ZeroRule, wit::ZeroRule, [Takes, Refused, Point]);
 same_cases!(
     feature_code_out,
     feature_code_in,

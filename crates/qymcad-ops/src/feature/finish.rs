@@ -20,15 +20,16 @@ use qymcad_phrase::{Arg, Measure, Phrase, Precision, key};
 use qymcad_value::{Limits, ZeroRule};
 
 use super::table::{
-    Declared, LONGEST, Number, Read, Span, Takes, angle, count, declared, listed, number, offset, size,
+    Declared, LONGEST, Number, Read, Span, Takes, angle, count, declared, listed, number, offset, point_or, size,
 };
 use super::{FeatureBehaviour, Trial};
 
 /// A fillet radius.
 const FILLET: Span = Span { min: 0.05, max: 1000.0 };
 
-/// A fillet radius at one vertex, as at the edge: the kernel refuses a radius of zero (a blend brought to a point at a
-/// vertex is not built), so the field refuses it before Enter rather than the rebuild after it.
+/// A fillet radius at one vertex: the span of the edge, or exactly zero - the rounding brought to a point there, which
+/// the kernel takes as a point only at zero itself (`ChFi3d_Builder` compares the end of a section with zero exactly);
+/// zero at a corner of a block lands sound (`a_radius_of_zero_at_a_vertex_brings_a_rounding_to_a_point`).
 const AT_VERTEX: Span = Span { min: 0.05, max: 1000.0 };
 
 /// A chamfer setback.
@@ -103,7 +104,7 @@ pub(super) fn fillet_takes(field: FeatureField) -> Option<Takes> {
     } else if field == FeatureField::Distance {
         Some(size(CORNER_SETBACK))
     } else {
-        matches!(field, FeatureField::VertexRadius(_)).then_some(size(AT_VERTEX))
+        matches!(field, FeatureField::VertexRadius(_)).then_some(point_or(AT_VERTEX))
     }
 }
 

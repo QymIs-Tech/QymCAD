@@ -384,7 +384,15 @@ size_t add_chamfer_edges(BRepFilletAPI_MakeChamfer& mk, const QymShape& body, co
 template <class Maker>
 Tried finish(Maker& mk, size_t added, const QymShape& body, const BlendJob& job, const BlendEdges& found, Seams seams) {
     if (added == 0) return Tried{not_built(job, "blend/edges", "no edge asked can carry a blend"), nullptr};
-    qym_build_alone(QymShared::Blend, mk);
+    // AN EXCEPTION OF THE BUILD IS A BLEND NOT BUILT: the walk of the kernel throwing on its own data is its way of
+    // failing these edges, said as where it stopped, and the door tries what it tries after a blend not built (measured:
+    // one edge of a tee of two cylinders of R5 rounded R2 alone throws `TopOpeBRepDS_DataStructure::Point`)
+    try {
+        OCC_CATCH_SIGNALS
+        qym_build_alone(QymShared::Blend, mk);
+    } catch (Standard_Failure const& failure) {
+        return Tried{not_built(job, "blend/build", failure.what()), nullptr};
+    }
     if (!mk.IsDone()) {
         const std::string told = told_by(mk);
         const char* what = told.empty() ? "the kernel could not blend these edges at this size" : told.c_str();
@@ -629,7 +637,9 @@ extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* 
             if (!(radii.fallback > 0.0)) return qym_not_above_zero(QymSizeName::Radius, "fillet");
             reach = radii.fallback;
             for (const QymRadiusAt& at : qym_items(radii.at)) {
-                if (!(at.radius > 0.0)) return qym_not_above_zero(QymSizeName::Radius, "fillet");
+                // zero at a vertex brings the rounding to a point there
+                if (!(at.radius >= 0.0) || !std::isfinite(at.radius))
+                    return qym_not_above_zero(QymSizeName::Radius, "fillet");
                 reach = std::max(reach, at.radius);
             }
         } else if (ask->radius.tag == QymFilletRadiusTag::Chord) {

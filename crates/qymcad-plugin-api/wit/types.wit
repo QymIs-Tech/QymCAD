@@ -357,10 +357,12 @@ interface types {
         whole,
     }
 
-    /// Whether zero is taken.
+    /// Whether zero is taken: as a value, refused, or as a point below the range (a rounding brought to nothing at a
+    /// vertex).
     enum zero-rule {
         takes,
         refused,
+        point,
     }
 
     /// The closed range a value is judged against.

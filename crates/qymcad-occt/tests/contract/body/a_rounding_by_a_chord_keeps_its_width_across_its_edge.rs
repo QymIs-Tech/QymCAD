@@ -20,9 +20,9 @@ const BODY: u64 = 1;
 /// The cylinder split by the slanted plane.
 const SPLIT: u64 = 2;
 /// The cylinder with its top cut by the plane.
-const CUT: u64 = 3;
+pub(crate) const CUT: u64 = 3;
 /// The body rounded.
-const ROUNDED: u64 = 4;
+pub(crate) const ROUNDED: u64 = 4;
 /// The radius of the cylinder.
 const RADIUS: f64 = 20.0;
 /// The height the slanted plane crosses the axis at.
@@ -30,7 +30,7 @@ const CROSSING: f64 = 30.0;
 /// The slope of the cut from the level, degrees.
 const SLOPE: f64 = 30.0;
 /// The chord asked of the rounding of the cut.
-const CHORD: f64 = 4.0;
+pub(crate) const CHORD: f64 = 4.0;
 /// The share of the chord the rounding of the cut keeps to: a thousandth.
 const WITHIN: f64 = 1e-3;
 
@@ -49,7 +49,7 @@ fn by_chord(k: &mut Kernel, body: u64, at: Point3, chord: f64) -> Result<(), Str
 }
 
 /// The point of the edge of the cut at the turn `angle` (radians) round the axis.
-fn on_the_cut(angle: f64) -> Point3 {
+pub(crate) fn on_the_cut(angle: f64) -> Point3 {
     let x = RADIUS * angle.cos();
     Point3 { x, y: RADIUS * angle.sin(), z: CROSSING + x * SLOPE.to_radians().tan() }
 }
@@ -98,11 +98,10 @@ fn a_rounding_by_a_chord_of_an_edge_between_planes_is_a_ball_rolled_at_its_radiu
     assert!((got - want).abs() < 1e-6, "the block rounded by a chord of {CHORD} left {got} mm^3, not {want}");
 }
 
-/// ON THE ELLIPSE OF A SLANTED CUT the angle between the cut and the side runs from 60 to 120 deg round the cylinder;
-/// the rounding by a chord of 4 measured across it at eight turns round the axis is 4 wide to a thousandth at each.
-#[test]
-fn a_rounding_by_a_chord_of_the_cut_of_a_cylinder_keeps_its_width_all_round() {
-    let mut k = Kernel::new();
+/// The cylinder of R20 and 60 high cut by the plane through (0, 0, 30) at 30 deg from the level, its lower piece
+/// landed as [`CUT`]: the edge of the cut is an ellipse along which the angle between the cut and the side runs from 60
+/// to 120 deg.
+pub(crate) fn cut_cylinder(k: &mut Kernel) {
     let rod =
         rod_at(Rod { radius: RADIUS, height: 2.0 * CROSSING }, Point3::ORIGIN, qymcad_kernel_port::Combine::NewBody);
     k.apply(Ask::new_body(BODY, rod)).expect("the cylinder");
@@ -114,6 +113,14 @@ fn a_rounding_by_a_chord_of_the_cut_of_a_cylinder_keeps_its_width_all_round() {
         .expect("the split");
     let lower = Work::TakeSolid(TakeSolidAsk { solid: SolidIndex { index: 0 }, pieces: PiecesTaken::AsCarried });
     k.apply(Ask::on(Lands { body: CUT, from: SPLIT }, lower, Intent::ChangesFaces)).expect("the lower piece");
+}
+
+/// ON THE ELLIPSE OF A SLANTED CUT the angle between the cut and the side runs from 60 to 120 deg round the cylinder;
+/// the rounding by a chord of 4 measured across it at eight turns round the axis is 4 wide to a thousandth at each.
+#[test]
+fn a_rounding_by_a_chord_of_the_cut_of_a_cylinder_keeps_its_width_all_round() {
+    let mut k = Kernel::new();
+    cut_cylinder(&mut k);
     // the ellipse of the cut, by a point of it away from the seam of the side
     by_chord(&mut k, CUT, on_the_cut(PI / 2.0), CHORD).expect("the rounding of the cut by a chord");
     let mut off = Vec::new();
@@ -136,19 +143,7 @@ fn a_rounding_by_a_chord_of_the_cut_of_a_cylinder_keeps_its_width_all_round() {
 #[test]
 fn a_rounding_by_a_chord_of_an_edge_whose_faces_meet_smoothly_is_refused() {
     let mut k = Kernel::new();
-    let rod = rod_at(Rod { radius: 5.0, height: 20.0 }, Point3::ORIGIN, qymcad_kernel_port::Combine::NewBody);
-    k.apply(Ask::new_body(BODY, rod)).expect("the upright cylinder");
-    let lying = crate::contract::fixture::lying_roll(qymcad_math::Placement::IDENTITY);
-    let Work::Primitive(mut across) = lying else { panic!("the lying cylinder is a primitive") };
-    across.combine = qymcad_kernel_port::Combine::Add;
-    k.apply(Ask::on(Lands { body: SPLIT, from: BODY }, Work::Primitive(across), Intent::AddsVolume)).expect("the tee");
-    let edge = k
-        .edges(SPLIT)
-        .into_iter()
-        .filter(|e| e.edge.middle.z > 12.0 && e.edge.middle.z < 18.0)
-        .map(|e| e.edge.middle)
-        .next()
-        .expect("an edge where the cylinders cross");
+    let edge = crate::contract::fixture::tee(&mut k, crate::contract::fixture::TeeAt { upright: BODY, tee: SPLIT });
     let got = by_chord(&mut k, SPLIT, edge, 2.0);
     assert!(
         got.as_ref().is_err_and(|reason| reason.starts_with("ChordFacesTangent")),

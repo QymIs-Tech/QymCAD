@@ -440,8 +440,6 @@ struct QymShape {
     mutable std::optional<double> exact_volume;
     /// The volume to a per cent once counted: asked of a body by every blend of it, 20-50 ms a time on 80 faces.
     mutable std::optional<double> rough_volume;
-    /// The volume measured span by span once counted: what a question answers, three times the work of the exact one.
-    mutable std::optional<double> measured_volume;
     /// The check of a sound solid once made: 100 ms on 80 faces, asked three times of every blend result.
     mutable std::optional<QymValidity> validity;
     /// The exact box once counted: 0.6 s on 80 faces, 51 of them splines.
@@ -463,7 +461,6 @@ inline bool qym_alive(const QymShape* shape) noexcept { return shape != nullptr 
 inline void qym_forget_memos(QymShape& s) noexcept {
     s.exact_volume.reset();
     s.rough_volume.reset();
-    s.measured_volume.reset();
     s.validity.reset();
     s.exact_box.reset();
     s.fresh.reset();
@@ -827,7 +824,8 @@ enum class QymUnify { Keep, Merge };
 /// within the merging tolerance (1e-4 mm and 1e-4 rad: real models carry about 1e-5 of noise, so only noise merges),
 /// the shapes of `keep` (null for none) left standing. The monolith after a boolean (`qym_unify`) and the gluing of
 /// the pieces of a face cut opposite its seam (`blend_seams.cpp`) merge through it; the caller carries its labels
-/// through the history. Defined in `naming.cpp`.
+/// through the history. An edge where a surface not periodic that way meets itself is never merged away. Defined in
+/// `naming_merge.cpp`.
 occ::handle<ShapeUpgrade_UnifySameDomain> qym_merge_same_domain(const TopoDS_Shape& in, const QymShapeSet* keep);
 
 /// The faces of `q` on one surface and its edges on one line merged in place, labels carried: what a result built with
@@ -890,9 +888,6 @@ double qym_exact_volume(const QymShape& s, QymParallel lanes = QymParallel::OneT
 /// The volume to the share `cx` names (`tol::ROUGH_VOLUME`), remembered; a solid whose reading claims a larger error
 /// is taken exactly. Defined in `questions.cpp`.
 double qym_rough_volume(const QymShape& s, const QymContext& cx);
-/// The volume measured span by span to a ten-millionth, remembered: what the question of a volume answers. Defined in
-/// `questions.cpp`.
-double qym_measured_volume(const QymShape& s);
 /// Whether the shape is a sound solid, remembered; its sub-shapes checked on the pool with `QymParallel::Pool`. Defined
 /// in `questions.cpp`.
 QymValidity qym_validity(const QymShape& s, QymParallel lanes = QymParallel::OneThread);

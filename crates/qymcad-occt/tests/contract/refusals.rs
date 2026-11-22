@@ -20,7 +20,7 @@ use qymcad_math::{Angle, AxisLine, Frame3, Length, Placement, Point2, Point3, Re
 use qymcad_mesh::Mesh;
 
 use super::cross_shapes::fillet;
-use super::fixture::{Ask, Asked, Kernel, Lands, Rod, block_work, level, on_table, rectangle, rod_at};
+use super::fixture::{Ask, Asked, Kernel, Lands, block_work, level, on_table, rectangle};
 use super::reasons::{ALL, tag};
 
 /// The block of 10 at the origin.
@@ -244,23 +244,7 @@ fn rows() -> Vec<Row> {
             reason: "ChordFacesTangent",
             run: |k| {
                 // where two cylinders of one radius cross, their faces meet tangent at the ends of each edge
-                k.apply(Ask::new_body(
-                    BLOCK,
-                    rod_at(Rod { radius: 5.0, height: 20.0 }, Point3::ORIGIN, Combine::NewBody),
-                ))
-                .expect("the upright cylinder");
-                let Work::Primitive(mut across) = super::fixture::lying_roll(Placement::IDENTITY) else {
-                    panic!("the lying cylinder is a primitive")
-                };
-                across.combine = Combine::Add;
-                k.apply(Ask::on(Lands { body: OBTUSE, from: BLOCK }, Work::Primitive(across), Intent::AddsVolume))
-                    .expect("the tee");
-                let at = k
-                    .edges(OBTUSE)
-                    .into_iter()
-                    .map(|e| e.edge.middle)
-                    .find(|m| m.z > 12.0 && m.z < 18.0)
-                    .expect("an edge where the cylinders cross");
+                let at = super::fixture::tee(k, super::fixture::TeeAt { upright: BLOCK, tee: OBTUSE });
                 let edge = k.edge(OBTUSE, at);
                 let work = Work::Fillet(FilletAsk {
                     edges: EdgeChoice::Named { edges: vec![edge] },

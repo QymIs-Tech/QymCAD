@@ -110,6 +110,8 @@ What a value field takes, declared once beside the field, and the one judge of a
   - `pub fn new(ends: RangeInclusive<f64>) -> Option<Range>` - The numbers of `ends`, both included (`min..=max`).
   - `pub const fn min(self) -> f64` - The lowest value taken.
   - `pub const fn max(self) -> f64` - The highest value taken.
+- `impl ZeroRule`
+  - `fn at_zero(self, value: f64) -> Option<Result<f64, LimitError>>` - What the rule says of `value` where it is zero within [`tol::VALUE`]: refused, taken as zero, or nothing - the range judges it - and nothing for any other number.
 - `impl ValueSpec`
   - `pub fn judge(&self, value: f64) -> Result<f64, LimitError>` - The number `value` judged against this spec: the value itself when it is taken.
 - `fn bound(value: f64) -> Arg` - A bound of a range, as a number argument of a phrase.

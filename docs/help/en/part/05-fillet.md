@@ -15,6 +15,8 @@ Key **F**.
 **A different radius at the ends**: with the tool in hand, click a corner (a vertex) on a picked edge — a radius field
 of its own appears at the corner. The radius varies along the edge from corner to corner.
 
+**A point at a corner**: type 0 at a corner, and the fillet runs down to nothing there.
+
 **By chord** in the bar above: instead of the radius, type the **Chord** — the width of the fillet across the edge,
 from where it touches one face to where it touches the other. Where the angle between the faces changes along the
 edge, the radius changes with it and the width stays the same. A different radius at the ends is not offered by chord.

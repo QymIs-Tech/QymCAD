@@ -504,8 +504,6 @@ codes! {
         Exact = 1,
         /// The volume to about one per cent, remembered on the shape once counted.
         Rough = 2,
-        /// The volume to a ten-millionth on splines too, what a question answers; remembered.
-        Measured = 3,
     }
 }
 

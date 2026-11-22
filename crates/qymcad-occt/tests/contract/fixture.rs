@@ -266,6 +266,36 @@ impl Kernel {
     }
 }
 
+/// Where the bodies of a tee land: the upright cylinder first, the tee after.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TeeAt {
+    /// The upright cylinder.
+    pub(crate) upright: u64,
+    /// The tee.
+    pub(crate) tee: u64,
+}
+
+/// THE TEE: an upright cylinder of R5 and 20 high on the origin crossed by the lying one of [`lying_roll`], of the same
+/// radius, united; the middle of an upper edge where they cross, (3.536, 3.536, 13.536): a quarter of an ellipse from
+/// (5, 0, 10), where the faces of the two cylinders meet tangent, to (0, 5, 15), where the next quarter goes on from it
+/// smoothly - not the seam of the upright cylinder, which also runs above the crossing.
+pub(crate) fn tee(k: &mut Kernel, at: TeeAt) -> Point3 {
+    let upright = rod_at(Rod { radius: 5.0, height: 20.0 }, Point3::ORIGIN, Combine::NewBody);
+    k.apply(Ask::new_body(at.upright, upright)).expect("the upright cylinder");
+    let Work::Primitive(mut across) = lying_roll(Placement::IDENTITY) else {
+        panic!("the lying cylinder is a primitive")
+    };
+    across.combine = Combine::Add;
+    k.apply(Ask::on(Lands { body: at.tee, from: at.upright }, Work::Primitive(across), Intent::AddsVolume))
+        .expect("the tee");
+    k.edges(at.tee)
+        .into_iter()
+        .filter(|e| e.junction != Junction::Seam)
+        .map(|e| e.edge.middle)
+        .find(|m| m.z > 12.0 && m.z < 15.0 && m.x > 1.0 && m.y > 1.0)
+        .expect("an upper edge where the cylinders cross")
+}
+
 /// A block of `size` with its least corner at `at` as a work of its own.
 pub(crate) fn block_at(size: Vec3, at: Point3, combine: Combine) -> Work {
     let size = BlockSize { x: Length::mm(size.x), y: Length::mm(size.y), z: Length::mm(size.z) };

@@ -25,7 +25,7 @@ pub enum EdgeChoice {
 pub struct RadiusAt {
     /// The vertex, matched to the body's vertex within 1e-6 mm (the point comes from a rebuild of the same body).
     pub at: Point3,
-    /// The radius there, above zero.
+    /// The radius there, zero or above: zero brings the rounding to a point at that vertex.
     pub radius: Length,
 }
 

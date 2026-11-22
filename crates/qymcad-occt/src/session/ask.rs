@@ -48,7 +48,7 @@ pub(super) fn answer(asking: &Asking<'_>, question: &Question) -> Result<Answer,
             Answer::FaceEdges(labels.into_iter().filter_map(bridge::Label::name).collect())
         }
         Question::Validity { body } => Answer::Validity(bridge::validity(cx, asked(*body)?)?),
-        Question::Volume { body } => Answer::Volume(bridge::volume(cx, asked(*body)?, Precision::Measured)?),
+        Question::Volume { body } => Answer::Volume(bridge::volume(cx, asked(*body)?, Precision::Exact)?),
         Question::Solids { body } => Answer::Solids(
             bridge::solids(cx, asked(*body)?)?
                 .into_iter()

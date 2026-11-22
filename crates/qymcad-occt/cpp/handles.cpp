@@ -78,7 +78,6 @@ QymStatus qym_shape_copy(const QymContext* cx, const QymShape* shape, QymShape**
         // case of the examples (534 faces). The faces the operation made are shapes of the original and stay behind.
         made->exact_volume = shape->exact_volume;
         made->rough_volume = shape->rough_volume;
-        made->measured_volume = shape->measured_volume;
         made->validity = shape->validity;
         made->exact_box = shape->exact_box;
         return qym_hand_out(std::move(made), out, "shape/copy");

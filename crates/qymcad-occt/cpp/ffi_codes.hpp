@@ -401,7 +401,6 @@ enum class QymBodyKind : uint32_t {
 enum class QymPrecision : uint32_t {
     Exact = 1,  ///< The exact volume, remembered on the shape once counted.
     Rough = 2,  ///< The volume to about one per cent, remembered on the shape once counted.
-    Measured = 3,  ///< The volume to a ten-millionth on splines too, what a question answers; remembered.
 };
 
 /// `Validity`.
