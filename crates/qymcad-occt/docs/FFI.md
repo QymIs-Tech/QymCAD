@@ -313,7 +313,7 @@ diagnostic can name it). A list payload of the port is filled by the Rust side f
 | 13 | `BodyHasNoEdges` | - | C++, Rust |
 | 14 | `FilletRadiusTooBig` | `fillet_radius_too_big.{radius, smooth_skipped}`; `issues` from edge-by-edge trials | Rust |
 | 15 | `FilletEdgesOneByOne` | `fillet_edges_one_by_one.radius` -> `radius` | Rust |
-| 16 | `ChamferTooBig` | `chamfer_too_big.leg` -> `leg` | C++, Rust |
+| 16 | `ChamferTooBig` | `chamfer_too_big.leg` -> `leg` (a symmetric chamfer the kernel did not build; the stage it stopped at is not carried) | C++, Rust |
 | 17 | `ChamferNeedsEdges` | - | Rust |
 | 18 | `BlendNotBuilt` | `blend_not_built.scope` -> `scope`; `blend_not_built.came` (built or not, sound or not) steers the step back of a size, and where the kernel stopped (`NoStart`, `WalkStopped`, `Twisted`, `Corner`) -> `stage` | C++ |
 | 19 | `BlendSeamStuck` | - | C++ |

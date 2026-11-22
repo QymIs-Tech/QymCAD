@@ -16,10 +16,10 @@ mod contract {
     mod body {
         mod a_blend_is_kept_by_the_state_of_its_body;
         mod a_blend_leaves_its_body_within_the_ceiling;
+        mod a_blend_not_built_says_where_it_stopped;
         mod a_blend_of_a_thin_wall_lands_exact_or_is_refused;
         mod a_blend_of_the_edges_picked_stops_at_their_ends;
         mod a_fault_of_occt_is_a_refusal;
-        mod a_rounding_not_built_says_where_it_stopped;
         mod a_union_is_a_monolith;
         mod every_entry_of_the_bridge_is_guarded;
         mod the_legs_of_a_bevel_follow_the_axes;

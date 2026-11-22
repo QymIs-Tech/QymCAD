@@ -156,53 +156,48 @@ std::vector<TopoDS_Face> faces_named(const QymShape& body, QymName name) {
     return out;
 }
 
-/// HOW FAR A ROUNDING THE KERNEL DID NOT BUILD CAME, as the kernel tells it: a vertex where the roundings could not be
-/// joined first, then the stage the first faulty chain of edges stopped at (no start on the faces, a walk stopped, a
-/// twisted surface); `NotBuilt` where it says nothing. A chamfer tells no stage. The index of a faulty chain is checked
-/// against the chains the builder holds before it is read: one past them carries no spine and is dereferenced unchecked
-/// by the kernel. Reported behaviour: a rounding refused read its faulty chain past the chains held and the program
-/// fell.
+/// HOW FAR A BLEND THE KERNEL DID NOT BUILD CAME, as the kernel tells it, for a rounding and a bevel alike: a vertex
+/// where the blends could not be joined first, then the stage the first faulty chain of edges stopped at (no start on
+/// the faces, a walk stopped, a twisted surface); `NotBuilt` where it says nothing. The index of a faulty chain is
+/// checked against the chains the builder holds before it is read: one past them carries no spine and is dereferenced
+/// unchecked by the kernel. Reported behaviour: a rounding refused read its faulty chain past the chains held and the
+/// program fell.
 template <class Maker>
 QymBlendCame stage_of(const Maker& mk) {
-    if constexpr (std::is_same_v<Maker, BRepFilletAPI_MakeFillet>) {
-        if (mk.NbFaultyVertices() > 0) return QymBlendCame::Corner;
-        for (int i = 1; i <= mk.NbFaultyContours(); ++i) {
-            const int contour = mk.FaultyContour(i);
-            if (contour < 1 || contour > mk.NbContours()) continue;
-            switch (mk.StripeStatus(contour)) {
-                case ChFiDS_StartsolFailure: return QymBlendCame::NoStart;
-                case ChFiDS_WalkingFailure: return QymBlendCame::WalkStopped;
-                case ChFiDS_TwistedSurface: return QymBlendCame::Twisted;
-                case ChFiDS_Ok:
-                case ChFiDS_Error: break;
-            }
+    if (mk.NbFaultyVertices() > 0) return QymBlendCame::Corner;
+    for (int i = 1; i <= mk.NbFaultyContours(); ++i) {
+        const int contour = mk.FaultyContour(i);
+        if (contour < 1 || contour > mk.NbContours()) continue;
+        switch (mk.StripeStatus(contour)) {
+            case ChFiDS_StartsolFailure: return QymBlendCame::NoStart;
+            case ChFiDS_WalkingFailure: return QymBlendCame::WalkStopped;
+            case ChFiDS_TwistedSurface: return QymBlendCame::Twisted;
+            case ChFiDS_Ok:
+            case ChFiDS_Error: break;
         }
     }
     return QymBlendCame::NotBuilt;
 }
 
-/// THE WORDS THE KERNEL GAVE for a rounding it did not build: those of the first faulty vertex, else of the first
-/// faulty chain of edges (the message of the exception that stopped it, as the kernel keeps it); empty where it said nothing.
-/// A chamfer tells none.
+/// THE WORDS THE KERNEL GAVE for a blend it did not build: those of the first faulty vertex, else of the first faulty
+/// chain of edges (the message of the exception that stopped it, as the kernel keeps it); empty where it said nothing.
 template <class Maker>
 std::string told_by(const Maker& mk) {
-    if constexpr (std::is_same_v<Maker, BRepFilletAPI_MakeFillet>) {
-        for (int i = 1; i <= mk.NbFaultyVertices(); ++i) {
-            const TCollection_AsciiString said = mk.FaultyVertexMessage(i);
-            if (!said.IsEmpty()) return said.ToCString();
-        }
-        for (int i = 1; i <= mk.NbFaultyContours(); ++i) {
-            const int contour = mk.FaultyContour(i);
-            if (contour < 1 || contour > mk.NbContours()) continue;
-            const TCollection_AsciiString said = mk.StripeMessage(contour);
-            if (!said.IsEmpty()) return said.ToCString();
-        }
+    for (int i = 1; i <= mk.NbFaultyVertices(); ++i) {
+        const TCollection_AsciiString said = mk.FaultyVertexMessage(i);
+        if (!said.IsEmpty()) return said.ToCString();
+    }
+    for (int i = 1; i <= mk.NbFaultyContours(); ++i) {
+        const int contour = mk.FaultyContour(i);
+        if (contour < 1 || contour > mk.NbContours()) continue;
+        const TCollection_AsciiString said = mk.StripeMessage(contour);
+        if (!said.IsEmpty()) return said.ToCString();
     }
     return std::string();
 }
 
-/// THE REFUSAL OF A BLEND THE KERNEL DID NOT BUILD: a symmetric chamfer whose leg the faces cannot hold says its leg;
-/// every other blend says which edges it was asked.
+/// THE REFUSAL OF A BLEND THE KERNEL DID NOT BUILD: a symmetric chamfer whose leg the faces cannot hold says its leg,
+/// and not the stage the kernel stopped at; every other blend says which edges it was asked and the stage.
 QymStatus not_built(const BlendJob& job, const char* where, const char* what,
                     QymBlendCame came = QymBlendCame::NotBuilt) {
     QymReasonFacts facts = qym_facts();

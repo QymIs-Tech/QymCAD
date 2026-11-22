@@ -1,0 +1,89 @@
+//! A BLEND THE KERNEL DOES NOT BUILD SAYS WHERE IT STOPPED: every edge of a block of 10 rounded past what its faces
+//! hold, and its top front edge bevelled with legs past its faces, is refused `BlendNotBuilt` with the stage the
+//! kernel told (no start on the faces, a walk stopped, a twisted surface, a corner it could not join), never "the
+//! kernel gave no reason" where the kernel gave one.
+
+use qymcad_kernel_port::{
+    BlendStage, ChainReach, ChamferAsk, ChamferSize, EdgeChoice, FilletAsk, FilletRadius, Intent, ReferenceFace,
+    RefusalReason, Work,
+};
+use qymcad_math::{Length, Point3};
+
+use crate::contract::fixture::{Ask, Kernel, Lands};
+
+/// The block every rounding is asked of.
+const BLOCK: u64 = 1;
+/// The body a rounding would land as.
+const OUT: u64 = 2;
+
+/// The radii tried on every edge of the block of 10: each past half its side, the most its faces hold.
+const PAST: [f64; 3] = [8.0, 20.0, 50.0];
+
+#[test]
+fn a_rounding_the_kernel_does_not_build_says_where_it_stopped() {
+    let mut faults = Vec::new();
+    for radius in PAST {
+        let mut k = Kernel::new();
+        k.block(BLOCK, 10.0, Point3 { x: 0.0, y: 0.0, z: 0.0 });
+        let work = Work::Fillet(FilletAsk {
+            edges: EdgeChoice::Every,
+            radius: FilletRadius::Constant { radius: Length::mm(radius) },
+            chain: ChainReach::Tangent,
+        });
+        match k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::ChangesFaces)) {
+            Err(refused) => {
+                if let RefusalReason::BlendNotBuilt { stage, .. } = refused.reason {
+                    if stage == BlendStage::Unsaid {
+                        faults.push(format!("R{radius}: the kernel's stage was not read"));
+                    }
+                } else {
+                    faults.push(format!("R{radius}: refused {:?}, not BlendNotBuilt", refused.reason));
+                }
+            }
+            Ok(made) => faults.push(format!("R{radius}: built {made:?}")),
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The two legs of a bevel, mm.
+#[derive(Clone, Copy, Debug)]
+struct Legs {
+    first: f64,
+    second: f64,
+}
+
+/// The legs of the bevels tried on the top front edge of the block of 10: each pair past a face it lies on.
+const LEGS_PAST: [Legs; 2] = [Legs { first: 12.0, second: 1.0 }, Legs { first: 30.0, second: 30.0 }];
+
+#[test]
+fn a_bevel_the_kernel_does_not_build_says_where_it_stopped() {
+    let mut faults = Vec::new();
+    for Legs { first, second } in LEGS_PAST {
+        let mut k = Kernel::new();
+        k.block(BLOCK, 10.0, Point3 { x: 0.0, y: 0.0, z: 0.0 });
+        let edge = k.edge(BLOCK, Point3 { x: 5.0, y: 0.0, z: 10.0 });
+        let work = Work::Chamfer(ChamferAsk {
+            edges: EdgeChoice::Named { edges: vec![edge] },
+            size: ChamferSize::TwoLegs {
+                first: Length::mm(first),
+                second: Length::mm(second),
+                from: ReferenceFace::FirstSide,
+            },
+            chain: ChainReach::Tangent,
+        });
+        match k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::ChangesFaces)) {
+            Err(refused) => {
+                if let RefusalReason::BlendNotBuilt { stage, .. } = refused.reason {
+                    if stage == BlendStage::Unsaid {
+                        faults.push(format!("{first} x {second}: the kernel's stage was not read"));
+                    }
+                } else {
+                    faults.push(format!("{first} x {second}: refused {:?}, not BlendNotBuilt", refused.reason));
+                }
+            }
+            Ok(made) => faults.push(format!("{first} x {second}: built {made:?}")),
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
