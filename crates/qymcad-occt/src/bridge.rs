@@ -53,8 +53,8 @@ pub(crate) use naming::{
 pub(crate) use process::{fit_pool, heaps, init, pool_threads, version};
 pub(crate) use questions::{
     BodyKindOf, BoxMethod, Element, PlacedPair, PlacedShape, Precision, ShapePair, Sharing, bounds, face_axis,
-    face_edges, faces, interference, keep_exact_box, kind, marks, min_round, names_held, shares, solids, validity,
-    volume,
+    face_edges, faces, interference, keep_exact_box, kind, marks, min_round, names_held, shares, solids, tolerance,
+    validity, volume,
 };
 pub(crate) use recognised::{build as build_recognised, try_faces as try_recognised};
 pub(crate) use shell::{Plate, ShellWalls, offset_faces, shell, thicken};
@@ -102,6 +102,7 @@ impl Context {
             profile_weld: tol::PROFILE_WELD.mm,
             weld: tol::WELD.mm,
             rough_volume: tol::ROUGH_VOLUME.share,
+            held: tol::HELD.mm,
         };
         Context { record: QymContext { parallel: Code::of(parallel), tolerances } }
     }

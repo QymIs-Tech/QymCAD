@@ -15,10 +15,11 @@ use crate::ffi::{
     Code, QymAxis, QymBodyKind, QymBoundsAsk, QymBoundsOut, QymBoxMethod, QymBoxState, QymClashAsk, QymElement,
     QymFaceAsk, QymFaceAxisOut, QymFaceRow, QymHas, QymInterferenceOut, QymKindOut, QymLabel, QymMark, QymMarksOut,
     QymMeasure, QymMinRoundOut, QymName, QymNamesAsk, QymNamesHeldOut, QymPairAsk, QymPlacedShape, QymPoint3,
-    QymPrecision, QymRoundness, QymShareOut, QymSharing, QymSlice, QymSolidRow, QymSurfaceKind, QymValidity,
-    QymValidityOut, QymVec3, QymVolumeAsk, QymVolumeOut, qym_ask_bounds, qym_ask_face_axis, qym_ask_face_edges,
-    qym_ask_faces, qym_ask_interference, qym_ask_kind, qym_ask_marks, qym_ask_min_round, qym_ask_names_held,
-    qym_ask_shares, qym_ask_solids, qym_ask_validity, qym_ask_volume, qym_keep_exact_box,
+    QymPrecision, QymRoundness, QymShareOut, QymSharing, QymSlice, QymSolidRow, QymSurfaceKind, QymToleranceOut,
+    QymValidity, QymValidityOut, QymVec3, QymVolumeAsk, QymVolumeOut, qym_ask_bounds, qym_ask_face_axis,
+    qym_ask_face_edges, qym_ask_faces, qym_ask_interference, qym_ask_kind, qym_ask_marks, qym_ask_min_round,
+    qym_ask_names_held, qym_ask_shares, qym_ask_solids, qym_ask_tolerance, qym_ask_validity, qym_ask_volume,
+    qym_keep_exact_box,
 };
 
 use super::handles::{answer_and_rows, rows_out};
@@ -141,6 +142,16 @@ pub(crate) fn kind(cx: &Context, shape: &Shape) -> Result<Kind, Refused> {
         None => return Err(Refused::fault(step, "a kind of no code")),
     };
     Ok(Kind { body: kind, solids: out.solids, shells: out.shells })
+}
+
+/// The largest tolerance of a shape's vertices, edges and faces: how far apart the elements it holds as meeting may
+/// stand.
+pub(crate) fn tolerance(cx: &Context, shape: &Shape) -> Result<Length, Refused> {
+    let mut out = QymToleranceOut { largest: 0.0 };
+    // SAFETY: the context and the shape live for the call; `out` is a local.
+    let status = unsafe { qym_ask_tolerance(cx.record(), shape.ptr(), &raw mut out) };
+    check(&status, "ask/tolerance")?;
+    Ok(Length::mm(out.largest))
 }
 
 /// The volume, zero for a sheet and for an empty shape.

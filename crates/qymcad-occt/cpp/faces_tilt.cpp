@@ -11,7 +11,6 @@
 #include <BRepBuilderAPI_MakeSolid.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
-#include <BRepLib.hxx>
 #include <BRepOffsetAPI_DraftAngle.hxx>
 #include <BRepOffset_MakeOffset.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
@@ -182,7 +181,10 @@ extern "C" QymStatus qym_build_draft(const QymContext* cx, const QymDraftAsk* as
         // check refuses (2347 mm^3 of 2672), and the repair of the result made of it 9003 mm^3. A flaw the heal mends
         // without moving the volume is mended.
         if (made && qym_validity(*made) == QymValidity::Broken) {
-            made = qym_healed_keeping_volume(*made, "draft/heal");
+            QymHealed heal =
+                qym_healed(*cx, *made, QymHealAsk{"draft/heal", QymRepairAsk::Value, QymHealCheck::KeepingVolume});
+            if (heal.fault == QymHealFault::OverCeiling) return qym_over_ceiling(heal, "draft/heal");
+            made = std::move(heal.shape);
             if (!made)
                 return draft_refused(QymReason::DraftFailed, ask->angle, "draft/check",
                                      "the tilted faces run through the body");
@@ -253,7 +255,7 @@ static TopoDS_Shape solid_of(const TopoDS_Shape& got) {
     BRepBuilderAPI_MakeSolid closed(TopoDS::Shell(skin));
     if (!closed.IsDone()) return TopoDS_Shape();
     TopoDS_Solid solid = closed.Solid();
-    BRepLib::OrientClosedSolid(solid);
+    qym_face_out(solid);
     return solid;
 }
 

@@ -163,6 +163,7 @@ fn read_parts(k: &mut Kernel, tree: &ExactTree) -> Vec<ReadPart> {
             | Answer::Volume(_)
             | Answer::Solids(_)
             | Answer::SolidCount(_)
+            | Answer::Tolerance(_)
             | Answer::Faces(_)
             | Answer::Kind(_)
             | Answer::BlendKept

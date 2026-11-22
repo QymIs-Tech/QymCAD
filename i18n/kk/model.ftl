@@ -996,6 +996,8 @@ kernel-edges-not-found = { $asked ->
     }
 # An operation refusal: it produced nothing.
 kernel-empty-result = Операция ештеңе құрмады. Оның мәндерін және ол қолданылатын денелерді тексеріңіз.
+# Бас тарту: нәтиже тек рұқсат етілгеннен үлкен саңылаулар қалдырған жөндеуден кейін ғана жарамды болды.
+kernel-tolerance-over-ceiling = Нәтиже тек { $tolerance } мкм дейінгі саңылаулармен тұрады, ал нәтижеге { $ceiling } мкм-ден аспайтын саңылау рұқсат. Өлшемді өзгертіңіз немесе басқаша құрыңыз.
 # An extrude refusal: the face it should reach up to is behind its start.
 kernel-face-not-ahead = Созу жетуге тиіс бет профильдің алдында жатпайды. Созу бағытындағы бетті таңдаңыз не бағытты аударыңыз.
 # A refusal: none of the faces picked is on the body; $held is how many named faces the body has.

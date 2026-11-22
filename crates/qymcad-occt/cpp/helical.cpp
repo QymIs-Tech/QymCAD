@@ -316,7 +316,7 @@ QymStatus groove_of(const Helix& hx, const LaidProfile& prof, const HelixSpan& s
         BRepBuilderAPI_MakeSolid ms(fixed);
         if (!ms.IsDone()) continue;
         TopoDS_Solid sol = ms.Solid();
-        BRepLib::OrientClosedSolid(sol);
+        qym_face_out(sol);
         // TOLERANCE TOUCH-UP: on a long thread (70 turns, nine stretches) the joins between stretches part by
         // fractions of a micron, and without evening the tolerances out the solid comes out invalid.
         ShapeFix_Solid fs(sol);

@@ -7,6 +7,8 @@
 
 #include "common.hpp"
 
+#include <ShapeAnalysis_ShapeTolerance.hxx>
+
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
@@ -380,6 +382,11 @@ QymBodyKind qym_kind_of(const TopoDS_Shape& s) {
     return QymBodyKind::Empty;
 }
 
+double qym_largest_tolerance(const TopoDS_Shape& s) {
+    ShapeAnalysis_ShapeTolerance measure;
+    return measure.Tolerance(s, 1, TopAbs_SHAPE);
+}
+
 extern "C" {
 
 QymStatus qym_ask_kind(const QymContext* cx, const QymShape* shape, QymKindOut* out) noexcept {
@@ -390,6 +397,16 @@ QymStatus qym_ask_kind(const QymContext* cx, const QymShape* shape, QymKindOut* 
         const TopoDS_Shape& s = shape->shape;
         *out = QymKindOut{qym_kind_of(s), qym_count(s, TopAbs_SOLID), qym_count(s, TopAbs_SHELL),
                           qym_count(s, TopAbs_FACE)};
+        return qym_ok();
+    });
+}
+
+QymStatus qym_ask_tolerance(const QymContext* cx, const QymShape* shape, QymToleranceOut* out) noexcept {
+    return qym_guarded("ask/tolerance", [&]() -> QymStatus {
+        const QymStatus need = qym_need("ask/tolerance", {{"null context", cx}, {"null output", out}});
+        if (!qym_is_ok(need)) return need;
+        if (!qym_alive(shape)) return qym_not_held(QymInput::Asked, "ask/tolerance");
+        out->largest = shape->shape.IsNull() ? 0.0 : qym_largest_tolerance(shape->shape);
         return qym_ok();
     });
 }

@@ -35,6 +35,8 @@
 #include <ShapeBuild_ReShape.hxx>
 #include <ShapeFix_FixSmallFace.hxx>
 #include <ShapeFix_Shape.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS_Solid.hxx>
 #include <NCollection_Array1.hxx>
 #include <TopExp.hxx>
 #include <TopoDS_Shape.hxx>
@@ -556,33 +558,6 @@ extern "C" QymStatus qym_heal_drop_slivers(const QymContext* cx, const QymSliver
     });
 }
 
-// A RESULT THE CHECK REFUSES, HEALED ONLY WHERE THE HEAL KEEPS ITS VOLUME: a heal that turns faces and wires the right
-// way round leaves the volume to the last digits, one that moved it mended geometry the operation got wrong.
-std::unique_ptr<QymShape> qym_healed_keeping_volume(const QymShape& made, const char* tag) {
-    const QymShape own = qym_own_copy(made);
-    ShapeFix_Shape heal(own.shape);
-    heal.Perform();
-    QymRepairHistory history(heal.Context(), QymRepairAsk::Value);
-    QymResultSpec spec;
-    spec.operands.push_back(QymOperand{&own, QymCarry::Everything, tag});
-    // the pieces a recipe recorded are not labels, and are carried apart
-    spec.recipe = [&](QymShape& out, QymCounters&) {
-        for (QymLabels::Iterator it(own.split_of); it.More(); it.Next()) {
-            const TopoDS_Shape now = history.Image(it.Key());
-            if (now.IsNull() || now.ShapeType() != TopAbs_FACE) continue;
-            out.split_of.Bind(now, it.Value());
-            if (const uint32_t* at = own.split_index.Seek(it.Key())) out.split_index.Bind(now, *at);
-        }
-    };
-    std::unique_ptr<QymShape> out = qym_result(history, heal.Shape(), spec);
-    if (!out || qym_validity(*out) == QymValidity::Broken) return nullptr;
-    // the faces the operation made are not known through the copy: every face counts as made where a check asks them
-    out->fresh.reset();
-    const double before = qym_exact_volume(made);
-    if (std::abs(qym_exact_volume(*out) - before) > QYM_REPAIR_DRIFT * std::abs(before)) return nullptr;
-    return out;
-}
-
 namespace {
 
 /// The words `BRepCheck::Print` gives a status of the check (`InvalidCurveOnSurface`).
@@ -635,6 +610,84 @@ std::string qym_broken_words(const BRepCheck_Analyzer& check, const TopoDS_Shape
 
 }  // namespace
 
+void qym_face_out(TopoDS_Solid& solid) { BRepLib::OrientClosedSolid(solid); }
+
+QymHealed qym_healed(const QymContext& cx, const QymShape& made, const QymHealAsk& ask) {
+    QymHealed healed;
+    const QymShape own = qym_own_copy(made);
+    ShapeFix_Shape heal(own.shape);
+    heal.Perform();
+    const TopoDS_Shape res = heal.Shape();
+    if (res.IsNull() || qym_kind_of(res) == QymBodyKind::Empty) {
+        healed.fault = QymHealFault::Empty;
+        return healed;
+    }
+    if (ask.check == QymHealCheck::Sound) {
+        const BRepCheck_Analyzer check(res, true);
+        if (!check.IsValid()) {
+            healed.fault = QymHealFault::Broken;
+            healed.words = qym_broken_words(check, res);
+            return healed;
+        }
+        if (!qym_solids_closed(res)) {
+            healed.fault = QymHealFault::Open;
+            return healed;
+        }
+    }
+    // A HEAL DOES NOT BUY SOUNDNESS WITH A WIDER TOLERANCE: past the ceiling of a result, or past what the shape held
+    // when it was handed, where that was wider already (a body read from a file). The heal sets no ceiling of its own
+    // that holds - asked a largest tolerance of 1e-6 it left an edge at 5.5e-6 - so what it left is measured.
+    if (ask.check != QymHealCheck::Nothing) {
+        healed.tolerance = qym_largest_tolerance(res);
+        healed.ceiling = std::max(cx.tolerances.held, qym_largest_tolerance(made.shape));
+        if (healed.tolerance > healed.ceiling) {
+            healed.fault = QymHealFault::OverCeiling;
+            return healed;
+        }
+    }
+    QymRepairHistory history(heal.Context(), ask.history);
+    QymResultSpec spec;
+    spec.operands.push_back(QymOperand{&own, QymCarry::Everything, ask.tag});
+    // the pieces a recipe recorded are not labels, and are carried apart where the record is read for the image of
+    // each face (a heal inside an operation); the heal of the door reads it applied and keeps no pieces
+    if (ask.history == QymRepairAsk::Value) spec.recipe = [&](QymShape& out, QymCounters&) {
+        for (QymLabels::Iterator it(own.split_of); it.More(); it.Next()) {
+            const TopoDS_Shape now = history.Image(it.Key());
+            if (now.IsNull() || now.ShapeType() != TopAbs_FACE) continue;
+            out.split_of.Bind(now, it.Value());
+            if (const uint32_t* at = own.split_index.Seek(it.Key())) out.split_index.Bind(now, *at);
+        }
+    };
+    std::unique_ptr<QymShape> out = qym_result(history, res, spec);
+    if (!out) {
+        healed.fault = QymHealFault::Empty;
+        return healed;
+    }
+    if (ask.check == QymHealCheck::KeepingVolume) {
+        if (qym_validity(*out) == QymValidity::Broken) {
+            healed.fault = QymHealFault::Broken;
+            return healed;
+        }
+        const double before = qym_exact_volume(made);
+        if (std::abs(qym_exact_volume(*out) - before) > QYM_REPAIR_DRIFT * std::abs(before)) {
+            healed.fault = QymHealFault::Moved;
+            return healed;
+        }
+        // the faces the operation made are not known through the copy: every face counts as made where a check asks
+        out->fresh.reset();
+    }
+    healed.shape = std::move(out);
+    return healed;
+}
+
+QymStatus qym_over_ceiling(const QymHealed& healed, const char* step) {
+    QymReasonFacts facts = qym_facts();
+    facts.tolerance_over_ceiling.tolerance = healed.tolerance;
+    facts.tolerance_over_ceiling.ceiling = healed.ceiling;
+    return qym_refuse_with(QymReason::ToleranceOverCeiling, facts, step,
+                           "the repair left a tolerance past the ceiling");
+}
+
 // REPAIR A SHAPE THE CHECK CALLS BROKEN. An operation sometimes hands back a solid with a small defect: the check
 // rejects it and a person sees "broken solid" where the part is essentially right. `ShapeFix_Shape` straightens such
 // defects out; the labels pass through the repair's record, or the part would lose all its references at once.
@@ -646,22 +699,19 @@ extern "C" QymStatus qym_heal_fix(const QymContext* cx, const QymShape* shape, Q
         if (!qym_alive(shape)) return qym_not_held(QymInput::Source, "heal/fix");
         if (shape->shape.IsNull() || qym_kind_of(shape->shape) == QymBodyKind::Empty)
             return qym_refuse(QymReason::EmptyResult, "heal/fix", "the shape holds no face");
-        const QymShape own = qym_own_copy(*shape);
-        ShapeFix_Shape fx(own.shape);
-        fx.Perform();
-        const TopoDS_Shape res = fx.Shape();
-        if (res.IsNull() || qym_kind_of(res) == QymBodyKind::Empty)
-            return qym_refuse(QymReason::EmptyResult, "heal/fix", "nothing was left after the repair");
-        const BRepCheck_Analyzer check(res, true);
-        if (!check.IsValid())
-            return qym_refuse(QymReason::BrokenSolid, "heal/fix", qym_broken_words(check, res).c_str());
-        if (!qym_solids_closed(res))
-            return qym_refuse(QymReason::BrokenSolid, "heal/fix", "a shell of the solid is left open");
         // a face the repair cut in pieces keeps its label on the first and records the rest as its pieces: all of them
         // under the one label made two faces a reference could not tell apart
-        QymRepairHistory history(fx.Context(), QymRepairAsk::Apply);
-        QymResultSpec spec;
-        spec.operands.push_back(QymOperand{&own, QymCarry::Everything, "heal"});
-        return qym_hand_out(qym_result(history, res, spec), out, "heal/fix");
+        QymHealed healed = qym_healed(*cx, *shape, QymHealAsk{"heal", QymRepairAsk::Apply, QymHealCheck::Sound});
+        switch (healed.fault) {
+            case QymHealFault::None: return qym_hand_out(std::move(healed.shape), out, "heal/fix");
+            case QymHealFault::Empty:
+                return qym_refuse(QymReason::EmptyResult, "heal/fix", "nothing was left after the repair");
+            case QymHealFault::Broken: return qym_refuse(QymReason::BrokenSolid, "heal/fix", healed.words.c_str());
+            case QymHealFault::Open:
+                return qym_refuse(QymReason::BrokenSolid, "heal/fix", "a shell of the solid is left open");
+            case QymHealFault::OverCeiling: return qym_over_ceiling(healed, "heal/fix");
+            case QymHealFault::Moved: break;
+        }
+        return qym_fault("heal/fix", "a heal of the door refused on its volume, which it does not check");
     });
 }

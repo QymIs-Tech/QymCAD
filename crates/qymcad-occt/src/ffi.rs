@@ -87,6 +87,7 @@ mod answers;
 mod asks;
 mod base;
 mod codes;
+mod facts;
 mod profile;
 mod recognised;
 mod wire;
@@ -98,7 +99,8 @@ pub(crate) use answers::{
     QymInterferenceOut, QymKindOut, QymMarksOut, QymMesh, QymMeshFace, QymMeshView, QymMinRoundOut, QymNamesAsk,
     QymNamesHeldOut, QymNamingFacts, QymNamingFactsView, QymPairAsk, QymPieceSideRow, QymPieceSidesAsk, QymPlacedShape,
     QymReadAsk, QymReadFaceColourRow, QymRelabel, QymRelabelAsk, QymRelabelOut, QymRow, QymSameSurfaceRow, QymShareOut,
-    QymSolidRow, QymUnshareOut, QymValidityOut, QymVolumeAsk, QymVolumeOut, QymWriteAsk, QymWriteFaceColourRow,
+    QymSolidRow, QymToleranceOut, QymUnshareOut, QymValidityOut, QymVolumeAsk, QymVolumeOut, QymWriteAsk,
+    QymWriteFaceColourRow,
 };
 pub(crate) use asks::{
     QymAloneAsk, QymAloneTry, QymBlendLimit, QymBlendLimitAsk, QymBooleanAsk, QymBytesAsk, QymChamferAsk,
@@ -109,14 +111,9 @@ pub(crate) use asks::{
     QymThickenAsk, QymTrimAsk, QymTwoLegs, QymVertexRadii,
 };
 pub(crate) use base::{
-    QYM_DETAIL_TEXT, QymAngleFacts, QymAxis, QymBeyondFacts, QymBoundaryFacts, QymContext, QymDetail,
-    QymFilletTooBigFacts, QymFrame3, QymFreeFacts, QymHelixStageFacts, QymInputFacts, QymLabel, QymLegFacts,
-    QymLostFacts, QymName, QymNamedFacts, QymOptIndex, QymOptRgb, QymOptShape, QymOptStr, QymOptVec3,
-    QymOverRoundFacts, QymPathFaultFacts, QymPieceCountFacts, QymPlacement, QymPlane, QymPoint3, QymProcessInit,
-    QymPushStageFacts, QymRadiusFacts, QymRecessFacts, QymRecogniseStageFacts, QymRgb, QymRows, QymRowsView,
-    QymScopeFacts, QymSectionFacts, QymSectionsFacts, QymShape, QymShellStageFacts, QymShellsFacts,
-    QymSizeAgainstFacts, QymSizeFacts, QymSlice, QymSolidMissingFacts, QymStartsFacts, QymStatus, QymStr,
-    QymTolerances, QymTriangle, QymVec3, QymVersionOut, QymVolumeFacts, QymWireVersionFacts,
+    QYM_DETAIL_TEXT, QymAxis, QymContext, QymDetail, QymFrame3, QymLabel, QymName, QymOptIndex, QymOptRgb, QymOptShape,
+    QymOptStr, QymOptVec3, QymPlacement, QymPlane, QymPoint3, QymProcessInit, QymRgb, QymRows, QymRowsView, QymShape,
+    QymSlice, QymStatus, QymStr, QymTolerances, QymTriangle, QymVec3, QymVersionOut,
 };
 pub(crate) use codes::{
     QymBlendCame, QymBodyKind, QymBoxMethod, QymBoxState, QymChainReach, QymClosure, QymContinuity, QymCrossing,
@@ -125,6 +122,13 @@ pub(crate) use codes::{
     QymMark, QymMeasure, QymMirrorKeeps, QymNamed, QymOnFace, QymParallel, QymPathFault, QymPrecision, QymPushStage,
     QymReason, QymRecogniseStage, QymRoundness, QymRowKind, QymSharing, QymShellSide, QymShellStage, QymSide,
     QymSizeName, QymSurfaceKind, QymUpToWay, QymValidity, QymWay,
+};
+pub(crate) use facts::{
+    QymAngleFacts, QymBeyondFacts, QymBoundaryFacts, QymCeilingFacts, QymFilletTooBigFacts, QymFreeFacts,
+    QymHelixStageFacts, QymInputFacts, QymLegFacts, QymLostFacts, QymNamedFacts, QymOverRoundFacts, QymPathFaultFacts,
+    QymPieceCountFacts, QymPushStageFacts, QymRadiusFacts, QymReasonFacts, QymRecessFacts, QymRecogniseStageFacts,
+    QymScopeFacts, QymSectionFacts, QymSectionsFacts, QymShellStageFacts, QymShellsFacts, QymSizeAgainstFacts,
+    QymSizeFacts, QymSolidMissingFacts, QymStartsFacts, QymVolumeFacts, QymWireVersionFacts,
 };
 pub(crate) use profile::{
     QymBlockSize, QymConeSize, QymCylinderSize, QymEdgeShape, QymEdgesPath, QymHoleAsk, QymHoleDepth, QymHoleTool,
@@ -225,6 +229,8 @@ facts_of! {
     blend_not_built: QymScopeFacts;
     /// The facts of `BlendPastBody`.
     blend_past_body: QymBeyondFacts;
+    /// The facts of `ToleranceOverCeiling`.
+    tolerance_over_ceiling: QymCeilingFacts;
     /// The facts of `BlendVolumeWrong`.
     blend_volume_wrong: QymVolumeFacts;
     /// The facts of `ShellThicknessOverRound`.
@@ -318,6 +324,13 @@ unsafe extern "C" {
 
     /// Solid, sheet or empty, and the counts of solids, shells and faces.
     pub(crate) fn qym_ask_kind(cx: *const QymContext, shape: *const QymShape, out: *mut QymKindOut) -> QymStatus;
+
+    /// The largest tolerance of the shape's vertices, edges and faces.
+    pub(crate) fn qym_ask_tolerance(
+        cx: *const QymContext,
+        shape: *const QymShape,
+        out: *mut QymToleranceOut,
+    ) -> QymStatus;
 
     /// The volume, exact or rough, remembered on the shape once counted.
     pub(crate) fn qym_ask_volume(cx: *const QymContext, ask: *const QymVolumeAsk, out: *mut QymVolumeOut) -> QymStatus;

@@ -56,6 +56,7 @@ pub(super) fn answer(asking: &Asking<'_>, question: &Question) -> Result<Answer,
                 .collect(),
         ),
         Question::SolidCount { body } => Answer::SolidCount(bridge::kind(cx, asked(*body)?)?.solids),
+        Question::Tolerance { body } => Answer::Tolerance(bridge::tolerance(cx, asked(*body)?)?),
         Question::Faces { body } => Answer::Faces(
             bridge::faces(cx, asked(*body)?)?
                 .into_iter()

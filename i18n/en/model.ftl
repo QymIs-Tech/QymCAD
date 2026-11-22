@@ -1002,6 +1002,8 @@ kernel-edges-not-found = { $asked ->
     }
 # An operation refusal: it produced nothing.
 kernel-empty-result = The operation produced nothing. Check its values and the bodies it works on.
+# A refusal: the result was made sound only by a repair that left gaps wider than a result may hold.
+kernel-tolerance-over-ceiling = The result holds together only with gaps up to { $tolerance } micrometres; a result may hold at most { $ceiling } micrometres. Change the size or build it another way.
 # An extrude refusal: the face it should reach up to is behind its start.
 kernel-face-not-ahead = The face the extrusion should reach does not lie ahead of the profile. Select a face in the direction of the extrusion, or flip the direction.
 # A refusal: none of the faces picked is on the body; $held is how many named faces the body has.

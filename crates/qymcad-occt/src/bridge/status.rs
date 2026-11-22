@@ -191,6 +191,10 @@ fn reason_of(status: &QymStatus, reason: QymReason) -> Option<RefusalReason> {
         }
         QymReason::BlendSeamStuck => RefusalReason::BlendSeamStuck,
         QymReason::BlendPastBody => RefusalReason::BlendPastBody { beyond: length(status.blend_past_body().beyond) },
+        QymReason::ToleranceOverCeiling => {
+            let facts = status.tolerance_over_ceiling();
+            RefusalReason::ToleranceOverCeiling { tolerance: length(facts.tolerance), ceiling: length(facts.ceiling) }
+        }
         QymReason::BlendVolumeWrong => {
             let facts = status.blend_volume_wrong();
             RefusalReason::BlendVolumeWrong { before: Volume::mm3(facts.before), after: Volume::mm3(facts.after) }

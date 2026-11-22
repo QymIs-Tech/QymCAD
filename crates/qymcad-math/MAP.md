@@ -554,6 +554,7 @@ Every tolerance of the program, each with the reason for its value.
 - `pub const VOLUME_FLOOR: Volume` - Below this a change of volume is no change: the exact volume of a sound body is computed to about 1e-9 mm^3, and a boolean whose tool missed the base was measured to leave the volume within 1e-7 mm^3 of where it was.
 - `pub const CUT_TOUCH: Relative` - A change of volume smaller than this share of the tool is a touch, not a cut or a join.
 - `pub const ROUGH_VOLUME: Relative` - How far a volume read to a percent may stand off the exact one: what a cut is first judged by, and what the kernel integrates such a reading to.
+- `pub const HELD: Length` - The largest tolerance a repair of a result may leave, unless the body handed held a wider one: the gaps a solid is sound within.
 - `pub const SHARED_VERTEX: Length` - Two ends of edges of a body closer than this are one vertex.
 - `pub const EXTREME_SAME: Length` - Faces whose centres lie this close along an axis share the extreme of that axis: a stepped box has several top faces at one height, and all of them are the top.
 - `pub const LARGEST_SHARE: Relative` - Faces whose areas differ by less than this share of the largest (and of 1 mm^2, whichever is larger) are all the largest face of a body: two equal sides of a block come out within rounding of each other (about 1e-13 of their area), and a real difference of size a person draws is above 1e-6.

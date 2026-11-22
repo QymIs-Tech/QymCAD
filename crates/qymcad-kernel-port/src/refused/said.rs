@@ -79,6 +79,7 @@ impl RefusalReason {
             RefusalReason::NothingAdded { .. } => key!("kernel-nothing-added"),
             RefusalReason::NothingInCommon => key!("kernel-nothing-in-common"),
             RefusalReason::EmptyResult => key!("kernel-empty-result"),
+            RefusalReason::ToleranceOverCeiling { .. } => key!("kernel-tolerance-over-ceiling"),
             RefusalReason::BrokenSolid => key!("kernel-broken-solid"),
             RefusalReason::MeshNotSewn => key!("kernel-mesh-not-sewn"),
             RefusalReason::MeshNotRecognised { .. } => key!("kernel-mesh-not-recognised"),
@@ -133,6 +134,9 @@ impl Said for RefusalReason {
                 phrase.with("scope", nested(scope_name(*scope))).with("why", nested(stage_name(*stage)))
             }
             RefusalReason::BlendPastBody { beyond } => phrase.with("beyond", length(*beyond)),
+            RefusalReason::ToleranceOverCeiling { tolerance, ceiling } => {
+                phrase.with("tolerance", micrometres(*tolerance)).with("ceiling", micrometres(*ceiling))
+            }
             RefusalReason::BlendVolumeWrong { before, after }
             | RefusalReason::NothingRemoved { before, after }
             | RefusalReason::NothingAdded { before, after } => {
@@ -309,6 +313,7 @@ impl Said for RefusalReason {
             | RefusalReason::BlendVolumeWrong { .. }
             | RefusalReason::WireVersion { .. }
             | RefusalReason::BrokenSolid
+            | RefusalReason::ToleranceOverCeiling { .. }
             | RefusalReason::ShapeBytesUnreadable
             | RefusalReason::NotTessellated
             | RefusalReason::KernelFault => Tone::Error,
@@ -467,6 +472,12 @@ fn length(l: Length) -> Arg {
 }
 
 /// A length as a bare number to the hundredth, for words that write their unit themselves.
+/// A length in micrometres to two places: a gap of a ten-thousandth of a millimetre, which the person's two places of a
+/// millimetre show as nought.
+fn micrometres(l: Length) -> Arg {
+    Arg::Number(Measure { value: l.mm * 1000.0, precision: Precision::Hundredths })
+}
+
 fn hundredths(l: Length) -> Arg {
     Arg::Number(Measure { value: l.mm, precision: Precision::Hundredths })
 }

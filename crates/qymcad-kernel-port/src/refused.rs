@@ -460,6 +460,13 @@ pub enum RefusalReason {
     EmptyResult,
     /// The result is not a sound solid and could not be repaired.
     BrokenSolid,
+    /// The result was made sound only by a repair that left its elements further apart than a result may hold them.
+    ToleranceOverCeiling {
+        /// The largest tolerance the repair left.
+        tolerance: Length,
+        /// The most a result may hold.
+        ceiling: Length,
+    },
     /// The mesh could not be sewn into a body.
     MeshNotSewn,
     /// The mesh could not be recognised into exact surfaces.

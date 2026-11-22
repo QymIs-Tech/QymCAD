@@ -63,6 +63,12 @@ pub enum Question {
         /// The body.
         body: BodyKey,
     },
+    /// The largest tolerance of a body's vertices, edges and faces: how far apart the elements it holds as meeting may
+    /// stand.
+    Tolerance {
+        /// The body.
+        body: BodyKey,
+    },
     /// The faces of a body: kind of surface and place.
     Faces {
         /// The body.
@@ -282,6 +288,8 @@ pub enum Answer {
     Solids(Vec<SolidInfo>),
     /// [`Question::SolidCount`].
     SolidCount(u32),
+    /// [`Question::Tolerance`].
+    Tolerance(Length),
     /// [`Question::Faces`].
     Faces(Vec<FaceInfo>),
     /// [`Question::Kind`].

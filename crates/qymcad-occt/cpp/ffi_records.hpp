@@ -186,18 +186,20 @@ struct QymTolerances {
     double profile_weld;  ///< `tol::PROFILE_WELD`: profile edge ends this close are joined.
     double weld;          ///< `tol::WELD`: the gap a sewing of faces closes.
     double rough_volume;  ///< `tol::ROUGH_VOLUME`: the share a volume read to a percent may stand off.
+    double held;          ///< `tol::HELD`: the largest tolerance a result may hold.
 };
-QYM_LAYOUT(QymTolerances, 32, 8);
+QYM_LAYOUT(QymTolerances, 40, 8);
 QYM_AT(QymTolerances, profile_weld, 8);
 QYM_AT(QymTolerances, weld, 16);
 QYM_AT(QymTolerances, rough_volume, 24);
+QYM_AT(QymTolerances, held, 32);
 
 /// What every working entry is called with: how its booleans run and the tolerances it compares by.
 struct QymContext {
     QymParallel parallel;
     QymTolerances tolerances;
 };
-QYM_LAYOUT(QymContext, 40, 8);
+QYM_LAYOUT(QymContext, 48, 8);
 QYM_AT(QymContext, tolerances, 8);
 
 /// The bytes of text a status holds, so the detail record is 1024 bytes in all.
@@ -225,6 +227,7 @@ struct QymScopeFacts { QymEdgeScope scope; QymBlendCame came; };
 QYM_LAYOUT(QymScopeFacts, 8, 4);
 QYM_AT(QymScopeFacts, came, 4);
 struct QymBeyondFacts { double beyond; };
+struct QymCeilingFacts { double tolerance; double ceiling; };
 struct QymVolumeFacts { double before; double after; };
 struct QymOverRoundFacts { double thickness; double round; };
 struct QymShellsFacts { uint32_t shells; };
@@ -267,6 +270,7 @@ union QymReasonFacts {
     QymLegFacts chamfer_too_big;
     QymScopeFacts blend_not_built;
     QymBeyondFacts blend_past_body;
+    QymCeilingFacts tolerance_over_ceiling;
     QymVolumeFacts blend_volume_wrong;
     QymOverRoundFacts shell_thickness_over_round;
     QymShellsFacts shell_of_multi_shell_body;

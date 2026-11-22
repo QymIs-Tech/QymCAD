@@ -84,6 +84,7 @@ QymStatus qym_rows_free(QymRows* rows) noexcept;
 
 // --- questions.cpp ---------------------------------------------------------------------------------------------------
 QymStatus qym_ask_kind(const QymContext* cx, const QymShape* shape, QymKindOut* out) noexcept;
+QymStatus qym_ask_tolerance(const QymContext* cx, const QymShape* shape, QymToleranceOut* out) noexcept;
 QymStatus qym_ask_volume(const QymContext* cx, const QymVolumeAsk* ask, QymVolumeOut* out) noexcept;
 QymStatus qym_ask_validity(const QymContext* cx, const QymShape* shape, QymValidityOut* out) noexcept;
 QymStatus qym_ask_bounds(const QymContext* cx, const QymBoundsAsk* ask, QymBoundsOut* out) noexcept;

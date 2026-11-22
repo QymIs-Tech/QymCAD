@@ -153,7 +153,7 @@ The cleaning of a result before it lands: pinched faces resolved, faces narrower
 
 - `pub(crate) fn pinched(cx: &Context, shape: &mut Shape) -> Result<u32, Refused>` - Pinched faces (one face lying in two places under one label) resolved in place; how many faces changed.
 - `pub(crate) fn drop_slivers(cx: &Context, shape: &mut Shape, width: Length) -> Result<u32, Refused>` - Faces narrower than `width` taken out in place, their neighbours meeting where they met; how many were taken.
-- `pub(crate) fn fix(cx: &Context, shape: &Shape) -> Result<Shape, Refused>` - A repaired copy of `shape`, labels carried; one that stays broken refused with `BrokenSolid`.
+- `pub(crate) fn fix(cx: &Context, shape: &Shape) -> Result<Shape, Refused>` - A repaired copy of `shape`, labels carried; one that stays broken refused with `BrokenSolid`, one the repair left past the ceiling of a result's tolerance refused with `ToleranceOverCeiling`.
 
 ## `qymcad_occt::bridge::helical`
 
@@ -234,6 +234,7 @@ The questions asked of held shapes, never changing them: what a shape is, its vo
 - `pub(crate) struct NamesHeld` - What a names question found: how many elements of the kind the shape holds under a name, and the names asked it does not carry.
 - `pub(crate) enum Element` - Faces or edges.
 - `pub(crate) fn kind(cx: &Context, shape: &Shape) -> Result<Kind, Refused>` - What a shape is.
+- `pub(crate) fn tolerance(cx: &Context, shape: &Shape) -> Result<Length, Refused>` - The largest tolerance of a shape's vertices, edges and faces: how far apart the elements it holds as meeting may stand.
 - `pub(crate) fn volume(cx: &Context, shape: &Shape, precision: Precision) -> Result<Volume, Refused>` - The volume, zero for a sheet and for an empty shape.
 - `pub(crate) fn validity(cx: &Context, shape: &Shape) -> Result<Validity, Refused>` - Whether the shape is sound.
 - `pub(crate) fn marks(cx: &Context, shape: &Shape) -> Result<BodyMarks, Refused>` - What the shape holds of what was learnt of it: the check of a sound solid once made, and whether the faces the operation that made it made or trimmed are known.
@@ -455,6 +456,7 @@ The one door into the kernel: [`OcctFactory`] sets the process up once and opens
 The requests and answers of the entries that ask, tessellate, name and exchange: question asks and their fixed
 
 - `pub(crate) struct QymKindOut` - `qym_ask_kind`: what a shape is.
+- `pub(crate) struct QymToleranceOut` - `qym_ask_tolerance`: the largest tolerance of a shape.
 - `pub(crate) struct QymVolumeAsk` - `qym_ask_volume`.
 - `pub(crate) struct QymVolumeOut` - The answer of `qym_ask_volume`: zero for a sheet and for an empty shape.
 - `pub(crate) struct QymValidityOut` - The answer of `qym_ask_validity`: `BRepCheck_Analyzer` with its geometric checks, remembered on the shape.
@@ -603,6 +605,27 @@ The records every entry shares: geometry, borrowed slices and text, names and la
 - `pub(crate) struct QymContext` - What every working entry is called with, from the session: how its booleans run and the tolerances it compares by.
 - `pub(crate) const QYM_DETAIL_TEXT: usize` - The bytes the detail of a status holds, so a record of 1024 bytes in all carries its length and text.
 - `pub(crate) struct QymDetail` - Developer detail of a status, in the kernel's own words (`"fillet/build: BRepFilletAPI: ..."`): for the diagnostics, never for the person.
+- `pub(crate) struct QymStatus` - What every entry returns: the reason (`Ok` or why not), its facts, and the kernel's own words.
+- `pub(crate) struct QymShape` - A shape the C++ side holds: an OCCT shape with the labels of its faces and edges and what is remembered of it.
+- `pub(crate) struct QymRows` - A list of fixed-size rows an entry hands out (a question's answer, the bytes of a blob or a file).
+- `pub(crate) struct QymRowsView` - What a [`QymRows`] holds: the kind and size of its rows, checked against the record expected before the rows are read, and the rows themselves, aligned for their record and valid until the rows are freed.
+- `impl QymRowsView`
+  - `pub(crate) unsafe fn rows<'a, R: QymRow>(&self) -> Option<&'a [R]>` - The rows as records of `R`; `None` when the kind or the size of a row is not `R`'s, or rows stand behind a null or misaligned pointer (a fault of the C++ side).
+- `pub(crate) struct QymProcessInit` - What the process is set up with, once, by the factory.
+- `pub(crate) struct QymVersionOut` - The version of the OCCT the bridge was built against, for the diagnostics.
+
+## `qymcad_occt::ffi::codes`
+
+The codes of the bridge: every enum a record carries across the C ABI, each with its numbers fixed here and in
+
+- `impl super::CodeOf for FaceRole`
+  - `fn code(self) -> u32`
+  - `fn from_code(raw: u32) -> Option<FaceRole>`
+
+## `qymcad_occt::ffi::facts`
+
+The facts a status carries: one record per [`super::QymReason`] that carries a payload, and the union of them a
+
 - `pub(crate) struct QymInputFacts` - The payload of a [`QymReason`] that names its target.
 - `pub(crate) struct QymSizeFacts` - The payload of `NotAboveZero`.
 - `pub(crate) struct QymNamedFacts` - The payload of `NothingNamed`.
@@ -612,6 +635,7 @@ The records every entry shares: geometry, borrowed slices and text, names and la
 - `pub(crate) struct QymRadiusFacts` - A radius: `FilletEdgesOneByOne`, `OffsetPastRadius`.
 - `pub(crate) struct QymLegFacts` - The payload of `ChamferTooBig`.
 - `pub(crate) struct QymScopeFacts` - The payload of `BlendNotBuilt`.
+- `pub(crate) struct QymCeilingFacts` - The payload of `ToleranceOverCeiling`.
 - `pub(crate) struct QymBeyondFacts` - The payload of `BlendPastBody`.
 - `pub(crate) struct QymVolumeFacts` - A volume before and after: `BlendVolumeWrong`, `NothingRemoved`, `NothingAdded`.
 - `pub(crate) struct QymOverRoundFacts` - The payload of `ShellThicknessOverRound`.
@@ -632,22 +656,6 @@ The records every entry shares: geometry, borrowed slices and text, names and la
 - `pub(crate) struct QymSectionsFacts` - The payload of `LoftNeedsTwoSections`.
 - `pub(crate) struct QymSectionFacts` - The payload of `SectionNotClosed`.
 - `pub(crate) struct QymPathFaultFacts` - The payload of `PathBroken`.
-- `pub(crate) struct QymStatus` - What every entry returns: the reason (`Ok` or why not), its facts, and the kernel's own words.
-- `pub(crate) struct QymShape` - A shape the C++ side holds: an OCCT shape with the labels of its faces and edges and what is remembered of it.
-- `pub(crate) struct QymRows` - A list of fixed-size rows an entry hands out (a question's answer, the bytes of a blob or a file).
-- `pub(crate) struct QymRowsView` - What a [`QymRows`] holds: the kind and size of its rows, checked against the record expected before the rows are read, and the rows themselves, aligned for their record and valid until the rows are freed.
-- `impl QymRowsView`
-  - `pub(crate) unsafe fn rows<'a, R: QymRow>(&self) -> Option<&'a [R]>` - The rows as records of `R`; `None` when the kind or the size of a row is not `R`'s, or rows stand behind a null or misaligned pointer (a fault of the C++ side).
-- `pub(crate) struct QymProcessInit` - What the process is set up with, once, by the factory.
-- `pub(crate) struct QymVersionOut` - The version of the OCCT the bridge was built against, for the diagnostics.
-
-## `qymcad_occt::ffi::codes`
-
-The codes of the bridge: every enum a record carries across the C ABI, each with its numbers fixed here and in
-
-- `impl super::CodeOf for FaceRole`
-  - `fn code(self) -> u32`
-  - `fn from_code(raw: u32) -> Option<FaceRole>`
 
 ## `qymcad_occt::ffi::profile`
 

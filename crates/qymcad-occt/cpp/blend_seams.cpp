@@ -32,7 +32,6 @@
 #include <ShapeBuild_ReShape.hxx>
 #include <ShapeExtend.hxx>
 #include <ShapeFix_ComposeShell.hxx>
-#include <ShapeFix_Shape.hxx>
 #include <ShapeUpgrade_ClosedFaceDivide.hxx>
 #include <ShapeUpgrade_ShapeDivideClosed.hxx>
 #include <ShapeUpgrade_SplitSurface.hxx>
@@ -543,12 +542,6 @@ std::unique_ptr<QymShape> qym_blend_seams_moved_off(const QymContext& cx, const 
     // against its face, and the blend at the pole then comes out with a face turned wrong
     // (BRepCheck_BadOrientationOfSubshape) and less taken off (455.673 of 458.129 left); healed first it takes what the
     // ball with its seam there takes (454.364)
-    const QymShape own = qym_own_copy(*moved);
-    ShapeFix_Shape heal(own.shape);
-    heal.Perform();
-    QymRepairHistory healed(heal.Context(), QymRepairAsk::Value);
-    QymResultSpec then;
-    then.operands.push_back(QymOperand{&own, QymCarry::Everything, "blend/seam/heal"});
-    return qym_result(healed, heal.Shape(), then);
+    return qym_healed(cx, *moved, QymHealAsk{"blend/seam/heal", QymRepairAsk::Value, QymHealCheck::Nothing}).shape;
 }
 

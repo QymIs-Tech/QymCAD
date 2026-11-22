@@ -34,7 +34,8 @@ pub(crate) fn drop_slivers(cx: &Context, shape: &mut Shape, width: Length) -> Re
     Ok(out.changed)
 }
 
-/// A repaired copy of `shape`, labels carried; one that stays broken refused with `BrokenSolid`.
+/// A repaired copy of `shape`, labels carried; one that stays broken refused with `BrokenSolid`, one the repair left
+/// past the ceiling of a result's tolerance refused with `ToleranceOverCeiling`.
 pub(crate) fn fix(cx: &Context, shape: &Shape) -> Result<Shape, Refused> {
     shape_out("clean/fix", |out| {
         // SAFETY: the context and the shape live for the call; `out` points at a local the entry writes once.

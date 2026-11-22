@@ -143,6 +143,7 @@ pub(crate) fn kind_of(k: &Kernel, landed: &Landed) -> Option<BodyKind> {
         | Answer::Volume(_)
         | Answer::Solids(_)
         | Answer::SolidCount(_)
+        | Answer::Tolerance(_)
         | Answer::Faces(_)
         | Answer::Bounds(_)
         | Answer::BlendKept

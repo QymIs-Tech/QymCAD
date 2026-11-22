@@ -646,6 +646,9 @@ const NOT_REACHED: &[&str] = &[
     // a pattern of features whose body before and after the feature the kernel sees apart: met only on a body of
     // exact faces recognised from a mesh, a cut of a cube repeated on the recognised cylinder of the cross matrix
     "FeatureChangeNotFound",
+    // a repair that leaves a tolerance past the ceiling of a result and past what it was handed: the repairs of the
+    // matrix leave 1e-7 to 1e-4, the bodies read from files hold their own already
+    "ToleranceOverCeiling",
 ];
 
 #[test]

@@ -412,7 +412,10 @@ Tried finish(Maker& mk, size_t added, const QymShape& body, const BlendJob& job,
     // the cut, 391.726264 mm^3 before and after the heal, and 391.726271 with the ball turned so that no pole lies on
     // the edge. Healed where the heal keeps the volume; refused where it does not.
     if (qym_validity(*made) == QymValidity::Broken) {
-        std::unique_ptr<QymShape> healed = qym_healed_keeping_volume(*made, "blend/heal");
+        QymHealed heal =
+            qym_healed(*job.cx, *made, QymHealAsk{"blend/heal", QymRepairAsk::Value, QymHealCheck::KeepingVolume});
+        if (heal.fault == QymHealFault::OverCeiling) return Tried{qym_over_ceiling(heal, "blend/heal"), nullptr};
+        std::unique_ptr<QymShape> healed = std::move(heal.shape);
         if (!healed) {
             const char* what = "the kernel gave a blend that is not a sound solid";
             return Tried{not_built(job, "blend/check", what, QymBlendCame::NotSound), nullptr};

@@ -365,7 +365,8 @@ How every refusal of the kernel is said: a catalogue key per reason, its numbers
 - `fn names(list: &[NameId]) -> Arg` - The count of names in a list.
 - `fn pieces(p: PieceCount) -> Arg` - A count of pieces.
 - `fn length(l: Length) -> Arg` - A length argument.
-- `fn hundredths(l: Length) -> Arg` - A length as a bare number to the hundredth, for words that write their unit themselves.
+- `fn micrometres(l: Length) -> Arg` - A length as a bare number to the hundredth, for words that write their unit themselves.
+- `fn hundredths(l: Length) -> Arg`
 - `fn degrees(a: Angle) -> Arg` - An angle argument in degrees.
 - `fn volume(v: Volume) -> Arg` - A volume argument in mm^3, shown to hundredths.
 

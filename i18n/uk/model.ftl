@@ -1020,6 +1020,8 @@ kernel-edges-not-found = { $asked ->
     }
 # An operation refusal: it produced nothing.
 kernel-empty-result = Операція нічого не побудувала. Перевірте її значення й тіла, до яких вона застосовується.
+# Відмова: результат став придатним лише після ремонту, що лишив зазори, більші за допустимі.
+kernel-tolerance-over-ceiling = Результат тримається лише із зазорами до { $tolerance } мкм, а допустимо не більше { $ceiling } мкм. Змініть розмір або побудуйте інакше.
 # An extrude refusal: the face it should reach up to is behind its start.
 kernel-face-not-ahead = Грань, до якої має йти видавлювання, не лежить попереду профілю. Виберіть грань у напрямку видавлювання або розверніть напрямок.
 # A refusal: none of the faces picked is on the body; $held is how many named faces the body has.

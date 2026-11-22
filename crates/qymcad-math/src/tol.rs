@@ -156,6 +156,14 @@ pub const CUT_TOUCH: Relative = Relative::of(1e-3);
 /// 80 faces, 51 of them splines, took 2.35 s of the 3.0 s the cut took; read to a percent they took 50 ms.
 pub const ROUGH_VOLUME: Relative = Relative::of(1e-2);
 
+/// The largest tolerance a repair of a result may leave, unless the body handed held a wider one: the gaps a solid is
+/// sound within. Measured on the kernel: roundings and bevels leave 1e-7 on planes and cylinders, 2e-5 at the edges
+/// and 1e-4 at the vertices of a rounding of a slanted hole or a slanted boss, 1e-4 at every vertex of a bevel; a
+/// repair asked a largest tolerance of 1e-6 left an edge at 5.5e-6, so what it leaves is measured. A thousandth of a
+/// millimetre leaves those a decade, and is the gap the ends of profile edges are joined across ([`PROFILE_WELD`]),
+/// which the vertices of a body made of a profile hold.
+pub const HELD: Length = Length::mm(1e-3);
+
 /// Two ends of edges of a body closer than this are one vertex. Measured on the example documents: ends the kernel
 /// shares come out equal to the last bit or within 1e-9 mm; 1e-6 mm leaves three decades of margin and still keeps
 /// apart the ends of two edges of the smallest feature the program builds (0.002 mm, the finest deflection).

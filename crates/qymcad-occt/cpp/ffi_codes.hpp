@@ -88,6 +88,7 @@ enum class QymReason : uint32_t {
     HoleWiderThanFace = 73,  ///< `RefusalReason::HoleWiderThanFace`.
     AugerOuterNotAboveShaft = 74,  ///< `RefusalReason::AugerOuterNotAboveShaft`.
     ThreadNotOfFace = 75,  ///< `RefusalReason::ThreadNotOfFace`.
+    ToleranceOverCeiling = 76,  ///< `RefusalReason::ToleranceOverCeiling`.
     FileNotReadable = 80,  ///< `ExchangeError::NotReadable`: the bytes are not a file of the format.
     FileNothingInside = 81,  ///< `ExchangeError::NothingInside`: the file was read and holds no shape.
     FileWriteFailed = 82,  ///< `ExchangeError::WriteFailed`: the writer failed.

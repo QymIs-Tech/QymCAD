@@ -8,7 +8,7 @@ when one of them finds the contract wrong or missing something, it stops and say
 
 | File | What it holds | Who changes it |
 | --- | --- | --- |
-| `src/ffi.rs` | the only `extern "C"` block of the program (80 entries), the readers of C++ views (`QymSlice::read`, `QymStr::bytes`, `QymRowsView::rows`), the typed readers of the facts union | contract |
+| `src/ffi.rs` | the only `extern "C"` block of the program (81 entries), the readers of C++ views (`QymSlice::read`, `QymStr::bytes`, `QymRowsView::rows`), the typed readers of the facts union | contract |
 | `src/ffi/wire.rs` | `Code<T>`, the number a code enum crosses as, and `CodeOf` | contract |
 | `src/ffi/codes.rs` | every code enum and its numbers | contract |
 | `src/ffi/base.rs` | geometry, lists, text, names, labels, options, context, status and facts, rows, process records | contract |
@@ -16,10 +16,10 @@ when one of them finds the contract wrong or missing something, it stops and say
 | `src/ffi/asks.rs` | the asks of the entries that work on held shapes | contract |
 | `src/ffi/answers.rs` | question asks and answers, the views of result objects, naming rows, exchange records, opaque result types | contract |
 | `src/ffi/recognised.rs` | the request of `qym_build_recognised` and `qym_try_recognised`, its codes, and the row of the trial (`QymFaceTriedRow`) | contract |
-| `cpp/ffi.hpp` | the contract in words, the role table, the 83 entry declarations | contract |
+| `cpp/ffi.hpp` | the contract in words, the role table, the 81 entry declarations | contract |
 | `cpp/ffi_codes.hpp` | the codes, written from the Rust lists | contract |
 | `cpp/ffi_records.hpp`, `cpp/ffi_asks.hpp`, `cpp/ffi_recognised.hpp`, `cpp/ffi_answers.hpp` | the C++ twins of the records | contract |
-| `cpp/common.hpp` | the helpers every C++ file is written with: status and guard, checks, conversions, labels, the shape, the one lookup of faces and edges by name (`qym_find_by_name`), the one middle of a face (`qym_face_middle`), the order of the legs of a chamfer by the axes (`qym_leg_faces`), rows, booleans, locks, the naming door, the heal of a result that keeps its volume (`qym_healed_keeping_volume`), the shared declarations | contract |
+| `cpp/common.hpp` | the helpers every C++ file is written with: status and guard, checks, conversions, labels, the shape, the one lookup of faces and edges by name (`qym_find_by_name`), the one middle of a face (`qym_face_middle`), the order of the legs of a chamfer by the axes (`qym_leg_faces`), rows, booleans, locks, the naming door, the one heal of a shape (`qym_healed`), the largest tolerance (`qym_largest_tolerance`), a solid turned to face out (`qym_face_out`), the shared declarations | contract |
 | `cpp/histories.hpp` | what became of an element in an algorithm: the history records the carrying of labels reads (included by `common.hpp`) | contract |
 | `cpp/build.hpp` | the declarations shared by the split files of half A: `qym_chain_build`, `qym_islands_swept` (`build.cpp`), `qym_blend_seams_moved_off` (`blend_seams.cpp`) | half A |
 | `cpp/recognised.hpp` | what the split recognised files share: `QymRecognisedFaces`, `qym_recognised_faces`, `qym_recognised_surface` | half B |
@@ -79,8 +79,8 @@ On the Rust side:
 Half A of the C++ is the operations; half B the process, handles, questions, tessellation, naming, recognition,
 exchange and blob. A file of half A calls into half B only through the declarations of `common.hpp` (the naming door
 `qym_result` / `qym_born` / `qym_note_beside`, `qym_own_copy`, `qym_alone`, `qym_signals_here`,
-`qym_healed_keeping_volume`, the remembered volume and validity); half B calls into half A only through `qym_wire_build` (none of its entries needs it today),
-`qym_heal_pinched_faces`. Whether a work will build is no question of half B: the trial door builds the work itself
+`qym_largest_tolerance`, the remembered volume and validity); half B calls into half A only through `qym_wire_build` (none of
+its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build is no question of half B: the trial door builds the work itself
 (`KernelSession::trial`), so the answer and the work cannot disagree.
 
 | # | Entry | C++ file | Half | Rust wrapper | May return, besides `Ok` and `KernelFault` |
@@ -148,7 +148,7 @@ exchange and blob. A file of half A calls into half B only through the declarati
 | 61 | `qym_naming_unshare_edges` | `naming.cpp` | B | `bridge::naming` | `BodyNotHeld{Source}` |
 | 62 | `qym_heal_pinched` | `heal.cpp` | A | `bridge::heal` | `BodyNotHeld{Source}` |
 | 63 | `qym_heal_drop_slivers` | `heal.cpp` | A | `bridge::heal` | `BodyNotHeld{Source}` |
-| 64 | `qym_heal_fix` | `heal.cpp` | A | `bridge::heal` | `BodyNotHeld{Source}`, `BrokenSolid`, `EmptyResult` |
+| 64 | `qym_heal_fix` | `heal.cpp` | A | `bridge::heal` | `BodyNotHeld{Source}`, `BrokenSolid`, `EmptyResult`, `ToleranceOverCeiling` (the repair left a tolerance past `tol::HELD` and past what the shape held) |
 | 65 | `qym_exchange_read` | `exchange.cpp` (with `exchange_names.cpp`) | B | `bridge::exchange` | `FileNotReadable`, `FileNothingInside`; `KernelFault` for IGES with no path |
 | 66 | `qym_import_view` | `exchange.cpp` | B | `bridge::exchange` | - |
 | 67 | `qym_import_free` | `exchange.cpp` | B | `bridge::exchange` | - |
@@ -165,17 +165,19 @@ exchange and blob. A file of half A calls into half B only through the declarati
 | 78 | `qym_blob_read_released` | `blob.cpp` | B | `bridge::blob` | `ShapeBytesUnreadable` |
 | 79 | `qym_blend_kept_in` | `blend.cpp` | A | `bridge::blend` | `BodyNotHeld{Source, Asked}`, `BlendPastBody` |
 | 80 | `qym_ask_marks` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
+| 81 | `qym_ask_tolerance` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
 
 Split summary: half A, 8 jobs in 14 files, 34 entries (`build.cpp` 0 - the reader of profiles and the sweep of
 regions -, `build_prism.cpp` 1, `build_sweep.cpp` 3, `build_primitive.cpp` 2, `boolean.cpp` 7, `blend.cpp` 4,
 `blend_seams.cpp` 0 - the seams moved off -, `blend_limit.cpp` 1, `shell.cpp` 3, `faces_tilt.cpp` 2, `faces_cut.cpp` 3,
-`faces_design.cpp` 4, `helical.cpp` 1, `heal.cpp` 3); half B, 13 files, 46 entries (`signals.cpp` 5,
-`handles.cpp` 4, `questions.cpp` 14, `mesh.cpp` 6, `mesh_body.cpp` 1, `recognised.cpp` 2 with `recognised_faces.cpp` and
+`faces_design.cpp` 4, `helical.cpp` 1, `heal.cpp` 3); half B, 13 files, 47 entries (`signals.cpp` 5,
+`handles.cpp` 4, `questions.cpp` 15, `mesh.cpp` 6, `mesh_body.cpp` 1, `recognised.cpp` 2 with `recognised_faces.cpp` and
 `recognised_surfaces.cpp`, `naming.cpp` 6, `exchange.cpp` 3 with `exchange_names.cpp`, `exchange_write.cpp` 1, `blob.cpp`
 4). Half B also defines the shared functions `common.hpp` declares for it: `qym_signals_here`, `qym_alone`
-(`signals.cpp`), `qym_own_copy` (`handles.cpp`), `qym_exact_volume`, `qym_rough_volume`, `qym_measured_volume`, `qym_validity`, `qym_kind_of`
-(`questions.cpp`), `qym_result`, `qym_born`, `qym_note_beside` (`naming.cpp`), `qym_mesh_shells` (`mesh_body.cpp`); half A
-defines `qym_wire_build` (`build.cpp`) and `qym_heal_pinched_faces` (`heal.cpp`, given the session's context so its
+(`signals.cpp`), `qym_own_copy` (`handles.cpp`), `qym_exact_volume`, `qym_rough_volume`, `qym_measured_volume`, `qym_validity`, `qym_kind_of`,
+`qym_largest_tolerance` (`questions.cpp`), `qym_result`, `qym_born`, `qym_note_beside` (`naming.cpp`), `qym_mesh_shells` (`mesh_body.cpp`); half A
+defines `qym_wire_build` (`build.cpp`), the one heal `qym_healed`, `qym_over_ceiling`, `qym_face_out` and
+`qym_heal_pinched_faces` (`heal.cpp`, the last given the session's context so its
 low-level builders run on the session's parallel switch). `qym_find_by_name` and `qym_face_middle` are inline in
 `common.hpp`: every entry that takes names from its request finds its faces and edges by the one, and the naming facts
 and the faces asked of a body place a face by the other.
@@ -284,6 +286,7 @@ The door asks `qym_ask_names_held` before every work that names faces or edges, 
 | `Bounds` | `qym_ask_bounds` by the reading asked: `Exact`, `Poles`, `MadeFaces` -> `NewFaces` |
 | `BlendKept` | `qym_blend_kept_in` |
 | `Marks` | `qym_ask_marks` |
+| `Tolerance` | `qym_ask_tolerance` |
 | `ExportMesh` | `qym_mesh_tessellate` at the deflection asked and the angle of the session's quality, `qym_edges_list` |
 
 ## 5. The reasons: `QymReason` -> `RefusalReason`
@@ -370,6 +373,7 @@ diagnostic can name it). A list payload of the port is filled by the Rust side f
 | 73 | `HoleWiderThanFace` | `hole_wider_than_face.{asked, against}` -> `{diameter, face}` | neither: the rebuild's translator, before the kernel is asked |
 | 74 | `AugerOuterNotAboveShaft` | `auger_outer_not_above_shaft.{asked, against}` -> `{outer, shaft}` | neither: the rebuild's translator |
 | 75 | `ThreadNotOfFace` | `thread_not_of_face.{asked, against}` -> `{nominal, face}` | neither: the rebuild's translator |
+| 76 | `ToleranceOverCeiling` | `tolerance_over_ceiling.{tolerance, ceiling}` -> `{tolerance, ceiling}` | C++ (`qym_heal_fix`, and the heals inside a blend and a draft) |
 
 The exchange entries map to `ExchangeError`, the format taken from the call:
 

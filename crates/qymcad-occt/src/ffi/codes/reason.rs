@@ -157,6 +157,8 @@ codes! {
         AugerOuterNotAboveShaft = 74,
         /// [`qymcad_kernel_port::RefusalReason::ThreadNotOfFace`].
         ThreadNotOfFace = 75,
+        /// [`qymcad_kernel_port::RefusalReason::ToleranceOverCeiling`].
+        ToleranceOverCeiling = 76,
         /// [`qymcad_kernel_port::ExchangeError::NotReadable`]: the bytes are not a file of the format.
         FileNotReadable = 80,
         /// [`qymcad_kernel_port::ExchangeError::NothingInside`]: the file was read and holds no shape.

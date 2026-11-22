@@ -14,11 +14,11 @@ solid, a mesh made a body or recognised into exact surfaces, a read solid landed
 volume and the one rule that judges it (`Intent`, `judge_intent`); what a build gives back (`Landed`, `TrialOutcome`,
 `LandingNote`) or why it refused (`KernelRefusal`, `RefusalReason`, each said through catalogue keys); every question
 the kernel answers about held bodies (`Question`, `Answer`: clashes, the axis of a face, edges, the edges of a face,
-soundness, volume, solids, kind, box, an export mesh); topological names as values with ids fixed across machines
-(`FaceName`, `EdgeName`, `VertexName`, `NameId`), read through `NameLookup` and returned as `NamedAfter`; the one
-tessellation rule (`GeomQuality::deflection` and `GeomQuality::angle`, together `GeomQuality::step` -> `MeshStep`); a
-body saved as bytes (`BodyBlobs`) and the bodies a file of the earlier format kept (`ReleasedBodies`); and the tree of
-an exact STEP or IGES file read or written (`ExactTree`, `ExportTree`).
+soundness, volume, solids, kind, box, the largest tolerance, an export mesh); topological names as values with ids fixed
+across machines (`FaceName`, `EdgeName`, `VertexName`, `NameId`), read through `NameLookup` and returned as
+`NamedAfter`; the one tessellation rule (`GeomQuality::deflection` and `GeomQuality::angle`, together
+`GeomQuality::step` -> `MeshStep`); a body saved as bytes (`BodyBlobs`) and the bodies a file of the earlier format kept
+(`ReleasedBodies`); and the tree of an exact STEP or IGES file read or written (`ExactTree`, `ExportTree`).
 
 ## Doors
 Sessions:

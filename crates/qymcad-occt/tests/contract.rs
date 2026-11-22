@@ -15,6 +15,7 @@ mod contract {
     /// monolith, every entry of the bridge is guarded, the legs of a bevel follow the axes.
     mod body {
         mod a_blend_is_kept_by_the_state_of_its_body;
+        mod a_blend_leaves_its_body_within_the_ceiling;
         mod a_blend_of_the_edges_picked_stops_at_their_ends;
         mod a_fault_of_occt_is_a_refusal;
         mod a_rounding_not_built_says_where_it_stopped;

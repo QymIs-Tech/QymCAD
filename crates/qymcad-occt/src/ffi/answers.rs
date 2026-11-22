@@ -27,6 +27,15 @@ pub(crate) struct QymKindOut {
 }
 layout!(QymKindOut, size 16, align 4, kind @ 0, solids @ 4, shells @ 8, faces @ 12);
 
+/// `qym_ask_tolerance`: the largest tolerance of a shape.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct QymToleranceOut {
+    /// The largest tolerance of its vertices, edges and faces, mm.
+    pub(crate) largest: f64,
+}
+layout!(QymToleranceOut, size 8, align 8, largest @ 0);
+
 /// `qym_ask_volume`.
 #[repr(C)]
 #[derive(Clone, Copy)]

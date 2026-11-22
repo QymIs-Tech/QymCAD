@@ -26,6 +26,12 @@ struct QymKindOut {
 QYM_LAYOUT(QymKindOut, 16, 4);
 QYM_AT(QymKindOut, faces, 12);
 
+/// `qym_ask_tolerance`: the largest tolerance of the shape's vertices, edges and faces, mm.
+struct QymToleranceOut {
+    double largest;
+};
+QYM_LAYOUT(QymToleranceOut, 8, 8);
+
 /// `qym_ask_volume`: `shape` (Asked).
 struct QymVolumeAsk {
     const QymShape* shape;

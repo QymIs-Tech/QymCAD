@@ -913,10 +913,67 @@ inline uint32_t qym_count(const TopoDS_Shape& s, TopAbs_ShapeEnum type) {
 /// reshapes its result after `qym_result` (a blend after a seam moved).
 uint32_t qym_heal_pinched_faces(const QymContext& cx, QymShape& s);
 
-/// A RESULT THE CHECK REFUSES healed (`ShapeFix_Shape`) on a copy, its labels and pieces carried, where the heal leaves it
-/// sound and moves its volume by no more than a millionth; null otherwise. `tag` names the operation in a diagnosis.
-/// Defined in `heal.cpp`; run by the blends and the draft on what the kernel hands back.
-std::unique_ptr<QymShape> qym_healed_keeping_volume(const QymShape& made, const char* tag);
+/// What a heal checks of what it gives back.
+enum class QymHealCheck {
+    /// Nothing: a heal before an operation, turning faces and wires the right way round.
+    Nothing,
+    /// The check of the kernel, and the volume moved by no more than a millionth: a heal of what an operation handed
+    /// back, which mends what is turned wrong and refuses what it would have to reshape.
+    KeepingVolume,
+    /// The full check with its words, and every shell of a solid closed: the heal of a result at the door.
+    Sound,
+};
+
+/// What went wrong with a heal.
+enum class QymHealFault {
+    /// Nothing: the shape is healed.
+    None,
+    /// Nothing is left.
+    Empty,
+    /// The check still refuses it.
+    Broken,
+    /// A shell of a solid is left open.
+    Open,
+    /// The heal moved the volume.
+    Moved,
+    /// The heal left a tolerance above the ceiling of a result (`QymTolerances::held`) and above what it was handed.
+    OverCeiling,
+};
+
+/// A heal asked: what names it in a diagnosis, how its record is read, and what it checks.
+struct QymHealAsk {
+    const char* tag;
+    QymRepairAsk history;
+    QymHealCheck check;
+};
+
+/// A heal done: the healed shape, or null with what went wrong, the words of the check, the tolerance it left and the
+/// ceiling it was held to.
+struct QymHealed {
+    std::unique_ptr<QymShape> shape;
+    QymHealFault fault = QymHealFault::None;
+    std::string words;
+    double tolerance = 0.0;
+    double ceiling = 0.0;
+};
+
+/// THE ONE HEAL OF A SHAPE (`ShapeFix_Shape`), on a copy, its labels carried through the record of the repair, and the
+/// pieces a recipe recorded where the record is read face by face; checked as `ask.check` says, and, where it checks
+/// at all, never leaving a tolerance above the ceiling of a result (`cx.tolerances.held`) or above what the shape held
+/// when handed, the wider. Defined in `heal.cpp`; run by the door of a result (`qym_heal_fix`), the blends and the
+/// draft on what the kernel hands back, and a blend whose seam was moved before it is built.
+QymHealed qym_healed(const QymContext& cx, const QymShape& made, const QymHealAsk& ask);
+
+/// The refusal `ToleranceOverCeiling` of a heal that left a tolerance past its ceiling, `step` naming where. Defined
+/// in `heal.cpp`.
+QymStatus qym_over_ceiling(const QymHealed& healed, const char* step);
+
+/// The largest tolerance of the vertices, edges and faces of `s`, mm. Defined in `questions.cpp`.
+double qym_largest_tolerance(const TopoDS_Shape& s);
+
+/// A closed solid turned to face out (`BRepLib::OrientClosedSolid`): a shell built inside out holds a negative volume.
+/// Defined in `heal.cpp`; run by every operation that makes a solid of a shell with no repair of its own.
+void qym_face_out(TopoDS_Solid& solid);
 
 /// What a mesh is made into.
 enum class QymMeshUse {

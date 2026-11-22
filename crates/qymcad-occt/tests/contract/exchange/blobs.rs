@@ -77,6 +77,7 @@ fn marks(k: &Kernel, body: u64) -> Marks {
         | Answer::Volume(_)
         | Answer::Solids(_)
         | Answer::SolidCount(_)
+        | Answer::Tolerance(_)
         | Answer::Faces(_)
         | Answer::Bounds(_)
         | Answer::BlendKept

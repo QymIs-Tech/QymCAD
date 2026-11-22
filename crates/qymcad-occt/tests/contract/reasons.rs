@@ -83,6 +83,7 @@ pub(crate) fn tag(reason: &RefusalReason) -> &'static str {
         RefusalReason::ThreadTooDeep { .. } => "ThreadTooDeep",
         RefusalReason::ThreadLongerThanFace { .. } => "ThreadLongerThanFace",
         RefusalReason::FeatureChangeNotFound => "FeatureChangeNotFound",
+        RefusalReason::ToleranceOverCeiling { .. } => "ToleranceOverCeiling",
     }
 }
 
@@ -165,4 +166,5 @@ pub(crate) const ALL: &[&str] = &[
     "ThreadTooDeep",
     "ThreadLongerThanFace",
     "FeatureChangeNotFound",
+    "ToleranceOverCeiling",
 ];
