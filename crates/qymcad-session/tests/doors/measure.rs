@@ -181,6 +181,7 @@ fn a_hole_a_boss_and_a_rounding_read_their_sizes_and_the_measure_changes_nothing
         radius: Value::literal(2.0),
         at_vertices: Vec::new(),
         reach: qymcad_doc::EdgeReach::TangentChain,
+        corner: qymcad_doc::FilletCorner::Ball,
     }));
     let across = wall_diameter(&bench, rounding);
     if !across.is_some_and(|d| (d - 4.0).abs() < 1e-3) {

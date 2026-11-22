@@ -9,12 +9,12 @@ use std::sync::Arc;
 use qymcad_curve2::wire::encode_curves;
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_kernel_port::{
-    BodyKey, BooleanAsk, ChamferAsk, ChamferSize, Combine, Continuity, EdgeChoice, FaceOn, FaceSet, Hand, HelicalAsk,
-    HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, ImportAsk, Intent, Joining, Junction,
-    KernelRefusal, Landed, LoftAsk, LoftResult, LoftWalls, NameId, OffsetAsk, PatchAsk, PieceCount, PiecesTaken,
-    PlacedWire, PrimitiveAsk, PrimitiveShape, PrismAsk, PrismReach, Recess, RecogniseAsk, ReferenceFace, RevolveAsk,
-    RevolveTurn, ShapeBytes, ShellAsk, ShellSide, SiteName, SolidIndex, SplitAsk, SplitFacesAsk, StitchAsk, SweepAsk,
-    SweepPath, TakeSolidAsk, ToolEnds, ToolSpan, TrimAsk, Way, Work,
+    BodyKey, BooleanAsk, ChamferAsk, ChamferSize, Combine, Continuity, EdgeChoice, FaceOn, FaceSet, FilletAsk,
+    FilletRadius, Hand, HelicalAsk, HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, ImportAsk,
+    Intent, Joining, Junction, KernelRefusal, Landed, LoftAsk, LoftResult, LoftWalls, NameId, OffsetAsk, PatchAsk,
+    PieceCount, PiecesTaken, PlacedWire, PrimitiveAsk, PrimitiveShape, PrismAsk, PrismReach, Recess, RecogniseAsk,
+    ReferenceFace, RevolveAsk, RevolveTurn, ShapeBytes, ShellAsk, ShellSide, SiteName, SolidIndex, SplitAsk,
+    SplitFacesAsk, StitchAsk, SweepAsk, SweepPath, TakeSolidAsk, ToolEnds, ToolSpan, TrimAsk, Way, Work,
 };
 use qymcad_math::{Angle, AxisLine, Frame3, Length, Placement, Point2, Point3, Relative, Span2, Unit3, Vec3};
 use qymcad_mesh::Mesh;
@@ -204,6 +204,25 @@ fn rows() -> Vec<Row> {
                     fillet(EdgeChoice::Named { edges: vec![edge] }, 20.0),
                     Intent::ChangesFaces,
                 ))
+            },
+        },
+        Row {
+            reason: "CornerSetbackNotBuilt",
+            run: |k| {
+                with_block(k);
+                let corner = [
+                    Point3 { x: 5.0, y: 0.0, z: 0.0 },
+                    Point3 { x: 0.0, y: 5.0, z: 0.0 },
+                    Point3 { x: 0.0, y: 0.0, z: 5.0 },
+                ];
+                let edges = corner.iter().map(|at| k.edge(BLOCK, *at)).collect();
+                let work = Work::Fillet(FilletAsk {
+                    edges: EdgeChoice::Named { edges },
+                    radius: FilletRadius::Constant { radius: Length::mm(3.0) },
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
+                    corner: qymcad_kernel_port::FilletCorner::Setback { distance: Length::mm(2.0) },
+                });
+                k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::ChangesFaces))
             },
         },
         Row {

@@ -640,6 +640,7 @@ The behaviour of the kinds that change a body in place: fillet, chamfer, shell, 
 - `const FILLET: Span` - A fillet radius.
 - `const AT_VERTEX: Span` - A fillet radius at one vertex, as at the edge: the kernel refuses a radius of zero (a blend brought to a point at a vertex is not built), so the field refuses it before Enter rather than the rebuild after it.
 - `const SETBACK: Span` - A chamfer setback.
+- `const CORNER_SETBACK: Span` - How far a corner of a fillet stands back from its vertex, along each rounding: a corner nearer than its radius is refused by the kernel, a nought is the corner as the roundings meet, which the switch asks.
 - `const BEVEL: Span` - The angle of a chamfer from its reference face: a bevel lies strictly between the two faces.
 - `const WALL: Span` - A shell wall and a thickened plate.
 - `const DRAFT: Span` - A draft either way.

@@ -160,6 +160,7 @@ fn an_edit_in_the_middle_of_a_built_part_adds_no_failure() {
         radius: qymcad_doc::Value::literal(3.0),
         at_vertices: Vec::new(),
         reach: qymcad_doc::EdgeReach::TangentChain,
+        corner: qymcad_doc::FilletCorner::Ball,
     }));
     let top = bench.face_towards(rounded, crate::bench::UP);
     let _hole = bench.feature(FeatureKind::Hole(qymcad_doc::HoleFeature {

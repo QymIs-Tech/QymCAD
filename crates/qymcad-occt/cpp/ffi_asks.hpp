@@ -332,11 +332,13 @@ struct QymFilletAsk {
     QymSlice<QymName> edges;
     QymFilletRadius radius;
     QymChainReach chain;
+    double setback;  ///< how far from a corner of three or more each rounding stops; 0: as they meet there
 };
-QYM_LAYOUT(QymFilletAsk, 72, 8);
+QYM_LAYOUT(QymFilletAsk, 80, 8);
 QYM_AT(QymFilletAsk, edges, 8);
 QYM_AT(QymFilletAsk, radius, 24);
 QYM_AT(QymFilletAsk, chain, 64);
+QYM_AT(QymFilletAsk, setback, 72);
 
 struct QymPickedFace {
     QymName face;

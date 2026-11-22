@@ -21,6 +21,7 @@ mod contract {
         mod a_blend_of_the_edges_picked_stops_at_their_ends;
         mod a_blend_past_its_face_says_the_largest_it_holds;
         mod a_corner_of_three_roundings_is_a_ball;
+        mod a_corner_set_back_stops_each_rounding_at_its_distance;
         mod a_fault_of_occt_is_a_refusal;
         mod a_union_is_a_monolith;
         mod every_entry_of_the_bridge_is_guarded;

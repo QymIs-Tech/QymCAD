@@ -81,6 +81,7 @@ fn fillet(edges: Vec<NameId>, radius: f64) -> Work {
         edges: EdgeChoice::Named { edges },
         radius: FilletRadius::Constant { radius: Length::mm(radius) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
+        corner: qymcad_kernel_port::FilletCorner::Ball,
     })
 }
 

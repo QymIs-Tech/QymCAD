@@ -72,6 +72,7 @@ fn lay(bench: &mut Bench, pocket: Id<Node>, holds: Holds) -> Id<Node> {
             radius: Value::literal(0.5),
             at_vertices: Vec::new(),
             reach: qymcad_doc::EdgeReach::TangentChain,
+            corner: qymcad_doc::FilletCorner::Ball,
         })
     };
     match holds {

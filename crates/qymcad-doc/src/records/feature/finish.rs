@@ -19,6 +19,23 @@ pub struct FilletFeature {
     /// How far along tangent edges it reaches; a file that holds no reach reads the tangent chain.
     #[serde(default)]
     pub reach: EdgeReach,
+    /// How its roundings meet at a corner of three or more; a file that holds none reads the ball.
+    #[serde(default)]
+    pub corner: FilletCorner,
+}
+
+/// HOW THE ROUNDINGS OF A FILLET MEET AT A CORNER of three or more: as they meet there (a ball where the radii are
+/// equal), or each stopped `distance` from the vertex and the corner filled between their ends.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum FilletCorner {
+    /// As the roundings meet there.
+    #[default]
+    Ball,
+    /// Each rounding stopped `distance` from the vertex.
+    Setback {
+        /// How far from the vertex, along each rounding (key [`crate::FeatureField::Distance`]).
+        distance: Value,
+    },
 }
 
 /// HOW FAR ALONG TANGENT EDGES A ROUNDING OR A BEVEL REACHES: the chain of edges tangent to an edge picked ("Along

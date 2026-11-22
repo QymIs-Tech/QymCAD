@@ -52,6 +52,7 @@ fn spec(bench: &Bench, key: BodyKey, command: Command) -> FeatureKind {
             radius: Value::literal(1.0),
             at_vertices: Vec::new(),
             reach: qymcad_doc::EdgeReach::TangentChain,
+            corner: qymcad_doc::FilletCorner::Ball,
         }),
         Command::Shell => FeatureKind::Shell(ShellFeature {
             source,

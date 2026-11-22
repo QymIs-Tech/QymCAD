@@ -134,6 +134,7 @@ fn broken(name: &str) -> Broken {
         radius: Value::literal(0.5),
         at_vertices: Vec::new(),
         reach: qymcad_doc::EdgeReach::TangentChain,
+        corner: qymcad_doc::FilletCorner::Ball,
     }));
     let depth = ValueKey::Feature(FeatureValue { node: pocket, field: FeatureField::Distance });
     let set = SetValue { key: depth, input: ValueInput::Literal(-BLOCK.z) };

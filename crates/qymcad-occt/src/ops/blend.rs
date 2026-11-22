@@ -7,8 +7,9 @@
 use std::collections::HashSet;
 
 use qymcad_kernel_port::{
-    BlendStage, ChainReach, ChamferAsk, ChamferSize, EdgeChoice, EdgeScope, EdgeTakes, FilletAsk, FilletEdgeIssue,
-    FilletRadius, Junction, LandingNote, NameId, Named, PickedBy, RadiusAt, ReferenceFace, RefusalReason, RoleSources,
+    BlendStage, ChainReach, ChamferAsk, ChamferSize, EdgeChoice, EdgeScope, EdgeTakes, FilletAsk, FilletCorner,
+    FilletEdgeIssue, FilletRadius, Junction, LandingNote, NameId, Named, PickedBy, RadiusAt, ReferenceFace,
+    RefusalReason, RoleSources,
 };
 use qymcad_math::Length;
 
@@ -183,9 +184,9 @@ pub(super) fn fillet(ocx: &mut OpCx<'_>, ask: &FilletAsk) -> Result<Made, Refuse
     };
     // the state of the body and the reach read once: the key of the node and the keys of the groups and the edges tried
     // alone inside it, each told apart by the reach
-    let state = MemoKey::of(ocx.cx, source, reach_asked(Asked::default(), ask.chain))?;
+    let state = MemoKey::of(ocx.cx, source, corner_asked(reach_asked(Asked::default(), ask.chain), ask.corner))?;
     let key = state.with(asked);
-    let on = Rounding { cx: ocx.cx, memo: ocx.memo, source, state: &state, chain: ask.chain };
+    let on = Rounding { cx: ocx.cx, memo: ocx.memo, source, state: &state, chain: ask.chain, corner: ask.corner };
     remembered(ocx, key, || fillet_work(on, &chosen, &ask.radius))
 }
 
@@ -197,6 +198,18 @@ fn reach_asked(asked: Asked, chain: ChainReach) -> Asked {
         ChainReach::Asked => asked.tag(REACH_ASKED),
     }
 }
+
+/// The key of a rounding whose corners stand back from their vertices, told apart from one meeting there; a corner
+/// as the roundings meet adds nothing to its key.
+fn corner_asked(asked: Asked, corner: FilletCorner) -> Asked {
+    match corner {
+        FilletCorner::Ball => asked,
+        FilletCorner::Setback { distance } => asked.tag(SETBACK_ASKED).length(distance),
+    }
+}
+
+/// The tag of a rounding whose corners stand back, in the key of its node.
+const SETBACK_ASKED: u8 = 8;
 
 /// The tag of a blend asked of the edges asked only, in the key of its node.
 const REACH_ASKED: u8 = 7;
@@ -214,6 +227,8 @@ struct Rounding<'a> {
     state: &'a MemoKey,
     /// How far along tangent edges the rounding reaches.
     chain: ChainReach,
+    /// How its roundings meet at a corner of three or more.
+    corner: FilletCorner,
 }
 
 impl Rounding<'_> {
@@ -225,7 +240,7 @@ impl Rounding<'_> {
         if let Some(found) = self.memo.group(self.cx, self.state, group) {
             return found;
         }
-        let built = bridge::fillet(self.cx, blended, FilletSize::Constant { radius });
+        let built = bridge::fillet(self.cx, blended, FilletSize::Constant { radius }, self.corner);
         self.memo.keep_group(self.cx, self.state, group, &built);
         built
     }
@@ -243,6 +258,11 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
             match attempt(&Sized { size: radius, work: &work, limit: Some(&limit) }) {
                 Ok(attempted) => Ok(chosen.made(attempted)),
                 Err(refused) => match (chosen.scope, refused.reason()) {
+                    // a corner set back that the kernel does not build where the roundings meeting there do: the
+                    // setback is said, and no edge is built alone, where its corner would be lost
+                    (_, RefusalReason::BlendNotBuilt { .. }) if matches!(on.corner, FilletCorner::Setback { .. }) => {
+                        Err(setback_refused(on, chosen, radius, refused))
+                    }
                     (EdgeScope::TheseEdges, RefusalReason::BlendNotBuilt { .. }) => {
                         // refused: what the faces hold, measured, says the largest an edge past it takes
                         let measured = past_room(&chosen.edges, &bridge::room(cx, blended)?, radius);
@@ -259,7 +279,7 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
                 let scaled: Vec<RadiusAt> =
                     at.iter().map(|r| RadiusAt { at: r.at, radius: Length::mm(r.radius.mm * f) }).collect();
                 let size = FilletSize::AtVertices { fallback: Length::mm(default.mm * f), at: &scaled };
-                bridge::fillet(cx, blended, size)
+                bridge::fillet(cx, blended, size, on.corner)
             };
             attempt(&Sized { size: Length::mm(largest), work: &work, limit: None })
                 .map(|attempted| chosen.made(attempted))
@@ -303,6 +323,19 @@ fn past_room(edges: &[NameId], rooms: &[Room], radius: Length) -> Vec<FilletEdge
         .collect()
 }
 
+/// The refusal of a rounding whose corners set back the kernel did not build: the setback said where the same edges
+/// round with their corners met (a setback under the radius, or past an edge beside the corner), else what refused.
+fn setback_refused(on: Rounding<'_>, chosen: &Chosen, radius: Length, refused: Refused) -> Refused {
+    let FilletCorner::Setback { distance } = on.corner else { return chosen.scoped(refused) };
+    // built afresh, not through the memory of groups: its key is the state of the body with the setback asked
+    let blended = Blended { source: on.source, edges: &chosen.edges, chain: on.chain };
+    if bridge::fillet(on.cx, blended, FilletSize::Constant { radius }, FilletCorner::Ball).is_ok() {
+        Refused::of(RefusalReason::CornerSetbackNotBuilt { setback: distance }, "fillet/corner")
+    } else {
+        chosen.scoped(refused)
+    }
+}
+
 /// What `edge` takes by the measure of its faces in `known`: the largest they hold, where the edge alone builds at it.
 fn measured_takes(on: Rounding<'_>, edge: NameId, known: &[FilletEdgeIssue]) -> Option<EdgeTakes> {
     let issue = known.iter().find(|k| k.edge == edge)?;
@@ -327,7 +360,8 @@ fn one_by_one(on: Rounding<'_>, chosen: &Chosen, radius: Length, known: &[Fillet
     let cx = on.cx;
     let step = "fillet/one-by-one";
     let one = |base: &Shape, edge: NameId| {
-        bridge::fillet(cx, Blended { source: base, edges: &[edge], chain: on.chain }, FilletSize::Constant { radius })
+        let blended = Blended { source: base, edges: &[edge], chain: on.chain };
+        bridge::fillet(cx, blended, FilletSize::Constant { radius }, on.corner)
     };
     // one edge alone was tried at the radius already: the group refused is that edge refused, and the same build again
     // refuses again (one build of the eight a refused edge costs, 1.0 s of 7.4 s on the cooler's edges)

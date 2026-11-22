@@ -104,6 +104,7 @@ pub(super) fn node_cases() -> Vec<Case> {
                 radius: v(),
                 at_vertices: vec![VertexRadius { vertex: m.face(), radius: v() }],
                 reach: EdgeReach::TangentChain,
+                corner: FilletCorner::Ball,
             })
         }),
         node_case("chamfer from a face", |m| {

@@ -7,15 +7,15 @@ use qymcad_curve2::thread::{
 use qymcad_curve2::wire::encode_curves;
 use qymcad_doc::{
     AugerFeature, ByStandard, ChamferFeature, ChamferSize as DocChamferSize, DraftFeature, EdgeReach, FaceOfPair,
-    FeatureField, FilletFeature, HoleFeature, HolePlace, HoleShape, Id, LegOrder, Node, Pull, PushFaceFeature,
-    RefFault, Refusal, RemoveFaceFeature, ShellFeature, ShellSide as DocShellSide, ThickenFeature, ThickenJoin,
-    ThreadFeature, ThreadPitch, TopoRef, VertexSlot,
+    FeatureField, FilletCorner as DocFilletCorner, FilletFeature, HoleFeature, HolePlace, HoleShape, Id, LegOrder,
+    Node, Pull, PushFaceFeature, RefFault, Refusal, RemoveFaceFeature, ShellFeature, ShellSide as DocShellSide,
+    ThickenFeature, ThickenJoin, ThreadFeature, ThreadPitch, TopoRef, VertexSlot,
 };
 use qymcad_kernel_port::{
-    ChamferAsk, ChamferSize, DraftAsk, EdgeChoice, FilletAsk, FilletRadius, Hand, HelicalAsk, HelixKind, HelixPitch,
-    HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, KernelRefusal, NameId, OpKind, PickedBy, PickedEdge, PlateJoin,
-    PushAsk, RadiusAt, Recess, ReferenceFace, RefusalReason, RoleSources, ShellAsk, ShellSide, SiteName, ThickenAsk,
-    Work,
+    ChamferAsk, ChamferSize, DraftAsk, EdgeChoice, FilletAsk, FilletCorner, FilletRadius, Hand, HelicalAsk, HelixKind,
+    HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, KernelRefusal, NameId, OpKind, PickedBy, PickedEdge,
+    PlateJoin, PushAsk, RadiusAt, Recess, ReferenceFace, RefusalReason, RoleSources, ShellAsk, ShellSide, SiteName,
+    ThickenAsk, Work,
 };
 use qymcad_math::{Angle, AxisLine, Box2, Frame3, Length, Plane, tol};
 use qymcad_mesh::EdgeShape;
@@ -79,8 +79,20 @@ pub(super) fn fillet(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result
         edges: EdgeChoice::Named { edges: resolved.names.clone() },
         radius,
         chain: reach_of(f.reach),
+        corner: corner_of(ctx, node, &f.corner)?,
     });
     Ok(Asked::on(Some(ctx.held(body)?), work).named(roles).found(found).lost_edges(&resolved))
+}
+
+/// How the roundings of a fillet of the document meet at a corner, as the kernel is asked: the setback read as the
+/// node's distance.
+fn corner_of(ctx: &Ctx<'_>, node: Id<Node>, corner: &DocFilletCorner) -> Result<FilletCorner, Refusal> {
+    Ok(match corner {
+        DocFilletCorner::Ball => FilletCorner::Ball,
+        DocFilletCorner::Setback { .. } => {
+            FilletCorner::Setback { distance: ctx.length(node, FeatureField::Distance)? }
+        }
+    })
 }
 
 /// How far along tangent edges a blend of the document reaches, as the kernel is asked.

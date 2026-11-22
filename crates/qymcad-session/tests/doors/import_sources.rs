@@ -189,6 +189,7 @@ fn a_rounding_holds_its_edge_when_the_mesh_is_recognised_again() {
         radius: Value::literal(1.0),
         at_vertices: Vec::new(),
         reach: qymcad_doc::EdgeReach::TangentChain,
+        corner: qymcad_doc::FilletCorner::Ball,
     }));
     bench.settle();
     let set = |bench: &mut Bench, field: FeatureField, value: f64| {
@@ -275,6 +276,7 @@ fn a_rescaled_import_holds_its_names_through_opening() {
         radius: Value::literal(1.0),
         at_vertices: Vec::new(),
         reach: qymcad_doc::EdgeReach::TangentChain,
+        corner: qymcad_doc::FilletCorner::Ball,
     }));
     bench.settle();
     assert!(

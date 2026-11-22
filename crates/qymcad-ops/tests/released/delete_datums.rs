@@ -199,6 +199,7 @@ fn a_body_deleted_alone_leaves_nothing_of_it_and_its_rounding_red() {
         radius: Value::literal(1.0),
         at_vertices: Vec::new(),
         reach: qymcad_doc::EdgeReach::TangentChain,
+        corner: qymcad_doc::FilletCorner::Ball,
     });
     let rounding = made_node(&mut bench, spec);
     bench.settle();

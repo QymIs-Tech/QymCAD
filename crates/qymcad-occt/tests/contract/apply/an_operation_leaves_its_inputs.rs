@@ -84,6 +84,7 @@ fn rows_that_change_faces() -> Vec<Row> {
                     edges: EdgeChoice::Every,
                     radius: FilletRadius::Constant { radius: Length::mm(0.5) },
                     chain: qymcad_kernel_port::ChainReach::Tangent,
+                    corner: qymcad_kernel_port::FilletCorner::Ball,
                 })
             },
             intent: Intent::ChangesFaces,

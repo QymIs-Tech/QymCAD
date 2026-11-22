@@ -126,6 +126,7 @@ fn rounded_bar(k: &mut Kernel) {
         edges: EdgeChoice::Every,
         radius: FilletRadius::Constant { radius: Length::mm(2.0) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
+        corner: qymcad_kernel_port::FilletCorner::Ball,
     });
     k.apply(Ask::on(Lands { body: ORIGINAL, from: PIECE }, round, Intent::ChangesFaces)).expect("a rounded bar");
 }

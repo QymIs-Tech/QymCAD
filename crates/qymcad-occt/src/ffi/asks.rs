@@ -170,8 +170,10 @@ pub(crate) struct QymFilletAsk {
     pub(crate) radius: QymFilletRadius,
     /// How far along tangent edges it reaches.
     pub(crate) chain: Code<QymChainReach>,
+    /// How far from a corner of three or more each rounding stops, mm; zero for the corner as they meet there.
+    pub(crate) setback: f64,
 }
-layout!(QymFilletAsk, size 72, align 8, source @ 0, edges @ 8, radius @ 24, chain @ 64);
+layout!(QymFilletAsk, size 80, align 8, source @ 0, edges @ 8, radius @ 24, chain @ 64, setback @ 72);
 
 /// The face of an edge an asymmetric chamfer measures from: [`qymcad_kernel_port::ReferenceFace`].
 #[repr(C, u32)]

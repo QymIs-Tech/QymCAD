@@ -21,6 +21,7 @@
 #include <OSD_Parallel.hxx>
 
 #include <algorithm>
+#include <cmath>
 #include <type_traits>
 #include <map>
 #include <string>
@@ -52,6 +53,8 @@ struct BlendJob {
     std::map<uint64_t, std::vector<QymLabel>> sides;
     /// How far along tangent edges the blend reaches.
     QymChainReach chain = QymChainReach::Tangent;
+    /// How far from a corner of three or more each rounding stops; zero for the corner as they meet there.
+    double setback = 0.0;
 };
 
 /// Whether `chain` is a reach this bridge knows: the request is read once here, at its door.
@@ -59,10 +62,12 @@ bool chain_known(QymChainReach chain) {
     return chain == QymChainReach::Tangent || chain == QymChainReach::Asked;
 }
 
-/// The maker `mk` set to reach as `job` asks: along the tangent chain of the edges asked, or the edges asked only.
+/// The maker `mk` set as `job` asks: to reach along the tangent chain of the edges asked or the edges asked only, and,
+/// a rounding, to stand its corners back from their vertices.
 template <class Maker>
 void propagate(Maker& mk, const BlendJob& job) {
     mk.SetTangentPropagation(job.chain == QymChainReach::Tangent);
+    if constexpr (std::is_same_v<Maker, BRepFilletAPI_MakeFillet>) mk.SetCornerSetback(job.setback);
 }
 
 /// Whether the body a blend is tried on has had its seams moved: the result is then glued along the lines the moving
@@ -629,8 +634,10 @@ extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* 
             return qym_fault("fillet", "a fillet radius of no known form");
         }
         if (!chain_known(ask->chain)) return qym_fault("fillet", "a reach along tangent edges of no known form");
+        if (!(ask->setback >= 0.0) || !std::isfinite(ask->setback))
+            return qym_not_above_zero(QymSizeName::Distance, "fillet");
         BlendJob job{cx, BlendForm::Fillet, &ask->radius, nullptr, names_of(ask->edges), reach,
-                     QymEdgeScope::TheseEdges, "fillet", {}, ask->chain};
+                     QymEdgeScope::TheseEdges, "fillet", {}, ask->chain, ask->setback};
         return blend(*cx, *ask->source, job, out);
     });
 }

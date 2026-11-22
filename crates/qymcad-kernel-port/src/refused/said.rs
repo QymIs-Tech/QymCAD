@@ -79,6 +79,7 @@ impl RefusalReason {
             RefusalReason::NothingAdded { .. } => key!("kernel-nothing-added"),
             RefusalReason::NothingInCommon => key!("kernel-nothing-in-common"),
             RefusalReason::EmptyResult => key!("kernel-empty-result"),
+            RefusalReason::CornerSetbackNotBuilt { .. } => key!("kernel-corner-setback-not-built"),
             RefusalReason::ToleranceOverCeiling { .. } => key!("kernel-tolerance-over-ceiling"),
             RefusalReason::BrokenSolid => key!("kernel-broken-solid"),
             RefusalReason::MeshNotSewn => key!("kernel-mesh-not-sewn"),
@@ -134,6 +135,7 @@ impl Said for RefusalReason {
                 phrase.with("scope", nested(scope_name(*scope))).with("why", nested(stage_name(*stage)))
             }
             RefusalReason::BlendPastBody { beyond } => phrase.with("beyond", length(*beyond)),
+            RefusalReason::CornerSetbackNotBuilt { setback } => phrase.with("setback", length(*setback)),
             RefusalReason::ToleranceOverCeiling { tolerance, ceiling } => {
                 phrase.with("tolerance", micrometres(*tolerance)).with("ceiling", micrometres(*ceiling))
             }
@@ -304,7 +306,8 @@ impl Said for RefusalReason {
             | RefusalReason::FeatureChangeNotFound
             | RefusalReason::EmptyResult
             | RefusalReason::MeshNotSewn
-            | RefusalReason::MeshNotRecognised { .. } => Tone::Refusal,
+            | RefusalReason::MeshNotRecognised { .. }
+            | RefusalReason::CornerSetbackNotBuilt { .. } => Tone::Refusal,
             // something failed that the person did not cause: a malformed request, a missing input, the kernel itself
             RefusalReason::SourceUnused
             | RefusalReason::BodyNotHeld { .. }

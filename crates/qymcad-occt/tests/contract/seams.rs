@@ -152,6 +152,7 @@ pub(crate) fn blends() -> Vec<Blend> {
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     radius: FilletRadius::Constant { radius: Length::mm(0.5) },
                     chain: qymcad_kernel_port::ChainReach::Tangent,
+                    corner: qymcad_kernel_port::FilletCorner::Ball,
                 })
             },
             same: SAME_VOLUME,
@@ -189,6 +190,7 @@ pub(crate) fn blends() -> Vec<Blend> {
                     edges: EdgeChoice::Every,
                     radius: FilletRadius::Constant { radius: Length::mm(0.3) },
                     chain: qymcad_kernel_port::ChainReach::Tangent,
+                    corner: qymcad_kernel_port::FilletCorner::Ball,
                 })
             },
             same: CORNER_FILL,

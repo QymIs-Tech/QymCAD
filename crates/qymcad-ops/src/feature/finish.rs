@@ -10,8 +10,8 @@
 
 use qymcad_curve2::thread::{CustomProfile, Pitch, ThreadSpec, ThreadStandard};
 use qymcad_doc::{
-    AugerFeature, ByStandard, ChamferFeature, ChamferSize, DraftFeature, FeatureField, FilletFeature, HelixRun,
-    HoleFeature, HolePlace, HoleShape, PushFaceFeature, Refusal, RemoveFaceFeature, ShellFeature, ShellSide,
+    AugerFeature, ByStandard, ChamferFeature, ChamferSize, DraftFeature, FeatureField, FilletCorner, FilletFeature,
+    HelixRun, HoleFeature, HolePlace, HoleShape, PushFaceFeature, Refusal, RemoveFaceFeature, ShellFeature, ShellSide,
     ThickenFeature, ThreadFeature, ThreadPitch, VertexSlot,
 };
 use qymcad_kernel_port::Intent;
@@ -33,6 +33,10 @@ const AT_VERTEX: Span = Span { min: 0.05, max: 1000.0 };
 
 /// A chamfer setback.
 const SETBACK: Span = Span { min: 0.05, max: 1000.0 };
+
+/// How far a corner of a fillet stands back from its vertex, along each rounding: a corner nearer than its radius is
+/// refused by the kernel, a nought is the corner as the roundings meet, which the switch asks.
+const CORNER_SETBACK: Span = Span { min: 0.05, max: 1000.0 };
 
 /// The angle of a chamfer from its reference face: a bevel lies strictly between the two faces.
 const BEVEL: Span = Span { min: 0.01, max: 89.99 };
@@ -96,6 +100,8 @@ const PUSH: Span = Span::both_ways(LONGEST);
 pub(super) fn fillet_takes(field: FeatureField) -> Option<Takes> {
     if field == FeatureField::Radius {
         Some(size(FILLET))
+    } else if field == FeatureField::Distance {
+        Some(size(CORNER_SETBACK))
     } else {
         matches!(field, FeatureField::VertexRadius(_)).then_some(size(AT_VERTEX))
     }
@@ -185,6 +191,9 @@ impl FeatureBehaviour for FilletFeature {
                 key!("f-radius-at-vertex"),
                 &vertex.radius,
             ));
+        }
+        if let FilletCorner::Setback { distance } = &self.corner {
+            numbers.push(listed(fillet_takes, FeatureField::Distance, key!("f-corner-setback"), distance));
         }
         numbers
     }

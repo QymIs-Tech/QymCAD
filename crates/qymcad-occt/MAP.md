@@ -13,7 +13,7 @@ Fillets and chamfers of named edges, and the exact construction of a blend refus
 - `pub(crate) struct Blended` - Which edges a blend is asked of, by name, in the order of the pick: edge `k` labels its surface `Blend` `index = k`.
 - `fn chain_record(chain: ChainReach) -> Code<QymChainReach>` - The code of how far a blend reaches along tangent edges.
 - `fn reference_record(from: ReferenceFace) -> QymReferenceFace` - The record of a reference face.
-- `pub(crate) fn fillet(cx: &Context, blended: Blended<'_>, size: FilletSize<'_>) -> Result<Shape, Refused>` - The edges of `blended` rounded.
+- `pub(crate) fn fillet(cx: &Context, blended: Blended<'_>, size: FilletSize<'_>, corner: FilletCorner) -> Result<Shape, Refused>` - The edges of `blended` rounded, meeting at their corners as `corner` asks.
 - `pub(crate) fn chamfer(cx: &Context, blended: Blended<'_>, legs: ChamferLegs) -> Result<Shape, Refused>` - The edges of `blended` bevelled.
 - `pub(crate) fn limit(cx: &Context, blended: Blended<'_>, size: BlendSize) -> Result<Shape, Refused>` - The exact construction of a blend refused at its size: straight edges between planar faces meeting convexly and sharing no vertex, and, reaching along the tangent chain, with no tangent edge running on from them; anything else refused with `BlendNotBuilt`.
 - `pub(crate) enum Room` - What the faces beside an edge hold of a rounding, measured on its planar faces before any build.
@@ -974,6 +974,8 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 - `fn remembered(ocx: &mut OpCx<'_>, key: MemoKey, work: impl FnOnce() -> Result<Made, Refused>) -> Result<Made, Refused>` - The outcome of `work`, asked of the memo first.
 - `pub(super) fn fillet(ocx: &mut OpCx<'_>, ask: &FilletAsk) -> Result<Made, Refused>` - A FILLET. At the limiting case the door steps it back; if the edges asked do not take together, each is tried alone and the refusal says which refuse this radius and which radius they do accept, and the rest are rounded.
 - `fn reach_asked(asked: Asked, chain: ChainReach) -> Asked` - The key of a blend asked of the edges asked only, told apart from one reaching along the tangent chain; a blend reaching the chain adds nothing to its key.
+- `fn corner_asked(asked: Asked, corner: FilletCorner) -> Asked` - The key of a rounding whose corners stand back from their vertices, told apart from one meeting there; a corner as the roundings meet adds nothing to its key.
+- `const SETBACK_ASKED: u8` - The tag of a rounding whose corners stand back, in the key of its node.
 - `const REACH_ASKED: u8` - The tag of a blend asked of the edges asked only, in the key of its node.
 - `struct Rounding` - What a fillet works on: the session's calls, the factory's memory, the body asked and its state.
 - `impl Rounding<'_>`
@@ -982,6 +984,7 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 - `impl Rounding<'_>`
   - `fn alone(&self, tries: &[AloneTry]) -> Result<Vec<Alone>, Refused>` - What each edge of `tries` comes to rounded alone on the body asked, in the order of the tries: an edge tried on a body in the same state before is answered from the memory, the others are tried together in one call.
 - `fn past_room(edges: &[NameId], rooms: &[Room], radius: Length) -> Vec<FilletEdgeIssue>` - The edges of `edges` whose faces hold less than `radius`, each with the largest it takes: a radius the step back of a size lands within the largest is held, and the exact construction at the limit or the step back builds it.
+- `fn setback_refused(on: Rounding<'_>, chosen: &Chosen, radius: Length, refused: Refused) -> Refused` - The refusal of a rounding whose corners set back the kernel did not build: the setback said where the same edges round with their corners met (a setback under the radius, or past an edge beside the corner), else what refused.
 - `fn measured_takes(on: Rounding<'_>, edge: NameId, known: &[FilletEdgeIssue]) -> Option<EdgeTakes>` - What `edge` takes by the measure of its faces in `known`: the largest they hold, where the edge alone builds at it.
 - `fn size_builds(on: Rounding<'_>, edges: &[NameId], radius: Length) -> bool` - Whether `edges` round together at `radius` as the door builds a size: at it, at the exact construction of its limiting case, or a hair short.
 - `fn one_by_one(on: Rounding<'_>, chosen: &Chosen, radius: Length, known: &[FilletEdgeIssue]) -> Result<Made, Refused>` - THE EDGES THAT REFUSE told with what they take, and what does take built: the rest as a group, or one at a time on top of one another - edge by edge on the running result often builds where the group fails at once.

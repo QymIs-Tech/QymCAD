@@ -169,6 +169,7 @@ The ask records of fillets and chamfers. The size of a blend is the one length t
 - `pub struct RadiusAt` - A radius given at a vertex of a variable fillet: where the vertex stands and the radius there.
 - `pub enum FilletRadius` - The radius of a fillet.
 - `pub struct FilletAsk` - A fillet.
+- `pub enum FilletCorner` - HOW THE ROUNDINGS MEET AT A CORNER of three or more: in the patch the kernel rolls there (a ball where the radii are equal), or each stopped `distance` from the vertex along it and the corner filled between the ends.
 - `pub enum ChainReach` - HOW FAR ALONG TANGENT EDGES A ROUNDING OR A BEVEL REACHES: the chain of edges tangent to the one asked, or the edges asked only, the blend stopping where its neighbour is tangent and not asked.
 - `pub enum ReferenceFace` - The face of an edge the setback of an asymmetric chamfer is measured on.
 - `pub enum ChamferSize` - The size of a chamfer.

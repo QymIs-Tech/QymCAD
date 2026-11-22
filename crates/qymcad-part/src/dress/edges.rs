@@ -5,8 +5,8 @@ use std::f64::consts::PI;
 
 use qymcad_doc::{
     Cardinality, ChamferFeature, ChamferReference, ChamferSize, EdgeReach, FaceOfPair, FeatureCode, FeatureField,
-    FeatureKind, FilletFeature, LegOrder, Refusal, RefusalPlace, TopoKind, TopoQuery, TopoRef, VertexRadius,
-    VertexSlot,
+    FeatureKind, FilletCorner, FilletFeature, LegOrder, Refusal, RefusalPlace, TopoKind, TopoQuery, TopoRef,
+    VertexRadius, VertexSlot,
 };
 use qymcad_math::Point3;
 use qymcad_phrase::{Arg, Phrase, key};
@@ -45,9 +45,17 @@ const CHAMFER_ANGLE: f64 = 45.0;
 
 /// The switch of a rounding and a bevel that takes the edges tangent to an edge picked along with it.
 const TANGENT: &str = "tangent";
+/// The switch of a rounding whose corners stand back from their vertices.
+const SETBACK_CORNERS: &str = "setback-corners";
+/// The field of how far a corner stands back.
+const SETBACK: &str = "setback";
+/// How far a corner stands back as the switch is ticked: past the end of the ball of [`FILLET_RADIUS`], which the
+/// kernel does not build nearer.
+const CORNER_SETBACK: f64 = 3.0;
 
-/// THE SWITCH "ALONG TANGENT EDGES", ticked as a fresh take opens: ticked, the chain of edges tangent to an edge picked is blended; unticked, the edges picked only,
-/// the blend stopping where its neighbour is tangent and not picked.
+/// THE SWITCH "ALONG TANGENT EDGES", ticked as a fresh take opens: ticked, the chain of edges tangent to an edge
+/// picked is blended; unticked, the edges picked only, the blend stopping where its neighbour is tangent and not
+/// picked.
 fn along_tangent(key: &SwitchKey) -> qymcad_tool::SwitchSpec {
     let mut spec = kit::switch(key, key!("cmd-along-tangent"));
     spec.hint = Some(builtin(key!("cmd-along-tangent-hint")));
@@ -60,6 +68,14 @@ fn reach_of(lit: Lit) -> EdgeReach {
     match lit {
         Lit::On => EdgeReach::TangentChain,
         Lit::Off => EdgeReach::PickedOnly,
+    }
+}
+
+/// The switch "Set corners back" of a fillet reopened.
+fn set_back(corner: &FilletCorner) -> Lit {
+    match corner {
+        FilletCorner::Setback { .. } => Lit::On,
+        FilletCorner::Ball => Lit::Off,
     }
 }
 
@@ -115,6 +131,8 @@ struct Fillet {
     radius: FieldKey,
     at_vertex: FieldKey,
     tangent: SwitchKey,
+    corners: SwitchKey,
+    setback: FieldKey,
 }
 
 impl Fillet {
@@ -184,8 +202,21 @@ impl Fillet {
             per_vertex,
         ];
         let tangent = SwitchKey::new(TANGENT)?;
-        spec.switches = vec![along_tangent(&tangent)];
-        Ok(Fillet { spec, edges, vertices, radius, at_vertex, tangent })
+        let corners = SwitchKey::new(SETBACK_CORNERS)?;
+        let setback = FieldKey::new(SETBACK)?;
+        spec.fields.push(kit::field(FieldDraft {
+            key: setback.clone(),
+            caption: key!("f-corner-setback"),
+            kind: FeatureCode::Fillet,
+            field: FeatureField::Distance,
+            default: CORNER_SETBACK,
+            at: edges.clone(),
+            shown: Shown::When(Condition::Switch(SwitchIs { key: corners.clone(), is: Lit::On })),
+        }));
+        let mut standing = kit::switch(&corners, key!("cmd-corner-setback"));
+        standing.hint = Some(builtin(key!("cmd-corner-setback-hint")));
+        spec.switches = vec![along_tangent(&tangent), standing];
+        Ok(Fillet { spec, edges, vertices, radius, at_vertex, tangent, corners, setback })
     }
 }
 
@@ -218,6 +249,10 @@ impl Recipe for Fillet {
             radius: kit::value(inputs, &self.radius)?,
             at_vertices,
             reach: reach_of(inputs.lit(&self.tangent)),
+            corner: match inputs.lit(&self.corners) {
+                Lit::On => FilletCorner::Setback { distance: kit::value(inputs, &self.setback)? },
+                Lit::Off => FilletCorner::Ball,
+            },
         }))
     }
 
@@ -225,6 +260,7 @@ impl Recipe for Fillet {
         let FeatureKind::Fillet(fillet) = kind else { return };
         kit::put_edges_or_faces(state, &self.edges, fillet.source, &fillet.edges.query);
         kit::set_switch(state, &self.tangent, lit_of(fillet.reach));
+        kit::set_switch(state, &self.corners, set_back(&fillet.corner));
         // The field holds the first vertex's radius (read with its name by the reopen); every other vertex is given
         // its own number back, so a vertex typed apart stays apart.
         for (item, vertex) in (0u32..).zip(&fillet.at_vertices) {
@@ -571,6 +607,8 @@ pub(super) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
     contract.typical = vec![
         FieldCase { field: recipe.radius.clone(), typical: FILLET_RADIUS, outcome: filleted(BLOCK, FILLET_RADIUS) },
         FieldCase { field: recipe.at_vertex.clone(), typical: FILLET_RADIUS, outcome: filleted(BLOCK, FILLET_RADIUS) },
+        // one edge has no corner of three: a setback typed rounds it alike
+        FieldCase { field: recipe.setback.clone(), typical: CORNER_SETBACK, outcome: filleted(BLOCK, FILLET_RADIUS) },
     ];
     contract.items = vec![ItemCase {
         at: ItemField { field: recipe.at_vertex.clone(), item: 0 },
@@ -583,11 +621,19 @@ pub(super) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
         outcome: ModeOutcome::Builds(rim_filleted(FILLET_RADIUS)),
         mode: None,
     }];
-    // the top front edge of the block has no tangent edge running on from it: the edges picked only round it alike
-    contract.switches = vec![SwitchCase {
-        switch: SwitchIs { key: recipe.tangent.clone(), is: Lit::Off },
-        outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
-    }];
+    // the top front edge of the block has no tangent edge running on from it: the edges picked only round it alike;
+    // nor a corner of three roundings, so its corners set back round it alike - the switch is tried here, the corner
+    // set back is checked by the kernel's probe `a_corner_set_back_stops_each_rounding_at_its_distance`
+    contract.switches = vec![
+        SwitchCase {
+            switch: SwitchIs { key: recipe.tangent.clone(), is: Lit::Off },
+            outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
+        },
+        SwitchCase {
+            switch: SwitchIs { key: recipe.corners.clone(), is: Lit::On },
+            outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
+        },
+    ];
     // the vertex at the right end is clicked and holds 2: the radius typed runs to it
     contract.kernel_refusal =
         Some(RefusalCase { field: recipe.radius.clone(), value: FILLET_VARIED_TOO_WIDE, refused: RefusalKind::Kernel });

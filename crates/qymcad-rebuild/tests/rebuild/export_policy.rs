@@ -38,6 +38,7 @@ fn fillet(bench: &mut Bench, node: Id<qymcad_doc::Node>, radius: Length) -> Id<q
         radius: Value::literal(radius.mm),
         at_vertices: Vec::new(),
         reach: qymcad_doc::EdgeReach::TangentChain,
+        corner: qymcad_doc::FilletCorner::Ball,
     }))
 }
 

@@ -86,6 +86,7 @@ fn the_roundings_of_three_blocks_rebuild_within_their_time() {
             radius: Value::literal(2.0),
             at_vertices: Vec::new(),
             reach: qymcad_doc::EdgeReach::TangentChain,
+            corner: qymcad_doc::FilletCorner::Ball,
         })));
     }
     bench.settle();

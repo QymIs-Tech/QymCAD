@@ -82,6 +82,7 @@ fn a_push_of_a_rim_eaten_to_strips_lands_sound_or_leaves_the_part_alone() {
         edges: EdgeChoice::Named { edges: long },
         radius: FilletRadius::Constant { radius: Length::mm(1.0) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
+        corner: qymcad_kernel_port::FilletCorner::Ball,
     });
     k.apply(Ask::on(Lands { body: ROUNDED, from: STEP }, rounding, Intent::ChangesFaces)).expect("setup: the rounding");
     let before = k.volume(ROUNDED);
@@ -284,6 +285,7 @@ fn an_oversize_rounding_is_refused_and_a_small_one_lands_sound() {
             edges: EdgeChoice::Every,
             radius: FilletRadius::Constant { radius: Length::mm(row.radius) },
             chain: qymcad_kernel_port::ChainReach::Tangent,
+            corner: qymcad_kernel_port::FilletCorner::Ball,
         });
         let landed = k.apply(Ask::on(Lands { body: OUT, from: STEP }, rounding, Intent::ChangesFaces));
         let what = format!("{}, R{}", row.name, row.radius);
@@ -371,6 +373,7 @@ fn a_body_read_back_is_checked_sound_once() {
         edges: EdgeChoice::Named { edges: rim },
         radius: FilletRadius::Constant { radius: Length::mm(1.0) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
+        corner: qymcad_kernel_port::FilletCorner::Ball,
     });
     k.apply(Ask::on(Lands { body: OUT, from: BASE }, rounding, Intent::ChangesFaces)).expect("setup: the rounding");
     let blobs = k.session().save_bodies(&[BodyKey::from_bits(OUT)]).expect("setup: the bytes of the rounded ring");

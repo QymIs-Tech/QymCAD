@@ -461,6 +461,12 @@ pub enum RefusalReason {
     EmptyResult,
     /// The result is not a sound solid and could not be repaired.
     BrokenSolid,
+    /// The corners of a rounding cannot stand back so far from their vertices: nearer than its roundings reach there,
+    /// or past an edge beside a corner; met there they round.
+    CornerSetbackNotBuilt {
+        /// The setback asked.
+        setback: Length,
+    },
     /// The result was made sound only by a repair that left its elements further apart than a result may hold them.
     ToleranceOverCeiling {
         /// The largest tolerance the repair left.

@@ -420,8 +420,12 @@ The tools that work the edges of a body: the fillet (edges, the edges of faces, 
 - `const CHAMFER_LEG: f64` - The setback a chamfer opens with.
 - `const CHAMFER_ANGLE: f64` - The angle a chamfer by a setback and an angle opens with: the same cut as two equal setbacks.
 - `const TANGENT: &str` - The switch of a rounding and a bevel that takes the edges tangent to an edge picked along with it.
+- `const SETBACK_CORNERS: &str` - The switch of a rounding whose corners stand back from their vertices.
+- `const SETBACK: &str` - The field of how far a corner stands back.
+- `const CORNER_SETBACK: f64` - How far a corner stands back as the switch is ticked: past the end of the ball of [`FILLET_RADIUS`], which the kernel does not build nearer.
 - `fn along_tangent(key: &SwitchKey) -> qymcad_tool::SwitchSpec` - THE SWITCH "ALONG TANGENT EDGES", ticked as a fresh take opens: ticked, the chain of edges tangent to an edge picked is blended; unticked, the edges picked only, the blend stopping where its neighbour is tangent and not picked.
 - `fn reach_of(lit: Lit) -> EdgeReach` - How far a blend reaches, by the switch "Along tangent edges".
+- `fn set_back(corner: &FilletCorner) -> Lit` - The switch "Set corners back" of a fillet reopened.
 - `fn lit_of(reach: EdgeReach) -> Lit` - The switch "Along tangent edges" of a blend reopened.
 - `fn side_switch(key: &SwitchKey, asymmetric: &Shown) -> qymcad_tool::SwitchSpec` - The switch of a two-sized chamfer that measures its first size on the other face of each edge's pair, shown while the sizes are not equal.
 - `fn bevelled_slot(edges: &SlotKey) -> qymcad_tool::SlotSpec` - The slot of the edges a chamfer bevels (or faces, every edge of which is bevelled).

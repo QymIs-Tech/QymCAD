@@ -127,6 +127,7 @@ impl Blend {
                 radius: Value::literal(size),
                 at_vertices,
                 reach: qymcad_doc::EdgeReach::TangentChain,
+                corner: qymcad_doc::FilletCorner::Ball,
             }),
         }
     }
@@ -196,6 +197,7 @@ fn a_blend_lands_on_the_edge_of_a_step() {
                 radius: Value::literal(1.0),
                 at_vertices: Vec::new(),
                 reach: qymcad_doc::EdgeReach::TangentChain,
+                corner: qymcad_doc::FilletCorner::Ball,
             });
             if let Came::Refused(why) = make(&mut bench, beside) {
                 faults.push(format!("{cell}: the rounding R1 beside it refused - {why}"));
@@ -352,6 +354,7 @@ fn a_cut_or_a_boss_lands_flush() {
             radius: Value::literal(1.0),
             at_vertices: Vec::new(),
             reach: qymcad_doc::EdgeReach::TangentChain,
+            corner: qymcad_doc::FilletCorner::Ball,
         });
         if let Came::Refused(why) = make(&mut bench, after) {
             faults.push(format!("{}: the rounding R1 after it refused - {why}", row.name));
@@ -400,6 +403,7 @@ fn a_node_keeps_what_its_rebuild_said_through_saving_and_opening() {
         radius: Value::literal(5.0),
         at_vertices: Vec::new(),
         reach: qymcad_doc::EdgeReach::TangentChain,
+        corner: qymcad_doc::FilletCorner::Ball,
     });
     let _warned = make(&mut bench, warned);
     // a square far off the bar cut 5 into it: it takes nothing and the node goes red with its reason

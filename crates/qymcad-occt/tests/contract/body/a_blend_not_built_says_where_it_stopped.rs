@@ -31,6 +31,7 @@ fn a_rounding_the_kernel_does_not_build_says_where_it_stopped() {
             edges: EdgeChoice::Every,
             radius: FilletRadius::Constant { radius: Length::mm(radius) },
             chain: ChainReach::Tangent,
+            corner: qymcad_kernel_port::FilletCorner::Ball,
         });
         match k.apply(Ask::on(Lands { body: OUT, from: ASKED }, work, Intent::ChangesFaces)) {
             Err(refused) => {

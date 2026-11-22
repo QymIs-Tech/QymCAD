@@ -19,6 +19,10 @@ of its own appears at the corner. The radius varies along the edge from corner t
 are rounded with it — round one edge of a rounded rectangle and the whole rim is rounded. Untick it to round only the
 edges you picked: the fillet ends where the next edge goes on smoothly.
 
+**Set corners back** in the bar above: where three or more edges you round meet at a corner, each fillet stops the
+**Corner setback** away from the corner and a smooth patch fills between them. Unticked, the fillets meet as they roll
+there — a ball where the radii are equal. A setback shorter than the radius is refused: make it longer.
+
 A fillet holds on to the edge, not to its number: change the extrusion height or move a wall — the fillet stays on
 the same edge.
 

@@ -91,6 +91,7 @@ fn commands(bench: &Bench, key: BodyKey) -> Vec<Command> {
                 radius: Value::literal(FILLET_RADIUS),
                 at_vertices: Vec::new(),
                 reach: qymcad_doc::EdgeReach::TangentChain,
+                corner: qymcad_doc::FilletCorner::Ball,
             }),
         });
     }

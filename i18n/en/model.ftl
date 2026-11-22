@@ -1002,6 +1002,8 @@ kernel-edges-not-found = { $asked ->
     }
 # An operation refusal: it produced nothing.
 kernel-empty-result = The operation produced nothing. Check its values and the bodies it works on.
+# A fillet refusal: its corners cannot stand back so far from their vertices.
+kernel-corner-setback-not-built = The corners cannot be set back { $setback }: nearer than the radius, or past an edge beside a corner, they do not fit. Set a setback longer than the radius and shorter than the edges, or untick Set corners back.
 # A refusal: the result was made sound only by a repair that left gaps wider than a result may hold.
 kernel-tolerance-over-ceiling = The result holds together only with gaps up to { $tolerance } micrometres; a result may hold at most { $ceiling } micrometres. Change the size or build it another way.
 # An extrude refusal: the face it should reach up to is behind its start.

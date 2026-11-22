@@ -156,6 +156,9 @@ macro_rules! walks {
             for (index, vertex) in (0_u32..).zip(& $($m)? fillet.at_vertices) {
                 f(FeatureField::VertexRadius(VertexSlot { index }), & $($m)? vertex.radius);
             }
+            if let crate::FilletCorner::Setback { distance } = & $($m)? fillet.corner {
+                f(FeatureField::Distance, distance);
+            }
         }
 
         fn chamfer_values $(<$lt>)? (

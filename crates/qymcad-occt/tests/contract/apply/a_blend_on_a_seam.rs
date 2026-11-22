@@ -80,6 +80,7 @@ fn new_tools() -> Vec<Tool> {
                         at: vec![RadiusAt { at: edge.edge.start, radius: Length::mm(0.6) }],
                     },
                     chain: qymcad_kernel_port::ChainReach::Tangent,
+                    corner: qymcad_kernel_port::FilletCorner::Ball,
                 })
             }),
             same: SAME_VOLUME,
@@ -266,6 +267,7 @@ fn an_upright_edge_under_the_seam_of_a_cylinder_takes_a_rounding_and_a_bevel_of_
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     radius: FilletRadius::Constant { radius: Length::mm(1.0) },
                     chain: qymcad_kernel_port::ChainReach::Tangent,
+                    corner: qymcad_kernel_port::FilletCorner::Ball,
                 })
             }),
             same: SAME_VOLUME,
@@ -389,6 +391,7 @@ fn post_and_boss(k: &mut Kernel, r: f64) -> Vec<String> {
         edges: EdgeChoice::Named { edges: meeting },
         radius: FilletRadius::Constant { radius: Length::mm(1.0) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
+        corner: qymcad_kernel_port::FilletCorner::Ball,
     });
     match k.apply(Ask::on(Lands { body: ROUNDED, from: BOSS }, rounding, Intent::ChangesFaces)) {
         Err(refusal) => faults.push(format!("r = {r}: the rounding refused: {:?}", refusal.reason)),

@@ -491,6 +491,7 @@ fn rounding(edge: NameId) -> Ask {
         edges: EdgeChoice::Named { edges: vec![edge] },
         radius: FilletRadius::Constant { radius: Length::mm(2.0) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
+        corner: qymcad_kernel_port::FilletCorner::Ball,
     });
     Ask::on(Lands { body: 2, from: 1 }, work, Intent::ChangesFaces)
 }

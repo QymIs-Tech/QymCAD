@@ -101,6 +101,7 @@ fn a_fillet_on_a_top_edge_follows_it_by_name_through_edits_above() {
         radius: Value::literal(0.5),
         at_vertices: Vec::new(),
         reach: qymcad_doc::EdgeReach::TangentChain,
+        corner: qymcad_doc::FilletCorner::Ball,
     };
     let fillet = bench.feature(qymcad_doc::FeatureKind::Fillet(spec));
     let part = bench.part();

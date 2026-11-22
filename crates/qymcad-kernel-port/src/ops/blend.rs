@@ -55,6 +55,22 @@ pub struct FilletAsk {
     pub radius: FilletRadius,
     /// How far along tangent edges it reaches.
     pub chain: ChainReach,
+    /// How its roundings meet at a corner of three or more.
+    pub corner: FilletCorner,
+}
+
+/// HOW THE ROUNDINGS MEET AT A CORNER of three or more: in the patch the kernel rolls there (a ball where the radii are
+/// equal), or each stopped `distance` from the vertex along it and the corner filled between the ends.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub enum FilletCorner {
+    /// As the roundings meet there.
+    #[default]
+    Ball,
+    /// Each rounding stopped `distance` from the vertex.
+    Setback {
+        /// How far from the vertex, along each rounding.
+        distance: Length,
+    },
 }
 
 /// HOW FAR ALONG TANGENT EDGES A ROUNDING OR A BEVEL REACHES: the chain of edges tangent to the one asked, or the

@@ -111,6 +111,7 @@ fn every_reason() -> Vec<RefusalReason> {
         RefusalReason::ThreadLongerThanFace { length: Length::mm(30.0), face: Length::mm(20.0) },
         RefusalReason::FeatureChangeNotFound,
         RefusalReason::ToleranceOverCeiling { tolerance: Length::mm(0.004), ceiling: Length::mm(0.001) },
+        RefusalReason::CornerSetbackNotBuilt { setback: Length::mm(2.0) },
     ]
 }
 
@@ -195,6 +196,7 @@ fn place(reason: &RefusalReason) -> usize {
         RefusalReason::ThreadLongerThanFace { .. } => 75,
         RefusalReason::FeatureChangeNotFound => 76,
         RefusalReason::ToleranceOverCeiling { .. } => 77,
+        RefusalReason::CornerSetbackNotBuilt { .. } => 78,
     }
 }
 

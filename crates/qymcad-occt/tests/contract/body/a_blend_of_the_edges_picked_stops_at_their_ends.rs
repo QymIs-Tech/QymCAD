@@ -57,9 +57,12 @@ impl Form {
     fn work(self, edges: Vec<NameId>, chain: ChainReach) -> Work {
         let edges = EdgeChoice::Named { edges };
         match self {
-            Form::Round => {
-                Work::Fillet(FilletAsk { edges, radius: FilletRadius::Constant { radius: Length::mm(SIZE) }, chain })
-            }
+            Form::Round => Work::Fillet(FilletAsk {
+                edges,
+                radius: FilletRadius::Constant { radius: Length::mm(SIZE) },
+                chain,
+                corner: qymcad_kernel_port::FilletCorner::Ball,
+            }),
             Form::Bevel => {
                 Work::Chamfer(ChamferAsk { edges, size: ChamferSize::Equal { leg: Length::mm(SIZE) }, chain })
             }
@@ -111,6 +114,7 @@ fn posts(k: &mut Kernel) {
         edges: EdgeChoice::Named { edges: uprights },
         radius: FilletRadius::Constant { radius: Length::mm(UPRIGHT) },
         chain: ChainReach::Tangent,
+        corner: qymcad_kernel_port::FilletCorner::Ball,
     });
     k.apply(Ask::on(Lands { body: POSTS, from: BLOCK }, work, Intent::ChangesFaces)).expect("the posts");
 }

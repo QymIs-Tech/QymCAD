@@ -61,6 +61,7 @@ fn rounding(k: &Kernel, asked: Rounded) -> Work {
         edges: EdgeChoice::Named { edges: vec![edge] },
         radius: FilletRadius::Constant { radius: Length::mm(asked.radius) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
+        corner: qymcad_kernel_port::FilletCorner::Ball,
     })
 }
 
@@ -203,6 +204,7 @@ fn a_rounding_tried_on_copies_answers_the_build_on_the_document() {
         edges: EdgeChoice::Named { edges },
         radius: FilletRadius::Constant { radius: Length::mm(6.0) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
+        corner: qymcad_kernel_port::FilletCorner::Ball,
     });
     let mut trial = document.beside();
     let copies = document.session().save_bodies(&[BodyKey::from_bits(BLOCK)]).expect("the block saved");
@@ -247,6 +249,7 @@ fn a_blend_the_memo_answers_lands_with_no_crack_to_take_out_again() {
             edges: EdgeChoice::Named { edges: vec![edge] },
             radius: FilletRadius::Constant { radius: Length::mm(3.999_999) },
             chain: qymcad_kernel_port::ChainReach::Tangent,
+            corner: qymcad_kernel_port::FilletCorner::Ball,
         })
     };
     let cracks = |k: &Kernel| k.notes().iter().filter(|n| n.step == "clean/slivers").count();
@@ -274,6 +277,7 @@ fn rounding_at(k: &Kernel, at: &[Point3]) -> Work {
         edges: EdgeChoice::Named { edges: at.iter().map(|p| k.edge(BLOCK, *p)).collect() },
         radius: FilletRadius::Constant { radius: Length::mm(10.0) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
+        corner: qymcad_kernel_port::FilletCorner::Ball,
     })
 }
 
@@ -310,4 +314,33 @@ fn an_edge_added_to_a_rounding_whose_edges_do_not_take_together_builds_only_itse
         assert_eq!(again, alone, "the rounding with an edge added answers otherwise than a fresh session on {threads}");
     }
     assert_eq!(built, 1, "an edge added built {built} edges alone; the three asked before were built alone already");
+}
+
+/// What the rounding R1 of the three edges at the corner of the plate at the origin, its corner as `corner` asks, takes
+/// off the plate, landed as `body`.
+fn corner_taken(k: &mut Kernel, body: u64, corner: qymcad_kernel_port::FilletCorner) -> f64 {
+    let at =
+        [Point3 { x: 20.0, y: 0.0, z: 0.0 }, Point3 { x: 0.0, y: 15.0, z: 0.0 }, Point3 { x: 0.0, y: 0.0, z: 2.0 }];
+    let work = Work::Fillet(FilletAsk {
+        edges: EdgeChoice::Named { edges: at.iter().map(|p| k.edge(BLOCK, *p)).collect() },
+        radius: FilletRadius::Constant { radius: Length::mm(1.0) },
+        chain: qymcad_kernel_port::ChainReach::Tangent,
+        corner,
+    });
+    k.apply(Ask::on(Lands { body, from: BLOCK }, work, Intent::ChangesFaces)).expect("the rounding of the corner");
+    k.volume(BLOCK) - k.volume(body)
+}
+
+/// A ROUNDING WITH ITS CORNER SET BACK IS KEPT APART FROM ONE MEETING THERE: the three edges at a corner of the plate
+/// rounded R1 with their corner as they meet, then set back 3, then met again, on one session - the setback takes off
+/// more than the ball, and the third answers as the first, never one memory for both.
+#[test]
+fn a_rounding_set_back_at_its_corner_is_never_answered_by_the_memory_of_one_met_there() {
+    let mut k = Kernel::new();
+    plate(&mut k);
+    let met = corner_taken(&mut k, 2, qymcad_kernel_port::FilletCorner::Ball);
+    let set_back = corner_taken(&mut k, 3, qymcad_kernel_port::FilletCorner::Setback { distance: Length::mm(3.0) });
+    let again = corner_taken(&mut k, 4, qymcad_kernel_port::FilletCorner::Ball);
+    assert!(set_back > met + 1e-6, "set back 3 took off {set_back} mm^3, the ball {met}");
+    assert_eq!(again.to_bits(), met.to_bits(), "the ball asked again took off {again}, not {met}");
 }

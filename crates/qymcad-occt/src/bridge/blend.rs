@@ -6,7 +6,7 @@
     reason = "the blend entries of `crate::ffi`, called with requests whose lists live for the call"
 )]
 
-use qymcad_kernel_port::{ChainReach, NameId, RadiusAt, ReferenceFace};
+use qymcad_kernel_port::{ChainReach, FilletCorner, NameId, RadiusAt, ReferenceFace};
 use qymcad_math::{Angle, Length};
 
 use crate::ffi::{
@@ -119,8 +119,13 @@ fn reference_record(from: ReferenceFace) -> QymReferenceFace {
     }
 }
 
-/// The edges of `blended` rounded.
-pub(crate) fn fillet(cx: &Context, blended: Blended<'_>, size: FilletSize<'_>) -> Result<Shape, Refused> {
+/// The edges of `blended` rounded, meeting at their corners as `corner` asks.
+pub(crate) fn fillet(
+    cx: &Context,
+    blended: Blended<'_>,
+    size: FilletSize<'_>,
+    corner: FilletCorner,
+) -> Result<Shape, Refused> {
     qymcad_math::work::did(qymcad_math::work::WorkKind::BlendBuilt, 1);
     let names = name_records(blended.edges);
     let radii: Vec<QymRadiusAt> = match size {
@@ -142,6 +147,10 @@ pub(crate) fn fillet(cx: &Context, blended: Blended<'_>, size: FilletSize<'_>) -
         edges: QymSlice::of(&names),
         radius,
         chain: chain_record(blended.chain),
+        setback: match corner {
+            FilletCorner::Ball => 0.0,
+            FilletCorner::Setback { distance } => distance.mm,
+        },
     };
     shape_out("fillet/build", |out| {
         // SAFETY: the request, its lists and the shape it points to live for the call; `out` points at a local.

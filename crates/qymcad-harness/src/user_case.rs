@@ -135,7 +135,15 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
     let rounded = part_tool(driver, code!("fillet"), vec![edge], vec![Typed::number(code!("radius"), 3.0)]);
     watch.step(driver, "a vertical edge of the housing rounded 3", rounded);
     let bottom = Aim::Edge(Point3 { x: HOUSING_WIDTH / 2.0, y: 0.0, z: 0.0 });
-    let bevelled = picked_only(driver, code!("chamfer"), bottom, Typed::number(code!("leg"), 1.0));
+    let bevelled = part_tool_switched(
+        driver,
+        code!("chamfer"),
+        Switched {
+            picks: vec![bottom],
+            values: vec![Typed::number(code!("leg"), 1.0)],
+            switches: vec![switch(code!("tangent"), qymcad_tool::Lit::Off)],
+        },
+    );
     watch.step(driver, "the bottom front edge of the housing bevelled 1, not along the rounded corner", bevelled);
     let top = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH / 2.0, z: HOUSING_HEIGHT });
     let shelled = part_tool(driver, code!("shell"), vec![top], vec![Typed::number(code!("thickness"), 2.0)]);
@@ -199,9 +207,27 @@ fn lid(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError> {
     let outer = Aim::Face(Point3 { x: HOUSING_WIDTH + 5.0, y: 15.0, z: 15.0 });
     let thicker = part_tool(driver, code!("extrude"), vec![outer], vec![Typed::number(code!("length"), 2.0)]);
     watch.step(driver, "the outer face of the lid extruded 2 as it is", thicker);
+    let corner = lid_corner(driver, part);
+    watch.step(driver, "a corner of the lid rounded 1, its corner set back 1.5", corner);
     let left = driver.finish_open().map(|()| StepKind::Look);
     watch.step(driver, "the lid left", left);
     Ok(part)
+}
+
+/// A CORNER OF THE LID ROUNDED, SET BACK: the three edges meeting at its outer corner nearest the origin, clicked 1
+/// from the corner along each, rounded R1 with the corner set back 1.5 - less than the 2 of the edge across the
+/// thickness the outer face was extruded by, more than the radius.
+fn lid_corner(driver: &mut Driver, part: AnyId) -> Result<StepKind, DriverError> {
+    let lid = body_box(driver, part).ok_or(DriverError::NotRunning)?;
+    let at = |x: f64, y: f64, z: f64| Aim::Edge(Point3 { x, y, z });
+    let picks = vec![
+        at(lid.max.x - 1.0, lid.min.y, lid.min.z),
+        at(lid.max.x, lid.min.y + 1.0, lid.min.z),
+        at(lid.max.x, lid.min.y, lid.min.z + 1.0),
+    ];
+    let values = vec![Typed::number(code!("radius"), 1.0), Typed::number(code!("setback"), 1.5)];
+    let switches = vec![switch(code!("setback-corners"), qymcad_tool::Lit::On)];
+    part_tool_switched(driver, code!("fillet"), Switched { picks, values, switches })
 }
 
 /// THE LID JOINED TO THE HOUSING: a rigid joint from the front of the housing to the outer face of the lid, found on
@@ -328,15 +354,27 @@ fn part_tool(
     Ok(StepKind::Edit)
 }
 
-/// A blend of the part on one edge with its switch "Along tangent edges" unticked, its size typed, applied by Enter.
-fn picked_only(driver: &mut Driver, tool: qymcad_tool::Code, edge: Aim, size: Typed) -> Result<StepKind, DriverError> {
+/// A tool of the part used with these clicks, values and switches set on its bar, applied by Enter, with nothing
+/// selected before it.
+fn part_tool_switched(driver: &mut Driver, tool: qymcad_tool::Code, using: Switched) -> Result<StepKind, DriverError> {
     let tool = driver.tool(PART, tool)?;
     driver.clear_selection()?;
-    let mut using = ToolUse::of(tool, vec![edge], vec![size]);
-    using.switches =
-        vec![qymcad_tool::SwitchIs { key: qymcad_tool::SwitchKey::of(code!("tangent")), is: qymcad_tool::Lit::Off }];
-    driver.use_tool(&using)?;
+    let mut asked = ToolUse::of(tool, using.picks, using.values);
+    asked.switches = using.switches;
+    driver.use_tool(&asked)?;
     Ok(StepKind::Edit)
+}
+
+/// The clicks, values and switches of a tool used by [`part_tool_switched`].
+struct Switched {
+    picks: Vec<Aim>,
+    values: Vec<Typed>,
+    switches: Vec<qymcad_tool::SwitchIs>,
+}
+
+/// A switch of a tool's bar set to `is`.
+fn switch(code: qymcad_tool::Code, is: qymcad_tool::Lit) -> qymcad_tool::SwitchIs {
+    qymcad_tool::SwitchIs { key: qymcad_tool::SwitchKey::of(code), is }
 }
 
 /// EVERY TOOL A STEP: its contract's fixture built afresh, its ordinary clicks made, applied the way it applies.

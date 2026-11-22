@@ -296,22 +296,25 @@ fn feature(node: Id<Node>, field: FeatureField) -> ValueKey {
     ValueKey::Feature(FeatureValue { node, field })
 }
 
-/// A fillet along its tangent chain, a chamfer of the edges picked only, a shell, a circular and a linear array of the
-/// prism's body.
+/// A fillet along its tangent chain, its corners standing back, a chamfer of the edges picked only, a shell, a circular
+/// and a linear array of the prism's body.
 fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
     let radius = rows.literal();
     let at_vertex = rows.literal();
+    let setback = rows.literal();
     let fillet = FilletFeature {
         source: on.body,
         edges: edge_picks(PICKED_EDGES),
         radius: radius.value,
         at_vertices: vec![VertexRadius { vertex: edge_picks(1), radius: at_vertex.value }],
         reach: EdgeReach::TangentChain,
+        corner: FilletCorner::Setback { distance: setback.value },
     };
     let fillet = fixture::node(edit, on.part, FeatureKind::Fillet(fillet));
     rows.keep("fillet radius".to_owned(), feature(fillet, FeatureField::Radius), radius.number);
     let vertex = feature(fillet, FeatureField::VertexRadius(VertexSlot { index: 0 }));
     rows.keep("fillet radius at a vertex".to_owned(), vertex, at_vertex.number);
+    rows.keep("fillet setback of its corners".to_owned(), feature(fillet, FeatureField::Distance), setback.number);
 
     let first = rows.literal();
     let second = rows.literal();

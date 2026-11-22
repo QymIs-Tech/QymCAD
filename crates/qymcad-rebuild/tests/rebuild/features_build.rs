@@ -118,6 +118,7 @@ fn build(bench: &mut Bench, build: &Build) -> Option<f64> {
                 radius: lit(*radius),
                 at_vertices: Vec::new(),
                 reach: qymcad_doc::EdgeReach::TangentChain,
+                corner: qymcad_doc::FilletCorner::Ball,
             };
             let _node = bench.feature(FeatureKind::Fillet(spec));
             // the corner a fillet takes off: the square of the radius less the quarter circle, along the edge
