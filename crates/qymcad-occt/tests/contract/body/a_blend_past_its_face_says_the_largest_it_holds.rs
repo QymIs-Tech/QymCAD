@@ -1,0 +1,221 @@
+//! A ROUNDING PAST ITS FACE SAYS THE LARGEST IT HOLDS, measured on the faces once the kernel refused it: a rounding r
+//! of a straight edge between two planes touches each face r / tan(angle / 2) off the edge, so a face w wide across it
+//! holds up to w tan(angle / 2), and two parallel edges asked on one face share its width; the largest is said where
+//! the edge builds at it. One edge of the top of a
+//! wall 2 thick rounded R2.02 says it takes up to 2, both edges R1.01 up to 1 each, an edge of a block of 10 R12 up to
+//! 10, the upright edge at the 60 deg corner of a prism on a parallelogram, its short side 2, up to 2 tan(30 deg); at
+//! the largest itself the rounding lands, and a hair past it lands stepped back. The
+//! top front edge of the upper of two steps is not bounded by the corner of the step its front face goes on past.
+
+use std::f64::consts::PI;
+
+use qymcad_curve2::wire::encode_curves;
+use qymcad_curve2::{Curve, Segment2};
+use qymcad_kernel_port::{
+    BodyKey, BooleanAsk, Combine, EdgeChoice, EdgeTakes, Intent, Joining, PrismAsk, RefusalReason, Work,
+};
+use qymcad_math::{Point2, Point3, Vec3};
+
+use crate::contract::cross_shapes::fillet;
+use crate::contract::fixture::{Ask, Kernel, Lands, block_at, on_table};
+use crate::contract::merges::up;
+
+/// The body blended.
+const BODY: u64 = 1;
+/// The blend.
+const OUT: u64 = 2;
+/// The two blocks of the step.
+const STEP_LOWER: u64 = 3;
+const STEP_UPPER: u64 = 4;
+
+/// The body a row rounds.
+#[derive(Clone, Copy, Debug)]
+enum Body {
+    /// A wall 20 long along X, 2 thick, 10 high, from the origin.
+    Wall,
+    /// A block of 10 from the origin.
+    Block,
+    /// A prism 10 high on a parallelogram of sides 2 along X and 20 at 60 deg to it, its acute corner at the origin.
+    Leaning,
+    /// A block 10 x 10 x 5 with a block 5 x 10 x 5 standing on its left half: a step, its front face an L.
+    Step,
+}
+
+/// What a row must come to.
+#[derive(Clone, Copy, Debug)]
+enum Comes {
+    /// Refused, every edge asked taking up to this radius.
+    TakesUpTo(f64),
+    /// Lands.
+    Lands,
+    /// Is not refused as taking up to this radius or less, whatever else it comes to.
+    NeverSaysUnder(f64),
+}
+
+/// One rounding of the table.
+struct Row {
+    name: &'static str,
+    body: Body,
+    /// The middles of the edges rounded.
+    at: &'static [Point3],
+    radius: f64,
+    comes: Comes,
+}
+
+/// The two edges of the top of the wall.
+const WALL_FRONT: Point3 = Point3 { x: 10.0, y: 0.0, z: 10.0 };
+const WALL_BACK: Point3 = Point3 { x: 10.0, y: 2.0, z: 10.0 };
+/// The top front edge of the block.
+const BLOCK_TOP_FRONT: Point3 = Point3 { x: 5.0, y: 0.0, z: 10.0 };
+/// The top front edge of the upper step: its front face runs 10 down beside it, past the corner of the step 5 down.
+const STEP_TOP_FRONT: Point3 = Point3 { x: 2.5, y: 0.0, z: 10.0 };
+/// The upright edge at the acute corner of the leaning prism.
+const ACUTE: Point3 = Point3 { x: 0.0, y: 0.0, z: 5.0 };
+
+/// The largest rounding the short side of the leaning prism holds at its 60 deg corner: 2 tan(30 deg).
+fn leaning_largest() -> f64 {
+    2.0 * (PI / 6.0).tan()
+}
+
+fn rows() -> Vec<Row> {
+    vec![
+        Row {
+            name: "one edge of the wall R2.02",
+            body: Body::Wall,
+            at: &[WALL_FRONT],
+            radius: 2.02,
+            comes: Comes::TakesUpTo(2.0),
+        },
+        Row {
+            name: "both edges of the wall R1.01",
+            body: Body::Wall,
+            at: &[WALL_FRONT, WALL_BACK],
+            radius: 1.01,
+            comes: Comes::TakesUpTo(1.0),
+        },
+        Row {
+            name: "an edge of the block R12",
+            body: Body::Block,
+            at: &[BLOCK_TOP_FRONT],
+            radius: 12.0,
+            comes: Comes::TakesUpTo(10.0),
+        },
+        Row {
+            name: "the acute upright of the leaning prism past its short side",
+            body: Body::Leaning,
+            at: &[ACUTE],
+            radius: 1.01 * leaning_largest(),
+            comes: Comes::TakesUpTo(leaning_largest()),
+        },
+        Row { name: "one edge of the wall R2", body: Body::Wall, at: &[WALL_FRONT], radius: 2.0, comes: Comes::Lands },
+        Row {
+            name: "one edge of the wall a hair past R2, built stepped back",
+            body: Body::Wall,
+            at: &[WALL_FRONT],
+            radius: 2.0 * (1.0 + 5e-7),
+            comes: Comes::Lands,
+        },
+        Row {
+            name: "the top front edge of the step R6, its face not bounded by the corner of the step",
+            body: Body::Step,
+            at: &[STEP_TOP_FRONT],
+            radius: 6.0,
+            comes: Comes::NeverSaysUnder(5.0 + 1e-6),
+        },
+        Row {
+            name: "both edges of the wall R1",
+            body: Body::Wall,
+            at: &[WALL_FRONT, WALL_BACK],
+            radius: 1.0,
+            comes: Comes::Lands,
+        },
+    ]
+}
+
+/// How far a radius said may stand from the one worked out, mm.
+const SAID_WITHIN: f64 = 1e-6;
+
+/// The body of `body` landed as `BODY`.
+fn made(k: &mut Kernel, body: Body) {
+    let work = match body {
+        Body::Wall => block_at(Vec3 { x: 20.0, y: 2.0, z: 10.0 }, Point3::ORIGIN, Combine::NewBody),
+        Body::Block => block_at(Vec3 { x: 10.0, y: 10.0, z: 10.0 }, Point3::ORIGIN, Combine::NewBody),
+        Body::Leaning => {
+            let c = (PI / 3.0).cos();
+            let s = (PI / 3.0).sin();
+            let corners = [
+                Point2 { x: 0.0, y: 0.0 },
+                Point2 { x: 2.0, y: 0.0 },
+                Point2 { x: 2.0 + 20.0 * c, y: 20.0 * s },
+                Point2 { x: 20.0 * c, y: 20.0 * s },
+            ];
+            let sides: Vec<Curve> =
+                (0..4).map(|i| Curve::Line(Segment2 { from: corners[i], to: corners[(i + 1) % 4] })).collect();
+            Work::Prism(PrismAsk {
+                profiles: on_table(encode_curves(&sides)),
+                reach: up(10.0),
+                combine: Combine::NewBody,
+            })
+        }
+        Body::Step => {
+            let lower = block_at(Vec3 { x: 10.0, y: 10.0, z: 5.0 }, Point3::ORIGIN, Combine::NewBody);
+            k.apply(Ask::new_body(STEP_LOWER, lower)).expect("the lower step");
+            let upper = block_at(Vec3 { x: 5.0, y: 10.0, z: 5.0 }, Point3 { x: 0.0, y: 0.0, z: 5.0 }, Combine::NewBody);
+            k.apply(Ask::new_body(STEP_UPPER, upper)).expect("the upper step");
+            let joined = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(STEP_UPPER), joining: Joining::Add });
+            k.apply(Ask::on(Lands { body: BODY, from: STEP_LOWER }, joined, Intent::AddsVolume)).expect("the step");
+            return;
+        }
+    };
+    k.apply(Ask::new_body(BODY, work)).expect("the body");
+}
+
+#[test]
+fn a_rounding_past_its_face_says_the_largest_it_holds() {
+    let mut faults = Vec::new();
+    for row in rows() {
+        let mut k = Kernel::new();
+        made(&mut k, row.body);
+        let edges = EdgeChoice::Named { edges: row.at.iter().map(|at| k.edge(BODY, *at)).collect() };
+        let landed = k.apply(Ask::on(Lands { body: OUT, from: BODY }, fillet(edges, row.radius), Intent::ChangesFaces));
+        let largest = match row.comes {
+            Comes::TakesUpTo(largest) => largest,
+            Comes::Lands => {
+                if let Err(refused) = landed {
+                    faults.push(format!("{}: refused {:?}", row.name, refused.reason));
+                }
+                continue;
+            }
+            Comes::NeverSaysUnder(least) => {
+                if let Err(refused) = &landed
+                    && let RefusalReason::FilletRadiusTooBig { issues, .. } = &refused.reason
+                    && issues.iter().any(|i| matches!(i.takes, EdgeTakes::UpTo { radius } if radius.mm < least))
+                {
+                    faults.push(format!("{}: said {issues:?}, under {least}", row.name));
+                }
+                continue;
+            }
+        };
+        let Err(refused) = landed else {
+            faults.push(format!("{}: landed", row.name));
+            continue;
+        };
+        let RefusalReason::FilletRadiusTooBig { issues, .. } = &refused.reason else {
+            faults.push(format!("{}: refused {:?}", row.name, refused.reason));
+            continue;
+        };
+        let said: Vec<Option<f64>> = issues
+            .iter()
+            .map(|i| match i.takes {
+                EdgeTakes::UpTo { radius } => Some(radius.mm),
+                EdgeTakes::Nothing => None,
+            })
+            .collect();
+        let right =
+            issues.len() == row.at.len() && said.iter().all(|r| r.is_some_and(|r| (r - largest).abs() <= SAID_WITHIN));
+        if !right {
+            faults.push(format!("{}: said {said:?}, not {largest} for each edge", row.name));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

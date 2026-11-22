@@ -11,8 +11,9 @@ use qymcad_math::{Angle, Length};
 
 use crate::ffi::{
     Code, QymAloneAsk, QymAloneTry, QymBlendKeptAsk, QymBlendLimit, QymBlendLimitAsk, QymChainReach, QymChamferAsk,
-    QymChamferSize, QymFilletAsk, QymFilletRadius, QymLegAndAngle, QymRadiusAt, QymReferenceFace, QymSlice, QymTwoLegs,
-    QymVertexRadii, qym_blend_kept_in, qym_build_blend_limit, qym_build_chamfer, qym_build_fillet, qym_fillet_alone,
+    QymChamferSize, QymFilletAsk, QymFilletRadius, QymLegAndAngle, QymRadiusAt, QymReferenceFace, QymRoomOut,
+    QymRoomTag, QymSlice, QymTwoLegs, QymVertexRadii, qym_blend_kept_in, qym_blend_room, qym_build_blend_limit,
+    qym_build_chamfer, qym_build_fillet, qym_fillet_alone,
 };
 
 use super::handles::shape_out;
@@ -196,6 +197,42 @@ pub(crate) fn limit(cx: &Context, blended: Blended<'_>, size: BlendSize) -> Resu
         // SAFETY: the request, its list and the shape it points to live for the call; `out` points at a local.
         unsafe { qym_build_blend_limit(cx.record(), &raw const ask, out) }
     })
+}
+
+/// What the faces beside an edge hold of a rounding, measured on its planar faces before any build.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Room {
+    /// They hold a rounding up to `largest`, and no larger.
+    Holds {
+        /// The largest radius.
+        largest: Length,
+    },
+    /// Not measured (an edge or a face not of planes and lines): the kernel tells.
+    Unbounded,
+}
+
+/// What the faces beside each edge of `blended` hold of a rounding, in the order of its edges (`qym_blend_room`): a
+/// face w wide across a straight edge between planes holds up to w tan(angle / 2), two parallel edges asked on it share
+/// the width.
+pub(crate) fn room(cx: &Context, blended: Blended<'_>) -> Result<Vec<Room>, Refused> {
+    let names = name_records(blended.edges);
+    let ask = QymBlendLimitAsk {
+        source: blended.source.ptr(),
+        edges: QymSlice::of(&names),
+        blend: QymBlendLimit::Fillet { radius: 1.0 },
+        chain: chain_record(blended.chain),
+    };
+    let mut rooms = vec![QymRoomOut { tag: Code::of(QymRoomTag::Unbounded), largest: 0.0 }; names.len()];
+    // SAFETY: the request, its list and the shape it points to live for the call; `rooms` has one place an edge.
+    let status = unsafe { qym_blend_room(cx.record(), &raw const ask, rooms.as_mut_ptr()) };
+    check(&status, "blend/room")?;
+    Ok(rooms
+        .into_iter()
+        .map(|r| match r.tag.get() {
+            Some(QymRoomTag::Holds) => Room::Holds { largest: Length::mm(r.largest) },
+            Some(QymRoomTag::Unbounded) | None => Room::Unbounded,
+        })
+        .collect())
 }
 
 /// One edge rounded alone at one radius.

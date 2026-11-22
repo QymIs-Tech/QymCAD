@@ -138,6 +138,12 @@ enum class QymEdgeScope : uint32_t {
     TheseEdges = 2,  ///< The edges asked.
 };
 
+/// What the faces beside an edge hold of a rounding, measured before any build (`qym_blend_room`).
+enum class QymRoomTag : uint32_t {
+    Unbounded = 0,  ///< not measured: the kernel tells
+    Holds = 1,      ///< up to `QymRoomOut::largest`
+};
+
 /// How far along tangent edges a blend reaches: the chain of edges tangent to the one asked, or the edges asked only.
 enum class QymChainReach : uint32_t {
     Tangent = 1,  ///< Every edge tangent to an edge asked, as the kernel always reached.

@@ -8,8 +8,8 @@ use core::marker::PhantomData;
 use super::{
     Code, QymAxis, QymBodyKind, QymBoxMethod, QymBoxState, QymCurveShape, QymElement, QymFormat, QymHas, QymJunction,
     QymLabel, QymLengthUnit, QymMark, QymMeasure, QymName, QymOnFace, QymOptIndex, QymOptRgb, QymOptShape, QymOptStr,
-    QymOptVec3, QymPlacement, QymPoint3, QymPrecision, QymRgb, QymRoundness, QymRowKind, QymShape, QymSharing, QymSide,
-    QymSlice, QymStr, QymSurfaceKind, QymTriangle, QymValidity, QymVec3,
+    QymOptVec3, QymPlacement, QymPoint3, QymPrecision, QymRgb, QymRoomTag, QymRoundness, QymRowKind, QymShape,
+    QymSharing, QymSide, QymSlice, QymStr, QymSurfaceKind, QymTriangle, QymValidity, QymVec3,
 };
 
 /// `qym_ask_kind`: what a shape is.
@@ -26,6 +26,17 @@ pub(crate) struct QymKindOut {
     pub(crate) faces: u32,
 }
 layout!(QymKindOut, size 16, align 4, kind @ 0, solids @ 4, shells @ 8, faces @ 12);
+
+/// `qym_blend_room`: what the faces beside one edge asked hold of a rounding.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct QymRoomOut {
+    /// Measured or not.
+    pub(crate) tag: Code<QymRoomTag>,
+    /// The largest radius the faces hold, mm, where measured.
+    pub(crate) largest: f64,
+}
+layout!(QymRoomOut, size 16, align 8, tag @ 0, largest @ 8);
 
 /// `qym_ask_tolerance`: the largest tolerance of a shape.
 #[repr(C)]

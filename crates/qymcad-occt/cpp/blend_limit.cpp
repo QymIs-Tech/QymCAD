@@ -21,6 +21,7 @@
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
+#include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <ChFi3d.hxx>
@@ -36,6 +37,8 @@
 #include <TopoDS_Compound.hxx>
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <utility>
 #include <vector>
 #include <NCollection_List.hxx>
@@ -138,6 +141,70 @@ bool corner_of(const TopoDS_Edge& edge, const QymShapeAncestors& faces_of,
     if (!into_face(c.second, c.out_second, c, middle, c.into_second)) return false;
     // convex: going into either face goes into the body beside the other
     return c.into_first.Dot(c.out_second) < -CONVEX_COSINE && c.into_second.Dot(c.out_first) < -CONVEX_COSINE;
+}
+
+/// Where a rounding of `radius` on the corner `c` touches each face, off the edge: the circle touches a face where it
+/// lies `radius` from the other, `radius / tan(angle / 2)` from the edge.
+double touch_of(const Corner& c, double radius) {
+    return radius / std::tan(c.into_first.Angle(c.into_second) / 2.0);
+}
+
+/// How far a face runs across an edge of it.
+enum class Across {
+    /// Every side of the outer boundary of the face is straight: `width` holds.
+    Measured,
+    /// A side of its outer boundary is curved, and the width is not measured: the kernel tells.
+    Unmeasured,
+};
+
+/// The width of `face` across the corner `c`, from the edge along `into`, and the side that bounds it.
+struct FaceWidth {
+    Across across;
+    double width;
+    TopoDS_Edge facing;
+};
+
+/// The sine below which a side runs along the measure and is not crossed by it: `tol::DIRECTION`.
+constexpr double ALONG_SINE = 1e-12;
+
+/// THE WIDTH OF A FACE ACROSS AN EDGE OF IT: from the start, the middle and the end of the edge, as a blend landing on
+/// the face is looked at (`lands_on`), the distance along `into` to the nearest side of its outer boundary where the
+/// measure leaves the face; the sides meeting the edge at its ends run across and are passed over, and a side met
+/// where the face goes on past it (the corner of a step the ray from an end of the edge grazes) is no bound. Holes
+/// are left to the kernel.
+FaceWidth width_across(const Corner& c, const TopoDS_Edge& edge, const TopoDS_Face& face, const gp_Vec& into,
+                       double tol) {
+    FaceWidth out{Across::Measured, std::numeric_limits<double>::infinity(), TopoDS_Edge()};
+    gp_Vec normal;
+    if (!plane_out(face, normal)) return FaceWidth{Across::Unmeasured, 0.0, TopoDS_Edge()};
+    const gp_Vec u = into.Normalized();
+    const TopoDS_Wire outer = BRepTools::OuterWire(face);
+    for (TopExp_Explorer ex(outer, TopAbs_EDGE); ex.More(); ex.Next()) {
+        const TopoDS_Edge side = TopoDS::Edge(ex.Current());
+        if (side.IsSame(edge)) continue;
+        TopoDS_Vertex shared;
+        if (TopExp::CommonVertex(side, edge, shared)) continue;
+        BRepAdaptor_Curve curve(side);
+        if (curve.GetType() != GeomAbs_Line) return FaceWidth{Across::Unmeasured, 0.0, TopoDS_Edge()};
+        const gp_Pnt a = curve.Value(curve.FirstParameter());
+        const gp_Vec v(a, curve.Value(curve.LastParameter()));
+        const double det = u.Crossed(v).Dot(normal);
+        if (std::abs(det) <= ALONG_SINE * v.Magnitude()) continue;
+        const double slack = tol / v.Magnitude();
+        for (double t : {0.0, 0.5, 1.0}) {
+            const gp_Pnt p = c.start.Translated(gp_Vec(c.along) * (c.length * t));
+            const gp_Vec w(p, a);
+            const double d = w.Crossed(v).Dot(normal) / det;
+            const double at = w.Crossed(u).Dot(normal) / det;
+            if (!(d > tol && at > -slack && at < 1.0 + slack && d < out.width)) continue;
+            BRepClass_FaceClassifier past(face, p.Translated(u * (d + PROBE_OFF_EDGE)), PROBE_ON_FACE);
+            if (past.State() != TopAbs_OUT) continue;
+            out.width = d;
+            out.facing = side;
+        }
+    }
+    if (out.facing.IsNull()) return FaceWidth{Across::Unmeasured, 0.0, TopoDS_Edge()};
+    return out;
 }
 
 /// THE SECTION OF THE PRISM A BLEND TAKES OFF: laid out from `on_first` on the first face to `on_second` on the second -
@@ -358,8 +425,7 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
                 sec.on_first = c.into_first * a;
                 sec.on_second = c.into_second * b;
             } else {
-                // the circle touches each face where it lies `a` from the other: `a / tan(angle / 2)` from the edge
-                const double touch = a / std::tan(c.into_first.Angle(c.into_second) / 2.0);
+                const double touch = touch_of(c, a);
                 sec.on_first = c.into_first * touch;
                 sec.on_second = c.into_second * touch;
                 sec.centre = sec.on_first - c.out_first * a;
@@ -439,3 +505,57 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
         return qym_hand_out(std::move(made), out, "blend/limit");
     });
 }
+
+// THE LARGEST ROUNDING THE FACES BESIDE EACH EDGE HOLD, measured on the planar faces before any build: a rounding r of
+// a straight edge between two planes touches each face `touch_of(c, r)` off the edge, so a face w wide across it holds
+// up to w tan(angle / 2); two parallel edges asked on one face share its width, w / (cot of the one half angle + cot of
+// the other). Measured on walls 2 thick at 60, 90 and 120 deg: the kernel refuses exactly past it and the exact
+// construction builds at it. An edge not between planes, or a face with a curved side of its outer boundary, is not
+// measured (`Unbounded`): the kernel tells. A chamfer is not measured.
+extern "C" QymStatus qym_blend_room(const QymContext* cx, const QymBlendLimitAsk* ask, QymRoomOut* rooms) noexcept {
+    return qym_guarded("blend/room", [&]() -> QymStatus {
+        const QymStatus need =
+            qym_need("blend/room", {{"null context", cx}, {"null request", ask}, {"null output", rooms}});
+        if (!qym_is_ok(need)) return need;
+        if (!qym_alive(ask->source)) return qym_not_held(QymInput::Source, "blend/room");
+        if (!qym_slice_ok(ask->edges))
+            return qym_fault("blend/room", "a list of edges with items behind a null pointer");
+        const size_t count = ask->edges.len;
+        for (size_t i = 0; i < count; ++i) rooms[i] = QymRoomOut{QymRoomTag::Unbounded, 0.0};
+        if (ask->blend.tag != QymBlendLimitTag::Fillet) return qym_ok();
+        const QymShape& body = *ask->source;
+        QymShapeAncestors faces_of;
+        TopExp::MapShapesAndAncestors(body.shape, TopAbs_EDGE, TopAbs_FACE, faces_of);
+        // every edge asked with its corner, in the order of the ask; one that is no corner is left unbounded
+        std::vector<TopoDS_Edge> edges(count);
+        std::vector<Corner> corners(count);
+        std::vector<char> cornered(count, 0);
+        const std::vector<TopoDS_Face> none;
+        for (const QymFoundByName& one : qym_find_by_name(body, TopAbs_EDGE, ask->edges).found) {
+            const size_t at = one.place;
+            if (at >= count) continue;
+            edges[at] = TopoDS::Edge(one.element);
+            cornered[at] = corner_of(edges[at], faces_of, QymReferenceFaceTag::FirstSide, none, corners[at]) ? 1 : 0;
+        }
+        const double tol = cx->tolerances.same_point;
+        for (size_t i = 0; i < count; ++i) {
+            if (cornered[i] == 0) continue;
+            const Corner& c = corners[i];
+            double largest = std::numeric_limits<double>::infinity();
+            for (int k = 0; k < 2; ++k) {
+                const TopoDS_Face& face = k == 0 ? c.first : c.second;
+                const FaceWidth w = width_across(c, edges[i], face, k == 0 ? c.into_first : c.into_second, tol);
+                if (w.across == Across::Unmeasured) continue;
+                double shared = touch_of(c, 1.0);
+                for (size_t j = 0; j < count; ++j)
+                    if (j != i && cornered[j] != 0 && edges[j].IsSame(w.facing) &&
+                        corners[j].along.IsParallel(c.along, ALONG_SINE))
+                        shared += touch_of(corners[j], 1.0);
+                largest = std::min(largest, w.width / shared);
+            }
+            if (std::isfinite(largest)) rooms[i] = QymRoomOut{QymRoomTag::Holds, largest};
+        }
+        return qym_ok();
+    });
+}
+

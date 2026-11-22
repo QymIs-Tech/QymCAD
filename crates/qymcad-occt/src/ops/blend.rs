@@ -13,8 +13,10 @@ use qymcad_kernel_port::{
 use qymcad_math::Length;
 
 use super::{Made, OpCx};
-use crate::bridge::{self, Alone, AloneTry, BlendSize, Blended, ChamferLegs, Context, FilletSize, Refused, Shape};
-use crate::door::size::{Attempted, Sized, attempt};
+use crate::bridge::{
+    self, Alone, AloneTry, BlendSize, Blended, ChamferLegs, Context, FilletSize, Refused, Room, Shape,
+};
+use crate::door::size::{Against, Attempted, Sized, attempt, steps_within};
 use crate::memo::{Asked, Group, MemoKey, SharedMemo};
 
 /// The shares of the radius an edge refused alone is tried at, to say what it does take.
@@ -241,7 +243,11 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
             match attempt(&Sized { size: radius, work: &work, limit: Some(&limit) }) {
                 Ok(attempted) => Ok(chosen.made(attempted)),
                 Err(refused) => match (chosen.scope, refused.reason()) {
-                    (EdgeScope::TheseEdges, RefusalReason::BlendNotBuilt { .. }) => one_by_one(on, chosen, radius),
+                    (EdgeScope::TheseEdges, RefusalReason::BlendNotBuilt { .. }) => {
+                        // refused: what the faces hold, measured, says the largest an edge past it takes
+                        let measured = past_room(&chosen.edges, &bridge::room(cx, blended)?, radius);
+                        one_by_one(on, chosen, radius, &measured)
+                    }
                     (EdgeScope::EveryEdge | EdgeScope::TheseEdges, _) => Err(chosen.scoped(refused)),
                 },
             }
@@ -282,11 +288,42 @@ impl Rounding<'_> {
     }
 }
 
+/// The edges of `edges` whose faces hold less than `radius`, each with the largest it takes: a radius the step back of
+/// a size lands within the largest is held, and the exact construction at the limit or the step back builds it.
+fn past_room(edges: &[NameId], rooms: &[Room], radius: Length) -> Vec<FilletEdgeIssue> {
+    edges
+        .iter()
+        .zip(rooms)
+        .filter_map(|(edge, room)| match room {
+            Room::Holds { largest } if !steps_within(Against { asked: radius, largest: *largest }) => {
+                Some(FilletEdgeIssue { edge: *edge, takes: EdgeTakes::UpTo { radius: *largest } })
+            }
+            Room::Holds { .. } | Room::Unbounded => None,
+        })
+        .collect()
+}
+
+/// What `edge` takes by the measure of its faces in `known`: the largest they hold, where the edge alone builds at it.
+fn measured_takes(on: Rounding<'_>, edge: NameId, known: &[FilletEdgeIssue]) -> Option<EdgeTakes> {
+    let issue = known.iter().find(|k| k.edge == edge)?;
+    let EdgeTakes::UpTo { radius } = issue.takes else { return None };
+    size_builds(on, &[edge], radius).then_some(issue.takes)
+}
+
+/// Whether `edges` round together at `radius` as the door builds a size: at it, at the exact construction of its
+/// limiting case, or a hair short.
+fn size_builds(on: Rounding<'_>, edges: &[NameId], radius: Length) -> bool {
+    let blended = Blended { source: on.source, edges, chain: on.chain };
+    let work = |f: f64| on.group(edges, Length::mm(radius.mm * f));
+    let limit = || bridge::limit(on.cx, blended, BlendSize::Fillet { radius });
+    attempt(&Sized { size: radius, work: &work, limit: Some(&limit) }).is_ok()
+}
+
 /// THE EDGES THAT REFUSE told with what they take, and what does take built: the rest as a group, or one at a time on
 /// top of one another - edge by edge on the running result often builds where the group fails at once. What an edge
 /// came to alone on the body asked is kept by the factory's memory: a click adding an edge to the fillet asks all the
 /// others of the same body again, and builds only the new one; the edges not known yet are tried side by side.
-fn one_by_one(on: Rounding<'_>, chosen: &Chosen, radius: Length) -> Result<Made, Refused> {
+fn one_by_one(on: Rounding<'_>, chosen: &Chosen, radius: Length, known: &[FilletEdgeIssue]) -> Result<Made, Refused> {
     let cx = on.cx;
     let step = "fillet/one-by-one";
     let one = |base: &Shape, edge: NameId| {
@@ -300,10 +337,18 @@ fn one_by_one(on: Rounding<'_>, chosen: &Chosen, radius: Length) -> Result<Made,
     };
     let refusing: Vec<NameId> =
         chosen.edges.iter().zip(&at_radius).filter(|(_, a)| **a == Alone::Refuses).map(|(e, _)| *e).collect();
-    // the largest share of the radius each refusing edge does accept, or none: data, not a phrase; the shares tried
-    // in turn, every edge still refusing at once
+    // what each refusing edge takes: the largest its faces were measured to hold, where the edge alone builds at it as
+    // the door builds a size (a rounding exactly at the width of its face is the exact construction's), else the
+    // largest share of the radius it takes, found below - data, not a phrase
     let mut up_to: Vec<EdgeTakes> = vec![EdgeTakes::Nothing; refusing.len()];
-    let mut open: Vec<usize> = (0..refusing.len()).collect();
+    let mut open: Vec<usize> = Vec::new();
+    for (i, edge) in refusing.iter().enumerate() {
+        match measured_takes(on, *edge, known) {
+            Some(takes) => up_to[i] = takes,
+            None => open.push(i),
+        }
+    }
+    // the shares tried in turn, every edge still refusing at once
     for share in TAKES_UP_TO {
         if open.is_empty() {
             break;
@@ -325,7 +370,21 @@ fn one_by_one(on: Rounding<'_>, chosen: &Chosen, radius: Length) -> Result<Made,
     let issues: Vec<FilletEdgeIssue> =
         refusing.iter().zip(up_to).map(|(edge, takes)| FilletEdgeIssue { edge: *edge, takes }).collect();
     if issues.is_empty() {
-        // each takes alone and not together: neighbouring fillets cross
+        // each takes alone and not together: neighbouring fillets cross on a face they share; where its width was
+        // measured and every edge builds together at the least they share, that is said
+        let shared = known.iter().filter_map(|k| match k.takes {
+            EdgeTakes::UpTo { radius } => Some(radius.mm),
+            EdgeTakes::Nothing => None,
+        });
+        if let Some(least) = shared.reduce(f64::min)
+            && size_builds(on, &chosen.edges, Length::mm(least))
+        {
+            let issues = known.to_vec();
+            return Err(Refused::of(
+                RefusalReason::FilletRadiusTooBig { radius, issues, smooth_skipped: chosen.smooth },
+                step,
+            ));
+        }
         return Err(Refused::of(RefusalReason::FilletEdgesOneByOne { radius }, step));
     }
     let good: Vec<NameId> = chosen.edges.iter().copied().filter(|e| issues.iter().all(|i| i.edge != *e)).collect();

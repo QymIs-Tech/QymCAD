@@ -116,12 +116,13 @@ pub enum BlendStage {
     NotSound,
 }
 
-/// What one edge of a fillet does accept, tried alone at a half, a quarter and a tenth of the radius asked.
+/// What one edge of a fillet does accept: the largest radius its planar faces hold, measured before any build, or
+/// where they are not measured the largest of a half, a quarter and a tenth of the radius asked it takes alone.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum EdgeTakes {
     /// It takes this radius.
     UpTo {
-        /// The largest radius tried that it takes.
+        /// The largest radius it takes: the most its faces hold, or the largest share tried that it takes.
         radius: Length,
     },
     /// It takes none: its ends run into the tangent junction of an earlier fillet, a limit of the kernel.

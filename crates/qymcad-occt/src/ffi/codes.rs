@@ -93,6 +93,16 @@ codes! {
 }
 
 codes! {
+    /// What the faces beside an edge hold of a rounding, measured before any build (`qym_blend_room`).
+    QymRoomTag {
+        /// Not measured: the kernel tells.
+        Unbounded = 0,
+        /// Up to the largest the record gives.
+        Holds = 1,
+    }
+}
+
+codes! {
     /// How far along tangent edges a blend reaches ([`qymcad_kernel_port::ChainReach`]).
     QymChainReach {
         /// Every edge tangent to an edge asked.

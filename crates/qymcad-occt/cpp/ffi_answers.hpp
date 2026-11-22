@@ -26,6 +26,14 @@ struct QymKindOut {
 QYM_LAYOUT(QymKindOut, 16, 4);
 QYM_AT(QymKindOut, faces, 12);
 
+/// `qym_blend_room`: what the faces beside one edge asked hold of a rounding.
+struct QymRoomOut {
+    QymRoomTag tag;
+    double largest;
+};
+QYM_LAYOUT(QymRoomOut, 16, 8);
+QYM_AT(QymRoomOut, largest, 8);
+
 /// `qym_ask_tolerance`: the largest tolerance of the shape's vertices, edges and faces, mm.
 struct QymToleranceOut {
     double largest;

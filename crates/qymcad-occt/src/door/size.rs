@@ -13,6 +13,22 @@ use crate::ops::{CRACK, SizeTaken};
 /// (4.9999999); a chamfer needs the coarser step: a leg of 1.99999999 failed where 1.99998 worked, so 1 - 1e-5.
 const STEPS: &[f64] = &[1.0 - 2e-8, 1.0 - 1e-5];
 
+/// A size asked and the largest the faces it lands on hold.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Against {
+    /// The size asked.
+    pub(crate) asked: Length,
+    /// The largest held.
+    pub(crate) largest: Length,
+}
+
+/// Whether the size asked lands within the largest as the door builds it: at the size, or at one of its steps back - a
+/// rounding a hair past what its faces hold is built a hair short, as the person drew it.
+pub(crate) fn steps_within(size: Against) -> bool {
+    let Against { asked, largest } = size;
+    asked.mm <= largest.mm || STEPS.iter().any(|f| asked.mm * f <= largest.mm)
+}
+
 /// How many times the step back a strip it leaves is wide at most: the width of a crack the door takes out of a
 /// stepped-back result allows four steps.
 const STRIP_STEPS: f64 = 4.0;

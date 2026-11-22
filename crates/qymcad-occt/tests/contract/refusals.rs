@@ -242,7 +242,8 @@ fn rows() -> Vec<Row> {
         Row {
             reason: "BlendNotBuilt",
             run: |k| {
-                with_block(k);
+                // round faces are not measured before the build: the kernel tells
+                k.cylinder(BLOCK);
                 k.apply(Ask::on(
                     Lands { body: OUT, from: BLOCK },
                     fillet(EdgeChoice::Every, 20.0),

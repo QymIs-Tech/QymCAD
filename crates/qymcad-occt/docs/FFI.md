@@ -8,7 +8,7 @@ when one of them finds the contract wrong or missing something, it stops and say
 
 | File | What it holds | Who changes it |
 | --- | --- | --- |
-| `src/ffi.rs` | the only `extern "C"` block of the program (81 entries), the readers of C++ views (`QymSlice::read`, `QymStr::bytes`, `QymRowsView::rows`), the typed readers of the facts union | contract |
+| `src/ffi.rs` | the only `extern "C"` block of the program (82 entries), the readers of C++ views (`QymSlice::read`, `QymStr::bytes`, `QymRowsView::rows`), the typed readers of the facts union | contract |
 | `src/ffi/wire.rs` | `Code<T>`, the number a code enum crosses as, and `CodeOf` | contract |
 | `src/ffi/codes.rs` | every code enum and its numbers | contract |
 | `src/ffi/base.rs` | geometry, lists, text, names, labels, options, context, status and facts, rows, process records | contract |
@@ -16,7 +16,7 @@ when one of them finds the contract wrong or missing something, it stops and say
 | `src/ffi/asks.rs` | the asks of the entries that work on held shapes | contract |
 | `src/ffi/answers.rs` | question asks and answers, the views of result objects, naming rows, exchange records, opaque result types | contract |
 | `src/ffi/recognised.rs` | the request of `qym_build_recognised` and `qym_try_recognised`, its codes, and the row of the trial (`QymFaceTriedRow`) | contract |
-| `cpp/ffi.hpp` | the contract in words, the role table, the 81 entry declarations | contract |
+| `cpp/ffi.hpp` | the contract in words, the role table, the 82 entry declarations | contract |
 | `cpp/ffi_codes.hpp` | the codes, written from the Rust lists | contract |
 | `cpp/ffi_records.hpp`, `cpp/ffi_asks.hpp`, `cpp/ffi_recognised.hpp`, `cpp/ffi_answers.hpp` | the C++ twins of the records | contract |
 | `cpp/common.hpp` | the helpers every C++ file is written with: status and guard, checks, conversions, labels, the shape, the one lookup of faces and edges by name (`qym_find_by_name`), the one middle of a face (`qym_face_middle`), the order of the legs of a chamfer by the axes (`qym_leg_faces`), rows, booleans, locks, the naming door, the one heal of a shape (`qym_healed`), the largest tolerance (`qym_largest_tolerance`), a solid turned to face out (`qym_face_out`), the shared declarations | contract |
@@ -166,10 +166,11 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 79 | `qym_blend_kept_in` | `blend.cpp` | A | `bridge::blend` | `BodyNotHeld{Source, Asked}`, `BlendPastBody` |
 | 80 | `qym_ask_marks` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
 | 81 | `qym_ask_tolerance` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
+| 82 | `qym_blend_room` | `blend_limit.cpp` | A | `bridge::blend` | `BodyNotHeld{Source}`; the largest rounding the planar faces beside each edge hold, `Unbounded` where not measured |
 
-Split summary: half A, 8 jobs in 14 files, 34 entries (`build.cpp` 0 - the reader of profiles and the sweep of
+Split summary: half A, 8 jobs in 14 files, 35 entries (`build.cpp` 0 - the reader of profiles and the sweep of
 regions -, `build_prism.cpp` 1, `build_sweep.cpp` 3, `build_primitive.cpp` 2, `boolean.cpp` 7, `blend.cpp` 4,
-`blend_seams.cpp` 0 - the seams moved off -, `blend_limit.cpp` 1, `shell.cpp` 3, `faces_tilt.cpp` 2, `faces_cut.cpp` 3,
+`blend_seams.cpp` 0 - the seams moved off -, `blend_limit.cpp` 2, `shell.cpp` 3, `faces_tilt.cpp` 2, `faces_cut.cpp` 3,
 `faces_design.cpp` 4, `helical.cpp` 1, `heal.cpp` 3); half B, 13 files, 47 entries (`signals.cpp` 5,
 `handles.cpp` 4, `questions.cpp` 15, `mesh.cpp` 6, `mesh_body.cpp` 1, `recognised.cpp` 2 with `recognised_faces.cpp` and
 `recognised_surfaces.cpp`, `naming.cpp` 6, `exchange.cpp` 3 with `exchange_names.cpp`, `exchange_write.cpp` 1, `blob.cpp`
@@ -244,7 +245,7 @@ The door asks `qym_ask_names_held` before every work that names faces or edges, 
 | `Sweep` | `qym_build_sweep`, then `qym_build_boolean` unless `NewBody` |
 | `Loft` | `qym_build_loft`; a solid then `qym_build_boolean` unless `NewBody` |
 | `Primitive` | `qym_build_primitive`, then `qym_build_boolean` unless `NewBody` |
-| `Fillet` | `qym_edges_list` (sharp edges for `EdgeChoice::Every`, smooth ones counted), `qym_build_fillet` at the size, `qym_build_blend_limit` at the limiting case, `qym_build_fillet` stepped back; `qym_fillet_alone` edge by edge at the radius and at 0.5, 0.25, 0.1 of it for `FilletRadiusTooBig`, what each edge came to kept by the factory's memory |
+| `Fillet` | `qym_edges_list` (sharp edges for `EdgeChoice::Every`, smooth ones counted), `qym_blend_room` for a constant radius (an edge past what its faces hold refused `FilletRadiusTooBig` with that largest, nothing built), `qym_build_fillet` at the size, `qym_build_blend_limit` at the limiting case, `qym_build_fillet` stepped back; `qym_fillet_alone` edge by edge at the radius and at 0.5, 0.25, 0.1 of it for `FilletRadiusTooBig`, what each edge came to kept by the factory's memory |
 | `Chamfer` | as `Fillet` with `qym_build_chamfer` |
 | `Hole` | `qym_build_hole_tool`, then `qym_build_boolean{Cut}` |
 | `Helical` | `qym_build_helical` |

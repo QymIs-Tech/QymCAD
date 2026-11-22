@@ -16,6 +16,8 @@ Fillets and chamfers of named edges, and the exact construction of a blend refus
 - `pub(crate) fn fillet(cx: &Context, blended: Blended<'_>, size: FilletSize<'_>) -> Result<Shape, Refused>` - The edges of `blended` rounded.
 - `pub(crate) fn chamfer(cx: &Context, blended: Blended<'_>, legs: ChamferLegs) -> Result<Shape, Refused>` - The edges of `blended` bevelled.
 - `pub(crate) fn limit(cx: &Context, blended: Blended<'_>, size: BlendSize) -> Result<Shape, Refused>` - The exact construction of a blend refused at its size: straight edges between planar faces meeting convexly and sharing no vertex, and, reaching along the tangent chain, with no tangent edge running on from them; anything else refused with `BlendNotBuilt`.
+- `pub(crate) enum Room` - What the faces beside an edge hold of a rounding, measured on its planar faces before any build.
+- `pub(crate) fn room(cx: &Context, blended: Blended<'_>) -> Result<Vec<Room>, Refused>` - What the faces beside each edge of `blended` hold of a rounding, in the order of its edges (`qym_blend_room`): a face w wide across a straight edge between planes holds up to w tan(angle / 2), two parallel edges asked on it share the width.
 - `pub(crate) struct AloneTry` - One edge rounded alone at one radius.
 - `pub(crate) enum Alone` - What one edge came to, rounded alone on a body at a radius.
 - `pub(crate) fn fillet_alone(cx: &Context, source: &Shape, tries: &[AloneTry], chain: ChainReach) -> Result<Vec<Alone>, Refused>` - What each edge of `tries` comes to rounded alone on `source` reaching `chain`, in the order of the tries: each try is the fillet of that one edge as [`fillet`] would build it, the body thrown away.
@@ -380,6 +382,8 @@ THE DISPLAY MESH of a body, by the one tessellation rule of the port ([`GeomQual
 THE STEP BACK OF AN OPERATION WITH A SIZE. OCCT fails exactly at the boundary of degeneracy: a blend whose edge
 
 - `const STEPS: &[f64]` - The factors on the size after the asked one, finest first.
+- `pub(crate) struct Against` - A size asked and the largest the faces it lands on hold.
+- `pub(crate) fn steps_within(size: Against) -> bool` - Whether the size asked lands within the largest as the door builds it: at the size, or at one of its steps back - a rounding a hair past what its faces hold is built a hair short, as the person drew it.
 - `const STRIP_STEPS: f64` - How many times the step back a strip it leaves is wide at most: the width of a crack the door takes out of a stepped-back result allows four steps.
 - `pub(crate) struct Sized` - A work with a size: the work at a factor on its size (1.0 first; it scales every length of the operation by the factor and nothing else - an angle stays an angle), and the exact construction of its limiting case, where it has one.
 - `pub(crate) struct Attempted` - What an attempt built, and at what size.
@@ -456,6 +460,7 @@ The one door into the kernel: [`OcctFactory`] sets the process up once and opens
 The requests and answers of the entries that ask, tessellate, name and exchange: question asks and their fixed
 
 - `pub(crate) struct QymKindOut` - `qym_ask_kind`: what a shape is.
+- `pub(crate) struct QymRoomOut` - `qym_blend_room`: what the faces beside one edge asked hold of a rounding.
 - `pub(crate) struct QymToleranceOut` - `qym_ask_tolerance`: the largest tolerance of a shape.
 - `pub(crate) struct QymVolumeAsk` - `qym_ask_volume`.
 - `pub(crate) struct QymVolumeOut` - The answer of `qym_ask_volume`: zero for a sheet and for an empty shape.
@@ -976,7 +981,10 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 - `fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Result<Made, Refused>` - The fillet of the chosen edges at `radius`.
 - `impl Rounding<'_>`
   - `fn alone(&self, tries: &[AloneTry]) -> Result<Vec<Alone>, Refused>` - What each edge of `tries` comes to rounded alone on the body asked, in the order of the tries: an edge tried on a body in the same state before is answered from the memory, the others are tried together in one call.
-- `fn one_by_one(on: Rounding<'_>, chosen: &Chosen, radius: Length) -> Result<Made, Refused>` - THE EDGES THAT REFUSE told with what they take, and what does take built: the rest as a group, or one at a time on top of one another - edge by edge on the running result often builds where the group fails at once.
+- `fn past_room(edges: &[NameId], rooms: &[Room], radius: Length) -> Vec<FilletEdgeIssue>` - The edges of `edges` whose faces hold less than `radius`, each with the largest it takes: a radius the step back of a size lands within the largest is held, and the exact construction at the limit or the step back builds it.
+- `fn measured_takes(on: Rounding<'_>, edge: NameId, known: &[FilletEdgeIssue]) -> Option<EdgeTakes>` - What `edge` takes by the measure of its faces in `known`: the largest they hold, where the edge alone builds at it.
+- `fn size_builds(on: Rounding<'_>, edges: &[NameId], radius: Length) -> bool` - Whether `edges` round together at `radius` as the door builds a size: at it, at the exact construction of its limiting case, or a hair short.
+- `fn one_by_one(on: Rounding<'_>, chosen: &Chosen, radius: Length, known: &[FilletEdgeIssue]) -> Result<Made, Refused>` - THE EDGES THAT REFUSE told with what they take, and what does take built: the rest as a group, or one at a time on top of one another - edge by edge on the running result often builds where the group fails at once.
 - `pub(super) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Made, Refused>` - A CHAMFER: one leg, two legs, or a leg and an angle; both legs step back, an angle is no length and stays as asked.
 - `fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, size: ChamferSize) -> Result<Made, Refused>` - The chamfer of the chosen edges.
 

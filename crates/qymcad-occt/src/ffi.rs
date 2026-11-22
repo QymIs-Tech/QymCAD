@@ -98,8 +98,8 @@ pub(crate) use answers::{
     QymFacePlaceRow, QymFaceRow, QymFaceSplitRow, QymHealOut, QymImport, QymImportNodeRow, QymImportView,
     QymInterferenceOut, QymKindOut, QymMarksOut, QymMesh, QymMeshFace, QymMeshView, QymMinRoundOut, QymNamesAsk,
     QymNamesHeldOut, QymNamingFacts, QymNamingFactsView, QymPairAsk, QymPieceSideRow, QymPieceSidesAsk, QymPlacedShape,
-    QymReadAsk, QymReadFaceColourRow, QymRelabel, QymRelabelAsk, QymRelabelOut, QymRow, QymSameSurfaceRow, QymShareOut,
-    QymSolidRow, QymToleranceOut, QymUnshareOut, QymValidityOut, QymVolumeAsk, QymVolumeOut, QymWriteAsk,
+    QymReadAsk, QymReadFaceColourRow, QymRelabel, QymRelabelAsk, QymRelabelOut, QymRoomOut, QymRow, QymSameSurfaceRow,
+    QymShareOut, QymSolidRow, QymToleranceOut, QymUnshareOut, QymValidityOut, QymVolumeAsk, QymVolumeOut, QymWriteAsk,
     QymWriteFaceColourRow,
 };
 pub(crate) use asks::{
@@ -120,8 +120,8 @@ pub(crate) use codes::{
     QymCurveShape, QymEdgeScope, QymElement, QymFormat, QymHand, QymHas, QymHelixKind, QymHelixStage, QymImageNames,
     QymInput, QymJoining, QymJunction, QymLabelKind, QymLabelSource, QymLengthUnit, QymLoftResult, QymLoftWalls,
     QymMark, QymMeasure, QymMirrorKeeps, QymNamed, QymOnFace, QymParallel, QymPathFault, QymPrecision, QymPushStage,
-    QymReason, QymRecogniseStage, QymRoundness, QymRowKind, QymSharing, QymShellSide, QymShellStage, QymSide,
-    QymSizeName, QymSurfaceKind, QymUpToWay, QymValidity, QymWay,
+    QymReason, QymRecogniseStage, QymRoomTag, QymRoundness, QymRowKind, QymSharing, QymShellSide, QymShellStage,
+    QymSide, QymSizeName, QymSurfaceKind, QymUpToWay, QymValidity, QymWay,
 };
 pub(crate) use facts::{
     QymAngleFacts, QymBeyondFacts, QymBoundaryFacts, QymCeilingFacts, QymFilletTooBigFacts, QymFreeFacts,
@@ -494,6 +494,13 @@ unsafe extern "C" {
         cx: *const QymContext,
         ask: *const QymChamferAsk,
         out: *mut *mut QymShape,
+    ) -> QymStatus;
+
+    /// What the faces beside each edge asked hold of a rounding, one record an edge in the order of the ask.
+    pub(crate) fn qym_blend_room(
+        cx: *const QymContext,
+        ask: *const QymBlendLimitAsk,
+        rooms: *mut QymRoomOut,
     ) -> QymStatus;
 
     /// The exact construction of a blend refused at its size.
