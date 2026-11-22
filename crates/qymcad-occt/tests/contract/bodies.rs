@@ -124,17 +124,12 @@ pub(crate) fn ball_mesh(radius: f64, bands: Bands) -> Mesh {
 
 /// A recognition of `mesh` as a new body.
 pub(crate) fn recognised(mesh: Mesh) -> Work {
-    recognised_at(mesh, Relative::of(1.0))
+    recognised_at(mesh, Relative::of(1.0), Length::mm(0.0))
 }
 
-/// A recognition of `mesh` at `tolerance` times the one the mesh gives, as a new body.
-pub(crate) fn recognised_at(mesh: Mesh, tolerance: Relative) -> Work {
-    Work::Recognise(RecogniseAsk {
-        mesh: Arc::new(mesh),
-        tolerance,
-        sharp: Angle::degrees(30.0),
-        within: Length::mm(0.0),
-    })
+/// A recognition of `mesh` as a new body at `tolerance` times the one the mesh gives, and at least `within`.
+pub(crate) fn recognised_at(mesh: Mesh, tolerance: Relative, within: Length) -> Work {
+    Work::Recognise(RecogniseAsk { mesh: Arc::new(mesh), tolerance, sharp: Angle::degrees(30.0), within })
 }
 
 /// The stepped profile the revolved family turns: a ring of 3..8 by 4 under a ring of 3..5 by 8.

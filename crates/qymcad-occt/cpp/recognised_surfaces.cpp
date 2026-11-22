@@ -26,9 +26,15 @@ constexpr double QYM_NO_LENGTH = 1.0e-9;
 /// A helix, a round helix and a coil have no surface of their own in OCCT: they are sampled every 5 deg of their turn
 /// and interpolated. A cubic through points 5 deg apart stands off a circle of radius R by R x 1.5e-7.
 constexpr double QYM_SAMPLE_ANGLE = M_PI / 36.0;
-/// Past the face's own angles the sampled surface reaches on by this (rad): the loops are trimmed on it, not on its
-/// edge.
+/// Past the face's own angles round a circle the sampled surface reaches on by this (rad): the loops are trimmed on it,
+/// not on its edge.
 constexpr double QYM_REACH_ON = 0.2;
+/// Past the face's own angles along its turn the sampled surface reaches on by eight samples (0.70 rad): OCCT's
+/// interpolation through more than about 72 rows along the turn takes the tangent at an end from a poorly conditioned
+/// fit and rings near that end, by 0.056 mm off the tube at the first rows of a spring sampled in 222 rows, dying by
+/// about 0.27 a row. Reached on by 0.2 the ring still stood 0.0065 mm off at the end of the face, and sewn at 0.0034
+/// mm the wire of the coil and its end stayed apart; by 0.7 they sew, the edge within 0.0012 mm as at the other end.
+constexpr double QYM_REACH_ALONG = 8.0 * QYM_SAMPLE_ANGLE;
 /// A coil is sampled round its wire every 10 deg.
 constexpr int QYM_COIL_ROUND = 36;
 /// A closed round helix is sampled round its circle every 5 deg.
@@ -86,8 +92,8 @@ occ::handle<Geom_Surface> qym_through(const NCollection_Array2<gp_Pnt>& grid, bo
 occ::handle<Geom_Surface> qym_helix_surface(const QymHelixFace& h) {
     QymScrewFrame f;
     if (!qym_screw_frame(h.screw, f) || std::abs(h.axial) < QYM_AXIAL_FLOOR) return occ::handle<Geom_Surface>();
-    const double t0 = h.turn.from - QYM_REACH_ON;
-    const double t1 = h.turn.to + QYM_REACH_ON;
+    const double t0 = h.turn.from - QYM_REACH_ALONG;
+    const double t1 = h.turn.to + QYM_REACH_ALONG;
     const double wide = std::max(h.reach.to - h.reach.from, QYM_LEAST_REACH);
     const double r0 = std::max(h.reach.from - 0.5 * wide, 0.5 * h.reach.from);
     const double r1 = h.reach.to + 0.5 * wide;
@@ -110,8 +116,8 @@ occ::handle<Geom_Surface> qym_helix_surface(const QymHelixFace& h) {
 occ::handle<Geom_Surface> qym_round_helix_surface(const QymRoundHelixFace& h) {
     QymScrewFrame f;
     if (!qym_screw_frame(h.screw, f)) return occ::handle<Geom_Surface>();
-    const double t0 = h.turn.from - QYM_REACH_ON;
-    const double t1 = h.turn.to + QYM_REACH_ON;
+    const double t0 = h.turn.from - QYM_REACH_ALONG;
+    const double t1 = h.turn.to + QYM_REACH_ALONG;
     const bool closed = h.circle.to - h.circle.from > 2.0 * M_PI - 2.0 * QYM_REACH_ON;
     const double f0 = closed ? 0.0 : h.circle.from - QYM_REACH_ON;
     const double f1 = closed ? 2.0 * M_PI : h.circle.to + QYM_REACH_ON;
@@ -136,8 +142,8 @@ occ::handle<Geom_Surface> qym_round_helix_surface(const QymRoundHelixFace& h) {
 occ::handle<Geom_Surface> qym_coil_surface(const QymCoilFace& c) {
     QymScrewFrame f;
     if (!qym_screw_frame(c.screw, f)) return occ::handle<Geom_Surface>();
-    const double t0 = c.turn.from - QYM_REACH_ON;
-    const double t1 = c.turn.to + QYM_REACH_ON;
+    const double t0 = c.turn.from - QYM_REACH_ALONG;
+    const double t1 = c.turn.to + QYM_REACH_ALONG;
     const int nv = qym_samples(t1 - t0, 8);
     NCollection_Array2<gp_Pnt> grid(1, QYM_COIL_ROUND, 1, nv);
     for (int j = 0; j < nv; ++j) {

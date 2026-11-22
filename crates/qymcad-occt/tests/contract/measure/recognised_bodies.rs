@@ -26,6 +26,23 @@ use crate::contract::kit::{Along, Rod, Size, bare, cut, export_mesh, hand_of, sp
 const ORIGINAL: u64 = 1;
 const PIECE: u64 = 2;
 const RECOGNISED: u64 = 3;
+/// How far the corners of a noisy mesh are moved off their surface at most, mm.
+const NOISE: f64 = 0.005;
+
+/// What a recognition is asked to hold: `tolerance` times the one the mesh gives, and at least `within`, mm.
+#[derive(Clone, Copy)]
+struct Fit {
+    tolerance: f64,
+    within: f64,
+}
+
+/// The fit a mesh drawn exactly is recognised at: the tolerance the mesh gives.
+const EXACT: Fit = Fit { tolerance: 1.0, within: 0.0 };
+/// The fit a noisy mesh is recognised at: twice its noise, for the surface fitted to noisy corners stands off the
+/// true one itself and the far corners of the band lie past the noise from it. Measured over floors of 0 to 0.02 mm
+/// on the sphere of 10 and the cylinder of 10 x 10 at a noise of 0.005: from 0.0087 on they came back 1 and 3 faces;
+/// at 0.005 and 0.007, inside the band, 72 and 43, 1 and 164.
+const OVER_THE_NOISE: Fit = Fit { tolerance: 1.0, within: 2.0 * NOISE };
 
 /// What a recognised body came back as.
 #[derive(Debug)]
@@ -35,9 +52,9 @@ struct Came {
     volume: f64,
 }
 
-/// `mesh` recognised as [`RECOGNISED`] in `k` at `tolerance` times the default.
-fn came_back(k: &mut Kernel, mesh: Mesh, tolerance: f64) -> Result<Came, String> {
-    let work = recognised_at(mesh, Relative::of(tolerance));
+/// `mesh` recognised as [`RECOGNISED`] in `k` at `fit`.
+fn came_back(k: &mut Kernel, mesh: Mesh, fit: Fit) -> Result<Came, String> {
+    let work = recognised_at(mesh, Relative::of(fit.tolerance), Length::mm(fit.within));
     k.apply(Ask { intent: Intent::ChangesFaces, ..Ask::new_body(RECOGNISED, work) })
         .map_err(|refusal| format!("refused: {:?}", refusal.reason))?;
     let solid =
@@ -317,7 +334,7 @@ fn a_body_of_the_kernel_meshed_and_recognised_comes_back_the_solid_it_was() {
                 volume: k.volume(ORIGINAL),
                 share: row.share,
             };
-            match came_back(&mut k, mesh, 1.0) {
+            match came_back(&mut k, mesh, EXACT) {
                 Ok(came) => {
                     if let Some(why) = wrong(&came, &want) {
                         failures.push(format!("{} at {deflection}: {why}", row.name));
@@ -514,7 +531,7 @@ fn noisy(mesh: &Mesh, amount: f64, away: Vec3) -> Mesh {
 struct ByHand {
     name: &'static str,
     drawn: Drawn,
-    tolerance: f64,
+    fit: Fit,
     faces: Faces,
     share: f64,
 }
@@ -526,38 +543,38 @@ fn by_hand() -> Vec<ByHand> {
     sphere_kernel
         .apply(Ask::new_body(PIECE, primitive(PrimitiveShape::Sphere { radius: Length::mm(10.0) })))
         .expect("a ball");
-    let ball = noisy(export_mesh(&sphere_kernel, PIECE, 0.05).mesh(), 0.005, Vec3 { x: 1.0, y: 1.0, z: 1.0 });
+    let ball = noisy(export_mesh(&sphere_kernel, PIECE, 0.05).mesh(), NOISE, Vec3 { x: 1.0, y: 1.0, z: 1.0 });
     let mut rod_kernel = Kernel::new();
     rod_kernel.cylinder(PIECE);
-    let rod = noisy(export_mesh(&rod_kernel, PIECE, 0.05).mesh(), 0.005, Vec3 { x: 1.0, y: 1.0, z: 0.0 });
+    let rod = noisy(export_mesh(&rod_kernel, PIECE, 0.05).mesh(), NOISE, Vec3 { x: 1.0, y: 1.0, z: 0.0 });
     vec![
         ByHand {
             name: "cube dented in its top",
             drawn: Drawn { volume: dented.volume(), mesh: dented },
-            tolerance: 1.0,
+            fit: EXACT,
             faces: Faces::Fewer(20),
             share: 10.0 / 1.0e6,
         },
-        ByHand { name: "spring of round wire", drawn: spring(), tolerance: 1.0, faces: Faces::Fewer(10), share: 0.005 },
+        ByHand { name: "spring of round wire", drawn: spring(), fit: EXACT, faces: Faces::Fewer(10), share: 0.005 },
         ByHand {
             name: "box with a vaulted top",
             drawn: Drawn { volume: vault.volume(), mesh: vault },
-            tolerance: 1.0,
+            fit: EXACT,
             faces: Faces::Exactly(6),
             share: 1e-3,
         },
         ByHand {
-            name: "noisy sphere at a wider tolerance",
+            name: "noisy sphere held to its noise",
             drawn: Drawn { volume: ball.volume(), mesh: ball },
-            tolerance: 3.0,
-            faces: Faces::Fewer(20),
+            fit: OVER_THE_NOISE,
+            faces: Faces::Exactly(1),
             share: 0.01,
         },
         ByHand {
-            name: "noisy cylinder at a wider tolerance",
+            name: "noisy cylinder held to its noise",
             drawn: Drawn { volume: rod.volume(), mesh: rod },
-            tolerance: 3.0,
-            faces: Faces::Fewer(20),
+            fit: OVER_THE_NOISE,
+            faces: Faces::Exactly(3),
             share: 0.01,
         },
     ]
@@ -569,7 +586,7 @@ fn a_mesh_drawn_by_hand_comes_back_a_solid_of_the_volume_it_closes() {
     for row in by_hand() {
         let mut k = Kernel::new();
         let want = Want { faces: row.faces, original_faces: 0, volume: row.drawn.volume, share: row.share };
-        match came_back(&mut k, row.drawn.mesh, row.tolerance) {
+        match came_back(&mut k, row.drawn.mesh, row.fit) {
             Ok(came) => {
                 if let Some(why) = wrong(&came, &want) {
                     failures.push(format!("{}: {why}", row.name));
