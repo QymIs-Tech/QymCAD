@@ -266,6 +266,37 @@ impl Kernel {
     }
 }
 
+/// Where the bodies of a half ball land: the ball, its two halves, the half kept.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HalfBallAt {
+    /// The ball.
+    pub(crate) ball: u64,
+    /// Its two halves.
+    pub(crate) halves: u64,
+    /// The half kept.
+    pub(crate) half: u64,
+}
+
+/// THE HALF BALL: a ball of `radius` on the origin split by the plane z = 0, its first piece landed as `at.half`; its
+/// equator the circle of `radius` at z = 0, where the ball meets the flat of the cut at a right angle.
+pub(crate) fn half_ball(k: &mut Kernel, at: HalfBallAt, radius: f64) {
+    let ball = PrimitiveShape::Sphere { radius: Length::mm(radius) };
+    k.apply(Ask::new_body(
+        at.ball,
+        Work::Primitive(PrimitiveAsk { shape: ball, placement: Placement::IDENTITY, combine: Combine::NewBody }),
+    ))
+    .expect("the ball");
+    let split =
+        Work::SplitBody(qymcad_kernel_port::SplitAsk { plane: Plane { origin: Point3::ORIGIN, normal: Unit3::Z } });
+    let intent = Intent::SplitsInto { pieces: qymcad_kernel_port::PieceCount::of(2) };
+    k.apply(Ask::on(Lands { body: at.halves, from: at.ball }, split, intent)).expect("the split");
+    let half = Work::TakeSolid(qymcad_kernel_port::TakeSolidAsk {
+        solid: qymcad_kernel_port::SolidIndex { index: 0 },
+        pieces: qymcad_kernel_port::PiecesTaken::AsCarried,
+    });
+    k.apply(Ask::on(Lands { body: at.half, from: at.halves }, half, Intent::ChangesFaces)).expect("the half");
+}
+
 /// Where the bodies of a tee land: the upright cylinder first, the tee after.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct TeeAt {

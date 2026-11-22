@@ -7,12 +7,11 @@
 
 use qymcad_kernel_port::{
     Answer, BodyKey, ChainReach, Combine, CurvatureStation, EdgeChoice, FilletAsk, FilletCorner, FilletRadius, Intent,
-    Junction, NameId, PieceCount, PiecesTaken, PrimitiveAsk, PrimitiveShape, Question, SolidIndex, SplitAsk,
-    StationCount, TakeSolidAsk, Work,
+    Junction, NameId, PieceCount, PiecesTaken, Question, SolidIndex, SplitAsk, StationCount, TakeSolidAsk, Work,
 };
-use qymcad_math::{Length, Placement, Plane, Point3, Unit3, Vec3};
+use qymcad_math::{Length, Plane, Point3, Vec3};
 
-use crate::contract::fixture::{Ask, Kernel, Lands, block_at};
+use crate::contract::fixture::{Ask, HalfBallAt, Kernel, Lands, block_at, half_ball};
 
 /// The body asked.
 const BODY: u64 = 1;
@@ -97,17 +96,7 @@ fn across_the_line_of_a_rounding_the_curvature_jumps_by_one_over_its_radius_sign
 #[test]
 fn across_the_equator_of_half_a_ball_it_bends_by_one_over_its_radius() {
     let mut k = Kernel::new();
-    let ball = PrimitiveShape::Sphere { radius: Length::mm(5.0) };
-    k.apply(Ask::new_body(
-        BETWEEN,
-        Work::Primitive(PrimitiveAsk { shape: ball, placement: Placement::IDENTITY, combine: Combine::NewBody }),
-    ))
-    .expect("the ball");
-    let split = Work::SplitBody(SplitAsk { plane: Plane { origin: Point3::ORIGIN, normal: Unit3::Z } });
-    k.apply(Ask::on(Lands { body: HALVES, from: BETWEEN }, split, Intent::SplitsInto { pieces: PieceCount::of(2) }))
-        .expect("the split");
-    let half = Work::TakeSolid(TakeSolidAsk { solid: SolidIndex { index: 0 }, pieces: PiecesTaken::AsCarried });
-    k.apply(Ask::on(Lands { body: BODY, from: HALVES }, half, Intent::ChangesFaces)).expect("the half");
+    half_ball(&mut k, HalfBallAt { ball: BETWEEN, halves: HALVES, half: BODY }, 5.0);
     let equator = across(&k, BODY, Point3 { x: 0.0, y: -5.0, z: 0.0 });
     assert!(bend(&equator, Bends { one: 0.0, other: 0.2 }), "the equator of half a ball of R5: {equator:?}");
 }

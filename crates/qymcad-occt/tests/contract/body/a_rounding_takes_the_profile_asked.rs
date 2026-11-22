@@ -9,13 +9,12 @@ use std::f64::consts::PI;
 
 use qymcad_kernel_port::{
     Answer, BodyKey, ChainReach, Combine, EdgeChoice, FilletAsk, FilletCorner, FilletRadius, FilletSection, Intent,
-    LandingNote, PieceCount, PiecesTaken, PrimitiveAsk, PrimitiveShape, Question, RadiusAt, SolidIndex, SplitAsk,
-    TakeSolidAsk, Validity, Work,
+    LandingNote, PrimitiveAsk, PrimitiveShape, Question, RadiusAt, Validity, Work,
 };
-use qymcad_math::{Length, Placement, Plane, Point3, Relative, Unit3, Vec3};
+use qymcad_math::{Length, Placement, Point3, Relative, Vec3};
 
 use super::super::measure::the_curvature_across_an_edge_is_each_faces_own::across_edge;
-use crate::contract::fixture::{Ask, Kernel, Lands, Rod, TeeAt, block_at, rod_at, tee};
+use crate::contract::fixture::{Ask, HalfBallAt, Kernel, Lands, Rod, TeeAt, block_at, half_ball, rod_at, tee};
 
 /// The block.
 const BODY: u64 = 1;
@@ -276,59 +275,98 @@ fn a_rounding_running_onto_an_edge_keeps_its_profile() {
     assert!(off.is_empty(), "the roundings onto the plate's edge: {off:#?}");
 }
 
-/// The ball the half ball is cut from.
+/// The ball the half ball is cut from, and the block the bowl is cut in.
 const BALL: u64 = 30;
 /// The halves of the ball.
 const HALVES: u64 = 31;
-/// The half ball.
-const HALF: u64 = 32;
-/// The radius of the ball.
+/// The half ball, and the block with its bowl.
+const CURVED: u64 = 32;
+/// The radius of the ball and of the bowl.
 const BALL_RADIUS: f64 = 5.0;
-/// How far the bend of a rounding continuous in curvature may stand from its curved face's across their line of
-/// touch, 1/mm: the approximation of the rounding along its edge, measured within 3e-8 on this ball.
+/// How far the bend of a rounding may stand from the bend its curve asks at its curved face across their line of
+/// touch, 1/mm: the approximation of the rounding along its edge, measured within 3e-8 on the ball.
 const FACE_BEND_WITHIN: f64 = 1e-4;
+/// How near a face's bend must stand to the ball's 1/5 for its edge to be taken as a line where the rounding touches
+/// the ball, 1/mm: the ball is exact, and the faces beside it - the flat, the rounding - stand 0.2 off at the least.
+const ON_THE_BALL: f64 = 1e-6;
 
-/// A curve across the rounding of the half ball and its bend where it meets the ball, 1/mm.
+/// The curved face a rounding of the table meets.
+#[derive(Clone, Copy, Debug)]
+enum Curved {
+    /// The equator of half a ball, convex: the ball bends 1/5 away across it.
+    Ball,
+    /// The rim of a bowl - a ball cut out of the top of a block - concave: the bowl bends 1/5 toward it.
+    Bowl,
+}
+
+/// A row of the table of curved faces: the face, the radius of the rounding, its curve, and its bend where it meets
+/// the face, 1/mm.
 struct AtTheBall {
+    /// The face.
+    curved: Curved,
+    /// The radius of the rounding.
+    radius: f64,
     /// The curve.
     section: FilletSection,
-    /// Its bend at the ball.
+    /// Its bend at the curved face.
     bend: f64,
 }
 
-/// A CURVE CONTINUOUS IN CURVATURE BENDS AS ITS CURVED FACE DOES: the equator of half a ball of R5 rounded R1 meets
-/// the ball along a circle where the ball bends 1/5 across it; the curve continuous in curvature bends there by the
-/// same 1/5, the arc by its own 1/1 - the step the curve continuous in curvature takes away.
+/// The body with the curved face of `curved` landed as [`CURVED`], and a point of the edge to round.
+fn curved_body(k: &mut Kernel, curved: Curved) -> Point3 {
+    match curved {
+        Curved::Ball => {
+            half_ball(k, HalfBallAt { ball: BALL, halves: HALVES, half: CURVED }, BALL_RADIUS);
+            Point3 { x: 0.0, y: -BALL_RADIUS, z: 0.0 }
+        }
+        Curved::Bowl => {
+            let side = 4.0 * BALL_RADIUS;
+            let block = block_at(
+                Vec3 { x: side, y: side, z: side / 2.0 },
+                Point3 { x: -side / 2.0, y: -side / 2.0, z: 0.0 },
+                Combine::NewBody,
+            );
+            k.apply(Ask::new_body(BALL, block)).expect("the block");
+            let ball = Work::Primitive(PrimitiveAsk {
+                shape: PrimitiveShape::Sphere { radius: Length::mm(BALL_RADIUS) },
+                placement: Placement::shift(Vec3 { x: 0.0, y: 0.0, z: side / 2.0 }),
+                combine: Combine::Cut,
+            });
+            k.apply(Ask::on(Lands { body: CURVED, from: BALL }, ball, Intent::RemovesVolumeInside)).expect("the bowl");
+            // the rim at its middle, opposite its start at +X: nearer than the middle of the block's top edges
+            Point3 { x: -BALL_RADIUS, y: 0.0, z: side / 2.0 }
+        }
+    }
+}
+
+/// A CURVE CONTINUOUS IN CURVATURE BENDS AS ITS CURVED FACE DOES: the equator of half a ball of R5 rounded R1 and R0.5
+/// (convex) and the rim of a bowl of R5 rounded R1 (concave) meet the ball along a circle where it bends 1/5 across
+/// it; the curve continuous in curvature bends there by the same 1/5, the arc by its own 1/R - the step the curve
+/// continuous in curvature takes away.
 #[test]
 fn a_rounding_continuous_in_curvature_bends_as_its_curved_face_does() {
-    let mut off = Vec::new();
+    let g2 = FilletSection::CurvatureContinuous;
     let rows = [
-        AtTheBall { section: FilletSection::CurvatureContinuous, bend: 1.0 / BALL_RADIUS },
-        AtTheBall { section: FilletSection::Circular, bend: 1.0 },
+        AtTheBall { curved: Curved::Ball, radius: 1.0, section: g2, bend: 1.0 / BALL_RADIUS },
+        AtTheBall { curved: Curved::Ball, radius: 0.5, section: g2, bend: 1.0 / BALL_RADIUS },
+        AtTheBall { curved: Curved::Bowl, radius: 1.0, section: g2, bend: 1.0 / BALL_RADIUS },
+        AtTheBall { curved: Curved::Ball, radius: 1.0, section: FilletSection::Circular, bend: 1.0 },
+        AtTheBall { curved: Curved::Bowl, radius: 1.0, section: FilletSection::Circular, bend: 1.0 },
     ];
-    for AtTheBall { section, bend: want } in rows {
+    let mut off = Vec::new();
+    for AtTheBall { curved, radius, section, bend: want } in rows {
         let mut k = Kernel::new();
-        let ball = PrimitiveShape::Sphere { radius: Length::mm(BALL_RADIUS) };
-        k.apply(Ask::new_body(
-            BALL,
-            Work::Primitive(PrimitiveAsk { shape: ball, placement: Placement::IDENTITY, combine: Combine::NewBody }),
-        ))
-        .expect("the ball");
-        let split = Work::SplitBody(SplitAsk { plane: Plane { origin: Point3::ORIGIN, normal: Unit3::Z } });
-        k.apply(Ask::on(Lands { body: HALVES, from: BALL }, split, Intent::SplitsInto { pieces: PieceCount::of(2) }))
-            .expect("the split");
-        let half = Work::TakeSolid(TakeSolidAsk { solid: SolidIndex { index: 0 }, pieces: PiecesTaken::AsCarried });
-        k.apply(Ask::on(Lands { body: HALF, from: HALVES }, half, Intent::ChangesFaces)).expect("the half");
-        let equator = k.edge(HALF, Point3 { x: 0.0, y: -BALL_RADIUS, z: 0.0 });
+        let at = curved_body(&mut k, curved);
+        let edge = k.edge(CURVED, at);
         let work = Work::Fillet(FilletAsk {
-            edges: EdgeChoice::Named { edges: vec![equator] },
-            radius: FilletRadius::Constant { radius: Length::mm(1.0) },
+            edges: EdgeChoice::Named { edges: vec![edge] },
+            radius: FilletRadius::Constant { radius: Length::mm(radius) },
             chain: ChainReach::Asked,
             corner: FilletCorner::Ball,
             section,
         });
-        if let Err(refused) = k.apply(Ask::on(Lands { body: ROUNDED, from: HALF }, work, Intent::ChangesFaces)) {
-            off.push(format!("{section:?}: refused {:?}", refused.reason));
+        if let Err(refused) = k.apply(Ask::on(Lands { body: ROUNDED, from: CURVED }, work, Intent::ChangesFaces)) {
+            off.push(format!("{curved:?} R{radius} {section:?}: refused {:?}", refused.reason));
             continue;
         }
         // the line where the rounding meets the ball: of its edges, the one whose one face bends 1/5 across it
@@ -337,7 +375,7 @@ fn a_rounding_continuous_in_curvature_bends_as_its_curved_face_does() {
             .iter()
             .flat_map(|edge| across_edge(&k, ROUNDED, edge.edge.name))
             .filter_map(|s| {
-                let on_the_ball = |k: f64| (k.abs() - 1.0 / BALL_RADIUS).abs() < FACE_BEND_WITHIN;
+                let on_the_ball = |b: f64| (b.abs() - 1.0 / BALL_RADIUS).abs() < ON_THE_BALL;
                 if on_the_ball(s.first.curvature) {
                     Some(s.second.curvature.abs())
                 } else if on_the_ball(s.second.curvature) {
@@ -347,8 +385,9 @@ fn a_rounding_continuous_in_curvature_bends_as_its_curved_face_does() {
                 }
             })
             .collect();
-        if bends.is_empty() || bends.iter().any(|b| (b - want).abs() > FACE_BEND_WITHIN.max(1e-3 * want)) {
-            off.push(format!("{section:?}: the rounding bends {bends:?} at the ball, not {want}"));
+        let want = want / if matches!(section, FilletSection::Circular) { radius } else { 1.0 };
+        if bends.is_empty() || bends.iter().any(|b| (b - want).abs() > FACE_BEND_WITHIN) {
+            off.push(format!("{curved:?} R{radius} {section:?}: the rounding bends {bends:?} at the ball, not {want}"));
         }
     }
     assert!(off.is_empty(), "{off:#?}");
