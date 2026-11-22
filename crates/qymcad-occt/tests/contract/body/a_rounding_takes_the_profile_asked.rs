@@ -207,16 +207,28 @@ fn a_rounding_keeps_its_profile_on_every_way_it_is_sized() {
     assert!(off.is_empty(), "the roundings did not keep their profiles: {off:#?}");
 }
 
+/// A curve across the rounding of the boss and the material the kernel's stand of the same body adds with it, mm^3.
+struct Stood {
+    /// The curve.
+    section: FilletSection,
+    /// What it adds.
+    adds: f64,
+}
+
+/// How far the material a rounding of the boss adds may stand from the stand's, mm^3: the stand measures to 1e-9 of
+/// the volume, the door face by face; the two met within 2e-4.
+const STAND_WITHIN: f64 = 1e-3;
+
 /// The plate under the boss.
 const PLATE: u64 = 20;
 /// The plate with its boss.
 const BOSSED: u64 = 21;
 
 /// ONTO AN EDGE OF THE BODY: a boss of R5 on a plate 40 x 40 x 5 stands 1 in from the plate's front edge; its base
-/// rounded R2 runs onto that edge, where the rounding rolls along the edge instead of the plate's top and its section,
-/// rolled round the edge, cuts into the boss: the body loses volume (the arc 33.1 mm^3). Every curve lands sound there,
-/// and the volume each changes the body by follows its shoulder as across a right angle - the conic of 0.3 the most,
-/// then the arc, then the conics of 0.5 and of 0.7.
+/// rounded R2 runs onto that edge, where the rounding rolls along the edge instead of the plate's top. Every curve lands
+/// sound there and adds the material the kernel's own build of the same body adds - measured on its stand: the conic
+/// of 0.3 37.4112 mm^3, the arc 28.0975, the conics of 0.5 22.1516 and of 0.7 10.4334, the curve continuous in
+/// curvature 27.9873 - the order of their shoulders as across a right angle.
 #[test]
 fn a_rounding_running_onto_an_edge_keeps_its_profile() {
     let mut k = Kernel::new();
@@ -224,18 +236,18 @@ fn a_rounding_running_onto_an_edge_keeps_its_profile() {
         .expect("the plate");
     let boss = rod_at(Rod { radius: 5.0, height: 10.0 }, Point3 { x: 20.0, y: 6.0, z: 5.0 }, Combine::Add);
     k.apply(Ask::on(Lands { body: BOSSED, from: PLATE }, boss, Intent::AddsVolume)).expect("the boss");
-    let base = k.edge(BOSSED, Point3 { x: 25.0, y: 6.0, z: 5.0 });
+    // the base circle at the back of the boss, away from its seam, whose end is on the circle at (25, 6, 5) too
+    let base = k.edge(BOSSED, Point3 { x: 20.0, y: 11.0, z: 5.0 });
     let before = k.volume(BOSSED);
     let mut off = Vec::new();
-    let mut changed = Vec::new();
     let sections = [
-        FilletSection::Conic { rho: Relative { share: 0.3 } },
-        FilletSection::Circular,
-        FilletSection::Conic { rho: Relative { share: 0.5 } },
-        FilletSection::Conic { rho: Relative { share: 0.7 } },
-        FilletSection::CurvatureContinuous,
+        Stood { section: FilletSection::Conic { rho: Relative { share: 0.3 } }, adds: 37.4112 },
+        Stood { section: FilletSection::Circular, adds: 28.0975 },
+        Stood { section: FilletSection::Conic { rho: Relative { share: 0.5 } }, adds: 22.1516 },
+        Stood { section: FilletSection::Conic { rho: Relative { share: 0.7 } }, adds: 10.4334 },
+        Stood { section: FilletSection::CurvatureContinuous, adds: 27.9873 },
     ];
-    for section in sections {
+    for Stood { section, adds } in sections {
         let work = Work::Fillet(FilletAsk {
             edges: EdgeChoice::Named { edges: vec![base] },
             radius: FilletRadius::Constant { radius: Length::mm(RADIUS) },
@@ -252,13 +264,13 @@ fn a_rounding_running_onto_an_edge_keeps_its_profile() {
                 if !sound {
                     off.push(format!("{section:?}: not sound"));
                 }
-                changed.push((k.volume(ROUNDED) - before).abs());
+                let got = k.volume(ROUNDED) - before;
+                if (got - adds).abs() > STAND_WITHIN {
+                    off.push(format!("{section:?}: adds {got} mm^3, not {adds}"));
+                }
             }
             Err(refused) => off.push(format!("{section:?}: refused {:?}", refused.reason)),
         }
     }
-    // the four of the order of their shoulders: 0.3, the arc, 0.5, 0.7
-    let falls =
-        changed.len() == sections.len() && changed.windows(2).take(3).all(|pair| matches!(pair, [a, b] if a > b));
-    assert!(off.is_empty() && falls, "the roundings onto the plate's edge: {off:#?}, changing the body by {changed:?}");
+    assert!(off.is_empty(), "the roundings onto the plate's edge: {off:#?}");
 }
