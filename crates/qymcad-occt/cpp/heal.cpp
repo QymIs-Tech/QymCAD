@@ -49,6 +49,7 @@
 
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <string>
 
@@ -65,9 +66,6 @@ constexpr double QYM_PINCH_TOUCH = 1e-6;
 constexpr double QYM_PINCH_SAG = 0.05;
 /// The share of the area or the volume a repair may move: a repair of the topology keeps the geometry to the micron.
 constexpr double QYM_REPAIR_DRIFT = 1e-6;
-/// The narrowest a crack is ever taken to be: a rounding at its limiting case leaves a strip 4e-8 wide, a triangle of
-/// a mesh as small as 2e-4 mm^2 is 1e-2 wide.
-constexpr double QYM_CRACK_WIDTH_FLOOR = 1e-5;
 
 // --- a face is one connected piece of surface ------------------------------------------------------------------------
 //
@@ -493,6 +491,61 @@ extern "C" QymStatus qym_heal_pinched(const QymContext* cx, QymShape* shape, Qym
 // afterwards fails: of four corners of two 2 mm pockets rounded R2 after R2 on their far corners, the two with the strip
 // beside them refused, and with the strips taken out all four took. The result is kept only if it is sound, has fewer
 // faces and the same volume.
+std::optional<uint32_t> qym_drop_slivers(const QymContext& cx, QymShape& s, double asked) {
+    if (s.shape.IsNull()) return 0U;
+    const double width = std::max(asked, QYM_CRACK_WIDTH_FLOOR);
+    // EVERY FACE ASKED ON THE POOL, each read alone and nothing written. Measured on the private sample korobochka,
+    // the faces of the eight results of a rebuild, none a crack: 79-92 ms one after another, 16-23 ms on the pool
+    // (load 15-150).
+    std::vector<TopoDS_Shape> faces;
+    for (TopExp_Explorer fx(s.shape, TopAbs_FACE); fx.More(); fx.Next()) faces.push_back(fx.Current());
+    const uint32_t before = static_cast<uint32_t>(faces.size());
+    std::vector<char> crack(faces.size(), 0);
+    const auto ask_one = [&](int i) {
+        crack[static_cast<size_t>(i)] = crack_face(faces[static_cast<size_t>(i)], width) ? 1 : 0;
+    };
+    if (cx.parallel == QymParallel::Pool && faces.size() > 1)
+        OSD_Parallel::For(0, static_cast<int>(faces.size()), ask_one);
+    else
+        for (int i = 0; i < static_cast<int>(faces.size()); ++i) ask_one(i);
+    if (std::find(crack.begin(), crack.end(), 1) == crack.end()) return 0U;
+    // ON A COPY: the fixing edits the edges and faces it is handed in place, kept or not - run on the body itself it
+    // took labels off a threaded shaft it then left as it was (88 faces, 86 labels)
+    BRepBuilderAPI_Copy copier(s.shape);
+    const TopoDS_Shape copy = copier.Shape();
+    occ::handle<ShapeFix_FixSmallFace> fix = new ShapeFix_FixSmallFace();
+    fix->Init(copy);
+    // the precision is the width a crack is told by: at 1e-6 the fixing left a strip exactly 1e-6 wide (a blend of
+    // 3.999999 on a face 4 wide, 20 long) standing, on all five ways of blending
+    fix->SetPrecision(width);
+    fix->SetMaxTolerance(width);
+    fix->Perform();
+    const TopoDS_Shape fixed = fix->FixShape();
+    if (fixed.IsNull() || !BRepCheck_Analyzer(fixed).IsValid()) return 0U;
+    uint32_t after = 0;
+    for (TopExp_Explorer fx(fixed, TopAbs_FACE); fx.More(); fx.Next()) ++after;
+    if (after >= before) return 0U;
+    // a strip of `width` taken out moves its neighbours by about that much over the area they span
+    Bnd_Box box;
+    BRepBndLib::Add(s.shape, box);
+    const double spread = box.IsVoid() ? 0.0 : box.SquareExtent();
+    const double v0 = volume_of(s.shape);
+    if (std::abs(volume_of(fixed) - v0) > std::max(QYM_REPAIR_DRIFT * std::max(1.0, std::abs(v0)), width * spread))
+        return 0U;
+    // THE LABELS THROUGH THE RECORD OF THE FIXING: carried by where things lay to 1e-6, the end walls of a staircase
+    // whose chamfer stepped back moved 2e-7 at a corner and lost their labels. The two long sides of a strip become
+    // one edge, its label chosen by the rule of every merge.
+    QymBuilderHistory copied(copier);
+    QymRepairHistory repaired(fix->Context(), QymRepairAsk::Apply);
+    QymChainHistory history(copied, repaired);
+    QymResultSpec spec;
+    spec.operands.push_back(QymOperand{&s, QymCarry::Everything, "slivers"});
+    std::unique_ptr<QymShape> named = qym_result(history, fixed, spec);
+    if (!named) return std::nullopt;
+    land_in_place(s, std::move(named));
+    return before - after;
+}
+
 extern "C" QymStatus qym_heal_drop_slivers(const QymContext* cx, const QymSliverAsk* ask, QymHealOut* out) noexcept {
     return qym_guarded("heal/slivers", [&]() -> QymStatus {
         const QymStatus need =
@@ -502,58 +555,9 @@ extern "C" QymStatus qym_heal_drop_slivers(const QymContext* cx, const QymSliver
         if (!(ask->width > 0.0)) return qym_not_above_zero(QymSizeName::Distance, "heal/slivers");
         out->changed = 0;
         QymShape& s = *ask->shape;
-        if (s.shape.IsNull()) return qym_ok();
-        const double width = std::max(ask->width, QYM_CRACK_WIDTH_FLOOR);
-        // EVERY FACE ASKED ON THE POOL, each read alone and nothing written. Measured on the private sample korobochka,
-        // the faces of the eight results of a rebuild, none a crack: 79-92 ms one after another, 16-23 ms on the pool
-        // (load 15-150).
-        std::vector<TopoDS_Shape> faces;
-        for (TopExp_Explorer fx(s.shape, TopAbs_FACE); fx.More(); fx.Next()) faces.push_back(fx.Current());
-        const uint32_t before = static_cast<uint32_t>(faces.size());
-        std::vector<char> crack(faces.size(), 0);
-        const auto ask_one = [&](int i) {
-            crack[static_cast<size_t>(i)] = crack_face(faces[static_cast<size_t>(i)], width) ? 1 : 0;
-        };
-        if (cx->parallel == QymParallel::Pool && faces.size() > 1)
-            OSD_Parallel::For(0, static_cast<int>(faces.size()), ask_one);
-        else
-            for (int i = 0; i < static_cast<int>(faces.size()); ++i) ask_one(i);
-        if (std::find(crack.begin(), crack.end(), 1) == crack.end()) return qym_ok();
-        // ON A COPY: the fixing edits the edges and faces it is handed in place, kept or not - run on the body itself it
-        // took labels off a threaded shaft it then left as it was (88 faces, 86 labels)
-        BRepBuilderAPI_Copy copier(s.shape);
-        const TopoDS_Shape copy = copier.Shape();
-        occ::handle<ShapeFix_FixSmallFace> fix = new ShapeFix_FixSmallFace();
-        fix->Init(copy);
-        // the precision is the width a crack is told by: at 1e-6 the fixing left a strip exactly 1e-6 wide (a blend of
-        // 3.999999 on a face 4 wide, 20 long) standing, on all five ways of blending
-        fix->SetPrecision(width);
-        fix->SetMaxTolerance(width);
-        fix->Perform();
-        const TopoDS_Shape fixed = fix->FixShape();
-        if (fixed.IsNull() || !BRepCheck_Analyzer(fixed).IsValid()) return qym_ok();
-        uint32_t after = 0;
-        for (TopExp_Explorer fx(fixed, TopAbs_FACE); fx.More(); fx.Next()) ++after;
-        if (after >= before) return qym_ok();
-        // a strip of `width` taken out moves its neighbours by about that much over the area they span
-        Bnd_Box box;
-        BRepBndLib::Add(s.shape, box);
-        const double spread = box.IsVoid() ? 0.0 : box.SquareExtent();
-        const double v0 = volume_of(s.shape);
-        if (std::abs(volume_of(fixed) - v0) > std::max(QYM_REPAIR_DRIFT * std::max(1.0, std::abs(v0)), width * spread))
-            return qym_ok();
-        // THE LABELS THROUGH THE RECORD OF THE FIXING: carried by where things lay to 1e-6, the end walls of a staircase
-        // whose chamfer stepped back moved 2e-7 at a corner and lost their labels. The two long sides of a strip become
-        // one edge, its label chosen by the rule of every merge.
-        QymBuilderHistory copied(copier);
-        QymRepairHistory repaired(fix->Context(), QymRepairAsk::Apply);
-        QymChainHistory history(copied, repaired);
-        QymResultSpec spec;
-        spec.operands.push_back(QymOperand{&s, QymCarry::Everything, "slivers"});
-        std::unique_ptr<QymShape> named = qym_result(history, fixed, spec);
-        if (!named) return qym_fault("heal/slivers", "the repaired shape came back with no result");
-        land_in_place(s, std::move(named));
-        out->changed = before - after;
+        const std::optional<uint32_t> taken = qym_drop_slivers(*cx, s, ask->width);
+        if (!taken) return qym_fault("heal/slivers", "the repaired shape came back with no result");
+        out->changed = *taken;
         return qym_ok();
     });
 }

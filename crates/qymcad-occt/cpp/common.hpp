@@ -964,6 +964,16 @@ struct QymHealed {
 /// draft on what the kernel hands back, and a blend whose seam was moved before it is built.
 QymHealed qym_healed(const QymContext& cx, const QymShape& made, const QymHealAsk& ask);
 
+/// The narrowest a crack is ever taken to be: a rounding at its limiting case leaves a strip 4e-8 wide, a triangle of
+/// a mesh as small as 2e-4 mm^2 is 1e-2 wide.
+constexpr double QYM_CRACK_WIDTH_FLOOR = 1e-5;
+
+/// THE CRACKS OF A SHAPE TAKEN OUT IN PLACE: faces narrower than `width` (at least `QYM_CRACK_WIDTH_FLOOR`) removed, their neighbours
+/// meeting where they met, kept only where the shape comes out sound, with fewer faces and its volume; how many faces
+/// went, or nothing where the labels could not be carried. Defined in `heal.cpp`; run by the door of a result
+/// (`qym_heal_drop_slivers`) and by a blend that hands back a face eaten down to nothing.
+[[nodiscard]] std::optional<uint32_t> qym_drop_slivers(const QymContext& cx, QymShape& s, double width);
+
 /// The refusal `ToleranceOverCeiling` of a heal that left a tolerance past its ceiling, `step` naming where. Defined
 /// in `heal.cpp`.
 QymStatus qym_over_ceiling(const QymHealed& healed, const char* step);

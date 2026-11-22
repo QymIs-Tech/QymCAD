@@ -253,8 +253,10 @@ struct Laid {
     Section section;
 };
 
-/// Whether the strip `b` takes off `face` holds `p` strictly inside: within the length of its edge, and farther than
-/// `tol` from both the edge and the line where `b` touches the face.
+/// Whether the strip `b` takes off `face` holds `p`: within the length of its edge, from the edge of `b` itself to
+/// short of the line where `b` touches the face by more than `tol`. A point on the edge of `b` is held: a wall 2
+/// thick, both edges of its top rounded R2, laid each blend's line of touch on the other's edge, and the cut landed a
+/// ridge of 369.13 mm^3 no rounding draws; bevelled 2, a roof of 340 mm^3.
 bool strip_holds(const Laid& b, const TopoDS_Face& face, const gp_Pnt& p, double tol) {
     const gp_Vec from(b.corner.start, p);
     const double s = from.Dot(gp_Vec(b.corner.along));
@@ -262,7 +264,7 @@ bool strip_holds(const Laid& b, const TopoDS_Face& face, const gp_Pnt& p, double
     const auto inside = [&](const TopoDS_Face& f, const gp_Vec& on) {
         if (!f.IsSame(face)) return false;
         const double d = from.Dot(on.Normalized());
-        return d > tol && d < on.Magnitude() - tol;
+        return d > -tol && d < on.Magnitude() - tol;
     };
     return inside(b.corner.first, b.section.on_first) || inside(b.corner.second, b.section.on_second);
 }

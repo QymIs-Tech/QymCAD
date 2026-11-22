@@ -407,6 +407,13 @@ Tried finish(Maker& mk, size_t added, const QymShape& body, const BlendJob& job,
         qym_heal_pinched_faces(*job.cx, *made);
         qym_forget_memos(*made);
     }
+    // A FACE EATEN DOWN TO NOTHING, left standing as a face of no area, is taken out first: a wall of an L 2 thick, the
+    // two upper edges of its outer corner rounded R2, came back broken at 726.430669 mm^3 with ten faces and the heal
+    // left it so; with the crack taken out, nine faces, sound, the same volume.
+    if (qym_validity(*made) == QymValidity::Broken &&
+        !qym_drop_slivers(*job.cx, *made, QYM_CRACK_WIDTH_FLOOR).has_value())
+        return Tried{qym_fault("blend/slivers", "the blend with its eaten face taken out came back with no result"),
+                     nullptr};
     // A ROUNDING OR A BEVEL OF AN EDGE RUNNING INTO THE POLE OF A BALL comes back with a face its check calls wrongly
     // turned, the geometry right: a quarter cut out of a ball of R5 through its poles, a rounding R0.5 of the edge on
     // the cut, 391.726264 mm^3 before and after the heal, and 391.726271 with the ball turned so that no pole lies on
