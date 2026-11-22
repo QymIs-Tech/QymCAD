@@ -98,6 +98,7 @@ impl Blend {
                     order: qymcad_doc::LegOrder::Axes,
                 },
                 reach: qymcad_doc::EdgeReach::TangentChain,
+                corner: qymcad_doc::ChamferCorner::Flat,
             })
         };
         let at_vertices = match self {

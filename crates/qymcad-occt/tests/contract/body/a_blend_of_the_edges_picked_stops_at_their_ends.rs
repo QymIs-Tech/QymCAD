@@ -63,9 +63,12 @@ impl Form {
                 chain,
                 corner: qymcad_kernel_port::FilletCorner::Ball,
             }),
-            Form::Bevel => {
-                Work::Chamfer(ChamferAsk { edges, size: ChamferSize::Equal { leg: Length::mm(SIZE) }, chain })
-            }
+            Form::Bevel => Work::Chamfer(ChamferAsk {
+                edges,
+                size: ChamferSize::Equal { leg: Length::mm(SIZE) },
+                chain,
+                corner: qymcad_kernel_port::ChamferCorner::Flat,
+            }),
         }
     }
 }

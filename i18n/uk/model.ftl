@@ -1027,6 +1027,8 @@ kernel-chamfer-reference-apart = Опорна грань не прилягає �
 kernel-chamfer-angle-open = За кута { $angle } фаска не доходить до другої грані ребра. Задайте кут менший за { $most }.
 # A fillet refusal: the faces of an edge rounded by a chord meet smoothly along it.
 kernel-chord-faces-tangent = Грані ребра сходяться гладко на його протязі: заокруглення там не може бути завширшки з хорду. Заокругліть це ребро радіусом або вилучіть його.
+# A chamfer refusal: its bevels mitred at a corner were not built there.
+kernel-chamfer-mitre-not-built = Скіс на кутах будується там, де ребра фаски, що сходяться в кут, прямі, а їхні грані пласкі й сходяться назовні. Зніміть «Скіс на кутах» або зробіть фаски цих ребер окремо.
 # Відмова: результат став придатним лише після ремонту, що лишив зазори, більші за допустимі.
 kernel-tolerance-over-ceiling = Результат тримається лише із зазорами до { $tolerance } мкм, а допустимо не більше { $ceiling } мкм. Змініть розмір або побудуйте інакше.
 # An extrude refusal: the face it should reach up to is behind its start.

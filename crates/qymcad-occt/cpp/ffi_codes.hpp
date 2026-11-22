@@ -147,6 +147,12 @@ enum class QymRoomTag : uint32_t {
     Holds = 1,      ///< up to `QymRoomOut::largest`
 };
 
+/// How the bevels of the exact construction meet where edges asked share a vertex.
+enum class QymBlendCorners : uint32_t {
+    Apart = 1,  ///< No two edges asked share a vertex: refused where they do.
+    Mitred = 2,  ///< The bevels meet along mitre lines, carried past the vertex to cross one another.
+};
+
 /// How far along tangent edges a blend reaches: the chain of edges tangent to the one asked, or the edges asked only.
 enum class QymChainReach : uint32_t {
     Tangent = 1,  ///< Every edge tangent to an edge asked, as the kernel always reached.

@@ -215,6 +215,7 @@ pub(crate) fn chamfer(edges: EdgeChoice, leg: f64) -> Work {
         edges,
         size: ChamferSize::Equal { leg: Length::mm(leg) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
+        corner: qymcad_kernel_port::ChamferCorner::Flat,
     })
 }
 

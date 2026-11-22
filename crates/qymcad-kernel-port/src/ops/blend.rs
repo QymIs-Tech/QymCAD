@@ -149,4 +149,17 @@ pub struct ChamferAsk {
     pub size: ChamferSize,
     /// How far along tangent edges it reaches.
     pub chain: ChainReach,
+    /// How its bevels meet at a corner of three or more.
+    pub corner: ChamferCorner,
+}
+
+/// HOW THE BEVELS MEET AT A CORNER of three or more: across a flat patch the kernel lays there, or along mitre lines,
+/// each bevel carried on until another's plane cuts it and no patch between them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum ChamferCorner {
+    /// A flat patch across the corner.
+    #[default]
+    Flat,
+    /// The bevels meeting along mitre lines.
+    Mitre,
 }

@@ -43,14 +43,14 @@ pub use naming::{
     NamedAfter, NewName, NoNames, Side, VertexEnd, VertexName,
 };
 pub use ops::{
-    BlockSize, BodyOperation, BooleanAsk, ChainReach, ChamferAsk, ChamferSize, Combine, Continuity, Crossing, DraftAsk,
-    EdgeChoice, FaceOn, FaceSet, FeatureCopy, FeaturePatternAsk, FilletAsk, FilletCorner, FilletRadius, Hand,
-    HelicalAsk, HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, ImportAsk, Joining, LoftAsk,
-    LoftResult, LoftWalls, MeshAsk, MirrorAsk, MirrorKeeps, MoveAsk, OffsetAsk, OpKind, PatchAsk, PatternAsk,
-    PiecesTaken, PlacedWire, PlateJoin, PrimitiveAsk, PrimitiveShape, PrismAsk, PrismReach, Profiles, PushAsk,
-    RadiusAt, Recess, RecogniseAsk, ReferenceFace, ReplaceAsk, RevolveAsk, RevolveTurn, ShellAsk, ShellSide, SiteName,
-    SourceUse, SplitAsk, SplitFacesAsk, StitchAsk, SweepAsk, SweepPath, TakeSolidAsk, ThickenAsk, ToolEnds, ToolSpan,
-    TrimAsk, UpToWay, Way, Work,
+    BlockSize, BodyOperation, BooleanAsk, ChainReach, ChamferAsk, ChamferCorner, ChamferSize, Combine, Continuity,
+    Crossing, DraftAsk, EdgeChoice, FaceOn, FaceSet, FeatureCopy, FeaturePatternAsk, FilletAsk, FilletCorner,
+    FilletRadius, Hand, HelicalAsk, HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, ImportAsk,
+    Joining, LoftAsk, LoftResult, LoftWalls, MeshAsk, MirrorAsk, MirrorKeeps, MoveAsk, OffsetAsk, OpKind, PatchAsk,
+    PatternAsk, PiecesTaken, PlacedWire, PlateJoin, PrimitiveAsk, PrimitiveShape, PrismAsk, PrismReach, Profiles,
+    PushAsk, RadiusAt, Recess, RecogniseAsk, ReferenceFace, ReplaceAsk, RevolveAsk, RevolveTurn, ShellAsk, ShellSide,
+    SiteName, SourceUse, SplitAsk, SplitFacesAsk, StitchAsk, SweepAsk, SweepPath, TakeSolidAsk, ThickenAsk, ToolEnds,
+    ToolSpan, TrimAsk, UpToWay, Way, Work,
 };
 pub use port::{
     Diagnostic, DiagnosticSink, Diagnostics, GeomQuality, KernelFactory, KernelSession, KernelSettings, MeshStep,

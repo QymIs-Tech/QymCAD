@@ -10,6 +10,9 @@
 // the drawing, the eaten face gone with no strip. Past the ends of an edge whose end faces bound the body the prism
 // meets nothing; where it would (an edge ending against a wall), a face of the prism other than the blend's is left in
 // the body, and the construction refuses: what bounds the material it took off is then not the blend alone.
+//
+// Bevels asked mitred are this construction at the size asked: where edges asked meet at a vertex, their prisms carried
+// past it cut one another along the mitre lines, and no patch fills the corner.
 
 #include "common.hpp"
 
@@ -318,6 +321,7 @@ struct Prisms {
 struct Laid {
     Corner corner;
     Section section;
+    TopoDS_Edge edge;
 };
 
 /// Whether the strip `b` takes off `face` holds `p`: within the length of its edge, from the edge of `b` itself to
@@ -350,7 +354,8 @@ bool crosses(const Laid& a, const Laid& b, double tol) {
 }  // namespace
 
 // THE BLEND ON THE EDGES NAMED, BUILT AS THE PRISMS IT TAKES OFF. Refused where an edge is not a straight line between
-// planar faces meeting convexly, where two edges asked share a vertex (their corner is a blend of its own), where a
+// planar faces meeting convexly, where two edges asked share a vertex (their corner is a blend of its own) unless the
+// bevels are mitred, meeting along mitre lines there, where a
 // tangent edge runs on from one reaching along the chain, where the blend reaches past a face it lies on, or where a
 // prism takes off more than the blend.
 extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendLimitAsk* ask, QymShape** out) noexcept {
@@ -390,6 +395,10 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
         } else {
             return qym_fault("blend/limit", "a limiting blend of no known form");
         }
+        if (ask->corners != QymBlendCorners::Apart && ask->corners != QymBlendCorners::Mitred)
+            return qym_fault("blend/limit", "a meeting of corners of no known form");
+        const bool mitred = ask->corners == QymBlendCorners::Mitred;
+        if (mitred && form != LimitForm::Chamfer) return not_built("a rounding has no mitred corner");
         // ON A COPY: a boolean may move the tolerances of what it is handed, and the body held shares its faces with
         // the body the door built stepped back - cut on the body itself, the strips of a rim that body leaves were no
         // longer told apart, and a pinched rim landed as one face
@@ -422,10 +431,14 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
         std::vector<Laid> laid;
         BRep_Builder bld;
         bld.MakeCompound(prisms.all);
+        // MITRED, the bevels of edges meeting at a vertex are carried past it and cross one another: what each takes
+        // off ends where another's plane cuts it, along the mitre line between them - no patch fills the corner
+        // (measured: three edges of a block of 10 at a corner bevelled 3, 885.25 mm^3 left, the apex 1.5 in from the
+        // corner each way, every bevel built alone as the kernel builds it to 0 mm^3)
         QymShapeSet ends;
         for (const LimitEdge& one : edges) {
             for (TopExp_Explorer v(one.edge, TopAbs_VERTEX); v.More(); v.Next())
-                if (!ends.Add(v.Current())) return not_built("two edges asked meet at a corner");
+                if (!ends.Add(v.Current()) && !mitred) return not_built("two edges asked meet at a corner");
             Corner c;
             if (!corner_of(one.edge, faces_of, side, reference, c))
                 return not_built("an edge is not a straight line between planar faces meeting convexly");
@@ -448,7 +461,7 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
             if (!lands_on(c, c.first, sec.on_first, cx->tolerances.same_point) ||
                 !lands_on(c, c.second, sec.on_second, cx->tolerances.same_point))
                 return not_built("the blend reaches past a face it lies on");
-            laid.push_back(Laid{c, sec});
+            laid.push_back(Laid{c, sec, one.edge});
             TopoDS_Face surface;
             const TopoDS_Shape prism = prism_of(c, sec, 2.0 * (a + b) + 1.0, surface);
             if (prism.IsNull()) return not_built("the prism of a blend was not built");
@@ -460,9 +473,16 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
             prisms.tools.Append(prism);
             bld.Add(prisms.all, prism);
         }
+        // mitred, two bevels of one corner cut each other along their mitre line wherever their strips reach: the
+        // check is for strips of edges apart (three edges of a block of 10 at a corner bevelled 1 at 80 deg, the
+        // strip 5.67 wide past the middle of the next edge, mitre as the stand of their prisms gives, 928.3459 mm^3)
+        const auto meet = [&](size_t i, size_t j) {
+            TopoDS_Vertex shared;
+            return TopExp::CommonVertex(laid[i].edge, laid[j].edge, shared);
+        };
         for (size_t i = 0; i < laid.size(); ++i)
             for (size_t j = 0; j < laid.size(); ++j)
-                if (i != j && crosses(laid[i], laid[j], cx->tolerances.same_point))
+                if (i != j && !(mitred && meet(i, j)) && crosses(laid[i], laid[j], cx->tolerances.same_point))
                     return not_built("two blends cross on a face they share");
         BRepAlgoAPI_Cut algo;
         QymShapeList args;

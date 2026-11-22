@@ -114,6 +114,7 @@ fn every_reason() -> Vec<RefusalReason> {
         RefusalReason::ChamferReferenceApart { face: a_name(4) },
         RefusalReason::ChamferAngleOpen { angle: Angle::degrees(50.0), most: Angle::degrees(45.0) },
         RefusalReason::ChordFacesTangent,
+        RefusalReason::ChamferMitreNotBuilt,
     ]
 }
 
@@ -201,6 +202,7 @@ fn place(reason: &RefusalReason) -> usize {
         RefusalReason::ChamferReferenceApart { .. } => 78,
         RefusalReason::ChamferAngleOpen { .. } => 79,
         RefusalReason::ChordFacesTangent => 80,
+        RefusalReason::ChamferMitreNotBuilt => 81,
     }
 }
 

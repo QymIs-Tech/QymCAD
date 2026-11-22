@@ -325,6 +325,7 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
         size: ChamferSize::TwoDistances { first: first.value, second: second.value },
         reference: ChamferReference { face: None, otherwise: FaceOfPair::First, order: LegOrder::Walk },
         reach: EdgeReach::PickedOnly,
+        corner: ChamferCorner::Mitre,
     };
     let chamfer = fixture::node(edit, on.part, FeatureKind::Chamfer(chamfer));
     rows.keep("chamfer first distance".to_owned(), feature(chamfer, FeatureField::ChamferDistance), first.number);

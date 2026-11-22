@@ -1003,6 +1003,8 @@ kernel-chamfer-reference-apart = Тірек беті фасканың бірде
 kernel-chamfer-angle-open = { $angle } бұрышында фаска қырдың екінші бетіне жетпейді. Бұрышты { $most } мәнінен кіші етіп беріңіз.
 # A fillet refusal: the faces of an edge rounded by a chord meet smoothly along it.
 kernel-chord-faces-tangent = Қырдың беттері оның бойында тегіс түйіседі: ондағы дөңгелектеу хорда енінде бола алмайды. Бұл қырды радиуспен дөңгелектеңіз немесе алып тастаңыз.
+# A chamfer refusal: its bevels mitred at a corner were not built there.
+kernel-chamfer-mitre-not-built = Бұрыштарда қиғаш бұрышқа түйісетін фаска қырлары түзу, ал беттері жазық әрі сыртқа түйіскен жерде салынады. «Бұрыштарда қиғаш» белгісін алыңыз немесе бұл қырлардың фаскасын бөлек жасаңыз.
 # Бас тарту: нәтиже тек рұқсат етілгеннен үлкен саңылаулар қалдырған жөндеуден кейін ғана жарамды болды.
 kernel-tolerance-over-ceiling = Нәтиже тек { $tolerance } мкм дейінгі саңылаулармен тұрады, ал нәтижеге { $ceiling } мкм-ден аспайтын саңылау рұқсат. Өлшемді өзгертіңіз немесе басқаша құрыңыз.
 # An extrude refusal: the face it should reach up to is behind its start.

@@ -7,14 +7,15 @@
 use std::collections::HashSet;
 
 use qymcad_kernel_port::{
-    ChainReach, ChamferAsk, ChamferSize, EdgeChoice, EdgeScope, EdgeTakes, FilletAsk, FilletCorner, FilletEdgeIssue,
-    FilletRadius, Junction, LandingNote, NameId, Named, PickedBy, RadiusAt, ReferenceFace, RefusalReason, RoleSources,
+    ChainReach, ChamferAsk, ChamferCorner, ChamferSize, EdgeChoice, EdgeScope, EdgeTakes, FilletAsk, FilletCorner,
+    FilletEdgeIssue, FilletRadius, Junction, LandingNote, NameId, Named, PickedBy, RadiusAt, ReferenceFace,
+    RefusalReason, RoleSources,
 };
 use qymcad_math::Length;
 
 use super::{Made, OpCx};
 use crate::bridge::{
-    self, Alone, AloneTry, BlendSize, Blended, ChamferLegs, Context, FilletSize, Refused, Room, Shape,
+    self, Alone, AloneTry, BlendSize, Blended, ChamferLegs, Context, FilletSize, LimitCorners, Refused, Room, Shape,
 };
 use crate::door::size::{Against, Attempted, Sized, attempt, steps_within};
 use crate::memo::{Asked, Group, MemoKey, SharedMemo};
@@ -34,6 +35,30 @@ struct Chosen {
     smooth: u32,
     /// Every edge of the body, or the edges asked.
     scope: EdgeScope,
+    /// Whether two of the edges share a vertex.
+    meeting: Meeting,
+}
+
+/// Whether two of the edges of a blend share a vertex: a corner its bevels can be mitred at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Meeting {
+    /// No two share a vertex.
+    Apart,
+    /// Two or more meet at a vertex.
+    AtCorner,
+}
+
+/// Whether two of `edges` share a vertex in `listing`.
+fn meeting_of(listing: &bridge::EdgeList, edges: &[NameId]) -> Meeting {
+    let mut seen = HashSet::new();
+    for row in listing.edges.iter().filter(|e| e.label.name().is_some_and(|n| edges.contains(&n))) {
+        for vertex in [row.start_vertex, row.end_vertex].into_iter().flatten() {
+            if !seen.insert(vertex) {
+                return Meeting::AtCorner;
+            }
+        }
+    }
+    Meeting::Apart
 }
 
 /// How a pick found an edge and where it stands in the pick: the order of the picks.
@@ -79,7 +104,15 @@ fn choose(ocx: &OpCx<'_>, source: &Shape, choice: &EdgeChoice) -> Result<Chosen,
                 return Err(Refused::of(RefusalReason::AllEdgesSmooth, step));
             }
             let asked = sharp.len();
-            Ok(Chosen { edges: sharp, lost: Vec::new(), asked, smooth: smooth_count, scope: EdgeScope::EveryEdge })
+            let meeting = meeting_of(&listing, &sharp);
+            Ok(Chosen {
+                edges: sharp,
+                lost: Vec::new(),
+                asked,
+                smooth: smooth_count,
+                scope: EdgeScope::EveryEdge,
+                meeting,
+            })
         }
         EdgeChoice::Named { edges } => {
             if edges.is_empty() {
@@ -104,7 +137,15 @@ fn choose(ocx: &OpCx<'_>, source: &Shape, choice: &EdgeChoice) -> Result<Chosen,
                 let rank = pick_rank(&ocx.roles.sources, *e);
                 (rank.is_none(), rank)
             });
-            Ok(Chosen { edges: kept, lost, asked: edges.len(), smooth: smooth_count, scope: EdgeScope::TheseEdges })
+            let meeting = meeting_of(&listing, &kept);
+            Ok(Chosen {
+                edges: kept,
+                lost,
+                asked: edges.len(),
+                smooth: smooth_count,
+                scope: EdgeScope::TheseEdges,
+                meeting,
+            })
         }
     }
 }
@@ -254,7 +295,7 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
         FilletRadius::Constant { radius } => {
             let radius = *radius;
             let work = |f: f64| on.group(&chosen.edges, Length::mm(radius.mm * f));
-            let limit = || bridge::limit(cx, blended, BlendSize::Fillet { radius });
+            let limit = || bridge::limit(cx, blended, BlendSize::Fillet { radius }, LimitCorners::Apart);
             match attempt(&Sized { size: radius, work: &work, limit: Some(&limit) }) {
                 Ok(attempted) => Ok(chosen.made(attempted)),
                 Err(refused) => match (chosen.scope, refused.reason()) {
@@ -357,7 +398,7 @@ fn measured_takes(on: Rounding<'_>, edge: NameId, known: &[FilletEdgeIssue]) -> 
 fn size_builds(on: Rounding<'_>, edges: &[NameId], radius: Length) -> bool {
     let blended = Blended { source: on.source, edges, chain: on.chain };
     let work = |f: f64| on.group(edges, Length::mm(radius.mm * f));
-    let limit = || bridge::limit(on.cx, blended, BlendSize::Fillet { radius });
+    let limit = || bridge::limit(on.cx, blended, BlendSize::Fillet { radius }, LimitCorners::Apart);
     attempt(&Sized { size: radius, work: &work, limit: Some(&limit) }).is_ok()
 }
 
@@ -483,14 +524,32 @@ pub(super) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Made, Refu
         ChamferSize::LegAndAngle { leg, angle, from } => reference(asked.tag(3).length(leg).angle(angle), from),
     };
     let cx = ocx.cx;
+    let asked = match ask.corner {
+        ChamferCorner::Flat => asked,
+        ChamferCorner::Mitre => asked.tag(MITRE_ASKED),
+    };
     let key = MemoKey::of(cx, source, reach_asked(asked, ask.chain))?;
     remembered(ocx, key, || {
-        chamfer_work(cx, Blended { source, edges: &chosen.edges, chain: ask.chain }, &chosen, ask.size)
+        let blended = Blended { source, edges: &chosen.edges, chain: ask.chain };
+        chamfer_work(cx, blended, &chosen, Bevel { size: ask.size, corner: ask.corner })
     })
 }
 
-/// The chamfer of the chosen edges.
-fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, size: ChamferSize) -> Result<Made, Refused> {
+/// The tag of a bevel whose corners are mitred, in the key of its node.
+const MITRE_ASKED: u8 = 9;
+
+/// What a chamfer is asked: its size and how its bevels meet at a corner.
+#[derive(Clone, Copy, Debug)]
+struct Bevel {
+    size: ChamferSize,
+    corner: ChamferCorner,
+}
+
+/// The chamfer of the chosen edges: mitred where two of them meet at a corner, the exact construction of the bevels
+/// carried past it, built at the size asked and refused in words where it is not built; else - flat, or no corner to
+/// mitre - the kernel's, stepped back at its limit.
+fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Bevel) -> Result<Made, Refused> {
+    let Bevel { size, corner } = bevel;
     let scaled = |l: Length, f: f64| Length::mm(l.mm * f);
     let legs = |f: f64| match size {
         ChamferSize::Equal { leg } => ChamferLegs::Equal { leg: scaled(leg, f) },
@@ -509,8 +568,20 @@ fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, size: Chamf
         ChamferSize::TwoLegs { first, second, from } => BlendSize::Chamfer { first, second, from },
         ChamferSize::LegAndAngle { leg, angle, from } => BlendSize::LegAndAngle { leg, angle, from },
     };
+    if corner == ChamferCorner::Mitre && chosen.meeting == Meeting::AtCorner {
+        return bridge::limit(cx, blended, limit_size, LimitCorners::Mitred)
+            .map(|shape| chosen.made(Attempted::as_asked(shape)))
+            .map_err(|refused| {
+                // the exact construction says where it stopped as a blend not built: for a mitre, the corner it lays
+                if matches!(refused.reason(), RefusalReason::BlendNotBuilt { .. }) {
+                    refused.with_reason(RefusalReason::ChamferMitreNotBuilt)
+                } else {
+                    refused
+                }
+            });
+    }
     let work = |f: f64| bridge::chamfer(cx, blended, legs(f));
-    let exact = || bridge::limit(cx, blended, limit_size);
+    let exact = || bridge::limit(cx, blended, limit_size, LimitCorners::Apart);
     attempt(&Sized { size: Length::mm(largest), work: &work, limit: Some(&exact) })
         .map(|attempted| chosen.made(attempted))
         .map_err(|refused| chosen.scoped(refused))

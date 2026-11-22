@@ -419,6 +419,9 @@ The chamfer of the edges of a body: one setback, two, or a setback and an angle,
 - `fn bevelled_slot(edges: &SlotKey) -> qymcad_tool::SlotSpec` - The slot of the edges a chamfer bevels (or faces, every edge of which is bevelled).
 - `fn reference_slot(reference: &SlotKey, asymmetric: &Shown) -> qymcad_tool::SlotSpec` - The slot of the face a two-sized chamfer measures its first size on, offered off the symmetric chamfer only.
 - `struct Chamfer` - The chamfer: edges picked, sized by one setback, two, or a setback and an angle; the first size measured on the reference face picked, else on the face of each pair the swap chooses.
+- `const MITRE: &str` - The switch of a chamfer whose bevels meet along mitre lines at a corner.
+- `fn corner_of(lit: Lit) -> ChamferCorner` - How the bevels meet at a corner, by the switch "Mitre corners".
+- `fn lit_of_corner(corner: ChamferCorner) -> Lit` - The switch "Mitre corners" of a chamfer reopened.
 - `const REFERENCE_NEXT: u8` - The chamfer's own record while the next click goes to the reference face.
 - `const REFERENCE_LET_GO: u8` - The chamfer's own record after the reference face held was clicked again and let go.
 - `impl Chamfer`

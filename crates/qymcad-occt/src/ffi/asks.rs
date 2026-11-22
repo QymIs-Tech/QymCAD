@@ -8,9 +8,9 @@
 //! the entry and counted, and the safe wrapper asks `qym_ask_names_held` first, so a refusal can name the lost.
 
 use super::{
-    Code, QymAxis, QymChainReach, QymContinuity, QymHand, QymHelixKind, QymImageNames, QymJoining, QymLabel,
-    QymMirrorKeeps, QymName, QymPlacement, QymPlane, QymPoint3, QymShape, QymShellSide, QymSlice, QymTriangle, QymVec3,
-    QymWire,
+    Code, QymAxis, QymBlendCorners, QymChainReach, QymContinuity, QymHand, QymHelixKind, QymImageNames, QymJoining,
+    QymLabel, QymMirrorKeeps, QymName, QymPlacement, QymPlane, QymPoint3, QymShape, QymShellSide, QymSlice,
+    QymTriangle, QymVec3, QymWire,
 };
 
 /// `qym_build_boolean`: a boolean of two shapes, faces that a union leaves split along its seam merged. The base
@@ -290,8 +290,10 @@ pub(crate) struct QymBlendLimitAsk {
     pub(crate) blend: QymBlendLimit,
     /// How far along tangent edges the blend reaches.
     pub(crate) chain: Code<QymChainReach>,
+    /// How the bevels meet where edges asked share a vertex.
+    pub(crate) corners: Code<QymBlendCorners>,
 }
-layout!(QymBlendLimitAsk, size 72, align 8, source @ 0, edges @ 8, blend @ 24, chain @ 64);
+layout!(QymBlendLimitAsk, size 72, align 8, source @ 0, edges @ 8, blend @ 24, chain @ 64, corners @ 68);
 
 /// One edge rounded alone at one radius, for `qym_fillet_alone`.
 #[repr(C)]

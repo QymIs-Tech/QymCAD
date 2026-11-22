@@ -119,6 +119,7 @@ pub(super) fn node_cases() -> Vec<Case> {
                     order: LegOrder::Axes,
                 },
                 reach: EdgeReach::TangentChain,
+                corner: ChamferCorner::Flat,
             })
         }),
         node_case("shell", |m| {

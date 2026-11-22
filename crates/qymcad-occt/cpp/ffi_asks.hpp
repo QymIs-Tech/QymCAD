@@ -425,10 +425,12 @@ struct QymBlendLimitAsk {
     QymSlice<QymName> edges;
     QymBlendLimit blend;
     QymChainReach chain;
+    QymBlendCorners corners;
 };
 QYM_LAYOUT(QymBlendLimitAsk, 72, 8);
 QYM_AT(QymBlendLimitAsk, blend, 24);
 QYM_AT(QymBlendLimitAsk, chain, 64);
+QYM_AT(QymBlendLimitAsk, corners, 68);
 
 /// One edge rounded alone at one radius, for `qym_fillet_alone`.
 struct QymAloneTry {

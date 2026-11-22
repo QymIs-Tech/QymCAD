@@ -22,6 +22,9 @@ A chamfer cuts the corner with a plane, a fillet with an arc: a chamfer on an ed
 a fillet lowers stress concentration. On a hole a chamfer is a countersink; if the hole was made with
 [Hole](part/08-hole), set the countersink in it instead.
 
+**Mitre corners** in the bar above: where chamfered edges meet at a corner, the bevels run on until they cut one
+another, with no flat patch across the corner. Built where the edges are straight and their faces flat.
+
 ## If it did not work
 
 - The leg is refused before **Enter** — it is more than the neighbouring face allows; the reason is written at the
@@ -32,6 +35,8 @@ a fillet lowers stress concentration. On a hole a chamfer is a countersink; if t
   than the one shown.
 - The reference face is refused — it does not border the chamfered edges. Pick a face beside an edge, or clear the
   reference face.
+- Mitre corners are refused — at that corner an edge is not straight, or its faces are not flat or meet inward.
+  Untick Mitre corners, or chamfer those edges apart.
 
 ## See also
 

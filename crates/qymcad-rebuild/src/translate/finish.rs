@@ -108,6 +108,14 @@ fn reach_of(reach: EdgeReach) -> qymcad_kernel_port::ChainReach {
     }
 }
 
+/// How the bevels of a chamfer of the document meet at a corner, as the kernel is asked.
+fn bevel_corner_of(corner: qymcad_doc::ChamferCorner) -> qymcad_kernel_port::ChamferCorner {
+    match corner {
+        qymcad_doc::ChamferCorner::Flat => qymcad_kernel_port::ChamferCorner::Flat,
+        qymcad_doc::ChamferCorner::Mitre => qymcad_kernel_port::ChamferCorner::Mitre,
+    }
+}
+
 /// A chamfer: the edges bevelled by equal legs, two legs or a leg and an angle.
 pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Result<Asked, Refusal> {
     let body = BodyKey::from(f.source);
@@ -145,6 +153,7 @@ pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Resu
         edges: EdgeChoice::Named { edges: resolved.names.clone() },
         size,
         chain: reach_of(f.reach),
+        corner: bevel_corner_of(f.corner),
     });
     Ok(Asked::on(Some(ctx.held(body)?), work).named(roles).found(found).lost_edges(&resolved))
 }

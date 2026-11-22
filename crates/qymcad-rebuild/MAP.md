@@ -1029,6 +1029,7 @@ The translators of the nodes that change a body in place: fillet, chamfer, shell
 - `pub(super) fn fillet(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result<Asked, Refusal>` - A fillet: the edges rounded at one radius, or at a radius per vertex.
 - `fn corner_of(ctx: &Ctx<'_>, node: Id<Node>, corner: &DocFilletCorner) -> Result<FilletCorner, Refusal>` - How the roundings of a fillet of the document meet at a corner, as the kernel is asked: the setback read as the node's distance.
 - `fn reach_of(reach: EdgeReach) -> qymcad_kernel_port::ChainReach` - How far along tangent edges a blend of the document reaches, as the kernel is asked.
+- `fn bevel_corner_of(corner: qymcad_doc::ChamferCorner) -> qymcad_kernel_port::ChamferCorner` - How the bevels of a chamfer of the document meet at a corner, as the kernel is asked.
 - `pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Result<Asked, Refusal>` - A chamfer: the edges bevelled by equal legs, two legs or a leg and an angle.
 - `pub(super) fn shell(ctx: &Ctx<'_>, node: Id<Node>, f: &ShellFeature) -> Result<Asked, Refusal>` - A shell: the body hollowed to walls, the picked faces opened.
 - `pub(super) fn draft(ctx: &Ctx<'_>, node: Id<Node>, f: &DraftFeature) -> Result<Asked, Refusal>` - A draft: the faces tilted about their line with the neutral face, drawn along its normal or against it.

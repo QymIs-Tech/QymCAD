@@ -4,8 +4,8 @@
 use std::f64::consts::PI;
 
 use qymcad_doc::{
-    Cardinality, ChamferFeature, ChamferReference, ChamferSize, FaceOfPair, FeatureCode, FeatureField, FeatureKind,
-    LegOrder, Refusal, TopoKind, TopoRef,
+    Cardinality, ChamferCorner, ChamferFeature, ChamferReference, ChamferSize, FaceOfPair, FeatureCode, FeatureField,
+    FeatureKind, LegOrder, Refusal, TopoKind, TopoRef,
 };
 use qymcad_phrase::{Phrase, key};
 use qymcad_pick::{Hit, WantKind};
@@ -85,6 +85,26 @@ struct Chamfer {
     angle: FieldKey,
     to_reference: PressKey,
     tangent: SwitchKey,
+    mitre: SwitchKey,
+}
+
+/// The switch of a chamfer whose bevels meet along mitre lines at a corner.
+const MITRE: &str = "mitre-corners";
+
+/// How the bevels meet at a corner, by the switch "Mitre corners".
+fn corner_of(lit: Lit) -> ChamferCorner {
+    match lit {
+        Lit::On => ChamferCorner::Mitre,
+        Lit::Off => ChamferCorner::Flat,
+    }
+}
+
+/// The switch "Mitre corners" of a chamfer reopened.
+fn lit_of_corner(corner: ChamferCorner) -> Lit {
+    match corner {
+        ChamferCorner::Mitre => Lit::On,
+        ChamferCorner::Flat => Lit::Off,
+    }
 }
 
 /// The chamfer's own record while the next click goes to the reference face.
@@ -131,7 +151,10 @@ impl Chamfer {
             choice: symmetric.clone(),
         }))));
         let tangent = SwitchKey::new(TANGENT)?;
-        spec.switches = vec![side_switch(&swap, &asymmetric), along_tangent(&tangent)];
+        let mitre = SwitchKey::new(MITRE)?;
+        let mut mitring = kit::switch(&mitre, key!("cmd-chamfer-mitre"));
+        mitring.hint = Some(builtin(key!("cmd-chamfer-mitre-hint")));
+        spec.switches = vec![side_switch(&swap, &asymmetric), along_tangent(&tangent), mitring];
         spec.slots = vec![bevelled_slot(&edges), reference_slot(&reference, &asymmetric)];
         spec.fields = vec![
             kit::field(FieldDraft {
@@ -182,6 +205,7 @@ impl Chamfer {
             angle,
             to_reference,
             tangent,
+            mitre,
         })
     }
 }
@@ -220,6 +244,7 @@ impl Recipe for Chamfer {
             // preview shows the legs as they will lie before Enter
             reference: ChamferReference { face: face.map(TopoRef::one), otherwise, order: LegOrder::Axes },
             reach: reach_of(inputs.lit(&self.tangent)),
+            corner: corner_of(inputs.lit(&self.mitre)),
         }))
     }
 
@@ -241,6 +266,7 @@ impl Recipe for Chamfer {
         };
         kit::set_switch(state, &self.swap, swapped);
         kit::set_switch(state, &self.tangent, lit_of(chamfer.reach));
+        kit::set_switch(state, &self.mitre, lit_of_corner(chamfer.corner));
     }
 
     /// While "Reference face" sent the next click there, a face clicked is the reference face - the one held clicked
@@ -339,6 +365,11 @@ pub(super) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
         },
         SwitchCase {
             switch: SwitchIs { key: recipe.tangent.clone(), is: Lit::Off },
+            outcome: ModeOutcome::Builds(cut.clone()),
+        },
+        // one edge has no corner of three: mitred it is cut alike, by the exact construction of its bevel
+        SwitchCase {
+            switch: SwitchIs { key: recipe.mitre.clone(), is: Lit::On },
             outcome: ModeOutcome::Builds(cut.clone()),
         },
     ];

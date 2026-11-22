@@ -66,6 +66,7 @@ pub(super) fn a_chamfer_of_one_edge_of_the_block() -> Row {
                 edges: EdgeChoice::Named { edges: vec![edge] },
                 size: ChamferSize::Equal { leg: Length::mm(1.0) },
                 chain: qymcad_kernel_port::ChainReach::Tangent,
+                corner: qymcad_kernel_port::ChamferCorner::Flat,
             });
             k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::ChangesFaces))
         },
@@ -86,6 +87,7 @@ pub(super) fn a_chamfer_of_the_rim_of_a_cylinder() -> Row {
                 edges: EdgeChoice::Named { edges: vec![rim] },
                 size: ChamferSize::Equal { leg: Length::mm(1.0) },
                 chain: qymcad_kernel_port::ChainReach::Tangent,
+                corner: qymcad_kernel_port::ChamferCorner::Flat,
             });
             k.apply(Ask::on(Lands { body: OUT, from: CYLINDER }, work, Intent::ChangesFaces))
         },

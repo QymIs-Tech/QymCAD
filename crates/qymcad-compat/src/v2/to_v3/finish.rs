@@ -181,6 +181,7 @@ fn blend(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<FeatureKind, UpgradeRef
                 size,
                 reference: ChamferReference { face, otherwise, order },
                 reach: qymcad_doc::EdgeReach::TangentChain,
+                corner: qymcad_doc::ChamferCorner::Flat,
             })
         }
         OldKind::Sketch { .. }

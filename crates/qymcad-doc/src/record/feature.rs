@@ -241,7 +241,7 @@ fn finishes(w: &mut dyn Walker, kind: &mut FeatureKind) {
                 topo(w, vertex);
             }
         }
-        FeatureKind::Chamfer(ChamferFeature { source, edges, size: _, reference, reach: _ }) => {
+        FeatureKind::Chamfer(ChamferFeature { source, edges, size: _, reference, reach: _, corner: _ }) => {
             walk_body(w, source);
             topo(w, edges);
             let ChamferReference { face, otherwise: _, order: _ } = reference;

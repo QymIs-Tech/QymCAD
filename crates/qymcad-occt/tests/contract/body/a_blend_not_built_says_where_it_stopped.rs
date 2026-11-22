@@ -74,6 +74,7 @@ fn a_bevel_the_kernel_does_not_build_says_where_it_stopped() {
                 from: ReferenceFace::FirstSide,
             },
             chain: ChainReach::Tangent,
+            corner: qymcad_kernel_port::ChamferCorner::Flat,
         });
         match k.apply(Ask::on(Lands { body: OUT, from: ASKED }, work, Intent::ChangesFaces)) {
             Err(refused) => {

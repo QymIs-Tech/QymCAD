@@ -10,10 +10,10 @@ use qymcad_kernel_port::{ChainReach, FilletCorner, NameId, RadiusAt, ReferenceFa
 use qymcad_math::{Angle, Length};
 
 use crate::ffi::{
-    Code, QymAloneAsk, QymAloneTry, QymBlendKeptAsk, QymBlendLimit, QymBlendLimitAsk, QymChainReach, QymChamferAsk,
-    QymChamferSize, QymFilletAsk, QymFilletRadius, QymLegAndAngle, QymRadiusAt, QymReferenceFace, QymRoomOut,
-    QymRoomTag, QymSlice, QymTwoLegs, QymVertexRadii, qym_blend_kept_in, qym_blend_room, qym_build_blend_limit,
-    qym_build_chamfer, qym_build_fillet, qym_fillet_alone,
+    Code, QymAloneAsk, QymAloneTry, QymBlendCorners, QymBlendKeptAsk, QymBlendLimit, QymBlendLimitAsk, QymChainReach,
+    QymChamferAsk, QymChamferSize, QymFilletAsk, QymFilletRadius, QymLegAndAngle, QymRadiusAt, QymReferenceFace,
+    QymRoomOut, QymRoomTag, QymSlice, QymTwoLegs, QymVertexRadii, qym_blend_kept_in, qym_blend_room,
+    qym_build_blend_limit, qym_build_chamfer, qym_build_fillet, qym_fillet_alone,
 };
 
 use super::handles::shape_out;
@@ -100,6 +100,15 @@ pub(crate) enum BlendSize {
         /// The reference face.
         from: ReferenceFace,
     },
+}
+
+/// How the bevels of the exact construction meet where edges asked share a vertex.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LimitCorners {
+    /// No two edges asked share a vertex: refused where they do.
+    Apart,
+    /// The bevels meet along mitre lines, no patch at the corner.
+    Mitred,
 }
 
 /// Which edges a blend is asked of, by name, in the order of the pick: edge `k` labels its surface `Blend`
@@ -200,10 +209,16 @@ pub(crate) fn chamfer(cx: &Context, blended: Blended<'_>, legs: ChamferLegs) -> 
     })
 }
 
-/// The exact construction of a blend refused at its size: straight edges between planar faces meeting convexly and
-/// sharing no vertex, and, reaching along the tangent chain, with no tangent edge running on from them; anything else
-/// refused with `BlendNotBuilt`.
-pub(crate) fn limit(cx: &Context, blended: Blended<'_>, size: BlendSize) -> Result<Shape, Refused> {
+/// The exact construction of a blend: straight edges between planar faces meeting convexly, sharing no vertex or,
+/// bevels `Mitred`, meeting along mitre lines where they do, and, reaching along the tangent chain, with no tangent edge
+/// running on from them; anything else refused with `BlendNotBuilt`. What a blend refused at its size is tried at, and
+/// how a bevel with mitred corners is built.
+pub(crate) fn limit(
+    cx: &Context,
+    blended: Blended<'_>,
+    size: BlendSize,
+    corners: LimitCorners,
+) -> Result<Shape, Refused> {
     let names = name_records(blended.edges);
     let blend = match size {
         BlendSize::Fillet { radius } => QymBlendLimit::Fillet { radius: radius.mm },
@@ -221,6 +236,10 @@ pub(crate) fn limit(cx: &Context, blended: Blended<'_>, size: BlendSize) -> Resu
         edges: QymSlice::of(&names),
         blend,
         chain: chain_record(blended.chain),
+        corners: Code::of(match corners {
+            LimitCorners::Apart => QymBlendCorners::Apart,
+            LimitCorners::Mitred => QymBlendCorners::Mitred,
+        }),
     };
     shape_out("blend/limit", |out| {
         // SAFETY: the request, its list and the shape it points to live for the call; `out` points at a local.
@@ -250,6 +269,7 @@ pub(crate) fn room(cx: &Context, blended: Blended<'_>) -> Result<Vec<Room>, Refu
         edges: QymSlice::of(&names),
         blend: QymBlendLimit::Fillet { radius: 1.0 },
         chain: chain_record(blended.chain),
+        corners: Code::of(QymBlendCorners::Apart),
     };
     let mut rooms = vec![QymRoomOut { tag: Code::of(QymRoomTag::Unbounded), largest: 0.0 }; names.len()];
     // SAFETY: the request, its list and the shape it points to live for the call; `rooms` has one place an edge.

@@ -1009,6 +1009,8 @@ kernel-chamfer-reference-apart = The reference face does not border any of the c
 kernel-chamfer-angle-open = At { $angle } the chamfer does not reach the other face of the edge. Make the angle smaller than { $most }.
 # A fillet refusal: the faces of an edge rounded by a chord meet smoothly along it.
 kernel-chord-faces-tangent = The faces of an edge meet smoothly along it: no rounding there can be as wide as the chord. Round that edge by a radius, or leave it out.
+# A chamfer refusal: its bevels mitred at a corner were not built there.
+kernel-chamfer-mitre-not-built = Mitre corners are built where the chamfered edges meeting at a corner are straight and their faces flat and meeting outward. Untick Mitre corners, or chamfer these edges apart.
 # A refusal: the result was made sound only by a repair that left gaps wider than a result may hold.
 kernel-tolerance-over-ceiling = The result holds together only with gaps up to { $tolerance } micrometres; a result may hold at most { $ceiling } micrometres. Change the size or build it another way.
 # An extrude refusal: the face it should reach up to is behind its start.

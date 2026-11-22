@@ -467,6 +467,9 @@ pub enum RefusalReason {
         /// The setback asked.
         setback: Length,
     },
+    /// The bevels of a chamfer asked mitred at a corner were not built there: a mitre is laid where the edges meeting at
+    /// the corner are straight lines between flat faces meeting outward.
+    ChamferMitreNotBuilt,
     /// The faces of an edge rounded by a chord meet smoothly somewhere along it: no rounding touches them a chord
     /// apart there.
     ChordFacesTangent,

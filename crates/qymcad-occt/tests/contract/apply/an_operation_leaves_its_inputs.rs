@@ -72,6 +72,7 @@ fn rows_that_change_faces() -> Vec<Row> {
                     edges: EdgeChoice::Every,
                     size: ChamferSize::Equal { leg: Length::mm(3.0) },
                     chain: qymcad_kernel_port::ChainReach::Tangent,
+                    corner: qymcad_kernel_port::ChamferCorner::Flat,
                 })
             },
             intent: Intent::ChangesFaces,
@@ -212,6 +213,7 @@ fn held_bodies(k: &mut Kernel) {
         edges: EdgeChoice::Every,
         size: ChamferSize::Equal { leg: Length::mm(3.0) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
+        corner: qymcad_kernel_port::ChamferCorner::Flat,
     });
     k.apply(Ask::on(Lands { body: BEVELLED, from: BLOCK }, bevel, Intent::ChangesFaces)).expect("setup: the bevel");
     k.block(TOOL, 10.0, Point3 { x: 15.0, y: 15.0, z: 15.0 });

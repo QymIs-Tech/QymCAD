@@ -116,12 +116,12 @@ pub(crate) use base::{
     QymSlice, QymStatus, QymStr, QymTolerances, QymTriangle, QymVec3, QymVersionOut,
 };
 pub(crate) use codes::{
-    QymBlendCame, QymBodyKind, QymBoxMethod, QymBoxState, QymChainReach, QymClosure, QymContinuity, QymCrossing,
-    QymCurveShape, QymEdgeScope, QymElement, QymFormat, QymHand, QymHas, QymHelixKind, QymHelixStage, QymImageNames,
-    QymInput, QymJoining, QymJunction, QymLabelKind, QymLabelSource, QymLengthUnit, QymLoftResult, QymLoftWalls,
-    QymMark, QymMeasure, QymMirrorKeeps, QymNamed, QymOnFace, QymParallel, QymPathFault, QymPrecision, QymPushStage,
-    QymReason, QymRecogniseStage, QymRoomTag, QymRoundness, QymRowKind, QymSharing, QymShellSide, QymShellStage,
-    QymSide, QymSizeName, QymSurfaceKind, QymUpToWay, QymValidity, QymWay,
+    QymBlendCame, QymBlendCorners, QymBodyKind, QymBoxMethod, QymBoxState, QymChainReach, QymClosure, QymContinuity,
+    QymCrossing, QymCurveShape, QymEdgeScope, QymElement, QymFormat, QymHand, QymHas, QymHelixKind, QymHelixStage,
+    QymImageNames, QymInput, QymJoining, QymJunction, QymLabelKind, QymLabelSource, QymLengthUnit, QymLoftResult,
+    QymLoftWalls, QymMark, QymMeasure, QymMirrorKeeps, QymNamed, QymOnFace, QymParallel, QymPathFault, QymPrecision,
+    QymPushStage, QymReason, QymRecogniseStage, QymRoomTag, QymRoundness, QymRowKind, QymSharing, QymShellSide,
+    QymShellStage, QymSide, QymSizeName, QymSurfaceKind, QymUpToWay, QymValidity, QymWay,
 };
 pub(crate) use facts::{
     QymAngleFacts, QymAngleOpenFacts, QymBeyondFacts, QymBoundaryFacts, QymCeilingFacts, QymFaceFacts,

@@ -1318,6 +1318,7 @@ The operations that change a body in place: fillet, chamfer, shell, draft, hole,
 - `pub enum EdgeReach` - HOW FAR ALONG TANGENT EDGES A ROUNDING OR A BEVEL REACHES: the chain of edges tangent to an edge picked ("Along tangent edges" ticked, as a fresh blend opens), or the edges picked only, the blend stopping where its neighbour is tangent and not picked.
 - `pub struct VertexRadius` - A radius set at a vertex of a variable fillet.
 - `pub struct ChamferFeature` - Bevelled edges.
+- `pub enum ChamferCorner` - HOW THE BEVELS OF A CHAMFER MEET AT A CORNER of three or more: across a flat patch, or along mitre lines, each bevel running on until the plane of another cuts it.
 - `pub enum ChamferSize` - The sizes of a chamfer.
 - `pub struct ChamferReference` - Which face of an edge's pair a non-symmetric chamfer measures its first size on.
 - `pub enum LegOrder` - How the faces of an edge are told first and second for a non-symmetric chamfer.

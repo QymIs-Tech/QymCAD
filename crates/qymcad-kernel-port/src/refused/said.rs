@@ -82,6 +82,7 @@ impl RefusalReason {
             RefusalReason::ToleranceOverCeiling { .. } => key!("kernel-tolerance-over-ceiling"),
             RefusalReason::ChamferReferenceApart { .. } => key!("kernel-chamfer-reference-apart"),
             RefusalReason::ChordFacesTangent => key!("kernel-chord-faces-tangent"),
+            RefusalReason::ChamferMitreNotBuilt => key!("kernel-chamfer-mitre-not-built"),
             RefusalReason::ChamferAngleOpen { .. } => key!("kernel-chamfer-angle-open"),
             RefusalReason::BrokenSolid => key!("kernel-broken-solid"),
             RefusalReason::MeshNotSewn => key!("kernel-mesh-not-sewn"),
@@ -210,6 +211,7 @@ impl Said for RefusalReason {
             | RefusalReason::BlendSeamStuck
             | RefusalReason::ChamferReferenceApart { .. }
             | RefusalReason::ChordFacesTangent
+            | RefusalReason::ChamferMitreNotBuilt
             | RefusalReason::ThickenNotBuilt
             | RefusalReason::PlateNotJoined
             | RefusalReason::PushCurvedFace
@@ -315,7 +317,8 @@ impl Said for RefusalReason {
             | RefusalReason::CornerSetbackNotBuilt { .. }
             | RefusalReason::ChamferReferenceApart { .. }
             | RefusalReason::ChamferAngleOpen { .. }
-            | RefusalReason::ChordFacesTangent => Tone::Refusal,
+            | RefusalReason::ChordFacesTangent
+            | RefusalReason::ChamferMitreNotBuilt => Tone::Refusal,
             // something failed that the person did not cause: a malformed request, a missing input, the kernel itself
             RefusalReason::SourceUnused
             | RefusalReason::BodyNotHeld { .. }

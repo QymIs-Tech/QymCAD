@@ -236,6 +236,7 @@ fn rows() -> Vec<Row> {
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     size: ChamferSize::Equal { leg: Length::mm(20.0) },
                     chain: qymcad_kernel_port::ChainReach::Tangent,
+                    corner: qymcad_kernel_port::ChamferCorner::Flat,
                 });
                 k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::ChangesFaces))
             },
@@ -256,6 +257,30 @@ fn rows() -> Vec<Row> {
             },
         },
         Row {
+            reason: "ChamferMitreNotBuilt",
+            run: |k| {
+                // the inner corner of an L: two top edges meeting going in, whose bevels carried past it reach into
+                // the other arm
+                let el = super::fixture::block_at(Vec3 { x: 20.0, y: 20.0, z: 10.0 }, Point3::ORIGIN, Combine::NewBody);
+                k.apply(Ask::new_body(BLOCK, el)).expect("the block of the L");
+                let quarter = super::fixture::block_at(
+                    Vec3 { x: 10.0, y: 10.0, z: 10.0 },
+                    Point3 { x: 10.0, y: 10.0, z: 0.0 },
+                    Combine::Cut,
+                );
+                k.apply(Ask::on(Lands { body: OBTUSE, from: BLOCK }, quarter, Intent::RemovesVolumeInside))
+                    .expect("the L");
+                let inner = [Point3 { x: 15.0, y: 10.0, z: 10.0 }, Point3 { x: 10.0, y: 15.0, z: 10.0 }];
+                let work = Work::Chamfer(ChamferAsk {
+                    edges: EdgeChoice::Named { edges: inner.iter().map(|at| k.edge(OBTUSE, *at)).collect() },
+                    size: ChamferSize::Equal { leg: Length::mm(1.0) },
+                    chain: qymcad_kernel_port::ChainReach::Tangent,
+                    corner: qymcad_kernel_port::ChamferCorner::Mitre,
+                });
+                k.apply(Ask::on(Lands { body: OUT, from: OBTUSE }, work, Intent::ChangesFaces))
+            },
+        },
+        Row {
             reason: "ChamferReferenceApart",
             run: |k| {
                 // the bottom of the block borders none of the edges of its top
@@ -270,6 +295,7 @@ fn rows() -> Vec<Row> {
                         from: ReferenceFace::Face { face: bottom },
                     },
                     chain: qymcad_kernel_port::ChainReach::Tangent,
+                    corner: qymcad_kernel_port::ChamferCorner::Flat,
                 });
                 k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::ChangesFaces))
             },
@@ -285,6 +311,7 @@ fn rows() -> Vec<Row> {
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     size: ChamferSize::Equal { leg: Length::mm(3.0) },
                     chain: qymcad_kernel_port::ChainReach::Tangent,
+                    corner: qymcad_kernel_port::ChamferCorner::Flat,
                 });
                 k.apply(Ask::on(Lands { body: OBTUSE, from: BLOCK }, first, Intent::ChangesFaces))
                     .expect("the first bevel");
@@ -297,6 +324,7 @@ fn rows() -> Vec<Row> {
                         from: ReferenceFace::FirstSide,
                     },
                     chain: qymcad_kernel_port::ChainReach::Tangent,
+                    corner: qymcad_kernel_port::ChamferCorner::Flat,
                 });
                 k.apply(Ask::on(Lands { body: OUT, from: OBTUSE }, work, Intent::ChangesFaces))
             },

@@ -158,6 +158,22 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
         },
     );
     watch.step(driver, "the bottom front edge of the housing bevelled 1, not along the rounded corner", bevelled);
+    let corner = |x: f64, y: f64, z: f64| Aim::Edge(Point3 { x, y, z });
+    let mitred = part_tool_switched(
+        driver,
+        code!("chamfer"),
+        Switched {
+            picks: vec![
+                corner(HOUSING_WIDTH / 2.0, HOUSING_DEPTH, 0.0),
+                corner(0.0, HOUSING_DEPTH / 2.0, 0.0),
+                corner(0.0, HOUSING_DEPTH, HOUSING_HEIGHT / 2.0),
+            ],
+            values: vec![Typed::number(code!("leg"), 1.0)],
+            switches: vec![switch(code!("mitre-corners"), qymcad_tool::Lit::On)],
+            modes: Vec::new(),
+        },
+    );
+    watch.step(driver, "the three edges at the bottom back left corner of the housing bevelled 1, mitred", mitred);
     let top = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH / 2.0, z: HOUSING_HEIGHT });
     let shelled = part_tool(driver, code!("shell"), vec![top], vec![Typed::number(code!("thickness"), 2.0)]);
     watch.step(driver, "the housing shelled 2 from its top", shelled);

@@ -88,6 +88,20 @@ pub struct ChamferFeature {
     /// How far along tangent edges it reaches; a file that holds no reach reads the tangent chain.
     #[serde(default)]
     pub reach: EdgeReach,
+    /// How its bevels meet at a corner of three or more; a file that holds none reads the flat patch.
+    #[serde(default)]
+    pub corner: ChamferCorner,
+}
+
+/// HOW THE BEVELS OF A CHAMFER MEET AT A CORNER of three or more: across a flat patch, or along mitre lines, each
+/// bevel running on until the plane of another cuts it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ChamferCorner {
+    /// A flat patch across the corner.
+    #[default]
+    Flat,
+    /// The bevels meeting along mitre lines.
+    Mitre,
 }
 
 /// The sizes of a chamfer.

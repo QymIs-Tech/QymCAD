@@ -340,6 +340,7 @@ fn every_blend_names_its_surface_after_the_place_of_its_edge_in_the_pick() {
                     edges: EdgeChoice::Named { edges: vec![e] },
                     size,
                     chain: qymcad_kernel_port::ChainReach::Tangent,
+                    corner: qymcad_kernel_port::ChamferCorner::Flat,
                 })
             },
         },
@@ -355,6 +356,7 @@ fn every_blend_names_its_surface_after_the_place_of_its_edge_in_the_pick() {
                     edges: EdgeChoice::Named { edges: vec![e] },
                     size,
                     chain: qymcad_kernel_port::ChainReach::Tangent,
+                    corner: qymcad_kernel_port::ChamferCorner::Flat,
                 })
             },
         },
@@ -367,6 +369,7 @@ fn every_blend_names_its_surface_after_the_place_of_its_edge_in_the_pick() {
                     edges: EdgeChoice::Named { edges: vec![e] },
                     size,
                     chain: qymcad_kernel_port::ChainReach::Tangent,
+                    corner: qymcad_kernel_port::ChamferCorner::Flat,
                 })
             },
         },

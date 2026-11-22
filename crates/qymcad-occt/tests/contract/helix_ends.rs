@@ -249,6 +249,7 @@ fn rim_blends() -> [RimBlend; 2] {
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     size: ChamferSize::Equal { leg: Length::mm(1.0) },
                     chain: qymcad_kernel_port::ChainReach::Tangent,
+                    corner: qymcad_kernel_port::ChamferCorner::Flat,
                 })
             },
         },
@@ -390,6 +391,7 @@ fn a_thread_on_a_shaft_bevelled_at_its_end_lands() {
             edges: EdgeChoice::Named { edges: vec![rim] },
             size: ChamferSize::Equal { leg: Length::mm(1.0) },
             chain: qymcad_kernel_port::ChainReach::Tangent,
+            corner: qymcad_kernel_port::ChamferCorner::Flat,
         });
         k.apply(Ask::on(Lands { body: BEVELLED, from: TUBE }, work, Intent::ChangesFaces)).expect("the bevel");
         BEVELLED

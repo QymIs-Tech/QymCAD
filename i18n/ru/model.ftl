@@ -1080,6 +1080,8 @@ kernel-chamfer-reference-apart = Опорная грань не прилегае
 kernel-chamfer-angle-open = При угле { $angle } фаска не доходит до второй грани ребра. Задайте угол меньше { $most }.
 # A fillet refusal: the faces of an edge rounded by a chord meet smoothly along it.
 kernel-chord-faces-tangent = Грани ребра сходятся гладко на его протяжении: скругление там не может быть шириной в хорду. Скруглите это ребро радиусом или исключите его.
+# A chamfer refusal: its bevels mitred at a corner were not built there.
+kernel-chamfer-mitre-not-built = Скос на углах строится там, где сходящиеся в угол рёбра фаски прямые, а их грани плоские и сходятся наружу. Снимите «Скос на углах» или сделайте фаски этих рёбер по отдельности.
 # Отказ: результат стал годным только после починки, оставившей зазоры больше допустимых.
 kernel-tolerance-over-ceiling = Результат держится только с зазорами до { $tolerance } мкм, а допустимо не больше { $ceiling } мкм. Измените размер или постройте иначе.
 # An extrude refusal: the face it should reach up to is behind its start.

@@ -105,6 +105,16 @@ codes! {
 }
 
 codes! {
+    /// How the bevels of the exact construction meet where edges asked share a vertex.
+    QymBlendCorners {
+        /// No two edges asked share a vertex.
+        Apart = 1,
+        /// The bevels meet along mitre lines.
+        Mitred = 2,
+    }
+}
+
+codes! {
     /// How far along tangent edges a blend reaches ([`qymcad_kernel_port::ChainReach`]).
     QymChainReach {
         /// Every edge tangent to an edge asked.

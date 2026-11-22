@@ -56,6 +56,13 @@ pub(crate) struct Attempted {
     pub(crate) sliver: Length,
 }
 
+impl Attempted {
+    /// `shape` built at the size asked, the strips of a crack cleaned.
+    pub(crate) fn as_asked(shape: Shape) -> Attempted {
+        Attempted { shape, size: SizeTaken::AsAsked, sliver: CRACK }
+    }
+}
+
 /// THE STRIPS A STEP BACK LEAVES. The asked size eats a face whole - a chamfer of 10 x 30 across the top of a step 30
 /// deep and 10 high - and is refused; a hair smaller it builds and leaves that face standing as a strip as wide as the
 /// step: 3e-4 mm at 1 - 1e-5 of 30. Such a strip is no face: nameless after no history, renamed by every rebuild, it
@@ -70,14 +77,14 @@ fn strip(size: Length, factor: f64) -> Length {
 /// for the size. A stop is told as it is, never stepped back over, and so is a refusal no size mends ([`told_as_is`]).
 pub(crate) fn attempt(sized: &Sized<'_>) -> Result<Attempted, Refused> {
     let first = match (sized.work)(1.0) {
-        Ok(shape) => return Ok(Attempted { shape, size: SizeTaken::AsAsked, sliver: CRACK }),
+        Ok(shape) => return Ok(Attempted::as_asked(shape)),
         Err(refused) => refused,
     };
     if told_as_is(&first.reason()) {
         return Err(first);
     }
     if let Some(Ok(shape)) = sized.limit.map(|limit| limit()) {
-        return Ok(Attempted { shape, size: SizeTaken::AsAsked, sliver: CRACK });
+        return Ok(Attempted::as_asked(shape));
     }
     // a body the kernel built that is not sound is no landing at a limit: a hair smaller builds it again (a rounding of
     // 165 edges of a plate, 3.1 s a try, stepped back twice for nothing)
