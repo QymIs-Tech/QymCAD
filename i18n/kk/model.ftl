@@ -419,6 +419,7 @@ rebuild-not-repeatable = Массив { $node } операциясын қайт�
 rebuild-part-has-no-body = Бұл көшірме қайталайтын бөлшекте дене жоқ ({ $part } бөлшегі). Алдымен сол бөлшекті түзетіңіз.
 rebuild-datum-not-placed = Бұл операция оқитын датумды орналастыру мүмкін болмады ({ $datum }). Алдымен сол датумды түзетіңіз.
 rebuild-edge-not-round = Қыр шеңбер емес. Дөңгелек қырды таңдаңыз.
+rebuild-chord-at-vertices = Хорда бойынша дөңгелектеу төбелердегі радиустарды қабылдамайды. Радиус бойынша дөңгелектеңіз немесе төбелердегі радиустарды алып тастаңыз.
 rebuild-face-not-round = Бет ось бермейді: ол цилиндр, конус, сфера не тор емес. Дөңгелек бетті таңдаңыз.
 rebuild-axis-points-meet = Остің екі нүктесі бір орында тұр. Екі түрлі нүктені таңдаңыз.
 rebuild-contour-not-region = Таңдалған контур ({ $contour }) қисықтардың қазіргі күйінде ешбір аймақты қоршамайды. Контурды тұйықтаңыз немесе басқасын таңдаңыз.
@@ -1000,6 +1001,8 @@ kernel-corner-setback-not-built = Бұрыштар { $setback } шегінісп
 kernel-chamfer-reference-apart = Тірек беті фасканың бірде-бір қырына жанаспайды. Қыр жанындағы бетті таңдаңыз немесе тірек бетін алыңыз.
 # A chamfer refusal: the angle runs the bevel past the other face of an edge.
 kernel-chamfer-angle-open = { $angle } бұрышында фаска қырдың екінші бетіне жетпейді. Бұрышты { $most } мәнінен кіші етіп беріңіз.
+# A fillet refusal: the faces of an edge rounded by a chord meet smoothly along it.
+kernel-chord-faces-tangent = Қырдың беттері оның бойында тегіс түйіседі: ондағы дөңгелектеу хорда енінде бола алмайды. Бұл қырды радиуспен дөңгелектеңіз немесе алып тастаңыз.
 # Бас тарту: нәтиже тек рұқсат етілгеннен үлкен саңылаулар қалдырған жөндеуден кейін ғана жарамды болды.
 kernel-tolerance-over-ceiling = Нәтиже тек { $tolerance } мкм дейінгі саңылаулармен тұрады, ал нәтижеге { $ceiling } мкм-ден аспайтын саңылау рұқсат. Өлшемді өзгертіңіз немесе басқаша құрыңыз.
 # An extrude refusal: the face it should reach up to is behind its start.
@@ -1301,6 +1304,8 @@ kernel-size-length = ұзындық
 kernel-size-radius = радиус
 # Part of kernel-not-above-zero: which size.
 kernel-size-starts = кіріс саны
+# Part of kernel-not-above-zero: which size.
+kernel-size-chord = хорда
 # Part of kernel-not-above-zero: which size.
 kernel-size-surface-radius = бұранда сызығы жүретін беттің радиусы
 # Part of kernel-not-above-zero: which size.

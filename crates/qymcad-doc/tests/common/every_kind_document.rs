@@ -309,6 +309,7 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
         at_vertices: vec![VertexRadius { vertex: edge_picks(1), radius: at_vertex.value }],
         reach: EdgeReach::TangentChain,
         corner: FilletCorner::Setback { distance: setback.value },
+        by: FilletBy::Radius,
     };
     let fillet = fixture::node(edit, on.part, FeatureKind::Fillet(fillet));
     rows.keep("fillet radius".to_owned(), feature(fillet, FeatureField::Radius), radius.number);

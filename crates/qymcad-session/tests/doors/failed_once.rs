@@ -27,6 +27,7 @@ pub(crate) fn refused_rounding(bench: &mut Bench) -> Refused {
         at_vertices: Vec::new(),
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::FilletCorner::Ball,
+        by: qymcad_doc::FilletBy::Radius,
     }));
     Refused { block, rounding }
 }

@@ -174,6 +174,7 @@ pub(super) fn fillet(ocx: &mut OpCx<'_>, ask: &FilletAsk) -> Result<Made, Refuse
     let asked = chosen.asked(Asked::default().tag(1));
     let asked = match &ask.radius {
         FilletRadius::Constant { radius } => asked.tag(1).length(*radius),
+        FilletRadius::Chord { width } => asked.tag(3).length(*width),
         FilletRadius::AtVertices { default, at } => {
             let asked = asked.tag(2).length(*default).count(at.len());
             at.iter().fold(asked, |a, r| {
@@ -270,6 +271,15 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
                     (EdgeScope::EveryEdge | EdgeScope::TheseEdges, _) => Err(chosen.scoped(refused)),
                 },
             }
+        }
+        FilletRadius::Chord { width } => {
+            // the chord steps back as a radius does; the exact construction at the limit knows radii only
+            let width = *width;
+            let work =
+                |f: f64| bridge::fillet(cx, blended, FilletSize::Chord { width: Length::mm(width.mm * f) }, on.corner);
+            attempt(&Sized { size: width, work: &work, limit: None })
+                .map(|attempted| chosen.made(attempted))
+                .map_err(|refused| chosen.scoped(refused))
         }
         FilletRadius::AtVertices { default, at } => {
             // every radius steps back by one factor, the default and those at the vertices alike

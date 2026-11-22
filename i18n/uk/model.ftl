@@ -420,6 +420,7 @@ rebuild-not-repeatable = Масив не може повторити опера�
 rebuild-part-has-no-body = Деталь, яку повторює ця копія, не має тіла (деталь { $part }). Спочатку виправте ту деталь.
 rebuild-datum-not-placed = Датум, який читає ця операція, не вдалося розмістити ({ $datum }). Спочатку виправте цей датум.
 rebuild-edge-not-round = Ребро не є колом. Виберіть кругле ребро.
+rebuild-chord-at-vertices = Заокруглення за хордою не приймає радіуси у вершинах. Заокругліть за радіусом або приберіть радіуси у вершинах.
 rebuild-face-not-round = Грань не дає осі: це не циліндр, не конус, не сфера і не тор. Виберіть круглу грань.
 rebuild-axis-points-meet = Дві точки осі стоять в одному місці. Виберіть дві різні точки.
 rebuild-contour-not-region = Вибраний контур ({ $contour }) за нинішнього положення кривих не обмежує жодної області. Замкніть контур або виберіть інший.
@@ -1024,6 +1025,8 @@ kernel-corner-setback-not-built = Кути не стають на відступ
 kernel-chamfer-reference-apart = Опорна грань не прилягає до жодного ребра фаски. Виберіть грань біля ребра або зніміть опорну грань.
 # A chamfer refusal: the angle runs the bevel past the other face of an edge.
 kernel-chamfer-angle-open = За кута { $angle } фаска не доходить до другої грані ребра. Задайте кут менший за { $most }.
+# A fillet refusal: the faces of an edge rounded by a chord meet smoothly along it.
+kernel-chord-faces-tangent = Грані ребра сходяться гладко на його протязі: заокруглення там не може бути завширшки з хорду. Заокругліть це ребро радіусом або вилучіть його.
 # Відмова: результат став придатним лише після ремонту, що лишив зазори, більші за допустимі.
 kernel-tolerance-over-ceiling = Результат тримається лише із зазорами до { $tolerance } мкм, а допустимо не більше { $ceiling } мкм. Змініть розмір або побудуйте інакше.
 # An extrude refusal: the face it should reach up to is behind its start.
@@ -1340,6 +1343,8 @@ kernel-size-length = довжина
 kernel-size-radius = радіус
 # Part of kernel-not-above-zero: which size.
 kernel-size-starts = кількість заходів
+# Part of kernel-not-above-zero: which size.
+kernel-size-chord = хорда
 # Part of kernel-not-above-zero: which size.
 kernel-size-surface-radius = радіус поверхні, по якій іде гвинтова лінія
 # Part of kernel-not-above-zero: which size.

@@ -127,6 +127,7 @@ fn the_upright_edges_of_a_cube_rounded_by_half_its_side_make_a_cylinder() {
             at_vertices: Vec::new(),
             reach: qymcad_doc::EdgeReach::TangentChain,
             corner: qymcad_doc::FilletCorner::Ball,
+            by: qymcad_doc::FilletBy::Radius,
         });
         let came = make(&mut bench, spec);
         if !as_wanted(&came, row.volume) {

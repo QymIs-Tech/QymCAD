@@ -57,8 +57,6 @@ namespace {
 /// The band of a boss's side left under an R2 rounding of its top (an imported frame) meshed at 0.01 mm and not at 0.05
 /// or 0.2 - the same step again gave the same hole.
 constexpr double QYM_FINER_STEPS[] = {1.0, 0.25, 0.0625, 0.015625};
-/// Two faces whose normals at the middle of their edge agree to this cosine meet smoothly: about 1.5 deg.
-constexpr double QYM_SMOOTH_COSINE = 0.99965;
 /// The tolerance of the normal of a surface at a point (`GeomLProp_SLProps`).
 constexpr double QYM_NORMAL_TOLERANCE = 1e-6;
 /// The points an edge is drawn by at the least: this many, and this many a span between the knots of a B-spline. Laid by

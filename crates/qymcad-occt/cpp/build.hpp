@@ -6,6 +6,7 @@
 
 #include "common.hpp"
 
+#include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepPrimAPI_MakeSweep.hxx>
 #include <TopoDS_Face.hxx>
 
@@ -30,6 +31,27 @@ using QymIslandFinish = std::function<QymStatus(uint32_t region, std::unique_ptr
 QymStatus qym_islands_swept(const QymContext& cx, const gp_Ax3& plane, const QymSlice<QymWire>& regions,
                             QymFaceRole role, const QymIslandSweep& sweep, const QymIslandFinish& finish,
                             std::unique_ptr<QymShape>& out);
+
+/// Whether edge `e` can carry a blend: not degenerate, and with a face on either side that are two faces. Defined in
+/// `blend_edges.cpp`.
+bool qym_bladeable(const TopoDS_Edge& e, const QymShapeAncestors& e2f);
+
+/// The angle between the normals out of faces `a` and `b` of `edge` at the parameter `t` of its curve, radians; none
+/// where a face has no normal there. Defined in `blend_edges.cpp`; read by the bevel by an angle and the rounding by
+/// a chord.
+std::optional<double> qym_faces_apart(const TopoDS_Edge& edge, const TopoDS_Face& a, const TopoDS_Face& b, double t);
+
+/// How the law of a rounding by a chord was laid: laid, refused where the faces of an edge meet smoothly along it, or
+/// not laid where a face of an edge has no normal at a point of its law.
+enum class QymChordLaid { Laid, FacesTangent, NoNormals };
+
+/// THE ROUNDING OF `mk` BY THE CHORD `chord`: `prepare` sets a maker of `body` up with its edges added and its reach,
+/// and the radius of every edge of its contours is laid as a law that keeps the rounding `chord` wide across the edge,
+/// corrected by measure where the angle between its faces changes along it. `FacesTangent` where the faces of an edge
+/// meet smoothly somewhere along it. Defined in `blend_chord.cpp`.
+QymChordLaid qym_chord_rounding(BRepFilletAPI_MakeFillet& mk, const QymShapeAncestors& e2f, double chord,
+                                const std::function<void(BRepFilletAPI_MakeFillet&)>& prepare,
+                                const TopoDS_Shape& body);
 
 /// THE CHECK THAT A BLEND OF `source` STANDS WITHIN IT: `made` stands no further past the box of `source` than `reach`,
 /// the size of the blend, and keeps a volume above zero and within that box; refused `BlendPastBody` or

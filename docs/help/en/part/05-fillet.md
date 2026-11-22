@@ -15,6 +15,10 @@ Key **F**.
 **A different radius at the ends**: with the tool in hand, click a corner (a vertex) on a picked edge — a radius field
 of its own appears at the corner. The radius varies along the edge from corner to corner.
 
+**By chord** in the bar above: instead of the radius, type the **Chord** — the width of the fillet across the edge,
+from where it touches one face to where it touches the other. Where the angle between the faces changes along the
+edge, the radius changes with it and the width stays the same. A different radius at the ends is not offered by chord.
+
 **Along tangent edges** in the bar above: ticked (as the tool opens), the edges that go on smoothly from a picked edge
 are rounded with it — round one edge of a rounded rectangle and the whole rim is rounded. Untick it to round only the
 edges you picked: the fillet ends where the next edge goes on smoothly.
@@ -33,6 +37,8 @@ the same edge.
   larger than so much, which one takes none. Make the radius smaller or drop that edge.
 - **The node is yellow, some edges stayed sharp** — those edges could not be taken, the rest are rounded; the warning
   says how many. Open the node with a double-click and pick other edges or another radius.
+- **By chord, refused: the faces meet smoothly** — somewhere along the edge its faces go on into each other, and no
+  fillet there is that wide. Round that edge by the radius, or leave it out.
 - Two neighbouring fillets cross — such edges are taken one at a time only. Round them in separate operations.
 
 ## Order matters

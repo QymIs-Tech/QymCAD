@@ -315,13 +315,17 @@ QYM_AT(QymVertexRadii, within, 24);
 struct QymConstantRadius {
     double radius;
 };
-enum class QymFilletRadiusTag : uint32_t { Constant = 1, AtVertices = 2 };
+struct QymChordWidth {
+    double width;
+};
+enum class QymFilletRadiusTag : uint32_t { Constant = 1, AtVertices = 2, Chord = 3 };
 /// The radius of a fillet.
 struct QymFilletRadius {
     QymFilletRadiusTag tag;
     union {
         QymConstantRadius constant;
         QymVertexRadii at_vertices;
+        QymChordWidth chord;
     };
 };
 QYM_LAYOUT(QymFilletRadius, 40, 8);

@@ -69,6 +69,8 @@ pub enum SizeName {
     Angle,
     /// A count of starts.
     Starts,
+    /// The chord of a rounding: its width across its edge.
+    Chord,
 }
 
 /// What an operation needs named and was given none of.
@@ -465,6 +467,9 @@ pub enum RefusalReason {
         /// The setback asked.
         setback: Length,
     },
+    /// The faces of an edge rounded by a chord meet smoothly somewhere along it: no rounding touches them a chord
+    /// apart there.
+    ChordFacesTangent,
     /// The face named as the reference of a bevel borders none of the edges it bevels.
     ChamferReferenceApart {
         /// The face named.

@@ -59,6 +59,8 @@ codes! {
         Angle = 11,
         /// A count of starts.
         Starts = 12,
+        /// The chord of a rounding.
+        Chord = 13,
     }
 }
 

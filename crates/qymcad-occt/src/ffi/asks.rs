@@ -153,6 +153,11 @@ pub(crate) enum QymFilletRadius {
     } = 1,
     /// Radii at vertices.
     AtVertices(QymVertexRadii) = 2,
+    /// A chord across the edge.
+    Chord {
+        /// The width, mm.
+        width: f64,
+    } = 3,
 }
 layout!(QymFilletRadius, size 40, align 8);
 

@@ -32,6 +32,11 @@ pub(crate) enum FilletSize<'a> {
         /// The radius.
         radius: Length,
     },
+    /// A chord across the edge, already scaled to the size built at.
+    Chord {
+        /// The width.
+        width: Length,
+    },
     /// Radii at vertices, every radius already scaled to the size built at.
     AtVertices {
         /// The radius at ends not listed.
@@ -138,13 +143,14 @@ pub(crate) fn fillet(
     qymcad_math::work::did(qymcad_math::work::WorkKind::BlendBuilt, 1);
     let names = name_records(blended.edges);
     let radii: Vec<QymRadiusAt> = match size {
-        FilletSize::Constant { .. } => Vec::new(),
+        FilletSize::Constant { .. } | FilletSize::Chord { .. } => Vec::new(),
         FilletSize::AtVertices { at, .. } => {
             at.iter().map(|r| QymRadiusAt { at: point_record(r.at), radius: r.radius.mm }).collect()
         }
     };
     let radius = match size {
         FilletSize::Constant { radius } => QymFilletRadius::Constant { radius: radius.mm },
+        FilletSize::Chord { width } => QymFilletRadius::Chord { width: width.mm },
         FilletSize::AtVertices { fallback, .. } => QymFilletRadius::AtVertices(QymVertexRadii {
             fallback: fallback.mm,
             at: QymSlice::of(&radii),

@@ -90,6 +90,7 @@ enum class QymReason : uint32_t {
     ToleranceOverCeiling = 76,  ///< `RefusalReason::ToleranceOverCeiling`.
     ChamferReferenceApart = 77,  ///< `RefusalReason::ChamferReferenceApart`.
     ChamferAngleOpen = 78,  ///< `RefusalReason::ChamferAngleOpen`.
+    FilletChordTangent = 79,  ///< `RefusalReason::ChordFacesTangent`.
     FileNotReadable = 80,  ///< `ExchangeError::NotReadable`: the bytes are not a file of the format.
     FileNothingInside = 81,  ///< `ExchangeError::NothingInside`: the file was read and holds no shape.
     FileWriteFailed = 82,  ///< `ExchangeError::WriteFailed`: the writer failed.
@@ -120,6 +121,7 @@ enum class QymSizeName : uint32_t {
     Height = 10,  ///< A height.
     Angle = 11,  ///< An angle.
     Starts = 12,  ///< A count of starts.
+    Chord = 13,  ///< The chord of a rounding.
 };
 
 /// `Named`: what a request named none of.

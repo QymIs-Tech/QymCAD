@@ -134,6 +134,18 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
     let edge = Aim::Edge(Point3 { x: 0.0, y: 0.0, z: HOUSING_HEIGHT / 2.0 });
     let rounded = part_tool(driver, code!("fillet"), vec![edge], vec![Typed::number(code!("radius"), 3.0)]);
     watch.step(driver, "a vertical edge of the housing rounded 3", rounded);
+    let back = Aim::Edge(Point3 { x: HOUSING_WIDTH, y: HOUSING_DEPTH, z: HOUSING_HEIGHT / 2.0 });
+    let chorded = part_tool_switched(
+        driver,
+        code!("fillet"),
+        Switched {
+            picks: vec![back],
+            values: vec![Typed::number(code!("chord"), 5.0)],
+            switches: Vec::new(),
+            modes: vec![fillet_by(code!("by-chord"))],
+        },
+    );
+    watch.step(driver, "the back vertical edge of the housing rounded by a chord of 5", chorded);
     let bottom = Aim::Edge(Point3 { x: HOUSING_WIDTH / 2.0, y: 0.0, z: 0.0 });
     let bevelled = part_tool_switched(
         driver,
@@ -142,6 +154,7 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
             picks: vec![bottom],
             values: vec![Typed::number(code!("leg"), 1.0)],
             switches: vec![switch(code!("tangent"), qymcad_tool::Lit::Off)],
+            modes: Vec::new(),
         },
     );
     watch.step(driver, "the bottom front edge of the housing bevelled 1, not along the rounded corner", bevelled);
@@ -227,7 +240,8 @@ fn lid_corner(driver: &mut Driver, part: AnyId) -> Result<StepKind, DriverError>
     ];
     let values = vec![Typed::number(code!("radius"), 1.0), Typed::number(code!("setback"), 1.5)];
     let switches = vec![switch(code!("setback-corners"), qymcad_tool::Lit::On)];
-    part_tool_switched(driver, code!("fillet"), Switched { picks, values, switches })
+    let modes = vec![fillet_by(code!("by-radius"))];
+    part_tool_switched(driver, code!("fillet"), Switched { picks, values, switches, modes })
 }
 
 /// THE LID JOINED TO THE HOUSING: a rigid joint from the front of the housing to the outer face of the lid, found on
@@ -354,22 +368,30 @@ fn part_tool(
     Ok(StepKind::Edit)
 }
 
-/// A tool of the part used with these clicks, values and switches set on its bar, applied by Enter, with nothing
-/// selected before it.
+/// A tool of the part used with these clicks, values, and switches and modes set on its bar, applied by Enter, with
+/// nothing selected before it.
 fn part_tool_switched(driver: &mut Driver, tool: qymcad_tool::Code, using: Switched) -> Result<StepKind, DriverError> {
     let tool = driver.tool(PART, tool)?;
     driver.clear_selection()?;
     let mut asked = ToolUse::of(tool, using.picks, using.values);
     asked.switches = using.switches;
+    asked.modes = using.modes;
     driver.use_tool(&asked)?;
     Ok(StepKind::Edit)
 }
 
-/// The clicks, values and switches of a tool used by [`part_tool_switched`].
+/// The clicks, values, switches and modes of a tool used by [`part_tool_switched`].
 struct Switched {
     picks: Vec<Aim>,
     values: Vec<Typed>,
     switches: Vec<qymcad_tool::SwitchIs>,
+    modes: Vec<qymcad_tool::ModeIs>,
+}
+
+/// The mode "by" of the fillet set to `choice`: by the radius or by a chord. The tool keeps the mode it was last used
+/// in, so a step names it.
+fn fillet_by(choice: qymcad_tool::Code) -> qymcad_tool::ModeIs {
+    qymcad_tool::ModeIs { group: qymcad_tool::ModeKey::of(code!("by")), choice: qymcad_tool::ChoiceKey::of(choice) }
 }
 
 /// A switch of a tool's bar set to `is`.

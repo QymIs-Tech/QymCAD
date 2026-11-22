@@ -117,16 +117,6 @@ QymShapeAncestors faces_of_edges(const TopoDS_Shape& body) {
     return e2f;
 }
 
-/// AN EDGE A BLEND CAN RUN ALONG: not the point of a pole (no line at all), not the seam of a round face (the face
-/// meets itself there, nothing to round), and with a face on either side. Handed to the kernel, the bevel of every edge
-/// of a ball cut by a quarter crashed the program outright (SIGSEGV in the corner of three bevels at the pole). An edge
-/// closed on one of its faces and bounding another is still an edge: the cut lying along a seam leaves one so, and
-/// that is what the moving of seams is for.
-bool bladeable(const TopoDS_Edge& e, const QymShapeAncestors& e2f) {
-    if (BRep_Tool::Degenerated(e) || !e2f.Contains(e)) return false;
-    const QymShapeList& faces = e2f.FindFromKey(e);
-    return faces.Extent() == 2 && !faces.First().IsSame(faces.Last());
-}
 
 /// AN EDGE ALONG A SEAM: closed on a round face - the face comes round to it from both sides - and bounding another face
 /// too. The cut lying on the seam of a round face leaves its edge so; the kernel handed one crashes outright in the
@@ -309,8 +299,9 @@ double radius_at(const QymVertexRadii& radii, const gp_Pnt& p) {
     return out;
 }
 
-/// The edges asked added to a fillet: a constant radius, or a radius per vertex which the kernel carries along each
-/// edge as a linear law from its first end to its last. The radius is set at a vertex rather than at the ends of an
+/// The edges asked added to a fillet: a constant radius, a radius per vertex which the kernel carries along each
+/// edge as a linear law from its first end to its last, or, by a chord, no radius - its law is laid on the contour
+/// after (`qym_chord_rounding`). The radius is set at a vertex rather than at the ends of an
 /// edge: a set of edges has no direction, and neighbours meeting at one vertex then meet at one radius. The edges that
 /// can carry a blend only; their count.
 size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const QymFilletRadius& radius, const BlendEdges& found,
@@ -318,9 +309,12 @@ size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const QymFilletRadius& rad
     size_t added = 0;
     QymShapeSet seen;
     for (const AskedEdge& one : found.edges) {
-        if (!seen.Add(one.edge) || !bladeable(one.edge, e2f)) continue;
+        if (!seen.Add(one.edge) || !qym_bladeable(one.edge, e2f)) continue;
         if (radius.tag == QymFilletRadiusTag::Constant) {
             mk.Add(radius.constant.radius, one.edge);
+        } else if (radius.tag == QymFilletRadiusTag::Chord) {
+            // the law of the radius is laid on the contour after (`qym_chord_rounding`)
+            mk.Add(one.edge);
         } else {
             const TopoDS_Vertex v0 = TopExp::FirstVertex(one.edge, true);
             const TopoDS_Vertex v1 = TopExp::LastVertex(one.edge, true);
@@ -348,7 +342,7 @@ size_t add_chamfer_edges(BRepFilletAPI_MakeChamfer& mk, const QymShape& body, co
     size_t added = 0;
     QymShapeSet seen;
     for (const AskedEdge& one : found.edges) {
-        if (!seen.Add(one.edge) || !bladeable(one.edge, e2f)) continue;
+        if (!seen.Add(one.edge) || !qym_bladeable(one.edge, e2f)) continue;
         if (from == nullptr) {
             mk.Add(size.equal.leg, one.edge);
             ++added;
@@ -439,8 +433,26 @@ Tried attempt(const QymShape& body, const BlendJob& job, Seams seams) {
     const QymShapeAncestors e2f = faces_of_edges(body.shape);
     if (job.form == BlendForm::Fillet) {
         BRepFilletAPI_MakeFillet mk(body.shape);
-        propagate(mk, job);
-        const size_t added = add_fillet_edges(mk, *job.radius, found, e2f);
+        // every maker is set up with the same edges, the one handed out and the chord's trials alike: one count
+        size_t added = 0;
+        const auto prepare = [&](BRepFilletAPI_MakeFillet& maker) {
+            propagate(maker, job);
+            added = add_fillet_edges(maker, *job.radius, found, e2f);
+        };
+        if (job.radius->tag != QymFilletRadiusTag::Chord) {
+            prepare(mk);
+        } else {
+            switch (qym_chord_rounding(mk, e2f, job.radius->chord.width, prepare, body.shape)) {
+                case QymChordLaid::Laid: break;
+                case QymChordLaid::FacesTangent:
+                    return Tried{qym_refuse(QymReason::FilletChordTangent, job.step,
+                                            "the faces of an edge meet smoothly: no rounding touches them a chord apart"),
+                                 nullptr};
+                case QymChordLaid::NoNormals:
+                    return Tried{not_built(job, "blend/chord", "a face of an edge has no normal where its law is laid"),
+                                 nullptr};
+            }
+        }
         return finish(mk, added, body, job, found, seams);
     }
     BRepFilletAPI_MakeChamfer mk(body.shape);
@@ -449,17 +461,6 @@ Tried attempt(const QymShape& body, const BlendJob& job, Seams seams) {
     return finish(mk, added, body, job, found, seams);
 }
 
-/// The angle between the normals out of faces `a` and `b` of `edge` at its middle, radians; none where a face has no
-/// normal there.
-std::optional<double> apart_at(const TopoDS_Edge& edge, const TopoDS_Face& a, const TopoDS_Face& b) {
-    const BRepAdaptor_Curve curve(edge);
-    const double t = 0.5 * (curve.FirstParameter() + curve.LastParameter());
-    const gp_Pnt mid = curve.Value(t);
-    gp_Dir on_a;
-    gp_Dir on_b;
-    if (!qym_normal_at(edge, a, t, mid, on_a) || !qym_normal_at(edge, b, t, mid, on_b)) return std::nullopt;
-    return on_a.Angle(on_b);
-}
 
 /// THE REFERENCE AND THE ANGLE OF A BEVEL CHECKED BEFORE IT IS BUILT, and its reach. A face named as the reference that
 /// borders none of the edges asked is refused `ChamferReferenceApart`: the kernel lays such a bevel by the axes and
@@ -487,10 +488,12 @@ QymStatus chamfer_laid(const QymShape& body, const BlendEdges& found, const QymS
     if (job.chamfer->tag != QymChamferSizeTag::LegAndAngle) return qym_ok();
     const QymLegAndAngle& asked = job.chamfer->leg_and_angle;
     for (const AskedEdge& one : found.edges) {
-        if (!bladeable(one.edge, e2f)) continue;
+        if (!qym_bladeable(one.edge, e2f)) continue;
         const QymShapeList& faces = e2f.FindFromKey(one.edge);
+        const BRepAdaptor_Curve curve(one.edge);
+        const double middle = 0.5 * (curve.FirstParameter() + curve.LastParameter());
         const std::optional<double> apart =
-            apart_at(one.edge, TopoDS::Face(faces.First()), TopoDS::Face(faces.Last()));
+            qym_faces_apart(one.edge, TopoDS::Face(faces.First()), TopoDS::Face(faces.Last()), middle);
         if (!apart) continue;
         const std::optional<double> second = qym_second_leg(asked.leg, asked.angle, *apart);
         if (!second) {
@@ -511,7 +514,7 @@ QymEdgeScope scope_of(const QymShape& body, const BlendEdges& found) {
     QymShapeSet asked;
     for (const AskedEdge& one : found.edges) asked.Add(one.edge);
     for (int i = 1; i <= e2f.Extent(); ++i)
-        if (bladeable(TopoDS::Edge(e2f.FindKey(i)), e2f) && !asked.Contains(e2f.FindKey(i)))
+        if (qym_bladeable(TopoDS::Edge(e2f.FindKey(i)), e2f) && !asked.Contains(e2f.FindKey(i)))
             return QymEdgeScope::TheseEdges;
     return QymEdgeScope::EveryEdge;
 }
@@ -629,6 +632,10 @@ extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* 
                 if (!(at.radius > 0.0)) return qym_not_above_zero(QymSizeName::Radius, "fillet");
                 reach = std::max(reach, at.radius);
             }
+        } else if (ask->radius.tag == QymFilletRadiusTag::Chord) {
+            // the rounding stands within its chord of the edge, whatever its radius
+            reach = ask->radius.chord.width;
+            if (!(reach > 0.0)) return qym_not_above_zero(QymSizeName::Chord, "fillet");
         } else {
             return qym_fault("fillet", "a fillet radius of no known form");
         }

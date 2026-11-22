@@ -437,6 +437,7 @@ rebuild-not-repeatable = Массив не может повторить опе�
 rebuild-part-has-no-body = У детали, которую повторяет эта копия, нет тела (деталь { $part }). Сначала почините ту деталь.
 rebuild-datum-not-placed = Датум, который читает эта операция, не удалось поставить ({ $datum }). Сначала почините этот датум.
 rebuild-edge-not-round = Ребро не окружность. Укажите круглое ребро.
+rebuild-chord-at-vertices = Скругление по хорде не принимает радиусы в вершинах. Скруглите по радиусу или уберите радиусы в вершинах.
 rebuild-face-not-round = Грань не даёт оси: это не цилиндр, не конус, не сфера и не тор. Укажите круглую грань.
 rebuild-axis-points-meet = Две точки оси стоят в одном месте. Укажите две разные точки.
 rebuild-contour-not-region = Выбранный контур ({ $contour }) при нынешних кривых не ограничивает области. Замкните контур или выберите другой.
@@ -1077,6 +1078,8 @@ kernel-corner-setback-not-built = Углы не встают на отступе
 kernel-chamfer-reference-apart = Опорная грань не прилегает ни к одному ребру фаски. Выберите грань у ребра или снимите опорную грань.
 # A chamfer refusal: the angle runs the bevel past the other face of an edge.
 kernel-chamfer-angle-open = При угле { $angle } фаска не доходит до второй грани ребра. Задайте угол меньше { $most }.
+# A fillet refusal: the faces of an edge rounded by a chord meet smoothly along it.
+kernel-chord-faces-tangent = Грани ребра сходятся гладко на его протяжении: скругление там не может быть шириной в хорду. Скруглите это ребро радиусом или исключите его.
 # Отказ: результат стал годным только после починки, оставившей зазоры больше допустимых.
 kernel-tolerance-over-ceiling = Результат держится только с зазорами до { $tolerance } мкм, а допустимо не больше { $ceiling } мкм. Измените размер или постройте иначе.
 # An extrude refusal: the face it should reach up to is behind its start.
@@ -1393,6 +1396,8 @@ kernel-size-length = длина
 kernel-size-radius = радиус
 # Part of kernel-not-above-zero: which size.
 kernel-size-starts = число заходов
+# Part of kernel-not-above-zero: which size.
+kernel-size-chord = хорда
 # Part of kernel-not-above-zero: which size.
 kernel-size-surface-radius = радиус поверхности, по которой идёт винтовая линия
 # Part of kernel-not-above-zero: which size.

@@ -161,6 +161,8 @@ codes! {
         ChamferReferenceApart = 77,
         /// [`qymcad_kernel_port::RefusalReason::ChamferAngleOpen`].
         ChamferAngleOpen = 78,
+        /// [`qymcad_kernel_port::RefusalReason::ChordFacesTangent`].
+        FilletChordTangent = 79,
         /// [`qymcad_kernel_port::ExchangeError::NotReadable`]: the bytes are not a file of the format.
         FileNotReadable = 80,
         /// [`qymcad_kernel_port::ExchangeError::NothingInside`]: the file was read and holds no shape.

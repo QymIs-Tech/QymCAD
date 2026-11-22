@@ -22,6 +22,21 @@ pub struct FilletFeature {
     /// How its roundings meet at a corner of three or more; a file that holds none reads the ball.
     #[serde(default)]
     pub corner: FilletCorner,
+    /// What its size is: the radius, or the chord across the edge (its width in [`FilletFeature::radius`]); a file that
+    /// holds none reads the radius.
+    #[serde(default)]
+    pub by: FilletBy,
+}
+
+/// WHAT THE SIZE OF A FILLET IS: the radius of the ball rolled along its edges, or the chord - the width of the
+/// rounding across its edge, between the lines where it touches its two faces, kept whatever the angle between them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FilletBy {
+    /// The radius.
+    #[default]
+    Radius,
+    /// The chord across the edge.
+    Chord,
 }
 
 /// HOW THE ROUNDINGS OF A FILLET MEET AT A CORNER of three or more: as they meet there (a ball where the radii are

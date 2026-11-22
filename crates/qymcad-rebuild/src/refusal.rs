@@ -58,6 +58,9 @@ pub enum RebuildRefusal {
     },
     /// An edge read as a rim is not a circle.
     EdgeNotRound,
+    /// A fillet by a chord holds radii at vertices: a chord keeps one width, a radius at a vertex is a law of the
+    /// radius.
+    ChordAtVertices,
     /// A face read as an axis has none: a plane or a free surface, not a cylinder, a cone, a sphere or a torus.
     FaceNotRound,
     /// The two vertices an axis runs through stand in one place.
@@ -209,6 +212,7 @@ impl Said for RebuildRefusal {
                 Phrase::new(key!("rebuild-not-repeatable")).with("node", id_arg(AnyId::Node(*feature)))
             }
             RebuildRefusal::EdgeNotRound => Phrase::new(key!("rebuild-edge-not-round")),
+            RebuildRefusal::ChordAtVertices => Phrase::new(key!("rebuild-chord-at-vertices")),
             RebuildRefusal::FaceNotRound => Phrase::new(key!("rebuild-face-not-round")),
             RebuildRefusal::AxisPointsMeet => Phrase::new(key!("rebuild-axis-points-meet")),
             RebuildRefusal::ContourNotRegion { contour } => {
@@ -291,6 +295,7 @@ impl Said for RebuildRefusal {
             | RebuildRefusal::FaceNoOutline
             | RebuildRefusal::NotRepeatable { .. }
             | RebuildRefusal::EdgeNotRound
+            | RebuildRefusal::ChordAtVertices
             | RebuildRefusal::FaceNotRound
             | RebuildRefusal::AxisPointsMeet
             | RebuildRefusal::ContourNotRegion { .. }

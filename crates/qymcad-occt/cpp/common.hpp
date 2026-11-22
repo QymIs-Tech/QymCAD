@@ -908,6 +908,9 @@ inline std::optional<double> qym_second_leg(double leg, double angle, double apa
     return leg * std::sin(angle) / across;
 }
 
+/// Two faces whose normals at the middle of their edge agree to this cosine meet smoothly: about 1.5 deg. Read by the
+/// listing of edges (`mesh.cpp`) and by the rounding by a chord (`blend_chord.cpp`).
+constexpr double QYM_SMOOTH_COSINE = 0.99965;
 /// The normal of face `fc` out of the body at the point `mid` at parameter `t` of edge `ed`, or false where it has
 /// none there. Defined in `mesh.cpp`.
 bool qym_normal_at(const TopoDS_Edge& ed, const TopoDS_Face& fc, double t, const gp_Pnt& mid, gp_Dir& out);

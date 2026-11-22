@@ -27,6 +27,7 @@ fn rounded(bench: &mut Bench) -> Id<Node> {
         at_vertices: Vec::new(),
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::FilletCorner::Ball,
+        by: qymcad_doc::FilletBy::Radius,
     }));
     bench.settle();
     rounding

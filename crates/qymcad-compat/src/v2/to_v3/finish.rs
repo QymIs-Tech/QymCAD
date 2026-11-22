@@ -158,6 +158,7 @@ fn blend(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<FeatureKind, UpgradeRef
                 at_vertices: vertices,
                 reach: qymcad_doc::EdgeReach::TangentChain,
                 corner: qymcad_doc::FilletCorner::Ball,
+                by: qymcad_doc::FilletBy::Radius,
             })
         }
         OldKind::Chamfer { src, dist, edges, mode, d2, flip, ref_face, .. } => {

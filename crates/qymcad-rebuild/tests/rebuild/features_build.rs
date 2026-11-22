@@ -4,7 +4,7 @@
 use std::f64::consts::PI;
 
 use qymcad_doc::{
-    ArrayRow, BasePlane, Combine, Extent, FeatureKind, FilletFeature, LinearArrayFeature, PrimitiveFeature,
+    ArrayRow, BasePlane, Combine, Extent, FeatureKind, FilletBy, FilletFeature, LinearArrayFeature, PrimitiveFeature,
     PrimitiveShape, RowStep, ShellFeature, ShellSide, Target, TopoRef, Value, XyzValues,
 };
 use qymcad_math::{Placement, Point2, Vec3};
@@ -34,8 +34,8 @@ enum Build {
     Primitive(PrimitiveShape),
     /// A circle of this radius on XY extruded 10 mm.
     Disc { radius: f64 },
-    /// The block, then a fillet of this radius on its first edge.
-    BlockFillet { radius: f64 },
+    /// The block, then a fillet of this size on its first edge, read as `by` says.
+    BlockFillet { size: f64, by: FilletBy },
     /// The block, then a shell of this wall opened at its top.
     BlockShell { wall: f64 },
     /// The block, then a linear array of three along X, a step of this many mm apart, the copies overlapping.
@@ -83,7 +83,13 @@ fn rows() -> Vec<Row> {
         Row { build: Build::BlockShell { wall: 1.0 }, volume: flat(4000.0 - 18.0 * 18.0 * 9.0), faces: Some(11) },
         Row { build: Build::BlockArray { step: 15.0 }, volume: flat(50.0 * 20.0 * 10.0), faces: None },
         // The volume of a fillet is checked against the length of the edge it rounds (below), not a fixed number.
-        Row { build: Build::BlockFillet { radius: 1.0 }, volume: round(0.0), faces: Some(7) },
+        Row { build: Build::BlockFillet { size: 1.0, by: FilletBy::Radius }, volume: round(0.0), faces: Some(7) },
+        // a chord of sqrt 2 across the right angle of the block is the rounding of radius 1
+        Row {
+            build: Build::BlockFillet { size: std::f64::consts::SQRT_2, by: FilletBy::Chord },
+            volume: round(0.0),
+            faces: Some(7),
+        },
     ]
 }
 
@@ -106,7 +112,7 @@ fn build(bench: &mut Bench, build: &Build) -> Option<f64> {
             let _node = bench.prism(sketch, Extent::Length { value: lit(10.0) }, Combine::Add(Target::PartBody));
             None
         }
-        Build::BlockFillet { radius } => {
+        Build::BlockFillet { size, by } => {
             let block = bench.block(BLOCK);
             let line = bench.body(block).lines.first().cloned().expect("the block has edges");
             let length = line.points.windows(2).map(|w| w[0].distance(w[1])).sum::<f64>();
@@ -115,13 +121,19 @@ fn build(bench: &mut Bench, build: &Build) -> Option<f64> {
             let spec = FilletFeature {
                 source,
                 edges,
-                radius: lit(*radius),
+                radius: lit(*size),
                 at_vertices: Vec::new(),
                 reach: qymcad_doc::EdgeReach::TangentChain,
                 corner: qymcad_doc::FilletCorner::Ball,
+                by: *by,
             };
             let _node = bench.feature(FeatureKind::Fillet(spec));
-            // the corner a fillet takes off: the square of the radius less the quarter circle, along the edge
+            // the corner a fillet takes off: the square of the radius less the quarter circle, along the edge; a chord
+            // across a right angle is the radius times sqrt 2
+            let radius = match by {
+                FilletBy::Radius => *size,
+                FilletBy::Chord => size / std::f64::consts::SQRT_2,
+            };
             Some(4000.0 - (1.0 - PI / 4.0) * radius * radius * length)
         }
         Build::BlockShell { wall } => {
@@ -250,4 +262,40 @@ fn a_feature_of_another_part_is_not_repeated() {
         format!("not refused: {made:?}, {state:?}")
     };
     assert!(told.contains("OtherPart") || told.contains("other-part"), "{told}");
+}
+
+/// A FILLET BY A CHORD TAKES NO RADII AT VERTICES: the first edge of the block rounded by a chord of 2 with a radius of
+/// 3 at a vertex of it is refused in words, red; the same fillet by the radius builds.
+#[test]
+fn a_fillet_by_a_chord_with_a_radius_at_a_vertex_is_refused_in_words() {
+    for by in [FilletBy::Chord, FilletBy::Radius] {
+        let mut bench = Bench::new("chord-at-vertices");
+        let block = bench.block(BLOCK);
+        let body = bench.body(block);
+        let line = body.lines.first().cloned().expect("the block has edges");
+        let end = line.points.first().copied().expect("the edge has points");
+        let vertex = body.vertices.iter().find(|v| v.at.distance(end) < 1e-9).map(|v| v.name).expect("its vertex");
+        let spec = FilletFeature {
+            source: Bench::body_ref(block),
+            edges: TopoRef::picks(vec![bench.pick(block, line.name)]),
+            radius: Value::literal(2.0),
+            at_vertices: vec![qymcad_doc::VertexRadius {
+                vertex: TopoRef::one(bench.pick(block, vertex)),
+                radius: Value::literal(3.0),
+            }],
+            reach: qymcad_doc::EdgeReach::TangentChain,
+            corner: qymcad_doc::FilletCorner::Ball,
+            by,
+        };
+        let node = bench.feature(FeatureKind::Fillet(spec));
+        bench.settle();
+        let state = bench.state(node);
+        let refused = matches!(&state, Some(NodeOutcome::Failed { refusal, .. })
+            if format!("{refusal:?}").contains("rebuild-chord-at-vertices"));
+        let built = matches!(&state, Some(NodeOutcome::Built));
+        match by {
+            FilletBy::Chord => assert!(refused, "by a chord with a radius at a vertex: {state:?}, not refused"),
+            FilletBy::Radius => assert!(built, "by the radius with a radius at a vertex: {state:?}, not built"),
+        }
+    }
 }

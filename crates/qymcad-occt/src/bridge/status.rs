@@ -190,6 +190,7 @@ fn reason_of(status: &QymStatus, reason: QymReason) -> Option<RefusalReason> {
         }
         QymReason::BlendSeamStuck => RefusalReason::BlendSeamStuck,
         QymReason::BlendPastBody => RefusalReason::BlendPastBody { beyond: length(status.blend_past_body().beyond) },
+        QymReason::FilletChordTangent => RefusalReason::ChordFacesTangent,
         QymReason::ChamferReferenceApart => {
             RefusalReason::ChamferReferenceApart { face: NameId::from_bits(status.chamfer_reference_apart().face.bits) }
         }
@@ -346,6 +347,7 @@ fn size_name_of(code: QymSizeName) -> SizeName {
         QymSizeName::Height => SizeName::Height,
         QymSizeName::Angle => SizeName::Angle,
         QymSizeName::Starts => SizeName::Starts,
+        QymSizeName::Chord => SizeName::Chord,
     }
 }
 

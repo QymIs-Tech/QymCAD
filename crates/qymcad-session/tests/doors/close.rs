@@ -43,6 +43,7 @@ fn running(running: Running, intent: CloseIntent) -> Bench {
                 at_vertices: Vec::new(),
                 reach: qymcad_doc::EdgeReach::TangentChain,
                 corner: qymcad_doc::FilletCorner::Ball,
+                by: qymcad_doc::FilletBy::Radius,
             }));
             let _asked = bench.session.check(&rounding);
             JobKind::Trial

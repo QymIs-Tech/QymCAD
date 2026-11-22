@@ -60,6 +60,7 @@ fn rounded(bench: &mut Bench) -> Rounded {
         at_vertices: Vec::new(),
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::FilletCorner::Ball,
+        by: qymcad_doc::FilletBy::Radius,
     });
     let rounding = made_node(bench, spec);
     bench.settle();
@@ -174,6 +175,7 @@ fn what_stands_on_a_red_node_is_red_too() {
         at_vertices: Vec::new(),
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::FilletCorner::Ball,
+        by: qymcad_doc::FilletBy::Radius,
     });
     let rounding = made_node(&mut bench, spec);
     bench.settle();

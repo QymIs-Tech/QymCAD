@@ -37,6 +37,12 @@ pub enum FilletRadius {
         /// The radius, above zero.
         radius: Length,
     },
+    /// A radius that keeps the rounding `width` wide across its edge: the distance between the lines where it
+    /// touches its two faces, whatever the angle between them.
+    Chord {
+        /// The width across the edge, above zero.
+        width: Length,
+    },
     /// A radius at some vertices; an end without one takes `default`.
     AtVertices {
         /// The radius at ends not listed.

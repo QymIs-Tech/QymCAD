@@ -420,6 +420,7 @@ rebuild-not-repeatable = The pattern cannot repeat operation { $node }: it makes
 rebuild-part-has-no-body = The part this copy repeats has no body (part { $part }). Mend that part first.
 rebuild-datum-not-placed = A datum this operation reads could not be placed ({ $datum }). Mend that datum first.
 rebuild-edge-not-round = The edge is not a circle. Pick a round edge.
+rebuild-chord-at-vertices = A rounding by a chord takes no radii at vertices. Round by the radius, or remove the radii at vertices.
 rebuild-face-not-round = The face gives no axis: it is not a cylinder, a cone, a sphere or a torus. Pick a round face.
 rebuild-axis-points-meet = The two points of the axis stand in one place. Pick two different points.
 rebuild-contour-not-region = The picked contour ({ $contour }) encloses no region as the curves now stand. Close the contour, or pick another one.
@@ -1006,6 +1007,8 @@ kernel-corner-setback-not-built = The corners cannot be set back { $setback }: n
 kernel-chamfer-reference-apart = The reference face does not border any of the chamfered edges. Pick a face beside an edge, or clear the reference face.
 # A chamfer refusal: the angle runs the bevel past the other face of an edge.
 kernel-chamfer-angle-open = At { $angle } the chamfer does not reach the other face of the edge. Make the angle smaller than { $most }.
+# A fillet refusal: the faces of an edge rounded by a chord meet smoothly along it.
+kernel-chord-faces-tangent = The faces of an edge meet smoothly along it: no rounding there can be as wide as the chord. Round that edge by a radius, or leave it out.
 # A refusal: the result was made sound only by a repair that left gaps wider than a result may hold.
 kernel-tolerance-over-ceiling = The result holds together only with gaps up to { $tolerance } micrometres; a result may hold at most { $ceiling } micrometres. Change the size or build it another way.
 # An extrude refusal: the face it should reach up to is behind its start.
@@ -1307,6 +1310,8 @@ kernel-size-length = length
 kernel-size-radius = radius
 # Part of kernel-not-above-zero: which size.
 kernel-size-starts = number of starts
+# Part of kernel-not-above-zero: which size.
+kernel-size-chord = chord
 # Part of kernel-not-above-zero: which size.
 kernel-size-surface-radius = radius of the surface the helix runs on
 # Part of kernel-not-above-zero: which size.

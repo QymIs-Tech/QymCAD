@@ -42,6 +42,7 @@ pub(crate) fn chain(bench: &mut Bench) -> Chain {
         at_vertices: Vec::new(),
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::FilletCorner::Ball,
+        by: qymcad_doc::FilletBy::Radius,
     };
     let fillet = bench.feature(FeatureKind::Fillet(spec));
     Chain { block, pocket, fillet }

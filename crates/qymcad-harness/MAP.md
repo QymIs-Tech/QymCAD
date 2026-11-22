@@ -964,8 +964,9 @@ A CHAIN OF REAL USE: what a person does in the first quarter of an hour, with ev
 - `struct RectangleSketch` - A sketch of a sized rectangle as a person makes it, each move a step of its own.
 - `fn rectangle_sketch(driver: &mut Driver, watch: &mut Watch, sketch: &RectangleSketch<'_>)` - A SKETCH OF A SIZED RECTANGLE, each move checked as a step: the sketch opened, the rectangle drawn, its width and its height dimensioned, the sketch finished.
 - `fn part_tool(driver: &mut Driver, tool: qymcad_tool::Code, picks: Vec<Aim>, values: Vec<Typed>) -> Result<StepKind, DriverError>` - A tool of the part used with these clicks and values, applied by Enter.
-- `fn part_tool_switched(driver: &mut Driver, tool: qymcad_tool::Code, using: Switched) -> Result<StepKind, DriverError>` - A tool of the part used with these clicks, values and switches set on its bar, applied by Enter, with nothing selected before it.
-- `struct Switched` - The clicks, values and switches of a tool used by [`part_tool_switched`].
+- `fn part_tool_switched(driver: &mut Driver, tool: qymcad_tool::Code, using: Switched) -> Result<StepKind, DriverError>` - A tool of the part used with these clicks, values, and switches and modes set on its bar, applied by Enter, with nothing selected before it.
+- `struct Switched` - The clicks, values, switches and modes of a tool used by [`part_tool_switched`].
+- `fn fillet_by(choice: qymcad_tool::Code) -> qymcad_tool::ModeIs` - The mode "by" of the fillet set to `choice`: by the radius or by a chord.
 - `fn switch(code: qymcad_tool::Code, is: qymcad_tool::Lit) -> qymcad_tool::SwitchIs` - A switch of a tool's bar set to `is`.
 - `fn tour(driver: &mut Driver, watch: &mut Watch, contracts: Vec<qymcad_tool::ToolContract>)` - EVERY TOOL A STEP: its contract's fixture built afresh, its ordinary clicks made, applied the way it applies.
 - `fn taken(driver: &mut Driver, contract: &qymcad_tool::ToolContract) -> Result<Vec<Aim>, DriverError>` - THE TOOL OF `contract` TAKEN AS ITS CONTRACT TAKES IT, as a person takes it: by its command, by a press of the view on its first pick (Shift held for a part of an assembly), by the button of its panel, or by reopening the last node of its kind.

@@ -7,9 +7,9 @@ use qymcad_curve2::thread::{
 use qymcad_curve2::wire::encode_curves;
 use qymcad_doc::{
     AugerFeature, ByStandard, ChamferFeature, ChamferSize as DocChamferSize, DraftFeature, EdgeReach, FaceOfPair,
-    FeatureField, FilletCorner as DocFilletCorner, FilletFeature, HoleFeature, HolePlace, HoleShape, Id, LegOrder,
-    Node, Pull, PushFaceFeature, RefFault, Refusal, RemoveFaceFeature, ShellFeature, ShellSide as DocShellSide,
-    ThickenFeature, ThickenJoin, ThreadFeature, ThreadPitch, TopoRef, VertexSlot,
+    FeatureField, FilletBy, FilletCorner as DocFilletCorner, FilletFeature, HoleFeature, HolePlace, HoleShape, Id,
+    LegOrder, Node, Pull, PushFaceFeature, RefFault, Refusal, RemoveFaceFeature, ShellFeature,
+    ShellSide as DocShellSide, ThickenFeature, ThickenJoin, ThreadFeature, ThreadPitch, TopoRef, VertexSlot,
 };
 use qymcad_kernel_port::{
     ChamferAsk, ChamferSize, DraftAsk, EdgeChoice, FilletAsk, FilletCorner, FilletRadius, Hand, HelicalAsk, HelixKind,
@@ -60,7 +60,12 @@ pub(super) fn fillet(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result
     let radius = ctx.length(node, FeatureField::Radius)?;
     let mut found = carried(&resolved);
     let radius = if f.at_vertices.is_empty() {
-        FilletRadius::Constant { radius }
+        match f.by {
+            FilletBy::Radius => FilletRadius::Constant { radius },
+            FilletBy::Chord => FilletRadius::Chord { width: radius },
+        }
+    } else if f.by == FilletBy::Chord {
+        return Err(RebuildRefusal::ChordAtVertices.of_node(node));
     } else {
         let mut at = Vec::with_capacity(f.at_vertices.len());
         for (index, vertex) in f.at_vertices.iter().enumerate() {

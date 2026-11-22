@@ -81,6 +81,7 @@ impl RefusalReason {
             RefusalReason::CornerSetbackNotBuilt { .. } => key!("kernel-corner-setback-not-built"),
             RefusalReason::ToleranceOverCeiling { .. } => key!("kernel-tolerance-over-ceiling"),
             RefusalReason::ChamferReferenceApart { .. } => key!("kernel-chamfer-reference-apart"),
+            RefusalReason::ChordFacesTangent => key!("kernel-chord-faces-tangent"),
             RefusalReason::ChamferAngleOpen { .. } => key!("kernel-chamfer-angle-open"),
             RefusalReason::BrokenSolid => key!("kernel-broken-solid"),
             RefusalReason::MeshNotSewn => key!("kernel-mesh-not-sewn"),
@@ -208,6 +209,7 @@ impl Said for RefusalReason {
             | RefusalReason::BodyHasNoEdges
             | RefusalReason::BlendSeamStuck
             | RefusalReason::ChamferReferenceApart { .. }
+            | RefusalReason::ChordFacesTangent
             | RefusalReason::ThickenNotBuilt
             | RefusalReason::PlateNotJoined
             | RefusalReason::PushCurvedFace
@@ -312,7 +314,8 @@ impl Said for RefusalReason {
             | RefusalReason::MeshNotRecognised { .. }
             | RefusalReason::CornerSetbackNotBuilt { .. }
             | RefusalReason::ChamferReferenceApart { .. }
-            | RefusalReason::ChamferAngleOpen { .. } => Tone::Refusal,
+            | RefusalReason::ChamferAngleOpen { .. }
+            | RefusalReason::ChordFacesTangent => Tone::Refusal,
             // something failed that the person did not cause: a malformed request, a missing input, the kernel itself
             RefusalReason::SourceUnused
             | RefusalReason::BodyNotHeld { .. }
@@ -374,6 +377,7 @@ fn size_name(size: SizeName) -> Phrase {
         SizeName::Height => key!("kernel-size-height"),
         SizeName::Angle => key!("kernel-size-angle"),
         SizeName::Starts => key!("kernel-size-starts"),
+        SizeName::Chord => key!("kernel-size-chord"),
     })
 }
 

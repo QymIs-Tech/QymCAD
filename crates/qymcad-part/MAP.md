@@ -444,6 +444,8 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
 
 - `pub(super) const RADIUS: &str` - The key of the fillet's radius: what a contract laying a fillet downstream types its radius into.
 - `const FILLET_RADIUS: f64` - The radius a fillet opens with, and its typical value on the block.
+- `const CHORD: &str` - The key of the chord of a rounding by a chord.
+- `const FILLET_CHORD: f64` - The chord a rounding by a chord opens with: on the right-angled edge of the block, the rounding of radius 3 / sqrt 2.
 - `pub(super) const FILLET_TOO_WIDE: f64` - A radius the kernel cannot lay on the block 10 high and 30 deep: wider than the faces beside the edge.
 - `const FILLET_VARIED_TOO_WIDE: f64` - A radius at the left end of the top front edge the kernel cannot run to 2 at its right end: the released kernel built the fillet running from 12 and from 20 to 2 (11481.6 and 10727.4 mm^3) and refused it from 30 and from 45 (`fillet_at_vertices`: "the kernel could not round these edges with the radii given at their vertices"; stand `bench-old` `fillet_wide`).
 - `pub(super) const TANGENT: &str` - The switch of a rounding and a bevel that takes the edges tangent to an edge picked along with it.
@@ -454,6 +456,9 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
 - `pub(super) fn reach_of(lit: Lit) -> EdgeReach` - How far a blend reaches, by the switch "Along tangent edges".
 - `fn set_back(corner: &FilletCorner) -> Lit` - The switch "Set corners back" of a fillet reopened.
 - `pub(super) fn lit_of(reach: EdgeReach) -> Lit` - The switch "Along tangent edges" of a blend reopened.
+- `fn per_vertex_field(at_vertex: &FieldKey, vertices: &SlotKey, by_radius: Condition) -> qymcad_tool::FieldSpec` - The radius of each vertex picked: one number for every vertex, each given its own when one is typed at it, shown while a vertex is picked and the fillet goes by the radius (`by_radius`).
+- `fn by_mode(by: &By) -> qymcad_tool::ModeGroup` - THE MODE "BY RADIUS / BY CHORD" of the fillet, by the radius as a fresh take opens.
+- `struct By` - The mode group of what the size of a fillet is, and its two choices.
 - `struct Fillet` - The fillet: edges picked (or faces, every edge of which is rounded and keeps up as the face gains edges), one radius; each vertex picked gets a radius of its own, the field's number until one is typed at that vertex.
 - `impl Fillet`
   - `fn new(bench: &WorkbenchId) -> Result<Fillet, PartFault>`
@@ -473,6 +478,7 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
 - `const ROUNDING_SHARE: f64` - The share of the square of a radius a rounding of a right-angled edge takes across it: r^2 - pi r^2 / 4.
 - `const ROUNDING_CENTROID: f64` - Where the area a rounding of a right-angled edge takes stands from the corner along each face, per radius: the centroid of the square less its quarter disc, (10 - 3 pi) / (3 (4 - pi)).
 - `fn filleted(size: BlockSize, r: f64) -> Outcome` - The block with its top front edge rounded to `r`: the quarter of a square of the edge's length taken off, less the quarter disc; one face more, three edges more.
+- `fn chorded(c: f64) -> Outcome` - The block with its top front edge rounded by the chord `c`: the faces of the edge meet at a right angle, so the rounding is the one of radius c / sqrt 2.
 - `struct Ends` - The radii at the two ends of the rounded edge, the left end first.
 - `fn varied(ends: Ends) -> Outcome` - The block with its top front edge rounded from `ends.left` at its left end to `ends.right` at its right, the radius running linearly along it: the share of the square taken across the edge integrated along it, width (1 - pi/4) (a^2 + a b + b^2) / 3; the faces and edges of a constant rounding, within [`VARIED_WITHIN`].
 - `fn rim_filleted(r: f64) -> Outcome` - The cylinder of the fixture with the rim of its top rounded to `r`: the area the rounding takes across the rim swept round the axis at the radius of its centroid (Pappus), 2 pi (R - c r) (1 - pi/4) r^2.
