@@ -1,6 +1,6 @@
 //! Generated meshes the ported tables need beyond `specimens`: a bar with every edge rounded, a box drawn as a grid, a
 //! washer, a cone cut short, a thread drawn as rings, a cylinder under a knob set off its axis, a cylinder cut at a
-//! slant, a vaulted box, a spring, a sheet, a flat disk and a spherical cap. Every corner lies on the surface it was
+//! slant, a vaulted box, a spring, a sheet, a band wound round an axis, a flat disk and a spherical cap. Every corner lies on the surface it was
 //! cut from, so every answer is known without a kernel; and the few doors every table runs a mesh through.
 
 use core::f64::consts::{FRAC_PI_4, TAU};
@@ -381,6 +381,32 @@ pub(crate) fn thread_as_rings(deflection: f64) -> Soup {
     profile.push(At { reach: THREAD_CORE, height });
     profile.push(At { reach: 0.0, height });
     turned(&profile, deflection, Ends::Open)
+}
+
+/// The radius of the band wound round Z.
+pub(crate) const BAND_RADIUS: f64 = 5.0;
+
+/// A band 0.06 wide wound three turns round the cylinder of [`BAND_RADIUS`] about Z, rising 1.5 a turn, a corner every
+/// 5 deg along it: the crest of an M10 thread with its groove left out, an open mesh. Its loops wind round the axis, so
+/// it is cut by the plane through the axis into halves, every one on the same cylinder; a side across the band rises
+/// 0.081 over 5 deg, its ends 0.04 off a circle at their mean height, inside the room an edge of tangent surfaces gets
+/// on a body of this size (0.077).
+pub(crate) fn wound_band() -> Soup {
+    let steps = 3 * 72;
+    let mut soup = Soup::default();
+    let mut low = Vec::new();
+    let mut high = Vec::new();
+    for k in 0..=steps {
+        let turn = TAU * real(k) / 72.0;
+        let at =
+            |lift: f64| Point3 { x: BAND_RADIUS * turn.cos(), y: BAND_RADIUS * turn.sin(), z: 1.5 * turn / TAU + lift };
+        low.push(soup.point(at(0.0)));
+        high.push(soup.point(at(0.06)));
+    }
+    for k in 0..steps {
+        push_quad(&mut soup, [low[k], low[k + 1], high[k + 1], high[k]], &|p: Point3| Vec3 { x: p.x, y: p.y, z: 0.0 });
+    }
+    soup
 }
 
 /// The cylinder under the knob: radius 10 about Z from z = 0.

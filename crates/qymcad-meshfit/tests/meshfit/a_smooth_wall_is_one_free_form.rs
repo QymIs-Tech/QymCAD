@@ -1,7 +1,7 @@
 //! A SMOOTH WALL IS ONE FREE FORM: a bicubic B-spline fitted to the whole wall, every corner of it near the surface,
 //! with a modest net of poles - not a mosaic of primitives lying on it strip by strip (a smooth handle came back as
-//! 1 887 strips of cylinders). A saddle and a wave as open sheets each come back one spline face; the vaulted box comes
-//! back its five planes and one spline top, every edge run by both its faces.
+//! 1 887 strips of cylinders). A saddle, a wave and the side of a loft as open sheets each come back one spline face;
+//! the vaulted box comes back its five planes and one spline top, every edge run by both its faces.
 
 use qymcad_math::Point3;
 use qymcad_meshfit::{RecogniseSettings, RecognisedFace, RecognisedSurface, SurfaceKind};
@@ -21,12 +21,16 @@ struct Row {
     sag: f64,
 }
 
-fn rows() -> [Row; 2] {
+fn rows() -> [Row; 3] {
     let saddle = |p: Point3| 0.01 * (p.x * p.x - p.y * p.y);
     let wave = |p: Point3| 2.0 * (p.x / 8.0).sin() * (p.y / 10.0).cos();
+    // the side of a smooth loft: bent one way only, its radius running slowly across it - 46 mm across, it is seven
+    // strips of cylinders, which a gate of eight left seven faces
+    let loft_side = |p: Point3| p.x * p.x / 117.0 + 1.2e-5 * p.x * p.x * p.x;
     [
         Row { name: "saddle", soup: sheet(20.0, 60, &saddle), sag: 0.003 },
         Row { name: "wave", soup: sheet(30.0, 70, &wave), sag: 0.006 },
+        Row { name: "side of a loft", soup: sheet(23.0, 80, &loft_side), sag: 0.003 },
     ]
 }
 

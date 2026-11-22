@@ -67,6 +67,12 @@ fn trace(edge: &Edge, part: &Partition, tol: &Tolerance) -> Traced {
     };
     let Some(first) = part.surface(edge.left) else { return Traced::Unfitted };
     let Some(second) = right else { return Traced::Unfitted };
+    // two sides on one and the same surface (the halves of a crest a thread is cut into) meet where the plane through
+    // their axis cut them, on no circle about that axis: a circle at the mean height of a diagonal side 0.153 mm high
+    // fits its ends 0.076 off, inside the room left for tangent surfaces, and the loop of each half does not close
+    if first == second {
+        return Traced::Unfitted;
+    }
     let pair = Pair { first, second };
     let near = CURVE_WITHIN * tol.distance + AXIS_NEAR_SHARE * size(first).max(size(second));
     let circle = common_axis(&pair, near).and_then(|axis| circle_about(&pair, axis, &edge.points));

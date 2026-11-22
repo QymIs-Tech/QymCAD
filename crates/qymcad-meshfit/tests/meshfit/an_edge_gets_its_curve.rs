@@ -2,7 +2,8 @@
 //! invented where they do not. A cube's edges are lines along its axes, a washer's are circles of 5 and 10 about Z, a
 //! rounded bar's are tangent lines where a rounding leaves a flat side and circles of 2 about the corner spheres'
 //! centres where it meets them, and the edge where a cylinder meets a sphere set 0.1 off its axis - a curve whose
-//! height swings by 0.63 round the axis - is no circle.
+//! height swings by 0.63 round the axis - is no circle. The halves a band wound round its axis is cut into, each on the
+//! same cylinder, meet on no circle about it.
 
 use qymcad_math::Point3;
 use qymcad_meshfit::{
@@ -10,7 +11,7 @@ use qymcad_meshfit::{
 };
 
 use crate::shapes::{
-    BAR_ROUND, GridCube, bar_corner_centres, gridded_cube, knob_on_a_post, recognised, rounded_bar, washer,
+    BAR_ROUND, GridCube, bar_corner_centres, gridded_cube, knob_on_a_post, recognised, rounded_bar, washer, wound_band,
 };
 
 /// The corners an edge ends in.
@@ -130,4 +131,28 @@ fn a_sphere_off_the_axis_meets_a_cylinder_in_no_circle() {
             seam.curve
         );
     }
+}
+
+#[test]
+fn the_halves_of_a_band_wound_round_its_axis_meet_on_no_circle_about_it() {
+    let r = recognised(&wound_band(), &RecogniseSettings::default()).expect("a recognition");
+    let surface = |f: usize| match r.faces.get(f) {
+        Some(RecognisedFace::Surface(face)) => Some(&face.surface),
+        _ => None,
+    };
+    let mut halves = 0;
+    let mut circles = Vec::new();
+    for (e, edge) in r.edges.iter().enumerate() {
+        let EdgeSide::Face(right) = edge.right else { continue };
+        if let Some(left) = surface(edge.left)
+            && surface(right) == Some(left)
+        {
+            halves += 1;
+            if matches!(edge.curve, EdgeCurve::Circle(_)) {
+                circles.push(format!("edge {e} between two faces of one surface runs along {:?}", edge.curve));
+            }
+        }
+    }
+    assert!(halves > 0, "the band was not cut into halves on one surface: {} faces", r.faces.len());
+    assert!(circles.is_empty(), "{}", circles.join("\n"));
 }

@@ -23,8 +23,10 @@ const WALL_FROM: usize = 30;
 /// plane square to its mean normal, and the fit holds a turn of 75 deg; the piece is cut short of it at 60.
 const WALL_TURN: Angle = Angle::radians(core::f64::consts::FRAC_PI_3);
 
-/// How many tiles make a mosaic of strips.
-const MOSAIC_FROM: usize = 8;
+/// How many tiles make a mosaic of strips: a side of a smooth loft, its bend changing slowly, is seven strips of
+/// cylinders of radii 56 to 61 (and a sheet of that bend 46 mm across seven too), which the ways of bending take for
+/// one; a rounded bar's rim is eight tiles, kept out by the spread of its normals, not by their count.
+const MOSAIC_FROM: usize = 7;
 
 /// How far the normals of a curved tile may spread for it to be a strip, from their mean: half of 60 deg. A strip of a
 /// free form turns through 10 to 20 deg of its cylinder; a rounding through its quarter turn.
@@ -151,8 +153,8 @@ fn into_wall(g: &Grower<'_>, part: &mut Partition, piece: &[usize], sag: f64) ->
     Wall::Held
 }
 
-/// A MOSAIC OF STRIPS, however alike they bend: many tiles, half the piece or more on curved tiles each turning
-/// through a narrow arc. A free form whose bend changes slowly is cut into strips of cylinders of radii within a
+/// A MOSAIC OF STRIPS, however alike they bend: [`MOSAIC_FROM`] tiles or more, half the piece or more on curved tiles
+/// each turning through a narrow arc. A free form whose bend changes slowly is cut into strips of cylinders of radii within a
 /// quarter of each other, which the ways of bending take for a rounding - measured on a smooth handle, 81 004
 /// triangles of walls were left as strips so. A rounding's tiles each turn through a wide arc: a rounded bar's rim is
 /// eight such tiles and no mosaic.
