@@ -39,6 +39,7 @@ mod contract {
         mod recognised_bodies;
         mod recognised_volume;
         mod tessellation;
+        mod the_curvature_across_an_edge_is_each_faces_own;
         mod thread_ends;
         mod thread_pair;
         mod thread_profile;

@@ -1,5 +1,6 @@
 //! The counts and amounts the port speaks in besides lengths and angles: a volume, a number of pieces, the place of a
-//! solid in a body. Each is its own type so a count of pieces cannot be passed where a solid index is meant.
+//! solid in a body, a number of stations along an edge. Each is its own type so a count of pieces cannot be passed
+//! where a solid index is meant.
 
 use serde::{Deserialize, Serialize};
 
@@ -20,6 +21,30 @@ impl PieceCount {
     #[must_use]
     pub const fn of(pieces: u32) -> PieceCount {
         PieceCount { pieces }
+    }
+}
+
+/// How many stations along an edge a question asks at: 1 to [`StationCount::MOST`]. The field is private; every count
+/// went through [`StationCount::of`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct StationCount {
+    stations: u32,
+}
+
+impl StationCount {
+    /// The most stations a question asks at: an edge measured finer than that is measured in pieces.
+    pub const MOST: u32 = 1000;
+
+    /// A count of `stations`, none where it is 0 or past [`StationCount::MOST`].
+    #[must_use]
+    pub const fn of(stations: u32) -> Option<StationCount> {
+        if stations == 0 || stations > Self::MOST { None } else { Some(StationCount { stations }) }
+    }
+
+    /// The count.
+    #[must_use]
+    pub const fn get(self) -> u32 {
+        self.stations
     }
 }
 

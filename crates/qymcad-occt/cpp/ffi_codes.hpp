@@ -479,6 +479,7 @@ enum class QymRowKind : uint32_t {
     Face = 6,  ///< `QymFaceRow`.
     PieceSide = 7,  ///< `QymPieceSideRow`.
     FaceTried = 8,  ///< `QymFaceTriedRow`.
+    Curvature = 9,  ///< `QymCurvatureRow`.
 };
 
 /// `ExactFormat`.

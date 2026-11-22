@@ -8,18 +8,19 @@ when one of them finds the contract wrong or missing something, it stops and say
 
 | File | What it holds | Who changes it |
 | --- | --- | --- |
-| `src/ffi.rs` | the only `extern "C"` block of the program (82 entries), the readers of C++ views (`QymSlice::read`, `QymStr::bytes`, `QymRowsView::rows`), the typed readers of the facts union | contract |
+| `src/ffi.rs` | the only `extern "C"` block of the program (83 entries), the readers of C++ views (`QymSlice::read`, `QymStr::bytes`, `QymRowsView::rows`), the typed readers of the facts union | contract |
 | `src/ffi/wire.rs` | `Code<T>`, the number a code enum crosses as, and `CodeOf` | contract |
 | `src/ffi/codes.rs` | every code enum and its numbers | contract |
 | `src/ffi/base.rs` | geometry, lists, text, names, labels, options, context, status and facts, rows, process records | contract |
 | `src/ffi/profile.rs` | the profile wire and the asks of the tools from profiles and numbers | contract |
 | `src/ffi/asks.rs` | the asks of the entries that work on held shapes | contract |
-| `src/ffi/answers.rs` | question asks and answers, the views of result objects, naming rows, exchange records, opaque result types | contract |
+| `src/ffi/questions.rs` | question asks, their fixed answers and the rows of their list answers | contract |
+| `src/ffi/answers.rs` | the views of result objects, naming rows, exchange records, how a list answer reads its rows, opaque result types | contract |
 | `src/ffi/recognised.rs` | the request of `qym_build_recognised` and `qym_try_recognised`, its codes, and the row of the trial (`QymFaceTriedRow`) | contract |
-| `cpp/ffi.hpp` | the contract in words, the role table, the 82 entry declarations | contract |
+| `cpp/ffi.hpp` | the contract in words, the role table, the 83 entry declarations | contract |
 | `cpp/ffi_codes.hpp` | the codes, written from the Rust lists | contract |
 | `cpp/ffi_records.hpp`, `cpp/ffi_asks.hpp`, `cpp/ffi_recognised.hpp`, `cpp/ffi_answers.hpp` | the C++ twins of the records | contract |
-| `cpp/common.hpp` | the helpers every C++ file is written with: status and guard, checks, conversions, labels, the shape, the one lookup of faces and edges by name (`qym_find_by_name`), the one middle of a face (`qym_face_middle`), the order of the legs of a chamfer by the axes (`qym_leg_faces`), rows, booleans, locks, the naming door, the one heal of a shape (`qym_healed`), the largest tolerance (`qym_largest_tolerance`), a solid turned to face out (`qym_face_out`), the shared declarations | contract |
+| `cpp/common.hpp` | the helpers every C++ file is written with: status and guard, checks, conversions, labels, the shape, the one lookup of faces and edges by name (`qym_find_by_name`), the one middle of a face (`qym_face_middle`), the order of the legs of a chamfer by the axes (`qym_leg_faces`), rows, booleans, locks, the naming door, the one heal of a shape (`qym_healed`), the largest tolerance (`qym_largest_tolerance`), a solid turned to face out (`qym_face_out`), whether an edge can carry a blend (`qym_bladeable`), the tolerance of the derivatives a normal or a curvature is read with (`QYM_NORMAL_TOLERANCE`), the shared declarations | contract |
 | `cpp/histories.hpp` | what became of an element in an algorithm: the history records the carrying of labels reads (included by `common.hpp`) | contract |
 | `cpp/build.hpp` | the declarations shared by the split files of half A: `qym_chain_build`, `qym_islands_swept` (`build.cpp`), `qym_blend_seams_moved_off` (`blend_seams.cpp`) | half A |
 | `cpp/recognised.hpp` | what the split recognised files share: `QymRecognisedFaces`, `qym_recognised_faces`, `qym_recognised_surface` | half B |
@@ -169,21 +170,23 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 80 | `qym_ask_marks` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
 | 81 | `qym_ask_tolerance` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
 | 82 | `qym_blend_room` | `blend_limit.cpp` | A | `bridge::blend` | `BodyNotHeld{Source}`; the largest rounding the planar faces beside each edge hold, `Unbounded` where not measured |
+| 83 | `qym_ask_edge_curvature` | `questions_curvature.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}`, `EdgesNotFound`; rows of `QymCurvatureRow`: the normal curvature of the two faces of an edge across it at the stations asked |
 
-Split summary: half A, 8 jobs in 14 files, 35 entries (`build.cpp` 0 - the reader of profiles and the sweep of
-regions -, `build_prism.cpp` 1, `build_sweep.cpp` 3, `build_primitive.cpp` 2, `boolean.cpp` 7, `blend.cpp` 4,
-`blend_seams.cpp` 0 - the seams moved off -, `blend_limit.cpp` 2, `shell.cpp` 3, `faces_tilt.cpp` 2, `faces_cut.cpp` 3,
-`faces_design.cpp` 4, `helical.cpp` 1, `heal.cpp` 3); half B, 13 files, 47 entries (`signals.cpp` 5,
-`handles.cpp` 4, `questions.cpp` 15, `mesh.cpp` 6, `mesh_body.cpp` 1, `recognised.cpp` 2 with `recognised_faces.cpp` and
-`recognised_surfaces.cpp`, `naming.cpp` 6 with `naming_merge.cpp`, `exchange.cpp` 3 with `exchange_names.cpp`, `exchange_write.cpp` 1, `blob.cpp`
-4). Half B also defines the shared functions `common.hpp` declares for it: `qym_signals_here`, `qym_alone`
-(`signals.cpp`), `qym_own_copy` (`handles.cpp`), `qym_exact_volume`, `qym_rough_volume`, `qym_validity`, `qym_kind_of`,
-`qym_largest_tolerance` (`questions.cpp`), `qym_result`, `qym_born`, `qym_note_beside` (`naming.cpp`), `qym_mesh_shells` (`mesh_body.cpp`); half A
-defines `qym_wire_build` (`build.cpp`), the one heal `qym_healed`, `qym_over_ceiling`, `qym_face_out` and
-`qym_heal_pinched_faces` (`heal.cpp`, the last given the session's context so its
-low-level builders run on the session's parallel switch). `qym_find_by_name` and `qym_face_middle` are inline in
-`common.hpp`: every entry that takes names from its request finds its faces and edges by the one, and the naming facts
-and the faces asked of a body place a face by the other.
+Split summary: half A, 8 jobs in 14 files, 35 entries (`build.cpp` 0 - the reader of profiles and the sweep of regions
+-, `build_prism.cpp` 1, `build_sweep.cpp` 3, `build_primitive.cpp` 2, `boolean.cpp` 7, `blend.cpp` 4, `blend_seams.cpp`
+0 - the seams moved off -, `blend_limit.cpp` 2, `shell.cpp` 3, `faces_tilt.cpp` 2, `faces_cut.cpp` 3, `faces_design.cpp`
+4, `helical.cpp` 1, `heal.cpp` 3); half B, 15 files, 48 entries (`signals.cpp` 5, `handles.cpp` 4, `questions.cpp` 15
+with `questions_curvature.cpp` 1, `mesh.cpp` 6, `mesh_body.cpp` 1, `recognised.cpp` 2 with `recognised_faces.cpp` and
+`recognised_surfaces.cpp`, `naming.cpp` 6 with `naming_merge.cpp`, `exchange.cpp` 3 with `exchange_names.cpp`,
+`exchange_write.cpp` 1, `blob.cpp` 4). Half B also defines the shared functions `common.hpp` declares for it:
+`qym_signals_here`, `qym_alone` (`signals.cpp`), `qym_own_copy` (`handles.cpp`), `qym_exact_volume`, `qym_rough_volume`,
+`qym_validity`, `qym_kind_of`, `qym_largest_tolerance` (`questions.cpp`), `qym_result`, `qym_born`, `qym_note_beside`
+(`naming.cpp`), `qym_mesh_shells` (`mesh_body.cpp`), `qym_mid_on_face`, `qym_normal_at` (`mesh.cpp`); half A defines `qym_wire_build` (`build.cpp`), the one heal
+`qym_healed`, `qym_over_ceiling`, `qym_face_out` and `qym_heal_pinched_faces` (`heal.cpp`, the last given the session's
+context so its low-level builders run on the session's parallel switch). `qym_find_by_name`, `qym_face_middle` and `qym_bladeable`
+are inline in `common.hpp`: every entry that takes names from its request finds its faces and edges by the first, the
+naming facts and the faces asked of a body place a face by the second, and the blends and the curvature across an edge
+know an edge with two faces of its own by the third.
 
 The C++ files beyond the list of the kernel spec (5.7): `handles.cpp` (the lifecycle of shapes and rows, which every
 other file assumes and none owns), `questions.cpp` (the questions, which the old tree kept in a file named after
@@ -281,6 +284,7 @@ The door asks `qym_ask_names_held` before every work that names faces or edges, 
 | `FaceAxis` | `qym_ask_face_axis` |
 | `Edges` | `qym_edges_list` |
 | `FaceEdges` | `qym_ask_face_edges` |
+| `EdgeCurvature` | `qym_ask_edge_curvature` |
 | `Validity` | `qym_ask_validity` |
 | `Volume` | `qym_ask_volume{Exact}` |
 | `Solids` | `qym_ask_solids` |

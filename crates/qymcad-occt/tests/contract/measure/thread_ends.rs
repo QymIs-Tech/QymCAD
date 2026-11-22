@@ -445,6 +445,7 @@ fn an_auger_flight_is_flush_with_the_shaft_and_fades_where_asked() {
             | Answer::FaceAxis(_)
             | Answer::Edges(_)
             | Answer::FaceEdges(_)
+            | Answer::EdgeCurvature(_)
             | Answer::Validity(_)
             | Answer::Volume(_)
             | Answer::Solids(_)

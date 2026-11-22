@@ -248,6 +248,9 @@ The questions asked of held shapes, never changing them: what a shape is, its vo
 - `pub(crate) fn face_axis(cx: &Context, shape: &Shape, face: NameId) -> Result<FaceAxis, Refused>` - The axis of the face `face` of `shape`.
 - `fn axis_of(out: QymFaceAxisOut, step: &'static str) -> Result<FaceAxis, Refused>` - The axis a face's answer carries.
 - `pub(crate) fn face_edges(cx: &Context, shape: &Shape, face: NameId) -> Result<Vec<Label>, Refused>` - The labels of the edges bounding the face `face` of `shape`.
+- `pub(crate) struct CurvatureRow` - One station of an edge: where, the direction across it, and the normal curvature of each of its faces that way.
+- `pub(crate) struct FaceCurvatureRow` - The curvature of one face across an edge.
+- `pub(crate) fn edge_curvature(cx: &Context, shape: &Shape, edge: NameId, stations: StationCount) -> Result<Vec<CurvatureRow>, Refused>` - The curvature of the two faces of `edge` across it at `stations` along it.
 - `pub(crate) fn min_round(cx: &Context, shape: &Shape) -> Result<Option<Length>, Refused>` - The smallest radius of a round face of the shape, or none.
 - `pub(crate) fn interference(cx: &Context, pair: PlacedPair<'_>) -> Result<Option<Volume>, Refused>` - The volume two placed shapes share, or `None` when the kernel could not measure it.
 - `pub(crate) struct PlacedPair` - Two placed shapes asked about together.
@@ -461,30 +464,8 @@ The one door into the kernel: [`OcctFactory`] sets the process up once and opens
 
 ## `qymcad_occt::ffi::answers`
 
-The requests and answers of the entries that ask, tessellate, name and exchange: question asks and their fixed
+The requests and answers of the entries that tessellate, name and exchange: the views of the result objects (mesh,
 
-- `pub(crate) struct QymKindOut` - `qym_ask_kind`: what a shape is.
-- `pub(crate) struct QymRoomOut` - `qym_blend_room`: what the faces beside one edge asked hold of a rounding.
-- `pub(crate) struct QymToleranceOut` - `qym_ask_tolerance`: the largest tolerance of a shape.
-- `pub(crate) struct QymVolumeAsk` - `qym_ask_volume`.
-- `pub(crate) struct QymVolumeOut` - The answer of `qym_ask_volume`: zero for a sheet and for an empty shape.
-- `pub(crate) struct QymValidityOut` - The answer of `qym_ask_validity`: `BRepCheck_Analyzer` with its geometric checks, remembered on the shape.
-- `pub(crate) struct QymMarksOut` - The answer of `qym_ask_marks`: what a shape holds of what was learnt of it; `validity` is read only when `checked` is known.
-- `pub(crate) struct QymBoundsAsk` - `qym_ask_bounds`.
-- `pub(crate) struct QymBoundsOut` - The answer of `qym_ask_bounds`: [`qymcad_math::Box3`].
-- `pub(crate) struct QymSolidRow` - A row of `qym_ask_solids`: one solid in the order of the shape (for the pieces of a split, back to front along the plane's normal).
-- `pub(crate) struct QymFaceAxisOut` - The answer of `qym_ask_face_axis`: [`qymcad_kernel_port::FaceAxis`].
-- `pub(crate) struct QymFaceRow` - A row of `qym_ask_faces`: [`qymcad_kernel_port::FaceInfo`], one per face in the order of the shape.
-- `pub(crate) struct QymFaceAsk` - A face of a shape by name: `qym_ask_face_axis`, `qym_ask_face_edges`.
-- `pub(crate) struct QymMinRoundOut` - The answer of `qym_ask_min_round`: the smallest radius of a round face of the shape, for a shell's wall.
-- `pub(crate) struct QymPlacedShape` - A shape placed for a clash question.
-- `pub(crate) struct QymClashAsk` - `qym_ask_interference`: the volume two placed shapes share, measured on copies.
-- `pub(crate) struct QymInterferenceOut` - The answer of `qym_ask_interference`: [`qymcad_kernel_port::Overlap`] before its 1e-3 mm^3 floor, which the Rust side applies.
-- `pub(crate) struct QymNamesAsk` - `qym_ask_names_held`: which names a shape carries among its faces or edges.
-- `pub(crate) struct QymNamesHeldOut` - The answer of `qym_ask_names_held` beside the rows of the names missing.
-- `pub(crate) struct QymPairAsk` - Two shapes: `qym_ask_shares`.
-- `pub(crate) struct QymBlendKeptAsk` - `qym_blend_kept_in`: a result of a blend and the body it blends.
-- `pub(crate) struct QymShareOut` - The answer of `qym_ask_shares`.
 - `pub(crate) struct QymMeshFace` - The faces of a tessellation: a run of triangles per face, in the order of the shape's unique faces (the place a [`qymcad_kernel_port::FaceIndex`] counts by).
 - `pub(crate) struct QymMeshView` - What a `QymMesh` holds, valid until it is freed.
 - `pub(crate) struct QymEdgeCircle` - The circle of an edge row.
@@ -523,6 +504,8 @@ The requests and answers of the entries that ask, tessellate, name and exchange:
 - `impl QymRow for QymName`
   - `const KIND: QymRowKind`
 - `impl QymRow for QymSolidRow`
+  - `const KIND: QymRowKind`
+- `impl QymRow for QymCurvatureRow`
   - `const KIND: QymRowKind`
 - `impl QymRow for QymFaceRow`
   - `const KIND: QymRowKind`
@@ -702,6 +685,35 @@ The requests of the entries that build a shape from numbers and plane profiles: 
 - `pub(crate) enum QymRecess` - The step at the top of a hole: [`qymcad_kernel_port::Recess`].
 - `pub(crate) struct QymHoleTool` - What drills a hole: [`qymcad_kernel_port::HoleTool`].
 - `pub(crate) struct QymHoleAsk` - `qym_build_hole_tool`: the drill of every site fused into one tool; the cut is `qym_build_boolean`.
+
+## `qymcad_occt::ffi::questions`
+
+The requests and answers of the entries that ask: question asks, their fixed answers and the rows a list answer of
+
+- `pub(crate) struct QymKindOut` - `qym_ask_kind`: what a shape is.
+- `pub(crate) struct QymRoomOut` - `qym_blend_room`: what the faces beside one edge asked hold of a rounding.
+- `pub(crate) struct QymToleranceOut` - `qym_ask_tolerance`: the largest tolerance of a shape.
+- `pub(crate) struct QymVolumeAsk` - `qym_ask_volume`.
+- `pub(crate) struct QymVolumeOut` - The answer of `qym_ask_volume`: zero for a sheet and for an empty shape.
+- `pub(crate) struct QymValidityOut` - The answer of `qym_ask_validity`: `BRepCheck_Analyzer` with its geometric checks, remembered on the shape.
+- `pub(crate) struct QymMarksOut` - The answer of `qym_ask_marks`: what a shape holds of what was learnt of it; `validity` is read only when `checked` is known.
+- `pub(crate) struct QymBoundsAsk` - `qym_ask_bounds`.
+- `pub(crate) struct QymBoundsOut` - The answer of `qym_ask_bounds`: [`qymcad_math::Box3`].
+- `pub(crate) struct QymEdgeCurvatureAsk` - `qym_ask_edge_curvature`: the edge of `shape` by its name, how many stations along it.
+- `pub(crate) struct QymCurvatureRow` - A row of `qym_ask_edge_curvature`: a station of the edge, the direction across it in the tangent plane of its first face, and the normal curvature of each of its faces that way, signed to the face's outward normal.
+- `pub(crate) struct QymSolidRow` - A row of `qym_ask_solids`: one solid in the order of the shape (for the pieces of a split, back to front along the plane's normal).
+- `pub(crate) struct QymFaceAxisOut` - The answer of `qym_ask_face_axis`: [`qymcad_kernel_port::FaceAxis`].
+- `pub(crate) struct QymFaceRow` - A row of `qym_ask_faces`: [`qymcad_kernel_port::FaceInfo`], one per face in the order of the shape.
+- `pub(crate) struct QymFaceAsk` - A face of a shape by name: `qym_ask_face_axis`, `qym_ask_face_edges`.
+- `pub(crate) struct QymMinRoundOut` - The answer of `qym_ask_min_round`: the smallest radius of a round face of the shape, for a shell's wall.
+- `pub(crate) struct QymPlacedShape` - A shape placed for a clash question.
+- `pub(crate) struct QymClashAsk` - `qym_ask_interference`: the volume two placed shapes share, measured on copies.
+- `pub(crate) struct QymInterferenceOut` - The answer of `qym_ask_interference`: [`qymcad_kernel_port::Overlap`] before its 1e-3 mm^3 floor, which the Rust side applies.
+- `pub(crate) struct QymNamesAsk` - `qym_ask_names_held`: which names a shape carries among its faces or edges.
+- `pub(crate) struct QymNamesHeldOut` - The answer of `qym_ask_names_held` beside the rows of the names missing.
+- `pub(crate) struct QymPairAsk` - Two shapes: `qym_ask_shares`.
+- `pub(crate) struct QymBlendKeptAsk` - `qym_blend_kept_in`: a result of a blend and the body it blends.
+- `pub(crate) struct QymShareOut` - The answer of `qym_ask_shares`.
 
 ## `qymcad_occt::ffi::recognised`
 
@@ -1112,6 +1124,7 @@ THE QUESTION DOOR: every [`Question`] answered of the held shapes, which the bri
 - `impl Asking<'_>`
   - `fn held(&self, body: BodyKey, input: InputBody) -> Result<&Shape, Refused>` - The held body `body`, named as `input` in a refusal.
 - `pub(super) fn answer(asking: &Asking<'_>, question: &Question) -> Result<Answer, Refused>` - The answer of `question`.
+- `fn station_of(row: bridge::CurvatureRow) -> CurvatureStation` - A station of an edge as the port says it: each face by its name.
 - `fn clashes(asking: &Asking<'_>, bodies: &[PlacedBody]) -> Result<Vec<Clash>, Refused>` - The pairs of bodies of different parts that go into each other by more than [`CLASH_FLOOR`].
 - `fn edges(cx: &Context, shape: &Shape) -> Result<Vec<EdgeInfo>, Refused>` - The edges of a body with all the kernel knows of them; an edge with no name (an edge of no face) is not told.
 

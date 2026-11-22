@@ -7,6 +7,7 @@
 // defines it.
 
 #include <Bnd_Box.hxx>
+#include <BRep_Tool.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <ElSLib.hxx>
@@ -40,6 +41,7 @@
 #include <gp_Dir.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Pnt2d.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
@@ -685,6 +687,8 @@ template <>
 struct QymRowKindOf<QymPieceSideRow> { static constexpr QymRowKind kind = QymRowKind::PieceSide; };
 template <>
 struct QymRowKindOf<QymFaceTriedRow> { static constexpr QymRowKind kind = QymRowKind::FaceTried; };
+template <>
+struct QymRowKindOf<QymCurvatureRow> { static constexpr QymRowKind kind = QymRowKind::Curvature; };
 
 /// The rows of `rows` as a list to hand out with `qym_hand_out`.
 template <class Row>
@@ -906,6 +910,23 @@ inline std::optional<double> qym_second_leg(double leg, double angle, double apa
 /// Two faces whose normals at the middle of their edge agree to this cosine meet smoothly: about 1.5 deg. Read by the
 /// listing of edges (`mesh.cpp`) and by the rounding by a chord (`blend_chord.cpp`).
 constexpr double QYM_SMOOTH_COSINE = 0.99965;
+/// The tolerance of the derivatives a normal or a curvature of a surface at a point is read with (`GeomLProp_SLProps`).
+constexpr double QYM_NORMAL_TOLERANCE = 1e-6;
+/// Where the point `mid` at parameter `t` of edge `ed` stands on face `fc`, as (u, v) of its surface: off the edge's
+/// curve on that face where `t` lies in its range, else by projecting `mid`; false where it was not found. Defined in
+/// `mesh.cpp`; read by the listing of edges and the curvature across an edge (`questions_curvature.cpp`).
+bool qym_mid_on_face(const TopoDS_Edge& ed, const TopoDS_Face& fc, double t, const gp_Pnt& mid, gp_Pnt2d& uv);
+/// AN EDGE A BLEND CAN RUN ALONG: not the point of a pole (no line at all), not the seam of a round face (the face
+/// meets itself there, nothing to round), and with a face on either side. Handed to the kernel, the bevel of every edge
+/// of a ball cut by a quarter crashed the program outright (SIGSEGV in the corner of three bevels at the pole). An edge
+/// closed on one of its faces and bounding another is still an edge: the cut lying along a seam leaves one so, and
+/// that is what the moving of seams is for. Read by the blends (`blend*.cpp`) and the curvature across an edge
+/// (`questions_curvature.cpp`).
+inline bool qym_bladeable(const TopoDS_Edge& e, const QymShapeAncestors& e2f) {
+    if (BRep_Tool::Degenerated(e) || !e2f.Contains(e)) return false;
+    const QymShapeList& faces = e2f.FindFromKey(e);
+    return faces.Extent() == 2 && !faces.First().IsSame(faces.Last());
+}
 /// The normal of face `fc` out of the body at the point `mid` at parameter `t` of edge `ed`, or false where it has
 /// none there. Defined in `mesh.cpp`.
 bool qym_normal_at(const TopoDS_Edge& ed, const TopoDS_Face& fc, double t, const gp_Pnt& mid, gp_Dir& out);

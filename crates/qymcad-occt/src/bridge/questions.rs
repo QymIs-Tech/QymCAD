@@ -8,18 +8,18 @@
               locals"
 )]
 
-use qymcad_kernel_port::{BodyMarks, FaceAxis, MadeFaces, NameId, SurfaceKind, Validity};
+use qymcad_kernel_port::{BodyMarks, FaceAxis, MadeFaces, NameId, StationCount, SurfaceKind, Validity};
 use qymcad_math::{AxisLine, Box3, Length, Placement, Point3, Span3, Unit3, Volume};
 
 use crate::ffi::{
-    Code, QymAxis, QymBodyKind, QymBoundsAsk, QymBoundsOut, QymBoxMethod, QymBoxState, QymClashAsk, QymElement,
-    QymFaceAsk, QymFaceAxisOut, QymFaceRow, QymHas, QymInterferenceOut, QymKindOut, QymLabel, QymMark, QymMarksOut,
-    QymMeasure, QymMinRoundOut, QymName, QymNamesAsk, QymNamesHeldOut, QymPairAsk, QymPlacedShape, QymPoint3,
-    QymPrecision, QymRoundness, QymShareOut, QymSharing, QymSlice, QymSolidRow, QymSurfaceKind, QymToleranceOut,
-    QymValidity, QymValidityOut, QymVec3, QymVolumeAsk, QymVolumeOut, qym_ask_bounds, qym_ask_face_axis,
-    qym_ask_face_edges, qym_ask_faces, qym_ask_interference, qym_ask_kind, qym_ask_marks, qym_ask_min_round,
-    qym_ask_names_held, qym_ask_shares, qym_ask_solids, qym_ask_tolerance, qym_ask_validity, qym_ask_volume,
-    qym_keep_exact_box,
+    Code, QymAxis, QymBodyKind, QymBoundsAsk, QymBoundsOut, QymBoxMethod, QymBoxState, QymClashAsk, QymCurvatureRow,
+    QymEdgeCurvatureAsk, QymElement, QymFaceAsk, QymFaceAxisOut, QymFaceRow, QymHas, QymInterferenceOut, QymKindOut,
+    QymLabel, QymMark, QymMarksOut, QymMeasure, QymMinRoundOut, QymName, QymNamesAsk, QymNamesHeldOut, QymPairAsk,
+    QymPlacedShape, QymPoint3, QymPrecision, QymRoundness, QymShareOut, QymSharing, QymSlice, QymSolidRow,
+    QymSurfaceKind, QymToleranceOut, QymValidity, QymValidityOut, QymVec3, QymVolumeAsk, QymVolumeOut, qym_ask_bounds,
+    qym_ask_edge_curvature, qym_ask_face_axis, qym_ask_face_edges, qym_ask_faces, qym_ask_interference, qym_ask_kind,
+    qym_ask_marks, qym_ask_min_round, qym_ask_names_held, qym_ask_shares, qym_ask_solids, qym_ask_tolerance,
+    qym_ask_validity, qym_ask_volume, qym_keep_exact_box,
 };
 
 use super::handles::{answer_and_rows, rows_out};
@@ -312,6 +312,53 @@ pub(crate) fn face_edges(cx: &Context, shape: &Shape, face: NameId) -> Result<Ve
         unsafe { qym_ask_face_edges(cx.record(), &raw const ask, out) }
     })?;
     rows.into_iter().map(|r| Label::of(r).ok_or_else(|| Refused::fault(step, "an edge label of no code"))).collect()
+}
+
+/// One station of an edge: where, the direction across it, and the normal curvature of each of its faces that way.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CurvatureRow {
+    /// The point of the edge.
+    pub(crate) at: Point3,
+    /// The direction across it.
+    pub(crate) across: Option<Unit3>,
+    /// The first face and its curvature.
+    pub(crate) first: FaceCurvatureRow,
+    /// The second face and its curvature.
+    pub(crate) second: FaceCurvatureRow,
+}
+
+/// The curvature of one face across an edge.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FaceCurvatureRow {
+    /// The face, where it carries a label.
+    pub(crate) face: Option<Label>,
+    /// The normal curvature, 1/mm, signed to the face's outward normal.
+    pub(crate) curvature: f64,
+}
+
+/// The curvature of the two faces of `edge` across it at `stations` along it.
+pub(crate) fn edge_curvature(
+    cx: &Context,
+    shape: &Shape,
+    edge: NameId,
+    stations: StationCount,
+) -> Result<Vec<CurvatureRow>, Refused> {
+    let step = "ask/edge-curvature";
+    let ask = QymEdgeCurvatureAsk { shape: shape.ptr(), edge: name_record(edge), stations: stations.get() };
+    let rows: Vec<QymCurvatureRow> = rows_out(step, |out| {
+        // SAFETY: the context, the request and the shape it points to live for the call; `out` points at a local.
+        unsafe { qym_ask_edge_curvature(cx.record(), &raw const ask, out) }
+    })?;
+    // a face the shape holds no label of is handed as a label of no code: no name
+    Ok(rows
+        .into_iter()
+        .map(|r| CurvatureRow {
+            at: point_of(r.at),
+            across: unit_of(r.across),
+            first: FaceCurvatureRow { face: Label::of(r.first_face), curvature: r.first },
+            second: FaceCurvatureRow { face: Label::of(r.second_face), curvature: r.second },
+        })
+        .collect())
 }
 
 /// The smallest radius of a round face of the shape, or none.

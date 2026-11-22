@@ -57,8 +57,6 @@ namespace {
 /// The band of a boss's side left under an R2 rounding of its top (an imported frame) meshed at 0.01 mm and not at 0.05
 /// or 0.2 - the same step again gave the same hole.
 constexpr double QYM_FINER_STEPS[] = {1.0, 0.25, 0.0625, 0.015625};
-/// The tolerance of the normal of a surface at a point (`GeomLProp_SLProps`).
-constexpr double QYM_NORMAL_TOLERANCE = 1e-6;
 /// The points an edge is drawn by at the least: this many, and this many a span between the knots of a B-spline. Laid by
 /// 24 points along the whole of it, the edge of a side swept from a closed spline of 38 nodes was drawn a polygon whose
 /// middle stood 0.55 mm off the edge.
@@ -281,8 +279,6 @@ QymEdgeRow qym_edge_row(const QymShape& s, const TopoDS_Edge& ed, const QymLabel
 
 }  // namespace
 
-namespace {
-
 /// Where the middle of an edge stands on a face of it, as (u, v) of the face's surface: off the edge's own curve on
 /// that face, at the parameter `t` of its curve - the two run together on an edge of a body. Sought by projecting the
 /// point onto the surface only where the edge has no such curve: projected, a grid of the surface searched for each of
@@ -304,8 +300,6 @@ bool qym_mid_on_face(const TopoDS_Edge& ed, const TopoDS_Face& fc, double t, con
     uv = gp_Pnt2d(u, v);
     return true;
 }
-
-}  // namespace
 
 /// The normal of a face out of the body at the middle of an edge of it, or false where it has none there.
 bool qym_normal_at(const TopoDS_Edge& ed, const TopoDS_Face& fc, double t, const gp_Pnt& mid, gp_Dir& out) {

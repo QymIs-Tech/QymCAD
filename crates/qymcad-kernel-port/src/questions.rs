@@ -6,7 +6,7 @@
 use qymcad_math::{AxisLine, Box3, Length, Placement, Point3, Unit3};
 use qymcad_mesh::{Built, MeshEdge};
 
-use crate::{BodyKey, FaceOn, NameId, PartKey, Volume};
+use crate::{BodyKey, FaceOn, NameId, PartKey, StationCount, Volume};
 
 /// A body placed for a clash question: which body, the part it belongs to, and where it stands.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -41,6 +41,16 @@ pub enum Question {
     FaceEdges {
         /// The face.
         face: FaceOn,
+    },
+    /// The curvature of the two faces of an edge across it, at stations along it: what tells a rounding that meets its
+    /// faces tangent only from one that meets them with its curvature (G2).
+    EdgeCurvature {
+        /// The body.
+        body: BodyKey,
+        /// The edge.
+        edge: NameId,
+        /// How many stations, spread evenly along the edge.
+        stations: StationCount,
     },
     /// Whether a body is a sound solid.
     Validity {
@@ -214,6 +224,29 @@ pub enum Validity {
     Broken,
 }
 
+/// One station of an edge and the curvature of its two faces across it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CurvatureStation {
+    /// The point of the edge.
+    pub at: Point3,
+    /// The direction across the edge in the tangent plane of its first face.
+    pub across: Option<Unit3>,
+    /// The first face.
+    pub first: FaceCurvature,
+    /// The second face.
+    pub second: FaceCurvature,
+}
+
+/// The curvature of one face across an edge.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FaceCurvature {
+    /// The face, where it carries a name.
+    pub face: Option<NameId>,
+    /// The normal curvature across the edge, 1/mm: positive where the face bends away from its outward normal (convex),
+    /// negative where it bends toward it (concave).
+    pub curvature: f64,
+}
+
 /// One solid of a body.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SolidInfo {
@@ -280,6 +313,9 @@ pub enum Answer {
     Edges(Vec<EdgeInfo>),
     /// [`Question::FaceEdges`].
     FaceEdges(Vec<NameId>),
+    /// [`Question::EdgeCurvature`]: the stations where both faces have their curvature defined; none for an edge with
+    /// no two faces of its own (a seam, the point of a pole, a free edge).
+    EdgeCurvature(Vec<CurvatureStation>),
     /// [`Question::Validity`].
     Validity(Validity),
     /// [`Question::Volume`].

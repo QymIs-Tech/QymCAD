@@ -10,6 +10,11 @@ The counts and amounts the port speaks in besides lengths and angles: a volume, 
 - `impl PieceCount`
   - `pub const ONE: PieceCount` - One solid: what a part is made of.
   - `pub const fn of(pieces: u32) -> PieceCount` - A count of `pieces` solids.
+- `pub struct StationCount` - How many stations along an edge a question asks at: 1 to [`StationCount::MOST`].
+- `impl StationCount`
+  - `pub const MOST: u32` - The most stations a question asks at: an edge measured finer than that is measured in pieces.
+  - `pub const fn of(stations: u32) -> Option<StationCount>` - A count of `stations`, none where it is 0 or past [`StationCount::MOST`].
+  - `pub const fn get(self) -> u32` - The count.
 - `pub struct SolidIndex` - The place of one solid among the solids of a body, in the order [`crate::Question::Solids`] lists them (for the pieces of a split: along the normal of the cutting plane, from its back to its front).
 
 ## `qymcad_kernel_port::files`
@@ -335,6 +340,8 @@ Every question the kernel answers about held bodies, and the answer of each, nam
 - `pub enum Junction` - Whether the faces on the two sides of an edge meet smoothly.
 - `pub struct EdgeInfo` - An edge of a body with all the kernel knows of it, in f64 throughout.
 - `pub enum Validity` - Whether a body is sound.
+- `pub struct CurvatureStation` - One station of an edge and the curvature of its two faces across it.
+- `pub struct FaceCurvature` - The curvature of one face across an edge.
 - `pub struct SolidInfo` - One solid of a body.
 - `pub enum SurfaceKind` - The kind of surface a face lies on.
 - `pub struct FaceInfo` - One face of a body.

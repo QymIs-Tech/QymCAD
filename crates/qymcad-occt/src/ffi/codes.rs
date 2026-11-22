@@ -638,6 +638,8 @@ codes! {
         PieceSide = 7,
         /// [`super::QymFaceTriedRow`].
         FaceTried = 8,
+        /// [`super::QymCurvatureRow`].
+        Curvature = 9,
     }
 }
 

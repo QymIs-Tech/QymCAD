@@ -75,7 +75,8 @@ Questions:
 - `KernelSession::ask`, `Question`, `Answer` - every question about held bodies answered on copies, the answer named
   after the question
 - `PlacedBody`, `Clash`, `Overlap`, `EdgeInfo`, `Junction`, `FaceInfo`, `SurfaceKind`, `FaceAxis`, `SolidInfo`,
-  `BodyKind`, `Validity`, `BoxReading`, `BodyMarks`, `MadeFaces` - what the questions ask and the answers hold
+  `BodyKind`, `Validity`, `BoxReading`, `BodyMarks`, `MadeFaces`, `CurvatureStation`, `FaceCurvature` - what the
+  questions ask and the answers hold, the curvature of the faces of an edge across it among them
 - `KernelSession::mesh`, `KernelSession::quality`, `GeomQuality::deflection`, `GeomQuality::angle`, `GeomQuality::step`,
   `MeshStep` - a held body tessellated, by THE tessellation rule of the program
 
@@ -99,7 +100,7 @@ Exchange:
 
 Keys, amounts, cancellation:
 - `BodyKey`, `NodeKey`, `EntityKey`, `PartKey` - the opaque keys the port receives (`from_bits`, `bits`)
-- `PieceCount`, `SolidIndex`, `Volume` - counts and amounts besides lengths and angles
+- `PieceCount`, `SolidIndex`, `StationCount` (`of`, `get`, `MOST`), `Volume` - counts and amounts besides lengths and angles
 - `Stop`, `NeverStop` - the cancellation every long kernel call listens to
 - `DiagnosticSink`, `Diagnostics`, `Diagnostic` - where the developer detail of a refusal goes
 

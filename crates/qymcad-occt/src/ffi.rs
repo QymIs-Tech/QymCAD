@@ -89,18 +89,16 @@ mod base;
 mod codes;
 mod facts;
 mod profile;
+mod questions;
 mod recognised;
 mod wire;
 
 pub(crate) use answers::{
-    QymAbsorbedRow, QymBlendKeptAsk, QymBoundsAsk, QymBoundsOut, QymClashAsk, QymEdgeFacesRow, QymEdgeMiddleRow,
-    QymEdgeOnFaceRow, QymEdgeRow, QymEdges, QymEdgesView, QymEndFaceRow, QymExportNodeRow, QymFaceAsk, QymFaceAxisOut,
-    QymFacePlaceRow, QymFaceRow, QymFaceSplitRow, QymHealOut, QymImport, QymImportNodeRow, QymImportView,
-    QymInterferenceOut, QymKindOut, QymMarksOut, QymMesh, QymMeshFace, QymMeshView, QymMinRoundOut, QymNamesAsk,
-    QymNamesHeldOut, QymNamingFacts, QymNamingFactsView, QymPairAsk, QymPieceSideRow, QymPieceSidesAsk, QymPlacedShape,
-    QymReadAsk, QymReadFaceColourRow, QymRelabel, QymRelabelAsk, QymRelabelOut, QymRoomOut, QymRow, QymSameSurfaceRow,
-    QymShareOut, QymSolidRow, QymToleranceOut, QymUnshareOut, QymValidityOut, QymVolumeAsk, QymVolumeOut, QymWriteAsk,
-    QymWriteFaceColourRow,
+    QymAbsorbedRow, QymEdgeFacesRow, QymEdgeMiddleRow, QymEdgeOnFaceRow, QymEdgeRow, QymEdges, QymEdgesView,
+    QymEndFaceRow, QymExportNodeRow, QymFacePlaceRow, QymFaceSplitRow, QymHealOut, QymImport, QymImportNodeRow,
+    QymImportView, QymMesh, QymMeshFace, QymMeshView, QymNamingFacts, QymNamingFactsView, QymPieceSideRow,
+    QymPieceSidesAsk, QymReadAsk, QymReadFaceColourRow, QymRelabel, QymRelabelAsk, QymRelabelOut, QymRow,
+    QymSameSurfaceRow, QymUnshareOut, QymWriteAsk, QymWriteFaceColourRow,
 };
 pub(crate) use asks::{
     QymAloneAsk, QymAloneTry, QymBlendLimit, QymBlendLimitAsk, QymBooleanAsk, QymBytesAsk, QymChamferAsk,
@@ -136,6 +134,12 @@ pub(crate) use profile::{
     QymLoftAsk, QymPlacedWire, QymPrimitiveAsk, QymPrimitiveShape, QymPrismAsk, QymPrismReach, QymProfiles, QymRecess,
     QymRecessSize, QymRevolveAsk, QymSpanReach, QymSplineRecord, QymSweepAsk, QymSweepPath, QymThroughAllReach,
     QymToolEnds, QymTorusSize, QymUpToFaceReach, QymUpToPlaneReach, QymWire, QymWireEdge, QymWireLoop,
+};
+pub(crate) use questions::{
+    QymBlendKeptAsk, QymBoundsAsk, QymBoundsOut, QymClashAsk, QymCurvatureRow, QymEdgeCurvatureAsk, QymFaceAsk,
+    QymFaceAxisOut, QymFaceRow, QymInterferenceOut, QymKindOut, QymMarksOut, QymMinRoundOut, QymNamesAsk,
+    QymNamesHeldOut, QymPairAsk, QymPlacedShape, QymRoomOut, QymShareOut, QymSolidRow, QymToleranceOut, QymValidityOut,
+    QymVolumeAsk, QymVolumeOut,
 };
 pub(crate) use recognised::{
     QymAngleSpan, QymCircle, QymCoilFace, QymCone, QymCylinder, QymEdgeUse, QymEllipse, QymFaceBuilt, QymFaceTriedRow,
@@ -377,6 +381,14 @@ unsafe extern "C" {
     pub(crate) fn qym_ask_face_edges(
         cx: *const QymContext,
         ask: *const QymFaceAsk,
+        rows: *mut *mut QymRows,
+    ) -> QymStatus;
+
+    /// The curvature of the two faces of an edge across it: rows of [`QymCurvatureRow`] at the stations asked, the ones
+    /// where both faces have their curvature defined.
+    pub(crate) fn qym_ask_edge_curvature(
+        cx: *const QymContext,
+        ask: *const QymEdgeCurvatureAsk,
         rows: *mut *mut QymRows,
     ) -> QymStatus;
 

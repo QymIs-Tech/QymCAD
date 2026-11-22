@@ -32,9 +32,6 @@ QymStatus qym_islands_swept(const QymContext& cx, const gp_Ax3& plane, const Qym
                             QymFaceRole role, const QymIslandSweep& sweep, const QymIslandFinish& finish,
                             std::unique_ptr<QymShape>& out);
 
-/// Whether edge `e` can carry a blend: not degenerate, and with a face on either side that are two faces. Defined in
-/// `blend_edges.cpp`.
-bool qym_bladeable(const TopoDS_Edge& e, const QymShapeAncestors& e2f);
 
 /// The angle between the normals out of faces `a` and `b` of `edge` at the parameter `t` of its curve, radians; none
 /// where a face has no normal there. Defined in `blend_edges.cpp`; read by the bevel by an angle and the rounding by

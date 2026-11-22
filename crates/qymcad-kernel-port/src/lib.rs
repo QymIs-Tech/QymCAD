@@ -30,7 +30,7 @@ mod refused;
 mod roles;
 mod verdict;
 
-pub use amounts::{PieceCount, SolidIndex, Volume};
+pub use amounts::{PieceCount, SolidIndex, StationCount, Volume};
 pub use files::{
     BodyBlob, BodyBlobs, ExactFormat, ExactTree, ExchangeError, ExchangeSource, ExportNode, ExportTree, FaceIndex,
     ImportNode, LengthUnit, NodeIndex, ReadFaceColour, ReadFaceName, ReadSolid, ReleasedBodies, ReleasedName,
@@ -57,8 +57,8 @@ pub use port::{
     NeverStop, Parcel, ParcelAsk, ParcelPlan, Stop,
 };
 pub use questions::{
-    Answer, BodyKind, BodyMarks, BoxReading, Clash, EdgeInfo, FaceAxis, FaceInfo, Junction, MadeFaces, Overlap,
-    PlacedBody, Question, SolidInfo, SurfaceKind, Validity,
+    Answer, BodyKind, BodyMarks, BoxReading, Clash, CurvatureStation, EdgeInfo, FaceAxis, FaceCurvature, FaceInfo,
+    Junction, MadeFaces, Overlap, PlacedBody, Question, SolidInfo, SurfaceKind, Validity,
 };
 pub use refused::{
     BlendStage, EdgeScope, EdgeTakes, FilletEdgeIssue, HelixStage, InputBody, KernelRefusal, Named, PathFault,

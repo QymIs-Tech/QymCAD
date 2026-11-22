@@ -509,7 +509,8 @@ Questions:
 - `KernelSession::ask`, `Question`, `Answer` - every question about held bodies answered on copies, the answer named
   after the question
 - `PlacedBody`, `Clash`, `Overlap`, `EdgeInfo`, `Junction`, `FaceInfo`, `SurfaceKind`, `FaceAxis`, `SolidInfo`,
-  `BodyKind`, `Validity`, `BoxReading`, `BodyMarks`, `MadeFaces` - what the questions ask and the answers hold
+  `BodyKind`, `Validity`, `BoxReading`, `BodyMarks`, `MadeFaces`, `CurvatureStation`, `FaceCurvature` - what the
+  questions ask and the answers hold, the curvature of the faces of an edge across it among them
 - `KernelSession::mesh`, `KernelSession::quality`, `GeomQuality::deflection`, `GeomQuality::angle`, `GeomQuality::step`,
   `MeshStep` - a held body tessellated, by THE tessellation rule of the program
 
@@ -533,7 +534,7 @@ Exchange:
 
 Keys, amounts, cancellation:
 - `BodyKey`, `NodeKey`, `EntityKey`, `PartKey` - the opaque keys the port receives (`from_bits`, `bits`)
-- `PieceCount`, `SolidIndex`, `Volume` - counts and amounts besides lengths and angles
+- `PieceCount`, `SolidIndex`, `StationCount` (`of`, `get`, `MOST`), `Volume` - counts and amounts besides lengths and angles
 - `Stop`, `NeverStop` - the cancellation every long kernel call listens to
 - `DiagnosticSink`, `Diagnostics`, `Diagnostic` - where the developer detail of a refusal goes
 
@@ -547,7 +548,7 @@ Must not:
 
 | Module | Holds | Types | Functions |
 |---|---|---|---|
-| `qymcad_kernel_port::amounts` | The counts and amounts the port speaks in besides lengths and angles: a volume, a number of pieces, the place of a | `PieceCount`, `SolidIndex` | `of` |
+| `qymcad_kernel_port::amounts` | The counts and amounts the port speaks in besides lengths and angles: a volume, a number of pieces, the place of a | `PieceCount`, `SolidIndex`, `StationCount` | `get`, `of` |
 | `qymcad_kernel_port::files` | What crosses the port in and out of files: the shape bytes of a body (one blob version, saved in the bundle), the | `BodyBlob`, `BodyBlobs`, `ExactFormat`, `ExactTree`, `ExchangeError`, `ExchangeSource`, `ExportNode`, `ExportTree`, `FaceIndex`, `ImportNode`, `LengthUnit`, `NodeIndex`, `ReadFaceColour`, `ReadFaceName`, `ReadSolid`, `ReleasedBodies`, `ReleasedName`, `ReleasedRecipe`, `ShapeBytes`, `SolidOfFile`, `WriteFaceColour` | `bytes`, `key`, `new` |
 | `qymcad_kernel_port::keys` | The opaque keys the port receives: a body, the node that made it, a sketch entity, a part. The port allocates | `BodyKey`, `EntityKey`, `NodeKey`, `PartKey` | `bits`, `from_bits` |
 | `qymcad_kernel_port::land` | What a build gives back: the landed body with its display mesh, its naming facts and its yellow notes, all by | `BodyVertex`, `EdgeEnds`, `EdgeLine`, `Landed`, `LandingNote`, `MeetingEdge`, `TrialOutcome` |  |
@@ -560,7 +561,7 @@ Must not:
 | `qymcad_kernel_port::ops::solids` | The ask records of the operations that make or carve a solid from numbers: primitives, holes and helical grooves | `BlockSize`, `Hand`, `HelicalAsk`, `HelixKind`, `HelixPitch`, `HelixRun`, `HoleAsk`, `HoleDepth`, `HoleSite`, `HoleTool`, `PrimitiveAsk`, `PrimitiveShape`, `Recess`, `SiteName` |  |
 | `qymcad_kernel_port::ops` | The one build request of the port: [`BodyOperation`], its [`Work`] (every operation the kernel performs, each | `BodyOperation`, `Combine`, `Joining`, `OpKind`, `SourceUse`, `Work` | `joining`, `kind`, `name`, `source`, `source_check` |
 | `qymcad_kernel_port::port` | The doors of the kernel: the factory that opens a session per document, the session with its one method per job, | `Diagnostic`, `DiagnosticSink`, `Diagnostics`, `GeomQuality`, `KernelFactory`, `KernelSession`, `KernelSettings`, `MeshStep`, `NeverStop`, `Parcel`, `ParcelAsk`, `ParcelPlan`, `Stop` | `angle`, `bodies`, `deflection`, `into_session`, `new`, `note`, `session`, `share`, `silent`, `step` |
-| `qymcad_kernel_port::questions` | Every question the kernel answers about held bodies, and the answer of each, named per question. The one job owned | `Answer`, `BodyKind`, `BodyMarks`, `BoxReading`, `Clash`, `EdgeInfo`, `FaceAxis`, `FaceInfo`, `Junction`, `MadeFaces`, `Overlap`, `PlacedBody`, `Question`, `SolidInfo`, `SurfaceKind`, `Validity` |  |
+| `qymcad_kernel_port::questions` | Every question the kernel answers about held bodies, and the answer of each, named per question. The one job owned | `Answer`, `BodyKind`, `BodyMarks`, `BoxReading`, `Clash`, `CurvatureStation`, `EdgeInfo`, `FaceAxis`, `FaceCurvature`, `FaceInfo`, `Junction`, `MadeFaces`, `Overlap`, `PlacedBody`, `Question`, `SolidInfo`, `SurfaceKind`, `Validity` |  |
 | `qymcad_kernel_port::refused::said` | How every refusal of the kernel is said: a catalogue key per reason, its numbers as typed arguments, and its tone. |  | `key` |
 | `qymcad_kernel_port::refused` | Every refusal the kernel can give, typed, with the operation it was given for. The one job owned here is "say why | `BlendStage`, `EdgeScope`, `EdgeTakes`, `FilletEdgeIssue`, `HelixStage`, `InputBody`, `KernelRefusal`, `Named`, `PathFault`, `PushStage`, `RecogniseStage`, `RefusalReason`, `ShellStage`, `SizeName` |  |
 | `qymcad_kernel_port::roles` | What the faces an operation makes are named after, as the operation hands it to the kernel: the node, the read-only | `ImageNames`, `PickedBy`, `PickedEdge`, `ProfileFrom`, `RoleRecipe`, `RoleSources`, `SideSource` | `bits` |
@@ -1050,13 +1051,14 @@ Must not:
 | `qymcad_occt::door` | THE BUILD DOOR every operation goes through, once, for all of them: the source checked, the work at its size (the |  |  |
 | `qymcad_occt::exchange` | THE EXACT FILES: a STEP or IGES file read from its bytes into its tree, each solid as shape bytes and a display |  |  |
 | `qymcad_occt::factory` | The one door into the kernel: [`OcctFactory`] sets the process up once and opens a session per document. | `OcctFactory`, `StartRefusal` | `blends_built`, `bound_heaps`, `edges_built_alone`, `pool_threads`, `start` |
-| `qymcad_occt::ffi::answers` | The requests and answers of the entries that ask, tessellate, name and exchange: question asks and their fixed |  |  |
+| `qymcad_occt::ffi::answers` | The requests and answers of the entries that tessellate, name and exchange: the views of the result objects (mesh, |  |  |
 | `qymcad_occt::ffi::asks` | The requests of the entries that work on held shapes: booleans and copies, blends, shells, the face layer, the |  |  |
 | `qymcad_occt::ffi::base` | The records every entry shares: geometry, borrowed slices and text, names and labels, optional values, the context |  |  |
 | `qymcad_occt::ffi::codes::reason` | The code of a status: what an entry of the bridge answers, [`QymReason::Ok`] or one refusal of the kernel port. |  |  |
 | `qymcad_occt::ffi::codes` | The codes of the bridge: every enum a record carries across the C ABI, each with its numbers fixed here and in |  |  |
 | `qymcad_occt::ffi::facts` | The facts a status carries: one record per [`super::QymReason`] that carries a payload, and the union of them a |  |  |
 | `qymcad_occt::ffi::profile` | The requests of the entries that build a shape from numbers and plane profiles: the profile wire as the C++ side |  |  |
+| `qymcad_occt::ffi::questions` | The requests and answers of the entries that ask: question asks, their fixed answers and the rows a list answer of |  |  |
 | `qymcad_occt::ffi::recognised` | The request of `qym_build_recognised` and `qym_try_recognised`: a [`qymcad_meshfit::Recognition`] laid out for the |  |  |
 | `qymcad_occt::ffi::wire` | A code as it crosses the bridge: the conversion of a code enum to and from its number on the wire, and the `u32` |  |  |
 | `qymcad_occt::ffi` | THE ONE DOOR TO C++: the only `extern "C"` block of the program and the typed records it speaks in. Every entry of |  |  |

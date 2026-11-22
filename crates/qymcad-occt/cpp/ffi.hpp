@@ -94,6 +94,7 @@ QymStatus qym_ask_solids(const QymContext* cx, const QymShape* shape, QymRows** 
 QymStatus qym_ask_faces(const QymContext* cx, const QymShape* shape, QymRows** rows) noexcept;
 QymStatus qym_ask_face_axis(const QymContext* cx, const QymFaceAsk* ask, QymFaceAxisOut* out) noexcept;
 QymStatus qym_ask_face_edges(const QymContext* cx, const QymFaceAsk* ask, QymRows** rows) noexcept;
+QymStatus qym_ask_edge_curvature(const QymContext* cx, const QymEdgeCurvatureAsk* ask, QymRows** rows) noexcept;
 QymStatus qym_ask_min_round(const QymContext* cx, const QymShape* shape, QymMinRoundOut* out) noexcept;
 QymStatus qym_ask_interference(const QymContext* cx, const QymClashAsk* ask, QymInterferenceOut* out) noexcept;
 QymStatus qym_ask_names_held(const QymContext* cx, const QymNamesAsk* ask, QymNamesHeldOut* out,

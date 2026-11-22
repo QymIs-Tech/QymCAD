@@ -73,6 +73,7 @@ fn marks(k: &Kernel, body: u64) -> Marks {
         | Answer::FaceAxis(_)
         | Answer::Edges(_)
         | Answer::FaceEdges(_)
+        | Answer::EdgeCurvature(_)
         | Answer::Validity(_)
         | Answer::Volume(_)
         | Answer::Solids(_)

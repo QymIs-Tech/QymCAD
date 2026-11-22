@@ -87,6 +87,32 @@ QYM_LAYOUT(QymBoundsOut, 56, 8);
 QYM_AT(QymBoundsOut, min, 8);
 QYM_AT(QymBoundsOut, max, 32);
 
+/// `qym_ask_edge_curvature`: `shape` (Asked), the edge by its name, how many stations along it.
+struct QymEdgeCurvatureAsk {
+    const QymShape* shape;
+    QymName edge;
+    uint32_t stations;
+};
+QYM_LAYOUT(QymEdgeCurvatureAsk, 24, 8);
+QYM_AT(QymEdgeCurvatureAsk, stations, 16);
+
+/// A row of `qym_ask_edge_curvature` (`QymRowKind::Curvature`): a station of the edge, the direction across it in the
+/// tangent plane of its first face, and the normal curvature of each face that way, signed to its outward normal.
+struct QymCurvatureRow {
+    QymPoint3 at;
+    QymVec3 across;
+    QymLabel first_face;
+    double first;
+    QymLabel second_face;
+    double second;
+};
+QYM_LAYOUT(QymCurvatureRow, 128, 8);
+QYM_AT(QymCurvatureRow, across, 24);
+QYM_AT(QymCurvatureRow, first_face, 48);
+QYM_AT(QymCurvatureRow, first, 80);
+QYM_AT(QymCurvatureRow, second_face, 88);
+QYM_AT(QymCurvatureRow, second, 120);
+
 /// A row of `qym_ask_solids` (`QymRowKind::Solid`).
 struct QymSolidRow {
     QymPoint3 centre;

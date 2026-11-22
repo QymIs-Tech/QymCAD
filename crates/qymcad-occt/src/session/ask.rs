@@ -5,8 +5,8 @@
 use std::collections::HashMap;
 
 use qymcad_kernel_port::{
-    Answer, BodyKey, BodyKind, BoxReading, Clash, EdgeInfo, FaceInfo, GeomQuality, InputBody, MeshStep, NameId,
-    NamedAfter, NoNames, Overlap, PlacedBody, Question, RefusalReason, SolidInfo,
+    Answer, BodyKey, BodyKind, BoxReading, Clash, CurvatureStation, EdgeInfo, FaceCurvature, FaceInfo, GeomQuality,
+    InputBody, MeshStep, NameId, NamedAfter, NoNames, Overlap, PlacedBody, Question, RefusalReason, SolidInfo,
 };
 use qymcad_math::Volume;
 
@@ -47,6 +47,9 @@ pub(super) fn answer(asking: &Asking<'_>, question: &Question) -> Result<Answer,
             let labels = bridge::face_edges(cx, asked(face.body)?, face.face)?;
             Answer::FaceEdges(labels.into_iter().filter_map(bridge::Label::name).collect())
         }
+        Question::EdgeCurvature { body, edge, stations } => Answer::EdgeCurvature(
+            bridge::edge_curvature(cx, asked(*body)?, *edge, *stations)?.into_iter().map(station_of).collect(),
+        ),
         Question::Validity { body } => Answer::Validity(bridge::validity(cx, asked(*body)?)?),
         Question::Volume { body } => Answer::Volume(bridge::volume(cx, asked(*body)?, Precision::Exact)?),
         Question::Solids { body } => Answer::Solids(
@@ -98,6 +101,15 @@ pub(super) fn answer(asking: &Asking<'_>, question: &Question) -> Result<Answer,
             Answer::ExportMesh(land::named(&land::display(cx, shape, step)?)?)
         }
     })
+}
+
+/// A station of an edge as the port says it: each face by its name.
+fn station_of(row: bridge::CurvatureRow) -> CurvatureStation {
+    let side = |face: bridge::FaceCurvatureRow| FaceCurvature {
+        face: face.face.and_then(bridge::Label::name),
+        curvature: face.curvature,
+    };
+    CurvatureStation { at: row.at, across: row.across, first: side(row.first), second: side(row.second) }
 }
 
 /// The pairs of bodies of different parts that go into each other by more than [`CLASH_FLOOR`]. Bodies of one part
