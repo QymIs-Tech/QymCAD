@@ -120,7 +120,7 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 29 | `qym_build_scale` | `boolean.cpp` | A | `bridge::boolean` | `BodyNotHeld{Source}` |
 | 30 | `qym_build_split_body` | `boolean.cpp` | A | `bridge::boolean` | `BodyNotHeld{Source}`, `NeedsSolid`, `PlaneCrossesNoFace`, `EmptyResult` |
 | 31 | `qym_build_take_solid` | `boolean.cpp` | A | `bridge::boolean` | `BodyNotHeld{Source}`, `SolidMissing` |
-| 32 | `qym_build_fillet` | `blend.cpp` (seams: `blend_seams.cpp`, a chord: `blend_chord.cpp`, a run-out: `blend_runout.cpp`, the curve across: `blend_edges.cpp`, `QymFilletSection` and `rho` laid on every contour, a section of no known form or a shoulder past (0, 1) a fault) | A | `bridge::blend` | `BodyNotHeld{Source}`, `NeedsSolid`, `NothingNamed{Edges}`, `EdgesNotFound`, `BodyHasNoEdges`, `NotAboveZero{Radius}`, `BlendNotBuilt`, `BlendSeamStuck`, `BlendPastBody`, `BlendVolumeWrong` |
+| 32 | `qym_build_fillet` | `blend.cpp` (seams: `blend_seams.cpp`, a chord: `blend_chord.cpp`, a run-out: `blend_runout.cpp`, the curve across: `blend_edges.cpp`, `QymFilletSection` and `rho` laid on every contour, a section of no known form or a shoulder past (0, 1) a fault); radii per edge (`QymFilletRadiusTag::PerEdge`, a radius by the edge's name, the fallback elsewhere) refused `FilletRadiiAlongOneChain` where one contour holds two | A | `bridge::blend` | `BodyNotHeld{Source}`, `NeedsSolid`, `NothingNamed{Edges}`, `EdgesNotFound`, `BodyHasNoEdges`, `NotAboveZero{Radius}`, `BlendNotBuilt`, `BlendSeamStuck`, `BlendPastBody`, `BlendVolumeWrong`, `FilletChordTangent`, `FilletRadiiAlongOneChain` |
 | 33 | `qym_build_chamfer` | `blend.cpp` (seams: `blend_seams.cpp`) | A | `bridge::blend` | as #32 with `NotAboveZero{Leg, Angle}`, `FacesNotFound` (reference face), `ChamferReferenceApart` (the reference face borders none of the edges), `ChamferAngleOpen` (the angle at or past that between the faces of an edge), `ChamferTooBig` |
 | 34 | `qym_build_blend_limit` | `blend_limit.cpp` | A | `bridge::blend` | `BodyNotHeld{Source}`, `EdgesNotFound`, `BlendNotBuilt{TheseEdges}` (also where a tangent edge runs on from one, `chain` reaching along the chain); a chamfer by two legs or by a leg and an angle, the second leg of the angle made by each edge's faces |
 | 35 | `qym_build_shell` | `shell.cpp` | A | `bridge::shell` | `BodyNotHeld{Source}`, `NeedsSolid`, `NotAboveZero{Thickness}`, `NothingNamed{Faces}`, `FacesNotFound`, `ShellThicknessOverRound`, `ShellOfMultiShellBody`, `ShellNotBuilt` |
@@ -383,6 +383,8 @@ diagnostic can name it). A list payload of the port is filled by the Rust side f
 | 76 | `ToleranceOverCeiling` | `tolerance_over_ceiling.{tolerance, ceiling}` -> `{tolerance, ceiling}` | C++ (`qym_heal_fix`, and the heals inside a blend and a draft) |
 | 77 | `ChamferReferenceApart` | `chamfer_reference_apart.face` -> `face` | C++ (`qym_build_chamfer`) |
 | 78 | `ChamferAngleOpen` | `chamfer_angle_open.{angle, most}` radians -> `Angle`s | C++ (`qym_build_chamfer`) |
+| 79 | `FilletChordTangent` | - | C++ (`qym_build_fillet`, a rounding by a chord) |
+| 83 | `FilletRadiiAlongOneChain` | - | C++ (`qym_build_fillet`, radii per edge differing within one contour of the kernel) |
 
 The exchange entries map to `ExchangeError`, the format taken from the call:
 

@@ -47,9 +47,10 @@ Building:
   `Crossing` - plane profiles swept into a body
 - `PrimitiveAsk`, `PrimitiveShape`, `BlockSize`, `HoleAsk`, `HoleTool`, `HoleSite`, `HelicalAsk`, `HelixKind` - solids
   made or carved from numbers: primitives, holes, threads and augers
-- `FilletAsk`, `FilletRadius`, `EdgeChoice`, `ChamferAsk`, `ChamferSize`, `ChainReach`, `FilletCorner`, `FilletSection`, `ChamferCorner`
-  - fillets (a constant radius, a chord across the edge, or radii at vertices; the curve across them the arc, a conic
-    of a shoulder, or a curve continuous in curvature with its faces, its corner patches smooth) and chamfers,
+- `FilletAsk`, `FilletRadius`, `EdgeRadius`, `EdgeChoice`, `ChamferAsk`, `ChamferSize`, `ChainReach`, `FilletCorner`, `FilletSection`, `ChamferCorner`
+  - fillets (a constant radius, a chord across the edge, radii at vertices, or a radius per set of edges, two on
+    one chain of tangent edges refused; the curve across them the arc, a conic of a shoulder, or a curve continuous
+    in curvature with its faces, its corner patches smooth) and chamfers,
     reaching along the tangent chain of the edges asked or the edges asked only, the corners of roundings met there
     or set back, the bevels of a chamfer met in a flat patch or mitred
 - `ShellAsk`, `ThickenAsk`, `DraftAsk`, `PushAsk`, `FaceSet`, `SplitFacesAsk`, `OffsetAsk`, `PatchAsk`, `ReplaceAsk`,

@@ -141,6 +141,28 @@ pub(crate) struct QymVertexRadii {
 }
 layout!(QymVertexRadii, size 32, align 8, fallback @ 0, at @ 8, within @ 24);
 
+/// The radius of one edge of a fillet given a radius of its own, by the edge's name.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct QymEdgeRadiusRow {
+    /// The edge.
+    pub(crate) edge: QymName,
+    /// Its radius, above zero.
+    pub(crate) radius: f64,
+}
+layout!(QymEdgeRadiusRow, size 16, align 8, edge @ 0, radius @ 8);
+
+/// The radii of a fillet given per edge.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub(crate) struct QymEdgeRadii {
+    /// The radius of an edge not listed.
+    pub(crate) fallback: f64,
+    /// The edges given a radius of their own.
+    pub(crate) at: QymSlice<QymEdgeRadiusRow>,
+}
+layout!(QymEdgeRadii, size 24, align 8, fallback @ 0, at @ 8);
+
 /// The radius of a fillet: [`qymcad_kernel_port::FilletRadius`].
 #[repr(C, u32)]
 #[derive(Clone, Copy)]
@@ -165,6 +187,8 @@ pub(crate) enum QymFilletRadius {
         /// The share of the end edge the radius runs out over.
         over: f64,
     } = 4,
+    /// A radius per edge.
+    PerEdge(QymEdgeRadii) = 5,
 }
 layout!(QymFilletRadius, size 40, align 8);
 

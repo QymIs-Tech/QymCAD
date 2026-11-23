@@ -996,13 +996,15 @@ kernel-edges-not-found = { $asked ->
 # An operation refusal: it produced nothing.
 kernel-empty-result = Операция ештеңе құрмады. Оның мәндерін және ол қолданылатын денелерді тексеріңіз.
 # Дөңгелету бас тартуы: бұрыштар төбелерден мұндай шегініспен тұрмайды.
-kernel-corner-setback-not-built = Бұрыштар { $setback } шегініспен тұрмайды: радиустан жақын немесе бұрыш жанындағы қырдан әрі олар сыймайды. Радиустан үлкен, қырлардан қысқа шегініс беріңіз немесе «Бұрыштарда шегініс» белгісін алыңыз.
+kernel-corner-setback-not-built = Бұрыштар { $setback } шегініспен тұрмайды: бұрыштағы ең үлкен радиустан жақын немесе бұрыш жанындағы қырдан әрі олар сыймайды. Ең үлкен радиустан үлкен, қырлардан қысқа шегініс беріңіз немесе «Бұрыштарда шегініс» белгісін алыңыз.
 # A chamfer refusal: the reference face borders none of the edges.
 kernel-chamfer-reference-apart = Тірек беті фасканың бірде-бір қырына жанаспайды. Қыр жанындағы бетті таңдаңыз немесе тірек бетін алыңыз.
 # A chamfer refusal: the angle runs the bevel past the other face of an edge.
 kernel-chamfer-angle-open = { $angle } бұрышында фаска қырдың екінші бетіне жетпейді. Бұрышты { $most } мәнінен кіші етіп беріңіз.
 # A fillet refusal: the faces of an edge rounded by a chord meet smoothly along it.
 kernel-chord-faces-tangent = Қырдың беттері оның бойында тегіс түйіседі: ондағы дөңгелектеу хорда енінде бола алмайды. Бұл қырды радиуспен дөңгелектеңіз немесе алып тастаңыз.
+# A fillet refusal: two radii given along one chain of tangent edges.
+kernel-fillet-radii-along-one-chain = Бірін-бірі тегіс жалғастыратын қырларға әртүрлі радиус берілген: мұндай тізбек бір радиуспен дөңгелектеледі. Оның қырларына бір радиус беріңіз немесе оларды бөлек операциялармен дөңгелетіңіз.
 # A chamfer refusal: its bevels mitred at a corner were not built there.
 kernel-chamfer-mitre-not-built = Бұрыштарда қиғаш бұрышқа түйісетін фаска қырлары түзу, ал беттері жазық әрі сыртқа түйіскен жерде салынады. «Бұрыштарда қиғаш» белгісін алыңыз немесе бұл қырлардың фаскасын бөлек жасаңыз.
 # Бас тарту: нәтиже тек рұқсат етілгеннен үлкен саңылаулар қалдырған жөндеуден кейін ғана жарамды болды.

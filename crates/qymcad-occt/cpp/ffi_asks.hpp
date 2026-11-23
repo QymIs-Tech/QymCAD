@@ -312,6 +312,22 @@ QYM_LAYOUT(QymVertexRadii, 32, 8);
 QYM_AT(QymVertexRadii, at, 8);
 QYM_AT(QymVertexRadii, within, 24);
 
+/// The radius of one edge given a radius of its own, by the edge's name.
+struct QymEdgeRadiusRow {
+    QymName edge;
+    double radius;
+};
+QYM_LAYOUT(QymEdgeRadiusRow, 16, 8);
+QYM_AT(QymEdgeRadiusRow, radius, 8);
+
+/// Radii per edge: `fallback` for an edge not listed.
+struct QymEdgeRadii {
+    double fallback;
+    QymSlice<QymEdgeRadiusRow> at;
+};
+QYM_LAYOUT(QymEdgeRadii, 24, 8);
+QYM_AT(QymEdgeRadii, at, 8);
+
 struct QymConstantRadius {
     double radius;
 };
@@ -322,7 +338,7 @@ struct QymRunOut {
     double radius;
     double over;
 };
-enum class QymFilletRadiusTag : uint32_t { Constant = 1, AtVertices = 2, Chord = 3, RunOut = 4 };
+enum class QymFilletRadiusTag : uint32_t { Constant = 1, AtVertices = 2, Chord = 3, RunOut = 4, PerEdge = 5 };
 /// The radius of a fillet.
 struct QymFilletRadius {
     QymFilletRadiusTag tag;
@@ -331,6 +347,7 @@ struct QymFilletRadius {
         QymVertexRadii at_vertices;
         QymChordWidth chord;
         QymRunOut run_out;
+        QymEdgeRadii per_edge;
     };
 };
 QYM_LAYOUT(QymFilletRadius, 40, 8);

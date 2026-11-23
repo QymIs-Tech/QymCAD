@@ -94,6 +94,7 @@ enum class QymReason : uint32_t {
     FileNotReadable = 80,  ///< `ExchangeError::NotReadable`: the bytes are not a file of the format.
     FileNothingInside = 81,  ///< `ExchangeError::NothingInside`: the file was read and holds no shape.
     FileWriteFailed = 82,  ///< `ExchangeError::WriteFailed`: the writer failed.
+    FilletRadiiAlongOneChain = 83,  ///< `RefusalReason::FilletRadiiAlongOneChain`.
 };
 
 /// `InputBody`: which shape of a request was not there.

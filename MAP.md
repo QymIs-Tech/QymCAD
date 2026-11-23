@@ -481,9 +481,10 @@ Building:
   `Crossing` - plane profiles swept into a body
 - `PrimitiveAsk`, `PrimitiveShape`, `BlockSize`, `HoleAsk`, `HoleTool`, `HoleSite`, `HelicalAsk`, `HelixKind` - solids
   made or carved from numbers: primitives, holes, threads and augers
-- `FilletAsk`, `FilletRadius`, `EdgeChoice`, `ChamferAsk`, `ChamferSize`, `ChainReach`, `FilletCorner`, `FilletSection`, `ChamferCorner`
-  - fillets (a constant radius, a chord across the edge, or radii at vertices; the curve across them the arc, a conic
-    of a shoulder, or a curve continuous in curvature with its faces, its corner patches smooth) and chamfers,
+- `FilletAsk`, `FilletRadius`, `EdgeRadius`, `EdgeChoice`, `ChamferAsk`, `ChamferSize`, `ChainReach`, `FilletCorner`, `FilletSection`, `ChamferCorner`
+  - fillets (a constant radius, a chord across the edge, radii at vertices, or a radius per set of edges, two on
+    one chain of tangent edges refused; the curve across them the arc, a conic of a shoulder, or a curve continuous
+    in curvature with its faces, its corner patches smooth) and chamfers,
     reaching along the tangent chain of the edges asked or the edges asked only, the corners of roundings met there
     or set back, the bevels of a chamfer met in a flat patch or mitred
 - `ShellAsk`, `ThickenAsk`, `DraftAsk`, `PushAsk`, `FaceSet`, `SplitFacesAsk`, `OffsetAsk`, `PatchAsk`, `ReplaceAsk`,
@@ -555,7 +556,7 @@ Must not:
 | `qymcad_kernel_port::land` | What a build gives back: the landed body with its display mesh, its naming facts and its yellow notes, all by | `BodyVertex`, `EdgeEnds`, `EdgeLine`, `Landed`, `LandingNote`, `MeetingEdge`, `TrialOutcome` |  |
 | `qymcad_kernel_port` | The port to the B-rep kernel: traits and typed records only, no kernel and no FFI. Every crate that builds, asks |  |  |
 | `qymcad_kernel_port::naming` | Topological names as values: what a face, an edge or a vertex of a body is called, the id of each name, the | `Absorbed`, `CutOff`, `EdgeName`, `EndFaces`, `FaceName`, `FacePair`, `FaceRole`, `NameBook`, `NameId`, `NameLookup`, `NameSource`, `NamedAfter`, `NewName`, `NoNames`, `Side`, `VertexEnd`, `VertexName` | `at_end`, `bits`, `code`, `edges`, `end`, `first`, `from_bits`, `high`, `lookup`, `low`, `new`, `of`, `of_code`, `of_edge`, `of_face`, `of_meetings`, `of_vertex`, `on`, `second`, `whole` |
-| `qymcad_kernel_port::ops::blend` | The ask records of fillets and chamfers. The size of a blend is the one length the door steps back by when the | `ChainReach`, `ChamferAsk`, `ChamferCorner`, `ChamferSize`, `EdgeChoice`, `FilletAsk`, `FilletCorner`, `FilletRadius`, `FilletSection`, `RadiusAt`, `ReferenceFace` |  |
+| `qymcad_kernel_port::ops::blend` | The ask records of fillets and chamfers. The size of a blend is the one length the door steps back by when the | `ChainReach`, `ChamferAsk`, `ChamferCorner`, `ChamferSize`, `EdgeChoice`, `EdgeRadius`, `FilletAsk`, `FilletCorner`, `FilletRadius`, `FilletSection`, `RadiusAt`, `ReferenceFace` |  |
 | `qymcad_kernel_port::ops::copies` | The ask records of the operations that copy, place, split, combine or bring in whole bodies: split, pattern, | `BooleanAsk`, `FeatureCopy`, `FeaturePatternAsk`, `ImportAsk`, `MeshAsk`, `MirrorAsk`, `MirrorKeeps`, `MoveAsk`, `PatternAsk`, `PiecesTaken`, `RecogniseAsk`, `SplitAsk`, `TakeSolidAsk` | `image_names` |
 | `qymcad_kernel_port::ops::faces` | The ask records of the operations on faces of a held body: shell, thicken, draft, push, remove, split, the surface | `Continuity`, `DraftAsk`, `FaceSet`, `OffsetAsk`, `PatchAsk`, `PlateJoin`, `PushAsk`, `ReplaceAsk`, `ShellAsk`, `ShellSide`, `SplitFacesAsk`, `StitchAsk`, `ThickenAsk`, `TrimAsk` |  |
 | `qymcad_kernel_port::ops::profile` | The ask records of the operations that sweep a plane profile into a body: prism, revolve, sweep, loft. A profile | `Crossing`, `FaceOn`, `LoftAsk`, `LoftResult`, `LoftWalls`, `PlacedWire`, `PrismAsk`, `PrismReach`, `Profiles`, `RevolveAsk`, `RevolveTurn`, `SweepAsk`, `SweepPath`, `ToolEnds`, `ToolSpan`, `UpToWay`, `Way` |  |

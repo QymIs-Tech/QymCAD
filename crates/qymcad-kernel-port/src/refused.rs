@@ -473,6 +473,9 @@ pub enum RefusalReason {
     /// The faces of an edge rounded by a chord meet smoothly somewhere along it: no rounding touches them a chord
     /// apart there.
     ChordFacesTangent,
+    /// Two radii of a fillet asked on one chain of tangent edges: the kernel rounds such a chain by the order its edges
+    /// are added in, not by the radii.
+    FilletRadiiAlongOneChain,
     /// The face named as the reference of a bevel borders none of the edges it bevels.
     ChamferReferenceApart {
         /// The face named.

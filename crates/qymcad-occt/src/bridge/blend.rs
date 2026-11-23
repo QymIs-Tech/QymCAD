@@ -6,14 +6,14 @@
     reason = "the blend entries of `crate::ffi`, called with requests whose lists live for the call"
 )]
 
-use qymcad_kernel_port::{ChainReach, FilletCorner, FilletSection, NameId, RadiusAt, ReferenceFace};
+use qymcad_kernel_port::{ChainReach, EdgeRadius, FilletCorner, FilletSection, NameId, RadiusAt, ReferenceFace};
 use qymcad_math::{Angle, Length};
 
 use crate::ffi::{
     Code, QymAloneAsk, QymAloneTry, QymBlendCorners, QymBlendKeptAsk, QymBlendLimit, QymBlendLimitAsk, QymChainReach,
-    QymChamferAsk, QymChamferSize, QymFilletAsk, QymFilletRadius, QymFilletSection, QymLegAndAngle, QymRadiusAt,
-    QymReferenceFace, QymRoomOut, QymRoomTag, QymSlice, QymTwoLegs, QymVertexRadii, qym_blend_kept_in, qym_blend_room,
-    qym_build_blend_limit, qym_build_chamfer, qym_build_fillet, qym_fillet_alone,
+    QymChamferAsk, QymChamferSize, QymEdgeRadii, QymEdgeRadiusRow, QymFilletAsk, QymFilletRadius, QymFilletSection,
+    QymLegAndAngle, QymRadiusAt, QymReferenceFace, QymRoomOut, QymRoomTag, QymSlice, QymTwoLegs, QymVertexRadii,
+    qym_blend_kept_in, qym_blend_room, qym_build_blend_limit, qym_build_chamfer, qym_build_fillet, qym_fillet_alone,
 };
 
 use super::handles::shape_out;
@@ -61,6 +61,13 @@ pub(crate) enum FilletSize<'a> {
         fallback: Length,
         /// The radii at vertices.
         at: &'a [RadiusAt],
+    },
+    /// A radius per set of edges, every radius already scaled to the size built at.
+    PerEdge {
+        /// The radius of an edge in no set.
+        fallback: Length,
+        /// The sets of edges and their radii.
+        sets: &'a [EdgeRadius],
     },
 }
 
@@ -195,10 +202,25 @@ pub(crate) fn fillet(
 ) -> Result<Shape, Refused> {
     let names = name_records(blended.edges);
     let radii: Vec<QymRadiusAt> = match size {
-        FilletSize::Constant { .. } | FilletSize::Chord { .. } | FilletSize::RunOut { .. } => Vec::new(),
+        FilletSize::Constant { .. }
+        | FilletSize::Chord { .. }
+        | FilletSize::RunOut { .. }
+        | FilletSize::PerEdge { .. } => Vec::new(),
         FilletSize::AtVertices { at, .. } => {
             at.iter().map(|r| QymRadiusAt { at: point_record(r.at), radius: r.radius.mm }).collect()
         }
+    };
+    let rows: Vec<QymEdgeRadiusRow> = match size {
+        FilletSize::PerEdge { sets, .. } => sets
+            .iter()
+            .flat_map(|set| {
+                set.edges.iter().map(|edge| QymEdgeRadiusRow { edge: name_record(*edge), radius: set.radius.mm })
+            })
+            .collect(),
+        FilletSize::Constant { .. }
+        | FilletSize::Chord { .. }
+        | FilletSize::RunOut { .. }
+        | FilletSize::AtVertices { .. } => Vec::new(),
     };
     let radius = match size {
         FilletSize::Constant { radius } => QymFilletRadius::Constant { radius: radius.mm },
@@ -209,6 +231,9 @@ pub(crate) fn fillet(
             at: QymSlice::of(&radii),
             within: VERTEX_MATCH,
         }),
+        FilletSize::PerEdge { fallback, .. } => {
+            QymFilletRadius::PerEdge(QymEdgeRadii { fallback: fallback.mm, at: QymSlice::of(&rows) })
+        }
     };
     let ask = QymFilletAsk {
         source: blended.source.ptr(),

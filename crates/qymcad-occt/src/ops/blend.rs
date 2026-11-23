@@ -7,9 +7,9 @@
 use std::collections::HashSet;
 
 use qymcad_kernel_port::{
-    ChainReach, ChamferAsk, ChamferCorner, ChamferSize, EdgeChoice, EdgeScope, EdgeTakes, FilletAsk, FilletCorner,
-    FilletEdgeIssue, FilletRadius, FilletSection, Junction, LandingNote, NameId, Named, PickedBy, RadiusAt,
-    ReferenceFace, RefusalReason, RoleSources,
+    ChainReach, ChamferAsk, ChamferCorner, ChamferSize, EdgeChoice, EdgeRadius, EdgeScope, EdgeTakes, FilletAsk,
+    FilletCorner, FilletEdgeIssue, FilletRadius, FilletSection, Junction, LandingNote, NameId, Named, PickedBy,
+    RadiusAt, ReferenceFace, RefusalReason, RoleSources,
 };
 use qymcad_math::{Length, Relative};
 
@@ -227,6 +227,12 @@ pub(super) fn fillet(ocx: &mut OpCx<'_>, ask: &FilletAsk) -> Result<Made, Refuse
                 a.length(Length::mm(r.at.x)).length(Length::mm(r.at.y)).length(Length::mm(r.at.z)).length(r.radius)
             })
         }
+        FilletRadius::PerEdge { default, sets } => {
+            let asked = asked.tag(5).length(*default).count(sets.len());
+            sets.iter().fold(asked, |a, set| {
+                set.edges.iter().fold(a.count(set.edges.len()), |a, edge| a.name(*edge)).length(set.radius)
+            })
+        }
     };
     // the state of the body and the reach read once: the key of the node and the keys of the groups and the edges tried
     // alone inside it, each told apart by the reach
@@ -327,7 +333,7 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
                     (_, RefusalReason::BlendNotBuilt { .. })
                         if matches!(on.form.corner, FilletCorner::Setback { .. }) =>
                     {
-                        Err(setback_refused(on, chosen, radius, refused))
+                        Err(setback_refused(on, chosen, FilletSize::Constant { radius }, refused))
                     }
                     (_, RefusalReason::BlendNotBuilt { .. }) if let Some(made) = ran_out(on, chosen, radius) => {
                         Ok(made)
@@ -362,6 +368,29 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
             attempt(&Sized { size: Length::mm(largest), work: &work, limit: None })
                 .map(|attempted| chosen.made(attempted))
                 .map_err(|refused| chosen.scoped(refused))
+        }
+        FilletRadius::PerEdge { default, sets } => {
+            // every radius steps back by one factor, the default and those of the sets alike; no exact construction
+            // of the limit lays radii that differ edge by edge
+            let largest = sets.iter().map(|set| set.radius.mm).fold(default.mm, f64::max);
+            let work = |f: f64| {
+                let scaled: Vec<EdgeRadius> = sets
+                    .iter()
+                    .map(|set| EdgeRadius { edges: set.edges.clone(), radius: Length::mm(set.radius.mm * f) })
+                    .collect();
+                let size = FilletSize::PerEdge { fallback: Length::mm(default.mm * f), sets: &scaled };
+                bridge::fillet(cx, blended, size, on.form)
+            };
+            attempt(&Sized { size: Length::mm(largest), work: &work, limit: None })
+                .map(|attempted| chosen.made(attempted))
+                .map_err(|refused| match (on.form.corner, refused.reason()) {
+                    // a corner set back the kernel does not build where the roundings meeting there do: the setback
+                    // is said
+                    (FilletCorner::Setback { .. }, RefusalReason::BlendNotBuilt { .. }) => {
+                        setback_refused(on, chosen, FilletSize::PerEdge { fallback: *default, sets }, refused)
+                    }
+                    _ => chosen.scoped(refused),
+                })
         }
     }
 }
@@ -422,12 +451,12 @@ fn ran_out(on: Rounding<'_>, chosen: &Chosen, radius: Length) -> Option<Made> {
 
 /// The refusal of a rounding whose corners set back the kernel did not build: the setback said where the same edges
 /// round with their corners met (a setback under the radius, or past an edge beside the corner), else what refused.
-fn setback_refused(on: Rounding<'_>, chosen: &Chosen, radius: Length, refused: Refused) -> Refused {
+fn setback_refused(on: Rounding<'_>, chosen: &Chosen, size: FilletSize<'_>, refused: Refused) -> Refused {
     let FilletCorner::Setback { distance } = on.form.corner else { return chosen.scoped(refused) };
     // built afresh, not through the memory of groups: its key is the state of the body with the setback asked
     let blended = Blended { source: on.source, edges: &chosen.edges, chain: on.chain };
     let met = FilletForm { corner: FilletCorner::Ball, section: on.form.section };
-    if bridge::fillet(on.cx, blended, FilletSize::Constant { radius }, met).is_ok() {
+    if bridge::fillet(on.cx, blended, size, met).is_ok() {
         Refused::of(RefusalReason::CornerSetbackNotBuilt { setback: distance }, "fillet/corner")
     } else {
         chosen.scoped(refused)

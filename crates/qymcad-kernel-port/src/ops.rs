@@ -14,7 +14,7 @@ mod profile;
 mod solids;
 
 pub use blend::{
-    ChainReach, ChamferAsk, ChamferCorner, ChamferSize, EdgeChoice, FilletAsk, FilletCorner, FilletRadius,
+    ChainReach, ChamferAsk, ChamferCorner, ChamferSize, EdgeChoice, EdgeRadius, FilletAsk, FilletCorner, FilletRadius,
     FilletSection, RadiusAt, ReferenceFace,
 };
 pub use copies::{

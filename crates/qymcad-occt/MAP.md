@@ -399,7 +399,7 @@ THE STEP BACK OF AN OPERATION WITH A SIZE. OCCT fails exactly at the boundary of
   - `pub(crate) fn as_asked(shape: Shape) -> Attempted` - `shape` built at the size asked, the strips of a crack cleaned.
 - `fn strip(size: Length, factor: f64) -> Length` - THE STRIPS A STEP BACK LEAVES. The asked size eats a face whole - a chamfer of 10 x 30 across the top of a step 30 deep and 10 high - and is refused; a hair smaller it builds and leaves that face standing as a strip as wide as the step: 3e-4 mm at 1 - 1e-5 of 30.
 - `pub(crate) fn attempt(sized: &Sized<'_>) -> Result<Attempted, Refused>` - The work at the asked size; refused there, the exact limiting construction; refused again, the work at each step back in turn.
-- `fn told_as_is(reason: &RefusalReason) -> bool` - Whether `reason` is told as it is, never tried at the limit or stepped back over: a stop, and a refusal of what was asked that no size mends - a reference face apart from the edges, an angle past the faces of an edge.
+- `fn told_as_is(reason: &RefusalReason) -> bool` - Whether `reason` is told as it is, never tried at the limit or stepped back over: a stop, and a refusal of what was asked that no size mends - a reference face apart from the edges, an angle past the faces of an edge, faces meeting smoothly under a chord, two radii along one chain of tangent edges (every radius stepped back by one factor stays apart).
 
 ## `qymcad_occt::door`
 
@@ -534,6 +534,8 @@ The requests of the entries that work on held shapes: booleans and copies, blend
 - `pub(crate) struct QymTrimAsk` - `qym_build_trim`: the piece of the source nearest a point, the tool dividing it.
 - `pub(crate) struct QymRadiusAt` - A radius at a vertex of a variable fillet.
 - `pub(crate) struct QymVertexRadii` - The radii of a fillet given at vertices.
+- `pub(crate) struct QymEdgeRadiusRow` - The radius of one edge of a fillet given a radius of its own, by the edge's name.
+- `pub(crate) struct QymEdgeRadii` - The radii of a fillet given per edge.
 - `pub(crate) enum QymFilletRadius` - The radius of a fillet: [`qymcad_kernel_port::FilletRadius`].
 - `pub(crate) struct QymFilletAsk` - `qym_build_fillet`: edges rounded.
 - `pub(crate) enum QymReferenceFace` - The face of an edge an asymmetric chamfer measures from: [`qymcad_kernel_port::ReferenceFace`].
@@ -1014,7 +1016,7 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
   - `fn alone(&self, tries: &[AloneTry]) -> Result<Vec<Alone>, Refused>` - What each edge of `tries` comes to rounded alone on the body asked, in the order of the tries: an edge tried on a body in the same state before is answered from the memory, the others are tried together in one call.
 - `fn past_room(edges: &[NameId], rooms: &[Room], radius: Length) -> Vec<FilletEdgeIssue>` - The edges of `edges` whose faces hold less than `radius`, each with the largest it takes: a radius the step back of a size lands within the largest is held, and the exact construction at the limit or the step back builds it.
 - `fn ran_out(on: Rounding<'_>, chosen: &Chosen, radius: Length) -> Option<Made>` - THE ROUNDING RUN OUT TO NOTHING where it cannot end at its radius: refused at its size, it is tried with the radius brought down to zero at the ends of its contours that need it, over each share of [`RUN_OUT_OVER`] of the end edge in turn; the first that builds lands, said in yellow.
-- `fn setback_refused(on: Rounding<'_>, chosen: &Chosen, radius: Length, refused: Refused) -> Refused` - The refusal of a rounding whose corners set back the kernel did not build: the setback said where the same edges round with their corners met (a setback under the radius, or past an edge beside the corner), else what refused.
+- `fn setback_refused(on: Rounding<'_>, chosen: &Chosen, size: FilletSize<'_>, refused: Refused) -> Refused` - The refusal of a rounding whose corners set back the kernel did not build: the setback said where the same edges round with their corners met (a setback under the radius, or past an edge beside the corner), else what refused.
 - `fn measured_takes(on: Rounding<'_>, edge: NameId, known: &[FilletEdgeIssue]) -> Option<EdgeTakes>` - What `edge` takes by the measure of its faces in `known`: the largest they hold, where the edge alone builds at it.
 - `fn size_builds(on: Rounding<'_>, edges: &[NameId], radius: Length) -> bool` - Whether `edges` round together at `radius` as the door builds a size: at it, at the exact construction of its limiting case, or a hair short.
 - `fn arc_limit(form: FilletForm, limit: &dyn Fn() -> Result<Shape, Refused>) -> Option<&dyn Fn() -> Result<Shape, Refused>>` - The exact construction of the limiting case of a rounding, where its section is the arc of its radius: that construction lays the arc, and a conic or a curve continuous in curvature has no limit of its own built.

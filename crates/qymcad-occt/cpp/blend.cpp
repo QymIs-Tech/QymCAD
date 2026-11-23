@@ -26,6 +26,7 @@
 #include <cmath>
 #include <type_traits>
 #include <map>
+#include <set>
 #include <string>
 #include <NCollection_List.hxx>
 #include <NCollection_Map.hxx>
@@ -198,9 +199,25 @@ double radius_at(const QymVertexRadii& radii, const gp_Pnt& p) {
     return out;
 }
 
-/// The edges asked added to a fillet: a constant radius, a radius per vertex which the kernel carries along each
-/// edge as a linear law from its first end to its last, or, by a chord, no radius - its law is laid on the contour
-/// after (`qym_chord_rounding`). The radius is set at a vertex rather than at the ends of an
+/// The radius `radii` give the edge asked by `name`: its row's, or the fallback where no row names it.
+double radius_of(const QymEdgeRadii& radii, QymName name) {
+    for (const QymEdgeRadiusRow& row : qym_items(radii.at))
+        if (row.edge.bits == name.bits) return row.radius;
+    return radii.fallback;
+}
+
+/// Whether every contour of `mk` holds one radius: the kernel joins edges tangent to one another into one contour, and
+/// rounds a contour of edges given different radii by the order they were added in (measured: a line R1 and the arc
+/// beside it R2, 7865.41 mm^3 added one way and 7872.90 the other).
+bool one_radius_a_contour(BRepFilletAPI_MakeFillet& mk) {
+    for (int ic = 1; ic <= mk.NbContours(); ++ic)
+        if (!mk.IsConstant(ic)) return false;
+    return true;
+}
+
+/// The edges asked added to a fillet: a constant radius, a radius per edge by its name, a radius per vertex which the
+/// kernel carries along each edge as a linear law from its first end to its last, or, by a chord, no radius - its law
+/// is laid on the contour after (`qym_chord_rounding`). The radius is set at a vertex rather than at the ends of an
 /// edge: a set of edges has no direction, and neighbours meeting at one vertex then meet at one radius. The edges that
 /// can carry a blend only; their count.
 size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const QymFilletRadius& radius, const BlendEdges& found,
@@ -211,6 +228,8 @@ size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const QymFilletRadius& rad
         if (!seen.Add(one.edge) || !qym_bladeable(one.edge, e2f)) continue;
         if (radius.tag == QymFilletRadiusTag::Constant) {
             mk.Add(radius.constant.radius, one.edge);
+        } else if (radius.tag == QymFilletRadiusTag::PerEdge) {
+            mk.Add(radius_of(radius.per_edge, one.name), one.edge);
         } else if (radius.tag == QymFilletRadiusTag::Chord || radius.tag == QymFilletRadiusTag::RunOut) {
             // the law of the radius is laid on the contour after (`qym_chord_rounding`, `qym_runout_rounding`)
             mk.Add(one.edge);
@@ -359,6 +378,12 @@ Tried attempt(const QymShape& body, const BlendJob& job, Seams seams) {
                                            QymBlendCame::Unasked),
                                  nullptr};
             }
+        } else if (job.radius->tag == QymFilletRadiusTag::PerEdge) {
+            prepare(mk);
+            if (!one_radius_a_contour(mk))
+                return Tried{qym_refuse(QymReason::FilletRadiiAlongOneChain, job.step,
+                                        "two radii asked on one chain of tangent edges"),
+                             nullptr};
         } else if (job.radius->tag != QymFilletRadiusTag::Chord) {
             prepare(mk);
         } else {
@@ -554,6 +579,19 @@ extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* 
                 // zero at a vertex brings the rounding to a point there
                 if (!(at.radius >= 0.0) || !std::isfinite(at.radius))
                     return qym_not_above_zero(QymSizeName::Radius, "fillet");
+                reach = std::max(reach, at.radius);
+            }
+        } else if (ask->radius.tag == QymFilletRadiusTag::PerEdge) {
+            const QymEdgeRadii& radii = ask->radius.per_edge;
+            if (!qym_slice_ok(radii.at)) return qym_fault("fillet", "a list of radii with items behind a null pointer");
+            if (!(radii.fallback > 0.0)) return qym_not_above_zero(QymSizeName::Radius, "fillet");
+            reach = radii.fallback;
+            std::set<uint64_t> named;
+            for (const QymEdgeRadiusRow& at : qym_items(radii.at)) {
+                if (!(at.radius > 0.0) || !std::isfinite(at.radius))
+                    return qym_not_above_zero(QymSizeName::Radius, "fillet");
+                if (!named.insert(at.edge.bits).second)
+                    return qym_fault("fillet", "an edge given a radius of its own twice");
                 reach = std::max(reach, at.radius);
             }
         } else if (ask->radius.tag == QymFilletRadiusTag::RunOut) {

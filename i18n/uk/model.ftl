@@ -1020,13 +1020,15 @@ kernel-edges-not-found = { $asked ->
 # An operation refusal: it produced nothing.
 kernel-empty-result = Операція нічого не побудувала. Перевірте її значення й тіла, до яких вона застосовується.
 # Відмова заокруглення: кути не стають на такому відступі від вершин.
-kernel-corner-setback-not-built = Кути не стають на відступі { $setback }: ближче за радіус або далі за ребро біля кута вони не вміщуються. Задайте відступ більший за радіус і коротший за ребра або зніміть «Відступ на кутах».
+kernel-corner-setback-not-built = Кути не стають на відступі { $setback }: ближче за найбільший радіус біля кута або далі за ребро біля кута вони не вміщуються. Задайте відступ більший за найбільший радіус і коротший за ребра або зніміть «Відступ на кутах».
 # A chamfer refusal: the reference face borders none of the edges.
 kernel-chamfer-reference-apart = Опорна грань не прилягає до жодного ребра фаски. Виберіть грань біля ребра або зніміть опорну грань.
 # A chamfer refusal: the angle runs the bevel past the other face of an edge.
 kernel-chamfer-angle-open = За кута { $angle } фаска не доходить до другої грані ребра. Задайте кут менший за { $most }.
 # A fillet refusal: the faces of an edge rounded by a chord meet smoothly along it.
 kernel-chord-faces-tangent = Грані ребра сходяться гладко на його протязі: заокруглення там не може бути завширшки з хорду. Заокругліть це ребро радіусом або вилучіть його.
+# A fillet refusal: two radii given along one chain of tangent edges.
+kernel-fillet-radii-along-one-chain = Ребрам, що плавно продовжують одне одного, задано різні радіуси: такий ланцюжок заокруглюється одним радіусом. Задайте його ребрам один радіус або заокругліть їх окремими операціями.
 # A chamfer refusal: its bevels mitred at a corner were not built there.
 kernel-chamfer-mitre-not-built = Скіс на кутах будується там, де ребра фаски, що сходяться в кут, прямі, а їхні грані пласкі й сходяться назовні. Зніміть «Скіс на кутах» або зробіть фаски цих ребер окремо.
 # Відмова: результат став придатним лише після ремонту, що лишив зазори, більші за допустимі.

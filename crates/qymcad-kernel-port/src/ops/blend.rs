@@ -50,6 +50,25 @@ pub enum FilletRadius {
         /// The radii at vertices.
         at: Vec<RadiusAt>,
     },
+    /// A radius for each set of the edges asked; an edge in no set takes `default`. The roundings of different radii
+    /// meet at a corner in one patch; two radii on one chain of tangent edges are refused, the kernel's rounding of them
+    /// following the order the edges are added in.
+    PerEdge {
+        /// The radius of an edge in no set.
+        default: Length,
+        /// The sets of edges and their radii: an edge named in two sets is a fault of the request; an edge of a set
+        /// that is not among the edges asked is not rounded.
+        sets: Vec<EdgeRadius>,
+    },
+}
+
+/// A set of the edges of a fillet and its radius.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EdgeRadius {
+    /// The edges of the set.
+    pub edges: Vec<NameId>,
+    /// Their radius, above zero.
+    pub radius: Length,
 }
 
 /// A fillet.

@@ -1073,13 +1073,15 @@ kernel-edges-not-found = { $asked ->
 # An operation refusal: it produced nothing.
 kernel-empty-result = Операция ничего не построила. Проверьте её значения и тела, к которым она применяется.
 # Отказ скругления: углы не встают на таком отступе от вершин.
-kernel-corner-setback-not-built = Углы не встают на отступе { $setback }: ближе радиуса или дальше ребра у угла они не помещаются. Задайте отступ больше радиуса и короче рёбер или снимите «Отступ на углах».
+kernel-corner-setback-not-built = Углы не встают на отступе { $setback }: ближе наибольшего радиуса у угла или дальше ребра у угла они не помещаются. Задайте отступ больше наибольшего радиуса и короче рёбер или снимите «Отступ на углах».
 # A chamfer refusal: the reference face borders none of the edges.
 kernel-chamfer-reference-apart = Опорная грань не прилегает ни к одному ребру фаски. Выберите грань у ребра или снимите опорную грань.
 # A chamfer refusal: the angle runs the bevel past the other face of an edge.
 kernel-chamfer-angle-open = При угле { $angle } фаска не доходит до второй грани ребра. Задайте угол меньше { $most }.
 # A fillet refusal: the faces of an edge rounded by a chord meet smoothly along it.
 kernel-chord-faces-tangent = Грани ребра сходятся гладко на его протяжении: скругление там не может быть шириной в хорду. Скруглите это ребро радиусом или исключите его.
+# A fillet refusal: two radii given along one chain of tangent edges.
+kernel-fillet-radii-along-one-chain = Рёбрам, которые плавно продолжают друг друга, заданы разные радиусы: такая цепочка скругляется одним радиусом. Задайте её рёбрам один радиус или скруглите их отдельными операциями.
 # A chamfer refusal: its bevels mitred at a corner were not built there.
 kernel-chamfer-mitre-not-built = Скос на углах строится там, где сходящиеся в угол рёбра фаски прямые, а их грани плоские и сходятся наружу. Снимите «Скос на углах» или сделайте фаски этих рёбер по отдельности.
 # Отказ: результат стал годным только после починки, оставившей зазоры больше допустимых.

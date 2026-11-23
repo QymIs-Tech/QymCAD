@@ -169,5 +169,7 @@ codes! {
         FileNothingInside = 81,
         /// [`qymcad_kernel_port::ExchangeError::WriteFailed`]: the writer failed.
         FileWriteFailed = 82,
+        /// [`qymcad_kernel_port::RefusalReason::FilletRadiiAlongOneChain`].
+        FilletRadiiAlongOneChain = 83,
     }
 }
