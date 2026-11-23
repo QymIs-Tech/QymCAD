@@ -1,36 +1,27 @@
 //! The chamfer of the edges of a body: one setback, two, or a setback and an angle, measured from a reference face, and
 //! its contract.
 
-use std::f64::consts::PI;
-
 use qymcad_doc::{
     Cardinality, ChamferCorner, ChamferFeature, ChamferReference, ChamferSize, EdgeOwnChamfer, EdgeSlot, FaceOfPair,
     FeatureCode, FeatureField, FeatureKind, LegOrder, NameId, Picked, Refusal, TopoKind, TopoQuery, TopoRef,
     ValueInput,
 };
-use qymcad_math::Point3;
 use qymcad_phrase::{Phrase, key};
 use qymcad_pick::{Hit, WantKind};
 use qymcad_tool::{
-    Aim, ChoiceKey, Condition, Derived, FieldCase, FieldDefault, FieldKey, FieldSet, FixtureCase, HitAnswer, IconId,
-    ItemCase, ItemField, Lit, Memo, ModeCase, ModeIs, ModeKey, ModeOutcome, Need, Outcome, Pick, PressAnswer, PressKey,
-    RefusalCase, RefusalKind, Shown, SlotFill, SlotKey, SwitchCase, SwitchIs, SwitchKey, Takes, ToolRead, ToolSpec,
+    ChoiceKey, Condition, Derived, FieldDefault, FieldKey, FieldSet, HitAnswer, IconId, Lit, Memo, ModeIs, ModeKey,
+    Need, Pick, PressAnswer, PressKey, Shown, SlotFill, SlotKey, SwitchIs, SwitchKey, Takes, ToolRead, ToolSpec,
     ToolState, Wanted, WorkbenchId, usual,
 };
 
 use super::CHAMFER;
-use super::kit::{
-    self, BLOCK, Basis, BlockSize, Dressed, Dressing, FieldDraft, MANY, Recipe, Size, SlotDraft, SpecBase, cylinder,
-};
+use super::kit::{self, FieldDraft, MANY, Recipe, SlotDraft, SpecBase};
 use super::per_item::{ItemRead, PerItemDraft, item_values, per_item_field, put_item_values};
 use crate::common::{PartFault, element_of, tool_id};
 use qymcad_tool::FrameHooks;
 use qymcad_tool::kit::builtin;
 
-use super::edges::{
-    FILLET_TOO_WIDE, TANGENT, TOP_FRONT, WIDE, along_tangent, edge_of_another_part, edges_of_the_moment, edges_said,
-    lit_of, reach_of,
-};
+use super::edges::{TANGENT, along_tangent, edge_of_another_part, edges_of_the_moment, edges_said, lit_of, reach_of};
 
 /// The setback a chamfer opens with.
 const CHAMFER_LEG: f64 = 1.5;
@@ -619,181 +610,6 @@ impl FrameHooks for Chamfer {
     }
 }
 
-/// The cylinder of the fixture with the rim of its top chamfered by `d`: the triangle d^2 / 2 swept round the axis at
-/// the radius of its centroid, d / 3 in from the side (Pappus).
-fn rim_chamfered(d: f64) -> Outcome {
-    let swept = 2.0 * PI * (cylinder::RADIUS - d / 3.0);
-    cylinder::at_height(cylinder::volume() - swept * d * d / 2.0)
-}
+mod contract;
 
-/// The block with its top front edge cut by a chamfer of equal setbacks `d`: the triangle d^2 / 2 along the edge.
-fn chamfered(size: BlockSize, d: f64) -> Outcome {
-    let volume = size.width * size.depth * size.height - size.width * d * d / 2.0;
-    kit::in_block(Size { volume, faces: 7, edges: 15 }, size)
-}
-
-/// The two legs of a bevel, mm.
-#[derive(Clone, Copy)]
-struct TwoLegs {
-    first: f64,
-    second: f64,
-}
-
-/// The block with its top front edge cut by a chamfer of the legs `legs`: the triangle of the two along the edge.
-fn two_legged(size: BlockSize, legs: TwoLegs) -> Outcome {
-    let volume = size.width * size.depth * size.height - size.width * legs.first * legs.second / 2.0;
-    kit::in_block(Size { volume, faces: 7, edges: 15 }, size)
-}
-
-/// The second leg of the edge the contract types: not the chamfer's, so the edge's own is seen taken.
-const EDGE_SECOND_LEG: f64 = 2.5;
-/// The angle of the edge the contract types, deg: not the chamfer's.
-const EDGE_ANGLE: f64 = 60.0;
-
-/// The middles of the three edges of the block at its corner (40, 0, 10): the top front, the top right, the front
-/// right.
-const AT_THE_CORNER: [Point3; 3] =
-    [Point3 { x: 20.0, y: 0.0, z: 10.0 }, Point3 { x: 40.0, y: 15.0, z: 10.0 }, Point3 { x: 40.0, y: 0.0, z: 5.0 }];
-
-/// The block with the three edges at its corner bevelled 1.5, mitred: the three prisms d^2 / 2 along 40, 30 and 10,
-/// less their overlap at the corner, 0.75 d^3.
-const CORNER_MITRED: f64 = 12000.0 - 1.125 * 80.0 + 0.75 * 3.375;
-/// The same, the corner flat: the mitre less the tetrahedron of the patch, d^3 / 12.
-const CORNER_FLAT: f64 = CORNER_MITRED - 3.375 / 12.0;
-/// The same, the corner blended standing back 3: measured on the kernel's build (a stand of the block, 11910.297304).
-const CORNER_BLENDED: f64 = 11_910.297_304;
-/// How far the blended corner may stand off its measure: the patch is laid by an approximation.
-const CORNER_BLEND_WITHIN: f64 = 1e-3;
-
-/// A corner chosen for the block and the body it cuts.
-struct CornerRow<'a> {
-    choice: &'a ChoiceKey,
-    outcome: Outcome,
-}
-
-/// A body the corner of the block was cut to: its volume, faces and edges.
-struct CornerCut {
-    volume: f64,
-    faces: u32,
-    edges: u32,
-}
-
-/// The block with its corner cut to `cut`.
-fn cornered(cut: &CornerCut) -> Outcome {
-    kit::in_block(Size { volume: cut.volume, faces: cut.faces, edges: cut.edges }, BLOCK)
-}
-
-/// The block with its corner blended to `cut`, within the stray of the patch.
-fn blended(cut: &CornerCut) -> Outcome {
-    Outcome::Within(Box::new(qymcad_tool::Within { outcome: cornered(cut), within: CORNER_BLEND_WITHIN }))
-}
-
-/// The setback the contracts type into a chamfer reopened.
-const CHAMFER_REOPENED: f64 = 2.0;
-
-/// The chamfer and its contract: its three sizes start at the same cut, so each makes the same body of the clicks.
-pub(super) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
-    let recipe = Chamfer::new(bench)?;
-    let cut = chamfered(BLOCK, CHAMFER_LEG);
-    let changed = chamfered(BLOCK, CHAMFER_REOPENED);
-    let mut contract = kit::contract(Basis {
-        tool: recipe.spec.id.clone(),
-        fixture: "block",
-        picks: vec![Aim::Edge(TOP_FRONT)],
-        result: cut.clone(),
-        wider: chamfered(WIDE, CHAMFER_LEG),
-        followed: kit::followed(&changed),
-        node: FeatureCode::Chamfer,
-        undo: key!("f-chamfer"),
-    })?;
-    contract.reopened =
-        vec![FieldCase { field: recipe.leg.clone(), typical: CHAMFER_REOPENED, outcome: changed.clone() }];
-    // The swap chooses the face the first setback is measured on; two equal setbacks cut the same either way.
-    // The edges picked only cut the top front edge alike: no tangent edge runs on from it.
-    contract.switches = vec![
-        SwitchCase {
-            switch: SwitchIs { key: recipe.swap.clone(), is: Lit::On },
-            outcome: ModeOutcome::Builds(cut.clone()),
-        },
-        SwitchCase {
-            switch: SwitchIs { key: recipe.tangent.clone(), is: Lit::Off },
-            outcome: ModeOutcome::Builds(cut.clone()),
-        },
-        // the edge picked takes the size of its own fields, which open at the chamfer's
-        SwitchCase {
-            switch: SwitchIs { key: recipe.per_edge.clone(), is: Lit::On },
-            outcome: ModeOutcome::Builds(cut.clone()),
-        },
-    ];
-    contract.typical = vec![
-        FieldCase { field: recipe.leg.clone(), typical: CHAMFER_LEG, outcome: cut.clone() },
-        FieldCase { field: recipe.leg2.clone(), typical: CHAMFER_LEG, outcome: cut.clone() },
-        FieldCase { field: recipe.angle.clone(), typical: CHAMFER_ANGLE, outcome: cut.clone() },
-        // one edge has no corner of three: blended it is cut alike
-        FieldCase { field: recipe.setback.clone(), typical: CORNER_SETBACK, outcome: cut.clone() },
-        // the edge picked given a leg of its own, the switch "Size per edge" ticked
-        FieldCase { field: recipe.own.leg.clone(), typical: CHAMFER_REOPENED, outcome: changed.clone() },
-        // its second leg and its angle of its own: the leg of the edge at the chamfer's, the other leg as typed
-        FieldCase {
-            field: recipe.own.leg2.clone(),
-            typical: EDGE_SECOND_LEG,
-            outcome: two_legged(BLOCK, TwoLegs { first: CHAMFER_LEG, second: EDGE_SECOND_LEG }),
-        },
-        FieldCase {
-            field: recipe.own.angle.clone(),
-            typical: EDGE_ANGLE,
-            outcome: two_legged(
-                BLOCK,
-                TwoLegs { first: CHAMFER_LEG, second: CHAMFER_LEG * EDGE_ANGLE.to_radians().tan() },
-            ),
-        },
-    ];
-    contract.items = vec![ItemCase {
-        at: ItemField { field: recipe.own.leg.clone(), item: 0 },
-        typical: CHAMFER_REOPENED,
-        outcome: changed.clone(),
-    }];
-    // one edge has no corner of three: mitred or blended it is cut alike; the corner of three below tells them apart
-    let mode = |group: &ModeKey, choice: &ChoiceKey| ModeIs { group: group.clone(), choice: choice.clone() };
-    contract.modes = [&recipe.symmetric, &recipe.two, &recipe.angled]
-        .map(|choice| mode(&recipe.size, choice))
-        .into_iter()
-        .chain([&recipe.corner.flat, &recipe.corner.mitre, &recipe.corner.blend].map(|c| mode(&recipe.corner.group, c)))
-        .map(|mode| ModeCase { mode, outcome: ModeOutcome::Builds(cut.clone()) })
-        .collect();
-    // a click on a corner of the body takes the edge nearest it, as the released chamfer took it (`pick_edge_3d`:
-    // only the fillet ranks a corner over an edge), so a corner is no wrong pick of the chamfer
-    let mut fixtures = vec![FixtureCase {
-        fixture: kit::cylinder_fixture()?,
-        picks: vec![Aim::Edge(cylinder::TOP_RIM)],
-        outcome: ModeOutcome::Builds(rim_chamfered(CHAMFER_LEG)),
-        mode: None,
-    }];
-    // the three edges at the corner (40, 0, 10) of the block: flat, mitred and blended corners cut three bodies
-    let rows = [
-        CornerRow {
-            choice: &recipe.corner.flat,
-            outcome: cornered(&CornerCut { volume: CORNER_FLAT, faces: 10, edges: 21 }),
-        },
-        CornerRow {
-            choice: &recipe.corner.mitre,
-            outcome: cornered(&CornerCut { volume: CORNER_MITRED, faces: 9, edges: 21 }),
-        },
-        CornerRow {
-            choice: &recipe.corner.blend,
-            outcome: blended(&CornerCut { volume: CORNER_BLENDED, faces: 10, edges: 24 }),
-        },
-    ];
-    for row in rows {
-        fixtures.push(FixtureCase {
-            fixture: kit::block_fixture()?,
-            picks: AT_THE_CORNER.iter().map(|at| Aim::Edge(*at)).collect(),
-            outcome: ModeOutcome::Builds(row.outcome),
-            mode: Some(mode(&recipe.corner.group, row.choice)),
-        });
-    }
-    contract.fixtures = fixtures;
-    contract.kernel_refusal =
-        Some(RefusalCase { field: recipe.leg.clone(), value: FILLET_TOO_WIDE, refused: RefusalKind::Kernel });
-    Ok(Dressing { tool: Dressed::tool(recipe), contract })
-}
+pub(super) use contract::chamfer;

@@ -409,6 +409,28 @@ The arrow of a tool that sizes a wall from a face it holds - a shell's thickness
   - `pub(super) fn spec(&self) -> HandleSpec` - The spec of the arrow: free of the snap, as the released arrows of a command were.
   - `pub(super) fn places(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<HandlePlace>` - Where the arrow stands: out of the centre of the first face held along its outward normal, at the size the field reads (zero for a field that reads no number).
 
+## `qymcad_part::dress::chamfer::contract`
+
+The contract of the chamfer: the block's top front edge clicked, the volumes worked out for every field, form,
+
+- `fn rim_chamfered(d: f64) -> Outcome` - The cylinder of the fixture with the rim of its top chamfered by `d`: the triangle d^2 / 2 swept round the axis at the radius of its centroid, d / 3 in from the side (Pappus).
+- `fn chamfered(size: BlockSize, d: f64) -> Outcome` - The block with its top front edge cut by a chamfer of equal setbacks `d`: the triangle d^2 / 2 along the edge.
+- `struct TwoLegs` - The two legs of a bevel, mm.
+- `fn two_legged(size: BlockSize, legs: TwoLegs) -> Outcome` - The block with its top front edge cut by a chamfer of the legs `legs`: the triangle of the two along the edge.
+- `const EDGE_SECOND_LEG: f64` - The second leg of the edge the contract types: not the chamfer's, so the edge's own is seen taken.
+- `const EDGE_ANGLE: f64` - The angle of the edge the contract types, deg: not the chamfer's.
+- `const AT_THE_CORNER: [Point3; 3]` - The middles of the three edges of the block at its corner (40, 0, 10): the top front, the top right, the front right.
+- `const CORNER_MITRED: f64` - The block with the three edges at its corner bevelled 1.5, mitred: the three prisms d^2 / 2 along 40, 30 and 10, less their overlap at the corner, 0.75 d^3.
+- `const CORNER_FLAT: f64` - The same, the corner flat: the mitre less the tetrahedron of the patch, d^3 / 12.
+- `const CORNER_BLENDED: f64` - The same, the corner blended standing back 3: measured on the kernel's build (a stand of the block, 11910.297304).
+- `const CORNER_BLEND_WITHIN: f64` - How far the blended corner may stand off its measure: the patch is laid by an approximation.
+- `struct CornerRow` - A corner chosen for the block and the body it cuts.
+- `struct CornerCut` - A body the corner of the block was cut to: its volume, faces and edges.
+- `fn cornered(cut: &CornerCut) -> Outcome` - The block with its corner cut to `cut`.
+- `fn blended(cut: &CornerCut) -> Outcome` - The block with its corner blended to `cut`, within the stray of the patch.
+- `const CHAMFER_REOPENED: f64` - The setback the contracts type into a chamfer reopened.
+- `pub(in crate::dress) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - The chamfer and its contract: its three sizes start at the same cut, so each makes the same body of the clicks.
+
 ## `qymcad_part::dress::chamfer`
 
 The chamfer of the edges of a body: one setback, two, or a setback and an angle, measured from a reference face, and
@@ -453,23 +475,6 @@ The chamfer of the edges of a body: one setback, two, or a setback and an angle,
   - `fn frame(&self) -> Option<&dyn FrameHooks>`
 - `impl FrameHooks for Chamfer`
   - `fn beside(&self, _state: &ToolState, hit: &Hit) -> Option<Refusal>`
-- `fn rim_chamfered(d: f64) -> Outcome` - The cylinder of the fixture with the rim of its top chamfered by `d`: the triangle d^2 / 2 swept round the axis at the radius of its centroid, d / 3 in from the side (Pappus).
-- `fn chamfered(size: BlockSize, d: f64) -> Outcome` - The block with its top front edge cut by a chamfer of equal setbacks `d`: the triangle d^2 / 2 along the edge.
-- `struct TwoLegs` - The two legs of a bevel, mm.
-- `fn two_legged(size: BlockSize, legs: TwoLegs) -> Outcome` - The block with its top front edge cut by a chamfer of the legs `legs`: the triangle of the two along the edge.
-- `const EDGE_SECOND_LEG: f64` - The second leg of the edge the contract types: not the chamfer's, so the edge's own is seen taken.
-- `const EDGE_ANGLE: f64` - The angle of the edge the contract types, deg: not the chamfer's.
-- `const AT_THE_CORNER: [Point3; 3]` - The middles of the three edges of the block at its corner (40, 0, 10): the top front, the top right, the front right.
-- `const CORNER_MITRED: f64` - The block with the three edges at its corner bevelled 1.5, mitred: the three prisms d^2 / 2 along 40, 30 and 10, less their overlap at the corner, 0.75 d^3.
-- `const CORNER_FLAT: f64` - The same, the corner flat: the mitre less the tetrahedron of the patch, d^3 / 12.
-- `const CORNER_BLENDED: f64` - The same, the corner blended standing back 3: measured on the kernel's build (a stand of the block, 11910.297304).
-- `const CORNER_BLEND_WITHIN: f64` - How far the blended corner may stand off its measure: the patch is laid by an approximation.
-- `struct CornerRow` - A corner chosen for the block and the body it cuts.
-- `struct CornerCut` - A body the corner of the block was cut to: its volume, faces and edges.
-- `fn cornered(cut: &CornerCut) -> Outcome` - The block with its corner cut to `cut`.
-- `fn blended(cut: &CornerCut) -> Outcome` - The block with its corner blended to `cut`, within the stray of the patch.
-- `const CHAMFER_REOPENED: f64` - The setback the contracts type into a chamfer reopened.
-- `pub(super) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - The chamfer and its contract: its three sizes start at the same cut, so each makes the same body of the clicks.
 
 ## `qymcad_part::dress::edges::contract`
 

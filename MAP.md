@@ -3622,6 +3622,7 @@ Must not:
 | `qymcad_part::common` | What the tool groups of the Part and its declarations share: the workbench's code, the names built from codes, the | `PartFault` |  |
 | `qymcad_part::declared` | What the Part puts on screen besides its tools, as data: its cards of the properties, its switches of the path bar, |  |  |
 | `qymcad_part::dress::arrow` | The arrow of a tool that sizes a wall from a face it holds - a shell's thickness, a plate's thickness, the push of a |  |  |
+| `qymcad_part::dress::chamfer::contract` | The contract of the chamfer: the block's top front edge clicked, the volumes worked out for every field, form, |  |  |
 | `qymcad_part::dress::chamfer` | The chamfer of the edges of a body: one setback, two, or a setback and an angle, measured from a reference face, and |  |  |
 | `qymcad_part::dress::edges::contract` | The contract of the fillet: the block's top front edge and the vertex at its right end clicked, the volumes worked |  |  |
 | `qymcad_part::dress::edges` | The rounding of the edges of a body: the fillet (edges, the edges of faces, radii at vertices, corners set back), |  |  |
