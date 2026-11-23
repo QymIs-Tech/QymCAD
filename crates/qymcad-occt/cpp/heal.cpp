@@ -643,7 +643,7 @@ QymHealed qym_healed(const QymContext& cx, const QymShape& made, const QymHealAs
     // that holds - asked a largest tolerance of 1e-6 it left an edge at 5.5e-6 - so what it left is measured.
     if (ask.check != QymHealCheck::Nothing) {
         healed.tolerance = qym_largest_tolerance(res);
-        healed.ceiling = std::max(cx.tolerances.held, qym_largest_tolerance(made.shape));
+        healed.ceiling = qym_tolerance_ceiling(cx, made.shape);
         if (healed.tolerance > healed.ceiling) {
             healed.fault = QymHealFault::OverCeiling;
             return healed;
@@ -684,12 +684,19 @@ QymHealed qym_healed(const QymContext& cx, const QymShape& made, const QymHealAs
     return healed;
 }
 
-QymStatus qym_over_ceiling(const QymHealed& healed, const char* step) {
+QymStatus qym_refuse_over_ceiling(double tolerance, double ceiling, const char* step, const char* what) {
     QymReasonFacts facts = qym_facts();
-    facts.tolerance_over_ceiling.tolerance = healed.tolerance;
-    facts.tolerance_over_ceiling.ceiling = healed.ceiling;
-    return qym_refuse_with(QymReason::ToleranceOverCeiling, facts, step,
-                           "the repair left a tolerance past the ceiling");
+    facts.tolerance_over_ceiling.tolerance = tolerance;
+    facts.tolerance_over_ceiling.ceiling = ceiling;
+    return qym_refuse_with(QymReason::ToleranceOverCeiling, facts, step, what);
+}
+
+QymStatus qym_over_ceiling(const QymHealed& healed, const char* step) {
+    return qym_refuse_over_ceiling(healed.tolerance, healed.ceiling, step, "the repair left a tolerance past the ceiling");
+}
+
+double qym_tolerance_ceiling(const QymContext& cx, const TopoDS_Shape& source) {
+    return std::max(cx.tolerances.held, qym_largest_tolerance(source));
 }
 
 // REPAIR A SHAPE THE CHECK CALLS BROKEN. An operation sometimes hands back a solid with a small defect: the check

@@ -167,3 +167,28 @@ fn every_blend_lands_its_body_within_the_ceiling_of_a_result() {
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+/// A ROUNDING REFUSED FOR ITS TOLERANCE IS TOLD AT ONCE, never tried at its limit or stepped back over: every edge of a
+/// plate 20 x 20 x 2 rounded R1.2 crosses its roundings and comes out past the ceiling of a result, which no size a hair
+/// smaller mends - it is refused after the one build of the size asked.
+#[test]
+fn a_rounding_past_the_ceiling_of_its_tolerance_is_refused_after_one_build() {
+    let mut k = Kernel::new();
+    let plate = crate::contract::fixture::block_at(
+        qymcad_math::Vec3 { x: 20.0, y: 20.0, z: 2.0 },
+        Point3::ORIGIN,
+        qymcad_kernel_port::Combine::NewBody,
+    );
+    k.apply(Ask::new_body(1, plate)).expect("the plate");
+    let run = qymcad_math::work::counted(|| {
+        k.apply(Ask::on(Lands { body: 2, from: 1 }, fillet(EdgeChoice::Every, 1.2), Intent::ChangesFaces))
+    });
+    let built = run.work.of(qymcad_math::work::WorkKind::BlendBuilt);
+    let got = run.answer;
+    let Err(refused) = got else { panic!("the plate rounded R1.2 landed") };
+    assert!(
+        matches!(refused.reason, qymcad_kernel_port::RefusalReason::ToleranceOverCeiling { .. }) && built == 1,
+        "refused {:?} after {built} builds",
+        refused.reason
+    );
+}

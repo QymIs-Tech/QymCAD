@@ -400,6 +400,15 @@ Tried finish(Maker& mk, size_t added, const QymShape& body, const BlendJob& job,
         }
         made = std::move(healed);
     }
+    // A SOUND BLEND PAST THE CEILING OF ITS TOLERANCE IS REFUSED, not landed: a rounding of an edge 25 long R0.5 came
+    // out sound with a vertex 54.4 mm wide, another with a curve 3e4 off its face, from bodies that held 9.5e-3 and 5e-6.
+    // No blend of 22 cases of blocks, cylinders, cones, tori, seams and poles came past 1e-3. Tightening the tolerance
+    // instead would change the vertices the result shares with the body it was made of, which is held.
+    const double ceiling = qym_tolerance_ceiling(*job.cx, body.shape);
+    const double left = qym_largest_tolerance(made->shape);
+    if (left > ceiling)
+        return Tried{qym_refuse_over_ceiling(left, ceiling, "blend/result", "the blend left a tolerance past the ceiling"),
+                     nullptr};
     return Tried{qym_ok(), std::move(made)};
 }
 

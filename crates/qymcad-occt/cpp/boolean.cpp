@@ -120,7 +120,7 @@ double qym_boolean_ceiling(const QymContext& cx, const QymShapeList& args, const
     double ceiling = cx.tolerances.held;
     for (const QymShapeList* list : {&args, &tools})
         for (QymShapeList::Iterator it(*list); it.More(); it.Next())
-            ceiling = std::max(ceiling, qym_largest_tolerance(it.Value()));
+            ceiling = std::max(ceiling, qym_tolerance_ceiling(cx, it.Value()));
     return ceiling;
 }
 

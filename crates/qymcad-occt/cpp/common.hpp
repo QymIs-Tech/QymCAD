@@ -1061,6 +1061,15 @@ constexpr double QYM_CRACK_WIDTH_FLOOR = 1e-5;
 /// in `heal.cpp`.
 QymStatus qym_over_ceiling(const QymHealed& healed, const char* step);
 
+/// THE CEILING OF THE TOLERANCE OF A RESULT MADE OF `source`: the ceiling of a result (`QymTolerances::held`), or what
+/// `source` held where that is wider already (a body read from a file) - no operation buys its result with a tolerance
+/// past both. Defined in `heal.cpp`.
+double qym_tolerance_ceiling(const QymContext& cx, const TopoDS_Shape& source);
+
+/// The refusal `ToleranceOverCeiling` of a result left at `tolerance` past `ceiling`, `step` and `what` naming where
+/// and what. Defined in `heal.cpp`.
+QymStatus qym_refuse_over_ceiling(double tolerance, double ceiling, const char* step, const char* what);
+
 /// The largest tolerance of the vertices, edges and faces of `s`, mm. Defined in `questions.cpp`.
 double qym_largest_tolerance(const TopoDS_Shape& s);
 

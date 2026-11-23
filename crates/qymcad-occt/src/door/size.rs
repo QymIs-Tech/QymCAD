@@ -106,7 +106,8 @@ pub(crate) fn attempt(sized: &Sized<'_>) -> Result<Attempted, Refused> {
 /// Whether `reason` is told as it is, never tried at the limit or stepped back over: a stop, and a refusal of what was
 /// asked that no size mends - a reference face apart from the edges, an angle past the faces of an edge, faces meeting
 /// smoothly under a chord, two radii along one chain of tangent edges (every radius stepped back by one factor stays
-/// apart). Tried at its limit, a bevel from a face apart is built by the axes, as if no face were named.
+/// apart), a tolerance past the ceiling (a gap of the body no size closes). Tried at its limit, a bevel from a face
+/// apart is built by the axes, as if no face were named.
 fn told_as_is(reason: &RefusalReason) -> bool {
     matches!(
         reason,
@@ -115,6 +116,7 @@ fn told_as_is(reason: &RefusalReason) -> bool {
             | RefusalReason::ChamferAngleOpen { .. }
             | RefusalReason::ChordFacesTangent
             | RefusalReason::FilletRadiiAlongOneChain
+            | RefusalReason::ToleranceOverCeiling { .. }
     )
 }
 
