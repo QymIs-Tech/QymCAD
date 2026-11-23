@@ -363,6 +363,7 @@ The overlays of the tool in hand. The one job owned here: what the tool's own st
 - `pub fn tool_overlays(scene: &qymcad_scene::Scene, view: &ToolView<'_>, handles: &Arc<ToolHandles>, sag: qymcad_math::Length) -> OverlayList` - THE OVERLAYS OF THE TOOL IN HAND: the picks it holds lit in `scene` ([`held_picks_overlays`]), its inputs, the ghost of the pointer, the outline of the previewed body and its handles, laid as `handles` (made by [`ToolHandles::lay`] for the camera of the frame and handed to the pick too).
 - `struct RefusedEdges` - WHAT A REFUSAL OF THE TOOL NAMES OVER THE VIEW: the edges it names (of a fillet that refused its radius, the edges the kernel named of a blend it did not build) and the bodies they are lit on - each body an edge the tool picked among them stands on, or, where it picked none of them, each body of its picks, once.
 - `fn refused_edges_of(view: &ToolView<'_>) -> RefusedEdges` - What the refusal the tool stands at names over the view; nothing where it stands at none or names no edge.
+- `fn items_once<'a>(picks: impl Iterator<Item = &'a qymcad_select::Picked>) -> Vec<qymcad_doc::ItemRef>` - The items `picks` stand on, each once, in the order they first come.
 - `impl RefusedEdges`
   - `fn holds(&self, picked: &qymcad_select::Picked) -> bool` - Whether `picked` is an edge this refusal names on a body it is lit on: lit as refused, not as held.
   - `fn lit(&self, scene: &qymcad_scene::Scene, sag: qymcad_math::Length) -> Vec<Overlay>` - The edges named, lit in the colour of a refusal on the bodies they are lit on.

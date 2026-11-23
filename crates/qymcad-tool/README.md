@@ -78,6 +78,7 @@ here for the harness to drive. No egui and no words: the frame is drawn by the i
 - `Registry::reopen`, `Registry::reopener`, `Reopens::of`, `Reopens::choices_of`, `RowKind::of`, `SketchReopen::of`, `MateReopen::of`, `PrimitiveKind::of` - the tool that reopens a record (the tree's double click, Edit)
 - `Registry::again`, `StartKind::Again` - the tool of a record opened with its values as a new operation, its elements taken again on the body its part ends in now (a node pasted)
 - `ToolEvent::HandleClicked`, `Tool::handle_clicked` - a handle clicked and not dragged: the number it drives asked alone
+- `Derived::taken` - what the operation takes beyond what the slots hold, lit apart from the picks before Enter (the tangent chain of a blend)
 - `OptionOf::Press`, `Derived::press_words`, `Derived::lit`, `Derived::withheld` - a one-shot button named, lit or withheld for a take (the pick of a contour, "contour 2/3 - pick", lit while it goes on, offered past one contour only)
 - `SlotItem`, `ItemAt`, `ItemPick`, `ItemEvent`, `ItemDoes`, `Derived::items`, `ToolEvent::Item`, `FrameHooks::item_picked` - the values of a slot laid on the bar one by one (the sections of a loft: words, the pick of what each holds, a cross that takes it out)
 - `ViewRequest::Space`, `ViewRequest::GiveBack` - the space borrowed while a command picks on bodies, and a view borrowed given back whole, a section left on standing

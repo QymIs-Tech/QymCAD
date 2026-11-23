@@ -1,8 +1,9 @@
 //! WHAT A BLEND LIGHTS IN THE VIEW BEFORE ENTER, driven through the window: the edge its refusal names, and the chain
 //! of tangent edges it takes. A REFUSED BLEND LIGHTS ITS EDGE: on the block 40 x 30 x 10 the top front edge
-//! taken by the fillet, and by the chamfer, at a size the faces hold shows no colour of a refusal; at 12, past the 10 of
-//! the front face, the edge the refusal names stands lit in the colour of a refusal said in words (the fillet refused
-//! as past its faces, the chamfer as a leg too big, the edge named by the kernel); brought back to 2, the light goes.
+//! taken by the fillet, and by the chamfer, at a size the faces hold shows no colour of a refusal; at 12, past the 10
+//! of the front face, the edge the refusal names stands lit in the colour of a refusal said in words (the fillet
+//! refused as past its faces, the chamfer as a leg too big, the edge named by the kernel); brought back to 2, the light
+//! goes.
 
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point3;

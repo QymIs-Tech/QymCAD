@@ -9,8 +9,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use qymcad_doc::{
-    BodyRef, FeatureCode, FeatureField, FeatureKind, Picked as TopoPick, Refusal, RefusalPlace, TopoKind, TopoQuery,
-    TopoRef, Value,
+    BodyRef, Cardinality, FeatureCode, FeatureField, FeatureKind, Picked as TopoPick, Refusal, RefusalPlace, TopoKind,
+    TopoQuery, TopoRef, Value,
 };
 use qymcad_math::Point3;
 use qymcad_phrase::{Key, key};
@@ -324,6 +324,27 @@ pub(super) fn put_edges_or_faces(state: &mut ToolState, slot: &SlotKey, body: Bo
     }
 }
 
+/// THE EDGES A SLOT HOLDS NOW ON `source`: the edges picked, then every edge of the faces picked as the body stands now
+/// (the asymmetric chamfer of the released program laid the edges a face click gave), each once - the edges of the
+/// moment a blend tool lays and lights.
+pub(super) fn edges_now(held: &[SlotValue], source: BodyRef, read: &ToolRead<'_>) -> Vec<TopoPick> {
+    let mut edges = picks_of(held, TopoKind::Edge, source, read);
+    let faces = picks_of(held, TopoKind::Face, source, read);
+    if faces.is_empty() {
+        return edges;
+    }
+    let of_faces = TopoRef {
+        query: TopoQuery::Adjacent { faces: Box::new(TopoQuery::Picks(faces)) },
+        expect: Cardinality::AtLeastOne,
+    };
+    for name in read.facts.names_now(source, &of_faces).unwrap_or_default() {
+        if !edges.iter().any(|edge| edge.name == name) {
+            edges.push(qymcad_ops::seen_pick(read.doc, read.facts, source, name));
+        }
+    }
+    edges
+}
+
 /// The elements of `kind` of `body` among `values`, by topological name and the place each stood at when picked
 /// ([`seen_pick`]): what a reference that no longer resolves is found again by.
 pub(super) fn picks_of(values: &[SlotValue], kind: TopoKind, body: BodyRef, read: &ToolRead<'_>) -> Vec<TopoPick> {
@@ -603,9 +624,9 @@ pub(super) const FOLLOW_RADIUS: f64 = 2.0;
 /// top, the front and the middle - is laid after the node, the node is then reopened and changed to the first of its
 /// reopened cases (or left as it is when it has none), and the fillet follows it. A straight edge of the block's depth
 /// rounded to r takes the quarter of the square of r less the quarter disc along it, depth x r^2 x (1 - pi/4) =
-/// 25.75 mm^3 for r = 2 on 30, and gives one face and three edges more (the edge becomes a face, two lines and two arcs). Several bodies:
-/// the rounding is taken off the largest, the block that holds the edge. A sheet keeps its area; anything else is as
-/// it was.
+/// 25.75 mm^3 for r = 2 on 30, and gives one face and three edges more (the edge becomes a face, two lines and two
+/// arcs). Several bodies: the rounding is taken off the largest, the block that holds the edge. A sheet keeps its area;
+/// anything else is as it was.
 pub(super) fn followed(changed: &Outcome) -> Outcome {
     let taken = BLOCK.depth * FOLLOW_RADIUS * FOLLOW_RADIUS * (1.0 - PI / 4.0);
     match changed {

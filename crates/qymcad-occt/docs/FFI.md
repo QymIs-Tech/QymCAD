@@ -103,6 +103,7 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 12 | `qym_ask_faces` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
 | 13 | `qym_ask_face_axis` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}`, `FacesNotFound` |
 | 14 | `qym_ask_face_edges` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}`, `FacesNotFound` |
+| 14b | `qym_ask_blend_chain` | `blend.cpp` | B | `bridge::blend` | `BodyNotHeld{Asked}`; the edges a blend of the edges asked takes, reaching as `chain` asks: the maker set as the blend sets it, the sharp edges asked added once (a smooth junction passed over, `qym_meets_smoothly`), the contours read without a build; rows of labels |
 | 15 | `qym_ask_min_round` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
 | 16 | `qym_ask_interference` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` (not measured is an answer) |
 | 17 | `qym_ask_names_held` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
@@ -253,8 +254,8 @@ The door asks `qym_ask_names_held` before every work that names faces or edges, 
 | `Sweep` | `qym_build_sweep`, then `qym_build_boolean` unless `NewBody` |
 | `Loft` | `qym_build_loft`; a solid then `qym_build_boolean` unless `NewBody` |
 | `Primitive` | `qym_build_primitive`, then `qym_build_boolean` unless `NewBody` |
-| `Fillet` | `qym_edges_list` (sharp edges for `EdgeChoice::Every`, smooth ones counted), `qym_blend_room` for a constant radius (an edge past what its faces hold refused `FilletRadiusTooBig` with that largest, nothing built), `qym_build_fillet` at the size, `qym_build_blend_limit` at the limiting case, `qym_build_fillet` stepped back; a constant radius not built, `qym_build_fillet` run out to nothing at the ends that need it over 0.5 and over the whole of the end edge (`LandingNote::RanOut`); `qym_fillet_alone` at the radius for the edges the kernel named (every edge where it named none, or where none of those it named refuses alone), then halving the radius 7 times for the largest each takes, built whole at it or at each of two halves of it (`FilletRadiusTooBig`), what each edge came to kept by the factory's memory |
-| `Chamfer` | `qym_edges_list`, `qym_build_chamfer` at the size, `qym_build_blend_limit` at the limiting case (mitred where two edges meet and a mitre is asked), stepped back; a symmetric chamfer refused `ChamferTooBig` built again at halvings of its size, the whole chamfer each time, for the largest leg that builds (`largest`); no edge is tried alone |
+| `Fillet` | `qym_edges_list` (sharp edges for `EdgeChoice::Every`, smooth ones counted), `qym_blend_room` for a constant radius (an edge past what its faces hold refused `FilletRadiusTooBig` with that largest, nothing built), `qym_build_fillet` at the size, `qym_build_blend_limit` at the limiting case, `qym_build_fillet` stepped back; a constant radius not built, `qym_build_fillet` run out to nothing at the ends that need it over 0.5 and over the whole of the end edge (`LandingNote::RanOut`); `qym_fillet_alone` at the radius for the edges the kernel named (every edge where it named none, or where none of those it named refuses alone), then halving the radius 7 times for the largest each takes, built whole at it or at each of two halves of it (`FilletRadiusTooBig`), and where every edge takes it alone and not together - or the edges asked come out past the ceiling, or every edge not sound - the edges that do not take together looked for (`apart`) and the rest landed, those left out said in yellow (`EdgesDropped`); what each edge came to kept by the factory's memory |
+| `Chamfer` | `qym_edges_list`, `qym_build_chamfer` at the size, `qym_build_blend_limit` at the limiting case (mitred where two edges meet and a mitre is asked), stepped back; a chamfer refused built again at halvings of its size, the whole chamfer each time: a symmetric one says the largest leg (`ChamferTooBig.largest`), one of two legs or of a leg and an angle the share (`BlendNotBuilt.builds_at`); no edge is tried alone |
 | `Hole` | `qym_build_hole_tool`, then `qym_build_boolean{Cut}` |
 | `Helical` | `qym_build_helical` |
 | `Shell` | `qym_ask_min_round`, `qym_ask_kind` (shells), `qym_build_shell` |
@@ -287,6 +288,7 @@ The door asks `qym_ask_names_held` before every work that names faces or edges, 
 | `FaceAxis` | `qym_ask_face_axis` |
 | `Edges` | `qym_edges_list` |
 | `FaceEdges` | `qym_ask_face_edges` |
+| `BlendChain` | `qym_ask_blend_chain` |
 | `EdgeCurvature` | `qym_ask_edge_curvature` |
 | `Validity` | `qym_ask_validity` |
 | `Volume` | `qym_ask_volume{Exact}` |
@@ -324,7 +326,7 @@ diagnostic can name it). A list payload of the port is filled by the Rust side f
 | 14 | `FilletRadiusTooBig` | `fillet_radius_too_big.{radius, smooth_skipped}`; `issues` from edge-by-edge trials | Rust |
 | 15 | `FilletEdgesOneByOne` | `fillet_edges_one_by_one.radius` -> `radius` | Rust |
 | 16 | `ChamferTooBig` | `chamfer_too_big.leg` -> `leg` (a symmetric chamfer the kernel found no start of, or gave no stage); the edges it named, from the list `faults` of `qym_build_chamfer` -> `faults`; `largest` is the Rust side's, found by halving the leg | C++, Rust |
-| 18 | `BlendNotBuilt` | `blend_not_built.scope` -> `scope`; `blend_not_built.came` (built or not, sound or not) steers the step back of a size, and where the kernel stopped (`NoStart`, `WalkStopped`, `Twisted`, `Corner`, `Crossing`) -> `stage`; the edges it named, from the list `faults` of `qym_build_fillet` / `qym_build_chamfer` (one `QymEdgeFault` an edge asked, `Clear` where none was told) -> `faults`, as for `ChamferTooBig`; `Unasked` where nothing was handed to the kernel (a run-out with no end to run out at), which counts no blend built | C++ |
+| 18 | `BlendNotBuilt` | `blend_not_built.scope` -> `scope`; `blend_not_built.came` (built or not, sound or not) steers the step back of a size, and where the kernel stopped (`NoStart`, `WalkStopped`, `Twisted`, `Corner`, `Crossing`) -> `stage`; the edges it named, from the list `faults` of `qym_build_fillet` / `qym_build_chamfer` (one `QymEdgeFault` an edge asked, `Clear` where none was told) -> `faults`, as for `ChamferTooBig`; `builds_at` is the Rust side's, the largest share of the size that builds found by halving the whole blend (`with_largest_share`, a blend of up to 40 edges); `Unasked` where nothing was handed to the kernel (a run-out with no end to run out at), which counts no blend built | C++ |
 | 19 | `BlendSeamStuck` | - | C++ |
 | 20 | `BlendPastBody` | `blend_past_body.beyond` -> `beyond` | C++ |
 | 21 | `BlendVolumeWrong` | `blend_volume_wrong.{before, after}` -> `Volume`s | C++ |
@@ -382,7 +384,7 @@ diagnostic can name it). A list payload of the port is filled by the Rust side f
 | 73 | `HoleWiderThanFace` | `hole_wider_than_face.{asked, against}` -> `{diameter, face}` | neither: the rebuild's translator, before the kernel is asked |
 | 74 | `AugerOuterNotAboveShaft` | `auger_outer_not_above_shaft.{asked, against}` -> `{outer, shaft}` | neither: the rebuild's translator |
 | 75 | `ThreadNotOfFace` | `thread_not_of_face.{asked, against}` -> `{nominal, face}` | neither: the rebuild's translator |
-| 76 | `ToleranceOverCeiling` | `tolerance_over_ceiling.{tolerance, ceiling}` -> `{tolerance, ceiling}` | C++ (`qym_heal_fix`, and the heals inside a blend and a draft) |
+| 76 | `ToleranceOverCeiling` | `tolerance_over_ceiling.{tolerance, ceiling}` -> `{tolerance, ceiling}` | C++ (`qym_heal_fix`, the heals inside a blend and a draft, and a sound blend left past the ceiling of `qym_tolerance_ceiling`: `blend/result`) |
 | 77 | `ChamferReferenceApart` | `chamfer_reference_apart.face` -> `face` | C++ (`qym_build_chamfer`) |
 | 78 | `ChamferAngleOpen` | `chamfer_angle_open.{angle, most}` radians -> `Angle`s | C++ (`qym_build_chamfer`) |
 | 79 | `FilletChordTangent` | - | C++ (`qym_build_fillet`, a rounding by a chord) |

@@ -395,10 +395,10 @@ extern "C" QymStatus qym_build_split_body(const QymContext* cx, const QymPlaneAs
             return empty_result("split/build", "the body could not be split by the plane");
         BRepAlgoAPI_Splitter bounded;
         BRepAlgoAPI_Splitter* algo = &wide;
-        // A FACE BOUNDED BY THE SECTION where the wide face cuts the faces of the body and leaves it one solid: measured
-        // on a shaft of R8 x 40 with a thread over 24, split at 12, the wide face cut 24 faces into 28 and gave one
-        // solid, with no word of a fault; the face of the plane bounded by the closed outline the plane cuts through the
-        // body gives the two pieces.
+        // A FACE BOUNDED BY THE SECTION where the wide face cuts the faces of the body and leaves it one solid:
+        // measured on a shaft of R8 x 40 with a thread over 24, split at 12, the wide face cut 24 faces into 28 and
+        // gave one solid, with no word of a fault; the face of the plane bounded by the closed outline the plane cuts
+        // through the body gives the two pieces.
         if (qym_count(wide.Shape(), TopAbs_SOLID) < 2) {
             const TopoDS_Shape section = section_faces(*cx, own.shape, plane);
             if (TopExp_Explorer(section, TopAbs_FACE).More() && split_by(bounded, *cx, own.shape, section) &&

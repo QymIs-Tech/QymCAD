@@ -311,10 +311,10 @@ bool take_apart(const QymContext& cx, const TopoDS_Face& f, const QymShapeAncest
         qym_configure(bf, cx);
         bf.Perform();
         if (bf.HasErrors() || bf.Areas().IsEmpty()) return false;
-        // ONE REGION IS A REASON ONLY WHEN THE FACE DOES NOT TESSELLATE: eaten from one side the piece stays connected, but
-        // a contour so invalid the tessellator returns nothing makes the face vanish from the part. A healthy face whose
-        // contours merely touched is left alone: rebuilding it for nothing shifts the geometry, and the next operation (a
-        // chamfer fitted tight) stopped passing.
+        // ONE REGION IS A REASON ONLY WHEN THE FACE DOES NOT TESSELLATE: eaten from one side the piece stays connected,
+        // but a contour so invalid the tessellator returns nothing makes the face vanish from the part. A healthy face
+        // whose contours merely touched is left alone: rebuilding it for nothing shifts the geometry, and the next
+        // operation (a chamfer fitted tight) stopped passing.
         if (bf.Areas().Extent() == 1) {
             const TopoDS_Shape probe = BRepBuilderAPI_Copy(f).Shape();
             BRepMesh_IncrementalMesh(probe, 0.1, false, 0.3, false).Perform();
@@ -329,8 +329,8 @@ bool take_apart(const QymContext& cx, const TopoDS_Face& f, const QymShapeAncest
             const TopoDS_Edge& src = TopoDS::Edge(it.Value());
             const QymShapeList& im = gf.Modified(src);
             if (im.IsEmpty()) continue;
-            // AN IMAGE EQUAL TO ITS SOURCE is not a replacement: an edge replaced by a wire holding that very edge sends
-            // the rebuild into endless recursion
+            // AN IMAGE EQUAL TO ITS SOURCE is not a replacement: an edge replaced by a wire holding that very edge
+            // sends the rebuild into endless recursion
             if (im.Extent() == 1 && im.First().IsSame(src)) continue;
             // THE PIECES GET THEIR 2D CURVES FROM THE SOURCE EDGE on every face that holds it (a cut edge has a second
             // face, and that face needs the same pieces)
@@ -350,8 +350,8 @@ bool take_apart(const QymContext& cx, const TopoDS_Face& f, const QymShapeAncest
                     }
                 }
             }
-            // THE PIECES ARE LAID IN ORDER ALONG THE SOURCE EDGE and face its way: out of order they give the neighbouring
-            // face a contour that cannot be walked, and the body comes out invalid
+            // THE PIECES ARE LAID IN ORDER ALONG THE SOURCE EDGE and face its way: out of order they give the
+            // neighbouring face a contour that cannot be walked, and the body comes out invalid
             std::vector<TopoDS_Shape> ordered;
             for (QymShapeList::Iterator k(im); k.More(); k.Next()) ordered.push_back(k.Value().Oriented(TopAbs_FORWARD));
             std::sort(ordered.begin(), ordered.end(), [](const TopoDS_Shape& u, const TopoDS_Shape& v) {
@@ -488,9 +488,9 @@ extern "C" QymStatus qym_heal_pinched(const QymContext* cx, QymShape* shape, Qym
 // A FACE NARROWER THAN THE WIDTH IS A CRACK, NOT A FACE: taken out, its neighbours meeting across where it lay. A
 // rounding of a radius equal to the width of the wall it runs into takes on the step back of 2e-8 (the limiting case)
 // and leaves 4e-8 of that wall standing - a strip of 1.6e-7 mm^2 beside the next corner - and a rounding of that corner
-// afterwards fails: of four corners of two 2 mm pockets rounded R2 after R2 on their far corners, the two with the strip
-// beside them refused, and with the strips taken out all four took. The result is kept only if it is sound, has fewer
-// faces and the same volume.
+// afterwards fails: of four corners of two 2 mm pockets rounded R2 after R2 on their far corners, the two with the
+// strip beside them refused, and with the strips taken out all four took. The result is kept only if it is sound, has
+// fewer faces and the same volume.
 std::optional<uint32_t> qym_drop_slivers(const QymContext& cx, QymShape& s, double asked) {
     if (s.shape.IsNull()) return 0U;
     const double width = std::max(asked, QYM_CRACK_WIDTH_FLOOR);

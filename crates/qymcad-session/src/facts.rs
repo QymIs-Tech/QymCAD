@@ -8,10 +8,10 @@
 //! Everything is read off one [`Derived`] and the revision it is read against. Two questions ask more: the clashes of
 //! an assembly are measured by the kernel without waiting and remembered by revision, and a pull is solved over the
 //! one thread budget; both only in the facts of the read view, which carry the kernel and the budget, so the check of
-//! an operation never waits on either. A fact the rebuild has not worked out yet answers `None`. Where the rebuild owns the rule of a fact - where an anchor
-//! stands, what a reference resolves to, how an edge lies in a sketch - the fact is asked of the rebuild's door
-//! ([`Derived::anchor_frame`], [`Derived::resolve`], [`Derived::edges_in_sketch`]), so an operation reads what the next
-//! rebuild will build.
+//! an operation never waits on either. A fact the rebuild has not worked out yet answers `None`. Where the rebuild owns
+//! the rule of a fact - where an anchor stands, what a reference resolves to, how an edge lies in a sketch - the fact
+//! is asked of the rebuild's door ([`Derived::anchor_frame`], [`Derived::resolve`], [`Derived::edges_in_sketch`]), so
+//! an operation reads what the next rebuild will build.
 
 use qymcad_doc::Nest;
 use std::sync::{Arc, Mutex, PoisonError};

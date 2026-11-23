@@ -340,9 +340,9 @@ fn with_faults(
 }
 
 /// The exact construction of a blend: straight edges between planar faces meeting convexly, sharing no vertex or,
-/// bevels `Mitred`, meeting along mitre lines where they do, and, reaching along the tangent chain, with no tangent edge
-/// running on from them; anything else refused with `BlendNotBuilt`. What a blend refused at its size is tried at, and
-/// how a bevel with mitred corners is built.
+/// bevels `Mitred`, meeting along mitre lines where they do, and, reaching along the tangent chain, with no tangent
+/// edge running on from them; anything else refused with `BlendNotBuilt`. What a blend refused at its size is tried at,
+/// and how a bevel with mitred corners is built.
 pub(crate) fn limit(
     cx: &Context,
     blended: Blended<'_>,

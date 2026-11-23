@@ -201,10 +201,10 @@ impl<'a> ToolRead<'a> {
         (self.doc.component(component)?.kind == ComponentKind::Part).then_some(component)
     }
 
-    /// WHERE THE COMPONENT WORKED IN STANDS IN THE WORLD, as it is seen ([`qymcad_ops::seen_world`]): the frame its base
-    /// planes stand in and its records are kept in; the world's own at the top of the document or where it cannot be
-    /// read. Reported behaviour: in a part moved in its assembly, the plane a datum tool would make was drawn where the
-    /// world's base planes stand.
+    /// WHERE THE COMPONENT WORKED IN STANDS IN THE WORLD, as it is seen ([`qymcad_ops::seen_world`]): the frame its
+    /// base planes stand in and its records are kept in; the world's own at the top of the document or where it cannot
+    /// be read. Reported behaviour: in a part moved in its assembly, the plane a datum tool would make was drawn where
+    /// the world's base planes stand.
     #[must_use]
     pub fn worked_world(&self) -> qymcad_math::Placement {
         qymcad_ops::seen_world(self.doc, self.facts, AnyId::Component(self.component()))
@@ -305,7 +305,8 @@ pub enum HitAnswer {
     /// The pick is refused, and why: said on the plate; nothing changes. A refusal in the tone of information is said
     /// once on the status line instead, the pick taking nothing: a click of the text tool on a label that stands there
     /// already lays no second label and says so, where a refusal would name a fault of the
-    /// person - the same words a reopen refused in that tone says (a plane given outright, released `msg-plane-manual`).
+    /// person - the same words a reopen refused in that tone says (a plane given outright, released
+    /// `msg-plane-manual`).
     Refuse(Refusal),
     /// The pick lands on a record another tool edits, and the tool in hand hands it over: the tool that made the
     /// record is taken on it in place of this one, and the words tell what to type there (the radius tool clicked by

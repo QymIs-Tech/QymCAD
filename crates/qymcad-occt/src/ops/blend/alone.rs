@@ -156,12 +156,8 @@ pub(super) fn one_by_one(
             step,
         ));
     };
-    let mut made = Made::plain(shape);
-    let mut dropped: Vec<NameId> = chosen.edges.iter().copied().filter(|e| !taken.contains(e)).collect();
-    dropped.extend(chosen.lost.iter().copied());
-    made.notes.push(LandingNote::EdgesDropped { asked: qymcad_value::count32(chosen.asked), dropped });
-    made.blend_edges = taken;
-    Ok(made)
+    let left_out: Vec<NameId> = chosen.edges.iter().copied().filter(|e| !taken.contains(e)).collect();
+    Ok(landed_without(chosen, shape, &left_out, taken))
 }
 
 /// A ROUNDING WHOSE EDGES EACH TAKE THE RADIUS ALONE and not together: neighbouring fillets cross on a face they
@@ -189,9 +185,14 @@ fn each_alone(on: Rounding<'_>, chosen: &Chosen, radius: Length, known: &[Fillet
     }
 }
 
-/// How many builds the search for the edges that do not take together may spend, a factor on the edges asked: a plate
-/// of 12 edges took 16 to 22, a part of 44 edges 22, a bar of 20 x 2 x 2 22 to 30 - each a whole build of the rounding.
+/// How many builds the search for the edges that do not take together may spend, a factor on the edges asked, the
+/// edges put back counted: a plate of 12 edges took 16 to 22, a part of 44 edges 22, a bar of 20 x 2 x 2 22 to 30 -
+/// each a whole build of the rounding.
 const SEARCH_BUILDS_PER_EDGE: usize = 2;
+
+/// How many edges the search for the edges that do not take together looks through at most: two builds an edge of a
+/// whole rounding - a plate of 165 edges at 3.1 s a build would wait some 17 minutes.
+const SEARCH_EDGES: usize = 40;
 
 /// What the search for the edges that do not take together found: the edges left out, the rest in the order of
 /// their picks and its body; or more to leave out than the search is to spend or than half the edges asked.
@@ -200,50 +201,97 @@ enum Apart {
     TooMany,
 }
 
-/// THE EDGES THAT DO NOT TAKE TOGETHER, where each takes the radius alone and the kernel names none: the shortest
-/// prefix of the edges (in the order of their picks) that does not build is found by halving, its last edge left out,
-/// and so again until the rest builds; then each edge left out is put back in its place, kept where the set builds
-/// with it. Measured: every edge of a plate 20 x 20 x 2 R1.6 - four left out, one an upright face, in 22 builds; a part
-/// of 44 edges R1.6 - the two uprights of its rib. The set is kept in the order of the picks: the kernel's answer
-/// depends on it (put back at the end, a set of a part refused that builds in its place). The body of the last set
-/// that built is kept by the search, the memory of groups holding fewer sets than it tries.
-fn apart(on: Rounding<'_>, edges: &[NameId], radius: Length) -> Result<Apart, Refused> {
-    let budget = SEARCH_BUILDS_PER_EDGE * edges.len();
-    let spent = std::cell::Cell::new(0_usize);
-    let builds = |set: &[NameId]| -> Result<Option<Shape>, Refused> {
-        spent.set(spent.get() + 1);
-        match on.group(set, radius) {
+/// The builds of the search, counted against its budget.
+struct Search<'a> {
+    on: Rounding<'a>,
+    radius: Length,
+    budget: usize,
+    spent: std::cell::Cell<usize>,
+}
+
+impl Search<'_> {
+    /// The rounding of `set` built: its body, `None` where it does not build or the budget is spent; a stop as it is.
+    fn builds(&self, set: &[NameId]) -> Result<Option<Shape>, Refused> {
+        if self.spent.get() > self.budget {
+            return Ok(None);
+        }
+        self.spent.set(self.spent.get() + 1);
+        match self.on.group(set, self.radius) {
             Ok(shape) => Ok(Some(shape)),
             Err(refused) if matches!(refused.reason(), RefusalReason::Stopped) => Err(refused),
             Err(_) => Ok(None),
         }
-    };
+    }
+
+    /// Whether the budget is spent.
+    fn spent(&self) -> bool {
+        self.spent.get() > self.budget
+    }
+}
+
+/// THE EDGES THAT DO NOT TAKE TOGETHER, where each takes the radius alone and the kernel names none: the shortest
+/// prefix of the edges (in the order of their picks) that does not build is found by halving, its last edge left out,
+/// and so again until the rest builds ([`shortest_failing`]); then each edge left out is put back in its place, kept
+/// where the set builds with it ([`put_back`]). Measured: every edge of a plate 20 x 20 x 2 R1.6 - four left out, one
+/// an upright face, in 22 builds; a part of 44 edges R1.6 - the two uprights of its rib. Past [`SEARCH_EDGES`] edges,
+/// half of them to leave out, or [`SEARCH_BUILDS_PER_EDGE`] builds an edge spent, too many.
+fn apart(on: Rounding<'_>, edges: &[NameId], radius: Length) -> Result<Apart, Refused> {
+    if edges.len() > SEARCH_EDGES {
+        return Ok(Apart::TooMany);
+    }
+    let search = Search { on, radius, budget: SEARCH_BUILDS_PER_EDGE * edges.len(), spent: std::cell::Cell::new(0) };
     let mut rest: Vec<NameId> = edges.to_vec();
     let mut left_out: Vec<NameId> = Vec::new();
-    let mut shape = loop {
-        if let Some(shape) = builds(&rest)? {
+    let shape = loop {
+        if let Some(shape) = search.builds(&rest)? {
             break shape;
         }
-        // the shortest prefix that does not build: the whole of `rest` does not, a prefix of one edge does (each takes
-        // the radius alone)
-        let mut low = 1_usize;
-        let mut high = rest.len();
-        while low < high {
-            let middle = low + (high - low) / 2;
-            if builds(&rest[..middle])?.is_some() { low = middle + 1 } else { high = middle }
-        }
-        left_out.push(rest.remove(high - 1));
-        if 2 * left_out.len() >= edges.len() || spent.get() > budget {
+        left_out.push(rest.remove(shortest_failing(&search, &rest)? - 1));
+        if 2 * left_out.len() >= edges.len() || search.spent() {
             return Ok(Apart::TooMany);
         }
     };
-    let in_order = |set: &[NameId]| -> Vec<NameId> { edges.iter().copied().filter(|e| set.contains(e)).collect() };
+    let found = put_back(&search, edges, Kept { rest, shape }, left_out)?;
+    Ok(Apart::Found { left_out: found.left_out, rest: found.kept.rest, shape: found.kept.shape })
+}
+
+/// The length of the shortest prefix of `rest` that does not build, `rest` itself not building: found by halving, a
+/// prefix of no edge building. The set is kept in the order of the picks: the kernel's answer depends on it.
+fn shortest_failing(search: &Search<'_>, rest: &[NameId]) -> Result<usize, Refused> {
+    let mut low = 1_usize;
+    let mut high = rest.len();
+    while low < high {
+        let middle = low + (high - low) / 2;
+        if search.builds(&rest[..middle])?.is_some() {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    Ok(high)
+}
+
+/// A set that builds and its body.
+struct Kept {
+    rest: Vec<NameId>,
+    shape: Shape,
+}
+
+/// What putting the edges left out back came to: the set that builds, and the edges still left out.
+struct PutBack {
+    kept: Kept,
+    left_out: Vec<NameId>,
+}
+
+/// Each edge of `left_out` put back into `kept` in its place among `edges`, kept where the set builds with it (put
+/// back at the end, a set of a part refused that builds in its place). The body of the last set that built is kept
+/// here, the memory of groups holding fewer sets than the search tries.
+fn put_back(search: &Search<'_>, edges: &[NameId], kept: Kept, left_out: Vec<NameId>) -> Result<PutBack, Refused> {
+    let Kept { mut rest, mut shape } = kept;
     let mut still_out = Vec::new();
     for edge in left_out {
-        let mut with = rest.clone();
-        with.push(edge);
-        let with = in_order(&with);
-        match builds(&with)? {
+        let with: Vec<NameId> = edges.iter().copied().filter(|e| rest.contains(e) || *e == edge).collect();
+        match search.builds(&with)? {
             Some(built) => {
                 shape = built;
                 rest = with;
@@ -251,15 +299,18 @@ fn apart(on: Rounding<'_>, edges: &[NameId], radius: Length) -> Result<Apart, Re
             None => still_out.push(edge),
         }
     }
-    Ok(Apart::Found { left_out: still_out, rest, shape })
+    Ok(PutBack { kept: Kept { rest, shape }, left_out: still_out })
 }
 
-/// The rounding of the edges of `rest` landed as `shape`, the edges asked and not rounded said in yellow.
+/// The rounding of the edges of `rest` landed as `shape`, the edges asked and not rounded - left out, or not on the
+/// body - said in yellow where there are any.
 fn landed_without(chosen: &Chosen, shape: Shape, left_out: &[NameId], rest: Vec<NameId>) -> Made {
     let mut made = Made::plain(shape);
     let mut dropped: Vec<NameId> = left_out.to_vec();
     dropped.extend(chosen.lost.iter().copied());
-    made.notes.push(LandingNote::EdgesDropped { asked: qymcad_value::count32(chosen.asked), dropped });
+    if !dropped.is_empty() {
+        made.notes.push(LandingNote::EdgesDropped { asked: qymcad_value::count32(chosen.asked), dropped });
+    }
     made.blend_edges = rest;
     made
 }

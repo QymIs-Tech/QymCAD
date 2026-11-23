@@ -71,13 +71,19 @@ fn refused_edges_of(view: &ToolView<'_>) -> RefusedEdges {
     // the body of an edge picked and named; where none picked is named (an edge further along the chain), the bodies
     // of the edges picked
     let any_named = picks.iter().any(is_named);
+    let items = items_once(picks.iter().filter(|p| !any_named || is_named(p)));
+    RefusedEdges { items, names }
+}
+
+/// The items `picks` stand on, each once, in the order they first come.
+fn items_once<'a>(picks: impl Iterator<Item = &'a qymcad_select::Picked>) -> Vec<qymcad_doc::ItemRef> {
     let mut items: Vec<qymcad_doc::ItemRef> = Vec::new();
-    for picked in picks.iter().filter(|p| !any_named || is_named(p)) {
+    for picked in picks {
         if !items.contains(&picked.item) {
             items.push(picked.item);
         }
     }
-    RefusedEdges { items, names }
+    items
 }
 
 impl RefusedEdges {
@@ -108,13 +114,7 @@ pub fn held_picks_overlays(scene: &qymcad_scene::Scene, view: &ToolView<'_>, sag
     let mut list = crate::picked_overlays(scene, &held, sag);
     list.items.extend(refused.lit(scene, sag));
     // what the blend takes beyond the picks (its tangent chain), each edge lit once, a refused one as refused
-    let mut items: Vec<qymcad_doc::ItemRef> = Vec::new();
-    for taken in view.derived.taken.iter().filter(|t| !refused.holds(t)) {
-        if !items.contains(&taken.item) {
-            items.push(taken.item);
-        }
-    }
-    for item in items {
+    for item in items_once(view.derived.taken.iter().filter(|t| !refused.holds(t))) {
         let names: Vec<qymcad_doc::NameId> = view
             .derived
             .taken
@@ -128,7 +128,8 @@ pub fn held_picks_overlays(scene: &qymcad_scene::Scene, view: &ToolView<'_>, sag
 }
 
 /// The things of the model the shown slots of the tool in hand hold: a slot kept out of sight (the end a reopened
-/// joint stood on) lights nothing, as the records it holds count as held by nothing ([`qymcad_tool::ToolState::records_held`]).
+/// joint stood on) lights nothing, as the records it holds count as held by nothing
+/// ([`qymcad_tool::ToolState::records_held`]).
 #[must_use]
 pub fn held_picks(view: &ToolView<'_>) -> Vec<qymcad_select::Picked> {
     view.spec

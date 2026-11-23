@@ -57,9 +57,9 @@ namespace {
 /// The band of a boss's side left under an R2 rounding of its top (an imported frame) meshed at 0.01 mm and not at 0.05
 /// or 0.2 - the same step again gave the same hole.
 constexpr double QYM_FINER_STEPS[] = {1.0, 0.25, 0.0625, 0.015625};
-/// The points an edge is drawn by at the least: this many, and this many a span between the knots of a B-spline. Laid by
-/// 24 points along the whole of it, the edge of a side swept from a closed spline of 38 nodes was drawn a polygon whose
-/// middle stood 0.55 mm off the edge.
+/// The points an edge is drawn by at the least: this many, and this many a span between the knots of a B-spline. Laid
+/// by 24 points along the whole of it, the edge of a side swept from a closed spline of 38 nodes was drawn a polygon
+/// whose middle stood 0.55 mm off the edge.
 constexpr int QYM_EDGE_POINTS = 24;
 constexpr int QYM_POINTS_A_SPAN = 8;
 /// The turn between two pieces of a drawn edge at the most, 0.05 rad (about 126 pieces a full turn), and the chord sag
@@ -155,6 +155,21 @@ void qym_add_face(const TopoDS_Face& face, const QymLabel& label, QymMesh& mesh)
     mesh.faces.push_back(record);
 }
 
+}  // namespace
+
+bool qym_meets_smoothly(const TopoDS_Edge& ed, const QymShapeList& faces, double t, const gp_Pnt& mid) {
+    if (faces.Extent() != 2) return false;
+    gp_Dir normals[2];
+    int got = 0;
+    for (QymShapeList::Iterator it(faces); it.More() && got < 2; it.Next()) {
+        gp_Dir n;
+        if (qym_normal_at(ed, TopoDS::Face(it.Value()), t, mid, n)) normals[got++] = n;
+    }
+    return got == 2 && normals[0].Dot(normals[1]) > QYM_SMOOTH_COSINE;
+}
+
+namespace {
+
 /// THE FACES OF AN EDGE AT ITS MIDDLE: whether they meet smoothly (a tangent junction, nothing to fillet or chamfer -
 /// the kernel honestly fails at the boundary of a fillet there), and the normal of the face whose label wins - THE
 /// CONNECTOR'S SECONDARY AXIS. An edge has one axis of its own, along itself; without a second the roll of a frame on
@@ -166,8 +181,6 @@ void qym_edge_faces_at(const QymShape& s, const TopoDS_Edge& ed, const QymShapeL
                        const gp_Pnt& mid, QymEdgeRow& row) {
     TopoDS_Face pick;
     const QymLabel* best = nullptr;
-    gp_Dir normals[2];
-    int got = 0;
     for (QymShapeList::Iterator it(faces); it.More(); it.Next()) {
         const TopoDS_Face& fc = TopoDS::Face(it.Value());
         const QymLabel* label = s.faces.Seek(fc);
@@ -175,10 +188,8 @@ void qym_edge_faces_at(const QymShape& s, const TopoDS_Edge& ed, const QymShapeL
             pick = fc;
             best = label;
         }
-        gp_Dir n;
-        if (faces.Extent() == 2 && got < 2 && qym_normal_at(ed, fc, t, mid, n)) normals[got++] = n;
     }
-    if (got == 2 && normals[0].Dot(normals[1]) > QYM_SMOOTH_COSINE) row.junction = QymJunction::Smooth;
+    if (qym_meets_smoothly(ed, faces, t, mid)) row.junction = QymJunction::Smooth;
     // A SEAM: one face on both sides, where a closed surface (a cylinder, a sphere) meets itself. It is no corner of
     // the body, so it is drawn as no edge and a pick takes no corner on it. Only one face: a cut lying on the seam of a
     // round face leaves its edge with both traces of the seam on the round face and a flat face on its other side, and

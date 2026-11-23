@@ -735,12 +735,12 @@ enum class QymGaps { Kept, Welded };
 /// THE BOOLEAN OVER LISTS - every argument intersected once, which is how a grid of holes is cut and a pattern united
 /// (a chain of pairwise unions on a hollow conical part came out empty at the third, and order-dependent beside it) -
 /// and built again with the gaps of the weld closed where the exact one left no body or a crack (`qym_cracked`); the
-/// welded one stands only where it comes clean itself (`qym_came_clean`), else the exact one is built once more. True when there is a
-/// result to take; the algorithm stays with the caller, whose history carries the labels. Kept (`QymGaps`), the exact
-/// boolean alone. Faces within a hair of one
-/// another: a wall of a block standing 2e-5 off a face of the tool cut 8 faces and 500.0010 mm^3 exact, 6 and 500
-/// welded. Gaps closed always spoil what the exact boolean gets right (a ball sunk 2e-5 into a block came out two
-/// bodies, tolerances up to 2.3e-2); tried after it, 233 of 256 cases measured came right against 184, none lost.
+/// welded one stands only where it comes clean itself (`qym_came_clean`), else the exact one is built once more. True
+/// when there is a result to take; the algorithm stays with the caller, whose history carries the labels. Kept
+/// (`QymGaps`), the exact boolean alone. Faces within a hair of one another: a wall of a block standing 2e-5 off a face
+/// of the tool cut 8 faces and 500.0010 mm^3 exact, 6 and 500 welded. Gaps closed always spoil what the exact boolean
+/// gets right (a ball sunk 2e-5 into a block came out two bodies, tolerances up to 2.3e-2); tried after it, 233 of 256
+/// cases measured came right against 184, none lost.
 template <class Algo>
 inline bool qym_boolean_many(Algo& algo, const QymContext& cx, const QymShapeList& args, const QymShapeList& tools,
                              QymGaps gaps) {
@@ -842,8 +842,8 @@ struct QymCounters {
 };
 
 /// One label given to a face an operation generated from one source: the first piece takes `label`, every further
-/// piece of the same source (a blend surface the kernel split, a wall swept along a path of several runs) is recorded as
-/// piece `piece` of it and is numbered by the door of the result.
+/// piece of the same source (a blend surface the kernel split, a wall swept along a path of several runs) is recorded
+/// as piece `piece` of it and is numbered by the door of the result.
 inline void qym_give_piece(QymShape& made, const TopoDS_Shape& face, const QymLabel& label, uint32_t& piece) {
     if (piece == 0) {
         made.faces.Bind(face, label);
@@ -980,6 +980,9 @@ inline bool qym_bladeable(const TopoDS_Edge& e, const QymShapeAncestors& e2f) {
 /// The normal of face `fc` out of the body at the point `mid` at parameter `t` of edge `ed`, or false where it has
 /// none there. Defined in `mesh.cpp`.
 bool qym_normal_at(const TopoDS_Edge& ed, const TopoDS_Face& fc, double t, const gp_Pnt& mid, gp_Dir& out);
+/// Whether the two faces of `ed` meet smoothly at its parameter `t`, point `mid`: their normals there within
+/// `QYM_SMOOTH_COSINE` - the smooth junction an edge list says, which no blend takes. Defined in `mesh.cpp`.
+bool qym_meets_smoothly(const TopoDS_Edge& ed, const QymShapeList& faces, double t, const gp_Pnt& mid);
 /// Every shell of every solid of `s` closed: no edge borders one face only. Defined in `questions.cpp`.
 bool qym_solids_closed(const TopoDS_Shape& s);
 
@@ -1051,10 +1054,10 @@ QymHealed qym_healed(const QymContext& cx, const QymShape& made, const QymHealAs
 /// a mesh as small as 2e-4 mm^2 is 1e-2 wide.
 constexpr double QYM_CRACK_WIDTH_FLOOR = 1e-5;
 
-/// THE CRACKS OF A SHAPE TAKEN OUT IN PLACE: faces narrower than `width` (at least `QYM_CRACK_WIDTH_FLOOR`) removed, their neighbours
-/// meeting where they met, kept only where the shape comes out sound, with fewer faces and its volume; how many faces
-/// went, or nothing where the labels could not be carried. Defined in `heal.cpp`; run by the door of a result
-/// (`qym_heal_drop_slivers`) and by a blend that hands back a face eaten down to nothing.
+/// THE CRACKS OF A SHAPE TAKEN OUT IN PLACE: faces narrower than `width` (at least `QYM_CRACK_WIDTH_FLOOR`) removed,
+/// their neighbours meeting where they met, kept only where the shape comes out sound, with fewer faces and its volume;
+/// how many faces went, or nothing where the labels could not be carried. Defined in `heal.cpp`; run by the door of a
+/// result (`qym_heal_drop_slivers`) and by a blend that hands back a face eaten down to nothing.
 [[nodiscard]] std::optional<uint32_t> qym_drop_slivers(const QymContext& cx, QymShape& s, double width);
 
 /// The refusal `ToleranceOverCeiling` of a heal that left a tolerance past its ceiling, `step` naming where. Defined

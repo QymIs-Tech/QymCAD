@@ -363,8 +363,8 @@ impl Scope<'_> {
             handles,
             inputs: ghost_in(&derived.inputs, sketch),
             // The package carries neither a borrowed view, nor a tool told every frame, nor points dragged: a plugin's
-            // tool borrows no view, is told of the pointer when it moves and lays its drafts through a preview; nor where
-            // a curve drawn starts, which the snap of a sheet reads; nor a choice it cannot take now, which the
+            // tool borrows no view, is told of the pointer when it moves and lays its drafts through a preview; nor
+            // where a curve drawn starts, which the snap of a sheet reads; nor a choice it cannot take now, which the
             // plugin's own check refuses instead; nor a name of what a slot holds, as its box titles name no part.
             borrows: Borrows::Nothing,
             offers,

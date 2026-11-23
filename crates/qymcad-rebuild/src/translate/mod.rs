@@ -277,9 +277,9 @@ pub fn body_operation(state: &DocState, derived: &Derived, node: Id<Node>) -> Re
     Ok(translate(&ctx, record, seat.as_ref())?.map(|t| t.op))
 }
 
-/// THE VALUES A NODE READS, for a check that the numbers a node holds are the numbers its build reads: the node `node` of
-/// `state` translated as [`body_operation`] translates it, every key of a value it asks written down. The keys of the
-/// node's own numbers among them are what its build reads of it.
+/// THE VALUES A NODE READS, for a check that the numbers a node holds are the numbers its build reads: the node `node`
+/// of `state` translated as [`body_operation`] translates it, every key of a value it asks written down. The keys of
+/// the node's own numbers among them are what its build reads of it.
 ///
 /// # Errors
 ///

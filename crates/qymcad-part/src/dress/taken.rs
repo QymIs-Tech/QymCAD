@@ -2,7 +2,7 @@
 //! of the kernel and lit before Enter apart from the picks. The one job owned here: the list a blend tool's derive lays
 //! in `Derived::taken`.
 
-use qymcad_doc::{Cardinality, TopoKind, TopoQuery, TopoRef};
+use qymcad_doc::TopoKind;
 use qymcad_tool::{SlotKey, SwitchKey, ToolRead, ToolState};
 
 use super::kit;
@@ -20,19 +20,7 @@ pub(super) fn chain_taken(
     let Some(source) = held.iter().find_map(crate::common::element_body) else { return Vec::new() };
     let picked: Vec<qymcad_doc::NameId> =
         kit::picks_of(held, TopoKind::Edge, source, read).into_iter().map(|pick| pick.name).collect();
-    let faces = kit::picks_of(held, TopoKind::Face, source, read);
-    let mut asked = picked.clone();
-    if !faces.is_empty() {
-        let of_faces = TopoRef {
-            query: TopoQuery::Adjacent { faces: Box::new(TopoQuery::Picks(faces)) },
-            expect: Cardinality::AtLeastOne,
-        };
-        for name in read.facts.names_now(source, &of_faces).unwrap_or_default() {
-            if !asked.contains(&name) {
-                asked.push(name);
-            }
-        }
-    }
+    let asked: Vec<qymcad_doc::NameId> = kit::edges_now(held, source, read).into_iter().map(|pick| pick.name).collect();
     if asked.is_empty() {
         return Vec::new();
     }

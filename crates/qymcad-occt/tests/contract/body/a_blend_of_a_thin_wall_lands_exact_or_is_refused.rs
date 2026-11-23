@@ -2,9 +2,10 @@
 //! its upright edges at the corner rounded R2 or bevelled 2, outside, inside or both, land the volumes worked out; the
 //! two upper edges of its outer corner, R2 the thickness, land the L less both roundings, their mitre at the corner
 //! taken off once (726.430669 mm^3, the face they ate taken out), bevelled 2 the prisms less their pyramid at the
-//! corner; both uprights rounded or bevelled land the volume of the L, a round or a bevel more for each. A straight wall 20 x 2 x 10: both edges of its top rounded R1 (half the thickness)
-//! make a half-round top, bevelled 1 a roof; one edge rounded or bevelled 2 takes the whole top; both rounded or
-//! bevelled 2 would cross on the top and are refused, as is one edge past the thickness.
+//! corner; both uprights rounded or bevelled land the volume of the L, a round or a bevel more for each. A straight
+//! wall 20 x 2 x 10: both edges of its top rounded R1 (half the thickness) make a half-round top, bevelled 1 a roof;
+//! one edge rounded or bevelled 2 takes the whole top; both rounded or bevelled 2 would cross on the top and are
+//! refused, as is one edge past the thickness.
 
 use std::f64::consts::PI;
 

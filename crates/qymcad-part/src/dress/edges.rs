@@ -34,7 +34,8 @@ pub(super) const RADIUS: &str = "radius";
 const FILLET_RADIUS: f64 = 2.0;
 /// The key of the chord of a rounding by a chord.
 const CHORD: &str = "chord";
-/// The chord a rounding by a chord opens with: on the right-angled edge of the block, the rounding of radius 3 / sqrt 2.
+/// The chord a rounding by a chord opens with: on the right-angled edge of the block, the rounding of radius 3 / sqrt
+/// 2.
 const FILLET_CHORD: f64 = 3.0;
 /// The key of the shoulder of a conic profile.
 const RHO: &str = "rho";
@@ -742,21 +743,10 @@ pub(super) fn edges_of_the_moment(
 ) -> Result<kit::EdgesOrFaces, Wanted> {
     let named = kit::edges_or_faces(inputs, slot, read)?;
     let held = inputs.items(slot);
-    let faces = kit::picks_of(held, TopoKind::Face, named.source, read);
-    if faces.is_empty() {
+    if kit::picks_of(held, TopoKind::Face, named.source, read).is_empty() {
         return Ok(named);
     }
-    let of_faces = TopoRef {
-        query: TopoQuery::Adjacent { faces: Box::new(TopoQuery::Picks(faces)) },
-        expect: Cardinality::AtLeastOne,
-    };
-    let Some(around) = read.facts.names_now(named.source, &of_faces) else { return Ok(named) };
-    let mut edges = kit::picks_of(held, TopoKind::Edge, named.source, read);
-    for name in around {
-        if !edges.iter().any(|edge| edge.name == name) {
-            edges.push(qymcad_ops::seen_pick(read.doc, read.facts, named.source, name));
-        }
-    }
+    let edges = kit::edges_now(held, named.source, read);
     Ok(kit::EdgesOrFaces { source: named.source, query: TopoRef::picks(edges).query })
 }
 

@@ -1,6 +1,6 @@
-//! THE EDGES A BLEND TAKES BEFORE IT IS BUILT: the edges of a body a fillet or a chamfer of the edges asked would round,
-//! along their tangent chain or not, as the kernel lays the chain without a build - what a tool lights before Enter.
-//! The one job owned here: asking it of the body a rebuild built, without waiting on a kernel a job holds.
+//! THE EDGES A BLEND TAKES BEFORE IT IS BUILT: the edges of a body a fillet or a chamfer of the edges asked would
+//! round, along their tangent chain or not, as the kernel lays the chain without a build - what a tool lights before
+//! Enter. The one job owned here: asking it of the body a rebuild built, without waiting on a kernel a job holds.
 
 use qymcad_doc::EdgeReach;
 use qymcad_kernel_port::{Answer, NameId, Question};
@@ -31,12 +31,14 @@ pub enum ChainAnswer {
 }
 
 /// THE EDGES A BLEND OF `ask.edges` OF `ask.body` TAKES, asked of the kernel when no job holds it: the body as the last
-/// rebuild built it, held in the kernel (a body only saved is loaded by the next rebuild first).
+/// rebuild built it, held in the kernel.
 #[must_use]
 pub fn blend_chain(kernel: &KernelHost, derived: &Derived, ask: &ChainAsk<'_>) -> ChainAnswer {
     let Some(built) = derived.body(ask.body) else { return ChainAnswer::Nothing };
+    // a body held as its blob only is not in the kernel until a rebuild loads it, which a light before Enter does not
+    // ask for: nothing is lit rather than asked again for ever
     if built.shape == ShapeHeld::BlobOnly {
-        return ChainAnswer::Busy;
+        return ChainAnswer::Nothing;
     }
     let Ok(key) = ask.body.kernel() else { return ChainAnswer::Nothing };
     let question = Question::BlendChain { body: key, edges: ask.edges.to_vec(), chain: reach_of(ask.reach) };

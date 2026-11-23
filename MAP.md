@@ -2039,7 +2039,7 @@ Must not:
 | `qymcad_rebuild::assembly::tests` | The side a tangent mate keeps, read off how the parts stand: inside or outside for two round surfaces, the side of |  |  |
 | `qymcad_rebuild::assembly` | THE TRANSLATOR from the assembly records to the solver's problem ([`asm_problem`]), and the solve after every |  |  |
 | `qymcad_rebuild::axis` | The axis a node reads off the geometry of a body: the line of a straight edge or the axis of a circular one, the |  |  |
-| `qymcad_rebuild::blend_chain` | THE EDGES A BLEND TAKES BEFORE IT IS BUILT: the edges of a body a fillet or a chamfer of the edges asked would round, | `ChainAnswer`, `ChainAsk` | `blend_chain` |
+| `qymcad_rebuild::blend_chain` | THE EDGES A BLEND TAKES BEFORE IT IS BUILT: the edges of a body a fillet or a chamfer of the edges asked would | `ChainAnswer`, `ChainAsk` | `blend_chain` |
 | `qymcad_rebuild::body` | The identity of a derived body: the node that makes it and which of that node's bodies it is. The one job owned | `BodyKey` | `kernel`, `own` |
 | `qymcad_rebuild::build` | One node built on one kernel session: the build door of the port, then the parting of a result that fell into |  |  |
 | `qymcad_rebuild::cache::form` | The stored form of the derived data: one record per derived type, each made from the derived value (`of`) and read |  |  |
@@ -3359,6 +3359,7 @@ Doors:
 - `Registry::reopen`, `Registry::reopener`, `Reopens::of`, `Reopens::choices_of`, `RowKind::of`, `SketchReopen::of`, `MateReopen::of`, `PrimitiveKind::of` - the tool that reopens a record (the tree's double click, Edit)
 - `Registry::again`, `StartKind::Again` - the tool of a record opened with its values as a new operation, its elements taken again on the body its part ends in now (a node pasted)
 - `ToolEvent::HandleClicked`, `Tool::handle_clicked` - a handle clicked and not dragged: the number it drives asked alone
+- `Derived::taken` - what the operation takes beyond what the slots hold, lit apart from the picks before Enter (the tangent chain of a blend)
 - `OptionOf::Press`, `Derived::press_words`, `Derived::lit`, `Derived::withheld` - a one-shot button named, lit or withheld for a take (the pick of a contour, "contour 2/3 - pick", lit while it goes on, offered past one contour only)
 - `SlotItem`, `ItemAt`, `ItemPick`, `ItemEvent`, `ItemDoes`, `Derived::items`, `ToolEvent::Item`, `FrameHooks::item_picked` - the values of a slot laid on the bar one by one (the sections of a loft: words, the pick of what each holds, a cross that takes it out)
 - `ViewRequest::Space`, `ViewRequest::GiveBack` - the space borrowed while a command picks on bodies, and a view borrowed given back whole, a section left on standing
@@ -4063,7 +4064,7 @@ Doors:
 - `FrameCanvas`, `PictureCanvas`, `PictureCanvas::new`, `PictureCanvas::renderer_mut`, `OverlaysDrawn`, `Painted` - the frame drawn through the `Renderer` contract and shown as a texture; who draws the overlays of a frame
 - `scene_overlays`, `MarksAsk`, `MarksView`, `BasePlanes`, `PointsJudged`, `Argue` - datums, base planes and shown sketches as overlays, the points of the sketch open alone (`MarksAsk::open`; a closed sketch shows its curves and texts) coloured by how defined they are and drawn at rest as the settings of the sketch ask (a lit curve dots its points)
 - `picked_overlays`, `middle_marks`, `HitLight`, `edges_lit` - what is selected, in the colour of the selection, where the scene's own look does not paint it, a line picked at its middle marked there; how a thing under the pointer lights, its curves at the sag of the view; edges of a body lit by their names in a meaning given
-- `tool_overlays`, `held_picks_overlays`, `held_picks`, `items_of`, `ToolHandles`, `ToolHandles::lay`, `ToolHandles::moved`, `ToolHandles::handle`, `TOOL_HANDLES` - the picks it holds lit as the selection is, the edges the refusal it stands at names lit in the colour of a refusal instead, the inputs, ghost, preview and handles of the tool in hand; the handles laid once by the camera of the frame, a drag of one read as millimetres along an arrow or degrees about a ring
+- `tool_overlays`, `held_picks_overlays`, `held_picks`, `items_of`, `ToolHandles`, `ToolHandles::lay`, `ToolHandles::moved`, `ToolHandles::handle`, `TOOL_HANDLES` - the picks it holds lit as the selection is, the edges the refusal it stands at names lit in the colour of a refusal instead, what it takes beyond its picks (`Derived::taken`) in its own colour, the inputs, ghost, preview and handles of the tool in hand; the handles laid once by the camera of the frame, a drag of one read as millimetres along an arrow or degrees about a ring
 - `sheet_sketch` - the sketch a sheet shows, as its pick and snap read it
 - `cube_in` - where the cube of a view stands (none on a flat sheet): what the view clicks and paints, and what the box of a tool keeps off
 

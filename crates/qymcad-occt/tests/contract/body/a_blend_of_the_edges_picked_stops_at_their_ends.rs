@@ -3,8 +3,8 @@
 //! picked edges only, lands sound and takes off the section of the blend along the 14 mm of each line - a rounding R1
 //! (1 - pi / 4) mm^2, a bevel of 1 half a square millimetre - and at each of the ends it stopped at no more than the
 //! section along one size past the end: a bevel is cut square at the end, a rounding runs out on the arc beside it in
-//! one face of its own; asked along the tangent chain it takes the whole rim, more than the picked lines. On a plain block, whose edges no tangent edge runs on from, the two
-//! reaches land the same body.
+//! one face of its own; asked along the tangent chain it takes the whole rim, more than the picked lines. On a plain
+//! block, whose edges no tangent edge runs on from, the two reaches land the same body.
 
 use std::f64::consts::PI;
 
@@ -193,8 +193,9 @@ fn on_a_block_no_tangent_edge_runs_on_from_the_two_reaches_take_off_alike() {
 
 /// THE EDGES A BLEND TAKES ARE KNOWN BEFORE IT IS BUILT: the top front line of the block with its uprights rounded,
 /// asked along tangent edges, takes the whole rim of the top - its four lines and four arcs, every one at the height of
-/// the top - and asked alone takes itself only; asked twice, the same answer; and the edges the kernel then rounds along
-/// the chain are the ones it answered (a rounding of all of them takes the volume of a rounding of the line asked).
+/// the top - and asked alone takes itself only; asked twice, the same answer; and the edges the kernel then rounds
+/// along the chain are the ones it answered (a rounding of all of them takes the volume of a rounding of the line
+/// asked).
 #[test]
 fn the_edges_a_blend_takes_along_its_chain_are_known_before_it_is_built() {
     let mut k = Kernel::new();

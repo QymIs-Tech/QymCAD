@@ -122,11 +122,11 @@ The axis a node reads off the geometry of a body: the line of a straight edge or
 
 ## `qymcad_rebuild::blend_chain`
 
-THE EDGES A BLEND TAKES BEFORE IT IS BUILT: the edges of a body a fillet or a chamfer of the edges asked would round,
+THE EDGES A BLEND TAKES BEFORE IT IS BUILT: the edges of a body a fillet or a chamfer of the edges asked would
 
 - `pub struct ChainAsk` - A chain asked: the body, the edges asked of it, and how far along tangent edges the blend reaches.
 - `pub enum ChainAnswer` - What the kernel answered of a chain.
-- `pub fn blend_chain(kernel: &KernelHost, derived: &Derived, ask: &ChainAsk<'_>) -> ChainAnswer` - THE EDGES A BLEND OF `ask.edges` OF `ask.body` TAKES, asked of the kernel when no job holds it: the body as the last rebuild built it, held in the kernel (a body only saved is loaded by the next rebuild first).
+- `pub fn blend_chain(kernel: &KernelHost, derived: &Derived, ask: &ChainAsk<'_>) -> ChainAnswer` - THE EDGES A BLEND OF `ask.edges` OF `ask.body` TAKES, asked of the kernel when no job holds it: the body as the last rebuild built it, held in the kernel.
 
 ## `qymcad_rebuild::body`
 

@@ -373,8 +373,8 @@ pub enum DatumAt {
     Point(Point3),
 }
 
-/// An anchor asked for its frame ([`DerivedFacts::anchor_frame`]): what a connector would stand on, with where on it and
-/// its secondary axis.
+/// An anchor asked for its frame ([`DerivedFacts::anchor_frame`]): what a connector would stand on, with where on it
+/// and its secondary axis.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AnchorAsk<'a> {
     /// The component the connector would stand in: its place in the world is the one the frame is seen at.

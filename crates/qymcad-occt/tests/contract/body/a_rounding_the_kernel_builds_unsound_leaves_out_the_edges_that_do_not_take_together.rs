@@ -117,8 +117,13 @@ fn a_rounding_the_kernel_builds_unsound_leaves_out_fewer_than_half_its_edges_and
                 if !matches!(sound, qymcad_kernel_port::Answer::Validity(qymcad_kernel_port::Validity::Sound)) {
                     faults.push(format!("{row:?}: the rest landed {sound:?}"));
                 }
+                // the rest is rounded: the body lost volume, the edges kept rounded
+                if k.volume(OUT) >= k.volume(BODY) - 1e-6 {
+                    faults.push(format!("{row:?}: the rest took nothing off"));
+                }
             }
-            (Comes::Refused, Err(_)) => {}
+            (Comes::Refused, Err(refused))
+                if matches!(refused.reason, qymcad_kernel_port::RefusalReason::FilletEdgesOneByOne { .. }) => {}
             (comes, got) => {
                 faults.push(format!("{row:?}: {comes:?} wanted, came {:?}", got.map(|l| l.notes)));
             }

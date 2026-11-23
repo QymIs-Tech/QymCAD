@@ -350,9 +350,10 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
                         let named: Vec<NameId> = faults.iter().map(|f| f.edge).collect();
                         one_by_one(on, chosen, radius, Suspects { measured: &measured, named: &named })
                     }
-                    // a body built past the ceiling of its tolerance, or not sound with no edge named: the edges
-                    // that do not take together are looked for, the kernel naming none
-                    (_, RefusalReason::ToleranceOverCeiling { .. })
+                    // edges asked built past the ceiling of their tolerance, or every edge built not sound: the edges
+                    // that do not take together are looked for, the kernel naming none (every edge past the ceiling is
+                    // told at once, as it is)
+                    (EdgeScope::TheseEdges, RefusalReason::ToleranceOverCeiling { .. })
                     | (EdgeScope::EveryEdge, RefusalReason::BlendNotBuilt { stage: BlendStage::NotSound, .. }) => {
                         let measured = past_room(&chosen.edges, &bridge::room(cx, blended)?, radius);
                         one_by_one(on, chosen, radius, Suspects { measured: &measured, named: &[] })
@@ -453,8 +454,9 @@ fn past_room(edges: &[NameId], rooms: &[Room], radius: Length) -> Vec<FilletEdge
 }
 
 /// THE ROUNDING RUN OUT TO NOTHING where it cannot end at its radius: refused at its size, it is tried with the radius
-/// brought down to zero at the ends of its contours that need it, over each share of [`RUN_OUT_OVER`] of the end edge in
-/// turn; the first that builds lands, said in yellow. Built afresh, past the memory of groups, whose key is the radius.
+/// brought down to zero at the ends of its contours that need it, over each share of [`RUN_OUT_OVER`] of the end edge
+/// in turn; the first that builds lands, said in yellow. Built afresh, past the memory of groups, whose key is the
+/// radius.
 fn ran_out(on: Rounding<'_>, chosen: &Chosen, radius: Length) -> Option<Made> {
     let blended = Blended { source: on.source, edges: &chosen.edges, chain: on.chain };
     RUN_OUT_OVER.iter().find_map(|over| {
@@ -528,8 +530,8 @@ pub(super) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Made, Refu
     })
 }
 
-/// The tag of a bevel whose corners are mitred, in the key of its node; one whose corners are blended takes the tag of a
-/// rounding's setback with its distance.
+/// The tag of a bevel whose corners are mitred, in the key of its node; one whose corners are blended takes the tag of
+/// a rounding's setback with its distance.
 const MITRE_ASKED: u8 = 9;
 
 /// What a chamfer is asked: its size and how its bevels meet at a corner.
@@ -590,8 +592,8 @@ fn mitred(cx: &Context, blended: Blended<'_>, chosen: &Chosen, size: BlendSize) 
 }
 
 /// How many edges a blend refused may hold to be halved for the largest share of its size that builds: seven builds of
-/// the whole blend - 0.93 s for every edge of a cube of 10, 65 ms for a plate with a boss, and by the 3.1 s a build of a
-/// plate of 165 edges some 22 s, which a refusal does not wait.
+/// the whole blend - 0.93 s for every edge of a cube of 10, 65 ms for a plate with a boss, and by the 3.1 s a build of
+/// a plate of 165 edges some 22 s, which a refusal does not wait.
 const SHARE_EDGES: usize = 40;
 
 /// A REFUSAL OF A BLEND WITH THE LARGEST SHARE OF ITS SIZE THAT BUILDS SAID IN IT, found by halving the work at a share
@@ -603,12 +605,22 @@ fn with_largest_share(refused: Refused, work: &dyn Fn(f64) -> Result<Shape, Refu
         return refused;
     }
     if let RefusalReason::ChamferTooBig { leg, faults, largest: None } = refused.reason() {
-        let largest = largest_share(work).map(|f| Length::mm(leg.mm * f));
-        return refused.with_reason(RefusalReason::ChamferTooBig { leg, faults, largest });
+        return match largest_share(work) {
+            Ok(share) => {
+                let largest = share.map(|f| Length::mm(leg.mm * f));
+                refused.with_reason(RefusalReason::ChamferTooBig { leg, faults, largest })
+            }
+            Err(stopped) => stopped,
+        };
     }
     if let RefusalReason::BlendNotBuilt { scope, stage, faults, builds_at: None } = refused.reason() {
-        let builds_at = largest_share(work).map(|share| Relative { share });
-        return refused.with_reason(RefusalReason::BlendNotBuilt { scope, stage, faults, builds_at });
+        return match largest_share(work) {
+            Ok(share) => {
+                let builds_at = share.map(|share| Relative { share });
+                refused.with_reason(RefusalReason::BlendNotBuilt { scope, stage, faults, builds_at })
+            }
+            Err(stopped) => stopped,
+        };
     }
     refused
 }
@@ -625,19 +637,19 @@ pub(super) fn halving_point(low: f64, high: f64) -> f64 {
 }
 
 /// THE LARGEST SHARE OF ITS SIZE A BLEND REFUSED BUILDS AT, found by halving between nothing and the size asked
-/// ([`HALVINGS`] times), each try the whole blend at that share; `None` where none of it builds.
-fn largest_share(work: &dyn Fn(f64) -> Result<Shape, Refused>) -> Option<f64> {
+/// ([`HALVINGS`] times), each try the whole blend at that share; `None` where none of it builds; a stop as it is.
+fn largest_share(work: &dyn Fn(f64) -> Result<Shape, Refused>) -> Result<Option<f64>, Refused> {
     let mut low = 0.0_f64;
     let mut high = 1.0_f64;
     for _ in 0..HALVINGS {
         let middle = halving_point(low, high);
-        if work(middle).is_ok() {
-            low = middle;
-        } else {
-            high = middle;
+        match work(middle) {
+            Ok(_) => low = middle,
+            Err(refused) if matches!(refused.reason(), RefusalReason::Stopped) => return Err(refused),
+            Err(_) => high = middle,
         }
     }
-    (low > 0.0).then_some(low)
+    Ok((low > 0.0).then_some(low))
 }
 
 /// A chamfer whose corners are blended standing back `setback`, built at the size asked: stepped back, the legs would

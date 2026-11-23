@@ -34,8 +34,8 @@ use super::edges::{
 const CHAMFER_LEG: f64 = 1.5;
 /// The angle a chamfer by a setback and an angle opens with: the same cut as two equal setbacks.
 const CHAMFER_ANGLE: f64 = 45.0;
-/// How far a blended corner opens standing back from its vertex: twice the opening leg, clear of the reach of the bevels
-/// (a corner standing back no farther than a bevel reaches is refused).
+/// How far a blended corner opens standing back from its vertex: twice the opening leg, clear of the reach of the
+/// bevels (a corner standing back no farther than a bevel reaches is refused).
 const CORNER_SETBACK: f64 = 3.0;
 
 /// The switch of a two-sized chamfer that measures its first size on the other face of each edge's pair, shown while
@@ -393,12 +393,13 @@ fn chamfered(size: BlockSize, d: f64) -> Outcome {
     kit::in_block(Size { volume, faces: 7, edges: 15 }, size)
 }
 
-/// The middles of the three edges of the block at its corner (40, 0, 10): the top front, the top right, the front right.
+/// The middles of the three edges of the block at its corner (40, 0, 10): the top front, the top right, the front
+/// right.
 const AT_THE_CORNER: [Point3; 3] =
     [Point3 { x: 20.0, y: 0.0, z: 10.0 }, Point3 { x: 40.0, y: 15.0, z: 10.0 }, Point3 { x: 40.0, y: 0.0, z: 5.0 }];
 
-/// The block with the three edges at its corner bevelled 1.5, mitred: the three prisms d^2 / 2 along 40, 30 and 10, less
-/// their overlap at the corner, 0.75 d^3.
+/// The block with the three edges at its corner bevelled 1.5, mitred: the three prisms d^2 / 2 along 40, 30 and 10,
+/// less their overlap at the corner, 0.75 d^3.
 const CORNER_MITRED: f64 = 12000.0 - 1.125 * 80.0 + 0.75 * 3.375;
 /// The same, the corner flat: the mitre less the tetrahedron of the patch, d^3 / 12.
 const CORNER_FLAT: f64 = CORNER_MITRED - 3.375 / 12.0;
