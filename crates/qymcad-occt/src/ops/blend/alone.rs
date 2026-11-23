@@ -146,7 +146,7 @@ pub(super) fn one_by_one(
     let issues: Vec<FilletEdgeIssue> =
         refusing.iter().zip(up_to).map(|(edge, takes)| FilletEdgeIssue { edge: *edge, takes }).collect();
     if issues.is_empty() {
-        return Err(each_alone(on, chosen, radius, known));
+        return each_alone(on, chosen, radius, known);
     }
     let good: Vec<NameId> = chosen.edges.iter().copied().filter(|e| issues.iter().all(|i| i.edge != *e)).collect();
     let Built { shape, taken } = built_rest(on, &good, radius);
@@ -164,10 +164,11 @@ pub(super) fn one_by_one(
     Ok(made)
 }
 
-/// THE REFUSAL OF A ROUNDING WHOSE EDGES EACH TAKE THE RADIUS ALONE and not together: neighbouring fillets cross on a
-/// face they share; where its width was measured and every edge builds together at the least they share, that is
-/// said.
-fn each_alone(on: Rounding<'_>, chosen: &Chosen, radius: Length, known: &[FilletEdgeIssue]) -> Refused {
+/// A ROUNDING WHOSE EDGES EACH TAKE THE RADIUS ALONE and not together: neighbouring fillets cross on a face they
+/// share. Where its width was measured and every edge builds together at the least they share, that is said; else the
+/// edges that do not take together are looked for ([`apart`]) and the rest built, the edges left out said in yellow;
+/// where they are too many to leave out, refused as edges that take the radius one by one.
+fn each_alone(on: Rounding<'_>, chosen: &Chosen, radius: Length, known: &[FilletEdgeIssue]) -> Result<Made, Refused> {
     let step = "fillet/one-by-one";
     let shared = known.iter().filter_map(|k| match k.takes {
         EdgeTakes::UpTo { radius } => Some(radius.mm),
@@ -177,9 +178,90 @@ fn each_alone(on: Rounding<'_>, chosen: &Chosen, radius: Length, known: &[Fillet
         && size_builds(on, &chosen.edges, Length::mm(least))
     {
         let issues = known.to_vec();
-        return Refused::of(RefusalReason::FilletRadiusTooBig { radius, issues, smooth_skipped: chosen.smooth }, step);
+        return Err(Refused::of(
+            RefusalReason::FilletRadiusTooBig { radius, issues, smooth_skipped: chosen.smooth },
+            step,
+        ));
     }
-    Refused::of(RefusalReason::FilletEdgesOneByOne { radius }, step)
+    match apart(on, &chosen.edges, radius)? {
+        Apart::Found { left_out, rest, shape } => Ok(landed_without(chosen, shape, &left_out, rest)),
+        Apart::TooMany => Err(Refused::of(RefusalReason::FilletEdgesOneByOne { radius }, step)),
+    }
+}
+
+/// How many builds the search for the edges that do not take together may spend, a factor on the edges asked: a plate
+/// of 12 edges took 16 to 22, a part of 44 edges 22, a bar of 20 x 2 x 2 22 to 30 - each a whole build of the rounding.
+const SEARCH_BUILDS_PER_EDGE: usize = 2;
+
+/// What the search for the edges that do not take together found: the edges left out, the rest in the order of
+/// their picks and its body; or more to leave out than the search is to spend or than half the edges asked.
+enum Apart {
+    Found { left_out: Vec<NameId>, rest: Vec<NameId>, shape: Shape },
+    TooMany,
+}
+
+/// THE EDGES THAT DO NOT TAKE TOGETHER, where each takes the radius alone and the kernel names none: the shortest
+/// prefix of the edges (in the order of their picks) that does not build is found by halving, its last edge left out,
+/// and so again until the rest builds; then each edge left out is put back in its place, kept where the set builds
+/// with it. Measured: every edge of a plate 20 x 20 x 2 R1.6 - four left out, one an upright face, in 22 builds; a part
+/// of 44 edges R1.6 - the two uprights of its rib. The set is kept in the order of the picks: the kernel's answer
+/// depends on it (put back at the end, a set of a part refused that builds in its place). The body of the last set
+/// that built is kept by the search, the memory of groups holding fewer sets than it tries.
+fn apart(on: Rounding<'_>, edges: &[NameId], radius: Length) -> Result<Apart, Refused> {
+    let budget = SEARCH_BUILDS_PER_EDGE * edges.len();
+    let spent = std::cell::Cell::new(0_usize);
+    let builds = |set: &[NameId]| -> Result<Option<Shape>, Refused> {
+        spent.set(spent.get() + 1);
+        match on.group(set, radius) {
+            Ok(shape) => Ok(Some(shape)),
+            Err(refused) if matches!(refused.reason(), RefusalReason::Stopped) => Err(refused),
+            Err(_) => Ok(None),
+        }
+    };
+    let mut rest: Vec<NameId> = edges.to_vec();
+    let mut left_out: Vec<NameId> = Vec::new();
+    let mut shape = loop {
+        if let Some(shape) = builds(&rest)? {
+            break shape;
+        }
+        // the shortest prefix that does not build: the whole of `rest` does not, a prefix of one edge does (each takes
+        // the radius alone)
+        let mut low = 1_usize;
+        let mut high = rest.len();
+        while low < high {
+            let middle = low + (high - low) / 2;
+            if builds(&rest[..middle])?.is_some() { low = middle + 1 } else { high = middle }
+        }
+        left_out.push(rest.remove(high - 1));
+        if 2 * left_out.len() >= edges.len() || spent.get() > budget {
+            return Ok(Apart::TooMany);
+        }
+    };
+    let in_order = |set: &[NameId]| -> Vec<NameId> { edges.iter().copied().filter(|e| set.contains(e)).collect() };
+    let mut still_out = Vec::new();
+    for edge in left_out {
+        let mut with = rest.clone();
+        with.push(edge);
+        let with = in_order(&with);
+        match builds(&with)? {
+            Some(built) => {
+                shape = built;
+                rest = with;
+            }
+            None => still_out.push(edge),
+        }
+    }
+    Ok(Apart::Found { left_out: still_out, rest, shape })
+}
+
+/// The rounding of the edges of `rest` landed as `shape`, the edges asked and not rounded said in yellow.
+fn landed_without(chosen: &Chosen, shape: Shape, left_out: &[NameId], rest: Vec<NameId>) -> Made {
+    let mut made = Made::plain(shape);
+    let mut dropped: Vec<NameId> = left_out.to_vec();
+    dropped.extend(chosen.lost.iter().copied());
+    made.notes.push(LandingNote::EdgesDropped { asked: qymcad_value::count32(chosen.asked), dropped });
+    made.blend_edges = rest;
+    made
 }
 
 /// The edges of a rounding that take, built: the shape, none where none of them builds, and the edges it took.

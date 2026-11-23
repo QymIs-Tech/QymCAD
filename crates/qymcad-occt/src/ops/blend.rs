@@ -7,9 +7,9 @@
 use std::collections::HashSet;
 
 use qymcad_kernel_port::{
-    ChainReach, ChamferAsk, ChamferCorner, ChamferSize, EdgeChoice, EdgeRadius, EdgeScope, EdgeTakes, FilletAsk,
-    FilletCorner, FilletEdgeIssue, FilletRadius, FilletSection, Junction, LandingNote, NameId, Named, PickedBy,
-    RadiusAt, ReferenceFace, RefusalReason, RoleSources,
+    BlendStage, ChainReach, ChamferAsk, ChamferCorner, ChamferSize, EdgeChoice, EdgeRadius, EdgeScope, EdgeTakes,
+    FilletAsk, FilletCorner, FilletEdgeIssue, FilletRadius, FilletSection, Junction, LandingNote, NameId, Named,
+    PickedBy, RadiusAt, ReferenceFace, RefusalReason, RoleSources,
 };
 use qymcad_math::{Length, Relative};
 
@@ -350,6 +350,13 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
                         let measured = past_room(&chosen.edges, &bridge::room(cx, blended)?, radius);
                         let named: Vec<NameId> = faults.iter().map(|f| f.edge).collect();
                         one_by_one(on, chosen, radius, Suspects { measured: &measured, named: &named })
+                    }
+                    // a body built past the ceiling of its tolerance, or not sound with no edge named: the edges
+                    // that do not take together are looked for, the kernel naming none
+                    (_, RefusalReason::ToleranceOverCeiling { .. })
+                    | (EdgeScope::EveryEdge, RefusalReason::BlendNotBuilt { stage: BlendStage::NotSound, .. }) => {
+                        let measured = past_room(&chosen.edges, &bridge::room(cx, blended)?, radius);
+                        one_by_one(on, chosen, radius, Suspects { measured: &measured, named: &[] })
                     }
                     (EdgeScope::EveryEdge | EdgeScope::TheseEdges, _) => Err(chosen.scoped(refused)),
                 },
