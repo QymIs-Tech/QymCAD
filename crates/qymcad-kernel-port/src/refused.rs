@@ -461,8 +461,8 @@ pub enum RefusalReason {
     EmptyResult,
     /// The result is not a sound solid and could not be repaired.
     BrokenSolid,
-    /// The corners of a rounding cannot stand back so far from their vertices: nearer than its roundings reach there,
-    /// or past an edge beside a corner; met there they round.
+    /// The corners of a rounding or of a bevel cannot stand back so far from their vertices: no farther than its
+    /// roundings or bevels reach across there, or past an edge beside a corner; met there, or flat, they build.
     CornerSetbackNotBuilt {
         /// The setback asked.
         setback: Length,

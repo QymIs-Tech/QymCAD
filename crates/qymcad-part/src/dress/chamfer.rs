@@ -7,6 +7,7 @@ use qymcad_doc::{
     Cardinality, ChamferCorner, ChamferFeature, ChamferReference, ChamferSize, FaceOfPair, FeatureCode, FeatureField,
     FeatureKind, LegOrder, Refusal, TopoKind, TopoRef,
 };
+use qymcad_math::Point3;
 use qymcad_phrase::{Phrase, key};
 use qymcad_pick::{Hit, WantKind};
 use qymcad_tool::{
@@ -33,6 +34,9 @@ use super::edges::{
 const CHAMFER_LEG: f64 = 1.5;
 /// The angle a chamfer by a setback and an angle opens with: the same cut as two equal setbacks.
 const CHAMFER_ANGLE: f64 = 45.0;
+/// How far a blended corner opens standing back from its vertex: twice the opening leg, clear of the reach of the bevels
+/// (a corner standing back no farther than a bevel reaches is refused).
+const CORNER_SETBACK: f64 = 3.0;
 
 /// The switch of a two-sized chamfer that measures its first size on the other face of each edge's pair, shown while
 /// the sizes are not equal.
@@ -85,25 +89,63 @@ struct Chamfer {
     angle: FieldKey,
     to_reference: PressKey,
     tangent: SwitchKey,
-    mitre: SwitchKey,
+    corner: Corner,
+    setback: FieldKey,
 }
 
-/// The switch of a chamfer whose bevels meet along mitre lines at a corner.
-const MITRE: &str = "mitre-corners";
+/// The group "Corner" of a chamfer: how its bevels meet at a corner of three - a flat patch, mitre lines, or a smooth
+/// patch with each bevel standing back.
+struct Corner {
+    group: ModeKey,
+    flat: ChoiceKey,
+    mitre: ChoiceKey,
+    blend: ChoiceKey,
+}
 
-/// How the bevels meet at a corner, by the switch "Mitre corners".
-fn corner_of(lit: Lit) -> ChamferCorner {
-    match lit {
-        Lit::On => ChamferCorner::Mitre,
-        Lit::Off => ChamferCorner::Flat,
+impl Corner {
+    fn new() -> Result<Corner, PartFault> {
+        Ok(Corner {
+            group: ModeKey::new("corner")?,
+            flat: ChoiceKey::new("flat")?,
+            mitre: ChoiceKey::new("mitre")?,
+            blend: ChoiceKey::new("blend")?,
+        })
     }
-}
 
-/// The switch "Mitre corners" of a chamfer reopened.
-fn lit_of_corner(corner: ChamferCorner) -> Lit {
-    match corner {
-        ChamferCorner::Mitre => Lit::On,
-        ChamferCorner::Flat => Lit::Off,
+    /// The group as the bar offers it.
+    fn mode(&self) -> qymcad_tool::ModeGroup {
+        kit::captioned(
+            key!("cmd-chamfer-corner"),
+            kit::modes(
+                &self.group,
+                &self.flat,
+                vec![
+                    kit::choice(&self.flat, builtin(key!("cmd-corner-flat"))),
+                    kit::choice(&self.mitre, builtin(key!("cmd-corner-mitre"))),
+                    kit::choice(&self.blend, builtin(key!("cmd-corner-blend"))),
+                ],
+            ),
+        )
+    }
+
+    /// The corner the bar asks, the setback of a blended one read from `setback`.
+    fn corner_of(&self, inputs: usual::Inputs<'_>, setback: &FieldKey) -> Result<ChamferCorner, Wanted> {
+        Ok(if kit::chosen(inputs, &self.group, &self.mitre) {
+            ChamferCorner::Mitre
+        } else if kit::chosen(inputs, &self.group, &self.blend) {
+            ChamferCorner::Blend { setback: kit::value(inputs, setback)? }
+        } else {
+            ChamferCorner::Flat
+        })
+    }
+
+    /// The choice of a corner reopened.
+    fn choice_of(&self, corner: &ChamferCorner) -> &ChoiceKey {
+        match corner {
+            ChamferCorner::Flat => &self.flat,
+            ChamferCorner::Mitre => &self.mitre,
+            ChamferCorner::Blend { .. } => &self.blend,
+        }
     }
 }
 
@@ -151,10 +193,10 @@ impl Chamfer {
             choice: symmetric.clone(),
         }))));
         let tangent = SwitchKey::new(TANGENT)?;
-        let mitre = SwitchKey::new(MITRE)?;
-        let mut mitring = kit::switch(&mitre, key!("cmd-chamfer-mitre"));
-        mitring.hint = Some(builtin(key!("cmd-chamfer-mitre-hint")));
-        spec.switches = vec![side_switch(&swap, &asymmetric), along_tangent(&tangent), mitring];
+        let corner = Corner::new()?;
+        spec.modes.push(corner.mode());
+        let setback = FieldKey::new("setback")?;
+        spec.switches = vec![side_switch(&swap, &asymmetric), along_tangent(&tangent)];
         spec.slots = vec![bevelled_slot(&edges), reference_slot(&reference, &asymmetric)];
         spec.fields = vec![
             kit::field(FieldDraft {
@@ -184,6 +226,15 @@ impl Chamfer {
                 at: edges.clone(),
                 shown: kit::when_mode(&size, &angled),
             }),
+            kit::field(FieldDraft {
+                key: setback.clone(),
+                caption: key!("f-corner-setback"),
+                kind: FeatureCode::Chamfer,
+                field: FeatureField::Distance,
+                default: CORNER_SETBACK,
+                at: edges.clone(),
+                shown: kit::when_mode(&corner.group, &corner.blend),
+            }),
         ];
         // "Reference face" sends the next click to the reference face, as the released pick of the bar did
         // (`take_reference_face`); a click on a face otherwise takes the face's edges
@@ -205,7 +256,8 @@ impl Chamfer {
             angle,
             to_reference,
             tangent,
-            mitre,
+            corner,
+            setback,
         })
     }
 }
@@ -244,7 +296,7 @@ impl Recipe for Chamfer {
             // preview shows the legs as they will lie before Enter
             reference: ChamferReference { face: face.map(TopoRef::one), otherwise, order: LegOrder::Axes },
             reach: reach_of(inputs.lit(&self.tangent)),
-            corner: corner_of(inputs.lit(&self.mitre)),
+            corner: self.corner.corner_of(inputs, &self.setback)?,
         }))
     }
 
@@ -266,7 +318,7 @@ impl Recipe for Chamfer {
         };
         kit::set_switch(state, &self.swap, swapped);
         kit::set_switch(state, &self.tangent, lit_of(chamfer.reach));
-        kit::set_switch(state, &self.mitre, lit_of_corner(chamfer.corner));
+        kit::set_mode(state, &self.corner.group, self.corner.choice_of(&chamfer.corner));
     }
 
     /// While "Reference face" sent the next click there, a face clicked is the reference face - the one held clicked
@@ -337,6 +389,43 @@ fn chamfered(size: BlockSize, d: f64) -> Outcome {
     kit::in_block(Size { volume, faces: 7, edges: 15 }, size)
 }
 
+/// The middles of the three edges of the block at its corner (40, 0, 10): the top front, the top right, the front right.
+const AT_THE_CORNER: [Point3; 3] =
+    [Point3 { x: 20.0, y: 0.0, z: 10.0 }, Point3 { x: 40.0, y: 15.0, z: 10.0 }, Point3 { x: 40.0, y: 0.0, z: 5.0 }];
+
+/// The block with the three edges at its corner bevelled 1.5, mitred: the three prisms d^2 / 2 along 40, 30 and 10, less
+/// their overlap at the corner, 0.75 d^3.
+const CORNER_MITRED: f64 = 12000.0 - 1.125 * 80.0 + 0.75 * 3.375;
+/// The same, the corner flat: the mitre less the tetrahedron of the patch, d^3 / 12.
+const CORNER_FLAT: f64 = CORNER_MITRED - 3.375 / 12.0;
+/// The same, the corner blended standing back 3: measured on the kernel's build (a stand of the block, 11910.297304).
+const CORNER_BLENDED: f64 = 11_910.297_304;
+/// How far the blended corner may stand off its measure: the patch is laid by an approximation.
+const CORNER_BLEND_WITHIN: f64 = 1e-3;
+
+/// A corner chosen for the block and the body it cuts.
+struct CornerRow<'a> {
+    choice: &'a ChoiceKey,
+    outcome: Outcome,
+}
+
+/// A body the corner of the block was cut to: its volume, faces and edges.
+struct CornerCut {
+    volume: f64,
+    faces: u32,
+    edges: u32,
+}
+
+/// The block with its corner cut to `cut`.
+fn cornered(cut: &CornerCut) -> Outcome {
+    kit::in_block(Size { volume: cut.volume, faces: cut.faces, edges: cut.edges }, BLOCK)
+}
+
+/// The block with its corner blended to `cut`, within the stray of the patch.
+fn blended(cut: &CornerCut) -> Outcome {
+    Outcome::Within(Box::new(qymcad_tool::Within { outcome: cornered(cut), within: CORNER_BLEND_WITHIN }))
+}
+
 /// The setback the contracts type into a chamfer reopened.
 const CHAMFER_REOPENED: f64 = 2.0;
 
@@ -367,32 +456,54 @@ pub(super) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
             switch: SwitchIs { key: recipe.tangent.clone(), is: Lit::Off },
             outcome: ModeOutcome::Builds(cut.clone()),
         },
-        // one edge has no corner of three: mitred it is cut alike, by the exact construction of its bevel
-        SwitchCase {
-            switch: SwitchIs { key: recipe.mitre.clone(), is: Lit::On },
-            outcome: ModeOutcome::Builds(cut.clone()),
-        },
     ];
     contract.typical = vec![
         FieldCase { field: recipe.leg.clone(), typical: CHAMFER_LEG, outcome: cut.clone() },
         FieldCase { field: recipe.leg2.clone(), typical: CHAMFER_LEG, outcome: cut.clone() },
         FieldCase { field: recipe.angle.clone(), typical: CHAMFER_ANGLE, outcome: cut.clone() },
+        // one edge has no corner of three: blended it is cut alike
+        FieldCase { field: recipe.setback.clone(), typical: CORNER_SETBACK, outcome: cut.clone() },
     ];
+    // one edge has no corner of three: mitred or blended it is cut alike; the corner of three below tells them apart
+    let mode = |group: &ModeKey, choice: &ChoiceKey| ModeIs { group: group.clone(), choice: choice.clone() };
     contract.modes = [&recipe.symmetric, &recipe.two, &recipe.angled]
+        .map(|choice| mode(&recipe.size, choice))
         .into_iter()
-        .map(|choice| ModeCase {
-            mode: ModeIs { group: recipe.size.clone(), choice: choice.clone() },
-            outcome: ModeOutcome::Builds(cut.clone()),
-        })
+        .chain([&recipe.corner.flat, &recipe.corner.mitre, &recipe.corner.blend].map(|c| mode(&recipe.corner.group, c)))
+        .map(|mode| ModeCase { mode, outcome: ModeOutcome::Builds(cut.clone()) })
         .collect();
     // a click on a corner of the body takes the edge nearest it, as the released chamfer took it (`pick_edge_3d`:
     // only the fillet ranks a corner over an edge), so a corner is no wrong pick of the chamfer
-    contract.fixtures = vec![FixtureCase {
+    let mut fixtures = vec![FixtureCase {
         fixture: kit::cylinder_fixture()?,
         picks: vec![Aim::Edge(cylinder::TOP_RIM)],
         outcome: ModeOutcome::Builds(rim_chamfered(CHAMFER_LEG)),
         mode: None,
     }];
+    // the three edges at the corner (40, 0, 10) of the block: flat, mitred and blended corners cut three bodies
+    let rows = [
+        CornerRow {
+            choice: &recipe.corner.flat,
+            outcome: cornered(&CornerCut { volume: CORNER_FLAT, faces: 10, edges: 21 }),
+        },
+        CornerRow {
+            choice: &recipe.corner.mitre,
+            outcome: cornered(&CornerCut { volume: CORNER_MITRED, faces: 9, edges: 21 }),
+        },
+        CornerRow {
+            choice: &recipe.corner.blend,
+            outcome: blended(&CornerCut { volume: CORNER_BLENDED, faces: 10, edges: 24 }),
+        },
+    ];
+    for row in rows {
+        fixtures.push(FixtureCase {
+            fixture: kit::block_fixture()?,
+            picks: AT_THE_CORNER.iter().map(|at| Aim::Edge(*at)).collect(),
+            outcome: ModeOutcome::Builds(row.outcome),
+            mode: Some(mode(&recipe.corner.group, row.choice)),
+        });
+    }
+    contract.fixtures = fixtures;
     contract.kernel_refusal =
         Some(RefusalCase { field: recipe.leg.clone(), value: FILLET_TOO_WIDE, refused: RefusalKind::Kernel });
     Ok(Dressing { tool: Dressed::tool(recipe), contract })

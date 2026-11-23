@@ -428,10 +428,12 @@ struct QymChamferAsk {
     QymSlice<QymName> edges;
     QymChamferSize size;
     QymChainReach chain;
+    double setback;  ///< how far from a corner of three each bevel stops, a smooth patch between; 0: the flat corner
 };
-QYM_LAYOUT(QymChamferAsk, 72, 8);
+QYM_LAYOUT(QymChamferAsk, 80, 8);
 QYM_AT(QymChamferAsk, size, 24);
 QYM_AT(QymChamferAsk, chain, 64);
+QYM_AT(QymChamferAsk, setback, 72);
 
 enum class QymBlendLimitTag : uint32_t { Fillet = 1, Chamfer = 2, LegAndAngle = 3 };
 /// The blend a limiting construction builds.

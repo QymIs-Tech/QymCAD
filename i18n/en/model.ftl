@@ -1006,7 +1006,7 @@ kernel-edges-not-found = { $asked ->
 # An operation refusal: it produced nothing.
 kernel-empty-result = The operation produced nothing. Check its values and the bodies it works on.
 # A fillet refusal: its corners cannot stand back so far from their vertices.
-kernel-corner-setback-not-built = The corners cannot be set back { $setback }: nearer than the largest radius at a corner, or past an edge beside a corner, they do not fit. Set a setback longer than the largest radius and shorter than the edges, or untick Set corners back.
+kernel-corner-setback-not-built = The corners cannot be set back { $setback }: nearer than the largest radius or leg at a corner, or past an edge beside a corner, they do not fit. Set a setback longer than the largest radius or leg and shorter than the edges, or untick Set corners back, or choose the Flat corner.
 # A chamfer refusal: the reference face borders none of the edges.
 kernel-chamfer-reference-apart = The reference face does not border any of the chamfered edges. Pick a face beside an edge, or clear the reference face.
 # A chamfer refusal: the angle runs the bevel past the other face of an edge.
@@ -1016,7 +1016,7 @@ kernel-chord-faces-tangent = The faces of an edge meet smoothly along it: no rou
 # A fillet refusal: two radii given along one chain of tangent edges.
 kernel-fillet-radii-along-one-chain = Edges that go on smoothly from one another are given different radii: such a chain is rounded at one radius. Give its edges one radius, or round them in separate operations.
 # A chamfer refusal: its bevels mitred at a corner were not built there.
-kernel-chamfer-mitre-not-built = Mitre corners are built where the chamfered edges meeting at a corner are straight or arcs round the axis of their faces, all going one way or two one way and one straight edge the other, and a bevel ends on a flat face. Untick Mitre corners, or chamfer these edges apart.
+kernel-chamfer-mitre-not-built = A mitre is built where the chamfered edges meeting at a corner are straight or arcs round the axis of their faces, all going one way or two one way and one straight edge the other, and a bevel ends on a flat face. Choose another Corner, or chamfer these edges apart.
 # A refusal: the result was made sound only by a repair that left gaps wider than a result may hold.
 kernel-tolerance-over-ceiling = The result holds together only with gaps up to { $tolerance } micrometres; a result may hold at most { $ceiling } micrometres. Change the size or build it another way.
 # An extrude refusal: the face it should reach up to is behind its start.

@@ -668,12 +668,12 @@ QymHealed qym_healed(const QymContext& cx, const QymShape& made, const QymHealAs
         return healed;
     }
     if (ask.check == QymHealCheck::KeepingVolume) {
-        if (qym_validity(*out) == QymValidity::Broken) {
+        if (qym_validity(*out, cx.parallel) == QymValidity::Broken) {
             healed.fault = QymHealFault::Broken;
             return healed;
         }
-        const double before = qym_exact_volume(made);
-        if (std::abs(qym_exact_volume(*out) - before) > QYM_REPAIR_DRIFT * std::abs(before)) {
+        const double before = qym_exact_volume(made, cx.parallel);
+        if (std::abs(qym_exact_volume(*out, cx.parallel) - before) > QYM_REPAIR_DRIFT * std::abs(before)) {
             healed.fault = QymHealFault::Moved;
             return healed;
         }

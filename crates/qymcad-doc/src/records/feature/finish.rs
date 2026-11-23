@@ -130,15 +130,21 @@ pub struct ChamferFeature {
     pub corner: ChamferCorner,
 }
 
-/// HOW THE BEVELS OF A CHAMFER MEET AT A CORNER of three or more: across a flat patch, or along mitre lines, each
-/// bevel running on until the plane of another cuts it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// HOW THE BEVELS OF A CHAMFER MEET AT A CORNER of three or more: across a flat patch, along mitre lines - each bevel
+/// running on until the plane of another cuts it - or blended, the bevels stopping short of the vertex and a smooth
+/// patch between them.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum ChamferCorner {
     /// A flat patch across the corner.
     #[default]
     Flat,
     /// The bevels meeting along mitre lines.
     Mitre,
+    /// Each bevel stopping `setback` from the vertex, a patch meeting them smoothly filling the corner.
+    Blend {
+        /// How far from the vertex along each bevel (key [`crate::FeatureField::Distance`]).
+        setback: Value,
+    },
 }
 
 /// The sizes of a chamfer.

@@ -52,7 +52,7 @@ Building:
     one chain of tangent edges refused; the curve across them the arc, a conic of a shoulder, or a curve continuous
     in curvature with its faces, its corner patches smooth) and chamfers,
     reaching along the tangent chain of the edges asked or the edges asked only, the corners of roundings met there
-    or set back, the bevels of a chamfer met in a flat patch or mitred
+    or set back, the bevels of a chamfer met in a flat patch, mitred or blended standing back
 - `ShellAsk`, `ThickenAsk`, `DraftAsk`, `PushAsk`, `FaceSet`, `SplitFacesAsk`, `OffsetAsk`, `PatchAsk`, `ReplaceAsk`,
   `StitchAsk`, `TrimAsk` - the operations on faces of a held body
 - `SplitAsk`, `PatternAsk`, `FeaturePatternAsk`, `FeatureCopy`, `MirrorAsk`, `MoveAsk`, `BooleanAsk`, `TakeSolidAsk`,

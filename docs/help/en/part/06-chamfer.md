@@ -22,10 +22,16 @@ A chamfer cuts the corner with a plane, a fillet with an arc: a chamfer on an ed
 a fillet lowers stress concentration. On a hole a chamfer is a countersink; if the hole was made with
 [Hole](part/08-hole), set the countersink in it instead.
 
-**Mitre corners** in the bar above: where chamfered edges meet at a corner, the bevels run on until they cut one
-another, with no flat patch across the corner. Straight edges and arcs of round faces are mitred alike. At an inner
-corner, where two edges go one way and the third the other, the third keeps its length and the two others end on its
-bevel.
+**Corner** in the bar above says how bevels meet where chamfered edges meet at a corner:
+
+- **Flat** — a small flat patch across the corner.
+- **Mitre** — the bevels run on until they cut one another, with no patch: at two or more edges. Straight edges and arcs
+  of round faces are mitred alike. At an inner corner, where two of the three edges there go one way and the third the
+  other, the third keeps its length and the others end on its bevel; this holds when only two of them are chamfered,
+  as at the foot of an inside corner.
+- **Blend** — where three bevels meet, each stops **Corner setback** from the corner, and a smooth patch joins them.
+  Set the setback longer than the legs - with a leg and an angle, longer than the leg the angle makes on the other face
+  too - and shorter than the edges at the corner.
 
 ## If it did not work
 
@@ -37,9 +43,11 @@ bevel.
   than the one shown.
 - The reference face is refused — it does not border the chamfered edges. Pick a face beside an edge, or clear the
   reference face.
-- Mitre corners are refused — at that corner an edge is neither straight nor an arc round the axis of its faces, a
+- A mitre is refused — at that corner an edge is neither straight nor an arc round the axis of its faces, a
   face where a bevel ends is not flat, the one edge going the other way is an arc, or the edges go both ways other
-  than two and one. Untick Mitre corners, or chamfer those edges apart.
+  than two and one. Choose another Corner, or chamfer those edges apart.
+- A blended corner is refused — the setback is no longer than a leg, or longer than an edge at the corner. Set a
+  setback between them, or choose the Flat corner.
 
 ## See also
 

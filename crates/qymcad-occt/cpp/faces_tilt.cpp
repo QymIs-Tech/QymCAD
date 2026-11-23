@@ -122,7 +122,7 @@ static std::unique_ptr<QymShape> tilted_by_cut(const QymContext& cx, const QymSh
     spec.operands.push_back(QymOperand{tool.get(), QymCarry::RecipeOnly, "draft/tilted"});
     spec.unify = QymUnify::Merge;
     std::unique_ptr<QymShape> made = qym_result(history, cut.Shape(), spec);
-    if (made && qym_validity(*made) == QymValidity::Broken) {
+    if (made && qym_validity(*made, cx.parallel) == QymValidity::Broken) {
         why = "the face tilted by a cut is not a sound solid";
         return nullptr;
     }
@@ -180,7 +180,7 @@ extern "C" QymStatus qym_build_draft(const QymContext* cx, const QymDraftAsk* as
         // 18 deg about its foot leans 3.25 mm at its top, through the wall behind it; the kernel hands back a solid its
         // check refuses (2347 mm^3 of 2672), and the repair of the result made of it 9003 mm^3. A flaw the heal mends
         // without moving the volume is mended.
-        if (made && qym_validity(*made) == QymValidity::Broken) {
+        if (made && qym_validity(*made, cx->parallel) == QymValidity::Broken) {
             QymHealed heal =
                 qym_healed(*cx, *made, QymHealAsk{"draft/heal", QymRepairAsk::Value, QymHealCheck::KeepingVolume});
             if (heal.fault == QymHealFault::OverCeiling) return qym_over_ceiling(heal, "draft/heal");

@@ -70,7 +70,7 @@ macro_rules! walks {
                 FeatureKind::Revolve(revolve) => f(FeatureField::Angle, & $($m)? revolve.turn.angle),
                 FeatureKind::Primitive(primitive) => primitive_values(& $($m)? primitive.shape, f),
                 FeatureKind::Fillet(fillet) => fillet_values(fillet, f),
-                FeatureKind::Chamfer(chamfer) => chamfer_values(& $($m)? chamfer.size, f),
+                FeatureKind::Chamfer(chamfer) => chamfer_values(chamfer, f),
                 FeatureKind::Shell(shell) => f(FeatureField::Thickness, & $($m)? shell.thickness),
                 FeatureKind::Draft(draft) => f(FeatureField::Angle, & $($m)? draft.angle),
                 FeatureKind::Hole(hole) => hole_values(hole, f),
@@ -168,10 +168,13 @@ macro_rules! walks {
         }
 
         fn chamfer_values $(<$lt>)? (
-            size: & $($lt)? $($m)? ChamferSize,
+            chamfer: & $($lt)? $($m)? ChamferFeature,
             f: &mut dyn FnMut(FeatureField, & $($lt)? $($m)? Value),
         ) {
-            match size {
+            if let crate::ChamferCorner::Blend { setback } = & $($m)? chamfer.corner {
+                f(FeatureField::Distance, setback);
+            }
+            match & $($m)? chamfer.size {
                 ChamferSize::Symmetric { distance } => f(FeatureField::ChamferDistance, distance),
                 ChamferSize::TwoDistances { first, second } => {
                     f(FeatureField::ChamferDistance, first);
@@ -502,11 +505,11 @@ macro_rules! walks {
 pub(crate) mod by_ref {
     use super::{SketchSlot, pattern_item};
     use crate::records::{
-        ArrayRow, AugerFeature, AxisDef, AxisRec, ByStandard, ChamferSize, CompPatternLayout, CompPatternRec, CompRow,
-        ConnectorRec, EntityKind, EntityRec, Extent, FeatureKind, FigureRec, FigureShape, FilletFeature, HelixRun,
-        HoleFeature, HolePlace, HoleShape, JointRec, LinearArrayFeature, MoveBy, PatternKind, PatternRec, PlaneDef,
-        PlaneRec, PointDef, PointRec, PrimitiveShape, RowStep, SketchRec, SlotRec, TextRec, ThreadFeature, ThreadPitch,
-        XyzValues,
+        ArrayRow, AugerFeature, AxisDef, AxisRec, ByStandard, ChamferFeature, ChamferSize, CompPatternLayout,
+        CompPatternRec, CompRow, ConnectorRec, EntityKind, EntityRec, Extent, FeatureKind, FigureRec, FigureShape,
+        FilletFeature, HelixRun, HoleFeature, HolePlace, HoleShape, JointRec, LinearArrayFeature, MoveBy, PatternKind,
+        PatternRec, PlaneDef, PlaneRec, PointDef, PointRec, PrimitiveShape, RowStep, SketchRec, SlotRec, TextRec,
+        ThreadFeature, ThreadPitch, XyzValues,
     };
     use crate::{
         ArrayDirection, ArrayStep, Axis2, Axis3, CompPatternField, ConnectorField, DatumNumber, EdgeSlot, FeatureField,
@@ -525,11 +528,11 @@ pub(crate) mod by_ref {
 pub(crate) mod by_mut {
     use super::{SketchSlot, pattern_item};
     use crate::records::{
-        ArrayRow, AugerFeature, AxisDef, AxisRec, ByStandard, ChamferSize, CompPatternLayout, CompPatternRec, CompRow,
-        ConnectorRec, EntityKind, EntityRec, Extent, FeatureKind, FigureRec, FigureShape, FilletFeature, HelixRun,
-        HoleFeature, HolePlace, HoleShape, JointRec, LinearArrayFeature, MoveBy, PatternKind, PatternRec, PlaneDef,
-        PlaneRec, PointDef, PointRec, PrimitiveShape, RowStep, SketchRec, SlotRec, TextRec, ThreadFeature, ThreadPitch,
-        XyzValues,
+        ArrayRow, AugerFeature, AxisDef, AxisRec, ByStandard, ChamferFeature, ChamferSize, CompPatternLayout,
+        CompPatternRec, CompRow, ConnectorRec, EntityKind, EntityRec, Extent, FeatureKind, FigureRec, FigureShape,
+        FilletFeature, HelixRun, HoleFeature, HolePlace, HoleShape, JointRec, LinearArrayFeature, MoveBy, PatternKind,
+        PatternRec, PlaneDef, PlaneRec, PointDef, PointRec, PrimitiveShape, RowStep, SketchRec, SlotRec, TextRec,
+        ThreadFeature, ThreadPitch, XyzValues,
     };
     use crate::{
         ArrayDirection, ArrayStep, Axis2, Axis3, CompPatternField, ConnectorField, DatumNumber, EdgeSlot, FeatureField,

@@ -641,7 +641,7 @@ The behaviour of the kinds that change a body in place: fillet, chamfer, shell, 
 - `const AT_VERTEX: Span` - A fillet radius at one vertex: the span of the edge, or exactly zero - the rounding brought to a point there, which the kernel takes as a point only at zero itself (`ChFi3d_Builder` compares the end of a section with zero exactly); zero at a corner of a block lands sound (`a_radius_of_zero_at_a_vertex_brings_a_rounding_to_a_point`).
 - `const RHO: Span` - The shoulder of a conic section of a fillet: a share of the line from the middle of its chord to the meeting of the tangents, strictly inside it - nought is the chord, one the corner; a hundredth off either end keeps the conic's middle weight within 0.0101 .. 99 (rho / (1 - rho)), which the kernel's section takes.
 - `const SETBACK: Span` - A chamfer setback.
-- `const CORNER_SETBACK: Span` - How far a corner of a fillet stands back from its vertex, along each rounding: a corner nearer than its radius is refused by the kernel, a nought is the corner as the roundings meet, which the switch asks.
+- `const CORNER_SETBACK: Span` - How far a corner of a fillet or of a chamfer stands back from its vertex, along each rounding or bevel, from a twentieth of a millimetre: a corner no farther than its radius or its legs reach is refused by the kernel, and one not standing back at all is the corner as the roundings meet or the flat corner of the bevels, which the bar asks without a setback.
 - `const BEVEL: Span` - The angle of a chamfer from its reference face: a bevel lies strictly between the two faces.
 - `const WALL: Span` - A shell wall and a thickened plate.
 - `const DRAFT: Span` - A draft either way.

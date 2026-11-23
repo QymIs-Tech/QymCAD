@@ -888,13 +888,13 @@ QymStatus qym_wire_build(const QymContext& cx, const gp_Ax3& plane, const QymWir
 
 /// The exact volume, remembered; its faces integrated on the threads of the pool when `lanes` is the pool. Defined in
 /// `questions.cpp`.
-double qym_exact_volume(const QymShape& s, QymParallel lanes = QymParallel::OneThread);
+double qym_exact_volume(const QymShape& s, QymParallel lanes);
 /// The volume to the share `cx` names (`tol::ROUGH_VOLUME`), remembered; a solid whose reading claims a larger error
 /// is taken exactly. Defined in `questions.cpp`.
 double qym_rough_volume(const QymShape& s, const QymContext& cx);
 /// Whether the shape is a sound solid, remembered; its sub-shapes checked on the pool with `QymParallel::Pool`. Defined
 /// in `questions.cpp`.
-QymValidity qym_validity(const QymShape& s, QymParallel lanes = QymParallel::OneThread);
+QymValidity qym_validity(const QymShape& s, QymParallel lanes);
 /// THE SECOND LEG OF A BEVEL OF `leg` AT `angle` FROM ITS REFERENCE FACE, across an edge whose two faces have their
 /// normals `apart` (radians): leg sin(angle) / sin(apart - angle), the side on the other face of the triangle the bevel
 /// cuts - the interior angle of a convex edge is pi - apart, the wedge of air at a concave one alike. None where the

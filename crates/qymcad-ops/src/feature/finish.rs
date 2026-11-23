@@ -10,8 +10,8 @@
 
 use qymcad_curve2::thread::{CustomProfile, Pitch, ThreadSpec, ThreadStandard};
 use qymcad_doc::{
-    AugerFeature, ByStandard, ChamferFeature, ChamferSize, DraftFeature, EdgeSlot, FeatureField, FilletCorner,
-    FilletFeature, FilletSection, HelixRun, HoleFeature, HolePlace, HoleShape, PushFaceFeature, Refusal,
+    AugerFeature, ByStandard, ChamferCorner, ChamferFeature, ChamferSize, DraftFeature, EdgeSlot, FeatureField,
+    FilletCorner, FilletFeature, FilletSection, HelixRun, HoleFeature, HolePlace, HoleShape, PushFaceFeature, Refusal,
     RemoveFaceFeature, ShellFeature, ShellSide, ThickenFeature, ThreadFeature, ThreadPitch, VertexSlot,
 };
 use qymcad_kernel_port::Intent;
@@ -40,8 +40,10 @@ const RHO: Span = Span { min: 0.01, max: 0.99 };
 /// A chamfer setback.
 const SETBACK: Span = Span { min: 0.05, max: 1000.0 };
 
-/// How far a corner of a fillet stands back from its vertex, along each rounding: a corner nearer than its radius is
-/// refused by the kernel, a nought is the corner as the roundings meet, which the switch asks.
+/// How far a corner of a fillet or of a chamfer stands back from its vertex, along each rounding or bevel, from a
+/// twentieth of a millimetre: a corner no farther than its radius or its legs reach is refused by the kernel, and one
+/// not standing back at all is the corner as the roundings meet or the flat corner of the bevels, which the bar asks
+/// without a setback.
 const CORNER_SETBACK: Span = Span { min: 0.05, max: 1000.0 };
 
 /// The angle of a chamfer from its reference face: a bevel lies strictly between the two faces.
@@ -120,7 +122,11 @@ pub(super) fn fillet_takes(field: FeatureField) -> Option<Takes> {
 /// What a field of a chamfer takes whatever its size is given by. The second number has no spec of the kind alone: it
 /// is a leg of two distances or the angle of a distance and an angle.
 pub(super) fn chamfer_takes(field: FeatureField) -> Option<Takes> {
-    (field == FeatureField::ChamferDistance).then_some(size(SETBACK))
+    if field == FeatureField::Distance {
+        Some(size(CORNER_SETBACK))
+    } else {
+        (field == FeatureField::ChamferDistance).then_some(size(SETBACK))
+    }
 }
 
 /// What a field of a shell takes: a wall above zero.
@@ -232,7 +238,7 @@ impl FeatureBehaviour for FilletFeature {
 
 impl FeatureBehaviour for ChamferFeature {
     fn numbers(&self) -> Vec<Number<'_>> {
-        match &self.size {
+        let mut numbers = match &self.size {
             ChamferSize::Symmetric { distance } => {
                 vec![listed(chamfer_takes, FeatureField::ChamferDistance, key!("f-leg"), distance)]
             }
@@ -244,7 +250,11 @@ impl FeatureBehaviour for ChamferFeature {
                 listed(chamfer_takes, FeatureField::ChamferDistance, key!("f-leg"), distance),
                 number(FeatureField::ChamferSecond, key!("cmd-angle-deg"), angle(BEVEL, ZeroRule::Refused), bevel),
             ],
+        };
+        if let ChamferCorner::Blend { setback } = &self.corner {
+            numbers.push(listed(chamfer_takes, FeatureField::Distance, key!("f-corner-setback"), setback));
         }
+        numbers
     }
 
     /// A setback the faces take is the body's.

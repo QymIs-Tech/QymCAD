@@ -17,6 +17,7 @@
 #include "blend_tools.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
+#include <GCPnts_AbscissaPoint.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -48,9 +49,6 @@ constexpr double WHOLE_TURN_GAP = 1e-9;
 
 /// How the section of a bevel is swept along its edge: along a straight edge, or about the axis of an arc.
 enum class Run { Straight, Round };
-
-/// Which way an edge goes: convex - its bevel takes material off - or concave - its bevel lays material on.
-enum class Lean { Out, In };
 
 /// Whether an arc ends: an open arc, or a whole circle.
 enum class Ends { Two, None };
@@ -94,7 +92,7 @@ struct Swept {
     gp_Dir along;
     Side first;
     Side second;
-    Lean lean;
+    QymLean lean;
     Leg a;
     Leg b;
 };
@@ -238,6 +236,36 @@ bool second_leg_of(const Swept& w, double first, double angle, double& second) {
     return false;
 }
 
+/// Which way an edge of the body goes, asked or not, told at its middle; none where it has not two faces of its own,
+/// or they meet smoothly there.
+std::optional<QymLean> lean_of_edge(const TopoDS_Edge& edge, const QymShapeAncestors& faces_of) {
+    if (!qym_bladeable(edge, faces_of)) return std::nullopt;
+    const QymShapeList& faces = faces_of.FindFromKey(edge);
+    const BRepAdaptor_Curve curve(edge);
+    const double t = 0.5 * (curve.FirstParameter() + curve.LastParameter());
+    gp_Pnt mid;
+    gp_Vec d1;
+    curve.D1(t, mid, d1);
+    if (d1.Magnitude() <= gp::Resolution()) return std::nullopt;
+    const double length = GCPnts_AbscissaPoint::Length(curve);
+    // a face beside the edge at its middle: its normal out of the body and the direction into it
+    struct Beside {
+        gp_Vec out;
+        gp_Vec into;
+    };
+    const auto beside = [&](const TopoDS_Face& face) -> std::optional<Beside> {
+        gp_Dir n;
+        if (!qym_normal_at(edge, face, t, mid, n)) return std::nullopt;
+        Beside b{gp_Vec(n), gp_Vec()};
+        if (!qym_into_face(face, b.out, gp_Dir(d1), mid, length, b.into)) return std::nullopt;
+        return b;
+    };
+    const std::optional<Beside> first = beside(TopoDS::Face(faces.First()));
+    const std::optional<Beside> second = beside(TopoDS::Face(faces.Last()));
+    if (!first || !second) return std::nullopt;
+    return qym_lean_between(first->out, first->into, second->out, second->into);
+}
+
 /// THE EDGE ASKED AS ITS TOOL IS SWEPT, or the words of why its bevel is not built so.
 const char* swept_of(const QymMitreAsk& ask, const QymLimitEdge& one, double same_point, Swept& w) {
     const BRepAdaptor_Curve curve(one.edge);
@@ -275,15 +303,9 @@ const char* swept_of(const QymMitreAsk& ask, const QymLimitEdge& one, double sam
     const gp_Pnt mid = curve.Value(tm);
     if (!side_of(w, legs.first, tm, mid, same_point, w.first) || !side_of(w, legs.second, tm, mid, same_point, w.second))
         return "a face beside an edge does not keep its bevel's section along it";
-    const double in_second = w.first.into.Dot(w.second.out);
-    const double in_first = w.second.into.Dot(w.first.out);
-    if (in_second < -QYM_CONVEX_COSINE && in_first < -QYM_CONVEX_COSINE) {
-        w.lean = Lean::Out;
-    } else if (in_second > QYM_CONVEX_COSINE && in_first > QYM_CONVEX_COSINE) {
-        w.lean = Lean::In;
-    } else {
-        return "the faces of an edge meet smoothly";
-    }
+    const std::optional<QymLean> lean = qym_lean_between(w.first.out, w.first.into, w.second.out, w.second.into);
+    if (!lean) return "the faces of an edge meet smoothly";
+    w.lean = *lean;
     if (!leg_on(w.first, w, ask.first, w.a)) return "a leg reaches round a curved face";
     double second = ask.second;
     if (ask.angle && !second_leg_of(w, ask.first, *ask.angle, second))
@@ -346,7 +368,7 @@ struct Tool {
 /// ends of a straight edge, turned as far beyond those of an arc (a whole turn where that closes it), and swept. Its
 /// bevel face takes `label`; null where not built.
 Tool tool_of(const Swept& w, double past, const QymLabel& label) {
-    const double way = w.lean == Lean::Out ? 1.0 : -1.0;
+    const double way = w.lean == QymLean::Out ? 1.0 : -1.0;
     double reach = std::max(w.start.Distance(w.a.at), w.start.Distance(w.b.at));
     if (w.run == Run::Round) {
         const gp_Lin axis(w.axis);
@@ -425,10 +447,14 @@ bool cut_back(const QymContext& cx, const Back& b, Tool& tool) {
     return true;
 }
 
-/// The faces and the edges of the body at each of its vertices.
+/// WHAT THE CORNERS ARE TOLD BY: the faces and the edges of the body at each of its vertices, the faces of each of its
+/// edges, how far a tool is cut back about a corner, and the tolerance of points.
 struct Around {
     QymShapeAncestors faces_at;
     QymShapeAncestors edges_at;
+    const QymShapeAncestors* faces_of;
+    double size;
+    double same_point;
 };
 
 /// A vertex where edges asked meet, and the places of those edges among the swept.
@@ -530,9 +556,11 @@ bool mitre_of(const Swept& w, const Swept& v, const TopoDS_Vertex& vertex, doubl
 /// past, the end face where it keeps its length, the bevel of another edge where it ends on it, the mitre where two
 /// meet - or the words of why the corner is not mitred. `label` gives the label of a piece of an edge's bevel.
 template <class Label>
-const char* corners_of(const std::vector<Swept>& swept, const Label& label, const Around& body, double size,
-                       double same_point, std::vector<std::vector<Back>>& backs) {
+const char* corners_of(const std::vector<Swept>& swept, const Label& label, const Around& body,
+                       std::vector<std::vector<Back>>& backs) {
     const QymShapeAncestors& faces_at = body.faces_at;
+    const double size = body.size;
+    const double same_point = body.same_point;
     std::vector<Meet> meets;
     for (size_t i = 0; i < swept.size(); ++i) {
         // a whole circle has no corner: its one vertex is where it closes on itself
@@ -549,7 +577,7 @@ const char* corners_of(const std::vector<Swept>& swept, const Label& label, cons
     for (const Meet& m : meets) {
         std::vector<size_t> out;
         std::vector<size_t> in;
-        for (size_t i : m.edges) (swept[i].lean == Lean::Out ? out : in).push_back(i);
+        for (size_t i : m.edges) (swept[i].lean == QymLean::Out ? out : in).push_back(i);
         const gp_Pnt corner = BRep_Tool::Pnt(m.vertex);
         if (m.edges.size() == 1) {
             // a free end where an edge of the body goes on tangent: the bevel ends square to its edge there (a block of
@@ -562,7 +590,7 @@ const char* corners_of(const std::vector<Swept>& swept, const Label& label, cons
                 continue;
             }
             // else: a convex edge's tool carried past it meets nothing; a concave edge's bevel ends on the face there
-            if (swept[i].lean == Lean::Out) continue;
+            if (swept[i].lean == QymLean::Out) continue;
             Back end{};
             if (!end_of(swept[i], m.vertex, faces_at, size, end)) return "a concave edge ends where no flat face closes it";
             backs[i].push_back(end);
@@ -589,10 +617,24 @@ const char* corners_of(const std::vector<Swept>& swept, const Label& label, cons
             }
             // an arc at an angle to another edge: both carried past, met where they cross; a tool reaching past its
             // bevel there is refused when landed
-        } else if (m.edges.size() == 3) {
-            // two one way and one the other: the one keeps its length, the two end on its bevel
-            const std::vector<size_t>& few = out.size() == 1 ? out : in;
-            const std::vector<size_t>& many = out.size() == 1 ? in : out;
+        } else if (m.edges.size() <= 3) {
+            // two one way and one the other, told by every sharp edge of the body at the vertex, asked or not: the one
+            // keeps its length, the two end on its bevel - an edge not asked is a bevel of nothing (a convex and a
+            // concave edge alone at the foot of the inside corner of an L, d 1: +0.6667 mm^3, as the two bevelled one
+            // after the other, the lone one first)
+            int outs = 0;
+            int ins = 0;
+            // the map lists an edge once for each face it bounds: each is counted once
+            QymShapeSet counted;
+            for (const TopoDS_Shape& e : body.edges_at.FindFromKey(m.vertex)) {
+                if (!counted.Add(e)) continue;
+                const std::optional<QymLean> lean = lean_of_edge(TopoDS::Edge(e), *body.faces_of);
+                if (lean) ++(*lean == QymLean::Out ? outs : ins);
+            }
+            if (outs + ins != 3 || std::min(outs, ins) != 1) return "bevels at a corner go both ways, not two and one";
+            const std::vector<size_t>& few = outs == 1 ? out : in;
+            const std::vector<size_t>& many = outs == 1 ? in : out;
+            if (few.size() != 1) return "bevels at a corner go both ways, not two and one";
             const size_t lone = few.front();
             if (swept[lone].run != Run::Straight) return "the edge going the other way at a corner is an arc";
             Back end{};
@@ -651,11 +693,11 @@ QymStatus qym_mitre_bevels(const QymContext& cx, const QymShape& body, const Qym
         }
     }
     const double size = 2.0 * past;
-    Around around;
+    Around around{{}, {}, ask.faces_of, size, same_point};
     TopExp::MapShapesAndAncestors(body.shape, TopAbs_VERTEX, TopAbs_FACE, around.faces_at);
     TopExp::MapShapesAndAncestors(body.shape, TopAbs_VERTEX, TopAbs_EDGE, around.edges_at);
     std::vector<std::vector<Back>> backs(swept.size());
-    if (const char* why = corners_of(swept, label, around, size, same_point, backs)) return refused(why);
+    if (const char* why = corners_of(swept, label, around, backs)) return refused(why);
     QymBlendTools tools;
     BRep_Builder bld;
     bld.MakeCompound(tools.all);
@@ -673,7 +715,7 @@ QymStatus qym_mitre_bevels(const QymContext& cx, const QymShape& body, const Qym
         for (QymShapeList::Iterator e(tool.ends); e.More(); e.Next()) own.Add(e.Value());
         for (TopExp_Explorer f(tool.solid, TopAbs_FACE); f.More(); f.Next())
             if (!own.Contains(f.Current())) tools.sides.Append(f.Current());
-        (swept[i].lean == Lean::Out ? tools.removals : tools.fills).Append(tool.solid);
+        (swept[i].lean == QymLean::Out ? tools.removals : tools.fills).Append(tool.solid);
         bld.Add(tools.all, tool.solid);
     }
     return qym_land_blend_tools(cx, body, tools, out, "blend/mitre");

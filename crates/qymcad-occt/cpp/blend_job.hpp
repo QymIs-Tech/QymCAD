@@ -41,7 +41,7 @@ struct BlendJob {
     std::map<uint64_t, std::vector<QymLabel>> sides;
     /// How far along tangent edges the blend reaches.
     QymChainReach chain = QymChainReach::Tangent;
-    /// How far from a corner of three or more each rounding stops; zero for the corner as they meet there.
+    /// How far from a corner of three or more each rounding or bevel stops; zero for the corner as they meet there.
     double setback = 0.0;
     /// The curve across a rounding.
     QymFilletSection section = QymFilletSection::Circular;
@@ -54,12 +54,12 @@ inline bool chain_known(QymChainReach chain) {
     return chain == QymChainReach::Tangent || chain == QymChainReach::Asked;
 }
 
-/// The maker `mk` set as `job` asks: to reach along the tangent chain of the edges asked or the edges asked only, and,
-/// a rounding, to stand its corners back from their vertices.
+/// The maker `mk` set as `job` asks: to reach along the tangent chain of the edges asked or the edges asked only, and
+/// to stand its corners back from their vertices.
 template <class Maker>
 void propagate(Maker& mk, const BlendJob& job) {
     mk.SetTangentPropagation(job.chain == QymChainReach::Tangent);
-    if constexpr (std::is_same_v<Maker, BRepFilletAPI_MakeFillet>) mk.SetCornerSetback(job.setback);
+    mk.SetCornerSetback(job.setback);
 }
 
 /// Whether the body a blend is tried on has had its seams moved: the result is then glued along the lines the moving

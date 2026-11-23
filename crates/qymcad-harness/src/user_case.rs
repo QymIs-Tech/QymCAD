@@ -193,8 +193,8 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
                 corner(0.0, HOUSING_DEPTH, HOUSING_HEIGHT / 2.0),
             ],
             values: vec![Typed::number(code!("leg"), 1.0)],
-            switches: vec![switch(code!("mitre-corners"), qymcad_tool::Lit::On)],
-            modes: Vec::new(),
+            switches: Vec::new(),
+            modes: vec![chamfer_corner(code!("mitre"))],
         },
     );
     watch.step(driver, "the three edges at the bottom back left corner of the housing bevelled 1, mitred", mitred);
@@ -262,6 +262,8 @@ fn lid(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError> {
     watch.step(driver, "the outer face of the lid extruded 2 as it is", thicker);
     let corner = lid_corner(driver, part);
     watch.step(driver, "a corner of the lid rounded 1, its corner set back 1.5", corner);
+    let blended = lid_blended(driver, part);
+    watch.step(driver, "the opposite corner of the lid bevelled 0.5, its corner blended standing back 1", blended);
     let left = driver.finish_open().map(|()| StepKind::Look);
     watch.step(driver, "the lid left", left);
     Ok(part)
@@ -282,6 +284,22 @@ fn lid_corner(driver: &mut Driver, part: AnyId) -> Result<StepKind, DriverError>
     let switches = vec![switch(code!("setback-corners"), qymcad_tool::Lit::On)];
     let modes = vec![fillet_by(code!("by-radius")), fillet_profile(code!("circular"))];
     part_tool_switched(driver, code!("fillet"), Switched { picks, values, switches, modes })
+}
+
+/// A CORNER OF THE LID BEVELLED, BLENDED: the three edges meeting at its outer corner farthest from the origin, clicked
+/// 0.5 from the corner along each, bevelled 0.5 with the corner blended standing back 1 - past the leg, short of the 2 of
+/// the edge across the thickness the outer face was extruded by.
+fn lid_blended(driver: &mut Driver, part: AnyId) -> Result<StepKind, DriverError> {
+    let lid = body_box(driver, part).ok_or(DriverError::NotRunning)?;
+    let at = |x: f64, y: f64, z: f64| Aim::Edge(Point3 { x, y, z });
+    let picks = vec![
+        at(lid.max.x - 0.5, lid.max.y, lid.max.z),
+        at(lid.max.x, lid.max.y - 0.5, lid.max.z),
+        at(lid.max.x, lid.max.y, lid.max.z - 0.5),
+    ];
+    let values = vec![Typed::number(code!("leg"), 0.5), Typed::number(code!("setback"), 1.0)];
+    let modes = vec![chamfer_corner(code!("blend"))];
+    part_tool_switched(driver, code!("chamfer"), Switched { picks, values, switches: Vec::new(), modes })
 }
 
 /// THE LID JOINED TO THE HOUSING: a rigid joint from the front of the housing to the outer face of the lid, found on
@@ -441,6 +459,12 @@ fn fillet_profile(choice: qymcad_tool::Code) -> qymcad_tool::ModeIs {
         group: qymcad_tool::ModeKey::of(code!("profile")),
         choice: qymcad_tool::ChoiceKey::of(choice),
     }
+}
+
+/// The mode "corner" of the chamfer set to `choice`: flat, mitre or blend. The tool keeps the mode it was last used in,
+/// so a step names it.
+fn chamfer_corner(choice: qymcad_tool::Code) -> qymcad_tool::ModeIs {
+    qymcad_tool::ModeIs { group: qymcad_tool::ModeKey::of(code!("corner")), choice: qymcad_tool::ChoiceKey::of(choice) }
 }
 
 /// A switch of a tool's bar set to `is`.

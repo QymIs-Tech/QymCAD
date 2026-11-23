@@ -19,7 +19,7 @@ Fillets and chamfers of named edges, and the exact construction of a blend refus
 - `pub(crate) struct AloneReach` - How each edge tried alone reaches along tangent edges and the curve across its rounding.
 - `fn reference_record(from: ReferenceFace) -> QymReferenceFace` - The record of a reference face.
 - `pub(crate) fn fillet(cx: &Context, blended: Blended<'_>, size: FilletSize<'_>, form: FilletForm) -> Result<Shape, Refused>` - The edges of `blended` rounded, meeting at their corners as `corner` asks.
-- `pub(crate) fn chamfer(cx: &Context, blended: Blended<'_>, legs: ChamferLegs) -> Result<Shape, Refused>` - The edges of `blended` bevelled.
+- `pub(crate) fn chamfer(cx: &Context, blended: Blended<'_>, legs: ChamferLegs, corner: ChamferCorner) -> Result<Shape, Refused>` - The edges of `blended` bevelled.
 - `pub(crate) fn limit(cx: &Context, blended: Blended<'_>, size: BlendSize, corners: LimitCorners) -> Result<Shape, Refused>` - The exact construction of a blend: straight edges between planar faces meeting convexly, sharing no vertex or, bevels `Mitred`, meeting along mitre lines where they do, and, reaching along the tangent chain, with no tangent edge running on from them; anything else refused with `BlendNotBuilt`.
 - `pub(crate) enum Room` - What the faces beside an edge hold of a rounding, measured on its planar faces before any build.
 - `pub(crate) fn room(cx: &Context, blended: Blended<'_>) -> Result<Vec<Room>, Refused>` - What the faces beside each edge of `blended` hold of a rounding, in the order of its edges (`qym_blend_room`): a face w wide across a straight edge between planes holds up to w tan(angle / 2), two parallel edges asked on it share the width.
@@ -991,9 +991,8 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 - `const RUN_OUT_OVER: &[f64]` - The shares of the end edge a rounding the kernel did not build is tried run out over, the shorter first: on a cone rounded into its apex a run-out over a quarter of the edge was not built, over half and over the whole of it was.
 - `const TAKES_UP_TO: &[f64]` - The shares of the radius an edge refused alone is tried at, to say what it does take.
 - `struct Chosen` - The edges a blend takes and what it passed over.
-- `enum Meeting` - Whether three or more of the edges of a blend meet at a vertex: a corner the kernel lays a patch in, which its bevels can be mitred at instead.
-- `const PATCHED_CORNER: usize` - The edges a corner holds before the kernel lays a patch in it.
-- `fn meeting_of(listing: &bridge::EdgeList, edges: &[NameId]) -> Meeting` - Whether three of `edges` meet at a vertex in `listing`.
+- `enum Meeting` - Whether two of the edges of a blend share a vertex: a corner its bevels can be mitred at.
+- `fn meeting_of(listing: &bridge::EdgeList, edges: &[NameId]) -> Meeting` - Whether two of `edges` share a vertex in `listing`.
 - `struct PickRank` - How a pick found an edge and where it stands in the pick: the order of the picks.
 - `fn pick_rank(sources: &RoleSources, edge: NameId) -> Option<PickRank>` - The order of an edge among the picks: the pick holding it by its name before one translated onto it, then the lower place; an edge no pick holds after them.
 - `fn choose(ocx: &OpCx<'_>, source: &Shape, choice: &EdgeChoice) -> Result<Chosen, Refused>` - The edges of `choice` a blend of `source` takes.
@@ -1023,9 +1022,10 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 - `fn arc_limit(form: FilletForm, limit: &dyn Fn() -> Result<Shape, Refused>) -> Option<&dyn Fn() -> Result<Shape, Refused>>` - The exact construction of the limiting case of a rounding, where its section is the arc of its radius: that construction lays the arc, and a conic or a curve continuous in curvature has no limit of its own built.
 - `fn one_by_one(on: Rounding<'_>, chosen: &Chosen, radius: Length, known: &[FilletEdgeIssue]) -> Result<Made, Refused>` - THE EDGES THAT REFUSE told with what they take, and what does take built: the rest as a group, or one at a time on top of one another - edge by edge on the running result often builds where the group fails at once.
 - `pub(super) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Made, Refused>` - A CHAMFER: one leg, two legs, or a leg and an angle; both legs step back, an angle is no length and stays as asked.
-- `const MITRE_ASKED: u8` - The tag of a bevel whose corners are mitred, in the key of its node.
+- `const MITRE_ASKED: u8` - The tag of a bevel whose corners are mitred, in the key of its node; one whose corners are blended takes the tag of a rounding's setback with its distance.
 - `struct Bevel` - What a chamfer is asked: its size and how its bevels meet at a corner.
 - `fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Bevel) -> Result<Made, Refused>` - The chamfer of the chosen edges: mitred where two of them meet at a corner, the exact construction of the bevels carried past it, built at the size asked and refused in words where it is not built; else - flat, or no corner to mitre - the kernel's, stepped back at its limit.
+- `fn blended_corner(cx: &Context, blended: Blended<'_>, chosen: &Chosen, legs: ChamferLegs, setback: Length) -> Result<Made, Refused>` - A chamfer whose corners are blended standing back `setback`, built at the size asked: stepped back, the legs would shrink under the setback, and a corner standing back no farther than its bevels reach came folded over (legs of 2 standing back 2, stepped back to 1.98).
 
 ## `qymcad_occt::ops::copies`
 

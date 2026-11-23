@@ -130,39 +130,7 @@ fn bevels() -> Vec<Row> {
                 k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::ChangesFaces))
             },
         },
-        Row {
-            reason: "ChamferMitreNotBuilt",
-            run: |k| {
-                // the inner corner of an L, its three edges, and an edge of the bottom at the foot of the inner
-                // one: there a convex and a concave edge meet alone, a corner a mitre does not lay
-                let el = crate::contract::fixture::block_at(
-                    Vec3 { x: 20.0, y: 20.0, z: 10.0 },
-                    Point3::ORIGIN,
-                    Combine::NewBody,
-                );
-                k.apply(Ask::new_body(BLOCK, el)).expect("the block of the L");
-                let quarter = crate::contract::fixture::block_at(
-                    Vec3 { x: 10.0, y: 10.0, z: 10.0 },
-                    Point3 { x: 10.0, y: 10.0, z: 0.0 },
-                    Combine::Cut,
-                );
-                k.apply(Ask::on(Lands { body: OBTUSE, from: BLOCK }, quarter, Intent::RemovesVolumeInside))
-                    .expect("the L");
-                let inner = [
-                    Point3 { x: 15.0, y: 10.0, z: 10.0 },
-                    Point3 { x: 10.0, y: 15.0, z: 10.0 },
-                    Point3 { x: 10.0, y: 10.0, z: 5.0 },
-                    Point3 { x: 15.0, y: 10.0, z: 0.0 },
-                ];
-                let work = Work::Chamfer(ChamferAsk {
-                    edges: EdgeChoice::Named { edges: inner.iter().map(|at| k.edge(OBTUSE, *at)).collect() },
-                    size: ChamferSize::Equal { leg: Length::mm(1.0) },
-                    chain: qymcad_kernel_port::ChainReach::Tangent,
-                    corner: qymcad_kernel_port::ChamferCorner::Mitre,
-                });
-                k.apply(Ask::on(Lands { body: OUT, from: OBTUSE }, work, Intent::ChangesFaces))
-            },
-        },
+        mitre_not_built(),
         Row {
             reason: "ChamferReferenceApart",
             run: |k| {
@@ -213,4 +181,51 @@ fn bevels() -> Vec<Row> {
             },
         },
     ]
+}
+
+/// The row of a mitre not built: a corner where one edge is a piece of an ellipse.
+fn mitre_not_built() -> Row {
+    Row {
+        reason: "ChamferMitreNotBuilt",
+        run: |k| {
+            // a block of 20 within a cylinder R25, cut by the plane x + z = 37: at the corner on its top where the
+            // slope meets the round face, one of the three edges is a piece of an ellipse, neither straight nor an
+            // arc round the axis of its faces
+            let block = crate::contract::fixture::block_at(
+                Vec3 { x: 20.0, y: 20.0, z: 20.0 },
+                Point3::ORIGIN,
+                Combine::NewBody,
+            );
+            k.apply(Ask::new_body(BLOCK, block)).expect("the block");
+            let round = crate::contract::fixture::rod_at(
+                crate::contract::fixture::Rod { radius: 25.0, height: 22.0 },
+                Point3 { x: 0.0, y: 0.0, z: -1.0 },
+                Combine::Intersect,
+            );
+            k.apply(Ask::on(Lands { body: OBTUSE, from: BLOCK }, round, Intent::KeepsVolumeInside))
+                .expect("the block within the cylinder");
+            let plane = qymcad_math::Plane {
+                origin: Point3 { x: 17.0, y: 0.0, z: 20.0 },
+                normal: Vec3 { x: 1.0, y: 0.0, z: 1.0 }.unit().expect("the normal"),
+            };
+            let split = Work::SplitBody(SplitAsk { plane });
+            let pieces = Intent::SplitsInto { pieces: PieceCount::of(2) };
+            k.apply(Ask::on(Lands { body: 4, from: OBTUSE }, split, pieces)).expect("the split");
+            let lower =
+                Work::TakeSolid(TakeSolidAsk { solid: SolidIndex { index: 0 }, pieces: PiecesTaken::AsCarried });
+            k.apply(Ask::on(Lands { body: 5, from: 4 }, lower, Intent::ChangesFaces)).expect("the slope");
+            let corner = [
+                Point3 { x: 17.0, y: 9.17, z: 20.0 },
+                Point3 { x: 16.008, y: 19.203, z: 20.0 },
+                Point3 { x: 18.58, y: 16.73, z: 18.42 },
+            ];
+            let work = Work::Chamfer(ChamferAsk {
+                edges: EdgeChoice::Named { edges: corner.iter().map(|at| k.edge(5, *at)).collect() },
+                size: ChamferSize::Equal { leg: Length::mm(1.0) },
+                chain: qymcad_kernel_port::ChainReach::Tangent,
+                corner: qymcad_kernel_port::ChamferCorner::Mitre,
+            });
+            k.apply(Ask::on(Lands { body: OUT, from: 5 }, work, Intent::ChangesFaces))
+        },
+    }
 }

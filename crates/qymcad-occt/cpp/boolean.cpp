@@ -202,7 +202,7 @@ extern "C" QymStatus qym_build_mirror(const QymContext* cx, const QymMirrorAsk* 
         if (!qym_is_ok(joined)) return joined;
         // Mirroring a hollow part about one of its own faces is beyond the kernel: the union of the halves leaves extra
         // shells and no repair resolves them (tried five ways). The cause is said instead of a broken body.
-        if (qym_validity(*made) == QymValidity::Broken)
+        if (qym_validity(*made, cx->parallel) == QymValidity::Broken)
             return qym_refuse(QymReason::MirrorOfHollowBody, "mirror/union",
                               "the union of the halves is not a sound solid");
         return qym_hand_out(std::move(made), out, "mirror/result");

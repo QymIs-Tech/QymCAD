@@ -194,13 +194,19 @@ pub struct ChamferAsk {
     pub corner: ChamferCorner,
 }
 
-/// HOW THE BEVELS MEET AT A CORNER of three or more: across a flat patch the kernel lays there, or along mitre lines,
-/// each bevel carried on until another's plane cuts it and no patch between them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+/// HOW THE BEVELS MEET AT A CORNER of three or more: across a flat patch the kernel lays there, along mitre lines - each
+/// bevel carried on until another's plane cuts it and no patch between them - or blended, each bevel stopped
+/// `setback` from the vertex and a patch meeting them smoothly between the ends.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum ChamferCorner {
     /// A flat patch across the corner.
     #[default]
     Flat,
     /// The bevels meeting along mitre lines.
     Mitre,
+    /// Each bevel stopped `setback` from the vertex, a smooth patch between them.
+    Blend {
+        /// How far from the vertex, along each bevel.
+        setback: Length,
+    },
 }

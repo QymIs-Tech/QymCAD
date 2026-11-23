@@ -4,6 +4,7 @@
 // turn away (`blend_seams.cpp`), and every result is checked to stand inside its body and keep a volume.
 
 #include "blend_job.hpp"
+#include "blend_tools.hpp"
 #include "build.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
@@ -331,7 +332,7 @@ Tried finish(Maker& mk, size_t added, const QymShape& body, const BlendJob& job,
     // A FACE EATEN DOWN TO NOTHING, left standing as a face of no area, is taken out first: a wall of an L 2 thick, the
     // two upper edges of its outer corner rounded R2, came back broken at 726.430669 mm^3 with ten faces and the heal
     // left it so; with the crack taken out, nine faces, sound, the same volume.
-    if (qym_validity(*made) == QymValidity::Broken &&
+    if (qym_validity(*made, job.cx->parallel) == QymValidity::Broken &&
         !qym_drop_slivers(*job.cx, *made, QYM_CRACK_WIDTH_FLOOR).has_value())
         return Tried{qym_fault("blend/slivers", "the blend with its eaten face taken out came back with no result"),
                      nullptr};
@@ -339,7 +340,7 @@ Tried finish(Maker& mk, size_t added, const QymShape& body, const BlendJob& job,
     // turned, the geometry right: a quarter cut out of a ball of R5 through its poles, a rounding R0.5 of the edge on
     // the cut, 391.726264 mm^3 before and after the heal, and 391.726271 with the ball turned so that no pole lies on
     // the edge. Healed where the heal keeps the volume; refused where it does not.
-    if (qym_validity(*made) == QymValidity::Broken) {
+    if (qym_validity(*made, job.cx->parallel) == QymValidity::Broken) {
         QymHealed heal =
             qym_healed(*job.cx, *made, QymHealAsk{"blend/heal", QymRepairAsk::Value, QymHealCheck::KeepingVolume});
         if (heal.fault == QymHealFault::OverCeiling) return Tried{qym_over_ceiling(heal, "blend/heal"), nullptr};
@@ -487,6 +488,11 @@ QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, Qym
     }
     const QymStatus laid = chamfer_laid(handed, found, e2f, job);
     if (!qym_is_ok(laid)) return laid;
+    // A CORNER OF BEVELS STANDING BACK no farther than a bevel reaches across is no corner: the patch between the cut
+    // ends folds over (a block of 10, bevels of 2: standing back 2 it came inverted though the kernel's check passed it,
+    // 1.5 was not built; from 2.5 on it meets the bevels to 0.06 deg)
+    if (job.form == BlendForm::Chamfer && job.setback > 0.0 && job.setback <= job.reach)
+        return qym_blend_not_built("the corner stands back no farther than a bevel reaches", "chamfer/corner");
     // AN EDGE ALONG A SEAM IS BLENDED ON THE BODY WITH ITS SEAMS MOVED OFF FIRST, as the released program took it. The
     // cut lying on the seam leaves its edge with two traces on the round face though the face meets it once; handed as
     // it is the kernel crashes in the corner of three bevels at a pole, and a copy of the body - which keeps the trace
@@ -650,8 +656,10 @@ extern "C" QymStatus qym_build_chamfer(const QymContext* cx, const QymChamferAsk
             if (by.found.empty()) return qym_names_lost(QymReason::FacesNotFound, by.lost, "chamfer/reference");
         }
         if (!chain_known(ask->chain)) return qym_fault("chamfer", "a reach along tangent edges of no known form");
+        if (!(ask->setback >= 0.0) || !std::isfinite(ask->setback))
+            return qym_fault("chamfer", "a corner setback below zero or not a number");
         BlendJob job{cx, BlendForm::Chamfer, nullptr, &size, names_of(ask->edges), reach,
-                     QymEdgeScope::TheseEdges, "chamfer", {}, ask->chain};
+                     QymEdgeScope::TheseEdges, "chamfer", {}, ask->chain, ask->setback};
         return blend(*cx, *ask->source, job, out);
     });
 }

@@ -154,12 +154,20 @@ fn reach_of(reach: EdgeReach) -> qymcad_kernel_port::ChainReach {
     }
 }
 
-/// How the bevels of a chamfer of the document meet at a corner, as the kernel is asked.
-fn bevel_corner_of(corner: qymcad_doc::ChamferCorner) -> qymcad_kernel_port::ChamferCorner {
-    match corner {
+/// How the bevels of a chamfer of the document meet at a corner, as the kernel is asked: the setback of a blended
+/// corner read as the node's distance.
+fn bevel_corner_of(
+    ctx: &Ctx<'_>,
+    node: Id<Node>,
+    corner: &qymcad_doc::ChamferCorner,
+) -> Result<qymcad_kernel_port::ChamferCorner, Refusal> {
+    Ok(match corner {
         qymcad_doc::ChamferCorner::Flat => qymcad_kernel_port::ChamferCorner::Flat,
         qymcad_doc::ChamferCorner::Mitre => qymcad_kernel_port::ChamferCorner::Mitre,
-    }
+        qymcad_doc::ChamferCorner::Blend { .. } => {
+            qymcad_kernel_port::ChamferCorner::Blend { setback: ctx.length(node, FeatureField::Distance)? }
+        }
+    })
 }
 
 /// A chamfer: the edges bevelled by equal legs, two legs or a leg and an angle.
@@ -199,7 +207,7 @@ pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Resu
         edges: EdgeChoice::Named { edges: resolved.names.clone() },
         size,
         chain: reach_of(f.reach),
-        corner: bevel_corner_of(f.corner),
+        corner: bevel_corner_of(ctx, node, &f.corner)?,
     });
     Ok(Asked::on(Some(ctx.held(body)?), work).named(roles).found(found).lost_edges(&resolved))
 }

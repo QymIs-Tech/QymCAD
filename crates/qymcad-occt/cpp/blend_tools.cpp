@@ -56,6 +56,14 @@ void qym_left_in(const QymShapeIndex& result, QymHistory& history, const TopoDS_
         if (result.Contains(m.Value())) into.Append(m.Value());
 }
 
+std::optional<QymLean> qym_lean_between(const gp_Vec& out1, const gp_Vec& into1, const gp_Vec& out2, const gp_Vec& into2) {
+    const double in_second = into1.Dot(out2);
+    const double in_first = into2.Dot(out1);
+    if (in_second < -QYM_CONVEX_COSINE && in_first < -QYM_CONVEX_COSINE) return QymLean::Out;
+    if (in_second > QYM_CONVEX_COSINE && in_first > QYM_CONVEX_COSINE) return QymLean::In;
+    return std::nullopt;
+}
+
 QymLegFaces qym_legs_of(const QymShapeList& faces, QymReferenceFaceTag side, const std::vector<TopoDS_Face>& reference) {
     QymLegFaces legs = qym_reference_pair(faces, side);
     for (const TopoDS_Face& face : reference)
@@ -162,7 +170,7 @@ QymStatus qym_land_blend_tools(const QymContext& cx, const QymShape& body, const
     spec.operands.push_back(QymOperand{tool.get(), QymCarry::RecipeOnly, where});
     std::unique_ptr<QymShape> made = qym_result(history, unify.Shape(), spec);
     if (!made) return qym_fault(where, "the kernel reported success and returned nothing");
-    if (qym_validity(*made) == QymValidity::Broken)
+    if (qym_validity(*made, cx.parallel) == QymValidity::Broken)
         return qym_blend_not_built("the body with the tools landed is not sound", where);
     return qym_hand_out(std::move(made), out, where);
 }

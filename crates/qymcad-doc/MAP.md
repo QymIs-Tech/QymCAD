@@ -1320,7 +1320,7 @@ The operations that change a body in place: fillet, chamfer, shell, draft, hole,
 - `pub struct VertexRadius` - A radius set at a vertex of a variable fillet.
 - `pub struct EdgeOwnRadius` - An edge of a fillet given a radius of its own.
 - `pub struct ChamferFeature` - Bevelled edges.
-- `pub enum ChamferCorner` - HOW THE BEVELS OF A CHAMFER MEET AT A CORNER of three or more: across a flat patch, or along mitre lines, each bevel running on until the plane of another cuts it.
+- `pub enum ChamferCorner` - HOW THE BEVELS OF A CHAMFER MEET AT A CORNER of three or more: across a flat patch, along mitre lines - each bevel running on until the plane of another cuts it - or blended, the bevels stopping short of the vertex and a smooth patch between them.
 - `pub enum ChamferSize` - The sizes of a chamfer.
 - `pub struct ChamferReference` - Which face of an edge's pair a non-symmetric chamfer measures its first size on.
 - `pub enum LegOrder` - How the faces of an edge are told first and second for a non-symmetric chamfer.

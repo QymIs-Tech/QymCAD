@@ -181,7 +181,7 @@ The ask records of fillets and chamfers. The size of a blend is the one length t
 - `pub enum ReferenceFace` - The face of an edge the setback of an asymmetric chamfer is measured on.
 - `pub enum ChamferSize` - The size of a chamfer.
 - `pub struct ChamferAsk` - A chamfer.
-- `pub enum ChamferCorner` - HOW THE BEVELS MEET AT A CORNER of three or more: across a flat patch the kernel lays there, or along mitre lines, each bevel carried on until another's plane cuts it and no patch between them.
+- `pub enum ChamferCorner` - HOW THE BEVELS MEET AT A CORNER of three or more: across a flat patch the kernel lays there, along mitre lines - each bevel carried on until another's plane cuts it and no patch between them - or blended, each bevel stopped `setback` from the vertex and a patch meeting them smoothly between the ends.
 
 ## `qymcad_kernel_port::ops::copies`
 

@@ -6,7 +6,9 @@
     reason = "the blend entries of `crate::ffi`, called with requests whose lists live for the call"
 )]
 
-use qymcad_kernel_port::{ChainReach, EdgeRadius, FilletCorner, FilletSection, NameId, RadiusAt, ReferenceFace};
+use qymcad_kernel_port::{
+    ChainReach, ChamferCorner, EdgeRadius, FilletCorner, FilletSection, NameId, RadiusAt, ReferenceFace,
+};
 use qymcad_math::{Angle, Length};
 
 use crate::ffi::{
@@ -259,7 +261,12 @@ pub(crate) fn fillet(
 }
 
 /// The edges of `blended` bevelled.
-pub(crate) fn chamfer(cx: &Context, blended: Blended<'_>, legs: ChamferLegs) -> Result<Shape, Refused> {
+pub(crate) fn chamfer(
+    cx: &Context,
+    blended: Blended<'_>,
+    legs: ChamferLegs,
+    corner: ChamferCorner,
+) -> Result<Shape, Refused> {
     qymcad_math::work::did(qymcad_math::work::WorkKind::BlendBuilt, 1);
     let names = name_records(blended.edges);
     let size = match legs {
@@ -278,6 +285,10 @@ pub(crate) fn chamfer(cx: &Context, blended: Blended<'_>, legs: ChamferLegs) -> 
         edges: QymSlice::of(&names),
         size,
         chain: chain_record(blended.chain),
+        setback: match corner {
+            ChamferCorner::Flat | ChamferCorner::Mitre => 0.0,
+            ChamferCorner::Blend { setback } => setback.mm,
+        },
     };
     shape_out("chamfer/build", |out| {
         // SAFETY: the request, its list and the shape it points to live for the call; `out` points at a local.

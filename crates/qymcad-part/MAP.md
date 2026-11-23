@@ -415,13 +415,17 @@ The chamfer of the edges of a body: one setback, two, or a setback and an angle,
 
 - `const CHAMFER_LEG: f64` - The setback a chamfer opens with.
 - `const CHAMFER_ANGLE: f64` - The angle a chamfer by a setback and an angle opens with: the same cut as two equal setbacks.
+- `const CORNER_SETBACK: f64` - How far a blended corner opens standing back from its vertex: twice the opening leg, clear of the reach of the bevels (a corner standing back no farther than a bevel reaches is refused).
 - `fn side_switch(key: &SwitchKey, asymmetric: &Shown) -> qymcad_tool::SwitchSpec` - The switch of a two-sized chamfer that measures its first size on the other face of each edge's pair, shown while the sizes are not equal.
 - `fn bevelled_slot(edges: &SlotKey) -> qymcad_tool::SlotSpec` - The slot of the edges a chamfer bevels (or faces, every edge of which is bevelled).
 - `fn reference_slot(reference: &SlotKey, asymmetric: &Shown) -> qymcad_tool::SlotSpec` - The slot of the face a two-sized chamfer measures its first size on, offered off the symmetric chamfer only.
 - `struct Chamfer` - The chamfer: edges picked, sized by one setback, two, or a setback and an angle; the first size measured on the reference face picked, else on the face of each pair the swap chooses.
-- `const MITRE: &str` - The switch of a chamfer whose bevels meet along mitre lines at a corner.
-- `fn corner_of(lit: Lit) -> ChamferCorner` - How the bevels meet at a corner, by the switch "Mitre corners".
-- `fn lit_of_corner(corner: ChamferCorner) -> Lit` - The switch "Mitre corners" of a chamfer reopened.
+- `struct Corner` - The group "Corner" of a chamfer: how its bevels meet at a corner of three - a flat patch, mitre lines, or a smooth patch with each bevel standing back.
+- `impl Corner`
+  - `fn new() -> Result<Corner, PartFault>`
+  - `fn mode(&self) -> qymcad_tool::ModeGroup` - The group as the bar offers it.
+  - `fn corner_of(&self, inputs: usual::Inputs<'_>, setback: &FieldKey) -> Result<ChamferCorner, Wanted>` - The corner the bar asks, the setback of a blended one read from `setback`.
+  - `fn choice_of(&self, corner: &ChamferCorner) -> &ChoiceKey` - The choice of a corner reopened.
 - `const REFERENCE_NEXT: u8` - The chamfer's own record while the next click goes to the reference face.
 - `const REFERENCE_LET_GO: u8` - The chamfer's own record after the reference face held was clicked again and let go.
 - `impl Chamfer`
@@ -438,6 +442,15 @@ The chamfer of the edges of a body: one setback, two, or a setback and an angle,
   - `fn beside(&self, _state: &ToolState, hit: &Hit) -> Option<Refusal>`
 - `fn rim_chamfered(d: f64) -> Outcome` - The cylinder of the fixture with the rim of its top chamfered by `d`: the triangle d^2 / 2 swept round the axis at the radius of its centroid, d / 3 in from the side (Pappus).
 - `fn chamfered(size: BlockSize, d: f64) -> Outcome` - The block with its top front edge cut by a chamfer of equal setbacks `d`: the triangle d^2 / 2 along the edge.
+- `const AT_THE_CORNER: [Point3; 3]` - The middles of the three edges of the block at its corner (40, 0, 10): the top front, the top right, the front right.
+- `const CORNER_MITRED: f64` - The block with the three edges at its corner bevelled 1.5, mitred: the three prisms d^2 / 2 along 40, 30 and 10, less their overlap at the corner, 0.75 d^3.
+- `const CORNER_FLAT: f64` - The same, the corner flat: the mitre less the tetrahedron of the patch, d^3 / 12.
+- `const CORNER_BLENDED: f64` - The same, the corner blended standing back 3: measured on the kernel's build (a stand of the block, 11910.297304).
+- `const CORNER_BLEND_WITHIN: f64` - How far the blended corner may stand off its measure: the patch is laid by an approximation.
+- `struct CornerRow` - A corner chosen for the block and the body it cuts.
+- `struct CornerCut` - A body the corner of the block was cut to: its volume, faces and edges.
+- `fn cornered(cut: &CornerCut) -> Outcome` - The block with its corner cut to `cut`.
+- `fn blended(cut: &CornerCut) -> Outcome` - The block with its corner blended to `cut`, within the stray of the patch.
 - `const CHAMFER_REOPENED: f64` - The setback the contracts type into a chamfer reopened.
 - `pub(super) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - The chamfer and its contract: its three sizes start at the same cut, so each makes the same body of the clicks.
 
@@ -625,6 +638,7 @@ What the dressing tools share: one [`Tool`] written over a [`Recipe`] (its spec,
 - `pub(super) fn contract(basis: Basis) -> Result<ToolContract, PartFault>` - The contract of a dressing tool: the ordinary clicks, a click on empty space refused, the change upstream, a fillet downstream following the node ([`fillet_after`], [`followed`]); typical values, reopened values, modes, switches, other fixtures and the kernel's refusal are the recipe's to add.
 - `pub(super) const FOLLOW_RADIUS: f64` - The radius of the fillet laid downstream of a dressing in its contract: a fillet's fresh take.
 - `pub(super) fn followed(changed: &Outcome) -> Outcome` - What the fillet downstream of a dressing makes of the body the dressing leaves: the fillet of [`FOLLOW_RADIUS`] on the bottom right edge of the block ([`RIGHT_BOTTOM`]), which no dressing of the contracts touches - they work the top, the front and the middle - is laid after the node, the node is then reopened and changed to the first of its reopened cases (or left as it is when it has none), and the fillet follows it.
+- `pub(super) fn block_fixture() -> Result<qymcad_tool::FixtureRef, PartFault>` - The fixture of the block ([`BLOCK`]).
 - `pub(super) fn cylinder_fixture() -> Result<qymcad_tool::FixtureRef, PartFault>` - The fixture of the cylinder ([`cylinder`]).
 - `pub(super) struct FaceClick` - The face under a pick: the body shown, the face and the point of it under the pointer.
 - `pub(super) fn face_click(pick: &Pick) -> Option<FaceClick>` - The face a pick is on, when it is on one.

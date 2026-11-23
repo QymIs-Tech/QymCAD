@@ -493,3 +493,132 @@ fn every_size_of_a_bevel_mitred_on_round_faces_differs_from_the_flat_one_at_its_
     }
     assert!(off.is_empty(), "{}", off.join("\n"));
 }
+
+/// A convex and a concave edge asked alone at a corner of three sharp edges: the body, the lone edge of the corner (the
+/// one going the other way from the two others, asked or not), the other edge asked, the leg.
+struct Pair {
+    body: Body,
+    lone: Point3,
+    other: Point3,
+    leg: f64,
+}
+
+/// The volume left by the kernel's flat bevels of `pair`, the lone edge bevelled first, then the other.
+fn one_after_the_other(pair: &Pair) -> Result<f64, Said> {
+    let mut k = Kernel::new();
+    made(&mut k, pair.body);
+    let bevel = |edge| {
+        Work::Chamfer(ChamferAsk {
+            edges: EdgeChoice::Named { edges: vec![edge] },
+            size: equal(pair.leg),
+            chain: ChainReach::Tangent,
+            corner: ChamferCorner::Flat,
+        })
+    };
+    let lone = bevel(k.edge(BODY, pair.lone));
+    k.apply(Ask::on(Lands { body: BETWEEN, from: BODY }, lone, Intent::ChangesFaces))
+        .map_err(|refused| Said { reason: refused.reason, notes: k.notes() })?;
+    let other = bevel(k.edge(BETWEEN, pair.other));
+    k.apply(Ask::on(Lands { body: OUT, from: BETWEEN }, other, Intent::ChangesFaces))
+        .map_err(|refused| Said { reason: refused.reason, notes: k.notes() })?;
+    Ok(k.volume(OUT))
+}
+
+/// A CONVEX AND A CONCAVE EDGE ALONE AT A CORNER, mitred, are the two bevelled one after the other, the lone edge of
+/// the corner first: it keeps its length, the other ends on its bevel - at the foot of the inside corner of an L (the
+/// lone edge the concave upright one) and at the foot of a step (the lone edge the convex upright one), at legs of 0.5,
+/// 1 and 2; the body sound, no two faces sharing a name. The kernel's flat corner of the pair lands sound too: a corner
+/// of bevels held in position read the stripe of the third edge, which has none, and crashed.
+#[test]
+fn a_convex_and_a_concave_edge_alone_at_a_corner_mitre_as_bevelled_one_after_the_other() {
+    let mut off = Vec::new();
+    for leg in [0.5, 1.0, 2.0] {
+        let pairs = [
+            Pair {
+                body: Body::El,
+                lone: Point3 { x: 10.0, y: 10.0, z: 5.0 },
+                other: Point3 { x: 15.0, y: 10.0, z: 0.0 },
+                leg,
+            },
+            Pair {
+                body: Body::Step,
+                lone: Point3 { x: 10.0, y: 10.0, z: 15.0 },
+                other: Point3 { x: 5.0, y: 10.0, z: 10.0 },
+                leg,
+            },
+        ];
+        for pair in &pairs {
+            let mitre = bevelled(&Bevel {
+                body: pair.body,
+                at: &[pair.lone, pair.other],
+                size: equal(leg),
+                corner: ChamferCorner::Mitre,
+            });
+            let flat = bevelled(&Bevel {
+                body: pair.body,
+                at: &[pair.lone, pair.other],
+                size: equal(leg),
+                corner: ChamferCorner::Flat,
+            });
+            let stand = one_after_the_other(pair);
+            match (&mitre, &stand, &flat) {
+                (Ok(m), Ok(s), Ok(f)) if m.sound && m.names == m.faces && (m.left - s).abs() < 1e-4 && f.sound => {}
+                _ => off.push(format!(
+                    "{:?} at {leg}: mitred {mitre:?}, one after the other {stand:?}, flat {flat:?}",
+                    pair.body
+                )),
+            }
+        }
+    }
+    assert!(off.is_empty(), "{}", off.join("\n"));
+}
+
+/// A BLENDED CORNER STANDS BACK AND MEETS THE BEVELS SMOOTHLY: the three edges at the corner of the block of 10 bevelled
+/// 2, the corner blended standing back 2.5, 4, 6 and 9 - each sound, no two faces sharing a name, with as many faces
+/// as the flat corner (the patch takes the triangle's place), leaving less the farther it stands back, every one less
+/// than the flat corner (945.33 mm^3); standing back no farther than the leg (2), no farther than the leg an angle makes
+/// on the other face (1.5 under 1.73 of a leg of 1 at 60 deg), or past the edges (11), refused in words with the setback.
+#[test]
+fn a_blended_corner_stands_back_as_asked_and_is_refused_in_words_short_of_the_leg_or_past_the_edges() {
+    let flat =
+        bevelled(&Bevel { body: Body::Block, at: &AT_THE_CORNER, size: equal(2.0), corner: ChamferCorner::Flat });
+    let blended = |setback: f64| {
+        bevelled(&Bevel {
+            body: Body::Block,
+            at: &AT_THE_CORNER,
+            size: equal(2.0),
+            corner: ChamferCorner::Blend { setback: Length::mm(setback) },
+        })
+    };
+    let mut off = Vec::new();
+    let Ok(flat) = flat else { panic!("the flat corner of the block: {flat:?}") };
+    let mut before = flat.left;
+    for setback in [2.5, 4.0, 6.0, 9.0] {
+        match blended(setback) {
+            Ok(b) if b.sound && b.names == b.faces && b.faces == flat.faces && b.left < before => before = b.left,
+            other => off.push(format!("standing back {setback}: {other:?}, flat {flat:?}")),
+        }
+    }
+    // a leg of 1 at 60 deg reaches 1.73 across the other face: standing back 1.5 is past the leg, short of the reach
+    let angled = bevelled(&Bevel {
+        body: Body::Block,
+        at: &AT_THE_CORNER,
+        size: ChamferSize::LegAndAngle {
+            leg: Length::mm(1.0),
+            angle: Angle::degrees(60.0),
+            from: ReferenceFace::FirstSide,
+        },
+        corner: ChamferCorner::Blend { setback: Length::mm(1.5) },
+    });
+    if !matches!(angled, Err(Said { reason: RefusalReason::CornerSetbackNotBuilt { .. }, .. })) {
+        off.push(format!("a leg of 1 at 60 deg standing back 1.5: {angled:?}, not refused with the setback"));
+    }
+    for setback in [2.0, 11.0] {
+        match blended(setback) {
+            Err(Said { reason: RefusalReason::CornerSetbackNotBuilt { setback: said }, .. })
+                if (said.mm - setback).abs() < 1e-9 => {}
+            other => off.push(format!("standing back {setback}: {other:?}, not refused with the setback")),
+        }
+    }
+    assert!(off.is_empty(), "{}", off.join("\n"));
+}

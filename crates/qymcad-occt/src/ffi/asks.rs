@@ -302,8 +302,10 @@ pub(crate) struct QymChamferAsk {
     pub(crate) size: QymChamferSize,
     /// How far along tangent edges it reaches.
     pub(crate) chain: Code<QymChainReach>,
+    /// How far from a corner of three each bevel stops, a smooth patch between; 0: the flat corner.
+    pub(crate) setback: f64,
 }
-layout!(QymChamferAsk, size 72, align 8, source @ 0, edges @ 8, size @ 24, chain @ 64);
+layout!(QymChamferAsk, size 80, align 8, source @ 0, edges @ 8, size @ 24, chain @ 64, setback @ 72);
 
 /// The blend a limiting construction builds as the prisms it takes off.
 #[repr(C, u32)]

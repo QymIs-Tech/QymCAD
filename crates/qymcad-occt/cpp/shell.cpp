@@ -116,6 +116,15 @@ static bool shrunk_inside(const TopoDS_Shape& body, const TopoDS_Shape& shrunk, 
     return true;
 }
 
+/// THE WALLS ASKED OF A THICK SOLID: the body, the faces opened, the signed offset (below zero inward), and the lanes
+/// its volumes are measured on.
+struct Walls {
+    const QymShape& body;
+    const QymShapeList& open;
+    double offset;
+    QymParallel lanes;
+};
+
 /// Whether a wall of signed `offset` is a wall and not the blank handed back: inward it holds less than the body,
 /// outward it holds other than the body - the wall alone, the body its cavity, which on a block holds less than the
 /// block (a block 40 x 30 x 10 opened on top, a wall of 1 outward: 2743.46 of 12000 mm^3). A configuration of the thick
@@ -123,23 +132,22 @@ static bool shrunk_inside(const TopoDS_Shape& body, const TopoDS_Shape& shrunk, 
 /// the top, the walls of 0.2 to 0.9 inward came back with the volume of the block, where the next configuration builds
 /// them. Held to "more than the body" outward, every outward wall was refused, and a wall centred on the surface kept
 /// its inner half alone (2424 of 5167.46 mm^3 on that block).
-static bool walled_the_way(const QymShape& body, const QymShape& made, double offset,
-                           const QymShapeList& open) {
-    const double before = qym_exact_volume(body);
-    const double after = qym_exact_volume(made);
-    return offset < 0.0 ? after < before - 1e-6 && keeps_the_outside(body, made, open)
-                        : std::abs(after - before) > 1e-6;
+static bool walled_the_way(const QymShape& made, const Walls& walls) {
+    const double before = qym_exact_volume(walls.body, walls.lanes);
+    const double after = qym_exact_volume(made, walls.lanes);
+    return walls.offset < 0.0 ? after < before - 1e-6 && keeps_the_outside(walls.body, made, walls.open)
+                              : std::abs(after - before) > 1e-6;
 }
 
 /// The thick solid of `body`, the faces `open` opened, by its history, or null when this configuration fails or hands
 /// back a body its wall did not change.
 static std::unique_ptr<QymShape> thick_solid(BRepOffsetAPI_MakeThickSolid& mk, const QymResultSpec& spec,
-                                             const QymShape& body, double offset, const QymShapeList& open) {
+                                             const Walls& walls) {
     mk.Build();
     if (!mk.IsDone() || mk.Shape().IsNull()) return nullptr;
     QymBuilderHistory history(mk);
     std::unique_ptr<QymShape> made = qym_result(history, mk.Shape(), spec);
-    if (made && !walled_the_way(body, *made, offset, open)) return nullptr;
+    if (made && !walled_the_way(*made, walls)) return nullptr;
     return made;
 }
 
@@ -195,16 +203,18 @@ static QymShapeList swallowed_rounds(const QymContext& cx, const TopoDS_Shape& b
 /// x 14 x 12 - 1000 = 1352 mm^3). The rounded join stays where it adds no face: walled inward, a convex body has no
 /// join to round, and the frame opened top and bottom with its rim rounded R1 left a face with no triangles when its
 /// walls met by intersection (a mesh of 14379 of 19178.5 mm^3).
-static std::unique_ptr<QymShape> thick_walls(const QymShape& body, const QymShapeList& open, double offset,
-                                             const QymResultSpec& spec) {
+static std::unique_ptr<QymShape> thick_walls(const Walls& walls, const QymResultSpec& spec) {
+    const QymShape& body = walls.body;
+    const QymShapeList& open = walls.open;
+    const double offset = walls.offset;
     BRepOffsetAPI_MakeThickSolid met;
     met.MakeThickSolidByJoin(body.shape, open, offset, SHELL_JOIN_TOLERANCE, BRepOffset_Skin, true,
                              false, GeomAbs_Intersection);
-    std::unique_ptr<QymShape> sharp = thick_solid(met, spec, body, offset, open);
+    std::unique_ptr<QymShape> sharp = thick_solid(met, spec, walls);
     {
         BRepOffsetAPI_MakeThickSolid rounded;
         rounded.MakeThickSolidByJoin(body.shape, open, offset, SHELL_JOIN_TOLERANCE);
-        if (std::unique_ptr<QymShape> made = thick_solid(rounded, spec, body, offset, open)) {
+        if (std::unique_ptr<QymShape> made = thick_solid(rounded, spec, walls)) {
             // and only a sound one: walls met by intersection have left a face with no triangles
             const bool sharp_is_better = sharp &&
                                          qym_count(sharp->shape, TopAbs_FACE) < qym_count(made->shape, TopAbs_FACE) &&
@@ -217,7 +227,7 @@ static std::unique_ptr<QymShape> thick_walls(const QymShape& body, const QymShap
     BRepOffsetAPI_MakeThickSolid loose;
     loose.MakeThickSolidByJoin(body.shape, open, offset, SHELL_LOOSE_TOLERANCE, BRepOffset_Skin, true,
                                false, GeomAbs_Intersection, true);
-    return thick_solid(loose, spec, body, offset, open);
+    return thick_solid(loose, spec, walls);
 }
 
 /// ONE SET OF ATTEMPTS AT A WALL, for any shape it is handed: the body as it is, one solid of a body of several, the
@@ -235,7 +245,8 @@ static WallTry walls_of(const QymContext& cx, const QymShape& body, const QymSha
     const QymShapeList rounds =
         offset < 0.0 ? swallowed_rounds(cx, body.shape, open, -offset) : QymShapeList();
     if (rounds.IsEmpty()) {
-        if (std::unique_ptr<QymShape> made = thick_walls(body, open, offset, spec)) return wall_made(std::move(made));
+        if (std::unique_ptr<QymShape> made = thick_walls(Walls{body, open, offset, cx.parallel}, spec))
+            return wall_made(std::move(made));
     }
     // BY HAND: a shrunk copy of the solid is cut out of it, and the faces to open are opened with a prism each. This
     // takes the case the thick solid always gives up on - a shell after a BLIND hole, where the face being removed
@@ -514,8 +525,8 @@ extern "C" QymStatus qym_build_shell(const QymContext* cx, const QymShellAsk* as
         // returned the blank itself, six faces, area 2232.00, and the node stood as built. A hollow part has strictly
         // less volume than the solid one.
         if (ask->side == QymShellSide::Inward) {
-            const double before = qym_exact_volume(body);
-            if (before > 1e-9 && qym_exact_volume(*walled.made) >= before - 1e-6)
+            const double before = qym_exact_volume(body, cx->parallel);
+            if (before > 1e-9 && qym_exact_volume(*walled.made, cx->parallel) >= before - 1e-6)
                 return shell_not_built(QymShellStage::Wall, "shell/wall", "the wall hollowed nothing");
         }
         return qym_hand_out(std::move(walled.made), out, "shell/result");

@@ -682,6 +682,15 @@ pub(super) mod cylinder {
     }
 }
 
+/// The fixture of the block ([`BLOCK`]).
+///
+/// # Errors
+///
+/// A fixture code that is no code.
+pub(super) fn block_fixture() -> Result<qymcad_tool::FixtureRef, PartFault> {
+    Ok(fixture("block")?)
+}
+
 /// The fixture of the cylinder ([`cylinder`]).
 ///
 /// # Errors

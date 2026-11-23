@@ -4,7 +4,7 @@
 //! wholly red node. The outcome of every blend is kept by the factory's memo under its exact input: a refusal at once,
 //! a body as the door cleaned it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use qymcad_kernel_port::{
     ChainReach, ChamferAsk, ChamferCorner, ChamferSize, EdgeChoice, EdgeRadius, EdgeScope, EdgeTakes, FilletAsk,
@@ -40,33 +40,27 @@ struct Chosen {
     smooth: u32,
     /// Every edge of the body, or the edges asked.
     scope: EdgeScope,
-    /// Whether three of the edges meet at a vertex.
+    /// Whether two of the edges share a vertex.
     meeting: Meeting,
 }
 
-/// Whether three or more of the edges of a blend meet at a vertex: a corner the kernel lays a patch in, which its
-/// bevels can be mitred at instead. Where two meet, the kernel's bevels already meet along their mitre line.
+/// Whether two of the edges of a blend share a vertex: a corner its bevels can be mitred at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Meeting {
-    /// No three meet at a vertex.
+    /// No two share a vertex.
     Apart,
-    /// Three or more meet at a vertex.
+    /// Two or more meet at a vertex.
     AtCorner,
 }
 
-/// The edges a corner holds before the kernel lays a patch in it.
-const PATCHED_CORNER: usize = 3;
-
-/// Whether three of `edges` meet at a vertex in `listing`.
+/// Whether two of `edges` share a vertex in `listing`.
 fn meeting_of(listing: &bridge::EdgeList, edges: &[NameId]) -> Meeting {
-    let mut seen: HashMap<_, usize> = HashMap::new();
+    let mut seen = HashSet::new();
     for row in listing.edges.iter().filter(|e| e.label.name().is_some_and(|n| edges.contains(&n))) {
         // a closed edge starts and ends at one vertex: it meets there once
         let ends = [row.start_vertex, row.end_vertex.filter(|end| row.start_vertex != Some(*end))];
         for vertex in ends.into_iter().flatten() {
-            let count = seen.entry(vertex).or_insert(0);
-            *count += 1;
-            if *count >= PATCHED_CORNER {
+            if !seen.insert(vertex) {
                 return Meeting::AtCorner;
             }
         }
@@ -621,6 +615,7 @@ pub(super) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Made, Refu
     let asked = match ask.corner {
         ChamferCorner::Flat => asked,
         ChamferCorner::Mitre => asked.tag(MITRE_ASKED),
+        ChamferCorner::Blend { setback } => asked.tag(SETBACK_ASKED).length(setback),
     };
     let key = MemoKey::of(cx, source, reach_asked(asked, ask.chain))?;
     remembered(ocx, key, || {
@@ -629,7 +624,8 @@ pub(super) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Made, Refu
     })
 }
 
-/// The tag of a bevel whose corners are mitred, in the key of its node.
+/// The tag of a bevel whose corners are mitred, in the key of its node; one whose corners are blended takes the tag of a
+/// rounding's setback with its distance.
 const MITRE_ASKED: u8 = 9;
 
 /// What a chamfer is asked: its size and how its bevels meet at a corner.
@@ -674,9 +670,34 @@ fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Beve
                 }
             });
     }
-    let work = |f: f64| bridge::chamfer(cx, blended, legs(f));
+    let work = |f: f64| bridge::chamfer(cx, blended, legs(f), corner);
+    if let ChamferCorner::Blend { setback } = corner {
+        return blended_corner(cx, blended, chosen, legs(1.0), setback);
+    }
     let exact = || bridge::limit(cx, blended, limit_size, LimitCorners::Apart);
     attempt(&Sized { size: Length::mm(largest), work: &work, limit: Some(&exact) })
         .map(|attempted| chosen.made(attempted))
         .map_err(|refused| chosen.scoped(refused))
+}
+
+/// A chamfer whose corners are blended standing back `setback`, built at the size asked: stepped back, the legs would
+/// shrink under the setback, and a corner standing back no farther than its bevels reach came folded over (legs of 2
+/// standing back 2, stepped back to 1.98). Refused, the setback is said where the same edges bevel with their corners
+/// flat (a setback no farther than a bevel reaches, or past an edge beside the corner), else what refused.
+fn blended_corner(
+    cx: &Context,
+    blended: Blended<'_>,
+    chosen: &Chosen,
+    legs: ChamferLegs,
+    setback: Length,
+) -> Result<Made, Refused> {
+    bridge::chamfer(cx, blended, legs, ChamferCorner::Blend { setback })
+        .map(|shape| chosen.made(Attempted::as_asked(shape)))
+        .map_err(|refused| {
+            if bridge::chamfer(cx, blended, legs, ChamferCorner::Flat).is_ok() {
+                Refused::of(RefusalReason::CornerSetbackNotBuilt { setback }, "chamfer/corner")
+            } else {
+                chosen.scoped(refused)
+            }
+        })
 }
