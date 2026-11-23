@@ -15,7 +15,6 @@
 
 #include "naming.hpp"
 
-#include <BRepCheck_Analyzer.hxx>
 #include <BRepLib.hxx>
 #include <BRepTools.hxx>
 #include <BRepTools_Modification.hxx>
@@ -461,7 +460,8 @@ TopoDS_Face joined(const std::vector<TopoDS_Face>& faces, const Periods& periods
         face = TopoDS::Face(healed);
         BRepLib::SameParameter(face, BRep_Tool::Tolerance(faces.front()));
     }
-    if (!BRepCheck_Analyzer(face).IsValid()) return TopoDS_Face();
+    // one face joined from its pieces: one thread
+    if (!qym_sound(face, QymParallel::OneThread)) return TopoDS_Face();
     return face;
 }
 
@@ -570,7 +570,7 @@ void qym_round_faces_laid(const TopoDS_Shape& s, const QymLaidWork& work) {
             if (k < 1) continue;
             for (QymShapeList::Iterator f(now_e2f.FindFromIndex(k)); f.More(); f.Next()) {
                 if (!checked.Add(f.Value())) continue;
-                if (!BRepCheck_Analyzer(f.Value()).IsValid()) return work(s, unchanged);
+                if (!qym_sound(f.Value(), QymParallel::OneThread)) return work(s, unchanged);
             }
         }
     }

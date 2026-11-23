@@ -10,7 +10,6 @@
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
-#include <BRepCheck_Analyzer.hxx>
 #include <BRepPrimAPI_MakeSweep.hxx>
 #include <BRepTools_WireExplorer.hxx>
 #include <BRep_Builder.hxx>
@@ -456,7 +455,7 @@ TopoDS_Shape seams_inside_arcs(const QymContext& cx, const TopoDS_Shape& merged,
     if (was.empty()) return merged;
     const TopoDS_Shape out = re->Apply(merged);
     // no worse than the seam where it was
-    if (out.IsNull() || !BRepCheck_Analyzer(out).IsValid()) return merged;
+    if (!qym_sound(out, cx.parallel)) return merged;
     for (size_t i = 0; i < was.size(); ++i) {
         const EdgeTag* tag = tags.Seek(was[i]);
         if (tag == nullptr) continue;

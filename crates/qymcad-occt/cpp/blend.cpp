@@ -8,7 +8,6 @@
 #include "build.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
-#include <BRepCheck_Analyzer.hxx>
 #include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <ChFiDS_ErrorStatus.hxx>

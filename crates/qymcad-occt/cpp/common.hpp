@@ -895,6 +895,10 @@ double qym_rough_volume(const QymShape& s, const QymContext& cx);
 /// Whether the shape is a sound solid, remembered; its sub-shapes checked on the pool with `QymParallel::Pool`. Defined
 /// in `questions.cpp`.
 QymValidity qym_validity(const QymShape& s, QymParallel lanes);
+/// WHETHER A SHAPE IS SOUND: the kernel's check of it, on the pool with `QymParallel::Pool`, and every shell of every
+/// solid closed - the one check of soundness, for a shape not yet held as a `QymShape` and through `qym_validity` for
+/// one that is. Defined in `questions.cpp`.
+bool qym_sound(const TopoDS_Shape& s, QymParallel lanes);
 /// THE SECOND LEG OF A BEVEL OF `leg` AT `angle` FROM ITS REFERENCE FACE, across an edge whose two faces have their
 /// normals `apart` (radians): leg sin(angle) / sin(apart - angle), the side on the other face of the triangle the bevel
 /// cuts - the interior angle of a convex edge is pi - apart, the wedge of air at a concave one alike. None where the

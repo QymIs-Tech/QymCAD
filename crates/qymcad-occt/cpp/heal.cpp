@@ -443,7 +443,7 @@ uint32_t qym_heal_pinched_faces(const QymContext& cx, QymShape& s) {
     // carried 2D curve can miss by a branch and that face's area grows fivefold; area and volume catch it together.
     if (!same_measure(area_of(work), area_of(out)) || !same_measure(volume_of(work), volume_of(out))) return 0;
     // THE REPAIR HAS NO RIGHT TO SPOIL ANYTHING: a face lying in two places is better than a corpse
-    if (!BRepCheck_Analyzer(out).IsValid()) return 0;
+    if (!qym_sound(out, cx.parallel)) return 0;
     // THE LABELS THROUGH THE DOOR OF THE RESULT: the copy, then what the repair put in place of each face and edge -
     // rebuilding the contours makes new shapes even of a neighbour that was not split. A face cut in pieces keeps its
     // label on the first and records the others as its pieces.
@@ -521,7 +521,7 @@ std::optional<uint32_t> qym_drop_slivers(const QymContext& cx, QymShape& s, doub
     fix->SetMaxTolerance(width);
     fix->Perform();
     const TopoDS_Shape fixed = fix->FixShape();
-    if (fixed.IsNull() || !BRepCheck_Analyzer(fixed).IsValid()) return 0U;
+    if (!qym_sound(fixed, cx.parallel)) return 0U;
     uint32_t after = 0;
     for (TopExp_Explorer fx(fixed, TopAbs_FACE); fx.More(); fx.Next()) ++after;
     if (after >= before) return 0U;
@@ -627,7 +627,7 @@ QymHealed qym_healed(const QymContext& cx, const QymShape& made, const QymHealAs
         return healed;
     }
     if (ask.check == QymHealCheck::Sound) {
-        const BRepCheck_Analyzer check(res, true);
+        const BRepCheck_Analyzer check(res, true, cx.parallel == QymParallel::Pool);
         if (!check.IsValid()) {
             healed.fault = QymHealFault::Broken;
             healed.words = qym_broken_words(check, res);

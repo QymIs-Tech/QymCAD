@@ -10,7 +10,6 @@
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
-#include <BRepCheck_Analyzer.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
 #include <BRepOffsetAPI_MakeOffsetShape.hxx>
@@ -218,7 +217,7 @@ static std::unique_ptr<QymShape> thick_walls(const Walls& walls, const QymResult
             // and only a sound one: walls met by intersection have left a face with no triangles
             const bool sharp_is_better = sharp &&
                                          qym_count(sharp->shape, TopAbs_FACE) < qym_count(made->shape, TopAbs_FACE) &&
-                                         BRepCheck_Analyzer(sharp->shape).IsValid();
+                                         qym_sound(sharp->shape, walls.lanes);
             return sharp_is_better ? std::move(sharp) : std::move(made);
         }
     }

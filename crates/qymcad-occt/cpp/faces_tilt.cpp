@@ -9,7 +9,6 @@
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRep_Tool.hxx>
 #include <BRepBuilderAPI_MakeSolid.hxx>
-#include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <BRepOffsetAPI_DraftAngle.hxx>
 #include <BRepOffset_MakeOffset.hxx>
@@ -316,7 +315,7 @@ static std::unique_ptr<QymShape> push_by_offset(const QymShape& body, const Topo
     BRepGProp::VolumeProperties(got, now);
     BRepGProp::SurfaceProperties(face, area);
     if (std::abs(now.Mass() - was.Mass()) > PUSH_RUN_OFF * area.Mass() * std::abs(dist) + 1e-6) return nullptr;
-    if (!BRepCheck_Analyzer(got).IsValid()) return nullptr;
+    if (!qym_sound(got, QymParallel::OneThread)) return nullptr;
     OffsetMoved history(mk, got);
     TopoDS_Shape moved;
     if (!mk.Modified(face).IsEmpty())
@@ -381,12 +380,12 @@ extern "C" QymStatus qym_build_push_face(const QymContext* cx, const QymPushAsk*
             // tolerance, a fix nor the local offset cured it; swapping the operands does. The labels are kept by
             // sub-shape, not by the place of an argument.
             BRepAlgoAPI_Fuse direct;
-            if (qym_boolean(direct, *cx, body.shape, tool) && BRepCheck_Analyzer(direct.Shape()).IsValid()) {
+            if (qym_boolean(direct, *cx, body.shape, tool) && qym_sound(direct.Shape(), cx->parallel)) {
                 QymBuilderHistory history(direct);
                 return qym_hand_out(pushed(history, direct.Shape(), body, moved, label), out, "push face/result");
             }
             BRepAlgoAPI_Fuse swapped;
-            if (qym_boolean(swapped, *cx, tool, body.shape) && BRepCheck_Analyzer(swapped.Shape()).IsValid()) {
+            if (qym_boolean(swapped, *cx, tool, body.shape) && qym_sound(swapped.Shape(), cx->parallel)) {
                 QymBuilderHistory history(swapped);
                 return qym_hand_out(pushed(history, swapped.Shape(), body, moved, label), out, "push face/result");
             }

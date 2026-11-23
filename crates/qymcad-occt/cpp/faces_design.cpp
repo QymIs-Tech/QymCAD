@@ -11,7 +11,6 @@
 #include <BRepBuilderAPI_MakeSolid.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>
-#include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <BRepLib.hxx>
 #include <BRepOffsetAPI_MakeFilling.hxx>
@@ -244,7 +243,7 @@ static std::unique_ptr<QymShape> replace_by_reaching(const QymContext& cx, const
         if (!qym_boolean_many(join, cx, first, kept)) return nullptr;
         result = join.Shape();
     }
-    if (!BRepCheck_Analyzer(result).IsValid()) return nullptr;
+    if (!qym_sound(result, cx.parallel)) return nullptr;
     // every element standing on one of the base takes its label through the growing, the cut and the join - but the
     // face replaced, which the sheet stands for now; the face on the sheet takes the sheet's label
     QymShape base_kept(base);

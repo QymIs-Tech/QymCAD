@@ -4,7 +4,6 @@
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
-#include <BRepCheck_Analyzer.hxx>
 #include <BRepOffset_MakeSimpleOffset.hxx>
 #include <BRepOffset_SimpleOffset.hxx>
 #include <BRepTools_Modifier.hxx>
@@ -173,7 +172,7 @@ extern "C" QymStatus qym_build_offset_faces(const QymContext* cx, const QymOffse
             // they make is sound: at a sharp edge the shell tears.
             together = std::make_unique<SimpleOffset>(shell, dist);
             QymModifierHistory together_made(together->mod);
-            if (!together->result.IsNull() && BRepCheck_Analyzer(together->result).IsValid() &&
+            if (qym_sound(together->result, cx->parallel) &&
                 label_moved(together_made, together->result, taken, dist, faces)) {
                 result = together->result;
                 for (SimpleOffset*& by : moved_by) by = together.get();
@@ -199,7 +198,7 @@ extern "C" QymStatus qym_build_offset_faces(const QymContext* cx, const QymOffse
                 result = apart;
             }
         }
-        if (result.IsNull() || !BRepCheck_Analyzer(result).IsValid())
+        if (!qym_sound(result, cx->parallel))
             return qym_refuse(QymReason::EmptyResult, "offset faces/check",
                               "the sheet of the faces moved is not sound");
         // the face across each edge of a taken face in the body, carried by what took it: the copy, then its offset

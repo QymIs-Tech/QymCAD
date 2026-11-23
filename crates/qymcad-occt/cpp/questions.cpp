@@ -376,13 +376,15 @@ bool qym_solids_closed(const TopoDS_Shape& s) {
     return true;
 }
 
+bool qym_sound(const TopoDS_Shape& s, QymParallel lanes) {
+    if (s.IsNull()) return false;
+    BRepCheck_Analyzer an(s, true, lanes == QymParallel::Pool);
+    return an.IsValid() && qym_solids_closed(s);
+}
+
 QymValidity qym_validity(const QymShape& s, QymParallel lanes) {
     if (s.validity) return *s.validity;
-    QymValidity v = QymValidity::Broken;
-    if (!s.shape.IsNull()) {
-        BRepCheck_Analyzer an(s.shape, true, lanes == QymParallel::Pool ? true : false);
-        v = an.IsValid() && qym_solids_closed(s.shape) ? QymValidity::Sound : QymValidity::Broken;
-    }
+    const QymValidity v = qym_sound(s.shape, lanes) ? QymValidity::Sound : QymValidity::Broken;
     s.validity = v;
     return v;
 }

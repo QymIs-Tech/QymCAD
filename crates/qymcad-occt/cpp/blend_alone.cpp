@@ -3,7 +3,6 @@
 
 #include "blend_job.hpp"
 
-#include <BRepCheck_Analyzer.hxx>
 #include <OSD_Parallel.hxx>
 
 namespace qym_blend {
@@ -11,7 +10,8 @@ namespace qym_blend {
 /// Whether the faces `made` lists are each sound.
 bool sound(const QymShapeList& made) {
     for (QymShapeList::Iterator it(made); it.More(); it.Next())
-        if (!BRepCheck_Analyzer(it.Value()).IsValid()) return false;
+        // each piece of a blend tried alone, small: one thread
+        if (!qym_sound(it.Value(), QymParallel::OneThread)) return false;
     return true;
 }
 
