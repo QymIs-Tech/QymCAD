@@ -360,7 +360,7 @@ TopoDS_Shape ring_tool(const QymContext& cx, const gp_Ax2& ax, double radius, do
     const TopoDS_Shape big = BRepPrimAPI_MakeCylinder(ax, outer, run).Shape();
     const TopoDS_Shape core = BRepPrimAPI_MakeCylinder(ax, radius, run).Shape();
     BRepAlgoAPI_Cut cut;
-    if (!qym_boolean(cut, cx, big, core)) return TopoDS_Shape();
+    if (!qym_boolean(cut, cx, big, core, QymGaps::Kept)) return TopoDS_Shape();
     return cut.Shape();
 }
 
@@ -619,7 +619,7 @@ extern "C" QymStatus qym_build_helical(const QymContext* cx, const QymHelicalAsk
                 const double rbig = std::max(radius, r_root) * 2.0 + 1.0;
                 const TopoDS_Shape cyl = BRepPrimAPI_MakeCylinder(ax2, rbig, run).Shape();
                 BRepAlgoAPI_Cut ring;
-                if (!qym_boolean(ring, *cx, cyl, cone)) continue;
+                if (!qym_boolean(ring, *cx, cyl, cone, QymGaps::Kept)) continue;
                 reliefs.push_back(
                     LabelledTool{ring.Shape(), relief_labels(ring.Shape(), QymReliefKind::LeadIn, which, r_root)});
             }
@@ -664,13 +664,13 @@ extern "C" QymStatus qym_build_helical(const QymContext* cx, const QymHelicalAsk
         std::unique_ptr<QymShape> q;
         if (rib) {
             BRepAlgoAPI_Fuse algo;
-            if (!qym_boolean_many(algo, *cx, args, tool_list))
+            if (!qym_boolean_many(algo, *cx, args, tool_list, QymGaps::Kept))
                 return helix_not_built(QymHelixStage::Pipe, "the helical ribs did not unite with the body");
             QymBuilderHistory history(algo);
             q = qym_result(history, algo.Shape(), spec);
         } else {
             BRepAlgoAPI_Cut algo;
-            if (!qym_boolean_many(algo, *cx, args, tool_list))
+            if (!qym_boolean_many(algo, *cx, args, tool_list, QymGaps::Kept))
                 return helix_not_built(QymHelixStage::Pipe, "the helical grooves did not cut out of the body");
             QymBuilderHistory history(algo);
             q = qym_result(history, algo.Shape(), spec);
@@ -685,7 +685,7 @@ extern "C" QymStatus qym_build_helical(const QymContext* cx, const QymHelicalAsk
             BRepAlgoAPI_Cut cut;
             // a relief that does not cut, or cuts the whole body away, leaves the thread as it is: the groove is the
             // work, the relief its finish; the turned ring is the fit asked, and a fit is never dropped in silence
-            const bool cut_done = qym_boolean(cut, *cx, q->shape, r.shape);
+            const bool cut_done = qym_boolean(cut, *cx, q->shape, r.shape, QymGaps::Kept);
             if (!cut_done || qym_kind_of(cut.Shape()) == QymBodyKind::Empty) {
                 if (k == lathe_at)
                     return helix_not_built(QymHelixStage::Pipe, "the diameter turned down for the fit left nothing");

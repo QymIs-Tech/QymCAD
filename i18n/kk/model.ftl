@@ -985,7 +985,9 @@ kernel-body-not-held = Бұл операцияға керек дене құры�
 # An operation fault: the result is not a sound solid.
 kernel-broken-solid = Нәтиже бүтін дене емес, оны түзету мүмкін болмады. Басқа өлшемді байқап көріңіз не операцияны көршілес дөңгелектеулер мен фаскалардан бұрын қойыңыз.
 # A chamfer refusal: the leg is larger than a face beside the edge.
-kernel-chamfer-too-big = { $leg } фаска катеті қыр жанындағы беттен үлкен. Катетті кішірейтіңіз.
+kernel-chamfer-too-big = { $leg } фаска катеті қыр жанындағы беттен үлкен: { $takes }.
+kernel-chamfer-takes-up-to = фаска салынатын ең үлкен катет — { $leg }. Катетті кішірейтіңіз
+kernel-chamfer-takes-smaller = катетті кішірейтіңіз
 # A draft refusal: one face cannot be tilted from this neutral plane.
 kernel-draft-face-cannot-tilt = Беттердің бірін бұл бейтарап жазықтықтан { $angle }° еңкейту мүмкін емес. Кішірек бұрыш не басқа бейтарап бет алыңыз.
 # A draft refusal: the faces cannot be tilted at this angle.

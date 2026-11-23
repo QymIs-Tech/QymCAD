@@ -100,7 +100,7 @@ static std::unique_ptr<QymShape> tilted_by_cut(const QymContext& cx, const QymSh
     });
     if (!tool) return nullptr;
     BRepAlgoAPI_Cut cut;
-    if (!qym_boolean(cut, cx, body.shape, tool->shape) || qym_kind_of(cut.Shape()) != QymBodyKind::Solid)
+    if (!qym_boolean(cut, cx, body.shape, tool->shape, QymGaps::Kept) || qym_kind_of(cut.Shape()) != QymBodyKind::Solid)
         return nullptr;
     // the cut touches the face and what meets it, nothing farther
     QymShapeIndex near;
@@ -380,12 +380,12 @@ extern "C" QymStatus qym_build_push_face(const QymContext* cx, const QymPushAsk*
             // tolerance, a fix nor the local offset cured it; swapping the operands does. The labels are kept by
             // sub-shape, not by the place of an argument.
             BRepAlgoAPI_Fuse direct;
-            if (qym_boolean(direct, *cx, body.shape, tool) && qym_sound(direct.Shape(), cx->parallel)) {
+            if (qym_boolean(direct, *cx, body.shape, tool, QymGaps::Kept) && qym_sound(direct.Shape(), cx->parallel)) {
                 QymBuilderHistory history(direct);
                 return qym_hand_out(pushed(history, direct.Shape(), body, moved, label), out, "push face/result");
             }
             BRepAlgoAPI_Fuse swapped;
-            if (qym_boolean(swapped, *cx, tool, body.shape) && qym_sound(swapped.Shape(), cx->parallel)) {
+            if (qym_boolean(swapped, *cx, tool, body.shape, QymGaps::Kept) && qym_sound(swapped.Shape(), cx->parallel)) {
                 QymBuilderHistory history(swapped);
                 return qym_hand_out(pushed(history, swapped.Shape(), body, moved, label), out, "push face/result");
             }
@@ -397,7 +397,7 @@ extern "C" QymStatus qym_build_push_face(const QymContext* cx, const QymPushAsk*
         }
         // a cut is asymmetric by meaning: solid minus prism is not prism minus solid
         BRepAlgoAPI_Cut cut;
-        if (!qym_boolean(cut, *cx, body.shape, tool))
+        if (!qym_boolean(cut, *cx, body.shape, tool, QymGaps::Kept))
             return push_not_built(QymPushStage::Result, "push face/result", "the body came back empty");
         QymBuilderHistory history(cut);
         return qym_hand_out(pushed(history, cut.Shape(), body, moved, label), out, "push face/result");

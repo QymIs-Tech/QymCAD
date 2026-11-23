@@ -174,7 +174,7 @@ QymStatus drill_shape(const QymContext& cx, const Drill& d, const QymRecess& rec
             BRepPrimAPI_MakeCone(d.at, 0.5 * recess.countersink.diameter, d.radius, recess.countersink.depth).Shape();
     if (step.IsNull()) return qym_ok();
     BRepAlgoAPI_Fuse fuse;
-    if (!qym_boolean(fuse, cx, out, step)) return qym_fault("hole/drill", "the recess did not fuse with the bore");
+    if (!qym_boolean(fuse, cx, out, step, QymGaps::Kept)) return qym_fault("hole/drill", "the recess did not fuse with the bore");
     out = fuse.Shape();
     return qym_ok();
 }
@@ -300,7 +300,7 @@ extern "C" QymStatus qym_build_hole_tool(const QymContext* cx, const QymHoleAsk*
         QymShapeList tools;
         for (const auto& d : drills) (args.IsEmpty() ? args : tools).Append(d->shape);
         BRepAlgoAPI_Fuse fuse;
-        if (!qym_boolean_many(fuse, *cx, args, tools)) return qym_fault("hole/fuse", "the drills did not fuse");
+        if (!qym_boolean_many(fuse, *cx, args, tools, QymGaps::Kept)) return qym_fault("hole/fuse", "the drills did not fuse");
         QymBuilderHistory history(fuse);
         QymResultSpec spec;
         for (const auto& d : drills)

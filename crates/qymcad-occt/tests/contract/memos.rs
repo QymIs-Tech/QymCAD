@@ -287,10 +287,10 @@ fn rounding_at(k: &Kernel, at: &[Point3]) -> Work {
 }
 
 #[test]
-fn an_edge_added_to_a_rounding_whose_edges_do_not_take_together_builds_only_itself_alone() {
+fn an_edge_added_to_a_rounding_whose_edges_do_not_take_together_builds_no_edge_alone_again() {
     // two upright edges of the plate take R10 alone; its top edge at the front, 4 mm high, refuses R10, and its faces
-    // are measured to hold up to R4, which it builds; so the group refuses and every edge is tried alone, as the fillet
-    // of the propeller's blades is
+    // are measured to hold up to R4, which it builds; so the group refuses, and the edge the kernel named - the top
+    // one, the uprights started and walked - is the one tried alone
     let upright = |x: f64, y: f64| Point3 { x, y, z: 2.0 };
     let first = [upright(0.0, 0.0), upright(40.0, 0.0), Point3 { x: 20.0, y: 0.0, z: 4.0 }];
     let added = [first[0], first[1], first[2], upright(40.0, 30.0)];
@@ -301,7 +301,7 @@ fn an_edge_added_to_a_rounding_whose_edges_do_not_take_together_builds_only_itse
     let landed = k.apply(Ask::on(Lands { body: 2, from: BLOCK }, work, Intent::ChangesFaces));
     assert!(landed.is_ok(), "setup: the rounding of three edges builds the two that take: {landed:?}");
     let built_first = k.edges_built_alone() - before;
-    assert_eq!(built_first, 3, "setup: three edges tried at R10 are three builds alone, the edge measured no share");
+    assert_eq!(built_first, 1, "setup: of three edges at R10 the one the kernel named is built alone, and no other");
     // the edge added by a click: the same body asked with one edge more, landed as the next trial would
     let work = rounding_at(&k, &added);
     let before = k.edges_built_alone();
@@ -318,7 +318,15 @@ fn an_edge_added_to_a_rounding_whose_edges_do_not_take_together_builds_only_itse
         let alone = outcome(&fresh, 3, alone);
         assert_eq!(again, alone, "the rounding with an edge added answers otherwise than a fresh session on {threads}");
     }
-    assert_eq!(built, 1, "an edge added built {built} edges alone; the three asked before were built alone already");
+    assert_eq!(built, 0, "an edge added built {built} edges alone; the edge named was built alone already");
+    // the top edge at the back added, which refuses R10 as the front one does and is named with it: built alone, it
+    // and no other
+    let named = [first[0], first[1], first[2], Point3 { x: 20.0, y: 30.0, z: 4.0 }];
+    let work = rounding_at(&k, &named);
+    let before = k.edges_built_alone();
+    let _named = k.apply(Ask::on(Lands { body: 4, from: BLOCK }, work, Intent::ChangesFaces));
+    let built = k.edges_built_alone() - before;
+    assert_eq!(built, 1, "a refusing edge added built {built} edges alone, not itself only");
 }
 
 /// What the rounding R1 of the three edges at the corner of the plate at the origin, its corner as `corner` asks, takes

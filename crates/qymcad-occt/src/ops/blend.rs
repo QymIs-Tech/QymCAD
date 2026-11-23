@@ -21,6 +21,9 @@ use crate::bridge::{
 use crate::door::size::{Against, Attempted, Sized, attempt, steps_within};
 use crate::memo::{Asked, Group, MemoKey, SharedMemo};
 
+mod alone;
+use alone::{Suspects, one_by_one};
+
 /// The shares of the end edge a rounding the kernel did not build is tried run out over, the shorter first: on a cone
 /// rounded into its apex a run-out over a quarter of the edge was not built, over half and over the whole of it was.
 const RUN_OUT_OVER: &[f64] = &[0.5, 1.0];
@@ -468,13 +471,6 @@ fn setback_refused(on: Rounding<'_>, chosen: &Chosen, size: FilletSize<'_>, refu
     }
 }
 
-/// What `edge` takes by the measure of its faces in `known`: the largest they hold, where the edge alone builds at it.
-fn measured_takes(on: Rounding<'_>, edge: NameId, known: &[FilletEdgeIssue]) -> Option<EdgeTakes> {
-    let issue = known.iter().find(|k| k.edge == edge)?;
-    let EdgeTakes::UpTo { radius } = issue.takes else { return None };
-    size_builds(on, &[edge], radius).then_some(issue.takes)
-}
-
 /// Whether `edges` round together at `radius` as the door builds a size: at it, at the exact construction of its
 /// limiting case, or a hair short.
 fn size_builds(on: Rounding<'_>, edges: &[NameId], radius: Length) -> bool {
@@ -491,153 +487,6 @@ fn arc_limit(
     limit: &dyn Fn() -> Result<Shape, Refused>,
 ) -> Option<&dyn Fn() -> Result<Shape, Refused>> {
     (form.section == FilletSection::Circular).then_some(limit)
-}
-
-/// What is known of the edges of a rounding refused before any is tried alone: what their faces were measured to
-/// hold, and the edges the kernel named in its refusal.
-#[derive(Clone, Copy)]
-struct Suspects<'a> {
-    /// The edges whose faces hold less than the radius, each with the largest they hold.
-    measured: &'a [FilletEdgeIssue],
-    /// The edges the kernel named; empty where it named none.
-    named: &'a [NameId],
-}
-
-/// THE LARGEST RADIUS EACH OF `edges` TAKES ALONE, found by halving between nothing and `radius` ([`HALVINGS`] times),
-/// every edge still open tried at once in one call a step - the memory keeps each try, so a second click builds
-/// nothing. The glance at an edge alone checks only the faces the rounding made; the radius said to the person is one
-/// the whole build of that edge takes, so what the glance takes is built whole before it is said, and an edge whose
-/// whole build takes none of it takes [`EdgeTakes::Nothing`].
-fn largest_alone(on: Rounding<'_>, edges: &[NameId], radius: Length) -> Result<Vec<EdgeTakes>, Refused> {
-    let mut low = vec![0.0_f64; edges.len()];
-    let mut high = vec![radius.mm; edges.len()];
-    for _ in 0..HALVINGS {
-        let tries: Vec<AloneTry> = edges
-            .iter()
-            .zip(low.iter().zip(&high))
-            .map(|(edge, (l, h))| AloneTry { edge: *edge, radius: Length::mm(f64::midpoint(*l, *h)) })
-            .collect();
-        for ((t, alone), (l, h)) in tries.iter().zip(on.alone(&tries)?).zip(low.iter_mut().zip(high.iter_mut())) {
-            match alone {
-                Alone::Takes => *l = t.radius.mm,
-                Alone::Refuses => *h = t.radius.mm,
-            }
-        }
-    }
-    Ok(edges
-        .iter()
-        .zip(low)
-        .map(|(edge, low)| {
-            let at = Length::mm(low);
-            if low > 0.0 && on.group(&[*edge], at).is_ok() {
-                EdgeTakes::UpTo { radius: at }
-            } else {
-                EdgeTakes::Nothing
-            }
-        })
-        .collect())
-}
-
-/// THE EDGES THAT REFUSE told with what they take, and what does take built: the rest as a group, or one at a time on
-/// top of one another - edge by edge on the running result often builds where the group fails at once. The edges the
-/// kernel named are tried alone at the radius, and only they; where it named none, every edge is. What an edge came to
-/// alone on the body asked is kept by the factory's memory: a click adding an edge to the fillet asks all the others of
-/// the same body again, and builds only the new one; the edges not known yet are tried side by side.
-fn one_by_one(on: Rounding<'_>, chosen: &Chosen, radius: Length, suspects: Suspects<'_>) -> Result<Made, Refused> {
-    let known = suspects.measured;
-    let cx = on.cx;
-    let step = "fillet/one-by-one";
-    let one = |base: &Shape, edge: NameId| {
-        let blended = Blended { source: base, edges: &[edge], chain: on.chain };
-        bridge::fillet(cx, blended, FilletSize::Constant { radius }, on.form)
-    };
-    // one edge alone was tried at the radius already: the group refused is that edge refused, and the same build again
-    // refuses again (one build of the eight a refused edge costs, 1.0 s of 7.4 s on the cooler's edges)
-    // the kernel names every chain of edges it could not start or walk, each in a try of its own; a chain it did not
-    // name started and walked (a block of 12 edges, two of them R12: 2 named, those two)
-    let looked_at: Vec<NameId> = if suspects.named.is_empty() {
-        chosen.edges.clone()
-    } else {
-        chosen
-            .edges
-            .iter()
-            .copied()
-            .filter(|e| suspects.named.contains(e) || known.iter().any(|k| k.edge == *e))
-            .collect()
-    };
-    let at_radius = match (chosen.edges.as_slice(), looked_at.as_slice()) {
-        ([_], _) => vec![Alone::Refuses; looked_at.len()],
-        (_, edges) => on.alone(&edges.iter().map(|e| AloneTry { edge: *e, radius }).collect::<Vec<_>>())?,
-    };
-    let refusing: Vec<NameId> =
-        looked_at.iter().zip(&at_radius).filter(|(_, a)| **a == Alone::Refuses).map(|(e, _)| *e).collect();
-    // what each refusing edge takes: the largest its faces were measured to hold, where the edge alone builds at it as
-    // the door builds a size (a rounding exactly at the width of its face is the exact construction's), else the
-    // largest it takes alone, found by halving - data, not a phrase
-    let mut up_to: Vec<EdgeTakes> = vec![EdgeTakes::Nothing; refusing.len()];
-    let mut open: Vec<usize> = Vec::new();
-    for (i, edge) in refusing.iter().enumerate() {
-        match measured_takes(on, *edge, known) {
-            Some(takes) => up_to[i] = takes,
-            None => open.push(i),
-        }
-    }
-    let unmeasured: Vec<NameId> = open.iter().map(|i| refusing[*i]).collect();
-    for (i, takes) in open.into_iter().zip(largest_alone(on, &unmeasured, radius)?) {
-        up_to[i] = takes;
-    }
-    let issues: Vec<FilletEdgeIssue> =
-        refusing.iter().zip(up_to).map(|(edge, takes)| FilletEdgeIssue { edge: *edge, takes }).collect();
-    if issues.is_empty() {
-        // each takes alone and not together: neighbouring fillets cross on a face they share; where its width was
-        // measured and every edge builds together at the least they share, that is said
-        let shared = known.iter().filter_map(|k| match k.takes {
-            EdgeTakes::UpTo { radius } => Some(radius.mm),
-            EdgeTakes::Nothing => None,
-        });
-        if let Some(least) = shared.reduce(f64::min)
-            && size_builds(on, &chosen.edges, Length::mm(least))
-        {
-            let issues = known.to_vec();
-            return Err(Refused::of(
-                RefusalReason::FilletRadiusTooBig { radius, issues, smooth_skipped: chosen.smooth },
-                step,
-            ));
-        }
-        return Err(Refused::of(RefusalReason::FilletEdgesOneByOne { radius }, step));
-    }
-    let good: Vec<NameId> = chosen.edges.iter().copied().filter(|e| issues.iter().all(|i| i.edge != *e)).collect();
-    let mut taken = good.clone();
-    let mut shape = if good.is_empty() { None } else { on.group(&good, radius).ok() };
-    if shape.is_none() && good.len() > 1 {
-        // one that does not take on top of the rest - the rounds conflicting - is passed over, the most is built
-        let mut running: Option<Shape> = None;
-        taken.clear();
-        for edge in &good {
-            let next = match running.as_ref() {
-                Some(base) => one(base, *edge),
-                None => on.group(&[*edge], radius),
-            };
-            if let Ok(next) = next {
-                running = Some(next);
-                taken.push(*edge);
-            }
-        }
-        shape = running;
-    }
-    let Some(shape) = shape else {
-        let issues = issues.clone();
-        return Err(Refused::of(
-            RefusalReason::FilletRadiusTooBig { radius, issues, smooth_skipped: chosen.smooth },
-            step,
-        ));
-    };
-    let mut made = Made::plain(shape);
-    let mut dropped: Vec<NameId> = chosen.edges.iter().copied().filter(|e| !taken.contains(e)).collect();
-    dropped.extend(chosen.lost.iter().copied());
-    made.notes.push(LandingNote::EdgesDropped { asked: qymcad_value::count32(chosen.asked), dropped });
-    made.blend_edges = taken;
-    Ok(made)
 }
 
 /// A CHAMFER: one leg, two legs, or a leg and an angle; both legs step back, an angle is no length and stays as
@@ -706,16 +555,7 @@ fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Beve
         ChamferSize::LegAndAngle { leg, angle, from } => BlendSize::LegAndAngle { leg, angle, from },
     };
     if corner == ChamferCorner::Mitre && chosen.meeting == Meeting::AtCorner {
-        return bridge::limit(cx, blended, limit_size, LimitCorners::Mitred)
-            .map(|shape| chosen.made(Attempted::as_asked(shape)))
-            .map_err(|refused| {
-                // the exact construction says where it stopped as a blend not built: for a mitre, the corner it lays
-                if matches!(refused.reason(), RefusalReason::BlendNotBuilt { .. }) {
-                    refused.with_reason(RefusalReason::ChamferMitreNotBuilt)
-                } else {
-                    refused
-                }
-            });
+        return mitred(cx, blended, chosen, limit_size);
     }
     let work = |f: f64| bridge::chamfer(cx, blended, legs(f), corner);
     if let ChamferCorner::Blend { setback } = corner {
@@ -724,15 +564,32 @@ fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Beve
     let exact = || bridge::limit(cx, blended, limit_size, LimitCorners::Apart);
     attempt(&Sized { size: Length::mm(largest), work: &work, limit: Some(&exact) })
         .map(|attempted| chosen.made(attempted))
-        .map_err(|refused| {
-            // a leg past the faces: the largest the chamfer of these edges builds at is said with it
-            if let RefusalReason::ChamferTooBig { leg, faults, largest: None } = refused.reason() {
-                let largest = largest_share(&work).map(|f| scaled(leg, f));
-                chosen.scoped(refused.with_reason(RefusalReason::ChamferTooBig { leg, faults, largest }))
+        .map_err(|refused| chosen.scoped(with_largest_leg(refused, &work)))
+}
+
+/// THE BEVELS OF EDGES MEETING AT A CORNER MITRED, by the exact construction at the size asked; where it stopped -
+/// said as a blend not built - is the corner it lays, said as a mitre not built.
+fn mitred(cx: &Context, blended: Blended<'_>, chosen: &Chosen, size: BlendSize) -> Result<Made, Refused> {
+    bridge::limit(cx, blended, size, LimitCorners::Mitred).map(|shape| chosen.made(Attempted::as_asked(shape))).map_err(
+        |refused| {
+            if matches!(refused.reason(), RefusalReason::BlendNotBuilt { .. }) {
+                refused.with_reason(RefusalReason::ChamferMitreNotBuilt)
             } else {
-                chosen.scoped(refused)
+                refused
             }
-        })
+        },
+    )
+}
+
+/// A refusal of a leg past the faces with the largest the chamfer of these edges builds at said in it, found by halving
+/// the work at a share of its size; any other refusal as it is.
+fn with_largest_leg(refused: Refused, work: &dyn Fn(f64) -> Result<Shape, Refused>) -> Refused {
+    if let RefusalReason::ChamferTooBig { leg, faults, largest: None } = refused.reason() {
+        let largest = largest_share(work).map(|f| Length::mm(leg.mm * f));
+        refused.with_reason(RefusalReason::ChamferTooBig { leg, faults, largest })
+    } else {
+        refused
+    }
 }
 
 /// THE LARGEST SHARE OF ITS SIZE A BLEND REFUSED BUILDS AT, found by halving between nothing and the size asked

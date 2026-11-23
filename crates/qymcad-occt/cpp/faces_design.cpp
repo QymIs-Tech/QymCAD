@@ -210,7 +210,7 @@ static std::unique_ptr<QymShape> replace_by_reaching(const QymContext& cx, const
     BRepPrimAPI_MakePrism prism(face, way_out.Multiplied(far_off));
     if (!prism.IsDone()) return nullptr;
     BRepAlgoAPI_Fuse grow;
-    if (!qym_boolean(grow, cx, base.shape, prism.Shape())) return nullptr;
+    if (!qym_boolean(grow, cx, base.shape, prism.Shape(), QymGaps::Kept)) return nullptr;
     TopoDS_Face reach;
     BRepLib::ExtendFace(sheet, far_off, true, true, true, true, reach);
     if (reach.IsNull()) return nullptr;
@@ -219,7 +219,7 @@ static std::unique_ptr<QymShape> replace_by_reaching(const QymContext& cx, const
     QymShapeList tools;
     args.Append(grow.Shape());
     tools.Append(reach);
-    if (!qym_boolean_many(cut, cx, args, tools)) return nullptr;
+    if (!qym_boolean_many(cut, cx, args, tools, QymGaps::Kept)) return nullptr;
     // the pieces on the body's side of the sheet: their middle lies against the way out
     GeomAPI_ProjectPointOnSurf onto(middle, BRep_Tool::Surface(reach));
     QymShapeList kept;
@@ -240,7 +240,7 @@ static std::unique_ptr<QymShape> replace_by_reaching(const QymContext& cx, const
         QymShapeList first;
         first.Append(kept.First());
         kept.RemoveFirst();
-        if (!qym_boolean_many(join, cx, first, kept)) return nullptr;
+        if (!qym_boolean_many(join, cx, first, kept, QymGaps::Kept)) return nullptr;
         result = join.Shape();
     }
     if (!qym_sound(result, cx.parallel)) return nullptr;

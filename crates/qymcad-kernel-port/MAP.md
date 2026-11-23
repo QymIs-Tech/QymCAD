@@ -400,6 +400,8 @@ Every refusal the kernel can give, typed, with the operation it was given for. T
 - `pub enum PathFault` - What is wrong with the path of a sweep.
 - `pub enum RecogniseStage` - The step of a mesh recognition that did not come out.
 - `pub enum RefusalReason` - Why the kernel did not build, answer or tessellate.
+- `impl RefusalReason`
+  - `pub fn edges(&self) -> Vec<NameId>` - THE EDGES A REFUSAL NAMES: the edges of a fillet that refused its radius, and the edges the kernel named of a blend it did not build; none for any other refusal.
 
 ## `qymcad_kernel_port::roles`
 

@@ -702,38 +702,81 @@ std::unique_ptr<QymRows> qym_rows_of(std::vector<Row> rows) {
 
 /// The parallel switch of the session set on an algorithm of `BOPAlgo_Options` before its work: a boolean written as
 /// an expression (`BRepAlgoAPI_Cut(a, b)`) has done its work in its constructor and cannot take it, so every boolean
-/// of the bridge is an object built through these helpers. Measured with the switch: a boolean took 81 % of the
+/// of bodies of the bridge is an object built through these helpers (a section, which makes no body, is configured
+/// by this and built apart). Measured with the switch: a boolean took 81 % of the
 /// rebuild of the scenario document, which went from 20.3 s to 17.2 s.
 template <class Algo>
 inline void qym_configure(Algo& algo, const QymContext& cx) {
     algo.SetRunParallel(cx.parallel == QymParallel::Pool);
 }
 
-/// One boolean of two shapes; true when there is a result to take. The algorithm stays with the caller, whose
-/// history carries the labels.
+/// Solid, sheet or empty. Defined in `questions.cpp`.
+QymBodyKind qym_kind_of(const TopoDS_Shape& s);
+
+/// WHETHER A BOOLEAN CAME CLEAN: a body, with no face a crack narrower than the weld and no tolerance past `ceiling`.
+/// Defined in `boolean.cpp`.
+bool qym_came_clean(const QymContext& cx, const TopoDS_Shape& s, double ceiling);
+
+/// Whether a boolean left no body or a face a crack narrower than the weld: what a run with the gaps of the weld closed
+/// mends. Defined in `boolean.cpp`.
+bool qym_cracked(const QymContext& cx, const TopoDS_Shape& s);
+
+/// The ceiling of the tolerance of a boolean's result: the ceiling of a result, or the largest tolerance an operand
+/// held where that is wider (a body read from a file), as a heal measures it. Defined in `boolean.cpp`.
+double qym_boolean_ceiling(const QymContext& cx, const QymShapeList& args, const QymShapeList& tools);
+
+/// WHETHER A BOOLEAN CLOSES THE GAPS OF THE WELD: kept as the shapes stand - every boolean inside an operation, its
+/// tools made by it (a thread, a wall, the tools of a blend, a split) - or welded where the exact one left no body or a
+/// crack: the boolean of the bodies a person joins, cuts or repeats. Every boolean welded, the probes of threads took
+/// 775 s against 486 s kept: the search for a crack over every face of every boolean and the second build of every
+/// ring that misses its body; the booleans of a person, a few a rebuild, carry it.
+enum class QymGaps { Kept, Welded };
+
+/// THE BOOLEAN OVER LISTS - every argument intersected once, which is how a grid of holes is cut and a pattern united
+/// (a chain of pairwise unions on a hollow conical part came out empty at the third, and order-dependent beside it) -
+/// and built again with the gaps of the weld closed where the exact one left no body or a crack (`qym_cracked`); the
+/// welded one stands only where it comes clean itself (`qym_came_clean`), else the exact one is built once more. True when there is a
+/// result to take; the algorithm stays with the caller, whose history carries the labels. Kept (`QymGaps`), the exact
+/// boolean alone. Faces within a hair of one
+/// another: a wall of a block standing 2e-5 off a face of the tool cut 8 faces and 500.0010 mm^3 exact, 6 and 500
+/// welded. Gaps closed always spoil what the exact boolean gets right (a ball sunk 2e-5 into a block came out two
+/// bodies, tolerances up to 2.3e-2); tried after it, 233 of 256 cases measured came right against 184, none lost.
 template <class Algo>
-inline bool qym_boolean(Algo& algo, const QymContext& cx, const TopoDS_Shape& base, const TopoDS_Shape& tool) {
+inline bool qym_boolean_many(Algo& algo, const QymContext& cx, const QymShapeList& args, const QymShapeList& tools,
+                             QymGaps gaps) {
+    // a build clears what the run before it left (`BRepAlgoAPI_BuilderAlgo::Build`)
+    const auto run = [&](double fuzzy) {
+        algo.SetFuzzyValue(fuzzy);
+        algo.SetArguments(args);
+        algo.SetTools(tools);
+        qym_configure(algo, cx);
+        algo.Build();
+        return algo.IsDone() && !algo.Shape().IsNull();
+    };
+    const bool exact = run(0.0);
+    if (gaps == QymGaps::Kept) return exact;
+    // a tolerance past the ceiling the welded run does not mend - it widens tolerances - so only no body or a crack
+    // sends the boolean round again
+    if (exact && !qym_cracked(cx, algo.Shape())) return true;
+    const double ceiling = qym_boolean_ceiling(cx, args, tools);
+    const bool exact_body = exact && qym_kind_of(algo.Shape()) != QymBodyKind::Empty;
+    const bool welded = run(cx.tolerances.weld);
+    if (welded && qym_came_clean(cx, algo.Shape(), ceiling)) return true;
+    // no body either way - two bodies that only touch, a ring of a thread that misses - is what the welded run left
+    // too: the exact one is built once more only where it made a body to stand
+    if (!exact_body && (!welded || qym_kind_of(algo.Shape()) == QymBodyKind::Empty)) return welded;
+    return run(0.0);
+}
+
+/// One boolean of two shapes, as [`qym_boolean_many`] of one each.
+template <class Algo>
+inline bool qym_boolean(Algo& algo, const QymContext& cx, const TopoDS_Shape& base, const TopoDS_Shape& tool,
+                        QymGaps gaps) {
     QymShapeList args;
     QymShapeList tools;
     args.Append(base);
     tools.Append(tool);
-    algo.SetArguments(args);
-    algo.SetTools(tools);
-    qym_configure(algo, cx);
-    algo.Build();
-    return algo.IsDone() && !algo.Shape().IsNull();
-}
-
-/// The same over lists: every argument intersected once, which is how a grid of holes is cut and a pattern united
-/// (a chain of pairwise unions on a hollow conical part came out empty at the third, and order-dependent beside it).
-template <class Algo>
-inline bool qym_boolean_many(Algo& algo, const QymContext& cx, const QymShapeList& args,
-                             const QymShapeList& tools) {
-    algo.SetArguments(args);
-    algo.SetTools(tools);
-    qym_configure(algo, cx);
-    algo.Build();
-    return algo.IsDone() && !algo.Shape().IsNull();
+    return qym_boolean_many(algo, cx, args, tools, gaps);
 }
 
 /// WHAT OCCT KEEPS FOR THE WHOLE PROCESS, so one thread at a time may work it; each is locked apart.
@@ -939,8 +982,7 @@ inline bool qym_bladeable(const TopoDS_Edge& e, const QymShapeAncestors& e2f) {
 bool qym_normal_at(const TopoDS_Edge& ed, const TopoDS_Face& fc, double t, const gp_Pnt& mid, gp_Dir& out);
 /// Every shell of every solid of `s` closed: no edge borders one face only. Defined in `questions.cpp`.
 bool qym_solids_closed(const TopoDS_Shape& s);
-/// Solid, sheet or empty. Defined in `questions.cpp`.
-QymBodyKind qym_kind_of(const TopoDS_Shape& s);
+
 
 /// The number of distinct sub-shapes of `type` in `s`.
 inline uint32_t qym_count(const TopoDS_Shape& s, TopAbs_ShapeEnum type) {

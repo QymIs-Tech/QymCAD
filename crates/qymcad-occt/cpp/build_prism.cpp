@@ -345,7 +345,7 @@ QymStatus trimmed_by(const QymContext& cx, const TopoDS_Face& face, const gp_Ax3
     });
     if (!side) return qym_fault("prism/up-to", "the half-space of the face was not made");
     BRepAlgoAPI_Common common;
-    if (!qym_boolean(common, cx, island->shape, side->shape) || qym_kind_of(common.Shape()) != QymBodyKind::Solid)
+    if (!qym_boolean(common, cx, island->shape, side->shape, QymGaps::Kept) || qym_kind_of(common.Shape()) != QymBodyKind::Solid)
         return qym_refuse(QymReason::EmptyResult, "prism/up-to", "the face does not end the tool");
     // the pieces on the sketch's side: the one standing on the cap, and those past the far crossing
     BRep_Builder builder;
@@ -378,7 +378,7 @@ QymStatus trimmed_by(const QymContext& cx, const TopoDS_Face& face, const gp_Ax3
     const std::unique_ptr<QymShape> far = qym_result(history, beyond, spec);
     if (!far) return qym_fault("prism/up-to", "the pieces past the face were lost");
     BRepAlgoAPI_Cut cut;
-    if (!qym_boolean(cut, cx, island->shape, far->shape) || qym_kind_of(cut.Shape()) != QymBodyKind::Solid)
+    if (!qym_boolean(cut, cx, island->shape, far->shape, QymGaps::Kept) || qym_kind_of(cut.Shape()) != QymBodyKind::Solid)
         return qym_refuse(QymReason::EmptyResult, "prism/up-to", "the face does not end the tool");
     QymBuilderHistory cut_history(cut);
     QymResultSpec cut_spec;

@@ -68,7 +68,7 @@ Building:
 Results and refusals:
 - `Landed`, `EdgeLine`, `BodyVertex`, `MeetingEdge`, `EdgeEnds`, `LandingNote` - a body landed: display mesh, edges as
   drawn, vertices, names, yellow notes
-- `KernelRefusal`, `RefusalReason`, `RefusalReason::key` - every refusal of the kernel, typed, said through `Said`
+- `KernelRefusal`, `RefusalReason`, `RefusalReason::key`, `RefusalReason::edges` - every refusal of the kernel, typed, said through `Said`; the edges a refusal names
 - `FilletEdgeIssue`, `BlendEdgeFault`, `EdgeTakes`, `EdgeScope`, `BlendStage`, `ShellStage`, `PushStage`, `HelixStage`,
   `PathFault`, `RecogniseStage` - what a refusal carries: which edge of a fillet refused and what it takes, which edges
   the kernel named of a blend it did not build and where each stopped, the step that failed

@@ -150,7 +150,7 @@ QymInterferenceOut qym_interference(const QymContext& cx, const QymClashAsk& ask
     if (box_a.IsVoid() || box_b.IsVoid()) return unmeasured;
     if (box_a.IsOut(box_b)) return QymInterferenceOut{QymMeasure::Measured, 0.0};
     BRepAlgoAPI_Common common;
-    if (!qym_boolean(common, cx, a, b)) return unmeasured;
+    if (!qym_boolean(common, cx, a, b, QymGaps::Kept)) return unmeasured;
     // the common measured as every volume is, face by face (`qym_solid_props`)
     double v = 0.0;
     for (TopExp_Explorer ex(common.Shape(), TopAbs_SOLID); ex.More(); ex.Next())

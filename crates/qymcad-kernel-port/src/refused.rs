@@ -580,3 +580,97 @@ pub enum RefusalReason {
     /// and the body after it as apart, the material the feature added standing inside the body it was added to.
     FeatureChangeNotFound,
 }
+
+impl RefusalReason {
+    /// THE EDGES A REFUSAL NAMES: the edges of a fillet that refused its radius, and the edges the kernel named of a
+    /// blend it did not build; none for any other refusal. What the view lights over the body a tool was refused on.
+    #[must_use]
+    pub fn edges(&self) -> Vec<NameId> {
+        match self {
+            RefusalReason::FilletRadiusTooBig { issues, .. } => issues.iter().map(|i| i.edge).collect(),
+            RefusalReason::BlendNotBuilt { faults, .. } | RefusalReason::ChamferTooBig { faults, .. } => {
+                faults.iter().map(|f| f.edge).collect()
+            }
+            RefusalReason::NeedsSourceBody
+            | RefusalReason::SourceUnused
+            | RefusalReason::BodyNotHeld { .. }
+            | RefusalReason::NeedsSolid
+            | RefusalReason::NotAboveZero { .. }
+            | RefusalReason::NothingNamed { .. }
+            | RefusalReason::EdgesNotFound { .. }
+            | RefusalReason::FacesNotFound { .. }
+            | RefusalReason::PathEdgesLost { .. }
+            | RefusalReason::PathEdgesApart
+            | RefusalReason::AllEdgesSmooth
+            | RefusalReason::BodyHasNoEdges
+            | RefusalReason::FilletEdgesOneByOne { .. }
+            | RefusalReason::BlendSeamStuck
+            | RefusalReason::BlendPastBody { .. }
+            | RefusalReason::BlendVolumeWrong { .. }
+            | RefusalReason::ShellThicknessOverRound { .. }
+            | RefusalReason::ShellOfMultiShellBody { .. }
+            | RefusalReason::ShellNotBuilt { .. }
+            | RefusalReason::ThickenNotBuilt
+            | RefusalReason::PlateNotJoined
+            | RefusalReason::DraftFailed { .. }
+            | RefusalReason::DraftFaceCannotTilt { .. }
+            | RefusalReason::PushCurvedFace
+            | RefusalReason::PushNotBuilt { .. }
+            | RefusalReason::RemoveFacesNotClosed
+            | RefusalReason::RemovedNoFace
+            | RefusalReason::PlaneCrossesNoFace
+            | RefusalReason::SplitPieceCount { .. }
+            | RefusalReason::SolidMissing { .. }
+            | RefusalReason::TrimDividesNothing
+            | RefusalReason::TrimKeepsNothing
+            | RefusalReason::MirrorOfHollowBody
+            | RefusalReason::OffsetPastRadius { .. }
+            | RefusalReason::SurfaceDoesNotClose { .. }
+            | RefusalReason::StitchNothingJoined
+            | RefusalReason::PatchBoundaryOpen { .. }
+            | RefusalReason::PatchNotBuilt
+            | RefusalReason::HelixProfilePastAxis
+            | RefusalReason::HelixTooShort
+            | RefusalReason::HelixNotBuilt { .. }
+            | RefusalReason::TooManyStarts { .. }
+            | RefusalReason::RecessNotWider { .. }
+            | RefusalReason::TorusThroughItself
+            | RefusalReason::NoProfile
+            | RefusalReason::ProfileNotClosed
+            | RefusalReason::WireVersion { .. }
+            | RefusalReason::ProfileCrossesAxis
+            | RefusalReason::AxisAcrossProfilePlane
+            | RefusalReason::LoftNeedsTwoSections { .. }
+            | RefusalReason::SectionNotClosed { .. }
+            | RefusalReason::LoftNotBuilt
+            | RefusalReason::PathBroken { .. }
+            | RefusalReason::SweepNotBuilt
+            | RefusalReason::SweepProfileLost
+            | RefusalReason::FaceNotAhead
+            | RefusalReason::NothingRemoved { .. }
+            | RefusalReason::NothingAdded { .. }
+            | RefusalReason::NothingInCommon
+            | RefusalReason::EmptyResult
+            | RefusalReason::BrokenSolid
+            | RefusalReason::CornerSetbackNotBuilt { .. }
+            | RefusalReason::ChamferMitreNotBuilt
+            | RefusalReason::ChordFacesTangent
+            | RefusalReason::FilletRadiiAlongOneChain
+            | RefusalReason::ChamferReferenceApart { .. }
+            | RefusalReason::ChamferAngleOpen { .. }
+            | RefusalReason::ToleranceOverCeiling { .. }
+            | RefusalReason::MeshNotSewn
+            | RefusalReason::MeshNotRecognised { .. }
+            | RefusalReason::ShapeBytesUnreadable
+            | RefusalReason::NotTessellated
+            | RefusalReason::Stopped
+            | RefusalReason::KernelFault
+            | RefusalReason::HoleWiderThanFace { .. }
+            | RefusalReason::AugerOuterNotAboveShaft { .. }
+            | RefusalReason::ThreadNotOfFace { .. }
+            | RefusalReason::ThreadTooDeep { .. }
+            | RefusalReason::ThreadLongerThanFace { .. }
+            | RefusalReason::FeatureChangeNotFound => Vec::new(),
+        }
+    }
+}

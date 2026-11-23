@@ -290,7 +290,7 @@ static WallTry walls_of(const QymContext& cx, const QymShape& body, const QymSha
         return wall_refused(
             shell_not_built(QymShellStage::Offset, "shell/offset", "the walls are thicker than the body holds"));
     BRepAlgoAPI_Cut wall;
-    if (!qym_boolean(wall, cx, body.shape, shrunk))
+    if (!qym_boolean(wall, cx, body.shape, shrunk, QymGaps::Kept))
         return wall_refused(shell_not_built(QymShellStage::Wall, "shell/wall", "the shrunk copy could not be cut out"));
     // THE LABELS GO THROUGH EVERY STEP: the wall, then each opening cut in it. Carried through the wall alone and laid
     // on the body after the openings, the faces an opening touched - the rim of the open face - lost what they carried.
@@ -327,7 +327,7 @@ static WallTry walls_of(const QymContext& cx, const QymShape& body, const QymSha
             return wall_refused(shell_not_built(QymShellStage::Opening, "shell/opening",
                                                 "the face to open could not be extruded through the wall"));
         BRepAlgoAPI_Cut opening;
-        if (!qym_boolean(opening, cx, walled->shape, through.Shape()))
+        if (!qym_boolean(opening, cx, walled->shape, through.Shape(), QymGaps::Kept))
             return wall_refused(shell_not_built(QymShellStage::Opening, "shell/opening",
                                                 "the opening could not be cut out of the walled body"));
         QymBuilderHistory opened_by(opening);
@@ -496,7 +496,7 @@ extern "C" QymStatus qym_build_shell(const QymContext* cx, const QymShellAsk* as
             WallTry inner = shell_once(*cx, body, open, -0.5 * t, wall);
             if (!inner.made) return inner.why;
             BRepAlgoAPI_Fuse halves;
-            if (!qym_boolean(halves, *cx, outer.made->shape, inner.made->shape))
+            if (!qym_boolean(halves, *cx, outer.made->shape, inner.made->shape, QymGaps::Kept))
                 return shell_not_built(QymShellStage::Halves, "shell/halves",
                                        "the two halves of the wall did not join");
             // the surface the halves met on is glued away: the side of a wall is one face, not two
@@ -645,7 +645,7 @@ extern "C" QymStatus qym_build_thicken(const QymContext* cx, const QymThickenAsk
         const QymShape other = itself ? QymShape() : qym_own_copy(*ask->join.into.body);
         const QymShape& into = itself ? source : other;
         BRepAlgoAPI_Fuse join;
-        if (!qym_boolean(join, *cx, into.shape, plate->shape))
+        if (!qym_boolean(join, *cx, into.shape, plate->shape, QymGaps::Kept))
             return qym_refuse(QymReason::PlateNotJoined, "thicken/join", "the plate did not join the part");
         QymBuilderHistory history(join);
         QymResultSpec spec;

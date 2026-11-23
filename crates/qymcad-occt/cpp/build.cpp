@@ -504,7 +504,7 @@ QymStatus islands_of(const QymContext& cx, const gp_Ax3& plane, const QymSlice<Q
     TopoDS_Shape merged = args.First();
     if (!tools.IsEmpty()) {
         BRepAlgoAPI_Fuse fuse;
-        if (!qym_boolean_many(fuse, cx, args, tools)) return qym_fault("profile/fuse", "the regions did not fuse");
+        if (!qym_boolean_many(fuse, cx, args, tools, QymGaps::Kept)) return qym_fault("profile/fuse", "the regions did not fuse");
         // the tags go through the fusion too: an edge rebuilt where two regions touch at a point, without its tag,
         // gave its wall no label and its region's caps none (measured: 18 faces under 12 labels, 36 edges under 15)
         QymBuilderHistory history(fuse);

@@ -108,7 +108,7 @@ QymStatus qym_land_blend_tools(const QymContext& cx, const QymShape& body, const
     if (!tools.fills.IsEmpty()) {
         QymShapeList args;
         args.Append(now);
-        if (!qym_boolean_many(fuse, cx, args, tools.fills))
+        if (!qym_boolean_many(fuse, cx, args, tools.fills, QymGaps::Kept))
             return qym_blend_not_built("the fills were not laid on the body", where);
         now = fuse.Shape();
         fusing.emplace(fuse);
@@ -116,7 +116,7 @@ QymStatus qym_land_blend_tools(const QymContext& cx, const QymShape& body, const
     if (!tools.removals.IsEmpty()) {
         QymShapeList args;
         args.Append(now);
-        if (!qym_boolean_many(cut, cx, args, tools.removals))
+        if (!qym_boolean_many(cut, cx, args, tools.removals, QymGaps::Kept))
             return qym_blend_not_built("the tools were not cut from the body", where);
         now = cut.Shape();
         cutting.emplace(cut);

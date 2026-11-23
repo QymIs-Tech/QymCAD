@@ -502,7 +502,7 @@ Building:
 Results and refusals:
 - `Landed`, `EdgeLine`, `BodyVertex`, `MeetingEdge`, `EdgeEnds`, `LandingNote` - a body landed: display mesh, edges as
   drawn, vertices, names, yellow notes
-- `KernelRefusal`, `RefusalReason`, `RefusalReason::key` - every refusal of the kernel, typed, said through `Said`
+- `KernelRefusal`, `RefusalReason`, `RefusalReason::key`, `RefusalReason::edges` - every refusal of the kernel, typed, said through `Said`; the edges a refusal names
 - `FilletEdgeIssue`, `BlendEdgeFault`, `EdgeTakes`, `EdgeScope`, `BlendStage`, `ShellStage`, `PushStage`, `HelixStage`,
   `PathFault`, `RecogniseStage` - what a refusal carries: which edge of a fillet refused and what it takes, which edges
   the kernel named of a blend it did not build and where each stopped, the step that failed
@@ -565,7 +565,7 @@ Must not:
 | `qymcad_kernel_port::port` | The doors of the kernel: the factory that opens a session per document, the session with its one method per job, | `Diagnostic`, `DiagnosticSink`, `Diagnostics`, `GeomQuality`, `KernelFactory`, `KernelSession`, `KernelSettings`, `MeshStep`, `NeverStop`, `Parcel`, `ParcelAsk`, `ParcelPlan`, `Stop` | `angle`, `bodies`, `deflection`, `into_session`, `new`, `note`, `session`, `share`, `silent`, `step` |
 | `qymcad_kernel_port::questions` | Every question the kernel answers about held bodies, and the answer of each, named per question. The one job owned | `Answer`, `BodyKind`, `BodyMarks`, `BoxReading`, `Clash`, `CurvatureStation`, `EdgeInfo`, `FaceAxis`, `FaceCurvature`, `FaceInfo`, `Junction`, `MadeFaces`, `Overlap`, `PlacedBody`, `Question`, `SolidInfo`, `SurfaceKind`, `Validity` |  |
 | `qymcad_kernel_port::refused::said` | How every refusal of the kernel is said: a catalogue key per reason, its numbers as typed arguments, and its tone. |  | `key` |
-| `qymcad_kernel_port::refused` | Every refusal the kernel can give, typed, with the operation it was given for. The one job owned here is "say why | `BlendEdgeFault`, `BlendStage`, `EdgeScope`, `EdgeTakes`, `FilletEdgeIssue`, `HelixStage`, `InputBody`, `KernelRefusal`, `Named`, `PathFault`, `PushStage`, `RecogniseStage`, `RefusalReason`, `ShellStage`, `SizeName` |  |
+| `qymcad_kernel_port::refused` | Every refusal the kernel can give, typed, with the operation it was given for. The one job owned here is "say why | `BlendEdgeFault`, `BlendStage`, `EdgeScope`, `EdgeTakes`, `FilletEdgeIssue`, `HelixStage`, `InputBody`, `KernelRefusal`, `Named`, `PathFault`, `PushStage`, `RecogniseStage`, `RefusalReason`, `ShellStage`, `SizeName` | `edges` |
 | `qymcad_kernel_port::roles` | What the faces an operation makes are named after, as the operation hands it to the kernel: the node, the read-only | `ImageNames`, `PickedBy`, `PickedEdge`, `ProfileFrom`, `RoleRecipe`, `RoleSources`, `SideSource` | `bits` |
 | `qymcad_kernel_port::verdict` | What an operation means to do to the volume of its body, and the one rule that judges whether it did. The one job | `Intent`, `ToolVolume`, `VolumeChange`, `VolumeReading` | `judge_intent`, `met_to_a_percent` |
 
@@ -1074,6 +1074,7 @@ Must not:
 | `qymcad_occt::naming::pieces` | The pieces of a split face: one piece keeps the name of the whole, every other is named after what cut it off - |  |  |
 | `qymcad_occt::naming::roles` | The role labels of an operation named by its [`qymcad_kernel_port::RoleRecipe`]: what each role's places mean is |  |  |
 | `qymcad_occt::naming` | THE NAMING ENGINE: every face and edge of a result named, by one rule for every operation, and the names returned |  |  |
+| `qymcad_occt::ops::blend::alone` | THE EDGES OF A ROUNDING REFUSED, ONE BY ONE: which of them refuse the radius alone - the ones the kernel named |  |  |
 | `qymcad_occt::ops::blend` | FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order of their picks), at what size |  |  |
 | `qymcad_occt::ops::copies` | The operations that copy, place, split, combine or bring in whole bodies: split by a plane, pattern, mirror, move, |  |  |
 | `qymcad_occt::ops::faces` | The operations on faces of a held body: tilted, pushed, removed, split; a body trimmed by a tool; the surface layer |  |  |
@@ -4056,8 +4057,8 @@ Doors:
 - `point_under` - the point of the model a turn turns about, a pan grabs, a zoom holds and a middle click looks at
 - `FrameCanvas`, `PictureCanvas`, `PictureCanvas::new`, `PictureCanvas::renderer_mut`, `OverlaysDrawn`, `Painted` - the frame drawn through the `Renderer` contract and shown as a texture; who draws the overlays of a frame
 - `scene_overlays`, `MarksAsk`, `MarksView`, `BasePlanes`, `PointsJudged`, `Argue` - datums, base planes and shown sketches as overlays, the points of the sketch open alone (`MarksAsk::open`; a closed sketch shows its curves and texts) coloured by how defined they are and drawn at rest as the settings of the sketch ask (a lit curve dots its points)
-- `picked_overlays`, `middle_marks`, `HitLight` - what is selected, in the colour of the selection, where the scene's own look does not paint it, a line picked at its middle marked there; how a thing under the pointer lights, its curves at the sag of the view
-- `tool_overlays`, `held_picks_overlays`, `held_picks`, `items_of`, `ToolHandles`, `ToolHandles::lay`, `ToolHandles::moved`, `ToolHandles::handle`, `TOOL_HANDLES` - the picks it holds lit as the selection is, the inputs, ghost, preview and handles of the tool in hand; the handles laid once by the camera of the frame, a drag of one read as millimetres along an arrow or degrees about a ring
+- `picked_overlays`, `middle_marks`, `HitLight`, `edges_lit` - what is selected, in the colour of the selection, where the scene's own look does not paint it, a line picked at its middle marked there; how a thing under the pointer lights, its curves at the sag of the view; edges of a body lit by their names in a meaning given
+- `tool_overlays`, `held_picks_overlays`, `held_picks`, `items_of`, `ToolHandles`, `ToolHandles::lay`, `ToolHandles::moved`, `ToolHandles::handle`, `TOOL_HANDLES` - the picks it holds lit as the selection is, the edges the refusal it stands at names lit in the colour of a refusal instead, the inputs, ghost, preview and handles of the tool in hand; the handles laid once by the camera of the frame, a drag of one read as millimetres along an arrow or degrees about a ring
 - `sheet_sketch` - the sketch a sheet shows, as its pick and snap read it
 - `cube_in` - where the cube of a view stands (none on a flat sheet): what the view clicks and paints, and what the box of a tool keeps off
 
@@ -4080,7 +4081,7 @@ Must not:
 | `qymcad_viewport` | The 3D area of the window: the only place a pointer and its keys over the view become typed events, and the place |  |  |
 | `qymcad_viewport::marks::lit` | The marks lit over the scene: what the pointer is over and what is picked, drawn in the colours of their lighting. |  |  |
 | `qymcad_viewport::marks::snap` | The mark of where the cursor snapped on the sheet of a sketch, by the kind of the snap. |  | `snap_overlays` |
-| `qymcad_viewport::marks` | THE PRODUCER of the overlays of the scene: what the 3D view draws over the bodies from the scene itself, and what | `Argue`, `BasePlanes`, `HitLight`, `MarksAsk`, `MarksView`, `PointsJudged` | `hit_overlays`, `middle_marks`, `picked_overlays`, `scene_overlays` |
+| `qymcad_viewport::marks` | THE PRODUCER of the overlays of the scene: what the 3D view draws over the bodies from the scene itself, and what | `Argue`, `BasePlanes`, `HitLight`, `MarksAsk`, `MarksView`, `PointsJudged` | `edges_lit`, `hit_overlays`, `middle_marks`, `picked_overlays`, `scene_overlays` |
 | `qymcad_viewport::navigate` | The movements of the view a frame's pointer makes. The one job owned here: a navigation of the layout's table, the |  |  |
 | `qymcad_viewport::other` | "SELECT OTHER" IN THE 3D VIEW, as the professional systems offer it: over a point where faces lie one behind | `OtherAsked`, `OtherStep` |  |
 | `qymcad_viewport::paint` | The window's painting over the picture of the view. The one job owned here: the marks of the overlays the |  |  |

@@ -1,9 +1,9 @@
 // WHOLE SHAPES: the boolean of two bodies, the copies of a pattern united in one operation, the mirror, the move and
 // the scale of a body, the split of a body by a plane into the pieces of one part, and one solid taken out of several.
-// Every boolean is an object built through `qym_boolean`/`qym_boolean_many`, so it takes the session's parallel switch;
-// the bodies handed are worked on as copies of their own, since a boolean may raise the tolerances of what it is given.
-// The boolean of two bodies and the union of many are tried again with the gaps of the weld closed where the exact one
-// did not come clean (`taken`).
+// Every boolean of bodies is an object built through `qym_boolean`/`qym_boolean_many`, so it takes the session's
+// parallel switch; the boolean of two bodies and the union of a pattern are built again welded where they left no
+// body or a crack (`QymGaps`); a section, which makes no body, is built apart (`section_faces`). The bodies handed are
+// worked on as copies of their own, since a boolean may raise the tolerances of what it is given.
 
 #include <BOPAlgo_Tools.hxx>
 #include <BRepAlgoAPI_Common.hxx>
@@ -27,7 +27,6 @@
 #include <TopExp_Explorer.hxx>
 #include <algorithm>
 #include <cstdio>
-#include <functional>
 
 #include "common.hpp"
 #include <NCollection_IndexedMap.hxx>
@@ -77,34 +76,6 @@ std::unique_ptr<QymShape> placed(const QymShape& own, const gp_Trsf& t, Copy kin
     return qym_result(history, tr.Shape(), spec);
 }
 
-/// WHETHER A BOOLEAN CAME CLEAN: a body, with no face a crack narrower than the weld and no tolerance past the ceiling
-/// of a result. Faces meeting within a hair of one another leave what this refuses: a wall of a block standing 2e-5
-/// off a face of the tool cut 8 faces and 500.0010 mm^3 where 6 and 500.0000 are drawn, the crack 2e-5 wide; the
-/// right results of 256 cases measured were none narrower than 1.6e-3.
-bool came_clean(const QymContext& cx, const TopoDS_Shape& s) {
-    if (qym_kind_of(s) == QymBodyKind::Empty) return false;
-    if (qym_largest_tolerance(s) > cx.tolerances.held) return false;
-    for (TopExp_Explorer f(s, TopAbs_FACE); f.More(); f.Next())
-        if (qym_crack_face(f.Current(), cx.tolerances.weld)) return false;
-    return true;
-}
-
-/// THE BOOLEAN `run` MAKES ON `exact`, AND ON `welded` WITH THE GAPS OF THE WELD CLOSED where the exact one did not
-/// come clean (`came_clean`); the welded one is taken only where it comes clean itself, else the exact one stands. The
-/// result to take, null where the exact one made none. Gaps closed always would have spoiled what the exact boolean
-/// gets right: a ball sunk 2e-5 into a block came out two bodies, tolerances up to 2.3e-2; tried only after the exact
-/// one, 233 of 256 cases measured came right against 184 exact alone, and none the exact one got right was lost. A
-/// cylinder crossing its twin tilted 1e-7 rad had nothing in common exact, 392.69908 mm^3 welded (pi 25 5).
-BRepAlgoAPI_BooleanOperation* taken(const QymContext& cx, BRepAlgoAPI_BooleanOperation& exact,
-                                    BRepAlgoAPI_BooleanOperation& welded,
-                                    const std::function<bool(BRepAlgoAPI_BooleanOperation&)>& run) {
-    const bool made = run(exact);
-    if (made && came_clean(cx, exact.Shape())) return &exact;
-    welded.SetFuzzyValue(cx.tolerances.weld);
-    if (run(welded) && came_clean(cx, welded.Shape())) return &welded;
-    return made ? &exact : nullptr;
-}
-
 /// ONE UNION OF MANY BODIES: every argument intersected once rather than a chain of pairwise unions. The chain
 /// accumulated error: on a hollow part with a conical wall the third union came out empty, and on neighbouring
 /// combinations the same union gave different volumes by the order of its operands (3954.2 against 4008.1). The first
@@ -113,26 +84,45 @@ QymStatus united(const QymContext& cx, const std::vector<const QymShape*>& parts
     QymShapeList args;
     QymShapeList tools;
     for (const QymShape* p : parts) (args.IsEmpty() ? args : tools).Append(p->shape);
-    BRepAlgoAPI_Fuse exact;
-    BRepAlgoAPI_Fuse welded;
-    BRepAlgoAPI_BooleanOperation* fuse = taken(cx, exact, welded, [&](BRepAlgoAPI_BooleanOperation& algo) {
-        return qym_boolean_many(algo, cx, args, tools);
-    });
+    BRepAlgoAPI_Fuse fuse;
     // An empty union is not a result but lost copies: four copies over 360 deg once gave a body of 2078 instead of
     // about 8000, three copies of four gone without a word.
-    if (fuse == nullptr || qym_kind_of(fuse->Shape()) == QymBodyKind::Empty)
+    if (!qym_boolean_many(fuse, cx, args, tools, QymGaps::Welded) || qym_kind_of(fuse.Shape()) == QymBodyKind::Empty)
         return empty_result("union", "the union of the bodies came out empty");
-    QymBuilderHistory history(*fuse);
+    QymBuilderHistory history(fuse);
     QymResultSpec spec;
     for (const QymShape* p : parts)
         spec.operands.push_back(
             QymOperand{p, spec.operands.empty() ? QymCarry::Everything : QymCarry::RecipeOnly, "union"});
     spec.unify = QymUnify::Merge;
-    out = qym_result(history, fuse->Shape(), spec);
+    out = qym_result(history, fuse.Shape(), spec);
     return qym_ok();
 }
 
 }  // namespace
+
+// --- whether a boolean came clean ------------------------------------------------------------------------------------
+
+bool qym_cracked(const QymContext& cx, const TopoDS_Shape& s) {
+    if (qym_kind_of(s) == QymBodyKind::Empty) return true;
+    // the right results of 256 cases measured had no face narrower than 1.6e-3; a crack the exact boolean leaves is as
+    // wide as the gap it did not close
+    for (TopExp_Explorer f(s, TopAbs_FACE); f.More(); f.Next())
+        if (qym_crack_face(f.Current(), cx.tolerances.weld)) return true;
+    return false;
+}
+
+bool qym_came_clean(const QymContext& cx, const TopoDS_Shape& s, double ceiling) {
+    return !qym_cracked(cx, s) && qym_largest_tolerance(s) <= ceiling;
+}
+
+double qym_boolean_ceiling(const QymContext& cx, const QymShapeList& args, const QymShapeList& tools) {
+    double ceiling = cx.tolerances.held;
+    for (const QymShapeList* list : {&args, &tools})
+        for (QymShapeList::Iterator it(*list); it.More(); it.Next())
+            ceiling = std::max(ceiling, qym_largest_tolerance(it.Value()));
+    return ceiling;
+}
 
 // --- the boolean of two bodies ---------------------------------------------------------------------------------------
 
@@ -150,35 +140,28 @@ extern "C" QymStatus qym_build_boolean(const QymContext* cx, const QymBooleanAsk
         // drifted with any edit of the tool. The kind of operation travels into the refusal: "the cut came out empty"
         // and "the union came out empty" send whoever mends it to different places, and an empty common part is two
         // bodies with nothing in common, the reason the intent of an intersection gives.
-        const auto finish = [&](BRepAlgoAPI_BooleanOperation& exact, BRepAlgoAPI_BooleanOperation& welded,
-                                QymReason empty, const char* what) -> QymStatus {
-            BRepAlgoAPI_BooleanOperation* algo = taken(*cx, exact, welded, [&](BRepAlgoAPI_BooleanOperation& one) {
-                return qym_boolean(one, *cx, base.shape, tool.shape);
-            });
-            if (algo == nullptr || qym_kind_of(algo->Shape()) == QymBodyKind::Empty)
+        const auto finish = [&](BRepAlgoAPI_BooleanOperation& algo, QymReason empty, const char* what) -> QymStatus {
+            if (!qym_boolean(algo, *cx, base.shape, tool.shape, QymGaps::Welded) || qym_kind_of(algo.Shape()) == QymBodyKind::Empty)
                 return qym_refuse(empty, "boolean/result", what);
-            QymBuilderHistory history(*algo);
+            QymBuilderHistory history(algo);
             QymResultSpec spec;
             spec.operands.push_back(QymOperand{&base, QymCarry::Everything, "boolean/base"});
             spec.operands.push_back(QymOperand{&tool, QymCarry::RecipeOnly, "boolean/tool"});
             spec.unify = QymUnify::Merge;
-            return qym_hand_out(qym_result(history, algo->Shape(), spec), out, "boolean/result");
+            return qym_hand_out(qym_result(history, algo.Shape(), spec), out, "boolean/result");
         };
         switch (ask->joining) {
             case QymJoining::Add: {
-                BRepAlgoAPI_Fuse exact;
-                BRepAlgoAPI_Fuse welded;
-                return finish(exact, welded, QymReason::EmptyResult, "the union of the two bodies came out empty");
+                BRepAlgoAPI_Fuse algo;
+                return finish(algo, QymReason::EmptyResult, "the union of the two bodies came out empty");
             }
             case QymJoining::Cut: {
-                BRepAlgoAPI_Cut exact;
-                BRepAlgoAPI_Cut welded;
-                return finish(exact, welded, QymReason::EmptyResult, "the cut left nothing of the base body");
+                BRepAlgoAPI_Cut algo;
+                return finish(algo, QymReason::EmptyResult, "the cut left nothing of the base body");
             }
             case QymJoining::Intersect: {
-                BRepAlgoAPI_Common exact;
-                BRepAlgoAPI_Common welded;
-                return finish(exact, welded, QymReason::NothingInCommon, "the two bodies have nothing in common");
+                BRepAlgoAPI_Common algo;
+                return finish(algo, QymReason::NothingInCommon, "the two bodies have nothing in common");
             }
         }
         return qym_fault("boolean", "unknown joining");
@@ -304,7 +287,7 @@ bool split_by(BRepAlgoAPI_Splitter& algo, const QymContext& cx, const TopoDS_Sha
     QymShapeList tools;
     args.Append(body);
     for (TopExp_Explorer ex(cutter, TopAbs_FACE); ex.More(); ex.Next()) tools.Append(ex.Current());
-    return qym_boolean_many(algo, cx, args, tools) && !algo.HasErrors();
+    return qym_boolean_many(algo, cx, args, tools, QymGaps::Kept) && !algo.HasErrors();
 }
 
 /// THE FACES OF `plane` BOUNDED BY THE OUTLINES the plane cuts through `body`, every wire of the section closed: the

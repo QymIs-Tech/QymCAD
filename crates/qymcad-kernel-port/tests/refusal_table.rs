@@ -426,3 +426,32 @@ fn every_exchange_error_is_said_with_its_own_key() {
     let Some(Arg::Text(path)) = arg(&missing, "path") else { panic!("the missing path is not the person's text") };
     assert_eq!(path, "/nowhere/part.step", "{missing:?}");
 }
+
+/// THE EDGES A REFUSAL NAMES, over every reason: the samples name edges 5 to 10 - the three edges of a fillet past its
+/// faces, the edge of a chamfer too big and the two of a blend not built - and no other reason names any.
+#[test]
+fn the_edges_a_refusal_names_are_the_edges_of_its_blend_and_no_other_reason_names_one() {
+    let mut named = Vec::new();
+    let mut faults = Vec::new();
+    for reason in every_reason() {
+        let edges = reason.edges();
+        let of_blend = matches!(
+            reason,
+            RefusalReason::FilletRadiusTooBig { .. }
+                | RefusalReason::ChamferTooBig { .. }
+                | RefusalReason::BlendNotBuilt { .. }
+        );
+        if !edges.is_empty() && !of_blend {
+            faults.push(format!("{:?} named {} edges", reason.key(), edges.len()));
+        }
+        if edges.is_empty() && of_blend {
+            faults.push(format!("{:?} named no edge", reason.key()));
+        }
+        named.extend(edges);
+    }
+    let wanted: Vec<NameId> = (5..=10).map(a_name).collect();
+    if named != wanted {
+        faults.push(format!("named {named:?}, not edges 5 to 10"));
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

@@ -423,7 +423,7 @@ Tool tool_of(const Swept& w, double past, const QymLabel& label) {
 /// they lie on a bevel, kept apart where they lie on an end; false where the boolean did not build.
 bool cut_back(const QymContext& cx, const Back& b, Tool& tool) {
     BRepAlgoAPI_Cut algo;
-    if (!qym_boolean(algo, cx, tool.solid, b.beyond.solid)) return false;
+    if (!qym_boolean(algo, cx, tool.solid, b.beyond.solid, QymGaps::Kept)) return false;
     QymBuilderHistory history(algo);
     QymShapeIndex result;
     TopExp::MapShapes(algo.Shape(), TopAbs_FACE, result);

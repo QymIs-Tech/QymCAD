@@ -1,15 +1,18 @@
-//! A BLEND THE KERNEL DOES NOT BUILD NAMES THE EDGES IT STOPPED AT, each with its cause, every one of them an edge it
-//! was asked: a table of refusals of no start on the faces - every edge of a plate 20 x 20 x 2 rounded R2.1, past its
-//! thickness, every edge of a cylinder 5 x 10 rounded R12, the top front edge of a block of 10 bevelled 12 x 1, and
-//! bevelled 12 alike, which says its leg. Roundings of neighbouring edges crossing are named by the kernel too (its
-//! own test); on the plate they cross only at R1.05 to R1.3, where the kernel builds them and the body is refused for
-//! its tolerance, and from R1.6 the body comes out not sound, no edge named.
+//! A BLEND THE KERNEL DOES NOT BUILD NAMES THE EDGES IT STOPPED AT, each with its cause, and those edges only: the
+//! edges lying in the top and the bottom of a body rounded past their faces (the upright edges of the plate hold the
+//! radius along its faces of 20), the one edge of a bevel. A table of refusals of no start on the faces - every edge of
+//! a plate 20 x 20 x 2 rounded R2.1, past its thickness, every edge of a cylinder 5 x 10 rounded R12, the top front
+//! edge of a block of 10 bevelled 12 x 1, and bevelled 12 alike, which says its leg. Roundings of neighbouring edges
+//! crossing are named by the kernel too (its own test); on the plate they cross only at R1.05 to R1.3, where the kernel
+//! builds them and the body is refused for its tolerance, and from R1.6 the body comes out not sound, no edge named.
+
+use std::collections::HashSet;
 
 use qymcad_kernel_port::{
     BlendEdgeFault, BlendStage, ChainReach, ChamferAsk, ChamferCorner, ChamferSize, EdgeChoice, FilletAsk,
-    FilletCorner, FilletRadius, FilletSection, Intent, NameId, ReferenceFace, RefusalReason, Work,
+    FilletCorner, FilletRadius, FilletSection, Intent, Junction, NameId, ReferenceFace, RefusalReason, Work,
 };
-use qymcad_math::{Length, Point3, Vec3};
+use qymcad_math::{Length, Point3, Vec3, tol};
 
 use crate::contract::fixture::{Ask, Kernel, Lands, block_at};
 
@@ -69,10 +72,21 @@ fn land(k: &mut Kernel, body: Body) {
     }
 }
 
-/// A blend asked: the work, and the edges it asks.
+/// A blend asked: the work, and the edges the kernel is to name of it.
 struct Asked {
     work: Work,
-    edges: Vec<NameId>,
+    named: Vec<NameId>,
+}
+
+/// The edges of the body landed that lie in its top or its bottom: no seam, their middle at its least or its most z.
+fn lying(k: &Kernel) -> Vec<NameId> {
+    let edges: Vec<_> = k.edges(ASKED).into_iter().filter(|e| e.junction != Junction::Seam).collect();
+    let top = edges.iter().map(|e| e.edge.middle.z).fold(f64::NEG_INFINITY, f64::max);
+    edges
+        .into_iter()
+        .filter(|e| e.edge.middle.z.abs() < tol::SAME_POINT.mm || (e.edge.middle.z - top).abs() < tol::SAME_POINT.mm)
+        .map(|e| e.edge.name)
+        .collect()
 }
 
 /// The work of `blend` on the body landed, and the edges it asks.
@@ -95,7 +109,7 @@ fn work_of(k: &Kernel, blend: Blend) -> Asked {
                 corner: FilletCorner::Ball,
                 section: FilletSection::Circular,
             });
-            Asked { work, edges: k.edges(ASKED).into_iter().map(|e| e.edge.name).collect() }
+            Asked { work, named: lying(k) }
         }
         Blend::TopFront { first, second } => {
             let edge = top_front();
@@ -104,11 +118,11 @@ fn work_of(k: &Kernel, blend: Blend) -> Asked {
                 second: Length::mm(second),
                 from: ReferenceFace::FirstSide,
             };
-            Asked { work: chamfer(edge, size), edges: vec![edge] }
+            Asked { work: chamfer(edge, size), named: vec![edge] }
         }
         Blend::TopFrontEqual { leg } => {
             let edge = top_front();
-            Asked { work: chamfer(edge, ChamferSize::Equal { leg: Length::mm(leg) }), edges: vec![edge] }
+            Asked { work: chamfer(edge, ChamferSize::Equal { leg: Length::mm(leg) }), named: vec![edge] }
         }
     }
 }
@@ -119,7 +133,7 @@ fn a_blend_the_kernel_does_not_build_names_the_edges_it_stopped_at_with_their_ca
     for case in CASES {
         let mut k = Kernel::new();
         land(&mut k, case.body);
-        let Asked { work, edges: asked } = work_of(&k, case.blend);
+        let Asked { work, named: wanted } = work_of(&k, case.blend);
         let refused = match k.apply(Ask::on(Lands { body: OUT, from: ASKED }, work, Intent::ChangesFaces)) {
             Err(refused) => refused,
             Ok(made) => {
@@ -135,13 +149,12 @@ fn a_blend_the_kernel_does_not_build_names_the_edges_it_stopped_at_with_their_ca
             faults.push(format!("{case:?}: refused {:?}, not a blend not built", refused.reason));
             continue;
         };
-        if named.is_empty() {
-            faults.push(format!("{case:?}: no edge named"));
+        let got: HashSet<NameId> = named.iter().map(|f| f.edge).collect();
+        let wanted: HashSet<NameId> = wanted.into_iter().collect();
+        if got != wanted {
+            faults.push(format!("{case:?}: named {} edges, not the {} wanted", got.len(), wanted.len()));
         }
         for one in &named {
-            if !asked.contains(&one.edge) {
-                faults.push(format!("{case:?}: named {:?}, not an edge asked", one.edge));
-            }
             if one.why != case.why {
                 faults.push(format!("{case:?}: {:?} named {:?}, not {:?}", one.edge, one.why, case.why));
             }
