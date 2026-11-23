@@ -13,7 +13,8 @@ faces, patch, replace faces, stitch, split body, pattern, pattern of features, m
 solid, a mesh made a body or recognised into exact surfaces, a read solid landed); what an operation means to do to the
 volume and the one rule that judges it (`Intent`, `judge_intent`); what a build gives back (`Landed`, `TrialOutcome`,
 `LandingNote`) or why it refused (`KernelRefusal`, `RefusalReason`, each said through catalogue keys); every question
-the kernel answers about held bodies (`Question`, `Answer`: clashes, the axis of a face, edges, the edges of a face,
+the kernel answers about held bodies (`Question`, `Answer`: clashes, the axis of a face, edges, the edges of a face, the
+edges a blend takes along its chain,
 soundness, volume, solids, kind, box, the largest tolerance, an export mesh); topological names as values with ids fixed
 across machines (`FaceName`, `EdgeName`, `VertexName`, `NameId`), read through `NameLookup` and returned as
 `NamedAfter`; the one tessellation rule (`GeomQuality::deflection` and `GeomQuality::angle`, together

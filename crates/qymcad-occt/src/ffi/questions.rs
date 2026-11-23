@@ -4,9 +4,9 @@
 //! [`super::Code`] and every optional value carries its own [`QymHas`] state.
 
 use super::{
-    Code, QymAxis, QymBodyKind, QymBoxMethod, QymBoxState, QymElement, QymHas, QymLabel, QymMark, QymMeasure, QymName,
-    QymPlacement, QymPoint3, QymPrecision, QymRoomTag, QymRoundness, QymShape, QymSharing, QymSlice, QymSurfaceKind,
-    QymValidity, QymVec3,
+    Code, QymAxis, QymBodyKind, QymBoxMethod, QymBoxState, QymChainReach, QymElement, QymHas, QymLabel, QymMark,
+    QymMeasure, QymName, QymPlacement, QymPoint3, QymPrecision, QymRoomTag, QymRoundness, QymShape, QymSharing,
+    QymSlice, QymSurfaceKind, QymValidity, QymVec3,
 };
 
 /// `qym_ask_kind`: what a shape is.
@@ -201,6 +201,19 @@ pub(crate) struct QymFaceAsk {
     pub(crate) face: QymName,
 }
 layout!(QymFaceAsk, size 16, align 8, shape @ 0, face @ 8);
+
+/// `qym_ask_blend_chain`: the edges a blend of `edges` reaching as `chain` asks takes.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub(crate) struct QymBlendChainAsk {
+    /// The shape (input [`super::QymInput::Asked`]).
+    pub(crate) shape: *const QymShape,
+    /// The edges asked.
+    pub(crate) edges: QymSlice<QymName>,
+    /// How far along tangent edges the blend reaches.
+    pub(crate) chain: Code<QymChainReach>,
+}
+layout!(QymBlendChainAsk, size 32, align 8, shape @ 0, edges @ 8, chain @ 24);
 
 /// The answer of `qym_ask_min_round`: the smallest radius of a round face of the shape, for a shell's wall.
 #[repr(C)]

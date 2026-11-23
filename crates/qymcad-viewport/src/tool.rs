@@ -99,13 +99,31 @@ impl RefusedEdges {
 /// sketch), lit as the selection is ([`crate::picked_overlays`]), as the released commands lit what they had taken.
 /// Reported behaviour: an edge taken by the fillet stood unlit, nothing in the view telling it was held. The edges the
 /// refusal the tool stands at names are lit in the colour of a refusal, an edge picked among them as refused and not as
-/// held: lit as both, the light of the pick covered the refusal.
+/// held: lit as both, the light of the pick covered the refusal. What the operation takes beyond the picks
+/// ([`qymcad_tool::Derived::taken`], the tangent chain of a blend) is lit in its own colour.
 #[must_use]
 pub fn held_picks_overlays(scene: &qymcad_scene::Scene, view: &ToolView<'_>, sag: qymcad_math::Length) -> OverlayList {
     let refused = refused_edges_of(view);
     let held: Vec<qymcad_select::Picked> = held_picks(view).into_iter().filter(|p| !refused.holds(p)).collect();
     let mut list = crate::picked_overlays(scene, &held, sag);
     list.items.extend(refused.lit(scene, sag));
+    // what the blend takes beyond the picks (its tangent chain), each edge lit once, a refused one as refused
+    let mut items: Vec<qymcad_doc::ItemRef> = Vec::new();
+    for taken in view.derived.taken.iter().filter(|t| !refused.holds(t)) {
+        if !items.contains(&taken.item) {
+            items.push(taken.item);
+        }
+    }
+    for item in items {
+        let names: Vec<qymcad_doc::NameId> = view
+            .derived
+            .taken
+            .iter()
+            .filter(|t| t.item == item && !refused.holds(t))
+            .filter_map(|t| t.sub.map(|sub| sub.name()))
+            .collect();
+        list.items.extend(crate::edges_lit(scene, item, &names, OverlayRole::Taken, sag));
+    }
     list
 }
 

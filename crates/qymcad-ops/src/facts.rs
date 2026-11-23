@@ -123,6 +123,11 @@ pub trait DerivedFacts {
     /// chamfer laid the edges a face click gave). `None` when the body is not built or the reference finds nothing.
     fn names_now(&self, body: BodyRef, reference: &TopoRef) -> Option<Vec<NameId>>;
 
+    /// The edges a blend of `ask.edges` of a body takes, along their tangent chain or not as `ask.reach` asks, as the
+    /// kernel lays the chain without a build: what a fillet or a chamfer lights before Enter as the edges it will
+    /// round. Asked of the body the last rebuild built, never waiting on a kernel a job holds.
+    fn blend_chain(&self, ask: BlendChainAsk<'_>) -> ChainFacts;
+
     /// Which bodies of different parts of an assembly go into each other, as the kernel measures the bodies the last
     /// rebuild built where the last solve put them; asked when the person asks, measured once per revision.
     fn clashes(&self, assembly: Id<ComponentRec>) -> ClashFacts;
@@ -209,6 +214,28 @@ pub enum ClashFacts {
     /// The kernel refused the question.
     Refused(KernelRefusal),
     /// Nothing is derived to measure: the facts of a check, of a document nothing was built for.
+    NotDerived,
+}
+
+/// A chain asked ([`DerivedFacts::blend_chain`]): the body, the edges asked of it, how far the blend reaches.
+#[derive(Clone, Copy, Debug)]
+pub struct BlendChainAsk<'a> {
+    /// The body.
+    pub body: BodyRef,
+    /// The edges asked.
+    pub edges: &'a [NameId],
+    /// How far along tangent edges the blend reaches.
+    pub reach: qymcad_doc::EdgeReach,
+}
+
+/// The edges a blend takes before it is built ([`DerivedFacts::blend_chain`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum ChainFacts {
+    /// Every edge the blend takes, each once.
+    Takes(Vec<NameId>),
+    /// Not asked yet: a job holds the kernel, or the body is loading; asked again on a later frame.
+    Asking,
+    /// Nothing to light: no body built, the facts of a check, or the kernel refused the question.
     NotDerived,
 }
 
@@ -467,6 +494,10 @@ impl DerivedFacts for NothingDerived {
 
     fn names_now(&self, _body: BodyRef, _reference: &TopoRef) -> Option<Vec<NameId>> {
         None
+    }
+
+    fn blend_chain(&self, _ask: BlendChainAsk<'_>) -> ChainFacts {
+        ChainFacts::NotDerived
     }
 
     fn clashes(&self, _assembly: Id<ComponentRec>) -> ClashFacts {

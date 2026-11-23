@@ -28,6 +28,7 @@ use crate::{BodyKey, Derived, Found, NodeNote, RebuildRefusal};
 
 mod copies;
 mod finish;
+pub(crate) use finish::reach_of;
 mod profile;
 mod surface;
 

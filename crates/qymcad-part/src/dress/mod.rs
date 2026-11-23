@@ -14,6 +14,7 @@ mod recognise;
 mod rim;
 mod sheets;
 mod splits;
+mod taken;
 mod thread;
 mod walls;
 

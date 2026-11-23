@@ -30,6 +30,7 @@ Fillets and chamfers of named edges, and the exact construction of a blend refus
 - `pub(crate) fn fillet_alone(cx: &Context, source: &Shape, tries: &[AloneTry], reach: AloneReach) -> Result<Vec<Alone>, Refused>` - What each edge of `tries` comes to rounded alone on `source` reaching `chain`, in the order of the tries: each try is the fillet of that one edge as [`fillet`] would build it, the body thrown away.
 - `pub(crate) struct BlendPair` - A result of a blend and the body it blends, for the check that it stands within it ([`kept_in`]).
 - `pub(crate) fn kept_in(cx: &Context, pair: BlendPair<'_>, reach: Length) -> Result<(), Refused>` - THE CHECK THAT A BLEND STANDS WITHIN THE BODY IT BLENDS (`qym_blend_kept_in`), the one every blend passes before it lands: refused `BlendPastBody` where the result stands further past the body than `reach` and its size allow.
+- `pub(crate) fn blend_chain(cx: &Context, shape: &Shape, edges: &[NameId], chain: ChainReach) -> Result<Vec<Label>, Refused>` - The edges a blend of `edges` of `shape` takes, reaching along their tangent chain as `chain` asks: the chains the kernel lays of them, read without a build, each edge once.
 
 ## `qymcad_occt::bridge::blob`
 
@@ -713,6 +714,7 @@ The requests and answers of the entries that ask: question asks, their fixed ans
 - `pub(crate) struct QymFaceAxisOut` - The answer of `qym_ask_face_axis`: [`qymcad_kernel_port::FaceAxis`].
 - `pub(crate) struct QymFaceRow` - A row of `qym_ask_faces`: [`qymcad_kernel_port::FaceInfo`], one per face in the order of the shape.
 - `pub(crate) struct QymFaceAsk` - A face of a shape by name: `qym_ask_face_axis`, `qym_ask_face_edges`.
+- `pub(crate) struct QymBlendChainAsk` - `qym_ask_blend_chain`: the edges a blend of `edges` reaching as `chain` asks takes.
 - `pub(crate) struct QymMinRoundOut` - The answer of `qym_ask_min_round`: the smallest radius of a round face of the shape, for a shell's wall.
 - `pub(crate) struct QymPlacedShape` - A shape placed for a clash question.
 - `pub(crate) struct QymClashAsk` - `qym_ask_interference`: the volume two placed shapes share, measured on copies.

@@ -139,6 +139,7 @@ pub(crate) fn kind_of(k: &Kernel, landed: &Landed) -> Option<BodyKind> {
         | Answer::FaceAxis(_)
         | Answer::Edges(_)
         | Answer::FaceEdges(_)
+        | Answer::BlendChain(_)
         | Answer::EdgeCurvature(_)
         | Answer::Validity(_)
         | Answer::Volume(_)

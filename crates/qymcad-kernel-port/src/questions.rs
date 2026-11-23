@@ -42,6 +42,16 @@ pub enum Question {
         /// The face.
         face: FaceOn,
     },
+    /// The edges a blend of `edges` of a body takes, reaching along their tangent chain as `chain` asks: what the tool
+    /// lights before Enter as the edges the blend will round, the chains the kernel lays, read without a build.
+    BlendChain {
+        /// The body.
+        body: BodyKey,
+        /// The edges asked.
+        edges: Vec<NameId>,
+        /// How far along tangent edges the blend reaches.
+        chain: crate::ChainReach,
+    },
     /// The curvature of the two faces of an edge across it, at stations along it: what tells a rounding that meets its
     /// faces tangent only from one that meets them with its curvature (G2).
     EdgeCurvature {
@@ -313,6 +323,8 @@ pub enum Answer {
     Edges(Vec<EdgeInfo>),
     /// [`Question::FaceEdges`].
     FaceEdges(Vec<NameId>),
+    /// [`Question::BlendChain`]: every edge the blend takes, each once.
+    BlendChain(Vec<NameId>),
     /// [`Question::EdgeCurvature`]: the stations where both faces have their curvature defined; none for an edge with
     /// no two faces of its own (a seam, the point of a pole, a free edge).
     EdgeCurvature(Vec<CurvatureStation>),

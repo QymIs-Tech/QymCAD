@@ -120,6 +120,14 @@ The axis a node reads off the geometry of a body: the line of a straight edge or
 - `pub(crate) fn face_axis(ctx: &Ctx<'_>, body: BodyKey, face: &TopoRef, node: Id<Node>) -> Result<AxisRead, Refusal>` - The axis of a round face of `body`, as the kernel read it when the body landed.
 - `fn edge_named(derived: &BodyDerived, name: NameId, what_edge: Key) -> Result<&MeshEdge<NameId>, AxisMiss>` - The edge of a body under `name`.
 
+## `qymcad_rebuild::blend_chain`
+
+THE EDGES A BLEND TAKES BEFORE IT IS BUILT: the edges of a body a fillet or a chamfer of the edges asked would round,
+
+- `pub struct ChainAsk` - A chain asked: the body, the edges asked of it, and how far along tangent edges the blend reaches.
+- `pub enum ChainAnswer` - What the kernel answered of a chain.
+- `pub fn blend_chain(kernel: &KernelHost, derived: &Derived, ask: &ChainAsk<'_>) -> ChainAnswer` - THE EDGES A BLEND OF `ask.edges` OF `ask.body` TAKES, asked of the kernel when no job holds it: the body as the last rebuild built it, held in the kernel (a body only saved is loaded by the next rebuild first).
+
 ## `qymcad_rebuild::body`
 
 The identity of a derived body: the node that makes it and which of that node's bodies it is. The one job owned
@@ -1032,7 +1040,7 @@ The translators of the nodes that change a body in place: fillet, chamfer, shell
 - `fn radius_of(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<FilletRadius, Refusal>` - The radius of a fillet of the document as the kernel is asked: one radius or a chord across its edges, radii at vertices, or a radius of its own for each edge given one; the vertices and edges read carried into `found`.
 - `fn corner_of(ctx: &Ctx<'_>, node: Id<Node>, corner: &DocFilletCorner) -> Result<FilletCorner, Refusal>` - How the roundings of a fillet of the document meet at a corner, as the kernel is asked: the setback read as the node's distance.
 - `fn section_of(ctx: &Ctx<'_>, node: Id<Node>, section: &DocFilletSection) -> Result<FilletSection, Refusal>` - The curve across a fillet of the document, as the kernel is asked: the shoulder of a conic read as the node's rho.
-- `fn reach_of(reach: EdgeReach) -> qymcad_kernel_port::ChainReach` - How far along tangent edges a blend of the document reaches, as the kernel is asked.
+- `pub(crate) fn reach_of(reach: EdgeReach) -> qymcad_kernel_port::ChainReach` - How far along tangent edges a blend of the document reaches, as the kernel is asked.
 - `fn bevel_corner_of(ctx: &Ctx<'_>, node: Id<Node>, corner: &qymcad_doc::ChamferCorner) -> Result<qymcad_kernel_port::ChamferCorner, Refusal>` - How the bevels of a chamfer of the document meet at a corner, as the kernel is asked: the setback of a blended corner read as the node's distance.
 - `pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Result<Asked, Refusal>` - A chamfer: the edges bevelled by equal legs, two legs or a leg and an angle.
 - `pub(super) fn shell(ctx: &Ctx<'_>, node: Id<Node>, f: &ShellFeature) -> Result<Asked, Refusal>` - A shell: the body hollowed to walls, the picked faces opened.

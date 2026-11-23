@@ -26,7 +26,7 @@ struct Form {
 }
 
 /// The block with its front uprights rounded R3, through the fillet tool.
-fn posts(driver: &mut Driver) {
+pub(crate) fn posts(driver: &mut Driver) {
     Fixture::Block.build(driver).expect("the block");
     let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
     driver.take(&fillet).expect("taken");

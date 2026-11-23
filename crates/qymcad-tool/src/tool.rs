@@ -504,6 +504,9 @@ pub struct Derived {
     pub withheld: Vec<PressKey>,
     /// The values of a slot laid on the bar one by one in place of its readout: the sections of a loft.
     pub items: Vec<crate::SlotItem>,
+    /// What the operation takes beyond what the slots hold, lit apart from the picks before Enter: the edges a blend
+    /// reaches along the tangent chain of the edges picked.
+    pub taken: Vec<Picked>,
     /// The points of the open sketch the tool moves under the pointer (a drag of sketch geometry): no targets of the
     /// snap of the sheet, so a point dragged does not snap to itself nor to the curves it carries, and while the tool
     /// moves some its drag is led to where the cursor snaps.

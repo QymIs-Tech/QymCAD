@@ -13,16 +13,16 @@ use qymcad_kernel_port::{
 use qymcad_math::{Angle, Length};
 
 use crate::ffi::{
-    Code, QymAloneAsk, QymAloneTry, QymBlendCorners, QymBlendKeptAsk, QymBlendLimit, QymBlendLimitAsk, QymChainReach,
-    QymChamferAsk, QymChamferSize, QymEdgeFault, QymEdgeRadii, QymEdgeRadiusRow, QymFilletAsk, QymFilletRadius,
-    QymFilletSection, QymLegAndAngle, QymRadiusAt, QymReferenceFace, QymRoomOut, QymRoomTag, QymSlice, QymTwoLegs,
-    QymVertexRadii, qym_blend_kept_in, qym_blend_room, qym_build_blend_limit, qym_build_chamfer, qym_build_fillet,
-    qym_fillet_alone,
+    Code, QymAloneAsk, QymAloneTry, QymBlendChainAsk, QymBlendCorners, QymBlendKeptAsk, QymBlendLimit,
+    QymBlendLimitAsk, QymChainReach, QymChamferAsk, QymChamferSize, QymEdgeFault, QymEdgeRadii, QymEdgeRadiusRow,
+    QymFilletAsk, QymFilletRadius, QymFilletSection, QymLegAndAngle, QymRadiusAt, QymReferenceFace, QymRoomOut,
+    QymRoomTag, QymSlice, QymTwoLegs, QymVertexRadii, qym_ask_blend_chain, qym_blend_kept_in, qym_blend_room,
+    qym_build_blend_limit, qym_build_chamfer, qym_build_fillet, qym_fillet_alone,
 };
 
-use super::handles::shape_out;
+use super::handles::{rows_out, shape_out};
 use super::status::{BlendCame, Refused, Why, check};
-use super::{Context, Shape, name_record, name_records, point_record};
+use super::{Context, Label, Shape, name_record, name_records, point_record};
 
 /// How near a vertex of the body a point of a radius at a vertex matches it: 1e-6 mm, the point coming from a
 /// rebuild of the same body, so "nearly the same vertex" would be the neighbouring one.
@@ -473,4 +473,23 @@ pub(crate) fn kept_in(cx: &Context, pair: BlendPair<'_>, reach: Length) -> Resul
     // SAFETY: the context, the request and both shapes it points to live for the call; the entry writes nothing.
     let status = unsafe { qym_blend_kept_in(cx.record(), &raw const ask) };
     check(&status, "blend/check")
+}
+
+/// The edges a blend of `edges` of `shape` takes, reaching along their tangent chain as `chain` asks: the chains the
+/// kernel lays of them, read without a build, each edge once.
+pub(crate) fn blend_chain(
+    cx: &Context,
+    shape: &Shape,
+    edges: &[NameId],
+    chain: ChainReach,
+) -> Result<Vec<Label>, Refused> {
+    let step = "ask/blend-chain";
+    let names = name_records(edges);
+    let ask = QymBlendChainAsk { shape: shape.ptr(), edges: QymSlice::of(&names), chain: chain_record(chain) };
+    let rows: Vec<crate::ffi::QymLabel> = rows_out(step, |out| {
+        // SAFETY: the context, the request, its list and the shape it points to live for the call; `out` points at a
+        // local.
+        unsafe { qym_ask_blend_chain(cx.record(), &raw const ask, out) }
+    })?;
+    rows.into_iter().map(|r| Label::of(r).ok_or_else(|| Refused::fault(step, "an edge label of no code"))).collect()
 }

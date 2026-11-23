@@ -163,6 +163,7 @@ scheme-color-dim-helper-ring = обведення навколо помічни�
 scheme-group-select = вибір і наведення
 scheme-color-selected = вибране
 scheme-color-highlight = під курсором і вибраний датум
+scheme-color-taken = взято разом із вибраним
 scheme-color-active = те, що зараз тягнуть
 scheme-color-handle = ручка команди, за яку можна потягнути
 scheme-color-handle-face = ручка-стрілка на грані

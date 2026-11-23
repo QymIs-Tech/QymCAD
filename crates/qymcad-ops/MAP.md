@@ -413,6 +413,8 @@ The facts of the derived data a check or an apply may read: what the rebuild and
 - `pub struct EdgeFacts` - An edge of a body as it was last built, in world space ([`DerivedFacts::edge_facts`]).
 - `pub struct Clash` - Two bodies of different parts of an assembly that go into each other, or that the kernel could not measure.
 - `pub enum ClashFacts` - The clashes of an assembly ([`DerivedFacts::clashes`]).
+- `pub struct BlendChainAsk` - A chain asked ([`DerivedFacts::blend_chain`]): the body, the edges asked of it, how far the blend reaches.
+- `pub enum ChainFacts` - The edges a blend takes before it is built ([`DerivedFacts::blend_chain`]).
 - `pub enum RuleState` - Whether a joint, a mate or a relation of an assembly holds ([`DerivedFacts::rule_state`]).
 - `pub struct PullAsk` - A body of a component grabbed and pulled ([`DerivedFacts::pull`]).
 - `pub enum PullFacts` - What a pull leads and where it puts what it moves ([`DerivedFacts::pull`]).
@@ -449,6 +451,7 @@ The facts of the derived data a check or an apply may read: what the rebuild and
   - `fn edge_facts(&self, _body: BodyRef, _edge: &TopoRef) -> Option<EdgeFacts>`
   - `fn seen_place(&self, _body: BodyRef, _name: NameId) -> Option<PlaceHint>`
   - `fn names_now(&self, _body: BodyRef, _reference: &TopoRef) -> Option<Vec<NameId>>`
+  - `fn blend_chain(&self, _ask: BlendChainAsk<'_>) -> ChainFacts`
   - `fn clashes(&self, _assembly: Id<ComponentRec>) -> ClashFacts`
   - `fn pull(&self, _ask: PullAsk) -> PullFacts`
   - `fn surface_kinds(&self, _ask: KindsAsk) -> KindFacts`

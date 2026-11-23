@@ -376,6 +376,8 @@ impl Scope<'_> {
             lit: Vec::new(),
             withheld: Vec::new(),
             items: Vec::new(),
+            // a plugin's tool lights only what it holds: what a blend reaches along a chain is a blend's of the host
+            taken: Vec::new(),
             moving: Vec::new(),
             drawing_from: None,
             closes_at: None,

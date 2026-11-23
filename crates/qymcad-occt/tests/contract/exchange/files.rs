@@ -159,6 +159,7 @@ fn read_parts(k: &mut Kernel, tree: &ExactTree) -> Vec<ReadPart> {
             | Answer::FaceAxis(_)
             | Answer::Edges(_)
             | Answer::FaceEdges(_)
+            | Answer::BlendChain(_)
             | Answer::EdgeCurvature(_)
             | Answer::Validity(_)
             | Answer::Volume(_)

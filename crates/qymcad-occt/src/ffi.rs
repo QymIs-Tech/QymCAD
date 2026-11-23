@@ -136,8 +136,8 @@ pub(crate) use profile::{
     QymToolEnds, QymTorusSize, QymUpToFaceReach, QymUpToPlaneReach, QymWire, QymWireEdge, QymWireLoop,
 };
 pub(crate) use questions::{
-    QymBlendKeptAsk, QymBoundsAsk, QymBoundsOut, QymClashAsk, QymCurvatureRow, QymEdgeCurvatureAsk, QymFaceAsk,
-    QymFaceAxisOut, QymFaceRow, QymInterferenceOut, QymKindOut, QymMarksOut, QymMinRoundOut, QymNamesAsk,
+    QymBlendChainAsk, QymBlendKeptAsk, QymBoundsAsk, QymBoundsOut, QymClashAsk, QymCurvatureRow, QymEdgeCurvatureAsk,
+    QymFaceAsk, QymFaceAxisOut, QymFaceRow, QymInterferenceOut, QymKindOut, QymMarksOut, QymMinRoundOut, QymNamesAsk,
     QymNamesHeldOut, QymPairAsk, QymPlacedShape, QymRoomOut, QymShareOut, QymSolidRow, QymToleranceOut, QymValidityOut,
     QymVolumeAsk, QymVolumeOut,
 };
@@ -381,6 +381,13 @@ unsafe extern "C" {
     pub(crate) fn qym_ask_face_edges(
         cx: *const QymContext,
         ask: *const QymFaceAsk,
+        rows: *mut *mut QymRows,
+    ) -> QymStatus;
+
+    /// The edges a blend of the edges asked takes, along their tangent chain or not: rows of [`QymLabel`], each once.
+    pub(crate) fn qym_ask_blend_chain(
+        cx: *const QymContext,
+        ask: *const QymBlendChainAsk,
         rows: *mut *mut QymRows,
     ) -> QymStatus;
 

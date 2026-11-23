@@ -468,11 +468,12 @@ impl Recipe for Fillet {
         &self.spec
     }
 
-    fn derive(&self, state: &ToolState, _read: &ToolRead<'_>) -> Derived {
+    fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
         let radius = state.input(&self.radius).cloned().unwrap_or(ValueInput::Literal(FILLET_RADIUS));
         Derived {
             words: edges_said(state, &self.edges).into_iter().collect(),
             defaults: vec![FieldSet { field: self.own.clone(), input: radius }],
+            taken: super::taken::chain_taken(state, &self.edges, &self.tangent, read),
             ..Derived::default()
         }
     }

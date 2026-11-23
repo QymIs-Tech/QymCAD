@@ -435,7 +435,7 @@ The chamfer of the edges of a body: one setback, two, or a setback and an angle,
   - `fn build(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<FeatureKind, Wanted>`
   - `fn read_back(&self, kind: &FeatureKind, state: &mut ToolState)`
   - `fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer` - While "Reference face" sent the next click there, a face clicked is the reference face - the one held clicked again is let go - and the press lets go; any other click goes where its kind goes.
-  - `fn derive(&self, state: &ToolState, _read: &ToolRead<'_>) -> Derived` - What the click on the reference face said, once, on the status line, as the released `take_reference_face` said it: the face set, or let go; and off the symmetric chamfer, on the plate, that the asymmetry applies to the edges selected; the edges of a face picked read as recorded ([`edges_said`]).
+  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - What the click on the reference face said, once, on the status line, as the released `take_reference_face` said it: the face set, or let go; and off the symmetric chamfer, on the plate, that the asymmetry applies to the edges selected; the edges of a face picked read as recorded ([`edges_said`]).
   - `fn pressed(&self, state: &ToolState, press: &PressKey) -> PressAnswer` - "Reference face" sends the next click to the reference face; pressed again it takes that back.
   - `fn frame(&self) -> Option<&dyn FrameHooks>`
 - `impl FrameHooks for Chamfer`
@@ -501,7 +501,7 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
   - `fn own_radii(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef) -> Result<Vec<EdgeOwnRadius>, Wanted>` - The edges picked with the radius each holds, where the switch "Radius per edge" is ticked: one entry an edge, in the order they were picked; a face picked takes the fillet's radius.
 - `impl Recipe for Fillet`
   - `fn spec(&self) -> &ToolSpec`
-  - `fn derive(&self, state: &ToolState, _read: &ToolRead<'_>) -> Derived`
+  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived`
   - `fn build(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<FeatureKind, Wanted>`
   - `fn read_back(&self, kind: &FeatureKind, state: &mut ToolState)`
   - `fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer`
@@ -831,6 +831,12 @@ The splits by a plane: a body split into pieces of one part, and the faces of a 
 - `fn split(bench: &WorkbenchId, splits: Splits) -> Result<Dressing, PartFault>` - A split and its contract: the plane taken from the top face of the block, 5 below it.
 - `pub(super) fn split_body(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - Split body and its contract.
 - `pub(super) fn split_face(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - Split face and its contract.
+
+## `qymcad_part::dress::taken`
+
+WHAT A BLEND TAKES BEYOND ITS PICKS: the edges of the tangent chain of the edges a fillet or a chamfer holds, asked
+
+- `pub(super) fn chain_taken(state: &ToolState, slot: &SlotKey, tangent: &SwitchKey, read: &ToolRead<'_>) -> Vec<qymcad_select::Picked>` - THE EDGES THE BLEND OF THE EDGES HELD TAKES BEYOND THEM, as the kernel lays their chain (the switch along tangent edges ticked or not), lit before Enter apart from the picks: the edges of the faces picked and the edges picked, asked of the body they stand on.
 
 ## `qymcad_part::dress::thread::contract`
 

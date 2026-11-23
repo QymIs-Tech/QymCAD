@@ -17,6 +17,8 @@
 //!   nothing is built yet.
 //! - [`part_body_after`]: the same body after a node, what a node put in there works on.
 //! - [`export_set`]: which bodies an export writes, where and in what form.
+//! - [`blend_chain`]: the edges a blend of the edges asked takes, along their tangent chain or not, before it is
+//!   built.
 //! - [`interference`]: which bodies of different parts of an assembly go into each other, asked on demand and
 //!   remembered by revision ([`InterferenceMemo`]).
 //! - [`RebuildRefusal`]: what the translation itself refuses, in words.
@@ -26,6 +28,7 @@
 mod anchors;
 mod assembly;
 mod axis;
+mod blend_chain;
 mod body;
 mod build;
 mod cache;
@@ -61,6 +64,7 @@ mod translate;
 mod wave;
 
 pub use assembly::{PullOf, PullOn, asm_problem, pull_poses};
+pub use blend_chain::{ChainAnswer, ChainAsk, blend_chain};
 pub use body::BodyKey;
 pub use cache::{CACHE_VERSION, CacheRefusal};
 pub use chain::{part_body_after, part_body_of, passed_on};

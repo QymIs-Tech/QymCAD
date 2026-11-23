@@ -1,4 +1,5 @@
-//! A REFUSED BLEND LIGHTS ITS EDGE IN THE VIEW, driven through the window: on the block 40 x 30 x 10 the top front edge
+//! WHAT A BLEND LIGHTS IN THE VIEW BEFORE ENTER, driven through the window: the edge its refusal names, and the chain
+//! of tangent edges it takes. A REFUSED BLEND LIGHTS ITS EDGE: on the block 40 x 30 x 10 the top front edge
 //! taken by the fillet, and by the chamfer, at a size the faces hold shows no colour of a refusal; at 12, past the 10 of
 //! the front face, the edge the refusal names stands lit in the colour of a refusal said in words (the fillet refused
 //! as past its faces, the chamfer as a leg too big, the edge named by the kernel); brought back to 2, the light goes.
@@ -113,4 +114,46 @@ fn a_blend_refused_lights_the_edge_it_names_in_the_colour_of_a_refusal() {
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The middle three quarters of the top left line of the block with its front uprights rounded R3 (`part_reach`):
+/// the line the tangent chain of the top front line runs on to past the arc.
+const SIDE_FROM: Point3 = Point3 { x: 0.0, y: 8.0, z: 10.0 };
+const SIDE_TO: Point3 = Point3 { x: 0.0, y: 25.0, z: 10.0 };
+
+/// The pixels of `colour` along the top left line, the frames after the last answer drawn.
+fn lit_along_the_side(driver: &mut Driver, colour: egui::Color32) -> usize {
+    driver.settle().expect("settled");
+    driver.frames_seen(FRAMES_AFTER, |_| {});
+    let from = driver.on_screen(SIDE_FROM).expect("the side on the screen");
+    let to = driver.on_screen(SIDE_TO).expect("the side on the screen");
+    pixels_along(driver, ScreenLine { from, to }, colour)
+}
+
+/// THE CHAIN A BLEND TAKES IS LIT BEFORE ENTER: on the block whose front uprights are rounded R3, the top front line
+/// taken by the fillet with "Along tangent edges" ticked lights the line the chain runs on to past the arc, in the
+/// colour of what a command takes beyond its picks; unticked, that line is not lit; ticked again, it is.
+#[test]
+fn the_tangent_chain_a_fillet_takes_is_lit_before_enter_and_not_unticked() {
+    use qymcad_tool::{Lit, SwitchIs, SwitchKey};
+    let mut driver = start("fillet-chain-lit");
+    crate::part_reach::posts(&mut driver);
+    let taken = crate::sketch::role_colour(&driver, qymcad_scheme::Role::Taken);
+    let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
+    driver.take(&fillet).expect("taken");
+    driver.click_aim(&Aim::Edge(Point3 { x: 20.0, y: 0.0, z: 10.0 })).expect("the top front line clicked");
+    let off = driver.on_screen(OFF_THE_BODY).expect("a place off the body on the screen");
+    driver.rest_over(off);
+    let switch = |lit| SwitchIs { key: SwitchKey::of(code!("tangent")), is: lit };
+    driver.set_switch(&switch(Lit::On)).expect("ticked");
+    let ticked = lit_along_the_side(&mut driver, taken);
+    driver.set_switch(&switch(Lit::Off)).expect("unticked");
+    let unticked = lit_along_the_side(&mut driver, taken);
+    driver.set_switch(&switch(Lit::On)).expect("ticked again");
+    let again = lit_along_the_side(&mut driver, taken);
+    driver.quit();
+    assert!(
+        ticked >= LIT_AT_LEAST && again >= LIT_AT_LEAST && unticked * 4 < ticked,
+        "pixels of the colour of what is taken along the side: ticked {ticked}, unticked {unticked}, again {again}"
+    );
 }

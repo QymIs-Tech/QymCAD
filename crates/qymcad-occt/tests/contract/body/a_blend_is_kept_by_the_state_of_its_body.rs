@@ -187,6 +187,7 @@ fn rounded_beside_the_seam(quarter: Quarter) -> Result<f64, String> {
         | Answer::FaceAxis(_)
         | Answer::Edges(_)
         | Answer::FaceEdges(_)
+        | Answer::BlendChain(_)
         | Answer::EdgeCurvature(_)
         | Answer::Validity(_)
         | Answer::Volume(_)

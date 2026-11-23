@@ -27,14 +27,14 @@ use qymcad_math::{Affine3, Angle, AxisLine, Box3, Frame3, Length, Placement, Poi
 use qymcad_mesh::cylinders::{Around, CylinderSide, analyse};
 use qymcad_mesh::{EdgeShape, MeshEdge, TriangleIndex};
 use qymcad_ops::{
-    AnchorAsk, BodyFacts, BodyMade, Clash, ClashFacts, DatumAt, DerivedFacts, DragLead, EdgeFacts, FaceAxis, FaceFacts,
-    FacePlace, Grab, KindFacts, KindsAsk, MeshCounts, PlacedComponent, ProjSource, ProjectedEdge, PullAsk, PullFacts,
-    PullMechanism, RoundFace, RuleState, drag_lead,
+    AnchorAsk, BlendChainAsk, BodyFacts, BodyMade, ChainFacts, Clash, ClashFacts, DatumAt, DerivedFacts, DragLead,
+    EdgeFacts, FaceAxis, FaceFacts, FacePlace, Grab, KindFacts, KindsAsk, MeshCounts, PlacedComponent, ProjSource,
+    ProjectedEdge, PullAsk, PullFacts, PullMechanism, RoundFace, RuleState, drag_lead,
 };
 use qymcad_rebuild::{
-    BodyDerived, BodyKey, DatumPlace, Derived, FreedomAsk, FreedomMemo, InterferenceAnswer, InterferenceAsk,
-    InterferenceMemo, KernelHost, PullOf, PullOn, Sheetness, SlotOf, component_freedom, interference, part_body_after,
-    part_body_of, pull_poses, rule_state,
+    BodyDerived, BodyKey, ChainAnswer, ChainAsk, DatumPlace, Derived, FreedomAsk, FreedomMemo, InterferenceAnswer,
+    InterferenceAsk, InterferenceMemo, KernelHost, PullOf, PullOn, Sheetness, SlotOf, blend_chain, component_freedom,
+    interference, part_body_after, part_body_of, pull_poses, rule_state,
 };
 use qymcad_threads::ThreadBudget;
 
@@ -436,6 +436,16 @@ impl DerivedFacts for Facts {
 
     fn names_now(&self, body: BodyRef, reference: &TopoRef) -> Option<Vec<NameId>> {
         self.derived.resolve(reference, BodyKey::from(body)).ok().filter(|names| !names.is_empty())
+    }
+
+    fn blend_chain(&self, ask: BlendChainAsk<'_>) -> ChainFacts {
+        let Some(seat) = &self.seat else { return ChainFacts::NotDerived };
+        let asked = ChainAsk { body: BodyKey::from(ask.body), edges: ask.edges, reach: ask.reach };
+        match blend_chain(&seat.kernel, &self.derived, &asked) {
+            ChainAnswer::Takes(edges) => ChainFacts::Takes(edges),
+            ChainAnswer::Busy => ChainFacts::Asking,
+            ChainAnswer::Nothing => ChainFacts::NotDerived,
+        }
     }
 
     fn clashes(&self, assembly: Id<ComponentRec>) -> ClashFacts {

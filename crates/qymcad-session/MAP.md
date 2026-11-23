@@ -187,6 +187,7 @@ The facts of the latest derived data, as the checks and the writes of the operat
   - `fn edge_facts(&self, body: BodyRef, edge: &TopoRef) -> Option<EdgeFacts>` - The length is the edge's curve as the kernel laid it ([`BodyDerived::lines`]), its pieces added up; a closed edge (a whole circle) closes its last piece.
   - `fn seen_place(&self, body: BodyRef, name: NameId) -> Option<PlaceHint>`
   - `fn names_now(&self, body: BodyRef, reference: &TopoRef) -> Option<Vec<NameId>>`
+  - `fn blend_chain(&self, ask: BlendChainAsk<'_>) -> ChainFacts`
   - `fn clashes(&self, assembly: Id<ComponentRec>) -> ClashFacts`
   - `fn pull(&self, ask: PullAsk) -> PullFacts` - The lead of the drag by the one rule of the operations ([`drag_lead`]); a mechanism pulled by the rebuild's pull ([`pull_poses`]); a component nothing holds carried by the pointer's move as it is.
   - `fn surface_kinds(&self, ask: KindsAsk) -> KindFacts` - The count of the session's seat of counts: what landed for the body, its derived revision and the settings, or the count noted for the next tick to start.

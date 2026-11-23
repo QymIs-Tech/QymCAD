@@ -57,6 +57,8 @@ before its first rebuild lands.
 - `pull_poses`, `PullOf`, `PullOn` - the assembly solved with a grabbed point led toward the pointer
 - `component_freedom`, `FreedomMemo`, `rule_state` - the freedoms a component keeps and the state of a joint, a mate
   or a relation after the last solve
+- `blend_chain`, `ChainAsk`, `ChainAnswer` - the edges a blend of the edges asked takes along their tangent chain or not,
+  asked of the kernel before the blend is built, never waiting on a kernel a job holds
 - `interference`, `InterferenceAsk`, `InterferenceMemo` - the clashes of the parts of an assembly, measured by the
   kernel once per revision and remembered
 - `part_body_of`, `part_body_after` - the body a part leaves at the rollback bar, or after a node, by the document alone

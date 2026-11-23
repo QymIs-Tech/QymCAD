@@ -203,6 +203,8 @@ roles! {
     Selected = "selected", "scheme-color-selected", Select, (255, 170, 60);
     /// Attention is here: under the cursor, a selected datum, the copies in a pattern preview.
     Highlight = "highlight", "scheme-color-highlight", Select, (250, 210, 110);
+    /// Taken by the command beyond what is picked: the edges a blend reaches along the tangent chain of a pick.
+    Taken = "taken", "scheme-color-taken", Select, (170, 140, 255);
     /// Working right now: a handle being dragged, a joint being turned.
     Active = "active", "scheme-color-active", Select, (250, 200, 90);
     /// A handle of a command that can be dragged.

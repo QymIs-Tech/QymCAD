@@ -47,6 +47,10 @@ pub(super) fn answer(asking: &Asking<'_>, question: &Question) -> Result<Answer,
             let labels = bridge::face_edges(cx, asked(face.body)?, face.face)?;
             Answer::FaceEdges(labels.into_iter().filter_map(bridge::Label::name).collect())
         }
+        Question::BlendChain { body, edges, chain } => {
+            let labels = bridge::blend_chain(cx, asked(*body)?, edges, *chain)?;
+            Answer::BlendChain(labels.into_iter().filter_map(bridge::Label::name).collect())
+        }
         Question::EdgeCurvature { body, edge, stations } => Answer::EdgeCurvature(
             bridge::edge_curvature(cx, asked(*body)?, *edge, *stations)?.into_iter().map(station_of).collect(),
         ),

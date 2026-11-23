@@ -54,11 +54,17 @@ inline bool chain_known(QymChainReach chain) {
     return chain == QymChainReach::Tangent || chain == QymChainReach::Asked;
 }
 
+/// The maker `mk` set to reach along the tangent chain of the edges asked, or the edges asked only, as `chain` says.
+template <class Maker>
+void reach_along(Maker& mk, QymChainReach chain) {
+    mk.SetTangentPropagation(chain == QymChainReach::Tangent);
+}
+
 /// The maker `mk` set as `job` asks: to reach along the tangent chain of the edges asked or the edges asked only, and
 /// to stand its corners back from their vertices.
 template <class Maker>
 void propagate(Maker& mk, const BlendJob& job) {
-    mk.SetTangentPropagation(job.chain == QymChainReach::Tangent);
+    reach_along(mk, job.chain);
     mk.SetCornerSetback(job.setback);
 }
 

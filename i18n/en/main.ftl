@@ -163,6 +163,7 @@ scheme-color-dim-helper-ring = outline around the helper
 scheme-group-select = Selection and hover
 scheme-color-selected = selected
 scheme-color-highlight = under the cursor and selected datum
+scheme-color-taken = taken along with the pick
 scheme-color-active = what is being dragged right now
 scheme-color-handle = command handle you can drag
 scheme-color-handle-face = arrow handle on a face

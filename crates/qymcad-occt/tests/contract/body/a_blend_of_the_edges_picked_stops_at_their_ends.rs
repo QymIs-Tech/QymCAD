@@ -190,3 +190,55 @@ fn on_a_block_no_tangent_edge_runs_on_from_the_two_reaches_take_off_alike() {
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+/// THE EDGES A BLEND TAKES ARE KNOWN BEFORE IT IS BUILT: the top front line of the block with its uprights rounded,
+/// asked along tangent edges, takes the whole rim of the top - its four lines and four arcs, every one at the height of
+/// the top - and asked alone takes itself only; asked twice, the same answer; and the edges the kernel then rounds along
+/// the chain are the ones it answered (a rounding of all of them takes the volume of a rounding of the line asked).
+#[test]
+fn the_edges_a_blend_takes_along_its_chain_are_known_before_it_is_built() {
+    let mut k = Kernel::new();
+    posts(&mut k);
+    let line = k.edge(POSTS, Point3 { x: SIDE / 2.0, y: 0.0, z: SIDE });
+    let ask = |k: &Kernel, chain: ChainReach| {
+        let question = qymcad_kernel_port::Question::BlendChain {
+            body: qymcad_kernel_port::BodyKey::from_bits(POSTS),
+            edges: vec![line],
+            chain,
+        };
+        let answer = k.ask(&question);
+        let qymcad_kernel_port::Answer::BlendChain(edges) = answer else { panic!("the chain answered {answer:?}") };
+        edges
+    };
+    let along = ask(&k, ChainReach::Tangent);
+    let picked_only = ask(&k, ChainReach::Asked);
+    let top: Vec<NameId> =
+        k.edges(POSTS).into_iter().filter(|e| (e.edge.middle.z - SIDE).abs() < 1e-6).map(|e| e.edge.name).collect();
+    let mut faults = Vec::new();
+    if along.len() != 8 || along.iter().any(|edge| !top.contains(edge)) {
+        faults.push(format!("along tangent edges: {} edges, not the 8 of the rim of the top", along.len()));
+    }
+    if picked_only != vec![line] {
+        faults.push(format!("the line asked only: {picked_only:?}, not the line"));
+    }
+    if ask(&k, ChainReach::Tangent) != along {
+        faults.push("asked twice, another answer".to_owned());
+    }
+    let rounded = |k: &mut Kernel, edges: Vec<NameId>, body: u64| {
+        let work = Work::Fillet(FilletAsk {
+            edges: EdgeChoice::Named { edges },
+            radius: FilletRadius::Constant { radius: Length::mm(1.0) },
+            chain: ChainReach::Tangent,
+            corner: qymcad_kernel_port::FilletCorner::Ball,
+            section: qymcad_kernel_port::FilletSection::Circular,
+        });
+        k.apply(Ask::on(Lands { body, from: POSTS }, work, Intent::ChangesFaces)).expect("the rounding");
+        k.volume(body)
+    };
+    let of_line = rounded(&mut k, vec![line], OUT);
+    let of_chain = rounded(&mut k, along, OUT + 1);
+    if (of_line - of_chain).abs() > 1e-6 {
+        faults.push(format!("the line along its chain took {of_line} mm^3, the chain answered {of_chain}"));
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

@@ -344,9 +344,13 @@ impl Recipe for Chamfer {
     /// What the click on the reference face said, once, on the status line, as the released `take_reference_face`
     /// said it: the face set, or let go; and off the symmetric chamfer, on the plate, that the asymmetry applies to the
     /// edges selected; the edges of a face picked read as recorded ([`edges_said`]).
-    fn derive(&self, state: &ToolState, _read: &ToolRead<'_>) -> Derived {
+    fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
         let info = |key| qymcad_notice::Notice { tone: qymcad_phrase::Tone::Info, phrase: Phrase::new(key) };
-        let mut derived = Derived { words: edges_said(state, &self.edges).into_iter().collect(), ..Derived::default() };
+        let mut derived = Derived {
+            words: edges_said(state, &self.edges).into_iter().collect(),
+            taken: super::taken::chain_taken(state, &self.edges, &self.tangent, read),
+            ..Derived::default()
+        };
         if state.choice(&self.size) != Some(&self.symmetric) {
             derived.says.push(info(key!("cmd-asym-note")));
         }

@@ -152,6 +152,16 @@ struct QymFaceAsk {
 };
 QYM_LAYOUT(QymFaceAsk, 16, 8);
 
+/// `qym_ask_blend_chain`: `shape` (Asked); the edges a blend of `edges` reaching as `chain` asks takes, one row a label.
+struct QymBlendChainAsk {
+    const QymShape* shape;
+    QymSlice<QymName> edges;
+    QymChainReach chain;
+};
+QYM_LAYOUT(QymBlendChainAsk, 32, 8);
+QYM_AT(QymBlendChainAsk, edges, 8);
+QYM_AT(QymBlendChainAsk, chain, 24);
+
 /// The smallest radius of a round face.
 struct QymMinRoundOut {
     QymHas state;

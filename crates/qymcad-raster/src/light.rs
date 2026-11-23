@@ -187,5 +187,6 @@ pub fn role_colour(role: OverlayRole, palette: &Palette) -> Rgb {
         OverlayRole::Warning => Role::Warning,
         OverlayRole::Error => Role::Error,
         OverlayRole::Refusal => Role::ErrorMild,
+        OverlayRole::Taken => Role::Taken,
     })
 }

@@ -147,7 +147,7 @@ fn section_of(ctx: &Ctx<'_>, node: Id<Node>, section: &DocFilletSection) -> Resu
 }
 
 /// How far along tangent edges a blend of the document reaches, as the kernel is asked.
-fn reach_of(reach: EdgeReach) -> qymcad_kernel_port::ChainReach {
+pub(crate) fn reach_of(reach: EdgeReach) -> qymcad_kernel_port::ChainReach {
     match reach {
         EdgeReach::TangentChain => qymcad_kernel_port::ChainReach::Tangent,
         EdgeReach::PickedOnly => qymcad_kernel_port::ChainReach::Asked,
