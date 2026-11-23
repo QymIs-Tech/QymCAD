@@ -128,6 +128,7 @@ fn blend_reasons() -> Vec<RefusalReason> {
         RefusalReason::ChamferTooBig {
             leg: Length::mm(4.0),
             faults: vec![BlendEdgeFault { edge: a_name(8), why: BlendStage::NoStart }],
+            largest: Some(Length::mm(2.5)),
         },
         RefusalReason::BlendNotBuilt {
             scope: EdgeScope::TheseEdges,

@@ -131,12 +131,12 @@ pub struct BlendEdgeFault {
 }
 
 /// What one edge of a fillet does accept: the largest radius its planar faces hold, measured before any build, or
-/// where they are not measured the largest of a half, a quarter and a tenth of the radius asked it takes alone.
+/// where they are not measured the largest it takes alone, found by halving the radius asked to under 1 % of it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum EdgeTakes {
     /// It takes this radius.
     UpTo {
-        /// The largest radius it takes: the most its faces hold, or the largest share tried that it takes.
+        /// The largest radius it takes: the most its faces hold, or the largest found by halving that it takes.
         radius: Length,
     },
     /// It takes none: its ends run into the tangent junction of an earlier fillet, a limit of the kernel.
@@ -284,6 +284,9 @@ pub enum RefusalReason {
         leg: Length,
         /// The edges the kernel named, each with where its bevel stopped; empty where it named none.
         faults: Vec<BlendEdgeFault>,
+        /// The largest leg the chamfer of these edges builds at, found by halving the leg asked; `None` where none
+        /// of it builds, or it was not looked for.
+        largest: Option<Length>,
     },
     /// The kernel could not blend at this size.
     BlendNotBuilt {

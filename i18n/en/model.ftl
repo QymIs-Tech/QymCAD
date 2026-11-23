@@ -999,7 +999,11 @@ kernel-chamfer-too-big = { $named ->
         [0] A chamfer leg of { $leg } is larger than a face beside the edge
         [one] A chamfer leg of { $leg } is larger than a face beside one edge
        *[other] A chamfer leg of { $leg } is larger than a face beside { $named } edges
-    }. Make the leg smaller.
+    }: { $takes }.
+# Part of kernel-chamfer-too-big: the largest leg the chamfer builds at.
+kernel-chamfer-takes-up-to = the largest leg that builds is { $leg }. Make the leg smaller
+# Part of kernel-chamfer-too-big: no leg was found that builds.
+kernel-chamfer-takes-smaller = make the leg smaller
 # A draft refusal: one face cannot be tilted from this neutral plane.
 kernel-draft-face-cannot-tilt = One of the faces cannot be tilted by { $angle }° from this neutral plane. Use a smaller angle or another neutral face.
 # A draft refusal: the faces cannot be tilted at this angle.

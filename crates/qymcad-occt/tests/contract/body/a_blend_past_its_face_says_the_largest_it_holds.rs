@@ -219,3 +219,57 @@ fn a_rounding_past_its_face_says_the_largest_it_holds() {
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+/// How near the largest a rounding of an edge its faces are not measured on is said: the halving of the radius asked
+/// to under 1 % of it, 8 / 2^7 for R8.
+const HALVED_WITHIN: f64 = 8.0 / 128.0;
+
+/// A ROUNDING OF A ROUND EDGE PAST ITS FACE SAYS THE LARGEST IT TAKES, found by halving: the rim of a boss of R5 and 3
+/// high on a plate 5 thick rounded R8 takes up to its height, 3.
+#[test]
+fn a_rounding_of_a_rim_past_its_side_says_the_largest_it_takes_to_a_hundredth() {
+    let mut k = Kernel::new();
+    let plate = block_at(Vec3 { x: 20.0, y: 20.0, z: 5.0 }, Point3 { x: -10.0, y: -10.0, z: -5.0 }, Combine::NewBody);
+    k.apply(Ask::new_body(STEP_LOWER, plate)).expect("the plate");
+    let boss = crate::contract::fixture::rod_at(
+        crate::contract::fixture::Rod { radius: 5.0, height: 3.0 },
+        Point3::ORIGIN,
+        Combine::Add,
+    );
+    k.apply(Ask::on(Lands { body: BODY, from: STEP_LOWER }, boss, Intent::AddsVolume)).expect("the boss");
+    let rim = k.edge(BODY, Point3 { x: -5.0, y: 0.0, z: 3.0 });
+    let landed = k.apply(Ask::on(
+        Lands { body: OUT, from: BODY },
+        fillet(EdgeChoice::Named { edges: vec![rim] }, 8.0),
+        Intent::ChangesFaces,
+    ));
+    let Err(refused) = landed else { panic!("the rim rounded R8 landed") };
+    let RefusalReason::FilletRadiusTooBig { issues, .. } = &refused.reason else {
+        panic!("the rim rounded R8 was refused {:?}", refused.reason)
+    };
+    let said: Vec<EdgeTakes> = issues.iter().map(|i| i.takes).collect();
+    assert!(
+        matches!(said.as_slice(), [EdgeTakes::UpTo { radius }] if radius.mm <= 3.0 && radius.mm >= 3.0 - HALVED_WITHIN),
+        "the rim of 3 high said it takes {said:?}"
+    );
+}
+
+/// A BEVEL PAST ITS FACE SAYS THE LARGEST LEG THAT BUILDS, found by halving: the top front edge of a block of 10
+/// bevelled 12 builds up to the side of 10.
+#[test]
+fn a_bevel_past_its_face_says_the_largest_leg_that_builds() {
+    let mut k = Kernel::new();
+    made(&mut k, Body::Block);
+    let edge = k.edge(BODY, Point3 { x: 5.0, y: 0.0, z: 10.0 });
+    let work = crate::contract::cross_shapes::chamfer(EdgeChoice::Named { edges: vec![edge] }, 12.0);
+    let Err(refused) = k.apply(Ask::on(Lands { body: OUT, from: BODY }, work, Intent::ChangesFaces)) else {
+        panic!("the bevel of 12 landed")
+    };
+    let RefusalReason::ChamferTooBig { largest, .. } = refused.reason else {
+        panic!("the bevel of 12 was refused {:?}", refused.reason)
+    };
+    assert!(
+        largest.is_some_and(|l| l.mm <= 10.0 && l.mm >= 10.0 - 12.0 / 128.0),
+        "the bevel of 12 on a block of 10 said the largest leg {largest:?}"
+    );
+}

@@ -25,8 +25,9 @@ use crate::memo::{Asked, Group, MemoKey, SharedMemo};
 /// rounded into its apex a run-out over a quarter of the edge was not built, over half and over the whole of it was.
 const RUN_OUT_OVER: &[f64] = &[0.5, 1.0];
 
-/// The shares of the radius an edge refused alone is tried at, to say what it does take.
-const TAKES_UP_TO: &[f64] = &[0.5, 0.25, 0.1];
+/// How many halvings the largest radius an edge refused takes alone is found to: the radius asked over 2^7, under 1 %
+/// of it. Measured on ten bodies, eight builds found it to 1e-2 and twelve to 1e-3, 18 to 175 ms all told.
+const HALVINGS: u32 = 7;
 
 /// The edges a blend takes and what it passed over.
 struct Chosen {
@@ -340,10 +341,12 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
                     (_, RefusalReason::BlendNotBuilt { .. }) if let Some(made) = ran_out(on, chosen, radius) => {
                         Ok(made)
                     }
-                    (EdgeScope::TheseEdges, RefusalReason::BlendNotBuilt { .. }) => {
-                        // refused: what the faces hold, measured, says the largest an edge past it takes
+                    (EdgeScope::TheseEdges, RefusalReason::BlendNotBuilt { faults, .. }) => {
+                        // refused: what the faces hold, measured, says the largest an edge past it takes, and the edges
+                        // the kernel named are the ones looked at first
                         let measured = past_room(&chosen.edges, &bridge::room(cx, blended)?, radius);
-                        one_by_one(on, chosen, radius, &measured)
+                        let named: Vec<NameId> = faults.iter().map(|f| f.edge).collect();
+                        one_by_one(on, chosen, radius, Suspects { measured: &measured, named: &named })
                     }
                     (EdgeScope::EveryEdge | EdgeScope::TheseEdges, _) => Err(chosen.scoped(refused)),
                 },
@@ -490,11 +493,58 @@ fn arc_limit(
     (form.section == FilletSection::Circular).then_some(limit)
 }
 
+/// What is known of the edges of a rounding refused before any is tried alone: what their faces were measured to
+/// hold, and the edges the kernel named in its refusal.
+#[derive(Clone, Copy)]
+struct Suspects<'a> {
+    /// The edges whose faces hold less than the radius, each with the largest they hold.
+    measured: &'a [FilletEdgeIssue],
+    /// The edges the kernel named; empty where it named none.
+    named: &'a [NameId],
+}
+
+/// THE LARGEST RADIUS EACH OF `edges` TAKES ALONE, found by halving between nothing and `radius` ([`HALVINGS`] times),
+/// every edge still open tried at once in one call a step - the memory keeps each try, so a second click builds
+/// nothing. The glance at an edge alone checks only the faces the rounding made; the radius said to the person is one
+/// the whole build of that edge takes, so what the glance takes is built whole before it is said, and an edge whose
+/// whole build takes none of it takes [`EdgeTakes::Nothing`].
+fn largest_alone(on: Rounding<'_>, edges: &[NameId], radius: Length) -> Result<Vec<EdgeTakes>, Refused> {
+    let mut low = vec![0.0_f64; edges.len()];
+    let mut high = vec![radius.mm; edges.len()];
+    for _ in 0..HALVINGS {
+        let tries: Vec<AloneTry> = edges
+            .iter()
+            .zip(low.iter().zip(&high))
+            .map(|(edge, (l, h))| AloneTry { edge: *edge, radius: Length::mm(f64::midpoint(*l, *h)) })
+            .collect();
+        for ((t, alone), (l, h)) in tries.iter().zip(on.alone(&tries)?).zip(low.iter_mut().zip(high.iter_mut())) {
+            match alone {
+                Alone::Takes => *l = t.radius.mm,
+                Alone::Refuses => *h = t.radius.mm,
+            }
+        }
+    }
+    Ok(edges
+        .iter()
+        .zip(low)
+        .map(|(edge, low)| {
+            let at = Length::mm(low);
+            if low > 0.0 && on.group(&[*edge], at).is_ok() {
+                EdgeTakes::UpTo { radius: at }
+            } else {
+                EdgeTakes::Nothing
+            }
+        })
+        .collect())
+}
+
 /// THE EDGES THAT REFUSE told with what they take, and what does take built: the rest as a group, or one at a time on
-/// top of one another - edge by edge on the running result often builds where the group fails at once. What an edge
-/// came to alone on the body asked is kept by the factory's memory: a click adding an edge to the fillet asks all the
-/// others of the same body again, and builds only the new one; the edges not known yet are tried side by side.
-fn one_by_one(on: Rounding<'_>, chosen: &Chosen, radius: Length, known: &[FilletEdgeIssue]) -> Result<Made, Refused> {
+/// top of one another - edge by edge on the running result often builds where the group fails at once. The edges the
+/// kernel named are tried alone at the radius, and only they; where it named none, every edge is. What an edge came to
+/// alone on the body asked is kept by the factory's memory: a click adding an edge to the fillet asks all the others of
+/// the same body again, and builds only the new one; the edges not known yet are tried side by side.
+fn one_by_one(on: Rounding<'_>, chosen: &Chosen, radius: Length, suspects: Suspects<'_>) -> Result<Made, Refused> {
+    let known = suspects.measured;
     let cx = on.cx;
     let step = "fillet/one-by-one";
     let one = |base: &Shape, edge: NameId| {
@@ -503,15 +553,27 @@ fn one_by_one(on: Rounding<'_>, chosen: &Chosen, radius: Length, known: &[Fillet
     };
     // one edge alone was tried at the radius already: the group refused is that edge refused, and the same build again
     // refuses again (one build of the eight a refused edge costs, 1.0 s of 7.4 s on the cooler's edges)
-    let at_radius = match chosen.edges.as_slice() {
-        [_] => vec![Alone::Refuses],
-        edges => on.alone(&edges.iter().map(|e| AloneTry { edge: *e, radius }).collect::<Vec<_>>())?,
+    // the kernel names every chain of edges it could not start or walk, each in a try of its own; a chain it did not
+    // name started and walked (a block of 12 edges, two of them R12: 2 named, those two)
+    let looked_at: Vec<NameId> = if suspects.named.is_empty() {
+        chosen.edges.clone()
+    } else {
+        chosen
+            .edges
+            .iter()
+            .copied()
+            .filter(|e| suspects.named.contains(e) || known.iter().any(|k| k.edge == *e))
+            .collect()
+    };
+    let at_radius = match (chosen.edges.as_slice(), looked_at.as_slice()) {
+        ([_], _) => vec![Alone::Refuses; looked_at.len()],
+        (_, edges) => on.alone(&edges.iter().map(|e| AloneTry { edge: *e, radius }).collect::<Vec<_>>())?,
     };
     let refusing: Vec<NameId> =
-        chosen.edges.iter().zip(&at_radius).filter(|(_, a)| **a == Alone::Refuses).map(|(e, _)| *e).collect();
+        looked_at.iter().zip(&at_radius).filter(|(_, a)| **a == Alone::Refuses).map(|(e, _)| *e).collect();
     // what each refusing edge takes: the largest its faces were measured to hold, where the edge alone builds at it as
     // the door builds a size (a rounding exactly at the width of its face is the exact construction's), else the
-    // largest share of the radius it takes, found below - data, not a phrase
+    // largest it takes alone, found by halving - data, not a phrase
     let mut up_to: Vec<EdgeTakes> = vec![EdgeTakes::Nothing; refusing.len()];
     let mut open: Vec<usize> = Vec::new();
     for (i, edge) in refusing.iter().enumerate() {
@@ -520,24 +582,9 @@ fn one_by_one(on: Rounding<'_>, chosen: &Chosen, radius: Length, known: &[Fillet
             None => open.push(i),
         }
     }
-    // the shares tried in turn, every edge still refusing at once
-    for share in TAKES_UP_TO {
-        if open.is_empty() {
-            break;
-        }
-        let at = Length::mm(radius.mm * share);
-        let tries: Vec<AloneTry> = open.iter().map(|i| AloneTry { edge: refusing[*i], radius: at }).collect();
-        let answers = on.alone(&tries)?;
-        let mut still = Vec::new();
-        for (i, alone) in open.into_iter().zip(answers) {
-            // the glance at an edge alone checks only the faces the rounding made; the radius said to the person is
-            // one the whole build of that edge takes, so a share the glance takes is built whole before it is said
-            match alone {
-                Alone::Takes if on.group(&[refusing[i]], at).is_ok() => up_to[i] = EdgeTakes::UpTo { radius: at },
-                Alone::Takes | Alone::Refuses => still.push(i),
-            }
-        }
-        open = still;
+    let unmeasured: Vec<NameId> = open.iter().map(|i| refusing[*i]).collect();
+    for (i, takes) in open.into_iter().zip(largest_alone(on, &unmeasured, radius)?) {
+        up_to[i] = takes;
     }
     let issues: Vec<FilletEdgeIssue> =
         refusing.iter().zip(up_to).map(|(edge, takes)| FilletEdgeIssue { edge: *edge, takes }).collect();
@@ -677,7 +724,31 @@ fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Beve
     let exact = || bridge::limit(cx, blended, limit_size, LimitCorners::Apart);
     attempt(&Sized { size: Length::mm(largest), work: &work, limit: Some(&exact) })
         .map(|attempted| chosen.made(attempted))
-        .map_err(|refused| chosen.scoped(refused))
+        .map_err(|refused| {
+            // a leg past the faces: the largest the chamfer of these edges builds at is said with it
+            if let RefusalReason::ChamferTooBig { leg, faults, largest: None } = refused.reason() {
+                let largest = largest_share(&work).map(|f| scaled(leg, f));
+                chosen.scoped(refused.with_reason(RefusalReason::ChamferTooBig { leg, faults, largest }))
+            } else {
+                chosen.scoped(refused)
+            }
+        })
+}
+
+/// THE LARGEST SHARE OF ITS SIZE A BLEND REFUSED BUILDS AT, found by halving between nothing and the size asked
+/// ([`HALVINGS`] times), each try the whole blend at that share; `None` where none of it builds.
+fn largest_share(work: &dyn Fn(f64) -> Result<Shape, Refused>) -> Option<f64> {
+    let mut low = 0.0_f64;
+    let mut high = 1.0_f64;
+    for _ in 0..HALVINGS {
+        let middle = f64::midpoint(low, high);
+        if work(middle).is_ok() {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    (low > 0.0).then_some(low)
 }
 
 /// A chamfer whose corners are blended standing back `setback`, built at the size asked: stepped back, the legs would

@@ -189,9 +189,11 @@ fn reason_of(status: &QymStatus, reason: QymReason) -> Option<RefusalReason> {
         QymReason::FilletEdgesOneByOne => {
             RefusalReason::FilletEdgesOneByOne { radius: length(status.fillet_edges_one_by_one().radius) }
         }
-        QymReason::ChamferTooBig => {
-            RefusalReason::ChamferTooBig { leg: length(status.chamfer_too_big().leg), faults: Vec::new() }
-        }
+        QymReason::ChamferTooBig => RefusalReason::ChamferTooBig {
+            leg: length(status.chamfer_too_big().leg),
+            faults: Vec::new(),
+            largest: None,
+        },
         QymReason::BlendNotBuilt => {
             let facts = status.blend_not_built();
             RefusalReason::BlendNotBuilt {

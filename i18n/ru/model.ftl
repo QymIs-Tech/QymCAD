@@ -1059,7 +1059,9 @@ kernel-body-not-held = Не построено тело, нужное этой �
 # An operation fault: the result is not a sound solid.
 kernel-broken-solid = Результат не является целостным телом, и исправить его не удалось. Попробуйте другой размер или поставьте операцию раньше соседних скруглений и фасок.
 # A chamfer refusal: the leg is larger than a face beside the edge.
-kernel-chamfer-too-big = Катет фаски { $leg } больше грани рядом с ребром. Уменьшите катет.
+kernel-chamfer-too-big = Катет фаски { $leg } больше грани рядом с ребром: { $takes }.
+kernel-chamfer-takes-up-to = наибольший катет, при котором фаска строится, — { $leg }. Уменьшите катет
+kernel-chamfer-takes-smaller = уменьшите катет
 # A draft refusal: one face cannot be tilted from this neutral plane.
 kernel-draft-face-cannot-tilt = Одну из граней нельзя наклонить на { $angle }° от этой нейтральной плоскости. Возьмите угол меньше или другую нейтральную грань.
 # A draft refusal: the faces cannot be tilted at this angle.

@@ -134,8 +134,12 @@ impl Said for RefusalReason {
                     .with("smooth", Arg::count(*smooth_skipped))
             }
             RefusalReason::FilletEdgesOneByOne { radius } => phrase.with("radius", length(*radius)),
-            RefusalReason::ChamferTooBig { leg, faults } => {
-                phrase.with("leg", length(*leg)).with("named", Arg::count(faults.len()))
+            RefusalReason::ChamferTooBig { leg, faults, largest } => {
+                let takes = match largest {
+                    Some(largest) => Phrase::new(key!("kernel-chamfer-takes-up-to")).with("leg", length(*largest)),
+                    None => Phrase::new(key!("kernel-chamfer-takes-smaller")),
+                };
+                phrase.with("leg", length(*leg)).with("named", Arg::count(faults.len())).with("takes", nested(takes))
             }
             RefusalReason::BlendNotBuilt { scope, stage, faults } => phrase
                 .with("scope", nested(scope_name(*scope)))
