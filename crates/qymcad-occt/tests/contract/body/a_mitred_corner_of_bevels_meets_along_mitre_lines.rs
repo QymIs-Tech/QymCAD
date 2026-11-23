@@ -4,8 +4,11 @@
 //! in from the corner each way; two legs and a leg with an angle leave the volumes the cut of the three bevels carried
 //! past the vertex gives (a stand of the bevels built as prisms, each alone equal to the kernel's bevel of its edge).
 //! At every convex corner of three edges the mitre keeps the patch's tetrahedron the flat corner takes off - more
-//! left, one face fewer; where the edges asked do not meet at a corner, mitred and flat are one chamfer; at a reflex
-//! corner the mitre is refused in words.
+//! left, one face fewer; where no three edges asked meet at a corner, mitred and flat are one chamfer - two edges at a
+//! reflex corner too. Curved edges mitre as straight ones do: the arc of a rim turns its bevel on past the corner, on a
+//! convex and on a concave round face. At an inner corner the edge going the other way keeps its length and the two
+//! others end on its bevel: the inside corner of an L, a step, the floor of a pocket each leave the volume of the stand
+//! built by hand. Each case is measured against the kernel's flat corner of the same edges.
 
 use qymcad_kernel_port::{
     Answer, BodyKey, ChainReach, ChamferAsk, ChamferCorner, ChamferSize, Combine, EdgeChoice, Intent, Question,
@@ -13,7 +16,7 @@ use qymcad_kernel_port::{
 };
 use qymcad_math::{Angle, Length, Point3, Vec3};
 
-use crate::contract::fixture::{Ask, Kernel, Lands, block_at};
+use crate::contract::fixture::{Ask, Kernel, Lands, Rod, block_at, rod_at};
 
 /// The body bevelled.
 const BODY: u64 = 1;
@@ -28,13 +31,30 @@ const SIDE: f64 = 10.0;
 const AT_THE_CORNER: [Point3; 3] =
     [Point3 { x: 5.0, y: 10.0, z: 10.0 }, Point3 { x: 10.0, y: 5.0, z: 10.0 }, Point3 { x: 10.0, y: 10.0, z: 5.0 }];
 
-/// A body to bevel: the block of 10, a block of 20 x 20 x 10 with a quarter of 10 x 10 cut out (an L), or the block
-/// of 10 cut by the plane x + z = 17 (a wedge corner).
+/// A body to bevel: the block of 10, a block of 20 x 20 x 10 with a quarter of 10 x 10 cut out (an L), the block of 10
+/// cut by the plane x + z = 17 (a wedge corner), a block of 20 kept within a cylinder R25 on the origin (a convex round
+/// face), a block of 20 with a cylinder R8 on its corner (20, 20) cut out (a concave one), a block of 20 x 20 x 10 with a
+/// block of 10 standing on its corner at the origin (a step), or a block of 30 x 30 x 20 with a pocket of 10 x 10 x 10
+/// from (10, 10, 10), a block of 20 with a boss R4 5 high on the middle of its top, or a block of 20 with its upright
+/// edge at (20, 20) rounded R5, or the block within the cylinder 40 high.
 #[derive(Clone, Copy, Debug)]
 enum Body {
+    Bossed,
+    Rounded,
+    RoundOutTall,
     Block,
     El,
     Wedge,
+    RoundOut,
+    RoundIn,
+    Step,
+    Pocket,
+}
+
+/// The block `size` at `at` landed as [`BETWEEN`], met by `tool` landed as [`BODY`].
+fn worked(k: &mut Kernel, size: Vec3, tool: Work, intent: Intent) {
+    k.apply(Ask::new_body(BETWEEN, block_at(size, Point3::ORIGIN, Combine::NewBody))).expect("the block");
+    k.apply(Ask::on(Lands { body: BODY, from: BETWEEN }, tool, intent)).expect("the body");
 }
 
 /// The body `body` landed as [`BODY`].
@@ -65,15 +85,59 @@ fn made(k: &mut Kernel, body: Body) {
             });
             k.apply(Ask::on(Lands { body: BODY, from: 4 }, lower, Intent::ChangesFaces)).expect("the wedge");
         }
+        Body::RoundOut => worked(
+            k,
+            Vec3 { x: 20.0, y: 20.0, z: 20.0 },
+            rod_at(Rod { radius: 25.0, height: 22.0 }, Point3 { x: 0.0, y: 0.0, z: -1.0 }, Combine::Intersect),
+            Intent::KeepsVolumeInside,
+        ),
+        Body::RoundOutTall => worked(
+            k,
+            Vec3 { x: 20.0, y: 20.0, z: 40.0 },
+            rod_at(Rod { radius: 25.0, height: 42.0 }, Point3 { x: 0.0, y: 0.0, z: -1.0 }, Combine::Intersect),
+            Intent::KeepsVolumeInside,
+        ),
+        Body::RoundIn => worked(
+            k,
+            Vec3 { x: 20.0, y: 20.0, z: 20.0 },
+            rod_at(Rod { radius: 8.0, height: 22.0 }, Point3 { x: 20.0, y: 20.0, z: -1.0 }, Combine::Cut),
+            Intent::RemovesVolumeInside,
+        ),
+        Body::Step => worked(
+            k,
+            Vec3 { x: 20.0, y: 20.0, z: 10.0 },
+            block_at(Vec3 { x: 10.0, y: 10.0, z: 10.0 }, Point3 { x: 0.0, y: 0.0, z: 10.0 }, Combine::Add),
+            Intent::AddsVolume,
+        ),
+        Body::Bossed => worked(
+            k,
+            Vec3 { x: 20.0, y: 20.0, z: 20.0 },
+            rod_at(Rod { radius: 4.0, height: 5.0 }, Point3 { x: 10.0, y: 10.0, z: 20.0 }, Combine::Add),
+            Intent::AddsVolume,
+        ),
+        Body::Rounded => {
+            let block = block_at(Vec3 { x: 20.0, y: 20.0, z: 20.0 }, Point3::ORIGIN, Combine::NewBody);
+            k.apply(Ask::new_body(BETWEEN, block)).expect("the block");
+            let upright = k.edge(BETWEEN, Point3 { x: 20.0, y: 20.0, z: 10.0 });
+            let round = crate::contract::matrix::fillet(vec![upright], 5.0);
+            k.apply(Ask::on(Lands { body: BODY, from: BETWEEN }, round, Intent::ChangesFaces)).expect("the rounding");
+        }
+        Body::Pocket => worked(
+            k,
+            Vec3 { x: 30.0, y: 30.0, z: 20.0 },
+            block_at(Vec3 { x: 10.0, y: 10.0, z: 11.0 }, Point3 { x: 10.0, y: 10.0, z: 10.0 }, Combine::Cut),
+            Intent::RemovesVolumeInside,
+        ),
     }
 }
 
-/// What a bevel came to: the volume left, the faces, whether sound, the ends of its edges.
+/// What a bevel came to: the volume left, the faces, whether sound, the names its faces carry, the ends of its edges.
 #[derive(Debug)]
 struct Came {
     left: f64,
     faces: usize,
     sound: bool,
+    names: usize,
     ends: Vec<Point3>,
 }
 
@@ -85,22 +149,41 @@ struct Bevel<'a> {
     corner: ChamferCorner,
 }
 
-/// What `bevel` came to, or the refusal.
-fn bevelled(bevel: &Bevel<'_>) -> Result<Came, RefusalReason> {
+/// A refusal of a bevel and what the kernel noted of it.
+struct Said {
+    /// Why it was refused.
+    reason: RefusalReason,
+    /// What the kernel noted.
+    notes: Vec<qymcad_kernel_port::Diagnostic>,
+}
+
+impl std::fmt::Debug for Said {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let said: Vec<&str> = self.notes.iter().map(|n| n.detail.as_str()).collect();
+        write!(f, "{:?} ({})", self.reason, said.join("; "))
+    }
+}
+
+/// What `bevel` came to reaching along the tangent chain, or the refusal.
+fn bevelled(bevel: &Bevel<'_>) -> Result<Came, Said> {
+    bevelled_along(bevel, ChainReach::Tangent)
+}
+
+/// What `bevel` came to reaching by `chain`, or the refusal.
+fn bevelled_along(bevel: &Bevel<'_>, chain: ChainReach) -> Result<Came, Said> {
     let mut k = Kernel::new();
     made(&mut k, bevel.body);
     let edges = bevel.at.iter().map(|at| k.edge(BODY, *at)).collect();
-    let work = Work::Chamfer(ChamferAsk {
-        edges: EdgeChoice::Named { edges },
-        size: bevel.size,
-        chain: ChainReach::Tangent,
-        corner: bevel.corner,
-    });
-    k.apply(Ask::on(Lands { body: OUT, from: BODY }, work, Intent::ChangesFaces)).map_err(|refused| refused.reason)?;
+    let work =
+        Work::Chamfer(ChamferAsk { edges: EdgeChoice::Named { edges }, size: bevel.size, chain, corner: bevel.corner });
+    k.apply(Ask::on(Lands { body: OUT, from: BODY }, work, Intent::ChangesFaces))
+        .map_err(|refused| Said { reason: refused.reason, notes: k.notes() })?;
     let sound =
         matches!(k.ask(&Question::Validity { body: BodyKey::from_bits(OUT) }), Answer::Validity(Validity::Sound));
     let ends = k.edges(OUT).iter().flat_map(|e| [e.edge.start, e.edge.end]).collect();
-    Ok(Came { left: k.volume(OUT), faces: k.faces(OUT).len(), sound, ends })
+    let faces = k.faces(OUT);
+    let names: std::collections::HashSet<_> = faces.iter().map(|f| f.name).collect();
+    Ok(Came { left: k.volume(OUT), faces: faces.len(), sound, names: names.len(), ends })
 }
 
 /// Equal legs of `d`.
@@ -199,15 +282,214 @@ fn a_mitred_chamfer_with_no_corner_of_three_is_the_flat_one() {
     assert!(off.is_empty(), "{}", off.join("\n"));
 }
 
-/// AT A REFLEX CORNER - the inner corner of an L, where two top edges meet going in - a mitre is not laid: refused in
-/// words, while the flat chamfer of the same edges builds.
+/// AT A REFLEX CORNER OF TWO EDGES - the inner corner of an L, where two top edges meet going in - the mitre is the
+/// kernel's chamfer: its two bevels meet along their mitre line there.
 #[test]
-fn a_mitre_at_a_reflex_corner_is_refused_in_words() {
+fn a_mitre_of_two_edges_at_a_reflex_corner_is_the_flat_one() {
     let inner = [Point3 { x: 15.0, y: 10.0, z: 10.0 }, Point3 { x: 10.0, y: 15.0, z: 10.0 }];
     let mitre = bevelled(&Bevel { body: Body::El, at: &inner, size: equal(1.0), corner: ChamferCorner::Mitre });
     let flat = bevelled(&Bevel { body: Body::El, at: &inner, size: equal(1.0), corner: ChamferCorner::Flat });
     assert!(
-        matches!(mitre, Err(RefusalReason::ChamferMitreNotBuilt)) && flat.as_ref().is_ok_and(|f| f.sound),
+        matches!((&mitre, &flat), (Ok(m), Ok(f)) if m.sound && (m.left - f.left).abs() < 1e-6 && m.faces == f.faces),
         "the inner corner of the L: mitred {mitre:?}, flat {flat:?}"
     );
+}
+
+/// A corner mitred against the kernel's flat corner of the same three edges: the body, the middles of its edges, the
+/// leg, and what the mitre leaves more than the flat corner and how many faces it has fewer.
+struct Against {
+    body: Body,
+    at: [Point3; 3],
+    leg: f64,
+    more: f64,
+    fewer: usize,
+}
+
+/// The middles of the three edges at (20, 15, 20) of the block within the cylinder R25: the top edge on x = 20, the arc
+/// of the rim, the upright edge where the side x = 20 meets the round face.
+const ROUND_OUT: [Point3; 3] = [
+    Point3 { x: 20.0, y: 7.5, z: 20.0 },
+    Point3 { x: 17.677_67, y: 17.677_67, z: 20.0 },
+    Point3 { x: 20.0, y: 15.0, z: 10.0 },
+];
+
+/// The middles of the three edges at (12, 20, 20) of the block with the cylinder R8 cut out: the top edge on y = 20,
+/// the arc of the rim of the hole, the upright edge where the side y = 20 meets the hole.
+const ROUND_IN: [Point3; 3] = [
+    Point3 { x: 6.0, y: 20.0, z: 20.0 },
+    Point3 { x: 14.343_146, y: 14.343_146, z: 20.0 },
+    Point3 { x: 12.0, y: 20.0, z: 10.0 },
+];
+
+/// The middles of the three edges at (10, 10, 10) of the L: the two top edges going in, the upright inner edge.
+const EL_INNER: [Point3; 3] =
+    [Point3 { x: 15.0, y: 10.0, z: 10.0 }, Point3 { x: 10.0, y: 15.0, z: 10.0 }, Point3 { x: 10.0, y: 10.0, z: 5.0 }];
+
+/// The middles of the three edges at (10, 10, 10) of the step: the two edges at its foot, the upright edge above.
+const STEP_FOOT: [Point3; 3] =
+    [Point3 { x: 5.0, y: 10.0, z: 10.0 }, Point3 { x: 10.0, y: 5.0, z: 10.0 }, Point3 { x: 10.0, y: 10.0, z: 15.0 }];
+
+/// The middles of the three edges at (10, 10, 10) of the pocket: the two edges of its floor, the upright edge above.
+const POCKET_FLOOR: [Point3; 3] =
+    [Point3 { x: 15.0, y: 10.0, z: 10.0 }, Point3 { x: 10.0, y: 15.0, z: 10.0 }, Point3 { x: 10.0, y: 10.0, z: 15.0 }];
+
+/// EVERY CORNER OF CURVED EDGES AND EVERY INNER CORNER, mitred, lands sound, leaving what the stand of its tools built
+/// by hand leaves more than the kernel's flat corner: the block within the cylinder 0.1824 and 1.4650 at the legs 1
+/// and 2, one face fewer; the block with the hole 0.0818 and 0.6447; the L d^3 more, one face fewer; the step d^3 less,
+/// one face fewer; the pocket d^3 / 12 less, one face fewer. No two faces of a mitre share a name.
+#[test]
+fn every_corner_of_curved_and_inner_edges_mitred_leaves_what_its_stand_leaves() {
+    let rows = [
+        Against { body: Body::RoundOut, at: ROUND_OUT, leg: 1.0, more: 0.1824, fewer: 1 },
+        Against { body: Body::RoundOut, at: ROUND_OUT, leg: 2.0, more: 1.4650, fewer: 1 },
+        Against { body: Body::RoundIn, at: ROUND_IN, leg: 1.0, more: 0.0818, fewer: 1 },
+        Against { body: Body::RoundIn, at: ROUND_IN, leg: 2.0, more: 0.6447, fewer: 1 },
+        Against { body: Body::El, at: EL_INNER, leg: 1.0, more: 1.0, fewer: 1 },
+        Against { body: Body::El, at: EL_INNER, leg: 2.0, more: 8.0, fewer: 1 },
+        Against { body: Body::Step, at: STEP_FOOT, leg: 1.0, more: -1.0, fewer: 1 },
+        Against { body: Body::Step, at: STEP_FOOT, leg: 2.0, more: -8.0, fewer: 1 },
+        Against { body: Body::Pocket, at: POCKET_FLOOR, leg: 1.0, more: -1.0 / 12.0, fewer: 1 },
+        Against { body: Body::Pocket, at: POCKET_FLOOR, leg: 2.0, more: -8.0 / 12.0, fewer: 1 },
+    ];
+    let mut off = Vec::new();
+    for row in rows {
+        let ask = |corner| Bevel { body: row.body, at: &row.at, size: equal(row.leg), corner };
+        let flat = bevelled(&ask(ChamferCorner::Flat));
+        let mitre = bevelled(&ask(ChamferCorner::Mitre));
+        match (&flat, &mitre) {
+            (Ok(f), Ok(m))
+                if m.sound
+                    && m.names == m.faces
+                    && (m.left - f.left - row.more).abs() < 1e-3
+                    && m.faces + row.fewer == f.faces => {}
+            _ => off
+                .push(format!("{:?} at {}: flat {flat:?}, mitred {mitre:?}, not {} more", row.body, row.leg, row.more)),
+        }
+    }
+    assert!(off.is_empty(), "{}", off.join("\n"));
+}
+
+/// Edges asked beside a corner of three: the body, the body the corner is measured alone on (the same corner, nothing
+/// near it), the three edges of the corner, the others asked beside them, the reach.
+struct Beside {
+    body: Body,
+    alone_on: Body,
+    corner: [Point3; 3],
+    others: &'static [Point3],
+    chain: ChainReach,
+}
+
+/// WHAT IS ASKED BESIDE A MITRED CORNER CHANGES NOTHING AT IT: the mitre of the corner's three edges with others asked
+/// beside it keeps as much more than the kernel's flat corner, and as many faces fewer, as the mitre of the three alone -
+/// a whole circle of the foot of a boss, which has no corner; an edge meeting the corner's edge at a convex corner of
+/// two, and two at the reflex corner of an L, where two bevels meet on their mitre line as the kernel's do; an arc
+/// rounding an upright edge, going on tangent from the lines on either side of it, against the same corner of a block
+/// with no rounding (alone, the line going on into the rounding ends square there, the kernel's flat end 0.187 mm^3
+/// apart from it).
+#[test]
+fn edges_asked_beside_a_mitred_corner_leave_the_corner_as_it_is() {
+    let rows = [
+        Beside {
+            body: Body::Bossed,
+            alone_on: Body::Bossed,
+            corner: [
+                Point3 { x: 10.0, y: 20.0, z: 20.0 },
+                Point3 { x: 20.0, y: 10.0, z: 20.0 },
+                Point3 { x: 20.0, y: 20.0, z: 10.0 },
+            ],
+            others: &[Point3 { x: 10.0, y: 10.0, z: 20.0 }],
+            chain: ChainReach::Tangent,
+        },
+        Beside {
+            body: Body::Block,
+            alone_on: Body::Block,
+            corner: AT_THE_CORNER,
+            others: &[Point3 { x: 5.0, y: 0.0, z: 10.0 }],
+            chain: ChainReach::Tangent,
+        },
+        Beside {
+            body: Body::El,
+            alone_on: Body::El,
+            corner: [
+                Point3 { x: 10.0, y: 0.0, z: 10.0 },
+                Point3 { x: 0.0, y: 10.0, z: 10.0 },
+                Point3 { x: 0.0, y: 0.0, z: 5.0 },
+            ],
+            others: &[Point3 { x: 15.0, y: 10.0, z: 10.0 }, Point3 { x: 10.0, y: 15.0, z: 10.0 }],
+            chain: ChainReach::Tangent,
+        },
+        Beside {
+            body: Body::Rounded,
+            alone_on: Body::Bossed,
+            corner: [
+                Point3 { x: 7.5, y: 20.0, z: 20.0 },
+                Point3 { x: 0.0, y: 10.0, z: 20.0 },
+                Point3 { x: 0.0, y: 20.0, z: 10.0 },
+            ],
+            others: &[Point3 { x: 18.535_534, y: 18.535_534, z: 20.0 }, Point3 { x: 20.0, y: 7.5, z: 20.0 }],
+            chain: ChainReach::Asked,
+        },
+    ];
+    let mut off = Vec::new();
+    for row in &rows {
+        let all: Vec<Point3> = row.corner.iter().chain(row.others).copied().collect();
+        let came =
+            |body, at: &[Point3], corner| bevelled_along(&Bevel { body, at, size: equal(1.0), corner }, row.chain);
+        let alone = (
+            came(row.alone_on, &row.corner, ChamferCorner::Flat),
+            came(row.alone_on, &row.corner, ChamferCorner::Mitre),
+        );
+        let with = (came(row.body, &all, ChamferCorner::Flat), came(row.body, &all, ChamferCorner::Mitre));
+        match (&alone, &with) {
+            ((Ok(fa), Ok(ma)), (Ok(fw), Ok(mw)))
+                if mw.sound
+                    && mw.names == mw.faces
+                    && ((mw.left - fw.left) - (ma.left - fa.left)).abs() < 1e-4
+                    && fw.faces + ma.faces == fa.faces + mw.faces => {}
+            _ => off.push(format!("{:?}: alone {alone:?}, with the edges beside {with:?}", row.body)),
+        }
+    }
+    assert!(off.is_empty(), "{}", off.join("\n"));
+}
+
+/// The middles of the three edges at (20, 15, 40) of the block within the cylinder 40 high.
+const ROUND_OUT_TALL: [Point3; 3] = [
+    Point3 { x: 20.0, y: 7.5, z: 40.0 },
+    Point3 { x: 17.677_67, y: 17.677_67, z: 40.0 },
+    Point3 { x: 20.0, y: 15.0, z: 20.0 },
+];
+
+/// EVERY SIZE ON ROUND FACES: two legs either way round and a leg with an angle of 20 and 30 deg (the kernel opens the
+/// round block past 36.9) mitred at the corner of the block within the cylinder land sound with one face fewer than
+/// the kernel's flat corner, no two faces sharing a name, and keep over it what the corner alone keeps: as much on the
+/// block 40 high as on the block 20 high, so every bevel runs its edge as the kernel's does (the angle read at the
+/// first leg instead of at the edge put a bevel of the upright edge 0.08 mm^3 a mm off the kernel's).
+#[test]
+fn every_size_of_a_bevel_mitred_on_round_faces_differs_from_the_flat_one_at_its_corner_alone() {
+    let two = |first: f64, second: f64| ChamferSize::TwoLegs {
+        first: Length::mm(first),
+        second: Length::mm(second),
+        from: ReferenceFace::FirstSide,
+    };
+    let angled = |leg: f64, deg: f64| ChamferSize::LegAndAngle {
+        leg: Length::mm(leg),
+        angle: Angle::degrees(deg),
+        from: ReferenceFace::FirstSide,
+    };
+    let mut off = Vec::new();
+    for size in [two(1.0, 2.0), two(2.0, 1.0), angled(1.0, 20.0), angled(1.0, 30.0)] {
+        let kept = |body, at: &[Point3]| {
+            let flat = bevelled(&Bevel { body, at, size, corner: ChamferCorner::Flat });
+            let mitre = bevelled(&Bevel { body, at, size, corner: ChamferCorner::Mitre });
+            match (&flat, &mitre) {
+                (Ok(f), Ok(m)) if m.sound && m.names == m.faces && m.faces + 1 == f.faces => Ok(m.left - f.left),
+                _ => Err(format!("{body:?} at {size:?}: flat {flat:?}, mitred {mitre:?}")),
+            }
+        };
+        match (kept(Body::RoundOut, &ROUND_OUT), kept(Body::RoundOutTall, &ROUND_OUT_TALL)) {
+            (Ok(short), Ok(tall)) if (short - tall).abs() < 1e-4 => {}
+            other => off.push(format!("{size:?}: {other:?}")),
+        }
+    }
+    assert!(off.is_empty(), "{}", off.join("\n"));
 }

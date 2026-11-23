@@ -1,0 +1,114 @@
+// THE EXACT BLEND BUILT AS THE TOOLS IT TAKES OFF AND LAYS ON: what the limiting construction (`blend_limit.cpp`) and
+// the mitred corner of bevels (`blend_mitre.cpp`) share - an edge asked, the refusal of a construction that does not
+// apply, the probes of faces, and the one door that lands the tools on the body (`qym_land_blend_tools`) - and the ask
+// the first hands the second (`qym_mitre_bevels`).
+
+#pragma once
+
+#include "common.hpp"
+
+#include <TopoDS_Compound.hxx>
+#include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
+
+#include <initializer_list>
+#include <optional>
+#include <vector>
+
+/// An edge asked: the edge and its place in the ask.
+struct QymLimitEdge {
+    TopoDS_Edge edge;
+    uint32_t place;
+};
+
+/// THE TOOLS OF AN EXACT BLEND: the solids laid on the body (`fills`, the bevel of an edge going in fills the corner)
+/// and taken off it (`removals`), every one in `all`; the faces of them that are the blend (`surfaces`, each labelled
+/// by the label beside it), and the faces that bound no blend (`sides`) - one of those left in the body is material
+/// the blend does not take off or lay on, and the construction refuses.
+struct QymBlendTools {
+    QymShapeList fills;
+    QymShapeList removals;
+    QymShapeList sides;
+    TopoDS_Compound all;
+    std::vector<TopoDS_Face> surfaces;
+    std::vector<QymLabel> labels;
+};
+
+/// The probe a little way off an edge that tells which side of it a face lies on: a thousandth of a millimetre, or a
+/// thousandth of the edge when that is shorter.
+constexpr double QYM_PROBE_OFF_EDGE = 1e-3;
+/// How near a probe must stand to a face to count as on it, beside the edge.
+constexpr double QYM_PROBE_ON_FACE = 1e-7;
+/// The sine below which two directions run along one another: `tol::DIRECTION`.
+constexpr double QYM_ALONG_SINE = 1e-12;
+/// An edge shorter than this has no direction to run a tool along.
+constexpr double QYM_SHORTEST_EDGE = 1e-6;
+/// Two faces meet convexly when going into either goes into the body beside the other by more than this cosine, and
+/// concavely when it goes out of it by more.
+constexpr double QYM_CONVEX_COSINE = 1e-9;
+
+/// The refusal of an exact construction of a blend that does not apply to these edges, said at `where`.
+QymStatus qym_blend_not_built(const char* what, const char* where);
+
+/// Whether every one of `points` is on `face` - inside it or on its boundary: where a blend lands, looked at along its
+/// edge. A size past the face is a blend rolling over the edge of the next one, which the kernel refuses and the exact
+/// constructions do not build either (measured: a chamfer of 10.5 on a side 10 high came in green, the bottom of the
+/// block cut).
+bool qym_all_on_face(const TopoDS_Face& face, std::initializer_list<gp_Pnt> points, double same_point);
+
+/// The faces `from` became that `result` holds: `from` itself where it stayed, else each of its images by `history`.
+void qym_left_in(const QymShapeIndex& result, QymHistory& history, const TopoDS_Shape& from, QymShapeList& into);
+
+/// THE STRIP A BLEND TAKES OFF THE FACES OF A STRAIGHT EDGE: where the edge starts and runs and how long it is, its two
+/// faces, and how far across each the blend reaches from the edge.
+struct QymStrip {
+    gp_Pnt start;
+    gp_Dir along;
+    double length;
+    TopoDS_Face first;
+    TopoDS_Face second;
+    gp_Vec on_first;
+    gp_Vec on_second;
+};
+
+/// WHETHER BLEND `a` CROSSES INTO THE STRIP OF `b` on a face they share: where `a` touches the face, at the middle of
+/// its edge, stands inside the strip `b` takes off - within the length of its edge, from the edge of `b` itself to short
+/// of the line where `b` touches the face by more than `tol`. Meeting only along that line is the limiting case and
+/// builds (a cube of 4, its upright edges R2: a cylinder); past it each takes what the other leaves and the cut lands a
+/// body no blend draws (R2.5: 42.7 mm^3 of mesh, six faces, four rounds meeting in cusps). A point on the edge of `b`
+/// is held: a wall 2 thick, both edges of its top rounded R2, laid each blend's line of touch on the other's edge, and
+/// the cut landed a ridge of 369.13 mm^3 no rounding draws; bevelled 2, a roof of 340 mm^3. The middle of the edge
+/// alone is looked at: two strips of unequal length may cross past it unseen.
+bool qym_strips_cross(const QymStrip& a, const QymStrip& b, double tol);
+
+/// THE DIRECTION INTO A FACE ACROSS ITS EDGE at the point `at` of the edge, where the edge runs `along` and the face
+/// looks `out`: of the two directions square to both, the one whose point a little way off the edge the face holds -
+/// a thousandth of a millimetre, or a thousandth of `length` when that is shorter. False where neither is held.
+bool qym_into_face(const TopoDS_Face& face, const gp_Vec& out, const gp_Dir& along, const gp_Pnt& at, double length,
+                   gp_Vec& into);
+
+/// The faces of an edge as its legs: the first as the asymmetric chamfer chooses its reference - the one of the two the
+/// side asked names (`qym_reference_pair`), the face in `reference` where it is one of them.
+QymLegFaces qym_legs_of(const QymShapeList& faces, QymReferenceFaceTag side, const std::vector<TopoDS_Face>& reference);
+
+/// WHAT A MITRED BEVEL IS ASKED, read once by the door of the limiting construction: the edges, the faces of every edge
+/// of the body, the first leg, the second - or the angle it is made of - and the side and faces the first is laid on.
+struct QymMitreAsk {
+    std::vector<QymLimitEdge> edges;
+    const QymShapeAncestors* faces_of;
+    double first;
+    double second;
+    std::optional<double> angle;
+    QymReferenceFaceTag side;
+    std::vector<TopoDS_Face> reference;
+};
+
+/// The bevels of the edges asked with their corners mitred, built as the tools they take off and lay on. Defined in
+/// `blend_mitre.cpp`.
+QymStatus qym_mitre_bevels(const QymContext& cx, const QymShape& body, const QymMitreAsk& ask, QymShape** out);
+
+/// THE BODY WITH THE TOOLS LANDED: the fills united with `body`, then the removals cut from it, merged back where the
+/// booleans split what the blend leaves whole, the surface of each blend labelled; refused where a side of a tool is
+/// left in the body or the body is not sound. `where` names the construction in its refusals.
+QymStatus qym_land_blend_tools(const QymContext& cx, const QymShape& body, const QymBlendTools& tools, QymShape** out,
+                               const char* where);

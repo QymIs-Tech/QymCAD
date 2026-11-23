@@ -23,7 +23,9 @@ a fillet lowers stress concentration. On a hole a chamfer is a countersink; if t
 [Hole](part/08-hole), set the countersink in it instead.
 
 **Mitre corners** in the bar above: where chamfered edges meet at a corner, the bevels run on until they cut one
-another, with no flat patch across the corner. Built where the edges are straight and their faces flat.
+another, with no flat patch across the corner. Straight edges and arcs of round faces are mitred alike. At an inner
+corner, where two edges go one way and the third the other, the third keeps its length and the two others end on its
+bevel.
 
 ## If it did not work
 
@@ -35,8 +37,9 @@ another, with no flat patch across the corner. Built where the edges are straigh
   than the one shown.
 - The reference face is refused — it does not border the chamfered edges. Pick a face beside an edge, or clear the
   reference face.
-- Mitre corners are refused — at that corner an edge is not straight, or its faces are not flat or meet inward.
-  Untick Mitre corners, or chamfer those edges apart.
+- Mitre corners are refused — at that corner an edge is neither straight nor an arc round the axis of its faces, a
+  face where a bevel ends is not flat, the one edge going the other way is an arc, or the edges go both ways other
+  than two and one. Untick Mitre corners, or chamfer those edges apart.
 
 ## See also
 

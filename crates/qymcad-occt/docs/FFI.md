@@ -122,7 +122,7 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 31 | `qym_build_take_solid` | `boolean.cpp` | A | `bridge::boolean` | `BodyNotHeld{Source}`, `SolidMissing` |
 | 32 | `qym_build_fillet` | `blend.cpp` (seams: `blend_seams.cpp`, a chord: `blend_chord.cpp`, a run-out: `blend_runout.cpp`, the curve across: `blend_edges.cpp`, `QymFilletSection` and `rho` laid on every contour, a section of no known form or a shoulder past (0, 1) a fault); radii per edge (`QymFilletRadiusTag::PerEdge`, a radius by the edge's name, the fallback elsewhere) refused `FilletRadiiAlongOneChain` where one contour holds two | A | `bridge::blend` | `BodyNotHeld{Source}`, `NeedsSolid`, `NothingNamed{Edges}`, `EdgesNotFound`, `BodyHasNoEdges`, `NotAboveZero{Radius}`, `BlendNotBuilt`, `BlendSeamStuck`, `BlendPastBody`, `BlendVolumeWrong`, `FilletChordTangent`, `FilletRadiiAlongOneChain` |
 | 33 | `qym_build_chamfer` | `blend.cpp` (seams: `blend_seams.cpp`) | A | `bridge::blend` | as #32 with `NotAboveZero{Leg, Angle}`, `FacesNotFound` (reference face), `ChamferReferenceApart` (the reference face borders none of the edges), `ChamferAngleOpen` (the angle at or past that between the faces of an edge), `ChamferTooBig` |
-| 34 | `qym_build_blend_limit` | `blend_limit.cpp` | A | `bridge::blend` | `BodyNotHeld{Source}`, `EdgesNotFound`, `BlendNotBuilt{TheseEdges}` (also where a tangent edge runs on from one, `chain` reaching along the chain); a chamfer by two legs or by a leg and an angle, the second leg of the angle made by each edge's faces |
+| 34 | `qym_build_blend_limit` | `blend_limit.cpp` | A | `bridge::blend` | `BodyNotHeld{Source}`, `EdgesNotFound`, `BlendNotBuilt{TheseEdges}` (also where a tangent edge runs on from one, `chain` reaching along the chain); a chamfer by two legs or by a leg and an angle, the second leg of the angle made by each edge's faces; mitred corners built by `blend_mitre.cpp`: straight edges and arcs round the axis of their faces, corners of edges all going one way or two and one |
 | 35 | `qym_build_shell` | `shell.cpp` | A | `bridge::shell` | `BodyNotHeld{Source}`, `NeedsSolid`, `NotAboveZero{Thickness}`, `NothingNamed{Faces}`, `FacesNotFound`, `ShellThicknessOverRound`, `ShellOfMultiShellBody`, `ShellNotBuilt` |
 | 36 | `qym_build_thicken` | `shell.cpp` | A | `bridge::shell` | `BodyNotHeld{Source, Join}`, `NotAboveZero{Thickness}`, `FacesNotFound`, `ThickenNotBuilt`, `PlateNotJoined` |
 | 37 | `qym_build_offset_faces` | `shell.cpp` | A | `bridge::shell` | `BodyNotHeld{Source}`, `NothingNamed{Faces}`, `FacesNotFound`, `OffsetPastRadius`, `EmptyResult` |
@@ -175,7 +175,7 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 
 Split summary: half A, 8 jobs in 14 files, 35 entries (`build.cpp` 0 - the reader of profiles and the sweep of regions
 -, `build_prism.cpp` 1, `build_sweep.cpp` 3, `build_primitive.cpp` 2, `boolean.cpp` 7, `blend.cpp` 3 with `blend_alone.cpp` 1, `blend_seams.cpp`
-0 - the seams moved off -, `blend_limit.cpp` 2, `shell.cpp` 3, `faces_tilt.cpp` 2, `faces_cut.cpp` 3, `faces_design.cpp`
+0 - the seams moved off -, `blend_limit.cpp` 2 with `blend_mitre.cpp` and `blend_tools.cpp`, `shell.cpp` 3, `faces_tilt.cpp` 2, `faces_cut.cpp` 3, `faces_design.cpp`
 4, `helical.cpp` 1, `heal.cpp` 3); half B, 15 files, 48 entries (`signals.cpp` 5, `handles.cpp` 4, `questions.cpp` 15
 with `questions_curvature.cpp` 1, `mesh.cpp` 6, `mesh_body.cpp` 1, `recognised.cpp` 2 with `recognised_faces.cpp` and
 `recognised_surfaces.cpp`, `naming.cpp` 6 with `naming_merge.cpp`, `exchange.cpp` 3 with `exchange_names.cpp`,
@@ -191,8 +191,9 @@ know an edge with two faces of its own by the third.
 
 The C++ files beyond the list of the kernel spec (5.7): `handles.cpp` (the lifecycle of shapes and rows, which every
 other file assumes and none owns), `questions.cpp` (the questions, which the old tree kept in a file named after
-helices), and `blend_limit.cpp` (the limiting construction of a blend, its own algorithm, kept apart so `blend.cpp`
-stays under 800 lines).
+helices), `blend_limit.cpp` (the limiting construction of a blend, its own algorithm, kept apart so `blend.cpp`
+stays under 800 lines), `blend_mitre.cpp` (the mitred corner of bevels, built as the tools they take off and lay on) and
+`blend_tools.cpp` (what the two share: the landing of the tools on the body).
 
 Where the behaviour is ported from, in the old tree (`crates/qymcad-kernel/src/`), read-only:
 
@@ -204,7 +205,8 @@ Where the behaviour is ported from, in the old tree (`crates/qymcad-kernel/src/`
 | `build*.cpp` | `occt_bridge.cpp` 2335-2595 (profile decode), 2939-3573 (prisms, primitives, revolve, sweep, loft), `occt_io.cpp` 186-257 (holes) |
 | `boolean.cpp` | `occt_bridge.cpp` 4064-4140 (fuse many, boolean), `occt_io.cpp` 118 (transform), 258-290 (mirror), 2230 (split by plane), `occt_helical.cpp` 1751 (solid at), `ops/copies.rs` (pattern instances) |
 | `blend.cpp`, `blend_alone.cpp`, `blend_seams.cpp` | `occt_io.cpp` 292-1907 (seams moved off, fillets, radii at vertices, chamfers) |
-| `blend_limit.cpp` | `occt_limits.cpp` |
+| `blend_limit.cpp`, `blend_tools.cpp` | `occt_limits.cpp` |
+| `blend_mitre.cpp` | none: the old tree lays the kernel's patch at every corner |
 | `shell.cpp` | `occt_io.cpp` 531-794 (shell), 2042-2148 (thicken), `occt_helical.cpp` 1380 (offset faces) |
 | `faces_*.cpp` | `occt_io.cpp` 1908 (draft), 2180 (split faces), 2293 (trim), 2400 (remove faces), 2487 (push face); `occt_helical.cpp` 1001 (replace), 1071 (stitch), 1163 (patch), 1274 (copy faces) |
 | `helical.cpp` | `occt_helical.cpp` 28-633 (`qym_shape_helical_profile` only; `qym_shape_thread` is dead and not ported) |

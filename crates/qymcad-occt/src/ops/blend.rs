@@ -4,7 +4,7 @@
 //! wholly red node. The outcome of every blend is kept by the factory's memo under its exact input: a refusal at once,
 //! a body as the door cleaned it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use qymcad_kernel_port::{
     ChainReach, ChamferAsk, ChamferCorner, ChamferSize, EdgeChoice, EdgeRadius, EdgeScope, EdgeTakes, FilletAsk,
@@ -40,25 +40,33 @@ struct Chosen {
     smooth: u32,
     /// Every edge of the body, or the edges asked.
     scope: EdgeScope,
-    /// Whether two of the edges share a vertex.
+    /// Whether three of the edges meet at a vertex.
     meeting: Meeting,
 }
 
-/// Whether two of the edges of a blend share a vertex: a corner its bevels can be mitred at.
+/// Whether three or more of the edges of a blend meet at a vertex: a corner the kernel lays a patch in, which its
+/// bevels can be mitred at instead. Where two meet, the kernel's bevels already meet along their mitre line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Meeting {
-    /// No two share a vertex.
+    /// No three meet at a vertex.
     Apart,
-    /// Two or more meet at a vertex.
+    /// Three or more meet at a vertex.
     AtCorner,
 }
 
-/// Whether two of `edges` share a vertex in `listing`.
+/// The edges a corner holds before the kernel lays a patch in it.
+const PATCHED_CORNER: usize = 3;
+
+/// Whether three of `edges` meet at a vertex in `listing`.
 fn meeting_of(listing: &bridge::EdgeList, edges: &[NameId]) -> Meeting {
-    let mut seen = HashSet::new();
+    let mut seen: HashMap<_, usize> = HashMap::new();
     for row in listing.edges.iter().filter(|e| e.label.name().is_some_and(|n| edges.contains(&n))) {
-        for vertex in [row.start_vertex, row.end_vertex].into_iter().flatten() {
-            if !seen.insert(vertex) {
+        // a closed edge starts and ends at one vertex: it meets there once
+        let ends = [row.start_vertex, row.end_vertex.filter(|end| row.start_vertex != Some(*end))];
+        for vertex in ends.into_iter().flatten() {
+            let count = seen.entry(vertex).or_insert(0);
+            *count += 1;
+            if *count >= PATCHED_CORNER {
                 return Meeting::AtCorner;
             }
         }

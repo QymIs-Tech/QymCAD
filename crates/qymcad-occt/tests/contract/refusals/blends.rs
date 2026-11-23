@@ -133,8 +133,8 @@ fn bevels() -> Vec<Row> {
         Row {
             reason: "ChamferMitreNotBuilt",
             run: |k| {
-                // the inner corner of an L: two top edges meeting going in, whose bevels carried past it reach into
-                // the other arm
+                // the inner corner of an L, its three edges, and an edge of the bottom at the foot of the inner
+                // one: there a convex and a concave edge meet alone, a corner a mitre does not lay
                 let el = crate::contract::fixture::block_at(
                     Vec3 { x: 20.0, y: 20.0, z: 10.0 },
                     Point3::ORIGIN,
@@ -148,7 +148,12 @@ fn bevels() -> Vec<Row> {
                 );
                 k.apply(Ask::on(Lands { body: OBTUSE, from: BLOCK }, quarter, Intent::RemovesVolumeInside))
                     .expect("the L");
-                let inner = [Point3 { x: 15.0, y: 10.0, z: 10.0 }, Point3 { x: 10.0, y: 15.0, z: 10.0 }];
+                let inner = [
+                    Point3 { x: 15.0, y: 10.0, z: 10.0 },
+                    Point3 { x: 10.0, y: 15.0, z: 10.0 },
+                    Point3 { x: 10.0, y: 10.0, z: 5.0 },
+                    Point3 { x: 15.0, y: 10.0, z: 0.0 },
+                ];
                 let work = Work::Chamfer(ChamferAsk {
                     edges: EdgeChoice::Named { edges: inner.iter().map(|at| k.edge(OBTUSE, *at)).collect() },
                     size: ChamferSize::Equal { leg: Length::mm(1.0) },

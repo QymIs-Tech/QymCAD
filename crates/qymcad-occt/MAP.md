@@ -991,8 +991,9 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 - `const RUN_OUT_OVER: &[f64]` - The shares of the end edge a rounding the kernel did not build is tried run out over, the shorter first: on a cone rounded into its apex a run-out over a quarter of the edge was not built, over half and over the whole of it was.
 - `const TAKES_UP_TO: &[f64]` - The shares of the radius an edge refused alone is tried at, to say what it does take.
 - `struct Chosen` - The edges a blend takes and what it passed over.
-- `enum Meeting` - Whether two of the edges of a blend share a vertex: a corner its bevels can be mitred at.
-- `fn meeting_of(listing: &bridge::EdgeList, edges: &[NameId]) -> Meeting` - Whether two of `edges` share a vertex in `listing`.
+- `enum Meeting` - Whether three or more of the edges of a blend meet at a vertex: a corner the kernel lays a patch in, which its bevels can be mitred at instead.
+- `const PATCHED_CORNER: usize` - The edges a corner holds before the kernel lays a patch in it.
+- `fn meeting_of(listing: &bridge::EdgeList, edges: &[NameId]) -> Meeting` - Whether three of `edges` meet at a vertex in `listing`.
 - `struct PickRank` - How a pick found an edge and where it stands in the pick: the order of the picks.
 - `fn pick_rank(sources: &RoleSources, edge: NameId) -> Option<PickRank>` - The order of an edge among the picks: the pick holding it by its name before one translated onto it, then the lower place; an edge no pick holds after them.
 - `fn choose(ocx: &OpCx<'_>, source: &Shape, choice: &EdgeChoice) -> Result<Chosen, Refused>` - The edges of `choice` a blend of `source` takes.
