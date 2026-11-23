@@ -924,6 +924,7 @@ THE TOPOLOGY RESOLVER: a stored reference ([`TopoRef`]) evaluated afresh against
   - `pub(crate) fn place(&self, name: NameId) -> Option<PlaceHint>` - Where an element stands and which way it faces: the centre and normal of a face, the middle of the line an edge is drawn as and the direction of that line there ([`line_middle`]), the point of a vertex.
   - `fn standing(&self, name: NameId) -> Option<Standing>` - Where an element stands, and how far a place seen of it on another drawing of its line may stand off that: no way at all for a face and a vertex, the bend of its line at the middle for an edge ([`line_middle`]).
   - `pub(crate) fn edge_start(&self, edge: NameId) -> Option<Point3>` - Where a live edge starts, as the body walks it.
+  - `fn runs_through(&self, name: NameId, seen: PlaceHint) -> bool` - WHETHER THE LINE EDGE `name` IS DRAWN AS RUNS THROUGH THE PLACE `seen` OF A PICK, the way the pick saw it there: a chord of the line holds the point within the sag of that chord and runs the way seen within its turn ([`Bend`]).
   - `pub(crate) fn vertex_point(&self, vertex: NameId) -> Option<Point3>` - The point of a live vertex: the end its edges share, or the end of its one edge the name says.
 - `struct Standing` - Where an element stands for a reference, the bend of the line it is drawn as there, and whether its direction has a sense.
 - `enum Sense` - Whether the direction of an element has a sense: a face faces one way, and the face turned over at the same centre is another face; an edge is drawn either way along it.
@@ -958,6 +959,9 @@ THE TOPOLOGY RESOLVER: a stored reference ([`TopoRef`]) evaluated afresh against
 - `fn shared_end(edges: [&MeshEdge<NameId>; 2]) -> Option<Point3>` - The end two edges share, if they share one.
 - `fn tangent_chain(seed: Vec<NameId>, live: &Live<'_>, cos: f64) -> Vec<NameId>` - The edges continuing `seed` smoothly, grown as a wave across shared vertices, judged at the vertex.
 - `fn pick(one: Picked, live: &Live<'_>, found: &mut Vec<Found>) -> Option<NameId>` - One picked element, looked for by the steps of the module comment.
+- `struct Sought` - A pick looked for by the place it was seen at: its name, the pool it is looked for in, and where it was seen.
+- `struct Carried` - An element a pick was carried onto, and the step that found it.
+- `fn seen_at(pick: Sought, pool: &[NameId], live: &Live<'_>) -> Option<Carried>` - THE STEPS BY THE PLACE A PICK WAS SEEN AT, in order: the one element of `pool` standing there; for a name the table does not hold, the one edge standing there; for an edge, the one edge whose line runs through the place, the way it was seen ([`Live::runs_through`]) - an edge grown or shortened since it was picked; then the other piece of a split edge.
 - `fn same_edge(canonical: qymcad_kernel_port::EdgeName, pool: &[NameId], live: &Live<'_>) -> Option<NameId>` - THE SAME EDGE BETWEEN THE SAME FACES, its faces taken where they were absorbed ([`NameTable::canonical_edge`]): the one edge of `pool` between the faces of `canonical`, whatever its ends; else, of those, the one with the same faces at its ends.
 - `struct Sighting` - Where an element stands now and where a pick saw it.
 - `fn single_rounding(at: Point3) -> f64` - How far a place kept in single precision may stand off the same place in double: half the step of single precision at the largest of its coordinates, in each of the three.

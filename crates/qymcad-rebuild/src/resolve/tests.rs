@@ -2,7 +2,7 @@
 //! curve; the same edge between the same faces; the only face of a body; the other piece of a face or an edge told.
 
 use qymcad_kernel_port::{
-    Absorbed, EdgeName, EndFaces, EntityKey, FaceName, FacePair, FaceRole, NamedAfter, NewName, NodeKey,
+    Absorbed, EdgeName, EndFaces, EntityKey, FaceName, FacePair, FaceRole, Junction, NamedAfter, NewName, NodeKey,
 };
 use qymcad_mesh::{FaceTriangles, Mesh, Triangle, TriangleIndex, VertexIndex};
 
@@ -91,11 +91,13 @@ fn a_place_far_from_the_origin_kept_in_single_precision_is_where_it_was() {
 struct Bench {
     names: NameTable,
     built: Built<NameId>,
+    /// The lines the edges are drawn as; none where only the edges' own places matter.
+    lines: Vec<EdgeLine>,
 }
 
 impl Bench {
     fn live(&self) -> Live<'_> {
-        Live { built: &self.built, lines: &[], names: &self.names, witnessing: None, pools: None }
+        Live { built: &self.built, lines: &self.lines, names: &self.names, witnessing: None, pools: None }
     }
 
     /// `picked` looked for with what a pick saw, and how it was found.
@@ -188,7 +190,7 @@ fn the_one_edge_of_a_pair_is_found_whatever_its_ends() {
     let other_end = face(&mut names, face_name(FaceRole::Wall, 6, 0));
     let live = edge(&mut names, EdgeOf { faces: [p.wall, p.base_piece], ends: [p.end_a, other_end], index: 0 });
     let built = Built::new(Mesh::default(), Vec::new(), vec![straight(live, 0.0)]).expect("a body of one edge");
-    let bench = Bench { names, built };
+    let bench = Bench { names, built, lines: Vec::new() };
     let found = Picking { now: Some(live), by: vec![FoundBy::CanonicalEdge] };
     assert_eq!(bench.pick(Picked { name: picked, seen: None }), found);
 }
@@ -205,7 +207,7 @@ fn twins_of_a_pair_are_told_by_place_never_by_their_number() {
     let second = edge(&mut names, EdgeOf { faces: [p.wall, p.base_piece], ends: [p.end_a, p.end_b], index: 1 });
     let edges = vec![straight(first, 0.0), straight(second, 5.0)];
     let built = Built::new(Mesh::default(), Vec::new(), edges).expect("a body of two edges");
-    let bench = Bench { names, built };
+    let bench = Bench { names, built, lines: Vec::new() };
     let seen = PlaceHint { at: Point3 { x: 5.0, y: 0.0, z: 0.0 }, way: Some(Unit3::X) };
     let by_place = Picking { now: Some(first), by: vec![FoundBy::Place] };
     assert_eq!(bench.pick(Picked { name: picked, seen: Some(seen) }), by_place);
@@ -228,7 +230,7 @@ fn a_pick_the_table_never_held_found_nowhere_is_said_lost() {
     let p = pair(&mut names);
     let kept = edge(&mut names, EdgeOf { faces: [p.wall, p.base_piece], ends: [p.end_a, p.end_b], index: 0 });
     let built = Built::new(Mesh::default(), Vec::new(), vec![straight(kept, 0.0)]).expect("a body of one edge");
-    let bench = Bench { names, built };
+    let bench = Bench { names, built, lines: Vec::new() };
     let never = NameId::of_face(&face_name(FaceRole::Placed, 99, 0));
     let picks = TopoRef {
         query: TopoQuery::Picks(vec![Picked { name: kept, seen: None }, Picked { name: never, seen: None }]),
@@ -252,7 +254,7 @@ fn the_only_face_of_a_body_is_found() {
     let mesh = Mesh::new(corners, vec![triangle]).expect("a mesh of one triangle");
     let faces = vec![FaceTriangles { name: only, triangles: vec![TriangleIndex::new(0)] }];
     let built = Built::new(mesh, faces, Vec::new()).expect("a body of one face");
-    let bench = Bench { names, built };
+    let bench = Bench { names, built, lines: Vec::new() };
     let found = Picking { now: Some(only), by: vec![FoundBy::OnlyFace] };
     assert_eq!(bench.pick(Picked { name: picked, seen: None }), found);
 }
@@ -276,7 +278,7 @@ fn a_face_pick_with_a_place_is_not_carried_onto_the_other_piece_elsewhere() {
         FaceTriangles { name: other, triangles: vec![TriangleIndex::new(1)] },
     ];
     let built = Built::new(mesh, faces, Vec::new()).expect("a body of two faces");
-    let bench = Bench { names, built };
+    let bench = Bench { names, built, lines: Vec::new() };
     let far = PlaceHint { at: Point3 { x: 100.0, y: 100.0, z: 100.0 }, way: Some(Unit3::Z) };
     let lost = Picking { now: None, by: Vec::new() };
     assert_eq!(bench.pick(Picked { name: picked, seen: Some(far) }), lost, "a place seen");
@@ -316,7 +318,7 @@ fn an_edge_found_as_the_other_piece_marks_its_step() {
     let of_piece = edge(&mut names, EdgeOf { faces: [tube, new_piece], ends, index: 0 });
     let edges = vec![straight(of_whole, -21.0), straight(of_piece, 21.0)];
     let built = Built::new(Mesh::default(), Vec::new(), edges).expect("a body of two edges");
-    let bench = Bench { names, built };
+    let bench = Bench { names, built, lines: Vec::new() };
     let carried = Picking { now: Some(of_piece), by: vec![FoundBy::OtherPiece] };
     assert_eq!(bench.pick(Picked { name: picked, seen: None }), carried, "the edge on the other piece");
     let mut report = crate::RebuildReport::default();
@@ -324,4 +326,103 @@ fn an_edge_found_as_the_other_piece_marks_its_step() {
     let found = Found { was: picked, now: of_piece, by: FoundBy::OtherPiece };
     let notes = crate::land::notes_of(&[found], &mut report, node);
     assert_eq!(notes, vec![crate::NodeNote::FoundByPlace { was: picked, now: of_piece }], "the step is marked");
+}
+
+/// The arc of R5 about `centre` in the XY plane over `share`, drawn as `chords` chords.
+fn arc_share(centre: Point3, share: Share, chords: u32) -> Vec<Point3> {
+    (0..=chords)
+        .map(|i| {
+            let angle = share.from + (share.to - share.from) * f64::from(i) / f64::from(chords);
+            Point3 { x: centre.x + 5.0 * angle.cos(), y: centre.y + 5.0 * angle.sin(), z: centre.z }
+        })
+        .collect()
+}
+
+/// A share of the arc, in radians round it.
+#[derive(Clone, Copy)]
+struct Share {
+    from: f64,
+    to: f64,
+}
+
+/// A body whose live edges are drawn as `shares` of the arc about `centre`, beside a straight edge away from it, and
+/// a pick whose faces no live edge runs between: the pick, the bench, and the names of the live shares in order.
+struct Grown {
+    picked: NameId,
+    bench: Bench,
+    live: Vec<NameId>,
+}
+
+fn grown(centre: Point3, shares: &[Share]) -> Grown {
+    let mut names = NameTable::default();
+    let p = pair(&mut names);
+    let gone = face(&mut names, face_name(FaceRole::Wall, 7, 0));
+    let picked = edge(&mut names, EdgeOf { faces: [gone, p.base_piece], ends: [p.end_a, p.end_b], index: 0 });
+    let live: Vec<NameId> = (0..shares.len())
+        .map(|k| {
+            let index = u16::try_from(k).expect("a few shares");
+            edge(&mut names, EdgeOf { faces: [p.wall, p.base_piece], ends: [p.end_a, p.end_b], index })
+        })
+        .collect();
+    let beside = edge(&mut names, EdgeOf { faces: [p.wall, p.end_a], ends: [p.end_b, p.base_piece], index: 0 });
+    // the mesh edges stand anywhere: the place steps read the lines the edges are drawn as
+    let edges = live.iter().chain([&beside]).map(|n| straight(*n, 100.0)).collect();
+    let built = Built::new(Mesh::default(), Vec::new(), edges).expect("a body of the shares and one edge beside");
+    let drawn = |name: NameId, points: Vec<Point3>| EdgeLine { name, points, junction: Junction::Sharp };
+    let mut lines: Vec<EdgeLine> =
+        live.iter().zip(shares).map(|(name, share)| drawn(*name, arc_share(centre, *share, 41))).collect();
+    let away = |x: f64| Point3 { x: centre.x + x, y: centre.y + 10.0, z: centre.z };
+    lines.push(drawn(beside, vec![away(0.0), away(10.0)]));
+    Grown { picked, bench: Bench { names, built, lines }, live }
+}
+
+/// Where a pick saw the share of the arc about `centre`: the middle of it drawn with 33 chords.
+fn seen_share(centre: Point3, share: Share) -> PlaceHint {
+    seen(&arc_share(centre, share, 33))
+}
+
+/// AN EDGE GROWN OR SHORTENED SINCE IT WAS PICKED IS FOUND WHERE IT RUNS THROUGH THE PLACE SEEN, its faces named anew:
+/// over arcs of R5 at the origin and 9 m out, each piece of an arc of one radian cut in 2 to 4 seen and the whole arc
+/// live (grown), the whole seen and each piece live (shortened: found when the middle of the whole lies inside the
+/// piece; the middle piece of three stands where the whole did and is found by its middle), each drawn with other
+/// chords than it was seen with. Two pieces meeting where the pick saw it are no one edge, and a place 5 um off the arc
+/// or the way seen across it is lost. Red before: every grown and shortened pick was lost.
+#[test]
+fn an_edge_grown_or_shortened_since_it_was_picked_is_found_where_it_runs_through_the_place_seen() {
+    let whole = Share { from: 0.0, to: 1.0 };
+    let lost = Picking { now: None, by: Vec::new() };
+    for centre in [Point3::ORIGIN, Point3 { x: 9000.0, y: 9000.0, z: 9000.0 }] {
+        for k in 2..=4_u32 {
+            for j in 0..k {
+                let piece = Share { from: f64::from(j) / f64::from(k), to: f64::from(j + 1) / f64::from(k) };
+                let g = grown(centre, &[whole]);
+                let found = Picking { now: Some(g.live[0]), by: vec![FoundBy::Place] };
+                let at = seen_share(centre, piece);
+                assert_eq!(g.bench.pick(Picked { name: g.picked, seen: Some(at) }), found, "grown: {j} of {k}");
+                // a piece ending at the middle of the whole holds it within the sag of a chord only, either way: two
+                // pieces meeting there are tried below
+                let middle = 0.5;
+                if (piece.from - middle).abs() < 1e-9 || (piece.to - middle).abs() < 1e-9 {
+                    continue;
+                }
+                let s = grown(centre, &[piece]);
+                let expected = if piece.from < middle && middle < piece.to {
+                    Picking { now: Some(s.live[0]), by: vec![FoundBy::Place] }
+                } else {
+                    Picking { now: None, by: Vec::new() }
+                };
+                let at = seen_share(centre, whole);
+                assert_eq!(s.bench.pick(Picked { name: s.picked, seen: Some(at) }), expected, "shortened: {j} of {k}");
+            }
+        }
+        let halves = grown(centre, &[Share { from: 0.0, to: 0.5 }, Share { from: 0.5, to: 1.0 }]);
+        let at = seen_share(centre, whole);
+        assert_eq!(halves.bench.pick(Picked { name: halves.picked, seen: Some(at) }), lost, "two pieces meet there");
+        let g = grown(centre, &[whole]);
+        let at = seen_share(centre, Share { from: 0.0, to: 0.5 });
+        let off = PlaceHint { at: at.at + (at.at - centre) * (0.005 / 5.0), ..at };
+        assert_eq!(g.bench.pick(Picked { name: g.picked, seen: Some(off) }), lost, "5 um off the arc");
+        let across = PlaceHint { way: Some(Unit3::Z), ..at };
+        assert_eq!(g.bench.pick(Picked { name: g.picked, seen: Some(across) }), lost, "the way seen across the arc");
+    }
 }

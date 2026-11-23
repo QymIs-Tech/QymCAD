@@ -1,6 +1,7 @@
 //! The doors of the session, each checked on the real crates: the real kernel, the real operations, the real
 //! rebuild. A check drives the session as the window does and reads what it shows.
 
+mod a_plate_with_bosses_rounds_and_bevels_at_their_roots;
 mod assembly;
 mod autosave;
 #[expect(dead_code, reason = "the bench is shared whole with the probes of the rebuild, the scene and the operations")]

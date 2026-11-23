@@ -6,9 +6,11 @@
 //! merge it gave way in ([`NameTable::absorbed_target_among`]); the same edge between the same faces after a face was
 //! split or merged ([`NameTable::canonical_edge`]: the one edge of the pair, else the one with the same faces at its
 //! ends); the one element of the same recipe ([`NameTable::same_recipe`]); the only face of the body, for a face; the
-//! one element standing exactly where it was picked, which is told to the person; the other piece of a split face
-//! ([`NameTable::other_piece`]), told as a find by place is. A twin is never taken by its number. Anything else drops
-//! out and the holder of the reference says so.
+//! one element standing exactly where it was picked, which is told to the person; for an edge, the one edge whose
+//! line runs through the place it was picked at the way it was picked - an edge grown or shortened since - told as a
+//! find by place; the other piece of a split edge, or of a face picked with no place ([`NameTable::other_piece`]),
+//! told as a find by place is. A twin is never taken by its number. Anything else drops out and the holder of the
+//! reference says so.
 //!
 //! The pass resolves every reference of a node through it; an operation or a fact of the session resolves a reference
 //! on the derived bodies through the same rule ([`Derived::resolve`]), so a reference reads the same everywhere.
@@ -22,6 +24,7 @@ use qymcad_doc::{
     TopoQuery, TopoRef, TopoSource,
 };
 use qymcad_kernel_port::{EdgeLine, NameSource, VertexEnd};
+use qymcad_math::measure::Segment3;
 use qymcad_math::{Angle, Point3, Unit3, tol};
 use qymcad_mesh::{Built, EdgeShape, MeshEdge};
 use qymcad_phrase::{Phrase, key};
@@ -161,6 +164,29 @@ impl Live<'_> {
     /// Where a live edge starts, as the body walks it.
     pub(crate) fn edge_start(&self, edge: NameId) -> Option<Point3> {
         self.edge(edge).map(|e| e.start)
+    }
+
+    /// WHETHER THE LINE EDGE `name` IS DRAWN AS RUNS THROUGH THE PLACE `seen` OF A PICK, the way the pick saw it there:
+    /// a chord of the line holds the point within the sag of that chord and runs the way seen within its turn
+    /// ([`Bend`]). An edge grown or shortened since it was picked - its pieces joined into one, or cut at another
+    /// point - still runs through the place it was seen at, while its middle moved. No way seen, no line: no.
+    /// The line is walked in double precision; a place kept in single precision stands within the reach
+    /// [`same_place`] allows it.
+    fn runs_through(&self, name: NameId, seen: PlaceHint) -> bool {
+        if seen.way.is_none() {
+            return false;
+        }
+        let Some(line) = self.lines.iter().find(|l| l.name == name) else { return false };
+        line.points.windows(2).enumerate().any(|(k, pair)| {
+            let Some(chord) = Segment3::new(pair[0], pair[1] - pair[0]) else { return false };
+            let way = chord.direction();
+            let now = Standing {
+                hint: PlaceHint { at: chord.nearest(seen.at), way: Some(way) },
+                bend: bend_at(&line.points, k, Some(way)),
+                sense: Sense::EitherWay,
+            };
+            same_place(Sighting { now, seen })
+        })
     }
 
     /// The point of a live vertex: the end its edges share, or the end of its one edge the name says.
@@ -583,35 +609,60 @@ fn pick(one: Picked, live: &Live<'_>, found: &mut Vec<Found>) -> Option<NameId> 
     let last = witness.and_then(|w| w.before.place(SeenAt { body: w.body, name: one.name }));
     let seen = last.or(one.seen);
     if let Some(seen) = seen {
-        let there: Vec<NameId> = pool
-            .iter()
-            .copied()
-            .filter(|n| live.standing(*n).is_some_and(|now| same_place(Sighting { now, seen })))
-            .collect();
-        if let [now] = there.as_slice() {
-            return carried(*now, FoundBy::Place);
-        }
-        // a name the table does not hold - a pick of a file that kept no names - is looked for among the edges too
-        // when no face stands where it was seen and the pick saw a direction there: an edge of such a file is told
-        // from a point only by its tangent
-        if there.is_empty() && seen.way.is_some() && live.names.kind(one.name).is_none() {
-            let edges: Vec<NameId> = live
-                .pool(Pool::Edges)
-                .iter()
-                .copied()
-                .filter(|n| live.standing(*n).is_some_and(|now| same_place(Sighting { now, seen })))
-                .collect();
-            if let [now] = edges.as_slice() {
-                return carried(*now, FoundBy::Place);
-            }
+        // with a place seen, the place decides: a face standing elsewhere is lost, not carried to the other piece
+        return seen_at(Sought { name: one.name, kind, seen }, &pool, live).and_then(|f| carried(f.now, f.by));
+    }
+    // THE OTHER PIECE of a split face or edge, when no place was seen
+    live.names.other_piece(one.name, &pool).and_then(|now| carried(now, FoundBy::OtherPiece))
+}
+
+/// A pick looked for by the place it was seen at: its name, the pool it is looked for in, and where it was seen.
+#[derive(Clone, Copy)]
+struct Sought {
+    name: NameId,
+    kind: Pool,
+    seen: PlaceHint,
+}
+
+/// An element a pick was carried onto, and the step that found it.
+#[derive(Clone, Copy)]
+struct Carried {
+    now: NameId,
+    by: FoundBy,
+}
+
+/// THE STEPS BY THE PLACE A PICK WAS SEEN AT, in order: the one element of `pool` standing there; for a name the
+/// table does not hold, the one edge standing there; for an edge, the one edge whose line runs through the place, the
+/// way it was seen ([`Live::runs_through`]) - an edge grown or shortened since it was picked; then the other piece of
+/// a split edge. A face found nowhere so is lost.
+fn seen_at(pick: Sought, pool: &[NameId], live: &Live<'_>) -> Option<Carried> {
+    let Sought { name, kind, seen } = pick;
+    let standing_there = |n: &NameId| live.standing(*n).is_some_and(|now| same_place(Sighting { now, seen }));
+    let there: Vec<NameId> = pool.iter().copied().filter(standing_there).collect();
+    if let [now] = there.as_slice() {
+        return Some(Carried { now: *now, by: FoundBy::Place });
+    }
+    // a name the table does not hold - a pick of a file that kept no names - is looked for among the edges too when
+    // no face stands where it was seen and the pick saw a direction there: an edge of such a file is told from a point
+    // only by its tangent
+    if there.is_empty() && seen.way.is_some() && live.names.kind(name).is_none() {
+        let edges: Vec<NameId> = live.pool(Pool::Edges).iter().copied().filter(standing_there).collect();
+        if let [now] = edges.as_slice() {
+            return Some(Carried { now: *now, by: FoundBy::Place });
         }
     }
-    // THE OTHER PIECE of a split face, last: a face goes to it only when no place was seen - with one, the place
-    // decides and a face standing elsewhere is lost, not carried - while an edge goes to it after its place too
-    if matches!(kind, Pool::Faces) && seen.is_some() {
+    if kind != Pool::Edges {
         return None;
     }
-    live.names.other_piece(one.name, &pool).and_then(|now| carried(now, FoundBy::OtherPiece))
+    // AN EDGE GROWN OR SHORTENED. Reported behaviour: the root of a boss standing on the round corner of a plate,
+    // picked as a piece of the arc standing at (10.47, 2.12, 5), was built again as one arc standing at
+    // (10.15, 1.19, 5) between faces named anew; the place seen lies on it, and the rounding was refused for an edge
+    // lost.
+    let through: Vec<NameId> = pool.iter().copied().filter(|n| live.runs_through(*n, seen)).collect();
+    if let [now] = through.as_slice() {
+        return Some(Carried { now: *now, by: FoundBy::Place });
+    }
+    live.names.other_piece(name, pool).map(|now| Carried { now, by: FoundBy::OtherPiece })
 }
 
 /// THE SAME EDGE BETWEEN THE SAME FACES, its faces taken where they were absorbed ([`NameTable::canonical_edge`]): the
