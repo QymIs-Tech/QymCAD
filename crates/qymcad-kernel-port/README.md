@@ -48,11 +48,12 @@ Building:
   `Crossing` - plane profiles swept into a body
 - `PrimitiveAsk`, `PrimitiveShape`, `BlockSize`, `HoleAsk`, `HoleTool`, `HoleSite`, `HelicalAsk`, `HelixKind` - solids
   made or carved from numbers: primitives, holes, threads and augers
-- `FilletAsk`, `FilletRadius`, `RadiusAt`, `RadiusAlong`, `RadiusTransition`, `EdgeRadius`, `EdgeChoice`, `ChamferAsk`, `ChamferSize`, `ChainReach`, `FilletCorner`, `FilletSection`, `ChamferCorner`
+- `FilletAsk`, `FilletRadius`, `RadiusAt`, `RadiusAlong`, `RadiusTransition`, `EdgeRadius`, `EdgeChoice`, `ChamferAsk`, `ChamferSize`, `EdgeChamfer`, `ChainReach`, `FilletCorner`, `FilletSection`, `ChamferCorner`
   - fillets (a constant radius, a chord across the edge, a radius varying along the edges - at vertices and
     at points along them, smooth or straight between - or a radius per set of edges, two on
     one chain of tangent edges refused; the curve across them the arc, a conic of a shoulder, or a curve continuous
-    in curvature with its faces, its corner patches smooth) and chamfers,
+    in curvature with its faces, its corner patches smooth) and chamfers (one leg, two legs, or a leg and an angle,
+    or a size per set of edges, two on one chain of tangent edges refused and a mitred corner of three refused),
     reaching along the tangent chain of the edges asked or the edges asked only, the corners of roundings met there
     or set back, the bevels of a chamfer met in a flat patch, mitred or blended standing back
 - `ShellAsk`, `ThickenAsk`, `DraftAsk`, `PushAsk`, `FaceSet`, `SplitFacesAsk`, `OffsetAsk`, `PatchAsk`, `ReplaceAsk`,

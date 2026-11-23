@@ -256,6 +256,7 @@ pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Resu
     let work = Work::Chamfer(ChamferAsk {
         edges: EdgeChoice::Named { edges: resolved.names.clone() },
         size,
+        sets: Vec::new(),
         chain: reach_of(f.reach),
         corner: bevel_corner_of(ctx, node, &f.corner)?,
     });

@@ -498,6 +498,10 @@ pub enum RefusalReason {
     /// Two radii of a fillet asked on one chain of tangent edges: the kernel rounds such a chain by the order its edges
     /// are added in, not by the radii.
     FilletRadiiAlongOneChain,
+    /// Two sizes of a chamfer asked on one chain of tangent edges: the kernel bevels such a chain at the size of the
+    /// edge added first, whatever the sizes asked (measured: a chain of a line, an arc and a line, legs 1 and 2,
+    /// 33.67 mm^3 one way and 133.61 the other).
+    ChamferSizesAlongOneChain,
     /// The face named as the reference of a bevel borders none of the edges it bevels.
     ChamferReferenceApart {
         /// The face named.
@@ -659,6 +663,7 @@ impl RefusalReason {
             | RefusalReason::ChamferMitreNotBuilt
             | RefusalReason::ChordFacesTangent
             | RefusalReason::FilletRadiiAlongOneChain
+            | RefusalReason::ChamferSizesAlongOneChain
             | RefusalReason::ChamferReferenceApart { .. }
             | RefusalReason::ChamferAngleOpen { .. }
             | RefusalReason::ToleranceOverCeiling { .. }

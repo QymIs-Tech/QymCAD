@@ -22,7 +22,9 @@ Fillets and chamfers of named edges, and the exact construction of a blend refus
 - `impl RadiusLists`
   - `fn of(size: FilletSize<'_>) -> RadiusLists` - The lists of `size`.
 - `pub(crate) fn fillet(cx: &Context, blended: Blended<'_>, size: FilletSize<'_>, form: FilletForm) -> Result<Shape, Refused>` - The edges of `blended` rounded, meeting at their corners as `corner` asks.
-- `pub(crate) fn chamfer(cx: &Context, blended: Blended<'_>, legs: ChamferLegs, corner: ChamferCorner) -> Result<Shape, Refused>` - The edges of `blended` bevelled.
+- `pub(crate) struct EdgeLegs` - A set of the edges of a chamfer and its legs.
+- `fn legs_record(legs: ChamferLegs) -> QymChamferSize` - The record of the legs of a bevel.
+- `pub(crate) fn chamfer(cx: &Context, blended: Blended<'_>, legs: ChamferLegs, sets: &[EdgeLegs], corner: ChamferCorner) -> Result<Shape, Refused>` - The edges of `blended` bevelled at `legs`, the edges of `sets` at the legs of their set.
 - `fn edge_stage(fault: Code<QymEdgeFault>) -> Option<BlendStage>` - Where the blend of an edge stopped, as the kernel told it; `None` for an edge it named no fault on, or a code of no variant.
 - `fn with_faults(made: Result<Shape, Refused>, edges: &[NameId], faults: &[Code<QymEdgeFault>]) -> Result<Shape, Refused>` - A refusal of the kernel's blend with the edges it named put into it: `faults` holds one place an edge of `edges`.
 - `pub(crate) fn limit(cx: &Context, blended: Blended<'_>, size: BlendSize, corners: LimitCorners) -> Result<Shape, Refused>` - The exact construction of a blend: straight edges between planar faces meeting convexly, sharing no vertex or, bevels `Mitred`, meeting along mitre lines where they do, and, reaching along the tangent chain, with no tangent edge running on from them; anything else refused with `BlendNotBuilt`.
@@ -549,6 +551,7 @@ The requests of the entries that work on held shapes: booleans and copies, blend
 - `pub(crate) struct QymTwoLegs` - A leg on each face of an edge.
 - `pub(crate) struct QymLegAndAngle` - A leg and the angle of the bevel from the reference face.
 - `pub(crate) enum QymChamferSize` - The size of a chamfer: [`qymcad_kernel_port::ChamferSize`].
+- `pub(crate) struct QymEdgeChamferRow` - A size of a chamfer given one edge by its name.
 - `pub(crate) struct QymChamferAsk` - `qym_build_chamfer`: edges bevelled, labelled as a fillet's are.
 - `pub(crate) enum QymBlendLimit` - The blend a limiting construction builds as the prisms it takes off.
 - `pub(crate) struct QymBlendLimitAsk` - `qym_build_blend_limit`: the exact construction of a blend refused at its size, for straight edges between planar faces meeting convexly and sharing no vertex; anything else is refused with `BlendNotBuilt`.
@@ -1059,8 +1062,11 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 - `fn arc_limit(form: FilletForm, limit: &dyn Fn() -> Result<Shape, Refused>) -> Option<&dyn Fn() -> Result<Shape, Refused>>` - The exact construction of the limiting case of a rounding, where its section is the arc of its radius: that construction lays the arc, and a conic or a curve continuous in curvature has no limit of its own built.
 - `pub(super) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Made, Refused>` - A CHAMFER: one leg, two legs, or a leg and an angle; both legs step back, an angle is no length and stays as asked.
 - `const MITRE_ASKED: u8` - The tag of a bevel whose corners are mitred, in the key of its node; one whose corners are blended takes the tag of a rounding's setback with its distance.
-- `struct Bevel` - What a chamfer is asked: its size and how its bevels meet at a corner.
-- `fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Bevel) -> Result<Made, Refused>` - The chamfer of the chosen edges: mitred where two of them meet at a corner, the exact construction of the bevels carried past it, built at the size asked and refused in words where it is not built; else - flat, or no corner to mitre - the kernel's, stepped back at its limit.
+- `struct Bevel` - What a chamfer is asked: its size, the sets of edges of a size of their own, and how its bevels meet at a corner.
+- `fn legs_at(size: ChamferSize, f: f64) -> ChamferLegs` - The legs of a bevel of `size` at the share `f` of it: both legs step back, an angle is no length and stays.
+- `fn largest_leg(size: ChamferSize) -> f64` - The length a step back of a bevel of `size` scales: the second leg of an angle is the kernel's, made of the faces of each edge.
+- `fn chamfer_sets(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Bevel<'_>) -> Result<Made, Refused>` - THE BEVELS OF SETS OF EDGES OF SIZES OF THEIR OWN, the kernel's, every size stepped back by one factor at its limit: no exact construction of the limit lays sizes that differ edge by edge, and none mitres them at a corner of three - refused `ChamferMitreNotBuilt` there.
+- `fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Bevel<'_>) -> Result<Made, Refused>` - The chamfer of the chosen edges: mitred where two of them meet at a corner, the exact construction of the bevels carried past it, built at the size asked and refused in words where it is not built; else - flat, or no corner to mitre - the kernel's, stepped back at its limit.
 - `fn mitred(cx: &Context, blended: Blended<'_>, chosen: &Chosen, size: BlendSize) -> Result<Made, Refused>` - THE BEVELS OF EDGES MEETING AT A CORNER MITRED, by the exact construction at the size asked; where it stopped - said as a blend not built - is the corner it lays, said as a mitre not built.
 - `const SHARE_EDGES: usize` - How many edges a blend refused may hold to be halved for the largest share of its size that builds: seven builds of the whole blend - 0.93 s for every edge of a cube of 10, 65 ms for a plate with a boss, and by the 3.1 s a build of a plate of 165 edges some 22 s, which a refusal does not wait.
 - `fn with_largest_share(refused: Refused, work: &dyn Fn(f64) -> Result<Shape, Refused>, edges: usize) -> Refused` - A REFUSAL OF A BLEND WITH THE LARGEST SHARE OF ITS SIZE THAT BUILDS SAID IN IT, found by halving the work at a share of its size: a chamfer of one leg past its faces as the largest leg, any other blend not built as the share (a bevel of two legs or of a leg and an angle, a rounding of every edge, of radii per edge or at vertices, by a chord).
@@ -1069,7 +1075,8 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 - `impl Bracket`
   - `pub(super) fn point(self) -> f64` - The size a halving tries next ([`HALVING_SHORT`]).
 - `fn largest_share(work: &dyn Fn(f64) -> Result<Shape, Refused>) -> Result<Option<f64>, Refused>` - THE LARGEST SHARE OF ITS SIZE A BLEND REFUSED BUILDS AT, found by halving between nothing and the size asked ([`HALVINGS`] times), each try the whole blend at that share; `None` where none of it builds; a stop as it is.
-- `fn blended_corner(cx: &Context, blended: Blended<'_>, chosen: &Chosen, legs: ChamferLegs, setback: Length) -> Result<Made, Refused>` - A chamfer whose corners are blended standing back `setback`, built at the size asked: stepped back, the legs would shrink under the setback, and a corner standing back no farther than its bevels reach came folded over (legs of 2 standing back 2, stepped back to 1.98).
+- `struct Legs` - The legs of a bevel and the sets of edges of legs of their own.
+- `fn blended_corner(cx: &Context, blended: Blended<'_>, chosen: &Chosen, legs: Legs<'_>, setback: Length) -> Result<Made, Refused>` - A chamfer whose corners are blended standing back `setback`, built at the size asked: stepped back, the legs would shrink under the setback, and a corner standing back no farther than its bevels reach came folded over (legs of 2 standing back 2, stepped back to 1.98).
 
 ## `qymcad_occt::ops::copies`
 

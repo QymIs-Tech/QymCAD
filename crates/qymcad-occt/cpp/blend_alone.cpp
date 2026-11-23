@@ -80,7 +80,7 @@ extern "C" QymStatus qym_fillet_alone(const QymContext* cx, const QymAloneAsk* a
             radius.tag = QymFilletRadiusTag::Constant;
             radius.constant.radius = tries[at].radius;
             BlendJob job{&lane, BlendForm::Fillet, &radius, nullptr, {tries[at].edge}, tries[at].radius,
-                         QymEdgeScope::TheseEdges, "fillet", {}, ask->chain, 0.0, ask->section, ask->rho};
+                         QymEdgeScope::TheseEdges, "fillet", {}, ask->chain, 0.0, ask->section, ask->rho, {}};
             const QymShape& body = side_by_side ? copies[at] : handed;
             if (!seam) {
                 bool takes = false;

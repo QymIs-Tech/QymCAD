@@ -171,5 +171,7 @@ codes! {
         FileWriteFailed = 82,
         /// [`qymcad_kernel_port::RefusalReason::FilletRadiiAlongOneChain`].
         FilletRadiiAlongOneChain = 83,
+        /// [`qymcad_kernel_port::RefusalReason::ChamferSizesAlongOneChain`].
+        ChamferSizesAlongOneChain = 84,
     }
 }

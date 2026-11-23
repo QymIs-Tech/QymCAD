@@ -24,8 +24,8 @@ mod shell;
 mod status;
 
 pub(crate) use blend::{
-    Alone, AloneReach, AloneTry, BlendPair, BlendSize, Blended, ChamferLegs, FilletForm, FilletSize, LimitCorners,
-    Room, blend_chain, chamfer, fillet, fillet_alone, kept_in, limit, room,
+    Alone, AloneReach, AloneTry, BlendPair, BlendSize, Blended, ChamferLegs, EdgeLegs, FilletForm, FilletSize,
+    LimitCorners, Room, blend_chain, chamfer, fillet, fillet_alone, kept_in, limit, room,
 };
 pub(crate) use blob::{
     read as read_blob, read_released as read_released_blob, read_settled as read_settled_blob, settled as settled_blob,

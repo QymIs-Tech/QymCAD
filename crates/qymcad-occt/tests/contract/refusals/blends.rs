@@ -124,6 +124,7 @@ fn bevels() -> Vec<Row> {
                 let work = Work::Chamfer(ChamferAsk {
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     size: ChamferSize::Equal { leg: Length::mm(20.0) },
+                    sets: Vec::new(),
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::ChamferCorner::Flat,
                 });
@@ -145,6 +146,7 @@ fn bevels() -> Vec<Row> {
                         second: Length::mm(3.0),
                         from: ReferenceFace::Face { face: bottom },
                     },
+                    sets: Vec::new(),
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::ChamferCorner::Flat,
                 });
@@ -161,6 +163,7 @@ fn bevels() -> Vec<Row> {
                 let first = Work::Chamfer(ChamferAsk {
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     size: ChamferSize::Equal { leg: Length::mm(3.0) },
+                    sets: Vec::new(),
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::ChamferCorner::Flat,
                 });
@@ -174,6 +177,7 @@ fn bevels() -> Vec<Row> {
                         angle: Angle::degrees(50.0),
                         from: ReferenceFace::FirstSide,
                     },
+                    sets: Vec::new(),
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::ChamferCorner::Flat,
                 });
@@ -222,6 +226,7 @@ fn mitre_not_built() -> Row {
             let work = Work::Chamfer(ChamferAsk {
                 edges: EdgeChoice::Named { edges: corner.iter().map(|at| k.edge(5, *at)).collect() },
                 size: ChamferSize::Equal { leg: Length::mm(1.0) },
+                sets: Vec::new(),
                 chain: qymcad_kernel_port::ChainReach::Tangent,
                 corner: qymcad_kernel_port::ChamferCorner::Mitre,
             });

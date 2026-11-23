@@ -14,10 +14,11 @@ use qymcad_math::{Angle, Length};
 
 use crate::ffi::{
     Code, QymAloneAsk, QymAloneTry, QymBlendChainAsk, QymBlendCorners, QymBlendKeptAsk, QymBlendLimit,
-    QymBlendLimitAsk, QymChainReach, QymChamferAsk, QymChamferSize, QymEdgeFault, QymEdgeRadii, QymEdgeRadiusRow,
-    QymFilletAsk, QymFilletRadius, QymFilletSection, QymLegAndAngle, QymRadiusAlong, QymRadiusAt, QymRadiusTransition,
-    QymReferenceFace, QymRoomOut, QymRoomTag, QymSlice, QymTwoLegs, QymVertexRadii, qym_ask_blend_chain,
-    qym_blend_kept_in, qym_blend_room, qym_build_blend_limit, qym_build_chamfer, qym_build_fillet, qym_fillet_alone,
+    QymBlendLimitAsk, QymChainReach, QymChamferAsk, QymChamferSize, QymEdgeChamferRow, QymEdgeFault, QymEdgeRadii,
+    QymEdgeRadiusRow, QymFilletAsk, QymFilletRadius, QymFilletSection, QymLegAndAngle, QymRadiusAlong, QymRadiusAt,
+    QymRadiusTransition, QymReferenceFace, QymRoomOut, QymRoomTag, QymSlice, QymTwoLegs, QymVertexRadii,
+    qym_ask_blend_chain, qym_blend_kept_in, qym_blend_room, qym_build_blend_limit, qym_build_chamfer, qym_build_fillet,
+    qym_fillet_alone,
 };
 
 use super::handles::{rows_out, shape_out};
@@ -296,16 +297,18 @@ pub(crate) fn fillet(
     made
 }
 
-/// The edges of `blended` bevelled.
-pub(crate) fn chamfer(
-    cx: &Context,
-    blended: Blended<'_>,
-    legs: ChamferLegs,
-    corner: ChamferCorner,
-) -> Result<Shape, Refused> {
-    qymcad_math::work::did(qymcad_math::work::WorkKind::BlendBuilt, 1);
-    let names = name_records(blended.edges);
-    let size = match legs {
+/// A set of the edges of a chamfer and its legs.
+#[derive(Clone, Debug)]
+pub(crate) struct EdgeLegs {
+    /// The edges of the set.
+    pub(crate) edges: Vec<NameId>,
+    /// Their legs.
+    pub(crate) legs: ChamferLegs,
+}
+
+/// The record of the legs of a bevel.
+fn legs_record(legs: ChamferLegs) -> QymChamferSize {
+    match legs {
         ChamferLegs::Equal { leg } => QymChamferSize::Equal { leg: leg.mm },
         ChamferLegs::Two { first, second, from } => {
             QymChamferSize::TwoLegs(QymTwoLegs { first: first.mm, second: second.mm, from: reference_record(from) })
@@ -315,16 +318,36 @@ pub(crate) fn chamfer(
             angle: angle.to_radians(),
             from: reference_record(from),
         }),
-    };
+    }
+}
+
+/// The edges of `blended` bevelled at `legs`, the edges of `sets` at the legs of their set.
+pub(crate) fn chamfer(
+    cx: &Context,
+    blended: Blended<'_>,
+    legs: ChamferLegs,
+    sets: &[EdgeLegs],
+    corner: ChamferCorner,
+) -> Result<Shape, Refused> {
+    qymcad_math::work::did(qymcad_math::work::WorkKind::BlendBuilt, 1);
+    let names = name_records(blended.edges);
+    let own: Vec<QymEdgeChamferRow> = sets
+        .iter()
+        .flat_map(|set| {
+            let size = legs_record(set.legs);
+            set.edges.iter().map(move |edge| QymEdgeChamferRow { edge: name_record(*edge), size })
+        })
+        .collect();
     let ask = QymChamferAsk {
         source: blended.source.ptr(),
         edges: QymSlice::of(&names),
-        size,
+        size: legs_record(legs),
         chain: chain_record(blended.chain),
         setback: match corner {
             ChamferCorner::Flat | ChamferCorner::Mitre => 0.0,
             ChamferCorner::Blend { setback } => setback.mm,
         },
+        own: QymSlice::of(&own),
     };
     let mut faults = vec![Code::of(QymEdgeFault::Clear); names.len()];
     let made = shape_out("chamfer/build", |out| {

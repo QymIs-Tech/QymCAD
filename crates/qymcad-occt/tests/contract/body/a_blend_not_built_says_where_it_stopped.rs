@@ -74,6 +74,7 @@ fn a_bevel_the_kernel_does_not_build_says_where_it_stopped() {
                 second: Length::mm(second),
                 from: ReferenceFace::FirstSide,
             },
+            sets: Vec::new(),
             chain: ChainReach::Tangent,
             corner: qymcad_kernel_port::ChamferCorner::Flat,
         });

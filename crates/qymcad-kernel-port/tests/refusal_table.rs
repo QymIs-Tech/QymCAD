@@ -108,6 +108,7 @@ fn every_reason() -> Vec<RefusalReason> {
         RefusalReason::ChordFacesTangent,
         RefusalReason::ChamferMitreNotBuilt,
         RefusalReason::FilletRadiiAlongOneChain,
+        RefusalReason::ChamferSizesAlongOneChain,
     ])
     .collect()
 }
@@ -228,6 +229,7 @@ fn place(reason: &RefusalReason) -> usize {
         RefusalReason::ChordFacesTangent => 80,
         RefusalReason::ChamferMitreNotBuilt => 81,
         RefusalReason::FilletRadiiAlongOneChain => 82,
+        RefusalReason::ChamferSizesAlongOneChain => 83,
     }
 }
 

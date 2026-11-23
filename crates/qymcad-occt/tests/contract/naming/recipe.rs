@@ -304,6 +304,17 @@ struct Way {
     work: fn(NameId) -> Work,
 }
 
+/// The bevel of the edge `e` at `size`, flat at its corners, along its tangent chain.
+fn bevel(e: NameId, size: ChamferSize) -> Work {
+    Work::Chamfer(ChamferAsk {
+        edges: EdgeChoice::Named { edges: vec![e] },
+        size,
+        sets: Vec::new(),
+        chain: qymcad_kernel_port::ChainReach::Tangent,
+        corner: qymcad_kernel_port::ChamferCorner::Flat,
+    })
+}
+
 #[test]
 fn every_blend_names_its_surface_after_the_place_of_its_edge_in_the_pick() {
     let ways = [
@@ -343,12 +354,7 @@ fn every_blend_names_its_surface_after_the_place_of_its_edge_in_the_pick() {
             what: "a bevel by one leg",
             work: |e| {
                 let size = ChamferSize::Equal { leg: Length::mm(2.0) };
-                Work::Chamfer(ChamferAsk {
-                    edges: EdgeChoice::Named { edges: vec![e] },
-                    size,
-                    chain: qymcad_kernel_port::ChainReach::Tangent,
-                    corner: qymcad_kernel_port::ChamferCorner::Flat,
-                })
+                bevel(e, size)
             },
         },
         Way {
@@ -359,12 +365,7 @@ fn every_blend_names_its_surface_after_the_place_of_its_edge_in_the_pick() {
                     second: Length::mm(3.0),
                     from: ReferenceFace::FirstSide,
                 };
-                Work::Chamfer(ChamferAsk {
-                    edges: EdgeChoice::Named { edges: vec![e] },
-                    size,
-                    chain: qymcad_kernel_port::ChainReach::Tangent,
-                    corner: qymcad_kernel_port::ChamferCorner::Flat,
-                })
+                bevel(e, size)
             },
         },
         Way {
@@ -372,12 +373,7 @@ fn every_blend_names_its_surface_after_the_place_of_its_edge_in_the_pick() {
             work: |e| {
                 let from = ReferenceFace::FirstSide;
                 let size = ChamferSize::LegAndAngle { leg: Length::mm(2.0), angle: Angle::degrees(30.0), from };
-                Work::Chamfer(ChamferAsk {
-                    edges: EdgeChoice::Named { edges: vec![e] },
-                    size,
-                    chain: qymcad_kernel_port::ChainReach::Tangent,
-                    corner: qymcad_kernel_port::ChamferCorner::Flat,
-                })
+                bevel(e, size)
             },
         },
     ];

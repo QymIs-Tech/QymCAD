@@ -348,6 +348,7 @@ fn a_blend_not_built_says_the_largest_share_of_its_size_that_builds() {
     let bevel = Work::Chamfer(qymcad_kernel_port::ChamferAsk {
         edges: EdgeChoice::Named { edges: vec![edge] },
         size: ChamferSize::TwoLegs { first: Length::mm(12.0), second: Length::mm(6.0), from: ReferenceFace::FirstSide },
+        sets: Vec::new(),
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::ChamferCorner::Flat,
     });

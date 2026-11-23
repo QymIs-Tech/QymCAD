@@ -67,6 +67,7 @@ impl Form {
             Form::Bevel => Work::Chamfer(ChamferAsk {
                 edges,
                 size: ChamferSize::Equal { leg: Length::mm(SIZE) },
+                sets: Vec::new(),
                 chain,
                 corner: qymcad_kernel_port::ChamferCorner::Flat,
             }),

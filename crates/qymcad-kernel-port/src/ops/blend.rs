@@ -211,13 +211,26 @@ pub enum ChamferSize {
     },
 }
 
+/// A set of the edges of a chamfer and its size.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EdgeChamfer {
+    /// The edges of the set.
+    pub edges: Vec<NameId>,
+    /// Their size.
+    pub size: ChamferSize,
+}
+
 /// A chamfer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChamferAsk {
     /// The edges.
     pub edges: EdgeChoice,
-    /// The size.
+    /// The size of an edge in no set.
     pub size: ChamferSize,
+    /// The sets of edges and their sizes: an edge named in two sets is a fault of the request; an edge of a set that is
+    /// not among the edges asked is not bevelled; two sizes on one chain of tangent edges are refused
+    /// ([`crate::RefusalReason::ChamferSizesAlongOneChain`]). Empty: every edge at `size`.
+    pub sets: Vec<EdgeChamfer>,
     /// How far along tangent edges it reaches.
     pub chain: ChainReach,
     /// How its bevels meet at a corner of three or more.

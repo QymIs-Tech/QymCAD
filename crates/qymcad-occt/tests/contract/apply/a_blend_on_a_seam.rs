@@ -100,6 +100,7 @@ fn new_tools() -> Vec<Tool> {
                 Work::Chamfer(ChamferAsk {
                     edges: EdgeChoice::Every,
                     size: ChamferSize::Equal { leg: Length::mm(0.3) },
+                    sets: Vec::new(),
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::ChamferCorner::Flat,
                 })
@@ -289,6 +290,7 @@ fn an_upright_edge_under_the_seam_of_a_cylinder_takes_a_rounding_and_a_bevel_of_
                 Work::Chamfer(ChamferAsk {
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     size: ChamferSize::Equal { leg: Length::mm(1.0) },
+                    sets: Vec::new(),
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::ChamferCorner::Flat,
                 })

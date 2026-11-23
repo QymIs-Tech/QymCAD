@@ -441,17 +441,27 @@ struct QymChamferSize {
 QYM_LAYOUT(QymChamferSize, 40, 8);
 
 /// `qym_build_chamfer`: `source` (Source).
+/// A size of a chamfer given one edge by its name.
+struct QymEdgeChamferRow {
+    QymName edge;
+    QymChamferSize size;
+};
+QYM_LAYOUT(QymEdgeChamferRow, 48, 8);
+QYM_AT(QymEdgeChamferRow, size, 8);
+
 struct QymChamferAsk {
     const QymShape* source;
     QymSlice<QymName> edges;
     QymChamferSize size;
     QymChainReach chain;
     double setback;  ///< how far from a corner of three each bevel stops, a smooth patch between; 0: the flat corner
+    QymSlice<QymEdgeChamferRow> own;  ///< the edges given a size of their own; every other edge takes `size`
 };
-QYM_LAYOUT(QymChamferAsk, 80, 8);
+QYM_LAYOUT(QymChamferAsk, 96, 8);
 QYM_AT(QymChamferAsk, size, 24);
 QYM_AT(QymChamferAsk, chain, 64);
 QYM_AT(QymChamferAsk, setback, 72);
+QYM_AT(QymChamferAsk, own, 80);
 
 enum class QymBlendLimitTag : uint32_t { Fillet = 1, Chamfer = 2, LegAndAngle = 3 };
 /// The blend a limiting construction builds.

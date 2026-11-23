@@ -1034,6 +1034,8 @@ kernel-chamfer-angle-open = At { $angle } the chamfer does not reach the other f
 kernel-chord-faces-tangent = The faces of an edge meet smoothly along it: no rounding there can be as wide as the chord. Round that edge by a radius, or leave it out.
 # A fillet refusal: two radii given along one chain of tangent edges.
 kernel-fillet-radii-along-one-chain = Edges that go on smoothly from one another are given different radii: such a chain is rounded at one radius. Give its edges one radius, or round them in separate operations.
+# A chamfer refusal: two sizes given along one chain of tangent edges.
+kernel-chamfer-sizes-along-one-chain = Edges that go on smoothly from one another are given different chamfer sizes: such a chain is bevelled at one size. Give its edges one size, or bevel them in separate operations.
 # A chamfer refusal: its bevels mitred at a corner were not built there.
 kernel-chamfer-mitre-not-built = A mitre is built where the chamfered edges meeting at a corner are straight or arcs round the axis of their faces, all going one way or two one way and one straight edge the other, and a bevel ends on a flat face. Choose another Corner, or chamfer these edges apart.
 # A refusal: the result was made sound only by a repair that left gaps wider than a result may hold.

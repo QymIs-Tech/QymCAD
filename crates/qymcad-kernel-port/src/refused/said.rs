@@ -83,6 +83,7 @@ impl RefusalReason {
             RefusalReason::ChamferReferenceApart { .. } => key!("kernel-chamfer-reference-apart"),
             RefusalReason::ChordFacesTangent => key!("kernel-chord-faces-tangent"),
             RefusalReason::FilletRadiiAlongOneChain => key!("kernel-fillet-radii-along-one-chain"),
+            RefusalReason::ChamferSizesAlongOneChain => key!("kernel-chamfer-sizes-along-one-chain"),
             RefusalReason::ChamferMitreNotBuilt => key!("kernel-chamfer-mitre-not-built"),
             RefusalReason::ChamferAngleOpen { .. } => key!("kernel-chamfer-angle-open"),
             RefusalReason::BrokenSolid => key!("kernel-broken-solid"),
@@ -230,6 +231,7 @@ impl Said for RefusalReason {
             | RefusalReason::ChamferReferenceApart { .. }
             | RefusalReason::ChordFacesTangent
             | RefusalReason::FilletRadiiAlongOneChain
+            | RefusalReason::ChamferSizesAlongOneChain
             | RefusalReason::ChamferMitreNotBuilt
             | RefusalReason::ThickenNotBuilt
             | RefusalReason::PlateNotJoined
@@ -338,6 +340,7 @@ impl Said for RefusalReason {
             | RefusalReason::ChamferAngleOpen { .. }
             | RefusalReason::ChordFacesTangent
             | RefusalReason::FilletRadiiAlongOneChain
+            | RefusalReason::ChamferSizesAlongOneChain
             | RefusalReason::ChamferMitreNotBuilt => Tone::Refusal,
             // something failed that the person did not cause: a malformed request, a missing input, the kernel itself
             RefusalReason::SourceUnused

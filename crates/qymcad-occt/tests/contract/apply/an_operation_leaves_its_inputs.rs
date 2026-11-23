@@ -71,6 +71,7 @@ fn rows_that_change_faces() -> Vec<Row> {
                 Work::Chamfer(ChamferAsk {
                     edges: EdgeChoice::Every,
                     size: ChamferSize::Equal { leg: Length::mm(3.0) },
+                    sets: Vec::new(),
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::ChamferCorner::Flat,
                 })
@@ -213,6 +214,7 @@ fn held_bodies(k: &mut Kernel) {
     let bevel = Work::Chamfer(ChamferAsk {
         edges: EdgeChoice::Every,
         size: ChamferSize::Equal { leg: Length::mm(3.0) },
+        sets: Vec::new(),
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::ChamferCorner::Flat,
     });

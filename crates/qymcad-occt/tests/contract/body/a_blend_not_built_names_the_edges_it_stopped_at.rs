@@ -96,6 +96,7 @@ fn work_of(k: &Kernel, blend: Blend) -> Asked {
         Work::Chamfer(ChamferAsk {
             edges: EdgeChoice::Named { edges: vec![edge] },
             size,
+            sets: Vec::new(),
             chain: ChainReach::Tangent,
             corner: ChamferCorner::Flat,
         })

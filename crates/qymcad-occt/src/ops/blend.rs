@@ -7,16 +7,16 @@
 use std::collections::{HashMap, HashSet};
 
 use qymcad_kernel_port::{
-    BlendStage, ChainReach, ChamferAsk, ChamferCorner, ChamferSize, EdgeChoice, EdgeRadius, EdgeScope, EdgeTakes,
-    FilletAsk, FilletCorner, FilletEdgeIssue, FilletRadius, FilletSection, Junction, LandingNote, NameId, Named,
-    PickedBy, RadiusAlong, RadiusAt, RadiusTransition, ReferenceFace, RefusalReason, RoleSources,
+    BlendStage, ChainReach, ChamferAsk, ChamferCorner, ChamferSize, EdgeChamfer, EdgeChoice, EdgeRadius, EdgeScope,
+    EdgeTakes, FilletAsk, FilletCorner, FilletEdgeIssue, FilletRadius, FilletSection, Junction, LandingNote, NameId,
+    Named, PickedBy, RadiusAlong, RadiusAt, RadiusTransition, ReferenceFace, RefusalReason, RoleSources,
 };
 use qymcad_math::{Length, Relative};
 
 use super::{CRACK, Made, OpCx, SizeTaken};
 use crate::bridge::{
-    self, Alone, AloneReach, AloneTry, BlendSize, Blended, ChamferLegs, Context, FilletForm, FilletSize, LimitCorners,
-    Refused, Room, Shape,
+    self, Alone, AloneReach, AloneTry, BlendSize, Blended, ChamferLegs, Context, EdgeLegs, FilletForm, FilletSize,
+    LimitCorners, Refused, Room, Shape,
 };
 use crate::door::size::{Against, Attempted, Sized, attempt, steps_within};
 use crate::memo::{Asked, Group, MemoKey, SharedMemo};
@@ -530,12 +530,16 @@ pub(super) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Made, Refu
         ReferenceFace::FirstByWalk => a.tag(4),
         ReferenceFace::SecondByWalk => a.tag(5),
     };
-    let asked = chosen.asked(Asked::default().tag(2));
-    let asked = match ask.size {
+    let sized = |asked: Asked, size: ChamferSize| match size {
         ChamferSize::Equal { leg } => asked.tag(1).length(leg),
         ChamferSize::TwoLegs { first, second, from } => reference(asked.tag(2).length(first).length(second), from),
         ChamferSize::LegAndAngle { leg, angle, from } => reference(asked.tag(3).length(leg).angle(angle), from),
     };
+    let asked = sized(chosen.asked(Asked::default().tag(2)), ask.size);
+    // the sets, each its edges and its size
+    let asked = ask.sets.iter().fold(asked.count(ask.sets.len()), |a, set| {
+        sized(set.edges.iter().fold(a.count(set.edges.len()), |a, edge| a.name(*edge)), set.size)
+    });
     let cx = ocx.cx;
     let asked = match ask.corner {
         ChamferCorner::Flat => asked,
@@ -545,7 +549,7 @@ pub(super) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Made, Refu
     let key = MemoKey::of(cx, source, reach_asked(asked, ask.chain))?;
     remembered(ocx, key, || {
         let blended = Blended { source, edges: &chosen.edges, chain: ask.chain };
-        chamfer_work(cx, blended, &chosen, Bevel { size: ask.size, corner: ask.corner })
+        chamfer_work(cx, blended, &chosen, Bevel { size: ask.size, sets: &ask.sets, corner: ask.corner })
     })
 }
 
@@ -553,31 +557,66 @@ pub(super) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Made, Refu
 /// a rounding's setback with its distance.
 const MITRE_ASKED: u8 = 9;
 
-/// What a chamfer is asked: its size and how its bevels meet at a corner.
+/// What a chamfer is asked: its size, the sets of edges of a size of their own, and how its bevels meet at a corner.
 #[derive(Clone, Copy, Debug)]
-struct Bevel {
+struct Bevel<'a> {
     size: ChamferSize,
+    sets: &'a [EdgeChamfer],
     corner: ChamferCorner,
+}
+
+/// The legs of a bevel of `size` at the share `f` of it: both legs step back, an angle is no length and stays.
+fn legs_at(size: ChamferSize, f: f64) -> ChamferLegs {
+    let scaled = |l: Length| Length::mm(l.mm * f);
+    match size {
+        ChamferSize::Equal { leg } => ChamferLegs::Equal { leg: scaled(leg) },
+        ChamferSize::TwoLegs { first, second, from } => {
+            ChamferLegs::Two { first: scaled(first), second: scaled(second), from }
+        }
+        ChamferSize::LegAndAngle { leg, angle, from } => ChamferLegs::LegAndAngle { leg: scaled(leg), angle, from },
+    }
+}
+
+/// The length a step back of a bevel of `size` scales: the second leg of an angle is the kernel's, made of the faces of
+/// each edge.
+fn largest_leg(size: ChamferSize) -> f64 {
+    match size {
+        ChamferSize::Equal { leg } | ChamferSize::LegAndAngle { leg, .. } => leg.mm,
+        ChamferSize::TwoLegs { first, second, .. } => first.mm.max(second.mm),
+    }
+}
+
+/// THE BEVELS OF SETS OF EDGES OF SIZES OF THEIR OWN, the kernel's, every size stepped back by one factor at its limit:
+/// no exact construction of the limit lays sizes that differ edge by edge, and none mitres them at a corner of three -
+/// refused `ChamferMitreNotBuilt` there. At a corner of two edges the kernel's flat corner is their mitre.
+fn chamfer_sets(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Bevel<'_>) -> Result<Made, Refused> {
+    let Bevel { size, sets, corner } = bevel;
+    if corner == ChamferCorner::Mitre && chosen.meeting == Meeting::AtCornerOfThree {
+        return Err(chosen.scoped(Refused::of(RefusalReason::ChamferMitreNotBuilt, "chamfer/corner")));
+    }
+    let sets_at = |f: f64| -> Vec<EdgeLegs> {
+        sets.iter().map(|set| EdgeLegs { edges: set.edges.clone(), legs: legs_at(set.size, f) }).collect()
+    };
+    if let ChamferCorner::Blend { setback } = corner {
+        return blended_corner(cx, blended, chosen, Legs { legs: legs_at(size, 1.0), sets: &sets_at(1.0) }, setback);
+    }
+    let largest = sets.iter().map(|set| largest_leg(set.size)).fold(largest_leg(size), f64::max);
+    let work = |f: f64| bridge::chamfer(cx, blended, legs_at(size, f), &sets_at(f), corner);
+    attempt(&Sized { size: Length::mm(largest), work: &work, limit: None })
+        .map(|attempted| chosen.made(attempted))
+        .map_err(|refused| chosen.scoped(with_largest_share(refused, &work, chosen.edges.len())))
 }
 
 /// The chamfer of the chosen edges: mitred where two of them meet at a corner, the exact construction of the bevels
 /// carried past it, built at the size asked and refused in words where it is not built; else - flat, or no corner to
 /// mitre - the kernel's, stepped back at its limit.
-fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Bevel) -> Result<Made, Refused> {
-    let Bevel { size, corner } = bevel;
-    let scaled = |l: Length, f: f64| Length::mm(l.mm * f);
-    let legs = |f: f64| match size {
-        ChamferSize::Equal { leg } => ChamferLegs::Equal { leg: scaled(leg, f) },
-        ChamferSize::TwoLegs { first, second, from } => {
-            ChamferLegs::Two { first: scaled(first, f), second: scaled(second, f), from }
-        }
-        ChamferSize::LegAndAngle { leg, angle, from } => ChamferLegs::LegAndAngle { leg: scaled(leg, f), angle, from },
-    };
-    // the length a step back scales: the second leg of an angle is the kernel's, made of the faces of each edge
-    let largest = match size {
-        ChamferSize::Equal { leg } | ChamferSize::LegAndAngle { leg, .. } => leg.mm,
-        ChamferSize::TwoLegs { first, second, .. } => first.mm.max(second.mm),
-    };
+fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Bevel<'_>) -> Result<Made, Refused> {
+    if !bevel.sets.is_empty() {
+        return chamfer_sets(cx, blended, chosen, bevel);
+    }
+    let Bevel { size, corner, .. } = bevel;
+    let legs = |f: f64| legs_at(size, f);
+    let largest = largest_leg(size);
     let limit_size = match size {
         ChamferSize::Equal { leg } => BlendSize::Chamfer { first: leg, second: leg, from: ReferenceFace::FirstSide },
         ChamferSize::TwoLegs { first, second, from } => BlendSize::Chamfer { first, second, from },
@@ -586,9 +625,9 @@ fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Beve
     if corner == ChamferCorner::Mitre && chosen.meeting != Meeting::Apart {
         return mitred(cx, blended, chosen, limit_size);
     }
-    let work = |f: f64| bridge::chamfer(cx, blended, legs(f), corner);
+    let work = |f: f64| bridge::chamfer(cx, blended, legs(f), &[], corner);
     if let ChamferCorner::Blend { setback } = corner {
-        return blended_corner(cx, blended, chosen, legs(1.0), setback);
+        return blended_corner(cx, blended, chosen, Legs { legs: legs(1.0), sets: &[] }, setback);
     }
     // the exact bevels: apart, or where two edges and no three meet at a corner mitred there - a flat corner of two
     // edges is their mitre - which the kernel's flat corner of a convex and a concave edge left at 0.024 to 0.109
@@ -685,6 +724,13 @@ fn largest_share(work: &dyn Fn(f64) -> Result<Shape, Refused>) -> Result<Option<
     Ok((low > 0.0).then_some(low))
 }
 
+/// The legs of a bevel and the sets of edges of legs of their own.
+#[derive(Clone, Copy)]
+struct Legs<'a> {
+    legs: ChamferLegs,
+    sets: &'a [EdgeLegs],
+}
+
 /// A chamfer whose corners are blended standing back `setback`, built at the size asked: stepped back, the legs would
 /// shrink under the setback, and a corner standing back no farther than its bevels reach came folded over (legs of 2
 /// standing back 2, stepped back to 1.98). Refused, the setback is said where the same edges bevel with their corners
@@ -693,13 +739,14 @@ fn blended_corner(
     cx: &Context,
     blended: Blended<'_>,
     chosen: &Chosen,
-    legs: ChamferLegs,
+    legs: Legs<'_>,
     setback: Length,
 ) -> Result<Made, Refused> {
-    bridge::chamfer(cx, blended, legs, ChamferCorner::Blend { setback })
+    let Legs { legs, sets } = legs;
+    bridge::chamfer(cx, blended, legs, sets, ChamferCorner::Blend { setback })
         .map(|shape| chosen.made(Attempted::as_asked(shape)))
         .map_err(|refused| {
-            if bridge::chamfer(cx, blended, legs, ChamferCorner::Flat).is_ok() {
+            if bridge::chamfer(cx, blended, legs, sets, ChamferCorner::Flat).is_ok() {
                 Refused::of(RefusalReason::CornerSetbackNotBuilt { setback }, "chamfer/corner")
             } else {
                 chosen.scoped(refused)

@@ -87,6 +87,7 @@ pub(crate) fn tag(reason: &RefusalReason) -> &'static str {
         RefusalReason::ChamferReferenceApart { .. } => "ChamferReferenceApart",
         RefusalReason::ChordFacesTangent => "ChordFacesTangent",
         RefusalReason::FilletRadiiAlongOneChain => "FilletRadiiAlongOneChain",
+        RefusalReason::ChamferSizesAlongOneChain => "ChamferSizesAlongOneChain",
         RefusalReason::ChamferMitreNotBuilt => "ChamferMitreNotBuilt",
         RefusalReason::ChamferAngleOpen { .. } => "ChamferAngleOpen",
     }
@@ -177,4 +178,5 @@ pub(crate) const ALL: &[&str] = &[
     "ChordFacesTangent",
     "ChamferMitreNotBuilt",
     "FilletRadiiAlongOneChain",
+    "ChamferSizesAlongOneChain",
 ];

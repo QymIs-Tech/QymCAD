@@ -47,7 +47,16 @@ struct BlendJob {
     QymFilletSection section = QymFilletSection::Circular;
     /// The shoulder of a conic section, in (0, 1).
     double rho = 0.0;
+    /// The sizes of a chamfer given edges of their own, by the bits of the name an edge was asked by; every other edge
+    /// takes `chamfer`.
+    std::map<uint64_t, QymChamferSize> chamfer_own;
 };
+
+/// The size of a chamfer `job` gives the edge asked by `name`: its own, or the chamfer's.
+inline const QymChamferSize& chamfer_of(const BlendJob& job, QymName name) {
+    const auto own = job.chamfer_own.find(name.bits);
+    return own != job.chamfer_own.end() ? own->second : *job.chamfer;
+}
 
 /// Whether `chain` is a reach this bridge knows: the request is read once here, at its door.
 inline bool chain_known(QymChainReach chain) {
@@ -139,5 +148,25 @@ size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const QymFilletRadius& rad
 /// an edge lies along one, the result checked to stand within the body - handed out in `out`; on a refusal of the
 /// kernel what it told of each edge asked is written to `faults`, one place an edge asked. Defined in `blend.cpp`.
 QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, QymShape** out, QymEdgeFault* faults);
+
+/// The reference face of a chamfer of `size`, or none for one leg on both faces (blend.cpp).
+const QymReferenceFace* reference_of(const QymChamferSize& size);
+
+/// The faces of `body` the name `name` gives (blend.cpp).
+std::vector<TopoDS_Face> faces_named(const QymShape& body, QymName name);
+
+/// Whether two sizes of a chamfer are one (blend_chamfer.cpp).
+bool same_size(const QymChamferSize& a, const QymChamferSize& b);
+
+/// Whether every contour of `mk` holds the edges asked of one size (blend_chamfer.cpp).
+bool one_size_a_contour(const BRepFilletAPI_MakeChamfer& mk, const BlendJob& job, const BlendEdges& found);
+
+/// The edges asked added to a chamfer, each at its size; their count (blend_chamfer.cpp).
+size_t add_chamfer_edges(BRepFilletAPI_MakeChamfer& mk, const QymShape& body, const BlendJob& job,
+                         const BlendEdges& found, const QymShapeAncestors& e2f);
+
+/// The reference and the angle of each size of a chamfer checked before it is built, and its reach
+/// (blend_chamfer.cpp).
+QymStatus chamfer_laid(const QymShape& body, const BlendEdges& found, const QymShapeAncestors& e2f, BlendJob& job);
 
 }  // namespace qym_blend

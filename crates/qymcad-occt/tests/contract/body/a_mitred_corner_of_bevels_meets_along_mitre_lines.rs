@@ -174,8 +174,13 @@ fn bevelled_along(bevel: &Bevel<'_>, chain: ChainReach) -> Result<Came, Said> {
     let mut k = Kernel::new();
     made(&mut k, bevel.body);
     let edges = bevel.at.iter().map(|at| k.edge(BODY, *at)).collect();
-    let work =
-        Work::Chamfer(ChamferAsk { edges: EdgeChoice::Named { edges }, size: bevel.size, chain, corner: bevel.corner });
+    let work = Work::Chamfer(ChamferAsk {
+        edges: EdgeChoice::Named { edges },
+        size: bevel.size,
+        sets: Vec::new(),
+        chain,
+        corner: bevel.corner,
+    });
     k.apply(Ask::on(Lands { body: OUT, from: BODY }, work, Intent::ChangesFaces))
         .map_err(|refused| Said { reason: refused.reason, notes: k.notes() })?;
     let sound =
@@ -511,6 +516,7 @@ fn one_after_the_other(pair: &Pair) -> Result<f64, Said> {
         Work::Chamfer(ChamferAsk {
             edges: EdgeChoice::Named { edges: vec![edge] },
             size: equal(pair.leg),
+            sets: Vec::new(),
             chain: ChainReach::Tangent,
             corner: ChamferCorner::Flat,
         })

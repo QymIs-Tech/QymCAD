@@ -389,6 +389,7 @@ diagnostic can name it). A list payload of the port is filled by the Rust side f
 | 78 | `ChamferAngleOpen` | `chamfer_angle_open.{angle, most}` radians -> `Angle`s | C++ (`qym_build_chamfer`) |
 | 79 | `FilletChordTangent` | - | C++ (`qym_build_fillet`, a rounding by a chord) |
 | 83 | `FilletRadiiAlongOneChain` | - | C++ (`qym_build_fillet`, radii per edge differing within one contour of the kernel) |
+| 84 | `ChamferSizesAlongOneChain` | - | C++ (`qym_build_chamfer`, sizes per edge differing within one contour of the kernel) |
 
 The exchange entries map to `ExchangeError`, the format taken from the call:
 

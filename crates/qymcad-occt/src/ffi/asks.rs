@@ -309,6 +309,17 @@ pub(crate) enum QymChamferSize {
 }
 layout!(QymChamferSize, size 40, align 8);
 
+/// A size of a chamfer given one edge by its name.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub(crate) struct QymEdgeChamferRow {
+    /// The edge.
+    pub(crate) edge: QymName,
+    /// Its size.
+    pub(crate) size: QymChamferSize,
+}
+layout!(QymEdgeChamferRow, size 48, align 8, edge @ 0, size @ 8);
+
 /// `qym_build_chamfer`: edges bevelled, labelled as a fillet's are.
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -323,8 +334,10 @@ pub(crate) struct QymChamferAsk {
     pub(crate) chain: Code<QymChainReach>,
     /// How far from a corner of three each bevel stops, a smooth patch between; 0: the flat corner.
     pub(crate) setback: f64,
+    /// The edges given a size of their own; every other edge takes `size`.
+    pub(crate) own: QymSlice<QymEdgeChamferRow>,
 }
-layout!(QymChamferAsk, size 80, align 8, source @ 0, edges @ 8, size @ 24, chain @ 64, setback @ 72);
+layout!(QymChamferAsk, size 96, align 8, source @ 0, edges @ 8, size @ 24, chain @ 64, setback @ 72, own @ 80);
 
 /// The blend a limiting construction builds as the prisms it takes off.
 #[repr(C, u32)]

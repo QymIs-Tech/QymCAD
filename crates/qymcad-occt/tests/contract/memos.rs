@@ -168,6 +168,7 @@ fn a_blend_of_another_body_under_the_same_key_or_after_many_others_answers_as_a_
         let bevel = Work::Chamfer(ChamferAsk {
             edges: EdgeChoice::Named { edges: vec![edge] },
             size: ChamferSize::Equal { leg: Length::mm(leg) },
+            sets: Vec::new(),
             chain: qymcad_kernel_port::ChainReach::Tangent,
             corner: qymcad_kernel_port::ChamferCorner::Flat,
         });

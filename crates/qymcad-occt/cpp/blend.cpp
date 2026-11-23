@@ -147,7 +147,8 @@ std::string told_by(const Maker& mk) {
 QymStatus not_built(const BlendJob& job, const char* where, const char* what,
                     QymBlendCame came = QymBlendCame::NotBuilt) {
     QymReasonFacts facts = qym_facts();
-    if (job.form == BlendForm::Chamfer && job.chamfer->tag == QymChamferSizeTag::Equal &&
+    // a chamfer of sets says no one leg: the share of its sizes that builds is said instead
+    if (job.form == BlendForm::Chamfer && job.chamfer_own.empty() && job.chamfer->tag == QymChamferSizeTag::Equal &&
         (came == QymBlendCame::NoStart || came == QymBlendCame::NotBuilt)) {
         facts.chamfer_too_big.leg = job.chamfer->equal.leg;
         return qym_refuse_with(QymReason::ChamferTooBig, facts, where, what);
@@ -287,56 +288,6 @@ size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const QymFilletRadius& rad
     return added;
 }
 
-/// The edges asked added to a chamfer. The reference face of an edge - the face its first leg lies on, the face its
-/// angle is measured from - is the face of its pair the side asked names ([`qym_reference_pair`]: by the axes, or by
-/// the walk for a chamfer of a released file), and the face named where it is one of the two (otherwise the first). The
-/// edges that can carry a blend only; their count.
-size_t add_chamfer_edges(BRepFilletAPI_MakeChamfer& mk, const QymShape& body, const BlendJob& job,
-                         const BlendEdges& found, const QymShapeAncestors& e2f) {
-    const QymChamferSize& size = *job.chamfer;
-    const QymReferenceFace* from = reference_of(size);
-    std::vector<TopoDS_Face> named;
-    if (from != nullptr && from->tag == QymReferenceFaceTag::Face) {
-        named = faces_named(body, from->face.face);
-    }
-    size_t added = 0;
-    QymShapeSet seen;
-    for (const AskedEdge& one : found.edges) {
-        if (!seen.Add(one.edge) || !qym_bladeable(one.edge, e2f)) continue;
-        if (from == nullptr) {
-            mk.Add(size.equal.leg, one.edge);
-            ++added;
-            continue;
-        }
-        const QymShapeList& faces = e2f.FindFromKey(one.edge);
-        TopoDS_Face reference = qym_reference_pair(faces, from->tag).first;
-        // the face of the two whose label the body as handed gave the reference, where one and only one has it: two
-        // faces of one label tell nothing, and the axes stand
-        const auto side = job.sides.find(one.name.bits);
-        if (side != job.sides.end()) {
-            const auto referred = [&](const TopoDS_Shape& face) {
-                const QymLabel* has = body.faces.Seek(face);
-                if (has == nullptr) return false;
-                for (const QymLabel& label : side->second)
-                    if (qym_same_label(*has, label)) return true;
-                return false;
-            };
-            const bool first = referred(faces.First());
-            const bool last = referred(faces.Last());
-            if (first != last) reference = TopoDS::Face(first ? faces.First() : faces.Last());
-        }
-        for (const TopoDS_Face& face : named)
-            for (QymShapeList::Iterator it(faces); it.More(); it.Next())
-                if (it.Value().IsSame(face)) reference = TopoDS::Face(it.Value());
-        if (size.tag == QymChamferSizeTag::TwoLegs)
-            mk.Add(size.two_legs.first, size.two_legs.second, one.edge, reference);
-        else
-            mk.AddDA(size.leg_and_angle.leg, size.leg_and_angle.angle, one.edge, reference);
-        ++added;
-    }
-    return added;
-}
-
 /// THE BLEND BUILT ON `body` and labelled: the edges named looked up again on it (a body with its seams moved carries
 /// them on other edges), added, built one blend at a time across the process (`QymShared::Blend`), and the result
 /// passed through the door of results. Built but not sound is a failure too: a rounding against a seam that goes
@@ -456,54 +407,13 @@ Tried attempt(const QymShape& body, const BlendJob& job, Seams seams) {
     BRepFilletAPI_MakeChamfer mk(body.shape);
     propagate(mk, job);
     const size_t added = add_chamfer_edges(mk, body, job, found, e2f);
+    if (!one_size_a_contour(mk, job, found))
+        return Tried{qym_refuse(QymReason::ChamferSizesAlongOneChain, job.step,
+                                "two sizes asked on one chain of tangent edges"),
+                     nullptr};
     return finish(mk, added, body, job, found, seams);
 }
 
-/// THE REFERENCE AND THE ANGLE OF A BEVEL CHECKED BEFORE IT IS BUILT, and its reach. A face named as the reference that
-/// borders none of the edges asked is refused `ChamferReferenceApart`: the kernel lays such a bevel by the axes and
-/// says nothing. A leg and an angle reach the other face of each edge by the second leg ([`qym_second_leg`]) of the
-/// angle between its faces at its middle; the largest is the reach of the bevel, and an angle at or past that between
-/// the faces of an edge is refused `ChamferAngleOpen` - the bevel there runs off into the air.
-QymStatus chamfer_laid(const QymShape& body, const BlendEdges& found, const QymShapeAncestors& e2f, BlendJob& job) {
-    const QymReferenceFace* from = job.chamfer != nullptr ? reference_of(*job.chamfer) : nullptr;
-    if (from == nullptr) return qym_ok();
-    if (from->tag == QymReferenceFaceTag::Face) {
-        const std::vector<TopoDS_Face> named = faces_named(body, from->face.face);
-        bool borders = false;
-        for (const AskedEdge& one : found.edges) {
-            if (!e2f.Contains(one.edge)) continue;
-            for (QymShapeList::Iterator it(e2f.FindFromKey(one.edge)); it.More(); it.Next())
-                for (const TopoDS_Face& face : named) borders = borders || it.Value().IsSame(face);
-        }
-        if (!borders) {
-            QymReasonFacts facts = qym_facts();
-            facts.chamfer_reference_apart.face = from->face.face;
-            return qym_refuse_with(QymReason::ChamferReferenceApart, facts, "chamfer/reference",
-                                   "the reference face borders none of the edges asked");
-        }
-    }
-    if (job.chamfer->tag != QymChamferSizeTag::LegAndAngle) return qym_ok();
-    const QymLegAndAngle& asked = job.chamfer->leg_and_angle;
-    for (const AskedEdge& one : found.edges) {
-        if (!qym_bladeable(one.edge, e2f)) continue;
-        const QymShapeList& faces = e2f.FindFromKey(one.edge);
-        const BRepAdaptor_Curve curve(one.edge);
-        const double middle = 0.5 * (curve.FirstParameter() + curve.LastParameter());
-        const std::optional<double> apart =
-            qym_faces_apart(one.edge, TopoDS::Face(faces.First()), TopoDS::Face(faces.Last()), middle);
-        if (!apart) continue;
-        const std::optional<double> second = qym_second_leg(asked.leg, asked.angle, *apart);
-        if (!second) {
-            QymReasonFacts facts = qym_facts();
-            facts.chamfer_angle_open.angle = asked.angle;
-            facts.chamfer_angle_open.most = *apart;
-            return qym_refuse_with(QymReason::ChamferAngleOpen, facts, "chamfer/angle",
-                                   "the angle runs the bevel past the other face of an edge");
-        }
-        job.reach = std::max(job.reach, *second);
-    }
-    return qym_ok();
-}
 
 /// Whether the edges asked are every edge of the body that can carry a blend.
 QymEdgeScope scope_of(const QymShape& body, const BlendEdges& found) {
@@ -526,16 +436,18 @@ QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, Qym
     if (found.edges.empty())
         return qym_names_lost(QymReason::EdgesNotFound, QymLostFacts{found.missing, found.held}, job.step);
     job.scope = scope_of(handed, found);
-    const QymReferenceFace* from = job.chamfer != nullptr ? reference_of(*job.chamfer) : nullptr;
-    const QymShapeAncestors e2f = from != nullptr ? faces_of_edges(handed.shape) : QymShapeAncestors();
-    if (from != nullptr && from->tag != QymReferenceFaceTag::Face) {
-        for (const AskedEdge& one : found.edges) {
-            if (!e2f.Contains(one.edge)) continue;
-            const QymShapeList& faces = e2f.FindFromKey(one.edge);
-            const TopoDS_Face reference = qym_reference_pair(faces, from->tag).first;
-            const QymLabel* label = handed.faces.Seek(reference);
-            if (label != nullptr) job.sides[one.name.bits].push_back(*label);
-        }
+    // a size with a reference face - the chamfer's or a set's - needs the faces of the edges
+    bool referred = job.chamfer != nullptr && reference_of(*job.chamfer) != nullptr;
+    for (const auto& own : job.chamfer_own) referred = referred || reference_of(own.second) != nullptr;
+    const QymShapeAncestors e2f = referred ? faces_of_edges(handed.shape) : QymShapeAncestors();
+    for (const AskedEdge& one : found.edges) {
+        if (!referred || !e2f.Contains(one.edge)) continue;
+        const QymReferenceFace* from = reference_of(chamfer_of(job, one.name));
+        if (from == nullptr || from->tag == QymReferenceFaceTag::Face) continue;
+        const QymShapeList& faces = e2f.FindFromKey(one.edge);
+        const TopoDS_Face reference = qym_reference_pair(faces, from->tag).first;
+        const QymLabel* label = handed.faces.Seek(reference);
+        if (label != nullptr) job.sides[one.name.bits].push_back(*label);
     }
     const QymStatus laid = chamfer_laid(handed, found, e2f, job);
     if (!qym_is_ok(laid)) return laid;
@@ -691,7 +603,7 @@ extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* 
         if (!(ask->setback >= 0.0) || !std::isfinite(ask->setback))
             return qym_not_above_zero(QymSizeName::Distance, "fillet");
         BlendJob job{cx, BlendForm::Fillet, &ask->radius, nullptr, names_of(ask->edges), reach,
-                     QymEdgeScope::TheseEdges, "fillet", {}, ask->chain, ask->setback, ask->section, ask->rho};
+                     QymEdgeScope::TheseEdges, "fillet", {}, ask->chain, ask->setback, ask->section, ask->rho, {}};
         return blend(*cx, *ask->source, job, out, faults);
     });
 }
@@ -707,36 +619,51 @@ extern "C" QymStatus qym_build_chamfer(const QymContext* cx, const QymChamferAsk
             for (size_t k = 0; k < ask->edges.len; ++k) faults[k] = QymEdgeFault::Clear;
         if (!qym_alive(ask->source)) return qym_not_held(QymInput::Source, "chamfer");
         if (!qym_slice_ok(ask->edges)) return qym_fault("chamfer", "a list of edges with items behind a null pointer");
-        const QymChamferSize& size = ask->size;
+        if (!qym_slice_ok(ask->own)) return qym_fault("chamfer", "a list of sizes with items behind a null pointer");
         double reach = 0.0;
-        switch (size.tag) {
-            case QymChamferSizeTag::Equal:
-                reach = size.equal.leg;
-                if (!(reach > 0.0)) return qym_not_above_zero(QymSizeName::Leg, "chamfer");
-                break;
-            case QymChamferSizeTag::TwoLegs:
-                if (!(size.two_legs.first > 0.0) || !(size.two_legs.second > 0.0))
-                    return qym_not_above_zero(QymSizeName::Leg, "chamfer");
-                reach = std::max(size.two_legs.first, size.two_legs.second);
-                break;
-            case QymChamferSizeTag::LegAndAngle:
-                if (!(size.leg_and_angle.leg > 0.0)) return qym_not_above_zero(QymSizeName::Leg, "chamfer");
-                if (!(size.leg_and_angle.angle > 0.0)) return qym_not_above_zero(QymSizeName::Angle, "chamfer");
-                // the second leg each edge's faces make of the angle is added to the reach where the edges are found
-                reach = size.leg_and_angle.leg;
-                break;
-            default: return qym_fault("chamfer", "a chamfer size of no known form");
-        }
-        const QymReferenceFace* from = reference_of(size);
-        if (from != nullptr && from->tag == QymReferenceFaceTag::Face) {
-            const QymByName by = qym_find_by_name(*ask->source, TopAbs_FACE, from->face.face);
-            if (by.found.empty()) return qym_names_lost(QymReason::FacesNotFound, by.lost, "chamfer/reference");
+        // each size, the chamfer's and the sets', above zero and of a known form, its reference face found; the reach
+        // the largest leg of them
+        const auto checked = [&](const QymChamferSize& size) -> QymStatus {
+            switch (size.tag) {
+                case QymChamferSizeTag::Equal:
+                    if (!(size.equal.leg > 0.0)) return qym_not_above_zero(QymSizeName::Leg, "chamfer");
+                    reach = std::max(reach, size.equal.leg);
+                    break;
+                case QymChamferSizeTag::TwoLegs:
+                    if (!(size.two_legs.first > 0.0) || !(size.two_legs.second > 0.0))
+                        return qym_not_above_zero(QymSizeName::Leg, "chamfer");
+                    reach = std::max({reach, size.two_legs.first, size.two_legs.second});
+                    break;
+                case QymChamferSizeTag::LegAndAngle:
+                    if (!(size.leg_and_angle.leg > 0.0)) return qym_not_above_zero(QymSizeName::Leg, "chamfer");
+                    if (!(size.leg_and_angle.angle > 0.0)) return qym_not_above_zero(QymSizeName::Angle, "chamfer");
+                    // the second leg each edge's faces make of the angle is added to the reach where they are found
+                    reach = std::max(reach, size.leg_and_angle.leg);
+                    break;
+                default: return qym_fault("chamfer", "a chamfer size of no known form");
+            }
+            const QymReferenceFace* from = reference_of(size);
+            if (from != nullptr && from->tag == QymReferenceFaceTag::Face) {
+                const QymByName by = qym_find_by_name(*ask->source, TopAbs_FACE, from->face.face);
+                if (by.found.empty()) return qym_names_lost(QymReason::FacesNotFound, by.lost, "chamfer/reference");
+            }
+            return qym_ok();
+        };
+        const QymStatus sized = checked(ask->size);
+        if (!qym_is_ok(sized)) return sized;
+        std::map<uint64_t, QymChamferSize> own;
+        for (const QymEdgeChamferRow& row : qym_items(ask->own)) {
+            const QymStatus one = checked(row.size);
+            if (!qym_is_ok(one)) return one;
+            if (!own.emplace(row.edge.bits, row.size).second)
+                return qym_fault("chamfer", "an edge given two sizes of its own");
         }
         if (!chain_known(ask->chain)) return qym_fault("chamfer", "a reach along tangent edges of no known form");
         if (!(ask->setback >= 0.0) || !std::isfinite(ask->setback))
             return qym_fault("chamfer", "a corner setback below zero or not a number");
-        BlendJob job{cx, BlendForm::Chamfer, nullptr, &size, names_of(ask->edges), reach,
-                     QymEdgeScope::TheseEdges, "chamfer", {}, ask->chain, ask->setback};
+        BlendJob job{cx, BlendForm::Chamfer, nullptr, &ask->size, names_of(ask->edges), reach,
+                     QymEdgeScope::TheseEdges, "chamfer", {}, ask->chain, ask->setback,
+                     QymFilletSection::Circular, 0.0, std::move(own)};
         return blend(*cx, *ask->source, job, out, faults);
     });
 }
