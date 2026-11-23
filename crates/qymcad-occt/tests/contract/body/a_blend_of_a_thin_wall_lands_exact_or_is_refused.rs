@@ -1,8 +1,8 @@
 //! A BLEND OF A THIN WALL LANDS EXACT OR IS REFUSED, never a body no blend draws. A wall of an L 20 x 20 x 10, 2 thick:
 //! its upright edges at the corner rounded R2 or bevelled 2, outside, inside or both, land the volumes worked out; the
 //! two upper edges of its outer corner, R2 the thickness, land the L less both roundings, their mitre at the corner
-//! taken off once (726.430669 mm^3, the face they ate taken out); both uprights land the volume of the L, a round more
-//! for each. A straight wall 20 x 2 x 10: both edges of its top rounded R1 (half the thickness)
+//! taken off once (726.430669 mm^3, the face they ate taken out), bevelled 2 the prisms less their pyramid at the
+//! corner; both uprights rounded or bevelled land the volume of the L, a round or a bevel more for each. A straight wall 20 x 2 x 10: both edges of its top rounded R1 (half the thickness)
 //! make a half-round top, bevelled 1 a roof; one edge rounded or bevelled 2 takes the whole top; both rounded or
 //! bevelled 2 would cross on the top and are refused, as is one edge past the thickness.
 
@@ -122,6 +122,22 @@ fn l_rows() -> Vec<Row> {
             at: &[INNER_UPRIGHT],
             work: |e| chamfer(e, T),
             comes: Comes::Exactly(L_VOLUME + T * T / 2.0 * 10.0),
+            faces: None,
+        },
+        Row {
+            name: "both uprights of the L bevelled 2",
+            body: Body::L,
+            at: &[OUTER_UPRIGHT, INNER_UPRIGHT],
+            work: |e| chamfer(e, T),
+            comes: Comes::Exactly(L_VOLUME),
+            faces: None,
+        },
+        Row {
+            name: "the two upper edges of the outer corner of the L bevelled 2",
+            body: Body::L,
+            at: &[OUTER_TOP_X, OUTER_TOP_Y],
+            work: |e| chamfer(e, T),
+            comes: Comes::Exactly(L_VOLUME - 2.0 * T * T / 2.0 * 20.0 + T * T * T / 3.0),
             faces: None,
         },
         Row {
