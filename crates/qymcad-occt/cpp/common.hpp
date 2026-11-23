@@ -1022,6 +1022,10 @@ QymStatus qym_over_ceiling(const QymHealed& healed, const char* step);
 /// The largest tolerance of the vertices, edges and faces of `s`, mm. Defined in `questions.cpp`.
 double qym_largest_tolerance(const TopoDS_Shape& s);
 
+/// Whether face `f` is a crack: under 1e-3 mm^2 of area (or a thousand widths) and narrower than `width` - twice its
+/// area over the length of its border. Defined in `heal.cpp`.
+bool qym_crack_face(const TopoDS_Shape& f, double width);
+
 /// A closed solid turned to face out (`BRepLib::OrientClosedSolid`): a shell built inside out holds a negative volume.
 /// Defined in `heal.cpp`; run by every operation that makes a solid of a shell with no repair of its own.
 void qym_face_out(TopoDS_Solid& solid);

@@ -380,12 +380,24 @@ bool take_apart(const QymContext& cx, const TopoDS_Face& f, const QymShapeAncest
     });
 }
 
+/// `made` written into `s` in place, the labels `s` had absorbed before kept in front of those the repair absorbed,
+/// and everything remembered of `s` forgotten.
+void land_in_place(QymShape& s, std::unique_ptr<QymShape> made) {
+    std::vector<QymAbsorbedRow> absorbed = s.absorbed;
+    absorbed.insert(absorbed.end(), made->absorbed.begin(), made->absorbed.end());
+    s = *made;
+    s.absorbed = absorbed;
+    qym_forget_memos(s);
+}
+
+}  // namespace
+
 /// IS THE FACE A CRACK? Under 1e-3 mm^2 of area (or a thousand widths) AND narrow: its width - twice the area over
 /// the length of its border - under `width`. The strip a limiting rounding leaves is 1.6e-7 mm^2 along millimetres,
 /// 4e-8 wide; a triangle of a mesh as small as 2e-4 mm^2 is 1e-2 wide, and the area alone took thousands of those for
 /// cracks over a body made of a mesh (800 of 800 faces of a 0.2 mm ball). A crack wider than 1e-5 is told by the step
 /// back that left it: a strip as wide as the step, along a side of up to a metre.
-bool crack_face(const TopoDS_Shape& f, double width) {
+bool qym_crack_face(const TopoDS_Shape& f, double width) {
     const double most = std::max(1e-3, width * 1e3);
     // a rough area first: the full integration over the fitted walls of a simplified handle took 1.4 s of an 11.6 s
     // node for 162 faces none of which was a crack
@@ -398,18 +410,6 @@ bool crack_face(const TopoDS_Shape& f, double width) {
     BRepGProp::LinearProperties(f, border);
     return border.Mass() > 0.0 && 2.0 * area / border.Mass() < width;
 }
-
-/// `made` written into `s` in place, the labels `s` had absorbed before kept in front of those the repair absorbed,
-/// and everything remembered of `s` forgotten.
-void land_in_place(QymShape& s, std::unique_ptr<QymShape> made) {
-    std::vector<QymAbsorbedRow> absorbed = s.absorbed;
-    absorbed.insert(absorbed.end(), made->absorbed.begin(), made->absorbed.end());
-    s = *made;
-    s.absorbed = absorbed;
-    qym_forget_memos(s);
-}
-
-}  // namespace
 
 uint32_t qym_heal_pinched_faces(const QymContext& cx, QymShape& s) {
     if (s.shape.IsNull()) return 0;
@@ -502,7 +502,7 @@ std::optional<uint32_t> qym_drop_slivers(const QymContext& cx, QymShape& s, doub
     const uint32_t before = static_cast<uint32_t>(faces.size());
     std::vector<char> crack(faces.size(), 0);
     const auto ask_one = [&](int i) {
-        crack[static_cast<size_t>(i)] = crack_face(faces[static_cast<size_t>(i)], width) ? 1 : 0;
+        crack[static_cast<size_t>(i)] = qym_crack_face(faces[static_cast<size_t>(i)], width) ? 1 : 0;
     };
     if (cx.parallel == QymParallel::Pool && faces.size() > 1)
         OSD_Parallel::For(0, static_cast<int>(faces.size()), ask_one);
