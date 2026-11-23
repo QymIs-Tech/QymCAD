@@ -43,6 +43,8 @@ fn a_rounding_of_an_inner_corner_fills_the_corner() {
         radius: Value::literal(2.0),
         at_vertices: Vec::new(),
         edge_radii: Vec::new(),
+        along: Vec::new(),
+        transition: qymcad_doc::FilletTransition::Smooth,
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,

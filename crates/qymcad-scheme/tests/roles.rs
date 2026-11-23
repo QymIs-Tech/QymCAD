@@ -36,8 +36,8 @@ fn the_roles_nothing_drew_are_gone() {
     // 145 roles, of which the twelve machining roles and the axis-pick role had no reader; then nine of the map of
     // the settings: the lines and the points of a sketch by state, a constraint and a dimension in conflict, the
     // edges of the model; the edges of the model then went back to the one role the released program drew them in,
-    // `edge_idle`
-    assert_eq!(Role::ALL.len(), 140, "a role was added or removed: update this count with the reason");
+    // `edge_idle`; then the edges a blend takes along its chain before Enter, `taken`, drawn by the tools of blends
+    assert_eq!(Role::ALL.len(), 141, "a role was added or removed: update this count with the reason");
     for gone in [
         "cam_op1",
         "cam_plunge",

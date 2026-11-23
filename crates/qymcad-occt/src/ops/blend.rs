@@ -4,12 +4,12 @@
 //! wholly red node. The outcome of every blend is kept by the factory's memo under its exact input: a refusal at once,
 //! a body as the door cleaned it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use qymcad_kernel_port::{
     BlendStage, ChainReach, ChamferAsk, ChamferCorner, ChamferSize, EdgeChoice, EdgeRadius, EdgeScope, EdgeTakes,
     FilletAsk, FilletCorner, FilletEdgeIssue, FilletRadius, FilletSection, Junction, LandingNote, NameId, Named,
-    PickedBy, RadiusAt, ReferenceFace, RefusalReason, RoleSources,
+    PickedBy, RadiusAlong, RadiusAt, RadiusTransition, ReferenceFace, RefusalReason, RoleSources,
 };
 use qymcad_math::{Length, Relative};
 
@@ -48,28 +48,34 @@ struct Chosen {
     meeting: Meeting,
 }
 
-/// Whether two of the edges of a blend share a vertex: a corner its bevels can be mitred at.
+/// Whether the edges of a blend share a vertex: a corner its bevels can be mitred at, of two edges - where a flat
+/// corner and a mitre are one bevel - or of three or more.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Meeting {
     /// No two share a vertex.
     Apart,
-    /// Two or more meet at a vertex.
+    /// Two meet at a vertex, and no three at any.
     AtCorner,
+    /// Three or more meet at a vertex.
+    AtCornerOfThree,
 }
 
-/// Whether two of `edges` share a vertex in `listing`.
+/// How `edges` meet at the vertices of `listing`.
 fn meeting_of(listing: &bridge::EdgeList, edges: &[NameId]) -> Meeting {
-    let mut seen = HashSet::new();
+    let mut seen: HashMap<_, usize> = HashMap::new();
     for row in listing.edges.iter().filter(|e| e.label.name().is_some_and(|n| edges.contains(&n))) {
         // a closed edge starts and ends at one vertex: it meets there once
         let ends = [row.start_vertex, row.end_vertex.filter(|end| row.start_vertex != Some(*end))];
         for vertex in ends.into_iter().flatten() {
-            if !seen.insert(vertex) {
-                return Meeting::AtCorner;
-            }
+            *seen.entry(vertex).or_default() += 1;
         }
     }
-    Meeting::Apart
+    let most = seen.values().copied().max().unwrap_or(0);
+    match most {
+        0 | 1 => Meeting::Apart,
+        2 => Meeting::AtCorner,
+        _ => Meeting::AtCornerOfThree,
+    }
 }
 
 /// How a pick found an edge and where it stands in the pick: the order of the picks.
@@ -226,11 +232,16 @@ pub(super) fn fillet(ocx: &mut OpCx<'_>, ask: &FilletAsk) -> Result<Made, Refuse
     let asked = match &ask.radius {
         FilletRadius::Constant { radius } => asked.tag(1).length(*radius),
         FilletRadius::Chord { width } => asked.tag(3).length(*width),
-        FilletRadius::AtVertices { default, at } => {
+        FilletRadius::Varied { default, at, along, transition } => {
             let asked = asked.tag(2).length(*default).count(at.len());
-            at.iter().fold(asked, |a, r| {
-                a.length(Length::mm(r.at.x)).length(Length::mm(r.at.y)).length(Length::mm(r.at.z)).length(r.radius)
-            })
+            let asked = at.iter().fold(asked, |a, r| a.point(r.at).length(r.radius));
+            let asked = along
+                .iter()
+                .fold(asked.count(along.len()), |a, r| a.name(r.edge).point(r.from).share(r.share).length(r.radius));
+            match transition {
+                RadiusTransition::Smooth => asked.tag(1),
+                RadiusTransition::Straight => asked.tag(2),
+            }
         }
         FilletRadius::PerEdge { default, sets } => {
             let asked = asked.tag(5).length(*default).count(sets.len());
@@ -373,13 +384,21 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
                 .map(|attempted| chosen.made(attempted))
                 .map_err(|refused| chosen.scoped(with_largest_share(refused, &work, chosen.edges.len())))
         }
-        FilletRadius::AtVertices { default, at } => {
-            // every radius steps back by one factor, the default and those at the vertices alike
-            let largest = at.iter().map(|r| r.radius.mm).fold(default.mm, f64::max);
+        FilletRadius::Varied { default, at, along, transition } => {
+            // every radius steps back by one factor, the default and those at the vertices and along the edges alike
+            let largest =
+                at.iter().map(|r| r.radius).chain(along.iter().map(|r| r.radius)).fold(default.mm, |m, r| m.max(r.mm));
             let work = |f: f64| {
                 let scaled: Vec<RadiusAt> =
                     at.iter().map(|r| RadiusAt { at: r.at, radius: Length::mm(r.radius.mm * f) }).collect();
-                let size = FilletSize::AtVertices { fallback: Length::mm(default.mm * f), at: &scaled };
+                let along: Vec<RadiusAlong> =
+                    along.iter().map(|r| RadiusAlong { radius: Length::mm(r.radius.mm * f), ..*r }).collect();
+                let size = FilletSize::Varied {
+                    fallback: Length::mm(default.mm * f),
+                    at: &scaled,
+                    along: &along,
+                    transition: *transition,
+                };
                 bridge::fillet(cx, blended, size, on.form)
             };
             attempt(&Sized { size: Length::mm(largest), work: &work, limit: None })
@@ -564,14 +583,17 @@ fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Beve
         ChamferSize::TwoLegs { first, second, from } => BlendSize::Chamfer { first, second, from },
         ChamferSize::LegAndAngle { leg, angle, from } => BlendSize::LegAndAngle { leg, angle, from },
     };
-    if corner == ChamferCorner::Mitre && chosen.meeting == Meeting::AtCorner {
+    if corner == ChamferCorner::Mitre && chosen.meeting != Meeting::Apart {
         return mitred(cx, blended, chosen, limit_size);
     }
     let work = |f: f64| bridge::chamfer(cx, blended, legs(f), corner);
     if let ChamferCorner::Blend { setback } = corner {
         return blended_corner(cx, blended, chosen, legs(1.0), setback);
     }
-    let exact = || bridge::limit(cx, blended, limit_size, LimitCorners::Apart);
+    // the exact bevels: apart, or where two edges and no three meet at a corner mitred there - a flat corner of two
+    // edges is their mitre - which the kernel's flat corner of a convex and a concave edge left at 0.024 to 0.109
+    let corners = if chosen.meeting == Meeting::AtCorner { LimitCorners::Mitred } else { LimitCorners::Apart };
+    let exact = || bridge::limit(cx, blended, limit_size, corners);
     attempt(&Sized { size: Length::mm(largest), work: &work, limit: Some(&exact) })
         .map(|attempted| chosen.made(attempted))
         .map_err(|refused| chosen.scoped(with_largest_share(refused, &work, chosen.edges.len())))
@@ -631,24 +653,35 @@ fn with_largest_share(refused: Refused, work: &dyn Fn(f64) -> Result<Shape, Refu
 /// was passed, the worst answer 1.3 % under the largest against 2.5 %.
 const HALVING_SHORT: f64 = 1.0 / 512.0;
 
-/// The size a halving between `low` and `high` tries ([`HALVING_SHORT`]).
-pub(super) fn halving_point(low: f64, high: f64) -> f64 {
-    low + (high - low) * (0.5 - HALVING_SHORT)
+/// What a halving holds between: the largest size that built and the smallest that did not.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Bracket {
+    /// The largest that built.
+    pub(super) low: f64,
+    /// The smallest that did not.
+    pub(super) high: f64,
+}
+
+impl Bracket {
+    /// The size a halving tries next ([`HALVING_SHORT`]).
+    pub(super) fn point(self) -> f64 {
+        self.low + (self.high - self.low) * (0.5 - HALVING_SHORT)
+    }
 }
 
 /// THE LARGEST SHARE OF ITS SIZE A BLEND REFUSED BUILDS AT, found by halving between nothing and the size asked
 /// ([`HALVINGS`] times), each try the whole blend at that share; `None` where none of it builds; a stop as it is.
 fn largest_share(work: &dyn Fn(f64) -> Result<Shape, Refused>) -> Result<Option<f64>, Refused> {
-    let mut low = 0.0_f64;
-    let mut high = 1.0_f64;
+    let mut bracket = Bracket { low: 0.0, high: 1.0 };
     for _ in 0..HALVINGS {
-        let middle = halving_point(low, high);
+        let middle = bracket.point();
         match work(middle) {
-            Ok(_) => low = middle,
+            Ok(_) => bracket.low = middle,
             Err(refused) if matches!(refused.reason(), RefusalReason::Stopped) => return Err(refused),
-            Err(_) => high = middle,
+            Err(_) => bracket.high = middle,
         }
     }
+    let low = bracket.low;
     Ok((low > 0.0).then_some(low))
 }
 

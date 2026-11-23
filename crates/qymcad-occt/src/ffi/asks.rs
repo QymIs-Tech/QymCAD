@@ -9,8 +9,8 @@
 
 use super::{
     Code, QymAxis, QymBlendCorners, QymChainReach, QymContinuity, QymFilletSection, QymHand, QymHelixKind,
-    QymImageNames, QymJoining, QymLabel, QymMirrorKeeps, QymName, QymPlacement, QymPlane, QymPoint3, QymShape,
-    QymShellSide, QymSlice, QymTriangle, QymVec3, QymWire,
+    QymImageNames, QymJoining, QymLabel, QymMirrorKeeps, QymName, QymPlacement, QymPlane, QymPoint3,
+    QymRadiusTransition, QymShape, QymShellSide, QymSlice, QymTriangle, QymVec3, QymWire,
 };
 
 /// `qym_build_boolean`: a boolean of two shapes, faces that a union leaves split along its seam merged. The base
@@ -127,7 +127,22 @@ pub(crate) struct QymRadiusAt {
 }
 layout!(QymRadiusAt, size 32, align 8, at @ 0, radius @ 24);
 
-/// The radii of a fillet given at vertices.
+/// A radius at a point along an edge of a variable fillet: [`qymcad_kernel_port::RadiusAlong`].
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct QymRadiusAlong {
+    /// The edge.
+    pub(crate) edge: QymName,
+    /// The end of the edge the share is counted from.
+    pub(crate) from: QymPoint3,
+    /// The share of the edge's length from `from`, strictly between 0 and 1.
+    pub(crate) share: f64,
+    /// The radius there, above zero.
+    pub(crate) radius: f64,
+}
+layout!(QymRadiusAlong, size 48, align 8, edge @ 0, from @ 8, share @ 32, radius @ 40);
+
+/// The radii of a variable fillet: at vertices and at points along the edges.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub(crate) struct QymVertexRadii {
@@ -138,8 +153,12 @@ pub(crate) struct QymVertexRadii {
     /// How near a vertex of the body a listed point matches it: 1e-6 mm, the point coming from a rebuild of the same
     /// body ([`qymcad_kernel_port::RadiusAt::at`]).
     pub(crate) within: f64,
+    /// The radii at points along the edges.
+    pub(crate) along: QymSlice<QymRadiusAlong>,
+    /// How the radius goes between two given.
+    pub(crate) transition: Code<QymRadiusTransition>,
 }
-layout!(QymVertexRadii, size 32, align 8, fallback @ 0, at @ 8, within @ 24);
+layout!(QymVertexRadii, size 56, align 8, fallback @ 0, at @ 8, within @ 24, along @ 32, transition @ 48);
 
 /// The radius of one edge of a fillet given a radius of its own, by the edge's name.
 #[repr(C)]
@@ -173,8 +192,8 @@ pub(crate) enum QymFilletRadius {
         /// The radius.
         radius: f64,
     } = 1,
-    /// Radii at vertices.
-    AtVertices(QymVertexRadii) = 2,
+    /// Radii at vertices and along the edges.
+    Varied(QymVertexRadii) = 2,
     /// A chord across the edge.
     Chord {
         /// The width, mm.
@@ -190,7 +209,7 @@ pub(crate) enum QymFilletRadius {
     /// A radius per edge.
     PerEdge(QymEdgeRadii) = 5,
 }
-layout!(QymFilletRadius, size 40, align 8);
+layout!(QymFilletRadius, size 64, align 8);
 
 /// `qym_build_fillet`: edges rounded. Edge `k` of `edges` labels its surface `Blend` with `index = k` after the
 /// edge's name, the patch at its start / end `Corner` with `index = k`, `piece` 0 / 1. Every edge of the body is
@@ -215,15 +234,15 @@ pub(crate) struct QymFilletAsk {
 }
 layout!(
     QymFilletAsk,
-    size 88,
+    size 112,
     align 8,
     source @ 0,
     edges @ 8,
     radius @ 24,
-    chain @ 64,
-    section @ 68,
-    setback @ 72,
-    rho @ 80
+    chain @ 88,
+    section @ 92,
+    setback @ 96,
+    rho @ 104
 );
 
 /// The face of an edge an asymmetric chamfer measures from: [`qymcad_kernel_port::ReferenceFace`].

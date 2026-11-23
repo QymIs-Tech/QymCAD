@@ -349,6 +349,7 @@ What a translation reads: the revision, its evaluated values, the bodies of the 
   - `pub(crate) fn resolve_one(&self, reference: &TopoRef, body: BodyKey, what: Phrase) -> Result<One, Refusal>` - Resolves a reference to exactly one element of `body`.
   - `pub(crate) fn face_plane(&self, body: BodyKey, face: qymcad_doc::NameId) -> Result<qymcad_math::Plane, Refusal>` - The plane of a flat face of `body`: its centre and its outward normal.
   - `pub(crate) fn vertex_point(&self, body: BodyKey, vertex: qymcad_doc::NameId) -> Result<Point3, Refusal>` - The point of a live vertex of `body`.
+  - `pub(crate) fn edge_start(&self, body: BodyKey, edge: qymcad_doc::NameId) -> Result<Point3, Refusal>` - Where a live edge of `body` starts, as the body walks it: the end the share of a point along it is counted from.
   - `pub(crate) fn plane(&self, plane: Id<PlaneRec>) -> Result<Frame3, Refusal>` - Where a datum plane stands.
   - `pub(crate) fn axis(&self, axis: Id<AxisRec>) -> Result<AxisLine, Refusal>` - Where a datum axis stands.
   - `pub(crate) fn point(&self, point: Id<PointRec>) -> Result<Point3, Refusal>` - Where a datum point stands.
@@ -922,6 +923,7 @@ THE TOPOLOGY RESOLVER: a stored reference ([`TopoRef`]) evaluated afresh against
   - `fn edge(&self, name: NameId) -> Option<&MeshEdge<NameId>>`
   - `pub(crate) fn place(&self, name: NameId) -> Option<PlaceHint>` - Where an element stands and which way it faces: the centre and normal of a face, the middle of the line an edge is drawn as and the direction of that line there ([`line_middle`]), the point of a vertex.
   - `fn standing(&self, name: NameId) -> Option<Standing>` - Where an element stands, and how far a place seen of it on another drawing of its line may stand off that: no way at all for a face and a vertex, the bend of its line at the middle for an edge ([`line_middle`]).
+  - `pub(crate) fn edge_start(&self, edge: NameId) -> Option<Point3>` - Where a live edge starts, as the body walks it.
   - `pub(crate) fn vertex_point(&self, vertex: NameId) -> Option<Point3>` - The point of a live vertex: the end its edges share, or the end of its one edge the name says.
 - `struct Standing` - Where an element stands for a reference, the bend of the line it is drawn as there, and whether its direction has a sense.
 - `enum Sense` - Whether the direction of an element has a sense: a face faces one way, and the face turned over at the same centre is another face; an edge is drawn either way along it.
@@ -1035,9 +1037,12 @@ The translators of the nodes that copy, place or combine whole bodies, and of th
 The translators of the nodes that change a body in place: fillet, chamfer, shell, draft, hole, thread, auger, push
 
 - `fn blend_roles(edges: &TopoRef, resolved: &Resolved) -> RoleSources` - The picks of a blend for its role recipe: each live edge with its place in the pick, from 1 as the port says and as the released program counted it (a surface of the first edge picked is `Blend` of place 1 in a document it saved), and how it was found this time.
-- `pub(super) fn fillet(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result<Asked, Refusal>` - A fillet: the edges rounded at one radius, or at a radius per vertex.
+- `pub(super) fn fillet(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result<Asked, Refusal>` - A fillet: the edges rounded at one radius, a radius per edge, or a radius varying along them.
 - `struct Rounded` - The fillet of the document a radius is read for: its node, the body it rounds and its record.
-- `fn radius_of(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<FilletRadius, Refusal>` - The radius of a fillet of the document as the kernel is asked: one radius or a chord across its edges, radii at vertices, or a radius of its own for each edge given one; the vertices and edges read carried into `found`.
+- `fn radius_of(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<FilletRadius, Refusal>` - The radius of a fillet of the document as the kernel is asked: one radius or a chord across its edges, radii at vertices and at points along the edges, or a radius of its own for each edge given one; the vertices and edges read carried into `found`.
+- `fn own_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<EdgeRadius>, Refusal>` - The edges of a fillet given radii of their own, as sets of names and their radii; an edge named twice refused.
+- `fn vertex_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<RadiusAt>, Refusal>` - The radii a fillet gives at vertices, each at the point of its vertex.
+- `fn point_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<RadiusAlong>, Refusal>` - The radii a fillet gives at points along its edges, each counted from the start of its edge: a point on an edge the fillet does not round, and two points at one share of an edge, refused.
 - `fn corner_of(ctx: &Ctx<'_>, node: Id<Node>, corner: &DocFilletCorner) -> Result<FilletCorner, Refusal>` - How the roundings of a fillet of the document meet at a corner, as the kernel is asked: the setback read as the node's distance.
 - `fn section_of(ctx: &Ctx<'_>, node: Id<Node>, section: &DocFilletSection) -> Result<FilletSection, Refusal>` - The curve across a fillet of the document, as the kernel is asked: the shoulder of a conic read as the node's rho.
 - `pub(crate) fn reach_of(reach: EdgeReach) -> qymcad_kernel_port::ChainReach` - How far along tangent edges a blend of the document reaches, as the kernel is asked.

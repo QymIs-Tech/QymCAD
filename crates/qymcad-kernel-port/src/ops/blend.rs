@@ -29,6 +29,31 @@ pub struct RadiusAt {
     pub radius: Length,
 }
 
+/// A RADIUS GIVEN AT A POINT ALONG AN EDGE of a variable fillet: the edge, the share of its length from its start
+/// (the end its listing names first) and the radius there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RadiusAlong {
+    /// The edge.
+    pub edge: NameId,
+    /// The end of the edge the share is counted from.
+    pub from: Point3,
+    /// The share of the edge's length from `from`, strictly between its ends.
+    pub share: Relative,
+    /// The radius there, above zero.
+    pub radius: Length,
+}
+
+/// HOW A VARIABLE RADIUS GOES between two radii given along an edge: smoothly - flat at each radius given, never past
+/// the larger of two neighbours - or straight, in proportion to the length between them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum RadiusTransition {
+    /// Smoothly, flat at every radius given.
+    #[default]
+    Smooth,
+    /// In proportion to the length.
+    Straight,
+}
+
 /// The radius of a fillet.
 #[derive(Clone, Debug, PartialEq)]
 pub enum FilletRadius {
@@ -43,12 +68,17 @@ pub enum FilletRadius {
         /// The width across the edge, above zero.
         width: Length,
     },
-    /// A radius at some vertices; an end without one takes `default`.
-    AtVertices {
+    /// A RADIUS THAT VARIES along each edge: given at some vertices - an end without one takes `default` - and at
+    /// points along the edges, carried between them by `transition`.
+    Varied {
         /// The radius at ends not listed.
         default: Length,
         /// The radii at vertices.
         at: Vec<RadiusAt>,
+        /// The radii at points along the edges.
+        along: Vec<RadiusAlong>,
+        /// How the radius goes from one given to the next.
+        transition: RadiusTransition,
     },
     /// A radius for each set of the edges asked; an edge in no set takes `default`. The roundings of different radii
     /// meet at a corner in one patch; two radii on one chain of tangent edges are refused, the kernel's rounding of them

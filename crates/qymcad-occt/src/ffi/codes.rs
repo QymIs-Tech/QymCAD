@@ -105,6 +105,17 @@ codes! {
 }
 
 codes! {
+    /// How a variable radius goes between two radii given along an edge:
+    /// [`qymcad_kernel_port::RadiusTransition`].
+    QymRadiusTransition {
+        /// Smoothly, flat at every radius given.
+        Smooth = 1,
+        /// In proportion to the length.
+        Straight = 2,
+    }
+}
+
+codes! {
     /// How the bevels of the exact construction meet where edges asked share a vertex.
     QymBlendCorners {
         /// No two edges asked share a vertex.

@@ -8,15 +8,15 @@ use qymcad_curve2::wire::encode_curves;
 use qymcad_doc::{
     AugerFeature, ByStandard, ChamferFeature, ChamferSize as DocChamferSize, DraftFeature, EdgeReach, EdgeSlot,
     FaceOfPair, FeatureField, FilletBy, FilletCorner as DocFilletCorner, FilletFeature,
-    FilletSection as DocFilletSection, HoleFeature, HolePlace, HoleShape, Id, LegOrder, Node, Pull, PushFaceFeature,
-    RefFault, Refusal, RemoveFaceFeature, ShellFeature, ShellSide as DocShellSide, ThickenFeature, ThickenJoin,
-    ThreadFeature, ThreadPitch, TopoRef, VertexSlot,
+    FilletSection as DocFilletSection, FilletTransition, HoleFeature, HolePlace, HoleShape, Id, LegOrder, Node,
+    PointSlot, Pull, PushFaceFeature, RefFault, Refusal, RemoveFaceFeature, ShellFeature, ShellSide as DocShellSide,
+    ThickenFeature, ThickenJoin, ThreadFeature, ThreadPitch, TopoRef, VertexSlot,
 };
 use qymcad_kernel_port::{
     ChamferAsk, ChamferSize, DraftAsk, EdgeChoice, EdgeRadius, FilletAsk, FilletCorner, FilletRadius, FilletSection,
     Hand, HelicalAsk, HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, KernelRefusal, NameId,
-    OpKind, PickedBy, PickedEdge, PlateJoin, PushAsk, RadiusAt, Recess, ReferenceFace, RefusalReason, RoleSources,
-    ShellAsk, ShellSide, SiteName, ThickenAsk, Work,
+    OpKind, PickedBy, PickedEdge, PlateJoin, PushAsk, RadiusAlong, RadiusAt, RadiusTransition, Recess, ReferenceFace,
+    RefusalReason, RoleSources, ShellAsk, ShellSide, SiteName, ThickenAsk, Work,
 };
 use qymcad_math::{Angle, AxisLine, Box2, Frame3, Length, Plane, tol};
 use qymcad_mesh::EdgeShape;
@@ -54,12 +54,12 @@ fn blend_roles(edges: &TopoRef, resolved: &Resolved) -> RoleSources {
     RoleSources::Blend { picked }
 }
 
-/// A fillet: the edges rounded at one radius, or at a radius per vertex.
+/// A fillet: the edges rounded at one radius, a radius per edge, or a radius varying along them.
 pub(super) fn fillet(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result<Asked, Refusal> {
     let body = BodyKey::from(f.source);
     let resolved = ctx.resolve(&f.edges, body, what(key!("rebuild-what-fillet-edges")))?;
     let mut found = carried(&resolved);
-    let radius = radius_of(ctx, Rounded { node, body, fillet: f }, &mut found)?;
+    let radius = radius_of(ctx, Rounded { node, body, fillet: f, edges: &resolved.names }, &mut found)?;
     let roles = blend_roles(&f.edges, &resolved);
     let work = Work::Fillet(FilletAsk {
         edges: EdgeChoice::Named { edges: resolved.names.clone() },
@@ -77,34 +77,23 @@ struct Rounded<'a> {
     node: Id<Node>,
     body: BodyKey,
     fillet: &'a FilletFeature,
+    /// The names of the edges it rounds.
+    edges: &'a [NameId],
 }
 
 /// The radius of a fillet of the document as the kernel is asked: one radius or a chord across its edges, radii at
-/// vertices, or a radius of its own for each edge given one; the vertices and edges read carried into `found`.
+/// vertices and at points along the edges, or a radius of its own for each edge given one; the vertices and edges read
+/// carried into `found`.
 fn radius_of(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<FilletRadius, Refusal> {
-    let Rounded { node, body, fillet: f } = on;
+    let Rounded { node, fillet: f, .. } = on;
     let radius = ctx.length(node, FeatureField::Radius)?;
     if !f.edge_radii.is_empty() {
-        if f.by == FilletBy::Chord || !f.at_vertices.is_empty() {
+        if f.by == FilletBy::Chord || !f.at_vertices.is_empty() || !f.along.is_empty() {
             return Err(RebuildRefusal::EdgeRadiiMixed.of_node(node));
         }
-        let mut sets = Vec::with_capacity(f.edge_radii.len());
-        let mut seen = std::collections::HashSet::new();
-        for (index, own) in f.edge_radii.iter().enumerate() {
-            let resolved = ctx.resolve(&own.edge, body, what(key!("rebuild-what-fillet-edges")))?;
-            found.extend(carried(&resolved));
-            if !resolved.names.iter().all(|name| seen.insert(*name)) {
-                return Err(RebuildRefusal::EdgeRadiusTwice.of_node(node));
-            }
-            let slot = EdgeSlot { index: qymcad_value::count32(index) };
-            sets.push(EdgeRadius {
-                edges: resolved.names.clone(),
-                radius: ctx.length(node, FeatureField::OwnRadius(slot))?,
-            });
-        }
-        return Ok(FilletRadius::PerEdge { default: radius, sets });
+        return Ok(FilletRadius::PerEdge { default: radius, sets: own_radii(ctx, on, found)? });
     }
-    if f.at_vertices.is_empty() {
+    if f.at_vertices.is_empty() && f.along.is_empty() {
         return Ok(match f.by {
             FilletBy::Radius => FilletRadius::Constant { radius },
             FilletBy::Chord => FilletRadius::Chord { width: radius },
@@ -113,6 +102,41 @@ fn radius_of(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<F
     if f.by == FilletBy::Chord {
         return Err(RebuildRefusal::ChordAtVertices.of_node(node));
     }
+    let transition = match f.transition {
+        FilletTransition::Smooth => RadiusTransition::Smooth,
+        FilletTransition::Straight => RadiusTransition::Straight,
+    };
+    Ok(FilletRadius::Varied {
+        default: radius,
+        at: vertex_radii(ctx, on, found)?,
+        along: point_radii(ctx, on, found)?,
+        transition,
+    })
+}
+
+/// The edges of a fillet given radii of their own, as sets of names and their radii; an edge named twice refused.
+fn own_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<EdgeRadius>, Refusal> {
+    let Rounded { node, body, fillet: f, .. } = on;
+    let mut sets = Vec::with_capacity(f.edge_radii.len());
+    let mut seen = std::collections::HashSet::new();
+    for (index, own) in f.edge_radii.iter().enumerate() {
+        let resolved = ctx.resolve(&own.edge, body, what(key!("rebuild-what-fillet-edges")))?;
+        found.extend(carried(&resolved));
+        if !resolved.names.iter().all(|name| seen.insert(*name)) {
+            return Err(RebuildRefusal::EdgeRadiusTwice.of_node(node));
+        }
+        let slot = EdgeSlot { index: qymcad_value::count32(index) };
+        sets.push(EdgeRadius {
+            edges: resolved.names.clone(),
+            radius: ctx.length(node, FeatureField::OwnRadius(slot))?,
+        });
+    }
+    Ok(sets)
+}
+
+/// The radii a fillet gives at vertices, each at the point of its vertex.
+fn vertex_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<RadiusAt>, Refusal> {
+    let Rounded { node, body, fillet: f, .. } = on;
     let mut at = Vec::with_capacity(f.at_vertices.len());
     for (index, vertex) in f.at_vertices.iter().enumerate() {
         let one = ctx.resolve_one(&vertex.vertex, body, what(key!("rebuild-what-fillet-vertex")))?;
@@ -123,7 +147,33 @@ fn radius_of(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<F
             radius: ctx.length(node, FeatureField::VertexRadius(slot))?,
         });
     }
-    Ok(FilletRadius::AtVertices { default: radius, at })
+    Ok(at)
+}
+
+/// The radii a fillet gives at points along its edges, each counted from the start of its edge: a point on an edge the
+/// fillet does not round, and two points at one share of an edge, refused.
+fn point_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<RadiusAlong>, Refusal> {
+    let Rounded { node, body, fillet: f, edges } = on;
+    let mut along: Vec<RadiusAlong> = Vec::with_capacity(f.along.len());
+    for (index, point) in f.along.iter().enumerate() {
+        let one = ctx.resolve_one(&point.edge, body, what(key!("rebuild-what-fillet-edges")))?;
+        found.extend(carried(&one.resolved));
+        if !edges.contains(&one.name) {
+            return Err(RebuildRefusal::PointOffEdges.of_node(node));
+        }
+        let slot = PointSlot { index: qymcad_value::count32(index) };
+        let share = ctx.share(node, FeatureField::PointShare(slot))?;
+        if along.iter().any(|other| other.edge == one.name && (other.share.share - share.share).abs() <= tol::VALUE) {
+            return Err(RebuildRefusal::PointsAtOneShare.of_node(node));
+        }
+        along.push(RadiusAlong {
+            edge: one.name,
+            from: ctx.edge_start(body, one.name)?,
+            share,
+            radius: ctx.length(node, FeatureField::PointRadius(slot))?,
+        });
+    }
+    Ok(along)
 }
 
 /// How the roundings of a fillet of the document meet at a corner, as the kernel is asked: the setback read as the

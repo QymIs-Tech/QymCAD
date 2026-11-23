@@ -1312,12 +1312,14 @@ The operations that copy, place or combine whole bodies: mirror, linear and circ
 
 The operations that change a body in place: fillet, chamfer, shell, draft, hole, thread, auger, push and remove a
 
-- `pub struct FilletFeature` - Rounded edges, at one radius or at a radius per vertex.
+- `pub struct FilletFeature` - Rounded edges, at one radius, at a radius per edge, or at a radius varying from vertex to vertex and point to point.
 - `pub enum FilletSection` - THE CURVE ACROSS A FILLET, between the lines where it touches its two faces - the lines the ball of its radius touches them along: the arc of that ball; a conic of shoulder `rho` tangent to the faces there (0.5 a parabola, under it flatter, over it fuller - the arc at 90 deg is 0.4142); or a curve that bends at each face as the face bends across it, so the faces flow into it with no step of curvature (the patch where three or more roundings meet at a corner meets them smoothly, not with their curvature).
 - `pub enum FilletBy` - WHAT THE SIZE OF A FILLET IS: the radius of the ball rolled along its edges, or the chord - the width of the rounding across its edge, between the lines where it touches its two faces, kept whatever the angle between them.
 - `pub enum FilletCorner` - HOW THE ROUNDINGS OF A FILLET MEET AT A CORNER of three or more: as they meet there (a ball where the radii are equal), or each stopped `distance` from the vertex and the corner filled between their ends.
 - `pub enum EdgeReach` - HOW FAR ALONG TANGENT EDGES A ROUNDING OR A BEVEL REACHES: the chain of edges tangent to an edge picked ("Along tangent edges" ticked, as a fresh blend opens), or the edges picked only, the blend stopping where its neighbour is tangent and not picked.
 - `pub struct VertexRadius` - A radius set at a vertex of a variable fillet.
+- `pub struct PointRadius` - A RADIUS SET AT A POINT ALONG AN EDGE of a variable fillet: the edge, how far along it from its start - as a share of its length, strictly between its ends - and the radius there.
+- `pub enum FilletTransition` - HOW A RADIUS THAT VARIES GOES from one given to the next along an edge: smoothly, flat at every radius given and never past the larger of two neighbours, or straight, in proportion to the length between them.
 - `pub struct EdgeOwnRadius` - An edge of a fillet given a radius of its own.
 - `pub struct ChamferFeature` - Bevelled edges.
 - `pub enum ChamferCorner` - HOW THE BEVELS OF A CHAMFER MEET AT A CORNER of three or more: across a flat patch, along mitre lines - each bevel running on until the plane of another cuts it - or blended, the bevels stopping short of the vertex and a smooth patch between them.
@@ -1892,6 +1894,7 @@ Every number a person can type: stored as a [`Value`] in exactly one record fiel
   - `pub fn of(self, v: qymcad_math::Vec3) -> f64` - The component of `v` along the axis: a coordinate of a shift, a number of a row of three.
 - `pub struct VertexSlot` - The position of a vertex in a variable fillet's vertex list.
 - `pub struct EdgeSlot` - The position of an edge in a fillet's list of edges given a radius of their own.
+- `pub struct PointSlot` - The position of a point in a variable fillet's list of points along its edges.
 - `pub enum DatumValue` - A number of a datum ([`crate::DatumRec::value`] makes one, [`DatumValue::record`] reads its datum back).
 - `impl DatumValue`
   - `pub fn record(self) -> crate::DatumRec` - The datum the number belongs to.

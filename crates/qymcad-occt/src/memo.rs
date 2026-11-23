@@ -20,7 +20,7 @@
 //! body of a document, and an answer lands with nothing left to clean.
 
 use qymcad_kernel_port::{NameId, RefusalReason};
-use qymcad_math::{Angle, Length, Relative};
+use qymcad_math::{Angle, Length, Point3, Relative};
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -87,6 +87,12 @@ impl Asked {
     #[must_use]
     pub(crate) fn share(self, share: Relative) -> Asked {
         self.bits(share.share)
+    }
+
+    /// A point, by the bits of its coordinates.
+    #[must_use]
+    pub(crate) fn point(self, at: Point3) -> Asked {
+        self.bits(at.x).bits(at.y).bits(at.z)
     }
 }
 

@@ -165,6 +165,10 @@ macro_rules! walks {
             for (index, own) in (0_u32..).zip(& $($m)? fillet.edge_radii) {
                 f(FeatureField::OwnRadius(EdgeSlot { index }), & $($m)? own.radius);
             }
+            for (index, point) in (0_u32..).zip(& $($m)? fillet.along) {
+                f(FeatureField::PointShare(PointSlot { index }), & $($m)? point.share);
+                f(FeatureField::PointRadius(PointSlot { index }), & $($m)? point.radius);
+            }
         }
 
         fn chamfer_values $(<$lt>)? (
@@ -513,7 +517,7 @@ pub(crate) mod by_ref {
     };
     use crate::{
         ArrayDirection, ArrayStep, Axis2, Axis3, CompPatternField, ConnectorField, DatumNumber, EdgeSlot, FeatureField,
-        JointSlot, PatternField, SketchItem, SlotRole, Store, Value, VertexSlot,
+        JointSlot, PatternField, PointSlot, SketchItem, SlotRole, Store, Value, VertexSlot,
     };
 
     /// The records of a store, to read.
@@ -536,7 +540,7 @@ pub(crate) mod by_mut {
     };
     use crate::{
         ArrayDirection, ArrayStep, Axis2, Axis3, CompPatternField, ConnectorField, DatumNumber, EdgeSlot, FeatureField,
-        JointSlot, PatternField, SketchItem, SlotRole, Store, Value, VertexSlot,
+        JointSlot, PatternField, PointSlot, SketchItem, SlotRole, Store, Value, VertexSlot,
     };
 
     /// The records of a store, to change. Only the stores of a record being changed are copied out of the revision

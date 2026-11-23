@@ -303,12 +303,16 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
     let at_vertex = rows.literal();
     let setback = rows.literal();
     let own = rows.literal();
+    let share = rows.literal();
+    let at_point = rows.literal();
     let fillet = FilletFeature {
         source: on.body,
         edges: edge_picks(PICKED_EDGES),
         radius: radius.value,
         at_vertices: vec![VertexRadius { vertex: edge_picks(1), radius: at_vertex.value }],
         edge_radii: vec![EdgeOwnRadius { edge: edge_picks(1), radius: own.value }],
+        along: vec![PointRadius { edge: edge_picks(1), share: share.value, radius: at_point.value }],
+        transition: FilletTransition::Straight,
         reach: EdgeReach::TangentChain,
         corner: FilletCorner::Setback { distance: setback.value },
         by: FilletBy::Radius,
@@ -320,6 +324,17 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
     rows.keep("fillet radius at a vertex".to_owned(), vertex, at_vertex.number);
     let edge = feature(fillet, FeatureField::OwnRadius(EdgeSlot { index: 0 }));
     rows.keep("fillet radius of an edge".to_owned(), edge, own.number);
+    let point = PointSlot { index: 0 };
+    rows.keep(
+        "fillet share of a point along an edge".to_owned(),
+        feature(fillet, FeatureField::PointShare(point)),
+        share.number,
+    );
+    rows.keep(
+        "fillet radius at a point along an edge".to_owned(),
+        feature(fillet, FeatureField::PointRadius(point)),
+        at_point.number,
+    );
     rows.keep("fillet setback of its corners".to_owned(), feature(fillet, FeatureField::Distance), setback.number);
 
     let first = rows.literal();

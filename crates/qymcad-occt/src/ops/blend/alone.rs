@@ -39,22 +39,21 @@ fn largest_alone(on: Rounding<'_>, edges: &[NameId], radius: Length) -> Result<V
     if edges.is_empty() {
         return Ok(Vec::new());
     }
-    let mut low = vec![0.0_f64; edges.len()];
-    let mut high = vec![radius.mm; edges.len()];
+    let mut brackets = vec![super::Bracket { low: 0.0, high: radius.mm }; edges.len()];
     for _ in 0..HALVINGS {
         let tries: Vec<AloneTry> = edges
             .iter()
-            .zip(low.iter().zip(&high))
-            .map(|(edge, (l, h))| AloneTry { edge: *edge, radius: Length::mm(super::halving_point(*l, *h)) })
+            .zip(&brackets)
+            .map(|(edge, bracket)| AloneTry { edge: *edge, radius: Length::mm(bracket.point()) })
             .collect();
-        for ((t, alone), (l, h)) in tries.iter().zip(on.alone(&tries)?).zip(low.iter_mut().zip(high.iter_mut())) {
+        for ((t, alone), bracket) in tries.iter().zip(on.alone(&tries)?).zip(brackets.iter_mut()) {
             match alone {
-                Alone::Takes => *l = t.radius.mm,
-                Alone::Refuses => *h = t.radius.mm,
+                Alone::Takes => bracket.low = t.radius.mm,
+                Alone::Refuses => bracket.high = t.radius.mm,
             }
         }
     }
-    Ok(edges.iter().zip(low).map(|(edge, low)| built_whole(on, *edge, low)).collect())
+    Ok(edges.iter().zip(brackets).map(|(edge, bracket)| built_whole(on, *edge, bracket.low)).collect())
 }
 
 /// What `edge` takes built whole at `glanced`, the largest the glance at it alone took: that radius where its whole

@@ -4,7 +4,7 @@
 
 use super::{BodyRef, Deserialize, Hand, Id, Serialize, SketchRec, ThreadSide, ThreadStandard, TopoRef, Value};
 
-/// Rounded edges, at one radius or at a radius per vertex.
+/// Rounded edges, at one radius, at a radius per edge, or at a radius varying from vertex to vertex and point to point.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FilletFeature {
     /// The body.
@@ -20,6 +20,13 @@ pub struct FilletFeature {
     /// edge at the one radius.
     #[serde(default)]
     pub edge_radii: Vec<EdgeOwnRadius>,
+    /// Radii set at points along the edges, the radius carried between them by [`FilletFeature::transition`]; a file
+    /// that holds none reads the radii at the vertices only.
+    #[serde(default)]
+    pub along: Vec<PointRadius>,
+    /// How a radius that varies goes from one given to the next; a file that holds none reads it smooth.
+    #[serde(default)]
+    pub transition: FilletTransition,
     /// How far along tangent edges it reaches; a file that holds no reach reads the tangent chain.
     #[serde(default)]
     pub reach: EdgeReach,
@@ -100,6 +107,30 @@ pub struct VertexRadius {
     pub vertex: TopoRef,
     /// The radius there (key [`crate::FeatureField::VertexRadius`] with this entry's place in the list).
     pub radius: Value,
+}
+
+/// A RADIUS SET AT A POINT ALONG AN EDGE of a variable fillet: the edge, how far along it from its start - as a share
+/// of its length, strictly between its ends - and the radius there.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PointRadius {
+    /// The edge, among the edges of the fillet.
+    pub edge: TopoRef,
+    /// The share of its length from its start (key [`crate::FeatureField::PointShare`] with this entry's place in the
+    /// list).
+    pub share: Value,
+    /// The radius there (key [`crate::FeatureField::PointRadius`] with this entry's place in the list).
+    pub radius: Value,
+}
+
+/// HOW A RADIUS THAT VARIES GOES from one given to the next along an edge: smoothly, flat at every radius given and
+/// never past the larger of two neighbours, or straight, in proportion to the length between them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FilletTransition {
+    /// Smoothly.
+    #[default]
+    Smooth,
+    /// In proportion to the length.
+    Straight,
 }
 
 /// An edge of a fillet given a radius of its own.

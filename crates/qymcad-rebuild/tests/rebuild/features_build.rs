@@ -124,6 +124,8 @@ fn build(bench: &mut Bench, build: &Build) -> Option<f64> {
                 radius: lit(*size),
                 at_vertices: Vec::new(),
                 edge_radii: Vec::new(),
+                along: Vec::new(),
+                transition: qymcad_doc::FilletTransition::Smooth,
                 reach: qymcad_doc::EdgeReach::TangentChain,
                 corner: qymcad_doc::FilletCorner::Ball,
                 by: *by,
@@ -286,6 +288,8 @@ fn a_fillet_by_a_chord_with_a_radius_at_a_vertex_is_refused_in_words() {
                 radius: Value::literal(3.0),
             }],
             edge_radii: Vec::new(),
+            along: Vec::new(),
+            transition: qymcad_doc::FilletTransition::Smooth,
             reach: qymcad_doc::EdgeReach::TangentChain,
             corner: qymcad_doc::FilletCorner::Ball,
             by,
@@ -317,15 +321,18 @@ enum OwnCase {
     Twice,
     /// With a radius of its own and a radius at a vertex: refused.
     AtVertex,
+    /// With a radius of its own and a radius at a point along it: refused.
+    AtPoint,
 }
 
 /// AN EDGE GIVEN A RADIUS OF ITS OWN TAKES IT: the first edge of the block rounded at the fillet's radius 1 with a
 /// radius of its own of 2 is the same body as the edge rounded 2; given a radius of its own with a chord, with a radius
-/// at a vertex, or twice, the fillet is refused in words, red.
+/// at a vertex or at a point along it, or twice, the fillet is refused in words, red.
 #[test]
 fn an_edge_given_a_radius_of_its_own_takes_it() {
     let mut volumes = Vec::new();
-    for case in [OwnCase::Plain, OwnCase::Own, OwnCase::WithChord, OwnCase::Twice, OwnCase::AtVertex] {
+    for case in [OwnCase::Plain, OwnCase::Own, OwnCase::WithChord, OwnCase::Twice, OwnCase::AtVertex, OwnCase::AtPoint]
+    {
         let mut bench = Bench::new("edge-radii");
         let block = bench.block(BLOCK);
         let line = bench.body(block).lines.first().cloned().expect("the block has edges");
@@ -334,7 +341,7 @@ fn an_edge_given_a_radius_of_its_own_takes_it() {
         let radius = if matches!(case, OwnCase::Plain) { 2.0 } else { 1.0 };
         let edge_radii = match case {
             OwnCase::Plain => Vec::new(),
-            OwnCase::Own | OwnCase::WithChord | OwnCase::AtVertex => vec![own(2.0)],
+            OwnCase::Own | OwnCase::WithChord | OwnCase::AtVertex | OwnCase::AtPoint => vec![own(2.0)],
             OwnCase::Twice => vec![own(2.0), own(3.0)],
         };
         let by = if matches!(case, OwnCase::WithChord) { FilletBy::Chord } else { FilletBy::Radius };
@@ -355,6 +362,12 @@ fn an_edge_given_a_radius_of_its_own_takes_it() {
             radius: Value::literal(radius),
             at_vertices,
             edge_radii,
+            along: if matches!(case, OwnCase::AtPoint) {
+                vec![qymcad_doc::PointRadius { edge: edge(), share: Value::literal(0.5), radius: Value::literal(3.0) }]
+            } else {
+                Vec::new()
+            },
+            transition: qymcad_doc::FilletTransition::Smooth,
             reach: qymcad_doc::EdgeReach::TangentChain,
             corner: qymcad_doc::FilletCorner::Ball,
             by,
@@ -371,7 +384,7 @@ fn an_edge_given_a_radius_of_its_own_takes_it() {
                 assert!(matches!(&state, Some(NodeOutcome::Built)), "{case:?}: {state:?}, not built");
                 volumes.push(bench.node_volume(node));
             }
-            OwnCase::WithChord | OwnCase::AtVertex => {
+            OwnCase::WithChord | OwnCase::AtVertex | OwnCase::AtPoint => {
                 assert!(refused_by("rebuild-edge-radii-mixed"), "{case:?}: {state:?}, not refused");
             }
             OwnCase::Twice => assert!(refused_by("rebuild-edge-radius-twice"), "{case:?}: {state:?}, not refused"),
@@ -380,5 +393,77 @@ fn an_edge_given_a_radius_of_its_own_takes_it() {
     assert!(
         matches!(volumes.as_slice(), [plain, own] if (plain - own).abs() < 1e-6),
         "the edge rounded 2 and by a radius of its own of 2: {volumes:?}"
+    );
+}
+
+/// How the points of a fillet of [`a_point_along_an_edge_of_a_fillet_takes_its_radius_there`] are set.
+#[derive(Clone, Copy, Debug)]
+enum PointCase {
+    /// One point in the middle of the edge rounded.
+    Middle,
+    /// The point on another edge of the block, one the fillet does not round.
+    OffEdges,
+    /// Two points at one share of the edge.
+    Twice,
+}
+
+/// A POINT ALONG AN EDGE OF A FILLET TAKES ITS RADIUS THERE: the first edge of the block rounded R1 and R2 at its
+/// middle builds and takes off more than R1 along it and less than R2; a point on an edge the fillet does not round,
+/// and two points at one share of the edge, are refused in words, red.
+#[test]
+fn a_point_along_an_edge_of_a_fillet_takes_its_radius_there() {
+    let mut volumes = Vec::new();
+    for case in [PointCase::Middle, PointCase::OffEdges, PointCase::Twice] {
+        let mut bench = Bench::new("edge-points");
+        let block = bench.block(BLOCK);
+        let lines = bench.body(block).lines.clone();
+        let rounded = lines.first().map(|l| l.name).expect("the block has edges");
+        let other = lines.get(1).map(|l| l.name).expect("the block has a second edge");
+        let at = |name, share: f64| qymcad_doc::PointRadius {
+            edge: TopoRef::one(bench.pick(block, name)),
+            share: Value::literal(share),
+            radius: Value::literal(2.0),
+        };
+        let along = match case {
+            PointCase::Middle => vec![at(rounded, 0.5)],
+            PointCase::OffEdges => vec![at(other, 0.5)],
+            PointCase::Twice => vec![at(rounded, 0.5), at(rounded, 0.5)],
+        };
+        let picked = bench.pick(block, rounded);
+        let fillet = |along: Vec<qymcad_doc::PointRadius>, radius: f64| FilletFeature {
+            source: Bench::body_ref(block),
+            edges: TopoRef::picks(vec![picked]),
+            radius: Value::literal(radius),
+            at_vertices: Vec::new(),
+            edge_radii: Vec::new(),
+            along,
+            transition: qymcad_doc::FilletTransition::Smooth,
+            reach: qymcad_doc::EdgeReach::TangentChain,
+            corner: qymcad_doc::FilletCorner::Ball,
+            by: FilletBy::Radius,
+            section: qymcad_doc::FilletSection::Circular,
+        };
+        let node = bench.feature(FeatureKind::Fillet(fillet(along, 1.0)));
+        bench.settle();
+        let state = bench.state(node);
+        let said =
+            if let Some(NodeOutcome::Failed { refusal, .. }) = &state { format!("{refusal:?}") } else { String::new() };
+        match case {
+            PointCase::Middle => {
+                assert!(matches!(&state, Some(NodeOutcome::Built)), "{case:?}: {state:?}, not built");
+                volumes.push(bench.node_volume(node));
+                for radius in [1.0, 2.0] {
+                    let plain = bench.feature(FeatureKind::Fillet(fillet(Vec::new(), radius)));
+                    bench.settle();
+                    volumes.push(bench.node_volume(plain));
+                }
+            }
+            PointCase::OffEdges => assert!(said.contains("rebuild-point-off-edges"), "{case:?}: {state:?}"),
+            PointCase::Twice => assert!(said.contains("rebuild-points-at-one-share"), "{case:?}: {state:?}"),
+        }
+    }
+    assert!(
+        matches!(volumes.as_slice(), [pointed, r1, r2] if pointed < r1 && pointed > r2),
+        "the edge rounded R1 with R2 at its middle, R1 along and R2 along: {volumes:?}"
     );
 }

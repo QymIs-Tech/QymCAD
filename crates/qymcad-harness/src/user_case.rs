@@ -170,6 +170,8 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
         },
     );
     watch.step(driver, "the top back edge of the housing rounded by a radius of its own, 2", own);
+    let pointed = pointed_fillet(driver);
+    watch.step(driver, "the bottom right edge of the housing rounded 3, and 4 at a point in its middle", pointed);
     let bottom = Aim::Edge(Point3 { x: HOUSING_WIDTH / 2.0, y: 0.0, z: 0.0 });
     let bevelled = part_tool_switched(
         driver,
@@ -424,6 +426,22 @@ fn part_tool(
     let tool = driver.tool(PART, tool)?;
     driver.use_tool(&ToolUse::of(tool, picks, values))?;
     Ok(StepKind::Edit)
+}
+
+/// THE BOTTOM RIGHT EDGE OF THE HOUSING ROUNDED 3, AND 4 AT A POINT IN ITS MIDDLE: the edge clicked, then "Add a point"
+/// pressed, which sets a point in its middle.
+fn pointed_fillet(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    let bottom_right = Aim::Edge(Point3 { x: HOUSING_WIDTH, y: HOUSING_DEPTH / 2.0, z: 0.0 });
+    part_tool_switched(
+        driver,
+        code!("fillet"),
+        Switched {
+            picks: vec![bottom_right, Aim::Press(qymcad_tool::PressKey::of(code!("add-point")))],
+            values: vec![Typed::number(code!("radius"), 3.0), Typed::number(code!("point-radius"), 4.0)],
+            switches: vec![switch(code!("tangent"), qymcad_tool::Lit::Off)],
+            modes: vec![fillet_by(code!("by-radius")), fillet_profile(code!("circular"))],
+        },
+    )
 }
 
 /// A tool of the part used with these clicks, values, and switches and modes set on its bar, applied by Enter, with

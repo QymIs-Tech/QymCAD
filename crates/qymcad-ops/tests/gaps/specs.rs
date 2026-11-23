@@ -84,15 +84,18 @@ fn the_turn_of_a_connector_reaches_ten_whole_turns_either_way() {
     assert!(matches!(spec.judge(-3_700.0), Err(LimitError::Below(_))), "-3700 deg taken");
 }
 
-/// A RADIUS OF A FILLET TAKES 0.05 TO 1000 AT ITS EDGE AND AT EVERY VERTEX ALIKE, AND ZERO AT A VERTEX: a hair above
-/// zero is refused before Enter at the edge and at each of four vertices; zero is refused at the edge, which builds no
-/// rounding, and taken at a vertex, where the rounding is brought to a point; 0.05 and 1000 are taken and 1001 refused.
+/// A RADIUS OF A FILLET TAKES 0.05 TO 1000 AT ITS EDGE, AT EVERY VERTEX AND AT EVERY POINT ALONG AN EDGE ALIKE, AND
+/// ZERO AT A VERTEX ONLY: a hair above zero is refused before Enter at the edge, at each of four vertices and four
+/// points; zero is refused at the edge, which builds no rounding, and at a point along it, as the bar refuses a rounding
+/// brought to a point in the middle of its edge, and taken at a vertex, where the rounding is brought to a point; 0.05
+/// and 1000 are taken and 1001 refused.
 #[test]
 fn a_radius_of_a_fillet_takes_its_span_everywhere_and_zero_only_at_a_vertex() {
-    use qymcad_doc::{EdgeSlot, FeatureCode, FeatureField, VertexSlot};
+    use qymcad_doc::{EdgeSlot, FeatureCode, FeatureField, PointSlot, VertexSlot};
     let mut fields = vec![FeatureField::Radius];
     fields.extend((0..4).map(|index| FeatureField::VertexRadius(VertexSlot { index })));
     fields.extend((0..4).map(|index| FeatureField::OwnRadius(EdgeSlot { index })));
+    fields.extend((0..4).map(|index| FeatureField::PointRadius(PointSlot { index })));
     let mut wrong = Vec::new();
     for field in fields {
         let Some(spec) = qymcad_ops::kind_field_spec(FeatureCode::Fillet, field) else {
@@ -109,6 +112,32 @@ fn a_radius_of_a_fillet_takes_its_span_everywhere_and_zero_only_at_a_vertex() {
             }
         }
         for taken in [0.05, 1000.0] {
+            if spec.judge(taken) != Ok(taken) {
+                wrong.push(format!("{field:?}: {taken} not taken"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// WHERE A POINT ALONG AN EDGE OF A FILLET STANDS IS A SHARE STRICTLY INSIDE THE EDGE, a hundredth off either end: its
+/// ends and past them are refused before Enter at each of four points, the hundredths and the middle taken.
+#[test]
+fn a_point_along_an_edge_of_a_fillet_stands_strictly_inside_it() {
+    use qymcad_doc::{FeatureCode, FeatureField, PointSlot};
+    let mut wrong = Vec::new();
+    for index in 0..4 {
+        let field = FeatureField::PointShare(PointSlot { index });
+        let Some(spec) = qymcad_ops::kind_field_spec(FeatureCode::Fillet, field) else {
+            wrong.push(format!("{field:?}: no span"));
+            continue;
+        };
+        for refused in [0.0, 0.005, 0.995, 1.0, 1.5, -0.5] {
+            if spec.judge(refused).is_ok() {
+                wrong.push(format!("{field:?}: {refused} taken"));
+            }
+        }
+        for taken in [0.01, 0.5, 0.99] {
             if spec.judge(taken) != Ok(taken) {
                 wrong.push(format!("{field:?}: {taken} not taken"));
             }

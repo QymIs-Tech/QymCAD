@@ -32,6 +32,11 @@ pub(crate) fn ticked_at(driver: &Driver, words: &str, side: Side) -> Option<Swit
     tick_box(driver, words, side).and_then(|node| node.ticked)
 }
 
+/// How many times a page is rolled down looking for a row, and by how many lines a roll: the longest page, the panels,
+/// is some three windows tall.
+const ROLLS: usize = 12;
+const ROLL_LINES: f32 = 3.0;
+
 /// A row of the settings: the page it stands on and its words.
 pub(crate) struct SettingRow {
     pub(crate) page: Key,
@@ -42,6 +47,15 @@ pub(crate) struct SettingRow {
 pub(crate) fn set_row(driver: &mut Driver, at: &SettingRow, want: Switched) {
     driver.settings_page(at.page).expect("the page of the settings");
     let words = driver.say(at.row);
+    // a row low on a long page stands below the window until the page is rolled down to it, as a person rolls it
+    for _ in 0..ROLLS {
+        if tick_box(driver, &words, Side::Settings).is_some() {
+            break;
+        }
+        let Some(window) = driver.settings_window().ok() else { break };
+        driver.wheel(window.center(), -ROLL_LINES).expect("the page rolled");
+        driver.settle().expect("settled");
+    }
     if ticked_at(driver, &words, Side::Settings) != Some(want) {
         press_at(driver, &words, Side::Settings).expect("the row pressed");
     }

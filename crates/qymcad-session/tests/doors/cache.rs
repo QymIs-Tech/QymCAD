@@ -151,6 +151,8 @@ fn a_rounding_run_out_to_nothing_opens_from_its_cache_saying_so() {
         radius: Value::literal(2.0),
         at_vertices: Vec::new(),
         edge_radii: Vec::new(),
+        along: Vec::new(),
+        transition: qymcad_doc::FilletTransition::Smooth,
         reach: EdgeReach::PickedOnly,
         corner: FilletCorner::Ball,
         by: FilletBy::Radius,

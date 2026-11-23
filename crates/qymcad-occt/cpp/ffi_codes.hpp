@@ -148,6 +148,12 @@ enum class QymRoomTag : uint32_t {
     Holds = 1,      ///< up to `QymRoomOut::largest`
 };
 
+/// How a variable radius goes between two radii given along an edge.
+enum class QymRadiusTransition : uint32_t {
+    Smooth = 1,  ///< Smoothly, flat at every radius given.
+    Straight = 2,  ///< In proportion to the length.
+};
+
 /// How the bevels of the exact construction meet where edges asked share a vertex.
 enum class QymBlendCorners : uint32_t {
     Apart = 1,  ///< No two edges asked share a vertex: refused where they do.

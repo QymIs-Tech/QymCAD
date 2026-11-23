@@ -28,6 +28,7 @@ mod contract {
         mod a_corner_set_back_stops_each_rounding_at_its_distance;
         mod a_fault_of_occt_is_a_refusal;
         mod a_mitred_corner_of_bevels_meets_along_mitre_lines;
+        mod a_radius_at_a_point_along_an_edge_is_laid_there_from_either_end;
         mod a_radius_of_zero_at_a_vertex_brings_a_rounding_to_a_point;
         mod a_rounded_body_splits_across_its_rounding;
         mod a_rounding_by_a_chord_keeps_its_width_across_its_edge;
@@ -36,6 +37,7 @@ mod contract {
         mod a_rounding_the_kernel_builds_unsound_leaves_out_the_edges_that_do_not_take_together;
         mod a_solid_stored_inside_out_is_read_facing_out;
         mod a_union_is_a_monolith;
+        mod every_class_of_input_blends_exact_sound_and_within_the_ceiling;
         mod every_entry_of_the_bridge_is_guarded;
         mod the_legs_of_a_bevel_follow_the_axes;
     }

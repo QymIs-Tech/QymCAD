@@ -94,9 +94,11 @@ fn zero_at_either_end_of_an_edge_brings_its_rounding_to_a_point_at_every_radius(
                 End::Left => 0.0,
                 End::Right => 10.0,
             };
-            let to_a_point = FilletRadius::AtVertices {
+            let to_a_point = FilletRadius::Varied {
                 default: Length::mm(r),
                 at: vec![RadiusAt { at: Point3 { x, y: 0.0, z: 10.0 }, radius: Length::mm(0.0) }],
+                along: Vec::new(),
+                transition: qymcad_kernel_port::RadiusTransition::Smooth,
             };
             let want = whole / 3.0;
             match rounded(&mut k, BODY, front, to_a_point) {
@@ -130,9 +132,11 @@ fn the_radii_at_the_vertices_of_every_edge_land_at_those_vertices() {
         let near = if key(first) < key(last) { first } else { last };
         let far = if key(first) < key(last) { last } else { first };
         landed_as += 1;
-        let radius = FilletRadius::AtVertices {
+        let radius = FilletRadius::Varied {
             default: Length::mm(2.0),
             at: vec![RadiusAt { at: near, radius: Length::mm(0.0) }, RadiusAt { at: far, radius: Length::mm(2.0) }],
+            along: Vec::new(),
+            transition: qymcad_kernel_port::RadiusTransition::Smooth,
         };
         let work = Work::Fillet(FilletAsk {
             edges: EdgeChoice::Named { edges: vec![info.edge.name] },

@@ -10,10 +10,10 @@ use crate::records::{
     CircularArrayFeature, Combine, DraftFeature, EdgeOwnRadius, EdgePath, EdgeStep, Extent, FaceCopyFeature, FaceRef,
     FaceSection, FeatureKind, FeaturePlane, FilletFeature, HoleFeature, HolePlace, ImportFeature, InstanceFeature,
     LinearArrayFeature, LoftFeature, LoftResult, MeshPieceFeature, MeshRecognisedFeature, MeshSolidFeature,
-    MirrorFeature, MirrorPartFeature, MoveFeature, OffsetSurfaceFeature, PatchFeature, PieceFeature, PrimitiveFeature,
-    PrismFeature, PushFaceFeature, RemoveFaceFeature, RevolveAxis, RevolveFeature, RowStep, ShellFeature,
-    SplitBodyFeature, SplitFaceFeature, StitchFeature, SurfaceReplaceFeature, SweepFeature, SweepPath, Target,
-    ThickenFeature, ThickenJoin, ThreadFeature, TrimFeature, VertexPair, VertexRadius,
+    MirrorFeature, MirrorPartFeature, MoveFeature, OffsetSurfaceFeature, PatchFeature, PieceFeature, PointRadius,
+    PrimitiveFeature, PrismFeature, PushFaceFeature, RemoveFaceFeature, RevolveAxis, RevolveFeature, RowStep,
+    ShellFeature, SplitBodyFeature, SplitFaceFeature, StitchFeature, SurfaceReplaceFeature, SweepFeature, SweepPath,
+    Target, ThickenFeature, ThickenJoin, ThreadFeature, TrimFeature, VertexPair, VertexRadius,
 };
 
 impl Walk for Node {
@@ -239,6 +239,8 @@ fn finishes(w: &mut dyn Walker, kind: &mut FeatureKind) {
             radius: _,
             at_vertices,
             edge_radii,
+            along,
+            transition: _,
             reach: _,
             corner: _,
             by: _,
@@ -248,6 +250,10 @@ fn finishes(w: &mut dyn Walker, kind: &mut FeatureKind) {
             topo(w, edges);
             for own in edge_radii {
                 let EdgeOwnRadius { edge, radius: _ } = own;
+                topo(w, edge);
+            }
+            for point in along {
+                let PointRadius { edge, share: _, radius: _ } = point;
                 topo(w, edge);
             }
             for at in at_vertices {

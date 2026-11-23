@@ -18,6 +18,9 @@ Fillets and chamfers of named edges, and the exact construction of a blend refus
 - `fn rho_record(section: FilletSection) -> f64` - The shoulder of the curve across a rounding as the request carries it: a conic's, nought for any other curve.
 - `pub(crate) struct AloneReach` - How each edge tried alone reaches along tangent edges and the curve across its rounding.
 - `fn reference_record(from: ReferenceFace) -> QymReferenceFace` - The record of a reference face.
+- `struct RadiusLists` - The lists a radius of a fillet hands the kernel by reference: the radii at vertices and along the edges of a varied radius, the rows of a radius per edge; empty for the others.
+- `impl RadiusLists`
+  - `fn of(size: FilletSize<'_>) -> RadiusLists` - The lists of `size`.
 - `pub(crate) fn fillet(cx: &Context, blended: Blended<'_>, size: FilletSize<'_>, form: FilletForm) -> Result<Shape, Refused>` - The edges of `blended` rounded, meeting at their corners as `corner` asks.
 - `pub(crate) fn chamfer(cx: &Context, blended: Blended<'_>, legs: ChamferLegs, corner: ChamferCorner) -> Result<Shape, Refused>` - The edges of `blended` bevelled.
 - `fn edge_stage(fault: Code<QymEdgeFault>) -> Option<BlendStage>` - Where the blend of an edge stopped, as the kernel told it; `None` for an edge it named no fault on, or a code of no variant.
@@ -402,7 +405,7 @@ THE STEP BACK OF AN OPERATION WITH A SIZE. OCCT fails exactly at the boundary of
   - `pub(crate) fn as_asked(shape: Shape) -> Attempted` - `shape` built at the size asked, the strips of a crack cleaned.
 - `fn strip(size: Length, factor: f64) -> Length` - THE STRIPS A STEP BACK LEAVES. The asked size eats a face whole - a chamfer of 10 x 30 across the top of a step 30 deep and 10 high - and is refused; a hair smaller it builds and leaves that face standing as a strip as wide as the step: 3e-4 mm at 1 - 1e-5 of 30.
 - `pub(crate) fn attempt(sized: &Sized<'_>) -> Result<Attempted, Refused>` - The work at the asked size; refused there, the exact limiting construction; refused again, the work at each step back in turn.
-- `fn told_as_is(reason: &RefusalReason) -> bool` - Whether `reason` is told as it is, never tried at the limit or stepped back over: a stop, and a refusal of what was asked that no size mends - a reference face apart from the edges, an angle past the faces of an edge, faces meeting smoothly under a chord, two radii along one chain of tangent edges (every radius stepped back by one factor stays apart), a tolerance past the ceiling (a gap of the body no size closes).
+- `fn told_as_is(reason: &RefusalReason) -> bool` - Whether `reason` is told as it is, never tried at the limit or stepped back over: a stop, and a refusal of what was asked that no size mends - a reference face apart from the edges, an angle past the faces of an edge, faces meeting smoothly under a chord, two radii along one chain of tangent edges (every radius stepped back by one factor stays apart).
 
 ## `qymcad_occt::door`
 
@@ -536,7 +539,8 @@ The requests of the entries that work on held shapes: booleans and copies, blend
 - `pub(crate) struct QymTakeSolidAsk` - `qym_build_take_solid`: one solid of several.
 - `pub(crate) struct QymTrimAsk` - `qym_build_trim`: the piece of the source nearest a point, the tool dividing it.
 - `pub(crate) struct QymRadiusAt` - A radius at a vertex of a variable fillet.
-- `pub(crate) struct QymVertexRadii` - The radii of a fillet given at vertices.
+- `pub(crate) struct QymRadiusAlong` - A radius at a point along an edge of a variable fillet: [`qymcad_kernel_port::RadiusAlong`].
+- `pub(crate) struct QymVertexRadii` - The radii of a variable fillet: at vertices and at points along the edges.
 - `pub(crate) struct QymEdgeRadiusRow` - The radius of one edge of a fillet given a radius of its own, by the edge's name.
 - `pub(crate) struct QymEdgeRadii` - The radii of a fillet given per edge.
 - `pub(crate) enum QymFilletRadius` - The radius of a fillet: [`qymcad_kernel_port::FilletRadius`].
@@ -806,6 +810,7 @@ THE OUTCOMES OF BLENDS KEPT, for every session of the factory: a fillet or a cha
   - `pub(crate) fn length(self, length: Length) -> Asked` - A length, by its bits.
   - `pub(crate) fn angle(self, angle: Angle) -> Asked` - An angle, by its bits.
   - `pub(crate) fn share(self, share: Relative) -> Asked` - A share, by its bits.
+  - `pub(crate) fn point(self, at: Point3) -> Asked` - A point, by the bits of its coordinates.
 - `pub(crate) struct MemoKey` - The exact input of a blend and its digest.
 - `impl MemoKey`
   - `pub(crate) fn of(cx: &Context, source: &Shape, asked: Asked) -> Result<MemoKey, Refused>` - The key of `asked` of `source`: the state of `source` (`bridge::shape_state`), its elements by their labels and the points laid on them, in an order of their own; so a body built in one session and the same body loaded from its blob in another (a trial's copies), or built again on a copy a hit handed out, key alike.
@@ -1024,8 +1029,8 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 - `const RUN_OUT_OVER: &[f64]` - The shares of the end edge a rounding the kernel did not build is tried run out over, the shorter first: on a cone rounded into its apex a run-out over a quarter of the edge was not built, over half and over the whole of it was.
 - `const HALVINGS: u32` - How many halvings the largest radius an edge refused takes alone is found to: the radius asked over 2^7, under 1 % of it.
 - `struct Chosen` - The edges a blend takes and what it passed over.
-- `enum Meeting` - Whether two of the edges of a blend share a vertex: a corner its bevels can be mitred at.
-- `fn meeting_of(listing: &bridge::EdgeList, edges: &[NameId]) -> Meeting` - Whether two of `edges` share a vertex in `listing`.
+- `enum Meeting` - Whether the edges of a blend share a vertex: a corner its bevels can be mitred at, of two edges - where a flat corner and a mitre are one bevel - or of three or more.
+- `fn meeting_of(listing: &bridge::EdgeList, edges: &[NameId]) -> Meeting` - How `edges` meet at the vertices of `listing`.
 - `struct PickRank` - How a pick found an edge and where it stands in the pick: the order of the picks.
 - `fn pick_rank(sources: &RoleSources, edge: NameId) -> Option<PickRank>` - The order of an edge among the picks: the pick holding it by its name before one translated onto it, then the lower place; an edge no pick holds after them.
 - `fn choose(ocx: &OpCx<'_>, source: &Shape, choice: &EdgeChoice) -> Result<Chosen, Refused>` - The edges of `choice` a blend of `source` takes.
@@ -1060,7 +1065,9 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 - `const SHARE_EDGES: usize` - How many edges a blend refused may hold to be halved for the largest share of its size that builds: seven builds of the whole blend - 0.93 s for every edge of a cube of 10, 65 ms for a plate with a boss, and by the 3.1 s a build of a plate of 165 edges some 22 s, which a refusal does not wait.
 - `fn with_largest_share(refused: Refused, work: &dyn Fn(f64) -> Result<Shape, Refused>, edges: usize) -> Refused` - A REFUSAL OF A BLEND WITH THE LARGEST SHARE OF ITS SIZE THAT BUILDS SAID IN IT, found by halving the work at a share of its size: a chamfer of one leg past its faces as the largest leg, any other blend not built as the share (a bevel of two legs or of a leg and an angle, a rounding of every edge, of radii per edge or at vertices, by a chord).
 - `const HALVING_SHORT: f64` - How far short of the middle of its span a halving tries: 2^-9 of it.
-- `pub(super) fn halving_point(low: f64, high: f64) -> f64` - The size a halving between `low` and `high` tries ([`HALVING_SHORT`]).
+- `pub(super) struct Bracket` - What a halving holds between: the largest size that built and the smallest that did not.
+- `impl Bracket`
+  - `pub(super) fn point(self) -> f64` - The size a halving tries next ([`HALVING_SHORT`]).
 - `fn largest_share(work: &dyn Fn(f64) -> Result<Shape, Refused>) -> Result<Option<f64>, Refused>` - THE LARGEST SHARE OF ITS SIZE A BLEND REFUSED BUILDS AT, found by halving between nothing and the size asked ([`HALVINGS`] times), each try the whole blend at that share; `None` where none of it builds; a stop as it is.
 - `fn blended_corner(cx: &Context, blended: Blended<'_>, chosen: &Chosen, legs: ChamferLegs, setback: Length) -> Result<Made, Refused>` - A chamfer whose corners are blended standing back `setback`, built at the size asked: stepped back, the legs would shrink under the setback, and a corner standing back no farther than its bevels reach came folded over (legs of 2 standing back 2, stepped back to 1.98).
 

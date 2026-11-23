@@ -73,13 +73,6 @@ bool runs_out_at(const EndOf& end, const QymShapeAncestors& e2f, const QymShapeA
     return false;
 }
 
-/// The smooth step from 0 to 1 over `u` in [0, 1]: 3u^2 - 2u^3, flat at both ends, so the ramp meets the full radius
-/// tangent and the end exactly at zero.
-double smooth_step(double u) {
-    const double t = std::clamp(u, 0.0, 1.0);
-    return t * t * (3.0 - 2.0 * t);
-}
-
 /// Which ends of one edge of a contour run out, and over what share of it.
 struct Ramp {
     bool at_start;
@@ -93,8 +86,8 @@ NCollection_Array1<gp_Pnt2d> ramp_law(double radius, const Ramp& ramp) {
     for (int i = 0; i < RUN_POINTS; ++i) {
         const double x = static_cast<double>(i) / (RUN_POINTS - 1);
         double r = radius;
-        if (ramp.at_start) r *= smooth_step(x / ramp.over);
-        if (ramp.at_end) r *= smooth_step((1.0 - x) / ramp.over);
+        if (ramp.at_start) r *= qym_smooth_step(x / ramp.over);
+        if (ramp.at_end) r *= qym_smooth_step((1.0 - x) / ramp.over);
         law.SetValue(i + 1, gp_Pnt2d(x, r));
     }
     return law;

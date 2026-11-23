@@ -147,6 +147,15 @@ impl Ctx<'_> {
             .ok_or_else(|| ref_refusal(RefFault::Lost { what: what(key!("rebuild-vertex")), was: None }, body.node))
     }
 
+    /// Where a live edge of `body` starts, as the body walks it: the end the share of a point along it is counted
+    /// from.
+    pub(crate) fn edge_start(&self, body: BodyKey, edge: qymcad_doc::NameId) -> Result<Point3, Refusal> {
+        let live = self.live(body)?;
+        live.edge_start(edge).ok_or_else(|| {
+            ref_refusal(RefFault::Lost { what: what(key!("rebuild-what-fillet-edges")), was: None }, body.node)
+        })
+    }
+
     /// Where a datum plane stands.
     pub(crate) fn plane(&self, plane: Id<PlaneRec>) -> Result<Frame3, Refusal> {
         match self.datums.get(&AnyId::Plane(plane)) {

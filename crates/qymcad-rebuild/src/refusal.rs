@@ -61,11 +61,15 @@ pub enum RebuildRefusal {
     /// A fillet by a chord holds radii at vertices: a chord keeps one width, a radius at a vertex is a law of the
     /// radius.
     ChordAtVertices,
-    /// A fillet whose edges have radii of their own is also by a chord or holds radii at vertices: a fillet keeps one
-    /// law of its radius.
+    /// A fillet whose edges have radii of their own is also by a chord or holds radii at vertices or points: a fillet
+    /// keeps one law of its radius.
     EdgeRadiiMixed,
     /// One edge of a fillet is given a radius of its own twice.
     EdgeRadiusTwice,
+    /// A point along an edge of a fillet stands on an edge the fillet does not round.
+    PointOffEdges,
+    /// Two points along one edge of a fillet stand at one share of it.
+    PointsAtOneShare,
     /// A face read as an axis has none: a plane or a free surface, not a cylinder, a cone, a sphere or a torus.
     FaceNotRound,
     /// The two vertices an axis runs through stand in one place.
@@ -220,6 +224,8 @@ impl Said for RebuildRefusal {
             RebuildRefusal::ChordAtVertices => Phrase::new(key!("rebuild-chord-at-vertices")),
             RebuildRefusal::EdgeRadiiMixed => Phrase::new(key!("rebuild-edge-radii-mixed")),
             RebuildRefusal::EdgeRadiusTwice => Phrase::new(key!("rebuild-edge-radius-twice")),
+            RebuildRefusal::PointOffEdges => Phrase::new(key!("rebuild-point-off-edges")),
+            RebuildRefusal::PointsAtOneShare => Phrase::new(key!("rebuild-points-at-one-share")),
             RebuildRefusal::FaceNotRound => Phrase::new(key!("rebuild-face-not-round")),
             RebuildRefusal::AxisPointsMeet => Phrase::new(key!("rebuild-axis-points-meet")),
             RebuildRefusal::ContourNotRegion { contour } => {
@@ -305,6 +311,8 @@ impl Said for RebuildRefusal {
             | RebuildRefusal::ChordAtVertices
             | RebuildRefusal::EdgeRadiiMixed
             | RebuildRefusal::EdgeRadiusTwice
+            | RebuildRefusal::PointOffEdges
+            | RebuildRefusal::PointsAtOneShare
             | RebuildRefusal::FaceNotRound
             | RebuildRefusal::AxisPointsMeet
             | RebuildRefusal::ContourNotRegion { .. }

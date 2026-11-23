@@ -302,15 +302,33 @@ struct QymRadiusAt {
 QYM_LAYOUT(QymRadiusAt, 32, 8);
 QYM_AT(QymRadiusAt, radius, 24);
 
-/// Radii at vertices: `fallback` at ends not listed; a point matches a vertex within `within`.
+/// A radius at a point along an edge: the edge, the end the share is counted from, the share of its length, strictly
+/// between 0 and 1, and the radius there.
+struct QymRadiusAlong {
+    QymName edge;
+    QymPoint3 from;
+    double share;
+    double radius;
+};
+QYM_LAYOUT(QymRadiusAlong, 48, 8);
+QYM_AT(QymRadiusAlong, from, 8);
+QYM_AT(QymRadiusAlong, share, 32);
+QYM_AT(QymRadiusAlong, radius, 40);
+
+/// Radii of a variable fillet: `fallback` at ends not listed; a point matches a vertex within `within`; the radii at
+/// points along the edges, carried between those given by `transition`.
 struct QymVertexRadii {
     double fallback;
     QymSlice<QymRadiusAt> at;
     double within;
+    QymSlice<QymRadiusAlong> along;
+    QymRadiusTransition transition;
 };
-QYM_LAYOUT(QymVertexRadii, 32, 8);
+QYM_LAYOUT(QymVertexRadii, 56, 8);
 QYM_AT(QymVertexRadii, at, 8);
 QYM_AT(QymVertexRadii, within, 24);
+QYM_AT(QymVertexRadii, along, 32);
+QYM_AT(QymVertexRadii, transition, 48);
 
 /// The radius of one edge given a radius of its own, by the edge's name.
 struct QymEdgeRadiusRow {
@@ -338,19 +356,19 @@ struct QymRunOut {
     double radius;
     double over;
 };
-enum class QymFilletRadiusTag : uint32_t { Constant = 1, AtVertices = 2, Chord = 3, RunOut = 4, PerEdge = 5 };
+enum class QymFilletRadiusTag : uint32_t { Constant = 1, Varied = 2, Chord = 3, RunOut = 4, PerEdge = 5 };
 /// The radius of a fillet.
 struct QymFilletRadius {
     QymFilletRadiusTag tag;
     union {
         QymConstantRadius constant;
-        QymVertexRadii at_vertices;
+        QymVertexRadii varied;
         QymChordWidth chord;
         QymRunOut run_out;
         QymEdgeRadii per_edge;
     };
 };
-QYM_LAYOUT(QymFilletRadius, 40, 8);
+QYM_LAYOUT(QymFilletRadius, 64, 8);
 
 /// `qym_build_fillet`: `source` (Source).
 struct QymFilletAsk {
@@ -362,13 +380,13 @@ struct QymFilletAsk {
     double setback;  ///< how far from a corner of three or more each rounding stops; 0: as they meet there
     double rho;  ///< the shoulder of a conic section, in (0, 1); read only for `Conic`
 };
-QYM_LAYOUT(QymFilletAsk, 88, 8);
+QYM_LAYOUT(QymFilletAsk, 112, 8);
 QYM_AT(QymFilletAsk, edges, 8);
 QYM_AT(QymFilletAsk, radius, 24);
-QYM_AT(QymFilletAsk, chain, 64);
-QYM_AT(QymFilletAsk, section, 68);
-QYM_AT(QymFilletAsk, setback, 72);
-QYM_AT(QymFilletAsk, rho, 80);
+QYM_AT(QymFilletAsk, chain, 88);
+QYM_AT(QymFilletAsk, section, 92);
+QYM_AT(QymFilletAsk, setback, 96);
+QYM_AT(QymFilletAsk, rho, 104);
 
 struct QymPickedFace {
     QymName face;

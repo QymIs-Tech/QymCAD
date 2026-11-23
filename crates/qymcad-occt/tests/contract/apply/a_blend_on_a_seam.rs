@@ -71,13 +71,21 @@ struct Tool {
 fn new_tools() -> Vec<Tool> {
     vec![
         Tool {
-            name: "a rounding of R0.4, R0.6 at the start of the edge",
+            name: "a rounding of R0.4, R0.6 at the lower end of the edge",
+            // the lower end - of two as low, the one nearer the axis - not the start: the body turned half a turn
+            // walks the edge the other way
             work: BlendWork::WithEnds(|edge| {
+                let a = edge.edge.start;
+                let b = edge.edge.end;
+                let a_first = a.z.total_cmp(&b.z).then(a.x.abs().total_cmp(&b.x.abs())).is_le();
+                let lower = if a_first { a } else { b };
                 Work::Fillet(FilletAsk {
                     edges: EdgeChoice::Named { edges: vec![edge.edge.name] },
-                    radius: FilletRadius::AtVertices {
+                    radius: FilletRadius::Varied {
                         default: Length::mm(0.4),
-                        at: vec![RadiusAt { at: edge.edge.start, radius: Length::mm(0.6) }],
+                        at: vec![RadiusAt { at: lower, radius: Length::mm(0.6) }],
+                        along: Vec::new(),
+                        transition: qymcad_kernel_port::RadiusTransition::Smooth,
                     },
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::FilletCorner::Ball,

@@ -324,7 +324,12 @@ fn every_blend_names_its_surface_after_the_place_of_its_edge_in_the_pick() {
             what: "a fillet with a radius at a vertex",
             work: |e| {
                 let at = vec![RadiusAt { at: Point3 { x: 0.0, y: 0.0, z: 10.0 }, radius: Length::mm(3.0) }];
-                let radius = FilletRadius::AtVertices { default: Length::mm(2.0), at };
+                let radius = FilletRadius::Varied {
+                    default: Length::mm(2.0),
+                    at,
+                    along: Vec::new(),
+                    transition: qymcad_kernel_port::RadiusTransition::Smooth,
+                };
                 Work::Fillet(FilletAsk {
                     edges: EdgeChoice::Named { edges: vec![e] },
                     radius,

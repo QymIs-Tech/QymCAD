@@ -37,6 +37,22 @@ const NAMED: &[Named] = &[
     Named { file: "QymBoxPc-Case.qcad", context: 5181, released: "Boss with a sketch", ours: "Cut h=3" },
 ];
 
+/// A DATUM'S ROW BEARS ITS NUMBERED NAME, kept on purpose: the released tree wrote the kind of a datum alone ("Plane")
+/// where its card wrote the name it is told by ("Plane 2"), so two planes of a part read alike in the tree; ours writes
+/// the card's name. Ours is the released caption and a number.
+fn numbered_datum(row: Captions<'_>) -> bool {
+    let Captions { released, ours } = row;
+    ["Plane", "Axis", "Point"].contains(&released)
+        && ours.strip_prefix(released).and_then(|rest| rest.strip_prefix(' ')).is_some_and(|n| n.parse::<u32>().is_ok())
+}
+
+/// The caption of one row of the tree, as the released tree wrote it and as ours does.
+#[derive(Clone, Copy)]
+struct Captions<'a> {
+    released: &'a str,
+    ours: &'a str,
+}
+
 /// The words of a line with the icons dropped: an icon of the icon font is a letter of the private range.
 fn plain(line: &str) -> String {
     line.chars().filter(|c| !('\u{e000}'..='\u{f8ff}').contains(c)).collect::<String>().trim().to_owned()
@@ -164,7 +180,7 @@ fn the_tree_of_an_example_says_what_the_released_tree_said() {
                 let named = NAMED.iter().any(|n| {
                     n.file == file && raw == Some(n.context) && n.released == t.as_str() && n.ours == o.as_str()
                 });
-                if o != t && !named {
+                if o != t && !named && !numbered_datum(Captions { released: t, ours: o }) {
                     faults.push(format!("{file} {context}: the released tree wrote `{t}`, ours `{o}`"));
                 }
             }

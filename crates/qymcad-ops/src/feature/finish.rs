@@ -11,8 +11,9 @@
 use qymcad_curve2::thread::{CustomProfile, Pitch, ThreadSpec, ThreadStandard};
 use qymcad_doc::{
     AugerFeature, ByStandard, ChamferCorner, ChamferFeature, ChamferSize, DraftFeature, EdgeSlot, FeatureField,
-    FilletCorner, FilletFeature, FilletSection, HelixRun, HoleFeature, HolePlace, HoleShape, PushFaceFeature, Refusal,
-    RemoveFaceFeature, ShellFeature, ShellSide, ThickenFeature, ThreadFeature, ThreadPitch, VertexSlot,
+    FilletCorner, FilletFeature, FilletSection, HelixRun, HoleFeature, HolePlace, HoleShape, PointSlot,
+    PushFaceFeature, Refusal, RemoveFaceFeature, ShellFeature, ShellSide, ThickenFeature, ThreadFeature, ThreadPitch,
+    VertexSlot,
 };
 use qymcad_kernel_port::Intent;
 use qymcad_math::{Angle, Length};
@@ -31,6 +32,10 @@ const FILLET: Span = Span { min: 0.05, max: 1000.0 };
 /// the kernel takes as a point only at zero itself (`ChFi3d_Builder` compares the end of a section with zero exactly);
 /// zero at a corner of a block lands sound (`a_radius_of_zero_at_a_vertex_brings_a_rounding_to_a_point`).
 const AT_VERTEX: Span = Span { min: 0.05, max: 1000.0 };
+
+/// Where a radius set along an edge of a fillet stands, a share of the edge's length from its start: strictly inside
+/// the edge, a hundredth off either end - nearer, the point is the vertex, which takes a radius of its own.
+const ALONG: Span = Span { min: 0.01, max: 0.99 };
 
 /// The shoulder of a conic section of a fillet: a share of the line from the middle of its chord to the meeting of the
 /// tangents, strictly inside it - nought is the chord, one the corner; a hundredth off either end keeps the conic's
@@ -112,8 +117,12 @@ pub(super) fn fillet_takes(field: FeatureField) -> Option<Takes> {
         Some(size(CORNER_SETBACK))
     } else if field == FeatureField::Rho {
         Some(ratio(RHO))
-    } else if matches!(field, FeatureField::OwnRadius(_)) {
+    } else if matches!(field, FeatureField::OwnRadius(_) | FeatureField::PointRadius(_)) {
+        // a radius along an edge is above zero: a rounding brought to a point in the middle of its edge is refused, as
+        // the bar refuses it
         Some(size(FILLET))
+    } else if matches!(field, FeatureField::PointShare(_)) {
+        Some(ratio(ALONG))
     } else {
         matches!(field, FeatureField::VertexRadius(_)).then_some(point_or(AT_VERTEX))
     }
@@ -220,6 +229,16 @@ impl FeatureBehaviour for FilletFeature {
                 FeatureField::OwnRadius(EdgeSlot { index }),
                 key!("f-radius-of-edge"),
                 &own.radius,
+            ));
+        }
+        for (index, point) in (0_u32..).zip(&self.along) {
+            let slot = PointSlot { index };
+            numbers.push(listed(fillet_takes, FeatureField::PointShare(slot), key!("f-share-at-point"), &point.share));
+            numbers.push(listed(
+                fillet_takes,
+                FeatureField::PointRadius(slot),
+                key!("f-radius-at-point"),
+                &point.radius,
             ));
         }
         numbers

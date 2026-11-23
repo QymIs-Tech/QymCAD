@@ -97,6 +97,16 @@ struct BlendEdges {
     uint32_t held;
 };
 
+/// THE RADII OF A VARIABLE FILLET LAID ON EVERY EDGE OF EVERY CONTOUR of `mk`, each at the end of the edge as the
+/// contour runs: the kernel lays the first radius of an edge at the start of its spine (`SetRadius(R1, R2, IC, IinC)`),
+/// and an edge runs its spine the way the contour does, not the way the body walks it. Reported behaviour: radii laid
+/// by the body's own walk changed ends on an edge it walks backward. An edge further along a tangent chain takes the
+/// radii of its own vertices, so neighbours meet at one radius. Between two radii the kernel's own law is S-shaped
+/// (1.39 a quarter of the way from 1 to 3); an edge with radii along it of `found`, or a straight transition, takes its
+/// law point by point. A name the body carries on several pieces lays its points on each piece by the share of that
+/// piece. Defined in `blend_varied.cpp`.
+void qym_varied_rounding(BRepFilletAPI_MakeFillet& mk, const QymVertexRadii& radii, const BlendEdges& found);
+
 /// The edges of `body` carrying the names `names`.
 inline BlendEdges edges_named(const QymShape& body, const std::vector<QymName>& names) {
     const QymByName by = qym_find_by_name(body, TopAbs_EDGE, names.data(), names.size());

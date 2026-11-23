@@ -57,9 +57,11 @@ fn the_edges_of_a_cube_keep_their_names_and_are_rounded_by_them() {
         Ok(rounded) => faults.push(format!("rounded R1 by its name: {} faces, not 7", n.k.faces(rounded).len())),
         Err(refused) => faults.push(format!("rounded R1 by its name: refused {:?}", refused.reason)),
     }
-    let growing = FilletRadius::AtVertices {
+    let growing = FilletRadius::Varied {
         default: Length::mm(0.5),
         at: vec![RadiusAt { at: upright.edge.end, radius: Length::mm(3.0) }],
+        along: Vec::new(),
+        transition: qymcad_kernel_port::RadiusTransition::Smooth,
     };
     let work = Work::Fillet(FilletAsk {
         edges: EdgeChoice::Named { edges: vec![edge] },

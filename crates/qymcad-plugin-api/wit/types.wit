@@ -425,6 +425,11 @@ interface types {
         vertex-radius(u32),
         /// The radius of one edge of a fillet given a radius of its own, by its index in the list of such edges.
         own-radius(u32),
+        /// Where a point along an edge of a variable fillet stands, a share of the edge's length, by its index in the
+        /// list of points.
+        point-share(u32),
+        /// The radius at a point along an edge of a variable fillet, by its index in the list of points.
+        point-radius(u32),
         simplify,
         recognise-tolerance,
         sharp-angle,

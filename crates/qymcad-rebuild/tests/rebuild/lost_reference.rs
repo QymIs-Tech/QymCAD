@@ -72,6 +72,8 @@ fn lay(bench: &mut Bench, pocket: Id<Node>, holds: Holds) -> Id<Node> {
             radius: Value::literal(0.5),
             at_vertices: Vec::new(),
             edge_radii: Vec::new(),
+            along: Vec::new(),
+            transition: qymcad_doc::FilletTransition::Smooth,
             reach: qymcad_doc::EdgeReach::TangentChain,
             corner: qymcad_doc::FilletCorner::Ball,
             by: qymcad_doc::FilletBy::Radius,

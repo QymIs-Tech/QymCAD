@@ -351,6 +351,8 @@ fn rounded_plate(bench: &mut Bench, width: f64) -> Plate {
             radius: qymcad_doc::Value::literal(2.0),
         }],
         edge_radii: Vec::new(),
+        along: Vec::new(),
+        transition: qymcad_doc::FilletTransition::Smooth,
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,

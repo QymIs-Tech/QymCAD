@@ -2,31 +2,29 @@
 //! and what it shares with the chamfer (`chamfer.rs`): the switch along tangent edges, the edges of a face picked, the
 //! refusal of an edge of another part and the block the contracts click.
 
-use std::f64::consts::PI;
-
 use qymcad_doc::{
     Cardinality, EdgeOwnRadius, EdgeReach, EdgeSlot, FeatureCode, FeatureField, FeatureKind, FilletBy, FilletCorner,
-    FilletFeature, FilletSection, Picked, Refusal, RefusalPlace, TopoKind, TopoQuery, TopoRef, ValueInput,
-    VertexRadius, VertexSlot,
+    FilletFeature, FilletSection, FilletTransition, Picked, PointRadius, PointSlot, Refusal, RefusalPlace, TopoKind,
+    TopoQuery, TopoRef, ValueInput, VertexRadius, VertexSlot,
 };
 use qymcad_math::Point3;
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_pick::{Hit, WantKind};
 use qymcad_tool::{
-    Aim, ChoiceKey, Condition, Derived, FieldCase, FieldDefault, FieldEntry, FieldKey, FieldOrigin, FieldSet,
-    FieldValue, FixtureCase, HitAnswer, IconId, ItemCase, ItemField, Lit, ModeCase, ModeIs, ModeKey, ModeOutcome, Need,
-    OpField, Outcome, PerItemField, Pick, RefusalCase, RefusalKind, Shown, SlotKey, SlotValue, SwitchCase, SwitchIs,
-    SwitchKey, ToolRead, ToolSpec, ToolState, Wanted, Within, WorkbenchId, usual,
+    ChoiceKey, Condition, Derived, FieldDefault, FieldEntry, FieldKey, FieldOrigin, FieldSet, FieldValue, HitAnswer,
+    IconId, ItemField, Lit, ModeIs, ModeKey, Need, OpField, PerItemField, Pick, PressAnswer, PressKey, Shown, SlotKey,
+    SlotValue, SwitchIs, SwitchKey, ToolRead, ToolSpec, ToolState, Wanted, WorkbenchId, usual,
 };
 
 use super::FILLET;
-use super::kit::{
-    self, BLOCK, Basis, BlockSize, Dressed, Dressing, FieldDraft, MANY, Recipe, Size, SlotDraft, SpecBase, WIDER,
-    cylinder,
-};
+use super::kit::{self, BLOCK, BlockSize, FieldDraft, MANY, Recipe, SlotDraft, SpecBase, WIDER};
 use crate::common::{PartFault, tool_id};
 use qymcad_tool::FrameHooks;
 use qymcad_tool::kit::builtin;
+
+mod contract;
+
+pub(super) use contract::fillet;
 
 /// The key of the fillet's radius: what a contract laying a fillet downstream types its radius into.
 pub(super) const RADIUS: &str = "radius";
@@ -56,6 +54,9 @@ pub(super) const TANGENT: &str = "tangent";
 const PER_EDGE: &str = "radius-per-edge";
 /// The field of the radius of each picked edge.
 const OWN: &str = "edge-radius";
+
+/// The button that sets a point along the last edge picked.
+const ADD_POINT: &str = "add-point";
 
 /// The switch of a rounding whose corners stand back from their vertices.
 const SETBACK_CORNERS: &str = "setback-corners";
@@ -130,30 +131,46 @@ fn per_item_field(draft: PerItemDraft) -> qymcad_tool::FieldSpec {
     field
 }
 
-/// The slots of the fillet: the edges (or faces, every edge of which is rounded) and the vertices given radii of their
-/// own, offered once an edge is picked and while the fillet goes by the radius (`radius_mode`).
+/// The slots of the fillet: the edges (or faces, every edge of which is rounded), the vertices given radii of their
+/// own and the edges given a radius at a point along them, offered once an edge is picked and while the fillet goes by
+/// the radius (`radius_mode`).
 /// The keys the slots of the fillet are laid by: its two slots and the switch that gives its edges radii of their own.
 struct SlotKeys<'a> {
     edges: &'a SlotKey,
     vertices: &'a SlotKey,
+    points: &'a SlotKey,
     per_edge: &'a SwitchKey,
 }
 
 fn fillet_slots(keys: &SlotKeys<'_>, radius_mode: &Condition) -> Vec<qymcad_tool::SlotSpec> {
-    let SlotKeys { edges, vertices, per_edge } = *keys;
-    // the radii of the edges and the radii at vertices are two laws of the radius, never both: the corners are offered
-    // while the edges are not given radii of their own
+    let SlotKeys { edges, vertices, points, per_edge } = *keys;
     let by_edge = Condition::Switch(SwitchIs { key: per_edge.clone(), is: Lit::On });
+    let varied =
+        Condition::All(vec![Condition::Filled(edges.clone()), radius_mode.clone(), Condition::Not(Box::new(by_edge))]);
+    let edge_slot = kit::slot(SlotDraft {
+        key: edges.clone(),
+        ask: key!("hint-body-edges"),
+        readout: key!("cmd-taken-edges"),
+        kinds: vec![WantKind::SharpEdge, WantKind::Face],
+        takes: MANY,
+        need: Need::Required,
+        shown: Shown::Always,
+    });
+    // a point along an edge is set by the button "Add a point" on the last edge picked, never by a click: a click on
+    // an edge picks it or lets it go; the bar empties the points
+    let mut point_slot = kit::slot(SlotDraft {
+        key: points.clone(),
+        ask: key!("hint-fillet-point"),
+        readout: key!("opt-selected-n"),
+        kinds: vec![WantKind::SharpEdge],
+        takes: MANY,
+        need: Need::Optional,
+        shown: Shown::When(varied.clone()),
+    });
+    point_slot.picks = Shown::When(Condition::Any(Vec::new()));
+    point_slot.reset = qymcad_tool::Reset::Offered;
     vec![
-        kit::slot(SlotDraft {
-            key: edges.clone(),
-            ask: key!("hint-body-edges"),
-            readout: key!("cmd-taken-edges"),
-            kinds: vec![WantKind::SharpEdge, WantKind::Face],
-            takes: MANY,
-            need: Need::Required,
-            shown: Shown::Always,
-        }),
+        edge_slot,
         kit::slot(SlotDraft {
             key: vertices.clone(),
             ask: key!("msg-click-vertex"),
@@ -163,12 +180,10 @@ fn fillet_slots(keys: &SlotKeys<'_>, radius_mode: &Condition) -> Vec<qymcad_tool
             need: Need::Optional,
             // a corner is offered only once an edge is picked: a variable radius is set on the set being rounded,
             // so a corner clicked with no edge picked takes the edge there
-            shown: Shown::When(Condition::All(vec![
-                Condition::Filled(edges.clone()),
-                radius_mode.clone(),
-                Condition::Not(Box::new(by_edge)),
-            ])),
+            shown: Shown::When(varied),
         }),
+        // the points along the edges, each at the share of its edge its field holds and at the radius its field holds
+        point_slot,
     ]
 }
 
@@ -288,6 +303,147 @@ struct Fillet {
     setback: FieldKey,
     per_edge: SwitchKey,
     own: FieldKey,
+    points: SlotKey,
+    add_point: PressKey,
+    at_point: AtPoint,
+    transition: Transition,
+}
+
+/// The two numbers of a point along an edge of a fillet: where it stands and its radius.
+struct AtPoint {
+    share: FieldKey,
+    radius: FieldKey,
+}
+
+/// The keys of the mode "Transition" of a variable radius: smooth or straight.
+struct Transition {
+    group: ModeKey,
+    smooth: ChoiceKey,
+    straight: ChoiceKey,
+}
+
+/// Where a point along an edge opens: the middle of the edge.
+const POINT_SHARE: f64 = 0.5;
+
+/// THE MODE "TRANSITION" of a variable radius - how it goes from one radius given to the next: smooth as a fresh take
+/// opens, or straight; offered while `given` holds - a vertex or a point along an edge given a radius.
+fn transition_mode(t: &Transition, given: Condition) -> qymcad_tool::ModeGroup {
+    let group = kit::captioned(
+        key!("cmd-transition"),
+        kit::modes(
+            &t.group,
+            &t.smooth,
+            vec![
+                kit::choice(&t.smooth, builtin(key!("cmd-transition-smooth"))),
+                kit::choice(&t.straight, builtin(key!("cmd-transition-straight"))),
+            ],
+        ),
+    );
+    qymcad_tool::ModeGroup { shown: Shown::When(given), ..group }
+}
+
+/// The two fields of each point along an edge - where it stands, opening in the middle, and its radius, opening at the
+/// fillet's - shown while a point is set and the fillet goes by the radius.
+fn point_fields(at_point: &AtPoint, points: &SlotKey, radius_mode: &Condition) -> PointFields {
+    let pointed = Condition::All(vec![Condition::Filled(points.clone()), radius_mode.clone()]);
+    let share = per_item_field(PerItemDraft {
+        key: at_point.share.clone(),
+        caption: key!("f-share-at-point"),
+        first: FeatureField::PointShare(PointSlot { index: 0 }),
+        slot: points.clone(),
+        shown: pointed.clone(),
+        default: FieldDefault::Number(POINT_SHARE),
+    });
+    let radius = per_item_field(PerItemDraft {
+        key: at_point.radius.clone(),
+        caption: key!("f-radius-at-point"),
+        first: FeatureField::PointRadius(PointSlot { index: 0 }),
+        slot: points.clone(),
+        shown: pointed,
+        // the radius of a point opens at the fillet's, as it stands (`derive`)
+        default: FieldDefault::Derived,
+    });
+    PointFields { share, radius }
+}
+
+/// The two fields of each point along an edge.
+struct PointFields {
+    share: qymcad_tool::FieldSpec,
+    radius: qymcad_tool::FieldSpec,
+}
+
+/// How a radius that varies goes, by the mode "Transition".
+fn transition_of(inputs: usual::Inputs<'_>, t: &Transition) -> FilletTransition {
+    if kit::chosen(inputs, &t.group, &t.straight) { FilletTransition::Straight } else { FilletTransition::Smooth }
+}
+
+/// THE BUTTON "ADD A POINT": each press sets a point in the middle of the last edge picked; offered while `shown`
+/// holds - the fillet going by the radius and its edges taking no radius of their own.
+fn point_press(add: &PressKey, shown: Condition) -> qymcad_tool::PressSpec {
+    let mut press = kit::press(add, key!("cmd-add-point"));
+    press.hint = Some(builtin(key!("cmd-add-point-hint")));
+    press.shown = Shown::When(shown);
+    press
+}
+
+impl Fillet {
+    /// The state with a point set on the last edge picked, or the refusal where only faces are picked.
+    fn with_point(&self, state: &ToolState) -> PressAnswer {
+        let edge = state.values(&self.edges).iter().rev().copied().find(
+        |value| matches!(value, SlotValue::Item(picked) if picked.sub.is_some_and(|sub| sub.kind() == TopoKind::Edge)),
+    );
+        let Some(edge) = edge else {
+            return PressAnswer::Refuse(crate::common::refused(key!("msg-add-point-edge"), RefusalPlace::Whole));
+        };
+        let mut next = state.clone();
+        next.slots.entry(self.points.clone()).or_default().values.push(edge);
+        PressAnswer::Replace(Box::new(next))
+    }
+}
+
+/// The keys the fields of the size of a fillet are laid by.
+struct SizeKeys<'a> {
+    radius: &'a FieldKey,
+    chord: &'a FieldKey,
+    rho: &'a FieldKey,
+    edges: &'a SlotKey,
+    by: &'a By,
+    profile: &'a Profile,
+}
+
+/// The fields of the size of a fillet at its edges: the radius by the radius, the chord by a chord, the shoulder of a
+/// conic profile.
+fn size_fields(keys: &SizeKeys<'_>) -> Vec<qymcad_tool::FieldSpec> {
+    let SizeKeys { radius, chord, rho, edges, by, profile } = *keys;
+    vec![
+        kit::field(FieldDraft {
+            key: radius.clone(),
+            caption: key!("f-radius"),
+            kind: FeatureCode::Fillet,
+            field: FeatureField::Radius,
+            default: FILLET_RADIUS,
+            at: edges.clone(),
+            shown: kit::when_mode(&by.group, &by.radius),
+        }),
+        kit::field(FieldDraft {
+            key: chord.clone(),
+            caption: key!("f-chord"),
+            kind: FeatureCode::Fillet,
+            field: FeatureField::Radius,
+            default: FILLET_CHORD,
+            at: edges.clone(),
+            shown: kit::when_mode(&by.group, &by.chord),
+        }),
+        kit::field(FieldDraft {
+            key: rho.clone(),
+            caption: key!("f-rho"),
+            kind: FeatureCode::Fillet,
+            field: FeatureField::Rho,
+            default: FILLET_RHO,
+            at: edges.clone(),
+            shown: kit::when_mode(&profile.group, &profile.conic),
+        }),
+    ]
 }
 
 impl Fillet {
@@ -313,7 +469,18 @@ impl Fillet {
         // radii at vertices are a law of the radius: a rounding by a chord makes its own
         let radius_mode = Condition::Mode(ModeIs { group: by.group.clone(), choice: by.radius.clone() });
         let per_edge = SwitchKey::new(PER_EDGE)?;
-        spec.slots = fillet_slots(&SlotKeys { edges: &edges, vertices: &vertices, per_edge: &per_edge }, &radius_mode);
+        let points = SlotKey::new("points")?;
+        let transition = Transition {
+            group: ModeKey::new("transition")?,
+            smooth: ChoiceKey::new("transition-smooth")?,
+            straight: ChoiceKey::new("transition-straight")?,
+        };
+        let given = Condition::Any(vec![Condition::Filled(vertices.clone()), Condition::Filled(points.clone())]);
+        spec.modes.push(transition_mode(&transition, given));
+        let keys = SlotKeys { edges: &edges, vertices: &vertices, points: &points, per_edge: &per_edge };
+        spec.slots = fillet_slots(&keys, &radius_mode);
+        let at_point = AtPoint { share: FieldKey::new("point-share")?, radius: FieldKey::new("point-radius")? };
+        let point = point_fields(&at_point, &points, &radius_mode);
         let per_vertex = per_item_field(PerItemDraft {
             key: at_vertex.clone(),
             caption: key!("f-radius-at-vertex"),
@@ -322,36 +489,9 @@ impl Fillet {
             shown: Condition::All(vec![Condition::Filled(vertices.clone()), radius_mode]),
             default: FieldDefault::Number(FILLET_RADIUS),
         });
-        spec.fields = vec![
-            kit::field(FieldDraft {
-                key: radius.clone(),
-                caption: key!("f-radius"),
-                kind: FeatureCode::Fillet,
-                field: FeatureField::Radius,
-                default: FILLET_RADIUS,
-                at: edges.clone(),
-                shown: kit::when_mode(&by.group, &by.radius),
-            }),
-            kit::field(FieldDraft {
-                key: chord.clone(),
-                caption: key!("f-chord"),
-                kind: FeatureCode::Fillet,
-                field: FeatureField::Radius,
-                default: FILLET_CHORD,
-                at: edges.clone(),
-                shown: kit::when_mode(&by.group, &by.chord),
-            }),
-            kit::field(FieldDraft {
-                key: rho.clone(),
-                caption: key!("f-rho"),
-                kind: FeatureCode::Fillet,
-                field: FeatureField::Rho,
-                default: FILLET_RHO,
-                at: edges.clone(),
-                shown: kit::when_mode(&profile.group, &profile.conic),
-            }),
-            per_vertex,
-        ];
+        let sizes = SizeKeys { radius: &radius, chord: &chord, rho: &rho, edges: &edges, by: &by, profile: &profile };
+        spec.fields = size_fields(&sizes);
+        spec.fields.extend([per_vertex, point.share, point.radius]);
         let tangent = SwitchKey::new(TANGENT)?;
         let corners = SwitchKey::new(SETBACK_CORNERS)?;
         let setback = FieldKey::new(SETBACK)?;
@@ -371,6 +511,14 @@ impl Fillet {
             default: FieldDefault::Derived,
         }));
         let radius_mode = Condition::Mode(ModeIs { group: by.group.clone(), choice: by.radius.clone() });
+        let own_off = Condition::Not(Box::new(Condition::Switch(SwitchIs { key: per_edge.clone(), is: Lit::On })));
+        let add_point = PressKey::new(ADD_POINT)?;
+        spec.presses.push(point_press(
+            &add_point,
+            // shown before an edge is picked too: a button that came with the first edge moved the bar under the
+            // pointer; pressed with no edge it says so
+            Condition::All(vec![radius_mode.clone(), own_off]),
+        ));
         spec.switches =
             bar_switches(&BarKeys { tangent: &tangent, corners: &corners, per_edge: &per_edge }, radius_mode);
         Ok(Fillet {
@@ -388,6 +536,10 @@ impl Fillet {
             setback,
             per_edge,
             own,
+            points,
+            add_point,
+            at_point,
+            transition,
         })
     }
 }
@@ -464,6 +616,28 @@ impl Fillet {
     }
 }
 
+impl Fillet {
+    /// The points along the edges picked for them, each with where it stands and its radius, in the order picked.
+    fn along(
+        &self,
+        inputs: usual::Inputs<'_>,
+        read: &ToolRead<'_>,
+        source: qymcad_doc::BodyRef,
+    ) -> Result<Vec<PointRadius>, Wanted> {
+        let at = |field| ItemRead { slot: &self.points, field, kind: TopoKind::Edge };
+        let shares = item_values(inputs, read, source, &at(&self.at_point.share))?;
+        let radii = item_values(inputs, read, source, &at(&self.at_point.radius))?;
+        // the two fields read over one slot: the k-th share and the k-th radius are of the k-th point
+        let mut radii = radii.into_iter();
+        let mut out = Vec::with_capacity(shares.len());
+        for share in shares {
+            let Some(radius) = radii.next() else { break };
+            out.push(PointRadius { edge: TopoRef::one(share.pick), share: share.value, radius: radius.value });
+        }
+        Ok(out)
+    }
+}
+
 impl Recipe for Fillet {
     fn spec(&self) -> &ToolSpec {
         &self.spec
@@ -473,7 +647,10 @@ impl Recipe for Fillet {
         let radius = state.input(&self.radius).cloned().unwrap_or(ValueInput::Literal(FILLET_RADIUS));
         Derived {
             words: edges_said(state, &self.edges).into_iter().collect(),
-            defaults: vec![FieldSet { field: self.own.clone(), input: radius }],
+            defaults: vec![
+                FieldSet { field: self.own.clone(), input: radius.clone() },
+                FieldSet { field: self.at_point.radius.clone(), input: radius },
+            ],
             taken: super::taken::chain_taken(state, &self.edges, &self.tangent, read),
             ..Derived::default()
         }
@@ -497,6 +674,13 @@ impl Recipe for Fillet {
             edges: TopoRef { query: edges.query, expect: Cardinality::AtLeastOne },
             radius: kit::value(inputs, if chorded { &self.chord } else { &self.radius })?,
             edge_radii: if chorded { Vec::new() } else { self.own_radii(inputs, read, source)? },
+            // a radius per edge is a law of its own: the points are offered and kept only without it
+            along: if chorded || inputs.lit(&self.per_edge) == Lit::On {
+                Vec::new()
+            } else {
+                self.along(inputs, read, source)?
+            },
+            transition: transition_of(inputs, &self.transition),
             at_vertices,
             reach: reach_of(inputs.lit(&self.tangent)),
             corner: match inputs.lit(&self.corners) {
@@ -534,10 +718,24 @@ impl Recipe for Fillet {
             crate::common::put_ref(state, &self.vertices, fillet.source, &vertex.vertex, TopoKind::Vertex);
         }
         put_item_values(state, &self.at_vertex, fillet.at_vertices.iter().map(|vertex| &vertex.radius));
+        for point in &fillet.along {
+            crate::common::put_ref(state, &self.points, fillet.source, &point.edge, TopoKind::Edge);
+        }
+        put_item_values(state, &self.at_point.share, fillet.along.iter().map(|point| &point.share));
+        put_item_values(state, &self.at_point.radius, fillet.along.iter().map(|point| &point.radius));
+        let transition = match fillet.transition {
+            FilletTransition::Smooth => &self.transition.smooth,
+            FilletTransition::Straight => &self.transition.straight,
+        };
+        kit::set_mode(state, &self.transition.group, transition);
     }
 
     fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
         kit::fill_on_one_body(&self.spec, state, pick)
+    }
+
+    fn pressed(&self, state: &ToolState, press: &PressKey) -> PressAnswer {
+        if *press == self.add_point { self.with_point(state) } else { PressAnswer::Pass }
     }
 
     fn frame(&self) -> Option<&dyn FrameHooks> {
@@ -553,180 +751,8 @@ impl FrameHooks for Fillet {
 
 /// The top front edge of the block, where the contracts click.
 pub(super) const TOP_FRONT: Point3 = Point3 { x: 20.0, y: 0.0, z: 10.0 };
-/// The right end of the top front edge: the vertex the fillet's contract gives a radius of its own.
-const FRONT_RIGHT: Point3 = Point3 { x: 40.0, y: 0.0, z: 10.0 };
-/// The radius the fillet's contract gives the vertex at [`FRONT_RIGHT`] apart.
-const AT_VERTEX: f64 = 3.0;
-/// How far the volume of a fillet whose radius runs from one end of its edge to the other may be from the sum of its
-/// sections, mm^3: the kernel carries the radius along the edge by an S-shaped law, flat at both ends, and rolls a ball
-/// of that radius, whose section across the edge leans by the slope of the law (1 in 40 here, 0.06 % of the rounding's
-/// 54 mm^3), and the rest is the kernel's own approximation of the blend.
-const VARIED_WITHIN: f64 = 1.0;
-/// The share of the square of a radius a rounding of a right-angled edge takes across it: r^2 - pi r^2 / 4.
-const ROUNDING_SHARE: f64 = 1.0 - PI / 4.0;
-/// Where the area a rounding of a right-angled edge takes stands from the corner along each face, per radius: the
-/// centroid of the square less its quarter disc, (10 - 3 pi) / (3 (4 - pi)).
-const ROUNDING_CENTROID: f64 = (10.0 - 3.0 * PI) / (3.0 * (4.0 - PI));
-
-/// The block with its top front edge rounded to `r`: the quarter of a square of the edge's length taken off, less the
-/// quarter disc; one face more, three edges more.
-fn filleted(size: BlockSize, r: f64) -> Outcome {
-    let volume = size.width * size.depth * size.height - size.width * r * r * ROUNDING_SHARE;
-    kit::in_block(Size { volume, faces: 7, edges: 15 }, size)
-}
-
-/// The share of the square of a radius a rounding of a right-angled edge takes across it with the conic the shoulder
-/// field opens with, [`FILLET_RHO`]: the parabola, the triangle of its legs (a half) less its segment (two thirds of
-/// the triangle) - a sixth.
-const PARABOLA_SHARE: f64 = 1.0 / 6.0;
-
-/// The share of the square of a radius a rounding of a right-angled edge takes across it with the curve continuous in
-/// curvature the kernel lays: the area between the corner and its rational quartic of unit legs, measured on the
-/// section of a rounding of R2 (0.854829 mm^2 across) and by the integral of the quartic itself (0.2137073).
-const CURVATURE_SHARE: f64 = 0.213_707_3;
-
-/// The block with its top front edge rounded to the radius a fillet opens with, [`FILLET_RADIUS`], with a curve across
-/// it that takes the share `share` of the square of the radius: as [`filleted`], that share in place of the arc's.
-fn sectioned(share: f64) -> Outcome {
-    let volume = BLOCK.volume() - BLOCK.width * FILLET_RADIUS * FILLET_RADIUS * share;
-    kit::in_block(Size { volume, faces: 7, edges: 15 }, BLOCK)
-}
-
-/// The block with its top front edge rounded by the chord `c`: the faces of the edge meet at a right angle, so the
-/// rounding is the one of radius c / sqrt 2.
-fn chorded(c: f64) -> Outcome {
-    filleted(BLOCK, c / std::f64::consts::SQRT_2)
-}
-
-/// The radii at the two ends of the rounded edge, the left end first.
-#[derive(Clone, Copy, Debug)]
-struct Ends {
-    left: f64,
-    right: f64,
-}
-
-/// The block with its top front edge rounded from `ends.left` at its left end to `ends.right` at its right, the radius
-/// running along it by the kernel's S-shaped law a + (b - a) (3 t^2 - 2 t^3): the share of the square taken across
-/// the edge integrated along it, width (1 - pi/4) (a^2 + a (b - a) + 13/35 (b - a)^2) (measured 81.4259 mm^3 against
-/// 81.4261 of a block 40 long rounded 2 to 4); the faces and edges of a constant rounding, within [`VARIED_WITHIN`].
-fn varied(ends: Ends) -> Outcome {
-    let Ends { left: a, right: b } = ends;
-    let taken = BLOCK.width * ROUNDING_SHARE * (a * a + a * (b - a) + 13.0 / 35.0 * (b - a) * (b - a));
-    let volume = BLOCK.volume() - taken;
-    let body = kit::in_block(Size { volume, faces: 7, edges: 15 }, BLOCK);
-    Outcome::Within(Box::new(Within { outcome: body, within: VARIED_WITHIN }))
-}
-
-/// The cylinder of the fixture with the rim of its top rounded to `r`: the area the rounding takes across the rim
-/// swept round the axis at the radius of its centroid (Pappus), 2 pi (R - c r) (1 - pi/4) r^2.
-fn rim_filleted(r: f64) -> Outcome {
-    let swept = 2.0 * PI * (cylinder::RADIUS - ROUNDING_CENTROID * r);
-    cylinder::at_height(cylinder::volume() - swept * ROUNDING_SHARE * r * r)
-}
-
 /// The block made wider by the change upstream.
 pub(super) const WIDE: BlockSize = BlockSize { width: WIDER, depth: BLOCK.depth, height: BLOCK.height };
-
-/// The radius the contracts type into a fillet reopened.
-const FILLET_REOPENED: f64 = 3.0;
-
-/// The fillet and its contract: the top front edge of the block and the vertex at its right end clicked. The radius
-/// runs from the field's number at the left end, which no vertex was clicked at, to the vertex's own number at the
-/// right; both 2 on a fresh take, so the edge is rounded to 2 along. The vertex given 3 apart makes a rounding running
-/// from 2 to 3, and the field reopened at 3 one running from 3 to 2. On the cylinder the rim of its top is rounded.
-pub(super) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
-    let recipe = Fillet::new(bench)?;
-    let changed = varied(Ends { left: FILLET_REOPENED, right: FILLET_RADIUS });
-    let mut contract = kit::contract(Basis {
-        tool: recipe.spec.id.clone(),
-        fixture: "block",
-        picks: vec![Aim::Edge(TOP_FRONT), Aim::Vertex(FRONT_RIGHT)],
-        result: filleted(BLOCK, FILLET_RADIUS),
-        wider: filleted(WIDE, FILLET_RADIUS),
-        followed: kit::followed(&changed),
-        node: FeatureCode::Fillet,
-        undo: key!("f-fillet"),
-    })?;
-    contract.reopened = vec![FieldCase { field: recipe.radius.clone(), typical: FILLET_REOPENED, outcome: changed }];
-    contract.typical = vec![
-        FieldCase { field: recipe.radius.clone(), typical: FILLET_RADIUS, outcome: filleted(BLOCK, FILLET_RADIUS) },
-        FieldCase { field: recipe.at_vertex.clone(), typical: FILLET_RADIUS, outcome: filleted(BLOCK, FILLET_RADIUS) },
-        // one edge has no corner of three: a setback typed rounds it alike
-        FieldCase { field: recipe.setback.clone(), typical: CORNER_SETBACK, outcome: filleted(BLOCK, FILLET_RADIUS) },
-        FieldCase { field: recipe.chord.clone(), typical: FILLET_CHORD, outcome: chorded(FILLET_CHORD) },
-        FieldCase { field: recipe.rho.clone(), typical: FILLET_RHO, outcome: sectioned(PARABOLA_SHARE) },
-        // the edge picked given a radius of its own, the switch "Radius per edge" ticked
-        FieldCase { field: recipe.own.clone(), typical: FILLET_REOPENED, outcome: filleted(BLOCK, FILLET_REOPENED) },
-    ];
-    // by the radius the edge rounds to the field's radius; by a chord, across the right angle of the block, to the
-    // radius c / sqrt 2 - the vertex clicked holds no radius of its own there
-    contract.modes = vec![
-        ModeCase {
-            mode: ModeIs { group: recipe.by.group.clone(), choice: recipe.by.radius.clone() },
-            outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
-        },
-        ModeCase {
-            mode: ModeIs { group: recipe.by.group.clone(), choice: recipe.by.chord.clone() },
-            outcome: ModeOutcome::Builds(chorded(FILLET_CHORD)),
-        },
-        // the profile is the curve across the rounding between the same lines: circular the arc, conic of the shoulder
-        // the field opens with (the parabola, a sixth of the square of the radius), curvature continuous the quartic
-        ModeCase {
-            mode: ModeIs { group: recipe.profile.group.clone(), choice: recipe.profile.circular.clone() },
-            outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
-        },
-        ModeCase {
-            mode: ModeIs { group: recipe.profile.group.clone(), choice: recipe.profile.conic.clone() },
-            outcome: ModeOutcome::Builds(sectioned(PARABOLA_SHARE)),
-        },
-        ModeCase {
-            mode: ModeIs { group: recipe.profile.group.clone(), choice: recipe.profile.curvature.clone() },
-            outcome: ModeOutcome::Builds(sectioned(CURVATURE_SHARE)),
-        },
-    ];
-    // the edge picked given a radius of its own, the switch "Radius per edge" ticked: rounded at it, not at the
-    // fillet's
-    contract.items = vec![
-        ItemCase {
-            at: ItemField { field: recipe.at_vertex.clone(), item: 0 },
-            typical: AT_VERTEX,
-            outcome: varied(Ends { left: FILLET_RADIUS, right: AT_VERTEX }),
-        },
-        ItemCase {
-            at: ItemField { field: recipe.own.clone(), item: 0 },
-            typical: FILLET_REOPENED,
-            outcome: filleted(BLOCK, FILLET_REOPENED),
-        },
-    ];
-    contract.fixtures = vec![FixtureCase {
-        fixture: kit::cylinder_fixture()?,
-        picks: vec![Aim::Edge(cylinder::TOP_RIM)],
-        outcome: ModeOutcome::Builds(rim_filleted(FILLET_RADIUS)),
-        mode: None,
-    }];
-    // the top front edge of the block has no tangent edge running on from it: the edges picked only round it alike;
-    // nor a corner of three roundings, so its corners set back round it alike - the switch is tried here, the corner
-    // set back is checked by the kernel's probe `a_corner_set_back_stops_each_rounding_at_its_distance`
-    contract.switches = vec![
-        SwitchCase {
-            switch: SwitchIs { key: recipe.tangent.clone(), is: Lit::Off },
-            outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
-        },
-        SwitchCase {
-            switch: SwitchIs { key: recipe.corners.clone(), is: Lit::On },
-            outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
-        },
-        // the edge picked takes the radius of its own field, which opens at the fillet's
-        SwitchCase {
-            switch: SwitchIs { key: recipe.per_edge.clone(), is: Lit::On },
-            outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
-        },
-    ];
-    // the vertex at the right end is clicked and holds 2: the radius typed runs to it
-    contract.kernel_refusal =
-        Some(RefusalCase { field: recipe.radius.clone(), value: FILLET_VARIED_TOO_WIDE, refused: RefusalKind::Kernel });
-    Ok(Dressing { tool: Dressed::tool(recipe), contract })
-}
 
 /// The edges the slot `slot` names, every face held turned into the edges it has now
 /// ([`qymcad_ops::DerivedFacts::names_now`]): a list of edges that does not follow a face gaining or losing edges, as

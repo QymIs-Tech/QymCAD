@@ -172,6 +172,8 @@ The ask records of fillets and chamfers. The size of a blend is the one length t
 
 - `pub enum EdgeChoice` - Which edges a blend rounds or bevels.
 - `pub struct RadiusAt` - A radius given at a vertex of a variable fillet: where the vertex stands and the radius there.
+- `pub struct RadiusAlong` - A RADIUS GIVEN AT A POINT ALONG AN EDGE of a variable fillet: the edge, the share of its length from its start (the end its listing names first) and the radius there.
+- `pub enum RadiusTransition` - HOW A VARIABLE RADIUS GOES between two radii given along an edge: smoothly - flat at each radius given, never past the larger of two neighbours - or straight, in proportion to the length between them.
 - `pub enum FilletRadius` - The radius of a fillet.
 - `pub struct EdgeRadius` - A set of the edges of a fillet and its radius.
 - `pub struct FilletAsk` - A fillet.

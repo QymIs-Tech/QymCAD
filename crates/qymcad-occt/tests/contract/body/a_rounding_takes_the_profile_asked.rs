@@ -156,12 +156,14 @@ fn a_rounding_keeps_its_profile_on_every_way_it_is_sized() {
         for sized in [Sized::Chord, Sized::AtVertices] {
             let radius = match sized {
                 Sized::Chord => FilletRadius::Chord { width: Length::mm(RADIUS * std::f64::consts::SQRT_2) },
-                Sized::AtVertices => FilletRadius::AtVertices {
+                Sized::AtVertices => FilletRadius::Varied {
                     default: Length::mm(RADIUS),
                     at: [0.0, SIDE]
                         .iter()
                         .map(|x| RadiusAt { at: Point3 { x: *x, y: 0.0, z: SIDE }, radius: Length::mm(RADIUS) })
                         .collect(),
+                    along: Vec::new(),
+                    transition: qymcad_kernel_port::RadiusTransition::Smooth,
                 },
             };
             let work = Work::Fillet(FilletAsk {

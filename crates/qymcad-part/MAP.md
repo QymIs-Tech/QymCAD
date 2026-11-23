@@ -454,6 +454,30 @@ The chamfer of the edges of a body: one setback, two, or a setback and an angle,
 - `const CHAMFER_REOPENED: f64` - The setback the contracts type into a chamfer reopened.
 - `pub(super) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - The chamfer and its contract: its three sizes start at the same cut, so each makes the same body of the clicks.
 
+## `qymcad_part::dress::edges::contract`
+
+The contract of the fillet: the block's top front edge and the vertex at its right end clicked, the volumes worked
+
+- `const FRONT_RIGHT: Point3` - The right end of the top front edge: the vertex the fillet's contract gives a radius of its own.
+- `const AT_VERTEX: f64` - The radius the fillet's contract gives the vertex at [`FRONT_RIGHT`] apart.
+- `const VARIED_WITHIN: f64` - How far the volume of a fillet whose radius runs from one end of its edge to the other may be from the sum of its sections, mm^3: the kernel carries the radius along the edge by an S-shaped law, flat at both ends, and rolls a ball of that radius, whose section across the edge leans by the slope of the law (1 in 40 here, 0.06 % of the rounding's 54 mm^3), and the rest is the kernel's own approximation of the blend.
+- `const ROUNDING_SHARE: f64` - The share of the square of a radius a rounding of a right-angled edge takes across it: r^2 - pi r^2 / 4.
+- `const ROUNDING_CENTROID: f64` - Where the area a rounding of a right-angled edge takes stands from the corner along each face, per radius: the centroid of the square less its quarter disc, (10 - 3 pi) / (3 (4 - pi)).
+- `fn filleted(size: BlockSize, r: f64) -> Outcome` - The block with its top front edge rounded to `r`: the quarter of a square of the edge's length taken off, less the quarter disc; one face more, three edges more.
+- `const PARABOLA_SHARE: f64` - The share of the square of a radius a rounding of a right-angled edge takes across it with the conic the shoulder field opens with, [`FILLET_RHO`]: the parabola, the triangle of its legs (a half) less its segment (two thirds of the triangle) - a sixth.
+- `const CURVATURE_SHARE: f64` - The share of the square of a radius a rounding of a right-angled edge takes across it with the curve continuous in curvature the kernel lays: the area between the corner and its rational quartic of unit legs, measured on the section of a rounding of R2 (0.854829 mm^2 across) and by the integral of the quartic itself (0.2137073).
+- `fn sectioned(share: f64) -> Outcome` - The block with its top front edge rounded to the radius a fillet opens with, [`FILLET_RADIUS`], with a curve across it that takes the share `share` of the square of the radius: as [`filleted`], that share in place of the arc's.
+- `fn chorded(c: f64) -> Outcome` - The block with its top front edge rounded by the chord `c`: the faces of the edge meet at a right angle, so the rounding is the one of radius c / sqrt 2.
+- `struct Ends` - The radii along the rounded edge: at its left end, at the point in its middle, at its right end.
+- `fn s_law_taken(piece: LawPiece) -> f64` - The share of the square of the radius a rounding takes across the edge, integrated over `length` of it while the radius runs from `a` to `b` by the kernel's S-shaped law a + (b - a) (3 t^2 - 2 t^3): length (a^2 + a (b - a) + 13/35 (b - a)^2) (1 - pi/4) (measured 81.4259 mm^3 against 81.4261 of a block 40 long rounded 2 to 4).
+- `struct LawPiece` - One piece of a law along the edge: the radius at its two ends and its length.
+- `fn varied(ends: Ends) -> Outcome` - The block with its top front edge rounded from `ends.left` at its left end through `ends.middle` at the point in its middle to `ends.right` at its right, each half by the S-shaped law ([`s_law_taken`]); the faces and edges of a constant rounding, within [`VARIED_WITHIN`].
+- `const AT_POINT: f64` - The radius the fillet's contract gives the point in the middle of the edge apart, and where it moves the point.
+- `const POINT_MOVED: f64`
+- `fn rim_filleted(r: f64) -> Outcome` - The cylinder of the fixture with the rim of its top rounded to `r`: the area the rounding takes across the rim swept round the axis at the radius of its centroid (Pappus), 2 pi (R - c r) (1 - pi/4) r^2.
+- `const FILLET_REOPENED: f64` - The radius the contracts type into a fillet reopened.
+- `pub(in crate::dress) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - The fillet and its contract: the top front edge of the block and the vertex at its right end clicked, and a point set in the middle of the edge by "Add a point". The radius runs from the field's number at the left end, which no vertex was clicked at, through the point's - the field's until one is typed at it - to the vertex's own number at the right; all 2 on a fresh take, so the edge is rounded to 2 along.
+
 ## `qymcad_part::dress::edges`
 
 The rounding of the edges of a body: the fillet (edges, the edges of faces, radii at vertices, corners set back),
@@ -469,6 +493,7 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
 - `pub(super) const TANGENT: &str` - The switch of a rounding and a bevel that takes the edges tangent to an edge picked along with it.
 - `const PER_EDGE: &str` - The switch of a rounding whose picked edges each take a radius of their own.
 - `const OWN: &str` - The field of the radius of each picked edge.
+- `const ADD_POINT: &str` - The button that sets a point along the last edge picked.
 - `const SETBACK_CORNERS: &str` - The switch of a rounding whose corners stand back from their vertices.
 - `const SETBACK: &str` - The field of how far a corner stands back.
 - `const CORNER_SETBACK: f64` - How far a corner stands back as the switch is ticked: past the end of the ball of [`FILLET_RADIUS`], which the kernel does not build nearer.
@@ -478,7 +503,7 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
 - `pub(super) fn lit_of(reach: EdgeReach) -> Lit` - The switch "Along tangent edges" of a blend reopened.
 - `struct PerItemDraft` - A number given to each value of a slot of the fillet: its key, its caption, the field of the node the first value's number is (the k-th value's is the same field with k), the slot, when it is shown and what it opens at.
 - `fn per_item_field(draft: PerItemDraft) -> qymcad_tool::FieldSpec` - THE NUMBER OF EACH VALUE OF A SLOT: one number for every value, each value given its own when one is typed at it - the radius of each vertex picked, the radius of each edge picked.
-- `struct SlotKeys` - The slots of the fillet: the edges (or faces, every edge of which is rounded) and the vertices given radii of their own, offered once an edge is picked and while the fillet goes by the radius (`radius_mode`).
+- `struct SlotKeys` - The slots of the fillet: the edges (or faces, every edge of which is rounded), the vertices given radii of their own and the edges given a radius at a point along them, offered once an edge is picked and while the fillet goes by the radius (`radius_mode`).
 - `fn fillet_slots(keys: &SlotKeys<'_>, radius_mode: &Condition) -> Vec<qymcad_tool::SlotSpec>`
 - `fn setback_field(setback: &FieldKey, edges: &SlotKey, corners: &SwitchKey) -> qymcad_tool::FieldSpec` - The field of how far a corner stands back, shown while the switch "Set corners back" is ticked.
 - `struct BarKeys` - The switches of the fillet's bar: along tangent edges, corners set back, and - while it goes by the radius - a radius per edge.
@@ -491,6 +516,18 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
   - `fn section(&self, inputs: usual::Inputs<'_>, rho: &FieldKey) -> Result<FilletSection, Wanted>` - The curve across the fillet the choice of `inputs` names, the shoulder of a conic read from `rho`.
 - `struct By` - The mode group of what the size of a fillet is, and its two choices.
 - `struct Fillet` - The fillet: edges picked (or faces, every edge of which is rounded and keeps up as the face gains edges), one radius; each vertex picked gets a radius of its own, the field's number until one is typed at that vertex.
+- `struct AtPoint` - The two numbers of a point along an edge of a fillet: where it stands and its radius.
+- `struct Transition` - The keys of the mode "Transition" of a variable radius: smooth or straight.
+- `const POINT_SHARE: f64` - Where a point along an edge opens: the middle of the edge.
+- `fn transition_mode(t: &Transition, given: Condition) -> qymcad_tool::ModeGroup` - THE MODE "TRANSITION" of a variable radius - how it goes from one radius given to the next: smooth as a fresh take opens, or straight; offered while `given` holds - a vertex or a point along an edge given a radius.
+- `fn point_fields(at_point: &AtPoint, points: &SlotKey, radius_mode: &Condition) -> PointFields` - The two fields of each point along an edge - where it stands, opening in the middle, and its radius, opening at the fillet's - shown while a point is set and the fillet goes by the radius.
+- `struct PointFields` - The two fields of each point along an edge.
+- `fn transition_of(inputs: usual::Inputs<'_>, t: &Transition) -> FilletTransition` - How a radius that varies goes, by the mode "Transition".
+- `fn point_press(add: &PressKey, shown: Condition) -> qymcad_tool::PressSpec` - THE BUTTON "ADD A POINT": each press sets a point in the middle of the last edge picked; offered while `shown` holds - the fillet going by the radius and its edges taking no radius of their own.
+- `impl Fillet`
+  - `fn with_point(&self, state: &ToolState) -> PressAnswer` - The state with a point set on the last edge picked, or the refusal where only faces are picked.
+- `struct SizeKeys` - The keys the fields of the size of a fillet are laid by.
+- `fn size_fields(keys: &SizeKeys<'_>) -> Vec<qymcad_tool::FieldSpec>` - The fields of the size of a fillet at its edges: the radius by the radius, the chord by a chord, the shoulder of a conic profile.
 - `impl Fillet`
   - `fn new(bench: &WorkbenchId) -> Result<Fillet, PartFault>`
 - `struct ItemRead` - Where the numbers of the values of a slot are read: the slot, its per-item field and the kind of element taken.
@@ -499,32 +536,19 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
 - `fn put_item_values<'v>(state: &mut ToolState, field: &FieldKey, values: impl Iterator<Item = &'v qymcad_doc::Value>)` - The numbers of the values of a slot given back to its per-item field `field` on a reopen: the first is the field's own, read with its name; every other value is given its own, so a value typed apart stays apart.
 - `impl Fillet`
   - `fn own_radii(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef) -> Result<Vec<EdgeOwnRadius>, Wanted>` - The edges picked with the radius each holds, where the switch "Radius per edge" is ticked: one entry an edge, in the order they were picked; a face picked takes the fillet's radius.
+  - `fn along(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef) -> Result<Vec<PointRadius>, Wanted>` - The points along the edges picked for them, each with where it stands and its radius, in the order picked.
 - `impl Recipe for Fillet`
   - `fn spec(&self) -> &ToolSpec`
   - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived`
   - `fn build(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<FeatureKind, Wanted>`
   - `fn read_back(&self, kind: &FeatureKind, state: &mut ToolState)`
   - `fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer`
+  - `fn pressed(&self, state: &ToolState, press: &PressKey) -> PressAnswer`
   - `fn frame(&self) -> Option<&dyn FrameHooks>`
 - `impl FrameHooks for Fillet`
   - `fn beside(&self, _state: &ToolState, hit: &Hit) -> Option<Refusal>`
 - `pub(super) const TOP_FRONT: Point3` - The top front edge of the block, where the contracts click.
-- `const FRONT_RIGHT: Point3` - The right end of the top front edge: the vertex the fillet's contract gives a radius of its own.
-- `const AT_VERTEX: f64` - The radius the fillet's contract gives the vertex at [`FRONT_RIGHT`] apart.
-- `const VARIED_WITHIN: f64` - How far the volume of a fillet whose radius runs from one end of its edge to the other may be from the sum of its sections, mm^3: the kernel carries the radius along the edge by an S-shaped law, flat at both ends, and rolls a ball of that radius, whose section across the edge leans by the slope of the law (1 in 40 here, 0.06 % of the rounding's 54 mm^3), and the rest is the kernel's own approximation of the blend.
-- `const ROUNDING_SHARE: f64` - The share of the square of a radius a rounding of a right-angled edge takes across it: r^2 - pi r^2 / 4.
-- `const ROUNDING_CENTROID: f64` - Where the area a rounding of a right-angled edge takes stands from the corner along each face, per radius: the centroid of the square less its quarter disc, (10 - 3 pi) / (3 (4 - pi)).
-- `fn filleted(size: BlockSize, r: f64) -> Outcome` - The block with its top front edge rounded to `r`: the quarter of a square of the edge's length taken off, less the quarter disc; one face more, three edges more.
-- `const PARABOLA_SHARE: f64` - The share of the square of a radius a rounding of a right-angled edge takes across it with the conic the shoulder field opens with, [`FILLET_RHO`]: the parabola, the triangle of its legs (a half) less its segment (two thirds of the triangle) - a sixth.
-- `const CURVATURE_SHARE: f64` - The share of the square of a radius a rounding of a right-angled edge takes across it with the curve continuous in curvature the kernel lays: the area between the corner and its rational quartic of unit legs, measured on the section of a rounding of R2 (0.854829 mm^2 across) and by the integral of the quartic itself (0.2137073).
-- `fn sectioned(share: f64) -> Outcome` - The block with its top front edge rounded to the radius a fillet opens with, [`FILLET_RADIUS`], with a curve across it that takes the share `share` of the square of the radius: as [`filleted`], that share in place of the arc's.
-- `fn chorded(c: f64) -> Outcome` - The block with its top front edge rounded by the chord `c`: the faces of the edge meet at a right angle, so the rounding is the one of radius c / sqrt 2.
-- `struct Ends` - The radii at the two ends of the rounded edge, the left end first.
-- `fn varied(ends: Ends) -> Outcome` - The block with its top front edge rounded from `ends.left` at its left end to `ends.right` at its right, the radius running along it by the kernel's S-shaped law a + (b - a) (3 t^2 - 2 t^3): the share of the square taken across the edge integrated along it, width (1 - pi/4) (a^2 + a (b - a) + 13/35 (b - a)^2) (measured 81.4259 mm^3 against 81.4261 of a block 40 long rounded 2 to 4); the faces and edges of a constant rounding, within [`VARIED_WITHIN`].
-- `fn rim_filleted(r: f64) -> Outcome` - The cylinder of the fixture with the rim of its top rounded to `r`: the area the rounding takes across the rim swept round the axis at the radius of its centroid (Pappus), 2 pi (R - c r) (1 - pi/4) r^2.
 - `pub(super) const WIDE: BlockSize` - The block made wider by the change upstream.
-- `const FILLET_REOPENED: f64` - The radius the contracts type into a fillet reopened.
-- `pub(super) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - The fillet and its contract: the top front edge of the block and the vertex at its right end clicked.
 - `pub(super) fn edges_of_the_moment(inputs: usual::Inputs<'_>, slot: &SlotKey, read: &ToolRead<'_>) -> Result<kit::EdgesOrFaces, Wanted>` - The edges the slot `slot` names, every face held turned into the edges it has now ([`qymcad_ops::DerivedFacts::names_now`]): a list of edges that does not follow a face gaining or losing edges, as the released asymmetric chamfer was laid on the edges a face click gave (`apply_edge_cmd`: `add_chamfer_ex` with the list).
 - `pub(super) fn edge_of_another_part(hit: &Hit) -> Option<Refusal>` - An edge of a part beside the one worked in, clicked with the fillet or the chamfer in hand, refused as the released command refused it: "The edge belongs to another part - step into its context" (`apply_edge_cmd`: `msg-edge-other-part`).
 - `pub(super) fn edges_said(state: &ToolState, slot: &SlotKey) -> Option<qymcad_tool::OptionWords>` - THE EDGES OF A ROUNDING READ AS RECORDED: a face picked takes every edge of it, the set following the part, and the slot says so in words, as the released readout did ("All edges of this face - the set follows the part", `expand-described`), not a count that is a snapshot of today; edges picked one by one are counted.
@@ -582,6 +606,20 @@ The hole: one hole on a face, shifted from its centre to where the face was clic
 - `enum Recess` - The shape of the recess at a hole's mouth, as a contract counts it.
 - `fn recessed(recess: Recess) -> Outcome` - The hole of 6 right through with a recess 12 across and 4 deep at its mouth: a flat shoulder for a counterbore, a cone for a countersink; each takes what the hole has not taken there already.
 - `pub(super) fn hole(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - The hole and its contract: a hole of 6 bored square into the top of the block where it is clicked, its middle, right through it.
+
+## `qymcad_part::dress::kit::cylinder`
+
+The cylinder of the fixture `cylinder-body`: 20 across and 10 tall, standing on XY about (20, 15). What the other
+
+- `pub(in crate::dress) const RADIUS: f64` - Its radius.
+- `pub(in crate::dress) const HEIGHT: f64` - Its height.
+- `pub(in crate::dress) const TOP: Point3` - The centre of its top face.
+- `pub(in crate::dress) const TOP_RIM: Point3` - A point of the rim of its top, where an edge of it is clicked.
+- `pub(in crate::dress) fn volume() -> f64` - Its volume, mm^3.
+- `pub(in crate::dress) fn bounds(height: f64) -> Box3` - The cylinder's box raised to `height`.
+- `pub(in crate::dress) struct RoundBody` - A round body as a contract states it: its volume, mm^3, and the height its top stands at.
+- `pub(in crate::dress) fn within(body: RoundBody) -> Outcome` - One body of the volume within the cylinder's box raised to the height.
+- `pub(in crate::dress) fn at_height(volume: f64) -> Outcome` - One body of `volume` within the cylinder's box at the fixture's own height ([`within`]).
 
 ## `qymcad_part::dress::kit`
 

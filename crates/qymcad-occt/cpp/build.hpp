@@ -6,6 +6,8 @@
 
 #include "common.hpp"
 
+#include <algorithm>
+
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepPrimAPI_MakeSweep.hxx>
 #include <TopoDS_Face.hxx>
@@ -57,6 +59,13 @@ enum class QymChordLaid { Laid, FacesTangent, NoNormals };
 QymChordLaid qym_chord_rounding(BRepFilletAPI_MakeFillet& mk, const QymShapeAncestors& e2f, double chord,
                                 const std::function<void(BRepFilletAPI_MakeFillet&)>& prepare,
                                 const TopoDS_Shape& body);
+
+/// The smooth step from 0 to 1 over `u` in [0, 1]: 3u^2 - 2u^3, flat at both ends - the kernel's own law between two
+/// radii, and the ramp of a rounding run out, meeting the full radius tangent and the end exactly at zero.
+inline double qym_smooth_step(double u) {
+    const double t = std::clamp(u, 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
 
 /// Whether a rounding was run out: at an end of a contour at least; at no end, none needing it; or only over less than
 /// the share asked, every end that runs out lying on a contour of one edge that runs out at both its ends, whose ramps

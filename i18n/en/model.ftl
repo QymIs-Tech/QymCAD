@@ -422,9 +422,11 @@ rebuild-datum-not-placed = A datum this operation reads could not be placed ({ $
 rebuild-edge-not-round = The edge is not a circle. Pick a round edge.
 rebuild-chord-at-vertices = A rounding by a chord takes no radii at vertices. Round by the radius, or remove the radii at vertices.
 # A fillet refusal: radii of edges with a chord or radii at vertices.
-rebuild-edge-radii-mixed = A fillet whose edges have radii of their own takes no chord and no radii at vertices. Untick Radius per edge, or round by the radius and remove the radii at vertices.
+rebuild-edge-radii-mixed = A fillet whose edges have radii of their own takes no chord and no radii at vertices or points. Untick Radius per edge, or round by the radius and remove the radii at vertices and points.
 # A fillet refusal: one edge given a radius of its own twice.
 rebuild-edge-radius-twice = One edge of the fillet is given a radius of its own twice. Give it one radius.
+rebuild-point-off-edges = A point of the fillet stands on an edge it does not round. Pick that edge for the fillet, or take the point off.
+rebuild-points-at-one-share = Two points of the fillet stand at one place of an edge. Move one of them, or take it off.
 rebuild-face-not-round = The face gives no axis: it is not a cylinder, a cone, a sphere or a torus. Pick a round face.
 rebuild-axis-points-meet = The two points of the axis stand in one place. Pick two different points.
 rebuild-contour-not-region = The picked contour ({ $contour }) encloses no region as the curves now stand. Close the contour, or pick another one.

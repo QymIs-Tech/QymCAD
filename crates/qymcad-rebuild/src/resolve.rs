@@ -158,6 +158,11 @@ impl Live<'_> {
         })
     }
 
+    /// Where a live edge starts, as the body walks it.
+    pub(crate) fn edge_start(&self, edge: NameId) -> Option<Point3> {
+        self.edge(edge).map(|e| e.start)
+    }
+
     /// The point of a live vertex: the end its edges share, or the end of its one edge the name says.
     pub(crate) fn vertex_point(&self, vertex: NameId) -> Option<Point3> {
         let name = self.names.vertex_name(vertex)?;

@@ -12,7 +12,9 @@
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <ChFiDS_ErrorStatus.hxx>
 #include <BRep_Tool.hxx>
+#include <NCollection_Array1.hxx>
 #include <TopExp.hxx>
+#include <gp_Pnt2d.hxx>
 #include <TopoDS_Shape.hxx>
 #include <TopTools_ListOfShape.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
@@ -233,20 +235,6 @@ void label_blend_faces(BRepBuilderAPI_MakeShape& mk, const QymShape& body, const
     }
 }
 
-/// The radius at a vertex of a fillet of radii at vertices: the radius given at the nearest point within `within`,
-/// the fallback where none is that near.
-double radius_at(const QymVertexRadii& radii, const gp_Pnt& p) {
-    double best = radii.within;
-    double out = radii.fallback;
-    for (const QymRadiusAt& at : qym_items(radii.at)) {
-        const double d = p.Distance(qym_pnt(at.at));
-        if (d <= best) {
-            best = d;
-            out = at.radius;
-        }
-    }
-    return out;
-}
 
 /// The radius `radii` give the edge asked by `name`: its row's, or the fallback where no row names it.
 double radius_of(const QymEdgeRadii& radii, QymName name) {
@@ -264,26 +252,15 @@ bool one_radius_a_contour(BRepFilletAPI_MakeFillet& mk) {
     return true;
 }
 
-/// THE RADII AT THE VERTICES LAID ON EVERY EDGE OF EVERY CONTOUR of `mk`, each at the end of the edge as the contour
-/// runs: the kernel lays the first radius of an edge at the start of its spine (`SetRadius(R1, R2, IC, IinC)`), and an
-/// edge runs its spine the way the contour does, not the way the body walks it. Reported behaviour: radii laid by the
-/// body's own walk changed ends on an edge it walks backward. An edge further along a tangent chain takes the radii of
-/// its own vertices, so neighbours meet at one radius. The kernel carries the radius between the two by an S-shaped law
-/// (1.39 a quarter of the way from 1 to 3).
-void lay_vertex_radii(BRepFilletAPI_MakeFillet& mk, const QymVertexRadii& radii) {
-    for (int ic = 1; ic <= mk.NbContours(); ++ic) {
-        for (int j = 1; j <= mk.NbEdges(ic); ++j) {
-            const TopoDS_Edge& edge = mk.Edge(ic, j);
-            const TopoDS_Vertex v0 = TopExp::FirstVertex(edge, true);
-            const TopoDS_Vertex v1 = TopExp::LastVertex(edge, true);
-            if (v0.IsNull() || v1.IsNull()) continue;
-            mk.SetRadius(radius_at(radii, BRep_Tool::Pnt(v0)), radius_at(radii, BRep_Tool::Pnt(v1)), ic, j);
-        }
-    }
-}
+/// THE CEILING OF THE TOLERANCE OF A SOUND BLEND, past that of a result: a rounding stopped where its chain goes on
+/// ends in a run-out the kernel lays with its vertices at 3.2e-3 (3.8e-3 bevelled) until the stopped end is cut by a
+/// plane, and a corner of three roundings R0.3 on a ball cut across its seam lands sound at 1.13e-2; the blends this
+/// refuses came out at 54.4 mm and 3e4, and the kernel's flat corner of a convex and a concave bevel at 0.024 to 0.109,
+/// which the exact bevels build instead.
+constexpr double QYM_BLEND_RESULT_CEILING = 2e-2;
 
 /// The edges asked added to a fillet: a constant radius, a radius per edge by its name, radii at vertices laid along
-/// each edge of its contour ([`lay_vertex_radii`]), or, by a chord, no radius - its law is laid on the contour after
+/// each edge of its contour (`qym_varied_rounding`), or, by a chord, no radius - its law is laid on the contour after
 /// (`qym_chord_rounding`). The radius is set at a vertex rather than at the ends of an
 /// edge: a set of edges has no direction, and neighbours meeting at one vertex then meet at one radius. The edges that
 /// can carry a blend only; their count.
@@ -301,12 +278,12 @@ size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const QymFilletRadius& rad
             // the law of the radius is laid on the contour after (`qym_chord_rounding`, `qym_runout_rounding`)
             mk.Add(one.edge);
         } else {
-            // the radii at its vertices are laid once every edge is in its contour (`lay_vertex_radii`)
-            mk.Add(radius.at_vertices.fallback, one.edge);
+            // the radii at its vertices are laid once every edge is in its contour (`qym_varied_rounding`)
+            mk.Add(radius.varied.fallback, one.edge);
         }
         ++added;
     }
-    if (radius.tag == QymFilletRadiusTag::AtVertices) lay_vertex_radii(mk, radius.at_vertices);
+    if (radius.tag == QymFilletRadiusTag::Varied) qym_varied_rounding(mk, radius.varied, found);
     return added;
 }
 
@@ -421,7 +398,7 @@ Tried finish(Maker& mk, size_t added, const QymShape& body, const BlendJob& job,
     // out sound with a vertex 54.4 mm wide, another with a curve 3e4 off its face, from bodies that held 9.5e-3 and
     // 5e-6. No blend of 22 cases of blocks, cylinders, cones, tori, seams and poles came past 1e-3. Tightening the
     // tolerance instead would change the vertices the result shares with the body it was made of, which is held.
-    const double ceiling = qym_tolerance_ceiling(*job.cx, body.shape);
+    const double ceiling = std::max(qym_tolerance_ceiling(*job.cx, body.shape), QYM_BLEND_RESULT_CEILING);
     const double left = qym_largest_tolerance(made->shape);
     if (left > ceiling)
         return Tried{qym_refuse_over_ceiling(left, ceiling, "blend/result", "the blend left a tolerance past the ceiling"),
@@ -657,15 +634,30 @@ extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* 
         if (ask->radius.tag == QymFilletRadiusTag::Constant) {
             reach = ask->radius.constant.radius;
             if (!(reach > 0.0)) return qym_not_above_zero(QymSizeName::Radius, "fillet");
-        } else if (ask->radius.tag == QymFilletRadiusTag::AtVertices) {
-            const QymVertexRadii& radii = ask->radius.at_vertices;
-            if (!qym_slice_ok(radii.at)) return qym_fault("fillet", "a list of radii with items behind a null pointer");
+        } else if (ask->radius.tag == QymFilletRadiusTag::Varied) {
+            const QymVertexRadii& radii = ask->radius.varied;
+            if (!qym_slice_ok(radii.at) || !qym_slice_ok(radii.along))
+                return qym_fault("fillet", "a list of radii with items behind a null pointer");
             if (!(radii.fallback > 0.0)) return qym_not_above_zero(QymSizeName::Radius, "fillet");
+            if (radii.transition != QymRadiusTransition::Smooth && radii.transition != QymRadiusTransition::Straight)
+                return qym_fault("fillet", "a transition of a radius of no known form");
             reach = radii.fallback;
             for (const QymRadiusAt& at : qym_items(radii.at)) {
                 // zero at a vertex brings the rounding to a point there
                 if (!(at.radius >= 0.0) || !std::isfinite(at.radius))
                     return qym_not_above_zero(QymSizeName::Radius, "fillet");
+                reach = std::max(reach, at.radius);
+            }
+            // where a point stands and how many at one share are refused in words before the kernel is asked (the
+            // operation's span, the rebuild): here they are faults of the request
+            std::map<uint64_t, std::set<double>> placed;
+            for (const QymRadiusAlong& at : qym_items(radii.along)) {
+                if (!(at.radius > 0.0) || !std::isfinite(at.radius))
+                    return qym_not_above_zero(QymSizeName::Radius, "fillet");
+                if (!(at.share > 0.0) || !(at.share < 1.0))
+                    return qym_fault("fillet", "a radius along an edge not strictly between its ends");
+                if (!placed[at.edge.bits].insert(at.share).second)
+                    return qym_fault("fillet", "two radii at one point of an edge");
                 reach = std::max(reach, at.radius);
             }
         } else if (ask->radius.tag == QymFilletRadiusTag::PerEdge) {

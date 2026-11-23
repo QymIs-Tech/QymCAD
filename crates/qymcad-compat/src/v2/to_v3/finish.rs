@@ -157,6 +157,8 @@ fn blend(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<FeatureKind, UpgradeRef
                 radius: cx.value(n, "radius", *radius),
                 at_vertices: vertices,
                 edge_radii: Vec::new(),
+                along: Vec::new(),
+                transition: qymcad_doc::FilletTransition::Smooth,
                 reach: qymcad_doc::EdgeReach::TangentChain,
                 corner: qymcad_doc::FilletCorner::Ball,
                 by: qymcad_doc::FilletBy::Radius,

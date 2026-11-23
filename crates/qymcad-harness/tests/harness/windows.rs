@@ -523,7 +523,7 @@ fn the_names_of_the_groups_stand_on_the_bar_when_the_settings_show_them() {
         let caption = driver.say(group);
         // "Edit" is a menu of the window too: the caption on the bar is the one more after the tick
         let before = driver.widgets(&caption).len();
-        let names = SettingRow { page: key!("settings-group-toolbar"), row: key!("settings-bar-group-names") };
+        let names = SettingRow { page: key!("settings-sec-panels"), row: key!("settings-bar-group-names") };
         set_row(&mut driver, &names, qymcad_settings::Switched::On);
         let after = driver.widgets(&caption).len();
         let coded = driver.widget(code).is_some();

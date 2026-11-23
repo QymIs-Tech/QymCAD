@@ -19,7 +19,7 @@ revolve and sweep of regions of a sketch, the extrusion and the sweep also of fl
 with the picker of regions on the flat sheet; loft through sections; the six
 primitives box, cylinder, sphere, cone, torus and prism; the datum plane, axis and point with their handles and the
 preview drawn before Enter), `dress`
-(fillet by radius or by chord, a radius per edge, its profile circular, conic of a rho or curvature continuous, and chamfer with flat, mitred or blended corners, along tangent edges or of the edges picked only, shell, hole, draft, push face, remove face, thicken, face copy, offset surface, replace face, patch,
+(fillet by radius or by chord, a radius per edge, a radius at vertices and at points along the edges, smooth or straight between, its profile circular, conic of a rho or curvature continuous, and chamfer with flat, mitred or blended corners, along tangent edges or of the edges picked only, shell, hole, draft, push face, remove face, thicken, face copy, offset surface, replace face, patch,
 stitch, trim surface, recognition of a mesh, split body, split face, and the thread with its auger mode) and `body`
 (the boolean of two bodies, mirror, the linear and the circular pattern - of the body, or of features picked as rows of
 the tree - a piece of a split made a part, the section of
