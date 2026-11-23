@@ -141,10 +141,20 @@ impl Said for RefusalReason {
                 };
                 phrase.with("leg", length(*leg)).with("named", Arg::count(faults.len())).with("takes", nested(takes))
             }
-            RefusalReason::BlendNotBuilt { scope, stage, faults } => phrase
-                .with("scope", nested(scope_name(*scope)))
-                .with("why", nested(stage_name(*stage)))
-                .with("named", Arg::count(faults.len())),
+            RefusalReason::BlendNotBuilt { scope, stage, faults, builds_at } => {
+                let builds = match builds_at {
+                    Some(share) => Phrase::new(key!("kernel-blend-builds-at")).with(
+                        "percent",
+                        Arg::Number(Measure { value: 100.0 * share.share, precision: Precision::Whole }),
+                    ),
+                    None => Phrase::new(key!("kernel-blend-builds-smaller")),
+                };
+                phrase
+                    .with("scope", nested(scope_name(*scope)))
+                    .with("why", nested(stage_name(*stage)))
+                    .with("named", Arg::count(faults.len()))
+                    .with("builds", nested(builds))
+            }
             RefusalReason::BlendPastBody { beyond } => phrase.with("beyond", length(*beyond)),
             RefusalReason::CornerSetbackNotBuilt { setback } => phrase.with("setback", length(*setback)),
             RefusalReason::ChamferAngleOpen { angle, most } => {

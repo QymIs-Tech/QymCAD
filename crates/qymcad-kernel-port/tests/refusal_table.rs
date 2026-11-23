@@ -137,6 +137,7 @@ fn blend_reasons() -> Vec<RefusalReason> {
                 BlendEdgeFault { edge: a_name(9), why: BlendStage::Crossing },
                 BlendEdgeFault { edge: a_name(10), why: BlendStage::Crossing },
             ],
+            builds_at: Some(Relative { share: 0.62 }),
         },
     ]
 }

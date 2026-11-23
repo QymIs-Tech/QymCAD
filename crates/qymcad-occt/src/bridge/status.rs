@@ -200,6 +200,7 @@ fn reason_of(status: &QymStatus, reason: QymReason) -> Option<RefusalReason> {
                 scope: scope_of(facts.scope.get()?),
                 stage: stage_of(facts.came.get()?),
                 faults: Vec::new(),
+                builds_at: None,
             }
         }
         QymReason::BlendSeamStuck => RefusalReason::BlendSeamStuck,

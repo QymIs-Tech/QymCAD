@@ -328,3 +328,52 @@ fn a_bevel_past_its_face_says_the_largest_leg_that_builds() {
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+/// A BLEND NOT BUILT SAYS THE LARGEST SHARE OF ITS SIZE THAT BUILDS, found by halving the whole blend: the top front
+/// edge of a block of 10 bevelled 12 by 6 builds up to 10 by 5, five sixths; every edge of a cylinder 5 x 10 rounded
+/// R12, its faces not measured, at a share said. (Every edge of the block rounded R6 says the largest its faces hold.)
+#[test]
+fn a_blend_not_built_says_the_largest_share_of_its_size_that_builds() {
+    use qymcad_kernel_port::{ChamferSize, ReferenceFace};
+    use qymcad_math::Length;
+    /// A blend of the row: its name and its work.
+    struct Asked {
+        name: &'static str,
+        work: Work,
+    }
+    let mut faults = Vec::new();
+    let mut k = Kernel::new();
+    made(&mut k, Body::Block);
+    let edge = k.edge(BODY, Point3 { x: 5.0, y: 0.0, z: 10.0 });
+    let bevel = Work::Chamfer(qymcad_kernel_port::ChamferAsk {
+        edges: EdgeChoice::Named { edges: vec![edge] },
+        size: ChamferSize::TwoLegs { first: Length::mm(12.0), second: Length::mm(6.0), from: ReferenceFace::FirstSide },
+        chain: qymcad_kernel_port::ChainReach::Tangent,
+        corner: qymcad_kernel_port::ChamferCorner::Flat,
+    });
+    let mut round = Kernel::new();
+    round.cylinder(BODY);
+    let rounding = fillet(EdgeChoice::Every, 12.0);
+    for Asked { name, work } in
+        [Asked { name: "the bevel 12 x 6", work: bevel }, Asked { name: "every edge R6", work: rounding }]
+    {
+        let Err(refused) = k.apply(Ask::on(Lands { body: OUT, from: BODY }, work, Intent::ChangesFaces)) else {
+            faults.push(format!("{name}: landed"));
+            continue;
+        };
+        let RefusalReason::BlendNotBuilt { builds_at, .. } = refused.reason else {
+            faults.push(format!("{name}: refused {:?}", refused.reason));
+            continue;
+        };
+        let right = if name.starts_with("the bevel") {
+            let wanted = 5.0 / 6.0;
+            builds_at.is_some_and(|share| share.share <= wanted && share.share >= wanted - HALVED)
+        } else {
+            builds_at.is_some_and(|share| share.share > 0.0 && share.share < 1.0)
+        };
+        if !right {
+            faults.push(format!("{name}: builds at {builds_at:?}"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

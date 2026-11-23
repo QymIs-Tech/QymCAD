@@ -45,7 +45,7 @@ fn largest_alone(on: Rounding<'_>, edges: &[NameId], radius: Length) -> Result<V
         let tries: Vec<AloneTry> = edges
             .iter()
             .zip(low.iter().zip(&high))
-            .map(|(edge, (l, h))| AloneTry { edge: *edge, radius: Length::mm(f64::midpoint(*l, *h)) })
+            .map(|(edge, (l, h))| AloneTry { edge: *edge, radius: Length::mm(super::halving_point(*l, *h)) })
             .collect();
         for ((t, alone), (l, h)) in tries.iter().zip(on.alone(&tries)?).zip(low.iter_mut().zip(high.iter_mut())) {
             match alone {

@@ -974,7 +974,11 @@ kernel-blend-not-built = At this size the edges cannot be rounded or chamfered {
         [0] { "" }
         [one] , at one edge
        *[other] , at { $named } edges
-    }. Make the size smaller or select fewer edges.
+    }. { $builds }
+# Part of kernel-blend-not-built: the largest share of the size asked that builds.
+kernel-blend-builds-at = It builds at { $percent } % of the size asked: make the size smaller or select fewer edges.
+# Part of kernel-blend-not-built: no smaller size was found that builds.
+kernel-blend-builds-smaller = Make the size smaller or select fewer edges.
 kernel-blend-stage-unsaid = the kernel gave no reason
 kernel-blend-stage-no-start = the faces cannot hold a rounding this large
 kernel-blend-stage-walk-stopped = the rounding stopped along an edge

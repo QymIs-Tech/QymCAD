@@ -296,6 +296,9 @@ pub enum RefusalReason {
         stage: BlendStage,
         /// The edges the kernel named, each with where its blend stopped; empty where it named none.
         faults: Vec<BlendEdgeFault>,
+        /// The largest share of the size asked the blend of these edges builds at, found by halving the size; `None`
+        /// where none of it builds, or it was not looked for.
+        builds_at: Option<qymcad_math::Relative>,
     },
     /// An edge lies along the seam of a round face and the seam could not be moved off it.
     BlendSeamStuck,
