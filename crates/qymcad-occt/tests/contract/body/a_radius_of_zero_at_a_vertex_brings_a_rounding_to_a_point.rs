@@ -1,5 +1,5 @@
 //! A RADIUS OF ZERO AT A VERTEX BRINGS A ROUNDING TO A POINT: the top front edge of a block of 10 rounded R2 at one end
-//! and zero at the other runs linearly from 2 to a point and lands sound; rounded R2 along, it lands as asked, no
+//! and zero at the other runs from 2 to a point and lands sound; rounded R2 along, it lands as asked, no
 //! run-out said. Holds the one rounding of an edge the probes of the body ask and read back ([`rounded`]).
 
 use std::f64::consts::PI;
@@ -106,4 +106,52 @@ fn zero_at_either_end_of_an_edge_brings_its_rounding_to_a_point_at_every_radius(
         }
     }
     assert!(off.is_empty(), "{}", off.join("\n"));
+}
+
+/// THE RADII AT THE VERTICES OF AN EDGE LAND AT THOSE VERTICES, whichever way the body walks the edge: every edge of a
+/// block of 10 rounded zero at its end nearer the origin and R2 at the other comes to a point at the first - the
+/// corner of the block stays a vertex of the body - and takes the corner off at the second. Reported behaviour: on an
+/// edge the body walks backward the radii changed ends (1 asked at x = 0 and 3 at x = 40, the rounding 2.976 at x = 1).
+#[test]
+fn the_radii_at_the_vertices_of_every_edge_land_at_those_vertices() {
+    let mut k = Kernel::new();
+    k.apply(Ask::new_body(
+        BODY,
+        crate::contract::fixture::block_work(10.0, Point3::ORIGIN, qymcad_kernel_port::Combine::NewBody),
+    ))
+    .expect("the block");
+    let edges = k.edges(BODY);
+    let mut faults = Vec::new();
+    let mut landed_as = OUT;
+    for (i, info) in edges.iter().enumerate() {
+        let Some(first) = info.polyline.first().copied() else { continue };
+        let Some(last) = info.polyline.last().copied() else { continue };
+        let key = |p: Point3| p.x + p.y + p.z;
+        let near = if key(first) < key(last) { first } else { last };
+        let far = if key(first) < key(last) { last } else { first };
+        landed_as += 1;
+        let radius = FilletRadius::AtVertices {
+            default: Length::mm(2.0),
+            at: vec![RadiusAt { at: near, radius: Length::mm(0.0) }, RadiusAt { at: far, radius: Length::mm(2.0) }],
+        };
+        let work = Work::Fillet(FilletAsk {
+            edges: EdgeChoice::Named { edges: vec![info.edge.name] },
+            radius,
+            chain: ChainReach::Asked,
+            corner: FilletCorner::Ball,
+            section: qymcad_kernel_port::FilletSection::Circular,
+        });
+        let landed = match k.apply(Ask::on(Lands { body: landed_as, from: BODY }, work, Intent::ChangesFaces)) {
+            Ok(landed) => landed,
+            Err(refused) => {
+                faults.push(format!("edge {i}: refused {:?}", refused.reason));
+                continue;
+            }
+        };
+        let stands = |p: Point3| landed.vertices.iter().any(|v| v.at.distance(p) < 1e-6);
+        if !stands(near) || stands(far) {
+            faults.push(format!("edge {i}: the corner at zero stands {}, at R2 {}", stands(near), stands(far)));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

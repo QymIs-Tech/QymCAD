@@ -264,9 +264,26 @@ bool one_radius_a_contour(BRepFilletAPI_MakeFillet& mk) {
     return true;
 }
 
-/// The edges asked added to a fillet: a constant radius, a radius per edge by its name, a radius per vertex which the
-/// kernel carries along each edge as a linear law from its first end to its last, or, by a chord, no radius - its law
-/// is laid on the contour after (`qym_chord_rounding`). The radius is set at a vertex rather than at the ends of an
+/// THE RADII AT THE VERTICES LAID ON EVERY EDGE OF EVERY CONTOUR of `mk`, each at the end of the edge as the contour
+/// runs: the kernel lays the first radius of an edge at the start of its spine (`SetRadius(R1, R2, IC, IinC)`), and an
+/// edge runs its spine the way the contour does, not the way the body walks it - read off the body's own walk, the top
+/// front edge of a block asked 1 at x = 0 and 3 at x = 40 came out 2.976 at x = 1 and 1.024 at x = 39. The kernel
+/// carries the radius between the two by an S-shaped law (1.39 a quarter of the way from 1 to 3).
+void lay_vertex_radii(BRepFilletAPI_MakeFillet& mk, const QymVertexRadii& radii) {
+    for (int ic = 1; ic <= mk.NbContours(); ++ic) {
+        for (int j = 1; j <= mk.NbEdges(ic); ++j) {
+            const TopoDS_Edge& edge = mk.Edge(ic, j);
+            const TopoDS_Vertex v0 = TopExp::FirstVertex(edge, true);
+            const TopoDS_Vertex v1 = TopExp::LastVertex(edge, true);
+            if (v0.IsNull() || v1.IsNull()) continue;
+            mk.SetRadius(radius_at(radii, BRep_Tool::Pnt(v0)), radius_at(radii, BRep_Tool::Pnt(v1)), ic, j);
+        }
+    }
+}
+
+/// The edges asked added to a fillet: a constant radius, a radius per edge by its name, radii at vertices laid along
+/// each edge of its contour ([`lay_vertex_radii`]), or, by a chord, no radius - its law is laid on the contour after
+/// (`qym_chord_rounding`). The radius is set at a vertex rather than at the ends of an
 /// edge: a set of edges has no direction, and neighbours meeting at one vertex then meet at one radius. The edges that
 /// can carry a blend only; their count.
 size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const QymFilletRadius& radius, const BlendEdges& found,
@@ -283,14 +300,12 @@ size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const QymFilletRadius& rad
             // the law of the radius is laid on the contour after (`qym_chord_rounding`, `qym_runout_rounding`)
             mk.Add(one.edge);
         } else {
-            const TopoDS_Vertex v0 = TopExp::FirstVertex(one.edge, true);
-            const TopoDS_Vertex v1 = TopExp::LastVertex(one.edge, true);
-            if (v0.IsNull() || v1.IsNull()) continue;
-            mk.Add(radius_at(radius.at_vertices, BRep_Tool::Pnt(v0)), radius_at(radius.at_vertices, BRep_Tool::Pnt(v1)),
-                   one.edge);
+            // the radii at its vertices are laid once every edge is in its contour (`lay_vertex_radii`)
+            mk.Add(radius.at_vertices.fallback, one.edge);
         }
         ++added;
     }
+    if (radius.tag == QymFilletRadiusTag::AtVertices) lay_vertex_radii(mk, radius.at_vertices);
     return added;
 }
 

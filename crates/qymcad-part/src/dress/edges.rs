@@ -557,9 +557,9 @@ const FRONT_RIGHT: Point3 = Point3 { x: 40.0, y: 0.0, z: 10.0 };
 /// The radius the fillet's contract gives the vertex at [`FRONT_RIGHT`] apart.
 const AT_VERTEX: f64 = 3.0;
 /// How far the volume of a fillet whose radius runs from one end of its edge to the other may be from the sum of its
-/// sections, mm^3: the kernel carries the radius along the edge as a linear law and rolls a ball of that radius, whose
-/// section across the edge leans by the slope of the law (1 in 40 here, 0.06 % of the rounding's 54 mm^3), and the
-/// rest is the kernel's own approximation of the blend.
+/// sections, mm^3: the kernel carries the radius along the edge by an S-shaped law, flat at both ends, and rolls a ball
+/// of that radius, whose section across the edge leans by the slope of the law (1 in 40 here, 0.06 % of the rounding's
+/// 54 mm^3), and the rest is the kernel's own approximation of the blend.
 const VARIED_WITHIN: f64 = 1.0;
 /// The share of the square of a radius a rounding of a right-angled edge takes across it: r^2 - pi r^2 / 4.
 const ROUNDING_SHARE: f64 = 1.0 - PI / 4.0;
@@ -605,11 +605,12 @@ struct Ends {
 }
 
 /// The block with its top front edge rounded from `ends.left` at its left end to `ends.right` at its right, the radius
-/// running linearly along it: the share of the square taken across the edge integrated along it, width (1 - pi/4)
-/// (a^2 + a b + b^2) / 3; the faces and edges of a constant rounding, within [`VARIED_WITHIN`].
+/// running along it by the kernel's S-shaped law a + (b - a) (3 t^2 - 2 t^3): the share of the square taken across
+/// the edge integrated along it, width (1 - pi/4) (a^2 + a (b - a) + 13/35 (b - a)^2) (measured 81.4259 mm^3 against
+/// 81.4261 of a block 40 long rounded 2 to 4); the faces and edges of a constant rounding, within [`VARIED_WITHIN`].
 fn varied(ends: Ends) -> Outcome {
     let Ends { left: a, right: b } = ends;
-    let taken = BLOCK.width * ROUNDING_SHARE * (a * a + a * b + b * b) / 3.0;
+    let taken = BLOCK.width * ROUNDING_SHARE * (a * a + a * (b - a) + 13.0 / 35.0 * (b - a) * (b - a));
     let volume = BLOCK.volume() - taken;
     let body = kit::in_block(Size { volume, faces: 7, edges: 15 }, BLOCK);
     Outcome::Within(Box::new(Within { outcome: body, within: VARIED_WITHIN }))
