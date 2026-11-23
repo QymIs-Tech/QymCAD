@@ -44,6 +44,11 @@
 #include <TopExp.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <NCollection_IndexedMap.hxx>
+#include <TopExp_Explorer.hxx>
+#include <BRep_Builder.hxx>
+#include <TopoDS_Compound.hxx>
+#include <TopoDS_Iterator.hxx>
+#include <TopoDS_Solid.hxx>
 #include <TopoDS.hxx>
 
 #include <algorithm>
@@ -176,8 +181,9 @@ void qym_state_point(QymBlobWriter& w, const gp_Pnt& p) {
     qym_state_number(w, p.Z());
 }
 
-/// The label of `element` in `labels` into a state row, by the fields a blob carries of its kind (`QymBlobReader::label`
-/// keeps no more): a body loaded from its blob states as the body it was written from. A zero for no label.
+/// The label of `element` in `labels` into a state row, by the fields a blob carries of its kind
+/// (`QymBlobReader::label` keeps no more): a body loaded from its blob states as the body it was written from. A zero
+/// for no label.
 void qym_state_label(QymBlobWriter& w, const QymLabels& labels, const TopoDS_Shape& element) {
     const QymLabel* l = labels.Seek(element);
     if (!l) {
@@ -384,6 +390,27 @@ QymStatus qym_blob_read_released(const QymContext* cx, const QymReleasedAsk* ask
         QymOrdered ordered;
         const QymStatus read = qym_read_stream(r.data + r.at, r.len - r.at, QYM_RELEASED_STEP, ordered);
         if (!qym_is_ok(read)) return read;
+        // A SOLID OF A RELEASED BLOB IS TURNED TO FACE OUT where it was stored inside out: the check of a body passes a
+        // block whose shell faces in (sound, closed, -1000 mm^3), and an operation on it lands what its volume says
+        // backward - a cut of a block of 10 from its corner left -1875, the volume of the union. The order of the faces
+        // and edges stays: turning a shell changes no face, and the maps take a face whichever way it is turned.
+        // the turn is the solid turned as a whole (the same solid, the other way): set in the place of the one read -
+        // the shape itself, or a child of the compound it is
+        const auto turned = [](const TopoDS_Shape& shape) {
+            if (shape.ShapeType() != TopAbs_SOLID) return shape;
+            TopoDS_Solid own = TopoDS::Solid(shape);
+            qym_face_out(own);
+            return TopoDS_Shape(own);
+        };
+        if (ordered.shape.ShapeType() == TopAbs_SOLID) {
+            ordered.shape = turned(ordered.shape);
+        } else if (ordered.shape.ShapeType() == TopAbs_COMPOUND) {
+            BRep_Builder builder;
+            TopoDS_Compound whole;
+            builder.MakeCompound(whole);
+            for (TopoDS_Iterator child(ordered.shape); child.More(); child.Next()) builder.Add(whole, turned(child.Value()));
+            ordered.shape = whole;
+        }
         QymBlobLabels labels;
         // THE COUNTS OF THE BLOB HAVE TO BE THOSE OF ITS SHAPE: where they differ, the order or the shape itself is
         // another, and names handed out by place would land on the wrong faces. The body is held without names, so its

@@ -34,6 +34,7 @@ mod contract {
         mod a_rounding_takes_the_profile_asked;
         mod a_rounding_that_cannot_end_at_its_radius_runs_out_to_nothing;
         mod a_rounding_the_kernel_builds_unsound_leaves_out_the_edges_that_do_not_take_together;
+        mod a_solid_stored_inside_out_is_read_facing_out;
         mod a_union_is_a_monolith;
         mod every_entry_of_the_bridge_is_guarded;
         mod the_legs_of_a_bevel_follow_the_axes;
