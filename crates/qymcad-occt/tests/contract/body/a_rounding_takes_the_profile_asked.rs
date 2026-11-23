@@ -227,8 +227,9 @@ const BOSSED: u64 = 21;
 /// ONTO AN EDGE OF THE BODY: a boss of R5 on a plate 40 x 40 x 5 stands 1 in from the plate's front edge; its base
 /// rounded R2 runs onto that edge, where the rounding rolls along the edge instead of the plate's top. Every curve lands
 /// sound there and adds the material the kernel's own build of the same body adds - measured on its stand: the conic
-/// of 0.3 37.4112 mm^3, the arc 28.0975, the conics of 0.5 22.1516 and of 0.7 10.4334, the curve continuous in
-/// curvature 27.9873 - the order of their shoulders as across a right angle.
+/// of 0.3 37.2696 mm^3, the arc 28.0975, the curve continuous in curvature 27.9848, the conics of 0.5 21.8041 and of
+/// 0.7 9.4802 - the order of their shoulders as across a right angle. Along the edge a curve other than the arc is
+/// the piece of itself laid to where the arc would touch the plate carried past its edge.
 #[test]
 fn a_rounding_running_onto_an_edge_keeps_its_profile() {
     let mut k = Kernel::new();
@@ -241,11 +242,11 @@ fn a_rounding_running_onto_an_edge_keeps_its_profile() {
     let before = k.volume(BOSSED);
     let mut off = Vec::new();
     let sections = [
-        Stood { section: FilletSection::Conic { rho: Relative { share: 0.3 } }, adds: 37.4112 },
+        Stood { section: FilletSection::Conic { rho: Relative { share: 0.3 } }, adds: 37.2696 },
         Stood { section: FilletSection::Circular, adds: 28.0975 },
-        Stood { section: FilletSection::Conic { rho: Relative { share: 0.5 } }, adds: 22.1516 },
-        Stood { section: FilletSection::Conic { rho: Relative { share: 0.7 } }, adds: 10.4334 },
-        Stood { section: FilletSection::CurvatureContinuous, adds: 27.9873 },
+        Stood { section: FilletSection::Conic { rho: Relative { share: 0.5 } }, adds: 21.8041 },
+        Stood { section: FilletSection::Conic { rho: Relative { share: 0.7 } }, adds: 9.4802 },
+        Stood { section: FilletSection::CurvatureContinuous, adds: 27.9848 },
     ];
     for Stood { section, adds } in sections {
         let work = Work::Fillet(FilletAsk {
@@ -273,6 +274,63 @@ fn a_rounding_running_onto_an_edge_keeps_its_profile() {
         }
     }
     assert!(off.is_empty(), "the roundings onto the plate's edge: {off:#?}");
+}
+
+/// The plate the ball stands on.
+const PLATE_UNDER: u64 = 40;
+/// The plate with the ball on it.
+const BALLED: u64 = 41;
+/// The ball rounded at its foot.
+const FOOTED: u64 = 42;
+
+/// The middles of the edges where the faces of `body` meet at an angle, not tangent.
+fn sharp_edges(k: &Kernel, body: u64) -> Vec<Point3> {
+    k.edges(body).iter().filter(|e| e.junction == qymcad_kernel_port::Junction::Sharp).map(|e| e.edge.middle).collect()
+}
+
+/// ONTO AN EDGE WITHOUT A FOLD: a ball R10 centred 11 short of the edge x = 20 of a plate 40 x 40 x 15, its foot rounded
+/// R2 - the rounding rolls onto the plate's edge there. Every curve meets itself across the line where it leaves the
+/// plate's top for the edge as the arc does, tangent: as many sharp edges as the arc's body. Laid to the edge itself, a
+/// conic folded there (2.0 to 9.9 deg at the shoulders 0.3, 0.5 and 0.7, the curve continuous in curvature 0.1 to
+/// 0.2 deg) and the line was a sharp edge.
+#[test]
+fn a_rounding_running_onto_an_edge_meets_itself_tangent_where_it_leaves_the_face() {
+    let mut k = Kernel::new();
+    let plate = block_at(Vec3 { x: 40.0, y: 40.0, z: 15.0 }, Point3 { x: -20.0, y: -20.0, z: -15.0 }, Combine::NewBody);
+    k.apply(Ask::new_body(PLATE_UNDER, plate)).expect("the plate");
+    let ball = Work::Primitive(PrimitiveAsk {
+        shape: PrimitiveShape::Sphere { radius: Length::mm(10.0) },
+        placement: Placement::shift(Vec3 { x: 9.0, y: 0.0, z: 0.0 }),
+        combine: Combine::Add,
+    });
+    k.apply(Ask::on(Lands { body: BALLED, from: PLATE_UNDER }, ball, Intent::AddsVolume)).expect("the ball");
+    // the foot of the ball, its circle of 10 on the plate's top, away from the plate's edge
+    let foot = k.edge(BALLED, Point3 { x: -1.0, y: 0.0, z: 0.0 });
+    let footed = |k: &mut Kernel, section| {
+        let work = Work::Fillet(FilletAsk {
+            edges: EdgeChoice::Named { edges: vec![foot] },
+            radius: FilletRadius::Constant { radius: Length::mm(RADIUS) },
+            chain: ChainReach::Tangent,
+            corner: FilletCorner::Ball,
+            section,
+        });
+        k.apply(Ask::on(Lands { body: FOOTED, from: BALLED }, work, Intent::ChangesFaces))
+            .map(|_| sharp_edges(k, FOOTED))
+    };
+    let arc = footed(&mut k, FilletSection::Circular).expect("the arc at the foot");
+    let mut off = Vec::new();
+    for section in [
+        FilletSection::Conic { rho: Relative { share: 0.3 } },
+        FilletSection::Conic { rho: Relative { share: 0.5 } },
+        FilletSection::Conic { rho: Relative { share: 0.7 } },
+        FilletSection::CurvatureContinuous,
+    ] {
+        match footed(&mut k, section) {
+            Ok(sharp) if sharp.len() == arc.len() => {}
+            other => off.push(format!("{section:?}: {other:?} sharp edges, the arc's body {arc:?}")),
+        }
+    }
+    assert!(off.is_empty(), "the roundings onto the plate's edge folded: {off:#?}");
 }
 
 /// The ball the half ball is cut from, and the block the bowl is cut in.
