@@ -89,9 +89,10 @@ fn the_turn_of_a_connector_reaches_ten_whole_turns_either_way() {
 /// rounding, and taken at a vertex, where the rounding is brought to a point; 0.05 and 1000 are taken and 1001 refused.
 #[test]
 fn a_radius_of_a_fillet_takes_its_span_everywhere_and_zero_only_at_a_vertex() {
-    use qymcad_doc::{FeatureCode, FeatureField, VertexSlot};
+    use qymcad_doc::{EdgeSlot, FeatureCode, FeatureField, VertexSlot};
     let mut fields = vec![FeatureField::Radius];
     fields.extend((0..4).map(|index| FeatureField::VertexRadius(VertexSlot { index })));
+    fields.extend((0..4).map(|index| FeatureField::OwnRadius(EdgeSlot { index })));
     let mut wrong = Vec::new();
     for field in fields {
         let Some(spec) = qymcad_ops::kind_field_spec(FeatureCode::Fillet, field) else {

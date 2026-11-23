@@ -71,6 +71,7 @@ fn lay(bench: &mut Bench, pocket: Id<Node>, holds: Holds) -> Id<Node> {
             edges: TopoRef::picks(picks),
             radius: Value::literal(0.5),
             at_vertices: Vec::new(),
+            edge_radii: Vec::new(),
             reach: qymcad_doc::EdgeReach::TangentChain,
             corner: qymcad_doc::FilletCorner::Ball,
             by: qymcad_doc::FilletBy::Radius,

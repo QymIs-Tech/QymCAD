@@ -302,11 +302,13 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
     let radius = rows.literal();
     let at_vertex = rows.literal();
     let setback = rows.literal();
+    let own = rows.literal();
     let fillet = FilletFeature {
         source: on.body,
         edges: edge_picks(PICKED_EDGES),
         radius: radius.value,
         at_vertices: vec![VertexRadius { vertex: edge_picks(1), radius: at_vertex.value }],
+        edge_radii: vec![EdgeOwnRadius { edge: edge_picks(1), radius: own.value }],
         reach: EdgeReach::TangentChain,
         corner: FilletCorner::Setback { distance: setback.value },
         by: FilletBy::Radius,
@@ -316,6 +318,8 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
     rows.keep("fillet radius".to_owned(), feature(fillet, FeatureField::Radius), radius.number);
     let vertex = feature(fillet, FeatureField::VertexRadius(VertexSlot { index: 0 }));
     rows.keep("fillet radius at a vertex".to_owned(), vertex, at_vertex.number);
+    let edge = feature(fillet, FeatureField::OwnRadius(EdgeSlot { index: 0 }));
+    rows.keep("fillet radius of an edge".to_owned(), edge, own.number);
     rows.keep("fillet setback of its corners".to_owned(), feature(fillet, FeatureField::Distance), setback.number);
 
     let first = rows.literal();

@@ -1318,6 +1318,7 @@ The operations that change a body in place: fillet, chamfer, shell, draft, hole,
 - `pub enum FilletCorner` - HOW THE ROUNDINGS OF A FILLET MEET AT A CORNER of three or more: as they meet there (a ball where the radii are equal), or each stopped `distance` from the vertex and the corner filled between their ends.
 - `pub enum EdgeReach` - HOW FAR ALONG TANGENT EDGES A ROUNDING OR A BEVEL REACHES: the chain of edges tangent to an edge picked ("Along tangent edges" ticked, as a fresh blend opens), or the edges picked only, the blend stopping where its neighbour is tangent and not picked.
 - `pub struct VertexRadius` - A radius set at a vertex of a variable fillet.
+- `pub struct EdgeOwnRadius` - An edge of a fillet given a radius of its own.
 - `pub struct ChamferFeature` - Bevelled edges.
 - `pub enum ChamferCorner` - HOW THE BEVELS OF A CHAMFER MEET AT A CORNER of three or more: across a flat patch, or along mitre lines, each bevel running on until the plane of another cuts it.
 - `pub enum ChamferSize` - The sizes of a chamfer.
@@ -1890,6 +1891,7 @@ Every number a person can type: stored as a [`Value`] in exactly one record fiel
   - `pub fn with(self, v: qymcad_math::Vec3, value: f64) -> qymcad_math::Vec3` - `v` with its component along the axis set to `value`, the others as they are.
   - `pub fn of(self, v: qymcad_math::Vec3) -> f64` - The component of `v` along the axis: a coordinate of a shift, a number of a row of three.
 - `pub struct VertexSlot` - The position of a vertex in a variable fillet's vertex list.
+- `pub struct EdgeSlot` - The position of an edge in a fillet's list of edges given a radius of their own.
 - `pub enum DatumValue` - A number of a datum ([`crate::DatumRec::value`] makes one, [`DatumValue::record`] reads its datum back).
 - `impl DatumValue`
   - `pub fn record(self) -> crate::DatumRec` - The datum the number belongs to.

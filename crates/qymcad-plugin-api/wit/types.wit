@@ -423,6 +423,8 @@ interface types {
         turn(axis3),
         /// The radius at one vertex of a variable fillet, by its index in the vertex list.
         vertex-radius(u32),
+        /// The radius of one edge of a fillet given a radius of its own, by its index in the list of such edges.
+        own-radius(u32),
         simplify,
         recognise-tolerance,
         sharp-angle,

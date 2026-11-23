@@ -16,6 +16,10 @@ pub struct FilletFeature {
     /// Radii set at vertices; empty for one radius everywhere. Kept per vertex, not as "at the start and at the end",
     /// because a set of edges has no direction.
     pub at_vertices: Vec<VertexRadius>,
+    /// Edges given a radius of their own, the rest at [`FilletFeature::radius`]; a file that holds none reads every
+    /// edge at the one radius.
+    #[serde(default)]
+    pub edge_radii: Vec<EdgeOwnRadius>,
     /// How far along tangent edges it reaches; a file that holds no reach reads the tangent chain.
     #[serde(default)]
     pub reach: EdgeReach,
@@ -95,6 +99,15 @@ pub struct VertexRadius {
     /// The vertex.
     pub vertex: TopoRef,
     /// The radius there (key [`crate::FeatureField::VertexRadius`] with this entry's place in the list).
+    pub radius: Value,
+}
+
+/// An edge of a fillet given a radius of its own.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EdgeOwnRadius {
+    /// The edge, among the edges of the fillet.
+    pub edge: TopoRef,
+    /// Its radius (key [`crate::FeatureField::OwnRadius`] with this entry's place in the list).
     pub radius: Value,
 }
 

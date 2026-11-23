@@ -162,6 +162,9 @@ macro_rules! walks {
             if let crate::FilletSection::Conic { rho } = & $($m)? fillet.section {
                 f(FeatureField::Rho, rho);
             }
+            for (index, own) in (0_u32..).zip(& $($m)? fillet.edge_radii) {
+                f(FeatureField::OwnRadius(EdgeSlot { index }), & $($m)? own.radius);
+            }
         }
 
         fn chamfer_values $(<$lt>)? (
@@ -506,7 +509,7 @@ pub(crate) mod by_ref {
         XyzValues,
     };
     use crate::{
-        ArrayDirection, ArrayStep, Axis2, Axis3, CompPatternField, ConnectorField, DatumNumber, FeatureField,
+        ArrayDirection, ArrayStep, Axis2, Axis3, CompPatternField, ConnectorField, DatumNumber, EdgeSlot, FeatureField,
         JointSlot, PatternField, SketchItem, SlotRole, Store, Value, VertexSlot,
     };
 
@@ -529,7 +532,7 @@ pub(crate) mod by_mut {
         XyzValues,
     };
     use crate::{
-        ArrayDirection, ArrayStep, Axis2, Axis3, CompPatternField, ConnectorField, DatumNumber, FeatureField,
+        ArrayDirection, ArrayStep, Axis2, Axis3, CompPatternField, ConnectorField, DatumNumber, EdgeSlot, FeatureField,
         JointSlot, PatternField, SketchItem, SlotRole, Store, Value, VertexSlot,
     };
 

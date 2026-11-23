@@ -5,17 +5,18 @@
 use std::f64::consts::PI;
 
 use qymcad_doc::{
-    Cardinality, EdgeReach, FeatureCode, FeatureField, FeatureKind, FilletBy, FilletCorner, FilletFeature,
-    FilletSection, Refusal, RefusalPlace, TopoKind, TopoQuery, TopoRef, VertexRadius, VertexSlot,
+    Cardinality, EdgeOwnRadius, EdgeReach, EdgeSlot, FeatureCode, FeatureField, FeatureKind, FilletBy, FilletCorner,
+    FilletFeature, FilletSection, Picked, Refusal, RefusalPlace, TopoKind, TopoQuery, TopoRef, ValueInput,
+    VertexRadius, VertexSlot,
 };
 use qymcad_math::Point3;
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_pick::{Hit, WantKind};
 use qymcad_tool::{
-    Aim, ChoiceKey, Condition, Derived, FieldCase, FieldEntry, FieldKey, FieldOrigin, FieldValue, FixtureCase,
-    HitAnswer, IconId, ItemCase, ItemField, Lit, ModeCase, ModeIs, ModeKey, ModeOutcome, Need, OpField, Outcome,
-    PerItemField, Pick, RefusalCase, RefusalKind, Shown, SlotKey, SlotValue, SwitchCase, SwitchIs, SwitchKey, ToolRead,
-    ToolSpec, ToolState, Wanted, Within, WorkbenchId, usual,
+    Aim, ChoiceKey, Condition, Derived, FieldCase, FieldDefault, FieldEntry, FieldKey, FieldOrigin, FieldSet,
+    FieldValue, FixtureCase, HitAnswer, IconId, ItemCase, ItemField, Lit, ModeCase, ModeIs, ModeKey, ModeOutcome, Need,
+    OpField, Outcome, PerItemField, Pick, RefusalCase, RefusalKind, Shown, SlotKey, SlotValue, SwitchCase, SwitchIs,
+    SwitchKey, ToolRead, ToolSpec, ToolState, Wanted, Within, WorkbenchId, usual,
 };
 
 use super::FILLET;
@@ -50,6 +51,11 @@ const FILLET_VARIED_TOO_WIDE: f64 = 30.0;
 
 /// The switch of a rounding and a bevel that takes the edges tangent to an edge picked along with it.
 pub(super) const TANGENT: &str = "tangent";
+/// The switch of a rounding whose picked edges each take a radius of their own.
+const PER_EDGE: &str = "radius-per-edge";
+/// The field of the radius of each picked edge.
+const OWN: &str = "edge-radius";
+
 /// The switch of a rounding whose corners stand back from their vertices.
 const SETBACK_CORNERS: &str = "setback-corners";
 /// The field of how far a corner stands back.
@@ -92,28 +98,107 @@ pub(super) fn lit_of(reach: EdgeReach) -> Lit {
     }
 }
 
-/// The radius of each vertex picked: one number for every vertex, each given its own when one is typed at it, shown
-/// while a vertex is picked and the fillet goes by the radius (`by_radius`).
-fn per_vertex_field(at_vertex: &FieldKey, vertices: &SlotKey, by_radius: Condition) -> qymcad_tool::FieldSpec {
-    let mut per_vertex = kit::field(FieldDraft {
-        key: at_vertex.clone(),
-        caption: key!("f-radius-at-vertex"),
+/// A number given to each value of a slot of the fillet: its key, its caption, the field of the node the first value's
+/// number is (the k-th value's is the same field with k), the slot, when it is shown and what it opens at.
+struct PerItemDraft {
+    key: FieldKey,
+    caption: qymcad_phrase::Key,
+    first: FeatureField,
+    slot: SlotKey,
+    shown: Condition,
+    default: FieldDefault,
+}
+
+/// THE NUMBER OF EACH VALUE OF A SLOT: one number for every value, each value given its own when one is typed at it -
+/// the radius of each vertex picked, the radius of each edge picked.
+fn per_item_field(draft: PerItemDraft) -> qymcad_tool::FieldSpec {
+    let mut field = kit::field(FieldDraft {
+        key: draft.key,
+        caption: draft.caption,
         kind: FeatureCode::Fillet,
-        field: FeatureField::VertexRadius(VertexSlot { index: 0 }),
+        field: draft.first,
         default: FILLET_RADIUS,
-        at: vertices.clone(),
-        shown: Shown::When(Condition::All(vec![Condition::Filled(vertices.clone()), by_radius])),
+        at: draft.slot.clone(),
+        shown: Shown::When(draft.shown),
     });
-    // One number for every vertex, each vertex given its own when one is typed at it: the radius of the k-th
-    // vertex is the node's value VertexRadius(k), whose range is the first's.
-    per_vertex.value = FieldValue::PerItem(PerItemField {
-        slot: vertices.clone(),
-        value: OpField::Feature {
-            kind: FeatureCode::Fillet,
-            field: FeatureField::VertexRadius(VertexSlot { index: 0 }),
-        },
+    field.default = draft.default;
+    field.value = FieldValue::PerItem(PerItemField {
+        slot: draft.slot,
+        value: OpField::Feature { kind: FeatureCode::Fillet, field: draft.first },
     });
-    per_vertex
+    field
+}
+
+/// The slots of the fillet: the edges (or faces, every edge of which is rounded) and the vertices given radii of their
+/// own, offered once an edge is picked and while the fillet goes by the radius (`radius_mode`).
+/// The keys the slots of the fillet are laid by: its two slots and the switch that gives its edges radii of their own.
+struct SlotKeys<'a> {
+    edges: &'a SlotKey,
+    vertices: &'a SlotKey,
+    per_edge: &'a SwitchKey,
+}
+
+fn fillet_slots(keys: &SlotKeys<'_>, radius_mode: &Condition) -> Vec<qymcad_tool::SlotSpec> {
+    let SlotKeys { edges, vertices, per_edge } = *keys;
+    // the radii of the edges and the radii at vertices are two laws of the radius, never both: the corners are offered
+    // while the edges are not given radii of their own
+    let by_edge = Condition::Switch(SwitchIs { key: per_edge.clone(), is: Lit::On });
+    vec![
+        kit::slot(SlotDraft {
+            key: edges.clone(),
+            ask: key!("hint-body-edges"),
+            readout: key!("cmd-taken-edges"),
+            kinds: vec![WantKind::SharpEdge, WantKind::Face],
+            takes: MANY,
+            need: Need::Required,
+            shown: Shown::Always,
+        }),
+        kit::slot(SlotDraft {
+            key: vertices.clone(),
+            ask: key!("msg-click-vertex"),
+            readout: key!("opt-selected-n"),
+            kinds: vec![WantKind::AnyVertex],
+            takes: MANY,
+            need: Need::Optional,
+            // a corner is offered only once an edge is picked: a variable radius is set on the set being rounded,
+            // so a corner clicked with no edge picked takes the edge there
+            shown: Shown::When(Condition::All(vec![
+                Condition::Filled(edges.clone()),
+                radius_mode.clone(),
+                Condition::Not(Box::new(by_edge)),
+            ])),
+        }),
+    ]
+}
+
+/// The field of how far a corner stands back, shown while the switch "Set corners back" is ticked.
+fn setback_field(setback: &FieldKey, edges: &SlotKey, corners: &SwitchKey) -> qymcad_tool::FieldSpec {
+    kit::field(FieldDraft {
+        key: setback.clone(),
+        caption: key!("f-corner-setback"),
+        kind: FeatureCode::Fillet,
+        field: FeatureField::Distance,
+        default: CORNER_SETBACK,
+        at: edges.clone(),
+        shown: Shown::When(Condition::Switch(SwitchIs { key: corners.clone(), is: Lit::On })),
+    })
+}
+
+/// The switches of the fillet's bar: along tangent edges, corners set back, and - while it goes by the radius - a
+/// radius per edge.
+struct BarKeys<'a> {
+    tangent: &'a SwitchKey,
+    corners: &'a SwitchKey,
+    per_edge: &'a SwitchKey,
+}
+
+fn bar_switches(keys: &BarKeys<'_>, radius_mode: Condition) -> Vec<qymcad_tool::SwitchSpec> {
+    let mut standing = kit::switch(keys.corners, key!("cmd-corner-setback"));
+    standing.hint = Some(builtin(key!("cmd-corner-setback-hint")));
+    let mut each = kit::switch(keys.per_edge, key!("cmd-radius-per-edge"));
+    each.hint = Some(builtin(key!("cmd-radius-per-edge-hint")));
+    each.shown = Shown::When(radius_mode);
+    vec![along_tangent(keys.tangent), standing, each]
 }
 
 /// THE MODE "BY RADIUS / BY CHORD" of the fillet, by the radius as a fresh take opens.
@@ -200,6 +285,8 @@ struct Fillet {
     tangent: SwitchKey,
     corners: SwitchKey,
     setback: FieldKey,
+    per_edge: SwitchKey,
+    own: FieldKey,
 }
 
 impl Fillet {
@@ -224,29 +311,16 @@ impl Fillet {
         spec.modes = vec![by_mode(&by), profile_mode(&profile)];
         // radii at vertices are a law of the radius: a rounding by a chord makes its own
         let radius_mode = Condition::Mode(ModeIs { group: by.group.clone(), choice: by.radius.clone() });
-        spec.slots = vec![
-            kit::slot(SlotDraft {
-                key: edges.clone(),
-                ask: key!("hint-body-edges"),
-                readout: key!("cmd-taken-edges"),
-                kinds: vec![WantKind::SharpEdge, WantKind::Face],
-                takes: MANY,
-                need: Need::Required,
-                shown: Shown::Always,
-            }),
-            kit::slot(SlotDraft {
-                key: vertices.clone(),
-                ask: key!("msg-click-vertex"),
-                readout: key!("opt-selected-n"),
-                kinds: vec![WantKind::AnyVertex],
-                takes: MANY,
-                need: Need::Optional,
-                // a corner is offered only once an edge is picked: a variable radius is set on the set being rounded,
-                // so a corner clicked with no edge picked takes the edge there
-                shown: Shown::When(Condition::All(vec![Condition::Filled(edges.clone()), radius_mode.clone()])),
-            }),
-        ];
-        let per_vertex = per_vertex_field(&at_vertex, &vertices, radius_mode);
+        let per_edge = SwitchKey::new(PER_EDGE)?;
+        spec.slots = fillet_slots(&SlotKeys { edges: &edges, vertices: &vertices, per_edge: &per_edge }, &radius_mode);
+        let per_vertex = per_item_field(PerItemDraft {
+            key: at_vertex.clone(),
+            caption: key!("f-radius-at-vertex"),
+            first: FeatureField::VertexRadius(VertexSlot { index: 0 }),
+            slot: vertices.clone(),
+            shown: Condition::All(vec![Condition::Filled(vertices.clone()), radius_mode]),
+            default: FieldDefault::Number(FILLET_RADIUS),
+        });
         spec.fields = vec![
             kit::field(FieldDraft {
                 key: radius.clone(),
@@ -280,19 +354,112 @@ impl Fillet {
         let tangent = SwitchKey::new(TANGENT)?;
         let corners = SwitchKey::new(SETBACK_CORNERS)?;
         let setback = FieldKey::new(SETBACK)?;
-        spec.fields.push(kit::field(FieldDraft {
-            key: setback.clone(),
-            caption: key!("f-corner-setback"),
-            kind: FeatureCode::Fillet,
-            field: FeatureField::Distance,
-            default: CORNER_SETBACK,
-            at: edges.clone(),
-            shown: Shown::When(Condition::Switch(SwitchIs { key: corners.clone(), is: Lit::On })),
+        spec.fields.push(setback_field(&setback, &edges, &corners));
+        let own = FieldKey::new(OWN)?;
+        let per_edge_shown = Condition::All(vec![
+            Condition::Switch(SwitchIs { key: per_edge.clone(), is: Lit::On }),
+            Condition::Mode(ModeIs { group: by.group.clone(), choice: by.radius.clone() }),
+        ]);
+        // the radius of each edge opens at the fillet's, as it stands (`derive`)
+        spec.fields.push(per_item_field(PerItemDraft {
+            key: own.clone(),
+            caption: key!("f-radius-of-edge"),
+            first: FeatureField::OwnRadius(EdgeSlot { index: 0 }),
+            slot: edges.clone(),
+            shown: per_edge_shown,
+            default: FieldDefault::Derived,
         }));
-        let mut standing = kit::switch(&corners, key!("cmd-corner-setback"));
-        standing.hint = Some(builtin(key!("cmd-corner-setback-hint")));
-        spec.switches = vec![along_tangent(&tangent), standing];
-        Ok(Fillet { spec, edges, vertices, by, profile, radius, chord, rho, at_vertex, tangent, corners, setback })
+        let radius_mode = Condition::Mode(ModeIs { group: by.group.clone(), choice: by.radius.clone() });
+        spec.switches =
+            bar_switches(&BarKeys { tangent: &tangent, corners: &corners, per_edge: &per_edge }, radius_mode);
+        Ok(Fillet {
+            spec,
+            edges,
+            vertices,
+            by,
+            profile,
+            radius,
+            chord,
+            rho,
+            at_vertex,
+            tangent,
+            corners,
+            setback,
+            per_edge,
+            own,
+        })
+    }
+}
+
+/// Where the numbers of the values of a slot are read: the slot, its per-item field and the kind of element taken.
+struct ItemRead<'a> {
+    slot: &'a SlotKey,
+    field: &'a FieldKey,
+    kind: TopoKind,
+}
+
+/// A value of a slot taken as an element and the number it holds.
+struct ItemValue {
+    pick: Picked,
+    value: qymcad_doc::Value,
+}
+
+/// The values of the slot of `at` that are elements of its kind on `source`, in the order of the slot, each with the
+/// number its per-item field holds for it (its own, or the field's).
+fn item_values(
+    inputs: usual::Inputs<'_>,
+    read: &ToolRead<'_>,
+    source: qymcad_doc::BodyRef,
+    at: &ItemRead<'_>,
+) -> Result<Vec<ItemValue>, Wanted> {
+    let mut out = Vec::new();
+    for (item, value) in (0u32..).zip(inputs.items(at.slot)) {
+        let Some(pick) = kit::picks_of(std::slice::from_ref(value), at.kind, source, read).first().copied() else {
+            continue;
+        };
+        let value = inputs.item_value(at.field, item).ok_or_else(|| Wanted::Field(at.field.clone()))?;
+        out.push(ItemValue { pick, value });
+    }
+    Ok(out)
+}
+
+/// The numbers of the values of a slot given back to its per-item field `field` on a reopen: the first is the field's
+/// own, read with its name; every other value is given its own, so a value typed apart stays apart.
+fn put_item_values<'v>(state: &mut ToolState, field: &FieldKey, values: impl Iterator<Item = &'v qymcad_doc::Value>) {
+    for (item, value) in (0u32..).zip(values) {
+        if item > 0 {
+            let entry = FieldEntry::of_input(value.input(), FieldOrigin::Reopened);
+            state.per_item.insert(ItemField { field: field.clone(), item }, entry);
+        }
+    }
+}
+
+impl Fillet {
+    /// The edges picked with the radius each holds, where the switch "Radius per edge" is ticked: one entry an edge, in
+    /// the order they were picked; a face picked takes the fillet's radius.
+    fn own_radii(
+        &self,
+        inputs: usual::Inputs<'_>,
+        read: &ToolRead<'_>,
+        source: qymcad_doc::BodyRef,
+    ) -> Result<Vec<EdgeOwnRadius>, Wanted> {
+        if inputs.lit(&self.per_edge) == Lit::Off {
+            return Ok(Vec::new());
+        }
+        // the edges first, then the faces - every edge of which takes the face's number - the order the reopen puts
+        // them back in (`kit::put_edges_or_faces`), so the k-th of them holds the k-th radius
+        let at = |kind| ItemRead { slot: &self.edges, field: &self.own, kind };
+        let edges = item_values(inputs, read, source, &at(TopoKind::Edge))?;
+        let faces = item_values(inputs, read, source, &at(TopoKind::Face))?;
+        let of_face = |face: Picked| TopoRef {
+            query: TopoQuery::Adjacent { faces: Box::new(TopoQuery::Pick(face)) },
+            expect: Cardinality::AtLeastOne,
+        };
+        Ok(edges
+            .into_iter()
+            .map(|one| EdgeOwnRadius { edge: TopoRef::one(one.pick), radius: one.value })
+            .chain(faces.into_iter().map(|one| EdgeOwnRadius { edge: of_face(one.pick), radius: one.value }))
+            .collect())
     }
 }
 
@@ -302,30 +469,32 @@ impl Recipe for Fillet {
     }
 
     fn derive(&self, state: &ToolState, _read: &ToolRead<'_>) -> Derived {
-        Derived { words: edges_said(state, &self.edges).into_iter().collect(), ..Derived::default() }
+        let radius = state.input(&self.radius).cloned().unwrap_or(ValueInput::Literal(FILLET_RADIUS));
+        Derived {
+            words: edges_said(state, &self.edges).into_iter().collect(),
+            defaults: vec![FieldSet { field: self.own.clone(), input: radius }],
+            ..Derived::default()
+        }
     }
 
     fn build(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<FeatureKind, Wanted> {
         let edges = kit::edges_or_faces(inputs, &self.edges, read)?;
         let source = edges.source;
         let chorded = kit::chosen(inputs, &self.by.group, &self.by.chord);
-        let mut at_vertices = Vec::new();
-        if !chorded {
-            for (item, value) in (0u32..).zip(inputs.items(&self.vertices)) {
-                let Some(vertex) =
-                    kit::picks_of(std::slice::from_ref(value), TopoKind::Vertex, source, read).first().copied()
-                else {
-                    continue;
-                };
-                let radius =
-                    inputs.item_value(&self.at_vertex, item).ok_or_else(|| Wanted::Field(self.at_vertex.clone()))?;
-                at_vertices.push(VertexRadius { vertex: TopoRef::one(vertex), radius });
-            }
-        }
+        let at_vertices = if chorded {
+            Vec::new()
+        } else {
+            let at = ItemRead { slot: &self.vertices, field: &self.at_vertex, kind: TopoKind::Vertex };
+            item_values(inputs, read, source, &at)?
+                .into_iter()
+                .map(|one| VertexRadius { vertex: TopoRef::one(one.pick), radius: one.value })
+                .collect()
+        };
         Ok(FeatureKind::Fillet(FilletFeature {
             source,
             edges: TopoRef { query: edges.query, expect: Cardinality::AtLeastOne },
             radius: kit::value(inputs, if chorded { &self.chord } else { &self.radius })?,
+            edge_radii: if chorded { Vec::new() } else { self.own_radii(inputs, read, source)? },
             at_vertices,
             reach: reach_of(inputs.lit(&self.tangent)),
             corner: match inputs.lit(&self.corners) {
@@ -353,15 +522,16 @@ impl Recipe for Fillet {
             FilletSection::CurvatureContinuous => &self.profile.curvature,
         };
         kit::set_mode(state, &self.profile.group, profile);
+        // the edges are put back first, in the order they were picked: the k-th of them holds the k-th radius of its
+        // own, the first read with its name by the reopen
+        kit::set_switch(state, &self.per_edge, if fillet.edge_radii.is_empty() { Lit::Off } else { Lit::On });
+        put_item_values(state, &self.own, fillet.edge_radii.iter().map(|own| &own.radius));
         // The field holds the first vertex's radius (read with its name by the reopen); every other vertex is given
         // its own number back, so a vertex typed apart stays apart.
-        for (item, vertex) in (0u32..).zip(&fillet.at_vertices) {
+        for vertex in &fillet.at_vertices {
             crate::common::put_ref(state, &self.vertices, fillet.source, &vertex.vertex, TopoKind::Vertex);
-            if item > 0 {
-                let entry = FieldEntry::of_input(vertex.radius.input(), FieldOrigin::Reopened);
-                state.per_item.insert(ItemField { field: self.at_vertex.clone(), item }, entry);
-            }
         }
+        put_item_values(state, &self.at_vertex, fillet.at_vertices.iter().map(|vertex| &vertex.radius));
     }
 
     fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
@@ -482,6 +652,8 @@ pub(super) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
         FieldCase { field: recipe.setback.clone(), typical: CORNER_SETBACK, outcome: filleted(BLOCK, FILLET_RADIUS) },
         FieldCase { field: recipe.chord.clone(), typical: FILLET_CHORD, outcome: chorded(FILLET_CHORD) },
         FieldCase { field: recipe.rho.clone(), typical: FILLET_RHO, outcome: sectioned(PARABOLA_SHARE) },
+        // the edge picked given a radius of its own, the switch "Radius per edge" ticked
+        FieldCase { field: recipe.own.clone(), typical: FILLET_REOPENED, outcome: filleted(BLOCK, FILLET_REOPENED) },
     ];
     // by the radius the edge rounds to the field's radius; by a chord, across the right angle of the block, to the
     // radius c / sqrt 2 - the vertex clicked holds no radius of its own there
@@ -509,11 +681,20 @@ pub(super) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
             outcome: ModeOutcome::Builds(sectioned(CURVATURE_SHARE)),
         },
     ];
-    contract.items = vec![ItemCase {
-        at: ItemField { field: recipe.at_vertex.clone(), item: 0 },
-        typical: AT_VERTEX,
-        outcome: varied(Ends { left: FILLET_RADIUS, right: AT_VERTEX }),
-    }];
+    // the edge picked given a radius of its own, the switch "Radius per edge" ticked: rounded at it, not at the
+    // fillet's
+    contract.items = vec![
+        ItemCase {
+            at: ItemField { field: recipe.at_vertex.clone(), item: 0 },
+            typical: AT_VERTEX,
+            outcome: varied(Ends { left: FILLET_RADIUS, right: AT_VERTEX }),
+        },
+        ItemCase {
+            at: ItemField { field: recipe.own.clone(), item: 0 },
+            typical: FILLET_REOPENED,
+            outcome: filleted(BLOCK, FILLET_REOPENED),
+        },
+    ];
     contract.fixtures = vec![FixtureCase {
         fixture: kit::cylinder_fixture()?,
         picks: vec![Aim::Edge(cylinder::TOP_RIM)],
@@ -530,6 +711,11 @@ pub(super) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
         },
         SwitchCase {
             switch: SwitchIs { key: recipe.corners.clone(), is: Lit::On },
+            outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
+        },
+        // the edge picked takes the radius of its own field, which opens at the fillet's
+        SwitchCase {
+            switch: SwitchIs { key: recipe.per_edge.clone(), is: Lit::On },
             outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
         },
     ];

@@ -40,6 +40,7 @@ pub(crate) fn chain(bench: &mut Bench) -> Chain {
         edges: TopoRef::picks(vec![bench.pick(pocket, edge)]),
         radius: Value::literal(1.0),
         at_vertices: Vec::new(),
+        edge_radii: Vec::new(),
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,

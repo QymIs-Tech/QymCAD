@@ -123,6 +123,7 @@ fn build(bench: &mut Bench, build: &Build) -> Option<f64> {
                 edges,
                 radius: lit(*size),
                 at_vertices: Vec::new(),
+                edge_radii: Vec::new(),
                 reach: qymcad_doc::EdgeReach::TangentChain,
                 corner: qymcad_doc::FilletCorner::Ball,
                 by: *by,
@@ -284,6 +285,7 @@ fn a_fillet_by_a_chord_with_a_radius_at_a_vertex_is_refused_in_words() {
                 vertex: TopoRef::one(bench.pick(block, vertex)),
                 radius: Value::literal(3.0),
             }],
+            edge_radii: Vec::new(),
             reach: qymcad_doc::EdgeReach::TangentChain,
             corner: qymcad_doc::FilletCorner::Ball,
             by,
@@ -300,4 +302,83 @@ fn a_fillet_by_a_chord_with_a_radius_at_a_vertex_is_refused_in_words() {
             FilletBy::Radius => assert!(built, "by the radius with a radius at a vertex: {state:?}, not built"),
         }
     }
+}
+
+/// A way the first edge of the block is rounded for [`an_edge_given_a_radius_of_its_own_takes_it`].
+#[derive(Clone, Copy, Debug)]
+enum OwnCase {
+    /// By the radius 2 of the fillet.
+    Plain,
+    /// By the fillet's radius 1 and a radius of its own, 2.
+    Own,
+    /// By a chord, with a radius of its own: refused.
+    WithChord,
+    /// Given a radius of its own twice: refused.
+    Twice,
+    /// With a radius of its own and a radius at a vertex: refused.
+    AtVertex,
+}
+
+/// AN EDGE GIVEN A RADIUS OF ITS OWN TAKES IT: the first edge of the block rounded at the fillet's radius 1 with a
+/// radius of its own of 2 is the same body as the edge rounded 2; given a radius of its own with a chord, with a radius
+/// at a vertex, or twice, the fillet is refused in words, red.
+#[test]
+fn an_edge_given_a_radius_of_its_own_takes_it() {
+    let mut volumes = Vec::new();
+    for case in [OwnCase::Plain, OwnCase::Own, OwnCase::WithChord, OwnCase::Twice, OwnCase::AtVertex] {
+        let mut bench = Bench::new("edge-radii");
+        let block = bench.block(BLOCK);
+        let line = bench.body(block).lines.first().cloned().expect("the block has edges");
+        let edge = || TopoRef::one(bench.pick(block, line.name));
+        let own = |radius: f64| qymcad_doc::EdgeOwnRadius { edge: edge(), radius: Value::literal(radius) };
+        let radius = if matches!(case, OwnCase::Plain) { 2.0 } else { 1.0 };
+        let edge_radii = match case {
+            OwnCase::Plain => Vec::new(),
+            OwnCase::Own | OwnCase::WithChord | OwnCase::AtVertex => vec![own(2.0)],
+            OwnCase::Twice => vec![own(2.0), own(3.0)],
+        };
+        let by = if matches!(case, OwnCase::WithChord) { FilletBy::Chord } else { FilletBy::Radius };
+        let at_vertices = if matches!(case, OwnCase::AtVertex) {
+            let end = line.points.first().copied().expect("the edge has points");
+            let body = bench.body(block);
+            let vertex = body.vertices.iter().find(|v| v.at.distance(end) < 1e-9).map(|v| v.name).expect("its vertex");
+            vec![qymcad_doc::VertexRadius {
+                vertex: TopoRef::one(bench.pick(block, vertex)),
+                radius: Value::literal(3.0),
+            }]
+        } else {
+            Vec::new()
+        };
+        let spec = FilletFeature {
+            source: Bench::body_ref(block),
+            edges: TopoRef::picks(vec![bench.pick(block, line.name)]),
+            radius: Value::literal(radius),
+            at_vertices,
+            edge_radii,
+            reach: qymcad_doc::EdgeReach::TangentChain,
+            corner: qymcad_doc::FilletCorner::Ball,
+            by,
+            section: qymcad_doc::FilletSection::Circular,
+        };
+        let node = bench.feature(FeatureKind::Fillet(spec));
+        bench.settle();
+        let state = bench.state(node);
+        let said =
+            if let Some(NodeOutcome::Failed { refusal, .. }) = &state { format!("{refusal:?}") } else { String::new() };
+        let refused_by = |key: &str| said.contains(key);
+        match case {
+            OwnCase::Plain | OwnCase::Own => {
+                assert!(matches!(&state, Some(NodeOutcome::Built)), "{case:?}: {state:?}, not built");
+                volumes.push(bench.node_volume(node));
+            }
+            OwnCase::WithChord | OwnCase::AtVertex => {
+                assert!(refused_by("rebuild-edge-radii-mixed"), "{case:?}: {state:?}, not refused");
+            }
+            OwnCase::Twice => assert!(refused_by("rebuild-edge-radius-twice"), "{case:?}: {state:?}, not refused"),
+        }
+    }
+    assert!(
+        matches!(volumes.as_slice(), [plain, own] if (plain - own).abs() < 1e-6),
+        "the edge rounded 2 and by a radius of its own of 2: {volumes:?}"
+    );
 }

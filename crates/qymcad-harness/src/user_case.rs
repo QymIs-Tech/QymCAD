@@ -158,6 +158,18 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
         },
     );
     watch.step(driver, "the front right vertical edge of the housing rounded 3 with a conic of rho 0.5", conic);
+    let top_back = Aim::Edge(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH, z: HOUSING_HEIGHT });
+    let own = part_tool_switched(
+        driver,
+        code!("fillet"),
+        Switched {
+            picks: vec![top_back],
+            values: vec![Typed::number(code!("radius"), 1.0), Typed::number(code!("edge-radius"), 2.0)],
+            switches: vec![switch(code!("radius-per-edge"), qymcad_tool::Lit::On)],
+            modes: vec![fillet_by(code!("by-radius")), fillet_profile(code!("circular"))],
+        },
+    );
+    watch.step(driver, "the top back edge of the housing rounded by a radius of its own, 2", own);
     let bottom = Aim::Edge(Point3 { x: HOUSING_WIDTH / 2.0, y: 0.0, z: 0.0 });
     let bevelled = part_tool_switched(
         driver,

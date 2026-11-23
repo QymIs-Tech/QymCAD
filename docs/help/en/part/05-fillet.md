@@ -15,6 +15,12 @@ Key **F**.
 **A different radius at the ends**: with the tool in hand, click a corner (a vertex) on a picked edge — a radius field
 of its own appears at the corner. The radius varies along the edge from corner to corner.
 
+**A radius per edge**: tick **Radius per edge** in the bar above — a **Radius of the edge** field appears at each
+picked edge. One number for all of them; type another at an edge and that edge takes it. Edges the fillet takes along
+a tangent chain take the **Radius** of the fillet. Where three edges of different radii meet at a corner, they meet in
+one smooth patch. A picked face takes its field's radius on every edge of it. While **Radius per edge** is ticked,
+no corner is offered for a radius at a vertex.
+
 **A point at a corner**: type 0 at a corner, and the fillet runs down to nothing there.
 
 **By chord** in the bar above: instead of the radius, type the **Chord** — the width of the fillet across the edge,
@@ -48,6 +54,12 @@ the same edge.
   says how many. Open the node with a double-click and pick other edges or another radius.
 - **By chord, refused: the faces meet smoothly** — somewhere along the edge its faces go on into each other, and no
   fillet there is that wide. Round that edge by the radius, or leave it out.
+- **Refused: a fillet whose edges have radii of their own takes no chord and no radii at vertices** — untick
+  **Radius per edge**, or round by the radius and remove the radii at vertices.
+- **Refused: one edge of the fillet is given a radius of its own twice** — a face and one of its edges are both
+  picked: drop the edge, or the face.
+- **Refused: edges that go on smoothly from one another are given different radii** — such a chain is rounded at one
+  radius. Give its edges one radius, or round them in separate operations.
 - Two neighbouring fillets cross — such edges are taken one at a time only. Round them in separate operations.
 
 ## Order matters

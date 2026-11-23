@@ -180,6 +180,7 @@ fn a_hole_a_boss_and_a_rounding_read_their_sizes_and_the_measure_changes_nothing
         edges: TopoRef::picks(vec![bench.pick(block, upright)]),
         radius: Value::literal(2.0),
         at_vertices: Vec::new(),
+        edge_radii: Vec::new(),
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,

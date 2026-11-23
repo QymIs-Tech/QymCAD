@@ -2,7 +2,7 @@
 
 use qymcad_doc::{
     ArrayDirection, ArrayStep, Axis2, Axis3, CompPatternField, CompPatternValue, ConnectorField, ConnectorValue,
-    DatumNumber, DatumValue, DimensionValue, FeatureCode, FeatureField, FeatureValue, JointSlot, JointValue,
+    DatumNumber, DatumValue, DimensionValue, EdgeSlot, FeatureCode, FeatureField, FeatureValue, JointSlot, JointValue,
     PatternField, PatternNumber, SketchItem, SketchItemValue, SlotRole, ValueInput, ValueKey, VertexSlot,
 };
 use qymcad_value::{ExprError, Formula, NumberKind, Quantity, Range, ValueSpec, ZeroRule};
@@ -84,6 +84,7 @@ macro_rules! feature_fields {
                 FeatureField::Move(axis) => wit::FeatureField::Move(axis3_out(axis)),
                 FeatureField::Turn(axis) => wit::FeatureField::Turn(axis3_out(axis)),
                 FeatureField::VertexRadius(slot) => wit::FeatureField::VertexRadius(slot.index),
+                FeatureField::OwnRadius(slot) => wit::FeatureField::OwnRadius(slot.index),
                 FeatureField::StepAlong(_) => return None,
             })
         }
@@ -100,6 +101,7 @@ macro_rules! feature_fields {
                 wit::FeatureField::Move(axis) => FeatureField::Move(axis3_in(axis)),
                 wit::FeatureField::Turn(axis) => FeatureField::Turn(axis3_in(axis)),
                 wit::FeatureField::VertexRadius(index) => FeatureField::VertexRadius(VertexSlot { index }),
+                wit::FeatureField::OwnRadius(index) => FeatureField::OwnRadius(EdgeSlot { index }),
             }
         }
     };

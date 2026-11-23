@@ -288,6 +288,8 @@ pub enum FeatureField {
     EdgeRadius,
     /// The shoulder of a conic section of a fillet, a share in (0, 1).
     Rho,
+    /// The radius of one edge of a fillet given a radius of its own.
+    OwnRadius(EdgeSlot),
 }
 
 /// One of the three directions of a linear array.
@@ -379,6 +381,13 @@ impl Axis3 {
 /// The position of a vertex in a variable fillet's vertex list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct VertexSlot {
+    /// The index in the list, stable while the list is not edited.
+    pub index: u32,
+}
+
+/// The position of an edge in a fillet's list of edges given a radius of their own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct EdgeSlot {
     /// The index in the list, stable while the list is not edited.
     pub index: u32,
 }

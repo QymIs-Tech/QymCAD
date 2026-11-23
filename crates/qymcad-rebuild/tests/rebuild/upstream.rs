@@ -100,6 +100,7 @@ fn a_fillet_on_a_top_edge_follows_it_by_name_through_edits_above() {
         edges: TopoRef::picks(vec![bench.pick(block, edge)]),
         radius: Value::literal(0.5),
         at_vertices: Vec::new(),
+        edge_radii: Vec::new(),
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,

@@ -159,6 +159,7 @@ fn an_edit_in_the_middle_of_a_built_part_adds_no_failure() {
         edges: qymcad_doc::TopoRef::picks(upright),
         radius: qymcad_doc::Value::literal(3.0),
         at_vertices: Vec::new(),
+        edge_radii: Vec::new(),
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,

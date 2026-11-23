@@ -454,6 +454,8 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
 - `pub(super) const FILLET_TOO_WIDE: f64` - A radius the kernel cannot lay on the block 10 high and 30 deep: wider than the faces beside the edge.
 - `const FILLET_VARIED_TOO_WIDE: f64` - A radius at the left end of the top front edge the kernel cannot run to 2 at its right end: the released kernel built the fillet running from 12 and from 20 to 2 (11481.6 and 10727.4 mm^3) and refused it from 30 and from 45 (`fillet_at_vertices`: "the kernel could not round these edges with the radii given at their vertices"; stand `bench-old` `fillet_wide`).
 - `pub(super) const TANGENT: &str` - The switch of a rounding and a bevel that takes the edges tangent to an edge picked along with it.
+- `const PER_EDGE: &str` - The switch of a rounding whose picked edges each take a radius of their own.
+- `const OWN: &str` - The field of the radius of each picked edge.
 - `const SETBACK_CORNERS: &str` - The switch of a rounding whose corners stand back from their vertices.
 - `const SETBACK: &str` - The field of how far a corner stands back.
 - `const CORNER_SETBACK: f64` - How far a corner stands back as the switch is ticked: past the end of the ball of [`FILLET_RADIUS`], which the kernel does not build nearer.
@@ -461,7 +463,13 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
 - `pub(super) fn reach_of(lit: Lit) -> EdgeReach` - How far a blend reaches, by the switch "Along tangent edges".
 - `fn set_back(corner: &FilletCorner) -> Lit` - The switch "Set corners back" of a fillet reopened.
 - `pub(super) fn lit_of(reach: EdgeReach) -> Lit` - The switch "Along tangent edges" of a blend reopened.
-- `fn per_vertex_field(at_vertex: &FieldKey, vertices: &SlotKey, by_radius: Condition) -> qymcad_tool::FieldSpec` - The radius of each vertex picked: one number for every vertex, each given its own when one is typed at it, shown while a vertex is picked and the fillet goes by the radius (`by_radius`).
+- `struct PerItemDraft` - A number given to each value of a slot of the fillet: its key, its caption, the field of the node the first value's number is (the k-th value's is the same field with k), the slot, when it is shown and what it opens at.
+- `fn per_item_field(draft: PerItemDraft) -> qymcad_tool::FieldSpec` - THE NUMBER OF EACH VALUE OF A SLOT: one number for every value, each value given its own when one is typed at it - the radius of each vertex picked, the radius of each edge picked.
+- `struct SlotKeys` - The slots of the fillet: the edges (or faces, every edge of which is rounded) and the vertices given radii of their own, offered once an edge is picked and while the fillet goes by the radius (`radius_mode`).
+- `fn fillet_slots(keys: &SlotKeys<'_>, radius_mode: &Condition) -> Vec<qymcad_tool::SlotSpec>`
+- `fn setback_field(setback: &FieldKey, edges: &SlotKey, corners: &SwitchKey) -> qymcad_tool::FieldSpec` - The field of how far a corner stands back, shown while the switch "Set corners back" is ticked.
+- `struct BarKeys` - The switches of the fillet's bar: along tangent edges, corners set back, and - while it goes by the radius - a radius per edge.
+- `fn bar_switches(keys: &BarKeys<'_>, radius_mode: Condition) -> Vec<qymcad_tool::SwitchSpec>`
 - `fn by_mode(by: &By) -> qymcad_tool::ModeGroup` - THE MODE "BY RADIUS / BY CHORD" of the fillet, by the radius as a fresh take opens.
 - `fn profile_mode(profile: &Profile) -> qymcad_tool::ModeGroup` - THE MODE "PROFILE" of the fillet - the curve across it: circular as a fresh take opens, conic, or curvature continuous.
 - `struct Profile` - The mode group of the curve across a fillet, and its three choices.
@@ -472,6 +480,12 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
 - `struct Fillet` - The fillet: edges picked (or faces, every edge of which is rounded and keeps up as the face gains edges), one radius; each vertex picked gets a radius of its own, the field's number until one is typed at that vertex.
 - `impl Fillet`
   - `fn new(bench: &WorkbenchId) -> Result<Fillet, PartFault>`
+- `struct ItemRead` - Where the numbers of the values of a slot are read: the slot, its per-item field and the kind of element taken.
+- `struct ItemValue` - A value of a slot taken as an element and the number it holds.
+- `fn item_values(inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef, at: &ItemRead<'_>) -> Result<Vec<ItemValue>, Wanted>` - The values of the slot of `at` that are elements of its kind on `source`, in the order of the slot, each with the number its per-item field holds for it (its own, or the field's).
+- `fn put_item_values<'v>(state: &mut ToolState, field: &FieldKey, values: impl Iterator<Item = &'v qymcad_doc::Value>)` - The numbers of the values of a slot given back to its per-item field `field` on a reopen: the first is the field's own, read with its name; every other value is given its own, so a value typed apart stays apart.
+- `impl Fillet`
+  - `fn own_radii(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef) -> Result<Vec<EdgeOwnRadius>, Wanted>` - The edges picked with the radius each holds, where the switch "Radius per edge" is ticked: one entry an edge, in the order they were picked; a face picked takes the fillet's radius.
 - `impl Recipe for Fillet`
   - `fn spec(&self) -> &ToolSpec`
   - `fn derive(&self, state: &ToolState, _read: &ToolRead<'_>) -> Derived`

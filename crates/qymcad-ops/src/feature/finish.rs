@@ -10,9 +10,9 @@
 
 use qymcad_curve2::thread::{CustomProfile, Pitch, ThreadSpec, ThreadStandard};
 use qymcad_doc::{
-    AugerFeature, ByStandard, ChamferFeature, ChamferSize, DraftFeature, FeatureField, FilletCorner, FilletFeature,
-    FilletSection, HelixRun, HoleFeature, HolePlace, HoleShape, PushFaceFeature, Refusal, RemoveFaceFeature,
-    ShellFeature, ShellSide, ThickenFeature, ThreadFeature, ThreadPitch, VertexSlot,
+    AugerFeature, ByStandard, ChamferFeature, ChamferSize, DraftFeature, EdgeSlot, FeatureField, FilletCorner,
+    FilletFeature, FilletSection, HelixRun, HoleFeature, HolePlace, HoleShape, PushFaceFeature, Refusal,
+    RemoveFaceFeature, ShellFeature, ShellSide, ThickenFeature, ThreadFeature, ThreadPitch, VertexSlot,
 };
 use qymcad_kernel_port::Intent;
 use qymcad_math::{Angle, Length};
@@ -110,6 +110,8 @@ pub(super) fn fillet_takes(field: FeatureField) -> Option<Takes> {
         Some(size(CORNER_SETBACK))
     } else if field == FeatureField::Rho {
         Some(ratio(RHO))
+    } else if matches!(field, FeatureField::OwnRadius(_)) {
+        Some(size(FILLET))
     } else {
         matches!(field, FeatureField::VertexRadius(_)).then_some(point_or(AT_VERTEX))
     }
@@ -205,6 +207,14 @@ impl FeatureBehaviour for FilletFeature {
         }
         if let FilletSection::Conic { rho } = &self.section {
             numbers.push(listed(fillet_takes, FeatureField::Rho, key!("f-rho"), rho));
+        }
+        for (index, own) in (0_u32..).zip(&self.edge_radii) {
+            numbers.push(listed(
+                fillet_takes,
+                FeatureField::OwnRadius(EdgeSlot { index }),
+                key!("f-radius-of-edge"),
+                &own.radius,
+            ));
         }
         numbers
     }

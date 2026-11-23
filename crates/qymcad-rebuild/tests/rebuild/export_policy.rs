@@ -37,6 +37,7 @@ fn fillet(bench: &mut Bench, node: Id<qymcad_doc::Node>, radius: Length) -> Id<q
         edges: TopoRef::picks(vec![bench.pick(node, edge)]),
         radius: Value::literal(radius.mm),
         at_vertices: Vec::new(),
+        edge_radii: Vec::new(),
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,

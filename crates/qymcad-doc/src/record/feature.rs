@@ -7,8 +7,8 @@ use super::{AnyId, ContourRec, Id, Node, RefSet, Walk, Walker, walk_body, walk_i
 use super::topo::topo;
 use crate::records::{
     ArrayAxis, ArrayRow, AugerFeature, AxisOnBody, BodyAxis, BodyBooleanFeature, ChamferFeature, ChamferReference,
-    CircularArrayFeature, Combine, DraftFeature, EdgePath, EdgeStep, Extent, FaceCopyFeature, FaceRef, FaceSection,
-    FeatureKind, FeaturePlane, FilletFeature, HoleFeature, HolePlace, ImportFeature, InstanceFeature,
+    CircularArrayFeature, Combine, DraftFeature, EdgeOwnRadius, EdgePath, EdgeStep, Extent, FaceCopyFeature, FaceRef,
+    FaceSection, FeatureKind, FeaturePlane, FilletFeature, HoleFeature, HolePlace, ImportFeature, InstanceFeature,
     LinearArrayFeature, LoftFeature, LoftResult, MeshPieceFeature, MeshRecognisedFeature, MeshSolidFeature,
     MirrorFeature, MirrorPartFeature, MoveFeature, OffsetSurfaceFeature, PatchFeature, PieceFeature, PrimitiveFeature,
     PrismFeature, PushFaceFeature, RemoveFaceFeature, RevolveAxis, RevolveFeature, RowStep, ShellFeature,
@@ -238,6 +238,7 @@ fn finishes(w: &mut dyn Walker, kind: &mut FeatureKind) {
             edges,
             radius: _,
             at_vertices,
+            edge_radii,
             reach: _,
             corner: _,
             by: _,
@@ -245,6 +246,10 @@ fn finishes(w: &mut dyn Walker, kind: &mut FeatureKind) {
         }) => {
             walk_body(w, source);
             topo(w, edges);
+            for own in edge_radii {
+                let EdgeOwnRadius { edge, radius: _ } = own;
+                topo(w, edge);
+            }
             for at in at_vertices {
                 let VertexRadius { vertex, radius: _ } = at;
                 topo(w, vertex);

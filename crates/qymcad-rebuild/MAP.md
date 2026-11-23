@@ -1028,6 +1028,8 @@ The translators of the nodes that change a body in place: fillet, chamfer, shell
 
 - `fn blend_roles(edges: &TopoRef, resolved: &Resolved) -> RoleSources` - The picks of a blend for its role recipe: each live edge with its place in the pick, from 1 as the port says and as the released program counted it (a surface of the first edge picked is `Blend` of place 1 in a document it saved), and how it was found this time.
 - `pub(super) fn fillet(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result<Asked, Refusal>` - A fillet: the edges rounded at one radius, or at a radius per vertex.
+- `struct Rounded` - The fillet of the document a radius is read for: its node, the body it rounds and its record.
+- `fn radius_of(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<FilletRadius, Refusal>` - The radius of a fillet of the document as the kernel is asked: one radius or a chord across its edges, radii at vertices, or a radius of its own for each edge given one; the vertices and edges read carried into `found`.
 - `fn corner_of(ctx: &Ctx<'_>, node: Id<Node>, corner: &DocFilletCorner) -> Result<FilletCorner, Refusal>` - How the roundings of a fillet of the document meet at a corner, as the kernel is asked: the setback read as the node's distance.
 - `fn section_of(ctx: &Ctx<'_>, node: Id<Node>, section: &DocFilletSection) -> Result<FilletSection, Refusal>` - The curve across a fillet of the document, as the kernel is asked: the shoulder of a conic read as the node's rho.
 - `fn reach_of(reach: EdgeReach) -> qymcad_kernel_port::ChainReach` - How far along tangent edges a blend of the document reaches, as the kernel is asked.

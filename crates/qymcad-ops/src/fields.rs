@@ -155,6 +155,7 @@ pub fn field_spec(field: FeatureField) -> ValueSpec {
         | FeatureField::StepAlong(_)
         | FeatureField::Move(_)
         | FeatureField::VertexRadius(_)
+        | FeatureField::OwnRadius(_)
         | FeatureField::Simplify
         | FeatureField::SplitOffset
         | FeatureField::OffsetDistance

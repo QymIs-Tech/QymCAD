@@ -125,6 +125,7 @@ fn the_upright_edges_of_a_cube_rounded_by_half_its_side_make_a_cylinder() {
             edges: TopoRef::picks(upright),
             radius: Value::literal(row.radius),
             at_vertices: Vec::new(),
+            edge_radii: Vec::new(),
             reach: qymcad_doc::EdgeReach::TangentChain,
             corner: qymcad_doc::FilletCorner::Ball,
             by: qymcad_doc::FilletBy::Radius,
