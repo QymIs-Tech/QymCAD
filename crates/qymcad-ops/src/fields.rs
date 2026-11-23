@@ -157,6 +157,7 @@ pub fn field_spec(field: FeatureField) -> ValueSpec {
         | FeatureField::VertexRadius(_)
         | FeatureField::OwnRadius(_)
         | FeatureField::PointRadius(_)
+        | FeatureField::OwnChamferDistance(_)
         | FeatureField::Simplify
         | FeatureField::SplitOffset
         | FeatureField::OffsetDistance
@@ -171,7 +172,7 @@ pub fn field_spec(field: FeatureField) -> ValueSpec {
         FeatureField::Angle | FeatureField::Turn(_) | FeatureField::SharpAngle | FeatureField::ProfileAngle => {
             any(Quantity::Angle)
         }
-        FeatureField::ChamferSecond => any(Quantity::Plain),
+        FeatureField::ChamferSecond | FeatureField::OwnChamferSecond(_) => any(Quantity::Plain),
         FeatureField::Rho | FeatureField::PointShare(_) => any(Quantity::Ratio),
         FeatureField::RecogniseTolerance | FeatureField::Scale => any(Quantity::Scale),
         FeatureField::Sides | FeatureField::Count(_) => instances(),

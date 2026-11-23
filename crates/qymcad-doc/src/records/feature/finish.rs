@@ -159,6 +159,20 @@ pub struct ChamferFeature {
     /// How its bevels meet at a corner of three or more; a file that holds none reads the flat patch.
     #[serde(default)]
     pub corner: ChamferCorner,
+    /// The sets of edges given a size of their own, measured from the chamfer's reference; the other edges take
+    /// `size`. A file that holds none reads every edge at `size`.
+    #[serde(default)]
+    pub edge_sizes: Vec<EdgeOwnChamfer>,
+}
+
+/// A set of the edges of a chamfer given a size of its own.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EdgeOwnChamfer {
+    /// The edges, among the edges of the chamfer.
+    pub edge: TopoRef,
+    /// Their size (keys [`crate::FeatureField::OwnChamferDistance`] and [`crate::FeatureField::OwnChamferSecond`] with
+    /// this entry's place in the list).
+    pub size: ChamferSize,
 }
 
 /// HOW THE BEVELS OF A CHAMFER MEET AT A CORNER of three or more: across a flat patch, along mitre lines - each bevel

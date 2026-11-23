@@ -430,6 +430,10 @@ interface types {
         point-share(u32),
         /// The radius at a point along an edge of a variable fillet, by its index in the list of points.
         point-radius(u32),
+        /// The first size of one set of edges of a chamfer given a size of its own, by its index in the list of sets.
+        own-chamfer-distance(u32),
+        /// The second size or the angle of one set of edges of a chamfer given a size of its own, by its index.
+        own-chamfer-second(u32),
         simplify,
         recognise-tolerance,
         sharp-angle,

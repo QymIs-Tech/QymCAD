@@ -30,7 +30,10 @@ pub(crate) fn kind_holds(code: FeatureCode, field: FeatureField) -> bool {
                     | F::Rho
             )
         }
-        FeatureCode::Chamfer => matches!(field, F::ChamferDistance | F::ChamferSecond | F::Distance),
+        FeatureCode::Chamfer => matches!(
+            field,
+            F::ChamferDistance | F::ChamferSecond | F::Distance | F::OwnChamferDistance(_) | F::OwnChamferSecond(_)
+        ),
         FeatureCode::Shell | FeatureCode::Thicken => field == F::Thickness,
         FeatureCode::Hole => {
             matches!(field, F::Diameter | F::HoleDepth | F::ShiftU | F::ShiftV | F::SecondDiameter | F::SecondDepth)

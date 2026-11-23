@@ -99,6 +99,7 @@ fn chamfer(rim: &Rim, size: ChamferSize, from: FaceOfPair) -> FeatureKind {
         reference: ChamferReference { face: None, otherwise: from, order: qymcad_doc::LegOrder::Axes },
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::ChamferCorner::Flat,
+        edge_sizes: Vec::new(),
     })
 }
 

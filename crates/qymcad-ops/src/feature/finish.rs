@@ -134,7 +134,7 @@ pub(super) fn chamfer_takes(field: FeatureField) -> Option<Takes> {
     if field == FeatureField::Distance {
         Some(size(CORNER_SETBACK))
     } else {
-        (field == FeatureField::ChamferDistance).then_some(size(SETBACK))
+        matches!(field, FeatureField::ChamferDistance | FeatureField::OwnChamferDistance(_)).then_some(size(SETBACK))
     }
 }
 
@@ -272,6 +272,24 @@ impl FeatureBehaviour for ChamferFeature {
         };
         if let ChamferCorner::Blend { setback } = &self.corner {
             numbers.push(listed(chamfer_takes, FeatureField::Distance, key!("f-corner-setback"), setback));
+        }
+        for (index, own) in (0_u32..).zip(&self.edge_sizes) {
+            let slot = EdgeSlot { index };
+            let first = FeatureField::OwnChamferDistance(slot);
+            let second = FeatureField::OwnChamferSecond(slot);
+            match &own.size {
+                ChamferSize::Symmetric { distance } => {
+                    numbers.push(listed(chamfer_takes, first, key!("f-leg-of-set"), distance));
+                }
+                ChamferSize::TwoDistances { first: leg, second: leg2 } => {
+                    numbers.push(listed(chamfer_takes, first, key!("f-leg-of-set"), leg));
+                    numbers.push(number(second, key!("f-second-leg-of-set"), size(SETBACK), leg2));
+                }
+                ChamferSize::DistanceAngle { distance, angle: bevel } => {
+                    numbers.push(listed(chamfer_takes, first, key!("f-leg-of-set"), distance));
+                    numbers.push(number(second, key!("f-angle-of-set"), angle(BEVEL, ZeroRule::Refused), bevel));
+                }
+            }
         }
         numbers
     }

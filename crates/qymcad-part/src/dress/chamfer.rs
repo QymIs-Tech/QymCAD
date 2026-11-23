@@ -297,6 +297,7 @@ impl Recipe for Chamfer {
             reference: ChamferReference { face: face.map(TopoRef::one), otherwise, order: LegOrder::Axes },
             reach: reach_of(inputs.lit(&self.tangent)),
             corner: self.corner.corner_of(inputs, &self.setback)?,
+            edge_sizes: Vec::new(),
         }))
     }
 

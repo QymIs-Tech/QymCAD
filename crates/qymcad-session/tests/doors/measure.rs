@@ -223,6 +223,7 @@ fn a_chamfer_stands_at_45_to_the_top_and_two_faces_of_a_block_at_90() {
         reference: ChamferReference { face: None, otherwise: FaceOfPair::First, order: qymcad_doc::LegOrder::Axes },
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::ChamferCorner::Flat,
+        edge_sizes: Vec::new(),
     }));
     let slant = Vec3 { x: 0.0, y: -1.0, z: 1.0 } * (1.0 / 2f64.sqrt());
     let opening = between(

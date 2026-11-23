@@ -13,10 +13,10 @@ use qymcad_doc::{
     ThickenFeature, ThickenJoin, ThreadFeature, ThreadPitch, TopoRef, VertexSlot,
 };
 use qymcad_kernel_port::{
-    ChamferAsk, ChamferSize, DraftAsk, EdgeChoice, EdgeRadius, FilletAsk, FilletCorner, FilletRadius, FilletSection,
-    Hand, HelicalAsk, HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, KernelRefusal, NameId,
-    OpKind, PickedBy, PickedEdge, PlateJoin, PushAsk, RadiusAlong, RadiusAt, RadiusTransition, Recess, ReferenceFace,
-    RefusalReason, RoleSources, ShellAsk, ShellSide, SiteName, ThickenAsk, Work,
+    ChamferAsk, ChamferSize, DraftAsk, EdgeChamfer, EdgeChoice, EdgeRadius, FilletAsk, FilletCorner, FilletRadius,
+    FilletSection, Hand, HelicalAsk, HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool,
+    KernelRefusal, NameId, OpKind, PickedBy, PickedEdge, PlateJoin, PushAsk, RadiusAlong, RadiusAt, RadiusTransition,
+    Recess, ReferenceFace, RefusalReason, RoleSources, ShellAsk, ShellSide, SiteName, ThickenAsk, Work,
 };
 use qymcad_math::{Angle, AxisLine, Box2, Frame3, Length, Plane, tol};
 use qymcad_mesh::EdgeShape;
@@ -117,19 +117,51 @@ fn radius_of(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<F
 /// The edges of a fillet given radii of their own, as sets of names and their radii; an edge named twice refused.
 fn own_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<EdgeRadius>, Refusal> {
     let Rounded { node, body, fillet: f, .. } = on;
-    let mut sets = Vec::with_capacity(f.edge_radii.len());
+    let of = OwnSetsOf {
+        node,
+        body,
+        picks: f.edge_radii.iter().map(|own| &own.edge).collect(),
+        what: key!("rebuild-what-fillet-edges"),
+        twice: RebuildRefusal::EdgeRadiusTwice,
+    };
+    own_sets(ctx, of, found)?
+        .into_iter()
+        .map(|set| Ok(EdgeRadius { edges: set.edges, radius: ctx.length(node, FeatureField::OwnRadius(set.slot))? }))
+        .collect()
+}
+
+/// The sets of edges of a blend given a size of their own, as the document picks them.
+struct OwnSetsOf<'a> {
+    node: Id<Node>,
+    body: BodyKey,
+    /// The pick of each set, in the order of its values.
+    picks: Vec<&'a TopoRef>,
+    /// What the edges are said to be when one is lost.
+    what: qymcad_phrase::Key,
+    /// The refusal of an edge named in two sets.
+    twice: RebuildRefusal,
+}
+
+/// The edges of a set and the place its values are kept at.
+struct OwnSet {
+    edges: Vec<NameId>,
+    slot: EdgeSlot,
+}
+
+/// THE SETS OF EDGES OF A BLEND OF A SIZE OF THEIR OWN, each resolved with the place of its values and the edges carried
+/// on the way written to `found`; an edge named in two sets refused as `twice` says. The one rule of the sets of a
+/// fillet's radii and of a chamfer's sizes.
+fn own_sets(ctx: &Ctx<'_>, of: OwnSetsOf<'_>, found: &mut Vec<Found>) -> Result<Vec<OwnSet>, Refusal> {
+    let OwnSetsOf { node, body, picks, what: said, twice } = of;
+    let mut sets = Vec::with_capacity(picks.len());
     let mut seen = std::collections::HashSet::new();
-    for (index, own) in f.edge_radii.iter().enumerate() {
-        let resolved = ctx.resolve(&own.edge, body, what(key!("rebuild-what-fillet-edges")))?;
+    for (index, pick) in picks.into_iter().enumerate() {
+        let resolved = ctx.resolve(pick, body, what(said))?;
         found.extend(carried(&resolved));
         if !resolved.names.iter().all(|name| seen.insert(*name)) {
-            return Err(RebuildRefusal::EdgeRadiusTwice.of_node(node));
+            return Err(twice.of_node(node));
         }
-        let slot = EdgeSlot { index: qymcad_value::count32(index) };
-        sets.push(EdgeRadius {
-            edges: resolved.names.clone(),
-            radius: ctx.length(node, FeatureField::OwnRadius(slot))?,
-        });
+        sets.push(OwnSet { edges: resolved.names.clone(), slot: EdgeSlot { index: qymcad_value::count32(index) } });
     }
     Ok(sets)
 }
@@ -220,7 +252,8 @@ fn bevel_corner_of(
     })
 }
 
-/// A chamfer: the edges bevelled by equal legs, two legs or a leg and an angle.
+/// A chamfer: the edges bevelled by equal legs, two legs or a leg and an angle, each set of edges given a size of its
+/// own at that size.
 pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Result<Asked, Refusal> {
     let body = BodyKey::from(f.source);
     let resolved = ctx.resolve(&f.edges, body, what(key!("rebuild-what-chamfer-edges")))?;
@@ -242,25 +275,70 @@ pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Resu
             },
         },
     };
-    let first = ctx.length(node, FeatureField::ChamferDistance)?;
-    let size = match f.size {
-        DocChamferSize::Symmetric { .. } => ChamferSize::Equal { leg: first },
-        DocChamferSize::TwoDistances { .. } => {
-            ChamferSize::TwoLegs { first, second: ctx.length(node, FeatureField::ChamferSecond)?, from }
-        }
-        DocChamferSize::DistanceAngle { .. } => {
-            ChamferSize::LegAndAngle { leg: first, angle: ctx.angle(node, FeatureField::ChamferSecond)?, from }
-        }
+    let size = bevel_size(ctx, node, Bevelled { size: &f.size, keys: SizeKeys::OF_CHAMFER, from })?;
+    // the sets of edges given a size of their own, an edge in two refused
+    let of = OwnSetsOf {
+        node,
+        body,
+        picks: f.edge_sizes.iter().map(|own| &own.edge).collect(),
+        what: key!("rebuild-what-chamfer-edges"),
+        twice: RebuildRefusal::EdgeSizeTwice,
     };
+    let sets = own_sets(ctx, of, &mut found)?
+        .into_iter()
+        .zip(&f.edge_sizes)
+        .map(|(set, own)| {
+            let keys = SizeKeys {
+                first: FeatureField::OwnChamferDistance(set.slot),
+                second: FeatureField::OwnChamferSecond(set.slot),
+            };
+            Ok(EdgeChamfer { edges: set.edges, size: bevel_size(ctx, node, Bevelled { size: &own.size, keys, from })? })
+        })
+        .collect::<Result<Vec<_>, Refusal>>()?;
     let roles = blend_roles(&f.edges, &resolved);
     let work = Work::Chamfer(ChamferAsk {
         edges: EdgeChoice::Named { edges: resolved.names.clone() },
         size,
-        sets: Vec::new(),
+        sets,
         chain: reach_of(f.reach),
         corner: bevel_corner_of(ctx, node, &f.corner)?,
     });
     Ok(Asked::on(Some(ctx.held(body)?), work).named(roles).found(found).lost_edges(&resolved))
+}
+
+/// The keys a chamfer's size is read by: the chamfer's own, or a set's at its place.
+#[derive(Clone, Copy)]
+struct SizeKeys {
+    first: FeatureField,
+    second: FeatureField,
+}
+
+impl SizeKeys {
+    /// The keys of the chamfer's own size.
+    const OF_CHAMFER: SizeKeys = SizeKeys { first: FeatureField::ChamferDistance, second: FeatureField::ChamferSecond };
+}
+
+/// A size of a chamfer of the document, the keys it is read by and the reference its first leg is measured from.
+#[derive(Clone, Copy)]
+struct Bevelled<'a> {
+    size: &'a DocChamferSize,
+    keys: SizeKeys,
+    from: ReferenceFace,
+}
+
+/// The size of a chamfer as the kernel is asked, read by its keys.
+fn bevel_size(ctx: &Ctx<'_>, node: Id<Node>, bevel: Bevelled<'_>) -> Result<ChamferSize, Refusal> {
+    let Bevelled { size, keys, from } = bevel;
+    let first = ctx.length(node, keys.first)?;
+    Ok(match size {
+        DocChamferSize::Symmetric { .. } => ChamferSize::Equal { leg: first },
+        DocChamferSize::TwoDistances { .. } => {
+            ChamferSize::TwoLegs { first, second: ctx.length(node, keys.second)?, from }
+        }
+        DocChamferSize::DistanceAngle { .. } => {
+            ChamferSize::LegAndAngle { leg: first, angle: ctx.angle(node, keys.second)?, from }
+        }
+    })
 }
 
 /// A shell: the body hollowed to walls, the picked faces opened.

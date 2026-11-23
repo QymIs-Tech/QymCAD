@@ -124,6 +124,7 @@ pub(super) fn node_cases() -> Vec<Case> {
                 },
                 reach: EdgeReach::TangentChain,
                 corner: ChamferCorner::Flat,
+                edge_sizes: Vec::new(),
             })
         }),
         node_case("shell", |m| {

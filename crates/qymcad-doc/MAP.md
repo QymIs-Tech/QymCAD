@@ -428,14 +428,10 @@ The value table and the one scope algorithm.
   - `fn lower(&mut self, reach: Reach)`
   - `fn close(&mut self, root: usize)`
 
-## `qymcad_doc::evaluate::walk`
+## `qymcad_doc::evaluate::walk::slots`
 
-The one walk over the values a record holds, and the lookup of one value by its key.
+The lookup of one value of the document by its key, and every value it holds, over the walks of `walk`: what a
 
-- `pub(crate) enum SketchSlot` - Where a value of a sketch stands: on a dimension, or on another item of the sketch.
-- `impl SketchSlot`
-  - `pub(crate) fn key(self, sketch: Id<SketchRec>) -> ValueKey` - The key of this value in the sketch `sketch`.
-- `fn pattern_item(pattern: Id<PatternRec>, field: PatternField) -> SketchItem` - The number `field` of the sketch pattern `pattern`, as a sketch item.
 - `pub(crate) enum Slot` - What the document holds under a key.
 - `pub(crate) fn geometry_places(sketch: &SketchRec) -> Vec<SketchItem>` - Every place of `sketch` that reads the geometry where it stands empty, held or not: the turn of each polygon, the width, the height and the turn of each ellipse ([`crate::reads_geometry`]).
 - `pub(crate) fn every<'v>(view: &'v DocView<'_>) -> Vec<KeyedValue<'v>>` - Every value stored in the document, with its key.
@@ -450,6 +446,15 @@ The one walk over the values a record holds, and the lookup of one value by its 
 - `fn held(value: Option<&Value>) -> Slot<'_>` - A value that must be there.
 - `fn optional(value: Option<&Value>) -> Slot<'_>` - A value of a place that exists and may be left empty.
 - `fn pick<'v, F: PartialEq + Copy>(wanted: F, walk: impl FnOnce(&mut dyn FnMut(F, &'v Value))) -> Slot<'v>` - The value a walk hands out under `wanted`, if it hands one out.
+
+## `qymcad_doc::evaluate::walk`
+
+The one walk over the values a record holds, written once and expanded over `&` and `&mut` records.
+
+- `pub(crate) enum SketchSlot` - Where a value of a sketch stands: on a dimension, or on another item of the sketch.
+- `impl SketchSlot`
+  - `pub(crate) fn key(self, sketch: Id<SketchRec>) -> ValueKey` - The key of this value in the sketch `sketch`.
+- `fn pattern_item(pattern: Id<PatternRec>, field: PatternField) -> SketchItem` - The number `field` of the sketch pattern `pattern`, as a sketch item.
 
 ## `qymcad_doc::evaluate`
 
@@ -1322,6 +1327,7 @@ The operations that change a body in place: fillet, chamfer, shell, draft, hole,
 - `pub enum FilletTransition` - HOW A RADIUS THAT VARIES GOES from one given to the next along an edge: smoothly, flat at every radius given and never past the larger of two neighbours, or straight, in proportion to the length between them.
 - `pub struct EdgeOwnRadius` - An edge of a fillet given a radius of its own.
 - `pub struct ChamferFeature` - Bevelled edges.
+- `pub struct EdgeOwnChamfer` - A set of the edges of a chamfer given a size of its own.
 - `pub enum ChamferCorner` - HOW THE BEVELS OF A CHAMFER MEET AT A CORNER of three or more: across a flat patch, along mitre lines - each bevel running on until the plane of another cuts it - or blended, the bevels stopping short of the vertex and a smooth patch between them.
 - `pub enum ChamferSize` - The sizes of a chamfer.
 - `pub struct ChamferReference` - Which face of an edge's pair a non-symmetric chamfer measures its first size on.

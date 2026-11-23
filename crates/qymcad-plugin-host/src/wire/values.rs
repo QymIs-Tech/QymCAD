@@ -87,6 +87,8 @@ macro_rules! feature_fields {
                 FeatureField::OwnRadius(slot) => wit::FeatureField::OwnRadius(slot.index),
                 FeatureField::PointShare(slot) => wit::FeatureField::PointShare(slot.index),
                 FeatureField::PointRadius(slot) => wit::FeatureField::PointRadius(slot.index),
+                FeatureField::OwnChamferDistance(slot) => wit::FeatureField::OwnChamferDistance(slot.index),
+                FeatureField::OwnChamferSecond(slot) => wit::FeatureField::OwnChamferSecond(slot.index),
                 FeatureField::StepAlong(_) => return None,
             })
         }
@@ -106,6 +108,8 @@ macro_rules! feature_fields {
                 wit::FeatureField::OwnRadius(index) => FeatureField::OwnRadius(EdgeSlot { index }),
                 wit::FeatureField::PointShare(index) => FeatureField::PointShare(PointSlot { index }),
                 wit::FeatureField::PointRadius(index) => FeatureField::PointRadius(PointSlot { index }),
+                wit::FeatureField::OwnChamferDistance(index) => FeatureField::OwnChamferDistance(EdgeSlot { index }),
+                wit::FeatureField::OwnChamferSecond(index) => FeatureField::OwnChamferSecond(EdgeSlot { index }),
             }
         }
     };

@@ -1045,13 +1045,21 @@ The translators of the nodes that change a body in place: fillet, chamfer, shell
 - `struct Rounded` - The fillet of the document a radius is read for: its node, the body it rounds and its record.
 - `fn radius_of(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<FilletRadius, Refusal>` - The radius of a fillet of the document as the kernel is asked: one radius or a chord across its edges, radii at vertices and at points along the edges, or a radius of its own for each edge given one; the vertices and edges read carried into `found`.
 - `fn own_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<EdgeRadius>, Refusal>` - The edges of a fillet given radii of their own, as sets of names and their radii; an edge named twice refused.
+- `struct OwnSetsOf` - The sets of edges of a blend given a size of their own, as the document picks them.
+- `struct OwnSet` - The edges of a set and the place its values are kept at.
+- `fn own_sets(ctx: &Ctx<'_>, of: OwnSetsOf<'_>, found: &mut Vec<Found>) -> Result<Vec<OwnSet>, Refusal>` - THE SETS OF EDGES OF A BLEND OF A SIZE OF THEIR OWN, each resolved with the place of its values and the edges carried on the way written to `found`; an edge named in two sets refused as `twice` says.
 - `fn vertex_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<RadiusAt>, Refusal>` - The radii a fillet gives at vertices, each at the point of its vertex.
 - `fn point_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<RadiusAlong>, Refusal>` - The radii a fillet gives at points along its edges, each counted from the start of its edge: a point on an edge the fillet does not round, and two points at one share of an edge, refused.
 - `fn corner_of(ctx: &Ctx<'_>, node: Id<Node>, corner: &DocFilletCorner) -> Result<FilletCorner, Refusal>` - How the roundings of a fillet of the document meet at a corner, as the kernel is asked: the setback read as the node's distance.
 - `fn section_of(ctx: &Ctx<'_>, node: Id<Node>, section: &DocFilletSection) -> Result<FilletSection, Refusal>` - The curve across a fillet of the document, as the kernel is asked: the shoulder of a conic read as the node's rho.
 - `pub(crate) fn reach_of(reach: EdgeReach) -> qymcad_kernel_port::ChainReach` - How far along tangent edges a blend of the document reaches, as the kernel is asked.
 - `fn bevel_corner_of(ctx: &Ctx<'_>, node: Id<Node>, corner: &qymcad_doc::ChamferCorner) -> Result<qymcad_kernel_port::ChamferCorner, Refusal>` - How the bevels of a chamfer of the document meet at a corner, as the kernel is asked: the setback of a blended corner read as the node's distance.
-- `pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Result<Asked, Refusal>` - A chamfer: the edges bevelled by equal legs, two legs or a leg and an angle.
+- `pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Result<Asked, Refusal>` - A chamfer: the edges bevelled by equal legs, two legs or a leg and an angle, each set of edges given a size of its own at that size.
+- `struct SizeKeys` - The keys a chamfer's size is read by: the chamfer's own, or a set's at its place.
+- `impl SizeKeys`
+  - `const OF_CHAMFER: SizeKeys` - The keys of the chamfer's own size.
+- `struct Bevelled` - A size of a chamfer of the document, the keys it is read by and the reference its first leg is measured from.
+- `fn bevel_size(ctx: &Ctx<'_>, node: Id<Node>, bevel: Bevelled<'_>) -> Result<ChamferSize, Refusal>` - The size of a chamfer as the kernel is asked, read by its keys.
 - `pub(super) fn shell(ctx: &Ctx<'_>, node: Id<Node>, f: &ShellFeature) -> Result<Asked, Refusal>` - A shell: the body hollowed to walls, the picked faces opened.
 - `pub(super) fn draft(ctx: &Ctx<'_>, node: Id<Node>, f: &DraftFeature) -> Result<Asked, Refusal>` - A draft: the faces tilted about their line with the neutral face, drawn along its normal or against it.
 - `fn site_frame(origin: qymcad_math::Point3, outward: qymcad_math::Unit3) -> Frame3` - The frame of a hole site: its origin on the face, its normal out of the material, so the drill runs against it.

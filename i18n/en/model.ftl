@@ -425,6 +425,7 @@ rebuild-chord-at-vertices = A rounding by a chord takes no radii at vertices. Ro
 rebuild-edge-radii-mixed = A fillet whose edges have radii of their own takes no chord and no radii at vertices or points. Untick Radius per edge, or round by the radius and remove the radii at vertices and points.
 # A fillet refusal: one edge given a radius of its own twice.
 rebuild-edge-radius-twice = One edge of the fillet is given a radius of its own twice. Give it one radius.
+rebuild-edge-size-twice = One edge of the chamfer is in two sets of a size of their own. Keep it in one set.
 rebuild-point-off-edges = A point of the fillet stands on an edge it does not round. Pick that edge for the fillet, or take the point off.
 rebuild-points-at-one-share = Two points of the fillet stand at one place of an edge. Move one of them, or take it off.
 rebuild-face-not-round = The face gives no axis: it is not a cylinder, a cone, a sphere or a torus. Pick a round face.

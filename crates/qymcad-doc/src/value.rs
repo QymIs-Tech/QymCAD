@@ -294,6 +294,10 @@ pub enum FeatureField {
     PointShare(PointSlot),
     /// The radius at a point along an edge of a variable fillet.
     PointRadius(PointSlot),
+    /// The first size of one set of edges of a chamfer given a size of its own.
+    OwnChamferDistance(EdgeSlot),
+    /// The second size of one set of edges of a chamfer given a size of its own, or its angle.
+    OwnChamferSecond(EdgeSlot),
 }
 
 /// One of the three directions of a linear array.

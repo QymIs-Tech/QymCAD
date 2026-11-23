@@ -4,8 +4,9 @@
 use std::f64::consts::PI;
 
 use qymcad_doc::{
-    ArrayRow, BasePlane, Combine, Extent, FeatureKind, FilletBy, FilletFeature, LinearArrayFeature, PrimitiveFeature,
-    PrimitiveShape, RowStep, ShellFeature, ShellSide, Target, TopoRef, Value, XyzValues,
+    ArrayRow, BasePlane, ChamferFeature, ChamferSize, Combine, Extent, FeatureKind, FilletBy, FilletFeature,
+    LinearArrayFeature, PrimitiveFeature, PrimitiveShape, RowStep, ShellFeature, ShellSide, Target, TopoRef, Value,
+    XyzValues,
 };
 use qymcad_math::{Placement, Point2, Vec3};
 use qymcad_ops::SketchSeat;
@@ -393,6 +394,62 @@ fn an_edge_given_a_radius_of_its_own_takes_it() {
     assert!(
         matches!(volumes.as_slice(), [plain, own] if (plain - own).abs() < 1e-6),
         "the edge rounded 2 and by a radius of its own of 2: {volumes:?}"
+    );
+}
+
+/// The first edge of a block bevelled: the chamfer's size, and the sets of the edge (none, or each its size), and what
+/// came of it - the volume of the node built, or the words of its refusal.
+fn bevelled_first_edge(size: ChamferSize, sets: &[ChamferSize]) -> Result<f64, String> {
+    let mut bench = Bench::new("chamfer-sets");
+    let block = bench.block(BLOCK);
+    let line = bench.body(block).lines.first().cloned().expect("the block has edges");
+    let edge_sizes = sets
+        .iter()
+        .map(|size| qymcad_doc::EdgeOwnChamfer { edge: TopoRef::one(bench.pick(block, line.name)), size: size.clone() })
+        .collect();
+    let spec = ChamferFeature {
+        source: Bench::body_ref(block),
+        edges: TopoRef::picks(vec![bench.pick(block, line.name)]),
+        size,
+        reference: qymcad_doc::ChamferReference {
+            face: None,
+            otherwise: qymcad_doc::FaceOfPair::First,
+            order: qymcad_doc::LegOrder::Axes,
+        },
+        reach: qymcad_doc::EdgeReach::TangentChain,
+        corner: qymcad_doc::ChamferCorner::Flat,
+        edge_sizes,
+    };
+    let node = bench.feature(FeatureKind::Chamfer(spec));
+    bench.settle();
+    match bench.state(node) {
+        Some(NodeOutcome::Built) => Ok(bench.node_volume(node)),
+        state => Err(format!("{state:?}")),
+    }
+}
+
+/// AN EDGE IN A SET OF A CHAMFER TAKES THE SIZE OF ITS SET: the first edge of the block bevelled at the chamfer's leg 1
+/// in a set of each form - a leg of 2, two legs of 2 and 3, a leg of 2 at 30 deg, none of them the same either way
+/// round - is the same body as the edge bevelled at the size of the set with no set; in two sets the chamfer is
+/// refused in words, red.
+#[test]
+fn an_edge_in_a_set_of_a_chamfer_takes_the_size_of_its_set() {
+    let value = Value::literal;
+    let forms = [
+        ChamferSize::Symmetric { distance: value(2.0) },
+        ChamferSize::TwoDistances { first: value(2.0), second: value(3.0) },
+        ChamferSize::DistanceAngle { distance: value(2.0), angle: value(30.0) },
+    ];
+    let one = ChamferSize::Symmetric { distance: value(1.0) };
+    for form in &forms {
+        let plain = bevelled_first_edge(form.clone(), &[]).expect("the edge at the size of the set");
+        let set = bevelled_first_edge(one.clone(), std::slice::from_ref(form)).expect("the edge in the set");
+        assert!((plain - set).abs() < 1e-6, "{form:?}: in the set {set}, at its size {plain}");
+    }
+    let twice = bevelled_first_edge(one, &forms[..2]);
+    assert!(
+        twice.as_ref().is_err_and(|said| said.contains("rebuild-edge-size-twice")),
+        "an edge in two sets: {twice:?}, not refused"
     );
 }
 

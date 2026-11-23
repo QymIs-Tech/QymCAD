@@ -7,13 +7,14 @@ use super::{AnyId, ContourRec, Id, Node, RefSet, Walk, Walker, walk_body, walk_i
 use super::topo::topo;
 use crate::records::{
     ArrayAxis, ArrayRow, AugerFeature, AxisOnBody, BodyAxis, BodyBooleanFeature, ChamferFeature, ChamferReference,
-    CircularArrayFeature, Combine, DraftFeature, EdgeOwnRadius, EdgePath, EdgeStep, Extent, FaceCopyFeature, FaceRef,
-    FaceSection, FeatureKind, FeaturePlane, FilletFeature, HoleFeature, HolePlace, ImportFeature, InstanceFeature,
-    LinearArrayFeature, LoftFeature, LoftResult, MeshPieceFeature, MeshRecognisedFeature, MeshSolidFeature,
-    MirrorFeature, MirrorPartFeature, MoveFeature, OffsetSurfaceFeature, PatchFeature, PieceFeature, PointRadius,
-    PrimitiveFeature, PrismFeature, PushFaceFeature, RemoveFaceFeature, RevolveAxis, RevolveFeature, RowStep,
-    ShellFeature, SplitBodyFeature, SplitFaceFeature, StitchFeature, SurfaceReplaceFeature, SweepFeature, SweepPath,
-    Target, ThickenFeature, ThickenJoin, ThreadFeature, TrimFeature, VertexPair, VertexRadius,
+    CircularArrayFeature, Combine, DraftFeature, EdgeOwnChamfer, EdgeOwnRadius, EdgePath, EdgeStep, Extent,
+    FaceCopyFeature, FaceRef, FaceSection, FeatureKind, FeaturePlane, FilletFeature, HoleFeature, HolePlace,
+    ImportFeature, InstanceFeature, LinearArrayFeature, LoftFeature, LoftResult, MeshPieceFeature,
+    MeshRecognisedFeature, MeshSolidFeature, MirrorFeature, MirrorPartFeature, MoveFeature, OffsetSurfaceFeature,
+    PatchFeature, PieceFeature, PointRadius, PrimitiveFeature, PrismFeature, PushFaceFeature, RemoveFaceFeature,
+    RevolveAxis, RevolveFeature, RowStep, ShellFeature, SplitBodyFeature, SplitFaceFeature, StitchFeature,
+    SurfaceReplaceFeature, SweepFeature, SweepPath, Target, ThickenFeature, ThickenJoin, ThreadFeature, TrimFeature,
+    VertexPair, VertexRadius,
 };
 
 impl Walk for Node {
@@ -261,9 +262,13 @@ fn finishes(w: &mut dyn Walker, kind: &mut FeatureKind) {
                 topo(w, vertex);
             }
         }
-        FeatureKind::Chamfer(ChamferFeature { source, edges, size: _, reference, reach: _, corner: _ }) => {
+        FeatureKind::Chamfer(ChamferFeature { source, edges, size: _, reference, reach: _, corner: _, edge_sizes }) => {
             walk_body(w, source);
             topo(w, edges);
+            for own in edge_sizes {
+                let EdgeOwnChamfer { edge, size: _ } = own;
+                topo(w, edge);
+            }
             let ChamferReference { face, otherwise: _, order: _ } = reference;
             if let Some(face) = face {
                 topo(w, face);

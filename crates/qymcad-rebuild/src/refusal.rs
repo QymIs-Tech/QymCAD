@@ -66,6 +66,8 @@ pub enum RebuildRefusal {
     EdgeRadiiMixed,
     /// One edge of a fillet is given a radius of its own twice.
     EdgeRadiusTwice,
+    /// An edge of a chamfer named in two sets of edges given a size of their own.
+    EdgeSizeTwice,
     /// A point along an edge of a fillet stands on an edge the fillet does not round.
     PointOffEdges,
     /// Two points along one edge of a fillet stand at one share of it.
@@ -224,6 +226,7 @@ impl Said for RebuildRefusal {
             RebuildRefusal::ChordAtVertices => Phrase::new(key!("rebuild-chord-at-vertices")),
             RebuildRefusal::EdgeRadiiMixed => Phrase::new(key!("rebuild-edge-radii-mixed")),
             RebuildRefusal::EdgeRadiusTwice => Phrase::new(key!("rebuild-edge-radius-twice")),
+            RebuildRefusal::EdgeSizeTwice => Phrase::new(key!("rebuild-edge-size-twice")),
             RebuildRefusal::PointOffEdges => Phrase::new(key!("rebuild-point-off-edges")),
             RebuildRefusal::PointsAtOneShare => Phrase::new(key!("rebuild-points-at-one-share")),
             RebuildRefusal::FaceNotRound => Phrase::new(key!("rebuild-face-not-round")),
@@ -311,6 +314,7 @@ impl Said for RebuildRefusal {
             | RebuildRefusal::ChordAtVertices
             | RebuildRefusal::EdgeRadiiMixed
             | RebuildRefusal::EdgeRadiusTwice
+            | RebuildRefusal::EdgeSizeTwice
             | RebuildRefusal::PointOffEdges
             | RebuildRefusal::PointsAtOneShare
             | RebuildRefusal::FaceNotRound

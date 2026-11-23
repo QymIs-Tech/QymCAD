@@ -83,6 +83,7 @@ fn deleting_a_rounding_does_not_break_a_chamfer_on_the_other_side() {
         reference: ChamferReference { face: None, otherwise: FaceOfPair::First, order: qymcad_doc::LegOrder::Axes },
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::ChamferCorner::Flat,
+        edge_sizes: Vec::new(),
     });
     let chamfer = made_node(&mut bench, spec);
     bench.settle();
@@ -170,6 +171,7 @@ fn what_stands_on_a_red_node_is_red_too() {
         reference: ChamferReference { face: None, otherwise: FaceOfPair::First, order: qymcad_doc::LegOrder::Axes },
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::ChamferCorner::Flat,
+        edge_sizes: Vec::new(),
     });
     let chamfer = made_node(&mut bench, spec);
     bench.settle();
@@ -214,6 +216,7 @@ fn deleting_a_pocket_on_the_part_body_does_not_break_the_chamfer_below_it() {
         reference: ChamferReference { face: None, otherwise: FaceOfPair::First, order: qymcad_doc::LegOrder::Axes },
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::ChamferCorner::Flat,
+        edge_sizes: Vec::new(),
     });
     let chamfer = made_node(&mut bench, spec);
     bench.settle();
@@ -244,6 +247,7 @@ fn every_reader_of_a_rounding_deleted_reads_the_body_under_it() {
         reference: ChamferReference { face: None, otherwise: FaceOfPair::First, order: qymcad_doc::LegOrder::Axes },
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::ChamferCorner::Flat,
+        edge_sizes: Vec::new(),
     });
     let chamfer = made_node(&mut bench, spec);
     bench.settle();

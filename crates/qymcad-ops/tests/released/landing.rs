@@ -99,6 +99,7 @@ impl Blend {
                 },
                 reach: qymcad_doc::EdgeReach::TangentChain,
                 corner: qymcad_doc::ChamferCorner::Flat,
+                edge_sizes: Vec::new(),
             })
         };
         let at_vertices = match self {

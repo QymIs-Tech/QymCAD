@@ -339,6 +339,12 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
 
     let first = rows.literal();
     let second = rows.literal();
+    let set_first = rows.literal();
+    let set_angle = rows.literal();
+    let set = EdgeOwnChamfer {
+        edge: edge_picks(1),
+        size: ChamferSize::DistanceAngle { distance: set_first.value, angle: set_angle.value },
+    };
     let chamfer = ChamferFeature {
         source: on.body,
         edges: edge_picks(3),
@@ -346,10 +352,22 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
         reference: ChamferReference { face: None, otherwise: FaceOfPair::First, order: LegOrder::Walk },
         reach: EdgeReach::PickedOnly,
         corner: ChamferCorner::Mitre,
+        edge_sizes: vec![set],
     };
     let chamfer = fixture::node(edit, on.part, FeatureKind::Chamfer(chamfer));
     rows.keep("chamfer first distance".to_owned(), feature(chamfer, FeatureField::ChamferDistance), first.number);
     rows.keep("chamfer second distance".to_owned(), feature(chamfer, FeatureField::ChamferSecond), second.number);
+    let set_slot = EdgeSlot { index: 0 };
+    rows.keep(
+        "chamfer leg of a set".to_owned(),
+        feature(chamfer, FeatureField::OwnChamferDistance(set_slot)),
+        set_first.number,
+    );
+    rows.keep(
+        "chamfer angle of a set".to_owned(),
+        feature(chamfer, FeatureField::OwnChamferSecond(set_slot)),
+        set_angle.number,
+    );
 
     let thickness = rows.literal();
     let side = ShellSide::Inward;
