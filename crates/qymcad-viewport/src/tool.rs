@@ -48,12 +48,65 @@ pub fn tool_overlays(
     list
 }
 
+/// WHAT A REFUSAL OF THE TOOL NAMES OVER THE VIEW: the edges it names (of a fillet that refused its radius, the edges
+/// the kernel named of a blend it did not build) and the bodies they are lit on - each body an edge the tool picked
+/// among them stands on, or, where it picked none of them, each body of its picks, once. A refusal of the trial stands
+/// in the stage, the preview of a result let go.
+struct RefusedEdges {
+    items: Vec<qymcad_doc::ItemRef>,
+    names: Vec<qymcad_doc::NameId>,
+}
+
+/// What the refusal the tool stands at names over the view; nothing where it stands at none or names no edge.
+fn refused_edges_of(view: &ToolView<'_>) -> RefusedEdges {
+    let none = RefusedEdges { items: Vec::new(), names: Vec::new() };
+    let qymcad_tool::Stage::Refused { refusal, .. } = view.stage else { return none };
+    let qymcad_doc::RefusalCode::Kernel(kernel) = &refusal.cause else { return none };
+    let names = kernel.reason.edges();
+    if names.is_empty() {
+        return none;
+    }
+    let picks = held_picks(view);
+    let is_named = |picked: &qymcad_select::Picked| picked.sub.is_some_and(|sub| names.contains(&sub.name()));
+    // the body of an edge picked and named; where none picked is named (an edge further along the chain), the bodies
+    // of the edges picked
+    let any_named = picks.iter().any(is_named);
+    let mut items: Vec<qymcad_doc::ItemRef> = Vec::new();
+    for picked in picks.iter().filter(|p| !any_named || is_named(p)) {
+        if !items.contains(&picked.item) {
+            items.push(picked.item);
+        }
+    }
+    RefusedEdges { items, names }
+}
+
+impl RefusedEdges {
+    /// Whether `picked` is an edge this refusal names on a body it is lit on: lit as refused, not as held.
+    fn holds(&self, picked: &qymcad_select::Picked) -> bool {
+        self.items.contains(&picked.item) && picked.sub.is_some_and(|sub| self.names.contains(&sub.name()))
+    }
+
+    /// The edges named, lit in the colour of a refusal on the bodies they are lit on.
+    fn lit(&self, scene: &qymcad_scene::Scene, sag: qymcad_math::Length) -> Vec<Overlay> {
+        self.items
+            .iter()
+            .flat_map(|item| crate::edges_lit(scene, *item, &self.names, OverlayRole::Refusal, sag))
+            .collect()
+    }
+}
+
 /// THE PICKS THE TOOL IN HAND HOLDS, LIT: every thing of the model a slot holds (a face, an edge, a body, a record of a
 /// sketch), lit as the selection is ([`crate::picked_overlays`]), as the released commands lit what they had taken.
-/// Reported behaviour: an edge taken by the fillet stood unlit, nothing in the view telling it was held.
+/// Reported behaviour: an edge taken by the fillet stood unlit, nothing in the view telling it was held. The edges the
+/// refusal the tool stands at names are lit in the colour of a refusal, an edge picked among them as refused and not as
+/// held: lit as both, the light of the pick covered the refusal.
 #[must_use]
 pub fn held_picks_overlays(scene: &qymcad_scene::Scene, view: &ToolView<'_>, sag: qymcad_math::Length) -> OverlayList {
-    crate::picked_overlays(scene, &held_picks(view), sag)
+    let refused = refused_edges_of(view);
+    let held: Vec<qymcad_select::Picked> = held_picks(view).into_iter().filter(|p| !refused.holds(p)).collect();
+    let mut list = crate::picked_overlays(scene, &held, sag);
+    list.items.extend(refused.lit(scene, sag));
+    list
 }
 
 /// The things of the model the shown slots of the tool in hand hold: a slot kept out of sight (the end a reopened

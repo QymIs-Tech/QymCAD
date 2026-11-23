@@ -537,6 +537,20 @@ pub fn hit_overlays(scene: &Scene, hit: &Hit, how: HitLight, layouts: &[&dyn Hit
     list
 }
 
+/// The edges `names` of `item` lit in the meaning `role`, each as a pick of it lights it; an edge the scene does not
+/// show lights nothing.
+#[must_use]
+pub fn edges_lit(
+    scene: &Scene,
+    item: ItemRef,
+    names: &[qymcad_doc::NameId],
+    role: OverlayRole,
+    sag: qymcad_math::Length,
+) -> Vec<Overlay> {
+    let light = Lit { scene, role, sag };
+    names.iter().filter_map(|name| light.edge_named(item, *name)).collect()
+}
+
 /// THE OVERLAYS OF THE SELECTION: what is selected and is not painted as selected by the scene's own look (a face, an
 /// edge or a vertex of a body, a datum, a thing of a sketch, a whole body, every body of a component), in the colour
 /// of the selection.

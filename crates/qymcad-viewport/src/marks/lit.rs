@@ -38,7 +38,11 @@ impl Lit<'_> {
     }
 
     pub(super) fn edge(&self, item: ItemRef, edge: SubRef) -> Option<Overlay> {
-        let shown = self.scene.edge(EdgeKey { item, name: edge.name() })?;
+        self.edge_named(item, edge.name())
+    }
+
+    pub(super) fn edge_named(&self, item: ItemRef, name: qymcad_doc::NameId) -> Option<Overlay> {
+        let shown = self.scene.edge(EdgeKey { item, name })?;
         Some(self.line(shown.points().to_vec()))
     }
 

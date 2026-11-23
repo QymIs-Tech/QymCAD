@@ -1,0 +1,116 @@
+//! A REFUSED BLEND LIGHTS ITS EDGE IN THE VIEW, driven through the window: on the block 40 x 30 x 10 the top front edge
+//! taken by the fillet, and by the chamfer, at a size the faces hold shows no colour of a refusal; at 12, past the 10 of
+//! the front face, the edge the refusal names stands lit in the colour of a refusal said in words (the fillet refused
+//! as past its faces, the chamfer as a leg too big, the edge named by the kernel); brought back to 2, the light goes.
+
+use qymcad_harness::{Driver, Fixture};
+use qymcad_math::Point3;
+use qymcad_raster::{PixelAt, Rgba8};
+use qymcad_tool::{Aim, Code, FieldKey, code};
+
+use crate::start;
+
+/// The middle of the top front edge of the block.
+const TOP_FRONT: Point3 = Point3 { x: 20.0, y: 0.0, z: 10.0 };
+/// How far a channel of a pixel may stand off the colour of a refusal and count as it: the edge of a lit line is mixed
+/// with what it is drawn over.
+const NEAR: u8 = 12;
+/// How many pixels of the colour of a refusal along the edge make it lit: the middle three quarters of the edge are
+/// some hundred points long on the screen.
+const LIT_AT_LEAST: usize = 40;
+/// How far off the line of the edge on the screen a pixel counts as on it, points: the width of a lit line and more.
+const ALONG: f32 = 4.0;
+/// A place of space off the block, where the pointer rests while the view is looked at.
+const OFF_THE_BODY: Point3 = Point3 { x: 20.0, y: -40.0, z: 30.0 };
+/// How many frames are drawn after the trial answered before the window is looked at.
+const FRAMES_AFTER: u32 = 4;
+/// The ends of the middle of the top front edge looked along: away from the corners, where the words of the bar and
+/// the other edges stand.
+const ALONG_FROM: Point3 = Point3 { x: 5.0, y: 0.0, z: 10.0 };
+const ALONG_TO: Point3 = Point3 { x: 35.0, y: 0.0, z: 10.0 };
+
+/// A line on the screen, points.
+#[derive(Clone, Copy, Debug)]
+struct ScreenLine {
+    from: egui::Pos2,
+    to: egui::Pos2,
+}
+
+/// How many pixels of the window as the last frame drew it, within [`ALONG`] of `line`, stand within [`NEAR`] of
+/// `colour` (a check's window has one pixel to the point).
+fn pixels_along(driver: &Driver, line: ScreenLine, colour: egui::Color32) -> usize {
+    let picture = driver.harness().window_picture().expect("a picture of the window").picture;
+    let ScreenLine { from, to } = line;
+    let run = to - from;
+    let off = |p: egui::Pos2| {
+        let t = ((p - from).dot(run) / run.length_sq()).clamp(0.0, 1.0);
+        (from + run * t - p).length()
+    };
+    let near = |a: u8, b: u8| a.abs_diff(b) <= NEAR;
+    let size = picture.size();
+    let width = u16::try_from(size.width).unwrap_or(u16::MAX);
+    let height = u16::try_from(size.height).unwrap_or(u16::MAX);
+    let mut count = 0;
+    for row in 0..height {
+        for column in 0..width {
+            if off(egui::pos2(f32::from(column), f32::from(row))) > ALONG {
+                continue;
+            }
+            if picture
+                .at(PixelAt { column: u32::from(column), row: u32::from(row) })
+                .is_some_and(|Rgba8 { r, g, b, .. }| near(r, colour.r()) && near(g, colour.g()) && near(b, colour.b()))
+            {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+/// A blend of the table: its tool and its size field.
+#[derive(Clone, Debug)]
+struct Form {
+    tool: Code,
+    size: Code,
+}
+
+/// The pixels of the colour of a refusal along the edge with the size of `form` typed as `size`.
+fn lit_at(driver: &mut Driver, form: &Form, size: &str, refusal: egui::Color32) -> usize {
+    driver.type_field(&FieldKey::of(form.size.clone()), size).expect("the size typed");
+    driver.settle().expect("the trial answered");
+    // the frames after the answer draw what it came to
+    driver.frames_seen(FRAMES_AFTER, |_| {});
+    let from = driver.on_screen(ALONG_FROM).expect("the edge on the screen");
+    let to = driver.on_screen(ALONG_TO).expect("the edge on the screen");
+    pixels_along(driver, ScreenLine { from, to }, refusal)
+}
+
+#[test]
+fn a_blend_refused_lights_the_edge_it_names_in_the_colour_of_a_refusal() {
+    let forms =
+        [Form { tool: code!("fillet"), size: code!("radius") }, Form { tool: code!("chamfer"), size: code!("leg") }];
+    let mut faults = Vec::new();
+    for form in forms {
+        let mut driver = start(&format!("refused-edge-lit-{}", form.tool.as_str()));
+        Fixture::Block.build(&mut driver).expect("the block");
+        let refusal = crate::sketch::role_colour(&driver, qymcad_scheme::Role::ErrorMild);
+        let tool = driver.tool("part", form.tool.clone()).expect("the tool");
+        driver.take(&tool).expect("taken");
+        driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the top front edge clicked");
+        driver.settle().expect("settled");
+        // the pointer off the body, so that what the view lights on the edge is the tool's and not the pointer's
+        let off = driver.on_screen(OFF_THE_BODY).expect("a place off the body on the screen");
+        driver.rest_over(off);
+        let held = lit_at(&mut driver, &form, "2", refusal);
+        let refused = lit_at(&mut driver, &form, "12", refusal);
+        let back = lit_at(&mut driver, &form, "2", refusal);
+        driver.quit();
+        if refused < LIT_AT_LEAST || refused <= 4 * held.max(back) {
+            faults.push(format!(
+                "{}: pixels of a refusal at 2 {held}, at 12 {refused}, at 2 again {back}",
+                form.tool.as_str()
+            ));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

@@ -475,6 +475,8 @@ pub enum OverlayRole {
     Warning,
     /// An error.
     Error,
+    /// What a refusal names over the view: an edge a blend stopped at, in the colour of a refusal said in words.
+    Refusal,
 }
 
 /// A small drawing in logical points about its anchor, x to the right and y down: the same pieces on every painter.
