@@ -2,29 +2,44 @@
 //! its outer (convex) edges or its inner (concave) edges. Every rule but the first is written as a description, so the
 //! set follows the part: a boss added upstream brings its edges into "the outer edges", where a list of names stays as
 //! it was. The edges where two sets of faces meet are the menu's to expand ([`qymcad_tool::Expansion`]), not a rule's.
-//! The one job owned here: the mode, its slot of the body, the query each choice writes and the way a recorded query
-//! opens again.
+//! The one job owned here: the mode, the slot of the edges, the query each choice writes and the way a recorded query
+//! opens again. A rule over the body takes its body from the slot of the edges - an edge or a face of it clicked - so
+//! the fields of the size stand at what was clicked, and Esc lets the clicks go as it does the edges picked.
 
-use qymcad_doc::{BodyRef, Lean, TopoQuery};
+use qymcad_doc::{BodyRef, Cardinality, Lean, TopoQuery, TopoRef};
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_pick::WantKind;
 use qymcad_tool::{
-    ChoiceKey, ChoicesLook, Condition, ModeIs, ModeKey, Need, OptionWords, Shown, SlotKey, SlotSpec, Takes, ToolRead,
-    ToolState, Wanted, usual,
+    ChoiceKey, ChoicesLook, Condition, ModeIs, ModeKey, Need, OptionWords, Shown, SlotKey, SlotSpec, SwitchKey,
+    ToolRead, ToolState, Wanted, usual,
 };
 
-use super::kit::{self, EdgesOrFaces, SlotDraft};
+use super::edges::edges_said;
+use super::kit::{self, EdgesOrFaces, MANY, SlotDraft};
+use super::taken::chain_taken;
 use crate::common::{PartFault, body_of, builtin, put_body};
 
-/// The mode of the rule, its choices and the slot of the body the rules over the body read.
+/// THE SLOT OF THE EDGES, `key`: sharp edges and faces, many - the edges picked (every edge of a face picked), or,
+/// under a rule over the body, what names the body.
+pub(super) fn edges_slot(key: &SlotKey) -> SlotSpec {
+    kit::slot(SlotDraft {
+        key: key.clone(),
+        ask: key!("hint-body-edges"),
+        readout: key!("cmd-taken-edges"),
+        kinds: vec![WantKind::SharpEdge, WantKind::Face],
+        takes: MANY,
+        need: Need::Required,
+        shown: Shown::Always,
+    })
+}
+
+/// The mode of the rule and its choices.
 pub(super) struct Rule {
     group: ModeKey,
     picked: ChoiceKey,
     every: ChoiceKey,
     outer: ChoiceKey,
     inner: ChoiceKey,
-    /// The body every edge, the outer or the inner edges of which are taken.
-    body: SlotKey,
 }
 
 /// Which edges a rule takes: the ones picked, or the edges of the whole body, of one lean or of either.
@@ -80,7 +95,6 @@ impl Rule {
             every: ChoiceKey::new("edges-every")?,
             outer: ChoiceKey::new("edges-outer")?,
             inner: ChoiceKey::new("edges-inner")?,
-            body: SlotKey::new("edges-body")?,
         })
     }
 
@@ -129,10 +143,15 @@ impl Rule {
         Condition::Any(vec![is(&self.every), is(&self.outer), is(&self.inner)])
     }
 
-    /// When the edges are the ones picked - no rule over the body in force, a state that holds no rule too: the slot of
-    /// the edges is offered, and the laws of single edges (a radius each, points along) hold, only then.
+    /// When the edges are the ones picked - no rule over the body in force, a state that holds no rule too: the laws of
+    /// single edges (a radius each, points along) hold only then.
     pub(super) fn by_picks(&self) -> Condition {
         Condition::Not(Box::new(self.over_body()))
+    }
+
+    /// `condition` while the edges are the ones picked: a law of single edges shown only then.
+    pub(super) fn on_picks(&self, condition: Condition) -> Condition {
+        Condition::All(vec![condition, self.by_picks()])
     }
 
     /// Which edges the rule chosen in `state` takes.
@@ -150,25 +169,42 @@ impl Rule {
         self.taken(inputs.choice(&self.group)) == Taken::Picked
     }
 
-    /// The slot of the body of the rules over the whole body.
-    pub(super) fn slots(&self) -> Vec<SlotSpec> {
-        vec![kit::slot(SlotDraft {
-            key: self.body.clone(),
-            ask: key!("hint-rule-body"),
-            readout: key!("opt-selected-n"),
-            kinds: vec![WantKind::Body],
-            takes: Takes::One,
-            need: Need::Required,
-            shown: Shown::When(self.over_body()),
-        })]
+    /// Whether the edges of `state` are the ones picked, as [`Rule::by_picks`] says.
+    pub(super) fn picks_in(&self, state: &ToolState) -> bool {
+        self.taken(state.choice(&self.group)) == Taken::Picked
+    }
+
+    /// THE EDGES LIT BEFORE ENTER beyond the clicks: under a rule over the body, every edge of the set it names, as the
+    /// body stands now; of the edges picked, the tangent chain the kernel lays ([`chain_taken`]).
+    pub(super) fn lit(
+        &self,
+        state: &ToolState,
+        edges: &SlotKey,
+        tangent: &SwitchKey,
+        read: &ToolRead<'_>,
+    ) -> Vec<qymcad_select::Picked> {
+        let Some(query) = self.taken(state.choice(&self.group)).query() else {
+            return chain_taken(state, edges, tangent, read);
+        };
+        let Some(source) = state.values(edges).iter().find_map(body_of) else { return Vec::new() };
+        let set = TopoRef { query, expect: Cardinality::AtLeastOne };
+        read.facts
+            .names_now(source, &set)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|name| qymcad_select::Picked {
+                item: qymcad_doc::ItemRef::Body(source),
+                sub: Some(qymcad_select::SubRef::edge(source, name)),
+            })
+            .collect()
     }
 
     /// THE EDGES THE RULE IN FORCE NAMES: the picks of `edges` as [`kit::edges_or_faces`] reads them, or every edge of
-    /// the body picked whatever way it goes, or only its convex or its concave ones.
+    /// the body they lie on whatever way it goes, or only its convex or its concave ones.
     ///
     /// # Errors
     ///
-    /// [`Wanted::Slot`] for the slot of the edges or of the body left empty.
+    /// [`Wanted::Slot`] for the slot of the edges left empty.
     pub(super) fn edges(
         &self,
         inputs: usual::Inputs<'_>,
@@ -178,13 +214,12 @@ impl Rule {
         let Some(query) = self.taken(inputs.choice(&self.group)).query() else {
             return kit::edges_or_faces(inputs, edges, read);
         };
-        let source =
-            inputs.items(&self.body).iter().find_map(body_of).ok_or_else(|| Wanted::Slot(self.body.clone()))?;
+        let source = kit::body_in(inputs, edges)?;
         Ok(EdgesOrFaces { source, query })
     }
 
-    /// The edges a recorded `query` names put back: the rule it was written by in force, and its body in its slot, or
-    /// the picks as [`kit::put_edges_or_faces`] puts them.
+    /// The edges a recorded `query` names put back: the rule it was written by in force and its body in the slot of
+    /// the edges, or the picks as [`kit::put_edges_or_faces`] puts them.
     pub(super) fn read_back(&self, state: &mut ToolState, edges: &SlotKey, body: BodyRef, query: &TopoQuery) {
         let choice = match Taken::of(query) {
             Taken::Picked => &self.picked,
@@ -196,19 +231,20 @@ impl Rule {
         if *choice == self.picked {
             kit::put_edges_or_faces(state, edges, body, query);
         } else {
-            put_body(state, &self.body, body);
+            put_body(state, edges, body);
         }
     }
 
-    /// The words of a rule over the body: the set it names, which follows the part; none for the edges picked.
-    pub(super) fn said(&self, state: &ToolState) -> Option<OptionWords> {
+    /// THE WORDS OF THE EDGES TAKEN: of a rule over the body, the set it names, which follows the part; of the edges
+    /// picked in `edges`, as [`edges_said`] reads them.
+    pub(super) fn said(&self, state: &ToolState, edges: &SlotKey) -> Option<OptionWords> {
         let what = match self.taken(state.choice(&self.group)) {
-            Taken::Picked => return None,
+            Taken::Picked => return edges_said(state, edges),
             Taken::Body { lean: None } => key!("expand-every-edge"),
             Taken::Body { lean: Some(Lean::Convex) } => key!("expand-convex-edges"),
             Taken::Body { lean: Some(Lean::Concave) } => key!("expand-concave-edges"),
         };
         let what = Arg::Phrase(Box::new(Phrase::new(what)));
-        usual::slot_said(state, &self.body, Phrase::new(key!("expand-described")).with("what", what))
+        usual::slot_said(state, edges, Phrase::new(key!("expand-described")).with("what", what))
     }
 }

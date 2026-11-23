@@ -46,6 +46,7 @@ mod part_profile;
 mod part_reach;
 mod part_refused;
 mod part_reopen;
+mod part_rule;
 mod part_thread;
 mod part_tools;
 mod part_view;

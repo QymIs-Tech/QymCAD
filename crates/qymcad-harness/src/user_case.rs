@@ -165,6 +165,8 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
     let top = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH / 2.0, z: HOUSING_HEIGHT });
     let shelled = part_tool(driver, code!("shell"), vec![top], vec![Typed::number(code!("thickness"), 2.0)]);
     watch.step(driver, "the housing shelled 2 from its top", shelled);
+    let bevelled = inner_bevelled(driver);
+    watch.step(driver, "the inner edges of the housing bevelled 0.5 by rule, the housing clicked", bevelled);
     let inner = inner_rounded(driver);
     watch.step(driver, "the inner edges of the housing rounded 0.5 by rule, the housing clicked", inner);
     let front = Point3 { x: HOUSING_WIDTH / 2.0, y: 0.0, z: HOUSING_HEIGHT / 2.0 };
@@ -329,9 +331,31 @@ fn inner_rounded(driver: &mut Driver) -> Result<StepKind, DriverError> {
     )
 }
 
+/// THE INNER EDGES OF THE SHELLED HOUSING BEVELLED 0.5 BY RULE: the rule "the inner edges" chosen in the list of the
+/// chamfer's bar, the housing clicked by its front; the rounding by rule after it takes the inner edges the bevels
+/// leave at their feet.
+fn inner_bevelled(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    let front = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: 0.0, z: HOUSING_HEIGHT / 2.0 });
+    part_tool_switched(
+        driver,
+        code!("chamfer"),
+        Switched {
+            picks: vec![front],
+            values: vec![Typed::number(code!("leg"), 0.5)],
+            switches: vec![switch(code!("tangent"), qymcad_tool::Lit::On)],
+            modes: vec![
+                mode_of(qymcad_tool::ModeKey::of(code!("edges-by")), code!("edges-inner")),
+                mode_of(qymcad_tool::ModeKey::of(code!("corner")), code!("flat")),
+            ],
+        },
+    )
+}
+
 /// A CORNER OF THE LID BEVELLED, BLENDED: the three edges meeting at its outer corner farthest from the origin, clicked
-/// 0.5 from the corner along each, bevelled 0.5 with the corner blended standing back 1 - past the leg, short of the 2 of
-/// the edge across the thickness the outer face was extruded by.
+/// 0.5 from the corner along each, bevelled 0.5 with the corner blended standing back 1 - past the leg, short of the 2
+/// of the edge across the thickness the outer face was extruded by.
+///
+/// The rule "picked" is named: the chamfer keeps the rule it was last used with, the inner edges of the housing.
 fn lid_blended(driver: &mut Driver, part: AnyId) -> Result<StepKind, DriverError> {
     let lid = body_box(driver, part).ok_or(DriverError::NotRunning)?;
     let at = |x: f64, y: f64, z: f64| Aim::Edge(Point3 { x, y, z });
@@ -341,7 +365,10 @@ fn lid_blended(driver: &mut Driver, part: AnyId) -> Result<StepKind, DriverError
         at(lid.max.x, lid.max.y, lid.max.z - 0.5),
     ];
     let values = vec![Typed::number(code!("leg"), 0.5), Typed::number(code!("setback"), 1.0)];
-    let modes = vec![mode_of(qymcad_tool::ModeKey::of(code!("corner")), code!("blend"))];
+    let modes = vec![
+        mode_of(qymcad_tool::ModeKey::of(code!("edges-by")), code!("edges-picked")),
+        mode_of(qymcad_tool::ModeKey::of(code!("corner")), code!("blend")),
+    ];
     part_tool_switched(driver, code!("chamfer"), Switched { picks, values, switches: Vec::new(), modes })
 }
 

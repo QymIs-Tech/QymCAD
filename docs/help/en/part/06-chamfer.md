@@ -13,6 +13,10 @@ Key **C**.
 3. The values go into the fields at the geometry; the preview shows the cut before it is applied. **Enter** applies,
    **Esc** cancels.
 
+**Edges** in the bar above works as for a fillet: **Picked** takes the edges and faces you click; **Every edge of the
+body**, **The outer edges** and **The inner edges** take the edges of the body you click, and the set follows the part.
+The tool opens with the rule it was last used with. A size per edge is offered for picked edges only.
+
 **Along tangent edges** in the bar above works as for a fillet: ticked, the edges that go on smoothly from a picked edge
 are cut with it; unticked, only the picked edges, the chamfer ending square at their ends.
 
@@ -40,6 +44,8 @@ a fillet lowers stress concentration. On a hole a chamfer is a countersink; if t
 
 ## If it did not work
 
+- **The geometry was not found**, with **The inner edges** or **The outer edges** chosen — the body has no edge of
+  that kind: choose another rule in **Edges**, or pick the edges.
 - The leg is refused before **Enter** — it is more than the neighbouring face allows; the reason is written at the
   field.
 - The node is yellow, some edges stayed sharp — those edges could not be taken, the rest are cut. Open the node with a

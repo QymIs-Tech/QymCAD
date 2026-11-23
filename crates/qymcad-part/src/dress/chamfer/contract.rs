@@ -8,13 +8,30 @@ use qymcad_math::Point3;
 use qymcad_phrase::key;
 use qymcad_tool::{
     Aim, ChoiceKey, FieldCase, FixtureCase, ItemCase, ItemField, Lit, ModeCase, ModeIs, ModeKey, ModeOutcome, Outcome,
-    RefusalCase, RefusalKind, SwitchCase, SwitchIs, WorkbenchId,
+    RefusalCase, RefusalKind, SwitchCase, SwitchIs, Within, WorkbenchId,
 };
 
 use super::super::edges::{FILLET_TOO_WIDE, TOP_FRONT, WIDE};
 use super::super::kit::{self, BLOCK, Basis, BlockSize, Dressed, Dressing, Size, cylinder};
 use super::{CHAMFER_ANGLE, CHAMFER_LEG, CORNER_SETBACK, Chamfer};
 use crate::common::PartFault;
+use qymcad_tool::kit::builtin;
+
+/// The block with every edge bevelled by the leg `d`, its corners flat: a prism of d^2 / 2 along each edge, less what
+/// three prisms take twice at each corner - of the cube of the leg there they take three halves together and a quarter
+/// of it is kept, three quarters too much - and less the tetrahedron of the patch of each flat corner, d^3 / 12; 6
+/// faces, 12 bevels and 8 patches, 24 edges along the bevels and 3 round each patch. Measured on the kernel's build:
+/// 11658.0 mm^3 and 26 faces flat, against 11660.25 and 18 mitred, which the slack tells apart.
+fn all_bevelled(d: f64) -> Outcome {
+    let BlockSize { width: a, depth: b, height: c } = BLOCK;
+    let volume = a * b * c - 2.0 * d * d * (a + b + c) + (6.0 - 2.0 / 3.0) * d.powi(3);
+    let body = kit::in_block(Size { volume, faces: 26, edges: 48 }, BLOCK);
+    Outcome::Within(Box::new(Within { outcome: body, within: ALL_BEVELLED_WITHIN }))
+}
+
+/// How far the block bevelled along every edge may stand off its worked-out volume, mm^3: a quarter of the 2.25 between
+/// the flat corners and the mitred ones.
+const ALL_BEVELLED_WITHIN: f64 = 0.5;
 
 /// The cylinder of the fixture with the rim of its top chamfered by `d`: the triangle d^2 / 2 swept round the axis at
 /// the radius of its centroid, d / 3 in from the side (Pappus).
@@ -82,7 +99,7 @@ fn cornered(cut: &CornerCut) -> Outcome {
 
 /// The block with its corner blended to `cut`, within the stray of the patch.
 fn blended(cut: &CornerCut) -> Outcome {
-    Outcome::Within(Box::new(qymcad_tool::Within { outcome: cornered(cut), within: CORNER_BLEND_WITHIN }))
+    Outcome::Within(Box::new(Within { outcome: cornered(cut), within: CORNER_BLEND_WITHIN }))
 }
 
 /// The setback the contracts type into a chamfer reopened.
@@ -158,6 +175,7 @@ pub(in crate::dress) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFau
         .chain([&recipe.corner.flat, &recipe.corner.mitre, &recipe.corner.blend].map(|c| mode(&recipe.corner.group, c)))
         .map(|mode| ModeCase { mode, outcome: ModeOutcome::Builds(cut.clone()) })
         .collect();
+    contract.modes.extend(rule_cases(&recipe));
     // a click on a corner of the body takes the edge nearest it, as the released chamfer took it (`pick_edge_3d`:
     // only the fillet ranks a corner over an edge), so a corner is no wrong pick of the chamfer
     let mut fixtures = vec![FixtureCase {
@@ -193,4 +211,18 @@ pub(in crate::dress) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFau
     contract.kernel_refusal =
         Some(RefusalCase { field: recipe.leg.clone(), value: FILLET_TOO_WIDE, refused: RefusalKind::Kernel });
     Ok(Dressing { tool: Dressed::tool(recipe), contract })
+}
+
+/// The rules of the edges and what each makes of the ordinary clicks.
+fn rule_cases(recipe: &Chamfer) -> Vec<ModeCase> {
+    // by rule the edge clicked names the body: every edge of the block, all of them outer, bevelled; it has no inner
+    // edge to bevel
+    vec![
+        ModeCase { mode: recipe.rule.choice_every(), outcome: ModeOutcome::Builds(all_bevelled(CHAMFER_LEG)) },
+        ModeCase { mode: recipe.rule.choice_outer(), outcome: ModeOutcome::Builds(all_bevelled(CHAMFER_LEG)) },
+        ModeCase {
+            mode: recipe.rule.choice_inner(),
+            outcome: ModeOutcome::Refuses(RefusalKind::Said(builtin(key!("ref-not-found")))),
+        },
+    ]
 }

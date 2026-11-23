@@ -15,6 +15,7 @@ use super::super::kit::Dressed;
 use super::super::kit::{self, BLOCK, Basis, BlockSize, Dressing, Size, cylinder};
 use super::{CORNER_SETBACK, FILLET_CHORD, FILLET_RADIUS, FILLET_RHO, FILLET_VARIED_TOO_WIDE, Fillet, TOP_FRONT, WIDE};
 use crate::common::PartFault;
+use qymcad_tool::kit::builtin;
 
 /// The right end of the top front edge: the vertex the fillet's contract gives a radius of its own.
 const FRONT_RIGHT: Point3 = Point3 { x: 40.0, y: 0.0, z: 10.0 };
@@ -245,7 +246,10 @@ fn mode_cases(recipe: &Fillet) -> Vec<ModeCase> {
         // edge to round
         ModeCase { mode: recipe.rule.choice_every(), outcome: ModeOutcome::Builds(all_rounded(FILLET_RADIUS)) },
         ModeCase { mode: recipe.rule.choice_outer(), outcome: ModeOutcome::Builds(all_rounded(FILLET_RADIUS)) },
-        ModeCase { mode: recipe.rule.choice_inner(), outcome: ModeOutcome::Refuses(RefusalKind::Structure) },
+        ModeCase {
+            mode: recipe.rule.choice_inner(),
+            outcome: ModeOutcome::Refuses(RefusalKind::Said(builtin(key!("ref-not-found")))),
+        },
         // the vertex clicked holds the radius along: straight or smooth, the radius goes from 2 to 2
         ModeCase {
             mode: ModeIs { group: recipe.transition.group.clone(), choice: recipe.transition.straight.clone() },

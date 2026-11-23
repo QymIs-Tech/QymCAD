@@ -208,7 +208,8 @@ pub(super) fn fill_on_one_body(spec: &ToolSpec, state: &ToolState, pick: &Pick) 
     };
     let Some(body) = element_body(&put.value) else { return answer };
     let held = spec.slots.iter().filter(|slot| takes_elements(slot)).flat_map(|slot| state.values(&slot.key));
-    if held.filter_map(element_body).any(|other| other != body) {
+    // a whole body counts as its body: the one a rule over the body was reopened on
+    if held.filter_map(body_of).any(|other| other != body) {
         return HitAnswer::Refuse(refused(key!("part-pick-other-body"), RefusalPlace::Whole));
     }
     answer
@@ -525,6 +526,11 @@ pub(super) fn switch(key: &SwitchKey, word: Key) -> SwitchSpec {
 /// A one-shot button of the bar, shown always.
 pub(super) fn press(key: &PressKey, word: Key) -> PressSpec {
     PressSpec { key: key.clone(), word: builtin(word), icon: None, shown: Shown::Always, hint: None }
+}
+
+/// While the switch `switch` is ticked.
+pub(super) fn when_on(switch: &SwitchKey) -> qymcad_tool::Condition {
+    qymcad_tool::Condition::Switch(qymcad_tool::SwitchIs { key: switch.clone(), is: Lit::On })
 }
 
 /// Shown while a mode group is set to a choice.

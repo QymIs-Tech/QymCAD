@@ -12,14 +12,14 @@ use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_pick::{Hit, WantKind};
 use qymcad_tool::{
     ChoiceKey, Condition, Derived, FieldDefault, FieldKey, FieldSet, HitAnswer, IconId, Lit, ModeIs, ModeKey, Need,
-    Pick, PressAnswer, PressKey, Shown, SlotKey, SlotValue, SwitchIs, SwitchKey, ToolRead, ToolSpec, ToolState, Wanted,
+    Pick, PressAnswer, PressKey, Shown, SlotKey, SlotValue, SwitchKey, ToolRead, ToolSpec, ToolState, Wanted,
     WorkbenchId, usual,
 };
 
 use super::FILLET;
 use super::kit::{self, BLOCK, BlockSize, FieldDraft, MANY, Recipe, SlotDraft, SpecBase, WIDER};
 use super::per_item::{ItemRead, PerItemDraft, item_values, per_item_field, put_item_values};
-use super::rule::Rule;
+use super::rule::{Rule, edges_slot};
 use crate::common::{PartFault, tool_id};
 use qymcad_tool::FrameHooks;
 use qymcad_tool::kit::builtin;
@@ -111,23 +111,21 @@ struct SlotKeys<'a> {
     vertices: &'a SlotKey,
     points: &'a SlotKey,
     per_edge: &'a SwitchKey,
-    rule: &'a Rule,
+    /// When the edges are the ones picked: the laws of single edges hold only then.
+    picked: &'a Condition,
 }
 
 fn fillet_slots(keys: &SlotKeys<'_>, radius_mode: &Condition) -> Vec<qymcad_tool::SlotSpec> {
-    let SlotKeys { edges, vertices, points, per_edge, rule } = *keys;
-    let by_edge = Condition::Switch(SwitchIs { key: per_edge.clone(), is: Lit::On });
-    let varied =
-        Condition::All(vec![Condition::Filled(edges.clone()), radius_mode.clone(), Condition::Not(Box::new(by_edge))]);
-    let edge_slot = kit::slot(SlotDraft {
-        key: edges.clone(),
-        ask: key!("hint-body-edges"),
-        readout: key!("cmd-taken-edges"),
-        kinds: vec![WantKind::SharpEdge, WantKind::Face],
-        takes: MANY,
-        need: Need::Required,
-        shown: Shown::When(rule.by_picks()),
-    });
+    let SlotKeys { edges, vertices, points, per_edge, picked } = *keys;
+    let by_edge = kit::when_on(per_edge);
+    // a radius at a vertex or at a point is a law of edges picked: under a rule the edge clicked only names the body
+    let varied = Condition::All(vec![
+        Condition::Filled(edges.clone()),
+        radius_mode.clone(),
+        Condition::Not(Box::new(by_edge)),
+        picked.clone(),
+    ]);
+    let edge_slot = edges_slot(edges);
     // a point along an edge is set by the button "Add a point" on the last edge picked, never by a click: a click on
     // an edge picks it or lets it go; the bar empties the points
     let mut point_slot = kit::slot(SlotDraft {
@@ -157,9 +155,6 @@ fn fillet_slots(keys: &SlotKeys<'_>, radius_mode: &Condition) -> Vec<qymcad_tool
         // the points along the edges, each at the share of its edge its field holds and at the radius its field holds
         point_slot,
     ]
-    .into_iter()
-    .chain(rule.slots())
-    .collect()
 }
 
 /// The field of how far a corner stands back, shown while the switch "Set corners back" is ticked.
@@ -171,7 +166,7 @@ fn setback_field(setback: &FieldKey, edges: &SlotKey, corners: &SwitchKey) -> qy
         field: FeatureField::Distance,
         default: CORNER_SETBACK,
         at: edges.clone(),
-        shown: Shown::When(Condition::Switch(SwitchIs { key: corners.clone(), is: Lit::On })),
+        shown: Shown::When(kit::when_on(corners)),
     })
 }
 
@@ -368,6 +363,9 @@ fn point_press(add: &PressKey, shown: Condition) -> qymcad_tool::PressSpec {
 impl Fillet {
     /// The state with a point set on the last edge picked, or the refusal where only faces are picked.
     fn with_point(&self, state: &ToolState) -> PressAnswer {
+        if !self.rule.picks_in(state) {
+            return PressAnswer::Refuse(crate::common::refused(key!("msg-add-point-picked"), RefusalPlace::Whole));
+        }
         let edge = state.values(&self.edges).iter().rev().copied().find(
         |value| matches!(value, SlotValue::Item(picked) if picked.sub.is_some_and(|sub| sub.kind() == TopoKind::Edge)),
     );
@@ -457,7 +455,13 @@ impl Fillet {
         };
         let given = Condition::Any(vec![Condition::Filled(vertices.clone()), Condition::Filled(points.clone())]);
         spec.modes.push(transition_mode(&transition, given));
-        let keys = SlotKeys { edges: &edges, vertices: &vertices, points: &points, per_edge: &per_edge, rule: &rule };
+        let keys = SlotKeys {
+            edges: &edges,
+            vertices: &vertices,
+            points: &points,
+            per_edge: &per_edge,
+            picked: &rule.by_picks(),
+        };
         spec.slots = fillet_slots(&keys, &radius_mode);
         let at_point = AtPoint { share: FieldKey::new("point-share")?, radius: FieldKey::new("point-radius")? };
         let point = point_fields(&at_point, &points, &radius_mode);
@@ -478,11 +482,10 @@ impl Fillet {
         let setback = FieldKey::new(SETBACK)?;
         spec.fields.push(setback_field(&setback, &edges, &corners));
         let own = FieldKey::new(OWN)?;
-        let per_edge_shown = Condition::All(vec![
-            Condition::Switch(SwitchIs { key: per_edge.clone(), is: Lit::On }),
+        let per_edge_shown = rule.on_picks(Condition::All(vec![
+            kit::when_on(&per_edge),
             Condition::Mode(ModeIs { group: by.group.clone(), choice: by.radius.clone() }),
-            rule.by_picks(),
-        ]);
+        ]));
         // the radius of each edge opens at the fillet's, as it stands (`derive`)
         spec.fields.push(per_item_field(PerItemDraft {
             key: own.clone(),
@@ -494,7 +497,7 @@ impl Fillet {
             default: FieldDefault::Derived,
         }));
         let radius_mode = Condition::Mode(ModeIs { group: by.group.clone(), choice: by.radius.clone() });
-        let own_off = Condition::Not(Box::new(Condition::Switch(SwitchIs { key: per_edge.clone(), is: Lit::On })));
+        let own_off = Condition::Not(Box::new(kit::when_on(&per_edge)));
         let add_point = PressKey::new(ADD_POINT)?;
         spec.presses.push(point_press(
             &add_point,
@@ -503,7 +506,7 @@ impl Fillet {
             Condition::All(vec![radius_mode.clone(), own_off]),
         ));
         // a radius per edge and points along an edge are laws of edges picked one by one
-        let single = Condition::All(vec![radius_mode, rule.by_picks()]);
+        let single = rule.on_picks(radius_mode);
         spec.switches = bar_switches(&BarKeys { tangent: &tangent, corners: &corners, per_edge: &per_edge }, single);
         Ok(Fillet {
             spec,
@@ -629,12 +632,12 @@ impl Recipe for Fillet {
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
         let radius = state.input(&self.radius).cloned().unwrap_or(ValueInput::Literal(FILLET_RADIUS));
         Derived {
-            words: self.rule.said(state).or_else(|| edges_said(state, &self.edges)).into_iter().collect(),
+            words: self.rule.said(state, &self.edges).into_iter().collect(),
             defaults: vec![
                 FieldSet { field: self.own.clone(), input: radius.clone() },
                 FieldSet { field: self.at_point.radius.clone(), input: radius },
             ],
-            taken: super::taken::chain_taken(state, &self.edges, &self.tangent, read),
+            taken: self.rule.lit(state, &self.edges, &self.tangent, read),
             ..Derived::default()
         }
     }

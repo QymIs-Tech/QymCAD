@@ -50,7 +50,7 @@ of light may show there.
 edge of the body**, **The outer edges** (the corners that stick out: the fillet takes material off) and **The inner
 edges** (the corners that go in: the fillet lays material on) take the edges of the body you click. These sets follow
 the part: add a boss upstream and its edges join the fillet. The tool opens with the rule it was last used with. A radius
-per edge and a radius at a point are offered for picked edges only.
+per edge, a radius at a corner and a radius at a point are offered for picked edges only.
 
 **Along tangent edges** in the bar above: ticked (as the tool opens), the edges that go on smoothly from a picked edge
 are rounded with it — round one edge of a rounded rectangle and the whole rim is rounded. Untick it to round only the

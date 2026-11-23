@@ -413,6 +413,8 @@ The arrow of a tool that sizes a wall from a face it holds - a shell's thickness
 
 The contract of the chamfer: the block's top front edge clicked, the volumes worked out for every field, form,
 
+- `fn all_bevelled(d: f64) -> Outcome` - The block with every edge bevelled by the leg `d`, its corners flat: a prism of d^2 / 2 along each edge, less what three prisms take twice at each corner - of the cube of the leg there they take three halves together and a quarter of it is kept, three quarters too much - and less the tetrahedron of the patch of each flat corner, d^3 / 12; 6 faces, 12 bevels and 8 patches, 24 edges along the bevels and 3 round each patch.
+- `const ALL_BEVELLED_WITHIN: f64` - How far the block bevelled along every edge may stand off its worked-out volume, mm^3: a quarter of the 2.25 between the flat corners and the mitred ones.
 - `fn rim_chamfered(d: f64) -> Outcome` - The cylinder of the fixture with the rim of its top chamfered by `d`: the triangle d^2 / 2 swept round the axis at the radius of its centroid, d / 3 in from the side (Pappus).
 - `fn chamfered(size: BlockSize, d: f64) -> Outcome` - The block with its top front edge cut by a chamfer of equal setbacks `d`: the triangle d^2 / 2 along the edge.
 - `struct TwoLegs` - The two legs of a bevel, mm.
@@ -430,6 +432,7 @@ The contract of the chamfer: the block's top front edge clicked, the volumes wor
 - `fn blended(cut: &CornerCut) -> Outcome` - The block with its corner blended to `cut`, within the stray of the patch.
 - `const CHAMFER_REOPENED: f64` - The setback the contracts type into a chamfer reopened.
 - `pub(in crate::dress) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - The chamfer and its contract: its three sizes start at the same cut, so each makes the same body of the clicks.
+- `fn rule_cases(recipe: &Chamfer) -> Vec<ModeCase>` - The rules of the edges and what each makes of the ordinary clicks.
 
 ## `qymcad_part::dress::chamfer`
 
@@ -439,14 +442,13 @@ The chamfer of the edges of a body: one setback, two, or a setback and an angle,
 - `const CHAMFER_ANGLE: f64` - The angle a chamfer by a setback and an angle opens with: the same cut as two equal setbacks.
 - `const CORNER_SETBACK: f64` - How far a blended corner opens standing back from its vertex: twice the opening leg, clear of the reach of the bevels (a corner standing back no farther than a bevel reaches is refused).
 - `fn side_switch(key: &SwitchKey, asymmetric: &Shown) -> qymcad_tool::SwitchSpec` - The switch of a two-sized chamfer that measures its first size on the other face of each edge's pair, shown while the sizes are not equal.
-- `fn bevelled_slot(edges: &SlotKey) -> qymcad_tool::SlotSpec` - The slot of the edges a chamfer bevels (or faces, every edge of which is bevelled).
 - `fn reference_slot(reference: &SlotKey, asymmetric: &Shown) -> qymcad_tool::SlotSpec` - The slot of the face a two-sized chamfer measures its first size on, offered off the symmetric chamfer only.
-- `struct Chamfer` - The chamfer: edges picked, sized by one setback, two, or a setback and an angle; the first size measured on the reference face picked, else on the face of each pair the swap chooses.
+- `struct Chamfer` - The chamfer: edges picked or taken by rule ([`Rule`]), sized by one setback, two, or a setback and an angle; the first size measured on the reference face picked, else on the face of each pair the swap chooses.
 - `const PER_EDGE: &str` - The switch of a chamfer whose picked edges each take a size of their own.
 - `struct OwnSize` - The fields of the size of each edge of a chamfer given a size of its own: its leg, and its second leg or its angle in the form that has one; each opens at the chamfer's own, as it stands (`derive`).
 - `impl OwnSize`
   - `fn new() -> Result<OwnSize, PartFault>`
-  - `fn fields(&self, edges: &SlotKey, per_edge: &SwitchKey, forms: &Forms<'_>) -> Vec<qymcad_tool::FieldSpec>` - The fields at each edge picked, shown while "Size per edge" is ticked: the leg always, the second leg and the angle in their forms.
+  - `fn fields(&self, edges: &SlotKey, on: &Condition, forms: &Forms<'_>) -> Vec<qymcad_tool::FieldSpec>` - The fields at each edge picked, shown while `on` holds - "Size per edge" ticked on edges picked: the leg always, the second leg and the angle in their forms.
 - `enum Form` - The form of a chamfer's size: one leg, two legs, or a leg and an angle.
 - `struct Forms` - The group of the forms of a chamfer's size and its forms: one leg, and the two that have a second number.
 - `fn size_modes(forms: &Forms<'_>) -> qymcad_tool::ModeGroup` - The group "Mode" of a chamfer: one leg, two legs, or a leg and an angle, one leg as a fresh take opens.
@@ -465,12 +467,14 @@ The chamfer of the edges of a body: one setback, two, or a setback and an angle,
   - `fn own_sizes(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef) -> Result<Vec<EdgeOwnChamfer>, Wanted>` - THE SETS OF THE EDGES PICKED, where "Size per edge" is ticked: one set an edge, its size in the fields at it.
 - `struct SizedAt` - Where the sizes of the picks of a chamfer are read: its inputs, the document, the body and the form of its size.
 - `struct SizedPick` - A pick of the edges slot of a chamfer and the size in the fields at it.
+- `impl Chamfer`
+  - `fn bevelled(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<kit::EdgesOrFaces, Wanted>` - The edges bevelled: an asymmetric chamfer of edges picked is laid on the edges a face has now, as released; a symmetric one keeps the face, and a rule over the body keeps its description whatever the form.
 - `impl Recipe for Chamfer`
   - `fn spec(&self) -> &ToolSpec`
   - `fn build(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<FeatureKind, Wanted>`
   - `fn read_back(&self, kind: &FeatureKind, state: &mut ToolState)`
   - `fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer` - While "Reference face" sent the next click there, a face clicked is the reference face - the one held clicked again is let go - and the press lets go; any other click goes where its kind goes.
-  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - What the click on the reference face said, once, on the status line, as the released `take_reference_face` said it: the face set, or let go; and off the symmetric chamfer, on the plate, that the asymmetry applies to the edges selected; the edges of a face picked read as recorded ([`edges_said`]).
+  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - What the click on the reference face said, once, on the status line, as the released `take_reference_face` said it: the face set, or let go; and off the symmetric chamfer, on the plate, that the asymmetry applies to the edges selected; the edges taken, by rule or picked, read as recorded ([`Rule::said`]).
   - `fn pressed(&self, state: &ToolState, press: &PressKey) -> PressAnswer` - "Reference face" sends the next click to the reference face; pressed again it takes that back.
   - `fn frame(&self) -> Option<&dyn FrameHooks>`
 - `impl FrameHooks for Chamfer`
@@ -688,6 +692,7 @@ What the dressing tools share: one [`Tool`] written over a [`Recipe`] (its spec,
 - `pub(super) fn field(draft: FieldDraft) -> FieldSpec` - A field the operation's declaration judges, nameable, at the geometry of its slot.
 - `pub(super) fn switch(key: &SwitchKey, word: Key) -> SwitchSpec` - A switch, off on a fresh take, shown always.
 - `pub(super) fn press(key: &PressKey, word: Key) -> PressSpec` - A one-shot button of the bar, shown always.
+- `pub(super) fn when_on(switch: &SwitchKey) -> qymcad_tool::Condition` - While the switch `switch` is ticked.
 - `pub(super) fn when_mode(mode: &ModeKey, choice: &ChoiceKey) -> Shown` - Shown while a mode group is set to a choice.
 - `pub(super) fn in_block(counted: Size, size: BlockSize) -> Outcome` - One body inside the box of a block of `size`, standing on XY at the origin.
 - `pub(super) fn plain(size: BlockSize) -> Outcome` - The plain block of `size`: six faces, twelve edges.
@@ -798,7 +803,8 @@ The round rim a thread or an auger runs from, read off what its slot holds: a cy
 
 THE RULE A BLEND TAKES ITS EDGES BY: the edges picked (with every edge of a face picked), every edge of the body,
 
-- `pub(super) struct Rule` - The mode of the rule, its choices and the slot of the body the rules over the body read.
+- `pub(super) fn edges_slot(key: &SlotKey) -> SlotSpec` - THE SLOT OF THE EDGES, `key`: sharp edges and faces, many - the edges picked (every edge of a face picked), or, under a rule over the body, what names the body.
+- `pub(super) struct Rule` - The mode of the rule and its choices.
 - `enum Taken` - Which edges a rule takes: the ones picked, or the edges of the whole body, of one lean or of either.
 - `impl Taken`
   - `fn query(self) -> Option<TopoQuery>` - The query of the edges of the whole body this takes; none for the edges picked.
@@ -811,13 +817,15 @@ THE RULE A BLEND TAKES ITS EDGES BY: the edges picked (with every edge of a face
   - `pub(super) fn choice_outer(&self) -> ModeIs` - The rule "the outer edges", for a case of a contract.
   - `pub(super) fn choice_inner(&self) -> ModeIs` - The rule "the inner edges", for a case of a contract.
   - `fn over_body(&self) -> Condition` - When a rule over the whole body is in force.
-  - `pub(super) fn by_picks(&self) -> Condition` - When the edges are the ones picked - no rule over the body in force, a state that holds no rule too: the slot of the edges is offered, and the laws of single edges (a radius each, points along) hold, only then.
+  - `pub(super) fn by_picks(&self) -> Condition` - When the edges are the ones picked - no rule over the body in force, a state that holds no rule too: the laws of single edges (a radius each, points along) hold only then.
+  - `pub(super) fn on_picks(&self, condition: Condition) -> Condition` - `condition` while the edges are the ones picked: a law of single edges shown only then.
   - `fn taken(&self, choice: Option<&ChoiceKey>) -> Taken` - Which edges the rule chosen in `state` takes.
   - `pub(super) fn picks_now(&self, inputs: usual::Inputs<'_>) -> bool` - Whether the edges of `inputs` are the ones picked, as [`Rule::by_picks`] says.
-  - `pub(super) fn slots(&self) -> Vec<SlotSpec>` - The slot of the body of the rules over the whole body.
-  - `pub(super) fn edges(&self, inputs: usual::Inputs<'_>, edges: &SlotKey, read: &ToolRead<'_>) -> Result<EdgesOrFaces, Wanted>` - THE EDGES THE RULE IN FORCE NAMES: the picks of `edges` as [`kit::edges_or_faces`] reads them, or every edge of the body picked whatever way it goes, or only its convex or its concave ones.
-  - `pub(super) fn read_back(&self, state: &mut ToolState, edges: &SlotKey, body: BodyRef, query: &TopoQuery)` - The edges a recorded `query` names put back: the rule it was written by in force, and its body in its slot, or the picks as [`kit::put_edges_or_faces`] puts them.
-  - `pub(super) fn said(&self, state: &ToolState) -> Option<OptionWords>` - The words of a rule over the body: the set it names, which follows the part; none for the edges picked.
+  - `pub(super) fn picks_in(&self, state: &ToolState) -> bool` - Whether the edges of `state` are the ones picked, as [`Rule::by_picks`] says.
+  - `pub(super) fn lit(&self, state: &ToolState, edges: &SlotKey, tangent: &SwitchKey, read: &ToolRead<'_>) -> Vec<qymcad_select::Picked>` - THE EDGES LIT BEFORE ENTER beyond the clicks: under a rule over the body, every edge of the set it names, as the body stands now; of the edges picked, the tangent chain the kernel lays ([`chain_taken`]).
+  - `pub(super) fn edges(&self, inputs: usual::Inputs<'_>, edges: &SlotKey, read: &ToolRead<'_>) -> Result<EdgesOrFaces, Wanted>` - THE EDGES THE RULE IN FORCE NAMES: the picks of `edges` as [`kit::edges_or_faces`] reads them, or every edge of the body they lie on whatever way it goes, or only its convex or its concave ones.
+  - `pub(super) fn read_back(&self, state: &mut ToolState, edges: &SlotKey, body: BodyRef, query: &TopoQuery)` - The edges a recorded `query` names put back: the rule it was written by in force and its body in the slot of the edges, or the picks as [`kit::put_edges_or_faces`] puts them.
+  - `pub(super) fn said(&self, state: &ToolState, edges: &SlotKey) -> Option<OptionWords>` - THE WORDS OF THE EDGES TAKEN: of a rule over the body, the set it names, which follows the part; of the edges picked in `edges`, as [`edges_said`] reads them.
 
 ## `qymcad_part::dress::sheets`
 
