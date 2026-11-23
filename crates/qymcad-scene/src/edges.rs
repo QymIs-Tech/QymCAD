@@ -155,7 +155,7 @@ pub(crate) fn place_edges(source: &BlockSource<'_>) -> Vec<SceneEdge> {
     let mut out = Vec::new();
     for edge in built.edges() {
         let line = drawn.get(&edge.name);
-        let junction = line.map_or(Junction::Sharp, |l| l.junction);
+        let junction = line.map_or(Junction::Sharp { lean: None }, |l| l.junction);
         if junction == Junction::Seam {
             continue;
         }

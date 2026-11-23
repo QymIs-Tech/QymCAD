@@ -10,7 +10,7 @@
 
 use core::ptr::{self, NonNull};
 
-use qymcad_kernel_port::{GeomQuality, Junction, MeshStep};
+use qymcad_kernel_port::{GeomQuality, Junction, Lean, MeshStep};
 use qymcad_math::{Length, Point3, Unit3};
 use qymcad_mesh::{EdgeCircle, EdgeShape, Mesh, Triangle, VertexIndex};
 
@@ -227,7 +227,9 @@ fn edge_of(row: &QymEdgeRow, points: &[QymPoint3], step: &'static str) -> Result
     };
     let face_normal = row.face_normal.held().and_then(unit_of);
     let junction = match row.junction.get() {
-        Some(QymJunction::Sharp) => Junction::Sharp,
+        Some(QymJunction::Sharp) => Junction::Sharp { lean: None },
+        Some(QymJunction::Convex) => Junction::Sharp { lean: Some(Lean::Convex) },
+        Some(QymJunction::Concave) => Junction::Sharp { lean: Some(Lean::Concave) },
         Some(QymJunction::Smooth) => Junction::Smooth,
         Some(QymJunction::Seam) => Junction::Seam,
         None => return Err(Refused::fault(step, "a junction of no code")),

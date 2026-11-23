@@ -405,9 +405,11 @@ enum class QymCurveShape : uint32_t {
 
 /// `Junction`.
 enum class QymJunction : uint32_t {
-    Sharp = 1,  ///< The normals of the two faces differ by more than 1.5 deg somewhere along the edge.
+    Sharp = 1,  ///< The normals of the two faces differ by more than 1.5 deg; which way it goes is not told.
     Smooth = 2,  ///< They agree within 1.5 deg along the edge.
     Seam = 3,  ///< One face lies on both sides: the seam of a closed surface.
+    Convex = 4,  ///< Sharp, and going into either face goes into the body beside the other: a blend takes material off.
+    Concave = 5,  ///< Sharp, and going into either face goes out of the body beside the other: a blend lays it on.
 };
 
 /// Where an edge with one face on both of its sides lies on that face.

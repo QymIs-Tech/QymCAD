@@ -746,6 +746,8 @@ pub(crate) fn put_query(
         | TopoQuery::Oriented { .. }
         | TopoQuery::Extreme { .. }
         | TopoQuery::Largest
+        | TopoQuery::Whole
+        | TopoQuery::Leaning { .. }
         | TopoQuery::Adjacent { .. }
         | TopoQuery::TangentChain { .. }
         | TopoQuery::Between { .. }

@@ -48,12 +48,17 @@ constexpr double QYM_SHORTEST_EDGE = 1e-6;
 constexpr double QYM_CONVEX_COSINE = 1e-9;
 
 /// Which way an edge goes: convex - its blend takes material off - or concave - its blend lays material on.
-enum class QymLean { Out, In };
+enum class QymLean { Convex, Concave };
 
 /// WHICH WAY AN EDGE GOES between faces looking `out1` and `out2`, going `into1` and `into2` across it: convex where
 /// going into either goes into the body beside the other, concave where it goes out of it; none where they meet
 /// smoothly (`QYM_CONVEX_COSINE`).
 std::optional<QymLean> qym_lean_between(const gp_Vec& out1, const gp_Vec& into1, const gp_Vec& out2, const gp_Vec& into2);
+
+/// WHICH WAY AN EDGE OF THE BODY GOES, asked or not, told at its middle (`qym_half_length_parameter`); none where it has not two faces of its own,
+/// or they meet smoothly there. The listing of the edges tells each sharp edge by it, and a rounding chosen by rule
+/// takes the convex or the concave ones.
+std::optional<QymLean> qym_lean_of_edge(const TopoDS_Edge& edge, const QymShapeAncestors& faces_of);
 
 /// The refusal of a blend not built on these edges - an exact construction that does not apply, a corner the kernel is
 /// not handed - said at `where`.

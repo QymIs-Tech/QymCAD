@@ -489,11 +489,13 @@ The contract of the fillet: the block's top front edge and the vertex at its rig
 - `fn s_law_taken(piece: LawPiece) -> f64` - The share of the square of the radius a rounding takes across the edge, integrated over `length` of it while the radius runs from `a` to `b` by the kernel's S-shaped law a + (b - a) (3 t^2 - 2 t^3): length (a^2 + a (b - a) + 13/35 (b - a)^2) (1 - pi/4) (measured 81.4259 mm^3 against 81.4261 of a block 40 long rounded 2 to 4).
 - `struct LawPiece` - One piece of a law along the edge: the radius at its two ends and its length.
 - `fn varied(ends: Ends) -> Outcome` - The block with its top front edge rounded from `ends.left` at its left end through `ends.middle` at the point in its middle to `ends.right` at its right, each half by the S-shaped law ([`s_law_taken`]); the faces and edges of a constant rounding, within [`VARIED_WITHIN`].
+- `fn all_rounded(r: f64) -> Outcome` - The block with every edge rounded to `r`, its corners balls: the block shrunk by `r` on every side, swept by a ball of `r` - the inner block, its faces pushed out by `r`, its edges quarter cylinders, its corners eighths of the ball; 6 faces, 12 roundings and 8 corners, 24 lines and 24 arcs.
 - `const AT_POINT: f64` - The radius the fillet's contract gives the point in the middle of the edge apart, and where it moves the point.
 - `const POINT_MOVED: f64`
 - `fn rim_filleted(r: f64) -> Outcome` - The cylinder of the fixture with the rim of its top rounded to `r`: the area the rounding takes across the rim swept round the axis at the radius of its centroid (Pappus), 2 pi (R - c r) (1 - pi/4) r^2.
 - `const FILLET_REOPENED: f64` - The radius the contracts type into a fillet reopened.
 - `pub(in crate::dress) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - The fillet and its contract: the top front edge of the block and the vertex at its right end clicked, and a point set in the middle of the edge by "Add a point". The radius runs from the field's number at the left end, which no vertex was clicked at, through the point's - the field's until one is typed at it - to the vertex's own number at the right; all 2 on a fresh take, so the edge is rounded to 2 along.
+- `fn mode_cases(recipe: &Fillet) -> Vec<ModeCase>` - The modes of the fillet and what each makes of the ordinary clicks.
 
 ## `qymcad_part::dress::edges`
 
@@ -547,6 +549,9 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
   - `fn new(bench: &WorkbenchId) -> Result<Fillet, PartFault>`
   - `fn own_radii(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef) -> Result<Vec<EdgeOwnRadius>, Wanted>` - The edges picked with the radius each holds, where the switch "Radius per edge" is ticked: one entry an edge, in the order they were picked; a face picked gives the radius at it to its edges but those picked apart.
   - `fn along(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef) -> Result<Vec<PointRadius>, Wanted>` - The points along the edges picked for them, each with where it stands and its radius, in the order picked.
+- `struct Laws` - The laws of the radius of a fillet besides its one number: a radius at each vertex, of each edge and at each point.
+- `impl Fillet`
+  - `fn laws(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef) -> Result<Laws, Wanted>` - The laws the inputs hold: none by a chord, which makes its own; a radius at a vertex on any set; a radius per edge and the points along an edge for the edges picked alone, the points only without a radius per edge.
 - `impl Recipe for Fillet`
   - `fn spec(&self) -> &ToolSpec`
   - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived`
@@ -783,6 +788,31 @@ The round rim a thread or an auger runs from, read off what its slot holds: a cy
 - `pub(super) fn on_face(read: &ToolRead<'_>, body: BodyRef, face: NameId, near: Point3) -> Result<Rim, RimMiss>` - The rim of the cylinder face `face` nearest to `near`.
 - `pub(super) fn of_value(read: &ToolRead<'_>, value: &SlotValue) -> Option<Rim>` - The rim a slot value holds: a rim edge as it is, a face clicked by the rim nearest the click, a face taken from the selection by the rim where it begins along its axis.
 - `fn cylinder_beside(read: &ToolRead<'_>, body: BodyRef, edge: NameId) -> Option<RoundFace>` - The cylinder face a rim edge bounds: the one of its two faces that is a cylinder.
+
+## `qymcad_part::dress::rule`
+
+THE RULE A BLEND TAKES ITS EDGES BY: the edges picked (with every edge of a face picked), every edge of the body,
+
+- `pub(super) struct Rule` - The mode of the rule, its choices and the slot of the body the rules over the body read.
+- `enum Taken` - Which edges a rule takes: the ones picked, or the edges of the whole body, of one lean or of either.
+- `impl Taken`
+  - `fn query(self) -> Option<TopoQuery>` - The query of the edges of the whole body this takes; none for the edges picked.
+  - `fn of(query: &TopoQuery) -> Taken` - What wrote `query`: the edges of the whole body for the queries [`Taken::query`] writes, the edges picked for every other.
+- `impl Rule`
+  - `pub(super) fn new() -> Result<Rule, PartFault>` - The keys of the rule.
+  - `pub(super) fn mode(&self) -> qymcad_tool::ModeGroup` - THE MODE "EDGES": picked on the first take, the rule last used after; a list, as the bar holds no row of four more.
+  - `fn mode_is(&self, choice: &ChoiceKey) -> ModeIs`
+  - `pub(super) fn choice_every(&self) -> ModeIs` - The rule "every edge of the body", for a case of a contract.
+  - `pub(super) fn choice_outer(&self) -> ModeIs` - The rule "the outer edges", for a case of a contract.
+  - `pub(super) fn choice_inner(&self) -> ModeIs` - The rule "the inner edges", for a case of a contract.
+  - `fn over_body(&self) -> Condition` - When a rule over the whole body is in force.
+  - `pub(super) fn by_picks(&self) -> Condition` - When the edges are the ones picked - no rule over the body in force, a state that holds no rule too: the slot of the edges is offered, and the laws of single edges (a radius each, points along) hold, only then.
+  - `fn taken(&self, choice: Option<&ChoiceKey>) -> Taken` - Which edges the rule chosen in `state` takes.
+  - `pub(super) fn picks_now(&self, inputs: usual::Inputs<'_>) -> bool` - Whether the edges of `inputs` are the ones picked, as [`Rule::by_picks`] says.
+  - `pub(super) fn slots(&self) -> Vec<SlotSpec>` - The slot of the body of the rules over the whole body.
+  - `pub(super) fn edges(&self, inputs: usual::Inputs<'_>, edges: &SlotKey, read: &ToolRead<'_>) -> Result<EdgesOrFaces, Wanted>` - THE EDGES THE RULE IN FORCE NAMES: the picks of `edges` as [`kit::edges_or_faces`] reads them, or every edge of the body picked whatever way it goes, or only its convex or its concave ones.
+  - `pub(super) fn read_back(&self, state: &mut ToolState, edges: &SlotKey, body: BodyRef, query: &TopoQuery)` - The edges a recorded `query` names put back: the rule it was written by in force, and its body in its slot, or the picks as [`kit::put_edges_or_faces`] puts them.
+  - `pub(super) fn said(&self, state: &ToolState) -> Option<OptionWords>` - The words of a rule over the body: the set it names, which follows the part; none for the edges picked.
 
 ## `qymcad_part::dress::sheets`
 

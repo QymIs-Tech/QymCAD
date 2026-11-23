@@ -4,15 +4,15 @@
 use std::f64::consts::PI;
 
 use qymcad_doc::{
-    ArrayRow, BasePlane, ChamferFeature, ChamferSize, Combine, Extent, FeatureKind, FilletBy, FilletFeature,
-    LinearArrayFeature, PrimitiveFeature, PrimitiveShape, RowStep, ShellFeature, ShellSide, Target, TopoRef, Value,
-    XyzValues,
+    ArrayRow, BasePlane, Cardinality, ChamferFeature, ChamferSize, Combine, Extent, FeatureKind, FilletBy,
+    FilletFeature, Id, Lean, LinearArrayFeature, Node, PrimitiveFeature, PrimitiveShape, RowStep, ShellFeature,
+    ShellSide, Target, TopoQuery, TopoRef, Value, XyzValues,
 };
 use qymcad_math::{Placement, Point2, Vec3};
 use qymcad_ops::SketchSeat;
 use qymcad_rebuild::NodeOutcome;
 
-use crate::bench::{Bench, Circle, Tolerance, UP, Want};
+use crate::bench::{Bench, Block, Circle, Tolerance, UP, Want};
 
 /// A flat body is measured exactly: its mesh is its faces.
 const FLAT: Tolerance = Tolerance { share: 1e-6 };
@@ -522,5 +522,74 @@ fn a_point_along_an_edge_of_a_fillet_takes_its_radius_there() {
     assert!(
         matches!(volumes.as_slice(), [pointed, r1, r2] if pointed < r1 && pointed > r2),
         "the edge rounded R1 with R2 at its middle, R1 along and R2 along: {volumes:?}"
+    );
+}
+
+/// What a rounding by rule of [`a_rounding_by_rule_takes_its_kind_of_edge_and_follows_the_part`] comes to: the volume
+/// of its node built, or none where it is refused.
+fn rounded_by_rule(bench: &mut Bench, on: Id<Node>, query: TopoQuery) -> Option<f64> {
+    let node = bench.feature(FeatureKind::Fillet(FilletFeature {
+        source: Bench::body_ref(on),
+        edges: TopoRef { query, expect: Cardinality::AtLeastOne },
+        radius: Value::literal(1.0),
+        at_vertices: Vec::new(),
+        edge_radii: Vec::new(),
+        along: Vec::new(),
+        transition: qymcad_doc::FilletTransition::Smooth,
+        reach: qymcad_doc::EdgeReach::TangentChain,
+        corner: qymcad_doc::FilletCorner::Ball,
+        by: FilletBy::Radius,
+        section: qymcad_doc::FilletSection::Circular,
+    }));
+    bench.settle();
+    matches!(bench.state(node), Some(NodeOutcome::Built)).then(|| bench.node_volume(node))
+}
+
+/// A ROUNDING BY RULE TAKES ITS KIND OF EDGE AND FOLLOWS THE PART: on a plate 40 x 30 x 5 the outer edges are every
+/// edge, the same body, and there is no inner edge to round, refused; with a wall 40 x 5 x 15 on its back edge the
+/// inner edge rounded R1 fills its corner by (1 - pi/4) 40 mm^3, every edge takes more than the outer ones alone, and a
+/// second wall put in upstream on the front edge brings its inner edge into the same rounding, twice the fill.
+#[test]
+fn a_rounding_by_rule_takes_its_kind_of_edge_and_follows_the_part() {
+    let every = || TopoQuery::Adjacent { faces: Box::new(TopoQuery::Whole) };
+    let leaning = |lean| TopoQuery::Leaning { edges: Box::new(every()), lean };
+    let plate_block = Block { size: Vec3 { x: 40.0, y: 30.0, z: 5.0 }, at: Vec3::ZERO, combine: Combine::NewBody };
+    let wall_at = |y: f64| Block {
+        size: Vec3 { x: 40.0, y: 5.0, z: 15.0 },
+        at: Vec3 { x: 0.0, y, z: 5.0 },
+        combine: Combine::Add(Target::PartBody),
+    };
+    let mut bench = Bench::new("rounding-by-rule");
+    let plate = bench.box_primitive(plate_block);
+    bench.settle();
+    let outer = rounded_by_rule(&mut bench, plate, leaning(Lean::Convex));
+    let all = rounded_by_rule(&mut bench, plate, every());
+    assert!(outer.is_some() && outer == all, "the plate: outer {outer:?}, every {all:?}");
+    let inner = rounded_by_rule(&mut bench, plate, leaning(Lean::Concave));
+    assert!(inner.is_none(), "the plate has no inner edge, and its rounding built {inner:?}");
+
+    // the mesh lays a concave quarter of R1 in chords: a few tenths of a mm^3 off
+    let fill = (1.0 - PI / 4.0) * 40.0;
+    let mut bench = Bench::new("rounding-by-rule-walls");
+    let plate = bench.box_primitive(plate_block);
+    let wall = bench.box_primitive(wall_at(12.5));
+    bench.settle();
+    let bare = bench.node_volume(wall);
+    let inner = rounded_by_rule(&mut bench, wall, leaning(Lean::Concave)).map(|v| v - bare);
+    assert!(
+        inner.is_some_and(|added| (added - fill).abs() < 0.5),
+        "one wall: the inner edge added {inner:?}, not {fill}"
+    );
+    let outer = rounded_by_rule(&mut bench, wall, leaning(Lean::Convex)).expect("the outer edges rounded");
+    let all = rounded_by_rule(&mut bench, wall, every()).expect("every edge rounded");
+    assert!(all > outer, "every edge {all}, the outer ones {outer}: the inner edge lays material on");
+    let _front = bench.box_primitive_at(wall_at(-12.5), qymcad_doc::NodePlace::After(plate));
+    bench.settle();
+    let bare = bench.node_volume(wall);
+    let inner = rounded_by_rule(&mut bench, wall, leaning(Lean::Concave)).map(|v| v - bare);
+    let twice = 2.0 * fill;
+    assert!(
+        inner.is_some_and(|added| (added - twice).abs() < 1.0),
+        "two walls: the inner edges added {inner:?}, not {twice}"
     );
 }

@@ -105,7 +105,7 @@ bool corner_of(const TopoDS_Edge& edge, const QymShapeAncestors& faces_of,
     const gp_Pnt middle = a.Translated(gp_Vec(a, b) * 0.5);
     if (!qym_into_face(c.first, c.out_first, c.along, middle, c.length, c.into_first)) return false;
     if (!qym_into_face(c.second, c.out_second, c.along, middle, c.length, c.into_second)) return false;
-    return qym_lean_between(c.out_first, c.into_first, c.out_second, c.into_second) == QymLean::Out;
+    return qym_lean_between(c.out_first, c.into_first, c.out_second, c.into_second) == QymLean::Convex;
 }
 
 /// Where a rounding of `radius` on the corner `c` touches each face, off the edge: the circle touches a face where it

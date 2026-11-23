@@ -201,12 +201,32 @@ pub enum FaceAxis {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Junction {
     /// Their normals differ by more than 1.5 deg: a blend can round it.
-    Sharp,
+    Sharp {
+        /// Which way it goes, told at its middle; `None` where it has not two faces of its own to tell it by.
+        lean: Option<Lean>,
+    },
     /// Their normals agree within 1.5 deg along the edge: the tangent junction of a blend, nothing to round.
     Smooth,
     /// One face lies on both sides: the seam where a closed surface (a cylinder, a sphere) meets itself. It is no
     /// corner of the body: it is not drawn as an edge and a pick takes no corner on it.
     Seam,
+}
+
+/// Which way a sharp edge goes: what a blend of it does to the body. A document keeps it in a rule that chooses edges.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum Lean {
+    /// Going into either face goes into the body beside the other: an outer corner, a blend takes material off.
+    Convex,
+    /// Going into either face goes out of the body beside the other: an inner corner, a blend lays material on.
+    Concave,
+}
+
+impl Junction {
+    /// Whether the faces meet at a corner a blend can round, whichever way it goes.
+    #[must_use]
+    pub fn is_sharp(self) -> bool {
+        matches!(self, Junction::Sharp { .. })
+    }
 }
 
 /// An edge of a body with all the kernel knows of it, in f64 throughout. Its middle has one definition, the point at

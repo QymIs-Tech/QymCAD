@@ -13,8 +13,8 @@ use qymcad_curve2::{Curve, Segment2};
 use qymcad_kernel_port::{
     Answer, BodyKey, BoxReading, Combine, EdgeChoice, EdgeInfo, ExactFormat, ExchangeSource, ExportNode, ExportTree,
     FaceAxis, FaceInfo, FaceOn, FilletAsk, FilletRadius, HoleAsk, HoleDepth, HoleSite, HoleTool, ImportAsk, Intent,
-    Junction, KernelRefusal, Landed, LengthUnit, NameId, PrimitiveAsk, PrimitiveShape, Profiles, Question, Recess,
-    RecogniseAsk, RevolveAsk, RevolveTurn, ShellAsk, ShellSide, SiteName, SurfaceKind, Way, Work,
+    KernelRefusal, Landed, LengthUnit, NameId, PrimitiveAsk, PrimitiveShape, Profiles, Question, Recess, RecogniseAsk,
+    RevolveAsk, RevolveTurn, ShellAsk, ShellSide, SiteName, SurfaceKind, Way, Work,
 };
 use qymcad_math::{
     Angle, AxisLine, Box3, Frame3, Length, Placement, Plane, Point2, Point3, Relative, Span3, Unit3, Vec3,
@@ -365,7 +365,7 @@ impl Facts {
 
     /// Every edge whose faces meet at a corner.
     pub(crate) fn sharp_edges(&self) -> Vec<&EdgeInfo> {
-        self.edges.iter().filter(|e| e.junction == Junction::Sharp).collect()
+        self.edges.iter().filter(|e| e.junction.is_sharp()).collect()
     }
 
     /// The length of an edge along its laid points.

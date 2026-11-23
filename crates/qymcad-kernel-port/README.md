@@ -13,7 +13,7 @@ faces, patch, replace faces, stitch, split body, pattern, pattern of features, m
 solid, a mesh made a body or recognised into exact surfaces, a read solid landed); what an operation means to do to the
 volume and the one rule that judges it (`Intent`, `judge_intent`); what a build gives back (`Landed`, `TrialOutcome`,
 `LandingNote`) or why it refused (`KernelRefusal`, `RefusalReason`, each said through catalogue keys); every question
-the kernel answers about held bodies (`Question`, `Answer`: clashes, the axis of a face, edges, the edges of a face, the
+the kernel answers about held bodies (`Question`, `Answer`: clashes, the axis of a face, edges - each sharp one told convex or concave - the edges of a face, the
 edges a blend takes along its chain,
 soundness, volume, solids, kind, box, the largest tolerance, an export mesh); topological names as values with ids fixed
 across machines (`FaceName`, `EdgeName`, `VertexName`, `NameId`), read through `NameLookup` and returned as
@@ -79,7 +79,7 @@ Results and refusals:
 Questions:
 - `KernelSession::ask`, `Question`, `Answer` - every question about held bodies answered on copies, the answer named
   after the question
-- `PlacedBody`, `Clash`, `Overlap`, `EdgeInfo`, `Junction`, `FaceInfo`, `SurfaceKind`, `FaceAxis`, `SolidInfo`,
+- `PlacedBody`, `Clash`, `Overlap`, `EdgeInfo`, `Junction`, `Junction::is_sharp`, `Lean`, `FaceInfo`, `SurfaceKind`, `FaceAxis`, `SolidInfo`,
   `BodyKind`, `Validity`, `BoxReading`, `BodyMarks`, `MadeFaces`, `CurvatureStation`, `FaceCurvature` - what the
   questions ask and the answers hold, the curvature of the faces of an edge across it among them
 - `KernelSession::mesh`, `KernelSession::quality`, `GeomQuality::deflection`, `GeomQuality::angle`, `GeomQuality::step`,

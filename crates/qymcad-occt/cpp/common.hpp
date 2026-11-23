@@ -980,6 +980,10 @@ inline bool qym_bladeable(const TopoDS_Edge& e, const QymShapeAncestors& e2f) {
 /// The normal of face `fc` out of the body at the point `mid` at parameter `t` of edge `ed`, or false where it has
 /// none there. Defined in `mesh.cpp`.
 bool qym_normal_at(const TopoDS_Edge& ed, const TopoDS_Face& fc, double t, const gp_Pnt& mid, gp_Dir& out);
+
+/// THE PARAMETER OF THE MIDDLE OF AN EDGE: the point at half its length, the one middle the listing, picking and naming
+/// order use; the middle of its parameters where the length cannot be walked.
+double qym_half_length_parameter(const TopoDS_Edge& ed);  // defined in `mesh.cpp`
 /// Whether the two faces of `ed` meet smoothly at its parameter `t`, point `mid`: their normals there within
 /// `QYM_SMOOTH_COSINE` - the smooth junction an edge list says, which no blend takes. Defined in `mesh.cpp`.
 bool qym_meets_smoothly(const TopoDS_Edge& ed, const QymShapeList& faces, double t, const gp_Pnt& mid);

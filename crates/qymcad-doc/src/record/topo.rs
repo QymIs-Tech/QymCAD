@@ -73,8 +73,10 @@ pub(crate) fn topo(w: &mut dyn Walker, reference: &mut TopoRef) {
             },
             TopoQuery::Oriented { direction: _, within: _ }
             | TopoQuery::Extreme { axis: _, end: _ }
-            | TopoQuery::Largest => {}
+            | TopoQuery::Largest
+            | TopoQuery::Whole => {}
             TopoQuery::Adjacent { faces } => stack.push(faces),
+            TopoQuery::Leaning { edges, lean: _ } => stack.push(edges),
             TopoQuery::TangentChain { seed, within: _ } => stack.push(seed),
             TopoQuery::Between { first, second } | TopoQuery::Union { first, second } => {
                 stack.push(second);

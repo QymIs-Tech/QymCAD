@@ -343,6 +343,9 @@ Every question the kernel answers about held bodies, and the answer of each, nam
 - `pub struct Clash` - Two bodies of different parts that go into each other, or could not be measured.
 - `pub enum FaceAxis` - The axis of a face.
 - `pub enum Junction` - Whether the faces on the two sides of an edge meet smoothly.
+- `pub enum Lean` - Which way a sharp edge goes: what a blend of it does to the body.
+- `impl Junction`
+  - `pub fn is_sharp(self) -> bool` - Whether the faces meet at a corner a blend can round, whichever way it goes.
 - `pub struct EdgeInfo` - An edge of a body with all the kernel knows of it, in f64 throughout.
 - `pub enum Validity` - Whether a body is sound.
 - `pub struct CurvatureStation` - One station of an edge and the curvature of its two faces across it.

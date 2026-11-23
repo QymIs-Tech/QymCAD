@@ -47,6 +47,7 @@ mod contract {
     mod kit;
     /// Threads (their section, their ends, a mating pair), the tessellation of every face, the volume read.
     mod measure {
+        mod an_edge_tells_which_way_it_goes;
         mod recognised_bodies;
         mod recognised_volume;
         mod tessellation;

@@ -368,7 +368,7 @@ fn grown(centre: Point3, shares: &[Share]) -> Grown {
     // the mesh edges stand anywhere: the place steps read the lines the edges are drawn as
     let edges = live.iter().chain([&beside]).map(|n| straight(*n, 100.0)).collect();
     let built = Built::new(Mesh::default(), Vec::new(), edges).expect("a body of the shares and one edge beside");
-    let drawn = |name: NameId, points: Vec<Point3>| EdgeLine { name, points, junction: Junction::Sharp };
+    let drawn = |name: NameId, points: Vec<Point3>| EdgeLine { name, points, junction: Junction::Sharp { lean: None } };
     let mut lines: Vec<EdgeLine> =
         live.iter().zip(shares).map(|(name, share)| drawn(*name, arc_share(centre, *share, 41))).collect();
     let away = |x: f64| Point3 { x: centre.x + x, y: centre.y + 10.0, z: centre.z };

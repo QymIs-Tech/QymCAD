@@ -131,47 +131,7 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
     );
     let extruded = extrude(driver, HOUSING_HEIGHT).map(|()| StepKind::Edit);
     watch.step(driver, "the housing extruded 30", extruded);
-    let edge = Aim::Edge(Point3 { x: 0.0, y: 0.0, z: HOUSING_HEIGHT / 2.0 });
-    let rounded = part_tool(driver, code!("fillet"), vec![edge], vec![Typed::number(code!("radius"), 3.0)]);
-    watch.step(driver, "a vertical edge of the housing rounded 3", rounded);
-    let back = Aim::Edge(Point3 { x: HOUSING_WIDTH, y: HOUSING_DEPTH, z: HOUSING_HEIGHT / 2.0 });
-    let chorded = part_tool_switched(
-        driver,
-        code!("fillet"),
-        Switched {
-            picks: vec![back],
-            values: vec![Typed::number(code!("chord"), 5.0)],
-            switches: Vec::new(),
-            modes: vec![fillet_by(code!("by-chord"))],
-        },
-    );
-    watch.step(driver, "the back vertical edge of the housing rounded by a chord of 5", chorded);
-    let front_right = Aim::Edge(Point3 { x: HOUSING_WIDTH, y: 0.0, z: HOUSING_HEIGHT / 2.0 });
-    let conic = part_tool_switched(
-        driver,
-        code!("fillet"),
-        Switched {
-            picks: vec![front_right],
-            values: vec![Typed::number(code!("radius"), 3.0), Typed::number(code!("rho"), 0.5)],
-            switches: Vec::new(),
-            modes: vec![fillet_by(code!("by-radius")), fillet_profile(code!("conic"))],
-        },
-    );
-    watch.step(driver, "the front right vertical edge of the housing rounded 3 with a conic of rho 0.5", conic);
-    let top_back = Aim::Edge(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH, z: HOUSING_HEIGHT });
-    let own = part_tool_switched(
-        driver,
-        code!("fillet"),
-        Switched {
-            picks: vec![top_back],
-            values: vec![Typed::number(code!("radius"), 1.0), Typed::number(code!("edge-radius"), 2.0)],
-            switches: vec![switch(code!("radius-per-edge"), qymcad_tool::Lit::On)],
-            modes: vec![fillet_by(code!("by-radius")), fillet_profile(code!("circular"))],
-        },
-    );
-    watch.step(driver, "the top back edge of the housing rounded by a radius of its own, 2", own);
-    let pointed = pointed_fillet(driver);
-    watch.step(driver, "the bottom right edge of the housing rounded 3, and 4 at a point in its middle", pointed);
+    housing_roundings(driver, watch);
     let bottom = Aim::Edge(Point3 { x: HOUSING_WIDTH / 2.0, y: 0.0, z: 0.0 });
     let bevelled = part_tool_switched(
         driver,
@@ -198,13 +158,15 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
             ],
             values: vec![Typed::number(code!("leg"), 1.0)],
             switches: Vec::new(),
-            modes: vec![chamfer_corner(code!("mitre"))],
+            modes: vec![mode_of(qymcad_tool::ModeKey::of(code!("corner")), code!("mitre"))],
         },
     );
     watch.step(driver, "the three edges at the bottom back left corner of the housing bevelled 1, mitred", mitred);
     let top = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH / 2.0, z: HOUSING_HEIGHT });
     let shelled = part_tool(driver, code!("shell"), vec![top], vec![Typed::number(code!("thickness"), 2.0)]);
     watch.step(driver, "the housing shelled 2 from its top", shelled);
+    let inner = inner_rounded(driver);
+    watch.step(driver, "the inner edges of the housing rounded 0.5 by rule, the housing clicked", inner);
     let front = Point3 { x: HOUSING_WIDTH / 2.0, y: 0.0, z: HOUSING_HEIGHT / 2.0 };
     let drilled = hole(driver, front, HoleSize { diameter: 6.0, depth: 5.0 }).map(|()| StepKind::Edit);
     watch.step(driver, "a hole of 6 through the front of the housing", drilled);
@@ -219,6 +181,58 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
     watch.step(driver, "the housing left", left);
     let _picture = driver.save_picture("user-case-housing");
     Ok(part)
+}
+
+/// THE ROUNDINGS OF THE HOUSING: a vertical edge rounded 3, the back one by a chord, the front right one with a conic,
+/// the top back one by a radius of its own, the bottom right one with a point along it; each a step.
+fn housing_roundings(driver: &mut Driver, watch: &mut Watch) {
+    let edge = Aim::Edge(Point3 { x: 0.0, y: 0.0, z: HOUSING_HEIGHT / 2.0 });
+    let rounded = part_tool(driver, code!("fillet"), vec![edge], vec![Typed::number(code!("radius"), 3.0)]);
+    watch.step(driver, "a vertical edge of the housing rounded 3", rounded);
+    let back = Aim::Edge(Point3 { x: HOUSING_WIDTH, y: HOUSING_DEPTH, z: HOUSING_HEIGHT / 2.0 });
+    let chorded = part_tool_switched(
+        driver,
+        code!("fillet"),
+        Switched {
+            picks: vec![back],
+            values: vec![Typed::number(code!("chord"), 5.0)],
+            switches: Vec::new(),
+            modes: vec![mode_of(qymcad_tool::ModeKey::of(code!("by")), code!("by-chord"))],
+        },
+    );
+    watch.step(driver, "the back vertical edge of the housing rounded by a chord of 5", chorded);
+    let front_right = Aim::Edge(Point3 { x: HOUSING_WIDTH, y: 0.0, z: HOUSING_HEIGHT / 2.0 });
+    let conic = part_tool_switched(
+        driver,
+        code!("fillet"),
+        Switched {
+            picks: vec![front_right],
+            values: vec![Typed::number(code!("radius"), 3.0), Typed::number(code!("rho"), 0.5)],
+            switches: Vec::new(),
+            modes: vec![
+                mode_of(qymcad_tool::ModeKey::of(code!("by")), code!("by-radius")),
+                mode_of(qymcad_tool::ModeKey::of(code!("profile")), code!("conic")),
+            ],
+        },
+    );
+    watch.step(driver, "the front right vertical edge of the housing rounded 3 with a conic of rho 0.5", conic);
+    let top_back = Aim::Edge(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH, z: HOUSING_HEIGHT });
+    let own = part_tool_switched(
+        driver,
+        code!("fillet"),
+        Switched {
+            picks: vec![top_back],
+            values: vec![Typed::number(code!("radius"), 1.0), Typed::number(code!("edge-radius"), 2.0)],
+            switches: vec![switch(code!("radius-per-edge"), qymcad_tool::Lit::On)],
+            modes: vec![
+                mode_of(qymcad_tool::ModeKey::of(code!("by")), code!("by-radius")),
+                mode_of(qymcad_tool::ModeKey::of(code!("profile")), code!("circular")),
+            ],
+        },
+    );
+    watch.step(driver, "the top back edge of the housing rounded by a radius of its own, 2", own);
+    let pointed = pointed_fillet(driver);
+    watch.step(driver, "the bottom right edge of the housing rounded 3, and 4 at a point in its middle", pointed);
 }
 
 /// THE HOLE REPEATED: the linear pattern taken with nothing selected, the row of the last hole clicked in the tree, 2
@@ -286,8 +300,33 @@ fn lid_corner(driver: &mut Driver, part: AnyId) -> Result<StepKind, DriverError>
     ];
     let values = vec![Typed::number(code!("radius"), 1.0), Typed::number(code!("setback"), 1.5)];
     let switches = vec![switch(code!("setback-corners"), qymcad_tool::Lit::On)];
-    let modes = vec![fillet_by(code!("by-radius")), fillet_profile(code!("circular"))];
+    let modes = vec![
+        mode_of(qymcad_tool::ModeKey::of(code!("edges-by")), code!("edges-picked")),
+        mode_of(qymcad_tool::ModeKey::of(code!("by")), code!("by-radius")),
+        mode_of(qymcad_tool::ModeKey::of(code!("profile")), code!("circular")),
+    ];
     part_tool_switched(driver, code!("fillet"), Switched { picks, values, switches, modes })
+}
+
+/// THE INNER EDGES OF THE SHELLED HOUSING ROUNDED 0.5 BY RULE: the rule "the inner edges" chosen in the list of the
+/// bar, the housing clicked by its front, every concave edge inside it rounded - the set follows the housing when it is
+/// made taller later.
+fn inner_rounded(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    let front = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: 0.0, z: HOUSING_HEIGHT / 2.0 });
+    part_tool_switched(
+        driver,
+        code!("fillet"),
+        Switched {
+            picks: vec![front],
+            values: vec![Typed::number(code!("radius"), 0.5)],
+            switches: vec![switch(code!("tangent"), qymcad_tool::Lit::On)],
+            modes: vec![
+                mode_of(qymcad_tool::ModeKey::of(code!("edges-by")), code!("edges-inner")),
+                mode_of(qymcad_tool::ModeKey::of(code!("by")), code!("by-radius")),
+                mode_of(qymcad_tool::ModeKey::of(code!("profile")), code!("circular")),
+            ],
+        },
+    )
 }
 
 /// A CORNER OF THE LID BEVELLED, BLENDED: the three edges meeting at its outer corner farthest from the origin, clicked
@@ -302,7 +341,7 @@ fn lid_blended(driver: &mut Driver, part: AnyId) -> Result<StepKind, DriverError
         at(lid.max.x, lid.max.y, lid.max.z - 0.5),
     ];
     let values = vec![Typed::number(code!("leg"), 0.5), Typed::number(code!("setback"), 1.0)];
-    let modes = vec![chamfer_corner(code!("blend"))];
+    let modes = vec![mode_of(qymcad_tool::ModeKey::of(code!("corner")), code!("blend"))];
     part_tool_switched(driver, code!("chamfer"), Switched { picks, values, switches: Vec::new(), modes })
 }
 
@@ -340,12 +379,8 @@ fn assembly_datum(driver: &mut Driver, housing: AnyId) -> Result<StepKind, Drive
 /// THE JOINT MADE A SLIDER SLIDING ALONG X: the joint of the lid, still in hand after its second click, made a slider
 /// and given the axis it slides along on its bar; Enter, put down.
 fn slide(driver: &mut Driver) -> Result<StepKind, DriverError> {
-    let mode = |group, choice| qymcad_tool::ModeIs {
-        group: qymcad_tool::ModeKey::of(group),
-        choice: qymcad_tool::ChoiceKey::of(choice),
-    };
-    driver.set_mode(&mode(code!("kind"), code!("slider")))?;
-    driver.set_mode(&mode(code!("slide"), code!("x")))?;
+    driver.set_mode(&mode_of(qymcad_tool::ModeKey::of(code!("kind")), code!("slider")))?;
+    driver.set_mode(&mode_of(qymcad_tool::ModeKey::of(code!("slide")), code!("x")))?;
     driver.enter()?;
     driver.put_down()?;
     Ok(StepKind::Edit)
@@ -460,7 +495,10 @@ fn pointed_fillet(driver: &mut Driver) -> Result<StepKind, DriverError> {
             picks: vec![bottom_right, Aim::Press(qymcad_tool::PressKey::of(code!("add-point")))],
             values: vec![Typed::number(code!("radius"), 3.0), Typed::number(code!("point-radius"), 4.0)],
             switches: vec![switch(code!("tangent"), qymcad_tool::Lit::Off)],
-            modes: vec![fillet_by(code!("by-radius")), fillet_profile(code!("circular"))],
+            modes: vec![
+                mode_of(qymcad_tool::ModeKey::of(code!("by")), code!("by-radius")),
+                mode_of(qymcad_tool::ModeKey::of(code!("profile")), code!("circular")),
+            ],
         },
     )
 }
@@ -483,27 +521,6 @@ struct Switched {
     values: Vec<Typed>,
     switches: Vec<qymcad_tool::SwitchIs>,
     modes: Vec<qymcad_tool::ModeIs>,
-}
-
-/// The mode "by" of the fillet set to `choice`: by the radius or by a chord. The tool keeps the mode it was last used
-/// in, so a step names it.
-fn fillet_by(choice: qymcad_tool::Code) -> qymcad_tool::ModeIs {
-    qymcad_tool::ModeIs { group: qymcad_tool::ModeKey::of(code!("by")), choice: qymcad_tool::ChoiceKey::of(choice) }
-}
-
-/// The mode "profile" of the fillet set to `choice`: circular, conic or curvature continuous. The tool keeps the mode
-/// it was last used in, so a step names it.
-fn fillet_profile(choice: qymcad_tool::Code) -> qymcad_tool::ModeIs {
-    qymcad_tool::ModeIs {
-        group: qymcad_tool::ModeKey::of(code!("profile")),
-        choice: qymcad_tool::ChoiceKey::of(choice),
-    }
-}
-
-/// The mode "corner" of the chamfer set to `choice`: flat, mitre or blend. The tool keeps the mode it was last used in,
-/// so a step names it.
-fn chamfer_corner(choice: qymcad_tool::Code) -> qymcad_tool::ModeIs {
-    qymcad_tool::ModeIs { group: qymcad_tool::ModeKey::of(code!("corner")), choice: qymcad_tool::ChoiceKey::of(choice) }
 }
 
 /// A switch of a tool's bar set to `is`.
@@ -573,4 +590,10 @@ pub(crate) fn applied(driver: &mut Driver, taken: qymcad_doc::DocKey) -> Result<
     }
     driver.put_down()?;
     Ok(StepKind::Edit)
+}
+
+/// The mode group `group` of a bar set to the choice `choice`. A tool keeps the mode it was last used in, so a step
+/// names every mode it relies on.
+fn mode_of(group: qymcad_tool::ModeKey, choice: qymcad_tool::Code) -> qymcad_tool::ModeIs {
+    qymcad_tool::ModeIs { group, choice: qymcad_tool::ChoiceKey::of(choice) }
 }

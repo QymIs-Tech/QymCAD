@@ -108,14 +108,14 @@ fn choose(ocx: &OpCx<'_>, source: &Shape, choice: &EdgeChoice) -> Result<Chosen,
     if listing.edges.is_empty() {
         return Err(Refused::of(RefusalReason::BodyHasNoEdges, step));
     }
-    let named = |junction: Junction| -> Vec<NameId> {
-        listing.edges.iter().filter(|e| e.junction == junction).filter_map(|e| e.label.name()).collect()
+    let named = |kept: fn(Junction) -> bool| -> Vec<NameId> {
+        listing.edges.iter().filter(|e| kept(e.junction)).filter_map(|e| e.label.name()).collect()
     };
-    let smooth: HashSet<NameId> = named(Junction::Smooth).into_iter().collect();
+    let smooth: HashSet<NameId> = named(|j| j == Junction::Smooth).into_iter().collect();
     let smooth_count = qymcad_value::count32(smooth.len());
     match choice {
         EdgeChoice::Every => {
-            let mut sharp = named(Junction::Sharp);
+            let mut sharp = named(Junction::is_sharp);
             sharp.dedup();
             if sharp.is_empty() {
                 return Err(Refused::of(RefusalReason::AllEdgesSmooth, step));

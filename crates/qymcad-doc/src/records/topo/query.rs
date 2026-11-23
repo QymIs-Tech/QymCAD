@@ -38,6 +38,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::Lean;
 use qymcad_math::{Angle, Point3, Unit3};
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 
@@ -149,6 +150,18 @@ pub enum TopoQuery {
     },
     /// The largest faces by area (a set for the same reason as [`TopoQuery::Extreme`]).
     Largest,
+    /// Every face of the body. "Round every edge of the part" is [`TopoQuery::Adjacent`] of it: a boss added later
+    /// brings its edges into the rounding, where a list of names would stay as it was.
+    Whole,
+    /// The edges of a set whose faces meet one way: the convex ones (an outer corner, a blend takes material off) or
+    /// the concave ones (an inner corner, a blend lays material on); a smooth edge or one whose way is not told is in
+    /// neither. "Round the outer edges of the part" keeps saying the same when the part changes.
+    Leaning {
+        /// The edges.
+        edges: Box<TopoQuery>,
+        /// Which way they go.
+        lean: Lean,
+    },
     /// The edges touching these faces on at least one side.
     ///
     /// "Round every edge of this face" is the most common selection there is, and a list of names cannot say it: trim
@@ -213,6 +226,7 @@ impl TopoQuery {
     fn parts(&self) -> Vec<&TopoQuery> {
         match self {
             TopoQuery::Adjacent { faces } => vec![&**faces],
+            TopoQuery::Leaning { edges, .. } => vec![&**edges],
             TopoQuery::TangentChain { seed, .. } => vec![&**seed],
             TopoQuery::Between { first, second } | TopoQuery::Union { first, second } => vec![&**first, &**second],
             TopoQuery::Minus { from, take } => vec![&**from, &**take],
@@ -223,7 +237,8 @@ impl TopoQuery {
             | TopoQuery::FromSource { .. }
             | TopoQuery::Oriented { .. }
             | TopoQuery::Extreme { .. }
-            | TopoQuery::Largest => Vec::new(),
+            | TopoQuery::Largest
+            | TopoQuery::Whole => Vec::new(),
         }
     }
 
@@ -231,6 +246,7 @@ impl TopoQuery {
     fn parts_mut(&mut self) -> Vec<&mut TopoQuery> {
         match self {
             TopoQuery::Adjacent { faces } => vec![&mut **faces],
+            TopoQuery::Leaning { edges, .. } => vec![&mut **edges],
             TopoQuery::TangentChain { seed, .. } => vec![&mut **seed],
             TopoQuery::Between { first, second } | TopoQuery::Union { first, second } => {
                 vec![&mut **first, &mut **second]
@@ -243,7 +259,8 @@ impl TopoQuery {
             | TopoQuery::FromSource { .. }
             | TopoQuery::Oriented { .. }
             | TopoQuery::Extreme { .. }
-            | TopoQuery::Largest => Vec::new(),
+            | TopoQuery::Largest
+            | TopoQuery::Whole => Vec::new(),
         }
     }
 
@@ -285,7 +302,10 @@ impl TopoQuery {
     #[must_use]
     pub fn yields_edges(&self) -> bool {
         match self {
-            TopoQuery::Adjacent { .. } | TopoQuery::Between { .. } | TopoQuery::TangentChain { .. } => true,
+            TopoQuery::Adjacent { .. }
+            | TopoQuery::Between { .. }
+            | TopoQuery::TangentChain { .. }
+            | TopoQuery::Leaning { .. } => true,
             TopoQuery::Pick(_)
             | TopoQuery::Picks(_)
             | TopoQuery::OfNode { .. }
@@ -293,6 +313,7 @@ impl TopoQuery {
             | TopoQuery::Oriented { .. }
             | TopoQuery::Extreme { .. }
             | TopoQuery::Largest
+            | TopoQuery::Whole
             | TopoQuery::Union { .. }
             | TopoQuery::Minus { .. }
             | TopoQuery::Filter { .. } => false,
@@ -314,6 +335,8 @@ impl TopoQuery {
             | TopoQuery::Oriented { .. }
             | TopoQuery::Extreme { .. }
             | TopoQuery::Largest
+            | TopoQuery::Whole
+            | TopoQuery::Leaning { .. }
             | TopoQuery::Adjacent { .. }
             | TopoQuery::TangentChain { .. }
             | TopoQuery::Between { .. }
@@ -338,6 +361,8 @@ impl TopoQuery {
             | TopoQuery::Oriented { .. }
             | TopoQuery::Extreme { .. }
             | TopoQuery::Largest
+            | TopoQuery::Whole
+            | TopoQuery::Leaning { .. }
             | TopoQuery::Adjacent { .. }
             | TopoQuery::TangentChain { .. }
             | TopoQuery::Between { .. }
@@ -361,6 +386,8 @@ impl TopoQuery {
             | TopoQuery::Oriented { .. }
             | TopoQuery::Extreme { .. }
             | TopoQuery::Largest
+            | TopoQuery::Whole
+            | TopoQuery::Leaning { .. }
             | TopoQuery::Adjacent { .. }
             | TopoQuery::TangentChain { .. }
             | TopoQuery::Between { .. }
@@ -382,6 +409,8 @@ impl TopoQuery {
             | TopoQuery::Oriented { .. }
             | TopoQuery::Extreme { .. }
             | TopoQuery::Largest
+            | TopoQuery::Whole
+            | TopoQuery::Leaning { .. }
             | TopoQuery::Adjacent { .. }
             | TopoQuery::TangentChain { .. }
             | TopoQuery::Between { .. }
@@ -404,6 +433,8 @@ impl TopoQuery {
             | TopoQuery::Oriented { .. }
             | TopoQuery::Extreme { .. }
             | TopoQuery::Largest
+            | TopoQuery::Whole
+            | TopoQuery::Leaning { .. }
             | TopoQuery::Adjacent { .. }
             | TopoQuery::TangentChain { .. }
             | TopoQuery::Between { .. }
@@ -484,6 +515,8 @@ impl TopoRef {
             | TopoQuery::Oriented { .. }
             | TopoQuery::Extreme { .. }
             | TopoQuery::Largest
+            | TopoQuery::Whole
+            | TopoQuery::Leaning { .. }
             | TopoQuery::Adjacent { .. }
             | TopoQuery::TangentChain { .. }
             | TopoQuery::Between { .. }

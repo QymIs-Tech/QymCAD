@@ -12,8 +12,8 @@ use std::f64::consts::TAU;
 use qymcad_curve2::wire::{ProfileWire, encode_curves};
 use qymcad_curve2::{Arc2, Curve, Map2, Segment2, Sweep};
 use qymcad_kernel_port::{
-    Answer, BodyKey, ChamferAsk, ChamferSize, Combine, EdgeChoice, FilletAsk, FilletRadius, Intent, Junction, NameId,
-    PrismAsk, PrismReach, Profiles, Question, ShellAsk, ShellSide, ToolEnds, ToolSpan, Validity, Work,
+    Answer, BodyKey, ChamferAsk, ChamferSize, Combine, EdgeChoice, FilletAsk, FilletRadius, Intent, NameId, PrismAsk,
+    PrismReach, Profiles, Question, ShellAsk, ShellSide, ToolEnds, ToolSpan, Validity, Work,
 };
 use qymcad_math::{Angle, Frame3, Length, Point2, Point3, Vec3};
 
@@ -106,7 +106,7 @@ fn roots(k: &Kernel, centres: &[Point2; 3]) -> Vec<NameId> {
         .filter(|e| {
             let m = e.edge.middle;
             (m.z - 5.0).abs() < 1e-6
-                && e.junction == Junction::Sharp
+                && e.junction.is_sharp()
                 && centres.iter().any(|c| ((m.x - c.x).hypot(m.y - c.y) - R).abs() < 1e-6)
         })
         .map(|e| e.edge.name)

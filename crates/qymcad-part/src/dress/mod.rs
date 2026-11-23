@@ -13,6 +13,7 @@ mod live;
 mod per_item;
 mod recognise;
 mod rim;
+mod rule;
 mod sheets;
 mod splits;
 mod taken;

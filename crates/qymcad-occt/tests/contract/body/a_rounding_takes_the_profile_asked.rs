@@ -287,7 +287,7 @@ const FOOTED: u64 = 42;
 
 /// The middles of the edges where the faces of `body` meet at an angle, not tangent.
 fn sharp_edges(k: &Kernel, body: u64) -> Vec<Point3> {
-    k.edges(body).iter().filter(|e| e.junction == qymcad_kernel_port::Junction::Sharp).map(|e| e.edge.middle).collect()
+    k.edges(body).iter().filter(|e| e.junction.is_sharp()).map(|e| e.edge.middle).collect()
 }
 
 /// ONTO AN EDGE WITHOUT A FOLD: a ball R10 centred 11 short of the edge x = 20 of a plate 40 x 40 x 15, its foot rounded

@@ -8,6 +8,7 @@
 // face while its triangles are written.
 
 #include "common.hpp"
+#include "blend_tools.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -257,8 +258,7 @@ QymEdgeRow qym_edge_row(const QymShape& s, const TopoDS_Edge& ed, const QymLabel
             for (int k = 0; k <= n; ++k) points.push_back(qym_point_of(ac.Value(f + (l - f) * k / n)));
         }
         // the middle at half its length, and the way it runs there
-        const GCPnts_AbscissaPoint half(ac, 0.5 * GCPnts_AbscissaPoint::Length(ac), f);
-        t_mid = half.IsDone() ? half.Parameter() : 0.5 * (f + l);
+        t_mid = qym_half_length_parameter(ed);
         gp_Vec along;
         ac.D1(t_mid, mid, along);
         row.middle = qym_point_of(mid);
@@ -284,6 +284,17 @@ QymEdgeRow qym_edge_row(const QymShape& s, const TopoDS_Edge& ed, const QymLabel
             return qym_ok();
         });
         (void)faced;  // an edge whose faces cannot be asked keeps no reference axis and counts as sharp
+    }
+    // which way a sharp edge goes, for a rounding chosen by rule: the convex edges or the concave ones; two probes
+    // into the faces beside it, measured on the kernel's probes of the bossed plate turned 12 times and of every class
+    // of blended input: 11.1 s against 10.5 s in a release build
+    if (row.junction == QymJunction::Sharp) {
+        const QymStatus leaned = qym_guarded("edges/lean", [&]() -> QymStatus {
+            const std::optional<QymLean> lean = qym_lean_of_edge(ed, e2f);
+            if (lean) row.junction = *lean == QymLean::Convex ? QymJunction::Convex : QymJunction::Concave;
+            return qym_ok();
+        });
+        (void)leaned;  // an edge whose lean cannot be told stays sharp, its way not told
     }
     return row;
 }
@@ -313,6 +324,14 @@ bool qym_mid_on_face(const TopoDS_Edge& ed, const TopoDS_Face& fc, double t, con
 }
 
 /// The normal of a face out of the body at the middle of an edge of it, or false where it has none there.
+double qym_half_length_parameter(const TopoDS_Edge& ed) {
+    const BRepAdaptor_Curve ac(ed);
+    const double f = ac.FirstParameter();
+    const double l = ac.LastParameter();
+    const GCPnts_AbscissaPoint half(ac, 0.5 * GCPnts_AbscissaPoint::Length(ac), f);
+    return half.IsDone() ? half.Parameter() : 0.5 * (f + l);
+}
+
 bool qym_normal_at(const TopoDS_Edge& ed, const TopoDS_Face& fc, double t, const gp_Pnt& mid, gp_Dir& out) {
     const occ::handle<Geom_Surface> su = BRep_Tool::Surface(fc);
     gp_Pnt2d uv;

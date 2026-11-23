@@ -4,7 +4,8 @@
 use qymcad_curve2::thread::{CustomProfile, Pitch, ThreadSide, ThreadSpec, ThreadStandard};
 use qymcad_doc::{
     AnyId, BodyOp, ByStandard, ChamferSize, Combine, Extent, FeatureField, FeatureKind, FeaturePlane, FeatureValue,
-    HolePlace, Id, LoftResult, Node, PrimitiveShape, ThreadPitch, TopoQuery, TopoRef, Value, ValueKey, body_part_name,
+    HolePlace, Id, Lean, LoftResult, Node, PrimitiveShape, ThreadPitch, TopoQuery, TopoRef, Value, ValueKey,
+    body_part_name,
 };
 use qymcad_math::{Length, tol};
 use qymcad_phrase::{Arg, DisplayName, Measure, Phrase, Precision, key};
@@ -71,7 +72,11 @@ fn which(reference: &TopoRef) -> Phrase {
         TopoQuery::Pick(_) => Phrase::new(key!("count-edges")).with("n", Arg::Text(String::from("1"))),
         TopoQuery::Picks(list) if list.is_empty() => Phrase::new(key!("all-of-them")),
         TopoQuery::Picks(list) => Phrase::new(key!("count-edges")).with("n", Arg::Text(list.len().to_string())),
+        TopoQuery::Adjacent { faces } if **faces == TopoQuery::Whole => Phrase::new(key!("expand-every-edge")),
         TopoQuery::Adjacent { .. } => Phrase::new(key!("expand-face-edges")),
+        TopoQuery::Whole => Phrase::new(key!("expand-every-face")),
+        TopoQuery::Leaning { lean: Lean::Convex, .. } => Phrase::new(key!("expand-convex-edges")),
+        TopoQuery::Leaning { lean: Lean::Concave, .. } => Phrase::new(key!("expand-concave-edges")),
         TopoQuery::Between { .. } => Phrase::new(key!("expand-between-done")),
         TopoQuery::TangentChain { .. } => Phrase::new(key!("expand-tangent-chain")),
         TopoQuery::Oriented { .. } => Phrase::new(key!("expand-parallel")),

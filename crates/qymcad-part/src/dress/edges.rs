@@ -19,6 +19,7 @@ use qymcad_tool::{
 use super::FILLET;
 use super::kit::{self, BLOCK, BlockSize, FieldDraft, MANY, Recipe, SlotDraft, SpecBase, WIDER};
 use super::per_item::{ItemRead, PerItemDraft, item_values, per_item_field, put_item_values};
+use super::rule::Rule;
 use crate::common::{PartFault, tool_id};
 use qymcad_tool::FrameHooks;
 use qymcad_tool::kit::builtin;
@@ -110,10 +111,11 @@ struct SlotKeys<'a> {
     vertices: &'a SlotKey,
     points: &'a SlotKey,
     per_edge: &'a SwitchKey,
+    rule: &'a Rule,
 }
 
 fn fillet_slots(keys: &SlotKeys<'_>, radius_mode: &Condition) -> Vec<qymcad_tool::SlotSpec> {
-    let SlotKeys { edges, vertices, points, per_edge } = *keys;
+    let SlotKeys { edges, vertices, points, per_edge, rule } = *keys;
     let by_edge = Condition::Switch(SwitchIs { key: per_edge.clone(), is: Lit::On });
     let varied =
         Condition::All(vec![Condition::Filled(edges.clone()), radius_mode.clone(), Condition::Not(Box::new(by_edge))]);
@@ -124,7 +126,7 @@ fn fillet_slots(keys: &SlotKeys<'_>, radius_mode: &Condition) -> Vec<qymcad_tool
         kinds: vec![WantKind::SharpEdge, WantKind::Face],
         takes: MANY,
         need: Need::Required,
-        shown: Shown::Always,
+        shown: Shown::When(rule.by_picks()),
     });
     // a point along an edge is set by the button "Add a point" on the last edge picked, never by a click: a click on
     // an edge picks it or lets it go; the bar empties the points
@@ -155,6 +157,9 @@ fn fillet_slots(keys: &SlotKeys<'_>, radius_mode: &Condition) -> Vec<qymcad_tool
         // the points along the edges, each at the share of its edge its field holds and at the radius its field holds
         point_slot,
     ]
+    .into_iter()
+    .chain(rule.slots())
+    .collect()
 }
 
 /// The field of how far a corner stands back, shown while the switch "Set corners back" is ticked.
@@ -260,6 +265,8 @@ struct By {
 /// radius; each vertex picked gets a radius of its own, the field's number until one is typed at that vertex.
 struct Fillet {
     spec: ToolSpec,
+    /// The rule the edges are taken by.
+    rule: Rule,
     edges: SlotKey,
     vertices: SlotKey,
     by: By,
@@ -437,7 +444,8 @@ impl Fillet {
             node: FeatureCode::Fillet,
             by: edges.clone(),
         })?;
-        spec.modes = vec![by_mode(&by), profile_mode(&profile)];
+        let rule = Rule::new()?;
+        spec.modes = vec![rule.mode(), by_mode(&by), profile_mode(&profile)];
         // radii at vertices are a law of the radius: a rounding by a chord makes its own
         let radius_mode = Condition::Mode(ModeIs { group: by.group.clone(), choice: by.radius.clone() });
         let per_edge = SwitchKey::new(PER_EDGE)?;
@@ -449,7 +457,7 @@ impl Fillet {
         };
         let given = Condition::Any(vec![Condition::Filled(vertices.clone()), Condition::Filled(points.clone())]);
         spec.modes.push(transition_mode(&transition, given));
-        let keys = SlotKeys { edges: &edges, vertices: &vertices, points: &points, per_edge: &per_edge };
+        let keys = SlotKeys { edges: &edges, vertices: &vertices, points: &points, per_edge: &per_edge, rule: &rule };
         spec.slots = fillet_slots(&keys, &radius_mode);
         let at_point = AtPoint { share: FieldKey::new("point-share")?, radius: FieldKey::new("point-radius")? };
         let point = point_fields(&at_point, &points, &radius_mode);
@@ -473,6 +481,7 @@ impl Fillet {
         let per_edge_shown = Condition::All(vec![
             Condition::Switch(SwitchIs { key: per_edge.clone(), is: Lit::On }),
             Condition::Mode(ModeIs { group: by.group.clone(), choice: by.radius.clone() }),
+            rule.by_picks(),
         ]);
         // the radius of each edge opens at the fillet's, as it stands (`derive`)
         spec.fields.push(per_item_field(PerItemDraft {
@@ -493,10 +502,12 @@ impl Fillet {
             // pointer; pressed with no edge it says so
             Condition::All(vec![radius_mode.clone(), own_off]),
         ));
-        spec.switches =
-            bar_switches(&BarKeys { tangent: &tangent, corners: &corners, per_edge: &per_edge }, radius_mode);
+        // a radius per edge and points along an edge are laws of edges picked one by one
+        let single = Condition::All(vec![radius_mode, rule.by_picks()]);
+        spec.switches = bar_switches(&BarKeys { tangent: &tangent, corners: &corners, per_edge: &per_edge }, single);
         Ok(Fillet {
             spec,
+            rule,
             edges,
             vertices,
             by,
@@ -574,6 +585,42 @@ impl Fillet {
     }
 }
 
+/// The laws of the radius of a fillet besides its one number: a radius at each vertex, of each edge and at each point.
+struct Laws {
+    at_vertices: Vec<VertexRadius>,
+    edge_radii: Vec<EdgeOwnRadius>,
+    along: Vec<PointRadius>,
+}
+
+impl Fillet {
+    /// The laws the inputs hold: none by a chord, which makes its own; a radius at a vertex on any set; a radius per
+    /// edge and the points along an edge for the edges picked alone, the points only without a radius per edge.
+    fn laws(
+        &self,
+        inputs: usual::Inputs<'_>,
+        read: &ToolRead<'_>,
+        source: qymcad_doc::BodyRef,
+    ) -> Result<Laws, Wanted> {
+        let none = Laws { at_vertices: Vec::new(), edge_radii: Vec::new(), along: Vec::new() };
+        if kit::chosen(inputs, &self.by.group, &self.by.chord) {
+            return Ok(none);
+        }
+        let at = ItemRead { slot: &self.vertices, field: &self.at_vertex, kind: TopoKind::Vertex };
+        let at_vertices = item_values(inputs, read, source, &at)?
+            .into_iter()
+            .map(|one| VertexRadius { vertex: TopoRef::one(one.pick), radius: one.value })
+            .collect();
+        if !self.rule.picks_now(inputs) {
+            return Ok(Laws { at_vertices, ..none });
+        }
+        let along = match inputs.lit(&self.per_edge) {
+            Lit::On => Vec::new(),
+            Lit::Off => self.along(inputs, read, source)?,
+        };
+        Ok(Laws { at_vertices, edge_radii: self.own_radii(inputs, read, source)?, along })
+    }
+}
+
 impl Recipe for Fillet {
     fn spec(&self) -> &ToolSpec {
         &self.spec
@@ -582,7 +629,7 @@ impl Recipe for Fillet {
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
         let radius = state.input(&self.radius).cloned().unwrap_or(ValueInput::Literal(FILLET_RADIUS));
         Derived {
-            words: edges_said(state, &self.edges).into_iter().collect(),
+            words: self.rule.said(state).or_else(|| edges_said(state, &self.edges)).into_iter().collect(),
             defaults: vec![
                 FieldSet { field: self.own.clone(), input: radius.clone() },
                 FieldSet { field: self.at_point.radius.clone(), input: radius },
@@ -593,31 +640,18 @@ impl Recipe for Fillet {
     }
 
     fn build(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<FeatureKind, Wanted> {
-        let edges = kit::edges_or_faces(inputs, &self.edges, read)?;
+        let edges = self.rule.edges(inputs, &self.edges, read)?;
         let source = edges.source;
         let chorded = kit::chosen(inputs, &self.by.group, &self.by.chord);
-        let at_vertices = if chorded {
-            Vec::new()
-        } else {
-            let at = ItemRead { slot: &self.vertices, field: &self.at_vertex, kind: TopoKind::Vertex };
-            item_values(inputs, read, source, &at)?
-                .into_iter()
-                .map(|one| VertexRadius { vertex: TopoRef::one(one.pick), radius: one.value })
-                .collect()
-        };
+        let laws = self.laws(inputs, read, source)?;
         Ok(FeatureKind::Fillet(FilletFeature {
             source,
             edges: TopoRef { query: edges.query, expect: Cardinality::AtLeastOne },
             radius: kit::value(inputs, if chorded { &self.chord } else { &self.radius })?,
-            edge_radii: if chorded { Vec::new() } else { self.own_radii(inputs, read, source)? },
-            // a radius per edge is a law of its own: the points are offered and kept only without it
-            along: if chorded || inputs.lit(&self.per_edge) == Lit::On {
-                Vec::new()
-            } else {
-                self.along(inputs, read, source)?
-            },
+            edge_radii: laws.edge_radii,
+            along: laws.along,
             transition: transition_of(inputs, &self.transition),
-            at_vertices,
+            at_vertices: laws.at_vertices,
             reach: reach_of(inputs.lit(&self.tangent)),
             corner: match inputs.lit(&self.corners) {
                 Lit::On => FilletCorner::Setback { distance: kit::value(inputs, &self.setback)? },
@@ -630,7 +664,7 @@ impl Recipe for Fillet {
 
     fn read_back(&self, kind: &FeatureKind, state: &mut ToolState) {
         let FeatureKind::Fillet(fillet) = kind else { return };
-        kit::put_edges_or_faces(state, &self.edges, fillet.source, &fillet.edges.query);
+        self.rule.read_back(state, &self.edges, fillet.source, &fillet.edges.query);
         kit::set_switch(state, &self.tangent, lit_of(fillet.reach));
         kit::set_switch(state, &self.corners, set_back(&fillet.corner));
         let by = match fillet.by {

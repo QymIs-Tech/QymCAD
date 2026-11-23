@@ -4,9 +4,11 @@
 
 #include "blend_tools.hpp"
 
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepClass_FaceClassifier.hxx>
+#include <GCPnts_AbscissaPoint.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
@@ -59,9 +61,37 @@ void qym_left_in(const QymShapeIndex& result, QymHistory& history, const TopoDS_
 std::optional<QymLean> qym_lean_between(const gp_Vec& out1, const gp_Vec& into1, const gp_Vec& out2, const gp_Vec& into2) {
     const double in_second = into1.Dot(out2);
     const double in_first = into2.Dot(out1);
-    if (in_second < -QYM_CONVEX_COSINE && in_first < -QYM_CONVEX_COSINE) return QymLean::Out;
-    if (in_second > QYM_CONVEX_COSINE && in_first > QYM_CONVEX_COSINE) return QymLean::In;
+    if (in_second < -QYM_CONVEX_COSINE && in_first < -QYM_CONVEX_COSINE) return QymLean::Convex;
+    if (in_second > QYM_CONVEX_COSINE && in_first > QYM_CONVEX_COSINE) return QymLean::Concave;
     return std::nullopt;
+}
+
+std::optional<QymLean> qym_lean_of_edge(const TopoDS_Edge& edge, const QymShapeAncestors& faces_of) {
+    if (!qym_bladeable(edge, faces_of)) return std::nullopt;
+    const QymShapeList& faces = faces_of.FindFromKey(edge);
+    const BRepAdaptor_Curve curve(edge);
+    const double t = qym_half_length_parameter(edge);
+    gp_Pnt mid;
+    gp_Vec d1;
+    curve.D1(t, mid, d1);
+    if (d1.Magnitude() <= gp::Resolution()) return std::nullopt;
+    const double length = GCPnts_AbscissaPoint::Length(curve);
+    // a face beside the edge at its middle: its normal out of the body and the direction into it
+    struct Beside {
+        gp_Vec out;
+        gp_Vec into;
+    };
+    const auto beside = [&](const TopoDS_Face& face) -> std::optional<Beside> {
+        gp_Dir n;
+        if (!qym_normal_at(edge, face, t, mid, n)) return std::nullopt;
+        Beside b{gp_Vec(n), gp_Vec()};
+        if (!qym_into_face(face, b.out, gp_Dir(d1), mid, length, b.into)) return std::nullopt;
+        return b;
+    };
+    const std::optional<Beside> first = beside(TopoDS::Face(faces.First()));
+    const std::optional<Beside> second = beside(TopoDS::Face(faces.Last()));
+    if (!first || !second) return std::nullopt;
+    return qym_lean_between(first->out, first->into, second->out, second->into);
 }
 
 QymLegFaces qym_legs_of(const QymShapeList& faces, QymReferenceFaceTag side, const std::vector<TopoDS_Face>& reference) {

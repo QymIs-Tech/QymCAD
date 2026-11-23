@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use qymcad_curve2::{BSpline, Closure, Curve, Offset, OffsetSide, SplineThrough};
 use qymcad_kernel_port::{
     Answer, BodyKey, BodyKind, BooleanAsk, Combine, EdgeChoice, FaceSet, FilletAsk, FilletRadius, Intent, Joining,
-    Junction, NameId, PushAsk, Question, RefusalReason, ShellAsk, ShellSide, StitchAsk, Validity, Work,
+    NameId, PushAsk, Question, RefusalReason, ShellAsk, ShellSide, StitchAsk, Validity, Work,
 };
 use qymcad_math::{Length, Point2, Point3, Vec3};
 
@@ -367,7 +367,7 @@ fn a_body_read_back_is_checked_sound_once() {
     let rim: Vec<NameId> = k
         .edges(BASE)
         .into_iter()
-        .filter(|e| e.edge.middle.z > 9.9 && e.junction == Junction::Sharp && on_spline(e.edge.middle))
+        .filter(|e| e.edge.middle.z > 9.9 && e.junction.is_sharp() && on_spline(e.edge.middle))
         .map(|e| e.edge.name)
         .collect();
     assert!(!rim.is_empty(), "setup: no edge of the top along the spline");

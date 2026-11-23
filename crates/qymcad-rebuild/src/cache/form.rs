@@ -10,7 +10,7 @@ use qymcad_doc::{
     AnyId, BodySlot, ComponentRec, EntityRec, Id, NameId, NameTable, Node, PlaceHint, ProjectionRec, SketchRec,
 };
 use qymcad_kernel_port::{
-    BodyVertex, EdgeEnds, EdgeLine, EdgeName, GeomQuality, Junction, LandingNote, MeetingEdge, SurfaceKind,
+    BodyVertex, EdgeEnds, EdgeLine, EdgeName, GeomQuality, Junction, LandingNote, Lean, MeetingEdge, SurfaceKind,
 };
 use qymcad_math::{AxisLine, Frame3, Length, Point3, Relative, Rgb, Unit3};
 use qymcad_mesh::{Built, EdgeCircle, EdgeShape, FaceTriangles, MeshEdge};
@@ -370,6 +370,8 @@ pub(super) fn kind_of(kind: CachedSurfaceKind) -> SurfaceKind {
 #[derive(Clone, Copy, Serialize, Deserialize)]
 enum CachedJunction {
     Sharp,
+    Convex,
+    Concave,
     Smooth,
     Seam,
 }
@@ -553,7 +555,9 @@ impl CachedBody {
                 name: l.name,
                 points: points_text(&l.points),
                 junction: match l.junction {
-                    Junction::Sharp => CachedJunction::Sharp,
+                    Junction::Sharp { lean: None } => CachedJunction::Sharp,
+                    Junction::Sharp { lean: Some(Lean::Convex) } => CachedJunction::Convex,
+                    Junction::Sharp { lean: Some(Lean::Concave) } => CachedJunction::Concave,
                     Junction::Smooth => CachedJunction::Smooth,
                     Junction::Seam => CachedJunction::Seam,
                 },
@@ -633,7 +637,9 @@ impl CachedBody {
                     name: l.name,
                     points: points_of(&l.points)?,
                     junction: match l.junction {
-                        CachedJunction::Sharp => Junction::Sharp,
+                        CachedJunction::Sharp => Junction::Sharp { lean: None },
+                        CachedJunction::Convex => Junction::Sharp { lean: Some(Lean::Convex) },
+                        CachedJunction::Concave => Junction::Sharp { lean: Some(Lean::Concave) },
                         CachedJunction::Smooth => Junction::Smooth,
                         CachedJunction::Seam => Junction::Seam,
                     },

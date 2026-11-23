@@ -509,12 +509,16 @@ codes! {
 codes! {
     /// [`qymcad_kernel_port::Junction`].
     QymJunction {
-        /// The normals of the two faces differ by more than 1.5 deg somewhere along the edge.
+        /// The normals of the two faces differ by more than 1.5 deg; which way it goes is not told.
         Sharp = 1,
         /// They agree within 1.5 deg along the edge.
         Smooth = 2,
         /// One face lies on both sides: the seam of a closed surface.
         Seam = 3,
+        /// Sharp, and a blend of it takes material off.
+        Convex = 4,
+        /// Sharp, and a blend of it lays material on.
+        Concave = 5,
     }
 }
 

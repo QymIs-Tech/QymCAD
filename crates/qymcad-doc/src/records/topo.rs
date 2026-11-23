@@ -18,7 +18,7 @@
 //!   that does not resolve is a [`RefFault`], never a guess.
 
 pub use qymcad_kernel_port::{
-    CutOff, EdgeName, FaceName as TopoName, FaceRole as TopoRole, NameId, Side as FaceSide, VertexEnd, VertexName,
+    CutOff, EdgeName, FaceName as TopoName, FaceRole as TopoRole, Lean, NameId, Side as FaceSide, VertexEnd, VertexName,
 };
 
 mod query;

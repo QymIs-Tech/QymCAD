@@ -299,6 +299,8 @@ pub(super) fn put_edges_or_faces(state: &mut ToolState, slot: &SlotKey, body: Bo
         | TopoQuery::Oriented { .. }
         | TopoQuery::Extreme { .. }
         | TopoQuery::Largest
+        | TopoQuery::Whole
+        | TopoQuery::Leaning { .. }
         | TopoQuery::Adjacent { .. }
         | TopoQuery::TangentChain { .. }
         | TopoQuery::Between { .. }
@@ -315,6 +317,8 @@ pub(super) fn put_edges_or_faces(state: &mut ToolState, slot: &SlotKey, body: Bo
             | TopoQuery::Oriented { .. }
             | TopoQuery::Extreme { .. }
             | TopoQuery::Largest
+            | TopoQuery::Whole
+            | TopoQuery::Leaning { .. }
             | TopoQuery::TangentChain { .. }
             | TopoQuery::Between { .. }
             | TopoQuery::Union { .. }

@@ -23,7 +23,7 @@ use qymcad_doc::{
     Axis3, Cardinality, ExtremeEnd, Id, NameId, NameTable, Node, Picked, PlaceHint, RefFault, RoleFilter, TopoKind,
     TopoQuery, TopoRef, TopoSource,
 };
-use qymcad_kernel_port::{EdgeLine, NameSource, VertexEnd};
+use qymcad_kernel_port::{EdgeLine, Junction, Lean, NameSource, VertexEnd};
 use qymcad_math::measure::Segment3;
 use qymcad_math::{Angle, Point3, Unit3, tol};
 use qymcad_mesh::{Built, EdgeShape, MeshEdge};
@@ -393,6 +393,12 @@ fn query(q: &TopoQuery, live: &Live<'_>, trail: &mut Trail) -> Vec<NameId> {
         TopoQuery::Oriented { direction, within } => oriented(live, *direction, *within),
         TopoQuery::Extreme { axis, end } => extreme(live, *axis, *end),
         TopoQuery::Largest => largest(live),
+        TopoQuery::Whole => live.faces(),
+        TopoQuery::Leaning { edges, lean } => leaning(query(edges, live, trail), live, *lean),
+        // every edge of the body: its named edges, without the walk of every face for each
+        TopoQuery::Adjacent { faces } if **faces == TopoQuery::Whole => {
+            live.edges().into_iter().filter(|e| live.names.edge_name(*e).is_some()).collect()
+        }
         TopoQuery::Adjacent { faces } => adjacent(&query(faces, live, trail), live),
         TopoQuery::TangentChain { seed, within } => tangent_chain(query(seed, live, trail), live, within.cos()),
         TopoQuery::Between { first, second } => {
@@ -490,6 +496,15 @@ fn adjacent(faces: &[NameId], live: &Live<'_>) -> Vec<NameId> {
         .filter(|e| {
             live.names.edge_name(*e).is_some_and(|n| faces.contains(&n.faces.low()) || faces.contains(&n.faces.high()))
         })
+        .collect()
+}
+
+/// The edges of `edges` that go `lean`, as the kernel told each edge it drew: a smooth edge, a seam and a sharp one
+/// whose way was not told are kept by neither lean.
+fn leaning(edges: Vec<NameId>, live: &Live<'_>, lean: Lean) -> Vec<NameId> {
+    edges
+        .into_iter()
+        .filter(|e| live.lines.iter().any(|l| l.name == *e && l.junction == Junction::Sharp { lean: Some(lean) }))
         .collect()
 }
 

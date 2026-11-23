@@ -46,6 +46,12 @@ edge, the radius changes with it and the width stays the same. A different radiu
 visible line of light. Where three or more fillets meet at a corner, the patch between them is smooth, and a soft line
 of light may show there.
 
+**Edges** in the bar above — which edges the fillet takes: **Picked** takes the edges and faces you click; **Every
+edge of the body**, **The outer edges** (the corners that stick out: the fillet takes material off) and **The inner
+edges** (the corners that go in: the fillet lays material on) take the edges of the body you click. These sets follow
+the part: add a boss upstream and its edges join the fillet. The tool opens with the rule it was last used with. A radius
+per edge and a radius at a point are offered for picked edges only.
+
 **Along tangent edges** in the bar above: ticked (as the tool opens), the edges that go on smoothly from a picked edge
 are rounded with it — round one edge of a rounded rectangle and the whole rim is rounded. Untick it to round only the
 edges you picked: the fillet ends where the next edge goes on smoothly.
@@ -72,6 +78,8 @@ the same edge.
   picked: drop the edge, or the face.
 - **Refused: edges that go on smoothly from one another are given different radii** — such a chain is rounded at one
   radius. Give its edges one radius, or round them in separate operations.
+- **The geometry was not found**, with **The inner edges** or **The outer edges** chosen — the body has no edge of
+  that kind: choose another rule in **Edges**, or pick the edges.
 - Two neighbouring fillets cross — such edges are taken one at a time only. Round them in separate operations.
 
 ## Order matters

@@ -12,7 +12,6 @@ use std::collections::BTreeMap;
 
 use qymcad_curve2::{Curve, MeetReach, Segment2};
 use qymcad_doc::{AnyId, ItemRef, NameId};
-use qymcad_kernel_port::Junction;
 use qymcad_math::{Point2, Point3, Span2};
 use qymcad_scene::{DatumShape, SceneItem};
 use qymcad_select::SubRef;
@@ -158,7 +157,7 @@ fn item_hits(probe: &Probe<'_>, judge: &Judge, item: &SceneItem, taken: &mut Vec
     if wants.takes(WantKind::Edge) {
         let mut edges: BTreeMap<NameId, Vec<Vec<Point3>>> = BTreeMap::new();
         let sharp_only = wants.sharp_edges_only();
-        for edge in item.edges().iter().filter(|e| !sharp_only || e.junction() == Junction::Sharp) {
+        for edge in item.edges().iter().filter(|e| !sharp_only || e.junction().is_sharp()) {
             edges.entry(edge.key().name).or_default().push(edge.points().to_vec());
         }
         for (name, pieces) in edges {

@@ -5,7 +5,6 @@
 
 use qymcad_curve2::Curve;
 use qymcad_doc::{AnyId, EntityUse, ItemRef};
-use qymcad_kernel_port::Junction;
 use qymcad_math::{Best, Point2, Point3};
 use qymcad_scene::{DatumShape, DrawnPiece, EdgesNear, SceneEdge, SceneSketch};
 use qymcad_select::SubRef;
@@ -44,7 +43,7 @@ fn edges(probe: &Probe<'_>, within: f64, out: &mut Vec<Candidate<Hit>>) {
     for segment in &near.segments {
         let Some(item) = probe.item(segment.edge.item).filter(|i| probe.takes_item(i)) else { continue };
         let junction = || item.edges().iter().find(|e| e.key() == segment.edge).map(SceneEdge::junction);
-        if as_edge && probe.wants.sharp_edges_only() && junction().is_some_and(|j| j != Junction::Sharp) {
+        if as_edge && probe.wants.sharp_edges_only() && junction().is_some_and(|j| !j.is_sharp()) {
             continue;
         }
         let at = probe.nearest_on_piece(DrawnPiece { from: segment.from, to: segment.to });

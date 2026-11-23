@@ -71,9 +71,9 @@ enum EdgeEnd {
 /// What the edge `met` brings to a vertex it ends at, by how its faces meet (`junctions`, by edge name; an edge with
 /// no line drawn counts as sharp).
 fn brought(met: &MeetingEdge, junctions: &BTreeMap<NameId, Junction>) -> EdgeEnd {
-    match (met.ends, junctions.get(&met.edge).copied().unwrap_or(Junction::Sharp)) {
+    match (met.ends, junctions.get(&met.edge).copied().unwrap_or(Junction::Sharp { lean: None })) {
         (EdgeEnds::Both, _) => EdgeEnd::ClosedSeam,
-        (EdgeEnds::Start | EdgeEnds::Finish, Junction::Sharp) => EdgeEnd::Sharp,
+        (EdgeEnds::Start | EdgeEnds::Finish, Junction::Sharp { .. }) => EdgeEnd::Sharp,
         (EdgeEnds::Start | EdgeEnds::Finish, Junction::Smooth | Junction::Seam) => EdgeEnd::Smooth,
     }
 }

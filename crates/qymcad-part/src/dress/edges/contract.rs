@@ -97,6 +97,16 @@ fn varied(ends: Ends) -> Outcome {
     Outcome::Within(Box::new(Within { outcome: body, within: VARIED_WITHIN }))
 }
 
+/// The block with every edge rounded to `r`, its corners balls: the block shrunk by `r` on every side, swept by a ball
+/// of `r` - the inner block, its faces pushed out by `r`, its edges quarter cylinders, its corners eighths of the ball;
+/// 6 faces, 12 roundings and 8 corners, 24 lines and 24 arcs.
+fn all_rounded(r: f64) -> Outcome {
+    let [a, b, c] = [BLOCK.width - 2.0 * r, BLOCK.depth - 2.0 * r, BLOCK.height - 2.0 * r];
+    let volume = a * b * c + 2.0 * r * (a * b + b * c + a * c) + PI * r * r * (a + b + c) + 4.0 / 3.0 * PI * r.powi(3);
+    let body = kit::in_block(Size { volume, faces: 26, edges: 48 }, BLOCK);
+    Outcome::Within(Box::new(Within { outcome: body, within: VARIED_WITHIN }))
+}
+
 /// The radius the fillet's contract gives the point in the middle of the edge apart, and where it moves the point.
 const AT_POINT: f64 = 3.0;
 const POINT_MOVED: f64 = 0.25;
@@ -153,37 +163,7 @@ pub(in crate::dress) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFaul
             outcome: filleted(BLOCK, FILLET_RADIUS),
         },
     ];
-    // by the radius the edge rounds to the field's radius; by a chord, across the right angle of the block, to the
-    // radius c / sqrt 2 - the vertex clicked holds no radius of its own there
-    contract.modes = vec![
-        ModeCase {
-            mode: ModeIs { group: recipe.by.group.clone(), choice: recipe.by.radius.clone() },
-            outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
-        },
-        ModeCase {
-            mode: ModeIs { group: recipe.by.group.clone(), choice: recipe.by.chord.clone() },
-            outcome: ModeOutcome::Builds(chorded(FILLET_CHORD)),
-        },
-        // the profile is the curve across the rounding between the same lines: circular the arc, conic of the shoulder
-        // the field opens with (the parabola, a sixth of the square of the radius), curvature continuous the quartic
-        ModeCase {
-            mode: ModeIs { group: recipe.profile.group.clone(), choice: recipe.profile.circular.clone() },
-            outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
-        },
-        ModeCase {
-            mode: ModeIs { group: recipe.profile.group.clone(), choice: recipe.profile.conic.clone() },
-            outcome: ModeOutcome::Builds(sectioned(PARABOLA_SHARE)),
-        },
-        ModeCase {
-            mode: ModeIs { group: recipe.profile.group.clone(), choice: recipe.profile.curvature.clone() },
-            outcome: ModeOutcome::Builds(sectioned(CURVATURE_SHARE)),
-        },
-        // the vertex clicked holds the radius along: straight or smooth, the radius goes from 2 to 2
-        ModeCase {
-            mode: ModeIs { group: recipe.transition.group.clone(), choice: recipe.transition.straight.clone() },
-            outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
-        },
-    ];
+    contract.modes = mode_cases(&recipe);
     // the edge picked given a radius of its own, the switch "Radius per edge" ticked: rounded at it, not at the
     // fillet's
     contract.items = vec![
@@ -232,4 +212,44 @@ pub(in crate::dress) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFaul
     contract.kernel_refusal =
         Some(RefusalCase { field: recipe.radius.clone(), value: FILLET_VARIED_TOO_WIDE, refused: RefusalKind::Kernel });
     Ok(Dressing { tool: Dressed::tool(recipe), contract })
+}
+
+/// The modes of the fillet and what each makes of the ordinary clicks.
+fn mode_cases(recipe: &Fillet) -> Vec<ModeCase> {
+    // by the radius the edge rounds to the field's radius; by a chord, across the right angle of the block, to the
+    // radius c / sqrt 2 - the vertex clicked holds no radius of its own there
+    vec![
+        ModeCase {
+            mode: ModeIs { group: recipe.by.group.clone(), choice: recipe.by.radius.clone() },
+            outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
+        },
+        ModeCase {
+            mode: ModeIs { group: recipe.by.group.clone(), choice: recipe.by.chord.clone() },
+            outcome: ModeOutcome::Builds(chorded(FILLET_CHORD)),
+        },
+        // the profile is the curve across the rounding between the same lines: circular the arc, conic of the shoulder
+        // the field opens with (the parabola, a sixth of the square of the radius), curvature continuous the quartic
+        ModeCase {
+            mode: ModeIs { group: recipe.profile.group.clone(), choice: recipe.profile.circular.clone() },
+            outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
+        },
+        ModeCase {
+            mode: ModeIs { group: recipe.profile.group.clone(), choice: recipe.profile.conic.clone() },
+            outcome: ModeOutcome::Builds(sectioned(PARABOLA_SHARE)),
+        },
+        ModeCase {
+            mode: ModeIs { group: recipe.profile.group.clone(), choice: recipe.profile.curvature.clone() },
+            outcome: ModeOutcome::Builds(sectioned(CURVATURE_SHARE)),
+        },
+        // by rule the edge clicked names the body: every edge of the block, all of them outer, rounded; it has no inner
+        // edge to round
+        ModeCase { mode: recipe.rule.choice_every(), outcome: ModeOutcome::Builds(all_rounded(FILLET_RADIUS)) },
+        ModeCase { mode: recipe.rule.choice_outer(), outcome: ModeOutcome::Builds(all_rounded(FILLET_RADIUS)) },
+        ModeCase { mode: recipe.rule.choice_inner(), outcome: ModeOutcome::Refuses(RefusalKind::Structure) },
+        // the vertex clicked holds the radius along: straight or smooth, the radius goes from 2 to 2
+        ModeCase {
+            mode: ModeIs { group: recipe.transition.group.clone(), choice: recipe.transition.straight.clone() },
+            outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
+        },
+    ]
 }

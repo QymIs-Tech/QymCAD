@@ -154,7 +154,7 @@ fn lay_runs(
             let Some(edge) = edge_of(id, &run) else { continue };
             out.names.push(NewName::Edge { id, name });
             out.edges.push(edge);
-            out.lines.push(EdgeLine { name: id, points: run, junction: Junction::Sharp });
+            out.lines.push(EdgeLine { name: id, points: run, junction: Junction::Sharp { lean: None } });
             match (chain.first(), chain.last()) {
                 (Some(start), Some(end)) if start == end => {
                     meetings.entry(*start).or_default().push(MeetingEdge { edge: id, ends: EdgeEnds::Both });
