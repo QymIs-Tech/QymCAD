@@ -176,8 +176,8 @@ impl Chosen {
     /// A refusal of a blend of every edge says so: the bridge only saw the edges listed.
     fn scoped(&self, refused: Refused) -> Refused {
         match (self.scope, refused.reason()) {
-            (EdgeScope::EveryEdge, RefusalReason::BlendNotBuilt { stage, .. }) => {
-                refused.with_reason(RefusalReason::BlendNotBuilt { scope: EdgeScope::EveryEdge, stage })
+            (EdgeScope::EveryEdge, RefusalReason::BlendNotBuilt { stage, faults, .. }) => {
+                refused.with_reason(RefusalReason::BlendNotBuilt { scope: EdgeScope::EveryEdge, stage, faults })
             }
             (EdgeScope::EveryEdge | EdgeScope::TheseEdges, _) => refused,
         }

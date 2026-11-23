@@ -134,10 +134,13 @@ impl Said for RefusalReason {
                     .with("smooth", Arg::count(*smooth_skipped))
             }
             RefusalReason::FilletEdgesOneByOne { radius } => phrase.with("radius", length(*radius)),
-            RefusalReason::ChamferTooBig { leg } => phrase.with("leg", length(*leg)),
-            RefusalReason::BlendNotBuilt { scope, stage } => {
-                phrase.with("scope", nested(scope_name(*scope))).with("why", nested(stage_name(*stage)))
+            RefusalReason::ChamferTooBig { leg, faults } => {
+                phrase.with("leg", length(*leg)).with("named", Arg::count(faults.len()))
             }
+            RefusalReason::BlendNotBuilt { scope, stage, faults } => phrase
+                .with("scope", nested(scope_name(*scope)))
+                .with("why", nested(stage_name(*stage)))
+                .with("named", Arg::count(faults.len())),
             RefusalReason::BlendPastBody { beyond } => phrase.with("beyond", length(*beyond)),
             RefusalReason::CornerSetbackNotBuilt { setback } => phrase.with("setback", length(*setback)),
             RefusalReason::ChamferAngleOpen { angle, most } => {
@@ -417,6 +420,7 @@ fn stage_name(stage: BlendStage) -> Phrase {
         BlendStage::Twisted => key!("kernel-blend-stage-twisted"),
         BlendStage::Corner => key!("kernel-blend-stage-corner"),
         BlendStage::NotSound => key!("kernel-blend-stage-not-sound"),
+        BlendStage::Crossing => key!("kernel-blend-stage-crossing"),
     })
 }
 

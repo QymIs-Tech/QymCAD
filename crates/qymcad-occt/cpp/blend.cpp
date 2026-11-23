@@ -52,27 +52,75 @@ std::vector<TopoDS_Face> faces_named(const QymShape& body, QymName name) {
     return out;
 }
 
-/// HOW FAR A BLEND THE KERNEL DID NOT BUILD CAME, as the kernel tells it, for a rounding and a bevel alike: a vertex
-/// where the blends could not be joined first, then the stage the first faulty chain of edges stopped at (no start on
-/// the faces, a walk stopped, a twisted surface); `NotBuilt` where it says nothing. The index of a faulty chain is
-/// checked against the chains the builder holds before it is read: one past them carries no spine and is dereferenced
-/// unchecked by the kernel. Reported behaviour: a rounding refused read its faulty chain past the chains held and the
-/// program fell.
+/// WHAT THE KERNEL TOLD OF A BLEND IT DID NOT BUILD: the stage it came to - a vertex where the blends could not be
+/// joined first, then the cause of the first faulty chain of edges that has one - and what it told of each edge asked,
+/// one place an edge asked.
+struct BlendFaults {
+    QymBlendCame stage = QymBlendCame::NotBuilt;
+    std::vector<QymEdgeFault> at;
+};
+
+/// The fault of an edge of a chain the kernel gave this status; `Unsaid` for one it gave no cause.
+QymEdgeFault fault_of(ChFiDS_ErrorStatus status) {
+    switch (status) {
+        case ChFiDS_StartsolFailure: return QymEdgeFault::NoStart;
+        case ChFiDS_WalkingFailure: return QymEdgeFault::WalkStopped;
+        case ChFiDS_TwistedSurface: return QymEdgeFault::Twisted;
+        case ChFiDS_StripesCross: return QymEdgeFault::Crossing;
+        case ChFiDS_Ok:
+        case ChFiDS_Error: return QymEdgeFault::Unsaid;
+    }
+    return QymEdgeFault::Unsaid;
+}
+
+/// The stage a blend came to where the fault of an edge is `fault`; `NotBuilt` where the kernel gave no cause.
+QymBlendCame stage_at(QymEdgeFault fault) {
+    switch (fault) {
+        case QymEdgeFault::NoStart: return QymBlendCame::NoStart;
+        case QymEdgeFault::WalkStopped: return QymBlendCame::WalkStopped;
+        case QymEdgeFault::Twisted: return QymBlendCame::Twisted;
+        case QymEdgeFault::Corner: return QymBlendCame::Corner;
+        case QymEdgeFault::Crossing: return QymBlendCame::Crossing;
+        case QymEdgeFault::Clear:
+        case QymEdgeFault::Unsaid: return QymBlendCame::NotBuilt;
+    }
+    return QymBlendCame::NotBuilt;
+}
+
+/// WHAT THE KERNEL TELLS OF THE BLEND `mk` DID NOT BUILD, read in one pass: each faulty vertex names the edges asked
+/// that meet at it (`Corner`), each faulty chain the edges asked it holds (by `IsSame`, so every piece of an edge cut
+/// in two answers to its place), with its status; an edge named twice keeps what was told of it first. The index of a
+/// faulty chain and of an edge in it is checked against what the builder holds before it is read: one past them carries
+/// no spine and is dereferenced unchecked by the kernel. Reported behaviour: a rounding refused read its faulty chain
+/// past the chains held and the program fell.
 template <class Maker>
-QymBlendCame stage_of(const Maker& mk) {
-    if (mk.NbFaultyVertices() > 0) return QymBlendCame::Corner;
+BlendFaults faults_of(const Maker& mk, const BlendEdges& found, size_t asked) {
+    BlendFaults out;
+    out.at.assign(asked, QymEdgeFault::Clear);
+    const auto name = [&](const TopoDS_Shape& edge, QymEdgeFault fault) {
+        for (const AskedEdge& one : found.edges)
+            if (one.place < asked && one.edge.IsSame(edge) && out.at[one.place] == QymEdgeFault::Clear)
+                out.at[one.place] = fault;
+    };
+    for (int i = 1; i <= mk.NbFaultyVertices(); ++i) {
+        const TopoDS_Vertex vertex = mk.FaultyVertex(i);
+        if (vertex.IsNull()) continue;
+        for (const AskedEdge& one : found.edges) {
+            TopoDS_Vertex first;
+            TopoDS_Vertex last;
+            TopExp::Vertices(one.edge, first, last);
+            if (first.IsSame(vertex) || last.IsSame(vertex)) name(one.edge, QymEdgeFault::Corner);
+        }
+        if (out.stage == QymBlendCame::NotBuilt) out.stage = QymBlendCame::Corner;
+    }
     for (int i = 1; i <= mk.NbFaultyContours(); ++i) {
         const int contour = mk.FaultyContour(i);
         if (contour < 1 || contour > mk.NbContours()) continue;
-        switch (mk.StripeStatus(contour)) {
-            case ChFiDS_StartsolFailure: return QymBlendCame::NoStart;
-            case ChFiDS_WalkingFailure: return QymBlendCame::WalkStopped;
-            case ChFiDS_TwistedSurface: return QymBlendCame::Twisted;
-            case ChFiDS_Ok:
-            case ChFiDS_Error: break;
-        }
+        const QymEdgeFault fault = fault_of(mk.StripeStatus(contour));
+        for (int j = 1; j <= mk.NbEdges(contour); ++j) name(mk.Edge(contour, j), fault);
+        if (out.stage == QymBlendCame::NotBuilt) out.stage = stage_at(fault);
     }
-    return QymBlendCame::NotBuilt;
+    return out;
 }
 
 /// THE WORDS THE KERNEL GAVE for a blend it did not build: those of the first faulty vertex, else of the first faulty
@@ -92,12 +140,13 @@ std::string told_by(const Maker& mk) {
     return std::string();
 }
 
-/// THE REFUSAL OF A BLEND THE KERNEL DID NOT BUILD: a symmetric chamfer whose leg the faces cannot hold says its leg,
-/// and not the stage the kernel stopped at; every other blend says which edges it was asked and the stage.
+/// THE REFUSAL OF A BLEND THE KERNEL DID NOT BUILD: a symmetric chamfer that found no start on its faces - its leg past
+/// what they hold - says its leg; every other blend says which edges it was asked and the stage it came to.
 QymStatus not_built(const BlendJob& job, const char* where, const char* what,
                     QymBlendCame came = QymBlendCame::NotBuilt) {
     QymReasonFacts facts = qym_facts();
-    if (job.form == BlendForm::Chamfer && job.chamfer->tag == QymChamferSizeTag::Equal) {
+    if (job.form == BlendForm::Chamfer && job.chamfer->tag == QymChamferSizeTag::Equal &&
+        (came == QymBlendCame::NoStart || came == QymBlendCame::NotBuilt)) {
         facts.chamfer_too_big.leg = job.chamfer->equal.leg;
         return qym_refuse_with(QymReason::ChamferTooBig, facts, where, what);
     }
@@ -314,7 +363,8 @@ Tried finish(Maker& mk, size_t added, const QymShape& body, const BlendJob& job,
     if (!mk.IsDone()) {
         const std::string told = told_by(mk);
         const char* what = told.empty() ? "the kernel could not blend these edges at this size" : told.c_str();
-        return Tried{not_built(job, "blend/build", what, stage_of(mk)), nullptr};
+        BlendFaults faults = faults_of(mk, found, job.names.size());
+        return Tried{not_built(job, "blend/build", what, faults.stage), nullptr, std::move(faults.at)};
     }
     QymBuilderHistory history(mk);
     QymResultSpec spec;
@@ -463,8 +513,7 @@ QymEdgeScope scope_of(const QymShape& body, const BlendEdges& found) {
     return QymEdgeScope::EveryEdge;
 }
 
-/// THE BLEND OF `job` ON THE BODY HANDED, from the checks of the request to the result handed out.
-QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, QymShape** out) {
+QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, QymShape** out, QymEdgeFault* faults) {
     if (job.names.empty()) return qym_nothing_named(QymNamed::Edges, job.step);
     if (qym_kind_of(handed.shape) != QymBodyKind::Solid)
         return qym_refuse(QymReason::NeedsSolid, job.step, "only a solid takes a blend");
@@ -547,7 +596,10 @@ QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, Qym
             return qym_refuse_with(tried.status.reason, tried.status.facts, "blend/seam", words.c_str());
         }
     }
-    if (!qym_is_ok(tried.status)) return tried.status;
+    if (!qym_is_ok(tried.status)) {
+        for (size_t k = 0; k < tried.faults.size() && k < job.names.size(); ++k) faults[k] = tried.faults[k];
+        return tried.status;
+    }
     const QymStatus kept = qym_kept_in(cx, handed, *tried.made, job.reach);
     if (!qym_is_ok(kept)) return kept;
     return qym_hand_out(std::move(tried.made), out, job.step);
@@ -564,11 +616,15 @@ std::vector<QymName> names_of(const QymSlice<QymName>& edges) {
 
 using namespace qym_blend;
 
-extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* ask, QymShape** out) noexcept {
+extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* ask, QymShape** out,
+                                     QymEdgeFault* faults) noexcept {
     return qym_guarded("fillet", [&]() -> QymStatus {
         if (out != nullptr) *out = nullptr;
-        const QymStatus need = qym_need("fillet", {{"null context", cx}, {"null request", ask}, {"null output", out}});
+        const QymStatus need = qym_need(
+            "fillet", {{"null context", cx}, {"null request", ask}, {"null output", out}, {"null list of faults", faults}});
         if (!qym_is_ok(need)) return need;
+        if (qym_slice_ok(ask->edges))
+            for (size_t k = 0; k < ask->edges.len; ++k) faults[k] = QymEdgeFault::Clear;
         if (!qym_alive(ask->source)) return qym_not_held(QymInput::Source, "fillet");
         if (!qym_slice_ok(ask->edges)) return qym_fault("fillet", "a list of edges with items behind a null pointer");
         double reach = 0.0;
@@ -618,15 +674,19 @@ extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* 
             return qym_not_above_zero(QymSizeName::Distance, "fillet");
         BlendJob job{cx, BlendForm::Fillet, &ask->radius, nullptr, names_of(ask->edges), reach,
                      QymEdgeScope::TheseEdges, "fillet", {}, ask->chain, ask->setback, ask->section, ask->rho};
-        return blend(*cx, *ask->source, job, out);
+        return blend(*cx, *ask->source, job, out, faults);
     });
 }
 
-extern "C" QymStatus qym_build_chamfer(const QymContext* cx, const QymChamferAsk* ask, QymShape** out) noexcept {
+extern "C" QymStatus qym_build_chamfer(const QymContext* cx, const QymChamferAsk* ask, QymShape** out,
+                                     QymEdgeFault* faults) noexcept {
     return qym_guarded("chamfer", [&]() -> QymStatus {
         if (out != nullptr) *out = nullptr;
-        const QymStatus need = qym_need("chamfer", {{"null context", cx}, {"null request", ask}, {"null output", out}});
+        const QymStatus need = qym_need(
+            "chamfer", {{"null context", cx}, {"null request", ask}, {"null output", out}, {"null list of faults", faults}});
         if (!qym_is_ok(need)) return need;
+        if (qym_slice_ok(ask->edges))
+            for (size_t k = 0; k < ask->edges.len; ++k) faults[k] = QymEdgeFault::Clear;
         if (!qym_alive(ask->source)) return qym_not_held(QymInput::Source, "chamfer");
         if (!qym_slice_ok(ask->edges)) return qym_fault("chamfer", "a list of edges with items behind a null pointer");
         const QymChamferSize& size = ask->size;
@@ -659,6 +719,6 @@ extern "C" QymStatus qym_build_chamfer(const QymContext* cx, const QymChamferAsk
             return qym_fault("chamfer", "a corner setback below zero or not a number");
         BlendJob job{cx, BlendForm::Chamfer, nullptr, &size, names_of(ask->edges), reach,
                      QymEdgeScope::TheseEdges, "chamfer", {}, ask->chain, ask->setback};
-        return blend(*cx, *ask->source, job, out);
+        return blend(*cx, *ask->source, job, out, faults);
     });
 }

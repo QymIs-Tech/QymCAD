@@ -1,0 +1,151 @@
+//! A BLEND THE KERNEL DOES NOT BUILD NAMES THE EDGES IT STOPPED AT, each with its cause, every one of them an edge it
+//! was asked: a table of refusals of no start on the faces - every edge of a plate 20 x 20 x 2 rounded R2.1, past its
+//! thickness, every edge of a cylinder 5 x 10 rounded R12, the top front edge of a block of 10 bevelled 12 x 1, and
+//! bevelled 12 alike, which says its leg. Roundings of neighbouring edges crossing are named by the kernel too (its
+//! own test); on the plate they cross only at R1.05 to R1.3, where the kernel builds them and the body is refused for
+//! its tolerance, and from R1.6 the body comes out not sound, no edge named.
+
+use qymcad_kernel_port::{
+    BlendEdgeFault, BlendStage, ChainReach, ChamferAsk, ChamferCorner, ChamferSize, EdgeChoice, FilletAsk,
+    FilletCorner, FilletRadius, FilletSection, Intent, NameId, ReferenceFace, RefusalReason, Work,
+};
+use qymcad_math::{Length, Point3, Vec3};
+
+use crate::contract::fixture::{Ask, Kernel, Lands, block_at};
+
+/// The body every blend is asked of.
+const ASKED: u64 = 1;
+/// The body a blend would land as.
+const OUT: u64 = 2;
+
+/// The body a case is asked of.
+#[derive(Clone, Copy, Debug)]
+enum Body {
+    /// A plate 20 x 20 x 2 on the origin.
+    Plate,
+    /// A cylinder of radius 5 and height 10 on the origin.
+    Cylinder,
+    /// A block of 10 on the origin.
+    Block,
+}
+
+/// The blend a case asks.
+#[derive(Clone, Copy, Debug)]
+enum Blend {
+    /// Every edge rounded at this radius.
+    EveryEdge { radius: f64 },
+    /// The top front edge bevelled with these legs.
+    TopFront { first: f64, second: f64 },
+    /// The top front edge bevelled with one leg.
+    TopFrontEqual { leg: f64 },
+}
+
+/// One refusal of the table: the body, the blend, and the cause every edge named is to carry.
+#[derive(Clone, Copy, Debug)]
+struct Case {
+    body: Body,
+    blend: Blend,
+    why: BlendStage,
+}
+
+/// The refusals over the causes the kernel tells.
+const CASES: [Case; 4] = [
+    Case { body: Body::Plate, blend: Blend::EveryEdge { radius: 2.1 }, why: BlendStage::NoStart },
+    Case { body: Body::Cylinder, blend: Blend::EveryEdge { radius: 12.0 }, why: BlendStage::NoStart },
+    Case { body: Body::Block, blend: Blend::TopFront { first: 12.0, second: 1.0 }, why: BlendStage::NoStart },
+    Case { body: Body::Block, blend: Blend::TopFrontEqual { leg: 12.0 }, why: BlendStage::NoStart },
+];
+
+/// The body of `body` landed as [`ASKED`].
+fn land(k: &mut Kernel, body: Body) {
+    match body {
+        Body::Plate => {
+            let plate =
+                block_at(Vec3 { x: 20.0, y: 20.0, z: 2.0 }, Point3::ORIGIN, qymcad_kernel_port::Combine::NewBody);
+            k.apply(Ask::new_body(ASKED, plate)).expect("the plate");
+        }
+        Body::Cylinder => k.cylinder(ASKED),
+        Body::Block => k.block(ASKED, 10.0, Point3::ORIGIN),
+    }
+}
+
+/// A blend asked: the work, and the edges it asks.
+struct Asked {
+    work: Work,
+    edges: Vec<NameId>,
+}
+
+/// The work of `blend` on the body landed, and the edges it asks.
+fn work_of(k: &Kernel, blend: Blend) -> Asked {
+    let top_front = || k.edge(ASKED, Point3 { x: 5.0, y: 0.0, z: 10.0 });
+    let chamfer = |edge: NameId, size: ChamferSize| {
+        Work::Chamfer(ChamferAsk {
+            edges: EdgeChoice::Named { edges: vec![edge] },
+            size,
+            chain: ChainReach::Tangent,
+            corner: ChamferCorner::Flat,
+        })
+    };
+    match blend {
+        Blend::EveryEdge { radius } => {
+            let work = Work::Fillet(FilletAsk {
+                edges: EdgeChoice::Every,
+                radius: FilletRadius::Constant { radius: Length::mm(radius) },
+                chain: ChainReach::Tangent,
+                corner: FilletCorner::Ball,
+                section: FilletSection::Circular,
+            });
+            Asked { work, edges: k.edges(ASKED).into_iter().map(|e| e.edge.name).collect() }
+        }
+        Blend::TopFront { first, second } => {
+            let edge = top_front();
+            let size = ChamferSize::TwoLegs {
+                first: Length::mm(first),
+                second: Length::mm(second),
+                from: ReferenceFace::FirstSide,
+            };
+            Asked { work: chamfer(edge, size), edges: vec![edge] }
+        }
+        Blend::TopFrontEqual { leg } => {
+            let edge = top_front();
+            Asked { work: chamfer(edge, ChamferSize::Equal { leg: Length::mm(leg) }), edges: vec![edge] }
+        }
+    }
+}
+
+#[test]
+fn a_blend_the_kernel_does_not_build_names_the_edges_it_stopped_at_with_their_cause() {
+    let mut faults = Vec::new();
+    for case in CASES {
+        let mut k = Kernel::new();
+        land(&mut k, case.body);
+        let Asked { work, edges: asked } = work_of(&k, case.blend);
+        let refused = match k.apply(Ask::on(Lands { body: OUT, from: ASKED }, work, Intent::ChangesFaces)) {
+            Err(refused) => refused,
+            Ok(made) => {
+                faults.push(format!("{case:?}: built {made:?}"));
+                continue;
+            }
+        };
+        let named: Vec<BlendEdgeFault> = if let RefusalReason::BlendNotBuilt { faults: named, .. }
+        | RefusalReason::ChamferTooBig { faults: named, .. } = refused.reason
+        {
+            named
+        } else {
+            faults.push(format!("{case:?}: refused {:?}, not a blend not built", refused.reason));
+            continue;
+        };
+        if named.is_empty() {
+            faults.push(format!("{case:?}: no edge named"));
+        }
+        for one in &named {
+            if !asked.contains(&one.edge) {
+                faults.push(format!("{case:?}: named {:?}, not an edge asked", one.edge));
+            }
+            if one.why != case.why {
+                faults.push(format!("{case:?}: {:?} named {:?}, not {:?}", one.edge, one.why, case.why));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

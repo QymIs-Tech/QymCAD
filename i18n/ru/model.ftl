@@ -1045,6 +1045,7 @@ kernel-blend-stage-walk-stopped = скругление оборвалось вд
 kernel-blend-stage-twisted = поверхность скругления вышла скрученной
 kernel-blend-stage-corner = скругления не сходятся в вершине, где встречаются
 kernel-blend-stage-not-sound = получившееся тело не цельное
+kernel-blend-stage-crossing = скругления соседних рёбер пересекают друг друга
 # A fillet or chamfer fault: the result stands past the body it was made from.
 kernel-blend-past-body = Тело после скругления вышло на { $beyond } за пределы исходного тела, такой результат негоден. Попробуйте другой размер или скруглите меньше рёбер за раз.
 # A fillet or chamfer fault: an edge lies on the seam of a round face.

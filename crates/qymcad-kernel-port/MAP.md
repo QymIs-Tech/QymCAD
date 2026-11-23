@@ -391,6 +391,7 @@ Every refusal the kernel can give, typed, with the operation it was given for. T
 - `pub enum Named` - What an operation needs named and was given none of.
 - `pub enum EdgeScope` - How much of a blend the kernel could not build.
 - `pub enum BlendStage` - WHERE A ROUNDING THE KERNEL DID NOT BUILD STOPPED, as the kernel tells it after the attempt.
+- `pub struct BlendEdgeFault` - ONE EDGE OF A BLEND THE KERNEL DID NOT BUILD, as the kernel named it, and where its blend stopped ([`BlendStage::Unsaid`] for an edge named with no cause).
 - `pub enum EdgeTakes` - What one edge of a fillet does accept: the largest radius its planar faces hold, measured before any build, or where they are not measured the largest of a half, a quarter and a tenth of the radius asked it takes alone.
 - `pub struct FilletEdgeIssue` - One edge a fillet refused at its radius, with what it does take.
 - `pub enum ShellStage` - The step of a shell that did not come out.

@@ -970,13 +970,18 @@ kernel-all-edges-smooth = Every selected edge is a smooth joint of an earlier fi
 # A revolve refusal: the axis does not lie in the plane of the profile.
 kernel-axis-across-profile-plane = The axis of revolution does not lie in the plane of the profile. Select an axis in the plane of the sketch.
 # A fillet or chamfer refusal; $scope is kernel-scope-every-edge or kernel-scope-these-edges.
-kernel-blend-not-built = At this size the edges cannot be rounded or chamfered { $scope }: { $why }. Make the size smaller or select fewer edges.
+kernel-blend-not-built = At this size the edges cannot be rounded or chamfered { $scope }: { $why }{ $named ->
+        [0] { "" }
+        [one] , at one edge
+       *[other] , at { $named } edges
+    }. Make the size smaller or select fewer edges.
 kernel-blend-stage-unsaid = the kernel gave no reason
 kernel-blend-stage-no-start = the faces cannot hold a rounding this large
 kernel-blend-stage-walk-stopped = the rounding stopped along an edge
 kernel-blend-stage-twisted = the surface of the rounding came out twisted
 kernel-blend-stage-corner = the roundings cannot be joined at a vertex where they meet
 kernel-blend-stage-not-sound = the body made is not a sound solid
+kernel-blend-stage-crossing = the roundings of neighbouring edges cross one another
 # A fillet or chamfer fault: the result stands past the body it was made from.
 kernel-blend-past-body = The rounded body came out { $beyond } past the body it was made from, which is not a valid result. Try another size, or round fewer edges at once.
 # A fillet or chamfer fault: an edge lies on the seam of a round face.
@@ -990,7 +995,11 @@ kernel-body-not-held = A body this operation needs is not built: { $input }. Fix
 # An operation fault: the result is not a sound solid.
 kernel-broken-solid = The result is not a sound solid and could not be repaired. Try another size, or move the operation before the fillets and chamfers next to it.
 # A chamfer refusal: the leg is larger than a face beside the edge.
-kernel-chamfer-too-big = A chamfer leg of { $leg } is larger than a face beside the edge. Make the leg smaller.
+kernel-chamfer-too-big = { $named ->
+        [0] A chamfer leg of { $leg } is larger than a face beside the edge
+        [one] A chamfer leg of { $leg } is larger than a face beside one edge
+       *[other] A chamfer leg of { $leg } is larger than a face beside { $named } edges
+    }. Make the leg smaller.
 # A draft refusal: one face cannot be tilted from this neutral plane.
 kernel-draft-face-cannot-tilt = One of the faces cannot be tilted by { $angle }° from this neutral plane. Use a smaller angle or another neutral face.
 # A draft refusal: the faces cannot be tilted at this angle.

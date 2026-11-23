@@ -503,9 +503,9 @@ Results and refusals:
 - `Landed`, `EdgeLine`, `BodyVertex`, `MeetingEdge`, `EdgeEnds`, `LandingNote` - a body landed: display mesh, edges as
   drawn, vertices, names, yellow notes
 - `KernelRefusal`, `RefusalReason`, `RefusalReason::key` - every refusal of the kernel, typed, said through `Said`
-- `FilletEdgeIssue`, `EdgeTakes`, `EdgeScope`, `BlendStage`, `ShellStage`, `PushStage`, `HelixStage`, `PathFault`,
-  `RecogniseStage` - what a refusal carries: which edge of a fillet refused and what it takes, where the kernel stopped
-  a blend it did not build, the step that failed
+- `FilletEdgeIssue`, `BlendEdgeFault`, `EdgeTakes`, `EdgeScope`, `BlendStage`, `ShellStage`, `PushStage`, `HelixStage`,
+  `PathFault`, `RecogniseStage` - what a refusal carries: which edge of a fillet refused and what it takes, which edges
+  the kernel named of a blend it did not build and where each stopped, the step that failed
 
 Questions:
 - `KernelSession::ask`, `Question`, `Answer` - every question about held bodies answered on copies, the answer named
@@ -565,7 +565,7 @@ Must not:
 | `qymcad_kernel_port::port` | The doors of the kernel: the factory that opens a session per document, the session with its one method per job, | `Diagnostic`, `DiagnosticSink`, `Diagnostics`, `GeomQuality`, `KernelFactory`, `KernelSession`, `KernelSettings`, `MeshStep`, `NeverStop`, `Parcel`, `ParcelAsk`, `ParcelPlan`, `Stop` | `angle`, `bodies`, `deflection`, `into_session`, `new`, `note`, `session`, `share`, `silent`, `step` |
 | `qymcad_kernel_port::questions` | Every question the kernel answers about held bodies, and the answer of each, named per question. The one job owned | `Answer`, `BodyKind`, `BodyMarks`, `BoxReading`, `Clash`, `CurvatureStation`, `EdgeInfo`, `FaceAxis`, `FaceCurvature`, `FaceInfo`, `Junction`, `MadeFaces`, `Overlap`, `PlacedBody`, `Question`, `SolidInfo`, `SurfaceKind`, `Validity` |  |
 | `qymcad_kernel_port::refused::said` | How every refusal of the kernel is said: a catalogue key per reason, its numbers as typed arguments, and its tone. |  | `key` |
-| `qymcad_kernel_port::refused` | Every refusal the kernel can give, typed, with the operation it was given for. The one job owned here is "say why | `BlendStage`, `EdgeScope`, `EdgeTakes`, `FilletEdgeIssue`, `HelixStage`, `InputBody`, `KernelRefusal`, `Named`, `PathFault`, `PushStage`, `RecogniseStage`, `RefusalReason`, `ShellStage`, `SizeName` |  |
+| `qymcad_kernel_port::refused` | Every refusal the kernel can give, typed, with the operation it was given for. The one job owned here is "say why | `BlendEdgeFault`, `BlendStage`, `EdgeScope`, `EdgeTakes`, `FilletEdgeIssue`, `HelixStage`, `InputBody`, `KernelRefusal`, `Named`, `PathFault`, `PushStage`, `RecogniseStage`, `RefusalReason`, `ShellStage`, `SizeName` |  |
 | `qymcad_kernel_port::roles` | What the faces an operation makes are named after, as the operation hands it to the kernel: the node, the read-only | `ImageNames`, `PickedBy`, `PickedEdge`, `ProfileFrom`, `RoleRecipe`, `RoleSources`, `SideSource` | `bits` |
 | `qymcad_kernel_port::verdict` | What an operation means to do to the volume of its body, and the one rule that judges whether it did. The one job | `Intent`, `ToolVolume`, `VolumeChange`, `VolumeReading` | `judge_intent`, `met_to_a_percent` |
 

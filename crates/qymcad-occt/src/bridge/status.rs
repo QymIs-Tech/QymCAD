@@ -127,7 +127,8 @@ pub(super) fn check(status: &QymStatus, step: &'static str) -> Result<(), Refuse
                 | QymBlendCame::WalkStopped
                 | QymBlendCame::Twisted
                 | QymBlendCame::Corner
-                | QymBlendCame::Unasked,
+                | QymBlendCame::Unasked
+                | QymBlendCame::Crossing,
             )
             | None,
         ) => BlendCame::NotBuilt,
@@ -144,6 +145,7 @@ fn stage_of(came: QymBlendCame) -> BlendStage {
         QymBlendCame::WalkStopped => BlendStage::WalkStopped,
         QymBlendCame::Twisted => BlendStage::Twisted,
         QymBlendCame::Corner => BlendStage::Corner,
+        QymBlendCame::Crossing => BlendStage::Crossing,
     }
 }
 
@@ -187,10 +189,16 @@ fn reason_of(status: &QymStatus, reason: QymReason) -> Option<RefusalReason> {
         QymReason::FilletEdgesOneByOne => {
             RefusalReason::FilletEdgesOneByOne { radius: length(status.fillet_edges_one_by_one().radius) }
         }
-        QymReason::ChamferTooBig => RefusalReason::ChamferTooBig { leg: length(status.chamfer_too_big().leg) },
+        QymReason::ChamferTooBig => {
+            RefusalReason::ChamferTooBig { leg: length(status.chamfer_too_big().leg), faults: Vec::new() }
+        }
         QymReason::BlendNotBuilt => {
             let facts = status.blend_not_built();
-            RefusalReason::BlendNotBuilt { scope: scope_of(facts.scope.get()?), stage: stage_of(facts.came.get()?) }
+            RefusalReason::BlendNotBuilt {
+                scope: scope_of(facts.scope.get()?),
+                stage: stage_of(facts.came.get()?),
+                faults: Vec::new(),
+            }
         }
         QymReason::BlendSeamStuck => RefusalReason::BlendSeamStuck,
         QymReason::BlendPastBody => RefusalReason::BlendPastBody { beyond: length(status.blend_past_body().beyond) },

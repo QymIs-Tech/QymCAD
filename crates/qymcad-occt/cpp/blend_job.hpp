@@ -66,10 +66,14 @@ void propagate(Maker& mk, const BlendJob& job) {
 /// left, and it is tried no further.
 enum class Seams { AsHanded, Moved };
 
-/// A blend tried: `Ok` with the result, or the refusal.
+/// A blend tried: `Ok` with the result, or the refusal and what the kernel told of each edge asked - one place an
+/// edge asked, empty where the kernel was not asked or told nothing.
 struct Tried {
+    Tried(QymStatus told, std::unique_ptr<QymShape> result, std::vector<QymEdgeFault> edges = {})
+        : status(told), made(std::move(result)), faults(std::move(edges)) {}
     QymStatus status;
     std::unique_ptr<QymShape> made;
+    std::vector<QymEdgeFault> faults;
 };
 
 /// An edge of a body a blend was asked of: the edge, its place in the ask, and the name it was asked by.
@@ -116,7 +120,8 @@ size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const QymFilletRadius& rad
                         const QymShapeAncestors& e2f);
 
 /// THE BLEND OF `job` BUILT on `handed` as `qym_build_fillet` and `qym_build_chamfer` build it - the seams moved where
-/// an edge lies along one, the result checked to stand within the body - handed out in `out`. Defined in `blend.cpp`.
-QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, QymShape** out);
+/// an edge lies along one, the result checked to stand within the body - handed out in `out`; on a refusal of the
+/// kernel what it told of each edge asked is written to `faults`, one place an edge asked. Defined in `blend.cpp`.
+QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, QymShape** out, QymEdgeFault* faults);
 
 }  // namespace qym_blend

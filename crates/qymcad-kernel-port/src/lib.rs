@@ -61,8 +61,8 @@ pub use questions::{
     Junction, MadeFaces, Overlap, PlacedBody, Question, SolidInfo, SurfaceKind, Validity,
 };
 pub use refused::{
-    BlendStage, EdgeScope, EdgeTakes, FilletEdgeIssue, HelixStage, InputBody, KernelRefusal, Named, PathFault,
-    PushStage, RecogniseStage, RefusalReason, ShellStage, SizeName,
+    BlendEdgeFault, BlendStage, EdgeScope, EdgeTakes, FilletEdgeIssue, HelixStage, InputBody, KernelRefusal, Named,
+    PathFault, PushStage, RecogniseStage, RefusalReason, ShellStage, SizeName,
 };
 pub use roles::{ImageNames, PickedBy, PickedEdge, ProfileFrom, RoleRecipe, RoleSources, SideSource};
 pub use verdict::{Intent, ToolVolume, VolumeChange, VolumeReading, judge_intent, met_to_a_percent};

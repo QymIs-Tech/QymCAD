@@ -7,19 +7,21 @@
 )]
 
 use qymcad_kernel_port::{
-    ChainReach, ChamferCorner, EdgeRadius, FilletCorner, FilletSection, NameId, RadiusAt, ReferenceFace,
+    BlendEdgeFault, BlendStage, ChainReach, ChamferCorner, EdgeRadius, FilletCorner, FilletSection, NameId, RadiusAt,
+    ReferenceFace, RefusalReason,
 };
 use qymcad_math::{Angle, Length};
 
 use crate::ffi::{
     Code, QymAloneAsk, QymAloneTry, QymBlendCorners, QymBlendKeptAsk, QymBlendLimit, QymBlendLimitAsk, QymChainReach,
-    QymChamferAsk, QymChamferSize, QymEdgeRadii, QymEdgeRadiusRow, QymFilletAsk, QymFilletRadius, QymFilletSection,
-    QymLegAndAngle, QymRadiusAt, QymReferenceFace, QymRoomOut, QymRoomTag, QymSlice, QymTwoLegs, QymVertexRadii,
-    qym_blend_kept_in, qym_blend_room, qym_build_blend_limit, qym_build_chamfer, qym_build_fillet, qym_fillet_alone,
+    QymChamferAsk, QymChamferSize, QymEdgeFault, QymEdgeRadii, QymEdgeRadiusRow, QymFilletAsk, QymFilletRadius,
+    QymFilletSection, QymLegAndAngle, QymRadiusAt, QymReferenceFace, QymRoomOut, QymRoomTag, QymSlice, QymTwoLegs,
+    QymVertexRadii, qym_blend_kept_in, qym_blend_room, qym_build_blend_limit, qym_build_chamfer, qym_build_fillet,
+    qym_fillet_alone,
 };
 
 use super::handles::shape_out;
-use super::status::{BlendCame, Refused, check};
+use super::status::{BlendCame, Refused, Why, check};
 use super::{Context, Shape, name_record, name_records, point_record};
 
 /// How near a vertex of the body a point of a radius at a vertex matches it: 1e-6 mm, the point coming from a
@@ -249,10 +251,13 @@ pub(crate) fn fillet(
         },
         rho: rho_record(form.section),
     };
+    let mut faults = vec![Code::of(QymEdgeFault::Clear); names.len()];
     let made = shape_out("fillet/build", |out| {
-        // SAFETY: the request, its lists and the shape it points to live for the call; `out` points at a local.
-        unsafe { qym_build_fillet(cx.record(), &raw const ask, out) }
+        // SAFETY: the request, its lists and the shape it points to live for the call; `out` points at a local and
+        // `faults` has one place an edge asked.
+        unsafe { qym_build_fillet(cx.record(), &raw const ask, out, faults.as_mut_ptr()) }
     });
+    let made = with_faults(made, blended.edges, &faults);
     // a blend the kernel was handed is work done, built or refused; a run-out with no end to run out at was not
     if !matches!(&made, Err(refused) if refused.came == BlendCame::Unasked) {
         qymcad_math::work::did(qymcad_math::work::WorkKind::BlendBuilt, 1);
@@ -290,9 +295,47 @@ pub(crate) fn chamfer(
             ChamferCorner::Blend { setback } => setback.mm,
         },
     };
-    shape_out("chamfer/build", |out| {
-        // SAFETY: the request, its list and the shape it points to live for the call; `out` points at a local.
-        unsafe { qym_build_chamfer(cx.record(), &raw const ask, out) }
+    let mut faults = vec![Code::of(QymEdgeFault::Clear); names.len()];
+    let made = shape_out("chamfer/build", |out| {
+        // SAFETY: the request, its list and the shape it points to live for the call; `out` points at a local and
+        // `faults` has one place an edge asked.
+        unsafe { qym_build_chamfer(cx.record(), &raw const ask, out, faults.as_mut_ptr()) }
+    });
+    with_faults(made, blended.edges, &faults)
+}
+
+/// Where the blend of an edge stopped, as the kernel told it; `None` for an edge it named no fault on, or a code of
+/// no variant.
+fn edge_stage(fault: Code<QymEdgeFault>) -> Option<BlendStage> {
+    match fault.get()? {
+        QymEdgeFault::Clear => None,
+        QymEdgeFault::Unsaid => Some(BlendStage::Unsaid),
+        QymEdgeFault::NoStart => Some(BlendStage::NoStart),
+        QymEdgeFault::WalkStopped => Some(BlendStage::WalkStopped),
+        QymEdgeFault::Twisted => Some(BlendStage::Twisted),
+        QymEdgeFault::Corner => Some(BlendStage::Corner),
+        QymEdgeFault::Crossing => Some(BlendStage::Crossing),
+    }
+}
+
+/// A refusal of the kernel's blend with the edges it named put into it: `faults` holds one place an edge of `edges`.
+fn with_faults(
+    made: Result<Shape, Refused>,
+    edges: &[NameId],
+    faults: &[Code<QymEdgeFault>],
+) -> Result<Shape, Refused> {
+    made.map_err(|mut refused| {
+        if let Why::Kernel(
+            RefusalReason::BlendNotBuilt { faults: named, .. } | RefusalReason::ChamferTooBig { faults: named, .. },
+        ) = &mut refused.why
+        {
+            *named = edges
+                .iter()
+                .zip(faults)
+                .filter_map(|(edge, fault)| Some(BlendEdgeFault { edge: *edge, why: edge_stage(*fault)? }))
+                .collect();
+        }
+        refused
     })
 }
 

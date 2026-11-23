@@ -116,6 +116,18 @@ pub enum BlendStage {
     Corner,
     /// It was built, and the body is not a sound solid.
     NotSound,
+    /// The roundings of neighbouring edges were built and cross one another.
+    Crossing,
+}
+
+/// ONE EDGE OF A BLEND THE KERNEL DID NOT BUILD, as the kernel named it, and where its blend stopped
+/// ([`BlendStage::Unsaid`] for an edge named with no cause).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct BlendEdgeFault {
+    /// The edge.
+    pub edge: NameId,
+    /// Where its blend stopped.
+    pub why: BlendStage,
 }
 
 /// What one edge of a fillet does accept: the largest radius its planar faces hold, measured before any build, or
@@ -270,6 +282,8 @@ pub enum RefusalReason {
     ChamferTooBig {
         /// The leg asked.
         leg: Length,
+        /// The edges the kernel named, each with where its bevel stopped; empty where it named none.
+        faults: Vec<BlendEdgeFault>,
     },
     /// The kernel could not blend at this size.
     BlendNotBuilt {
@@ -277,6 +291,8 @@ pub enum RefusalReason {
         scope: EdgeScope,
         /// Where the kernel stopped, as it tells it.
         stage: BlendStage,
+        /// The edges the kernel named, each with where its blend stopped; empty where it named none.
+        faults: Vec<BlendEdgeFault>,
     },
     /// An edge lies along the seam of a round face and the seam could not be moved off it.
     BlendSeamStuck,

@@ -97,7 +97,8 @@ extern "C" QymStatus qym_fillet_alone(const QymContext* cx, const QymAloneAsk* a
             QymShape* made = nullptr;
             const QymStatus status = qym_guarded("fillet/alone", [&]() -> QymStatus {
                 if (!(tries[at].radius > 0.0)) return qym_not_above_zero(QymSizeName::Radius, "fillet");
-                return blend(lane, body, job, &made);
+                std::vector<QymEdgeFault> faults(job.names.size(), QymEdgeFault::Clear);
+                return blend(lane, body, job, &made, faults.data());
             });
             delete made;
             took[at] = qym_is_ok(status) ? 1U : 0U;

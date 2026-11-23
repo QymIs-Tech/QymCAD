@@ -5,9 +5,9 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use qymcad_kernel_port::{
-    BlendStage, BodyKey, EdgeScope, EdgeTakes, ExactFormat, ExchangeError, FaceName, FaceRole, FilletEdgeIssue,
-    HelixStage, InputBody, KernelRefusal, LandingNote, NameId, NameSource, Named, NodeKey, OpKind, PathFault,
-    PieceCount, PushStage, RecogniseStage, RefusalReason, ShellStage, SizeName, SolidIndex, Volume,
+    BlendEdgeFault, BlendStage, BodyKey, EdgeScope, EdgeTakes, ExactFormat, ExchangeError, FaceName, FaceRole,
+    FilletEdgeIssue, HelixStage, InputBody, KernelRefusal, LandingNote, NameId, NameSource, Named, NodeKey, OpKind,
+    PathFault, PieceCount, PushStage, RecogniseStage, RefusalReason, ShellStage, SizeName, SolidIndex, Volume,
 };
 use qymcad_math::{Angle, Length, Relative};
 use qymcad_phrase::{Arg, MessageKey, Phrase, Precision, Said, Tone};
@@ -32,18 +32,10 @@ fn every_reason() -> Vec<RefusalReason> {
         RefusalReason::PathEdgesApart,
         RefusalReason::AllEdgesSmooth,
         RefusalReason::BodyHasNoEdges,
-        RefusalReason::FilletRadiusTooBig {
-            radius: Length::mm(5.0),
-            issues: vec![
-                FilletEdgeIssue { edge: a_name(5), takes: EdgeTakes::UpTo { radius: Length::mm(2.5) } },
-                FilletEdgeIssue { edge: a_name(6), takes: EdgeTakes::UpTo { radius: Length::mm(0.5) } },
-                FilletEdgeIssue { edge: a_name(7), takes: EdgeTakes::Nothing },
-            ],
-            smooth_skipped: 2,
-        },
-        RefusalReason::FilletEdgesOneByOne { radius: Length::mm(3.0) },
-        RefusalReason::ChamferTooBig { leg: Length::mm(4.0) },
-        RefusalReason::BlendNotBuilt { scope: EdgeScope::TheseEdges, stage: BlendStage::NoStart },
+    ]
+    .into_iter()
+    .chain(blend_reasons())
+    .chain([
         RefusalReason::BlendSeamStuck,
         RefusalReason::BlendPastBody { beyond: Length::mm(1.5) },
         RefusalReason::BlendVolumeWrong { before: Volume::mm3(1000.0), after: Volume::mm3(1200.0) },
@@ -116,6 +108,35 @@ fn every_reason() -> Vec<RefusalReason> {
         RefusalReason::ChordFacesTangent,
         RefusalReason::ChamferMitreNotBuilt,
         RefusalReason::FilletRadiiAlongOneChain,
+    ])
+    .collect()
+}
+
+/// One sample of every reason of a blend the kernel refused, in their place among the others.
+fn blend_reasons() -> Vec<RefusalReason> {
+    vec![
+        RefusalReason::FilletRadiusTooBig {
+            radius: Length::mm(5.0),
+            issues: vec![
+                FilletEdgeIssue { edge: a_name(5), takes: EdgeTakes::UpTo { radius: Length::mm(2.5) } },
+                FilletEdgeIssue { edge: a_name(6), takes: EdgeTakes::UpTo { radius: Length::mm(0.5) } },
+                FilletEdgeIssue { edge: a_name(7), takes: EdgeTakes::Nothing },
+            ],
+            smooth_skipped: 2,
+        },
+        RefusalReason::FilletEdgesOneByOne { radius: Length::mm(3.0) },
+        RefusalReason::ChamferTooBig {
+            leg: Length::mm(4.0),
+            faults: vec![BlendEdgeFault { edge: a_name(8), why: BlendStage::NoStart }],
+        },
+        RefusalReason::BlendNotBuilt {
+            scope: EdgeScope::TheseEdges,
+            stage: BlendStage::Crossing,
+            faults: vec![
+                BlendEdgeFault { edge: a_name(9), why: BlendStage::Crossing },
+                BlendEdgeFault { edge: a_name(10), why: BlendStage::Crossing },
+            ],
+        },
     ]
 }
 

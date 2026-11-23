@@ -115,11 +115,11 @@ pub(crate) use base::{
 };
 pub(crate) use codes::{
     QymBlendCame, QymBlendCorners, QymBodyKind, QymBoxMethod, QymBoxState, QymChainReach, QymClosure, QymContinuity,
-    QymCrossing, QymCurveShape, QymEdgeScope, QymElement, QymFilletSection, QymFormat, QymHand, QymHas, QymHelixKind,
-    QymHelixStage, QymImageNames, QymInput, QymJoining, QymJunction, QymLabelKind, QymLabelSource, QymLengthUnit,
-    QymLoftResult, QymLoftWalls, QymMark, QymMeasure, QymMirrorKeeps, QymNamed, QymOnFace, QymParallel, QymPathFault,
-    QymPrecision, QymPushStage, QymReason, QymRecogniseStage, QymRoomTag, QymRoundness, QymRowKind, QymSharing,
-    QymShellSide, QymShellStage, QymSide, QymSizeName, QymSurfaceKind, QymUpToWay, QymValidity, QymWay,
+    QymCrossing, QymCurveShape, QymEdgeFault, QymEdgeScope, QymElement, QymFilletSection, QymFormat, QymHand, QymHas,
+    QymHelixKind, QymHelixStage, QymImageNames, QymInput, QymJoining, QymJunction, QymLabelKind, QymLabelSource,
+    QymLengthUnit, QymLoftResult, QymLoftWalls, QymMark, QymMeasure, QymMirrorKeeps, QymNamed, QymOnFace, QymParallel,
+    QymPathFault, QymPrecision, QymPushStage, QymReason, QymRecogniseStage, QymRoomTag, QymRoundness, QymRowKind,
+    QymSharing, QymShellSide, QymShellStage, QymSide, QymSizeName, QymSurfaceKind, QymUpToWay, QymValidity, QymWay,
 };
 pub(crate) use facts::{
     QymAngleFacts, QymAngleOpenFacts, QymBeyondFacts, QymBoundaryFacts, QymCeilingFacts, QymFaceFacts,
@@ -504,6 +504,7 @@ unsafe extern "C" {
         cx: *const QymContext,
         ask: *const QymFilletAsk,
         out: *mut *mut QymShape,
+        faults: *mut Code<QymEdgeFault>,
     ) -> QymStatus;
 
     /// Edges bevelled.
@@ -511,6 +512,7 @@ unsafe extern "C" {
         cx: *const QymContext,
         ask: *const QymChamferAsk,
         out: *mut *mut QymShape,
+        faults: *mut Code<QymEdgeFault>,
     ) -> QymStatus;
 
     /// What the faces beside each edge asked hold of a rounding, one record an edge in the order of the ask.

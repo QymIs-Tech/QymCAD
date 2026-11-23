@@ -153,6 +153,28 @@ codes! {
         Corner = 6,
         /// Nothing was handed to the kernel: a run-out with no end to run out at, or no other law.
         Unasked = 7,
+        /// The roundings of neighbouring edges were built and cross one another.
+        Crossing = 8,
+    }
+}
+
+codes! {
+    /// What the kernel told of one edge asked of a blend it did not build ([`qymcad_kernel_port::BlendEdgeFault`]).
+    QymEdgeFault {
+        /// The kernel named no fault on this edge.
+        Clear = 1,
+        /// The kernel named the edge and gave no cause.
+        Unsaid = 2,
+        /// No start of the blend was found on its faces.
+        NoStart = 3,
+        /// The blend was begun and stopped along it.
+        WalkStopped = 4,
+        /// The surface of its blend came out twisted.
+        Twisted = 5,
+        /// The blends could not be joined at a vertex of it.
+        Corner = 6,
+        /// Its blend crosses the blend of a neighbouring edge.
+        Crossing = 7,
     }
 }
 

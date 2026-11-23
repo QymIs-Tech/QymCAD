@@ -119,8 +119,9 @@ QymStatus qym_build_split_body(const QymContext* cx, const QymPlaneAsk* ask, Qym
 QymStatus qym_build_take_solid(const QymContext* cx, const QymTakeSolidAsk* ask, QymShape** out) noexcept;
 
 // --- blend.cpp, blend_limit.cpp --------------------------------------------------------------------------------------
-QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* ask, QymShape** out) noexcept;
-QymStatus qym_build_chamfer(const QymContext* cx, const QymChamferAsk* ask, QymShape** out) noexcept;
+QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* ask, QymShape** out, QymEdgeFault* faults) noexcept;
+QymStatus qym_build_chamfer(const QymContext* cx, const QymChamferAsk* ask, QymShape** out,
+                            QymEdgeFault* faults) noexcept;
 QymStatus qym_blend_room(const QymContext* cx, const QymBlendLimitAsk* ask, QymRoomOut* rooms) noexcept;
 QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendLimitAsk* ask, QymShape** out) noexcept;
 QymStatus qym_fillet_alone(const QymContext* cx, const QymAloneAsk* ask, uint32_t* took) noexcept;

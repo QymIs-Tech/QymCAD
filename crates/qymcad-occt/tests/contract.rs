@@ -17,6 +17,7 @@ mod contract {
         mod a_bevel_by_a_leg_and_an_angle_reaches_the_other_face_by_their_angle;
         mod a_blend_is_kept_by_the_state_of_its_body;
         mod a_blend_leaves_its_body_within_the_ceiling;
+        mod a_blend_not_built_names_the_edges_it_stopped_at;
         mod a_blend_not_built_says_where_it_stopped;
         mod a_blend_of_a_thin_wall_lands_exact_or_is_refused;
         mod a_blend_of_the_edges_picked_stops_at_their_ends;
