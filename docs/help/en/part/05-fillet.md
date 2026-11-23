@@ -27,11 +27,11 @@ per edge** is ticked.
 from one radius to the next with no kink, flat at each radius given; **Straight** goes evenly along the length, like
 a cone.
 
-**A radius per edge**: tick **Radius per edge** in the bar above — a **Radius of the edge** field appears at each
-picked edge. One number for all of them; type another at an edge and that edge takes it. Edges the fillet takes along
-a tangent chain take the **Radius** of the fillet. Where three edges of different radii meet at a corner, they meet in
-one smooth patch. A picked face takes its field's radius on every edge of it. While **Radius per edge** is ticked,
-no corner is offered for a radius at a vertex.
+**A radius per edge**: tick **Radius per edge** in the bar above — a **Radius of the edge** field appears at each picked
+edge. One number for all of them; type another at an edge and that edge takes it. Edges the fillet takes along a tangent
+chain go on at the radius of the picked edge they go on from. Where three edges of different radii meet at a corner,
+they meet in one smooth patch. A picked face takes its field's radius on every edge of it. While **Radius per edge** is
+ticked, no corner is offered for a radius at a vertex.
 
 **A point at a corner**: type 0 at a corner, and the fillet runs down to nothing there.
 
@@ -41,10 +41,10 @@ edge, the radius changes with it and the width stays the same. A different radiu
 
 **Profile** in the bar above — the curve across the fillet, between the same lines where it touches its faces:
 **Circular** (as the tool opens) is the arc of the radius; **Conic** is a conic curve whose fullness is set by **Rho** —
-0.5 is a parabola, smaller is flatter and closer to the edge's chamfer, larger is fuller and closer to the sharp
-corner; **Curvature continuous** starts out bending exactly as each face bends, so the faces flow into the fillet with no
-visible line of light. Where three or more fillets meet at a corner, the patch between them is smooth, and a soft
-line of light may show there.
+0.5 is a parabola, smaller is flatter and closer to the edge's chamfer, larger is fuller and closer to the sharp corner;
+**Curvature continuous** starts out bending exactly as each face bends, so the faces flow into the fillet with no
+visible line of light. Where three or more fillets meet at a corner, the patch between them is smooth, and a soft line
+of light may show there.
 
 **Along tangent edges** in the bar above: ticked (as the tool opens), the edges that go on smoothly from a picked edge
 are rounded with it — round one edge of a rounded rectangle and the whole rim is rounded. Untick it to round only the
