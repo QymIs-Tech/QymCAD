@@ -184,6 +184,8 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
         },
     );
     watch.step(driver, "the bottom front edge of the housing bevelled 1, not along the rounded corner", bevelled);
+    let own_leg = own_legged_chamfer(driver);
+    watch.step(driver, "the top front edge of the housing bevelled by a leg of its own, 1.5", own_leg);
     let corner = |x: f64, y: f64, z: f64| Aim::Edge(Point3 { x, y, z });
     let mitred = part_tool_switched(
         driver,
@@ -426,6 +428,25 @@ fn part_tool(
     let tool = driver.tool(PART, tool)?;
     driver.use_tool(&ToolUse::of(tool, picks, values))?;
     Ok(StepKind::Edit)
+}
+
+/// The top front edge of the housing bevelled by a leg of its own, 1.5, the chamfer's 0.5: the switch "Size per edge"
+/// ticked, the edge not followed along the rounded corner.
+fn own_legged_chamfer(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    let top_front = Aim::Edge(Point3 { x: HOUSING_WIDTH / 2.0, y: 0.0, z: HOUSING_HEIGHT });
+    part_tool_switched(
+        driver,
+        code!("chamfer"),
+        Switched {
+            picks: vec![top_front],
+            values: vec![Typed::number(code!("leg"), 0.5), Typed::number(code!("edge-leg"), 1.5)],
+            switches: vec![
+                switch(code!("tangent"), qymcad_tool::Lit::Off),
+                switch(code!("size-per-edge"), qymcad_tool::Lit::On),
+            ],
+            modes: Vec::new(),
+        },
+    )
 }
 
 /// THE BOTTOM RIGHT EDGE OF THE HOUSING ROUNDED 3, AND 4 AT A POINT IN ITS MIDDLE: the edge clicked, then "Add a point"

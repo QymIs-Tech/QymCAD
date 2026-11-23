@@ -965,6 +965,7 @@ A CHAIN OF REAL USE: what a person does in the first quarter of an hour, with ev
 - `struct RectangleSketch` - A sketch of a sized rectangle as a person makes it, each move a step of its own.
 - `fn rectangle_sketch(driver: &mut Driver, watch: &mut Watch, sketch: &RectangleSketch<'_>)` - A SKETCH OF A SIZED RECTANGLE, each move checked as a step: the sketch opened, the rectangle drawn, its width and its height dimensioned, the sketch finished.
 - `fn part_tool(driver: &mut Driver, tool: qymcad_tool::Code, picks: Vec<Aim>, values: Vec<Typed>) -> Result<StepKind, DriverError>` - A tool of the part used with these clicks and values, applied by Enter.
+- `fn own_legged_chamfer(driver: &mut Driver) -> Result<StepKind, DriverError>` - The top front edge of the housing bevelled by a leg of its own, 1.5, the chamfer's 0.5: the switch "Size per edge" ticked, the edge not followed along the rounded corner.
 - `fn pointed_fillet(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE BOTTOM RIGHT EDGE OF THE HOUSING ROUNDED 3, AND 4 AT A POINT IN ITS MIDDLE: the edge clicked, then "Add a point" pressed, which sets a point in its middle.
 - `fn part_tool_switched(driver: &mut Driver, tool: qymcad_tool::Code, using: Switched) -> Result<StepKind, DriverError>` - A tool of the part used with these clicks, values, and switches and modes set on its bar, applied by Enter, with nothing selected before it.
 - `struct Switched` - The clicks, values, switches and modes of a tool used by [`part_tool_switched`].

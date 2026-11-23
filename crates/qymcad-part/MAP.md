@@ -420,6 +420,14 @@ The chamfer of the edges of a body: one setback, two, or a setback and an angle,
 - `fn bevelled_slot(edges: &SlotKey) -> qymcad_tool::SlotSpec` - The slot of the edges a chamfer bevels (or faces, every edge of which is bevelled).
 - `fn reference_slot(reference: &SlotKey, asymmetric: &Shown) -> qymcad_tool::SlotSpec` - The slot of the face a two-sized chamfer measures its first size on, offered off the symmetric chamfer only.
 - `struct Chamfer` - The chamfer: edges picked, sized by one setback, two, or a setback and an angle; the first size measured on the reference face picked, else on the face of each pair the swap chooses.
+- `const PER_EDGE: &str` - The switch of a chamfer whose picked edges each take a size of their own.
+- `struct OwnSize` - The fields of the size of each edge of a chamfer given a size of its own: its leg, and its second leg or its angle in the form that has one; each opens at the chamfer's own, as it stands (`derive`).
+- `impl OwnSize`
+  - `fn new() -> Result<OwnSize, PartFault>`
+  - `fn fields(&self, edges: &SlotKey, per_edge: &SwitchKey, forms: &Forms<'_>) -> Vec<qymcad_tool::FieldSpec>` - The fields at each edge picked, shown while "Size per edge" is ticked: the leg always, the second leg and the angle in their forms.
+- `enum Form` - The form of a chamfer's size: one leg, two legs, or a leg and an angle.
+- `struct Forms` - The group of the forms of a chamfer's size and its forms: one leg, and the two that have a second number.
+- `fn size_modes(forms: &Forms<'_>) -> qymcad_tool::ModeGroup` - The group "Mode" of a chamfer: one leg, two legs, or a leg and an angle, one leg as a fresh take opens.
 - `struct Corner` - The group "Corner" of a chamfer: how its bevels meet at a corner of three - a flat patch, mitre lines, or a smooth patch with each bevel standing back.
 - `impl Corner`
   - `fn new() -> Result<Corner, PartFault>`
@@ -430,6 +438,11 @@ The chamfer of the edges of a body: one setback, two, or a setback and an angle,
 - `const REFERENCE_LET_GO: u8` - The chamfer's own record after the reference face held was clicked again and let go.
 - `impl Chamfer`
   - `fn new(bench: &WorkbenchId) -> Result<Chamfer, PartFault>`
+  - `fn form(&self, inputs: usual::Inputs<'_>) -> Form` - The form the chamfer's size is in, as its mode says.
+  - `fn sized_picks(&self, at: SizedAt<'_, '_>, kind: TopoKind) -> Result<Vec<SizedPick>, Wanted>` - The picks of `kind` of the edges slot with the size of each, in the chamfer's form.
+  - `fn own_sizes(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef) -> Result<Vec<EdgeOwnChamfer>, Wanted>` - THE SETS OF THE EDGES PICKED, where "Size per edge" is ticked: one set an edge, its size in the fields at it.
+- `struct SizedAt` - Where the sizes of the picks of a chamfer are read: its inputs, the document, the body and the form of its size.
+- `struct SizedPick` - A pick of the edges slot of a chamfer and the size in the fields at it.
 - `impl Recipe for Chamfer`
   - `fn spec(&self) -> &ToolSpec`
   - `fn build(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<FeatureKind, Wanted>`
@@ -442,6 +455,10 @@ The chamfer of the edges of a body: one setback, two, or a setback and an angle,
   - `fn beside(&self, _state: &ToolState, hit: &Hit) -> Option<Refusal>`
 - `fn rim_chamfered(d: f64) -> Outcome` - The cylinder of the fixture with the rim of its top chamfered by `d`: the triangle d^2 / 2 swept round the axis at the radius of its centroid, d / 3 in from the side (Pappus).
 - `fn chamfered(size: BlockSize, d: f64) -> Outcome` - The block with its top front edge cut by a chamfer of equal setbacks `d`: the triangle d^2 / 2 along the edge.
+- `struct TwoLegs` - The two legs of a bevel, mm.
+- `fn two_legged(size: BlockSize, legs: TwoLegs) -> Outcome` - The block with its top front edge cut by a chamfer of the legs `legs`: the triangle of the two along the edge.
+- `const EDGE_SECOND_LEG: f64` - The second leg of the edge the contract types: not the chamfer's, so the edge's own is seen taken.
+- `const EDGE_ANGLE: f64` - The angle of the edge the contract types, deg: not the chamfer's.
 - `const AT_THE_CORNER: [Point3; 3]` - The middles of the three edges of the block at its corner (40, 0, 10): the top front, the top right, the front right.
 - `const CORNER_MITRED: f64` - The block with the three edges at its corner bevelled 1.5, mitred: the three prisms d^2 / 2 along 40, 30 and 10, less their overlap at the corner, 0.75 d^3.
 - `const CORNER_FLAT: f64` - The same, the corner flat: the mitre less the tetrahedron of the patch, d^3 / 12.
@@ -501,8 +518,6 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
 - `pub(super) fn reach_of(lit: Lit) -> EdgeReach` - How far a blend reaches, by the switch "Along tangent edges".
 - `fn set_back(corner: &FilletCorner) -> Lit` - The switch "Set corners back" of a fillet reopened.
 - `pub(super) fn lit_of(reach: EdgeReach) -> Lit` - The switch "Along tangent edges" of a blend reopened.
-- `struct PerItemDraft` - A number given to each value of a slot of the fillet: its key, its caption, the field of the node the first value's number is (the k-th value's is the same field with k), the slot, when it is shown and what it opens at.
-- `fn per_item_field(draft: PerItemDraft) -> qymcad_tool::FieldSpec` - THE NUMBER OF EACH VALUE OF A SLOT: one number for every value, each value given its own when one is typed at it - the radius of each vertex picked, the radius of each edge picked.
 - `struct SlotKeys` - The slots of the fillet: the edges (or faces, every edge of which is rounded), the vertices given radii of their own and the edges given a radius at a point along them, offered once an edge is picked and while the fillet goes by the radius (`radius_mode`).
 - `fn fillet_slots(keys: &SlotKeys<'_>, radius_mode: &Condition) -> Vec<qymcad_tool::SlotSpec>`
 - `fn setback_field(setback: &FieldKey, edges: &SlotKey, corners: &SwitchKey) -> qymcad_tool::FieldSpec` - The field of how far a corner stands back, shown while the switch "Set corners back" is ticked.
@@ -530,12 +545,7 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
 - `fn size_fields(keys: &SizeKeys<'_>) -> Vec<qymcad_tool::FieldSpec>` - The fields of the size of a fillet at its edges: the radius by the radius, the chord by a chord, the shoulder of a conic profile.
 - `impl Fillet`
   - `fn new(bench: &WorkbenchId) -> Result<Fillet, PartFault>`
-- `struct ItemRead` - Where the numbers of the values of a slot are read: the slot, its per-item field and the kind of element taken.
-- `struct ItemValue` - A value of a slot taken as an element and the number it holds.
-- `fn item_values(inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef, at: &ItemRead<'_>) -> Result<Vec<ItemValue>, Wanted>` - The values of the slot of `at` that are elements of its kind on `source`, in the order of the slot, each with the number its per-item field holds for it (its own, or the field's).
-- `fn put_item_values<'v>(state: &mut ToolState, field: &FieldKey, values: impl Iterator<Item = &'v qymcad_doc::Value>)` - The numbers of the values of a slot given back to its per-item field `field` on a reopen: the first is the field's own, read with its name; every other value is given its own, so a value typed apart stays apart.
-- `impl Fillet`
-  - `fn own_radii(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef) -> Result<Vec<EdgeOwnRadius>, Wanted>` - The edges picked with the radius each holds, where the switch "Radius per edge" is ticked: one entry an edge, in the order they were picked; a face picked takes the fillet's radius.
+  - `fn own_radii(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef) -> Result<Vec<EdgeOwnRadius>, Wanted>` - The edges picked with the radius each holds, where the switch "Radius per edge" is ticked: one entry an edge, in the order they were picked; a face picked gives the radius at it to its edges but those picked apart.
   - `fn along(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef) -> Result<Vec<PointRadius>, Wanted>` - The points along the edges picked for them, each with where it stands and its radius, in the order picked.
 - `impl Recipe for Fillet`
   - `fn spec(&self) -> &ToolSpec`
@@ -718,6 +728,17 @@ The dressing tools of the Part: what works the faces and edges of the body there
 - `type Maker` - What makes one dressing tool and its contract for the workbench.
 - `const MAKERS: [Maker; 18]` - The makers of the dressing tools, in the order of the bar.
 - `pub(crate) fn group() -> ToolGroup` - The dressing tools and their contracts; a tool whose data holds a fault is left out and its fault listed.
+
+## `qymcad_part::dress::per_item`
+
+THE NUMBERS OF EACH VALUE OF A SLOT OF A BLEND: a field that gives every value of a slot its own number - the radius
+
+- `pub(super) struct PerItemDraft` - A number given to each value of a slot of a blend: its key, its caption, the kind of node, the field of the node the first value's number is (the k-th value's is the same field with k), the slot, when it is shown and what it opens at.
+- `pub(super) fn per_item_field(draft: PerItemDraft) -> qymcad_tool::FieldSpec` - THE NUMBER OF EACH VALUE OF A SLOT: one number for every value, each value given its own when one is typed at it - the radius of each vertex picked, the radius of each edge picked, the leg of each edge of a chamfer picked.
+- `pub(super) struct ItemRead` - Where the numbers of the values of a slot are read: the slot, its per-item field and the kind of element taken.
+- `pub(super) struct ItemValue` - A value of a slot taken as an element and the number it holds.
+- `pub(super) fn item_values(inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef, at: &ItemRead<'_>) -> Result<Vec<ItemValue>, Wanted>` - The values of the slot of `at` that are elements of its kind on `source`, in the order of the slot, each with the number its per-item field holds for it (its own, or the field's).
+- `pub(super) fn put_item_values<'v>(state: &mut ToolState, field: &FieldKey, values: impl Iterator<Item = &'v qymcad_doc::Value>)` - The numbers of the values of a slot given back to its per-item field `field` on a reopen: the first is the field's own, read with its name; every other value is given its own, so a value typed apart stays apart.
 
 ## `qymcad_part::dress::recognise`
 

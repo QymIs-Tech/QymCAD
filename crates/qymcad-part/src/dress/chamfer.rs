@@ -4,23 +4,25 @@
 use std::f64::consts::PI;
 
 use qymcad_doc::{
-    Cardinality, ChamferCorner, ChamferFeature, ChamferReference, ChamferSize, FaceOfPair, FeatureCode, FeatureField,
-    FeatureKind, LegOrder, Refusal, TopoKind, TopoRef,
+    Cardinality, ChamferCorner, ChamferFeature, ChamferReference, ChamferSize, EdgeOwnChamfer, EdgeSlot, FaceOfPair,
+    FeatureCode, FeatureField, FeatureKind, LegOrder, NameId, Picked, Refusal, TopoKind, TopoQuery, TopoRef,
+    ValueInput,
 };
 use qymcad_math::Point3;
 use qymcad_phrase::{Phrase, key};
 use qymcad_pick::{Hit, WantKind};
 use qymcad_tool::{
-    Aim, ChoiceKey, Condition, Derived, FieldCase, FieldKey, FixtureCase, HitAnswer, IconId, Lit, Memo, ModeCase,
-    ModeIs, ModeKey, ModeOutcome, Need, Outcome, Pick, PressAnswer, PressKey, RefusalCase, RefusalKind, Shown,
-    SlotFill, SlotKey, SwitchCase, SwitchIs, SwitchKey, Takes, ToolRead, ToolSpec, ToolState, Wanted, WorkbenchId,
-    usual,
+    Aim, ChoiceKey, Condition, Derived, FieldCase, FieldDefault, FieldKey, FieldSet, FixtureCase, HitAnswer, IconId,
+    ItemCase, ItemField, Lit, Memo, ModeCase, ModeIs, ModeKey, ModeOutcome, Need, Outcome, Pick, PressAnswer, PressKey,
+    RefusalCase, RefusalKind, Shown, SlotFill, SlotKey, SwitchCase, SwitchIs, SwitchKey, Takes, ToolRead, ToolSpec,
+    ToolState, Wanted, WorkbenchId, usual,
 };
 
 use super::CHAMFER;
 use super::kit::{
     self, BLOCK, Basis, BlockSize, Dressed, Dressing, FieldDraft, MANY, Recipe, Size, SlotDraft, SpecBase, cylinder,
 };
+use super::per_item::{ItemRead, PerItemDraft, item_values, per_item_field, put_item_values};
 use crate::common::{PartFault, element_of, tool_id};
 use qymcad_tool::FrameHooks;
 use qymcad_tool::kit::builtin;
@@ -91,6 +93,98 @@ struct Chamfer {
     tangent: SwitchKey,
     corner: Corner,
     setback: FieldKey,
+    per_edge: SwitchKey,
+    own: OwnSize,
+}
+
+/// The switch of a chamfer whose picked edges each take a size of their own.
+const PER_EDGE: &str = "size-per-edge";
+
+/// The fields of the size of each edge of a chamfer given a size of its own: its leg, and its second leg or its angle
+/// in the form that has one; each opens at the chamfer's own, as it stands (`derive`).
+struct OwnSize {
+    leg: FieldKey,
+    leg2: FieldKey,
+    angle: FieldKey,
+}
+
+impl OwnSize {
+    fn new() -> Result<OwnSize, PartFault> {
+        Ok(OwnSize {
+            leg: FieldKey::new("edge-leg")?,
+            leg2: FieldKey::new("edge-leg2")?,
+            angle: FieldKey::new("edge-angle")?,
+        })
+    }
+
+    /// The fields at each edge picked, shown while "Size per edge" is ticked: the leg always, the second leg and the
+    /// angle in their forms.
+    fn fields(&self, edges: &SlotKey, per_edge: &SwitchKey, forms: &Forms<'_>) -> Vec<qymcad_tool::FieldSpec> {
+        let on = Condition::Switch(SwitchIs { key: per_edge.clone(), is: Lit::On });
+        let in_form = |choice: &ChoiceKey| {
+            Condition::All(vec![
+                on.clone(),
+                Condition::Mode(ModeIs { group: forms.size.clone(), choice: choice.clone() }),
+            ])
+        };
+        let draft = |key: &FieldKey, caption, first, shown| PerItemDraft {
+            key: key.clone(),
+            caption,
+            kind: FeatureCode::Chamfer,
+            first,
+            slot: edges.clone(),
+            shown,
+            default: FieldDefault::Derived,
+        };
+        let slot = EdgeSlot { index: 0 };
+        vec![
+            per_item_field(draft(&self.leg, key!("f-leg-of-edge"), FeatureField::OwnChamferDistance(slot), on.clone())),
+            per_item_field(draft(
+                &self.leg2,
+                key!("f-second-leg-of-edge"),
+                FeatureField::OwnChamferSecond(slot),
+                in_form(forms.two),
+            )),
+            per_item_field(draft(
+                &self.angle,
+                key!("f-angle-of-edge"),
+                FeatureField::OwnChamferSecond(slot),
+                in_form(forms.angled),
+            )),
+        ]
+    }
+}
+
+/// The form of a chamfer's size: one leg, two legs, or a leg and an angle.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Form {
+    Leg,
+    TwoLegs,
+    LegAndAngle,
+}
+
+/// The group of the forms of a chamfer's size and its forms: one leg, and the two that have a second number.
+struct Forms<'a> {
+    size: &'a ModeKey,
+    symmetric: &'a ChoiceKey,
+    two: &'a ChoiceKey,
+    angled: &'a ChoiceKey,
+}
+
+/// The group "Mode" of a chamfer: one leg, two legs, or a leg and an angle, one leg as a fresh take opens.
+fn size_modes(forms: &Forms<'_>) -> qymcad_tool::ModeGroup {
+    kit::captioned(
+        key!("cmd-mode"),
+        kit::modes(
+            forms.size,
+            forms.symmetric,
+            vec![
+                kit::choice(forms.symmetric, builtin(key!("cmd-symmetric"))),
+                kit::choice(forms.two, builtin(key!("cmd-two-distances"))),
+                kit::choice(forms.angled, builtin(key!("cmd-leg-angle"))),
+            ],
+        ),
+    )
 }
 
 /// The group "Corner" of a chamfer: how its bevels meet at a corner of three - a flat patch, mitre lines, or a smooth
@@ -175,18 +269,8 @@ impl Chamfer {
             node: FeatureCode::Chamfer,
             by: edges.clone(),
         })?;
-        spec.modes = vec![kit::captioned(
-            key!("cmd-mode"),
-            kit::modes(
-                &size,
-                &symmetric,
-                vec![
-                    kit::choice(&symmetric, builtin(key!("cmd-symmetric"))),
-                    kit::choice(&two, builtin(key!("cmd-two-distances"))),
-                    kit::choice(&angled, builtin(key!("cmd-leg-angle"))),
-                ],
-            ),
-        )];
+        let forms = Forms { size: &size, symmetric: &symmetric, two: &two, angled: &angled };
+        spec.modes = vec![size_modes(&forms)];
         // the side, the reference face and its pick are offered off the symmetric chamfer only, as released
         let asymmetric = Shown::When(Condition::Not(Box::new(Condition::Mode(ModeIs {
             group: size.clone(),
@@ -196,7 +280,10 @@ impl Chamfer {
         let corner = Corner::new()?;
         spec.modes.push(corner.mode());
         let setback = FieldKey::new("setback")?;
-        spec.switches = vec![side_switch(&swap, &asymmetric), along_tangent(&tangent)];
+        let per_edge = SwitchKey::new(PER_EDGE)?;
+        let mut each = kit::switch(&per_edge, key!("cmd-size-per-edge"));
+        each.hint = Some(builtin(key!("cmd-size-per-edge-hint")));
+        spec.switches = vec![side_switch(&swap, &asymmetric), along_tangent(&tangent), each];
         spec.slots = vec![bevelled_slot(&edges), reference_slot(&reference, &asymmetric)];
         spec.fields = vec![
             kit::field(FieldDraft {
@@ -236,6 +323,8 @@ impl Chamfer {
                 shown: kit::when_mode(&corner.group, &corner.blend),
             }),
         ];
+        let own = OwnSize::new()?;
+        spec.fields.extend(own.fields(&edges, &per_edge, &forms));
         // "Reference face" sends the next click to the reference face, as the released pick of the bar did
         // (`take_reference_face`); a click on a face otherwise takes the face's edges
         let to_reference = PressKey::new("reference-face")?;
@@ -258,8 +347,123 @@ impl Chamfer {
             tangent,
             corner,
             setback,
+            per_edge,
+            own,
         })
     }
+
+    /// The form the chamfer's size is in, as its mode says.
+    fn form(&self, inputs: usual::Inputs<'_>) -> Form {
+        if kit::chosen(inputs, &self.size, &self.two) {
+            Form::TwoLegs
+        } else if kit::chosen(inputs, &self.size, &self.angled) {
+            Form::LegAndAngle
+        } else {
+            Form::Leg
+        }
+    }
+
+    /// The picks of `kind` of the edges slot with the size of each, in the chamfer's form.
+    fn sized_picks(&self, at: SizedAt<'_, '_>, kind: TopoKind) -> Result<Vec<SizedPick>, Wanted> {
+        let SizedAt { inputs, read, source, form } = at;
+        let read_of = |field| item_values(inputs, read, source, &ItemRead { slot: &self.edges, field, kind });
+        let legs = read_of(&self.own.leg)?;
+        let second = match form {
+            Form::Leg => None,
+            Form::TwoLegs => Some(&self.own.leg2),
+            Form::LegAndAngle => Some(&self.own.angle),
+        };
+        let seconds = match second {
+            Some(field) => read_of(field)?,
+            None => Vec::new(),
+        };
+        legs.into_iter()
+            .zip(0_usize..)
+            .map(|(leg, k)| {
+                let other = || {
+                    seconds
+                        .get(k)
+                        .map(|s| s.value.clone())
+                        .ok_or_else(|| Wanted::Field(second.cloned().unwrap_or_else(|| self.own.leg.clone())))
+                };
+                let size = match form {
+                    Form::Leg => ChamferSize::Symmetric { distance: leg.value },
+                    Form::TwoLegs => ChamferSize::TwoDistances { first: leg.value, second: other()? },
+                    Form::LegAndAngle => ChamferSize::DistanceAngle { distance: leg.value, angle: other()? },
+                };
+                Ok(SizedPick { pick: leg.pick, size })
+            })
+            .collect()
+    }
+
+    /// THE SETS OF THE EDGES PICKED, where "Size per edge" is ticked: one set an edge, its size in the fields at it. A
+    /// face picked gives its size to its edges: as a set of its edges, the edges picked apart taken away, in the one-leg
+    /// form, which keeps the face; in a form of two numbers, which lays the edges a face has now, to each of those
+    /// edges, in the order the chamfer lays them - so the k-th edge of the slot reopened holds the k-th size.
+    fn own_sizes(
+        &self,
+        inputs: usual::Inputs<'_>,
+        read: &ToolRead<'_>,
+        source: qymcad_doc::BodyRef,
+    ) -> Result<Vec<EdgeOwnChamfer>, Wanted> {
+        if inputs.lit(&self.per_edge) == Lit::Off {
+            return Ok(Vec::new());
+        }
+        let form = self.form(inputs);
+        let at = SizedAt { inputs, read, source, form };
+        let edges = self.sized_picks(at, TopoKind::Edge)?;
+        let faces = self.sized_picks(at, TopoKind::Face)?;
+        let one = |pick: &SizedPick| EdgeOwnChamfer { edge: TopoRef::one(pick.pick), size: pick.size.clone() };
+        if form == Form::Leg {
+            let apart = TopoQuery::Picks(edges.iter().map(|e| e.pick).collect());
+            let of_face = |face: &SizedPick| EdgeOwnChamfer {
+                edge: TopoRef {
+                    query: TopoQuery::Minus {
+                        from: Box::new(TopoQuery::Adjacent { faces: Box::new(TopoQuery::Pick(face.pick)) }),
+                        take: Box::new(apart.clone()),
+                    },
+                    expect: Cardinality::AtLeastOne,
+                },
+                size: face.size.clone(),
+            };
+            return Ok(edges.iter().map(one).chain(faces.iter().map(of_face)).collect());
+        }
+        // the edges of the moment, each once, a face's edge at the face's size
+        let of_face = |face: &SizedPick| {
+            let edges = TopoRef {
+                query: TopoQuery::Adjacent { faces: Box::new(TopoQuery::Pick(face.pick)) },
+                expect: Cardinality::AtLeastOne,
+            };
+            read.facts.names_now(source, &edges).unwrap_or_default()
+        };
+        let face_edges: Vec<Vec<NameId>> = faces.iter().map(of_face).collect();
+        Ok(kit::edges_now(inputs.items(&self.edges), source, read)
+            .into_iter()
+            .filter_map(|now| {
+                let size = edges
+                    .iter()
+                    .find(|e| e.pick.name == now.name)
+                    .or_else(|| faces.iter().zip(&face_edges).find(|f| f.1.contains(&now.name)).map(|f| f.0))
+                    .map(|sized| sized.size.clone())?;
+                Some(EdgeOwnChamfer { edge: TopoRef::one(now), size })
+            })
+            .collect())
+    }
+}
+
+/// Where the sizes of the picks of a chamfer are read: its inputs, the document, the body and the form of its size.
+#[derive(Clone, Copy)]
+struct SizedAt<'i, 'r> {
+    inputs: usual::Inputs<'i>,
+    read: &'r ToolRead<'r>,
+    source: qymcad_doc::BodyRef,
+    form: Form,
+}
+
+/// A pick of the edges slot of a chamfer and the size in the fields at it.
+struct SizedPick {
+    pick: Picked,
+    size: ChamferSize,
 }
 
 impl Recipe for Chamfer {
@@ -297,7 +501,7 @@ impl Recipe for Chamfer {
             reference: ChamferReference { face: face.map(TopoRef::one), otherwise, order: LegOrder::Axes },
             reach: reach_of(inputs.lit(&self.tangent)),
             corner: self.corner.corner_of(inputs, &self.setback)?,
-            edge_sizes: Vec::new(),
+            edge_sizes: self.own_sizes(inputs, read, edges.source)?,
         }))
     }
 
@@ -320,6 +524,30 @@ impl Recipe for Chamfer {
         kit::set_switch(state, &self.swap, swapped);
         kit::set_switch(state, &self.tangent, lit_of(chamfer.reach));
         kit::set_mode(state, &self.corner.group, self.corner.choice_of(&chamfer.corner));
+        kit::set_switch(state, &self.per_edge, if chamfer.edge_sizes.is_empty() { Lit::Off } else { Lit::On });
+        let first = |size: &ChamferSize| match size {
+            ChamferSize::Symmetric { distance }
+            | ChamferSize::TwoDistances { first: distance, .. }
+            | ChamferSize::DistanceAngle { distance, .. } => distance.clone(),
+        };
+        let firsts: Vec<qymcad_doc::Value> = chamfer.edge_sizes.iter().map(|own| first(&own.size)).collect();
+        put_item_values(state, &self.own.leg, firsts.iter());
+        // the second number of each set, by its place: a set of one leg holds none, and its place stays its own
+        let seconds: Vec<qymcad_doc::Value> = chamfer
+            .edge_sizes
+            .iter()
+            .map(|own| match &own.size {
+                ChamferSize::TwoDistances { second, .. } | ChamferSize::DistanceAngle { angle: second, .. } => {
+                    second.clone()
+                }
+                ChamferSize::Symmetric { distance } => distance.clone(),
+            })
+            .collect();
+        let second = match chamfer.size {
+            ChamferSize::DistanceAngle { .. } => &self.own.angle,
+            ChamferSize::TwoDistances { .. } | ChamferSize::Symmetric { .. } => &self.own.leg2,
+        };
+        put_item_values(state, second, seconds.iter());
     }
 
     /// While "Reference face" sent the next click there, a face clicked is the reference face - the one held clicked
@@ -347,9 +575,19 @@ impl Recipe for Chamfer {
     /// edges selected; the edges of a face picked read as recorded ([`edges_said`]).
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
         let info = |key| qymcad_notice::Notice { tone: qymcad_phrase::Tone::Info, phrase: Phrase::new(key) };
+        // the size of each edge opens at the chamfer's, as it stands
+        let at = |field: &FieldKey, own: &FieldKey, opens: f64| FieldSet {
+            field: own.clone(),
+            input: state.input(field).cloned().unwrap_or(ValueInput::Literal(opens)),
+        };
         let mut derived = Derived {
             words: edges_said(state, &self.edges).into_iter().collect(),
             taken: super::taken::chain_taken(state, &self.edges, &self.tangent, read),
+            defaults: vec![
+                at(&self.leg, &self.own.leg, CHAMFER_LEG),
+                at(&self.leg2, &self.own.leg2, CHAMFER_LEG),
+                at(&self.angle, &self.own.angle, CHAMFER_ANGLE),
+            ],
             ..Derived::default()
         };
         if state.choice(&self.size) != Some(&self.symmetric) {
@@ -393,6 +631,24 @@ fn chamfered(size: BlockSize, d: f64) -> Outcome {
     let volume = size.width * size.depth * size.height - size.width * d * d / 2.0;
     kit::in_block(Size { volume, faces: 7, edges: 15 }, size)
 }
+
+/// The two legs of a bevel, mm.
+#[derive(Clone, Copy)]
+struct TwoLegs {
+    first: f64,
+    second: f64,
+}
+
+/// The block with its top front edge cut by a chamfer of the legs `legs`: the triangle of the two along the edge.
+fn two_legged(size: BlockSize, legs: TwoLegs) -> Outcome {
+    let volume = size.width * size.depth * size.height - size.width * legs.first * legs.second / 2.0;
+    kit::in_block(Size { volume, faces: 7, edges: 15 }, size)
+}
+
+/// The second leg of the edge the contract types: not the chamfer's, so the edge's own is seen taken.
+const EDGE_SECOND_LEG: f64 = 2.5;
+/// The angle of the edge the contract types, deg: not the chamfer's.
+const EDGE_ANGLE: f64 = 60.0;
 
 /// The middles of the three edges of the block at its corner (40, 0, 10): the top front, the top right, the front
 /// right.
@@ -450,7 +706,8 @@ pub(super) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
         node: FeatureCode::Chamfer,
         undo: key!("f-chamfer"),
     })?;
-    contract.reopened = vec![FieldCase { field: recipe.leg.clone(), typical: CHAMFER_REOPENED, outcome: changed }];
+    contract.reopened =
+        vec![FieldCase { field: recipe.leg.clone(), typical: CHAMFER_REOPENED, outcome: changed.clone() }];
     // The swap chooses the face the first setback is measured on; two equal setbacks cut the same either way.
     // The edges picked only cut the top front edge alike: no tangent edge runs on from it.
     contract.switches = vec![
@@ -462,6 +719,11 @@ pub(super) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
             switch: SwitchIs { key: recipe.tangent.clone(), is: Lit::Off },
             outcome: ModeOutcome::Builds(cut.clone()),
         },
+        // the edge picked takes the size of its own fields, which open at the chamfer's
+        SwitchCase {
+            switch: SwitchIs { key: recipe.per_edge.clone(), is: Lit::On },
+            outcome: ModeOutcome::Builds(cut.clone()),
+        },
     ];
     contract.typical = vec![
         FieldCase { field: recipe.leg.clone(), typical: CHAMFER_LEG, outcome: cut.clone() },
@@ -469,7 +731,28 @@ pub(super) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
         FieldCase { field: recipe.angle.clone(), typical: CHAMFER_ANGLE, outcome: cut.clone() },
         // one edge has no corner of three: blended it is cut alike
         FieldCase { field: recipe.setback.clone(), typical: CORNER_SETBACK, outcome: cut.clone() },
+        // the edge picked given a leg of its own, the switch "Size per edge" ticked
+        FieldCase { field: recipe.own.leg.clone(), typical: CHAMFER_REOPENED, outcome: changed.clone() },
+        // its second leg and its angle of its own: the leg of the edge at the chamfer's, the other leg as typed
+        FieldCase {
+            field: recipe.own.leg2.clone(),
+            typical: EDGE_SECOND_LEG,
+            outcome: two_legged(BLOCK, TwoLegs { first: CHAMFER_LEG, second: EDGE_SECOND_LEG }),
+        },
+        FieldCase {
+            field: recipe.own.angle.clone(),
+            typical: EDGE_ANGLE,
+            outcome: two_legged(
+                BLOCK,
+                TwoLegs { first: CHAMFER_LEG, second: CHAMFER_LEG * EDGE_ANGLE.to_radians().tan() },
+            ),
+        },
     ];
+    contract.items = vec![ItemCase {
+        at: ItemField { field: recipe.own.leg.clone(), item: 0 },
+        typical: CHAMFER_REOPENED,
+        outcome: changed.clone(),
+    }];
     // one edge has no corner of three: mitred or blended it is cut alike; the corner of three below tells them apart
     let mode = |group: &ModeKey, choice: &ChoiceKey| ModeIs { group: group.clone(), choice: choice.clone() };
     contract.modes = [&recipe.symmetric, &recipe.two, &recipe.angled]

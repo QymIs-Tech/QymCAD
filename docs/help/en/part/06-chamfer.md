@@ -16,6 +16,11 @@ Key **C**.
 **Along tangent edges** in the bar above works as for a fillet: ticked, the edges that go on smoothly from a picked edge
 are cut with it; unticked, only the picked edges, the chamfer ending square at their ends.
 
+**A size per edge**: tick **Size per edge** in the bar above — a **Leg of the edge** field appears at each picked edge,
+and in the asymmetric ways a **Second leg of the edge** or an **Angle of the edge** too. They open at the chamfer's
+size; type another at an edge and that edge takes it. Edges the chamfer takes along a tangent chain go on at the size of
+the picked edge they go on from. A picked face takes its fields' size on every edge of it.
+
 ## How it differs from a fillet
 
 A chamfer cuts the corner with a plane, a fillet with an arc: a chamfer on an edge eases a part in and removes a burr,
@@ -46,6 +51,9 @@ a fillet lowers stress concentration. On a hole a chamfer is a countersink; if t
 - A mitre is refused — at that corner an edge is neither straight nor an arc round the axis of its faces, a
   face where a bevel ends is not flat, the one edge going the other way is an arc, or the edges go both ways other
   than two and one. Choose another Corner, or chamfer those edges apart.
+- Edges that go on smoothly from one another are given different sizes — such a chain is cut at one size. Give its
+  edges one size, or chamfer them in separate operations.
+- A mitre of edges of their own sizes is refused at a corner of three — choose the Flat or the Blend corner.
 - A blended corner is refused — the setback is no longer than a leg, or longer than an edge at the corner. Set a
   setback between them, or choose the Flat corner.
 

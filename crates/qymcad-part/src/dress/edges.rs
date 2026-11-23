@@ -11,13 +11,14 @@ use qymcad_math::Point3;
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_pick::{Hit, WantKind};
 use qymcad_tool::{
-    ChoiceKey, Condition, Derived, FieldDefault, FieldEntry, FieldKey, FieldOrigin, FieldSet, FieldValue, HitAnswer,
-    IconId, ItemField, Lit, ModeIs, ModeKey, Need, OpField, PerItemField, Pick, PressAnswer, PressKey, Shown, SlotKey,
-    SlotValue, SwitchIs, SwitchKey, ToolRead, ToolSpec, ToolState, Wanted, WorkbenchId, usual,
+    ChoiceKey, Condition, Derived, FieldDefault, FieldKey, FieldSet, HitAnswer, IconId, Lit, ModeIs, ModeKey, Need,
+    Pick, PressAnswer, PressKey, Shown, SlotKey, SlotValue, SwitchIs, SwitchKey, ToolRead, ToolSpec, ToolState, Wanted,
+    WorkbenchId, usual,
 };
 
 use super::FILLET;
 use super::kit::{self, BLOCK, BlockSize, FieldDraft, MANY, Recipe, SlotDraft, SpecBase, WIDER};
+use super::per_item::{ItemRead, PerItemDraft, item_values, per_item_field, put_item_values};
 use crate::common::{PartFault, tool_id};
 use qymcad_tool::FrameHooks;
 use qymcad_tool::kit::builtin;
@@ -98,37 +99,6 @@ pub(super) fn lit_of(reach: EdgeReach) -> Lit {
         EdgeReach::TangentChain => Lit::On,
         EdgeReach::PickedOnly => Lit::Off,
     }
-}
-
-/// A number given to each value of a slot of the fillet: its key, its caption, the field of the node the first value's
-/// number is (the k-th value's is the same field with k), the slot, when it is shown and what it opens at.
-struct PerItemDraft {
-    key: FieldKey,
-    caption: qymcad_phrase::Key,
-    first: FeatureField,
-    slot: SlotKey,
-    shown: Condition,
-    default: FieldDefault,
-}
-
-/// THE NUMBER OF EACH VALUE OF A SLOT: one number for every value, each value given its own when one is typed at it -
-/// the radius of each vertex picked, the radius of each edge picked.
-fn per_item_field(draft: PerItemDraft) -> qymcad_tool::FieldSpec {
-    let mut field = kit::field(FieldDraft {
-        key: draft.key,
-        caption: draft.caption,
-        kind: FeatureCode::Fillet,
-        field: draft.first,
-        default: FILLET_RADIUS,
-        at: draft.slot.clone(),
-        shown: Shown::When(draft.shown),
-    });
-    field.default = draft.default;
-    field.value = FieldValue::PerItem(PerItemField {
-        slot: draft.slot,
-        value: OpField::Feature { kind: FeatureCode::Fillet, field: draft.first },
-    });
-    field
 }
 
 /// The slots of the fillet: the edges (or faces, every edge of which is rounded), the vertices given radii of their
@@ -348,6 +318,7 @@ fn point_fields(at_point: &AtPoint, points: &SlotKey, radius_mode: &Condition) -
     let pointed = Condition::All(vec![Condition::Filled(points.clone()), radius_mode.clone()]);
     let share = per_item_field(PerItemDraft {
         key: at_point.share.clone(),
+        kind: FeatureCode::Fillet,
         caption: key!("f-share-at-point"),
         first: FeatureField::PointShare(PointSlot { index: 0 }),
         slot: points.clone(),
@@ -356,6 +327,7 @@ fn point_fields(at_point: &AtPoint, points: &SlotKey, radius_mode: &Condition) -
     });
     let radius = per_item_field(PerItemDraft {
         key: at_point.radius.clone(),
+        kind: FeatureCode::Fillet,
         caption: key!("f-radius-at-point"),
         first: FeatureField::PointRadius(PointSlot { index: 0 }),
         slot: points.clone(),
@@ -483,6 +455,7 @@ impl Fillet {
         let point = point_fields(&at_point, &points, &radius_mode);
         let per_vertex = per_item_field(PerItemDraft {
             key: at_vertex.clone(),
+            kind: FeatureCode::Fillet,
             caption: key!("f-radius-at-vertex"),
             first: FeatureField::VertexRadius(VertexSlot { index: 0 }),
             slot: vertices.clone(),
@@ -504,6 +477,7 @@ impl Fillet {
         // the radius of each edge opens at the fillet's, as it stands (`derive`)
         spec.fields.push(per_item_field(PerItemDraft {
             key: own.clone(),
+            kind: FeatureCode::Fillet,
             caption: key!("f-radius-of-edge"),
             first: FeatureField::OwnRadius(EdgeSlot { index: 0 }),
             slot: edges.clone(),
@@ -544,52 +518,9 @@ impl Fillet {
     }
 }
 
-/// Where the numbers of the values of a slot are read: the slot, its per-item field and the kind of element taken.
-struct ItemRead<'a> {
-    slot: &'a SlotKey,
-    field: &'a FieldKey,
-    kind: TopoKind,
-}
-
-/// A value of a slot taken as an element and the number it holds.
-struct ItemValue {
-    pick: Picked,
-    value: qymcad_doc::Value,
-}
-
-/// The values of the slot of `at` that are elements of its kind on `source`, in the order of the slot, each with the
-/// number its per-item field holds for it (its own, or the field's).
-fn item_values(
-    inputs: usual::Inputs<'_>,
-    read: &ToolRead<'_>,
-    source: qymcad_doc::BodyRef,
-    at: &ItemRead<'_>,
-) -> Result<Vec<ItemValue>, Wanted> {
-    let mut out = Vec::new();
-    for (item, value) in (0u32..).zip(inputs.items(at.slot)) {
-        let Some(pick) = kit::picks_of(std::slice::from_ref(value), at.kind, source, read).first().copied() else {
-            continue;
-        };
-        let value = inputs.item_value(at.field, item).ok_or_else(|| Wanted::Field(at.field.clone()))?;
-        out.push(ItemValue { pick, value });
-    }
-    Ok(out)
-}
-
-/// The numbers of the values of a slot given back to its per-item field `field` on a reopen: the first is the field's
-/// own, read with its name; every other value is given its own, so a value typed apart stays apart.
-fn put_item_values<'v>(state: &mut ToolState, field: &FieldKey, values: impl Iterator<Item = &'v qymcad_doc::Value>) {
-    for (item, value) in (0u32..).zip(values) {
-        if item > 0 {
-            let entry = FieldEntry::of_input(value.input(), FieldOrigin::Reopened);
-            state.per_item.insert(ItemField { field: field.clone(), item }, entry);
-        }
-    }
-}
-
 impl Fillet {
     /// The edges picked with the radius each holds, where the switch "Radius per edge" is ticked: one entry an edge, in
-    /// the order they were picked; a face picked takes the fillet's radius.
+    /// the order they were picked; a face picked gives the radius at it to its edges but those picked apart.
     fn own_radii(
         &self,
         inputs: usual::Inputs<'_>,
@@ -604,8 +535,13 @@ impl Fillet {
         let at = |kind| ItemRead { slot: &self.edges, field: &self.own, kind };
         let edges = item_values(inputs, read, source, &at(TopoKind::Edge))?;
         let faces = item_values(inputs, read, source, &at(TopoKind::Face))?;
+        // a face's set is its edges but those picked apart, which are sets of their own
+        let apart = TopoQuery::Picks(edges.iter().map(|one| one.pick).collect());
         let of_face = |face: Picked| TopoRef {
-            query: TopoQuery::Adjacent { faces: Box::new(TopoQuery::Pick(face)) },
+            query: TopoQuery::Minus {
+                from: Box::new(TopoQuery::Adjacent { faces: Box::new(TopoQuery::Pick(face)) }),
+                take: Box::new(apart.clone()),
+            },
             expect: Cardinality::AtLeastOne,
         };
         Ok(edges

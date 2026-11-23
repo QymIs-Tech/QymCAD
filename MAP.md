@@ -3631,6 +3631,7 @@ Must not:
 | `qymcad_part::dress::kit` | What the dressing tools share: one [`Tool`] written over a [`Recipe`] (its spec, the node it builds from the |  |  |
 | `qymcad_part::dress::live` | The picks of a node reopened that stand now. The one job owned here: a pick read back from a node is kept only |  |  |
 | `qymcad_part::dress` | The dressing tools of the Part: what works the faces and edges of the body there is. Fillet, chamfer, shell, hole, |  |  |
+| `qymcad_part::dress::per_item` | THE NUMBERS OF EACH VALUE OF A SLOT OF A BLEND: a field that gives every value of a slot its own number - the radius |  |  |
 | `qymcad_part::dress::recognise` | Recognition of a mesh: a mesh body turned into a body of exact surfaces (planes, cylinders, cones, spheres and tori |  |  |
 | `qymcad_part::dress::rim` | The round rim a thread or an auger runs from, read off what its slot holds: a cylindrical face clicked (the rim of |  |  |
 | `qymcad_part::dress::sheets` | The tools of faces as surfaces: copy faces out, offset them, replace faces by a sheet, span a patch over edges, |  |  |
