@@ -4,12 +4,13 @@
 //! corner of the plate under it are one cylinder; the edge where each boss meets the top of the plate is an arc whose
 //! ends stand where that cylinder runs on, tangent, into the flat sides of the plate. The union stays within the
 //! tolerance held; the roots round at R0.5 to R3 and bevel at 0.5 to 2, and the part shells 2 from the top of each boss,
+//! the part turned every 30 deg about the origin so that the seams of the bosses stand on every share of their roots,
 //! the body sound, the blend ending against the sides.
 
 use std::f64::consts::TAU;
 
 use qymcad_curve2::wire::{ProfileWire, encode_curves};
-use qymcad_curve2::{Arc2, Curve, Segment2, Sweep};
+use qymcad_curve2::{Arc2, Curve, Map2, Segment2, Sweep};
 use qymcad_kernel_port::{
     Answer, BodyKey, ChamferAsk, ChamferSize, Combine, EdgeChoice, FilletAsk, FilletRadius, Intent, Junction, NameId,
     PrismAsk, PrismReach, Profiles, Question, ShellAsk, ShellSide, ToolEnds, ToolSpan, Validity, Work,
@@ -25,14 +26,21 @@ const BOSSED: [u64; 3] = [2, 3, 4];
 const OUT: u64 = 9;
 /// The radius of the corners and of the bosses.
 const R: f64 = 5.0;
-/// The centres of the corners, counterclockwise.
+/// The centres of the corners, counterclockwise, the part not turned.
 const CENTRES: [Point2; 3] = [Point2 { x: -15.0, y: 0.0 }, Point2 { x: 15.0, y: 0.0 }, Point2 { x: 0.0, y: 30.0 }];
 
+/// The centres of the corners of the part turned by `turn` about the origin: the circles of the bosses start along X
+/// whatever the turn, so the seams of their walls stand elsewhere on the roots at every turn.
+fn centres(turn: Angle) -> [Point2; 3] {
+    let map = Map2::turn(Point2 { x: 0.0, y: 0.0 }, turn);
+    CENTRES.map(|c| map.point(c))
+}
+
 /// The outline of the plate: the line touching each two corners on the outside, then the arc of the next corner.
-fn outline() -> ProfileWire {
+fn outline(centres: &[Point2; 3]) -> ProfileWire {
     let normal = |i: usize| {
-        let a = CENTRES[i];
-        let b = CENTRES[(i + 1) % 3];
+        let a = centres[i];
+        let b = centres[(i + 1) % 3];
         let dx = b.x - a.x;
         let dy = b.y - a.y;
         let len = dx.hypot(dy);
@@ -41,8 +49,8 @@ fn outline() -> ProfileWire {
     let mut curves = Vec::new();
     for i in 0..3 {
         let n = normal(i);
-        let a = CENTRES[i];
-        let b = CENTRES[(i + 1) % 3];
+        let a = centres[i];
+        let b = centres[(i + 1) % 3];
         curves.push(Curve::Line(Segment2 {
             from: Point2 { x: a.x + R * n.x, y: a.y + R * n.y },
             to: Point2 { x: b.x + R * n.x, y: b.y + R * n.y },
@@ -61,16 +69,16 @@ fn outline() -> ProfileWire {
 }
 
 /// The part built in `k`: the plate, and the bosses united on it one after the other.
-fn part(k: &mut Kernel) {
+fn part(k: &mut Kernel, centres: &[Point2; 3]) {
     let plate = Work::Prism(PrismAsk {
-        profiles: Profiles { plane: Frame3::WORLD, regions: vec![outline()] },
+        profiles: Profiles { plane: Frame3::WORLD, regions: vec![outline(centres)] },
         reach: PrismReach::Span(ToolSpan { start: Length::mm(0.0), length: Length::mm(5.0), ends: ToolEnds::Kept }),
         combine: Combine::NewBody,
     });
     k.apply(Ask::new_body(PLATE, plate)).expect("the plate");
     // each boss the circle of its corner pushed 10 up, as a sketch on the plane of the plate pushes it
     let mut from = PLATE;
-    for (centre, body) in CENTRES.iter().zip(BOSSED) {
+    for (centre, body) in centres.iter().zip(BOSSED) {
         let circle = encode_curves(&[Curve::Round(Arc2 {
             centre: *centre,
             radius: R,
@@ -92,14 +100,14 @@ fn part(k: &mut Kernel) {
 }
 
 /// The edges where the bosses meet the top of the plate: round, at z = 5, 5 from a centre.
-fn roots(k: &Kernel) -> Vec<NameId> {
+fn roots(k: &Kernel, centres: &[Point2; 3]) -> Vec<NameId> {
     k.edges(BOSSED[2])
         .into_iter()
         .filter(|e| {
             let m = e.edge.middle;
             (m.z - 5.0).abs() < 1e-6
                 && e.junction == Junction::Sharp
-                && CENTRES.iter().any(|c| ((m.x - c.x).hypot(m.y - c.y) - R).abs() < 1e-6)
+                && centres.iter().any(|c| ((m.x - c.x).hypot(m.y - c.y) - R).abs() < 1e-6)
         })
         .map(|e| e.edge.name)
         .collect()
@@ -111,10 +119,11 @@ struct Blend {
     work: Work,
 }
 
-#[test]
-fn a_boss_on_the_round_corner_of_a_plate_is_one_face_with_it_rounds_and_bevels_at_its_root_and_shells() {
+/// What went wrong with the part turned by `turn`: none when every body is held and every blend and shell sound.
+fn faults_of(turn: Angle) -> Vec<String> {
+    let centres = centres(turn);
     let mut k = Kernel::new();
-    part(&mut k);
+    part(&mut k, &centres);
     let mut faults = Vec::new();
     for body in [PLATE, BOSSED[0], BOSSED[1], BOSSED[2]] {
         let tolerance = k.ask(&Question::Tolerance { body: BodyKey::from_bits(body) });
@@ -123,7 +132,7 @@ fn a_boss_on_the_round_corner_of_a_plate_is_one_face_with_it_rounds_and_bevels_a
             faults.push(format!("body {body}: {volume} mm^3, tolerance {tolerance:?}"));
         }
     }
-    let edges = roots(&k);
+    let edges = roots(&k, &centres);
     // a root may come in two pieces where the seam of its cylinder crosses it
     if edges.len() < 3 {
         faults.push(format!("{} edges where the bosses meet the plate, not 3 or more", edges.len()));
@@ -153,7 +162,7 @@ fn a_boss_on_the_round_corner_of_a_plate_is_one_face_with_it_rounds_and_bevels_a
         });
     }
     // and the part shelled 2 from the top of each boss in turn
-    for centre in CENTRES {
+    for centre in centres {
         let top = k.face(BOSSED[2], Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: centre.x, y: centre.y, z: 10.0 });
         blends.push(Blend {
             name: "shelled 2 from the top of a boss",
@@ -171,5 +180,12 @@ fn a_boss_on_the_round_corner_of_a_plate_is_one_face_with_it_rounds_and_bevels_a
             }
         }
     }
+    faults.into_iter().map(|f| format!("turned {:.0} deg: {f}", turn.to_degrees())).collect()
+}
+
+#[test]
+fn a_boss_on_the_round_corner_of_a_plate_is_one_face_with_it_rounds_and_bevels_at_its_root_and_shells() {
+    // the part turned every 30 deg: the seams of the bosses on every share of their roots
+    let faults: Vec<String> = (0..12_u32).flat_map(|i| faults_of(Angle::degrees(30.0 * f64::from(i)))).collect();
     assert!(faults.is_empty(), "{faults:#?}");
 }
