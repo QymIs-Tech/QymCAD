@@ -868,6 +868,8 @@ cmd-axis-pair = { $first }/{ $second }
 cmd-reset-axis-sketch = сбросить ось на X/Y эскиза
 cmd-revolve-about-axis = Вращать вокруг оси { $axis }
 cmd-remove-section = убрать сечение
+cmd-point-row = Точка { $n }
+cmd-remove-point = убрать точку
 cmd-pick-vertex = — укажите вершину тела —
 cmd-path-edges-n = рёбер: { $n }
 
@@ -1602,7 +1604,7 @@ cmd-along-tangent-hint = Отмечено — скругляются и рёбр
 # A switch of a fillet and a chamfer: what the blend does where it runs off its face past an edge.
 cmd-keep-surface = Сохранять поверхность
 # The hint of the switch "Keep surface".
-cmd-keep-surface-hint = Где скругление или фаска сходит с грани за ребро, они продолжают поверхность грани и обрезаются гранью, в которую упираются; без галочки идут вдоль ребра
+cmd-keep-surface-hint = Снята — весь элемент идёт вдоль рёбер, с которых сходит, если так строится, а если нет — держится поверхности своей грани; отмечена — всегда держится поверхности и обрезается гранью, в которую упирается
 # A switch of a shell: the faces running on tangentially from a face picked opened with it.
 cmd-tangent-faces = Касательная цепочка
 # The hint of the switch "Tangent chain" of a shell.

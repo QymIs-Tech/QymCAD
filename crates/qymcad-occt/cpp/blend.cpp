@@ -271,8 +271,9 @@ constexpr double QYM_BLEND_RESULT_CEILING = 2e-2;
 /// (`qym_chord_rounding`). The radius is set at a vertex rather than at the ends of an
 /// edge: a set of edges has no direction, and neighbours meeting at one vertex then meet at one radius. The edges that
 /// can carry a blend only; their count.
-size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const QymFilletRadius& radius, const BlendEdges& found,
+size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const BlendJob& job, const BlendEdges& found,
                         const QymShapeAncestors& e2f) {
+    const QymFilletRadius& radius = *job.radius;
     size_t added = 0;
     QymShapeSet seen;
     for (const AskedEdge& one : found.edges) {
@@ -290,7 +291,9 @@ size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const QymFilletRadius& rad
         }
         ++added;
     }
-    if (radius.tag == QymFilletRadiusTag::Varied) qym_varied_rounding(mk, radius.varied, found);
+    // a piece of a span whose whole edge is not found again takes no law over it: none added, the blend refused
+    if (radius.tag == QymFilletRadiusTag::Varied && !qym_varied_rounding(mk, radius.varied, found, job.windows))
+        return 0;
     return added;
 }
 
@@ -423,7 +426,7 @@ Tried attempt(const QymShape& body, const BlendJob& job, Seams seams) {
         size_t added = 0;
         const auto prepare = [&](BRepFilletAPI_MakeFillet& maker) {
             propagate(maker, job);
-            added = add_fillet_edges(maker, *job.radius, found, e2f);
+            added = add_fillet_edges(maker, job, found, e2f);
             qym_lay_section(maker, job.section, job.rho);
         };
         if (job.radius->tag == QymFilletRadiusTag::RunOut) {
@@ -482,7 +485,9 @@ QymEdgeScope scope_of(const QymShape& body, const BlendEdges& found) {
     return QymEdgeScope::EveryEdge;
 }
 
-QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, QymShape** out, QymEdgeFault* faults) {
+/// THE BLEND OF `job` ON `handed`, ITS WAY OF RUNNING OFF A FACE SET: built and checked, or refused.
+QymStatus blend_once(const QymContext& cx, const QymShape& handed, BlendJob& job, QymShape** out,
+                     QymEdgeFault* faults) {
     if (job.names.empty()) return qym_nothing_named(QymNamed::Edges, job.step);
     if (qym_kind_of(handed.shape) != QymBodyKind::Solid)
         return qym_refuse(QymReason::NeedsSolid, job.step, "only a solid takes a blend");
@@ -579,6 +584,58 @@ QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, Qym
     const QymStatus kept = qym_kept_in(cx, handed, *tried.made, job.reach);
     if (!qym_is_ok(kept)) return kept;
     return qym_hand_out(std::move(tried.made), out, job.step);
+}
+
+/// Whether keeping a blend to its surface may build a blend the kernel did not build rolled, by how it came: not
+/// what was asked handed (a run-out with no end) nor a tolerance past its ceiling - those are the same kept.
+bool came_may_mend(QymBlendCame came) {
+    switch (came) {
+        case QymBlendCame::NotBuilt:
+        case QymBlendCame::NotSound:
+        case QymBlendCame::NoStart:
+        case QymBlendCame::WalkStopped:
+        case QymBlendCame::Twisted:
+        case QymBlendCame::Corner:
+        case QymBlendCame::Crossing:
+        case QymBlendCame::FaceEaten: return true;
+        case QymBlendCame::Unasked:
+        case QymBlendCame::OverCeiling: return false;
+    }
+    return false;
+}
+
+/// Whether keeping a blend to its surface may build what rolling it along the edge was refused: a size past what the
+/// faces hold, a blend not begun, stopped, crossing, eating a face or not sound, a blend past the body. A refusal of
+/// what was asked (names lost, a reference or an angle, a seam stuck) or a tolerance past its ceiling is the same kept,
+/// and trying it again would only double the work of the refusal.
+bool surface_may_mend(const QymStatus& rolled) {
+    switch (rolled.reason) {
+        case QymReason::FilletRadiusTooBig:
+        case QymReason::ChamferTooBig:
+        case QymReason::BlendPastBody: return true;
+        case QymReason::BlendNotBuilt: return came_may_mend(rolled.facts.blend_not_built.came);
+        default: return false;
+    }
+}
+
+/// THE BLEND OF `job` ON `handed`: as its way of running off a face asks; left to itself (Auto) the whole blend is
+/// rolled along its edges if that builds, else kept to its surface where a refusal of the roll is one keeping to it
+/// may mend - the refusal of the roll said where neither builds.
+QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, QymShape** out, QymEdgeFault* faults) {
+    if (job.overflow != QymOverflow::Auto) return blend_once(cx, handed, job, out, faults);
+    job.overflow = QymOverflow::KeepEdge;
+    const QymStatus rolled = blend_once(cx, handed, job, out, faults);
+    if (qym_is_ok(rolled) || !surface_may_mend(rolled)) {
+        job.overflow = QymOverflow::Auto;
+        return rolled;
+    }
+    const std::vector<QymEdgeFault> said(faults, faults + job.names.size());
+    job.overflow = QymOverflow::KeepSurface;
+    const QymStatus kept = blend_once(cx, handed, job, out, faults);
+    if (qym_is_ok(kept)) return kept;
+    std::copy(said.begin(), said.end(), faults);
+    job.overflow = QymOverflow::Auto;
+    return rolled;
 }
 
 /// The names of a request's list of edges.
@@ -681,7 +738,7 @@ extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* 
             if (!spans.own.emplace(row.edge.bits, QymSpanShares{row.start, row.end}).second)
                 return qym_fault("fillet", "an edge given two spans of its own");
         }
-        const std::unique_ptr<QymShape> cut = qym_spans_cut(*cx, *ask->source, job.names, spans);
+        const std::unique_ptr<QymShape> cut = qym_spans_cut(*cx, *ask->source, job.names, spans, job.windows);
         if (!cut) return qym_blend_not_built("the edges could not be cut at the ends of the span", "fillet/span");
         job.chain = QymChainReach::Asked;
         return blend(*cx, *cut, job, out, faults);

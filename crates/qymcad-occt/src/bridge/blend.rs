@@ -170,6 +170,7 @@ fn overflow_record(overflow: BlendOverflow) -> Code<QymOverflow> {
     Code::of(match overflow {
         BlendOverflow::KeepEdge => QymOverflow::KeepEdge,
         BlendOverflow::KeepSurface => QymOverflow::KeepSurface,
+        BlendOverflow::Auto => QymOverflow::Auto,
     })
 }
 

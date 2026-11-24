@@ -10,7 +10,8 @@ Key **C**.
    taken at once.
 2. The way is in the bar above: **Symmetric** (one **Leg**), **Two distances** (two legs), **Leg and angle**. For the
    asymmetric ways **Reference face** says from which face the first leg is measured.
-3. The values go into the fields at the geometry; the preview shows the cut before it is applied. **Enter** applies,
+3. The values go into the fields at the geometry; the preview shows the cut before it is applied. With **Symmetric**,
+   drag the arrow standing out of the corner at the middle of the first edge to change the **Leg**. **Enter** applies,
    **Esc** cancels.
 
 The box at the geometry appears once an edge is picked; **Keep surface** stands folded under **More options** in it -
@@ -39,10 +40,11 @@ press the caption of a set to pick into it again. Edges the chamfer takes along 
 picked edge they go on from. A picked face takes the size of its set on every edge of it.
 
 **Keep surface** under **More options** in the box at the geometry: where the chamfer would run off its face past an
-edge - a lip narrower than the chamfer, a step it runs over - unticked it rolls along that edge; ticked it keeps to the
-surface of its face and is cut by the face it runs into, which it cuts in turn; where it comes back onto its face
-further on, it goes on along it, and where the lip steps deeper, the end of the deeper part is cut by the chamfer too.
-If it runs off its face and back more than once, it is refused in words: untick **Keep surface**.
+edge (a lip narrower than the chamfer, a step it runs over), unticked the whole chamfer rolls along such edges if it
+builds so, and keeps to the surface of its face if it does not; ticked it keeps to the surface of its face and is cut by
+the face it runs into, which it cuts in turn; where it comes back onto its face further on, it goes on along it, and
+where the lip steps deeper, the end of the deeper part is cut by the chamfer too. If it runs off its face and back more
+than once, it is refused in words: untick **Keep surface**.
 
 ## How it differs from a fillet
 

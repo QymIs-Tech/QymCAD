@@ -172,13 +172,17 @@ fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Beve
         .map_err(|refused| chosen.scoped(with_largest_share(refused, &work, chosen.edges.len())))
 }
 
-/// The exact construction of the limiting case of a bevel, where the bevel rolls along an edge it runs off at: a bevel
-/// kept on its surface past an edge has no limit of its own built.
+/// The exact construction of the limiting case of a bevel, where the bevel rolls along an edge it runs off at, or is
+/// left to choose (the construction is the rolled bevel): a bevel kept on its surface past an edge has no limit of its
+/// own built.
 fn exact_kept<'l>(
     blended: Blended<'_>,
     exact: &'l dyn Fn() -> Result<Shape, Refused>,
 ) -> Option<&'l dyn Fn() -> Result<Shape, Refused>> {
-    (blended.overflow == qymcad_kernel_port::BlendOverflow::KeepEdge).then_some(exact)
+    match blended.overflow {
+        qymcad_kernel_port::BlendOverflow::KeepEdge | qymcad_kernel_port::BlendOverflow::Auto => Some(exact),
+        qymcad_kernel_port::BlendOverflow::KeepSurface => None,
+    }
 }
 
 /// THE BEVELS OF EDGES MEETING AT A CORNER MITRED, by the exact construction at the size asked; where it stopped -

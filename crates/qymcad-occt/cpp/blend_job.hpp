@@ -58,6 +58,8 @@ struct BlendJob {
     std::set<uint64_t> turned;
     /// What the blend does where its contact runs off its face past an edge.
     QymOverflow overflow = QymOverflow::KeepEdge;
+    /// The whole edges a span of each edge cut, whose laws of the radius run over the whole edge.
+    std::vector<QymSpanWindow> windows = {};
 };
 
 /// Which way the legs of the edge asked by `name` lie in `job`.
@@ -78,7 +80,7 @@ inline bool chain_known(QymChainReach chain) {
 
 /// Whether `overflow` is a way of running off a face this bridge knows: read once at the door of the request.
 inline bool overflow_known(QymOverflow overflow) {
-    return overflow == QymOverflow::KeepEdge || overflow == QymOverflow::KeepSurface;
+    return overflow == QymOverflow::KeepEdge || overflow == QymOverflow::KeepSurface || overflow == QymOverflow::Auto;
 }
 
 /// The maker `mk` set to reach along the tangent chain of the edges asked, or the edges asked only, as `chain` says.
@@ -88,7 +90,9 @@ void reach_along(Maker& mk, QymChainReach chain) {
 }
 
 /// The maker `mk` set as `job` asks: to reach along the tangent chain of the edges asked or the edges asked only, to
-/// stand its corners back from their vertices, and to keep to the surface of a face past an edge or roll along it.
+/// stand its corners back from their vertices, and to keep to the surface of a face past an edge or roll along it. A
+/// job left to choose (Auto) is resolved by `blend`, which hands each try one of the two ways; reaching here it rolls,
+/// the half of Auto tried first.
 template <class Maker>
 void propagate(Maker& mk, const BlendJob& job) {
     reach_along(mk, job.chain);
@@ -132,8 +136,11 @@ struct BlendEdges {
 /// radii of its own vertices, so neighbours meet at one radius. Between two radii the kernel's own law is S-shaped
 /// (1.39 a quarter of the way from 1 to 3); an edge with radii along it of `found`, or a straight transition, takes its
 /// law point by point. A name the body carries on several pieces lays its points on each piece by the share of that
-/// piece. Defined in `blend_varied.cpp`.
-void qym_varied_rounding(BRepFilletAPI_MakeFillet& mk, const QymVertexRadii& radii, const BlendEdges& found);
+/// piece; the middle piece of an edge a span cut (`windows`, from `qym_spans_cut`) reads the law laid over the whole
+/// edge, by shares of its length; false where such a piece finds its whole edge no more (laid by its own share then
+/// it would take radii silently wrong). Defined in `blend_varied.cpp`.
+bool qym_varied_rounding(BRepFilletAPI_MakeFillet& mk, const QymVertexRadii& radii, const BlendEdges& found,
+                         const std::vector<QymSpanWindow>& windows);
 
 /// The edges of `body` carrying the names `names`.
 inline BlendEdges edges_named(const QymShape& body, const std::vector<QymName>& names) {
@@ -158,9 +165,9 @@ inline QymShapeAncestors faces_of_edges(const TopoDS_Shape& body) {
     return e2f;
 }
 
-/// The edges of `found` added to the rounding `mk` at `radius`, those that can carry one; how many were added.
-/// Defined in `blend.cpp`.
-size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const QymFilletRadius& radius, const BlendEdges& found,
+/// The edges of `found` added to the rounding `mk` at the radius of `job`, those that can carry one, a law over a whole
+/// edge read on the piece a span cut; how many were added. Defined in `blend.cpp`.
+size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const BlendJob& job, const BlendEdges& found,
                         const QymShapeAncestors& e2f);
 
 /// THE BLEND OF `job` BUILT on `handed` as `qym_build_fillet` and `qym_build_chamfer` build it - the seams moved where

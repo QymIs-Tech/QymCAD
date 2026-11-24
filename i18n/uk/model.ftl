@@ -425,8 +425,6 @@ rebuild-edge-not-round = Ребро не є колом. Виберіть кру�
 rebuild-chord-at-vertices = Заокруглення за хордою не приймає радіуси у вершинах. Заокругліть за радіусом або приберіть радіуси у вершинах.
 # A fillet refusal: radii of edges with a chord or radii at vertices.
 rebuild-edge-radii-mixed = Заокруглення, ребрам якого задано власні радіуси, не приймає хорду й радіуси у вершинах. Зніміть «Радіус у кожного ребра» або заокругліть за радіусом і приберіть радіуси у вершинах.
-# A refusal of a fillet of a span of each edge that holds laws of its radius along the whole edge.
-rebuild-span-with-laws = Заокруглення ділянки ребра бере один радіус: радіуси у вершинах, у точках і в окремих ребер ідуть усім ребром. Зніміть «Ділянка ребра» або приберіть ці радіуси.
 # A refusal of a fillet whose span of each edge ends where it starts or before it.
 rebuild-span-backwards = Ділянка кожного ребра заокруглення закінчується там, де починається, або раніше: поставте кінець далі початку.
 # A refusal of a partial fillet whose edge is given a span of its own twice.

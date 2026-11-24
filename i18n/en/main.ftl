@@ -868,6 +868,8 @@ cmd-axis-pair = { $first }/{ $second }
 cmd-reset-axis-sketch = reset the axis to the sketch X/Y
 cmd-revolve-about-axis = Revolve about the { $axis } axis
 cmd-remove-section = remove the section
+cmd-point-row = Point { $n }
+cmd-remove-point = remove the point
 cmd-pick-vertex = — click a body vertex —
 cmd-path-edges-n = edges: { $n }
 
@@ -1602,7 +1604,7 @@ cmd-along-tangent-hint = Ticked, the edges tangent to an edge picked are blended
 # A switch of a fillet and a chamfer: what the blend does where it runs off its face past an edge.
 cmd-keep-surface = Keep surface
 # The hint of the switch "Keep surface".
-cmd-keep-surface-hint = Where the blend runs off its face past an edge, it keeps to the surface of the face and is cut by the face it runs into; unticked, it rolls along the edge
+cmd-keep-surface-hint = Unticked, the whole blend rolls along the edges it runs off if it builds so, and keeps to the surface of its face if it does not; ticked, it always keeps to the surface and is cut by the face it runs into
 # A switch of a shell: the faces running on tangentially from a face picked opened with it.
 cmd-tangent-faces = Tangent chain
 # The hint of the switch "Tangent chain" of a shell.

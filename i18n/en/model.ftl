@@ -423,8 +423,6 @@ rebuild-edge-not-round = The edge is not a circle. Pick a round edge.
 rebuild-chord-at-vertices = A rounding by a chord takes no radii at vertices. Round by the radius, or remove the radii at vertices.
 # A fillet refusal: radii of edges with a chord or radii at vertices.
 rebuild-edge-radii-mixed = A fillet whose edges have radii of their own takes no chord and no radii at vertices or points. Untick Radius per edge, or round by the radius and remove the radii at vertices and points.
-# A refusal of a fillet of a span of each edge that holds laws of its radius along the whole edge.
-rebuild-span-with-laws = A fillet of a span of each edge takes one radius: radii at vertices, at points or of edges of their own run along the whole edge. Untick Span of the edge, or remove those radii.
 # A refusal of a fillet whose span of each edge ends where it starts or before it.
 rebuild-span-backwards = The span of each edge of the fillet ends where it starts or before it: set its end past its start.
 # A refusal of a partial fillet whose edge is given a span of its own twice.

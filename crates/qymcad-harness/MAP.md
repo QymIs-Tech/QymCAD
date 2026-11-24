@@ -960,6 +960,18 @@ HOW MANY SEPARATE SOLIDS A MESH HOLDS. The one job owned here: the triangles of 
 - `impl Cell`
   - `fn of(at: Point3) -> Cell`
 
+## `qymcad_harness::user_case::cap`
+
+THE CAP OF THE CHAIN OF REAL USE: a part of its own beside the housing, a block whose top front edge is rounded,
+
+- `const CAP_FROM: f64` - Where the cap starts along X: 20 past the housing's 60, so nothing of the two parts touches.
+- `const CAP_WIDTH: f64` - The cap: 30 x 20 on XY, 10 tall.
+- `const CAP_DEPTH: f64` - See [`CAP_WIDTH`].
+- `const CAP_HEIGHT: f64` - See [`CAP_WIDTH`].
+- `const RIM_RADIUS: f64` - The radius of its top front edge.
+- `const WALL: f64` - Its wall: thinner than the rounding's radius.
+- `pub(super) fn cap(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>` - THE CAP: a new part, its sketch on XY beside the housing, extruded 10; its top front edge rounded 2, the rounding tangent to the top and to the front; shelled 1 from its top with "Tangent chain" ticked - the top, the rounding and the front running on tangentially from it open, the front meeting the sides and the bottom at sharp edges where the chain stops: a scoop walled at its back, sides and bottom.
+
 ## `qymcad_harness::user_case`
 
 A CHAIN OF REAL USE: what a person does in the first quarter of an hour, with everything that holds after every
@@ -976,7 +988,7 @@ A CHAIN OF REAL USE: what a person does in the first quarter of an hour, with ev
 - `pub fn user_tour(driver: &mut Driver, share: TourPart) -> Result<TourReport, DriverError>` - THE TOUR OF THE REGISTRY, the last step of the chain of real use, a part of it: every tool of the share a step of its own on the program the driver holds.
 - `pub struct TourReport` - What a part of the tour came to.
 - `fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>` - THE HOUSING: a new part of the assembly, stepped into, each of its tools a step; left.
-- `fn spans_and_surfaces(driver: &mut Driver, watch: &mut Watch)` - A SPAN OF AN EDGE AND A BEVEL KEPT ON ITS SURFACE: the top left edge of the housing rounded 1 over a span of its own ("Span of the edge" 0.25 to 0.75, "Span per edge" 0.1 to 0.4 at the edge), its ends cut square; the top right edge bevelled 1 with "Keep surface" ticked, which its faces hold whole, so it bevels as without it.
+- `fn spans_and_surfaces(driver: &mut Driver, watch: &mut Watch)` - A SPAN OF AN EDGE AND A BEVEL KEPT ON ITS SURFACE: the top left edge of the housing rounded 1 over a span of its own ("Span of the edge" 0.25 to 0.75, "Span per edge" 0.1 to 0.4 at the edge), its ends cut square, a point at its middle - outside the span - given R2, so the radius grows along the span toward it; the top right edge bevelled 1 with "Keep surface" ticked, which its faces hold whole, so it bevels as without it.
 - `fn housing_roundings(driver: &mut Driver, watch: &mut Watch)` - THE ROUNDINGS OF THE HOUSING: a vertical edge rounded 3, the back one by a chord, the front right one with a conic, the top back one by a radius of its own, the bottom right one with a point along it; each a step.
 - `fn holes_in_a_row(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE HOLE REPEATED: the linear pattern taken with nothing selected, the row of the last hole clicked in the tree, 2 copies 12 apart along X typed and Enter - a second hole beside it on the front, the body not copied.
 - `fn rims_rounded(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE RIMS OF THE TWO HOLES OF THE FRONT ROUNDED IN TWO SETS: the fillet by the radius, the outer rim of the hole at the middle of the front picked, "Radius per edge" ticked and its set given 0.5; "Add a set" pressed, the rim of its copy 12 along X picked into the new set and given 0.8 - two sets of one edge each, as a person makes them in the box.

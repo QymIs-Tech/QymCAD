@@ -424,8 +424,6 @@ rebuild-edge-not-round = Қыр шеңбер емес. Дөңгелек қырд
 rebuild-chord-at-vertices = Хорда бойынша дөңгелектеу төбелердегі радиустарды қабылдамайды. Радиус бойынша дөңгелектеңіз немесе төбелердегі радиустарды алып тастаңыз.
 # A fillet refusal: radii of edges with a chord or radii at vertices.
 rebuild-edge-radii-mixed = Қырларына өз радиустары берілген дөңгелету хорданы да, төбелердегі радиустарды да қабылдамайды. «Әр қырдың радиусы» белгісін алыңыз немесе радиус бойынша дөңгелетіп, төбелердегі радиустарды алып тастаңыз.
-# A refusal of a fillet of a span of each edge that holds laws of its radius along the whole edge.
-rebuild-span-with-laws = Қыр бөлігін дөңгелектеу бір радиус алады: төбелердегі, нүктелердегі және жеке қырлардың радиустары бүкіл қыр бойымен жүреді. «Қырдың бөлігі» белгісін алыңыз не ол радиустарды өшіріңіз.
 # A refusal of a fillet whose span of each edge ends where it starts or before it.
 rebuild-span-backwards = Дөңгелектеудің әр қыр бөлігі басталған жерде не одан бұрын бітеді: соңын басынан әрі қойыңыз.
 # A refusal of a partial fillet whose edge is given a span of its own twice.

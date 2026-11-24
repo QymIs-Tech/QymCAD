@@ -193,3 +193,239 @@ fn an_edge_given_a_span_of_its_own_is_rounded_over_it_not_over_the_fillets() {
         "{sound:?}, {left} left, not {want}; ends at {ends:?}"
     );
 }
+
+/// A body a rounding left to choose is tried on: how it is made, the point of its edge rounded, the radius.
+struct Chosen {
+    made: fn(&mut Kernel),
+    edge: Point3,
+    radius: f64,
+}
+
+/// The block 20 x 10 x 10 as body [`STEPPED`]: its front top edge rounded R10 is the limit of its faces, built only
+/// by the exact construction of the limit.
+fn whole_block(k: &mut Kernel) {
+    k.apply(Ask::new_body(STEPPED, block_at(Vec3 { x: 20.0, y: 10.0, z: 10.0 }, Point3::ORIGIN, Combine::NewBody)))
+        .expect("the block");
+}
+
+/// What a rounding of `chosen` asked with `overflow` leaves, sound, or its refusal.
+fn left_by(chosen: &Chosen, overflow: BlendOverflow) -> Result<f64, String> {
+    let mut k = Kernel::new();
+    (chosen.made)(&mut k);
+    let front = k.edge(STEPPED, chosen.edge);
+    k.apply(Ask::on(
+        Lands { body: OUT, from: STEPPED },
+        rounding(front, chosen.radius, overflow, FilletPartial::Whole),
+        Intent::ChangesFaces,
+    ))
+    .map_err(|r| format!("{r:?}"))?;
+    let sound = k.ask(&Question::Validity { body: BodyKey::from_bits(OUT) });
+    if matches!(sound, Answer::Validity(Validity::Sound)) { Ok(k.volume(OUT)) } else { Err(format!("{sound:?}")) }
+}
+
+/// A ROUNDING LEFT TO CHOOSE ROLLS ALONG ITS EDGES IF THAT BUILDS, ELSE KEEPS TO ITS SURFACE, over a table: the
+/// stepped lip (both build, the kept one takes off another volume), the bitten lip, and the limit R10 of a block of
+/// 10 high (built by the exact construction). On each, Auto leaves what the rounding rolled along the edge leaves where
+/// that builds, else what the one kept to the surface leaves, else it is refused with the refusal of the roll.
+#[test]
+fn a_rounding_left_to_choose_rolls_along_its_edges_if_that_builds_else_keeps_to_its_surface() {
+    let table = [
+        Chosen { made: stepped, edge: Point3 { x: 5.0, y: 0.0, z: 10.0 }, radius: 3.0 },
+        Chosen { made: bitten, edge: Point3 { x: 5.0, y: 0.0, z: 10.0 }, radius: 3.0 },
+        Chosen { made: whole_block, edge: Point3 { x: 10.0, y: 0.0, z: 10.0 }, radius: 10.0 },
+    ];
+    for (row, chosen) in table.iter().enumerate() {
+        let auto = left_by(chosen, BlendOverflow::Auto);
+        let rolled = left_by(chosen, BlendOverflow::KeepEdge);
+        let kept = left_by(chosen, BlendOverflow::KeepSurface);
+        let want = rolled.clone().or_else(|_| kept.clone());
+        let agrees = match (&auto, &want) {
+            (Ok(a), Ok(w)) => (a - w).abs() < WITHIN,
+            (Err(a), Err(_)) => Some(a) == rolled.as_ref().err(),
+            _ => false,
+        };
+        assert!(agrees, "row {row}: Auto {auto:?}, rolled {rolled:?}, kept {kept:?}");
+    }
+    // the stepped lip tells the two ways apart: rolled along the edge it takes off another volume than kept
+    let stepped_lip = &table[0];
+    let rolled = left_by(stepped_lip, BlendOverflow::KeepEdge).expect("the stepped lip rolled");
+    let kept = left_by(stepped_lip, BlendOverflow::KeepSurface).expect("the stepped lip kept");
+    assert!((rolled - kept).abs() > 1e-2, "rolled {rolled} and kept {kept} alike: the table tells nothing");
+    // the table holds the second half of Auto: a body the roll refuses and keeping to the surface builds
+    let second = table
+        .iter()
+        .any(|c| left_by(c, BlendOverflow::KeepEdge).is_err() && left_by(c, BlendOverflow::KeepSurface).is_ok());
+    assert!(second, "no row the roll refuses and the surface builds: Auto's way to the surface is not looked at");
+    // the limit is built by Auto, not refused
+    assert!(left_by(&table[2], BlendOverflow::Auto).is_ok(), "the limit R10 refused by Auto");
+}
+
+/// A row of the laws over a span: the top edge of the block 20 x 10 x 10 at `y`, the radii at its vertices (by x), a
+/// point at `point_share` of the edge from its end at x = 0 (none at 0), the fallback, the transition, whether the span
+/// is the fillet's or the edge's own, and the radius the law has at x, which the volume is drawn from.
+struct LawRow {
+    y: f64,
+    at_left: Option<f64>,
+    at_right: Option<f64>,
+    point: Option<GivenAt>,
+    default: f64,
+    transition: qymcad_kernel_port::RadiusTransition,
+    own_span: SpanOf,
+    radius: fn(f64) -> f64,
+}
+
+/// A radius given at a share of an edge from its end at x = 0.
+#[derive(Clone, Copy)]
+struct GivenAt {
+    share: f64,
+    radius: f64,
+}
+
+/// Whose span a row rounds: the fillet's, or the edge's own (the fillet's then 0.1 to 0.9).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SpanOf {
+    Fillet,
+    Edge,
+}
+
+/// What the rounding of `row` takes off over the span `start` to `end` of its edge, sound.
+fn taken_by_span_of_a_law(row: &LawRow, start: f64, end: f64) -> f64 {
+    let mut k = Kernel::new();
+    k.apply(Ask::new_body(PLATE, block_at(Vec3 { x: 20.0, y: 10.0, z: 10.0 }, Point3::ORIGIN, Combine::NewBody)))
+        .expect("the block");
+    let edge = k.edge(PLATE, Point3 { x: 10.0, y: row.y, z: 10.0 });
+    let end_at = |x: f64| Point3 { x, y: row.y, z: 10.0 };
+    let vertex = |x: f64, given: Option<f64>| {
+        given.map(|radius| qymcad_kernel_port::RadiusAt { at: end_at(x), radius: Length::mm(radius) })
+    };
+    let at = vertex(0.0, row.at_left).into_iter().chain(vertex(20.0, row.at_right)).collect();
+    let along = row
+        .point
+        .map(|p| qymcad_kernel_port::RadiusAlong {
+            edge,
+            from: end_at(0.0),
+            toward: end_at(5.0),
+            share: Relative::of(p.share),
+            radius: Length::mm(p.radius),
+        })
+        .into_iter()
+        .collect();
+    let span = FilletPartial::Span { start: Relative::of(start), end: Relative::of(end) };
+    let partial = match row.own_span {
+        SpanOf::Fillet => span,
+        SpanOf::Edge => FilletPartial::Span { start: Relative::of(0.1), end: Relative::of(0.9) },
+    };
+    let spans = match row.own_span {
+        SpanOf::Fillet => Vec::new(),
+        SpanOf::Edge => vec![EdgeSpan { edges: vec![edge], start: Relative::of(start), end: Relative::of(end) }],
+    };
+    let work = Work::Fillet(FilletAsk {
+        spans,
+        partial,
+        overflow: BlendOverflow::KeepEdge,
+        edges: EdgeChoice::Named { edges: vec![edge] },
+        radius: FilletRadius::Varied { default: Length::mm(row.default), at, along, transition: row.transition },
+        chain: ChainReach::Tangent,
+        corner: FilletCorner::Ball,
+        section: FilletSection::Circular,
+    });
+    k.apply(Ask::on(Lands { body: OUT, from: PLATE }, work, Intent::ChangesFaces)).expect("the span of a law rounded");
+    let sound = k.ask(&Question::Validity { body: BodyKey::from_bits(OUT) });
+    assert!(matches!(sound, Answer::Validity(Validity::Sound)), "{start} to {end}: {sound:?}");
+    2000.0 - k.volume(OUT)
+}
+
+/// What a rounding of the radius `radius(x)` across a square corner takes off from x = `from` to `to`: its section
+/// `r^2 (1 - pi/4)` integrated by Simpson on 2000 steps.
+fn drawn(radius: fn(f64) -> f64, from: f64, to: f64) -> f64 {
+    let steps = 2000_u32;
+    let h = (to - from) / f64::from(steps);
+    let sum: f64 = (0..=steps)
+        .map(|k| {
+            let weight = if k == 0 || k == steps {
+                1.0
+            } else if k % 2 == 1 {
+                4.0
+            } else {
+                2.0
+            };
+            weight * radius(from + h * f64::from(k)).powi(2)
+        })
+        .sum();
+    (1.0 - std::f64::consts::FRAC_PI_4) * sum * h / 3.0
+}
+
+/// A SPAN OF AN EDGE TAKES THE RADIUS ITS LAW HAS THERE, over a table: a point a fifth along from x = 0 (outside the
+/// span 0.25 to 0.75, x = 5 to 15) peaks the law there, so a law read mirrored or counted from the other end takes off
+/// another volume; the same on the back edge, which the body walks the other way; a fallback apart from the radius at
+/// the one vertex given; a smooth transition; the span the edge's own. Each takes off its law's volume over x = 5 to
+/// 15, and the span 0.25 to 0.75 what its halves 0.25 to 0.5 and 0.5 to 0.75 take off together.
+#[test]
+fn a_span_of_an_edge_takes_the_radius_its_law_has_there() {
+    use qymcad_kernel_port::RadiusTransition::{Smooth, Straight};
+    let peaked = GivenAt { share: 0.2, radius: 3.0 };
+    let table = [
+        LawRow {
+            y: 0.0,
+            at_left: Some(1.0),
+            at_right: Some(1.0),
+            point: Some(peaked),
+            default: 1.0,
+            transition: Straight,
+            own_span: SpanOf::Fillet,
+            radius: |x| 3.0 - (x - 4.0) / 8.0,
+        },
+        LawRow {
+            y: 10.0,
+            at_left: Some(1.0),
+            at_right: Some(1.0),
+            point: Some(peaked),
+            default: 1.0,
+            transition: Straight,
+            own_span: SpanOf::Fillet,
+            radius: |x| 3.0 - (x - 4.0) / 8.0,
+        },
+        LawRow {
+            y: 0.0,
+            at_left: Some(2.0),
+            at_right: None,
+            point: None,
+            default: 1.0,
+            transition: Straight,
+            own_span: SpanOf::Fillet,
+            radius: |x| 2.0 - x / 20.0,
+        },
+        LawRow {
+            y: 0.0,
+            at_left: Some(1.0),
+            at_right: Some(3.0),
+            point: None,
+            default: 1.0,
+            transition: Smooth,
+            own_span: SpanOf::Fillet,
+            radius: |x| {
+                let t = x / 20.0;
+                1.0 + 2.0 * t * t * (3.0 - 2.0 * t)
+            },
+        },
+        LawRow {
+            y: 0.0,
+            at_left: Some(1.0),
+            at_right: Some(1.0),
+            point: Some(peaked),
+            default: 1.0,
+            transition: Straight,
+            own_span: SpanOf::Edge,
+            radius: |x| 3.0 - (x - 4.0) / 8.0,
+        },
+    ];
+    for (n, row) in table.iter().enumerate() {
+        let whole = taken_by_span_of_a_law(row, 0.25, 0.75);
+        let halves = taken_by_span_of_a_law(row, 0.25, 0.5) + taken_by_span_of_a_law(row, 0.5, 0.75);
+        let want = drawn(row.radius, 5.0, 15.0);
+        assert!(
+            (whole - halves).abs() < 1e-3 && (whole - want).abs() < 1e-2,
+            "row {n}: the span took off {whole}, its halves {halves}, the law {want}"
+        );
+    }
+}

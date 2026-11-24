@@ -64,9 +64,6 @@ pub enum RebuildRefusal {
     /// A fillet whose edges have radii of their own is also by a chord or holds radii at vertices or points: a fillet
     /// keeps one law of its radius.
     EdgeRadiiMixed,
-    /// A fillet of a span of each edge holds radii at vertices, at points or of edges of their own: those are laws of
-    /// the radius along the whole edge.
-    SpanWithLaws,
     /// The span of each edge of a fillet, or of an edge given its own, ends where it starts or before it.
     SpanBackwards,
     /// One edge of a partial fillet is given a span of its own twice.
@@ -236,7 +233,6 @@ impl Said for RebuildRefusal {
             RebuildRefusal::EdgeNotRound => Phrase::new(key!("rebuild-edge-not-round")),
             RebuildRefusal::ChordAtVertices => Phrase::new(key!("rebuild-chord-at-vertices")),
             RebuildRefusal::EdgeRadiiMixed => Phrase::new(key!("rebuild-edge-radii-mixed")),
-            RebuildRefusal::SpanWithLaws => Phrase::new(key!("rebuild-span-with-laws")),
             RebuildRefusal::SpanBackwards => Phrase::new(key!("rebuild-span-backwards")),
             RebuildRefusal::EdgeSpanTwice => Phrase::new(key!("rebuild-edge-span-twice")),
             RebuildRefusal::EdgeRadiusTwice => Phrase::new(key!("rebuild-edge-radius-twice")),
@@ -329,7 +325,6 @@ impl Said for RebuildRefusal {
             | RebuildRefusal::EdgeNotRound
             | RebuildRefusal::ChordAtVertices
             | RebuildRefusal::EdgeRadiiMixed
-            | RebuildRefusal::SpanWithLaws
             | RebuildRefusal::SpanBackwards
             | RebuildRefusal::EdgeSpanTwice
             | RebuildRefusal::EdgeRadiusTwice

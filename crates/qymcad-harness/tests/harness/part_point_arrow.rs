@@ -207,3 +207,56 @@ fn the_arrow_of_the_counting_end_clicked_counts_from_the_other_end_and_keeps_the
         "the share reads {share:?}, the point stands {point:?}, the end's arrow {before:?} -> {after:?}"
     );
 }
+
+/// THE CROSS OF THE ROW OF A POINT TAKES THAT POINT OUT AND THE NEXT KEEPS ITS SHARE: "Add a point" pressed and the top
+/// front edge clicked a quarter and three quarters along - the bar shows "Point 1" and "Point 2"; the cross after
+/// "Point 1" pressed, one point is left and its share is the three quarters the second had, the edge still picked;
+/// the arrow of its radius, dragged, moves its radius - the point left is the first, whose numbers are the fields.
+#[test]
+fn the_cross_of_the_row_of_a_point_takes_that_point_out_and_the_next_keeps_its_share() {
+    let mut driver = start("point-row-cross");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
+    driver.take(&fillet).expect("taken");
+    let add = Aim::Press(PressKey::of(code!("add-point")));
+    let three_quarters = Point3 { x: 30.0, y: 0.0, z: 10.0 };
+    for aim in [add.clone(), Aim::Edge(QUARTER), Aim::Edge(three_quarters), add] {
+        driver.click_aim(&aim).expect("clicked");
+        driver.settle().expect("settled");
+    }
+    let row = driver.harness().say(
+        &qymcad_phrase::Phrase::new(qymcad_phrase::key!("cmd-point-row")).with("n", qymcad_phrase::Arg::count(1_usize)),
+    );
+    let Some(cross) = driver.slot_reset(&row) else {
+        driver.quit();
+        panic!("no cross after the row {row:?} on the bar");
+    };
+    driver.click(cross.center()).expect("the cross pressed");
+    driver.settle().expect("settled");
+    // the point left is the first now: its radius arrow moves its radius
+    let radius = FieldKey::of(code!("point-radius"));
+    let radius_before = crate::item_number(&driver, &radius, 0);
+    let moved = crate::part_radius_arrow::arrow_of(&driver, "point-radius-arrow", HandleItem::Item { at: 0 })
+        .map(|arrow| crate::part_radius_arrow::drag_along(&mut driver, &arrow));
+    let radius_after = crate::item_number(&driver, &radius, 0);
+    let edges = qymcad_tool::SlotKey::of(code!("edges"));
+    let points = qymcad_tool::SlotKey::of(code!("points"));
+    let share = FieldKey::of(code!("point-share"));
+    let read = driver.harness().held(|tool| Held {
+        picked: tool.state.values(&edges).len(),
+        put: tool.state.values(&points).len(),
+        shares: vec![tool.state.item_entry(&share, 0).map(|e| e.text.clone())],
+    });
+    driver.quit();
+    let Some(Held { picked, put, shares }) = read else { panic!("the fillet is not in hand") };
+    let left = shares.first().cloned().flatten().and_then(|t| t.parse::<f64>().ok());
+    assert!(
+        picked == 1 && put == 1 && left.is_some_and(|v| (v - 0.75).abs() < 0.01),
+        "{picked} edges picked, {put} points, the share left {left:?}: not 1, 1 and 0.75"
+    );
+    let want = radius_before.and_then(|r| moved.map(|m| r + m));
+    assert!(
+        radius_after.is_some_and(|r| want.is_some_and(|w| (r - w).abs() < 0.1)),
+        "the arrow of the point left dragged {moved:?} mm, its radius went {radius_before:?} -> {radius_after:?}"
+    );
+}

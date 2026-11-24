@@ -1,6 +1,6 @@
 //! The sets of a blend that name what it does not take, and the spans of a partial fillet: a size or a radius given to
 //! an edge the blend does not take is refused in words; a span that ends where it starts, or one edge given two spans
-//! of its own, is refused in words where the record enters the kernel.
+//! of its own, is refused in words where the record enters the kernel; a span with laws of its radius is built.
 
 use qymcad_doc::{ChamferFeature, ChamferSize, FeatureKind, FilletBy, FilletFeature, TopoRef, Value};
 use qymcad_math::Vec3;
@@ -314,4 +314,85 @@ fn a_span_counted_from_the_end_of_its_edge_stands_where_the_shares_from_the_othe
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The volume a fillet of the first edge of the block takes off over `partial`, R1 at its end, and with `laws` given
+/// R2 at the vertex it starts at and R3 at a point a fifth along, and how the node came out, as said.
+fn law_over(partial: qymcad_doc::FilletPartial, laws: Laws) -> LawTaken {
+    let mut bench = Bench::new("fillet-span-with-laws");
+    let block = bench.block(BLOCK);
+    let body = bench.body(block).clone();
+    let first = body.lines.first().cloned().expect("the block has edges");
+    let ends = body.edge_vertices(first.name).expect("the first edge runs between two vertices");
+    let edge = TopoRef::one(bench.pick(block, first.name));
+    let spec = FilletFeature {
+        counted_from: Vec::new(),
+        edge_spans: Vec::new(),
+        partial,
+        source: Bench::body_ref(block),
+        edges: TopoRef::picks(vec![bench.pick(block, first.name)]),
+        radius: Value::literal(1.0),
+        at_vertices: match laws {
+            Laws::Given => vec![qymcad_doc::VertexRadius {
+                vertex: TopoRef::one(bench.pick(block, ends.start)),
+                radius: Value::literal(2.0),
+            }],
+            Laws::None => Vec::new(),
+        },
+        edge_radii: Vec::new(),
+        along: match laws {
+            Laws::Given => {
+                vec![qymcad_doc::PointRadius { edge, share: Value::literal(0.2), radius: Value::literal(3.0) }]
+            }
+            Laws::None => Vec::new(),
+        },
+        transition: qymcad_doc::FilletTransition::Straight,
+        reach: qymcad_doc::EdgeReach::PickedOnly,
+        corner: qymcad_doc::FilletCorner::Ball,
+        by: FilletBy::Radius,
+        section: qymcad_doc::FilletSection::Circular,
+        tangency: Value::literal(1.0),
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
+    };
+    let node = bench.feature(FeatureKind::Fillet(spec));
+    bench.settle();
+    let state = format!("{:?}", bench.state(node));
+    let before = bench.exact_volume(qymcad_rebuild::BodyKey::own(block));
+    LawTaken { taken: before - bench.exact_volume(qymcad_rebuild::BodyKey::own(node)), state }
+}
+
+/// Whether a fillet of [`law_over`] holds its laws of the radius, or is R1 along the edge.
+#[derive(Clone, Copy)]
+enum Laws {
+    Given,
+    None,
+}
+
+/// What a fillet took off and how its node came out.
+struct LawTaken {
+    taken: f64,
+    state: String,
+}
+
+/// A SPAN OF A FILLET WITH LAWS OF ITS RADIUS IS BUILT: the first edge of the block rounded over 0.25 to 0.75 with a
+/// radius at its start vertex and at a point a fifth along - outside the span - is built, not refused, and takes off
+/// less than the same laws over the whole edge and more than the span at R1: the law is above 1 all over the span.
+#[test]
+fn a_span_of_a_fillet_with_laws_of_its_radius_is_built_and_takes_off_less_than_the_whole_edge() {
+    let middle = || qymcad_doc::FilletPartial::Span { start: Value::literal(0.25), end: Value::literal(0.75) };
+    let span = law_over(middle(), Laws::Given);
+    let constant = law_over(middle(), Laws::None);
+    let whole = law_over(qymcad_doc::FilletPartial::Whole, Laws::Given);
+    assert!(
+        span.state.contains("Built")
+            && whole.state.contains("Built")
+            && span.taken > constant.taken * 1.1
+            && span.taken < whole.taken,
+        "the span took off {} ({}), at R1 {}, the whole edge {} ({})",
+        span.taken,
+        span.state,
+        constant.taken,
+        whole.taken,
+        whole.state
+    );
 }

@@ -16,7 +16,8 @@ The box at the geometry appears once an edge is picked; the seldom options stand
 press the title to open them.
 
 **A different radius at the ends**: with the tool in hand, click a corner (a vertex) on a picked edge — a radius field
-of its own appears at the corner. The radius varies along the edge from corner to corner.
+of its own appears at the corner, and an arrow out of the corner of the edge there: drag it to change that radius. The
+radius varies along the edge from corner to corner.
 
 **A radius at a point along an edge**: press **Add a point** in the bar above and click an edge where the point goes —
 the point appears there (an edge not picked yet is picked with it); click on for more points, press **Add a point**
@@ -24,7 +25,9 @@ again to pick edges again. Each point has two fields: **Position along the edge*
 moves the point towards one end, a larger towards the other — the preview shows where it stands; or drag the arrow
 standing at each point along the edge) and **R at point** (or drag the arrow standing out of the corner at the point),
 which opens at the radius of the fillet. The radius goes from the corners through the points. A radius at a point is
-never 0: to bring the fillet down to nothing, type 0 at a corner. The bar clears the points. A point is not offered
+never 0: to bring the fillet down to nothing, type 0 at a corner. Each point has a row **Point 1**, **Point 2**, ... in
+the bar; its cross takes that point out, and the others keep where they stand. The cross of the slot clears every
+point. A point is not offered
 while **Radius per edge** is ticked.
 
 **Transition** in the bar above, once a corner or a point has a radius of its own: **Smooth** (at the first take) goes
@@ -82,11 +85,12 @@ make it longer.
 A fillet holds on to the edge, not to its number: change the extrusion height or move a wall — the fillet stays on
 the same edge.
 
-**Keep surface** under **More options** in the box at the geometry: where the fillet would run off its face past an
-edge - a lip narrower than the fillet, a step it runs over - unticked it rolls along that edge; ticked it keeps to the
-surface of its face and is cut by the face it runs into, which it cuts in turn; where it comes back onto its face
-further on, it goes on along it, and where the lip steps deeper, the end of the deeper part is cut by the fillet too. If
-it runs off its face and back more than once, it is refused in words: untick **Keep surface**.
+**Keep surface** under **More options** in the box at the geometry: where the fillet would run off its face past an edge
+(a lip narrower than the fillet, a step it runs over), unticked the whole fillet rolls along such edges if it builds so,
+and keeps to the surface of its face if it does not; ticked it keeps to the surface of its face and is cut by the face
+it runs into, which it cuts in turn; where it comes back onto its face further on, it goes on along it, and where the
+lip steps deeper, the end of the deeper part is cut by the fillet too. If it runs off its face and back more than once,
+it is refused in words: untick **Keep surface**.
 
 **Which end a share counts from**: an edge with a point along it, or every edge under **Span of the edge**, shows an
 arrow at the end its shares count from, pointing along the edge. Click it to count from the other end: the points stay
@@ -97,7 +101,9 @@ edge, while a span of the edge's own (**Span per edge**) stays where it stands.
 of the span** and **End of the span** at the edge are shares of its length (0.25 and 0.75 at first, the middle half).
 The rest of the edge stays sharp, and each end of the rounding is cut square by a flat face; or drag the arrows standing
 at the start and the end of the span along the edge. The end must lie past the start. Tick **Span per edge** to give
-each edge picked a start and an end of its own at that edge.
+each edge picked a start and an end of its own at that edge. With points along the edge or radii at its vertices, the
+radius changes along the whole edge as they set it, and the span takes the part of it that lies there: a point outside
+the span still shapes the radius inside it.
 
 Sets given the same radius are kept as one set. Reopened, the fillet shows one set for each radius, in the order the
 radii first come; **Radius of the edge** in the bar is the radius of the first set.

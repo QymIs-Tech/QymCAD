@@ -1,12 +1,16 @@
 //! THE POINTS OF A FILLET PUT BY CLICKS ON ITS EDGES: "Add a point" pressed sends the clicks on edges to the points -
 //! each click on an edge puts a point there, at the share of the edge's length the click stands at, the edge picked
-//! with it where it was not; pressed again the clicks pick edges again. The one job owned here: a click on an edge
-//! turned into a point along it.
+//! with it where it was not; pressed again the clicks pick edges again. Each point is a row of the bar with a cross
+//! that takes it out. The one job owned here: the points of a fillet put by a click on an edge and taken out by the
+//! cross of their row.
 
 use qymcad_doc::ValueInput;
 use qymcad_math::{Point3, Relative};
+use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_pick::Hit;
-use qymcad_tool::{FieldEntry, FieldKey, FieldOrigin, HitAnswer, ItemField, Pick, SlotKey, ToolRead, ToolState};
+use qymcad_tool::{
+    FieldEntry, FieldKey, FieldOrigin, HitAnswer, ItemAt, ItemField, Pick, SlotItem, SlotKey, ToolRead, ToolState,
+};
 
 use crate::common::bare;
 
@@ -106,4 +110,17 @@ fn share_nearest(read: &ToolRead<'_>, edge: qymcad_select::SubRef, clicked: Poin
     // within the edge, off its ends: a point at an end of an open edge is no point along it
     let steps = 1.0 / SHARE_STEP;
     Some(((f64::midpoint(low, high) * steps).round() / steps).clamp(SHARE_STEP, 1.0 - SHARE_STEP))
+}
+
+/// THE ROWS OF THE POINTS OF A FILLET ON THE BAR: "Point n" for each point of the slot `points`, its cross taking that
+/// point out with its share and radius, the points after it keeping theirs.
+pub(super) fn point_rows(state: &ToolState, points: &SlotKey) -> Vec<SlotItem> {
+    (0..state.values(points).len())
+        .map(|at| SlotItem {
+            at: ItemAt { slot: points.clone(), at },
+            word: Phrase::new(key!("cmd-point-row")).with("n", Arg::count(at + 1)),
+            pick: None,
+            out_hint: Phrase::new(key!("cmd-remove-point")),
+        })
+        .collect()
 }

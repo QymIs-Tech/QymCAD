@@ -160,8 +160,9 @@ pub enum FilletCorner {
 
 /// WHAT A ROUNDING OR A BEVEL DOES WHERE ITS CONTACT RUNS OFF ITS FACE past an edge into a face that is no tangent
 /// continuation of it - a lip narrower than the blend, a step it runs over: rolls along that edge, the blend held on
-/// it ("Keep edge"); or keeps touching the surface of its face past the edge and is cut where it meets the face it runs
-/// into, which it cuts in turn ("Keep surface").
+/// it ("Keep edge"); keeps touching the surface of its face past the edge and is cut where it meets the face it runs
+/// into, which it cuts in turn ("Keep surface"); or, left to itself, the whole blend rolled if that builds and else
+/// kept to the surface ("Auto").
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BlendOverflow {
     /// Rolls along the edge.
@@ -169,6 +170,10 @@ pub enum BlendOverflow {
     KeepEdge,
     /// Keeps to the surface of its face and is cut by the face it runs into.
     KeepSurface,
+    /// The whole blend rolled along its edges if that builds, else kept to the surface: what the tool asks with "Keep
+    /// surface" unticked, so a lip narrower than the blend is rounded, not refused. A blend of [`Self::KeepEdge`]
+    /// reopened in the tool and applied is written back as this, which builds the same wherever the roll builds.
+    Auto,
 }
 
 /// HOW FAR ALONG TANGENT NEIGHBOURS A PICK REACHES: the chain of what runs on tangentially from what was picked, or the

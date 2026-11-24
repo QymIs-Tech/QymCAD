@@ -110,11 +110,22 @@ struct QymSpans {
     std::map<uint64_t, QymSpanShares> own;
 };
 
+/// The window of a whole edge cut for its span: its name, the parameters its 3D curve ran between before the cut and
+/// the points of the curve there, so a law of the radius laid over the whole edge is read on its middle piece - the
+/// points telling apart two whole edges of one name, and finding the window again on a curve parameterised anew.
+struct QymSpanWindow {
+    QymName name;
+    double first;
+    double last;
+    gp_Pnt start;
+    gp_Pnt end;
+};
+
 /// THE BODY WITH EACH EDGE NAMED CUT AT THE TWO ENDS OF ITS SPAN (`blend_partial.cpp`): its own span where it has
-/// one, else the fillet's; the middle piece keeps the label of the edge; null where no edge named is found or the cut
-/// fails.
+/// one, else the fillet's; the middle piece keeps the label of the edge; the window of each whole edge written to
+/// `windows`; null where no edge named is found or the cut fails.
 std::unique_ptr<QymShape> qym_spans_cut(const QymContext& cx, const QymShape& body, const std::vector<QymName>& names,
-                                        const QymSpans& spans);
+                                        const QymSpans& spans, std::vector<QymSpanWindow>& windows);
 
 /// THE BODY WITH THE SEAMS AT THE ENDS OF `edges` MOVED HALF A TURN AWAY, every label carried and healed, a body of its
 /// own; null when no seam touches an end of those edges or it could not be moved. Defined in `blend_seams.cpp`.

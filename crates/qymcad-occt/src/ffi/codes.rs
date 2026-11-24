@@ -142,6 +142,8 @@ codes! {
         KeepEdge = 1,
         /// Keeps to the surface of its face and is cut by the face it runs into.
         KeepSurface = 2,
+        /// The whole blend rolled along its edges if that builds, else kept to the surface.
+        Auto = 3,
     }
 }
 

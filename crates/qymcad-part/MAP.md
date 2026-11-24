@@ -466,7 +466,10 @@ The chamfer of the edges of a body: one setback, two, or a setback and an angle,
 - `fn reference_press(press: &PressKey, asymmetric: &Shown) -> qymcad_tool::PressSpec` - The button "Reference face", offered off the symmetric chamfer only: it sends the next click to the reference face, as the released pick of the bar did (`take_reference_face`); a click on a face otherwise takes the face's edges.
 - `const TURN_NEXT: u8` - The chamfer's own record while the clicks go to the edges turned.
 - `struct Chamfer` - The chamfer: edges picked or taken by rule ([`Rule`]), sized by one setback, two, or a setback and an angle; the first size measured on the reference face picked, else on the face of each pair the swap chooses.
-- `fn lay_box(spec: &mut ToolSpec, turning: &Turning, surface: &SwitchKey)` - The handles and the box of a chamfer: the arrow of the first leg of each edge, clicked to flip it, and the surface kept past an edge, seldom asked, folded in the box, so the bar keeps to what every chamfer asks.
+- `fn lay_box(spec: &mut ToolSpec, turning: &Turning, surface: &SwitchKey, leg: &FieldKey) -> Result<HandleKey, PartFault>` - The handles and the box of a chamfer: the arrow of the first leg of each edge, clicked to flip it, the arrow of the leg `leg` dragged to change it (its key given back), and the surface kept past an edge, seldom asked, folded in the box, so the bar keeps to what every chamfer asks.
+- `const LEG_ARROW: &str` - The arrow of the leg of a chamfer.
+- `fn leg_arrow_place(chamfer: &Chamfer, state: &ToolState, read: &ToolRead<'_>) -> Option<qymcad_tool::HandlePlace>` - THE ARROW OF THE LEG OF A SYMMETRIC CHAMFER: out of the corner at the middle of the first edge picked, along the bisector of its faces; the middle of a bevel of the leg L across a square corner stands L / sqrt 2 in along it, so a millimetre dragged is taken as sqrt 2 of the leg: the bevel's middle moves as far as the pointer.
+- `const MIDDLE: f64` - The share of an edge the arrow of the leg stands at: its middle.
 - `fn off_symmetric(size: &ModeKey, symmetric: &ChoiceKey) -> Shown` - Shown off the symmetric chamfer only: the side, the reference face and its pick, as released.
 - `const PER_EDGE: &str` - The switch of a chamfer whose picked edges each take a size of their own.
 - `struct OwnSize` - The fields of the size of each edge of a chamfer given a size of its own: its leg, and its second leg or its angle in the form that has one; each opens at the chamfer's own, as it stands (`derive`).
@@ -611,6 +614,7 @@ THE POINTS OF A FILLET PUT BY CLICKS ON ITS EDGES: "Add a point" pressed sends t
 - `pub(super) fn point_at_click(click: Click<'_, '_>, answer: HitAnswer, at: PointKeys<'_>) -> HitAnswer` - THE CLICK `pick` ON AN EDGE PUT AS A POINT, `answer` the click as the edges slot would take it: the edge picked where it was not, a point on it at the share of its length nearest the click - the first point's share the field itself, every later one its own.
 - `pub(super) struct Click` - A click with the tool in hand: the tool's state, the pick and the document read.
 - `fn share_nearest(read: &ToolRead<'_>, edge: qymcad_select::SubRef, clicked: Point3) -> Option<f64>` - The share of the length of `edge` whose point stands nearest `clicked`, found at [`STATIONS`] stations and narrowed down between the neighbours of the nearest to [`SHARE_STEP`], written to that step and held off the ends of the edge by one step.
+- `pub(super) fn point_rows(state: &ToolState, points: &SlotKey) -> Vec<SlotItem>` - THE ROWS OF THE POINTS OF A FILLET ON THE BAR: "Point n" for each point of the slot `points`, its cross taking that point out with its share and radius, the points after it keeping theirs.
 
 ## `qymcad_part::dress::edges::radius_arrow`
 
@@ -623,10 +627,13 @@ THE ARROWS OF THE RADII OF A FILLET: an arrow out of the corner of each edge the
 - `pub(super) struct RadiusArrows` - The arrows of the radii: their handles and the keys they read.
 - `impl RadiusArrows`
   - `pub(super) fn new(keys: &RadiusKeys<'_>) -> Result<RadiusArrows, PartFault>` - The arrows of the radii the keys `keys` name.
-  - `pub(super) fn specs(&self) -> Vec<HandleSpec>` - The specs of the arrows: the fillet's radius, its chord, each edge's own radius, each point's radius.
+  - `pub(super) fn specs(&self) -> Vec<HandleSpec>` - The specs of the arrows: the fillet's radius, its chord, each edge's own radius, each point's radius, each vertex's radius.
   - `pub(super) fn places(&self, state: &ToolState, read: &ToolRead<'_>, ends: &CountEnds) -> Vec<HandlePlace>` - Where the arrows stand: out of the corner of each edge (the fillet's radius and chord at the first edge picked, with no radius per edge, each edge's own with it), and at each point along its edge.
-- `struct Out` - Where an arrow out of a corner stands and the way it points.
+  - `fn at_vertices(&self, state: &ToolState, read: &ToolRead<'_>, edges: &[qymcad_select::SubRef]) -> Vec<HandlePlace>` - The arrows of the vertices given a radius: each out of the corner of the first edge picked that ends at the vertex, at that end.
+- `pub(in crate::dress) struct Out` - Where an arrow out of a corner stands and the way it points.
+- `pub(in crate::dress) fn corner_out(read: &ToolRead<'_>, edge: qymcad_select::SubRef, share: f64) -> Option<Out>` - WHERE AN ARROW OUT OF THE CORNER OF `edge` STANDS at `share` of its length, as the body walks it: the point there and the bisector of the edge's two faces, the one reading the arrows of a fillet and of a chamfer stand by.
 - `fn place(handle: &HandleKey, at: qymcad_math::Point3, out: qymcad_math::Unit3, item: HandleItem) -> HandlePlace` - An arrow `handle` at `at` pointing `out`, a millimetre dragged a millimetre of its radius, standing for `item`.
+- `fn end_at(read: &ToolRead<'_>, edge: qymcad_select::SubRef, vertex: qymcad_doc::NameId) -> Option<f64>` - The share of `edge` at its end standing at the vertex `vertex`: 0 at its start, 1 at its end, as the body walks it.
 
 ## `qymcad_part::dress::edges::size`
 
@@ -677,6 +684,19 @@ THE ARROWS OF THE SPAN OF AN EDGE: at the start of the span an arrow pointing ba
   - `pub(super) fn places(&self, span: &Span, edges: &SlotKey, at: Read<'_, '_>) -> Vec<HandlePlace>` - Where the arrows of `span` stand on the edges of `edges`: with "Span per edge", at each edge's own start and end; without it, at the start and the end of the span of every edge on the first edge picked.
 - `pub(super) struct Read` - What the arrows read: the tool's state and the document.
 
+## `qymcad_part::dress::edges::switches`
+
+THE SWITCHES A ROUNDING AND A BEVEL SHARE: "Along tangent edges" and "Keep surface", their specs and how each reads
+
+- `pub(in crate::dress) const TANGENT: &str` - The switch of a rounding and a bevel that takes the edges tangent to an edge picked along with it.
+- `pub(in crate::dress) fn along_tangent(key: &SwitchKey) -> qymcad_tool::SwitchSpec` - THE SWITCH "ALONG TANGENT EDGES", ticked as a fresh take opens: ticked, the chain of edges tangent to an edge picked is blended; unticked, the edges picked only, the blend stopping where its neighbour is tangent and not picked.
+- `pub(in crate::dress) const KEEP_SURFACE: &str` - The switch "Keep surface" of a blend.
+- `pub(in crate::dress) fn keep_surface(key: &SwitchKey) -> qymcad_tool::SwitchSpec` - THE SWITCH "KEEP SURFACE", unticked as a fresh take opens: unticked, a blend whose contact runs off its face past an edge rolls along its edges if the whole blend builds so, else keeps to the surface; ticked, it keeps to the surface of its face past the edge and is cut by the face it runs into - a lip narrower than the blend, a step it runs over.
+- `pub(in crate::dress) fn overflow_of(lit: Lit) -> BlendOverflow` - What a blend does where its contact runs off its face, by the switch "Keep surface".
+- `pub(in crate::dress) fn surface_kept(overflow: BlendOverflow) -> Lit` - The switch "Keep surface" of a blend reopened.
+- `pub(in crate::dress) fn reach_of(lit: Lit) -> EdgeReach` - How far a blend reaches, by the switch "Along tangent edges".
+- `pub(in crate::dress) fn lit_of(reach: EdgeReach) -> Lit` - The switch "Along tangent edges" of a blend reopened.
+
 ## `qymcad_part::dress::edges`
 
 The rounding of the edges of a body: the fillet (edges, the edges of faces, radii at vertices, corners set back),
@@ -689,21 +709,13 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
 - `const FILLET_RHO: f64` - The shoulder a conic profile opens with: the parabola, fuller than the arc (0.4142 at a right angle); the contract's volume of it is [`PARABOLA_SHARE`].
 - `pub(super) const FILLET_TOO_WIDE: f64` - A radius the kernel cannot lay on the block 10 high and 30 deep: wider than the faces beside the edge.
 - `const FILLET_VARIED_TOO_WIDE: f64` - A radius at the left end of the top front edge the kernel cannot run to 2 at its right end: the released kernel built the fillet running from 12 and from 20 to 2 (11481.6 and 10727.4 mm^3) and refused it from 30 and from 45 (`fillet_at_vertices`: "the kernel could not round these edges with the radii given at their vertices"; stand `bench-old` `fillet_wide`).
-- `pub(super) const TANGENT: &str` - The switch of a rounding and a bevel that takes the edges tangent to an edge picked along with it.
 - `const PER_EDGE: &str` - The switch of a rounding whose picked edges each take a radius of their own.
 - `const OWN: &str` - The field of the radius of each picked edge.
 - `const ADD_POINT: &str` - The button that sets a point along the last edge picked.
 - `const SETBACK_CORNERS: &str` - The switch of a rounding whose corners stand back from their vertices.
 - `const SETBACK: &str` - The field of how far a corner stands back.
 - `const CORNER_SETBACK: f64` - How far a corner stands back as the switch is ticked: past the end of the ball of [`FILLET_RADIUS`], which the kernel does not build nearer.
-- `pub(super) fn along_tangent(key: &SwitchKey) -> qymcad_tool::SwitchSpec` - THE SWITCH "ALONG TANGENT EDGES", ticked as a fresh take opens: ticked, the chain of edges tangent to an edge picked is blended; unticked, the edges picked only, the blend stopping where its neighbour is tangent and not picked.
-- `pub(super) const KEEP_SURFACE: &str` - The switch "Keep surface" of a blend.
-- `pub(super) fn keep_surface(key: &SwitchKey) -> qymcad_tool::SwitchSpec` - THE SWITCH "KEEP SURFACE", unticked as a fresh take opens: unticked, a blend whose contact runs off its face past an edge rolls along that edge; ticked, it keeps to the surface of its face past the edge and is cut by the face it runs into - a lip narrower than the blend, a step it runs over.
-- `pub(super) fn overflow_of(lit: Lit) -> BlendOverflow` - What a blend does where its contact runs off its face, by the switch "Keep surface".
-- `pub(super) fn surface_kept(overflow: BlendOverflow) -> Lit` - The switch "Keep surface" of a blend reopened.
-- `pub(super) fn reach_of(lit: Lit) -> EdgeReach` - How far a blend reaches, by the switch "Along tangent edges".
 - `fn set_back(corner: &FilletCorner) -> Lit` - The switch "Set corners back" of a fillet reopened.
-- `pub(super) fn lit_of(reach: EdgeReach) -> Lit` - The switch "Along tangent edges" of a blend reopened.
 - `struct SlotKeys` - The slots of the fillet: the edges (or faces, every edge of which is rounded), the vertices given radii of their own and the edges given a radius at a point along them, offered once an edge is picked and while the fillet goes by the radius (`radius_mode`).
 - `fn fillet_slots(keys: &SlotKeys<'_>, radius_mode: &Condition) -> Vec<qymcad_tool::SlotSpec>`
 - `fn setback_field(setback: &FieldKey, edges: &SlotKey, corners: &SwitchKey) -> qymcad_tool::FieldSpec` - The field of how far a corner stands back, shown while the switch "Set corners back" is ticked.

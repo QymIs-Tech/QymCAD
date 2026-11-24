@@ -440,8 +440,6 @@ rebuild-edge-not-round = Ребро не окружность. Укажите к
 rebuild-chord-at-vertices = Скругление по хорде не принимает радиусы в вершинах. Скруглите по радиусу или уберите радиусы в вершинах.
 # A fillet refusal: radii of edges with a chord or radii at vertices.
 rebuild-edge-radii-mixed = Скругление, рёбрам которого заданы свои радиусы, не принимает хорду и радиусы в вершинах и точках. Снимите «Радиус у каждого ребра» или скруглите по радиусу и уберите радиусы в вершинах и точках.
-# A refusal of a fillet of a span of each edge that holds laws of its radius along the whole edge.
-rebuild-span-with-laws = Скругление участка ребра берёт один радиус: радиусы в вершинах, в точках и у отдельных рёбер идут по всему ребру. Снимите «Участок ребра» или уберите эти радиусы.
 # A refusal of a fillet whose span of each edge ends where it starts or before it.
 rebuild-span-backwards = Участок каждого ребра скругления кончается там же, где начинается, или раньше: поставьте конец дальше начала.
 # A refusal of a partial fillet whose edge is given a span of its own twice.

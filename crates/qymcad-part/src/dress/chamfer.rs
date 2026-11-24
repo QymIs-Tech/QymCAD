@@ -9,9 +9,9 @@ use qymcad_doc::{
 use qymcad_phrase::{Phrase, key};
 use qymcad_pick::{Hit, WantKind};
 use qymcad_tool::{
-    ChoiceKey, Condition, Derived, FieldDefault, FieldKey, FieldSet, HitAnswer, IconId, Lit, Memo, ModeIs, ModeKey,
-    Need, Pick, PressAnswer, PressKey, Shown, SlotFill, SlotKey, SwitchKey, Takes, ToolRead, ToolSpec, ToolState,
-    Wanted, WorkbenchId, usual,
+    ChoiceKey, Condition, Derived, FieldDefault, FieldKey, FieldSet, HandleKey, HitAnswer, IconId, Lit, Memo, ModeIs,
+    ModeKey, Need, Pick, PressAnswer, PressKey, Shown, SlotFill, SlotKey, SwitchKey, Takes, ToolRead, ToolSpec,
+    ToolState, Wanted, WorkbenchId, usual,
 };
 
 use super::CHAMFER;
@@ -73,6 +73,8 @@ const TURN_NEXT: u8 = 3;
 /// The chamfer: edges picked or taken by rule ([`Rule`]), sized by one setback, two, or a setback and an angle; the
 /// first size measured on the reference face picked, else on the face of each pair the swap chooses.
 struct Chamfer {
+    /// The arrow of the leg of a symmetric chamfer, dragged to change it.
+    leg_arrow: HandleKey,
     spec: ToolSpec,
     /// The rule the edges are taken by.
     rule: Rule,
@@ -97,12 +99,50 @@ struct Chamfer {
     own: OwnSize,
 }
 
-/// The handles and the box of a chamfer: the arrow of the first leg of each edge, clicked to flip it, and the surface
-/// kept past an edge, seldom asked, folded in the box, so the bar keeps to what every chamfer asks.
-fn lay_box(spec: &mut ToolSpec, turning: &Turning, surface: &SwitchKey) {
+/// The handles and the box of a chamfer: the arrow of the first leg of each edge, clicked to flip it, the arrow of the
+/// leg `leg` dragged to change it (its key given back), and the surface kept past an edge, seldom asked, folded in the
+/// box, so the bar keeps to what every chamfer asks.
+fn lay_box(
+    spec: &mut ToolSpec,
+    turning: &Turning,
+    surface: &SwitchKey,
+    leg: &FieldKey,
+) -> Result<HandleKey, PartFault> {
+    let leg_arrow = HandleKey::new(LEG_ARROW)?;
     spec.handles.push(turning.handle());
+    spec.handles.push(qymcad_tool::HandleSpec::of_command(
+        &leg_arrow,
+        qymcad_tool::HandleKind::Arrow,
+        qymcad_tool::Drives::Field(leg.clone()),
+    ));
     spec.layout = kit::folded_options(&[surface]);
+    Ok(leg_arrow)
 }
+
+/// The arrow of the leg of a chamfer.
+const LEG_ARROW: &str = "leg-arrow";
+
+/// THE ARROW OF THE LEG OF A SYMMETRIC CHAMFER: out of the corner at the middle of the first edge picked, along the
+/// bisector of its faces; the middle of a bevel of the leg L across a square corner stands L / sqrt 2 in along it,
+/// so a millimetre dragged is taken as sqrt 2 of the leg: the bevel's middle moves as far as the pointer. None off the
+/// symmetric chamfer, whose first leg lies on a face the kernel chooses.
+fn leg_arrow_place(chamfer: &Chamfer, state: &ToolState, read: &ToolRead<'_>) -> Option<qymcad_tool::HandlePlace> {
+    if state.choice(&chamfer.size) != Some(&chamfer.symmetric) {
+        return None;
+    }
+    let first = state.values(&chamfer.edges).iter().find_map(element_of)?.sub;
+    let out = super::edges::corner_out(read, first, MIDDLE)?;
+    Some(qymcad_tool::HandlePlace {
+        handle: chamfer.leg_arrow.clone(),
+        at: out.at,
+        dir: out.out,
+        rate: qymcad_tool::HandleRate::Scaled { per: std::f64::consts::SQRT_2 },
+        item: qymcad_tool::HandleItem::Whole,
+    })
+}
+
+/// The share of an edge the arrow of the leg stands at: its middle.
+const MIDDLE: f64 = 0.5;
 
 /// Shown off the symmetric chamfer only: the side, the reference face and its pick, as released.
 fn off_symmetric(size: &ModeKey, symmetric: &ChoiceKey) -> Shown {
@@ -350,8 +390,9 @@ impl Chamfer {
         let to_reference = PressKey::new("reference-face")?;
         spec.presses = vec![reference_press(&to_reference, &asymmetric), turning.press(&asymmetric)];
         kit::keeping(&mut spec, &[&leg, &leg2, &angle, &setback]);
-        lay_box(&mut spec, &turning, &surface);
         Ok(Chamfer {
+            // laid before the spec moves in
+            leg_arrow: lay_box(&mut spec, &turning, &surface, &leg)?,
             spec,
             rule,
             edges,
@@ -698,6 +739,7 @@ impl Recipe for Chamfer {
                 at(&self.leg2, &self.own.leg2, CHAMFER_LEG),
                 at(&self.angle, &self.own.angle, CHAMFER_ANGLE),
             ],
+            handles: leg_arrow_place(self, state, read).into_iter().collect(),
             ..Derived::default()
         };
         if state.choice(&self.size) != Some(&self.symmetric) {

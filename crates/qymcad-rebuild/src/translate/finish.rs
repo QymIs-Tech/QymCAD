@@ -259,13 +259,11 @@ fn point_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result
     Ok(along)
 }
 
-/// How much of each edge a fillet rounds, as the kernel takes it: a span with laws of the radius, or ending where it
-/// starts, is refused where the record enters the kernel - a file read into a rebuild reaches no check of the session.
+/// How much of each edge a fillet rounds, as the kernel takes it: a span ending where it starts is refused where the
+/// record enters the kernel - a file read into a rebuild reaches no check of the session. Laws of the radius run over
+/// the whole edge, the span taking the radii they have on it.
 fn partial_of(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result<FilletPartial, Refusal> {
     let qymcad_doc::FilletPartial::Span { .. } = f.partial else { return Ok(FilletPartial::Whole) };
-    if !f.at_vertices.is_empty() || !f.along.is_empty() || !f.edge_radii.is_empty() {
-        return Err(RebuildRefusal::SpanWithLaws.of_node(node));
-    }
     let start = ctx.share(node, FeatureField::PartStart)?;
     let end = ctx.share(node, FeatureField::PartEnd)?;
     if end.share <= start.share {
@@ -279,6 +277,7 @@ fn overflow_of(overflow: qymcad_doc::BlendOverflow) -> BlendOverflow {
     match overflow {
         qymcad_doc::BlendOverflow::KeepEdge => BlendOverflow::KeepEdge,
         qymcad_doc::BlendOverflow::KeepSurface => BlendOverflow::KeepSurface,
+        qymcad_doc::BlendOverflow::Auto => BlendOverflow::Auto,
     }
 }
 

@@ -15,7 +15,11 @@ const TOP_FRONT: Point3 = Point3 { x: 20.0, y: 0.0, z: 10.0 };
 const TOP_BACK: Point3 = Point3 { x: 20.0, y: 30.0, z: 10.0 };
 
 /// The arrow `handle` of the tool in hand standing for `item`, as the tool lays it.
-fn arrow_of(driver: &Driver, handle: &str, item: qymcad_tool::HandleItem) -> Option<qymcad_tool::HandlePlace> {
+pub(crate) fn arrow_of(
+    driver: &Driver,
+    handle: &str,
+    item: qymcad_tool::HandleItem,
+) -> Option<qymcad_tool::HandlePlace> {
     driver
         .harness()
         .held(|tool| tool.derived.handles.iter().find(|h| h.handle.as_str() == handle && h.item == item).cloned())
@@ -24,7 +28,7 @@ fn arrow_of(driver: &Driver, handle: &str, item: qymcad_tool::HandleItem) -> Opt
 
 /// A drag of 40 points along the arrow `arrow` on the screen, from 30 points past its foot; the millimetres it
 /// covers there.
-fn drag_along(driver: &mut Driver, arrow: &qymcad_tool::HandlePlace) -> f64 {
+pub(crate) fn drag_along(driver: &mut Driver, arrow: &qymcad_tool::HandlePlace) -> f64 {
     let from = driver.on_screen(arrow.at).expect("the arrow is seen");
     let ahead = driver.on_screen(arrow.at + arrow.dir.get()).expect("the arrow is seen");
     let per_mm = (ahead - from).length();
@@ -39,21 +43,28 @@ fn drag_along(driver: &mut Driver, arrow: &qymcad_tool::HandlePlace) -> f64 {
     40.0 / f64::from(per_mm)
 }
 
-/// THE ARROW OF THE RADIUS OF A FILLET STANDS OUT OF THE CORNER AND MOVES THE RADIUS: the fillet taken, the top front
-/// edge of the block picked - the arrow stands at the middle of the edge, pointing up and out of the front (the
-/// bisector of the top and the front); dragged 40 points the way it points, the radius grows by the millimetres the
-/// drag covers.
-#[test]
-fn the_arrow_of_the_radius_of_a_fillet_stands_out_of_the_corner_and_a_drag_moves_the_radius() {
-    let mut driver = start("radius-arrow");
+/// An arrow out of the corner of the top front edge of the block: the tool taken and the edge picked, the arrow
+/// `handle` stands at the middle of the edge along the bisector of the top and the front; dragged 40 points the way it
+/// points, the field `field` grows by `per` times the millimetres the drag covers.
+struct CornerArrow {
+    start: &'static str,
+    tool: qymcad_tool::Code,
+    handle: &'static str,
+    field: qymcad_tool::Code,
+    per: f64,
+}
+
+/// The drag of the arrow of `case` checked as [`CornerArrow`] says.
+fn corner_arrow_moves_its_field(case: &CornerArrow) {
+    let mut driver = start(case.start);
     Fixture::Block.build(&mut driver).expect("the block");
-    let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
-    driver.take(&fillet).expect("taken");
+    let tool = driver.tool("part", case.tool.clone()).expect("the tool");
+    driver.take(&tool).expect("taken");
     driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the edge");
     driver.settle().expect("settled");
-    let radius = FieldKey::of(code!("radius"));
-    let before = crate::item_number(&driver, &radius, 0);
-    let arrow = arrow_of(&driver, "radius-arrow", qymcad_tool::HandleItem::Whole);
+    let field = FieldKey::of(case.field.clone());
+    let before = crate::item_number(&driver, &field, 0);
+    let arrow = arrow_of(&driver, case.handle, qymcad_tool::HandleItem::Whole);
     let bisector = std::f64::consts::FRAC_1_SQRT_2;
     let Some(arrow) = arrow.clone().filter(|a| {
         a.at.distance(TOP_FRONT) < 1e-6
@@ -61,16 +72,32 @@ fn the_arrow_of_the_radius_of_a_fillet_stands_out_of_the_corner_and_a_drag_moves
             && (a.dir.get().z - bisector).abs() < 1e-3
     }) else {
         driver.quit();
-        panic!("the arrow of the radius stands {arrow:?}, not at the middle of the edge out of the corner");
+        panic!("the arrow {} stands {arrow:?}, not at the middle of the edge out of the corner", case.handle);
     };
     let mm = drag_along(&mut driver, &arrow);
-    let after = crate::item_number(&driver, &radius, 0);
+    let after = crate::item_number(&driver, &field, 0);
     driver.quit();
-    let want = before.map(|r| r + mm);
+    let want = before.map(|v| v + case.per * mm);
     assert!(
         after.is_some_and(|a| want.is_some_and(|w| (a - w).abs() < 0.1)),
-        "dragged {mm} mm, the radius went {before:?} -> {after:?}, not {want:?}"
+        "dragged {mm} mm, {} went {before:?} -> {after:?}, not {want:?}",
+        case.handle
     );
+}
+
+/// THE ARROW OF THE RADIUS OF A FILLET STANDS OUT OF THE CORNER AND MOVES THE RADIUS: the fillet taken, the top front
+/// edge of the block picked - the arrow stands at the middle of the edge, pointing up and out of the front (the
+/// bisector of the top and the front); dragged 40 points the way it points, the radius grows by the millimetres the
+/// drag covers.
+#[test]
+fn the_arrow_of_the_radius_of_a_fillet_stands_out_of_the_corner_and_a_drag_moves_the_radius() {
+    corner_arrow_moves_its_field(&CornerArrow {
+        start: "radius-arrow",
+        tool: code!("fillet"),
+        handle: "radius-arrow",
+        field: code!("radius"),
+        per: 1.0,
+    });
 }
 
 /// WITH A RADIUS PER SET EACH EDGE'S ARROW MOVES ITS SET'S RADIUS ALONE: the top front edge picked, "Radius per edge"
@@ -142,4 +169,56 @@ fn the_arrow_of_the_start_of_a_span_points_back_and_a_drag_brings_the_start_down
         start_after.is_some_and(|s| (s - want).abs() < 0.01) && end_after == end_before,
         "dragged {mm} mm back: the start reads {start_after:?}, not {want}; the end {end_before:?} -> {end_after:?}"
     );
+}
+
+/// THE ARROW OF THE RADIUS AT A VERTEX STANDS AT THE END OF ITS EDGE AND MOVES THAT RADIUS ALONE: the top front edge of
+/// the block picked, then its right end (40, 0, 10) clicked - the vertex's arrow stands at that end, out of the corner
+/// of the edge; dragged 40 points the way it points, the radius at the vertex grows by the millimetres the drag covers
+/// and the fillet's radius stays.
+#[test]
+fn the_arrow_of_the_radius_at_a_vertex_stands_at_its_end_of_the_edge_and_moves_that_radius_alone() {
+    let corner = Point3 { x: 40.0, y: 0.0, z: 10.0 };
+    let mut driver = start("radius-arrow-vertex");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
+    driver.take(&fillet).expect("taken");
+    driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the edge");
+    driver.settle().expect("settled");
+    driver.calm_frames();
+    driver.click_aim(&Aim::Vertex(corner)).expect("the corner");
+    driver.settle().expect("settled");
+    let radius = FieldKey::of(code!("radius"));
+    let at_vertex = FieldKey::of(code!("vertex-radius"));
+    let whole_before = crate::item_number(&driver, &radius, 0);
+    let before = crate::item_number(&driver, &at_vertex, 0);
+    let arrow = arrow_of(&driver, "vertex-radius-arrow", qymcad_tool::HandleItem::Item { at: 0 });
+    let Some(arrow) = arrow.clone().filter(|a| a.at.distance(corner) < 1e-6) else {
+        driver.quit();
+        panic!("the arrow of the vertex stands {arrow:?}, not at the corner {corner:?}");
+    };
+    let mm = drag_along(&mut driver, &arrow);
+    let after = crate::item_number(&driver, &at_vertex, 0);
+    let whole = crate::item_number(&driver, &radius, 0);
+    driver.quit();
+    let want = before.map(|r| r + mm);
+    assert_eq!(whole, whole_before, "the fillet's radius moved with the vertex's arrow");
+    assert!(
+        after.is_some_and(|a| want.is_some_and(|w| (a - w).abs() < 0.1)),
+        "dragged {mm} mm, the vertex's radius went {before:?} -> {after:?}, not {want:?}"
+    );
+}
+
+/// THE ARROW OF THE LEG OF A CHAMFER STANDS OUT OF THE CORNER AND A DRAG MOVES THE LEG BY SQRT 2 OF IT: the chamfer
+/// taken, the top front edge of the block picked - the arrow stands at the middle of the edge along the bisector of
+/// the top and the front; dragged 40 points the way it points, the leg grows by sqrt 2 times the millimetres the drag
+/// covers, the bevel's middle moving as far as the pointer.
+#[test]
+fn the_arrow_of_the_leg_of_a_chamfer_stands_out_of_the_corner_and_a_drag_moves_the_leg_by_sqrt_2_of_it() {
+    corner_arrow_moves_its_field(&CornerArrow {
+        start: "leg-arrow",
+        tool: code!("chamfer"),
+        handle: "leg-arrow",
+        field: code!("leg"),
+        per: std::f64::consts::SQRT_2,
+    });
 }

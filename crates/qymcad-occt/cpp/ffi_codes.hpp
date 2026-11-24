@@ -174,6 +174,7 @@ enum class QymPartial : uint32_t {
 enum class QymOverflow : uint32_t {
     KeepEdge = 1,  ///< Rolls along the edge: the kernel's own behaviour.
     KeepSurface = 2,  ///< Keeps to the surface of its face, cut by the face it runs into.
+    Auto = 3,  ///< The whole blend rolled along its edges if that builds, else kept to the surface.
 };
 
 /// How far along tangent edges a blend reaches: the chain of edges tangent to the one asked, or the edges asked only.

@@ -3,9 +3,9 @@
 //! refusal of an edge of another part and the block the contracts click.
 
 use qymcad_doc::{
-    BlendOverflow, Cardinality, EdgeOwnRadius, EdgeReach, EdgeSlot, FeatureCode, FeatureField, FeatureKind, FilletBy,
-    FilletCorner, FilletFeature, FilletSection, FilletTransition, Picked, PointRadius, PointSlot, Refusal,
-    RefusalPlace, TopoKind, TopoQuery, TopoRef, ValueInput, VertexRadius, VertexSlot,
+    Cardinality, EdgeOwnRadius, EdgeSlot, FeatureCode, FeatureField, FeatureKind, FilletBy, FilletCorner,
+    FilletFeature, FilletSection, FilletTransition, Picked, PointRadius, PointSlot, Refusal, RefusalPlace, TopoKind,
+    TopoQuery, TopoRef, ValueInput, VertexRadius, VertexSlot,
 };
 use qymcad_math::Point3;
 use qymcad_phrase::{Arg, Phrase, key};
@@ -34,9 +34,14 @@ mod layout;
 mod point_arrow;
 mod point_click;
 mod radius_arrow;
+pub(super) use radius_arrow::corner_out;
 mod size;
 mod span;
 mod span_arrow;
+mod switches;
+pub(super) use switches::{
+    KEEP_SURFACE, TANGENT, along_tangent, keep_surface, lit_of, overflow_of, reach_of, surface_kept,
+};
 
 pub(super) use contract::fillet;
 use size::{By, Profile, SizeKeys, TANGENCY_WEIGHT, by_mode, profile_mode, size_fields};
@@ -63,8 +68,6 @@ pub(super) const FILLET_TOO_WIDE: f64 = 12.0;
 /// `bench-old` `fillet_wide`).
 const FILLET_VARIED_TOO_WIDE: f64 = 30.0;
 
-/// The switch of a rounding and a bevel that takes the edges tangent to an edge picked along with it.
-pub(super) const TANGENT: &str = "tangent";
 /// The switch of a rounding whose picked edges each take a radius of their own.
 const PER_EDGE: &str = "radius-per-edge";
 /// The field of the radius of each picked edge.
@@ -81,66 +84,11 @@ const SETBACK: &str = "setback";
 /// kernel does not build nearer.
 const CORNER_SETBACK: f64 = 3.0;
 
-/// THE SWITCH "ALONG TANGENT EDGES", ticked as a fresh take opens: ticked, the chain of edges tangent to an edge
-/// picked is blended; unticked, the edges picked only, the blend stopping where its neighbour is tangent and not
-/// picked.
-pub(super) fn along_tangent(key: &SwitchKey) -> qymcad_tool::SwitchSpec {
-    let mut spec = kit::switch(key, key!("cmd-along-tangent"));
-    spec.hint = Some(builtin(key!("cmd-along-tangent-hint")));
-    spec.default = Lit::On;
-    spec
-}
-
-/// The switch "Keep surface" of a blend.
-pub(super) const KEEP_SURFACE: &str = "keep-surface";
-
-/// THE SWITCH "KEEP SURFACE", unticked as a fresh take opens: unticked, a blend whose contact runs off its face past an
-/// edge rolls along that edge; ticked, it keeps to the surface of its face past the edge and is cut by the face it runs
-/// into - a lip narrower than the blend, a step it runs over.
-pub(super) fn keep_surface(key: &SwitchKey) -> qymcad_tool::SwitchSpec {
-    let mut spec = kit::switch(key, key!("cmd-keep-surface"));
-    spec.hint = Some(builtin(key!("cmd-keep-surface-hint")));
-    spec.default = Lit::Off;
-    spec
-}
-
-/// What a blend does where its contact runs off its face, by the switch "Keep surface".
-pub(super) fn overflow_of(lit: Lit) -> BlendOverflow {
-    match lit {
-        Lit::On => BlendOverflow::KeepSurface,
-        Lit::Off => BlendOverflow::KeepEdge,
-    }
-}
-
-/// The switch "Keep surface" of a blend reopened.
-pub(super) fn surface_kept(overflow: BlendOverflow) -> Lit {
-    match overflow {
-        BlendOverflow::KeepSurface => Lit::On,
-        BlendOverflow::KeepEdge => Lit::Off,
-    }
-}
-
-/// How far a blend reaches, by the switch "Along tangent edges".
-pub(super) fn reach_of(lit: Lit) -> EdgeReach {
-    match lit {
-        Lit::On => EdgeReach::TangentChain,
-        Lit::Off => EdgeReach::PickedOnly,
-    }
-}
-
 /// The switch "Set corners back" of a fillet reopened.
 fn set_back(corner: &FilletCorner) -> Lit {
     match corner {
         FilletCorner::Setback { .. } => Lit::On,
         FilletCorner::Ball => Lit::Off,
-    }
-}
-
-/// The switch "Along tangent edges" of a blend reopened.
-pub(super) fn lit_of(reach: EdgeReach) -> Lit {
-    match reach {
-        EdgeReach::TangentChain => Lit::On,
-        EdgeReach::PickedOnly => Lit::Off,
     }
 }
 
@@ -402,7 +350,7 @@ impl Fillet {
         spec.slots = fillet_slots(&keys, &radius_mode);
         let at_point = AtPoint { share: FieldKey::new("point-share")?, radius: FieldKey::new("point-radius")? };
         let point = point_fields(&at_point, &points, &radius_mode);
-        let per_vertex = vertex_radius_field(&at_vertex, &vertices, radius_mode);
+        let per_vertex = vertex_radius_field(&at_vertex, &vertices, radius_mode.clone());
         let sizes = SizeKeys { radius: &radius, chord: &chord, rho: &rho, edges: &edges, by: &by, profile: &profile };
         spec.fields = size_fields(&sizes);
         spec.fields.extend([per_vertex, point.share, point.radius]);
@@ -414,10 +362,7 @@ impl Fillet {
         let setback = FieldKey::new(SETBACK)?;
         spec.fields.push(setback_field(&setback, &edges, &corners));
         let own = FieldKey::new(OWN)?;
-        let per_edge_shown = rule.on_picks(Condition::All(vec![
-            kit::when_on(&per_edge),
-            Condition::Mode(ModeIs { group: by.group.clone(), choice: by.radius.clone() }),
-        ]));
+        let per_edge_shown = rule.on_picks(Condition::All(vec![kit::when_on(&per_edge), radius_mode.clone()]));
         spec.fields.push(own_radius_field(&own, &edges, per_edge_shown));
         let radii = radius_arrow::RadiusArrows::new(&radius_arrow::RadiusKeys {
             edges: &edges,
@@ -428,9 +373,10 @@ impl Fillet {
             own: &own,
             share: &at_point.share,
             at_point: &at_point.radius,
+            vertices: &vertices,
+            at_vertex: &at_vertex,
         })?;
         spec.handles.extend(radii.specs());
-        let radius_mode = Condition::Mode(ModeIs { group: by.group.clone(), choice: by.radius.clone() });
         let add_point = PressKey::new(ADD_POINT)?;
         spec.presses.push(point_press(&add_point, radius_mode.clone(), &per_edge));
         // a radius per edge and points along an edge are laws of edges picked one by one
@@ -623,6 +569,7 @@ impl Recipe for Fillet {
                 })
                 .into_iter()
                 .collect(),
+            items: point_click::point_rows(state, &self.points),
             ..Derived::default()
         }
     }

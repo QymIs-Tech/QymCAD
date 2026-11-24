@@ -212,7 +212,8 @@ impl Driver {
 
     /// THE CROSS THAT LETS GO OF WHAT A SLOT HOLDS, on the bar right after the slot's readout `readout` (the readout's
     /// words end with it, after the glyph of the slot): two slots may read alike (the sketch and the axis of a
-    /// revolution, "selected: 1"), and only the one that offers a reset has a cross there.
+    /// revolution, "selected: 1"), and only the one that offers a reset has a cross there. The cross of a value laid on
+    /// a row of its own ("Point 1" of a fillet) stands right after the row's words the same way.
     #[must_use]
     pub fn slot_reset(&self, readout: &str) -> Option<egui::Rect> {
         let nodes = &self.harness.seen().nodes;

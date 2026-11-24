@@ -334,12 +334,13 @@ fn section_asked(asked: Asked, section: FilletSection) -> Asked {
     }
 }
 
-/// The key of a blend kept on its surface past an edge, told apart from one rolling along the edge; rolling along it
-/// adds nothing to its key.
+/// The key of a blend kept on its surface past an edge, or left to choose, told apart from one rolling along the edge;
+/// rolling along it adds nothing to its key.
 pub(super) fn overflow_asked(asked: Asked, overflow: BlendOverflow) -> Asked {
     match overflow {
         BlendOverflow::KeepEdge => asked,
         BlendOverflow::KeepSurface => asked.tag(OVERFLOW_ASKED),
+        BlendOverflow::Auto => asked.tag(OVERFLOW_AUTO),
     }
 }
 
@@ -362,6 +363,10 @@ const PARTIAL_ASKED: u8 = 12;
 
 /// The tag of a blend kept on its surface past an edge, in the key of its node.
 const OVERFLOW_ASKED: u8 = 11;
+
+/// The tag of a blend left to choose - rolled along its edges if that builds, else kept to the surface - in the key of
+/// its node.
+const OVERFLOW_AUTO: u8 = 13;
 
 /// The tag of a rounding whose section is not the arc, in the key of its node.
 const SECTION_ASKED: u8 = 10;
@@ -625,19 +630,25 @@ fn size_builds(on: Rounding<'_>, edges: &[NameId], radius: Length) -> bool {
 
 /// The exact construction of the limiting case of a rounding, where its section is the arc of its radius over each
 /// whole edge: that construction lays the arc along the whole edge, and a conic, a curve continuous in curvature, a
-/// span of the edge or a rounding kept on its surface past an edge have no limit of their own built.
+/// span of the edge or a rounding kept on its surface past an edge have no limit of their own built; one left to choose
+/// takes the rolled limit, the construction rolling along the edges.
 fn arc_limit<'l>(
     on: Rounding<'_>,
     limit: &'l dyn Fn() -> Result<Shape, Refused>,
 ) -> Option<&'l dyn Fn() -> Result<Shape, Refused>> {
     let FilletForm { section, partial, .. } = on.form;
-    (section == FilletSection::Circular && partial == FilletPartial::Whole && on.overflow == BlendOverflow::KeepEdge)
-        .then_some(limit)
+    let rolls = match on.overflow {
+        BlendOverflow::KeepEdge | BlendOverflow::Auto => true,
+        BlendOverflow::KeepSurface => false,
+    };
+    (section == FilletSection::Circular && partial == FilletPartial::Whole && rolls).then_some(limit)
 }
 
 /// How many edges a blend refused may hold to be halved for the largest share of its size that builds: seven builds of
 /// the whole blend - 0.93 s for every edge of a cube of 10, 65 ms for a plate with a boss, and by the 3.1 s a build of
-/// a plate of 165 edges some 22 s, which a refusal does not wait.
+/// a plate of 165 edges some 22 s, which a refusal does not wait. A blend left to choose builds a share refused rolled
+/// once more kept to its surface where the refusal is one keeping to it may mend, so its halving takes up to twice as
+/// many builds.
 const SHARE_EDGES: usize = 40;
 
 /// A REFUSAL OF A BLEND WITH THE LARGEST SHARE OF ITS SIZE THAT BUILDS SAID IN IT, found by halving the work at a share

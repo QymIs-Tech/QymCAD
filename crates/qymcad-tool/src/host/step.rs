@@ -400,6 +400,11 @@ pub(super) fn drop_item(held: &mut HeldTool, slot: &SlotKey, at: Option<usize>) 
     if let Some(sets) = held.state.sets.get_mut(slot) {
         sets.forget_gone(&values);
     }
+    if gone == Some(0) {
+        for field in &each {
+            first_moves_into_the_field(&mut held.state, field, values.len());
+        }
+    }
     let kept = std::mem::take(&mut held.state.per_item);
     for (key, entry) in kept {
         if each.contains(&key.field) {
@@ -416,6 +421,24 @@ pub(super) fn drop_item(held: &mut HeldTool, slot: &SlotKey, at: Option<usize>) 
             held.state.per_item.insert(key, entry);
         }
     }
+}
+
+/// THE FIELD OF A VALUE TAKEN OUT AT THE FIRST PLACE goes to the value after it: the first value's number lives in
+/// the field itself, so the second's own entry (old item 1) moves into the field; every later value of the `left`
+/// that read the field, having no entry of its own, is given the field's old entry first, so it keeps its number; the
+/// field keeps its name.
+/// The shift of the entries after the place taken out is the caller's.
+fn first_moves_into_the_field(state: &mut crate::ToolState, field: &FieldKey, left: usize) {
+    let Some(second) = state.per_item.remove(&ItemField { field: field.clone(), item: 1 }) else { return };
+    let old = state.fields.get(field).cloned();
+    if let Some(old) = &old {
+        for item in (2_u32..).take(left.saturating_sub(1)) {
+            state.per_item.entry(ItemField { field: field.clone(), item }).or_insert_with(|| old.clone());
+        }
+    }
+    // the name of a field is the field's, whichever value it holds
+    let name = old.map_or(NameEntry::None, |old| old.name);
+    state.fields.insert(field.clone(), second.named(name));
 }
 
 /// THE WORDS OF A REFUSAL STANDING AT `at` as Enter or a finishing pick says them: at a field, with the caption of

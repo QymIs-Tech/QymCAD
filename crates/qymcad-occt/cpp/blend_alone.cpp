@@ -20,12 +20,13 @@ bool sound(const QymShapeList& made) {
 /// the edges again whole; one that refuses is tried again as `qym_build_fillet` tries it, with the seam at an end of the
 /// edge moved and a broken face healed. The check of the whole body, the names and the box of the result were 70 ms
 /// of the 90 ms a try took on a plate of 45 holes, where a face is checked in well under one.
+/// A job left to choose is looked at rolled, the half of Auto `blend` tries first.
 bool takes_alone(const QymShape& body, const BlendJob& job) {
     const BlendEdges found = edges_named(body, job.names);
     if (found.edges.empty()) return false;
     BRepFilletAPI_MakeFillet mk(body.shape);
     propagate(mk, job);
-    if (add_fillet_edges(mk, *job.radius, found, faces_of_edges(body.shape)) == 0) return false;
+    if (add_fillet_edges(mk, job, found, faces_of_edges(body.shape)) == 0) return false;
     qym_lay_section(mk, job.section, job.rho);
     mk.Build();
     if (!mk.IsDone()) return false;

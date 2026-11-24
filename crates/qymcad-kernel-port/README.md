@@ -48,7 +48,7 @@ Building:
   `Crossing` - plane profiles swept into a body
 - `PrimitiveAsk`, `PrimitiveShape`, `BlockSize`, `HoleAsk`, `HoleTool`, `HoleSite`, `HelicalAsk`, `HelixKind` - solids
   made or carved from numbers: primitives, holes, threads and augers
-- `FilletAsk`, `FilletRadius`, `RadiusAt`, `RadiusAlong`, `RadiusTransition`, `EdgeRadius`, `EdgeChoice`, `ChamferAsk`, `ChamferSize`, `EdgeChamfer`, `ChainReach`, `FilletPartial` (the whole edge or a span of it between two shares of its length), `EdgeSpan` (edges given a span of their own, `FilletAsk::spans`), `BlendOverflow` (rolled along an edge it runs off at, or kept to the surface of its face and cut by the face it runs into), `FilletCorner`, `FilletSection`, `ChamferCorner`
+- `FilletAsk`, `FilletRadius`, `RadiusAt`, `RadiusAlong`, `RadiusTransition`, `EdgeRadius`, `EdgeChoice`, `ChamferAsk`, `ChamferSize`, `EdgeChamfer`, `ChainReach`, `FilletPartial` (the whole edge or a span of it between two shares of its length), `EdgeSpan` (edges given a span of their own, `FilletAsk::spans`), `BlendOverflow` (rolled along an edge it runs off at, kept to the surface of its face and cut by the face it runs into, or Auto - the whole blend rolled if that builds, else kept), `FilletCorner`, `FilletSection`, `ChamferCorner`
   - fillets (a constant radius, a chord across the edge, a radius varying along the edges - at vertices and
     at points along them, smooth or straight between - or a radius per set of edges, two on
     one chain of tangent edges refused; the curve across them the arc, a conic of a shoulder, or a curve continuous

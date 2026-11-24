@@ -6,7 +6,8 @@
 //! The chain:
 //! 1. a new assembly, and in it a housing: a sketch on XY of 60 x 40, extruded 30, its vertical edge rounded, shelled
 //!    from its top, a hole drilled in its front, a datum plane off its back;
-//! 2. a lid: a second part whose sketch stands on the side of the housing (a face of another part), extruded;
+//! 2. a lid: a second part whose sketch stands on the side of the housing (a face of another part), extruded; a cap
+//!    beside them, its top front edge rounded and shelled from its top with the faces tangent to it opened;
 //! 3. the lid joined to the housing, and the joint still in hand made a slider sliding along X of the front; a datum
 //!    plane of the assembly off the left side of the housing;
 //! 4. the extrusion of the housing reopened in the middle of the history and made 35 tall, everything after it
@@ -31,6 +32,8 @@ use crate::fixture::steps::{
     ASSEMBLY, Corners, HoleSize, PART, extrude, height_dimension, hole, plane_xy, rectangle, sketch_on, width_dimension,
 };
 use crate::person::{End, NewDoc, ToolUse, Typed};
+
+mod cap;
 
 /// The housing: 60 x 40 on XY, 30 tall.
 const HOUSING_WIDTH: f64 = 60.0;
@@ -64,6 +67,7 @@ pub fn user_case(driver: &mut Driver) -> Result<CaseReport, DriverError> {
     watch.step(driver, "a new assembly", new);
     let housing = housing(driver, &mut watch);
     let lid = lid(driver, &mut watch);
+    let _cap = cap::cap(driver, &mut watch);
     if let Ok(housing) = housing
         && let Ok(lid) = lid
     {
@@ -208,7 +212,8 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
 }
 
 /// A SPAN OF AN EDGE AND A BEVEL KEPT ON ITS SURFACE: the top left edge of the housing rounded 1 over a span of its own
-/// ("Span of the edge" 0.25 to 0.75, "Span per edge" 0.1 to 0.4 at the edge), its ends cut square; the top right edge
+/// ("Span of the edge" 0.25 to 0.75, "Span per edge" 0.1 to 0.4 at the edge), its ends cut square, a point at its
+/// middle - outside the span - given R2, so the radius grows along the span toward it; the top right edge
 /// bevelled 1 with "Keep surface" ticked, which its faces hold whole, so it bevels as without it.
 fn spans_and_surfaces(driver: &mut Driver, watch: &mut Watch) {
     let top_left = Aim::Edge(Point3 { x: 0.0, y: HOUSING_DEPTH / 2.0, z: HOUSING_HEIGHT });
@@ -216,9 +221,10 @@ fn spans_and_surfaces(driver: &mut Driver, watch: &mut Watch) {
         driver,
         code!("fillet"),
         Switched {
-            picks: vec![top_left],
+            picks: vec![top_left.clone(), Aim::Press(qymcad_tool::PressKey::of(code!("add-point"))), top_left],
             values: vec![
                 Typed::number(code!("radius"), 1.0),
+                Typed::number(code!("point-radius"), 2.0),
                 Typed::number(code!("span-start"), 0.25),
                 Typed::number(code!("span-end"), 0.75),
                 Typed::number(code!("edge-span-start"), 0.1),
@@ -234,7 +240,7 @@ fn spans_and_surfaces(driver: &mut Driver, watch: &mut Watch) {
             ],
         },
     );
-    watch.step(driver, "the top left edge of the housing rounded 1 over a span of its own, 0.1 to 0.4", span);
+    watch.step(driver, "the top left edge of the housing rounded over a span of its own, a point R2 past it", span);
     let top_right = Aim::Edge(Point3 { x: HOUSING_WIDTH, y: HOUSING_DEPTH / 2.0, z: HOUSING_HEIGHT });
     let kept = part_tool_switched(
         driver,
