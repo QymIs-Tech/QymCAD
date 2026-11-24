@@ -439,3 +439,48 @@ fn the_top_front_edge_between_two_bosses_rounded_kept_on_its_surface_is_built() 
         );
     }
 }
+
+/// A wall of a side and the volume it holds.
+struct SideHolds {
+    side: ShellSide,
+    volume: f64,
+}
+
+/// A CYLINDER OPENED AT AN END IS WALLED ON EVERY SIDE: a cylinder of R5, 20 tall, its top opened, walled 2 inward,
+/// outward and centred. Reported behaviour: a cylinder opened at its end walled 2 was refused as an internal fault.
+/// Inward it holds `pi (25 * 20 - 9 * 18)`, outward `pi (49 * 22 - 25 * 20)`, centred `pi (36 * 21 - 16 * 19)`.
+#[test]
+fn a_cylinder_opened_at_an_end_is_walled_on_every_side() {
+    let table = [
+        SideHolds { side: ShellSide::Inward, volume: PI * (25.0 * 20.0 - 9.0 * 18.0) },
+        SideHolds { side: ShellSide::Outward, volume: PI * (49.0 * 22.0 - 25.0 * 20.0) },
+        SideHolds { side: ShellSide::Centred, volume: PI * (36.0 * 21.0 - 16.0 * 19.0) },
+    ];
+    let mut wrong = Vec::new();
+    for row in table {
+        let mut k = Kernel::new();
+        let rod = super::fixture::Rod { radius: 5.0, height: 20.0 };
+        k.apply(Ask::new_body(
+            BLOCK,
+            super::fixture::rod_at(rod, Point3::ORIGIN, qymcad_kernel_port::Combine::NewBody),
+        ))
+        .expect("the cylinder");
+        let top = k.face(BLOCK, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: 0.0, y: 0.0, z: 20.0 });
+        let work = Work::Shell(ShellAsk {
+            reach: qymcad_kernel_port::ChainReach::Asked,
+            thickness: qymcad_math::Length::mm(2.0),
+            side: row.side,
+            open: vec![top],
+        });
+        match k.apply(Ask::on(Lands { body: WALL, from: BLOCK }, work, Intent::ChangesFaces)) {
+            Ok(_) => {
+                let v = k.volume(WALL);
+                if !near(v, Within { expected: row.volume, tolerance: 1e-3 }) {
+                    wrong.push(format!("{:?}: {v:.3}, not {:.3}", row.side, row.volume));
+                }
+            }
+            Err(refused) => wrong.push(format!("{:?}: refused {refused:?}", row.side)),
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
