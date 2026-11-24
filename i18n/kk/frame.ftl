@@ -26,6 +26,7 @@ tool-registered-twice = { $count ->
     [one] Бір құрал бір атаумен екі рет тіркелген
    *[other] { $count } құрал бір атаумен екі рет тіркелген
 }
+name-set-numbered = { $name }: жиын { $n } ({ $count })
 name-numbered = { $name } ({ $n })
 
 ## qymcad-tool: commands

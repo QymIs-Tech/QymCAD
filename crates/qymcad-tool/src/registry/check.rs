@@ -277,7 +277,7 @@ impl ToolSpec {
                         faults.push(SpecFault::HandleOnWords { field: key() });
                     }
                 }
-                FieldValue::PerItem(PerItemField { slot, value }) => {
+                FieldValue::PerItem(PerItemField { slot, value, grouping: _ }) => {
                     if self.slot(slot).is_none() {
                         faults.push(unknown(KeyKind::Slot, slot.as_str()));
                     }

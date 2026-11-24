@@ -98,6 +98,10 @@ pub enum ToolEvent {
     /// Undo pressed while a box that takes it stands ([`crate::ToolView::undo_at_box`]): the tool starts
     /// again, empty, and what its box held is not laid.
     Undo,
+    /// "Add a set" under the sets of a slot pressed: a new set opened, the values picked from now on going into it.
+    NewSet(SlotKey),
+    /// The row of a set of a slot pressed: that set picked into from now on.
+    SetChosen(SetAt),
     /// A preview job answered.
     Previewed(PreviewAnswer),
     /// An Apply answered.
@@ -118,6 +122,8 @@ impl ToolEvent {
             | ToolEvent::OfferSaid(_)
             | ToolEvent::Pressed(_)
             | ToolEvent::Folded(_)
+            | ToolEvent::NewSet(_)
+            | ToolEvent::SetChosen(_)
             | ToolEvent::CancelButton
             | ToolEvent::CloseButton => true,
             ToolEvent::Pick(_)
@@ -147,6 +153,15 @@ impl ToolEvent {
             | ToolEvent::Applied(_) => false,
         }
     }
+}
+
+/// A set of the values of a slot ([`crate::SlotSets`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SetAt {
+    /// The slot.
+    pub slot: SlotKey,
+    /// The number of the set.
+    pub set: u32,
 }
 
 /// The elements an expansion of a pick found, for a slot.

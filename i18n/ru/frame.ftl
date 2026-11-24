@@ -29,6 +29,7 @@ tool-registered-twice = { $count ->
     [few] { $count } инструмента зарегистрированы дважды под одним именем
    *[many] { $count } инструментов зарегистрированы дважды под одним именем
 }
+name-set-numbered = { $name }: набор { $n } ({ $count })
 name-numbered = { $name } ({ $n })
 
 ## qymcad-tool: команды

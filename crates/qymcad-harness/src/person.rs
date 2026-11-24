@@ -3,6 +3,7 @@
 //! and opened through the system's chooser, a sketch finished, a part stepped into and left, a row of the tree
 //! selected or reopened. Nothing here reaches the program but through a frame.
 
+mod box_sections;
 use std::path::Path;
 
 use qymcad_doc::{AnyId, FeatureCode};
@@ -10,7 +11,6 @@ use qymcad_home::{Answered, Chosen};
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{
     Aim, BoxCell, Code, CommandId, FieldKey, ItemField, Keyboard, Lit, ModeIs, Opens, Runs, SwitchIs, ToolId,
-    section_open,
 };
 
 use crate::driver::{Driver, Entry};
@@ -231,7 +231,8 @@ impl Driver {
     }
 
     /// TYPE `text` INTO THE ROW OF ONE VALUE of a field of one number for each value of a slot: the row captioned by the
-    /// field's caption and the value's place in the slot.
+    /// field's caption and the value's place in the slot; for a field given per set, `at.item` is the number of the set
+    /// and the row is the set's.
     ///
     /// # Errors
     /// [`DriverError::NoField`] when the tool in hand shows no such row.
@@ -245,7 +246,27 @@ impl Driver {
             .flatten()
             .ok_or_else(missing)?;
         let words = self.harness().say(&caption);
-        let numbered = Phrase::new(key!("name-numbered")).with("name", Arg::Text(words)).with("n", Arg::place(at.item));
+        // a field given per set is typed at the row of the set: the field's caption, the set's place among the sets
+        // standing and how many values it holds
+        let by_set = self
+            .harness()
+            .held(|tool| match tool.spec.field(&at.field).map(|spec| &spec.value) {
+                Some(qymcad_tool::FieldValue::PerItem(per)) if per.grouping == qymcad_tool::Grouping::BySet => {
+                    let values = tool.state.values(&per.slot);
+                    let sets = tool.state.sets.get(&per.slot).cloned().unwrap_or_default();
+                    let place = sets.standing(values).iter().position(|set| *set == at.item)?;
+                    Some(SetRow { place: qymcad_value::count32(place), held: sets.held_by(values, at.item) })
+                }
+                Some(_) | None => None,
+            })
+            .flatten();
+        let numbered = match by_set {
+            Some(row) => Phrase::new(key!("name-set-numbered"))
+                .with("name", Arg::Text(words))
+                .with("n", Arg::place(row.place))
+                .with("count", Arg::count(row.held)),
+            None => Phrase::new(key!("name-numbered")).with("name", Arg::Text(words)).with("n", Arg::place(at.item)),
+        };
         let row = self.harness().say(&numbered);
         let place = self.field_at_geometry(&row).and_then(|node| node.bounds).ok_or_else(missing)?;
         self.click(place.center())?;
@@ -344,52 +365,6 @@ impl Driver {
         )?;
         let words = self.harness().say(&found.word);
         self.press_words(&words)
-    }
-
-    /// Whether the tool in hand lays the switch `switch` in its box: there it is reached once a pick brings the box up.
-    #[must_use]
-    pub fn in_box(&self, switch: &qymcad_tool::SwitchKey) -> bool {
-        self.harness()
-            .held(|tool| {
-                tool.spec
-                    .layout
-                    .sections
-                    .iter()
-                    .flat_map(|s| &s.rows)
-                    .flat_map(|r| &r.cells)
-                    .any(|cell| matches!(cell, BoxCell::Option(qymcad_tool::BoxOption::Switch(key)) if key == switch))
-            })
-            .unwrap_or(false)
-    }
-
-    /// OPEN THE SECTION OF THE BOX that holds `field`, by its title, when it stands folded: a person opens it to reach
-    /// the field.
-    fn open_section_of(&mut self, field: &FieldKey) -> Result<(), DriverError> {
-        self.open_section_holding(|cell| matches!(cell, BoxCell::Field(f) if f.key == *field))
-    }
-
-    /// OPEN THE SECTION OF THE BOX holding a cell `holds` takes, by its title, when it stands folded: a field or a
-    /// switch laid in a folded section is reached as a person reaches it, by opening the section first.
-    fn open_section_holding(&mut self, holds: impl Fn(&BoxCell) -> bool) -> Result<(), DriverError> {
-        let title = self.harness().held(|tool| {
-            let at = tool
-                .spec
-                .layout
-                .sections
-                .iter()
-                .position(|section| section.rows.iter().flat_map(|r| &r.cells).any(&holds))?;
-            let at = u32::try_from(at).ok()?;
-            let section = tool.spec.layout.sections.get(usize::try_from(at).ok()?)?;
-            let folded = !section_open(tool.spec, tool.state, at);
-            folded.then(|| section.title.as_ref().map(|title| title.phrase(&tool.derived.names))).flatten()
-        });
-        match title.flatten() {
-            Some(title) => {
-                let words = self.harness().say(&title);
-                self.press_words(&words)
-            }
-            None => Ok(()),
-        }
     }
 
     /// SELECT with nothing in hand: the first click alone, every next one with Shift held, as a person adds to a
@@ -764,4 +739,10 @@ enum RowWidgets {
     IconFirst,
     /// Any of them.
     Any,
+}
+
+/// The row of a set in the box of the tool in hand: its place among the sets standing and how many values it holds.
+struct SetRow {
+    place: u32,
+    held: usize,
 }

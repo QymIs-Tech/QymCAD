@@ -47,15 +47,27 @@ pub(super) fn typed_at(host: &mut ToolHost, typed: ItemTyped, view: &HostView<'_
         let draft = held.product.as_ref().and_then(Product::request);
         usual::field_value_spec(spec, draft, &held.state.editing, &view.doc).map(|spec| spec.quantity)
     });
-    let slot = match held.tool.spec().field(field).map(|f| &f.value) {
-        Some(FieldValue::PerItem(PerItemField { slot, value: _ })) => slot.clone(),
+    let per = match held.tool.spec().field(field).map(|f| &f.value) {
+        Some(FieldValue::PerItem(per)) => per.clone(),
         Some(FieldValue::Op(_) | FieldValue::Own(_) | FieldValue::Words) | None => {
             return unknown(held, field.as_str());
         }
     };
-    let held_values = held.state.values(&slot).len();
-    if usize::try_from(typed.at.item).is_ok_and(|item| item >= held_values) {
-        held.told = vec![said::notice(&HostSaid::NoSuchItem { count: held_values })];
+    let PerItemField { slot, value: _, grouping } = per;
+    // the first set is the field itself: its row, the bar and the arrows drive one number
+    if grouping == crate::Grouping::BySet && typed.at.item == 0 {
+        return typed_in(host, FieldTyped { field: typed.at.field, text: typed.text }, view);
+    }
+    let values = held.state.values(&slot).to_vec();
+    // a value's own number names a value held; a set's number names a set standing, the new one empty among them
+    let held_here = match grouping {
+        crate::Grouping::Each => usize::try_from(typed.at.item).is_ok_and(|item| item < values.len()),
+        crate::Grouping::BySet => {
+            held.state.sets.get(&slot).cloned().unwrap_or_default().standing(&values).contains(&typed.at.item)
+        }
+    };
+    if !held_here {
+        held.told = vec![said::notice(&HostSaid::NoSuchItem { count: values.len() })];
         return Vec::new();
     }
     if typed.text.trim().is_empty() {

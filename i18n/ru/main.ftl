@@ -1063,6 +1063,7 @@ cmd-profile = Профиль
 cmd-profile-circular = Круговой
 cmd-profile-conic = Коника
 cmd-profile-curvature = Непрерывная кривизна
+cmd-new-set = Добавить набор
 cmd-add-point = Добавить точку
 cmd-add-point-hint = Щёлкайте рёбра там, где встанут точки со своим радиусом; нажмите ещё раз, чтобы выбирать рёбра
 msg-add-point-picked = Точки вдоль ребра — для выбранных рёбер: выберите «Выбранные» в «Рёбрах»

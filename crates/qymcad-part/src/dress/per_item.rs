@@ -22,6 +22,8 @@ pub(super) struct PerItemDraft {
     pub(super) slot: SlotKey,
     pub(super) shown: Condition,
     pub(super) default: FieldDefault,
+    /// Whether each value takes its own number, or each set of values.
+    pub(super) grouping: qymcad_tool::Grouping,
 }
 
 /// THE NUMBER OF EACH VALUE OF A SLOT: one number for every value, each value given its own when one is typed at it -
@@ -39,10 +41,20 @@ pub(super) fn per_item_field(draft: PerItemDraft) -> qymcad_tool::FieldSpec {
     });
     field.default = draft.default;
     field.value = FieldValue::PerItem(PerItemField {
+        grouping: draft.grouping,
         slot: draft.slot,
         value: OpField::Feature { kind: draft.kind, field: draft.first },
     });
     field
+}
+
+/// A record of a blend and the set of the box its value stands in: what the records are ordered by, so the first
+/// record is the first set - the field's.
+pub(super) struct InSet<T> {
+    /// The set of the box.
+    pub(super) set: u32,
+    /// The record.
+    pub(super) record: T,
 }
 
 /// Where the numbers of the values of a slot are read: the slot, its per-item field and the kind of element taken.
@@ -50,12 +62,16 @@ pub(super) struct ItemRead<'a> {
     pub(super) slot: &'a SlotKey,
     pub(super) field: &'a FieldKey,
     pub(super) kind: TopoKind,
+    /// Whether the field holds a number per value or per set of values.
+    pub(super) by: qymcad_tool::Grouping,
 }
 
-/// A value of a slot taken as an element and the number it holds.
+/// A value of a slot taken as an element, the number it holds, and the number its field keeps it under - its place,
+/// or the number of its set ([`ToolState::item_number`]).
 pub(super) struct ItemValue {
     pub(super) pick: Picked,
     pub(super) value: qymcad_doc::Value,
+    pub(super) number: u32,
 }
 
 /// The values of the slot of `at` that are elements of its kind on `source`, in the order of the slot, each with the
@@ -71,8 +87,10 @@ pub(super) fn item_values(
         let Some(pick) = kit::picks_of(std::slice::from_ref(value), at.kind, source, read).first().copied() else {
             continue;
         };
-        let value = inputs.item_value(at.field, item).ok_or_else(|| Wanted::Field(at.field.clone()))?;
-        out.push(ItemValue { pick, value });
+        // a field given per set holds the number of the value's set
+        let numbered = inputs.state().item_number(at.slot, at.by, item);
+        let value = inputs.item_value(at.field, numbered).ok_or_else(|| Wanted::Field(at.field.clone()))?;
+        out.push(ItemValue { pick, value, number: numbered });
     }
     Ok(out)
 }
@@ -167,5 +185,58 @@ pub(super) fn put_set_values(state: &mut ToolState, field: &FieldKey, slot: &Slo
         let Some(set) = sets.iter().skip(1).find(|set| set_names(set.edges, name)) else { continue };
         let entry = FieldEntry::of_input(set.value.input(), FieldOrigin::Reopened);
         state.per_item.insert(ItemField { field: field.clone(), item }, entry);
+    }
+}
+
+/// THE GROUPS OF `items` BY EQUALITY: each item the number of the first item equal to it among the groups met so far,
+/// numbered in the order the groups first come - the sets of the box a blend's records of one size make.
+pub(super) fn groups_of<T: PartialEq>(items: &[T]) -> Vec<u32> {
+    let mut firsts: Vec<&T> = Vec::new();
+    let mut out = Vec::with_capacity(items.len());
+    for item in items {
+        let at = firsts.iter().position(|first| **first == *item).unwrap_or_else(|| {
+            firsts.push(item);
+            firsts.len() - 1
+        });
+        out.push(qymcad_value::count32(at));
+    }
+    out
+}
+
+/// THE SETS OF A BLEND GIVEN BACK AS THE SETS OF `slot` ([`qymcad_tool::SlotSets`]) on a reopen: each value of the slot
+/// into the box set (`groups`, one per record) of the record of `records` naming its pick, a value no record names into
+/// the first. The box sets that hold a value.
+pub(super) fn lay_sets(state: &mut ToolState, slot: &SlotKey, records: &[&TopoRef], groups: &[u32]) -> Vec<u32> {
+    let mut held = qymcad_tool::SlotSets::default();
+    let mut holding: Vec<u32> = Vec::new();
+    for value in state.values(slot).to_vec() {
+        let Some(element) = crate::common::element_of(&value) else { continue };
+        let name = element.sub.name();
+        let at = records.iter().position(|edges| set_names(edges, name));
+        let set = at.and_then(|at| groups.get(at)).copied().unwrap_or(0);
+        held.put(value, set);
+        if !holding.contains(&set) {
+            holding.push(set);
+        }
+    }
+    state.sets.insert(slot.clone(), held);
+    holding
+}
+
+/// The number of each box set (`groups`, one per record; `numbers`, one per record) put back to the field `field` given
+/// per set: the first set's is the field's, which the reopen fills by its name; each later set holding a value
+/// (`holding`) keeps its own.
+pub(super) fn put_set_numbers(
+    state: &mut ToolState,
+    field: &FieldKey,
+    groups: &[u32],
+    numbers: &[&qymcad_doc::Value],
+    holding: &[u32],
+) {
+    for (group, number) in groups.iter().zip(numbers) {
+        if *group > 0 && holding.contains(group) {
+            let entry = FieldEntry::of_input(number.input(), FieldOrigin::Reopened);
+            state.per_item.insert(ItemField { field: field.clone(), item: *group }, entry);
+        }
     }
 }

@@ -73,22 +73,23 @@ fn the_arrow_of_the_radius_of_a_fillet_stands_out_of_the_corner_and_a_drag_moves
     );
 }
 
-/// WITH A RADIUS PER EDGE EACH EDGE'S ARROW MOVES ITS OWN RADIUS ALONE: the top front and top back edges picked,
-/// "Radius per edge" ticked, the back typed 2 - the arrow of the back edge dragged 40 points out moves the back's
-/// radius, the front's stays.
+/// WITH A RADIUS PER SET EACH EDGE'S ARROW MOVES ITS SET'S RADIUS ALONE: the top front edge picked, "Radius per edge"
+/// ticked, "+" pressed and the top back edge picked into the new set, its radius typed 2 - the arrow of the back edge
+/// dragged 40 points out moves the back's set, the front's stays.
 #[test]
-fn with_a_radius_per_edge_the_arrow_of_the_second_edge_moves_its_own_radius_alone() {
+fn with_a_radius_per_set_the_arrow_of_an_edge_moves_the_radius_of_its_set_alone() {
     let mut driver = start("radius-arrow-per-edge");
     Fixture::Block.build(&mut driver).expect("the block");
     let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
     driver.take(&fillet).expect("taken");
-    for aim in [Aim::Edge(TOP_FRONT), Aim::Edge(TOP_BACK)] {
-        driver.click_aim(&aim).expect("clicked");
-        driver.settle().expect("settled");
-    }
+    driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the front");
     driver
         .set_switch(&SwitchIs { key: SwitchKey::of(code!("radius-per-edge")), is: Lit::On })
         .expect("Radius per edge ticked");
+    // the back in a set of its own
+    driver.new_set().expect("a new set");
+    driver.click_aim(&Aim::Edge(TOP_BACK)).expect("the back");
+    driver.settle().expect("settled");
     let own = FieldKey::of(code!("edge-radius"));
     driver.type_item(&ItemField { field: own.clone(), item: 1 }, "2").expect("the back's radius");
     driver.settle().expect("settled");

@@ -343,8 +343,9 @@ pub fn release_every_pick(spec: &ToolSpec, state: &ToolState) -> Back {
     }
     let mut next = state.clone();
     next.slots.clear();
-    // a value given to one pick goes with the pick
+    // a value given to one pick goes with the pick, and the sets of the picks with them
     next.per_item.clear();
+    next.sets.clear();
     Back::Replace(Box::new(next))
 }
 
@@ -434,7 +435,7 @@ pub fn field_value_spec(
     let op = match &field.value {
         FieldValue::Own(spec) => return Some(*spec),
         FieldValue::Words => return None,
-        FieldValue::Op(op) | FieldValue::PerItem(PerItemField { slot: _, value: op }) => op,
+        FieldValue::Op(op) | FieldValue::PerItem(PerItemField { slot: _, value: op, grouping: _ }) => op,
     };
     if let Some(key) = value_key(op, editing, doc) {
         return Some(Specs.spec(*doc, &key));

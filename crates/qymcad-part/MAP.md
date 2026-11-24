@@ -491,7 +491,8 @@ The chamfer of the edges of a body: one setback, two, or a setback and an angle,
   - `fn sized_picks(&self, at: SizedAt<'_, '_>, kind: TopoKind) -> Result<Vec<SizedPick>, Wanted>` - The picks of `kind` of the edges slot with the size of each, in the chamfer's form.
   - `fn own_sizes(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef) -> Result<Vec<EdgeOwnChamfer>, Wanted>` - THE SETS OF THE EDGES PICKED, where "Size per edge" is ticked: one set an edge, its size in the fields at it.
   - `fn edges_of_the_moment(&self, at: SizedAt<'_, '_>, edges: &[SizedPick], faces: &[SizedPick]) -> Vec<EdgeOwnChamfer>` - The edges of the moment of a chamfer of two numbers, each once at its size: an edge picked at its own, an edge of a face picked at the face's.
-- `fn put_sizes(state: &mut ToolState, field: &FieldKey, slot: &SlotKey, sizes: &[EdgeOwnChamfer], number: impl Fn(&ChamferSize) -> qymcad_doc::Value)` - One number of each set of a chamfer's own sizes (`number`) given back to the per-item field `field` of `slot`.
+- `fn put_sizes(state: &mut ToolState, field: &FieldKey, sizes: &[EdgeOwnChamfer], laid: &Laid, number: impl Fn(&ChamferSize) -> qymcad_doc::Value)` - One number of each set of a chamfer's own sizes (`number`) given back to the per-item field `field`, the sets laid once for every number of a size ([`Laid`]).
+- `struct Laid` - The sets of a chamfer's own sizes laid back on a reopen: the box set of each record, by its whole size, and the sets that hold a value.
 - `struct SizedAt` - Where the sizes of the picks of a chamfer are read: its inputs, the document, the body and the form of its size.
 - `struct SizedPick` - A pick of the edges slot of a chamfer and the size in the fields at it.
 - `impl Chamfer`
@@ -935,8 +936,9 @@ THE NUMBERS OF EACH VALUE OF A SLOT OF A BLEND: a field that gives every value o
 
 - `pub(super) struct PerItemDraft` - A number given to each value of a slot of a blend: its key, its caption, the kind of node, the field of the node the first value's number is (the k-th value's is the same field with k), the slot, when it is shown and what it opens at.
 - `pub(super) fn per_item_field(draft: PerItemDraft) -> qymcad_tool::FieldSpec` - THE NUMBER OF EACH VALUE OF A SLOT: one number for every value, each value given its own when one is typed at it - the radius of each vertex picked, the radius of each edge picked, the leg of each edge of a chamfer picked.
+- `pub(super) struct InSet` - A record of a blend and the set of the box its value stands in: what the records are ordered by, so the first record is the first set - the field's.
 - `pub(super) struct ItemRead` - Where the numbers of the values of a slot are read: the slot, its per-item field and the kind of element taken.
-- `pub(super) struct ItemValue` - A value of a slot taken as an element and the number it holds.
+- `pub(super) struct ItemValue` - A value of a slot taken as an element, the number it holds, and the number its field keeps it under - its place, or the number of its set ([`ToolState::item_number`]).
 - `pub(super) fn item_values(inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef, at: &ItemRead<'_>) -> Result<Vec<ItemValue>, Wanted>` - The values of the slot of `at` that are elements of its kind on `source`, in the order of the slot, each with the number its per-item field holds for it (its own, or the field's).
 - `pub(super) fn put_item_values<'v>(state: &mut ToolState, field: &FieldKey, values: impl Iterator<Item = &'v qymcad_doc::Value>)` - The numbers of the values of a slot given back to its per-item field `field` on a reopen: the first is the field's own, read with its name; every other value is given its own, so a value typed apart stays apart.
 - `fn picks_named(edges: &TopoRef) -> Option<Vec<Picked>>` - The picks a set of edges names one by one: an edge picked, edges picked, or a union of them; none for a set described otherwise (the edges of a face).
@@ -945,6 +947,9 @@ THE NUMBERS OF EACH VALUE OF A SLOT OF A BLEND: a field that gives every value o
 - `pub(super) fn sets_of_equal<T>(sets: Vec<T>, same: impl Fn(&T, &T) -> bool, edges: impl Fn(&mut T) -> &mut TopoRef) -> Vec<T>` - THE SETS OF A BLEND OF ONE NUMBER: the sets `sets`, each an edge or the edges of a face with its number, joined where they name edges picked one by one and hold the same number (`same`) - one set of the node, its edges picked, as the sets of edges sharing one size of a pro-CAD's blend; the edges of a face stay a set of their own.
 - `pub(super) struct SetNumber` - A set of a blend and its number, given back on a reopen: the edges it names and the number.
 - `pub(super) fn put_set_values(state: &mut ToolState, field: &FieldKey, slot: &SlotKey, sets: &[SetNumber<'_>])` - THE NUMBERS OF THE SETS OF A BLEND GIVEN BACK TO THE VALUES OF `slot`: each value takes the number of the set naming its pick - the edge among the set's picks, or the face whose edges the set is - as its own, so a set of several edges gives its one number to each of them.
+- `pub(super) fn groups_of<T: PartialEq>(items: &[T]) -> Vec<u32>` - THE GROUPS OF `items` BY EQUALITY: each item the number of the first item equal to it among the groups met so far, numbered in the order the groups first come - the sets of the box a blend's records of one size make.
+- `pub(super) fn lay_sets(state: &mut ToolState, slot: &SlotKey, records: &[&TopoRef], groups: &[u32]) -> Vec<u32>` - THE SETS OF A BLEND GIVEN BACK AS THE SETS OF `slot` ([`qymcad_tool::SlotSets`]) on a reopen: each value of the slot into the box set (`groups`, one per record) of the record of `records` naming its pick, a value no record names into the first.
+- `pub(super) fn put_set_numbers(state: &mut ToolState, field: &FieldKey, groups: &[u32], numbers: &[&qymcad_doc::Value], holding: &[u32])` - The number of each box set (`groups`, one per record; `numbers`, one per record) put back to the field `field` given per set: the first set's is the field's, which the reopen fills by its name; each later set holding a value (`holding`) keeps its own.
 
 ## `qymcad_part::dress::recognise`
 

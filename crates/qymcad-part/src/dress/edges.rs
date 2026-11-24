@@ -19,7 +19,8 @@ use qymcad_tool::{
 use super::FILLET;
 use super::kit::{self, BLOCK, BlockSize, FieldDraft, MANY, Recipe, SlotDraft, SpecBase, WIDER};
 use super::per_item::{
-    ItemRead, PerItemDraft, SetNumber, item_values, per_item_field, put_item_values, put_set_values, sets_of_equal,
+    InSet, ItemRead, PerItemDraft, groups_of, item_values, lay_sets, per_item_field, put_item_values, put_set_numbers,
+    sets_of_equal,
 };
 use super::rule::{Rule, edges_slot};
 use crate::common::{PartFault, tool_id};
@@ -298,6 +299,7 @@ fn transition_mode(t: &Transition, given: Condition) -> qymcad_tool::ModeGroup {
 fn point_fields(at_point: &AtPoint, points: &SlotKey, radius_mode: &Condition) -> PointFields {
     let pointed = Condition::All(vec![Condition::Filled(points.clone()), radius_mode.clone()]);
     let share = per_item_field(PerItemDraft {
+        grouping: qymcad_tool::Grouping::Each,
         key: at_point.share.clone(),
         kind: FeatureCode::Fillet,
         caption: key!("f-share-at-point"),
@@ -307,6 +309,7 @@ fn point_fields(at_point: &AtPoint, points: &SlotKey, radius_mode: &Condition) -
         default: FieldDefault::Number(POINT_SHARE),
     });
     let radius = per_item_field(PerItemDraft {
+        grouping: qymcad_tool::Grouping::Each,
         key: at_point.radius.clone(),
         kind: FeatureCode::Fillet,
         caption: key!("f-radius-at-point"),
@@ -347,6 +350,7 @@ fn point_press(add: &PressKey, radius_mode: Condition, per_edge: &SwitchKey) -> 
 /// radius as it stands (`derive`).
 fn own_radius_field(own: &FieldKey, edges: &SlotKey, shown: Condition) -> qymcad_tool::FieldSpec {
     per_item_field(PerItemDraft {
+        grouping: qymcad_tool::Grouping::BySet,
         key: own.clone(),
         kind: FeatureCode::Fillet,
         caption: key!("f-radius-of-edge"),
@@ -479,7 +483,7 @@ impl Fillet {
         // the edges first, then the faces - every edge of which takes the face's number - the order the reopen puts
         // them back in (`kit::put_edges_or_faces`), so the first set holds the first edge picked; the reopen finds a
         // value's set by the names of its edges
-        let at = |kind| ItemRead { slot: &self.edges, field: &self.own, kind };
+        let at = |kind| ItemRead { slot: &self.edges, field: &self.own, kind, by: qymcad_tool::Grouping::BySet };
         let edges = item_values(inputs, read, source, &at(TopoKind::Edge))?;
         let faces = item_values(inputs, read, source, &at(TopoKind::Face))?;
         // a face's set is its edges but those picked apart, which are sets of their own
@@ -491,11 +495,20 @@ impl Fillet {
             },
             expect: Cardinality::AtLeastOne,
         };
-        let each: Vec<EdgeOwnRadius> = edges
+        // the records in the order of the sets of the box, so the first is the first set - the field's
+        let mut numbered: Vec<InSet<EdgeOwnRadius>> = edges
             .into_iter()
-            .map(|one| EdgeOwnRadius { edge: TopoRef::one(one.pick), radius: one.value })
-            .chain(faces.into_iter().map(|one| EdgeOwnRadius { edge: of_face(one.pick), radius: one.value }))
+            .map(|one| InSet {
+                set: one.number,
+                record: EdgeOwnRadius { edge: TopoRef::one(one.pick), radius: one.value },
+            })
+            .chain(faces.into_iter().map(|one| InSet {
+                set: one.number,
+                record: EdgeOwnRadius { edge: of_face(one.pick), radius: one.value },
+            }))
             .collect();
+        numbered.sort_by_key(|one| one.set);
+        let each: Vec<EdgeOwnRadius> = numbered.into_iter().map(|one| one.record).collect();
         // edges given one radius are one set of the node, its edges picked
         Ok(sets_of_equal(each, |a, b| a.radius == b.radius, |set| &mut set.edge))
     }
@@ -509,7 +522,7 @@ impl Fillet {
         read: &ToolRead<'_>,
         source: qymcad_doc::BodyRef,
     ) -> Result<Vec<PointRadius>, Wanted> {
-        let at = |field| ItemRead { slot: &self.points, field, kind: TopoKind::Edge };
+        let at = |field| ItemRead { slot: &self.points, field, kind: TopoKind::Edge, by: qymcad_tool::Grouping::Each };
         let shares = item_values(inputs, read, source, &at(&self.at_point.share))?;
         let radii = item_values(inputs, read, source, &at(&self.at_point.radius))?;
         // the two fields read over one slot: the k-th share and the k-th radius are of the k-th point
@@ -543,7 +556,12 @@ impl Fillet {
         if kit::chosen(inputs, &self.by.group, &self.by.chord) {
             return Ok(none);
         }
-        let at = ItemRead { slot: &self.vertices, field: &self.at_vertex, kind: TopoKind::Vertex };
+        let at = ItemRead {
+            slot: &self.vertices,
+            field: &self.at_vertex,
+            kind: TopoKind::Vertex,
+            by: qymcad_tool::Grouping::Each,
+        };
         let at_vertices = item_values(inputs, read, source, &at)?
             .into_iter()
             .map(|one| VertexRadius { vertex: TopoRef::one(one.pick), radius: one.value })
@@ -562,6 +580,7 @@ impl Fillet {
 /// The radius at each vertex picked, shown once a vertex is picked and the fillet is by radius.
 fn vertex_radius_field(at_vertex: &FieldKey, vertices: &SlotKey, radius_mode: Condition) -> qymcad_tool::FieldSpec {
     per_item_field(PerItemDraft {
+        grouping: qymcad_tool::Grouping::Each,
         key: at_vertex.clone(),
         kind: FeatureCode::Fillet,
         caption: key!("f-radius-at-vertex"),
@@ -675,9 +694,11 @@ impl Recipe for Fillet {
         // the edges are put back first, in the order they were picked: an edge of the first set follows the field,
         // which the reopen fills with that set's radius by its name; an edge of any other set holds its set's radius
         kit::set_switch(state, &self.per_edge, if fillet.edge_radii.is_empty() { Lit::Off } else { Lit::On });
-        let sets: Vec<SetNumber<'_>> =
-            fillet.edge_radii.iter().map(|own| SetNumber { edges: &own.edge, value: &own.radius }).collect();
-        put_set_values(state, &self.own, &self.edges, &sets);
+        let records: Vec<&TopoRef> = fillet.edge_radii.iter().map(|own| &own.edge).collect();
+        let radii: Vec<&qymcad_doc::Value> = fillet.edge_radii.iter().map(|own| &own.radius).collect();
+        let groups = groups_of(&radii);
+        let holding = lay_sets(state, &self.edges, &records, &groups);
+        put_set_numbers(state, &self.own, &groups, &radii, &holding);
         // The field holds the first vertex's radius (read with its name by the reopen); every other vertex is given
         // its own number back, so a vertex typed apart stays apart.
         for vertex in &fillet.at_vertices {

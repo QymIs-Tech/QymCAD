@@ -122,14 +122,16 @@ fn by_amount(held: &mut HeldTool, field: &FieldKey, moved: &HandleMove, law: Law
 /// opens at the number of the field where it holds none of its own; the first value, or a handle of no value, moves the
 /// field itself.
 fn each_item(held: &mut HeldTool, field: &FieldKey, moved: &HandleMove, law: Law) -> Dragged {
-    let HandleItem::Item { at } = moved.item else {
+    let HandleItem::Item { at: value } = moved.item else {
         return by_amount(held, field, moved, law);
     };
+    let Some(FieldValue::PerItem(per)) = held.tool.spec().field(field).map(|spec| spec.value.clone()) else {
+        return Dragged::Unknown(field.clone());
+    };
+    // a field given per set: the arrow of a value moves the number of its set
+    let at = held.state.item_number(&per.slot, per.grouping, value);
     if at == 0 {
         return by_amount(held, field, moved, law);
-    }
-    if !matches!(held.tool.spec().field(field).map(|spec| &spec.value), Some(FieldValue::PerItem(_))) {
-        return Dragged::Unknown(field.clone());
     }
     let Some(own) = held.state.fields.get(field).cloned() else {
         return Dragged::Unknown(field.clone());

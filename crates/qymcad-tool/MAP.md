@@ -466,6 +466,7 @@ The events of the tool in hand and their payloads, as the frame's input phase re
 - `pub enum ToolEvent` - One event of the tool in hand, read once per frame by the frame's input phase.
 - `impl ToolEvent`
   - `pub fn is_of_bar_or_box(&self) -> bool` - Whether the event comes from the bar or the box of a tool, not from the model or a key: what a view left on after Enter still answers with nothing in hand.
+- `pub struct SetAt` - A set of the values of a slot ([`crate::SlotSets`]).
 - `pub struct DescribedFill` - The elements an expansion of a pick found, for a slot.
 - `pub struct FieldTyped` - Text typed into a field.
 - `pub struct ItemTyped` - Text typed into the field of one value of a slot.
@@ -1135,6 +1136,7 @@ A tool as data: its head, its flow, its modes, switches and presses, its pick sl
 - `pub struct FieldSpec` - A value field, at the geometry.
 - `pub enum FieldValue` - Where the range of a field comes from.
 - `pub struct PerItemField` - A number given to each value of a slot apart.
+- `pub enum Grouping` - HOW THE VALUES OF A SLOT TAKE A NUMBER OF A FIELD GIVEN PER ITEM: each its own, or each set of them its own - the sets a person makes with "Add a set" in the box, as a pro-CAD's blend keeps sets of edges sharing one size.
 - `impl FieldValue`
   - `pub fn op(&self) -> Option<&OpField>` - The number of an operation the field writes, for every value of a slot or once.
 - `pub enum OpField` - A number an operation stores, by the declaration that holds its spec.
@@ -1161,12 +1163,39 @@ A tool as data: its head, its flow, its modes, switches and presses, its pick sl
   - `pub fn handle(&self, key: &HandleKey) -> Option<&HandleSpec>` - The handle `key`.
   - `pub fn words(&self) -> Vec<&MessageKey>` - Every catalogue key the tool shows: its name, the captions and words of its modes, switches and presses, the asks and readouts of its slots and the captions of its fields.
 
+## `qymcad_tool::state::items`
+
+THE FIELDS OF THE VALUES OF A SLOT as a tool's state holds them: the entry and the number of the field of one value,
+
+- `impl ToolState`
+  - `pub fn item_entry(&self, field: &FieldKey, item: u32) -> Option<&FieldEntry>` - What the field of one value holds: its own entry, else its field's.
+  - `pub fn item_number(&self, slot: &SlotKey, grouping: crate::Grouping, item: u32) -> u32` - THE NUMBER OF THE FIELD OF THE VALUE AT `item` OF `slot`, as its per-item entries are kept: the value's place for a field given per value, the number of the value's set for one given per set ([`crate::Grouping`]).
+  - `pub fn item_input(&self, field: &FieldKey, item: u32) -> Option<&ValueInput>` - The value the field of one value reads as: its own, else its field's.
+
+## `qymcad_tool::state::sets`
+
+THE SETS OF THE VALUES OF A SLOT: each value with the number of the set it went into, and the set a value picked
+
+- `pub struct SlotSets` - The sets of the values of a slot: the set of each value put into one, and the set a value picked now goes into.
+- `struct ValueInSet` - A value of a slot and the number of the set it is in.
+- `impl SlotSets`
+  - `pub fn set_of(&self, value: &SlotValue) -> u32` - The set of `value`: the one it was put into, else the set picked into now.
+  - `pub fn current(&self) -> u32` - The set a value picked now goes into.
+  - `pub fn standing(&self, values: &[SlotValue]) -> Vec<u32>` - The sets standing among `values`, in the order of their numbers, and the set picked into now even while it holds none.
+  - `pub fn held_by(&self, values: &[SlotValue], set: u32) -> usize` - How many of `values` stand in the set `set`.
+  - `pub fn current_holds(&self, values: &[SlotValue]) -> bool` - Whether the set picked into now holds one of `values`: a new set is opened only past one that holds a value.
+  - `fn freeze(&mut self, values: &[SlotValue])` - Every one of `values` written down in the set it stands in, so a change of the set picked into moves none.
+  - `pub fn open_new(&mut self, values: &[SlotValue])` - A new set, picked into from now on: the number past every set known; none while the set picked into holds none of `values`, which is already new.
+  - `pub fn forget_gone(&mut self, values: &[SlotValue])` - The values no longer among `values` forgotten: a value taken out and picked again goes into the set picked into then, not the one it left.
+  - `pub fn choose(&mut self, values: &[SlotValue], set: u32)` - The set `set` picked into from now on.
+  - `pub fn put(&mut self, value: SlotValue, set: u32)` - The value `value` put into the set `set`.
+
 ## `qymcad_tool::state`
 
 The state of a tool in hand: what its modes and switches are set to, what its slots hold, what its fields hold as
 
 - `pub struct ToolState` - The state of a tool in hand.
-- `pub struct ItemField` - The field of one value a slot holds: the field, and the place of the value among the values of its slot, first at zero.
+- `pub struct ItemField` - The field of one value a slot holds: the field, and the place of the value among the values of its slot, first at zero - or, for a field given per set of values ([`crate::Grouping::BySet`]), the number of the set.
 - `pub enum Found` - Whether a fact of a tool holds.
 - `impl From<bool> for Found`
   - `fn from(holds: bool) -> Found`
@@ -1184,8 +1213,6 @@ The state of a tool in hand: what its modes and switches are set to, what its sl
   - `pub fn input(&self, field: &FieldKey) -> Option<&ValueInput>` - The value a field reads as, when its text reads as one.
   - `pub fn untouched(&self, field: &FieldKey) -> bool` - Whether the field holds no more than a default: nothing, the spec's default or one the tool derived - what a derived default replaces ([`crate::usual::put_derived_defaults`]), so a value it holds is not one the person gave.
   - `pub fn given(&self, field: &FieldKey) -> Option<&ValueInput>` - The value the person gave the field - typed, dragged, reopened or kept from the tool's last use; `None` for a field that holds a default only ([`ToolState::untouched`]).
-  - `pub fn item_entry(&self, field: &FieldKey, item: u32) -> Option<&FieldEntry>` - What the field of one value holds: its own entry, else its field's.
-  - `pub fn item_input(&self, field: &FieldKey, item: u32) -> Option<&ValueInput>` - The value the field of one value reads as: its own, else its field's.
   - `pub fn words(&self, field: &FieldKey) -> Option<&str>` - The text of a field of words, when it holds some.
   - `pub fn remembered(&self, tool: &ToolId, kept: &[FieldKey]) -> Remembered` - The modes, switches and fields a tool keeps for its next take.
 - `pub struct SlotFill` - What one slot holds: its values and, where the menu of a pick gave them, the description they were found by.

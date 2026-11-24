@@ -1063,6 +1063,7 @@ cmd-profile = Профиль
 cmd-profile-circular = Шеңберлі
 cmd-profile-conic = Коника
 cmd-profile-curvature = Үздіксіз қисықтық
+cmd-new-set = Жиын қосу
 cmd-add-point = Нүкте қосу
 cmd-add-point-hint = Өз радиусы бар нүктелер тұратын жерде қырларды шертіңіз; қырларды таңдау үшін қайта басыңыз
 msg-add-point-picked = Қыр бойындағы нүктелер таңдалған қырларға арналған: «Қырлар» ішінен «Таңдалғандар» таңдаңыз

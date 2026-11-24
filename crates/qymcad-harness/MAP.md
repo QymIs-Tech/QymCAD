@@ -861,6 +861,16 @@ WHAT A TOOL LEFT BEHIND, MEASURED AS A PERSON SEES IT: the bodies the scene show
 - `fn counted_sketch(sketch: &SketchRec) -> SketchOutcome`
 - `fn line_length(sketch: &SketchRec) -> f64` - The lengths of the lines of `sketch` summed, mm.
 
+## `qymcad_harness::person::box_sections`
+
+THE SECTIONS AND THE SETS OF THE BOX OF THE TOOL IN HAND, as a person reaches them: whether the box lays a switch,
+
+- `impl Driver`
+  - `pub fn in_box(&self, switch: &qymcad_tool::SwitchKey) -> bool` - Whether the tool in hand lays the switch `switch` in its box: there it is reached once a pick brings the box up.
+  - `pub(super) fn open_section_of(&mut self, field: &FieldKey) -> Result<(), DriverError>` - OPEN THE SECTION OF THE BOX that holds `field`, by its title, when it stands folded: a person opens it to reach the field.
+  - `pub(super) fn open_section_holding(&mut self, holds: impl Fn(&BoxCell) -> bool) -> Result<(), DriverError>` - OPEN THE SECTION OF THE BOX holding a cell `holds` takes, by its title, when it stands folded: a field or a switch laid in a folded section is reached as a person reaches it, by opening the section first.
+  - `pub fn new_set(&mut self) -> Result<(), DriverError>` - OPEN A NEW SET of the values of a slot of the tool in hand: "+" under the rows of its sets pressed, so the values picked from now on go into it.
+
 ## `qymcad_harness::person`
 
 WHAT A PERSON DOES, in the person's own steps, each made of the driver's gestures: a tool used (taken, its modes and
@@ -883,13 +893,10 @@ WHAT A PERSON DOES, in the person's own steps, each made of the driver's gesture
   - `fn name_beside(&self, value: egui::Rect) -> Option<egui::Rect>` - The field of the name beside the field of a value at `value`: the nearest field on its line to its right.
   - `fn name_under(&self, value: egui::Rect) -> Option<egui::Rect>` - The field of the name under the field of a number of a card at `value`: the nearest field below it whose span across meets the value's, as a card lays the name on a line of its own under the number.
   - `fn text_fields(&self) -> impl Iterator<Item = egui::Rect> + '_` - The places of every field of text shown.
-  - `pub fn type_item(&mut self, at: &ItemField, text: &str) -> Result<(), DriverError>` - TYPE `text` INTO THE ROW OF ONE VALUE of a field of one number for each value of a slot: the row captioned by the field's caption and the value's place in the slot.
+  - `pub fn type_item(&mut self, at: &ItemField, text: &str) -> Result<(), DriverError>` - TYPE `text` INTO THE ROW OF ONE VALUE of a field of one number for each value of a slot: the row captioned by the field's caption and the value's place in the slot; for a field given per set, `at.item` is the number of the set and the row is the set's.
   - `fn keyboard_in(&self, field: &FieldKey) -> bool` - Whether `field` of the tool in hand holds the keyboard.
   - `pub fn set_mode(&mut self, mode: &ModeIs) -> Result<(), DriverError>` - CHOOSE A MODE on the bar of the tool in hand: its button pressed by its words; a group drawn as a list opened first by the choice it shows.
   - `pub fn set_switch(&mut self, switch: &SwitchIs) -> Result<(), DriverError>` - SET A SWITCH on the bar or in the box of the tool in hand: pressed when it stands the other way, the folded section of the box holding it opened first.
-  - `pub fn in_box(&self, switch: &qymcad_tool::SwitchKey) -> bool` - Whether the tool in hand lays the switch `switch` in its box: there it is reached once a pick brings the box up.
-  - `fn open_section_of(&mut self, field: &FieldKey) -> Result<(), DriverError>` - OPEN THE SECTION OF THE BOX that holds `field`, by its title, when it stands folded: a person opens it to reach the field.
-  - `fn open_section_holding(&mut self, holds: impl Fn(&BoxCell) -> bool) -> Result<(), DriverError>` - OPEN THE SECTION OF THE BOX holding a cell `holds` takes, by its title, when it stands folded: a field or a switch laid in a folded section is reached as a person reaches it, by opening the section first.
   - `pub fn select(&mut self, aims: &[Aim]) -> Result<(), DriverError>` - SELECT with nothing in hand: the first click alone, every next one with Shift held, as a person adds to a selection.
   - `pub fn clear_selection(&mut self) -> Result<(), DriverError>` - LET THE SELECTION GO: a click on empty space of the view with nothing in hand, at the top left corner of the view, where no fixture stands.
   - `pub fn new_document(&mut self, kind: NewDoc) -> Result<(), DriverError>` - A NEW DOCUMENT from the File menu; work left unsaved is let go.
@@ -919,6 +926,7 @@ WHAT A PERSON DOES, in the person's own steps, each made of the driver's gesture
 - `const CORNER_INSET: f64` - How far inside the view's top left corner a click that lets the selection go lands, points: clear of the edge, short of the cube drawn in the opposite corner and of every fixture about the middle.
 - `const SAME_COLUMN: f32` - How far apart the left edges of two widgets may stand and still be rows of one column of the tree, in points.
 - `enum RowWidgets` - Which widgets showing some words count as a row of the tree.
+- `struct SetRow` - The row of a set in the box of the tool in hand: its place among the sets standing and how many values it holds.
 
 ## `qymcad_harness::picture`
 
@@ -971,7 +979,7 @@ A CHAIN OF REAL USE: what a person does in the first quarter of an hour, with ev
 - `fn spans_and_surfaces(driver: &mut Driver, watch: &mut Watch)` - A SPAN OF AN EDGE AND A BEVEL KEPT ON ITS SURFACE: the top left edge of the housing rounded 1 over a span of its own ("Span of the edge" 0.25 to 0.75, "Span per edge" 0.1 to 0.4 at the edge), its ends cut square; the top right edge bevelled 1 with "Keep surface" ticked, which its faces hold whole, so it bevels as without it.
 - `fn housing_roundings(driver: &mut Driver, watch: &mut Watch)` - THE ROUNDINGS OF THE HOUSING: a vertical edge rounded 3, the back one by a chord, the front right one with a conic, the top back one by a radius of its own, the bottom right one with a point along it; each a step.
 - `fn holes_in_a_row(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE HOLE REPEATED: the linear pattern taken with nothing selected, the row of the last hole clicked in the tree, 2 copies 12 apart along X typed and Enter - a second hole beside it on the front, the body not copied.
-- `fn rims_rounded(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE RIMS OF THE TWO HOLES OF THE FRONT ROUNDED AS ONE SET: the outer rim of the hole at the middle of the front and of its copy 12 along X, each given 0.5 by "Radius per edge" - one number, so the fillet records one set of two edges.
+- `fn rims_rounded(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE RIMS OF THE TWO HOLES OF THE FRONT ROUNDED IN TWO SETS: the fillet by the radius, the outer rim of the hole at the middle of the front picked, "Radius per edge" ticked and its set given 0.5; "Add a set" pressed, the rim of its copy 12 along X picked into the new set and given 0.8 - two sets of one edge each, as a person makes them in the box.
 - `fn lid(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>` - THE LID: a second part whose sketch stands on the side of the housing, its rectangle extruded with the sketch selected, its outer face extruded again with no sketch.
 - `fn lid_corner(driver: &mut Driver, part: AnyId) -> Result<StepKind, DriverError>` - A CORNER OF THE LID ROUNDED, SET BACK: the three edges meeting at its outer corner nearest the origin, clicked 1 from the corner along each, rounded R1 with the corner set back 1.5 - less than the 2 of the edge across the thickness the outer face was extruded by, more than the radius.
 - `fn inner_rounded(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE INNER EDGES OF THE SHELLED HOUSING ROUNDED 0.5 BY RULE: the rule "the inner edges" chosen in the list of the bar, the housing clicked by its front, every concave edge inside it rounded - the set follows the housing when it is made taller later.

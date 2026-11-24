@@ -69,6 +69,16 @@ pub(super) fn step(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -
             fold_section(held, fold);
             Vec::new()
         }
+        ToolEvent::NewSet(slot) => {
+            let values = held.state.values(&slot).to_vec();
+            held.state.sets.entry(slot).or_default().open_new(&values);
+            Vec::new()
+        }
+        ToolEvent::SetChosen(at) => {
+            let values = held.state.values(&at.slot).to_vec();
+            held.state.sets.entry(at.slot).or_default().choose(&values, at.set);
+            Vec::new()
+        }
         ToolEvent::CancelButton => cancel::pressed(host, view),
         ToolEvent::Undo => take::fresh_again(host, view),
         ToolEvent::CloseButton => take::put_down(host, PutDownWhy::Closed),
@@ -169,6 +179,8 @@ fn applying(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -> Vec<H
         | ToolEvent::HandleMoved(_)
         | ToolEvent::HandleReleased(_)
         | ToolEvent::HandleClicked(_)
+        | ToolEvent::NewSet(_)
+        | ToolEvent::SetChosen(_)
         | ToolEvent::Enter
         | ToolEvent::Esc
         | ToolEvent::Undo
@@ -363,31 +375,45 @@ fn put_value(held: &mut HeldTool, put: SlotPut, how: Put) -> Result<(), HostSaid
 }
 
 /// The fields of the values of a slot follow their values: the value at `at` taken out takes its own numbers with it
-/// and the values after it keep theirs; with no place given every value of the slot gives its own numbers up.
+/// and the values after it keep theirs; with no place given every value of the slot gives its own numbers up. A field
+/// given per set ([`crate::Grouping::BySet`]) keeps its numbers by set, each value keeping its set
+/// ([`crate::SlotSets`]); with no place given the sets go with every number of them.
 pub(super) fn drop_item(held: &mut HeldTool, slot: &SlotKey, at: Option<usize>) {
-    let fields: Vec<_> = held
-        .tool
-        .spec()
-        .fields
-        .iter()
-        .filter(|f| matches!(&f.value, FieldValue::PerItem(PerItemField { slot: of, value: _ }) if of == slot))
-        .map(|f| f.key.clone())
-        .collect();
+    let mut each: Vec<FieldKey> = Vec::new();
+    let mut by_set: Vec<FieldKey> = Vec::new();
+    for field in &held.tool.spec().fields {
+        if let FieldValue::PerItem(PerItemField { slot: of, value: _, grouping }) = &field.value
+            && of == slot
+        {
+            match grouping {
+                crate::Grouping::Each => each.push(field.key.clone()),
+                crate::Grouping::BySet => by_set.push(field.key.clone()),
+            }
+        }
+    }
     let gone = at.and_then(|at| u32::try_from(at).ok());
+    if gone.is_none() {
+        held.state.sets.remove(slot);
+    }
+    // the value gone is forgotten by its sets: picked again, it goes into the set picked into then
+    let values = held.state.values(slot).to_vec();
+    if let Some(sets) = held.state.sets.get_mut(slot) {
+        sets.forget_gone(&values);
+    }
     let kept = std::mem::take(&mut held.state.per_item);
     for (key, entry) in kept {
-        if !fields.contains(&key.field) {
+        if each.contains(&key.field) {
+            match gone {
+                Some(gone) if key.item > gone => {
+                    held.state.per_item.insert(ItemField { field: key.field, item: key.item - 1 }, entry);
+                }
+                Some(gone) if key.item < gone => {
+                    held.state.per_item.insert(key, entry);
+                }
+                Some(_) | None => {}
+            }
+        } else if !by_set.contains(&key.field) || gone.is_some() {
             held.state.per_item.insert(key, entry);
-            continue;
-        }
-        match gone {
-            Some(gone) if key.item > gone => {
-                held.state.per_item.insert(ItemField { field: key.field, item: key.item - 1 }, entry);
-            }
-            Some(gone) if key.item < gone => {
-                held.state.per_item.insert(key, entry);
-            }
-            Some(_) | None => {}
         }
     }
 }

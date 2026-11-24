@@ -1063,6 +1063,7 @@ cmd-profile = Profile
 cmd-profile-circular = Circular
 cmd-profile-conic = Conic
 cmd-profile-curvature = Curvature continuous
+cmd-new-set = Add a set
 cmd-add-point = Add a point
 cmd-add-point-hint = Click edges where points of their own radius go; press again to pick edges
 msg-add-point-picked = Points along an edge are for picked edges: choose Picked in Edges

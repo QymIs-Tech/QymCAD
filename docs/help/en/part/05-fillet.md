@@ -31,12 +31,13 @@ while **Radius per edge** is ticked.
 from one radius to the next with no kink, flat at each radius given; **Straight** goes evenly along the length, like
 a cone.
 
-**A radius per edge**: tick **Radius per edge** in the bar above — a **Radius of the edge** field appears at each picked
-edge. One number for all of them; type another at an edge, or drag the arrow out of the corner at its middle, and that
-edge takes it. Edges the fillet takes along a tangent
-chain go on at the radius of the picked edge they go on from. Where three edges of different radii meet at a corner,
-they meet in one smooth patch. A picked face takes its field's radius on every edge of it. While **Radius per edge** is
-ticked, no corner is offered for a radius at a vertex.
+**Radius per sets of edges**: tick **Radius per edge** in the bar above — the box at the geometry shows a row **Radius
+of the edge: set 1** with its radius, holding the edges picked. Press **Add a set** under the rows to open a new set:
+the edges picked from then on go into it, with a radius of their own. Press the caption of a set to pick into that set
+again. Each set takes its radius; or drag the arrow out of the corner at the middle of an edge, which moves the radius
+of that edge's set. Edges the fillet takes along a tangent chain go on at the radius of the picked edge they go on from.
+Where three edges of different radii meet at a corner, they meet in one smooth patch. A picked face takes the radius of
+its set on every edge of it. While **Radius per edge** is ticked, no corner is offered for a radius at a vertex.
 
 **A point at a corner**: type 0 at a corner, and the fillet runs down to nothing there.
 
@@ -98,9 +99,8 @@ The rest of the edge stays sharp, and each end of the rounding is cut square by 
 at the start and the end of the span along the edge. The end must lie past the start. Tick **Span per edge** to give
 each edge picked a start and an end of its own at that edge.
 
-Edges given the same radius of their own (**Radius per edge**) are kept as one set: reopened, the set's radius
-stands at each of its edges. **Radius of the edge** in the bar changes every edge of the first set; the radius typed
-at an edge changes that edge alone.
+Sets given the same radius are kept as one set. Reopened, the fillet shows one set for each radius, in the order the
+radii first come; **Radius of the edge** in the bar is the radius of the first set.
 
 ## If it did not work
 

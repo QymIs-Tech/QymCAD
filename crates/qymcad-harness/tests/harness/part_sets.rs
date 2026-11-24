@@ -1,6 +1,7 @@
 //! The sets of a blend: edges given one number of their own are one set of the node, as a pro-CAD's blend keeps sets of
 //! edges sharing one size; edges given numbers apart stay sets apart; reopened, each set's number stands at its
-//! values, the field itself holding the first set's.
+//! values, the field itself holding the first set's. Each set is made as a person makes it: "+" in the box, then the
+//! picks that go into it.
 
 use qymcad_harness::Driver;
 use qymcad_harness::Fixture;
@@ -15,6 +16,25 @@ const TOP_FRONT: Point3 = Point3 { x: 20.0, y: 0.0, z: 10.0 };
 const TOP_BACK: Point3 = Point3 { x: 20.0, y: 30.0, z: 10.0 };
 /// The middle of its top face.
 const TOP: Point3 = Point3 { x: 20.0, y: 15.0, z: 10.0 };
+
+/// Two picks made two sets of a blend: the first, the second, and the switch that asks numbers of their own.
+struct TwoSets {
+    first: Aim,
+    second: Aim,
+    own: qymcad_tool::Code,
+}
+
+/// The first pick, its own numbers asked by the switch `own`, "+" pressed for a new set, the second pick into it: two
+/// sets of the slot, as a person makes them in the box.
+fn two_sets(driver: &mut Driver, sets: &TwoSets) {
+    let TwoSets { first, second, own } = sets;
+    driver.click_aim(first).expect("the first pick");
+    driver.settle().expect("settled");
+    driver.set_switch(&SwitchIs { key: SwitchKey::of(own.clone()), is: Lit::On }).expect("numbers of their own asked");
+    driver.new_set().expect("a new set");
+    driver.click_aim(second).expect("the second pick");
+    driver.settle().expect("settled");
+}
 
 /// A set of a blend as recorded: how many edges it names one by one (none for the edges of a face) and its first
 /// number.
@@ -72,13 +92,10 @@ fn sets_of(back: &str) -> Vec<usize> {
     Fixture::Block.build(&mut driver).expect("the block");
     let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
     driver.take(&fillet).expect("taken");
-    for aim in [Aim::Edge(TOP_FRONT), Aim::Edge(TOP_BACK)] {
-        driver.click_aim(&aim).expect("clicked");
-        driver.settle().expect("settled");
-    }
-    driver
-        .set_switch(&SwitchIs { key: SwitchKey::of(code!("radius-per-edge")), is: Lit::On })
-        .expect("Radius per edge ticked");
+    two_sets(
+        &mut driver,
+        &TwoSets { first: Aim::Edge(TOP_FRONT), second: Aim::Edge(TOP_BACK), own: code!("radius-per-edge") },
+    );
     let own = FieldKey::of(code!("edge-radius"));
     driver.type_item(&ItemField { field: own.clone(), item: 0 }, "3").expect("the front's radius");
     driver.type_item(&ItemField { field: own, item: 1 }, back).expect("the back's radius");
@@ -107,13 +124,10 @@ fn the_sets_of_a_fillet_reopened_stand_at_their_edges_and_the_field_changes_the_
         Fixture::Block.build(&mut driver).expect("the block");
         let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
         driver.take(&fillet).expect("taken");
-        for aim in [Aim::Edge(TOP_FRONT), Aim::Edge(TOP_BACK)] {
-            driver.click_aim(&aim).expect("clicked");
-            driver.settle().expect("settled");
-        }
-        driver
-            .set_switch(&SwitchIs { key: SwitchKey::of(code!("radius-per-edge")), is: Lit::On })
-            .expect("Radius per edge ticked");
+        two_sets(
+            &mut driver,
+            &TwoSets { first: Aim::Edge(TOP_FRONT), second: Aim::Edge(TOP_BACK), own: code!("radius-per-edge") },
+        );
         let own = FieldKey::of(code!("edge-radius"));
         driver.type_item(&ItemField { field: own.clone(), item: 0 }, "3").expect("the front's radius");
         driver.type_item(&ItemField { field: own.clone(), item: 1 }, back).expect("the back's radius");
@@ -142,24 +156,22 @@ fn the_sets_of_a_fillet_reopened_stand_at_their_edges_and_the_field_changes_the_
 }
 
 /// A FACE OF A CHAMFER OF TWO LEGS KEEPS ITS SIZE OVER A REOPEN: the top front edge at legs 1 and 1 and the top face at
-/// 2 and 2, "Size per edge" ticked, two sets - the edge, and the three other edges of the face, laid as the edges of
-/// the moment; reopened, each of those edges reads 2; Enter at once records the same two sets.
+/// 2 and 2 in a set of its own made by "Add a set", "Size per edge" ticked, two sets - the edge, and the three other
+/// edges of the face, laid as the edges of the moment; reopened, the second set reads 2; Enter at once records the same
+/// two sets.
 #[test]
 fn a_face_of_a_chamfer_of_two_legs_keeps_its_size_over_a_reopen() {
     let mut driver = start("chamfer-face-reopened");
     Fixture::Block.build(&mut driver).expect("the block");
     let chamfer = driver.tool("part", code!("chamfer")).expect("the chamfer");
     driver.take(&chamfer).expect("taken");
-    for aim in [Aim::Edge(TOP_FRONT), Aim::Face(TOP)] {
-        driver.click_aim(&aim).expect("clicked");
-        driver.settle().expect("settled");
-    }
     driver
         .set_mode(&ModeIs { group: ModeKey::of(code!("size")), choice: ChoiceKey::of(code!("two-distances")) })
         .expect("two legs");
-    driver
-        .set_switch(&SwitchIs { key: SwitchKey::of(code!("size-per-edge")), is: Lit::On })
-        .expect("Size per edge ticked");
+    two_sets(
+        &mut driver,
+        &TwoSets { first: Aim::Edge(TOP_FRONT), second: Aim::Face(TOP), own: code!("size-per-edge") },
+    );
     let leg = FieldKey::of(code!("edge-leg"));
     let leg2 = FieldKey::of(code!("edge-leg2"));
     for field in [&leg, &leg2] {
@@ -181,4 +193,46 @@ fn a_face_of_a_chamfer_of_two_legs_keeps_its_size_over_a_reopen() {
     assert_eq!(made, want, "the sets made");
     assert_eq!(face, Some(2.0), "the leg of an edge of the face reopened");
     assert_eq!(again, want, "the sets after the reopen and Enter");
+}
+
+/// A field of a chamfer given per set and what its two sets are typed.
+struct Typed2<'f> {
+    field: &'f FieldKey,
+    first: &'static str,
+    second: &'static str,
+}
+
+/// TWO SETS OF A CHAMFER ALIKE IN ONE NUMBER STAY TWO SETS OVER A REOPEN: the chamfer by a leg and an angle, the top
+/// front edge in the first set at leg 1 and 30 deg, "Add a set", the top back edge at leg 1 and 60 deg - one number
+/// alike, the other apart; reopened, the second set reads 60 deg and leg 1, not the first set's angle.
+#[test]
+fn two_sets_of_a_chamfer_alike_in_one_number_stay_two_sets_over_a_reopen() {
+    let mut driver = start("chamfer-sets-one-alike");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let chamfer = driver.tool("part", code!("chamfer")).expect("the chamfer");
+    driver.take(&chamfer).expect("taken");
+    driver
+        .set_mode(&ModeIs { group: ModeKey::of(code!("size")), choice: ChoiceKey::of(code!("distance-angle")) })
+        .expect("leg and angle");
+    two_sets(
+        &mut driver,
+        &TwoSets { first: Aim::Edge(TOP_FRONT), second: Aim::Edge(TOP_BACK), own: code!("size-per-edge") },
+    );
+    let leg = FieldKey::of(code!("edge-leg"));
+    let angle = FieldKey::of(code!("edge-angle"));
+    for typed in [Typed2 { field: &leg, first: "1", second: "1" }, Typed2 { field: &angle, first: "30", second: "60" }]
+    {
+        driver.type_item(&ItemField { field: typed.field.clone(), item: 0 }, typed.first).expect("the first set");
+        driver.type_item(&ItemField { field: typed.field.clone(), item: 1 }, typed.second).expect("the second set");
+    }
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    let node = driver.last_node(Some(qymcad_doc::FeatureCode::Chamfer)).expect("the chamfer made");
+    driver.open_row(node).expect("reopened");
+    driver.settle().expect("settled");
+    let second_angle = crate::item_number(&driver, &angle, 1);
+    let second_leg = crate::item_number(&driver, &leg, 1);
+    driver.quit();
+    assert_eq!(second_angle, Some(60.0), "the second set's angle reopened");
+    assert_eq!(second_leg, Some(1.0), "the second set's leg reopened");
 }

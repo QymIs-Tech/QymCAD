@@ -16,7 +16,9 @@ use qymcad_tool::{
 
 use super::CHAMFER;
 use super::kit::{self, FieldDraft, Recipe, SlotDraft, SpecBase};
-use super::per_item::{ItemRead, PerItemDraft, SetNumber, item_values, per_item_field, put_set_values, sets_of_equal};
+use super::per_item::{
+    InSet, ItemRead, PerItemDraft, groups_of, item_values, lay_sets, per_item_field, put_set_numbers, sets_of_equal,
+};
 use super::rule::{Rule, edges_slot};
 use crate::common::{PartFault, element_of, tool_id};
 use qymcad_tool::FrameHooks;
@@ -137,6 +139,7 @@ impl OwnSize {
             ])
         };
         let draft = |key: &FieldKey, caption, first, shown| PerItemDraft {
+            grouping: qymcad_tool::Grouping::BySet,
             key: key.clone(),
             caption,
             kind: FeatureCode::Chamfer,
@@ -386,7 +389,10 @@ impl Chamfer {
     /// The picks of `kind` of the edges slot with the size of each, in the chamfer's form.
     fn sized_picks(&self, at: SizedAt<'_, '_>, kind: TopoKind) -> Result<Vec<SizedPick>, Wanted> {
         let SizedAt { inputs, read, source, form } = at;
-        let read_of = |field| item_values(inputs, read, source, &ItemRead { slot: &self.edges, field, kind });
+        let read_of = |field| {
+            let at = ItemRead { slot: &self.edges, field, kind, by: qymcad_tool::Grouping::BySet };
+            item_values(inputs, read, source, &at)
+        };
         let legs = read_of(&self.own.leg)?;
         let second = match form {
             Form::Leg => None,
@@ -411,7 +417,7 @@ impl Chamfer {
                     Form::TwoLegs => ChamferSize::TwoDistances { first: leg.value, second: other()? },
                     Form::LegAndAngle => ChamferSize::DistanceAngle { distance: leg.value, angle: other()? },
                 };
-                Ok(SizedPick { pick: leg.pick, size })
+                Ok(SizedPick { pick: leg.pick, size, set: leg.number })
             })
             .collect()
     }
@@ -453,7 +459,14 @@ impl Chamfer {
             },
             size: face.size.clone(),
         };
-        let each = edges.iter().map(one).chain(faces.iter().map(of_face)).collect();
+        // the records in the order of the sets of the box, so the first is the first set - the field's
+        let mut numbered: Vec<InSet<EdgeOwnChamfer>> = edges
+            .iter()
+            .map(|pick| InSet { set: pick.set, record: one(pick) })
+            .chain(faces.iter().map(|face| InSet { set: face.set, record: of_face(face) }))
+            .collect();
+        numbered.sort_by_key(|one| one.set);
+        let each = numbered.into_iter().map(|one| one.record).collect();
         // edges given one size are one set of the node, its edges picked
         Ok(sets_of_equal(each, |a, b| a.size == b.size, |set| &mut set.edge))
     }
@@ -474,7 +487,7 @@ impl Chamfer {
             at.read.facts.names_now(at.source, &edges).unwrap_or_default()
         };
         let face_edges: Vec<Vec<NameId>> = faces.iter().map(of_face).collect();
-        kit::edges_now(at.inputs.items(&self.edges), at.source, at.read)
+        let mut numbered: Vec<InSet<EdgeOwnChamfer>> = kit::edges_now(at.inputs.items(&self.edges), at.source, at.read)
             .into_iter()
             .filter_map(|now| {
                 let own = edges.iter().find(|e| e.pick.name == now.name);
@@ -489,26 +502,37 @@ impl Chamfer {
                     found
                 };
                 let sized = own.or_else(of_face)?;
-                Some(EdgeOwnChamfer { edge: TopoRef::one(now), size: sized.size.clone() })
+                Some(InSet {
+                    set: sized.set,
+                    record: EdgeOwnChamfer { edge: TopoRef::one(now), size: sized.size.clone() },
+                })
             })
-            .collect()
+            .collect();
+        // in the order of the sets of the box, so the first record is the first set - the field's
+        numbered.sort_by_key(|one| one.set);
+        numbered.into_iter().map(|one| one.record).collect()
     }
 }
 
-/// One number of each set of a chamfer's own sizes (`number`) given back to the per-item field `field` of `slot`.
+/// One number of each set of a chamfer's own sizes (`number`) given back to the per-item field `field`, the sets laid
+/// once for every number of a size ([`Laid`]).
 fn put_sizes(
     state: &mut ToolState,
     field: &FieldKey,
-    slot: &SlotKey,
     sizes: &[EdgeOwnChamfer],
+    laid: &Laid,
     number: impl Fn(&ChamferSize) -> qymcad_doc::Value,
 ) {
     let values: Vec<qymcad_doc::Value> = sizes.iter().map(|own| number(&own.size)).collect();
-    let mut sets: Vec<SetNumber<'_>> = Vec::with_capacity(values.len());
-    for (own, value) in sizes.iter().zip(&values) {
-        sets.push(SetNumber { edges: &own.edge, value });
-    }
-    put_set_values(state, field, slot, &sets);
+    let numbers: Vec<&qymcad_doc::Value> = values.iter().collect();
+    put_set_numbers(state, field, &laid.groups, &numbers, &laid.holding);
+}
+
+/// The sets of a chamfer's own sizes laid back on a reopen: the box set of each record, by its whole size, and the
+/// sets that hold a value.
+struct Laid {
+    groups: Vec<u32>,
+    holding: Vec<u32>,
 }
 
 /// Where the sizes of the picks of a chamfer are read: its inputs, the document, the body and the form of its size.
@@ -524,6 +548,8 @@ struct SizedAt<'i, 'r> {
 struct SizedPick {
     pick: Picked,
     size: ChamferSize,
+    /// The set of the box it stands in.
+    set: u32,
 }
 
 impl Chamfer {
@@ -607,7 +633,13 @@ impl Recipe for Chamfer {
         kit::set_switch(state, &self.surface, surface_kept(chamfer.overflow));
         kit::set_mode(state, &self.corner.group, self.corner.choice_of(&chamfer.corner));
         kit::set_switch(state, &self.per_edge, if chamfer.edge_sizes.is_empty() { Lit::Off } else { Lit::On });
-        put_sizes(state, &self.own.leg, &self.edges, &chamfer.edge_sizes, |size| match size {
+        // the sets laid once, by the whole size of each record: one number alike does not join two sets
+        let records: Vec<&TopoRef> = chamfer.edge_sizes.iter().map(|own| &own.edge).collect();
+        let all: Vec<&ChamferSize> = chamfer.edge_sizes.iter().map(|own| &own.size).collect();
+        let groups = groups_of(&all);
+        let holding = lay_sets(state, &self.edges, &records, &groups);
+        let laid = Laid { groups, holding };
+        put_sizes(state, &self.own.leg, &chamfer.edge_sizes, &laid, |size| match size {
             ChamferSize::Symmetric { distance }
             | ChamferSize::TwoDistances { first: distance, .. }
             | ChamferSize::DistanceAngle { distance, .. } => distance.clone(),
@@ -617,7 +649,7 @@ impl Recipe for Chamfer {
             ChamferSize::DistanceAngle { .. } => &self.own.angle,
             ChamferSize::TwoDistances { .. } | ChamferSize::Symmetric { .. } => &self.own.leg2,
         };
-        put_sizes(state, second, &self.edges, &chamfer.edge_sizes, |size| match size {
+        put_sizes(state, second, &chamfer.edge_sizes, &laid, |size| match size {
             ChamferSize::TwoDistances { second, .. } | ChamferSize::DistanceAngle { angle: second, .. } => {
                 second.clone()
             }

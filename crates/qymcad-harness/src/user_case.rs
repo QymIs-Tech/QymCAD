@@ -195,7 +195,7 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
     let repeated = holes_in_a_row(driver);
     watch.step(driver, "the hole repeated 12 along the front by a pattern of its row", repeated);
     let rims = rims_rounded(driver);
-    watch.step(driver, "the rims of the two holes rounded 0.5 each by a radius of their own, one set", rims);
+    watch.step(driver, "the rims of the two holes rounded 0.5 and 0.8 in two sets made by Add a set", rims);
     // Off the back, not the side the lid's sketch stands on: a plane standing before that side would take the click
     // meant for the face.
     let back = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH, z: HOUSING_HEIGHT / 2.0 });
@@ -322,24 +322,28 @@ fn holes_in_a_row(driver: &mut Driver) -> Result<StepKind, DriverError> {
     Ok(StepKind::Edit)
 }
 
-/// THE RIMS OF THE TWO HOLES OF THE FRONT ROUNDED AS ONE SET: the outer rim of the hole at the middle of the front and
-/// of its copy 12 along X, each given 0.5 by "Radius per edge" - one number, so the fillet records one set of two
-/// edges.
+/// THE RIMS OF THE TWO HOLES OF THE FRONT ROUNDED IN TWO SETS: the fillet by the radius, the outer rim of the hole at
+/// the middle of the front picked, "Radius per edge" ticked and its set given 0.5; "Add a set" pressed, the rim of its
+/// copy 12 along X picked into the new set and given 0.8 - two sets of one edge each, as a person makes them in the box.
 fn rims_rounded(driver: &mut Driver) -> Result<StepKind, DriverError> {
     let rim = |x: f64| Aim::Edge(Point3 { x, y: 0.0, z: HOUSING_HEIGHT / 2.0 + HOLE_RADIUS });
-    part_tool_switched(
-        driver,
-        code!("fillet"),
-        Switched {
-            picks: vec![rim(HOUSING_WIDTH / 2.0), rim(HOUSING_WIDTH / 2.0 + HOLE_STEP)],
-            values: vec![Typed::number(code!("radius"), 1.0), Typed::number(code!("edge-radius"), 0.5)],
-            switches: vec![switch(code!("radius-per-edge"), qymcad_tool::Lit::On)],
-            modes: vec![
-                mode_of(qymcad_tool::ModeKey::of(code!("by")), code!("by-radius")),
-                mode_of(qymcad_tool::ModeKey::of(code!("profile")), code!("circular")),
-            ],
-        },
-    )
+    let own = qymcad_tool::FieldKey::of(code!("edge-radius"));
+    driver.clear_selection()?;
+    let fillet = driver.tool(PART, code!("fillet"))?;
+    driver.take(&fillet)?;
+    driver.set_mode(&mode_of(qymcad_tool::ModeKey::of(code!("by")), code!("by-radius")))?;
+    driver.click_aim(&rim(HOUSING_WIDTH / 2.0))?;
+    driver.settle()?;
+    driver.set_switch(&switch(code!("radius-per-edge"), qymcad_tool::Lit::On))?;
+    driver.type_item(&qymcad_tool::ItemField { field: own.clone(), item: 0 }, "0.5")?;
+    driver.new_set()?;
+    driver.click_aim(&rim(HOUSING_WIDTH / 2.0 + HOLE_STEP))?;
+    driver.settle()?;
+    driver.type_item(&qymcad_tool::ItemField { field: own, item: 1 }, "0.8")?;
+    driver.enter()?;
+    driver.settle()?;
+    driver.put_down()?;
+    Ok(StepKind::Edit)
 }
 
 /// THE LID: a second part whose sketch stands on the side of the housing, its rectangle extruded with the sketch

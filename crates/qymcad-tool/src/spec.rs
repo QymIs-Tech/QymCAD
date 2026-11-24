@@ -452,9 +452,9 @@ pub enum FieldValue {
     /// Words (the text of a text, a name), taken as they are typed and never read as a formula. Its text is given by
     /// the tool's start, so its default is [`FieldDefault::Derived`]; no handle drives it.
     Words,
-    /// A number the operation stores once for each value of a slot (the radius of each corner of a fillet): the field
-    /// holds the number of every value not given its own, and each value may be given its own
-    /// ([`crate::ToolState::per_item`]).
+    /// A number the operation stores once for each value of a slot (the radius of each corner of a fillet), or once
+    /// for each set of its values ([`crate::Grouping::BySet`]): the field holds the number of every value or set not
+    /// given its own, and each may be given its own ([`crate::ToolState::per_item`]).
     PerItem(PerItemField),
 }
 
@@ -465,6 +465,18 @@ pub struct PerItemField {
     pub slot: SlotKey,
     /// The number, as the operation stores it.
     pub value: OpField,
+    /// Whether each value takes a number of its own, or each set of values ([`crate::SlotSets`]).
+    pub grouping: Grouping,
+}
+
+/// HOW THE VALUES OF A SLOT TAKE A NUMBER OF A FIELD GIVEN PER ITEM: each its own, or each set of them its own - the
+/// sets a person makes with "Add a set" in the box, as a pro-CAD's blend keeps sets of edges sharing one size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Grouping {
+    /// A number per value.
+    Each,
+    /// A number per set of values.
+    BySet,
 }
 
 impl FieldValue {
@@ -472,7 +484,7 @@ impl FieldValue {
     #[must_use]
     pub fn op(&self) -> Option<&OpField> {
         match self {
-            FieldValue::Op(op) | FieldValue::PerItem(PerItemField { slot: _, value: op }) => Some(op),
+            FieldValue::Op(op) | FieldValue::PerItem(PerItemField { slot: _, value: op, grouping: _ }) => Some(op),
             FieldValue::Own(_) | FieldValue::Words => None,
         }
     }

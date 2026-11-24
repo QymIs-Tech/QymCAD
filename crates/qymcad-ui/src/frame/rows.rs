@@ -314,9 +314,12 @@ fn one_line(ui: &mut Ui, laying: &Laying<'_, '_>, line: &Line<'_>, state: &mut T
     });
     said_under_the_row(ui, laying, &fields, state);
     for field in &fields {
-        if let FieldValue::PerItem(PerItemField { slot, value: _ }) = &field.spec.value {
+        if let FieldValue::PerItem(PerItemField { slot, value: _, grouping }) = &field.spec.value {
             let items = Items { field: field.spec, slot, value_at: laying.value_at() };
-            events.extend(item_rows(ui, laying.view, &items, laying.look, state));
+            events.extend(match grouping {
+                qymcad_tool::Grouping::Each => item_rows(ui, laying.view, &items, laying.look, state),
+                qymcad_tool::Grouping::BySet => super::boxed::set_rows(ui, laying.view, &items, laying.look, state),
+            });
         }
     }
     events

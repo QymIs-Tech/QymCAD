@@ -5,6 +5,10 @@
 //! A pick is held as a reference or a point, never as a change of the document: an axis taken from an edge, a point
 //! at the middle of a line, a quadrant of a circle are described here and made by the operation at Apply.
 
+mod items;
+mod sets;
+
+pub use sets::SlotSets;
 use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::{
@@ -54,15 +58,19 @@ pub struct ToolState {
     /// ([`crate::BoxLayout`]); a section not here stands as its spec opens it. A state handed back by a plugin holds none.
     #[serde(default)]
     pub folds: BTreeMap<u32, crate::Fold>,
+    /// The sets of the values of each slot whose fields take a number per set ([`crate::Grouping::BySet`]); a slot not
+    /// here holds its values in the first set. A state handed back by a plugin holds none.
+    #[serde(default)]
+    pub sets: BTreeMap<SlotKey, SlotSets>,
 }
 
 /// The field of one value a slot holds: the field, and the place of the value among the values of its slot, first at
-/// zero.
+/// zero - or, for a field given per set of values ([`crate::Grouping::BySet`]), the number of the set.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct ItemField {
     /// The field.
     pub field: FieldKey,
-    /// The place of the value in its slot.
+    /// The place of the value in its slot, or the number of its set for a field given per set.
     pub item: u32,
 }
 
@@ -104,6 +112,7 @@ impl ToolState {
     #[must_use]
     pub fn taken_at(origin: Origin) -> ToolState {
         ToolState {
+            sets: BTreeMap::new(),
             modes: BTreeMap::new(),
             switches: BTreeMap::new(),
             slots: BTreeMap::new(),
@@ -212,18 +221,6 @@ impl ToolState {
     #[must_use]
     pub fn given(&self, field: &FieldKey) -> Option<&ValueInput> {
         if self.untouched(field) { None } else { self.input(field) }
-    }
-
-    /// What the field of one value holds: its own entry, else its field's.
-    #[must_use]
-    pub fn item_entry(&self, field: &FieldKey, item: u32) -> Option<&FieldEntry> {
-        self.per_item.get(&ItemField { field: field.clone(), item }).or_else(|| self.entry(field))
-    }
-
-    /// The value the field of one value reads as: its own, else its field's.
-    #[must_use]
-    pub fn item_input(&self, field: &FieldKey, item: u32) -> Option<&ValueInput> {
-        self.item_entry(field, item)?.input.value()
     }
 
     /// The text of a field of words, when it holds some.

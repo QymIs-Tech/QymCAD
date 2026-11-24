@@ -26,6 +26,7 @@ tool-registered-twice = { $count ->
     [one] One tool is registered twice under the same name
    *[other] { $count } tools are registered twice under the same name
 }
+name-set-numbered = { $name }: set { $n } ({ $count })
 name-numbered = { $name } ({ $n })
 
 ## qymcad-tool: commands

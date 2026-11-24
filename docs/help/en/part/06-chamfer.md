@@ -32,10 +32,11 @@ rule, the sizes and the ticks it was last applied with. A size per edge is offer
 **Along tangent edges** in the bar above works as for a fillet: ticked, the edges that go on smoothly from a picked edge
 are cut with it; unticked, only the picked edges, the chamfer ending square at their ends.
 
-**A size per edge**: tick **Size per edge** in the bar above — a **Leg of the edge** field appears at each picked edge,
-and in the asymmetric ways a **Second leg of the edge** or an **Angle of the edge** too. They open at the chamfer's
-size; type another at an edge and that edge takes it. Edges the chamfer takes along a tangent chain go on at the size of
-the picked edge they go on from. A picked face takes its fields' size on every edge of it.
+**A size per sets of edges**: tick **Size per edge** in the bar above — the box at the geometry shows a row **Leg of the
+edge: set 1** with its leg (and in the asymmetric ways its second leg or its angle), holding the edges picked. Press
+**Add a set** under the rows to open a new set: the edges picked from then on go into it, with a size of their own;
+press the caption of a set to pick into it again. Edges the chamfer takes along a tangent chain go on at the size of the
+picked edge they go on from. A picked face takes the size of its set on every edge of it.
 
 **Keep surface** under **More options** in the box at the geometry: where the chamfer would run off its face past an
 edge - a lip narrower than the chamfer, a step it runs over - unticked it rolls along that edge; ticked it keeps to the

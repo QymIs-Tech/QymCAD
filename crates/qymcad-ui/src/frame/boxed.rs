@@ -365,7 +365,12 @@ pub(super) fn item_rows(
             super::rows::up_to(ui, left + items.value_at);
             item_field(
                 ui,
-                &ItemAt { at, held, shared: &shared, id: state.field_id(&items.field.key).with(("item", item)) },
+                &ItemAt {
+                    to: Writes::Item(at),
+                    held,
+                    shared: &shared,
+                    id: state.field_id(&items.field.key).with(("item", item)),
+                },
             )
         });
         events.extend(row.inner);
@@ -373,9 +378,80 @@ pub(super) fn item_rows(
     events
 }
 
+/// THE ROWS OF A FIELD OF ONE NUMBER FOR EACH SET OF THE VALUES OF ITS SLOT ([`qymcad_tool::SlotSets`]): one row a set
+/// standing, in the order of their numbers, captioned by the field's caption, the set's place and how many values it
+/// holds ("Radius of the edge: set 2 (3)"), the set picked into now lit; a press on the caption picks into that set
+/// ([`ToolEvent::SetChosen`]). The first set's row is the field itself, so the bar, the arrows and the row drive one
+/// number; every other set's row holds the set's own number, or nothing while it takes the field's. Under the rows of
+/// the first such field of the slot, "Add a set" opens a new set ([`ToolEvent::NewSet`]) - offered while the set
+/// picked into holds a value, a set with none being new already.
+pub(super) fn set_rows(
+    ui: &mut Ui,
+    view: &ToolView<'_>,
+    items: &Items<'_>,
+    look: &BoxLook<'_>,
+    state: &ToolFrameState,
+) -> Vec<ToolEvent> {
+    let mut events = Vec::new();
+    let caption = look.words.say(&view.derived.field_words(items.field));
+    let shared = view.state.entry(&items.field.key).map_or("", |entry| entry.text.as_str()).to_owned();
+    let values = view.state.values(items.slot);
+    let sets = view.state.sets.get(items.slot).cloned().unwrap_or_default();
+    for (place, set) in (0u32..).zip(sets.standing(values)) {
+        let numbered = Phrase::new(key!("name-set-numbered"))
+            .with("name", Arg::Text(caption.clone()))
+            .with("n", Arg::place(place))
+            .with("count", Arg::count(sets.held_by(values, set)));
+        let row = ui.horizontal(|ui| {
+            let left = ui.cursor().left();
+            let mut row_events = Vec::new();
+            if ui.selectable_label(set == sets.current(), look.words.say(&numbered)).clicked() {
+                row_events.push(ToolEvent::SetChosen(qymcad_tool::SetAt { slot: items.slot.clone(), set }));
+            }
+            super::rows::up_to(ui, left + items.value_at);
+            let at = ItemField { field: items.field.key.clone(), item: set };
+            let id = state.field_id(&items.field.key).with(("set", set));
+            // the first set is the field: its text, typed as the field's
+            let typed = if set == 0 {
+                let to = Writes::Field(items.field.key.clone());
+                item_field(ui, &ItemAt { to, held: shared.clone(), shared: "", id })
+            } else {
+                let held = view.state.per_item.get(&at).map_or(String::new(), |entry| entry.text.clone());
+                item_field(ui, &ItemAt { to: Writes::Item(at), held, shared: &shared, id })
+            };
+            row_events.extend(typed);
+            row_events
+        });
+        events.extend(row.inner);
+    }
+    let by_set_of_slot = |field: &&FieldSpec| match &field.value {
+        FieldValue::PerItem(per) => per.slot == *items.slot && per.grouping == qymcad_tool::Grouping::BySet,
+        FieldValue::Op(_) | FieldValue::Own(_) | FieldValue::Words => false,
+    };
+    let first_of_slot = view.spec.fields.iter().find(by_set_of_slot);
+    if first_of_slot.is_some_and(|field| field.key == items.field.key) {
+        let add = ui.add_enabled(
+            sets.current_holds(values),
+            egui::Button::new(look.words.say(&Phrase::new(key!("cmd-new-set")))),
+        );
+        if add.clicked() {
+            events.push(ToolEvent::NewSet(items.slot.clone()));
+        }
+    }
+    events
+}
+
+/// What a row of a value or a set writes as it is typed: the number of that value or set, or the field itself.
+enum Writes {
+    /// The number of a value or of a set.
+    Item(ItemField),
+    /// The field.
+    Field(FieldKey),
+}
+
 /// One value of a field given to each value of a slot apart: where it stands, what it holds, what the field holds.
 struct ItemAt<'a> {
-    at: ItemField,
+    to: Writes,
     held: String,
     shared: &'a str,
     id: Id,
@@ -389,7 +465,10 @@ fn item_field(ui: &mut Ui, item: &ItemAt<'_>) -> Vec<ToolEvent> {
     let edit = TextEdit::singleline(&mut text).id(item.id).hint_text(item.shared);
     let typed = ui.add_sized(egui::vec2(FIELD_WIDTH, height), edit);
     if text != item.held {
-        events.push(ToolEvent::TypedAt(ItemTyped { at: item.at.clone(), text }));
+        events.push(match &item.to {
+            Writes::Item(at) => ToolEvent::TypedAt(ItemTyped { at: at.clone(), text }),
+            Writes::Field(field) => ToolEvent::Typed(FieldTyped { field: field.clone(), text }),
+        });
     }
     if entered(ui, &typed) {
         events.push(ToolEvent::Enter);

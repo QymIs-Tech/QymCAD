@@ -83,6 +83,7 @@ impl Span {
         let each = Condition::All(vec![kit::when_on(&self.switch), kit::when_on(&self.per_edge)]);
         let own = |key: &FieldKey, caption, first| {
             per_item_field(PerItemDraft {
+                grouping: qymcad_tool::Grouping::Each,
                 key: key.clone(),
                 kind: FeatureCode::Fillet,
                 caption,
@@ -132,7 +133,7 @@ impl Span {
         // the edges first, then the faces - every edge of which takes the face's span but those picked apart - the
         // order the reopen puts them back in (`kit::put_edges_or_faces`), so the first set holds the first edge
         // picked; the reopen finds a value's set by the names of its edges
-        let at = |field, kind| ItemRead { slot: on.edges, field, kind };
+        let at = |field, kind| ItemRead { slot: on.edges, field, kind, by: qymcad_tool::Grouping::Each };
         let edges = item_values(inputs, read, on.source, &at(&self.own_start, TopoKind::Edge))?;
         let edge_ends = item_values(inputs, read, on.source, &at(&self.own_end, TopoKind::Edge))?;
         let faces = item_values(inputs, read, on.source, &at(&self.own_start, TopoKind::Face))?;
