@@ -195,6 +195,7 @@ pub(in crate::dress) fn thread(bench: &WorkbenchId) -> Result<Dressing, PartFaul
     ];
     // A left hand cuts the same groove mirrored.
     contract.switches = vec![SwitchCase {
+        mode: None,
         switch: SwitchIs { key: recipe.left.clone(), is: Lit::On },
         outcome: ModeOutcome::Builds(result.clone()),
     }];

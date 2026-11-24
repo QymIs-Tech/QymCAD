@@ -212,7 +212,7 @@ fn passed_through(session: &mut dyn KernelSession, job: &NodeJob, pieces: usize,
     let copy = BodyOperation {
         body: job.op.body,
         source: Some(source),
-        work: Work::Move(MoveAsk { by: Placement::IDENTITY }),
+        work: Work::Move(MoveAsk { by: Placement::IDENTITY, names: qymcad_kernel_port::MovedNames::Kept }),
         roles: RoleRecipe { node: job.op.roles.node, book: job.op.roles.book.clone(), sources: RoleSources::NodeOnly },
         intent: Intent::Places,
     };

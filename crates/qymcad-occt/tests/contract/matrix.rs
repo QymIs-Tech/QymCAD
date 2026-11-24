@@ -94,6 +94,8 @@ fn top(k: &Kernel) -> qymcad_kernel_port::NameId {
 /// A fillet of `edges` of `body` at `radius`.
 pub(crate) fn fillet(edges: Vec<qymcad_kernel_port::NameId>, radius: f64) -> Work {
     Work::Fillet(FilletAsk {
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges },
         radius: FilletRadius::Constant { radius: Length::mm(radius) },
         chain: qymcad_kernel_port::ChainReach::Tangent,

@@ -82,7 +82,11 @@ pub(crate) fn attempt(sized: &Sized<'_>) -> Result<Attempted, Refused> {
         Ok(shape) => return Ok(Attempted::as_asked(shape)),
         Err(refused) => refused,
     };
-    let over_ceiling = matches!(first.reason(), RefusalReason::ToleranceOverCeiling { .. });
+    let over_ceiling = matches!(
+        first.reason(),
+        RefusalReason::ToleranceOverCeiling { .. }
+            | RefusalReason::BlendNotBuilt { stage: qymcad_kernel_port::BlendStage::OverCeiling, .. }
+    );
     if told_as_is(&first.reason()) {
         return Err(first);
     }

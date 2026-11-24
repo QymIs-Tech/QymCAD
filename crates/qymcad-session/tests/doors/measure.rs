@@ -176,6 +176,7 @@ fn a_hole_a_boss_and_a_rounding_read_their_sizes_and_the_measure_changes_nothing
         .map(|line| line.name)
         .expect("the upright edge at (-10, -10)");
     let rounding = bench.feature(FeatureKind::Fillet(FilletFeature {
+        partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(block),
         edges: TopoRef::picks(vec![bench.pick(block, upright)]),
         radius: Value::literal(2.0),
@@ -187,6 +188,8 @@ fn a_hole_a_boss_and_a_rounding_read_their_sizes_and_the_measure_changes_nothing
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,
         section: qymcad_doc::FilletSection::Circular,
+        tangency: Value::literal(1.0),
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
     }));
     let across = wall_diameter(&bench, rounding);
     if !across.is_some_and(|d| (d - 4.0).abs() < 1e-3) {
@@ -228,6 +231,7 @@ fn a_chamfer_stands_at_45_to_the_top_and_two_faces_of_a_block_at_90() {
         },
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::ChamferCorner::Flat,
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
         edge_sizes: Vec::new(),
     }));
     let slant = Vec3 { x: 0.0, y: -1.0, z: 1.0 } * (1.0 / 2f64.sqrt());

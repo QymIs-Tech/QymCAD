@@ -31,6 +31,7 @@ mod canvas;
 mod cube;
 mod event;
 mod frame;
+mod ghost;
 mod handles;
 mod marks;
 mod navigate;

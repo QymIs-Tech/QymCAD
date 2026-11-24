@@ -444,6 +444,20 @@ impl Driver {
         self.harness.held(|tool| tool.spec.id.clone())
     }
 
+    /// HOW MANY VALUES THE TOOL IN HAND HOLDS in all its slots together; `None` with no tool in hand, so a count of
+    /// none is never read off a tool that fell out of the hand. One slot is counted by [`Driver::held_count`].
+    #[must_use]
+    pub fn values_held(&self) -> Option<usize> {
+        self.harness.held(|tool| tool.state.slots.values().map(|fill| fill.values().len()).sum())
+    }
+
+    /// HOW MANY EDGES THE TOOL IN HAND LIGHTS as the ones it will take beyond its clicks, before Enter
+    /// (`Derived::taken`); none with no tool in hand.
+    #[must_use]
+    pub fn edges_lit(&self) -> usize {
+        self.harness.held(|tool| tool.derived.taken.len()).unwrap_or(0)
+    }
+
     /// Whether the tool in hand holds a step it made until Enter, taken back when it is put down (a joint made at its
     /// second click).
     #[must_use]
@@ -462,19 +476,26 @@ impl Driver {
         Ok(())
     }
 
-    /// PUT THE TOOL IN HAND DOWN: Esc until nothing is in hand, at most as many times as a tool has steps back.
+    /// PUT THE TOOL IN HAND DOWN: Esc until nothing is in hand, at most as many times as a tool has steps back - one
+    /// out of a field, one for each value its slots hold, and the tool put down.
     ///
     /// # Errors
-    /// [`DriverError::StillBusy`] when the program does not come to rest after a key.
+    /// [`DriverError::StillBusy`] when the program does not come to rest after a key; [`DriverError::StillInHand`] when
+    /// the tool is still in hand after every Esc it was given.
     pub fn put_down(&mut self) -> Result<(), DriverError> {
         self.give_up_drag()?;
-        for _ in 0..PUT_DOWN_TRIES {
+        let held = u32::try_from(self.values_held().unwrap_or(0)).unwrap_or(u32::MAX);
+        let tries = PUT_DOWN_TRIES.saturating_add(held);
+        for _ in 0..tries {
             if self.tool_in_hand().is_none() {
                 return Ok(());
             }
             self.escape()?;
         }
-        Ok(())
+        match self.tool_in_hand() {
+            None => Ok(()),
+            Some(tool) => Err(DriverError::StillInHand { tool, escapes: tries }),
+        }
     }
 }
 

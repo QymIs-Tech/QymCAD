@@ -387,6 +387,11 @@ What a tool asks of the operations without holding the session: whether a reques
 
 - `pub trait OpDoor` - The door a tool asks: the check and the preview of a request, never the write.
 - `pub struct PreviewBody` - THE BODY A TRIAL WOULD LAND, as a preview shows it: the trial's body with its notes, and the triangles of the faces of it the node adds - those the body it works on does not have, by name - which the preview fills (the released preview filled the triangles of a command's new faces, `new_faces`).
+- `pub struct Ghost` - THE GHOST OF A ROUNDING REFUSED: the ribbon of the radius asked along each edge the kernel named, in the frame of the part, and where the part stands - what the view draws where the rounding would run past a face.
+- `pub struct Ribbon` - The ribbon of a rounding along one edge: the sections of its rolling ball from end to end.
+- `pub struct RefusedPreview` - A request refused before or by its trial, and the ghost of what it asked where the kernel refused a rounding.
+- `impl RefusedPreview`
+  - `pub fn of(refusal: Refusal) -> RefusedPreview` - A refusal with no ghost.
 - `pub enum Preview` - What a preview of a request shows.
 - `pub trait ClipDoor` - What a tool reads of the clipboard without holding the session.
 - `pub struct NothingHeld` - A clipboard that holds nothing: every paste is `None`.
@@ -482,7 +487,7 @@ The requests about a body rather than a node: moved by the gizmo or a number typ
 - `pub(super) fn accept_refusal(view: DocView<'_>, accept: &AcceptNodeFound) -> Option<Refusal>` - The check of the names found by place accepted: the node is there and holds every name to be replaced.
 - `pub(super) fn look_refusal(view: DocView<'_>, look: &BodyLook) -> Option<Refusal>` - The check of the look of a body: the body and its part are there.
 - `pub(super) fn move_body(edit: &mut Edit<'_>, moved: &MoveBody) -> Result<Applied, Refusal>` - Moves a body: the step is added to the move node of the body, made at the rollback bar when there is none, so every gizmo step and every number typed at the gizmo accumulates into one node.
-- `fn move_node_of(view: DocView<'_>, body: BodyRef) -> Option<Id<Node>>` - The move node of a body: the node itself when the body is the own body of a move, else the first move that reads the body.
+- `fn move_node_of(view: DocView<'_>, body: BodyRef) -> Option<Id<Node>>` - The move node of a body: the node itself when the body is the own body of a move (a copy moved included: stepping it moves the copy), else the first move that moves the body itself - a copy made of the body leaves the body where it was, so a step of the body never lands in the copy's node.
 - `struct Six` - The six numbers of a rigid move, as evaluated.
 - `fn accumulate(edit: &mut Edit<'_>, node: Id<Node>, step: &MoveBy) -> Result<(), Refusal>` - Adds `step` to the move node `node`: the step acts on the result of the moves before it (swapped, a drag after a turn would move along the old axes).
 - `enum Axes` - Which three numbers of a move.
@@ -644,6 +649,7 @@ The behaviour of the kinds that change a body in place: fillet, chamfer, shell, 
 - `const AT_VERTEX: Span` - A fillet radius at one vertex: the span of the edge, or exactly zero - the rounding brought to a point there, which the kernel takes as a point only at zero itself (`ChFi3d_Builder` compares the end of a section with zero exactly); zero at a corner of a block lands sound (`a_radius_of_zero_at_a_vertex_brings_a_rounding_to_a_point`).
 - `const ALONG: Span` - Where a radius set along an edge of a fillet stands, a share of the edge's length from its start: strictly inside the edge, a hundredth off either end - nearer, the point is the vertex, which takes a radius of its own.
 - `const RHO: Span` - The shoulder of a conic section of a fillet: a share of the line from the middle of its chord to the meeting of the tangents, strictly inside it - nought is the chord, one the corner; a hundredth off either end keeps the conic's middle weight within 0.0101 .. 99 (rho / (1 - rho)), which the kernel's section takes.
+- `const TANGENCY_WEIGHT: Span` - The weight of the tangency of a section continuous in curvature: the kernel lays its second pole 0.15 of the way from where it touches a face to where the tangents meet at the weight 1, and takes that share strictly under 0.5 - 3.2 keeps under it; a tenth lays a section all but square at its faces.
 - `const SETBACK: Span` - A chamfer setback.
 - `const CORNER_SETBACK: Span` - How far a corner of a fillet or of a chamfer stands back from its vertex, along each rounding or bevel, from a twentieth of a millimetre: a corner no farther than its radius or its legs reach is refused by the kernel, and one not standing back at all is the corner as the roundings meet or the flat corner of the bevels, which the bar asks without a setback.
 - `const BEVEL: Span` - The angle of a chamfer from its reference face: a bevel lies strictly between the two faces.

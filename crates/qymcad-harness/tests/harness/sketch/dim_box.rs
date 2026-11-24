@@ -178,7 +178,7 @@ fn dimensions(driver: &mut qymcad_harness::Driver) -> usize {
 
 /// Whether the tool in hand holds a pick.
 fn holds_a_pick(driver: &qymcad_harness::Driver) -> bool {
-    driver.harness().held(|held| held.state.slots.values().any(|slot| !slot.values.is_empty())).unwrap_or(false)
+    driver.harness().held(|held| held.state.slots.values().any(|slot| !slot.values().is_empty())).unwrap_or(false)
 }
 
 /// ESC IN THE DIMENSION TOOL: the line picked and its label following the pointer, one Esc lets every pick go, the

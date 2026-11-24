@@ -233,7 +233,7 @@ fn profiles(w: &mut dyn Walker, kind: &mut FeatureKind) {
 
 /// Walks a chamfer: its body, its edges, the edges of its sets, its reference face and the edges it turns.
 fn chamfer_refs(w: &mut dyn Walker, chamfer: &mut ChamferFeature) {
-    let ChamferFeature { source, edges, size: _, reference, reach: _, corner: _, edge_sizes } = chamfer;
+    let ChamferFeature { source, edges, size: _, reference, reach: _, corner: _, edge_sizes, overflow: _ } = chamfer;
     walk_body(w, source);
     topo(w, edges);
     for own in edge_sizes {
@@ -264,6 +264,9 @@ fn finishes(w: &mut dyn Walker, kind: &mut FeatureKind) {
             corner: _,
             by: _,
             section: _,
+            tangency: _,
+            overflow: _,
+            partial: _,
         }) => {
             walk_body(w, source);
             topo(w, edges);
@@ -281,7 +284,7 @@ fn finishes(w: &mut dyn Walker, kind: &mut FeatureKind) {
             }
         }
         FeatureKind::Chamfer(chamfer) => chamfer_refs(w, chamfer),
-        FeatureKind::Shell(ShellFeature { source, open: faces, thickness: _, side: _ })
+        FeatureKind::Shell(ShellFeature { source, open: faces, thickness: _, side: _, reach: _ })
         | FeatureKind::RemoveFace(RemoveFaceFeature { source, faces })
         | FeatureKind::PushFace(PushFaceFeature { source, face: faces, distance: _ })
         | FeatureKind::Thread(ThreadFeature { source, rim: faces, size: _, run: _ })
@@ -441,7 +444,7 @@ fn copies(w: &mut dyn Walker, kind: &mut FeatureKind) {
             walk_body(w, base);
             walk_body(w, tool);
         }
-        FeatureKind::Move(MoveFeature { source, by: _ })
+        FeatureKind::Move(MoveFeature { source, by: _, keeps: _ })
         | FeatureKind::Piece(PieceFeature { source })
         | FeatureKind::MeshSolid(MeshSolidFeature { source, simplify: _ })
         | FeatureKind::MeshRecognised(MeshRecognisedFeature { source, tolerance: _, sharp: _, simplify: _ }) => {

@@ -43,15 +43,15 @@ pub use naming::{
     NamedAfter, NewName, NoNames, Side, VertexEnd, VertexName,
 };
 pub use ops::{
-    BlockSize, BodyOperation, BooleanAsk, ChainReach, ChamferAsk, ChamferCorner, ChamferSize, Combine, Continuity,
-    Crossing, DraftAsk, EdgeChamfer, EdgeChoice, EdgeRadius, FaceOn, FaceSet, FeatureCopy, FeaturePatternAsk,
-    FilletAsk, FilletCorner, FilletRadius, FilletSection, Hand, HelicalAsk, HelixKind, HelixPitch, HelixRun, HoleAsk,
-    HoleDepth, HoleSite, HoleTool, ImportAsk, Joining, LoftAsk, LoftResult, LoftWalls, MeshAsk, MirrorAsk, MirrorKeeps,
-    MoveAsk, OffsetAsk, OpKind, PatchAsk, PatternAsk, PiecesTaken, PlacedWire, PlateJoin, PrimitiveAsk, PrimitiveShape,
-    PrismAsk, PrismReach, Profiles, PushAsk, RadiusAlong, RadiusAt, RadiusTransition, Recess, RecogniseAsk,
-    ReferenceFace, ReplaceAsk, RevolveAsk, RevolveTurn, ShellAsk, ShellSide, SiteName, SourceUse, SplitAsk,
-    SplitFacesAsk, StitchAsk, SweepAsk, SweepPath, TakeSolidAsk, ThickenAsk, ToolEnds, ToolSpan, TrimAsk, UpToWay, Way,
-    Work,
+    BlendOverflow, BlockSize, BodyOperation, BooleanAsk, ChainReach, ChamferAsk, ChamferCorner, ChamferSize, Combine,
+    Continuity, Crossing, DraftAsk, EdgeChamfer, EdgeChoice, EdgeRadius, FaceOn, FaceSet, FeatureCopy,
+    FeaturePatternAsk, FilletAsk, FilletCorner, FilletPartial, FilletRadius, FilletSection, Hand, HelicalAsk,
+    HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, ImportAsk, Joining, LoftAsk, LoftResult,
+    LoftWalls, MeshAsk, MirrorAsk, MirrorKeeps, MoveAsk, MovedNames, OffsetAsk, OpKind, PatchAsk, PatternAsk,
+    PiecesTaken, PlacedWire, PlateJoin, PrimitiveAsk, PrimitiveShape, PrismAsk, PrismReach, Profiles, PushAsk,
+    RadiusAlong, RadiusAt, RadiusTransition, Recess, RecogniseAsk, ReferenceFace, ReplaceAsk, RevolveAsk, RevolveTurn,
+    ShellAsk, ShellSide, SiteName, SourceUse, SplitAsk, SplitFacesAsk, StitchAsk, SweepAsk, SweepPath, TakeSolidAsk,
+    ThickenAsk, ToolEnds, ToolSpan, TrimAsk, UpToWay, Way, Work,
 };
 pub use port::{
     Diagnostic, DiagnosticSink, Diagnostics, GeomQuality, KernelFactory, KernelSession, KernelSettings, MeshStep,
@@ -59,11 +59,12 @@ pub use port::{
 };
 pub use questions::{
     Answer, BodyKind, BodyMarks, BoxReading, Clash, CurvatureStation, EdgeInfo, FaceAxis, FaceCurvature, FaceInfo,
-    Junction, Lean, MadeFaces, Overlap, PlacedBody, Question, SolidInfo, SurfaceKind, Validity,
+    FirstLeg, Junction, Lean, MadeFaces, Overlap, PlacedBody, Question, RibbonSection, SolidInfo, SurfaceKind,
+    Validity,
 };
 pub use refused::{
     BlendEdgeFault, BlendStage, EdgeScope, EdgeTakes, FilletEdgeIssue, HelixStage, InputBody, KernelRefusal, Named,
-    PathFault, PushStage, RecogniseStage, RefusalReason, ShellStage, SizeName,
+    OffsetCause, PathFault, PushStage, RecogniseStage, RefusalReason, ShellStage, SizeName,
 };
 pub use roles::{ImageNames, PickedBy, PickedEdge, ProfileFrom, RoleRecipe, RoleSources, SideSource};
 pub use verdict::{Intent, ToolVolume, VolumeChange, VolumeReading, judge_intent, met_to_a_percent};

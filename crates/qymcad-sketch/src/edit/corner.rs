@@ -227,7 +227,7 @@ fn corner_start(spec: &ToolSpec, start: &ToolStart, read: &ToolRead<'_>, sides: 
     // a point selected where the lines selected make a corner is that corner, not the corner put away: the released
     // tool took the lines of the selection alone (`start_corner_tool`)
     if let Some(fill) = state.slots.get_mut(&CORNERS) {
-        points_follow_lines(&[], &mut fill.values, sketch);
+        points_follow_lines(&[], fill.values_mut(), sketch);
     }
     let values = state.values(&CORNERS);
     let near = match corner_set(values, sketch, None) {

@@ -8,6 +8,8 @@
 #include "build.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepCheck_Analyzer.hxx>
+#include <BRepCheck_Result.hxx>
 #include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <ChFiDS_ErrorStatus.hxx>
@@ -85,6 +87,8 @@ QymBlendCame stage_at(QymEdgeFault fault) {
         case QymEdgeFault::Corner: return QymBlendCame::Corner;
         case QymEdgeFault::Crossing: return QymBlendCame::Crossing;
         case QymEdgeFault::FaceEaten: return QymBlendCame::FaceEaten;
+        case QymEdgeFault::NotSound: return QymBlendCame::NotSound;
+        case QymEdgeFault::OverCeiling: return QymBlendCame::OverCeiling;
         case QymEdgeFault::Clear:
         case QymEdgeFault::Unsaid: return QymBlendCame::NotBuilt;
     }
@@ -290,8 +294,49 @@ size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const QymFilletRadius& rad
     return added;
 }
 
+/// THE EDGES ASKED WHOSE BLEND LEFT A FACE `bad` CALLS AT FAULT, each named `fault`: a face of a rounding or a bevel
+/// is labelled `Blend` and a corner patch `Corner`, both by the place of the edge in the ask ([`label_blend_faces`]),
+/// so a face found at fault names its edge. A face of the body that is no blend's names none - a refusal past the
+/// blend's own faces names no edge rather than every one.
+template <class Bad>
+std::vector<QymEdgeFault> faults_of_faces(const QymShape& made, size_t asked, QymEdgeFault fault, Bad bad) {
+    std::vector<QymEdgeFault> faults(asked, QymEdgeFault::Clear);
+    for (TopExp_Explorer f(made.shape, TopAbs_FACE); f.More(); f.Next()) {
+        const QymLabel* label = made.faces.Seek(f.Current());
+        if (label == nullptr || (label->role != QymFaceRole::Blend && label->role != QymFaceRole::Corner)) continue;
+        if (label->index >= asked || !bad(TopoDS::Face(f.Current()))) continue;
+        faults[label->index] = fault;
+    }
+    return faults;
+}
+
+/// Whether the check of `made` finds `face`, or an edge or a vertex of it, at fault.
+bool face_unsound(const BRepCheck_Analyzer& check, const TopoDS_Face& face) {
+    const auto at_fault = [&](const TopoDS_Shape& shape) {
+        const occ::handle<BRepCheck_Result>& result = check.Result(shape);
+        if (result.IsNull()) return false;
+        for (const BRepCheck_Status status : result->Status())
+            if (status != BRepCheck_NoError) return true;
+        return false;
+    };
+    if (at_fault(face)) return true;
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next())
+        if (at_fault(e.Current())) return true;
+    return false;
+}
+
+/// Whether `face`, or an edge or a vertex of it, is looser than `ceiling`.
+bool face_past(const TopoDS_Face& face, double ceiling) {
+    if (BRep_Tool::Tolerance(face) > ceiling) return true;
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next())
+        if (BRep_Tool::Tolerance(TopoDS::Edge(e.Current())) > ceiling) return true;
+    for (TopExp_Explorer v(face, TopAbs_VERTEX); v.More(); v.Next())
+        if (BRep_Tool::Tolerance(TopoDS::Vertex(v.Current())) > ceiling) return true;
+    return false;
+}
+
 /// THE BLEND BUILT ON `body` and labelled: the edges named looked up again on it (a body with its seams moved carries
-/// them on other edges), added, built one blend at a time across the process (`QymShared::Blend`), and the result
+/// them on other edges), added, built - blends at once on other threads alike - and the result
 /// passed through the door of results. Built but not sound is a failure too: a rounding against a seam that goes
 /// straight on from the end of its edge comes back as a body the check refuses.
 template <class Maker>
@@ -303,7 +348,7 @@ Tried finish(Maker& mk, size_t added, const QymShape& body, const BlendJob& job,
     // not built)
     try {
         OCC_CATCH_SIGNALS
-        qym_build_alone(QymShared::Blend, mk);
+        mk.Build();
     } catch (Standard_Failure const& failure) {
         return Tried{not_built(job, "blend/build", failure.what()), nullptr};
     }
@@ -343,7 +388,11 @@ Tried finish(Maker& mk, size_t added, const QymShape& body, const BlendJob& job,
         std::unique_ptr<QymShape> healed = std::move(heal.shape);
         if (!healed) {
             const char* what = "the kernel gave a blend that is not a sound solid";
-            return Tried{not_built(job, "blend/check", what, QymBlendCame::NotSound), nullptr};
+            const BRepCheck_Analyzer check(made->shape);
+            std::vector<QymEdgeFault> faults = faults_of_faces(
+                *made, job.names.size(), QymEdgeFault::NotSound,
+                [&](const TopoDS_Face& face) { return face_unsound(check, face); });
+            return Tried{not_built(job, "blend/check", what, QymBlendCame::NotSound), nullptr, std::move(faults)};
         }
         made = std::move(healed);
     }
@@ -353,9 +402,14 @@ Tried finish(Maker& mk, size_t added, const QymShape& body, const BlendJob& job,
     // tolerance instead would change the vertices the result shares with the body it was made of, which is held.
     const double ceiling = std::max(qym_tolerance_ceiling(*job.cx, body.shape), QYM_BLEND_RESULT_CEILING);
     const double left = qym_largest_tolerance(made->shape);
-    if (left > ceiling)
-        return Tried{qym_refuse_over_ceiling(left, ceiling, "blend/result", "the blend left a tolerance past the ceiling"),
-                     nullptr};
+    // refused as a blend not built past the ceiling, its edges named by the faces past it
+    if (left > ceiling) {
+        std::vector<QymEdgeFault> faults =
+            faults_of_faces(*made, job.names.size(), QymEdgeFault::OverCeiling,
+                            [&](const TopoDS_Face& face) { return face_past(face, ceiling); });
+        const char* what = "the blend left a tolerance past the ceiling";
+        return Tried{not_built(job, "blend/result", what, QymBlendCame::OverCeiling), nullptr, std::move(faults)};
+    }
     return Tried{qym_ok(), std::move(made)};
 }
 
@@ -453,6 +507,11 @@ QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, Qym
     }
     const QymStatus laid = chamfer_laid(handed, found, e2f, job);
     if (!qym_is_ok(laid)) return laid;
+    // the edges picked only, ending inside their tangent chain: cut square only where its faces keep one angle
+    if (job.chain == QymChainReach::Asked) {
+        const QymStatus held = qym_stop_angle_held(*job.cx, handed, found, faces_of_edges(handed.shape));
+        if (!qym_is_ok(held)) return held;
+    }
     // A CORNER OF BEVELS STANDING BACK no farther than a bevel reaches across is no corner: the patch between the cut
     // ends folds over (a block of 10, bevels of 2: standing back 2 it came inverted though the kernel's check passed
     // it, 1.5 was not built; from 2.5 on it meets the bevels to 0.06 deg)
@@ -600,13 +659,25 @@ extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* 
             return qym_fault("fillet", "a fillet radius of no known form");
         }
         if (!chain_known(ask->chain)) return qym_fault("fillet", "a reach along tangent edges of no known form");
+        if (!overflow_known(ask->overflow)) return qym_fault("fillet", "a way of running off a face of no known form");
         if (!qym_section_known(ask->section, ask->rho))
             return qym_fault("fillet", "a curve across a rounding of no known form, or a conic's shoulder past (0, 1)");
         if (!(ask->setback >= 0.0) || !std::isfinite(ask->setback))
             return qym_not_above_zero(QymSizeName::Distance, "fillet");
         BlendJob job{cx, BlendForm::Fillet, &ask->radius, nullptr, names_of(ask->edges), reach,
                      QymEdgeScope::TheseEdges, "fillet", {}, ask->chain, ask->setback, ask->section, ask->rho, {}, {}};
-        return blend(*cx, *ask->source, job, out, faults);
+        job.overflow = ask->overflow;
+        if (ask->partial == QymPartial::Whole) return blend(*cx, *ask->source, job, out, faults);
+        if (ask->partial != QymPartial::Span || !(ask->part_start > 0.0) || !(ask->part_end < 1.0) ||
+            !(ask->part_start < ask->part_end))
+            return qym_fault("fillet", "a span of an edge of no known form, or not inside the edge");
+        // A SPAN OF EACH EDGE: the edges cut at its ends, the middle pieces rounded alone - stopped at the cuts, cut
+        // square there by the kernel's cap
+        const std::unique_ptr<QymShape> cut =
+            qym_spans_cut(*cx, *ask->source, job.names, QymSpanShares{ask->part_start, ask->part_end});
+        if (!cut) return qym_blend_not_built("the edges could not be cut at the ends of the span", "fillet/span");
+        job.chain = QymChainReach::Asked;
+        return blend(*cx, *cut, job, out, faults);
     });
 }
 
@@ -621,54 +692,10 @@ extern "C" QymStatus qym_build_chamfer(const QymContext* cx, const QymChamferAsk
             for (size_t k = 0; k < ask->edges.len; ++k) faults[k] = QymEdgeFault::Clear;
         if (!qym_alive(ask->source)) return qym_not_held(QymInput::Source, "chamfer");
         if (!qym_slice_ok(ask->edges)) return qym_fault("chamfer", "a list of edges with items behind a null pointer");
-        if (!qym_slice_ok(ask->own)) return qym_fault("chamfer", "a list of sizes with items behind a null pointer");
-        if (!qym_slice_ok(ask->turned)) return qym_fault("chamfer", "a list of edges turned behind a null pointer");
-        double reach = 0.0;
-        // each size, the chamfer's and the sets', above zero and of a known form, its reference face found; the reach
-        // the largest leg of them
-        const auto checked = [&](const QymChamferSize& size) -> QymStatus {
-            switch (size.tag) {
-                case QymChamferSizeTag::Equal:
-                    if (!(size.equal.leg > 0.0)) return qym_not_above_zero(QymSizeName::Leg, "chamfer");
-                    reach = std::max(reach, size.equal.leg);
-                    break;
-                case QymChamferSizeTag::TwoLegs:
-                    if (!(size.two_legs.first > 0.0) || !(size.two_legs.second > 0.0))
-                        return qym_not_above_zero(QymSizeName::Leg, "chamfer");
-                    reach = std::max({reach, size.two_legs.first, size.two_legs.second});
-                    break;
-                case QymChamferSizeTag::LegAndAngle:
-                    if (!(size.leg_and_angle.leg > 0.0)) return qym_not_above_zero(QymSizeName::Leg, "chamfer");
-                    if (!(size.leg_and_angle.angle > 0.0)) return qym_not_above_zero(QymSizeName::Angle, "chamfer");
-                    // the second leg each edge's faces make of the angle is added to the reach where they are found
-                    reach = std::max(reach, size.leg_and_angle.leg);
-                    break;
-                default: return qym_fault("chamfer", "a chamfer size of no known form");
-            }
-            const QymReferenceFace* from = reference_of(size);
-            if (from != nullptr && from->tag == QymReferenceFaceTag::Face) {
-                const QymByName by = qym_find_by_name(*ask->source, TopAbs_FACE, from->face.face);
-                if (by.found.empty()) return qym_names_lost(QymReason::FacesNotFound, by.lost, "chamfer/reference");
-            }
-            return qym_ok();
-        };
-        const QymStatus sized = checked(ask->size);
-        if (!qym_is_ok(sized)) return sized;
-        std::map<uint64_t, QymChamferSize> own;
-        for (const QymEdgeChamferRow& row : qym_items(ask->own)) {
-            const QymStatus one = checked(row.size);
-            if (!qym_is_ok(one)) return one;
-            if (!own.emplace(row.edge.bits, row.size).second)
-                return qym_fault("chamfer", "an edge given two sizes of its own");
-        }
-        if (!chain_known(ask->chain)) return qym_fault("chamfer", "a reach along tangent edges of no known form");
-        if (!(ask->setback >= 0.0) || !std::isfinite(ask->setback))
-            return qym_fault("chamfer", "a corner setback below zero or not a number");
-        BlendJob job{cx, BlendForm::Chamfer, nullptr, &ask->size, names_of(ask->edges), reach,
-                     QymEdgeScope::TheseEdges, "chamfer", {}, ask->chain, ask->setback,
-                     QymFilletSection::Circular, 0.0, std::move(own), {}};
-        for (const QymName& name : qym_items(ask->turned)) job.turned.insert(name.bits);
-        return blend(*cx, *ask->source, job, out, faults);
+        std::optional<BlendJob> job;
+        const QymStatus made = chamfer_job(cx, ask, job);
+        if (!qym_is_ok(made)) return made;
+        return blend(*cx, *ask->source, *job, out, faults);
     });
 }
 
@@ -690,23 +717,10 @@ extern "C" QymStatus qym_ask_blend_chain(const QymContext* cx, const QymBlendCha
         const QymShape& body = *ask->shape;
         const BlendEdges found = edges_named(body, names_of(ask->edges));
         const QymShapeAncestors e2f = faces_of_edges(body.shape);
-        BRepFilletAPI_MakeFillet mk(body.shape);
-        reach_along(mk, ask->chain);
-        // the edges a blend takes: each sharp one once - a smooth junction of an earlier blend is passed over, as the
-        // blend's own choice of edges passes it, or its chain would light edges the blend does not round
-        QymShapeSet seen;
-        for (const AskedEdge& one : found.edges) {
-            if (!seen.Add(one.edge) || !qym_bladeable(one.edge, e2f)) continue;
-            const BRepAdaptor_Curve curve(one.edge);
-            const double t = 0.5 * (curve.FirstParameter() + curve.LastParameter());
-            if (qym_meets_smoothly(one.edge, e2f.FindFromKey(one.edge), t, curve.Value(t))) continue;
-            mk.Add(1.0, one.edge);
-        }
         QymShapeSet taken;
         std::vector<QymLabel> out;
-        for (int contour = 1; contour <= mk.NbContours(); ++contour) {
-            for (int j = 1; j <= mk.NbEdges(contour); ++j) {
-                const TopoDS_Edge& edge = mk.Edge(contour, j);
+        for (const std::vector<TopoDS_Edge>& chain : qym_chains_of(body, found, e2f, ask->chain)) {
+            for (const TopoDS_Edge& edge : chain) {
                 const QymLabel* label = body.edges.Seek(edge);
                 if (taken.Add(edge) && label != nullptr) out.push_back(*label);
             }

@@ -289,8 +289,20 @@ pub(crate) struct QymTolerances {
     pub(crate) rough_volume: f64,
     /// The largest tolerance a repair of a result may leave: `tol::HELD`.
     pub(crate) held: f64,
+    /// Two directions within this angle are parallel, radians: `tol::PARALLEL`.
+    pub(crate) parallel: f64,
 }
-layout!(QymTolerances, size 40, align 8, same_point @ 0, profile_weld @ 8, weld @ 16, rough_volume @ 24, held @ 32);
+layout!(
+    QymTolerances,
+    size 48,
+    align 8,
+    same_point @ 0,
+    profile_weld @ 8,
+    weld @ 16,
+    rough_volume @ 24,
+    held @ 32,
+    parallel @ 40
+);
 
 /// What every working entry is called with, from the session: how its booleans run and the tolerances it compares
 /// by. There is no process-wide switch: the session hands its own values to every call.
@@ -301,8 +313,22 @@ pub(crate) struct QymContext {
     pub(crate) parallel: Code<QymParallel>,
     /// The tolerances.
     pub(crate) tolerances: QymTolerances,
+    /// Whether the person asked the work of the call to stop.
+    pub(crate) stop: QymStopHook,
 }
-layout!(QymContext, size 48, align 8, parallel @ 0, tolerances @ 8);
+layout!(QymContext, size 72, align 8, parallel @ 0, tolerances @ 8, stop @ 56);
+
+/// Whether the person asked the work of a call to stop: `asked(data)` answers 1, from any thread of OCCT's pool; no
+/// hook where nobody can stop the call.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct QymStopHook {
+    /// The question, or none.
+    pub(crate) asked: Option<unsafe extern "C" fn(data: *const c_void) -> u8>,
+    /// What it reads.
+    pub(crate) data: *const c_void,
+}
+layout!(QymStopHook, size 16, align 8, asked @ 0, data @ 8);
 
 /// The bytes the detail of a status holds, so a record of 1024 bytes in all carries its length and text.
 pub(crate) const QYM_DETAIL_TEXT: usize = 1020;

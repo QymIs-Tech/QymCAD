@@ -5,8 +5,9 @@
 use std::collections::HashMap;
 
 use qymcad_kernel_port::{
-    Answer, BodyKey, BodyKind, BoxReading, Clash, CurvatureStation, EdgeInfo, FaceCurvature, FaceInfo, GeomQuality,
-    InputBody, MeshStep, NameId, NamedAfter, NoNames, Overlap, PlacedBody, Question, RefusalReason, SolidInfo,
+    Answer, BodyKey, BodyKind, BoxReading, Clash, CurvatureStation, EdgeInfo, FaceCurvature, FaceInfo, FirstLeg,
+    GeomQuality, InputBody, MeshStep, NameId, NamedAfter, NoNames, Overlap, PlacedBody, Question, RefusalReason,
+    SolidInfo,
 };
 use qymcad_math::Volume;
 
@@ -51,8 +52,23 @@ pub(super) fn answer(asking: &Asking<'_>, question: &Question) -> Result<Answer,
             let labels = bridge::blend_chain(cx, asked(*body)?, edges, *chain)?;
             Answer::BlendChain(labels.into_iter().filter_map(bridge::Label::name).collect())
         }
+        Question::BlendRibbon { body, edge, radius, stations } => {
+            Answer::BlendRibbon(bridge::blend_ribbon(cx, asked(*body)?, *edge, *radius, *stations)?)
+        }
         Question::EdgeCurvature { body, edge, stations } => Answer::EdgeCurvature(
             bridge::edge_curvature(cx, asked(*body)?, *edge, *stations)?.into_iter().map(station_of).collect(),
+        ),
+        Question::ChamferLegs { body, ask } => Answer::ChamferLegs(
+            crate::ops::chamfer_legs(cx, asked(*body)?, ask)?
+                .into_iter()
+                .map(|row| FirstLeg {
+                    edge: row.edge,
+                    at: row.at,
+                    into: row.into,
+                    along: row.along,
+                    face: row.face.and_then(bridge::Label::name),
+                })
+                .collect(),
         ),
         Question::Validity { body } => Answer::Validity(bridge::validity(cx, asked(*body)?)?),
         Question::Volume { body } => Answer::Volume(bridge::volume(cx, asked(*body)?, Precision::Exact)?),

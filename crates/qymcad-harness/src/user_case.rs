@@ -146,6 +146,15 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
     watch.step(driver, "the bottom front edge of the housing bevelled 1, not along the rounded corner", bevelled);
     let own_leg = own_legged_chamfer(driver);
     watch.step(driver, "the top front edge of the housing bevelled by a leg of its own, 1.5", own_leg);
+    let moved = part_tool(
+        driver,
+        code!("gizmo-step"),
+        vec![Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH / 2.0, z: HOUSING_HEIGHT })],
+        vec![Typed::number(code!("move-x"), 10.0)],
+    );
+    watch.step(driver, "the housing moved 10 along X by the gizmo of its body", moved);
+    let back = driver.undo().map(|()| StepKind::Undo);
+    watch.step(driver, "the move of the housing undone", back);
     let corner = |x: f64, y: f64, z: f64| Aim::Edge(Point3 { x, y, z });
     let mitred = part_tool_switched(
         driver,
@@ -239,6 +248,9 @@ fn housing_roundings(driver: &mut Driver, watch: &mut Watch) {
         },
     );
     watch.step(driver, "the top back edge of the housing rounded by a radius of its own, 2", own);
+    // before the bottom right edge is rounded with its ends cut square, which ends the chain of the bottom there
+    let lit = chain_lit(driver);
+    watch.step(driver, "the bottom front edge of the housing lights its tangent chain before Enter", lit);
     let pointed = pointed_fillet(driver);
     watch.step(driver, "the bottom right edge of the housing rounded 3, and 4 at a point in its middle", pointed);
 }
@@ -499,6 +511,35 @@ fn part_tool(
     driver.use_tool(&ToolUse::of(tool, picks, values))?;
     Ok(StepKind::Edit)
 }
+
+/// THE TANGENT CHAIN LIT BEFORE ENTER: the chamfer along tangent edges on the bottom front edge of the housing, whose
+/// left end goes on into the rounded upright, lights the edges of the chain beyond the click before anything is
+/// applied; let go by Esc.
+fn chain_lit(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    let chamfer = driver.tool(PART, code!("chamfer"))?;
+    driver.clear_selection()?;
+    let mut using = ToolUse::of(
+        chamfer.clone(),
+        vec![Aim::Edge(Point3 { x: HOUSING_WIDTH / 2.0, y: 0.0, z: 0.0 })],
+        vec![Typed::number(code!("leg"), 1.0)],
+    );
+    using.switches = vec![switch(code!("tangent"), qymcad_tool::Lit::On)];
+    using.end = End::InHand;
+    driver.use_tool(&using)?;
+    driver.settle()?;
+    let lit = driver.edges_lit();
+    driver.put_down()?;
+    if lit != CHAIN_BEYOND_THE_BOTTOM {
+        return Err(DriverError::LitOther { tool: chamfer, expected: CHAIN_BEYOND_THE_BOTTOM, lit });
+    }
+    Ok(StepKind::Look)
+}
+
+/// How many edges the tangent chain of the bottom front edge of the housing runs on to beyond it, its uprights rounded
+/// but its bottom right edge not yet: to the left the arc of the front left rounding and the bottom left edge, ending
+/// at the sharp back left corner; to the right the arc of the conic, the bottom right edge, the arc of the chord
+/// rounding and the bottom back edge.
+const CHAIN_BEYOND_THE_BOTTOM: usize = 6;
 
 /// The top front edge of the housing bevelled by a leg of its own, 1.5, the chamfer's 0.5: the switch "Size per edge"
 /// ticked, the edge not followed along the rounded corner.

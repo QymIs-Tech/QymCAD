@@ -235,7 +235,7 @@ THE RUNNER OF EVERY TOOL'S CONTRACT: the points of a contract are generated from
 - `pub struct Only` - Which points of a contract a run drives: those of a tier, and of them only the points named (all when none is).
 - `pub fn run_contract(driver: &mut Driver, contract: &ToolContract, tier: Tier) -> ContractReport` - RUN ONE CONTRACT: its points generated from the spec, each driven from a fresh fixture.
 - `pub fn run_contract_only(driver: &mut Driver, contract: &ToolContract, only: &Only) -> ContractReport` - RUN THE POINTS OF ONE CONTRACT `only` names; every other point is answered passed over.
-- `fn reaches(tier: Tier, about: &About) -> bool` - Whether a run of `tier` drives a point about `about`: the tool as a whole and its doors at every tier, a field, a mode, a case, a context, a kind of curve on the full tier and above.
+- `fn reaches(tier: Tier, about: &About) -> bool` - Whether a run of `tier` drives a point about `about`: the tool as a whole, its doors, its modes, switches, items and cases at every tier - a fast run blind to them let a tool's modes break unseen - and a field's range, a slot, a context, a kind of curve on the full tier and above, for their cost.
 - `fn answered(faults: Vec<PointFault>, steps: Vec<StepFault>) -> PointAnswer` - What a point came to: its own faults, and the steps of it after which something that holds after every step did not.
 
 ## `qymcad_harness::contract::picks`
@@ -262,6 +262,16 @@ WHERE AND HOW A TOOL IS USED: taken by each door of its command (its button, its
   - `pub(super) fn context(&mut self, about: &About) -> Result<Done, DriverError>` - THE TOOL WORKS IN A CONTEXT as its contract says: the ordinary clicks and values make the context's outcome there.
   - `fn other_tool_first(&mut self) -> Result<(), DriverError>` - ANOTHER TOOL OF THE WORKBENCH USED FIRST and let go: taken by its command, given this contract's ordinary clicks (each taken or refused by it), and put down by Esc.
   - `pub(super) fn curve_kind(&mut self, about: &About) -> Result<Done, DriverError>` - THE TOOL ON A SKETCH OF ONE CURVE OF A KIND: the case's clicks on that curve make what the case says.
+
+## `qymcad_harness::contract::points::cases`
+
+The points of the cases a contract lists by number: a run of clicks from a fresh take - on the contract's own
+
+- `impl Run<'_>`
+  - `pub(super) fn sequence(&mut self, about: &About) -> Result<Done, DriverError>` - A run of clicks leaves what the contract says.
+  - `fn judge_sequence(&mut self, outcome: &SequenceOutcome, before: &Snapshot) -> Result<Vec<PointFault>, DriverError>` - What follows a run of clicks, judged against what the contract says: the values the slots hold, the edges lit, what it builds applied, or the refusal of its last click.
+  - `pub(super) fn other_fixture(&mut self, about: &About) -> Result<Done, DriverError>` - The tool works on another document as the contract says.
+- `fn case_of(about: &About) -> Option<usize>` - The case a point is about, as a place in its list.
 
 ## `qymcad_harness::contract::points`
 
@@ -302,12 +312,9 @@ WHAT EACH POINT OF A CONTRACT DOES AND CHECKS, driven through the window from a 
   - `fn enter_waits(&mut self) -> Result<Done, DriverError>` - Enter with nothing picked says what is missing and keeps the tool: the selection the fixture made let go first (a click on empty space with nothing in hand), so nothing is taken before.
   - `fn key_equals_button(&mut self) -> Result<Done, DriverError>` - The key of its command takes it as its button does.
   - `fn exclusive(&mut self) -> Result<Done, DriverError>` - Taking another tool puts this one down and leaves no trace.
-  - `fn sequence(&mut self, about: &About) -> Result<Done, DriverError>` - A run of clicks leaves what the contract says.
-  - `fn other_fixture(&mut self, about: &About) -> Result<Done, DriverError>` - The tool works on another document as the contract says.
 - `const HELP_DIALOG: &str` - The id of the help dialog of the window.
 - `enum Setting` - A mode or a switch a result is checked with.
 - `pub(super) fn field_of(about: &About) -> Option<FieldKey>` - The field a point is about.
-- `fn case_of(about: &About) -> Option<usize>` - The case a point is about, as a place in its list.
 - `fn over(spent: &Spent) -> PointFault` - A budget overrun as a fault.
 - `struct Spent` - A time taken against the time allowed.
 - `struct Stood` - What a mode walk compares of the tool in hand: its modes and what its slots hold.
@@ -617,9 +624,11 @@ THE SCREEN AS THE ACCESSIBILITY TREE READS IT: every widget of the last frame wi
   - `pub(crate) fn command_taking(&self, tool: &ToolId) -> Result<qymcad::harness::CommandSeen, DriverError>` - THE COMMAND THAT TAKES `tool` as a person finds the tool: the one that takes it bare, else one of its presets.
   - `pub fn commands_take(&self, tool: &ToolId) -> bool` - Whether a command row of the registry takes `tool`.
   - `pub fn tool_in_hand(&self) -> Option<ToolId>` - The tool in hand.
+  - `pub fn values_held(&self) -> Option<usize>` - HOW MANY VALUES THE TOOL IN HAND HOLDS in all its slots together; `None` with no tool in hand, so a count of none is never read off a tool that fell out of the hand.
+  - `pub fn edges_lit(&self) -> usize` - HOW MANY EDGES THE TOOL IN HAND LIGHTS as the ones it will take beyond its clicks, before Enter (`Derived::taken`); none with no tool in hand.
   - `pub fn holds_made_step(&self) -> bool` - Whether the tool in hand holds a step it made until Enter, taken back when it is put down (a joint made at its second click).
   - `pub fn give_up_drag(&mut self) -> Result<(), DriverError>` - A DRAG STILL HELD GIVEN UP by Esc: whatever the tool did with it, the button comes up; nothing without a drag.
-  - `pub fn put_down(&mut self) -> Result<(), DriverError>` - PUT THE TOOL IN HAND DOWN: Esc until nothing is in hand, at most as many times as a tool has steps back.
+  - `pub fn put_down(&mut self) -> Result<(), DriverError>` - PUT THE TOOL IN HAND DOWN: Esc until nothing is in hand, at most as many times as a tool has steps back - one out of a field, one for each value its slots hold, and the tool put down.
 - `const COMMAND_BAR: &str` - Whether a widget stands inside the window, where a person can press it.
 - `pub(crate) fn on_window(node: &SeenNode) -> bool`
 - `fn distance(node: &SeenNode, from: Pos2) -> f32` - HOW FAR A WIDGET STANDS FROM A POINT, to its nearest edge; a widget with no place stands nowhere near.
@@ -669,7 +678,7 @@ THE DOCUMENTS THE TOOL CONTRACTS START FROM, each built through the driver as a 
 
 - `pub enum Fixture` - A DOCUMENT A CONTRACT STARTS FROM.
 - `impl Fixture`
-  - `pub const ALL: [Fixture; 44]` - Every fixture.
+  - `pub const ALL: [Fixture; 45]` - Every fixture.
   - `pub fn code(self) -> &'static str` - The code a contract names the fixture by.
   - `pub fn of(fixture: &FixtureRef) -> Option<Fixture>` - The fixture a contract names; `None` for a document of a plugin's archive or a code the harness does not build.
   - `pub fn missing(contracts: &[ToolContract]) -> Vec<FixtureRef>` - Every fixture the contracts name that the harness does not build: empty when the catalogue is whole.
@@ -696,6 +705,9 @@ THE FIXTURES OF THE PART'S CONTRACTS: the block and what is done to it (a hole, 
 - `pub(super) fn block_with_hole(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - The block drilled right through at (20, 15), 20 across.
 - `pub(super) fn block_tapped_for_m20(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - The block drilled right through at (20, 15) with the tap drill of M20, 17.5 across.
 - `pub(super) fn cylinder_body(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - A cylinder 20 across and 10 high about (20, 15).
+- `pub(super) const UPRIGHTS: [Point3; 2]` - The middles of the front uprights of the block, rounded by [`block_with_posts`].
+- `pub(super) const POSTS_RADIUS: f64` - The radius the uprights are rounded at, mm.
+- `pub(super) fn block_with_posts(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - The block with its front uprights rounded [`POSTS_RADIUS`], through the fillet tool.
 - `pub(super) fn block_and_two_sheets(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - The block with its top and its front copied out as sheets.
 - `pub(super) fn block_sheet_and_boss(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - The block with its top copied out as a sheet, and a boss 10 across on the top at (20, 15) up to 20.
 - `pub(super) fn mesh_of_block(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - The mesh of the block imported as a body of a mesh (an STL file the check writes, as a person brings one).
@@ -968,6 +980,8 @@ A CHAIN OF REAL USE: what a person does in the first quarter of an hour, with ev
 - `struct RectangleSketch` - A sketch of a sized rectangle as a person makes it, each move a step of its own.
 - `fn rectangle_sketch(driver: &mut Driver, watch: &mut Watch, sketch: &RectangleSketch<'_>)` - A SKETCH OF A SIZED RECTANGLE, each move checked as a step: the sketch opened, the rectangle drawn, its width and its height dimensioned, the sketch finished.
 - `fn part_tool(driver: &mut Driver, tool: qymcad_tool::Code, picks: Vec<Aim>, values: Vec<Typed>) -> Result<StepKind, DriverError>` - A tool of the part used with these clicks and values, applied by Enter.
+- `fn chain_lit(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE TANGENT CHAIN LIT BEFORE ENTER: the chamfer along tangent edges on the bottom front edge of the housing, whose left end goes on into the rounded upright, lights the edges of the chain beyond the click before anything is applied; let go by Esc.
+- `const CHAIN_BEYOND_THE_BOTTOM: usize` - How many edges the tangent chain of the bottom front edge of the housing runs on to beyond it, its uprights rounded but its bottom right edge not yet: to the left the arc of the front left rounding and the bottom left edge, ending at the sharp back left corner; to the right the arc of the conic, the bottom right edge, the arc of the chord rounding and the bottom back edge.
 - `fn own_legged_chamfer(driver: &mut Driver) -> Result<StepKind, DriverError>` - The top front edge of the housing bevelled by a leg of its own, 1.5, the chamfer's 0.5: the switch "Size per edge" ticked, the edge not followed along the rounded corner.
 - `fn pointed_fillet(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE BOTTOM RIGHT EDGE OF THE HOUSING ROUNDED 3, AND 4 AT A POINT IN ITS MIDDLE: the edge clicked, then "Add a point" pressed, which sets a point in its middle.
 - `fn part_tool_switched(driver: &mut Driver, tool: qymcad_tool::Code, using: Switched) -> Result<StepKind, DriverError>` - A tool of the part used with these clicks, values, and switches and modes set on its bar, applied by Enter, with nothing selected before it.

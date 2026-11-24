@@ -24,6 +24,7 @@ mod contract {
         mod a_blend_of_a_thin_wall_lands_exact_or_is_refused;
         mod a_blend_of_the_edges_picked_stops_at_their_ends;
         mod a_blend_past_its_face_says_the_largest_it_holds;
+        pub(crate) mod a_blend_stopping_inside_a_tangent_chain_is_cut_square_or_refused_in_words;
         mod a_boolean_of_faces_a_hair_apart_comes_clean;
         mod a_boss_on_the_round_corner_of_a_plate_rounds_and_bevels_at_its_root;
         mod a_chamfer_of_sets_bevels_each_set_at_its_own_size;
@@ -31,16 +32,20 @@ mod contract {
         mod a_corner_of_three_roundings_is_a_ball;
         mod a_corner_set_back_stops_each_rounding_at_its_distance;
         mod a_fault_of_occt_is_a_refusal;
+        mod a_full_round_replaces_the_top_of_a_rib_by_the_round_touching_its_three_faces;
         mod a_mitred_corner_of_bevels_meets_along_mitre_lines;
         mod a_radius_at_a_point_along_an_edge_is_laid_there_from_either_end;
         mod a_radius_of_zero_at_a_vertex_brings_a_rounding_to_a_point;
         mod a_rounded_body_splits_across_its_rounding;
         mod a_rounding_by_a_chord_keeps_its_width_across_its_edge;
+        mod a_rounding_kept_on_its_surface_and_a_span_of_an_edge_land_as_drawn;
         mod a_rounding_takes_the_profile_asked;
         mod a_rounding_that_cannot_end_at_its_radius_runs_out_to_nothing;
         mod a_rounding_the_kernel_builds_unsound_leaves_out_the_edges_that_do_not_take_together;
         mod a_solid_stored_inside_out_is_read_facing_out;
         mod a_union_is_a_monolith;
+        mod a_union_of_copies_glues_only_bodies_that_merely_touch;
+        mod every_class_of_body_shells_sound_or_refused_in_words;
         mod every_class_of_input_blends_exact_sound_and_within_the_ceiling;
         mod every_entry_of_the_bridge_is_guarded;
         mod the_legs_of_a_bevel_follow_the_axes;
@@ -54,6 +59,7 @@ mod contract {
         mod recognised_volume;
         mod tessellation;
         pub(crate) mod the_curvature_across_an_edge_is_each_faces_own;
+        mod the_ribbon_of_a_rounding_is_the_section_of_its_rolling_ball;
         mod thread_ends;
         mod thread_pair;
         mod thread_profile;
@@ -85,6 +91,7 @@ mod contract {
     mod seams;
     mod self_test;
     mod shells;
+    mod stops;
     mod tessellation;
     mod text_prism;
     mod threads;

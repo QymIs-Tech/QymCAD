@@ -1,12 +1,12 @@
-//! WALLS ON EVERY SIDE: a block of 10 opened on top, walled 2 inward, outward and centred on its surface. Inward the wall
-//! holds the block less the cavity; outward it holds the skin round the block, the block its cavity, the box grown by 2
-//! on every side but the open top, its walls meeting sharp; centred it holds the half of each, the box grown by 1. An
-//! outward wall used to be refused as "no wall" for holding less than the block, and a centred one kept its inner half
-//! alone. A wall thicker than a round of the block meets sharp behind the round.
+//! WALLS ON EVERY SIDE: a block of 10 opened on top, walled 2 inward, outward and centred on its surface. Inward the
+//! wall holds the block less the cavity; outward it holds the skin round the block, the block its cavity, the box grown
+//! by 2 on every side but the open top, its walls meeting sharp; centred it holds the half of each, the box grown by 1.
+//! An outward wall holds less than the block and is still a wall, and a centred one holds both halves. A wall thicker
+//! than a round of the block meets sharp behind the round.
 
 use std::f64::consts::PI;
 
-use qymcad_kernel_port::{Answer, BodyKey, BoxReading, Intent, Question, ShellAsk, ShellSide, Work};
+use qymcad_kernel_port::{Answer, BodyKey, BoxReading, Intent, Question, RefusalReason, ShellAsk, ShellSide, Work};
 use qymcad_math::{Box3, Point3, Span3, Vec3};
 
 use super::fixture::{Ask, Kernel, Lands, Within, near};
@@ -27,7 +27,12 @@ fn walled(side: ShellSide, thickness: f64) -> Walled {
     let mut k = Kernel::new();
     k.block(BLOCK, 10.0, Point3::ORIGIN);
     let top = k.face(BLOCK, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: 5.0, y: 5.0, z: 10.0 });
-    let work = Work::Shell(ShellAsk { thickness: qymcad_math::Length::mm(thickness), side, open: vec![top] });
+    let work = Work::Shell(ShellAsk {
+        reach: qymcad_kernel_port::ChainReach::Asked,
+        thickness: qymcad_math::Length::mm(thickness),
+        side,
+        open: vec![top],
+    });
     k.apply(Ask::on(Lands { body: WALL, from: BLOCK }, work, Intent::ChangesFaces))
         .unwrap_or_else(|r| panic!("{side:?}: the wall refused: {r:?}"));
     let Answer::Bounds(Box3::Spanned(span)) =
@@ -87,8 +92,12 @@ fn a_wall_thicker_than_a_round_meets_sharp_behind_it() {
     k.apply(Ask::on(Lands { body: 3, from: BLOCK }, super::matrix::fillet(vec![edge], 4.0), Intent::ChangesFaces))
         .expect("the round");
     let top = k.face(3, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: 20.0, y: 20.0, z: 30.0 });
-    let work =
-        Work::Shell(ShellAsk { thickness: qymcad_math::Length::mm(10.0), side: ShellSide::Inward, open: vec![top] });
+    let work = Work::Shell(ShellAsk {
+        reach: qymcad_kernel_port::ChainReach::Asked,
+        thickness: qymcad_math::Length::mm(10.0),
+        side: ShellSide::Inward,
+        open: vec![top],
+    });
     let walled = k.apply(Ask::on(Lands { body: WALL, from: 3 }, work, Intent::ChangesFaces));
     let want = 48000.0 - 30.0 * (16.0 - 4.0 * PI) - 8000.0;
     let v = walled.as_ref().map(|_| k.volume(WALL));
@@ -168,6 +177,7 @@ fn a_wall_of_any_thickness_on_a_rounded_and_bevelled_block_holds_its_volume() {
             .expect("the round");
             let bevelled = k.edge(3, Point3 { x: 0.0, y: 0.0, z: high / 2.0 });
             let bevel = Work::Chamfer(ChamferAsk {
+                overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                 edges: EdgeChoice::Named { edges: vec![bevelled] },
                 size: ChamferSize::Equal { leg: qymcad_math::Length::mm(BEVEL) },
                 sets: Vec::new(),
@@ -177,7 +187,12 @@ fn a_wall_of_any_thickness_on_a_rounded_and_bevelled_block_holds_its_volume() {
             });
             k.apply(Ask::on(Lands { body: 4, from: 3 }, bevel, Intent::ChangesFaces)).expect("the bevel");
             let top = k.face(4, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: long / 2.0, y: wide / 2.0, z: high });
-            let work = Work::Shell(ShellAsk { thickness: qymcad_math::Length::mm(t), side, open: vec![top] });
+            let work = Work::Shell(ShellAsk {
+                reach: qymcad_kernel_port::ChainReach::Asked,
+                thickness: qymcad_math::Length::mm(t),
+                side,
+                open: vec![top],
+            });
             let want = wall_of(t, side);
             match k.apply(Ask::on(Lands { body: WALL, from: 4 }, work, Intent::ChangesFaces)) {
                 Ok(_) => {
@@ -191,4 +206,147 @@ fn a_wall_of_any_thickness_on_a_rounded_and_bevelled_block_holds_its_volume() {
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A WALL INWARD GOES AWAY FROM A HOLE: a block of 20 drilled through R1 at its middle, opened on top and walled 3
+/// inward, is built, or refused for anything but a wall thicker than a rounding - the hole is no rounding the wall goes
+/// into. Reported behaviour: such a refusal said "thicker than the smallest rounding (1)", the radius of the hole.
+#[test]
+fn a_wall_inward_is_never_refused_as_thicker_than_a_hole() {
+    let mut k = Kernel::new();
+    let plate = super::fixture::block_at(
+        Vec3 { x: 20.0, y: 20.0, z: 20.0 },
+        Point3::ORIGIN,
+        qymcad_kernel_port::Combine::NewBody,
+    );
+    k.apply(Ask::new_body(3, plate)).expect("the block");
+    let hole = super::fixture::rod_at(
+        super::fixture::Rod { radius: 1.0, height: 20.0 },
+        Point3 { x: 10.0, y: 10.0, z: 0.0 },
+        qymcad_kernel_port::Combine::Cut,
+    );
+    k.apply(Ask::on(Lands { body: BLOCK, from: 3 }, hole, Intent::RemovesVolumeInside)).expect("the hole");
+    let top = k.face(BLOCK, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: 3.0, y: 3.0, z: 20.0 });
+    let work = Work::Shell(ShellAsk {
+        reach: qymcad_kernel_port::ChainReach::Asked,
+        thickness: qymcad_math::Length::mm(3.0),
+        side: ShellSide::Inward,
+        open: vec![top],
+    });
+    let came = k.apply(Ask::on(Lands { body: WALL, from: BLOCK }, work, Intent::ChangesFaces));
+    assert!(
+        !matches!(&came, Err(refused) if matches!(refused.reason, RefusalReason::ShellThicknessOverRound { .. })),
+        "the hole was said to be a rounding the wall is thicker than: {came:?}"
+    );
+}
+
+/// A WALL INWARD OVER ROUNDINGS: a block of 10 with every edge rounded R1, opened on top and walled 2 inward, is built
+/// sound, its inner edges sharp where the roundings were swallowed, as a pro-CAD shell builds it.
+#[test]
+fn a_wall_inward_over_roundings_it_swallows_is_built_sound() {
+    let mut k = Kernel::new();
+    k.block(3, 10.0, Point3::ORIGIN);
+    let rounded = super::cross_shapes::fillet(qymcad_kernel_port::EdgeChoice::Every, 1.0);
+    k.apply(Ask::on(Lands { body: BLOCK, from: 3 }, rounded, Intent::ChangesFaces)).expect("the roundings");
+    let top = k.face(BLOCK, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: 5.0, y: 5.0, z: 10.0 });
+    let work = Work::Shell(ShellAsk {
+        reach: qymcad_kernel_port::ChainReach::Asked,
+        thickness: qymcad_math::Length::mm(2.0),
+        side: ShellSide::Inward,
+        open: vec![top],
+    });
+    k.apply(Ask::on(Lands { body: WALL, from: BLOCK }, work, Intent::ChangesFaces)).expect("the wall over roundings");
+    let sound = k.ask(&Question::Validity { body: BodyKey::from_bits(WALL) });
+    let wall = k.volume(WALL);
+    assert!(
+        matches!(sound, Answer::Validity(qymcad_kernel_port::Validity::Sound)) && wall > 0.0 && wall < k.volume(BLOCK),
+        "{sound:?}, wall {wall}"
+    );
+}
+
+/// A WALL BESIDE A BEVEL OF THE OPEN FACE: a block of 10 with its four top edges bevelled 1, opened on top and walled 2
+/// inward - the open top stays where it is, so the wall under each bevel stands its full 2 from it: the inner bevel
+/// runs z = x + 9 - 2 sqrt 2 from the inner wall x = 2 to the open top, of leg a = 2 sqrt 2 - 1 each way, and the
+/// cavity is the box 6 x 6 x 8 less four prisms of a^2 / 2 along 6, the corners where two meet counted once (a^3 / 3
+/// each): 288 - 12 a^2 + 4 a^3 / 3, some 256.03 mm^3. Reported behaviour: the opening cut by a prism of the open face's
+/// image left the wall under each bevel 0.71 thick and the cavity a square box of 288.
+#[test]
+fn a_wall_beside_a_bevel_of_the_open_face_keeps_its_thickness_under_the_bevel() {
+    let mut k = Kernel::new();
+    k.block(3, 10.0, Point3::ORIGIN);
+    let at = [
+        Point3 { x: 5.0, y: 0.0, z: 10.0 },
+        Point3 { x: 10.0, y: 5.0, z: 10.0 },
+        Point3 { x: 5.0, y: 10.0, z: 10.0 },
+        Point3 { x: 0.0, y: 5.0, z: 10.0 },
+    ];
+    let edges = at.iter().map(|p| k.edge(3, *p)).collect();
+    let bevel = super::cross_shapes::chamfer(qymcad_kernel_port::EdgeChoice::Named { edges }, 1.0);
+    k.apply(Ask::on(Lands { body: BLOCK, from: 3 }, bevel, Intent::ChangesFaces)).expect("the bevels");
+    let top = k.face(BLOCK, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: 5.0, y: 5.0, z: 10.0 });
+    let work = Work::Shell(ShellAsk {
+        reach: qymcad_kernel_port::ChainReach::Asked,
+        thickness: qymcad_math::Length::mm(2.0),
+        side: ShellSide::Inward,
+        open: vec![top],
+    });
+    k.apply(Ask::on(Lands { body: WALL, from: BLOCK }, work, Intent::ChangesFaces)).expect("the wall");
+    let sound = k.ask(&Question::Validity { body: BodyKey::from_bits(WALL) });
+    let cavity = k.volume(BLOCK) - k.volume(WALL);
+    let a = 2.0 * std::f64::consts::SQRT_2 - 1.0;
+    let want = 288.0 - 12.0 * a * a + 4.0 * a * a * a / 3.0;
+    assert!(
+        matches!(sound, Answer::Validity(qymcad_kernel_port::Validity::Sound))
+            && near(cavity, Within { expected: want, tolerance: 1e-3 }),
+        "{sound:?}, cavity {cavity}, not {want}"
+    );
+}
+
+/// A WALL OUTWARD OVER A CONCAVE ROUNDING IT SWALLOWS: a plate 20 x 20 x 5 with a boss 10 x 10 x 5 on it, the four
+/// edges of the boss's root rounded R1 (concave), opened at the top of the boss and walled 2 outward - the rounding's
+/// offset outward turns inside out, the rounding is taken off the copy grown, and the wall is built sound round the
+/// body.
+#[test]
+fn a_wall_outward_over_a_concave_rounding_it_swallows_is_built() {
+    let mut k = Kernel::new();
+    let plate = super::fixture::block_at(
+        Vec3 { x: 20.0, y: 20.0, z: 5.0 },
+        Point3::ORIGIN,
+        qymcad_kernel_port::Combine::NewBody,
+    );
+    k.apply(Ask::new_body(3, plate)).expect("the plate");
+    let boss = super::fixture::block_at(
+        Vec3 { x: 10.0, y: 10.0, z: 5.0 },
+        Point3 { x: 5.0, y: 5.0, z: 5.0 },
+        qymcad_kernel_port::Combine::Add,
+    );
+    k.apply(Ask::on(Lands { body: 4, from: 3 }, boss, Intent::AddsVolume)).expect("the boss");
+    let at = [
+        Point3 { x: 10.0, y: 5.0, z: 5.0 },
+        Point3 { x: 15.0, y: 10.0, z: 5.0 },
+        Point3 { x: 10.0, y: 15.0, z: 5.0 },
+        Point3 { x: 5.0, y: 10.0, z: 5.0 },
+    ];
+    let edges = at.iter().map(|p| k.edge(4, *p)).collect();
+    let rounded = super::cross_shapes::fillet(qymcad_kernel_port::EdgeChoice::Named { edges }, 1.0);
+    k.apply(Ask::on(Lands { body: BLOCK, from: 4 }, rounded, Intent::ChangesFaces)).expect("the root rounded");
+    let top = k.face(BLOCK, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: 10.0, y: 10.0, z: 10.0 });
+    let work = Work::Shell(ShellAsk {
+        reach: qymcad_kernel_port::ChainReach::Asked,
+        thickness: qymcad_math::Length::mm(2.0),
+        side: ShellSide::Outward,
+        open: vec![top],
+    });
+    let came = k.apply(Ask::on(Lands { body: WALL, from: BLOCK }, work, Intent::ChangesFaces));
+    let sound = came.as_ref().ok().map(|_| k.ask(&Question::Validity { body: BodyKey::from_bits(WALL) }));
+    // the wall grows the plate by 2 every way but up, and its rim stands level with the open top of the boss
+    let bounds = k.ask(&Question::Bounds { body: BodyKey::from_bits(WALL), reading: BoxReading::Exact });
+    let span = if let Answer::Bounds(Box3::Spanned(span)) = bounds { Some(span) } else { None };
+    let grown =
+        span.is_some_and(|b| (b.min.x + 2.0).abs() < 1e-3 && (b.min.z + 2.0).abs() < 1e-3 && b.max.z < 10.0 + 1e-3);
+    assert!(
+        matches!(sound, Some(Answer::Validity(qymcad_kernel_port::Validity::Sound))) && grown,
+        "{:?}, {sound:?}, {span:?}",
+        came.err()
+    );
 }

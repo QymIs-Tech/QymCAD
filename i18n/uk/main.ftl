@@ -588,6 +588,9 @@ con-fix = Зафіксувати
 con-fix-hint = Зафіксувати (точки й криві: лінія, коло, дуга, еліпс, сплайн)
 tb-mirror-sketch-hint = Дзеркало: виберіть, що відбити, потім клацніть лінію, точку або вісь, відносно якої відбити [M]
 tb-mirror-body-hint = Дзеркало: виберіть тіло -> вкажіть площину/датум/грань дзеркала у в'юпорті -> Enter [M]
+tb-move-body-hint = Перенесення: виберіть тіло, введіть зсув і поворот біля його стрілок і кілець, натисніть Enter
+cmd-move-copy = Створити копію
+cmd-move-copy-hint = Тіло лишається на місці, а переноситься його копія
 tb-mirror-pick-plane = Дзеркало: вкажіть площину XY/XZ/YZ, датум або грань деталі; Esc — скасування
 tb-mirror-pick-part = Дзеркальна копія: вкажіть деталь кліком по її тілу або в дереві; Esc — скасування
 tb-mirror-part-hint = Дзеркальна копія: виберіть деталь/підзбірку -> вкажіть площину XY/XZ/YZ, датум або грань — з'явиться відбита копія (ліва рука з правої); потім переміщуйте її гізмо куди потрібно, форма слідує за джерелом
@@ -1050,6 +1053,7 @@ f-corner-setback = Відступ кута
 cmd-corner-setback = Відступ на кутах
 cmd-by-radius = За радіусом
 cmd-by-chord = За хордою
+cmd-by-full-round = Повне заокруглення
 f-chord = Хорда
 cmd-profile = Профіль
 cmd-profile-circular = Коловий
@@ -1064,6 +1068,11 @@ cmd-transition-smooth = Плавний
 cmd-transition-straight = Прямий
 hint-fillet-point = Натисніть «Додати точку», щоб поставити точку на останньому вибраному ребрі
 f-rho = Rho
+f-tangency-weight = Вага дотичності
+# A field of a partial fillet: where the span of each edge starts, a share of its length.
+f-part-start = Початок ділянки
+# A field of a partial fillet: where the span of each edge ends, a share of its length.
+f-part-end = Кінець ділянки
 f-radius-of-edge = Радіус ребра
 cmd-radius-per-edge = Радіус у кожного ребра
 cmd-radius-per-edge-hint = Позначено — кожне вибране ребро бере радіус із поля біля нього; ребра, які заокруглення бере по дотичному ланцюжку, беруть радіус вибраного ребра, від якого йде ланцюжок.
@@ -1562,7 +1571,23 @@ cmd-pick-axis-3d = вибрати вісь (3D)
 cmd-add-section = Додати переріз
 cmd-side-btn = Сторона
 cmd-along-tangent = Уздовж дотичних ребер
+cmd-rule-on-faces = Лише вибрані грані
+cmd-rule-on-faces-hint = За правилом: ребра клацнутих граней того роду, що називає правило, а не всього тіла
+cmd-rule-on-features = За операціями вибраних граней
+cmd-rule-on-features-hint = За правилом: ребра всіх граней, які зробили операції клацнутих граней, того роду, що називає правило; набір іде слідом за цими операціями
 cmd-along-tangent-hint = Позначено — заокруглюються й ребра, дотичні до вибраного; знято — лише вибрані, заокруглення обривається там, де далі йде дотичне ребро.
+# A switch of a fillet and a chamfer: what the blend does where it runs off its face past an edge.
+cmd-keep-surface = Зберігати поверхню
+# The hint of the switch "Keep surface".
+cmd-keep-surface-hint = Де заокруглення або фаска сходить з грані за ребро, вони продовжують поверхню грані й обрізаються гранню, в яку впираються; без позначки йдуть уздовж ребра
+# A switch of a shell: the faces running on tangentially from a face picked opened with it.
+cmd-tangent-faces = Дотичний ланцюжок
+# The hint of the switch "Tangent chain" of a shell.
+cmd-tangent-faces-hint = Разом із кожною вибраною гранню відкрити грані, які гладко її продовжують
+# A switch of a fillet: each edge rounded over a span of it only.
+cmd-fillet-span = Ділянка ребра
+# The hint of the switch "Span of the edge".
+cmd-fillet-span-hint = Заокруглити кожне ребро лише від початку до кінця ділянки, у частках його довжини; решта лишається гострою, кожен кінець зрізано пласко
 cmd-ref-face = Опорна грань
 cmd-turn-edge = Перевернути ребро
 hint-chamfer-turn = Клацніть ребро, щоб перевернути його перший катет

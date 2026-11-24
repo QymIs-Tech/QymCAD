@@ -307,13 +307,15 @@ QYM_AT(QymRadiusAt, radius, 24);
 struct QymRadiusAlong {
     QymName edge;
     QymPoint3 from;
+    QymPoint3 toward;
     double share;
     double radius;
 };
-QYM_LAYOUT(QymRadiusAlong, 48, 8);
+QYM_LAYOUT(QymRadiusAlong, 72, 8);
 QYM_AT(QymRadiusAlong, from, 8);
-QYM_AT(QymRadiusAlong, share, 32);
-QYM_AT(QymRadiusAlong, radius, 40);
+QYM_AT(QymRadiusAlong, toward, 32);
+QYM_AT(QymRadiusAlong, share, 56);
+QYM_AT(QymRadiusAlong, radius, 64);
 
 /// Radii of a variable fillet: `fallback` at ends not listed; a point matches a vertex within `within`; the radii at
 /// points along the edges, carried between those given by `transition`.
@@ -379,14 +381,22 @@ struct QymFilletAsk {
     QymFilletSection section;  ///< the curve across the fillet
     double setback;  ///< how far from a corner of three or more each rounding stops; 0: as they meet there
     double rho;  ///< the shoulder of a conic section, in (0, 1); read only for `Conic`
+    QymOverflow overflow;  ///< what it does where its contact runs off its face
+    QymPartial partial;  ///< how much of each edge it rounds
+    double part_start;  ///< where the span of each edge starts, a share of its length; read only for `Span`
+    double part_end;  ///< where it ends, a share of its length from its start, after `part_start`; read only for `Span`
 };
-QYM_LAYOUT(QymFilletAsk, 112, 8);
+QYM_LAYOUT(QymFilletAsk, 136, 8);
 QYM_AT(QymFilletAsk, edges, 8);
 QYM_AT(QymFilletAsk, radius, 24);
 QYM_AT(QymFilletAsk, chain, 88);
 QYM_AT(QymFilletAsk, section, 92);
 QYM_AT(QymFilletAsk, setback, 96);
 QYM_AT(QymFilletAsk, rho, 104);
+QYM_AT(QymFilletAsk, overflow, 112);
+QYM_AT(QymFilletAsk, partial, 116);
+QYM_AT(QymFilletAsk, part_start, 120);
+QYM_AT(QymFilletAsk, part_end, 128);
 
 struct QymPickedFace {
     QymName face;
@@ -457,13 +467,15 @@ struct QymChamferAsk {
     double setback;  ///< how far from a corner of three each bevel stops, a smooth patch between; 0: the flat corner
     QymSlice<QymEdgeChamferRow> own;  ///< the edges given a size of their own; every other edge takes `size`
     QymSlice<QymName> turned;  ///< the edges whose first leg lies on the other face of their pair than the side names
+    QymOverflow overflow;  ///< what it does where its contact runs off its face
 };
-QYM_LAYOUT(QymChamferAsk, 112, 8);
+QYM_LAYOUT(QymChamferAsk, 120, 8);
 QYM_AT(QymChamferAsk, size, 24);
 QYM_AT(QymChamferAsk, chain, 64);
 QYM_AT(QymChamferAsk, setback, 72);
 QYM_AT(QymChamferAsk, own, 80);
 QYM_AT(QymChamferAsk, turned, 96);
+QYM_AT(QymChamferAsk, overflow, 112);
 
 enum class QymBlendLimitTag : uint32_t { Fillet = 1, Chamfer = 2, LegAndAngle = 3 };
 /// The blend a limiting construction builds.
@@ -485,12 +497,14 @@ struct QymBlendLimitAsk {
     QymChainReach chain;
     QymBlendCorners corners;
     QymSlice<QymName> turned;  ///< the edges of a bevel whose first leg lies on the other face of their pair
+    QymSlice<QymEdgeChamferRow> own;  ///< the edges of a bevel given a size of their own; every other takes `blend`
 };
-QYM_LAYOUT(QymBlendLimitAsk, 88, 8);
+QYM_LAYOUT(QymBlendLimitAsk, 104, 8);
 QYM_AT(QymBlendLimitAsk, blend, 24);
 QYM_AT(QymBlendLimitAsk, chain, 64);
 QYM_AT(QymBlendLimitAsk, corners, 68);
 QYM_AT(QymBlendLimitAsk, turned, 72);
+QYM_AT(QymBlendLimitAsk, own, 88);
 
 /// One edge rounded alone at one radius, for `qym_fillet_alone`.
 struct QymAloneTry {
@@ -507,12 +521,14 @@ struct QymAloneAsk {
     QymChainReach chain;
     QymFilletSection section;  ///< the curve across each rounding tried
     double rho;  ///< the shoulder of a conic section, in (0, 1); read only for `Conic`
+    QymOverflow overflow;  ///< what each rounding tried does where its contact runs off its face
 };
-QYM_LAYOUT(QymAloneAsk, 40, 8);
+QYM_LAYOUT(QymAloneAsk, 48, 8);
 QYM_AT(QymAloneAsk, tries, 8);
 QYM_AT(QymAloneAsk, chain, 24);
 QYM_AT(QymAloneAsk, section, 28);
 QYM_AT(QymAloneAsk, rho, 32);
+QYM_AT(QymAloneAsk, overflow, 40);
 
 // --- walls of a thickness (shell.cpp) --------------------------------------------------------------------------------
 
@@ -522,11 +538,13 @@ struct QymShellAsk {
     double thickness;
     QymShellSide side;
     QymSlice<QymName> open;
+    QymChainReach chain;  ///< whether the faces opened take along the faces running on tangentially from them
 };
-QYM_LAYOUT(QymShellAsk, 40, 8);
+QYM_LAYOUT(QymShellAsk, 48, 8);
 QYM_AT(QymShellAsk, thickness, 8);
 QYM_AT(QymShellAsk, side, 16);
 QYM_AT(QymShellAsk, open, 24);
+QYM_AT(QymShellAsk, chain, 40);
 
 struct QymJoinInto {
     const QymShape* body;  ///< The body the plate joins (Join).

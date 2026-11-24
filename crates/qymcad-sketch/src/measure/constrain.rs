@@ -220,7 +220,7 @@ impl Tool for ConstrainTool {
         if reads_middles(self.choice(&state))
             && let Some(fill) = state.slots.get_mut(&self.picks)
         {
-            for value in &mut fill.values {
+            for value in fill.values_mut() {
                 if let Some(middle) = picked_at_middle(value, &start.places, read) {
                     *value = middle;
                 }

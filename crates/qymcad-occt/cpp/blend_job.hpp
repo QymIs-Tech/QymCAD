@@ -9,11 +9,13 @@
 #include "collections.hpp"
 
 #include <BRepFilletAPI_MakeChamfer.hxx>
+#include <ChFi3d_Overflow.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <TopExp.hxx>
 #include <TopoDS.hxx>
 
 #include <map>
+#include <optional>
 #include <set>
 #include <memory>
 #include <type_traits>
@@ -54,6 +56,8 @@ struct BlendJob {
     std::map<uint64_t, QymChamferSize> chamfer_own;
     /// The bits of the names of the edges asked whose first leg lies on the other face of their pair.
     std::set<uint64_t> turned;
+    /// What the blend does where its contact runs off its face past an edge.
+    QymOverflow overflow = QymOverflow::KeepEdge;
 };
 
 /// Which way the legs of the edge asked by `name` lie in `job`.
@@ -72,18 +76,24 @@ inline bool chain_known(QymChainReach chain) {
     return chain == QymChainReach::Tangent || chain == QymChainReach::Asked;
 }
 
+/// Whether `overflow` is a way of running off a face this bridge knows: read once at the door of the request.
+inline bool overflow_known(QymOverflow overflow) {
+    return overflow == QymOverflow::KeepEdge || overflow == QymOverflow::KeepSurface;
+}
+
 /// The maker `mk` set to reach along the tangent chain of the edges asked, or the edges asked only, as `chain` says.
 template <class Maker>
 void reach_along(Maker& mk, QymChainReach chain) {
     mk.SetTangentPropagation(chain == QymChainReach::Tangent);
 }
 
-/// The maker `mk` set as `job` asks: to reach along the tangent chain of the edges asked or the edges asked only, and
-/// to stand its corners back from their vertices.
+/// The maker `mk` set as `job` asks: to reach along the tangent chain of the edges asked or the edges asked only, to
+/// stand its corners back from their vertices, and to keep to the surface of a face past an edge or roll along it.
 template <class Maker>
 void propagate(Maker& mk, const BlendJob& job) {
     reach_along(mk, job.chain);
     mk.SetCornerSetback(job.setback);
+    mk.SetOverflow(job.overflow == QymOverflow::KeepSurface ? ChFi3d_KeepSurface : ChFi3d_KeepEdge);
 }
 
 /// Whether the body a blend is tried on has had its seams moved: the result is then glued along the lines the moving
@@ -173,6 +183,25 @@ bool one_size_a_contour(const BRepFilletAPI_MakeChamfer& mk, const BlendJob& job
 /// The edges asked added to a chamfer, each at its size; their count (blend_chamfer.cpp).
 size_t add_chamfer_edges(BRepFilletAPI_MakeChamfer& mk, const QymShape& body, const BlendJob& job,
                          const BlendEdges& found, const QymShapeAncestors& e2f);
+
+/// THE CHAINS A BLEND OF THE EDGES ASKED TAKES on `body`, reaching along tangent edges as `chain` says: each a contour
+/// of the kernel's maker, its edges in order - the edges asked among them, each sharp one added once. The one door of
+/// the edges a blend takes, read by the question of the chain and the rule of a stop. Defined in `blend_stop.cpp`.
+std::vector<std::vector<TopoDS_Edge>> qym_chains_of(const QymShape& body, const BlendEdges& found,
+                                                    const QymShapeAncestors& e2f, QymChainReach chain);
+
+/// THE RULE OF A STOP INSIDE A TANGENT CHAIN: where the edges asked end inside the chain they run on into, the angle
+/// between the faces of the whole chain, read at stations along each edge, stays one within `tol::PARALLEL`, or the
+/// blend is refused `BlendStopAngleVaries` with the least and the most - its end is cut square only where the angle
+/// stays. Defined in `blend_stop.cpp`.
+QymStatus qym_stop_angle_held(const QymContext& cx, const QymShape& body, const BlendEdges& found,
+                              const QymShapeAncestors& e2f);
+
+/// The names of `edges`, in order.
+std::vector<QymName> names_of(const QymSlice<QymName>& edges);
+
+/// The job of a chamfer from what it is asked, its sizes checked; see `blend_chamfer.cpp`.
+QymStatus chamfer_job(const QymContext* cx, const QymChamferAsk* ask, std::optional<BlendJob>& job);
 
 /// The reference and the angle of each size of a chamfer checked before it is built, and its reach
 /// (blend_chamfer.cpp).

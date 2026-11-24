@@ -1,7 +1,7 @@
 //! The body tools of the Part: what works whole bodies. The boolean of two bodies, the mirror and the patterns of a
 //! body, a piece made a part, the section of the view (no step, Esc restores the picture), the measure in 3D, and the
-//! Move node of an older file reopened. A click on a body with nothing in hand selects it and a drag on it turns the
-//! view: a part is one body, moved by its component in an assembly, so the Part has no gizmo of a body, as released.
+//! move of a body inside its part by the arrows and rings of a gizmo (the command "Move", and a Move node reopened). A
+//! click on a body with nothing in hand selects it and a drag on it turns the view: the gizmo comes with its command.
 //! The one job owned here: these tools, their specs, hooks and contracts, and what only they share - the slots of a
 //! body and of a plane, the refusal of a part with no body, the fixtures of their contracts.
 
@@ -44,7 +44,7 @@ pub(crate) const PIECE_TO_PART: &str = "piece-to-part";
 pub(crate) const SECTION: &str = "section";
 /// The measure in 3D.
 pub(crate) const MEASURE: &str = "measure";
-/// The Move node of a body reopened: its numbers at the arms and the rings of a gizmo.
+/// The move of a body inside its part: its numbers at the arms and the rings of a gizmo.
 pub(crate) const GIZMO_STEP: &str = "gizmo-step";
 
 /// A tool of the group with its contract, as each module builds it.

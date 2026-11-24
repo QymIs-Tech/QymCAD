@@ -211,6 +211,13 @@ pub enum PointFault {
         /// Held.
         found: u32,
     },
+    /// The tool lights another number of edges it will take than the contract says.
+    Takes {
+        /// The contract's.
+        expected: u32,
+        /// Lit.
+        found: u32,
+    },
     /// Another tool taken did not put this one down.
     NotExclusive,
     /// A number of the field's range was refused, or applied to nothing in words.
@@ -359,19 +366,13 @@ pub fn run_contract_only(driver: &mut Driver, contract: &ToolContract, only: &On
     ContractReport { tool, gaps: Vec::new(), points: reports }
 }
 
-/// Whether a run of `tier` drives a point about `about`: the tool as a whole and its doors at every tier, a field, a
-/// mode, a case, a context, a kind of curve on the full tier and above.
+/// Whether a run of `tier` drives a point about `about`: the tool as a whole, its doors, its modes, switches, items
+/// and cases at every tier - a fast run blind to them let a tool's modes break unseen - and a field's range, a slot, a
+/// context, a kind of curve on the full tier and above, for their cost.
 fn reaches(tier: Tier, about: &About) -> bool {
     match about {
-        About::Tool | About::Door(_) => true,
-        About::Field(_)
-        | About::Slot(_)
-        | About::Mode(_)
-        | About::Switch(_)
-        | About::Item(_)
-        | About::Case(_)
-        | About::Context(_)
-        | About::Curve(_) => tier.covers(Tier::Full),
+        About::Tool | About::Door(_) | About::Mode(_) | About::Switch(_) | About::Item(_) | About::Case(_) => true,
+        About::Field(_) | About::Slot(_) | About::Context(_) | About::Curve(_) => tier.covers(Tier::Full),
     }
 }
 

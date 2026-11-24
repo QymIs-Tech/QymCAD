@@ -488,6 +488,8 @@ fn a_question_or_a_trial_leaves_the_body_it_asks_about_as_it_was() {
 /// The top right edge of a block of 10 at the origin rounded R2, landing as body 2.
 fn rounding(edge: NameId) -> Ask {
     let work = Work::Fillet(FilletAsk {
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },
         radius: FilletRadius::Constant { radius: Length::mm(2.0) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
@@ -541,9 +543,9 @@ fn a_trial_beside_a_build_on_another_thread_answers_as_the_build() {
     assert_eq!(wrong, 0, "{wrong} of 4 answers beside one another differ from the rounding alone");
 }
 
-/// TWO BLENDS AT ONCE GIVE WHAT EACH GIVES ALONE: two fillets of OCCT built at once on two threads clash inside OCCT
-/// even on bodies of their own, so the kernel builds one at a time; four sessions, each of a factory of its own so no
-/// memory of blends is shared, round the same edge at once and each saves the bytes one rounding alone saves.
+/// BLENDS AT ONCE GIVE WHAT EACH GIVES ALONE: 4 and 16 sessions - past the threads of a machine of the gate, so the
+/// kernel's builds of blends overlap - each of a factory of its own so no memory of blends is shared, round the same
+/// edge at once and each saves the bytes one rounding alone saves.
 #[test]
 fn blends_at_once_on_sessions_of_their_own_give_what_one_gives_alone() {
     let rounded = |_: usize| -> Vec<u8> {
@@ -555,7 +557,9 @@ fn blends_at_once_on_sessions_of_their_own_give_what_one_gives_alone() {
         saved.blobs[0].shape.bytes().to_vec()
     };
     let alone = rounded(0);
-    let got = side_by_side(4).budget().map((0..4).collect(), rounded);
-    let wrong = got.iter().filter(|r| r.as_ref() != Ok(&alone)).count();
-    assert_eq!(wrong, 0, "{wrong} of 4 roundings at once differ from the rounding alone");
+    for at_once in [4, 16] {
+        let got = side_by_side(at_once).budget().map((0..at_once).collect(), rounded);
+        let wrong = got.iter().filter(|r| r.as_ref() != Ok(&alone)).count();
+        assert_eq!(wrong, 0, "{wrong} of {at_once} roundings at once differ from the rounding alone");
+    }
 }

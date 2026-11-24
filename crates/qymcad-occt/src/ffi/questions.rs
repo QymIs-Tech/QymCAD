@@ -147,6 +147,56 @@ layout!(
     at @ 0, across @ 24, first_face @ 48, first @ 80, second_face @ 88, second @ 120
 );
 
+/// `qym_ask_blend_ribbon`: the edge of `shape` by its name, the radius of the rounding asked of it, how many stations
+/// along it.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub(crate) struct QymBlendRibbonAsk {
+    /// The shape (input [`super::QymInput::Asked`]).
+    pub(crate) shape: *const QymShape,
+    /// The edge.
+    pub(crate) edge: QymName,
+    /// The radius, mm, above zero.
+    pub(crate) radius: f64,
+    /// How many stations, 1 to 1000.
+    pub(crate) stations: u32,
+}
+layout!(QymBlendRibbonAsk, size 32, align 8, shape @ 0, edge @ 8, radius @ 16, stations @ 24);
+
+/// A row of `qym_ask_blend_ribbon`: a station of the edge, the centre of the ball of the radius rolling along it there,
+/// and the points it touches the first and the second face at.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct QymRibbonRow {
+    /// The point of the edge.
+    pub(crate) at: QymPoint3,
+    /// The centre of the ball.
+    pub(crate) centre: QymPoint3,
+    /// Where it touches the first face.
+    pub(crate) first: QymPoint3,
+    /// Where it touches the second face.
+    pub(crate) second: QymPoint3,
+}
+layout!(QymRibbonRow, size 96, align 8, at @ 0, centre @ 24, first @ 48, second @ 72);
+
+/// A row of `qym_ask_chamfer_legs`: an edge of an asymmetric chamfer, its middle, the direction from there into the
+/// face its first leg lies on, and the label of that face.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct QymLegRow {
+    /// The middle of the edge.
+    pub(crate) at: QymPoint3,
+    /// The direction from it into the face of the first leg.
+    pub(crate) into: QymVec3,
+    /// The direction of the edge there.
+    pub(crate) along: QymVec3,
+    /// The edge, by the name it was asked by.
+    pub(crate) edge: QymName,
+    /// The label of the face of the first leg.
+    pub(crate) face: QymLabel,
+}
+layout!(QymLegRow, size 112, align 8, at @ 0, into @ 24, along @ 48, edge @ 72, face @ 80);
+
 /// A row of `qym_ask_solids`: one solid in the order of the shape (for the pieces of a split, back to front along
 /// the plane's normal).
 #[repr(C)]
@@ -215,7 +265,32 @@ pub(crate) struct QymBlendChainAsk {
 }
 layout!(QymBlendChainAsk, size 32, align 8, shape @ 0, edges @ 8, chain @ 24);
 
-/// The answer of `qym_ask_min_round`: the smallest radius of a round face of the shape, for a shell's wall.
+/// `qym_ask_full_round`: the edges of `shape` of the face a full round replaces.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub(crate) struct QymFullRoundAsk {
+    /// The shape (input [`super::QymInput::Asked`]).
+    pub(crate) shape: *const QymShape,
+    /// The edges of the face.
+    pub(crate) edges: QymSlice<QymName>,
+}
+layout!(QymFullRoundAsk, size 24, align 8, shape @ 0, edges @ 8);
+
+/// The answer of `qym_ask_full_round`: the radius inscribed in the face and its two sides, and the two edges it shares
+/// with them.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct QymFullRoundOut {
+    /// The radius, mm.
+    pub(crate) radius: f64,
+    /// The edge of the face with its first side.
+    pub(crate) first: QymName,
+    /// The edge of the face with its second side.
+    pub(crate) second: QymName,
+}
+layout!(QymFullRoundOut, size 24, align 8, radius @ 0, first @ 8, second @ 16);
+
+/// The answer of `qym_ask_min_round`: the smallest radius of curvature of the shape toward the side a wall goes.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct QymMinRoundOut {

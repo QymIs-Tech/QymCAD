@@ -17,7 +17,7 @@ tree, -> **Make a part**: a name is asked beside the cursor, **Enter** moves the
 ## Two kinds of commands
 
 - **From a sketch**: extrude, revolve, sweep, loft. They need an outline.
-- **On the body**: fillet, chamfer, shell, hole, draft, thread, arrays, mirror. They need edges,
+- **On the body**: fillet, chamfer, shell, hole, draft, thread, arrays, mirror, [move](part/28-move-body). They need edges,
   faces or the body itself.
 
 Plus **primitives** — box, cylinder, sphere, cone, torus, prism: a body without a sketch, from sizes

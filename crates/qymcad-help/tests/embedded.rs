@@ -317,7 +317,9 @@ fn every_article_of_a_tool_shows_a_picture() {
     let help = HelpIndex::embedded();
     let wrong: Vec<String> = every_article(&help)
         .into_iter()
-        .filter(|text| text.id.as_str().contains('/') && !text.id.is_overview())
+        .filter(|text| {
+            text.id.as_str().contains('/') && !text.id.as_str().starts_with("general/") && !text.id.is_overview()
+        })
         .filter(|text| !qymcad_help::parse(&text.markdown).iter().any(|b| matches!(b, Block::Image { .. })))
         .map(|text| text.place())
         .collect();

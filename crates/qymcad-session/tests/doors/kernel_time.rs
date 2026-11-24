@@ -81,6 +81,7 @@ fn the_roundings_of_three_blocks_rebuild_within_their_time() {
         let block = bench.block(Vec3 { x: 40.0, y: 30.0, z: 10.0 });
         let upright = bench.upright_edges(block);
         roundings.push(bench.feature(FeatureKind::Fillet(FilletFeature {
+            partial: qymcad_doc::FilletPartial::Whole,
             source: Bench::body_ref(block),
             edges: TopoRef::picks(upright),
             radius: Value::literal(2.0),
@@ -92,6 +93,8 @@ fn the_roundings_of_three_blocks_rebuild_within_their_time() {
             corner: qymcad_doc::FilletCorner::Ball,
             by: qymcad_doc::FilletBy::Radius,
             section: qymcad_doc::FilletSection::Circular,
+            tangency: Value::literal(1.0),
+            overflow: qymcad_doc::BlendOverflow::KeepEdge,
         })));
     }
     bench.settle();

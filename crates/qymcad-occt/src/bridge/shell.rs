@@ -6,7 +6,7 @@
     reason = "the shell entries of `crate::ffi`, called with requests whose lists live for the call"
 )]
 
-use qymcad_kernel_port::{NameId, ShellSide};
+use qymcad_kernel_port::{ChainReach, NameId, ShellSide};
 use qymcad_math::Length;
 
 use crate::ffi::{
@@ -14,6 +14,7 @@ use crate::ffi::{
     qym_build_shell, qym_build_thicken,
 };
 
+use super::blend::chain_record;
 use super::handles::shape_out;
 use super::status::Refused;
 use super::{Context, Shape, name_record, name_records};
@@ -31,6 +32,7 @@ pub(crate) fn shell(cx: &Context, source: &Shape, walls: ShellWalls<'_>) -> Resu
         thickness: walls.thickness.mm,
         side: Code::of(side),
         open: QymSlice::of(&names),
+        chain: chain_record(walls.reach),
     };
     shape_out("shell/build", |out| {
         // SAFETY: the request, its list and the shape it points to live for the call; `out` points at a local.
@@ -47,6 +49,8 @@ pub(crate) struct ShellWalls<'a> {
     pub(crate) side: ShellSide,
     /// The faces opened.
     pub(crate) open: &'a [NameId],
+    /// Whether they take along the faces running on tangentially from them.
+    pub(crate) reach: ChainReach,
 }
 
 /// The face `face` of `source` made a plate of `thickness` (signed), joined into `join` when given.

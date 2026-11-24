@@ -126,6 +126,26 @@ codes! {
 }
 
 codes! {
+    /// How much of each edge a fillet rounds ([`qymcad_kernel_port::FilletPartial`]).
+    QymPartial {
+        /// The whole edge.
+        Whole = 1,
+        /// A span of it.
+        Span = 2,
+    }
+}
+
+codes! {
+    /// What a blend does where its contact runs off its face ([`qymcad_kernel_port::BlendOverflow`]).
+    QymOverflow {
+        /// Rolls along the edge.
+        KeepEdge = 1,
+        /// Keeps to the surface of its face and is cut by the face it runs into.
+        KeepSurface = 2,
+    }
+}
+
+codes! {
     /// How far along tangent edges a blend reaches ([`qymcad_kernel_port::ChainReach`]).
     QymChainReach {
         /// Every edge tangent to an edge asked.
@@ -168,6 +188,8 @@ codes! {
         Crossing = 8,
         /// The roundings met across a face they ate whole and left no sound body.
         FaceEaten = 9,
+        /// Built sound, and it left a tolerance past the ceiling of its body.
+        OverCeiling = 10,
     }
 }
 
@@ -190,6 +212,10 @@ codes! {
         Crossing = 7,
         /// Its blend met others across a face they ate whole and left no sound body.
         FaceEaten = 8,
+        /// The body built is not a sound solid at a face of its blend.
+        NotSound = 9,
+        /// Its blend left a tolerance past the ceiling of its body.
+        OverCeiling = 10,
     }
 }
 
@@ -204,6 +230,32 @@ codes! {
         Wall = 3,
         /// The two halves of a centred wall did not join.
         Halves = 4,
+    }
+}
+
+codes! {
+    /// [`qymcad_kernel_port::OffsetCause`]: `BRepOffset_Error` as the bridge reads it.
+    QymOffsetCause {
+        /// No cause told.
+        Unsaid = 1,
+        /// `BRepOffset_BadNormalsOnGeometry`.
+        BadNormals = 2,
+        /// `BRepOffset_C0Geometry`.
+        C0Geometry = 3,
+        /// `BRepOffset_NotConnectedShell`.
+        NotConnected = 4,
+        /// `BRepOffset_CannotTrimEdges`.
+        CannotTrimEdges = 5,
+        /// `BRepOffset_CannotFuseVertices`.
+        CannotFuseVertices = 6,
+        /// `BRepOffset_CannotExtentEdge`.
+        CannotExtendEdge = 7,
+        /// `BRepOffset_MixedConnectivity`.
+        MixedConnectivity = 8,
+        /// `BRepOffset_DegeneratedFace`.
+        DegeneratedFace = 9,
+        /// `BRepOffset_NoOffsetFaces`.
+        NoOffsetFaces = 10,
     }
 }
 
@@ -695,6 +747,10 @@ codes! {
         FaceTried = 8,
         /// [`super::QymCurvatureRow`].
         Curvature = 9,
+        /// [`super::QymLegRow`].
+        LegFace = 10,
+        /// [`super::QymRibbonRow`].
+        Ribbon = 11,
     }
 }
 

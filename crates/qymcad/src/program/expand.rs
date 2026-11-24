@@ -69,13 +69,15 @@ impl Program {
         let read = self.world.session.read();
         let facts = read.facts();
         let seen = |sub: &SubRef| TopoPick { name: sub.name(), seen: facts.seen_place(sub.body(), sub.name()) };
+        // the node that made the face picked, by the one door of the nodes of a name
         let node = facts
             .names()
             .face_name(on.name())
-            .and_then(|name| read.doc().timeline().in_order().map(|node| node.id).find(|id| id.key() == name.node));
+            .and_then(|_| qymcad_doc::nodes_of_name(facts.names(), on.name()).into_iter().next())
+            .filter(|node| read.doc().node(*node).is_some());
         let built = ExpandOn { picked: seen(on), second: second.map(seen), node };
         let Some(query) = item.query(&built) else { return };
-        let reference = TopoRef { query, expect: Cardinality::AtLeastOne };
+        let reference = TopoRef { query: query.clone(), expect: Cardinality::AtLeastOne };
         let body = on.body();
         let found = match read.derived().resolve(&reference, BodyKey::from(body)) {
             Ok(found) => found,
@@ -94,7 +96,7 @@ impl Program {
             .map(Picked::element)
             .collect();
         let taken = Arg::count(items.len());
-        self.tool_event(ToolEvent::Described(DescribedFill { slot: into, items }));
+        self.tool_event(ToolEvent::Described(DescribedFill { slot: into, items, query: Some(query) }));
         if let Some(tool) = self.hand.tools.held_tool().cloned() {
             self.hand.expanding = Some(Expanding::Given { tool, item });
         }

@@ -134,9 +134,9 @@ impl Tool for MirrorTool {
             && let Some(node) = read.doc.node(*node)
             && let FeatureKind::Mirror(mirror) = &node.kind
         {
-            state.slots.insert(self.keys.body.clone(), SlotFill { values: vec![body_value(mirror.source)] });
+            state.slots.insert(self.keys.body.clone(), SlotFill::of(vec![body_value(mirror.source)]));
             if let Some(plane) = plane_value(&mirror.plane, || Some(mirror.source)) {
-                state.slots.insert(self.keys.plane.clone(), SlotFill { values: vec![plane] });
+                state.slots.insert(self.keys.plane.clone(), SlotFill::of(vec![plane]));
             }
             let keep = match mirror.keeps {
                 MirrorKeeps::Both => Lit::On,
@@ -163,6 +163,7 @@ fn contract(spec: &ToolSpec, keep: &SwitchKey) -> Result<ToolContract, PartFault
         sequences: Vec::new(),
         reopened: Vec::new(),
         switches: vec![SwitchCase {
+            mode: None,
             switch: SwitchIs { key: keep.clone(), is: Lit::Off },
             outcome: ModeOutcome::Builds(image),
         }],

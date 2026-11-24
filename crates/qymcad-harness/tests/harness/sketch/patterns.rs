@@ -198,7 +198,7 @@ fn the_first_esc_lets_the_picks_of_a_pattern_go_the_next_puts_it_down() {
     driver.settle().expect("settled");
     driver.escape().expect("the first Esc");
     driver.settle().expect("settled");
-    let picks = driver.harness().held(|tool| tool.state.slots.values().map(|fill| fill.values.len()).sum::<usize>());
+    let picks = driver.values_held();
     driver.escape().expect("the second Esc");
     driver.settle().expect("settled");
     let in_hand = driver.tool_in_hand().is_some();
@@ -360,11 +360,9 @@ fn the_copy_a_mirror_laid_reopens_the_mirror() {
     let in_hand = driver.tool_in_hand().map(|id| id.tool.as_str().to_owned());
     let reopened = driver
         .harness()
-        .held(|held| {
-            matches!(held.state.editing, qymcad_tool::Editing::SketchItem(qymcad_doc::AnyId::Pattern(_)))
-                && held.state.slots.values().map(|slot| slot.values.len()).sum::<usize>() == 4
-        })
-        .unwrap_or(false);
+        .held(|held| matches!(held.state.editing, qymcad_tool::Editing::SketchItem(qymcad_doc::AnyId::Pattern(_))))
+        .unwrap_or(false)
+        && driver.values_held() == Some(4);
     driver.click_aim(&Aim::Sheet(Point2 { x: 20.0, y: 0.0 })).expect("the bottom clicked");
     driver.settle().expect("settled");
     let after = line_ends(&mut driver);

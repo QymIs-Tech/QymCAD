@@ -80,7 +80,7 @@ impl Tool for DimTool {
             },
         };
         let mut next = state.clone();
-        next.slots.entry(put.slot).or_default().values = vec![put.value];
+        *next.slots.entry(put.slot).or_default().values_mut() = vec![put.value];
         next.facts.insert(self.names.put.clone());
         HitAnswer::Replace(Box::new(next))
     }
@@ -105,7 +105,7 @@ impl Tool for DimTool {
         }
         let Some(put) = self.placed(state, at, read) else { return Follow::Nothing };
         let mut next = state.clone();
-        next.slots.entry(put.slot).or_default().values = vec![put.value];
+        *next.slots.entry(put.slot).or_default().values_mut() = vec![put.value];
         Follow::Moves(Box::new(Moved { state: next, ghost: OverlayList::default() }))
     }
 
@@ -235,6 +235,7 @@ pub(in crate::measure) fn dim() -> Result<super::super::Built, KitFault> {
         sequences: Vec::new(),
         reopened: vec![FieldCase { field: tool.names.value.clone(), typical: 50.0, outcome: width.clone() }],
         switches: vec![SwitchCase {
+            mode: None,
             switch: SwitchIs { key: tool.names.reference.clone(), is: Lit::On },
             outcome: ModeOutcome::Builds(width.clone()),
         }],

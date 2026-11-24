@@ -10,9 +10,6 @@ use qymcad_tool::{Aim, Code, FieldKey, Lit, SwitchIs, SwitchKey, code};
 
 use crate::{start, volume};
 
-/// The middles of the two front upright edges of the block: the ones the view shows, a click on a back one landing on
-/// the face before it.
-const UPRIGHTS: [Point3; 2] = [Point3 { x: 0.0, y: 0.0, z: 5.0 }, Point3 { x: 40.0, y: 0.0, z: 5.0 }];
 /// The middle of the top front line once the uprights are rounded.
 const TOP_FRONT: Point3 = Point3 { x: 20.0, y: 0.0, z: 10.0 };
 /// The length of that line between the roundings of the uprights, mm.
@@ -25,18 +22,9 @@ struct Form {
     section: f64,
 }
 
-/// The block with its front uprights rounded R3, through the fillet tool.
+/// The block with its front uprights rounded R3.
 pub(crate) fn posts(driver: &mut Driver) {
-    Fixture::Block.build(driver).expect("the block");
-    let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
-    driver.take(&fillet).expect("taken");
-    for at in UPRIGHTS {
-        driver.click_aim(&Aim::Edge(at)).expect("an upright clicked");
-    }
-    driver.type_field(&FieldKey::of(code!("radius")), "3").expect("the radius");
-    driver.settle().expect("the trial answered");
-    driver.enter().expect("Enter");
-    driver.settle().expect("the posts rounded");
+    Fixture::BlockWithPosts.build(driver).expect("the block with its posts rounded");
 }
 
 /// The reach the last node of `code` was laid with.

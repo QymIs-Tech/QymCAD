@@ -120,6 +120,8 @@ pub enum BlendStage {
     Crossing,
     /// The roundings met across a face they ate whole and left no sound body.
     FaceEaten,
+    /// It was built sound and left a tolerance past the ceiling the body it was made of is held to.
+    OverCeiling,
 }
 
 /// ONE EDGE OF A BLEND THE KERNEL DID NOT BUILD, as the kernel named it, and where its blend stopped
@@ -165,6 +167,32 @@ pub enum ShellStage {
     Wall,
     /// The two halves of a centred wall did not join.
     Halves,
+}
+
+/// WHY THE KERNEL COULD NOT OFFSET THE FACES OF A SHELL, as it told it: the person reads what the body has that the
+/// offset does not take.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum OffsetCause {
+    /// The kernel told no cause.
+    Unsaid,
+    /// A face has no normal somewhere: a point where its surface folds or pinches.
+    BadNormals,
+    /// A face is not smooth across itself (a surface with a crease inside).
+    C0Geometry,
+    /// What is left of the faces after the openings does not hang together.
+    NotConnected,
+    /// The edges of the offset faces could not be cut where they meet.
+    CannotTrimEdges,
+    /// The corners of the offset faces could not be brought together.
+    CannotFuseVertices,
+    /// An edge of an offset face could not be extended to meet its neighbour.
+    CannotExtendEdge,
+    /// Along one edge two faces meet partly smoothly and partly at an angle.
+    MixedConnectivity,
+    /// The offset of a face passes the centre of its curvature: the face would fold over itself.
+    DegeneratedFace,
+    /// No face of the wall came out of the offset.
+    NoOffsetFaces,
 }
 
 /// The step of a push of a face that did not come out.
@@ -332,6 +360,8 @@ pub enum RefusalReason {
     ShellNotBuilt {
         /// The step.
         stage: ShellStage,
+        /// Why the kernel could not offset the faces, as it told it.
+        cause: OffsetCause,
     },
     /// The face could not be made a plate of this thickness.
     ThickenNotBuilt,
@@ -517,6 +547,17 @@ pub enum RefusalReason {
         /// The angle between the faces of the edge.
         most: Angle,
     },
+    /// A blend of the edges picked only stops inside their tangent chain, and the angle between the faces of the chain
+    /// runs from `least` to `most` along it: the end of a blend is cut square only where that angle stays one.
+    BlendStopAngleVaries {
+        /// The least angle between the faces along the chain.
+        least: Angle,
+        /// The most.
+        most: Angle,
+    },
+    /// A full round found no face between two sides to replace: the faces asked share no flat face whose two flat
+    /// neighbours run the same way along it, as the faces of a rib do.
+    FullRoundNotFound,
     /// The result was made sound only by a repair that left its elements further apart than a result may hold them.
     ToleranceOverCeiling {
         /// The largest tolerance the repair left.
@@ -668,6 +709,8 @@ impl RefusalReason {
             | RefusalReason::ChamferSizesAlongOneChain
             | RefusalReason::ChamferReferenceApart { .. }
             | RefusalReason::ChamferAngleOpen { .. }
+            | RefusalReason::BlendStopAngleVaries { .. }
+            | RefusalReason::FullRoundNotFound
             | RefusalReason::ToleranceOverCeiling { .. }
             | RefusalReason::MeshNotSewn
             | RefusalReason::MeshNotRecognised { .. }

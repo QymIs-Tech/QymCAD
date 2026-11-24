@@ -50,6 +50,7 @@ fn built() -> Grown {
             },
             reach: EdgeReach::TangentChain,
             corner: ChamferCorner::Flat,
+            overflow: BlendOverflow::KeepEdge,
             edge_sizes: Vec::new(),
         };
         Ok(fixture::node(edit, ids.part_a, FeatureKind::Chamfer(chamfer)))

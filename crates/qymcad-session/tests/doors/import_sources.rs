@@ -184,6 +184,7 @@ fn a_rounding_holds_its_edge_when_the_mesh_is_recognised_again() {
         .map(|e| e.name)
         .expect("the bottom front edge along X");
     let rounding = bench.feature(FeatureKind::Fillet(FilletFeature {
+        partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(recognised),
         edges: TopoRef::picks(vec![bench.pick(recognised, edge)]),
         radius: Value::literal(1.0),
@@ -195,6 +196,8 @@ fn a_rounding_holds_its_edge_when_the_mesh_is_recognised_again() {
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,
         section: qymcad_doc::FilletSection::Circular,
+        tangency: Value::literal(1.0),
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
     }));
     bench.settle();
     let set = |bench: &mut Bench, field: FeatureField, value: f64| {
@@ -276,6 +279,7 @@ fn a_rescaled_import_holds_its_names_through_opening() {
         .map(|e| e.name)
         .expect("the top front edge");
     let rounding = bench.feature(FeatureKind::Fillet(FilletFeature {
+        partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(brought),
         edges: TopoRef::picks(vec![bench.pick(brought, edge)]),
         radius: Value::literal(1.0),
@@ -287,6 +291,8 @@ fn a_rescaled_import_holds_its_names_through_opening() {
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,
         section: qymcad_doc::FilletSection::Circular,
+        tangency: Value::literal(1.0),
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
     }));
     bench.settle();
     assert!(

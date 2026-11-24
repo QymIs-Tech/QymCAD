@@ -167,7 +167,7 @@ impl ShapeRule for LineRule {
         if self.chains(state)
             && let Some(start) = chain_end(applied, read)
         {
-            next.slots.insert(self.from.clone(), SlotFill { values: vec![SlotValue::Sheet(start)] });
+            next.slots.insert(self.from.clone(), SlotFill::of(vec![SlotValue::Sheet(start)]));
         }
         next
     }

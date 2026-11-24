@@ -21,6 +21,7 @@
 #include <BRepGProp_Vinert.hxx>
 #include <BRepGProp_VinertGK.hxx>
 #include <BRepTools.hxx>
+#include <BRepLProp_SLProps.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
@@ -36,6 +37,8 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 
+#include <algorithm>
+#include <optional>
 #include <unordered_set>
 #include <vector>
 #include <NCollection_Map.hxx>
@@ -288,9 +291,6 @@ GProp_GProps qym_solid_props(const TopoDS_Shape& solid, QymParallel lanes) {
     return sum;
 }
 
-/// The exact volume of one solid ([`qym_solid_props`]).
-double qym_solid_volume(const TopoDS_Shape& solid, QymParallel lanes) { return qym_solid_props(solid, lanes).Mass(); }
-
 /// THE EXACT BOX OF A SHAPE, ITS FACES ON THE POOL: `BRepBndLib::AddOptimal` boxes face after face (a search over each
 /// surface) and widens the box by each face's box in the order of the walk; here every face is boxed by the same call
 /// on a thread of its own - alone in a compound, so the call meets that face as the walk of the whole shape meets it and
@@ -333,6 +333,8 @@ Bnd_Box qym_exact_box_of(const TopoDS_Shape& shape, QymParallel lanes) {
 }
 
 }  // namespace
+
+double qym_solid_volume(const TopoDS_Shape& solid, QymParallel lanes) { return qym_solid_props(solid, lanes).Mass(); }
 
 // ONLY SOLIDS HOLD VOLUME: the volume of an open shell is taken as if it were closed - two faces of a block 40 x 30 x
 // 10 stitched along their shared edge weighed 2000 mm^3. A sheet, or the sheet part of a compound, weighs 0.
@@ -638,9 +640,50 @@ QymStatus qym_ask_face_edges(const QymContext* cx, const QymFaceAsk* ask, QymRow
     });
 }
 
-// THE SMALLEST ROUND OF THE SOLID: the radius of its cylindrical and toroidal faces. A wall thicker than that radius
-// eats it whole when offset and the shell does not build, which is what a person has to be told.
-QymStatus qym_ask_min_round(const QymContext* cx, const QymShape* shape, QymMinRoundOut* out) noexcept {
+namespace {
+
+/// The stations across a face its curvature is read at, each way, at the middles of five equal shares of its UV range:
+/// a rounding of a constant radius reads it at any station; one of a varying radius is read within a tenth of its
+/// length of its tightest place, the radius there off its least by what it changes over that tenth. Not measured yet:
+/// the count is the least that puts a station in the middle of the face and two each side of it.
+constexpr int QYM_CURVATURE_STATIONS = 5;
+
+}  // namespace
+
+// the one measure the shell and its diagnosis share, of C++ linkage among the entries
+extern "C++" {
+std::optional<double> qym_tightest_toward(const TopoDS_Face& face, double offset) {
+    double u1 = 0.0, u2 = 0.0, v1 = 0.0, v2 = 0.0;
+    BRepTools::UVBounds(face, u1, u2, v1, v2);
+    const BRepAdaptor_Surface surface(face);
+    // the surface's curvature is along its own normal; turned to the face's outward normal, a convex face bends
+    // positive, and an inward wall degenerates on positive curvature, an outward on negative
+    const double out_sign = face.Orientation() == TopAbs_REVERSED ? 1.0 : -1.0;
+    const double side = offset < 0.0 ? 1.0 : -1.0;
+    double most = 0.0;
+    for (int i = 0; i < QYM_CURVATURE_STATIONS; ++i) {
+        for (int j = 0; j < QYM_CURVATURE_STATIONS; ++j) {
+            const double u = u1 + (u2 - u1) * (i + 0.5) / QYM_CURVATURE_STATIONS;
+            const double v = v1 + (v2 - v1) * (j + 0.5) / QYM_CURVATURE_STATIONS;
+            BRepLProp_SLProps props(surface, u, v, 2, QYM_NORMAL_TOLERANCE);
+            if (!props.IsCurvatureDefined()) continue;
+            for (const double k : {props.MaxCurvature(), props.MinCurvature()})
+                most = std::max(most, side * out_sign * k);
+        }
+    }
+    if (!(most > 0.0)) return std::nullopt;
+    return 1.0 / most;
+}
+}
+
+// THE TIGHTEST ROUND A WALL GOES INTO: the smallest radius of curvature, toward the side a wall of signed `offset`
+// goes, of any face of the solid - a convex rounding for a wall inward, a concave one for a wall outward, of any
+// surface (an arc's cylinder, a corner's ball, a torus, a B-spline rounding of a varying radius or a curve continuous
+// in curvature), read at stations across each face. A wall thicker than that radius turns the face inside out when
+// offset and the shell does not build, which is what a person has to be told; a hole a wall inward goes away from is
+// not among them. A chamfer of a round edge - a cone - limits the wall by the width of its strip along the generatrix,
+// which an offset thicker than it eats whole.
+QymStatus qym_ask_min_round(const QymContext* cx, const QymShape* shape, double offset, QymMinRoundOut* out) noexcept {
     return qym_guarded("ask/min-round", [&]() -> QymStatus {
         const QymStatus need = qym_need("ask/min-round", {{"null context", cx}, {"null output", out}});
         if (!qym_is_ok(need)) return need;
@@ -650,18 +693,12 @@ QymStatus qym_ask_min_round(const QymContext* cx, const QymShape* shape, QymMinR
             const TopoDS_Face& f = TopoDS::Face(ex.Current());
             const occ::handle<Geom_Surface> su = BRep_Tool::Surface(f);
             if (su.IsNull()) continue;
-            double r = 0.0;
-            if (const occ::handle<Geom_CylindricalSurface> c = occ::down_cast<Geom_CylindricalSurface>(su)) {
-                r = c->Radius();
-            } else if (const occ::handle<Geom_ToroidalSurface> t = occ::down_cast<Geom_ToroidalSurface>(su)) {
-                r = t->MinorRadius();
-            } else if (occ::down_cast<Geom_ConicalSurface>(su)) {
-                // A CHAMFER IS A CONE, and its width limits the shell as a fillet's radius does: an offset thicker than
-                // it eats the face whole. The width of the cone's strip along V (the generatrix) is measured, not its
-                // radius: there the radius is the size of the hole.
+            double r = qym_tightest_toward(f, offset).value_or(0.0);
+            if (occ::down_cast<Geom_ConicalSurface>(su)) {
                 double u1 = 0.0, u2 = 0.0, v1 = 0.0, v2 = 0.0;
                 BRepTools::UVBounds(f, u1, u2, v1, v2);
-                r = std::abs(v2 - v1);
+                const double width = std::abs(v2 - v1);
+                r = r > QYM_ROUND_FLOOR ? std::min(r, width) : width;
             }
             if (r > QYM_ROUND_FLOOR && (best <= QYM_ROUND_FLOOR || r < best)) best = r;
         }

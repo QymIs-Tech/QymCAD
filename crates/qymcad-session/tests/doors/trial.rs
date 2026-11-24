@@ -47,6 +47,7 @@ fn spec(bench: &Bench, key: BodyKey, command: Command) -> FeatureKind {
         .expect("the block has faces");
     match command {
         Command::Fillet => FeatureKind::Fillet(FilletFeature {
+            partial: qymcad_doc::FilletPartial::Whole,
             source,
             edges: TopoRef::picks(vec![pick(edge)]),
             radius: Value::literal(1.0),
@@ -58,8 +59,11 @@ fn spec(bench: &Bench, key: BodyKey, command: Command) -> FeatureKind {
             corner: qymcad_doc::FilletCorner::Ball,
             by: qymcad_doc::FilletBy::Radius,
             section: qymcad_doc::FilletSection::Circular,
+            tangency: Value::literal(1.0),
+            overflow: qymcad_doc::BlendOverflow::KeepEdge,
         }),
         Command::Shell => FeatureKind::Shell(ShellFeature {
+            reach: qymcad_doc::EdgeReach::PickedOnly,
             source,
             open: TopoRef::picks(vec![pick(face)]),
             thickness: Value::literal(1.0),

@@ -13,9 +13,11 @@ Fillets and chamfers of named edges, and the exact construction of a blend refus
 - `pub(crate) enum BlendSize` - The blend a limiting construction builds.
 - `pub(crate) enum LimitCorners` - How the bevels of the exact construction meet where edges asked share a vertex.
 - `pub(crate) struct Blended` - Which edges a blend is asked of, by name, in the order of the pick: edge `k` labels its surface `Blend` `index = k`.
-- `fn chain_record(chain: ChainReach) -> Code<QymChainReach>` - The code of how far a blend reaches along tangent edges.
+- `fn overflow_record(overflow: BlendOverflow) -> Code<QymOverflow>` - The code of what a blend does where its contact runs off its face.
+- `pub(super) fn chain_record(chain: ChainReach) -> Code<QymChainReach>` - The code of how far a blend reaches along tangent edges.
 - `fn section_record(section: FilletSection) -> Code<QymFilletSection>` - The code of the curve across a rounding.
-- `fn rho_record(section: FilletSection) -> f64` - The shoulder of the curve across a rounding as the request carries it: a conic's, nought for any other curve.
+- `const LEG_AT_WEIGHT_ONE: f64` - The share of the kernel's curve at the weight 1 of a curve continuous in curvature: its second pole 0.15 of the way from where it touches a face to where the tangents meet (`BlendFunc_SectionFamily::Leg`).
+- `fn rho_record(section: FilletSection) -> f64` - The one number of the curve across a rounding as the request carries it: a conic's shoulder, the leg of a curve continuous in curvature - its weight times [`LEG_AT_WEIGHT_ONE`] - nought for the arc.
 - `pub(crate) struct AloneReach` - How each edge tried alone reaches along tangent edges and the curve across its rounding.
 - `fn reference_record(from: ReferenceFace) -> QymReferenceFace` - The record of a reference face.
 - `struct RadiusLists` - The lists a radius of a fillet hands the kernel by reference: the radii at vertices and along the edges of a varied radius, the rows of a radius per edge; empty for the others.
@@ -24,10 +26,16 @@ Fillets and chamfers of named edges, and the exact construction of a blend refus
 - `pub(crate) fn fillet(cx: &Context, blended: Blended<'_>, size: FilletSize<'_>, form: FilletForm) -> Result<Shape, Refused>` - The edges of `blended` rounded, meeting at their corners as `corner` asks.
 - `pub(crate) struct EdgeLegs` - A set of the edges of a chamfer and its legs.
 - `fn legs_record(legs: ChamferLegs) -> QymChamferSize` - The record of the legs of a bevel.
+- `struct ChamferRecords` - The lists a request of a chamfer points at, held for the call: the edges asked, the edges turned, and the edges of the sets each with the size of its set.
+- `impl ChamferRecords`
+  - `fn of(blended: &Blended<'_>, sets: &[EdgeLegs]) -> ChamferRecords` - The lists of `blended` and `sets`.
+  - `fn ask(&self, blended: &Blended<'_>, legs: ChamferLegs, setback: f64) -> QymChamferAsk` - The request of the chamfer of `blended` at `legs`, its corners standing back `setback` (zero: as they meet), pointing at these lists.
 - `pub(crate) fn chamfer(cx: &Context, blended: Blended<'_>, legs: ChamferLegs, sets: &[EdgeLegs], corner: ChamferCorner) -> Result<Shape, Refused>` - The edges of `blended` bevelled at `legs`, the edges of `sets` at the legs of their set.
+- `pub(crate) struct LegRow` - The face the first leg of an edge of a chamfer lies on: the middle of the edge, the direction from there into that face, and the face where it carries a label.
+- `pub(crate) fn chamfer_legs(cx: &Context, blended: Blended<'_>, legs: ChamferLegs, sets: &[EdgeLegs]) -> Result<Vec<LegRow>, Refused>` - The face the first leg of each edge of the chamfer of `blended` at `legs` and `sets` lies on, read as its build reads it; no row for an edge bevelled by one leg.
 - `fn edge_stage(fault: Code<QymEdgeFault>) -> Option<BlendStage>` - Where the blend of an edge stopped, as the kernel told it; `None` for an edge it named no fault on, or a code of no variant.
 - `fn with_faults(made: Result<Shape, Refused>, edges: &[NameId], faults: &[Code<QymEdgeFault>]) -> Result<Shape, Refused>` - A refusal of the kernel's blend with the edges it named put into it: `faults` holds one place an edge of `edges`.
-- `pub(crate) fn limit(cx: &Context, blended: Blended<'_>, size: BlendSize, corners: LimitCorners) -> Result<Shape, Refused>` - The exact construction of a blend: straight edges between planar faces meeting convexly, sharing no vertex or, bevels `Mitred`, meeting along mitre lines where they do, and, reaching along the tangent chain, with no tangent edge running on from them; anything else refused with `BlendNotBuilt`.
+- `pub(crate) fn limit(cx: &Context, blended: Blended<'_>, size: BlendSize, corners: LimitCorners, sets: &[EdgeLegs]) -> Result<Shape, Refused>` - The exact construction of a blend: straight edges between planar faces meeting convexly, sharing no vertex or, bevels `Mitred`, meeting along mitre lines where they do, and, reaching along the tangent chain, with no tangent edge running on from them; anything else refused with `BlendNotBuilt`.
 - `pub(crate) enum Room` - What the faces beside an edge hold of a rounding, measured on its planar faces before any build.
 - `pub(crate) fn room(cx: &Context, blended: Blended<'_>) -> Result<Vec<Room>, Refused>` - What the faces beside each edge of `blended` hold of a rounding, in the order of its edges (`qym_blend_room`): a face w wide across a straight edge between planes holds up to w tan(angle / 2), two parallel edges asked on it share the width.
 - `pub(crate) struct AloneTry` - One edge rounded alone at one radius.
@@ -35,6 +43,8 @@ Fillets and chamfers of named edges, and the exact construction of a blend refus
 - `pub(crate) fn fillet_alone(cx: &Context, source: &Shape, tries: &[AloneTry], reach: AloneReach) -> Result<Vec<Alone>, Refused>` - What each edge of `tries` comes to rounded alone on `source` reaching `chain`, in the order of the tries: each try is the fillet of that one edge as [`fillet`] would build it, the body thrown away.
 - `pub(crate) struct BlendPair` - A result of a blend and the body it blends, for the check that it stands within it ([`kept_in`]).
 - `pub(crate) fn kept_in(cx: &Context, pair: BlendPair<'_>, reach: Length) -> Result<(), Refused>` - THE CHECK THAT A BLEND STANDS WITHIN THE BODY IT BLENDS (`qym_blend_kept_in`), the one every blend passes before it lands: refused `BlendPastBody` where the result stands further past the body than `reach` and its size allow.
+- `pub(crate) struct FullRound` - The full round of the face whose edges are `edges`: the radius inscribed in it and its two flat sides running the same way, and the two edges it shares with them.
+- `pub(crate) fn full_round(cx: &Context, shape: &Shape, edges: &[NameId]) -> Result<FullRound, Refused>` - The full round of the face of `shape` whose edges are `edges`, or its refusal `FullRoundNotFound`.
 - `pub(crate) fn blend_chain(cx: &Context, shape: &Shape, edges: &[NameId], chain: ChainReach) -> Result<Vec<Label>, Refused>` - The edges a blend of `edges` of `shape` takes, reaching along their tangent chain as `chain` asks: the chains the kernel lays of them, read without a build, each edge once.
 
 ## `qymcad_occt::bridge::blob`
@@ -263,7 +273,8 @@ The questions asked of held shapes, never changing them: what a shape is, its vo
 - `pub(crate) struct CurvatureRow` - One station of an edge: where, the direction across it, and the normal curvature of each of its faces that way.
 - `pub(crate) struct FaceCurvatureRow` - The curvature of one face across an edge.
 - `pub(crate) fn edge_curvature(cx: &Context, shape: &Shape, edge: NameId, stations: StationCount) -> Result<Vec<CurvatureRow>, Refused>` - The curvature of the two faces of `edge` across it at `stations` along it.
-- `pub(crate) fn min_round(cx: &Context, shape: &Shape) -> Result<Option<Length>, Refused>` - The smallest radius of a round face of the shape, or none.
+- `pub(crate) fn blend_ribbon(cx: &Context, shape: &Shape, edge: NameId, radius: Length, stations: StationCount) -> Result<Vec<RibbonSection>, Refused>` - The sections of the ball of `radius` rolling along `edge` between its two faces, at `stations` from end to end.
+- `pub(crate) fn min_round(cx: &Context, shape: &Shape, offset: Length) -> Result<Option<Length>, Refused>` - The tightest radius of curvature of a face of the shape toward the side a wall of signed `offset` goes (below nought inward), or none where no face bends that way.
 - `pub(crate) fn interference(cx: &Context, pair: PlacedPair<'_>) -> Result<Option<Volume>, Refused>` - The volume two placed shapes share, or `None` when the kernel could not measure it.
 - `pub(crate) struct PlacedPair` - Two placed shapes asked about together.
 - `pub(crate) struct ShapePair` - Two shapes asked about together.
@@ -320,20 +331,32 @@ The reading of a status: a [`QymStatus`] the C++ side returned turned into the t
 - `fn size_name_of(code: QymSizeName) -> SizeName` - [`SizeName`] of its code.
 - `fn named_of(code: QymNamed) -> Named` - [`Named`] of its code.
 - `fn scope_of(code: QymEdgeScope) -> EdgeScope` - [`EdgeScope`] of its code.
+- `fn offset_cause_of(code: QymOffsetCause) -> OffsetCause` - [`OffsetCause`] of its code.
 - `fn shell_stage_of(code: QymShellStage) -> ShellStage` - [`ShellStage`] of its code.
 - `fn push_stage_of(code: QymPushStage) -> PushStage` - [`PushStage`] of its code.
 - `fn helix_stage_of(code: QymHelixStage) -> HelixStage` - [`HelixStage`] of its code.
 - `fn path_fault_of(code: QymPathFault) -> PathFault` - [`PathFault`] of its code.
 - `fn recognise_stage_of(code: QymRecogniseStage) -> RecogniseStage` - [`RecogniseStage`] of its code.
 
+## `qymcad_occt::bridge::stop`
+
+THE STOP OF A CALL AS OCCT HEARS IT: the stop the door was given, held where it stands while the call runs, and the
+
+- `pub(crate) struct Hearing` - THE STOP OF A CALL AS OCCT HEARS IT: the stop the door was given, at a place that stands while the call runs, read by [`stop_asked`] from the threads of OCCT's pool.
+- `pub(super) unsafe extern "" fn stop_asked(data: *const core::ffi::c_void) -> u8` - Whether the stop `data` points at was asked: 1 asked, 0 not.
+
 ## `qymcad_occt::bridge`
 
 The safe side of the bridge: one wrapper module per family of C++ entries (`docs/FFI.md`, section 3), the context
 
 - `pub(crate) enum Lanes` - Whether the booleans of a call divide their work between the threads of OCCT's own pool (`SetRunParallel`).
-- `pub(crate) struct Context` - What every working entry of one call is called with: whether its booleans run on OCCT's pool and the tolerances of sameness from [`qymcad_math::tol`].
+- `pub(crate) struct Heard` - What every working entry of one call is called with: whether its booleans run on OCCT's pool and the tolerances of sameness from [`qymcad_math::tol`].
+- `impl Heard<'_>`
+  - `pub(crate) fn cx(&self) -> &Context` - The context, lent for as long as the stop it hears lives.
+- `pub(crate) struct Context`
 - `impl Context`
   - `pub(crate) fn new(lanes: Lanes) -> Context` - The context of a call running on `lanes`.
+  - `pub(crate) fn hearing<'a>(&self, stop: &'a Hearing<'a>) -> Heard<'a>` - This context with `stop` asked at every step OCCT takes inside a boolean of the call: the hook reads `stop` where it stands, so the context is lent out of a [`Heard`] that borrows `stop` - the compiler holds it within the life of the stop.
   - `fn record(&self) -> *const QymContext` - The record, for a call.
 - `pub(crate) enum Label` - What the C++ side calls a face or an edge of a shape it holds, decoded.
 - `pub(crate) struct RoleLabel` - The fields of a role label: the role, the places the recipe of the entry defines (`cpp/ffi.hpp`), and what they are taken from.
@@ -519,6 +542,10 @@ The requests and answers of the entries that tessellate, name and exchange: the 
   - `const KIND: QymRowKind`
 - `impl QymRow for QymCurvatureRow`
   - `const KIND: QymRowKind`
+- `impl QymRow for super::QymLegRow`
+  - `const KIND: QymRowKind`
+- `impl QymRow for super::QymRibbonRow`
+  - `const KIND: QymRowKind`
 - `impl QymRow for QymFaceRow`
   - `const KIND: QymRowKind`
 - `impl QymRow for QymPieceSideRow`
@@ -611,6 +638,7 @@ The records every entry shares: geometry, borrowed slices and text, names and la
 - `pub(crate) struct QymOptShape` - A shape that may be absent: the body of an export node.
 - `pub(crate) struct QymTolerances` - The tolerances of sameness the C++ side compares by, handed in from [`qymcad_math::tol`] so the bridge owns no tolerance that decides geometric sameness.
 - `pub(crate) struct QymContext` - What every working entry is called with, from the session: how its booleans run and the tolerances it compares by.
+- `pub(crate) struct QymStopHook` - Whether the person asked the work of a call to stop: `asked(data)` answers 1, from any thread of OCCT's pool; no hook where nobody can stop the call.
 - `pub(crate) const QYM_DETAIL_TEXT: usize` - The bytes the detail of a status holds, so a record of 1024 bytes in all carries its length and text.
 - `pub(crate) struct QymDetail` - Developer detail of a status, in the kernel's own words (`"fillet/build: BRepFilletAPI: ..."`): for the diagnostics, never for the person.
 - `pub(crate) struct QymStatus` - What every entry returns: the reason (`Ok` or why not), its facts, and the kernel's own words.
@@ -645,6 +673,7 @@ The facts a status carries: one record per [`super::QymReason`] that carries a p
 - `pub(crate) struct QymScopeFacts` - The payload of `BlendNotBuilt`.
 - `pub(crate) struct QymCeilingFacts` - The payload of `ToleranceOverCeiling`.
 - `pub(crate) struct QymFaceFacts` - The payload of `ChamferReferenceApart`.
+- `pub(crate) struct QymAngleSpreadFacts` - The payload of `BlendStopAngleVaries`.
 - `pub(crate) struct QymAngleOpenFacts` - The payload of `ChamferAngleOpen`.
 - `pub(crate) struct QymBeyondFacts` - The payload of `BlendPastBody`.
 - `pub(crate) struct QymVolumeFacts` - A volume before and after: `BlendVolumeWrong`, `NothingRemoved`, `NothingAdded`.
@@ -717,12 +746,17 @@ The requests and answers of the entries that ask: question asks, their fixed ans
 - `pub(crate) struct QymBoundsOut` - The answer of `qym_ask_bounds`: [`qymcad_math::Box3`].
 - `pub(crate) struct QymEdgeCurvatureAsk` - `qym_ask_edge_curvature`: the edge of `shape` by its name, how many stations along it.
 - `pub(crate) struct QymCurvatureRow` - A row of `qym_ask_edge_curvature`: a station of the edge, the direction across it in the tangent plane of its first face, and the normal curvature of each of its faces that way, signed to the face's outward normal.
+- `pub(crate) struct QymBlendRibbonAsk` - `qym_ask_blend_ribbon`: the edge of `shape` by its name, the radius of the rounding asked of it, how many stations along it.
+- `pub(crate) struct QymRibbonRow` - A row of `qym_ask_blend_ribbon`: a station of the edge, the centre of the ball of the radius rolling along it there, and the points it touches the first and the second face at.
+- `pub(crate) struct QymLegRow` - A row of `qym_ask_chamfer_legs`: an edge of an asymmetric chamfer, its middle, the direction from there into the face its first leg lies on, and the label of that face.
 - `pub(crate) struct QymSolidRow` - A row of `qym_ask_solids`: one solid in the order of the shape (for the pieces of a split, back to front along the plane's normal).
 - `pub(crate) struct QymFaceAxisOut` - The answer of `qym_ask_face_axis`: [`qymcad_kernel_port::FaceAxis`].
 - `pub(crate) struct QymFaceRow` - A row of `qym_ask_faces`: [`qymcad_kernel_port::FaceInfo`], one per face in the order of the shape.
 - `pub(crate) struct QymFaceAsk` - A face of a shape by name: `qym_ask_face_axis`, `qym_ask_face_edges`.
 - `pub(crate) struct QymBlendChainAsk` - `qym_ask_blend_chain`: the edges a blend of `edges` reaching as `chain` asks takes.
-- `pub(crate) struct QymMinRoundOut` - The answer of `qym_ask_min_round`: the smallest radius of a round face of the shape, for a shell's wall.
+- `pub(crate) struct QymFullRoundAsk` - `qym_ask_full_round`: the edges of `shape` of the face a full round replaces.
+- `pub(crate) struct QymFullRoundOut` - The answer of `qym_ask_full_round`: the radius inscribed in the face and its two sides, and the two edges it shares with them.
+- `pub(crate) struct QymMinRoundOut` - The answer of `qym_ask_min_round`: the smallest radius of curvature of the shape toward the side a wall goes.
 - `pub(crate) struct QymPlacedShape` - A shape placed for a clash question.
 - `pub(crate) struct QymClashAsk` - `qym_ask_interference`: the volume two placed shapes share, measured on copies.
 - `pub(crate) struct QymInterferenceOut` - The answer of `qym_ask_interference`: [`qymcad_kernel_port::Overlap`] before its 1e-3 mm^3 floor, which the Rust side applies.
@@ -1025,6 +1059,23 @@ THE EDGES OF A ROUNDING REFUSED, ONE BY ONE: which of them refuse the radius alo
 - `struct Built` - The edges of a rounding that take, built: the shape, none where none of them builds, and the edges it took.
 - `fn built_rest(on: Rounding<'_>, good: &[NameId], radius: Length) -> Built` - THE EDGES THAT TAKE, BUILT: as a group, or one at a time on top of one another - edge by edge on the running result often builds where the group fails at once; one that does not take on top of the rest (the rounds conflicting) is passed over, the most is built.
 
+## `qymcad_occt::ops::blend::chamfer`
+
+A CHAMFER of the edges asked: one leg, two legs, or a leg and an angle, alone, in sets of their own legs, or mitred;
+
+- `pub(in crate::ops) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Made, Refused>` - A CHAMFER: one leg, two legs, or a leg and an angle; both legs step back, an angle is no length and stays as asked.
+- `pub(crate) fn chamfer_legs(cx: &Context, source: &Shape, ask: &ChamferAsk) -> Result<Vec<bridge::LegRow>, Refused>` - The face the first leg of each edge of the chamfer `ask` lies on, on the body `source`: its edges chosen as the build chooses them, its sizes handed over as the build hands them at their full size.
+- `const MITRE_ASKED: u8` - The tag of a bevel whose corners are mitred, in the key of its node; one whose corners are blended takes the tag of a rounding's setback with its distance.
+- `struct Bevel` - What a chamfer is asked: its size, the sets of edges of a size of their own, and how its bevels meet at a corner.
+- `fn legs_at(size: ChamferSize, f: f64) -> ChamferLegs` - The legs of a bevel of `size` at the share `f` of it: both legs step back, an angle is no length and stays.
+- `fn largest_leg(size: ChamferSize) -> f64` - The length a step back of a bevel of `size` scales: the second leg of an angle is the kernel's, made of the faces of each edge.
+- `fn chamfer_sets(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Bevel<'_>) -> Result<Made, Refused>` - THE BEVELS OF SETS OF EDGES OF SIZES OF THEIR OWN: mitred at a corner of three by the exact construction, each edge at the size of its set; else the kernel's, every size stepped back by one factor at its limit, the exact construction of each edge at its own size tried at the limit.
+- `fn limit_size_of(size: ChamferSize) -> BlendSize` - The size of a chamfer as the exact construction takes it: one leg on both faces from the first side, two legs or a leg and an angle from the side asked.
+- `struct Limited` - What the exact construction is asked: the blend's size and the sets of edges of a size of their own.
+- `fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Bevel<'_>) -> Result<Made, Refused>` - The chamfer of the chosen edges: mitred where two of them meet at a corner, the exact construction of the bevels carried past it, built at the size asked and refused in words where it is not built; else - flat, or no corner to mitre - the kernel's, stepped back at its limit.
+- `fn exact_kept<'l>(blended: Blended<'_>, exact: &'l dyn Fn() -> Result<Shape, Refused>) -> Option<&'l dyn Fn() -> Result<Shape, Refused>>` - The exact construction of the limiting case of a bevel, where the bevel rolls along an edge it runs off at: a bevel kept on its surface past an edge has no limit of its own built.
+- `fn mitred(cx: &Context, blended: Blended<'_>, chosen: &Chosen, limited: Limited<'_>) -> Result<Made, Refused>` - THE BEVELS OF EDGES MEETING AT A CORNER MITRED, by the exact construction at the size asked; where it stopped - said as a blend not built - is the corner it lays, said as a mitre not built.
+
 ## `qymcad_occt::ops::blend`
 
 FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order of their picks), at what size
@@ -1037,6 +1088,7 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 - `struct PickRank` - How a pick found an edge and where it stands in the pick: the order of the picks.
 - `fn pick_rank(sources: &RoleSources, edge: NameId) -> Option<PickRank>` - The order of an edge among the picks: the pick holding it by its name before one translated onto it, then the lower place; an edge no pick holds after them.
 - `fn choose(ocx: &OpCx<'_>, source: &Shape, choice: &EdgeChoice) -> Result<Chosen, Refused>` - The edges of `choice` a blend of `source` takes.
+- `fn chosen_edges(cx: &Context, source: &Shape, choice: &EdgeChoice) -> Result<Chosen, Refused>` - THE EDGES OF `source` A BLEND OF `choice` TAKES, in the order of the body: every sharp edge, or the edges named the body has that are not smooth junctions, each once; refused where none is left.
 - `impl Chosen`
   - `fn made(&self, attempted: Attempted) -> Made` - What an attempt of these edges made, the edges left out said.
   - `fn scoped(&self, refused: Refused) -> Refused` - A refusal of a blend of every edge says so: the bridge only saw the edges listed.
@@ -1046,6 +1098,10 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 - `fn reach_asked(asked: Asked, chain: ChainReach) -> Asked` - The key of a blend asked of the edges asked only, told apart from one reaching along the tangent chain; a blend reaching the chain adds nothing to its key.
 - `fn corner_asked(asked: Asked, corner: FilletCorner) -> Asked` - The key of a rounding whose corners stand back from their vertices, told apart from one meeting there; a corner as the roundings meet adds nothing to its key.
 - `fn section_asked(asked: Asked, section: FilletSection) -> Asked` - The key of a rounding whose section is not the arc of its radius, told apart by the curve and its shoulder; the arc adds nothing to its key.
+- `pub(super) fn overflow_asked(asked: Asked, overflow: BlendOverflow) -> Asked` - The key of a blend kept on its surface past an edge, told apart from one rolling along the edge; rolling along it adds nothing to its key.
+- `fn partial_asked(asked: Asked, partial: FilletPartial) -> Asked` - The key of a rounding of a span of each edge, told apart by the shares the span runs between; the whole edge adds nothing to its key.
+- `const PARTIAL_ASKED: u8` - The tag of a rounding of a span of each edge, in the key of its node.
+- `const OVERFLOW_ASKED: u8` - The tag of a blend kept on its surface past an edge, in the key of its node.
 - `const SECTION_ASKED: u8` - The tag of a rounding whose section is not the arc, in the key of its node.
 - `const SETBACK_ASKED: u8` - The tag of a rounding whose corners stand back, in the key of its node.
 - `const REACH_ASKED: u8` - The tag of a blend asked of the edges asked only, in the key of its node.
@@ -1059,15 +1115,7 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 - `fn ran_out(on: Rounding<'_>, chosen: &Chosen, radius: Length) -> Option<Made>` - THE ROUNDING RUN OUT TO NOTHING where it cannot end at its radius: refused at its size, it is tried with the radius brought down to zero at the ends of its contours that need it, over each share of [`RUN_OUT_OVER`] of the end edge in turn; the first that builds lands, said in yellow.
 - `fn setback_refused(on: Rounding<'_>, chosen: &Chosen, size: FilletSize<'_>, refused: Refused) -> Refused` - The refusal of a rounding whose corners set back the kernel did not build: the setback said where the same edges round with their corners met (a setback under the radius, or past an edge beside the corner), else what refused.
 - `fn size_builds(on: Rounding<'_>, edges: &[NameId], radius: Length) -> bool` - Whether `edges` round together at `radius` as the door builds a size: at it, at the exact construction of its limiting case, or a hair short.
-- `fn arc_limit(form: FilletForm, limit: &dyn Fn() -> Result<Shape, Refused>) -> Option<&dyn Fn() -> Result<Shape, Refused>>` - The exact construction of the limiting case of a rounding, where its section is the arc of its radius: that construction lays the arc, and a conic or a curve continuous in curvature has no limit of its own built.
-- `pub(super) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Made, Refused>` - A CHAMFER: one leg, two legs, or a leg and an angle; both legs step back, an angle is no length and stays as asked.
-- `const MITRE_ASKED: u8` - The tag of a bevel whose corners are mitred, in the key of its node; one whose corners are blended takes the tag of a rounding's setback with its distance.
-- `struct Bevel` - What a chamfer is asked: its size, the sets of edges of a size of their own, and how its bevels meet at a corner.
-- `fn legs_at(size: ChamferSize, f: f64) -> ChamferLegs` - The legs of a bevel of `size` at the share `f` of it: both legs step back, an angle is no length and stays.
-- `fn largest_leg(size: ChamferSize) -> f64` - The length a step back of a bevel of `size` scales: the second leg of an angle is the kernel's, made of the faces of each edge.
-- `fn chamfer_sets(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Bevel<'_>) -> Result<Made, Refused>` - THE BEVELS OF SETS OF EDGES OF SIZES OF THEIR OWN, the kernel's, every size stepped back by one factor at its limit: no exact construction of the limit lays sizes that differ edge by edge, and none mitres them at a corner of three - refused `ChamferMitreNotBuilt` there.
-- `fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Bevel<'_>) -> Result<Made, Refused>` - The chamfer of the chosen edges: mitred where two of them meet at a corner, the exact construction of the bevels carried past it, built at the size asked and refused in words where it is not built; else - flat, or no corner to mitre - the kernel's, stepped back at its limit.
-- `fn mitred(cx: &Context, blended: Blended<'_>, chosen: &Chosen, size: BlendSize) -> Result<Made, Refused>` - THE BEVELS OF EDGES MEETING AT A CORNER MITRED, by the exact construction at the size asked; where it stopped - said as a blend not built - is the corner it lays, said as a mitre not built.
+- `fn arc_limit<'l>(on: Rounding<'_>, limit: &'l dyn Fn() -> Result<Shape, Refused>) -> Option<&'l dyn Fn() -> Result<Shape, Refused>>` - The exact construction of the limiting case of a rounding, where its section is the arc of its radius over each whole edge: that construction lays the arc along the whole edge, and a conic, a curve continuous in curvature, a span of the edge or a rounding kept on its surface past an edge have no limit of their own built.
 - `const SHARE_EDGES: usize` - How many edges a blend refused may hold to be halved for the largest share of its size that builds: seven builds of the whole blend - 0.93 s for every edge of a cube of 10, 65 ms for a plate with a boss, and by the 3.1 s a build of a plate of 165 edges some 22 s, which a refusal does not wait.
 - `fn with_largest_share(refused: Refused, work: &dyn Fn(f64) -> Result<Shape, Refused>, edges: usize) -> Refused` - A REFUSAL OF A BLEND WITH THE LARGEST SHARE OF ITS SIZE THAT BUILDS SAID IN IT, found by halving the work at a share of its size: a chamfer of one leg past its faces as the largest leg, any other blend not built as the share (a bevel of two legs or of a leg and an angle, a rounding of every edge, of radii per edge or at vertices, by a chord).
 - `const HALVING_SHORT: f64` - How far short of the middle of its span a halving tries: 2^-9 of it.
@@ -1093,7 +1141,7 @@ The operations that copy, place, split, combine or bring in whole bodies: split 
 - `fn whole_of(ocx: &OpCx<'_>, part: Option<&Shape>, body: &Shape) -> Result<bool, Refused>` - Whether `part` is the whole of `body` but a rough share of it: a difference that big means the kernel saw the body before and after a feature as apart.
 - `struct Met` - A difference of a feature and how its copies meet the body.
 - `pub(super) fn mirror(ocx: &mut OpCx<'_>, ask: &MirrorAsk) -> Result<Made, Refused>` - The body mirrored; the image named as the recipe says, else as its source where it replaces it and as the second instance where it stands beside it.
-- `pub(super) fn moved(ocx: &mut OpCx<'_>, ask: &MoveAsk) -> Result<Made, Refused>` - The body moved.
+- `pub(super) fn moved(ocx: &mut OpCx<'_>, ask: &MoveAsk) -> Result<Made, Refused>` - The body moved: its faces named as they were, or - a copy standing beside the body it copies - named as the first instance of a pattern of the same placement names them, apart from the original's.
 - `pub(super) fn boolean(ocx: &mut OpCx<'_>, ask: &BooleanAsk) -> Result<Made, Refused>` - A boolean of the body with a held tool, the tool measured for the intent.
 - `pub(super) fn take_solid(ocx: &mut OpCx<'_>, ask: TakeSolidAsk) -> Result<Made, Refused>` - One solid of several as a body of its own.
 - `pub(super) fn from_mesh(ocx: &mut OpCx<'_>, ask: &MeshAsk) -> Result<Made, Refused>` - A mesh made a body of its flat faces.
@@ -1136,7 +1184,8 @@ The operations that carve or grow a solid from numbers and named faces: holes, h
 
 - `pub(super) fn hole(ocx: &mut OpCx<'_>, ask: &HoleAsk) -> Result<Made, Refused>` - Holes: the drill of every site fused into one tool and cut by one boolean.
 - `pub(super) fn helical(ocx: &mut OpCx<'_>, ask: &HelicalAsk) -> Result<Made, Refused>` - A helical groove or rib.
-- `fn shell_refusal(ocx: &OpCx<'_>, source: &Shape, ask: &ShellAsk, refused: Refused) -> Refused` - Why a shell did not come out, said after a real failure, never before the attempt: a wall thicker than the smallest rounding eats it whole; a body of several shells is not shelled whole; otherwise the refusal stands.
+- `fn shell_refusal(ocx: &OpCx<'_>, source: &Shape, ask: &ShellAsk, refused: Refused) -> Refused` - Why a shell did not come out, said after a real failure, never before the attempt: a wall thicker than the tightest rounding it goes into - a convex one for a wall inward, a concave one outward, a hole a wall inward goes away from not among them - turns it inside out; a body of several shells is not shelled whole; otherwise the refusal stands.
+- `fn no_wall(step: &'static str) -> Refused` - The refusal of a wall the kernel handed back as no wall - a sheet, or a body hollowed of nothing - at `step`.
 - `struct Walled` - A body walled by a shell: the body asked of, and the walled body made of it.
 - `fn round_turned_over(ocx: &OpCx<'_>, walled: Walled<'_>, ask: &ShellAsk) -> Result<Option<Length>, Refused>` - THE ROUND WALL A SHELL TURNS INSIDE OUT: the smallest radius of a round face kept closed whose wall the offset carries past its axis - a shaft for an inward wall, a bore for an outward one, either for a centred wall at half the thickness - told by the wall `made`: OCCT builds such a wall without a word, a shell of 6 inward of a cylinder of radius 5 came back sound with a bore of radius 1 on the cylinder's axis where its inner wall turned through it, 12.6 mm^3 taken out of 785.
 - `fn bore_on(ocx: &OpCx<'_>, made: &Shape, axis: qymcad_math::AxisLine, radius: Length) -> Result<bool, Refused>` - Whether `made` holds a round face of radius `radius` about the line `axis`: the bore a wall turned inside out leaves, unnamed as the kernel made it (measured: the bore of radius 1 in a shaft of 5 walled 6 inward carried no name), so told by its place - its middle `radius` off the line, its normal there along the line from the axis.
@@ -1214,7 +1263,7 @@ The session of one document: the shapes it holds by [`BodyKey`] behind its one l
   - `pub(crate) fn new(settings: KernelSettings, memo: SharedMemo) -> OcctSession` - A session holding nothing, working by `settings`, keeping its blends in `memo`.
   - `fn holding(holding: Holding) -> OcctSession` - A session of `holding`: what it works by, what it holds, where it keeps its blends.
   - `fn call(&self) -> Call` - The context of one call: OCCT's pool on only when the budget is more than one thread and the whole of it is free or lent to the parcels of a wave (`ThreadBudget::map_lending`), the pool sized to that budget; held for the call.
-  - `fn run<'a>(&'a self, call: &'a Call, stop: &'a dyn Stop) -> Run<'a>` - The door's run for one call.
+  - `fn run<'a>(&'a self, cx: &'a Context, stop: &'a dyn Stop) -> Run<'a>` - The door's run for one call, on `cx` - the context of the call hearing its stop.
   - `fn exchanging<'a>(&'a self, call: &'a Call) -> exchange::Exchanging<'a>` - What an exchange of one call works with.
   - `fn refusal(&self, op: OpKind, refused: &Refused) -> KernelRefusal` - The refusal of `op`, its detail noted.
   - `fn display(&self, cx: &Context, shape: &Shape) -> Result<Built<NameId>, Refused>` - The display mesh of `shape` at the session's quality.

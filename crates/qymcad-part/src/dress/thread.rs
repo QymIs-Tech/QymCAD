@@ -504,7 +504,7 @@ impl Helix {
         match side.map(|side| self.side_choice(side)) {
             Some(side) if state.choice(&self.side) != Some(side) => {
                 let mut next = state.clone();
-                next.slots.insert(self.rim.clone(), SlotFill { values: vec![put.value] });
+                next.slots.insert(self.rim.clone(), SlotFill::of(vec![put.value]));
                 kit::set_mode(&mut next, &self.side, side);
                 HitAnswer::Replace(Box::new(next))
             }

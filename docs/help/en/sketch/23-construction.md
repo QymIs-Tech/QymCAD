@@ -1,5 +1,7 @@
 # Construction geometry
 
+![The dashed line between the circles is construction: it holds the intent but does not go into the body.](img/sketch-construction.png)
+
 The "Construction" button or the **X** key. It turns the selected lines, arcs and circles into construction geometry:
 drawn dashed, and left out of the contour a body is made from.
 

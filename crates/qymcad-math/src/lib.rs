@@ -44,7 +44,7 @@ pub use frame::{AxisLine, AxisSpan, Frame3, FrameAxes, Plane};
 pub use groups::{Groups, Joined};
 pub use pack::{PackedDirection, pack_direction, unpack_direction};
 pub use placement::{
-    Affine3, AffineParts, AffineRows, Handedness, Matrix3, Placement, PlacementRows, Rotation3, XyzTurns,
+    Affine3, AffineParts, AffineRows, ArcSteps, Handedness, Matrix3, Placement, PlacementRows, Rotation3, XyzTurns,
 };
 pub use quantity::{Angle, Length, Relative, Volume};
 pub use ring::{odd_crossings, ring_area, ring_holds};

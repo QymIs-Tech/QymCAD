@@ -194,6 +194,7 @@ fn a_body_deleted_alone_leaves_nothing_of_it_and_its_rounding_red() {
     });
     let edge = bench.edges_at(base, 10.0).into_iter().next().expect("a top edge");
     let spec = FeatureKind::Fillet(qymcad_doc::FilletFeature {
+        partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(base),
         edges: qymcad_doc::TopoRef::picks(vec![bench.pick(base, edge)]),
         radius: Value::literal(1.0),
@@ -205,6 +206,8 @@ fn a_body_deleted_alone_leaves_nothing_of_it_and_its_rounding_red() {
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,
         section: qymcad_doc::FilletSection::Circular,
+        tangency: Value::literal(1.0),
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
     });
     let rounding = made_node(&mut bench, spec);
     bench.settle();

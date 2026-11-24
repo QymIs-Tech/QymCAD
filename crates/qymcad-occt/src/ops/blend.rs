@@ -7,9 +7,10 @@
 use std::collections::{HashMap, HashSet};
 
 use qymcad_kernel_port::{
-    BlendStage, ChainReach, ChamferAsk, ChamferCorner, ChamferSize, EdgeChamfer, EdgeChoice, EdgeRadius, EdgeScope,
-    EdgeTakes, FilletAsk, FilletCorner, FilletEdgeIssue, FilletRadius, FilletSection, Junction, LandingNote, NameId,
-    Named, PickedBy, RadiusAlong, RadiusAt, RadiusTransition, ReferenceFace, RefusalReason, RoleSources,
+    BlendOverflow, BlendStage, ChainReach, ChamferAsk, ChamferCorner, ChamferSize, EdgeChamfer, EdgeChoice, EdgeRadius,
+    EdgeScope, EdgeTakes, FilletAsk, FilletCorner, FilletEdgeIssue, FilletPartial, FilletRadius, FilletSection,
+    Junction, LandingNote, NameId, Named, PickedBy, RadiusAlong, RadiusAt, RadiusTransition, ReferenceFace,
+    RefusalReason, RoleSources,
 };
 use qymcad_math::{Length, Relative};
 
@@ -22,7 +23,11 @@ use crate::door::size::{Against, Attempted, Sized, attempt, steps_within};
 use crate::memo::{Asked, Group, MemoKey, SharedMemo};
 
 mod alone;
+mod chamfer;
+
 use alone::{Suspects, one_by_one};
+pub(super) use chamfer::chamfer;
+pub(crate) use chamfer::chamfer_legs;
 
 /// The shares of the end edge a rounding the kernel did not build is tried run out over, the shorter first: on a cone
 /// rounded into its apex a run-out over a quarter of the edge was not built, over half and over the whole of it was.
@@ -103,8 +108,22 @@ fn pick_rank(sources: &RoleSources, edge: NameId) -> Option<PickRank> {
 /// The edges of `choice` a blend of `source` takes. Smooth edges (the tangent junctions of earlier blends) have
 /// nothing left to round and are passed over; an edge the body does not have is not handed to OCCT, and said.
 fn choose(ocx: &OpCx<'_>, source: &Shape, choice: &EdgeChoice) -> Result<Chosen, Refused> {
+    let mut chosen = chosen_edges(ocx.cx, source, choice)?;
+    // the edges named in the order of their picks
+    if matches!(choice, EdgeChoice::Named { .. }) {
+        chosen.edges.sort_by_key(|e| {
+            let rank = pick_rank(&ocx.roles.sources, *e);
+            (rank.is_none(), rank)
+        });
+    }
+    Ok(chosen)
+}
+
+/// THE EDGES OF `source` A BLEND OF `choice` TAKES, in the order of the body: every sharp edge, or the edges named
+/// the body has that are not smooth junctions, each once; refused where none is left.
+fn chosen_edges(cx: &Context, source: &Shape, choice: &EdgeChoice) -> Result<Chosen, Refused> {
     let step = "blend/edges";
-    let listing = bridge::edges(ocx.cx, source)?;
+    let listing = bridge::edges(cx, source)?;
     if listing.edges.is_empty() {
         return Err(Refused::of(RefusalReason::BodyHasNoEdges, step));
     }
@@ -150,10 +169,6 @@ fn choose(ocx: &OpCx<'_>, source: &Shape, choice: &EdgeChoice) -> Result<Chosen,
             if kept.is_empty() {
                 return Err(Refused::of(RefusalReason::AllEdgesSmooth, step));
             }
-            kept.sort_by_key(|e| {
-                let rank = pick_rank(&ocx.roles.sources, *e);
-                (rank.is_none(), rank)
-            });
             let meeting = meeting_of(&listing, &kept);
             Ok(Chosen {
                 edges: kept,
@@ -228,10 +243,22 @@ fn remembered(ocx: &mut OpCx<'_>, key: MemoKey, work: impl FnOnce() -> Result<Ma
 pub(super) fn fillet(ocx: &mut OpCx<'_>, ask: &FilletAsk) -> Result<Made, Refused> {
     let source = ocx.source()?;
     let chosen = choose(ocx, source, &ask.edges)?;
+    // a full round is the rounding of the two edges of its face with its sides at the radius the three faces hold
+    if let FilletRadius::FullRound = ask.radius {
+        let round = bridge::full_round(ocx.cx, source, &chosen.edges)?;
+        let laid = FilletAsk {
+            edges: EdgeChoice::Named { edges: vec![round.first, round.second] },
+            radius: FilletRadius::Constant { radius: round.radius },
+            ..ask.clone()
+        };
+        return fillet(ocx, &laid);
+    }
     let asked = chosen.asked(Asked::default().tag(1));
     let asked = match &ask.radius {
         FilletRadius::Constant { radius } => asked.tag(1).length(*radius),
         FilletRadius::Chord { width } => asked.tag(3).length(*width),
+        // laid as a rounding of its two edges above, keyed as that
+        FilletRadius::FullRound => asked.tag(6),
         FilletRadius::Varied { default, at, along, transition } => {
             let asked = asked.tag(2).length(*default).count(at.len());
             let asked = at.iter().fold(asked, |a, r| a.point(r.at).length(r.radius));
@@ -255,11 +282,18 @@ pub(super) fn fillet(ocx: &mut OpCx<'_>, ask: &FilletAsk) -> Result<Made, Refuse
     let state = MemoKey::of(
         ocx.cx,
         source,
-        section_asked(corner_asked(reach_asked(Asked::default(), ask.chain), ask.corner), ask.section),
+        partial_asked(
+            overflow_asked(
+                section_asked(corner_asked(reach_asked(Asked::default(), ask.chain), ask.corner), ask.section),
+                ask.overflow,
+            ),
+            ask.partial,
+        ),
     )?;
     let key = state.with(asked);
-    let form = FilletForm { corner: ask.corner, section: ask.section };
-    let on = Rounding { cx: ocx.cx, memo: ocx.memo, source, state: &state, chain: ask.chain, form };
+    let form = FilletForm { corner: ask.corner, section: ask.section, partial: ask.partial };
+    let on =
+        Rounding { cx: ocx.cx, memo: ocx.memo, source, state: &state, chain: ask.chain, overflow: ask.overflow, form };
     remembered(ocx, key, || fillet_work(on, &chosen, &ask.radius))
 }
 
@@ -287,9 +321,33 @@ fn section_asked(asked: Asked, section: FilletSection) -> Asked {
     match section {
         FilletSection::Circular => asked,
         FilletSection::Conic { rho } => asked.tag(SECTION_ASKED).tag(1).share(rho),
-        FilletSection::CurvatureContinuous => asked.tag(SECTION_ASKED).tag(2),
+        FilletSection::CurvatureContinuous { weight } => asked.tag(SECTION_ASKED).tag(2).share(weight),
     }
 }
+
+/// The key of a blend kept on its surface past an edge, told apart from one rolling along the edge; rolling along it
+/// adds nothing to its key.
+pub(super) fn overflow_asked(asked: Asked, overflow: BlendOverflow) -> Asked {
+    match overflow {
+        BlendOverflow::KeepEdge => asked,
+        BlendOverflow::KeepSurface => asked.tag(OVERFLOW_ASKED),
+    }
+}
+
+/// The key of a rounding of a span of each edge, told apart by the shares the span runs between; the whole edge adds
+/// nothing to its key.
+fn partial_asked(asked: Asked, partial: FilletPartial) -> Asked {
+    match partial {
+        FilletPartial::Whole => asked,
+        FilletPartial::Span { start, end } => asked.tag(PARTIAL_ASKED).share(start).share(end),
+    }
+}
+
+/// The tag of a rounding of a span of each edge, in the key of its node.
+const PARTIAL_ASKED: u8 = 12;
+
+/// The tag of a blend kept on its surface past an edge, in the key of its node.
+const OVERFLOW_ASKED: u8 = 11;
 
 /// The tag of a rounding whose section is not the arc, in the key of its node.
 const SECTION_ASKED: u8 = 10;
@@ -313,6 +371,8 @@ struct Rounding<'a> {
     state: &'a MemoKey,
     /// How far along tangent edges the rounding reaches.
     chain: ChainReach,
+    /// What it does where its contact runs off its face past an edge.
+    overflow: BlendOverflow,
     /// How its roundings meet at a corner and the curve across them.
     form: FilletForm,
 }
@@ -321,7 +381,7 @@ impl Rounding<'_> {
     /// `edges` rounded together at `radius` on the body asked: a group built on a body in the same state before is
     /// answered from the memory, a copy of its body handed out.
     fn group(&self, edges: &[NameId], radius: Length) -> Result<Shape, Refused> {
-        let blended = Blended { source: self.source, edges, chain: self.chain, turned: &[] };
+        let blended = Blended { source: self.source, edges, chain: self.chain, turned: &[], overflow: self.overflow };
         let group = Group { edges, radius };
         if let Some(found) = self.memo.group(self.cx, self.state, group) {
             return found;
@@ -334,14 +394,14 @@ impl Rounding<'_> {
 
 /// The fillet of the chosen edges at `radius`.
 fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Result<Made, Refused> {
-    let Rounding { cx, source, chain, .. } = on;
-    let blended = Blended { source, edges: &chosen.edges, chain, turned: &[] };
+    let Rounding { cx, source, chain, overflow, .. } = on;
+    let blended = Blended { source, edges: &chosen.edges, chain, turned: &[], overflow };
     match radius {
         FilletRadius::Constant { radius } => {
             let radius = *radius;
             let work = |f: f64| on.group(&chosen.edges, Length::mm(radius.mm * f));
-            let limit = || bridge::limit(cx, blended, BlendSize::Fillet { radius }, LimitCorners::Apart);
-            match attempt(&Sized { size: radius, work: &work, limit: arc_limit(on.form, &limit) }) {
+            let limit = || bridge::limit(cx, blended, BlendSize::Fillet { radius }, LimitCorners::Apart, &[]);
+            match attempt(&Sized { size: radius, work: &work, limit: arc_limit(on, &limit) }) {
                 Ok(attempted) => Ok(chosen.made(attempted)),
                 Err(refused) => match (chosen.scope, refused.reason()) {
                     // a corner set back that the kernel does not build where the roundings meeting there do: the
@@ -350,6 +410,11 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
                         if matches!(on.form.corner, FilletCorner::Setback { .. }) =>
                     {
                         Err(setback_refused(on, chosen, FilletSize::Constant { radius }, refused))
+                    }
+                    // a span of each edge is not tried edge by edge on the whole edges: its refusal stands with the
+                    // largest share of the radius that builds
+                    _ if on.form.partial != FilletPartial::Whole => {
+                        Err(chosen.scoped(with_largest_share(refused, &work, chosen.edges.len())))
                     }
                     (_, RefusalReason::BlendNotBuilt { .. }) if let Some(made) = ran_out(on, chosen, radius) => {
                         Ok(made)
@@ -366,7 +431,8 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
                             .collect();
                         one_by_one(on, chosen, radius, Suspects { measured: &measured, named: &named, met: &met })
                     }
-                    // edges asked built past the ceiling of their tolerance, or every edge built not sound - or built
+                    // edges asked healed past the ceiling of their tolerance (built past it is a blend not built of its
+                    // stage, its edges named, above), or every edge built not sound - or built
                     // and refused by the kernel itself for a face they ate whole, every contour named alike: the edges
                     // that do not take together are looked for, none of them the kernel's suspect (every edge past the
                     // ceiling is told at once)
@@ -384,6 +450,7 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
                 },
             }
         }
+        FilletRadius::FullRound => Err(Refused::fault("fillet", "a full round reached the rounding unlaid")),
         FilletRadius::Chord { width } => {
             // the chord steps back as a radius does; the exact construction at the limit knows radii only
             let width = *width;
@@ -450,7 +517,7 @@ impl Rounding<'_> {
             self.cx,
             self.source,
             &open,
-            AloneReach { chain: self.chain, section: self.form.section },
+            AloneReach { chain: self.chain, section: self.form.section, overflow: self.overflow },
         )?
         .into_iter();
         let mut out = Vec::with_capacity(tries.len());
@@ -486,7 +553,8 @@ fn past_room(edges: &[NameId], rooms: &[Room], radius: Length) -> Vec<FilletEdge
 /// in turn; the first that builds lands, said in yellow. Built afresh, past the memory of groups, whose key is the
 /// radius.
 fn ran_out(on: Rounding<'_>, chosen: &Chosen, radius: Length) -> Option<Made> {
-    let blended = Blended { source: on.source, edges: &chosen.edges, chain: on.chain, turned: &[] };
+    let blended =
+        Blended { source: on.source, edges: &chosen.edges, chain: on.chain, turned: &[], overflow: on.overflow };
     RUN_OUT_OVER.iter().find_map(|over| {
         let shape = bridge::fillet(on.cx, blended, FilletSize::RunOut { radius, over: *over }, on.form).ok()?;
         let mut made = chosen.made(Attempted { shape, size: SizeTaken::AsAsked, sliver: CRACK });
@@ -500,8 +568,9 @@ fn ran_out(on: Rounding<'_>, chosen: &Chosen, radius: Length) -> Option<Made> {
 fn setback_refused(on: Rounding<'_>, chosen: &Chosen, size: FilletSize<'_>, refused: Refused) -> Refused {
     let FilletCorner::Setback { distance } = on.form.corner else { return chosen.scoped(refused) };
     // built afresh, not through the memory of groups: its key is the state of the body with the setback asked
-    let blended = Blended { source: on.source, edges: &chosen.edges, chain: on.chain, turned: &[] };
-    let met = FilletForm { corner: FilletCorner::Ball, section: on.form.section };
+    let blended =
+        Blended { source: on.source, edges: &chosen.edges, chain: on.chain, turned: &[], overflow: on.overflow };
+    let met = FilletForm { corner: FilletCorner::Ball, section: on.form.section, partial: on.form.partial };
     if bridge::fillet(on.cx, blended, size, met).is_ok() {
         Refused::of(RefusalReason::CornerSetbackNotBuilt { setback: distance }, "fillet/corner")
     } else {
@@ -512,155 +581,22 @@ fn setback_refused(on: Rounding<'_>, chosen: &Chosen, size: FilletSize<'_>, refu
 /// Whether `edges` round together at `radius` as the door builds a size: at it, at the exact construction of its
 /// limiting case, or a hair short.
 fn size_builds(on: Rounding<'_>, edges: &[NameId], radius: Length) -> bool {
-    let blended = Blended { source: on.source, edges, chain: on.chain, turned: &[] };
+    let blended = Blended { source: on.source, edges, chain: on.chain, turned: &[], overflow: on.overflow };
     let work = |f: f64| on.group(edges, Length::mm(radius.mm * f));
-    let limit = || bridge::limit(on.cx, blended, BlendSize::Fillet { radius }, LimitCorners::Apart);
-    attempt(&Sized { size: radius, work: &work, limit: arc_limit(on.form, &limit) }).is_ok()
+    let limit = || bridge::limit(on.cx, blended, BlendSize::Fillet { radius }, LimitCorners::Apart, &[]);
+    attempt(&Sized { size: radius, work: &work, limit: arc_limit(on, &limit) }).is_ok()
 }
 
-/// The exact construction of the limiting case of a rounding, where its section is the arc of its radius: that
-/// construction lays the arc, and a conic or a curve continuous in curvature has no limit of its own built.
-fn arc_limit(
-    form: FilletForm,
-    limit: &dyn Fn() -> Result<Shape, Refused>,
-) -> Option<&dyn Fn() -> Result<Shape, Refused>> {
-    (form.section == FilletSection::Circular).then_some(limit)
-}
-
-/// A CHAMFER: one leg, two legs, or a leg and an angle; both legs step back, an angle is no length and stays as
-/// asked. Of every edge, each leg is measured on the face of its pair the reference asks, as of edges named.
-pub(super) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Made, Refused> {
-    let source = ocx.source()?;
-    let chosen = choose(ocx, source, &ask.edges)?;
-    let reference = |a: Asked, from: ReferenceFace| match from {
-        ReferenceFace::FirstSide => a.tag(1),
-        ReferenceFace::SecondSide => a.tag(2),
-        ReferenceFace::Face { face } => a.tag(3).name(face),
-        ReferenceFace::FirstByWalk => a.tag(4),
-        ReferenceFace::SecondByWalk => a.tag(5),
-    };
-    let sized = |asked: Asked, size: ChamferSize| match size {
-        ChamferSize::Equal { leg } => asked.tag(1).length(leg),
-        ChamferSize::TwoLegs { first, second, from } => reference(asked.tag(2).length(first).length(second), from),
-        ChamferSize::LegAndAngle { leg, angle, from } => reference(asked.tag(3).length(leg).angle(angle), from),
-    };
-    let asked = sized(chosen.asked(Asked::default().tag(2)), ask.size);
-    // the sets, each its edges and its size
-    let asked = ask.sets.iter().fold(asked.count(ask.sets.len()), |a, set| {
-        sized(set.edges.iter().fold(a.count(set.edges.len()), |a, edge| a.name(*edge)), set.size)
-    });
-    // the edges turned, each by name: a bevel turned on one edge is another body
-    let asked = ask.turned.iter().fold(asked.count(ask.turned.len()), |a, edge| a.name(*edge));
-    let cx = ocx.cx;
-    let asked = match ask.corner {
-        ChamferCorner::Flat => asked,
-        ChamferCorner::Mitre => asked.tag(MITRE_ASKED),
-        ChamferCorner::Blend { setback } => asked.tag(SETBACK_ASKED).length(setback),
-    };
-    let key = MemoKey::of(cx, source, reach_asked(asked, ask.chain))?;
-    remembered(ocx, key, || {
-        let blended = Blended { source, edges: &chosen.edges, chain: ask.chain, turned: &ask.turned };
-        chamfer_work(cx, blended, &chosen, Bevel { size: ask.size, sets: &ask.sets, corner: ask.corner })
-    })
-}
-
-/// The tag of a bevel whose corners are mitred, in the key of its node; one whose corners are blended takes the tag of
-/// a rounding's setback with its distance.
-const MITRE_ASKED: u8 = 9;
-
-/// What a chamfer is asked: its size, the sets of edges of a size of their own, and how its bevels meet at a corner.
-#[derive(Clone, Copy, Debug)]
-struct Bevel<'a> {
-    size: ChamferSize,
-    sets: &'a [EdgeChamfer],
-    corner: ChamferCorner,
-}
-
-/// The legs of a bevel of `size` at the share `f` of it: both legs step back, an angle is no length and stays.
-fn legs_at(size: ChamferSize, f: f64) -> ChamferLegs {
-    let scaled = |l: Length| Length::mm(l.mm * f);
-    match size {
-        ChamferSize::Equal { leg } => ChamferLegs::Equal { leg: scaled(leg) },
-        ChamferSize::TwoLegs { first, second, from } => {
-            ChamferLegs::Two { first: scaled(first), second: scaled(second), from }
-        }
-        ChamferSize::LegAndAngle { leg, angle, from } => ChamferLegs::LegAndAngle { leg: scaled(leg), angle, from },
-    }
-}
-
-/// The length a step back of a bevel of `size` scales: the second leg of an angle is the kernel's, made of the faces of
-/// each edge.
-fn largest_leg(size: ChamferSize) -> f64 {
-    match size {
-        ChamferSize::Equal { leg } | ChamferSize::LegAndAngle { leg, .. } => leg.mm,
-        ChamferSize::TwoLegs { first, second, .. } => first.mm.max(second.mm),
-    }
-}
-
-/// THE BEVELS OF SETS OF EDGES OF SIZES OF THEIR OWN, the kernel's, every size stepped back by one factor at its limit:
-/// no exact construction of the limit lays sizes that differ edge by edge, and none mitres them at a corner of three -
-/// refused `ChamferMitreNotBuilt` there. At a corner of two edges the kernel's flat corner is their mitre.
-fn chamfer_sets(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Bevel<'_>) -> Result<Made, Refused> {
-    let Bevel { size, sets, corner } = bevel;
-    if corner == ChamferCorner::Mitre && chosen.meeting == Meeting::AtCornerOfThree {
-        return Err(chosen.scoped(Refused::of(RefusalReason::ChamferMitreNotBuilt, "chamfer/corner")));
-    }
-    let sets_at = |f: f64| -> Vec<EdgeLegs> {
-        sets.iter().map(|set| EdgeLegs { edges: set.edges.clone(), legs: legs_at(set.size, f) }).collect()
-    };
-    if let ChamferCorner::Blend { setback } = corner {
-        return blended_corner(cx, blended, chosen, Legs { legs: legs_at(size, 1.0), sets: &sets_at(1.0) }, setback);
-    }
-    let largest = sets.iter().map(|set| largest_leg(set.size)).fold(largest_leg(size), f64::max);
-    let work = |f: f64| bridge::chamfer(cx, blended, legs_at(size, f), &sets_at(f), corner);
-    attempt(&Sized { size: Length::mm(largest), work: &work, limit: None })
-        .map(|attempted| chosen.made(attempted))
-        .map_err(|refused| chosen.scoped(with_largest_share(refused, &work, chosen.edges.len())))
-}
-
-/// The chamfer of the chosen edges: mitred where two of them meet at a corner, the exact construction of the bevels
-/// carried past it, built at the size asked and refused in words where it is not built; else - flat, or no corner to
-/// mitre - the kernel's, stepped back at its limit.
-fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Bevel<'_>) -> Result<Made, Refused> {
-    if !bevel.sets.is_empty() {
-        return chamfer_sets(cx, blended, chosen, bevel);
-    }
-    let Bevel { size, corner, .. } = bevel;
-    let legs = |f: f64| legs_at(size, f);
-    let largest = largest_leg(size);
-    let limit_size = match size {
-        ChamferSize::Equal { leg } => BlendSize::Chamfer { first: leg, second: leg, from: ReferenceFace::FirstSide },
-        ChamferSize::TwoLegs { first, second, from } => BlendSize::Chamfer { first, second, from },
-        ChamferSize::LegAndAngle { leg, angle, from } => BlendSize::LegAndAngle { leg, angle, from },
-    };
-    if corner == ChamferCorner::Mitre && chosen.meeting != Meeting::Apart {
-        return mitred(cx, blended, chosen, limit_size);
-    }
-    let work = |f: f64| bridge::chamfer(cx, blended, legs(f), &[], corner);
-    if let ChamferCorner::Blend { setback } = corner {
-        return blended_corner(cx, blended, chosen, Legs { legs: legs(1.0), sets: &[] }, setback);
-    }
-    // the exact bevels: apart, or where two edges and no three meet at a corner mitred there - a flat corner of two
-    // edges is their mitre - which the kernel's flat corner of a convex and a concave edge left at 0.024 to 0.109
-    let corners = if chosen.meeting == Meeting::AtCorner { LimitCorners::Mitred } else { LimitCorners::Apart };
-    let exact = || bridge::limit(cx, blended, limit_size, corners);
-    attempt(&Sized { size: Length::mm(largest), work: &work, limit: Some(&exact) })
-        .map(|attempted| chosen.made(attempted))
-        .map_err(|refused| chosen.scoped(with_largest_share(refused, &work, chosen.edges.len())))
-}
-
-/// THE BEVELS OF EDGES MEETING AT A CORNER MITRED, by the exact construction at the size asked; where it stopped -
-/// said as a blend not built - is the corner it lays, said as a mitre not built.
-fn mitred(cx: &Context, blended: Blended<'_>, chosen: &Chosen, size: BlendSize) -> Result<Made, Refused> {
-    bridge::limit(cx, blended, size, LimitCorners::Mitred).map(|shape| chosen.made(Attempted::as_asked(shape))).map_err(
-        |refused| {
-            if matches!(refused.reason(), RefusalReason::BlendNotBuilt { .. }) {
-                refused.with_reason(RefusalReason::ChamferMitreNotBuilt)
-            } else {
-                refused
-            }
-        },
-    )
+/// The exact construction of the limiting case of a rounding, where its section is the arc of its radius over each
+/// whole edge: that construction lays the arc along the whole edge, and a conic, a curve continuous in curvature, a
+/// span of the edge or a rounding kept on its surface past an edge have no limit of their own built.
+fn arc_limit<'l>(
+    on: Rounding<'_>,
+    limit: &'l dyn Fn() -> Result<Shape, Refused>,
+) -> Option<&'l dyn Fn() -> Result<Shape, Refused>> {
+    let FilletForm { section, partial, .. } = on.form;
+    (section == FilletSection::Circular && partial == FilletPartial::Whole && on.overflow == BlendOverflow::KeepEdge)
+        .then_some(limit)
 }
 
 /// How many edges a blend refused may hold to be halved for the largest share of its size that builds: seven builds of

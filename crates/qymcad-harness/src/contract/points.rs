@@ -3,16 +3,15 @@
 
 use std::time::{Duration, Instant};
 
-use qymcad_tool::{
-    About, AfterApply, Aim, CaseNumber, ContractPoint, FieldKey, Keyboard, ModeOutcome, Outcome, SequenceOutcome,
-    SkipWhy, TakenBy,
-};
+use qymcad_tool::{About, AfterApply, Aim, ContractPoint, FieldKey, Keyboard, ModeOutcome, Outcome, SkipWhy, TakenBy};
 
 use super::flow::{Applied, ApplyBy, Run, gesture, outcome_faults};
 use super::{AfterSeen, Gap, PointAnswer, PointFault, answered};
 use crate::check::{Snapshot, StepKind};
 use crate::driver::KeyGiven;
 use crate::error::DriverError;
+
+mod cases;
 
 /// What a point came to; the checks after each of its steps are gathered by the run's watch.
 pub(super) enum Done {
@@ -132,11 +131,7 @@ impl Run<'_> {
     /// `after` hook says what follows (a drawing chain).
     fn after_seen(&self) -> Option<AfterSeen> {
         let in_hand = self.in_hand();
-        let holding = self
-            .driver
-            .harness()
-            .held(|tool| tool.state.slots.values().map(|fill| fill.values.len()).sum::<usize>())
-            .unwrap_or(0);
+        let holding = self.driver.values_held().unwrap_or(0);
         let selected = self.driver.harness().read(|read| !read.selection().items().is_empty()).unwrap_or(false);
         match self.spec.after_apply {
             AfterApply::Continue => None,
@@ -293,7 +288,14 @@ impl Run<'_> {
         self.take()?;
         match &case {
             Setting::Mode(mode) => self.mode(mode)?,
-            Setting::Switch(switch) => self.switch(switch)?,
+            Setting::Switch(switch) => {
+                let mode =
+                    self.contract.switches.iter().find(|one| one.switch == *switch).and_then(|one| one.mode.clone());
+                if let Some(mode) = &mode {
+                    self.mode(mode)?;
+                }
+                self.switch(switch)?;
+            }
             Setting::None => {}
         }
         let picks = self.picks_after_take();
@@ -509,12 +511,12 @@ impl Run<'_> {
     fn held_on_take(&mut self) -> Result<usize, DriverError> {
         let before = self.driver.harness().read(|read| read.head().key);
         self.take()?;
-        let held = self.driver.harness().held(|tool| tool.state.slots.values().map(|fill| fill.values.len()).sum());
+        let held = self.driver.values_held().unwrap_or(0);
         // an action that acted on the selection at its take has taken it: the document changed by it, the tool put
         // down (a delete) or left in hand for the next click (the ground, `AfterApply::Fresh`)
         let acted = self.driver.harness().read(|read| read.head().key) != before;
         self.down()?;
-        Ok(if acted { held.unwrap_or(0).max(1) } else { held.unwrap_or(0) })
+        Ok(if acted { held.max(1) } else { held })
     }
 
     /// Tab goes round the fields: the keyboard moves to another field when there are two or more.
@@ -560,7 +562,7 @@ impl Run<'_> {
                 .held(|tool| {
                     !tool.lets_go_at_esc()
                         && tool.steps_back
-                        && (tool.state.slots.values().any(|fill| !fill.values.is_empty())
+                        && (tool.state.slots.values().any(|fill| !fill.values().is_empty())
                             || tool.state.editing.kind() == qymcad_tool::EditingKind::Existing)
                 })
                 .unwrap_or(false);
@@ -674,57 +676,6 @@ impl Run<'_> {
         self.down()?;
         Ok(Done::of(faults))
     }
-
-    /// A run of clicks leaves what the contract says.
-    fn sequence(&mut self, about: &About) -> Result<Done, DriverError> {
-        let Some(case) = case_of(about).and_then(|number| self.contract.sequences.get(number)).cloned() else {
-            return self.nothing();
-        };
-        let before = self.fresh()?;
-        self.take()?;
-        self.click_all(&case.clicks)?;
-        let mut faults = Vec::new();
-        match &case.outcome {
-            SequenceOutcome::Holds(held) => {
-                for slot in held {
-                    let found = self
-                        .driver
-                        .harness()
-                        .held(|tool| tool.state.values(&slot.slot).len())
-                        .and_then(|count| u32::try_from(count).ok())
-                        .unwrap_or(0);
-                    if found != slot.count {
-                        faults.push(PointFault::SlotHeld { expected: slot.count, found });
-                    }
-                }
-                self.down()?;
-            }
-            SequenceOutcome::Builds(outcome) => {
-                faults.extend(self.judge(&ModeOutcome::Builds(outcome.clone()), &before)?);
-            }
-            SequenceOutcome::Refuses(kind) => {
-                faults.extend(self.refused(kind, &before).err());
-                faults.extend(self.unchanged(&before).err());
-                self.down()?;
-            }
-        }
-        Ok(Done::of(faults))
-    }
-
-    /// The tool works on another document as the contract says.
-    fn other_fixture(&mut self, about: &About) -> Result<Done, DriverError> {
-        let Some(case) = case_of(about).and_then(|number| self.contract.fixtures.get(number)).cloned() else {
-            return self.nothing();
-        };
-        let before = self.fresh_on(&case.fixture)?;
-        self.take()?;
-        if let Some(mode) = &case.mode {
-            self.mode(mode)?;
-        }
-        self.click_all(&case.picks)?;
-        let faults = self.judge(&case.outcome, &before)?;
-        Ok(Done::of(faults))
-    }
 }
 
 /// The id of the help dialog of the window.
@@ -750,22 +701,6 @@ pub(super) fn field_of(about: &About) -> Option<FieldKey> {
         | About::Switch(_)
         | About::Item(_)
         | About::Case(_)
-        | About::Context(_)
-        | About::Door(_)
-        | About::Curve(_) => None,
-    }
-}
-
-/// The case a point is about, as a place in its list.
-fn case_of(about: &About) -> Option<usize> {
-    match about {
-        About::Case(CaseNumber { number }) => usize::try_from(*number).ok(),
-        About::Tool
-        | About::Field(_)
-        | About::Slot(_)
-        | About::Mode(_)
-        | About::Switch(_)
-        | About::Item(_)
         | About::Context(_)
         | About::Door(_)
         | About::Curve(_) => None,

@@ -18,6 +18,14 @@ use crate::{
     Remembered, SettingNumber, ToolSpec, ToolStart, ViewRequest, usual,
 };
 
+/// Whether the box of a tool owes the keyboard to its first field once, as `keyboard` says.
+fn owed_at_box(keyboard: crate::BoxKeyboard) -> super::KeyboardOwed {
+    match keyboard {
+        crate::BoxKeyboard::FirstFieldOnce => super::KeyboardOwed::Owed,
+        crate::BoxKeyboard::Stays | crate::BoxKeyboard::FirstField => super::KeyboardOwed::Paid,
+    }
+}
+
 /// Takes a tool.
 pub(super) fn take(host: &mut ToolHost, request: TakeRequest, view: &HostView<'_>) -> TakeAnswer {
     // The press a grab starts on is the gesture its origin names: a drag of a body begins a drag.
@@ -81,10 +89,7 @@ pub(super) fn take(host: &mut ToolHost, request: TakeRequest, view: &HostView<'_
     let drops_selection = matches!(spec.flow, Flow::Drawing(_))
         && matches!(request.start, StartKind::Fresh)
         && !view.selection.is_empty();
-    let first_field = match tool.keyboard_at_box() {
-        crate::BoxKeyboard::FirstFieldOnce => super::KeyboardOwed::Owed,
-        crate::BoxKeyboard::Stays | crate::BoxKeyboard::FirstField => super::KeyboardOwed::Paid,
-    };
+    let first_field = owed_at_box(tool.keyboard_at_box());
     host.held = Some(HeldTool {
         tool,
         preset: request.preset,
@@ -97,6 +102,7 @@ pub(super) fn take(host: &mut ToolHost, request: TakeRequest, view: &HostView<'_
         follow: Follow::Nothing,
         told,
         preview: None,
+        ghost: None,
         product: None,
         previewed: None,
         shown_view: None,
@@ -266,6 +272,7 @@ pub(super) fn restart(host: &mut ToolHost, state: crate::ToolState, view: &HostV
         held.state = state;
         held.previewed = None;
         held.preview = None;
+        held.ghost = None;
         held.product = None;
         held.stage = Stage::Ready { preview: None };
     }
@@ -299,8 +306,8 @@ fn again(mut state: crate::ToolState, target: crate::ReopenTarget, read: &crate:
         })
     };
     for fill in state.slots.values_mut() {
-        fill.values = fill
-            .values
+        let values = fill
+            .values()
             .iter()
             .filter_map(|value| match value {
                 crate::SlotValue::Item(qymcad_select::Picked { item: _, sub: Some(sub) }) => {
@@ -320,7 +327,14 @@ fn again(mut state: crate::ToolState, target: crate::ReopenTarget, read: &crate:
                 | crate::SlotValue::Space(_)
                 | crate::SlotValue::Sheet(_)) => Some(*other),
             })
-            .collect();
+            .collect::<Vec<_>>();
+        // the values follow the names the body took; the description stands only where every value it gave stands on
+        // the body now, as the description names faces by their names too
+        let followed = values.len() == fill.values().len();
+        *fill = match fill.query() {
+            Some(query) if followed => crate::SlotFill::described(values, query.clone()),
+            Some(_) | None => crate::SlotFill::of(values),
+        };
     }
     state
 }

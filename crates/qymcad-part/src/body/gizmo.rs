@@ -1,9 +1,9 @@
-//! The move of a body reopened: the Move node an older file holds, its six numbers at the arrows and the rings of a
-//! gizmo standing at the body. The released Part put a gizmo only on a body of no part (an import of the oldest files),
-//! never on the body of a part - a part is one body, moved by its component in an assembly - so no click and no drag
-//! of a body takes this tool: only the double click on the row of a Move node does. Every body of a document of this
-//! program stands in a part, so a Move node comes only from a file. The fields are the node's six numbers as they
-//! stand, formulas kept. The one job owned here: the tool that reopens a Move node, its spec, hooks and contract.
+//! THE MOVE OF A BODY INSIDE ITS PART: the command "Move" of the bar of bodies takes a body - selected before or
+//! clicked after - and stands the arrows and the rings of a gizmo at it; its six numbers, typed at the gizmo or stepped
+//! by a handle clicked, make a Move node of the body, and a move of nothing makes no node. The double click on the row
+//! of a Move node - made so, or held by an older file - opens it at its numbers as they stand, formulas kept. A click
+//! on a body with nothing in hand selects it and a drag turns the view: the gizmo comes with the command only. The one
+//! job owned here: the tool of the Move node, its spec, hooks and contract.
 
 use std::sync::Arc;
 
@@ -14,14 +14,14 @@ use qymcad_math::{Box3, Point3, Rotation3};
 use qymcad_ops::PlacementField;
 use qymcad_phrase::key;
 use qymcad_tool::{
-    After, AfterApply, Back, BoxKeyboard, BoxPlace, Derived, Draft, Editing, FieldCase, FieldValue, Follow, GizmoFrame,
-    GizmoMoves, HitAnswer, IconId, Made, Memo, MoveGizmo, NameReach, Naming, OpField, OpKind, Outcome, Pick,
+    After, AfterApply, Aim, Back, BoxKeyboard, BoxPlace, Derived, Draft, Editing, FieldCase, FieldValue, Follow,
+    GizmoFrame, GizmoMoves, HitAnswer, Made, Memo, MoveGizmo, NameReach, Naming, OpField, OpKind, Outcome, Pick,
     PointerPlace, PressAnswer, PressKey, ProductKind, ReopenTarget, Reopens, Shown, SlotFill, SlotKey, Tool,
     ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Upstream, UpstreamChange, Wanted, gizmo_typical, usual,
 };
 use qymcad_tool::{Condition, DraftRefusal, FactKey, FieldEntry, FieldOrigin, FieldSpec, InputRef};
 
-use super::{BUDGET, Built, Fixture, GIZMO_STEP, block, body_of, body_slot, command_spec, head, id, start_with_body};
+use super::{BUDGET, Built, Fixture, GIZMO_STEP, block, body_of, body_slot, command_spec, id, start_with_body};
 use crate::common::{PartFault, WIDER, follows_unchanged, refused, sketch_on};
 
 /// The field of the node a number of the gizmo gives.
@@ -45,6 +45,16 @@ struct GizmoTool {
     gizmo: MoveGizmo,
     /// The fact of each number asked alone by a click on its handle, in the order of the numbers.
     asked: Vec<FactKey>,
+    /// The switch "Create a copy": the body stays where it was and a copy of it moves.
+    copy: qymcad_tool::SwitchKey,
+}
+
+/// What a move leaves, as the switch "Create a copy" stands in `state`.
+fn keeps_of(state: &ToolState, copy: &qymcad_tool::SwitchKey) -> qymcad_doc::MoveKeeps {
+    match state.lit(copy) {
+        qymcad_tool::Lit::On => qymcad_doc::MoveKeeps::Both,
+        qymcad_tool::Lit::Off => qymcad_doc::MoveKeeps::Moved,
+    }
 }
 
 /// The fact of the number of `field` asked alone.
@@ -62,7 +72,8 @@ fn point_memo(at: Point3) -> Memo {
     Memo::of_numbers(&[at.x, at.y, at.z])
 }
 
-/// The point kept in the tool's own record; the origin of the part when none is kept (a body selected before).
+/// The point kept in the tool's own record: where the body was clicked, or the middle of its box when it was selected
+/// before; the origin of the part when none is kept.
 fn memo_point(memo: &Memo) -> Point3 {
     match memo.numbers().as_slice() {
         [x, y, z] => Point3 { x: *x, y: *y, z: *z },
@@ -76,9 +87,17 @@ impl GizmoTool {
         let gizmo = MoveGizmo::new()?;
         let mut spec = command_spec(
             id(GIZMO_STEP)?,
-            head(key!("tool-move"), IconId::SketchMove, "general/09-viewport")?,
+            crate::commands::head_of(GIZMO_STEP)?,
             ProductKind::Operation(OpKind::Feature(FeatureCode::Move)),
         );
+        // a move of nothing makes nothing: the tool declares it beside its node, so Enter on it says so as for any tool
+        // with nothing to apply
+        let kinds = qymcad_tool::ProductSet::of(vec![
+            ProductKind::Operation(OpKind::Feature(FeatureCode::Move)),
+            ProductKind::Nothing,
+        ])
+        .map_err(PartFault::from)?;
+        spec.product = ProductKind::Several(kinds);
         // the body moved is selected after it
         spec.after_apply = AfterApply::PutDown;
         spec.slots = vec![body_slot(body.clone(), key!("part-pick-body"))];
@@ -104,7 +123,16 @@ impl GizmoTool {
         spec.handles = gizmo.handles();
         spec.box_place = BoxPlace::BySlot(body.clone());
         spec.reopens = vec![Reopens::Node(FeatureCode::Move)];
-        Ok(GizmoTool { spec, body, gizmo, asked })
+        let copy = qymcad_tool::SwitchKey::new("move-copy")?;
+        spec.switches = vec![qymcad_tool::SwitchSpec {
+            look: qymcad_tool::SwitchLook::Tick,
+            key: copy.clone(),
+            word: crate::common::builtin(key!("cmd-move-copy")),
+            default: qymcad_tool::Lit::Off,
+            shown: Shown::Always,
+            hint: Some(crate::common::builtin(key!("cmd-move-copy-hint"))),
+        }];
+        Ok(GizmoTool { spec, body, gizmo, asked, copy })
     }
 
     /// The state of the tool on a body: the values of its Move node when the body is the result of one, the node
@@ -116,9 +144,21 @@ impl GizmoTool {
         } else {
             usual::start_from_selection(&self.spec, &ToolStart::nothing(state.origin.clone()))
         };
-        next.slots.insert(self.body.clone(), SlotFill { values: vec![super::body_value(body)] });
+        next.slots.insert(self.body.clone(), SlotFill::of(vec![super::body_value(body)]));
         next.memo = state.memo.clone();
+        self.copy_as_recorded(&mut next, body, read);
         Ok(next)
+    }
+
+    /// The switch "Create a copy" set as the Move node a body is the result of records it.
+    fn copy_as_recorded(&self, state: &mut ToolState, body: BodyRef, read: &ToolRead<'_>) {
+        if let Some(moved) = move_node(read.doc, body) {
+            let lit = match moved.keeps {
+                qymcad_doc::MoveKeeps::Both => qymcad_tool::Lit::On,
+                qymcad_doc::MoveKeeps::Moved => qymcad_tool::Lit::Off,
+            };
+            let _was = state.switches.insert(self.copy.clone(), lit);
+        }
     }
 }
 
@@ -166,7 +206,7 @@ impl GizmoTool {
             z: value(of(Axis3::Z)),
         };
         let by = MoveBy { shift: xyz(PlacementField::Shift), turn: xyz(PlacementField::Turn) };
-        let kind = FeatureKind::Move(MoveFeature { source, by });
+        let kind = FeatureKind::Move(MoveFeature { source, by, keeps: keeps_of(state, &self.copy) });
         match usual::inputs(&self.spec, state) {
             Ok(inputs) => crate::common::node_draft(inputs, read, kind),
             Err(wanted) => Draft::Waiting(wanted),
@@ -224,10 +264,15 @@ impl Tool for GizmoTool {
 
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let state = start_with_body(&self.spec, start, read)?;
-        match state.values(&self.body).first().and_then(body_of) {
-            Some(body) => self.on_body(&state, body, read),
-            None => Ok(state),
+        let Some(body) = state.values(&self.body).first().and_then(body_of) else { return Ok(state) };
+        let mut next = self.on_body(&state, body, read)?;
+        // a body selected before the command has no point clicked: the gizmo stands at the middle of its box
+        if next.memo.numbers().is_empty()
+            && let Some(middle) = read.facts.body_facts(body).and_then(|facts| facts.bounds.centre())
+        {
+            next.memo = point_memo(middle);
         }
+        Ok(next)
     }
 
     fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
@@ -272,10 +317,19 @@ impl Tool for GizmoTool {
         let Some(body) = inputs.items(&self.body).first().and_then(body_of) else {
             return Draft::Waiting(Wanted::Slot(self.body.clone()));
         };
-        let source = match move_node(read.doc, body) {
-            Some(moved) if state.editing == Editing::Node(body.node) => moved.source,
-            Some(_) | None => body,
-        };
+        let editing = move_node(read.doc, body).filter(|_| state.editing == Editing::Node(body.node));
+        // a fresh move of nothing makes no node: the body stays as it stands, no step of undo; a copy of it in place is
+        // a body more
+        let none_given = self.gizmo.numbers().iter().all(|one| {
+            state
+                .input(&one.field)
+                .is_none_or(|input| read.number(input).is_ok_and(|number| number.abs() < qymcad_math::tol::VALUE))
+        });
+        let keeps = keeps_of(state, &self.copy);
+        if editing.is_none() && none_given && keeps == qymcad_doc::MoveKeeps::Moved {
+            return usual::makes_nothing(&self.spec, state);
+        }
+        let source = editing.map_or(body, |moved| moved.source);
         let value = |number: PlacementField| {
             self.gizmo
                 .field(number)
@@ -288,7 +342,7 @@ impl Tool for GizmoTool {
             z: value(of(Axis3::Z)),
         };
         let by = MoveBy { shift: xyz(PlacementField::Shift), turn: xyz(PlacementField::Turn) };
-        let kind = FeatureKind::Move(MoveFeature { source, by });
+        let kind = FeatureKind::Move(MoveFeature { source, by, keeps });
         crate::common::node_draft(inputs, read, kind)
     }
 
@@ -321,7 +375,8 @@ impl Tool for GizmoTool {
             && read.doc.node(*node).is_some_and(|node| matches!(node.kind, FeatureKind::Move(_)))
         {
             let body = BodyRef { node: *node, slot: qymcad_doc::BodySlot { index: 0 } };
-            state.slots.insert(self.body.clone(), SlotFill { values: vec![super::body_value(body)] });
+            state.slots.insert(self.body.clone(), SlotFill::of(vec![super::body_value(body)]));
+            self.copy_as_recorded(&mut state, body, read);
         }
         Ok(state)
     }
@@ -351,10 +406,11 @@ fn moved(number: PlacementField) -> Outcome {
     block(12000.0, bounds)
 }
 
-/// The contract of the Move node an older file holds, reopened by the double click on its row: each number typed moves
-/// or turns the block; applied with every number as the node holds it (all zero) it changes nothing and makes no step
-/// of undo. The box made 50 wide upstream, the moved block follows; a sketch laid on the top of the block follows the
-/// first number typed on the node reopened.
+/// The contract of the move, taken by its command on the block an older file moved by nothing: the click on the body
+/// opens its Move node, each number typed moves or turns the block, and applied with every number as the node holds it
+/// (all zero) it changes nothing and makes no step of undo, as a tool that opens a node of its own kind; on a plain
+/// block a move of nothing makes no node. The box made 50 wide upstream, the moved block follows; a sketch laid on the
+/// top of the block follows the first number typed on the node reopened.
 fn contract(tool: &GizmoTool) -> Result<ToolContract, PartFault> {
     let still =
         block(12000.0, Box3::of_points([Point3 { x: -20.0, y: -15.0, z: 0.0 }, Point3 { x: 20.0, y: 15.0, z: 10.0 }]));
@@ -373,16 +429,23 @@ fn contract(tool: &GizmoTool) -> Result<ToolContract, PartFault> {
         Box3::of_points([Point3 { x: -WIDER / 2.0, y: -15.0, z: 0.0 }, Point3 { x: WIDER / 2.0, y: 15.0, z: 10.0 }]),
     );
     Ok(ToolContract {
-        taken: qymcad_tool::TakenBy::Reopen(FeatureCode::Move),
-        fixtures: Vec::new(),
+        taken: qymcad_tool::TakenBy::Command,
+        // on a plain block a move of nothing makes no node
+        fixtures: vec![qymcad_tool::FixtureCase {
+            fixture: Fixture::Block.of()?,
+            picks: vec![Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 })],
+            outcome: qymcad_tool::ModeOutcome::Builds(Outcome::Unchanged),
+            mode: None,
+        }],
         items: Vec::new(),
         sequences: Vec::new(),
         reopened: typical.clone(),
         switches: Vec::new(),
         tool: tool.spec.id.clone(),
         fixture: Fixture::BlockMovedInFile.of()?,
-        picks: Vec::new(),
-        wrong: Vec::new(),
+        // the click on the body moved by the file opens its Move node, all its numbers zero
+        picks: vec![Aim::Face(Point3 { x: 0.0, y: 0.0, z: 10.0 })],
+        wrong: vec![crate::common::empty_click()],
         dependency: Some(follows_unchanged(sketch_on(Point3 { x: 0.0, y: 0.0, z: 10.0 })?, &typical, &still)),
         typical,
         words: Vec::new(),

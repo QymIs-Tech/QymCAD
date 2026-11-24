@@ -372,10 +372,9 @@ impl Hooks for Hooked {
             .moved(world);
             let at = laid.origin;
             let frame = (!turn.is_identity() || !world.rotation.is_identity()).then_some(laid);
-            state.slots.insert(
-                self.at.clone(),
-                SlotFill { values: vec![SlotValue::Space(SpacePoint { at, on: None, frame })] },
-            );
+            state
+                .slots
+                .insert(self.at.clone(), SlotFill::of(vec![SlotValue::Space(SpacePoint { at, on: None, frame })]));
             return Ok(state);
         }
         usual::reopen_from_values(spec, target, &read.doc)

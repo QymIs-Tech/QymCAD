@@ -195,7 +195,7 @@ impl EditHooks for Pattern {
         let Reopened { sketch, pattern: found } = reopened_pattern(target, read)?;
         let mut state =
             usual::reopen_from_values(&self.spec, &ReopenTarget::SketchItem(AnyId::Pattern(found.id)), &read.doc)?;
-        state.slots.insert(SOURCE, SlotFill { values: source_values(found, sketch) });
+        state.slots.insert(SOURCE, SlotFill::of(source_values(found, sketch)));
         for number in self.numbers() {
             let _mode = number.read_item(&self.spec, read, &mut state);
         }
@@ -206,7 +206,7 @@ impl EditHooks for Pattern {
             }
             (PatternKind::Circular(circular), Layout::Circular) => {
                 let centre = SlotValue::Sheet(SheetPoint { sketch: sketch.id, at: circular.centre, on: None });
-                state.slots.insert(CENTRE, SlotFill { values: vec![centre] });
+                state.slots.insert(CENTRE, SlotFill::of(vec![centre]));
             }
             // the registry hands a pattern only to the tool of its own layout; another is no record of this tool
             (PatternKind::Linear(_), Layout::Circular)
@@ -340,8 +340,11 @@ fn linear_tool() -> Result<Built, KitFault> {
         .into_iter()
         .map(|case| if of_grid(&case) { FieldCase { outcome: grid.clone(), ..case } } else { case })
         .collect();
-    contract.switches =
-        vec![SwitchCase { switch: SwitchIs { key: SECOND, is: Lit::On }, outcome: ModeOutcome::Builds(grid) }];
+    contract.switches = vec![SwitchCase {
+        mode: None,
+        switch: SwitchIs { key: SECOND, is: Lit::On },
+        outcome: ModeOutcome::Builds(grid),
+    }];
     contract.skips = vec![Skip { point: ContractPoint::ValidValues, why: SkipWhy::HiddenByDefault }];
     contract.reopened = reopened_count();
     contract.result = laid;

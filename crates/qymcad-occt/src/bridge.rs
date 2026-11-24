@@ -22,10 +22,11 @@ mod questions;
 mod recognised;
 mod shell;
 mod status;
+mod stop;
 
 pub(crate) use blend::{
-    Alone, AloneReach, AloneTry, BlendPair, BlendSize, Blended, ChamferLegs, EdgeLegs, FilletForm, FilletSize,
-    LimitCorners, Room, blend_chain, chamfer, fillet, fillet_alone, kept_in, limit, room,
+    Alone, AloneReach, AloneTry, BlendPair, BlendSize, Blended, ChamferLegs, EdgeLegs, FilletForm, FilletSize, LegRow,
+    LimitCorners, Room, blend_chain, chamfer, chamfer_legs, fillet, fillet_alone, full_round, kept_in, limit, room,
 };
 pub(crate) use blob::{
     read as read_blob, read_released as read_released_blob, read_settled as read_settled_blob, settled as settled_blob,
@@ -53,12 +54,14 @@ pub(crate) use naming::{
 pub(crate) use process::{fit_pool, heaps, init, pool_threads, version};
 pub(crate) use questions::{
     BodyKindOf, BoxMethod, CurvatureRow, Element, FaceCurvatureRow, PlacedPair, PlacedShape, Precision, ShapePair,
-    Sharing, bounds, edge_curvature, face_axis, face_edges, faces, interference, keep_exact_box, kind, marks,
-    min_round, names_held, shares, solids, tolerance, validity, volume,
+    Sharing, blend_ribbon, bounds, edge_curvature, face_axis, face_edges, faces, interference, keep_exact_box, kind,
+    marks, min_round, names_held, shares, solids, tolerance, validity, volume,
 };
 pub(crate) use recognised::{build as build_recognised, try_faces as try_recognised};
 pub(crate) use shell::{Plate, ShellWalls, offset_faces, shell, thicken};
 pub(crate) use status::{BlendCame, FileFault, Refused, Why};
+pub(crate) use stop::Hearing;
+use stop::stop_asked;
 
 use qymcad_curve2::Closure;
 use qymcad_curve2::wire::{EdgeShape, ProfileWire, WireLoop};
@@ -67,8 +70,8 @@ use qymcad_math::{AxisLine, Frame3, Matrix3, Placement, Plane, Point3, Rotation3
 
 use crate::ffi::{
     Code, QymAxis, QymClosure, QymContext, QymEdgeShape, QymFrame3, QymLabel, QymLabelKind, QymLabelSource, QymName,
-    QymParallel, QymPlacement, QymPlane, QymPoint3, QymSlice, QymSplineRecord, QymTolerances, QymVec3, QymWire,
-    QymWireEdge, QymWireLoop,
+    QymParallel, QymPlacement, QymPlane, QymPoint3, QymSlice, QymSplineRecord, QymStopHook, QymTolerances, QymVec3,
+    QymWire, QymWireEdge, QymWireLoop,
 };
 use crate::naming::NameOrder;
 
@@ -85,6 +88,19 @@ pub(crate) enum Lanes {
 /// What every working entry of one call is called with: whether its booleans run on OCCT's pool and the tolerances of
 /// sameness from [`qymcad_math::tol`]. Made per call by the session, [`Lanes::Pool`] only while it holds the whole
 /// thread budget; there is no process switch.
+/// A CONTEXT THAT HEARS A STOP, borrowing the stop it points at: its context is lent out only while the stop lives.
+pub(crate) struct Heard<'a> {
+    cx: Context,
+    stop: core::marker::PhantomData<&'a Hearing<'a>>,
+}
+
+impl Heard<'_> {
+    /// The context, lent for as long as the stop it hears lives.
+    pub(crate) fn cx(&self) -> &Context {
+        &self.cx
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Context {
     record: QymContext,
@@ -103,8 +119,24 @@ impl Context {
             weld: tol::WELD.mm,
             rough_volume: tol::ROUGH_VOLUME.share,
             held: tol::HELD.mm,
+            parallel: tol::PARALLEL.to_radians(),
         };
-        Context { record: QymContext { parallel: Code::of(parallel), tolerances } }
+        Context {
+            record: QymContext {
+                parallel: Code::of(parallel),
+                tolerances,
+                stop: QymStopHook { asked: None, data: core::ptr::null() },
+            },
+        }
+    }
+
+    /// This context with `stop` asked at every step OCCT takes inside a boolean of the call: the hook reads `stop`
+    /// where it stands, so the context is lent out of a [`Heard`] that borrows `stop` - the compiler holds it within
+    /// the life of the stop.
+    pub(crate) fn hearing<'a>(&self, stop: &'a Hearing<'a>) -> Heard<'a> {
+        let mut record = self.record;
+        record.stop = QymStopHook { asked: Some(stop_asked), data: core::ptr::from_ref(stop).cast() };
+        Heard { cx: Context { record }, stop: core::marker::PhantomData }
     }
 
     /// The record, for a call.

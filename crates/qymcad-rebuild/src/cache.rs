@@ -34,7 +34,7 @@ use solve::CachedAssembly;
 /// an edge keeps the kind of its curve as one value (a circle, a line, another), and since a datum plane is tilted
 /// about its offset point and a mirror or a pattern that adds nothing builds. Bytes of another layout are refused and
 /// the document is rebuilt.
-pub const CACHE_VERSION: u32 = 16;
+pub const CACHE_VERSION: u32 = 17;
 
 /// Why derived data was not written to a cache, or a cache was not read back.
 #[derive(Clone, Debug, PartialEq, Eq)]

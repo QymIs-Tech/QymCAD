@@ -146,6 +146,7 @@ fn a_rounding_run_out_to_nothing_opens_from_its_cache_saying_so() {
         .map(|line| line.name)
         .expect("the upper edge of the crossing");
     let rounding = bench.feature(FeatureKind::Fillet(FilletFeature {
+        partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(tee),
         edges: TopoRef::picks(vec![bench.pick(tee, edge)]),
         radius: Value::literal(2.0),
@@ -157,6 +158,8 @@ fn a_rounding_run_out_to_nothing_opens_from_its_cache_saying_so() {
         corner: FilletCorner::Ball,
         by: FilletBy::Radius,
         section: qymcad_doc::FilletSection::Circular,
+        tangency: Value::literal(1.0),
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
     }));
     bench.settle();
     let shares = |bench: &Bench| -> Vec<f64> {

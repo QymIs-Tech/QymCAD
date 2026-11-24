@@ -100,6 +100,8 @@ fn document(height: f64, hole: Hole) -> Vec<Shown> {
     let edge = k.edge(PRISM, Point3 { x: 10.0, y: 5.0, z: height });
     let picked = vec![PickedEdge { live: edge, place: 1, by: PickedBy::Name }];
     let fillet = Work::Fillet(FilletAsk {
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },
         radius: FilletRadius::Constant { radius: Length::mm(1.0) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
@@ -113,7 +115,12 @@ fn document(height: f64, hole: Hole) -> Vec<Shown> {
     steps.push(shown(&k.apply(ask).expect("the fillet")));
     let top = k.face(ROUNDED, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: 5.0, y: 5.0, z: height });
     // thinner than the rounding: a wall as thick as the rounding turns its inner face through its axis
-    let shell = Work::Shell(ShellAsk { thickness: Length::mm(0.5), side: ShellSide::Inward, open: vec![top] });
+    let shell = Work::Shell(ShellAsk {
+        reach: qymcad_kernel_port::ChainReach::Asked,
+        thickness: Length::mm(0.5),
+        side: ShellSide::Inward,
+        open: vec![top],
+    });
     steps.push(shown(
         &k.apply(Ask::on(Lands { body: SHELLED, from: ROUNDED }, shell, Intent::RemovesVolumeInside))
             .expect("the shell"),

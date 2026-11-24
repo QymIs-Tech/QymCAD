@@ -100,6 +100,7 @@ impl Blend {
                 },
                 reach: qymcad_doc::EdgeReach::TangentChain,
                 corner: qymcad_doc::ChamferCorner::Flat,
+                overflow: qymcad_doc::BlendOverflow::KeepEdge,
                 edge_sizes: Vec::new(),
             })
         };
@@ -125,6 +126,7 @@ impl Blend {
                 chamfer(ChamferSize::DistanceAngle { distance: Value::literal(size), angle: Value::literal(45.0) })
             }
             Blend::Fillet | Blend::FilletAtVertices => FeatureKind::Fillet(FilletFeature {
+                partial: qymcad_doc::FilletPartial::Whole,
                 source,
                 edges,
                 radius: Value::literal(size),
@@ -136,6 +138,8 @@ impl Blend {
                 corner: qymcad_doc::FilletCorner::Ball,
                 by: qymcad_doc::FilletBy::Radius,
                 section: qymcad_doc::FilletSection::Circular,
+                tangency: Value::literal(1.0),
+                overflow: qymcad_doc::BlendOverflow::KeepEdge,
             }),
         }
     }
@@ -200,6 +204,7 @@ fn a_blend_lands_on_the_edge_of_a_step() {
                 continue;
             };
             let beside = FeatureKind::Fillet(FilletFeature {
+                partial: qymcad_doc::FilletPartial::Whole,
                 source: Bench::body_ref(node),
                 edges: TopoRef::picks(vec![bench.pick(node, next)]),
                 radius: Value::literal(1.0),
@@ -211,6 +216,8 @@ fn a_blend_lands_on_the_edge_of_a_step() {
                 corner: qymcad_doc::FilletCorner::Ball,
                 by: qymcad_doc::FilletBy::Radius,
                 section: qymcad_doc::FilletSection::Circular,
+                tangency: Value::literal(1.0),
+                overflow: qymcad_doc::BlendOverflow::KeepEdge,
             });
             if let Came::Refused(why) = make(&mut bench, beside) {
                 faults.push(format!("{cell}: the rounding R1 beside it refused - {why}"));
@@ -362,6 +369,7 @@ fn a_cut_or_a_boss_lands_flush() {
             continue;
         };
         let after = FeatureKind::Fillet(FilletFeature {
+            partial: qymcad_doc::FilletPartial::Whole,
             source: Bench::body_ref(node),
             edges: TopoRef::picks(vec![bench.pick(node, next)]),
             radius: Value::literal(1.0),
@@ -373,6 +381,8 @@ fn a_cut_or_a_boss_lands_flush() {
             corner: qymcad_doc::FilletCorner::Ball,
             by: qymcad_doc::FilletBy::Radius,
             section: qymcad_doc::FilletSection::Circular,
+            tangency: Value::literal(1.0),
+            overflow: qymcad_doc::BlendOverflow::KeepEdge,
         });
         if let Came::Refused(why) = make(&mut bench, after) {
             faults.push(format!("{}: the rounding R1 after it refused - {why}", row.name));
@@ -416,6 +426,7 @@ fn a_node_keeps_what_its_rebuild_said_through_saving_and_opening() {
         .collect();
     assert_eq!(top.len(), 4, "GUARD: the top of the cube has four edges");
     let warned = FeatureKind::Fillet(FilletFeature {
+        partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(cube),
         edges: TopoRef::picks(top),
         radius: Value::literal(5.0),
@@ -427,6 +438,8 @@ fn a_node_keeps_what_its_rebuild_said_through_saving_and_opening() {
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,
         section: qymcad_doc::FilletSection::Circular,
+        tangency: Value::literal(1.0),
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
     });
     let _warned = make(&mut bench, warned);
     // a square far off the bar cut 5 into it: it takes nothing and the node goes red with its reason

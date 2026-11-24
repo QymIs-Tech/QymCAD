@@ -60,6 +60,7 @@ pub(crate) fn kind(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<Option<Featur
     Ok(Some(match &node.kind {
         OldKind::Fillet { .. } | OldKind::Chamfer { .. } => blend(cx, node)?,
         OldKind::Shell { src, thickness, faces, side, .. } => FeatureKind::Shell(ShellFeature {
+            reach: qymcad_doc::EdgeReach::PickedOnly,
             source: cx.body(*src)?,
             open: cx.faces_of(FacesAt { node: n, body: *src }, faces)?,
             thickness: cx.value(n, "thickness", *thickness),
@@ -152,6 +153,7 @@ fn blend(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<FeatureKind, UpgradeRef
                 });
             }
             FeatureKind::Fillet(FilletFeature {
+                partial: qymcad_doc::FilletPartial::Whole,
                 source: cx.body(*src)?,
                 edges: cx.topo(n, edges)?,
                 radius: cx.value(n, "radius", *radius),
@@ -163,6 +165,8 @@ fn blend(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<FeatureKind, UpgradeRef
                 corner: qymcad_doc::FilletCorner::Ball,
                 by: qymcad_doc::FilletBy::Radius,
                 section: qymcad_doc::FilletSection::Circular,
+                tangency: qymcad_doc::Value::literal(1.0),
+                overflow: qymcad_doc::BlendOverflow::KeepEdge,
             })
         }
         OldKind::Chamfer { src, dist, edges, mode, d2, flip, ref_face, .. } => {
@@ -186,6 +190,7 @@ fn blend(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<FeatureKind, UpgradeRef
                 reference: ChamferReference { face, otherwise, order, turned: Vec::new() },
                 reach: qymcad_doc::EdgeReach::TangentChain,
                 corner: qymcad_doc::ChamferCorner::Flat,
+                overflow: qymcad_doc::BlendOverflow::KeepEdge,
                 edge_sizes: Vec::new(),
             })
         }

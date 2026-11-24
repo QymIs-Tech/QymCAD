@@ -58,6 +58,8 @@ impl Form {
         let edges = EdgeChoice::Named { edges };
         match self {
             Form::Round => Work::Fillet(FilletAsk {
+                partial: qymcad_kernel_port::FilletPartial::Whole,
+                overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                 edges,
                 radius: FilletRadius::Constant { radius: Length::mm(SIZE) },
                 chain,
@@ -65,6 +67,7 @@ impl Form {
                 section: qymcad_kernel_port::FilletSection::Circular,
             }),
             Form::Bevel => Work::Chamfer(ChamferAsk {
+                overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                 edges,
                 size: ChamferSize::Equal { leg: Length::mm(SIZE) },
                 sets: Vec::new(),
@@ -117,6 +120,8 @@ fn posts(k: &mut Kernel) {
     .map(|at| k.edge(BLOCK, at))
     .collect();
     let work = Work::Fillet(FilletAsk {
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: uprights },
         radius: FilletRadius::Constant { radius: Length::mm(UPRIGHT) },
         chain: ChainReach::Tangent,
@@ -126,13 +131,24 @@ fn posts(k: &mut Kernel) {
     k.apply(Ask::on(Lands { body: POSTS, from: BLOCK }, work, Intent::ChangesFaces)).expect("the posts");
 }
 
-/// The volume `blend` takes off `from`, or the refusal said.
+/// The volume `blend` takes off `from`, or the refusal said; a body it lands looser than the tolerance a sound body is
+/// held to (`tol::HELD`) is said as such - a stopped end inside a chain left 3.2e-3 mm, the bevel 3.8e-3.
 fn taken(k: &mut Kernel, from: u64, blend: Blend) -> Result<f64, String> {
     let edges = blend.pick.middles().into_iter().map(|at| k.edge(from, at)).collect();
     let work = blend.form.work(edges, blend.chain);
     k.session().drop_body(qymcad_kernel_port::BodyKey::from_bits(OUT));
     match k.apply(Ask::on(Lands { body: OUT, from }, work, Intent::ChangesFaces)) {
-        Ok(_) => Ok(k.volume(from) - k.volume(OUT)),
+        Ok(_) => {
+            let answer =
+                k.ask(&qymcad_kernel_port::Question::Tolerance { body: qymcad_kernel_port::BodyKey::from_bits(OUT) });
+            let qymcad_kernel_port::Answer::Tolerance(t) = answer else {
+                return Err(format!("the tolerance not answered: {answer:?}"));
+            };
+            if t.mm > qymcad_math::tol::HELD.mm {
+                return Err(format!("landed at a tolerance of {} mm, past {:?}", t.mm, qymcad_math::tol::HELD));
+            }
+            Ok(k.volume(from) - k.volume(OUT))
+        }
         Err(refused) => Err(format!("refused {:?}", refused.reason)),
     }
 }
@@ -229,6 +245,8 @@ fn the_edges_a_blend_takes_along_its_chain_are_known_before_it_is_built() {
     }
     let rounded = |k: &mut Kernel, edges: Vec<NameId>, body: u64| {
         let work = Work::Fillet(FilletAsk {
+            partial: qymcad_kernel_port::FilletPartial::Whole,
+            overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges },
             radius: FilletRadius::Constant { radius: Length::mm(1.0) },
             chain: ChainReach::Tangent,

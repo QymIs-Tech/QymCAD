@@ -36,6 +36,7 @@ pub(crate) fn chain(bench: &mut Bench) -> Chain {
     let pocket = bench.pocket(block, Pocket { half: 3.0, depth: Length::mm(3.0) });
     let edge = bench.edges_at(pocket, 0.0).first().copied().expect("an edge on the bottom of the block");
     let spec = FilletFeature {
+        partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(pocket),
         edges: TopoRef::picks(vec![bench.pick(pocket, edge)]),
         radius: Value::literal(1.0),
@@ -47,6 +48,8 @@ pub(crate) fn chain(bench: &mut Bench) -> Chain {
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,
         section: qymcad_doc::FilletSection::Circular,
+        tangency: Value::literal(1.0),
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
     };
     let fillet = bench.feature(FeatureKind::Fillet(spec));
     Chain { block, pocket, fillet }

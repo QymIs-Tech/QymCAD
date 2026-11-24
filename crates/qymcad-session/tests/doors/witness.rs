@@ -37,6 +37,7 @@ fn opened_then_taller(bench: &mut Bench) -> Opened {
     let top = bench.top_face(key);
     let seen = bench.session.read().derived().seen_place(key, top);
     let spec = FeatureKind::Shell(ShellFeature {
+        reach: qymcad_doc::EdgeReach::PickedOnly,
         source: BodyRef { node: key.node, slot: key.slot },
         open: TopoRef::picks(vec![Picked { name: top, seen }]),
         thickness: Value::literal(1.0),
@@ -127,4 +128,146 @@ fn the_place_a_face_last_stood_survives_saving_and_opening_and_undo_finds_it_by_
     bench.settle();
     assert_eq!(bench.top_face(BodyKey::own(opened.prism)), opened.top, "undone, the top wears its name again");
     assert_eq!(shell_stands(&bench, &opened), ShellStands::ByName, "after undo");
+}
+
+/// The outline of the plate a row draws.
+#[derive(Clone, Copy, Debug)]
+enum Outline {
+    /// An L: (0, 0) (30, 0) (30, 10) (12, 10) (12, 20) (0, 20).
+    L,
+    /// A rectangle 30 x 10.
+    Rectangle,
+}
+
+/// What its right side, x = 30 from y = 0 to 10, is drawn again as.
+#[derive(Clone, Copy, Debug)]
+enum Redrawn {
+    /// An arc through (33, 5): the wall a cylinder standing out of x = 30.
+    Arc,
+    /// A line in the same place.
+    Line,
+}
+
+/// A row of the table of the wall lost by name: the plate, the side redrawn, and how the shell finds its wall.
+struct Lost {
+    outline: Outline,
+    redrawn: Redrawn,
+    found: Wall,
+}
+
+/// How the shell stands toward the wall it opens after the side is redrawn.
+#[derive(Debug, PartialEq)]
+enum Wall {
+    /// Built, the wall found by this step as the face looking along +X now.
+    Found(qymcad_rebuild::FoundBy),
+    /// Built, the wall found by this step as another face.
+    FoundElsewhere(qymcad_rebuild::FoundBy),
+    /// Built with no find of the wall told: the opening dropped quietly.
+    BuiltLost,
+    /// Red, its open face lost: no guess.
+    Red,
+}
+
+/// The corners of `outline`, in their order round it.
+fn corners_of(outline: Outline) -> Vec<qymcad_math::Point2> {
+    let p = |x: f64, y: f64| qymcad_math::Point2 { x, y };
+    match outline {
+        Outline::L => vec![p(0.0, 0.0), p(30.0, 0.0), p(30.0, 10.0), p(12.0, 10.0), p(12.0, 20.0), p(0.0, 20.0)],
+        Outline::Rectangle => vec![p(0.0, 0.0), p(30.0, 0.0), p(30.0, 10.0), p(0.0, 10.0)],
+    }
+}
+
+/// The row run: the plate of its outline pushed 10 up, a shell 1 inward opening its right wall x = 30 picked where it
+/// stands, the right side deleted and drawn again as the row says, with no rebuild between; how the shell finds the
+/// wall now, and whether it stands built.
+fn lost_wall(outline: Outline, redrawn: Redrawn) -> Wall {
+    use qymcad_math::{Point2, Vec3};
+    use qymcad_ops::{ArcBy, LineBy, Shape, SketchItems, Spot};
+    let mut bench = Bench::new(&format!("witness-neighbours-{outline:?}-{redrawn:?}"));
+    let sketch = bench.sketch();
+    let corners = corners_of(outline);
+    for (k, from) in corners.iter().enumerate() {
+        let to = corners[(k + 1) % corners.len()];
+        let _line = bench.draw(sketch, Shape::Line(LineBy { from: Spot::At(*from), to: Spot::At(to) }));
+    }
+    let plate = bench.prism(sketch, Extent::Length { value: Value::literal(10.0) }, Combine::Add(Target::PartBody));
+    bench.settle();
+    let key = BodyKey::own(plate);
+    let wall = bench.face_towards(plate, Vec3 { x: 1.0, y: 0.0, z: 0.0 });
+    let seen = bench.session.read().derived().seen_place(key, wall);
+    assert!(seen.is_some_and(|seen| (seen.at.x - 30.0).abs() < 1e-6), "GUARD: the wall picked stands at x = 30");
+    let spec = FeatureKind::Shell(ShellFeature {
+        reach: qymcad_doc::EdgeReach::PickedOnly,
+        source: BodyRef { node: key.node, slot: key.slot },
+        open: TopoRef::picks(vec![Picked { name: wall, seen }]),
+        thickness: Value::literal(1.0),
+        side: ShellSide::Inward,
+    });
+    let part = bench.part();
+    let made =
+        bench.run(&OpRequest::Feature(FeatureOp::Create(Box::new(NewFeature { spec, part, place: NodePlace::AtBar }))));
+    let shell = qymcad_doc::first_node(&made).expect("a shell");
+    bench.settle();
+    let held = bench.sketch_held(sketch);
+    let at = |p: Point2| crate::bench::point_at(&held, p).expect("a corner");
+    let low = at(Point2 { x: 30.0, y: 0.0 });
+    let high = at(Point2 { x: 30.0, y: 10.0 });
+    let side = held
+        .entities
+        .iter()
+        .find(|e| {
+            matches!(e.kind, qymcad_doc::EntityKind::Line(l)
+                if (l.start == low && l.end == high) || (l.start == high && l.end == low))
+        })
+        .map(|e| e.id)
+        .expect("the right side");
+    let request = crate::bench::delete_items(sketch, SketchItems { entities: vec![side], ..SketchItems::default() });
+    let _deleted = bench.run(&request);
+    let shape = match redrawn {
+        Redrawn::Arc => Shape::Arc(ArcBy::ThreePoints {
+            start: Spot::On(low),
+            through: Point2 { x: 33.0, y: 5.0 },
+            end: Spot::On(high),
+        }),
+        Redrawn::Line => Shape::Line(LineBy { from: Spot::On(low), to: Spot::On(high) }),
+    };
+    let _drawn = bench.draw(sketch, shape);
+    bench.settle();
+    let read = bench.session.read();
+    let derived = read.derived().node(shell).expect("the shell derived");
+    if derived.outcome != NodeOutcome::Built {
+        return Wall::Red;
+    }
+    let Some(found) = derived.resolved.iter().find(|found| found.was == wall) else { return Wall::BuiltLost };
+    let by = found.by;
+    let now = found.now;
+    if now == bench.face_towards(plate, Vec3 { x: 1.0, y: 0.0, z: 0.0 }) {
+        Wall::Found(by)
+    } else {
+        Wall::FoundElsewhere(by)
+    }
+}
+
+/// A WALL LOST BY NAME AND BY PLACE IS FOUND BY ITS NEIGHBOURS: an L plate opened at its right wall by a shell, the
+/// right side drawn again as an arc - the wall a cylinder of another name, standing out of the plane it was picked on -
+/// is found as the one face that shares edges with all four faces the wall shared edges with (the top, the bottom and
+/// the walls y = 0 and y = 10), the left walls sharing three; on a rectangle the wall facing it shares the same four,
+/// and with no one face the most alike the shell goes red rather than open a guess; the side drawn again as a line in
+/// its place is found by place, a step before the neighbours.
+#[test]
+fn a_wall_lost_by_name_and_by_place_is_found_by_its_neighbours_and_no_tie_is_guessed() {
+    use qymcad_rebuild::FoundBy;
+    let rows = [
+        Lost { outline: Outline::L, redrawn: Redrawn::Arc, found: Wall::Found(FoundBy::Neighbours) },
+        Lost { outline: Outline::Rectangle, redrawn: Redrawn::Arc, found: Wall::Red },
+        Lost { outline: Outline::L, redrawn: Redrawn::Line, found: Wall::Found(FoundBy::Place) },
+    ];
+    let mut faults = Vec::new();
+    for row in &rows {
+        let got = lost_wall(row.outline, row.redrawn);
+        if got != row.found {
+            faults.push(format!("{:?} {:?}: {got:?}, not {:?}", row.outline, row.redrawn, row.found));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

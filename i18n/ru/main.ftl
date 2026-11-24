@@ -590,6 +590,9 @@ con-fix = Зафиксировать
 con-fix-hint = Зафиксировать (точки и кривые: линия, окружность, дуга, эллипс, сплайн)
 tb-mirror-sketch-hint = Зеркало: выберите, что отразить, затем щёлкните линию, точку или ось, относительно которой отразить [M]
 tb-mirror-body-hint = Зеркало: выберите тело -> укажите плоскость/датум/грань зеркала во вьюпорте -> Enter [M]
+tb-move-body-hint = Перенос: выберите тело, введите сдвиг и поворот у его стрелок и колец, нажмите Enter
+cmd-move-copy = Создать копию
+cmd-move-copy-hint = Тело остаётся на месте, а переносится его копия
 tb-mirror-pick-plane = Зеркало: укажите плоскость XY/XZ/YZ, датум или грань детали; Esc — отмена
 tb-mirror-pick-part = Зеркальная копия: укажите деталь щелчком по её телу или в дереве; Esc — отмена
 tb-mirror-part-hint = Зеркальная копия: выберите деталь/подсборку -> укажите плоскость XY/XZ/YZ, датум или грань — появится отражённая копия (левая рука из правой); потом перемещайте её гизмо куда нужно, форма следует за источником
@@ -1054,6 +1057,7 @@ f-corner-setback = Отступ угла
 cmd-corner-setback = Отступ на углах
 cmd-by-radius = По радиусу
 cmd-by-chord = По хорде
+cmd-by-full-round = Полное скругление
 f-chord = Хорда
 cmd-profile = Профиль
 cmd-profile-circular = Круговой
@@ -1068,6 +1072,11 @@ cmd-transition-smooth = Плавный
 cmd-transition-straight = Прямой
 hint-fillet-point = Нажмите «Добавить точку», чтобы поставить точку на последнем выбранном ребре
 f-rho = Rho
+f-tangency-weight = Вес касательности
+# A field of a partial fillet: where the span of each edge starts, a share of its length.
+f-part-start = Начало участка
+# A field of a partial fillet: where the span of each edge ends, a share of its length.
+f-part-end = Конец участка
 f-radius-of-edge = Радиус ребра
 f-leg-of-set = Катет набора
 f-second-leg-of-set = Второй катет набора
@@ -1576,7 +1585,23 @@ cmd-pick-axis-3d = выбрать ось (3D)
 cmd-add-section = Добавить сечение
 cmd-side-btn = Сторона
 cmd-along-tangent = Вдоль касательных рёбер
+cmd-rule-on-faces = Только выбранные грани
+cmd-rule-on-faces-hint = При правиле: рёбра щёлкнутых граней того рода, что называет правило, а не всего тела
+cmd-rule-on-features = По операциям выбранных граней
+cmd-rule-on-features-hint = При правиле: рёбра всех граней, которые сделали операции щёлкнутых граней, того рода, что называет правило; набор идёт вслед за этими операциями
 cmd-along-tangent-hint = Отмечено — скругляются и рёбра, касательные к выбранному; снято — только выбранные, скругление обрывается там, где дальше идёт касательное ребро.
+# A switch of a fillet and a chamfer: what the blend does where it runs off its face past an edge.
+cmd-keep-surface = Сохранять поверхность
+# The hint of the switch "Keep surface".
+cmd-keep-surface-hint = Где скругление или фаска сходит с грани за ребро, они продолжают поверхность грани и обрезаются гранью, в которую упираются; без галочки идут вдоль ребра
+# A switch of a shell: the faces running on tangentially from a face picked opened with it.
+cmd-tangent-faces = Касательная цепочка
+# The hint of the switch "Tangent chain" of a shell.
+cmd-tangent-faces-hint = Вместе с каждой выбранной гранью открыть грани, которые гладко её продолжают
+# A switch of a fillet: each edge rounded over a span of it only.
+cmd-fillet-span = Участок ребра
+# The hint of the switch "Span of the edge".
+cmd-fillet-span-hint = Скруглить каждое ребро только от начала до конца участка, в долях его длины; остальное остаётся острым, каждый конец срезан плоско
 cmd-ref-face = Опорная грань
 cmd-turn-edge = Перевернуть ребро
 hint-chamfer-turn = Щёлкните ребро, чтобы перевернуть его первый катет

@@ -213,7 +213,10 @@ pub(super) fn the_block_moved() -> Row {
         kind: OpKind::Move,
         run: |k| {
             with_block(k);
-            let work = Work::Move(MoveAsk { by: Placement::shift(Vec3 { x: 3.0, y: 4.0, z: 5.0 }) });
+            let work = Work::Move(MoveAsk {
+                by: Placement::shift(Vec3 { x: 3.0, y: 4.0, z: 5.0 }),
+                names: qymcad_kernel_port::MovedNames::Kept,
+            });
             k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::Places))
         },
         body: OUT,

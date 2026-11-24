@@ -19,11 +19,15 @@ use serde::{Deserialize, Serialize};
 
 use super::packed::{CachedMesh, points_of, points_text, triangles_of, triangles_text};
 use super::solve::CachedAssembly;
+
+mod found;
+
 use crate::derived::{LighterMemo, SeenAt, Witness};
 use crate::{
-    BodyDerived, BodyKey, DatumPlace, Found, FoundBy, KeptNote, NodeDerived, NodeNote, NodeOutcome, PieceAt, PieceMemo,
+    BodyDerived, BodyKey, DatumPlace, Found, KeptNote, NodeDerived, NodeNote, NodeOutcome, PieceAt, PieceMemo,
     RecipeKey, ShapeHeld, Sheetness, SketchDerived, SketchSettled, ToLay, UnbuiltCause,
 };
+use found::{CachedFound, by_of, found_by};
 
 /// 128 bits as two halves: a key or a stamp.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -79,15 +83,25 @@ pub(super) struct CachedWitness {
     body: CachedKey,
     name: NameId,
     place: PlaceHint,
+    neighbours: Vec<NameId>,
 }
 
 impl CachedWitness {
     pub(super) fn of(witness: Witness) -> CachedWitness {
-        CachedWitness { body: CachedKey::of(witness.at.body), name: witness.at.name, place: witness.place }
+        CachedWitness {
+            body: CachedKey::of(witness.at.body),
+            name: witness.at.name,
+            place: witness.place,
+            neighbours: witness.neighbours,
+        }
     }
 
     pub(super) fn read(self) -> Witness {
-        Witness { at: SeenAt { body: self.body.key(), name: self.name }, place: self.place }
+        Witness {
+            at: SeenAt { body: self.body.key(), name: self.name },
+            place: self.place,
+            neighbours: self.neighbours,
+        }
     }
 }
 
@@ -141,25 +155,6 @@ enum CachedKept {
     FoundByPlace,
     KeptAsItCame,
     SteppedBack,
-}
-
-/// A step of resolution.
-#[derive(Clone, Copy, Serialize, Deserialize)]
-enum CachedFoundBy {
-    Absorbed,
-    CanonicalEdge,
-    SameRecipe,
-    Place,
-    OtherPiece,
-    OnlyFace,
-}
-
-/// A reference carried onto another name.
-#[derive(Clone, Copy, Serialize, Deserialize)]
-struct CachedFound {
-    was: NameId,
-    now: NameId,
-    by: CachedFoundBy,
 }
 
 /// Where a piece stood.
@@ -292,28 +287,6 @@ impl CachedNode {
 pub(super) struct NodeRead {
     pub(super) id: Id<Node>,
     pub(super) derived: NodeDerived,
-}
-
-fn found_by(by: FoundBy) -> CachedFoundBy {
-    match by {
-        FoundBy::Absorbed => CachedFoundBy::Absorbed,
-        FoundBy::CanonicalEdge => CachedFoundBy::CanonicalEdge,
-        FoundBy::SameRecipe => CachedFoundBy::SameRecipe,
-        FoundBy::Place => CachedFoundBy::Place,
-        FoundBy::OtherPiece => CachedFoundBy::OtherPiece,
-        FoundBy::OnlyFace => CachedFoundBy::OnlyFace,
-    }
-}
-
-fn by_of(by: CachedFoundBy) -> FoundBy {
-    match by {
-        CachedFoundBy::Absorbed => FoundBy::Absorbed,
-        CachedFoundBy::CanonicalEdge => FoundBy::CanonicalEdge,
-        CachedFoundBy::SameRecipe => FoundBy::SameRecipe,
-        CachedFoundBy::Place => FoundBy::Place,
-        CachedFoundBy::OtherPiece => FoundBy::OtherPiece,
-        CachedFoundBy::OnlyFace => FoundBy::OnlyFace,
-    }
 }
 
 /// The kind of a body.

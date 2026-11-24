@@ -6,6 +6,9 @@
 // helper used by one file stays `static` in it; what stands here is shared, and each declaration says which file
 // defines it.
 
+#include <Message_ProgressScope.hxx>
+#include <BOPAlgo_Alerts.hxx>
+#include <Message_ProgressIndicator.hxx>
 #include <Bnd_Box.hxx>
 #include <BRep_Tool.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -160,6 +163,24 @@ inline QymStatus qym_names_lost(QymReason reason, QymLostFacts lost, const char*
 /// Defined in `signals.cpp`.
 void qym_signals_here() noexcept;
 
+/// THE WORK OF A CALL STOPPED BY THE PERSON: thrown inside an algorithm the stop was asked of, caught by the guard of
+/// the entry and said `Stopped` - nothing lands.
+struct QymStopped : std::exception {
+    const char* what() const noexcept override { return "stopped"; }
+};
+
+/// HOW AN ALGORITHM OF OCCT HEARS A STOP: its range of progress asks the hook of the call at every step OCCT takes
+/// (`UserBreak`, from any thread of the pool), and shows nothing.
+class QymProgress : public Message_ProgressIndicator {
+public:
+    explicit QymProgress(const QymStopHook& hook) : myHook(hook) {}
+    bool UserBreak() override { return myHook.asked != nullptr && myHook.asked(myHook.data) != 0; }
+    void Show(const Message_ProgressScope&, const bool) override {}
+
+private:
+    QymStopHook myHook;
+};
+
 /// THE GUARD OF EVERY ENTRY: `work` run with OCCT's signals turned into exceptions on this thread and a jump point set
 /// (`OCC_CATCH_SIGNALS`), every exception caught and written as `KernelFault` with its words. `where` names the
 /// entry's step (`"fillet"`).
@@ -169,6 +190,8 @@ QymStatus qym_guarded(const char* where, Work&& work) noexcept {
         qym_signals_here();
         OCC_CATCH_SIGNALS
         return work();
+    } catch (QymStopped const&) {
+        return qym_refuse(QymReason::Stopped, where, "the person stopped the work");
     } catch (Standard_Failure const& failure) {
         return qym_fault(where, failure.what());
     } catch (std::exception const& failure) {
@@ -689,6 +712,10 @@ template <>
 struct QymRowKindOf<QymFaceTriedRow> { static constexpr QymRowKind kind = QymRowKind::FaceTried; };
 template <>
 struct QymRowKindOf<QymCurvatureRow> { static constexpr QymRowKind kind = QymRowKind::Curvature; };
+template <>
+struct QymRowKindOf<QymLegRow> { static constexpr QymRowKind kind = QymRowKind::LegFace; };
+template <>
+struct QymRowKindOf<QymRibbonRow> { static constexpr QymRowKind kind = QymRowKind::Ribbon; };
 
 /// The rows of `rows` as a list to hand out with `qym_hand_out`.
 template <class Row>
@@ -744,13 +771,20 @@ enum class QymGaps { Kept, Welded };
 template <class Algo>
 inline bool qym_boolean_many(Algo& algo, const QymContext& cx, const QymShapeList& args, const QymShapeList& tools,
                              QymGaps gaps) {
-    // a build clears what the run before it left (`BRepAlgoAPI_BuilderAlgo::Build`)
+    // a build clears what the run before it left (`BRepAlgoAPI_BuilderAlgo::Build`); NON-DESTRUCTIVE: the algorithm
+    // writes into no shape it is handed - a sub-shape it would change is copied first - so the bodies held, which other
+    // threads read, are handed as they are and no whole body is copied before a boolean (a pattern of 10 copied the
+    // growing body twice a copy)
     const auto run = [&](double fuzzy) {
+        algo.SetNonDestructive(true);
         algo.SetFuzzyValue(fuzzy);
         algo.SetArguments(args);
         algo.SetTools(tools);
         qym_configure(algo, cx);
-        algo.Build();
+        // a stop asked of the call is heard inside the boolean: it ends there, and no welded run follows it
+        occ::handle<QymProgress> progress = new QymProgress(cx.stop);
+        algo.Build(progress->Start());
+        if (algo.HasError(STANDARD_TYPE(BOPAlgo_AlertUserBreak))) throw QymStopped();
         return algo.IsDone() && !algo.Shape().IsNull();
     };
     const bool exact = run(0.0);
@@ -784,13 +818,6 @@ enum class QymShared {
     /// Every reader and writer of STEP and IGES: they share the framework each kind sets up once and its parameters.
     /// Measured: an IGES and a STEP reader made at one moment died in `MoniTool_TypedValue`, 1 run of 25.
     Exchange,
-    /// The `Build` of `BRepFilletAPI_MakeFillet` and `BRepFilletAPI_MakeChamfer`: two at once on bodies of their own
-    /// came out invalid or a hair short in 5 rounds of 50, in none of 50 locked.
-    Blend,
-    /// The low-level booleans (`BOPAlgo_Builder`, `BOPAlgo_BuilderFace`) that take a pinched face apart. Run on two
-    /// threads at once they keep shared state of OCCT without protection: with them unlocked a neighbouring thread got
-    /// a chamfer in the wrong place or a fillet of the wrong depth, once in every four launches.
-    LowBooleans,
 };
 
 /// One thread at a time on what `what` names, while the guard lives; recursive. Defined in `signals.cpp`.
@@ -814,12 +841,6 @@ inline auto qym_locked(QymShared what, Work&& work) -> decltype(work()) {
         }
     }
     std::rethrow_exception(failed);
-}
-
-/// The work of an algorithm, one thread at a time on what it shares.
-template <class Algo>
-inline void qym_build_alone(QymShared what, Algo& algo) {
-    qym_locked(what, [&]() { algo.Build(); });
 }
 
 // --- the door a result is named through (naming.cpp) -----------------------------------------------------------------
@@ -932,6 +953,10 @@ QymStatus qym_wire_build(const QymContext& cx, const gp_Ax3& plane, const QymWir
 /// The exact volume, remembered; its faces integrated on the threads of the pool when `lanes` is the pool. Defined in
 /// `questions.cpp`.
 double qym_exact_volume(const QymShape& s, QymParallel lanes);
+
+/// The exact volume of one solid, read off the shape alone: no memo of a body is read or written, so a shape held and
+/// read by other threads is measured as it stands. Defined in `questions.cpp`.
+double qym_solid_volume(const TopoDS_Shape& solid, QymParallel lanes);
 /// The volume to the share `cx` names (`tol::ROUGH_VOLUME`), remembered; a solid whose reading claims a larger error
 /// is taken exactly. Defined in `questions.cpp`.
 double qym_rough_volume(const QymShape& s, const QymContext& cx);
@@ -977,6 +1002,12 @@ inline bool qym_bladeable(const TopoDS_Edge& e, const QymShapeAncestors& e2f) {
     const QymShapeList& faces = e2f.FindFromKey(e);
     return faces.Extent() == 2 && !faces.First().IsSame(faces.Last());
 }
+/// THE TIGHTEST RADIUS OF `face` TOWARD THE SIDE A WALL OF SIGNED `offset` GOES - inward (offset below nought) where
+/// the face bends away from its outward normal, as a convex rounding does; outward where it bends toward it, as a
+/// concave one does - read across the face at stations; none where it does not bend that way. The one measure of how
+/// thick a wall turns a face inside out, read by the diagnosis of a shell and by the shell's taking off of the
+/// roundings a wall swallows. Defined in `questions.cpp`.
+std::optional<double> qym_tightest_toward(const TopoDS_Face& face, double offset);
 /// The normal of face `fc` out of the body at the point `mid` at parameter `t` of edge `ed`, or false where it has
 /// none there. Defined in `mesh.cpp`.
 bool qym_normal_at(const TopoDS_Edge& ed, const TopoDS_Face& fc, double t, const gp_Pnt& mid, gp_Dir& out);

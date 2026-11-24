@@ -37,6 +37,9 @@ pub struct RadiusAlong {
     pub edge: NameId,
     /// The end of the edge the share is counted from.
     pub from: Point3,
+    /// A point of the edge on from `from` as the share runs - a quarter of its length on: on a closed edge, whose
+    /// ends are one point, it says which way the share is counted; on an open edge it stands at `from` or anywhere.
+    pub toward: Point3,
     /// The share of the edge's length from `from`, strictly between its ends.
     pub share: Relative,
     /// The radius there, above zero.
@@ -62,6 +65,11 @@ pub enum FilletRadius {
         /// The radius, above zero.
         radius: Length,
     },
+    /// A FULL ROUND: the edges asked are the edges of the face a rounding replaces - the flat top of a rib between its
+    /// two flat sides running the same way - and the radius is the one that touches all three, the circle inscribed in
+    /// their section: the kernel finds the two edges of the face with its sides and rounds them at that radius, the two
+    /// roundings meeting across the face they eat whole (refused `FullRoundNotFound` where no such face is).
+    FullRound,
     /// A radius that keeps the rounding `width` wide across its edge: the distance between the lines where it
     /// touches its two faces, whatever the angle between them.
     Chord {
@@ -114,6 +122,27 @@ pub struct FilletAsk {
     pub corner: FilletCorner,
     /// The curve of its section across its edges.
     pub section: FilletSection,
+    /// What it does where its contact runs off its face past an edge.
+    pub overflow: BlendOverflow,
+    /// How much of each edge it rounds.
+    pub partial: FilletPartial,
+}
+
+/// HOW MUCH OF EACH EDGE A ROUNDING TAKES: the whole edge, or the span of it from `start` to `end`, shares of its
+/// length from its first vertex, `start` before `end`; the rest left sharp, each end of the span cut square by a flat
+/// cap.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub enum FilletPartial {
+    /// The whole edge.
+    #[default]
+    Whole,
+    /// A span of each edge.
+    Span {
+        /// Where the span starts.
+        start: Relative,
+        /// Where it ends.
+        end: Relative,
+    },
 }
 
 /// THE CURVE ACROSS A ROUNDING, between the lines the ball of its radius touches its two faces along: the arc of that
@@ -133,7 +162,10 @@ pub enum FilletSection {
         rho: Relative,
     },
     /// A curve continuous in curvature with its faces.
-    CurvatureContinuous,
+    CurvatureContinuous {
+        /// How far along its faces it runs before it turns, 1 the curve the kernel lays of itself.
+        weight: Relative,
+    },
 }
 
 /// HOW THE ROUNDINGS MEET AT A CORNER of three or more: in the patch the kernel rolls there (a ball where the radii are
@@ -150,8 +182,20 @@ pub enum FilletCorner {
     },
 }
 
-/// HOW FAR ALONG TANGENT EDGES A ROUNDING OR A BEVEL REACHES: the chain of edges tangent to the one asked, or the
-/// edges asked only, the blend stopping where its neighbour is tangent and not asked.
+/// WHAT A ROUNDING OR A BEVEL DOES WHERE ITS CONTACT RUNS OFF ITS FACE past an edge into a face that is no tangent
+/// continuation of it: rolls along that edge, held on it; or keeps touching the surface of its face past the edge and
+/// is cut where it meets the face it runs into, which it cuts in turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum BlendOverflow {
+    /// Rolls along the edge.
+    #[default]
+    KeepEdge,
+    /// Keeps to the surface of its face and is cut by the face it runs into.
+    KeepSurface,
+}
+
+/// HOW FAR ALONG TANGENT NEIGHBOURS WHAT IS ASKED REACHES: the chain of what runs on tangentially from it, or what is
+/// asked only - the edges of a blend, which stops where its neighbour is tangent and not asked; the faces a shell opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum ChainReach {
     /// Every edge tangent to an edge asked.
@@ -238,6 +282,8 @@ pub struct ChamferAsk {
     pub chain: ChainReach,
     /// How its bevels meet at a corner of three or more.
     pub corner: ChamferCorner,
+    /// What it does where its contact runs off its face past an edge.
+    pub overflow: BlendOverflow,
 }
 
 /// HOW THE BEVELS MEET AT A CORNER of three or more: across a flat patch the kernel lays there, along mitre lines - each

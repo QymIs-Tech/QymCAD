@@ -139,9 +139,7 @@ fn the_first_esc_lets_every_pick_go_the_next_puts_the_tool_down() {
             driver.click_holding(at, egui::Modifiers::SHIFT).expect("a side with Shift");
         }
     }
-    let picks = |driver: &Driver| {
-        driver.harness().held(|tool| tool.state.slots.values().map(|fill| fill.values.len()).sum::<usize>())
-    };
+    let picks = |driver: &Driver| driver.values_held();
     let before = picks(&driver);
     driver.escape().expect("the first Esc");
     let after_first = picks(&driver);

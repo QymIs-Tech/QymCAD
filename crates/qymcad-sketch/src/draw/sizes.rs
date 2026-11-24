@@ -77,7 +77,7 @@ pub(super) enum PutHow {
 /// puts a pick only into the state it holds.
 pub(super) fn with_put(spec: &ToolSpec, mut state: ToolState, put: SlotPut, how: PutHow) -> ToolState {
     let takes = spec.slot(&put.slot).map(|slot| slot.takes);
-    let values = &mut state.slots.entry(put.slot).or_default().values;
+    let values = state.slots.entry(put.slot).or_default().values_mut();
     if let Some(at) = values.iter().position(|value| *value == put.value) {
         if how == PutHow::Toggle {
             values.remove(at);

@@ -67,6 +67,7 @@ fn lay(bench: &mut Bench, pocket: Id<Node>, holds: Holds) -> Id<Node> {
     let bottom_edge = bench.edges_at(pocket, 0.0).first().copied().expect("an edge of the bottom");
     let fillet = |picks: Vec<Picked>| {
         FeatureKind::Fillet(FilletFeature {
+            partial: qymcad_doc::FilletPartial::Whole,
             source: Bench::body_ref(pocket),
             edges: TopoRef::picks(picks),
             radius: Value::literal(0.5),
@@ -78,6 +79,8 @@ fn lay(bench: &mut Bench, pocket: Id<Node>, holds: Holds) -> Id<Node> {
             corner: qymcad_doc::FilletCorner::Ball,
             by: qymcad_doc::FilletBy::Radius,
             section: qymcad_doc::FilletSection::Circular,
+            tangency: Value::literal(1.0),
+            overflow: qymcad_doc::BlendOverflow::KeepEdge,
         })
     };
     match holds {
@@ -100,6 +103,7 @@ fn lay(bench: &mut Bench, pocket: Id<Node>, holds: Holds) -> Id<Node> {
             let floor = bench.pick(pocket, floor_of(bench, pocket));
             let bottom = bench.pick(pocket, bench.face_towards(pocket, DOWN));
             bench.feature(FeatureKind::Shell(ShellFeature {
+                reach: qymcad_doc::EdgeReach::PickedOnly,
                 source: Bench::body_ref(pocket),
                 open: TopoRef::picks(vec![floor, bottom]),
                 thickness: Value::literal(1.0),

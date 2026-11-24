@@ -80,6 +80,8 @@ fn new_tools() -> Vec<Tool> {
                 let a_first = a.z.total_cmp(&b.z).then(a.x.abs().total_cmp(&b.x.abs())).is_le();
                 let lower = if a_first { a } else { b };
                 Work::Fillet(FilletAsk {
+                    partial: qymcad_kernel_port::FilletPartial::Whole,
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![edge.edge.name] },
                     radius: FilletRadius::Varied {
                         default: Length::mm(0.4),
@@ -98,6 +100,7 @@ fn new_tools() -> Vec<Tool> {
             name: "every edge bevelled 0.3",
             work: BlendWork::Named(|_| {
                 Work::Chamfer(ChamferAsk {
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Every,
                     size: ChamferSize::Equal { leg: Length::mm(0.3) },
                     sets: Vec::new(),
@@ -276,6 +279,8 @@ fn an_upright_edge_under_the_seam_of_a_cylinder_takes_a_rounding_and_a_bevel_of_
             name: "a rounding R1",
             work: BlendWork::Named(|edge| {
                 Work::Fillet(FilletAsk {
+                    partial: qymcad_kernel_port::FilletPartial::Whole,
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     radius: FilletRadius::Constant { radius: Length::mm(1.0) },
                     chain: qymcad_kernel_port::ChainReach::Tangent,
@@ -289,6 +294,7 @@ fn an_upright_edge_under_the_seam_of_a_cylinder_takes_a_rounding_and_a_bevel_of_
             name: "a bevel of 1",
             work: BlendWork::Named(|edge| {
                 Work::Chamfer(ChamferAsk {
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     size: ChamferSize::Equal { leg: Length::mm(1.0) },
                     sets: Vec::new(),
@@ -404,6 +410,8 @@ fn post_and_boss(k: &mut Kernel, r: f64) -> Vec<String> {
         return faults;
     }
     let rounding = Work::Fillet(FilletAsk {
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: meeting },
         radius: FilletRadius::Constant { radius: Length::mm(1.0) },
         chain: qymcad_kernel_port::ChainReach::Tangent,

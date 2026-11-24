@@ -124,7 +124,7 @@ fn enter_with_nothing_typed_applies_the_standing_values_of_a_part_command() {
     Fixture::RectangleSketch.build(&mut driver).expect("a finished sketch");
     let extrude = driver.tool("part", qymcad_tool::code!("extrude")).expect("the extrusion");
     driver.take(&extrude).expect("the extrusion taken");
-    let held = driver.harness().held(|tool| tool.state.slots.values().map(|fill| fill.values.len()).sum::<usize>());
+    let held = driver.values_held();
     assert!(held.unwrap_or(0) > 0, "the sketch selected before the command is taken at once: {held:?}");
     let said = driver.harness().told_count();
     driver.enter().expect("Enter");
@@ -368,4 +368,31 @@ fn every_tool_of_the_part_and_the_assembly_holds_its_hint_on_its_plate_not_on_th
         driver.quit();
     }
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A tool holding more picks than the six Esc a tool was given: the fillet on the block with seven of its edges
+/// clicked is put down by `put_down` - an Esc for each pick and the tool - or told still in hand, never answered done
+/// with the tool up. Red: one pick and the tool were left in hand, and `put_down` answered done.
+#[test]
+fn a_tool_holding_more_picks_than_six_is_put_down_by_put_down_or_told() {
+    let mut driver = start("put-down-seven-picks");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let fillet = driver.tool("part", qymcad_tool::code!("fillet")).expect("the fillet");
+    driver.take(&fillet).expect("taken");
+    let at = |x, y, z| qymcad_math::Point3 { x, y, z };
+    let seven = [
+        at(20.0, 0.0, 10.0),
+        at(20.0, 30.0, 10.0),
+        at(0.0, 15.0, 10.0),
+        at(40.0, 15.0, 10.0),
+        at(20.0, 0.0, 0.0),
+        at(20.0, 30.0, 0.0),
+        at(0.0, 15.0, 0.0),
+    ];
+    for edge in seven {
+        driver.click_aim(&qymcad_tool::Aim::Edge(edge)).expect("an edge clicked");
+    }
+    let put = driver.put_down();
+    assert!(put.is_ok() && driver.tool_in_hand().is_none(), "put down {put:?}, in hand {:?}", driver.tool_in_hand());
+    driver.quit();
 }

@@ -178,9 +178,11 @@ The ask records of fillets and chamfers. The size of a blend is the one length t
 - `pub enum FilletRadius` - The radius of a fillet.
 - `pub struct EdgeRadius` - A set of the edges of a fillet and its radius.
 - `pub struct FilletAsk` - A fillet.
+- `pub enum FilletPartial` - HOW MUCH OF EACH EDGE A ROUNDING TAKES: the whole edge, or the span of it from `start` to `end`, shares of its length from its first vertex, `start` before `end`; the rest left sharp, each end of the span cut square by a flat cap.
 - `pub enum FilletSection` - THE CURVE ACROSS A ROUNDING, between the lines the ball of its radius touches its two faces along: the arc of that ball; a conic of shoulder `rho` tangent to the faces there; or a curve that bends at each face as the face bends across their line of touch, continuous in curvature with them.
 - `pub enum FilletCorner` - HOW THE ROUNDINGS MEET AT A CORNER of three or more: in the patch the kernel rolls there (a ball where the radii are equal), or each stopped `distance` from the vertex along it and the corner filled between the ends.
-- `pub enum ChainReach` - HOW FAR ALONG TANGENT EDGES A ROUNDING OR A BEVEL REACHES: the chain of edges tangent to the one asked, or the edges asked only, the blend stopping where its neighbour is tangent and not asked.
+- `pub enum BlendOverflow` - WHAT A ROUNDING OR A BEVEL DOES WHERE ITS CONTACT RUNS OFF ITS FACE past an edge into a face that is no tangent continuation of it: rolls along that edge, held on it; or keeps touching the surface of its face past the edge and is cut where it meets the face it runs into, which it cuts in turn.
+- `pub enum ChainReach` - HOW FAR ALONG TANGENT NEIGHBOURS WHAT IS ASKED REACHES: the chain of what runs on tangentially from it, or what is asked only - the edges of a blend, which stops where its neighbour is tangent and not asked; the faces a shell opens.
 - `pub enum ReferenceFace` - The face of an edge the setback of an asymmetric chamfer is measured on.
 - `pub enum ChamferSize` - The size of a chamfer.
 - `pub struct EdgeChamfer` - A set of the edges of a chamfer and its size.
@@ -200,6 +202,7 @@ The ask records of the operations that copy, place, split, combine or bring in w
   - `pub fn image_names(self) -> crate::ImageNames` - The names the image takes: those of its source where it replaces it, the second instance's where it stands beside it, so no face of the image wears the name of the face it reflects.
 - `pub struct MirrorAsk` - A mirror of the source body about a plane (a base plane, a datum or a face).
 - `pub struct MoveAsk` - A rigid move of the source body.
+- `pub enum MovedNames` - HOW THE FACES OF A MOVED BODY ARE NAMED: as they were - the body itself moved - or apart from the body it copies, which stands where it was beside it, so a reference to a face of either finds one face.
 - `pub struct BooleanAsk` - A boolean of the source body with a held tool body.
 - `pub struct TakeSolidAsk` - One solid of a body of several, as a body of its own.
 - `pub enum PiecesTaken` - WHAT THE PIECE OF A FACE IN A SOLID TAKEN IS NAMED.
@@ -349,6 +352,8 @@ Every question the kernel answers about held bodies, and the answer of each, nam
   - `pub fn is_sharp(self) -> bool` - Whether the faces meet at a corner a blend can round, whichever way it goes.
 - `pub struct EdgeInfo` - An edge of a body with all the kernel knows of it, in f64 throughout.
 - `pub enum Validity` - Whether a body is sound.
+- `pub struct FirstLeg` - The face the first leg of an edge of a chamfer lies on, told at the middle of the edge.
+- `pub struct RibbonSection` - One section of the ribbon of a rounding along an edge: the point of the edge, the centre of the ball rolling along it there, and the points it touches its two faces at.
 - `pub struct CurvatureStation` - One station of an edge and the curvature of its two faces across it.
 - `pub struct FaceCurvature` - The curvature of one face across an edge.
 - `pub struct SolidInfo` - One solid of a body.
@@ -375,6 +380,7 @@ How every refusal of the kernel is said: a catalogue key per reason, its numbers
 - `fn scope_name(scope: EdgeScope) -> Phrase` - The name of the scope of a blend.
 - `fn stage_name(stage: BlendStage) -> Phrase` - The words of where a rounding the kernel did not build stopped.
 - `fn shell_stage_name(stage: ShellStage) -> Phrase` - The name of a step of a shell.
+- `fn offset_cause_name(cause: OffsetCause) -> Phrase` - What a cause of an offset the kernel told says, after the step of a shell; nothing for no cause told.
 - `fn push_stage_name(stage: PushStage) -> Phrase` - The name of a step of a push.
 - `fn helix_stage_name(stage: HelixStage) -> Phrase` - The name of a step of a helix.
 - `fn path_fault_name(fault: PathFault) -> Phrase` - The name of a fault of a sweep path.
@@ -402,6 +408,7 @@ Every refusal the kernel can give, typed, with the operation it was given for. T
 - `pub enum EdgeTakes` - What one edge of a fillet does accept: the largest radius its planar faces hold, measured before any build, or where they are not measured the largest it takes alone, found by halving the radius asked to under 1 % of it.
 - `pub struct FilletEdgeIssue` - One edge a fillet refused at its radius, with what it does take.
 - `pub enum ShellStage` - The step of a shell that did not come out.
+- `pub enum OffsetCause` - WHY THE KERNEL COULD NOT OFFSET THE FACES OF A SHELL, as it told it: the person reads what the body has that the offset does not take.
 - `pub enum PushStage` - The step of a push of a face that did not come out.
 - `pub enum HelixStage` - The step of a helix that did not come out.
 - `pub enum PathFault` - What is wrong with the path of a sweep.

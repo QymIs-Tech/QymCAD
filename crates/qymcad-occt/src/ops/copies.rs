@@ -2,8 +2,8 @@
 //! boolean, one solid taken, a mesh made solid, a mesh recognised, an imported solid raised from its bytes.
 
 use qymcad_kernel_port::{
-    BooleanAsk, FeatureCopy, FeaturePatternAsk, ImportAsk, InputBody, Joining, MeshAsk, MirrorAsk, MoveAsk, Named,
-    PatternAsk, RecogniseAsk, RefusalReason, RoleSources, SplitAsk, TakeSolidAsk,
+    BooleanAsk, FeatureCopy, FeaturePatternAsk, ImportAsk, InputBody, Joining, MeshAsk, MirrorAsk, MoveAsk, MovedNames,
+    Named, PatternAsk, RecogniseAsk, RefusalReason, RoleSources, SplitAsk, TakeSolidAsk,
 };
 
 use qymcad_math::tol;
@@ -146,9 +146,14 @@ pub(super) fn mirror(ocx: &mut OpCx<'_>, ask: &MirrorAsk) -> Result<Made, Refuse
     Ok(Made::plain(bridge::mirror(ocx.cx, ocx.source()?, mirrored)?))
 }
 
-/// The body moved.
+/// The body moved: its faces named as they were, or - a copy standing beside the body it copies - named as the first
+/// instance of a pattern of the same placement names them, apart from the original's.
 pub(super) fn moved(ocx: &mut OpCx<'_>, ask: &MoveAsk) -> Result<Made, Refused> {
-    Ok(Made::plain(bridge::moved(ocx.cx, ocx.source()?, ask.by, MovedLabels::Kept)?))
+    let labels = match ask.names {
+        MovedNames::Kept => MovedLabels::Kept,
+        MovedNames::Apart => MovedLabels::Instance(1),
+    };
+    Ok(Made::plain(bridge::moved(ocx.cx, ocx.source()?, ask.by, labels)?))
 }
 
 /// A boolean of the body with a held tool, the tool measured for the intent.

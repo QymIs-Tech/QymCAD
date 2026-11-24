@@ -31,11 +31,18 @@ fn eaten_frame(k: &mut Kernel) -> Result<u64, String> {
     k.block(1, 50.0, Point3::ORIGIN);
     let top = k.face(1, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: 25.0, y: 25.0, z: 50.0 });
     let bottom = k.face(1, Vec3 { x: 0.0, y: 0.0, z: -1.0 }, Point3 { x: 25.0, y: 25.0, z: 0.0 });
-    let shell = Work::Shell(ShellAsk { thickness: Length::mm(2.0), side: ShellSide::Inward, open: vec![top, bottom] });
+    let shell = Work::Shell(ShellAsk {
+        reach: qymcad_kernel_port::ChainReach::Asked,
+        thickness: Length::mm(2.0),
+        side: ShellSide::Inward,
+        open: vec![top, bottom],
+    });
     k.apply(Ask::on(Lands { body: 2, from: 1 }, shell, Intent::RemovesVolumeInside))
         .map_err(|r| format!("the shell: {:?}", r.reason))?;
     let edges = vec![k.edge(2, Point3 { x: 25.0, y: 0.0, z: 50.0 }), k.edge(2, Point3 { x: 25.0, y: 2.0, z: 50.0 })];
     let round = Work::Fillet(FilletAsk {
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges },
         radius: FilletRadius::Constant { radius: Length::mm(1.0) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
@@ -68,6 +75,8 @@ fn bodies() -> Vec<Drawn> {
             build: |k| {
                 k.block(1, 10.0, Point3::ORIGIN);
                 let round = Work::Fillet(FilletAsk {
+                    partial: qymcad_kernel_port::FilletPartial::Whole,
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Every,
                     radius: FilletRadius::Constant { radius: Length::mm(1.0) },
                     chain: qymcad_kernel_port::ChainReach::Tangent,

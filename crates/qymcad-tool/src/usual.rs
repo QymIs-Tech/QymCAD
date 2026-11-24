@@ -108,10 +108,10 @@ pub fn sort_into_slots(spec: &ToolSpec, handed: &Handed) -> Sorted {
     let mut sorted = Sorted::default();
     for picked in &handed.taken {
         let slot = spec.slots.iter().filter(|s| s.before == TakesBefore::FromSelection).find(|s| {
-            slot_accepts(s, picked) && has_room(s, sorted.picks.get(&s.key).map_or(0, |fill| fill.values.len()))
+            slot_accepts(s, picked) && has_room(s, sorted.picks.get(&s.key).map_or(0, |fill| fill.values().len()))
         });
         match slot {
-            Some(slot) => sorted.picks.entry(slot.key.clone()).or_default().values.push(SlotValue::Item(*picked)),
+            Some(slot) => sorted.picks.entry(slot.key.clone()).or_default().values_mut().push(SlotValue::Item(*picked)),
             None => sorted.left.push(*picked),
         }
     }
@@ -485,9 +485,11 @@ fn drafted_kind(draft: Option<&OpRequest>) -> Option<Cow<'_, FeatureKind>> {
     match op {
         FeatureOp::Create(new) => Some(Cow::Borrowed(&new.spec)),
         FeatureOp::Change(change) => Some(Cow::Borrowed(&change.spec)),
-        FeatureOp::MoveBody(moved) => {
-            Some(Cow::Owned(FeatureKind::Move(MoveFeature { source: moved.body, by: moved.step.clone() })))
-        }
+        FeatureOp::MoveBody(moved) => Some(Cow::Owned(FeatureKind::Move(MoveFeature {
+            source: moved.body,
+            by: moved.step.clone(),
+            keeps: qymcad_doc::MoveKeeps::Moved,
+        }))),
         FeatureOp::NewDatum(_)
         | FeatureOp::ChangeDatum(_)
         | FeatureOp::PieceToPart(_)

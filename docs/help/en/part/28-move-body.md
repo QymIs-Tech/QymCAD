@@ -1,0 +1,24 @@
+# Move a body
+
+**Move** in the bar of the body moves a body of the part: a piece of a split or of a cut through the body.
+
+## How to do it
+
+1. Select the body, or press **Move** and click it. Arrows and rings stand at the point you clicked.
+2. Type the shift along **X**, **Y**, **Z** and the turn about each axis into the fields at the gizmo. Click an arrow
+   or a ring to type its one number: it is added to the move the body already has.
+3. **Enter** applies, **Esc** cancels. A move with every number at zero changes nothing and adds no node.
+
+**Create a copy** in the bar above: the body stays where it is, and a copy of it moves - a body of the part of its
+own. With every number at zero the copy stands in place of the body.
+
+The move is a node of the timeline. Double-click its row to change its numbers; what is built after it follows.
+
+## If it did not work
+
+- **The part has no body** — make a body first, with an extrusion or a primitive.
+- A click on the body with nothing in hand selects it, and a drag turns the view: the gizmo comes with **Move** only.
+
+## See also
+
+- [Split body](part/13-split-body) — the pieces a body is cut into.

@@ -231,7 +231,7 @@ impl Tool for MeasureTool {
         let second = state.values(&self.second).to_vec();
         let mut next = state.clone();
         let mut hold = |slot: &SlotKey, values: Vec<SlotValue>| {
-            next.slots.insert(slot.clone(), SlotFill { values });
+            next.slots.insert(slot.clone(), SlotFill::of(values));
         };
         if clicked.is_some() && thing(&first) == clicked {
             hold(&self.first, second);
@@ -313,8 +313,12 @@ fn contract(tool: &MeasureTool) -> Result<ToolContract, PartFault> {
         }
         SequenceOutcome::Holds(slots)
     };
-    let run =
-        |clicks: Vec<Point3>, outcome| SequenceCase { clicks: clicks.into_iter().map(Aim::Vertex).collect(), outcome };
+    let run = |clicks: Vec<Point3>, outcome| SequenceCase {
+        fixture: None,
+        mode: None,
+        clicks: clicks.into_iter().map(Aim::Vertex).collect(),
+        outcome,
+    };
     Ok(ToolContract {
         taken: qymcad_tool::TakenBy::Command,
         fixtures: Vec::new(),

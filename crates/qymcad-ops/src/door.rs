@@ -45,13 +45,56 @@ pub struct PreviewBody {
     /// the part, and drawn placed by this. Reported behaviour: in a part moved in an assembly, the preview of a feature
     /// was drawn where the part would stand unmoved.
     pub world: qymcad_math::Placement,
+    /// The face the first leg of each edge of a chamfer lies on, as the kernel builds it, in the frame of the part: an
+    /// arrow at the middle of each edge into that face. None for any other work, a chamfer of one leg, or a kernel a
+    /// job held between the trial and the question.
+    pub legs: Vec<qymcad_kernel_port::FirstLeg>,
+}
+
+/// One section of the ribbon of a ghost, as the kernel answers it.
+pub use qymcad_kernel_port::RibbonSection;
+
+/// THE GHOST OF A ROUNDING REFUSED: the ribbon of the radius asked along each edge the kernel named, in the frame of
+/// the part, and where the part stands - what the view draws where the rounding would run past a face.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ghost {
+    /// The ribbon along each edge named.
+    pub ribbons: Vec<Ribbon>,
+    /// Where the part stands in the world.
+    pub world: qymcad_math::Placement,
+}
+
+/// The ribbon of a rounding along one edge: the sections of its rolling ball from end to end.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ribbon {
+    /// The edge.
+    pub edge: qymcad_doc::NameId,
+    /// The sections.
+    pub sections: Vec<RibbonSection>,
+}
+
+/// A request refused before or by its trial, and the ghost of what it asked where the kernel refused a rounding.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RefusedPreview {
+    /// Why.
+    pub refusal: Refusal,
+    /// The ghost of the rounding asked; none for any other refusal.
+    pub ghost: Option<Ghost>,
+}
+
+impl RefusedPreview {
+    /// A refusal with no ghost.
+    #[must_use]
+    pub fn of(refusal: Refusal) -> RefusedPreview {
+        RefusedPreview { refusal, ghost: None }
+    }
 }
 
 /// What a preview of a request shows.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Preview {
-    /// The request may not run: nothing to show, and why.
-    Refused(Refusal),
+    /// The request may not run: why, and the ghost of a rounding the kernel refused.
+    Refused(RefusedPreview),
     /// The trial is running, or what it reads is not built yet; a later frame asks again.
     Pending,
     /// The body the kernel trial would land, with its notes and the faces the node adds.

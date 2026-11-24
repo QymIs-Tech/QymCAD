@@ -3,8 +3,8 @@
 //! offsets as compile-time checks on both sides.
 
 use super::{
-    Code, QymBlendCame, QymEdgeScope, QymHelixStage, QymInput, QymName, QymNamed, QymPathFault, QymPushStage,
-    QymRecogniseStage, QymShellStage, QymSizeName,
+    Code, QymBlendCame, QymEdgeScope, QymHelixStage, QymInput, QymName, QymNamed, QymOffsetCause, QymPathFault,
+    QymPushStage, QymRecogniseStage, QymShellStage, QymSizeName,
 };
 
 /// The payload of a [`QymReason`] that names its target.
@@ -114,6 +114,17 @@ pub(crate) struct QymFaceFacts {
 }
 layout!(QymFaceFacts, size 8, align 8, face @ 0);
 
+/// The payload of `BlendStopAngleVaries`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct QymAngleSpreadFacts {
+    /// The least angle between the faces along the chain, radians.
+    pub(crate) least: f64,
+    /// The most, radians.
+    pub(crate) most: f64,
+}
+layout!(QymAngleSpreadFacts, size 16, align 8, least @ 0, most @ 8);
+
 /// The payload of `ChamferAngleOpen`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -171,8 +182,10 @@ layout!(QymShellsFacts, size 4, align 4, shells @ 0);
 pub(crate) struct QymShellStageFacts {
     /// The step.
     pub(crate) stage: Code<QymShellStage>,
+    /// Why the kernel could not offset the faces.
+    pub(crate) cause: Code<QymOffsetCause>,
 }
-layout!(QymShellStageFacts, size 4, align 4, stage @ 0);
+layout!(QymShellStageFacts, size 8, align 4, stage @ 0, cause @ 4);
 
 /// The payload of `PushNotBuilt`.
 #[repr(C)]
@@ -359,6 +372,8 @@ pub(crate) union QymReasonFacts {
     pub(crate) chamfer_reference_apart: QymFaceFacts,
     /// `ChamferAngleOpen`.
     pub(crate) chamfer_angle_open: QymAngleOpenFacts,
+    /// `BlendStopAngleVaries`.
+    pub(crate) blend_stop_angle_varies: QymAngleSpreadFacts,
     /// `BlendVolumeWrong`.
     pub(crate) blend_volume_wrong: QymVolumeFacts,
     /// `ShellThicknessOverRound`.

@@ -29,6 +29,8 @@ pub struct ToolView<'a> {
     pub told: &'a [Notice],
     /// The preview shown.
     pub preview: Option<&'a Preview>,
+    /// The ghost of a rounding the kernel refused, while the refusal stands: where the rounding asked would run.
+    pub ghost: Option<&'a qymcad_ops::Ghost>,
     /// The operation the tool would apply as it stands: what decides the range and the unit of a number whose spec
     /// the choices of the operation decide (the radius of a primitive).
     pub draft: Option<&'a qymcad_ops::OpRequest>,

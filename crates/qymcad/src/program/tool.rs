@@ -186,7 +186,7 @@ impl Program {
                 };
                 let preview = match self.world.session.gesture(step) {
                     OpOutcome::Pending => Preview::Shown,
-                    OpOutcome::Refused(refusal) => Preview::Refused(refusal),
+                    OpOutcome::Refused(refusal) => Preview::Refused(qymcad_ops::RefusedPreview::of(refusal)),
                     OpOutcome::Done { .. } | OpOutcome::Unchanged | OpOutcome::Busy => Preview::Nothing,
                 };
                 let answer = PreviewAnswer { ticket: job.ticket, preview };

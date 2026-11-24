@@ -474,3 +474,35 @@ struct Quaternion {
     y: f64,
     z: f64,
 }
+
+/// An arc in space to lay as points: round `axis` through `centre`, from the point `from` off the centre, turning by
+/// `sweep`, laid in `pieces` equal steps.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ArcSteps {
+    /// The centre.
+    pub centre: Point3,
+    /// The start, as an offset from the centre.
+    pub from: Vec3,
+    /// The axis it turns round, by the right hand.
+    pub axis: Unit3,
+    /// How far it turns.
+    pub sweep: Angle,
+    /// How many steps, one at least.
+    pub pieces: u32,
+}
+
+impl ArcSteps {
+    /// THE POINTS OF THE ARC, from its start to its end, `pieces + 1` of them: the one way a turn round a centre is
+    /// laid as a line of points.
+    #[must_use]
+    pub fn points(self) -> Vec<Point3> {
+        let pieces = self.pieces.max(1);
+        (0..=pieces)
+            .map(|k| {
+                let share = f64::from(k) / f64::from(pieces);
+                let turn = Rotation3::about(self.axis, Angle::radians(self.sweep.to_radians() * share));
+                self.centre + turn.apply(self.from)
+            })
+            .collect()
+    }
+}

@@ -29,6 +29,7 @@ fn bevelled(picks: &[Point3], size: ChamferSize) -> Vec<f64> {
     k.block(BLOCK, 10.0, Point3::ORIGIN);
     let edges = picks.iter().map(|at| k.edge(BLOCK, *at)).collect();
     let bevel = Work::Chamfer(ChamferAsk {
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges },
         size,
         sets: Vec::new(),
@@ -109,6 +110,7 @@ fn long_bevelled(size: ChamferSize, choice: Choice) -> f64 {
         Choice::EachNamed => EdgeChoice::Named { edges: k.edges(LONG).iter().map(|e| e.edge.name).collect() },
     };
     let bevel = Work::Chamfer(ChamferAsk {
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges,
         size,
         sets: Vec::new(),
@@ -170,6 +172,7 @@ fn from_face(normal: qymcad_math::Vec3, near: Point3) -> Result<Vec<f64>, String
     let size =
         ChamferSize::TwoLegs { first: Length::mm(1.0), second: Length::mm(3.0), from: ReferenceFace::Face { face } };
     let bevel = Work::Chamfer(ChamferAsk {
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },
         size,
         sets: Vec::new(),

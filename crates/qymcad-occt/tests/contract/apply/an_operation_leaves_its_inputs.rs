@@ -69,6 +69,7 @@ fn rows_that_change_faces() -> Vec<Row> {
             source: BLOCK,
             work: |_| {
                 Work::Chamfer(ChamferAsk {
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Every,
                     size: ChamferSize::Equal { leg: Length::mm(3.0) },
                     sets: Vec::new(),
@@ -84,6 +85,8 @@ fn rows_that_change_faces() -> Vec<Row> {
             source: BEVELLED,
             work: |_| {
                 Work::Fillet(FilletAsk {
+                    partial: qymcad_kernel_port::FilletPartial::Whole,
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Every,
                     radius: FilletRadius::Constant { radius: Length::mm(0.5) },
                     chain: qymcad_kernel_port::ChainReach::Tangent,
@@ -96,7 +99,14 @@ fn rows_that_change_faces() -> Vec<Row> {
         Row {
             name: "the bevelled block shelled 2 inward, open at the top",
             source: BEVELLED,
-            work: |k| Work::Shell(ShellAsk { thickness: Length::mm(2.0), side: ShellSide::Inward, open: vec![top(k)] }),
+            work: |k| {
+                Work::Shell(ShellAsk {
+                    reach: qymcad_kernel_port::ChainReach::Asked,
+                    thickness: Length::mm(2.0),
+                    side: ShellSide::Inward,
+                    open: vec![top(k)],
+                })
+            },
             intent: Intent::RemovesVolumeInside,
         },
         Row {
@@ -191,7 +201,12 @@ fn rows_that_change_bodies() -> Vec<Row> {
         Row {
             name: "the bevelled block moved 5 along X",
             source: BEVELLED,
-            work: |_| Work::Move(MoveAsk { by: Placement::shift(Vec3 { x: 5.0, y: 0.0, z: 0.0 }) }),
+            work: |_| {
+                Work::Move(MoveAsk {
+                    by: Placement::shift(Vec3 { x: 5.0, y: 0.0, z: 0.0 }),
+                    names: qymcad_kernel_port::MovedNames::Kept,
+                })
+            },
             intent: Intent::Places,
         },
         Row {
@@ -213,6 +228,7 @@ fn rows_that_change_bodies() -> Vec<Row> {
 fn held_bodies(k: &mut Kernel) {
     k.block(BLOCK, 20.0, Point3::ORIGIN);
     let bevel = Work::Chamfer(ChamferAsk {
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Every,
         size: ChamferSize::Equal { leg: Length::mm(3.0) },
         sets: Vec::new(),

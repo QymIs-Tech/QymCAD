@@ -187,11 +187,11 @@ impl Recipe for Mirror {
         let mut state = values_only(&self.spec, target, read)?;
         let ReopenTarget::Node(node) = *target else { return Ok(state) };
         let Some(FeatureKind::MirrorPart(mirror)) = read.doc.node(node).map(|n| &n.kind) else { return Ok(state) };
-        state.slots.insert(self.part.clone(), SlotFill { values: vec![row_value(AnyId::Component(mirror.source))] });
+        state.slots.insert(self.part.clone(), SlotFill::of(vec![row_value(AnyId::Component(mirror.source))]));
         let placement = seen_world(read.doc, read.facts, AnyId::Component(mirror.source)).ok();
         let world = placement.and_then(|p| p.direction(mirror.normal.get()).unit());
         if let Some(base) = world.and_then(base_along) {
-            state.slots.insert(self.plane.clone(), SlotFill { values: vec![SlotValue::Plane(PlaneRef::Base(base))] });
+            state.slots.insert(self.plane.clone(), SlotFill::of(vec![SlotValue::Plane(PlaneRef::Base(base))]));
         }
         Ok(state)
     }

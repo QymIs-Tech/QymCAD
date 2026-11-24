@@ -33,14 +33,14 @@ const ALONG_TO: Point3 = Point3 { x: 35.0, y: 0.0, z: 10.0 };
 
 /// A line on the screen, points.
 #[derive(Clone, Copy, Debug)]
-struct ScreenLine {
-    from: egui::Pos2,
-    to: egui::Pos2,
+pub(crate) struct ScreenLine {
+    pub(crate) from: egui::Pos2,
+    pub(crate) to: egui::Pos2,
 }
 
 /// How many pixels of the window as the last frame drew it, within [`ALONG`] of `line`, stand within [`NEAR`] of
 /// `colour` (a check's window has one pixel to the point).
-fn pixels_along(driver: &Driver, line: ScreenLine, colour: egui::Color32) -> usize {
+pub(crate) fn pixels_along(driver: &Driver, line: ScreenLine, colour: egui::Color32) -> usize {
     let picture = driver.harness().window_picture().expect("a picture of the window").picture;
     let ScreenLine { from, to } = line;
     let run = to - from;
@@ -157,4 +157,60 @@ fn the_tangent_chain_a_fillet_takes_is_lit_before_enter_and_not_unticked() {
         ticked >= LIT_AT_LEAST && again >= LIT_AT_LEAST && unticked * 4 < ticked,
         "pixels of the colour of what is taken along the side: ticked {ticked}, unticked {unticked}, again {again}"
     );
+}
+
+/// The middle of the arc of the ghost of a rounding R12 of the top front edge, from x = 5 to 35: the ball of R12
+/// stands 12 behind the front and 12 below the top, and the middle of its arc between the two touches is 12 (1 - 1/sqrt
+/// 2) = 3.51 behind the front and as far below the top.
+const GHOST_FROM: Point3 = Point3 { x: 5.0, y: 3.515, z: 6.485 };
+const GHOST_TO: Point3 = Point3 { x: 35.0, y: 3.515, z: 6.485 };
+
+/// THE GHOST OF A ROUNDING REFUSED: the fillet of the top front edge of the block at R12, past the 10 of its front, is
+/// refused, and the tool holds the ghost of the rounding asked - the ribbon of its rolling ball along the edge the
+/// refusal names - drawn in the colour of a refusal over the middle of its arc; at R2, which builds, no ghost is held
+/// and none drawn.
+#[test]
+fn a_rounding_refused_shows_the_ghost_of_the_radius_asked_along_its_edge() {
+    let mut driver = start("refused-ghost");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let refusal = crate::sketch::role_colour(&driver, qymcad_scheme::Role::ErrorMild);
+    let tool = driver.tool("part", code!("fillet")).expect("the fillet");
+    driver.take(&tool).expect("taken");
+    driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the top front edge clicked");
+    driver.settle().expect("settled");
+    let off = driver.on_screen(OFF_THE_BODY).expect("a place off the body on the screen");
+    driver.rest_over(off);
+    let mut seen = Vec::new();
+    for radius in ["12", "2"] {
+        driver.type_field(&FieldKey::of(code!("radius")), radius).expect("the radius typed");
+        driver.settle().expect("the trial answered");
+        driver.frames_seen(FRAMES_AFTER, |_| {});
+        let ghost = driver.harness().held(|tool| tool.ghost.is_some());
+        let held = if ghost == Some(true) { Held::Ghost } else { Held::Nothing };
+        let from = driver.on_screen(GHOST_FROM).expect("the ghost on the screen");
+        let to = driver.on_screen(GHOST_TO).expect("the ghost on the screen");
+        seen.push(GhostSeen { held, pixels: pixels_along(&driver, ScreenLine { from, to }, refusal) });
+    }
+    driver.quit();
+    let drawn =
+        |refused: &GhostSeen, built: &GhostSeen| refused.pixels >= LIT_AT_LEAST && refused.pixels > 4 * built.pixels;
+    let shown = matches!(
+        seen.as_slice(),
+        [refused, built] if refused.held == Held::Ghost && built.held == Held::Nothing && drawn(refused, built)
+    );
+    assert!(shown, "at R12 and at R2: {seen:#?}");
+}
+
+/// What the window shows of a ghost at one radius: whether the tool holds it, and the pixels of a refusal along it.
+#[derive(Debug)]
+struct GhostSeen {
+    held: Held,
+    pixels: usize,
+}
+
+/// Whether the tool in hand holds a ghost.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Held {
+    Ghost,
+    Nothing,
 }

@@ -150,8 +150,23 @@ impl Ctx<'_> {
     /// Where a live edge of `body` starts, as the body walks it: the end the share of a point along it is counted
     /// from.
     pub(crate) fn edge_start(&self, body: BodyKey, edge: qymcad_doc::NameId) -> Result<Point3, Refusal> {
+        self.edge_point(body, edge, EdgePoint::Start)
+    }
+
+    /// The point of a live edge of `body` a quarter of its length on from its start, as the body walks it: the way the
+    /// share of a point along a closed edge is counted.
+    pub(crate) fn edge_toward(&self, body: BodyKey, edge: qymcad_doc::NameId) -> Result<Point3, Refusal> {
+        self.edge_point(body, edge, EdgePoint::Toward)
+    }
+
+    /// The point `which` of a live edge of `body`; the edge refused as a lost edge of a fillet where it has none.
+    fn edge_point(&self, body: BodyKey, edge: qymcad_doc::NameId, which: EdgePoint) -> Result<Point3, Refusal> {
         let live = self.live(body)?;
-        live.edge_start(edge).ok_or_else(|| {
+        let point = match which {
+            EdgePoint::Start => live.edge_start(edge),
+            EdgePoint::Toward => live.edge_toward(edge),
+        };
+        point.ok_or_else(|| {
             ref_refusal(RefFault::Lost { what: what(key!("rebuild-what-fillet-edges")), was: None }, body.node)
         })
     }
@@ -237,4 +252,11 @@ pub(crate) fn carried(resolved: &Resolved) -> Vec<Found> {
 /// The refusal of the kernel, placed at the node it was asked for.
 pub(crate) fn kernel_refusal(refusal: qymcad_kernel_port::KernelRefusal, node: Id<Node>) -> Refusal {
     Refusal { cause: RefusalCode::Kernel(refusal), at: RefusalPlace::Record(AnyId::Node(node)) }
+}
+
+/// Which point of a live edge is read: where the body walks it from, or a quarter of its length on.
+#[derive(Clone, Copy)]
+enum EdgePoint {
+    Start,
+    Toward,
 }

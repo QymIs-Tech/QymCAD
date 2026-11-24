@@ -224,6 +224,12 @@ pub(crate) fn captioned(caption: Key, group: ModeGroup) -> ModeGroup {
     ModeGroup { caption: Some(builtin(caption)), ..group }
 }
 
+/// A mode group with its caption, its choices shown as a list: a group whose buttons would wrap the bar to a second
+/// row (the rule of the edges, what the size of a fillet is, its profile).
+pub(crate) fn listed(caption: Key, group: ModeGroup) -> ModeGroup {
+    ModeGroup { look: ChoicesLook::List, ..captioned(caption, group) }
+}
+
 /// The condition that a mode group stands on a choice.
 pub(crate) fn mode_is(group: &ModeKey, choice: &ChoiceKey) -> Condition {
     Condition::Mode(ModeIs { group: group.clone(), choice: choice.clone() })
@@ -487,7 +493,7 @@ pub(crate) fn axis_hit(
         _ => vec![put.value],
     };
     let mut next = state.clone();
-    next.slots.insert(slot.clone(), SlotFill { values });
+    next.slots.insert(slot.clone(), SlotFill::of(values));
     HitAnswer::Replace(Box::new(next))
 }
 
@@ -511,7 +517,7 @@ pub(crate) fn kept_axis_picks(
 ) -> qymcad_tool::ToolState {
     let kept: Vec<SlotValue> =
         state.values(axis).iter().copied().filter(|value| foreign_axis_pick(value, read, home).is_none()).collect();
-    state.slots.insert(axis.clone(), qymcad_tool::SlotFill { values: kept });
+    state.slots.insert(axis.clone(), qymcad_tool::SlotFill::of(kept));
     state
 }
 
@@ -715,7 +721,7 @@ impl<T> Axes<T> {
 
 /// A value put into a slot of a reopened state.
 pub(crate) fn put(state: &mut qymcad_tool::ToolState, slot: &SlotKey, value: SlotValue) {
-    state.slots.entry(slot.clone()).or_default().values.push(value);
+    state.slots.entry(slot.clone()).or_default().values_mut().push(value);
 }
 
 /// The elements a reference holds put back into a slot: each picked element as it was picked. A described set

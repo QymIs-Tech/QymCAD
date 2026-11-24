@@ -155,13 +155,13 @@ impl<R: Recipe> Tool for Held<R> {
         let Outside::Refused(_) = self.recipe.outside() else { return self.recipe.start(start, read) };
         let mut kept = start.clone();
         for fill in kept.picks.values_mut() {
-            kept.left.extend(fill.values.iter().filter(|value| outside_worked_in(value, read)).filter_map(|value| {
+            kept.left.extend(fill.values().iter().filter(|value| outside_worked_in(value, read)).filter_map(|value| {
                 match value {
                     SlotValue::Item(picked) => Some(*picked),
                     SlotValue::Plane(_) | SlotValue::Axis(_) | SlotValue::Space(_) | SlotValue::Sheet(_) => None,
                 }
             }));
-            fill.values.retain(|value| !outside_worked_in(value, read));
+            fill.retain(|value| !outside_worked_in(value, read));
         }
         self.recipe.start(&kept, read)
     }

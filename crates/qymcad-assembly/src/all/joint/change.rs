@@ -599,11 +599,11 @@ pub(super) fn reopened(tool: &Joint, target: &ReopenTarget, read: &ToolRead<'_>)
     if let Ok(slide) = key_of(record.slide) {
         state.modes.insert(keys.slide.clone(), slide);
     }
-    state.slots.insert(keys.first.clone(), SlotFill { values: vec![row_value(AnyId::Connector(record.first))] });
-    state.slots.insert(keys.second.clone(), SlotFill { values: vec![row_value(AnyId::Connector(record.second))] });
+    state.slots.insert(keys.first.clone(), SlotFill::of(vec![row_value(AnyId::Connector(record.first))]));
+    state.slots.insert(keys.second.clone(), SlotFill::of(vec![row_value(AnyId::Connector(record.second))]));
     // the ends as reopened, what Esc puts back on an end picked anew
-    state.slots.insert(keys.end_a.was.clone(), SlotFill { values: vec![row_value(AnyId::Connector(record.first))] });
-    state.slots.insert(keys.end_b.was.clone(), SlotFill { values: vec![row_value(AnyId::Connector(record.second))] });
+    state.slots.insert(keys.end_a.was.clone(), SlotFill::of(vec![row_value(AnyId::Connector(record.first))]));
+    state.slots.insert(keys.end_b.was.clone(), SlotFill::of(vec![row_value(AnyId::Connector(record.second))]));
     let lit = |held: bool| if held { Lit::On } else { Lit::Off };
     for one in &keys.slots {
         let stored = record.slots.get(one.slot);

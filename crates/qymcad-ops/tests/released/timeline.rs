@@ -246,6 +246,7 @@ fn a_cut_put_in_below_a_rounding_joins_the_chain() {
         .map(|e| e.name)
         .expect("the top back edge");
     let rounding = bench.feature(FeatureKind::Fillet(qymcad_doc::FilletFeature {
+        partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(block),
         edges: qymcad_doc::TopoRef::picks(vec![bench.pick(block, back)]),
         radius: Value::literal(2.0),
@@ -257,6 +258,8 @@ fn a_cut_put_in_below_a_rounding_joins_the_chain() {
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,
         section: qymcad_doc::FilletSection::Circular,
+        tangency: Value::literal(1.0),
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
     }));
     bench.run(&timeline(TimelineOp::SetBar(RollbackBar::After(block))));
     let sketch = bench.sketch();

@@ -473,7 +473,7 @@ impl Joint {
     fn anchor_taken(&self, state: &ToolState, put: &qymcad_tool::SlotPut, read: &ToolRead<'_>) -> HitAnswer {
         let keys = &self.keys;
         let mut next = state.clone();
-        next.slots.insert(put.slot.clone(), SlotFill { values: vec![put.value] });
+        next.slots.insert(put.slot.clone(), SlotFill::of(vec![put.value]));
         next.set_fact(&keys.let_go, Found::Not);
         next.set_fact(&keys.axis_off, Found::Not);
         next.set_fact(&keys.end_back, Found::Not);
@@ -579,7 +579,7 @@ impl Joint {
             let was = state.values(&one.end.was);
             if !was.is_empty() && state.values(one.slot) != was {
                 let mut next = state.clone();
-                next.slots.insert(one.slot.clone(), SlotFill { values: was.to_vec() });
+                next.slots.insert(one.slot.clone(), SlotFill::of(was.to_vec()));
                 next.set_fact(&keys.end_back, Found::Holds);
                 // the side shown goes back with the end, to the side the joint stood on when reopened
                 let side = if state.facts.contains(&keys.side_was) { Lit::On } else { Lit::Off };
@@ -604,7 +604,7 @@ fn axis_aimed(state: &ToolState, end: &EndKeys, pick: &Pick, read: &ToolRead<'_>
         return HitAnswer::Refuse(refused(key!("j-axis-no-direction")));
     }
     let mut next = state.clone();
-    next.slots.insert(end.axis.clone(), SlotFill { values: vec![value] });
+    next.slots.insert(end.axis.clone(), SlotFill::of(vec![value]));
     next.switches.insert(end.aim.clone(), Lit::Off);
     HitAnswer::Replace(Box::new(next))
 }
@@ -692,6 +692,7 @@ fn built() -> Result<Built, KitFault> {
     let keys = &tool.keys;
     let builds = || ModeOutcome::Builds(made.clone());
     let on = |key: &qymcad_tool::SwitchKey| SwitchCase {
+        mode: None,
         switch: SwitchIs { key: key.clone(), is: Lit::On },
         outcome: builds(),
     };
@@ -736,6 +737,8 @@ fn built() -> Result<Built, KitFault> {
             elsewhere("block-and-shaft-in-assembly", vec![Aim::Face(BLOCK_FRONT), Aim::Face(SHAFT_SIDE)], made)?,
         ],
         sequences: vec![SequenceCase {
+            fixture: None,
+            mode: None,
             clicks: vec![Aim::Face(FIRST_TOP), Aim::Face(FIRST_FRONT)],
             // the second anchor on the part of the first is not taken: the joint waits for the other part
             outcome: SequenceOutcome::Holds(vec![SlotHeld { slot: keys.first.clone(), count: 1 }]),

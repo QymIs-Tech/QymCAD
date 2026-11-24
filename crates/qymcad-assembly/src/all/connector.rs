@@ -398,7 +398,7 @@ impl Connector {
     fn reopened(&self, id: Id<ConnectorRec>, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let mut state = values_only(&self.spec, &ReopenTarget::Connector(id), read)?;
         let Some(record) = read.doc.connector(id) else { return Ok(state) };
-        state.slots.insert(self.anchor.clone(), SlotFill { values: vec![row_value(AnyId::Connector(id))] });
+        state.slots.insert(self.anchor.clone(), SlotFill::of(vec![row_value(AnyId::Connector(id))]));
         if let Ok(point) = key_of(Point::of(record.point)) {
             state.modes.insert(self.point.clone(), point);
         }
@@ -431,7 +431,7 @@ impl Recipe for Connector {
             return HitAnswer::Pass;
         }
         let mut next = state.clone();
-        next.slots.insert(put.slot.clone(), SlotFill { values: vec![put.value] });
+        next.slots.insert(put.slot.clone(), SlotFill::of(vec![put.value]));
         HitAnswer::Replace(Box::new(self.with_facts(next, read)))
     }
 
@@ -528,6 +528,7 @@ fn built() -> Result<Built, KitFault> {
         typical,
         modes: Vec::new(),
         switches: vec![SwitchCase {
+            mode: None,
             switch: SwitchIs { key: tool.flip.clone(), is: Lit::On },
             outcome: ModeOutcome::Builds(made.clone()),
         }],

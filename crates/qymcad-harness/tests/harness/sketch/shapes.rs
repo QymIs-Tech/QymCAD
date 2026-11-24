@@ -368,9 +368,7 @@ fn a_way_of_drawing_chosen_lets_go_of_the_points_clicked_before() {
         let tool = driver.tool("sketch", qymcad_tool::Code::new(row.tool).expect("a code")).expect("the tool");
         driver.take(&tool).expect("taken");
         driver.click_aim(&Aim::Sheet(Point2 { x: 10.0, y: 30.0 })).expect("a first click");
-        let held = |driver: &Driver| {
-            driver.harness().held(|tool| tool.state.slots.values().map(|fill| fill.values.len()).sum::<usize>())
-        };
+        let held = |driver: &Driver| driver.values_held();
         let clicked = held(&driver);
         let way = ModeIs { group: ModeKey::of(code!("mode")), choice: ChoiceKey::new(row.way).expect("a choice") };
         driver.set_mode(&way).expect("the way chosen");

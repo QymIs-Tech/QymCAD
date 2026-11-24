@@ -156,8 +156,8 @@ impl Recipe for Tangent {
         let mut state = values_only(&self.spec, target, read)?;
         let ReopenTarget::Mate(mate) = *target else { return Ok(state) };
         let Some(MateKind::Tangent(tangent)) = read.doc.mate(mate).map(|m| &m.kind) else { return Ok(state) };
-        state.slots.insert(self.first.clone(), SlotFill { values: anchor_values(&tangent.first.surface) });
-        state.slots.insert(self.second.clone(), SlotFill { values: anchor_values(&tangent.second.surface) });
+        state.slots.insert(self.first.clone(), SlotFill::of(anchor_values(&tangent.first.surface)));
+        state.slots.insert(self.second.clone(), SlotFill::of(anchor_values(&tangent.second.surface)));
         Ok(state)
     }
 
@@ -218,6 +218,8 @@ fn built() -> Result<Built, KitFault> {
         // the front of the block taken, its top - a second flat face - is refused, as the released tangent refused
         // a flat face after a flat one
         sequences: vec![SequenceCase {
+            fixture: None,
+            mode: None,
             clicks: vec![Aim::Face(BLOCK_FRONT), Aim::Face(FIRST_TOP)],
             outcome: SequenceOutcome::Refuses(said(key!("j-tangent-need-cylinder"))),
         }],

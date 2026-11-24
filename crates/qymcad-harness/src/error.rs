@@ -56,6 +56,22 @@ pub enum DriverError {
         /// The tool.
         tool: ToolId,
     },
+    /// The tool lit another count of edges it will take beyond the clicks than the chain running on from them holds.
+    LitOther {
+        /// The tool.
+        tool: ToolId,
+        /// The edges the chain holds beyond the clicks.
+        expected: usize,
+        /// The edges lit.
+        lit: usize,
+    },
+    /// The tool is still in hand after every Esc it was given.
+    StillInHand {
+        /// The tool.
+        tool: ToolId,
+        /// How many Esc were pressed.
+        escapes: u32,
+    },
     /// The tool in hand has no field of this key, or none shown.
     NoField {
         /// The field.
@@ -141,6 +157,12 @@ impl fmt::Display for DriverError {
             DriverError::NoSuchToolCode { bench, tool } => write!(f, "no command of {bench} runs {tool}"),
             DriverError::NotTaken { tool } => write!(f, "the tool {tool:?} is not in hand after its command"),
             DriverError::NoSpec { tool } => write!(f, "the registry holds no spec of {tool:?}"),
+            DriverError::LitOther { tool, expected, lit } => {
+                write!(f, "the tool {tool:?} lit {lit} edges of the chain before Enter, not {expected}")
+            }
+            DriverError::StillInHand { tool, escapes } => {
+                write!(f, "the tool {tool:?} is still in hand after {escapes} Esc")
+            }
             DriverError::NoField { field } => write!(f, "the tool in hand shows no field {field:?}"),
             DriverError::NoPress { press } => write!(f, "the tool in hand has no button {press:?}"),
             DriverError::NotInView { aim } => write!(f, "the click {aim:?} lands outside the view"),

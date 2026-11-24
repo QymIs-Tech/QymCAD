@@ -23,7 +23,7 @@ preview drawn before Enter), `dress`
 stitch, trim surface, recognition of a mesh, split body, split face, and the thread with its auger mode) and `body`
 (the boolean of two bodies, mirror, the linear and the circular pattern - of the body, or of features picked as rows of
 the tree - a piece of a split made a part, the section of
-the view, the measure in 3D, and the Move node of an older file reopened at the arrows and rings of a gizmo). Every
+the view, the measure in 3D, and the move of a body inside its part at the arrows and rings of a gizmo - the command "Move" of the body bar, a Move node reopened by its row). Every
 change a tool makes goes out as an operation request; the workbench holds nothing of the document. Every command
 borrows the view while it is in hand (the space in front, the flat sheet while contours are picked) and gives it back
 whole when it ends. With "In context" on, the axis of a revolution and of a circular pattern takes an edge of another

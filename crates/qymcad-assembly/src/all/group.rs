@@ -125,7 +125,7 @@ impl Recipe for Group {
         let ReopenTarget::Mate(mate) = *target else { return Ok(state) };
         let Some(MateKind::Group { members }) = read.doc.mate(mate).map(|m| &m.kind) else { return Ok(state) };
         let values = members.iter().map(|member| row_value(AnyId::Component(*member))).collect();
-        state.slots.insert(self.parts.clone(), SlotFill { values });
+        state.slots.insert(self.parts.clone(), SlotFill::of(values));
         Ok(state)
     }
 
@@ -175,6 +175,8 @@ fn built() -> Result<Built, KitFault> {
             counted(&Counts { parts: 3, grounded: 0, joints: 0, assemblies: 0 }, mate),
         )?],
         sequences: vec![SequenceCase {
+            fixture: None,
+            mode: None,
             clicks: vec![Aim::Face(FIRST_TOP), Aim::Face(SECOND_TOP), Aim::Face(FIRST_TOP)],
             outcome: SequenceOutcome::Holds(vec![SlotHeld { slot: tool.parts.clone(), count: 1 }]),
         }],

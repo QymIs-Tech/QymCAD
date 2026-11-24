@@ -96,6 +96,8 @@ enum class QymReason : uint32_t {
     FileWriteFailed = 82,  ///< `ExchangeError::WriteFailed`: the writer failed.
     FilletRadiiAlongOneChain = 83,  ///< `RefusalReason::FilletRadiiAlongOneChain`.
     ChamferSizesAlongOneChain = 84,  ///< `RefusalReason::ChamferSizesAlongOneChain`.
+    BlendStopAngleVaries = 85,  ///< `RefusalReason::BlendStopAngleVaries`.
+    FullRoundNotFound = 86,  ///< `RefusalReason::FullRoundNotFound`.
 };
 
 /// `InputBody`: which shape of a request was not there.
@@ -161,6 +163,19 @@ enum class QymBlendCorners : uint32_t {
     Mitred = 2,  ///< The bevels meet along mitre lines, carried past the vertex to cross one another.
 };
 
+/// How much of each edge a fillet rounds: the whole edge, or a span of it between two shares of its length.
+enum class QymPartial : uint32_t {
+    Whole = 1,  ///< The whole edge.
+    Span = 2,  ///< The span the request's shares bound.
+};
+
+/// What a blend does where its contact runs off its face past an edge: rolls along the edge, or keeps to the surface
+/// of its face and is cut by the face it runs into.
+enum class QymOverflow : uint32_t {
+    KeepEdge = 1,  ///< Rolls along the edge: the kernel's own behaviour.
+    KeepSurface = 2,  ///< Keeps to the surface of its face, cut by the face it runs into.
+};
+
 /// How far along tangent edges a blend reaches: the chain of edges tangent to the one asked, or the edges asked only.
 enum class QymChainReach : uint32_t {
     Tangent = 1,  ///< Every edge tangent to an edge asked, as the kernel always reached.
@@ -185,6 +200,7 @@ enum class QymBlendCame : uint32_t {
     Unasked = 7,  ///< Nothing was handed to the kernel: a run-out with no end to run out at, or no other law.
     Crossing = 8,  ///< The roundings of neighbouring edges were built and cross one another.
     FaceEaten = 9,  ///< The roundings met across a face they ate whole and left no sound body.
+    OverCeiling = 10,  ///< Built sound, and it left a tolerance past the ceiling of its body.
 };
 
 /// What the kernel told of one edge asked of a blend it did not build, written one place an edge asked.
@@ -197,6 +213,22 @@ enum class QymEdgeFault : uint32_t {
     Corner = 6,  ///< The blends could not be joined at a vertex of it.
     Crossing = 7,  ///< Its blend crosses the blend of a neighbouring edge.
     FaceEaten = 8,  ///< Its blend met others across a face they ate whole and left no sound body.
+    NotSound = 9,  ///< The body built is not a sound solid at a face of its blend.
+    OverCeiling = 10,  ///< Its blend left a tolerance past the ceiling of its body.
+};
+
+/// `OffsetCause`: `BRepOffset_Error` as the bridge reads it.
+enum class QymOffsetCause : uint32_t {
+    Unsaid = 1,  ///< No cause told.
+    BadNormals = 2,  ///< `BRepOffset_BadNormalsOnGeometry`.
+    C0Geometry = 3,  ///< `BRepOffset_C0Geometry`.
+    NotConnected = 4,  ///< `BRepOffset_NotConnectedShell`.
+    CannotTrimEdges = 5,  ///< `BRepOffset_CannotTrimEdges`.
+    CannotFuseVertices = 6,  ///< `BRepOffset_CannotFuseVertices`.
+    CannotExtendEdge = 7,  ///< `BRepOffset_CannotExtentEdge`.
+    MixedConnectivity = 8,  ///< `BRepOffset_MixedConnectivity`.
+    DegeneratedFace = 9,  ///< `BRepOffset_DegeneratedFace`.
+    NoOffsetFaces = 10,  ///< `BRepOffset_NoOffsetFaces`.
 };
 
 /// `ShellStage`.
@@ -512,6 +544,8 @@ enum class QymRowKind : uint32_t {
     PieceSide = 7,  ///< `QymPieceSideRow`.
     FaceTried = 8,  ///< `QymFaceTriedRow`.
     Curvature = 9,  ///< `QymCurvatureRow`.
+    LegFace = 10,  ///< `QymLegRow`.
+    Ribbon = 11,  ///< `QymRibbonRow`.
 };
 
 /// `ExactFormat`.

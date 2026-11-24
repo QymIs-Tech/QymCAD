@@ -9,7 +9,7 @@ use qymcad_tool::{SlotValue, ToolRead, ToolState};
 /// (`live_picks`: a face gone after an edit is not picked again); a body not built yet keeps every pick as stored.
 pub(super) fn live_only(state: &mut ToolState, read: &ToolRead<'_>) {
     for fill in state.slots.values_mut() {
-        fill.values.retain(|value| match value {
+        fill.retain(|value| match value {
             SlotValue::Item(Picked { item: _, sub: Some(sub) }) => {
                 read.facts.body_facts(sub.body()).is_none() || read.facts.seen_place(sub.body(), sub.name()).is_some()
             }

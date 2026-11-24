@@ -23,10 +23,12 @@ use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 mod lighter;
 mod settled;
 mod solved;
+mod witness;
 
 pub(crate) use lighter::LighterMemo;
 pub use settled::{SettledCopy, SketchSettled};
 pub use solved::{AssemblyDerived, AssemblyFault, SlotOf, SurfacePlace, TangentPlaces};
+pub(crate) use witness::{SeenAt, Witness, Witnesses};
 
 use crate::resolve::{BodyPools, Live};
 use crate::{BodyKey, RebuildReport, RecipeKey};
@@ -93,55 +95,6 @@ impl Clone for PoolMemo {
 impl core::fmt::Debug for PoolMemo {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("PoolMemo").finish_non_exhaustive()
-    }
-}
-
-/// WHERE THE FACES REFERENCES NAME STOOD WHEN THEY WERE LAST FOUND BY NAME: every face a reference of a node resolved
-/// by its own name, on the body the node read, with where it stood in that build. The place step of a later run asks
-/// it before the place the pick saw, as the released program refreshed the place kept beside every face reference on
-/// every resolution that found it (a witness has to speak about today's geometry): a face an edit moved, whose name a
-/// later edit lost, is found where it stood the last time, not where it was picked. Carried from run to run and kept
-/// in the cache section of a saved file, as the released program kept those places in its file; a face no run finds by
-/// name keeps its last place.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Witnesses {
-    places: BTreeMap<SeenAt, PlaceHint>,
-}
-
-/// A face of a body, as a witness keeps it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct SeenAt {
-    /// The body the reference read.
-    pub(crate) body: BodyKey,
-    /// The name of the face.
-    pub(crate) name: NameId,
-}
-
-/// One face found by its name, and where it stood.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Witness {
-    /// The face.
-    pub(crate) at: SeenAt,
-    /// Where it stood.
-    pub(crate) place: PlaceHint,
-}
-
-impl Witnesses {
-    /// Where `at` stood when it was last found by name.
-    pub(crate) fn place(&self, at: SeenAt) -> Option<PlaceHint> {
-        self.places.get(&at).copied()
-    }
-
-    /// Every face kept, with where it stood.
-    pub(crate) fn all(&self) -> impl Iterator<Item = Witness> + '_ {
-        self.places.iter().map(|(at, place)| Witness { at: *at, place: *place })
-    }
-
-    /// These witnesses with `seen` written over them.
-    pub(crate) fn with(&self, seen: Vec<Witness>) -> Witnesses {
-        let mut places = self.places.clone();
-        places.extend(seen.into_iter().map(|w| (w.at, w.place)));
-        Witnesses { places }
     }
 }
 
@@ -354,6 +307,9 @@ pub enum FoundBy {
     OtherPiece,
     /// The only face of the body.
     OnlyFace,
+    /// The one face sharing edges with the most of the faces the lost one shared edges with when last found by name;
+    /// told to the person as a find by place is.
+    Neighbours,
 }
 
 /// Where the pieces of a cut or a split stood.

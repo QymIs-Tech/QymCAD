@@ -14,12 +14,12 @@ mod profile;
 mod solids;
 
 pub use blend::{
-    ChainReach, ChamferAsk, ChamferCorner, ChamferSize, EdgeChamfer, EdgeChoice, EdgeRadius, FilletAsk, FilletCorner,
-    FilletRadius, FilletSection, RadiusAlong, RadiusAt, RadiusTransition, ReferenceFace,
+    BlendOverflow, ChainReach, ChamferAsk, ChamferCorner, ChamferSize, EdgeChamfer, EdgeChoice, EdgeRadius, FilletAsk,
+    FilletCorner, FilletPartial, FilletRadius, FilletSection, RadiusAlong, RadiusAt, RadiusTransition, ReferenceFace,
 };
 pub use copies::{
-    BooleanAsk, FeatureCopy, FeaturePatternAsk, ImportAsk, MeshAsk, MirrorAsk, MirrorKeeps, MoveAsk, PatternAsk,
-    PiecesTaken, RecogniseAsk, SplitAsk, TakeSolidAsk,
+    BooleanAsk, FeatureCopy, FeaturePatternAsk, ImportAsk, MeshAsk, MirrorAsk, MirrorKeeps, MoveAsk, MovedNames,
+    PatternAsk, PiecesTaken, RecogniseAsk, SplitAsk, TakeSolidAsk,
 };
 pub use faces::{
     Continuity, DraftAsk, FaceSet, OffsetAsk, PatchAsk, PlateJoin, PushAsk, ReplaceAsk, ShellAsk, ShellSide,

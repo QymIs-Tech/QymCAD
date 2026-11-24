@@ -103,7 +103,7 @@ pub(crate) fn start_out(start: &ToolStart) -> Option<wit_uit::ToolStart> {
         .picks
         .iter()
         .map(|(slot, fill)| {
-            let values = fill.values.iter().map(slot_value_out).collect::<Option<Vec<_>>>()?;
+            let values = fill.values().iter().map(slot_value_out).collect::<Option<Vec<_>>>()?;
             Some(wit_uit::SlotFill { slot: slot.as_str().to_owned(), values })
         })
         .collect::<Option<Vec<_>>>()?;

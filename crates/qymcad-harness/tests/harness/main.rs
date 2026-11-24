@@ -41,6 +41,8 @@ mod part_extent;
 mod part_flip;
 mod part_fresh;
 mod part_import;
+mod part_kept;
+mod part_move;
 mod part_patterns;
 mod part_placed;
 mod part_profile;
@@ -48,6 +50,7 @@ mod part_reach;
 mod part_refused;
 mod part_reopen;
 mod part_rule;
+mod part_seam;
 mod part_thread;
 mod part_tools;
 mod part_view;
@@ -378,8 +381,8 @@ pub(crate) fn body_words(driver: &Driver, ordinal: i64) -> String {
     )
 }
 
-/// The volume of the largest body of the part, mm^3, from its display mesh.
-pub(crate) fn volume(driver: &mut Driver) -> f64 {
+/// The largest body of the part as its display mesh measures it: its volume, mm^3, and its bounds.
+pub(crate) fn body_measured(driver: &mut Driver) -> qymcad_tool::BodyOutcome {
     let like = qymcad_tool::Outcome::Body(qymcad_tool::BodyOutcome {
         volume: 0.0,
         faces: None,
@@ -387,9 +390,14 @@ pub(crate) fn volume(driver: &mut Driver) -> f64 {
         bounds: qymcad_math::Box3::of_points([qymcad_math::Point3::ORIGIN]),
     });
     match qymcad_harness::measure_like(driver, &like) {
-        Some(qymcad_tool::Outcome::Body(body)) => body.volume,
+        Some(qymcad_tool::Outcome::Body(body)) => body,
         other => panic!("no body measured: {other:?}"),
     }
+}
+
+/// The volume of the largest body of the part, mm^3, from its display mesh.
+pub(crate) fn volume(driver: &mut Driver) -> f64 {
+    body_measured(driver).volume
 }
 
 /// THE PROGRAM STARTED for the check `name` on a fresh home under the build's folder of checks.

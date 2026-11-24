@@ -160,6 +160,13 @@ macro_rules! walks {
             if let crate::FilletSection::Conic { rho } = & $($m)? fillet.section {
                 f(FeatureField::Rho, rho);
             }
+            if let crate::FilletSection::CurvatureContinuous = fillet.section {
+                f(FeatureField::TangencyWeight, & $($m)? fillet.tangency);
+            }
+            if let crate::FilletPartial::Span { start, end } = & $($m)? fillet.partial {
+                f(FeatureField::PartStart, start);
+                f(FeatureField::PartEnd, end);
+            }
             for (index, own) in (0_u32..).zip(& $($m)? fillet.edge_radii) {
                 f(FeatureField::OwnRadius(EdgeSlot { index }), & $($m)? own.radius);
             }

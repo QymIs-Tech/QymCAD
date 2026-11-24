@@ -71,7 +71,8 @@ before its first rebuild lands.
   deletion of a body reaches back to)
 - `BodyKey::own`, `BodyKey::kernel` - a body of a node, and its key packed for the kernel port
 - `RebuildReport`, `RebuildEnd`, `NodeFailure` - what one run built, refused, how many parcels each wave ran side by side and how it ended
-- `RebuildRefusal` - what the translation itself refuses, as a phrase with its tone
+- `RebuildRefusal` - what the translation itself refuses, as a phrase with its tone (an edge flipped twice, an edge
+  given a size of its own that the blend does not take among them)
 
 ## Must not
 - write the document or store anything derived in it

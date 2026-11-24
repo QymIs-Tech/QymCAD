@@ -31,6 +31,7 @@ fn taken(body: u64, at: Point3, bevel: Bevel) -> Result<f64, String> {
     k.apply(Ask::new_body(BLOCK, block)).expect("the block");
     let edge = k.edge(BLOCK, TOP_FRONT);
     let first = Work::Chamfer(ChamferAsk {
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },
         size: ChamferSize::Equal { leg: Length::mm(3.0) },
         sets: Vec::new(),
@@ -41,6 +42,7 @@ fn taken(body: u64, at: Point3, bevel: Bevel) -> Result<f64, String> {
     k.apply(Ask::on(Lands { body: OBTUSE, from: BLOCK }, first, Intent::ChangesFaces)).expect("the first bevel");
     let edge = k.edge(body, at);
     let bevel = Work::Chamfer(ChamferAsk {
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },
         size: ChamferSize::LegAndAngle {
             leg: Length::mm(leg),

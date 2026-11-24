@@ -32,7 +32,9 @@ use qymcad_phrase::{Phrase, key};
 use crate::ctx::{ref_refusal, what};
 use crate::derived::{SeenAt, Witness, Witnesses};
 use crate::{BodyKey, Derived, Found, FoundBy, RebuildRefusal};
+use neighbours::{by_neighbours, neighbours_of};
 
+mod neighbours;
 #[cfg(test)]
 mod tests;
 
@@ -166,6 +168,14 @@ impl Live<'_> {
         self.edge(edge).map(|e| e.start)
     }
 
+    /// The point of the line a live edge is drawn as a quarter of its length on from its start, as the body walks it:
+    /// the way along an edge whose ends are one point. Its start where the edge is drawn as no line.
+    pub(crate) fn edge_toward(&self, edge: NameId) -> Option<Point3> {
+        let start = self.edge_start(edge)?;
+        let Some(line) = self.lines.iter().find(|l| l.name == edge) else { return Some(start) };
+        Some(crate::mesh_edges::at_share(&line.points, 0.25).map_or(start, |on| on.at))
+    }
+
     /// WHETHER THE LINE EDGE `name` IS DRAWN AS RUNS THROUGH THE PLACE `seen` OF A PICK, the way the pick saw it there:
     /// a chord of the line holds the point within the sag of that chord and runs the way seen within its turn
     /// ([`Bend`]). An edge grown or shortened since it was picked - its pieces joined into one, or cut at another
@@ -259,18 +269,13 @@ fn line_middle(points: &[Point3]) -> Option<Standing> {
     if line.len() < 2 {
         return None;
     }
-    let half = 0.5 * line.windows(2).map(|w| w[0].distance(w[1])).sum::<f64>();
-    let mut run = 0.0;
-    for (k, w) in line.windows(2).enumerate() {
-        let (a, b) = (w[0], w[1]);
-        let length = a.distance(b);
-        if run + length >= half {
-            let share = if length > tol::SAME_POINT.mm { (half - run) / length } else { 0.0 };
-            let way = (b - a).unit();
-            let hint = PlaceHint { at: a + (b - a) * share, way };
-            return Some(Standing { hint, bend: bend_at(&line, k, way), sense: Sense::EitherWay });
-        }
-        run += length;
+    if let Some(on) = crate::mesh_edges::at_share(&line, 0.5)
+        && let Some(a) = line.get(on.chord)
+        && let Some(b) = line.get(on.chord + 1)
+    {
+        let way = (*b - *a).unit();
+        let hint = PlaceHint { at: on.at, way };
+        return Some(Standing { hint, bend: bend_at(&line, on.chord, way), sense: Sense::EitherWay });
     }
     line.last().map(|at| Standing {
         hint: PlaceHint { at: *at, way: Some(Unit3::Z) },
@@ -599,7 +604,8 @@ fn pick(one: Picked, live: &Live<'_>, found: &mut Vec<Found>) -> Option<NameId> 
             && let Some(seen) = w.seen
             && let Some(place) = live.place(one.name)
         {
-            seen.borrow_mut().push(Witness { at: SeenAt { body: w.body, name: one.name }, place });
+            let neighbours = neighbours_of(one.name, live);
+            seen.borrow_mut().push(Witness { at: SeenAt { body: w.body, name: one.name }, place, neighbours });
         }
         return Some(one.name);
     }
@@ -624,8 +630,13 @@ fn pick(one: Picked, live: &Live<'_>, found: &mut Vec<Found>) -> Option<NameId> 
     let last = witness.and_then(|w| w.before.place(SeenAt { body: w.body, name: one.name }));
     let seen = last.or(one.seen);
     if let Some(seen) = seen {
-        // with a place seen, the place decides: a face standing elsewhere is lost, not carried to the other piece
-        return seen_at(Sought { name: one.name, kind, seen }, &pool, live).and_then(|f| carried(f.now, f.by));
+        // with a place seen, the place decides: a face standing elsewhere is lost, not carried to the other piece -
+        // but for the face its old neighbours still name, once both its name and its place are gone
+        if let Some(f) = seen_at(Sought { name: one.name, kind, seen }, &pool, live) {
+            return carried(f.now, f.by);
+        }
+        let known = witness.map_or(&[][..], |w| w.before.neighbours(SeenAt { body: w.body, name: one.name }));
+        return by_neighbours(known, &pool, live).and_then(|now| carried(now, FoundBy::Neighbours));
     }
     // THE OTHER PIECE of a split face or edge, when no place was seen
     live.names.other_piece(one.name, &pool).and_then(|now| carried(now, FoundBy::OtherPiece))

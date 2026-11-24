@@ -5,7 +5,8 @@
 use qymcad_doc::{
     ArrayAxis, ArrayDirection, ArrayRow, ArrayStep, Axis3, BodyBooleanFeature, BodyOp, CircularArrayFeature,
     FeatureField, Id, ImportFeature, InstanceFeature, LinearArrayFeature, MeshRecognisedFeature, MeshSolidFeature,
-    MirrorFeature, MirrorKeeps as DocKeeps, MirrorPartFeature, MoveFeature, Node, PieceFeature, Refusal, RowStep,
+    MirrorFeature, MirrorKeeps as DocKeeps, MirrorPartFeature, MoveFeature, MoveKeeps, Node, PieceFeature, Refusal,
+    RowStep,
 };
 use qymcad_kernel_port::{
     BooleanAsk, FeatureCopy, FeaturePatternAsk, ImageNames, ImportAsk, Joining, MeshAsk, MirrorAsk, MirrorKeeps,
@@ -205,14 +206,22 @@ fn move_placement(ctx: &Ctx<'_>, node: Id<Node>) -> Result<Placement, Refusal> {
 /// A body moved and turned rigidly.
 pub(super) fn move_body(ctx: &Ctx<'_>, node: Id<Node>, f: &MoveFeature) -> Result<Asked, Refusal> {
     let body = ctx.held(BodyKey::from(f.source))?;
-    Ok(Asked::on(Some(body), Work::Move(MoveAsk { by: move_placement(ctx, node)? })))
+    // a copy beside the body it copies names its faces apart, or a reference to a face of the original finds two
+    let names = match f.keeps {
+        MoveKeeps::Moved => qymcad_kernel_port::MovedNames::Kept,
+        MoveKeeps::Both => qymcad_kernel_port::MovedNames::Apart,
+    };
+    Ok(Asked::on(Some(body), Work::Move(MoveAsk { by: move_placement(ctx, node)?, names })))
 }
 
 /// A piece of another part made a part of its own, in the same place.
 pub(super) fn piece(ctx: &Ctx<'_>, f: &PieceFeature) -> Result<Asked, Refusal> {
     let body = ctx.held(BodyKey::from(f.source))?;
-    Ok(Asked::on(Some(body), Work::Move(MoveAsk { by: Placement::IDENTITY }))
-        .named(RoleSources::Image { names: ImageNames::Instance }))
+    Ok(Asked::on(
+        Some(body),
+        Work::Move(MoveAsk { by: Placement::IDENTITY, names: qymcad_kernel_port::MovedNames::Kept }),
+    )
+    .named(RoleSources::Image { names: ImageNames::Instance }))
 }
 
 /// The body of the other part a node repeats.
@@ -231,8 +240,11 @@ pub(super) fn mirror_part(ctx: &Ctx<'_>, node: Id<Node>, f: &MirrorPartFeature) 
 /// The body of another part repeated one to one.
 pub(super) fn instance(ctx: &Ctx<'_>, node: Id<Node>, f: InstanceFeature) -> Result<Asked, Refusal> {
     let body = ctx.held(other_body(ctx, node, f.source)?)?;
-    Ok(Asked::on(Some(body), Work::Move(MoveAsk { by: Placement::IDENTITY }))
-        .named(RoleSources::Image { names: ImageNames::Instance }))
+    Ok(Asked::on(
+        Some(body),
+        Work::Move(MoveAsk { by: Placement::IDENTITY, names: qymcad_kernel_port::MovedNames::Kept }),
+    )
+    .named(RoleSources::Image { names: ImageNames::Instance }))
 }
 
 /// A solid of an imported exact file, at the scale the node gives.

@@ -175,6 +175,7 @@ fn bevelled_along(bevel: &Bevel<'_>, chain: ChainReach) -> Result<Came, Said> {
     made(&mut k, bevel.body);
     let edges = bevel.at.iter().map(|at| k.edge(BODY, *at)).collect();
     let work = Work::Chamfer(ChamferAsk {
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges },
         size: bevel.size,
         sets: Vec::new(),
@@ -515,6 +516,7 @@ fn one_after_the_other(pair: &Pair) -> Result<f64, Said> {
     made(&mut k, pair.body);
     let bevel = |edge| {
         Work::Chamfer(ChamferAsk {
+            overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![edge] },
             size: equal(pair.leg),
             sets: Vec::new(),

@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::{ItemRef, NameId};
 use qymcad_kernel_port::{BodyVertex, EdgeEnds, EdgeLine, Junction};
-use qymcad_math::{Angle, Point3, Rotation3, tol};
+use qymcad_math::{Angle, ArcSteps, Point3, tol};
 use qymcad_mesh::{EdgeShape, MeshEdge};
 use qymcad_value::{CellSide, grid_cell};
 
@@ -118,13 +118,8 @@ pub(crate) fn edge_points(edge: &MeshEdge<NameId>, closure: EdgeClosure) -> Vec<
                 .and_then(|n| u32::try_from(n).ok())
                 .unwrap_or(SEGMENTS_PER_TURN)
                 .clamp(2, SEGMENTS_PER_TURN);
-            (0..=count)
-                .map(|k| {
-                    let share = f64::from(k) / f64::from(count);
-                    let turn = Rotation3::about(circle.axis, Angle::radians(sweep * share));
-                    circle.centre + turn.apply(from)
-                })
-                .collect()
+            ArcSteps { centre: circle.centre, from, axis: circle.axis, sweep: Angle::radians(sweep), pieces: count }
+                .points()
         }
         EdgeShape::Straight => vec![edge.start, edge.end],
         EdgeShape::Other => {

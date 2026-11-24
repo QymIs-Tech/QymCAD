@@ -180,7 +180,7 @@ impl Hooks for Keys {
                     *value = contour_item(contour);
                 }
                 let mut next = state.clone();
-                next.slots.insert(self.sections.clone(), SlotFill { values });
+                next.slots.insert(self.sections.clone(), SlotFill::of(values));
                 return HitAnswer::Replace(Box::new(next));
             }
         }
@@ -306,7 +306,7 @@ impl FrameHooks for Keys {
         let place = values.get_mut(at.at)?;
         *place = SlotValue::Item(Picked::whole(ItemRef::Record(AnyId::Sketch(sketch))));
         let mut next = state.clone();
-        next.slots.insert(self.sections.clone(), SlotFill { values });
+        next.slots.insert(self.sections.clone(), SlotFill::of(values));
         Some(next)
     }
 }

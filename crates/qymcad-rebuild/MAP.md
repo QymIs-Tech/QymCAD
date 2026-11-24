@@ -166,6 +166,15 @@ One node built on one kernel session: the build door of the port, then the parti
 - `struct Slotted` - A solid given a slot.
 - `fn part(session: &mut dyn KernelSession, job: &NodeJob, parts: &[SolidInfo], stop: &dyn Stop) -> NodeBuilt` - Parts a result of several solids into the node's slots: every other piece taken out of the whole first, the own slot last, since taking it replaces the whole.
 
+## `qymcad_rebuild::cache::form::found`
+
+How a reference was carried onto another name, as the cache keeps it: the step of resolution that found it and the
+
+- `pub(super) enum CachedFoundBy` - A step of resolution.
+- `pub(super) struct CachedFound` - A reference carried onto another name.
+- `pub(super) fn found_by(by: FoundBy) -> CachedFoundBy`
+- `pub(super) fn by_of(by: CachedFoundBy) -> FoundBy`
+
 ## `qymcad_rebuild::cache::form`
 
 The stored form of the derived data: one record per derived type, each made from the derived value (`of`) and read
@@ -187,16 +196,12 @@ The stored form of the derived data: one record per derived type, each made from
 - `enum CachedOutcome` - The state of a node as a cache holds it.
 - `enum CachedNote` - A yellow note of a node.
 - `enum CachedKept` - A warning the file of the released program kept, as the cache keeps it.
-- `enum CachedFoundBy` - A step of resolution.
-- `struct CachedFound` - A reference carried onto another name.
 - `struct CachedPiece` - Where a piece stood.
 - `pub(super) struct CachedNode` - One node.
 - `impl CachedNode`
   - `pub(super) fn of(node: Id<Node>, derived: &NodeDerived, owed: &mut Owed) -> CachedNode` - The stored form of a node; `owed` turns to [`Owed::Run`] when the node cannot be held whole.
   - `pub(super) fn read(self) -> NodeRead` - The node read back, with its id.
 - `pub(super) struct NodeRead` - A node read back.
-- `fn found_by(by: FoundBy) -> CachedFoundBy`
-- `fn by_of(by: CachedFoundBy) -> FoundBy`
 - `enum CachedSheet` - The kind of a body.
 - `enum CachedShape` - Where the exact shape of a body is once a document is opened.
 - `pub(super) enum CachedSurfaceKind` - The kind of surface of a face.
@@ -350,6 +355,8 @@ What a translation reads: the revision, its evaluated values, the bodies of the 
   - `pub(crate) fn face_plane(&self, body: BodyKey, face: qymcad_doc::NameId) -> Result<qymcad_math::Plane, Refusal>` - The plane of a flat face of `body`: its centre and its outward normal.
   - `pub(crate) fn vertex_point(&self, body: BodyKey, vertex: qymcad_doc::NameId) -> Result<Point3, Refusal>` - The point of a live vertex of `body`.
   - `pub(crate) fn edge_start(&self, body: BodyKey, edge: qymcad_doc::NameId) -> Result<Point3, Refusal>` - Where a live edge of `body` starts, as the body walks it: the end the share of a point along it is counted from.
+  - `pub(crate) fn edge_toward(&self, body: BodyKey, edge: qymcad_doc::NameId) -> Result<Point3, Refusal>` - The point of a live edge of `body` a quarter of its length on from its start, as the body walks it: the way the share of a point along a closed edge is counted.
+  - `fn edge_point(&self, body: BodyKey, edge: qymcad_doc::NameId, which: EdgePoint) -> Result<Point3, Refusal>` - The point `which` of a live edge of `body`; the edge refused as a lost edge of a fillet where it has none.
   - `pub(crate) fn plane(&self, plane: Id<PlaneRec>) -> Result<Frame3, Refusal>` - Where a datum plane stands.
   - `pub(crate) fn axis(&self, axis: Id<AxisRec>) -> Result<AxisLine, Refusal>` - Where a datum axis stands.
   - `pub(crate) fn point(&self, point: Id<PointRec>) -> Result<Point3, Refusal>` - Where a datum point stands.
@@ -363,6 +370,7 @@ What a translation reads: the revision, its evaluated values, the bodies of the 
 - `pub(crate) fn gone(input: AnyId) -> Refusal` - The refusal of a record gone.
 - `pub(crate) fn carried(resolved: &Resolved) -> Vec<Found>` - The names carried onto others by a resolution.
 - `pub(crate) fn kernel_refusal(refusal: qymcad_kernel_port::KernelRefusal, node: Id<Node>) -> Refusal` - The refusal of the kernel, placed at the node it was asked for.
+- `enum EdgePoint` - Which point of a live edge is read: where the body walks it from, or a quarter of its length on.
 
 ## `qymcad_rebuild::datum`
 
@@ -439,6 +447,20 @@ What the assembly solve derived: the placement of every component, what every jo
 - `impl Placements for AssemblyDerived`
   - `fn placement_of(&self, component: &ComponentRec) -> Placement`
 
+## `qymcad_rebuild::derived::witness`
+
+The witnesses of where faces stood: every face a reference found by its own name, where it stood and the faces it
+
+- `pub(crate) struct Witnesses` - WHERE THE FACES REFERENCES NAME STOOD WHEN THEY WERE LAST FOUND BY NAME: every face a reference of a node resolved by its own name, on the body the node read, with where it stood in that build.
+- `struct Seen` - Where a face stood when last found by name, and the faces it shared an edge with then.
+- `pub(crate) struct SeenAt` - A face of a body, as a witness keeps it.
+- `pub(crate) struct Witness` - One face found by its name, where it stood and the faces it shared an edge with: what finds it by its neighbours once its name and its place are both lost.
+- `impl Witnesses`
+  - `pub(crate) fn place(&self, at: SeenAt) -> Option<PlaceHint>` - Where `at` stood when it was last found by name.
+  - `pub(crate) fn neighbours(&self, at: SeenAt) -> &[NameId]` - The faces `at` shared an edge with when it was last found by name; none where it was never found so.
+  - `pub(crate) fn all(&self) -> impl Iterator<Item = Witness> + '_` - Every face kept, with where it stood and its neighbours.
+  - `pub(crate) fn with(&self, seen: Vec<Witness>) -> Witnesses` - These witnesses with `seen` written over them.
+
 ## `qymcad_rebuild::derived`
 
 What a rebuild derives from one revision of the document: the state of every node, every body with its mesh and
@@ -454,13 +476,6 @@ What a rebuild derives from one revision of the document: the state of every nod
   - `fn clone(&self) -> PoolMemo`
 - `impl core::fmt::Debug for PoolMemo`
   - `fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result`
-- `pub(crate) struct Witnesses` - WHERE THE FACES REFERENCES NAME STOOD WHEN THEY WERE LAST FOUND BY NAME: every face a reference of a node resolved by its own name, on the body the node read, with where it stood in that build.
-- `pub(crate) struct SeenAt` - A face of a body, as a witness keeps it.
-- `pub(crate) struct Witness` - One face found by its name, and where it stood.
-- `impl Witnesses`
-  - `pub(crate) fn place(&self, at: SeenAt) -> Option<PlaceHint>` - Where `at` stood when it was last found by name.
-  - `pub(crate) fn all(&self) -> impl Iterator<Item = Witness> + '_` - Every face kept, with where it stood.
-  - `pub(crate) fn with(&self, seen: Vec<Witness>) -> Witnesses` - These witnesses with `seen` written over them.
 - `pub(crate) enum Settle` - Whether a pass placed every sketch on a face of another component by the placements its own solve gave.
 - `pub struct NodeDerived` - What became of one node.
 - `pub enum NodeOutcome` - The state of a node after a rebuild.
@@ -720,6 +735,8 @@ The edges of a body of a bare mesh: its feature edges, where two of its faces me
 - `fn runs(sides: BTreeSet<Side>) -> Vec<Vec<usize>>` - The sides of one pair of faces chained end to end: a run goes on through every node where exactly two of its sides meet, so it starts at an end or a branch; the closed loops left after those are walked from their smallest side.
 - `fn walk(left: &mut BTreeSet<Side>, at_node: &BTreeMap<usize, Vec<Side>>, start: usize, first: Side) -> Vec<usize>` - The run that starts at `start` along `first`, taking its sides out of `left`: it goes on through every node where two sides of the pair meet, and ends at an end, a branch, or where it closed.
 - `fn edge_of(name: NameId, run: &[Point3]) -> Option<MeshEdge<NameId>>` - The edge of the display mesh of a run of points: its ends, its middle by length and the way it runs there.
+- `pub(crate) struct ChordAt` - The point of a line of points at a share of its length from its first point, and the chord it lies on.
+- `pub(crate) fn at_share(points: &[Point3], share: f64) -> Option<ChordAt>` - THE POINT OF THE LINE `points` AT `share` OF ITS LENGTH from its first point, on the first chord of some length that reaches it: the one walk along a line of points to a share of it.
 
 ## `qymcad_rebuild::opened`
 
@@ -904,6 +921,14 @@ The one report of one rebuild run: what it built, what it could not, the referen
 - `pub struct Rebound` - A reference of a node carried onto another name by a run.
 - `pub enum RebuildEnd` - How a run ended.
 
+## `qymcad_rebuild::resolve::neighbours`
+
+A FACE FOUND BY ITS NEIGHBOURS: the faces a face shares an edge with, kept by a witness each time the face is found
+
+- `pub(super) fn neighbours_of(face: NameId, live: &Live<'_>) -> Vec<NameId>` - The faces of the live body sharing an edge with `face`, by name: what a witness keeps to find it once its name and its place are both lost.
+- `const NEIGHBOURS_AT_LEAST: usize` - How many of the old neighbours of a lost face the face found by them shares an edge with, at least: two, so one shared edge never decides; and at least half of those kept.
+- `pub(super) fn by_neighbours(known: &[NameId], pool: &[NameId], live: &Live<'_>) -> Option<NameId>` - THE FACE OF `pool` A LOST FACE'S OLD NEIGHBOURS NAME: the one face sharing edges with the most of the faces in `known`, at least [`NEIGHBOURS_AT_LEAST`] and half of them - the floor of a pocket an edit above renamed and moved, still between its four walls.
+
 ## `qymcad_rebuild::resolve`
 
 THE TOPOLOGY RESOLVER: a stored reference ([`TopoRef`]) evaluated afresh against the faces and edges of a body as
@@ -924,6 +949,7 @@ THE TOPOLOGY RESOLVER: a stored reference ([`TopoRef`]) evaluated afresh against
   - `pub(crate) fn place(&self, name: NameId) -> Option<PlaceHint>` - Where an element stands and which way it faces: the centre and normal of a face, the middle of the line an edge is drawn as and the direction of that line there ([`line_middle`]), the point of a vertex.
   - `fn standing(&self, name: NameId) -> Option<Standing>` - Where an element stands, and how far a place seen of it on another drawing of its line may stand off that: no way at all for a face and a vertex, the bend of its line at the middle for an edge ([`line_middle`]).
   - `pub(crate) fn edge_start(&self, edge: NameId) -> Option<Point3>` - Where a live edge starts, as the body walks it.
+  - `pub(crate) fn edge_toward(&self, edge: NameId) -> Option<Point3>` - The point of the line a live edge is drawn as a quarter of its length on from its start, as the body walks it: the way along an edge whose ends are one point.
   - `fn runs_through(&self, name: NameId, seen: PlaceHint) -> bool` - WHETHER THE LINE EDGE `name` IS DRAWN AS RUNS THROUGH THE PLACE `seen` OF A PICK, the way the pick saw it there: a chord of the line holds the point within the sag of that chord and runs the way seen within its turn ([`Bend`]).
   - `pub(crate) fn vertex_point(&self, vertex: NameId) -> Option<Point3>` - The point of a live vertex: the end its edges share, or the end of its one edge the name says.
 - `struct Standing` - Where an element stands for a reference, the bend of the line it is drawn as there, and whether its direction has a sense.
@@ -1051,6 +1077,8 @@ The translators of the nodes that change a body in place: fillet, chamfer, shell
 - `fn own_sets(ctx: &Ctx<'_>, of: OwnSetsOf<'_>, found: &mut Vec<Found>) -> Result<Vec<OwnSet>, Refusal>` - THE SETS OF EDGES OF A BLEND OF A SIZE OF THEIR OWN, each resolved with the place of its values and the edges carried on the way written to `found`; an edge named in two sets refused as `twice` says.
 - `fn vertex_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<RadiusAt>, Refusal>` - The radii a fillet gives at vertices, each at the point of its vertex.
 - `fn point_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<RadiusAlong>, Refusal>` - The radii a fillet gives at points along its edges, each counted from the start of its edge: a point on an edge the fillet does not round, and two points at one share of an edge, refused.
+- `fn partial_of(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result<FilletPartial, Refusal>` - How much of each edge a fillet rounds, as the kernel takes it: a span with laws of the radius along the whole edge, or ending where it starts, is refused here, where the record enters the kernel - a file read straight into a rebuild reaches no check of the session.
+- `fn overflow_of(overflow: qymcad_doc::BlendOverflow) -> BlendOverflow` - What a blend does where its contact runs off its face, as the kernel takes it.
 - `fn corner_of(ctx: &Ctx<'_>, node: Id<Node>, corner: &DocFilletCorner) -> Result<FilletCorner, Refusal>` - How the roundings of a fillet of the document meet at a corner, as the kernel is asked: the setback read as the node's distance.
 - `fn section_of(ctx: &Ctx<'_>, node: Id<Node>, section: &DocFilletSection) -> Result<FilletSection, Refusal>` - The curve across a fillet of the document, as the kernel is asked: the shoulder of a conic read as the node's rho.
 - `pub(crate) fn reach_of(reach: EdgeReach) -> qymcad_kernel_port::ChainReach` - How far along tangent edges a blend of the document reaches, as the kernel is asked.

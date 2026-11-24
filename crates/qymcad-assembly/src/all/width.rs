@@ -114,7 +114,7 @@ impl Width {
         if connector_of(&put.value).is_none() && anchor_of(&put.value, read).is_none() {
             return HitAnswer::Refuse(refused(key!("j-geometry-missing")));
         }
-        empty.slots.insert(put.slot, SlotFill { values: vec![put.value] });
+        empty.slots.insert(put.slot, SlotFill::of(vec![put.value]));
         HitAnswer::Replace(Box::new(empty))
     }
 }
@@ -208,8 +208,8 @@ impl Recipe for Width {
         let Some(MateKind::Width(width)) = read.doc.mate(mate).map(|m| &m.kind) else { return Ok(state) };
         let row = |connector| row_value(AnyId::Connector(connector));
         let walls = vec![row(width.first_wall), row(width.second_wall)];
-        state.slots.insert(self.walls.clone(), SlotFill { values: walls });
-        state.slots.insert(self.tab.clone(), SlotFill { values: vec![row(width.tab)] });
+        state.slots.insert(self.walls.clone(), SlotFill::of(walls));
+        state.slots.insert(self.tab.clone(), SlotFill::of(vec![row(width.tab)]));
         Ok(state)
     }
 
@@ -258,6 +258,8 @@ fn built() -> Result<Built, KitFault> {
         undo: Some(key!("j-width-made")),
         fixtures: Vec::new(),
         sequences: vec![SequenceCase {
+            fixture: None,
+            mode: None,
             clicks: vec![Aim::Face(FIRST_WALL), Aim::Face(TAB_TOP)],
             outcome: SequenceOutcome::Refuses(said(key!("j-width-walls-differ"))),
         }],

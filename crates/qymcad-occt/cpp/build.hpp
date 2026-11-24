@@ -96,6 +96,17 @@ enum class QymOnSeam { None, Curves, Wire };
 /// Defined in `blend_seams.cpp`.
 QymOnSeam qym_along_a_seam(const QymShape& body, const std::vector<TopoDS_Edge>& edges);
 
+/// The shares of the length of each edge a partial fillet's span runs between, `start` before `end`.
+struct QymSpanShares {
+    double start;
+    double end;
+};
+
+/// THE BODY WITH EACH EDGE NAMED CUT AT THE TWO ENDS OF ITS SPAN (`blend_partial.cpp`): the middle piece keeps the
+/// label of the edge; null where no edge named is found or the cut fails.
+std::unique_ptr<QymShape> qym_spans_cut(const QymContext& cx, const QymShape& body, const std::vector<QymName>& names,
+                                        QymSpanShares shares);
+
 /// THE BODY WITH THE SEAMS AT THE ENDS OF `edges` MOVED HALF A TURN AWAY, every label carried and healed, a body of its
 /// own; null when no seam touches an end of those edges or it could not be moved. Defined in `blend_seams.cpp`.
 std::unique_ptr<QymShape> qym_blend_seams_moved_off(const QymContext& cx, const QymShape& body,

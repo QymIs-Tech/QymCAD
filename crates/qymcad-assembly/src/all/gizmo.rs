@@ -393,7 +393,7 @@ impl Recipe for Gizmo {
         match usual::fill_by_wants(&self.spec, state, pick) {
             HitAnswer::Fill(put) => {
                 let mut next = state.clone();
-                next.slots.insert(put.slot, SlotFill { values: vec![put.value] });
+                next.slots.insert(put.slot, SlotFill::of(vec![put.value]));
                 HitAnswer::Replace(Box::new(self.with_facts(next, read)))
             }
             other @ (HitAnswer::Toggle(_)

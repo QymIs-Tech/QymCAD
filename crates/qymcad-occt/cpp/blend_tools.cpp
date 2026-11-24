@@ -20,6 +20,35 @@
 
 #include "collections.hpp"
 
+std::optional<QymBallSection> qym_ball_section(const gp_Dir& out_first, const gp_Dir& out_second, double radius,
+                                               QymLean lean) {
+    const double cosine = out_first.Dot(out_second);
+    if (1.0 + cosine <= QYM_NORMAL_FLOOR || 1.0 - cosine <= QYM_NORMAL_FLOOR) return std::nullopt;
+    // the centre stands at `radius` from each tangent plane: -radius / (1 + cos) (n1 + n2) inside a convex edge, +
+    // outside a concave one, (n1 + n2) bisecting the faces; it touches each face `radius` back along its normal
+    const double side = lean == QymLean::Convex ? -1.0 : 1.0;
+    const gp_Vec centre = (gp_Vec(out_first) + gp_Vec(out_second)) * (side * radius / (1.0 + cosine));
+    return QymBallSection{centre, centre - gp_Vec(out_first) * (side * radius),
+                          centre - gp_Vec(out_second) * (side * radius)};
+}
+
+QymStatus qym_chamfer_size_sound(const QymChamferSize& size, const char* where) {
+    switch (size.tag) {
+        case QymChamferSizeTag::Equal:
+            if (!(size.equal.leg > 0.0)) return qym_not_above_zero(QymSizeName::Leg, where);
+            return qym_ok();
+        case QymChamferSizeTag::TwoLegs:
+            if (!(size.two_legs.first > 0.0) || !(size.two_legs.second > 0.0))
+                return qym_not_above_zero(QymSizeName::Leg, where);
+            return qym_ok();
+        case QymChamferSizeTag::LegAndAngle:
+            if (!(size.leg_and_angle.leg > 0.0)) return qym_not_above_zero(QymSizeName::Leg, where);
+            if (!(size.leg_and_angle.angle > 0.0)) return qym_not_above_zero(QymSizeName::Angle, where);
+            return qym_ok();
+    }
+    return qym_fault(where, "a chamfer size of no known form");
+}
+
 QymStatus qym_blend_not_built(const char* what, const char* where) {
     QymReasonFacts facts = qym_facts();
     facts.blend_not_built.scope = QymEdgeScope::TheseEdges;
@@ -94,18 +123,21 @@ std::optional<QymLean> qym_lean_of_edge(const TopoDS_Edge& edge, const QymShapeA
     return qym_lean_between(first->out, first->into, second->out, second->into);
 }
 
-TopoDS_Face qym_turned(const QymShapeList& faces, const TopoDS_Face& face, QymLegTurn turn) {
-    if (turn == QymLegTurn::AsAsked) return face;
-    return TopoDS::Face(faces.First().IsSame(face) ? faces.Last() : faces.First());
+TopoDS_Face qym_first_leg(const QymShapeList& faces, const TopoDS_Face& base, const std::vector<TopoDS_Face>& reference,
+                          QymLegTurn turn) {
+    TopoDS_Face first = base;
+    for (const TopoDS_Face& face : reference)
+        for (QymShapeList::Iterator it(faces); it.More(); it.Next())
+            if (it.Value().IsSame(face)) first = TopoDS::Face(it.Value());
+    if (turn == QymLegTurn::AsAsked) return first;
+    return TopoDS::Face(faces.First().IsSame(first) ? faces.Last() : faces.First());
 }
 
 QymLegFaces qym_legs_of(const QymShapeList& faces, QymReferenceFaceTag side, const std::vector<TopoDS_Face>& reference,
                         QymLegTurn turn) {
-    QymLegFaces legs = qym_reference_pair(faces, side);
-    for (const TopoDS_Face& face : reference)
-        if (legs.second.IsSame(face)) std::swap(legs.first, legs.second);
-    if (turn == QymLegTurn::Turned) std::swap(legs.first, legs.second);
-    return legs;
+    const TopoDS_Face first = qym_first_leg(faces, qym_reference_pair(faces, side).first, reference, turn);
+    const TopoDS_Face second = TopoDS::Face(faces.First().IsSame(first) ? faces.Last() : faces.First());
+    return QymLegFaces{first, second};
 }
 
 namespace {

@@ -4,14 +4,14 @@
 //! C++ side wrote something the contract does not hold.
 
 use qymcad_kernel_port::{
-    BlendStage, Diagnostic, EdgeScope, HelixStage, InputBody, NameId, Named, OpKind, PathFault, PieceCount, PushStage,
-    RecogniseStage, RefusalReason, ShellStage, SizeName, SolidIndex,
+    BlendStage, Diagnostic, EdgeScope, HelixStage, InputBody, NameId, Named, OffsetCause, OpKind, PathFault,
+    PieceCount, PushStage, RecogniseStage, RefusalReason, ShellStage, SizeName, SolidIndex,
 };
 use qymcad_math::{Angle, Length, Volume};
 
 use crate::ffi::{
-    QymBlendCame, QymEdgeScope, QymHelixStage, QymInput, QymNamed, QymPathFault, QymPushStage, QymReason,
-    QymRecogniseStage, QymShellStage, QymSizeName, QymStatus,
+    QymBlendCame, QymEdgeScope, QymHelixStage, QymInput, QymNamed, QymOffsetCause, QymPathFault, QymPushStage,
+    QymReason, QymRecogniseStage, QymShellStage, QymSizeName, QymStatus,
 };
 
 /// Why an exchange entry refused, before the format is put to it.
@@ -129,7 +129,8 @@ pub(super) fn check(status: &QymStatus, step: &'static str) -> Result<(), Refuse
                 | QymBlendCame::Corner
                 | QymBlendCame::Unasked
                 | QymBlendCame::Crossing
-                | QymBlendCame::FaceEaten,
+                | QymBlendCame::FaceEaten
+                | QymBlendCame::OverCeiling,
             )
             | None,
         ) => BlendCame::NotBuilt,
@@ -148,6 +149,7 @@ fn stage_of(came: QymBlendCame) -> BlendStage {
         QymBlendCame::Corner => BlendStage::Corner,
         QymBlendCame::Crossing => BlendStage::Crossing,
         QymBlendCame::FaceEaten => BlendStage::FaceEaten,
+        QymBlendCame::OverCeiling => BlendStage::OverCeiling,
     }
 }
 
@@ -217,6 +219,11 @@ fn reason_of(status: &QymStatus, reason: QymReason) -> Option<RefusalReason> {
             let facts = status.chamfer_angle_open();
             RefusalReason::ChamferAngleOpen { angle: Angle::radians(facts.angle), most: Angle::radians(facts.most) }
         }
+        QymReason::BlendStopAngleVaries => {
+            let facts = status.blend_stop_angle_varies();
+            RefusalReason::BlendStopAngleVaries { least: Angle::radians(facts.least), most: Angle::radians(facts.most) }
+        }
+        QymReason::FullRoundNotFound => RefusalReason::FullRoundNotFound,
         QymReason::ToleranceOverCeiling => {
             let facts = status.tolerance_over_ceiling();
             RefusalReason::ToleranceOverCeiling { tolerance: length(facts.tolerance), ceiling: length(facts.ceiling) }
@@ -233,7 +240,11 @@ fn reason_of(status: &QymStatus, reason: QymReason) -> Option<RefusalReason> {
             RefusalReason::ShellOfMultiShellBody { shells: status.shell_of_multi_shell_body().shells }
         }
         QymReason::ShellNotBuilt => {
-            RefusalReason::ShellNotBuilt { stage: shell_stage_of(status.shell_not_built().stage.get()?) }
+            let facts = status.shell_not_built();
+            RefusalReason::ShellNotBuilt {
+                stage: shell_stage_of(facts.stage.get()?),
+                cause: facts.cause.get().map_or(OffsetCause::Unsaid, offset_cause_of),
+            }
         }
         QymReason::ThickenNotBuilt => RefusalReason::ThickenNotBuilt,
         QymReason::PlateNotJoined => RefusalReason::PlateNotJoined,
@@ -388,6 +399,22 @@ fn scope_of(code: QymEdgeScope) -> EdgeScope {
     match code {
         QymEdgeScope::EveryEdge => EdgeScope::EveryEdge,
         QymEdgeScope::TheseEdges => EdgeScope::TheseEdges,
+    }
+}
+
+/// [`OffsetCause`] of its code.
+fn offset_cause_of(code: QymOffsetCause) -> OffsetCause {
+    match code {
+        QymOffsetCause::Unsaid => OffsetCause::Unsaid,
+        QymOffsetCause::BadNormals => OffsetCause::BadNormals,
+        QymOffsetCause::C0Geometry => OffsetCause::C0Geometry,
+        QymOffsetCause::NotConnected => OffsetCause::NotConnected,
+        QymOffsetCause::CannotTrimEdges => OffsetCause::CannotTrimEdges,
+        QymOffsetCause::CannotFuseVertices => OffsetCause::CannotFuseVertices,
+        QymOffsetCause::CannotExtendEdge => OffsetCause::CannotExtendEdge,
+        QymOffsetCause::MixedConnectivity => OffsetCause::MixedConnectivity,
+        QymOffsetCause::DegeneratedFace => OffsetCause::DegeneratedFace,
+        QymOffsetCause::NoOffsetFaces => OffsetCause::NoOffsetFaces,
     }
 }
 

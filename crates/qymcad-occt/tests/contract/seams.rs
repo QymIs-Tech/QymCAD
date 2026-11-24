@@ -149,6 +149,8 @@ pub(crate) fn blends() -> Vec<Blend> {
             name: "a rounding R0.5",
             work: |edge| {
                 Work::Fillet(FilletAsk {
+                    partial: qymcad_kernel_port::FilletPartial::Whole,
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     radius: FilletRadius::Constant { radius: Length::mm(0.5) },
                     chain: qymcad_kernel_port::ChainReach::Tangent,
@@ -162,6 +164,7 @@ pub(crate) fn blends() -> Vec<Blend> {
             name: "a bevel of 0.5",
             work: |edge| {
                 Work::Chamfer(ChamferAsk {
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     size: ChamferSize::Equal { leg: Length::mm(0.5) },
                     sets: Vec::new(),
@@ -176,6 +179,7 @@ pub(crate) fn blends() -> Vec<Blend> {
             name: "a bevel of 0.5 by 0.3",
             work: |edge| {
                 Work::Chamfer(ChamferAsk {
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     size: ChamferSize::TwoLegs {
                         first: Length::mm(0.5),
@@ -194,6 +198,8 @@ pub(crate) fn blends() -> Vec<Blend> {
             name: "every edge rounded R0.3",
             work: |_| {
                 Work::Fillet(FilletAsk {
+                    partial: qymcad_kernel_port::FilletPartial::Whole,
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Every,
                     radius: FilletRadius::Constant { radius: Length::mm(0.3) },
                     chain: qymcad_kernel_port::ChainReach::Tangent,

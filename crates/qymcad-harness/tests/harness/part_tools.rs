@@ -76,7 +76,7 @@ fn a_click_on_the_side_of_a_cylinder_selects_it_and_the_thread_taken_after_holds
     assert_eq!(of_body, Some(1), "the click selected {picked:?}, not a face or an edge of the cylinder");
     let thread = driver.tool("part", code!("thread")).expect("the thread");
     driver.take(&thread).expect("the thread taken");
-    let held = driver.harness().held(|tool| tool.state.slots.values().map(|fill| fill.values.len()).sum::<usize>());
+    let held = driver.values_held();
     assert_eq!(held, Some(1), "the thread taken after the click holds nothing");
     driver.quit();
 }

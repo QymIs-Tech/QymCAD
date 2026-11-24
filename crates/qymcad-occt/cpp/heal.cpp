@@ -314,105 +314,102 @@ bool take_apart(const QymContext& cx, const TopoDS_Face& f, const QymShapeAncest
     for (TopExp_Explorer e(f, TopAbs_EDGE); e.More(); e.Next()) raw.Append(e.Current());
     // SELF-INTERSECTING THE EDGES: coincident pieces become ONE edge, a long one is cut at the points of contact.
     // Without this the region builder reads the contours as "a hole inside" and returns one region over two places.
-    // AN ALLOCATOR OF ITS OWN PER CALL, AND ONE THREAD AT A TIME (`QymShared::LowBooleans`): the low-level algorithms
-    // take OCCT's shared incremental allocator by default and keep shared state with no protection at all; with
-    // another part computed alongside, the neighbouring thread got a chamfer in the wrong place or a fillet of the
-    // wrong depth.
-    return qym_locked(QymShared::LowBooleans, [&]() -> bool {
-        occ::handle<NCollection_IncAllocator> heap = new NCollection_IncAllocator();
-        BOPAlgo_Builder gf(heap);
-        for (QymShapeList::Iterator it(raw); it.More(); it.Next()) gf.AddArgument(it.Value());
-        qym_configure(gf, cx);
-        gf.Perform();
-        if (gf.HasErrors()) return false;
-        QymShapeList parts;
-        QymShapeSet uniq;
-        for (TopExp_Explorer e(gf.Shape(), TopAbs_EDGE); e.More(); e.Next())
-            if (uniq.Add(e.Current())) parts.Append(e.Current());
-        BOPAlgo_BuilderFace bf(heap);
-        bf.SetFace(TopoDS::Face(f.Oriented(TopAbs_FORWARD)));
-        bf.SetShapes(parts);
-        qym_configure(bf, cx);
-        bf.Perform();
-        if (bf.HasErrors() || bf.Areas().IsEmpty()) return false;
-        // ONE REGION IS A REASON ONLY WHEN THE FACE DOES NOT TESSELLATE: eaten from one side the piece stays connected,
-        // but a contour so invalid the tessellator returns nothing makes the face vanish from the part. A healthy face
-        // whose contours merely touched is left alone: rebuilding it for nothing shifts the geometry, and the next
-        // operation (a chamfer fitted tight) stopped passing.
-        // A FACE THE TESSELLATOR COVERS WRONG counts as one that does not tessellate: a rim of a frame eaten across
-        // its front strip by two roundings meeting in its middle came back a ring of two wires along the line they met
-        // on, its triangles laid across the roundings, 333 mm^2 for a face of 288
-        if (bf.Areas().Extent() == 1) {
-            const TopoDS_Shape probe = BRepBuilderAPI_Copy(f).Shape();
-            BRepMesh_IncrementalMesh(probe, 0.1, false, 0.3, false).Perform();
-            TopLoc_Location loc;
-            const occ::handle<Poly_Triangulation> tri = BRep_Tool::Triangulation(TopoDS::Face(probe), loc);
-            if (tri.IsNull()) {
-                // no triangles at all: taken apart below
-            } else {
-                // only a plane is measured so: the chords of a curved face stand off it by its sag
-                const bool plane = BRepAdaptor_Surface(f, false).GetType() == GeomAbs_Plane;
-                const double own = area_of(f);
-                if (!plane || std::abs(triangulated_area(tri) - own) <= QYM_MESH_AREA_SHARE * own) return false;
-            }
+    // AN ALLOCATOR OF ITS OWN PER CALL: the low-level algorithms take OCCT's shared incremental allocator by default,
+    // which threads at once share; with one of its own per call they lay the same faces on threads at once as one
+    // after another (0 apart in 2400 runs).
+    occ::handle<NCollection_IncAllocator> heap = new NCollection_IncAllocator();
+    BOPAlgo_Builder gf(heap);
+    for (QymShapeList::Iterator it(raw); it.More(); it.Next()) gf.AddArgument(it.Value());
+    qym_configure(gf, cx);
+    gf.Perform();
+    if (gf.HasErrors()) return false;
+    QymShapeList parts;
+    QymShapeSet uniq;
+    for (TopExp_Explorer e(gf.Shape(), TopAbs_EDGE); e.More(); e.Next())
+        if (uniq.Add(e.Current())) parts.Append(e.Current());
+    BOPAlgo_BuilderFace bf(heap);
+    bf.SetFace(TopoDS::Face(f.Oriented(TopAbs_FORWARD)));
+    bf.SetShapes(parts);
+    qym_configure(bf, cx);
+    bf.Perform();
+    if (bf.HasErrors() || bf.Areas().IsEmpty()) return false;
+    // ONE REGION IS A REASON ONLY WHEN THE FACE DOES NOT TESSELLATE: eaten from one side the piece stays connected,
+    // but a contour so invalid the tessellator returns nothing makes the face vanish from the part. A healthy face
+    // whose contours merely touched is left alone: rebuilding it for nothing shifts the geometry, and the next
+    // operation (a chamfer fitted tight) stopped passing.
+    // A FACE THE TESSELLATOR COVERS WRONG counts as one that does not tessellate: a rim of a frame eaten across
+    // its front strip by two roundings meeting in its middle came back a ring of two wires along the line they met
+    // on, its triangles laid across the roundings, 333 mm^2 for a face of 288
+    if (bf.Areas().Extent() == 1) {
+        const TopoDS_Shape probe = BRepBuilderAPI_Copy(f).Shape();
+        BRepMesh_IncrementalMesh(probe, 0.1, false, 0.3, false).Perform();
+        TopLoc_Location loc;
+        const occ::handle<Poly_Triangulation> tri = BRep_Tool::Triangulation(TopoDS::Face(probe), loc);
+        if (tri.IsNull()) {
+            // no triangles at all: taken apart below
+        } else {
+            // only a plane is measured so: the chords of a curved face stand off it by its sag
+            const bool plane = BRepAdaptor_Surface(f, false).GetType() == GeomAbs_Plane;
+            const double own = area_of(f);
+            if (!plane || std::abs(triangulated_area(tri) - own) <= QYM_MESH_AREA_SHARE * own) return false;
         }
-        // A GUARD: the total area matches the face's, or this is a substitution of the geometry, not a repair
-        double sum = 0.0;
-        for (QymShapeList::Iterator it(bf.Areas()); it.More(); it.Next()) sum += area_of(it.Value());
-        if (!same_measure(area_of(f), sum)) return false;
-        for (QymShapeList::Iterator it(raw); it.More(); it.Next()) {
-            const TopoDS_Edge& src = TopoDS::Edge(it.Value());
-            const QymShapeList& im = gf.Modified(src);
-            if (im.IsEmpty()) continue;
-            // AN IMAGE EQUAL TO ITS SOURCE is not a replacement: an edge replaced by a wire holding that very edge
-            // sends the rebuild into endless recursion
-            if (im.Extent() == 1 && im.First().IsSame(src)) continue;
-            // THE PIECES GET THEIR 2D CURVES FROM THE SOURCE EDGE on every face that holds it (a cut edge has a second
-            // face, and that face needs the same pieces)
-            if (owners.Contains(src)) {
-                for (QymShapeList::Iterator of(owners.FindFromKey(src)); of.More(); of.Next()) {
-                    const TopoDS_Face& host = TopoDS::Face(of.Value());
-                    for (QymShapeList::Iterator k(im); k.More(); k.Next()) {
-                        const TopoDS_Edge& part = TopoDS::Edge(k.Value());
-                        double c2 = 0.0;
-                        double d2 = 0.0;
-                        if (!BRep_Tool::CurveOnSurface(part, host, c2, d2).IsNull()) continue;
-                        occ::handle<Geom2d_Curve> pc = pcurve_of_piece(src, part, host);
-                        if (pc.IsNull()) continue;  // not exact: the guards over the whole body decide
-                        bb.UpdateEdge(part, pc, host, BRep_Tool::Tolerance(src));
-                        bb.SameRange(part, true);
-                        bb.SameParameter(part, false);  // `BRepLib::SameParameter` brings it together below
-                    }
+    }
+    // A GUARD: the total area matches the face's, or this is a substitution of the geometry, not a repair
+    double sum = 0.0;
+    for (QymShapeList::Iterator it(bf.Areas()); it.More(); it.Next()) sum += area_of(it.Value());
+    if (!same_measure(area_of(f), sum)) return false;
+    for (QymShapeList::Iterator it(raw); it.More(); it.Next()) {
+        const TopoDS_Edge& src = TopoDS::Edge(it.Value());
+        const QymShapeList& im = gf.Modified(src);
+        if (im.IsEmpty()) continue;
+        // AN IMAGE EQUAL TO ITS SOURCE is not a replacement: an edge replaced by a wire holding that very edge
+        // sends the rebuild into endless recursion
+        if (im.Extent() == 1 && im.First().IsSame(src)) continue;
+        // THE PIECES GET THEIR 2D CURVES FROM THE SOURCE EDGE on every face that holds it (a cut edge has a second
+        // face, and that face needs the same pieces)
+        if (owners.Contains(src)) {
+            for (QymShapeList::Iterator of(owners.FindFromKey(src)); of.More(); of.Next()) {
+                const TopoDS_Face& host = TopoDS::Face(of.Value());
+                for (QymShapeList::Iterator k(im); k.More(); k.Next()) {
+                    const TopoDS_Edge& part = TopoDS::Edge(k.Value());
+                    double c2 = 0.0;
+                    double d2 = 0.0;
+                    if (!BRep_Tool::CurveOnSurface(part, host, c2, d2).IsNull()) continue;
+                    occ::handle<Geom2d_Curve> pc = pcurve_of_piece(src, part, host);
+                    if (pc.IsNull()) continue;  // not exact: the guards over the whole body decide
+                    bb.UpdateEdge(part, pc, host, BRep_Tool::Tolerance(src));
+                    bb.SameRange(part, true);
+                    bb.SameParameter(part, false);  // `BRepLib::SameParameter` brings it together below
                 }
             }
-            // THE PIECES ARE LAID IN ORDER ALONG THE SOURCE EDGE and face its way: out of order they give the
-            // neighbouring face a contour that cannot be walked, and the body comes out invalid
-            std::vector<TopoDS_Shape> ordered;
-            for (QymShapeList::Iterator k(im); k.More(); k.Next()) ordered.push_back(k.Value().Oriented(TopAbs_FORWARD));
-            std::sort(ordered.begin(), ordered.end(), [](const TopoDS_Shape& u, const TopoDS_Shape& v) {
-                double u0 = 0.0;
-                double u1 = 0.0;
-                double v0 = 0.0;
-                double v1 = 0.0;
-                BRep_Tool::Range(TopoDS::Edge(u), u0, u1);
-                BRep_Tool::Range(TopoDS::Edge(v), v0, v1);
-                return u0 < v0;
-            });
-            TopoDS_Wire w;
-            bb.MakeWire(w);
-            for (const TopoDS_Shape& q : ordered) bb.Add(w, q);
-            rs->Replace(src.Oriented(TopAbs_FORWARD), w);
         }
-        TopoDS_Compound pieces;
-        bb.MakeCompound(pieces);
-        for (QymShapeList::Iterator it(bf.Areas()); it.More(); it.Next()) {
-            TopoDS_Shape a = it.Value();
-            if (f.Orientation() == TopAbs_REVERSED) a.Reverse();  // the piece faces the way the source did
-            bb.Add(pieces, a);
-        }
-        rs->Replace(f, pieces);
-        return true;
-    });
+        // THE PIECES ARE LAID IN ORDER ALONG THE SOURCE EDGE and face its way: out of order they give the
+        // neighbouring face a contour that cannot be walked, and the body comes out invalid
+        std::vector<TopoDS_Shape> ordered;
+        for (QymShapeList::Iterator k(im); k.More(); k.Next()) ordered.push_back(k.Value().Oriented(TopAbs_FORWARD));
+        std::sort(ordered.begin(), ordered.end(), [](const TopoDS_Shape& u, const TopoDS_Shape& v) {
+            double u0 = 0.0;
+            double u1 = 0.0;
+            double v0 = 0.0;
+            double v1 = 0.0;
+            BRep_Tool::Range(TopoDS::Edge(u), u0, u1);
+            BRep_Tool::Range(TopoDS::Edge(v), v0, v1);
+            return u0 < v0;
+        });
+        TopoDS_Wire w;
+        bb.MakeWire(w);
+        for (const TopoDS_Shape& q : ordered) bb.Add(w, q);
+        rs->Replace(src.Oriented(TopAbs_FORWARD), w);
+    }
+    TopoDS_Compound pieces;
+    bb.MakeCompound(pieces);
+    for (QymShapeList::Iterator it(bf.Areas()); it.More(); it.Next()) {
+        TopoDS_Shape a = it.Value();
+        if (f.Orientation() == TopAbs_REVERSED) a.Reverse();  // the piece faces the way the source did
+        bb.Add(pieces, a);
+    }
+    rs->Replace(f, pieces);
+    return true;
 }
 
 /// `made` written into `s` in place, the labels `s` had absorbed before kept in front of those the repair absorbed,

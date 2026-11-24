@@ -545,6 +545,7 @@ impl HeldTool {
             follow: &self.follow,
             told: &self.told,
             preview: self.preview.as_ref(),
+            ghost: self.ghost.as_ref(),
             draft: self.product.as_ref().and_then(Product::request),
             preset: self.preset.as_ref(),
             held_as,
@@ -582,6 +583,8 @@ struct HeldTool {
     follow: Follow,
     told: Vec<Notice>,
     preview: Option<Preview>,
+    /// The ghost of a rounding the kernel refused, while that refusal stands.
+    ghost: Option<qymcad_ops::Ghost>,
     product: Option<Product>,
     previewed: Option<OpRequest>,
     shown_view: Option<ShownView>,

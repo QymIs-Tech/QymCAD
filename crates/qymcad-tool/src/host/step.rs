@@ -339,24 +339,25 @@ fn put_value(held: &mut HeldTool, put: SlotPut, how: Put) -> Result<(), HostSaid
     };
     let takes = slot.takes;
     let key = put.slot.clone();
-    let values = &mut held.state.slots.entry(put.slot).or_default().values;
-    if let Some(at) = values.iter().position(|v| *v == put.value) {
+    // the values are taken to change only where they change: a value held again or a slot full keeps the description
+    let fill = held.state.slots.entry(put.slot).or_default();
+    if let Some(at) = fill.values().iter().position(|v| *v == put.value) {
         if how == Put::Toggle {
-            values.remove(at);
+            fill.values_mut().remove(at);
             drop_item(held, &key, Some(at));
         }
         return Ok(());
     }
-    let full = |most: u32, held: usize| held >= usize::try_from(most).unwrap_or(usize::MAX);
+    let at_most = |most: u32, held: usize| held >= usize::try_from(most).unwrap_or(usize::MAX);
     match takes {
         Takes::One => {
-            *values = vec![put.value];
+            *fill.values_mut() = vec![put.value];
             drop_item(held, &key, None);
         }
-        Takes::Many { max: Some(most) } | Takes::Exactly { count: most } if full(most, values.len()) => {
-            return Err(HostSaid::SlotFull { count: values.len() });
+        Takes::Many { max: Some(most) } | Takes::Exactly { count: most } if at_most(most, fill.values().len()) => {
+            return Err(HostSaid::SlotFull { count: fill.values().len() });
         }
-        Takes::Many { .. } | Takes::Exactly { .. } => values.push(put.value),
+        Takes::Many { .. } | Takes::Exactly { .. } => fill.values_mut().push(put.value),
     }
     Ok(())
 }
@@ -550,9 +551,9 @@ pub(super) fn esc(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect> {
     match held.tool.back(&held.state) {
         Back::Released(slot) => {
             if let Some(fill) = held.state.slots.get_mut(&slot) {
-                fill.values.pop();
-                let last = fill.values.len();
-                if fill.values.is_empty() {
+                fill.values_mut().pop();
+                let last = fill.values().len();
+                if fill.values().is_empty() {
                     held.state.slots.remove(&slot);
                 }
                 drop_item(held, &slot, Some(last));
@@ -615,15 +616,18 @@ fn previewed(held: &mut HeldTool, answer: PreviewAnswer) -> Vec<HostEffect> {
         return Vec::new();
     }
     match answer.preview {
-        qymcad_ops::Preview::Refused(refusal) => {
-            let refusal = refresh::restated(&*held.tool, refusal);
+        qymcad_ops::Preview::Refused(refused) => {
+            let refusal = refresh::restated(&*held.tool, refused.refusal);
             let at = usual::refusal_place(held.tool.spec(), &held.state, held.previewed.as_ref(), &refusal);
-            held.stage = Stage::Refused { refusal, at };
+            // the preview of a result let go; the ghost of a rounding the kernel refused stands while the refusal does
             held.preview = None;
+            held.ghost = refused.ghost;
+            held.stage = Stage::Refused { refusal, at };
         }
         qymcad_ops::Preview::Pending => {}
         shown @ (qymcad_ops::Preview::Body(_) | qymcad_ops::Preview::Shown | qymcad_ops::Preview::Nothing) => {
             held.preview = Some(shown);
+            held.ghost = None;
             held.stage = Stage::Ready { preview: Some(answer.ticket) };
         }
     }

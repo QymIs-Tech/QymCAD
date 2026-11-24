@@ -17,18 +17,23 @@ std::optional<double> qym_faces_apart(const TopoDS_Edge& edge, const TopoDS_Face
     return on_a.Angle(on_b);
 }
 
-/// Whether `section` is a curve across a rounding the bridge knows, a conic with its shoulder strictly inside (0, 1).
+/// Whether `section` is a curve across a rounding the bridge knows, its one number `rho` in its range: a conic's
+/// shoulder strictly inside (0, 1), the leg of a curve continuous in curvature strictly inside (0, 0.5), as the
+/// kernel's section takes it.
 bool qym_section_known(QymFilletSection section, double rho) {
     if (section == QymFilletSection::Conic) return rho > 0.0 && rho < 1.0;
-    return section == QymFilletSection::Circular || section == QymFilletSection::CurvatureContinuous;
+    if (section == QymFilletSection::CurvatureContinuous) return rho > 0.0 && rho < 0.5;
+    return section == QymFilletSection::Circular;
 }
 
-/// The curve `section` (of shoulder `rho`, a conic) laid on every contour of `mk`: the kernel takes it per contour, so
-/// it is laid once the edges are added; the arc of the radius is the kernel's own and lays nothing.
+/// The curve `section` laid on every contour of `mk` with its one number `rho` - the shoulder of a conic, the leg of a
+/// curve continuous in curvature: the kernel takes it per contour, so it is laid once the edges are added; the arc of
+/// the radius is the kernel's own and lays nothing.
 void qym_lay_section(BRepFilletAPI_MakeFillet& mk, QymFilletSection section, double rho) {
     if (section == QymFilletSection::Circular) return;
     BlendFunc_SectionFamily family;
     family.Kind = section == QymFilletSection::Conic ? BlendFunc_ConicSection : BlendFunc_CurvatureContinuousSection;
-    family.Rho = rho;
+    if (section == QymFilletSection::Conic) family.Rho = rho;
+    if (section == QymFilletSection::CurvatureContinuous) family.Leg = rho;
     for (int ic = 1; ic <= mk.NbContours(); ++ic) mk.SetSection(family, ic);
 }

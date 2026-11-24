@@ -305,7 +305,10 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
     let own = rows.literal();
     let share = rows.literal();
     let at_point = rows.literal();
+    let start = rows.literal();
+    let end = rows.literal();
     let fillet = FilletFeature {
+        partial: FilletPartial::Span { start: start.value, end: end.value },
         source: on.body,
         edges: edge_picks(PICKED_EDGES),
         radius: radius.value,
@@ -317,8 +320,12 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
         corner: FilletCorner::Setback { distance: setback.value },
         by: FilletBy::Radius,
         section: FilletSection::Circular,
+        tangency: Value::literal(1.0),
+        overflow: BlendOverflow::KeepSurface,
     };
     let fillet = fixture::node(edit, on.part, FeatureKind::Fillet(fillet));
+    rows.keep("fillet start of its span".to_owned(), feature(fillet, FeatureField::PartStart), start.number);
+    rows.keep("fillet end of its span".to_owned(), feature(fillet, FeatureField::PartEnd), end.number);
     rows.keep("fillet radius".to_owned(), feature(fillet, FeatureField::Radius), radius.number);
     let vertex = feature(fillet, FeatureField::VertexRadius(VertexSlot { index: 0 }));
     rows.keep("fillet radius at a vertex".to_owned(), vertex, at_vertex.number);
@@ -337,6 +344,32 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
     );
     rows.keep("fillet setback of its corners".to_owned(), feature(fillet, FeatureField::Distance), setback.number);
 
+    let chamfer = chamfer_node(edit, on, rows);
+    let shell = shell_node(edit, on, rows);
+
+    let count = rows.literal();
+    let angle = rows.literal();
+    let circular = CircularArrayFeature {
+        features: Vec::new(),
+        source: on.body,
+        count: count.value,
+        angle: angle.value,
+        axis: ArrayAxis::PartZ,
+    };
+    let circular = fixture::node(edit, on.part, FeatureKind::CircularArray(circular));
+    let count_key = feature(circular, FeatureField::Count(ArrayDirection::First));
+    rows.keep("circular array count".to_owned(), count_key, count.number);
+    rows.keep("circular array angle".to_owned(), feature(circular, FeatureField::Angle), angle.number);
+
+    let linear = linear_array(edit, on, rows);
+    let mut nodes = vec![fillet, chamfer, shell, circular, linear];
+    nodes.extend(by_faces(edit, on, rows));
+    Modifiers { fillet, nodes }
+}
+
+/// A chamfer of the edges picked only by two distances, its corners mitred, kept on the surface past an edge, one set
+/// given a distance and an angle of its own.
+fn chamfer_node(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Id<Node> {
     let first = rows.literal();
     let second = rows.literal();
     let set_first = rows.literal();
@@ -357,6 +390,7 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
         },
         reach: EdgeReach::PickedOnly,
         corner: ChamferCorner::Mitre,
+        overflow: BlendOverflow::KeepSurface,
         edge_sizes: vec![set],
     };
     let chamfer = fixture::node(edit, on.part, FeatureKind::Chamfer(chamfer));
@@ -373,31 +407,23 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
         feature(chamfer, FeatureField::OwnChamferSecond(set_slot)),
         set_angle.number,
     );
+    chamfer
+}
 
+/// A shell of the face picked and its tangent chain.
+fn shell_node(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Id<Node> {
     let thickness = rows.literal();
     let side = ShellSide::Inward;
-    let shell = ShellFeature { source: on.body, open: edge_picks(1), thickness: thickness.value, side };
+    let shell = ShellFeature {
+        reach: EdgeReach::TangentChain,
+        source: on.body,
+        open: edge_picks(1),
+        thickness: thickness.value,
+        side,
+    };
     let shell = fixture::node(edit, on.part, FeatureKind::Shell(shell));
     rows.keep("shell thickness".to_owned(), feature(shell, FeatureField::Thickness), thickness.number);
-
-    let count = rows.literal();
-    let angle = rows.literal();
-    let circular = CircularArrayFeature {
-        features: Vec::new(),
-        source: on.body,
-        count: count.value,
-        angle: angle.value,
-        axis: ArrayAxis::PartZ,
-    };
-    let circular = fixture::node(edit, on.part, FeatureKind::CircularArray(circular));
-    let count_key = feature(circular, FeatureField::Count(ArrayDirection::First));
-    rows.keep("circular array count".to_owned(), count_key, count.number);
-    rows.keep("circular array angle".to_owned(), feature(circular, FeatureField::Angle), angle.number);
-
-    let linear = linear_array(edit, on, rows);
-    let mut nodes = vec![fillet, chamfer, shell, circular, linear];
-    nodes.extend(by_faces(edit, on, rows));
-    Modifiers { fillet, nodes }
+    shell
 }
 
 /// A draft, a face pushed and a thickening of the prism's body, and a prism of its profiles pushed two ways.

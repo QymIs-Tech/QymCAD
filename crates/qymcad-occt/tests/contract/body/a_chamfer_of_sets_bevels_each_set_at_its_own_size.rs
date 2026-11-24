@@ -3,7 +3,9 @@
 //! / 2 for one leg d, L a b / 2 for two legs a, b, L d^2 tan(angle) / 2 for a leg and an angle), a set of another size
 //! another volume - a set is part of what the chamfer remembers by - and a set measured from a face named does too.
 //! Two edges at a corner at legs of their own land sound; at a corner of three edges the bevels blend standing back,
-//! and a mitre of sets is refused in words. A set too big for its faces is a blend not built, no one leg said. A chain
+//! and mitred they land sound, each edge at its own legs by the exact construction - more off than all at the
+//! smaller leg, less than all at the larger (reported behaviour: a mitre of sets
+//! was refused). A set too big for its faces is a blend not built, no one leg said. A chain
 //! of tangent edges given two sizes is refused, the kernel bevelling such a chain at the size of the edge added first;
 //! the chain at one size builds.
 
@@ -50,6 +52,8 @@ fn bodies(k: &mut Kernel) {
     k.apply(Ask::new_body(BLOCK, block)).expect("the block");
     let upright = k.edge(BLOCK, UPRIGHT);
     let rounding = Work::Fillet(FilletAsk {
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![upright] },
         radius: FilletRadius::Constant { radius: Length::mm(5.0) },
         chain: ChainReach::Tangent,
@@ -65,10 +69,12 @@ struct Set {
     size: ChamferSize,
 }
 
-/// What a case comes to: the volume taken off, a sound body, a refusal, or a blend not built.
+/// What a case comes to: the volume taken off, a volume between what the same edges take off all at one leg and all
+/// at another, a sound body, a refusal, or a blend not built.
 #[derive(Debug, PartialEq)]
 enum Outcome {
     Takes(f64),
+    Between { low: f64, high: f64 },
     Sound,
     Refused(RefusalReason),
     NotBuilt,
@@ -94,6 +100,7 @@ fn outcome(k: &mut Kernel, case: &Case) -> Outcome {
         .map(|set| EdgeChamfer { edges: set.at.iter().map(|p| k.edge(case.body, *p)).collect(), size: set.size })
         .collect();
     let work = Work::Chamfer(ChamferAsk {
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges },
         size: case.size,
         sets,
@@ -111,7 +118,7 @@ fn outcome(k: &mut Kernel, case: &Case) -> Outcome {
                 return Outcome::Refused(RefusalReason::BrokenSolid);
             }
             match case.outcome {
-                Outcome::Takes(_) => Outcome::Takes(before - k.volume(OUT)),
+                Outcome::Takes(_) | Outcome::Between { .. } => Outcome::Takes(before - k.volume(OUT)),
                 Outcome::Sound | Outcome::Refused(_) | Outcome::NotBuilt => Outcome::Sound,
             }
         }
@@ -180,7 +187,7 @@ fn cases(top: NameId) -> Vec<Case> {
                 three(),
                 leg(1.0),
                 one(RIGHT, leg(1.5)),
-                Outcome::Refused(RefusalReason::ChamferMitreNotBuilt),
+                Outcome::Between { low: 1.0, high: 1.5 },
             )
         },
         Case {
@@ -210,6 +217,28 @@ fn a_chamfer_of_sets_bevels_each_set_at_its_own_size_and_refuses_two_sizes_on_on
         let came = outcome(&mut k, &case);
         let right = match (&came, &case.outcome) {
             (Outcome::Takes(got), Outcome::Takes(want)) => (got - want).abs() < WITHIN,
+            (Outcome::Takes(got), Outcome::Between { low, high }) => {
+                // the same edges with no set, all at the one leg and all at the other
+                let all_at = |k: &mut Kernel, d: f64| {
+                    let alone = Case {
+                        what: case.what,
+                        body: case.body,
+                        at: case.at.clone(),
+                        size: leg(d),
+                        sets: Vec::new(),
+                        corner: case.corner,
+                        outcome: Outcome::Takes(0.0),
+                    };
+                    outcome(k, &alone)
+                };
+                match (all_at(&mut k, *low), all_at(&mut k, *high)) {
+                    (Outcome::Takes(least), Outcome::Takes(most)) => least + WITHIN < *got && *got + WITHIN < most,
+                    (least, most) => {
+                        faults.push(format!("{}: all at one leg {least:?}, all at the other {most:?}", case.what));
+                        false
+                    }
+                }
+            }
             (got, want) => got == want,
         };
         if !right {

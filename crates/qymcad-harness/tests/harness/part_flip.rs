@@ -1,13 +1,15 @@
 //! AN EDGE OF A CHAMFER FLIPPED IN THE WINDOW: the chamfer of two distances on the top front edge of the block, "Flip
 //! an edge" pressed and the edge clicked - the edge stays picked, lies among the edges flipped, and both legs take
 //! what is typed at it; clicked again it lies as asked once more; and the edge let go from the chamfer after it was
-//! flipped takes its flip with it.
+//! flipped takes its flip with it. THE ARROW OF THE FIRST LEG: the preview of the chamfer draws an arrow from the
+//! middle of the edge into the face its first leg lies on - the top, by the axes - and flipped, into the front.
 
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point3;
 use qymcad_tool::{Aim, ChoiceKey, FieldKey, Lit, ModeIs, ModeKey, PressKey, SlotKey, SwitchIs, SwitchKey, code};
 
 use crate::part_dress::choose;
+use crate::part_refused::{ScreenLine, pixels_along};
 use crate::start;
 
 /// The top front edge of the block 40 x 30 x 10.
@@ -77,6 +79,68 @@ fn an_edge_of_a_chamfer_flipped_stays_picked_with_its_legs_and_goes_unflipped_wh
             .held(|held| Held { picked: held.state.values(&edges).len(), flipped: held.state.values(&turned).len() });
         if got != Some(Held { picked: row.picked, flipped: row.flipped }) {
             faults.push(format!("{}: {got:?}", row.what));
+        }
+        driver.quit();
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// How many pixels of the colour of a reference along an arrow make it drawn: the shaft of 4 mm is some tens of points
+/// long on the screen.
+const ARROW_AT_LEAST: usize = 15;
+/// How many frames are drawn after the trial answered before the window is looked at.
+const FRAMES_AFTER: u32 = 4;
+
+/// Which face an arrow is looked for on: where it runs from the middle of the top front edge, 1 to 4 mm along.
+struct ArrowOn {
+    what: &'static str,
+    from: Point3,
+    to: Point3,
+}
+
+/// The face an arrow is drawn on, and the face it is not.
+struct Looked<'a> {
+    on: &'a ArrowOn,
+    off: &'a ArrowOn,
+}
+
+/// The pixels of the colour of a reference along `on` on the screen.
+fn arrow_pixels(driver: &mut Driver, on: &ArrowOn) -> usize {
+    let colour = crate::sketch::role_colour(driver, qymcad_scheme::Role::Reference);
+    let from = driver.on_screen(on.from).expect("the arrow on the screen");
+    let to = driver.on_screen(on.to).expect("the arrow on the screen");
+    pixels_along(driver, ScreenLine { from, to }, colour)
+}
+
+#[test]
+fn the_preview_of_a_chamfer_draws_the_arrow_of_the_first_leg_into_its_face_and_flipped_into_the_other() {
+    let top = ArrowOn {
+        what: "on the top",
+        from: Point3 { x: 20.0, y: 1.0, z: 10.0 },
+        to: Point3 { x: 20.0, y: 3.5, z: 10.0 },
+    };
+    let front = ArrowOn {
+        what: "on the front",
+        from: Point3 { x: 20.0, y: 0.0, z: 9.0 },
+        to: Point3 { x: 20.0, y: 0.0, z: 6.5 },
+    };
+    let mut faults = Vec::new();
+    for flipped in [Vec::new(), vec![flip(), Aim::Edge(TOP_FRONT)]] {
+        let what = if flipped.is_empty() { "as asked" } else { "flipped" };
+        let mut driver = chamfer_picked(&format!("chamfer-arrow-{what}"));
+        for click in &flipped {
+            driver.click_aim(click).expect("clicked");
+        }
+        driver.type_field(&FieldKey::of(code!("leg")), "1").expect("the leg typed");
+        driver.type_field(&FieldKey::of(code!("leg2")), "2").expect("the second leg typed");
+        driver.settle().expect("the trial answered");
+        driver.frames_seen(FRAMES_AFTER, |_| {});
+        let Looked { on, off } =
+            if flipped.is_empty() { Looked { on: &top, off: &front } } else { Looked { on: &front, off: &top } };
+        let drawn = arrow_pixels(&mut driver, on);
+        let stray = arrow_pixels(&mut driver, off);
+        if drawn < ARROW_AT_LEAST || stray >= ARROW_AT_LEAST {
+            faults.push(format!("{what}: {drawn} pixels {}, {stray} {}", on.what, off.what));
         }
         driver.quit();
     }

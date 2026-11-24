@@ -132,6 +132,21 @@ pub struct MoveFeature {
     pub source: BodyRef,
     /// The move. The rebuild makes the [`qymcad_math::Placement`] from these numbers.
     pub by: MoveBy,
+    /// What stands after it: the body moved, or the body where it was and a copy of it moved; a file written before
+    /// it was kept moves the body.
+    #[serde(default)]
+    pub keeps: MoveKeeps,
+}
+
+/// WHAT A MOVE OF A BODY LEAVES: the body moved, or the body where it was and a copy of it moved - the copy a body of
+/// the part of its own, its faces named apart from the original's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MoveKeeps {
+    /// The body moved.
+    #[default]
+    Moved,
+    /// The body where it was, and a copy of it moved.
+    Both,
 }
 
 /// The six numbers of a rigid move. The placement is the turns about the part's X, then Y, then Z axes, all through

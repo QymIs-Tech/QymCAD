@@ -49,7 +49,7 @@ pub(crate) fn notes_of(found: &[Found], report: &mut RebuildReport, node: Id<Nod
                 report.found_by_place = report.found_by_place.saturating_add(1);
                 notes.push(NodeNote::FoundByPlace { was: f.was, now: f.now });
             }
-            FoundBy::OtherPiece => notes.push(NodeNote::FoundByPlace { was: f.was, now: f.now }),
+            FoundBy::OtherPiece | FoundBy::Neighbours => notes.push(NodeNote::FoundByPlace { was: f.was, now: f.now }),
             FoundBy::Absorbed | FoundBy::CanonicalEdge | FoundBy::SameRecipe | FoundBy::OnlyFace => {}
         }
     }

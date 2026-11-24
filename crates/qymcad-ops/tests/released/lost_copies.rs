@@ -49,6 +49,7 @@ fn hollow(bench: &mut Bench, ring: Ring) -> Id<Node> {
     let shell = made_node(
         bench,
         FeatureKind::Shell(ShellFeature {
+            reach: qymcad_doc::EdgeReach::PickedOnly,
             source: Bench::body_ref(turned),
             open: top,
             thickness: Value::literal(1.2),

@@ -9,6 +9,8 @@
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
+#include <optional>
+#include <Bnd_Box.hxx>
 #include <BRepAlgoAPI_Section.hxx>
 #include <BRepAlgoAPI_Splitter.hxx>
 #include <BRepBndLib.hxx>
@@ -76,6 +78,41 @@ std::unique_ptr<QymShape> placed(const QymShape& own, const gp_Trsf& t, Copy kin
     return qym_result(history, tr.Shape(), spec);
 }
 
+/// How far two boxes of bodies of a union may run into one another and the bodies still count as merely touching, as
+/// a share of the smaller box's diagonal: the gap a box keeps around its body, and no more.
+constexpr double QYM_GLUE_OVERLAP = 1.e-6;
+/// How far the volume of a glued union may stand off the sum of the volumes of its bodies, as a share of that sum: a
+/// union of bodies that only touch loses nothing; glued where they cut one another, ten overlapping cylinders came to
+/// 785 of 7118 mm^3, sound.
+constexpr double QYM_GLUE_VOLUME = 1.e-6;
+
+/// WHETHER THE BODIES OF A UNION ONLY TOUCH: no two boxes run into one another past a hair along all three axes - tiles
+/// of a grid, cubes of a chain - so a union may glue them (`BOPAlgo_GlueShift`), which skips intersecting faces that
+/// cannot cross. A box holds its body, so boxes apart hold bodies apart; boxes that overlap send the union the long way.
+bool only_touch(const std::vector<const QymShape*>& parts) {
+    std::vector<Bnd_Box> boxes;
+    for (const QymShape* p : parts) {
+        Bnd_Box box;
+        BRepBndLib::Add(p->shape, box);
+        if (box.IsVoid()) return false;
+        boxes.push_back(box);
+    }
+    for (size_t i = 0; i < boxes.size(); ++i) {
+        for (size_t j = i + 1; j < boxes.size(); ++j) {
+            const double hair =
+                QYM_GLUE_OVERLAP * std::sqrt(std::min(boxes[i].SquareExtent(), boxes[j].SquareExtent()));
+            const gp_Pnt a0 = boxes[i].CornerMin(), a1 = boxes[i].CornerMax();
+            const gp_Pnt b0 = boxes[j].CornerMin(), b1 = boxes[j].CornerMax();
+            const double ox = std::min(a1.X(), b1.X()) - std::max(a0.X(), b0.X());
+            const double oy = std::min(a1.Y(), b1.Y()) - std::max(a0.Y(), b0.Y());
+            const double oz = std::min(a1.Z(), b1.Z()) - std::max(a0.Z(), b0.Z());
+            const double gaps = 2.0 * (boxes[i].GetGap() + boxes[j].GetGap()) + hair;
+            if (ox > gaps && oy > gaps && oz > gaps) return false;
+        }
+    }
+    return true;
+}
+
 /// ONE UNION OF MANY BODIES: every argument intersected once rather than a chain of pairwise unions. The chain
 /// accumulated error: on a hollow part with a conical wall the third union came out empty, and on neighbouring
 /// combinations the same union gave different volumes by the order of its operands (3954.2 against 4008.1). The first
@@ -84,10 +121,29 @@ QymStatus united(const QymContext& cx, const std::vector<const QymShape*>& parts
     QymShapeList args;
     QymShapeList tools;
     for (const QymShape* p : parts) (args.IsEmpty() ? args : tools).Append(p->shape);
-    BRepAlgoAPI_Fuse fuse;
+    // bodies that only touch are glued, and the glue kept only where the union holds the volume of its bodies
+    std::optional<BRepAlgoAPI_Fuse> glued;
+    if (only_touch(parts)) {
+        glued.emplace();
+        glued->SetGlue(BOPAlgo_GlueShift);
+        // exact, and read off the shapes alone: the bodies held are read by other threads, their memos are not written
+        const auto volume = [&](const TopoDS_Shape& shape) {
+            double v = 0.0;
+            for (TopExp_Explorer ex(shape, TopAbs_SOLID); ex.More(); ex.Next()) v += qym_solid_volume(ex.Current(), cx.parallel);
+            return v;
+        };
+        double sum = 0.0;
+        for (const QymShape* p : parts) sum += volume(p->shape);
+        const bool built = qym_boolean_many(*glued, cx, args, tools, QymGaps::Kept);
+        if (!built || std::abs(volume(glued->Shape()) - sum) > QYM_GLUE_VOLUME * sum) glued.reset();
+    }
+    BRepAlgoAPI_Fuse plain;
+    BRepAlgoAPI_Fuse& fuse = glued ? *glued : plain;
     // An empty union is not a result but lost copies: four copies over 360 deg once gave a body of 2078 instead of
     // about 8000, three copies of four gone without a word.
-    if (!qym_boolean_many(fuse, cx, args, tools, QymGaps::Welded) || qym_kind_of(fuse.Shape()) == QymBodyKind::Empty)
+    if (!glued && !qym_boolean_many(fuse, cx, args, tools, QymGaps::Welded))
+        return empty_result("union", "the union of the bodies came out empty");
+    if (qym_kind_of(fuse.Shape()) == QymBodyKind::Empty)
         return empty_result("union", "the union of the bodies came out empty");
     QymBuilderHistory history(fuse);
     QymResultSpec spec;
@@ -133,8 +189,9 @@ extern "C" QymStatus qym_build_boolean(const QymContext* cx, const QymBooleanAsk
         if (!qym_is_ok(need)) return need;
         if (!qym_alive(ask->base)) return qym_not_held(QymInput::Source, "boolean");
         if (!qym_alive(ask->tool)) return qym_not_held(QymInput::Tool, "boolean");
-        const QymShape base = qym_own_copy(*ask->base);
-        const QymShape tool = qym_own_copy(*ask->tool);
+        // handed as held: the boolean is non-destructive (`qym_boolean_many`)
+        const QymShape& base = *ask->base;
+        const QymShape& tool = *ask->tool;
         // TWO LABEL SPACES MERGE rather than one being renumbered: the base gives every label, the tool the labels its
         // recipe made, so the wall of a pocket keeps the label of the tool's wall instead of a number of the walk that
         // drifted with any edit of the tool. The kind of operation travels into the refusal: "the cut came out empty"
@@ -178,7 +235,7 @@ extern "C" QymStatus qym_build_pattern(const QymContext* cx, const QymPatternAsk
         if (!qym_alive(ask->source)) return qym_not_held(QymInput::Source, "pattern");
         if (!qym_slice_ok(ask->copies)) return qym_fault("pattern", "null placement list");
         if (ask->copies.len < 2) return qym_nothing_named(QymNamed::Copies, "pattern");
-        const QymShape own = qym_own_copy(*ask->source);
+        const QymShape& own = *ask->source;
         // Copy zero is the source in its own place and keeps its labels: references made before the pattern existed
         // keep working. Every other copy is labelled before the union: after it every copy would carry the labels of
         // the original, and nothing would be left to tell them apart.
@@ -216,7 +273,7 @@ extern "C" QymStatus qym_build_mirror(const QymContext* cx, const QymMirrorAsk* 
         if (!qym_pln(ask->plane, plane)) return qym_fault("mirror", "the plane has no normal");
         gp_Trsf t;
         t.SetMirror(plane.Position().Ax2());
-        const QymShape own = qym_own_copy(*ask->source);
+        const QymShape& own = *ask->source;
         // the image labelled as the second instance of the operation, or left with the labels it reflects: kept beside
         // the original without labels of its own, the two halves could not be told apart
         std::unique_ptr<QymShape> image =
@@ -297,6 +354,8 @@ TopoDS_Shape section_faces(const QymContext& cx, const TopoDS_Shape& body, const
     BRepAlgoAPI_Section section(body, plane, false);
     qym_configure(section, cx);
     section.Approximation(true);
+    // the body is the one held, handed as it is: the section writes into none of it
+    section.SetNonDestructive(true);
     section.Build();
     TopoDS_Compound none;
     BRep_Builder bb;
@@ -383,7 +442,7 @@ extern "C" QymStatus qym_build_split_body(const QymContext* cx, const QymPlaneAs
             return qym_refuse(QymReason::NeedsSolid, "split", "only a solid is split into pieces");
         gp_Pln plane;
         if (!qym_pln(ask->plane, plane)) return qym_fault("split", "the plane has no normal");
-        const QymShape own = qym_own_copy(*ask->shape);
+        const QymShape& own = *ask->shape;
         Bnd_Box box;
         BRepBndLib::Add(own.shape, box);
         if (box.IsVoid()) return empty_result("split", "the body holds nothing");

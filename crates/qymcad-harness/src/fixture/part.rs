@@ -73,6 +73,20 @@ pub(super) fn cylinder_body(driver: &mut Driver, setup: Setup) -> Result<(), Dri
     cylinder(driver, Round { centre: Point2 { x: 20.0, y: 15.0 }, radius: 10.0 }, 10.0)
 }
 
+/// The middles of the front uprights of the block, rounded by [`block_with_posts`].
+pub(super) const UPRIGHTS: [Point3; 2] = [Point3 { x: 0.0, y: 0.0, z: 5.0 }, Point3 { x: 40.0, y: 0.0, z: 5.0 }];
+/// The radius the uprights are rounded at, mm.
+pub(super) const POSTS_RADIUS: f64 = 3.0;
+
+/// The block with its front uprights rounded [`POSTS_RADIUS`], through the fillet tool.
+pub(super) fn block_with_posts(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+    block_fixture(driver, setup)?;
+    let fillet = driver.tool(PART, code!("fillet"))?;
+    driver.clear_selection()?;
+    let picks = UPRIGHTS.iter().map(|at| Aim::Edge(*at)).collect();
+    driver.use_tool(&ToolUse::of(fillet, picks, vec![Typed::number(code!("radius"), POSTS_RADIUS)]))
+}
+
 /// The block with its top and its front copied out as sheets.
 pub(super) fn block_and_two_sheets(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
     block_fixture(driver, setup)?;

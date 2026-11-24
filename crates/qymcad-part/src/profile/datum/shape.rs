@@ -44,7 +44,7 @@ pub(super) fn hit(tool: &Hooked, spec: &ToolSpec, state: &ToolState, pick: &Pick
     // two points held, the next click starts a new pair with it as its first
     if put.slot == keys.points && state.values(&keys.points).len() >= 2 {
         let mut next = state.clone();
-        next.slots.insert(keys.points.clone(), SlotFill { values: vec![put.value] });
+        next.slots.insert(keys.points.clone(), SlotFill::of(vec![put.value]));
         return HitAnswer::Replace(Box::new(next));
     }
     if put.slot == keys.points && state.values(&keys.points).contains(&put.value) {
@@ -375,7 +375,7 @@ pub(super) fn vertex_at(read: &ToolRead<'_>, element: &Element) -> Option<Point3
 
 /// A slot of the state given these values.
 fn put(state: &mut ToolState, slot: &SlotKey, values: Vec<SlotValue>) {
-    state.slots.insert(slot.clone(), SlotFill { values });
+    state.slots.insert(slot.clone(), SlotFill::of(values));
 }
 
 /// The elements a reference names, as elements of `body`; none for a part whose nodes make no body.

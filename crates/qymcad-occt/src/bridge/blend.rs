@@ -7,23 +7,23 @@
 )]
 
 use qymcad_kernel_port::{
-    BlendEdgeFault, BlendStage, ChainReach, ChamferCorner, EdgeRadius, FilletCorner, FilletSection, NameId,
-    RadiusAlong, RadiusAt, RadiusTransition, ReferenceFace, RefusalReason,
+    BlendEdgeFault, BlendOverflow, BlendStage, ChainReach, ChamferCorner, EdgeRadius, FilletCorner, FilletPartial,
+    FilletSection, NameId, RadiusAlong, RadiusAt, RadiusTransition, ReferenceFace, RefusalReason,
 };
-use qymcad_math::{Angle, Length};
+use qymcad_math::{Angle, Length, Point3, Unit3};
 
 use crate::ffi::{
     Code, QymAloneAsk, QymAloneTry, QymBlendChainAsk, QymBlendCorners, QymBlendKeptAsk, QymBlendLimit,
     QymBlendLimitAsk, QymChainReach, QymChamferAsk, QymChamferSize, QymEdgeChamferRow, QymEdgeFault, QymEdgeRadii,
-    QymEdgeRadiusRow, QymFilletAsk, QymFilletRadius, QymFilletSection, QymLegAndAngle, QymRadiusAlong, QymRadiusAt,
-    QymRadiusTransition, QymReferenceFace, QymRoomOut, QymRoomTag, QymSlice, QymTwoLegs, QymVertexRadii,
-    qym_ask_blend_chain, qym_blend_kept_in, qym_blend_room, qym_build_blend_limit, qym_build_chamfer, qym_build_fillet,
-    qym_fillet_alone,
+    QymEdgeRadiusRow, QymFilletAsk, QymFilletRadius, QymFilletSection, QymLegAndAngle, QymLegRow, QymName, QymOverflow,
+    QymPartial, QymRadiusAlong, QymRadiusAt, QymRadiusTransition, QymReferenceFace, QymRoomOut, QymRoomTag, QymSlice,
+    QymTwoLegs, QymVertexRadii, qym_ask_blend_chain, qym_ask_chamfer_legs, qym_blend_kept_in, qym_blend_room,
+    qym_build_blend_limit, qym_build_chamfer, qym_build_fillet, qym_fillet_alone,
 };
 
 use super::handles::{rows_out, shape_out};
 use super::status::{BlendCame, Refused, Why, check};
-use super::{Context, Label, Shape, name_record, name_records, point_record};
+use super::{Context, Label, Shape, name_record, name_records, point_of, point_record, unit_of};
 
 /// How near a vertex of the body a point of a radius at a vertex matches it: 1e-6 mm, the point coming from a
 /// rebuild of the same body, so "nearly the same vertex" would be the neighbouring one.
@@ -37,6 +37,8 @@ pub(crate) struct FilletForm {
     pub(crate) corner: FilletCorner,
     /// The curve across them.
     pub(crate) section: FilletSection,
+    /// How much of each edge they round.
+    pub(crate) partial: FilletPartial,
 }
 
 /// The radius of a fillet at the size it is built at.
@@ -157,10 +159,20 @@ pub(crate) struct Blended<'a> {
     pub(crate) chain: ChainReach,
     /// The edges of a bevel whose first leg lies on the other face of their pair; none for a rounding.
     pub(crate) turned: &'a [NameId],
+    /// What the blend does where its contact runs off its face past an edge.
+    pub(crate) overflow: BlendOverflow,
+}
+
+/// The code of what a blend does where its contact runs off its face.
+fn overflow_record(overflow: BlendOverflow) -> Code<QymOverflow> {
+    Code::of(match overflow {
+        BlendOverflow::KeepEdge => QymOverflow::KeepEdge,
+        BlendOverflow::KeepSurface => QymOverflow::KeepSurface,
+    })
 }
 
 /// The code of how far a blend reaches along tangent edges.
-fn chain_record(chain: ChainReach) -> Code<QymChainReach> {
+pub(super) fn chain_record(chain: ChainReach) -> Code<QymChainReach> {
     Code::of(match chain {
         ChainReach::Tangent => QymChainReach::Tangent,
         ChainReach::Asked => QymChainReach::Asked,
@@ -172,15 +184,21 @@ fn section_record(section: FilletSection) -> Code<QymFilletSection> {
     Code::of(match section {
         FilletSection::Circular => QymFilletSection::Circular,
         FilletSection::Conic { .. } => QymFilletSection::Conic,
-        FilletSection::CurvatureContinuous => QymFilletSection::CurvatureContinuous,
+        FilletSection::CurvatureContinuous { .. } => QymFilletSection::CurvatureContinuous,
     })
 }
 
-/// The shoulder of the curve across a rounding as the request carries it: a conic's, nought for any other curve.
+/// The share of the kernel's curve at the weight 1 of a curve continuous in curvature: its second pole 0.15 of the way
+/// from where it touches a face to where the tangents meet (`BlendFunc_SectionFamily::Leg`).
+const LEG_AT_WEIGHT_ONE: f64 = 0.15;
+
+/// The one number of the curve across a rounding as the request carries it: a conic's shoulder, the leg of a curve
+/// continuous in curvature - its weight times [`LEG_AT_WEIGHT_ONE`] - nought for the arc.
 fn rho_record(section: FilletSection) -> f64 {
     match section {
         FilletSection::Conic { rho } => rho.share,
-        FilletSection::Circular | FilletSection::CurvatureContinuous => 0.0,
+        FilletSection::CurvatureContinuous { weight } => weight.share * LEG_AT_WEIGHT_ONE,
+        FilletSection::Circular => 0.0,
     }
 }
 
@@ -191,6 +209,8 @@ pub(crate) struct AloneReach {
     pub(crate) chain: ChainReach,
     /// The curve across each rounding tried.
     pub(crate) section: FilletSection,
+    /// What each rounding tried does where its contact runs off its face.
+    pub(crate) overflow: BlendOverflow,
 }
 
 /// The record of a reference face.
@@ -225,6 +245,7 @@ impl RadiusLists {
                     .map(|r| QymRadiusAlong {
                         edge: name_record(r.edge),
                         from: point_record(r.from),
+                        toward: point_record(r.toward),
                         share: r.share.share,
                         radius: r.radius.mm,
                     })
@@ -284,6 +305,19 @@ pub(crate) fn fillet(
             FilletCorner::Setback { distance } => distance.mm,
         },
         rho: rho_record(form.section),
+        overflow: overflow_record(blended.overflow),
+        partial: Code::of(match form.partial {
+            FilletPartial::Whole => QymPartial::Whole,
+            FilletPartial::Span { .. } => QymPartial::Span,
+        }),
+        part_start: match form.partial {
+            FilletPartial::Whole => 0.0,
+            FilletPartial::Span { start, .. } => start.share,
+        },
+        part_end: match form.partial {
+            FilletPartial::Whole => 1.0,
+            FilletPartial::Span { end, .. } => end.share,
+        },
     };
     let mut faults = vec![Code::of(QymEdgeFault::Clear); names.len()];
     let made = shape_out("fillet/build", |out| {
@@ -323,6 +357,43 @@ fn legs_record(legs: ChamferLegs) -> QymChamferSize {
     }
 }
 
+/// The lists a request of a chamfer points at, held for the call: the edges asked, the edges turned, and the edges of
+/// the sets each with the size of its set.
+struct ChamferRecords {
+    names: Vec<QymName>,
+    turned: Vec<QymName>,
+    own: Vec<QymEdgeChamferRow>,
+}
+
+impl ChamferRecords {
+    /// The lists of `blended` and `sets`.
+    fn of(blended: &Blended<'_>, sets: &[EdgeLegs]) -> ChamferRecords {
+        let own = sets
+            .iter()
+            .flat_map(|set| {
+                let size = legs_record(set.legs);
+                set.edges.iter().map(move |edge| QymEdgeChamferRow { edge: name_record(*edge), size })
+            })
+            .collect();
+        ChamferRecords { names: name_records(blended.edges), turned: name_records(blended.turned), own }
+    }
+
+    /// The request of the chamfer of `blended` at `legs`, its corners standing back `setback` (zero: as they meet),
+    /// pointing at these lists.
+    fn ask(&self, blended: &Blended<'_>, legs: ChamferLegs, setback: f64) -> QymChamferAsk {
+        QymChamferAsk {
+            source: blended.source.ptr(),
+            edges: QymSlice::of(&self.names),
+            size: legs_record(legs),
+            chain: chain_record(blended.chain),
+            setback,
+            own: QymSlice::of(&self.own),
+            turned: QymSlice::of(&self.turned),
+            overflow: overflow_record(blended.overflow),
+        }
+    }
+}
+
 /// The edges of `blended` bevelled at `legs`, the edges of `sets` at the legs of their set.
 pub(crate) fn chamfer(
     cx: &Context,
@@ -332,27 +403,13 @@ pub(crate) fn chamfer(
     corner: ChamferCorner,
 ) -> Result<Shape, Refused> {
     qymcad_math::work::did(qymcad_math::work::WorkKind::BlendBuilt, 1);
-    let names = name_records(blended.edges);
-    let turned = name_records(blended.turned);
-    let own: Vec<QymEdgeChamferRow> = sets
-        .iter()
-        .flat_map(|set| {
-            let size = legs_record(set.legs);
-            set.edges.iter().map(move |edge| QymEdgeChamferRow { edge: name_record(*edge), size })
-        })
-        .collect();
-    let ask = QymChamferAsk {
-        source: blended.source.ptr(),
-        edges: QymSlice::of(&names),
-        size: legs_record(legs),
-        chain: chain_record(blended.chain),
-        setback: match corner {
-            ChamferCorner::Flat | ChamferCorner::Mitre => 0.0,
-            ChamferCorner::Blend { setback } => setback.mm,
-        },
-        own: QymSlice::of(&own),
-        turned: QymSlice::of(&turned),
+    let records = ChamferRecords::of(&blended, sets);
+    let setback = match corner {
+        ChamferCorner::Flat | ChamferCorner::Mitre => 0.0,
+        ChamferCorner::Blend { setback } => setback.mm,
     };
+    let ask = records.ask(&blended, legs, setback);
+    let names = &records.names;
     let mut faults = vec![Code::of(QymEdgeFault::Clear); names.len()];
     let made = shape_out("chamfer/build", |out| {
         // SAFETY: the request, its list and the shape it points to live for the call; `out` points at a local and
@@ -360,6 +417,53 @@ pub(crate) fn chamfer(
         unsafe { qym_build_chamfer(cx.record(), &raw const ask, out, faults.as_mut_ptr()) }
     });
     with_faults(made, blended.edges, &faults)
+}
+
+/// The face the first leg of an edge of a chamfer lies on: the middle of the edge, the direction from there into that
+/// face, and the face where it carries a label.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LegRow {
+    /// The edge, by the name it was asked by.
+    pub(crate) edge: NameId,
+    /// The middle of the edge.
+    pub(crate) at: Point3,
+    /// The direction into the face of the first leg.
+    pub(crate) into: Unit3,
+    /// The direction of the edge there.
+    pub(crate) along: Unit3,
+    /// The face, where it carries a label.
+    pub(crate) face: Option<Label>,
+}
+
+/// The face the first leg of each edge of the chamfer of `blended` at `legs` and `sets` lies on, read as its build
+/// reads it; no row for an edge bevelled by one leg.
+pub(crate) fn chamfer_legs(
+    cx: &Context,
+    blended: Blended<'_>,
+    legs: ChamferLegs,
+    sets: &[EdgeLegs],
+) -> Result<Vec<LegRow>, Refused> {
+    let step = "ask/chamfer-legs";
+    let records = ChamferRecords::of(&blended, sets);
+    let ask = records.ask(&blended, legs, 0.0);
+    let rows: Vec<QymLegRow> = rows_out(step, |out| {
+        // SAFETY: the context, the request, its lists and the shape it points to live for the call; `out` points at a
+        // local.
+        unsafe { qym_ask_chamfer_legs(cx.record(), &raw const ask, out) }
+    })?;
+    // a direction the kernel could not tell is no row
+    Ok(rows
+        .into_iter()
+        .filter_map(|r| {
+            Some(LegRow {
+                edge: NameId::from_bits(r.edge.bits),
+                at: point_of(r.at),
+                into: unit_of(r.into)?,
+                along: unit_of(r.along)?,
+                face: Label::of(r.face),
+            })
+        })
+        .collect())
 }
 
 /// Where the blend of an edge stopped, as the kernel told it; `None` for an edge it named no fault on, or a code of
@@ -374,6 +478,8 @@ fn edge_stage(fault: Code<QymEdgeFault>) -> Option<BlendStage> {
         QymEdgeFault::Corner => Some(BlendStage::Corner),
         QymEdgeFault::Crossing => Some(BlendStage::Crossing),
         QymEdgeFault::FaceEaten => Some(BlendStage::FaceEaten),
+        QymEdgeFault::NotSound => Some(BlendStage::NotSound),
+        QymEdgeFault::OverCeiling => Some(BlendStage::OverCeiling),
     }
 }
 
@@ -407,9 +513,9 @@ pub(crate) fn limit(
     blended: Blended<'_>,
     size: BlendSize,
     corners: LimitCorners,
+    sets: &[EdgeLegs],
 ) -> Result<Shape, Refused> {
-    let names = name_records(blended.edges);
-    let turned = name_records(blended.turned);
+    let records = ChamferRecords::of(&blended, sets);
     let blend = match size {
         BlendSize::Fillet { radius } => QymBlendLimit::Fillet { radius: radius.mm },
         BlendSize::Chamfer { first, second, from } => {
@@ -423,14 +529,15 @@ pub(crate) fn limit(
     };
     let ask = QymBlendLimitAsk {
         source: blended.source.ptr(),
-        edges: QymSlice::of(&names),
+        edges: QymSlice::of(&records.names),
         blend,
         chain: chain_record(blended.chain),
         corners: Code::of(match corners {
             LimitCorners::Apart => QymBlendCorners::Apart,
             LimitCorners::Mitred => QymBlendCorners::Mitred,
         }),
-        turned: QymSlice::of(&turned),
+        turned: QymSlice::of(&records.turned),
+        own: QymSlice::of(&records.own),
     };
     shape_out("blend/limit", |out| {
         // SAFETY: the request, its list and the shape it points to live for the call; `out` points at a local.
@@ -461,8 +568,9 @@ pub(crate) fn room(cx: &Context, blended: Blended<'_>) -> Result<Vec<Room>, Refu
         blend: QymBlendLimit::Fillet { radius: 1.0 },
         chain: chain_record(blended.chain),
         corners: Code::of(QymBlendCorners::Apart),
-        // a rounding has no legs to turn
+        // a rounding has no legs to turn, and no sizes of its own
         turned: QymSlice::of(&[]),
+        own: QymSlice::of(&[]),
     };
     let mut rooms = vec![QymRoomOut { tag: Code::of(QymRoomTag::Unbounded), largest: 0.0 }; names.len()];
     // SAFETY: the request, its list and the shape it points to live for the call; `rooms` has one place an edge.
@@ -512,6 +620,7 @@ pub(crate) fn fillet_alone(
         chain: chain_record(reach.chain),
         section: section_record(reach.section),
         rho: rho_record(reach.section),
+        overflow: overflow_record(reach.overflow),
     };
     let mut took = vec![0_u32; records.len()];
     // SAFETY: the request, its list and the shape it points to live for the call; `took` has one place a try.
@@ -536,6 +645,34 @@ pub(crate) fn kept_in(cx: &Context, pair: BlendPair<'_>, reach: Length) -> Resul
     // SAFETY: the context, the request and both shapes it points to live for the call; the entry writes nothing.
     let status = unsafe { qym_blend_kept_in(cx.record(), &raw const ask) };
     check(&status, "blend/check")
+}
+
+/// The full round of the face whose edges are `edges`: the radius inscribed in it and its two flat sides running the
+/// same way, and the two edges it shares with them.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FullRound {
+    /// The radius.
+    pub(crate) radius: Length,
+    /// The edge of the face with its first side.
+    pub(crate) first: NameId,
+    /// The edge of the face with its second side.
+    pub(crate) second: NameId,
+}
+
+/// The full round of the face of `shape` whose edges are `edges`, or its refusal `FullRoundNotFound`.
+pub(crate) fn full_round(cx: &Context, shape: &Shape, edges: &[NameId]) -> Result<FullRound, Refused> {
+    let step = "ask/full-round";
+    let names = name_records(edges);
+    let ask = crate::ffi::QymFullRoundAsk { shape: shape.ptr(), edges: QymSlice::of(&names) };
+    let mut out = crate::ffi::QymFullRoundOut { radius: 0.0, first: QymName { bits: 0 }, second: QymName { bits: 0 } };
+    // SAFETY: the context, the request, its list and the shape it points to live for the call; `out` is a local.
+    let status = unsafe { crate::ffi::qym_ask_full_round(cx.record(), &raw const ask, &raw mut out) };
+    check(&status, step)?;
+    Ok(FullRound {
+        radius: Length::mm(out.radius),
+        first: NameId::from_bits(out.first.bits),
+        second: NameId::from_bits(out.second.bits),
+    })
 }
 
 /// The edges a blend of `edges` of `shape` takes, reaching along their tangent chain as `chain` asks: the chains the

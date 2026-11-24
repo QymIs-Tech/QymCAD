@@ -71,8 +71,9 @@ same_cases!(
 /// hand, so a case named on one side only fails the build.
 macro_rules! feature_fields {
     ($($case:ident),+ $(,)?) => {
-        /// A number of a node, as the package writes it; `None` for the one number the package does not carry yet
-        /// (the step of a linear array along its own direction).
+        /// A number of a node, as the package writes it; `None` for the numbers the package does not carry (the step of
+        /// a linear array along its own direction, the weight of the tangency of a fillet's curve, the start and the
+        /// end of the span of a partial fillet).
         pub(crate) fn feature_field_out(field: FeatureField) -> Option<wit::FeatureField> {
             Some(match field {
                 $(FeatureField::$case => wit::FeatureField::$case,)+
@@ -89,7 +90,10 @@ macro_rules! feature_fields {
                 FeatureField::PointRadius(slot) => wit::FeatureField::PointRadius(slot.index),
                 FeatureField::OwnChamferDistance(slot) => wit::FeatureField::OwnChamferDistance(slot.index),
                 FeatureField::OwnChamferSecond(slot) => wit::FeatureField::OwnChamferSecond(slot.index),
-                FeatureField::StepAlong(_) => return None,
+                FeatureField::StepAlong(_)
+                | FeatureField::TangencyWeight
+                | FeatureField::PartStart
+                | FeatureField::PartEnd => return None,
             })
         }
 

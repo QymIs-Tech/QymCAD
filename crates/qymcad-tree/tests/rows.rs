@@ -166,7 +166,13 @@ fn shell_of(start: &mut Start, source: BodyRef) -> Id<Node> {
     let open = TopoRef { query: TopoQuery::Picks(Vec::new()), expect: Cardinality::Any };
     node(
         start,
-        &FeatureKind::Shell(ShellFeature { source, open, thickness: Value::literal(1.25), side: ShellSide::Inward }),
+        &FeatureKind::Shell(ShellFeature {
+            reach: qymcad_doc::EdgeReach::PickedOnly,
+            source,
+            open,
+            thickness: Value::literal(1.25),
+            side: ShellSide::Inward,
+        }),
     )
 }
 

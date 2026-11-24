@@ -234,17 +234,31 @@ fn walk(left: &mut BTreeSet<Side>, at_node: &BTreeMap<usize, Vec<Side>>, start: 
 fn edge_of(name: NameId, run: &[Point3]) -> Option<MeshEdge<NameId>> {
     let start = *run.first()?;
     let end = *run.last()?;
-    let lengths: Vec<f64> = run.windows(2).map(|w| w[0].distance(w[1])).collect();
-    let half = lengths.iter().sum::<f64>() * 0.5;
+    let ChordAt { at: middle, chord } = at_share(run, 0.5)?;
+    let tangent: Unit3 = (*run.get(chord + 1)? - *run.get(chord)?).unit()?;
+    // a run of two points is a line: the display mesh draws a line through its ends alone
+    let shape = if run.len() == 2 { EdgeShape::Straight } else { EdgeShape::Other };
+    Some(MeshEdge { name, start, end, middle, tangent, shape, face_normal: None })
+}
+
+/// The point of a line of points at a share of its length from its first point, and the chord it lies on.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ChordAt {
+    /// The point.
+    pub(crate) at: Point3,
+    /// The place of the first point of the chord holding it.
+    pub(crate) chord: usize,
+}
+
+/// THE POINT OF THE LINE `points` AT `share` OF ITS LENGTH from its first point, on the first chord of some length that
+/// reaches it: the one walk along a line of points to a share of it. `None` for a line with no chord of any length.
+pub(crate) fn at_share(points: &[Point3], share: f64) -> Option<ChordAt> {
+    let wanted = share * points.windows(2).map(|w| w[0].distance(w[1])).sum::<f64>();
     let mut gone = 0.0;
-    for (at, length) in lengths.iter().enumerate() {
-        if gone + length >= half && *length > 0.0 {
-            let (from, to) = (run.get(at)?, run.get(at + 1)?);
-            let middle = from.lerp(*to, (half - gone) / length);
-            let tangent: Unit3 = (*to - *from).unit()?;
-            // a run of two points is a line: the display mesh draws a line through its ends alone
-            let shape = if run.len() == 2 { EdgeShape::Straight } else { EdgeShape::Other };
-            return Some(MeshEdge { name, start, end, middle, tangent, shape, face_normal: None });
+    for (chord, w) in points.windows(2).enumerate() {
+        let length = w[0].distance(w[1]);
+        if gone + length >= wanted && length > 0.0 {
+            return Some(ChordAt { at: w[0].lerp(w[1], ((wanted - gone) / length).clamp(0.0, 1.0)), chord });
         }
         gone += length;
     }

@@ -29,15 +29,18 @@ use qymcad_doc::{
     RefusalCode, RefusalPlace, SketchRec, UndoCap,
 };
 use qymcad_jobs::{Job, JobEnd, JobId, JobWatch};
-use qymcad_kernel_port::{BodyOperation, NameId, TrialOutcome};
+use qymcad_kernel_port::{
+    Answer, BodyOperation, ChamferSize, FilletRadius, FirstLeg, KernelRefusal, NameId, Question, StationCount,
+    TrialOutcome, Work,
+};
 use qymcad_mesh::Triangle3;
 use qymcad_ops::{
-    ApplyCtx, ContextPath, FeatureOp, NewFeature, OpRequest, Operation, OpsSettle, PreviewBody, ReadAnswer,
-    SketchReadings, SolveAnswer, StepDoes, TrialAnswer, TrialProbe, drag_sketch_on, read_sketch_on, run,
+    ApplyCtx, ContextPath, FeatureOp, Ghost, NewFeature, OpRequest, Operation, OpsSettle, PreviewBody, ReadAnswer,
+    Ribbon, SketchReadings, SolveAnswer, StepDoes, TrialAnswer, TrialProbe, drag_sketch_on, read_sketch_on, run,
     solve_sketch_on,
 };
 use qymcad_phrase::{Phrase, key};
-use qymcad_rebuild::{Derived, DerivedRev, KernelHost, TrialTry, body_operation};
+use qymcad_rebuild::{AskAnswer, Derived, DerivedRev, KernelHost, TrialTry, body_operation};
 use qymcad_solver::sketch::{DiagnosisMemo, Drag, SketchProblem};
 use qymcad_threads::ThreadBudget;
 
@@ -145,6 +148,8 @@ pub(crate) struct TrialDone {
     pub(crate) answer: TrialAnswer,
     /// What it would land, when it builds a body.
     pub(crate) outcome: Option<PreviewBody>,
+    /// The ghost of a rounding the kernel refused.
+    pub(crate) ghost: Option<Ghost>,
 }
 
 /// An ask waiting for the person to stop typing.
@@ -470,7 +475,13 @@ pub(crate) fn trial_job(work: TrialWork) -> Box<dyn Job<JobOut>> {
             return JobEnd::Stopped;
         }
         let Waiting { ask, at, .. } = work.ask;
-        JobEnd::Finished(JobOut::Trial(Box::new(TrialDone { ask, at, answer: tried.answer, outcome: tried.outcome })))
+        JobEnd::Finished(JobOut::Trial(Box::new(TrialDone {
+            ask,
+            at,
+            answer: tried.answer,
+            outcome: tried.outcome,
+            ghost: tried.ghost,
+        })))
     })
 }
 
@@ -478,11 +489,12 @@ pub(crate) fn trial_job(work: TrialWork) -> Box<dyn Job<JobOut>> {
 struct Found {
     answer: TrialAnswer,
     outcome: Option<PreviewBody>,
+    ghost: Option<Ghost>,
 }
 
 /// The answer of a refusal.
 fn refused(refusal: Refusal) -> Found {
-    Found { answer: TrialAnswer::Refused(refusal), outcome: None }
+    Found { answer: TrialAnswer::Refused(refusal), outcome: None, ghost: None }
 }
 
 /// The kernel's trial of `op`, without waiting for the session.
@@ -490,16 +502,64 @@ fn kernel_trial(work: &TrialWork, op: &BodyOperation, watch: &JobWatch<'_>) -> F
     match work.kernel.trial_if_free(op, watch.stop) {
         TrialTry::Tried(Ok(trial)) => {
             let fresh = fresh_faces(&work.derived, op, &trial);
-            let view = work.head.view();
-            let part = qymcad_ops::component_worked_in(view, &work.context);
-            let world = qymcad_doc::component_world(&view, part, work.derived.assembly())
-                .unwrap_or(qymcad_math::Placement::IDENTITY);
-            Found { answer: TrialAnswer::Fits, outcome: Some(PreviewBody { trial, fresh, world }) }
+            let world = part_world(work);
+            let legs = first_legs(work, op);
+            Found { answer: TrialAnswer::Fits, outcome: Some(PreviewBody { trial, fresh, world, legs }), ghost: None }
         }
         TrialTry::Tried(Err(kernel)) => {
-            refused(Refusal { cause: RefusalCode::Kernel(kernel), at: RefusalPlace::Whole })
+            let ghost = ghost_of(work, op, &kernel);
+            Found { ghost, ..refused(Refusal { cause: RefusalCode::Kernel(kernel), at: RefusalPlace::Whole }) }
         }
-        TrialTry::Busy => Found { answer: TrialAnswer::Busy, outcome: None },
+        TrialTry::Busy => Found { answer: TrialAnswer::Busy, outcome: None, ghost: None },
+    }
+}
+
+/// Where the part the trial works in stands in the world: the trial's body and what is asked of it are laid in the
+/// frame of the part.
+fn part_world(work: &TrialWork) -> qymcad_math::Placement {
+    let view = work.head.view();
+    let part = qymcad_ops::component_worked_in(view, &work.context);
+    qymcad_doc::component_world(&view, part, work.derived.assembly()).unwrap_or(qymcad_math::Placement::IDENTITY)
+}
+
+/// How many sections a ribbon of a ghost is asked at along an edge, from end to end: 24 lay an edge that is a quarter
+/// circle of R5 in 23 chords, each within 0.003 mm of the arc - finer than a line of the view at the zoom an edge is
+/// picked at.
+const RIBBON_STATIONS: u32 = 24;
+
+/// THE GHOST OF A ROUNDING THE KERNEL REFUSED, asked right after its trial: the ribbon of its radius along each edge
+/// the refusal names, where the person sees it run past a face. Nothing for any other work, a rounding by a chord or of
+/// a radius that varies, a refusal naming no edge, or a kernel a job took meanwhile.
+fn ghost_of(work: &TrialWork, op: &BodyOperation, kernel: &KernelRefusal) -> Option<Ghost> {
+    let Work::Fillet(ask) = &op.work else { return None };
+    let FilletRadius::Constant { radius } = ask.radius else { return None };
+    let body = op.source?;
+    let stations = StationCount::of(RIBBON_STATIONS)?;
+    let ribbons: Vec<Ribbon> = kernel
+        .reason
+        .edges()
+        .into_iter()
+        .filter_map(|edge| match work.kernel.ask_if_free(&Question::BlendRibbon { body, edge, radius, stations }) {
+            AskAnswer::Answer(Answer::BlendRibbon(sections)) if !sections.is_empty() => Some(Ribbon { edge, sections }),
+            AskAnswer::Answer(_) | AskAnswer::Busy | AskAnswer::NotReady | AskAnswer::Refused(_) => None,
+        })
+        .collect();
+    (!ribbons.is_empty()).then(|| Ghost { ribbons, world: part_world(work) })
+}
+
+/// The face the first leg of each edge of the chamfer `op` lies on, asked of the kernel right after its trial: the work
+/// the rebuild translated, its edges flipped already resolved. Nothing for any other work, a chamfer whose every edge
+/// is bevelled by one leg, or a kernel a job took between the trial and the question - the arrows come with the next
+/// trial.
+fn first_legs(work: &TrialWork, op: &BodyOperation) -> Vec<FirstLeg> {
+    let Work::Chamfer(ask) = &op.work else { return Vec::new() };
+    let Some(body) = op.source else { return Vec::new() };
+    if matches!(ask.size, ChamferSize::Equal { .. }) && ask.sets.is_empty() {
+        return Vec::new();
+    }
+    match work.kernel.ask_if_free(&Question::ChamferLegs { body, ask: ask.clone() }) {
+        AskAnswer::Answer(Answer::ChamferLegs(legs)) => legs,
+        AskAnswer::Answer(_) | AskAnswer::Busy | AskAnswer::NotReady | AskAnswer::Refused(_) => Vec::new(),
     }
 }
 
@@ -541,12 +601,12 @@ fn tried(work: &TrialWork, ask: &TrialAsk, watch: &JobWatch<'_>) -> Found {
         Ok(ran) => ran,
         Err(refusal) => return refused(refusal),
     };
-    let fits = Found { answer: TrialAnswer::Fits, outcome: None };
+    let fits = Found { answer: TrialAnswer::Fits, outcome: None, ghost: None };
     // a command that makes a node and laid none is refused in words, as the released trial refused a command whose
     // run on the copy laid nothing (a status of its own, `cmd_failed`), not shown ready
     let laid_nothing = || match creates(&request) {
         Creates::Node => refused(Refusal::said(Phrase::new(key!("trial-laid-nothing")), RefusalPlace::Whole)),
-        Creates::Nothing => Found { answer: TrialAnswer::Fits, outcome: None },
+        Creates::Nothing => Found { answer: TrialAnswer::Fits, outcome: None, ghost: None },
     };
     let Committed::Step { state, .. } = ran.committed else { return laid_nothing() };
     let Some(node) = node_of(&request, &ran.applied.made) else { return laid_nothing() };

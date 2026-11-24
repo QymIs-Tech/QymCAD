@@ -22,7 +22,10 @@ use crate::common::{PartFault, element_of, tool_id};
 use qymcad_tool::FrameHooks;
 use qymcad_tool::kit::builtin;
 
-use super::edges::{TANGENT, along_tangent, edge_of_another_part, edges_of_the_moment, lit_of, reach_of};
+use super::edges::{
+    KEEP_SURFACE, TANGENT, along_tangent, edge_of_another_part, edges_of_the_moment, keep_surface, lit_of, overflow_of,
+    surface_kept,
+};
 
 /// The setback a chamfer opens with.
 const CHAMFER_LEG: f64 = 1.5;
@@ -148,10 +151,16 @@ struct Chamfer {
     /// The edges turned one by one.
     turning: Turning,
     tangent: SwitchKey,
+    surface: SwitchKey,
     corner: Corner,
     setback: FieldKey,
     per_edge: SwitchKey,
     own: OwnSize,
+}
+
+/// Shown off the symmetric chamfer only: the side, the reference face and its pick, as released.
+fn off_symmetric(size: &ModeKey, symmetric: &ChoiceKey) -> Shown {
+    Shown::When(Condition::Not(Box::new(Condition::Mode(ModeIs { group: size.clone(), choice: symmetric.clone() }))))
 }
 
 /// The switch of a chamfer whose picked edges each take a size of their own.
@@ -305,6 +314,15 @@ const REFERENCE_NEXT: u8 = 1;
 /// The chamfer's own record after the reference face held was clicked again and let go.
 const REFERENCE_LET_GO: u8 = 2;
 
+/// The switch "Size per edge" `key`, shown under the edges picked only: a size per edge is a law of edges picked one by
+/// one.
+fn per_edge_switch(key: &SwitchKey, rule: &Rule) -> qymcad_tool::SwitchSpec {
+    let mut each = kit::switch(key, key!("cmd-size-per-edge"));
+    each.hint = Some(builtin(key!("cmd-size-per-edge-hint")));
+    each.shown = Shown::When(rule.by_picks());
+    each
+}
+
 impl Chamfer {
     fn new(bench: &WorkbenchId) -> Result<Chamfer, PartFault> {
         let edges = SlotKey::new("edges")?;
@@ -329,20 +347,17 @@ impl Chamfer {
         let rule = Rule::new()?;
         spec.modes = vec![rule.mode(), size_modes(&forms)];
         // the side, the reference face and its pick are offered off the symmetric chamfer only, as released
-        let asymmetric = Shown::When(Condition::Not(Box::new(Condition::Mode(ModeIs {
-            group: size.clone(),
-            choice: symmetric.clone(),
-        }))));
+        let asymmetric = off_symmetric(&size, &symmetric);
         let tangent = SwitchKey::new(TANGENT)?;
+        let surface = SwitchKey::new(KEEP_SURFACE)?;
         let corner = Corner::new()?;
         spec.modes.push(corner.mode());
         let setback = FieldKey::new("setback")?;
         let per_edge = SwitchKey::new(PER_EDGE)?;
-        let mut each = kit::switch(&per_edge, key!("cmd-size-per-edge"));
-        each.hint = Some(builtin(key!("cmd-size-per-edge-hint")));
-        // a size per edge is a law of edges picked one by one
-        each.shown = Shown::When(rule.by_picks());
-        spec.switches = vec![side_switch(&swap, &asymmetric), along_tangent(&tangent), each];
+        let each = per_edge_switch(&per_edge, &rule);
+        spec.switches = vec![side_switch(&swap, &asymmetric), along_tangent(&tangent), keep_surface(&surface), each];
+        spec.switches.extend(rule.switches());
+        rule.hide_tangent(&mut spec.switches, &tangent);
         let turning = Turning::new()?;
         spec.slots = vec![edges_slot(&edges), reference_slot(&reference, &asymmetric), turning.slot(&asymmetric)];
         spec.fields = vec![
@@ -387,6 +402,7 @@ impl Chamfer {
         spec.fields.extend(own.fields(&edges, &rule.on_picks(kit::when_on(&per_edge)), &forms));
         let to_reference = PressKey::new("reference-face")?;
         spec.presses = vec![reference_press(&to_reference, &asymmetric), turning.press(&asymmetric)];
+        kit::keeping(&mut spec, &[&leg, &leg2, &angle, &setback]);
         Ok(Chamfer {
             spec,
             rule,
@@ -403,6 +419,7 @@ impl Chamfer {
             to_reference,
             turning,
             tangent,
+            surface,
             corner,
             setback,
             per_edge,
@@ -574,8 +591,9 @@ impl Recipe for Chamfer {
             // a chamfer drawn or edited here is laid by the axes, a chamfer of a released file reopened too: its
             // preview shows the legs as they will lie before Enter
             reference: ChamferReference { face: face.map(TopoRef::one), otherwise, order: LegOrder::Axes, turned },
-            reach: reach_of(inputs.lit(&self.tangent)),
+            reach: self.rule.reach(inputs, &self.tangent),
             corner: self.corner.corner_of(inputs, &self.setback)?,
+            overflow: overflow_of(inputs.lit(&self.surface)),
             edge_sizes: self.own_sizes(inputs, read, edges.source)?,
         }))
     }
@@ -601,6 +619,7 @@ impl Recipe for Chamfer {
         };
         kit::set_switch(state, &self.swap, swapped);
         kit::set_switch(state, &self.tangent, lit_of(chamfer.reach));
+        kit::set_switch(state, &self.surface, surface_kept(chamfer.overflow));
         kit::set_mode(state, &self.corner.group, self.corner.choice_of(&chamfer.corner));
         kit::set_switch(state, &self.per_edge, if chamfer.edge_sizes.is_empty() { Lit::Off } else { Lit::On });
         let first = |size: &ChamferSize| match size {
@@ -646,7 +665,7 @@ impl Recipe for Chamfer {
         let value = put.value;
         let again = state.values(&self.reference).contains(&value);
         let mut next = state.clone();
-        next.slots.insert(self.reference.clone(), SlotFill { values: if again { Vec::new() } else { vec![value] } });
+        next.slots.insert(self.reference.clone(), SlotFill::of(if again { Vec::new() } else { vec![value] }));
         next.memo = if again { Memo::of(vec![REFERENCE_LET_GO]) } else { Memo::empty() };
         HitAnswer::Replace(Box::new(next))
     }
@@ -706,6 +725,10 @@ impl Recipe for Chamfer {
 impl FrameHooks for Chamfer {
     fn beside(&self, _state: &ToolState, hit: &Hit) -> Option<Refusal> {
         edge_of_another_part(hit)
+    }
+
+    fn chose(&self, state: &ToolState, mode: &ModeIs, _read: &ToolRead<'_>) -> Option<ToolState> {
+        self.rule.chose(state, mode, &self.edges)
     }
 }
 

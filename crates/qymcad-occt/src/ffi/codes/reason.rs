@@ -173,5 +173,9 @@ codes! {
         FilletRadiiAlongOneChain = 83,
         /// [`qymcad_kernel_port::RefusalReason::ChamferSizesAlongOneChain`].
         ChamferSizesAlongOneChain = 84,
+        /// [`qymcad_kernel_port::RefusalReason::BlendStopAngleVaries`].
+        BlendStopAngleVaries = 85,
+        /// [`qymcad_kernel_port::RefusalReason::FullRoundNotFound`].
+        FullRoundNotFound = 86,
     }
 }

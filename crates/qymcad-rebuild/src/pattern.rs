@@ -92,7 +92,7 @@ impl Pass<'_> {
         let copy = BodyOperation {
             body: target,
             source: Some(source),
-            work: Work::Move(MoveAsk { by: Placement::IDENTITY }),
+            work: Work::Move(MoveAsk { by: Placement::IDENTITY, names: qymcad_kernel_port::MovedNames::Kept }),
             roles: RoleRecipe {
                 node: node.key(),
                 book: NameBook::new(lookup),

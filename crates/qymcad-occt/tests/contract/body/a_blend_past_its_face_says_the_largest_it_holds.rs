@@ -269,11 +269,13 @@ fn halved_edge(k: &mut Kernel, on: HalvedOn) -> NameId {
     }
 }
 
-/// A ROUNDING OF A ROUND EDGE PAST ITS FACE SAYS THE LARGEST IT TAKES, found by halving: the rim of a boss of R5 on a
-/// plate takes up to its height, 3, where it is 3 high, and up to the radius of the boss, 5, where it is 8 high, each
-/// rounded R8.
+/// A ROUNDING OF A ROUND EDGE PAST ITS FACE SAYS THE LARGEST IT TAKES AS MEASURED: the rim of a boss of R5 on a plate,
+/// rounded R8, says its height, 3, where it is 3 high, and the radius of the boss, 5, where it is 8 high, within
+/// [`SAID_WITHIN`] - the width of each face beside the rim along the way into it over tan 45 deg, the top's across the
+/// disc halved, the rounding meeting itself. Reported behaviour: a round edge was measured by no width and halving
+/// said 2.9375 for 3.
 #[test]
-fn a_rounding_of_a_rim_past_its_side_says_the_largest_it_takes_found_by_halving() {
+fn a_rounding_of_a_rim_past_its_side_says_the_largest_it_takes_as_measured() {
     let rows = [
         Halved { name: "rim 3 high", body: HalvedOn::Rim { height: 3.0 }, asked: 8.0, largest: 3.0 },
         Halved { name: "rim 8 high", body: HalvedOn::Rim { height: 8.0 }, asked: 8.0, largest: 5.0 },
@@ -293,9 +295,9 @@ fn a_rounding_of_a_rim_past_its_side_says_the_largest_it_takes_found_by_halving(
         };
         let said: Vec<EdgeTakes> = issues.iter().map(|i| i.takes).collect();
         let right = matches!(said.as_slice(), [EdgeTakes::UpTo { radius }]
-            if radius.mm <= row.largest && radius.mm >= row.largest - row.asked * HALVED);
+            if (radius.mm - row.largest).abs() <= SAID_WITHIN);
         if !right {
-            faults.push(format!("{}: said {said:?}, not {}", row.name, row.largest));
+            faults.push(format!("{}: said {said:?}, not {} as measured", row.name, row.largest));
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
@@ -346,6 +348,7 @@ fn a_blend_not_built_says_the_largest_share_of_its_size_that_builds() {
     made(&mut k, Body::Block);
     let edge = k.edge(BODY, Point3 { x: 5.0, y: 0.0, z: 10.0 });
     let bevel = Work::Chamfer(qymcad_kernel_port::ChamferAsk {
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },
         size: ChamferSize::TwoLegs { first: Length::mm(12.0), second: Length::mm(6.0), from: ReferenceFace::FirstSide },
         sets: Vec::new(),

@@ -123,6 +123,8 @@ fn rounded_bar(k: &mut Kernel) {
     let bar = block_at(Vec3 { x: 40.0, y: 20.0, z: 10.0 }, Point3::ORIGIN, Combine::NewBody);
     k.apply(Ask::new_body(PIECE, bar)).expect("a bar");
     let round = Work::Fillet(FilletAsk {
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Every,
         radius: FilletRadius::Constant { radius: Length::mm(2.0) },
         chain: qymcad_kernel_port::ChainReach::Tangent,

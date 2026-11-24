@@ -187,20 +187,33 @@ struct QymTolerances {
     double weld;          ///< `tol::WELD`: the gap a sewing of faces closes.
     double rough_volume;  ///< `tol::ROUGH_VOLUME`: the share a volume read to a percent may stand off.
     double held;          ///< `tol::HELD`: the largest tolerance a result may hold.
+    double parallel;      ///< `tol::PARALLEL`, radians: two directions within this angle are parallel.
 };
-QYM_LAYOUT(QymTolerances, 40, 8);
+QYM_LAYOUT(QymTolerances, 48, 8);
 QYM_AT(QymTolerances, profile_weld, 8);
 QYM_AT(QymTolerances, weld, 16);
 QYM_AT(QymTolerances, rough_volume, 24);
 QYM_AT(QymTolerances, held, 32);
+QYM_AT(QymTolerances, parallel, 40);
 
-/// What every working entry is called with: how its booleans run and the tolerances it compares by.
+/// Whether the person asked the work of a call to stop: `asked(data)` answers, from any thread of the pool; no hook
+/// (`asked` null) where nobody can stop the call.
+struct QymStopHook {
+    uint8_t (*asked)(const void* data);
+    const void* data;
+};
+QYM_LAYOUT(QymStopHook, 16, 8);
+QYM_AT(QymStopHook, data, 8);
+
+/// What every working entry is called with: how its booleans run, the tolerances it compares by, and whether to stop.
 struct QymContext {
     QymParallel parallel;
     QymTolerances tolerances;
+    QymStopHook stop;
 };
-QYM_LAYOUT(QymContext, 48, 8);
+QYM_LAYOUT(QymContext, 72, 8);
 QYM_AT(QymContext, tolerances, 8);
+QYM_AT(QymContext, stop, 56);
 
 /// The bytes of text a status holds, so the detail record is 1024 bytes in all.
 constexpr size_t QYM_DETAIL_TEXT = 1020;
@@ -231,7 +244,9 @@ struct QymCeilingFacts { double tolerance; double ceiling; };
 struct QymVolumeFacts { double before; double after; };
 struct QymOverRoundFacts { double thickness; double round; };
 struct QymShellsFacts { uint32_t shells; };
-struct QymShellStageFacts { QymShellStage stage; };
+struct QymShellStageFacts { QymShellStage stage; QymOffsetCause cause; };
+QYM_LAYOUT(QymShellStageFacts, 8, 4);
+QYM_AT(QymShellStageFacts, cause, 4);
 struct QymPushStageFacts { QymPushStage stage; };
 struct QymHelixStageFacts { QymHelixStage stage; };
 struct QymRecogniseStageFacts { QymRecogniseStage stage; };
@@ -249,10 +264,13 @@ struct QymSectionFacts { uint32_t section; uint32_t of; };
 struct QymPathFaultFacts { QymPathFault fault; };
 struct QymFaceFacts { QymName face; };
 struct QymAngleOpenFacts { double angle; double most; };
+struct QymAngleSpreadFacts { double least; double most; };
 QYM_LAYOUT(QymLostFacts, 8, 4);
 QYM_LAYOUT(QymFaceFacts, 8, 8);
 QYM_LAYOUT(QymAngleOpenFacts, 16, 8);
 QYM_AT(QymAngleOpenFacts, most, 8);
+QYM_LAYOUT(QymAngleSpreadFacts, 16, 8);
+QYM_AT(QymAngleSpreadFacts, most, 8);
 QYM_LAYOUT(QymFilletTooBigFacts, 16, 8);
 QYM_AT(QymFilletTooBigFacts, smooth_skipped, 8);
 QYM_LAYOUT(QymVolumeFacts, 16, 8);
@@ -278,6 +296,7 @@ union QymReasonFacts {
     QymCeilingFacts tolerance_over_ceiling;
     QymFaceFacts chamfer_reference_apart;
     QymAngleOpenFacts chamfer_angle_open;
+    QymAngleSpreadFacts blend_stop_angle_varies;
     QymVolumeFacts blend_volume_wrong;
     QymOverRoundFacts shell_thickness_over_round;
     QymShellsFacts shell_of_multi_shell_body;

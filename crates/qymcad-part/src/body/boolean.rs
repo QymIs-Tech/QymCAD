@@ -181,8 +181,8 @@ impl Tool for BooleanTool {
             && let Some(node) = read.doc.node(*node)
             && let FeatureKind::BodyBoolean(boolean) = &node.kind
         {
-            state.slots.insert(self.keys.base.clone(), SlotFill { values: vec![body_value(boolean.base)] });
-            state.slots.insert(self.keys.tool.clone(), SlotFill { values: vec![body_value(boolean.tool)] });
+            state.slots.insert(self.keys.base.clone(), SlotFill::of(vec![body_value(boolean.base)]));
+            state.slots.insert(self.keys.tool.clone(), SlotFill::of(vec![body_value(boolean.tool)]));
             state.modes.insert(self.keys.op.clone(), self.keys.choice(boolean.op));
         }
         Ok(state)

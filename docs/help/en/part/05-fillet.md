@@ -23,7 +23,7 @@ through the points. A radius at a point is never 0: to bring the fillet down to 
 clears the points. With only faces picked, the button says to pick an edge first. A point is not offered while **Radius
 per edge** is ticked.
 
-**Transition** in the bar above, once a corner or a point has a radius of its own: **Smooth** (as the tool opens) goes
+**Transition** in the bar above, once a corner or a point has a radius of its own: **Smooth** (at the first take) goes
 from one radius to the next with no kink, flat at each radius given; **Straight** goes evenly along the length, like
 a cone.
 
@@ -39,20 +39,32 @@ ticked, no corner is offered for a radius at a vertex.
 from where it touches one face to where it touches the other. Where the angle between the faces changes along the
 edge, the radius changes with it and the width stays the same. A different radius at the ends is not offered by chord.
 
+**Full round** in the same list: click the top face of a rib - a flat face between two flat sides running the same way.
+The fillet replaces that face by a rounding touching it and both sides; its radius is found from the faces (half the
+width between parallel sides), so there is no radius field. Refused in words when the face clicked has no such two
+sides.
+
 **Profile** in the bar above — the curve across the fillet, between the same lines where it touches its faces:
-**Circular** (as the tool opens) is the arc of the radius; **Conic** is a conic curve whose fullness is set by **Rho** —
+**Circular** (at the first take) is the arc of the radius; **Conic** is a conic curve whose fullness is set by **Rho** —
 0.5 is a parabola, smaller is flatter and closer to the edge's chamfer, larger is fuller and closer to the sharp corner;
 **Curvature continuous** starts out bending exactly as each face bends, so the faces flow into the fillet with no
-visible line of light. Where three or more fillets meet at a corner, the patch between them is smooth, and a soft line
-of light may show there.
+visible line of light. **Tangency weight** (1 as the tool first opens) says how far along the faces the curve runs
+before it turns: more runs it further and turns it sharper in the middle, less turns it sooner. A weight the angle
+between the faces cannot hold is refused before Enter. Where three or more fillets meet at a corner, the patch between
+them is smooth, and a soft line of light may show there.
 
-**Edges** in the bar above — which edges the fillet takes: **Picked** takes the edges and faces you click; **Every
-edge of the body**, **The outer edges** (the corners that stick out: the fillet takes material off) and **The inner
-edges** (the corners that go in: the fillet lays material on) take the edges of the body you click. These sets follow
-the part: add a boss upstream and its edges join the fillet. The tool opens with the rule it was last used with. A radius
-per edge, a radius at a corner and a radius at a point are offered for picked edges only.
+**Edges** in the bar above — which edges the fillet takes: **Picked** takes the edges and faces you click; **Every edge
+of the body**, **The outer edges** (the corners that stick out: the fillet takes material off) and **The inner edges**
+(the corners that go in: the fillet lays material on) take the edges of the body you click. These sets follow the part:
+add a boss upstream and its edges join the fillet. Under a rule, tick **On the faces picked** and click faces: the rule
+takes the edges of those faces only, of the kind it names, and the rounding ends at the border of those faces: it does
+not run on along tangent edges, and **Along tangent edges** is hidden. Tick **On the features of the faces picked** and
+click a face: the rule takes the edges of every face the feature that made it made (a boss, a pocket), and the set
+follows the feature when it changes. One of the two is ticked at a time: while one is, the other is hidden. The tool
+opens with the rule, the sizes and the ticks it was last applied with. A radius per edge, a radius at a corner and a
+radius at a point are offered for picked edges only.
 
-**Along tangent edges** in the bar above: ticked (as the tool opens), the edges that go on smoothly from a picked edge
+**Along tangent edges** in the bar above: ticked (at the first take), the edges that go on smoothly from a picked edge
 are rounded with it — round one edge of a rounded rectangle and the whole rim is rounded. Untick it to round only the
 edges you picked: the fillet ends where the next edge goes on smoothly.
 
@@ -63,23 +75,33 @@ there — a ball where the radii are equal. A setback shorter than the radius is
 A fillet holds on to the edge, not to its number: change the extrusion height or move a wall — the fillet stays on
 the same edge.
 
+**Keep surface** in the bar above: where the fillet would run off its face past an edge - a lip narrower than the
+fillet, a step it runs over - unticked it rolls along that edge; ticked it keeps to the surface of its face and is cut
+by the face it runs into, which it cuts in turn. If the fillet comes back onto its face further on, it is refused in
+words: untick **Keep surface**.
+
+**Span of the edge** in the bar above rounds each edge over a part of it only: **Start of the span** and **End of the
+span** at the edge are shares of its length (0.25 and 0.75 at first, the middle half). The rest of the edge stays
+sharp, and each end of the rounding is cut square by a flat face. The end must lie past the start.
+
 ## If it did not work
 
-- **The radius is refused before Enter** — the program tries the fillet in advance and writes at the field why it
-  fails: the radius is more than the geometry allows. The analysis goes edge by edge: which one takes a radius no
-  larger than so much, which one takes none. Make the radius smaller or drop that edge.
+- **The radius is refused before Enter** — the program tries the fillet in advance, shows the rounding asked as a red
+  ribbon along the edges that refused it - where the ribbon runs past a face, the radius does not fit - and writes at
+  the field why it fails: the radius is more than the geometry allows. The analysis goes edge by edge: which one takes a
+  radius no larger than so much, which one takes none. Make the radius smaller or drop that edge.
 - **The node is yellow, some edges stayed sharp** — those edges could not be taken, the rest are rounded; the warning
   says how many. Open the node with a double-click and pick other edges or another radius.
 - **By chord, refused: the faces meet smoothly** — somewhere along the edge its faces go on into each other, and no
   fillet there is that wide. Round that edge by the radius, or leave it out.
-- **Refused: a fillet whose edges have radii of their own takes no chord and no radii at vertices** — untick
-  **Radius per edge**, or round by the radius and remove the radii at vertices.
-- **Refused: one edge of the fillet is given a radius of its own twice** — a face and one of its edges are both
-  picked: drop the edge, or the face.
+- **Refused: a fillet whose edges have radii of their own takes no chord and no radii at vertices** — untick **Radius
+  per edge**, or round by the radius and remove the radii at vertices.
+- **Refused: one edge of the fillet is given a radius of its own twice** — a face and one of its edges are both picked:
+  drop the edge, or the face.
 - **Refused: edges that go on smoothly from one another are given different radii** — such a chain is rounded at one
   radius. Give its edges one radius, or round them in separate operations.
-- **The geometry was not found**, with **The inner edges** or **The outer edges** chosen — the body has no edge of
-  that kind: choose another rule in **Edges**, or pick the edges.
+- **The geometry was not found**, with **The inner edges** or **The outer edges** chosen — the body has no edge of that
+  kind: choose another rule in **Edges**, or pick the edges.
 - Two neighbouring fillets cross — such edges are taken one at a time only. Round them in separate operations.
 
 ## Order matters

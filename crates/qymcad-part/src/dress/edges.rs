@@ -3,9 +3,9 @@
 //! refusal of an edge of another part and the block the contracts click.
 
 use qymcad_doc::{
-    Cardinality, EdgeOwnRadius, EdgeReach, EdgeSlot, FeatureCode, FeatureField, FeatureKind, FilletBy, FilletCorner,
-    FilletFeature, FilletSection, FilletTransition, Picked, PointRadius, PointSlot, Refusal, RefusalPlace, TopoKind,
-    TopoQuery, TopoRef, ValueInput, VertexRadius, VertexSlot,
+    BlendOverflow, Cardinality, EdgeOwnRadius, EdgeReach, EdgeSlot, FeatureCode, FeatureField, FeatureKind, FilletBy,
+    FilletCorner, FilletFeature, FilletSection, FilletTransition, Picked, PointRadius, PointSlot, Refusal,
+    RefusalPlace, TopoKind, TopoQuery, TopoRef, ValueInput, VertexRadius, VertexSlot,
 };
 use qymcad_math::Point3;
 use qymcad_phrase::{Arg, Phrase, key};
@@ -25,8 +25,11 @@ use qymcad_tool::FrameHooks;
 use qymcad_tool::kit::builtin;
 
 mod contract;
+mod size;
+mod span;
 
 pub(super) use contract::fillet;
+use size::{By, Profile, SizeKeys, TANGENCY_WEIGHT, by_mode, profile_mode, size_fields};
 
 /// The key of the fillet's radius: what a contract laying a fillet downstream types its radius into.
 pub(super) const RADIUS: &str = "radius";
@@ -76,6 +79,35 @@ pub(super) fn along_tangent(key: &SwitchKey) -> qymcad_tool::SwitchSpec {
     spec.hint = Some(builtin(key!("cmd-along-tangent-hint")));
     spec.default = Lit::On;
     spec
+}
+
+/// The switch "Keep surface" of a blend.
+pub(super) const KEEP_SURFACE: &str = "keep-surface";
+
+/// THE SWITCH "KEEP SURFACE", unticked as a fresh take opens: unticked, a blend whose contact runs off its face past an
+/// edge rolls along that edge; ticked, it keeps to the surface of its face past the edge and is cut by the face it runs
+/// into - a lip narrower than the blend, a step it runs over.
+pub(super) fn keep_surface(key: &SwitchKey) -> qymcad_tool::SwitchSpec {
+    let mut spec = kit::switch(key, key!("cmd-keep-surface"));
+    spec.hint = Some(builtin(key!("cmd-keep-surface-hint")));
+    spec.default = Lit::Off;
+    spec
+}
+
+/// What a blend does where its contact runs off its face, by the switch "Keep surface".
+pub(super) fn overflow_of(lit: Lit) -> BlendOverflow {
+    match lit {
+        Lit::On => BlendOverflow::KeepSurface,
+        Lit::Off => BlendOverflow::KeepEdge,
+    }
+}
+
+/// The switch "Keep surface" of a blend reopened.
+pub(super) fn surface_kept(overflow: BlendOverflow) -> Lit {
+    match overflow {
+        BlendOverflow::KeepSurface => Lit::On,
+        BlendOverflow::KeepEdge => Lit::Off,
+    }
 }
 
 /// How far a blend reaches, by the switch "Along tangent edges".
@@ -170,11 +202,12 @@ fn setback_field(setback: &FieldKey, edges: &SlotKey, corners: &SwitchKey) -> qy
     })
 }
 
-/// The switches of the fillet's bar: along tangent edges, corners set back, and - while it goes by the radius - a
-/// radius per edge.
+/// The switches of the fillet's bar: along tangent edges, corners set back, the surface kept past an edge, and -
+/// while it goes by the radius - a radius per edge.
 struct BarKeys<'a> {
     tangent: &'a SwitchKey,
     corners: &'a SwitchKey,
+    surface: &'a SwitchKey,
     per_edge: &'a SwitchKey,
 }
 
@@ -184,76 +217,7 @@ fn bar_switches(keys: &BarKeys<'_>, radius_mode: Condition) -> Vec<qymcad_tool::
     let mut each = kit::switch(keys.per_edge, key!("cmd-radius-per-edge"));
     each.hint = Some(builtin(key!("cmd-radius-per-edge-hint")));
     each.shown = Shown::When(radius_mode);
-    vec![along_tangent(keys.tangent), standing, each]
-}
-
-/// THE MODE "BY RADIUS / BY CHORD" of the fillet, by the radius as a fresh take opens.
-fn by_mode(by: &By) -> qymcad_tool::ModeGroup {
-    kit::captioned(
-        key!("cmd-mode"),
-        kit::modes(
-            &by.group,
-            &by.radius,
-            vec![
-                kit::choice(&by.radius, builtin(key!("cmd-by-radius"))),
-                kit::choice(&by.chord, builtin(key!("cmd-by-chord"))),
-            ],
-        ),
-    )
-}
-
-/// THE MODE "PROFILE" of the fillet - the curve across it: circular as a fresh take opens, conic, or curvature
-/// continuous.
-fn profile_mode(profile: &Profile) -> qymcad_tool::ModeGroup {
-    kit::captioned(
-        key!("cmd-profile"),
-        kit::modes(
-            &profile.group,
-            &profile.circular,
-            vec![
-                kit::choice(&profile.circular, builtin(key!("cmd-profile-circular"))),
-                kit::choice(&profile.conic, builtin(key!("cmd-profile-conic"))),
-                kit::choice(&profile.curvature, builtin(key!("cmd-profile-curvature"))),
-            ],
-        ),
-    )
-}
-
-/// The mode group of the curve across a fillet, and its three choices.
-struct Profile {
-    group: ModeKey,
-    circular: ChoiceKey,
-    conic: ChoiceKey,
-    curvature: ChoiceKey,
-}
-
-impl Profile {
-    fn new() -> Result<Profile, PartFault> {
-        Ok(Profile {
-            group: ModeKey::new("profile")?,
-            circular: ChoiceKey::new("circular")?,
-            conic: ChoiceKey::new("conic")?,
-            curvature: ChoiceKey::new("curvature")?,
-        })
-    }
-
-    /// The curve across the fillet the choice of `inputs` names, the shoulder of a conic read from `rho`.
-    fn section(&self, inputs: usual::Inputs<'_>, rho: &FieldKey) -> Result<FilletSection, Wanted> {
-        Ok(if kit::chosen(inputs, &self.group, &self.conic) {
-            FilletSection::Conic { rho: kit::value(inputs, rho)? }
-        } else if kit::chosen(inputs, &self.group, &self.curvature) {
-            FilletSection::CurvatureContinuous
-        } else {
-            FilletSection::Circular
-        })
-    }
-}
-
-/// The mode group of what the size of a fillet is, and its two choices.
-struct By {
-    group: ModeKey,
-    radius: ChoiceKey,
-    chord: ChoiceKey,
+    vec![along_tangent(keys.tangent), standing, keep_surface(keys.surface), each]
 }
 
 /// The fillet: edges picked (or faces, every edge of which is rounded and keeps up as the face gains edges), one
@@ -272,6 +236,8 @@ struct Fillet {
     at_vertex: FieldKey,
     tangent: SwitchKey,
     corners: SwitchKey,
+    surface: SwitchKey,
+    span: span::Span,
     setback: FieldKey,
     per_edge: SwitchKey,
     own: FieldKey,
@@ -360,6 +326,20 @@ fn point_press(add: &PressKey, shown: Condition) -> qymcad_tool::PressSpec {
     press
 }
 
+/// The field of the radius of each edge `own` at the slot `edges`, shown under `shown`: it opens at the fillet's
+/// radius as it stands (`derive`).
+fn own_radius_field(own: &FieldKey, edges: &SlotKey, shown: Condition) -> qymcad_tool::FieldSpec {
+    per_item_field(PerItemDraft {
+        key: own.clone(),
+        kind: FeatureCode::Fillet,
+        caption: key!("f-radius-of-edge"),
+        first: FeatureField::OwnRadius(EdgeSlot { index: 0 }),
+        slot: edges.clone(),
+        shown,
+        default: FieldDefault::Derived,
+    })
+}
+
 impl Fillet {
     /// The state with a point set on the last edge picked, or the refusal where only faces are picked.
     fn with_point(&self, state: &ToolState) -> PressAnswer {
@@ -373,54 +353,9 @@ impl Fillet {
             return PressAnswer::Refuse(crate::common::refused(key!("msg-add-point-edge"), RefusalPlace::Whole));
         };
         let mut next = state.clone();
-        next.slots.entry(self.points.clone()).or_default().values.push(edge);
+        next.slots.entry(self.points.clone()).or_default().values_mut().push(edge);
         PressAnswer::Replace(Box::new(next))
     }
-}
-
-/// The keys the fields of the size of a fillet are laid by.
-struct SizeKeys<'a> {
-    radius: &'a FieldKey,
-    chord: &'a FieldKey,
-    rho: &'a FieldKey,
-    edges: &'a SlotKey,
-    by: &'a By,
-    profile: &'a Profile,
-}
-
-/// The fields of the size of a fillet at its edges: the radius by the radius, the chord by a chord, the shoulder of a
-/// conic profile.
-fn size_fields(keys: &SizeKeys<'_>) -> Vec<qymcad_tool::FieldSpec> {
-    let SizeKeys { radius, chord, rho, edges, by, profile } = *keys;
-    vec![
-        kit::field(FieldDraft {
-            key: radius.clone(),
-            caption: key!("f-radius"),
-            kind: FeatureCode::Fillet,
-            field: FeatureField::Radius,
-            default: FILLET_RADIUS,
-            at: edges.clone(),
-            shown: kit::when_mode(&by.group, &by.radius),
-        }),
-        kit::field(FieldDraft {
-            key: chord.clone(),
-            caption: key!("f-chord"),
-            kind: FeatureCode::Fillet,
-            field: FeatureField::Radius,
-            default: FILLET_CHORD,
-            at: edges.clone(),
-            shown: kit::when_mode(&by.group, &by.chord),
-        }),
-        kit::field(FieldDraft {
-            key: rho.clone(),
-            caption: key!("f-rho"),
-            kind: FeatureCode::Fillet,
-            field: FeatureField::Rho,
-            default: FILLET_RHO,
-            at: edges.clone(),
-            shown: kit::when_mode(&profile.group, &profile.conic),
-        }),
-    ]
 }
 
 impl Fillet {
@@ -430,8 +365,7 @@ impl Fillet {
         let radius = FieldKey::new(RADIUS)?;
         let chord = FieldKey::new(CHORD)?;
         let at_vertex = FieldKey::new("vertex-radius")?;
-        let by =
-            By { group: ModeKey::new("by")?, radius: ChoiceKey::new("by-radius")?, chord: ChoiceKey::new("by-chord")? };
+        let by = By::new()?;
         let profile = Profile::new()?;
         let rho = FieldKey::new(RHO)?;
         let mut spec = kit::spec(SpecBase {
@@ -479,6 +413,9 @@ impl Fillet {
         spec.fields.extend([per_vertex, point.share, point.radius]);
         let tangent = SwitchKey::new(TANGENT)?;
         let corners = SwitchKey::new(SETBACK_CORNERS)?;
+        let surface = SwitchKey::new(KEEP_SURFACE)?;
+        let span = span::Span::new()?;
+        spec.fields.extend(span.fields(&edges));
         let setback = FieldKey::new(SETBACK)?;
         spec.fields.push(setback_field(&setback, &edges, &corners));
         let own = FieldKey::new(OWN)?;
@@ -486,16 +423,7 @@ impl Fillet {
             kit::when_on(&per_edge),
             Condition::Mode(ModeIs { group: by.group.clone(), choice: by.radius.clone() }),
         ]));
-        // the radius of each edge opens at the fillet's, as it stands (`derive`)
-        spec.fields.push(per_item_field(PerItemDraft {
-            key: own.clone(),
-            kind: FeatureCode::Fillet,
-            caption: key!("f-radius-of-edge"),
-            first: FeatureField::OwnRadius(EdgeSlot { index: 0 }),
-            slot: edges.clone(),
-            shown: per_edge_shown,
-            default: FieldDefault::Derived,
-        }));
+        spec.fields.push(own_radius_field(&own, &edges, per_edge_shown));
         let radius_mode = Condition::Mode(ModeIs { group: by.group.clone(), choice: by.radius.clone() });
         let own_off = Condition::Not(Box::new(kit::when_on(&per_edge)));
         let add_point = PressKey::new(ADD_POINT)?;
@@ -507,7 +435,12 @@ impl Fillet {
         ));
         // a radius per edge and points along an edge are laws of edges picked one by one
         let single = rule.on_picks(radius_mode);
-        spec.switches = bar_switches(&BarKeys { tangent: &tangent, corners: &corners, per_edge: &per_edge }, single);
+        let keys = BarKeys { tangent: &tangent, corners: &corners, surface: &surface, per_edge: &per_edge };
+        spec.switches = bar_switches(&keys, single);
+        spec.switches.push(span.switch());
+        spec.switches.extend(rule.switches());
+        rule.hide_tangent(&mut spec.switches, &tangent);
+        kit::keeping(&mut spec, &[&radius, &chord, &rho, &profile.weight, &setback]);
         Ok(Fillet {
             spec,
             rule,
@@ -521,6 +454,8 @@ impl Fillet {
             at_vertex,
             tangent,
             corners,
+            surface,
+            span,
             setback,
             per_edge,
             own,
@@ -646,22 +581,41 @@ impl Recipe for Fillet {
         let edges = self.rule.edges(inputs, &self.edges, read)?;
         let source = edges.source;
         let chorded = kit::chosen(inputs, &self.by.group, &self.by.chord);
+        let full = kit::chosen(inputs, &self.by.group, &self.by.full);
         let laws = self.laws(inputs, read, source)?;
         Ok(FeatureKind::Fillet(FilletFeature {
+            partial: self.span.partial(inputs)?,
+            overflow: overflow_of(inputs.lit(&self.surface)),
             source,
             edges: TopoRef { query: edges.query, expect: Cardinality::AtLeastOne },
-            radius: kit::value(inputs, if chorded { &self.chord } else { &self.radius })?,
+            // a full round reads no radius: the kernel finds the one its faces hold
+            radius: if full {
+                qymcad_doc::Value::literal(FILLET_RADIUS)
+            } else {
+                kit::value(inputs, if chorded { &self.chord } else { &self.radius })?
+            },
             edge_radii: laws.edge_radii,
             along: laws.along,
             transition: transition_of(inputs, &self.transition),
             at_vertices: laws.at_vertices,
-            reach: reach_of(inputs.lit(&self.tangent)),
+            reach: self.rule.reach(inputs, &self.tangent),
             corner: match inputs.lit(&self.corners) {
                 Lit::On => FilletCorner::Setback { distance: kit::value(inputs, &self.setback)? },
                 Lit::Off => FilletCorner::Ball,
             },
-            by: if chorded { FilletBy::Chord } else { FilletBy::Radius },
+            by: if full {
+                FilletBy::FullRound
+            } else if chorded {
+                FilletBy::Chord
+            } else {
+                FilletBy::Radius
+            },
             section: self.profile.section(inputs, &self.rho)?,
+            tangency: if kit::chosen(inputs, &self.profile.group, &self.profile.curvature) {
+                kit::value(inputs, &self.profile.weight)?
+            } else {
+                qymcad_doc::Value::literal(TANGENCY_WEIGHT)
+            },
         }))
     }
 
@@ -670,9 +624,12 @@ impl Recipe for Fillet {
         self.rule.read_back(state, &self.edges, fillet.source, &fillet.edges.query);
         kit::set_switch(state, &self.tangent, lit_of(fillet.reach));
         kit::set_switch(state, &self.corners, set_back(&fillet.corner));
+        kit::set_switch(state, &self.surface, surface_kept(fillet.overflow));
+        self.span.read_back(&fillet.partial, state);
         let by = match fillet.by {
             FilletBy::Radius => &self.by.radius,
             FilletBy::Chord => &self.by.chord,
+            FilletBy::FullRound => &self.by.full,
         };
         kit::set_mode(state, &self.by.group, by);
         let profile = match fillet.section {
@@ -719,6 +676,10 @@ impl Recipe for Fillet {
 impl FrameHooks for Fillet {
     fn beside(&self, _state: &ToolState, hit: &Hit) -> Option<Refusal> {
         edge_of_another_part(hit)
+    }
+
+    fn chose(&self, state: &ToolState, mode: &ModeIs, _read: &ToolRead<'_>) -> Option<ToolState> {
+        self.rule.chose(state, mode, &self.edges)
     }
 }
 

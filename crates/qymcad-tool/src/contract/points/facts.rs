@@ -63,6 +63,12 @@ impl<'s> Facts<'s> {
             && matches!(self.spec.preview, PreviewKind::OfOperation | PreviewKind::Trial | PreviewKind::Gesture)
     }
 
+    /// Whether the tool declares it may make nothing beside its node (the move of a body: a move of nothing).
+    pub(super) fn may_make_nothing(self) -> bool {
+        self.spec.product.each().contains(&crate::ProductKind::Nothing)
+    }
+
+    /// Whether the tool reopens a node.
     pub(super) fn reopens(self) -> bool {
         !self.spec.reopens.is_empty()
     }

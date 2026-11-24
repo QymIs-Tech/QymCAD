@@ -590,6 +590,9 @@ con-fix = Fix
 con-fix-hint = Fix (points and curves: a line, a circle, an arc, an ellipse, a spline)
 tb-mirror-sketch-hint = Mirror: choose what to reflect, then click the line, the point or the axis to reflect about [M]
 tb-mirror-body-hint = Mirror: pick a body, click the mirror plane, datum or face in the viewport, press Enter [M]
+tb-move-body-hint = Move: select a body, type the shift and the turn at its arrows and rings, press Enter
+cmd-move-copy = Create a copy
+cmd-move-copy-hint = The body stays where it is, and a copy of it moves
 tb-mirror-pick-plane = Mirror: click an XY/XZ/YZ plane, a datum or a face of the part; Esc cancels
 tb-mirror-pick-part = Mirrored copy: click a part - its body or its row in the tree; Esc cancels
 tb-mirror-part-hint = Mirrored copy: pick a part or sub-assembly, click an XY/XZ/YZ plane, a datum or a face — a mirrored copy appears (a left hand out of a right one); then drag it by its gizmo, and its shape follows the source
@@ -1054,6 +1057,7 @@ f-corner-setback = Corner setback
 cmd-corner-setback = Set corners back
 cmd-by-radius = By radius
 cmd-by-chord = By chord
+cmd-by-full-round = Full round
 f-chord = Chord
 cmd-profile = Profile
 cmd-profile-circular = Circular
@@ -1068,6 +1072,11 @@ cmd-transition-smooth = Smooth
 cmd-transition-straight = Straight
 hint-fillet-point = Press Add a point to set a point on the last edge picked
 f-rho = Rho
+f-tangency-weight = Tangency weight
+# A field of a partial fillet: where the span of each edge starts, a share of its length.
+f-part-start = Start of the span
+# A field of a partial fillet: where the span of each edge ends, a share of its length.
+f-part-end = End of the span
 f-radius-of-edge = Radius of the edge
 f-leg-of-set = Leg of the set
 f-second-leg-of-set = Second leg of the set
@@ -1576,7 +1585,23 @@ cmd-pick-axis-3d = pick an axis (3D)
 cmd-add-section = Add a section
 cmd-side-btn = Side
 cmd-along-tangent = Along tangent edges
+cmd-rule-on-faces = On the faces picked
+cmd-rule-on-faces-hint = Under a rule: the edges of the faces you click, of the kind the rule names, not of the whole body
+cmd-rule-on-features = On the features of the faces picked
+cmd-rule-on-features-hint = Under a rule: the edges of every face made by the features of the faces you click, of the kind the rule names; the set follows those features
 cmd-along-tangent-hint = Ticked, the edges tangent to an edge picked are blended with it; unticked, only the edges picked, the blend ending where a tangent edge goes on.
+# A switch of a fillet and a chamfer: what the blend does where it runs off its face past an edge.
+cmd-keep-surface = Keep surface
+# The hint of the switch "Keep surface".
+cmd-keep-surface-hint = Where the blend runs off its face past an edge, it keeps to the surface of the face and is cut by the face it runs into; unticked, it rolls along the edge
+# A switch of a shell: the faces running on tangentially from a face picked opened with it.
+cmd-tangent-faces = Tangent chain
+# The hint of the switch "Tangent chain" of a shell.
+cmd-tangent-faces-hint = Open with each face picked the faces that run on smoothly from it
+# A switch of a fillet: each edge rounded over a span of it only.
+cmd-fillet-span = Span of the edge
+# The hint of the switch "Span of the edge".
+cmd-fillet-span-hint = Round each edge from the start to the end of its span only, shares of its length; the rest stays sharp and each end is cut square
 cmd-ref-face = Reference face
 cmd-turn-edge = Flip an edge
 hint-chamfer-turn = Click an edge to flip its first leg

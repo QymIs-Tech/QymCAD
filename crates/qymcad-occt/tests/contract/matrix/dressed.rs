@@ -63,6 +63,7 @@ pub(super) fn a_chamfer_of_one_edge_of_the_block() -> Row {
             with_block(k);
             let edge = k.edge(BLOCK, Point3 { x: 10.0, y: 5.0, z: 10.0 });
             let work = Work::Chamfer(ChamferAsk {
+                overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                 edges: EdgeChoice::Named { edges: vec![edge] },
                 size: ChamferSize::Equal { leg: Length::mm(1.0) },
                 sets: Vec::new(),
@@ -86,6 +87,7 @@ pub(super) fn a_chamfer_of_the_rim_of_a_cylinder() -> Row {
             k.cylinder(CYLINDER);
             let rim = k.edge(CYLINDER, Point3 { x: 5.0, y: 0.0, z: 10.0 });
             let work = Work::Chamfer(ChamferAsk {
+                overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                 edges: EdgeChoice::Named { edges: vec![rim] },
                 size: ChamferSize::Equal { leg: Length::mm(1.0) },
                 sets: Vec::new(),
@@ -187,7 +189,12 @@ pub(super) fn a_shell_of_the_block_open_at_the_top() -> Row {
         run: |k| {
             with_block(k);
             let open = vec![top(k)];
-            let work = Work::Shell(ShellAsk { thickness: Length::mm(1.0), side: ShellSide::Inward, open });
+            let work = Work::Shell(ShellAsk {
+                reach: qymcad_kernel_port::ChainReach::Asked,
+                thickness: Length::mm(1.0),
+                side: ShellSide::Inward,
+                open,
+            });
             k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::RemovesVolumeInside))
         },
         body: OUT,

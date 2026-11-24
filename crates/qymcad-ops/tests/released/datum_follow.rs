@@ -343,6 +343,8 @@ fn rounded_plate(bench: &mut Bench, width: f64) -> Plate {
         .collect();
     let vertex = vertex_at(body, corner);
     let rounding = bench.feature(qymcad_doc::FeatureKind::Fillet(qymcad_doc::FilletFeature {
+        partial: qymcad_doc::FilletPartial::Whole,
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
         source: Bench::body_ref(plate),
         edges: TopoRef::picks(edges.into_iter().map(|e| bench.pick(plate, e)).collect()),
         radius: qymcad_doc::Value::literal(1.0),
@@ -357,6 +359,7 @@ fn rounded_plate(bench: &mut Bench, width: f64) -> Plate {
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,
         section: qymcad_doc::FilletSection::Circular,
+        tangency: qymcad_doc::Value::literal(1.0),
     }));
     bench.settle();
     Plate { sketch, rounding }

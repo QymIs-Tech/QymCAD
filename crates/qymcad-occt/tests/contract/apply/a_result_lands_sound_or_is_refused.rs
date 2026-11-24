@@ -42,7 +42,12 @@ fn through_shell(k: &mut Kernel) {
     k.apply(Ask::new_body(BASE, block_at(size, Point3::ORIGIN, Combine::NewBody))).expect("setup: the block");
     let open: Vec<NameId> =
         k.faces(BASE).into_iter().filter(|f| f.normal.get().z.abs() > 0.9).map(|f| f.name).collect();
-    let shell = Work::Shell(ShellAsk { thickness: Length::mm(2.0), side: ShellSide::Inward, open });
+    let shell = Work::Shell(ShellAsk {
+        reach: qymcad_kernel_port::ChainReach::Asked,
+        thickness: Length::mm(2.0),
+        side: ShellSide::Inward,
+        open,
+    });
     k.apply(Ask::on(Lands { body: STEP, from: BASE }, shell, Intent::RemovesVolumeInside)).expect("setup: the shell");
 }
 
@@ -79,6 +84,8 @@ fn a_push_of_a_rim_eaten_to_strips_lands_sound_or_leaves_the_part_alone() {
         .collect();
     assert!(!long.is_empty(), "setup: the long rim edges");
     let rounding = Work::Fillet(FilletAsk {
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: long },
         radius: FilletRadius::Constant { radius: Length::mm(1.0) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
@@ -283,6 +290,8 @@ fn an_oversize_rounding_is_refused_and_a_small_one_lands_sound() {
         (row.body)(&mut k);
         let held = Held::read(&mut k, &[STEP]);
         let rounding = Work::Fillet(FilletAsk {
+            partial: qymcad_kernel_port::FilletPartial::Whole,
+            overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Every,
             radius: FilletRadius::Constant { radius: Length::mm(row.radius) },
             chain: qymcad_kernel_port::ChainReach::Tangent,
@@ -372,6 +381,8 @@ fn a_body_read_back_is_checked_sound_once() {
         .collect();
     assert!(!rim.is_empty(), "setup: no edge of the top along the spline");
     let rounding = Work::Fillet(FilletAsk {
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: rim },
         radius: FilletRadius::Constant { radius: Length::mm(1.0) },
         chain: qymcad_kernel_port::ChainReach::Tangent,

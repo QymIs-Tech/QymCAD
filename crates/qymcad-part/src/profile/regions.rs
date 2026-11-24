@@ -115,7 +115,7 @@ impl Regions {
         let open = |value: &SlotValue| open_sketch(value, doc);
         if state.values(&self.sketch).iter().any(open) {
             let kept: Vec<SlotValue> = state.values(&self.sketch).iter().copied().filter(|v| !open(v)).collect();
-            state.slots.insert(self.sketch.clone(), SlotFill { values: kept });
+            state.slots.insert(self.sketch.clone(), SlotFill::of(kept));
         }
         let mut state = self.settle(state, doc);
         let choice = self.sketch_of(&state).is_some_and(|sketch| closed_contours(doc, sketch).len() > 1);
@@ -256,8 +256,8 @@ impl Regions {
         let sketches: Vec<SlotValue> = held.into_iter().filter(|value| contour_value(value).is_none()).collect();
         let others = state.values(&self.profiles).iter().copied().filter(|value| !regions.contains(value));
         let profiles: Vec<SlotValue> = regions.iter().copied().chain(others).collect();
-        state.slots.insert(self.sketch.clone(), SlotFill { values: sketches });
-        state.slots.insert(self.profiles.clone(), SlotFill { values: profiles });
+        state.slots.insert(self.sketch.clone(), SlotFill::of(sketches));
+        state.slots.insert(self.profiles.clone(), SlotFill::of(profiles));
     }
 
     /// The state with its profile settled: the sketch of the first region held when no sketch is held, only the
@@ -271,7 +271,7 @@ impl Regions {
         state.set_fact(&self.faces_only, Found::from(contours.is_empty() && !faces.is_empty()));
         let of_first = contours.first().and_then(|c| doc.sketch_of(AnyId::Contour(*c)));
         let Some(sketch) = self.sketch_of(&state).or(of_first) else { return state };
-        state.slots.insert(self.sketch.clone(), SlotFill { values: vec![sketch_item(sketch)] });
+        state.slots.insert(self.sketch.clone(), SlotFill::of(vec![sketch_item(sketch)]));
         let kept: Vec<SlotValue> = contours
             .into_iter()
             .filter(|c| doc.sketch_of(AnyId::Contour(*c)) == Some(sketch))
@@ -286,7 +286,7 @@ impl Regions {
             kept
         };
         let values = filled.into_iter().chain(faces).collect();
-        state.slots.insert(self.profiles.clone(), SlotFill { values });
+        state.slots.insert(self.profiles.clone(), SlotFill::of(values));
         state
     }
 
@@ -331,10 +331,10 @@ impl Regions {
         let put = if put.slot == self.sketch && contour_value(&put.value).is_some() { &region } else { put };
         let mut next = state.clone();
         if put.slot == self.sketch {
-            next.slots.insert(self.sketch.clone(), SlotFill { values: vec![put.value] });
+            next.slots.insert(self.sketch.clone(), SlotFill::of(vec![put.value]));
             if self.sketch_of(&next) != self.sketch_of(state) {
                 // another sketch drops the regions of the one before; the faces held stay
-                next.slots.insert(self.profiles.clone(), SlotFill { values: self.held_faces(state) });
+                next.slots.insert(self.profiles.clone(), SlotFill::of(self.held_faces(state)));
             }
         } else if put.slot == self.profiles
             && let SlotValue::Item(picked) = put.value
@@ -342,9 +342,9 @@ impl Regions {
             && let Some(of) = doc.sketch_of(AnyId::Contour(contour))
             && self.sketch_of(state) != Some(of)
         {
-            next.slots.insert(self.sketch.clone(), SlotFill { values: vec![sketch_item(of)] });
+            next.slots.insert(self.sketch.clone(), SlotFill::of(vec![sketch_item(of)]));
             let values = core::iter::once(put.value).chain(self.held_faces(state)).collect();
-            next.slots.insert(self.profiles.clone(), SlotFill { values });
+            next.slots.insert(self.profiles.clone(), SlotFill::of(values));
         } else {
             // A region of the sketch held, or any other slot: the host puts it as it puts any pick.
             return answer;
@@ -361,10 +361,10 @@ impl Regions {
     pub(super) fn put_back(&self, state: &mut ToolState, profile: Held<'_>, doc: DocView<'_>) {
         let Held { contours, faces } = profile;
         if let Some(sketch) = contours.first().and_then(|c| doc.sketch_of(AnyId::Contour(*c))) {
-            state.slots.insert(self.sketch.clone(), SlotFill { values: vec![sketch_item(sketch)] });
+            state.slots.insert(self.sketch.clone(), SlotFill::of(vec![sketch_item(sketch)]));
         }
         let values = contours.iter().copied().map(contour_item).collect();
-        state.slots.insert(self.profiles.clone(), SlotFill { values });
+        state.slots.insert(self.profiles.clone(), SlotFill::of(values));
         for held in faces {
             put_ref(state, &self.profiles, held.body, &held.face, TopoKind::Face);
         }

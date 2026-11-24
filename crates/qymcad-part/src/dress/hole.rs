@@ -419,7 +419,7 @@ impl Hole {
         }
         let mut next = state.clone();
         let value = SlotValue::Item(Picked { item: click.item, sub: Some(click.face) });
-        next.slots.insert(self.face.clone(), SlotFill { values: vec![value] });
+        next.slots.insert(self.face.clone(), SlotFill::of(vec![value]));
         let mut write = |field: &FieldKey, number: f64| {
             let name = state.entry(field).map_or(NameEntry::None, |entry| entry.name.clone());
             let entry = FieldEntry::of_input(&ValueInput::Literal(number), FieldOrigin::Typed).named(name);
@@ -544,6 +544,7 @@ pub(super) fn hole(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
     ];
     // The flip turns the drill of a sketch's points; a hole on a face is drilled into the face whatever it says.
     contract.switches = vec![SwitchCase {
+        mode: None,
         switch: SwitchIs { key: recipe.flip.clone(), is: Lit::On },
         outcome: ModeOutcome::Builds(plain),
     }];

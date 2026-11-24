@@ -303,6 +303,7 @@ datum-assembly-part-elsewhere = Грань, ребро чи вершина на�
 datum-placed-from-itself = Датум не можна розмістити від нього самого. Виберіть інше посилання.
 rebuild-face-off-profile = Грань не лежить у площині інших областей профілю. Вкажіть грань у цій площині.
 rebuild-edge-turned-twice = Одне ребро фаски перевернуто двічі. Переверніть його один раз.
+rebuild-edge-set-off-edges = Ребро з власним розміром не входить до ребер операції. Виберіть його в операцію або зніміть його розмір.
 rebuild-face-no-outline = Контур грані не замикається в область. Вкажіть іншу грань.
 rebuild-face-not-flat = Грань не плоска. Виберіть плоску грань.
 hole-recess-not-wider = Поглиблення { $recess } не ширше за отвір { $hole }. Задайте поглиблення ширшим за отвір.
@@ -424,6 +425,10 @@ rebuild-edge-not-round = Ребро не є колом. Виберіть кру�
 rebuild-chord-at-vertices = Заокруглення за хордою не приймає радіуси у вершинах. Заокругліть за радіусом або приберіть радіуси у вершинах.
 # A fillet refusal: radii of edges with a chord or radii at vertices.
 rebuild-edge-radii-mixed = Заокруглення, ребрам якого задано власні радіуси, не приймає хорду й радіуси у вершинах. Зніміть «Радіус у кожного ребра» або заокругліть за радіусом і приберіть радіуси у вершинах.
+# A refusal of a fillet of a span of each edge that holds laws of its radius along the whole edge.
+rebuild-span-with-laws = Заокруглення ділянки ребра бере один радіус: радіуси у вершинах, у точках і в окремих ребер ідуть усім ребром. Зніміть «Ділянка ребра» або приберіть ці радіуси.
+# A refusal of a fillet whose span of each edge ends where it starts or before it.
+rebuild-span-backwards = Ділянка кожного ребра заокруглення закінчується там, де починається, або раніше: поставте кінець далі початку.
 # A fillet refusal: one edge given a radius of its own twice.
 rebuild-edge-radius-twice = Одному ребру заокруглення власний радіус задано двічі. Задайте йому один радіус.
 rebuild-point-off-edges = Точка заокруглення стоїть на ребрі, яке воно не заокруглює. Виберіть це ребро в заокруглення або приберіть точку.
@@ -995,6 +1000,7 @@ kernel-blend-stage-walk-stopped = заокруглення обірвалося 
 kernel-blend-stage-twisted = поверхня заокруглення вийшла скрученою
 kernel-blend-stage-corner = заокруглення не сходяться у вершині, де зустрічаються
 kernel-blend-stage-not-sound = отримане тіло не цілісне
+kernel-blend-stage-over-ceiling = отримане тіло тримає грані із зазором більшим, ніж дозволяє вихідне тіло
 kernel-blend-stage-crossing = заокруглення сусідніх ребер перетинають одне одне
 kernel-blend-stage-face-eaten = заокруглення сходяться на грані, яку з'їдають цілком, і не лишають цілісного тіла
 # A fillet or chamfer fault: the result stands past the body it was made from.
@@ -1036,6 +1042,8 @@ kernel-corner-setback-not-built = Кути не стають на відступ
 kernel-chamfer-reference-apart = Опорна грань не прилягає до жодного ребра фаски. Виберіть грань біля ребра або зніміть опорну грань.
 # A chamfer refusal: the angle runs the bevel past the other face of an edge.
 kernel-chamfer-angle-open = За кута { $angle } фаска не доходить до другої грані ребра. Задайте кут менший за { $most }.
+kernel-blend-stop-angle-varies = Заокруглення обривається всередині ланцюжка дотичних ребер, грані якого сходяться під кутом від { $least } до { $most }: торець рівний лише там, де кут сталий. Візьміть увесь ланцюжок або зупиніться там, де кут сталий.
+kernel-full-round-not-found = Повному заокругленню потрібна пласка грань між двома пласкими гранями, що йдуть уздовж неї в один бік, як верх ребра жорсткості: виберіть середню грань такого ребра.
 # A fillet refusal: the faces of an edge rounded by a chord meet smoothly along it.
 kernel-chord-faces-tangent = Грані ребра сходяться гладко на його протязі: заокруглення там не може бути завширшки з хорду. Заокругліть це ребро радіусом або вилучіть його.
 # A fillet refusal: two radii given along one chain of tangent edges.
@@ -1322,7 +1330,7 @@ kernel-section-not-closed = Переріз { $section } з { $of } не зами
 # A fault: the saved geometry of a body cannot be read.
 kernel-shape-bytes-unreadable = Збережену геометрію тіла не вдається прочитати. Перебудуйте модель; якщо це повториться, збережіть проєкт і повідомте про проблему.
 # A shell refusal; $stage is one of kernel-shell-stage-*.
-kernel-shell-not-built = Оболонка не побудувалася: { $stage }. Спробуйте іншу товщину стінки або зробіть оболонку раніше на стрічці, поки тіло простіше.
+kernel-shell-not-built = Оболонка не побудувалася: { $stage }{ $cause }. Спробуйте іншу товщину стінки або зробіть оболонку раніше на стрічці, поки тіло простіше.
 # A shell refusal: the body is made of several closed shells.
 kernel-shell-of-multi-shell-body = { $shells ->
     [one] Тіло з { $shells } оболонки не можна перетворити на оболонку цілком: воно вже порожнисте або зібране з копій. Зробіть оболонку раніше, до масиву, дзеркала або другої оболонки.
@@ -1338,6 +1346,26 @@ kernel-shell-stage-offset = грані не зміщуються в стінку
 kernel-shell-stage-opening = грань, що відкривається, не вдалося прорізати крізь стінку
 # Part of kernel-shell-not-built: the step that did not come out.
 kernel-shell-stage-wall = стінку не вдалося вирізати з тіла
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-unsaid = {""}
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-bad-normals = ; у грані в якійсь точці немає напрямку назовні: її поверхня там складається або звужується в точку
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-c0 = ; у грані всередині злам
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-not-connected = ; те, що лишилося після розкриттів, не тримається разом
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-trim-edges = ; зміщені грані не вдалося обрізати там, де вони зустрічаються
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-fuse-vertices = ; кути зміщених граней не вдалося звести
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-extend-edge = ; зміщену грань не вдалося продовжити до сусідньої
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-mixed = ; уздовж одного ребра дві грані сходяться місцями гладко, місцями під кутом
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-degenerated-face = ; грань вивернулася б: стінка товща за її найтугіший вигин
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-no-faces = ; у стінки не вийшло жодної грані
 # A shell refusal: the wall is at least as thick as the smallest rounding of the body.
 kernel-shell-thickness-over-round = Стінка { $thickness } не тонша за найдрібніше скруглення тіла ({ $round }): зміщення з'їдає його повністю, і оболонка не будується. Візьміть стінку тоншу за { $round } або збільште скруглення.
 # Part of kernel-not-above-zero: which size.

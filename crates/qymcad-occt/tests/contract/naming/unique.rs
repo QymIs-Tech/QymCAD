@@ -484,7 +484,10 @@ fn two_copies_named_alike_come_out_of_a_union_named_apart() {
     // twelve faces of twelve names: a name the union handed both would lead a reference to one face to the other too
     let mut n = Named::new();
     let original = n.make(block(Vec3 { x: 5.0, y: 5.0, z: 5.0 }, Point3::ORIGIN)).expect("the block");
-    let moved = Work::Move(MoveAsk { by: Placement::shift(Vec3 { x: 20.0, y: 0.0, z: 0.0 }) });
+    let moved = Work::Move(MoveAsk {
+        by: Placement::shift(Vec3 { x: 20.0, y: 0.0, z: 0.0 }),
+        names: qymcad_kernel_port::MovedNames::Kept,
+    });
     let copy = n.on(original, Step::plain(moved, Intent::Places)).expect("the copy");
     let names_of = |n: &Named, body: u64| n.k.faces(body).iter().map(|f| f.name).collect::<BTreeSet<NameId>>();
     assert_eq!(names_of(&n, copy), names_of(&n, original), "setup: the copy does not wear the names of the block");

@@ -21,6 +21,7 @@ fn rounded(bench: &mut Bench) -> Id<Node> {
         .map(|line| line.name)
         .expect("the upright edge at (20, 15)");
     let rounding = bench.feature(FeatureKind::Fillet(FilletFeature {
+        partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(block),
         edges: TopoRef::picks(vec![bench.pick(block, upright)]),
         radius: Value::literal(5.0),
@@ -32,6 +33,8 @@ fn rounded(bench: &mut Bench) -> Id<Node> {
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,
         section: qymcad_doc::FilletSection::Circular,
+        tangency: Value::literal(1.0),
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
     }));
     bench.settle();
     rounding

@@ -4,6 +4,8 @@
 
 #include "blend_job.hpp"
 
+#include <BRepAdaptor_Curve.hxx>
+
 #include <BRep_Tool.hxx>
 #include <NCollection_Array1.hxx>
 #include <TopExp.hxx>
@@ -41,6 +43,9 @@ struct LawPiece {
 struct SpineEnds {
     gp_Pnt start;
     gp_Pnt end;
+    /// The points of the edge a quarter and three quarters on as the spine runs it.
+    gp_Pnt quarter;
+    gp_Pnt three_quarters;
 };
 
 /// The radius at a vertex of a fillet of radii at vertices: the radius given at the nearest point within `within`,
@@ -90,14 +95,17 @@ NCollection_Array1<gp_Pnt2d> law_through(const std::vector<GivenRadius>& given, 
 
 /// The radii given along the edge named `name` as shares of its spine, which runs between `ends`: a share is counted
 /// from the end the request names, so one counted from the end the spine leaves last is turned (1 - s); on a closed
-/// edge it runs as the spine does.
+/// edge, whose ends are one point, by the way the request names - its point a quarter on nearer the three quarters of
+/// the spine than its quarter turns it.
 std::vector<GivenRadius> along_spine(const QymVertexRadii& radii, QymName name, const SpineEnds& ends) {
     std::vector<GivenRadius> out;
     const bool closed = ends.start.Distance(ends.end) <= radii.within;
     for (const QymRadiusAlong& at : qym_items(radii.along)) {
         if (at.edge.bits != name.bits) continue;
         const gp_Pnt from = qym_pnt(at.from);
-        const bool turned = !closed && from.Distance(ends.end) < from.Distance(ends.start);
+        const gp_Pnt toward = qym_pnt(at.toward);
+        const bool turned = closed ? toward.Distance(ends.three_quarters) < toward.Distance(ends.quarter)
+                                   : from.Distance(ends.end) < from.Distance(ends.start);
         out.push_back(GivenRadius{turned ? 1.0 - at.share : at.share, at.radius});
     }
     return out;
@@ -112,7 +120,14 @@ void qym_varied_rounding(BRepFilletAPI_MakeFillet& mk, const QymVertexRadii& rad
             const TopoDS_Vertex v0 = TopExp::FirstVertex(edge, true);
             const TopoDS_Vertex v1 = TopExp::LastVertex(edge, true);
             if (v0.IsNull() || v1.IsNull()) continue;
-            const SpineEnds ends{BRep_Tool::Pnt(v0), BRep_Tool::Pnt(v1)};
+            // the edge as the spine runs it: its parameters turned where the contour takes it reversed
+            const BRepAdaptor_Curve curve(edge);
+            const double f = curve.FirstParameter();
+            const double l = curve.LastParameter();
+            const auto on = [&](double share) {
+                return curve.Value(edge.Orientation() == TopAbs_REVERSED ? l - share * (l - f) : f + share * (l - f));
+            };
+            const SpineEnds ends{BRep_Tool::Pnt(v0), BRep_Tool::Pnt(v1), on(0.25), on(0.75)};
             std::vector<GivenRadius> given{{0.0, radius_at(radii, ends.start)}};
             for (const AskedEdge& one : found.edges) {
                 if (!one.edge.IsSame(edge)) continue;

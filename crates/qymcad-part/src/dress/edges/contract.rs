@@ -8,7 +8,7 @@ use qymcad_math::Point3;
 use qymcad_phrase::key;
 use qymcad_tool::{
     Aim, FieldCase, FixtureCase, ItemCase, ItemField, Lit, ModeCase, ModeIs, ModeOutcome, Outcome, RefusalCase,
-    RefusalKind, SwitchCase, SwitchIs, Within, WorkbenchId,
+    RefusalKind, SequenceCase, SequenceOutcome, SwitchCase, SwitchIs, Within, WorkbenchId,
 };
 
 use super::super::kit::Dressed;
@@ -37,6 +37,15 @@ const ROUNDING_CENTROID: f64 = (10.0 - 3.0 * PI) / (3.0 * (4.0 - PI));
 fn filleted(size: BlockSize, r: f64) -> Outcome {
     let volume = size.width * size.depth * size.height - size.width * r * r * ROUNDING_SHARE;
     kit::in_block(Size { volume, faces: 7, edges: 15 }, size)
+}
+
+/// The block with the middle half of its top front edge rounded to [`FILLET_RADIUS`], as the switch "Span of the edge"
+/// opens (0.25 to 0.75): half the section of [`filleted`] taken, the ends of the span cut square by two flat caps -
+/// 9 faces (the block's 6, the rounding, two caps) and 21 edges (the block's other 11, the two sharp pieces of the edge,
+/// the rounding's two lines and two arcs, two lines of each cap across the top and the front).
+fn span_filleted() -> Outcome {
+    let volume = BLOCK.volume() - 0.5 * BLOCK.width * FILLET_RADIUS * FILLET_RADIUS * ROUNDING_SHARE;
+    kit::in_block(Size { volume, faces: 9, edges: 21 }, BLOCK)
 }
 
 /// The share of the square of a radius a rounding of a right-angled edge takes across it with the conic the shoulder
@@ -150,6 +159,8 @@ pub(in crate::dress) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFaul
         FieldCase { field: recipe.setback.clone(), typical: CORNER_SETBACK, outcome: filleted(BLOCK, FILLET_RADIUS) },
         FieldCase { field: recipe.chord.clone(), typical: FILLET_CHORD, outcome: chorded(FILLET_CHORD) },
         FieldCase { field: recipe.rho.clone(), typical: FILLET_RHO, outcome: sectioned(PARABOLA_SHARE) },
+        // the weight of the tangency the curve continuous in curvature opens with: the kernel's own curve
+        FieldCase { field: recipe.profile.weight.clone(), typical: 1.0, outcome: sectioned(CURVATURE_SHARE) },
         // the edge picked given a radius of its own, the switch "Radius per edge" ticked
         FieldCase { field: recipe.own.clone(), typical: FILLET_REOPENED, outcome: filleted(BLOCK, FILLET_REOPENED) },
         // the point set in the middle of the edge holds the radius along: moved or given it, the edge rounds alike
@@ -169,17 +180,24 @@ pub(in crate::dress) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFaul
     // fillet's
     contract.items = vec![
         ItemCase {
+            mode: None,
+            switch: None,
             at: ItemField { field: recipe.at_vertex.clone(), item: 0 },
             typical: AT_VERTEX,
             outcome: varied(Ends { left: FILLET_RADIUS, middle: FILLET_RADIUS, right: AT_VERTEX }),
         },
         // the point in the middle given 3: the radius runs from 2 at each end to 3 there
         ItemCase {
+            mode: None,
+            switch: None,
             at: ItemField { field: recipe.at_point.radius.clone(), item: 0 },
             typical: AT_POINT,
             outcome: varied(Ends { left: FILLET_RADIUS, middle: AT_POINT, right: FILLET_RADIUS }),
         },
+        // the radius of the edge stands while "Radius per edge" is ticked
         ItemCase {
+            mode: None,
+            switch: Some(SwitchIs { key: recipe.per_edge.clone(), is: Lit::On }),
             at: ItemField { field: recipe.own.clone(), item: 0 },
             typical: FILLET_REOPENED,
             outcome: filleted(BLOCK, FILLET_REOPENED),
@@ -196,19 +214,39 @@ pub(in crate::dress) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFaul
     // set back is checked by the kernel's probe `a_corner_set_back_stops_each_rounding_at_its_distance`
     contract.switches = vec![
         SwitchCase {
+            mode: None,
             switch: SwitchIs { key: recipe.tangent.clone(), is: Lit::Off },
             outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
         },
         SwitchCase {
+            mode: None,
             switch: SwitchIs { key: recipe.corners.clone(), is: Lit::On },
             outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
         },
-        // the edge picked takes the radius of its own field, which opens at the fillet's
+        // the rounding of the top front edge of the block stays on its faces: kept on the surface past an edge it
+        // rounds alike - the overflow itself is checked by the kernel's GTest of a lip it runs off
         SwitchCase {
-            switch: SwitchIs { key: recipe.per_edge.clone(), is: Lit::On },
+            mode: None,
+            switch: SwitchIs { key: recipe.surface.clone(), is: Lit::On },
             outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
         },
+        SwitchCase {
+            mode: None,
+            switch: SwitchIs { key: recipe.span.switch.clone(), is: Lit::On },
+            outcome: ModeOutcome::Builds(span_filleted()),
+        },
     ];
+    // "Radius per edge" ticked hides "Add a point" the ordinary picks press: the switch is cased by the field and the
+    // item of the edge's own radius, which set it
+    contract.sequences.push(kit::chain_sequence()?);
+    // by a chord "Add a point" is hidden, a law of the radius: the edge alone clicked, across the right angle of the
+    // block rounded to the radius c / sqrt 2
+    contract.sequences.push(SequenceCase {
+        fixture: None,
+        mode: Some(ModeIs { group: recipe.by.group.clone(), choice: recipe.by.chord.clone() }),
+        clicks: vec![Aim::Edge(TOP_FRONT)],
+        outcome: SequenceOutcome::Builds(chorded(FILLET_CHORD)),
+    });
     // the vertex at the right end is clicked and holds 2: the radius typed runs to it
     contract.kernel_refusal =
         Some(RefusalCase { field: recipe.radius.clone(), value: FILLET_VARIED_TOO_WIDE, refused: RefusalKind::Kernel });
@@ -217,16 +255,17 @@ pub(in crate::dress) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFaul
 
 /// The modes of the fillet and what each makes of the ordinary clicks.
 fn mode_cases(recipe: &Fillet) -> Vec<ModeCase> {
-    // by the radius the edge rounds to the field's radius; by a chord, across the right angle of the block, to the
-    // radius c / sqrt 2 - the vertex clicked holds no radius of its own there
+    // by the radius the edge rounds to the field's radius; the chord is a sequence of its own (its "Add a point"
+    // hidden)
     vec![
         ModeCase {
             mode: ModeIs { group: recipe.by.group.clone(), choice: recipe.by.radius.clone() },
             outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
         },
+        // a full round of the one edge clicked has no face between two sides to replace: refused in words
         ModeCase {
-            mode: ModeIs { group: recipe.by.group.clone(), choice: recipe.by.chord.clone() },
-            outcome: ModeOutcome::Builds(chorded(FILLET_CHORD)),
+            mode: ModeIs { group: recipe.by.group.clone(), choice: recipe.by.full.clone() },
+            outcome: ModeOutcome::Refuses(RefusalKind::Kernel),
         },
         // the profile is the curve across the rounding between the same lines: circular the arc, conic of the shoulder
         // the field opens with (the parabola, a sixth of the square of the radius), curvature continuous the quartic

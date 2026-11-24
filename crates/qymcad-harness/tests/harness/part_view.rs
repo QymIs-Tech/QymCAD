@@ -38,7 +38,7 @@ fn tick_of(driver: &Driver, row: &str) -> egui::Pos2 {
 }
 
 /// The outcome of the last node of `code`, as the rebuild left it.
-fn outcome_of(driver: &mut Driver, code: FeatureCode) -> Option<NodeOutcome> {
+pub(crate) fn outcome_of(driver: &mut Driver, code: FeatureCode) -> Option<NodeOutcome> {
     let node = driver.last_node(Some(code)).ok()?;
     let AnyId::Node(node) = node else { return None };
     driver.harness().read(|read| read.derived().node(node).map(|derived| derived.outcome.clone())).flatten()
@@ -239,7 +239,7 @@ fn faces_in_hand(driver: &Driver) -> usize {
             tool.state
                 .slots
                 .values()
-                .flat_map(|fill| fill.values.iter())
+                .flat_map(|fill| fill.values().iter())
                 .filter(|value| {
                     matches!(value, qymcad_tool::SlotValue::Item(picked)
                         if picked.sub.is_some_and(|sub| sub.kind() == qymcad_doc::TopoKind::Face))

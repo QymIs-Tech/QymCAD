@@ -114,7 +114,7 @@ fn body_of_features(mut state: ToolState, slots: CopiedSlots<'_>, read: &ToolRea
         && state.values(body).is_empty()
         && let Some(part_body) = read.facts.part_body(part_worked(read))
     {
-        state.slots.insert(body.clone(), SlotFill { values: vec![super::body_value(part_body)] });
+        state.slots.insert(body.clone(), SlotFill::of(vec![super::body_value(part_body)]));
     }
     state
 }

@@ -268,7 +268,8 @@ const char* swept_of(const QymMitreAsk& ask, const QymLimitEdge& one, double sam
     }
     if (!ask.faces_of->Contains(one.edge) || ask.faces_of->FindFromKey(one.edge).Extent() != 2)
         return "an edge does not lie between two faces";
-    const QymLegFaces legs = qym_legs_of(ask.faces_of->FindFromKey(one.edge), ask.side, ask.reference, one.turn);
+    const QymEdgeSize& size = one.size;
+    const QymLegFaces legs = qym_legs_of(ask.faces_of->FindFromKey(one.edge), size.side, size.reference, one.turn);
     const double tm = 0.5 * (t0 + t1);
     const gp_Pnt mid = curve.Value(tm);
     if (!side_of(w, legs.first, tm, mid, same_point, w.first) || !side_of(w, legs.second, tm, mid, same_point, w.second))
@@ -276,9 +277,9 @@ const char* swept_of(const QymMitreAsk& ask, const QymLimitEdge& one, double sam
     const std::optional<QymLean> lean = qym_lean_between(w.first.out, w.first.into, w.second.out, w.second.into);
     if (!lean) return "the faces of an edge meet smoothly";
     w.lean = *lean;
-    if (!leg_on(w.first, w, ask.first, w.a)) return "a leg reaches round a curved face";
-    double second = ask.second;
-    if (ask.angle && !second_leg_of(w, ask.first, *ask.angle, second))
+    if (!leg_on(w.first, w, size.first, w.a)) return "a leg reaches round a curved face";
+    double second = size.second;
+    if (size.angle && !second_leg_of(w, size.first, *size.angle, second))
         return "the angle runs the bevel past the other face of an edge";
     if (!leg_on(w.second, w, second, w.b)) return "a leg reaches round a curved face";
     return nullptr;

@@ -7,7 +7,7 @@
 
 use qymcad_doc::{
     AnyId, Axis3, BodyRef, BodySlot, ComponentKind, ComponentRec, DocView, Edit, Evaluation, FeatureField, FeatureKind,
-    FeatureValue, Grounding, Id, MoveBy, MoveFeature, Name, NameKind, NameMove, Node, NodePlace, NodeState,
+    FeatureValue, Grounding, Id, MoveBy, MoveFeature, MoveKeeps, Name, NameKind, NameMove, Node, NodePlace, NodeState,
     PieceFeature, Record, RefSet, Refusal, RefusalCode, RefusalPlace, SplitBodyFeature, StructureRefusal, TopoMap,
     Value, ValueInput, ValueKey, Visibility, XyzValues, evaluate, set_value,
 };
@@ -131,21 +131,25 @@ pub(super) fn move_body(edit: &mut Edit<'_>, moved: &MoveBody) -> Result<Applied
         accumulate(edit, node, &moved.step)?;
         return Ok(Applied::in_place());
     }
-    let kind = FeatureKind::Move(MoveFeature { source: moved.body, by: moved.step.clone() });
+    let kind = FeatureKind::Move(MoveFeature { source: moved.body, by: moved.step.clone(), keeps: MoveKeeps::Moved });
     let name = node_name(view, &kind);
     let node = Node { id: edit.new_id(), name, kind, part: moved.part, state: NodeState::Active };
     let id = edit.timeline().insert(node, NodePlace::AtBar)?;
     Ok(Applied::made(AnyId::Node(id)))
 }
 
-/// The move node of a body: the node itself when the body is the own body of a move, else the first move that reads
-/// the body.
+/// The move node of a body: the node itself when the body is the own body of a move (a copy moved included: stepping
+/// it moves the copy), else the first move that moves the body itself - a copy made of the body leaves the body where
+/// it was, so a step of the body never lands in the copy's node.
 fn move_node_of(view: DocView<'_>, body: BodyRef) -> Option<Id<Node>> {
     let made = view.node(body.node)?;
     if body.slot == BodySlot::OWN && matches!(made.kind, FeatureKind::Move(_)) {
         return Some(made.id);
     }
-    view.timeline().in_order().find(|n| matches!(&n.kind, FeatureKind::Move(m) if m.source == body)).map(|n| n.id)
+    view.timeline()
+        .in_order()
+        .find(|n| matches!(&n.kind, FeatureKind::Move(m) if m.source == body && m.keeps == MoveKeeps::Moved))
+        .map(|n| n.id)
 }
 
 /// The six numbers of a rigid move, as evaluated.

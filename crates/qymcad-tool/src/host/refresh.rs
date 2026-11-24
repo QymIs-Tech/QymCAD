@@ -54,7 +54,7 @@ pub(super) fn picks_gone(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEf
         .state
         .slots
         .values()
-        .flat_map(|fill| &fill.values)
+        .flat_map(crate::SlotFill::values)
         .filter_map(SlotValue::stands_on)
         .any(|picked| picked.fate(&view.doc, names).is_some());
     if !gone {
@@ -218,6 +218,7 @@ fn forget_product(held: &mut HeldTool) {
         held.product = None;
         held.previewed = None;
         held.preview = None;
+        held.ghost = None;
     }
 }
 
@@ -474,6 +475,7 @@ fn shown_request(held: &mut HeldTool, request: &OpRequest, view: &HostView<'_>) 
         Previews::Request(_) => {
             held.previewed = None;
             held.preview = None;
+            held.ghost = None;
             None
         }
     }

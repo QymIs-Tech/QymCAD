@@ -9,8 +9,8 @@
 
 use super::{
     Code, QymAxis, QymBlendCorners, QymChainReach, QymContinuity, QymFilletSection, QymHand, QymHelixKind,
-    QymImageNames, QymJoining, QymLabel, QymMirrorKeeps, QymName, QymPlacement, QymPlane, QymPoint3,
-    QymRadiusTransition, QymShape, QymShellSide, QymSlice, QymTriangle, QymVec3, QymWire,
+    QymImageNames, QymJoining, QymLabel, QymMirrorKeeps, QymName, QymOverflow, QymPartial, QymPlacement, QymPlane,
+    QymPoint3, QymRadiusTransition, QymShape, QymShellSide, QymSlice, QymTriangle, QymVec3, QymWire,
 };
 
 /// `qym_build_boolean`: a boolean of two shapes, faces that a union leaves split along its seam merged. The base
@@ -135,12 +135,14 @@ pub(crate) struct QymRadiusAlong {
     pub(crate) edge: QymName,
     /// The end of the edge the share is counted from.
     pub(crate) from: QymPoint3,
+    /// A point a quarter of the edge on from `from` as the share runs: the way on a closed edge.
+    pub(crate) toward: QymPoint3,
     /// The share of the edge's length from `from`, strictly between 0 and 1.
     pub(crate) share: f64,
     /// The radius there, above zero.
     pub(crate) radius: f64,
 }
-layout!(QymRadiusAlong, size 48, align 8, edge @ 0, from @ 8, share @ 32, radius @ 40);
+layout!(QymRadiusAlong, size 72, align 8, edge @ 0, from @ 8, toward @ 32, share @ 56, radius @ 64);
 
 /// The radii of a variable fillet: at vertices and at points along the edges.
 #[repr(C)]
@@ -231,10 +233,18 @@ pub(crate) struct QymFilletAsk {
     pub(crate) setback: f64,
     /// The shoulder of a conic section, in (0, 1); read only for [`QymFilletSection::Conic`].
     pub(crate) rho: f64,
+    /// What it does where its contact runs off its face.
+    pub(crate) overflow: Code<QymOverflow>,
+    /// How much of each edge it rounds.
+    pub(crate) partial: Code<QymPartial>,
+    /// Where the span of each edge starts, a share of its length; read only for [`QymPartial::Span`].
+    pub(crate) part_start: f64,
+    /// Where it ends, a share of its length from its start, after `part_start`; read only for [`QymPartial::Span`].
+    pub(crate) part_end: f64,
 }
 layout!(
     QymFilletAsk,
-    size 112,
+    size 136,
     align 8,
     source @ 0,
     edges @ 8,
@@ -242,7 +252,11 @@ layout!(
     chain @ 88,
     section @ 92,
     setback @ 96,
-    rho @ 104
+    rho @ 104,
+    overflow @ 112,
+    partial @ 116,
+    part_start @ 120,
+    part_end @ 128
 );
 
 /// The face of an edge an asymmetric chamfer measures from: [`qymcad_kernel_port::ReferenceFace`].
@@ -338,10 +352,12 @@ pub(crate) struct QymChamferAsk {
     pub(crate) own: QymSlice<QymEdgeChamferRow>,
     /// The edges whose first leg lies on the other face of their pair than the side names.
     pub(crate) turned: QymSlice<QymName>,
+    /// What it does where its contact runs off its face.
+    pub(crate) overflow: Code<QymOverflow>,
 }
 layout!(
     QymChamferAsk,
-    size 112,
+    size 120,
     align 8,
     source @ 0,
     edges @ 8,
@@ -349,7 +365,8 @@ layout!(
     chain @ 64,
     setback @ 72,
     own @ 80,
-    turned @ 96
+    turned @ 96,
+    overflow @ 112
 );
 
 /// The blend a limiting construction builds as the prisms it takes off.
@@ -387,8 +404,21 @@ pub(crate) struct QymBlendLimitAsk {
     pub(crate) corners: Code<QymBlendCorners>,
     /// The edges of a bevel whose first leg lies on the other face of their pair.
     pub(crate) turned: QymSlice<QymName>,
+    /// The edges of a bevel given a size of their own; every other edge takes `blend`.
+    pub(crate) own: QymSlice<QymEdgeChamferRow>,
 }
-layout!(QymBlendLimitAsk, size 88, align 8, source @ 0, edges @ 8, blend @ 24, chain @ 64, corners @ 68, turned @ 72);
+layout!(
+    QymBlendLimitAsk,
+    size 104,
+    align 8,
+    source @ 0,
+    edges @ 8,
+    blend @ 24,
+    chain @ 64,
+    corners @ 68,
+    turned @ 72,
+    own @ 88
+);
 
 /// One edge rounded alone at one radius, for `qym_fillet_alone`.
 #[repr(C)]
@@ -416,8 +446,10 @@ pub(crate) struct QymAloneAsk {
     pub(crate) section: Code<QymFilletSection>,
     /// The shoulder of a conic section, in (0, 1); read only for [`QymFilletSection::Conic`].
     pub(crate) rho: f64,
+    /// What each rounding tried does where its contact runs off its face.
+    pub(crate) overflow: Code<QymOverflow>,
 }
-layout!(QymAloneAsk, size 40, align 8, source @ 0, tries @ 8, chain @ 24, section @ 28, rho @ 32);
+layout!(QymAloneAsk, size 48, align 8, source @ 0, tries @ 8, chain @ 24, section @ 28, rho @ 32, overflow @ 40);
 
 /// `qym_build_shell`: faces opened, walls left; each inner wall labelled `ShellWall` after the name of the face it
 /// is the image of.
@@ -432,8 +464,10 @@ pub(crate) struct QymShellAsk {
     pub(crate) side: Code<QymShellSide>,
     /// The faces opened.
     pub(crate) open: QymSlice<QymName>,
+    /// Whether the faces opened take along the faces running on tangentially from them.
+    pub(crate) chain: Code<QymChainReach>,
 }
-layout!(QymShellAsk, size 40, align 8, source @ 0, thickness @ 8, side @ 16, open @ 24);
+layout!(QymShellAsk, size 48, align 8, source @ 0, thickness @ 8, side @ 16, open @ 24, chain @ 40);
 
 /// Where a thickened plate goes: [`qymcad_kernel_port::PlateJoin`].
 #[repr(C, u32)]

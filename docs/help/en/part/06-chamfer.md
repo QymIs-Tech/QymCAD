@@ -20,8 +20,10 @@ face; click more edges, or the same edge again to set it back; press **Flip an e
 The preview shows the bevels as they will lie.
 
 **Edges** in the bar above works as for a fillet: **Picked** takes the edges and faces you click; **Every edge of the
-body**, **The outer edges** and **The inner edges** take the edges of the body you click, and the set follows the part.
-The tool opens with the rule it was last used with. A size per edge is offered for picked edges only.
+body**, **The outer edges** and **The inner edges** take the edges of the body you click, and the set follows the part;
+with **On the faces picked** ticked, the edges of the faces you click only, the chamfer ending at their border; with
+**On the features of the faces picked**, the edges of every face of the features that made them. The tool opens with the
+rule, the sizes and the ticks it was last applied with. A size per edge is offered for picked edges only.
 
 **Along tangent edges** in the bar above works as for a fillet: ticked, the edges that go on smoothly from a picked edge
 are cut with it; unticked, only the picked edges, the chamfer ending square at their ends.
@@ -30,6 +32,11 @@ are cut with it; unticked, only the picked edges, the chamfer ending square at t
 and in the asymmetric ways a **Second leg of the edge** or an **Angle of the edge** too. They open at the chamfer's
 size; type another at an edge and that edge takes it. Edges the chamfer takes along a tangent chain go on at the size of
 the picked edge they go on from. A picked face takes its fields' size on every edge of it.
+
+**Keep surface** in the bar above: where the chamfer would run off its face past an edge - a lip narrower than the
+chamfer, a step it runs over - unticked it rolls along that edge; ticked it keeps to the surface of its face and is cut
+by the face it runs into, which it cuts in turn. If the chamfer comes back onto its face further on, it is refused in
+words: untick **Keep surface**.
 
 ## How it differs from a fillet
 

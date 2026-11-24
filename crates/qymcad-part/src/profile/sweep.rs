@@ -198,7 +198,7 @@ impl Hooks for Keys {
                 return refused;
             }
             let mut next = state.clone();
-            next.slots.insert(self.path.clone(), SlotFill { values: vec![contour_item(contour)] });
+            next.slots.insert(self.path.clone(), SlotFill::of(vec![contour_item(contour)]));
             return HitAnswer::Replace(Box::new(next));
         }
         self.regions.hit(spec, state, pick, read)
@@ -248,7 +248,7 @@ impl Hooks for Keys {
                 })
                 .collect(),
         };
-        state.slots.insert(self.path.clone(), SlotFill { values: path });
+        state.slots.insert(self.path.clone(), SlotFill::of(path));
         state.modes.insert(self.combines.group.clone(), self.combines.choice(sweep.combine).clone());
         Ok(state)
     }
@@ -263,7 +263,7 @@ impl Hooks for Keys {
         let Some(sketch) = read.doc.sketch_of(AnyId::Contour(contour)) else { return PressAnswer::Pass };
         let mut next = state.clone();
         let whole = SlotValue::Item(Picked::whole(ItemRef::Record(AnyId::Sketch(sketch))));
-        next.slots.insert(self.path.clone(), SlotFill { values: vec![whole] });
+        next.slots.insert(self.path.clone(), SlotFill::of(vec![whole]));
         PressAnswer::Replace(Box::new(next))
     }
 

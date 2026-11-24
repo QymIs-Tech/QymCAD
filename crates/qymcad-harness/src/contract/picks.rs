@@ -114,7 +114,7 @@ impl Run<'_> {
                 .state
                 .slots
                 .values()
-                .flat_map(|fill| &fill.values)
+                .flat_map(qymcad_tool::SlotFill::values)
                 .filter(|value| {
                     value.stands_on().is_some_and(|picked| {
                         matches!(picked.item, qymcad_doc::ItemRef::Record(qymcad_doc::AnyId::Joint(_)))
@@ -125,7 +125,7 @@ impl Run<'_> {
                 joints,
                 held: slots
                     .iter()
-                    .map(|slot| tool.state.slots.get(&slot.key).map_or(0, |fill| fill.values.len()))
+                    .map(|slot| tool.state.slots.get(&slot.key).map_or(0, |fill| fill.values().len()))
                     .collect(),
                 bar: Vec::new(),
                 lit,

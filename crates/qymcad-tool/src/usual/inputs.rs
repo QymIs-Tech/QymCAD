@@ -98,6 +98,12 @@ impl<'a> Inputs<'a> {
         self.state.values(slot)
     }
 
+    /// The description the values of `slot` were found by, while they stand as the menu of a pick gave them.
+    #[must_use]
+    pub fn described(&self, slot: &SlotKey) -> Option<&qymcad_doc::TopoQuery> {
+        self.state.slots.get(slot).and_then(crate::SlotFill::query)
+    }
+
     /// The choice of a mode group.
     #[must_use]
     pub fn choice(&self, mode: &ModeKey) -> Option<&ChoiceKey> {

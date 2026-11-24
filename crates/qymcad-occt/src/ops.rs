@@ -6,6 +6,8 @@
 //! names not found carries the names lost and the count held.
 
 mod blend;
+
+pub(crate) use blend::chamfer_legs;
 mod copies;
 mod faces;
 mod profile;

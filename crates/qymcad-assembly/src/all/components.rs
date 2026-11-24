@@ -150,10 +150,8 @@ impl Recipe for Insert {
         let ReopenTarget::Node(node) = *target else { return Ok(state) };
         let Some(node) = read.doc.node(node) else { return Ok(state) };
         let FeatureKind::Instance(instance) = &node.kind else { return Ok(state) };
-        state.slots.insert(self.copy.clone(), SlotFill { values: vec![row_value(AnyId::Component(node.part))] });
-        state
-            .slots
-            .insert(self.source.clone(), SlotFill { values: vec![row_value(AnyId::Component(instance.source))] });
+        state.slots.insert(self.copy.clone(), SlotFill::of(vec![row_value(AnyId::Component(node.part))]));
+        state.slots.insert(self.source.clone(), SlotFill::of(vec![row_value(AnyId::Component(instance.source))]));
         Ok(state)
     }
 

@@ -86,6 +86,7 @@ fn commands(bench: &Bench, key: BodyKey) -> Vec<Command> {
             name: format!("fillet R0.5 on straight edge #{} by length", k + 1),
             family: Family::Fillet,
             spec: FeatureKind::Fillet(FilletFeature {
+                partial: qymcad_doc::FilletPartial::Whole,
                 source,
                 edges: TopoRef::picks(vec![pick(bench, key, *edge)]),
                 radius: Value::literal(FILLET_RADIUS),
@@ -97,6 +98,8 @@ fn commands(bench: &Bench, key: BodyKey) -> Vec<Command> {
                 corner: qymcad_doc::FilletCorner::Ball,
                 by: qymcad_doc::FilletBy::Radius,
                 section: qymcad_doc::FilletSection::Circular,
+                tangency: Value::literal(1.0),
+                overflow: qymcad_doc::BlendOverflow::KeepEdge,
             }),
         });
     }
@@ -107,6 +110,7 @@ fn commands(bench: &Bench, key: BodyKey) -> Vec<Command> {
                 name: format!("shell {thickness} inward, the largest face open"),
                 family: Family::Shell,
                 spec: FeatureKind::Shell(ShellFeature {
+                    reach: qymcad_doc::EdgeReach::PickedOnly,
                     source,
                     open: TopoRef::picks(vec![pick(bench, key, face)]),
                     thickness: Value::literal(thickness),
@@ -142,7 +146,7 @@ const SHORT: usize = 110;
 
 fn said(preview: &Preview) -> String {
     match preview {
-        Preview::Refused(refusal) => short(&format!("refused {:?}", refusal.cause)),
+        Preview::Refused(refused) => short(&format!("refused {:?}", refused.refusal.cause)),
         Preview::Pending => "pending".to_owned(),
         Preview::Body(_) => "builds".to_owned(),
         Preview::Shown => "shown".to_owned(),

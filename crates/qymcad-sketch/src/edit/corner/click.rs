@@ -155,10 +155,10 @@ fn regrouped(state: &ToolState, clicked: Clicked<'_>, sketch: &SketchRec, sides:
     // 180 deg names none, as the released tool said nothing of a click at such a point
     let names_a_corner = point_rec_of(&value).is_some_and(|point| makes_a_corner(sketch, point));
     let held = next.slots.entry(CORNERS).or_default();
-    let at = held.values.iter().position(|v| same_pick(Picks { held: v, clicked: &value }));
+    let at = held.values().iter().position(|v| same_pick(Picks { held: v, clicked: &value }));
     let joins = click == Click::Grows && at.is_none();
-    if (joins || second_of_a_pair(&held.values, &value, sketch))
-        && let Some(at) = straight_joint_in_the_way(&held.values, &value, sketch)
+    if (joins || second_of_a_pair(held.values(), &value, sketch))
+        && let Some(at) = straight_joint_in_the_way(held.values(), &value, sketch)
     {
         return HitAnswer::Refuse(common::said(straight_joint(at)));
     }
@@ -168,7 +168,7 @@ fn regrouped(state: &ToolState, clicked: Clicked<'_>, sketch: &SketchRec, sides:
     }
     // the points of the set follow the lines this click changed
     if let Some(fill) = next.slots.get_mut(&CORNERS) {
-        points_follow_lines(state.values(&CORNERS), &mut fill.values, sketch);
+        points_follow_lines(state.values(&CORNERS), fill.values_mut(), sketch);
     }
     if next.values(&CORNERS).is_empty() {
         next.slots.remove(&CORNERS);
@@ -191,29 +191,29 @@ fn changed(held: &mut SlotFill, change: Change, sketch: &SketchRec) -> Option<Fa
         // Shift puts in or takes out; a chosen curve clicked again goes, with Shift or without, its corner with it
         // (the released `LineLetGo`)
         let Some(at) = at else {
-            held.values.push(value);
+            held.values_mut().push(value);
             return Some(POINT_NAMED);
         };
-        match crossing_of_side(&held.values, at) {
+        match crossing_of_side(held.values(), at) {
             Some(start) => {
-                held.values.drain(start..start + 2);
+                held.values_mut().drain(start..start + 2);
             }
             None => {
-                held.values.remove(at);
+                held.values_mut().remove(at);
             }
         }
         return Some(POINT_TAKEN);
     }
     if at.is_some() {
         // a chosen point clicked again without Shift empties the set (the released `PointRemoved` of a plain click)
-        held.values.clear();
+        held.values_mut().clear();
         return Some(POINT_TAKEN);
     }
-    if second_of_a_pair(&held.values, &value, sketch) {
-        held.values.push(value);
+    if second_of_a_pair(held.values(), &value, sketch) {
+        held.values_mut().push(value);
         return None;
     }
-    *held = SlotFill { values: vec![value] };
+    *held = SlotFill::of(vec![value]);
     Some(POINT_NAMED)
 }
 
@@ -242,11 +242,11 @@ fn settled(next: ToolState, value: &SlotValue, pick: &Pick, sketch: &SketchRec, 
 fn put_away_or_back(state: &ToolState, value: SlotValue) -> ToolState {
     let mut next = unmarked(state);
     let held = next.slots.entry(CORNERS).or_default();
-    let back = held.values.iter().position(|v| same_pick(Picks { held: v, clicked: &value }));
+    let back = held.values().iter().position(|v| same_pick(Picks { held: v, clicked: &value }));
     if let Some(at) = back {
-        held.values.remove(at);
+        held.values_mut().remove(at);
     } else {
-        held.values.push(value);
+        held.values_mut().push(value);
         next.facts.insert(LINE_PUT_AWAY);
     }
     next
@@ -268,7 +268,7 @@ fn crossing_clicked(state: &ToolState, pick: &Pick, crossing: CrossingNamed) -> 
         if values.is_empty() {
             next.slots.remove(&CORNERS);
         } else {
-            next.slots.insert(CORNERS, SlotFill { values });
+            next.slots.insert(CORNERS, SlotFill::of(values));
         }
         return Some(next);
     }
@@ -280,7 +280,7 @@ fn crossing_clicked(state: &ToolState, pick: &Pick, crossing: CrossingNamed) -> 
     // crossings of one pair of curves apart
     let side = |one| SlotValue::Sheet(SheetPoint { sketch, at: kept, on: Some(SketchHit::Curve { curve: one, at }) });
     values.extend([side(curve), side(with)]);
-    next.slots.insert(CORNERS, SlotFill { values });
+    next.slots.insert(CORNERS, SlotFill::of(values));
     Some(marked(&next, mark, place))
 }
 
@@ -387,9 +387,9 @@ const ON_THE_POINT: f64 = 1.0 / 3.0;
 fn quarter_kept(state: &ToolState, place: Point2) -> ToolState {
     let mut next = state.clone();
     let Some(fill) = next.slots.get_mut(&CORNERS) else { return next };
-    let n = fill.values.len();
-    if crossing_starts(&fill.values).last().is_some_and(|start| start + 2 == n) {
-        for value in &mut fill.values[n - 2..] {
+    let n = fill.values().len();
+    if crossing_starts(fill.values()).last().is_some_and(|start| start + 2 == n) {
+        for value in &mut fill.values_mut()[n - 2..] {
             if let SlotValue::Sheet(sheet) = value {
                 sheet.at = place;
             }

@@ -55,6 +55,7 @@ fn edge_at(k: &Kernel, body: u64, at: Point3) -> Result<NameId, String> {
 fn chamfer(edge: NameId, legs: [f64; 2], from: ReferenceFace) -> Work {
     let [first, second] = legs;
     Work::Chamfer(ChamferAsk {
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },
         size: ChamferSize::TwoLegs { first: Length::mm(first), second: Length::mm(second), from },
         sets: Vec::new(),

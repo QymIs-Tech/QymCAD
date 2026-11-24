@@ -48,7 +48,7 @@ Building:
   `Crossing` - plane profiles swept into a body
 - `PrimitiveAsk`, `PrimitiveShape`, `BlockSize`, `HoleAsk`, `HoleTool`, `HoleSite`, `HelicalAsk`, `HelixKind` - solids
   made or carved from numbers: primitives, holes, threads and augers
-- `FilletAsk`, `FilletRadius`, `RadiusAt`, `RadiusAlong`, `RadiusTransition`, `EdgeRadius`, `EdgeChoice`, `ChamferAsk`, `ChamferSize`, `EdgeChamfer`, `ChainReach`, `FilletCorner`, `FilletSection`, `ChamferCorner`
+- `FilletAsk`, `FilletRadius`, `RadiusAt`, `RadiusAlong`, `RadiusTransition`, `EdgeRadius`, `EdgeChoice`, `ChamferAsk`, `ChamferSize`, `EdgeChamfer`, `ChainReach`, `FilletPartial` (the whole edge or a span of it between two shares of its length), `BlendOverflow` (rolled along an edge it runs off at, or kept to the surface of its face and cut by the face it runs into), `FilletCorner`, `FilletSection`, `ChamferCorner`
   - fillets (a constant radius, a chord across the edge, a radius varying along the edges - at vertices and
     at points along them, smooth or straight between - or a radius per set of edges, two on
     one chain of tangent edges refused; the curve across them the arc, a conic of a shoulder, or a curve continuous
@@ -59,7 +59,7 @@ Building:
     or set back, the bevels of a chamfer met in a flat patch, mitred or blended standing back
 - `ShellAsk`, `ThickenAsk`, `DraftAsk`, `PushAsk`, `FaceSet`, `SplitFacesAsk`, `OffsetAsk`, `PatchAsk`, `ReplaceAsk`,
   `StitchAsk`, `TrimAsk` - the operations on faces of a held body
-- `SplitAsk`, `PatternAsk`, `FeaturePatternAsk`, `FeatureCopy`, `MirrorAsk`, `MoveAsk`, `BooleanAsk`, `TakeSolidAsk`,
+- `SplitAsk`, `PatternAsk`, `FeaturePatternAsk`, `FeatureCopy`, `MirrorAsk`, `MoveAsk`, `MovedNames` (a moved body named as it was or apart, a copy beside its original), `BooleanAsk`, `TakeSolidAsk`,
   `MeshAsk`, `RecogniseAsk`, `ImportAsk` - whole bodies split, copied, placed, combined, or brought in from a mesh or a
   file; what features did to a body, by the body before and after each, repeated at other places
 - `MirrorKeeps::image_names` - the names the image of a mirror takes: its source's where it replaces it, the
@@ -73,7 +73,7 @@ Results and refusals:
 - `Landed`, `EdgeLine`, `BodyVertex`, `MeetingEdge`, `EdgeEnds`, `LandingNote` - a body landed: display mesh, edges as
   drawn, vertices, names, yellow notes
 - `KernelRefusal`, `RefusalReason`, `RefusalReason::key`, `RefusalReason::edges` - every refusal of the kernel, typed, said through `Said`; the edges a refusal names
-- `FilletEdgeIssue`, `BlendEdgeFault`, `EdgeTakes`, `EdgeScope`, `BlendStage`, `ShellStage`, `PushStage`, `HelixStage`,
+- `FilletEdgeIssue`, `BlendEdgeFault`, `EdgeTakes`, `EdgeScope`, `BlendStage`, `ShellStage`, `OffsetCause` (why the kernel could not offset the faces of a shell, as it told it), `PushStage`, `HelixStage`,
   `PathFault`, `RecogniseStage` - what a refusal carries: which edge of a fillet refused and what it takes, which edges
   the kernel named of a blend it did not build and where each stopped, the step that failed
 
@@ -81,8 +81,9 @@ Questions:
 - `KernelSession::ask`, `Question`, `Answer` - every question about held bodies answered on copies, the answer named
   after the question
 - `PlacedBody`, `Clash`, `Overlap`, `EdgeInfo`, `Junction`, `Junction::is_sharp`, `Lean`, `FaceInfo`, `SurfaceKind`, `FaceAxis`, `SolidInfo`,
-  `BodyKind`, `Validity`, `BoxReading`, `BodyMarks`, `MadeFaces`, `CurvatureStation`, `FaceCurvature` - what the
-  questions ask and the answers hold, the curvature of the faces of an edge across it among them
+  `BodyKind`, `Validity`, `BoxReading`, `BodyMarks`, `MadeFaces`, `CurvatureStation`, `FaceCurvature`, `FirstLeg`, `RibbonSection` - what
+  the questions ask and the answers hold, the curvature of the faces of an edge across it and the face the first leg of
+  each edge of a chamfer lies on (`Question::ChamferLegs`) and the section of the ball of a rounding rolling along an edge (`Question::BlendRibbon`) among them
 - `KernelSession::mesh`, `KernelSession::quality`, `GeomQuality::deflection`, `GeomQuality::angle`, `GeomQuality::step`,
   `MeshStep` - a held body tessellated, by THE tessellation rule of the program
 

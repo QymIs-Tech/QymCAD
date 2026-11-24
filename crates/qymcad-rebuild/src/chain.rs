@@ -11,8 +11,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::{
-    BodyBooleanFeature, BodyRef, Combine, ComponentRec, DocView, FeatureKind, Id, LoftResult, Node, NodeState,
-    RollbackBar, SurfaceReplaceFeature, Target, ThickenJoin, TrimFeature,
+    BodyBooleanFeature, BodyRef, Combine, ComponentRec, DocView, FeatureKind, Id, LoftResult, MoveKeeps, Node,
+    NodeState, RollbackBar, SurfaceReplaceFeature, Target, ThickenJoin, TrimFeature,
 };
 
 use crate::BodyKey;
@@ -165,7 +165,11 @@ fn kind_bodies(view: DocView<'_>, kind: &FeatureKind) -> KindBodies {
         FeatureKind::Mirror(f) => body(None, vec![f.source]),
         FeatureKind::LinearArray(f) => body(None, vec![f.source]),
         FeatureKind::CircularArray(f) => body(None, vec![f.source]),
-        FeatureKind::Move(f) => body(None, vec![f.source]),
+        // a copy moved leaves the body it reads where it was: it takes it in no more than a copy of faces does
+        FeatureKind::Move(f) => match f.keeps {
+            MoveKeeps::Moved => body(None, vec![f.source]),
+            MoveKeeps::Both => body(None, Vec::new()),
+        },
         FeatureKind::Piece(f) => body(None, vec![f.source]),
         FeatureKind::MeshSolid(f) => body(None, vec![f.source]),
         FeatureKind::MeshRecognised(f) => body(None, vec![f.source]),

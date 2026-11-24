@@ -6,8 +6,9 @@ use std::path::PathBuf;
 
 use qymcad_kernel_port::{
     BlendEdgeFault, BlendStage, BodyKey, EdgeScope, EdgeTakes, ExactFormat, ExchangeError, FaceName, FaceRole,
-    FilletEdgeIssue, HelixStage, InputBody, KernelRefusal, LandingNote, NameId, NameSource, Named, NodeKey, OpKind,
-    PathFault, PieceCount, PushStage, RecogniseStage, RefusalReason, ShellStage, SizeName, SolidIndex, Volume,
+    FilletEdgeIssue, HelixStage, InputBody, KernelRefusal, LandingNote, NameId, NameSource, Named, NodeKey,
+    OffsetCause, OpKind, PathFault, PieceCount, PushStage, RecogniseStage, RefusalReason, ShellStage, SizeName,
+    SolidIndex, Volume,
 };
 use qymcad_math::{Angle, Length, Relative};
 use qymcad_phrase::{Arg, MessageKey, Phrase, Precision, Said, Tone};
@@ -35,13 +36,14 @@ fn every_reason() -> Vec<RefusalReason> {
     ]
     .into_iter()
     .chain(blend_reasons())
+    .chain(shell_causes())
     .chain([
         RefusalReason::BlendSeamStuck,
         RefusalReason::BlendPastBody { beyond: Length::mm(1.5) },
         RefusalReason::BlendVolumeWrong { before: Volume::mm3(1000.0), after: Volume::mm3(1200.0) },
         RefusalReason::ShellThicknessOverRound { thickness: Length::mm(3.0), round: Length::mm(2.0) },
         RefusalReason::ShellOfMultiShellBody { shells: 2 },
-        RefusalReason::ShellNotBuilt { stage: ShellStage::Wall },
+        RefusalReason::ShellNotBuilt { stage: ShellStage::Wall, cause: OffsetCause::Unsaid },
         RefusalReason::ThickenNotBuilt,
         RefusalReason::PlateNotJoined,
         RefusalReason::DraftFailed { angle: Angle::degrees(5.0) },
@@ -105,12 +107,28 @@ fn every_reason() -> Vec<RefusalReason> {
         RefusalReason::CornerSetbackNotBuilt { setback: Length::mm(2.0) },
         RefusalReason::ChamferReferenceApart { face: a_name(4) },
         RefusalReason::ChamferAngleOpen { angle: Angle::degrees(50.0), most: Angle::degrees(45.0) },
+        RefusalReason::BlendStopAngleVaries { least: Angle::degrees(87.1), most: Angle::degrees(92.9) },
+        RefusalReason::FullRoundNotFound,
         RefusalReason::ChordFacesTangent,
         RefusalReason::ChamferMitreNotBuilt,
         RefusalReason::FilletRadiiAlongOneChain,
         RefusalReason::ChamferSizesAlongOneChain,
     ])
     .collect()
+}
+/// A shell not built for every cause the kernel tells of its offset.
+fn shell_causes() -> Vec<RefusalReason> {
+    vec![
+        RefusalReason::ShellNotBuilt { stage: ShellStage::Offset, cause: OffsetCause::BadNormals },
+        RefusalReason::ShellNotBuilt { stage: ShellStage::Offset, cause: OffsetCause::C0Geometry },
+        RefusalReason::ShellNotBuilt { stage: ShellStage::Offset, cause: OffsetCause::NotConnected },
+        RefusalReason::ShellNotBuilt { stage: ShellStage::Offset, cause: OffsetCause::CannotTrimEdges },
+        RefusalReason::ShellNotBuilt { stage: ShellStage::Offset, cause: OffsetCause::CannotFuseVertices },
+        RefusalReason::ShellNotBuilt { stage: ShellStage::Offset, cause: OffsetCause::CannotExtendEdge },
+        RefusalReason::ShellNotBuilt { stage: ShellStage::Offset, cause: OffsetCause::MixedConnectivity },
+        RefusalReason::ShellNotBuilt { stage: ShellStage::Offset, cause: OffsetCause::DegeneratedFace },
+        RefusalReason::ShellNotBuilt { stage: ShellStage::Offset, cause: OffsetCause::NoOffsetFaces },
+    ]
 }
 
 /// One sample of every reason of a blend the kernel refused, in their place among the others.
@@ -230,6 +248,8 @@ fn place(reason: &RefusalReason) -> usize {
         RefusalReason::ChamferMitreNotBuilt => 81,
         RefusalReason::FilletRadiiAlongOneChain => 82,
         RefusalReason::ChamferSizesAlongOneChain => 83,
+        RefusalReason::BlendStopAngleVaries { .. } => 84,
+        RefusalReason::FullRoundNotFound => 85,
     }
 }
 

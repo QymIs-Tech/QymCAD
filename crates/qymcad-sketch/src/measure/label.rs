@@ -164,7 +164,7 @@ impl Tool for LabelDrag {
                     return HitAnswer::Pass;
                 };
                 let mut next = state.clone();
-                next.slots.insert(put.slot, SlotFill { values: vec![put.value] });
+                next.slots.insert(put.slot, SlotFill::of(vec![put.value]));
                 next.memo = Hold { grip: at, now: at }.memo();
                 HitAnswer::Replace(Box::new(next))
             }

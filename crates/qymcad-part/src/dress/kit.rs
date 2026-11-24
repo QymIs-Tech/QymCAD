@@ -20,16 +20,16 @@ use qymcad_tool::{
     After, Aim, Back, BoxKeyboard, BoxPlace, ChoiceKey, Derived, Draft, DraftRefusal, FieldAnchor, FieldDefault,
     FieldKey, FieldSpec, FieldValue, Follow, HitAnswer, IconId, Lit, Made, Memo, ModeKey, NameReach, Naming, Need,
     OpField, OpKind, Outcome, Pick, PressAnswer, PressKey, PressSpec, PreviewKind, ProductKind, ReopenTarget, Reopens,
-    Shown, SlotKey, SlotSpec, SlotValue, SwitchKey, SwitchSpec, Takes, Tool, ToolContract, ToolId, ToolRead, ToolSpec,
-    ToolStart, ToolState, Upstream, UpstreamChange, Wanted, Within, usual,
+    Shown, SlotFill, SlotKey, SlotSpec, SlotValue, SwitchKey, SwitchSpec, Takes, Tool, ToolContract, ToolId, ToolRead,
+    ToolSpec, ToolStart, ToolState, Upstream, UpstreamChange, Wanted, Within, usual,
 };
 
 pub(super) use crate::common::{
     BLOCK, BlockSize, Corners, Size, WIDER, body, body_of, captioned, choice, element_body, modes,
 };
 use crate::common::{
-    BUDGET, PartFault, builtin, command_spec, element_of, empty_click, fixture, head, mode_is, put_query, refused,
-    seen_pick,
+    BUDGET, PartFault, body_value, builtin, command_spec, element_of, empty_click, fixture, head, mode_is, put_query,
+    refused, seen_pick,
 };
 use qymcad_tool::FrameHooks;
 
@@ -166,6 +166,7 @@ impl<R: Recipe> Tool for Dressed<R> {
         {
             self.recipe.read_back(&node.kind, &mut state);
             super::live::live_only(&mut state, read);
+            described_named(&mut state, read);
         }
         Ok(state)
     }
@@ -273,6 +274,15 @@ pub(super) fn edges_or_faces(
     read: &ToolRead<'_>,
 ) -> Result<EdgesOrFaces, Wanted> {
     let held = inputs.items(slot);
+    // the values the menu of a pick found stand for their description: the operation records it, and follows the part;
+    // reopened, the slot holds the body the description is of
+    if let Some(query) = inputs.described(slot) {
+        let source = held.iter().find_map(body_of).ok_or_else(|| Wanted::Slot(slot.clone()))?;
+        // a description of faces (every face of an operation, the faces looking one way) stands for their edges
+        let query =
+            if names_faces(query) { TopoQuery::Adjacent { faces: Box::new(query.clone()) } } else { query.clone() };
+        return Ok(EdgesOrFaces { source, query });
+    }
     let source = held.iter().find_map(element_body).ok_or_else(|| Wanted::Slot(slot.clone()))?;
     let edges = picks_of(held, TopoKind::Edge, source, read);
     let faces = picks_of(held, TopoKind::Face, source, read);
@@ -288,9 +298,74 @@ pub(super) fn edges_or_faces(
     Ok(EdgesOrFaces { source, query })
 }
 
+/// Whether `query` names faces, not edges: what a blend takes of it is the edges of those faces.
+fn names_faces(query: &TopoQuery) -> bool {
+    match query {
+        TopoQuery::OfNode { .. }
+        | TopoQuery::FromSource { .. }
+        | TopoQuery::Oriented { .. }
+        | TopoQuery::Extreme { .. }
+        | TopoQuery::Largest
+        | TopoQuery::Whole => true,
+        TopoQuery::Union { first, second } | TopoQuery::Minus { from: first, take: second } => {
+            names_faces(first) && names_faces(second)
+        }
+        TopoQuery::Filter { from, keep: _ } => names_faces(from),
+        TopoQuery::Pick(_)
+        | TopoQuery::Picks(_)
+        | TopoQuery::Leaning { .. }
+        | TopoQuery::Adjacent { .. }
+        | TopoQuery::TangentChain { .. }
+        | TopoQuery::Between { .. } => false,
+    }
+}
+
+/// A DESCRIPTION REOPENED ON ITS BODY STANDS FOR WHAT IT NAMES: each slot that holds a description and its body alone
+/// holds, of a rule kept to features, one face of each feature as it stands now and no description - the rule keeps to
+/// them as on a click, so a change of the rule or a switch takes; of any other description, the edges it names now
+/// beside it, as the menu of a pick put them - so an edge clicked after lets the description go and keeps the seam's
+/// edges by their names, as on the first take.
+fn described_named(state: &mut ToolState, read: &ToolRead<'_>) {
+    for fill in state.slots.values_mut() {
+        let Some(query) = fill.query().cloned() else { continue };
+        let Some(body) = fill.values().iter().find_map(body_of) else { continue };
+        if let Some(scope) = super::rule::features_scope(&query) {
+            let faces: Vec<SlotValue> = super::rule::feature_nodes(scope)
+                .into_iter()
+                .filter_map(|node| one_face_of(body, node, read))
+                .collect();
+            if !faces.is_empty() {
+                *fill = SlotFill::of(faces);
+            }
+            continue;
+        }
+        let edges: Vec<SlotValue> =
+            super::taken::named_now(body, query.clone(), read).into_iter().map(SlotValue::Item).collect();
+        if !edges.is_empty() {
+            *fill = SlotFill::described(edges, query);
+        }
+    }
+}
+
+/// One face of `body` the node `node` made, as it stands now, as a pick of it.
+fn one_face_of(body: BodyRef, node: qymcad_doc::Id<qymcad_doc::Node>, read: &ToolRead<'_>) -> Option<SlotValue> {
+    let every = TopoRef {
+        query: TopoQuery::OfNode { node, roles: qymcad_doc::RoleFilter::Every },
+        expect: Cardinality::AtLeastOne,
+    };
+    let face = read.facts.names_now(body, &every)?.into_iter().next()?;
+    Some(SlotValue::Item(qymcad_select::Picked::element(SubRef::face(body, face))))
+}
+
 /// The edges and faces a query of [`edges_or_faces`] names put back into its slot: the faces as faces, the edges as
 /// edges.
 pub(super) fn put_edges_or_faces(state: &mut ToolState, slot: &SlotKey, body: BodyRef, query: &TopoQuery) {
+    // a description the menu of a pick gave (the seam of two faces) is kept as it stands: the body in the slot, the
+    // description beside it, so the operation records it again and its set follows the part
+    if matches!(query, TopoQuery::Between { .. }) {
+        let _was = state.slots.insert(slot.clone(), SlotFill::described(vec![body_value(body)], query.clone()));
+        return;
+    }
     let parts = match query {
         TopoQuery::Union { first, second } => vec![&**first, &**second],
         TopoQuery::Pick(_)
@@ -511,6 +586,20 @@ pub(super) fn field(draft: FieldDraft) -> FieldSpec {
     }
 }
 
+/// A DRESSING TOOL THAT KEEPS ITS LAST SIZES: the fields `keys` open at the numbers of its last apply - their fresh
+/// numbers at the first - and the bar at its last modes and switches, as a person who rounds edge after edge at one
+/// radius expects.
+pub(super) fn keeping(spec: &mut ToolSpec, keys: &[&FieldKey]) {
+    spec.remembers = qymcad_tool::Remember::ModesAndFields;
+    for field in &mut spec.fields {
+        if let FieldDefault::Number(first) = field.default
+            && keys.contains(&&field.key)
+        {
+            field.default = FieldDefault::Kept { first };
+        }
+    }
+}
+
 /// A switch, off on a fresh take, shown always.
 pub(super) fn switch(key: &SwitchKey, word: Key) -> SwitchSpec {
     SwitchSpec {
@@ -671,6 +760,25 @@ pub(super) mod cylinder;
 pub(super) fn block_fixture() -> Result<qymcad_tool::FixtureRef, PartFault> {
     Ok(fixture("block")?)
 }
+
+/// THE TANGENT CHAIN A BLEND LIGHTS BEFORE ENTER: on the block with its front uprights rounded R3, the top front line
+/// clicked, the blend along tangent edges lights the four edges the chain runs on to beyond it - the top arcs of both
+/// roundings and the top side lines they go on into - as the kernel lays the chain.
+///
+/// # Errors
+///
+/// A fixture code that is no code.
+pub(super) fn chain_sequence() -> Result<qymcad_tool::SequenceCase, PartFault> {
+    Ok(qymcad_tool::SequenceCase {
+        fixture: Some(fixture("block-with-posts")?),
+        mode: None,
+        clicks: vec![Aim::Edge(super::edges::TOP_FRONT)],
+        outcome: qymcad_tool::SequenceOutcome::Takes { count: CHAIN_BEYOND_THE_LINE },
+    })
+}
+
+/// How many edges the chain of the top front line of the block with its posts rounded runs on to beyond it.
+const CHAIN_BEYOND_THE_LINE: u32 = 4;
 
 /// The fixture of the cylinder ([`cylinder`]).
 ///

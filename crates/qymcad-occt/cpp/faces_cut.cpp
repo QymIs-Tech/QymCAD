@@ -1,5 +1,6 @@
 // FACES TAKEN AWAY OR DIVIDED: faces removed and healed over, faces split along a plane without cutting the body, and
-// a sheet trimmed by another shape. Each works on a copy of its own (`qym_own_copy`).
+// a sheet trimmed by another shape. The removal and the split along a plane work on a copy of their own
+// (`qym_own_copy`); the trim hands the shapes as held to the non-destructive boolean (`qym_boolean_many`).
 
 #include <BRepAlgoAPI_Defeaturing.hxx>
 #include <BRepAlgoAPI_Section.hxx>
@@ -174,8 +175,9 @@ extern "C" QymStatus qym_build_trim(const QymContext* cx, const QymTrimAsk* ask,
         if (!qym_is_ok(need)) return need;
         if (!qym_alive(ask->source)) return qym_not_held(QymInput::Source, "trim");
         if (!qym_alive(ask->tool)) return qym_not_held(QymInput::Tool, "trim");
-        const QymShape body = qym_own_copy(*ask->source);
-        const QymShape tool = qym_own_copy(*ask->tool);
+        // handed as held: the splitter is non-destructive (`qym_boolean_many`)
+        const QymShape& body = *ask->source;
+        const QymShape& tool = *ask->tool;
         QymShapeList args;
         QymShapeList tools;
         args.Append(body.shape);

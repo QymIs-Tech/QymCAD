@@ -202,6 +202,8 @@ fn primitive_rows() -> Vec<Probe> {
 /// A fillet of `edges` at `radius`.
 pub(crate) fn fillet(edges: EdgeChoice, radius: f64) -> Work {
     Work::Fillet(FilletAsk {
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges,
         radius: FilletRadius::Constant { radius: Length::mm(radius) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
@@ -213,6 +215,7 @@ pub(crate) fn fillet(edges: EdgeChoice, radius: f64) -> Work {
 /// A chamfer of `edges` at `leg`.
 pub(crate) fn chamfer(edges: EdgeChoice, leg: f64) -> Work {
     Work::Chamfer(ChamferAsk {
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges,
         size: ChamferSize::Equal { leg: Length::mm(leg) },
         sets: Vec::new(),
@@ -494,7 +497,11 @@ fn placing_rows() -> Vec<Probe> {
                 let turn = Angle::degrees(90.0 * size.length / f.size());
                 let about = Placement::about_line(AxisLine { origin: f.centre(), direction: Unit3::Z }, turn);
                 let by = about.then(Placement::shift(Vec3 { x: size.length, y: -size.length, z: 2.0 * size.length }));
-                Some(Plan::on(Work::Move(MoveAsk { by }), Intent::Places, Expect::about(f.volume)))
+                Some(Plan::on(
+                    Work::Move(MoveAsk { by, names: qymcad_kernel_port::MovedNames::Kept }),
+                    Intent::Places,
+                    Expect::about(f.volume),
+                ))
             },
         },
     ]

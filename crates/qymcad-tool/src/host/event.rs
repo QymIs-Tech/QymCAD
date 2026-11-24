@@ -150,12 +150,14 @@ impl ToolEvent {
 }
 
 /// The elements an expansion of a pick found, for a slot.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct DescribedFill {
     /// The slot.
     pub slot: SlotKey,
     /// The elements, in the order found.
     pub items: Vec<qymcad_select::Picked>,
+    /// The description they were found by, kept with them in the slot.
+    pub query: Option<qymcad_doc::TopoQuery>,
 }
 
 /// Text typed into a field.

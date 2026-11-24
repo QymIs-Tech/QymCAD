@@ -143,7 +143,7 @@ fn face_value(body: BodyRef, name: u64) -> SlotValue {
 
 /// `state` with `slot` holding `values`.
 fn holding(mut state: ToolState, slot: SlotOf, values: Vec<SlotValue>) -> ToolState {
-    state.slots.insert(key_of(slot), SlotFill { values });
+    state.slots.insert(key_of(slot), SlotFill::of(values));
     state
 }
 
@@ -273,7 +273,7 @@ fn what_was_selected_before_the_command_lands_in_its_slots_in_the_order_selected
     // a boolean: A takes the first body, B the rest, in the order they were selected
     let boolean = spec(&[TARGET, TOOLS]);
     let sorted = usual::sort_into_slots(&boolean, &handed);
-    let values = |slot: SlotOf| sorted.picks.get(&key_of(slot)).map(|fill| fill.values.clone()).unwrap_or_default();
+    let values = |slot: SlotOf| sorted.picks.get(&key_of(slot)).map(|fill| fill.values().to_vec()).unwrap_or_default();
     assert_eq!(values(TARGET), vec![whole(bodies[0])], "A holds the first body selected");
     assert_eq!(values(TOOLS), vec![whole(bodies[1]), whole(bodies[2])], "B holds the others, in order");
     assert!(sorted.left.is_empty(), "nothing is left over: {:?}", sorted.left);
@@ -289,7 +289,7 @@ fn what_was_selected_before_the_command_lands_in_its_slots_in_the_order_selected
     assert_eq!(waiting.left.len(), 3, "the selection no slot takes is left, never dropped");
     // a single slot of one: the first body lands, the rest is left
     let single = usual::sort_into_slots(&spec(&[TARGET]), &handed);
-    assert_eq!(single.picks.get(&key_of(TARGET)).map(|fill| fill.values.len()), Some(1), "one body in a slot of one");
+    assert_eq!(single.picks.get(&key_of(TARGET)).map(|fill| fill.values().len()), Some(1), "one body in a slot of one");
     assert_eq!(single.left.len(), 2, "what finds no room is left");
 }
 

@@ -54,6 +54,7 @@ fn a_shell_leaves_walls_of_its_thickness_and_one_past_half_the_body_is_refused()
     for row in rows {
         let Cube { mut bench, node } = on_a_cube(&format!("ported-shell-{}", row.name));
         let spec = FeatureKind::Shell(ShellFeature {
+            reach: qymcad_doc::EdgeReach::PickedOnly,
             source: Bench::body_ref(node),
             open: (row.open)(&bench),
             thickness: Value::literal(row.thickness),
@@ -121,6 +122,7 @@ fn the_upright_edges_of_a_cube_rounded_by_half_its_side_make_a_cylinder() {
             .collect();
         assert_eq!(upright.len(), 4, "the upright edges of the cube");
         let spec = FeatureKind::Fillet(FilletFeature {
+            partial: qymcad_doc::FilletPartial::Whole,
             source: Bench::body_ref(node),
             edges: TopoRef::picks(upright),
             radius: Value::literal(row.radius),
@@ -132,6 +134,8 @@ fn the_upright_edges_of_a_cube_rounded_by_half_its_side_make_a_cylinder() {
             corner: qymcad_doc::FilletCorner::Ball,
             by: qymcad_doc::FilletBy::Radius,
             section: qymcad_doc::FilletSection::Circular,
+            tangency: Value::literal(1.0),
+            overflow: qymcad_doc::BlendOverflow::KeepEdge,
         });
         let came = make(&mut bench, spec);
         if !as_wanted(&came, row.volume) {

@@ -584,7 +584,7 @@ fn no_size_at_click(
 ) -> HitAnswer {
     let (HitAnswer::Fill(put), Some(sketch)) = (&answer, read.sketch) else { return answer };
     let mut next = state.clone();
-    next.slots.insert(put.slot.clone(), qymcad_tool::SlotFill { values: vec![put.value] });
+    next.slots.insert(put.slot.clone(), qymcad_tool::SlotFill::of(vec![put.value]));
     match shape(&next).and_then(|shape| qymcad_ops::shape_refusal(read.doc, sketch, &shape)) {
         Some(refusal) => HitAnswer::Refuse(refusal),
         None => answer,

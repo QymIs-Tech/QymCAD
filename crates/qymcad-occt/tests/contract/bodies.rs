@@ -162,6 +162,8 @@ pub(crate) fn families() -> Vec<Family> {
             build: |k| {
                 block(k, STEP)?;
                 let work = Work::Fillet(FilletAsk {
+                    partial: qymcad_kernel_port::FilletPartial::Whole,
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Every,
                     radius: FilletRadius::Constant { radius: Length::mm(2.0) },
                     chain: qymcad_kernel_port::ChainReach::Tangent,
@@ -176,7 +178,12 @@ pub(crate) fn families() -> Vec<Family> {
             build: |k| {
                 block(k, STEP)?;
                 let open = vec![block_top(k, STEP)];
-                let work = Work::Shell(ShellAsk { thickness: Length::mm(2.0), side: ShellSide::Inward, open });
+                let work = Work::Shell(ShellAsk {
+                    reach: qymcad_kernel_port::ChainReach::Asked,
+                    thickness: Length::mm(2.0),
+                    side: ShellSide::Inward,
+                    open,
+                });
                 k.apply(Ask::on(Lands { body: BASE, from: STEP }, work, Intent::RemovesVolumeInside))
             },
         },

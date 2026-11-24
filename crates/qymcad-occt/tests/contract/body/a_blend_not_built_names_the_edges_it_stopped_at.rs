@@ -94,6 +94,7 @@ fn work_of(k: &Kernel, blend: Blend) -> Asked {
     let top_front = || k.edge(ASKED, Point3 { x: 5.0, y: 0.0, z: 10.0 });
     let chamfer = |edge: NameId, size: ChamferSize| {
         Work::Chamfer(ChamferAsk {
+            overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![edge] },
             size,
             sets: Vec::new(),
@@ -105,6 +106,8 @@ fn work_of(k: &Kernel, blend: Blend) -> Asked {
     match blend {
         Blend::EveryEdge { radius } => {
             let work = Work::Fillet(FilletAsk {
+                partial: qymcad_kernel_port::FilletPartial::Whole,
+                overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                 edges: EdgeChoice::Every,
                 radius: FilletRadius::Constant { radius: Length::mm(radius) },
                 chain: ChainReach::Tangent,
@@ -160,6 +163,48 @@ fn a_blend_the_kernel_does_not_build_names_the_edges_it_stopped_at_with_their_ca
             if one.why != case.why {
                 faults.push(format!("{case:?}: {:?} named {:?}, not {:?}", one.edge, one.why, case.why));
             }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A ROUNDING THE KERNEL BUILDS AND THE BODY REFUSES STILL NAMES ITS EDGES: every edge of the plate 20 x 20 x 2 rounded
+/// R1.1, where the roundings of neighbouring edges cross and the body is left past the ceiling of its tolerance, and
+/// R1.6, where it comes out not sound - refused, it names edges of the plate by the faces of their roundings at fault;
+/// landed, it names the edges it left out. Red: the body refused for its tolerance or not sound named no edge.
+#[test]
+fn a_rounding_built_and_refused_for_its_body_names_the_edges_whose_faces_are_at_fault() {
+    let mut faults = Vec::new();
+    for radius in [1.1, 1.6] {
+        let mut k = Kernel::new();
+        land(&mut k, Body::Plate);
+        let Asked { work, .. } = work_of(&k, Blend::EveryEdge { radius });
+        let on_plate: HashSet<NameId> = k.edges(ASKED).into_iter().map(|e| e.edge.name).collect();
+        let named: Vec<NameId> = match k.apply(Ask::on(Lands { body: OUT, from: ASKED }, work, Intent::ChangesFaces)) {
+            Err(refused) => {
+                let RefusalReason::BlendNotBuilt { faults: named, .. } = &refused.reason else {
+                    faults.push(format!("R{radius}: refused {:?}, naming no edge", refused.reason));
+                    continue;
+                };
+                named.iter().map(|f| f.edge).collect()
+            }
+            Ok(landed) => landed
+                .notes
+                .iter()
+                .find_map(|note| {
+                    if let qymcad_kernel_port::LandingNote::EdgesDropped { dropped, .. } = note {
+                        Some(dropped.clone())
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or_default(),
+        };
+        if named.is_empty() {
+            faults.push(format!("R{radius}: no edge named"));
+        }
+        if let Some(stray) = named.iter().find(|edge| !on_plate.contains(edge)) {
+            faults.push(format!("R{radius}: named {stray:?}, not an edge of the plate"));
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");

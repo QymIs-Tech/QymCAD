@@ -24,6 +24,8 @@ fn splits_refused(radius: &FilletRadius) -> Vec<String> {
     cut_cylinder(&mut k);
     let edge = k.edge(CUT, on_the_cut(PI / 2.0));
     let work = Work::Fillet(FilletAsk {
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },
         radius: radius.clone(),
         chain: ChainReach::Tangent,

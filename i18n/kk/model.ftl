@@ -302,6 +302,7 @@ datum-assembly-part-elsewhere = Бет, қыр не төбе осы жинақт
 datum-placed-from-itself = Датумды өзінен орналастыруға болмайды. Басқа тіректі таңдаңыз.
 rebuild-face-off-profile = Бет профильдің басқа аймақтарының жазықтығында жатпайды. Сол жазықтықтағы бетті көрсетіңіз.
 rebuild-edge-turned-twice = Фасканың бір қыры екі рет аударылған. Оны бір рет аударыңыз.
+rebuild-edge-set-off-edges = Өз өлшемі бар қыр операция қырларына кірмейді. Оны операцияға таңдаңыз немесе өлшемін алып тастаңыз.
 rebuild-face-no-outline = Беттің контуры аймаққа тұйықталмайды. Басқа бетті көрсетіңіз.
 rebuild-face-not-flat = Бет жазық емес. Жазық бетті таңдаңыз.
 hole-recess-not-wider = { $recess } ойығы { $hole } тесігінен кең емес. Ойықты тесіктен кеңірек етіп беріңіз.
@@ -423,6 +424,10 @@ rebuild-edge-not-round = Қыр шеңбер емес. Дөңгелек қырд
 rebuild-chord-at-vertices = Хорда бойынша дөңгелектеу төбелердегі радиустарды қабылдамайды. Радиус бойынша дөңгелектеңіз немесе төбелердегі радиустарды алып тастаңыз.
 # A fillet refusal: radii of edges with a chord or radii at vertices.
 rebuild-edge-radii-mixed = Қырларына өз радиустары берілген дөңгелету хорданы да, төбелердегі радиустарды да қабылдамайды. «Әр қырдың радиусы» белгісін алыңыз немесе радиус бойынша дөңгелетіп, төбелердегі радиустарды алып тастаңыз.
+# A refusal of a fillet of a span of each edge that holds laws of its radius along the whole edge.
+rebuild-span-with-laws = Қыр бөлігін дөңгелектеу бір радиус алады: төбелердегі, нүктелердегі және жеке қырлардың радиустары бүкіл қыр бойымен жүреді. «Қырдың бөлігі» белгісін алыңыз не ол радиустарды өшіріңіз.
+# A refusal of a fillet whose span of each edge ends where it starts or before it.
+rebuild-span-backwards = Дөңгелектеудің әр қыр бөлігі басталған жерде не одан бұрын бітеді: соңын басынан әрі қойыңыз.
 # A fillet refusal: one edge given a radius of its own twice.
 rebuild-edge-radius-twice = Дөңгелетудің бір қырына өз радиусы екі рет берілген. Оған бір радиус беріңіз.
 rebuild-point-off-edges = Дөңгелету нүктесі ол дөңгелетпейтін қырда тұр. Бұл қырды дөңгелетуге таңдаңыз немесе нүктені алып тастаңыз.
@@ -974,6 +979,7 @@ kernel-blend-stage-walk-stopped = дөңгелектеу қыр бойында �
 kernel-blend-stage-twisted = дөңгелектеу беті бұралып шықты
 kernel-blend-stage-corner = дөңгелектеулер түйіскен төбеде қосылмайды
 kernel-blend-stage-not-sound = шыққан дене тұтас емес
+kernel-blend-stage-over-ceiling = шыққан дене беттерді бастапқы дене рұқсат еткеннен үлкен саңылаумен ұстайды
 kernel-blend-stage-crossing = көрші қырлардың дөңгелектеулері бір-бірін қиып өтеді
 kernel-blend-stage-face-eaten = дөңгелектеулер толық жейтін бетте түйіседі де, тұтас дене қалдырмайды
 # A fillet or chamfer fault: the result stands past the body it was made from.
@@ -1012,6 +1018,8 @@ kernel-corner-setback-not-built = Бұрыштар { $setback } шегінісп
 kernel-chamfer-reference-apart = Тірек беті фасканың бірде-бір қырына жанаспайды. Қыр жанындағы бетті таңдаңыз немесе тірек бетін алыңыз.
 # A chamfer refusal: the angle runs the bevel past the other face of an edge.
 kernel-chamfer-angle-open = { $angle } бұрышында фаска қырдың екінші бетіне жетпейді. Бұрышты { $most } мәнінен кіші етіп беріңіз.
+kernel-blend-stop-angle-varies = Жанама қырлар тізбегінің ішінде дөңгелету үзіледі, оның беттері { $least } мен { $most } аралығындағы бұрышпен түйіседі: шеті бұрыш тұрақты жерде ғана тегіс. Бүкіл тізбекті алыңыз немесе бұрыш тұрақты жерде тоқтаңыз.
+kernel-full-round-not-found = Толық дөңгелетуге бойымен бір бағытта жүретін екі жазық беттің арасындағы жазық бет керек, қаттылық қабырғасының үсті сияқты: сондай қабырғаның ортаңғы бетін таңдаңыз.
 # A fillet refusal: the faces of an edge rounded by a chord meet smoothly along it.
 kernel-chord-faces-tangent = Қырдың беттері оның бойында тегіс түйіседі: ондағы дөңгелектеу хорда енінде бола алмайды. Бұл қырды радиуспен дөңгелектеңіз немесе алып тастаңыз.
 # A fillet refusal: two radii given along one chain of tangent edges.
@@ -1285,7 +1293,7 @@ kernel-section-not-closed = Барлығы { $of } қиманың ішінде {
 # A fault: the saved geometry of a body cannot be read.
 kernel-shape-bytes-unreadable = Дененің сақталған геометриясы оқылмайды. Модельді қайта құрыңыз; қайталанса, жобаны сақтап, ақау туралы хабарлаңыз.
 # A shell refusal; $stage is one of kernel-shell-stage-*.
-kernel-shell-not-built = Қабық құрылмады: { $stage }. Басқа қабырға қалыңдығын байқап көріңіз не дене қарапайымырақ кезде қабықты тізбекте ертерек жасаңыз.
+kernel-shell-not-built = Қабық құрылмады: { $stage }{ $cause }. Басқа қабырға қалыңдығын байқап көріңіз не дене қарапайымырақ кезде қабықты тізбекте ертерек жасаңыз.
 # A shell refusal: the body is made of several closed shells.
 kernel-shell-of-multi-shell-body = { $shells ->
     [one] { $shells } қабықтан тұратын денеге тұтастай қабық жасалмайды. Қабықты ертерек, массивтен, айнадан не екінші қабықтан бұрын жасаңыз.
@@ -1299,6 +1307,26 @@ kernel-shell-stage-offset = беттер қабырғаға ығыспайды
 kernel-shell-stage-opening = ашылатын бетті қабырға арқылы кесу мүмкін болмады
 # Part of kernel-shell-not-built: the step that did not come out.
 kernel-shell-stage-wall = қабырғаны денеден ойып алу мүмкін болмады
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-unsaid = {""}
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-bad-normals = ; беттің бір нүктесінде сыртқа бағыты жоқ: оның беті сол жерде бүгіледі не нүктеге тарылады
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-c0 = ; беттің ішінде сынық бар
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-not-connected = ; ашулардан кейін қалғаны бірге тұрмайды
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-trim-edges = ; ығысқан беттерді түйіскен жерінде кесу мүмкін болмады
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-fuse-vertices = ; ығысқан беттердің бұрыштарын біріктіру мүмкін болмады
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-extend-edge = ; ығысқан бетті көршісіне дейін созу мүмкін болмады
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-mixed = ; бір қыр бойымен екі бет жерінде тегіс, жерінде бұрышпен түйіседі
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-degenerated-face = ; бет теріс айналар еді: қабырға оның ең тығыз иілуінен қалың
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-no-faces = ; қабырғаның бірде-бір беті шықпады
 # A shell refusal: the wall is at least as thick as the smallest rounding of the body.
 kernel-shell-thickness-over-round = { $thickness } қабырға дененің ең кіші дөңгелектеуінен ({ $round }) жұқа емес: ығысу оны толық жейді, қабық құрылмайды. { $round }-ден жұқа қабырғаны алыңыз не дөңгелектеуді үлкейтіңіз.
 # Part of kernel-not-above-zero: which size.

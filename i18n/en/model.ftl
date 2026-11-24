@@ -423,10 +423,15 @@ rebuild-edge-not-round = The edge is not a circle. Pick a round edge.
 rebuild-chord-at-vertices = A rounding by a chord takes no radii at vertices. Round by the radius, or remove the radii at vertices.
 # A fillet refusal: radii of edges with a chord or radii at vertices.
 rebuild-edge-radii-mixed = A fillet whose edges have radii of their own takes no chord and no radii at vertices or points. Untick Radius per edge, or round by the radius and remove the radii at vertices and points.
+# A refusal of a fillet of a span of each edge that holds laws of its radius along the whole edge.
+rebuild-span-with-laws = A fillet of a span of each edge takes one radius: radii at vertices, at points or of edges of their own run along the whole edge. Untick Span of the edge, or remove those radii.
+# A refusal of a fillet whose span of each edge ends where it starts or before it.
+rebuild-span-backwards = The span of each edge of the fillet ends where it starts or before it: set its end past its start.
 # A fillet refusal: one edge given a radius of its own twice.
 rebuild-edge-radius-twice = One edge of the fillet is given a radius of its own twice. Give it one radius.
 rebuild-edge-size-twice = One edge of the chamfer is in two sets of a size of their own. Keep it in one set.
 rebuild-edge-turned-twice = One edge of the chamfer is flipped twice. Flip it once.
+rebuild-edge-set-off-edges = An edge given a size of its own is not among the edges of the blend. Pick it for the blend, or take its size away.
 rebuild-point-off-edges = A point of the fillet stands on an edge it does not round. Pick that edge for the fillet, or take the point off.
 rebuild-points-at-one-share = Two points of the fillet stand at one place of an edge. Move one of them, or take it off.
 rebuild-face-not-round = The face gives no axis: it is not a cylinder, a cone, a sphere or a torus. Pick a round face.
@@ -989,6 +994,7 @@ kernel-blend-stage-walk-stopped = the rounding stopped along an edge
 kernel-blend-stage-twisted = the surface of the rounding came out twisted
 kernel-blend-stage-corner = the roundings cannot be joined at a vertex where they meet
 kernel-blend-stage-not-sound = the body made is not a sound solid
+kernel-blend-stage-over-ceiling = the body made holds its faces apart by more than the body it was made of allows
 kernel-blend-stage-crossing = the roundings of neighbouring edges cross one another
 kernel-blend-stage-face-eaten = the roundings meet across a face they eat whole and leave no sound body
 # A fillet or chamfer fault: the result stands past the body it was made from.
@@ -1033,6 +1039,8 @@ kernel-corner-setback-not-built = The corners cannot be set back { $setback }: n
 kernel-chamfer-reference-apart = The reference face does not border any of the chamfered edges. Pick a face beside an edge, or clear the reference face.
 # A chamfer refusal: the angle runs the bevel past the other face of an edge.
 kernel-chamfer-angle-open = At { $angle } the chamfer does not reach the other face of the edge. Make the angle smaller than { $most }.
+kernel-blend-stop-angle-varies = The blend stops inside a chain of tangent edges whose faces meet at { $least } to { $most }: its end is cut square only where the angle stays one. Take the whole chain, or stop where the angle stays.
+kernel-full-round-not-found = A full round needs a flat face between two flat faces that run the same way along it, as the top of a rib: pick the middle face of such a rib.
 # A fillet refusal: the faces of an edge rounded by a chord meet smoothly along it.
 kernel-chord-faces-tangent = The faces of an edge meet smoothly along it: no rounding there can be as wide as the chord. Round that edge by a radius, or leave it out.
 # A fillet refusal: two radii given along one chain of tangent edges.
@@ -1308,7 +1316,7 @@ kernel-section-not-closed = Section { $section } of { $of } does not close into 
 # A fault: the saved geometry of a body cannot be read.
 kernel-shape-bytes-unreadable = The saved geometry of a body cannot be read. Rebuild the model; if it repeats, save the project and report the problem.
 # A shell refusal; $stage is one of kernel-shell-stage-*.
-kernel-shell-not-built = The shell could not be built: { $stage }. Try another wall thickness, or make the shell earlier in the timeline while the body is simpler.
+kernel-shell-not-built = The shell could not be built: { $stage }{ $cause }. Try another wall thickness, or make the shell earlier in the timeline while the body is simpler.
 # A shell refusal: the body is made of several closed shells.
 kernel-shell-of-multi-shell-body = { $shells ->
     [one] A body made of { $shells } shell cannot be shelled whole. Make the shell earlier, before a pattern, a mirror or another shell.
@@ -1322,6 +1330,26 @@ kernel-shell-stage-offset = the faces could not be offset into a wall
 kernel-shell-stage-opening = a face to open could not be cut through the wall
 # Part of kernel-shell-not-built: the step that did not come out.
 kernel-shell-stage-wall = the wall could not be cut out of the body
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-unsaid = {""}
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-bad-normals = ; a face has no direction out at some point, where its surface folds or pinches
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-c0 = ; a face has a crease inside it
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-not-connected = ; what is left after the openings does not hang together
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-trim-edges = ; the offset faces could not be cut where they meet
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-fuse-vertices = ; the corners of the offset faces could not be brought together
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-extend-edge = ; an offset face could not be extended to its neighbour
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-mixed = ; along one edge two faces meet partly smoothly and partly at an angle
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-degenerated-face = ; a face would fold over itself: the wall is thicker than its tightest bend
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-no-faces = ; no face of the wall came out
 # A shell refusal: the wall is at least as thick as the smallest rounding of the body.
 kernel-shell-thickness-over-round = A wall of { $thickness } is not thinner than the smallest rounding of the body ({ $round }): the offset eats it whole and the shell cannot be built. Use a wall thinner than { $round }, or make the rounding larger.
 # Part of kernel-not-above-zero: which size.

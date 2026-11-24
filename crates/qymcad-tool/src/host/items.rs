@@ -13,10 +13,10 @@ pub(super) fn pressed(host: &mut ToolHost, event: &ItemEvent, view: &HostView<'_
     match event.does {
         ItemDoes::Out => {
             let Some(fill) = held.state.slots.get_mut(&event.at.slot) else { return Vec::new() };
-            if event.at.at >= fill.values.len() {
+            if event.at.at >= fill.values().len() {
                 return Vec::new();
             }
-            let _out = fill.values.remove(event.at.at);
+            let _out = fill.values_mut().remove(event.at.at);
             drop_item(held, &event.at.slot, Some(event.at.at));
         }
         ItemDoes::Pick => {

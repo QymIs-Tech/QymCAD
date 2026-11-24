@@ -50,7 +50,7 @@ pub(super) fn reopened(spec: &ToolSpec, target: &ReopenTarget, read: &ToolRead<'
         .entry(RADIUS)
         .or_insert_with(|| FieldEntry::of_input(&ValueInput::Literal(radius), FieldOrigin::Reopened));
     state.modes.insert(FILLET_BY, BY_RADIUS);
-    state.slots.insert(CORNERS, SlotFill { values: vec![SlotValue::Item(Picked::whole(ItemRef::Record(record)))] });
+    state.slots.insert(CORNERS, SlotFill::of(vec![SlotValue::Item(Picked::whole(ItemRef::Record(record)))]));
     // the box of a rounding reopened stands open: a click on it acts as it lands, as a second click of a set does
     state.facts.insert(super::CLICKED);
     Ok(state)

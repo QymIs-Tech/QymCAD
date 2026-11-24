@@ -15,6 +15,11 @@
 
 #include "blend_tools.hpp"
 
+#include <BRepBndLib.hxx>
+#include <Bnd_Box.hxx>
+#include <GeomAPI_ProjectPointOnCurve.hxx>
+#include <GeomAPI_ProjectPointOnSurf.hxx>
+#include <GCPnts_AbscissaPoint.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -36,10 +41,12 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 
+#include <map>
 #include <set>
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <utility>
 #include <vector>
 #include <NCollection_List.hxx>
@@ -87,14 +94,13 @@ bool plane_out(const TopoDS_Face& f, gp_Vec& out) {
 /// The corner of the edge of `one`, the first face chosen as the asymmetric chamfer chooses its reference - the one of
 /// the two the side asked names (`qym_reference_pair`), the face in `reference` where it is one of them, the other where
 /// `one` is turned - or false where the edge is not a straight line between two planar faces meeting convexly.
-bool corner_of(const QymLimitEdge& one, const QymShapeAncestors& faces_of,
-               QymReferenceFaceTag side, const std::vector<TopoDS_Face>& reference, Corner& c) {
+bool corner_of(const QymLimitEdge& one, const QymShapeAncestors& faces_of, Corner& c) {
     const TopoDS_Edge& edge = one.edge;
     BRepAdaptor_Curve curve(edge);
     if (curve.GetType() != GeomAbs_Line || !faces_of.Contains(edge)) return false;
     const QymShapeList& faces = faces_of.FindFromKey(edge);
     if (faces.Extent() != 2) return false;
-    const QymLegFaces legs = qym_legs_of(faces, side, reference, one.turn);
+    const QymLegFaces legs = qym_legs_of(faces, one.size.side, one.size.reference, one.turn);
     c.first = legs.first;
     c.second = legs.second;
     const gp_Pnt a = curve.Value(curve.FirstParameter());
@@ -257,6 +263,39 @@ bool runs_on(const TopoDS_Edge& edge, const QymShapeAncestors& faces_of, const Q
 
 }  // namespace
 
+namespace {
+
+/// THE SIZE OF A CHAMFER AS AN EDGE OF THE EXACT CONSTRUCTION TAKES IT: one leg on both faces, two legs from the side
+/// asked, or a leg and an angle from it, each above zero; `reference` the face the side names, where it names one.
+QymStatus size_of(const QymChamferSize& asked, QymEdgeSize& size, const QymName*& reference) {
+    const QymStatus sound = qym_chamfer_size_sound(asked, "blend/limit");
+    if (!qym_is_ok(sound)) return sound;
+    const QymReferenceFace* from = nullptr;
+    switch (asked.tag) {
+        case QymChamferSizeTag::Equal:
+            size.first = asked.equal.leg;
+            size.second = asked.equal.leg;
+            break;
+        case QymChamferSizeTag::TwoLegs:
+            size.first = asked.two_legs.first;
+            size.second = asked.two_legs.second;
+            from = &asked.two_legs.from;
+            break;
+        case QymChamferSizeTag::LegAndAngle:
+            size.first = asked.leg_and_angle.leg;
+            size.angle = asked.leg_and_angle.angle;
+            from = &asked.leg_and_angle.from;
+            break;
+    }
+    if (from != nullptr) {
+        size.side = from->tag;
+        if (from->tag == QymReferenceFaceTag::Face) reference = &from->face.face;
+    }
+    return qym_ok();
+}
+
+}  // namespace
+
 // THE BLEND ON THE EDGES NAMED, BUILT AS THE PRISMS IT TAKES OFF. Refused where an edge is not a straight line between
 // planar faces meeting convexly, where two edges asked share a vertex (their corner is a blend of its own), where a
 // tangent edge runs on from one reaching along the chain, where the blend reaches past a face it lies on, or where a
@@ -272,29 +311,24 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
         if (ask->edges.len == 0) return qym_nothing_named(QymNamed::Edges, "blend/limit");
         const QymBlendLimit& how = ask->blend;
         LimitForm form = LimitForm::Fillet;
-        double a = 0.0;
-        double b = 0.0;
-        QymReferenceFaceTag side = QymReferenceFaceTag::FirstSide;
+        // the blend's own size, as each edge takes it but for an edge of a set of a size of its own
+        QymEdgeSize own_size;
         const QymName* reference_name = nullptr;
-        std::optional<double> angle;
         if (how.tag == QymBlendLimitTag::Fillet) {
-            a = how.fillet.radius;
-            if (!(a > 0.0)) return qym_not_above_zero(QymSizeName::Radius, "blend/limit");
-        } else if (how.tag == QymBlendLimitTag::Chamfer) {
+            own_size.first = how.fillet.radius;
+            if (!(own_size.first > 0.0)) return qym_not_above_zero(QymSizeName::Radius, "blend/limit");
+        } else if (how.tag == QymBlendLimitTag::Chamfer || how.tag == QymBlendLimitTag::LegAndAngle) {
             form = LimitForm::Chamfer;
-            a = how.chamfer.first;
-            b = how.chamfer.second;
-            if (!(a > 0.0) || !(b > 0.0)) return qym_not_above_zero(QymSizeName::Leg, "blend/limit");
-            side = how.chamfer.from.tag;
-            if (side == QymReferenceFaceTag::Face) reference_name = &how.chamfer.from.face.face;
-        } else if (how.tag == QymBlendLimitTag::LegAndAngle) {
-            form = LimitForm::Chamfer;
-            a = how.leg_and_angle.leg;
-            angle = how.leg_and_angle.angle;
-            if (!(a > 0.0)) return qym_not_above_zero(QymSizeName::Leg, "blend/limit");
-            if (!(*angle > 0.0)) return qym_not_above_zero(QymSizeName::Angle, "blend/limit");
-            side = how.leg_and_angle.from.tag;
-            if (side == QymReferenceFaceTag::Face) reference_name = &how.leg_and_angle.from.face.face;
+            QymChamferSize as_chamfer;
+            if (how.tag == QymBlendLimitTag::Chamfer) {
+                as_chamfer.tag = QymChamferSizeTag::TwoLegs;
+                as_chamfer.two_legs = how.chamfer;
+            } else {
+                as_chamfer.tag = QymChamferSizeTag::LegAndAngle;
+                as_chamfer.leg_and_angle = how.leg_and_angle;
+            }
+            const QymStatus read = size_of(as_chamfer, own_size, reference_name);
+            if (!qym_is_ok(read)) return read;
         } else {
             return qym_fault("blend/limit", "a limiting blend of no known form");
         }
@@ -314,17 +348,36 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
         if (!qym_slice_ok(ask->turned)) return qym_fault("blend/limit", "a list of edges turned behind a null pointer");
         std::set<uint64_t> turned;
         for (const QymName& name : qym_items(ask->turned)) turned.insert(name.bits);
+        // the faces a size names as its reference, found once on the body
+        const auto faces_named = [&](const QymName* name, std::vector<TopoDS_Face>& into) -> QymStatus {
+            if (name == nullptr) return qym_ok();
+            const QymByName faces = qym_find_by_name(body, TopAbs_FACE, *name);
+            if (faces.found.empty()) return qym_names_lost(QymReason::FacesNotFound, faces.lost, "blend/limit/reference");
+            for (const QymFoundByName& one : faces.found) into.push_back(TopoDS::Face(one.element));
+            return qym_ok();
+        };
+        const QymStatus own_faces = faces_named(reference_name, own_size.reference);
+        if (!qym_is_ok(own_faces)) return own_faces;
+        // the sizes of the sets, by the bits of the name of each edge given one
+        if (!qym_slice_ok(ask->own)) return qym_fault("blend/limit", "a list of sizes with items behind a null pointer");
+        if (form != LimitForm::Chamfer && ask->own.len > 0) return refused("a rounding has no sizes of its own here");
+        std::map<uint64_t, QymEdgeSize> set_sizes;
+        for (const QymEdgeChamferRow& row : qym_items(ask->own)) {
+            QymEdgeSize size;
+            const QymName* row_reference = nullptr;
+            const QymStatus read = size_of(row.size, size, row_reference);
+            if (!qym_is_ok(read)) return read;
+            const QymStatus found_faces = faces_named(row_reference, size.reference);
+            if (!qym_is_ok(found_faces)) return found_faces;
+            if (!set_sizes.emplace(row.edge.bits, size).second)
+                return qym_fault("blend/limit", "an edge given two sizes of its own");
+        }
         for (const QymFoundByName& one : by.found) {
             const bool turn = turned.count(one.name.bits) > 0;
+            const auto set = set_sizes.find(one.name.bits);
             edges.push_back(QymLimitEdge{TopoDS::Edge(one.element), one.place,
-                                         turn ? QymLegTurn::Turned : QymLegTurn::AsAsked});
-        }
-        std::vector<TopoDS_Face> reference;
-        if (reference_name != nullptr) {
-            const QymByName faces = qym_find_by_name(body, TopAbs_FACE, *reference_name);
-            if (faces.found.empty())
-                return qym_names_lost(QymReason::FacesNotFound, faces.lost, "blend/limit/reference");
-            for (const QymFoundByName& one : faces.found) reference.push_back(TopoDS::Face(one.element));
+                                         turn ? QymLegTurn::Turned : QymLegTurn::AsAsked,
+                                         set == set_sizes.end() ? own_size : set->second});
         }
         QymShapeAncestors faces_of;
         TopExp::MapShapesAndAncestors(body.shape, TopAbs_EDGE, TopAbs_FACE, faces_of);
@@ -338,7 +391,7 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
         } else if (ask->chain != QymChainReach::Asked) {
             return qym_fault("blend/limit", "a reach along tangent edges of no known form");
         }
-        if (mitred) return qym_mitre_bevels(*cx, body, QymMitreAsk{edges, &faces_of, a, b, angle, side, reference}, out);
+        if (mitred) return qym_mitre_bevels(*cx, body, QymMitreAsk{edges, &faces_of}, out);
         QymBlendTools tools;
         std::vector<QymStrip> strips;
         BRep_Builder bld;
@@ -348,11 +401,14 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
             for (TopExp_Explorer v(one.edge, TopAbs_VERTEX); v.More(); v.Next())
                 if (!ends.Add(v.Current())) return refused("two edges asked meet at a corner");
             Corner c;
-            if (!corner_of(one, faces_of, side, reference, c))
+            if (!corner_of(one, faces_of, c))
                 return refused("an edge is not a straight line between planar faces meeting convexly");
             Section sec{gp_Vec(), gp_Vec(), form, gp_Vec(), 0.0};
-            if (angle) {
-                const std::optional<double> second = qym_second_leg(a, *angle, c.out_first.Angle(c.out_second));
+            const double a = one.size.first;
+            double b = one.size.second;
+            if (one.size.angle) {
+                const std::optional<double> second =
+                    qym_second_leg(a, *one.size.angle, c.out_first.Angle(c.out_second));
                 if (!second) return refused("the angle runs the bevel past the other face of an edge");
                 b = *second;
             }
@@ -360,10 +416,12 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
                 sec.on_first = c.into_first * a;
                 sec.on_second = c.into_second * b;
             } else {
-                const double touch = touch_of(c, a);
-                sec.on_first = c.into_first * touch;
-                sec.on_second = c.into_second * touch;
-                sec.centre = sec.on_first - c.out_first * a;
+                const std::optional<QymBallSection> ball =
+                    qym_ball_section(gp_Dir(c.out_first), gp_Dir(c.out_second), a, QymLean::Convex);
+                if (!ball) return refused("an edge is not a straight line between planar faces meeting convexly");
+                sec.on_first = ball->on_first;
+                sec.on_second = ball->on_second;
+                sec.centre = ball->centre;
                 sec.radius = a;
             }
             if (!lands_on(c, c.first, sec.on_first, cx->tolerances.same_point) ||
@@ -389,12 +447,117 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
     });
 }
 
+namespace {
+
+/// The stations along an edge the room of a rounding off a straight line between planes is measured at, as shares of
+/// its length: away from its ends, where the faces beside it turn.
+constexpr double QYM_ROOM_STATIONS[3] = {0.25, 0.5, 0.75};
+/// How far a ray into a face is walked before the room it gives is taken as unbounded, as a share of the diagonal of
+/// the body's box, and how many halvings find where it leaves the face: 40 halve the diagonal of a body of a metre
+/// below a nanometre.
+constexpr double QYM_ROOM_REACH = 1.0;
+constexpr int QYM_ROOM_HALVINGS = 40;
+/// How near the edge itself, as a share of the width walked, the way out of a face counts as through the edge: a ray
+/// across a disc from its rim leaves it on the rim within the halving, far under a thousandth of the diameter.
+constexpr double QYM_ROOM_EDGE_NEAR = 1.e-3;
+
+/// How many steps a ray into a face walks before the first point the face does not hold is halved down to: the
+/// face may be left and entered again past a hole or a concave side, so the first way out is found by steps, and only
+/// the step it lies in is halved - 256 steps of the diagonal of a body of 40 are a sixth of a millimetre each.
+constexpr int QYM_ROOM_STEPS = 256;
+
+/// HOW FAR FROM `at` ALONG `into` THE FACE HOLDS A POINT: the first point past which it holds none, found by steps
+/// from `at` and halved within its step; half of it where the ray leaves the face through `edge` itself - a rounding
+/// of a rim meets itself across the face, as two roundings of opposite sides do. None where the face holds the point
+/// `reach` on, or the ray leaves the surface of the face (a face curved across the ray: unmeasured).
+std::optional<double> width_along(const TopoDS_Face& face, const TopoDS_Edge& edge, const gp_Pnt& at,
+                                  const gp_Vec& into, double reach, double tol) {
+    const auto held = [&](double s) {
+        const gp_Pnt p = at.Translated(into * s);
+        BRepClass_FaceClassifier cls(face, p, tol);
+        return cls.State() == TopAbs_IN || cls.State() == TopAbs_ON;
+    };
+    const auto on_surface = [&](double s) {
+        GeomAPI_ProjectPointOnSurf proj(at.Translated(into * s), BRep_Tool::Surface(face));
+        return proj.NbPoints() > 0 && proj.LowerDistance() <= tol;
+    };
+    const double step = reach / QYM_ROOM_STEPS;
+    double in = 0.0;
+    double out = 0.0;
+    for (int k = 1; k <= QYM_ROOM_STEPS; ++k) {
+        const double s = k * step;
+        if (!held(s)) {
+            out = s;
+            break;
+        }
+        in = s;
+    }
+    if (!(out > 0.0)) return std::nullopt;
+    for (int k = 0; k < QYM_ROOM_HALVINGS; ++k) {
+        const double mid = 0.5 * (in + out);
+        if (held(mid)) in = mid;
+        else out = mid;
+    }
+    if (!on_surface(0.5 * in)) return std::nullopt;
+    // left through the edge itself: the ray crossed the face to the other side of a closed edge
+    double first = 0.0;
+    double last = 0.0;
+    const occ::handle<Geom_Curve> line = BRep_Tool::Curve(edge, first, last);
+    bool through_itself = false;
+    if (!line.IsNull()) {
+        GeomAPI_ProjectPointOnCurve back(at.Translated(into * in), line, first, last);
+        through_itself = back.NbPoints() > 0 && back.LowerDistance() <= QYM_ROOM_EDGE_NEAR * in;
+    }
+    return through_itself ? 0.5 * in : in;
+}
+
+/// THE ROOM OF A ROUNDING OF AN EDGE THAT IS NO STRAIGHT LINE BETWEEN PLANES, measured at stations along it: at each,
+/// the width of each face beside it along the direction into it, over tan(phi/2) of the angle phi between their
+/// normals - where a rounding of radius r touches each face r tan(phi/2) from the edge; the least of every station and
+/// face. None where no width is measured: a face curved across the ray, or no face beside it ending.
+std::optional<double> room_by_stations(const TopoDS_Edge& edge, const QymShapeAncestors& faces_of, double reach,
+                                       double tol) {
+    if (!qym_bladeable(edge, faces_of)) return std::nullopt;
+    const QymShapeList& faces = faces_of.FindFromKey(edge);
+    const TopoDS_Face first = TopoDS::Face(faces.First());
+    const TopoDS_Face second = TopoDS::Face(faces.Last());
+    const BRepAdaptor_Curve curve(edge);
+    const double length = GCPnts_AbscissaPoint::Length(curve);
+    std::optional<double> least;
+    for (const double share : QYM_ROOM_STATIONS) {
+        const double t = curve.FirstParameter() + share * (curve.LastParameter() - curve.FirstParameter());
+        gp_Pnt at;
+        gp_Vec d1;
+        curve.D1(t, at, d1);
+        if (d1.Magnitude() <= gp::Resolution()) continue;
+        gp_Dir n1;
+        gp_Dir n2;
+        if (!qym_normal_at(edge, first, t, at, n1) || !qym_normal_at(edge, second, t, at, n2)) continue;
+        const double phi = n1.Angle(n2);
+        const double touch = std::tan(0.5 * phi);
+        if (!(touch > 0.0) || !std::isfinite(touch)) continue;
+        for (int k = 0; k < 2; ++k) {
+            const TopoDS_Face& face = k == 0 ? first : second;
+            gp_Vec into;
+            if (!qym_into_face(face, gp_Vec(k == 0 ? n1 : n2), gp_Dir(d1), at, length, into)) continue;
+            const std::optional<double> width = width_along(face, edge, at, into, reach, tol);
+            if (!width) continue;
+            const double room = *width / touch;
+            if (!least || room < *least) least = room;
+        }
+    }
+    return least;
+}
+
+}  // namespace
+
 // THE LARGEST ROUNDING THE FACES BESIDE EACH EDGE HOLD, measured on the planar faces before any build: a rounding r of
 // a straight edge between two planes touches each face `touch_of(c, r)` off the edge, so a face w wide across it holds
 // up to w tan(angle / 2); two parallel edges asked on one face share its width, w / (cot of the one half angle + cot of
 // the other). Measured on walls 2 thick at 60, 90 and 120 deg: the kernel refuses exactly past it and the exact
-// construction builds at it. An edge not between planes, or a face with a curved side of its outer boundary, is not
-// measured (`Unbounded`): the kernel tells. A chamfer is not measured.
+// construction builds at it. Any other edge - an arc, a line along a round
+// face - is measured at stations along it (`room_by_stations`); a face curved across the way into it is not measured
+// (`Unbounded`): the kernel tells. A chamfer is not measured.
 extern "C" QymStatus qym_blend_room(const QymContext* cx, const QymBlendLimitAsk* ask, QymRoomOut* rooms) noexcept {
     return qym_guarded("blend/room", [&]() -> QymStatus {
         const QymStatus need =
@@ -413,13 +576,12 @@ extern "C" QymStatus qym_blend_room(const QymContext* cx, const QymBlendLimitAsk
         std::vector<TopoDS_Edge> edges(count);
         std::vector<Corner> corners(count);
         std::vector<char> cornered(count, 0);
-        const std::vector<TopoDS_Face> none;
         for (const QymFoundByName& one : qym_find_by_name(body, TopAbs_EDGE, ask->edges).found) {
             const size_t at = one.place;
             if (at >= count) continue;
             edges[at] = TopoDS::Edge(one.element);
-            const QymLimitEdge asked{edges[at], static_cast<uint32_t>(at)};
-            cornered[at] = corner_of(asked, faces_of, QymReferenceFaceTag::FirstSide, none, corners[at]) ? 1 : 0;
+            const QymLimitEdge asked{edges[at], static_cast<uint32_t>(at), QymLegTurn::AsAsked, QymEdgeSize{}};
+            cornered[at] = corner_of(asked, faces_of, corners[at]) ? 1 : 0;
         }
         const double tol = cx->tolerances.same_point;
         for (size_t i = 0; i < count; ++i) {
@@ -438,6 +600,17 @@ extern "C" QymStatus qym_blend_room(const QymContext* cx, const QymBlendLimitAsk
                 largest = std::min(largest, w.width / shared);
             }
             if (std::isfinite(largest)) rooms[i] = QymRoomOut{QymRoomTag::Holds, largest};
+        }
+        // an edge that is no straight line between planes - an arc, a line along a round face - measured at its
+        // stations; its neighbours' share of a face is not taken off, so the room said may stand above what the edge
+        // holds beside another rounding
+        Bnd_Box box;
+        BRepBndLib::Add(body.shape, box);
+        const double reach = box.IsVoid() ? 0.0 : QYM_ROOM_REACH * std::sqrt(box.SquareExtent());
+        for (size_t i = 0; i < count && reach > 0.0; ++i) {
+            if (cornered[i] != 0 || edges[i].IsNull()) continue;
+            const std::optional<double> room = room_by_stations(edges[i], faces_of, reach, tol);
+            if (room) rooms[i] = QymRoomOut{QymRoomTag::Holds, *room};
         }
         return qym_ok();
     });

@@ -112,24 +112,24 @@ pub(crate) use asks::{
 pub(crate) use base::{
     QYM_DETAIL_TEXT, QymAxis, QymContext, QymDetail, QymFrame3, QymLabel, QymName, QymOptIndex, QymOptRgb, QymOptShape,
     QymOptStr, QymOptVec3, QymPlacement, QymPlane, QymPoint3, QymProcessInit, QymRgb, QymRows, QymRowsView, QymShape,
-    QymSlice, QymStatus, QymStr, QymTolerances, QymTriangle, QymVec3, QymVersionOut,
+    QymSlice, QymStatus, QymStopHook, QymStr, QymTolerances, QymTriangle, QymVec3, QymVersionOut,
 };
 pub(crate) use codes::{
     QymBlendCame, QymBlendCorners, QymBodyKind, QymBoxMethod, QymBoxState, QymChainReach, QymClosure, QymContinuity,
     QymCrossing, QymCurveShape, QymEdgeFault, QymEdgeScope, QymElement, QymFilletSection, QymFormat, QymHand, QymHas,
     QymHelixKind, QymHelixStage, QymImageNames, QymInput, QymJoining, QymJunction, QymLabelKind, QymLabelSource,
-    QymLengthUnit, QymLoftResult, QymLoftWalls, QymMark, QymMeasure, QymMirrorKeeps, QymNamed, QymOnFace, QymParallel,
-    QymPathFault, QymPrecision, QymPushStage, QymRadiusTransition, QymReason, QymRecogniseStage, QymRoomTag,
-    QymRoundness, QymRowKind, QymSharing, QymShellSide, QymShellStage, QymSide, QymSizeName, QymSurfaceKind,
-    QymUpToWay, QymValidity, QymWay,
+    QymLengthUnit, QymLoftResult, QymLoftWalls, QymMark, QymMeasure, QymMirrorKeeps, QymNamed, QymOffsetCause,
+    QymOnFace, QymOverflow, QymParallel, QymPartial, QymPathFault, QymPrecision, QymPushStage, QymRadiusTransition,
+    QymReason, QymRecogniseStage, QymRoomTag, QymRoundness, QymRowKind, QymSharing, QymShellSide, QymShellStage,
+    QymSide, QymSizeName, QymSurfaceKind, QymUpToWay, QymValidity, QymWay,
 };
 pub(crate) use facts::{
-    QymAngleFacts, QymAngleOpenFacts, QymBeyondFacts, QymBoundaryFacts, QymCeilingFacts, QymFaceFacts,
-    QymFilletTooBigFacts, QymFreeFacts, QymHelixStageFacts, QymInputFacts, QymLegFacts, QymLostFacts, QymNamedFacts,
-    QymOverRoundFacts, QymPathFaultFacts, QymPieceCountFacts, QymPushStageFacts, QymRadiusFacts, QymReasonFacts,
-    QymRecessFacts, QymRecogniseStageFacts, QymScopeFacts, QymSectionFacts, QymSectionsFacts, QymShellStageFacts,
-    QymShellsFacts, QymSizeAgainstFacts, QymSizeFacts, QymSolidMissingFacts, QymStartsFacts, QymVolumeFacts,
-    QymWireVersionFacts,
+    QymAngleFacts, QymAngleOpenFacts, QymAngleSpreadFacts, QymBeyondFacts, QymBoundaryFacts, QymCeilingFacts,
+    QymFaceFacts, QymFilletTooBigFacts, QymFreeFacts, QymHelixStageFacts, QymInputFacts, QymLegFacts, QymLostFacts,
+    QymNamedFacts, QymOverRoundFacts, QymPathFaultFacts, QymPieceCountFacts, QymPushStageFacts, QymRadiusFacts,
+    QymReasonFacts, QymRecessFacts, QymRecogniseStageFacts, QymScopeFacts, QymSectionFacts, QymSectionsFacts,
+    QymShellStageFacts, QymShellsFacts, QymSizeAgainstFacts, QymSizeFacts, QymSolidMissingFacts, QymStartsFacts,
+    QymVolumeFacts, QymWireVersionFacts,
 };
 pub(crate) use profile::{
     QymBlockSize, QymConeSize, QymCylinderSize, QymEdgeShape, QymEdgesPath, QymHoleAsk, QymHoleDepth, QymHoleTool,
@@ -138,10 +138,10 @@ pub(crate) use profile::{
     QymToolEnds, QymTorusSize, QymUpToFaceReach, QymUpToPlaneReach, QymWire, QymWireEdge, QymWireLoop,
 };
 pub(crate) use questions::{
-    QymBlendChainAsk, QymBlendKeptAsk, QymBoundsAsk, QymBoundsOut, QymClashAsk, QymCurvatureRow, QymEdgeCurvatureAsk,
-    QymFaceAsk, QymFaceAxisOut, QymFaceRow, QymInterferenceOut, QymKindOut, QymMarksOut, QymMinRoundOut, QymNamesAsk,
-    QymNamesHeldOut, QymPairAsk, QymPlacedShape, QymRoomOut, QymShareOut, QymSolidRow, QymToleranceOut, QymValidityOut,
-    QymVolumeAsk, QymVolumeOut,
+    QymBlendChainAsk, QymBlendKeptAsk, QymBlendRibbonAsk, QymBoundsAsk, QymBoundsOut, QymClashAsk, QymCurvatureRow,
+    QymEdgeCurvatureAsk, QymFaceAsk, QymFaceAxisOut, QymFaceRow, QymFullRoundAsk, QymFullRoundOut, QymInterferenceOut,
+    QymKindOut, QymLegRow, QymMarksOut, QymMinRoundOut, QymNamesAsk, QymNamesHeldOut, QymPairAsk, QymPlacedShape,
+    QymRibbonRow, QymRoomOut, QymShareOut, QymSolidRow, QymToleranceOut, QymValidityOut, QymVolumeAsk, QymVolumeOut,
 };
 pub(crate) use recognised::{
     QymAngleSpan, QymCircle, QymCoilFace, QymCone, QymCylinder, QymEdgeUse, QymEllipse, QymFaceBuilt, QymFaceTriedRow,
@@ -242,6 +242,8 @@ facts_of! {
     chamfer_reference_apart: QymFaceFacts;
     /// The facts of `ChamferAngleOpen`.
     chamfer_angle_open: QymAngleOpenFacts;
+    /// The facts of `BlendStopAngleVaries`.
+    blend_stop_angle_varies: QymAngleSpreadFacts;
     /// The facts of `BlendVolumeWrong`.
     blend_volume_wrong: QymVolumeFacts;
     /// The facts of `ShellThicknessOverRound`.
@@ -401,10 +403,36 @@ unsafe extern "C" {
         rows: *mut *mut QymRows,
     ) -> QymStatus;
 
-    /// The smallest radius of a round face of the shape.
+    /// The full round of the face whose edges are asked: the radius inscribed in it and its two flat sides running the
+    /// same way, and the two edges it shares with them.
+    pub(crate) fn qym_ask_full_round(
+        cx: *const QymContext,
+        ask: *const QymFullRoundAsk,
+        out: *mut QymFullRoundOut,
+    ) -> QymStatus;
+
+    /// The section of the ball of the radius asked rolling along an edge between its two faces: rows of
+    /// [`QymRibbonRow`] at the stations asked; none for an edge with no two faces of its own.
+    pub(crate) fn qym_ask_blend_ribbon(
+        cx: *const QymContext,
+        ask: *const QymBlendRibbonAsk,
+        rows: *mut *mut QymRows,
+    ) -> QymStatus;
+
+    /// The face the first leg of each edge of an asymmetric chamfer lies on: rows of [`QymLegRow`], one an edge
+    /// bevelled by two legs or a leg and an angle, read as the build of the chamfer reads it.
+    pub(crate) fn qym_ask_chamfer_legs(
+        cx: *const QymContext,
+        ask: *const QymChamferAsk,
+        rows: *mut *mut QymRows,
+    ) -> QymStatus;
+
+    /// The smallest radius of curvature toward the side a wall of `offset` goes (below nought inward) of any face of
+    /// the shape - a convex rounding for a wall inward, a concave one outward - none when no face bends that way.
     pub(crate) fn qym_ask_min_round(
         cx: *const QymContext,
         shape: *const QymShape,
+        offset: f64,
         out: *mut QymMinRoundOut,
     ) -> QymStatus;
 

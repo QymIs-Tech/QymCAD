@@ -83,6 +83,18 @@ pub struct MirrorAsk {
 pub struct MoveAsk {
     /// The move.
     pub by: Placement,
+    /// How the moved body's faces are named.
+    pub names: MovedNames,
+}
+
+/// HOW THE FACES OF A MOVED BODY ARE NAMED: as they were - the body itself moved - or apart from the body it copies,
+/// which stands where it was beside it, so a reference to a face of either finds one face.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MovedNames {
+    /// As they were.
+    Kept,
+    /// Apart from the original's.
+    Apart,
 }
 
 /// A boolean of the source body with a held tool body.

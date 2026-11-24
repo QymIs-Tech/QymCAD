@@ -235,6 +235,8 @@ fn rim_blends() -> [RimBlend; 2] {
             name: "a rounding R1",
             work: |edge| {
                 Work::Fillet(FilletAsk {
+                    partial: qymcad_kernel_port::FilletPartial::Whole,
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     radius: FilletRadius::Constant { radius: Length::mm(1.0) },
                     chain: qymcad_kernel_port::ChainReach::Tangent,
@@ -247,6 +249,7 @@ fn rim_blends() -> [RimBlend; 2] {
             name: "a bevel of 1",
             work: |edge| {
                 Work::Chamfer(ChamferAsk {
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     size: ChamferSize::Equal { leg: Length::mm(1.0) },
                     sets: Vec::new(),
@@ -391,6 +394,7 @@ fn a_thread_on_a_shaft_bevelled_at_its_end_lands() {
             .map(|e| e.edge.name)
             .expect("the rim of the bottom face");
         let work = Work::Chamfer(ChamferAsk {
+            overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![rim] },
             size: ChamferSize::Equal { leg: Length::mm(1.0) },
             sets: Vec::new(),

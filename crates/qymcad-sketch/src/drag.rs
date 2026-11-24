@@ -343,7 +343,7 @@ impl Drag {
         {
             let mut next = state.clone();
             let value = SlotValue::Item(Picked::whole(ItemRef::Record(AnyId::Text(text))));
-            next.slots.insert(GRIP, SlotFill { values: vec![value] });
+            next.slots.insert(GRIP, SlotFill::of(vec![value]));
             next.memo = Hold { from, press: to, to }.memo();
             return HitAnswer::Replace(Box::new(next));
         }
@@ -353,7 +353,7 @@ impl Drag {
         {
             let mut next = state.clone();
             let value = SlotValue::Item(Picked::whole(ItemRef::Record(AnyId::Note(note))));
-            next.slots.insert(GRIP, SlotFill { values: vec![value] });
+            next.slots.insert(GRIP, SlotFill::of(vec![value]));
             next.memo = Hold { from, press: to, to }.memo();
             return HitAnswer::Replace(Box::new(next));
         }
@@ -366,7 +366,7 @@ impl Drag {
             let mut next = state.clone();
             let values =
                 vec![SlotValue::Item(Picked::whole(ItemRef::Record(AnyId::Entity(spline)))), point_value(point)];
-            next.slots.insert(GRIP, SlotFill { values });
+            next.slots.insert(GRIP, SlotFill::of(values));
             next.memo = Hold { from, press: to, to }.memo();
             return HitAnswer::Replace(Box::new(next));
         }
@@ -383,7 +383,7 @@ impl Drag {
             return HitAnswer::Refuse(said(Phrase::new(key!("sk-move-held"))));
         };
         let mut next = state.clone();
-        next.slots.insert(GRIP, SlotFill { values: points.into_iter().map(point_value).collect() });
+        next.slots.insert(GRIP, SlotFill::of(points.into_iter().map(point_value).collect()));
         next.memo = Hold { from, press: grip.press, to }.memo();
         HitAnswer::Replace(Box::new(next))
     }

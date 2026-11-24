@@ -78,6 +78,8 @@ fn on_block(work: Work, intent: Intent) -> Ask {
 /// A fillet of `edges` at `radius`.
 fn fillet(edges: Vec<NameId>, radius: f64) -> Work {
     Work::Fillet(FilletAsk {
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges },
         radius: FilletRadius::Constant { radius: Length::mm(radius) },
         chain: qymcad_kernel_port::ChainReach::Tangent,
@@ -89,6 +91,7 @@ fn fillet(edges: Vec<NameId>, radius: f64) -> Work {
 /// A chamfer of `edges` with legs of `leg`.
 fn chamfer(edges: Vec<NameId>, leg: f64) -> Work {
     Work::Chamfer(ChamferAsk {
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges },
         size: ChamferSize::Equal { leg: Length::mm(leg) },
         sets: Vec::new(),
@@ -100,7 +103,12 @@ fn chamfer(edges: Vec<NameId>, leg: f64) -> Work {
 
 /// A shell of `thickness` inward, opening `open`.
 fn shell(thickness: f64, open: Vec<NameId>) -> Work {
-    Work::Shell(ShellAsk { thickness: Length::mm(thickness), side: ShellSide::Inward, open })
+    Work::Shell(ShellAsk {
+        reach: qymcad_kernel_port::ChainReach::Asked,
+        thickness: Length::mm(thickness),
+        side: ShellSide::Inward,
+        open,
+    })
 }
 
 /// A V groove 0.5 deep and 0.8 wide in a rod of radius 5, of `lead`, its axial section `profile`.

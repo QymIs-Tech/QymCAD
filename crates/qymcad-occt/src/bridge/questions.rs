@@ -8,18 +8,19 @@
               locals"
 )]
 
-use qymcad_kernel_port::{BodyMarks, FaceAxis, MadeFaces, NameId, StationCount, SurfaceKind, Validity};
+use qymcad_kernel_port::{BodyMarks, FaceAxis, MadeFaces, NameId, RibbonSection, StationCount, SurfaceKind, Validity};
 use qymcad_math::{AxisLine, Box3, Length, Placement, Point3, Span3, Unit3, Volume};
 
 use crate::ffi::{
-    Code, QymAxis, QymBodyKind, QymBoundsAsk, QymBoundsOut, QymBoxMethod, QymBoxState, QymClashAsk, QymCurvatureRow,
-    QymEdgeCurvatureAsk, QymElement, QymFaceAsk, QymFaceAxisOut, QymFaceRow, QymHas, QymInterferenceOut, QymKindOut,
-    QymLabel, QymMark, QymMarksOut, QymMeasure, QymMinRoundOut, QymName, QymNamesAsk, QymNamesHeldOut, QymPairAsk,
-    QymPlacedShape, QymPoint3, QymPrecision, QymRoundness, QymShareOut, QymSharing, QymSlice, QymSolidRow,
-    QymSurfaceKind, QymToleranceOut, QymValidity, QymValidityOut, QymVec3, QymVolumeAsk, QymVolumeOut, qym_ask_bounds,
-    qym_ask_edge_curvature, qym_ask_face_axis, qym_ask_face_edges, qym_ask_faces, qym_ask_interference, qym_ask_kind,
-    qym_ask_marks, qym_ask_min_round, qym_ask_names_held, qym_ask_shares, qym_ask_solids, qym_ask_tolerance,
-    qym_ask_validity, qym_ask_volume, qym_keep_exact_box,
+    Code, QymAxis, QymBlendRibbonAsk, QymBodyKind, QymBoundsAsk, QymBoundsOut, QymBoxMethod, QymBoxState, QymClashAsk,
+    QymCurvatureRow, QymEdgeCurvatureAsk, QymElement, QymFaceAsk, QymFaceAxisOut, QymFaceRow, QymHas,
+    QymInterferenceOut, QymKindOut, QymLabel, QymMark, QymMarksOut, QymMeasure, QymMinRoundOut, QymName, QymNamesAsk,
+    QymNamesHeldOut, QymPairAsk, QymPlacedShape, QymPoint3, QymPrecision, QymRibbonRow, QymRoundness, QymShareOut,
+    QymSharing, QymSlice, QymSolidRow, QymSurfaceKind, QymToleranceOut, QymValidity, QymValidityOut, QymVec3,
+    QymVolumeAsk, QymVolumeOut, qym_ask_blend_ribbon, qym_ask_bounds, qym_ask_edge_curvature, qym_ask_face_axis,
+    qym_ask_face_edges, qym_ask_faces, qym_ask_interference, qym_ask_kind, qym_ask_marks, qym_ask_min_round,
+    qym_ask_names_held, qym_ask_shares, qym_ask_solids, qym_ask_tolerance, qym_ask_validity, qym_ask_volume,
+    qym_keep_exact_box,
 };
 
 use super::handles::{answer_and_rows, rows_out};
@@ -361,12 +362,39 @@ pub(crate) fn edge_curvature(
         .collect())
 }
 
-/// The smallest radius of a round face of the shape, or none.
-pub(crate) fn min_round(cx: &Context, shape: &Shape) -> Result<Option<Length>, Refused> {
+/// The sections of the ball of `radius` rolling along `edge` between its two faces, at `stations` from end to end.
+pub(crate) fn blend_ribbon(
+    cx: &Context,
+    shape: &Shape,
+    edge: NameId,
+    radius: Length,
+    stations: StationCount,
+) -> Result<Vec<RibbonSection>, Refused> {
+    let step = "ask/blend-ribbon";
+    let ask =
+        QymBlendRibbonAsk { shape: shape.ptr(), edge: name_record(edge), radius: radius.mm, stations: stations.get() };
+    let rows: Vec<QymRibbonRow> = rows_out(step, |out| {
+        // SAFETY: the context, the request and the shape it points to live for the call; `out` points at a local.
+        unsafe { qym_ask_blend_ribbon(cx.record(), &raw const ask, out) }
+    })?;
+    Ok(rows
+        .into_iter()
+        .map(|r| RibbonSection {
+            at: point_of(r.at),
+            centre: point_of(r.centre),
+            first: point_of(r.first),
+            second: point_of(r.second),
+        })
+        .collect())
+}
+
+/// The tightest radius of curvature of a face of the shape toward the side a wall of signed `offset` goes (below nought
+/// inward), or none where no face bends that way.
+pub(crate) fn min_round(cx: &Context, shape: &Shape, offset: Length) -> Result<Option<Length>, Refused> {
     let step = "ask/min-round";
     let mut out = QymMinRoundOut { state: Code::of(QymHas::Absent), radius: 0.0 };
     // SAFETY: the context and the shape live for the call; `out` is a local.
-    let status = unsafe { qym_ask_min_round(cx.record(), shape.ptr(), &raw mut out) };
+    let status = unsafe { qym_ask_min_round(cx.record(), shape.ptr(), offset.mm, &raw mut out) };
     check(&status, step)?;
     match out.state.get() {
         Some(QymHas::Absent) => Ok(None),

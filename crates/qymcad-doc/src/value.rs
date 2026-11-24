@@ -288,6 +288,13 @@ pub enum FeatureField {
     EdgeRadius,
     /// The shoulder of a conic section of a fillet, a share in (0, 1).
     Rho,
+    /// The weight of the tangency of a fillet's section continuous in curvature: how far along its faces it runs before
+    /// it turns, 1 the section the kernel lays of itself.
+    TangencyWeight,
+    /// Where the span of each edge a partial fillet rounds starts, a share of the edge's length.
+    PartStart,
+    /// Where the span of each edge a partial fillet rounds ends, a share of the edge's length.
+    PartEnd,
     /// The radius of one edge of a fillet given a radius of its own.
     OwnRadius(EdgeSlot),
     /// How far along its edge a point of a variable fillet stands, a share of the edge's length.

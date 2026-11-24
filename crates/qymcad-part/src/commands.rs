@@ -529,6 +529,17 @@ const ROWS: &[RowDecl] = &[
         look: BODY,
     },
     RowDecl {
+        code: "move-body",
+        name: key!("tool-move"),
+        hint: key!("tb-move-body-hint"),
+        icon: IconRef::Builtin(IconId::SketchMove),
+        help: "part/28-move-body",
+        key: "",
+        tool: body::GIZMO_STEP,
+        preset: PresetDecl::Plain,
+        look: BODY,
+    },
+    RowDecl {
         code: "boolean",
         name: key!("bool-bodies-btn"),
         hint: key!("tb-bool-bodies-hint"),

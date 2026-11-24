@@ -62,6 +62,19 @@ struct Sample {
     source: SourceUse,
 }
 
+/// A fillet of `edges` of 2.
+fn a_fillet(edges: EdgeChoice) -> Work {
+    Work::Fillet(FilletAsk {
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
+        edges,
+        radius: FilletRadius::Constant { radius: Length::mm(2.0) },
+        chain: qymcad_kernel_port::ChainReach::Tangent,
+        corner: qymcad_kernel_port::FilletCorner::Ball,
+        section: qymcad_kernel_port::FilletSection::Circular,
+    })
+}
+
 fn samples() -> Vec<Sample> {
     let edges = EdgeChoice::Named { edges: vec![a_name(1), a_name(2)] };
     let tool = BodyKey::from_bits(90);
@@ -96,13 +109,7 @@ fn samples() -> Vec<Sample> {
             placement: Placement::IDENTITY,
             combine: Combine::NewBody,
         })),
-        reads(Work::Fillet(FilletAsk {
-            edges: edges.clone(),
-            radius: FilletRadius::Constant { radius: Length::mm(2.0) },
-            chain: qymcad_kernel_port::ChainReach::Tangent,
-            corner: qymcad_kernel_port::FilletCorner::Ball,
-            section: qymcad_kernel_port::FilletSection::Circular,
-        })),
+        reads(a_fillet(edges.clone())),
         reads(a_chamfer(edges)),
         reads(Work::Hole(HoleAsk {
             tool: HoleTool {
@@ -121,7 +128,12 @@ fn samples() -> Vec<Sample> {
             kind: HelixKind::Groove,
             crest_relief: Length::mm(0.0),
         })),
-        reads(Work::Shell(ShellAsk { thickness: Length::mm(1.0), side: ShellSide::Inward, open: vec![a_name(3)] })),
+        reads(Work::Shell(ShellAsk {
+            reach: qymcad_kernel_port::ChainReach::Asked,
+            thickness: Length::mm(1.0),
+            side: ShellSide::Inward,
+            open: vec![a_name(3)],
+        })),
         reads(Work::Thicken(ThickenAsk { face: a_name(4), thickness: Length::mm(2.0), join: PlateJoin::Apart })),
         reads(Work::Draft(DraftAsk {
             faces: vec![a_name(5)],
@@ -139,7 +151,7 @@ fn samples() -> Vec<Sample> {
             copies: vec![Placement::IDENTITY, Placement::IDENTITY],
         })),
         reads(Work::Mirror(MirrorAsk { plane: mid_plane(), keeps: MirrorKeeps::Both })),
-        reads(Work::Move(MoveAsk { by: Placement::IDENTITY })),
+        reads(Work::Move(MoveAsk { by: Placement::IDENTITY, names: qymcad_kernel_port::MovedNames::Kept })),
         reads(Work::Trim(TrimAsk { tool, keep: Point3::ORIGIN })),
         reads(Work::CopyFaces(FaceSet { faces: vec![a_name(8)] })),
         reads(Work::OffsetFaces(OffsetAsk { faces: vec![a_name(9)], distance: Length::mm(1.0) })),
@@ -282,6 +294,7 @@ fn a_new_body_reads_no_source_and_a_boolean_reads_one() {
 /// A chamfer of one leg 1 of `edges`.
 fn a_chamfer(edges: EdgeChoice) -> Work {
     Work::Chamfer(ChamferAsk {
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges,
         size: ChamferSize::Equal { leg: Length::mm(1.0) },
         sets: Vec::new(),

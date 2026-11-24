@@ -1,5 +1,7 @@
 # Sketch constraints
 
+![A rectangle and a circle with constraint glyphs: the green squares are horizontals and verticals added automatically.](img/sketch-constraints.png)
+
 The constraint buttons stand on the left, in the "Constraints" group. A constraint is a rule between elements of the
 sketch: a line is horizontal, two circles are equal, an arc touches a spline. A dimension sets a number, a constraint a
 position; together they define the sketch.

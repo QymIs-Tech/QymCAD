@@ -127,6 +127,15 @@ One frame of the 3D area. The one job owned here: the order of a frame - the poi
 - `struct DragSnap` - The snap of a drag of a frame: the drag, and where the points it moves snapped.
 - `fn snap_shown(frame: &Frame<'_>, at: PointerAt, hover: &Hover, drag: DragSnap) -> Option<Snapped>` - WHERE THE CURSOR SNAPS AS THE FRAME SHOWS IT: while a drag moves points of a sheet, where they snap; else, under a tool that takes places, where it hovers.
 
+## `qymcad_viewport::ghost`
+
+THE GHOST OF A ROUNDING REFUSED: the ribbon of the radius asked along each edge the kernel named, drawn over the
+
+- `const ARC_PIECES: u32` - How many pieces the arc of a section is laid in: 8 lay a quarter circle within 1 - cos(5.6 deg) = 0.5 % of its radius of its arc, finer than the ribbon is seen at.
+- `fn arc_of(section: &RibbonSection) -> Option<Vec<Point3>>` - The points of the arc of `section` from its touch on the first face to its touch on the second, round its centre; none where the two touches stand on one line through the centre (no one arc between them).
+- `fn strip(near: &[Point3], far: &[Point3]) -> Vec<Triangle3>` - The triangles of the strip between two arcs of one count of points.
+- `pub(crate) fn ghost_overlay(ghost: &qymcad_ops::Ghost) -> Option<Overlay>` - THE OVERLAY OF `ghost`: each ribbon a strip of triangles from section to section, laid in the frame of the part and placed where it stands, over everything in the colour of a refusal; none for a ghost of no section.
+
 ## `qymcad_viewport::handles`
 
 The handles of the tool in hand, laid out once on the screen and both drawn and hit from that one layout. The one
@@ -360,6 +369,8 @@ WHAT THE SHEET OF THE OPEN SKETCH IS TO ITS PICK: the sketch the scene shows, as
 The overlays of the tool in hand. The one job owned here: what the tool's own state shows over the view - the inputs
 
 - `const PREVIEW_LINE: f64` - The width of the outline of a preview body, points.
+- `const FIRST_LEG_ARROW: f64` - How long the arrow of a first leg runs into its face, mm, and how long each stroke of its head is: the chamfer's ordinary leg, 1 mm, lies under the shaft, and the head stays clear of the middle of a block of 40 x 30.
+- `const FIRST_LEG_HEAD: f64`
 - `pub fn tool_overlays(scene: &qymcad_scene::Scene, view: &ToolView<'_>, handles: &Arc<ToolHandles>, sag: qymcad_math::Length) -> OverlayList` - THE OVERLAYS OF THE TOOL IN HAND: the picks it holds lit in `scene` ([`held_picks_overlays`]), its inputs, the ghost of the pointer, the outline of the previewed body and its handles, laid as `handles` (made by [`ToolHandles::lay`] for the camera of the frame and handed to the pick too).
 - `struct RefusedEdges` - WHAT A REFUSAL OF THE TOOL NAMES OVER THE VIEW: the edges it names (of a fillet that refused its radius, the edges the kernel named of a blend it did not build) and the bodies they are lit on - each body an edge the tool picked among them stands on, or, where it picked none of them, each body of its picks, once.
 - `fn refused_edges_of(view: &ToolView<'_>) -> RefusedEdges` - What the refusal the tool stands at names over the view; nothing where it stands at none or names no edge.
@@ -371,6 +382,7 @@ The overlays of the tool in hand. The one job owned here: what the tool's own st
 - `pub fn held_picks(view: &ToolView<'_>) -> Vec<qymcad_select::Picked>` - The things of the model the shown slots of the tool in hand hold: a slot kept out of sight (the end a reopened joint stood on) lights nothing, as the records it holds count as held by nothing ([`qymcad_tool::ToolState::records_held`]).
 - `pub fn items_of(values: &[qymcad_tool::SlotValue]) -> Vec<qymcad_select::Picked>` - The things of the model among the values of a slot: a thing picked, and the thing a place in space was taken on (a corner a measure stands on); a plane, an axis, a free place in space or a place on the sheet is no pick the selection lights.
 - `fn fresh_fill(fresh: &Arc<[Triangle3]>, space: Space) -> Option<Overlay>` - The fill of the faces a node adds ([`qymcad_ops::PreviewBody::fresh`]): their triangles in the green of what is added, 110 of 255, over everything, as the released preview filled a command's new faces with no test of depth - the faces a fillet, a shell or a hole adds lie inside the body they change, where the model would hide them; nothing when it adds none.
+- `fn first_legs(body: &qymcad_ops::PreviewBody, space: Space) -> Vec<Overlay>` - THE ARROWS OF THE FIRST LEGS of a chamfer ([`qymcad_ops::PreviewBody::legs`]): from the middle of each edge a shaft into the face its first leg lies on and a head of two strokes back from its tip, either side of it along the edge, over everything in the colour of a reference: which face measures the leg.
 - `struct Side` - One side of a triangle, by its two corners in order of their places.
 - `impl Side`
   - `fn of_triangle(triangle: &Triangle) -> [Side; 3]` - The three sides of `triangle`.

@@ -3,8 +3,8 @@
 //! of several shells is not shelled whole.
 
 use qymcad_kernel_port::{
-    FaceAxis, HelicalAsk, HoleAsk, InputBody, Joining, Named, PlateJoin, RefusalReason, ShellAsk, ShellSide,
-    SurfaceKind, ThickenAsk,
+    FaceAxis, HelicalAsk, HoleAsk, InputBody, Joining, Named, OffsetCause, PlateJoin, RefusalReason, ShellAsk,
+    ShellSide, ShellStage, SurfaceKind, ThickenAsk,
 };
 use qymcad_math::{Frame3, Length, tol};
 
@@ -32,15 +32,26 @@ pub(super) fn helical(ocx: &mut OpCx<'_>, ask: &HelicalAsk) -> Result<Made, Refu
     Ok(Made::plain(bridge::helical(ocx.cx, ocx.source()?, ask)?))
 }
 
-/// Why a shell did not come out, said after a real failure, never before the attempt: a wall thicker than the smallest
-/// rounding eats it whole; a body of several shells is not shelled whole; otherwise the refusal stands.
+/// Why a shell did not come out, said after a real failure, never before the attempt: a wall thicker than the tightest
+/// rounding it goes into - a convex one for a wall inward, a concave one outward, a hole a wall inward goes away from
+/// not among them - turns it inside out; a body of several shells is not shelled whole; otherwise the refusal stands.
 fn shell_refusal(ocx: &OpCx<'_>, source: &Shape, ask: &ShellAsk, refused: Refused) -> Refused {
     let step = "shell/diagnosis";
     let thickness = ask.thickness;
-    if let Ok(Some(round)) = bridge::min_round(ocx.cx, source)
-        && thickness.mm > round.mm + tol::SAME_POINT.mm
-    {
-        return Refused::of(RefusalReason::ShellThicknessOverRound { thickness, round }, step);
+    // the wall each way it goes, signed below nought inward: a centred wall goes half its thickness either way
+    let walls: Vec<Length> = match ask.side {
+        ShellSide::Inward => vec![Length::mm(-thickness.mm)],
+        ShellSide::Outward => vec![thickness],
+        ShellSide::Centred => vec![Length::mm(-0.5 * thickness.mm), Length::mm(0.5 * thickness.mm)],
+    };
+    for wall in walls {
+        if let Ok(Some(round)) = bridge::min_round(ocx.cx, source, wall)
+            && wall.mm.abs() > round.mm + tol::SAME_POINT.mm
+        {
+            // the wall said is the one that went too far: half the thickness for a centred wall
+            let thickness = Length::mm(wall.mm.abs());
+            return Refused::of(RefusalReason::ShellThicknessOverRound { thickness, round }, step);
+        }
     }
     if let Ok(kind) = bridge::kind(ocx.cx, source)
         && kind.shells > 1
@@ -48,6 +59,11 @@ fn shell_refusal(ocx: &OpCx<'_>, source: &Shape, ask: &ShellAsk, refused: Refuse
         return Refused::of(RefusalReason::ShellOfMultiShellBody { shells: kind.shells }, step);
     }
     refused
+}
+
+/// The refusal of a wall the kernel handed back as no wall - a sheet, or a body hollowed of nothing - at `step`.
+fn no_wall(step: &'static str) -> Refused {
+    Refused::of(RefusalReason::ShellNotBuilt { stage: ShellStage::Wall, cause: OffsetCause::Unsaid }, step)
 }
 
 /// A body walled by a shell: the body asked of, and the walled body made of it.
@@ -122,14 +138,13 @@ pub(super) fn shell(ocx: &mut OpCx<'_>, ask: &ShellAsk) -> Result<Made, Refused>
     if bridge::kind(ocx.cx, source)?.body != BodyKindOf::Solid {
         return Err(Refused::of(RefusalReason::NeedsSolid, "shell/solid"));
     }
-    let walls = ShellWalls { thickness: ask.thickness, side: ask.side, open: &ask.open };
+    let walls = ShellWalls { thickness: ask.thickness, side: ask.side, open: &ask.open, reach: ask.reach };
     let shape = on_faces(ocx.cx, source, &ask.open, || bridge::shell(ocx.cx, source, walls))
         .map_err(|refused| shell_refusal(ocx, source, ask, refused))?;
     // a wall is a solid: the offset of a block read from a file, its holed face opened and walls of 4.5 asked, came
     // back as faces with no inside, and a body made solid by every earlier node landed as a sheet
     if bridge::kind(ocx.cx, &shape)?.body != BodyKindOf::Solid {
-        let wall =
-            Refused::of(RefusalReason::ShellNotBuilt { stage: qymcad_kernel_port::ShellStage::Wall }, "shell/solid");
+        let wall = no_wall("shell/solid");
         return Err(shell_refusal(ocx, source, ask, wall));
     }
     if let Some(round) = round_turned_over(ocx, Walled { source, made: &shape }, ask)? {
@@ -140,10 +155,7 @@ pub(super) fn shell(ocx: &mut OpCx<'_>, ask: &ShellAsk) -> Result<Made, Refused>
         let before = bridge::volume(ocx.cx, source, Precision::Exact)?;
         let after = bridge::volume(ocx.cx, &shape, Precision::Exact)?;
         if before.mm3 > tol::VOLUME_FLOOR.mm3 && after.mm3 >= before.mm3 - tol::VOLUME_FLOOR.mm3 {
-            let wall = Refused::of(
-                RefusalReason::ShellNotBuilt { stage: qymcad_kernel_port::ShellStage::Wall },
-                "shell/hollow",
-            );
+            let wall = no_wall("shell/hollow");
             return Err(shell_refusal(ocx, source, ask, wall));
         }
     }

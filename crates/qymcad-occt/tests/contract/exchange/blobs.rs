@@ -75,6 +75,8 @@ fn marks(k: &Kernel, body: u64) -> Marks {
         | Answer::FaceEdges(_)
         | Answer::BlendChain(_)
         | Answer::EdgeCurvature(_)
+        | Answer::BlendRibbon(_)
+        | Answer::ChamferLegs(_)
         | Answer::Validity(_)
         | Answer::Volume(_)
         | Answer::Solids(_)

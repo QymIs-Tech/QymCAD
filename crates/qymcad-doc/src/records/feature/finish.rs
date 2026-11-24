@@ -41,6 +41,36 @@ pub struct FilletFeature {
     /// reads the arc.
     #[serde(default)]
     pub section: FilletSection,
+    /// The weight of the tangency of a curve continuous in curvature: how far along its faces it runs before it turns,
+    /// 1 the curve the kernel lays of itself (key [`crate::FeatureField::TangencyWeight`]); read only under that curve,
+    /// and 1 for a file written before it was kept.
+    #[serde(default = "unit_weight")]
+    pub tangency: Value,
+    /// What it does where its contact runs off its face past an edge; a file that holds none reads it rolling along
+    /// the edge.
+    #[serde(default)]
+    pub overflow: BlendOverflow,
+    /// How much of each edge it rounds: the whole edge, or a span of it; a file that holds none reads the whole edge.
+    #[serde(default)]
+    pub partial: FilletPartial,
+}
+
+/// HOW MUCH OF EACH EDGE A FILLET ROUNDS: the whole edge, or the span from `start` to `end` along it, shares of its
+/// length from its first vertex - the rest of the edge left sharp, the rounding closed at each end of the span by a
+/// flat cap square to the edge.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum FilletPartial {
+    /// The whole edge.
+    #[default]
+    Whole,
+    /// A span of each edge.
+    Span {
+        /// Where the span starts, a share of the edge's length (key [`crate::FeatureField::PartStart`]).
+        start: Value,
+        /// Where it ends, a share of the edge's length from its first vertex, after `start` (key
+        /// [`crate::FeatureField::PartEnd`]).
+        end: Value,
+    },
 }
 
 /// THE CURVE ACROSS A FILLET, between the lines where it touches its two faces - the lines the ball of its radius
@@ -59,8 +89,13 @@ pub enum FilletSection {
         /// that line (key [`crate::FeatureField::Rho`]).
         rho: Value,
     },
-    /// A curve continuous in curvature with its faces.
+    /// A curve continuous in curvature with its faces, of the weight [`FilletFeature::tangency`].
     CurvatureContinuous,
+}
+
+/// The weight of the tangency a fillet written before it was kept holds: the curve the kernel lays of itself.
+fn unit_weight() -> Value {
+    Value::literal(1.0)
 }
 
 /// WHAT THE SIZE OF A FILLET IS: the radius of the ball rolled along its edges, or the chord - the width of the
@@ -72,6 +107,10 @@ pub enum FilletBy {
     Radius,
     /// The chord across the edge.
     Chord,
+    /// A full round: the edges are those of the face it replaces - the flat top of a rib between two flat sides
+    /// running the same way - and the radius is the one that touches all three, found by the kernel; the radius field
+    /// is not read.
+    FullRound,
 }
 
 /// HOW THE ROUNDINGS OF A FILLET MEET AT A CORNER of three or more: as they meet there (a ball where the radii are
@@ -88,9 +127,23 @@ pub enum FilletCorner {
     },
 }
 
-/// HOW FAR ALONG TANGENT EDGES A ROUNDING OR A BEVEL REACHES: the chain of edges tangent to an edge picked ("Along
-/// tangent edges" ticked, as a fresh blend opens), or the edges picked only, the blend stopping where its neighbour is
-/// tangent and not picked.
+/// WHAT A ROUNDING OR A BEVEL DOES WHERE ITS CONTACT RUNS OFF ITS FACE past an edge into a face that is no tangent
+/// continuation of it - a lip narrower than the blend, a step it runs over: rolls along that edge, the blend held on
+/// it ("Keep edge"); or keeps touching the surface of its face past the edge and is cut where it meets the face it runs
+/// into, which it cuts in turn ("Keep surface").
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BlendOverflow {
+    /// Rolls along the edge.
+    #[default]
+    KeepEdge,
+    /// Keeps to the surface of its face and is cut by the face it runs into.
+    KeepSurface,
+}
+
+/// HOW FAR ALONG TANGENT NEIGHBOURS A PICK REACHES: the chain of what runs on tangentially from what was picked, or the
+/// picks only. A rounding or a bevel reaches along the edges tangent to an edge picked ("Along tangent edges" ticked,
+/// as a fresh blend opens), stopping where its neighbour is tangent and not picked; a shell opens the faces running on
+/// tangentially from a face picked ("Tangent chain").
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EdgeReach {
     /// Every edge tangent to an edge picked.
@@ -163,6 +216,10 @@ pub struct ChamferFeature {
     /// `size`. A file that holds none reads every edge at `size`.
     #[serde(default)]
     pub edge_sizes: Vec<EdgeOwnChamfer>,
+    /// What it does where its contact runs off its face past an edge; a file that holds none reads it rolling along
+    /// the edge.
+    #[serde(default)]
+    pub overflow: BlendOverflow,
 }
 
 /// A set of the edges of a chamfer given a size of its own.
@@ -263,6 +320,15 @@ pub struct ShellFeature {
     pub thickness: Value,
     /// Where the wall goes from the faces.
     pub side: ShellSide,
+    /// Whether the faces opened take along the faces running on tangentially from them; a file that holds none reads
+    /// the faces picked only.
+    #[serde(default = "picked_only")]
+    pub reach: EdgeReach,
+}
+
+/// The reach of a record written before it was kept: the picks only.
+fn picked_only() -> EdgeReach {
+    EdgeReach::PickedOnly
 }
 
 /// Where the wall of a shell goes from the face it is measured on. Three words where two flags used to stand, one of

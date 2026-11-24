@@ -102,8 +102,7 @@ pub enum TakenBy {
     /// of the panel of joints, as released); no command row takes it.
     Panel(MessageKey),
     /// By the double click on the row of the last node of this kind the fixture holds; no command row and no press
-    /// takes it. The move of a body an older file holds: the released Part made one only for a body of no part, and
-    /// every body of a document of this program stands in a part.
+    /// takes it.
     Reopen(FeatureCode),
 }
 
@@ -150,6 +149,10 @@ pub struct FixtureCase {
 pub struct ItemCase {
     /// The field and the place of the value in its slot.
     pub at: ItemField,
+    /// The choice of the bar set before the value is typed: a field a mode offers is reached so.
+    pub mode: Option<ModeIs>,
+    /// The switch set before the value is typed, after the mode: a field a switch offers is reached so.
+    pub switch: Option<SwitchIs>,
     /// The number.
     pub typical: f64,
     /// What it makes, the other values keeping the number of their field.
@@ -159,6 +162,10 @@ pub struct ItemCase {
 /// A run of clicks on the fixture, from a fresh take, and what follows it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SequenceCase {
+    /// The document the clicks are made on, where it is not the contract's own.
+    pub fixture: Option<FixtureRef>,
+    /// The choice of the bar set after the take, before the clicks: a button or slot a mode offers is reached so.
+    pub mode: Option<ModeIs>,
     /// The clicks, in order.
     pub clicks: Vec<Aim>,
     /// What follows them.
@@ -170,6 +177,12 @@ pub struct SequenceCase {
 pub enum SequenceOutcome {
     /// The slots hold this many values each (a slot not named holds none).
     Holds(Vec<SlotHeld>),
+    /// The tool lights this many edges as the ones it will take before Enter (`Derived::taken`): the tangent chain a
+    /// blend reaches along, the set a rule names.
+    Takes {
+        /// How many.
+        count: u32,
+    },
     /// Applied, it makes this.
     Builds(Outcome),
     /// The last click is refused with this cause.
@@ -319,6 +332,8 @@ pub struct ModeCase {
 pub struct SwitchCase {
     /// The switch and the state it is set to.
     pub switch: SwitchIs,
+    /// The choice of the bar set before the switch: a switch a mode offers is reached so.
+    pub mode: Option<ModeIs>,
     /// What it makes.
     pub outcome: ModeOutcome,
 }

@@ -113,6 +113,48 @@ QYM_AT(QymCurvatureRow, first, 80);
 QYM_AT(QymCurvatureRow, second_face, 88);
 QYM_AT(QymCurvatureRow, second, 120);
 
+/// `qym_ask_blend_ribbon`: `shape` (Asked), the edge by its name, the radius of the rounding asked of it, how many
+/// stations along it.
+struct QymBlendRibbonAsk {
+    const QymShape* shape;
+    QymName edge;
+    double radius;
+    uint32_t stations;
+};
+QYM_LAYOUT(QymBlendRibbonAsk, 32, 8);
+QYM_AT(QymBlendRibbonAsk, edge, 8);
+QYM_AT(QymBlendRibbonAsk, radius, 16);
+QYM_AT(QymBlendRibbonAsk, stations, 24);
+
+/// A row of `qym_ask_blend_ribbon` (`QymRowKind::Ribbon`): a station of the edge, the centre of the ball of the radius
+/// rolling along it there, and the points it touches the first and the second face at.
+struct QymRibbonRow {
+    QymPoint3 at;
+    QymPoint3 centre;
+    QymPoint3 first;
+    QymPoint3 second;
+};
+QYM_LAYOUT(QymRibbonRow, 96, 8);
+QYM_AT(QymRibbonRow, centre, 24);
+QYM_AT(QymRibbonRow, first, 48);
+QYM_AT(QymRibbonRow, second, 72);
+
+/// A row of `qym_ask_chamfer_legs` (`QymRowKind::LegFace`): an edge of an asymmetric chamfer, the middle of it, the
+/// direction from there into the face its first leg lies on, the direction of the edge there, and the label of that
+/// face.
+struct QymLegRow {
+    QymPoint3 at;
+    QymVec3 into;
+    QymVec3 along;
+    QymName edge;
+    QymLabel face;
+};
+QYM_LAYOUT(QymLegRow, 112, 8);
+QYM_AT(QymLegRow, into, 24);
+QYM_AT(QymLegRow, along, 48);
+QYM_AT(QymLegRow, edge, 72);
+QYM_AT(QymLegRow, face, 80);
+
 /// A row of `qym_ask_solids` (`QymRowKind::Solid`).
 struct QymSolidRow {
     QymPoint3 centre;
@@ -162,6 +204,25 @@ struct QymBlendChainAsk {
 QYM_LAYOUT(QymBlendChainAsk, 32, 8);
 QYM_AT(QymBlendChainAsk, edges, 8);
 QYM_AT(QymBlendChainAsk, chain, 24);
+
+/// `qym_ask_full_round`: `shape` (Asked), the edges of the face a full round replaces.
+struct QymFullRoundAsk {
+    const QymShape* shape;
+    QymSlice<QymName> edges;
+};
+QYM_LAYOUT(QymFullRoundAsk, 24, 8);
+QYM_AT(QymFullRoundAsk, edges, 8);
+
+/// The answer of `qym_ask_full_round`: the radius inscribed in the face and its two sides, and the two edges the face
+/// shares with them.
+struct QymFullRoundOut {
+    double radius;
+    QymName first;
+    QymName second;
+};
+QYM_LAYOUT(QymFullRoundOut, 24, 8);
+QYM_AT(QymFullRoundOut, first, 8);
+QYM_AT(QymFullRoundOut, second, 16);
 
 /// The smallest radius of a round face.
 struct QymMinRoundOut {

@@ -296,6 +296,12 @@ impl Run<'_> {
             return self.nothing();
         }
         let before = self.ordinary()?;
+        if let Some(mode) = &case.mode {
+            self.mode(mode)?;
+        }
+        if let Some(switch) = &case.switch {
+            self.switch(switch)?;
+        }
         self.type_item(at, &number_text(case.typical))?;
         self.apply(&before)?;
         self.down()?;

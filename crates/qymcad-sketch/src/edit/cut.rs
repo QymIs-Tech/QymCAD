@@ -88,7 +88,7 @@ impl Trim {
             next.memo = Memo::of_numbers(&[x, y, count]);
         }
         let point = SheetPoint { sketch: sketch.id, at, on: None };
-        next.slots.entry(FENCE).or_default().values.push(SlotValue::Sheet(point));
+        next.slots.entry(FENCE).or_default().values_mut().push(SlotValue::Sheet(point));
         Some(next)
     }
 }
@@ -136,7 +136,7 @@ impl EditHooks for Trim {
         if let Some(piece) = curve_at(pick, sketch) {
             let mut next = unmarked(state);
             next.slots.remove(&FENCE);
-            next.slots.insert(CURVE, SlotFill { values: vec![piece] });
+            next.slots.insert(CURVE, SlotFill::of(vec![piece]));
             return HitAnswer::Replace(Box::new(next));
         }
         HitAnswer::Refuse(pick_not_taken())
@@ -214,6 +214,8 @@ fn trim() -> Result<Built, KitFault> {
         refused: qymcad_tool::RefusalKind::pick_not_taken(),
     }];
     contract.sequences = vec![SequenceCase {
+        fixture: None,
+        mode: None,
         clicks: vec![Aim::Sheet(Point2 { x: 25.0, y: 25.0 }), Aim::Sheet(Point2 { x: -25.0, y: -25.0 })],
         outcome: SequenceOutcome::Holds(Vec::new()),
     }];
@@ -246,7 +248,7 @@ impl EditHooks for Extend {
                 return usual::fill_by_wants(&self.spec, state, pick);
             };
             let mut next = unmarked(state);
-            next.slots.insert(EXTENDED, SlotFill { values: vec![value] });
+            next.slots.insert(EXTENDED, SlotFill::of(vec![value]));
             return HitAnswer::Replace(Box::new(next));
         }
         if state.lit(&BOTH) == Lit::On {
@@ -260,7 +262,7 @@ impl EditHooks for Extend {
                 let over = nearest_curve(sketch, at, curve_reach(pick), held).and_then(|found| found.on);
                 let value = SlotValue::Sheet(SheetPoint { sketch: sketch.id, at, on: over });
                 let mut next = state.clone();
-                next.slots.insert(TOWARD, SlotFill { values: vec![value] });
+                next.slots.insert(TOWARD, SlotFill::of(vec![value]));
                 HitAnswer::Finish(Box::new(next))
             }
             None => usual::fill_by_wants(&self.spec, state, pick),
@@ -410,11 +412,14 @@ fn extend() -> Result<Built, KitFault> {
     // both sides on: the line taken by the first click is held, and the second click, wherever it stands, lengthens
     // it to (30, 0); its other end meets nothing and stays
     contract.switches = vec![SwitchCase {
+        mode: None,
         switch: SwitchIs { key: BOTH, is: Lit::On },
         outcome: ModeOutcome::Builds(lengthened.clone()),
     }];
     // the curve taken alone holds it, waiting for where to lengthen it
     contract.sequences = vec![SequenceCase {
+        fixture: None,
+        mode: None,
         clicks: vec![Aim::Sheet(Point2 { x: 18.0, y: 0.0 })],
         outcome: SequenceOutcome::Holds(vec![SlotHeld { slot: EXTENDED, count: 1 }]),
     }];

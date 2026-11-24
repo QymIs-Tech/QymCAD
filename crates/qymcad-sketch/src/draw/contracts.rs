@@ -119,6 +119,7 @@ fn switch_cases(tool: SketchTool, result: &Outcome) -> Result<Vec<SwitchCase>, K
         .into_iter()
         .map(|code| {
             Ok(SwitchCase {
+                mode: None,
                 switch: SwitchIs { key: named(code, SwitchKey::new)?, is: Lit::On },
                 outcome: ModeOutcome::Builds(result.clone()),
             })
@@ -127,6 +128,7 @@ fn switch_cases(tool: SketchTool, result: &Outcome) -> Result<Vec<SwitchCase>, K
     // a text laid as a note: one note, no letters
     if tool == SketchTool::Text {
         cases.push(SwitchCase {
+            mode: None,
             switch: SwitchIs { key: named("note", SwitchKey::new)?, is: Lit::On },
             outcome: ModeOutcome::Builds(after(Counted { notes: 1, ..Counted::default() })),
         });
@@ -167,7 +169,7 @@ fn across(added: Counted) -> Outcome {
 
 /// What a run of clicks lays, applied.
 fn builds(clicks: Vec<Aim>, outcome: Outcome) -> SequenceCase {
-    SequenceCase { clicks, outcome: SequenceOutcome::Builds(outcome) }
+    SequenceCase { fixture: None, mode: None, clicks, outcome: SequenceOutcome::Builds(outcome) }
 }
 
 /// A slot holding `count` values, by its code.
@@ -240,6 +242,8 @@ fn line() -> Result<Row, KitFault> {
         sequences: vec![
             // a second click on the start of the segment lays nothing: the start is held, the end waits
             SequenceCase {
+                fixture: None,
+                mode: None,
                 clicks: vec![Aim::Sheet(Point2 { x: 60.0, y: 0.0 }), Aim::Sheet(Point2 { x: 60.0, y: 0.0 })],
                 outcome: SequenceOutcome::Holds(vec![held("from", 1)?]),
             },

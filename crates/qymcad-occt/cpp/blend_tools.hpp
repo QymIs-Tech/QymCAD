@@ -19,12 +19,25 @@
 /// pair. A chamfer of two legs turns the edges asked so one by one, as a person flips the bevel of one edge.
 enum class QymLegTurn { AsAsked, Turned };
 
-/// An edge asked: the edge, its place in the ask, and which way its legs lie.
+/// THE SIZE OF ONE EDGE OF AN EXACT BLEND: a radius or the first leg `first`, the second leg `second` - or the angle
+/// it is made of on each edge's faces - and the side and faces the first leg is laid on. The blend's own size, or the
+/// size of the set the edge stands in.
+struct QymEdgeSize {
+    double first = 0.0;
+    double second = 0.0;
+    std::optional<double> angle;
+    QymReferenceFaceTag side = QymReferenceFaceTag::FirstSide;
+    std::vector<TopoDS_Face> reference;
+};
+
+/// An edge asked: the edge, its place in the ask, which way its legs lie, and its size.
 struct QymLimitEdge {
     TopoDS_Edge edge;
     uint32_t place;
     /// Which way its legs lie.
     QymLegTurn turn = QymLegTurn::AsAsked;
+    /// Its size.
+    QymEdgeSize size;
 };
 
 /// THE TOOLS OF AN EXACT BLEND: the solids laid on the body (`fills`, the bevel of an edge going in fills the corner)
@@ -70,6 +83,23 @@ std::optional<QymLean> qym_lean_of_edge(const TopoDS_Edge& edge, const QymShapeA
 /// not handed - said at `where`.
 QymStatus qym_blend_not_built(const char* what, const char* where);
 
+/// THE SECTION OF THE BALL OF A ROUNDING at a point of an edge, as offsets from that point: the centre of the ball of
+/// `radius` touching the tangent planes of the two faces - looking out along `out_first` and `out_second` - and its two
+/// points of touch, inside the body at a convex edge and outside it at a concave one. None where the faces look one way
+/// or opposite ways: no ball fits between. The one reading of a rolling ball's section, for the exact construction of
+/// a blend and the ribbon of a rounding asked.
+struct QymBallSection {
+    gp_Vec centre;
+    gp_Vec on_first;
+    gp_Vec on_second;
+};
+std::optional<QymBallSection> qym_ball_section(const gp_Dir& out_first, const gp_Dir& out_second, double radius,
+                                               QymLean lean);
+
+/// WHETHER A CHAMFER SIZE CAN BE BUILT: of a known form, each leg and the angle above zero; the one check of a size
+/// the build of a chamfer and its exact construction both read. `where` names the step in its refusals.
+QymStatus qym_chamfer_size_sound(const QymChamferSize& size, const char* where);
+
 /// Whether every one of `points` is on `face` - inside it or on its boundary: where a blend lands, looked at along its
 /// edge. A size past the face is a blend rolling over the edge of the next one, which the kernel refuses and the exact
 /// constructions do not build either (measured: a chamfer of 10.5 on a side 10 high came in green, the bottom of the
@@ -107,8 +137,11 @@ bool qym_strips_cross(const QymStrip& a, const QymStrip& b, double tol);
 bool qym_into_face(const TopoDS_Face& face, const gp_Vec& out, const gp_Dir& along, const gp_Pnt& at, double length,
                    gp_Vec& into);
 
-/// The face of `faces` other than `face`: the face the first leg lies on once `turn` turns it, `face` as asked.
-TopoDS_Face qym_turned(const QymShapeList& faces, const TopoDS_Face& face, QymLegTurn turn);
+/// THE FACE THE FIRST LEG OF AN EDGE LIES ON, from `base` - the face the side asked names: the face in `reference`
+/// where it is one of the two faces of the edge, then the other of the two where `turn` turns it. The one choice of
+/// the chamfer, its exact limit, its mitre and the question of its legs.
+TopoDS_Face qym_first_leg(const QymShapeList& faces, const TopoDS_Face& base, const std::vector<TopoDS_Face>& reference,
+                          QymLegTurn turn);
 
 /// The faces of an edge as its legs: the first as the asymmetric chamfer chooses its reference - the one of the two the
 /// side asked names (`qym_reference_pair`), the face in `reference` where it is one of them - both swapped where `turn`
@@ -121,11 +154,6 @@ QymLegFaces qym_legs_of(const QymShapeList& faces, QymReferenceFaceTag side, con
 struct QymMitreAsk {
     std::vector<QymLimitEdge> edges;
     const QymShapeAncestors* faces_of;
-    double first;
-    double second;
-    std::optional<double> angle;
-    QymReferenceFaceTag side;
-    std::vector<TopoDS_Face> reference;
 };
 
 /// The bevels of the edges asked with their corners mitred, built as the tools they take off and lay on. Defined in

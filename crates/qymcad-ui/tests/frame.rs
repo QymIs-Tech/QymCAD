@@ -268,6 +268,7 @@ impl Held {
             follow: &self.follow,
             told: &self.told,
             preview: None,
+            ghost: None,
             draft: None,
             preset: None,
             held_as: qymcad_tool::HeldAs::InHand,
@@ -541,7 +542,7 @@ fn every_option_of_the_bar_answers_its_own_event() {
     for row in rows {
         let mut bench = Bench::new();
         let point = SpacePoint { at: Point3 { x: 0.0, y: 0.0, z: 0.0 }, on: None, frame: None };
-        let _was = bench.held.state.slots.insert(at(), SlotFill { values: vec![SlotValue::Space(point)] });
+        let _was = bench.held.state.slots.insert(at(), SlotFill::of(vec![SlotValue::Space(point)]));
         let events = if row.clicked == egui_phosphor::regular::X {
             let _settle = bench.frame(Vec::new());
             let reset = bench.texts.iter().find(|p| p.text == egui_phosphor::regular::X).map(|p| p.rect.center());

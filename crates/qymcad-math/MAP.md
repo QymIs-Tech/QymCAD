@@ -478,6 +478,9 @@ Rotations, rigid placements and general affine maps.
 - `impl From<Placement> for Affine3`
   - `fn from(p: Placement) -> Affine3`
 - `struct Quaternion` - A unit quaternion, read off a rotation matrix.
+- `pub struct ArcSteps` - An arc in space to lay as points: round `axis` through `centre`, from the point `from` off the centre, turning by `sweep`, laid in `pieces` equal steps.
+- `impl ArcSteps`
+  - `pub fn points(self) -> Vec<Point3>` - THE POINTS OF THE ARC, from its start to its end, `pieces + 1` of them: the one way a turn round a centre is laid as a line of points.
 
 ## `qymcad_math::quantity`
 

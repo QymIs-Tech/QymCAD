@@ -29,6 +29,8 @@ const SIDE: f64 = 10.0;
 const VOLUME_WITHIN: f64 = 1e-4;
 /// How far the curvature across the line of touch may stand from the curve's own at its end, 1/mm.
 const BEND_WITHIN: f64 = 1e-4;
+/// The curve continuous in curvature at the weight of its tangency the kernel lays of itself.
+const G2: FilletSection = FilletSection::CurvatureContinuous { weight: Relative { share: 1.0 } };
 
 /// A curve across the rounding, with the share of the square of the radius it cuts off a right-angled corner and its
 /// curvature at its ends for a radius of one.
@@ -76,7 +78,7 @@ fn profiles() -> Vec<Profile> {
         conic(0.3),
         conic(0.5),
         conic(0.7),
-        Profile { section: FilletSection::CurvatureContinuous, share: 0.854_829 / 4.0, bend: 0.0 },
+        Profile { section: G2, share: 0.854_829 / 4.0, bend: 0.0 },
     ]
 }
 
@@ -90,6 +92,8 @@ fn a_rounding_takes_the_profile_asked_its_volume_and_its_bend_at_the_faces() {
     let edge = k.edge(BODY, Point3 { x: 5.0, y: 0.0, z: SIDE });
     for profile in profiles() {
         let work = Work::Fillet(FilletAsk {
+            partial: qymcad_kernel_port::FilletPartial::Whole,
+            overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![edge] },
             radius: FilletRadius::Constant { radius: Length::mm(RADIUS) },
             chain: ChainReach::Asked,
@@ -167,6 +171,8 @@ fn a_rounding_keeps_its_profile_on_every_way_it_is_sized() {
                 },
             };
             let work = Work::Fillet(FilletAsk {
+                partial: qymcad_kernel_port::FilletPartial::Whole,
+                overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                 edges: EdgeChoice::Named { edges: vec![edge] },
                 radius,
                 chain: ChainReach::Asked,
@@ -183,6 +189,8 @@ fn a_rounding_keeps_its_profile_on_every_way_it_is_sized() {
         let mut t = Kernel::new();
         let at = tee(&mut t, TeeAt { upright: BODY + 10, tee: BODY });
         let work = Work::Fillet(FilletAsk {
+            partial: qymcad_kernel_port::FilletPartial::Whole,
+            overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![t.edge(BODY, at)] },
             radius: FilletRadius::Constant { radius: Length::mm(RADIUS) },
             chain: ChainReach::Asked,
@@ -248,10 +256,12 @@ fn a_rounding_running_onto_an_edge_keeps_its_profile() {
         Stood { section: FilletSection::Circular, adds: 28.0975 },
         Stood { section: FilletSection::Conic { rho: Relative { share: 0.5 } }, adds: 21.8041 },
         Stood { section: FilletSection::Conic { rho: Relative { share: 0.7 } }, adds: 9.4802 },
-        Stood { section: FilletSection::CurvatureContinuous, adds: 27.9848 },
+        Stood { section: G2, adds: 27.9848 },
     ];
     for Stood { section, adds } in sections {
         let work = Work::Fillet(FilletAsk {
+            partial: qymcad_kernel_port::FilletPartial::Whole,
+            overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![base] },
             radius: FilletRadius::Constant { radius: Length::mm(RADIUS) },
             chain: ChainReach::Asked,
@@ -310,6 +320,8 @@ fn a_rounding_running_onto_an_edge_meets_itself_tangent_where_it_leaves_the_face
     let foot = k.edge(BALLED, Point3 { x: -1.0, y: 0.0, z: 0.0 });
     let footed = |k: &mut Kernel, section| {
         let work = Work::Fillet(FilletAsk {
+            partial: qymcad_kernel_port::FilletPartial::Whole,
+            overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![foot] },
             radius: FilletRadius::Constant { radius: Length::mm(RADIUS) },
             chain: ChainReach::Tangent,
@@ -325,7 +337,7 @@ fn a_rounding_running_onto_an_edge_meets_itself_tangent_where_it_leaves_the_face
         FilletSection::Conic { rho: Relative { share: 0.3 } },
         FilletSection::Conic { rho: Relative { share: 0.5 } },
         FilletSection::Conic { rho: Relative { share: 0.7 } },
-        FilletSection::CurvatureContinuous,
+        G2,
     ] {
         match footed(&mut k, section) {
             Ok(sharp) if sharp.len() == arc.len() => {}
@@ -405,7 +417,7 @@ fn curved_body(k: &mut Kernel, curved: Curved) -> Point3 {
 /// continuous in curvature takes away.
 #[test]
 fn a_rounding_continuous_in_curvature_bends_as_its_curved_face_does() {
-    let g2 = FilletSection::CurvatureContinuous;
+    let g2 = G2;
     let rows = [
         AtTheBall { curved: Curved::Ball, radius: 1.0, section: g2, bend: 1.0 / BALL_RADIUS },
         AtTheBall { curved: Curved::Ball, radius: 0.5, section: g2, bend: 1.0 / BALL_RADIUS },
@@ -419,6 +431,8 @@ fn a_rounding_continuous_in_curvature_bends_as_its_curved_face_does() {
         let at = curved_body(&mut k, curved);
         let edge = k.edge(CURVED, at);
         let work = Work::Fillet(FilletAsk {
+            partial: qymcad_kernel_port::FilletPartial::Whole,
+            overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![edge] },
             radius: FilletRadius::Constant { radius: Length::mm(radius) },
             chain: ChainReach::Asked,
@@ -449,6 +463,59 @@ fn a_rounding_continuous_in_curvature_bends_as_its_curved_face_does() {
         if bends.is_empty() || bends.iter().any(|b| (b - want).abs() > FACE_BEND_WITHIN) {
             off.push(format!("{curved:?} R{radius} {section:?}: the rounding bends {bends:?} at the ball, not {want}"));
         }
+    }
+    assert!(off.is_empty(), "{off:#?}");
+}
+
+/// THE WEIGHT OF THE TANGENCY OF A CURVE CONTINUOUS IN CURVATURE: the top front edge of a block of 10 rounded R2 by
+/// the curve continuous in curvature at the weights 0.25, 0.5, 1, 2 and 3 - each lands sound, and the weight moves the
+/// curve: what it takes off runs one way with the
+/// weight, every weight apart from the next by more than the volume is read to, and the weight 1 takes off what the
+/// curve the kernel lays of itself takes.
+#[test]
+fn the_weight_of_the_tangency_moves_the_curve_continuous_in_curvature() {
+    let mut off = Vec::new();
+    let mut taken = Vec::new();
+    for weight in [0.25, 0.5, 1.0, 2.0, 3.0] {
+        let mut k = Kernel::new();
+        k.block(BODY, SIDE, Point3::ORIGIN);
+        let edge = k.edge(BODY, Point3 { x: 5.0, y: 0.0, z: SIDE });
+        let section = FilletSection::CurvatureContinuous { weight: Relative { share: weight } };
+        let work = Work::Fillet(FilletAsk {
+            partial: qymcad_kernel_port::FilletPartial::Whole,
+            overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
+            edges: EdgeChoice::Named { edges: vec![edge] },
+            radius: FilletRadius::Constant { radius: Length::mm(RADIUS) },
+            chain: ChainReach::Asked,
+            corner: FilletCorner::Ball,
+            section,
+        });
+        if let Err(refused) = k.apply(Ask::on(Lands { body: ROUNDED, from: BODY }, work, Intent::ChangesFaces)) {
+            off.push(format!("weight {weight}: refused {:?}", refused.reason));
+            continue;
+        }
+        let sound = matches!(
+            k.ask(&Question::Validity { body: BodyKey::from_bits(ROUNDED) }),
+            Answer::Validity(Validity::Sound)
+        );
+        if !sound {
+            off.push(format!("weight {weight}: not sound"));
+        }
+        taken.push(k.volume(BODY) - k.volume(ROUNDED));
+    }
+    // weight 1: the share of the square of the radius the kernel's own curve takes off along the edge
+    let own = SIDE * RADIUS * RADIUS * 0.854_829 / 4.0;
+    if taken.get(2).is_none_or(|at_one| (at_one - own).abs() > VOLUME_WITHIN) {
+        off.push(format!("weight 1 took {:?} off, not {own}", taken.get(2)));
+    }
+    let rising = taken.windows(2).all(|two| two.first() < two.last());
+    let falling = taken.windows(2).all(|two| two.first() > two.last());
+    let apart = taken.windows(2).all(|two| match two {
+        [a, b] => (a - b).abs() > 10.0 * VOLUME_WITHIN,
+        _ => false,
+    });
+    if taken.len() != 5 || !(rising || falling) || !apart {
+        off.push(format!("what the weights 0.25, 0.5, 1, 2, 3 take off: {taken:?}"));
     }
     assert!(off.is_empty(), "{off:#?}");
 }

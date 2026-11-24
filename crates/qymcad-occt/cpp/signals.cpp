@@ -145,14 +145,10 @@ void qym_signals_here() noexcept {
 
 std::unique_lock<std::recursive_mutex> qym_alone(QymShared what) {
     static std::recursive_mutex exchange;
-    static std::recursive_mutex blend;
-    static std::recursive_mutex low_booleans;
     switch (what) {
         case QymShared::Exchange: return std::unique_lock<std::recursive_mutex>(exchange);
-        case QymShared::Blend: return std::unique_lock<std::recursive_mutex>(blend);
-        case QymShared::LowBooleans: return std::unique_lock<std::recursive_mutex>(low_booleans);
     }
-    return std::unique_lock<std::recursive_mutex>(blend);
+    return std::unique_lock<std::recursive_mutex>(exchange);
 }
 
 extern "C" {

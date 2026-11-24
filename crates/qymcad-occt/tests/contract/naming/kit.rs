@@ -141,6 +141,8 @@ pub(crate) fn kind_of(k: &Kernel, landed: &Landed) -> Option<BodyKind> {
         | Answer::FaceEdges(_)
         | Answer::BlendChain(_)
         | Answer::EdgeCurvature(_)
+        | Answer::BlendRibbon(_)
+        | Answer::ChamferLegs(_)
         | Answer::Validity(_)
         | Answer::Volume(_)
         | Answer::Solids(_)
@@ -648,7 +650,12 @@ pub(crate) fn chamfer(edges: Vec<NameId>, leg: f64) -> Step {
 /// A wall of `thickness` inward, the faces `open` left open.
 pub(crate) fn shell(open: Vec<NameId>, thickness: f64) -> Step {
     Step::plain(
-        Work::Shell(ShellAsk { thickness: Length::mm(thickness), side: ShellSide::Inward, open }),
+        Work::Shell(ShellAsk {
+            reach: qymcad_kernel_port::ChainReach::Asked,
+            thickness: Length::mm(thickness),
+            side: ShellSide::Inward,
+            open,
+        }),
         Intent::RemovesVolumeInside,
     )
 }

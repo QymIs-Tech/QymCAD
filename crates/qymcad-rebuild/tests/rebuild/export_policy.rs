@@ -33,6 +33,7 @@ struct Parts {
 fn fillet(bench: &mut Bench, node: Id<qymcad_doc::Node>, radius: Length) -> Id<qymcad_doc::Node> {
     let edge = bench.body(node).lines.first().map(|l| l.name).expect("an edge");
     bench.feature(FeatureKind::Fillet(FilletFeature {
+        partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(node),
         edges: TopoRef::picks(vec![bench.pick(node, edge)]),
         radius: Value::literal(radius.mm),
@@ -44,6 +45,8 @@ fn fillet(bench: &mut Bench, node: Id<qymcad_doc::Node>, radius: Length) -> Id<q
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,
         section: qymcad_doc::FilletSection::Circular,
+        tangency: Value::literal(1.0),
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
     }))
 }
 

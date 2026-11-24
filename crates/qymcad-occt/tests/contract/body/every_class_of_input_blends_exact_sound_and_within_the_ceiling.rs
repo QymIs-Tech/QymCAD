@@ -1,8 +1,9 @@
-//! EVERY CLASS OF INPUT BLENDS EXACT, SOUND AND WITHIN THE CEILING, and blends the same twice: a table of the classes
-//! a blend meets that the other probes leave out - a corner of three roundings and of three bevels, an edge of a body
+//! EVERY CLASS OF INPUT BLENDS EXACT, SOUND AND WITHIN THE CEILING, and blends the same twice: a table of the classes a
+//! blend meets that the other probes leave out - a corner of three roundings and of three bevels, an edge of a body
 //! made by a union across the seam of its blocks, a concave edge a union laid, the rim of a cylinder on its seam, a
-//! size of a hundredth - each against the volume worked out, the body sound, its tolerance under the ceiling, and the
-//! same blend asked again landing the same volume to the bit.
+//! size of a hundredth, a rounding as thick as its wall and two meeting at its middle - each against the volume worked
+//! out, the body sound, its tolerance under the ceiling, and the same blend asked again landing the same volume to the
+//! bit.
 
 use std::f64::consts::PI;
 
@@ -34,6 +35,10 @@ enum Body {
     Bossed,
     /// A cylinder of radius 5 and height 10 on the origin.
     Cylinder,
+    /// A plate 20 x 20 x 10 on the origin with a pocket 10 x 10 x 5 sunk into its top at (5, 5): its concave corners.
+    Pocketed,
+    /// A wall 20 x 20 x 2 on the origin, as thin as a rounding of its edge.
+    Wall,
 }
 
 /// The blend of a row.
@@ -69,11 +74,54 @@ const BOSS_ROOT: &[Point3] = &[Point3 { x: 10.0, y: 5.0, z: 10.0 }];
 const RIM: &[Point3] = &[Point3 { x: -5.0, y: 0.0, z: 10.0 }];
 /// The top front edge of the block.
 const TOP_FRONT: &[Point3] = &[Point3 { x: 5.0, y: 0.0, z: 10.0 }];
+/// The eight concave edges of the pocket: the four of its floor and its four uprights, meeting in concave corners.
+const POCKET: &[Point3] = &[
+    Point3 { x: 10.0, y: 5.0, z: 5.0 },
+    Point3 { x: 15.0, y: 10.0, z: 5.0 },
+    Point3 { x: 10.0, y: 15.0, z: 5.0 },
+    Point3 { x: 5.0, y: 10.0, z: 5.0 },
+    Point3 { x: 5.0, y: 5.0, z: 7.5 },
+    Point3 { x: 15.0, y: 5.0, z: 7.5 },
+    Point3 { x: 15.0, y: 15.0, z: 7.5 },
+    Point3 { x: 5.0, y: 15.0, z: 7.5 },
+];
+
+/// The top front edge of the wall, and its bottom front edge.
+const WALL_TOP: &[Point3] = &[Point3 { x: 10.0, y: 0.0, z: 2.0 }];
+const WALL_BOTH: &[Point3] = &[Point3 { x: 10.0, y: 0.0, z: 2.0 }, Point3 { x: 10.0, y: 0.0, z: 0.0 }];
+
+/// The rows of a wall as thin as its roundings.
+fn walls() -> Vec<Row> {
+    vec![
+        Row {
+            name: "the top front edge of a wall 2 thick rounded R2, as thick as the wall",
+            body: Body::Wall,
+            at: WALL_TOP,
+            blend: Blend::Round(2.0),
+            // the front face eaten whole: the rounding runs from the top down to the bottom edge
+            volume: 800.0 - 20.0 * ROUND * 4.0,
+        },
+        Row {
+            name: "both front edges of a wall 2 thick rounded R1, meeting at its middle",
+            body: Body::Wall,
+            at: WALL_BOTH,
+            blend: Blend::Round(1.0),
+            volume: 800.0 - 2.0 * 20.0 * ROUND,
+        },
+        Row {
+            name: "both front edges of a wall 2 thick bevelled 1, meeting at its middle",
+            body: Body::Wall,
+            at: WALL_BOTH,
+            blend: Blend::Bevel(1.0),
+            volume: 800.0 - 2.0 * 20.0 * 0.5,
+        },
+    ]
+}
 
 /// The rows.
 fn rows() -> Vec<Row> {
     let r3 = 3.0_f64;
-    vec![
+    let mut rows = vec![
         Row {
             name: "a corner of three roundings R3 of a block of 10",
             body: Body::Block,
@@ -132,6 +180,15 @@ fn rows() -> Vec<Row> {
             volume: 770.737_398,
         },
         Row {
+            name: "the eight concave edges of a pocket 10 x 10 x 5 in a plate, rounded R1 into its concave corners",
+            body: Body::Pocketed,
+            at: POCKET,
+            blend: Blend::Round(1.0),
+            // the plate less the pocket, and what the roundings of its floor, its uprights and the four corners of
+            // three fill back, measured on the stand of the class matrix
+            volume: 3500.0 + 12.206_493,
+        },
+        Row {
             name: "an edge of a block rounded R0.01",
             body: Body::Block,
             at: TOP_FRONT,
@@ -145,7 +202,9 @@ fn rows() -> Vec<Row> {
             blend: Blend::Bevel(0.01),
             volume: 1000.0 - 10.0 * 0.5 * 1e-4,
         },
-    ]
+    ];
+    rows.extend(walls());
+    rows
 }
 
 /// The body of `body` landed as [`BODY`].
@@ -163,9 +222,20 @@ fn land(k: &mut Kernel, body: Body) {
             let boss = block_work(10.0, Point3 { x: 5.0, y: 5.0, z: 10.0 }, Combine::Add);
             k.apply(Ask::on(Lands { body: BODY, from: LOWER }, boss, Intent::AddsVolume)).expect("the boss");
         }
+        Body::Wall => {
+            let wall = block_at(Vec3 { x: 20.0, y: 20.0, z: 2.0 }, Point3::ORIGIN, Combine::NewBody);
+            k.apply(Ask::new_body(BODY, wall)).expect("the wall");
+        }
         Body::Cylinder => {
             let rod = rod_at(Rod { radius: 5.0, height: 10.0 }, Point3::ORIGIN, Combine::NewBody);
             k.apply(Ask::new_body(BODY, rod)).expect("the cylinder");
+        }
+        Body::Pocketed => {
+            let plate = block_at(Vec3 { x: 20.0, y: 20.0, z: 10.0 }, Point3::ORIGIN, Combine::NewBody);
+            k.apply(Ask::new_body(LOWER, plate)).expect("the plate");
+            let pocket = block_at(Vec3 { x: 10.0, y: 10.0, z: 5.0 }, Point3 { x: 5.0, y: 5.0, z: 5.0 }, Combine::Cut);
+            k.apply(Ask::on(Lands { body: BODY, from: LOWER }, pocket, Intent::RemovesVolumeInside))
+                .expect("the pocket");
         }
     }
 }

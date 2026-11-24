@@ -87,6 +87,7 @@ fn wall_rows() -> Vec<Probe> {
             plan: |_, f, size| {
                 let face = flat(f)?;
                 let work = Work::Shell(ShellAsk {
+                    reach: qymcad_kernel_port::ChainReach::Asked,
                     thickness: Length::mm(size.length),
                     side: ShellSide::Inward,
                     open: vec![face.name],

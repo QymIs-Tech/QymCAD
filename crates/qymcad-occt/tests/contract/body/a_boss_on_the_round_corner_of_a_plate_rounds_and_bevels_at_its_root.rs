@@ -142,6 +142,8 @@ fn faults_of(turn: Angle) -> Vec<String> {
         blends.push(Blend {
             name: "rounded",
             work: Work::Fillet(FilletAsk {
+                partial: qymcad_kernel_port::FilletPartial::Whole,
+                overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                 edges: EdgeChoice::Named { edges: edges.clone() },
                 radius: FilletRadius::Constant { radius: Length::mm(radius) },
                 chain: qymcad_kernel_port::ChainReach::Tangent,
@@ -154,6 +156,7 @@ fn faults_of(turn: Angle) -> Vec<String> {
         blends.push(Blend {
             name: "bevelled",
             work: Work::Chamfer(ChamferAsk {
+                overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                 edges: EdgeChoice::Named { edges: edges.clone() },
                 size: ChamferSize::Equal { leg: Length::mm(leg) },
                 sets: Vec::new(),
@@ -168,7 +171,12 @@ fn faults_of(turn: Angle) -> Vec<String> {
         let top = k.face(BOSSED[2], Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: centre.x, y: centre.y, z: 10.0 });
         blends.push(Blend {
             name: "shelled 2 from the top of a boss",
-            work: Work::Shell(ShellAsk { thickness: Length::mm(2.0), side: ShellSide::Inward, open: vec![top] }),
+            work: Work::Shell(ShellAsk {
+                reach: qymcad_kernel_port::ChainReach::Asked,
+                thickness: Length::mm(2.0),
+                side: ShellSide::Inward,
+                open: vec![top],
+            }),
         });
     }
     for (at, Blend { name, work }) in blends.into_iter().enumerate() {

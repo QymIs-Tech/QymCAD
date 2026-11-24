@@ -532,7 +532,7 @@ impl Recipe for Trim {
         let tool = SlotValue::Item(Picked::whole(ItemRef::Body(body)));
         let again = state.values(&self.cutter).contains(&tool);
         let mut next = state.clone();
-        next.slots.insert(self.cutter.clone(), SlotFill { values: if again { Vec::new() } else { vec![tool] } });
+        next.slots.insert(self.cutter.clone(), SlotFill::of(if again { Vec::new() } else { vec![tool] }));
         HitAnswer::Replace(Box::new(next))
     }
 }
@@ -657,6 +657,8 @@ pub(super) fn surface_replace(bench: &WorkbenchId) -> Result<Dressing, PartFault
     let recipe = SurfaceReplace::new(bench)?;
     let side = Aim::Face(Point3 { x: BLOCK.width, y: BLOCK.depth / 2.0, z: BLOCK.height / 2.0 });
     let let_go = SequenceCase {
+        fixture: None,
+        mode: None,
         clicks: vec![Aim::Face(TOP), side.clone(), side],
         outcome: SequenceOutcome::Holds(vec![SlotHeld { slot: recipe.faces.clone(), count: 1 }]),
     };

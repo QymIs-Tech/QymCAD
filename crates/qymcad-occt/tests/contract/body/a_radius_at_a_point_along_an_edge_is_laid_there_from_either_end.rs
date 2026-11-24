@@ -50,6 +50,8 @@ fn integrated(piece: Piece, transition: RadiusTransition) -> f64 {
 /// What a rounding of the edge `edge` of the block took off, sound, or why not.
 fn taken(k: &mut Kernel, out: u64, edge: qymcad_kernel_port::NameId, radius: FilletRadius) -> Result<f64, String> {
     let work = Work::Fillet(FilletAsk {
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },
         radius,
         chain: ChainReach::Asked,
@@ -81,6 +83,7 @@ fn a_radius_at_a_point_along_every_edge_is_laid_there_from_either_end() {
                     along: vec![RadiusAlong {
                         edge: info.edge.name,
                         from,
+                        toward: from,
                         share: Relative { share: at },
                         radius: Length::mm(POINT_RADIUS),
                     }],
@@ -103,6 +106,105 @@ fn a_radius_at_a_point_along_every_edge_is_laid_there_from_either_end() {
                     )),
                 }
             }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// One way round a closed edge asked: the body the rounding lands as and the point a quarter on.
+struct Way {
+    out: u64,
+    toward: Point3,
+}
+
+/// A half of the cylinder cut by the plane through its axis square to the way to `toward`: the side of `toward`
+/// (`side` 1) or the other (-1), of the blend `of`, landed as `lands` and the next body.
+#[derive(Clone, Copy)]
+struct Half {
+    of: u64,
+    lands: u64,
+    toward: Point3,
+    side: f64,
+}
+
+/// Where a block keeping a half starts along an axis, and how long it is there, mm.
+struct Span {
+    from: f64,
+    size: f64,
+}
+
+/// What the blend `half.of` took from the half of the cylinder `half` names, mm^3: the half of the cylinder less the
+/// half of the blend, each kept by a block on that side of the plane through the axis (`toward` stands on an axis of
+/// the plane XY, a quarter of the rim from a start on another).
+fn lost_in_half(k: &mut Kernel, half: Half) -> Option<f64> {
+    let Half { of, lands, toward, side } = half;
+    let span = |along: f64| {
+        if along.abs() < 1e-6 {
+            Span { from: -30.0, size: 60.0 }
+        } else if along * side > 0.0 {
+            Span { from: 0.0, size: 30.0 }
+        } else {
+            Span { from: -30.0, size: 30.0 }
+        }
+    };
+    let x = span(toward.x);
+    let y = span(toward.y);
+    let mut kept = |from: u64, at: u64| {
+        let block = crate::contract::fixture::block_at(
+            qymcad_math::Vec3 { x: x.size, y: y.size, z: 12.0 },
+            Point3 { x: x.from, y: y.from, z: -1.0 },
+            qymcad_kernel_port::Combine::Intersect,
+        );
+        k.apply(Ask::on(Lands { body: at, from }, block, Intent::KeepsVolumeInside)).ok().map(|_| k.volume(at))
+    };
+    Some(kept(BODY, lands)? - kept(of, lands + 1)?)
+}
+
+/// The top rim of a cylinder of R10 and 10 high, rounded R1 with R3 at a quarter of the rim from its start - the
+/// share counted the way `toward` names, round one way or the other: the half of the cylinder on the side of the
+/// point loses more than the other half, so the point lies where it was asked on a closed edge, whose ends are one
+/// point. Red: on a closed edge the share was counted as the spine runs, whichever way was asked.
+#[test]
+fn a_radius_at_a_point_along_a_closed_edge_is_laid_on_the_side_the_share_runs_toward() {
+    let mut k = Kernel::new();
+    let rod = crate::contract::fixture::rod_at(
+        crate::contract::fixture::Rod { radius: 10.0, height: 10.0 },
+        Point3::ORIGIN,
+        qymcad_kernel_port::Combine::NewBody,
+    );
+    k.apply(Ask::new_body(BODY, rod)).expect("the cylinder");
+    let rim = k
+        .edges(BODY)
+        .into_iter()
+        .find(|e| e.edge.middle.z > 9.0 && e.edge.start.distance(e.edge.end) < 1e-6)
+        .expect("the top rim, closed");
+    let start = rim.edge.start;
+    // the two ways round from the start, a quarter of the rim on: across the axis from the start, turned 90 deg
+    let across = Point3 { x: -start.y, y: start.x, z: start.z };
+    let other = Point3 { x: start.y, y: -start.x, z: start.z };
+    let mut faults = Vec::new();
+    for way in [Way { out: 10, toward: across }, Way { out: 20, toward: other }] {
+        let Way { out, toward } = way;
+        let radius = FilletRadius::Varied {
+            default: Length::mm(END_RADIUS),
+            at: Vec::new(),
+            along: vec![RadiusAlong {
+                edge: rim.edge.name,
+                from: start,
+                toward,
+                share: Relative { share: 0.25 },
+                radius: Length::mm(3.0),
+            }],
+            transition: RadiusTransition::Smooth,
+        };
+        if let Err(said) = taken(&mut k, out, rim.edge.name, radius) {
+            faults.push(format!("toward {toward:?}: {said}"));
+            continue;
+        }
+        let near = lost_in_half(&mut k, Half { of: out, lands: out + 2, toward, side: 1.0 });
+        let far = lost_in_half(&mut k, Half { of: out, lands: out + 4, toward, side: -1.0 });
+        if !near.is_some_and(|n| far.is_some_and(|f| n > f)) {
+            faults.push(format!("toward {toward:?}: lost near {near:?}, far {far:?}"));
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");

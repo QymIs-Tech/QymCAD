@@ -64,12 +64,19 @@ pub enum RebuildRefusal {
     /// A fillet whose edges have radii of their own is also by a chord or holds radii at vertices or points: a fillet
     /// keeps one law of its radius.
     EdgeRadiiMixed,
+    /// A fillet of a span of each edge holds radii at vertices, at points or of edges of their own: those are laws of
+    /// the radius along the whole edge.
+    SpanWithLaws,
+    /// The span of each edge of a fillet ends where it starts or before it.
+    SpanBackwards,
     /// One edge of a fillet is given a radius of its own twice.
     EdgeRadiusTwice,
     /// An edge of a chamfer named in two sets of edges given a size of their own.
     EdgeSizeTwice,
     /// An edge of a chamfer turned twice: two of its turns name one edge.
     EdgeTurnedTwice,
+    /// An edge given a size of its own is not among the edges the blend takes.
+    EdgeSetOffEdges,
     /// A point along an edge of a fillet stands on an edge the fillet does not round.
     PointOffEdges,
     /// Two points along one edge of a fillet stand at one share of it.
@@ -227,9 +234,12 @@ impl Said for RebuildRefusal {
             RebuildRefusal::EdgeNotRound => Phrase::new(key!("rebuild-edge-not-round")),
             RebuildRefusal::ChordAtVertices => Phrase::new(key!("rebuild-chord-at-vertices")),
             RebuildRefusal::EdgeRadiiMixed => Phrase::new(key!("rebuild-edge-radii-mixed")),
+            RebuildRefusal::SpanWithLaws => Phrase::new(key!("rebuild-span-with-laws")),
+            RebuildRefusal::SpanBackwards => Phrase::new(key!("rebuild-span-backwards")),
             RebuildRefusal::EdgeRadiusTwice => Phrase::new(key!("rebuild-edge-radius-twice")),
             RebuildRefusal::EdgeSizeTwice => Phrase::new(key!("rebuild-edge-size-twice")),
             RebuildRefusal::EdgeTurnedTwice => Phrase::new(key!("rebuild-edge-turned-twice")),
+            RebuildRefusal::EdgeSetOffEdges => Phrase::new(key!("rebuild-edge-set-off-edges")),
             RebuildRefusal::PointOffEdges => Phrase::new(key!("rebuild-point-off-edges")),
             RebuildRefusal::PointsAtOneShare => Phrase::new(key!("rebuild-points-at-one-share")),
             RebuildRefusal::FaceNotRound => Phrase::new(key!("rebuild-face-not-round")),
@@ -316,9 +326,12 @@ impl Said for RebuildRefusal {
             | RebuildRefusal::EdgeNotRound
             | RebuildRefusal::ChordAtVertices
             | RebuildRefusal::EdgeRadiiMixed
+            | RebuildRefusal::SpanWithLaws
+            | RebuildRefusal::SpanBackwards
             | RebuildRefusal::EdgeRadiusTwice
             | RebuildRefusal::EdgeSizeTwice
             | RebuildRefusal::EdgeTurnedTwice
+            | RebuildRefusal::EdgeSetOffEdges
             | RebuildRefusal::PointOffEdges
             | RebuildRefusal::PointsAtOneShare
             | RebuildRefusal::FaceNotRound

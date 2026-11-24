@@ -144,7 +144,7 @@ fn edges_under(state: &ToolState) -> Vec<EdgeUnder> {
     state
         .slots
         .values()
-        .flat_map(|fill| fill.values.iter())
+        .flat_map(|fill| fill.values().iter())
         .filter_map(|value| {
             if let SlotValue::Sheet(SheetPoint { on: Some(SketchHit::OnEdge { edge, at }), .. }) = value {
                 Some(EdgeUnder { edge: edge_ref(*edge), at: *at })

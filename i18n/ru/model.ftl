@@ -440,10 +440,15 @@ rebuild-edge-not-round = Ребро не окружность. Укажите к
 rebuild-chord-at-vertices = Скругление по хорде не принимает радиусы в вершинах. Скруглите по радиусу или уберите радиусы в вершинах.
 # A fillet refusal: radii of edges with a chord or radii at vertices.
 rebuild-edge-radii-mixed = Скругление, рёбрам которого заданы свои радиусы, не принимает хорду и радиусы в вершинах и точках. Снимите «Радиус у каждого ребра» или скруглите по радиусу и уберите радиусы в вершинах и точках.
+# A refusal of a fillet of a span of each edge that holds laws of its radius along the whole edge.
+rebuild-span-with-laws = Скругление участка ребра берёт один радиус: радиусы в вершинах, в точках и у отдельных рёбер идут по всему ребру. Снимите «Участок ребра» или уберите эти радиусы.
+# A refusal of a fillet whose span of each edge ends where it starts or before it.
+rebuild-span-backwards = Участок каждого ребра скругления кончается там же, где начинается, или раньше: поставьте конец дальше начала.
 # A fillet refusal: one edge given a radius of its own twice.
 rebuild-edge-radius-twice = Одному ребру скругления свой радиус задан дважды. Задайте ему один радиус.
 rebuild-edge-size-twice = Одно ребро фаски входит в два набора со своим размером. Оставьте его в одном наборе.
 rebuild-edge-turned-twice = Одно ребро фаски перевёрнуто дважды. Переверните его один раз.
+rebuild-edge-set-off-edges = Ребро со своим размером не входит в рёбра операции. Выберите его в операцию или снимите его размер.
 rebuild-point-off-edges = Точка скругления стоит на ребре, которое оно не скругляет. Выберите это ребро в скругление или уберите точку.
 rebuild-points-at-one-share = Две точки скругления стоят в одном месте ребра. Сдвиньте одну из них или уберите её.
 rebuild-face-not-round = Грань не даёт оси: это не цилиндр, не конус, не сфера и не тор. Укажите круглую грань.
@@ -1049,6 +1054,7 @@ kernel-blend-stage-walk-stopped = скругление оборвалось вд
 kernel-blend-stage-twisted = поверхность скругления вышла скрученной
 kernel-blend-stage-corner = скругления не сходятся в вершине, где встречаются
 kernel-blend-stage-not-sound = получившееся тело не цельное
+kernel-blend-stage-over-ceiling = получившееся тело держит грани с зазором больше, чем допускает исходное тело
 kernel-blend-stage-crossing = скругления соседних рёбер пересекают друг друга
 kernel-blend-stage-face-eaten = скругления сходятся на грани, которую съедают целиком, и не оставляют целостного тела
 # A fillet or chamfer fault: the result stands past the body it was made from.
@@ -1090,6 +1096,8 @@ kernel-corner-setback-not-built = Углы не встают на отступе
 kernel-chamfer-reference-apart = Опорная грань не прилегает ни к одному ребру фаски. Выберите грань у ребра или снимите опорную грань.
 # A chamfer refusal: the angle runs the bevel past the other face of an edge.
 kernel-chamfer-angle-open = При угле { $angle } фаска не доходит до второй грани ребра. Задайте угол меньше { $most }.
+kernel-blend-stop-angle-varies = Скругление обрывается внутри цепочки касательных рёбер, грани которой сходятся под углом от { $least } до { $most }: торец ровный только там, где угол постоянен. Возьмите всю цепочку или остановитесь там, где угол постоянен.
+kernel-full-round-not-found = Полному скруглению нужна плоская грань между двумя плоскими гранями, идущими вдоль неё в одну сторону, как верх ребра жёсткости: выберите среднюю грань такого ребра.
 # A fillet refusal: the faces of an edge rounded by a chord meet smoothly along it.
 kernel-chord-faces-tangent = Грани ребра сходятся гладко на его протяжении: скругление там не может быть шириной в хорду. Скруглите это ребро радиусом или исключите его.
 # A fillet refusal: two radii given along one chain of tangent edges.
@@ -1378,7 +1386,7 @@ kernel-section-not-closed = Сечение { $section } из { $of } не зам
 # A fault: the saved geometry of a body cannot be read.
 kernel-shape-bytes-unreadable = Сохранённую геометрию тела не удаётся прочитать. Перестройте модель; если это повторится, сохраните проект и сообщите о проблеме.
 # A shell refusal; $stage is one of kernel-shell-stage-*.
-kernel-shell-not-built = Оболочка не построилась: { $stage }. Попробуйте другую толщину стенки или сделайте оболочку раньше в ленте, пока тело проще.
+kernel-shell-not-built = Оболочка не построилась: { $stage }{ $cause }. Попробуйте другую толщину стенки или сделайте оболочку раньше в ленте, пока тело проще.
 # A shell refusal: the body is made of several closed shells.
 kernel-shell-of-multi-shell-body = { $shells ->
     [one] Тело из { $shells } оболочки нельзя превратить в оболочку целиком: оно уже полое или собрано из копий. Сделайте оболочку раньше, до массива, зеркала или второй оболочки.
@@ -1394,6 +1402,26 @@ kernel-shell-stage-offset = грани не смещаются в стенку
 kernel-shell-stage-opening = открываемую грань не удалось прорезать сквозь стенку
 # Part of kernel-shell-not-built: the step that did not come out.
 kernel-shell-stage-wall = стенку не удалось вырезать из тела
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-unsaid = {""}
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-bad-normals = ; у грани в какой-то точке нет направления наружу: её поверхность там складывается или сужается в точку
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-c0 = ; у грани внутри излом
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-not-connected = ; то, что осталось после вскрытий, не держится вместе
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-trim-edges = ; смещённые грани не удалось обрезать там, где они встречаются
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-fuse-vertices = ; углы смещённых граней не удалось свести
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-extend-edge = ; смещённую грань не удалось продлить до соседней
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-mixed = ; вдоль одного ребра две грани сходятся местами гладко, местами под углом
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-degenerated-face = ; грань вывернулась бы: стенка толще её самого тугого изгиба
+# Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
+kernel-offset-cause-no-faces = ; у стенки не вышло ни одной грани
 # A shell refusal: the wall is at least as thick as the smallest rounding of the body.
 kernel-shell-thickness-over-round = Стенка { $thickness } не тоньше самого мелкого скругления тела ({ $round }): смещение съедает его целиком, и оболочка не строится. Возьмите стенку тоньше { $round } или увеличьте скругление.
 # Part of kernel-not-above-zero: which size.

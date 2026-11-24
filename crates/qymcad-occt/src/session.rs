@@ -109,9 +109,9 @@ impl OcctSession {
         }
     }
 
-    /// The door's run for one call.
-    fn run<'a>(&'a self, call: &'a Call, stop: &'a dyn Stop) -> Run<'a> {
-        Run { cx: &call.cx, quality: self.quality, sink: &self.sink, stop }
+    /// The door's run for one call, on `cx` - the context of the call hearing its stop.
+    fn run<'a>(&'a self, cx: &'a Context, stop: &'a dyn Stop) -> Run<'a> {
+        Run { cx, quality: self.quality, sink: &self.sink, stop }
     }
 
     /// What an exchange of one call works with.
@@ -138,9 +138,11 @@ impl KernelSession for OcctSession {
 
     fn apply(&mut self, op: &BodyOperation, stop: &dyn Stop) -> Result<Landed, KernelRefusal> {
         let call = self.call();
+        let hearing = bridge::Hearing { stop };
+        let heard = call.cx.hearing(&hearing);
         let mut held = lock(&self.held);
         let Held { shapes } = &mut *held;
-        let finished = door::build(self.run(&call, stop), Bodies { shapes, memo: &self.memo }, op)?;
+        let finished = door::build(self.run(heard.cx(), stop), Bodies { shapes, memo: &self.memo }, op)?;
         shapes.insert(op.body, finished.shape);
         Ok(Landed {
             body: op.body,
@@ -155,9 +157,11 @@ impl KernelSession for OcctSession {
 
     fn trial(&self, op: &BodyOperation, stop: &dyn Stop) -> Result<TrialOutcome, KernelRefusal> {
         let call = self.call();
+        let hearing = bridge::Hearing { stop };
+        let heard = call.cx.hearing(&hearing);
         let mut held = lock(&self.held);
         let Held { shapes } = &mut *held;
-        let finished = door::build(self.run(&call, stop), Bodies { shapes, memo: &self.memo }, op)?;
+        let finished = door::build(self.run(heard.cx(), stop), Bodies { shapes, memo: &self.memo }, op)?;
         Ok(TrialOutcome { built: finished.built, notes: finished.notes })
     }
 

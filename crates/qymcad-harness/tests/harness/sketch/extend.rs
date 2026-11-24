@@ -28,7 +28,7 @@ fn a_curve_held_by_a_first_click_is_lengthened_by_a_second_past_its_end() {
     driver.settle().expect("settled");
     let after = reach(&mut driver);
     let steps = crate::undo_steps(&driver) - undo;
-    let held = driver.harness().held(|tool| tool.state.slots.values().map(|fill| fill.values.len()).sum::<usize>());
+    let held = driver.values_held();
     assert_eq!(before, Some(20.0), "the fixture's line stops at x = 20");
     assert!(after.is_some_and(|x| (x - 30.0).abs() < 1e-6), "the line reaches {after:?}, not the line at x = 30");
     assert_eq!(steps, 1, "the extension is not one undo step");
@@ -43,9 +43,7 @@ fn esc_with_a_curve_held_lets_it_go_and_keeps_the_tool() {
     let tool = driver.tool("sketch", code!("extend")).expect("extend");
     driver.take(&tool).expect("taken");
     driver.click_aim(&Aim::Sheet(Point2 { x: 18.0, y: 0.0 })).expect("the line taken");
-    let held = |driver: &Driver| {
-        driver.harness().held(|tool| tool.state.slots.values().map(|fill| fill.values.len()).sum::<usize>())
-    };
+    let held = |driver: &Driver| driver.values_held();
     assert_eq!(held(&driver), Some(1), "the first click holds no curve");
     driver.escape().expect("Esc");
     assert_eq!(driver.tool_in_hand(), Some(tool), "Esc with a curve held put the tool down");

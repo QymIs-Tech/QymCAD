@@ -46,7 +46,7 @@ impl EditHooks for FilletAll {
     fn hit(&self, state: &ToolState, pick: &Pick, sketch: &SketchRec) -> HitAnswer {
         let Some(value) = curve_at(pick, sketch) else { return usual::fill_by_wants(&self.spec, state, pick) };
         let mut next = state.clone();
-        next.slots.insert(SHAPE, SlotFill { values: vec![value] });
+        next.slots.insert(SHAPE, SlotFill::of(vec![value]));
         HitAnswer::Replace(Box::new(next))
     }
 

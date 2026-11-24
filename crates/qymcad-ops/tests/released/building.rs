@@ -104,6 +104,7 @@ fn chamfer(rim: &Rim, size: ChamferSize, from: FaceOfPair) -> FeatureKind {
         },
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::ChamferCorner::Flat,
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
         edge_sizes: Vec::new(),
     })
 }
@@ -213,6 +214,7 @@ fn a_shell_and_two_arrays_each_use_up_the_body_before_them_and_the_block_rebuild
         }),
     );
     let shell = FeatureKind::Shell(ShellFeature {
+        reach: qymcad_doc::EdgeReach::PickedOnly,
         source: Bench::body_ref(block),
         open: face_facing(&bench, UP),
         thickness: Value::literal(2.0),

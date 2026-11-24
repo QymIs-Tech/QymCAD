@@ -7,7 +7,7 @@ use qymcad_pick::WantKind;
 
 use super::step::{drop_item, unknown};
 use super::{DescribedFill, HostEffect, HostView, ToolHost, refresh};
-use crate::{SlotValue, Takes};
+use crate::{SlotFill, SlotValue, Takes};
 
 /// The slot filled with the elements found.
 pub(super) fn filled(host: &mut ToolHost, fill: DescribedFill, view: &HostView<'_>) -> Vec<HostEffect> {
@@ -39,7 +39,11 @@ pub(super) fn filled(host: &mut ToolHost, fill: DescribedFill, view: &HostView<'
     if values.is_empty() {
         return Vec::new();
     }
-    held.state.slots.entry(fill.slot.clone()).or_default().values = values;
+    let slot = match &fill.query {
+        Some(query) => SlotFill::described(values, query.clone()),
+        None => SlotFill::of(values),
+    };
+    let _was = held.state.slots.insert(fill.slot.clone(), slot);
     drop_item(held, &fill.slot, None);
     refresh::refresh(host, view)
 }

@@ -7,6 +7,7 @@
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepFilletAPI_MakeChamfer.hxx>
+#include <GCPnts_AbscissaPoint.hxx>
 #include <Precision.hxx>
 #include <TopoDS.hxx>
 
@@ -61,6 +62,54 @@ bool one_size_a_contour(const BRepFilletAPI_MakeChamfer& mk, const BlendJob& job
     return true;
 }
 
+/// THE JOB OF A CHAMFER from what it is asked, past the checks of its pointers: each size - the chamfer's and the
+/// sets' - above zero and of a known form, its reference face found, an edge given one size of its own at most, the
+/// reach the largest leg. The one reading of the ask of the build of a chamfer and the question of its legs.
+QymStatus chamfer_job(const QymContext* cx, const QymChamferAsk* ask, std::optional<BlendJob>& job) {
+    if (!qym_slice_ok(ask->own)) return qym_fault("chamfer", "a list of sizes with items behind a null pointer");
+    if (!qym_slice_ok(ask->turned)) return qym_fault("chamfer", "a list of edges turned behind a null pointer");
+    double reach = 0.0;
+    // each size, the chamfer's and the sets', above zero and of a known form, its reference face found; the reach
+    // the largest leg of them
+    const auto checked = [&](const QymChamferSize& size) -> QymStatus {
+        const QymStatus sound = qym_chamfer_size_sound(size, "chamfer");
+        if (!qym_is_ok(sound)) return sound;
+        switch (size.tag) {
+            case QymChamferSizeTag::Equal: reach = std::max(reach, size.equal.leg); break;
+            case QymChamferSizeTag::TwoLegs:
+                reach = std::max({reach, size.two_legs.first, size.two_legs.second});
+                break;
+            // the second leg each edge's faces make of the angle is added to the reach where they are found
+            case QymChamferSizeTag::LegAndAngle: reach = std::max(reach, size.leg_and_angle.leg); break;
+        }
+        const QymReferenceFace* from = reference_of(size);
+        if (from != nullptr && from->tag == QymReferenceFaceTag::Face) {
+            const QymByName by = qym_find_by_name(*ask->source, TopAbs_FACE, from->face.face);
+            if (by.found.empty()) return qym_names_lost(QymReason::FacesNotFound, by.lost, "chamfer/reference");
+        }
+        return qym_ok();
+    };
+    const QymStatus sized = checked(ask->size);
+    if (!qym_is_ok(sized)) return sized;
+    std::map<uint64_t, QymChamferSize> own;
+    for (const QymEdgeChamferRow& row : qym_items(ask->own)) {
+        const QymStatus one = checked(row.size);
+        if (!qym_is_ok(one)) return one;
+        if (!own.emplace(row.edge.bits, row.size).second)
+            return qym_fault("chamfer", "an edge given two sizes of its own");
+    }
+    if (!chain_known(ask->chain)) return qym_fault("chamfer", "a reach along tangent edges of no known form");
+    if (!overflow_known(ask->overflow)) return qym_fault("chamfer", "a way of running off a face of no known form");
+    if (!(ask->setback >= 0.0) || !std::isfinite(ask->setback))
+        return qym_fault("chamfer", "a corner setback below zero or not a number");
+    job.emplace(BlendJob{cx, BlendForm::Chamfer, nullptr, &ask->size, names_of(ask->edges), reach,
+                         QymEdgeScope::TheseEdges, "chamfer", {}, ask->chain, ask->setback,
+                         QymFilletSection::Circular, 0.0, std::move(own), {}});
+    for (const QymName& name : qym_items(ask->turned)) job->turned.insert(name.bits);
+    job->overflow = ask->overflow;
+    return qym_ok();
+}
+
 /// The edges asked added to a chamfer. The reference face of an edge - the face its first leg lies on, the face its
 /// angle is measured from - is the face of its pair the side asked names ([`qym_reference_pair`]: by the axes, or by
 /// the walk for a chamfer of a released file), and the face named where it is one of the two (otherwise the first),
@@ -98,11 +147,8 @@ size_t add_chamfer_edges(BRepFilletAPI_MakeChamfer& mk, const QymShape& body, co
             const bool last = referred(faces.Last());
             if (first != last) reference = TopoDS::Face(first ? faces.First() : faces.Last());
         }
-        for (const TopoDS_Face& face : named)
-            for (QymShapeList::Iterator it(faces); it.More(); it.Next())
-                if (it.Value().IsSame(face)) reference = TopoDS::Face(it.Value());
-        // an edge turned lays its first leg on the other face, whatever chose the face above
-        reference = qym_turned(faces, reference, turn_of(job, one.name));
+        // the face named, then an edge turned on the other face, whatever chose the face above
+        reference = qym_first_leg(faces, reference, named, turn_of(job, one.name));
         if (size.tag == QymChamferSizeTag::TwoLegs)
             mk.Add(size.two_legs.first, size.two_legs.second, one.edge, reference);
         else
@@ -171,3 +217,53 @@ QymStatus chamfer_laid(const QymShape& body, const BlendEdges& found, const QymS
 }
 
 }  // namespace qym_blend
+
+using namespace qym_blend;
+
+// THE FACE THE FIRST LEG OF EACH EDGE OF A CHAMFER LIES ON: `qym_ask_chamfer_legs`. The chamfer asked is read as its
+// build reads it (`chamfer_job`) and each edge it bevels by two legs or a leg and an angle takes its face by the one
+// choice of the build (`qym_first_leg`, from the side asked by the axes on the body as handed); the row says the middle
+// of the edge and the direction from there into that face. A symmetric edge has no first leg and no row. What the tool
+// marks before Enter on the face each first leg goes on.
+extern "C" QymStatus qym_ask_chamfer_legs(const QymContext* cx, const QymChamferAsk* ask, QymRows** rows) noexcept {
+    return qym_guarded("ask/chamfer-legs", [&]() -> QymStatus {
+        const QymStatus need =
+            qym_need("ask/chamfer-legs", {{"null context", cx}, {"null request", ask}, {"null rows", rows}});
+        if (!qym_is_ok(need)) return need;
+        *rows = nullptr;
+        if (!qym_alive(ask->source)) return qym_not_held(QymInput::Asked, "ask/chamfer-legs");
+        if (!qym_slice_ok(ask->edges))
+            return qym_fault("ask/chamfer-legs", "a list of edges with items behind a null pointer");
+        std::optional<BlendJob> job;
+        const QymStatus made = chamfer_job(cx, ask, job);
+        if (!qym_is_ok(made)) return made;
+        const QymShape& body = *ask->source;
+        const BlendEdges found = edges_named(body, job->names);
+        const QymShapeAncestors e2f = faces_of_edges(body.shape);
+        QymShapeSet seen;
+        std::vector<QymLegRow> out;
+        for (const AskedEdge& one : found.edges) {
+            if (!seen.Add(one.edge) || !qym_bladeable(one.edge, e2f)) continue;
+            const QymReferenceFace* from = reference_of(chamfer_of(*job, one.name));
+            if (from == nullptr) continue;
+            std::vector<TopoDS_Face> named;
+            if (from->tag == QymReferenceFaceTag::Face) named = faces_named(body, from->face.face);
+            const QymShapeList& faces = e2f.FindFromKey(one.edge);
+            const TopoDS_Face first =
+                qym_first_leg(faces, qym_reference_pair(faces, from->tag).first, named, turn_of(*job, one.name));
+            const BRepAdaptor_Curve curve(one.edge);
+            const double t = qym_half_length_parameter(one.edge);
+            gp_Pnt mid;
+            gp_Vec d1;
+            curve.D1(t, mid, d1);
+            gp_Dir n;
+            gp_Vec into;
+            if (d1.Magnitude() <= gp::Resolution() || !qym_normal_at(one.edge, first, t, mid, n)) continue;
+            if (!qym_into_face(first, gp_Vec(n), gp_Dir(d1), mid, GCPnts_AbscissaPoint::Length(curve), into)) continue;
+            const QymLabel* label = body.faces.Seek(first);
+            out.push_back(QymLegRow{qym_point_of(mid), qym_vec_of(into), qym_vec_of(d1.Normalized()), one.name,
+                                    label != nullptr ? *label : QymLabel{}});
+        }
+        return qym_hand_out(qym_rows_of(std::move(out)), rows, "ask/chamfer-legs");
+    });
+}

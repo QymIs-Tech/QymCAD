@@ -20,8 +20,8 @@ its triad of axes and home button, a click on a zone of the cube turning the vie
 one source of what is drawn over the view: `scene_overlays` (datums, base planes, the sketches shown with construction
 dashed, their texts and points), `hit_overlays` (what lights under the pointer), `picked_overlays` (what is selected and
 the scene's look does not paint), `snap_overlays` (the mark of where the cursor snapped on a sheet, by the kind of the
-snap) and `tool_overlays` (the inputs, the ghost, the faces the previewed node adds filled and the outline of the
-preview body, and the handles of the tool in hand), the handles laid once as `ToolHandles` and both drawn and hit from
+snap) and `tool_overlays` (the inputs, the ghost, the faces the previewed node adds filled, the outline of the preview
+body and the arrows of the first legs of a chamfer previewed, and the handles of the tool in hand), the handles laid once as `ToolHandles` and both drawn and hit from
 that one value. `sheet_sketch` turns the sketch the
 scene shows into what the pick and the snap of its sheet read, the edges of the bodies of its part included.
 
@@ -35,7 +35,7 @@ scene shows into what the pick and the snap of its sheet read, the edges of the 
 - `FrameCanvas`, `PictureCanvas`, `PictureCanvas::new`, `PictureCanvas::renderer_mut`, `OverlaysDrawn`, `Painted` - the frame drawn through the `Renderer` contract and shown as a texture; who draws the overlays of a frame
 - `scene_overlays`, `MarksAsk`, `MarksView`, `BasePlanes`, `PointsJudged`, `Argue` - datums, base planes and shown sketches as overlays, the points of the sketch open alone (`MarksAsk::open`; a closed sketch shows its curves and texts) coloured by how defined they are and drawn at rest as the settings of the sketch ask (a lit curve dots its points)
 - `picked_overlays`, `middle_marks`, `HitLight`, `edges_lit` - what is selected, in the colour of the selection, where the scene's own look does not paint it, a line picked at its middle marked there; how a thing under the pointer lights, its curves at the sag of the view; edges of a body lit by their names in a meaning given
-- `tool_overlays`, `held_picks_overlays`, `held_picks`, `items_of`, `ToolHandles`, `ToolHandles::lay`, `ToolHandles::moved`, `ToolHandles::handle`, `TOOL_HANDLES` - the picks it holds lit as the selection is, the edges the refusal it stands at names lit in the colour of a refusal instead, what it takes beyond its picks (`Derived::taken`) in its own colour, the inputs, ghost, preview and handles of the tool in hand; the handles laid once by the camera of the frame, a drag of one read as millimetres along an arrow or degrees about a ring
+- `tool_overlays`, `held_picks_overlays`, `held_picks`, `items_of`, `ToolHandles`, `ToolHandles::lay`, `ToolHandles::moved`, `ToolHandles::handle`, `TOOL_HANDLES` - the picks it holds lit as the selection is, the edges the refusal it stands at names lit in the colour of a refusal instead, what it takes beyond its picks (`Derived::taken`) in its own colour, the inputs, ghost, preview and handles of the tool in hand, and the ghost of a rounding the kernel refused - the ribbon of its radius along its edges - in the colour of a refusal; the handles laid once by the camera of the frame, a drag of one read as millimetres along an arrow or degrees about a ring
 - `sheet_sketch` - the sketch a sheet shows, as its pick and snap read it
 - `cube_in` - where the cube of a view stands (none on a flat sheet): what the view clicks and paints, and what the box of a tool keeps off
 

@@ -68,6 +68,9 @@ pub enum Fixture {
     RectangleSketch,
     /// [`Fixture::RectangleSketch`] extruded 10: the block 40 x 30 x 10 from the origin.
     Block,
+    /// [`Fixture::Block`] with its two front uprights rounded R3: its top and bottom front lines go on tangent into the
+    /// roundings, a chain of tangent edges.
+    BlockWithPosts,
     /// The block drilled right through at (20, 15), 20 across.
     BlockWithHole,
     /// The block drilled right through at (20, 15) with the tap drill of M20, 17.5 across.
@@ -122,7 +125,7 @@ pub enum Fixture {
 
 impl Fixture {
     /// Every fixture.
-    pub const ALL: [Fixture; 44] = [
+    pub const ALL: [Fixture; 45] = [
         Fixture::RectangleInSketch,
         Fixture::SizedRectangleInSketch,
         Fixture::RectangleSidePicked,
@@ -144,6 +147,7 @@ impl Fixture {
         Fixture::FirstPart,
         Fixture::RectangleSketch,
         Fixture::Block,
+        Fixture::BlockWithPosts,
         Fixture::BlockWithHole,
         Fixture::BlockTappedForM20,
         Fixture::CylinderBody,
@@ -194,6 +198,7 @@ impl Fixture {
             Fixture::FirstPart => "first-part",
             Fixture::RectangleSketch => "rectangle-sketch",
             Fixture::Block => "block",
+            Fixture::BlockWithPosts => "block-with-posts",
             Fixture::BlockWithHole => "block-with-hole",
             Fixture::BlockTappedForM20 => "block-tapped-for-m20",
             Fixture::CylinderBody => "cylinder-body",
@@ -303,6 +308,7 @@ impl Fixture {
             Fixture::FirstPart => part::first_part(driver, setup),
             Fixture::RectangleSketch => part::rectangle_sketch(driver, setup),
             Fixture::Block => part::block_fixture(driver, setup),
+            Fixture::BlockWithPosts => part::block_with_posts(driver, setup),
             Fixture::BlockWithHole => part::block_with_hole(driver, setup),
             Fixture::BlockTappedForM20 => part::block_tapped_for_m20(driver, setup),
             Fixture::CylinderBody => part::cylinder_body(driver, setup),

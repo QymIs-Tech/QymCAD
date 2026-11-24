@@ -99,6 +99,7 @@ pub(super) fn node_cases() -> Vec<Case> {
         }),
         node_case("fillet with vertex radii", |m| {
             FeatureKind::Fillet(FilletFeature {
+                partial: FilletPartial::Whole,
                 source: m.body(),
                 edges: m.face(),
                 radius: v(),
@@ -110,6 +111,8 @@ pub(super) fn node_cases() -> Vec<Case> {
                 corner: FilletCorner::Ball,
                 by: FilletBy::Radius,
                 section: FilletSection::Circular,
+                tangency: Value::literal(1.0),
+                overflow: BlendOverflow::KeepEdge,
             })
         }),
         node_case("chamfer from a face", |m| {
@@ -125,13 +128,20 @@ pub(super) fn node_cases() -> Vec<Case> {
                 },
                 reach: EdgeReach::TangentChain,
                 corner: ChamferCorner::Flat,
+                overflow: BlendOverflow::KeepEdge,
                 edge_sizes: Vec::new(),
             })
         }),
         node_case("shell", |m| {
             let source = m.body();
             let open = m.face();
-            FeatureKind::Shell(ShellFeature { source, open, thickness: v(), side: ShellSide::Inward })
+            FeatureKind::Shell(ShellFeature {
+                reach: EdgeReach::PickedOnly,
+                source,
+                open,
+                thickness: v(),
+                side: ShellSide::Inward,
+            })
         }),
         node_case("draft", |m| {
             FeatureKind::Draft(DraftFeature {
@@ -256,7 +266,11 @@ pub(super) fn copy_node_cases() -> Vec<Case> {
             FeatureKind::BodyBoolean(BodyBooleanFeature { base: m.body(), tool: m.body(), op: BodyOp::Union })
         }),
         node_case("move", |m| {
-            FeatureKind::Move(MoveFeature { source: m.body(), by: MoveBy { shift: xyz(), turn: xyz() } })
+            FeatureKind::Move(MoveFeature {
+                source: m.body(),
+                by: MoveBy { shift: xyz(), turn: xyz() },
+                keeps: MoveKeeps::Moved,
+            })
         }),
         node_case("piece", |m| FeatureKind::Piece(PieceFeature { source: m.body() })),
         node_case("mirrored part", |m| {

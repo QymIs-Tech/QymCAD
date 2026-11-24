@@ -16,6 +16,8 @@ fn tangent_chain(k: &mut Kernel) -> Chain {
     k.block(BLOCK, 10.0, Point3::ORIGIN);
     let upright = k.edge(BLOCK, Point3 { x: 10.0, y: 0.0, z: 5.0 });
     let round = Work::Fillet(FilletAsk {
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![upright] },
         radius: FilletRadius::Constant { radius: Length::mm(3.0) },
         chain: qymcad_kernel_port::ChainReach::Asked,
@@ -30,11 +32,83 @@ fn tangent_chain(k: &mut Kernel) -> Chain {
     }
 }
 
+/// The slot of the table of a blend stopping inside a tangent chain, as body [`OBTUSE`], its top cut off by a plane
+/// leaning 10 deg about X through z = 7 over y = 0: the top rim is a tangent chain whose faces meet at 100 deg along
+/// the low line y = -5, 80 deg along the high one and between along the arcs. The low line is given back.
+fn leaning_slot(k: &mut Kernel) -> NameId {
+    use crate::contract::body::a_blend_stopping_inside_a_tangent_chain_is_cut_square_or_refused_in_words::slot;
+    k.apply(Ask::new_body(BLOCK, slot())).expect("the slot");
+    let lean = Angle::degrees(10.0);
+    let turn = Placement::about_line(AxisLine { origin: Point3::ORIGIN, direction: Unit3::X }, lean);
+    let above = Placement {
+        rotation: turn.rotation,
+        shift: Vec3 { x: -20.0, y: -20.0 * lean.cos(), z: 7.0 - 20.0 * lean.sin() },
+    };
+    let size = qymcad_kernel_port::BlockSize { x: Length::mm(60.0), y: Length::mm(40.0), z: Length::mm(20.0) };
+    let cut = Work::Primitive(PrimitiveAsk {
+        shape: PrimitiveShape::Block { size },
+        placement: above,
+        combine: Combine::Cut,
+    });
+    k.apply(Ask::on(Lands { body: OBTUSE, from: BLOCK }, cut, Intent::RemovesVolumeInside))
+        .expect("the top cut leaning");
+    k.edge(OBTUSE, Point3 { x: 10.0, y: -5.0, z: 7.0 - 5.0 * lean.sin() / lean.cos() })
+}
+
 /// The rows of the blends.
 pub(super) fn rows() -> Vec<Row> {
     let mut rows = roundings();
+    rows.extend(full_rounds());
     rows.extend(bevels());
     rows
+}
+
+/// The rows a full round reaches.
+fn full_rounds() -> Vec<Row> {
+    vec![Row {
+        reason: "FullRoundNotFound",
+        run: |k| {
+            // the top of a cylinder has no two flat sides running its way
+            let rod = crate::contract::fixture::rod_at(
+                crate::contract::fixture::Rod { radius: 5.0, height: 10.0 },
+                Point3::ORIGIN,
+                Combine::NewBody,
+            );
+            k.apply(Ask::new_body(BLOCK, rod))?;
+            let rim = k.edge(BLOCK, Point3 { x: -5.0, y: 0.0, z: 10.0 });
+            k.apply(Ask::on(
+                Lands { body: OUT, from: BLOCK },
+                Work::Fillet(FilletAsk {
+                    partial: qymcad_kernel_port::FilletPartial::Whole,
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
+                    edges: EdgeChoice::Named { edges: vec![rim] },
+                    radius: FilletRadius::FullRound,
+                    chain: qymcad_kernel_port::ChainReach::Asked,
+                    corner: qymcad_kernel_port::FilletCorner::Ball,
+                    section: qymcad_kernel_port::FilletSection::Circular,
+                }),
+                Intent::ChangesFaces,
+            ))
+        },
+    }]
+}
+
+/// The low line of a leaning slot rounded alone: it stops inside the chain of the rim, whose angle runs 80 to 100 deg.
+fn stop_angle_varies(k: &mut Kernel) -> Result<Landed, KernelRefusal> {
+    let low = leaning_slot(k);
+    k.apply(Ask::on(
+        Lands { body: OUT, from: OBTUSE },
+        Work::Fillet(FilletAsk {
+            partial: qymcad_kernel_port::FilletPartial::Whole,
+            overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
+            edges: EdgeChoice::Named { edges: vec![low] },
+            radius: FilletRadius::Constant { radius: Length::mm(1.0) },
+            chain: qymcad_kernel_port::ChainReach::Asked,
+            corner: qymcad_kernel_port::FilletCorner::Ball,
+            section: qymcad_kernel_port::FilletSection::Circular,
+        }),
+        Intent::ChangesFaces,
+    ))
 }
 
 /// The rows a rounding reaches.
@@ -63,6 +137,8 @@ fn roundings() -> Vec<Row> {
                 ];
                 let edges = corner.iter().map(|at| k.edge(BLOCK, *at)).collect();
                 let work = Work::Fillet(FilletAsk {
+                    partial: qymcad_kernel_port::FilletPartial::Whole,
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges },
                     radius: FilletRadius::Constant { radius: Length::mm(3.0) },
                     chain: qymcad_kernel_port::ChainReach::Tangent,
@@ -78,6 +154,8 @@ fn roundings() -> Vec<Row> {
                 // given R1 and R2 the line and the arc are one contour of two radii
                 let Chain { line, arc } = tangent_chain(k);
                 let work = Work::Fillet(FilletAsk {
+                    partial: qymcad_kernel_port::FilletPartial::Whole,
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![line, arc] },
                     radius: FilletRadius::PerEdge {
                         default: Length::mm(1.0),
@@ -93,6 +171,7 @@ fn roundings() -> Vec<Row> {
                 k.apply(Ask::on(Lands { body: OUT, from: OBTUSE }, work, Intent::ChangesFaces))
             },
         },
+        Row { reason: "BlendStopAngleVaries", run: stop_angle_varies },
         Row {
             reason: "ChordFacesTangent",
             run: |k| {
@@ -101,6 +180,8 @@ fn roundings() -> Vec<Row> {
                     crate::contract::fixture::tee(k, crate::contract::fixture::TeeAt { upright: BLOCK, tee: OBTUSE });
                 let edge = k.edge(OBTUSE, at);
                 let work = Work::Fillet(FilletAsk {
+                    partial: qymcad_kernel_port::FilletPartial::Whole,
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     radius: FilletRadius::Chord { width: Length::mm(2.0) },
                     chain: qymcad_kernel_port::ChainReach::Tangent,
@@ -134,6 +215,7 @@ fn bevels() -> Vec<Row> {
                 with_block(k);
                 let edge = k.edge(BLOCK, Point3 { x: 10.0, y: 5.0, z: 10.0 });
                 let work = Work::Chamfer(ChamferAsk {
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     size: ChamferSize::Equal { leg: Length::mm(20.0) },
                     sets: Vec::new(),
@@ -152,6 +234,7 @@ fn bevels() -> Vec<Row> {
                 let Chain { line, arc } = tangent_chain(k);
                 let leg = |d: f64| ChamferSize::Equal { leg: Length::mm(d) };
                 let work = Work::Chamfer(ChamferAsk {
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![line, arc] },
                     size: leg(1.0),
                     sets: vec![qymcad_kernel_port::EdgeChamfer { edges: vec![arc], size: leg(2.0) }],
@@ -170,6 +253,7 @@ fn bevels() -> Vec<Row> {
                 let edge = k.edge(BLOCK, Point3 { x: 5.0, y: 0.0, z: 10.0 });
                 let bottom = k.face(BLOCK, Vec3 { x: 0.0, y: 0.0, z: -1.0 }, Point3 { x: 5.0, y: 5.0, z: 0.0 });
                 let work = Work::Chamfer(ChamferAsk {
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     size: ChamferSize::TwoLegs {
                         first: Length::mm(1.0),
@@ -192,6 +276,7 @@ fn bevels() -> Vec<Row> {
                 with_block(k);
                 let edge = k.edge(BLOCK, Point3 { x: 5.0, y: 0.0, z: 10.0 });
                 let first = Work::Chamfer(ChamferAsk {
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     size: ChamferSize::Equal { leg: Length::mm(3.0) },
                     sets: Vec::new(),
@@ -203,6 +288,7 @@ fn bevels() -> Vec<Row> {
                     .expect("the first bevel");
                 let obtuse = k.edge(OBTUSE, Point3 { x: 5.0, y: 3.0, z: 10.0 });
                 let work = Work::Chamfer(ChamferAsk {
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![obtuse] },
                     size: ChamferSize::LegAndAngle {
                         leg: Length::mm(1.0),
@@ -257,6 +343,7 @@ fn mitre_not_built() -> Row {
                 Point3 { x: 18.58, y: 16.73, z: 18.42 },
             ];
             let work = Work::Chamfer(ChamferAsk {
+                overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                 edges: EdgeChoice::Named { edges: corner.iter().map(|at| k.edge(5, *at)).collect() },
                 size: ChamferSize::Equal { leg: Length::mm(1.0) },
                 sets: Vec::new(),

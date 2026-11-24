@@ -4,7 +4,7 @@
 
 use qymcad_math::{Angle, Length, Plane, Point3, Unit3};
 
-use crate::{BodyKey, NameId};
+use crate::{BodyKey, ChainReach, NameId};
 
 /// Which way the wall of a shell goes from the faces it is measured on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,6 +26,8 @@ pub struct ShellAsk {
     pub side: ShellSide,
     /// The faces opened; at least one of them must be on the body.
     pub open: Vec<NameId>,
+    /// Whether they take along the faces running on tangentially from them.
+    pub reach: ChainReach,
 }
 
 /// Where a thickened plate goes.

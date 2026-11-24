@@ -33,7 +33,7 @@ fn an_offset_made_leaves_nothing_selected_and_the_tool_in_hand() {
         .flatten()
         .expect("the program runs");
     let picked = driver.harness().read(|read| read.selection().items().len()).expect("the program runs");
-    let held = driver.harness().held(|tool| tool.state.slots.values().map(|fill| fill.values.len()).sum::<usize>());
+    let held = driver.values_held();
     assert_eq!(circles, 2, "no copy of the circle");
     assert_eq!(picked, 0, "the offset left {picked} items selected");
     assert_eq!(held, Some(0), "the offset still holds what it offset, or the tool is put down");

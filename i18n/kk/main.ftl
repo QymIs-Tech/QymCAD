@@ -590,6 +590,9 @@ con-fix = Бекіту
 con-fix-hint = Бекіту (нүктелер мен қисықтар: сызық, шеңбер, доға, эллипс, сплайн)
 tb-mirror-sketch-hint = Айна: нені шағылыстыру керегін таңдаңыз, содан соң сызықты, нүктені немесе осьті шертіңіз [M]
 tb-mirror-body-hint = Айна: денені таңдаңыз, көрініс терезесінде айна жазықтығын, датумды не бетті шертіңіз, Enter басыңыз [M]
+tb-move-body-hint = Жылжыту: денені таңдаңыз, оның тілшелері мен сақиналарының жанына ығысу мен бұрылысты енгізіңіз, Enter басыңыз
+cmd-move-copy = Көшірме жасау
+cmd-move-copy-hint = Дене орнында қалады, ал оның көшірмесі жылжиды
 tb-mirror-pick-plane = Айна: XY/XZ/YZ жазықтығын, датумды не бөлшек бетін шертіңіз; Esc — болдырмау
 tb-mirror-pick-part = Айналық көшірме: бөлшекті шертіңіз — оның денесін не ағаштағы жолын; Esc — болдырмау
 tb-mirror-part-hint = Айналық көшірме: бөлшекті не ішкі жинақты таңдаңыз, XY/XZ/YZ жазықтығын, датумды не бетті шертіңіз — айналық көшірме пайда болады (оң қолдан сол қол); содан соң оны гизмосынан сүйреңіз, пішіні бастапқыға ілеседі
@@ -1054,6 +1057,7 @@ f-corner-setback = Бұрыш шегінісі
 cmd-corner-setback = Бұрыштарда шегініс
 cmd-by-radius = Радиус бойынша
 cmd-by-chord = Хорда бойынша
+cmd-by-full-round = Толық дөңгелету
 f-chord = Хорда
 cmd-profile = Профиль
 cmd-profile-circular = Шеңберлі
@@ -1068,6 +1072,11 @@ cmd-transition-smooth = Біркелкі
 cmd-transition-straight = Түзу
 hint-fillet-point = Соңғы таңдалған қырға нүкте қою үшін «Нүкте қосу» басыңыз
 f-rho = Rho
+f-tangency-weight = Жанама салмағы
+# A field of a partial fillet: where the span of each edge starts, a share of its length.
+f-part-start = Бөліктің басы
+# A field of a partial fillet: where the span of each edge ends, a share of its length.
+f-part-end = Бөліктің соңы
 f-radius-of-edge = Қырдың радиусы
 cmd-radius-per-edge = Әр қырдың радиусы
 cmd-radius-per-edge-hint = Белгіленсе — әр таңдалған қыр жанындағы өрістің радиусын алады; дөңгелету жанама тізбек бойымен алатын қырлар тізбек жалғасатын таңдалған қырдың радиусын алады.
@@ -1568,7 +1577,23 @@ cmd-pick-axis-3d = осьті таңдау (3D)
 cmd-add-section = Қима қосу
 cmd-side-btn = Жақ
 cmd-along-tangent = Жанама қырлар бойымен
+cmd-rule-on-faces = Тек таңдалған беттер
+cmd-rule-on-faces-hint = Ереже бойынша: басылған беттердің ереже атаған түрдегі қырлары, бүкіл дененікі емес
+cmd-rule-on-features = Таңдалған беттердің фичалары бойынша
+cmd-rule-on-features-hint = Ереже бойынша: басылған беттерді жасаған фичалардың барлық беттерінің ереже атаған түрдегі қырлары; жиын сол фичалардың соңынан ереді
 cmd-along-tangent-hint = Белгіленсе — таңдалған қырға жанама қырлар да дөңгелектенеді; алынса — тек таңдалғандары, дөңгелектеу жанама қыр жалғасқан жерде үзіледі.
+# A switch of a fillet and a chamfer: what the blend does where it runs off its face past an edge.
+cmd-keep-surface = Бетті сақтау
+# The hint of the switch "Keep surface".
+cmd-keep-surface-hint = Дөңгелектеу не фаска беттен қыр арқылы шығатын жерде беттің бетін жалғастырып, тірелген бетпен кесіледі; белгісіз қыр бойымен жүреді
+# A switch of a shell: the faces running on tangentially from a face picked opened with it.
+cmd-tangent-faces = Жанама тізбек
+# The hint of the switch "Tangent chain" of a shell.
+cmd-tangent-faces-hint = Әр таңдалған бетпен бірге оны тегіс жалғастыратын беттерді ашу
+# A switch of a fillet: each edge rounded over a span of it only.
+cmd-fillet-span = Қырдың бөлігі
+# The hint of the switch "Span of the edge".
+cmd-fillet-span-hint = Әр қырды тек бөліктің басынан соңына дейін, ұзындығының үлесімен дөңгелектеу; қалғаны үшкір қалады, әр шеті тегіс кесіледі
 cmd-ref-face = Тірек бет
 cmd-turn-edge = Қырды аудару
 hint-chamfer-turn = Бірінші катетін аудару үшін қырды шертіңіз

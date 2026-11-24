@@ -155,6 +155,8 @@ fn an_edit_in_the_middle_of_a_built_part_adds_no_failure() {
     let plate = bench.extrude(sketch, 14.0);
     let upright = bench.upright_edges(plate);
     let rounded = bench.feature(FeatureKind::Fillet(qymcad_doc::FilletFeature {
+        partial: qymcad_doc::FilletPartial::Whole,
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
         source: Bench::body_ref(plate),
         edges: qymcad_doc::TopoRef::picks(upright),
         radius: qymcad_doc::Value::literal(3.0),
@@ -166,6 +168,7 @@ fn an_edit_in_the_middle_of_a_built_part_adds_no_failure() {
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,
         section: qymcad_doc::FilletSection::Circular,
+        tangency: qymcad_doc::Value::literal(1.0),
     }));
     let top = bench.face_towards(rounded, crate::bench::UP);
     let _hole = bench.feature(FeatureKind::Hole(qymcad_doc::HoleFeature {

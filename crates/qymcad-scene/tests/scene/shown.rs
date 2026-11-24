@@ -129,6 +129,7 @@ fn broken(name: &str) -> Broken {
     let pocket = bench.prism(sketch, Extent::Length { value: Value::literal(-3.0) }, Combine::Cut(Target::PartBody));
     let floor = bench.edges_at(pocket, BLOCK.z - 3.0).first().copied().expect("an edge of the pocket's floor");
     let fillet = bench.feature(FeatureKind::Fillet(FilletFeature {
+        partial: qymcad_doc::FilletPartial::Whole,
         source: BodyRef::from(BodyKey::own(pocket)),
         edges: TopoRef::picks(vec![bench.pick(pocket, floor)]),
         radius: Value::literal(0.5),
@@ -140,6 +141,8 @@ fn broken(name: &str) -> Broken {
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,
         section: qymcad_doc::FilletSection::Circular,
+        tangency: Value::literal(1.0),
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
     }));
     let depth = ValueKey::Feature(FeatureValue { node: pocket, field: FeatureField::Distance });
     let set = SetValue { key: depth, input: ValueInput::Literal(-BLOCK.z) };

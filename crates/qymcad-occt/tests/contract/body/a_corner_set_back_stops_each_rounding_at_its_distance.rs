@@ -33,6 +33,8 @@ fn rounded(k: &mut Kernel, setback: f64) -> Result<(), String> {
     k.apply(Ask::new_body(BLOCK, block)).expect("the block");
     let edges = EdgeChoice::Named { edges: AT_THE_CORNER.iter().map(|at| k.edge(BLOCK, *at)).collect() };
     let work = Work::Fillet(FilletAsk {
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges,
         radius: FilletRadius::Constant { radius: Length::mm(R) },
         chain: ChainReach::Tangent,

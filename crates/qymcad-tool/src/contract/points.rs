@@ -428,13 +428,28 @@ fn cases_of_nothing(spec: &ToolSpec, contract: &ToolContract, facts: Facts<'_>) 
             gaps.push(ContractGap::HeldOfNoSlot { slot: one.slot.clone() });
         }
     }
-    for case in &contract.modes {
-        let known = spec.mode(&case.mode.group).is_some_and(|m| m.choices.iter().any(|c| c.key == case.mode.choice));
-        if !known {
-            gaps.push(ContractGap::ModeOfNoMode { mode: case.mode.clone() });
+    // every choice a case sets, of its own or before its clicks, a switch or a value, names a choice of the spec
+    let modes = contract
+        .modes
+        .iter()
+        .map(|case| &case.mode)
+        .chain(contract.sequences.iter().filter_map(|case| case.mode.as_ref()))
+        .chain(contract.switches.iter().filter_map(|case| case.mode.as_ref()))
+        .chain(contract.items.iter().filter_map(|case| case.mode.as_ref()));
+    for mode in modes.filter(|mode| !known_mode(spec, mode)) {
+        gaps.push(ContractGap::ModeOfNoMode { mode: mode.clone() });
+    }
+    for switch in contract.items.iter().filter_map(|case| case.switch.as_ref()) {
+        if spec.switch(&switch.key).is_none() {
+            gaps.push(ContractGap::SwitchOfNoSwitch { switch: switch.clone() });
         }
     }
     gaps
+}
+
+/// Whether `mode` names a group of the spec and a choice of it.
+fn known_mode(spec: &ToolSpec, mode: &ModeIs) -> bool {
+    spec.mode(&mode.group).is_some_and(|group| group.choices.iter().any(|choice| choice.key == mode.choice))
 }
 
 /// The facts of the steps: one undo step, the node reopened, a view tool that changes nothing, upstream and dependency.
@@ -442,7 +457,12 @@ fn step_gaps(contract: &ToolContract, facts: Facts<'_>) -> Vec<ContractGap> {
     let mut gaps = Vec::new();
     // a tool only reopened, applied with the values it read, changes nothing and makes no step: its ordinary use is
     // unchanged, and every value typed on it is a case of its own
-    let reopened_only = matches!(contract.taken, TakenBy::Reopen(_))
+    // a tool taken by its command that declares it may make nothing beside its node, whose ordinary click opens a node
+    // of its own kind the fixture holds (the move of a body of an older file), applies it as it stands too: only such a
+    // tool, by what its spec declares - not every tool that reopens its node
+    let opens_held =
+        facts.may_make_nothing() && facts.reopens() && contract.node.is_some() && contract.node == facts.node();
+    let reopened_only = (matches!(contract.taken, TakenBy::Reopen(_)) || opens_held)
         && contract.result == Outcome::Unchanged
         && contract.undo.is_none()
         && contract.undo_steps == 0;
@@ -479,7 +499,9 @@ fn coverage_gaps(spec: &ToolSpec, contract: &ToolContract, facts: Facts<'_>) -> 
     for group in spec.modes.iter().filter(|group| group.shown.holds(&fresh)) {
         for choice in group.choices.iter().filter(|choice| choice.key != group.default) {
             let mode = ModeIs { group: group.key.clone(), choice: choice.key.clone() };
-            if !contract.modes.iter().any(|case| case.mode == mode) {
+            // a choice that hides a button the ordinary picks press is cased by a sequence set to it
+            let sequenced = contract.sequences.iter().any(|case| case.mode.as_ref() == Some(&mode));
+            if !contract.modes.iter().any(|case| case.mode == mode) && !sequenced {
                 gaps.push(ContractGap::ModeWithoutCase { mode });
             }
         }

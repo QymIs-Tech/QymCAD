@@ -144,7 +144,7 @@ impl Relation {
         if let Ok(kind) = key_of(record.kind) {
             state.modes.insert(self.kind.clone(), kind);
         }
-        let joint = |joint| SlotFill { values: vec![row_value(AnyId::Joint(joint))] };
+        let joint = |joint| SlotFill::of(vec![row_value(AnyId::Joint(joint))]);
         state.slots.insert(self.first.clone(), joint(record.first.joint));
         state.slots.insert(self.second.clone(), joint(record.second.joint));
         let reversed = if record.sense == RelationSense::Reversed { Lit::On } else { Lit::Off };
@@ -389,6 +389,7 @@ fn built() -> Result<Built, KitFault> {
         typical: vec![FieldCase { field: tool.ratio.clone(), typical: 2.0, outcome: made.clone() }],
         reopened: vec![FieldCase { field: tool.ratio.clone(), typical: 3.0, outcome: made.clone() }],
         switches: vec![SwitchCase {
+            mode: None,
             switch: SwitchIs { key: tool.reverse.clone(), is: Lit::On },
             outcome: ModeOutcome::Builds(made.clone()),
         }],

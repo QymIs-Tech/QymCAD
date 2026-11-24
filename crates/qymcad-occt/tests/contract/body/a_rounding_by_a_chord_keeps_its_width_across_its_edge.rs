@@ -38,6 +38,8 @@ const WITHIN: f64 = 1e-3;
 fn by_chord(k: &mut Kernel, body: u64, at: Point3, chord: f64) -> Result<(), String> {
     let edge = k.edge(body, at);
     let work = Work::Fillet(FilletAsk {
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },
         radius: FilletRadius::Chord { width: Length::mm(chord) },
         chain: ChainReach::Tangent,

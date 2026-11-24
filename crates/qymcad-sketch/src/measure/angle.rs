@@ -374,6 +374,7 @@ pub(super) fn dim_angle() -> Result<super::Built, KitFault> {
         sequences: Vec::new(),
         reopened: Vec::new(),
         switches: vec![SwitchCase {
+            mode: None,
             switch: SwitchIs { key: tool.names.reference.clone(), is: Lit::On },
             outcome: ModeOutcome::Builds(angle.clone()),
         }],

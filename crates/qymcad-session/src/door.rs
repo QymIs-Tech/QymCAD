@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use qymcad_doc::Refusal;
-use qymcad_ops::{CheckCtx, FeatureOp, OpDoor, OpRequest, Operation, Preview, StepDoes, TrialAnswer};
+use qymcad_ops::{CheckCtx, FeatureOp, OpDoor, OpRequest, Operation, Preview, RefusedPreview, StepDoes, TrialAnswer};
 
 use crate::facts::Facts;
 use crate::probe::{Asking, Probe, TrialAsk};
@@ -63,7 +63,7 @@ impl OpDoor for Session {
 
     fn preview(&self, request: &OpRequest) -> Preview {
         if let Some(refusal) = self.check(request) {
-            return Preview::Refused(refusal);
+            return Preview::Refused(RefusedPreview::of(refusal));
         }
         let host = &self.host;
         if host.history.gesture().is_some() {
@@ -77,7 +77,7 @@ impl OpDoor for Session {
             None => Preview::Pending,
             Some(done) => match done.answer {
                 TrialAnswer::Fits => done.outcome.map_or(Preview::Nothing, Preview::Body),
-                TrialAnswer::Refused(refusal) => Preview::Refused(refusal),
+                TrialAnswer::Refused(refusal) => Preview::Refused(RefusedPreview { refusal, ghost: done.ghost }),
                 TrialAnswer::Busy | TrialAnswer::NotReady => Preview::Pending,
             },
         }

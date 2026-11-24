@@ -55,9 +55,11 @@ pub(crate) fn kind(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<Option<Featur
             plane: feature_plane(cx, n, &Plane { world: *plane, datum: *datum, face: face.as_ref() })?,
             keeps: if *keep { MirrorKeeps::Both } else { MirrorKeeps::Image },
         }),
-        OldKind::Move { src, mat, .. } => {
-            FeatureKind::Move(MoveFeature { source: cx.body(*src)?, by: move_by(cx, n, mat) })
-        }
+        OldKind::Move { src, mat, .. } => FeatureKind::Move(MoveFeature {
+            source: cx.body(*src)?,
+            by: move_by(cx, n, mat),
+            keeps: qymcad_doc::MoveKeeps::Moved,
+        }),
         OldKind::Piece { src, .. } => FeatureKind::Piece(PieceFeature { source: cx.body(*src)? }),
         OldKind::BodyBoolean { a, b, op, .. } => FeatureKind::BodyBoolean(BodyBooleanFeature {
             base: cx.body(*a)?,

@@ -96,7 +96,14 @@ QymStatus qym_ask_face_axis(const QymContext* cx, const QymFaceAsk* ask, QymFace
 QymStatus qym_ask_face_edges(const QymContext* cx, const QymFaceAsk* ask, QymRows** rows) noexcept;
 QymStatus qym_ask_blend_chain(const QymContext* cx, const QymBlendChainAsk* ask, QymRows** rows) noexcept;
 QymStatus qym_ask_edge_curvature(const QymContext* cx, const QymEdgeCurvatureAsk* ask, QymRows** rows) noexcept;
-QymStatus qym_ask_min_round(const QymContext* cx, const QymShape* shape, QymMinRoundOut* out) noexcept;
+/// The section of the ball of the radius asked rolling along an edge between its two faces, at stations along it:
+/// rows of `QymRibbonRow`; none for an edge with no two faces of its own.
+QymStatus qym_ask_blend_ribbon(const QymContext* cx, const QymBlendRibbonAsk* ask, QymRows** rows) noexcept;
+/// The full round of the face whose edges are asked: the radius inscribed in it and its two flat sides running the
+/// same way, and the two edges it shares with them; refused `FullRoundNotFound` where no such face is.
+QymStatus qym_ask_full_round(const QymContext* cx, const QymFullRoundAsk* ask, QymFullRoundOut* out) noexcept;
+QymStatus qym_ask_chamfer_legs(const QymContext* cx, const QymChamferAsk* ask, QymRows** rows) noexcept;
+QymStatus qym_ask_min_round(const QymContext* cx, const QymShape* shape, double offset, QymMinRoundOut* out) noexcept;
 QymStatus qym_ask_interference(const QymContext* cx, const QymClashAsk* ask, QymInterferenceOut* out) noexcept;
 QymStatus qym_ask_names_held(const QymContext* cx, const QymNamesAsk* ask, QymNamesHeldOut* out,
                              QymRows** missing) noexcept;

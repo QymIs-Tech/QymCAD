@@ -54,6 +54,7 @@ fn rounded(bench: &mut Bench) -> Rounded {
     let plate = bench.box_primitive(Block { size: PLATE, at: Vec3::ZERO, combine: Combine::NewBody });
     let front = top_edge(bench, plate, FRONT);
     let spec = FeatureKind::Fillet(FilletFeature {
+        partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(plate),
         edges: TopoRef::picks(vec![bench.pick(plate, front)]),
         radius: Value::literal(2.0),
@@ -65,6 +66,8 @@ fn rounded(bench: &mut Bench) -> Rounded {
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,
         section: qymcad_doc::FilletSection::Circular,
+        tangency: Value::literal(1.0),
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
     });
     let rounding = made_node(bench, spec);
     bench.settle();
@@ -88,6 +91,7 @@ fn deleting_a_rounding_does_not_break_a_chamfer_on_the_other_side() {
         },
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::ChamferCorner::Flat,
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
         edge_sizes: Vec::new(),
     });
     let chamfer = made_node(&mut bench, spec);
@@ -181,12 +185,14 @@ fn what_stands_on_a_red_node_is_red_too() {
         },
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::ChamferCorner::Flat,
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
         edge_sizes: Vec::new(),
     });
     let chamfer = made_node(&mut bench, spec);
     bench.settle();
     let front = top_edge(&bench, chamfer, FRONT);
     let spec = FeatureKind::Fillet(FilletFeature {
+        partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(chamfer),
         edges: TopoRef::picks(vec![bench.pick(chamfer, front)]),
         radius: Value::literal(2.0),
@@ -198,6 +204,8 @@ fn what_stands_on_a_red_node_is_red_too() {
         corner: qymcad_doc::FilletCorner::Ball,
         by: qymcad_doc::FilletBy::Radius,
         section: qymcad_doc::FilletSection::Circular,
+        tangency: Value::literal(1.0),
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
     });
     let rounding = made_node(&mut bench, spec);
     bench.settle();
@@ -231,6 +239,7 @@ fn deleting_a_pocket_on_the_part_body_does_not_break_the_chamfer_below_it() {
         },
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::ChamferCorner::Flat,
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
         edge_sizes: Vec::new(),
     });
     let chamfer = made_node(&mut bench, spec);
@@ -267,6 +276,7 @@ fn every_reader_of_a_rounding_deleted_reads_the_body_under_it() {
         },
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::ChamferCorner::Flat,
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
         edge_sizes: Vec::new(),
     });
     let chamfer = made_node(&mut bench, spec);

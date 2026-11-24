@@ -62,6 +62,28 @@ pub enum Question {
         /// How many stations, spread evenly along the edge.
         stations: StationCount,
     },
+    /// THE RIBBON OF A ROUNDING ASKED OF AN EDGE: the section of the ball of `radius` rolling along it between its two
+    /// faces, at stations from end to end - what the view draws where the rounding is refused, so the person sees where
+    /// it runs past a face.
+    BlendRibbon {
+        /// The body.
+        body: BodyKey,
+        /// The edge.
+        edge: NameId,
+        /// The radius of the rounding asked.
+        radius: Length,
+        /// How many stations, spread from end to end.
+        stations: StationCount,
+    },
+    /// The face the first leg of each edge of a chamfer lies on, read as its build reads it - its edges, the side of
+    /// its size, the face named, the edges turned: what the preview marks before Enter. No row for an edge bevelled by
+    /// one leg.
+    ChamferLegs {
+        /// The body.
+        body: BodyKey,
+        /// The chamfer.
+        ask: crate::ChamferAsk,
+    },
     /// Whether a body is a sound solid.
     Validity {
         /// The body.
@@ -254,6 +276,35 @@ pub enum Validity {
     Broken,
 }
 
+/// The face the first leg of an edge of a chamfer lies on, told at the middle of the edge.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FirstLeg {
+    /// The edge.
+    pub edge: NameId,
+    /// The middle of the edge.
+    pub at: Point3,
+    /// The direction from it into the face of the first leg.
+    pub into: Unit3,
+    /// The direction of the edge there.
+    pub along: Unit3,
+    /// The face, where it carries a name.
+    pub face: Option<NameId>,
+}
+
+/// One section of the ribbon of a rounding along an edge: the point of the edge, the centre of the ball rolling along
+/// it there, and the points it touches its two faces at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RibbonSection {
+    /// The point of the edge.
+    pub at: Point3,
+    /// The centre of the ball.
+    pub centre: Point3,
+    /// Where it touches the first face.
+    pub first: Point3,
+    /// Where it touches the second face.
+    pub second: Point3,
+}
+
 /// One station of an edge and the curvature of its two faces across it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CurvatureStation {
@@ -348,6 +399,11 @@ pub enum Answer {
     /// [`Question::EdgeCurvature`]: the stations where both faces have their curvature defined; none for an edge with
     /// no two faces of its own (a seam, the point of a pole, a free edge).
     EdgeCurvature(Vec<CurvatureStation>),
+    /// [`Question::BlendRibbon`]: the sections from end to end; none for an edge with no two faces of its own or that
+    /// goes neither way.
+    BlendRibbon(Vec<RibbonSection>),
+    /// [`Question::ChamferLegs`]: each edge bevelled by two legs or a leg and an angle, once.
+    ChamferLegs(Vec<FirstLeg>),
     /// [`Question::Validity`].
     Validity(Validity),
     /// [`Question::Volume`].

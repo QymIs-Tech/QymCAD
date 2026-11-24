@@ -22,6 +22,8 @@ pub(crate) const OUT: u64 = 3;
 pub(crate) fn rounded(k: &mut Kernel, body: u64, at: Point3, radius: FilletRadius) -> Result<Came, String> {
     let edge = k.edge(body, at);
     let work = Work::Fillet(FilletAsk {
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },
         radius,
         chain: ChainReach::Asked,
@@ -139,6 +141,8 @@ fn the_radii_at_the_vertices_of_every_edge_land_at_those_vertices() {
             transition: qymcad_kernel_port::RadiusTransition::Smooth,
         };
         let work = Work::Fillet(FilletAsk {
+            partial: qymcad_kernel_port::FilletPartial::Whole,
+            overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![info.edge.name] },
             radius,
             chain: ChainReach::Asked,

@@ -313,7 +313,7 @@ impl Hooks for Keys {
         let FeatureKind::Revolve(revolve) = &record.kind else { return Ok(state) };
         self.regions.put_back(&mut state, Held { contours: &revolve.profiles, faces: &[] }, read.doc);
         let values = Keys::axis_values(&revolve.axis, self.regions.sketch_of(&state));
-        state.slots.insert(self.axis.clone(), SlotFill { values });
+        state.slots.insert(self.axis.clone(), SlotFill::of(values));
         state.modes.insert(self.combines.group.clone(), self.combines.choice(revolve.combine).clone());
         let way = if revolve.turn.way == Way::BothWays { &self.symmetric } else { &self.one_side };
         state.modes.insert(self.way.clone(), way.clone());

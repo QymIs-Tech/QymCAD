@@ -460,6 +460,14 @@ impl QymRow for QymCurvatureRow {
     const KIND: QymRowKind = QymRowKind::Curvature;
 }
 
+impl QymRow for super::QymLegRow {
+    const KIND: QymRowKind = QymRowKind::LegFace;
+}
+
+impl QymRow for super::QymRibbonRow {
+    const KIND: QymRowKind = QymRowKind::Ribbon;
+}
+
 impl QymRow for QymFaceRow {
     const KIND: QymRowKind = QymRowKind::Face;
 }

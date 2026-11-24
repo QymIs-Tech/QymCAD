@@ -5,7 +5,7 @@ use qymcad_math::{Angle, Length};
 use qymcad_phrase::{Arg, Key, Measure, Phrase, Precision, Said, Tone, key};
 
 use super::{
-    BlendStage, EdgeScope, EdgeTakes, HelixStage, InputBody, KernelRefusal, Named, PathFault, PushStage,
+    BlendStage, EdgeScope, EdgeTakes, HelixStage, InputBody, KernelRefusal, Named, OffsetCause, PathFault, PushStage,
     RecogniseStage, RefusalReason, ShellStage, SizeName,
 };
 use crate::{NameId, PieceCount, Volume};
@@ -86,6 +86,8 @@ impl RefusalReason {
             RefusalReason::ChamferSizesAlongOneChain => key!("kernel-chamfer-sizes-along-one-chain"),
             RefusalReason::ChamferMitreNotBuilt => key!("kernel-chamfer-mitre-not-built"),
             RefusalReason::ChamferAngleOpen { .. } => key!("kernel-chamfer-angle-open"),
+            RefusalReason::BlendStopAngleVaries { .. } => key!("kernel-blend-stop-angle-varies"),
+            RefusalReason::FullRoundNotFound => key!("kernel-full-round-not-found"),
             RefusalReason::BrokenSolid => key!("kernel-broken-solid"),
             RefusalReason::MeshNotSewn => key!("kernel-mesh-not-sewn"),
             RefusalReason::MeshNotRecognised { .. } => key!("kernel-mesh-not-recognised"),
@@ -161,6 +163,9 @@ impl Said for RefusalReason {
             RefusalReason::ChamferAngleOpen { angle, most } => {
                 phrase.with("angle", degrees(*angle)).with("most", degrees(*most))
             }
+            RefusalReason::BlendStopAngleVaries { least, most } => {
+                phrase.with("least", degrees(*least)).with("most", degrees(*most))
+            }
             RefusalReason::ToleranceOverCeiling { tolerance, ceiling } => {
                 phrase.with("tolerance", micrometres(*tolerance)).with("ceiling", micrometres(*ceiling))
             }
@@ -173,7 +178,9 @@ impl Said for RefusalReason {
                 phrase.with("thickness", length(*thickness)).with("round", length(*round))
             }
             RefusalReason::ShellOfMultiShellBody { shells } => phrase.with("shells", Arg::count(*shells)),
-            RefusalReason::ShellNotBuilt { stage } => phrase.with("stage", nested(shell_stage_name(*stage))),
+            RefusalReason::ShellNotBuilt { stage, cause } => {
+                phrase.with("stage", nested(shell_stage_name(*stage))).with("cause", nested(offset_cause_name(*cause)))
+            }
             RefusalReason::DraftFailed { angle } | RefusalReason::DraftFaceCannotTilt { angle } => {
                 phrase.with("angle", degrees(*angle))
             }
@@ -230,6 +237,7 @@ impl Said for RefusalReason {
             | RefusalReason::BlendSeamStuck
             | RefusalReason::ChamferReferenceApart { .. }
             | RefusalReason::ChordFacesTangent
+            | RefusalReason::FullRoundNotFound
             | RefusalReason::FilletRadiiAlongOneChain
             | RefusalReason::ChamferSizesAlongOneChain
             | RefusalReason::ChamferMitreNotBuilt
@@ -338,6 +346,8 @@ impl Said for RefusalReason {
             | RefusalReason::CornerSetbackNotBuilt { .. }
             | RefusalReason::ChamferReferenceApart { .. }
             | RefusalReason::ChamferAngleOpen { .. }
+            | RefusalReason::BlendStopAngleVaries { .. }
+            | RefusalReason::FullRoundNotFound
             | RefusalReason::ChordFacesTangent
             | RefusalReason::FilletRadiiAlongOneChain
             | RefusalReason::ChamferSizesAlongOneChain
@@ -439,6 +449,7 @@ fn stage_name(stage: BlendStage) -> Phrase {
         BlendStage::NotSound => key!("kernel-blend-stage-not-sound"),
         BlendStage::Crossing => key!("kernel-blend-stage-crossing"),
         BlendStage::FaceEaten => key!("kernel-blend-stage-face-eaten"),
+        BlendStage::OverCeiling => key!("kernel-blend-stage-over-ceiling"),
     })
 }
 
@@ -449,6 +460,22 @@ fn shell_stage_name(stage: ShellStage) -> Phrase {
         ShellStage::Opening => key!("kernel-shell-stage-opening"),
         ShellStage::Wall => key!("kernel-shell-stage-wall"),
         ShellStage::Halves => key!("kernel-shell-stage-halves"),
+    })
+}
+
+/// What a cause of an offset the kernel told says, after the step of a shell; nothing for no cause told.
+fn offset_cause_name(cause: OffsetCause) -> Phrase {
+    Phrase::new(match cause {
+        OffsetCause::Unsaid => key!("kernel-offset-cause-unsaid"),
+        OffsetCause::BadNormals => key!("kernel-offset-cause-bad-normals"),
+        OffsetCause::C0Geometry => key!("kernel-offset-cause-c0"),
+        OffsetCause::NotConnected => key!("kernel-offset-cause-not-connected"),
+        OffsetCause::CannotTrimEdges => key!("kernel-offset-cause-trim-edges"),
+        OffsetCause::CannotFuseVertices => key!("kernel-offset-cause-fuse-vertices"),
+        OffsetCause::CannotExtendEdge => key!("kernel-offset-cause-extend-edge"),
+        OffsetCause::MixedConnectivity => key!("kernel-offset-cause-mixed"),
+        OffsetCause::DegeneratedFace => key!("kernel-offset-cause-degenerated-face"),
+        OffsetCause::NoOffsetFaces => key!("kernel-offset-cause-no-faces"),
     })
 }
 

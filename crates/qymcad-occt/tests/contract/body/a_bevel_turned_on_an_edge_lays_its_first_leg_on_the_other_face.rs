@@ -6,8 +6,8 @@
 //! it), and mitred at the corner of three edges (40, 0, 10). One leg turned is the same bevel.
 
 use qymcad_kernel_port::{
-    ChainReach, ChamferAsk, ChamferCorner, ChamferSize, Combine, EdgeChamfer, EdgeChoice, Intent, NameId,
-    ReferenceFace, Work,
+    Answer, BodyKey, ChainReach, ChamferAsk, ChamferCorner, ChamferSize, Combine, EdgeChamfer, EdgeChoice, Intent,
+    NameId, Question, ReferenceFace, Work,
 };
 use qymcad_math::{Angle, Length, Point3, Vec3};
 
@@ -97,6 +97,7 @@ fn a_bevel_turned_on_an_edge_lays_its_first_leg_on_the_other_face_whatever_build
             Built::Alone | Built::Mitred => Vec::new(),
         };
         let work = Work::Chamfer(ChamferAsk {
+            overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges },
             size: case.size,
             sets,
@@ -142,6 +143,7 @@ fn a_bevel_turned_after_the_same_bevel_as_asked_is_built_again_and_leans_the_oth
     ];
     for Asked { body, turned, lean } in asks {
         let work = Work::Chamfer(ChamferAsk {
+            overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![front] },
             size: two,
             sets: Vec::new(),
@@ -155,6 +157,82 @@ fn a_bevel_turned_after_the_same_bevel_as_asked_is_built_again_and_leans_the_oth
                 Some(got) if (got - lean).abs() <= WITHIN => {}
                 got => faults.push(format!("body {body}: the bevel leans {got:?}, not {lean}")),
             },
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A row of the question of the first legs: the size, whether the edge stands in a set, which way it lies, and the
+/// direction from its middle into the face of its first leg - none for one leg.
+struct LegCase {
+    what: &'static str,
+    size: ChamferSize,
+    built: Built,
+    turn: Turn,
+    into: Option<Vec3>,
+}
+
+/// THE KERNEL SAYS WHERE THE FIRST LEG GOES AS IT BUILDS IT: of the top front edge of the block, bevelled from its
+/// first side, the face of the first leg is the top - from the middle of the edge into it is +Y - and turned the front,
+/// -Z; alone or in a set, two legs or a leg and an angle; an edge of one leg has no first leg and no row. The bevel the
+/// build lays leans the same way (the cases above).
+#[test]
+fn the_kernel_says_the_face_of_the_first_leg_of_each_edge_as_its_build_lays_it() {
+    let two = ChamferSize::TwoLegs { first: Length::mm(1.0), second: Length::mm(3.0), from: ReferenceFace::FirstSide };
+    let angled =
+        ChamferSize::LegAndAngle { leg: Length::mm(1.0), angle: Angle::degrees(60.0), from: ReferenceFace::FirstSide };
+    let one = ChamferSize::Equal { leg: Length::mm(2.0) };
+    let top = Some(Vec3 { x: 0.0, y: 1.0, z: 0.0 });
+    let front = Some(Vec3 { x: 0.0, y: 0.0, z: -1.0 });
+    let case = |what, size, built, turn, into| LegCase { what, size, built, turn, into };
+    let cases = vec![
+        case("two legs", two, Built::Alone, Turn::AsAsked, top),
+        case("two legs, turned", two, Built::Alone, Turn::Turned, front),
+        case("two legs in a set", two, Built::InASet, Turn::AsAsked, top),
+        case("two legs in a set, turned", two, Built::InASet, Turn::Turned, front),
+        case("a leg and an angle", angled, Built::Alone, Turn::AsAsked, top),
+        case("a leg and an angle, turned", angled, Built::Alone, Turn::Turned, front),
+        case("one leg", one, Built::Alone, Turn::AsAsked, None),
+        case("one leg, turned", one, Built::Alone, Turn::Turned, None),
+    ];
+    let mut faults = Vec::new();
+    for case in &cases {
+        let mut k = Kernel::new();
+        let block = block_at(Vec3 { x: 40.0, y: 30.0, z: 10.0 }, Point3::ORIGIN, Combine::NewBody);
+        k.apply(Ask::new_body(BLOCK, block)).expect("the block");
+        let edge = k.edge(BLOCK, FRONT);
+        // in a set the chamfer's own size is one leg: the edge takes the size of its set
+        let sets = match case.built {
+            Built::InASet => vec![EdgeChamfer { edges: vec![edge], size: case.size }],
+            Built::Alone | Built::Mitred => Vec::new(),
+        };
+        let size = if sets.is_empty() { case.size } else { one };
+        let turned = match case.turn {
+            Turn::AsAsked => Vec::new(),
+            Turn::Turned => vec![edge],
+        };
+        let ask = ChamferAsk {
+            overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
+            edges: EdgeChoice::Named { edges: vec![edge] },
+            size,
+            sets,
+            turned,
+            chain: ChainReach::Tangent,
+            corner: ChamferCorner::Flat,
+        };
+        let question = Question::ChamferLegs { body: BodyKey::from_bits(BLOCK), ask };
+        let Answer::ChamferLegs(rows) = k.ask(&question) else {
+            faults.push(format!("{}: not answered with legs", case.what));
+            continue;
+        };
+        let got: Vec<Vec3> = rows.iter().filter(|row| row.edge == edge).map(|row| row.into.get()).collect();
+        let held = match (&case.into, got.as_slice()) {
+            (None, []) => true,
+            (Some(want), [one]) => (*one - *want).length() <= WITHIN,
+            (Some(_) | None, _) => false,
+        };
+        if !held {
+            faults.push(format!("{}: into {got:?}, not {:?}", case.what, case.into));
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");

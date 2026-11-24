@@ -28,6 +28,8 @@ fn a_rounding_the_kernel_does_not_build_says_where_it_stopped() {
         let mut k = Kernel::new();
         k.cylinder(ASKED);
         let work = Work::Fillet(FilletAsk {
+            partial: qymcad_kernel_port::FilletPartial::Whole,
+            overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Every,
             radius: FilletRadius::Constant { radius: Length::mm(radius) },
             chain: ChainReach::Tangent,
@@ -68,6 +70,7 @@ fn a_bevel_the_kernel_does_not_build_says_where_it_stopped() {
         k.block(ASKED, 10.0, Point3 { x: 0.0, y: 0.0, z: 0.0 });
         let edge = k.edge(ASKED, Point3 { x: 5.0, y: 0.0, z: 10.0 });
         let work = Work::Chamfer(ChamferAsk {
+            overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![edge] },
             size: ChamferSize::TwoLegs {
                 first: Length::mm(first),
@@ -104,6 +107,8 @@ fn a_rounding_the_kernel_does_not_build_is_refused_as_not_built_and_not_as_a_fau
     let at = crate::contract::fixture::tee(&mut k, crate::contract::fixture::TeeAt { upright: OUT + 1, tee: ASKED });
     let edge = k.edge(ASKED, at);
     let work = Work::Fillet(FilletAsk {
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },
         radius: FilletRadius::Constant { radius: Length::mm(5.0) },
         chain: ChainReach::Asked,

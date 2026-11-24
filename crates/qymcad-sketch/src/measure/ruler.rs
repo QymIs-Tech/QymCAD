@@ -132,7 +132,7 @@ impl Tool for RulerTool {
         // a third click starts the measure again from itself
         let mut again = state.clone();
         again.slots.remove(&self.to);
-        again.slots.insert(self.from.clone(), SlotFill { values: vec![value] });
+        again.slots.insert(self.from.clone(), SlotFill::of(vec![value]));
         HitAnswer::Replace(Box::new(again))
     }
 

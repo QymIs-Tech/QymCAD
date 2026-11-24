@@ -220,7 +220,8 @@ The facts of a spec and its contract that the points and the skips of a contract
   - `pub(super) fn fields(self) -> bool`
   - `pub(super) fn operates(self) -> bool`
   - `pub(super) fn previews(self) -> bool`
-  - `pub(super) fn reopens(self) -> bool`
+  - `pub(super) fn may_make_nothing(self) -> bool` - Whether the tool declares it may make nothing beside its node (the move of a body: a move of nothing).
+  - `pub(super) fn reopens(self) -> bool` - Whether the tool reopens a node.
   - `pub(super) fn no_node(self) -> bool` - Whether the tool puts no node and reopens nothing.
   - `pub(super) fn not_reopened(self) -> Option<SkipWhy>` - Why the tool is not reopened, when it is not: it puts no node, or no command reopens the node it puts.
   - `pub(super) fn takes_every_click(self) -> bool` - Whether the tool takes a click anywhere on the sheet, so a click on a curve, a point or a dimension is a place too: a drawing whose first slot takes a place of the sheet, or a tool every slot of which does (the measure).
@@ -262,6 +263,7 @@ The points a tool's contract is checked at, generated from its spec and its cont
 - `fn lacking_cases(spec: &ToolSpec, contract: &ToolContract, facts: Facts<'_>) -> Vec<ContractGap>` - The cases the spec requires that the contract lacks: wrong picks, words, typical values.
 - `fn names_of_nothing(spec: &ToolSpec, contract: &ToolContract, facts: Facts<'_>) -> Vec<ContractGap>` - Words, reopened cases, switches and presses of the contract that name nothing of the spec.
 - `fn cases_of_nothing(spec: &ToolSpec, contract: &ToolContract, facts: Facts<'_>) -> Vec<ContractGap>` - Typical values, items, sequences, held slots and modes of the contract that name nothing of the spec.
+- `fn known_mode(spec: &ToolSpec, mode: &ModeIs) -> bool` - Whether `mode` names a group of the spec and a choice of it.
 - `fn step_gaps(contract: &ToolContract, facts: Facts<'_>) -> Vec<ContractGap>` - The facts of the steps: one undo step, the node reopened, a view tool that changes nothing, upstream and dependency.
 - `fn coverage_gaps(spec: &ToolSpec, contract: &ToolContract, facts: Facts<'_>) -> Vec<ContractGap>` - What the contract leaves uncovered of the tool's input space: a choice of a mode with no case, no context of work for a tool that changes the document, a kind of curve with no case for a tool that takes sketch curves (and a case of a curve for a tool that takes none).
 - `impl Said for ContractGap`
@@ -732,6 +734,7 @@ One event of the tool in hand: the transition of the stage machine. Every row of
 
 Taking a tool and putting it down: the one door each, whatever the origin (a button, a key, the search, a menu, a
 
+- `fn owed_at_box(keyboard: crate::BoxKeyboard) -> super::KeyboardOwed` - Whether the box of a tool owes the keyboard to its first field once, as `keyboard` says.
 - `pub(super) fn take(host: &mut ToolHost, request: TakeRequest, view: &HostView<'_>) -> TakeAnswer` - Takes a tool.
 - `fn kept(spec: &ToolSpec, settings: &ToolSettings) -> Option<Remembered>` - What a tool kept from its last use: every tool its choices of the bar (a rectangle from its centre stays from its centre at the next take, as the released tools kept the way chosen); a tool that remembers its fields its switches and the values of its kept fields too.
 - `pub(super) fn settings_of(spec: &ToolSpec, settings: &ToolSettings) -> Vec<SettingNumber>` - The numbers of the settings the defaults of the tool's fields read.
@@ -1180,7 +1183,14 @@ The state of a tool in hand: what its modes and switches are set to, what its sl
   - `pub fn item_input(&self, field: &FieldKey, item: u32) -> Option<&ValueInput>` - The value the field of one value reads as: its own, else its field's.
   - `pub fn words(&self, field: &FieldKey) -> Option<&str>` - The text of a field of words, when it holds some.
   - `pub fn remembered(&self, tool: &ToolId, kept: &[FieldKey]) -> Remembered` - The modes, switches and fields a tool keeps for its next take.
-- `pub struct SlotFill` - What one slot holds.
+- `pub struct SlotFill` - What one slot holds: its values and, where the menu of a pick gave them, the description they were found by.
+- `impl SlotFill`
+  - `pub fn of(values: Vec<SlotValue>) -> SlotFill` - The values `values`, picked one by one: no description.
+  - `pub fn described(values: Vec<SlotValue>, query: qymcad_doc::TopoQuery) -> SlotFill` - The values `values` the description `query` found.
+  - `pub fn values(&self) -> &[SlotValue]` - The values, in the order picked.
+  - `pub fn values_mut(&mut self) -> &mut Vec<SlotValue>` - The values to change: the description lets go, since the values no longer stand as it gave them.
+  - `pub fn retain(&mut self, keep: impl FnMut(&SlotValue) -> bool)` - The values `keep` holds kept, the others let go: the description lets go only when a value went.
+  - `pub fn query(&self) -> Option<&qymcad_doc::TopoQuery>` - The description the values were found by, while they stand as it gave them.
 - `pub enum SlotValue` - One value of a slot: a thing of the document, a plane or an axis (which need not be records), or a point.
 - `impl SlotValue`
   - `pub fn stands_on(&self) -> Option<Picked>` - THE THING OF THE DOCUMENT THE VALUE STANDS ON: a thing picked; the thing a place in space was taken on (a corner a measure stands on); a datum plane or axis, its record; the axis of an edge or a round face, that element.
@@ -1321,6 +1331,7 @@ The inputs of a tool once what it waits for is in: what a `request` hook builds 
   - `pub fn name(&self, field: &FieldKey) -> Option<Ident>` - The name given with a field, when one is given and reads as a name.
   - `pub fn state(&self) -> &'a ToolState` - The whole state the inputs are read from: what a tool's own check reads besides the values (a rim picked, the choices of its bar) by the same doors its plate reads them through.
   - `pub fn items(&self, slot: &SlotKey) -> &[SlotValue]` - The values `slot` holds.
+  - `pub fn described(&self, slot: &SlotKey) -> Option<&qymcad_doc::TopoQuery>` - The description the values of `slot` were found by, while they stand as the menu of a pick gave them.
   - `pub fn choice(&self, mode: &ModeKey) -> Option<&ChoiceKey>` - The choice of a mode group.
   - `pub fn lit(&self, switch: &SwitchKey) -> Lit` - The state of a switch.
   - `pub fn editing(&self) -> Editing` - What the tool edits.

@@ -1068,7 +1068,7 @@ Every record of a document in one walk ([`each_record`]), and the graph of who r
 - `fn changed<T: Record + Walk + PartialEq>(store: &Store<T>, w: &mut dyn Walker) -> Vec<T>` - The records of `store` a walk of `w` changes, as changed.
 - `fn put_back<T: Record>(mut store: StoreEdit<'_, T>, records: Vec<T>)` - Writes `records` back over the records of their ids in `store`.
 - `pub(crate) fn walk_every_record(edit: &mut Edit<'_>, w: &mut dyn Walker)` - EVERY RECORD OF THE DRAFT OF `edit` TAKEN THROUGH THE WALKER `w`, the stores inside a sketch with their sketch: the writing twin of [`each_record`], listing the stores the same way, so a store added to the document is added to both.
-- `pub(crate) fn nodes_of_name(table: &NameTable, name: NameId) -> Vec<Id<Node>>` - The nodes that made the element a name names: the node of a face; the nodes of the two faces of an edge; the nodes of the faces of the edges of a vertex.
+- `pub fn nodes_of_name(table: &NameTable, name: NameId) -> Vec<Id<Node>>` - The nodes that made the element a name names: the node of a face; the nodes of the two faces of an edge; the nodes of the faces of the edges of a vertex.
 - `pub struct DependencyIndex` - Who refers to whom in one document, built once from every record's [`Record::refs`]: the dependents of a record are then a lookup, so a cascade over many records, a delete policy or the order check of the timeline walks the document once instead of once per record asked about.
 - `impl DependencyIndex`
   - `pub fn of(view: DocView<'_>, links: NameLinks<'_>) -> DependencyIndex` - The index of the document `view` shows; a record holding a topological name counts as a dependent of the node that made it when `links` gives the table that says which node that is.
@@ -1309,6 +1309,7 @@ The operations that copy, place or combine whole bodies: mirror, linear and circ
 - `pub struct BodyBooleanFeature` - A boolean of two bodies of one part (pieces of a split or a cut).
 - `pub enum BodyOp` - The boolean of two bodies.
 - `pub struct MoveFeature` - A body moved and turned rigidly, as a modifier in its chain: the exact body moves, not its mesh.
+- `pub enum MoveKeeps` - WHAT A MOVE OF A BODY LEAVES: the body moved, or the body where it was and a copy of it moved - the copy a body of the part of its own, its faces named apart from the original's.
 - `pub struct MoveBy` - The six numbers of a rigid move.
 - `pub struct PieceFeature` - A piece of a cut or a split of another part, made a part of its own by hand, in the same place.
 - `pub struct MirrorPartFeature` - The body of a part reflected from the active body of another part, through a plane through the source's local origin.
@@ -1319,10 +1320,13 @@ The operations that copy, place or combine whole bodies: mirror, linear and circ
 The operations that change a body in place: fillet, chamfer, shell, draft, hole, thread, auger, push and remove a
 
 - `pub struct FilletFeature` - Rounded edges, at one radius, at a radius per edge, or at a radius varying from vertex to vertex and point to point.
+- `pub enum FilletPartial` - HOW MUCH OF EACH EDGE A FILLET ROUNDS: the whole edge, or the span from `start` to `end` along it, shares of its length from its first vertex - the rest of the edge left sharp, the rounding closed at each end of the span by a flat cap square to the edge.
 - `pub enum FilletSection` - THE CURVE ACROSS A FILLET, between the lines where it touches its two faces - the lines the ball of its radius touches them along: the arc of that ball; a conic of shoulder `rho` tangent to the faces there (0.5 a parabola, under it flatter, over it fuller - the arc at 90 deg is 0.4142); or a curve that bends at each face as the face bends across it, so the faces flow into it with no step of curvature (the patch where three or more roundings meet at a corner meets them smoothly, not with their curvature).
+- `fn unit_weight() -> Value` - The weight of the tangency a fillet written before it was kept holds: the curve the kernel lays of itself.
 - `pub enum FilletBy` - WHAT THE SIZE OF A FILLET IS: the radius of the ball rolled along its edges, or the chord - the width of the rounding across its edge, between the lines where it touches its two faces, kept whatever the angle between them.
 - `pub enum FilletCorner` - HOW THE ROUNDINGS OF A FILLET MEET AT A CORNER of three or more: as they meet there (a ball where the radii are equal), or each stopped `distance` from the vertex and the corner filled between their ends.
-- `pub enum EdgeReach` - HOW FAR ALONG TANGENT EDGES A ROUNDING OR A BEVEL REACHES: the chain of edges tangent to an edge picked ("Along tangent edges" ticked, as a fresh blend opens), or the edges picked only, the blend stopping where its neighbour is tangent and not picked.
+- `pub enum BlendOverflow` - WHAT A ROUNDING OR A BEVEL DOES WHERE ITS CONTACT RUNS OFF ITS FACE past an edge into a face that is no tangent continuation of it - a lip narrower than the blend, a step it runs over: rolls along that edge, the blend held on it ("Keep edge"); or keeps touching the surface of its face past the edge and is cut where it meets the face it runs into, which it cuts in turn ("Keep surface").
+- `pub enum EdgeReach` - HOW FAR ALONG TANGENT NEIGHBOURS A PICK REACHES: the chain of what runs on tangentially from what was picked, or the picks only.
 - `pub struct VertexRadius` - A radius set at a vertex of a variable fillet.
 - `pub struct PointRadius` - A RADIUS SET AT A POINT ALONG AN EDGE of a variable fillet: the edge, how far along it from its start - as a share of its length, strictly between its ends - and the radius there.
 - `pub enum FilletTransition` - HOW A RADIUS THAT VARIES GOES from one given to the next along an edge: smoothly, flat at every radius given and never past the larger of two neighbours, or straight, in proportion to the length between them.
@@ -1335,6 +1339,7 @@ The operations that change a body in place: fillet, chamfer, shell, draft, hole,
 - `pub enum LegOrder` - How the faces of an edge are told first and second for a non-symmetric chamfer.
 - `pub enum FaceOfPair` - One of the two faces an edge runs between, first or second as its chamfer's [`LegOrder`] tells them.
 - `pub struct ShellFeature` - A body hollowed to walls, some faces opened.
+- `fn picked_only() -> EdgeReach` - The reach of a record written before it was kept: the picks only.
 - `pub enum ShellSide` - Where the wall of a shell goes from the face it is measured on.
 - `pub struct DraftFeature` - Faces tilted about their line with a neutral face, for a mould to come out.
 - `pub enum Pull` - A direction along a normal: the normal itself or its reverse.

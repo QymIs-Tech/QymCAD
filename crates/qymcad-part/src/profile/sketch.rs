@@ -116,7 +116,7 @@ impl Hooks for Keys {
             };
             if memo != state.memo {
                 let mut next = state.clone();
-                next.slots.insert(put.slot.clone(), qymcad_tool::SlotFill { values: vec![put.value] });
+                next.slots.insert(put.slot.clone(), qymcad_tool::SlotFill::of(vec![put.value]));
                 next.memo = memo;
                 return HitAnswer::Replace(Box::new(next));
             }

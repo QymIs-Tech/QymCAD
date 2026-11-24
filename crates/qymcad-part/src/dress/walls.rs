@@ -77,6 +77,8 @@ struct Shell {
     centred: ChoiceKey,
     thickness: FieldKey,
     arrow: FaceArrow,
+    /// The switch "Tangent chain": the faces running on tangentially from a face picked are opened with it.
+    chain: SwitchKey,
 }
 
 impl Shell {
@@ -122,7 +124,11 @@ impl Shell {
         })];
         let arrow = FaceArrow::new(&open, &thickness)?;
         spec.handles = vec![arrow.spec()];
-        Ok(Shell { spec, open, side, inward, outward, centred, thickness, arrow })
+        let chain = SwitchKey::new("tangent-chain")?;
+        let mut along = kit::switch(&chain, key!("cmd-tangent-faces"));
+        along.hint = Some(builtin(key!("cmd-tangent-faces-hint")));
+        spec.switches = vec![along];
+        Ok(Shell { spec, open, side, inward, outward, centred, thickness, arrow, chain })
     }
 }
 
@@ -141,6 +147,7 @@ impl Recipe for Shell {
             ShellSide::Inward
         };
         Ok(FeatureKind::Shell(ShellFeature {
+            reach: super::edges::reach_of(inputs.lit(&self.chain)),
             source: open.source,
             open: TopoRef::picks(open.picks),
             thickness: kit::value(inputs, &self.thickness)?,
@@ -157,6 +164,7 @@ impl Recipe for Shell {
             ShellSide::Centred => &self.centred,
         };
         kit::set_mode(state, &self.side, choice);
+        kit::set_switch(state, &self.chain, super::edges::lit_of(shell.reach));
     }
 
     fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
@@ -455,9 +463,9 @@ impl Recipe for Draft {
         let mut next = state.clone();
         let again = state.values(&self.neutral).contains(&put.value);
         let neutral = if again { Vec::new() } else { vec![put.value] };
-        next.slots.insert(self.neutral.clone(), SlotFill { values: neutral });
+        next.slots.insert(self.neutral.clone(), SlotFill::of(neutral));
         let tilted: Vec<_> = state.values(&self.faces).iter().copied().filter(|v| *v != put.value).collect();
-        next.slots.insert(self.faces.clone(), SlotFill { values: tilted });
+        next.slots.insert(self.faces.clone(), SlotFill::of(tilted));
         next.memo = Memo::empty();
         HitAnswer::Replace(Box::new(next))
     }
@@ -566,6 +574,12 @@ pub(super) fn shell(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
     ];
     contract.kernel_refusal =
         Some(RefusalCase { field: recipe.thickness.clone(), value: WALL_TOO_THICK, refused: RefusalKind::Kernel });
+    // the top of the block runs on tangentially into no face: the chain opens the top alone, walled alike
+    contract.switches.push(SwitchCase {
+        mode: None,
+        switch: SwitchIs { key: recipe.chain.clone(), is: Lit::On },
+        outcome: ModeOutcome::Builds(shelled(BLOCK, WALL)),
+    });
     // The cylinder opened at its top and hollowed to the wall: the cavity a cylinder the wall in from its side and its
     // bottom.
     let inner = cylinder::RADIUS - WALL;
@@ -690,6 +704,7 @@ pub(super) fn draft(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
     }];
     contract.reopened = vec![FieldCase { field: recipe.angle.clone(), typical: DRAFT_REOPENED, outcome: changed }];
     contract.switches = vec![SwitchCase {
+        mode: None,
         switch: SwitchIs { key: recipe.flip.clone(), is: Lit::On },
         outcome: ModeOutcome::Builds(drafted(BLOCK, DRAFT_ANGLE, Pull::AgainstNormal)),
     }];

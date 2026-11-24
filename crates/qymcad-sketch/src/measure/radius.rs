@@ -230,7 +230,7 @@ impl Tool for RadiusTool {
         // a round curve picked: its sign set to the size it shows first
         let Some(shown) = first_shown(held, read) else { return answer };
         let mut next = state.clone();
-        next.slots.entry(self.round.clone()).or_default().values = vec![*value];
+        *next.slots.entry(self.round.clone()).or_default().values_mut() = vec![*value];
         self.sign.set(&mut next, shown);
         HitAnswer::Replace(Box::new(next))
     }
@@ -303,6 +303,7 @@ pub(super) fn dim_radius() -> Result<super::Built, KitFault> {
         reopened: Vec::new(),
         // laid as a reference the size holds nothing: the circle keeps its 20 and its counts
         switches: vec![SwitchCase {
+            mode: None,
             switch: SwitchIs { key: tool.reference.clone(), is: Lit::On },
             outcome: ModeOutcome::Builds(circle.clone()),
         }],

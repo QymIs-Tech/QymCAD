@@ -251,14 +251,14 @@ impl Tool for CircularTool {
             && let Some(node) = read.doc.node(*node)
             && let FeatureKind::CircularArray(array) = &node.kind
         {
-            state.slots.insert(self.keys.body.clone(), SlotFill { values: vec![body_value(array.source)] });
-            state.slots.insert(self.keys.features.clone(), SlotFill { values: feature_rows(&array.features) });
+            state.slots.insert(self.keys.body.clone(), SlotFill::of(vec![body_value(array.source)]));
+            state.slots.insert(self.keys.features.clone(), SlotFill::of(feature_rows(&array.features)));
             let axis = match &array.axis {
                 ArrayAxis::PartZ => Vec::new(),
                 ArrayAxis::Datum(axis) => vec![SlotValue::Axis(AxisRef::Datum(*axis))],
                 ArrayAxis::Body(on) => usual::axis_values(on),
             };
-            state.slots.insert(self.keys.axis.clone(), SlotFill { values: axis });
+            state.slots.insert(self.keys.axis.clone(), SlotFill::of(axis));
         }
         Ok(state)
     }

@@ -11,9 +11,9 @@
 use qymcad_curve2::thread::{CustomProfile, Pitch, ThreadSpec, ThreadStandard};
 use qymcad_doc::{
     AugerFeature, ByStandard, ChamferCorner, ChamferFeature, ChamferSize, DraftFeature, EdgeSlot, FeatureField,
-    FilletCorner, FilletFeature, FilletSection, HelixRun, HoleFeature, HolePlace, HoleShape, PointSlot,
-    PushFaceFeature, Refusal, RemoveFaceFeature, ShellFeature, ShellSide, ThickenFeature, ThreadFeature, ThreadPitch,
-    VertexSlot,
+    FilletBy, FilletCorner, FilletFeature, FilletPartial, FilletSection, HelixRun, HoleFeature, HolePlace, HoleShape,
+    PointSlot, PushFaceFeature, Refusal, RemoveFaceFeature, ShellFeature, ShellSide, ThickenFeature, ThreadFeature,
+    ThreadPitch, VertexSlot,
 };
 use qymcad_kernel_port::Intent;
 use qymcad_math::{Angle, Length};
@@ -41,6 +41,11 @@ const ALONG: Span = Span { min: 0.01, max: 0.99 };
 /// tangents, strictly inside it - nought is the chord, one the corner; a hundredth off either end keeps the conic's
 /// middle weight within 0.0101 .. 99 (rho / (1 - rho)), which the kernel's section takes.
 const RHO: Span = Span { min: 0.01, max: 0.99 };
+
+/// The weight of the tangency of a section continuous in curvature: the kernel lays its second pole 0.15 of the way
+/// from where it touches a face to where the tangents meet at the weight 1, and takes that share strictly under 0.5 -
+/// 3.2 keeps under it; a tenth lays a section all but square at its faces.
+const TANGENCY_WEIGHT: Span = Span { min: 0.1, max: 3.2 };
 
 /// A chamfer setback.
 const SETBACK: Span = Span { min: 0.05, max: 1000.0 };
@@ -117,6 +122,12 @@ pub(super) fn fillet_takes(field: FeatureField) -> Option<Takes> {
         Some(size(CORNER_SETBACK))
     } else if field == FeatureField::Rho {
         Some(ratio(RHO))
+    } else if field == FeatureField::TangencyWeight {
+        Some(ratio(TANGENCY_WEIGHT))
+    } else if matches!(field, FeatureField::PartStart | FeatureField::PartEnd) {
+        // a span of an edge stands inside it as a point along it does; the start before the end is checked where the
+        // record enters the kernel (the rebuild's translation)
+        Some(ratio(ALONG))
     } else if matches!(field, FeatureField::OwnRadius(_) | FeatureField::PointRadius(_)) {
         // a radius along an edge is above zero: a rounding brought to a point in the middle of its edge is refused, as
         // the bar refuses it
@@ -208,7 +219,11 @@ fn run_takes(field: FeatureField) -> Option<Takes> {
 
 impl FeatureBehaviour for FilletFeature {
     fn numbers(&self) -> Vec<Number<'_>> {
-        let mut numbers = vec![listed(fillet_takes, FeatureField::Radius, key!("f-radius"), &self.radius)];
+        // a full round has no radius of its own to list: the kernel finds the one its faces hold
+        let mut numbers = Vec::new();
+        if self.by != FilletBy::FullRound {
+            numbers.push(listed(fillet_takes, FeatureField::Radius, key!("f-radius"), &self.radius));
+        }
         for (index, vertex) in (0_u32..).zip(&self.at_vertices) {
             numbers.push(listed(
                 fillet_takes,
@@ -222,6 +237,13 @@ impl FeatureBehaviour for FilletFeature {
         }
         if let FilletSection::Conic { rho } = &self.section {
             numbers.push(listed(fillet_takes, FeatureField::Rho, key!("f-rho"), rho));
+        }
+        if let FilletSection::CurvatureContinuous = &self.section {
+            numbers.push(listed(fillet_takes, FeatureField::TangencyWeight, key!("f-tangency-weight"), &self.tangency));
+        }
+        if let FilletPartial::Span { start, end } = &self.partial {
+            numbers.push(listed(fillet_takes, FeatureField::PartStart, key!("f-part-start"), start));
+            numbers.push(listed(fillet_takes, FeatureField::PartEnd, key!("f-part-end"), end));
         }
         for (index, own) in (0_u32..).zip(&self.edge_radii) {
             numbers.push(listed(

@@ -13,10 +13,11 @@ use qymcad_doc::{
     ThickenFeature, ThickenJoin, ThreadFeature, ThreadPitch, TopoRef, VertexSlot,
 };
 use qymcad_kernel_port::{
-    ChamferAsk, ChamferSize, DraftAsk, EdgeChamfer, EdgeChoice, EdgeRadius, FilletAsk, FilletCorner, FilletRadius,
-    FilletSection, Hand, HelicalAsk, HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool,
-    KernelRefusal, NameId, OpKind, PickedBy, PickedEdge, PlateJoin, PushAsk, RadiusAlong, RadiusAt, RadiusTransition,
-    Recess, ReferenceFace, RefusalReason, RoleSources, ShellAsk, ShellSide, SiteName, ThickenAsk, Work,
+    BlendOverflow, ChamferAsk, ChamferSize, DraftAsk, EdgeChamfer, EdgeChoice, EdgeRadius, FilletAsk, FilletCorner,
+    FilletPartial, FilletRadius, FilletSection, Hand, HelicalAsk, HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth,
+    HoleSite, HoleTool, KernelRefusal, NameId, OpKind, PickedBy, PickedEdge, PlateJoin, PushAsk, RadiusAlong, RadiusAt,
+    RadiusTransition, Recess, ReferenceFace, RefusalReason, RoleSources, ShellAsk, ShellSide, SiteName, ThickenAsk,
+    Work,
 };
 use qymcad_math::{Angle, AxisLine, Box2, Frame3, Length, Plane, tol};
 use qymcad_mesh::EdgeShape;
@@ -62,6 +63,8 @@ pub(super) fn fillet(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result
     let radius = radius_of(ctx, Rounded { node, body, fillet: f, edges: &resolved.names }, &mut found)?;
     let roles = blend_roles(&f.edges, &resolved);
     let work = Work::Fillet(FilletAsk {
+        partial: partial_of(ctx, node, f)?,
+        overflow: overflow_of(f.overflow),
         edges: EdgeChoice::Named { edges: resolved.names.clone() },
         radius,
         chain: reach_of(f.reach),
@@ -86,6 +89,14 @@ struct Rounded<'a> {
 /// carried into `found`.
 fn radius_of(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<FilletRadius, Refusal> {
     let Rounded { node, fillet: f, .. } = on;
+    // a full round reads no radius and takes no law along its edges: one a file or a plugin gave it is refused, not
+    // dropped in silence
+    if f.by == FilletBy::FullRound {
+        if !f.edge_radii.is_empty() || !f.at_vertices.is_empty() || !f.along.is_empty() {
+            return Err(RebuildRefusal::EdgeRadiiMixed.of_node(node));
+        }
+        return Ok(FilletRadius::FullRound);
+    }
     let radius = ctx.length(node, FeatureField::Radius)?;
     if !f.edge_radii.is_empty() {
         if f.by == FilletBy::Chord || !f.at_vertices.is_empty() || !f.along.is_empty() {
@@ -94,9 +105,11 @@ fn radius_of(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<F
         return Ok(FilletRadius::PerEdge { default: radius, sets: own_radii(ctx, on, found)? });
     }
     if f.at_vertices.is_empty() && f.along.is_empty() {
-        return Ok(match f.by {
-            FilletBy::Radius => FilletRadius::Constant { radius },
-            FilletBy::Chord => FilletRadius::Chord { width: radius },
+        // a full round has gone back above: what is left is the radius or the chord
+        return Ok(if f.by == FilletBy::Chord {
+            FilletRadius::Chord { width: radius }
+        } else {
+            FilletRadius::Constant { radius }
         });
     }
     if f.by == FilletBy::Chord {
@@ -116,13 +129,14 @@ fn radius_of(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<F
 
 /// The edges of a fillet given radii of their own, as sets of names and their radii; an edge named twice refused.
 fn own_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<EdgeRadius>, Refusal> {
-    let Rounded { node, body, fillet: f, .. } = on;
+    let Rounded { node, body, fillet: f, edges } = on;
     let of = OwnSetsOf {
         node,
         body,
         picks: f.edge_radii.iter().map(|own| &own.edge).collect(),
         what: key!("rebuild-what-fillet-edges"),
         twice: RebuildRefusal::EdgeRadiusTwice,
+        among: Some(edges),
     };
     own_sets(ctx, of, found)?
         .into_iter()
@@ -140,6 +154,9 @@ struct OwnSetsOf<'a> {
     what: qymcad_phrase::Key,
     /// The refusal of an edge named in two sets.
     twice: RebuildRefusal,
+    /// The edges the blend takes, where every edge of a set must be one of them: a size of an edge the blend does not
+    /// take sizes nothing. `None` where an edge of the list may be any (the edges a chamfer flips).
+    among: Option<&'a [NameId]>,
 }
 
 /// The edges of a set and the place its values are kept at.
@@ -152,7 +169,7 @@ struct OwnSet {
 /// on the way written to `found`; an edge named in two sets refused as `twice` says. The one rule of the sets of a
 /// fillet's radii and of a chamfer's sizes.
 fn own_sets(ctx: &Ctx<'_>, of: OwnSetsOf<'_>, found: &mut Vec<Found>) -> Result<Vec<OwnSet>, Refusal> {
-    let OwnSetsOf { node, body, picks, what: said, twice } = of;
+    let OwnSetsOf { node, body, picks, what: said, twice, among } = of;
     let mut sets = Vec::with_capacity(picks.len());
     let mut seen = std::collections::HashSet::new();
     for (index, pick) in picks.into_iter().enumerate() {
@@ -160,6 +177,9 @@ fn own_sets(ctx: &Ctx<'_>, of: OwnSetsOf<'_>, found: &mut Vec<Found>) -> Result<
         found.extend(carried(&resolved));
         if !resolved.names.iter().all(|name| seen.insert(*name)) {
             return Err(twice.of_node(node));
+        }
+        if among.is_some_and(|edges| resolved.names.iter().any(|name| !edges.contains(name))) {
+            return Err(RebuildRefusal::EdgeSetOffEdges.of_node(node));
         }
         sets.push(OwnSet { edges: resolved.names.clone(), slot: EdgeSlot { index: qymcad_value::count32(index) } });
     }
@@ -201,11 +221,36 @@ fn point_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result
         along.push(RadiusAlong {
             edge: one.name,
             from: ctx.edge_start(body, one.name)?,
+            toward: ctx.edge_toward(body, one.name)?,
             share,
             radius: ctx.length(node, FeatureField::PointRadius(slot))?,
         });
     }
     Ok(along)
+}
+
+/// How much of each edge a fillet rounds, as the kernel takes it: a span with laws of the radius along the whole edge,
+/// or ending where it starts, is refused here, where the record enters the kernel - a file read straight into a
+/// rebuild reaches no check of the session.
+fn partial_of(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result<FilletPartial, Refusal> {
+    let qymcad_doc::FilletPartial::Span { .. } = f.partial else { return Ok(FilletPartial::Whole) };
+    if !f.at_vertices.is_empty() || !f.along.is_empty() || !f.edge_radii.is_empty() {
+        return Err(RebuildRefusal::SpanWithLaws.of_node(node));
+    }
+    let start = ctx.share(node, FeatureField::PartStart)?;
+    let end = ctx.share(node, FeatureField::PartEnd)?;
+    if end.share <= start.share {
+        return Err(RebuildRefusal::SpanBackwards.of_node(node));
+    }
+    Ok(FilletPartial::Span { start, end })
+}
+
+/// What a blend does where its contact runs off its face, as the kernel takes it.
+fn overflow_of(overflow: qymcad_doc::BlendOverflow) -> BlendOverflow {
+    match overflow {
+        qymcad_doc::BlendOverflow::KeepEdge => BlendOverflow::KeepEdge,
+        qymcad_doc::BlendOverflow::KeepSurface => BlendOverflow::KeepSurface,
+    }
 }
 
 /// How the roundings of a fillet of the document meet at a corner, as the kernel is asked: the setback read as the
@@ -224,7 +269,9 @@ fn section_of(ctx: &Ctx<'_>, node: Id<Node>, section: &DocFilletSection) -> Resu
     Ok(match section {
         DocFilletSection::Circular => FilletSection::Circular,
         DocFilletSection::Conic { .. } => FilletSection::Conic { rho: ctx.share(node, FeatureField::Rho)? },
-        DocFilletSection::CurvatureContinuous => FilletSection::CurvatureContinuous,
+        DocFilletSection::CurvatureContinuous => {
+            FilletSection::CurvatureContinuous { weight: ctx.share(node, FeatureField::TangencyWeight)? }
+        }
     })
 }
 
@@ -285,6 +332,7 @@ pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Resu
         picks: f.edge_sizes.iter().map(|own| &own.edge).collect(),
         what: key!("rebuild-what-chamfer-edges"),
         twice: RebuildRefusal::EdgeSizeTwice,
+        among: Some(&resolved.names),
     };
     let sets = own_sets(ctx, of, &mut found)?
         .into_iter()
@@ -301,6 +349,7 @@ pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Resu
     let turned = turned_edges(ctx, &turning, &mut found)?;
     let roles = blend_roles(&f.edges, &resolved);
     let work = Work::Chamfer(ChamferAsk {
+        overflow: overflow_of(f.overflow),
         edges: EdgeChoice::Named { edges: resolved.names.clone() },
         size,
         sets,
@@ -339,6 +388,7 @@ fn turned_edges(ctx: &Ctx<'_>, on: &Turning<'_>, found: &mut Vec<Found>) -> Resu
         picks: f.reference.turned.iter().collect(),
         what: key!("rebuild-what-chamfer-edges"),
         twice: RebuildRefusal::EdgeTurnedTwice,
+        among: None,
     };
     for set in own_sets(ctx, of, found)? {
         for edge in set.edges {
@@ -404,7 +454,7 @@ pub(super) fn shell(ctx: &Ctx<'_>, node: Id<Node>, f: &ShellFeature) -> Result<A
         DocShellSide::Centred => ShellSide::Centred,
     };
     let thickness = ctx.length(node, FeatureField::Thickness)?;
-    let work = Work::Shell(ShellAsk { thickness, side, open: open.names.clone() });
+    let work = Work::Shell(ShellAsk { reach: reach_of(f.reach), thickness, side, open: open.names.clone() });
     Ok(Asked::on(Some(ctx.held(body)?), work).found(carried(&open)).one_piece())
 }
 

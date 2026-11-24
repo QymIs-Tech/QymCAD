@@ -8,7 +8,7 @@ use qymcad_math::Point3;
 use qymcad_phrase::key;
 use qymcad_tool::{
     Aim, ChoiceKey, FieldCase, FixtureCase, ItemCase, ItemField, Lit, ModeCase, ModeIs, ModeKey, ModeOutcome, Outcome,
-    RefusalCase, RefusalKind, SwitchCase, SwitchIs, Within, WorkbenchId,
+    RefusalCase, RefusalKind, SequenceCase, SequenceOutcome, SlotHeld, SwitchCase, SwitchIs, Within, WorkbenchId,
 };
 
 use super::super::edges::{FILLET_TOO_WIDE, TOP_FRONT, WIDE};
@@ -125,16 +125,26 @@ pub(in crate::dress) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFau
     // The swap chooses the face the first setback is measured on; two equal setbacks cut the same either way.
     // The edges picked only cut the top front edge alike: no tangent edge runs on from it.
     contract.switches = vec![
+        // "Side" is offered off the symmetric chamfer: two distances chosen first
         SwitchCase {
+            mode: Some(ModeIs { group: recipe.size.clone(), choice: recipe.two.clone() }),
             switch: SwitchIs { key: recipe.swap.clone(), is: Lit::On },
             outcome: ModeOutcome::Builds(cut.clone()),
         },
         SwitchCase {
+            mode: None,
             switch: SwitchIs { key: recipe.tangent.clone(), is: Lit::Off },
+            outcome: ModeOutcome::Builds(cut.clone()),
+        },
+        // the bevel of the edge picked stays on its faces: kept on the surface past an edge it cuts alike
+        SwitchCase {
+            mode: None,
+            switch: SwitchIs { key: recipe.surface.clone(), is: Lit::On },
             outcome: ModeOutcome::Builds(cut.clone()),
         },
         // the edge picked takes the size of its own fields, which open at the chamfer's
         SwitchCase {
+            mode: None,
             switch: SwitchIs { key: recipe.per_edge.clone(), is: Lit::On },
             outcome: ModeOutcome::Builds(cut.clone()),
         },
@@ -162,11 +172,7 @@ pub(in crate::dress) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFau
             ),
         },
     ];
-    contract.items = vec![ItemCase {
-        at: ItemField { field: recipe.own.leg.clone(), item: 0 },
-        typical: CHAMFER_REOPENED,
-        outcome: changed.clone(),
-    }];
+    contract.items = edge_items(&recipe);
     // one edge has no corner of three: mitred or blended it is cut alike; the corner of three below tells them apart
     let mode = |group: &ModeKey, choice: &ChoiceKey| ModeIs { group: group.clone(), choice: choice.clone() };
     contract.modes = [&recipe.symmetric, &recipe.two, &recipe.angled]
@@ -176,6 +182,8 @@ pub(in crate::dress) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFau
         .map(|mode| ModeCase { mode, outcome: ModeOutcome::Builds(cut.clone()) })
         .collect();
     contract.modes.extend(rule_cases(&recipe));
+    contract.sequences = flip_sequences(&recipe);
+    contract.sequences.push(kit::chain_sequence()?);
     // a click on a corner of the body takes the edge nearest it, as the released chamfer took it (`pick_edge_3d`:
     // only the fillet ranks a corner over an edge), so a corner is no wrong pick of the chamfer
     let mut fixtures = vec![FixtureCase {
@@ -211,6 +219,58 @@ pub(in crate::dress) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFau
     contract.kernel_refusal =
         Some(RefusalCase { field: recipe.leg.clone(), value: FILLET_TOO_WIDE, refused: RefusalKind::Kernel });
     Ok(Dressing { tool: Dressed::tool(recipe), contract })
+}
+
+/// THE SIZE OF EACH EDGE TYPED AT ITS FIELDS: the fields of each edge stand while "Size per edge" is ticked, the second
+/// leg and the angle in their forms; the leg of the edge reopened, its second leg and its angle against the chamfer's
+/// leg.
+fn edge_items(recipe: &Chamfer) -> Vec<ItemCase> {
+    let changed = chamfered(BLOCK, CHAMFER_REOPENED);
+    // the fields of each edge stand while "Size per edge" is ticked, the second leg and the angle in their forms
+    let per_edge = Some(SwitchIs { key: recipe.per_edge.clone(), is: Lit::On });
+    let in_form = |choice: &ChoiceKey| Some(ModeIs { group: recipe.size.clone(), choice: choice.clone() });
+    vec![
+        ItemCase {
+            mode: None,
+            switch: per_edge.clone(),
+            at: ItemField { field: recipe.own.leg.clone(), item: 0 },
+            typical: CHAMFER_REOPENED,
+            outcome: changed,
+        },
+        ItemCase {
+            mode: in_form(&recipe.two),
+            switch: per_edge.clone(),
+            at: ItemField { field: recipe.own.leg2.clone(), item: 0 },
+            typical: EDGE_SECOND_LEG,
+            outcome: two_legged(BLOCK, TwoLegs { first: CHAMFER_LEG, second: EDGE_SECOND_LEG }),
+        },
+        ItemCase {
+            mode: in_form(&recipe.angled),
+            switch: per_edge,
+            at: ItemField { field: recipe.own.angle.clone(), item: 0 },
+            typical: EDGE_ANGLE,
+            outcome: two_legged(
+                BLOCK,
+                TwoLegs { first: CHAMFER_LEG, second: CHAMFER_LEG * EDGE_ANGLE.to_radians().tan() },
+            ),
+        },
+    ]
+}
+
+/// THE EDGE FLIPPED: with two distances chosen, the top front edge clicked, "Flip an edge" pressed and the edge clicked
+/// lies picked and flipped; clicked once more it lies as asked again, still picked.
+fn flip_sequences(recipe: &Chamfer) -> Vec<SequenceCase> {
+    let mode = Some(ModeIs { group: recipe.size.clone(), choice: recipe.two.clone() });
+    let edge = || Aim::Edge(TOP_FRONT);
+    let flip = || Aim::Press(recipe.turning.press.clone());
+    let held = |flipped| {
+        SequenceOutcome::Holds(vec![
+            SlotHeld { slot: recipe.edges.clone(), count: 1 },
+            SlotHeld { slot: recipe.turning.slot.clone(), count: flipped },
+        ])
+    };
+    let case = |clicks, outcome| SequenceCase { fixture: None, mode: mode.clone(), clicks, outcome };
+    vec![case(vec![edge(), flip(), edge()], held(1)), case(vec![edge(), flip(), edge(), edge()], held(0))]
 }
 
 /// The rules of the edges and what each makes of the ordinary clicks.

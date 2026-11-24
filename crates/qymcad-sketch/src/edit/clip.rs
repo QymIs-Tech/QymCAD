@@ -58,7 +58,7 @@ impl EditHooks for Clip {
         match sheet_point(pick, sketch).map(SlotValue::Sheet) {
             Some(value) => {
                 let mut next = state.clone();
-                next.slots.insert(BASE, SlotFill { values: vec![value] });
+                next.slots.insert(BASE, SlotFill::of(vec![value]));
                 HitAnswer::Finish(Box::new(next))
             }
             None => usual::fill_by_wants(&self.spec, state, pick),
@@ -131,6 +131,8 @@ fn clip(how: ClipHow) -> Result<Built, KitFault> {
     contract.skips.push(Skip { point: ContractPoint::WrongPicks, why: SkipWhy::TakesEveryClick });
     // with the line taken, a click on the upright line is the base point, not more to take
     contract.sequences = vec![SequenceCase {
+        fixture: None,
+        mode: None,
         clicks: vec![Aim::Sheet(Point2 { x: 0.0, y: 10.0 })],
         outcome: SequenceOutcome::Builds(Outcome::Unchanged),
     }];

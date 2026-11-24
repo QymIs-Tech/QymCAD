@@ -61,6 +61,8 @@ fn bend(stations: &[CurvatureStation], want: Bends) -> bool {
 fn rounded(k: &mut Kernel, body: u64, at: Point3, r: f64) {
     let edge = k.edge(body, at);
     let work = Work::Fillet(FilletAsk {
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },
         radius: FilletRadius::Constant { radius: Length::mm(r) },
         chain: ChainReach::Tangent,

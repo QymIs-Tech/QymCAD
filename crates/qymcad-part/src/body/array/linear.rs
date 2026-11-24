@@ -438,8 +438,8 @@ impl Tool for LinearTool {
         let Some(FeatureKind::LinearArray(array)) = read.doc.node(*node).map(|node| &node.kind) else {
             return Ok(state);
         };
-        state.slots.insert(self.keys.body.clone(), SlotFill { values: vec![body_value(array.source)] });
-        state.slots.insert(self.keys.features.clone(), SlotFill { values: feature_rows(&array.features) });
+        state.slots.insert(self.keys.body.clone(), SlotFill::of(vec![body_value(array.source)]));
+        state.slots.insert(self.keys.features.clone(), SlotFill::of(feature_rows(&array.features)));
         let rows = [&array.first, &array.second, &array.third];
         for (direction, row) in self.keys.directions.iter().zip(rows) {
             let choice = match &row.step {
@@ -455,7 +455,7 @@ impl Tool for LinearTool {
                             SlotValue::Item(Picked { item: ItemRef::Body(body), sub: Some(SubRef::edge(body, name)) })
                         })
                         .collect();
-                    state.slots.insert(direction.edge.clone(), SlotFill { values });
+                    state.slots.insert(direction.edge.clone(), SlotFill::of(values));
                     self.keys.choices.edge.clone()
                 }
             };
@@ -534,10 +534,12 @@ fn linear_contract(tool: &LinearTool) -> Result<ToolContract, PartFault> {
         reopened,
         switches: vec![
             SwitchCase {
+                mode: None,
                 switch: SwitchIs { key: keys.second.clone(), is: Lit::On },
                 outcome: ModeOutcome::Builds(grid),
             },
             SwitchCase {
+                mode: None,
                 switch: SwitchIs { key: keys.third.clone(), is: Lit::On },
                 outcome: ModeOutcome::Builds(row.clone()),
             },

@@ -277,7 +277,8 @@ pub(crate) fn walk_every_record(edit: &mut Edit<'_>, w: &mut dyn Walker) {
 
 /// The nodes that made the element a name names: the node of a face; the nodes of the two faces of an edge; the nodes
 /// of the faces of the edges of a vertex. A name the table does not hold names no node.
-pub(crate) fn nodes_of_name(table: &NameTable, name: NameId) -> Vec<Id<Node>> {
+#[must_use]
+pub fn nodes_of_name(table: &NameTable, name: NameId) -> Vec<Id<Node>> {
     let mut faces = Vec::new();
     if table.face_name(name).is_some() {
         faces.push(name);

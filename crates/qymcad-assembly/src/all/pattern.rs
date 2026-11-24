@@ -602,7 +602,7 @@ impl Recipe for Pattern {
         let ReopenTarget::CompPattern(id) = *target else { return Ok(state) };
         let Some(record) = read.doc.comp_pattern(id) else { return Ok(state) };
         let keys = &self.keys;
-        state.slots.insert(keys.source.clone(), SlotFill { values: vec![row_value(AnyId::Component(record.source))] });
+        state.slots.insert(keys.source.clone(), SlotFill::of(vec![row_value(AnyId::Component(record.source))]));
         let clones = match record.made {
             CopiesMade::Clones => Lit::On,
             CopiesMade::Parts => Lit::Off,
@@ -615,9 +615,7 @@ impl Recipe for Pattern {
             }
             CompPatternLayout::Circular { axis: CompPatternAxis::Datum(axis), .. } => {
                 state.modes.insert(keys.layout.clone(), keys.circular.clone());
-                state
-                    .slots
-                    .insert(keys.axis.clone(), SlotFill { values: vec![SlotValue::Axis(AxisRef::Datum(*axis))] });
+                state.slots.insert(keys.axis.clone(), SlotFill::of(vec![SlotValue::Axis(AxisRef::Datum(*axis))]));
             }
             CompPatternLayout::Circular { axis: CompPatternAxis::Fixed { origin: _, direction }, .. } => {
                 state.modes.insert(keys.layout.clone(), keys.circular.clone());
@@ -627,7 +625,7 @@ impl Recipe for Pattern {
             }
             CompPatternLayout::Circular { axis: CompPatternAxis::Body(on), .. } => {
                 state.modes.insert(keys.layout.clone(), keys.circular.clone());
-                state.slots.insert(keys.axis.clone(), SlotFill { values: usual::axis_values(on) });
+                state.slots.insert(keys.axis.clone(), SlotFill::of(usual::axis_values(on)));
             }
         }
         Ok(state)
@@ -709,11 +707,13 @@ fn built() -> Result<Built, KitFault> {
         ],
         switches: vec![
             SwitchCase {
+                mode: None,
                 switch: SwitchIs { key: keys.two.clone(), is: Lit::On },
                 outcome: ModeOutcome::Builds(instances(6)),
             },
             // the copies parts of their own: three parts still
             SwitchCase {
+                mode: None,
                 switch: SwitchIs { key: keys.clones.clone(), is: Lit::Off },
                 outcome: ModeOutcome::Builds(instances(3)),
             },

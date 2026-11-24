@@ -198,8 +198,13 @@ impl Kernel {
 
     /// `ask` applied, its names taken into the table.
     pub(crate) fn apply(&mut self, ask: Ask) -> Result<Landed, KernelRefusal> {
+        self.apply_hearing(ask, &NeverStop)
+    }
+
+    /// `ask` applied with `stop` heard on the way, its names taken into the table.
+    pub(crate) fn apply_hearing(&mut self, ask: Ask, stop: &dyn Stop) -> Result<Landed, KernelRefusal> {
         let op = self.operation(ask);
-        let landed = self.session.apply(&op, &NeverStop)?;
+        let landed = self.session.apply(&op, stop)?;
         self.table.take(&landed.names.new_names);
         Ok(landed)
     }

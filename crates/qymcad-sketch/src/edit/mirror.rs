@@ -91,7 +91,7 @@ impl EditHooks for Mirror {
         };
         let mut state =
             usual::reopen_from_values(&self.spec, &ReopenTarget::SketchItem(AnyId::Pattern(pattern.id)), &read.doc)?;
-        state.slots.insert(WHAT, SlotFill { values: source_values(pattern, sketch) });
+        state.slots.insert(WHAT, SlotFill::of(source_values(pattern, sketch)));
         Ok(state)
     }
 

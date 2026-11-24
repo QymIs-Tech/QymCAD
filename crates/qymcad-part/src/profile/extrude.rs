@@ -362,7 +362,7 @@ impl Hooks for Keys {
             Extent::ToPlane { plane, side: _ } => {
                 // a base or a datum plane gives itself back, with no body asked: the part may have none yet
                 let values = plane_value(plane, || read.facts.part_body(record.part)).into_iter().collect();
-                state.slots.insert(self.face.clone(), SlotFill { values });
+                state.slots.insert(self.face.clone(), SlotFill::of(values));
                 &self.to_face
             }
         };

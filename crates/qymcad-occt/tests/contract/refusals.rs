@@ -118,8 +118,12 @@ fn rows() -> Vec<Row> {
                     Work::CopyFaces(FaceSet { faces: vec![top] }),
                     Intent::ChangesFaces,
                 ))?;
-                let work =
-                    Work::Shell(ShellAsk { thickness: Length::mm(1.0), side: ShellSide::Inward, open: vec![top] });
+                let work = Work::Shell(ShellAsk {
+                    reach: qymcad_kernel_port::ChainReach::Asked,
+                    thickness: Length::mm(1.0),
+                    side: ShellSide::Inward,
+                    open: vec![top],
+                });
                 k.apply(Ask::on(Lands { body: OUT, from: 3 }, work, Intent::ChangesFaces))
             },
         },
@@ -131,7 +135,12 @@ fn rows() -> Vec<Row> {
             reason: "NothingNamed",
             run: |k| {
                 with_block(k);
-                let work = Work::Shell(ShellAsk { thickness: Length::mm(1.0), side: ShellSide::Inward, open: vec![] });
+                let work = Work::Shell(ShellAsk {
+                    reach: qymcad_kernel_port::ChainReach::Asked,
+                    thickness: Length::mm(1.0),
+                    side: ShellSide::Inward,
+                    open: vec![],
+                });
                 k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::RemovesVolumeInside))
             },
         },
@@ -150,8 +159,12 @@ fn rows() -> Vec<Row> {
             reason: "FacesNotFound",
             run: |k| {
                 with_block(k);
-                let work =
-                    Work::Shell(ShellAsk { thickness: Length::mm(1.0), side: ShellSide::Inward, open: vec![stale()] });
+                let work = Work::Shell(ShellAsk {
+                    reach: qymcad_kernel_port::ChainReach::Asked,
+                    thickness: Length::mm(1.0),
+                    side: ShellSide::Inward,
+                    open: vec![stale()],
+                });
                 k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::RemovesVolumeInside))
             },
         },
@@ -203,8 +216,12 @@ fn rows() -> Vec<Row> {
             run: |k| {
                 k.cylinder(2);
                 let top = k.face(2, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: 0.0, y: 0.0, z: 10.0 });
-                let work =
-                    Work::Shell(ShellAsk { thickness: Length::mm(6.0), side: ShellSide::Inward, open: vec![top] });
+                let work = Work::Shell(ShellAsk {
+                    reach: qymcad_kernel_port::ChainReach::Asked,
+                    thickness: Length::mm(6.0),
+                    side: ShellSide::Inward,
+                    open: vec![top],
+                });
                 k.apply(Ask::on(Lands { body: OUT, from: 2 }, work, Intent::RemovesVolumeInside))
             },
         },

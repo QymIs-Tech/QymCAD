@@ -317,6 +317,7 @@ fn a_body_carries_its_name_through_a_shell_and_a_rounding() {
     let hollow = feature(
         &mut bench,
         FeatureKind::Shell(ShellFeature {
+            reach: qymcad_doc::EdgeReach::PickedOnly,
             source: BodyRef::from(BodyKey::own(cube)),
             open,
             thickness: Value::literal(2.0),
@@ -340,6 +341,7 @@ fn a_body_carries_its_name_through_a_shell_and_a_rounding() {
     let rounded = feature(
         &mut bench,
         FeatureKind::Fillet(FilletFeature {
+            partial: qymcad_doc::FilletPartial::Whole,
             source: shell_body,
             edges: TopoRef::picks(vec![edge]),
             radius: Value::literal(1.0),
@@ -351,6 +353,8 @@ fn a_body_carries_its_name_through_a_shell_and_a_rounding() {
             corner: qymcad_doc::FilletCorner::Ball,
             by: qymcad_doc::FilletBy::Radius,
             section: qymcad_doc::FilletSection::Circular,
+            tangency: Value::literal(1.0),
+            overflow: qymcad_doc::BlendOverflow::KeepEdge,
         }),
     );
     let housing = DisplayName::Given(String::from("Housing"));
