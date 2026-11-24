@@ -171,6 +171,7 @@ fn a_wall_of_any_thickness_on_a_rounded_and_bevelled_block_holds_its_volume() {
                 edges: EdgeChoice::Named { edges: vec![bevelled] },
                 size: ChamferSize::Equal { leg: qymcad_math::Length::mm(BEVEL) },
                 sets: Vec::new(),
+                turned: Vec::new(),
                 chain: qymcad_kernel_port::ChainReach::Tangent,
                 corner: qymcad_kernel_port::ChamferCorner::Flat,
             });

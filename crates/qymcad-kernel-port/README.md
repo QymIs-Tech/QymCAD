@@ -53,7 +53,8 @@ Building:
     at points along them, smooth or straight between - or a radius per set of edges, two on
     one chain of tangent edges refused; the curve across them the arc, a conic of a shoulder, or a curve continuous
     in curvature with its faces, its corner patches smooth) and chamfers (one leg, two legs, or a leg and an angle,
-    or a size per set of edges, two on one chain of tangent edges refused and a mitred corner of three refused),
+    or a size per set of edges, two on one chain of tangent edges refused and a mitred corner of three refused, each
+    edge asked able to lay its first leg on the other face of its pair - `ChamferAsk.turned`),
     reaching along the tangent chain of the edges asked or the edges asked only, the corners of roundings met there
     or set back, the bevels of a chamfer met in a flat patch, mitred or blended standing back
 - `ShellAsk`, `ThickenAsk`, `DraftAsk`, `PushAsk`, `FaceSet`, `SplitFacesAsk`, `OffsetAsk`, `PatchAsk`, `ReplaceAsk`,
@@ -86,7 +87,7 @@ Questions:
   `MeshStep` - a held body tessellated, by THE tessellation rule of the program
 
 Names:
-- `FaceName`, `FaceName::whole`, `FaceRole`, `NameSource`, `CutOff`, `Side`, `EdgeName`, `FacePair`, `EndFaces`,
+- `FaceName`, `FaceName::whole`, `FaceRole`, `NameSource`, `CutOff`, `Side`, `EdgeName`, `FacePair`, `FacePair::holds` (whether an edge so named runs along a face), `EndFaces`,
   `VertexName`, `VertexEnd` - topological names as values
 - `VertexName::of`, `VertexName::of_meetings`, `VertexName::at_end`, `VertexName::on`, `VertexName::end` - the name of a
   vertex: by the edges meeting there, or by the one edge that ends there alone and which end of it; the same place on

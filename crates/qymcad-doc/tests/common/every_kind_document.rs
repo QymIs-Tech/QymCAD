@@ -349,7 +349,12 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
         source: on.body,
         edges: edge_picks(3),
         size: ChamferSize::TwoDistances { first: first.value, second: second.value },
-        reference: ChamferReference { face: None, otherwise: FaceOfPair::First, order: LegOrder::Walk },
+        reference: ChamferReference {
+            face: None,
+            otherwise: FaceOfPair::First,
+            order: LegOrder::Walk,
+            turned: vec![edge_picks(1)],
+        },
         reach: EdgeReach::PickedOnly,
         corner: ChamferCorner::Mitre,
         edge_sizes: vec![set],

@@ -157,6 +157,7 @@ fn faults_of(turn: Angle) -> Vec<String> {
                 edges: EdgeChoice::Named { edges: edges.clone() },
                 size: ChamferSize::Equal { leg: Length::mm(leg) },
                 sets: Vec::new(),
+                turned: Vec::new(),
                 chain: qymcad_kernel_port::ChainReach::Tangent,
                 corner: qymcad_kernel_port::ChamferCorner::Flat,
             }),

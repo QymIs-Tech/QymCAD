@@ -1001,6 +1001,7 @@ The walk of a node of the timeline. The record a node holds its place for (a ske
 - `pub fn node_holding(view: crate::DocView<'_>, record: AnyId) -> Option<&Node>` - THE NODE THAT HOLDS `record` IN THE TIMELINE - the node of a sketch, a datum or a pattern of components - the inverse of [`held_by`]; `None` for a record no node holds.
 - `pub fn held_by(kind: &FeatureKind) -> Option<AnyId>` - The record a node holds its place in the timeline for (a sketch, a datum, a pattern of components), if any: the record that goes with the node and the node that goes with it, the record a reader of the node reads through it.
 - `fn profiles(w: &mut dyn Walker, kind: &mut FeatureKind)` - Walks the operations that make a solid from a profile or from nothing.
+- `fn chamfer_refs(w: &mut dyn Walker, chamfer: &mut ChamferFeature)` - Walks a chamfer: its body, its edges, the edges of its sets, its reference face and the edges it turns.
 - `fn finishes(w: &mut dyn Walker, kind: &mut FeatureKind)` - Walks the operations that change a body in place.
 - `fn surfaces(w: &mut dyn Walker, kind: &mut FeatureKind)` - Walks the operations on surfaces and the splits by a plane.
 - `fn copies(w: &mut dyn Walker, kind: &mut FeatureKind)` - Walks the operations that copy, place or combine whole bodies, and the ones that bring a body from a file.

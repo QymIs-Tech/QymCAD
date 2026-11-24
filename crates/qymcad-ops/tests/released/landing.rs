@@ -96,6 +96,7 @@ impl Blend {
                     face: None,
                     otherwise: FaceOfPair::First,
                     order: qymcad_doc::LegOrder::Axes,
+                    turned: Vec::new(),
                 },
                 reach: qymcad_doc::EdgeReach::TangentChain,
                 corner: qymcad_doc::ChamferCorner::Flat,

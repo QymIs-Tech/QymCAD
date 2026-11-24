@@ -226,6 +226,10 @@ pub struct ChamferReference {
     /// How the two faces of an edge are told first and second.
     #[serde(default)]
     pub order: LegOrder,
+    /// The edges turned one by one: each lays its first leg on the other face of its pair than the face chosen or
+    /// `otherwise` gives it, as a person flips the bevel of one edge. Empty: none turned.
+    #[serde(default)]
+    pub turned: Vec<TopoRef>,
 }
 
 /// How the faces of an edge are told first and second for a non-symmetric chamfer.

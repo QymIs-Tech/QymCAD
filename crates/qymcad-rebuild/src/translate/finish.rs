@@ -258,10 +258,12 @@ pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Resu
     let body = BodyKey::from(f.source);
     let resolved = ctx.resolve(&f.edges, body, what(key!("rebuild-what-chamfer-edges")))?;
     let mut found = carried(&resolved);
+    let mut chosen_face = None;
     let from = match &f.reference.face {
         Some(face) => {
             let one = ctx.resolve_one(face, body, what(key!("rebuild-what-chamfer-face")))?;
             found.extend(carried(&one.resolved));
+            chosen_face = Some(one.name);
             ReferenceFace::Face { face: one.name }
         }
         None => match f.reference.order {
@@ -295,15 +297,59 @@ pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Resu
             Ok(EdgeChamfer { edges: set.edges, size: bevel_size(ctx, node, Bevelled { size: &own.size, keys, from })? })
         })
         .collect::<Result<Vec<_>, Refusal>>()?;
+    let turning = Turning { node, body, f, edges: &resolved.names, chosen_face };
+    let turned = turned_edges(ctx, &turning, &mut found)?;
     let roles = blend_roles(&f.edges, &resolved);
     let work = Work::Chamfer(ChamferAsk {
         edges: EdgeChoice::Named { edges: resolved.names.clone() },
         size,
         sets,
+        turned,
         chain: reach_of(f.reach),
         corner: bevel_corner_of(ctx, node, &f.corner)?,
     });
     Ok(Asked::on(Some(ctx.held(body)?), work).named(roles).found(found).lost_edges(&resolved))
+}
+
+/// What the turned edges of a chamfer are read from: its node, body and record, the edges it bevels, and the face
+/// chosen by hand.
+#[derive(Clone, Copy)]
+struct Turning<'a> {
+    node: Id<Node>,
+    body: BodyKey,
+    f: &'a ChamferFeature,
+    edges: &'a [NameId],
+    chosen_face: Option<NameId>,
+}
+
+/// THE EDGES OF A CHAMFER WHOSE FIRST LEG LIES ON THE OTHER FACE of their pair than the kernel's side names: with a
+/// face chosen by hand the kernel measures the edges on it from it and every other edge from its first side by the
+/// axes, so `otherwise` second turns each edge not on the face; and every edge the person flipped is turned on top of
+/// that - an edge turned by both lies as the rule gives it. An edge flipped twice by the person is refused.
+fn turned_edges(ctx: &Ctx<'_>, on: &Turning<'_>, found: &mut Vec<Found>) -> Result<Vec<NameId>, Refusal> {
+    let Turning { node, body, f, edges, chosen_face } = *on;
+    let on_face = |edge: NameId, face: NameId| ctx.names.edge_name(edge).is_some_and(|n| n.faces.holds(face));
+    let mut turned: Vec<NameId> = match (chosen_face, f.reference.otherwise) {
+        (Some(face), FaceOfPair::Second) => edges.iter().copied().filter(|e| !on_face(*e, face)).collect(),
+        (Some(_) | None, FaceOfPair::First) | (None, FaceOfPair::Second) => Vec::new(),
+    };
+    let of = OwnSetsOf {
+        node,
+        body,
+        picks: f.reference.turned.iter().collect(),
+        what: key!("rebuild-what-chamfer-edges"),
+        twice: RebuildRefusal::EdgeTurnedTwice,
+    };
+    for set in own_sets(ctx, of, found)? {
+        for edge in set.edges {
+            if let Some(at) = turned.iter().position(|t| *t == edge) {
+                turned.remove(at);
+            } else {
+                turned.push(edge);
+            }
+        }
+    }
+    Ok(turned)
 }
 
 /// The keys a chamfer's size is read by: the chamfer's own, or a set's at its place.

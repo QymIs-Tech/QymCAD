@@ -268,7 +268,7 @@ const char* swept_of(const QymMitreAsk& ask, const QymLimitEdge& one, double sam
     }
     if (!ask.faces_of->Contains(one.edge) || ask.faces_of->FindFromKey(one.edge).Extent() != 2)
         return "an edge does not lie between two faces";
-    const QymLegFaces legs = qym_legs_of(ask.faces_of->FindFromKey(one.edge), ask.side, ask.reference);
+    const QymLegFaces legs = qym_legs_of(ask.faces_of->FindFromKey(one.edge), ask.side, ask.reference, one.turn);
     const double tm = 0.5 * (t0 + t1);
     const gp_Pnt mid = curve.Value(tm);
     if (!side_of(w, legs.first, tm, mid, same_point, w.first) || !side_of(w, legs.second, tm, mid, same_point, w.second))

@@ -220,7 +220,12 @@ fn a_chamfer_stands_at_45_to_the_top_and_two_faces_of_a_block_at_90() {
         source: Bench::body_ref(block),
         edges: TopoRef::picks(vec![bench.pick(block, edge)]),
         size: ChamferSize::Symmetric { distance: Value::literal(2.0) },
-        reference: ChamferReference { face: None, otherwise: FaceOfPair::First, order: qymcad_doc::LegOrder::Axes },
+        reference: ChamferReference {
+            face: None,
+            otherwise: FaceOfPair::First,
+            order: qymcad_doc::LegOrder::Axes,
+            turned: Vec::new(),
+        },
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::ChamferCorner::Flat,
         edge_sizes: Vec::new(),

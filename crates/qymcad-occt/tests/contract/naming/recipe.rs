@@ -310,6 +310,7 @@ fn bevel(e: NameId, size: ChamferSize) -> Work {
         edges: EdgeChoice::Named { edges: vec![e] },
         size,
         sets: Vec::new(),
+        turned: Vec::new(),
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::ChamferCorner::Flat,
     })

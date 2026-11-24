@@ -151,17 +151,23 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
         driver,
         code!("chamfer"),
         Switched {
+            // the bottom left edge flipped: its first leg on the left side, the others' on the bottom
             picks: vec![
                 corner(HOUSING_WIDTH / 2.0, HOUSING_DEPTH, 0.0),
                 corner(0.0, HOUSING_DEPTH / 2.0, 0.0),
                 corner(0.0, HOUSING_DEPTH, HOUSING_HEIGHT / 2.0),
+                Aim::Press(qymcad_tool::PressKey::of(code!("turn-edge"))),
+                corner(0.0, HOUSING_DEPTH / 2.0, 0.0),
             ],
-            values: vec![Typed::number(code!("leg"), 1.0)],
+            values: vec![Typed::number(code!("leg"), 1.0), Typed::number(code!("leg2"), 2.0)],
             switches: Vec::new(),
-            modes: vec![mode_of(qymcad_tool::ModeKey::of(code!("corner")), code!("mitre"))],
+            modes: vec![
+                mode_of(qymcad_tool::ModeKey::of(code!("size")), code!("two-distances")),
+                mode_of(qymcad_tool::ModeKey::of(code!("corner")), code!("mitre")),
+            ],
         },
     );
-    watch.step(driver, "the three edges at the bottom back left corner of the housing bevelled 1, mitred", mitred);
+    watch.step(driver, "the three edges at the bottom back left corner of the housing bevelled 1 and 2, mitred, the bottom left flipped", mitred);
     let top = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH / 2.0, z: HOUSING_HEIGHT });
     let shelled = part_tool(driver, code!("shell"), vec![top], vec![Typed::number(code!("thickness"), 2.0)]);
     watch.step(driver, "the housing shelled 2 from its top", shelled);
@@ -345,6 +351,7 @@ fn inner_bevelled(driver: &mut Driver) -> Result<StepKind, DriverError> {
             switches: vec![switch(code!("tangent"), qymcad_tool::Lit::On)],
             modes: vec![
                 mode_of(qymcad_tool::ModeKey::of(code!("edges-by")), code!("edges-inner")),
+                mode_of(qymcad_tool::ModeKey::of(code!("size")), code!("symmetric")),
                 mode_of(qymcad_tool::ModeKey::of(code!("corner")), code!("flat")),
             ],
         },
@@ -367,6 +374,7 @@ fn lid_blended(driver: &mut Driver, part: AnyId) -> Result<StepKind, DriverError
     let values = vec![Typed::number(code!("leg"), 0.5), Typed::number(code!("setback"), 1.0)];
     let modes = vec![
         mode_of(qymcad_tool::ModeKey::of(code!("edges-by")), code!("edges-picked")),
+        mode_of(qymcad_tool::ModeKey::of(code!("size")), code!("symmetric")),
         mode_of(qymcad_tool::ModeKey::of(code!("corner")), code!("blend")),
     ];
     part_tool_switched(driver, code!("chamfer"), Switched { picks, values, switches: Vec::new(), modes })

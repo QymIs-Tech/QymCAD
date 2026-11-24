@@ -605,7 +605,7 @@ extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* 
         if (!(ask->setback >= 0.0) || !std::isfinite(ask->setback))
             return qym_not_above_zero(QymSizeName::Distance, "fillet");
         BlendJob job{cx, BlendForm::Fillet, &ask->radius, nullptr, names_of(ask->edges), reach,
-                     QymEdgeScope::TheseEdges, "fillet", {}, ask->chain, ask->setback, ask->section, ask->rho, {}};
+                     QymEdgeScope::TheseEdges, "fillet", {}, ask->chain, ask->setback, ask->section, ask->rho, {}, {}};
         return blend(*cx, *ask->source, job, out, faults);
     });
 }
@@ -622,6 +622,7 @@ extern "C" QymStatus qym_build_chamfer(const QymContext* cx, const QymChamferAsk
         if (!qym_alive(ask->source)) return qym_not_held(QymInput::Source, "chamfer");
         if (!qym_slice_ok(ask->edges)) return qym_fault("chamfer", "a list of edges with items behind a null pointer");
         if (!qym_slice_ok(ask->own)) return qym_fault("chamfer", "a list of sizes with items behind a null pointer");
+        if (!qym_slice_ok(ask->turned)) return qym_fault("chamfer", "a list of edges turned behind a null pointer");
         double reach = 0.0;
         // each size, the chamfer's and the sets', above zero and of a known form, its reference face found; the reach
         // the largest leg of them
@@ -665,7 +666,8 @@ extern "C" QymStatus qym_build_chamfer(const QymContext* cx, const QymChamferAsk
             return qym_fault("chamfer", "a corner setback below zero or not a number");
         BlendJob job{cx, BlendForm::Chamfer, nullptr, &ask->size, names_of(ask->edges), reach,
                      QymEdgeScope::TheseEdges, "chamfer", {}, ask->chain, ask->setback,
-                     QymFilletSection::Circular, 0.0, std::move(own)};
+                     QymFilletSection::Circular, 0.0, std::move(own), {}};
+        for (const QymName& name : qym_items(ask->turned)) job.turned.insert(name.bits);
         return blend(*cx, *ask->source, job, out, faults);
     });
 }

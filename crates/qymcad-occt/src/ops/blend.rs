@@ -321,7 +321,7 @@ impl Rounding<'_> {
     /// `edges` rounded together at `radius` on the body asked: a group built on a body in the same state before is
     /// answered from the memory, a copy of its body handed out.
     fn group(&self, edges: &[NameId], radius: Length) -> Result<Shape, Refused> {
-        let blended = Blended { source: self.source, edges, chain: self.chain };
+        let blended = Blended { source: self.source, edges, chain: self.chain, turned: &[] };
         let group = Group { edges, radius };
         if let Some(found) = self.memo.group(self.cx, self.state, group) {
             return found;
@@ -335,7 +335,7 @@ impl Rounding<'_> {
 /// The fillet of the chosen edges at `radius`.
 fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Result<Made, Refused> {
     let Rounding { cx, source, chain, .. } = on;
-    let blended = Blended { source, edges: &chosen.edges, chain };
+    let blended = Blended { source, edges: &chosen.edges, chain, turned: &[] };
     match radius {
         FilletRadius::Constant { radius } => {
             let radius = *radius;
@@ -486,7 +486,7 @@ fn past_room(edges: &[NameId], rooms: &[Room], radius: Length) -> Vec<FilletEdge
 /// in turn; the first that builds lands, said in yellow. Built afresh, past the memory of groups, whose key is the
 /// radius.
 fn ran_out(on: Rounding<'_>, chosen: &Chosen, radius: Length) -> Option<Made> {
-    let blended = Blended { source: on.source, edges: &chosen.edges, chain: on.chain };
+    let blended = Blended { source: on.source, edges: &chosen.edges, chain: on.chain, turned: &[] };
     RUN_OUT_OVER.iter().find_map(|over| {
         let shape = bridge::fillet(on.cx, blended, FilletSize::RunOut { radius, over: *over }, on.form).ok()?;
         let mut made = chosen.made(Attempted { shape, size: SizeTaken::AsAsked, sliver: CRACK });
@@ -500,7 +500,7 @@ fn ran_out(on: Rounding<'_>, chosen: &Chosen, radius: Length) -> Option<Made> {
 fn setback_refused(on: Rounding<'_>, chosen: &Chosen, size: FilletSize<'_>, refused: Refused) -> Refused {
     let FilletCorner::Setback { distance } = on.form.corner else { return chosen.scoped(refused) };
     // built afresh, not through the memory of groups: its key is the state of the body with the setback asked
-    let blended = Blended { source: on.source, edges: &chosen.edges, chain: on.chain };
+    let blended = Blended { source: on.source, edges: &chosen.edges, chain: on.chain, turned: &[] };
     let met = FilletForm { corner: FilletCorner::Ball, section: on.form.section };
     if bridge::fillet(on.cx, blended, size, met).is_ok() {
         Refused::of(RefusalReason::CornerSetbackNotBuilt { setback: distance }, "fillet/corner")
@@ -512,7 +512,7 @@ fn setback_refused(on: Rounding<'_>, chosen: &Chosen, size: FilletSize<'_>, refu
 /// Whether `edges` round together at `radius` as the door builds a size: at it, at the exact construction of its
 /// limiting case, or a hair short.
 fn size_builds(on: Rounding<'_>, edges: &[NameId], radius: Length) -> bool {
-    let blended = Blended { source: on.source, edges, chain: on.chain };
+    let blended = Blended { source: on.source, edges, chain: on.chain, turned: &[] };
     let work = |f: f64| on.group(edges, Length::mm(radius.mm * f));
     let limit = || bridge::limit(on.cx, blended, BlendSize::Fillet { radius }, LimitCorners::Apart);
     attempt(&Sized { size: radius, work: &work, limit: arc_limit(on.form, &limit) }).is_ok()
@@ -549,6 +549,8 @@ pub(super) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Made, Refu
     let asked = ask.sets.iter().fold(asked.count(ask.sets.len()), |a, set| {
         sized(set.edges.iter().fold(a.count(set.edges.len()), |a, edge| a.name(*edge)), set.size)
     });
+    // the edges turned, each by name: a bevel turned on one edge is another body
+    let asked = ask.turned.iter().fold(asked.count(ask.turned.len()), |a, edge| a.name(*edge));
     let cx = ocx.cx;
     let asked = match ask.corner {
         ChamferCorner::Flat => asked,
@@ -557,7 +559,7 @@ pub(super) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Made, Refu
     };
     let key = MemoKey::of(cx, source, reach_asked(asked, ask.chain))?;
     remembered(ocx, key, || {
-        let blended = Blended { source, edges: &chosen.edges, chain: ask.chain };
+        let blended = Blended { source, edges: &chosen.edges, chain: ask.chain, turned: &ask.turned };
         chamfer_work(cx, blended, &chosen, Bevel { size: ask.size, sets: &ask.sets, corner: ask.corner })
     })
 }

@@ -36,6 +36,7 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 
+#include <set>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -83,16 +84,17 @@ bool plane_out(const TopoDS_Face& f, gp_Vec& out) {
     return true;
 }
 
-/// The corner of `edge`, the first face chosen as the asymmetric chamfer chooses its reference - the one of the two the
-/// side asked names (`qym_reference_pair`), the face in `reference` where it is one of them - or false where the edge
-/// is not a straight line between two planar faces meeting convexly.
-bool corner_of(const TopoDS_Edge& edge, const QymShapeAncestors& faces_of,
+/// The corner of the edge of `one`, the first face chosen as the asymmetric chamfer chooses its reference - the one of
+/// the two the side asked names (`qym_reference_pair`), the face in `reference` where it is one of them, the other where
+/// `one` is turned - or false where the edge is not a straight line between two planar faces meeting convexly.
+bool corner_of(const QymLimitEdge& one, const QymShapeAncestors& faces_of,
                QymReferenceFaceTag side, const std::vector<TopoDS_Face>& reference, Corner& c) {
+    const TopoDS_Edge& edge = one.edge;
     BRepAdaptor_Curve curve(edge);
     if (curve.GetType() != GeomAbs_Line || !faces_of.Contains(edge)) return false;
     const QymShapeList& faces = faces_of.FindFromKey(edge);
     if (faces.Extent() != 2) return false;
-    const QymLegFaces legs = qym_legs_of(faces, side, reference);
+    const QymLegFaces legs = qym_legs_of(faces, side, reference, one.turn);
     c.first = legs.first;
     c.second = legs.second;
     const gp_Pnt a = curve.Value(curve.FirstParameter());
@@ -309,7 +311,14 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
         std::vector<QymLimitEdge> edges;
         const QymByName by = qym_find_by_name(body, TopAbs_EDGE, ask->edges);
         if (by.lost.missing > 0) return qym_names_lost(QymReason::EdgesNotFound, by.lost, "blend/limit/edges");
-        for (const QymFoundByName& one : by.found) edges.push_back(QymLimitEdge{TopoDS::Edge(one.element), one.place});
+        if (!qym_slice_ok(ask->turned)) return qym_fault("blend/limit", "a list of edges turned behind a null pointer");
+        std::set<uint64_t> turned;
+        for (const QymName& name : qym_items(ask->turned)) turned.insert(name.bits);
+        for (const QymFoundByName& one : by.found) {
+            const bool turn = turned.count(one.name.bits) > 0;
+            edges.push_back(QymLimitEdge{TopoDS::Edge(one.element), one.place,
+                                         turn ? QymLegTurn::Turned : QymLegTurn::AsAsked});
+        }
         std::vector<TopoDS_Face> reference;
         if (reference_name != nullptr) {
             const QymByName faces = qym_find_by_name(body, TopAbs_FACE, *reference_name);
@@ -339,7 +348,7 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
             for (TopExp_Explorer v(one.edge, TopAbs_VERTEX); v.More(); v.Next())
                 if (!ends.Add(v.Current())) return refused("two edges asked meet at a corner");
             Corner c;
-            if (!corner_of(one.edge, faces_of, side, reference, c))
+            if (!corner_of(one, faces_of, side, reference, c))
                 return refused("an edge is not a straight line between planar faces meeting convexly");
             Section sec{gp_Vec(), gp_Vec(), form, gp_Vec(), 0.0};
             if (angle) {
@@ -409,7 +418,8 @@ extern "C" QymStatus qym_blend_room(const QymContext* cx, const QymBlendLimitAsk
             const size_t at = one.place;
             if (at >= count) continue;
             edges[at] = TopoDS::Edge(one.element);
-            cornered[at] = corner_of(edges[at], faces_of, QymReferenceFaceTag::FirstSide, none, corners[at]) ? 1 : 0;
+            const QymLimitEdge asked{edges[at], static_cast<uint32_t>(at)};
+            cornered[at] = corner_of(asked, faces_of, QymReferenceFaceTag::FirstSide, none, corners[at]) ? 1 : 0;
         }
         const double tol = cx->tolerances.same_point;
         for (size_t i = 0; i < count; ++i) {

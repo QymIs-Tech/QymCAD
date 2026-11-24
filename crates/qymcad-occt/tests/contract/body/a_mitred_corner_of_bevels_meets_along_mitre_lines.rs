@@ -178,6 +178,7 @@ fn bevelled_along(bevel: &Bevel<'_>, chain: ChainReach) -> Result<Came, Said> {
         edges: EdgeChoice::Named { edges },
         size: bevel.size,
         sets: Vec::new(),
+        turned: Vec::new(),
         chain,
         corner: bevel.corner,
     });
@@ -517,6 +518,7 @@ fn one_after_the_other(pair: &Pair) -> Result<f64, Said> {
             edges: EdgeChoice::Named { edges: vec![edge] },
             size: equal(pair.leg),
             sets: Vec::new(),
+            turned: Vec::new(),
             chain: ChainReach::Tangent,
             corner: ChamferCorner::Flat,
         })

@@ -296,6 +296,12 @@ impl FacePair {
     pub const fn high(self) -> NameId {
         self.high
     }
+
+    /// Whether `face` is one of the two: the edge so named runs along it.
+    #[must_use]
+    pub fn holds(self, face: NameId) -> bool {
+        self.low == face || self.high == face
+    }
 }
 
 /// The two named faces meeting at the ends of an edge apart from its own two that come first in the order of names the

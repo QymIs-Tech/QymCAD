@@ -415,6 +415,7 @@ fn bevelled_first_edge(size: ChamferSize, sets: &[ChamferSize]) -> Result<f64, S
             face: None,
             otherwise: qymcad_doc::FaceOfPair::First,
             order: qymcad_doc::LegOrder::Axes,
+            turned: Vec::new(),
         },
         reach: qymcad_doc::EdgeReach::TangentChain,
         corner: qymcad_doc::ChamferCorner::Flat,
@@ -592,4 +593,116 @@ fn a_rounding_by_rule_takes_its_kind_of_edge_and_follows_the_part() {
         inner.is_some_and(|added| (added - twice).abs() < 1.0),
         "two walls: the inner edges added {inner:?}, not {twice}"
     );
+}
+
+/// How the chamfer of [`a_chamfer_turned_on_an_edge_lays_its_first_leg_on_the_other_face`] is told its sides.
+#[derive(Clone, Copy, Debug)]
+enum TurnCase {
+    /// The top front edge, no face chosen, the first side.
+    AsAsked,
+    /// The top front edge turned.
+    Turned,
+    /// The top front edge and the front right upright, the top chosen and the second side for the edges not on it.
+    FaceAndSecond,
+    /// The top front edge turned twice.
+    TurnedTwice,
+}
+
+/// The two ends of a drawn line, in either order.
+struct Ends {
+    a: qymcad_math::Point3,
+    b: qymcad_math::Point3,
+}
+
+/// The edge of the block of `node` whose drawn line runs between the two `ends`.
+fn edge_between(bench: &Bench, node: Id<Node>, ends: &Ends) -> qymcad_doc::Picked {
+    let Ends { a, b } = *ends;
+    let near = |p: &qymcad_math::Point3, q: qymcad_math::Point3| p.distance(q) < 1e-6;
+    let line = bench
+        .body(node)
+        .lines
+        .iter()
+        .find(|l| match (l.points.first(), l.points.last()) {
+            (Some(first), Some(last)) => (near(first, a) && near(last, b)) || (near(first, b) && near(last, a)),
+            _ => false,
+        })
+        .map(|l| l.name)
+        .expect("the edge of the block");
+    bench.pick(node, line)
+}
+
+/// The normals of the bevels of a chamfer of two legs 1 and 3 told its sides by `case`, or the words of its refusal.
+fn turned_bevels(case: TurnCase) -> Result<Vec<Vec3>, String> {
+    let mut bench = Bench::new("chamfer-turned");
+    let block = bench.block(BLOCK);
+    let p = |x, y, z| qymcad_math::Point3 { x, y, z };
+    let front = edge_between(&bench, block, &Ends { a: p(-10.0, -10.0, 10.0), b: p(10.0, -10.0, 10.0) });
+    let upright = edge_between(&bench, block, &Ends { a: p(10.0, -10.0, 0.0), b: p(10.0, -10.0, 10.0) });
+    let top = bench.face_towards(block, UP);
+    let mut reference = qymcad_doc::ChamferReference {
+        face: None,
+        otherwise: qymcad_doc::FaceOfPair::First,
+        order: qymcad_doc::LegOrder::Axes,
+        turned: Vec::new(),
+    };
+    let mut edges = vec![front];
+    match case {
+        TurnCase::AsAsked => {}
+        TurnCase::Turned => reference.turned = vec![TopoRef::one(front)],
+        TurnCase::FaceAndSecond => {
+            edges.push(upright);
+            reference.face = Some(TopoRef::one(bench.pick(block, top)));
+            reference.otherwise = qymcad_doc::FaceOfPair::Second;
+        }
+        TurnCase::TurnedTwice => reference.turned = vec![TopoRef::one(front), TopoRef::one(front)],
+    }
+    let spec = ChamferFeature {
+        source: Bench::body_ref(block),
+        edges: TopoRef::picks(edges),
+        size: ChamferSize::TwoDistances { first: Value::literal(1.0), second: Value::literal(3.0) },
+        reference,
+        reach: qymcad_doc::EdgeReach::PickedOnly,
+        corner: qymcad_doc::ChamferCorner::Flat,
+        edge_sizes: Vec::new(),
+    };
+    let node = bench.feature(FeatureKind::Chamfer(spec));
+    bench.settle();
+    match bench.state(node) {
+        Some(NodeOutcome::Built) => Ok(bench
+            .body(node)
+            .built
+            .faces()
+            .iter()
+            .filter_map(|f| f.face.normal())
+            .map(qymcad_math::Unit3::get)
+            .filter(|n| [n.x, n.y, n.z].iter().filter(|c| c.abs() > 0.1).count() > 1)
+            .collect()),
+        state => Err(format!("{state:?}")),
+    }
+}
+
+/// A CHAMFER TURNED ON AN EDGE LAYS ITS FIRST LEG ON THE OTHER FACE: the top front edge of the block bevelled by legs 1
+/// and 3 from its first side (the top, by the axes) leans its bevel to a normal of Z 1 / sqrt 10, turned 3 / sqrt 10;
+/// with the top chosen and the second side for the edges not on it, the top front edge measures from the top and the
+/// front right upright - on the front and the right, the front first by the axes - lays its first leg on the right, a
+/// normal of X 1 / sqrt 10, where the first side alone gives 3 / sqrt 10; an edge turned twice is refused in words.
+#[test]
+fn a_chamfer_turned_on_an_edge_lays_its_first_leg_on_the_other_face() {
+    let ten = 10.0_f64.sqrt();
+    let leaning = |normals: &[Vec3], along: fn(&Vec3) -> f64, other: fn(&Vec3) -> f64, want: f64| {
+        normals.iter().any(|n| other(n).abs() < 1e-6 && (along(n) - want).abs() < 1e-6)
+    };
+    let z = |n: &Vec3| n.z;
+    let x = |n: &Vec3| n.x;
+    let no_x = |n: &Vec3| n.x;
+    let no_z = |n: &Vec3| n.z;
+    let asked = turned_bevels(TurnCase::AsAsked).expect("the bevel as asked");
+    assert!(leaning(&asked, z, no_x, 1.0 / ten), "as asked: {asked:?}");
+    let turned = turned_bevels(TurnCase::Turned).expect("the bevel turned");
+    assert!(leaning(&turned, z, no_x, 3.0 / ten), "turned: {turned:?}");
+    let chosen = turned_bevels(TurnCase::FaceAndSecond).expect("the bevels from the top");
+    assert!(leaning(&chosen, z, no_x, 1.0 / ten), "the top front edge from the top: {chosen:?}");
+    assert!(leaning(&chosen, x, no_z, 1.0 / ten), "the upright from its second side: {chosen:?}");
+    let twice = turned_bevels(TurnCase::TurnedTwice);
+    assert!(twice.as_ref().is_err_and(|said| said.contains("rebuild-edge-turned-twice")), "turned twice: {twice:?}");
 }

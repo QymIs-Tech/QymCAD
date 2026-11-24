@@ -97,6 +97,7 @@ fn outcome(k: &mut Kernel, case: &Case) -> Outcome {
         edges: EdgeChoice::Named { edges },
         size: case.size,
         sets,
+        turned: Vec::new(),
         chain: ChainReach::Tangent,
         corner: case.corner,
     });

@@ -92,6 +92,7 @@ fn chamfer(edges: Vec<NameId>, leg: f64) -> Work {
         edges: EdgeChoice::Named { edges },
         size: ChamferSize::Equal { leg: Length::mm(leg) },
         sets: Vec::new(),
+        turned: Vec::new(),
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::ChamferCorner::Flat,
     })

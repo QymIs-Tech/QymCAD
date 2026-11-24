@@ -42,7 +42,12 @@ fn built() -> Grown {
             source: BodyRef { node: block, slot: BodySlot::OWN },
             edges: picked(ids.face),
             size: ChamferSize::Symmetric { distance: lit(1.0) },
-            reference: ChamferReference { face: None, otherwise: FaceOfPair::First, order: LegOrder::Axes },
+            reference: ChamferReference {
+                face: None,
+                otherwise: FaceOfPair::First,
+                order: LegOrder::Axes,
+                turned: Vec::new(),
+            },
             reach: EdgeReach::TangentChain,
             corner: ChamferCorner::Flat,
             edge_sizes: Vec::new(),

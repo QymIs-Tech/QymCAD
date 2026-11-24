@@ -231,6 +231,24 @@ fn profiles(w: &mut dyn Walker, kind: &mut FeatureKind) {
     }
 }
 
+/// Walks a chamfer: its body, its edges, the edges of its sets, its reference face and the edges it turns.
+fn chamfer_refs(w: &mut dyn Walker, chamfer: &mut ChamferFeature) {
+    let ChamferFeature { source, edges, size: _, reference, reach: _, corner: _, edge_sizes } = chamfer;
+    walk_body(w, source);
+    topo(w, edges);
+    for own in edge_sizes {
+        let EdgeOwnChamfer { edge, size: _ } = own;
+        topo(w, edge);
+    }
+    let ChamferReference { face, otherwise: _, order: _, turned } = reference;
+    if let Some(face) = face {
+        topo(w, face);
+    }
+    for edge in turned {
+        topo(w, edge);
+    }
+}
+
 /// Walks the operations that change a body in place.
 fn finishes(w: &mut dyn Walker, kind: &mut FeatureKind) {
     match kind {
@@ -262,18 +280,7 @@ fn finishes(w: &mut dyn Walker, kind: &mut FeatureKind) {
                 topo(w, vertex);
             }
         }
-        FeatureKind::Chamfer(ChamferFeature { source, edges, size: _, reference, reach: _, corner: _, edge_sizes }) => {
-            walk_body(w, source);
-            topo(w, edges);
-            for own in edge_sizes {
-                let EdgeOwnChamfer { edge, size: _ } = own;
-                topo(w, edge);
-            }
-            let ChamferReference { face, otherwise: _, order: _ } = reference;
-            if let Some(face) = face {
-                topo(w, face);
-            }
-        }
+        FeatureKind::Chamfer(chamfer) => chamfer_refs(w, chamfer),
         FeatureKind::Shell(ShellFeature { source, open: faces, thickness: _, side: _ })
         | FeatureKind::RemoveFace(RemoveFaceFeature { source, faces })
         | FeatureKind::PushFace(PushFaceFeature { source, face: faces, distance: _ })

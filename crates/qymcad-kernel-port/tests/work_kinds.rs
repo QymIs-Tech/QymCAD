@@ -103,13 +103,7 @@ fn samples() -> Vec<Sample> {
             corner: qymcad_kernel_port::FilletCorner::Ball,
             section: qymcad_kernel_port::FilletSection::Circular,
         })),
-        reads(Work::Chamfer(ChamferAsk {
-            edges,
-            size: ChamferSize::Equal { leg: Length::mm(1.0) },
-            sets: Vec::new(),
-            chain: qymcad_kernel_port::ChainReach::Tangent,
-            corner: qymcad_kernel_port::ChamferCorner::Flat,
-        })),
+        reads(a_chamfer(edges)),
         reads(Work::Hole(HoleAsk {
             tool: HoleTool {
                 diameter: Length::mm(6.0),
@@ -283,4 +277,16 @@ fn a_new_body_reads_no_source_and_a_boolean_reads_one() {
     let up_to = PrismReach::UpToFace { start: Length::mm(0.0), face, way: UpToWay::Toward, crossing: Crossing::First };
     let reaching = Work::Prism(PrismAsk { profiles: profiles(), reach: up_to, combine: Combine::Add });
     assert_eq!(reaching.kind(), OpKind::Prism, "a prism up to a face is told as another operation");
+}
+
+/// A chamfer of one leg 1 of `edges`.
+fn a_chamfer(edges: EdgeChoice) -> Work {
+    Work::Chamfer(ChamferAsk {
+        edges,
+        size: ChamferSize::Equal { leg: Length::mm(1.0) },
+        sets: Vec::new(),
+        turned: Vec::new(),
+        chain: qymcad_kernel_port::ChainReach::Tangent,
+        corner: qymcad_kernel_port::ChamferCorner::Flat,
+    })
 }

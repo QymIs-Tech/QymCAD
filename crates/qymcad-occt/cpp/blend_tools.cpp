@@ -94,10 +94,17 @@ std::optional<QymLean> qym_lean_of_edge(const TopoDS_Edge& edge, const QymShapeA
     return qym_lean_between(first->out, first->into, second->out, second->into);
 }
 
-QymLegFaces qym_legs_of(const QymShapeList& faces, QymReferenceFaceTag side, const std::vector<TopoDS_Face>& reference) {
+TopoDS_Face qym_turned(const QymShapeList& faces, const TopoDS_Face& face, QymLegTurn turn) {
+    if (turn == QymLegTurn::AsAsked) return face;
+    return TopoDS::Face(faces.First().IsSame(face) ? faces.Last() : faces.First());
+}
+
+QymLegFaces qym_legs_of(const QymShapeList& faces, QymReferenceFaceTag side, const std::vector<TopoDS_Face>& reference,
+                        QymLegTurn turn) {
     QymLegFaces legs = qym_reference_pair(faces, side);
     for (const TopoDS_Face& face : reference)
         if (legs.second.IsSame(face)) std::swap(legs.first, legs.second);
+    if (turn == QymLegTurn::Turned) std::swap(legs.first, legs.second);
     return legs;
 }
 

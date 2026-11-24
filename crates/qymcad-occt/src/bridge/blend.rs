@@ -155,6 +155,8 @@ pub(crate) struct Blended<'a> {
     pub(crate) edges: &'a [NameId],
     /// How far along tangent edges the blend reaches.
     pub(crate) chain: ChainReach,
+    /// The edges of a bevel whose first leg lies on the other face of their pair; none for a rounding.
+    pub(crate) turned: &'a [NameId],
 }
 
 /// The code of how far a blend reaches along tangent edges.
@@ -331,6 +333,7 @@ pub(crate) fn chamfer(
 ) -> Result<Shape, Refused> {
     qymcad_math::work::did(qymcad_math::work::WorkKind::BlendBuilt, 1);
     let names = name_records(blended.edges);
+    let turned = name_records(blended.turned);
     let own: Vec<QymEdgeChamferRow> = sets
         .iter()
         .flat_map(|set| {
@@ -348,6 +351,7 @@ pub(crate) fn chamfer(
             ChamferCorner::Blend { setback } => setback.mm,
         },
         own: QymSlice::of(&own),
+        turned: QymSlice::of(&turned),
     };
     let mut faults = vec![Code::of(QymEdgeFault::Clear); names.len()];
     let made = shape_out("chamfer/build", |out| {
@@ -405,6 +409,7 @@ pub(crate) fn limit(
     corners: LimitCorners,
 ) -> Result<Shape, Refused> {
     let names = name_records(blended.edges);
+    let turned = name_records(blended.turned);
     let blend = match size {
         BlendSize::Fillet { radius } => QymBlendLimit::Fillet { radius: radius.mm },
         BlendSize::Chamfer { first, second, from } => {
@@ -425,6 +430,7 @@ pub(crate) fn limit(
             LimitCorners::Apart => QymBlendCorners::Apart,
             LimitCorners::Mitred => QymBlendCorners::Mitred,
         }),
+        turned: QymSlice::of(&turned),
     };
     shape_out("blend/limit", |out| {
         // SAFETY: the request, its list and the shape it points to live for the call; `out` points at a local.
@@ -455,6 +461,8 @@ pub(crate) fn room(cx: &Context, blended: Blended<'_>) -> Result<Vec<Room>, Refu
         blend: QymBlendLimit::Fillet { radius: 1.0 },
         chain: chain_record(blended.chain),
         corners: Code::of(QymBlendCorners::Apart),
+        // a rounding has no legs to turn
+        turned: QymSlice::of(&[]),
     };
     let mut rooms = vec![QymRoomOut { tag: Code::of(QymRoomTag::Unbounded), largest: 0.0 }; names.len()];
     // SAFETY: the request, its list and the shape it points to live for the call; `rooms` has one place an edge.

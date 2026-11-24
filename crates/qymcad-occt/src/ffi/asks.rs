@@ -336,8 +336,21 @@ pub(crate) struct QymChamferAsk {
     pub(crate) setback: f64,
     /// The edges given a size of their own; every other edge takes `size`.
     pub(crate) own: QymSlice<QymEdgeChamferRow>,
+    /// The edges whose first leg lies on the other face of their pair than the side names.
+    pub(crate) turned: QymSlice<QymName>,
 }
-layout!(QymChamferAsk, size 96, align 8, source @ 0, edges @ 8, size @ 24, chain @ 64, setback @ 72, own @ 80);
+layout!(
+    QymChamferAsk,
+    size 112,
+    align 8,
+    source @ 0,
+    edges @ 8,
+    size @ 24,
+    chain @ 64,
+    setback @ 72,
+    own @ 80,
+    turned @ 96
+);
 
 /// The blend a limiting construction builds as the prisms it takes off.
 #[repr(C, u32)]
@@ -372,8 +385,10 @@ pub(crate) struct QymBlendLimitAsk {
     pub(crate) chain: Code<QymChainReach>,
     /// How the bevels meet where edges asked share a vertex.
     pub(crate) corners: Code<QymBlendCorners>,
+    /// The edges of a bevel whose first leg lies on the other face of their pair.
+    pub(crate) turned: QymSlice<QymName>,
 }
-layout!(QymBlendLimitAsk, size 72, align 8, source @ 0, edges @ 8, blend @ 24, chain @ 64, corners @ 68);
+layout!(QymBlendLimitAsk, size 88, align 8, source @ 0, edges @ 8, blend @ 24, chain @ 64, corners @ 68, turned @ 72);
 
 /// One edge rounded alone at one radius, for `qym_fillet_alone`.
 #[repr(C)]

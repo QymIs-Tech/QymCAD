@@ -84,7 +84,7 @@ fn rims_of(read: &ToolRead<'_>, body: BodyRef, face: NameId) -> Vec<Round> {
     let names = read.facts.names();
     names
         .edge_ids()
-        .filter(|id| names.edge_name(*id).is_some_and(|name| name.faces.low() == face || name.faces.high() == face))
+        .filter(|id| names.edge_name(*id).is_some_and(|name| name.faces.holds(face)))
         .filter_map(|id| round_edge(read, body, id))
         .collect()
 }

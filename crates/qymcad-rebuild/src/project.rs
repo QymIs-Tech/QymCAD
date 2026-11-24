@@ -106,7 +106,7 @@ pub(crate) fn face_edges(
         .edges()
         .iter()
         .map(|e| e.name)
-        .filter(|e| ctx.names.edge_name(*e).is_some_and(|n| n.faces.low() == one.name || n.faces.high() == one.name))
+        .filter(|e| ctx.names.edge_name(*e).is_some_and(|n| n.faces.holds(one.name)))
         .collect();
     Ok(FaceEdges { edges: SourceEdges { body, names, found: carried(&one.resolved) }, face: one.name })
 }

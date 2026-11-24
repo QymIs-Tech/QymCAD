@@ -443,6 +443,15 @@ The chamfer of the edges of a body: one setback, two, or a setback and an angle,
 - `const CORNER_SETBACK: f64` - How far a blended corner opens standing back from its vertex: twice the opening leg, clear of the reach of the bevels (a corner standing back no farther than a bevel reaches is refused).
 - `fn side_switch(key: &SwitchKey, asymmetric: &Shown) -> qymcad_tool::SwitchSpec` - The switch of a two-sized chamfer that measures its first size on the other face of each edge's pair, shown while the sizes are not equal.
 - `fn reference_slot(reference: &SlotKey, asymmetric: &Shown) -> qymcad_tool::SlotSpec` - The slot of the face a two-sized chamfer measures its first size on, offered off the symmetric chamfer only.
+- `fn reference_press(press: &PressKey, asymmetric: &Shown) -> qymcad_tool::PressSpec` - The button "Reference face", offered off the symmetric chamfer only: it sends the next click to the reference face, as the released pick of the bar did (`take_reference_face`); a click on a face otherwise takes the face's edges.
+- `struct Turning` - THE EDGES TURNED ONE BY ONE: the slot of the edges whose first leg lies on the other face of their pair, and the button that sends the clicks to it - each edge clicked while it stands pressed is turned, clicked again let go, as a person flips the bevel of one edge; pressed again the clicks pick edges again.
+- `impl Turning`
+  - `fn new() -> Result<Turning, PartFault>`
+  - `fn slot(&self, asymmetric: &Shown) -> qymcad_tool::SlotSpec` - The slot of the edges turned, offered off the symmetric chamfer only; a click fills it only while the button stands pressed.
+  - `fn press(&self, asymmetric: &Shown) -> qymcad_tool::PressSpec` - The button "Flip an edge", offered off the symmetric chamfer only.
+  - `fn hit(&self, state: &ToolState, answer: HitAnswer) -> HitAnswer` - The click `answer` on an edge, while the button stands pressed, turning it or letting it go; any other click as it is.
+  - `fn let_go(&self, state: &ToolState, answer: HitAnswer) -> HitAnswer` - The click `answer` that lets a picked edge go: its flip goes with it, so no edge the chamfer no longer cuts stays flipped in the record; any other click as it is.
+- `const TURN_NEXT: u8` - The chamfer's own record while the clicks go to the edges turned.
 - `struct Chamfer` - The chamfer: edges picked or taken by rule ([`Rule`]), sized by one setback, two, or a setback and an angle; the first size measured on the reference face picked, else on the face of each pair the swap chooses.
 - `const PER_EDGE: &str` - The switch of a chamfer whose picked edges each take a size of their own.
 - `struct OwnSize` - The fields of the size of each edge of a chamfer given a size of its own: its leg, and its second leg or its angle in the form that has one; each opens at the chamfer's own, as it stands (`derive`).

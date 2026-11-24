@@ -456,12 +456,14 @@ struct QymChamferAsk {
     QymChainReach chain;
     double setback;  ///< how far from a corner of three each bevel stops, a smooth patch between; 0: the flat corner
     QymSlice<QymEdgeChamferRow> own;  ///< the edges given a size of their own; every other edge takes `size`
+    QymSlice<QymName> turned;  ///< the edges whose first leg lies on the other face of their pair than the side names
 };
-QYM_LAYOUT(QymChamferAsk, 96, 8);
+QYM_LAYOUT(QymChamferAsk, 112, 8);
 QYM_AT(QymChamferAsk, size, 24);
 QYM_AT(QymChamferAsk, chain, 64);
 QYM_AT(QymChamferAsk, setback, 72);
 QYM_AT(QymChamferAsk, own, 80);
+QYM_AT(QymChamferAsk, turned, 96);
 
 enum class QymBlendLimitTag : uint32_t { Fillet = 1, Chamfer = 2, LegAndAngle = 3 };
 /// The blend a limiting construction builds.
@@ -482,11 +484,13 @@ struct QymBlendLimitAsk {
     QymBlendLimit blend;
     QymChainReach chain;
     QymBlendCorners corners;
+    QymSlice<QymName> turned;  ///< the edges of a bevel whose first leg lies on the other face of their pair
 };
-QYM_LAYOUT(QymBlendLimitAsk, 72, 8);
+QYM_LAYOUT(QymBlendLimitAsk, 88, 8);
 QYM_AT(QymBlendLimitAsk, blend, 24);
 QYM_AT(QymBlendLimitAsk, chain, 64);
 QYM_AT(QymBlendLimitAsk, corners, 68);
+QYM_AT(QymBlendLimitAsk, turned, 72);
 
 /// One edge rounded alone at one radius, for `qym_fillet_alone`.
 struct QymAloneTry {

@@ -231,6 +231,9 @@ pub struct ChamferAsk {
     /// not among the edges asked is not bevelled; two sizes on one chain of tangent edges are refused
     /// ([`crate::RefusalReason::ChamferSizesAlongOneChain`]). Empty: every edge at `size`.
     pub sets: Vec<EdgeChamfer>,
+    /// The edges whose first leg lies on the other face of their pair than the side of their size names - a bevel of
+    /// two legs or of a leg and an angle flipped edge by edge; an edge of a bevel of one leg turned is the same bevel.
+    pub turned: Vec<NameId>,
     /// How far along tangent edges it reaches.
     pub chain: ChainReach,
     /// How its bevels meet at a corner of three or more.

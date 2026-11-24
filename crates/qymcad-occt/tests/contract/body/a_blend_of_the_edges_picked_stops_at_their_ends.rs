@@ -68,6 +68,7 @@ impl Form {
                 edges,
                 size: ChamferSize::Equal { leg: Length::mm(SIZE) },
                 sets: Vec::new(),
+                turned: Vec::new(),
                 chain,
                 corner: qymcad_kernel_port::ChamferCorner::Flat,
             }),

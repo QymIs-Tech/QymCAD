@@ -34,6 +34,7 @@ fn taken(body: u64, at: Point3, bevel: Bevel) -> Result<f64, String> {
         edges: EdgeChoice::Named { edges: vec![edge] },
         size: ChamferSize::Equal { leg: Length::mm(3.0) },
         sets: Vec::new(),
+        turned: Vec::new(),
         chain: ChainReach::Tangent,
         corner: qymcad_kernel_port::ChamferCorner::Flat,
     });
@@ -47,6 +48,7 @@ fn taken(body: u64, at: Point3, bevel: Bevel) -> Result<f64, String> {
             from: ReferenceFace::FirstSide,
         },
         sets: Vec::new(),
+        turned: Vec::new(),
         chain: ChainReach::Tangent,
         corner: qymcad_kernel_port::ChamferCorner::Flat,
     });

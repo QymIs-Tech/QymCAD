@@ -165,6 +165,7 @@ pub(crate) fn blends() -> Vec<Blend> {
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     size: ChamferSize::Equal { leg: Length::mm(0.5) },
                     sets: Vec::new(),
+                    turned: Vec::new(),
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::ChamferCorner::Flat,
                 })
@@ -182,6 +183,7 @@ pub(crate) fn blends() -> Vec<Blend> {
                         from: ReferenceFace::FirstSide,
                     },
                     sets: Vec::new(),
+                    turned: Vec::new(),
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::ChamferCorner::Flat,
                 })

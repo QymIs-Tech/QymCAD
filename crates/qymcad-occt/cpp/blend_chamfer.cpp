@@ -63,8 +63,8 @@ bool one_size_a_contour(const BRepFilletAPI_MakeChamfer& mk, const BlendJob& job
 
 /// The edges asked added to a chamfer. The reference face of an edge - the face its first leg lies on, the face its
 /// angle is measured from - is the face of its pair the side asked names ([`qym_reference_pair`]: by the axes, or by
-/// the walk for a chamfer of a released file), and the face named where it is one of the two (otherwise the first). The
-/// edges that can carry a blend only; their count.
+/// the walk for a chamfer of a released file), and the face named where it is one of the two (otherwise the first),
+/// the other face of the pair for an edge turned. The edges that can carry a blend only; their count.
 size_t add_chamfer_edges(BRepFilletAPI_MakeChamfer& mk, const QymShape& body, const BlendJob& job,
                          const BlendEdges& found, const QymShapeAncestors& e2f) {
     size_t added = 0;
@@ -101,6 +101,8 @@ size_t add_chamfer_edges(BRepFilletAPI_MakeChamfer& mk, const QymShape& body, co
         for (const TopoDS_Face& face : named)
             for (QymShapeList::Iterator it(faces); it.More(); it.Next())
                 if (it.Value().IsSame(face)) reference = TopoDS::Face(it.Value());
+        // an edge turned lays its first leg on the other face, whatever chose the face above
+        reference = qym_turned(faces, reference, turn_of(job, one.name));
         if (size.tag == QymChamferSizeTag::TwoLegs)
             mk.Add(size.two_legs.first, size.two_legs.second, one.edge, reference);
         else

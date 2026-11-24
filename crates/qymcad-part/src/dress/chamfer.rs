@@ -15,7 +15,7 @@ use qymcad_tool::{
 };
 
 use super::CHAMFER;
-use super::kit::{self, FieldDraft, Recipe, SlotDraft, SpecBase};
+use super::kit::{self, FieldDraft, MANY, Recipe, SlotDraft, SpecBase};
 use super::per_item::{ItemRead, PerItemDraft, item_values, per_item_field, put_item_values};
 use super::rule::{Rule, edges_slot};
 use crate::common::{PartFault, element_of, tool_id};
@@ -54,6 +54,80 @@ fn reference_slot(reference: &SlotKey, asymmetric: &Shown) -> qymcad_tool::SlotS
     })
 }
 
+/// The button "Reference face", offered off the symmetric chamfer only: it sends the next click to the reference face,
+/// as the released pick of the bar did (`take_reference_face`); a click on a face otherwise takes the face's edges.
+fn reference_press(press: &PressKey, asymmetric: &Shown) -> qymcad_tool::PressSpec {
+    let mut pressing = kit::press(press, key!("cmd-ref-face"));
+    pressing.shown = asymmetric.clone();
+    pressing
+}
+
+/// THE EDGES TURNED ONE BY ONE: the slot of the edges whose first leg lies on the other face of their pair, and the
+/// button that sends the clicks to it - each edge clicked while it stands pressed is turned, clicked again let go, as a
+/// person flips the bevel of one edge; pressed again the clicks pick edges again.
+struct Turning {
+    slot: SlotKey,
+    press: PressKey,
+}
+
+impl Turning {
+    fn new() -> Result<Turning, PartFault> {
+        Ok(Turning { slot: SlotKey::new("turned-edges")?, press: PressKey::new("turn-edge")? })
+    }
+
+    /// The slot of the edges turned, offered off the symmetric chamfer only; a click fills it only while the button
+    /// stands pressed.
+    fn slot(&self, asymmetric: &Shown) -> qymcad_tool::SlotSpec {
+        let mut slot = kit::slot(SlotDraft {
+            key: self.slot.clone(),
+            ask: key!("hint-chamfer-turn"),
+            readout: key!("opt-selected-n"),
+            kinds: vec![WantKind::SharpEdge],
+            takes: MANY,
+            need: Need::Optional,
+            shown: asymmetric.clone(),
+        });
+        slot.picks = Shown::When(Condition::Any(Vec::new()));
+        slot
+    }
+
+    /// The button "Flip an edge", offered off the symmetric chamfer only.
+    fn press(&self, asymmetric: &Shown) -> qymcad_tool::PressSpec {
+        let mut pressing = kit::press(&self.press, key!("cmd-turn-edge"));
+        pressing.shown = asymmetric.clone();
+        pressing
+    }
+
+    /// The click `answer` on an edge, while the button stands pressed, turning it or letting it go; any other click as
+    /// it is.
+    fn hit(&self, state: &ToolState, answer: HitAnswer) -> HitAnswer {
+        let (HitAnswer::Fill(put) | HitAnswer::Toggle(put)) = &answer else { return answer };
+        if !element_of(&put.value).is_some_and(|e| e.sub.kind() == TopoKind::Edge) {
+            return answer;
+        }
+        let value = put.value;
+        let mut next = state.clone();
+        next.toggle(&self.slot, value);
+        HitAnswer::Replace(Box::new(next))
+    }
+
+    /// The click `answer` that lets a picked edge go: its flip goes with it, so no edge the chamfer no longer cuts
+    /// stays flipped in the record; any other click as it is.
+    fn let_go(&self, state: &ToolState, answer: HitAnswer) -> HitAnswer {
+        let HitAnswer::Toggle(put) = &answer else { return answer };
+        if !state.values(&put.slot).contains(&put.value) || !state.values(&self.slot).contains(&put.value) {
+            return answer;
+        }
+        let mut next = state.clone();
+        next.toggle(&put.slot, put.value);
+        next.toggle(&self.slot, put.value);
+        HitAnswer::Replace(Box::new(next))
+    }
+}
+
+/// The chamfer's own record while the clicks go to the edges turned.
+const TURN_NEXT: u8 = 3;
+
 /// The chamfer: edges picked or taken by rule ([`Rule`]), sized by one setback, two, or a setback and an angle; the
 /// first size measured on the reference face picked, else on the face of each pair the swap chooses.
 struct Chamfer {
@@ -71,6 +145,8 @@ struct Chamfer {
     leg2: FieldKey,
     angle: FieldKey,
     to_reference: PressKey,
+    /// The edges turned one by one.
+    turning: Turning,
     tangent: SwitchKey,
     corner: Corner,
     setback: FieldKey,
@@ -267,7 +343,8 @@ impl Chamfer {
         // a size per edge is a law of edges picked one by one
         each.shown = Shown::When(rule.by_picks());
         spec.switches = vec![side_switch(&swap, &asymmetric), along_tangent(&tangent), each];
-        spec.slots = vec![edges_slot(&edges), reference_slot(&reference, &asymmetric)];
+        let turning = Turning::new()?;
+        spec.slots = vec![edges_slot(&edges), reference_slot(&reference, &asymmetric), turning.slot(&asymmetric)];
         spec.fields = vec![
             kit::field(FieldDraft {
                 key: leg.clone(),
@@ -308,12 +385,8 @@ impl Chamfer {
         ];
         let own = OwnSize::new()?;
         spec.fields.extend(own.fields(&edges, &rule.on_picks(kit::when_on(&per_edge)), &forms));
-        // "Reference face" sends the next click to the reference face, as the released pick of the bar did
-        // (`take_reference_face`); a click on a face otherwise takes the face's edges
         let to_reference = PressKey::new("reference-face")?;
-        let mut pressing = kit::press(&to_reference, key!("cmd-ref-face"));
-        pressing.shown = asymmetric;
-        spec.presses = vec![pressing];
+        spec.presses = vec![reference_press(&to_reference, &asymmetric), turning.press(&asymmetric)];
         Ok(Chamfer {
             spec,
             rule,
@@ -328,6 +401,7 @@ impl Chamfer {
             leg2,
             angle,
             to_reference,
+            turning,
             tangent,
             corner,
             setback,
@@ -479,6 +553,16 @@ impl Recipe for Chamfer {
             ChamferSize::Symmetric { distance: first }
         };
         let face = kit::picks_of(inputs.items(&self.reference), TopoKind::Face, edges.source, read).first().copied();
+        // a symmetric chamfer has no first leg: the slot of the flips is hidden, and nothing of it is recorded
+        let turned = match size {
+            ChamferSize::Symmetric { .. } => Vec::new(),
+            ChamferSize::TwoDistances { .. } | ChamferSize::DistanceAngle { .. } => {
+                kit::picks_of(inputs.items(&self.turning.slot), TopoKind::Edge, edges.source, read)
+                    .into_iter()
+                    .map(TopoRef::one)
+                    .collect()
+            }
+        };
         let otherwise = match inputs.lit(&self.swap) {
             Lit::On => FaceOfPair::Second,
             Lit::Off => FaceOfPair::First,
@@ -489,7 +573,7 @@ impl Recipe for Chamfer {
             size,
             // a chamfer drawn or edited here is laid by the axes, a chamfer of a released file reopened too: its
             // preview shows the legs as they will lie before Enter
-            reference: ChamferReference { face: face.map(TopoRef::one), otherwise, order: LegOrder::Axes },
+            reference: ChamferReference { face: face.map(TopoRef::one), otherwise, order: LegOrder::Axes, turned },
             reach: reach_of(inputs.lit(&self.tangent)),
             corner: self.corner.corner_of(inputs, &self.setback)?,
             edge_sizes: self.own_sizes(inputs, read, edges.source)?,
@@ -501,6 +585,9 @@ impl Recipe for Chamfer {
         self.rule.read_back(state, &self.edges, chamfer.source, &chamfer.edges.query);
         if let Some(face) = &chamfer.reference.face {
             crate::common::put_ref(state, &self.reference, chamfer.source, face, TopoKind::Face);
+        }
+        for edge in &chamfer.reference.turned {
+            crate::common::put_ref(state, &self.turning.slot, chamfer.source, edge, TopoKind::Edge);
         }
         let choice = match chamfer.size {
             ChamferSize::Symmetric { .. } => &self.symmetric,
@@ -546,8 +633,11 @@ impl Recipe for Chamfer {
     /// goes.
     fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
         let answer = kit::fill_on_one_body(&self.spec, state, pick);
+        if state.memo.bytes() == [TURN_NEXT] {
+            return self.turning.hit(state, answer);
+        }
         if state.memo.bytes() != [REFERENCE_NEXT] {
-            return answer;
+            return self.turning.let_go(state, answer);
         }
         let (HitAnswer::Fill(put) | HitAnswer::Toggle(put)) = &answer else { return answer };
         if !element_of(&put.value).is_some_and(|e| e.sub.kind() == TopoKind::Face) {
@@ -584,6 +674,9 @@ impl Recipe for Chamfer {
         if state.choice(&self.size) != Some(&self.symmetric) {
             derived.says.push(info(key!("cmd-asym-note")));
         }
+        if state.memo.bytes() == [TURN_NEXT] {
+            derived.says.push(info(key!("vp-chamfer-turn-armed")));
+        }
         let key = if !state.values(&self.reference).is_empty() {
             key!("vp-chamfer-ref-set")
         } else if state.memo.bytes() == [REFERENCE_LET_GO] {
@@ -596,7 +689,13 @@ impl Recipe for Chamfer {
 
     /// "Reference face" sends the next click to the reference face; pressed again it takes that back.
     fn pressed(&self, state: &ToolState, press: &PressKey) -> PressAnswer {
-        kit::toggled_on_press(state, press, kit::Toggle { button: &self.to_reference, armed: REFERENCE_NEXT })
+        let reference =
+            kit::toggled_on_press(state, press, kit::Toggle { button: &self.to_reference, armed: REFERENCE_NEXT });
+        if matches!(reference, PressAnswer::Pass) {
+            kit::toggled_on_press(state, press, kit::Toggle { button: &self.turning.press, armed: TURN_NEXT })
+        } else {
+            reference
+        }
     }
 
     fn frame(&self) -> Option<&dyn FrameHooks> {

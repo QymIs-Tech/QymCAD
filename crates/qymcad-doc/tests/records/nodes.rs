@@ -121,6 +121,7 @@ pub(super) fn node_cases() -> Vec<Case> {
                     face: Some(m.face()),
                     otherwise: FaceOfPair::First,
                     order: LegOrder::Axes,
+                    turned: Vec::new(),
                 },
                 reach: EdgeReach::TangentChain,
                 corner: ChamferCorner::Flat,

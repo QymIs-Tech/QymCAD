@@ -117,6 +117,7 @@ Topological names as values: what a face, an edge or a vertex of a body is calle
   - `pub fn of(faces: [NameId; 2]) -> FacePair` - The pair of the two faces, ordered: the two are one kind of thing in no order, so they come as one array.
   - `pub const fn low(self) -> NameId` - The face of the smaller id.
   - `pub const fn high(self) -> NameId` - The face of the larger id.
+  - `pub fn holds(self, face: NameId) -> bool` - Whether `face` is one of the two: the edge so named runs along it.
 - `pub struct EndFaces` - The two named faces meeting at the ends of an edge apart from its own two that come first in the order of names the kernel keeps (the earlier node first), held in the order of their ids: what tells two edges between the same pair of faces apart by the recipe (the upper and lower edge of a slot).
 - `impl EndFaces`
   - `pub fn of(ends: [Option<NameId>; 2]) -> EndFaces` - The faces at the ends, put in order so the name does not depend on the order they were told in: the two are one kind of thing in no order, so they come as one array.

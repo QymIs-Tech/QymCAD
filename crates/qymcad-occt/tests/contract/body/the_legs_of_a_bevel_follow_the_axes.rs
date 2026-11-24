@@ -32,6 +32,7 @@ fn bevelled(picks: &[Point3], size: ChamferSize) -> Vec<f64> {
         edges: EdgeChoice::Named { edges },
         size,
         sets: Vec::new(),
+        turned: Vec::new(),
         chain: ChainReach::Tangent,
         corner: qymcad_kernel_port::ChamferCorner::Flat,
     });
@@ -111,6 +112,7 @@ fn long_bevelled(size: ChamferSize, choice: Choice) -> f64 {
         edges,
         size,
         sets: Vec::new(),
+        turned: Vec::new(),
         chain: ChainReach::Tangent,
         corner: qymcad_kernel_port::ChamferCorner::Flat,
     });
@@ -171,6 +173,7 @@ fn from_face(normal: qymcad_math::Vec3, near: Point3) -> Result<Vec<f64>, String
         edges: EdgeChoice::Named { edges: vec![edge] },
         size,
         sets: Vec::new(),
+        turned: Vec::new(),
         chain: ChainReach::Tangent,
         corner: qymcad_kernel_port::ChamferCorner::Flat,
     });

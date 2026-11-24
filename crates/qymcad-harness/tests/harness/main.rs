@@ -38,6 +38,7 @@ mod part_bar;
 mod part_datums;
 mod part_dress;
 mod part_extent;
+mod part_flip;
 mod part_fresh;
 mod part_import;
 mod part_patterns;

@@ -1056,6 +1056,8 @@ The translators of the nodes that change a body in place: fillet, chamfer, shell
 - `pub(crate) fn reach_of(reach: EdgeReach) -> qymcad_kernel_port::ChainReach` - How far along tangent edges a blend of the document reaches, as the kernel is asked.
 - `fn bevel_corner_of(ctx: &Ctx<'_>, node: Id<Node>, corner: &qymcad_doc::ChamferCorner) -> Result<qymcad_kernel_port::ChamferCorner, Refusal>` - How the bevels of a chamfer of the document meet at a corner, as the kernel is asked: the setback of a blended corner read as the node's distance.
 - `pub(super) fn chamfer(ctx: &Ctx<'_>, node: Id<Node>, f: &ChamferFeature) -> Result<Asked, Refusal>` - A chamfer: the edges bevelled by equal legs, two legs or a leg and an angle, each set of edges given a size of its own at that size.
+- `struct Turning` - What the turned edges of a chamfer are read from: its node, body and record, the edges it bevels, and the face chosen by hand.
+- `fn turned_edges(ctx: &Ctx<'_>, on: &Turning<'_>, found: &mut Vec<Found>) -> Result<Vec<NameId>, Refusal>` - THE EDGES OF A CHAMFER WHOSE FIRST LEG LIES ON THE OTHER FACE of their pair than the kernel's side names: with a face chosen by hand the kernel measures the edges on it from it and every other edge from its first side by the axes, so `otherwise` second turns each edge not on the face; and every edge the person flipped is turned on top of that - an edge turned by both lies as the rule gives it.
 - `struct SizeKeys` - The keys a chamfer's size is read by: the chamfer's own, or a set's at its place.
 - `impl SizeKeys`
   - `const OF_CHAMFER: SizeKeys` - The keys of the chamfer's own size.

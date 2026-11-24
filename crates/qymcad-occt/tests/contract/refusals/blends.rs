@@ -137,6 +137,7 @@ fn bevels() -> Vec<Row> {
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     size: ChamferSize::Equal { leg: Length::mm(20.0) },
                     sets: Vec::new(),
+                    turned: Vec::new(),
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::ChamferCorner::Flat,
                 });
@@ -154,6 +155,7 @@ fn bevels() -> Vec<Row> {
                     edges: EdgeChoice::Named { edges: vec![line, arc] },
                     size: leg(1.0),
                     sets: vec![qymcad_kernel_port::EdgeChamfer { edges: vec![arc], size: leg(2.0) }],
+                    turned: Vec::new(),
                     chain: qymcad_kernel_port::ChainReach::Asked,
                     corner: qymcad_kernel_port::ChamferCorner::Flat,
                 });
@@ -175,6 +177,7 @@ fn bevels() -> Vec<Row> {
                         from: ReferenceFace::Face { face: bottom },
                     },
                     sets: Vec::new(),
+                    turned: Vec::new(),
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::ChamferCorner::Flat,
                 });
@@ -192,6 +195,7 @@ fn bevels() -> Vec<Row> {
                     edges: EdgeChoice::Named { edges: vec![edge] },
                     size: ChamferSize::Equal { leg: Length::mm(3.0) },
                     sets: Vec::new(),
+                    turned: Vec::new(),
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::ChamferCorner::Flat,
                 });
@@ -206,6 +210,7 @@ fn bevels() -> Vec<Row> {
                         from: ReferenceFace::FirstSide,
                     },
                     sets: Vec::new(),
+                    turned: Vec::new(),
                     chain: qymcad_kernel_port::ChainReach::Tangent,
                     corner: qymcad_kernel_port::ChamferCorner::Flat,
                 });
@@ -255,6 +260,7 @@ fn mitre_not_built() -> Row {
                 edges: EdgeChoice::Named { edges: corner.iter().map(|at| k.edge(5, *at)).collect() },
                 size: ChamferSize::Equal { leg: Length::mm(1.0) },
                 sets: Vec::new(),
+                turned: Vec::new(),
                 chain: qymcad_kernel_port::ChainReach::Tangent,
                 corner: qymcad_kernel_port::ChamferCorner::Mitre,
             });

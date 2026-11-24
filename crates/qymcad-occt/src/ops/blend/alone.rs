@@ -351,7 +351,7 @@ fn built_rest(on: Rounding<'_>, good: &[NameId], radius: Length) -> Built {
     for edge in good {
         let next = match running.as_ref() {
             Some(base) => {
-                let blended = Blended { source: base, edges: &[*edge], chain: on.chain };
+                let blended = Blended { source: base, edges: &[*edge], chain: on.chain, turned: &[] };
                 bridge::fillet(on.cx, blended, FilletSize::Constant { radius }, on.form)
             }
             None => on.group(&[*edge], radius),

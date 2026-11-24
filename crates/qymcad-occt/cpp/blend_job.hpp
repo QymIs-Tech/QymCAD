@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "blend_tools.hpp"
 #include "build.hpp"
 #include "collections.hpp"
 
@@ -13,6 +14,7 @@
 #include <TopoDS.hxx>
 
 #include <map>
+#include <set>
 #include <memory>
 #include <type_traits>
 #include <vector>
@@ -50,7 +52,14 @@ struct BlendJob {
     /// The sizes of a chamfer given edges of their own, by the bits of the name an edge was asked by; every other edge
     /// takes `chamfer`.
     std::map<uint64_t, QymChamferSize> chamfer_own;
+    /// The bits of the names of the edges asked whose first leg lies on the other face of their pair.
+    std::set<uint64_t> turned;
 };
+
+/// Which way the legs of the edge asked by `name` lie in `job`.
+inline QymLegTurn turn_of(const BlendJob& job, QymName name) {
+    return job.turned.count(name.bits) > 0 ? QymLegTurn::Turned : QymLegTurn::AsAsked;
+}
 
 /// The size of a chamfer `job` gives the edge asked by `name`: its own, or the chamfer's.
 inline const QymChamferSize& chamfer_of(const BlendJob& job, QymName name) {

@@ -15,10 +15,16 @@
 #include <optional>
 #include <vector>
 
-/// An edge asked: the edge and its place in the ask.
+/// WHICH WAY THE LEGS OF AN EDGE LIE: as the side asked names them, or turned - the first leg on the other face of the
+/// pair. A chamfer of two legs turns the edges asked so one by one, as a person flips the bevel of one edge.
+enum class QymLegTurn { AsAsked, Turned };
+
+/// An edge asked: the edge, its place in the ask, and which way its legs lie.
 struct QymLimitEdge {
     TopoDS_Edge edge;
     uint32_t place;
+    /// Which way its legs lie.
+    QymLegTurn turn = QymLegTurn::AsAsked;
 };
 
 /// THE TOOLS OF AN EXACT BLEND: the solids laid on the body (`fills`, the bevel of an edge going in fills the corner)
@@ -101,9 +107,14 @@ bool qym_strips_cross(const QymStrip& a, const QymStrip& b, double tol);
 bool qym_into_face(const TopoDS_Face& face, const gp_Vec& out, const gp_Dir& along, const gp_Pnt& at, double length,
                    gp_Vec& into);
 
+/// The face of `faces` other than `face`: the face the first leg lies on once `turn` turns it, `face` as asked.
+TopoDS_Face qym_turned(const QymShapeList& faces, const TopoDS_Face& face, QymLegTurn turn);
+
 /// The faces of an edge as its legs: the first as the asymmetric chamfer chooses its reference - the one of the two the
-/// side asked names (`qym_reference_pair`), the face in `reference` where it is one of them.
-QymLegFaces qym_legs_of(const QymShapeList& faces, QymReferenceFaceTag side, const std::vector<TopoDS_Face>& reference);
+/// side asked names (`qym_reference_pair`), the face in `reference` where it is one of them - both swapped where `turn`
+/// turns them.
+QymLegFaces qym_legs_of(const QymShapeList& faces, QymReferenceFaceTag side, const std::vector<TopoDS_Face>& reference,
+                        QymLegTurn turn);
 
 /// WHAT A MITRED BEVEL IS ASKED, read once by the door of the limiting construction: the edges, the faces of every edge
 /// of the body, the first leg, the second - or the angle it is made of - and the side and faces the first is laid on.

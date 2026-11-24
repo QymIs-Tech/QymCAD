@@ -183,7 +183,7 @@ fn blend(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<FeatureKind, UpgradeRef
                 source: cx.body(*src)?,
                 edges: cx.topo(n, edges)?,
                 size,
-                reference: ChamferReference { face, otherwise, order },
+                reference: ChamferReference { face, otherwise, order, turned: Vec::new() },
                 reach: qymcad_doc::EdgeReach::TangentChain,
                 corner: qymcad_doc::ChamferCorner::Flat,
                 edge_sizes: Vec::new(),

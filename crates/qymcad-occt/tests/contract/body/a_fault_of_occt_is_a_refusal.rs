@@ -58,6 +58,7 @@ fn chamfer(edge: NameId, legs: [f64; 2], from: ReferenceFace) -> Work {
         edges: EdgeChoice::Named { edges: vec![edge] },
         size: ChamferSize::TwoLegs { first: Length::mm(first), second: Length::mm(second), from },
         sets: Vec::new(),
+        turned: Vec::new(),
         chain: qymcad_kernel_port::ChainReach::Tangent,
         corner: qymcad_kernel_port::ChamferCorner::Flat,
     })

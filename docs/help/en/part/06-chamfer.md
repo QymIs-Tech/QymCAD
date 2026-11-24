@@ -13,6 +13,12 @@ Key **C**.
 3. The values go into the fields at the geometry; the preview shows the cut before it is applied. **Enter** applies,
    **Esc** cancels.
 
+**Which face the first leg goes on** (two distances, leg and angle): **Side** in the bar above puts the first leg of
+every edge on the other face. **Reference face**, then a click on a face: the edges on that face measure from it, and
+**Side** turns the rest. **Flip an edge**, then a click on an edge: that edge alone puts its first leg on the other
+face; click more edges, or the same edge again to set it back; press **Flip an edge** again to go back to picking edges.
+The preview shows the bevels as they will lie.
+
 **Edges** in the bar above works as for a fillet: **Picked** takes the edges and faces you click; **Every edge of the
 body**, **The outer edges** and **The inner edges** take the edges of the body you click, and the set follows the part.
 The tool opens with the rule it was last used with. A size per edge is offered for picked edges only.
@@ -52,6 +58,8 @@ a fillet lowers stress concentration. On a hole a chamfer is a countersink; if t
   double-click and pick other edges or another leg.
 - The angle is refused — at that angle the chamfer does not reach the other face of the edge. Make the angle smaller
   than the one shown.
+- **Refused: one edge of the chamfer is flipped twice** — flip it once: open the chamfer, press **Flip an edge** and
+  click the edge until it lies as you want.
 - The reference face is refused — it does not border the chamfered edges. Pick a face beside an edge, or clear the
   reference face.
 - A mitre is refused — at that corner an edge is neither straight nor an arc round the axis of its faces, a

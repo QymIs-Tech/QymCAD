@@ -97,6 +97,7 @@ fn work_of(k: &Kernel, blend: Blend) -> Asked {
             edges: EdgeChoice::Named { edges: vec![edge] },
             size,
             sets: Vec::new(),
+            turned: Vec::new(),
             chain: ChainReach::Tangent,
             corner: ChamferCorner::Flat,
         })
