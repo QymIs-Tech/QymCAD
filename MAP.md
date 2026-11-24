@@ -3645,17 +3645,19 @@ Must not:
 | `qymcad_part::dress::edges::contract` | The contract of the fillet: the block's top front edge and the vertex at its right end clicked, the volumes worked |  |  |
 | `qymcad_part::dress::edges::count_end` | THE END EACH EDGE OF A FILLET COUNTS ITS SHARES FROM: an arrow at that end of each edge with a point along it or a |  |  |
 | `qymcad_part::dress::edges::keys` | THE KEYS A FILLET READS ITS POINTS AND THEIR ENDS BY: whether its points are offered and the clicks put them, and |  |  |
+| `qymcad_part::dress::edges::layout` | THE SWITCHES OF A FILLET LAID on its bar and in its box. |  |  |
 | `qymcad_part::dress::edges::point_arrow` | THE ARROWS OF THE POINTS ALONG AN EDGE of a variable fillet: one standing at each point set, on its edge at the |  |  |
 | `qymcad_part::dress::edges::point_click` | THE POINTS OF A FILLET PUT BY CLICKS ON ITS EDGES: "Add a point" pressed sends the clicks on edges to the points - |  |  |
 | `qymcad_part::dress::edges::radius_arrow` | THE ARROWS OF THE RADII OF A FILLET: an arrow out of the corner of each edge the fillet rounds, along the bisector |  |  |
 | `qymcad_part::dress::edges::size` | THE SIZE OF A FILLET ON ITS BAR: what the size is (by the radius, by a chord across the edge, a full round), the |  |  |
-| `qymcad_part::dress::edges::span` | THE SPAN OF EACH EDGE A FILLET ROUNDS, on its bar: the switch "Span of the edge" and its two fields, where the |  |  |
+| `qymcad_part::dress::edges::span` | THE SPAN OF EACH EDGE A FILLET ROUNDS, in its box: the switch "Span of the edge" and its two fields, where the |  |  |
 | `qymcad_part::dress::edges::span_arrow` | THE ARROWS OF THE SPAN OF AN EDGE: at the start of the span an arrow pointing back along the edge, at its end one |  |  |
 | `qymcad_part::dress::edges` | The rounding of the edges of a body: the fillet (edges, the edges of faces, radii at vertices, corners set back), |  |  |
 | `qymcad_part::dress::groove` | What the groove of a thread takes off its stock, as the thread's contract states it: the volume a profile swept |  |  |
 | `qymcad_part::dress::hole` | The hole: one hole on a face, shifted from its centre to where the face was clicked, or one at each lone point of a |  |  |
 | `qymcad_part::dress::kit::clicks` | THE CLICKS AND THE BUTTONS OF A DRESSING TOOL: what a pick is on (the face under it, the body under it), a slot |  |  |
 | `qymcad_part::dress::kit::cylinder` | The cylinder of the fixture `cylinder-body`: 20 across and 10 tall, standing on XY about (20, 15). What the other |  |  |
+| `qymcad_part::dress::kit::layout` | THE BOX OF A DRESSING TOOL: the seldom switches of a tool folded in its box, so its bar keeps to what every use asks. |  |  |
 | `qymcad_part::dress::kit` | What the dressing tools share: one [`Tool`] written over a [`Recipe`] (its spec, the node it builds from the |  |  |
 | `qymcad_part::dress::live` | The picks of a node reopened that stand now. The one job owned here: a pick read back from a node is kept only |  |  |
 | `qymcad_part::dress` | The dressing tools of the Part: what works the faces and edges of the body there is. Fillet, chamfer, shell, hole, |  |  |
@@ -4374,7 +4376,7 @@ Must not:
 | `qymcad_harness` | THE DRIVER OF THE PROGRAM IN A CHECK, and what stands on it. |  |  |
 | `qymcad_harness::machine` | THE MACHINE A CHECK RUNS THE PROGRAM ON: the size of its screen, the language its system speaks, the home folder | `CheckHome`, `Greeting`, `Machine`, `Tier` | `covers`, `file`, `of`, `of_run`, `path`, `under` |
 | `qymcad_harness::measure` | WHAT A TOOL LEFT BEHIND, MEASURED AS A PERSON SEES IT: the bodies the scene shows standing in the context worked in | `Against`, `DerivedSeen`, `Measured`, `Mismatch` | `derived_differ`, `derived_now`, `measure_like`, `outcome_holds` |
-| `qymcad_harness::person` | WHAT A PERSON DOES, in the person's own steps, each made of the driver's gestures: a tool used (taken, its modes and | `End`, `NewDoc`, `ToolUse`, `Typed` | `answer_file`, `clear_selection`, `drawn`, `finish_open`, `import`, `last_component`, `last_node`, `name_field`, `name_in_panels`, `new_document`, `number`, `of`, `open`, `open_list_row`, `open_row`, `pick_list_row`, `redo_steps`, `row_words`, `run_named`, `save_as`, `select`, `select_row`, `set_mode`, `set_switch`, `tool`, `tree_row_of`, `tree_row_showing`, `type_field`, `type_item`, `undo_steps`, `use_tool` |
+| `qymcad_harness::person` | WHAT A PERSON DOES, in the person's own steps, each made of the driver's gestures: a tool used (taken, its modes and | `End`, `NewDoc`, `ToolUse`, `Typed` | `answer_file`, `clear_selection`, `drawn`, `finish_open`, `import`, `in_box`, `last_component`, `last_node`, `name_field`, `name_in_panels`, `new_document`, `number`, `of`, `open`, `open_list_row`, `open_row`, `pick_list_row`, `redo_steps`, `row_words`, `run_named`, `save_as`, `select`, `select_row`, `set_mode`, `set_switch`, `tool`, `tree_row_of`, `tree_row_showing`, `type_field`, `type_item`, `undo_steps`, `use_tool` |
 | `qymcad_harness::picture` | THE PICTURE OF THE VIEW A CHECK LOOKS AT: drawn by the raster from the scene the window shows (the program's door |  | `blank`, `save_picture` |
 | `qymcad_harness::pieces` | HOW MANY SEPARATE SOLIDS A MESH HOLDS. The one job owned here: the triangles of a display mesh joined into the |  |  |
 | `qymcad_harness::user_case` | A CHAIN OF REAL USE: what a person does in the first quarter of an hour, with everything that holds after every | `CaseReport`, `TourPart`, `TourReport` | `user_case`, `user_tour` |

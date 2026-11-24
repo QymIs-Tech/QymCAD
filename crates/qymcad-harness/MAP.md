@@ -886,8 +886,10 @@ WHAT A PERSON DOES, in the person's own steps, each made of the driver's gesture
   - `pub fn type_item(&mut self, at: &ItemField, text: &str) -> Result<(), DriverError>` - TYPE `text` INTO THE ROW OF ONE VALUE of a field of one number for each value of a slot: the row captioned by the field's caption and the value's place in the slot.
   - `fn keyboard_in(&self, field: &FieldKey) -> bool` - Whether `field` of the tool in hand holds the keyboard.
   - `pub fn set_mode(&mut self, mode: &ModeIs) -> Result<(), DriverError>` - CHOOSE A MODE on the bar of the tool in hand: its button pressed by its words; a group drawn as a list opened first by the choice it shows.
-  - `pub fn set_switch(&mut self, switch: &SwitchIs) -> Result<(), DriverError>` - SET A SWITCH on the bar of the tool in hand: pressed when it stands the other way.
+  - `pub fn set_switch(&mut self, switch: &SwitchIs) -> Result<(), DriverError>` - SET A SWITCH on the bar or in the box of the tool in hand: pressed when it stands the other way, the folded section of the box holding it opened first.
+  - `pub fn in_box(&self, switch: &qymcad_tool::SwitchKey) -> bool` - Whether the tool in hand lays the switch `switch` in its box: there it is reached once a pick brings the box up.
   - `fn open_section_of(&mut self, field: &FieldKey) -> Result<(), DriverError>` - OPEN THE SECTION OF THE BOX that holds `field`, by its title, when it stands folded: a person opens it to reach the field.
+  - `fn open_section_holding(&mut self, holds: impl Fn(&BoxCell) -> bool) -> Result<(), DriverError>` - OPEN THE SECTION OF THE BOX holding a cell `holds` takes, by its title, when it stands folded: a field or a switch laid in a folded section is reached as a person reaches it, by opening the section first.
   - `pub fn select(&mut self, aims: &[Aim]) -> Result<(), DriverError>` - SELECT with nothing in hand: the first click alone, every next one with Shift held, as a person adds to a selection.
   - `pub fn clear_selection(&mut self) -> Result<(), DriverError>` - LET THE SELECTION GO: a click on empty space of the view with nothing in hand, at the top left corner of the view, where no fixture stands.
   - `pub fn new_document(&mut self, kind: NewDoc) -> Result<(), DriverError>` - A NEW DOCUMENT from the File menu; work left unsaved is let go.

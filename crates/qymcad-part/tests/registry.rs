@@ -128,3 +128,43 @@ fn every_tool_that_takes_regions_waits_with_nothing_selected_for_a_slot_a_click_
         "with nothing selected a click on a region of a finished sketch is not taken: {wrong:#?}"
     );
 }
+
+/// A tool of the Part and the switches it folds in its box.
+struct Folded {
+    tool: &'static str,
+    switches: &'static [&'static str],
+}
+
+/// THE SELDOM SWITCHES OF THE FILLET AND THE CHAMFER STAND FOLDED IN THEIR BOXES, NOT ON THE BAR: the fillet's corners
+/// set back, surface kept, span of the edge and span per edge, the chamfer's surface kept - each placed in a section of
+/// the box folded as it opens, so the bar over the view keeps to what every use asks. Reported behaviour: the bar of
+/// the fillet ran past one line at a window 1280 wide once an edge was picked.
+#[test]
+fn the_seldom_switches_of_the_fillet_and_the_chamfer_stand_folded_in_their_boxes() {
+    let registry = registry();
+    let rows = [
+        Folded { tool: "fillet", switches: &["setback-corners", "keep-surface", "span", "span-per-edge"] },
+        Folded { tool: "chamfer", switches: &["keep-surface"] },
+    ];
+    let mut faults = Vec::new();
+    let tools = registry.tools();
+    for Folded { tool: tool_code, switches } in rows {
+        let Some(tool) = tools.iter().find(|tool| tool.spec().id.tool.as_str() == tool_code) else {
+            faults.push(format!("{tool_code}: not registered"));
+            continue;
+        };
+        let spec = tool.spec();
+        for &key in switches {
+            let folded = spec.layout.sections.iter().any(|section| {
+                section.opens == qymcad_tool::Opens::Folded
+                    && section.rows.iter().flat_map(|row| &row.cells).any(|cell| {
+                        matches!(cell, qymcad_tool::BoxCell::Option(qymcad_tool::BoxOption::Switch(s)) if s.as_str() == key)
+                    })
+            });
+            if !folded {
+                faults.push(format!("{tool_code}: the switch {key} is not folded in the box"));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

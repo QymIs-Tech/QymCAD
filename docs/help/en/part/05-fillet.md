@@ -12,6 +12,9 @@ Key **F**.
    the edge. The preview shows the surface of the fillet on the part before it is applied.
 3. **Enter** applies, **Esc** cancels.
 
+The box at the geometry appears once an edge is picked; the seldom options stand folded under **More options** in it -
+press the title to open them.
+
 **A different radius at the ends**: with the tool in hand, click a corner (a vertex) on a picked edge — a radius field
 of its own appears at the corner. The radius varies along the edge from corner to corner.
 
@@ -70,29 +73,30 @@ radius at a point are offered for picked edges only.
 are rounded with it — round one edge of a rounded rectangle and the whole rim is rounded. Untick it to round only the
 edges you picked: the fillet ends where the next edge goes on smoothly.
 
-**Set corners back** in the bar above: where three or more edges you round meet at a corner, each fillet stops the
-**Corner setback** away from the corner and a smooth patch fills between them. Unticked, the fillets meet as they roll
-there — a ball where the radii are equal. A setback shorter than the radius is refused: make it longer.
+**Set corners back** under **More options** in the box at the geometry: where three or more edges you round meet at a
+corner, each fillet stops the **Corner setback** away from the corner and a smooth patch fills between them. Unticked,
+the fillets meet as they roll there — a ball where the radii are equal. A setback shorter than the radius is refused:
+make it longer.
 
 A fillet holds on to the edge, not to its number: change the extrusion height or move a wall — the fillet stays on
 the same edge.
 
-**Keep surface** in the bar above: where the fillet would run off its face past an edge - a lip narrower than the
-fillet, a step it runs over - unticked it rolls along that edge; ticked it keeps to the surface of its face and is cut
-by the face it runs into, which it cuts in turn; where it comes back onto its face further on, it goes on along it,
-and where the lip steps deeper, the end of the deeper part is cut by the fillet too. If it runs off its face and back
-more than once, it is refused in words: untick **Keep surface**.
+**Keep surface** under **More options** in the box at the geometry: where the fillet would run off its face past an
+edge - a lip narrower than the fillet, a step it runs over - unticked it rolls along that edge; ticked it keeps to the
+surface of its face and is cut by the face it runs into, which it cuts in turn; where it comes back onto its face
+further on, it goes on along it, and where the lip steps deeper, the end of the deeper part is cut by the fillet too. If
+it runs off its face and back more than once, it is refused in words: untick **Keep surface**.
 
 **Which end a share counts from**: an edge with a point along it, or every edge under **Span of the edge**, shows an
 arrow at the end its shares count from, pointing along the edge. Click it to count from the other end: the points stay
 where they stand and their positions read the other way; the span shared by every edge moves to the other end of that
 edge, while a span of the edge's own (**Span per edge**) stays where it stands.
 
-**Span of the edge** in the bar above rounds each edge over a part of it only: **Start of the span** and **End of the
-span** at the edge are shares of its length (0.25 and 0.75 at first, the middle half). The rest of the edge stays sharp,
-and each end of the rounding is cut square by a flat face; or drag the arrows standing at the start and the end of the
-span along the edge. The end must lie past the start. Tick **Span per edge** to give each edge picked a start and an end
-of its own at that edge.
+**Span of the edge** under **More options** in the box at the geometry rounds each edge over a part of it only: **Start
+of the span** and **End of the span** at the edge are shares of its length (0.25 and 0.75 at first, the middle half).
+The rest of the edge stays sharp, and each end of the rounding is cut square by a flat face; or drag the arrows standing
+at the start and the end of the span along the edge. The end must lie past the start. Tick **Span per edge** to give
+each edge picked a start and an end of its own at that edge.
 
 Edges given the same radius of their own (**Radius per edge**) are kept as one set: reopened, the set's radius
 stands at each of its edges. **Radius of the edge** in the bar changes every edge of the first set; the radius typed

@@ -1384,6 +1384,7 @@ box-direction-n = Напрямок { $n }
 box-font = Шрифт
 box-recess = Поглиблення
 box-ends = Кінці
+box-more-options = Ще параметри
 box-fillets = Заокруглення
 box-origin = Початок
 box-limits = Межі

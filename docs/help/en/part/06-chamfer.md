@@ -13,6 +13,9 @@ Key **C**.
 3. The values go into the fields at the geometry; the preview shows the cut before it is applied. **Enter** applies,
    **Esc** cancels.
 
+The box at the geometry appears once an edge is picked; **Keep surface** stands folded under **More options** in it -
+press the title to open it.
+
 **Which face the first leg goes on** (two distances, leg and angle): **Side** in the bar above puts the first leg of
 every edge on the other face. **Reference face**, then a click on a face: the edges on that face measure from it, and
 **Side** turns the rest. **Flip an edge**, then a click on an edge: that edge alone puts its first leg on the other
@@ -34,11 +37,11 @@ and in the asymmetric ways a **Second leg of the edge** or an **Angle of the edg
 size; type another at an edge and that edge takes it. Edges the chamfer takes along a tangent chain go on at the size of
 the picked edge they go on from. A picked face takes its fields' size on every edge of it.
 
-**Keep surface** in the bar above: where the chamfer would run off its face past an edge - a lip narrower than the
-chamfer, a step it runs over - unticked it rolls along that edge; ticked it keeps to the surface of its face and is cut
-by the face it runs into, which it cuts in turn; where it comes back onto its face further on, it goes on along it,
-and where the lip steps deeper, the end of the deeper part is cut by the chamfer too. If it runs off its face and back
-more than once, it is refused in words: untick **Keep surface**.
+**Keep surface** under **More options** in the box at the geometry: where the chamfer would run off its face past an
+edge - a lip narrower than the chamfer, a step it runs over - unticked it rolls along that edge; ticked it keeps to the
+surface of its face and is cut by the face it runs into, which it cuts in turn; where it comes back onto its face
+further on, it goes on along it, and where the lip steps deeper, the end of the deeper part is cut by the chamfer too.
+If it runs off its face and back more than once, it is refused in words: untick **Keep surface**.
 
 ## How it differs from a fillet
 

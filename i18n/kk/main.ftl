@@ -1389,6 +1389,7 @@ box-direction-n = { $n }-бағыт
 box-font = Қаріп
 box-recess = Ойық
 box-ends = Ұштары
+box-more-options = Қосымша параметрлер
 box-fillets = Дөңгелектеулер
 box-origin = Бастау
 box-limits = Шектер

@@ -762,9 +762,11 @@ pub(super) fn followed(changed: &Outcome) -> Outcome {
 
 mod clicks;
 pub(super) mod cylinder;
+mod layout;
 
 pub(super) use clicks::{Toggle, face_click, let_go, pick_body, toggled_on_press};
 pub(super) use cylinder::cylinder_fixture;
+pub(super) use layout::folded_options;
 
 /// The fixture of the block ([`BLOCK`]).
 ///

@@ -294,12 +294,20 @@ impl Run<'_> {
                 if let Some(mode) = &mode {
                     self.mode(mode)?;
                 }
-                self.switch(switch)?;
+                // a switch the box lays out is reached once the picks brought the box up
+                if !self.driver.in_box(&switch.key) {
+                    self.switch(switch)?;
+                }
             }
             Setting::None => {}
         }
         let picks = self.picks_after_take();
         self.click_all(&picks)?;
+        if let Setting::Switch(switch) = &case
+            && self.driver.in_box(&switch.key)
+        {
+            self.switch(switch)?;
+        }
         self.typed_when_refused()?;
         let mut faults = Vec::new();
         if let (Setting::Mode(mode), ModeOutcome::Unavailable) = (&case, &expected) {

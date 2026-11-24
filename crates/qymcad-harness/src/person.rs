@@ -108,11 +108,20 @@ impl Driver {
         for mode in &using.modes {
             self.set_mode(mode)?;
         }
-        for switch in &using.switches {
-            self.set_switch(switch)?;
+        // a switch the box lays out is reached once a pick brought the box up, as a person reaches it
+        let in_box: Vec<bool> = using.switches.iter().map(|switch| self.in_box(&switch.key)).collect();
+        for (switch, boxed) in using.switches.iter().zip(&in_box) {
+            if !boxed {
+                self.set_switch(switch)?;
+            }
         }
         for pick in picks {
             self.click_aim(pick)?;
+        }
+        for (switch, boxed) in using.switches.iter().zip(&in_box) {
+            if *boxed {
+                self.set_switch(switch)?;
+            }
         }
         for typed in &using.values {
             self.type_field(&typed.field, &typed.text)?;
@@ -296,10 +305,11 @@ impl Driver {
         self.press_words(&words)
     }
 
-    /// SET A SWITCH on the bar of the tool in hand: pressed when it stands the other way.
+    /// SET A SWITCH on the bar or in the box of the tool in hand: pressed when it stands the other way, the folded section
+    /// of the box holding it opened first.
     ///
     /// # Errors
-    /// [`DriverError::NoSuchWords`] when the switch is not on the bar.
+    /// [`DriverError::NoSuchWords`] when the switch is neither on the bar nor in a box standing.
     pub fn set_switch(&mut self, switch: &SwitchIs) -> Result<(), DriverError> {
         let found =
             self.harness().held(|tool| {
@@ -329,21 +339,45 @@ impl Driver {
         if found.now == switch.is {
             return Ok(());
         }
+        self.open_section_holding(
+            |cell| matches!(cell, BoxCell::Option(qymcad_tool::BoxOption::Switch(key)) if *key == switch.key),
+        )?;
         let words = self.harness().say(&found.word);
         self.press_words(&words)
+    }
+
+    /// Whether the tool in hand lays the switch `switch` in its box: there it is reached once a pick brings the box up.
+    #[must_use]
+    pub fn in_box(&self, switch: &qymcad_tool::SwitchKey) -> bool {
+        self.harness()
+            .held(|tool| {
+                tool.spec
+                    .layout
+                    .sections
+                    .iter()
+                    .flat_map(|s| &s.rows)
+                    .flat_map(|r| &r.cells)
+                    .any(|cell| matches!(cell, BoxCell::Option(qymcad_tool::BoxOption::Switch(key)) if key == switch))
+            })
+            .unwrap_or(false)
     }
 
     /// OPEN THE SECTION OF THE BOX that holds `field`, by its title, when it stands folded: a person opens it to reach
     /// the field.
     fn open_section_of(&mut self, field: &FieldKey) -> Result<(), DriverError> {
+        self.open_section_holding(|cell| matches!(cell, BoxCell::Field(f) if f.key == *field))
+    }
+
+    /// OPEN THE SECTION OF THE BOX holding a cell `holds` takes, by its title, when it stands folded: a field or a
+    /// switch laid in a folded section is reached as a person reaches it, by opening the section first.
+    fn open_section_holding(&mut self, holds: impl Fn(&BoxCell) -> bool) -> Result<(), DriverError> {
         let title = self.harness().held(|tool| {
-            let at = tool.spec.layout.sections.iter().position(|section| {
-                section
-                    .rows
-                    .iter()
-                    .flat_map(|r| &r.cells)
-                    .any(|cell| matches!(cell, BoxCell::Field(f) if f.key == *field))
-            })?;
+            let at = tool
+                .spec
+                .layout
+                .sections
+                .iter()
+                .position(|section| section.rows.iter().flat_map(|r| &r.cells).any(&holds))?;
             let at = u32::try_from(at).ok()?;
             let section = tool.spec.layout.sections.get(usize::try_from(at).ok()?)?;
             let folded = !section_open(tool.spec, tool.state, at);

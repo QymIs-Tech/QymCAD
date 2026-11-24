@@ -95,6 +95,13 @@ struct Chamfer {
     own: OwnSize,
 }
 
+/// The handles and the box of a chamfer: the arrow of the first leg of each edge, clicked to flip it, and the surface
+/// kept past an edge, seldom asked, folded in the box, so the bar keeps to what every chamfer asks.
+fn lay_box(spec: &mut ToolSpec, turning: &Turning, surface: &SwitchKey) {
+    spec.handles.push(turning.handle());
+    spec.layout = kit::folded_options(&[surface]);
+}
+
 /// Shown off the symmetric chamfer only: the side, the reference face and its pick, as released.
 fn off_symmetric(size: &ModeKey, symmetric: &ChoiceKey) -> Shown {
     Shown::When(Condition::Not(Box::new(Condition::Mode(ModeIs { group: size.clone(), choice: symmetric.clone() }))))
@@ -339,8 +346,8 @@ impl Chamfer {
         spec.fields.extend(own.fields(&edges, &rule.on_picks(kit::when_on(&per_edge)), &forms));
         let to_reference = PressKey::new("reference-face")?;
         spec.presses = vec![reference_press(&to_reference, &asymmetric), turning.press(&asymmetric)];
-        spec.handles.push(turning.handle());
         kit::keeping(&mut spec, &[&leg, &leg2, &angle, &setback]);
+        lay_box(&mut spec, &turning, &surface);
         Ok(Chamfer {
             spec,
             rule,

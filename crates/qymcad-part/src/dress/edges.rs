@@ -29,6 +29,7 @@ use qymcad_tool::kit::builtin;
 mod contract;
 mod count_end;
 mod keys;
+mod layout;
 mod point_arrow;
 mod point_click;
 mod radius_arrow;
@@ -210,8 +211,8 @@ fn setback_field(setback: &FieldKey, edges: &SlotKey, corners: &SwitchKey) -> qy
     })
 }
 
-/// The switches of the fillet's bar: along tangent edges, corners set back, the surface kept past an edge, and -
-/// while it goes by the radius - a radius per edge.
+/// The fillet's own switches: along tangent edges and - while it goes by the radius - a radius per edge, on the bar;
+/// corners set back and the surface kept past an edge, folded in its box.
 struct BarKeys<'a> {
     tangent: &'a SwitchKey,
     corners: &'a SwitchKey,
@@ -431,7 +432,7 @@ impl Fillet {
         // a radius per edge and points along an edge are laws of edges picked one by one
         let single = rule.on_picks(radius_mode);
         let keys = BarKeys { tangent: &tangent, corners: &corners, surface: &surface, per_edge: &per_edge };
-        spec.switches.splice(0..0, bar_switches(&keys, single));
+        layout::lay_switches(&mut spec, &keys, &span, single);
         spec.switches.extend(rule.switches());
         rule.hide_tangent(&mut spec.switches, &tangent);
         kit::keeping(&mut spec, &[&radius, &chord, &rho, &profile.weight, &setback]);

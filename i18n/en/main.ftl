@@ -1397,6 +1397,7 @@ box-direction-n = Direction { $n }
 box-font = Font
 box-recess = Recess
 box-ends = The ends
+box-more-options = More options
 box-fillets = Roundings
 box-origin = Origin
 box-limits = Limits

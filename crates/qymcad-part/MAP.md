@@ -466,6 +466,7 @@ The chamfer of the edges of a body: one setback, two, or a setback and an angle,
 - `fn reference_press(press: &PressKey, asymmetric: &Shown) -> qymcad_tool::PressSpec` - The button "Reference face", offered off the symmetric chamfer only: it sends the next click to the reference face, as the released pick of the bar did (`take_reference_face`); a click on a face otherwise takes the face's edges.
 - `const TURN_NEXT: u8` - The chamfer's own record while the clicks go to the edges turned.
 - `struct Chamfer` - The chamfer: edges picked or taken by rule ([`Rule`]), sized by one setback, two, or a setback and an angle; the first size measured on the reference face picked, else on the face of each pair the swap chooses.
+- `fn lay_box(spec: &mut ToolSpec, turning: &Turning, surface: &SwitchKey)` - The handles and the box of a chamfer: the arrow of the first leg of each edge, clicked to flip it, and the surface kept past an edge, seldom asked, folded in the box, so the bar keeps to what every chamfer asks.
 - `fn off_symmetric(size: &ModeKey, symmetric: &ChoiceKey) -> Shown` - Shown off the symmetric chamfer only: the side, the reference face and its pick, as released.
 - `const PER_EDGE: &str` - The switch of a chamfer whose picked edges each take a size of their own.
 - `struct OwnSize` - The fields of the size of each edge of a chamfer given a size of its own: its leg, and its second leg or its angle in the form that has one; each opens at the chamfer's own, as it stands (`derive`).
@@ -579,6 +580,12 @@ THE KEYS A FILLET READS ITS POINTS AND THEIR ENDS BY: whether its points are off
   - `pub(super) fn points_armed(&self, state: &ToolState) -> bool` - Whether the clicks on edges put points: "Add a point" pressed, and its button still offered - the fillet by the radius, its edges picked one by one and taking no radius of their own; a switch or a mode that hides the button hands the clicks back to the edges.
   - `fn points_offered(&self, state: &ToolState) -> bool` - Whether points along the edges are offered: the fillet by the radius, its edges picked one by one and taking no radius of their own - where "Add a point" is offered.
 
+## `qymcad_part::dress::edges::layout`
+
+THE SWITCHES OF A FILLET LAID on its bar and in its box.
+
+- `pub(super) fn lay_switches(spec: &mut qymcad_tool::ToolSpec, bar: &super::BarKeys<'_>, span: &super::span::Span, radius_mode: qymcad_tool::Condition)` - The switches of a fillet laid: those of the bar (`bar`, the radius per edge offered under `radius_mode`) put at the head of its switches, and the seldom ones - the corners set back, the surface kept, the span and its span per edge - folded in its box ([`kit::folded_options`]).
+
 ## `qymcad_part::dress::edges::point_arrow`
 
 THE ARROWS OF THE POINTS ALONG AN EDGE of a variable fillet: one standing at each point set, on its edge at the
@@ -639,7 +646,7 @@ THE SIZE OF A FILLET ON ITS BAR: what the size is (by the radius, by a chord acr
 
 ## `qymcad_part::dress::edges::span`
 
-THE SPAN OF EACH EDGE A FILLET ROUNDS, on its bar: the switch "Span of the edge" and its two fields, where the
+THE SPAN OF EACH EDGE A FILLET ROUNDS, in its box: the switch "Span of the edge" and its two fields, where the
 
 - `pub(super) const SPAN_START: f64` - Where the span opens: a quarter of the edge in from each end.
 - `pub(super) const SPAN_END: f64` - Where the span ends as it opens.
@@ -699,7 +706,7 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
 - `struct SlotKeys` - The slots of the fillet: the edges (or faces, every edge of which is rounded), the vertices given radii of their own and the edges given a radius at a point along them, offered once an edge is picked and while the fillet goes by the radius (`radius_mode`).
 - `fn fillet_slots(keys: &SlotKeys<'_>, radius_mode: &Condition) -> Vec<qymcad_tool::SlotSpec>`
 - `fn setback_field(setback: &FieldKey, edges: &SlotKey, corners: &SwitchKey) -> qymcad_tool::FieldSpec` - The field of how far a corner stands back, shown while the switch "Set corners back" is ticked.
-- `struct BarKeys` - The switches of the fillet's bar: along tangent edges, corners set back, the surface kept past an edge, and - while it goes by the radius - a radius per edge.
+- `struct BarKeys` - The fillet's own switches: along tangent edges and - while it goes by the radius - a radius per edge, on the bar; corners set back and the surface kept past an edge, folded in its box.
 - `fn bar_switches(keys: &BarKeys<'_>, radius_mode: Condition) -> Vec<qymcad_tool::SwitchSpec>`
 - `struct Fillet` - The fillet: edges picked (or faces, every edge of which is rounded and keeps up as the face gains edges), one radius; each vertex picked gets a radius of its own, the field's number until one is typed at that vertex.
 - `struct AtPoint` - The two numbers of a point along an edge of a fillet: where it stands and its radius.
@@ -816,6 +823,12 @@ The cylinder of the fixture `cylinder-body`: 20 across and 10 tall, standing on 
 - `pub(in crate::dress) fn within(body: RoundBody) -> Outcome` - One body of the volume within the cylinder's box raised to the height.
 - `pub(in crate::dress) fn at_height(volume: f64) -> Outcome` - One body of `volume` within the cylinder's box at the fixture's own height ([`within`]).
 - `pub(in crate::dress) fn cylinder_fixture() -> Result<qymcad_tool::FixtureRef, crate::PartFault>` - The fixture of the cylinder.
+
+## `qymcad_part::dress::kit::layout`
+
+THE BOX OF A DRESSING TOOL: the seldom switches of a tool folded in its box, so its bar keeps to what every use asks.
+
+- `pub(in crate::dress) fn folded_options(switches: &[&SwitchKey]) -> qymcad_tool::BoxLayout` - THE BOX OF A DRESSING TOOL WITH ITS SELDOM SWITCHES FOLDED: its fields at the top as the spec lays them, and the switches `switches` in a section "More options" folded as the box opens, a row each - the bar over the view keeps to what every use of the tool asks.
 
 ## `qymcad_part::dress::kit`
 

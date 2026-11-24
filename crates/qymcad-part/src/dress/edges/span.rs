@@ -1,4 +1,4 @@
-//! THE SPAN OF EACH EDGE A FILLET ROUNDS, on its bar: the switch "Span of the edge" and its two fields, where the
+//! THE SPAN OF EACH EDGE A FILLET ROUNDS, in its box: the switch "Span of the edge" and its two fields, where the
 //! span starts and ends as shares of the edge's length, and the switch "Span per edge" with a start and an end at each
 //! edge picked. The one job owned here: these switches, their fields and the record of the spans they make.
 
