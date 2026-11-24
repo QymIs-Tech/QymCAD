@@ -1,7 +1,7 @@
 //! A ROUNDING KEPT ON ITS SURFACE AND A SPAN OF AN EDGE LAND AS DRAWN. Kept on its surface: a plate with a lip 5
-//! deep for x < 10 and 2 deep past it, its step square across apart from the edge the rounding runs off at, is refused
-//! in words, and rolled along the edge it is built; a lip bitten by a round runs off its top and comes back onto it,
-//! the volume by the section integrated. A span: the top front edge of a block 20 x 10 x 10 rounded R1 from 0.25 to
+//! deep for x < 10 and 2 deep past it, its step square across apart from the edge the rounding runs off at, is cut by
+//! the back of the shallow lip and cuts the end of the deep one, and rolled along the edge it is built too; a lip
+//! bitten by a round runs off its top and comes back onto it, the volume by the section integrated. A span: the top front edge of a block 20 x 10 x 10 rounded R1 from 0.25 to
 //! 0.75 of its length takes off the section 1 - pi/4 along 10, and the two ends are cut square by faces whose normals
 //! run along the edge, at x = 5 and x = 15.
 
@@ -45,19 +45,25 @@ fn stepped(k: &mut Kernel) {
     k.apply(Ask::on(Lands { body: STEPPED, from: LIPPED }, shallow, Intent::AddsVolume)).expect("the shallow lip");
 }
 
+/// A ROUNDING KEPT ON ITS SURFACE INTO A STEP APART FROM ITS EDGE IS BUILT: the front top edge of the stepped lip
+/// rounded R3 takes `A_full = 9 (1 - pi/4)` across the deep half and `A_cut(2)` across the shallow one, cut there by
+/// the back of the lip, the end of the deep lip cut by the rounding: `1870 - 10 A_full - 10 A_cut(2)` left, sound.
 #[test]
-fn a_rounding_kept_on_its_surface_into_a_step_apart_from_its_edge_is_refused_in_words() {
+fn a_rounding_kept_on_its_surface_into_a_step_apart_from_its_edge_is_cut_by_the_step_and_cuts_it() {
+    let full = 9.0 * (1.0 - std::f64::consts::FRAC_PI_4);
+    let primitive = |u: f64| 0.5 * u * (9.0 - u * u).sqrt() + 4.5 * (u / 3.0).asin();
+    let cut_at = |w: f64| 3.0 * w - (primitive(3.0) - primitive(3.0 - w));
+    let want = 1870.0 - 10.0 * full - 10.0 * cut_at(2.0);
     let mut k = Kernel::new();
     stepped(&mut k);
     let front = k.edge(STEPPED, Point3 { x: 5.0, y: 0.0, z: 10.0 });
-    // the step stands apart from the edge the rounding runs off at: the face at the end of the deep lip would be cut
-    // by the end of the rounding before it, which the kernel refuses in words
     let kept = rounding(front, 3.0, BlendOverflow::KeepSurface, FilletPartial::Whole);
-    let came = k.apply(Ask::on(Lands { body: OUT, from: STEPPED }, kept, Intent::ChangesFaces));
+    k.apply(Ask::on(Lands { body: OUT, from: STEPPED }, kept, Intent::ChangesFaces)).expect("kept on its surface");
+    let sound = k.ask(&Question::Validity { body: BodyKey::from_bits(OUT) });
+    let left = k.volume(OUT);
     assert!(
-        matches!(&came, Err(refused) if matches!(refused.reason, qymcad_kernel_port::RefusalReason::BlendNotBuilt { .. })),
-        "kept on its surface into the step: {:?}",
-        came.err()
+        matches!(sound, Answer::Validity(Validity::Sound)) && (left - want).abs() < WITHIN,
+        "{sound:?}, {left} left, not {want}"
     );
     // rolled along the edge of the lip it is built, sound
     let mut on_edge = Kernel::new();

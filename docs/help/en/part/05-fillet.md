@@ -78,8 +78,9 @@ the same edge.
 
 **Keep surface** in the bar above: where the fillet would run off its face past an edge - a lip narrower than the
 fillet, a step it runs over - unticked it rolls along that edge; ticked it keeps to the surface of its face and is cut
-by the face it runs into, which it cuts in turn. If the fillet comes back onto its face further on, it is refused in
-words: untick **Keep surface**.
+by the face it runs into, which it cuts in turn; where it comes back onto its face further on, it goes on along it,
+and where the lip steps deeper, the end of the deeper part is cut by the fillet too. If it runs off its face and back
+more than once, it is refused in words: untick **Keep surface**.
 
 **Span of the edge** in the bar above rounds each edge over a part of it only: **Start of the span** and **End of the
 span** at the edge are shares of its length (0.25 and 0.75 at first, the middle half). The rest of the edge stays
