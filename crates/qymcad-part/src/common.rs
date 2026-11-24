@@ -762,13 +762,18 @@ pub(crate) fn put_query(
         | TopoQuery::Filter { .. } => Vec::new(),
     };
     for pick in picks {
-        let sub = match kind {
-            TopoKind::Face => SubRef::face(body, pick.name),
-            TopoKind::Edge => SubRef::edge(body, pick.name),
-            TopoKind::Vertex => SubRef::vertex(body, pick.name),
-        };
-        put(state, slot, SlotValue::Item(Picked::element(sub)));
+        put(state, slot, element_value(body, kind, pick.name));
     }
+}
+
+/// The value of a slot naming the element `name` of `kind` on `body`, as a click on it puts it.
+pub(crate) fn element_value(body: BodyRef, kind: TopoKind, name: qymcad_doc::NameId) -> SlotValue {
+    let sub = match kind {
+        TopoKind::Face => SubRef::face(body, name),
+        TopoKind::Edge => SubRef::edge(body, name),
+        TopoKind::Vertex => SubRef::vertex(body, name),
+    };
+    SlotValue::Item(Picked::element(sub))
 }
 
 /// A body put back into a slot, whole.

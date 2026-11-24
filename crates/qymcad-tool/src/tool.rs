@@ -724,6 +724,16 @@ pub enum HandleItem {
         /// The edge.
         edge: qymcad_doc::NameId,
     },
+    /// It stands at the end of the edge `edge` its shares are counted from, the vertex `from`; clicked, they are
+    /// counted from `to`, the vertex at its other end ([`crate::Drives::Clicked`]).
+    EdgeEnd {
+        /// The edge.
+        edge: qymcad_doc::NameId,
+        /// The vertex its shares are counted from now.
+        from: qymcad_doc::NameId,
+        /// The vertex at its other end.
+        to: qymcad_doc::NameId,
+    },
 }
 
 /// HOW MUCH OF ITS FIELD A HANDLE MOVES BY A DRAG: the amount dragged itself (mm along an arrow, deg about a ring), or

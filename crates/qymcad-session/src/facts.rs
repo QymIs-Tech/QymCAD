@@ -323,6 +323,13 @@ impl DerivedFacts for Facts {
         Some(EdgeAt { at: world.point(local.at), along: world.rotation.apply_unit(local.along), length: local.length })
     }
 
+    /// The vertices at the ends of an edge ([`BodyDerived::edge_vertices`]), as its body walks it.
+    fn edge_vertices(&self, body: BodyRef, edge: &TopoRef) -> Option<qymcad_ops::EdgeVertices> {
+        let key = BodyKey::from(body);
+        let name = self.one_name(edge, key)?;
+        self.derived.body(key)?.edge_vertices(name)
+    }
+
     /// The way out of the corner of an edge ([`BodyDerived::edge_out`]) at the rebuild's point of it, between the two
     /// faces its name runs between, turned into the world with its body.
     fn edge_out(&self, body: BodyRef, edge: &TopoRef, share: qymcad_math::Relative) -> Option<qymcad_math::Unit3> {

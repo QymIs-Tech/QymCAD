@@ -375,6 +375,7 @@ What the tool groups of the Part and its declarations share: the workbench's cod
 - `pub(crate) fn put(state: &mut qymcad_tool::ToolState, slot: &SlotKey, value: SlotValue)` - A value put into a slot of a reopened state.
 - `pub(crate) fn put_ref(state: &mut qymcad_tool::ToolState, slot: &SlotKey, body: BodyRef, reference: &TopoRef, kind: TopoKind)` - The elements a reference holds put back into a slot: each picked element as it was picked.
 - `pub(crate) fn put_query(state: &mut qymcad_tool::ToolState, slot: &SlotKey, body: BodyRef, query: &TopoQuery, kind: TopoKind)` - The elements a query picks put back into a slot.
+- `pub(crate) fn element_value(body: BodyRef, kind: TopoKind, name: qymcad_doc::NameId) -> SlotValue` - The value of a slot naming the element `name` of `kind` on `body`, as a click on it puts it.
 - `pub(crate) fn put_body(state: &mut qymcad_tool::ToolState, slot: &SlotKey, body: BodyRef)` - A body put back into a slot, whole.
 
 ## `qymcad_part::declared`
@@ -541,6 +542,43 @@ The contract of the fillet: the block's top front edge and the vertex at its rig
 - `pub(in crate::dress) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - The fillet and its contract: the top front edge of the block and the vertex at its right end clicked, and a point put in the middle of the edge by "Add a point" and a click there.
 - `fn mode_cases(recipe: &Fillet) -> Vec<ModeCase>` - The modes of the fillet and what each makes of the ordinary clicks.
 
+## `qymcad_part::dress::edges::count_end`
+
+THE END EACH EDGE OF A FILLET COUNTS ITS SHARES FROM: an arrow at that end of each edge with a point along it or a
+
+- `const IN_FROM_THE_END: f64` - The share an arrow of a counting end stands at, from the end it marks: a twentieth in, so on the block's edge of 40 its foot stands 2 mm off the corner, clear of the arrows of the faces and edges meeting there.
+- `pub(super) struct EndKeys` - The keys the ends read and write: the slots of the edges and the points, the field of the points' shares, the switches of the span and the fields of each edge's own span.
+- `pub(super) enum Offered` - Whether the points along the edges are offered: the fillet by the radius with no radius per edge.
+- `pub(super) enum Counting` - Which end of its edge a share counts from, against the way the body walks the edge.
+- `impl Counting`
+  - `pub(super) fn walked(self, share: f64) -> f64` - The share `share` counted this way as the body counts it: from its start.
+- `pub(super) struct CountEnds` - The ends the shares count from: the arrow, and two slots kept in step - the edges whose end is set and, at the same place, the vertex each counts from.
+- `impl CountEnds`
+  - `pub(super) fn new() -> Result<CountEnds, PartFault>` - The arrow `count-end` and its two slots.
+  - `pub(super) fn spec(&self) -> HandleSpec` - The spec of the arrow: clicked, it turns its edge's end.
+  - `pub(super) fn slots(&self) -> [SlotSpec; 2]` - The two slots, never shown and never filled by a click: the arrow fills them.
+  - `pub(super) fn places(&self, keys: EndKeys<'_>, state: &ToolState, read: &ToolRead<'_>) -> Vec<HandlePlace>` - Where the arrows stand: at the counting end of each edge with a point along it, or of every edge picked under a span, a twentieth in, pointing the way the shares run.
+  - `pub(super) fn counting(&self, state: &ToolState, read: &ToolRead<'_>, edge: qymcad_select::SubRef) -> Counting` - Which end the edge `edge` counts its shares from: from its end where the vertex set for it is the vertex the body ends the edge at; from its start otherwise - nothing set, a closed edge, an edge not built.
+  - `fn counted_from(&self, state: &ToolState, edge: NameId) -> Option<NameId>` - The vertex the edge `edge` counts from where its end is set.
+  - `pub(super) fn clicked(&self, keys: EndKeys<'_>, state: &ToolState, click: &HandleClick) -> Option<ToolState>` - THE ARROW OF AN END CLICKED: its edge counted from the other end, and every number along it turned so the geometry stays - each point's share `s` to `1 - s`, the edge's own span `(s, e)` to `(1 - e, 1 - s)` - each written as the value's own, so no other value following the field moves.
+  - `fn set(&self, state: &mut ToolState, body: BodyRef, counted: Counted)` - The end `counted` set in `state`: the edge's vertex replaced where it stands in the slots, else added.
+  - `pub(super) fn record(&self, keys: EndKeys<'_>, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: BodyRef) -> Vec<CountedFrom>` - THE ENDS THE FILLET RECORDS: every edge with a point along it or a span, counted from the end set in the tool, else from the vertex its body starts it at now - so its shares stay where they stand after a change upstream.
+  - `pub(super) fn read_back(&self, counted: &[CountedFrom], source: BodyRef, state: &mut ToolState)` - The ends of a fillet reopened, back into the two slots in step: each pair whose edge and vertex are each one element picked, so the two slots keep their places together.
+- `struct Counted` - An edge and the vertex it counts from.
+- `fn edges_with_shares(keys: EndKeys<'_>, state: &ToolState) -> Vec<qymcad_select::SubRef>` - The edges whose shares count: the edges of the points while points are offered, and every edge picked while the span is on; each once.
+- `fn name_of(value: &SlotValue) -> Option<NameId>` - The name of the element a value of a slot is.
+- `fn number_at(state: &ToolState, field: &FieldKey, item: u32) -> Option<f64>` - The number a field holds for its value `item` (the field itself for the first), where it is a number and no formula.
+- `struct Turned` - A number of a value of a field, turned to count from the other end.
+
+## `qymcad_part::dress::edges::keys`
+
+THE KEYS A FILLET READS ITS POINTS AND THEIR ENDS BY: whether its points are offered and the clicks put them, and
+
+- `impl Fillet`
+  - `pub(super) fn end_keys(&self, state: &ToolState) -> count_end::EndKeys<'_>` - The keys the ends the shares count from read and write ([`count_end`]).
+  - `pub(super) fn points_armed(&self, state: &ToolState) -> bool` - Whether the clicks on edges put points: "Add a point" pressed, and its button still offered - the fillet by the radius, its edges picked one by one and taking no radius of their own; a switch or a mode that hides the button hands the clicks back to the edges.
+  - `fn points_offered(&self, state: &ToolState) -> bool` - Whether points along the edges are offered: the fillet by the radius, its edges picked one by one and taking no radius of their own - where "Add a point" is offered.
+
 ## `qymcad_part::dress::edges::point_arrow`
 
 THE ARROWS OF THE POINTS ALONG AN EDGE of a variable fillet: one standing at each point set, on its edge at the
@@ -549,9 +587,10 @@ THE ARROWS OF THE POINTS ALONG AN EDGE of a variable fillet: one standing at eac
 - `impl PointArrow`
   - `pub(super) fn new(points: &SlotKey, share: &FieldKey) -> Result<PointArrow, PartFault>` - The arrows `point-arrow` of the points of `points`, each driving the share `share` of its point.
   - `pub(super) fn spec(&self) -> HandleSpec` - The spec of the arrows: free of the snap, the share of each point their drive.
-  - `pub(super) fn places(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<HandlePlace>` - Where the arrows stand: one at each point set, on its edge at the share it holds, along the edge, standing for that point's value.
+  - `pub(super) fn places(&self, state: &ToolState, read: &ToolRead<'_>, ends: &CountEnds) -> Vec<HandlePlace>` - Where the arrows stand: one at each point set, on its edge at the share it holds, along the edge, standing for that point's value.
 - `pub(super) struct PointOn` - A point along an edge as it stands: its place in the slot of the points, its edge, its share and where that is.
-- `pub(super) fn points_on(state: &ToolState, read: &ToolRead<'_>, points: &SlotKey, share: &FieldKey) -> Vec<PointOn>` - THE POINTS OF `points` AS THEY STAND: each on its edge at the share `share` holds for it (its own, else the field's, as the build reads it).
+- `pub(super) struct PointsRead` - What the points are read from: the tool's state, the document and the ends the shares count from.
+- `pub(super) fn points_on(at: PointsRead<'_, '_>, points: &SlotKey, share: &FieldKey) -> Vec<PointOn>` - THE POINTS OF `points` AS THEY STAND: each on its edge at the share `share` holds for it (its own, else the field's, as the build reads it), counted from the end its edge counts from.
 
 ## `qymcad_part::dress::edges::point_click`
 
@@ -577,7 +616,7 @@ THE ARROWS OF THE RADII OF A FILLET: an arrow out of the corner of each edge the
 - `impl RadiusArrows`
   - `pub(super) fn new(keys: &RadiusKeys<'_>) -> Result<RadiusArrows, PartFault>` - The arrows of the radii the keys `keys` name.
   - `pub(super) fn specs(&self) -> Vec<HandleSpec>` - The specs of the arrows: the fillet's radius, its chord, each edge's own radius, each point's radius.
-  - `pub(super) fn places(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<HandlePlace>` - Where the arrows stand: out of the corner of each edge (the fillet's radius and chord at the first edge picked, with no radius per edge, each edge's own with it), and at each point along its edge.
+  - `pub(super) fn places(&self, state: &ToolState, read: &ToolRead<'_>, ends: &CountEnds) -> Vec<HandlePlace>` - Where the arrows stand: out of the corner of each edge (the fillet's radius and chord at the first edge picked, with no radius per edge, each edge's own with it), and at each point along its edge.
 - `struct Out` - Where an arrow out of a corner stands and the way it points.
 - `fn place(handle: &HandleKey, at: qymcad_math::Point3, out: qymcad_math::Unit3, item: HandleItem) -> HandlePlace` - An arrow `handle` at `at` pointing `out`, a millimetre dragged a millimetre of its radius, standing for `item`.
 
@@ -613,8 +652,22 @@ THE SPAN OF EACH EDGE A FILLET ROUNDS, on its bar: the switch "Span of the edge"
   - `pub(super) fn partial(&self, inputs: usual::Inputs<'_>) -> Result<FilletPartial, Wanted>` - How much of each edge the fillet rounds, as the bar stands.
   - `pub(super) fn edge_spans(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, on: SpanOn<'_>) -> Result<Vec<EdgeOwnSpan>, Wanted>` - The edges picked given a span of their own, in the order of the slot, while both switches are ticked.
   - `pub(super) fn lay(&self, spec: &mut qymcad_tool::ToolSpec, edges: &SlotKey, arrow: super::point_arrow::PointArrow) -> super::point_arrow::PointArrow` - The fields and the switches of the spans laid on the fillet's `spec` at the slot `edges`, with the handle of `arrow` (one at every point along an edge).
+  - `pub(super) fn arrows(&self, edges: &SlotKey, state: &ToolState, read: &ToolRead<'_>) -> Vec<qymcad_tool::HandlePlace>` - Where the arrows of the span stand on the edges of `edges` ([`super::span_arrow::SpanArrows::places`]).
   - `pub(super) fn read_back(&self, partial: &FilletPartial, own: &[EdgeOwnSpan], edges: &SlotKey, state: &mut ToolState)` - The switches and the spans of each edge of a fillet reopened.
 - `pub(super) struct SpanOn` - Where the spans of each edge are read: the slot of the edges and the body they are picked on.
+
+## `qymcad_part::dress::edges::span_arrow`
+
+THE ARROWS OF THE SPAN OF AN EDGE: at the start of the span an arrow pointing back along the edge, at its end one
+
+- `pub(super) struct SpanArrows` - The arrows of the span: the start and the end of the span of every edge, and of each edge's own.
+- `struct EndArrow` - One end of a span as an arrow: the handle, the field it drives, which value of it, and which way it points.
+- `enum Way` - Which way an arrow of a span points along its edge: back from the start, on from the end.
+- `impl SpanArrows`
+  - `pub(super) fn new() -> Result<SpanArrows, PartFault>` - The arrows of the span.
+  - `pub(super) fn specs(&self, span: &Span) -> Vec<HandleSpec>` - The specs of the arrows of `span`: each laid only while the box shows the field it drives.
+  - `pub(super) fn places(&self, span: &Span, edges: &SlotKey, at: Read<'_, '_>) -> Vec<HandlePlace>` - Where the arrows of `span` stand on the edges of `edges`: with "Span per edge", at each edge's own start and end; without it, at the start and the end of the span of every edge on the first edge picked.
+- `pub(super) struct Read` - What the arrows read: the tool's state and the document.
 
 ## `qymcad_part::dress::edges`
 
@@ -659,7 +712,6 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
 - `fn point_press(add: &PressKey, radius_mode: Condition, per_edge: &SwitchKey) -> qymcad_tool::PressSpec` - THE BUTTON "ADD A POINT": pressed, the clicks on edges put points where they land ([`point_click`]); pressed again they pick edges again.
 - `fn own_radius_field(own: &FieldKey, edges: &SlotKey, shown: Condition) -> qymcad_tool::FieldSpec` - The field of the radius of each edge `own` at the slot `edges`, shown under `shown`: it opens at the fillet's radius as it stands (`derive`).
 - `impl Fillet`
-  - `fn points_armed(&self, state: &ToolState) -> bool` - Whether the clicks on edges put points: "Add a point" pressed, and its button still offered - the fillet by the radius, its edges picked one by one and taking no radius of their own; a switch or a mode that hides the button hands the clicks back to the edges.
   - `fn new(bench: &WorkbenchId) -> Result<Fillet, PartFault>`
   - `fn own_radii(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef) -> Result<Vec<EdgeOwnRadius>, Wanted>` - The edges picked with the radius each holds, where the switch "Radius per edge" is ticked: one entry an edge, in the order they were picked; a face picked gives the radius at it to its edges but those picked apart.
   - `fn along(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef) -> Result<Vec<PointRadius>, Wanted>` - The points along the edges picked for them, each with where it stands and its radius, in the order picked.
@@ -675,6 +727,7 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
   - `fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - While "Add a point" stands pressed, a click on an edge puts a point there ([`point_click::point_at_click`]); any other click goes where its kind goes.
   - `fn pressed(&self, state: &ToolState, press: &PressKey) -> PressAnswer` - "Add a point" sends the clicks on edges to the points; pressed again they pick edges again.
   - `fn frame(&self) -> Option<&dyn FrameHooks>`
+  - `fn handle_clicked(&self, state: &ToolState, click: &qymcad_tool::HandleClick) -> Option<ToolState>` - The arrow of the end an edge counts from clicked: the other end counted from ([`count_end`]).
 - `impl FrameHooks for Fillet`
   - `fn beside(&self, _state: &ToolState, hit: &Hit) -> Option<Refusal>`
   - `fn chose(&self, state: &ToolState, mode: &ModeIs, _read: &ToolRead<'_>) -> Option<ToolState>`

@@ -62,7 +62,8 @@ pub(super) fn fillet(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result
     let mut found = carried(&resolved);
     let radius = radius_of(ctx, Rounded { node, body, fillet: f, edges: &resolved.names }, &mut found)?;
     let roles = blend_roles(&f.edges, &resolved);
-    let work = Work::Fillet(FilletAsk {
+    let ends = super::counted::TurnedOn { body, fillet: f, edges: &resolved.names };
+    let work = Work::Fillet(super::counted::turned(ctx, ends, &mut found).laid(FilletAsk {
         spans: own_spans(ctx, Rounded { node, body, fillet: f, edges: &resolved.names }, &mut found)?,
         partial: partial_of(ctx, node, f)?,
         overflow: overflow_of(f.overflow),
@@ -71,7 +72,7 @@ pub(super) fn fillet(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result
         chain: reach_of(f.reach),
         corner: corner_of(ctx, node, &f.corner)?,
         section: section_of(ctx, node, &f.section)?,
-    });
+    }));
     Ok(Asked::on(Some(ctx.held(body)?), work).named(roles).found(found).lost_edges(&resolved))
 }
 
@@ -258,9 +259,8 @@ fn point_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result
     Ok(along)
 }
 
-/// How much of each edge a fillet rounds, as the kernel takes it: a span with laws of the radius along the whole edge,
-/// or ending where it starts, is refused here, where the record enters the kernel - a file read straight into a
-/// rebuild reaches no check of the session.
+/// How much of each edge a fillet rounds, as the kernel takes it: a span with laws of the radius, or ending where it
+/// starts, is refused where the record enters the kernel - a file read into a rebuild reaches no check of the session.
 fn partial_of(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result<FilletPartial, Refusal> {
     let qymcad_doc::FilletPartial::Span { .. } = f.partial else { return Ok(FilletPartial::Whole) };
     if !f.at_vertices.is_empty() || !f.along.is_empty() || !f.edge_radii.is_empty() {

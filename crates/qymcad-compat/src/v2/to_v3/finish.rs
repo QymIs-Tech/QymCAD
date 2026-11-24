@@ -153,6 +153,7 @@ fn blend(cx: &mut Ctx<'_>, node: &FeatureNode) -> Result<FeatureKind, UpgradeRef
                 });
             }
             FeatureKind::Fillet(FilletFeature {
+                counted_from: Vec::new(),
                 edge_spans: Vec::new(),
                 partial: qymcad_doc::FilletPartial::Whole,
                 source: cx.body(*src)?,

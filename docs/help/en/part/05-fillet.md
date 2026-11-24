@@ -83,10 +83,16 @@ by the face it runs into, which it cuts in turn; where it comes back onto its fa
 and where the lip steps deeper, the end of the deeper part is cut by the fillet too. If it runs off its face and back
 more than once, it is refused in words: untick **Keep surface**.
 
+**Which end a share counts from**: an edge with a point along it, or every edge under **Span of the edge**, shows an
+arrow at the end its shares count from, pointing along the edge. Click it to count from the other end: the points stay
+where they stand and their positions read the other way; the span shared by every edge moves to the other end of that
+edge, while a span of the edge's own (**Span per edge**) stays where it stands.
+
 **Span of the edge** in the bar above rounds each edge over a part of it only: **Start of the span** and **End of the
-span** at the edge are shares of its length (0.25 and 0.75 at first, the middle half). The rest of the edge stays
-sharp, and each end of the rounding is cut square by a flat face. The end must lie past the start. Tick **Span per
-edge** to give each edge picked a start and an end of its own at that edge.
+span** at the edge are shares of its length (0.25 and 0.75 at first, the middle half). The rest of the edge stays sharp,
+and each end of the rounding is cut square by a flat face; or drag the arrows standing at the start and the end of the
+span along the edge. The end must lie past the start. Tick **Span per edge** to give each edge picked a start and an end
+of its own at that edge.
 
 Edges given the same radius of their own (**Radius per edge**) are kept as one set: reopened, the set's radius
 stands at each of its edges. **Radius of the edge** in the bar changes every edge of the first set; the radius typed

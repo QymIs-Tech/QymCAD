@@ -47,6 +47,7 @@ fn spec(bench: &Bench, key: BodyKey, command: Command) -> FeatureKind {
         .expect("the block has faces");
     match command {
         Command::Fillet => FeatureKind::Fillet(FilletFeature {
+            counted_from: Vec::new(),
             edge_spans: Vec::new(),
             partial: qymcad_doc::FilletPartial::Whole,
             source,

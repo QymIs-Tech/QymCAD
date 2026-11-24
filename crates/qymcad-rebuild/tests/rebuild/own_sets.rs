@@ -56,6 +56,7 @@ fn an_edge_given_a_radius_of_its_own_off_the_edges_of_the_fillet_is_refused_in_w
     let first = lines.first().cloned().expect("the block has edges");
     let second = lines.get(1).cloned().expect("the block has two edges");
     let spec = FilletFeature {
+        counted_from: Vec::new(),
         edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(block),
@@ -96,6 +97,7 @@ fn span_state(start: f64, end: f64, own: usize) -> String {
         })
         .collect();
     let spec = FilletFeature {
+        counted_from: Vec::new(),
         edge_spans,
         partial: qymcad_doc::FilletPartial::Span { start: Value::literal(start), end: Value::literal(end) },
         source: Bench::body_ref(block),
@@ -161,4 +163,155 @@ fn the_point_of_an_edge_at_a_share_of_it_walks_its_line_from_its_start() {
         }
     }
     assert!(faults.is_empty(), "{faults:?}");
+}
+
+/// Which end of its edge a point of a fillet is counted from.
+#[derive(Clone, Copy, Debug)]
+enum Count {
+    FromStart,
+    FromEnd,
+}
+
+/// The volume a fillet of the first edge of the block takes off, R1 at its end, R2 at the vertex it starts at and R2 at
+/// a point `share` along it, counted from `count`.
+fn point_counted(share: f64, count: Count) -> f64 {
+    let mut bench = Bench::new(&format!("fillet-counted-{share}-{count:?}"));
+    let block = bench.block(BLOCK);
+    let body = bench.body(block).clone();
+    let first = body.lines.first().cloned().expect("the block has edges");
+    let ends = body.edge_vertices(first.name).expect("the first edge runs between two vertices");
+    let edge = TopoRef::one(bench.pick(block, first.name));
+    let counted_from = match count {
+        Count::FromStart => Vec::new(),
+        Count::FromEnd => {
+            vec![qymcad_doc::CountedFrom { edge: edge.clone(), vertex: TopoRef::one(bench.pick(block, ends.end)) }]
+        }
+    };
+    let spec = FilletFeature {
+        counted_from,
+        edge_spans: Vec::new(),
+        partial: qymcad_doc::FilletPartial::Whole,
+        source: Bench::body_ref(block),
+        edges: TopoRef::picks(vec![bench.pick(block, first.name)]),
+        radius: Value::literal(1.0),
+        at_vertices: vec![qymcad_doc::VertexRadius {
+            vertex: TopoRef::one(bench.pick(block, ends.start)),
+            radius: Value::literal(2.0),
+        }],
+        edge_radii: Vec::new(),
+        along: vec![qymcad_doc::PointRadius { edge, share: Value::literal(share), radius: Value::literal(2.0) }],
+        transition: qymcad_doc::FilletTransition::Straight,
+        reach: qymcad_doc::EdgeReach::PickedOnly,
+        corner: qymcad_doc::FilletCorner::Ball,
+        by: FilletBy::Radius,
+        section: qymcad_doc::FilletSection::Circular,
+        tangency: Value::literal(1.0),
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
+    };
+    let node = bench.feature(FeatureKind::Fillet(spec));
+    bench.settle();
+    let before = bench.exact_volume(qymcad_rebuild::BodyKey::own(block));
+    before - bench.exact_volume(qymcad_rebuild::BodyKey::own(node))
+}
+
+/// A POINT COUNTED FROM THE END OF ITS EDGE STANDS WHERE THE SHARE FROM THE OTHER END PUTS IT: the first edge of the
+/// block rounded R2 at its start, R1 at its end and R2 at a point - 0.2 counted from the end takes off what 0.8 counted
+/// from the start does (R2 held over four fifths of the edge), and not what 0.2 from the start does (a fifth).
+#[test]
+fn a_point_counted_from_the_end_of_its_edge_stands_where_the_share_from_the_other_end_puts_it() {
+    let from_end = point_counted(0.2, Count::FromEnd);
+    let far = point_counted(0.8, Count::FromStart);
+    let near = point_counted(0.2, Count::FromStart);
+    assert!(
+        (from_end - far).abs() <= 1e-6 * far && (from_end - near).abs() > 1e-3 * near,
+        "0.2 from the end {from_end}, 0.8 from the start {far}, 0.2 from the start {near}"
+    );
+}
+
+/// How a span is given to the first edge of the block: as the span of every edge, or as that edge's own.
+#[derive(Clone, Copy, Debug)]
+enum Given {
+    Whole,
+    Own,
+}
+
+/// A span of the first edge of the block rounded R1: its two shares, how it is given and the end it counts from.
+#[derive(Clone, Copy, Debug)]
+struct SpanAsked {
+    start: f64,
+    end: f64,
+    given: Given,
+    count: Count,
+}
+
+/// The middle of the round face a fillet R1 of the first edge of the block lays over the span `asked`: where along
+/// the edge the span stands.
+fn span_middle(asked: SpanAsked) -> qymcad_math::Point3 {
+    let SpanAsked { start, end, given, count } = asked;
+    let mut bench = Bench::new(&format!("fillet-span-counted-{start}-{given:?}-{count:?}"));
+    let block = bench.block(BLOCK);
+    let body = bench.body(block).clone();
+    let first = body.lines.first().cloned().expect("the block has edges");
+    let ends = body.edge_vertices(first.name).expect("the first edge runs between two vertices");
+    let edge = TopoRef::one(bench.pick(block, first.name));
+    let counted_from = match count {
+        Count::FromStart => Vec::new(),
+        Count::FromEnd => {
+            vec![qymcad_doc::CountedFrom { edge: edge.clone(), vertex: TopoRef::one(bench.pick(block, ends.end)) }]
+        }
+    };
+    // given as its own, the span of every edge stands elsewhere and the edge's own takes its place
+    let partial = match given {
+        Given::Whole => qymcad_doc::FilletPartial::Span { start: Value::literal(start), end: Value::literal(end) },
+        Given::Own => qymcad_doc::FilletPartial::Span { start: Value::literal(0.25), end: Value::literal(0.75) },
+    };
+    let edge_spans = match given {
+        Given::Whole => Vec::new(),
+        Given::Own => vec![qymcad_doc::EdgeOwnSpan { edge, start: Value::literal(start), end: Value::literal(end) }],
+    };
+    let spec = FilletFeature {
+        counted_from,
+        edge_spans,
+        partial,
+        source: Bench::body_ref(block),
+        edges: TopoRef::picks(vec![bench.pick(block, first.name)]),
+        radius: Value::literal(1.0),
+        at_vertices: Vec::new(),
+        edge_radii: Vec::new(),
+        along: Vec::new(),
+        transition: qymcad_doc::FilletTransition::Smooth,
+        reach: qymcad_doc::EdgeReach::PickedOnly,
+        corner: qymcad_doc::FilletCorner::Ball,
+        by: FilletBy::Radius,
+        section: qymcad_doc::FilletSection::Circular,
+        tangency: Value::literal(1.0),
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
+    };
+    let node = bench.feature(FeatureKind::Fillet(spec));
+    bench.settle();
+    let rounded = bench.body(node).clone();
+    let round = rounded
+        .built
+        .faces()
+        .iter()
+        .find(|face| rounded.surfaces.get(&face.name) == Some(&qymcad_kernel_port::SurfaceKind::Cylinder))
+        .expect("the span is rounded by a cylinder");
+    round.face.centroid()
+}
+
+/// A SPAN COUNTED FROM THE END OF ITS EDGE STANDS WHERE THE SHARES FROM THE OTHER END PUT IT, given to every edge or
+/// as the edge's own: 0.1 to 0.3 counted from the end rounds the piece 0.7 to 0.9 counted from the start rounds, and
+/// not the piece 0.1 to 0.3 from the start.
+#[test]
+fn a_span_counted_from_the_end_of_its_edge_stands_where_the_shares_from_the_other_end_put_it() {
+    let mut faults = Vec::new();
+    for given in [Given::Whole, Given::Own] {
+        let from_end = span_middle(SpanAsked { start: 0.1, end: 0.3, given, count: Count::FromEnd });
+        let far = span_middle(SpanAsked { start: 0.7, end: 0.9, given, count: Count::FromStart });
+        let near = span_middle(SpanAsked { start: 0.1, end: 0.3, given, count: Count::FromStart });
+        if from_end.distance(far) > 1e-3 || from_end.distance(near) < 1.0 {
+            faults.push(format!("{given:?}: from the end {from_end:?}, 0.7-0.9 {far:?}, 0.1-0.3 {near:?}"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

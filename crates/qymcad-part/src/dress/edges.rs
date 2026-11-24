@@ -27,11 +27,14 @@ use qymcad_tool::FrameHooks;
 use qymcad_tool::kit::builtin;
 
 mod contract;
+mod count_end;
+mod keys;
 mod point_arrow;
 mod point_click;
 mod radius_arrow;
 mod size;
 mod span;
+mod span_arrow;
 
 pub(super) use contract::fillet;
 use size::{By, Profile, SizeKeys, TANGENCY_WEIGHT, by_mode, profile_mode, size_fields};
@@ -354,16 +357,6 @@ fn own_radius_field(own: &FieldKey, edges: &SlotKey, shown: Condition) -> qymcad
 }
 
 impl Fillet {
-    /// Whether the clicks on edges put points: "Add a point" pressed, and its button still offered - the fillet by the
-    /// radius, its edges picked one by one and taking no radius of their own; a switch or a mode that hides the button
-    /// hands the clicks back to the edges.
-    fn points_armed(&self, state: &ToolState) -> bool {
-        state.memo.bytes() == [point_click::POINT_NEXT]
-            && self.rule.picks_in(state)
-            && state.choice(&self.by.group) == Some(&self.by.radius)
-            && state.lit(&self.per_edge) == Lit::Off
-    }
-
     fn new(bench: &WorkbenchId) -> Result<Fillet, PartFault> {
         let edges = SlotKey::new("edges")?;
         let vertices = SlotKey::new("vertices")?;
@@ -595,7 +588,13 @@ impl Recipe for Fillet {
             .chain(self.span.defaults(state))
             .collect(),
             taken: self.rule.lit(state, &self.edges, &self.tangent, read),
-            handles: [self.arrow.places(state, read), self.radii.places(state, read)].concat(),
+            handles: [
+                self.arrow.places(state, read, &self.span.ends),
+                self.radii.places(state, read, &self.span.ends),
+                self.span.arrows(&self.edges, state, read),
+                self.span.ends.places(self.end_keys(state), state, read),
+            ]
+            .concat(),
             says: self
                 .points_armed(state)
                 .then(|| qymcad_notice::Notice {
@@ -615,6 +614,7 @@ impl Recipe for Fillet {
         let full = kit::chosen(inputs, &self.by.group, &self.by.full);
         let laws = self.laws(inputs, read, source)?;
         Ok(FeatureKind::Fillet(FilletFeature {
+            counted_from: self.span.ends.record(self.end_keys(inputs.state()), inputs, read, source),
             partial: self.span.partial(inputs)?,
             edge_spans: self.span.edge_spans(inputs, read, span::SpanOn { edges: &self.edges, source })?,
             overflow: overflow_of(inputs.lit(&self.surface)),
@@ -658,6 +658,7 @@ impl Recipe for Fillet {
         kit::set_switch(state, &self.corners, set_back(&fillet.corner));
         kit::set_switch(state, &self.surface, surface_kept(fillet.overflow));
         self.span.read_back(&fillet.partial, &fillet.edge_spans, &self.edges, state);
+        self.span.ends.read_back(&fillet.counted_from, fillet.source, state);
         let by = match fillet.by {
             FilletBy::Radius => &self.by.radius,
             FilletBy::Chord => &self.by.chord,
@@ -701,7 +702,12 @@ impl Recipe for Fillet {
         if !self.points_armed(state) {
             return answer;
         }
-        let keys = point_click::PointKeys { edges: &self.edges, points: &self.points, share: &self.at_point.share };
+        let keys = point_click::PointKeys {
+            edges: &self.edges,
+            points: &self.points,
+            share: &self.at_point.share,
+            ends: &self.span.ends,
+        };
         point_click::point_at_click(point_click::Click { state, pick, read }, answer, keys)
     }
 
@@ -719,6 +725,11 @@ impl Recipe for Fillet {
 
     fn frame(&self) -> Option<&dyn FrameHooks> {
         Some(self)
+    }
+
+    /// The arrow of the end an edge counts from clicked: the other end counted from ([`count_end`]).
+    fn handle_clicked(&self, state: &ToolState, click: &qymcad_tool::HandleClick) -> Option<ToolState> {
+        self.span.ends.clicked(self.end_keys(state), state, click)
     }
 }
 

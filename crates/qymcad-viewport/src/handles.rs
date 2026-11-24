@@ -210,15 +210,20 @@ fn element_of(number: usize, one: &Laid) -> LayoutElement {
 }
 
 impl ToolHandles {
-    /// The handles of `view` as `camera` lays them: one element per handle the tool derived whose field the box shows,
-    /// in the tool's order, the element's number its place among those laid. An arrow pointing at the eye is not laid.
+    /// The handles of `view` as `camera` lays them: one element per handle the tool derived whose field the box shows
+    /// (or that is only clicked), in the tool's order, the element's number its place among those laid. An arrow
+    /// pointing at the eye is not laid.
     #[must_use]
     pub fn lay(view: &ToolView<'_>, camera: &Camera) -> ToolHandles {
         let shown = view.shown_fields();
         let mut laid = Vec::new();
         for place in &view.derived.handles {
             let Some(spec) = view.spec.handle(&place.handle) else { continue };
-            if !shown.iter().any(|field| spec.drives.moves(&field.key) && !view.derived.inactive.contains(&field.key)) {
+            // a handle only clicked moves no field: it stands where the tool lays it
+            let clicked = matches!(spec.drives, qymcad_tool::Drives::Clicked);
+            let drives_shown =
+                shown.iter().any(|field| spec.drives.moves(&field.key) && !view.derived.inactive.contains(&field.key));
+            if !clicked && !drives_shown {
                 continue;
             }
             let shape = match spec.kind {

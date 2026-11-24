@@ -164,3 +164,46 @@ fn a_click_on_an_edge_with_add_a_point_pressed_puts_a_point_where_it_lands() {
         "{picked} edges picked, {put} points, shares {shares:?}: not 2, 2, 0.25 and 0.75"
     );
 }
+
+/// THE ARROW OF THE END AN EDGE COUNTS FROM, CLICKED, COUNTS FROM THE OTHER END AND KEEPS THE POINT WHERE IT STANDS:
+/// "Add a point" pressed and the top front edge clicked a quarter along - an arrow stands at the end the share counts
+/// from; clicked a little past its foot, the share reads three quarters and the point's arrow still stands a quarter
+/// along; the arrow of the end now stands at the other end.
+#[test]
+fn the_arrow_of_the_counting_end_clicked_counts_from_the_other_end_and_keeps_the_point() {
+    let mut driver = start("count-end");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
+    driver.take(&fillet).expect("taken");
+    for aim in [Aim::Press(PressKey::of(code!("add-point"))), Aim::Edge(QUARTER)] {
+        driver.click_aim(&aim).expect("clicked");
+        driver.settle().expect("settled");
+    }
+    let end_arrow = |driver: &qymcad_harness::Driver| {
+        driver
+            .harness()
+            .held(|tool| tool.derived.handles.iter().find(|h| h.handle.as_str() == "count-end").cloned())
+            .flatten()
+    };
+    let Some(before) = end_arrow(&driver) else {
+        driver.quit();
+        panic!("no arrow of the counting end is laid");
+    };
+    let foot = driver.on_screen(before.at).expect("the arrow is seen");
+    let ahead = driver.on_screen(before.at + before.dir.get()).expect("the arrow is seen");
+    driver.click(foot + (ahead - foot).normalized() * 30.0).expect("the arrow clicked");
+    driver.settle().expect("settled");
+    let share = crate::item_number(&driver, &FieldKey::of(code!("point-share")), 0);
+    let point = driver
+        .harness()
+        .held(|tool| tool.derived.handles.iter().find(|h| h.handle.as_str() == "point-arrow").map(|h| h.at))
+        .flatten();
+    let after = end_arrow(&driver);
+    driver.quit();
+    assert!(
+        share.is_some_and(|s| (s - 0.75).abs() < 0.01)
+            && point.is_some_and(|p| p.distance(QUARTER) < 0.05)
+            && after.as_ref().is_some_and(|a| a.at.distance(before.at) > 30.0),
+        "the share reads {share:?}, the point stands {point:?}, the end's arrow {before:?} -> {after:?}"
+    );
+}

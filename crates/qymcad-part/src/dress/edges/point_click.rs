@@ -31,6 +31,8 @@ pub(super) struct PointKeys<'a> {
     pub(super) points: &'a SlotKey,
     /// The share of each point along its edge.
     pub(super) share: &'a FieldKey,
+    /// The ends the shares count from.
+    pub(super) ends: &'a super::count_end::CountEnds,
 }
 
 /// THE CLICK `pick` ON AN EDGE PUT AS A POINT, `answer` the click as the edges slot would take it: the edge picked
@@ -40,7 +42,9 @@ pub(super) fn point_at_click(click: Click<'_, '_>, answer: HitAnswer, at: PointK
     let Click { state, pick, read } = click;
     let Hit::Edge { edge, at: clicked, .. } = pick.on else { return answer };
     let (HitAnswer::Fill(put) | HitAnswer::Toggle(put)) = &answer else { return answer };
-    let Some(share) = share_nearest(read, edge, clicked) else { return answer };
+    // the share under the click as the body walks the edge, counted from the end the edge counts from
+    let Some(walked) = share_nearest(read, edge, clicked) else { return answer };
+    let share = at.ends.counting(state, read, edge).walked(walked);
     let value = put.value;
     let mut next = state.clone();
     if !next.values(at.edges).contains(&value) {

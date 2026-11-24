@@ -165,7 +165,7 @@ The handles of the tool in hand, laid out once on the screen and both drawn and 
 - `fn off_the_foot(from: ScreenPoint, tip: ScreenPoint) -> ScreenPoint` - Where the part of an arrow that is hit starts: [`FOOT_GAP`] along it from its foot `from`, at most half its length.
 - `fn element_of(number: usize, one: &Laid) -> LayoutElement` - The element of the layout a handle laid `number`-th is hit by: its arrow's segment or its ring's rim.
 - `impl ToolHandles`
-  - `pub fn lay(view: &ToolView<'_>, camera: &Camera) -> ToolHandles` - The handles of `view` as `camera` lays them: one element per handle the tool derived whose field the box shows, in the tool's order, the element's number its place among those laid.
+  - `pub fn lay(view: &ToolView<'_>, camera: &Camera) -> ToolHandles` - The handles of `view` as `camera` lays them: one element per handle the tool derived whose field the box shows (or that is only clicked), in the tool's order, the element's number its place among those laid.
   - `pub fn clicked(&self, element: ElementId) -> Option<HandleClick>` - The handle of the element `element` clicked, and what it stands for.
   - `pub fn handle(&self, element: ElementId) -> Option<&HandleKey>` - The handle of the element `element`.
   - `pub fn moved(&self, element: ElementId, moved: ScreenMove, held: Modifiers) -> Option<HandleMove>` - How far a drag of `element` by `moved` drives its field: millimetres along an arrow, the screen movement read along the arrow's own direction on the screen; degrees about a ring's axis by the right hand, positive counter-clockwise looking from the axis' tip (seen on the screen: counter-clockwise when the axis points at the eye, clockwise when it points away).

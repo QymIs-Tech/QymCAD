@@ -32,6 +32,10 @@ pub(super) struct Span {
     pub(super) per_edge: SwitchKey,
     pub(super) own_start: FieldKey,
     pub(super) own_end: FieldKey,
+    /// The arrows at the start and the end of the span.
+    arrows: super::span_arrow::SpanArrows,
+    /// The ends the span and the points along each edge count from.
+    pub(super) ends: super::count_end::CountEnds,
 }
 
 impl Span {
@@ -44,6 +48,8 @@ impl Span {
             per_edge: SwitchKey::new("span-per-edge")?,
             own_start: FieldKey::new("edge-span-start")?,
             own_end: FieldKey::new("edge-span-end")?,
+            arrows: super::span_arrow::SpanArrows::new()?,
+            ends: super::count_end::CountEnds::new()?,
         })
     }
 
@@ -166,7 +172,20 @@ impl Span {
         spec.fields.extend(self.fields(edges));
         spec.switches.extend(self.switches());
         spec.handles.push(arrow.spec());
+        spec.handles.extend(self.arrows.specs(self));
+        spec.handles.push(self.ends.spec());
+        spec.slots.extend(self.ends.slots());
         arrow
+    }
+
+    /// Where the arrows of the span stand on the edges of `edges` ([`super::span_arrow::SpanArrows::places`]).
+    pub(super) fn arrows(
+        &self,
+        edges: &SlotKey,
+        state: &ToolState,
+        read: &ToolRead<'_>,
+    ) -> Vec<qymcad_tool::HandlePlace> {
+        self.arrows.places(self, edges, super::span_arrow::Read { state, read })
     }
 
     /// The switches and the spans of each edge of a fillet reopened.

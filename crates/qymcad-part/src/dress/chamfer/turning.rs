@@ -49,8 +49,7 @@ impl Turning {
         }
         // the body the build reads the edges on, whole where the edges are taken by rule
         let body = state.values(edges).iter().find_map(crate::common::body_of)?;
-        let value =
-            qymcad_tool::SlotValue::Item(qymcad_select::Picked::element(qymcad_select::SubRef::edge(body, edge)));
+        let value = crate::common::element_value(body, TopoKind::Edge, edge);
         let mut next = state.clone();
         next.toggle(&self.slot, value);
         Some(next)

@@ -27,6 +27,7 @@ use crate::sketch::ForeignSeat;
 use crate::{BodyKey, Derived, Found, NodeNote, RebuildRefusal};
 
 mod copies;
+mod counted;
 mod finish;
 pub(crate) use finish::reach_of;
 mod profile;

@@ -86,6 +86,7 @@ fn commands(bench: &Bench, key: BodyKey) -> Vec<Command> {
             name: format!("fillet R0.5 on straight edge #{} by length", k + 1),
             family: Family::Fillet,
             spec: FeatureKind::Fillet(FilletFeature {
+                counted_from: Vec::new(),
                 edge_spans: Vec::new(),
                 partial: qymcad_doc::FilletPartial::Whole,
                 source,

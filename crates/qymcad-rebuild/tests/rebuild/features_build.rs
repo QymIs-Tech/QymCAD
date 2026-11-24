@@ -120,6 +120,7 @@ fn build(bench: &mut Bench, build: &Build) -> Option<f64> {
             let edges = TopoRef::picks(vec![bench.pick(block, line.name)]);
             let source = Bench::body_ref(block);
             let spec = FilletFeature {
+                counted_from: Vec::new(),
                 edge_spans: Vec::new(),
                 partial: qymcad_doc::FilletPartial::Whole,
                 source,
@@ -291,6 +292,7 @@ fn a_fillet_by_a_chord_with_a_radius_at_a_vertex_is_refused_in_words() {
         let end = line.points.first().copied().expect("the edge has points");
         let vertex = body.vertices.iter().find(|v| v.at.distance(end) < 1e-9).map(|v| v.name).expect("its vertex");
         let spec = FilletFeature {
+            counted_from: Vec::new(),
             edge_spans: Vec::new(),
             partial: qymcad_doc::FilletPartial::Whole,
             source: Bench::body_ref(block),
@@ -373,6 +375,7 @@ fn an_edge_given_a_radius_of_its_own_takes_it() {
             Vec::new()
         };
         let spec = FilletFeature {
+            counted_from: Vec::new(),
             edge_spans: Vec::new(),
             partial: qymcad_doc::FilletPartial::Whole,
             source: Bench::body_ref(block),
@@ -509,6 +512,7 @@ fn a_point_along_an_edge_of_a_fillet_takes_its_radius_there() {
         };
         let picked = bench.pick(block, rounded);
         let fillet = |along: Vec<qymcad_doc::PointRadius>, radius: f64| FilletFeature {
+            counted_from: Vec::new(),
             edge_spans: Vec::new(),
             partial: qymcad_doc::FilletPartial::Whole,
             source: Bench::body_ref(block),
@@ -554,6 +558,7 @@ fn a_point_along_an_edge_of_a_fillet_takes_its_radius_there() {
 /// of its node built, or none where it is refused.
 fn rounded_by_rule(bench: &mut Bench, on: Id<Node>, query: TopoQuery) -> Option<f64> {
     let node = bench.feature(FeatureKind::Fillet(FilletFeature {
+        counted_from: Vec::new(),
         edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(on),

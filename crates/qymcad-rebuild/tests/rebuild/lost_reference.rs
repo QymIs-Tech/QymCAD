@@ -67,6 +67,7 @@ fn lay(bench: &mut Bench, pocket: Id<Node>, holds: Holds) -> Id<Node> {
     let bottom_edge = bench.edges_at(pocket, 0.0).first().copied().expect("an edge of the bottom");
     let fillet = |picks: Vec<Picked>| {
         FeatureKind::Fillet(FilletFeature {
+            counted_from: Vec::new(),
             edge_spans: Vec::new(),
             partial: qymcad_doc::FilletPartial::Whole,
             source: Bench::body_ref(pocket),

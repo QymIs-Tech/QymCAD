@@ -109,6 +109,10 @@ pub enum Drives {
     /// [`crate::Tool::handle_clicked`]): the arrow of the first leg of each edge the preview shows, laid where the kernel
     /// lays that leg ([`crate::HandleItem::Edge`]); a drag moves nothing.
     FlipsLeg,
+    /// A click on the handle asks the tool what it does ([`crate::Tool::handle_clicked`]): the end an edge counts its
+    /// shares from, turned to the other; a drag moves nothing. Laid where the tool lays it, whatever fields the box
+    /// shows.
+    Clicked,
 }
 
 /// The field of a length and the switch of its side ([`Drives::Sided`]).
@@ -139,7 +143,7 @@ impl Drives {
             Drives::Field(field) | Drives::EachItem(field) => vec![field],
             Drives::Direction(direction) => vec![&direction.x, &direction.y, &direction.z],
             Drives::Sided(sided) => vec![&sided.field],
-            Drives::FlipsLeg => Vec::new(),
+            Drives::FlipsLeg | Drives::Clicked => Vec::new(),
         }
     }
 

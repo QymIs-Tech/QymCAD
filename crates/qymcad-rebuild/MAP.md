@@ -500,6 +500,7 @@ What a rebuild derives from one revision of the document: the state of every nod
 - `impl BodyDerived`
   - `pub fn face_plane(&self, face: NameId) -> Option<Plane>` - THE PLACE OF A FLAT FACE of this body, in the frame of the body: its centre (the area-weighted centre of its triangles) and its outward normal.
   - `pub fn edge_at(&self, edge: NameId, share: qymcad_math::Relative) -> Option<qymcad_ops::EdgeAt>` - THE POINT OF AN EDGE AT `share` OF ITS LENGTH from its start, in the frame of the body, on the line the edge is drawn as ([`BodyDerived::lines`]): the one walk along an edge to a share of it (`mesh_edges::at_share`).
+  - `pub fn edge_vertices(&self, edge: NameId) -> Option<qymcad_ops::EdgeVertices>` - The vertices at the two ends of the edge `edge`, as the body walks it ([`BodyDerived::vertices`], each listing the ends of the edges meeting there).
   - `pub fn edge_out(&self, faces: qymcad_kernel_port::FacePair, at: Point3) -> Option<Unit3>` - THE WAY OUT OF THE CORNER OF AN EDGE at `at`, a point of it in the frame of the body: the bisector of the outward normals of its own two faces (`faces`, as its name says) there, out of the material - where a radius or a leg of a blend of the edge is dragged ([`crate::mesh_edges::out_between`]).
   - `pub fn placed_by(&self) -> ItemRef` - The item whose world placement places this body: the component it belongs to.
 - `pub enum Sheetness` - What kind of body a derived body is.
@@ -1067,6 +1068,18 @@ The translators of the nodes that copy, place or combine whole bodies, and of th
 - `pub(super) fn mesh_solid(ctx: &Ctx<'_>, node: Id<Node>, f: &MeshSolidFeature) -> Result<Asked, Refusal>` - A mesh body made a solid of flat faces.
 - `pub(super) fn mesh_recognised(ctx: &Ctx<'_>, node: Id<Node>, f: &MeshRecognisedFeature) -> Result<Asked, Refusal>` - A mesh body recognised into exact surfaces.
 
+## `qymcad_rebuild::translate::counted`
+
+THE END EACH EDGE OF A FILLET COUNTS ITS SHARES FROM ([`qymcad_doc::CountedFrom`]): the vertex the document names,
+
+- `pub(super) struct Turned` - The edges of a fillet counted from the end the body walks them to, not from.
+- `pub(super) fn turned(ctx: &Ctx<'_>, on: TurnedOn<'_>, found: &mut Vec<Found>) -> Turned` - The edges of `fillet` on `body` counted from their other end: each edge among `edges`, the edges the fillet rounds, that the document counts from a vertex standing apart from where the body starts it.
+- `pub(super) struct TurnedOn` - The fillet whose ends are read: the body it rounds, its record and the edges it rounds.
+- `impl Turned`
+  - `fn share(&self, edge: NameId, share: Relative) -> Relative` - `share` of `edge` as the kernel counts it.
+  - `pub(super) fn laid(&self, mut ask: FilletAsk) -> FilletAsk` - `ask` with its shares laid the way the kernel counts them: each point along a turned edge at `1 - s`; each set of a span of its own split into its turned and its other edges, the turned ones spanning `(1 - e, 1 - s)`; the turned edges with no span of their own given the fillet's span turned.
+- `fn back(share: Relative) -> Relative` - A share counted from the other end.
+
 ## `qymcad_rebuild::translate::finish`
 
 The translators of the nodes that change a body in place: fillet, chamfer, shell, draft, hole, thread, auger, push
@@ -1082,7 +1095,7 @@ The translators of the nodes that change a body in place: fillet, chamfer, shell
 - `fn own_sets(ctx: &Ctx<'_>, of: OwnSetsOf<'_>, found: &mut Vec<Found>) -> Result<Vec<OwnSet>, Refusal>` - THE SETS OF EDGES OF A BLEND OF A SIZE OF THEIR OWN, each resolved with the place of its values and the edges carried on the way written to `found`; an edge named in two sets refused as `twice` says.
 - `fn vertex_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<RadiusAt>, Refusal>` - The radii a fillet gives at vertices, each at the point of its vertex.
 - `fn point_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<RadiusAlong>, Refusal>` - The radii a fillet gives at points along its edges, each counted from the start of its edge: a point on an edge the fillet does not round, and two points at one share of an edge, refused.
-- `fn partial_of(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result<FilletPartial, Refusal>` - How much of each edge a fillet rounds, as the kernel takes it: a span with laws of the radius along the whole edge, or ending where it starts, is refused here, where the record enters the kernel - a file read straight into a rebuild reaches no check of the session.
+- `fn partial_of(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result<FilletPartial, Refusal>` - How much of each edge a fillet rounds, as the kernel takes it: a span with laws of the radius, or ending where it starts, is refused where the record enters the kernel - a file read into a rebuild reaches no check of the session.
 - `fn overflow_of(overflow: qymcad_doc::BlendOverflow) -> BlendOverflow` - What a blend does where its contact runs off its face, as the kernel takes it.
 - `fn corner_of(ctx: &Ctx<'_>, node: Id<Node>, corner: &DocFilletCorner) -> Result<FilletCorner, Refusal>` - How the roundings of a fillet of the document meet at a corner, as the kernel is asked: the setback read as the node's distance.
 - `fn section_of(ctx: &Ctx<'_>, node: Id<Node>, section: &DocFilletSection) -> Result<FilletSection, Refusal>` - The curve across a fillet of the document, as the kernel is asked: the shoulder of a conic read as the node's rho.

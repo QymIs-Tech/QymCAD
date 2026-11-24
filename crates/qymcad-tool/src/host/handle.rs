@@ -101,7 +101,7 @@ pub(super) fn moved(host: &mut ToolHost, moved: &HandleMove, view: &HostView<'_>
         Drives::Direction(direction) => turned(held, moved, direction, view),
         Drives::Sided(sided) => sided_by(held, sided, moved, view),
         // an arrow clicked to flip its edge: a drag moves nothing
-        Drives::FlipsLeg => Dragged::Still,
+        Drives::FlipsLeg | Drives::Clicked => Dragged::Still,
     };
     match dragged {
         Dragged::Moved => refresh::refresh(host, view),

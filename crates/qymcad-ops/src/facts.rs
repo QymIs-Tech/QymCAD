@@ -92,6 +92,11 @@ pub trait DerivedFacts {
     /// they meet flat.
     fn edge_out(&self, body: BodyRef, edge: &TopoRef, share: Relative) -> Option<Unit3>;
 
+    /// The vertices at the two ends of an edge of a body, as the body walks it: where its shares are counted from and
+    /// where they run to. `None` where the reference does not resolve to one edge, or the edge closes on itself (a
+    /// whole circle, one vertex at both ends).
+    fn edge_vertices(&self, body: BodyRef, edge: &TopoRef) -> Option<EdgeVertices>;
+
     /// The edges of a body a projection takes, laid into the plane of `sketch` as its curves, each with the name of
     /// the edge it comes from. `None` when the body or the sketch's seat is not built, or the source does not resolve.
     fn edges_in_sketch(&self, sketch: Id<SketchRec>, source: &ProjSource) -> Option<Vec<ProjectedEdge>>;
@@ -410,6 +415,15 @@ pub struct EdgeAt {
     pub length: Length,
 }
 
+/// The vertices at the two ends of an edge, as the body walks it ([`DerivedFacts::edge_vertices`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EdgeVertices {
+    /// The vertex it starts at: its shares are counted from here.
+    pub start: NameId,
+    /// The vertex it ends at.
+    pub end: NameId,
+}
+
 /// Where a planar face stood when it was last built, in world space: the one place of a face the rebuild seats a
 /// sketch on, drills a hole from and offsets a datum plane from, so a click turned into a shift from this place lands
 /// where the rebuild builds it.
@@ -488,6 +502,10 @@ impl DerivedFacts for NothingDerived {
     }
 
     fn edge_out(&self, _body: BodyRef, _edge: &TopoRef, _share: Relative) -> Option<Unit3> {
+        None
+    }
+
+    fn edge_vertices(&self, _body: BodyRef, _edge: &TopoRef) -> Option<EdgeVertices> {
         None
     }
 

@@ -9,7 +9,8 @@ use qymcad_tool::{
     ToolRead, ToolState,
 };
 
-use super::point_arrow::points_on;
+use super::count_end::CountEnds;
+use super::point_arrow::{PointsRead, points_on};
 use crate::common::{PartFault, bare, element_of};
 
 /// The share of an edge an arrow of its radius stands at: its middle.
@@ -91,9 +92,9 @@ impl RadiusArrows {
     /// with no radius per edge, each edge's own with it), and at each point along its edge. The fillet's arrow stands
     /// at the middle of the edge, or a quarter along where a point of the first edge stands there, so the two are both
     /// in reach.
-    pub(super) fn places(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<HandlePlace> {
+    pub(super) fn places(&self, state: &ToolState, read: &ToolRead<'_>, ends: &CountEnds) -> Vec<HandlePlace> {
         let mut places = Vec::new();
-        let points = points_on(state, read, &self.points, &self.share);
+        let points = points_on(PointsRead { state, read, ends }, &self.points, &self.share);
         let out_at = |edge: qymcad_select::SubRef, share: f64| {
             let on = read.facts.edge_at(edge.body(), &bare(edge.name()), Relative::of(share))?;
             let out = read.facts.edge_out(edge.body(), &bare(edge.name()), Relative::of(share))?;

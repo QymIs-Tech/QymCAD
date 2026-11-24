@@ -41,6 +41,7 @@ before its first rebuild lands.
 - `Derived::resolve` - a stored topological reference evaluated on a body as last built: the names it finds
 - `BodyDerived::edge_at` - the point of an edge at a share of its length, the way it runs there and its length
 - `BodyDerived::edge_out` - the way out of the corner an edge's two faces make at a point of it
+- `BodyDerived::edge_vertices` - the vertices at the ends of an edge as the body walks it
 - `Derived::seen_place`, `BodyDerived::face_plane` - where an element of a body stands (face centre and normal, edge
   middle and direction, vertex); the plane of a flat face
 - `Derived::anchor_frame` - the frame in the world an anchor of a connector gives on the bodies as built

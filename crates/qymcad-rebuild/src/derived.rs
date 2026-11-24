@@ -390,6 +390,22 @@ impl BodyDerived {
         Some(qymcad_ops::EdgeAt { at: on.at, along, length })
     }
 
+    /// The vertices at the two ends of the edge `edge`, as the body walks it ([`BodyDerived::vertices`], each listing the
+    /// ends of the edges meeting there). `None` for an edge no vertex lists, or one closing on itself.
+    #[must_use]
+    pub fn edge_vertices(&self, edge: NameId) -> Option<qymcad_ops::EdgeVertices> {
+        let at = |wanted: qymcad_kernel_port::EdgeEnds| {
+            self.vertices
+                .iter()
+                .find(|vertex| vertex.edges.iter().any(|meets| meets.edge == edge && meets.ends == wanted))
+                .map(|vertex| vertex.name)
+        };
+        Some(qymcad_ops::EdgeVertices {
+            start: at(qymcad_kernel_port::EdgeEnds::Start)?,
+            end: at(qymcad_kernel_port::EdgeEnds::Finish)?,
+        })
+    }
+
     /// THE WAY OUT OF THE CORNER OF AN EDGE at `at`, a point of it in the frame of the body: the bisector of the
     /// outward normals of its own two faces (`faces`, as its name says) there, out of the material - where a radius or
     /// a leg of a blend of the edge is dragged ([`crate::mesh_edges::out_between`]). `None` for a face the body has no

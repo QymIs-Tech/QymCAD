@@ -33,6 +33,7 @@ struct Parts {
 fn fillet(bench: &mut Bench, node: Id<qymcad_doc::Node>, radius: Length) -> Id<qymcad_doc::Node> {
     let edge = bench.body(node).lines.first().map(|l| l.name).expect("an edge");
     bench.feature(FeatureKind::Fillet(FilletFeature {
+        counted_from: Vec::new(),
         edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(node),

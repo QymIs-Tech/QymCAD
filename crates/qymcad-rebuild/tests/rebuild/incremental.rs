@@ -36,6 +36,7 @@ pub(crate) fn chain(bench: &mut Bench) -> Chain {
     let pocket = bench.pocket(block, Pocket { half: 3.0, depth: Length::mm(3.0) });
     let edge = bench.edges_at(pocket, 0.0).first().copied().expect("an edge on the bottom of the block");
     let spec = FilletFeature {
+        counted_from: Vec::new(),
         edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(pocket),

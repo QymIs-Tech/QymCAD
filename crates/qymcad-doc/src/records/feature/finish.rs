@@ -57,6 +57,21 @@ pub struct FilletFeature {
     /// and none for a file that holds none.
     #[serde(default)]
     pub edge_spans: Vec<EdgeOwnSpan>,
+    /// The end each edge with a point along it or a span counts its shares from: the vertex named; an edge not listed
+    /// counts from its first vertex as its body walks it. None for a file that holds none.
+    #[serde(default)]
+    pub counted_from: Vec<CountedFrom>,
+}
+
+/// THE END AN EDGE OF A FILLET COUNTS ITS SHARES FROM - the points along it and its span: the edge and the vertex at
+/// the end the shares start at, so the points stand where they were put whichever way the body walks the edge after a
+/// change upstream, and the person picks which end a span is measured from on each edge.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CountedFrom {
+    /// The edge.
+    pub edge: TopoRef,
+    /// The vertex at the end its shares start at.
+    pub vertex: TopoRef,
 }
 
 /// AN EDGE OF A PARTIAL FILLET GIVEN A SPAN OF ITS OWN: the edge (or the edges of a face picked) and where its span

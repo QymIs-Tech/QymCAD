@@ -81,6 +81,7 @@ fn the_roundings_of_three_blocks_rebuild_within_their_time() {
         let block = bench.block(Vec3 { x: 40.0, y: 30.0, z: 10.0 });
         let upright = bench.upright_edges(block);
         roundings.push(bench.feature(FeatureKind::Fillet(FilletFeature {
+            counted_from: Vec::new(),
             edge_spans: Vec::new(),
             partial: qymcad_doc::FilletPartial::Whole,
             source: Bench::body_ref(block),

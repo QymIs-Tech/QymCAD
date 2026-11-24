@@ -126,6 +126,7 @@ impl Blend {
                 chamfer(ChamferSize::DistanceAngle { distance: Value::literal(size), angle: Value::literal(45.0) })
             }
             Blend::Fillet | Blend::FilletAtVertices => FeatureKind::Fillet(FilletFeature {
+                counted_from: Vec::new(),
                 edge_spans: Vec::new(),
                 partial: qymcad_doc::FilletPartial::Whole,
                 source,
@@ -205,6 +206,7 @@ fn a_blend_lands_on_the_edge_of_a_step() {
                 continue;
             };
             let beside = FeatureKind::Fillet(FilletFeature {
+                counted_from: Vec::new(),
                 edge_spans: Vec::new(),
                 partial: qymcad_doc::FilletPartial::Whole,
                 source: Bench::body_ref(node),
@@ -371,6 +373,7 @@ fn a_cut_or_a_boss_lands_flush() {
             continue;
         };
         let after = FeatureKind::Fillet(FilletFeature {
+            counted_from: Vec::new(),
             edge_spans: Vec::new(),
             partial: qymcad_doc::FilletPartial::Whole,
             source: Bench::body_ref(node),
@@ -429,6 +432,7 @@ fn a_node_keeps_what_its_rebuild_said_through_saving_and_opening() {
         .collect();
     assert_eq!(top.len(), 4, "GUARD: the top of the cube has four edges");
     let warned = FeatureKind::Fillet(FilletFeature {
+        counted_from: Vec::new(),
         edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(cube),

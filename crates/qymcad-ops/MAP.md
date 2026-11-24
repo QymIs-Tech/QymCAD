@@ -433,6 +433,7 @@ The facts of the derived data a check or an apply may read: what the rebuild and
 - `pub enum DatumAt` - Where a datum stands in world space ([`DerivedFacts::datum_at`]).
 - `pub struct AnchorAsk` - An anchor asked for its frame ([`DerivedFacts::anchor_frame`]): what a connector would stand on, with where on it and its secondary axis.
 - `pub struct EdgeAt` - A point of an edge at a share of its length, in world space: the point, the way the edge runs on there, and the length of the edge, mm - what a drag along the edge turns into a share of it.
+- `pub struct EdgeVertices` - The vertices at the two ends of an edge, as the body walks it ([`DerivedFacts::edge_vertices`]).
 - `pub struct FacePlace` - Where a planar face stood when it was last built, in world space: the one place of a face the rebuild seats a sketch on, drills a hole from and offsets a datum plane from, so a click turned into a shift from this place lands where the rebuild builds it.
 - `pub struct ProjectedEdge` - One edge of a body laid into a sketch.
 - `static NO_NAMES: NameTable` - The table of names of a document nothing was built for.
@@ -450,6 +451,7 @@ The facts of the derived data a check or an apply may read: what the rebuild and
   - `fn anchor_frame(&self, _ask: AnchorAsk<'_>) -> Option<Frame3>`
   - `fn edge_at(&self, _body: BodyRef, _edge: &TopoRef, _share: Relative) -> Option<EdgeAt>`
   - `fn edge_out(&self, _body: BodyRef, _edge: &TopoRef, _share: Relative) -> Option<Unit3>`
+  - `fn edge_vertices(&self, _body: BodyRef, _edge: &TopoRef) -> Option<EdgeVertices>`
   - `fn face_place(&self, _body: BodyRef, _face: &TopoRef) -> Option<FacePlace>`
   - `fn edges_in_sketch(&self, _sketch: Id<SketchRec>, _source: &ProjSource) -> Option<Vec<ProjectedEdge>>`
   - `fn projected_curves(&self, _sketch: Id<SketchRec>) -> Option<Vec<ProjectedEdge>>`

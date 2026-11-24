@@ -1,6 +1,7 @@
 //! The arrows of the radii of a fillet, through the window's frames: the arrow of the fillet's radius stands at the
 //! middle of the edge picked, out of the corner along the bisector of its faces, and dragged it moves the radius by the
-//! millimetres dragged; with a radius per edge, each edge's own arrow moves that edge's radius alone.
+//! millimetres dragged; with a radius per edge, each edge's own arrow moves that edge's radius alone. The arrows of a
+//! span stand at its start and end, along the edge, and move their shares.
 
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point3;
@@ -105,5 +106,39 @@ fn with_a_radius_per_edge_the_arrow_of_the_second_edge_moves_its_own_radius_alon
         back.is_some_and(|b| (b - (2.0 + mm)).abs() < 0.1),
         "dragged {mm} mm, the back reads {back:?}, not {}",
         2.0 + mm
+    );
+}
+
+/// THE ARROW OF THE START OF A SPAN POINTS BACK AND A DRAG MOVES THE START TOWARD THE START OF THE EDGE: the top front edge
+/// of the block (40 long) picked, "Span of the edge" ticked - the start arrow stands a quarter along (x = 10) pointing
+/// back along the edge (-X); dragged 40 points the way it points, the start share comes down by the millimetres the drag
+/// covers over 40, the end share stays.
+#[test]
+fn the_arrow_of_the_start_of_a_span_points_back_and_a_drag_brings_the_start_down() {
+    let mut driver = start("span-arrow");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
+    driver.take(&fillet).expect("taken");
+    driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the edge");
+    driver.set_switch(&SwitchIs { key: SwitchKey::of(code!("span")), is: Lit::On }).expect("Span of the edge ticked");
+    driver.settle().expect("settled");
+    let start_key = FieldKey::of(code!("span-start"));
+    let end_key = FieldKey::of(code!("span-end"));
+    let end_before = crate::item_number(&driver, &end_key, 0);
+    let quarter = Point3 { x: 10.0, y: 0.0, z: 10.0 };
+    let arrow = arrow_of(&driver, "span-start-arrow", qymcad_tool::HandleItem::Whole);
+    let Some(arrow) = arrow.clone().filter(|a| a.at.distance(quarter) < 1e-6 && (a.dir.get().x + 1.0).abs() < 1e-9)
+    else {
+        driver.quit();
+        panic!("the arrow of the start of the span stands {arrow:?}, not a quarter along pointing back");
+    };
+    let mm = drag_along(&mut driver, &arrow);
+    let start_after = crate::item_number(&driver, &start_key, 0);
+    let end_after = crate::item_number(&driver, &end_key, 0);
+    driver.quit();
+    let want = 0.25 - mm / 40.0;
+    assert!(
+        start_after.is_some_and(|s| (s - want).abs() < 0.01) && end_after == end_before,
+        "dragged {mm} mm back: the start reads {start_after:?}, not {want}; the end {end_before:?} -> {end_after:?}"
     );
 }

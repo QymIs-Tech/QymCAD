@@ -7,9 +7,9 @@ use super::{AnyId, ContourRec, Id, Node, RefSet, Walk, Walker, walk_body, walk_i
 use super::topo::topo;
 use crate::records::{
     ArrayAxis, ArrayRow, AugerFeature, AxisOnBody, BodyAxis, BodyBooleanFeature, ChamferFeature, ChamferReference,
-    CircularArrayFeature, Combine, DraftFeature, EdgeOwnChamfer, EdgeOwnRadius, EdgeOwnSpan, EdgePath, EdgeStep,
-    Extent, FaceCopyFeature, FaceRef, FaceSection, FeatureKind, FeaturePlane, FilletFeature, HoleFeature, HolePlace,
-    ImportFeature, InstanceFeature, LinearArrayFeature, LoftFeature, LoftResult, MeshPieceFeature,
+    CircularArrayFeature, Combine, CountedFrom, DraftFeature, EdgeOwnChamfer, EdgeOwnRadius, EdgeOwnSpan, EdgePath,
+    EdgeStep, Extent, FaceCopyFeature, FaceRef, FaceSection, FeatureKind, FeaturePlane, FilletFeature, HoleFeature,
+    HolePlace, ImportFeature, InstanceFeature, LinearArrayFeature, LoftFeature, LoftResult, MeshPieceFeature,
     MeshRecognisedFeature, MeshSolidFeature, MirrorFeature, MirrorPartFeature, MoveFeature, OffsetSurfaceFeature,
     PatchFeature, PieceFeature, PointRadius, PrimitiveFeature, PrismFeature, PushFaceFeature, RemoveFaceFeature,
     RevolveAxis, RevolveFeature, RowStep, ShellFeature, SplitBodyFeature, SplitFaceFeature, StitchFeature,
@@ -231,6 +231,51 @@ fn profiles(w: &mut dyn Walker, kind: &mut FeatureKind) {
     }
 }
 
+/// Walks a fillet: its body, its edges, the edges of its sets and spans, its points, vertices and counting ends.
+fn fillet_refs(w: &mut dyn Walker, fillet: &mut FilletFeature) {
+    let FilletFeature {
+        source,
+        edges,
+        radius: _,
+        at_vertices,
+        edge_radii,
+        along,
+        transition: _,
+        reach: _,
+        corner: _,
+        by: _,
+        section: _,
+        tangency: _,
+        overflow: _,
+        partial: _,
+        edge_spans,
+        counted_from,
+    } = fillet;
+    walk_body(w, source);
+    topo(w, edges);
+    for own in edge_radii {
+        let EdgeOwnRadius { edge, radius: _ } = own;
+        topo(w, edge);
+    }
+    for own in edge_spans {
+        let EdgeOwnSpan { edge, start: _, end: _ } = own;
+        topo(w, edge);
+    }
+    for counted in counted_from {
+        let CountedFrom { edge, vertex } = counted;
+        topo(w, edge);
+        topo(w, vertex);
+    }
+    for point in along {
+        let PointRadius { edge, share: _, radius: _ } = point;
+        topo(w, edge);
+    }
+    for at in at_vertices {
+        let VertexRadius { vertex, radius: _ } = at;
+        topo(w, vertex);
+    }
+}
+
 /// Walks a chamfer: its body, its edges, the edges of its sets, its reference face and the edges it turns.
 fn chamfer_refs(w: &mut dyn Walker, chamfer: &mut ChamferFeature) {
     let ChamferFeature { source, edges, size: _, reference, reach: _, corner: _, edge_sizes, overflow: _ } = chamfer;
@@ -252,42 +297,7 @@ fn chamfer_refs(w: &mut dyn Walker, chamfer: &mut ChamferFeature) {
 /// Walks the operations that change a body in place.
 fn finishes(w: &mut dyn Walker, kind: &mut FeatureKind) {
     match kind {
-        FeatureKind::Fillet(FilletFeature {
-            source,
-            edges,
-            radius: _,
-            at_vertices,
-            edge_radii,
-            along,
-            transition: _,
-            reach: _,
-            corner: _,
-            by: _,
-            section: _,
-            tangency: _,
-            overflow: _,
-            partial: _,
-            edge_spans,
-        }) => {
-            walk_body(w, source);
-            topo(w, edges);
-            for own in edge_radii {
-                let EdgeOwnRadius { edge, radius: _ } = own;
-                topo(w, edge);
-            }
-            for own in edge_spans {
-                let EdgeOwnSpan { edge, start: _, end: _ } = own;
-                topo(w, edge);
-            }
-            for point in along {
-                let PointRadius { edge, share: _, radius: _ } = point;
-                topo(w, edge);
-            }
-            for at in at_vertices {
-                let VertexRadius { vertex, radius: _ } = at;
-                topo(w, vertex);
-            }
-        }
+        FeatureKind::Fillet(fillet) => fillet_refs(w, fillet),
         FeatureKind::Chamfer(chamfer) => chamfer_refs(w, chamfer),
         FeatureKind::Shell(ShellFeature { source, open: faces, thickness: _, side: _, reach: _ })
         | FeatureKind::RemoveFace(RemoveFaceFeature { source, faces })

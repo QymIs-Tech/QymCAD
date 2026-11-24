@@ -310,6 +310,8 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
     let own_start = rows.literal();
     let own_end = rows.literal();
     let fillet = FilletFeature {
+        // the edge counting its shares from a vertex: the walk and the round trip carry both references
+        counted_from: vec![CountedFrom { edge: edge_picks(1), vertex: edge_picks(1) }],
         edge_spans: vec![EdgeOwnSpan { edge: edge_picks(1), start: own_start.value, end: own_end.value }],
         partial: FilletPartial::Span { start: start.value, end: end.value },
         source: on.body,
