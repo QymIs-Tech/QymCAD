@@ -142,6 +142,29 @@ pub struct ToolHandles {
     elements: Vec<LayoutElement>,
 }
 
+/// How a handle laid at `place` is drawn: hot while the pointer drags it - that handle at that value - else at rest.
+fn held_of(view: &ToolView<'_>, place: &qymcad_tool::HandlePlace) -> Held {
+    let hot = view.dragged.is_some_and(|drag| *drag.handle == place.handle && drag.item == place.item);
+    if hot { Held::Dragged } else { Held::Rest }
+}
+
+/// The element of the layout a handle laid `number`-th is hit by: its arrow's segment or its ring's rim.
+fn element_of(number: usize, one: &Laid) -> LayoutElement {
+    LayoutElement {
+        id: ElementId { number: qymcad_value::count32(number) },
+        shape: match &one.shape {
+            Shape::Arrow { from, tip, .. } => HitShape::Segment(ScreenSegment { from: *from, to: *tip }),
+            Shape::Ring { rim, .. } => HitShape::Polyline(rim.clone()),
+        },
+        reach: Reach::Handle,
+        shown: Showing::Shown,
+        role: ElementRole::Handle(match &one.shape {
+            Shape::Arrow { .. } => HandleKind::Arrow,
+            Shape::Ring { .. } => HandleKind::Ring,
+        }),
+    }
+}
+
 impl ToolHandles {
     /// The handles of `view` as `camera` lays them: one element per handle the tool derived whose field the box shows,
     /// in the tool's order, the element's number its place among those laid. An arrow pointing at the eye is not laid.
@@ -159,35 +182,17 @@ impl ToolHandles {
                 HandleKind::Ring => Some(ring(camera, place.at, place.dir)),
             };
             if let Some(shape) = shape {
-                let hot = view.dragged.is_some_and(|drag| *drag.handle == place.handle && drag.item == place.item);
-                let held = if hot { Held::Dragged } else { Held::Rest };
                 laid.push(Laid {
                     handle: place.handle.clone(),
                     shape,
                     look: spec.look,
-                    held,
+                    held: held_of(view, place),
                     rate: place.rate,
                     item: place.item,
                 });
             }
         }
-        let elements = laid
-            .iter()
-            .enumerate()
-            .map(|(number, one)| LayoutElement {
-                id: ElementId { number: qymcad_value::count32(number) },
-                shape: match &one.shape {
-                    Shape::Arrow { from, tip, .. } => HitShape::Segment(ScreenSegment { from: *from, to: *tip }),
-                    Shape::Ring { rim, .. } => HitShape::Polyline(rim.clone()),
-                },
-                reach: Reach::Handle,
-                shown: Showing::Shown,
-                role: ElementRole::Handle(match &one.shape {
-                    Shape::Arrow { .. } => HandleKind::Arrow,
-                    Shape::Ring { .. } => HandleKind::Ring,
-                }),
-            })
-            .collect();
+        let elements = laid.iter().enumerate().map(|(number, one)| element_of(number, one)).collect();
         ToolHandles { laid, elements }
     }
 

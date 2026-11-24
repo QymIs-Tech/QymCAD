@@ -1,9 +1,9 @@
 //! A BLEND OF THE EDGES PICKED STOPS AT THEIR ENDS: on a block of 20 whose four upright edges are rounded R3, the rim
 //! of the top is one tangent chain of four lines and four arcs. A blend of one or two of its lines, asked to reach the
 //! picked edges only, lands sound and takes off the section of the blend along the 14 mm of each line - a rounding R1
-//! (1 - pi / 4) mm^2, a bevel of 1 half a square millimetre - and at each of the ends it stopped at no more than the
-//! section along one size past the end: a bevel is cut square at the end, a rounding runs out on the arc beside it in
-//! one face of its own; asked along the tangent chain it takes the whole rim, more than the picked lines. On a plain
+//! (1 - pi / 4) mm^2, a bevel of 1 half a square millimetre - and nothing past the ends it stopped at: each end is cut
+//! square by a flat cap across the blend, as a pro-CAD's blend stopped at a vertex; asked along the tangent chain it
+//! takes the whole rim, more than the picked lines. On a plain
 //! block, whose edges no tangent edge runs on from, the two reaches land the same body.
 
 use std::f64::consts::PI;
@@ -31,9 +31,6 @@ const SIZE: f64 = 1.0;
 /// How far two volumes of one blend may stand apart, as a share: the blend along a line is the exact surface of its
 /// section, so its volume is exact to the tolerance of its faces.
 const SAME_SHARE: f64 = 1e-6;
-/// The most a stopped end may take off past the line, as a length along it in sizes of the blend: the run-out of a
-/// rounding R1 on the arc R3 beside it took 0.086 mm^3 at each end, the section along 0.40 of its size; a bevel 0.
-const RUN_OUT: f64 = 1.0;
 
 /// A blend of the top: its form and the section it takes off a straight edge, mm^2.
 #[derive(Clone, Copy, Debug)]
@@ -167,7 +164,7 @@ struct Blend {
 }
 
 #[test]
-fn a_blend_of_the_lines_picked_of_a_tangent_rim_takes_off_their_section_and_at_most_a_size_past_each_end() {
+fn a_blend_of_the_lines_picked_of_a_tangent_rim_takes_off_their_section_cut_square_at_each_end() {
     let mut faults = Vec::new();
     for form in [Form::Round, Form::Bevel] {
         for pick in [Pick::Front, Pick::FrontAndBack] {
@@ -175,11 +172,10 @@ fn a_blend_of_the_lines_picked_of_a_tangent_rim_takes_off_their_section_and_at_m
             posts(&mut k);
             let lines = f64::from(u8::try_from(pick.middles().len()).expect("a few lines"));
             let want = form.section() * (SIDE - 2.0 * UPRIGHT) * lines;
-            let most = want + form.section() * SIZE * RUN_OUT * 2.0 * lines;
             match taken(&mut k, POSTS, Blend { form, pick, chain: ChainReach::Asked }) {
-                Ok(off) if off >= want * (1.0 - SAME_SHARE) && off <= most => {}
+                Ok(off) if (off - want).abs() <= want * SAME_SHARE => {}
                 Ok(off) => {
-                    faults.push(format!("{form:?} {pick:?} picked only: took off {off} mm^3, not {want} to {most}"));
+                    faults.push(format!("{form:?} {pick:?} picked only: took off {off} mm^3, not {want}, cut square"));
                 }
                 Err(said) => faults.push(format!("{form:?} {pick:?} picked only: {said}")),
             }

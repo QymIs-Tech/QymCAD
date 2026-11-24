@@ -159,6 +159,8 @@ The handles of the tool in hand, laid out once on the screen and both drawn and 
 - `enum Shape` - How a handle is laid.
 - `enum Turn` - Which way a turn about a ring's axis goes on the screen.
 - `pub struct ToolHandles` - THE HANDLES OF THE TOOL IN HAND, laid on the screen by the camera of the frame: the value the pick hits ([`HitLayout`]) and the painters draw ([`DrawLayout`]).
+- `fn held_of(view: &ToolView<'_>, place: &qymcad_tool::HandlePlace) -> Held` - How a handle laid at `place` is drawn: hot while the pointer drags it - that handle at that value - else at rest.
+- `fn element_of(number: usize, one: &Laid) -> LayoutElement` - The element of the layout a handle laid `number`-th is hit by: its arrow's segment or its ring's rim.
 - `impl ToolHandles`
   - `pub fn lay(view: &ToolView<'_>, camera: &Camera) -> ToolHandles` - The handles of `view` as `camera` lays them: one element per handle the tool derived whose field the box shows, in the tool's order, the element's number its place among those laid.
   - `pub fn handle(&self, element: ElementId) -> Option<&HandleKey>` - The handle of the element `element`.
