@@ -69,6 +69,7 @@ QymEdgeFault fault_of(ChFiDS_ErrorStatus status) {
         case ChFiDS_WalkingFailure: return QymEdgeFault::WalkStopped;
         case ChFiDS_TwistedSurface: return QymEdgeFault::Twisted;
         case ChFiDS_StripesCross: return QymEdgeFault::Crossing;
+        case ChFiDS_FaceEaten: return QymEdgeFault::FaceEaten;
         case ChFiDS_Ok:
         case ChFiDS_Error: return QymEdgeFault::Unsaid;
     }
@@ -83,6 +84,7 @@ QymBlendCame stage_at(QymEdgeFault fault) {
         case QymEdgeFault::Twisted: return QymBlendCame::Twisted;
         case QymEdgeFault::Corner: return QymBlendCame::Corner;
         case QymEdgeFault::Crossing: return QymBlendCame::Crossing;
+        case QymEdgeFault::FaceEaten: return QymBlendCame::FaceEaten;
         case QymEdgeFault::Clear:
         case QymEdgeFault::Unsaid: return QymBlendCame::NotBuilt;
     }

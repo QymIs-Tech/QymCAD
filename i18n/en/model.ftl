@@ -989,6 +989,7 @@ kernel-blend-stage-twisted = the surface of the rounding came out twisted
 kernel-blend-stage-corner = the roundings cannot be joined at a vertex where they meet
 kernel-blend-stage-not-sound = the body made is not a sound solid
 kernel-blend-stage-crossing = the roundings of neighbouring edges cross one another
+kernel-blend-stage-face-eaten = the roundings meet across a face they eat whole and leave no sound body
 # A fillet or chamfer fault: the result stands past the body it was made from.
 kernel-blend-past-body = The rounded body came out { $beyond } past the body it was made from, which is not a valid result. Try another size, or round fewer edges at once.
 # A fillet or chamfer fault: an edge lies on the seam of a round face.

@@ -28,6 +28,9 @@ pub(super) struct Suspects<'a> {
     pub(super) measured: &'a [FilletEdgeIssue],
     /// The edges the kernel named; empty where it named none.
     pub(super) named: &'a [NameId],
+    /// The edges the kernel named for meeting another blend - crossing it, or eating a face with it - not for failing
+    /// alone: which of such a pair to leave out the kernel does not say.
+    pub(super) met: &'a [NameId],
 }
 
 /// THE LARGEST RADIUS EACH OF `edges` TAKES ALONE, found by halving between nothing and `radius` ([`HALVINGS`] times),
@@ -139,6 +142,7 @@ pub(super) fn one_by_one(
     suspects: Suspects<'_>,
 ) -> Result<Made, Refused> {
     let known = suspects.measured;
+    let met = suspects.met;
     let step = "fillet/one-by-one";
     let refusing = refusing_alone(on, chosen, radius, suspects)?;
     let up_to = takes_of(on, &refusing, radius, known)?;
@@ -156,6 +160,15 @@ pub(super) fn one_by_one(
         ));
     };
     let left_out: Vec<NameId> = chosen.edges.iter().copied().filter(|e| !taken.contains(e)).collect();
+    // an edge left out that the kernel named for meeting another blend is a choice between the two the kernel did not
+    // make: both edges of the top of a wall as thick as the radius, each eating the edge of the other, left one rounded
+    // and the other out; an edge that fails alone is left out and said
+    if left_out.iter().any(|edge| met.contains(edge)) {
+        return Err(Refused::of(
+            RefusalReason::FilletRadiusTooBig { radius, issues, smooth_skipped: chosen.smooth },
+            step,
+        ));
+    }
     Ok(landed_without(chosen, shape, &left_out, taken))
 }
 

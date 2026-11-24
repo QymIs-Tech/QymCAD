@@ -118,6 +118,8 @@ pub enum BlendStage {
     NotSound,
     /// The roundings of neighbouring edges were built and cross one another.
     Crossing,
+    /// The roundings met across a face they ate whole and left no sound body.
+    FaceEaten,
 }
 
 /// ONE EDGE OF A BLEND THE KERNEL DID NOT BUILD, as the kernel named it, and where its blend stopped

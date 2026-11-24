@@ -359,15 +359,24 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
                         // the kernel named are the ones looked at first
                         let measured = past_room(&chosen.edges, &bridge::room(cx, blended)?, radius);
                         let named: Vec<NameId> = faults.iter().map(|f| f.edge).collect();
-                        one_by_one(on, chosen, radius, Suspects { measured: &measured, named: &named })
+                        let met: Vec<NameId> = faults
+                            .iter()
+                            .filter(|f| matches!(f.why, BlendStage::Crossing | BlendStage::FaceEaten))
+                            .map(|f| f.edge)
+                            .collect();
+                        one_by_one(on, chosen, radius, Suspects { measured: &measured, named: &named, met: &met })
                     }
-                    // edges asked built past the ceiling of their tolerance, or every edge built not sound: the edges
-                    // that do not take together are looked for, the kernel naming none (every edge past the ceiling is
-                    // told at once, as it is)
+                    // edges asked built past the ceiling of their tolerance, or every edge built not sound - or built
+                    // and refused by the kernel itself for a face they ate whole, every contour named alike: the edges
+                    // that do not take together are looked for, none of them the kernel's suspect (every edge past the
+                    // ceiling is told at once)
                     (EdgeScope::TheseEdges, RefusalReason::ToleranceOverCeiling { .. })
-                    | (EdgeScope::EveryEdge, RefusalReason::BlendNotBuilt { stage: BlendStage::NotSound, .. }) => {
+                    | (
+                        EdgeScope::EveryEdge,
+                        RefusalReason::BlendNotBuilt { stage: BlendStage::NotSound | BlendStage::FaceEaten, .. },
+                    ) => {
                         let measured = past_room(&chosen.edges, &bridge::room(cx, blended)?, radius);
-                        one_by_one(on, chosen, radius, Suspects { measured: &measured, named: &[] })
+                        one_by_one(on, chosen, radius, Suspects { measured: &measured, named: &[], met: &[] })
                     }
                     (EdgeScope::EveryEdge | EdgeScope::TheseEdges, _) => {
                         Err(chosen.scoped(with_largest_share(refused, &work, chosen.edges.len())))

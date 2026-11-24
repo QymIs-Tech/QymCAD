@@ -128,7 +128,8 @@ pub(super) fn check(status: &QymStatus, step: &'static str) -> Result<(), Refuse
                 | QymBlendCame::Twisted
                 | QymBlendCame::Corner
                 | QymBlendCame::Unasked
-                | QymBlendCame::Crossing,
+                | QymBlendCame::Crossing
+                | QymBlendCame::FaceEaten,
             )
             | None,
         ) => BlendCame::NotBuilt,
@@ -146,6 +147,7 @@ fn stage_of(came: QymBlendCame) -> BlendStage {
         QymBlendCame::Twisted => BlendStage::Twisted,
         QymBlendCame::Corner => BlendStage::Corner,
         QymBlendCame::Crossing => BlendStage::Crossing,
+        QymBlendCame::FaceEaten => BlendStage::FaceEaten,
     }
 }
 

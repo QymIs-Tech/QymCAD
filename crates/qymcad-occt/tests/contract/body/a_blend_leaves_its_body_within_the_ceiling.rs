@@ -168,11 +168,12 @@ fn every_blend_lands_its_body_within_the_ceiling_of_a_result() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// A ROUNDING REFUSED FOR ITS TOLERANCE IS TOLD AT ONCE, never tried at its limit or stepped back over: every edge of a
-/// plate 20 x 20 x 2 rounded R1.2 crosses its roundings and comes out past the ceiling of a result, which no size a
-/// hair smaller mends - it is refused after the one build of the size asked.
+/// ROUNDINGS THAT PASS EACH OTHER ARE REFUSED WITH THE LARGEST EACH EDGE TAKES, never landed past the ceiling of a
+/// result: every edge of a plate 20 x 20 x 2 rounded R1.2 runs the roundings of its top and its bottom past each other
+/// on its sides - the kernel refuses the face they eat, and each of the eight edges of the top and the bottom is said
+/// to take up to R1, half the thickness, where top and bottom meet; the four uprights, between faces 20 wide, take it.
 #[test]
-fn a_rounding_past_the_ceiling_of_its_tolerance_is_refused_after_one_build() {
+fn roundings_that_pass_each_other_are_refused_with_the_largest_each_edge_takes() {
     let mut k = Kernel::new();
     let plate = crate::contract::fixture::block_at(
         qymcad_math::Vec3 { x: 20.0, y: 20.0, z: 2.0 },
@@ -180,15 +181,13 @@ fn a_rounding_past_the_ceiling_of_its_tolerance_is_refused_after_one_build() {
         qymcad_kernel_port::Combine::NewBody,
     );
     k.apply(Ask::new_body(1, plate)).expect("the plate");
-    let run = qymcad_math::work::counted(|| {
-        k.apply(Ask::on(Lands { body: 2, from: 1 }, fillet(EdgeChoice::Every, 1.2), Intent::ChangesFaces))
-    });
-    let built = run.work.of(qymcad_math::work::WorkKind::BlendBuilt);
-    let got = run.answer;
+    let got = k.apply(Ask::on(Lands { body: 2, from: 1 }, fillet(EdgeChoice::Every, 1.2), Intent::ChangesFaces));
     let Err(refused) = got else { panic!("the plate rounded R1.2 landed") };
-    assert!(
-        matches!(refused.reason, qymcad_kernel_port::RefusalReason::ToleranceOverCeiling { .. }) && built == 1,
-        "refused {:?} after {built} builds",
-        refused.reason
+    let qymcad_kernel_port::RefusalReason::FilletRadiusTooBig { issues, .. } = &refused.reason else {
+        panic!("refused {:?}, not with what each edge takes", refused.reason)
+    };
+    let at_half = issues.iter().all(
+        |issue| matches!(issue.takes, qymcad_kernel_port::EdgeTakes::UpTo { radius } if (radius.mm - 1.0).abs() < 1e-6),
     );
+    assert!(issues.len() == 8 && at_half, "{issues:?}");
 }

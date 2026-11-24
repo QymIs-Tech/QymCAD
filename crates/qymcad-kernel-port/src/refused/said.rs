@@ -438,6 +438,7 @@ fn stage_name(stage: BlendStage) -> Phrase {
         BlendStage::Corner => key!("kernel-blend-stage-corner"),
         BlendStage::NotSound => key!("kernel-blend-stage-not-sound"),
         BlendStage::Crossing => key!("kernel-blend-stage-crossing"),
+        BlendStage::FaceEaten => key!("kernel-blend-stage-face-eaten"),
     })
 }
 

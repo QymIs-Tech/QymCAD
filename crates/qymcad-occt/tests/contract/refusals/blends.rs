@@ -1,8 +1,34 @@
 //! The rows of the table of refusals that a blend reaches: a rounding past what its faces hold, a corner set back
-//! nearer than its radius, a bevel too big, two radii along one chain, a chord across faces meeting smoothly, a mitre
-//! not built, a reference face apart, an angle past the faces, a blend not built.
+//! nearer than its radius, a bevel too big, two radii or two sizes along one chain, a chord across faces meeting
+//! smoothly, a mitre not built, a reference face apart, an angle past the faces, a blend not built.
 
 use super::*;
+
+/// Two edges going on tangent from one another: the top front line of a block of 10 and the arc of the rounding R3 of
+/// its upright edge beside it.
+struct Chain {
+    line: NameId,
+    arc: NameId,
+}
+
+/// The block of 10 with its upright edge at (10, 0) rounded R3 as body [`OBTUSE`], and the [`Chain`] of its top.
+fn tangent_chain(k: &mut Kernel) -> Chain {
+    k.block(BLOCK, 10.0, Point3::ORIGIN);
+    let upright = k.edge(BLOCK, Point3 { x: 10.0, y: 0.0, z: 5.0 });
+    let round = Work::Fillet(FilletAsk {
+        edges: EdgeChoice::Named { edges: vec![upright] },
+        radius: FilletRadius::Constant { radius: Length::mm(3.0) },
+        chain: qymcad_kernel_port::ChainReach::Asked,
+        corner: qymcad_kernel_port::FilletCorner::Ball,
+        section: qymcad_kernel_port::FilletSection::Circular,
+    });
+    k.apply(Ask::on(Lands { body: OBTUSE, from: BLOCK }, round, Intent::ChangesFaces)).expect("the upright rounded");
+    let half = std::f64::consts::FRAC_1_SQRT_2;
+    Chain {
+        line: k.edge(OBTUSE, Point3 { x: 3.5, y: 0.0, z: 10.0 }),
+        arc: k.edge(OBTUSE, Point3 { x: 7.0 + 3.0 * half, y: 3.0 - 3.0 * half, z: 10.0 }),
+    }
+}
 
 /// The rows of the blends.
 pub(super) fn rows() -> Vec<Row> {
@@ -49,22 +75,8 @@ fn roundings() -> Vec<Row> {
         Row {
             reason: "FilletRadiiAlongOneChain",
             run: |k| {
-                // the top front line of a block and the arc of the rounding of its upright edge beside it go on tangent
-                // from one another: given R1 and R2 they are one contour of two radii
-                k.block(BLOCK, 10.0, Point3::ORIGIN);
-                let upright = k.edge(BLOCK, Point3 { x: 10.0, y: 0.0, z: 5.0 });
-                let round = Work::Fillet(FilletAsk {
-                    edges: EdgeChoice::Named { edges: vec![upright] },
-                    radius: FilletRadius::Constant { radius: Length::mm(3.0) },
-                    chain: qymcad_kernel_port::ChainReach::Asked,
-                    corner: qymcad_kernel_port::FilletCorner::Ball,
-                    section: qymcad_kernel_port::FilletSection::Circular,
-                });
-                k.apply(Ask::on(Lands { body: OBTUSE, from: BLOCK }, round, Intent::ChangesFaces))
-                    .expect("the upright rounded");
-                let line = k.edge(OBTUSE, Point3 { x: 3.5, y: 0.0, z: 10.0 });
-                let half = std::f64::consts::FRAC_1_SQRT_2;
-                let arc = k.edge(OBTUSE, Point3 { x: 7.0 + 3.0 * half, y: 3.0 - 3.0 * half, z: 10.0 });
+                // given R1 and R2 the line and the arc are one contour of two radii
+                let Chain { line, arc } = tangent_chain(k);
                 let work = Work::Fillet(FilletAsk {
                     edges: EdgeChoice::Named { edges: vec![line, arc] },
                     radius: FilletRadius::PerEdge {
@@ -132,6 +144,22 @@ fn bevels() -> Vec<Row> {
             },
         },
         mitre_not_built(),
+        Row {
+            reason: "ChamferSizesAlongOneChain",
+            run: |k| {
+                // given legs of 1 and 2 the line and the arc are one chain of two sizes
+                let Chain { line, arc } = tangent_chain(k);
+                let leg = |d: f64| ChamferSize::Equal { leg: Length::mm(d) };
+                let work = Work::Chamfer(ChamferAsk {
+                    edges: EdgeChoice::Named { edges: vec![line, arc] },
+                    size: leg(1.0),
+                    sets: vec![qymcad_kernel_port::EdgeChamfer { edges: vec![arc], size: leg(2.0) }],
+                    chain: qymcad_kernel_port::ChainReach::Asked,
+                    corner: qymcad_kernel_port::ChamferCorner::Flat,
+                });
+                k.apply(Ask::on(Lands { body: OUT, from: OBTUSE }, work, Intent::ChangesFaces))
+            },
+        },
         Row {
             reason: "ChamferReferenceApart",
             run: |k| {

@@ -166,6 +166,8 @@ codes! {
         Unasked = 7,
         /// The roundings of neighbouring edges were built and cross one another.
         Crossing = 8,
+        /// The roundings met across a face they ate whole and left no sound body.
+        FaceEaten = 9,
     }
 }
 
@@ -186,6 +188,8 @@ codes! {
         Corner = 6,
         /// Its blend crosses the blend of a neighbouring edge.
         Crossing = 7,
+        /// Its blend met others across a face they ate whole and left no sound body.
+        FaceEaten = 8,
     }
 }
 

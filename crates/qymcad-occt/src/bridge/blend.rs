@@ -369,6 +369,7 @@ fn edge_stage(fault: Code<QymEdgeFault>) -> Option<BlendStage> {
         QymEdgeFault::Twisted => Some(BlendStage::Twisted),
         QymEdgeFault::Corner => Some(BlendStage::Corner),
         QymEdgeFault::Crossing => Some(BlendStage::Crossing),
+        QymEdgeFault::FaceEaten => Some(BlendStage::FaceEaten),
     }
 }
 

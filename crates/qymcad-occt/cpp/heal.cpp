@@ -18,6 +18,9 @@
 #include <BRepGProp.hxx>
 #include <BRepLib.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
+#include <gp_Vec.hxx>
+#include <BRepAdaptor_Surface.hxx>
+#include <Poly_Triangulation.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <BSplCLib.hxx>
@@ -281,6 +284,27 @@ bool same_measure(double a, double b) {
     return std::abs(a - b) <= QYM_REPAIR_DRIFT * std::max(1.0, std::abs(a));
 }
 
+/// How far the area a face's triangles cover may stand from its own and the face still count as tessellated, a share:
+/// the triangles of a plane face lie on it, short of it only by the chords of a curved boundary (a side of a cube of
+/// 10 bounded by an arc of R5, laid at 0.1 mm and 0.3 rad, 0.24 % short); a ring whose two wires run along one line
+/// covered 333 mm^2 of a face of 288, 16 % over.
+constexpr double QYM_MESH_AREA_SHARE = 0.05;
+
+/// The area the triangles of `tri` cover.
+double triangulated_area(const occ::handle<Poly_Triangulation>& tri) {
+    double sum = 0.0;
+    for (int i = 1; i <= tri->NbTriangles(); ++i) {
+        int a = 0;
+        int b = 0;
+        int c = 0;
+        tri->Triangle(i).Get(a, b, c);
+        const gp_Vec ab(tri->Node(a), tri->Node(b));
+        const gp_Vec ac(tri->Node(a), tri->Node(c));
+        sum += 0.5 * ab.Crossed(ac).Magnitude();
+    }
+    return sum;
+}
+
 /// The pinched face `f` of `work` taken apart: its pieces and the pieces of its edges laid into `rs`; false where it
 /// stays as it is.
 bool take_apart(const QymContext& cx, const TopoDS_Face& f, const QymShapeAncestors& owners,
@@ -315,11 +339,22 @@ bool take_apart(const QymContext& cx, const TopoDS_Face& f, const QymShapeAncest
         // but a contour so invalid the tessellator returns nothing makes the face vanish from the part. A healthy face
         // whose contours merely touched is left alone: rebuilding it for nothing shifts the geometry, and the next
         // operation (a chamfer fitted tight) stopped passing.
+        // A FACE THE TESSELLATOR COVERS WRONG counts as one that does not tessellate: a rim of a frame eaten across
+        // its front strip by two roundings meeting in its middle came back a ring of two wires along the line they met
+        // on, its triangles laid across the roundings, 333 mm^2 for a face of 288
         if (bf.Areas().Extent() == 1) {
             const TopoDS_Shape probe = BRepBuilderAPI_Copy(f).Shape();
             BRepMesh_IncrementalMesh(probe, 0.1, false, 0.3, false).Perform();
             TopLoc_Location loc;
-            if (!BRep_Tool::Triangulation(TopoDS::Face(probe), loc).IsNull()) return false;
+            const occ::handle<Poly_Triangulation> tri = BRep_Tool::Triangulation(TopoDS::Face(probe), loc);
+            if (tri.IsNull()) {
+                // no triangles at all: taken apart below
+            } else {
+                // only a plane is measured so: the chords of a curved face stand off it by its sag
+                const bool plane = BRepAdaptor_Surface(f, false).GetType() == GeomAbs_Plane;
+                const double own = area_of(f);
+                if (!plane || std::abs(triangulated_area(tri) - own) <= QYM_MESH_AREA_SHARE * own) return false;
+            }
         }
         // A GUARD: the total area matches the face's, or this is a substitution of the geometry, not a repair
         double sum = 0.0;

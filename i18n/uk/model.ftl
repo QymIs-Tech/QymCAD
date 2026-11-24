@@ -995,6 +995,7 @@ kernel-blend-stage-twisted = поверхня заокруглення вийш�
 kernel-blend-stage-corner = заокруглення не сходяться у вершині, де зустрічаються
 kernel-blend-stage-not-sound = отримане тіло не цілісне
 kernel-blend-stage-crossing = заокруглення сусідніх ребер перетинають одне одне
+kernel-blend-stage-face-eaten = заокруглення сходяться на грані, яку з'їдають цілком, і не лишають цілісного тіла
 # A fillet or chamfer fault: the result stands past the body it was made from.
 kernel-blend-past-body = Тіло після скруглення вийшло на { $beyond } за межі вихідного тіла, такий результат непридатний. Спробуйте інший розмір або скругліть менше ребер за раз.
 # A fillet or chamfer fault: an edge lies on the seam of a round face.

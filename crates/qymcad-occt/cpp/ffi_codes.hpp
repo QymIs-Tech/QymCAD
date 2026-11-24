@@ -184,6 +184,7 @@ enum class QymBlendCame : uint32_t {
     Corner = 6,  ///< The roundings could not be joined at a vertex where they meet.
     Unasked = 7,  ///< Nothing was handed to the kernel: a run-out with no end to run out at, or no other law.
     Crossing = 8,  ///< The roundings of neighbouring edges were built and cross one another.
+    FaceEaten = 9,  ///< The roundings met across a face they ate whole and left no sound body.
 };
 
 /// What the kernel told of one edge asked of a blend it did not build, written one place an edge asked.
@@ -195,6 +196,7 @@ enum class QymEdgeFault : uint32_t {
     Twisted = 5,  ///< The surface of its blend came out twisted.
     Corner = 6,  ///< The blends could not be joined at a vertex of it.
     Crossing = 7,  ///< Its blend crosses the blend of a neighbouring edge.
+    FaceEaten = 8,  ///< Its blend met others across a face they ate whole and left no sound body.
 };
 
 /// `ShellStage`.

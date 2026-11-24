@@ -974,6 +974,7 @@ kernel-blend-stage-twisted = дөңгелектеу беті бұралып шы
 kernel-blend-stage-corner = дөңгелектеулер түйіскен төбеде қосылмайды
 kernel-blend-stage-not-sound = шыққан дене тұтас емес
 kernel-blend-stage-crossing = көрші қырлардың дөңгелектеулері бір-бірін қиып өтеді
+kernel-blend-stage-face-eaten = дөңгелектеулер толық жейтін бетте түйіседі де, тұтас дене қалдырмайды
 # A fillet or chamfer fault: the result stands past the body it was made from.
 kernel-blend-past-body = Дөңгелектеуден кейінгі дене бастапқы денеден { $beyond } шығып кетті, мұндай нәтиже жарамсыз. Басқа өлшемді байқап көріңіз не бір мезгілде азырақ қырды дөңгелектеңіз.
 # A fillet or chamfer fault: an edge lies on the seam of a round face.
