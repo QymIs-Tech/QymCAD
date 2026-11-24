@@ -38,6 +38,10 @@ const HOUSING_WIDTH: f64 = 60.0;
 const HOUSING_DEPTH: f64 = 40.0;
 /// See [`HOUSING_WIDTH`].
 const HOUSING_HEIGHT: f64 = 30.0;
+/// The radius of the hole through the front of the housing.
+const HOLE_RADIUS: f64 = 3.0;
+/// The step of the row of holes along X.
+const HOLE_STEP: f64 = 12.0;
 /// The height the housing is given in the middle of the history.
 const HOUSING_TALLER: f64 = 35.0;
 
@@ -186,10 +190,12 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
     let inner = inner_rounded(driver);
     watch.step(driver, "the inner edges of the housing rounded 0.5 by rule, the housing clicked", inner);
     let front = Point3 { x: HOUSING_WIDTH / 2.0, y: 0.0, z: HOUSING_HEIGHT / 2.0 };
-    let drilled = hole(driver, front, HoleSize { diameter: 6.0, depth: 5.0 }).map(|()| StepKind::Edit);
+    let drilled = hole(driver, front, HoleSize { diameter: 2.0 * HOLE_RADIUS, depth: 5.0 }).map(|()| StepKind::Edit);
     watch.step(driver, "a hole of 6 through the front of the housing", drilled);
     let repeated = holes_in_a_row(driver);
     watch.step(driver, "the hole repeated 12 along the front by a pattern of its row", repeated);
+    let rims = rims_rounded(driver);
+    watch.step(driver, "the rims of the two holes rounded 0.5 each by a radius of their own, one set", rims);
     // Off the back, not the side the lid's sketch stands on: a plane standing before that side would take the click
     // meant for the face.
     let back = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH, z: HOUSING_HEIGHT / 2.0 });
@@ -202,8 +208,8 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
 }
 
 /// A SPAN OF AN EDGE AND A BEVEL KEPT ON ITS SURFACE: the top left edge of the housing rounded 1 over a span of its own
-/// ("Span of the edge" 0.25 to 0.75, "Span per edge" 0.1 to 0.4 at the edge), its ends cut square; the top right edge bevelled 1 with "Keep surface" ticked,
-/// which its faces hold whole, so it bevels as without it.
+/// ("Span of the edge" 0.25 to 0.75, "Span per edge" 0.1 to 0.4 at the edge), its ends cut square; the top right edge
+/// bevelled 1 with "Keep surface" ticked, which its faces hold whole, so it bevels as without it.
 fn spans_and_surfaces(driver: &mut Driver, watch: &mut Watch) {
     let top_left = Aim::Edge(Point3 { x: 0.0, y: HOUSING_DEPTH / 2.0, z: HOUSING_HEIGHT });
     let span = part_tool_switched(
@@ -310,10 +316,30 @@ fn holes_in_a_row(driver: &mut Driver) -> Result<StepKind, DriverError> {
     driver.click(row.center())?;
     driver.settle()?;
     driver.type_field(&qymcad_tool::FieldKey::of(code!("copies")), "2")?;
-    driver.type_field(&qymcad_tool::FieldKey::of(code!("step-x")), "12")?;
+    driver.type_field(&qymcad_tool::FieldKey::of(code!("step-x")), &HOLE_STEP.to_string())?;
     driver.enter()?;
     driver.settle()?;
     Ok(StepKind::Edit)
+}
+
+/// THE RIMS OF THE TWO HOLES OF THE FRONT ROUNDED AS ONE SET: the outer rim of the hole at the middle of the front and
+/// of its copy 12 along X, each given 0.5 by "Radius per edge" - one number, so the fillet records one set of two
+/// edges.
+fn rims_rounded(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    let rim = |x: f64| Aim::Edge(Point3 { x, y: 0.0, z: HOUSING_HEIGHT / 2.0 + HOLE_RADIUS });
+    part_tool_switched(
+        driver,
+        code!("fillet"),
+        Switched {
+            picks: vec![rim(HOUSING_WIDTH / 2.0), rim(HOUSING_WIDTH / 2.0 + HOLE_STEP)],
+            values: vec![Typed::number(code!("radius"), 1.0), Typed::number(code!("edge-radius"), 0.5)],
+            switches: vec![switch(code!("radius-per-edge"), qymcad_tool::Lit::On)],
+            modes: vec![
+                mode_of(qymcad_tool::ModeKey::of(code!("by")), code!("by-radius")),
+                mode_of(qymcad_tool::ModeKey::of(code!("profile")), code!("circular")),
+            ],
+        },
+    )
 }
 
 /// THE LID: a second part whose sketch stands on the side of the housing, its rectangle extruded with the sketch

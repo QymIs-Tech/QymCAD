@@ -514,7 +514,8 @@ A handle dragged: the fields it drives moved by the drag, by the law its spec na
 
 - `pub(super) struct HandleDrag` - A drag of a handle that drives one field, while the handle is held: where the field stood when it was taken, the amount dragged since, unsnapped, and what the drag last laid in the field.
 - `impl HandleDrag`
-  - `pub(super) fn handle(&self) -> &HandleKey` - The handle held.
+  - `pub(super) fn held(&self) -> super::DraggedHandle<'_>` - The handle held and the value it stands for.
+  - `fn goes_on(&self, moved: &HandleMove, laid: &FieldInput) -> bool` - Whether this drag is of the handle `moved` moves, at the same value, and the field still holds `laid`.
 - `const LEAST_SIDED_LENGTH: f64` - The least length a drag of a sided arrow lays: the old program's arrow of an extrusion held 0.1 mm at least (`drag_cmd_arrow`), so a drag onto the base never lays a length of zero the extrusion refuses.
 - `struct Law` - How a field moves under a drag: the snap, and whether the handle drags a length or an angle.
 - `enum Dragged` - What a drag did to the fields.
@@ -630,7 +631,7 @@ The stage of the tool in hand worked out again after its state changed: the tool
 - `fn said_first(held: &HeldTool, derived: &crate::Derived) -> Option<HostEffect>` - The words a tool says once, the first time they stand.
 - `fn fall_back_dimmed(spec: &ToolSpec, state: &mut ToolState, unavailable: &[crate::ModeIs])` - Each choice in force that the tool now dims falls back to its group's default.
 - `fn held_at_press(spec: &ToolSpec, held: &mut HeldTool) -> Vec<crate::HandlePlace>` - The handles of a drag that holds them at the press, taken off the values derived last: they stand there until the release, each handle laid now taking the place it had at the press; none for any other drag.
-- `fn stand_as(handles: &mut [crate::HandlePlace], were: &[crate::HandlePlace])` - Each handle of `handles` that stood in `were` takes its place there; a handle that was not there stands where it is laid now.
+- `fn stand_as(handles: &mut [crate::HandlePlace], were: &[crate::HandlePlace])` - Each handle of `handles` that stood in `were` - the same handle at the same value - takes its place there; a handle that was not there stands where it is laid now.
 - `fn forget_product(held: &mut HeldTool)` - A stage that is no draft forgets its product and its previews.
 - `fn acts_at_once(spec: &ToolSpec, held: &HeldTool) -> bool` - Whether an action applies its draft at once: not while the drag of one that lays its draft step by step goes on, which applies once, at the release.
 - `pub(super) fn box_anew(held: &mut HeldTool)` - The box of the tool in hand made anew, by a way chosen that [`crate::Derived::box_anew_on`] names: it comes up again at the next refresh, so the keyboard goes to it as [`crate::Tool::keyboard_at_box`] asks.
@@ -754,6 +755,7 @@ Taking a tool and putting it down: the one door each, whatever the origin (a but
 
 What the frame draws a tool from: its spec, its state, its stage and gate, and whether it is in hand or a view it
 
+- `pub struct DraggedHandle` - A handle held by the pointer: its key and the value of its slot it stands for, apart from the other arrows of one key laid at every value ([`crate::Drives::EachItem`]).
 - `pub struct ToolView` - What the frame draws the tool in hand from: its spec, its state, its stage and gate, what it derived, what follows the pointer, its words, its preview.
 - `impl ToolView<'_>`
   - `pub fn lets_go_at_esc(&self) -> bool` - WHETHER THE FIRST ESC LETS THE TOOL GO, a field holding the keyboard or not: a record reopened whose spec leaves what follows Apply to the host, or a record the tool's step back has nothing to step through (a shape opened by a double click).

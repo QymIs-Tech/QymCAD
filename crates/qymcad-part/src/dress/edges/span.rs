@@ -124,7 +124,8 @@ impl Span {
             return Ok(Vec::new());
         }
         // the edges first, then the faces - every edge of which takes the face's span but those picked apart - the
-        // order the reopen puts them back in (`kit::put_edges_or_faces`), so the k-th of them holds the k-th span
+        // order the reopen puts them back in (`kit::put_edges_or_faces`), so the first set holds the first edge
+        // picked; the reopen finds a value's set by the names of its edges
         let at = |field, kind| ItemRead { slot: on.edges, field, kind };
         let edges = item_values(inputs, read, on.source, &at(&self.own_start, TopoKind::Edge))?;
         let edge_ends = item_values(inputs, read, on.source, &at(&self.own_end, TopoKind::Edge))?;
@@ -155,7 +156,7 @@ impl Span {
     }
 
     /// The fields and the switches of the spans laid on the fillet's `spec` at the slot `edges`, with the handle of
-    /// `arrow` (the point along an edge set last).
+    /// `arrow` (one at every point along an edge).
     pub(super) fn lay(
         &self,
         spec: &mut qymcad_tool::ToolSpec,

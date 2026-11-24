@@ -1,9 +1,10 @@
 //! THE NUMBERS OF EACH VALUE OF A SLOT OF A BLEND: a field that gives every value of a slot its own number - the radius
 //! of each vertex or edge of a fillet, the leg of each edge of a chamfer - the numbers read back for the node, and
-//! given back to the field on a reopen. Edges given one number are one set of the node (`sets_of_equal`), as the sets of
-//! edges sharing one size of a pro-CAD's blend; a set's number is given back to every value of the slot it names.
+//! given back to the field on a reopen. Edges given one number are one set of the node (`sets_of_equal`), as the
+//! sets of edges sharing one size of a pro-CAD's blend; the first set's number is the field's, every other set's is
+//! given to each value of the slot it names.
 
-use qymcad_doc::{FeatureCode, FeatureField, Picked, TopoKind, TopoQuery, TopoRef};
+use qymcad_doc::{FeatureCode, FeatureField, NameId, Picked, TopoKind, TopoQuery, TopoRef};
 use qymcad_tool::{
     Condition, FieldDefault, FieldEntry, FieldKey, FieldOrigin, FieldValue, ItemField, OpField, PerItemField, Shown,
     SlotKey, ToolRead, ToolState, Wanted, usual,
@@ -91,26 +92,23 @@ pub(super) fn put_item_values<'v>(
     }
 }
 
-/// The picks a set of edges names one by one: an edge picked, or edges picked; none for a set described otherwise
-/// (the edges of a face).
+/// The picks a set of edges names one by one: an edge picked, edges picked, or a union of them; none for a set
+/// described otherwise (the edges of a face).
 fn picks_named(edges: &TopoRef) -> Option<Vec<Picked>> {
-    match &edges.query {
-        TopoQuery::Pick(pick) => Some(vec![*pick]),
-        TopoQuery::Picks(picks) => Some(picks.clone()),
-        TopoQuery::OfNode { .. }
-        | TopoQuery::FromSource { .. }
-        | TopoQuery::Oriented { .. }
-        | TopoQuery::Extreme { .. }
-        | TopoQuery::Largest
-        | TopoQuery::Whole
-        | TopoQuery::Leaning { .. }
-        | TopoQuery::Adjacent { .. }
-        | TopoQuery::TangentChain { .. }
-        | TopoQuery::Between { .. }
-        | TopoQuery::Union { .. }
-        | TopoQuery::Filter { .. }
-        | TopoQuery::Minus { .. } => None,
-    }
+    edges.query.is_pick_list().then(|| edges.query.picked())
+}
+
+/// The face a set of a face's edges is laid from: the edges of a face picked, those picked apart taken away.
+fn face_of_set(edges: &TopoRef) -> Option<NameId> {
+    let TopoQuery::Minus { from, .. } = &edges.query else { return None };
+    let TopoQuery::Adjacent { faces } = &**from else { return None };
+    let TopoQuery::Pick(face) = &**faces else { return None };
+    Some(face.name)
+}
+
+/// Whether the set `edges` names the element `name`: among its picks, or the face it is laid from.
+fn set_names(edges: &TopoRef, name: NameId) -> bool {
+    picks_named(edges).is_some_and(|picks| picks.iter().any(|one| one.name == name)) || face_of_set(edges) == Some(name)
 }
 
 /// THE SETS OF A BLEND OF ONE NUMBER: the sets `sets`, each an edge or the edges of a face with its number, joined
@@ -157,34 +155,17 @@ pub(super) struct SetNumber<'v> {
 
 /// THE NUMBERS OF THE SETS OF A BLEND GIVEN BACK TO THE VALUES OF `slot`: each value takes the number of the set naming
 /// its pick - the edge among the set's picks, or the face whose edges the set is - as its own, so a set of several
-/// edges gives its one number to each of them.
+/// edges gives its one number to each of them. A value of the first set is given none of its own: it follows the field,
+/// which the reopen fills with the first set's number, read with its name, so typing at the field changes the whole
+/// first set.
 pub(super) fn put_set_values(state: &mut ToolState, field: &FieldKey, slot: &SlotKey, sets: &[SetNumber<'_>]) {
     let values = state.values(slot).to_vec();
     for (item, value) in (0u32..).zip(values) {
         let Some(element) = crate::common::element_of(&value) else { continue };
         let name = element.sub.name();
-        let holds = |set: &&SetNumber<'_>| match &set.edges.query {
-            TopoQuery::Pick(one) => one.name == name,
-            TopoQuery::Picks(many) => many.iter().any(|one| one.name == name),
-            TopoQuery::Minus { from, .. } => {
-                matches!(&**from, TopoQuery::Adjacent { faces } if matches!(&**faces, TopoQuery::Pick(face) if face.name == name))
-            }
-            TopoQuery::OfNode { .. }
-            | TopoQuery::FromSource { .. }
-            | TopoQuery::Oriented { .. }
-            | TopoQuery::Extreme { .. }
-            | TopoQuery::Largest
-            | TopoQuery::Whole
-            | TopoQuery::Leaning { .. }
-            | TopoQuery::Adjacent { .. }
-            | TopoQuery::TangentChain { .. }
-            | TopoQuery::Between { .. }
-            | TopoQuery::Union { .. }
-            | TopoQuery::Filter { .. } => false,
-        };
-        if let Some(set) = sets.iter().find(holds) {
-            let entry = FieldEntry::of_input(set.value.input(), FieldOrigin::Reopened);
-            state.per_item.insert(ItemField { field: field.clone(), item }, entry);
-        }
+        // the sets are apart by name: a value of the first set is found in no other
+        let Some(set) = sets.iter().skip(1).find(|set| set_names(set.edges, name)) else { continue };
+        let entry = FieldEntry::of_input(set.value.input(), FieldOrigin::Reopened);
+        state.per_item.insert(ItemField { field: field.clone(), item }, entry);
     }
 }

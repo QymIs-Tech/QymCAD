@@ -473,8 +473,9 @@ impl Chamfer {
 
     /// THE SETS OF THE EDGES PICKED, where "Size per edge" is ticked: one set an edge, its size in the fields at it. A
     /// face picked gives its size to its edges: as a set of its edges, the edges picked apart taken away, in the
-    /// one-leg form, which keeps the face; in a form of two numbers, which lays the edges a face has now, to each of
-    /// those edges, in the order the chamfer lays them - so the k-th edge of the slot reopened holds the k-th size.
+    /// one-leg form, which keeps the face; in a form of two numbers, which lays the edges a face has now and is
+    /// reopened with those edges, to each of them. Edges given one size are joined into one set (`sets_of_equal`), and
+    /// the reopen gives each value the size of the set naming it.
     fn own_sizes(
         &self,
         inputs: usual::Inputs<'_>,
@@ -489,44 +490,80 @@ impl Chamfer {
         let edges = self.sized_picks(at, TopoKind::Edge)?;
         let faces = self.sized_picks(at, TopoKind::Face)?;
         let one = |pick: &SizedPick| EdgeOwnChamfer { edge: TopoRef::one(pick.pick), size: pick.size.clone() };
-        if form == Form::Leg {
-            let apart = TopoQuery::Picks(edges.iter().map(|e| e.pick).collect());
-            let of_face = |face: &SizedPick| EdgeOwnChamfer {
-                edge: TopoRef {
-                    query: TopoQuery::Minus {
-                        from: Box::new(TopoQuery::Adjacent { faces: Box::new(TopoQuery::Pick(face.pick)) }),
-                        take: Box::new(apart.clone()),
-                    },
-                    expect: Cardinality::AtLeastOne,
-                },
-                size: face.size.clone(),
-            };
-            let each = edges.iter().map(one).chain(faces.iter().map(of_face)).collect();
-            return Ok(sets_of_equal(each, |a, b| a.size == b.size, |set| &mut set.edge));
+        if form != Form::Leg {
+            return Ok(sets_of_equal(
+                self.edges_of_the_moment(at, &edges, &faces),
+                |a, b| a.size == b.size,
+                |set| &mut set.edge,
+            ));
         }
-        // the edges of the moment, each once, a face's edge at the face's size
+        let apart = TopoQuery::Picks(edges.iter().map(|e| e.pick).collect());
+        let of_face = |face: &SizedPick| EdgeOwnChamfer {
+            edge: TopoRef {
+                query: TopoQuery::Minus {
+                    from: Box::new(TopoQuery::Adjacent { faces: Box::new(TopoQuery::Pick(face.pick)) }),
+                    take: Box::new(apart.clone()),
+                },
+                expect: Cardinality::AtLeastOne,
+            },
+            size: face.size.clone(),
+        };
+        let each = edges.iter().map(one).chain(faces.iter().map(of_face)).collect();
+        // edges given one size are one set of the node, its edges picked
+        Ok(sets_of_equal(each, |a, b| a.size == b.size, |set| &mut set.edge))
+    }
+
+    /// The edges of the moment of a chamfer of two numbers, each once at its size: an edge picked at its own, an edge
+    /// of a face picked at the face's.
+    fn edges_of_the_moment(
+        &self,
+        at: SizedAt<'_, '_>,
+        edges: &[SizedPick],
+        faces: &[SizedPick],
+    ) -> Vec<EdgeOwnChamfer> {
         let of_face = |face: &SizedPick| {
             let edges = TopoRef {
                 query: TopoQuery::Adjacent { faces: Box::new(TopoQuery::Pick(face.pick)) },
                 expect: Cardinality::AtLeastOne,
             };
-            read.facts.names_now(source, &edges).unwrap_or_default()
+            at.read.facts.names_now(at.source, &edges).unwrap_or_default()
         };
         let face_edges: Vec<Vec<NameId>> = faces.iter().map(of_face).collect();
-        let each = kit::edges_now(inputs.items(&self.edges), source, read)
+        kit::edges_now(at.inputs.items(&self.edges), at.source, at.read)
             .into_iter()
             .filter_map(|now| {
-                let size = edges
-                    .iter()
-                    .find(|e| e.pick.name == now.name)
-                    .or_else(|| faces.iter().zip(&face_edges).find(|f| f.1.contains(&now.name)).map(|f| f.0))
-                    .map(|sized| sized.size.clone())?;
-                Some(EdgeOwnChamfer { edge: TopoRef::one(now), size })
+                let own = edges.iter().find(|e| e.pick.name == now.name);
+                let of_face = || {
+                    let mut found = None;
+                    for (face, names) in faces.iter().zip(&face_edges) {
+                        if names.contains(&now.name) {
+                            found = Some(face);
+                            break;
+                        }
+                    }
+                    found
+                };
+                let sized = own.or_else(of_face)?;
+                Some(EdgeOwnChamfer { edge: TopoRef::one(now), size: sized.size.clone() })
             })
-            .collect();
-        // edges given one size are one set of the node, its edges picked
-        Ok(sets_of_equal(each, |a, b| a.size == b.size, |set| &mut set.edge))
+            .collect()
     }
+}
+
+/// One number of each set of a chamfer's own sizes (`number`) given back to the per-item field `field` of `slot`.
+fn put_sizes(
+    state: &mut ToolState,
+    field: &FieldKey,
+    slot: &SlotKey,
+    sizes: &[EdgeOwnChamfer],
+    number: impl Fn(&ChamferSize) -> qymcad_doc::Value,
+) {
+    let values: Vec<qymcad_doc::Value> = sizes.iter().map(|own| number(&own.size)).collect();
+    let mut sets: Vec<SetNumber<'_>> = Vec::with_capacity(values.len());
+    for (own, value) in sizes.iter().zip(&values) {
+        sets.push(SetNumber { edges: &own.edge, value });
+    }
+    put_set_values(state, field, slot, &sets);
 }
 
 /// Where the sizes of the picks of a chamfer are read: its inputs, the document, the body and the form of its size.
@@ -625,37 +662,22 @@ impl Recipe for Chamfer {
         kit::set_switch(state, &self.surface, surface_kept(chamfer.overflow));
         kit::set_mode(state, &self.corner.group, self.corner.choice_of(&chamfer.corner));
         kit::set_switch(state, &self.per_edge, if chamfer.edge_sizes.is_empty() { Lit::Off } else { Lit::On });
-        let first = |size: &ChamferSize| match size {
+        put_sizes(state, &self.own.leg, &self.edges, &chamfer.edge_sizes, |size| match size {
             ChamferSize::Symmetric { distance }
             | ChamferSize::TwoDistances { first: distance, .. }
             | ChamferSize::DistanceAngle { distance, .. } => distance.clone(),
-        };
-        let firsts: Vec<qymcad_doc::Value> = chamfer.edge_sizes.iter().map(|own| first(&own.size)).collect();
-        let mut first_sets: Vec<SetNumber<'_>> = Vec::with_capacity(firsts.len());
-        for (own, value) in chamfer.edge_sizes.iter().zip(&firsts) {
-            first_sets.push(SetNumber { edges: &own.edge, value });
-        }
-        put_set_values(state, &self.own.leg, &self.edges, &first_sets);
-        // the second number of each set, by its place: a set of one leg holds none, and its place stays its own
-        let seconds: Vec<qymcad_doc::Value> = chamfer
-            .edge_sizes
-            .iter()
-            .map(|own| match &own.size {
-                ChamferSize::TwoDistances { second, .. } | ChamferSize::DistanceAngle { angle: second, .. } => {
-                    second.clone()
-                }
-                ChamferSize::Symmetric { distance } => distance.clone(),
-            })
-            .collect();
+        });
+        // the second number of each set: a set of one leg gives its leg there too
         let second = match chamfer.size {
             ChamferSize::DistanceAngle { .. } => &self.own.angle,
             ChamferSize::TwoDistances { .. } | ChamferSize::Symmetric { .. } => &self.own.leg2,
         };
-        let mut second_sets: Vec<SetNumber<'_>> = Vec::with_capacity(seconds.len());
-        for (own, value) in chamfer.edge_sizes.iter().zip(&seconds) {
-            second_sets.push(SetNumber { edges: &own.edge, value });
-        }
-        put_set_values(state, second, &self.edges, &second_sets);
+        put_sizes(state, second, &self.edges, &chamfer.edge_sizes, |size| match size {
+            ChamferSize::TwoDistances { second, .. } | ChamferSize::DistanceAngle { angle: second, .. } => {
+                second.clone()
+            }
+            ChamferSize::Symmetric { distance } => distance.clone(),
+        });
     }
 
     /// While "Reference face" sent the next click there, a face clicked is the reference face - the one held clicked

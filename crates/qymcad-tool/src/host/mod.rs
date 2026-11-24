@@ -29,7 +29,7 @@ pub use event::*;
 pub use gesture::{GestureJob, GestureShow, GestureStage};
 pub use request::{Origin, StartKind, TakeRequest};
 pub use take::GrabStart;
-pub use view::{HeldAs, ToolView, UndoAtBox};
+pub use view::{DraggedHandle, HeldAs, ToolView, UndoAtBox};
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
@@ -549,7 +549,7 @@ impl HeldTool {
             draft: self.product.as_ref().and_then(Product::request),
             preset: self.preset.as_ref(),
             held_as,
-            dragged: self.dragging.as_ref().map(handle::HandleDrag::handle),
+            dragged: self.dragging.as_ref().map(handle::HandleDrag::held),
             steps_back: !matches!(self.tool.back(&self.state), crate::Back::Nothing),
         }
     }

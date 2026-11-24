@@ -159,7 +159,8 @@ impl ToolHandles {
                 HandleKind::Ring => Some(ring(camera, place.at, place.dir)),
             };
             if let Some(shape) = shape {
-                let held = if view.dragged == Some(&place.handle) { Held::Dragged } else { Held::Rest };
+                let hot = view.dragged.is_some_and(|drag| *drag.handle == place.handle && drag.item == place.item);
+                let held = if hot { Held::Dragged } else { Held::Rest };
                 laid.push(Laid {
                     handle: place.handle.clone(),
                     shape,

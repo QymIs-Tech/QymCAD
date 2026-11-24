@@ -87,7 +87,8 @@ sharp, and each end of the rounding is cut square by a flat face. The end must l
 edge** to give each edge picked a start and an end of its own at that edge.
 
 Edges given the same radius of their own (**Radius per edge**) are kept as one set: reopened, the set's radius
-is given to each of its edges, and changing it in the card changes them all.
+stands at each of its edges. **Radius of the edge** in the bar changes every edge of the first set; the radius typed
+at an edge changes that edge alone.
 
 ## If it did not work
 

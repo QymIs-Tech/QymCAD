@@ -957,6 +957,8 @@ A CHAIN OF REAL USE: what a person does in the first quarter of an hour, with ev
 - `const HOUSING_WIDTH: f64` - The housing: 60 x 40 on XY, 30 tall.
 - `const HOUSING_DEPTH: f64` - See [`HOUSING_WIDTH`].
 - `const HOUSING_HEIGHT: f64` - See [`HOUSING_WIDTH`].
+- `const HOLE_RADIUS: f64` - The radius of the hole through the front of the housing.
+- `const HOLE_STEP: f64` - The step of the row of holes along X.
 - `const HOUSING_TALLER: f64` - The height the housing is given in the middle of the history.
 - `pub struct CaseReport` - What the chain came to.
 - `pub fn user_case(driver: &mut Driver) -> Result<CaseReport, DriverError>` - RUN THE CHAIN OF REAL USE on the program the driver holds.
@@ -967,6 +969,7 @@ A CHAIN OF REAL USE: what a person does in the first quarter of an hour, with ev
 - `fn spans_and_surfaces(driver: &mut Driver, watch: &mut Watch)` - A SPAN OF AN EDGE AND A BEVEL KEPT ON ITS SURFACE: the top left edge of the housing rounded 1 over a span of its own ("Span of the edge" 0.25 to 0.75, "Span per edge" 0.1 to 0.4 at the edge), its ends cut square; the top right edge bevelled 1 with "Keep surface" ticked, which its faces hold whole, so it bevels as without it.
 - `fn housing_roundings(driver: &mut Driver, watch: &mut Watch)` - THE ROUNDINGS OF THE HOUSING: a vertical edge rounded 3, the back one by a chord, the front right one with a conic, the top back one by a radius of its own, the bottom right one with a point along it; each a step.
 - `fn holes_in_a_row(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE HOLE REPEATED: the linear pattern taken with nothing selected, the row of the last hole clicked in the tree, 2 copies 12 apart along X typed and Enter - a second hole beside it on the front, the body not copied.
+- `fn rims_rounded(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE RIMS OF THE TWO HOLES OF THE FRONT ROUNDED AS ONE SET: the outer rim of the hole at the middle of the front and of its copy 12 along X, each given 0.5 by "Radius per edge" - one number, so the fillet records one set of two edges.
 - `fn lid(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>` - THE LID: a second part whose sketch stands on the side of the housing, its rectangle extruded with the sketch selected, its outer face extruded again with no sketch.
 - `fn lid_corner(driver: &mut Driver, part: AnyId) -> Result<StepKind, DriverError>` - A CORNER OF THE LID ROUNDED, SET BACK: the three edges meeting at its outer corner nearest the origin, clicked 1 from the corner along each, rounded R1 with the corner set back 1.5 - less than the 2 of the edge across the thickness the outer face was extruded by, more than the radius.
 - `fn inner_rounded(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE INNER EDGES OF THE SHELLED HOUSING ROUNDED 0.5 BY RULE: the rule "the inner edges" chosen in the list of the bar, the housing clicked by its front, every concave edge inside it rounded - the set follows the housing when it is made taller later.

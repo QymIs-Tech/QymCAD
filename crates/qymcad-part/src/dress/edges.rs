@@ -241,7 +241,7 @@ struct Fillet {
     corners: SwitchKey,
     surface: SwitchKey,
     span: span::Span,
-    /// The arrow of the point set last along an edge.
+    /// The arrows of the points along the edges, one at every point.
     arrow: point_arrow::PointArrow,
     setback: FieldKey,
     per_edge: SwitchKey,
@@ -485,7 +485,8 @@ impl Fillet {
             return Ok(Vec::new());
         }
         // the edges first, then the faces - every edge of which takes the face's number - the order the reopen puts
-        // them back in (`kit::put_edges_or_faces`), so the k-th of them holds the k-th radius
+        // them back in (`kit::put_edges_or_faces`), so the first set holds the first edge picked; the reopen finds a
+        // value's set by the names of its edges
         let at = |kind| ItemRead { slot: &self.edges, field: &self.own, kind };
         let edges = item_values(inputs, read, source, &at(TopoKind::Edge))?;
         let faces = item_values(inputs, read, source, &at(TopoKind::Face))?;
@@ -650,8 +651,8 @@ impl Recipe for Fillet {
             FilletSection::CurvatureContinuous => &self.profile.curvature,
         };
         kit::set_mode(state, &self.profile.group, profile);
-        // the edges are put back first, in the order they were picked: the k-th of them holds the k-th radius of its
-        // own, the first read with its name by the reopen
+        // the edges are put back first, in the order they were picked: an edge of the first set follows the field,
+        // which the reopen fills with that set's radius by its name; an edge of any other set holds its set's radius
         kit::set_switch(state, &self.per_edge, if fillet.edge_radii.is_empty() { Lit::Off } else { Lit::On });
         let sets: Vec<SetNumber<'_>> =
             fillet.edge_radii.iter().map(|own| SetNumber { edges: &own.edge, value: &own.radius }).collect();

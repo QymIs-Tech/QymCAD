@@ -29,6 +29,8 @@ use crate::{
 pub(super) struct HandleDrag {
     /// The handle.
     pub(super) handle: HandleKey,
+    /// The value of its slot it stands for: arrows of one key laid at every value are dragged apart.
+    item: HandleItem,
     /// What the field held when the handle was taken.
     start: FieldInput,
     /// The amount dragged since, mm or deg, as the pointer moved it; for a sided length counted along the side the
@@ -43,9 +45,14 @@ pub(super) struct HandleDrag {
 }
 
 impl HandleDrag {
-    /// The handle held.
-    pub(super) fn handle(&self) -> &HandleKey {
-        &self.handle
+    /// The handle held and the value it stands for.
+    pub(super) fn held(&self) -> super::DraggedHandle<'_> {
+        super::DraggedHandle { handle: &self.handle, item: self.item }
+    }
+
+    /// Whether this drag is of the handle `moved` moves, at the same value, and the field still holds `laid`.
+    fn goes_on(&self, moved: &HandleMove, laid: &FieldInput) -> bool {
+        self.handle == moved.handle && self.item == moved.item && self.laid == *laid
     }
 }
 
@@ -134,16 +141,14 @@ fn each_item(held: &mut HeldTool, field: &FieldKey, moved: &HandleMove, law: Law
 
 /// `entry` moved by the amount dragged since the handle was taken, snapped by the law; a formula stays a formula.
 fn entry_by_amount(dragging: &mut Option<HandleDrag>, entry: &mut FieldEntry, moved: &HandleMove, law: Law) -> Dragged {
-    let mut drag = dragging
-        .take()
-        .filter(|drag| drag.handle == moved.handle && drag.laid == entry.input)
-        .unwrap_or_else(|| HandleDrag {
-            handle: moved.handle.clone(),
-            start: entry.input.clone(),
-            raw: 0.0,
-            laid: entry.input.clone(),
-            side: Lit::Off,
-        });
+    let mut drag = dragging.take().filter(|drag| drag.goes_on(moved, &entry.input)).unwrap_or_else(|| HandleDrag {
+        handle: moved.handle.clone(),
+        item: moved.item,
+        start: entry.input.clone(),
+        raw: 0.0,
+        laid: entry.input.clone(),
+        side: Lit::Off,
+    });
     drag.raw += moved.by;
     let by = law.snap.amount(drag.raw, law.motion);
     let moved_input = match &drag.start {
@@ -174,9 +179,16 @@ fn sided_by(held: &mut HeldTool, sided: &SidedField, moved: &HandleMove, view: &
     let input = entry.input.clone();
     let name = entry.name.clone();
     let now = side_of(held, &sided.side);
-    let mut drag = match held.dragging.take().filter(|drag| drag.handle == moved.handle && drag.laid == input) {
+    let mut drag = match held.dragging.take().filter(|drag| drag.goes_on(moved, &input)) {
         Some(drag) => drag,
-        None => HandleDrag { handle: moved.handle.clone(), start: input, raw: 0.0, laid: FieldInput::Empty, side: now },
+        None => HandleDrag {
+            handle: moved.handle.clone(),
+            item: moved.item,
+            start: input,
+            raw: 0.0,
+            laid: FieldInput::Empty,
+            side: now,
+        },
     };
     let read = view.read();
     let Some(Ok(from)) = drag.start.value().map(|start| read.number(start)) else {
@@ -262,6 +274,7 @@ fn turned(held: &mut HeldTool, moved: &HandleMove, direction: &DirectionFields, 
     // the ring is held until it is let go: the drag keeps no amount, the numbers it laid are the next start
     held.dragging = Some(HandleDrag {
         handle: moved.handle.clone(),
+        item: moved.item,
         start: FieldInput::Empty,
         raw: 0.0,
         laid: FieldInput::Empty,

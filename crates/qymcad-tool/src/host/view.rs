@@ -8,6 +8,16 @@ use qymcad_ops::Preview;
 use super::{Boxed, Gate, Keyboard, Stage, ask_of, boxed, ends_now, shown_fields, wanted_notice};
 use crate::{BoxUndo, Derived, EditingKind, Follow, InputRef, Preset, ToolSpec, ToolState};
 
+/// A handle held by the pointer: its key and the value of its slot it stands for, apart from the other arrows of one
+/// key laid at every value ([`crate::Drives::EachItem`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DraggedHandle<'a> {
+    /// The handle.
+    pub handle: &'a crate::HandleKey,
+    /// The value it stands for.
+    pub item: crate::HandleItem,
+}
+
 /// What the frame draws the tool in hand from: its spec, its state, its stage and gate, what it derived, what follows
 /// the pointer, its words, its preview.
 #[derive(Clone, Copy)]
@@ -38,9 +48,9 @@ pub struct ToolView<'a> {
     pub preset: Option<&'a Preset>,
     /// Whether the tool is in hand or a view it left on after Enter.
     pub held_as: HeldAs,
-    /// The handle held by the pointer while it is dragged: drawn hot, as the old program drew the arrow or the ring
-    /// being dragged thicker.
-    pub dragged: Option<&'a crate::HandleKey>,
+    /// The handle held by the pointer while it is dragged, and the value it stands for: drawn hot, thicker than the
+    /// others.
+    pub dragged: Option<DraggedHandle<'a>>,
     /// Whether Esc steps the tool back as it stands rather than putting it down ([`crate::Back::Nothing`] is not the
     /// tool's answer): a pattern of a sketch, put down with what it picked at once, has no step back.
     pub steps_back: bool,

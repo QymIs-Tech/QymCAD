@@ -94,7 +94,7 @@ spec-words-with-number = The text field { $key } has a number as its default; it
 spec-handle-on-words = A handle drives the text field { $key }, but a drag gives a length or an angle, not text
 spec-direction-on-arrow = The handle { $key } is an arrow driving a direction; a direction is turned, and only a ring turns
 # A fault of a tool spec: a handle driving each item of a field that is not given per item.
-spec-items-of-one-field = The handle drives the last value of the field { $key }, which is given once, not for each value of a slot
+spec-items-of-one-field = The handle drives each value of the field { $key }, which is given once, not for each value of a slot
 spec-product-set-too-few = A tool that makes one of several kinds names two kinds at least; a single kind is declared as itself
 spec-product-set-twice = A kind is named twice among the kinds a tool makes
 spec-product-set-nested = The kinds a tool makes hold another set of kinds

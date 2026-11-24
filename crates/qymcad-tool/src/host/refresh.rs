@@ -202,11 +202,11 @@ fn held_at_press(spec: &ToolSpec, held: &mut HeldTool) -> Vec<crate::HandlePlace
     if stays { std::mem::take(&mut held.derived.handles) } else { Vec::new() }
 }
 
-/// Each handle of `handles` that stood in `were` takes its place there; a handle that was not there stands where it
-/// is laid now.
+/// Each handle of `handles` that stood in `were` - the same handle at the same value - takes its place there; a handle
+/// that was not there stands where it is laid now.
 fn stand_as(handles: &mut [crate::HandlePlace], were: &[crate::HandlePlace]) {
     for handle in handles {
-        if let Some(was) = were.iter().find(|was| was.handle == handle.handle) {
+        if let Some(was) = were.iter().find(|was| was.handle == handle.handle && was.item == handle.item) {
             handle.clone_from(was);
         }
     }
