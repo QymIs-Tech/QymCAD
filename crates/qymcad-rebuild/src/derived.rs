@@ -390,6 +390,15 @@ impl BodyDerived {
         Some(qymcad_ops::EdgeAt { at: on.at, along, length })
     }
 
+    /// THE WAY OUT OF THE CORNER OF AN EDGE at `at`, a point of it in the frame of the body: the bisector of the
+    /// outward normals of its own two faces (`faces`, as its name says) there, out of the material - where a radius or
+    /// a leg of a blend of the edge is dragged ([`crate::mesh_edges::out_between`]). `None` for a face the body has no
+    /// triangles of, or two faces meeting flat.
+    #[must_use]
+    pub fn edge_out(&self, faces: qymcad_kernel_port::FacePair, at: Point3) -> Option<Unit3> {
+        crate::mesh_edges::out_between(&self.built, faces, at)
+    }
+
     /// The item whose world placement places this body: the component it belongs to. A body of a part stands where
     /// its part stands; the copy of a component pattern is a body of the pattern's node owned by the copy, and stands
     /// where the copy stands.

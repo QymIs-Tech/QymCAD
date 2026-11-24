@@ -8,28 +8,29 @@ Key **F**.
 
 1. Select edges — a click on an edge; a click on a face takes all its edges. Edges selected before the command are
    taken at once; you can also press **Fillet** first and click the edges.
-2. Type the **Radius** into the field at the geometry. The preview shows the surface of the fillet on the part before
-   it is applied.
+2. Type the **Radius** into the field at the geometry, or drag the arrow standing out of the corner at the middle of
+   the edge. The preview shows the surface of the fillet on the part before it is applied.
 3. **Enter** applies, **Esc** cancels.
 
 **A different radius at the ends**: with the tool in hand, click a corner (a vertex) on a picked edge — a radius field
 of its own appears at the corner. The radius varies along the edge from corner to corner.
 
-**A radius at a point along an edge**: pick the edge and press **Add a point** in the bar above — a point appears in the
-middle of the last edge picked, with two fields: **Position along the edge** (0.5 is the middle; a smaller number moves
-the point towards one end, a larger towards the other — the preview shows where it stands; or drag the arrow standing
-at each point along the edge) and **R at point**, which
-opens at the radius of the fillet. Press it again for another point on the same edge. The radius goes from the corners
-through the points. A radius at a point is never 0: to bring the fillet down to nothing, type 0 at a corner. The bar
-clears the points. With only faces picked, the button says to pick an edge first. A point is not offered while **Radius
-per edge** is ticked.
+**A radius at a point along an edge**: press **Add a point** in the bar above and click an edge where the point goes —
+the point appears there (an edge not picked yet is picked with it); click on for more points, press **Add a point**
+again to pick edges again. Each point has two fields: **Position along the edge** (0.5 is the middle; a smaller number
+moves the point towards one end, a larger towards the other — the preview shows where it stands; or drag the arrow
+standing at each point along the edge) and **R at point** (or drag the arrow standing out of the corner at the point),
+which opens at the radius of the fillet. The radius goes from the corners through the points. A radius at a point is
+never 0: to bring the fillet down to nothing, type 0 at a corner. The bar clears the points. A point is not offered
+while **Radius per edge** is ticked.
 
 **Transition** in the bar above, once a corner or a point has a radius of its own: **Smooth** (at the first take) goes
 from one radius to the next with no kink, flat at each radius given; **Straight** goes evenly along the length, like
 a cone.
 
 **A radius per edge**: tick **Radius per edge** in the bar above — a **Radius of the edge** field appears at each picked
-edge. One number for all of them; type another at an edge and that edge takes it. Edges the fillet takes along a tangent
+edge. One number for all of them; type another at an edge, or drag the arrow out of the corner at its middle, and that
+edge takes it. Edges the fillet takes along a tangent
 chain go on at the radius of the picked edge they go on from. Where three edges of different radii meet at a corner,
 they meet in one smooth patch. A picked face takes its field's radius on every edge of it. While **Radius per edge** is
 ticked, no corner is offered for a radius at a vertex.

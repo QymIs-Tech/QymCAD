@@ -6,7 +6,8 @@
 //! ring 42 points round its axis, so a handle stays the size of the hand however the view is zoomed; the ring stands
 //! inside the arrows, so the ball at an arrow's tip stands clear of the rings while the arrow lies across the sight;
 //! where a ring and an arrow both reach the pointer the pick takes the arrow. Only the handles of the fields the box
-//! shows are laid: a handle of a field the tool hides would drive a value the person cannot see.
+//! shows are laid: a handle of a field the tool hides would drive a value the person cannot see. The arrows of the
+//! first legs of a chamfer are laid where the preview's kernel lays each leg, one an edge, clicked to flip that edge.
 //!
 //! Each handle is drawn by its look, in the colours and widths a person knows them by: a handle of a command in
 //! the colour of a handle on a face, ring 1.6 points, arrow 2.5, ball 5, and the one dragged in the colour of the
@@ -21,7 +22,7 @@ use qymcad_pick::{
 };
 use qymcad_raster::{Anchor, DrawLayout, GlyphPiece, GlyphShape, Overlay, OverlayRole, Stroke};
 use qymcad_select::Modifiers;
-use qymcad_tool::{HandleItem, HandleKey, HandleKind, HandleLook, HandleMove, HandleRate, ToolView};
+use qymcad_tool::{HandleClick, HandleItem, HandleKey, HandleKind, HandleLook, HandleMove, HandleRate, ToolView};
 use qymcad_view::{Camera, ScreenPoint, ScreenVec};
 
 use crate::ScreenMove;
@@ -142,10 +143,51 @@ pub struct ToolHandles {
     elements: Vec<LayoutElement>,
 }
 
-/// How a handle laid at `place` is drawn: hot while the pointer drags it - that handle at that value - else at rest.
-fn held_of(view: &ToolView<'_>, place: &qymcad_tool::HandlePlace) -> Held {
-    let hot = view.dragged.is_some_and(|drag| *drag.handle == place.handle && drag.item == place.item);
+/// THE ARROWS OF THE FIRST LEGS a handle of `view` flips ([`qymcad_tool::Drives::FlipsLeg`]): one at the middle of each
+/// edge of the preview's chamfer, into the face its first leg lies on, as the kernel lays it - laid in the frame of
+/// the part, placed where the part stands - each standing for its edge.
+fn first_legs(view: &ToolView<'_>, camera: &Camera) -> Vec<Laid> {
+    let Some(qymcad_ops::Preview::Body(body)) = view.preview else { return Vec::new() };
+    let mut laid = Vec::new();
+    for spec in view.spec.handles.iter().filter(|spec| matches!(spec.drives, qymcad_tool::Drives::FlipsLeg)) {
+        for leg in &body.legs {
+            let at = body.world.point(leg.at);
+            let dir = body.world.rotation.apply_unit(leg.into);
+            let item = HandleItem::Edge { edge: leg.edge };
+            let Some(shape) = arrow(camera, at, dir) else { continue };
+            laid.push(Laid {
+                handle: spec.key.clone(),
+                shape,
+                look: spec.look,
+                held: held_of(view, &spec.key, item),
+                rate: HandleRate::AsDragged,
+                item,
+            });
+        }
+    }
+    laid
+}
+
+/// How the handle `handle` standing for `item` is drawn: hot while the pointer drags it - that handle at that value -
+/// else at rest.
+fn held_of(view: &ToolView<'_>, handle: &HandleKey, item: HandleItem) -> Held {
+    let hot = view.dragged.is_some_and(|drag| drag.handle == handle && drag.item == item);
     if hot { Held::Dragged } else { Held::Rest }
+}
+
+/// How far off its foot an arrow is hit, points: past the reach of a handle (13 points), so a click on what the foot
+/// stands on - the middle of an edge, the middle of a face - takes that and not the arrow.
+const FOOT_GAP: f64 = 16.0;
+
+/// Where the part of an arrow that is hit starts: [`FOOT_GAP`] along it from its foot `from`, at most half its length.
+fn off_the_foot(from: ScreenPoint, tip: ScreenPoint) -> ScreenPoint {
+    let along = tip.since(from);
+    let length = along.length();
+    if length <= NO_LENGTH {
+        return from;
+    }
+    let gap = FOOT_GAP.min(0.5 * length) / length;
+    from.moved(ScreenVec { x: along.x * gap, y: along.y * gap })
 }
 
 /// The element of the layout a handle laid `number`-th is hit by: its arrow's segment or its ring's rim.
@@ -153,7 +195,9 @@ fn element_of(number: usize, one: &Laid) -> LayoutElement {
     LayoutElement {
         id: ElementId { number: qymcad_value::count32(number) },
         shape: match &one.shape {
-            Shape::Arrow { from, tip, .. } => HitShape::Segment(ScreenSegment { from: *from, to: *tip }),
+            Shape::Arrow { from, tip, .. } => {
+                HitShape::Segment(ScreenSegment { from: off_the_foot(*from, *tip), to: *tip })
+            }
             Shape::Ring { rim, .. } => HitShape::Polyline(rim.clone()),
         },
         reach: Reach::Handle,
@@ -186,14 +230,21 @@ impl ToolHandles {
                     handle: place.handle.clone(),
                     shape,
                     look: spec.look,
-                    held: held_of(view, place),
+                    held: held_of(view, &place.handle, place.item),
                     rate: place.rate,
                     item: place.item,
                 });
             }
         }
+        laid.extend(first_legs(view, camera));
         let elements = laid.iter().enumerate().map(|(number, one)| element_of(number, one)).collect();
         ToolHandles { laid, elements }
+    }
+
+    /// The handle of the element `element` clicked, and what it stands for.
+    #[must_use]
+    pub fn clicked(&self, element: ElementId) -> Option<HandleClick> {
+        self.laid_at(element).map(|one| HandleClick { handle: one.handle.clone(), item: one.item })
     }
 
     /// The handle of the element `element`.

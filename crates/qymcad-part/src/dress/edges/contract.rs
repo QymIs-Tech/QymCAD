@@ -187,8 +187,14 @@ fn rim_filleted(r: f64) -> Outcome {
 /// The radius the contracts type into a fillet reopened.
 const FILLET_REOPENED: f64 = 3.0;
 
+/// The ordinary picks of the fillet: the top front edge, its right corner, then "Add a point" pressed and the middle
+/// of the edge clicked - the point stands there.
+fn point_picks(recipe: &Fillet) -> Vec<Aim> {
+    vec![Aim::Edge(TOP_FRONT), Aim::Vertex(FRONT_RIGHT), Aim::Press(recipe.add_point.clone()), Aim::Edge(TOP_FRONT)]
+}
+
 /// The fillet and its contract: the top front edge of the block and the vertex at its right end clicked, and a point
-/// set in the middle of the edge by "Add a point". The radius runs from the field's number at the left end, which no
+/// put in the middle of the edge by "Add a point" and a click there. The radius runs from the field's number at the left end, which no
 /// vertex was clicked at, through the point's - the field's until one is typed at it - to the vertex's own number at
 /// the right; all 2 on a fresh take, so the edge is rounded to 2 along. The vertex given 3 apart makes a rounding running
 /// from 2 to 3 over the right half, the point given 3 one from 2 to 3 and back, and the field reopened at 3 one running
@@ -200,7 +206,7 @@ pub(in crate::dress) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFaul
     let mut contract = kit::contract(Basis {
         tool: recipe.spec.id.clone(),
         fixture: "block",
-        picks: vec![Aim::Edge(TOP_FRONT), Aim::Vertex(FRONT_RIGHT), Aim::Press(recipe.add_point.clone())],
+        picks: point_picks(&recipe),
         result: filleted(BLOCK, FILLET_RADIUS),
         wider: filleted(WIDE, FILLET_RADIUS),
         followed: kit::followed(&changed),

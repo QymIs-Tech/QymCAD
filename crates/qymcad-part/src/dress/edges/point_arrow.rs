@@ -31,27 +31,43 @@ impl PointArrow {
     /// Where the arrows stand: one at each point set, on its edge at the share it holds, along the edge, standing for
     /// that point's value. None where the edge of a point is not built.
     pub(super) fn places(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<HandlePlace> {
-        let mut places = Vec::new();
-        for (item, value) in (0_u32..).zip(state.values(&self.points)) {
-            let Some(element) = element_of(value) else { continue };
-            // the point's own share where it holds one, else the field's - as the build reads it
-            let Some(input) = state.item_input(&self.share, item) else { continue };
-            let Ok(share) = read.number(input) else { continue };
-            let Some(on) = read.facts.edge_at(element.sub.body(), &bare(element.sub.name()), Relative::of(share))
-            else {
-                continue;
-            };
-            if on.length.mm <= 0.0 {
-                continue;
-            }
-            places.push(HandlePlace {
+        points_on(state, read, &self.points, &self.share)
+            .into_iter()
+            .filter(|point| point.on.length.mm > 0.0)
+            .map(|point| HandlePlace {
                 handle: self.handle.clone(),
-                at: on.at,
-                dir: on.along,
-                rate: HandleRate::Scaled { per: 1.0 / on.length.mm },
-                item: HandleItem::Item { at: item },
-            });
-        }
-        places
+                at: point.on.at,
+                dir: point.on.along,
+                rate: HandleRate::Scaled { per: 1.0 / point.on.length.mm },
+                item: HandleItem::Item { at: point.item },
+            })
+            .collect()
     }
+}
+
+/// A point along an edge as it stands: its place in the slot of the points, its edge, its share and where that is.
+pub(super) struct PointOn {
+    /// The place of the point in its slot.
+    pub(super) item: u32,
+    /// Its edge.
+    pub(super) edge: qymcad_select::SubRef,
+    /// Its share along the edge.
+    pub(super) share: f64,
+    /// Where it stands.
+    pub(super) on: qymcad_ops::EdgeAt,
+}
+
+/// THE POINTS OF `points` AS THEY STAND: each on its edge at the share `share` holds for it (its own, else the
+/// field's, as the build reads it). A point whose edge is not built is left out.
+pub(super) fn points_on(state: &ToolState, read: &ToolRead<'_>, points: &SlotKey, share: &FieldKey) -> Vec<PointOn> {
+    let mut out = Vec::new();
+    for (item, value) in (0_u32..).zip(state.values(points)) {
+        let Some(element) = element_of(value) else { continue };
+        let Some(input) = state.item_input(share, item) else { continue };
+        let Ok(share) = read.number(input) else { continue };
+        let edge = element.sub;
+        let Some(on) = read.facts.edge_at(edge.body(), &bare(edge.name()), Relative::of(share)) else { continue };
+        out.push(PointOn { item, edge, share, on });
+    }
+    out
 }

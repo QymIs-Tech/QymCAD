@@ -471,6 +471,7 @@ The events of the tool in hand and their payloads, as the frame's input phase re
 - `pub struct ItemTyped` - Text typed into the field of one value of a slot.
 - `pub struct FieldNamed` - Text typed into the name row of a field.
 - `pub struct HandleMove` - A handle dragged.
+- `pub struct HandleClick` - A handle clicked and not dragged: the handle, and the value of its slot or the edge it stands for.
 - `pub enum TabWay` - Which way Tab goes round the fields.
 - `pub struct PreviewAnswer` - A preview job answered.
 - `pub struct ApplyAnswer` - An Apply answered by the session.
@@ -705,7 +706,7 @@ One event of the tool in hand: the transition of the stage machine. Every row of
 - `pub(super) fn step(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -> Vec<HostEffect>` - One event.
 - `fn focused(held: &mut HeldTool, field: FieldKey) -> Vec<HostEffect>` - A field takes the keyboard, where the tool has it.
 - `fn left_field(held: &mut HeldTool, field: FieldKey) -> Vec<HostEffect>` - A field gives the keyboard up, where it held it.
-- `fn handle_clicked(host: &mut ToolHost, handle: &HandleKey, view: &HostView<'_>) -> Vec<HostEffect>` - A handle clicked: the state the tool answers it with, the stage worked out again; nothing where it answers none.
+- `fn handle_clicked(host: &mut ToolHost, click: &HandleClick, view: &HostView<'_>) -> Vec<HostEffect>` - A handle clicked: the state the tool answers it with, the stage worked out again; nothing where it answers none.
 - `fn handle_released(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect>` - A handle let go: the drag ends; a drag tool applies, any other works its stage out again.
 - `fn applying(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -> Vec<HostEffect>` - An event while the request is with the session: only its answer and the pointer count; anything else is said to wait.
 - `fn marked(pick: Pick, gesture: Gesture) -> Pick` - The pick of an event, marked with the gesture the event is: the host marks it, so the gesture a tool reads always agrees with the event that carried the pick.
@@ -1304,7 +1305,7 @@ The hooks of a tool. The one job owned here: say what a tool answers, as pure fu
 - `pub enum Animates` - Whether a tool in hand is told every frame of the view.
 - `pub enum Borrows` - Whether a tool in hand borrows the view.
 - `pub struct HandlePlace` - Where a handle stands and points; the interface lays it out once and both draws and hits that layout.
-- `pub enum HandleItem` - WHICH VALUE OF A SLOT A HANDLE STANDS FOR: none (it drives its field), or the value at `at` (it drives that value's own number of a field given per item).
+- `pub enum HandleItem` - WHICH VALUE OF A SLOT A HANDLE STANDS FOR: none (it drives its field), the value at `at` (it drives that value's own number of a field given per item), or an edge of the body (it flips that edge).
 - `pub enum HandleRate` - HOW MUCH OF ITS FIELD A HANDLE MOVES BY A DRAG: the amount dragged itself (mm along an arrow, deg about a ring), or that amount times `per`, a field that is not a length - a share of an edge's length moved by an arrow along the edge, `per` one over its length.
 - `pub enum Back` - What Esc steps back inside a tool.
 - `pub enum After` - What follows an applied step for a tool that continues.

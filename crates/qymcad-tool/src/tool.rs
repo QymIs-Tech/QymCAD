@@ -118,9 +118,9 @@ pub trait Tool: Send + Sync {
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal>;
 
     /// The state a handle clicked and not dragged leaves the tool in: the number it drives asked alone, as the
-    /// released gizmo opened one field for the arrow or the ring clicked. `None`, as most tools answer: a click on a
-    /// handle does nothing more than its drag.
-    fn handle_clicked(&self, _state: &ToolState, _handle: &HandleKey) -> Option<ToolState> {
+    /// released gizmo opened one field for the arrow or the ring clicked; the edge an arrow of a first leg stands at
+    /// flipped. `None`, as most tools answer: a click on a handle does nothing more than its drag.
+    fn handle_clicked(&self, _state: &ToolState, _click: &crate::HandleClick) -> Option<ToolState> {
         None
     }
 }
@@ -707,8 +707,8 @@ pub struct HandlePlace {
     pub item: HandleItem,
 }
 
-/// WHICH VALUE OF A SLOT A HANDLE STANDS FOR: none (it drives its field), or the value at `at` (it drives that value's
-/// own number of a field given per item).
+/// WHICH VALUE OF A SLOT A HANDLE STANDS FOR: none (it drives its field), the value at `at` (it drives that value's
+/// own number of a field given per item), or an edge of the body (it flips that edge).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HandleItem {
     /// It drives its field whole.
@@ -717,6 +717,12 @@ pub enum HandleItem {
     Item {
         /// The place of the value in its slot.
         at: u32,
+    },
+    /// It stands at the edge `edge` of the body the tool works on: an arrow of a first leg laid from the preview
+    /// ([`crate::Drives::FlipsLeg`]).
+    Edge {
+        /// The edge.
+        edge: qymcad_doc::NameId,
     },
 }
 

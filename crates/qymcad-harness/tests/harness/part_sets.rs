@@ -65,15 +65,6 @@ fn sets_now(driver: &Driver, code: qymcad_doc::FeatureCode) -> Vec<SetRead> {
         .unwrap_or_default()
 }
 
-/// The number the per-item field `field` holds for the value `item` of the tool in hand.
-fn item_number(driver: &Driver, field: &FieldKey, item: u32) -> Option<f64> {
-    driver
-        .harness()
-        .held(|tool| tool.state.item_entry(field, item).map(|entry| entry.text.clone()))
-        .flatten()
-        .and_then(|text| text.parse::<f64>().ok())
-}
-
 /// The top front and top back edges of the block rounded, "Radius per edge" ticked, the front given 3 and the back
 /// `back`; how many sets of edges the fillet records, and how many edges each names.
 fn sets_of(back: &str) -> Vec<usize> {
@@ -131,8 +122,8 @@ fn the_sets_of_a_fillet_reopened_stand_at_their_edges_and_the_field_changes_the_
         let node = driver.last_node(Some(qymcad_doc::FeatureCode::Fillet)).expect("the fillet made");
         driver.open_row(node).expect("reopened");
         driver.settle().expect("settled");
-        let front = item_number(&driver, &own, 0);
-        let back_reopened = item_number(&driver, &own, 1);
+        let front = crate::item_number(&driver, &own, 0);
+        let back_reopened = crate::item_number(&driver, &own, 1);
         driver.type_field(&own, "5").expect("5 typed at the field");
         driver.enter().expect("Enter");
         driver.settle().expect("settled");
@@ -181,7 +172,7 @@ fn a_face_of_a_chamfer_of_two_legs_keeps_its_size_over_a_reopen() {
     let node = driver.last_node(Some(qymcad_doc::FeatureCode::Chamfer)).expect("the chamfer made");
     driver.open_row(node).expect("reopened");
     driver.settle().expect("settled");
-    let face = item_number(&driver, &leg, 1);
+    let face = crate::item_number(&driver, &leg, 1);
     driver.enter().expect("Enter");
     driver.settle().expect("settled");
     let again = sets_now(&driver, qymcad_doc::FeatureCode::Chamfer);

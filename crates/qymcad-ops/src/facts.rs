@@ -86,6 +86,12 @@ pub trait DerivedFacts {
     /// to one edge of the body, or the edge is drawn as no line.
     fn edge_at(&self, body: BodyRef, edge: &TopoRef, share: Relative) -> Option<EdgeAt>;
 
+    /// The way out of the corner of an edge of a body at `share` of its length, in world space: the bisector of the
+    /// outward normals of its own two faces there, out of the material - where a radius or a leg of a blend of the
+    /// edge is dragged. `None` where the reference does not resolve to one edge, the edge has no two named faces, or
+    /// they meet flat.
+    fn edge_out(&self, body: BodyRef, edge: &TopoRef, share: Relative) -> Option<Unit3>;
+
     /// The edges of a body a projection takes, laid into the plane of `sketch` as its curves, each with the name of
     /// the edge it comes from. `None` when the body or the sketch's seat is not built, or the source does not resolve.
     fn edges_in_sketch(&self, sketch: Id<SketchRec>, source: &ProjSource) -> Option<Vec<ProjectedEdge>>;
@@ -478,6 +484,10 @@ impl DerivedFacts for NothingDerived {
     }
 
     fn edge_at(&self, _body: BodyRef, _edge: &TopoRef, _share: Relative) -> Option<EdgeAt> {
+        None
+    }
+
+    fn edge_out(&self, _body: BodyRef, _edge: &TopoRef, _share: Relative) -> Option<Unit3> {
         None
     }
 

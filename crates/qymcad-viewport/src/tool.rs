@@ -19,11 +19,6 @@ use crate::ToolHandles;
 /// The width of the outline of a preview body, points.
 const PREVIEW_LINE: f64 = 1.6;
 
-/// How long the arrow of a first leg runs into its face, mm, and how long each stroke of its head is: the chamfer's
-/// ordinary leg, 1 mm, lies under the shaft, and the head stays clear of the middle of a block of 40 x 30.
-const FIRST_LEG_ARROW: f64 = 4.0;
-const FIRST_LEG_HEAD: f64 = 1.2;
-
 /// THE OVERLAYS OF THE TOOL IN HAND: the picks it holds lit in `scene` ([`held_picks_overlays`]), its inputs, the
 /// ghost of the pointer, the outline of the previewed body and its handles, laid as `handles` (made by
 /// [`ToolHandles::lay`] for the camera of the frame and handed to the pick too).
@@ -45,7 +40,6 @@ pub fn tool_overlays(
             let space = Space::Sheet(qymcad_math::Frame3::WORLD.moved(body.world));
             list.items.extend(fresh_fill(&body.fresh, space));
             list.items.extend(outline(&body.trial.built, space));
-            list.items.extend(first_legs(body, space));
         }
         Some(Preview::Refused(_) | Preview::Pending | Preview::Shown | Preview::Nothing) | None => {}
     }
@@ -176,25 +170,6 @@ fn fresh_fill(fresh: &Arc<[Triangle3]>, space: Space) -> Option<Overlay> {
         cover: Cover::Trial,
         depth: OverDepth::OnTop,
     })
-}
-
-/// THE ARROWS OF THE FIRST LEGS of a chamfer ([`qymcad_ops::PreviewBody::legs`]): from the middle of each edge a shaft
-/// into the face its first leg lies on and a head of two strokes back from its tip, either side of it along the edge,
-/// over everything in the colour of a reference: which face measures the leg.
-fn first_legs(body: &qymcad_ops::PreviewBody, space: Space) -> Vec<Overlay> {
-    let stroke = Stroke { width: PREVIEW_LINE, dash: Dash::Solid, depth: OverDepth::OnTop };
-    body.legs
-        .iter()
-        .flat_map(|leg| {
-            let into = leg.into.get();
-            let along = leg.along.get();
-            let tip = leg.at + into * FIRST_LEG_ARROW;
-            let back = tip - into * FIRST_LEG_HEAD;
-            let shaft = vec![leg.at, tip];
-            let head = vec![back + along * (0.5 * FIRST_LEG_HEAD), tip, back - along * (0.5 * FIRST_LEG_HEAD)];
-            [shaft, head].map(|points| Overlay::Lines { space, points, role: OverlayRole::Reference, stroke })
-        })
-        .collect()
 }
 
 /// One side of a triangle, by its two corners in order of their places.

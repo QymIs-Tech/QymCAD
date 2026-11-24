@@ -500,6 +500,7 @@ What a rebuild derives from one revision of the document: the state of every nod
 - `impl BodyDerived`
   - `pub fn face_plane(&self, face: NameId) -> Option<Plane>` - THE PLACE OF A FLAT FACE of this body, in the frame of the body: its centre (the area-weighted centre of its triangles) and its outward normal.
   - `pub fn edge_at(&self, edge: NameId, share: qymcad_math::Relative) -> Option<qymcad_ops::EdgeAt>` - THE POINT OF AN EDGE AT `share` OF ITS LENGTH from its start, in the frame of the body, on the line the edge is drawn as ([`BodyDerived::lines`]): the one walk along an edge to a share of it (`mesh_edges::at_share`).
+  - `pub fn edge_out(&self, faces: qymcad_kernel_port::FacePair, at: Point3) -> Option<Unit3>` - THE WAY OUT OF THE CORNER OF AN EDGE at `at`, a point of it in the frame of the body: the bisector of the outward normals of its own two faces (`faces`, as its name says) there, out of the material - where a radius or a leg of a blend of the edge is dragged ([`crate::mesh_edges::out_between`]).
   - `pub fn placed_by(&self) -> ItemRef` - The item whose world placement places this body: the component it belongs to.
 - `pub enum Sheetness` - What kind of body a derived body is.
 - `pub enum ShapeHeld` - Where the exact shape of a derived body is.
@@ -738,6 +739,8 @@ The edges of a body of a bare mesh: its feature edges, where two of its faces me
 - `fn edge_of(name: NameId, run: &[Point3]) -> Option<MeshEdge<NameId>>` - The edge of the display mesh of a run of points: its ends, its middle by length and the way it runs there.
 - `pub(crate) struct ChordAt` - The point of a line of points at a share of its length from its first point, and the chord it lies on.
 - `pub(crate) fn at_share(points: &[Point3], share: f64) -> Option<ChordAt>` - THE POINT OF THE LINE `points` AT `share` OF ITS LENGTH from its first point, on the first chord of some length that reaches it: the one walk along a line of points to a share of it.
+- `pub(crate) fn out_between(built: &qymcad_mesh::Built<NameId>, faces: FacePair, at: Point3) -> Option<Unit3>` - THE WAY OUT OF THE CORNER two faces of `built` make at `at`, a point of the edge they meet along: in each face the triangle with a side nearest `at` - the face's own side on the edge - and the sum of the two triangles' normals, which face out of the body by their winding (the kernel lays every face outward; a mesh read from a file is trusted as it is wound).
+- `struct FaceNear` - A face near a point: the distance of its nearest side and the normal of the triangle holding it.
 
 ## `qymcad_rebuild::opened`
 

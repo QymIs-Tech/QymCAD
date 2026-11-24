@@ -323,6 +323,17 @@ impl DerivedFacts for Facts {
         Some(EdgeAt { at: world.point(local.at), along: world.rotation.apply_unit(local.along), length: local.length })
     }
 
+    /// The way out of the corner of an edge ([`BodyDerived::edge_out`]) at the rebuild's point of it, between the two
+    /// faces its name runs between, turned into the world with its body.
+    fn edge_out(&self, body: BodyRef, edge: &TopoRef, share: qymcad_math::Relative) -> Option<qymcad_math::Unit3> {
+        let key = BodyKey::from(body);
+        let name = self.one_name(edge, key)?;
+        let faces = self.names().edge_name(name)?.faces;
+        let derived = self.derived.body(key)?;
+        let local = derived.edge_out(faces, derived.edge_at(name, share)?.at)?;
+        Some(self.world_of_body(key)?.rotation.apply_unit(local))
+    }
+
     /// The rebuild's one place of a flat face ([`BodyDerived::face_plane`]), its frame laid in the frame of the body
     /// and carried into the world with it, as the rebuild lays a hole's site and a sketch's seat.
     fn face_place(&self, body: BodyRef, face: &TopoRef) -> Option<FacePlace> {

@@ -17,7 +17,8 @@ Key **C**.
 every edge on the other face. **Reference face**, then a click on a face: the edges on that face measure from it, and
 **Side** turns the rest. **Flip an edge**, then a click on an edge: that edge alone puts its first leg on the other
 face; click more edges, or the same edge again to set it back; press **Flip an edge** again to go back to picking edges.
-The preview shows the bevels as they will lie.
+The preview shows the bevels as they will lie, with an arrow at the middle of each edge into the face its first leg
+lies on: click the arrow to put that edge's first leg on the other face, click it again to set it back.
 
 **Edges** in the bar above works as for a fillet: **Picked** takes the edges and faces you click; **Every edge of the
 body**, **The outer edges** and **The inner edges** take the edges of the body you click, and the set follows the part;

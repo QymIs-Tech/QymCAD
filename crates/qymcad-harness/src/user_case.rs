@@ -630,14 +630,14 @@ fn own_legged_chamfer(driver: &mut Driver) -> Result<StepKind, DriverError> {
 }
 
 /// THE BOTTOM RIGHT EDGE OF THE HOUSING ROUNDED 3, AND 4 AT A POINT IN ITS MIDDLE: the edge clicked, then "Add a point"
-/// pressed, which sets a point in its middle.
+/// pressed and the middle of the edge clicked, which puts a point there.
 fn pointed_fillet(driver: &mut Driver) -> Result<StepKind, DriverError> {
     let bottom_right = Aim::Edge(Point3 { x: HOUSING_WIDTH, y: HOUSING_DEPTH / 2.0, z: 0.0 });
     part_tool_switched(
         driver,
         code!("fillet"),
         Switched {
-            picks: vec![bottom_right, Aim::Press(qymcad_tool::PressKey::of(code!("add-point")))],
+            picks: vec![bottom_right.clone(), Aim::Press(qymcad_tool::PressKey::of(code!("add-point"))), bottom_right],
             values: vec![Typed::number(code!("radius"), 3.0), Typed::number(code!("point-radius"), 4.0)],
             switches: vec![switch(code!("tangent"), qymcad_tool::Lit::Off)],
             modes: vec![

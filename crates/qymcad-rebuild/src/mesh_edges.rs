@@ -18,6 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use qymcad_kernel_port::{
     BodyVertex, EdgeEnds, EdgeLine, EdgeName, EndFaces, FacePair, Junction, MeetingEdge, NameId, NewName, VertexName,
 };
+use qymcad_math::measure::Segment3;
 use qymcad_math::{Point3, Unit3};
 use qymcad_mesh::{EdgeShape, FaceTriangles, Mesh, MeshEdge, Weld, weld_distance};
 
@@ -263,4 +264,40 @@ pub(crate) fn at_share(points: &[Point3], share: f64) -> Option<ChordAt> {
         gone += length;
     }
     None
+}
+
+/// THE WAY OUT OF THE CORNER two faces of `built` make at `at`, a point of the edge they meet along: in each face the
+/// triangle with a side nearest `at` - the face's own side on the edge - and the sum of the two triangles' normals,
+/// which face out of the body by their winding (the kernel lays every face outward; a mesh read from a file is trusted
+/// as it is wound). `None` for a face with no triangles, or normals that cancel (two faces meeting flat).
+pub(crate) fn out_between(built: &qymcad_mesh::Built<NameId>, faces: FacePair, at: Point3) -> Option<Unit3> {
+    let mesh = built.mesh();
+    let normal_of = |face: NameId| {
+        let named = built.faces().iter().find(|f| f.name == face)?;
+        let mut best: Option<FaceNear> = None;
+        for index in named.face.triangles() {
+            let Some(triangle) = mesh.placed(*index) else { continue };
+            let Some(normal) = triangle.facet().normal else { continue };
+            let [a, b, c] = triangle.corners;
+            for side in
+                [Segment3::new(a, b - a), Segment3::new(b, c - b), Segment3::new(c, a - c)].into_iter().flatten()
+            {
+                let distance = side.nearest(at).distance(at);
+                if best.is_none_or(|held| distance < held.distance) {
+                    best = Some(FaceNear { distance, normal });
+                }
+            }
+        }
+        best.map(|near| near.normal)
+    };
+    let one = normal_of(faces.low())?;
+    let other = normal_of(faces.high())?;
+    (one.get() + other.get()).unit()
+}
+
+/// A face near a point: the distance of its nearest side and the normal of the triangle holding it.
+#[derive(Clone, Copy)]
+struct FaceNear {
+    distance: f64,
+    normal: Unit3,
 }

@@ -159,10 +159,14 @@ The handles of the tool in hand, laid out once on the screen and both drawn and 
 - `enum Shape` - How a handle is laid.
 - `enum Turn` - Which way a turn about a ring's axis goes on the screen.
 - `pub struct ToolHandles` - THE HANDLES OF THE TOOL IN HAND, laid on the screen by the camera of the frame: the value the pick hits ([`HitLayout`]) and the painters draw ([`DrawLayout`]).
-- `fn held_of(view: &ToolView<'_>, place: &qymcad_tool::HandlePlace) -> Held` - How a handle laid at `place` is drawn: hot while the pointer drags it - that handle at that value - else at rest.
+- `fn first_legs(view: &ToolView<'_>, camera: &Camera) -> Vec<Laid>` - THE ARROWS OF THE FIRST LEGS a handle of `view` flips ([`qymcad_tool::Drives::FlipsLeg`]): one at the middle of each edge of the preview's chamfer, into the face its first leg lies on, as the kernel lays it - laid in the frame of the part, placed where the part stands - each standing for its edge.
+- `fn held_of(view: &ToolView<'_>, handle: &HandleKey, item: HandleItem) -> Held` - How the handle `handle` standing for `item` is drawn: hot while the pointer drags it - that handle at that value - else at rest.
+- `const FOOT_GAP: f64` - How far off its foot an arrow is hit, points: past the reach of a handle (13 points), so a click on what the foot stands on - the middle of an edge, the middle of a face - takes that and not the arrow.
+- `fn off_the_foot(from: ScreenPoint, tip: ScreenPoint) -> ScreenPoint` - Where the part of an arrow that is hit starts: [`FOOT_GAP`] along it from its foot `from`, at most half its length.
 - `fn element_of(number: usize, one: &Laid) -> LayoutElement` - The element of the layout a handle laid `number`-th is hit by: its arrow's segment or its ring's rim.
 - `impl ToolHandles`
   - `pub fn lay(view: &ToolView<'_>, camera: &Camera) -> ToolHandles` - The handles of `view` as `camera` lays them: one element per handle the tool derived whose field the box shows, in the tool's order, the element's number its place among those laid.
+  - `pub fn clicked(&self, element: ElementId) -> Option<HandleClick>` - The handle of the element `element` clicked, and what it stands for.
   - `pub fn handle(&self, element: ElementId) -> Option<&HandleKey>` - The handle of the element `element`.
   - `pub fn moved(&self, element: ElementId, moved: ScreenMove, held: Modifiers) -> Option<HandleMove>` - How far a drag of `element` by `moved` drives its field: millimetres along an arrow, the screen movement read along the arrow's own direction on the screen; degrees about a ring's axis by the right hand, positive counter-clockwise looking from the axis' tip (seen on the screen: counter-clockwise when the axis points at the eye, clockwise when it points away).
   - `fn laid_at(&self, element: ElementId) -> Option<&Laid>`
@@ -371,8 +375,6 @@ WHAT THE SHEET OF THE OPEN SKETCH IS TO ITS PICK: the sketch the scene shows, as
 The overlays of the tool in hand. The one job owned here: what the tool's own state shows over the view - the inputs
 
 - `const PREVIEW_LINE: f64` - The width of the outline of a preview body, points.
-- `const FIRST_LEG_ARROW: f64` - How long the arrow of a first leg runs into its face, mm, and how long each stroke of its head is: the chamfer's ordinary leg, 1 mm, lies under the shaft, and the head stays clear of the middle of a block of 40 x 30.
-- `const FIRST_LEG_HEAD: f64`
 - `pub fn tool_overlays(scene: &qymcad_scene::Scene, view: &ToolView<'_>, handles: &Arc<ToolHandles>, sag: qymcad_math::Length) -> OverlayList` - THE OVERLAYS OF THE TOOL IN HAND: the picks it holds lit in `scene` ([`held_picks_overlays`]), its inputs, the ghost of the pointer, the outline of the previewed body and its handles, laid as `handles` (made by [`ToolHandles::lay`] for the camera of the frame and handed to the pick too).
 - `struct RefusedEdges` - WHAT A REFUSAL OF THE TOOL NAMES OVER THE VIEW: the edges it names (of a fillet that refused its radius, the edges the kernel named of a blend it did not build) and the bodies they are lit on - each body an edge the tool picked among them stands on, or, where it picked none of them, each body of its picks, once.
 - `fn refused_edges_of(view: &ToolView<'_>) -> RefusedEdges` - What the refusal the tool stands at names over the view; nothing where it stands at none or names no edge.
@@ -384,7 +386,6 @@ The overlays of the tool in hand. The one job owned here: what the tool's own st
 - `pub fn held_picks(view: &ToolView<'_>) -> Vec<qymcad_select::Picked>` - The things of the model the shown slots of the tool in hand hold: a slot kept out of sight (the end a reopened joint stood on) lights nothing, as the records it holds count as held by nothing ([`qymcad_tool::ToolState::records_held`]).
 - `pub fn items_of(values: &[qymcad_tool::SlotValue]) -> Vec<qymcad_select::Picked>` - The things of the model among the values of a slot: a thing picked, and the thing a place in space was taken on (a corner a measure stands on); a plane, an axis, a free place in space or a place on the sheet is no pick the selection lights.
 - `fn fresh_fill(fresh: &Arc<[Triangle3]>, space: Space) -> Option<Overlay>` - The fill of the faces a node adds ([`qymcad_ops::PreviewBody::fresh`]): their triangles in the green of what is added, 110 of 255, over everything, as the released preview filled a command's new faces with no test of depth - the faces a fillet, a shell or a hole adds lie inside the body they change, where the model would hide them; nothing when it adds none.
-- `fn first_legs(body: &qymcad_ops::PreviewBody, space: Space) -> Vec<Overlay>` - THE ARROWS OF THE FIRST LEGS of a chamfer ([`qymcad_ops::PreviewBody::legs`]): from the middle of each edge a shaft into the face its first leg lies on and a head of two strokes back from its tip, either side of it along the edge, over everything in the colour of a reference: which face measures the leg.
 - `struct Side` - One side of a triangle, by its two corners in order of their places.
 - `impl Side`
   - `fn of_triangle(triangle: &Triangle) -> [Side; 3]` - The three sides of `triangle`.

@@ -356,8 +356,8 @@ impl Tool for GizmoTool {
 
     /// A handle clicked asks its number alone, empty, as the released gizmo opened its one field empty for the arrow or
     /// the ring clicked.
-    fn handle_clicked(&self, state: &ToolState, handle: &qymcad_tool::HandleKey) -> Option<ToolState> {
-        let at = self.gizmo.numbers().iter().position(|one| one.handle == *handle)?;
+    fn handle_clicked(&self, state: &ToolState, click: &qymcad_tool::HandleClick) -> Option<ToolState> {
+        let at = self.gizmo.numbers().iter().position(|one| one.handle == click.handle)?;
         let mut next = state.clone();
         for fact in &self.asked {
             next.facts.remove(fact);

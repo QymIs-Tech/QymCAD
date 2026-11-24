@@ -6,14 +6,14 @@ use qymcad_phrase::{Arg, Phrase, Tone};
 use qymcad_threads::{Heard, heard};
 
 use super::{
-    ApplyAnswer, ApplyOutcome, Chain, FieldNamed, FieldTyped, HeldTool, HostEffect, HostView, ItemTyped, Keyboard,
-    PreviewAnswer, PutDownWhy, Stage, TabWay, ToolEvent, ToolHost, after, cancel, choice, described, follow, given,
-    handle, refresh, take, wanted_notice,
+    ApplyAnswer, ApplyOutcome, Chain, FieldNamed, FieldTyped, HandleClick, HeldTool, HostEffect, HostView, ItemTyped,
+    Keyboard, PreviewAnswer, PutDownWhy, Stage, TabWay, ToolEvent, ToolHost, after, cancel, choice, described, follow,
+    given, handle, refresh, take, wanted_notice,
 };
 use crate::said::{self, HostSaid};
 use crate::{
-    Back, Drawing, FieldEntry, FieldKey, FieldOrigin, FieldValue, Finish, Flow, Gesture, HandleKey, HitAnswer,
-    InputRef, ItemField, Lays, NameEntry, PerItemField, Pick, Product, SlotKey, SlotPut, Takes, Wanted, usual,
+    Back, Drawing, FieldEntry, FieldKey, FieldOrigin, FieldValue, Finish, Flow, Gesture, HitAnswer, InputRef,
+    ItemField, Lays, NameEntry, PerItemField, Pick, Product, SlotKey, SlotPut, Takes, Wanted, usual,
 };
 
 mod click;
@@ -57,7 +57,7 @@ pub(super) fn step(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -
         ToolEvent::Item(item) => super::items::pressed(host, &item, view),
         ToolEvent::Described(fill) => described::filled(host, fill, view),
         ToolEvent::HandleMoved(moved) => handle::moved(host, &moved, view),
-        ToolEvent::HandleClicked(handle) => handle_clicked(host, &handle, view),
+        ToolEvent::HandleClicked(click) => handle_clicked(host, &click, view),
         ToolEvent::HandleReleased(_) => handle_released(host, view),
         ToolEvent::Enter | ToolEvent::ApplyButton => enter(host, view),
         ToolEvent::Esc => esc(host, view),
@@ -94,9 +94,9 @@ fn left_field(held: &mut HeldTool, field: FieldKey) -> Vec<HostEffect> {
 }
 
 /// A handle clicked: the state the tool answers it with, the stage worked out again; nothing where it answers none.
-fn handle_clicked(host: &mut ToolHost, handle: &HandleKey, view: &HostView<'_>) -> Vec<HostEffect> {
+fn handle_clicked(host: &mut ToolHost, click: &HandleClick, view: &HostView<'_>) -> Vec<HostEffect> {
     let Some(held) = host.held.as_mut() else { return Vec::new() };
-    match held.tool.handle_clicked(&held.state, handle) {
+    match held.tool.handle_clicked(&held.state, click) {
         Some(next) => {
             held.state = next;
             refresh::refresh(host, view)

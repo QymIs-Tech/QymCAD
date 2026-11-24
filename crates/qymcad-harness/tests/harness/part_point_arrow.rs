@@ -4,7 +4,7 @@
 
 use qymcad_harness::Fixture;
 use qymcad_math::Point3;
-use qymcad_tool::{Aim, FieldKey, HandleItem, ItemField, PressKey, code};
+use qymcad_tool::{Aim, FieldKey, HandleItem, PressKey, code};
 
 use crate::start;
 
@@ -14,7 +14,8 @@ const TOP_FRONT: Point3 = Point3 { x: 20.0, y: 0.0, z: 10.0 };
 const TOP_FRONT_LENGTH: f64 = 40.0;
 
 /// THE ARROW OF THE POINT SET ALONG AN EDGE STANDS AT IT AND MOVES ITS SHARE: the fillet taken, the top front edge of
-/// the block clicked and "Add a point" pressed - the arrow stands at the middle of the edge (its share 0.5) along it;
+/// the block clicked, "Add a point" pressed and the middle of the edge clicked - the arrow stands there (its share 0.5)
+/// along it;
 /// dragged 40 points the way it points, the share grows by the millimetres the drag covers over the edge's 40, between
 /// 0.5 and 1, never by the millimetres themselves.
 #[test]
@@ -23,7 +24,7 @@ fn the_arrow_of_the_point_set_along_an_edge_stands_at_it_and_a_drag_moves_its_sh
     Fixture::Block.build(&mut driver).expect("the block");
     let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
     driver.take(&fillet).expect("taken");
-    for aim in [Aim::Edge(TOP_FRONT), Aim::Press(PressKey::of(code!("add-point")))] {
+    for aim in [Aim::Edge(TOP_FRONT), Aim::Press(PressKey::of(code!("add-point"))), Aim::Edge(TOP_FRONT)] {
         driver.click_aim(&aim).expect("clicked");
         driver.settle().expect("settled");
     }
@@ -64,8 +65,8 @@ fn the_arrow_of_the_point_set_along_an_edge_stands_at_it_and_a_drag_moves_its_sh
 /// The point a quarter along the top front edge.
 const QUARTER: Point3 = Point3 { x: 10.0, y: 0.0, z: 10.0 };
 
-/// THE ARROW OF THE SECOND POINT MOVES THE SECOND POINT'S SHARE ALONE: two points added on the top front edge, the
-/// second typed to 0.25 - an arrow stands at each, the second's a quarter along; dragged 40 points the way it points,
+/// THE ARROW OF THE SECOND POINT MOVES THE SECOND POINT'S SHARE ALONE: "Add a point" pressed, the top front edge clicked
+/// at its middle and a quarter along - an arrow stands at each point; the second's dragged 40 points the way it points,
 /// the second share grows past 0.25 and the first stays at 0.5.
 #[test]
 fn the_arrow_of_the_second_point_moves_the_second_points_share_alone() {
@@ -74,13 +75,11 @@ fn the_arrow_of_the_second_point_moves_the_second_points_share_alone() {
     let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
     driver.take(&fillet).expect("taken");
     let add = Aim::Press(PressKey::of(code!("add-point")));
-    for aim in [Aim::Edge(TOP_FRONT), add.clone(), add] {
+    for aim in [Aim::Edge(TOP_FRONT), add, Aim::Edge(TOP_FRONT), Aim::Edge(QUARTER)] {
         driver.click_aim(&aim).expect("clicked");
         driver.settle().expect("settled");
     }
     let key = FieldKey::of(code!("point-share"));
-    driver.type_item(&ItemField { field: key.clone(), item: 1 }, "0.25").expect("the second share");
-    driver.settle().expect("settled");
     let second = driver
         .harness()
         .held(|tool| {
@@ -118,4 +117,50 @@ fn the_arrow_of_the_second_point_moves_the_second_points_share_alone() {
     driver.quit();
     assert!(first.is_some_and(|s| (s - 0.5).abs() < 1e-9), "the second arrow dragged, the first share reads {first:?}");
     assert!(second.is_some_and(|s| s > 0.25 + 0.01), "the second arrow dragged, its share reads {second:?}");
+}
+
+/// What the fillet in hand holds: the edges picked, the points put and the shares of the first two.
+struct Held {
+    picked: usize,
+    put: usize,
+    shares: Vec<Option<String>>,
+}
+
+/// A CLICK ON AN EDGE WITH "ADD A POINT" PRESSED PUTS A POINT WHERE IT LANDS: the fillet taken, "Add a point" pressed
+/// with nothing picked, the top front edge clicked a quarter along and three quarters along - the edge is picked once,
+/// two points stand on it at the shares 0.25 and 0.75; "Add a point" pressed again, a click on the top back edge picks
+/// that edge and puts no point.
+#[test]
+fn a_click_on_an_edge_with_add_a_point_pressed_puts_a_point_where_it_lands() {
+    let mut driver = start("point-by-click");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
+    driver.take(&fillet).expect("taken");
+    let add = Aim::Press(PressKey::of(code!("add-point")));
+    let three_quarters = Point3 { x: 30.0, y: 0.0, z: 10.0 };
+    let top_back = Point3 { x: 20.0, y: 30.0, z: 10.0 };
+    for aim in [add.clone(), Aim::Edge(QUARTER), Aim::Edge(three_quarters), add, Aim::Edge(top_back)] {
+        driver.click_aim(&aim).expect("clicked");
+        driver.settle().expect("settled");
+    }
+    let edges = qymcad_tool::SlotKey::of(code!("edges"));
+    let points = qymcad_tool::SlotKey::of(code!("points"));
+    let share = FieldKey::of(code!("point-share"));
+    let read = driver.harness().held(|tool| Held {
+        picked: tool.state.values(&edges).len(),
+        put: tool.state.values(&points).len(),
+        shares: (0..2).map(|item| tool.state.item_entry(&share, item).map(|e| e.text.clone())).collect(),
+    });
+    driver.quit();
+    let Some(Held { picked, put, shares }) = read else { panic!("the fillet is not in hand") };
+    let near = |text: &Option<String>, want: f64| {
+        text.as_deref().and_then(|t| t.parse::<f64>().ok()).is_some_and(|v| (v - want).abs() < 0.01)
+    };
+    assert!(
+        picked == 2
+            && put == 2
+            && shares.first().is_some_and(|s| near(s, 0.25))
+            && shares.get(1).is_some_and(|s| near(s, 0.75)),
+        "{picked} edges picked, {put} points, shares {shares:?}: not 2, 2, 0.25 and 0.75"
+    );
 }

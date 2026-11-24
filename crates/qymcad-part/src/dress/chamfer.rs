@@ -15,7 +15,7 @@ use qymcad_tool::{
 };
 
 use super::CHAMFER;
-use super::kit::{self, FieldDraft, MANY, Recipe, SlotDraft, SpecBase};
+use super::kit::{self, FieldDraft, Recipe, SlotDraft, SpecBase};
 use super::per_item::{ItemRead, PerItemDraft, SetNumber, item_values, per_item_field, put_set_values, sets_of_equal};
 use super::rule::{Rule, edges_slot};
 use crate::common::{PartFault, element_of, tool_id};
@@ -63,69 +63,6 @@ fn reference_press(press: &PressKey, asymmetric: &Shown) -> qymcad_tool::PressSp
     let mut pressing = kit::press(press, key!("cmd-ref-face"));
     pressing.shown = asymmetric.clone();
     pressing
-}
-
-/// THE EDGES TURNED ONE BY ONE: the slot of the edges whose first leg lies on the other face of their pair, and the
-/// button that sends the clicks to it - each edge clicked while it stands pressed is turned, clicked again let go, as a
-/// person flips the bevel of one edge; pressed again the clicks pick edges again.
-struct Turning {
-    slot: SlotKey,
-    press: PressKey,
-}
-
-impl Turning {
-    fn new() -> Result<Turning, PartFault> {
-        Ok(Turning { slot: SlotKey::new("turned-edges")?, press: PressKey::new("turn-edge")? })
-    }
-
-    /// The slot of the edges turned, offered off the symmetric chamfer only; a click fills it only while the button
-    /// stands pressed.
-    fn slot(&self, asymmetric: &Shown) -> qymcad_tool::SlotSpec {
-        let mut slot = kit::slot(SlotDraft {
-            key: self.slot.clone(),
-            ask: key!("hint-chamfer-turn"),
-            readout: key!("opt-selected-n"),
-            kinds: vec![WantKind::SharpEdge],
-            takes: MANY,
-            need: Need::Optional,
-            shown: asymmetric.clone(),
-        });
-        slot.picks = Shown::When(Condition::Any(Vec::new()));
-        slot
-    }
-
-    /// The button "Flip an edge", offered off the symmetric chamfer only.
-    fn press(&self, asymmetric: &Shown) -> qymcad_tool::PressSpec {
-        let mut pressing = kit::press(&self.press, key!("cmd-turn-edge"));
-        pressing.shown = asymmetric.clone();
-        pressing
-    }
-
-    /// The click `answer` on an edge, while the button stands pressed, turning it or letting it go; any other click as
-    /// it is.
-    fn hit(&self, state: &ToolState, answer: HitAnswer) -> HitAnswer {
-        let (HitAnswer::Fill(put) | HitAnswer::Toggle(put)) = &answer else { return answer };
-        if !element_of(&put.value).is_some_and(|e| e.sub.kind() == TopoKind::Edge) {
-            return answer;
-        }
-        let value = put.value;
-        let mut next = state.clone();
-        next.toggle(&self.slot, value);
-        HitAnswer::Replace(Box::new(next))
-    }
-
-    /// The click `answer` that lets a picked edge go: its flip goes with it, so no edge the chamfer no longer cuts
-    /// stays flipped in the record; any other click as it is.
-    fn let_go(&self, state: &ToolState, answer: HitAnswer) -> HitAnswer {
-        let HitAnswer::Toggle(put) = &answer else { return answer };
-        if !state.values(&put.slot).contains(&put.value) || !state.values(&self.slot).contains(&put.value) {
-            return answer;
-        }
-        let mut next = state.clone();
-        next.toggle(&put.slot, put.value);
-        next.toggle(&self.slot, put.value);
-        HitAnswer::Replace(Box::new(next))
-    }
 }
 
 /// The chamfer's own record while the clicks go to the edges turned.
@@ -402,6 +339,7 @@ impl Chamfer {
         spec.fields.extend(own.fields(&edges, &rule.on_picks(kit::when_on(&per_edge)), &forms));
         let to_reference = PressKey::new("reference-face")?;
         spec.presses = vec![reference_press(&to_reference, &asymmetric), turning.press(&asymmetric)];
+        spec.handles.push(turning.handle());
         kit::keeping(&mut spec, &[&leg, &leg2, &angle, &setback]);
         Ok(Chamfer {
             spec,
@@ -753,6 +691,11 @@ impl Recipe for Chamfer {
     fn frame(&self) -> Option<&dyn FrameHooks> {
         Some(self)
     }
+
+    /// The arrow of the first leg of an edge clicked flips that edge ([`Turning::clicked`]).
+    fn handle_clicked(&self, state: &ToolState, click: &qymcad_tool::HandleClick) -> Option<ToolState> {
+        self.turning.clicked(state, &self.edges, click)
+    }
 }
 
 impl FrameHooks for Chamfer {
@@ -766,5 +709,8 @@ impl FrameHooks for Chamfer {
 }
 
 mod contract;
+mod turning;
+
+use turning::Turning;
 
 pub(super) use contract::chamfer;

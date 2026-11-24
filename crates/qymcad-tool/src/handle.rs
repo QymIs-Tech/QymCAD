@@ -105,6 +105,10 @@ pub enum Drives {
     /// past the base, the switch turns and the field holds the distance on the other side. The field is written as a
     /// number, as the old program's arrow of an extrusion wrote it (`drag_cmd_arrow`).
     Sided(SidedField),
+    /// A click on the arrow flips the edge it stands at (a chamfer's edge whose first leg goes onto the other face,
+    /// [`crate::Tool::handle_clicked`]): the arrow of the first leg of each edge the preview shows, laid where the kernel
+    /// lays that leg ([`crate::HandleItem::Edge`]); a drag moves nothing.
+    FlipsLeg,
 }
 
 /// The field of a length and the switch of its side ([`Drives::Sided`]).
@@ -135,6 +139,7 @@ impl Drives {
             Drives::Field(field) | Drives::EachItem(field) => vec![field],
             Drives::Direction(direction) => vec![&direction.x, &direction.y, &direction.z],
             Drives::Sided(sided) => vec![&sided.field],
+            Drives::FlipsLeg => Vec::new(),
         }
     }
 

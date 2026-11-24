@@ -28,6 +28,8 @@ use qymcad_tool::kit::builtin;
 
 mod contract;
 mod point_arrow;
+mod point_click;
+mod radius_arrow;
 mod size;
 mod span;
 
@@ -161,8 +163,8 @@ fn fillet_slots(keys: &SlotKeys<'_>, radius_mode: &Condition) -> Vec<qymcad_tool
         picked.clone(),
     ]);
     let edge_slot = edges_slot(edges);
-    // a point along an edge is set by the button "Add a point" on the last edge picked, never by a click: a click on
-    // an edge picks it or lets it go; the bar empties the points
+    // a point along an edge is put by a click on an edge while "Add a point" stands pressed (point_click); any other
+    // click on an edge picks it or lets it go; the bar empties the points
     let mut point_slot = kit::slot(SlotDraft {
         key: points.clone(),
         ask: key!("hint-fillet-point"),
@@ -243,6 +245,8 @@ struct Fillet {
     span: span::Span,
     /// The arrows of the points along the edges, one at every point.
     arrow: point_arrow::PointArrow,
+    /// The arrows of the radii: the fillet's, each edge's own, each point's.
+    radii: radius_arrow::RadiusArrows,
     setback: FieldKey,
     per_edge: SwitchKey,
     own: FieldKey,
@@ -322,12 +326,16 @@ fn transition_of(inputs: usual::Inputs<'_>, t: &Transition) -> FilletTransition 
     if kit::chosen(inputs, &t.group, &t.straight) { FilletTransition::Straight } else { FilletTransition::Smooth }
 }
 
-/// THE BUTTON "ADD A POINT": each press sets a point in the middle of the last edge picked; offered while `shown`
-/// holds - the fillet going by the radius and its edges taking no radius of their own.
-fn point_press(add: &PressKey, shown: Condition) -> qymcad_tool::PressSpec {
+/// THE BUTTON "ADD A POINT": pressed, the clicks on edges put points where they land ([`point_click`]); pressed again
+/// they pick edges again. Offered while the fillet goes by the radius (`radius_mode`) and its edges take no radius of
+/// their own (`per_edge` off).
+fn point_press(add: &PressKey, radius_mode: Condition, per_edge: &SwitchKey) -> qymcad_tool::PressSpec {
     let mut press = kit::press(add, key!("cmd-add-point"));
     press.hint = Some(builtin(key!("cmd-add-point-hint")));
-    press.shown = Shown::When(shown);
+    // shown before an edge is picked too: a button that came with the first edge moved the bar under the pointer;
+    // pressed with no edge, the first click on an edge picks it and puts the point
+    let own_off = Condition::Not(Box::new(kit::when_on(per_edge)));
+    press.shown = Shown::When(Condition::All(vec![radius_mode, own_off]));
     press
 }
 
@@ -346,24 +354,16 @@ fn own_radius_field(own: &FieldKey, edges: &SlotKey, shown: Condition) -> qymcad
 }
 
 impl Fillet {
-    /// The state with a point set on the last edge picked, or the refusal where only faces are picked.
-    fn with_point(&self, state: &ToolState) -> PressAnswer {
-        if !self.rule.picks_in(state) {
-            return PressAnswer::Refuse(crate::common::refused(key!("msg-add-point-picked"), RefusalPlace::Whole));
-        }
-        let edge = state.values(&self.edges).iter().rev().copied().find(
-        |value| matches!(value, SlotValue::Item(picked) if picked.sub.is_some_and(|sub| sub.kind() == TopoKind::Edge)),
-    );
-        let Some(edge) = edge else {
-            return PressAnswer::Refuse(crate::common::refused(key!("msg-add-point-edge"), RefusalPlace::Whole));
-        };
-        let mut next = state.clone();
-        next.slots.entry(self.points.clone()).or_default().values_mut().push(edge);
-        PressAnswer::Replace(Box::new(next))
+    /// Whether the clicks on edges put points: "Add a point" pressed, and its button still offered - the fillet by the
+    /// radius, its edges picked one by one and taking no radius of their own; a switch or a mode that hides the button
+    /// hands the clicks back to the edges.
+    fn points_armed(&self, state: &ToolState) -> bool {
+        state.memo.bytes() == [point_click::POINT_NEXT]
+            && self.rule.picks_in(state)
+            && state.choice(&self.by.group) == Some(&self.by.radius)
+            && state.lit(&self.per_edge) == Lit::Off
     }
-}
 
-impl Fillet {
     fn new(bench: &WorkbenchId) -> Result<Fillet, PartFault> {
         let edges = SlotKey::new("edges")?;
         let vertices = SlotKey::new("vertices")?;
@@ -404,15 +404,7 @@ impl Fillet {
         spec.slots = fillet_slots(&keys, &radius_mode);
         let at_point = AtPoint { share: FieldKey::new("point-share")?, radius: FieldKey::new("point-radius")? };
         let point = point_fields(&at_point, &points, &radius_mode);
-        let per_vertex = per_item_field(PerItemDraft {
-            key: at_vertex.clone(),
-            kind: FeatureCode::Fillet,
-            caption: key!("f-radius-at-vertex"),
-            first: FeatureField::VertexRadius(VertexSlot { index: 0 }),
-            slot: vertices.clone(),
-            shown: Condition::All(vec![Condition::Filled(vertices.clone()), radius_mode]),
-            default: FieldDefault::Number(FILLET_RADIUS),
-        });
+        let per_vertex = vertex_radius_field(&at_vertex, &vertices, radius_mode);
         let sizes = SizeKeys { radius: &radius, chord: &chord, rho: &rho, edges: &edges, by: &by, profile: &profile };
         spec.fields = size_fields(&sizes);
         spec.fields.extend([per_vertex, point.share, point.radius]);
@@ -429,15 +421,20 @@ impl Fillet {
             Condition::Mode(ModeIs { group: by.group.clone(), choice: by.radius.clone() }),
         ]));
         spec.fields.push(own_radius_field(&own, &edges, per_edge_shown));
+        let radii = radius_arrow::RadiusArrows::new(&radius_arrow::RadiusKeys {
+            edges: &edges,
+            points: &points,
+            per_edge: &per_edge,
+            radius: &radius,
+            chord: &chord,
+            own: &own,
+            share: &at_point.share,
+            at_point: &at_point.radius,
+        })?;
+        spec.handles.extend(radii.specs());
         let radius_mode = Condition::Mode(ModeIs { group: by.group.clone(), choice: by.radius.clone() });
-        let own_off = Condition::Not(Box::new(kit::when_on(&per_edge)));
         let add_point = PressKey::new(ADD_POINT)?;
-        spec.presses.push(point_press(
-            &add_point,
-            // shown before an edge is picked too: a button that came with the first edge moved the bar under the
-            // pointer; pressed with no edge it says so
-            Condition::All(vec![radius_mode.clone(), own_off]),
-        ));
+        spec.presses.push(point_press(&add_point, radius_mode.clone(), &per_edge));
         // a radius per edge and points along an edge are laws of edges picked one by one
         let single = rule.on_picks(radius_mode);
         let keys = BarKeys { tangent: &tangent, corners: &corners, surface: &surface, per_edge: &per_edge };
@@ -461,6 +458,7 @@ impl Fillet {
             surface,
             span,
             arrow,
+            radii,
             setback,
             per_edge,
             own,
@@ -567,6 +565,19 @@ impl Fillet {
     }
 }
 
+/// The radius at each vertex picked, shown once a vertex is picked and the fillet is by radius.
+fn vertex_radius_field(at_vertex: &FieldKey, vertices: &SlotKey, radius_mode: Condition) -> qymcad_tool::FieldSpec {
+    per_item_field(PerItemDraft {
+        key: at_vertex.clone(),
+        kind: FeatureCode::Fillet,
+        caption: key!("f-radius-at-vertex"),
+        first: FeatureField::VertexRadius(VertexSlot { index: 0 }),
+        slot: vertices.clone(),
+        shown: Condition::All(vec![Condition::Filled(vertices.clone()), radius_mode]),
+        default: FieldDefault::Number(FILLET_RADIUS),
+    })
+}
+
 impl Recipe for Fillet {
     fn spec(&self) -> &ToolSpec {
         &self.spec
@@ -584,7 +595,15 @@ impl Recipe for Fillet {
             .chain(self.span.defaults(state))
             .collect(),
             taken: self.rule.lit(state, &self.edges, &self.tangent, read),
-            handles: self.arrow.places(state, read),
+            handles: [self.arrow.places(state, read), self.radii.places(state, read)].concat(),
+            says: self
+                .points_armed(state)
+                .then(|| qymcad_notice::Notice {
+                    tone: qymcad_phrase::Tone::Info,
+                    phrase: Phrase::new(key!("vp-fillet-point-armed")),
+                })
+                .into_iter()
+                .collect(),
             ..Derived::default()
         }
     }
@@ -675,12 +694,27 @@ impl Recipe for Fillet {
         kit::set_mode(state, &self.transition.group, transition);
     }
 
-    fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
-        kit::fill_on_one_body(&self.spec, state, pick)
+    /// While "Add a point" stands pressed, a click on an edge puts a point there ([`point_click::point_at_click`]);
+    /// any other click goes where its kind goes.
+    fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
+        let answer = kit::fill_on_one_body(&self.spec, state, pick);
+        if !self.points_armed(state) {
+            return answer;
+        }
+        let keys = point_click::PointKeys { edges: &self.edges, points: &self.points, share: &self.at_point.share };
+        point_click::point_at_click(point_click::Click { state, pick, read }, answer, keys)
     }
 
+    /// "Add a point" sends the clicks on edges to the points; pressed again they pick edges again. Under a rule it is
+    /// refused: points are laid on edges picked one by one.
     fn pressed(&self, state: &ToolState, press: &PressKey) -> PressAnswer {
-        if *press == self.add_point { self.with_point(state) } else { PressAnswer::Pass }
+        if *press != self.add_point {
+            return PressAnswer::Pass;
+        }
+        if !self.rule.picks_in(state) {
+            return PressAnswer::Refuse(crate::common::refused(key!("msg-add-point-picked"), RefusalPlace::Whole));
+        }
+        kit::toggled_on_press(state, press, kit::Toggle { button: &self.add_point, armed: point_click::POINT_NEXT })
     }
 
     fn frame(&self) -> Option<&dyn FrameHooks> {

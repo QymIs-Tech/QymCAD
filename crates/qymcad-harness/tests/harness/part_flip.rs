@@ -1,8 +1,9 @@
 //! AN EDGE OF A CHAMFER FLIPPED IN THE WINDOW: the chamfer of two distances on the top front edge of the block, "Flip
 //! an edge" pressed and the edge clicked - the edge stays picked, lies among the edges flipped, and both legs take
 //! what is typed at it; clicked again it lies as asked once more; and the edge let go from the chamfer after it was
-//! flipped takes its flip with it. THE ARROW OF THE FIRST LEG: the preview of the chamfer draws an arrow from the
-//! middle of the edge into the face its first leg lies on - the top, by the axes - and flipped, into the front.
+//! flipped takes its flip with it. THE ARROW OF THE FIRST LEG: the preview of the chamfer lays a handle from the
+//! middle of the edge into the face its first leg lies on - the top, by the axes - and flipped, into the front; a click
+//! on it flips its edge, a second click lets the flip go.
 
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point3;
@@ -85,7 +86,7 @@ fn an_edge_of_a_chamfer_flipped_stays_picked_with_its_legs_and_goes_unflipped_wh
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// How many pixels of the colour of a reference along an arrow make it drawn: the shaft of 4 mm is some tens of points
+/// How many pixels of the colour of a handle along an arrow make it drawn: the shaft of 4 mm is some tens of points
 /// long on the screen.
 const ARROW_AT_LEAST: usize = 15;
 /// How many frames are drawn after the trial answered before the window is looked at.
@@ -104,9 +105,9 @@ struct Looked<'a> {
     off: &'a ArrowOn,
 }
 
-/// The pixels of the colour of a reference along `on` on the screen.
+/// The pixels of the colour of a handle on a face along `on` on the screen.
 fn arrow_pixels(driver: &mut Driver, on: &ArrowOn) -> usize {
-    let colour = crate::sketch::role_colour(driver, qymcad_scheme::Role::Reference);
+    let colour = crate::sketch::role_colour(driver, qymcad_scheme::Role::HandleFace);
     let from = driver.on_screen(on.from).expect("the arrow on the screen");
     let to = driver.on_screen(on.to).expect("the arrow on the screen");
     pixels_along(driver, ScreenLine { from, to }, colour)
@@ -144,5 +145,62 @@ fn the_preview_of_a_chamfer_draws_the_arrow_of_the_first_leg_into_its_face_and_f
         }
         driver.quit();
     }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The edges the chamfer in hand holds flipped.
+fn flipped_now(driver: &Driver) -> Option<usize> {
+    let turned = SlotKey::of(code!("turned-edges"));
+    driver.harness().held(|held| held.state.values(&turned).len())
+}
+
+/// A click on the arrow of the first leg, at three fifths of it from its foot: clear of the edge it stands on.
+fn click_the_arrow(driver: &mut Driver) -> Result<(), String> {
+    let handles = crate::laid_handles(driver).ok_or("the chamfer is not in hand")?;
+    let arrow = crate::arrow_on_screen(&handles, "first-leg").ok_or("no arrow of the first leg is laid")?;
+    let foot = qymcad_ui::pos_of(arrow.from);
+    let tip = qymcad_ui::pos_of(arrow.to);
+    driver.click(foot + (tip - foot) * 0.6).map_err(|fault| format!("{fault:?}"))?;
+    driver.settle().map_err(|fault| format!("{fault:?}"))
+}
+
+/// A CLICK ON THE ARROW OF THE FIRST LEG FLIPS ITS EDGE: the chamfer of two distances on the top front edge, its legs
+/// typed - the arrow stands in the preview; clicked, the edge lies among the edges flipped and the arrow stands into
+/// the front; clicked again, the flip goes and the arrow stands into the top once more; a click on the middle of the
+/// edge, under the arrow's foot, takes the edge and lets it go.
+#[test]
+fn a_click_on_the_arrow_of_the_first_leg_flips_its_edge_and_a_second_click_lets_the_flip_go() {
+    let mut driver = chamfer_picked("chamfer-arrow-click");
+    driver.type_field(&FieldKey::of(code!("leg")), "1").expect("the leg typed");
+    driver.type_field(&FieldKey::of(code!("leg2")), "2").expect("the second leg typed");
+    driver.settle().expect("the trial answered");
+    driver.frames_seen(FRAMES_AFTER, |_| {});
+    let front = ArrowOn {
+        what: "on the front",
+        from: Point3 { x: 20.0, y: 0.0, z: 9.0 },
+        to: Point3 { x: 20.0, y: 0.0, z: 6.5 },
+    };
+    let mut faults = Vec::new();
+    for (round, want) in [1, 0].into_iter().enumerate() {
+        let clicked = click_the_arrow(&mut driver);
+        driver.frames_seen(FRAMES_AFTER, |_| {});
+        let on_front = arrow_pixels(&mut driver, &front);
+        let flipped = flipped_now(&driver);
+        // the arrow stands into the front only while the edge is flipped: the rebuild read the edge the click flipped
+        let arrow_right = if want == 1 { on_front >= ARROW_AT_LEAST } else { on_front < ARROW_AT_LEAST };
+        if clicked.is_err() || flipped != Some(want) || !arrow_right {
+            faults.push(format!("click {round}: {clicked:?}, {flipped:?} flipped, {on_front} pixels {}", front.what));
+        }
+    }
+    // a click on the middle of the edge itself, under the foot of the arrow, lets the edge go from the chamfer
+    let middle = driver.on_screen(TOP_FRONT).expect("the edge on the screen");
+    driver.click(middle).expect("the middle of the edge clicked");
+    driver.settle().expect("settled");
+    let edges = SlotKey::of(code!("edges"));
+    let picked = driver.harness().held(|held| held.state.values(&edges).len());
+    if picked != Some(0) {
+        faults.push(format!("a click on the middle of the edge left {picked:?} edges picked, the arrow took it"));
+    }
+    driver.quit();
     assert!(faults.is_empty(), "{faults:#?}");
 }

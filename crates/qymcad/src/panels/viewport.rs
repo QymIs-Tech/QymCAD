@@ -370,9 +370,9 @@ impl Reading<'_> {
         // a handle of the tool clicked, not dragged: the number it drives asked alone
         if let Hit::Handle { layout, element } = hit
             && layout == TOOL_HANDLES
-            && let Some(handle) = self.handles.and_then(|handles| handles.handle(element))
+            && let Some(clicked) = self.handles.and_then(|handles| handles.clicked(element))
         {
-            return vec![Ask::Tool(ToolAsk::Event(ToolEvent::HandleClicked(handle.clone())))];
+            return vec![Ask::Tool(ToolAsk::Event(ToolEvent::HandleClicked(clicked)))];
         }
         let gesture = Gesture::Click;
         let pick = self.pick(hit, click.at, click.modifiers, gesture);

@@ -79,8 +79,8 @@ pub enum ToolEvent {
     /// A handle let go.
     HandleReleased(HandleKey),
     /// A handle clicked and not dragged: the number it drives asked to be typed, as the released gizmo opened one
-    /// field for the arrow or the ring clicked.
-    HandleClicked(HandleKey),
+    /// field for the arrow or the ring clicked; the edge an arrow of a first leg stands at flipped.
+    HandleClicked(HandleClick),
     /// Enter.
     Enter,
     /// Esc.
@@ -198,6 +198,15 @@ pub struct HandleMove {
     pub item: crate::HandleItem,
     /// The keys held while it moved: the command key snaps a stepped handle as the switch of the snap does.
     pub held: qymcad_select::Modifiers,
+}
+
+/// A handle clicked and not dragged: the handle, and the value of its slot or the edge it stands for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HandleClick {
+    /// The handle.
+    pub handle: HandleKey,
+    /// What it stands for.
+    pub item: crate::HandleItem,
 }
 
 /// Which way Tab goes round the fields.

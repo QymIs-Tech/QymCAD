@@ -449,6 +449,7 @@ The facts of the derived data a check or an apply may read: what the rebuild and
   - `fn connector_frame(&self, _connector: Id<ConnectorRec>) -> Option<Frame3>`
   - `fn anchor_frame(&self, _ask: AnchorAsk<'_>) -> Option<Frame3>`
   - `fn edge_at(&self, _body: BodyRef, _edge: &TopoRef, _share: Relative) -> Option<EdgeAt>`
+  - `fn edge_out(&self, _body: BodyRef, _edge: &TopoRef, _share: Relative) -> Option<Unit3>`
   - `fn face_place(&self, _body: BodyRef, _face: &TopoRef) -> Option<FacePlace>`
   - `fn edges_in_sketch(&self, _sketch: Id<SketchRec>, _source: &ProjSource) -> Option<Vec<ProjectedEdge>>`
   - `fn projected_curves(&self, _sketch: Id<SketchRec>) -> Option<Vec<ProjectedEdge>>`

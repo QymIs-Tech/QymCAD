@@ -47,6 +47,7 @@ mod part_patterns;
 mod part_placed;
 mod part_point_arrow;
 mod part_profile;
+mod part_radius_arrow;
 mod part_reach;
 mod part_refused;
 mod part_reopen;
@@ -107,6 +108,15 @@ pub(crate) fn held_overlays(driver: &mut Driver) -> Vec<qymcad_raster::Overlay> 
             qymcad_viewport::tool_overlays(&seen.scene, tool, &handles, qymcad_math::tol::SAG_MAX).items
         })
         .unwrap_or_default()
+}
+
+/// The number the per-item field `field` holds for the value `item` of the tool in hand.
+pub(crate) fn item_number(driver: &Driver, field: &qymcad_tool::FieldKey, item: u32) -> Option<f64> {
+    driver
+        .harness()
+        .held(|tool| tool.state.item_entry(field, item).map(|entry| entry.text.clone()))
+        .flatten()
+        .and_then(|text| text.parse::<f64>().ok())
 }
 
 /// Where the handle `handle` of the tool in hand stands on the screen, as `handles` lays it: an arrow from its foot to

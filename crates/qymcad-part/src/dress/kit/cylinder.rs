@@ -48,3 +48,12 @@ pub(in crate::dress) fn within(body: RoundBody) -> Outcome {
 pub(in crate::dress) fn at_height(volume: f64) -> Outcome {
     within(RoundBody { volume, height: HEIGHT })
 }
+
+/// The fixture of the cylinder.
+///
+/// # Errors
+///
+/// A fixture code that is no code.
+pub(in crate::dress) fn cylinder_fixture() -> Result<qymcad_tool::FixtureRef, crate::PartFault> {
+    Ok(super::fixture("cylinder-body")?)
+}

@@ -14,13 +14,13 @@ use qymcad_doc::{
 };
 use qymcad_math::Point3;
 use qymcad_phrase::{Key, key};
-use qymcad_pick::{Hit, WantKind};
+use qymcad_pick::WantKind;
 use qymcad_select::SubRef;
 use qymcad_tool::{
     After, Aim, Back, BoxKeyboard, BoxPlace, ChoiceKey, Derived, Draft, DraftRefusal, FieldAnchor, FieldDefault,
-    FieldKey, FieldSpec, FieldValue, Follow, HitAnswer, IconId, Lit, Made, Memo, ModeKey, NameReach, Naming, Need,
-    OpField, OpKind, Outcome, Pick, PressAnswer, PressKey, PressSpec, PreviewKind, ProductKind, ReopenTarget, Reopens,
-    Shown, SlotFill, SlotKey, SlotSpec, SlotValue, SwitchKey, SwitchSpec, Takes, Tool, ToolContract, ToolId, ToolRead,
+    FieldKey, FieldSpec, FieldValue, Follow, HitAnswer, IconId, Lit, Made, ModeKey, NameReach, Naming, Need, OpField,
+    OpKind, Outcome, Pick, PressAnswer, PressKey, PressSpec, PreviewKind, ProductKind, ReopenTarget, Reopens, Shown,
+    SlotFill, SlotKey, SlotSpec, SlotValue, SwitchKey, SwitchSpec, Takes, Tool, ToolContract, ToolId, ToolRead,
     ToolSpec, ToolStart, ToolState, Upstream, UpstreamChange, Wanted, Within, usual,
 };
 
@@ -87,6 +87,12 @@ pub(super) trait Recipe: Send + Sync {
     /// The hooks the frame asks with an answer by default ([`FrameHooks`]); `None`, as most tools answer: every
     /// default.
     fn frame(&self) -> Option<&dyn FrameHooks> {
+        None
+    }
+
+    /// The state a handle clicked leaves the recipe in (an arrow of a first leg flips its edge); `None`, as most
+    /// recipes answer: a click on a handle does nothing more than its drag.
+    fn handle_clicked(&self, _state: &ToolState, _click: &qymcad_tool::HandleClick) -> Option<ToolState> {
         None
     }
 }
@@ -173,6 +179,10 @@ impl<R: Recipe> Tool for Dressed<R> {
 
     fn hooks(&self) -> Option<&dyn FrameHooks> {
         self.recipe.frame()
+    }
+
+    fn handle_clicked(&self, state: &ToolState, click: &qymcad_tool::HandleClick) -> Option<ToolState> {
+        self.recipe.handle_clicked(state, click)
     }
 }
 
@@ -750,7 +760,11 @@ pub(super) fn followed(changed: &Outcome) -> Outcome {
     }
 }
 
+mod clicks;
 pub(super) mod cylinder;
+
+pub(super) use clicks::{Toggle, face_click, let_go, pick_body, toggled_on_press};
+pub(super) use cylinder::cylinder_fixture;
 
 /// The fixture of the block ([`BLOCK`]).
 ///
@@ -780,91 +794,5 @@ pub(super) fn chain_sequence() -> Result<qymcad_tool::SequenceCase, PartFault> {
 /// How many edges the chain of the top front line of the block with its posts rounded runs on to beyond it.
 const CHAIN_BEYOND_THE_LINE: u32 = 4;
 
-/// The fixture of the cylinder ([`cylinder`]).
-///
-/// # Errors
-///
-/// A fixture code that is no code.
-pub(super) fn cylinder_fixture() -> Result<qymcad_tool::FixtureRef, PartFault> {
-    Ok(fixture("cylinder-body")?)
-}
-
-/// The face under a pick: the body shown, the face and the point of it under the pointer.
-pub(super) struct FaceClick {
-    /// The item shown.
-    pub(super) item: qymcad_doc::ItemRef,
-    /// The face.
-    pub(super) face: SubRef,
-    /// The point of the face under the pointer, in the world.
-    pub(super) at: Point3,
-}
-
-/// The face a pick is on, when it is on one.
-pub(super) fn face_click(pick: &Pick) -> Option<FaceClick> {
-    match pick.on {
-        Hit::Face { item, face, at } => Some(FaceClick { item, face, at }),
-        Hit::Edge { .. }
-        | Hit::Corner { .. }
-        | Hit::Body { .. }
-        | Hit::Plane { .. }
-        | Hit::Axis { .. }
-        | Hit::DatumPoint { .. }
-        | Hit::Sketch { .. }
-        | Hit::Contour { .. }
-        | Hit::Glyph { .. }
-        | Hit::Handle { .. }
-        | Hit::Row { .. }
-        | Hit::Place { .. } => None,
-    }
-}
-
-/// A state with a slot emptied: a pick let go by a second click on it.
-pub(super) fn let_go(state: &ToolState, slot: &SlotKey) -> HitAnswer {
-    let mut next = state.clone();
-    next.slots.remove(slot);
-    HitAnswer::Replace(Box::new(next))
-}
-
-/// The time an Apply of a thread or of a recognition may take: a minute, as the old contracts gave it.
+/// The time an Apply of a thread or of a recognition may take: a minute.
 pub(super) const LONG_APPLY: Duration = Duration::from_secs(60);
-
-/// The body under a pick: the body of a face, an edge or a vertex hit, or a body hit whole.
-pub(super) fn pick_body(pick: &Pick) -> Option<BodyRef> {
-    match pick.on {
-        Hit::Face { item: _, face: sub, at: _ }
-        | Hit::Edge { item: _, edge: sub, at: _ }
-        | Hit::Corner { item: _, vertex: sub, at: _ } => Some(sub.body()),
-        Hit::Body { item: qymcad_doc::ItemRef::Body(body) } => Some(body),
-        Hit::Body { item: qymcad_doc::ItemRef::Record(_) }
-        | Hit::Plane { .. }
-        | Hit::Axis { .. }
-        | Hit::DatumPoint { .. }
-        | Hit::Sketch { .. }
-        | Hit::Contour { .. }
-        | Hit::Glyph { .. }
-        | Hit::Handle { .. }
-        | Hit::Row { .. }
-        | Hit::Place { .. } => None,
-    }
-}
-
-/// A button of a dressing tool that arms its memo with one byte and a second press clears.
-#[derive(Clone, Copy)]
-pub(super) struct Toggle<'b> {
-    /// The button.
-    pub(super) button: &'b PressKey,
-    /// The byte the memo is armed with.
-    pub(super) armed: u8,
-}
-
-/// The answer to `press`: the memo of the tool armed by the button of `toggle`, or cleared when it already holds it;
-/// any other key passes.
-pub(super) fn toggled_on_press(state: &ToolState, press: &PressKey, toggle: Toggle<'_>) -> PressAnswer {
-    if press != toggle.button {
-        return PressAnswer::Pass;
-    }
-    let mut next = state.clone();
-    let armed = toggle.armed;
-    next.memo = if state.memo.bytes() == [armed] { Memo::empty() } else { Memo::of(vec![armed]) };
-    PressAnswer::Replace(Box::new(next))
-}
