@@ -16,7 +16,7 @@ use qymcad_tool::{
 
 use super::CHAMFER;
 use super::kit::{self, FieldDraft, MANY, Recipe, SlotDraft, SpecBase};
-use super::per_item::{ItemRead, PerItemDraft, item_values, per_item_field, put_item_values};
+use super::per_item::{ItemRead, PerItemDraft, SetNumber, item_values, per_item_field, put_set_values, sets_of_equal};
 use super::rule::{Rule, edges_slot};
 use crate::common::{PartFault, element_of, tool_id};
 use qymcad_tool::FrameHooks;
@@ -501,7 +501,8 @@ impl Chamfer {
                 },
                 size: face.size.clone(),
             };
-            return Ok(edges.iter().map(one).chain(faces.iter().map(of_face)).collect());
+            let each = edges.iter().map(one).chain(faces.iter().map(of_face)).collect();
+            return Ok(sets_of_equal(each, |a, b| a.size == b.size, |set| &mut set.edge));
         }
         // the edges of the moment, each once, a face's edge at the face's size
         let of_face = |face: &SizedPick| {
@@ -512,7 +513,7 @@ impl Chamfer {
             read.facts.names_now(source, &edges).unwrap_or_default()
         };
         let face_edges: Vec<Vec<NameId>> = faces.iter().map(of_face).collect();
-        Ok(kit::edges_now(inputs.items(&self.edges), source, read)
+        let each = kit::edges_now(inputs.items(&self.edges), source, read)
             .into_iter()
             .filter_map(|now| {
                 let size = edges
@@ -522,7 +523,9 @@ impl Chamfer {
                     .map(|sized| sized.size.clone())?;
                 Some(EdgeOwnChamfer { edge: TopoRef::one(now), size })
             })
-            .collect())
+            .collect();
+        // edges given one size are one set of the node, its edges picked
+        Ok(sets_of_equal(each, |a, b| a.size == b.size, |set| &mut set.edge))
     }
 }
 
@@ -628,7 +631,11 @@ impl Recipe for Chamfer {
             | ChamferSize::DistanceAngle { distance, .. } => distance.clone(),
         };
         let firsts: Vec<qymcad_doc::Value> = chamfer.edge_sizes.iter().map(|own| first(&own.size)).collect();
-        put_item_values(state, &self.own.leg, firsts.iter());
+        let mut first_sets: Vec<SetNumber<'_>> = Vec::with_capacity(firsts.len());
+        for (own, value) in chamfer.edge_sizes.iter().zip(&firsts) {
+            first_sets.push(SetNumber { edges: &own.edge, value });
+        }
+        put_set_values(state, &self.own.leg, &self.edges, &first_sets);
         // the second number of each set, by its place: a set of one leg holds none, and its place stays its own
         let seconds: Vec<qymcad_doc::Value> = chamfer
             .edge_sizes
@@ -644,7 +651,11 @@ impl Recipe for Chamfer {
             ChamferSize::DistanceAngle { .. } => &self.own.angle,
             ChamferSize::TwoDistances { .. } | ChamferSize::Symmetric { .. } => &self.own.leg2,
         };
-        put_item_values(state, second, seconds.iter());
+        let mut second_sets: Vec<SetNumber<'_>> = Vec::with_capacity(seconds.len());
+        for (own, value) in chamfer.edge_sizes.iter().zip(&seconds) {
+            second_sets.push(SetNumber { edges: &own.edge, value });
+        }
+        put_set_values(state, second, &self.edges, &second_sets);
     }
 
     /// While "Reference face" sent the next click there, a face clicked is the reference face - the one held clicked

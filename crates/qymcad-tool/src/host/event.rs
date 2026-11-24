@@ -194,6 +194,8 @@ pub struct HandleMove {
     pub handle: HandleKey,
     /// How far since the last move: mm for an arrow, deg for a ring.
     pub by: f64,
+    /// Which value of its slot the handle stands for.
+    pub item: crate::HandleItem,
     /// The keys held while it moved: the command key snaps a stepped handle as the switch of the snap does.
     pub held: qymcad_select::Modifiers,
 }

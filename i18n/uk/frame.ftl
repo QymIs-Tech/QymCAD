@@ -96,8 +96,8 @@ spec-reopens-without-operation = Інструмент знову відкрив�
 spec-words-with-number = Текстове поле { $key } має число як типове значення; його текст береться під час запуску інструмента
 spec-handle-on-words = Ручка керує текстовим полем { $key }, але перетягування дає довжину або кут, а не текст
 spec-direction-on-arrow = Ручка { $key } — стрілка, що керує напрямком; напрямок повертають, а повертається лише кільце
-# A fault of a tool spec: a handle driving the last item of a field that is not given per item.
-spec-last-item-of-one-field = Ручка керує останнім значенням поля { $key }, а воно задається один раз, не в кожного значення слота
+# A fault of a tool spec: a handle driving each item of a field that is not given per item.
+spec-items-of-one-field = Ручка керує останнім значенням поля { $key }, а воно задається один раз, не в кожного значення слота
 spec-product-set-too-few = Інструмент, що створює один із кількох видів, називає щонайменше два види; один вид оголошують ним самим
 spec-product-set-twice = Серед видів, які створює інструмент, один вид названо двічі
 spec-product-set-nested = Види, які створює інструмент, містять інший набір видів

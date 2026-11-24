@@ -13,7 +13,9 @@ use qymcad_tool::{
 };
 
 use super::super::kit::{self, FieldDraft};
-use super::super::per_item::{ItemRead, PerItemDraft, item_values, per_item_field, put_item_values};
+use super::super::per_item::{
+    ItemRead, PerItemDraft, SetNumber, item_values, per_item_field, put_set_values, sets_of_equal,
+};
 use crate::common::PartFault;
 
 /// Where the span opens: a quarter of the edge in from each end.
@@ -148,7 +150,8 @@ impl Span {
             let Some(end) = face_ends.next() else { break };
             spans.push(EdgeOwnSpan { edge: of_face(start.pick), start: start.value, end: end.value });
         }
-        Ok(spans)
+        // edges given one span are one set of the node, its edges picked
+        Ok(sets_of_equal(spans, |a, b| a.start == b.start && a.end == b.end, |set| &mut set.edge))
     }
 
     /// The fields and the switches of the spans laid on the fillet's `spec` at the slot `edges`, with the handle of
@@ -166,15 +169,24 @@ impl Span {
     }
 
     /// The switches and the spans of each edge of a fillet reopened.
-    pub(super) fn read_back(&self, partial: &FilletPartial, own: &[EdgeOwnSpan], state: &mut ToolState) {
+    pub(super) fn read_back(
+        &self,
+        partial: &FilletPartial,
+        own: &[EdgeOwnSpan],
+        edges: &SlotKey,
+        state: &mut ToolState,
+    ) {
         let lit = match partial {
             FilletPartial::Whole => Lit::Off,
             FilletPartial::Span { .. } => Lit::On,
         };
         kit::set_switch(state, &self.switch, lit);
         kit::set_switch(state, &self.per_edge, if own.is_empty() { Lit::Off } else { Lit::On });
-        put_item_values(state, &self.own_start, own.iter().map(|one| &one.start));
-        put_item_values(state, &self.own_end, own.iter().map(|one| &one.end));
+        let starts: Vec<SetNumber<'_>> =
+            own.iter().map(|one| SetNumber { edges: &one.edge, value: &one.start }).collect();
+        put_set_values(state, &self.own_start, edges, &starts);
+        let ends: Vec<SetNumber<'_>> = own.iter().map(|one| SetNumber { edges: &one.edge, value: &one.end }).collect();
+        put_set_values(state, &self.own_end, edges, &ends);
     }
 }
 

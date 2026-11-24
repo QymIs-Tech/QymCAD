@@ -21,7 +21,7 @@ use qymcad_pick::{
 };
 use qymcad_raster::{Anchor, DrawLayout, GlyphPiece, GlyphShape, Overlay, OverlayRole, Stroke};
 use qymcad_select::Modifiers;
-use qymcad_tool::{HandleKey, HandleKind, HandleLook, HandleMove, HandleRate, ToolView};
+use qymcad_tool::{HandleItem, HandleKey, HandleKind, HandleLook, HandleMove, HandleRate, ToolView};
 use qymcad_view::{Camera, ScreenPoint, ScreenVec};
 
 use crate::ScreenMove;
@@ -60,6 +60,8 @@ struct Laid {
     held: Held,
     /// How much of its field a unit dragged moves.
     rate: HandleRate,
+    /// Which value of its slot it stands for.
+    item: HandleItem,
 }
 
 /// Whether the pointer holds a handle.
@@ -158,7 +160,14 @@ impl ToolHandles {
             };
             if let Some(shape) = shape {
                 let held = if view.dragged == Some(&place.handle) { Held::Dragged } else { Held::Rest };
-                laid.push(Laid { handle: place.handle.clone(), shape, look: spec.look, held, rate: place.rate });
+                laid.push(Laid {
+                    handle: place.handle.clone(),
+                    shape,
+                    look: spec.look,
+                    held,
+                    rate: place.rate,
+                    item: place.item,
+                });
             }
         }
         let elements = laid
@@ -218,7 +227,7 @@ impl ToolHandles {
             HandleRate::AsDragged => by,
             HandleRate::Scaled { per } => by * per,
         };
-        Some(HandleMove { handle: one.handle.clone(), by, held })
+        Some(HandleMove { handle: one.handle.clone(), by, held, item: one.item })
     }
 
     fn laid_at(&self, element: ElementId) -> Option<&Laid> {

@@ -236,7 +236,13 @@ impl ViewSection {
         let plane = ViewSection::cut(state, base, read).ok()?;
         let centre = read.facts.part_box(read.doc.root()).and_then(qymcad_math::Box3::centre);
         let at = centre.map_or(plane.origin, |centre| plane.project(centre));
-        Some(HandlePlace { rate: crate::HandleRate::AsDragged, handle: SECTION_ARROW, at, dir: plane.normal })
+        Some(HandlePlace {
+            item: crate::HandleItem::Whole,
+            rate: crate::HandleRate::AsDragged,
+            handle: SECTION_ARROW,
+            at,
+            dir: plane.normal,
+        })
     }
 }
 

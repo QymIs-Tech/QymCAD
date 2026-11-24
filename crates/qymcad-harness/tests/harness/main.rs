@@ -52,6 +52,7 @@ mod part_refused;
 mod part_reopen;
 mod part_rule;
 mod part_seam;
+mod part_sets;
 mod part_thread;
 mod part_tools;
 mod part_view;

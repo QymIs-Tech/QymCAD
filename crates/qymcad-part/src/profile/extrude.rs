@@ -273,12 +273,14 @@ impl Keys {
         let second: Unit3 = if length(&self.distance) < 0.0 { normal } else { normal.reversed() };
         vec![
             HandlePlace {
+                item: qymcad_tool::HandleItem::Whole,
                 rate: qymcad_tool::HandleRate::AsDragged,
                 handle: self.arrow.clone(),
                 at: along(normal, &self.distance),
                 dir: normal,
             },
             HandlePlace {
+                item: qymcad_tool::HandleItem::Whole,
                 rate: qymcad_tool::HandleRate::AsDragged,
                 handle: self.second_arrow.clone(),
                 at: along(second, &self.second),

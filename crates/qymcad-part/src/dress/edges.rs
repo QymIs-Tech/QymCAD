@@ -18,7 +18,9 @@ use qymcad_tool::{
 
 use super::FILLET;
 use super::kit::{self, BLOCK, BlockSize, FieldDraft, MANY, Recipe, SlotDraft, SpecBase, WIDER};
-use super::per_item::{ItemRead, PerItemDraft, item_values, per_item_field, put_item_values};
+use super::per_item::{
+    ItemRead, PerItemDraft, SetNumber, item_values, per_item_field, put_item_values, put_set_values, sets_of_equal,
+};
 use super::rule::{Rule, edges_slot};
 use crate::common::{PartFault, tool_id};
 use qymcad_tool::FrameHooks;
@@ -496,11 +498,13 @@ impl Fillet {
             },
             expect: Cardinality::AtLeastOne,
         };
-        Ok(edges
+        let each: Vec<EdgeOwnRadius> = edges
             .into_iter()
             .map(|one| EdgeOwnRadius { edge: TopoRef::one(one.pick), radius: one.value })
             .chain(faces.into_iter().map(|one| EdgeOwnRadius { edge: of_face(one.pick), radius: one.value }))
-            .collect())
+            .collect();
+        // edges given one radius are one set of the node, its edges picked
+        Ok(sets_of_equal(each, |a, b| a.radius == b.radius, |set| &mut set.edge))
     }
 }
 
@@ -633,7 +637,7 @@ impl Recipe for Fillet {
         kit::set_switch(state, &self.tangent, lit_of(fillet.reach));
         kit::set_switch(state, &self.corners, set_back(&fillet.corner));
         kit::set_switch(state, &self.surface, surface_kept(fillet.overflow));
-        self.span.read_back(&fillet.partial, &fillet.edge_spans, state);
+        self.span.read_back(&fillet.partial, &fillet.edge_spans, &self.edges, state);
         let by = match fillet.by {
             FilletBy::Radius => &self.by.radius,
             FilletBy::Chord => &self.by.chord,
@@ -649,7 +653,9 @@ impl Recipe for Fillet {
         // the edges are put back first, in the order they were picked: the k-th of them holds the k-th radius of its
         // own, the first read with its name by the reopen
         kit::set_switch(state, &self.per_edge, if fillet.edge_radii.is_empty() { Lit::Off } else { Lit::On });
-        put_item_values(state, &self.own, fillet.edge_radii.iter().map(|own| &own.radius));
+        let sets: Vec<SetNumber<'_>> =
+            fillet.edge_radii.iter().map(|own| SetNumber { edges: &own.edge, value: &own.radius }).collect();
+        put_set_values(state, &self.own, &self.edges, &sets);
         // The field holds the first vertex's radius (read with its name by the reopen); every other vertex is given
         // its own number back, so a vertex typed apart stays apart.
         for vertex in &fillet.at_vertices {

@@ -451,18 +451,21 @@ impl Hole {
         };
         vec![
             HandlePlace {
+                item: qymcad_tool::HandleItem::Whole,
                 rate: qymcad_tool::HandleRate::AsDragged,
                 handle: self.arrows.along_u.clone(),
                 at,
                 dir: place.frame.x,
             },
             HandlePlace {
+                item: qymcad_tool::HandleItem::Whole,
                 rate: qymcad_tool::HandleRate::AsDragged,
                 handle: self.arrows.along_v.clone(),
                 at,
                 dir: place.frame.y,
             },
             HandlePlace {
+                item: qymcad_tool::HandleItem::Whole,
                 rate: qymcad_tool::HandleRate::AsDragged,
                 handle: self.arrows.depth.clone(),
                 at: at + into.get() * number(&self.depth),

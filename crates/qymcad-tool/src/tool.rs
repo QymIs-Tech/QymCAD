@@ -703,6 +703,21 @@ pub struct HandlePlace {
     pub dir: Unit3,
     /// How much of its field a millimetre or a degree dragged moves.
     pub rate: HandleRate,
+    /// Which value of its slot it stands for, where it drives one per value ([`crate::Drives::EachItem`]).
+    pub item: HandleItem,
+}
+
+/// WHICH VALUE OF A SLOT A HANDLE STANDS FOR: none (it drives its field), or the value at `at` (it drives that value's
+/// own number of a field given per item).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HandleItem {
+    /// It drives its field whole.
+    Whole,
+    /// It drives the number of the value at `at`.
+    Item {
+        /// The place of the value in its slot.
+        at: u32,
+    },
 }
 
 /// HOW MUCH OF ITS FIELD A HANDLE MOVES BY A DRAG: the amount dragged itself (mm along an arrow, deg about a ring), or

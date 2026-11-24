@@ -428,6 +428,7 @@ impl Recipe for Gizmo {
                     let Some(freedom) = self.freedom(one.slot, one.motion) else { continue };
                     let line = one.line;
                     derived.handles.push(HandlePlace {
+                        item: qymcad_tool::HandleItem::Whole,
                         rate: qymcad_tool::HandleRate::AsDragged,
                         handle: freedom.handle.clone(),
                         at: line.origin,

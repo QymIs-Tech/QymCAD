@@ -130,6 +130,7 @@ impl MoveGizmo {
         self.numbers
             .iter()
             .map(|one| HandlePlace {
+                item: crate::HandleItem::Whole,
                 rate: crate::HandleRate::AsDragged,
                 handle: one.handle.clone(),
                 at: frame.at,

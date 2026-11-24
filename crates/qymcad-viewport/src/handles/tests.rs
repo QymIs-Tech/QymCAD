@@ -22,6 +22,7 @@ fn one(shape: Shape) -> ToolHandles {
         look: HandleLook::Axis(Axis3::Z),
         held: Held::Rest,
         rate: qymcad_tool::HandleRate::AsDragged,
+        item: qymcad_tool::HandleItem::Whole,
     };
     ToolHandles { laid: vec![laid], elements: Vec::new() }
 }

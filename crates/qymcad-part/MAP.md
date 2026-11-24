@@ -532,13 +532,13 @@ The contract of the fillet: the block's top front edge and the vertex at its rig
 
 ## `qymcad_part::dress::edges::point_arrow`
 
-THE ARROW OF A POINT ALONG AN EDGE of a variable fillet: standing at the point set last, on its edge at the share
+THE ARROWS OF THE POINTS ALONG AN EDGE of a variable fillet: one standing at each point set, on its edge at the
 
-- `pub(super) struct PointArrow` - The arrow of the point set last along an edge: the handle, the slot of the points and the field of their shares.
+- `pub(super) struct PointArrow` - The arrows of the points along an edge: the handle, the slot of the points and the field of their shares.
 - `impl PointArrow`
-  - `pub(super) fn new(points: &SlotKey, share: &FieldKey) -> Result<PointArrow, PartFault>` - The arrow `point-arrow` of the points of `points`, driving the share `share` of the last of them.
-  - `pub(super) fn spec(&self) -> HandleSpec` - The spec of the arrow: free of the snap, the share of the last point its drive.
-  - `pub(super) fn places(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<HandlePlace>` - Where the arrow stands: on the edge of the point set last, at the share it holds, along the edge.
+  - `pub(super) fn new(points: &SlotKey, share: &FieldKey) -> Result<PointArrow, PartFault>` - The arrows `point-arrow` of the points of `points`, each driving the share `share` of its point.
+  - `pub(super) fn spec(&self) -> HandleSpec` - The spec of the arrows: free of the snap, the share of each point their drive.
+  - `pub(super) fn places(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<HandlePlace>` - Where the arrows stand: one at each point set, on its edge at the share it holds, along the edge, standing for that point's value.
 
 ## `qymcad_part::dress::edges::size`
 
@@ -572,7 +572,7 @@ THE SPAN OF EACH EDGE A FILLET ROUNDS, on its bar: the switch "Span of the edge"
   - `pub(super) fn partial(&self, inputs: usual::Inputs<'_>) -> Result<FilletPartial, Wanted>` - How much of each edge the fillet rounds, as the bar stands.
   - `pub(super) fn edge_spans(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, on: SpanOn<'_>) -> Result<Vec<EdgeOwnSpan>, Wanted>` - The edges picked given a span of their own, in the order of the slot, while both switches are ticked.
   - `pub(super) fn lay(&self, spec: &mut qymcad_tool::ToolSpec, edges: &SlotKey, arrow: super::point_arrow::PointArrow) -> super::point_arrow::PointArrow` - The fields and the switches of the spans laid on the fillet's `spec` at the slot `edges`, with the handle of `arrow` (the point along an edge set last).
-  - `pub(super) fn read_back(&self, partial: &FilletPartial, own: &[EdgeOwnSpan], state: &mut ToolState)` - The switches and the spans of each edge of a fillet reopened.
+  - `pub(super) fn read_back(&self, partial: &FilletPartial, own: &[EdgeOwnSpan], edges: &SlotKey, state: &mut ToolState)` - The switches and the spans of each edge of a fillet reopened.
 - `pub(super) struct SpanOn` - Where the spans of each edge are read: the slot of the edges and the body they are picked on.
 
 ## `qymcad_part::dress::edges`
@@ -825,6 +825,10 @@ THE NUMBERS OF EACH VALUE OF A SLOT OF A BLEND: a field that gives every value o
 - `pub(super) struct ItemValue` - A value of a slot taken as an element and the number it holds.
 - `pub(super) fn item_values(inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef, at: &ItemRead<'_>) -> Result<Vec<ItemValue>, Wanted>` - The values of the slot of `at` that are elements of its kind on `source`, in the order of the slot, each with the number its per-item field holds for it (its own, or the field's).
 - `pub(super) fn put_item_values<'v>(state: &mut ToolState, field: &FieldKey, values: impl Iterator<Item = &'v qymcad_doc::Value>)` - The numbers of the values of a slot given back to its per-item field `field` on a reopen: the first is the field's own, read with its name; every other value is given its own, so a value typed apart stays apart.
+- `fn picks_named(edges: &TopoRef) -> Option<Vec<Picked>>` - The picks a set of edges names one by one: an edge picked, or edges picked; none for a set described otherwise (the edges of a face).
+- `pub(super) fn sets_of_equal<T>(sets: Vec<T>, same: impl Fn(&T, &T) -> bool, edges: impl Fn(&mut T) -> &mut TopoRef) -> Vec<T>` - THE SETS OF A BLEND OF ONE NUMBER: the sets `sets`, each an edge or the edges of a face with its number, joined where they name edges picked one by one and hold the same number (`same`) - one set of the node, its edges picked, as the sets of edges sharing one size of a pro-CAD's blend; the edges of a face stay a set of their own.
+- `pub(super) struct SetNumber` - A set of a blend and its number, given back on a reopen: the edges it names and the number.
+- `pub(super) fn put_set_values(state: &mut ToolState, field: &FieldKey, slot: &SlotKey, sets: &[SetNumber<'_>])` - THE NUMBERS OF THE SETS OF A BLEND GIVEN BACK TO THE VALUES OF `slot`: each value takes the number of the set naming its pick - the edge among the set's picks, or the face whose edges the set is - as its own, so a set of several edges gives its one number to each of them.
 
 ## `qymcad_part::dress::recognise`
 

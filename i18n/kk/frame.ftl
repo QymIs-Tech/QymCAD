@@ -93,8 +93,8 @@ spec-reopens-without-operation = Құрал жазбаларды қайта аш
 spec-words-with-number = { $key } мәтін өрісінің әдепкі мәні сан; оның мәтіні құрал басталғанда алынады
 spec-handle-on-words = Тұтқа { $key } мәтін өрісін басқарады, бірақ сүйреу мәтін емес, ұзындық не бұрыш береді
 spec-direction-on-arrow = { $key } тұтқасы бағытты басқаратын көрсеткі; бағыт бұру арқылы беріледі, ал бұратын тек сақина
-# A fault of a tool spec: a handle driving the last item of a field that is not given per item.
-spec-last-item-of-one-field = Тұтқа { $key } өрісінің соңғы мәнін басқарады, ал ол слоттың әр мәніне емес, бір рет беріледі
+# A fault of a tool spec: a handle driving each item of a field that is not given per item.
+spec-items-of-one-field = Тұтқа { $key } өрісінің соңғы мәнін басқарады, ал ол слоттың әр мәніне емес, бір рет беріледі
 spec-product-set-too-few = Бірнеше түрдің бірін жасайтын құрал кемінде екі түрді атайды; жалғыз түр өзі ретінде жарияланады
 spec-product-set-twice = Құрал жасайтын түрлердің арасында бір түр екі рет аталған
 spec-product-set-nested = Құрал жасайтын түрлердің ішінде түрлердің басқа жиыны бар

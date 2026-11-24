@@ -207,6 +207,7 @@ impl Recipe for Splitter {
         let by = OffsetBy { offset, tilt_x: Angle::ZERO, tilt_y: Angle::ZERO, turn: Angle::ZERO };
         let laid = qymcad_ops::offset_plane(from, by);
         let place = HandlePlace {
+            item: qymcad_tool::HandleItem::Whole,
             rate: qymcad_tool::HandleRate::AsDragged,
             handle: self.arrow.clone(),
             at: laid.frame.origin,

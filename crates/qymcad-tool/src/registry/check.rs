@@ -94,8 +94,8 @@ pub enum SpecFault {
         /// The field.
         field: FieldKey,
     },
-    /// A handle driving the last item of a field given once, not per item of a slot.
-    LastItemOfOneField {
+    /// A handle driving each item of a field given once, not per item of a slot.
+    ItemsOfOneField {
         /// The field.
         field: FieldKey,
     },
@@ -158,10 +158,10 @@ impl ToolSpec {
             {
                 faults.push(unknown(KeyKind::Switch, sided.side.as_str()));
             }
-            if let Drives::LastItem(field) = &handle.drives
+            if let Drives::EachItem(field) = &handle.drives
                 && self.field(field).is_some_and(|spec| !matches!(spec.value, FieldValue::PerItem(_)))
             {
-                faults.push(SpecFault::LastItemOfOneField { field: field.clone() });
+                faults.push(SpecFault::ItemsOfOneField { field: field.clone() });
             }
             if matches!(handle.drives, Drives::Direction(_)) && handle.kind == HandleKind::Arrow {
                 faults.push(SpecFault::DirectionOnArrow { handle: handle.key.clone() });
@@ -382,8 +382,8 @@ impl Said for SpecFault {
             SpecFault::DirectionOnArrow { handle } => {
                 Phrase::new(key!("spec-direction-on-arrow")).with("key", text(handle.as_str()))
             }
-            SpecFault::LastItemOfOneField { field } => {
-                Phrase::new(key!("spec-last-item-of-one-field")).with("key", text(field.as_str()))
+            SpecFault::ItemsOfOneField { field } => {
+                Phrase::new(key!("spec-items-of-one-field")).with("key", text(field.as_str()))
             }
         }
     }
@@ -407,7 +407,7 @@ impl Said for SpecFault {
             | SpecFault::WordsWithNumber { .. }
             | SpecFault::HandleOnWords { .. }
             | SpecFault::DirectionOnArrow { .. }
-            | SpecFault::LastItemOfOneField { .. } => Tone::Error,
+            | SpecFault::ItemsOfOneField { .. } => Tone::Error,
         }
     }
 }

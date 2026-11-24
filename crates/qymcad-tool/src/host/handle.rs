@@ -19,8 +19,8 @@ use qymcad_ops::DragSnap;
 use super::step::unknown;
 use super::{HandleMove, HeldTool, HostEffect, HostView, ToolHost, refresh};
 use crate::{
-    DirectionFields, Drives, FieldEntry, FieldInput, FieldKey, FieldOrigin, FieldValue, HandleKey, HandleKind,
-    HandleSnap, ItemField, Lit, NameEntry, SidedField, SwitchKey,
+    DirectionFields, Drives, FieldEntry, FieldInput, FieldKey, FieldOrigin, FieldValue, HandleItem, HandleKey,
+    HandleKind, HandleSnap, ItemField, Lit, NameEntry, SidedField, SwitchKey,
 };
 
 /// A drag of a handle that drives one field, while the handle is held: where the field stood when it was taken, the
@@ -90,7 +90,7 @@ pub(super) fn moved(host: &mut ToolHost, moved: &HandleMove, view: &HostView<'_>
     let law = Law { snap, motion };
     let dragged = match &handle.drives {
         Drives::Field(field) => by_amount(held, field, moved, law),
-        Drives::LastItem(field) => last_item(held, field, moved, law),
+        Drives::EachItem(field) => each_item(held, field, moved, law),
         Drives::Direction(direction) => turned(held, moved, direction, view),
         Drives::Sided(sided) => sided_by(held, sided, moved, view),
     };
@@ -109,21 +109,24 @@ fn by_amount(held: &mut HeldTool, field: &FieldKey, moved: &HandleMove, law: Law
     entry_by_amount(&mut held.dragging, entry, moved, law)
 }
 
-/// The value of the last item of a field given per item moved by the amount dragged: the item opens at the number of
-/// the field where it holds none of its own. With one item or none the field itself moves.
-fn last_item(held: &mut HeldTool, field: &FieldKey, moved: &HandleMove, law: Law) -> Dragged {
-    let Some(FieldValue::PerItem(per)) = held.tool.spec().field(field).map(|spec| &spec.value) else {
-        return Dragged::Unknown(field.clone());
-    };
-    let count = held.state.values(&per.slot).len();
-    let Some(last) = count.checked_sub(1).and_then(|at| u32::try_from(at).ok()).filter(|at| *at > 0) else {
+/// The number of the value of a field given per item the handle stands for moved by the amount dragged: the item
+/// opens at the number of the field where it holds none of its own; the first value, or a handle of no value, moves the
+/// field itself.
+fn each_item(held: &mut HeldTool, field: &FieldKey, moved: &HandleMove, law: Law) -> Dragged {
+    let HandleItem::Item { at } = moved.item else {
         return by_amount(held, field, moved, law);
     };
+    if at == 0 {
+        return by_amount(held, field, moved, law);
+    }
+    if !matches!(held.tool.spec().field(field).map(|spec| &spec.value), Some(FieldValue::PerItem(_))) {
+        return Dragged::Unknown(field.clone());
+    }
     let Some(own) = held.state.fields.get(field).cloned() else {
         return Dragged::Unknown(field.clone());
     };
     // the item's own number opens at the field's, without the field's name: a name is the field's own
-    let entry = held.state.per_item.entry(ItemField { field: field.clone(), item: last }).or_insert_with(|| {
+    let entry = held.state.per_item.entry(ItemField { field: field.clone(), item: at }).or_insert_with(|| {
         own.input.value().map_or_else(|| own.clone(), |input| FieldEntry::of_input(input, FieldOrigin::Dragged))
     });
     entry_by_amount(&mut held.dragging, entry, moved, law)

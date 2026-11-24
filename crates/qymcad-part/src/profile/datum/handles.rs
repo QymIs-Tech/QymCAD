@@ -57,6 +57,7 @@ pub(in crate::profile) fn arrows_at(numbers: &Xyz, at: Point3, world: Placement)
     Axis3::ALL
         .into_iter()
         .map(|axis| HandlePlace {
+            item: qymcad_tool::HandleItem::Whole,
             rate: qymcad_tool::HandleRate::AsDragged,
             handle: numbers.arrow(axis).clone(),
             at,
@@ -72,6 +73,7 @@ fn rings(direction: &Xyz, at: Point3) -> Vec<HandlePlace> {
     Axis3::ALL
         .into_iter()
         .map(|axis| HandlePlace {
+            item: qymcad_tool::HandleItem::Whole,
             rate: qymcad_tool::HandleRate::AsDragged,
             handle: direction.ring(axis).clone(),
             at,
@@ -87,20 +89,29 @@ fn plane(keys: &Keys, state: &ToolState, read: &ToolRead<'_>) -> Vec<HandlePlace
     let Some(laid) = laid_plane(keys, state, read) else { return Vec::new() };
     let at = laid.frame.origin;
     vec![
-        HandlePlace { rate: qymcad_tool::HandleRate::AsDragged, handle: keys.offset_arrow.clone(), at, dir: laid.away },
         HandlePlace {
+            item: qymcad_tool::HandleItem::Whole,
+            rate: qymcad_tool::HandleRate::AsDragged,
+            handle: keys.offset_arrow.clone(),
+            at,
+            dir: laid.away,
+        },
+        HandlePlace {
+            item: qymcad_tool::HandleItem::Whole,
             rate: qymcad_tool::HandleRate::AsDragged,
             handle: keys.tilt_x_ring.clone(),
             at,
             dir: laid.base.x,
         },
         HandlePlace {
+            item: qymcad_tool::HandleItem::Whole,
             rate: qymcad_tool::HandleRate::AsDragged,
             handle: keys.tilt_y_ring.clone(),
             at,
             dir: laid.tilted.y,
         },
         HandlePlace {
+            item: qymcad_tool::HandleItem::Whole,
             rate: qymcad_tool::HandleRate::AsDragged,
             handle: keys.turn_ring.clone(),
             at,
