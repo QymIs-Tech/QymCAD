@@ -427,6 +427,8 @@ rebuild-edge-radii-mixed = A fillet whose edges have radii of their own takes no
 rebuild-span-with-laws = A fillet of a span of each edge takes one radius: radii at vertices, at points or of edges of their own run along the whole edge. Untick Span of the edge, or remove those radii.
 # A refusal of a fillet whose span of each edge ends where it starts or before it.
 rebuild-span-backwards = The span of each edge of the fillet ends where it starts or before it: set its end past its start.
+# A refusal of a partial fillet whose edge is given a span of its own twice.
+rebuild-edge-span-twice = An edge of the fillet is given a span of its own twice: keep one of them.
 # A fillet refusal: one edge given a radius of its own twice.
 rebuild-edge-radius-twice = One edge of the fillet is given a radius of its own twice. Give it one radius.
 rebuild-edge-size-twice = One edge of the chamfer is in two sets of a size of their own. Keep it in one set.

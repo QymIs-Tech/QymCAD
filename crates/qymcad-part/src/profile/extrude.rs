@@ -272,8 +272,18 @@ impl Keys {
         let along = |dir: Unit3, field: &FieldKey| middle + dir.get() * length(field);
         let second: Unit3 = if length(&self.distance) < 0.0 { normal } else { normal.reversed() };
         vec![
-            HandlePlace { handle: self.arrow.clone(), at: along(normal, &self.distance), dir: normal },
-            HandlePlace { handle: self.second_arrow.clone(), at: along(second, &self.second), dir: second },
+            HandlePlace {
+                rate: qymcad_tool::HandleRate::AsDragged,
+                handle: self.arrow.clone(),
+                at: along(normal, &self.distance),
+                dir: normal,
+            },
+            HandlePlace {
+                rate: qymcad_tool::HandleRate::AsDragged,
+                handle: self.second_arrow.clone(),
+                at: along(second, &self.second),
+                dir: second,
+            },
         ]
     }
 

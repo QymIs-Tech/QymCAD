@@ -40,8 +40,14 @@ pub(in crate::ops) fn chamfer(ocx: &mut OpCx<'_>, ask: &ChamferAsk) -> Result<Ma
     };
     let key = MemoKey::of(cx, source, overflow_asked(reach_asked(asked, ask.chain), ask.overflow))?;
     remembered(ocx, key, || {
-        let blended =
-            Blended { source, edges: &chosen.edges, chain: ask.chain, turned: &ask.turned, overflow: ask.overflow };
+        let blended = Blended {
+            source,
+            edges: &chosen.edges,
+            chain: ask.chain,
+            turned: &ask.turned,
+            overflow: ask.overflow,
+            spans: &[],
+        };
         chamfer_work(cx, blended, &chosen, Bevel { size: ask.size, sets: &ask.sets, corner: ask.corner })
     })
 }
@@ -52,8 +58,14 @@ pub(crate) fn chamfer_legs(cx: &Context, source: &Shape, ask: &ChamferAsk) -> Re
     let chosen = chosen_edges(cx, source, &ask.edges)?;
     let sets: Vec<EdgeLegs> =
         ask.sets.iter().map(|set| EdgeLegs { edges: set.edges.clone(), legs: legs_at(set.size, 1.0) }).collect();
-    let blended =
-        Blended { source, edges: &chosen.edges, chain: ask.chain, turned: &ask.turned, overflow: ask.overflow };
+    let blended = Blended {
+        source,
+        edges: &chosen.edges,
+        chain: ask.chain,
+        turned: &ask.turned,
+        overflow: ask.overflow,
+        spans: &[],
+    };
     bridge::chamfer_legs(cx, blended, legs_at(ask.size, 1.0), &sets)
 }
 

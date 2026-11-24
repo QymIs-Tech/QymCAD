@@ -41,6 +41,7 @@ fn eaten_frame(k: &mut Kernel) -> Result<u64, String> {
         .map_err(|r| format!("the shell: {:?}", r.reason))?;
     let edges = vec![k.edge(2, Point3 { x: 25.0, y: 0.0, z: 50.0 }), k.edge(2, Point3 { x: 25.0, y: 2.0, z: 50.0 })];
     let round = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges },
@@ -75,6 +76,7 @@ fn bodies() -> Vec<Drawn> {
             build: |k| {
                 k.block(1, 10.0, Point3::ORIGIN);
                 let round = Work::Fillet(FilletAsk {
+                    spans: Vec::new(),
                     partial: qymcad_kernel_port::FilletPartial::Whole,
                     overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Every,

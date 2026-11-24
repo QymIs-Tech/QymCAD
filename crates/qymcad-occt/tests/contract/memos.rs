@@ -58,6 +58,7 @@ fn rounding(k: &Kernel, asked: Rounded) -> Work {
     let side = asked.side;
     let edge = k.edge(BLOCK, Point3 { x: side, y: 0.5 * side, z: side });
     Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },
@@ -208,6 +209,7 @@ fn a_rounding_tried_on_copies_answers_the_build_on_the_document() {
     .map(|at| document.edge(BLOCK, at))
     .collect();
     let work = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges },
@@ -256,6 +258,7 @@ fn a_blend_the_memo_answers_lands_with_no_crack_to_take_out_again() {
     let edge = k.edge(BLOCK, Point3 { x: 4.0, y: 10.0, z: 10.0 });
     let rounding = || {
         Work::Fillet(FilletAsk {
+            spans: Vec::new(),
             partial: qymcad_kernel_port::FilletPartial::Whole,
             overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![edge] },
@@ -287,6 +290,7 @@ fn plate(k: &mut Kernel) {
 /// A rounding R10 of the edges of the plate whose middles stand at `at`.
 fn rounding_at(k: &Kernel, at: &[Point3]) -> Work {
     Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: at.iter().map(|p| k.edge(BLOCK, *p)).collect() },
@@ -346,6 +350,7 @@ fn corner_taken(k: &mut Kernel, body: u64, corner: qymcad_kernel_port::FilletCor
     let at =
         [Point3 { x: 20.0, y: 0.0, z: 0.0 }, Point3 { x: 0.0, y: 15.0, z: 0.0 }, Point3 { x: 0.0, y: 0.0, z: 2.0 }];
     let work = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: at.iter().map(|p| k.edge(BLOCK, *p)).collect() },

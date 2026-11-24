@@ -53,6 +53,22 @@ pub struct FilletFeature {
     /// How much of each edge it rounds: the whole edge, or a span of it; a file that holds none reads the whole edge.
     #[serde(default)]
     pub partial: FilletPartial,
+    /// Edges given a span of their own, the rest at the span of [`FilletFeature::partial`]; read only under a span,
+    /// and none for a file that holds none.
+    #[serde(default)]
+    pub edge_spans: Vec<EdgeOwnSpan>,
+}
+
+/// AN EDGE OF A PARTIAL FILLET GIVEN A SPAN OF ITS OWN: the edge (or the edges of a face picked) and where its span
+/// starts and ends, shares of its length from its first vertex.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EdgeOwnSpan {
+    /// The edge.
+    pub edge: TopoRef,
+    /// Where its span starts (key [`crate::FeatureField::OwnPartStart`]).
+    pub start: Value,
+    /// Where its span ends, after `start` (key [`crate::FeatureField::OwnPartEnd`]).
+    pub end: Value,
 }
 
 /// HOW MUCH OF EACH EDGE A FILLET ROUNDS: the whole edge, or the span from `start` to `end` along it, shares of its

@@ -508,6 +508,12 @@ The contract of the fillet: the block's top front edge and the vertex at its rig
 - `const ROUNDING_CENTROID: f64` - Where the area a rounding of a right-angled edge takes stands from the corner along each face, per radius: the centroid of the square less its quarter disc, (10 - 3 pi) / (3 (4 - pi)).
 - `fn filleted(size: BlockSize, r: f64) -> Outcome` - The block with its top front edge rounded to `r`: the quarter of a square of the edge's length taken off, less the quarter disc; one face more, three edges more.
 - `fn span_filleted() -> Outcome` - The block with the middle half of its top front edge rounded to [`FILLET_RADIUS`], as the switch "Span of the edge" opens (0.25 to 0.75): half the section of [`filleted`] taken, the ends of the span cut square by two flat caps - 9 faces (the block's 6, the rounding, two caps) and 21 edges (the block's other 11, the two sharp pieces of the edge, the rounding's two lines and two arcs, two lines of each cap across the top and the front).
+- `struct SpanShares` - Where a span of an edge runs, shares of its length from its start.
+- `fn span_by(span: SpanShares) -> Outcome` - The block with its top front edge rounded to [`FILLET_RADIUS`] over `span`: the section of [`filleted`] taken along that share of the edge, its ends cut square - 9 faces and 21 edges.
+- `const EDGE_SPAN_START: f64` - Where the edge's own span starts and ends in the cases: other than the fillet's span, so a span of the edge that does not reach the kernel shows.
+- `const EDGE_SPAN_END: f64`
+- `fn span_items(span: &super::span::Span) -> Vec<ItemCase>` - The span of the edge picked, its own while "Span per edge" is ticked: other than the fillet's, rounded over it.
+- `fn span_cases(span: &super::span::Span) -> Vec<FieldCase>` - The typical numbers of the span of the edge and of the edge's own span: where each opens, the middle half of the top front edge rounded ([`span_filleted`]).
 - `const PARABOLA_SHARE: f64` - The share of the square of a radius a rounding of a right-angled edge takes across it with the conic the shoulder field opens with, [`FILLET_RHO`]: the parabola, the triangle of its legs (a half) less its segment (two thirds of the triangle) - a sixth.
 - `const CURVATURE_SHARE: f64` - The share of the square of a radius a rounding of a right-angled edge takes across it with the curve continuous in curvature the kernel lays: the area between the corner and its rational quartic of unit legs, measured on the section of a rounding of R2 (0.854829 mm^2 across) and by the integral of the quartic itself (0.2137073).
 - `fn sectioned(share: f64) -> Outcome` - The block with its top front edge rounded to the radius a fillet opens with, [`FILLET_RADIUS`], with a curve across it that takes the share `share` of the square of the radius: as [`filleted`], that share in place of the arc's.
@@ -523,6 +529,16 @@ The contract of the fillet: the block's top front edge and the vertex at its rig
 - `const FILLET_REOPENED: f64` - The radius the contracts type into a fillet reopened.
 - `pub(in crate::dress) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - The fillet and its contract: the top front edge of the block and the vertex at its right end clicked, and a point set in the middle of the edge by "Add a point". The radius runs from the field's number at the left end, which no vertex was clicked at, through the point's - the field's until one is typed at it - to the vertex's own number at the right; all 2 on a fresh take, so the edge is rounded to 2 along.
 - `fn mode_cases(recipe: &Fillet) -> Vec<ModeCase>` - The modes of the fillet and what each makes of the ordinary clicks.
+
+## `qymcad_part::dress::edges::point_arrow`
+
+THE ARROW OF A POINT ALONG AN EDGE of a variable fillet: standing at the point set last, on its edge at the share
+
+- `pub(super) struct PointArrow` - The arrow of the point set last along an edge: the handle, the slot of the points and the field of their shares.
+- `impl PointArrow`
+  - `pub(super) fn new(points: &SlotKey, share: &FieldKey) -> Result<PointArrow, PartFault>` - The arrow `point-arrow` of the points of `points`, driving the share `share` of the last of them.
+  - `pub(super) fn spec(&self) -> HandleSpec` - The spec of the arrow: free of the snap, the share of the last point its drive.
+  - `pub(super) fn places(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<HandlePlace>` - Where the arrow stands: on the edge of the point set last, at the share it holds, along the edge.
 
 ## `qymcad_part::dress::edges::size`
 
@@ -545,15 +561,19 @@ THE SIZE OF A FILLET ON ITS BAR: what the size is (by the radius, by a chord acr
 
 THE SPAN OF EACH EDGE A FILLET ROUNDS, on its bar: the switch "Span of the edge" and its two fields, where the
 
-- `const SPAN_START: f64` - Where the span opens: a quarter of the edge in from each end.
-- `const SPAN_END: f64` - Where the span ends as it opens.
-- `pub(super) struct Span` - The keys of the span: the switch that asks for it and its two fields.
+- `pub(super) const SPAN_START: f64` - Where the span opens: a quarter of the edge in from each end.
+- `pub(super) const SPAN_END: f64` - Where the span ends as it opens.
+- `pub(super) struct Span` - The keys of the span: the switch that asks for it and its two fields, and the span of each edge.
 - `impl Span`
   - `pub(super) fn new() -> Result<Span, PartFault>` - The keys of a fresh take.
-  - `pub(super) fn switch(&self) -> qymcad_tool::SwitchSpec` - The switch "Span of the edge", unticked as a fresh take opens: ticked, each edge is rounded from the start to the end of its span only, the rest left sharp and each end cut square.
-  - `pub(super) fn fields(&self, edges: &SlotKey) -> [qymcad_tool::FieldSpec; 2]` - The two fields of the span at the edges, shown while the switch is ticked.
+  - `pub(super) fn switches(&self) -> [qymcad_tool::SwitchSpec; 2]` - The switches "Span of the edge", unticked as a fresh take opens - ticked, each edge is rounded from the start to the end of its span only, the rest left sharp and each end cut square - and, under it, "Span per edge".
+  - `pub(super) fn fields(&self, edges: &SlotKey) -> [qymcad_tool::FieldSpec; 4]` - The two fields of the span at the edges, shown while the switch is ticked, and the start and the end of each edge's own span, shown while "Span per edge" is ticked too; each opens at the span as it stands (`defaults`).
+  - `pub(super) fn defaults(&self, state: &ToolState) -> [FieldSet; 2]` - The numbers each edge's own span opens at: the span of every edge as it stands.
   - `pub(super) fn partial(&self, inputs: usual::Inputs<'_>) -> Result<FilletPartial, Wanted>` - How much of each edge the fillet rounds, as the bar stands.
-  - `pub(super) fn read_back(&self, partial: &FilletPartial, state: &mut ToolState)` - The switch of a fillet reopened.
+  - `pub(super) fn edge_spans(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, on: SpanOn<'_>) -> Result<Vec<EdgeOwnSpan>, Wanted>` - The edges picked given a span of their own, in the order of the slot, while both switches are ticked.
+  - `pub(super) fn lay(&self, spec: &mut qymcad_tool::ToolSpec, edges: &SlotKey, arrow: super::point_arrow::PointArrow) -> super::point_arrow::PointArrow` - The fields and the switches of the spans laid on the fillet's `spec` at the slot `edges`, with the handle of `arrow` (the point along an edge set last).
+  - `pub(super) fn read_back(&self, partial: &FilletPartial, own: &[EdgeOwnSpan], state: &mut ToolState)` - The switches and the spans of each edge of a fillet reopened.
+- `pub(super) struct SpanOn` - Where the spans of each edge are read: the slot of the edges and the body they are picked on.
 
 ## `qymcad_part::dress::edges`
 

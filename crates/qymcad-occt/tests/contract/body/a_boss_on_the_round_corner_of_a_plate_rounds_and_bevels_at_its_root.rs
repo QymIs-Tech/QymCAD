@@ -142,6 +142,7 @@ fn faults_of(turn: Angle) -> Vec<String> {
         blends.push(Blend {
             name: "rounded",
             work: Work::Fillet(FilletAsk {
+                spans: Vec::new(),
                 partial: qymcad_kernel_port::FilletPartial::Whole,
                 overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                 edges: EdgeChoice::Named { edges: edges.clone() },

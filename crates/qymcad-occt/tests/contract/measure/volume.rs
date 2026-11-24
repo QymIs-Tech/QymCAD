@@ -24,6 +24,7 @@ fn the_volume_read_of_a_rounded_block_is_exact() {
     k.apply(Ask::new_body(1, block)).expect("the block");
     let edge = k.edge(1, Point3 { x: 20.0, y: 0.0, z: 10.0 });
     let round = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },

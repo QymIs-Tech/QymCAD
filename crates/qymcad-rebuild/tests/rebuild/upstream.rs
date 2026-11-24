@@ -96,6 +96,7 @@ fn a_fillet_on_a_top_edge_follows_it_by_name_through_edits_above() {
     let block = bench.block(BLOCK);
     let edge = bench.edges_at(block, BLOCK.z).first().copied().expect("an edge of the top");
     let spec = qymcad_doc::FilletFeature {
+        edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(block),
         edges: TopoRef::picks(vec![bench.pick(block, edge)]),

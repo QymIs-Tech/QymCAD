@@ -146,6 +146,7 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
     watch.step(driver, "the bottom front edge of the housing bevelled 1, not along the rounded corner", bevelled);
     let own_leg = own_legged_chamfer(driver);
     watch.step(driver, "the top front edge of the housing bevelled by a leg of its own, 1.5", own_leg);
+    spans_and_surfaces(driver, watch);
     let moved = part_tool(
         driver,
         code!("gizmo-step"),
@@ -198,6 +199,48 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
     watch.step(driver, "the housing left", left);
     let _picture = driver.save_picture("user-case-housing");
     Ok(part)
+}
+
+/// A SPAN OF AN EDGE AND A BEVEL KEPT ON ITS SURFACE: the top left edge of the housing rounded 1 over a span of its own
+/// ("Span of the edge" 0.25 to 0.75, "Span per edge" 0.1 to 0.4 at the edge), its ends cut square; the top right edge bevelled 1 with "Keep surface" ticked,
+/// which its faces hold whole, so it bevels as without it.
+fn spans_and_surfaces(driver: &mut Driver, watch: &mut Watch) {
+    let top_left = Aim::Edge(Point3 { x: 0.0, y: HOUSING_DEPTH / 2.0, z: HOUSING_HEIGHT });
+    let span = part_tool_switched(
+        driver,
+        code!("fillet"),
+        Switched {
+            picks: vec![top_left],
+            values: vec![
+                Typed::number(code!("radius"), 1.0),
+                Typed::number(code!("span-start"), 0.25),
+                Typed::number(code!("span-end"), 0.75),
+                Typed::number(code!("edge-span-start"), 0.1),
+                Typed::number(code!("edge-span-end"), 0.4),
+            ],
+            switches: vec![
+                switch(code!("span"), qymcad_tool::Lit::On),
+                switch(code!("span-per-edge"), qymcad_tool::Lit::On),
+            ],
+            modes: vec![
+                mode_of(qymcad_tool::ModeKey::of(code!("by")), code!("by-radius")),
+                mode_of(qymcad_tool::ModeKey::of(code!("profile")), code!("circular")),
+            ],
+        },
+    );
+    watch.step(driver, "the top left edge of the housing rounded 1 over a span of its own, 0.1 to 0.4", span);
+    let top_right = Aim::Edge(Point3 { x: HOUSING_WIDTH, y: HOUSING_DEPTH / 2.0, z: HOUSING_HEIGHT });
+    let kept = part_tool_switched(
+        driver,
+        code!("chamfer"),
+        Switched {
+            picks: vec![top_right],
+            values: vec![Typed::number(code!("leg"), 1.0)],
+            switches: vec![switch(code!("keep-surface"), qymcad_tool::Lit::On)],
+            modes: vec![mode_of(qymcad_tool::ModeKey::of(code!("size")), code!("symmetric"))],
+        },
+    );
+    watch.step(driver, "the top right edge of the housing bevelled 1 kept on its surface", kept);
 }
 
 /// THE ROUNDINGS OF THE HOUSING: a vertical edge rounded 3, the back one by a chord, the front right one with a conic,

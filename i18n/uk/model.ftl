@@ -429,8 +429,12 @@ rebuild-edge-radii-mixed = Заокруглення, ребрам якого з�
 rebuild-span-with-laws = Заокруглення ділянки ребра бере один радіус: радіуси у вершинах, у точках і в окремих ребер ідуть усім ребром. Зніміть «Ділянка ребра» або приберіть ці радіуси.
 # A refusal of a fillet whose span of each edge ends where it starts or before it.
 rebuild-span-backwards = Ділянка кожного ребра заокруглення закінчується там, де починається, або раніше: поставте кінець далі початку.
+# A refusal of a partial fillet whose edge is given a span of its own twice.
+rebuild-edge-span-twice = Ребру заокруглення свою ділянку задано двічі: залиште одну.
 # A fillet refusal: one edge given a radius of its own twice.
 rebuild-edge-radius-twice = Одному ребру заокруглення власний радіус задано двічі. Задайте йому один радіус.
+# A refusal of a chamfer whose edge is in two sets of a size of their own.
+rebuild-edge-size-twice = Одне ребро фаски входить у два набори з власним розміром. Залиште його в одному наборі.
 rebuild-point-off-edges = Точка заокруглення стоїть на ребрі, яке воно не заокруглює. Виберіть це ребро в заокруглення або приберіть точку.
 rebuild-points-at-one-share = Дві точки заокруглення стоять в одному місці ребра. Зсуньте одну з них або приберіть її.
 rebuild-face-not-round = Грань не дає осі: це не циліндр, не конус, не сфера і не тор. Виберіть круглу грань.

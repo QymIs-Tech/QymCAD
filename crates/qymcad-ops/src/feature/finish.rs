@@ -124,7 +124,10 @@ pub(super) fn fillet_takes(field: FeatureField) -> Option<Takes> {
         Some(ratio(RHO))
     } else if field == FeatureField::TangencyWeight {
         Some(ratio(TANGENCY_WEIGHT))
-    } else if matches!(field, FeatureField::PartStart | FeatureField::PartEnd) {
+    } else if matches!(
+        field,
+        FeatureField::PartStart | FeatureField::PartEnd | FeatureField::OwnPartStart(_) | FeatureField::OwnPartEnd(_)
+    ) {
         // a span of an edge stands inside it as a point along it does; the start before the end is checked where the
         // record enters the kernel (the rebuild's translation)
         Some(ratio(ALONG))
@@ -244,6 +247,21 @@ impl FeatureBehaviour for FilletFeature {
         if let FilletPartial::Span { start, end } = &self.partial {
             numbers.push(listed(fillet_takes, FeatureField::PartStart, key!("f-part-start"), start));
             numbers.push(listed(fillet_takes, FeatureField::PartEnd, key!("f-part-end"), end));
+            for (index, own) in (0_u32..).zip(&self.edge_spans) {
+                let slot = EdgeSlot { index };
+                numbers.push(listed(
+                    fillet_takes,
+                    FeatureField::OwnPartStart(slot),
+                    key!("f-part-start-of-edge"),
+                    &own.start,
+                ));
+                numbers.push(listed(
+                    fillet_takes,
+                    FeatureField::OwnPartEnd(slot),
+                    key!("f-part-end-of-edge"),
+                    &own.end,
+                ));
+            }
         }
         for (index, own) in (0_u32..).zip(&self.edge_radii) {
             numbers.push(listed(

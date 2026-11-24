@@ -52,6 +52,7 @@ fn bodies(k: &mut Kernel) {
     k.apply(Ask::new_body(BLOCK, block)).expect("the block");
     let upright = k.edge(BLOCK, UPRIGHT);
     let rounding = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![upright] },

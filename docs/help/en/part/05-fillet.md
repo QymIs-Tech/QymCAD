@@ -17,7 +17,8 @@ of its own appears at the corner. The radius varies along the edge from corner t
 
 **A radius at a point along an edge**: pick the edge and press **Add a point** in the bar above — a point appears in the
 middle of the last edge picked, with two fields: **Position along the edge** (0.5 is the middle; a smaller number moves
-the point towards one end, a larger towards the other — the preview shows where it stands) and **R at point**, which
+the point towards one end, a larger towards the other — the preview shows where it stands; or drag the arrow standing
+at the point set last along the edge) and **R at point**, which
 opens at the radius of the fillet. Press it again for another point on the same edge. The radius goes from the corners
 through the points. A radius at a point is never 0: to bring the fillet down to nothing, type 0 at a corner. The bar
 clears the points. With only faces picked, the button says to pick an edge first. A point is not offered while **Radius
@@ -82,7 +83,8 @@ words: untick **Keep surface**.
 
 **Span of the edge** in the bar above rounds each edge over a part of it only: **Start of the span** and **End of the
 span** at the edge are shares of its length (0.25 and 0.75 at first, the middle half). The rest of the edge stays
-sharp, and each end of the rounding is cut square by a flat face. The end must lie past the start.
+sharp, and each end of the rounding is cut square by a flat face. The end must lie past the start. Tick **Span per
+edge** to give each edge picked a start and an end of its own at that edge.
 
 ## If it did not work
 

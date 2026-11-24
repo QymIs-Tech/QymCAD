@@ -166,6 +166,10 @@ macro_rules! walks {
             if let crate::FilletPartial::Span { start, end } = & $($m)? fillet.partial {
                 f(FeatureField::PartStart, start);
                 f(FeatureField::PartEnd, end);
+                for (index, own) in (0_u32..).zip(& $($m)? fillet.edge_spans) {
+                    f(FeatureField::OwnPartStart(EdgeSlot { index }), & $($m)? own.start);
+                    f(FeatureField::OwnPartEnd(EdgeSlot { index }), & $($m)? own.end);
+                }
             }
             for (index, own) in (0_u32..).zip(& $($m)? fillet.edge_radii) {
                 f(FeatureField::OwnRadius(EdgeSlot { index }), & $($m)? own.radius);

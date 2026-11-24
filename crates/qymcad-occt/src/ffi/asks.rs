@@ -173,6 +173,19 @@ pub(crate) struct QymEdgeRadiusRow {
 }
 layout!(QymEdgeRadiusRow, size 16, align 8, edge @ 0, radius @ 8);
 
+/// The span of one edge of a partial fillet given a span of its own, by the edge's name.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct QymEdgeSpanRow {
+    /// The edge.
+    pub(crate) edge: QymName,
+    /// Where its span starts, a share of its length from its start.
+    pub(crate) start: f64,
+    /// Where it ends, after `start`.
+    pub(crate) end: f64,
+}
+layout!(QymEdgeSpanRow, size 24, align 8, edge @ 0, start @ 8, end @ 16);
+
 /// The radii of a fillet given per edge.
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -241,10 +254,12 @@ pub(crate) struct QymFilletAsk {
     pub(crate) part_start: f64,
     /// Where it ends, a share of its length from its start, after `part_start`; read only for [`QymPartial::Span`].
     pub(crate) part_end: f64,
+    /// The edges given a span of their own; read only for [`QymPartial::Span`].
+    pub(crate) own_spans: QymSlice<QymEdgeSpanRow>,
 }
 layout!(
     QymFilletAsk,
-    size 136,
+    size 152,
     align 8,
     source @ 0,
     edges @ 8,
@@ -256,7 +271,8 @@ layout!(
     overflow @ 112,
     partial @ 116,
     part_start @ 120,
-    part_end @ 128
+    part_end @ 128,
+    own_spans @ 136
 );
 
 /// The face of an edge an asymmetric chamfer measures from: [`qymcad_kernel_port::ReferenceFace`].

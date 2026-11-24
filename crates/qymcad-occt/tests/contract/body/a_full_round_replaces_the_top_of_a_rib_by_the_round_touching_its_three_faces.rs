@@ -28,6 +28,7 @@ const WITHIN: f64 = 1e-4;
 fn full_round(k: &mut Kernel, body: u64, at: &[Point3]) -> Result<(), RefusalReason> {
     let edges = at.iter().map(|p| k.edge(body, *p)).collect();
     let work = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges },

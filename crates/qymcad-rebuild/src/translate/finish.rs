@@ -13,11 +13,11 @@ use qymcad_doc::{
     ThickenFeature, ThickenJoin, ThreadFeature, ThreadPitch, TopoRef, VertexSlot,
 };
 use qymcad_kernel_port::{
-    BlendOverflow, ChamferAsk, ChamferSize, DraftAsk, EdgeChamfer, EdgeChoice, EdgeRadius, FilletAsk, FilletCorner,
-    FilletPartial, FilletRadius, FilletSection, Hand, HelicalAsk, HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth,
-    HoleSite, HoleTool, KernelRefusal, NameId, OpKind, PickedBy, PickedEdge, PlateJoin, PushAsk, RadiusAlong, RadiusAt,
-    RadiusTransition, Recess, ReferenceFace, RefusalReason, RoleSources, ShellAsk, ShellSide, SiteName, ThickenAsk,
-    Work,
+    BlendOverflow, ChamferAsk, ChamferSize, DraftAsk, EdgeChamfer, EdgeChoice, EdgeRadius, EdgeSpan, FilletAsk,
+    FilletCorner, FilletPartial, FilletRadius, FilletSection, Hand, HelicalAsk, HelixKind, HelixPitch, HelixRun,
+    HoleAsk, HoleDepth, HoleSite, HoleTool, KernelRefusal, NameId, OpKind, PickedBy, PickedEdge, PlateJoin, PushAsk,
+    RadiusAlong, RadiusAt, RadiusTransition, Recess, ReferenceFace, RefusalReason, RoleSources, ShellAsk, ShellSide,
+    SiteName, ThickenAsk, Work,
 };
 use qymcad_math::{Angle, AxisLine, Box2, Frame3, Length, Plane, tol};
 use qymcad_mesh::EdgeShape;
@@ -63,6 +63,7 @@ pub(super) fn fillet(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result
     let radius = radius_of(ctx, Rounded { node, body, fillet: f, edges: &resolved.names }, &mut found)?;
     let roles = blend_roles(&f.edges, &resolved);
     let work = Work::Fillet(FilletAsk {
+        spans: own_spans(ctx, Rounded { node, body, fillet: f, edges: &resolved.names }, &mut found)?,
         partial: partial_of(ctx, node, f)?,
         overflow: overflow_of(f.overflow),
         edges: EdgeChoice::Named { edges: resolved.names.clone() },
@@ -141,6 +142,34 @@ fn own_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<V
     own_sets(ctx, of, found)?
         .into_iter()
         .map(|set| Ok(EdgeRadius { edges: set.edges, radius: ctx.length(node, FeatureField::OwnRadius(set.slot))? }))
+        .collect()
+}
+
+/// The edges of a partial fillet given a span of their own, each set with its shares; none where the fillet rounds
+/// whole edges. A span that ends where it starts or before it is refused here, as the fillet's own.
+fn own_spans(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<EdgeSpan>, Refusal> {
+    let Rounded { node, body, fillet: f, edges } = on;
+    if f.partial == qymcad_doc::FilletPartial::Whole {
+        return Ok(Vec::new());
+    }
+    let of = OwnSetsOf {
+        node,
+        body,
+        picks: f.edge_spans.iter().map(|own| &own.edge).collect(),
+        what: key!("rebuild-what-fillet-edges"),
+        twice: RebuildRefusal::EdgeSpanTwice,
+        among: Some(edges),
+    };
+    own_sets(ctx, of, found)?
+        .into_iter()
+        .map(|set| {
+            let start = ctx.share(node, FeatureField::OwnPartStart(set.slot))?;
+            let end = ctx.share(node, FeatureField::OwnPartEnd(set.slot))?;
+            if end.share <= start.share {
+                return Err(RebuildRefusal::SpanBackwards.of_node(node));
+            }
+            Ok(EdgeSpan { edges: set.edges, start, end })
+        })
         .collect()
 }
 

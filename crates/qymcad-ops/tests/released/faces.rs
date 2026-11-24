@@ -122,6 +122,7 @@ fn the_upright_edges_of_a_cube_rounded_by_half_its_side_make_a_cylinder() {
             .collect();
         assert_eq!(upright.len(), 4, "the upright edges of the cube");
         let spec = FeatureKind::Fillet(FilletFeature {
+            edge_spans: Vec::new(),
             partial: qymcad_doc::FilletPartial::Whole,
             source: Bench::body_ref(node),
             edges: TopoRef::picks(upright),

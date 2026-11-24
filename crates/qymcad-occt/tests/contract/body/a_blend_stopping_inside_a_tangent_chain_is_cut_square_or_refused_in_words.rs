@@ -78,6 +78,7 @@ fn work_of(blend: Blend, edges: Vec<NameId>) -> Work {
     let edges = EdgeChoice::Named { edges };
     match blend {
         Blend::Round => Work::Fillet(FilletAsk {
+            spans: Vec::new(),
             partial: qymcad_kernel_port::FilletPartial::Whole,
             overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges,
@@ -150,6 +151,7 @@ fn rounded_rectangle(k: &mut Kernel) {
     ];
     let uprights = corners.map(|corner| k.edge(BLOCK_UNROUNDED, Point3 { x: corner.x, y: corner.y, z: 5.0 }));
     let round = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: uprights.to_vec() },

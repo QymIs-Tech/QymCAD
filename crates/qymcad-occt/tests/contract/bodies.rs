@@ -162,6 +162,7 @@ pub(crate) fn families() -> Vec<Family> {
             build: |k| {
                 block(k, STEP)?;
                 let work = Work::Fillet(FilletAsk {
+                    spans: Vec::new(),
                     partial: qymcad_kernel_port::FilletPartial::Whole,
                     overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Every,

@@ -7,6 +7,7 @@
 #include "common.hpp"
 
 #include <algorithm>
+#include <map>
 
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepPrimAPI_MakeSweep.hxx>
@@ -102,10 +103,18 @@ struct QymSpanShares {
     double end;
 };
 
-/// THE BODY WITH EACH EDGE NAMED CUT AT THE TWO ENDS OF ITS SPAN (`blend_partial.cpp`): the middle piece keeps the
-/// label of the edge; null where no edge named is found or the cut fails.
+/// The spans of a partial fillet: `shares` for every edge, `own` for the edges given a span of their own, by the bits
+/// of their names.
+struct QymSpans {
+    QymSpanShares shares;
+    std::map<uint64_t, QymSpanShares> own;
+};
+
+/// THE BODY WITH EACH EDGE NAMED CUT AT THE TWO ENDS OF ITS SPAN (`blend_partial.cpp`): its own span where it has
+/// one, else the fillet's; the middle piece keeps the label of the edge; null where no edge named is found or the cut
+/// fails.
 std::unique_ptr<QymShape> qym_spans_cut(const QymContext& cx, const QymShape& body, const std::vector<QymName>& names,
-                                        QymSpanShares shares);
+                                        const QymSpans& spans);
 
 /// THE BODY WITH THE SEAMS AT THE ENDS OF `edges` MOVED HALF A TURN AWAY, every label carried and healed, a body of its
 /// own; null when no seam touches an end of those edges or it could not be moved. Defined in `blend_seams.cpp`.

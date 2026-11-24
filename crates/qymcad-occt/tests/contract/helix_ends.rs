@@ -235,6 +235,7 @@ fn rim_blends() -> [RimBlend; 2] {
             name: "a rounding R1",
             work: |edge| {
                 Work::Fillet(FilletAsk {
+                    spans: Vec::new(),
                     partial: qymcad_kernel_port::FilletPartial::Whole,
                     overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![edge] },

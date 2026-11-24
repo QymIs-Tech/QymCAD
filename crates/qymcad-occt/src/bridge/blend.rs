@@ -7,18 +7,18 @@
 )]
 
 use qymcad_kernel_port::{
-    BlendEdgeFault, BlendOverflow, BlendStage, ChainReach, ChamferCorner, EdgeRadius, FilletCorner, FilletPartial,
-    FilletSection, NameId, RadiusAlong, RadiusAt, RadiusTransition, ReferenceFace, RefusalReason,
+    BlendEdgeFault, BlendOverflow, BlendStage, ChainReach, ChamferCorner, EdgeRadius, EdgeSpan, FilletCorner,
+    FilletPartial, FilletSection, NameId, RadiusAlong, RadiusAt, RadiusTransition, ReferenceFace, RefusalReason,
 };
 use qymcad_math::{Angle, Length, Point3, Unit3};
 
 use crate::ffi::{
     Code, QymAloneAsk, QymAloneTry, QymBlendChainAsk, QymBlendCorners, QymBlendKeptAsk, QymBlendLimit,
     QymBlendLimitAsk, QymChainReach, QymChamferAsk, QymChamferSize, QymEdgeChamferRow, QymEdgeFault, QymEdgeRadii,
-    QymEdgeRadiusRow, QymFilletAsk, QymFilletRadius, QymFilletSection, QymLegAndAngle, QymLegRow, QymName, QymOverflow,
-    QymPartial, QymRadiusAlong, QymRadiusAt, QymRadiusTransition, QymReferenceFace, QymRoomOut, QymRoomTag, QymSlice,
-    QymTwoLegs, QymVertexRadii, qym_ask_blend_chain, qym_ask_chamfer_legs, qym_blend_kept_in, qym_blend_room,
-    qym_build_blend_limit, qym_build_chamfer, qym_build_fillet, qym_fillet_alone,
+    QymEdgeRadiusRow, QymEdgeSpanRow, QymFilletAsk, QymFilletRadius, QymFilletSection, QymLegAndAngle, QymLegRow,
+    QymName, QymOverflow, QymPartial, QymRadiusAlong, QymRadiusAt, QymRadiusTransition, QymReferenceFace, QymRoomOut,
+    QymRoomTag, QymSlice, QymTwoLegs, QymVertexRadii, qym_ask_blend_chain, qym_ask_chamfer_legs, qym_blend_kept_in,
+    qym_blend_room, qym_build_blend_limit, qym_build_chamfer, qym_build_fillet, qym_fillet_alone,
 };
 
 use super::handles::{rows_out, shape_out};
@@ -161,6 +161,8 @@ pub(crate) struct Blended<'a> {
     pub(crate) turned: &'a [NameId],
     /// What the blend does where its contact runs off its face past an edge.
     pub(crate) overflow: BlendOverflow,
+    /// The edges of a partial rounding given a span of their own; none for a bevel.
+    pub(crate) spans: &'a [EdgeSpan],
 }
 
 /// The code of what a blend does where its contact runs off its face.
@@ -294,6 +296,18 @@ pub(crate) fn fillet(
             QymFilletRadius::PerEdge(QymEdgeRadii { fallback: fallback.mm, at: QymSlice::of(rows) })
         }
     };
+    // each edge of a set given a span of its own, by its name
+    let span_rows: Vec<QymEdgeSpanRow> = blended
+        .spans
+        .iter()
+        .flat_map(|set| {
+            set.edges.iter().map(|edge| QymEdgeSpanRow {
+                edge: name_record(*edge),
+                start: set.start.share,
+                end: set.end.share,
+            })
+        })
+        .collect();
     let ask = QymFilletAsk {
         source: blended.source.ptr(),
         edges: QymSlice::of(&names),
@@ -318,6 +332,7 @@ pub(crate) fn fillet(
             FilletPartial::Whole => 1.0,
             FilletPartial::Span { end, .. } => end.share,
         },
+        own_spans: QymSlice::of(&span_rows),
     };
     let mut faults = vec![Code::of(QymEdgeFault::Clear); names.len()];
     let made = shape_out("fillet/build", |out| {

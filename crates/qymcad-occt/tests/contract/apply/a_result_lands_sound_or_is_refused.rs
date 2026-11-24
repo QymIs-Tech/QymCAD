@@ -84,6 +84,7 @@ fn a_push_of_a_rim_eaten_to_strips_lands_sound_or_leaves_the_part_alone() {
         .collect();
     assert!(!long.is_empty(), "setup: the long rim edges");
     let rounding = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: long },
@@ -290,6 +291,7 @@ fn an_oversize_rounding_is_refused_and_a_small_one_lands_sound() {
         (row.body)(&mut k);
         let held = Held::read(&mut k, &[STEP]);
         let rounding = Work::Fillet(FilletAsk {
+            spans: Vec::new(),
             partial: qymcad_kernel_port::FilletPartial::Whole,
             overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Every,
@@ -381,6 +383,7 @@ fn a_body_read_back_is_checked_sound_once() {
         .collect();
     assert!(!rim.is_empty(), "setup: no edge of the top along the spline");
     let rounding = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: rim },

@@ -93,6 +93,8 @@ spec-reopens-without-operation = The tool reopens records but makes no operation
 spec-words-with-number = The text field { $key } has a number as its default; its text comes from the start of the tool
 spec-handle-on-words = A handle drives the text field { $key }, but a drag gives a length or an angle, not text
 spec-direction-on-arrow = The handle { $key } is an arrow driving a direction; a direction is turned, and only a ring turns
+# A fault of a tool spec: a handle driving the last item of a field that is not given per item.
+spec-last-item-of-one-field = The handle drives the last value of the field { $key }, which is given once, not for each value of a slot
 spec-product-set-too-few = A tool that makes one of several kinds names two kinds at least; a single kind is declared as itself
 spec-product-set-twice = A kind is named twice among the kinds a tool makes
 spec-product-set-nested = The kinds a tool makes hold another set of kinds

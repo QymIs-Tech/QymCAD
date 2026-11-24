@@ -64,6 +64,7 @@ fn the_edges_of_a_cube_keep_their_names_and_are_rounded_by_them() {
         transition: qymcad_kernel_port::RadiusTransition::Smooth,
     };
     let work = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },

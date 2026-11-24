@@ -50,6 +50,7 @@ fn integrated(piece: Piece, transition: RadiusTransition) -> f64 {
 /// What a rounding of the edge `edge` of the block took off, sound, or why not.
 fn taken(k: &mut Kernel, out: u64, edge: qymcad_kernel_port::NameId, radius: FilletRadius) -> Result<f64, String> {
     let work = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },

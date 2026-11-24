@@ -120,6 +120,7 @@ fn build(bench: &mut Bench, build: &Build) -> Option<f64> {
             let edges = TopoRef::picks(vec![bench.pick(block, line.name)]);
             let source = Bench::body_ref(block);
             let spec = FilletFeature {
+                edge_spans: Vec::new(),
                 partial: qymcad_doc::FilletPartial::Whole,
                 source,
                 edges,
@@ -290,6 +291,7 @@ fn a_fillet_by_a_chord_with_a_radius_at_a_vertex_is_refused_in_words() {
         let end = line.points.first().copied().expect("the edge has points");
         let vertex = body.vertices.iter().find(|v| v.at.distance(end) < 1e-9).map(|v| v.name).expect("its vertex");
         let spec = FilletFeature {
+            edge_spans: Vec::new(),
             partial: qymcad_doc::FilletPartial::Whole,
             source: Bench::body_ref(block),
             edges: TopoRef::picks(vec![bench.pick(block, line.name)]),
@@ -371,6 +373,7 @@ fn an_edge_given_a_radius_of_its_own_takes_it() {
             Vec::new()
         };
         let spec = FilletFeature {
+            edge_spans: Vec::new(),
             partial: qymcad_doc::FilletPartial::Whole,
             source: Bench::body_ref(block),
             edges: TopoRef::picks(vec![bench.pick(block, line.name)]),
@@ -471,76 +474,6 @@ fn an_edge_in_a_set_of_a_chamfer_takes_the_size_of_its_set() {
     );
 }
 
-/// AN EDGE GIVEN A SIZE OF ITS OWN THAT THE CHAMFER DOES NOT TAKE IS REFUSED IN WORDS: the first edge of the block
-/// bevelled 1 with a set of 2 on its second edge, which the chamfer does not take, is refused
-/// `rebuild-edge-set-off-edges`, not built at 1 with the size given to nothing. Red: it was built, the set dropped
-/// unsaid.
-#[test]
-fn an_edge_given_a_size_of_its_own_off_the_edges_of_the_chamfer_is_refused_in_words() {
-    let mut bench = Bench::new("chamfer-set-off-edges");
-    let block = bench.block(BLOCK);
-    let lines = bench.body(block).lines.clone();
-    let first = lines.first().cloned().expect("the block has edges");
-    let second = lines.get(1).cloned().expect("the block has two edges");
-    let spec = ChamferFeature {
-        source: Bench::body_ref(block),
-        edges: TopoRef::picks(vec![bench.pick(block, first.name)]),
-        size: ChamferSize::Symmetric { distance: Value::literal(1.0) },
-        reference: qymcad_doc::ChamferReference {
-            face: None,
-            otherwise: qymcad_doc::FaceOfPair::First,
-            order: qymcad_doc::LegOrder::Axes,
-            turned: Vec::new(),
-        },
-        reach: qymcad_doc::EdgeReach::PickedOnly,
-        corner: qymcad_doc::ChamferCorner::Flat,
-        overflow: qymcad_doc::BlendOverflow::KeepEdge,
-        edge_sizes: vec![qymcad_doc::EdgeOwnChamfer {
-            edge: TopoRef::one(bench.pick(block, second.name)),
-            size: ChamferSize::Symmetric { distance: Value::literal(2.0) },
-        }],
-    };
-    let node = bench.feature(FeatureKind::Chamfer(spec));
-    bench.settle();
-    let state = format!("{:?}", bench.state(node));
-    assert!(state.contains("rebuild-edge-set-off-edges"), "a set off the edges of the chamfer: {state}");
-}
-
-/// AN EDGE GIVEN A RADIUS OF ITS OWN THAT THE FILLET DOES NOT ROUND IS REFUSED IN WORDS: the first edge of the block
-/// rounded R1 with a radius of 2 given to its second edge, which the fillet does not round, is refused
-/// `rebuild-edge-set-off-edges`. Red: it was built at R1, the radius given to nothing unsaid.
-#[test]
-fn an_edge_given_a_radius_of_its_own_off_the_edges_of_the_fillet_is_refused_in_words() {
-    let mut bench = Bench::new("fillet-set-off-edges");
-    let block = bench.block(BLOCK);
-    let lines = bench.body(block).lines.clone();
-    let first = lines.first().cloned().expect("the block has edges");
-    let second = lines.get(1).cloned().expect("the block has two edges");
-    let spec = FilletFeature {
-        partial: qymcad_doc::FilletPartial::Whole,
-        source: Bench::body_ref(block),
-        edges: TopoRef::picks(vec![bench.pick(block, first.name)]),
-        radius: Value::literal(1.0),
-        at_vertices: Vec::new(),
-        edge_radii: vec![qymcad_doc::EdgeOwnRadius {
-            edge: TopoRef::one(bench.pick(block, second.name)),
-            radius: Value::literal(2.0),
-        }],
-        along: Vec::new(),
-        transition: qymcad_doc::FilletTransition::Smooth,
-        reach: qymcad_doc::EdgeReach::PickedOnly,
-        corner: qymcad_doc::FilletCorner::Ball,
-        by: FilletBy::Radius,
-        section: qymcad_doc::FilletSection::Circular,
-        tangency: Value::literal(1.0),
-        overflow: qymcad_doc::BlendOverflow::KeepEdge,
-    };
-    let node = bench.feature(FeatureKind::Fillet(spec));
-    bench.settle();
-    let state = format!("{:?}", bench.state(node));
-    assert!(state.contains("rebuild-edge-set-off-edges"), "a radius off the edges of the fillet: {state}");
-}
-
 /// How the points of a fillet of [`a_point_along_an_edge_of_a_fillet_takes_its_radius_there`] are set.
 #[derive(Clone, Copy, Debug)]
 enum PointCase {
@@ -576,6 +509,7 @@ fn a_point_along_an_edge_of_a_fillet_takes_its_radius_there() {
         };
         let picked = bench.pick(block, rounded);
         let fillet = |along: Vec<qymcad_doc::PointRadius>, radius: f64| FilletFeature {
+            edge_spans: Vec::new(),
             partial: qymcad_doc::FilletPartial::Whole,
             source: Bench::body_ref(block),
             edges: TopoRef::picks(vec![picked]),
@@ -620,6 +554,7 @@ fn a_point_along_an_edge_of_a_fillet_takes_its_radius_there() {
 /// of its node built, or none where it is refused.
 fn rounded_by_rule(bench: &mut Bench, on: Id<Node>, query: TopoQuery) -> Option<f64> {
     let node = bench.feature(FeatureKind::Fillet(FilletFeature {
+        edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(on),
         edges: TopoRef { query, expect: Cardinality::AtLeastOne },

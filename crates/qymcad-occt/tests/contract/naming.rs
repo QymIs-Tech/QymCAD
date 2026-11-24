@@ -100,6 +100,7 @@ fn document(height: f64, hole: Hole) -> Vec<Shown> {
     let edge = k.edge(PRISM, Point3 { x: 10.0, y: 5.0, z: height });
     let picked = vec![PickedEdge { live: edge, place: 1, by: PickedBy::Name }];
     let fillet = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },

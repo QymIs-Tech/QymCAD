@@ -1073,6 +1073,14 @@ f-tangency-weight = Вага дотичності
 f-part-start = Початок ділянки
 # A field of a partial fillet: where the span of each edge ends, a share of its length.
 f-part-end = Кінець ділянки
+# A field of an edge of a partial fillet given a span of its own: where its span starts.
+f-part-start-of-edge = Початок ділянки ребра
+# A field of an edge of a partial fillet given a span of its own: where its span ends.
+f-part-end-of-edge = Кінець ділянки ребра
+# A switch of a partial fillet: each edge picked given a span of its own.
+cmd-span-per-edge = Ділянка в кожного ребра
+# The hint of the switch "Span per edge".
+cmd-span-per-edge-hint = Дати кожному вибраному ребру свою ділянку
 f-radius-of-edge = Радіус ребра
 cmd-radius-per-edge = Радіус у кожного ребра
 cmd-radius-per-edge-hint = Позначено — кожне вибране ребро бере радіус із поля біля нього; ребра, які заокруглення бере по дотичному ланцюжку, беруть радіус вибраного ребра, від якого йде ланцюжок.

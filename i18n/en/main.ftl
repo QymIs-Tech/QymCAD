@@ -1077,6 +1077,14 @@ f-tangency-weight = Tangency weight
 f-part-start = Start of the span
 # A field of a partial fillet: where the span of each edge ends, a share of its length.
 f-part-end = End of the span
+# A field of an edge of a partial fillet given a span of its own: where its span starts.
+f-part-start-of-edge = Start of the span of the edge
+# A field of an edge of a partial fillet given a span of its own: where its span ends.
+f-part-end-of-edge = End of the span of the edge
+# A switch of a partial fillet: each edge picked given a span of its own.
+cmd-span-per-edge = Span per edge
+# The hint of the switch "Span per edge".
+cmd-span-per-edge-hint = Give each edge picked a span of its own
 f-radius-of-edge = Radius of the edge
 f-leg-of-set = Leg of the set
 f-second-leg-of-set = Second leg of the set

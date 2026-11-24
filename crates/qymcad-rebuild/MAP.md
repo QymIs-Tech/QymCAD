@@ -499,6 +499,7 @@ What a rebuild derives from one revision of the document: the state of every nod
 - `pub struct BodyDerived` - One derived body.
 - `impl BodyDerived`
   - `pub fn face_plane(&self, face: NameId) -> Option<Plane>` - THE PLACE OF A FLAT FACE of this body, in the frame of the body: its centre (the area-weighted centre of its triangles) and its outward normal.
+  - `pub fn edge_at(&self, edge: NameId, share: qymcad_math::Relative) -> Option<qymcad_ops::EdgeAt>` - THE POINT OF AN EDGE AT `share` OF ITS LENGTH from its start, in the frame of the body, on the line the edge is drawn as ([`BodyDerived::lines`]): the one walk along an edge to a share of it (`mesh_edges::at_share`).
   - `pub fn placed_by(&self) -> ItemRef` - The item whose world placement places this body: the component it belongs to.
 - `pub enum Sheetness` - What kind of body a derived body is.
 - `pub enum ShapeHeld` - Where the exact shape of a derived body is.
@@ -1072,6 +1073,7 @@ The translators of the nodes that change a body in place: fillet, chamfer, shell
 - `struct Rounded` - The fillet of the document a radius is read for: its node, the body it rounds and its record.
 - `fn radius_of(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<FilletRadius, Refusal>` - The radius of a fillet of the document as the kernel is asked: one radius or a chord across its edges, radii at vertices and at points along the edges, or a radius of its own for each edge given one; the vertices and edges read carried into `found`.
 - `fn own_radii(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<EdgeRadius>, Refusal>` - The edges of a fillet given radii of their own, as sets of names and their radii; an edge named twice refused.
+- `fn own_spans(ctx: &Ctx<'_>, on: Rounded<'_>, found: &mut Vec<Found>) -> Result<Vec<EdgeSpan>, Refusal>` - The edges of a partial fillet given a span of their own, each set with its shares; none where the fillet rounds whole edges.
 - `struct OwnSetsOf` - The sets of edges of a blend given a size of their own, as the document picks them.
 - `struct OwnSet` - The edges of a set and the place its values are kept at.
 - `fn own_sets(ctx: &Ctx<'_>, of: OwnSetsOf<'_>, found: &mut Vec<Found>) -> Result<Vec<OwnSet>, Refusal>` - THE SETS OF EDGES OF A BLEND OF A SIZE OF THEIR OWN, each resolved with the place of its values and the edges carried on the way written to `found`; an edge named in two sets refused as `twice` says.

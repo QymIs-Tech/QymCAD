@@ -1077,6 +1077,14 @@ f-tangency-weight = Вес касательности
 f-part-start = Начало участка
 # A field of a partial fillet: where the span of each edge ends, a share of its length.
 f-part-end = Конец участка
+# A field of an edge of a partial fillet given a span of its own: where its span starts.
+f-part-start-of-edge = Начало участка ребра
+# A field of an edge of a partial fillet given a span of its own: where its span ends.
+f-part-end-of-edge = Конец участка ребра
+# A switch of a partial fillet: each edge picked given a span of its own.
+cmd-span-per-edge = Участок у каждого ребра
+# The hint of the switch "Span per edge".
+cmd-span-per-edge-hint = Дать каждому выбранному ребру свой участок
 f-radius-of-edge = Радиус ребра
 f-leg-of-set = Катет набора
 f-second-leg-of-set = Второй катет набора

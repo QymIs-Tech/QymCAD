@@ -14,7 +14,7 @@ use qymcad_doc::{
     JointRec, NameId, NameTable, Node, PlaceHint, Refusal, RelationSlot, SecondaryAxis, SideChoice, SketchRec, TopoRef,
 };
 use qymcad_kernel_port::{BodyKind, KernelRefusal, Overlap, SurfaceKind};
-use qymcad_math::{AxisLine, AxisSpan, Box3, Frame3, Length, Placement, Point3, Unit3};
+use qymcad_math::{AxisLine, AxisSpan, Box3, Frame3, Length, Placement, Point3, Relative, Unit3};
 use qymcad_mesh::MeshEdge;
 use qymcad_mesh::cylinders::CylinderSide;
 use qymcad_meshfit::{KindCounts, RecogniseSettings};
@@ -80,6 +80,11 @@ pub trait DerivedFacts {
     /// Where a face of a body stood when it was last built, in world space. `None` when the reference does not
     /// resolve to one face of the body, or the face is not planar.
     fn face_place(&self, body: BodyRef, face: &TopoRef) -> Option<FacePlace>;
+
+    /// The point of an edge of a body at `share` of its length from its start, in world space, as the body was last
+    /// built: the one place a point along an edge is drawn and dragged at. `None` when the reference does not resolve
+    /// to one edge of the body, or the edge is drawn as no line.
+    fn edge_at(&self, body: BodyRef, edge: &TopoRef, share: Relative) -> Option<EdgeAt>;
 
     /// The edges of a body a projection takes, laid into the plane of `sketch` as its curves, each with the name of
     /// the edge it comes from. `None` when the body or the sketch's seat is not built, or the source does not resolve.
@@ -387,6 +392,18 @@ pub struct AnchorAsk<'a> {
     pub secondary: &'a SecondaryAxis,
 }
 
+/// A point of an edge at a share of its length, in world space: the point, the way the edge runs on there, and the
+/// length of the edge, mm - what a drag along the edge turns into a share of it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EdgeAt {
+    /// The point.
+    pub at: Point3,
+    /// The way the edge runs on from it.
+    pub along: Unit3,
+    /// The length of the edge.
+    pub length: Length,
+}
+
 /// Where a planar face stood when it was last built, in world space: the one place of a face the rebuild seats a
 /// sketch on, drills a hole from and offsets a datum plane from, so a click turned into a shift from this place lands
 /// where the rebuild builds it.
@@ -457,6 +474,10 @@ impl DerivedFacts for NothingDerived {
     }
 
     fn anchor_frame(&self, _ask: AnchorAsk<'_>) -> Option<Frame3> {
+        None
+    }
+
+    fn edge_at(&self, _body: BodyRef, _edge: &TopoRef, _share: Relative) -> Option<EdgeAt> {
         None
     }
 

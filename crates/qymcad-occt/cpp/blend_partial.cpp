@@ -52,7 +52,7 @@ std::optional<double> middle_on(const TopoDS_Edge& piece, const TopoDS_Edge& who
 }  // namespace
 
 std::unique_ptr<QymShape> qym_spans_cut(const QymContext& cx, const QymShape& body, const std::vector<QymName>& names,
-                                        const QymSpanShares shares) {
+                                        const QymSpans& asked) {
     BRep_Builder builder;
     TopoDS_Compound cuts;
     builder.MakeCompound(cuts);
@@ -63,6 +63,8 @@ std::unique_ptr<QymShape> qym_spans_cut(const QymContext& cx, const QymShape& bo
             const QymLabel* label = body.edges.Seek(edge);
             if (label == nullptr) continue;
             const BRepAdaptor_Curve curve(edge);
+            const auto own = asked.own.find(name.bits);
+            const QymSpanShares shares = own != asked.own.end() ? own->second : asked.shares;
             const double from = at_share(curve, shares.start);
             const double to = at_share(curve, shares.end);
             spans.push_back(SpanOn{edge, *label, from, to});

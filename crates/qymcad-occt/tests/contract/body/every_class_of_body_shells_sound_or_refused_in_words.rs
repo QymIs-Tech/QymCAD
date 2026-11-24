@@ -34,6 +34,7 @@ enum Class {
 fn dressing(class: Class) -> Work {
     let fillet = |section| {
         Work::Fillet(FilletAsk {
+            spans: Vec::new(),
             partial: qymcad_kernel_port::FilletPartial::Whole,
             overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Every,

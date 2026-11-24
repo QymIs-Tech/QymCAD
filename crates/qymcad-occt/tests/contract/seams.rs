@@ -149,6 +149,7 @@ pub(crate) fn blends() -> Vec<Blend> {
             name: "a rounding R0.5",
             work: |edge| {
                 Work::Fillet(FilletAsk {
+                    spans: Vec::new(),
                     partial: qymcad_kernel_port::FilletPartial::Whole,
                     overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![edge] },
@@ -198,6 +199,7 @@ pub(crate) fn blends() -> Vec<Blend> {
             name: "every edge rounded R0.3",
             work: |_| {
                 Work::Fillet(FilletAsk {
+                    spans: Vec::new(),
                     partial: qymcad_kernel_port::FilletPartial::Whole,
                     overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Every,

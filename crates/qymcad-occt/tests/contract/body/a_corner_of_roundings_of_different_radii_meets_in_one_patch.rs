@@ -57,6 +57,7 @@ fn rounded(k: &mut Kernel, corner: FilletCorner) -> Result<(), String> {
     }
     let default = Length::mm(corner_edges()[0].radius);
     let work = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges },
@@ -148,6 +149,7 @@ fn two_radii_on_one_chain_of_tangent_edges_are_refused_in_words() {
         k.block(BLOCK, SIDE, Point3::ORIGIN);
         let upright = k.edge(BLOCK, Point3 { x: SIDE, y: 0.0, z: SIDE / 2.0 });
         let work = Work::Fillet(FilletAsk {
+            spans: Vec::new(),
             partial: qymcad_kernel_port::FilletPartial::Whole,
             overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![upright] },
@@ -162,6 +164,7 @@ fn two_radii_on_one_chain_of_tangent_edges_are_refused_in_words() {
         let half = std::f64::consts::FRAC_1_SQRT_2;
         let arc = k.edge(ROUND_EDGED, Point3 { x: SIDE - 3.0 + 3.0 * half, y: 3.0 - 3.0 * half, z: SIDE });
         let work = Work::Fillet(FilletAsk {
+            spans: Vec::new(),
             partial: qymcad_kernel_port::FilletPartial::Whole,
             overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![line, arc] },

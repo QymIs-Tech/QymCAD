@@ -571,6 +571,7 @@ The requests of the entries that work on held shapes: booleans and copies, blend
 - `pub(crate) struct QymRadiusAlong` - A radius at a point along an edge of a variable fillet: [`qymcad_kernel_port::RadiusAlong`].
 - `pub(crate) struct QymVertexRadii` - The radii of a variable fillet: at vertices and at points along the edges.
 - `pub(crate) struct QymEdgeRadiusRow` - The radius of one edge of a fillet given a radius of its own, by the edge's name.
+- `pub(crate) struct QymEdgeSpanRow` - The span of one edge of a partial fillet given a span of its own, by the edge's name.
 - `pub(crate) struct QymEdgeRadii` - The radii of a fillet given per edge.
 - `pub(crate) enum QymFilletRadius` - The radius of a fillet: [`qymcad_kernel_port::FilletRadius`].
 - `pub(crate) struct QymFilletAsk` - `qym_build_fillet`: edges rounded.
@@ -1099,7 +1100,7 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 - `fn corner_asked(asked: Asked, corner: FilletCorner) -> Asked` - The key of a rounding whose corners stand back from their vertices, told apart from one meeting there; a corner as the roundings meet adds nothing to its key.
 - `fn section_asked(asked: Asked, section: FilletSection) -> Asked` - The key of a rounding whose section is not the arc of its radius, told apart by the curve and its shoulder; the arc adds nothing to its key.
 - `pub(super) fn overflow_asked(asked: Asked, overflow: BlendOverflow) -> Asked` - The key of a blend kept on its surface past an edge, told apart from one rolling along the edge; rolling along it adds nothing to its key.
-- `fn partial_asked(asked: Asked, partial: FilletPartial) -> Asked` - The key of a rounding of a span of each edge, told apart by the shares the span runs between; the whole edge adds nothing to its key.
+- `fn partial_asked(asked: Asked, partial: FilletPartial, spans: &[EdgeSpan]) -> Asked` - The key of a rounding of a span of each edge, told apart by the shares the span runs between; the whole edge adds nothing to its key.
 - `const PARTIAL_ASKED: u8` - The tag of a rounding of a span of each edge, in the key of its node.
 - `const OVERFLOW_ASKED: u8` - The tag of a blend kept on its surface past an edge, in the key of its node.
 - `const SECTION_ASKED: u8` - The tag of a rounding whose section is not the arc, in the key of its node.

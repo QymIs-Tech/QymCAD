@@ -295,17 +295,7 @@ impl Scope<'_> {
             .iter()
             .map(|notice| self.notice(notice).ok_or(AnswerFault::Phrase))
             .collect::<Result<_, AnswerFault>>()?;
-        let handles = derived
-            .handles
-            .iter()
-            .map(|handle| {
-                Ok(HandlePlace {
-                    handle: HandleKey::new(&handle.handle).map_err(|_| AnswerFault::Code)?,
-                    at: point3_in(handle.at),
-                    dir: vector_in(handle.dir).unit().ok_or(AnswerFault::Request)?,
-                })
-            })
-            .collect::<Result<_, AnswerFault>>()?;
+        let handles = derived.handles.iter().map(handle_place).collect::<Result<_, AnswerFault>>()?;
         let offers = derived
             .offers
             .iter()
@@ -493,4 +483,14 @@ fn ghost_in(ghost: &wit_uit::Ghost, sketch: Option<Id<SketchRec>>) -> OverlayLis
         }
     }
     list
+}
+
+/// A handle of a plugin's tool laid where the plugin says, moved by the amount dragged.
+fn handle_place(handle: &wit_uit::HandlePlace) -> Result<HandlePlace, AnswerFault> {
+    Ok(HandlePlace {
+        rate: qymcad_tool::HandleRate::AsDragged,
+        handle: HandleKey::new(&handle.handle).map_err(|_| AnswerFault::Code)?,
+        at: point3_in(handle.at),
+        dir: vector_in(handle.dir).unit().ok_or(AnswerFault::Request)?,
+    })
 }

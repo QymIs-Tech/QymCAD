@@ -520,6 +520,8 @@ A handle dragged: the fields it drives moved by the drag, by the law its spec na
 - `enum Dragged` - What a drag did to the fields.
 - `pub(super) fn moved(host: &mut ToolHost, moved: &HandleMove, view: &HostView<'_>) -> Vec<HostEffect>` - A handle dragged: the fields it drives moved, the stage worked out again.
 - `fn by_amount(held: &mut HeldTool, field: &FieldKey, moved: &HandleMove, law: Law) -> Dragged` - One field moved by the amount dragged since the handle was taken, snapped by the law; a formula stays a formula.
+- `fn last_item(held: &mut HeldTool, field: &FieldKey, moved: &HandleMove, law: Law) -> Dragged` - The value of the last item of a field given per item moved by the amount dragged: the item opens at the number of the field where it holds none of its own.
+- `fn entry_by_amount(dragging: &mut Option<HandleDrag>, entry: &mut FieldEntry, moved: &HandleMove, law: Law) -> Dragged` - `entry` moved by the amount dragged since the handle was taken, snapped by the law; a formula stays a formula.
 - `fn sided_by(held: &mut HeldTool, sided: &SidedField, moved: &HandleMove, view: &HostView<'_>) -> Dragged` - A sided length moved by the amount dragged: counted from the base along the side the switch stood at when the arrow was taken, the switch turned while the count stands behind the base and the field holding its distance from the base, as the old program's arrow of an extrusion did (`drag_cmd_arrow`: `set_flip(t < 0)`, the length `\|t\|`).
 - `pub(super) fn side_of(held: &HeldTool, switch: &SwitchKey) -> Lit` - Where a switch of the tool in hand stands as the bar shows it: as the person set it, else as the tool worked it out, else its spec's default ([`super::ToolView::lit`]).
 - `fn other(side: Lit) -> Lit` - The other side.
@@ -1300,6 +1302,7 @@ The hooks of a tool. The one job owned here: say what a tool answers, as pure fu
 - `pub enum Animates` - Whether a tool in hand is told every frame of the view.
 - `pub enum Borrows` - Whether a tool in hand borrows the view.
 - `pub struct HandlePlace` - Where a handle stands and points; the interface lays it out once and both draws and hits that layout.
+- `pub enum HandleRate` - HOW MUCH OF ITS FIELD A HANDLE MOVES BY A DRAG: the amount dragged itself (mm along an arrow, deg about a ring), or that amount times `per`, a field that is not a length - a share of an edge's length moved by an arrow along the edge, `per` one over its length.
 - `pub enum Back` - What Esc steps back inside a tool.
 - `pub enum After` - What follows an applied step for a tool that continues.
 - `pub struct Made` - What an applied step made: the records, for the selection and the next step of a chain, and the step's name.

@@ -246,6 +246,7 @@ fn a_cut_put_in_below_a_rounding_joins_the_chain() {
         .map(|e| e.name)
         .expect("the top back edge");
     let rounding = bench.feature(FeatureKind::Fillet(qymcad_doc::FilletFeature {
+        edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(block),
         edges: qymcad_doc::TopoRef::picks(vec![bench.pick(block, back)]),

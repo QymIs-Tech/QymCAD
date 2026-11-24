@@ -106,6 +106,7 @@ fn work_of(k: &Kernel, blend: Blend) -> Asked {
     match blend {
         Blend::EveryEdge { radius } => {
             let work = Work::Fillet(FilletAsk {
+                spans: Vec::new(),
                 partial: qymcad_kernel_port::FilletPartial::Whole,
                 overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                 edges: EdgeChoice::Every,

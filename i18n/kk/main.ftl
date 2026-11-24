@@ -1077,6 +1077,14 @@ f-tangency-weight = Жанама салмағы
 f-part-start = Бөліктің басы
 # A field of a partial fillet: where the span of each edge ends, a share of its length.
 f-part-end = Бөліктің соңы
+# A field of an edge of a partial fillet given a span of its own: where its span starts.
+f-part-start-of-edge = Қыр бөлігінің басы
+# A field of an edge of a partial fillet given a span of its own: where its span ends.
+f-part-end-of-edge = Қыр бөлігінің соңы
+# A switch of a partial fillet: each edge picked given a span of its own.
+cmd-span-per-edge = Әр қырдың өз бөлігі
+# The hint of the switch "Span per edge".
+cmd-span-per-edge-hint = Әр таңдалған қырға өз бөлігін беру
 f-radius-of-edge = Қырдың радиусы
 cmd-radius-per-edge = Әр қырдың радиусы
 cmd-radius-per-edge-hint = Белгіленсе — әр таңдалған қыр жанындағы өрістің радиусын алады; дөңгелету жанама тізбек бойымен алатын қырлар тізбек жалғасатын таңдалған қырдың радиусын алады.

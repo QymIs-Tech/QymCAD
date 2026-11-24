@@ -27,6 +27,23 @@ fn the_part_registers_every_tool_under_contract_and_reopens_every_node_of_a_part
     assert!(unreopened.is_empty(), "nodes of a part no tool reopens: {unreopened:?}");
 }
 
+/// EVERY TOOL OF THE PART HAS A SOUND SPEC: no fault the program checks its tools for when it starts - a field naming a
+/// number its operation holds under none of its choices among them. Reported behaviour: the program refused to start,
+/// "the field tangency-weight of part.fillet names a value the operation does not hold in any of its variants".
+#[test]
+fn every_tool_of_the_part_has_a_spec_the_program_starts_with() {
+    let registry = registry();
+    let faults: Vec<String> = registry
+        .tools()
+        .iter()
+        .flat_map(|tool| {
+            let spec = tool.spec();
+            spec.faults().into_iter().map(move |fault| format!("{:?}: {fault:?}", spec.id))
+        })
+        .collect();
+    assert!(faults.is_empty(), "faults of the specs: {faults:?}");
+}
+
 /// NO KEY PRESSES A BUTTON OF A TOOL OF THE PART: the contours of a shape are clicked in the view, so the button that
 /// went back to them and its key U are gone. Reported behaviour: the button "Pick contours" stood on the bar though
 /// contours were picked in the 3D view, and it did not work as in the released program.

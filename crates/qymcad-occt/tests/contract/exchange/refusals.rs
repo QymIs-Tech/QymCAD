@@ -78,6 +78,7 @@ fn on_block(work: Work, intent: Intent) -> Ask {
 /// A fillet of `edges` at `radius`.
 fn fillet(edges: Vec<NameId>, radius: f64) -> Work {
     Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges },

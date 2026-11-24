@@ -38,6 +38,7 @@ fn a_rounding_of_an_inner_corner_fills_the_corner() {
         .map(|line| line.name)
         .expect("the inner edge where the wall meets the plate");
     let spec = FeatureKind::Fillet(FilletFeature {
+        edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(wall),
         edges: TopoRef::picks(vec![bench.pick(wall, inner)]),

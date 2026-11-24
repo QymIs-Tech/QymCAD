@@ -57,6 +57,7 @@ pub(in crate::profile) fn arrows_at(numbers: &Xyz, at: Point3, world: Placement)
     Axis3::ALL
         .into_iter()
         .map(|axis| HandlePlace {
+            rate: qymcad_tool::HandleRate::AsDragged,
             handle: numbers.arrow(axis).clone(),
             at,
             dir: world.rotation.apply_unit(axis.unit()),
@@ -70,7 +71,12 @@ pub(in crate::profile) fn arrows_at(numbers: &Xyz, at: Point3, world: Placement)
 fn rings(direction: &Xyz, at: Point3) -> Vec<HandlePlace> {
     Axis3::ALL
         .into_iter()
-        .map(|axis| HandlePlace { handle: direction.ring(axis).clone(), at, dir: axis.unit() })
+        .map(|axis| HandlePlace {
+            rate: qymcad_tool::HandleRate::AsDragged,
+            handle: direction.ring(axis).clone(),
+            at,
+            dir: axis.unit(),
+        })
         .collect()
 }
 
@@ -81,10 +87,25 @@ fn plane(keys: &Keys, state: &ToolState, read: &ToolRead<'_>) -> Vec<HandlePlace
     let Some(laid) = laid_plane(keys, state, read) else { return Vec::new() };
     let at = laid.frame.origin;
     vec![
-        HandlePlace { handle: keys.offset_arrow.clone(), at, dir: laid.away },
-        HandlePlace { handle: keys.tilt_x_ring.clone(), at, dir: laid.base.x },
-        HandlePlace { handle: keys.tilt_y_ring.clone(), at, dir: laid.tilted.y },
-        HandlePlace { handle: keys.turn_ring.clone(), at, dir: laid.tilted.normal() },
+        HandlePlace { rate: qymcad_tool::HandleRate::AsDragged, handle: keys.offset_arrow.clone(), at, dir: laid.away },
+        HandlePlace {
+            rate: qymcad_tool::HandleRate::AsDragged,
+            handle: keys.tilt_x_ring.clone(),
+            at,
+            dir: laid.base.x,
+        },
+        HandlePlace {
+            rate: qymcad_tool::HandleRate::AsDragged,
+            handle: keys.tilt_y_ring.clone(),
+            at,
+            dir: laid.tilted.y,
+        },
+        HandlePlace {
+            rate: qymcad_tool::HandleRate::AsDragged,
+            handle: keys.turn_ring.clone(),
+            at,
+            dir: laid.tilted.normal(),
+        },
     ]
 }
 

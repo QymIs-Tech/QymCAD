@@ -28,6 +28,11 @@ pub(crate) fn kind_holds(code: FeatureCode, field: FeatureField) -> bool {
                     | F::PointRadius(_)
                     | F::Distance
                     | F::Rho
+                    | F::TangencyWeight
+                    | F::PartStart
+                    | F::PartEnd
+                    | F::OwnPartStart(_)
+                    | F::OwnPartEnd(_)
             )
         }
         FeatureCode::Chamfer => matches!(

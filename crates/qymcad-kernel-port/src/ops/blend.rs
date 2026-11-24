@@ -126,6 +126,21 @@ pub struct FilletAsk {
     pub overflow: BlendOverflow,
     /// How much of each edge it rounds.
     pub partial: FilletPartial,
+    /// The edges of a partial rounding given a span of their own; empty otherwise, every edge at the span of
+    /// `partial`.
+    pub spans: Vec<EdgeSpan>,
+}
+
+/// Edges of a partial rounding given a span of their own: where it starts and ends, shares of each edge's length from
+/// its first vertex, `start` before `end`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EdgeSpan {
+    /// The edges.
+    pub edges: Vec<NameId>,
+    /// Where their span starts.
+    pub start: Relative,
+    /// Where it ends.
+    pub end: Relative,
 }
 
 /// HOW MUCH OF EACH EDGE A ROUNDING TAKES: the whole edge, or the span of it from `start` to `end`, shares of its

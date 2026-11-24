@@ -36,6 +36,11 @@ impl FaceArrow {
             return Vec::new();
         };
         let size = usual::field_number(state, &self.field, read).unwrap_or(0.0);
-        vec![HandlePlace { handle: self.handle.clone(), at: face.origin + face.normal.get() * size, dir: face.normal }]
+        vec![HandlePlace {
+            rate: qymcad_tool::HandleRate::AsDragged,
+            handle: self.handle.clone(),
+            at: face.origin + face.normal.get() * size,
+            dir: face.normal,
+        }]
     }
 }

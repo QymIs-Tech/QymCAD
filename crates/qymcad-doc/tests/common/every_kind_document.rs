@@ -307,7 +307,10 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
     let at_point = rows.literal();
     let start = rows.literal();
     let end = rows.literal();
+    let own_start = rows.literal();
+    let own_end = rows.literal();
     let fillet = FilletFeature {
+        edge_spans: vec![EdgeOwnSpan { edge: edge_picks(1), start: own_start.value, end: own_end.value }],
         partial: FilletPartial::Span { start: start.value, end: end.value },
         source: on.body,
         edges: edge_picks(PICKED_EDGES),
@@ -326,6 +329,14 @@ fn modifiers(edit: &mut Edit<'_>, on: Modified, rows: &mut Rows) -> Modifiers {
     let fillet = fixture::node(edit, on.part, FeatureKind::Fillet(fillet));
     rows.keep("fillet start of its span".to_owned(), feature(fillet, FeatureField::PartStart), start.number);
     rows.keep("fillet end of its span".to_owned(), feature(fillet, FeatureField::PartEnd), end.number);
+    let span_slot = EdgeSlot { index: 0 };
+    let own_start_key = feature(fillet, FeatureField::OwnPartStart(span_slot));
+    rows.keep("fillet start of the span of an edge".to_owned(), own_start_key, own_start.number);
+    rows.keep(
+        "fillet end of the span of an edge".to_owned(),
+        feature(fillet, FeatureField::OwnPartEnd(span_slot)),
+        own_end.number,
+    );
     rows.keep("fillet radius".to_owned(), feature(fillet, FeatureField::Radius), radius.number);
     let vertex = feature(fillet, FeatureField::VertexRadius(VertexSlot { index: 0 }));
     rows.keep("fillet radius at a vertex".to_owned(), vertex, at_vertex.number);

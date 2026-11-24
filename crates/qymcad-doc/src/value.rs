@@ -295,6 +295,10 @@ pub enum FeatureField {
     PartStart,
     /// Where the span of each edge a partial fillet rounds ends, a share of the edge's length.
     PartEnd,
+    /// Where the span of one edge of a partial fillet given a span of its own starts.
+    OwnPartStart(EdgeSlot),
+    /// Where the span of one edge of a partial fillet given a span of its own ends.
+    OwnPartEnd(EdgeSlot),
     /// The radius of one edge of a fillet given a radius of its own.
     OwnRadius(EdgeSlot),
     /// How far along its edge a point of a variable fillet stands, a share of the edge's length.

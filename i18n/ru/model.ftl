@@ -444,6 +444,8 @@ rebuild-edge-radii-mixed = Скругление, рёбрам которого �
 rebuild-span-with-laws = Скругление участка ребра берёт один радиус: радиусы в вершинах, в точках и у отдельных рёбер идут по всему ребру. Снимите «Участок ребра» или уберите эти радиусы.
 # A refusal of a fillet whose span of each edge ends where it starts or before it.
 rebuild-span-backwards = Участок каждого ребра скругления кончается там же, где начинается, или раньше: поставьте конец дальше начала.
+# A refusal of a partial fillet whose edge is given a span of its own twice.
+rebuild-edge-span-twice = Ребру скругления свой участок задан дважды: оставьте один.
 # A fillet refusal: one edge given a radius of its own twice.
 rebuild-edge-radius-twice = Одному ребру скругления свой радиус задан дважды. Задайте ему один радиус.
 rebuild-edge-size-twice = Одно ребро фаски входит в два набора со своим размером. Оставьте его в одном наборе.

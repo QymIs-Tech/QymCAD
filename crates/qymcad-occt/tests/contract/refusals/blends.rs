@@ -16,6 +16,7 @@ fn tangent_chain(k: &mut Kernel) -> Chain {
     k.block(BLOCK, 10.0, Point3::ORIGIN);
     let upright = k.edge(BLOCK, Point3 { x: 10.0, y: 0.0, z: 5.0 });
     let round = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![upright] },
@@ -79,6 +80,7 @@ fn full_rounds() -> Vec<Row> {
             k.apply(Ask::on(
                 Lands { body: OUT, from: BLOCK },
                 Work::Fillet(FilletAsk {
+                    spans: Vec::new(),
                     partial: qymcad_kernel_port::FilletPartial::Whole,
                     overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![rim] },
@@ -99,6 +101,7 @@ fn stop_angle_varies(k: &mut Kernel) -> Result<Landed, KernelRefusal> {
     k.apply(Ask::on(
         Lands { body: OUT, from: OBTUSE },
         Work::Fillet(FilletAsk {
+            spans: Vec::new(),
             partial: qymcad_kernel_port::FilletPartial::Whole,
             overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![low] },
@@ -137,6 +140,7 @@ fn roundings() -> Vec<Row> {
                 ];
                 let edges = corner.iter().map(|at| k.edge(BLOCK, *at)).collect();
                 let work = Work::Fillet(FilletAsk {
+                    spans: Vec::new(),
                     partial: qymcad_kernel_port::FilletPartial::Whole,
                     overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges },
@@ -154,6 +158,7 @@ fn roundings() -> Vec<Row> {
                 // given R1 and R2 the line and the arc are one contour of two radii
                 let Chain { line, arc } = tangent_chain(k);
                 let work = Work::Fillet(FilletAsk {
+                    spans: Vec::new(),
                     partial: qymcad_kernel_port::FilletPartial::Whole,
                     overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![line, arc] },
@@ -180,6 +185,7 @@ fn roundings() -> Vec<Row> {
                     crate::contract::fixture::tee(k, crate::contract::fixture::TeeAt { upright: BLOCK, tee: OBTUSE });
                 let edge = k.edge(OBTUSE, at);
                 let work = Work::Fillet(FilletAsk {
+                    spans: Vec::new(),
                     partial: qymcad_kernel_port::FilletPartial::Whole,
                     overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![edge] },

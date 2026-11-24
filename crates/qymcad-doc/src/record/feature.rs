@@ -7,8 +7,8 @@ use super::{AnyId, ContourRec, Id, Node, RefSet, Walk, Walker, walk_body, walk_i
 use super::topo::topo;
 use crate::records::{
     ArrayAxis, ArrayRow, AugerFeature, AxisOnBody, BodyAxis, BodyBooleanFeature, ChamferFeature, ChamferReference,
-    CircularArrayFeature, Combine, DraftFeature, EdgeOwnChamfer, EdgeOwnRadius, EdgePath, EdgeStep, Extent,
-    FaceCopyFeature, FaceRef, FaceSection, FeatureKind, FeaturePlane, FilletFeature, HoleFeature, HolePlace,
+    CircularArrayFeature, Combine, DraftFeature, EdgeOwnChamfer, EdgeOwnRadius, EdgeOwnSpan, EdgePath, EdgeStep,
+    Extent, FaceCopyFeature, FaceRef, FaceSection, FeatureKind, FeaturePlane, FilletFeature, HoleFeature, HolePlace,
     ImportFeature, InstanceFeature, LinearArrayFeature, LoftFeature, LoftResult, MeshPieceFeature,
     MeshRecognisedFeature, MeshSolidFeature, MirrorFeature, MirrorPartFeature, MoveFeature, OffsetSurfaceFeature,
     PatchFeature, PieceFeature, PointRadius, PrimitiveFeature, PrismFeature, PushFaceFeature, RemoveFaceFeature,
@@ -267,11 +267,16 @@ fn finishes(w: &mut dyn Walker, kind: &mut FeatureKind) {
             tangency: _,
             overflow: _,
             partial: _,
+            edge_spans,
         }) => {
             walk_body(w, source);
             topo(w, edges);
             for own in edge_radii {
                 let EdgeOwnRadius { edge, radius: _ } = own;
+                topo(w, edge);
+            }
+            for own in edge_spans {
+                let EdgeOwnSpan { edge, start: _, end: _ } = own;
                 topo(w, edge);
             }
             for point in along {

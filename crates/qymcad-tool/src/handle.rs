@@ -97,6 +97,9 @@ pub enum Drives {
     /// written back as the numbers of the turned direction, its length kept; a turn of a direction has no term to
     /// add to a formula.
     Direction(DirectionFields),
+    /// The value of the last item of a field given per item of its slot ([`crate::FieldValue::PerItem`]), by the amount
+    /// dragged: the point along an edge set last, dragged along the edge. With one item or none, the field itself.
+    LastItem(FieldKey),
     /// One field holding a length from the base of the arrow and the switch saying which side it goes to: dragged back
     /// past the base, the switch turns and the field holds the distance on the other side. The field is written as a
     /// number, as the old program's arrow of an extrusion wrote it (`drag_cmd_arrow`).
@@ -128,7 +131,7 @@ impl Drives {
     #[must_use]
     pub fn fields(&self) -> Vec<&FieldKey> {
         match self {
-            Drives::Field(field) => vec![field],
+            Drives::Field(field) | Drives::LastItem(field) => vec![field],
             Drives::Direction(direction) => vec![&direction.x, &direction.y, &direction.z],
             Drives::Sided(sided) => vec![&sided.field],
         }

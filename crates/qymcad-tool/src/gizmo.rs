@@ -130,6 +130,7 @@ impl MoveGizmo {
         self.numbers
             .iter()
             .map(|one| HandlePlace {
+                rate: crate::HandleRate::AsDragged,
                 handle: one.handle.clone(),
                 at: frame.at,
                 dir: frame.axes.apply_unit(axis_of(one.number).unit()),

@@ -620,6 +620,7 @@ What the hooks of a tool are handed and what they answer, across the boundary.
 - `pub(crate) fn back_in(back: &wit_uit::Back) -> Result<Back, AnswerFault>` - What Esc releases, as the plugin answered.
 - `pub(crate) fn after_in(after: &wit_uit::After) -> Result<After, AnswerFault>` - What follows an applied step, as the plugin answered.
 - `fn ghost_in(ghost: &wit_uit::Ghost, sketch: Option<Id<SketchRec>>) -> OverlayList` - Lines and points a tool draws over the view: lines of space in the world, lines of a sheet in the frame of the sketch open, each at the width of an edge, each point a dot.
+- `fn handle_place(handle: &wit_uit::HandlePlace) -> Result<HandlePlace, AnswerFault>` - A handle of a plugin's tool laid where the plugin says, moved by the amount dragged.
 
 ## `qymcad_plugin_host::wire::ids`
 

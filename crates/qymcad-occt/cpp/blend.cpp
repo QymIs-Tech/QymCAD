@@ -673,8 +673,15 @@ extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* 
             return qym_fault("fillet", "a span of an edge of no known form, or not inside the edge");
         // A SPAN OF EACH EDGE: the edges cut at its ends, the middle pieces rounded alone - stopped at the cuts, cut
         // square there by the kernel's cap
-        const std::unique_ptr<QymShape> cut =
-            qym_spans_cut(*cx, *ask->source, job.names, QymSpanShares{ask->part_start, ask->part_end});
+        if (!qym_slice_ok(ask->own_spans)) return qym_fault("fillet", "a list of spans with items behind a null pointer");
+        QymSpans spans{QymSpanShares{ask->part_start, ask->part_end}, {}};
+        for (const QymEdgeSpanRow& row : qym_items(ask->own_spans)) {
+            if (!(row.start > 0.0) || !(row.end < 1.0) || !(row.start < row.end))
+                return qym_fault("fillet", "a span of an edge of its own not inside the edge");
+            if (!spans.own.emplace(row.edge.bits, QymSpanShares{row.start, row.end}).second)
+                return qym_fault("fillet", "an edge given two spans of its own");
+        }
+        const std::unique_ptr<QymShape> cut = qym_spans_cut(*cx, *ask->source, job.names, spans);
         if (!cut) return qym_blend_not_built("the edges could not be cut at the ends of the span", "fillet/span");
         job.chain = QymChainReach::Asked;
         return blend(*cx, *cut, job, out, faults);

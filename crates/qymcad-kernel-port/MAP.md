@@ -178,6 +178,7 @@ The ask records of fillets and chamfers. The size of a blend is the one length t
 - `pub enum FilletRadius` - The radius of a fillet.
 - `pub struct EdgeRadius` - A set of the edges of a fillet and its radius.
 - `pub struct FilletAsk` - A fillet.
+- `pub struct EdgeSpan` - Edges of a partial rounding given a span of their own: where it starts and ends, shares of each edge's length from its first vertex, `start` before `end`.
 - `pub enum FilletPartial` - HOW MUCH OF EACH EDGE A ROUNDING TAKES: the whole edge, or the span of it from `start` to `end`, shares of its length from its first vertex, `start` before `end`; the rest left sharp, each end of the span cut square by a flat cap.
 - `pub enum FilletSection` - THE CURVE ACROSS A ROUNDING, between the lines the ball of its radius touches its two faces along: the arc of that ball; a conic of shoulder `rho` tangent to the faces there; or a curve that bends at each face as the face bends across their line of touch, continuous in curvature with them.
 - `pub enum FilletCorner` - HOW THE ROUNDINGS MEET AT A CORNER of three or more: in the patch the kernel rolls there (a ball where the radii are equal), or each stopped `distance` from the vertex along it and the corner filled between the ends.

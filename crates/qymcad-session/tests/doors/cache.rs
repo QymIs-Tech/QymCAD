@@ -146,6 +146,7 @@ fn a_rounding_run_out_to_nothing_opens_from_its_cache_saying_so() {
         .map(|line| line.name)
         .expect("the upper edge of the crossing");
     let rounding = bench.feature(FeatureKind::Fillet(FilletFeature {
+        edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(tee),
         edges: TopoRef::picks(vec![bench.pick(tee, edge)]),

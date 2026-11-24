@@ -35,6 +35,7 @@ fn rounded(threads: ThreadCount) -> Rounded {
     let mut k = Kernel::with_threads(threads);
     k.block(1, 10.0, Point3 { x: 0.0, y: 0.0, z: 0.0 });
     let fillet = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Every,
@@ -101,6 +102,7 @@ fn cleaned(threads: ThreadCount) -> Cleaned {
     k.apply(Ask::new_body(1, slab)).expect("the slab");
     let edge = k.edge(1, Point3 { x: 4.0, y: 10.0, z: 10.0 });
     let rounding = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },

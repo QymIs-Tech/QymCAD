@@ -28,8 +28,8 @@ use qymcad_mesh::cylinders::{Around, CylinderSide, analyse};
 use qymcad_mesh::{EdgeShape, MeshEdge, TriangleIndex};
 use qymcad_ops::{
     AnchorAsk, BlendChainAsk, BodyFacts, BodyMade, ChainFacts, Clash, ClashFacts, DatumAt, DerivedFacts, DragLead,
-    EdgeFacts, FaceAxis, FaceFacts, FacePlace, Grab, KindFacts, KindsAsk, MeshCounts, PlacedComponent, ProjSource,
-    ProjectedEdge, PullAsk, PullFacts, PullMechanism, RoundFace, RuleState, drag_lead,
+    EdgeAt, EdgeFacts, FaceAxis, FaceFacts, FacePlace, Grab, KindFacts, KindsAsk, MeshCounts, PlacedComponent,
+    ProjSource, ProjectedEdge, PullAsk, PullFacts, PullMechanism, RoundFace, RuleState, drag_lead,
 };
 use qymcad_rebuild::{
     BodyDerived, BodyKey, ChainAnswer, ChainAsk, DatumPlace, Derived, FreedomAsk, FreedomMemo, InterferenceAnswer,
@@ -311,6 +311,16 @@ impl DerivedFacts for Facts {
 
     fn anchor_frame(&self, ask: AnchorAsk<'_>) -> Option<Frame3> {
         self.derived.anchor_frame(&self.state, ask)
+    }
+
+    /// The rebuild's one point of an edge at a share of it ([`BodyDerived::edge_at`]), carried into the world with its
+    /// body.
+    fn edge_at(&self, body: BodyRef, edge: &TopoRef, share: qymcad_math::Relative) -> Option<EdgeAt> {
+        let key = BodyKey::from(body);
+        let name = self.one_name(edge, key)?;
+        let local = self.derived.body(key)?.edge_at(name, share)?;
+        let world = self.world_of_body(key)?;
+        Some(EdgeAt { at: world.point(local.at), along: world.rotation.apply_unit(local.along), length: local.length })
     }
 
     /// The rebuild's one place of a flat face ([`BodyDerived::face_plane`]), its frame laid in the frame of the body

@@ -85,6 +85,7 @@ fn rows_that_change_faces() -> Vec<Row> {
             source: BEVELLED,
             work: |_| {
                 Work::Fillet(FilletAsk {
+                    spans: Vec::new(),
                     partial: qymcad_kernel_port::FilletPartial::Whole,
                     overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Every,

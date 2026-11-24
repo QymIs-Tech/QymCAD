@@ -16,6 +16,7 @@ mod idle_refused;
 mod incremental;
 mod interference;
 mod lost_reference;
+mod own_sets;
 mod quality;
 mod same_result;
 mod up_to;

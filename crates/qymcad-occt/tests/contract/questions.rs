@@ -34,6 +34,7 @@ fn the_normal_of_a_surface_is_read_at_the_middle_of_its_own_bounds() {
 
     k.block(BLOCK + 10, 20.0, Point3 { x: 0.0, y: 0.0, z: 0.0 });
     let work = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Every,

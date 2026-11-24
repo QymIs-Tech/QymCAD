@@ -19,8 +19,8 @@ use qymcad_ops::DragSnap;
 use super::step::unknown;
 use super::{HandleMove, HeldTool, HostEffect, HostView, ToolHost, refresh};
 use crate::{
-    DirectionFields, Drives, FieldEntry, FieldInput, FieldKey, FieldOrigin, HandleKey, HandleKind, HandleSnap, Lit,
-    NameEntry, SidedField, SwitchKey,
+    DirectionFields, Drives, FieldEntry, FieldInput, FieldKey, FieldOrigin, FieldValue, HandleKey, HandleKind,
+    HandleSnap, ItemField, Lit, NameEntry, SidedField, SwitchKey,
 };
 
 /// A drag of a handle that drives one field, while the handle is held: where the field stood when it was taken, the
@@ -90,6 +90,7 @@ pub(super) fn moved(host: &mut ToolHost, moved: &HandleMove, view: &HostView<'_>
     let law = Law { snap, motion };
     let dragged = match &handle.drives {
         Drives::Field(field) => by_amount(held, field, moved, law),
+        Drives::LastItem(field) => last_item(held, field, moved, law),
         Drives::Direction(direction) => turned(held, moved, direction, view),
         Drives::Sided(sided) => sided_by(held, sided, moved, view),
     };
@@ -105,16 +106,41 @@ fn by_amount(held: &mut HeldTool, field: &FieldKey, moved: &HandleMove, law: Law
     let Some(entry) = held.state.fields.get_mut(field) else {
         return Dragged::Unknown(field.clone());
     };
-    let mut drag =
-        held.dragging.take().filter(|drag| drag.handle == moved.handle && drag.laid == entry.input).unwrap_or_else(
-            || HandleDrag {
-                handle: moved.handle.clone(),
-                start: entry.input.clone(),
-                raw: 0.0,
-                laid: entry.input.clone(),
-                side: Lit::Off,
-            },
-        );
+    entry_by_amount(&mut held.dragging, entry, moved, law)
+}
+
+/// The value of the last item of a field given per item moved by the amount dragged: the item opens at the number of
+/// the field where it holds none of its own. With one item or none the field itself moves.
+fn last_item(held: &mut HeldTool, field: &FieldKey, moved: &HandleMove, law: Law) -> Dragged {
+    let Some(FieldValue::PerItem(per)) = held.tool.spec().field(field).map(|spec| &spec.value) else {
+        return Dragged::Unknown(field.clone());
+    };
+    let count = held.state.values(&per.slot).len();
+    let Some(last) = count.checked_sub(1).and_then(|at| u32::try_from(at).ok()).filter(|at| *at > 0) else {
+        return by_amount(held, field, moved, law);
+    };
+    let Some(own) = held.state.fields.get(field).cloned() else {
+        return Dragged::Unknown(field.clone());
+    };
+    // the item's own number opens at the field's, without the field's name: a name is the field's own
+    let entry = held.state.per_item.entry(ItemField { field: field.clone(), item: last }).or_insert_with(|| {
+        own.input.value().map_or_else(|| own.clone(), |input| FieldEntry::of_input(input, FieldOrigin::Dragged))
+    });
+    entry_by_amount(&mut held.dragging, entry, moved, law)
+}
+
+/// `entry` moved by the amount dragged since the handle was taken, snapped by the law; a formula stays a formula.
+fn entry_by_amount(dragging: &mut Option<HandleDrag>, entry: &mut FieldEntry, moved: &HandleMove, law: Law) -> Dragged {
+    let mut drag = dragging
+        .take()
+        .filter(|drag| drag.handle == moved.handle && drag.laid == entry.input)
+        .unwrap_or_else(|| HandleDrag {
+            handle: moved.handle.clone(),
+            start: entry.input.clone(),
+            raw: 0.0,
+            laid: entry.input.clone(),
+            side: Lit::Off,
+        });
     drag.raw += moved.by;
     let by = law.snap.amount(drag.raw, law.motion);
     let moved_input = match &drag.start {
@@ -124,13 +150,13 @@ fn by_amount(held: &mut HeldTool, field: &FieldKey, moved: &HandleMove, law: Law
         FieldInput::Unreadable(_) | FieldInput::Words => None,
     };
     let Some(input) = moved_input else {
-        held.dragging = Some(drag);
+        *dragging = Some(drag);
         return Dragged::Still;
     };
     let name = entry.name.clone();
     *entry = FieldEntry::of_input(&input, FieldOrigin::Dragged).named(name);
     drag.laid = entry.input.clone();
-    held.dragging = Some(drag);
+    *dragging = Some(drag);
     Dragged::Moved
 }
 

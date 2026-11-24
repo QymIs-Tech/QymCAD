@@ -177,7 +177,9 @@ pub fn field_spec(field: FeatureField) -> ValueSpec {
         | FeatureField::TangencyWeight
         | FeatureField::PointShare(_)
         | FeatureField::PartStart
-        | FeatureField::PartEnd => any(Quantity::Ratio),
+        | FeatureField::PartEnd
+        | FeatureField::OwnPartStart(_)
+        | FeatureField::OwnPartEnd(_) => any(Quantity::Ratio),
         FeatureField::RecogniseTolerance | FeatureField::Scale => any(Quantity::Scale),
         FeatureField::Sides | FeatureField::Count(_) => instances(),
         FeatureField::Starts => count(Bounds { min: 1.0, max: f64::from(Limits::MAX_HELIX_STARTS) }),

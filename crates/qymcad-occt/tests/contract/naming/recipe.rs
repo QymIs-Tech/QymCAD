@@ -325,6 +325,7 @@ fn every_blend_names_its_surface_after_the_place_of_its_edge_in_the_pick() {
             work: |e| {
                 let radius = FilletRadius::Constant { radius: Length::mm(2.0) };
                 Work::Fillet(FilletAsk {
+                    spans: Vec::new(),
                     partial: qymcad_kernel_port::FilletPartial::Whole,
                     overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![e] },
@@ -346,6 +347,7 @@ fn every_blend_names_its_surface_after_the_place_of_its_edge_in_the_pick() {
                     transition: qymcad_kernel_port::RadiusTransition::Smooth,
                 };
                 Work::Fillet(FilletAsk {
+                    spans: Vec::new(),
                     partial: qymcad_kernel_port::FilletPartial::Whole,
                     overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![e] },
@@ -469,6 +471,7 @@ fn two_picks_found_on_one_edge_name_its_surface_after_the_pick_holding_it_by_its
         let by = |place: u16| if place == named_at { PickedBy::Name } else { PickedBy::Translation };
         let picked = [1_u16, 2].into_iter().map(|place| PickedEdge { live: edge, place, by: by(place) }).collect();
         let work = Work::Fillet(FilletAsk {
+            spans: Vec::new(),
             partial: qymcad_kernel_port::FilletPartial::Whole,
             overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![edge] },

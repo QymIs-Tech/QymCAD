@@ -378,6 +378,18 @@ impl BodyDerived {
         named.face.normal().map(|normal| Plane { origin: named.face.centroid(), normal })
     }
 
+    /// THE POINT OF AN EDGE AT `share` OF ITS LENGTH from its start, in the frame of the body, on the line the edge is
+    /// drawn as ([`BodyDerived::lines`]): the one walk along an edge to a share of it (`mesh_edges::at_share`). `None`
+    /// for a name the body draws no edge under, or a line with no length.
+    #[must_use]
+    pub fn edge_at(&self, edge: NameId, share: qymcad_math::Relative) -> Option<qymcad_ops::EdgeAt> {
+        let line = self.lines.iter().find(|l| l.name == edge)?;
+        let on = crate::mesh_edges::at_share(&line.points, share.share)?;
+        let along = (*line.points.get(on.chord + 1)? - *line.points.get(on.chord)?).unit()?;
+        let length = qymcad_math::measure::CurveLength::along(&line.points)?.length();
+        Some(qymcad_ops::EdgeAt { at: on.at, along, length })
+    }
+
     /// The item whose world placement places this body: the component it belongs to. A body of a part stands where
     /// its part stands; the copy of a component pattern is a body of the pattern's node owned by the copy, and stands
     /// where the copy stands.

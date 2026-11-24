@@ -58,6 +58,7 @@ impl Form {
         let edges = EdgeChoice::Named { edges };
         match self {
             Form::Round => Work::Fillet(FilletAsk {
+                spans: Vec::new(),
                 partial: qymcad_kernel_port::FilletPartial::Whole,
                 overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                 edges,
@@ -120,6 +121,7 @@ fn posts(k: &mut Kernel) {
     .map(|at| k.edge(BLOCK, at))
     .collect();
     let work = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: uprights },
@@ -245,6 +247,7 @@ fn the_edges_a_blend_takes_along_its_chain_are_known_before_it_is_built() {
     }
     let rounded = |k: &mut Kernel, edges: Vec<NameId>, body: u64| {
         let work = Work::Fillet(FilletAsk {
+            spans: Vec::new(),
             partial: qymcad_kernel_port::FilletPartial::Whole,
             overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges },

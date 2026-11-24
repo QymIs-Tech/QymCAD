@@ -80,6 +80,7 @@ fn new_tools() -> Vec<Tool> {
                 let a_first = a.z.total_cmp(&b.z).then(a.x.abs().total_cmp(&b.x.abs())).is_le();
                 let lower = if a_first { a } else { b };
                 Work::Fillet(FilletAsk {
+                    spans: Vec::new(),
                     partial: qymcad_kernel_port::FilletPartial::Whole,
                     overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![edge.edge.name] },
@@ -279,6 +280,7 @@ fn an_upright_edge_under_the_seam_of_a_cylinder_takes_a_rounding_and_a_bevel_of_
             name: "a rounding R1",
             work: BlendWork::Named(|edge| {
                 Work::Fillet(FilletAsk {
+                    spans: Vec::new(),
                     partial: qymcad_kernel_port::FilletPartial::Whole,
                     overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                     edges: EdgeChoice::Named { edges: vec![edge] },
@@ -410,6 +412,7 @@ fn post_and_boss(k: &mut Kernel, r: f64) -> Vec<String> {
         return faults;
     }
     let rounding = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: meeting },

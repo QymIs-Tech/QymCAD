@@ -65,6 +65,7 @@ struct Sample {
 /// A fillet of `edges` of 2.
 fn a_fillet(edges: EdgeChoice) -> Work {
     Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges,

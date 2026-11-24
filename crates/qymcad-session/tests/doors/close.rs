@@ -37,6 +37,7 @@ fn running(running: Running, intent: CloseIntent) -> Bench {
             let block = bench.block(Vec3 { x: 40.0, y: 30.0, z: 10.0 });
             let edge = bench.edges_at(block, 10.0).first().copied().expect("an edge on the top of the block");
             let rounding = bench.create(FeatureKind::Fillet(FilletFeature {
+                edge_spans: Vec::new(),
                 partial: qymcad_doc::FilletPartial::Whole,
                 source: Bench::body_ref(block),
                 edges: TopoRef::picks(vec![bench.pick(block, edge)]),

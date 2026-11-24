@@ -194,6 +194,7 @@ fn a_body_deleted_alone_leaves_nothing_of_it_and_its_rounding_red() {
     });
     let edge = bench.edges_at(base, 10.0).into_iter().next().expect("a top edge");
     let spec = FeatureKind::Fillet(qymcad_doc::FilletFeature {
+        edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(base),
         edges: qymcad_doc::TopoRef::picks(vec![bench.pick(base, edge)]),

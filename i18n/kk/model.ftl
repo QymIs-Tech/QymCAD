@@ -428,8 +428,12 @@ rebuild-edge-radii-mixed = Қырларына өз радиустары бері
 rebuild-span-with-laws = Қыр бөлігін дөңгелектеу бір радиус алады: төбелердегі, нүктелердегі және жеке қырлардың радиустары бүкіл қыр бойымен жүреді. «Қырдың бөлігі» белгісін алыңыз не ол радиустарды өшіріңіз.
 # A refusal of a fillet whose span of each edge ends where it starts or before it.
 rebuild-span-backwards = Дөңгелектеудің әр қыр бөлігі басталған жерде не одан бұрын бітеді: соңын басынан әрі қойыңыз.
+# A refusal of a partial fillet whose edge is given a span of its own twice.
+rebuild-edge-span-twice = Дөңгелектеу қырына өз бөлігі екі рет берілген: біреуін қалдырыңыз.
 # A fillet refusal: one edge given a radius of its own twice.
 rebuild-edge-radius-twice = Дөңгелетудің бір қырына өз радиусы екі рет берілген. Оған бір радиус беріңіз.
+# A refusal of a chamfer whose edge is in two sets of a size of their own.
+rebuild-edge-size-twice = Фасканың бір қыры өз өлшемі бар екі жиынға кіреді. Оны бір жиында қалдырыңыз.
 rebuild-point-off-edges = Дөңгелету нүктесі ол дөңгелетпейтін қырда тұр. Бұл қырды дөңгелетуге таңдаңыз немесе нүктені алып тастаңыз.
 rebuild-points-at-one-share = Дөңгелетудің екі нүктесі қырдың бір орнында тұр. Біреуін жылжытыңыз немесе алып тастаңыз.
 rebuild-face-not-round = Бет ось бермейді: ол цилиндр, конус, сфера не тор емес. Дөңгелек бетті таңдаңыз.

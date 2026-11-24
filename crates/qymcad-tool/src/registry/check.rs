@@ -94,6 +94,11 @@ pub enum SpecFault {
         /// The field.
         field: FieldKey,
     },
+    /// A handle driving the last item of a field given once, not per item of a slot.
+    LastItemOfOneField {
+        /// The field.
+        field: FieldKey,
+    },
     /// An arrow driving a direction: a direction is turned, and only a ring turns.
     DirectionOnArrow {
         /// The handle.
@@ -152,6 +157,11 @@ impl ToolSpec {
                 && self.switch(&sided.side).is_none()
             {
                 faults.push(unknown(KeyKind::Switch, sided.side.as_str()));
+            }
+            if let Drives::LastItem(field) = &handle.drives
+                && self.field(field).is_some_and(|spec| !matches!(spec.value, FieldValue::PerItem(_)))
+            {
+                faults.push(SpecFault::LastItemOfOneField { field: field.clone() });
             }
             if matches!(handle.drives, Drives::Direction(_)) && handle.kind == HandleKind::Arrow {
                 faults.push(SpecFault::DirectionOnArrow { handle: handle.key.clone() });
@@ -372,6 +382,9 @@ impl Said for SpecFault {
             SpecFault::DirectionOnArrow { handle } => {
                 Phrase::new(key!("spec-direction-on-arrow")).with("key", text(handle.as_str()))
             }
+            SpecFault::LastItemOfOneField { field } => {
+                Phrase::new(key!("spec-last-item-of-one-field")).with("key", text(field.as_str()))
+            }
         }
     }
 
@@ -393,7 +406,8 @@ impl Said for SpecFault {
             | SpecFault::ReopensWithoutOperation
             | SpecFault::WordsWithNumber { .. }
             | SpecFault::HandleOnWords { .. }
-            | SpecFault::DirectionOnArrow { .. } => Tone::Error,
+            | SpecFault::DirectionOnArrow { .. }
+            | SpecFault::LastItemOfOneField { .. } => Tone::Error,
         }
     }
 }

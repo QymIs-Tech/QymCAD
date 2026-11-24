@@ -28,6 +28,7 @@ fn a_rounding_the_kernel_does_not_build_says_where_it_stopped() {
         let mut k = Kernel::new();
         k.cylinder(ASKED);
         let work = Work::Fillet(FilletAsk {
+            spans: Vec::new(),
             partial: qymcad_kernel_port::FilletPartial::Whole,
             overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Every,
@@ -107,6 +108,7 @@ fn a_rounding_the_kernel_does_not_build_is_refused_as_not_built_and_not_as_a_fau
     let at = crate::contract::fixture::tee(&mut k, crate::contract::fixture::TeeAt { upright: OUT + 1, tee: ASKED });
     let edge = k.edge(ASKED, at);
     let work = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },

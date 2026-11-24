@@ -488,6 +488,7 @@ fn a_question_or_a_trial_leaves_the_body_it_asks_about_as_it_was() {
 /// The top right edge of a block of 10 at the origin rounded R2, landing as body 2.
 fn rounding(edge: NameId) -> Ask {
     let work = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },

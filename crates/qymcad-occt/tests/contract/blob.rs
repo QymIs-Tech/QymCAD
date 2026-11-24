@@ -13,6 +13,7 @@ fn a_saved_body_loads_as_the_same_body() {
     first.block(1, 10.0, Point3 { x: 0.0, y: 0.0, z: 0.0 });
     let edge = first.edge(1, Point3 { x: 10.0, y: 5.0, z: 10.0 });
     let fillet = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },
@@ -45,6 +46,7 @@ fn a_body_loaded_from_its_bytes_saves_them_and_keys_its_blends_alike() {
     let edge = first.edge(1, Point3 { x: 10.0, y: 5.0, z: 10.0 });
     let fillet = |radius: f64| {
         Work::Fillet(FilletAsk {
+            spans: Vec::new(),
             partial: qymcad_kernel_port::FilletPartial::Whole,
             overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![edge] },

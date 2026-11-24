@@ -184,6 +184,7 @@ fn a_rounding_holds_its_edge_when_the_mesh_is_recognised_again() {
         .map(|e| e.name)
         .expect("the bottom front edge along X");
     let rounding = bench.feature(FeatureKind::Fillet(FilletFeature {
+        edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(recognised),
         edges: TopoRef::picks(vec![bench.pick(recognised, edge)]),
@@ -279,6 +280,7 @@ fn a_rescaled_import_holds_its_names_through_opening() {
         .map(|e| e.name)
         .expect("the top front edge");
     let rounding = bench.feature(FeatureKind::Fillet(FilletFeature {
+        edge_spans: Vec::new(),
         partial: qymcad_doc::FilletPartial::Whole,
         source: Bench::body_ref(brought),
         edges: TopoRef::picks(vec![bench.pick(brought, edge)]),

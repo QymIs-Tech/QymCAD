@@ -178,6 +178,7 @@ The facts of the latest derived data, as the checks and the writes of the operat
   - `fn free_place_beside(&self, component: Id<ComponentRec>, clear_of: &[Box3]) -> Placement` - Reported behaviour: a copy stood exactly where its original stood, and a click on it took the original.
   - `fn connector_frame(&self, connector: Id<ConnectorRec>) -> Option<Frame3>`
   - `fn anchor_frame(&self, ask: AnchorAsk<'_>) -> Option<Frame3>`
+  - `fn edge_at(&self, body: BodyRef, edge: &TopoRef, share: qymcad_math::Relative) -> Option<EdgeAt>` - The rebuild's one point of an edge at a share of it ([`BodyDerived::edge_at`]), carried into the world with its body.
   - `fn face_place(&self, body: BodyRef, face: &TopoRef) -> Option<FacePlace>` - The rebuild's one place of a flat face ([`BodyDerived::face_plane`]), its frame laid in the frame of the body and carried into the world with it, as the rebuild lays a hole's site and a sketch's seat.
   - `fn edges_in_sketch(&self, sketch: Id<SketchRec>, source: &ProjSource) -> Option<Vec<ProjectedEdge>>` - Each picked edge, or the outline of the picked face, laid by the rebuild's own rule: a tilted circle and a spline lie as the curve through the points the kernel laid the edge as.
   - `fn projected_curves(&self, sketch: Id<SketchRec>) -> Option<Vec<ProjectedEdge>>` - Every driven curve of a projection that follows its body, as the rebuild laid it again, with the edge it names.

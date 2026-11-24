@@ -206,7 +206,12 @@ impl Recipe for Splitter {
         let offset = usual::field_number(state, &self.offset, read).unwrap_or(0.0);
         let by = OffsetBy { offset, tilt_x: Angle::ZERO, tilt_y: Angle::ZERO, turn: Angle::ZERO };
         let laid = qymcad_ops::offset_plane(from, by);
-        let place = HandlePlace { handle: self.arrow.clone(), at: laid.frame.origin, dir: laid.away };
+        let place = HandlePlace {
+            rate: qymcad_tool::HandleRate::AsDragged,
+            handle: self.arrow.clone(),
+            at: laid.frame.origin,
+            dir: laid.away,
+        };
         Derived { handles: vec![place], ..Derived::default() }
     }
 

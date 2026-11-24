@@ -93,7 +93,9 @@ macro_rules! feature_fields {
                 FeatureField::StepAlong(_)
                 | FeatureField::TangencyWeight
                 | FeatureField::PartStart
-                | FeatureField::PartEnd => return None,
+                | FeatureField::PartEnd
+                | FeatureField::OwnPartStart(_)
+                | FeatureField::OwnPartEnd(_) => return None,
             })
         }
 

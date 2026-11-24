@@ -45,6 +45,7 @@ mod part_kept;
 mod part_move;
 mod part_patterns;
 mod part_placed;
+mod part_point_arrow;
 mod part_profile;
 mod part_reach;
 mod part_refused;

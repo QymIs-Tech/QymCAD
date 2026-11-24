@@ -44,7 +44,7 @@ pub use naming::{
 };
 pub use ops::{
     BlendOverflow, BlockSize, BodyOperation, BooleanAsk, ChainReach, ChamferAsk, ChamferCorner, ChamferSize, Combine,
-    Continuity, Crossing, DraftAsk, EdgeChamfer, EdgeChoice, EdgeRadius, FaceOn, FaceSet, FeatureCopy,
+    Continuity, Crossing, DraftAsk, EdgeChamfer, EdgeChoice, EdgeRadius, EdgeSpan, FaceOn, FaceSet, FeatureCopy,
     FeaturePatternAsk, FilletAsk, FilletCorner, FilletPartial, FilletRadius, FilletSection, Hand, HelicalAsk,
     HelixKind, HelixPitch, HelixRun, HoleAsk, HoleDepth, HoleSite, HoleTool, ImportAsk, Joining, LoftAsk, LoftResult,
     LoftWalls, MeshAsk, MirrorAsk, MirrorKeeps, MoveAsk, MovedNames, OffsetAsk, OpKind, PatchAsk, PatternAsk,

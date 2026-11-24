@@ -8,9 +8,9 @@ use std::collections::{HashMap, HashSet};
 
 use qymcad_kernel_port::{
     BlendOverflow, BlendStage, ChainReach, ChamferAsk, ChamferCorner, ChamferSize, EdgeChamfer, EdgeChoice, EdgeRadius,
-    EdgeScope, EdgeTakes, FilletAsk, FilletCorner, FilletEdgeIssue, FilletPartial, FilletRadius, FilletSection,
-    Junction, LandingNote, NameId, Named, PickedBy, RadiusAlong, RadiusAt, RadiusTransition, ReferenceFace,
-    RefusalReason, RoleSources,
+    EdgeScope, EdgeSpan, EdgeTakes, FilletAsk, FilletCorner, FilletEdgeIssue, FilletPartial, FilletRadius,
+    FilletSection, Junction, LandingNote, NameId, Named, PickedBy, RadiusAlong, RadiusAt, RadiusTransition,
+    ReferenceFace, RefusalReason, RoleSources,
 };
 use qymcad_math::{Length, Relative};
 
@@ -288,12 +288,21 @@ pub(super) fn fillet(ocx: &mut OpCx<'_>, ask: &FilletAsk) -> Result<Made, Refuse
                 ask.overflow,
             ),
             ask.partial,
+            &ask.spans,
         ),
     )?;
     let key = state.with(asked);
     let form = FilletForm { corner: ask.corner, section: ask.section, partial: ask.partial };
-    let on =
-        Rounding { cx: ocx.cx, memo: ocx.memo, source, state: &state, chain: ask.chain, overflow: ask.overflow, form };
+    let on = Rounding {
+        cx: ocx.cx,
+        memo: ocx.memo,
+        source,
+        state: &state,
+        chain: ask.chain,
+        overflow: ask.overflow,
+        spans: &ask.spans,
+        form,
+    };
     remembered(ocx, key, || fillet_work(on, &chosen, &ask.radius))
 }
 
@@ -336,10 +345,15 @@ pub(super) fn overflow_asked(asked: Asked, overflow: BlendOverflow) -> Asked {
 
 /// The key of a rounding of a span of each edge, told apart by the shares the span runs between; the whole edge adds
 /// nothing to its key.
-fn partial_asked(asked: Asked, partial: FilletPartial) -> Asked {
+fn partial_asked(asked: Asked, partial: FilletPartial, spans: &[EdgeSpan]) -> Asked {
     match partial {
         FilletPartial::Whole => asked,
-        FilletPartial::Span { start, end } => asked.tag(PARTIAL_ASKED).share(start).share(end),
+        FilletPartial::Span { start, end } => {
+            // each edge given a span of its own, by name and its shares: another span is another body
+            spans.iter().fold(asked.tag(PARTIAL_ASKED).share(start).share(end).count(spans.len()), |a, set| {
+                set.edges.iter().fold(a.count(set.edges.len()), |a, edge| a.name(*edge)).share(set.start).share(set.end)
+            })
+        }
     }
 }
 
@@ -373,6 +387,8 @@ struct Rounding<'a> {
     chain: ChainReach,
     /// What it does where its contact runs off its face past an edge.
     overflow: BlendOverflow,
+    /// The edges given a span of their own.
+    spans: &'a [EdgeSpan],
     /// How its roundings meet at a corner and the curve across them.
     form: FilletForm,
 }
@@ -381,7 +397,14 @@ impl Rounding<'_> {
     /// `edges` rounded together at `radius` on the body asked: a group built on a body in the same state before is
     /// answered from the memory, a copy of its body handed out.
     fn group(&self, edges: &[NameId], radius: Length) -> Result<Shape, Refused> {
-        let blended = Blended { source: self.source, edges, chain: self.chain, turned: &[], overflow: self.overflow };
+        let blended = Blended {
+            source: self.source,
+            edges,
+            chain: self.chain,
+            turned: &[],
+            overflow: self.overflow,
+            spans: self.spans,
+        };
         let group = Group { edges, radius };
         if let Some(found) = self.memo.group(self.cx, self.state, group) {
             return found;
@@ -394,8 +417,8 @@ impl Rounding<'_> {
 
 /// The fillet of the chosen edges at `radius`.
 fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Result<Made, Refused> {
-    let Rounding { cx, source, chain, overflow, .. } = on;
-    let blended = Blended { source, edges: &chosen.edges, chain, turned: &[], overflow };
+    let Rounding { cx, source, chain, overflow, spans, .. } = on;
+    let blended = Blended { source, edges: &chosen.edges, chain, turned: &[], overflow, spans };
     match radius {
         FilletRadius::Constant { radius } => {
             let radius = *radius;
@@ -553,8 +576,14 @@ fn past_room(edges: &[NameId], rooms: &[Room], radius: Length) -> Vec<FilletEdge
 /// in turn; the first that builds lands, said in yellow. Built afresh, past the memory of groups, whose key is the
 /// radius.
 fn ran_out(on: Rounding<'_>, chosen: &Chosen, radius: Length) -> Option<Made> {
-    let blended =
-        Blended { source: on.source, edges: &chosen.edges, chain: on.chain, turned: &[], overflow: on.overflow };
+    let blended = Blended {
+        source: on.source,
+        edges: &chosen.edges,
+        chain: on.chain,
+        turned: &[],
+        overflow: on.overflow,
+        spans: on.spans,
+    };
     RUN_OUT_OVER.iter().find_map(|over| {
         let shape = bridge::fillet(on.cx, blended, FilletSize::RunOut { radius, over: *over }, on.form).ok()?;
         let mut made = chosen.made(Attempted { shape, size: SizeTaken::AsAsked, sliver: CRACK });
@@ -568,8 +597,14 @@ fn ran_out(on: Rounding<'_>, chosen: &Chosen, radius: Length) -> Option<Made> {
 fn setback_refused(on: Rounding<'_>, chosen: &Chosen, size: FilletSize<'_>, refused: Refused) -> Refused {
     let FilletCorner::Setback { distance } = on.form.corner else { return chosen.scoped(refused) };
     // built afresh, not through the memory of groups: its key is the state of the body with the setback asked
-    let blended =
-        Blended { source: on.source, edges: &chosen.edges, chain: on.chain, turned: &[], overflow: on.overflow };
+    let blended = Blended {
+        source: on.source,
+        edges: &chosen.edges,
+        chain: on.chain,
+        turned: &[],
+        overflow: on.overflow,
+        spans: on.spans,
+    };
     let met = FilletForm { corner: FilletCorner::Ball, section: on.form.section, partial: on.form.partial };
     if bridge::fillet(on.cx, blended, size, met).is_ok() {
         Refused::of(RefusalReason::CornerSetbackNotBuilt { setback: distance }, "fillet/corner")
@@ -581,7 +616,8 @@ fn setback_refused(on: Rounding<'_>, chosen: &Chosen, size: FilletSize<'_>, refu
 /// Whether `edges` round together at `radius` as the door builds a size: at it, at the exact construction of its
 /// limiting case, or a hair short.
 fn size_builds(on: Rounding<'_>, edges: &[NameId], radius: Length) -> bool {
-    let blended = Blended { source: on.source, edges, chain: on.chain, turned: &[], overflow: on.overflow };
+    let blended =
+        Blended { source: on.source, edges, chain: on.chain, turned: &[], overflow: on.overflow, spans: on.spans };
     let work = |f: f64| on.group(edges, Length::mm(radius.mm * f));
     let limit = || bridge::limit(on.cx, blended, BlendSize::Fillet { radius }, LimitCorners::Apart, &[]);
     attempt(&Sized { size: radius, work: &work, limit: arc_limit(on, &limit) }).is_ok()

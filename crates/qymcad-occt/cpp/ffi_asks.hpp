@@ -340,6 +340,16 @@ struct QymEdgeRadiusRow {
 QYM_LAYOUT(QymEdgeRadiusRow, 16, 8);
 QYM_AT(QymEdgeRadiusRow, radius, 8);
 
+/// The span of one edge of a partial fillet given a span of its own, by the edge's name.
+struct QymEdgeSpanRow {
+    QymName edge;
+    double start;
+    double end;
+};
+QYM_LAYOUT(QymEdgeSpanRow, 24, 8);
+QYM_AT(QymEdgeSpanRow, start, 8);
+QYM_AT(QymEdgeSpanRow, end, 16);
+
 /// Radii per edge: `fallback` for an edge not listed.
 struct QymEdgeRadii {
     double fallback;
@@ -385,8 +395,9 @@ struct QymFilletAsk {
     QymPartial partial;  ///< how much of each edge it rounds
     double part_start;  ///< where the span of each edge starts, a share of its length; read only for `Span`
     double part_end;  ///< where it ends, a share of its length from its start, after `part_start`; read only for `Span`
+    QymSlice<QymEdgeSpanRow> own_spans;  ///< the edges given a span of their own; read only for `Span`
 };
-QYM_LAYOUT(QymFilletAsk, 136, 8);
+QYM_LAYOUT(QymFilletAsk, 152, 8);
 QYM_AT(QymFilletAsk, edges, 8);
 QYM_AT(QymFilletAsk, radius, 24);
 QYM_AT(QymFilletAsk, chain, 88);
@@ -397,6 +408,7 @@ QYM_AT(QymFilletAsk, overflow, 112);
 QYM_AT(QymFilletAsk, partial, 116);
 QYM_AT(QymFilletAsk, part_start, 120);
 QYM_AT(QymFilletAsk, part_end, 128);
+QYM_AT(QymFilletAsk, own_spans, 136);
 
 struct QymPickedFace {
     QymName face;

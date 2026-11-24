@@ -71,6 +71,7 @@ fn a_blend_built_sound_with_a_vertex_tolerant_by_millimetres_is_refused_or_lands
             k.apply(Ask { intent: Intent::ChangesFaces, ..Ask::new_body(BODY, land) }).expect("the body landed");
             let edges = fault.edges.iter().map(|at| k.edge(BODY, *at)).collect();
             let work = Work::Fillet(FilletAsk {
+                spans: Vec::new(),
                 partial: qymcad_kernel_port::FilletPartial::Whole,
                 overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                 edges: EdgeChoice::Named { edges },

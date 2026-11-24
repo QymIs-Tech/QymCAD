@@ -350,3 +350,92 @@ fn a_wall_outward_over_a_concave_rounding_it_swallows_is_built() {
         came.err()
     );
 }
+
+/// A PLATE WITH BOSSES STANDING ABOVE IT IS WALLED FROM ITS TOP: a plate 60 x 40 x 10 with three round bosses of R8,
+/// 20 high, standing on three of its corners and grown into it, opened at the top of the plate and walled 2 inward -
+/// built sound, holding less than the body. Reported behaviour: refused, "the result is no whole body and could not
+/// be mended", on such a part of the person's own.
+#[test]
+fn a_plate_with_bosses_above_it_is_walled_from_its_top() {
+    let mut k = Kernel::new();
+    let plate = super::fixture::block_at(
+        Vec3 { x: 60.0, y: 40.0, z: 10.0 },
+        Point3::ORIGIN,
+        qymcad_kernel_port::Combine::NewBody,
+    );
+    k.apply(Ask::new_body(1, plate)).expect("the plate");
+    let corners =
+        [Point3 { x: 0.0, y: 0.0, z: 0.0 }, Point3 { x: 60.0, y: 0.0, z: 0.0 }, Point3 { x: 30.0, y: 40.0, z: 0.0 }];
+    let mut from = 1;
+    for at in corners {
+        let into = from + 1;
+        let rod = super::fixture::Rod { radius: 8.0, height: 20.0 };
+        let boss = super::fixture::rod_at(rod, at, qymcad_kernel_port::Combine::Add);
+        k.apply(Ask::on(Lands { body: into, from }, boss, Intent::AddsVolume)).expect("a boss");
+        from = into;
+    }
+    let top = k.face(from, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: 30.0, y: 15.0, z: 10.0 });
+    let work = Work::Shell(ShellAsk {
+        reach: qymcad_kernel_port::ChainReach::Asked,
+        thickness: qymcad_math::Length::mm(2.0),
+        side: ShellSide::Inward,
+        open: vec![top],
+    });
+    let came = k.apply(Ask::on(Lands { body: WALL, from }, work, Intent::ChangesFaces));
+    let sound = came.as_ref().ok().map(|_| k.ask(&Question::Validity { body: BodyKey::from_bits(WALL) }));
+    assert!(
+        matches!(sound, Some(Answer::Validity(qymcad_kernel_port::Validity::Sound))),
+        "{:?}, {sound:?}",
+        came.err()
+    );
+    assert!(k.volume(WALL) < k.volume(from), "the wall holds no less than the body");
+}
+
+/// THE TOP FRONT EDGE OF A PLATE BETWEEN TWO BOSSES IS ROUNDED KEPT ON ITS SURFACE: the plate of
+/// [`a_plate_with_bosses_above_it_is_walled_from_its_top`], its top front edge between the bosses rounded R5 with the
+/// rounding kept on its surface - built sound and taking material off, as rolled along its edges it is. Reported
+/// behaviour: no preview and nothing built with "Keep surface" ticked on such a part of the person's own.
+#[test]
+fn the_top_front_edge_between_two_bosses_rounded_kept_on_its_surface_is_built() {
+    for overflow in [qymcad_kernel_port::BlendOverflow::KeepEdge, qymcad_kernel_port::BlendOverflow::KeepSurface] {
+        let mut k = Kernel::new();
+        let plate = super::fixture::block_at(
+            Vec3 { x: 60.0, y: 40.0, z: 10.0 },
+            Point3::ORIGIN,
+            qymcad_kernel_port::Combine::NewBody,
+        );
+        k.apply(Ask::new_body(1, plate)).expect("the plate");
+        let corners = [
+            Point3 { x: 0.0, y: 0.0, z: 0.0 },
+            Point3 { x: 60.0, y: 0.0, z: 0.0 },
+            Point3 { x: 30.0, y: 40.0, z: 0.0 },
+        ];
+        let mut from = 1;
+        for at in corners {
+            let into = from + 1;
+            let rod = super::fixture::Rod { radius: 8.0, height: 20.0 };
+            let boss = super::fixture::rod_at(rod, at, qymcad_kernel_port::Combine::Add);
+            k.apply(Ask::on(Lands { body: into, from }, boss, Intent::AddsVolume)).expect("a boss");
+            from = into;
+        }
+        let edge = k.edge(from, Point3 { x: 30.0, y: 0.0, z: 10.0 });
+        let work = Work::Fillet(qymcad_kernel_port::FilletAsk {
+            spans: Vec::new(),
+            partial: qymcad_kernel_port::FilletPartial::Whole,
+            overflow,
+            edges: qymcad_kernel_port::EdgeChoice::Named { edges: vec![edge] },
+            radius: qymcad_kernel_port::FilletRadius::Constant { radius: qymcad_math::Length::mm(5.0) },
+            chain: qymcad_kernel_port::ChainReach::Tangent,
+            corner: qymcad_kernel_port::FilletCorner::Ball,
+            section: qymcad_kernel_port::FilletSection::Circular,
+        });
+        let came = k.apply(Ask::on(Lands { body: WALL, from }, work, Intent::ChangesFaces));
+        let sound = came.as_ref().ok().map(|_| k.ask(&Question::Validity { body: BodyKey::from_bits(WALL) }));
+        assert!(
+            matches!(sound, Some(Answer::Validity(qymcad_kernel_port::Validity::Sound)))
+                && k.volume(WALL) < k.volume(from),
+            "{overflow:?}: {:?}, {sound:?}",
+            came.err()
+        );
+    }
+}

@@ -202,6 +202,7 @@ fn primitive_rows() -> Vec<Probe> {
 /// A fillet of `edges` at `radius`.
 pub(crate) fn fillet(edges: EdgeChoice, radius: f64) -> Work {
     Work::Fillet(FilletAsk {
+        spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,
         overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
         edges,

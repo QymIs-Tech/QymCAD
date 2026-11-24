@@ -25,6 +25,7 @@ use qymcad_tool::FrameHooks;
 use qymcad_tool::kit::builtin;
 
 mod contract;
+mod point_arrow;
 mod size;
 mod span;
 
@@ -238,6 +239,8 @@ struct Fillet {
     corners: SwitchKey,
     surface: SwitchKey,
     span: span::Span,
+    /// The arrow of the point set last along an edge.
+    arrow: point_arrow::PointArrow,
     setback: FieldKey,
     per_edge: SwitchKey,
     own: FieldKey,
@@ -415,7 +418,7 @@ impl Fillet {
         let corners = SwitchKey::new(SETBACK_CORNERS)?;
         let surface = SwitchKey::new(KEEP_SURFACE)?;
         let span = span::Span::new()?;
-        spec.fields.extend(span.fields(&edges));
+        let arrow = span.lay(&mut spec, &edges, point_arrow::PointArrow::new(&points, &at_point.share)?);
         let setback = FieldKey::new(SETBACK)?;
         spec.fields.push(setback_field(&setback, &edges, &corners));
         let own = FieldKey::new(OWN)?;
@@ -436,8 +439,7 @@ impl Fillet {
         // a radius per edge and points along an edge are laws of edges picked one by one
         let single = rule.on_picks(radius_mode);
         let keys = BarKeys { tangent: &tangent, corners: &corners, surface: &surface, per_edge: &per_edge };
-        spec.switches = bar_switches(&keys, single);
-        spec.switches.push(span.switch());
+        spec.switches.splice(0..0, bar_switches(&keys, single));
         spec.switches.extend(rule.switches());
         rule.hide_tangent(&mut spec.switches, &tangent);
         kit::keeping(&mut spec, &[&radius, &chord, &rho, &profile.weight, &setback]);
@@ -456,6 +458,7 @@ impl Fillet {
             corners,
             surface,
             span,
+            arrow,
             setback,
             per_edge,
             own,
@@ -568,11 +571,15 @@ impl Recipe for Fillet {
         let radius = state.input(&self.radius).cloned().unwrap_or(ValueInput::Literal(FILLET_RADIUS));
         Derived {
             words: self.rule.said(state, &self.edges).into_iter().collect(),
-            defaults: vec![
+            defaults: [
                 FieldSet { field: self.own.clone(), input: radius.clone() },
                 FieldSet { field: self.at_point.radius.clone(), input: radius },
-            ],
+            ]
+            .into_iter()
+            .chain(self.span.defaults(state))
+            .collect(),
             taken: self.rule.lit(state, &self.edges, &self.tangent, read),
+            handles: self.arrow.places(state, read),
             ..Derived::default()
         }
     }
@@ -585,6 +592,7 @@ impl Recipe for Fillet {
         let laws = self.laws(inputs, read, source)?;
         Ok(FeatureKind::Fillet(FilletFeature {
             partial: self.span.partial(inputs)?,
+            edge_spans: self.span.edge_spans(inputs, read, span::SpanOn { edges: &self.edges, source })?,
             overflow: overflow_of(inputs.lit(&self.surface)),
             source,
             edges: TopoRef { query: edges.query, expect: Cardinality::AtLeastOne },
@@ -625,7 +633,7 @@ impl Recipe for Fillet {
         kit::set_switch(state, &self.tangent, lit_of(fillet.reach));
         kit::set_switch(state, &self.corners, set_back(&fillet.corner));
         kit::set_switch(state, &self.surface, surface_kept(fillet.overflow));
-        self.span.read_back(&fillet.partial, state);
+        self.span.read_back(&fillet.partial, &fillet.edge_spans, state);
         let by = match fillet.by {
             FilletBy::Radius => &self.by.radius,
             FilletBy::Chord => &self.by.chord,

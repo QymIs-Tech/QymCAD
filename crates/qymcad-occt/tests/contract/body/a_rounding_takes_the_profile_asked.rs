@@ -92,6 +92,7 @@ fn a_rounding_takes_the_profile_asked_its_volume_and_its_bend_at_the_faces() {
     let edge = k.edge(BODY, Point3 { x: 5.0, y: 0.0, z: SIDE });
     for profile in profiles() {
         let work = Work::Fillet(FilletAsk {
+            spans: Vec::new(),
             partial: qymcad_kernel_port::FilletPartial::Whole,
             overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![edge] },
@@ -171,6 +172,7 @@ fn a_rounding_keeps_its_profile_on_every_way_it_is_sized() {
                 },
             };
             let work = Work::Fillet(FilletAsk {
+                spans: Vec::new(),
                 partial: qymcad_kernel_port::FilletPartial::Whole,
                 overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                 edges: EdgeChoice::Named { edges: vec![edge] },
@@ -189,6 +191,7 @@ fn a_rounding_keeps_its_profile_on_every_way_it_is_sized() {
         let mut t = Kernel::new();
         let at = tee(&mut t, TeeAt { upright: BODY + 10, tee: BODY });
         let work = Work::Fillet(FilletAsk {
+            spans: Vec::new(),
             partial: qymcad_kernel_port::FilletPartial::Whole,
             overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![t.edge(BODY, at)] },
@@ -260,6 +263,7 @@ fn a_rounding_running_onto_an_edge_keeps_its_profile() {
     ];
     for Stood { section, adds } in sections {
         let work = Work::Fillet(FilletAsk {
+            spans: Vec::new(),
             partial: qymcad_kernel_port::FilletPartial::Whole,
             overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![base] },
@@ -320,6 +324,7 @@ fn a_rounding_running_onto_an_edge_meets_itself_tangent_where_it_leaves_the_face
     let foot = k.edge(BALLED, Point3 { x: -1.0, y: 0.0, z: 0.0 });
     let footed = |k: &mut Kernel, section| {
         let work = Work::Fillet(FilletAsk {
+            spans: Vec::new(),
             partial: qymcad_kernel_port::FilletPartial::Whole,
             overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![foot] },
@@ -431,6 +436,7 @@ fn a_rounding_continuous_in_curvature_bends_as_its_curved_face_does() {
         let at = curved_body(&mut k, curved);
         let edge = k.edge(CURVED, at);
         let work = Work::Fillet(FilletAsk {
+            spans: Vec::new(),
             partial: qymcad_kernel_port::FilletPartial::Whole,
             overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![edge] },
@@ -482,6 +488,7 @@ fn the_weight_of_the_tangency_moves_the_curve_continuous_in_curvature() {
         let edge = k.edge(BODY, Point3 { x: 5.0, y: 0.0, z: SIDE });
         let section = FilletSection::CurvatureContinuous { weight: Relative { share: weight } };
         let work = Work::Fillet(FilletAsk {
+            spans: Vec::new(),
             partial: qymcad_kernel_port::FilletPartial::Whole,
             overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![edge] },

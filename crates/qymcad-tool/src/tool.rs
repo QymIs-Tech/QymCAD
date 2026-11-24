@@ -701,6 +701,22 @@ pub struct HandlePlace {
     pub at: Point3,
     /// The way it points (the arrow) or the axis it turns about (the ring).
     pub dir: Unit3,
+    /// How much of its field a millimetre or a degree dragged moves.
+    pub rate: HandleRate,
+}
+
+/// HOW MUCH OF ITS FIELD A HANDLE MOVES BY A DRAG: the amount dragged itself (mm along an arrow, deg about a ring), or
+/// that amount times `per`, a field that is not a length - a share of an edge's length moved by an arrow along the
+/// edge, `per` one over its length.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum HandleRate {
+    /// The amount dragged.
+    AsDragged,
+    /// The amount dragged times `per`.
+    Scaled {
+        /// What one unit dragged moves the field by.
+        per: f64,
+    },
 }
 
 /// What Esc steps back inside a tool.

@@ -450,9 +450,24 @@ impl Hole {
             Lit::On => place.normal,
         };
         vec![
-            HandlePlace { handle: self.arrows.along_u.clone(), at, dir: place.frame.x },
-            HandlePlace { handle: self.arrows.along_v.clone(), at, dir: place.frame.y },
-            HandlePlace { handle: self.arrows.depth.clone(), at: at + into.get() * number(&self.depth), dir: into },
+            HandlePlace {
+                rate: qymcad_tool::HandleRate::AsDragged,
+                handle: self.arrows.along_u.clone(),
+                at,
+                dir: place.frame.x,
+            },
+            HandlePlace {
+                rate: qymcad_tool::HandleRate::AsDragged,
+                handle: self.arrows.along_v.clone(),
+                at,
+                dir: place.frame.y,
+            },
+            HandlePlace {
+                rate: qymcad_tool::HandleRate::AsDragged,
+                handle: self.arrows.depth.clone(),
+                at: at + into.get() * number(&self.depth),
+                dir: into,
+            },
         ]
     }
 

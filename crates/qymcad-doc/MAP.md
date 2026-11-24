@@ -1320,6 +1320,7 @@ The operations that copy, place or combine whole bodies: mirror, linear and circ
 The operations that change a body in place: fillet, chamfer, shell, draft, hole, thread, auger, push and remove a
 
 - `pub struct FilletFeature` - Rounded edges, at one radius, at a radius per edge, or at a radius varying from vertex to vertex and point to point.
+- `pub struct EdgeOwnSpan` - AN EDGE OF A PARTIAL FILLET GIVEN A SPAN OF ITS OWN: the edge (or the edges of a face picked) and where its span starts and ends, shares of its length from its first vertex.
 - `pub enum FilletPartial` - HOW MUCH OF EACH EDGE A FILLET ROUNDS: the whole edge, or the span from `start` to `end` along it, shares of its length from its first vertex - the rest of the edge left sharp, the rounding closed at each end of the span by a flat cap square to the edge.
 - `pub enum FilletSection` - THE CURVE ACROSS A FILLET, between the lines where it touches its two faces - the lines the ball of its radius touches them along: the arc of that ball; a conic of shoulder `rho` tangent to the faces there (0.5 a parabola, under it flatter, over it fuller - the arc at 90 deg is 0.4142); or a curve that bends at each face as the face bends across it, so the faces flow into it with no step of curvature (the patch where three or more roundings meet at a corner meets them smoothly, not with their curvature).
 - `fn unit_weight() -> Value` - The weight of the tangency a fillet written before it was kept holds: the curve the kernel lays of itself.
