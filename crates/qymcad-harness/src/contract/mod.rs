@@ -23,8 +23,6 @@ pub(crate) use flow::held_for;
 mod picks;
 mod places;
 mod points;
-mod put_back;
-pub(crate) use put_back::put_back_kept;
 mod preview;
 mod values;
 mod window;

@@ -108,19 +108,13 @@ THE DOORS A PLUGIN'S CALLS END AT, over the program's own owners: the document (
 - `impl JournalDoor for PluginJournal`
   - `fn write(&self, line: PluginLine)`
 
-## `qymcad::harness::words`
+## `qymcad::harness::kept`
 
-What the windows of words show of the program: the rows of the settings window, the reference of the keys, the
+WHAT THE TOOLS KEEP between their takes, read and forgotten for a check: the one job owned here.
 
-- `pub struct SettingShown` - A row of the settings window and the value it shows.
-- `pub struct KeyRowSeen` - ONE ROW OF THE REFERENCE OF THE KEYS as the window shows it.
 - `impl Harness`
-  - `pub fn key_reference(&self) -> Vec<KeyRowSeen>` - THE REFERENCE OF THE KEYS as the window builds it from the program: every row of every area, in order.
-  - `pub fn general_actions(&self) -> Vec<String>` - The codes of the general actions the program answers when their key is pressed.
-  - `pub fn language_names(&self) -> Vec<String>` - The languages of the catalogue as the settings list them, each by its own name, in the catalogue's order.
-  - `pub fn help_language(&self) -> Option<qymcad_phrase::LanguageCode>` - The code of the language the help is read in: the one the settings choose for it, else the interface's, else English when the help has no articles in it.
-  - `pub fn is_help_words(&self, text: &str) -> bool` - WHETHER `text` IS WORDS OF AN ARTICLE OF THE HELP, in the language the help is read in: a word an article sets in bold ("a **double-click** places the last one", the released article of the spline) is drawn alone on the help window, and kebab-case there is the article's own word, no key of the catalogue.
-  - `pub fn help_article(&self, id: &qymcad_help::ArticleId) -> Option<Vec<qymcad_help::Block>>` - AN ARTICLE OF THE HELP as the help window shows it: its text and what the program writes into it, in the language the help is read in; `None` for an article the help lacks.
+  - `pub fn kept_off_fresh(&self) -> Vec<ToolId>` - THE TOOLS THAT KEEP A CHOICE OF THEIR BAR OFF A FRESH TAKE'S: a tool keeps the choices it was put down with until its next take, and a tool whose kept choice of a group, or kept switch, differs from its default is named, in the order of the tools.
+  - `pub fn forget_kept(&mut self)` - EVERY CHOICE THE TOOLS KEPT FORGOTTEN, as on a fresh home: the next take of every tool stands on its fresh choices, modes, switches and kept values alike.
 
 ## `qymcad::harness`
 
@@ -165,7 +159,6 @@ THE ONE DOOR A CHECK DRIVES THE PROGRAM THROUGH: the program started on a home t
   - `pub fn commands(&self) -> Vec<CommandSeen>` - THE COMMANDS OF THE REGISTRY, with their words in the language of the program.
   - `pub fn grab_of(&self, tool: &ToolId) -> Option<GrabBy>` - THE PRESS OF THE VIEW that takes `tool` with nothing in hand, when the registry holds one: a tool no command row takes (the drag of a point of a sketch, the label of a dimension dragged) comes into hand by it.
   - `pub fn contracts(&self) -> Vec<ToolContract>` - THE CONTRACTS of every tool of the registry, built-in and plugin alike.
-  - `pub fn kept_off_fresh(&self) -> Vec<ToolId>` - THE TOOLS THAT KEEP A CHOICE OF THEIR BAR OFF A FRESH TAKE'S: a tool keeps the choices it was put down with until its next take, and a tool whose kept choice of a group differs from the default of the group is named, in the order of the tools.
   - `pub fn spec(&self, tool: &ToolId) -> Option<ToolSpec>` - The spec of a tool of the registry.
   - `pub fn read<R>(&self, read: impl FnOnce(SessionView<'_>) -> R) -> Option<R>` - A READ OF THE SESSION: the document shown and its derived data, the history's names, the selection, the board.
   - `pub fn held<R>(&self, read: impl FnOnce(&ToolView<'_>) -> R) -> Option<R>` - A READ OF THE TOOL IN HAND: its spec, state, stage, the field holding the keyboard, what it told; `None` with nothing in hand.
@@ -192,6 +185,20 @@ THE ONE DOOR A CHECK DRIVES THE PROGRAM THROUGH: the program started on a home t
 - `fn drawing_of(graphics: MachineGraphics, started: &qymcad_diag::Started, store: &SettingsStore) -> Drawing` - What draws a run on a machine with `graphics`, planned after the journal of the run before `started`.
 - `fn toolkit_rect(rect: &egui::accesskit::Rect) -> egui::Rect` - A rectangle of the accessibility tree as the toolkit's: the tree keeps the toolkit's f32 points as f64.
 - `fn picture_of(frontend: &Frontend, cache: &mut SceneCache, renderer: &mut dyn qymcad_raster::Renderer, size: PixelSize) -> Result<Picture, PictureRefused>` - A picture of the 3D view of the program `frontend` runs, `size` pixels, drawn by `renderer`; refused as empty when no program runs.
+
+## `qymcad::harness::words`
+
+What the windows of words show of the program: the rows of the settings window, the reference of the keys, the
+
+- `pub struct SettingShown` - A row of the settings window and the value it shows.
+- `pub struct KeyRowSeen` - ONE ROW OF THE REFERENCE OF THE KEYS as the window shows it.
+- `impl Harness`
+  - `pub fn key_reference(&self) -> Vec<KeyRowSeen>` - THE REFERENCE OF THE KEYS as the window builds it from the program: every row of every area, in order.
+  - `pub fn general_actions(&self) -> Vec<String>` - The codes of the general actions the program answers when their key is pressed.
+  - `pub fn language_names(&self) -> Vec<String>` - The languages of the catalogue as the settings list them, each by its own name, in the catalogue's order.
+  - `pub fn help_language(&self) -> Option<qymcad_phrase::LanguageCode>` - The code of the language the help is read in: the one the settings choose for it, else the interface's, else English when the help has no articles in it.
+  - `pub fn is_help_words(&self, text: &str) -> bool` - WHETHER `text` IS WORDS OF AN ARTICLE OF THE HELP, in the language the help is read in: a word an article sets in bold ("a **double-click** places the last one", the released article of the spline) is drawn alone on the help window, and kebab-case there is the article's own word, no key of the catalogue.
+  - `pub fn help_article(&self, id: &qymcad_help::ArticleId) -> Option<Vec<qymcad_help::Block>>` - AN ARTICLE OF THE HELP as the help window shows it: its text and what the program writes into it, in the language the help is read in; `None` for an article the help lacks.
 
 ## `qymcad::help_tables`
 

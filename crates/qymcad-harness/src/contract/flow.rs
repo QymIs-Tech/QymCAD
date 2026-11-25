@@ -18,7 +18,6 @@ use qymcad_tool::{
 };
 
 use super::PointFault;
-use super::put_back::Kept;
 use crate::check::{Snapshot, StepFault, StepKind, Watch};
 use crate::driver::{Driver, KeyGiven, Press};
 use crate::error::DriverError;
@@ -55,14 +54,12 @@ pub(super) struct Run<'a> {
     pub(super) watch: Option<Watch>,
     /// The faults of the watches of the fixtures built before the last, in the same point.
     pub(super) earlier: Vec<StepFault>,
-    /// What the fixtures of the run do with the choices the tools keep.
-    pub(super) kept: Kept,
 }
 
 impl<'a> Run<'a> {
     /// A run of `contract` on the driver, the spec of its tool read; no fixture built yet.
     pub(super) fn new(driver: &'a mut Driver, contract: &'a ToolContract, spec: &'a ToolSpec) -> Run<'a> {
-        Run { driver, contract, spec, watch: None, earlier: Vec::new(), kept: Kept::PutBack }
+        Run { driver, contract, spec, watch: None, earlier: Vec::new() }
     }
 }
 
@@ -87,10 +84,7 @@ impl Run<'_> {
     pub(super) fn fresh_fixture_in(&mut self, fixture: Fixture, setup: Setup) -> Result<Snapshot, DriverError> {
         self.driver.put_down()?;
         self.driver.close_windows_left_open()?;
-        match self.kept {
-            Kept::PutBack => fixture.build_in(self.driver, setup)?,
-            Kept::AsTheyStand => fixture.laid_in(self.driver, setup)?,
-        }
+        fixture.build_in(self.driver, setup)?;
         self.watch_from_here()
     }
 

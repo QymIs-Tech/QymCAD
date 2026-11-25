@@ -4,11 +4,14 @@
 //! the accessibility tree of the frame (every widget's role, words and place), what the program said on its board,
 //! and a picture of the 3D view drawn from the same scene the window draws.
 //!
-//! Nothing here reaches a field of the program: a check acts only through the input of a frame, as a person does. What
-//! a check reads besides the screen is read through the owners' own read views, never changed: the session's read
-//! ([`Harness::read`]), the tool in hand ([`Harness::held`]), the registry's specs and contracts, and the scene and
-//! camera the 3D view is drawn by ([`Harness::view`]), so a check aims a click at a point of the model by the camera
-//! the window projects it with.
+//! Nothing here reaches a field of the program but the choices the tools keep, forgotten as a fresh home has them
+//! before a check lays its fixture ([`Harness::forget_kept`]): a check acts only through the input of a frame, as a
+//! person does. What a check reads besides the screen is read through the owners' own read views, never changed: the
+//! session's read ([`Harness::read`]), the tool in hand ([`Harness::held`]), the registry's specs and contracts, and
+//! the scene and camera the 3D view is drawn by ([`Harness::view`]), so a check aims a click at a point of the model by
+//! the camera the window projects it with.
+
+mod kept;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -550,30 +553,6 @@ impl Harness {
     #[must_use]
     pub fn contracts(&self) -> Vec<ToolContract> {
         self.frontend.program().map(|program| program.world.registry.contracts().to_vec()).unwrap_or_default()
-    }
-
-    /// THE TOOLS THAT KEEP A CHOICE OF THEIR BAR OFF A FRESH TAKE'S: a tool keeps the choices it was put down with until
-    /// its next take, and a tool whose kept choice of a group differs from the default of the group is named, in the
-    /// order of the tools.
-    #[must_use]
-    pub fn kept_off_fresh(&self) -> Vec<ToolId> {
-        let Some(program) = self.frontend.program() else { return Vec::new() };
-        let tools = program.world.registry.tools();
-        program
-            .world
-            .tool_settings
-            .kept
-            .values()
-            .filter(|kept| {
-                tools.get(&kept.tool).is_some_and(|held| {
-                    held.spec()
-                        .modes
-                        .iter()
-                        .any(|group| kept.modes.iter().any(|set| set.group == group.key && set.choice != group.default))
-                })
-            })
-            .map(|kept| kept.tool.clone())
-            .collect()
     }
 
     /// The spec of a tool of the registry.

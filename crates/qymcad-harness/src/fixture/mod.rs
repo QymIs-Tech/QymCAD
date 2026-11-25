@@ -274,18 +274,20 @@ impl Fixture {
     }
 
     /// BUILD THE FIXTURE as `setup` places it: in a part of an assembly, in a sub-assembly, with a named value made
-    /// first.
+    /// first. What the tools keep is forgotten first, as on a fresh home ([`Driver::forget_kept`]): a tool keeps the
+    /// choices it was put down with until its next take, and the gestures of a fixture take them - a dimension kept on
+    /// the arc length refuses the line of a block, a rectangle kept from its centre lays a plane 80 x 30 where 40 x 30
+    /// was meant, a fillet kept with "Radius per edge" ticked hides the "Add a point" its ordinary clicks press.
     ///
     /// # Errors
     /// The first gesture of the building that could not be made.
     pub fn build_in(self, driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
-        crate::contract::put_back_kept(driver)?;
+        driver.forget_kept();
         self.laid_in(driver, setup)
     }
 
-    /// The fixture laid as `setup` places it, the tools as they stand: what their bars keep is put back by the one
-    /// door that drives the bars back ([`Fixture::build_in`]), which lays the fixtures it needs by this.
-    pub(crate) fn laid_in(self, driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+    /// The fixture laid as `setup` places it, the choices the tools keep forgotten before ([`Fixture::build_in`]).
+    fn laid_in(self, driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
         match self {
             Fixture::RectangleInSketch => sketch::rectangle_in_sketch(driver, setup),
             Fixture::SizedRectangleInSketch => sketch::sized_rectangle_in_sketch(driver, setup),

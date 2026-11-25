@@ -546,6 +546,7 @@ The contract of the fillet: the block's top front edge and the vertex at its rig
 - `const FILLET_REOPENED: f64` - The radius the contracts type into a fillet reopened.
 - `fn point_picks(recipe: &Fillet) -> Vec<Aim>` - The ordinary picks of the fillet: the top front edge, its right corner, then "Add a point" pressed and the middle of the edge clicked - the point stands there.
 - `pub(in crate::dress) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - The fillet and its contract: the top front edge of the block and the vertex at its right end clicked, and a point put in the middle of the edge by "Add a point" and a click there.
+- `fn by_sequences(recipe: &Fillet) -> Vec<SequenceCase>` - The ways "by" whose "Add a point" is hidden, each a sequence of its own: the edge alone clicked.
 - `fn mode_cases(recipe: &Fillet) -> Vec<ModeCase>` - The modes of the fillet and what each makes of the ordinary clicks.
 
 ## `qymcad_part::dress::edges::count_end`

@@ -41,8 +41,8 @@ fn filleted(size: BlockSize, r: f64) -> Outcome {
 }
 
 /// The block with the middle half of its top front edge rounded to [`FILLET_RADIUS`], as the switch "Span of the edge"
-/// opens (0.25 to 0.75): half the section of [`filleted`] taken, the ends of the span cut square by two flat caps -
-/// 9 faces (the block's 6, the rounding, two caps) and 21 edges (the block's other 11, the two sharp pieces of the edge,
+/// opens (0.25 to 0.75): half the section of [`filleted`] taken, the ends of the span cut square by two flat caps - 9
+/// faces (the block's 6, the rounding, two caps) and 21 edges (the block's other 11, the two sharp pieces of the edge,
 /// the rounding's two lines and two arcs, two lines of each cap across the top and the front).
 fn span_filleted() -> Outcome {
     span_by(SpanShares { start: SPAN_START, end: SPAN_END })
@@ -194,11 +194,11 @@ fn point_picks(recipe: &Fillet) -> Vec<Aim> {
 }
 
 /// The fillet and its contract: the top front edge of the block and the vertex at its right end clicked, and a point
-/// put in the middle of the edge by "Add a point" and a click there. The radius runs from the field's number at the left end, which no
-/// vertex was clicked at, through the point's - the field's until one is typed at it - to the vertex's own number at
-/// the right; all 2 on a fresh take, so the edge is rounded to 2 along. The vertex given 3 apart makes a rounding running
-/// from 2 to 3 over the right half, the point given 3 one from 2 to 3 and back, and the field reopened at 3 one running
-/// from 3 to 2 over the right half. On the cylinder the rim of its top is rounded.
+/// put in the middle of the edge by "Add a point" and a click there. The radius runs from the field's number at the
+/// left end, which no vertex was clicked at, through the point's - the field's until one is typed at it - to the
+/// vertex's own number at the right; all 2 on a fresh take, so the edge is rounded to 2 along. The vertex given 3 apart
+/// makes a rounding running from 2 to 3 over the right half, the point given 3 one from 2 to 3 and back, and the field
+/// reopened at 3 one running from 3 to 2 over the right half. On the cylinder the rim of its top is rounded.
 pub(in crate::dress) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
     let recipe = Fillet::new(bench)?;
     // the point takes the fillet's radius until one is typed at it: reopened at 3, 3 at the left and the middle
@@ -303,33 +303,43 @@ pub(in crate::dress) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFaul
     // "Radius per edge" ticked hides "Add a point" the ordinary picks press: the switch is cased by the field and the
     // item of the edge's own radius, which set it
     contract.sequences.push(kit::chain_sequence()?);
-    // by a chord "Add a point" is hidden, a law of the radius: the edge alone clicked, across the right angle of the
-    // block rounded to the radius c / sqrt 2
-    contract.sequences.push(SequenceCase {
-        fixture: None,
-        mode: Some(ModeIs { group: recipe.by.group.clone(), choice: recipe.by.chord.clone() }),
-        clicks: vec![Aim::Edge(TOP_FRONT)],
-        outcome: SequenceOutcome::Builds(chorded(FILLET_CHORD)),
-    });
+    contract.sequences.extend(by_sequences(&recipe));
     // the vertex at the right end is clicked and holds 2: the radius typed runs to it
     contract.kernel_refusal =
         Some(RefusalCase { field: recipe.radius.clone(), value: FILLET_VARIED_TOO_WIDE, refused: RefusalKind::Kernel });
     Ok(Dressing { tool: Dressed::tool(recipe), contract })
 }
 
+/// The ways "by" whose "Add a point" is hidden, each a sequence of its own: the edge alone clicked.
+fn by_sequences(recipe: &Fillet) -> Vec<SequenceCase> {
+    vec![
+        // by a chord "Add a point" is hidden, a law of the radius: the edge alone clicked, across the right angle of
+        // the block rounded to the radius c / sqrt 2
+        SequenceCase {
+            fixture: None,
+            mode: Some(ModeIs { group: recipe.by.group.clone(), choice: recipe.by.chord.clone() }),
+            clicks: vec![Aim::Edge(TOP_FRONT)],
+            outcome: SequenceOutcome::Builds(chorded(FILLET_CHORD)),
+        },
+        // a full round hides "Add a point" too: the edge alone clicked has no face between two sides to replace,
+        // refused by the kernel
+        SequenceCase {
+            fixture: None,
+            mode: Some(ModeIs { group: recipe.by.group.clone(), choice: recipe.by.full.clone() }),
+            clicks: vec![Aim::Edge(TOP_FRONT)],
+            outcome: SequenceOutcome::Refuses(RefusalKind::Kernel),
+        },
+    ]
+}
+
 /// The modes of the fillet and what each makes of the ordinary clicks.
 fn mode_cases(recipe: &Fillet) -> Vec<ModeCase> {
-    // by the radius the edge rounds to the field's radius; the chord is a sequence of its own (its "Add a point"
-    // hidden)
+    // by the radius the edge rounds to the field's radius; the chord and the full round are sequences of their own
+    // (their "Add a point" hidden)
     vec![
         ModeCase {
             mode: ModeIs { group: recipe.by.group.clone(), choice: recipe.by.radius.clone() },
             outcome: ModeOutcome::Builds(filleted(BLOCK, FILLET_RADIUS)),
-        },
-        // a full round of the one edge clicked has no face between two sides to replace: refused in words
-        ModeCase {
-            mode: ModeIs { group: recipe.by.group.clone(), choice: recipe.by.full.clone() },
-            outcome: ModeOutcome::Refuses(RefusalKind::Kernel),
         },
         // the profile is the curve across the rounding between the same lines: circular the arc, conic of the shoulder
         // the field opens with (the parabola, a sixth of the square of the radius), curvature continuous the quartic

@@ -332,6 +332,11 @@ impl Driver {
         home
     }
 
+    /// Every choice the tools kept forgotten, as on a fresh home ([`Harness::forget_kept`]).
+    pub(crate) fn forget_kept(&mut self) {
+        self.harness.forget_kept();
+    }
+
     /// The door, to drive.
     fn harness_mut(&mut self) -> &mut Harness {
         &mut self.harness

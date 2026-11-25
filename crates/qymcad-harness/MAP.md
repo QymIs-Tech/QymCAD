@@ -342,18 +342,6 @@ THE PREVIEW OF A TOOL, read as the window holds it: the body a kernel trial woul
 - `fn datum_lines(inputs: &OverlayList) -> Vec<Vec<Point3>>` - The lines a tool draws in the colour of a datum preview ([`OverlayRole::PreviewHelper`]), in the world.
 - `fn datum_drawn_at(place: DatumPlace, lines: &[Vec<Point3>]) -> bool` - Whether the lines drawn before Enter stand where the datum `place` stands: every point on its plane, every point on its axis, or the middle of the drawing at its point.
 
-## `qymcad_harness::contract::put_back`
-
-THE CHOICES OF THE TOOLS' BARS PUT BACK on a fresh take's before a fixture is laid: the one door that drives the
-
-- `pub(super) enum Kept` - What a fixture does with the choices of their bars the tools keep from their last use.
-- `pub(crate) fn put_back_kept(driver: &mut Driver) -> Result<(), DriverError>` - EVERY TOOL'S BAR PUT BACK ON A FRESH TAKE'S CHOICES before a fixture is laid: a tool keeps the choices it was put down with until its next take, and the gestures of a fixture take them - a dimension kept on the arc length refuses the line of a block, a rectangle kept from its centre lays a plane 80 x 30 where 40 x 30 was meant.
-- `impl<'a> Run<'a>`
-  - `fn putting_back(driver: &'a mut Driver, contract: &'a ToolContract, spec: &'a ToolSpec) -> Run<'a>` - The run that puts the bar of the tool of `contract` back, its fixtures laid with the tools as they stand.
-- `impl Run<'_>`
-  - `fn modes_to_defaults(&mut self) -> Result<(), DriverError>` - The choices of the tool's bar put back on the choices of a fresh take, on a fixture of its own.
-  - `fn shown_modes_to_defaults(&mut self) -> Result<(), DriverError>` - The mode groups the tool in hand shows now, each off its fresh choice, put back on it.
-
 ## `qymcad_harness::contract::values`
 
 THE VALUES OF A FIELD, typed through the window: its range swept (each number of [`value_sweep`] builds, or is
@@ -544,6 +532,7 @@ THE DRIVER: the program under a check, driven only through its door for checks, 
   - `pub fn calm_frames(&mut self)` - Start measuring the longest frame afresh.
   - `pub fn quit(self)` - END THE PROGRAM as a closed window ends it; the home of the check is removed with the driver.
   - `pub fn quit_keeping_home(self) -> CheckHome` - END THE PROGRAM as a closed window ends it and keep its home, for a check that starts the program on it again: what the run wrote there (the settings, the recent files, the files saved) stays for the next start.
+  - `pub(crate) fn forget_kept(&mut self)` - Every choice the tools kept forgotten, as on a fresh home ([`Harness::forget_kept`]).
   - `fn harness_mut(&mut self) -> &mut Harness` - The door, to drive.
 
 ## `qymcad_harness::driver::pointer`
@@ -688,7 +677,7 @@ THE DOCUMENTS THE TOOL CONTRACTS START FROM, each built through the driver as a 
   - `pub fn of_curve(kind: CurveKind) -> Fixture` - The sketch of the harness holding one curve of `kind`.
   - `pub fn build(self, driver: &mut Driver) -> Result<(), DriverError>` - BUILD THE FIXTURE through the driver, from a new document, as a person builds it.
   - `pub fn build_in(self, driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - BUILD THE FIXTURE as `setup` places it: in a part of an assembly, in a sub-assembly, with a named value made first.
-  - `pub(crate) fn laid_in(self, driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - The fixture laid as `setup` places it, the tools as they stand: what their bars keep is put back by the one door that drives the bars back ([`Fixture::build_in`]), which lays the fixtures it needs by this.
+  - `fn laid_in(self, driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - The fixture laid as `setup` places it, the choices the tools keep forgotten before ([`Fixture::build_in`]).
   - `pub fn build_named(fixture: &FixtureRef, driver: &mut Driver) -> Result<(), DriverError>` - BUILD THE FIXTURE A CONTRACT NAMES.
   - `pub fn named(fixture: &FixtureRef) -> Result<Fixture, DriverError>` - THE FIXTURE A CONTRACT NAMES, as the harness builds it.
 
