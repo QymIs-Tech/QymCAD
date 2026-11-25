@@ -44,6 +44,15 @@ pub struct Scene {
     pub(crate) tree: Bvh,
     /// The plane of the sketch open, in the world: only the edges lying on it are drawn while it is open.
     pub(crate) sheet: Option<Frame3>,
+    /// The bodies drawn in place of the outputs of a feature reopened.
+    pub(crate) drawn_for: Vec<DrawnFor>,
+}
+
+/// A body hidden while the feature that makes it is reopened, and the body drawn in its place.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct DrawnFor {
+    pub(crate) hidden: ItemRef,
+    pub(crate) shown: ItemRef,
 }
 
 /// One item with a mesh: a body. The copy of a component pattern is a body of its own, which the rebuild makes of the
@@ -207,6 +216,14 @@ impl Scene {
         self.items.iter().find(|i| i.item == item)
     }
 
+    /// THE ITEM DRAWN FOR `item`: the item itself when it is shown, else the body drawn in its place while the feature
+    /// that makes it is reopened - a body a tool holds by the output of the feature it edits (the gizmo's step) lights
+    /// the body seen.
+    #[must_use]
+    pub fn item_drawn_for(&self, item: ItemRef) -> Option<&SceneItem> {
+        self.item(item).or_else(|| self.drawn_for.iter().find(|d| d.hidden == item).and_then(|d| self.item(d.shown)))
+    }
+
     /// The sketches shown.
     #[must_use]
     pub fn sketches(&self) -> &[SceneSketch] {
@@ -317,6 +334,7 @@ pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene> {
         cap,
         tree,
         sheet,
+        drawn_for: rules.drawn_for(),
     });
     cache.last = Some(Arc::clone(&scene));
     scene
@@ -342,6 +360,7 @@ pub fn part_scene(scene: &Scene, component: Id<ComponentRec>) -> Scene {
         cap: scene.cap,
         tree,
         sheet: None,
+        drawn_for: Vec::new(),
     }
 }
 

@@ -59,11 +59,13 @@ pub fn draw_bar(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<Too
     // the ends first, outermost from the right, then everything else in what is left of the row, wrapping there: no
     // option stands under Apply and Cancel. Reported behaviour: with the choices of a chamfer as lists the bar ran to
     // the right edge, and "Flip an edge" stood under Cancel, which took its click.
-    // a row first, so the layout from the right is centred on the height of a row, not on all the panel could take
+    // a row first, its layouts held to its top: the first row stands where it stood whatever the ends are (Close, or
+    // the taller outlined Apply and Cancel) and however many rows the rest wraps into. Reported behaviour: centred on
+    // the height of the row, the head of the bar moved when Apply and Cancel came up after the first pick.
     let _row = ui.horizontal(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
             events.extend(bar_ends(ui, view, look));
-            let _rest = ui.with_layout(Layout::left_to_right(Align::Center).with_main_wrap(true), |ui| {
+            let _rest = ui.with_layout(Layout::left_to_right(Align::Min).with_main_wrap(true), |ui| {
                 head(ui, view, look);
                 let options = OptionLook {
                     words: look.words,

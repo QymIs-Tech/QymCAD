@@ -21,10 +21,12 @@ impl Run<'_> {
         self.take()?;
         let held = self.stand()?;
         let name = self.driver.say_message(&self.spec.head.name);
-        let taken = self.driver.widget(&name).and_then(|node| node.bounds);
+        // the head of the bar of the command, read on that bar: the row under it may grow to a second row on a narrow
+        // window and move the panels below, which is no move of the bar
+        let taken = self.driver.command_bar_rect(&name);
         let picks = self.picks_after_take();
         self.click_all(&picks)?;
-        let used = self.used_bar(&name, taken);
+        let used = if self.in_hand() { self.driver.command_bar_rect(&name) } else { taken };
         self.down()?;
         self.finish_opened(rest.sketch)?;
         let down = self.stand()?;
@@ -43,17 +45,6 @@ impl Run<'_> {
         let stand = self.stand()?;
         let sketch = self.driver.view()?.sketch;
         Ok(Rest { stand, sketch })
-    }
-
-    /// Where the bar of the tool in hand stands after its clicks: where it stood when a widget of its name still stands
-    /// there, as the clicks may lay a record the panel lists under the same name (a dimension listed as "Dimension"),
-    /// which is no bar.
-    fn used_bar(&self, name: &str, taken: Option<egui::Rect>) -> Option<egui::Rect> {
-        if !self.in_hand() || self.driver.widgets(name).iter().any(|node| node.bounds == taken) {
-            taken
-        } else {
-            self.driver.widget(name).and_then(|node| node.bounds)
-        }
     }
 
     /// A tool whose click opens a sketch (a sketch laid on a face) has applied: the sketch is finished, as a person
@@ -88,7 +79,9 @@ impl Run<'_> {
         let stays = |then: &Stand| stands.rest.tools.iter().all(|button| then.tools.contains(button));
         faults.extend(unless((!stays(&stands.held) || !stays(&stands.down)).then_some(PointFault::ToolsBarMoved)));
         faults.extend(unless(self.view_moved(stands).then_some(PointFault::Moved)));
-        faults.extend(unless((bars.taken != bars.used).then_some(PointFault::CommandBarMoved)));
+        // where the head stands, its top left corner: the row may grow a point taller with Apply and Cancel beside it
+        let corner = |rect: Option<egui::Rect>| rect.map(|rect| rect.min);
+        faults.extend(unless((corner(bars.taken) != corner(bars.used)).then_some(PointFault::CommandBarMoved)));
         // a measure, a switch of the bar, a constraint move no camera either: only a tool of the view turns it
         let views = self.spec.product.each().contains(&qymcad_tool::ProductKind::View);
         let moved = stands.held.looks_otherwise(&stands.rest) || stands.down.looks_otherwise(&stands.rest);

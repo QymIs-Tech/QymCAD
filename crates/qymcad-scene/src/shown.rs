@@ -9,7 +9,9 @@
 use qymcad_doc::Nest;
 use std::collections::{BTreeMap, BTreeSet};
 
-use qymcad_doc::{AnyId, ComponentRec, DocView, FeatureKind, Id, ItemRef, Node, SketchRec, Visibility, world_by};
+use qymcad_doc::{
+    AnyId, BodyRef, ComponentRec, DocView, FeatureKind, Id, ItemRef, Node, SketchRec, Visibility, world_by,
+};
 use qymcad_math::Placement;
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_rebuild::{BodyKey, NodeOutcome};
@@ -247,6 +249,23 @@ impl<'a> Rules<'a> {
         }
         self.edit_hidden = hidden;
         self.edit_sources = sources;
+    }
+
+    /// THE BODIES DRAWN IN PLACE OF THE OUTPUTS OF THE FEATURE REOPENED: each output the feature hides while it is
+    /// edited, and the body it was made of, drawn instead (the body a move of the gizmo started from); a feature that
+    /// consumed several bodies stands each output on the first of them. Empty with no feature reopened, or one that
+    /// consumed nothing.
+    pub(crate) fn drawn_for(&self) -> Vec<crate::scene::DrawnFor> {
+        let Editing::Feature(feature) = self.input.editing else { return Vec::new() };
+        let Some(source) = self.edit_sources.iter().next() else { return Vec::new() };
+        let outputs = self.input.derived.node(feature).map(|n| n.outputs.clone()).unwrap_or_default();
+        outputs
+            .into_iter()
+            .map(|output| crate::scene::DrawnFor {
+                hidden: ItemRef::Body(BodyRef::from(output)),
+                shown: ItemRef::Body(BodyRef::from(*source)),
+            })
+            .collect()
     }
 
     /// The operations made of `sketch`, as the rule gathered them.

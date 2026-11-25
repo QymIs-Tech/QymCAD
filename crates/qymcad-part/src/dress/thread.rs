@@ -59,6 +59,10 @@ mod sized {
     pub(super) const TAPER_PER_D: f64 = 1.0;
     /// The least taper.
     pub(super) const TAPER_LEAST: f64 = 5.0;
+    /// The longest taper of each end, as a share of the flight: the middle half keeps the full height.
+    pub(super) const TAPER_SHARE: f64 = 0.25;
+    /// The fewest turns a helix is laid by: the kernel refuses a helix of fewer (`HelixTooShort`).
+    pub(super) const TURNS_LEAST: f64 = 2.0;
 }
 
 /// The numbers of a fresh take where the geometry does not give them: the old defaults for a rim of 10 across
@@ -466,17 +470,29 @@ impl Helix {
     fn sizes(&self, found: &Rim) -> Vec<FieldSet> {
         let d = 2.0 * found.radius;
         let span = found.face.map(|face| face.span.length().mm);
-        let length = (sized::LENGTH_PER_D * d).max(sized::LENGTH_LEAST);
+        // no run longer than the face it is cut on: past its end a thread or a flight would hang in air
+        let on_face = |run: f64| span.map_or(run, |span| run.min(span));
+        let length = on_face((sized::LENGTH_PER_D * d).max(sized::LENGTH_LEAST));
         let a = &self.augers;
-        let taper = (sized::TAPER_PER_D * d).max(sized::TAPER_LEAST);
+        let flight_length = on_face((sized::LENGTH_OF_FLIGHT_PER_D * d).max(sized::FLIGHT_LENGTH_LEAST));
+        // each end's taper a share of the flight, so a short flight keeps its full height along its middle
+        let taper = (sized::TAPER_PER_D * d).max(sized::TAPER_LEAST).min(flight_length * sized::TAPER_SHARE);
+        // the turns the kernel lays a helix by at the least: it refuses a helix under two turns
+        let pitch = (sized::PITCH_PER_D * d).max(sized::PITCH_LEAST).min(flight_length / sized::TURNS_LEAST);
         let set = |field: &FieldKey, number: f64| FieldSet { field: field.clone(), input: ValueInput::Literal(number) };
         vec![
-            set(&self.threads.nominal, d),
-            set(&self.threads.length, span.map_or(length, |span| length.min(span))),
+            // a hole is the tap drill of its thread: a hole of 17.5 is threaded M20, as a workshop taps it
+            set(&self.threads.nominal, {
+                let hole = found.face.and_then(|face| face.side) == Some(CylinderSide::Hole);
+                let tapped = hole.then(|| qymcad_curve2::thread::metric_for_hole(Length::mm(d))).flatten();
+                tapped.map_or(d, |nominal| nominal.mm)
+            }),
+            set(&self.threads.length, length),
             set(&a.outer, (sized::OUTER_PER_D * d).max(d + sized::OUTER_OVER)),
-            set(&a.pitch, (sized::PITCH_PER_D * d).max(sized::PITCH_LEAST)),
-            set(&a.length, (sized::LENGTH_OF_FLIGHT_PER_D * d).max(sized::FLIGHT_LENGTH_LEAST)),
-            set(&a.flight, (sized::THICKNESS_PER_D * d).max(sized::THICKNESS_LEAST)),
+            set(&a.pitch, pitch),
+            set(&a.length, flight_length),
+            // the flight under half its pitch, so the turns stand apart on a short shaft too
+            set(&a.flight, (sized::THICKNESS_PER_D * d).max(sized::THICKNESS_LEAST).min(pitch / 2.0)),
             set(&a.lead_in, taper),
             set(&a.lead_out, taper),
         ]

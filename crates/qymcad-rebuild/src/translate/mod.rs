@@ -29,6 +29,7 @@ use crate::{BodyKey, Derived, Found, NodeNote, RebuildRefusal};
 mod copies;
 mod counted;
 mod finish;
+mod helix;
 pub(crate) use finish::reach_of;
 mod profile;
 mod surface;
@@ -212,8 +213,8 @@ pub(crate) fn translate(ctx: &Ctx<'_>, node: &Node, seat: Option<&ForeignSeat>) 
         FeatureKind::Shell(f) => finish::shell(ctx, id, f)?,
         FeatureKind::Draft(f) => finish::draft(ctx, id, f)?,
         FeatureKind::Hole(f) => finish::hole(ctx, id, f)?,
-        FeatureKind::Thread(f) => finish::thread(ctx, id, f)?,
-        FeatureKind::Auger(f) => finish::auger(ctx, id, f)?,
+        FeatureKind::Thread(f) => helix::thread(ctx, id, f)?,
+        FeatureKind::Auger(f) => helix::auger(ctx, id, f)?,
         FeatureKind::PushFace(f) => finish::push_face(ctx, id, f)?,
         FeatureKind::RemoveFace(f) => finish::remove_face(ctx, f)?,
         FeatureKind::Thicken(f) => finish::thicken(ctx, id, f)?,

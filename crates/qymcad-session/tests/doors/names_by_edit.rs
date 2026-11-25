@@ -121,9 +121,23 @@ struct Stand {
     at: PlaceHint,
 }
 
-/// The faces the node numbered `raw` made on its own body, by where they stand.
-fn faces_made(bench: &Bench, raw: u64) -> Vec<Stand> {
-    let node = bench.node_numbered(raw);
+/// Which faces are looked at: those the node numbered `maker` made, on the body of the node numbered `body`.
+#[derive(Clone, Copy)]
+struct FacesOf {
+    body: u64,
+    maker: u64,
+}
+
+impl FacesOf {
+    /// The faces the node numbered `raw` made on its own body.
+    fn own(raw: u64) -> FacesOf {
+        FacesOf { body: raw, maker: raw }
+    }
+}
+
+/// The faces `of` names, by where they stand.
+fn faces_made(bench: &Bench, of: FacesOf) -> Vec<Stand> {
+    let node = bench.node_numbered(of.body);
     let derived = bench.derived();
     let key = BodyKey::own(node);
     bench
@@ -131,7 +145,7 @@ fn faces_made(bench: &Bench, raw: u64) -> Vec<Stand> {
         .built
         .faces()
         .iter()
-        .filter(|face| derived.names().face_name(face.name).is_some_and(|n| n.node == NodeKey::from_bits(raw)))
+        .filter(|face| derived.names().face_name(face.name).is_some_and(|n| n.node == NodeKey::from_bits(of.maker)))
         .filter_map(|face| derived.seen_place(key, face.name).map(|at| Stand { name: face.name, at }))
         .collect()
 }
@@ -155,7 +169,7 @@ fn stands_still(places: &Places) -> bool {
 /// The faces of the node numbered `raw` that stand where they stood and are named otherwise after `edit`; `None`
 /// where the file is a private sample this tree has not.
 fn renamed_by(edit: &Edit, raw: u64) -> Option<Vec<String>> {
-    still_after(edit, raw).map(|seen| seen.renamed)
+    still_after(edit, FacesOf::own(raw)).map(|seen| seen.renamed)
 }
 
 /// What an edit did to the faces of a node: those renamed though they stood still, and where every face that stood
@@ -165,16 +179,17 @@ struct Still {
     places: Vec<qymcad_math::Point3>,
 }
 
-/// The faces of the node numbered `raw` after `edit`, among those that stood still ([`Still`]).
-fn still_after(edit: &Edit, raw: u64) -> Option<Still> {
+/// The faces `of` names after `edit`, among those that stood still ([`Still`]).
+fn still_after(edit: &Edit, of: FacesOf) -> Option<Still> {
+    let raw = of.maker;
     let mut bench = opened(edit)?;
-    let before = faces_made(&bench, raw);
+    let before = faces_made(&bench, of);
     assert!(!before.is_empty(), "GUARD: the node {raw} of {} has faces of its own", edit.file);
     let red = bench.failed_nodes();
     edited(&mut bench, edit);
     let newly = bench.newly_failed(&red);
     assert!(newly.is_empty(), "GUARD: the edit of {} leaves red no node that built: {newly:#?}", edit.file);
-    let after = faces_made(&bench, raw);
+    let after = faces_made(&bench, of);
     let mut renamed = Vec::new();
     let mut places = Vec::new();
     for a in &after {
@@ -264,7 +279,8 @@ fn the_piece_of_a_wall_of_the_vacuum_cleaner_that_did_not_move_keeps_its_name() 
         numbered_in: 3,
         factor: 0.999,
     };
-    let Some(still) = still_after(&edit, 250) else {
+    // the pieces of the wall are faces of 176, on the body the cut 250 leaves
+    let Some(still) = still_after(&edit, FacesOf { body: 250, maker: 176 }) else {
         return;
     };
     // the small piece of the wall, at y 17.317, is among the faces that stood still and were compared

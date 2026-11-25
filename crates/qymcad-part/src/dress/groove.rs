@@ -70,16 +70,6 @@ pub(super) fn outer_iso(thread: Iso) -> f64 {
     swept(width, Run { from: root, to: d / 2.0, pitch: p, length })
 }
 
-/// The groove of an inner ISO metric thread in a hole drilled `hole` across: the room the bolt's tooth takes, 3/4 of
-/// the pitch wide at the basic minor diameter d - 1.082532 p, narrowing to the flat of p / 8 at the major diameter,
-/// from the wall of the hole out.
-pub(super) fn inner_iso(thread: Iso, hole: f64) -> f64 {
-    let Iso { nominal: d, pitch: p, length } = thread;
-    let minor = d - 1.082_532 * p;
-    let width = |r: f64| p * (0.75 - 0.625 * (r - minor / 2.0) / ((d - minor) / 2.0));
-    swept(width, Run { from: hole / 2.0, to: d / 2.0, pitch: p, length })
-}
-
 /// The groove of a thread as the program lays its profile, cut over `length`: the closed profile
 /// ([`ThreadSpec::geometry`]) met with a band of the material on its side of the stock's surface (below it on a shaft,
 /// beyond it in the wall of a hole) by the plane boolean of curves ([`boolean2::apply`]), each piece's area swept round

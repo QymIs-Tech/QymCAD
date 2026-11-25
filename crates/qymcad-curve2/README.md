@@ -40,7 +40,7 @@ Plane geometry of sketches, profiles and drawings: one exact curve type and one 
 - `wire::encode`, `wire::encode_curves`, `wire::ProfileWire`, `wire::WireEdge::curve` - a profile encoded for the kernel, and an edge record read back as a curve
 - `thread::ThreadSpec`, `thread::ThreadSpec::geometry`, `thread::ThreadSpec::geometry_in`, `thread::ThreadSpec::blank_diameters`, `thread::ThreadSpec::fits_face`, `thread::ThreadSpec::cut_too_deep`, `thread::DEEPEST_OF_RADIUS`, `thread::runs_past`, `thread::ThreadOnFace`, `thread::ThreadGeom` - a thread as a person specifies it, its computed geometry and the blank and tap drill diameters, and the rules a thread is refused by against its face (not of its size, cut nearly through, longer than it)
 - `thread::ThreadSpec::fit_overflow`, `thread::ThreadSpec::profile_overflow`, `thread::ThreadSpec::radial_relief`, `thread::ThreadSpec::mating` - whether the clearance and the groove fit the pitch, and the counterpart thread
-- `thread::ThreadStandard`, `thread::metric_coarse_pitch`, `thread::tr_coarse_pitch`, `thread::iso_261_rows`, `thread::iso_2904_rows` - the thread standards and their tables of standard pitches
+- `thread::ThreadStandard`, `thread::metric_coarse_pitch`, `thread::tr_coarse_pitch`, `thread::metric_for_hole`, `thread::iso_261_rows`, `thread::iso_2904_rows` - the thread standards and their tables of standard pitches
 - `thread::AugerSpec::flight_profile` - the axial section of an auger's flight
 - `text::label`, `text::flattened`, `text::TextSpec`, `text::LabelLoop` - the outline loops of a text in a font, as a sketch writes a label
 - `text::placed_loop`, `text::TextPlace`, `text::loop_lines` - a loop traced at 1 mm written at its place and height, and a closed loop of lines through points

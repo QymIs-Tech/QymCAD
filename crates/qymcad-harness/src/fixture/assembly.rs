@@ -109,13 +109,22 @@ fn inserted(driver: &mut Driver, name: &str, bytes: &[u8]) -> Result<(), DriverE
     let path = super::steps::written(driver, name, bytes)?;
     driver.run_named(ASSEMBLY, code!("insert"))?;
     driver.answer_file(&path)?;
-    let asked = driver.harness().read(|read| read.pending().is_some() || !read.dialogs().is_empty()).unwrap_or(false);
-    if asked {
+    // each window it puts up taken as it stands, as many as it asks (the unit, the scale), so none is left over the
+    // window for the next step: a window left standing took the click on the View menu that frames the plates
+    for _ in 0..INSERT_ASKS {
+        let asked =
+            driver.harness().read(|read| read.pending().is_some() || !read.dialogs().is_empty()).unwrap_or(false);
+        if !asked {
+            break;
+        }
         driver.enter()?;
         driver.settle()?;
     }
     Ok(())
 }
+
+/// The most windows an insert puts up before the file lands: its unit and its scale, and one more for good measure.
+const INSERT_ASKS: usize = 3;
 
 /// A block 60 along X, then the plates of a file inserted by the Insert command - the second a copy of the first, as the
 /// file repeats its product - the view fitted to all of it, and the copy stepped into as a person steps down, by the

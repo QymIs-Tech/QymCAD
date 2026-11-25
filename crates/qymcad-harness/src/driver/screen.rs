@@ -169,6 +169,13 @@ impl Driver {
         !self.on_command_bar(words).is_empty()
     }
 
+    /// WHERE THE BAR OF THE COMMAND SHOWS `words` FIRST: the leftmost widget of those words standing on it, a label too,
+    /// as the name of the tool at its head stands before a choice of the same words in a list; `None` when the bar
+    /// shows no such words.
+    pub(crate) fn command_bar_rect(&self, words: &str) -> Option<egui::Rect> {
+        self.on_command_bar(words).into_iter().filter_map(|node| node.bounds).min_by(|a, b| a.min.x.total_cmp(&b.min.x))
+    }
+
     /// The widgets showing `words` ([`Driver::widgets`]) that stand on the bar of the command.
     fn on_command_bar(&self, words: &str) -> Vec<SeenNode> {
         let Some(bar) = self.harness.panel_laid(COMMAND_BAR) else { return Vec::new() };

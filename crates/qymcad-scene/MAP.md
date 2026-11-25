@@ -238,6 +238,7 @@ How a shown item looks: its colour, whether it is painted as selected, which pas
 THE SCENE: what is shown, as one value every reader takes (the renderers, the pick, the fit of the view, the
 
 - `pub struct Scene` - What is shown.
+- `pub(crate) struct DrawnFor` - A body hidden while the feature that makes it is reopened, and the body drawn in its place.
 - `pub struct SceneItem` - One item with a mesh: a body.
 - `impl SceneItem`
   - `pub fn item(&self) -> ItemRef` - The item: [`ItemRef::Body`] of the body shown, a copy of a pattern among them.
@@ -263,6 +264,7 @@ THE SCENE: what is shown, as one value every reader takes (the renderers, the pi
   - `pub fn key(&self) -> SceneKey` - The key it was made under.
   - `pub fn items(&self) -> &[SceneItem]` - The items with a mesh, in a stable order: bodies by their key.
   - `pub fn item(&self, item: ItemRef) -> Option<&SceneItem>` - The item `item`, when it is shown.
+  - `pub fn item_drawn_for(&self, item: ItemRef) -> Option<&SceneItem>` - THE ITEM DRAWN FOR `item`: the item itself when it is shown, else the body drawn in its place while the feature that makes it is reopened - a body a tool holds by the output of the feature it edits (the gizmo's step) lights the body seen.
   - `pub fn sketches(&self) -> &[SceneSketch]` - The sketches shown.
   - `pub fn sketch(&self, sketch: Id<SketchRec>) -> Option<&SceneSketch>` - The sketch `sketch`, when it is shown: its plane in the world, where an overlay given on its sheet is laid.
   - `pub fn free_contours(&self) -> &[SceneFreeContour]` - The free contours shown, on the XY plane of the world.
@@ -314,6 +316,7 @@ THE VISIBILITY RULE: whether an item of the document is shown in the view, and i
 - `impl<'a> Rules<'a>`
   - `pub(crate) fn of(input: &'a SceneInput<'a>) -> Rules<'a>` - The facts of `input`.
   - `fn gather_edit(&mut self, feature: Id<Node>)` - The bodies a reopened feature hides (its own and, transitively, every body built on them) and the bodies it consumed.
+  - `pub(crate) fn drawn_for(&self) -> Vec<crate::scene::DrawnFor>` - THE BODIES DRAWN IN PLACE OF THE OUTPUTS OF THE FEATURE REOPENED: each output the feature hides while it is edited, and the body it was made of, drawn instead (the body a move of the gizmo started from); a feature that consumed several bodies stands each output on the first of them.
   - `fn made_of(&self, sketch: Id<SketchRec>) -> &BTreeSet<Id<Node>>` - The operations made of `sketch`, as the rule gathered them.
   - `static NONE: BTreeSet<Id<Node>>`
   - `pub(crate) fn holder(&self, held: AnyId) -> Option<Id<Node>>` - The node holding a sketch or a datum.

@@ -366,6 +366,19 @@ pub fn metric_coarse_pitch(nominal: Length) -> Length {
     tabulated_pitch(ISO_261_COARSE, nominal)
 }
 
+/// THE METRIC SIZE A HOLE IS DRILLED FOR (ISO 261): the coarse size whose tap drill stands nearest `hole`, within half
+/// its pitch; `None` for a hole no tabulated size is drilled for. The tap drill here is the workshop's, the nominal
+/// less the pitch, not the basic minor D1 the nut's room is laid from ([`ThreadSpec::geometry_in`]): a hole of 17.5 is
+/// the tap drill of M20, not an M17.5.
+#[must_use]
+pub fn metric_for_hole(hole: Length) -> Option<Length> {
+    let off = |row: &StandardSize| (row.nominal.mm - row.pitch.mm - hole.mm).abs();
+    rows(ISO_261_COARSE)
+        .filter(|row| off(row) <= row.pitch.mm / 2.0)
+        .min_by(|a, b| off(a).total_cmp(&off(b)))
+        .map(|row| row.nominal)
+}
+
 /// The preferred pitch of a trapezoidal Tr thread (ISO 2904) for a nominal diameter.
 #[must_use]
 pub fn tr_coarse_pitch(nominal: Length) -> Length {

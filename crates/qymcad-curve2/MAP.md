@@ -907,6 +907,7 @@ Threads and augers from standards: the pitch tables, the diameters of each profi
 - `const BETA_MAX: f64` - See [`BETA_MIN`].
 - `fn tabulated_pitch(table: &'static [PitchRun], nominal: Length) -> Length` - The pitch of the largest tabulated size not above `nominal`: a size between two gets the smaller one's, a size below the table the first one's.
 - `pub fn metric_coarse_pitch(nominal: Length) -> Length` - The standard coarse pitch of a metric thread (ISO 261) for a nominal diameter.
+- `pub fn metric_for_hole(hole: Length) -> Option<Length>` - THE METRIC SIZE A HOLE IS DRILLED FOR (ISO 261): the coarse size whose tap drill stands nearest `hole`, within half its pitch; `None` for a hole no tabulated size is drilled for.
 - `pub fn tr_coarse_pitch(nominal: Length) -> Length` - The preferred pitch of a trapezoidal Tr thread (ISO 2904) for a nominal diameter.
 - `fn tr_clearance(pitch: f64) -> f64` - ISO 2901: the axial clearance `ac` of a trapezoidal thread by its pitch.
 - `struct StandardDims` - The sizes a standard gives a thread before the fit, in millimetres.

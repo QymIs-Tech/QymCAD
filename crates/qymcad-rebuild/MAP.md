@@ -1009,7 +1009,9 @@ A sketch read as building input: where its plane stands in its part, the region 
 - `pub(crate) struct ForeignSeat` - A sketch on a face of another component, designed in context: the component the face lies in, the component the sketch stands in, and where the first stands in the frame of the second by the placements the pass reads (`None` when either cannot be placed).
 - `pub(crate) fn held_sources<'v>(view: DocView<'v>, seat: &ForeignSeat) -> Vec<&'v ExternalSource>` - THE PLACES OF OTHER PARTS THE SEAT `seat` IS LET READ: the sources of the external references held by its component or one of the assemblies above it.
 - `pub(crate) fn foreign_read(view: DocView<'_>, node: &Node) -> Option<BodyRef>` - THE BODY OF ANOTHER COMPONENT a node reads its place on: the body of the face a sketch stands on, the body of the edge the axis of a revolution or of a circular pattern lies along, the body of a face an extrusion, a sweep or a loft takes as a profile or an extrusion runs up to - the first such of another part.
-- `pub(crate) fn foreign_seat(view: DocView<'_>, node: &Node, placements: &dyn Placements) -> Option<ForeignSeat>` - The seat of a node that reads its place on a body of another component ([`foreign_read`]): a sketch on a face of another part, an axis along an edge of another part, its carry read by `placements`; `None` for every other node.
+- `pub(crate) fn foreign_seat(view: DocView<'_>, node: &Node, placements: &dyn Placements) -> Option<ForeignSeat>` - The seat of a node that reads its place on a body of another component ([`foreign_read`]), or a sketch of another component ([`foreign_sketch`]): a sketch on a face of another part, an axis along an edge of another part, a profile, a path or a section drawn beside the part, its carry read by `placements`; `None` for every other node.
+- `fn foreign_sketch(view: DocView<'_>, node: &Node) -> Option<Id<ComponentRec>>` - THE COMPONENT OF A SKETCH OF ANOTHER COMPONENT a node builds from, among the contours it reads ([`qymcad_doc::FeatureKind::refs`]): a profile, a path or a section drawn beside the part, in the assembly or in a part next to it.
+- `pub(crate) fn sketch_carry(ctx: &Ctx<'_>, node: &Node, seat: Option<&ForeignSeat>, sketch: Id<SketchRec>) -> Result<Placement, Refusal>` - THE CARRY OF A SKETCH A NODE BUILDS FROM into the node's own part: none for a sketch of its own part; for a sketch drawn beside it in another component, the carry of the node's seat from that component ([`foreign_seat`]), so the body lands on the sketch wherever the part is moved.
 - `pub(crate) fn face_gone(view: DocView<'_>, node: &Node) -> Option<Refusal>` - The refusal of a sketch held by `node` that stands on a face of a body whose node is gone from the document: the face went with the node, and the sketch says so in its own words rather than as an input not built.
 - `impl ForeignSeat`
   - `pub(crate) fn same_seat(&self, other: &ForeignSeat) -> bool` - Whether two seats carry a face alike: the same components, and carries that move no point of a unit ball by more than [`tol::SAME_POINT`].
@@ -1027,6 +1029,7 @@ A sketch read as building input: where its plane stands in its part, the region 
 - `fn retagged<T: Copy>(contour: &Contour<T>, tag: impl Fn(T) -> EdgeFrom) -> Option<Contour<EdgeFrom>>` - `contour` with its tags read through `tag`; `None` when the edges, retagged, are refused as a chain (they were one).
 - `struct RegionLoops` - One region of a profile: its outer loop and the loops it leaves out.
 - `pub(crate) fn profile(ctx: &Ctx<'_>, contours: &[Id<ContourRec>]) -> Result<ProfileOf, Refusal>` - The profile of `contours`, all of one sketch: each the region whose boundary is cut from the contour's curves, or, for the contour of a letter, the loop of the letter; either less the letters lying directly inside it.
+- `pub(crate) fn carried_profile(ctx: &Ctx<'_>, node: &Node, seat: Option<&ForeignSeat>, contours: &[Id<ContourRec>]) -> Result<ProfileOf, Refusal>` - THE PROFILE OF `contours` ([`profile`]) as `node` builds from it: its plane carried into the node's part when the sketch is drawn beside it ([`sketch_carry`]).
 - `pub(crate) struct ProfileFound` - A profile of contours and faces, with the names its reading carried.
 - `pub(crate) fn profile_with_faces(ctx: &Ctx<'_>, node: &Node, contours: &[Id<ContourRec>], faces: &[FaceRef], seat: Option<&ForeignSeat>) -> Result<ProfileFound, Refusal>` - THE PROFILE OF CONTOURS AND FACES OF BODIES: the regions of `contours` on their sketch's plane ([`profile`]), then each face of `faces` by its outline - its outer loop less its holes - laid on that plane, or on the face's own plane where no contour is taken.
 - `fn as_drawn(contour: &Contour<EdgeFrom>, curves: &[TaggedCurve<Id<EntityRec>>]) -> Contour<EdgeFrom>` - `contour` as the kernel takes it: a loop that is the whole of one curve of the sketch - a curve drawn closed, or one whose ends were drawn on one point - goes as the curve was drawn.
@@ -1083,7 +1086,7 @@ THE END EACH EDGE OF A FILLET COUNTS ITS SHARES FROM ([`qymcad_doc::CountedFrom`
 
 ## `qymcad_rebuild::translate::finish`
 
-The translators of the nodes that change a body in place: fillet, chamfer, shell, draft, hole, thread, auger, push
+The translators of the nodes that change a body in place: fillet, chamfer, shell, draft, hole, push
 
 - `fn blend_roles(edges: &TopoRef, resolved: &Resolved) -> RoleSources` - The picks of a blend for its role recipe: each live edge with its place in the pick, from 1 as the port says and as the released program counted it (a surface of the first edge picked is `Blend` of place 1 in a document it saved), and how it was found this time.
 - `pub(super) fn fillet(ctx: &Ctx<'_>, node: Id<Node>, f: &FilletFeature) -> Result<Asked, Refusal>` - A fillet: the edges rounded at one radius, a radius per edge, or a radius varying along them.
@@ -1117,16 +1120,22 @@ The translators of the nodes that change a body in place: fillet, chamfer, shell
 - `fn hole_fits(ctx: &Ctx<'_>, node: Id<Node>, on: &FaceSite, diameter: Length) -> Result<(), Refusal>` - Refuses a hole wider than the face it is drilled into: it would cut the face away rather than bore into it.
 - `struct FaceSite` - The face a hole is drilled into, with the frame of its site.
 - `pub(super) fn hole(ctx: &Ctx<'_>, node: Id<Node>, f: &HoleFeature) -> Result<Asked, Refusal>` - Holes: one tool at a point of a face or at every lone point of a sketch.
+- `pub(super) fn push_face(ctx: &Ctx<'_>, node: Id<Node>, f: &PushFaceFeature) -> Result<Asked, Refusal>` - A planar face pushed along its normal.
+- `pub(super) fn remove_face(ctx: &Ctx<'_>, f: &RemoveFaceFeature) -> Result<Asked, Refusal>` - Faces removed, their neighbours extended to close the body.
+- `pub(super) fn thicken(ctx: &Ctx<'_>, node: Id<Node>, f: &ThickenFeature) -> Result<Asked, Refusal>` - A face made a plate, alone or welded into a body, growing to the side the sign of its thickness names: out of the face when positive, into it when negative, as the kernel reads it.
+
+## `qymcad_rebuild::translate::helix`
+
+The translators of the nodes that cut or weld a helix on a round face: a thread and an auger, and the rim and the
+
 - `fn rim(ctx: &Ctx<'_>, body: BodyKey, edge: &TopoRef) -> Result<Rim, Refusal>` - The axis and radius of a circular rim, its axis turned along the cylinder of the rim's radius, the way the face it bounds runs from it ([`qymcad_mesh::cylinders::analyse`]), so the helix runs along the material; towards the centre of the body's box only where no cylinder of that radius is found.
 - `struct Rim` - A circular rim read as a helix's axis, and the length of the cylinder it bounds.
 - `fn helix_run(ctx: &Ctx<'_>, node: Id<Node>) -> Result<HelixRun, Refusal>` - The run of a helix along its axis.
+- `fn within_face(rim: &Rim, run: &HelixRun, node: Id<Node>) -> Result<(), Refusal>` - A HELIX NO LONGER THAN ITS FACE, as the released rebuild refused a thread past its cylinder: a thread and an auger's flight alike, past the end it would hang in air.
 - `fn hand_of(hand: CurveHand) -> Hand` - The hand of a helix as the kernel reads it.
 - `fn by_standard(ctx: &Ctx<'_>, node: Id<Node>, size: &ByStandard, field: FeatureField) -> Result<Option<Length>, Refusal>` - A size the standard gives unless the person set one.
 - `pub(super) fn thread(ctx: &Ctx<'_>, node: Id<Node>, f: &ThreadFeature) -> Result<Asked, Refusal>` - A thread cut on a cylinder or in a hole, its groove from the standard's formulas.
 - `pub(super) fn auger(ctx: &Ctx<'_>, node: Id<Node>, f: &AugerFeature) -> Result<Asked, Refusal>` - An auger: a helical flight welded onto a shaft, the shaft's diameter taken from its rim.
-- `pub(super) fn push_face(ctx: &Ctx<'_>, node: Id<Node>, f: &PushFaceFeature) -> Result<Asked, Refusal>` - A planar face pushed along its normal.
-- `pub(super) fn remove_face(ctx: &Ctx<'_>, f: &RemoveFaceFeature) -> Result<Asked, Refusal>` - Faces removed, their neighbours extended to close the body.
-- `pub(super) fn thicken(ctx: &Ctx<'_>, node: Id<Node>, f: &ThickenFeature) -> Result<Asked, Refusal>` - A face made a plate, alone or welded into a body, growing to the side the sign of its thickness names: out of the face when positive, into it when negative, as the kernel reads it.
 
 ## `qymcad_rebuild::translate`
 
@@ -1167,7 +1176,10 @@ The translators of the nodes that make a solid from a profile or from numbers: p
 - `fn turn_of(angle: Angle, way: DocWay) -> RevolveTurn` - The turn of a revolve as the kernel reads it: to one side the way the sign of the angle says, or half each way.
 - `pub(super) fn revolve(ctx: &Ctx<'_>, node: Id<Node>, f: &RevolveFeature, seat: Option<&ForeignSeat>) -> Result<Asked, Refusal>` - A revolve: the regions turned about an axis in their plane.
 - `pub(super) fn sweep(ctx: &Ctx<'_>, record: &Node, f: &SweepFeature, seat: Option<&ForeignSeat>) -> Result<Asked, Refusal>` - A sweep: the regions carried along a path of a sketch or of edges; a face of another part read in context (`seat`) carried into this part.
-- `pub(super) fn loft(ctx: &Ctx<'_>, record: &Node, f: &LoftFeature, seat: Option<&ForeignSeat>) -> Result<Asked, Refusal>` - A loft through ordered sections, each a contour of its own sketch or a flat face of a body laid on its own plane ([`profile_with_faces`]): its outer outline is the section, the kernel lofting a section by its outer loop alone.
+- `pub(super) fn loft(ctx: &Ctx<'_>, record: &Node, f: &LoftFeature, seat: Option<&ForeignSeat>) -> Result<Asked, Refusal>` - A loft through ordered sections, each a contour of its own sketch or a flat face of a body laid on its own plane ([`profile_with_faces`]).
+- `struct LoftOn` - Where the sections of a loft are read: the context, the node, its seat, and what it makes.
+- `struct SectionRead` - One section of a loft as read: its wire on its plane, the sides its edges name, the names found on the way.
+- `fn loft_section(on: &LoftOn<'_, '_>, place: usize, section: LoftSection) -> Result<SectionRead, Refusal>` - THE SECTION `section` OF A LOFT, the `place`-th: a contour of a solid read as an extrusion reads its region, holes too ([`carried_profile`]); a contour of a surface by its chain, the first named after its curves ([`named_section`]); a face by its outline ([`profile_with_faces`]).
 - `fn polygon(radius: f64, sides: u32) -> Vec<Curve>` - The corners of a regular polygon of `sides` sides about the origin, a corner on +X ([`RegularRing::corner`]).
 - `pub(super) fn primitive(ctx: &Ctx<'_>, node: Id<Node>, f: &PrimitiveFeature) -> Result<Asked, Refusal>` - A primitive placed in the part, combined with the body of the part.
 

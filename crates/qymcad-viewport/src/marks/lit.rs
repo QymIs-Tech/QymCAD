@@ -32,9 +32,9 @@ impl Lit<'_> {
     }
 
     pub(super) fn body(&self, item: ItemRef) -> Option<Overlay> {
-        let shown = self.scene.item(item)?;
+        let shown = self.scene.item_drawn_for(item)?;
         let faces = shown.built().faces().iter().map(|f| f.name).collect();
-        Some(Overlay::Faces { item, faces, role: self.role, cover: Cover::Tinted })
+        Some(Overlay::Faces { item: shown.item(), faces, role: self.role, cover: Cover::Tinted })
     }
 
     pub(super) fn edge(&self, item: ItemRef, edge: SubRef) -> Option<Overlay> {
