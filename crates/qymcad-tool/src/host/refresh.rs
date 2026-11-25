@@ -17,9 +17,8 @@ use super::{
 };
 use crate::said::{self, HostSaid};
 use crate::{
-    Back, Borrows, BoxKeyboard, Draft, FieldAnchor, FieldInput, FieldSpec, FieldValue, Flow, InputRef, NameEntry,
-    NameReach, Naming, OpKind, PreviewKind, Previews, Product, ProductKind, SlotValue, ToolSpec, ToolState,
-    ViewRequest, Wanted, usual,
+    Back, Borrows, BoxKeyboard, Draft, FieldInput, FieldSpec, FieldValue, Flow, InputRef, NameEntry, NameReach, Naming,
+    OpKind, PreviewKind, Previews, Product, ProductKind, SlotValue, ToolSpec, ToolState, ViewRequest, Wanted, usual,
 };
 
 impl ToolHost {
@@ -258,13 +257,7 @@ fn keyboard_to_box(held: &mut HeldTool) {
             held.first_field = KeyboardOwed::Paid;
             None
         }
-        BoxKeyboard::FirstFieldOnce => {
-            let reopened = held.state.editing.record().is_some();
-            crate::box_order(spec, &held.state, &held.derived).into_iter().find(|field| match &field.anchor {
-                FieldAnchor::AtSlot(slot) => reopened || !held.state.values(slot).is_empty(),
-                FieldAnchor::InBox | FieldAnchor::AtHandle(_) => true,
-            })
-        }
+        BoxKeyboard::FirstFieldOnce => crate::box_order(spec, &held.state, &held.derived).first().copied(),
     };
     if let Some(field) = first {
         held.keyboard = Keyboard::InField(field.key.clone());
@@ -341,10 +334,7 @@ fn waiting(spec: &ToolSpec, state: &ToolState, wanted: Wanted, view: &HostView<'
             NameEntry::None | NameEntry::Kept { .. } | NameEntry::Cleared { .. } => None,
         })
         .collect();
-    let up = |field: &&FieldSpec| match &field.anchor {
-        FieldAnchor::AtSlot(slot) => !state.values(slot).is_empty() || state.editing.record().is_some(),
-        FieldAnchor::InBox | FieldAnchor::AtHandle(_) => true,
-    };
+    let up = |field: &&FieldSpec| !crate::waits_for_its_slot(field, state);
     for field in spec.fields.iter().filter(|field| field.shown.holds(state)).filter(up) {
         let Some(entry) = state.entry(&field.key) else { continue };
         let at = InputRef::Field(field.key.clone());
@@ -448,6 +438,12 @@ fn operation_stage(
     let tool = Arc::clone(&held.tool);
     let spec = tool.spec();
     if let Some(stage) = checked {
+        // the check refuses from the memory of the trial the preview of this very draft runs: the stage waits for
+        // that answer, which brings the refusal and the ghost of a rounding with it. Reported behaviour: a rounding
+        // of R12 refused shows no ghost - its answer comes to a stage already refused and is dropped as stale.
+        if matches!(held.stage, Stage::Checking { .. }) && held.previewed.as_ref() == Some(request) {
+            return held.stage.clone();
+        }
         return stage;
     }
     if marks_only(spec, held.in_drag) {

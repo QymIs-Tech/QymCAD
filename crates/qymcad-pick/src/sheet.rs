@@ -22,7 +22,7 @@ use qymcad_doc::{ContourRec, EntityRec, EntityUse, Id, SketchPointRec, SketchRec
 use qymcad_math::{Best, Point2, Span2, Unit2, Vec2, tol};
 use qymcad_view::{ScreenPoint, ScreenRect, Sheet};
 
-use crate::layout::{LayoutAsk, layout_hit};
+use crate::layout::{LayoutAsk, Roles, layout_hit};
 use crate::screen::to_rect;
 use crate::{
     Hit, HitLayout, PointerAt, QuadrantSide, Reach, ReachTable, SheetAxis, SheetReference, Showing, SketchHit,
@@ -131,7 +131,7 @@ pub struct SheetScene<'a> {
 #[must_use]
 pub fn pick_sheet(scene: &SheetScene<'_>, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Option<Hit> {
     let sketch = scene.sketch.sketch;
-    let ask = LayoutAsk { at: at.screen, wants, reach, sketch: Some(sketch) };
+    let ask = LayoutAsk { at: at.screen, wants, reach, sketch: Some(sketch), roles: Roles::Every };
     let laid = layout_hit(scene.layouts, &ask);
     if let Some(hit @ Hit::Handle { layout: _, element: _ }) = laid {
         return Some(hit);

@@ -98,9 +98,10 @@ fn the_arrow_of_the_second_point_moves_the_second_points_share_alone() {
     let ahead = driver.on_screen(arrow.at + arrow.dir.get()).expect("the arrow is seen");
     let way = (ahead - from).normalized();
     let path = qymcad_harness::DragPath {
-        // taken near its foot, away from the first arrow at the middle of the edge
-        from: from + way * 10.0,
-        to: from + way * 50.0,
+        // taken past the gap at its own foot (16 points), where the first arrow, at the middle of the edge, still
+        // stands in the gap at its foot
+        from: from + way * 20.0,
+        to: from + way * 60.0,
         button: qymcad_harness::Button::Primary,
         steps: Some(8),
     };
@@ -167,7 +168,7 @@ fn a_click_on_an_edge_with_add_a_point_pressed_puts_a_point_where_it_lands() {
 
 /// THE ARROW OF THE END AN EDGE COUNTS FROM, CLICKED, COUNTS FROM THE OTHER END AND KEEPS THE POINT WHERE IT STANDS:
 /// "Add a point" pressed and the top front edge clicked a quarter along - an arrow stands at the end the share counts
-/// from; clicked a little past its foot, the share reads three quarters and the point's arrow still stands a quarter
+/// from; clicked at its tip, the share reads three quarters and the point's arrow still stands a quarter
 /// along; the arrow of the end now stands at the other end.
 #[test]
 fn the_arrow_of_the_counting_end_clicked_counts_from_the_other_end_and_keeps_the_point() {
@@ -189,9 +190,8 @@ fn the_arrow_of_the_counting_end_clicked_counts_from_the_other_end_and_keeps_the
         driver.quit();
         panic!("no arrow of the counting end is laid");
     };
-    let foot = driver.on_screen(before.at).expect("the arrow is seen");
-    let ahead = driver.on_screen(before.at + before.dir.get()).expect("the arrow is seen");
-    driver.click(foot + (ahead - foot).normalized() * 30.0).expect("the arrow clicked");
+    let tip = crate::laid_handles(&mut driver).and_then(|handles| crate::tip_on_screen(&handles, "count-end"));
+    driver.click(qymcad_ui::pos_of(tip.expect("the tip of the arrow is laid"))).expect("the arrow clicked");
     driver.settle().expect("settled");
     let share = crate::item_number(&driver, &FieldKey::of(code!("point-share")), 0);
     let point = driver
@@ -206,6 +206,51 @@ fn the_arrow_of_the_counting_end_clicked_counts_from_the_other_end_and_keeps_the
             && after.as_ref().is_some_and(|a| a.at.distance(before.at) > 30.0),
         "the share reads {share:?}, the point stands {point:?}, the end's arrow {before:?} -> {after:?}"
     );
+    // the arrow stands at an end of the edge, out of it: at x = 0 or 40, pointing away from the middle
+    let out_of_an_end = |arrow: &qymcad_tool::HandlePlace| {
+        let at_an_end = (arrow.at.x.abs() < 1e-6 || (arrow.at.x - 40.0).abs() < 1e-6) && arrow.at.z > 10.0 - 1e-6;
+        at_an_end && arrow.dir.get().x * (arrow.at.x - 20.0) > 0.0
+    };
+    assert!(
+        out_of_an_end(&before) && after.as_ref().is_some_and(out_of_an_end),
+        "the end's arrow stands {before:?} -> {after:?}, not out of an end of the edge"
+    );
+}
+
+/// THE ARROW OF THE COUNTING END IS CLICKED WHERE THE ARROW OF A RADIUS STANDS AT THE SAME VERTEX: a point put a
+/// quarter along the top front edge and its start vertex (0, 0, 10) given a radius of its own - the arrow of that
+/// radius stands at the vertex as the arrow of the end does; a click on the tip of the end's arrow counts the
+/// share from the other end all the same: a click takes the nearest handle only clicked, whatever handle that drags
+/// stands as near.
+#[test]
+fn the_arrow_of_the_counting_end_is_clicked_where_the_arrow_of_a_radius_stands_at_the_same_vertex() {
+    let mut driver = start("count-end-at-a-radius");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
+    driver.take(&fillet).expect("taken");
+    let add = Aim::Press(PressKey::of(code!("add-point")));
+    for aim in [add.clone(), Aim::Edge(QUARTER), add, Aim::Vertex(Point3 { x: 0.0, y: 0.0, z: 10.0 })] {
+        driver.click_aim(&aim).expect("clicked");
+        driver.settle().expect("settled");
+    }
+    let arrow = driver
+        .harness()
+        .held(|tool| tool.derived.handles.iter().find(|h| h.handle.as_str() == "count-end").cloned())
+        .flatten();
+    let radius_at_vertex = driver
+        .harness()
+        .held(|tool| tool.derived.handles.iter().any(|h| h.handle.as_str() == "vertex-radius-arrow"))
+        .unwrap_or(false);
+    if arrow.is_none() || !radius_at_vertex {
+        driver.quit();
+        panic!("no arrow of the end, or none of a radius at the vertex: {radius_at_vertex}");
+    }
+    let tip = crate::laid_handles(&mut driver).and_then(|handles| crate::tip_on_screen(&handles, "count-end"));
+    driver.click(qymcad_ui::pos_of(tip.expect("the tip of the arrow is laid"))).expect("the arrow clicked");
+    driver.settle().expect("settled");
+    let share = crate::item_number(&driver, &FieldKey::of(code!("point-share")), 0);
+    driver.quit();
+    assert!(share.is_some_and(|s| (s - 0.75).abs() < 0.01), "the share reads {share:?}, not 0.75");
 }
 
 /// THE CROSS OF THE ROW OF A POINT TAKES THAT POINT OUT AND THE NEXT KEEPS ITS SHARE: "Add a point" pressed and the top

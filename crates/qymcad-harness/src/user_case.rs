@@ -233,6 +233,7 @@ fn spans_and_surfaces(driver: &mut Driver, watch: &mut Watch) {
             switches: vec![
                 switch(code!("span"), qymcad_tool::Lit::On),
                 switch(code!("span-per-edge"), qymcad_tool::Lit::On),
+                switch(code!("radius-per-edge"), qymcad_tool::Lit::Off),
             ],
             modes: vec![
                 mode_of(qymcad_tool::ModeKey::of(code!("by")), code!("by-radius")),
@@ -295,7 +296,12 @@ fn housing_roundings(driver: &mut Driver, watch: &mut Watch) {
         Switched {
             picks: vec![top_back],
             values: vec![Typed::number(code!("radius"), 1.0), Typed::number(code!("edge-radius"), 2.0)],
-            switches: vec![switch(code!("radius-per-edge"), qymcad_tool::Lit::On)],
+            // the top back edge alone: along its tangent chain the rounding takes every top edge but one, and the top
+            // left edge a later step rounds stands nowhere
+            switches: vec![
+                switch(code!("tangent"), qymcad_tool::Lit::Off),
+                switch(code!("radius-per-edge"), qymcad_tool::Lit::On),
+            ],
             modes: vec![
                 mode_of(qymcad_tool::ModeKey::of(code!("by")), code!("by-radius")),
                 mode_of(qymcad_tool::ModeKey::of(code!("profile")), code!("circular")),
@@ -338,8 +344,12 @@ fn rims_rounded(driver: &mut Driver) -> Result<StepKind, DriverError> {
     let fillet = driver.tool(PART, code!("fillet"))?;
     driver.take(&fillet)?;
     driver.set_mode(&mode_of(qymcad_tool::ModeKey::of(code!("by")), code!("by-radius")))?;
+    // the fillet keeps the rule of the inner edges from a step before: the rims are picked one by one
+    driver.set_mode(&mode_of(qymcad_tool::ModeKey::of(code!("edges-by")), code!("edges-picked")))?;
     driver.click_aim(&rim(HOUSING_WIDTH / 2.0))?;
     driver.settle()?;
+    // and keeps a span of the edge from the step of the span: the rims are rounded whole
+    driver.set_switch(&switch(code!("span"), qymcad_tool::Lit::Off))?;
     driver.set_switch(&switch(code!("radius-per-edge"), qymcad_tool::Lit::On))?;
     driver.type_item(&qymcad_tool::ItemField { field: own.clone(), item: 0 }, "0.5")?;
     driver.new_set()?;
@@ -649,7 +659,11 @@ fn pointed_fillet(driver: &mut Driver) -> Result<StepKind, DriverError> {
         Switched {
             picks: vec![bottom_right.clone(), Aim::Press(qymcad_tool::PressKey::of(code!("add-point"))), bottom_right],
             values: vec![Typed::number(code!("radius"), 3.0), Typed::number(code!("point-radius"), 4.0)],
-            switches: vec![switch(code!("tangent"), qymcad_tool::Lit::Off)],
+            // the fillet keeps "Radius per edge" from the step before, which hides "Add a point": a person unticks it
+            switches: vec![
+                switch(code!("tangent"), qymcad_tool::Lit::Off),
+                switch(code!("radius-per-edge"), qymcad_tool::Lit::Off),
+            ],
             modes: vec![
                 mode_of(qymcad_tool::ModeKey::of(code!("by")), code!("by-radius")),
                 mode_of(qymcad_tool::ModeKey::of(code!("profile")), code!("circular")),

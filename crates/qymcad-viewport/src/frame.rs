@@ -380,6 +380,26 @@ struct Clicked<'a> {
     cube: Option<&'a qymcad_view::CubeLayout>,
 }
 
+/// What a click takes, and what of the program beyond the context it stands on where it takes nothing.
+struct ClickHit {
+    hit: Option<Hit>,
+    beyond: Option<Hit>,
+}
+
+/// WHAT A CLICK AT `pointer` TAKES: a handle only clicked under it first (the arrow of the end a share counts from, the
+/// first leg of a bevel), else what lies under it - a handle that drags leaves the click to what lies under it, as it
+/// lies along an edge (the arrow of a point along it) and a click on the edge there is the edge's; where it takes
+/// nothing in the 3D view, what stands beyond the context worked in.
+fn click_hit(frame: &Frame<'_>, pointer: PointerAt) -> ClickHit {
+    let handle = frame.picker.clicked_handle(pointer.screen, frame.reach).filter(|hit| frame.view.grips.take(hit));
+    let hit = handle.or_else(|| frame.hit(pointer));
+    let beyond = match (&hit, &frame.picker) {
+        (None, Picker::Space(space)) => beyond_context(space, pointer, frame.view.wants, &frame.reach),
+        _ => None,
+    };
+    ClickHit { hit, beyond }
+}
+
 /// The clicks: the cube first, then a single or a double click, the middle click and the menu.
 fn clicks(frame: &Frame<'_>, steer: &Steer<'_>, clicked: &Clicked<'_>, events: &mut Vec<ViewportEvent>) {
     let response = clicked.response;
@@ -397,11 +417,7 @@ fn clicks(frame: &Frame<'_>, steer: &Steer<'_>, clicked: &Clicked<'_>, events: &
             events.push(ViewportEvent::Camera(change));
         } else if bare_click_takes(frame.table.bare_click, frame.mods) {
             let count = if response.double_clicked() { ClickCount::Double } else { ClickCount::Single };
-            let hit = frame.hit(pointer);
-            let beyond = match (&hit, &frame.picker) {
-                (None, Picker::Space(space)) => beyond_context(space, pointer, frame.view.wants, &frame.reach),
-                _ => None,
-            };
+            let ClickHit { hit, beyond } = click_hit(frame, pointer);
             events.push(ViewportEvent::Click(ClickAt { hit, beyond, at: click_at, modifiers: frame.mods, count }));
         }
     }
@@ -540,7 +556,11 @@ fn drag_frame(memory: &mut ViewportMemory, input: &PointerInput, led: Led, event
         }
         Stage::Pressed | Stage::Moving => {}
     }
-    taken.last = input.at;
+    // the press point stands as the start until the drag begins: the move under the distance that makes it a drag (6
+    // points) is the drag's too - counted from the last frame, a drag of 40 points in steps of 5 moves its handle 35
+    if taken.stage == Stage::Moving {
+        taken.last = input.at;
+    }
     memory.drag = Some(taken);
 }
 

@@ -29,7 +29,7 @@ pub use event::*;
 pub use gesture::{GestureJob, GestureShow, GestureStage};
 pub use request::{Origin, StartKind, TakeRequest};
 pub use take::GrabStart;
-pub use view::{DraggedHandle, HeldAs, ToolView, UndoAtBox};
+pub use view::{DraggedHandle, HeldAs, Standing, ToolView, UndoAtBox, switch_lit};
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;

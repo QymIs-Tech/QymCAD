@@ -1,9 +1,10 @@
 //! THE END EACH EDGE OF A FILLET COUNTS ITS SHARES FROM: an arrow at that end of each edge with a point along it or a
-//! span, pointing along the edge the way the shares run; clicked, the shares are counted from the other end, every
-//! number of a point and of the edge's own span turned so the geometry stays where it stood (`s` to `1 - s`, a span
-//! `(s, e)` to `(1 - e, 1 - s)`); the span shared by every edge moves to the other end of that edge. The fillet records the
-//! end of every such edge ([`qymcad_doc::CountedFrom`]), so a point stands where it was put whichever way the body
-//! walks the edge after a change upstream. The one job owned here: the ends the shares of a fillet count from.
+//! span, standing out of the end along the line of the edge, away from it; clicked, the shares are counted from the
+//! other end, every number of a point and of the edge's own span turned so the geometry stays where it stood
+//! (`s` to `1 - s`, a span `(s, e)` to `(1 - e, 1 - s)`); the span shared by every edge moves to the other end of that
+//! edge. The fillet records the end of every such edge ([`qymcad_doc::CountedFrom`]), so a point stands where it was
+//! put whichever way the body walks the edge after a change upstream. The one job owned here: the ends the shares of
+//! a fillet count from.
 
 use qymcad_doc::{BodyRef, CountedFrom, NameId, Picked, TopoKind, TopoQuery, TopoRef, ValueInput};
 use qymcad_math::Relative;
@@ -15,10 +16,6 @@ use qymcad_tool::{
 
 use super::super::kit::{self, MANY, SlotDraft};
 use crate::common::{PartFault, bare, body_of, element_of};
-
-/// The share an arrow of a counting end stands at, from the end it marks: a twentieth in, so on the block's edge of 40
-/// its foot stands 2 mm off the corner, clear of the arrows of the faces and edges meeting there.
-const IN_FROM_THE_END: f64 = 0.05;
 
 /// The keys the ends read and write: the slots of the edges and the points, the field of the points' shares, the
 /// switches of the span and the fields of each edge's own span.
@@ -123,12 +120,14 @@ impl CountEnds {
             let from = self.counted_from(state, edge.name()).unwrap_or(ends.start);
             let at_start = from == ends.start;
             let to = if at_start { ends.end } else { ends.start };
-            let share = if at_start { IN_FROM_THE_END } else { 1.0 - IN_FROM_THE_END };
+            // out of the end, away from the edge: along the edge an arrow covers the edge and the arrows of the points,
+            // and a click meant for the edge or a press meant for a point is the arrow's
+            let share = if at_start { 0.0 } else { 1.0 };
             let Some(on) = read.facts.edge_at(edge.body(), &bare(edge.name()), Relative::of(share)) else { continue };
             places.push(HandlePlace {
                 handle: self.handle.clone(),
                 at: on.at,
-                dir: if at_start { on.along } else { on.along.reversed() },
+                dir: if at_start { on.along.reversed() } else { on.along },
                 rate: HandleRate::AsDragged,
                 item: HandleItem::EdgeEnd { edge: edge.name(), from, to },
             });

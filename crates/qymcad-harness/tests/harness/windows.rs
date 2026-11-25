@@ -216,7 +216,14 @@ struct NumberShown {
 /// map of the settings puts it on; and the layout of the mouse says what it does on a line under its list.
 #[test]
 fn every_number_of_the_settings_reads_as_the_released_one() {
-    let mut driver = crate::start("settings-numbers");
+    // the settings as they come: the cores of the kernel at their factory word
+    let home = qymcad_harness::CheckHome::under(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")), "settings-numbers")
+        .expect("a home of the check");
+    let machine = qymcad_harness::Machine {
+        kernel: qymcad_harness::KernelWorkers::AsFactory,
+        ..qymcad_harness::Machine::of(home)
+    };
+    let mut driver = Driver::start(machine).expect("the program starts");
     let seconds = driver.say(key!("unit-seconds"));
     let mm = driver.say(key!("unit-mm-suffix"));
     let deg = driver.say(key!("unit-deg-suffix"));

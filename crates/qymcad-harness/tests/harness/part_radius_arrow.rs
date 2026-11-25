@@ -29,18 +29,31 @@ pub(crate) fn arrow_of(
 /// A drag of 40 points along the arrow `arrow` on the screen, from 30 points past its foot; the millimetres it
 /// covers there.
 pub(crate) fn drag_along(driver: &mut Driver, arrow: &qymcad_tool::HandlePlace) -> f64 {
+    drag_by(driver, arrow, Drag { points: 40.0, steps: 8 })
+}
+
+/// How far a drag goes along an arrow on the screen, points, and in how many frames.
+#[derive(Clone, Copy)]
+pub(crate) struct Drag {
+    pub(crate) points: f32,
+    pub(crate) steps: u32,
+}
+
+/// A drag of `drag` along the arrow `arrow` on the screen, from 30 points past its foot; the millimetres it covers
+/// there.
+pub(crate) fn drag_by(driver: &mut Driver, arrow: &qymcad_tool::HandlePlace, drag: Drag) -> f64 {
     let from = driver.on_screen(arrow.at).expect("the arrow is seen");
     let ahead = driver.on_screen(arrow.at + arrow.dir.get()).expect("the arrow is seen");
     let per_mm = (ahead - from).length();
     let way = (ahead - from).normalized();
     let path = qymcad_harness::DragPath {
         from: from + way * 30.0,
-        to: from + way * 70.0,
+        to: from + way * (30.0 + drag.points),
         button: qymcad_harness::Button::Primary,
-        steps: Some(8),
+        steps: Some(drag.steps),
     };
     driver.drag(&path).expect("the arrow dragged");
-    40.0 / f64::from(per_mm)
+    f64::from(drag.points) / f64::from(per_mm)
 }
 
 /// An arrow out of the corner of the top front edge of the block: the tool taken and the edge picked, the arrow
@@ -165,7 +178,8 @@ fn the_arrow_of_the_start_of_a_span_points_back_and_a_drag_brings_the_start_down
         driver.quit();
         panic!("the arrow of the start of the span stands {arrow:?}, not a quarter along pointing back");
     };
-    let mm = drag_along(&mut driver, &arrow);
+    // a short drag: the start stays inside its edge, where the share moves in proportion
+    let mm = drag_by(&mut driver, &arrow, Drag { points: 12.0, steps: 4 });
     let start_after = crate::item_number(&driver, &start_key, 0);
     let end_after = crate::item_number(&driver, &end_key, 0);
     driver.quit();
@@ -174,6 +188,65 @@ fn the_arrow_of_the_start_of_a_span_points_back_and_a_drag_brings_the_start_down
         start_after.is_some_and(|s| (s - want).abs() < 0.01) && end_after == end_before,
         "dragged {mm} mm back: the start reads {start_after:?}, not {want}; the end {end_before:?} -> {end_after:?}"
     );
+}
+
+/// A SHARE DRAGGED PAST THE START OF ITS EDGE STOPS THERE: the arrow of the start of a span of the top front edge of
+/// the block (its start a quarter along, 10 mm in) dragged back 60 points - past the start of the edge - leaves the
+/// start at the least share the field takes, a hundredth, not below it.
+#[test]
+fn a_share_dragged_past_the_start_of_its_edge_stops_at_the_least_the_field_takes() {
+    let mut driver = start("span-arrow-past");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
+    driver.take(&fillet).expect("taken");
+    driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the edge");
+    driver.set_switch(&SwitchIs { key: SwitchKey::of(code!("span")), is: Lit::On }).expect("Span of the edge ticked");
+    driver.settle().expect("settled");
+    let start_key = FieldKey::of(code!("span-start"));
+    let Some(arrow) = arrow_of(&driver, "span-start-arrow", qymcad_tool::HandleItem::Whole) else {
+        driver.quit();
+        panic!("no arrow of the start of the span");
+    };
+    let mm = drag_by(&mut driver, &arrow, Drag { points: 60.0, steps: 6 });
+    let start_after = crate::item_number(&driver, &start_key, 0);
+    driver.quit();
+    // past the edge's start by far: 0.25 less the share dragged is below zero
+    assert!(0.25 - mm / 40.0 < -0.05, "the drag of {mm} mm did not reach past the start");
+    // the least share a span takes is a hundredth: a span starting at 0 is no span of the edge
+    assert!(
+        start_after.is_some_and(|s| (s - 0.01).abs() < 1e-9),
+        "dragged past the start, the start reads {start_after:?}, not the least 0.01"
+    );
+}
+
+/// A DRAG OF A HANDLE COUNTS FROM WHERE THE BUTTON WENT DOWN, in steps of any size: the arrow of the radius of a
+/// fillet dragged 40 points in 40, 13, 8 and 2 frames - steps of 1 to 20 points, under and over the distance that
+/// makes a press a drag (6 points) - moves the radius by the same millimetres, those the whole drag covers. Reported
+/// behaviour: counted from the last frame, the steps before a press is a drag are lost, and a drag in steps of 5 moves
+/// its handle 35 points of 40.
+#[test]
+fn a_drag_of_a_handle_counts_from_where_the_button_went_down_in_steps_of_any_size() {
+    let mut moved = Vec::new();
+    for steps in [40, 13, 8, 2] {
+        let mut driver = start("drag-steps");
+        Fixture::Block.build(&mut driver).expect("the block");
+        let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
+        driver.take(&fillet).expect("taken");
+        driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the edge");
+        driver.settle().expect("settled");
+        let radius = FieldKey::of(code!("radius"));
+        let before = crate::item_number(&driver, &radius, 0);
+        let Some(arrow) = arrow_of(&driver, "radius-arrow", qymcad_tool::HandleItem::Whole) else {
+            driver.quit();
+            panic!("no arrow of the radius is laid");
+        };
+        let mm = drag_by(&mut driver, &arrow, Drag { points: 40.0, steps });
+        let after = crate::item_number(&driver, &radius, 0);
+        driver.quit();
+        moved.push(format!("{steps} frames: {before:?} -> {after:?}, {mm} mm"));
+        let right = before.and_then(|b| after.map(|a| ((a - b) - mm).abs() < 0.02)).unwrap_or(false);
+        assert!(right, "{moved:#?}");
+    }
 }
 
 /// THE ARROW OF THE RADIUS AT A VERTEX STANDS AT THE END OF ITS EDGE AND MOVES THAT RADIUS ALONE: the top front edge of

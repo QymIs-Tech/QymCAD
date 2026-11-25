@@ -125,12 +125,16 @@ pub(crate) fn handle_on_screen<'a>(
     handles: &'a qymcad_viewport::ToolHandles,
     handle: &str,
 ) -> Option<&'a qymcad_pick::HitShape> {
+    element_on_screen(handles, handle).map(|element| &element.shape)
+}
+
+/// The element of the layout the handle `handle` is laid as.
+pub(crate) fn element_on_screen<'a>(
+    handles: &'a qymcad_viewport::ToolHandles,
+    handle: &str,
+) -> Option<&'a qymcad_pick::LayoutElement> {
     use qymcad_pick::HitLayout as _;
-    let element = handles
-        .elements()
-        .iter()
-        .find(|element| handles.handle(element.id).is_some_and(|key| key.as_str() == handle))?;
-    Some(&element.shape)
+    handles.elements().iter().find(|element| handles.handle(element.id).is_some_and(|key| key.as_str() == handle))
 }
 
 /// A drag of a sixth of the round of the ring `ring` of the tool in hand (8 of its 48 chords), from the vertex of its
@@ -160,7 +164,8 @@ pub(crate) fn round_drag(driver: &mut Driver, ring: &str) -> Option<qymcad_harne
     Some(qymcad_harness::DragPath { from, to, button: qymcad_harness::Button::Primary, steps: Some(8) })
 }
 
-/// Where the arrow `handle` of the tool in hand stands on the screen, from its foot to its tip, as `handles` lays it.
+/// Where the part of the arrow `handle` of the tool in hand that is hit stands on the screen, as `handles` lays it:
+/// from 16 points past its foot to its tip ([`foot_on_screen`] for the foot itself).
 pub(crate) fn arrow_on_screen(
     handles: &qymcad_viewport::ToolHandles,
     handle: &str,
@@ -171,6 +176,22 @@ pub(crate) fn arrow_on_screen(
         | qymcad_pick::HitShape::Polyline(_)
         | qymcad_pick::HitShape::Box(_)
         | qymcad_pick::HitShape::Label(_) => None,
+    }
+}
+
+/// Where the arrow of the handle `handle` is drawn from on the screen: its foot, the point of the model it stands at
+/// (the part of it that is hit starts further along).
+pub(crate) fn foot_on_screen(handles: &qymcad_viewport::ToolHandles, handle: &str) -> Option<qymcad_view::ScreenPoint> {
+    handles.foot(element_on_screen(handles, handle)?.id)
+}
+
+/// Where the tip of the handle `handle` stands on the screen: the point an arrow only clicked answers at, the end of
+/// the part of an arrow that drags.
+pub(crate) fn tip_on_screen(handles: &qymcad_viewport::ToolHandles, handle: &str) -> Option<qymcad_view::ScreenPoint> {
+    match handle_on_screen(handles, handle)? {
+        qymcad_pick::HitShape::Dot(tip) => Some(*tip),
+        qymcad_pick::HitShape::Segment(segment) => Some(segment.to),
+        qymcad_pick::HitShape::Polyline(_) | qymcad_pick::HitShape::Box(_) | qymcad_pick::HitShape::Label(_) => None,
     }
 }
 

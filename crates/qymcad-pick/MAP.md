@@ -232,6 +232,7 @@ Things drawn over the view that the pointer takes: handles, glyphs, badges, dime
   - `fn id(&self) -> LayoutId`
   - `fn elements(&self) -> &[LayoutElement]`
 - `pub(crate) struct LayoutAsk` - What the layouts of a sheet are asked.
+- `pub(crate) enum Roles` - Which elements of the layouts a pick looks at.
 - `struct Standing` - How an element found within its reach stands: its rank first, then how far; the lesser is taken (the order of the fields is the order of the comparison).
 - `pub(crate) fn layout_hit(layouts: &[&dyn HitLayout], ask: &LayoutAsk<'_>) -> Option<Hit>` - The element of `layouts` the pointer takes, by the rank of its role ([`Rank`]) and the nearest within a rank; only elements shown, within their reach, and giving a hit the tool takes.
 - `enum Rank` - WHICH ELEMENT A PRESS TAKES FIRST where several stand within reach, the first variant first: an arrow of the tool in hand (the ball at an arrow's tip stands inside the rings and over the geometry it drives), a ring of it, a note, the marks of the constraints (a dimension, a badge, a size caption, a glyph: the nearest of them), the handle of a spline.
@@ -476,6 +477,7 @@ The hit in the 3D view: [`pick_space`] and [`in_box`] over the scene and the cam
 
 - `pub struct SpaceScene` - The 3D view as it stands in one frame: what is shown, how the camera sees it and the layouts drawn over it.
 - `pub enum FacesSeen` - HOW A TOOL WAITING FOR A FACE TAKES ONE: the nearest face seen from its front, or - with the bodies drawn see-through - the face behind the near ones, the back wall seen from inside, as the setting of the Part asks.
+- `pub fn pick_clicked_handle(scene: &SpaceScene<'_>, at: ScreenPoint, reach: &ReachTable) -> Option<Hit>` - THE HANDLE ONLY CLICKED UNDER `at` in the 3D view (the end a share counts from, the first leg of a bevel), the nearest of them within reach: what a click takes before what lies under it, whatever handle that drags stands as near (an arrow of the radius at the same vertex).
 - `pub fn pick_space(scene: &SpaceScene<'_>, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Option<Hit>` - THE HIT the pointer takes in the 3D view, for the tool's wish; `None` where nothing it takes is within reach.
 - `pub fn faces_under(scene: &SpaceScene<'_>, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Vec<Hit>` - EVERY FACE UNDER THE POINTER at `at`, nearest first, each once, of what `wants` looks at: the faces "Select other" steps through, the one stepped to lit and taken by the click as the hit under the pointer would be.
 - `pub fn beyond_context(scene: &SpaceScene<'_>, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Option<Hit>` - WHAT A CLICK REFUSED STOOD ON: the thing of a component beside the one worked in that the pointer at `at` would take by the kinds of `wants` if the wish looked at anything shown.

@@ -106,6 +106,9 @@ pub enum ElementRole {
     /// other element (the ball at an arrow's tip stands inside the rings and over the geometry it drives), an arrow
     /// before a ring.
     Handle(HandleKind),
+    /// A handle of the tool in hand only clicked (the end a share counts from, the first leg of a bevel): gives
+    /// [`Hit::Handle`], looked at after every handle that drags.
+    ClickedHandle,
     /// A glyph standing for a record of the document in the view (the badge of a joint at the middle of its ends):
     /// gives [`Hit::Glyph`] naming the record, so a click selects it and a double click reopens it.
     Glyph(AnyId),
@@ -213,6 +216,17 @@ pub(crate) struct LayoutAsk<'a> {
     /// The sketch whose sheet the layouts are drawn over: the sketch hits name it. `None` over the 3D view, where an
     /// element standing for something of a sketch has no sketch to name and gives no hit.
     pub(crate) sketch: Option<Id<SketchRec>>,
+    /// The elements looked at: every one, or the handles only clicked.
+    pub(crate) roles: Roles,
+}
+
+/// Which elements of the layouts a pick looks at.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Roles {
+    /// Every element, by its rank.
+    Every,
+    /// The handles only clicked ([`ElementRole::ClickedHandle`]): what a click takes before what lies under it.
+    ClickedOnly,
 }
 
 /// How an element found within its reach stands: its rank first, then how far; the lesser is taken (the order of the
@@ -229,7 +243,9 @@ pub(crate) fn layout_hit(layouts: &[&dyn HitLayout], ask: &LayoutAsk<'_>) -> Opt
     let mut best = Best::least();
     for layout in layouts {
         for element in layout.elements() {
-            if element.shown == Showing::Hidden {
+            if element.shown == Showing::Hidden
+                || (ask.roles == Roles::ClickedOnly && element.role != ElementRole::ClickedHandle)
+            {
                 continue;
             }
             let Some(hit) = role_hit(element.role, layout.id(), element.id, ask.sketch) else { continue };
@@ -258,6 +274,10 @@ enum Rank {
     ToolArrow,
     /// A ring of the tool in hand.
     ToolRing,
+    /// An arrow of the tool in hand only clicked: under every handle that drags, so a press on arrows that stand
+    /// along one line on the screen (the arrows of the points along an edge and the arrow of the end their shares
+    /// count from) drags the one that drags.
+    ToolClicked,
     /// A note.
     Note,
     /// A dimension, a badge, a size caption or a glyph.
@@ -272,6 +292,7 @@ impl Rank {
         match role {
             ElementRole::Handle(HandleKind::Arrow) => Rank::ToolArrow,
             ElementRole::Handle(HandleKind::Ring) => Rank::ToolRing,
+            ElementRole::ClickedHandle => Rank::ToolClicked,
             ElementRole::Note(_) => Rank::Note,
             ElementRole::Glyph(_) | ElementRole::Dimension(_) | ElementRole::Badge(_) | ElementRole::SizeCaption(_) => {
                 Rank::Mark
@@ -285,7 +306,7 @@ impl Rank {
 fn role_hit(role: ElementRole, layout: LayoutId, element: ElementId, sketch: Option<Id<SketchRec>>) -> Option<Hit> {
     let on_sketch = |hit: SketchHit| sketch.map(|sketch| Hit::Sketch { sketch, hit });
     match role {
-        ElementRole::Handle(_) => Some(Hit::Handle { layout, element }),
+        ElementRole::Handle(_) | ElementRole::ClickedHandle => Some(Hit::Handle { layout, element }),
         ElementRole::Glyph(record) => Some(Hit::Glyph { layout, element, record }),
         ElementRole::Dimension(id) => on_sketch(SketchHit::Dimension(id)),
         ElementRole::Badge(id) => on_sketch(SketchHit::Badge(id)),

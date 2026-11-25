@@ -16,6 +16,7 @@ What a number the person types means, and how a number is shown back. A `Formula
 - `Ident::new`, `Ident::readable`, `Ident::as_str`, `caret_word`, `CaretWord` - the one identifier rule shared by the tokenizer, mentions, renaming and completion, and the nearest readable name to a text the rule refuses (a name an old file held)
 - `Code::new`, `Code::is_code`, `Code::fixed`, `code!`, `CODE_LIMIT` - the one grammar of a stored code, checked when made or when the program is built
 - `ValueSpec::judge`, `ValueSpec`, `Quantity`, `NumberKind`, `ZeroRule`, `Range::new` - what a value field takes, declared once, and the one judge of a number against it
+- `ValueSpec::held` - a number a gesture moves (a handle dragged, a step of a settings row) held to the spec: an end of the range, or zero where zero is a point
 - `Limits` - the table of the program's size limits (formula, file and component depth, sketch length, pattern instances, thread turns, the depths and counts a file reader takes), each with the reason for its value
 - `shown_value` - a number rounded as it is shown, by the rounding of `format_value`: what a number dragged into a field holds
 - `format_value`, `DisplayNumber` - THE display of a number by its quantity in the person's style: the digits and the unit key

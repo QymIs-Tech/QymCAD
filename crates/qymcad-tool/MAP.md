@@ -520,9 +520,10 @@ A handle dragged: the fields it drives moved by the drag, by the law its spec na
   - `fn goes_on(&self, moved: &HandleMove, laid: &FieldInput) -> bool` - Whether this drag is of the handle `moved` moves, at the same value, and the field still holds `laid`.
 - `const LEAST_SIDED_LENGTH: f64` - The least length a drag of a sided arrow lays: the old program's arrow of an extrusion held 0.1 mm at least (`drag_cmd_arrow`), so a drag onto the base never lays a length of zero the extrusion refuses.
 - `struct Law` - How a field moves under a drag: the snap, whether the handle drags a length or an angle, and how the number written is rounded.
-- `struct Shown` - How a number dragged into a field is rounded: to the decimals the person reads its quantity with ([`qymcad_value::shown_value`]), so the field reads the number it holds; as it is for a field of no known quantity.
+- `struct Shown` - How a number dragged into a field is laid: rounded to the decimals the person reads its quantity with ([`qymcad_value::shown_value`]), so the field reads the number it holds, and held within the field's range - a share dragged past the start of its edge stops at 0; as it is for a field of no known value.
 - `impl Shown`
-  - `fn of(self, value: f64) -> f64` - `value` as the field shows it.
+  - `fn of(self, value: f64) -> f64` - `value` as the field shows it, within its range.
+  - `fn rounded(self, amount: f64) -> f64` - `amount` rounded as the field shows a number, not held to its range: a term added to a formula.
 - `enum Dragged` - What a drag did to the fields.
 - `pub(super) fn moved(host: &mut ToolHost, moved: &HandleMove, view: &HostView<'_>) -> Vec<HostEffect>` - A handle dragged: the fields it drives moved, the stage worked out again.
 - `fn by_amount(held: &mut HeldTool, field: &FieldKey, moved: &HandleMove, law: Law) -> Dragged` - One field moved by the amount dragged since the handle was taken, snapped by the law; a formula stays a formula.
@@ -700,7 +701,8 @@ A click on nothing or beside what the tool takes, and the words of the event bef
 
 A value typed into a field of the tool, at an item of a list of fields, or a name typed into a name row.
 
-- `pub(in crate::host) fn quantity_of(held: &super::HeldTool, field: &crate::FieldKey, view: &HostView<'_>) -> Option<qymcad_value::Quantity>` - THE QUANTITY THE FIELD `field` OF THE TOOL IN HAND TAKES as it stands (a length, an angle, a count): what a number typed into it is read as and a number dragged into it is rounded as.
+- `pub(in crate::host) fn value_spec_of(held: &super::HeldTool, field: &crate::FieldKey, view: &HostView<'_>) -> Option<qymcad_value::ValueSpec>` - THE VALUE THE FIELD `field` OF THE TOOL IN HAND TAKES as it stands: its quantity (a length, an angle, a count) and its range - what a number typed into it is read as, and what a number dragged into it is rounded and held to.
+- `fn quantity_of(held: &super::HeldTool, field: &crate::FieldKey, view: &HostView<'_>) -> Option<qymcad_value::Quantity>` - The quantity of the field `field` ([`value_spec_of`]).
 - `pub(super) fn typed_in(host: &mut ToolHost, typed: FieldTyped, view: &HostView<'_>) -> Vec<HostEffect>` - Text typed into a field: read once, the name row kept, the keyboard in the field.
 - `pub(super) fn typed_at(host: &mut ToolHost, typed: ItemTyped, view: &HostView<'_>) -> Vec<HostEffect>` - Text typed into the field of one value of a slot: read once; empty text gives the value back its field's number.
 - `pub(super) fn named_in(host: &mut ToolHost, named: FieldNamed, view: &HostView<'_>) -> Vec<HostEffect>` - Text typed into the name row of a field; empty takes the name away: the name the document holds for the field's value, when it holds one, goes with the step ([`NameEntry::Cleared`]), as the released name row took it away.
@@ -736,8 +738,8 @@ One event of the tool in hand: the transition of the stage machine. Every row of
 - `fn box_left_untouched(held: &HeldTool) -> bool` - Whether Enter closes the box of a shape a drawing tool laid or reopened with nothing typed in it: the shape is left as it stands, free, and the tool goes on.
 - `fn leave_box(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect>` - The box of the shape closed as the tool's own step back closes it, nothing laid: the tool goes on drawing, or, on a box a double click opened, is put down as an Apply puts it down.
 - `pub(super) fn esc(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect>` - Esc: a field holding the keyboard gives it up; else the tool steps back one pick, or finishes where it says Esc finishes it (applied as Enter applies); with nothing left it is put down and the document is as it was when the tool was taken.
-- `fn fold_section(held: &mut HeldTool, fold: crate::FoldIs)` - A section of the box folded or opened by its title: a field of it that held the keyboard gives it up, as its field is no longer drawn.
-- `fn tab(held: &mut HeldTool, way: TabWay)` - Tab and Shift+Tab: the keyboard goes round the fields of the box in the order a person meets them, the fields of a folded section left out ([`crate::box_order`]).
+- `fn fold_section(held: &mut HeldTool, fold: crate::FoldIs)` - A section of the box folded or opened by its title: a field that held the keyboard and is no longer in the round of the box ([`crate::box_order`]) gives it up.
+- `fn tab(held: &mut HeldTool, way: TabWay)` - Tab and Shift+Tab: the keyboard goes round the fields of the box drawn, in the order a person meets them ([`crate::box_order`]); with none drawn it stays where it is.
 - `fn previewed(held: &mut HeldTool, answer: PreviewAnswer) -> Vec<HostEffect>` - A preview answered: an answer to an older job is dropped.
 - `fn applied(host: &mut ToolHost, answer: ApplyAnswer, view: &HostView<'_>) -> Vec<HostEffect>` - An Apply answered: an answer to another Apply is dropped; a step made says what it came to, the record it made named by the name it took in the step when the tool asks so ([`crate::Derived::said_made`]).
 
@@ -765,6 +767,8 @@ What the frame draws a tool from: its spec, its state, its stage and gate, and w
 
 - `pub struct DraggedHandle` - A handle held by the pointer: its key and the value of its slot it stands for, apart from the other arrows of one key laid at every value ([`crate::Drives::EachItem`]).
 - `pub struct ToolView` - What the frame draws the tool in hand from: its spec, its state, its stage and gate, what it derived, what follows the pointer, its words, its preview.
+- `pub struct Standing` - What a switch of a tool stands by: its spec, its state, what it worked out.
+- `pub fn switch_lit(standing: Standing<'_>, switch: &crate::SwitchKey) -> crate::Lit` - WHERE A SWITCH STANDS: as the person set it, else as the tool worked it out ([`crate::Derived::switches`]), else its spec's default - the one reading of a switch, by the bar, the box, the handles and the order of the box alike.
 - `impl ToolView<'_>`
   - `pub fn lets_go_at_esc(&self) -> bool` - WHETHER THE FIRST ESC LETS THE TOOL GO, a field holding the keyboard or not: a record reopened whose spec leaves what follows Apply to the host, or a record the tool's step back has nothing to step through (a shape opened by a double click).
 - `pub(super) fn reopened(spec: &ToolSpec, state: &ToolState) -> bool` - Whether `state` holds a record reopened for editing and `spec` leaves what follows Apply to the host (any [`crate::AfterApply`] but `Continue`): the one rule the view and the host read.
@@ -870,6 +874,8 @@ THE LAYOUT OF THE BOX OF A TOOL, as its spec declares it: sections - a title, op
 - `pub struct BoxRow` - One row of a section: its caption and what stands after it on one line.
 - `pub enum BoxCell` - What stands in a row.
 - `pub struct BoxField` - A field of the tool in a row.
+- `impl BoxField`
+  - `pub fn stands_as_reference(&self, standing: crate::Standing<'_>) -> bool` - Whether the value stands as a reference now: its "ref." switch on, as the switch stands ([`crate::switch_lit`]).
 - `pub enum Tag` - A short tag before a field of a row of several.
 - `pub enum BoxOption` - An option of the tool placed in its box rather than on its bar.
 - `pub struct FoldIs` - A section folded or opened by its title.
@@ -890,7 +896,9 @@ THE LAYOUT OF THE BOX OF A TOOL, as its spec declares it: sections - a title, op
   - `pub fn field(mut self, key: &FieldKey) -> BoxRow` - The same row with field `key` after what it holds, under the field's own caption.
   - `pub fn option(mut self, option: BoxOption) -> BoxRow` - The same row with option `option` after what it holds.
 - `pub fn section_open(spec: &ToolSpec, state: &ToolState, at: u32) -> bool` - Whether section `at` of the layout of `spec` stands open over `state`: a section opened by a switch while the switch is on; else as a person left it, or as its spec opens it.
-- `pub fn box_order<'s>(spec: &'s ToolSpec, state: &ToolState, derived: &Derived) -> Vec<&'s FieldSpec>` - THE FIELDS OF THE BOX IN THE ORDER A PERSON MEETS THEM: the shown fields no row names first, in the order of the spec, then the fields of each section in the order of its rows; the fields of a folded section are left out, so Tab goes round only what is drawn.
+- `pub fn waits_for_its_slot(field: &FieldSpec, state: &ToolState) -> bool` - WHETHER A FIELD WAITS FOR ITS SLOT and is not drawn yet: a field at a slot waits for the slot - the sizes of a hole are typed at the face once a face is clicked, as the hint says, not in a box standing over the view before anything was pointed at.
+- `pub fn box_order<'s>(spec: &'s ToolSpec, state: &ToolState, derived: &Derived) -> Vec<&'s FieldSpec>` - THE FIELDS OF THE BOX IN THE ORDER A PERSON MEETS THEM: the shown fields no row names first, in the order of the spec, then the fields of each section in the order of its rows.
+- `fn box_fields<'s>(spec: &'s ToolSpec, state: &ToolState, derived: &Derived) -> Vec<&'s FieldSpec>` - The fields of the box in the order a person meets them, a value standing as a reference among them.
 
 ## `qymcad_tool::pick`
 

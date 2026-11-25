@@ -123,6 +123,18 @@ impl ZeroRule {
 }
 
 impl ValueSpec {
+    /// THE NUMBER `value` HELD TO THIS SPEC, for a gesture that moves a number (a handle dragged, a step of a row):
+    /// a number past an end of the range is that end, and zero where zero is a point ([`ZeroRule::Point`]: a radius at
+    /// a vertex brought down to nothing) is zero, below the range. What is typed is judged ([`ValueSpec::judge`]), not
+    /// held: a number typed past an end is refused in words.
+    #[must_use]
+    pub fn held(&self, value: f64) -> f64 {
+        if self.zero == ZeroRule::Point && value <= tol::VALUE {
+            return 0.0;
+        }
+        value.clamp(self.range.min, self.range.max)
+    }
+
     /// The number `value` judged against this spec: the value itself when it is taken.
     ///
     /// The checks run in a fixed order, so one number gets one answer: not finite, then zero, then a fraction, then

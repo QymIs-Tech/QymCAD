@@ -14,6 +14,8 @@ use crate::start;
 const TOP_FRONT: Point3 = Point3 { x: 20.0, y: 0.0, z: 10.0 };
 /// The middle of its top back edge.
 const TOP_BACK: Point3 = Point3 { x: 20.0, y: 30.0, z: 10.0 };
+/// A point of the top back edge three quarters along it.
+const TOP_BACK_OFF_MIDDLE: Point3 = Point3 { x: 30.0, y: 30.0, z: 10.0 };
 /// The middle of its top face.
 const TOP: Point3 = Point3 { x: 20.0, y: 15.0, z: 10.0 };
 
@@ -216,7 +218,8 @@ fn two_sets_of_a_chamfer_alike_in_one_number_stay_two_sets_over_a_reopen() {
         .expect("leg and angle");
     two_sets(
         &mut driver,
-        &TwoSets { first: Aim::Edge(TOP_FRONT), second: Aim::Edge(TOP_BACK), own: code!("size-per-edge") },
+        // the back picked off its middle: the tip of the arrow of the first leg of the front stands 12 points from it
+        &TwoSets { first: Aim::Edge(TOP_FRONT), second: Aim::Edge(TOP_BACK_OFF_MIDDLE), own: code!("size-per-edge") },
     );
     let leg = FieldKey::of(code!("edge-leg"));
     let angle = FieldKey::of(code!("edge-angle"));

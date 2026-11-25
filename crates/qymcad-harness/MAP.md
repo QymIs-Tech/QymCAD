@@ -53,6 +53,7 @@ THE MOVES OF A GENERATED STEP: each step done as a person does it through the dr
 - `fn standing_rectangle(driver: &mut Driver) -> Option<Corners>` - The corners of the box of the lines of the open sketch: the rectangle of a block as its dimensions left it.
 - `pub(super) fn last_move(driver: &mut Driver, chain: &mut Chain, step: &EditStep) -> Result<StepKind, DriverError>` - THE MOVES OF A STEP: the moves before its last checked as steps of their own; the last done and answered with its kind, for the caller to check.
 - `fn in_a_part(driver: &mut Driver, chain: &mut Chain)` - A STEP OF A PART stands in a part: where the chain has left a document worked in at an assembly (a joint's, a contract's), a new part is made first, a step of its own that starts the history again.
+- `fn fillet_step(driver: &mut Driver, radius: f64) -> Result<StepKind, DriverError>` - THE TOP FRONT EDGE OF THE BLOCK ROUNDED `radius`.
 - `fn refused_with_no_body(driver: &mut Driver, code: qymcad_tool::Code) -> Result<bool, DriverError>` - A TOOL OF THE PART THAT WORKS A BODY, taken in a part that holds none: the released Part refused it in words and opened nothing (`start_body_cmd`: `msg-no-body`), so the step is a look.
 - `fn taken_unless_no_body(driver: &mut Driver, tool: &qymcad_tool::ToolId) -> Result<bool, DriverError>` - THE TOOL TAKEN, or refused in the words of a part with no body (`msg-no-body`, `msg-no-cylinder`): whether it is in hand.
 - `fn retyped(driver: &mut Driver, text: &str) -> Result<StepKind, DriverError>` - THE LAST NODE REOPENED by a double click on its row, `text` typed into its first field, Enter, the tool put down.
@@ -514,12 +515,14 @@ THE DRIVER: the program under a check, driven only through its door for checks, 
 
 - `const FRAME: f64` - The time one frame of the driver stands for, seconds: a 60 Hz display.
 - `const FIRST_CLOCK: f64` - The driver's clock at its first frame, seconds: past the program's own first frame (at one frame), so the clock handed to the toolkit only goes on.
-- `const SETTLE_FOR: Duration` - The longest a step waits for the program to come to rest, by the wall clock: longer than the 30 s budget of the longest Apply a contract declares, so a step that does not end is a fault named by [`DriverError::StillBusy`] with what still runs, not a hang of the run.
+- `const SETTLE_FOR: Duration` - The longest a step waits for the program to come to rest, by the wall clock: a guard against a step that does not end, named by [`DriverError::StillBusy`] with what still runs, not a measure of time - a step waits for the program's work by its state.
 - `const FRAME_STALL: Duration` - The longest a frame of the window may take before the driver stops driving: past it the window stood frozen, and every step after it would freeze again, so the check ends in words before the 150 s its run is given.
 - `const WAIT_BETWEEN: Duration` - How long the workers of the program run between two frames of waiting: a frame of a 60 Hz display, so a step that waits for a rebuild costs the time of the rebuild and no spinning of the window.
 - `const CALM_FRAMES: u32` - The frames run after the program comes to rest: the frame that lays out what the last job landed, and the one that draws it with its sizes known (the toolkit lays a new window out in its first frame and draws it in the next).
 - `fn thread_ran() -> Option<Duration>` - The time the calling thread has run on a processor, as the system counts it (`/proc/thread-self/schedstat`, its first number, nanoseconds); `None` where the system keeps no such count.
 - `pub struct Driver` - THE PROGRAM UNDER A CHECK, driven through real frames.
+- `const CHECK_KERNEL_THREADS: u32` - How many workers the kernel runs under [`crate::KernelWorkers::Few`].
+- `fn few_kernel_threads(home: &CheckHome) -> Result<(), DriverError>` - THE SETTINGS OF A CHECK'S HOME set to [`CHECK_KERNEL_THREADS`] workers of the kernel, as a person sets them in the settings, before the program starts on it - not at the tier of time.
 - `impl Driver`
   - `pub fn start(machine: Machine) -> Result<Driver, DriverError>` - START THE PROGRAM on `machine`, with the program's own kernel, and let it come to rest.
   - `pub fn system_turns_to(&mut self, theme: egui::Theme) -> Result<(), DriverError>` - THE SYSTEM TURNS ITS THEME to `theme`, as a desktop switched to light or dark: every frame after says it, and the program comes to rest.
@@ -811,11 +814,14 @@ THE MACHINE A CHECK RUNS THE PROGRAM ON: the size of its screen, the language it
 - `impl CheckHome`
   - `pub fn under(root: &Path, check: &str) -> Result<CheckHome, DriverError>` - A fresh home named after `check` under `root` (a check passes its build's `CARGO_TARGET_TMPDIR`).
   - `pub fn path(&self) -> &Path` - Where it is.
+  - `pub fn change_settings(&self, change: impl FnOnce(&qymcad_settings::Settings) -> qymcad_settings::SettingsChange) -> Result<SettingsWritten, DriverError>` - THE SETTINGS OF THE HOME CHANGED before the program starts on it, as a person changes them in the settings: `change` reads the settings as they open and says the change.
   - `pub fn file(&self, name: &str) -> PathBuf` - A file of the check beside the program's own files: a saved document, a picture.
 - `impl Drop for CheckHome`
   - `fn drop(&mut self)`
+- `pub enum SettingsWritten` - What became of a change asked of the settings of a home ([`CheckHome::change_settings`]).
 - `pub enum Greeting` - Whether the program has run on the home before.
 - `pub struct Machine` - THE MACHINE A CHECK STARTS THE PROGRAM ON.
+- `pub enum KernelWorkers` - HOW MANY WORKERS THE KERNEL OF A PROGRAM UNDER A CHECK RUNS. A check runs beside others, one a core (the gate runs as many side by side as the machine has cores); at the factory setting, every core but one, 16 programs run 15 workers each, a rebuild takes several times as long as alone, and a step waits past the bound of the driver only when the checks run together.
 - `impl Machine`
   - `pub fn of(home: CheckHome) -> Machine` - The ordinary machine of a check: the window of the checks, English, a first start on `home`.
 - `pub enum Tier` - HOW MUCH A RUN CHECKS: a check declares its tier, the run reads its own once from `QYMCAD_TIER` (`fast` when unset or unknown), and a check above the run's tier is passed over.

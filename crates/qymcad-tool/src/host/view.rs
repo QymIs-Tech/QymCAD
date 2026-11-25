@@ -56,6 +56,30 @@ pub struct ToolView<'a> {
     pub steps_back: bool,
 }
 
+/// What a switch of a tool stands by: its spec, its state, what it worked out.
+#[derive(Clone, Copy)]
+pub struct Standing<'a> {
+    /// The spec.
+    pub spec: &'a ToolSpec,
+    /// The state.
+    pub state: &'a ToolState,
+    /// What it worked out.
+    pub derived: &'a Derived,
+}
+
+/// WHERE A SWITCH STANDS: as the person set it, else as the tool worked it out ([`crate::Derived::switches`]), else its
+/// spec's default - the one reading of a switch, by the bar, the box, the handles and the order of the box alike.
+#[must_use]
+pub fn switch_lit(standing: Standing<'_>, switch: &crate::SwitchKey) -> crate::Lit {
+    let Standing { spec, state, derived } = standing;
+    if let Some(lit) = state.switches.get(switch) {
+        return *lit;
+    }
+    let worked = derived.switches.iter().find(|set| set.key == *switch).map(|set| set.is);
+    let default = spec.switches.iter().find(|one| one.key == *switch).map(|one| one.default);
+    worked.or(default).unwrap_or(crate::Lit::Off)
+}
+
 impl ToolView<'_> {
     /// WHETHER THE FIRST ESC LETS THE TOOL GO, a field holding the keyboard or not: a record reopened whose spec
     /// leaves what follows Apply to the host, or a record the tool's step back has nothing to step through (a shape
@@ -103,12 +127,7 @@ impl ToolView<'_> {
     /// else its spec's default.
     #[must_use]
     pub fn lit(&self, switch: &crate::SwitchKey) -> crate::Lit {
-        if let Some(lit) = self.state.switches.get(switch) {
-            return *lit;
-        }
-        let worked = self.derived.switches.iter().find(|set| set.key == *switch).map(|set| set.is);
-        let default = self.spec.switches.iter().find(|spec| spec.key == *switch).map(|spec| spec.default);
-        worked.or(default).unwrap_or(crate::Lit::Off)
+        switch_lit(Standing { spec: self.spec, state: self.state, derived: self.derived }, switch)
     }
 
     /// The choice in force in `group`: as the state holds it, else the group's default. The one door the bar, the box and

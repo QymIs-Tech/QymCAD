@@ -22,7 +22,7 @@ mod typed;
 
 use click::{clicked, steps_the_tool};
 use missed::{forget_told, missed, missed_beside};
-pub(super) use typed::quantity_of;
+pub(super) use typed::value_spec_of;
 use typed::{named_in, typed_at, typed_in};
 
 /// One event.
@@ -623,8 +623,8 @@ pub(super) fn esc(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect> {
     refresh::refresh(host, view)
 }
 
-/// A section of the box folded or opened by its title: a field of it that held the keyboard gives it up, as its field
-/// is no longer drawn.
+/// A section of the box folded or opened by its title: a field that held the keyboard and is no longer in the round of
+/// the box ([`crate::box_order`]) gives it up.
 fn fold_section(held: &mut HeldTool, fold: crate::FoldIs) {
     held.state.folds.insert(fold.section, fold.fold);
     if let Keyboard::InField(field) = &held.keyboard {
@@ -635,8 +635,8 @@ fn fold_section(held: &mut HeldTool, fold: crate::FoldIs) {
     }
 }
 
-/// Tab and Shift+Tab: the keyboard goes round the fields of the box in the order a person meets them, the fields of a
-/// folded section left out ([`crate::box_order`]).
+/// Tab and Shift+Tab: the keyboard goes round the fields of the box drawn, in the order a person meets them
+/// ([`crate::box_order`]); with none drawn it stays where it is.
 fn tab(held: &mut HeldTool, way: TabWay) {
     let shown: Vec<_> =
         crate::box_order(held.tool.spec(), &held.state, &held.derived).into_iter().map(|f| f.key.clone()).collect();

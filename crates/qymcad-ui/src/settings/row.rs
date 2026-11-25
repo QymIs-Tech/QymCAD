@@ -265,7 +265,7 @@ fn stepped_row(
         if ui.small_button(drawn.view.words.say_key(key!("settings-ui-scale-reset"))).clicked() {
             next = Some(1.0);
         }
-        next.map(|to| SettingValue::Number(to.clamp(range.spec.range.min(), range.spec.range.max())))
+        next.map(|to| SettingValue::Number(range.spec.held(to)))
     })
     .inner
 }
@@ -298,7 +298,7 @@ fn steps_around_row(ui: &mut Ui, around: &Around<'_>, words: &Words) -> Option<S
         if more.on_hover_text(words.say_key(around.steps.more)).clicked() {
             next = Some(number + around.range.step);
         }
-        next.map(|to| SettingValue::Number(to.clamp(least, most)))
+        next.map(|to| SettingValue::Number(around.range.spec.held(to)))
     })
     .inner
 }
@@ -318,7 +318,7 @@ fn number_row(ui: &mut Ui, range: &RowRange, value: &SettingValue, drawn: &Drawn
     };
     let mut shown = *number;
     let changed = ui.add(dragged(&mut shown, range, drawn.view.words)).changed();
-    changed.then(|| SettingValue::Number(shown.clamp(range.spec.range.min(), range.spec.range.max())))
+    changed.then(|| SettingValue::Number(range.spec.held(shown)))
 }
 
 /// The dragged number of a row of `range`: its ends, its speed, the unit of its quantity after it, the word of its

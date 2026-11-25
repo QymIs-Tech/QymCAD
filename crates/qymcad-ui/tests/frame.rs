@@ -732,7 +732,8 @@ fn a_field_anchored_at_a_handle_stands_beside_the_tip_the_view_laid() {
     bench.held.spec.fields[0].anchor = FieldAnchor::AtHandle(arrow());
     // The view laid the arrow from the middle of the screen straight up, its tip 60 points over its base.
     let segment = ScreenSegment { from: ScreenPoint { x: 400.0, y: 300.0 }, to: ScreenPoint { x: 400.0, y: 240.0 } };
-    bench.handles = vec![HandleOnScreen { handle: arrow(), shape: HitShape::Segment(segment) }];
+    bench.handles =
+        vec![HandleOnScreen { handle: arrow(), shape: HitShape::Segment(segment), foot: Some(segment.from) }];
     let _open = bench.frame(Vec::new());
     let _sized = bench.frame(Vec::new());
     let at_tip = text_rect(&bench, "Length");

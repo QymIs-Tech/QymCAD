@@ -79,6 +79,8 @@ pub(crate) struct Faces {
 pub(crate) enum Side {
     /// Below a level curve.
     Below,
+    /// Above a level curve: where what stands below it is near (the edges of a body the sketch stands over).
+    Above,
     /// Right of an upright curve.
     Right,
 }
@@ -232,6 +234,7 @@ pub(crate) fn dimension(driver: &mut Driver, on: Point2, side: Side, value: f64)
     let tool = driver.tool(SKETCH, code!("dim"))?;
     let place = match side {
         Side::Below => Point2 { x: on.x, y: on.y - DIMENSION_CLEAR },
+        Side::Above => Point2 { x: on.x, y: on.y + DIMENSION_CLEAR },
         Side::Right => Point2 { x: on.x + DIMENSION_CLEAR, y: on.y },
     };
     let using = ToolUse::of(tool, vec![Aim::Sheet(on), Aim::Sheet(place)], vec![Typed::number(code!("value"), value)]);

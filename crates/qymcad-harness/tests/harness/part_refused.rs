@@ -26,6 +26,9 @@ const ALONG: f32 = 4.0;
 const OFF_THE_BODY: Point3 = Point3 { x: 20.0, y: -40.0, z: 30.0 };
 /// How many frames are drawn after the trial answered before the window is looked at.
 const FRAMES_AFTER: u32 = 4;
+/// How far the pointer moves on off the body after the trial answered, points: a move a person makes, small enough to
+/// stay off the body.
+const PASSED_ON: f32 = 6.0;
 /// The ends of the middle of the top front edge looked along: away from the corners, where the words of the bar and
 /// the other edges stand.
 const ALONG_FROM: Point3 = Point3 { x: 5.0, y: 0.0, z: 10.0 };
@@ -184,6 +187,10 @@ fn a_rounding_refused_shows_the_ghost_of_the_radius_asked_along_its_edge() {
     for radius in ["12", "2"] {
         driver.type_field(&FieldKey::of(code!("radius")), radius).expect("the radius typed");
         driver.settle().expect("the trial answered");
+        driver.frames_seen(FRAMES_AFTER, |_| {});
+        // the pointer moved on off the body: the stage is worked out again, the refusal read from the memory of the
+        // trial
+        driver.rest_over(off + egui::vec2(PASSED_ON, 0.0));
         driver.frames_seen(FRAMES_AFTER, |_| {});
         let ghost = driver.harness().held(|tool| tool.ghost.is_some());
         let held = if ghost == Some(true) { Held::Ghost } else { Held::Nothing };

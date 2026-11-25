@@ -735,6 +735,13 @@ impl Harness {
         })
     }
 
+    /// Whether the last frame painted the sign of a rebuild: it stays up to [`qymcad_ui::SIGN_HOLDS`] after its rebuild
+    /// ends, dimming the panels or veiling the view.
+    #[must_use]
+    pub fn sign_shown(&self) -> bool {
+        qymcad_ui::rebuild_sign_shown(&self.ctx).is_some()
+    }
+
     /// Whether a dialog of the shell is open.
     #[must_use]
     pub fn dialog_open(&self, id: &str) -> bool {

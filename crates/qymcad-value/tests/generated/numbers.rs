@@ -142,6 +142,27 @@ proptest! {
     }
 
     #[test]
+    fn every_number_held_to_a_spec_stands_in_its_range_or_at_a_zero_point_and_stays_where_it_was_inside(
+        case in judged(),
+    ) {
+        let spec = spec(case.limits, case.quantity);
+        prop_assume!(case.value.is_finite());
+        let held = spec.held(case.value);
+        let range = spec.range;
+        let at_zero_point = spec.zero == ZeroRule::Point && case.value <= tol::VALUE;
+        if at_zero_point {
+            prop_assert_eq!(held.to_bits(), 0.0_f64.to_bits());
+        } else {
+            prop_assert!(held >= range.min() && held <= range.max(), "{} held to {}", case.value, held);
+            if case.value >= range.min() && case.value <= range.max() {
+                prop_assert_eq!(held.to_bits(), case.value.to_bits());
+            }
+        }
+        // held once it stays: a number held again does not move
+        prop_assert_eq!(spec.held(held).to_bits(), held.to_bits());
+    }
+
+    #[test]
     fn a_number_that_is_not_finite_has_no_digits_and_no_stored_text(
         quantity in proptest::sample::select(&QUANTITIES[..]),
         x in proptest::sample::select(&[f64::NAN, f64::INFINITY, f64::NEG_INFINITY][..]),

@@ -104,6 +104,8 @@ One frame of the 3D area. The one job owned here: the order of a frame - the poi
 - `struct Held` - What the navigation holds by `&mut`.
 - `fn navigate(frame: &Frame<'_>, steer: &Steer<'_>, held: Held<'_>, events: &mut Vec<ViewportEvent>) -> Option<ScreenBox>` - The navigation of the layout this frame, a part taken, the box and the wheel; answers the box being drawn.
 - `struct Clicked` - What the clicks of a frame read.
+- `struct ClickHit` - What a click takes, and what of the program beyond the context it stands on where it takes nothing.
+- `fn click_hit(frame: &Frame<'_>, pointer: PointerAt) -> ClickHit` - WHAT A CLICK AT `pointer` TAKES: a handle only clicked under it first (the arrow of the end a share counts from, the first leg of a bevel), else what lies under it - a handle that drags leaves the click to what lies under it, as it lies along an edge (the arrow of a point along it) and a click on the edge there is the edge's; where it takes nothing in the 3D view, what stands beyond the context worked in.
 - `fn clicks(frame: &Frame<'_>, steer: &Steer<'_>, clicked: &Clicked<'_>, events: &mut Vec<ViewportEvent>)` - The clicks: the cube first, then a single or a double click, the middle click and the menu.
 - `fn hover(frame: &Frame<'_>, input: &PointerInput, memory: &mut ViewportMemory, events: &mut Vec<ViewportEvent>) -> Hover` - The hover: in the 3D view the handle a press would drag first (the released view lit the handle of a gizmo under the pointer before a drag, while the wish of the tool in hand holds no handles), else the same pick a click takes, while no button is down; nothing lights while the view moves.
 - `fn grab_at(picker: &Picker<'_>, at: PointerAt, view: &ViewportView<'_>, reach: ReachTable) -> Option<Hit>` - What a press at `at` takes for a drag: a handle in the 3D view; over the sketch open seen flat the dimension under it when the wish takes one (its label is dragged); else a point or a curve of the sketch open for editing under it by the wish (the sketch is picked in the 3D view when its sheet is not laid for the pick); on a sheet, the thing of the sketch under it by the wish (a point dragged, a curve moved), never an empty place nor a place the cursor snapped to.
@@ -133,7 +135,8 @@ THE GHOST OF A ROUNDING REFUSED: the ribbon of the radius asked along each edge 
 
 - `const ARC_PIECES: u32` - How many pieces the arc of a section is laid in: 8 lay a quarter circle within 1 - cos(5.6 deg) = 0.5 % of its radius of its arc, finer than the ribbon is seen at.
 - `fn arc_of(section: &RibbonSection) -> Option<Vec<Point3>>` - The points of the arc of `section` from its touch on the first face to its touch on the second, round its centre; none where the two touches stand on one line through the centre (no one arc between them).
-- `fn strip(near: &[Point3], far: &[Point3]) -> Vec<Triangle3>` - The triangles of the strip between two arcs of one count of points.
+- `struct ArcPair` - Two arcs of one count of points, the near and the far.
+- `fn strip(arcs: ArcPair<'_>) -> Vec<Triangle3>` - The triangles of the strip between two arcs of one count of points.
 - `pub(crate) fn ghost_overlay(ghost: &qymcad_ops::Ghost) -> Option<Overlay>` - THE OVERLAY OF `ghost`: each ribbon a strip of triangles from section to section, laid in the frame of the part and placed where it stands, over everything in the colour of a refusal; none for a ghost of no section.
 
 ## `qymcad_viewport::handles`
@@ -150,6 +153,7 @@ The handles of the tool in hand, laid out once on the screen and both drawn and 
 - `const END_ON_SHARE: f64` - An arrow whose millimetre takes less than this share of the view's millimetre points at the eye: dragged across the screen it would move its value by thousands for a point of travel, so it is not laid.
 - `const NO_LENGTH: f64` - A length on the screen under this many points is none: a degenerate camera.
 - `struct Laid` - One handle as laid on the screen.
+- `enum Press` - What a press on a handle does.
 - `enum Held` - Whether the pointer holds a handle.
 - `struct Weight` - The widths of a handle's lines and of its tip's ball, points.
 - `struct Widths` - How a kind of handle is drawn at rest and dragged.
@@ -162,11 +166,12 @@ The handles of the tool in hand, laid out once on the screen and both drawn and 
 - `fn first_legs(view: &ToolView<'_>, camera: &Camera) -> Vec<Laid>` - THE ARROWS OF THE FIRST LEGS a handle of `view` flips ([`qymcad_tool::Drives::FlipsLeg`]): one at the middle of each edge of the preview's chamfer, into the face its first leg lies on, as the kernel lays it - laid in the frame of the part, placed where the part stands - each standing for its edge.
 - `fn held_of(view: &ToolView<'_>, handle: &HandleKey, item: HandleItem) -> Held` - How the handle `handle` standing for `item` is drawn: hot while the pointer drags it - that handle at that value - else at rest.
 - `const FOOT_GAP: f64` - How far off its foot an arrow is hit, points: past the reach of a handle (13 points), so a click on what the foot stands on - the middle of an edge, the middle of a face - takes that and not the arrow.
-- `fn off_the_foot(from: ScreenPoint, tip: ScreenPoint) -> ScreenPoint` - Where the part of an arrow that is hit starts: [`FOOT_GAP`] along it from its foot `from`, at most half its length.
+- `fn off_the_foot(arrow: ScreenSegment) -> ScreenPoint` - Where the part of the arrow `arrow` that is hit starts: [`FOOT_GAP`] along it from its foot, at most half its length.
 - `fn element_of(number: usize, one: &Laid) -> LayoutElement` - The element of the layout a handle laid `number`-th is hit by: its arrow's segment or its ring's rim.
 - `impl ToolHandles`
   - `pub fn lay(view: &ToolView<'_>, camera: &Camera) -> ToolHandles` - The handles of `view` as `camera` lays them: one element per handle the tool derived whose field the box shows (or that is only clicked), in the tool's order, the element's number its place among those laid.
   - `pub fn clicked(&self, element: ElementId) -> Option<HandleClick>` - The handle of the element `element` clicked, and what it stands for.
+  - `pub fn foot(&self, element: ElementId) -> Option<ScreenPoint>` - Where the arrow of the element `element` is drawn from: its foot on the screen, the point of the model it stands at.
   - `pub fn handle(&self, element: ElementId) -> Option<&HandleKey>` - The handle of the element `element`.
   - `pub fn moved(&self, element: ElementId, moved: ScreenMove, held: Modifiers) -> Option<HandleMove>` - How far a drag of `element` by `moved` drives its field: millimetres along an arrow, the screen movement read along the arrow's own direction on the screen; degrees about a ring's axis by the right hand, positive counter-clockwise looking from the axis' tip (seen on the screen: counter-clockwise when the axis points at the eye, clockwise when it points away).
   - `fn laid_at(&self, element: ElementId) -> Option<&Laid>`
@@ -407,6 +412,7 @@ What is under the pointer. The one job owned here: the one question the click, t
   - `pub fn in_box(&self, frame: ScreenBox, wants: &Wants) -> Vec<Hit>` - What a box takes by `wants`, by the rule its direction gives.
   - `pub(crate) fn on_model(&self, at: ScreenPoint) -> bool` - Whether the press at `at` begins on the model: a face of a body shown is under it.
   - `pub(crate) fn handle(&self, at: ScreenPoint, reach: ReachTable) -> Option<Hit>` - The layout element under `at` that a drag takes: a handle, in the 3D view; a sheet takes no handle by itself.
+  - `pub(crate) fn clicked_handle(&self, at: ScreenPoint, reach: ReachTable) -> Option<Hit>` - The handle under `at` a click takes before what lies under it: a handle only clicked (the end a share counts from, the first leg of a bevel), the nearest of them, whatever handle that drags stands as near.
   - `pub(crate) fn body(&self, at: ScreenPoint, reach: ReachTable) -> Option<Hit>` - The body under `at` that the gesture of taking a part carries.
   - `fn place(&self, at: ScreenPoint, wants: &Wants) -> Option<Hit>` - The place under `at`, when `wants` takes a place of this view's kind.
 - `fn a_text(hit: &Hit) -> bool` - Whether `hit` is a text of a sketch: found only when the wish takes texts.

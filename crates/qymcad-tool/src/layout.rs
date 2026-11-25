@@ -178,6 +178,15 @@ pub struct BoxField {
     pub reference: Option<SwitchKey>,
 }
 
+impl BoxField {
+    /// Whether the value stands as a reference now: its "ref." switch on, as the switch stands
+    /// ([`crate::switch_lit`]). Nothing is typed into it, and the keyboard is not given to it.
+    #[must_use]
+    pub fn stands_as_reference(&self, standing: crate::Standing<'_>) -> bool {
+        self.reference.as_ref().is_some_and(|switch| crate::switch_lit(standing, switch) == crate::Lit::On)
+    }
+}
+
 /// A short tag before a field of a row of several.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Tag {
@@ -342,11 +351,38 @@ pub fn section_open(spec: &ToolSpec, state: &ToolState, at: u32) -> bool {
     }
 }
 
+/// WHETHER A FIELD WAITS FOR ITS SLOT and is not drawn yet: a field at a slot waits for the slot - the sizes of a hole
+/// are typed at the face once a face is clicked, as the hint says, not in a box standing over the view before anything
+/// was pointed at. A record reopened waits for nothing: its values are there to be set, whether or not its slots hold
+/// picks (a dimension reopened by a double click on its caption holds none).
+#[must_use]
+pub fn waits_for_its_slot(field: &FieldSpec, state: &ToolState) -> bool {
+    match &field.anchor {
+        crate::FieldAnchor::AtSlot(slot) => state.editing.record().is_none() && state.values(slot).is_empty(),
+        crate::FieldAnchor::InBox | crate::FieldAnchor::AtHandle(_) => false,
+    }
+}
+
 /// THE FIELDS OF THE BOX IN THE ORDER A PERSON MEETS THEM: the shown fields no row names first, in the order of the
-/// spec, then the fields of each section in the order of its rows; the fields of a folded section are left out, so Tab
-/// goes round only what is drawn.
+/// spec, then the fields of each section in the order of its rows. Only what is drawn and takes typing is in it, so
+/// Tab goes round it and the keyboard is given only there: the fields of a folded section are left out, so is a field
+/// waiting for its slot ([`waits_for_its_slot`]) and a value standing as a reference ("ref." ticked) - a keyboard in a
+/// field the box does not draw keeps Esc from the tool. Reported behaviour: the width of an ellipse reopened as a
+/// reference holds the keyboard through every Esc; Tab in a fillet with no edge picked gives the keyboard to its radius,
+/// which is not drawn, and the tool stays in hand through every Esc.
 #[must_use]
 pub fn box_order<'s>(spec: &'s ToolSpec, state: &ToolState, derived: &Derived) -> Vec<&'s FieldSpec> {
+    let standing = crate::Standing { spec, state, derived };
+    let as_reference =
+        |field: &FieldSpec| spec.layout.field(&field.key).is_some_and(|placed| placed.stands_as_reference(standing));
+    box_fields(spec, state, derived)
+        .into_iter()
+        .filter(|field| !as_reference(field) && !waits_for_its_slot(field, state))
+        .collect()
+}
+
+/// The fields of the box in the order a person meets them, a value standing as a reference among them.
+fn box_fields<'s>(spec: &'s ToolSpec, state: &ToolState, derived: &Derived) -> Vec<&'s FieldSpec> {
     let shown = crate::host::shown_fields(spec, state, derived);
     let layout = &spec.layout;
     let mut order: Vec<&FieldSpec> = shown.iter().copied().filter(|field| !layout.names(&field.key)).collect();

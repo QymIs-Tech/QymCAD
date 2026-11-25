@@ -68,7 +68,7 @@ pub use markdown::{MarkdownView, Pictures, markdown};
 pub use number::{NumberEvent, NumberView, Step, number_field};
 pub use rebuild_sign::{
     REBUILD_SIGN, RebuildRunning, RebuildSign, SAVE_WAIT, SIGN_AFTER, SIGN_HOLDS, SignLook, SignMoment, SignTimes,
-    rebuild_sign, rebuild_sign_now, save_wait_now, sign_since,
+    rebuild_sign, rebuild_sign_now, rebuild_sign_shown, save_wait_now, sign_since,
 };
 pub use scheme_page::{Editing, RoleColour, SchemeEdit, SchemePageState, SchemePageView, scheme_page};
 pub use settings::{Card, SettingsAsk, SettingsHost, SettingsView, SettingsWindowState, Spread, settings_window};

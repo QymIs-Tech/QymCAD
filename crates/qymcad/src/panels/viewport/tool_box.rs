@@ -90,7 +90,7 @@ fn tool_frame(
         .iter()
         .filter_map(|element| {
             let handle: HandleKey = handles.handle(element.id)?.clone();
-            Some(HandleOnScreen { handle, shape: element.shape.clone() })
+            Some(HandleOnScreen { handle, shape: element.shape.clone(), foot: handles.foot(element.id) })
         })
         .collect();
     let model = scene_bounds(spots.scene, BoundsOf::All).map(|span| {

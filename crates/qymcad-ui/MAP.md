@@ -507,6 +507,8 @@ THE SIGN OF A REBUILD IN TIME, as the released program decided it: a rebuild tha
 - `pub struct RebuildRunning` - A rebuild in flight, as its sign sees it: when it started and how it looks.
 - `pub struct RebuildSign` - The sign on screen: since when it is painted and what it shows.
 - `pub fn rebuild_sign(running: Option<&RebuildRunning>, shown: Option<RebuildSign>, now: Instant) -> Option<RebuildSign>` - THE SIGN OF A REBUILD AT `now`, given the rebuild in flight and the sign the frame before painted: a rebuild in flight is painted once it has run [`SIGN_AFTER`], and from then on for as long as it, or the next one, runs; with nothing in flight a sign painted stays until it has been up [`SIGN_HOLDS`].
+- `const SIGN_KEPT: &str` - The key the sign painted last is kept under in the memory of the window.
+- `pub fn rebuild_sign_shown(ctx: &egui::Context) -> Option<RebuildSign>` - THE SIGN THE LAST FRAME PAINTED, read from the memory of the window and left there; `None` when it painted none.
 - `pub fn rebuild_sign_now(ctx: &egui::Context, running: Option<&RebuildRunning>) -> Option<RebuildSign>` - The sign of this frame by [`rebuild_sign`], the one painted the frame before kept in the memory of the window: the sign outlives its rebuild by up to [`SIGN_HOLDS`], and the document has nothing to keep it in.
 
 ## `qymcad_ui::scheme_page`

@@ -39,14 +39,14 @@ mod surfaces;
 
 use qymcad_doc::{Id, SketchRec};
 use qymcad_scene::Scene;
-use qymcad_view::Camera;
+use qymcad_view::{Camera, ScreenPoint};
 
 pub use self::boxes::in_box;
 
 use qymcad_scene::Standing;
 
-use crate::layout::{LayoutAsk, layout_hit};
-use crate::{Hit, HitLayout, PickScope, PointerAt, ReachTable, Wants};
+use crate::layout::{LayoutAsk, Roles, layout_hit};
+use crate::{Hit, HitLayout, PickScope, PointerAt, ReachTable, WantKind, Wants};
 
 /// The 3D view as it stands in one frame: what is shown, how the camera sees it and the layouts drawn over it.
 #[derive(Clone, Copy)]
@@ -76,10 +76,20 @@ pub enum FacesSeen {
     Through,
 }
 
+/// THE HANDLE ONLY CLICKED UNDER `at` in the 3D view (the end a share counts from, the first leg of a bevel), the
+/// nearest of them within reach: what a click takes before what lies under it, whatever handle that drags stands as
+/// near (an arrow of the radius at the same vertex). `None` where none stands within reach.
+#[must_use]
+pub fn pick_clicked_handle(scene: &SpaceScene<'_>, at: ScreenPoint, reach: &ReachTable) -> Option<Hit> {
+    let wants = Wants { kinds: vec![WantKind::Handle], scope: PickScope::AnyVisible };
+    let ask = LayoutAsk { at, wants: &wants, reach, sketch: scene.sketch, roles: Roles::ClickedOnly };
+    layout_hit(scene.layouts, &ask)
+}
+
 /// THE HIT the pointer takes in the 3D view, for the tool's wish; `None` where nothing it takes is within reach.
 #[must_use]
 pub fn pick_space(scene: &SpaceScene<'_>, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Option<Hit> {
-    let ask = LayoutAsk { at: at.screen, wants, reach, sketch: scene.sketch };
+    let ask = LayoutAsk { at: at.screen, wants, reach, sketch: scene.sketch, roles: Roles::Every };
     if let Some(hit) = layout_hit(scene.layouts, &ask) {
         return Some(hit);
     }

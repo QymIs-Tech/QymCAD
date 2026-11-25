@@ -83,16 +83,7 @@ pub fn draw_box(
     kept.extend(placing.handles.iter().filter_map(|h| shape_spot(&h.shape)).map(|spot| spot.subject));
     let mut in_box: Vec<&FieldSpec> = Vec::new();
     let mut at_geometry: Vec<AtGeometry<'_>> = Vec::new();
-    // A field at a slot waits for the slot: the sizes of a hole are typed at the face once a face is clicked, as the
-    // hint says, not in a box standing over the view before anything was pointed at. A record reopened waits for
-    // nothing: its values are there to be set, whether or not its slots hold picks (a dimension reopened by a double
-    // click on its caption holds none).
-    let reopened = view.state.editing.record().is_some();
-    let waiting = |field: &FieldSpec| match &field.anchor {
-        FieldAnchor::AtSlot(slot) => !reopened && view.state.values(slot).is_empty(),
-        FieldAnchor::InBox | FieldAnchor::AtHandle(_) => false,
-    };
-    for field in view.shown_fields().into_iter().filter(|field| !waiting(field)) {
+    for field in view.shown_fields().into_iter().filter(|field| !qymcad_tool::waits_for_its_slot(field, view.state)) {
         let spot = match &field.anchor {
             FieldAnchor::InBox => None,
             FieldAnchor::AtSlot(slot) => placing.slots.iter().find(|s| s.slot == *slot).map(|s| s.spot),

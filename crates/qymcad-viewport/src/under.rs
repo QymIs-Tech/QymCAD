@@ -14,7 +14,7 @@
 
 use qymcad_doc::{Id, SketchPointRec};
 use qymcad_math::{Best, Point2, Point3};
-use qymcad_pick::space::{FacesSeen, SpaceScene, in_box, pick_space};
+use qymcad_pick::space::{FacesSeen, SpaceScene, in_box, pick_clicked_handle, pick_space};
 use qymcad_pick::{
     EmptyPlace, Hit, PickScope, PlaceKind, PointerAt, ReachTable, ScreenBox, SheetScene, SketchHit, SnapAsk,
     SnapSettings, Snapped, WantKind, Wants, in_box_sheet, pick_sheet, snap_sheet,
@@ -132,6 +132,15 @@ impl Picker<'_> {
         let Picker::Space(_) = self else { return None };
         let wants = Wants { kinds: vec![WantKind::Handle], scope: PickScope::AnyVisible };
         self.thing(PointerAt { screen: at, modifiers: Modifiers::NONE }, &wants, reach)
+    }
+
+    /// The handle under `at` a click takes before what lies under it: a handle only clicked (the end a share counts
+    /// from, the first leg of a bevel), the nearest of them, whatever handle that drags stands as near. A handle that
+    /// drags is no click's: it lies along an edge (the arrow of a point along it), and a click on the edge there is
+    /// the edge's.
+    pub(crate) fn clicked_handle(&self, at: ScreenPoint, reach: ReachTable) -> Option<Hit> {
+        let Picker::Space(scene) = self else { return None };
+        pick_clicked_handle(scene, at, &reach)
     }
 
     /// The body under `at` that the gesture of taking a part carries.

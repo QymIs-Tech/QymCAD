@@ -154,13 +154,12 @@ fn flipped_now(driver: &Driver) -> Option<usize> {
     driver.harness().held(|held| held.state.values(&turned).len())
 }
 
-/// A click on the arrow of the first leg, at three fifths of it from its foot: clear of the edge it stands on.
+/// A click on the arrow of the first leg, at its tip: an arrow only clicked answers there, clear of the edge it stands
+/// on and of the faces beside it.
 fn click_the_arrow(driver: &mut Driver) -> Result<(), String> {
     let handles = crate::laid_handles(driver).ok_or("the chamfer is not in hand")?;
-    let arrow = crate::arrow_on_screen(&handles, "first-leg").ok_or("no arrow of the first leg is laid")?;
-    let foot = qymcad_ui::pos_of(arrow.from);
-    let tip = qymcad_ui::pos_of(arrow.to);
-    driver.click(foot + (tip - foot) * 0.6).map_err(|fault| format!("{fault:?}"))?;
+    let tip = crate::tip_on_screen(&handles, "first-leg").ok_or("no arrow of the first leg is laid")?;
+    driver.click(qymcad_ui::pos_of(tip)).map_err(|fault| format!("{fault:?}"))?;
     driver.settle().map_err(|fault| format!("{fault:?}"))
 }
 

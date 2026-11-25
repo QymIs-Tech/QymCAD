@@ -17,10 +17,11 @@ fn the_wheel_holds_the_box_of_the_command_still_while_the_command_is_open() {
     driver.click_aim(&Aim::Space(RING)).expect("the ring clicked");
     driver.enter().expect("Enter with the ring taken");
     driver.settle().expect("settled");
+    // the foot itself, where the arrow is drawn from: the part of it that is hit starts 16 points along
     let tip = |driver: &mut Driver| {
         crate::laid_handles(driver)
-            .and_then(|handles| crate::arrow_on_screen(&handles, "length-arrow"))
-            .map(|arrow| qymcad_ui::pos_of(arrow.from))
+            .and_then(|handles| crate::foot_on_screen(&handles, "length-arrow"))
+            .map(qymcad_ui::pos_of)
     };
     let before = tip(&mut driver).expect("GUARD: the arrow of the length is laid");
     let corner = Point3 { x: 0.0, y: 0.0, z: 0.0 };

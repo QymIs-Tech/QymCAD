@@ -17,6 +17,11 @@ pub enum DriverError {
         /// Why, as the program said it.
         failure: StartFailure,
     },
+    /// The settings of the check's home did not take a change asked of them before the start.
+    Settings {
+        /// Why, as the store said it.
+        refused: qymcad_settings::ChangeRefused,
+    },
     /// The folder of the check could not be made or written.
     Folder {
         /// The folder or file.
@@ -142,12 +147,15 @@ pub enum StillRuns {
     /// The view turning to a face of the cube, home, a point looked at or the sheet of a sketch: a person waits for
     /// it to arrive before aiming at what it shows.
     ViewTurning,
+    /// The sign of a rebuild that ended, held up so it does not blink: the panels are still dimmed or the view veiled.
+    SignHeld,
 }
 
 impl fmt::Display for DriverError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             DriverError::Start { failure } => write!(f, "the program did not start: {failure:?}"),
+            DriverError::Settings { refused } => write!(f, "the settings of the home refused the change: {refused:?}"),
             DriverError::Folder { path, kind } => {
                 write!(f, "the folder {} could not be written: {kind:?}", path.display())
             }

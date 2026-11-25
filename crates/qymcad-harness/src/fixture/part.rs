@@ -7,8 +7,9 @@ use qymcad_tool::kit::BLOCK;
 use qymcad_tool::{Aim, code};
 
 use super::steps::{
-    Corners, HoleSize, PART, Round, Setup, Side, block, circle, cylinder, dimension, extrude, face_copy, hole,
-    new_part, plane_xy, plane_xz, plane_yz, rectangle, sized_rectangle, sketch_on, width_dimension,
+    Corners, HoleSize, PART, Round, Setup, Side, block, circle, cylinder, dimension, extrude, face_copy,
+    height_dimension, hole, new_part, plane_xy, plane_xz, plane_yz, rectangle, sized_rectangle, sketch_on,
+    width_dimension,
 };
 use crate::driver::Driver;
 use crate::error::DriverError;
@@ -208,10 +209,12 @@ pub(super) fn sweep_straight(driver: &mut Driver, setup: Setup) -> Result<(), Dr
 pub(super) fn square_over_edge(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
     block_fixture(driver, setup)?;
     sketch_on(driver, plane_yz())?;
-    sized_rectangle(
-        driver,
-        Corners { from: Point2 { x: 0.0, y: BLOCK.height }, to: Point2 { x: 4.0, y: BLOCK.height + 4.0 } },
-    )?;
+    let corners = Corners { from: Point2 { x: 0.0, y: BLOCK.height }, to: Point2 { x: 4.0, y: BLOCK.height + 4.0 } };
+    rectangle(driver, corners)?;
+    // the width laid above the square: below it the edges of the block stand 2 mm off where the label goes, and the
+    // dimension takes one of them as the second thing it measures
+    dimension(driver, Point2 { x: 2.0, y: BLOCK.height + 4.0 }, Side::Above, 4.0)?;
+    height_dimension(driver, corners, 4.0)?;
     driver.finish_open()?;
     let profile = driver.last_node(Some(qymcad_doc::FeatureCode::Sketch))?;
     select_rows(driver, &[profile])

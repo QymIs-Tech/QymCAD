@@ -184,7 +184,8 @@ fn a_box_moved_by_hand_stands_where_it_was_put_until_its_tool_is_put_down() {
     assert!(bench.frame.moved_to().is_some(), "the frame does not hold the box as moved by hand");
 
     let segment = ScreenSegment { from: ScreenPoint { x: 600.0, y: 300.0 }, to: ScreenPoint { x: 600.0, y: 240.0 } };
-    bench.handles = vec![HandleOnScreen { handle: arrow(), shape: HitShape::Segment(segment) }];
+    bench.handles =
+        vec![HandleOnScreen { handle: arrow(), shape: HitShape::Segment(segment), foot: Some(segment.from) }];
     let _moved_view = bench.frame(Vec::new());
     let _settle = bench.frame(Vec::new());
     let still = text_rect(&bench, "Width").center();

@@ -69,18 +69,24 @@ struct Law {
     shown: Shown,
 }
 
-/// How a number dragged into a field is rounded: to the decimals the person reads its quantity with
-/// ([`qymcad_value::shown_value`]), so the field reads the number it holds; as it is for a field of no known quantity.
+/// How a number dragged into a field is laid: rounded to the decimals the person reads its quantity with
+/// ([`qymcad_value::shown_value`]), so the field reads the number it holds, and held within the field's range - a
+/// share dragged past the start of its edge stops at 0; as it is for a field of no known value.
 #[derive(Clone, Copy)]
 struct Shown {
     numbers: qymcad_value::NumberStyle,
-    quantity: Option<qymcad_value::Quantity>,
+    spec: Option<qymcad_value::ValueSpec>,
 }
 
 impl Shown {
-    /// `value` as the field shows it.
+    /// `value` as the field shows it, within its range.
     fn of(self, value: f64) -> f64 {
-        self.quantity.map_or(value, |quantity| qymcad_value::shown_value(&self.numbers, quantity, value))
+        self.spec.map_or(value, |spec| spec.held(self.rounded(value)))
+    }
+
+    /// `amount` rounded as the field shows a number, not held to its range: a term added to a formula.
+    fn rounded(self, amount: f64) -> f64 {
+        self.spec.map_or(amount, |spec| qymcad_value::shown_value(&self.numbers, spec.quantity, amount))
     }
 }
 
@@ -112,7 +118,7 @@ pub(super) fn moved(host: &mut ToolHost, moved: &HandleMove, view: &HostView<'_>
         HandleSnap::Free => DragSnap::Free,
     };
     let numbers = view.read().settings.numbers;
-    let shown_as = |field: &FieldKey| Shown { numbers, quantity: super::step::quantity_of(held, field, view) };
+    let shown_as = |field: &FieldKey| Shown { numbers, spec: super::step::value_spec_of(held, field, view) };
     let dragged = match &handle.drives {
         Drives::Field(field) => {
             let law = Law { snap, motion, shown: shown_as(field) };
@@ -251,12 +257,8 @@ struct Sliding<'a> {
 /// Where a switch of the tool in hand stands as the bar shows it: as the person set it, else as the tool worked it
 /// out, else its spec's default ([`super::ToolView::lit`]).
 pub(super) fn side_of(held: &HeldTool, switch: &SwitchKey) -> Lit {
-    if let Some(lit) = held.state.switches.get(switch) {
-        return *lit;
-    }
-    let worked = held.derived.switches.iter().find(|set| set.key == *switch).map(|set| set.is);
-    let default = held.tool.spec().switches.iter().find(|spec| spec.key == *switch).map(|spec| spec.default);
-    worked.or(default).unwrap_or(Lit::Off)
+    let standing = crate::Standing { spec: held.tool.spec(), state: &held.state, derived: &held.derived };
+    crate::switch_lit(standing, switch)
 }
 
 /// The other side.
@@ -273,7 +275,7 @@ fn plus(input: &ValueInput, by: f64, shown: Shown) -> Option<ValueInput> {
     match input {
         ValueInput::Literal(number) => Some(ValueInput::Literal(shown.of(number + by))),
         ValueInput::Formula(formula) => {
-            let moved = formula.plus_literal(shown.of(by))?;
+            let moved = formula.plus_literal(shown.rounded(by))?;
             // a formula that folds into a number is that number, rounded as the field shows it
             Some(moved.as_literal().map_or(ValueInput::Formula(moved), |number| ValueInput::Literal(shown.of(number))))
         }

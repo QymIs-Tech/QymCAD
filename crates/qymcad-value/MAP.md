@@ -113,6 +113,7 @@ What a value field takes, declared once beside the field, and the one judge of a
 - `impl ZeroRule`
   - `fn at_zero(self, value: f64) -> Option<Result<f64, LimitError>>` - What the rule says of `value` where it is zero within [`tol::VALUE`]: refused, taken as zero, or nothing - the range judges it - and nothing for any other number.
 - `impl ValueSpec`
+  - `pub fn held(&self, value: f64) -> f64` - THE NUMBER `value` HELD TO THIS SPEC, for a gesture that moves a number (a handle dragged, a step of a row): a number past an end of the range is that end, and zero where zero is a point ([`ZeroRule::Point`]: a radius at a vertex brought down to nothing) is zero, below the range.
   - `pub fn judge(&self, value: f64) -> Result<f64, LimitError>` - The number `value` judged against this spec: the value itself when it is taken.
 - `fn bound(value: f64) -> Arg` - A bound of a range, as a number argument of a phrase.
 - `impl Said for LimitError`

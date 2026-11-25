@@ -1,18 +1,17 @@
 //! WHAT THE PROGRAM STARTS WITH, as its settings ask: with the last project asked for, the document saved in the run
 //! before opens by itself; when that file is gone, the program starts on an empty document.
 
-use qymcad_harness::{CheckHome, Driver, Fixture, Greeting, Machine};
-use qymcad_home::Home;
-use qymcad_settings::{FieldId, SettingValue, SettingsChange, SettingsStore, StartWith};
+use qymcad_harness::{CheckHome, Driver, Fixture, Greeting, Machine, SettingsWritten};
+use qymcad_settings::{FieldId, SettingValue, SettingsChange, StartWith};
 
 /// The settings of `home` set to start with the last project.
 fn start_with_the_last_project(home: &CheckHome) {
-    let mut store = SettingsStore::open(Home::under(home.path().to_path_buf())).store;
-    let mut settings = store.settings().clone();
-    settings.general.start_with = StartWith::LastProject;
-    store
-        .apply(SettingsChange { field: FieldId::Profile, value: SettingValue::Profile(Box::new(settings)) })
-        .expect("the settings are written");
+    let written = home.change_settings(|opened| {
+        let mut settings = opened.clone();
+        settings.general.start_with = StartWith::LastProject;
+        SettingsChange { field: FieldId::Profile, value: SettingValue::Profile(Box::new(settings)) }
+    });
+    assert_eq!(written.ok(), Some(SettingsWritten::Changed), "the settings are written");
 }
 
 /// The program started again on `home`, which it ran on before.

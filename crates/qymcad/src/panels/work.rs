@@ -99,7 +99,7 @@ pub(crate) fn over_view(ui: &mut egui::Ui, program: &Program, view: egui::Rect) 
         qymcad_ui::SignLook::Loud { title, progress } => {
             let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("rebuild_dim")));
             for strip in strips_round(&ctx, view) {
-                painter.rect_filled(strip, 0.0, tinted(qymcad_scheme::Role::Scrim, DIM_ALPHA));
+                painter.rect_filled(strip.rect, 0.0, tinted(qymcad_scheme::Role::Scrim, DIM_ALPHA));
             }
             let stoppable = job.is_some_and(|job| job.stoppable == Stoppable::Yes);
             let cancel =
@@ -122,30 +122,58 @@ fn look_of(words: &qymcad_words::Words, job: &RunningView) -> qymcad_ui::SignLoo
     qymcad_ui::SignLook::Loud { title: words.say(&job.label), progress: words.say(&phrase) }
 }
 
-/// The four strips of the window round `hole`: above, below, left and right of it.
-fn strips_round(ctx: &egui::Context, hole: egui::Rect) -> Vec<egui::Rect> {
+/// A side of the view a strip of the window stands at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Side {
+    Above,
+    Below,
+    Left,
+    Right,
+}
+
+/// A strip of the window beside the view: the side it stands at and where it lies.
+struct Strip {
+    side: Side,
+    rect: egui::Rect,
+}
+
+/// The four strips of the window round `hole`: above, below, left and right of it; a strip of no area left out.
+fn strips_round(ctx: &egui::Context, hole: egui::Rect) -> Vec<Strip> {
     let screen = ctx.content_rect();
     [
-        egui::Rect::from_min_max(screen.min, egui::pos2(screen.max.x, hole.min.y)),
-        egui::Rect::from_min_max(egui::pos2(screen.min.x, hole.max.y), screen.max),
-        egui::Rect::from_min_max(egui::pos2(screen.min.x, hole.min.y), egui::pos2(hole.min.x, hole.max.y)),
-        egui::Rect::from_min_max(egui::pos2(hole.max.x, hole.min.y), egui::pos2(screen.max.x, hole.max.y)),
+        Strip { side: Side::Above, rect: egui::Rect::from_min_max(screen.min, egui::pos2(screen.max.x, hole.min.y)) },
+        Strip { side: Side::Below, rect: egui::Rect::from_min_max(egui::pos2(screen.min.x, hole.max.y), screen.max) },
+        Strip {
+            side: Side::Left,
+            rect: egui::Rect::from_min_max(egui::pos2(screen.min.x, hole.min.y), egui::pos2(hole.min.x, hole.max.y)),
+        },
+        Strip {
+            side: Side::Right,
+            rect: egui::Rect::from_min_max(egui::pos2(hole.max.x, hole.min.y), egui::pos2(screen.max.x, hole.max.y)),
+        },
     ]
     .into_iter()
-    .filter(egui::Rect::is_positive)
+    .filter(|strip| strip.rect.is_positive())
     .collect()
 }
 
 /// THE PANELS ROUND THE VIEW HELD from input while a loud rebuild runs, as released: a layer over each strip round
 /// the view takes every click and drag, so nothing changes the document a rebuild is deriving; the view itself stays
 /// live, since looking about changes nothing.
+///
+/// Each layer is keyed by its side and sized to its strip from its first frame: a layer shown the first time without
+/// a size is laid at the toolkit's own size (600 x 400) and moved inside the window. Reported behaviour: on a window of
+/// 1280 x 800 the strip right of the view stands over 680 .. 970 of the view and takes the press of the next frame
+/// from the tool in hand.
 fn held_round(ctx: &egui::Context, view: egui::Rect) {
-    for (place, strip) in strips_round(ctx, view).into_iter().enumerate() {
-        let _held = egui::Area::new(egui::Id::new("rebuild_held").with(place))
+    for strip in strips_round(ctx, view) {
+        let _held = egui::Area::new(egui::Id::new("rebuild_held").with(strip.side))
             .order(egui::Order::Foreground)
-            .fixed_pos(strip.min)
+            .fixed_pos(strip.rect.min)
+            .default_size(strip.rect.size())
+            .constrain(false)
             .interactable(true)
-            .show(ctx, |ui| ui.allocate_response(strip.size(), egui::Sense::click_and_drag()));
+            .show(ctx, |ui| ui.allocate_response(strip.rect.size(), egui::Sense::click_and_drag()));
     }
 }
 
@@ -291,3 +319,6 @@ pub(crate) fn splash(ui: &mut egui::Ui, program: &Program) -> Vec<Ask> {
     ui.ctx().request_repaint_after(Duration::from_millis(250));
     asks
 }
+
+#[cfg(test)]
+mod tests;

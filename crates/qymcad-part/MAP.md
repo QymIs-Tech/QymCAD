@@ -493,9 +493,10 @@ The chamfer of the edges of a body: one setback, two, or a setback and an angle,
   - `fn form(&self, inputs: usual::Inputs<'_>) -> Form` - The form the chamfer's size is in, as its mode says.
   - `fn sized_picks(&self, at: SizedAt<'_, '_>, kind: TopoKind) -> Result<Vec<SizedPick>, Wanted>` - The picks of `kind` of the edges slot with the size of each, in the chamfer's form.
   - `fn own_sizes(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef) -> Result<Vec<EdgeOwnChamfer>, Wanted>` - THE SETS OF THE EDGES PICKED, where "Size per edge" is ticked: one set an edge, its size in the fields at it.
-  - `fn edges_of_the_moment(&self, at: SizedAt<'_, '_>, edges: &[SizedPick], faces: &[SizedPick]) -> Vec<EdgeOwnChamfer>` - The edges of the moment of a chamfer of two numbers, each once at its size: an edge picked at its own, an edge of a face picked at the face's.
+  - `fn edges_of_the_moment(&self, at: SizedAt<'_, '_>, picks: SizedPicks<'_>) -> Vec<EdgeOwnChamfer>` - The edges of the moment of a chamfer of two numbers, each once at its size: an edge picked at its own, an edge of a face picked at the face's.
 - `fn put_sizes(state: &mut ToolState, field: &FieldKey, sizes: &[EdgeOwnChamfer], laid: &Laid, number: impl Fn(&ChamferSize) -> qymcad_doc::Value)` - One number of each set of a chamfer's own sizes (`number`) given back to the per-item field `field`, the sets laid once for every number of a size ([`Laid`]).
 - `struct Laid` - The sets of a chamfer's own sizes laid back on a reopen: the box set of each record, by its whole size, and the sets that hold a value.
+- `struct SizedPicks` - The picks of a chamfer of two numbers, each with its size: the edges picked and the faces picked.
 - `struct SizedAt` - Where the sizes of the picks of a chamfer are read: its inputs, the document, the body and the form of its size.
 - `struct SizedPick` - A pick of the edges slot of a chamfer and the size in the fields at it.
 - `impl Chamfer`
@@ -551,7 +552,6 @@ The contract of the fillet: the block's top front edge and the vertex at its rig
 
 THE END EACH EDGE OF A FILLET COUNTS ITS SHARES FROM: an arrow at that end of each edge with a point along it or a
 
-- `const IN_FROM_THE_END: f64` - The share an arrow of a counting end stands at, from the end it marks: a twentieth in, so on the block's edge of 40 its foot stands 2 mm off the corner, clear of the arrows of the faces and edges meeting there.
 - `pub(super) struct EndKeys` - The keys the ends read and write: the slots of the edges and the points, the field of the points' shares, the switches of the span and the fields of each edge's own span.
 - `pub(super) enum Offered` - Whether the points along the edges are offered: the fillet by the radius with no radius per edge.
 - `pub(super) enum Counting` - Which end of its edge a share counts from, against the way the body walks the edge.

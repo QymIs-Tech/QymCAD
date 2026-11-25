@@ -121,11 +121,21 @@ pub fn rebuild_sign(running: Option<&RebuildRunning>, shown: Option<RebuildSign>
     Some(RebuildSign { since, look })
 }
 
+/// The key the sign painted last is kept under in the memory of the window.
+const SIGN_KEPT: &str = "rebuild_sign";
+
+/// THE SIGN THE LAST FRAME PAINTED, read from the memory of the window and left there; `None` when it painted none. A
+/// sign outlives its rebuild by up to [`SIGN_HOLDS`]: what waits for the window to stand still waits for it too.
+#[must_use]
+pub fn rebuild_sign_shown(ctx: &egui::Context) -> Option<RebuildSign> {
+    ctx.data(|data| data.get_temp::<RebuildSign>(egui::Id::new(SIGN_KEPT)))
+}
+
 /// The sign of this frame by [`rebuild_sign`], the one painted the frame before kept in the memory of the window: the
 /// sign outlives its rebuild by up to [`SIGN_HOLDS`], and the document has nothing to keep it in.
 #[must_use]
 pub fn rebuild_sign_now(ctx: &egui::Context, running: Option<&RebuildRunning>) -> Option<RebuildSign> {
-    let id = egui::Id::new("rebuild_sign");
+    let id = egui::Id::new(SIGN_KEPT);
     let next = rebuild_sign(running, ctx.data(|data| data.get_temp::<RebuildSign>(id)), Instant::now());
     ctx.data_mut(|data| match &next {
         Some(sign) => {

@@ -185,6 +185,7 @@ THE ONE DOOR A CHECK DRIVES THE PROGRAM THROUGH: the program started on a home t
   - `pub fn tools_bar_laid(&self) -> Option<egui::Rect>` - WHERE THE BAR OF THE TOOLS of the workbench worked in stood in the last frame; `None` when that frame did not draw it.
   - `pub fn panel_laid(&self, key: &str) -> Option<egui::Rect>` - WHERE THE PANEL `key` STOOD in the last frame; `None` when that frame did not draw it (hidden, or not of the workbench worked in).
   - `pub fn faces_seen(&self) -> qymcad_pick::space::FacesSeen` - What a click on a face takes now: the face in front, or the one behind while the key of seeing through is held and a tool waits for a face.
+  - `pub fn sign_shown(&self) -> bool` - Whether the last frame painted the sign of a rebuild: it stays up to [`qymcad_ui::SIGN_HOLDS`] after its rebuild ends, dimming the panels or veiling the view.
   - `pub fn dialog_open(&self, id: &str) -> bool` - Whether a dialog of the shell is open.
   - `pub fn quit(mut self)` - END THE PROGRAM as a closed window ends it: the session waits for its jobs, the run ends.
   - `pub fn window_would_not_open(start: HarnessStart)` - A START WHOSE WINDOW WOULD NOT OPEN on the graphics it planned, as the toolkit fails on a driver that cannot draw: the graphics planned and journalled, then the run ended as a failed start ends, with its report.
@@ -1343,7 +1344,9 @@ THE SIGN OF WORK IN THE BACKGROUND, as the released program painted it. A file o
 - `pub(crate) fn answer(world: &mut crate::program::World, ask: WorkAsk)` - What the card asked, done through the session's doors.
 - `pub(crate) fn over_view(ui: &mut egui::Ui, program: &Program, view: egui::Rect) -> Vec<Ask>` - THE SIGN OF A REBUILD over the view `view`, drawn by the panel of the view, as the released program showed it.
 - `fn look_of(words: &qymcad_words::Words, job: &RunningView) -> qymcad_ui::SignLook` - How a rebuild running looks to its sign: quiet, or loud with its words and how far it has come.
-- `fn strips_round(ctx: &egui::Context, hole: egui::Rect) -> Vec<egui::Rect>` - The four strips of the window round `hole`: above, below, left and right of it.
+- `enum Side` - A side of the view a strip of the window stands at.
+- `struct Strip` - A strip of the window beside the view: the side it stands at and where it lies.
+- `fn strips_round(ctx: &egui::Context, hole: egui::Rect) -> Vec<Strip>` - The four strips of the window round `hole`: above, below, left and right of it; a strip of no area left out.
 - `fn held_round(ctx: &egui::Context, view: egui::Rect)` - THE PANELS ROUND THE VIEW HELD from input while a loud rebuild runs, as released: a layer over each strip round the view takes every click and drag, so nothing changes the document a rebuild is deriving; the view itself stays live, since looking about changes nothing.
 - `struct Card` - What the card of a loud rebuild holds.
 - `fn loud_card(ctx: &egui::Context, painter: &egui::Painter, palette: &qymcad_scheme::Palette, card: &Card, view: egui::Rect) -> Vec<Ask>` - THE CARD OF A LOUD REBUILD at the bottom of `view`, as released: sized to its words (wrapped on a narrow window), its spinner, its title, how far it has come, and the button that stops it standing over the hold of the panels.

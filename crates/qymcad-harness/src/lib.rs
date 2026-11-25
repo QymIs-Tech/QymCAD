@@ -48,7 +48,7 @@ pub use driver::{
 };
 pub use error::{DriverError, StillRuns};
 pub use fixture::{Fixture, PARAMETER, PARAMETER_VALUE, Parameter, Place, Setup};
-pub use machine::{CheckHome, Greeting, Machine, SCREEN, Tier};
+pub use machine::{CheckHome, Greeting, KernelWorkers, Machine, SCREEN, SettingsWritten, Tier};
 pub use measure::{Against, DerivedSeen, Measured, Mismatch, derived_differ, derived_now, measure_like, outcome_holds};
 pub use person::{End, NewDoc, ToolUse, Typed};
 pub use picture::{CHECK_PICTURE, blank};

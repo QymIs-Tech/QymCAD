@@ -100,10 +100,7 @@ pub(super) fn last_move(driver: &mut Driver, chain: &mut Chain, step: &EditStep)
             if refused_with_no_body(driver, code!("fillet"))? {
                 return Ok(StepKind::Look);
             }
-            let tool = driver.tool(PART, code!("fillet"))?;
-            let edge = Aim::Edge(Point3 { x: 20.0, y: 0.0, z: 10.0 });
-            driver.use_tool(&ToolUse::of(tool, vec![edge], vec![Typed::number(code!("radius"), *radius)]))?;
-            Ok(StepKind::Edit)
+            fillet_step(driver, *radius)
         }
         EditStep::Sketched { shape, tie, size } => {
             in_a_part(driver, chain);
@@ -170,6 +167,22 @@ fn in_a_part(driver: &mut Driver, chain: &mut Chain) {
     let made = driver.new_document(NewDoc::Part).map(|()| StepKind::File);
     chain.step(driver, "a new part for a step of a part", made);
     chain.restarted();
+}
+
+/// THE TOP FRONT EDGE OF THE BLOCK ROUNDED `radius`. A block of the sizes generated may stand nowhere near the edge
+/// aimed at: a click on nothing picks no edge, and the step is a look, the tool put down.
+fn fillet_step(driver: &mut Driver, radius: f64) -> Result<StepKind, DriverError> {
+    let tool = driver.tool(PART, code!("fillet"))?;
+    let edge = Aim::Edge(Point3 { x: 20.0, y: 0.0, z: 10.0 });
+    driver.take(&tool)?;
+    driver.click_aim(&edge)?;
+    let picked = driver.held_count("edges");
+    driver.put_down()?;
+    if picked == 0 {
+        return Ok(StepKind::Look);
+    }
+    driver.use_tool(&ToolUse::of(tool, vec![edge], vec![Typed::number(code!("radius"), radius)]))?;
+    Ok(StepKind::Edit)
 }
 
 /// A TOOL OF THE PART THAT WORKS A BODY, taken in a part that holds none: the released Part refused it in words and

@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc 2819f6fa1c70320cd1339afa851417228d4e5ad6d42e427f329d58655ef5616b # shrinks to [Hole { diameter: 0.35525405045288616 }]
 cc 64e9aa94c2d1acb4c8d14ee04e2e645f2edee75a480baaee384bae2b14b1cf11 # shrinks to [Block { width: 0.01, depth: 1000000000.0, height: 39.92254001461783 }]
+cc 6458bc3619c3eb4bf9af46eb094d1e23db9e3a0ec4c0235d39c32efafb09f3f4 # shrinks to [Block { width: 0.2882010157631788, depth: -5.0, height: 114.8069475445335 }, Fillet { radius: 0.0 }]

@@ -66,6 +66,8 @@ pub struct HandleOnScreen {
     pub handle: HandleKey,
     /// Its shape on the screen: a segment for an arrow, a run of chords for a ring.
     pub shape: HitShape,
+    /// Where an arrow is drawn from, its foot; the part hit starts further along it. `None` for a ring.
+    pub foot: Option<qymcad_view::ScreenPoint>,
 }
 
 /// Where the box and the fields at the geometry are laid: the view, where the slots' geometry stands, the spot on the
@@ -259,13 +261,14 @@ pub(crate) fn spot_of(place: &BoxPlace, placing: &BoxPlacing<'_>) -> StandBy {
         // a handle not laid in this frame gives way to the picks, then to the corner: a datum point at a vertex lays no
         // arrows and stands by the vertex, by its coordinates it stands by its arrows
         BoxPlace::ByHandle(handle) => {
-            let shape = placing.handles.iter().find(|h| h.handle == *handle).map(|h| &h.shape);
+            let laid = placing.handles.iter().find(|h| h.handle == *handle);
+            let shape = laid.map(|h| &h.shape);
             match (shape.and_then(shape_spot), picks_spot(placing)) {
                 (Some(spot), _) => {
-                    let hold = match shape {
-                        Some(HitShape::Segment(segment)) => pos_of(segment.from),
-                        Some(_) | None => spot.at,
-                    };
+                    // the foot of an arrow held, the point of the model it stands at: the start of the part hit lies
+                    // 16 points along it, and a zoom of three lines of the wheel about that point moves the foot 3.8
+                    // points
+                    let hold = laid.and_then(|h| h.foot).map_or(spot.at, pos_of);
                     StandBy { spot, by: ByKind::Handle, hold }
                 }
                 (None, Some(spot)) => StandBy::at(spot, ByKind::Picks),

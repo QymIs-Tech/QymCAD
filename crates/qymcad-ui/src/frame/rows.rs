@@ -490,7 +490,7 @@ fn tag_words(tag: &Tag, look: &BoxLook<'_>) -> String {
 
 /// Whether the value of `placed` stands as a reference now: its switch is on.
 fn is_reference(view: &ToolView<'_>, placed: &BoxField) -> bool {
-    placed.reference.as_ref().is_some_and(|switch| view.lit(switch) == Lit::On)
+    placed.stands_as_reference(qymcad_tool::Standing { spec: view.spec, state: view.state, derived: view.derived })
 }
 
 /// THE "REF." SWITCH of a value that can be a reference, its meaning under the pointer.

@@ -63,6 +63,17 @@ struct Laid {
     rate: HandleRate,
     /// Which value of its slot it stands for.
     item: HandleItem,
+    /// Whether it drags or is only clicked.
+    press: Press,
+}
+
+/// What a press on a handle does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Press {
+    /// It drags the handle's field.
+    Drags,
+    /// It is only clicked: a drag of it moves nothing.
+    Clicked,
 }
 
 /// Whether the pointer holds a handle.
@@ -162,6 +173,7 @@ fn first_legs(view: &ToolView<'_>, camera: &Camera) -> Vec<Laid> {
                 held: held_of(view, &spec.key, item),
                 rate: HandleRate::AsDragged,
                 item,
+                press: Press::Clicked,
             });
         }
     }
@@ -196,18 +208,27 @@ fn element_of(number: usize, one: &Laid) -> LayoutElement {
     LayoutElement {
         id: ElementId { number: qymcad_value::count32(number) },
         shape: match &one.shape {
-            Shape::Arrow { from, tip, .. } => HitShape::Segment(ScreenSegment {
-                from: off_the_foot(ScreenSegment { from: *from, to: *tip }),
-                to: *tip,
-            }),
+            Shape::Arrow { from, tip, .. } => match one.press {
+                // an arrow only clicked answers at its tip, the ball drawn there: its shaft lies over the faces and
+                // edges a person clicks (the first leg of a bevel along the middle of its edge takes the clicks on the
+                // top beside it)
+                Press::Clicked => HitShape::Dot(*tip),
+                Press::Drags => HitShape::Segment(ScreenSegment {
+                    from: off_the_foot(ScreenSegment { from: *from, to: *tip }),
+                    to: *tip,
+                }),
+            },
             Shape::Ring { rim, .. } => HitShape::Polyline(rim.clone()),
         },
         reach: Reach::Handle,
         shown: Showing::Shown,
-        role: ElementRole::Handle(match &one.shape {
-            Shape::Arrow { .. } => HandleKind::Arrow,
-            Shape::Ring { .. } => HandleKind::Ring,
-        }),
+        role: match one.press {
+            Press::Clicked => ElementRole::ClickedHandle,
+            Press::Drags => ElementRole::Handle(match &one.shape {
+                Shape::Arrow { .. } => HandleKind::Arrow,
+                Shape::Ring { .. } => HandleKind::Ring,
+            }),
+        },
     }
 }
 
@@ -222,10 +243,10 @@ impl ToolHandles {
         for place in &view.derived.handles {
             let Some(spec) = view.spec.handle(&place.handle) else { continue };
             // a handle only clicked moves no field: it stands where the tool lays it
-            let clicked = matches!(spec.drives, qymcad_tool::Drives::Clicked);
+            let press = if matches!(spec.drives, qymcad_tool::Drives::Clicked) { Press::Clicked } else { Press::Drags };
             let drives_shown =
                 shown.iter().any(|field| spec.drives.moves(&field.key) && !view.derived.inactive.contains(&field.key));
-            if !clicked && !drives_shown {
+            if press == Press::Drags && !drives_shown {
                 continue;
             }
             let shape = match spec.kind {
@@ -240,6 +261,7 @@ impl ToolHandles {
                     held: held_of(view, &place.handle, place.item),
                     rate: place.rate,
                     item: place.item,
+                    press,
                 });
             }
         }
@@ -252,6 +274,17 @@ impl ToolHandles {
     #[must_use]
     pub fn clicked(&self, element: ElementId) -> Option<HandleClick> {
         self.laid_at(element).map(|one| HandleClick { handle: one.handle.clone(), item: one.item })
+    }
+
+    /// Where the arrow of the element `element` is drawn from: its foot on the screen, the point of the model it stands
+    /// at. The part of an arrow that is hit starts further along (16 points); a view held still about the arrow holds
+    /// its foot. `None` for a ring or no handle of this layout.
+    #[must_use]
+    pub fn foot(&self, element: ElementId) -> Option<ScreenPoint> {
+        match &self.laid_at(element)?.shape {
+            Shape::Arrow { from, .. } => Some(*from),
+            Shape::Ring { .. } => None,
+        }
     }
 
     /// The handle of the element `element`.

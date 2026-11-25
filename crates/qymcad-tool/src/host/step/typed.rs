@@ -5,17 +5,22 @@ use super::{
     NameEntry, PerItemField, Product, ToolHost, refresh, said, unknown, usual,
 };
 
-/// THE QUANTITY THE FIELD `field` OF THE TOOL IN HAND TAKES as it stands (a length, an angle, a count): what a number
-/// typed into it is read as and a number dragged into it is rounded as. `None` for a field of words or one the tool
-/// does not declare.
-pub(in crate::host) fn quantity_of(
+/// THE VALUE THE FIELD `field` OF THE TOOL IN HAND TAKES as it stands: its quantity (a length, an angle, a count) and
+/// its range - what a number typed into it is read as, and what a number dragged into it is rounded and held to.
+/// `None` for a field of words or one the tool does not declare.
+pub(in crate::host) fn value_spec_of(
     held: &super::HeldTool,
     field: &crate::FieldKey,
     view: &HostView<'_>,
-) -> Option<qymcad_value::Quantity> {
+) -> Option<qymcad_value::ValueSpec> {
     let spec = held.tool.spec().field(field)?;
     let draft = held.product.as_ref().and_then(Product::request);
-    usual::field_value_spec(spec, draft, &held.state.editing, &view.doc).map(|spec| spec.quantity)
+    usual::field_value_spec(spec, draft, &held.state.editing, &view.doc)
+}
+
+/// The quantity of the field `field` ([`value_spec_of`]).
+fn quantity_of(held: &super::HeldTool, field: &crate::FieldKey, view: &HostView<'_>) -> Option<qymcad_value::Quantity> {
+    value_spec_of(held, field, view).map(|spec| spec.quantity)
 }
 
 /// Text typed into a field: read once, the name row kept, the keyboard in the field.

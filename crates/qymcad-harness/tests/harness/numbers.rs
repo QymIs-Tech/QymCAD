@@ -6,10 +6,9 @@
 use std::path::Path;
 
 use qymcad_doc::FeatureCode;
-use qymcad_harness::{CheckHome, Driver, Fixture, Machine};
-use qymcad_home::Home;
+use qymcad_harness::{CheckHome, Driver, Fixture, Machine, SettingsWritten};
 use qymcad_phrase::{Arg, Phrase, key};
-use qymcad_settings::{FieldId, SettingValue, SettingsChange, SettingsStore};
+use qymcad_settings::{FieldId, SettingValue, SettingsChange};
 use qymcad_value::{Decimals, NumberStyle, Quantity, format_value};
 
 /// `count` decimals.
@@ -20,12 +19,12 @@ fn decimals(count: u8) -> Decimals {
 /// The program started on a fresh home whose settings show numbers in `numbers`.
 fn start_with(name: &str, numbers: NumberStyle) -> Driver {
     let home = CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), name).expect("a home of the check");
-    let mut store = SettingsStore::open(Home::under(home.path().to_path_buf())).store;
-    let mut settings = store.settings().clone();
-    settings.general.numbers = numbers;
-    store
-        .apply(SettingsChange { field: FieldId::Profile, value: SettingValue::Profile(Box::new(settings)) })
-        .expect("the settings are written");
+    let written = home.change_settings(|opened| {
+        let mut settings = opened.clone();
+        settings.general.numbers = numbers;
+        SettingsChange { field: FieldId::Profile, value: SettingValue::Profile(Box::new(settings)) }
+    });
+    assert_eq!(written.ok(), Some(SettingsWritten::Changed), "the settings are written");
     match Driver::start(Machine::of(home)) {
         Ok(driver) => driver,
         Err(error) => panic!("the program starts: {error}"),

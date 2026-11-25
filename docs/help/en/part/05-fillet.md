@@ -93,9 +93,9 @@ lip steps deeper, the end of the deeper part is cut by the fillet too. If it run
 it is refused in words: untick **Keep surface**.
 
 **Which end a share counts from**: an edge with a point along it, or every edge under **Span of the edge**, shows an
-arrow at the end its shares count from, pointing along the edge. Click it to count from the other end: the points stay
-where they stand and their positions read the other way; the span shared by every edge moves to the other end of that
-edge, while a span of the edge's own (**Span per edge**) stays where it stands.
+arrow at the end its shares count from, standing out of that end in line with the edge. Click it to count from the other
+end: the points stay where they stand and their positions read the other way; the span shared by every edge moves to the
+other end of that edge, while a span of the edge's own (**Span per edge**) stays where it stands.
 
 **Span of the edge** under **More options** in the box at the geometry rounds each edge over a part of it only: **Start
 of the span** and **End of the span** at the edge are shares of its length (0.25 and 0.75 at first, the middle half).

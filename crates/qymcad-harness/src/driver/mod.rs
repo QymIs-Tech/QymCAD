@@ -43,12 +43,13 @@ const FRAME: f64 = 1.0 / 60.0;
 /// handed to the toolkit only goes on.
 const FIRST_CLOCK: f64 = 1.0;
 
-/// The longest a step waits for the program to come to rest, by the wall clock: longer than the 30 s budget of the
-/// longest Apply a contract declares, so a step that does not end is a fault named by [`DriverError::StillBusy`] with
-/// what still runs, not a hang of the run. Counted in frames it was not a bound: 7200 frames, each a frame drawn and
-/// [`WAIT_BETWEEN`] slept, took past 150 s on a loaded machine, and a probe whose field offered no number (the tool
-/// checking a value that never came) was killed at 150 s with no word of what it waited for.
-const SETTLE_FOR: Duration = Duration::from_secs(40);
+/// The longest a step waits for the program to come to rest, by the wall clock: a guard against a step that does not
+/// end, named by [`DriverError::StillBusy`] with what still runs, not a measure of time - a step waits for the
+/// program's work by its state. Run beside 15 other checks, opening an example and rebuilding a thread took past 40 s
+/// (256 to 372 frames) where alone they take a few; the guard stands well past that and well under the 1200 s the gate
+/// gives a check. It is no count of frames: 7200 frames, each drawn and [`WAIT_BETWEEN`] slept, run past 150 s on a
+/// loaded machine.
+const SETTLE_FOR: Duration = Duration::from_secs(120);
 
 /// The longest a frame of the window may take before the driver stops driving: past it the window stood frozen, and
 /// every step after it would freeze again, so the check ends in words before the 150 s its run is given. A guard
@@ -89,6 +90,22 @@ pub struct Driver {
     system_theme: Option<egui::Theme>,
 }
 
+/// How many workers the kernel runs under [`crate::KernelWorkers::Few`].
+const CHECK_KERNEL_THREADS: u32 = 2;
+
+/// THE SETTINGS OF A CHECK'S HOME set to [`CHECK_KERNEL_THREADS`] workers of the kernel, as a person sets them in the
+/// settings, before the program starts on it - not at the tier of time.
+fn few_kernel_threads(home: &CheckHome) -> Result<(), DriverError> {
+    if crate::Tier::of_run() == crate::Tier::Time {
+        return Ok(());
+    }
+    let _written = home.change_settings(|_| qymcad_settings::SettingsChange {
+        field: qymcad_settings::FieldId::KernelThreads,
+        value: qymcad_settings::SettingValue::Number(f64::from(CHECK_KERNEL_THREADS)),
+    })?;
+    Ok(())
+}
+
 impl Driver {
     /// START THE PROGRAM on `machine`, with the program's own kernel, and let it come to rest. A machine the program
     /// ran on before has had one start and end of the program first.
@@ -96,7 +113,11 @@ impl Driver {
     /// # Errors
     /// [`DriverError::Start`] when the program cannot start; [`DriverError::StillBusy`] when it does not come to rest.
     pub fn start(machine: Machine) -> Result<Driver, DriverError> {
-        let Machine { screen, locale, home, greeting, graphics, copy, splash } = machine;
+        let Machine { screen, locale, home, greeting, graphics, copy, splash, kernel } = machine;
+        match kernel {
+            crate::KernelWorkers::Few => few_kernel_threads(&home)?,
+            crate::KernelWorkers::AsFactory => {}
+        }
         let start = HarnessStart { home: home.path().to_path_buf(), locale, screen, graphics, copy, splash };
         if greeting == Greeting::RunBefore {
             Harness::start(start.clone()).map_err(|failure| DriverError::Start { failure })?.quit();
@@ -237,6 +258,9 @@ impl Driver {
         let turning = self.harness.read(|read| read.view().turning.is_some()).unwrap_or(false);
         match (self.harness.busy(), tool.flatten()) {
             (Busy::Idle, None) if turning => Some(StillRuns::ViewTurning),
+            // Reported behaviour: two runs show pictures 57.875 % apart - under load the rebuild of the block ran past
+            // the pause of its sign, and the picture was taken while the sign held on, the panels dimmed
+            (Busy::Idle, None) if self.harness.sign_shown() => Some(StillRuns::SignHeld),
             (Busy::Idle, None) => None,
             (Busy::Idle, Some(waits)) => Some(waits),
             (Busy::Working, None) => Some(StillRuns::Job),

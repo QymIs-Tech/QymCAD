@@ -8,7 +8,7 @@ use qymcad_select::Modifiers;
 use qymcad_tool::{HandleKey, HandleLook, code};
 use qymcad_view::{ScreenPoint, ScreenVec};
 
-use super::{Held, Laid, Shape, ToolHandles, Turn};
+use super::{Held, Laid, Press, Shape, ToolHandles, Turn};
 use crate::ScreenMove;
 
 /// How near a turn or a length read must stand to the one meant.
@@ -23,6 +23,7 @@ fn one(shape: Shape) -> ToolHandles {
         held: Held::Rest,
         rate: qymcad_tool::HandleRate::AsDragged,
         item: qymcad_tool::HandleItem::Whole,
+        press: Press::Drags,
     };
     ToolHandles { laid: vec![laid], elements: Vec::new() }
 }

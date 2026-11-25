@@ -22,6 +22,7 @@ The hit under the pointer:
   so what lights is what a click takes
 - `space::pick_space`, `Hover::in_space`, `SpaceScene`, `space::FacesSeen` - the hit in the 3D view over the one scene
   and the camera; a face taken the nearest seen from its front, or through the near faces (the back wall from inside)
+- `space::pick_clicked_handle` - the handle that is only clicked under a click, taken before what lies under it
 - `space::faces_under` - every face under the pointer along the ray, nearest first: what "Select other" steps through
 - `space::beyond_context` - what a refused click stood on: the thing of a component beside the one worked in
 - `Hover`, `PointerAt` - what the pointer stands over this frame; where the pointer is and which modifier keys are held

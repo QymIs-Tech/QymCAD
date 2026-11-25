@@ -396,3 +396,24 @@ fn a_tool_holding_more_picks_than_six_is_put_down_by_put_down_or_told() {
     assert!(put.is_ok() && driver.tool_in_hand().is_none(), "put down {put:?}, in hand {:?}", driver.tool_in_hand());
     driver.quit();
 }
+
+/// TAB WITH NOTHING PICKED GIVES THE KEYBOARD TO NO FIELD OF THE TOOL: the fillet taken on a block, nothing picked, Tab
+/// pressed - its radius waits for an edge and is not drawn - the tool holds the keyboard in no field, and Esc puts the
+/// fillet down: the first gives back the widget of the panels the toolkit's own Tab moved its focus to (it does so as
+/// the frame begins, before the keys of the tool are read), the next puts the tool down.
+///
+/// Reported behaviour: Tab in a fillet with no edge picked gives the keyboard to its radius, which is not drawn, and the
+/// tool stays in hand through every Esc.
+#[test]
+fn tab_in_a_fillet_with_no_edge_picked_gives_no_field_the_keyboard_and_esc_puts_it_down() {
+    let mut driver = start("hand-tab-nothing-picked");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let fillet = driver.tool("part", qymcad_tool::code!("fillet")).expect("the fillet");
+    driver.take(&fillet).expect("the fillet taken");
+    driver.tab().expect("Tab");
+    let keyboard = driver.harness().held(|tool| tool.keyboard.clone());
+    let down = driver.put_down();
+    driver.quit();
+    assert_eq!(keyboard, Some(qymcad_tool::Keyboard::Free), "Tab gave the keyboard to a field the box does not draw");
+    assert!(down.is_ok(), "the fillet is not put down by Esc after Tab: {down:?}");
+}

@@ -55,6 +55,27 @@ impl CheckHome {
         &self.path
     }
 
+    /// THE SETTINGS OF THE HOME CHANGED before the program starts on it, as a person changes them in the settings:
+    /// `change` reads the settings as they open and says the change. Where they do not open clean, nothing is written:
+    /// what the program says of them (a broken file put aside, released settings carried over) is the program's to
+    /// say, at its start.
+    ///
+    /// # Errors
+    /// [`DriverError::Settings`] when the store refuses the change.
+    pub fn change_settings(
+        &self,
+        change: impl FnOnce(&qymcad_settings::Settings) -> qymcad_settings::SettingsChange,
+    ) -> Result<SettingsWritten, DriverError> {
+        let opened = qymcad_settings::SettingsStore::open(qymcad_home::Home::under(self.path.clone()));
+        if !opened.notes.is_empty() {
+            return Ok(SettingsWritten::LeftAsOpened);
+        }
+        let mut store = opened.store;
+        let asked = change(store.settings());
+        store.apply(asked).map_err(|refused| DriverError::Settings { refused })?;
+        Ok(SettingsWritten::Changed)
+    }
+
     /// A file of the check beside the program's own files: a saved document, a picture.
     #[must_use]
     pub fn file(&self, name: &str) -> PathBuf {
@@ -69,10 +90,20 @@ impl Drop for CheckHome {
     }
 }
 
+/// What became of a change asked of the settings of a home ([`CheckHome::change_settings`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsWritten {
+    /// The change is written.
+    Changed,
+    /// The settings did not open clean and are left as they opened, for the program to say so.
+    LeftAsOpened,
+}
+
 /// Whether the program has run on the home before.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Greeting {
-    /// Nothing in the home: the first start.
+    /// No run of the program on the home before: the first start (its settings set beforehand where
+    /// [`KernelWorkers::Few`] asks it).
     FirstRun,
     /// The program started and ended on the home once before the check's run.
     RunBefore,
@@ -95,6 +126,22 @@ pub struct Machine {
     pub copy: ThisCopy,
     /// Whether the window opens under the splash of the start.
     pub splash: StartSplash,
+    /// How many workers the program's kernel runs.
+    pub kernel: KernelWorkers,
+}
+
+/// HOW MANY WORKERS THE KERNEL OF A PROGRAM UNDER A CHECK RUNS. A check runs beside others, one a core (the gate runs
+/// as many side by side as the machine has cores); at the factory setting, every core but one, 16 programs run 15
+/// workers each, a rebuild takes several times as long as alone, and a step waits past the bound of the driver only
+/// when the checks run together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KernelWorkers {
+    /// Two, set in the home's settings as a person sets them before the program starts: the parallel paths of the
+    /// kernel run in every check. The tier of time, whose checks run one by one and measure the program as the
+    /// person's machine runs it, keeps the factory setting.
+    Few,
+    /// The factory setting, the home left as it is: a check of the settings as they come, of a first start.
+    AsFactory,
 }
 
 impl Machine {
@@ -109,6 +156,7 @@ impl Machine {
             graphics: MachineGraphics::NotAsked,
             copy: ThisCopy::unreleased(),
             splash: StartSplash::PassedOver,
+            kernel: KernelWorkers::Few,
         }
     }
 }

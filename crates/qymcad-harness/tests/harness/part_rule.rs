@@ -407,6 +407,11 @@ fn a_rule_kept_to_the_features_of_the_faces_picked_takes_the_edges_of_every_face
         };
         let on = qymcad_tool::SwitchIs { key: qymcad_tool::SwitchKey::of(switch.clone()), is: qymcad_tool::Lit::On };
         driver.set_switch(&on).expect("kept");
+        // the view brought nearer the boss first, as a person does to click a face 10 across: at the scale the part
+        // opens at (about 2 points a millimetre) its rim stands 7 points from the middle of its top, within the reach
+        // of a curve, and the click takes the rim
+        let middle = driver.on_screen(boss_top).expect("the top of the boss is seen");
+        driver.wheel(middle, 6.0).expect("the view brought nearer");
         driver.click_aim(&Aim::Face(boss_top)).expect("the top of the boss clicked");
         driver.settle().expect("settled");
         let lit = driver.edges_lit();

@@ -26,7 +26,8 @@ pub(crate) fn started_as(name: &str, copy: CopyKind) -> Driver {
     driver
 }
 
-/// The program started for `name` as `copy` on a home whose settings file holds `settings`.
+/// The program started for `name` as `copy` on a home whose settings file holds `settings`, as written: the driver
+/// writes no settings of its own into the home ([`qymcad_harness::KernelWorkers::AsFactory`]).
 fn started_with(name: &str, copy: CopyKind, settings: &str) -> Driver {
     let home = qymcad_harness::CheckHome::under(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")), name)
         .expect("a home of the check");
@@ -41,7 +42,8 @@ fn started_with(name: &str, copy: CopyKind, settings: &str) -> Driver {
         CopyKind::FlatpakRelease => qymcad_harness::ThisCopy { release, install: flatpak },
         CopyKind::Unreleased => qymcad_harness::ThisCopy { release: None, install: plain },
     };
-    Driver::start(qymcad_harness::Machine { copy, ..qymcad_harness::Machine::of(home) })
+    let kernel = qymcad_harness::KernelWorkers::AsFactory;
+    Driver::start(qymcad_harness::Machine { copy, kernel, ..qymcad_harness::Machine::of(home) })
         .unwrap_or_else(|error| panic!("the program starts: {error}"))
 }
 

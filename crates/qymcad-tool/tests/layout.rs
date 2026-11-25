@@ -106,3 +106,47 @@ fn tab_goes_round_the_fields_a_person_meets_and_skips_the_fields_of_a_folded_sec
         "the rows at the top have no title and never fold"
     );
 }
+
+/// What a tool with one field at its slot `edges` holds: nothing, a pick in the slot, or a record reopened.
+#[derive(Clone, Copy, Debug)]
+enum Holding {
+    Nothing,
+    APick,
+    Reopened,
+}
+
+/// A FIELD AT ITS SLOT IS IN THE ROUND ONLY ONCE IT IS DRAWN: with nothing picked it waits for its slot, as the box
+/// draws it, so Tab gives it no keyboard; a pick in the slot, or a record reopened, draws it and Tab reaches it.
+///
+/// Reported behaviour: Tab in a fillet with no edge picked gives the keyboard to its radius, which is not drawn, and
+/// the tool stays in hand through every Esc.
+#[test]
+fn a_field_at_its_slot_is_reached_by_tab_only_once_its_slot_holds_a_pick_or_its_record_is_reopened() {
+    let edges = qymcad_tool::SlotKey::new("edges").expect("a slot key");
+    let mut spec = spec();
+    spec.layout.sections.clear();
+    spec.fields = vec![FieldSpec { anchor: FieldAnchor::AtSlot(edges.clone()), ..field("radius") }];
+    let node = qymcad_doc::IdAlloc::past(7, None).fresh();
+    let body = qymcad_doc::BodyRef { node, slot: qymcad_doc::BodySlot::OWN };
+    let mut wrong = Vec::new();
+    for holding in [Holding::Nothing, Holding::APick, Holding::Reopened] {
+        let mut state = ToolState::empty();
+        match holding {
+            Holding::Nothing => {}
+            Holding::APick => {
+                let pick = qymcad_select::Picked::whole(qymcad_doc::ItemRef::Body(body));
+                state.slots.insert(edges.clone(), qymcad_tool::SlotFill::of(vec![qymcad_tool::SlotValue::Item(pick)]));
+            }
+            Holding::Reopened => state.editing = qymcad_tool::Editing::Node(node),
+        }
+        let want: &[&str] = match holding {
+            Holding::Nothing => &[],
+            Holding::APick | Holding::Reopened => &["radius"],
+        };
+        let got = order(&spec, &state);
+        if got != want {
+            wrong.push(format!("{holding:?}: the round is {got:?}, not {want:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
