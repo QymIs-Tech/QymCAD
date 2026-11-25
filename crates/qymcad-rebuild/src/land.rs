@@ -220,16 +220,17 @@ pub(crate) struct Refused {
 }
 
 impl Pass<'_> {
-    /// A REFUSED NODE THAT HAD NOTHING OF ITS OWN passes its source through, as the released program did: the copy of
-    /// the body it works on stands as its own, red with the refusal, and the nodes below build on the body as it stood
-    /// before it. A node whose last good bodies stand keeps them; a union or an intersection of two bodies has no one
-    /// source (a copy of the first took the second out of the part), and a split makes several bodies, so neither
-    /// passes anything through. Measured on the private propeller sample opened: rounding 412 refused by the kernel
-    /// left nothing, and the six nodes below it were not built, where the released program showed every one of them.
+    /// A REFUSED NODE passes its source through, as the released program did: the copy of the body it works on stands
+    /// as its own, red with the refusal, and the nodes below build on the body as it stood before it - whether or not a
+    /// body of an earlier revision stood, so a refusal lands the same after an undo as after a rebuild. A union or an
+    /// intersection of two bodies has no one source (a copy of the first took the second out of the part), and a split
+    /// makes several bodies, so neither passes anything through; they keep their last good bodies. Reported behaviour:
+    /// a rounding refused again after an edit was undone kept the body it had of the edit. Measured on the private
+    /// propeller sample opened: rounding 412 refused by the kernel left nothing, and the six nodes below it were not
+    /// built, where the released program showed every one of them.
     pub(crate) fn refuse(&mut self, id: Id<Node>, refused: Refused, kernel: &mut dyn KernelSession) {
-        let kept = self.memo.node(id).is_some_and(|n| !n.outputs.is_empty());
         let passes = self.view().node(id).is_some_and(|n| passes_its_source(&n.kind));
-        let copy = self.source_copy(id).filter(|_| passes && !kept);
+        let copy = self.source_copy(id).filter(|_| passes);
         let landed = copy.and_then(|c| kernel.apply(&c.copy, &NeverStop).ok());
         match landed {
             Some(landed) => {

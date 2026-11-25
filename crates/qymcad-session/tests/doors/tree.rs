@@ -444,8 +444,7 @@ fn a_subassembly_goes_into_an_assembly_and_never_into_a_part() {
 fn a_chamfer_that_builds_only_a_hair_short_is_built_so_and_said_so_again() {
     let mut bench = Bench::new("tree-stepped-back-again");
     bench.example_opened("QymBoxPc-Case.qcad");
-    bench.session.rebuild_everything();
-    bench.settle();
+    bench.built_anew();
     let chamfer = bench.node_numbered(11966);
     let notes = bench.derived().node(chamfer).map(|n| n.notes.clone()).unwrap_or_default();
     let stepped =

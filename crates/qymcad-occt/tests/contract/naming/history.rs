@@ -11,7 +11,7 @@ use qymcad_kernel_port::{
     Answer, BodyKey, Combine, FaceInfo, FaceOn, FaceRole, Intent, NameId, NodeKey, PrismReach, PushAsk, Question,
     SurfaceKind, Way, Work,
 };
-use qymcad_math::{Frame3, Length, Point2, Point3, Span2};
+use qymcad_math::{Frame3, Length, Point2, Point3, Span2, Unit3};
 
 use super::kit::{
     Named, Names, Step, after_entity, cut_through, drawn, fillet, flat_at, polygon, prism, prism_on, rect,
@@ -280,4 +280,57 @@ fn the_whole_stays_on_its_half_whatever_borders_it() {
         apart.halves
     );
     assert_eq!(touching.halves, apart.halves, "the walls of another node beside the halves renamed them");
+}
+
+/// The halves of the wall x = -11 of a window B through the tube of [`window`], cut after a window A through the tube
+/// across X (y 10 to 30, z -16 to 16), B running from x -11 to `reach` along X and from y 10 to 30: by the side each
+/// half stands on, its name; and whether B's walls on y 10 and y 30 merged into A's, no face of B standing on them.
+struct Beside {
+    halves: BTreeMap<Half, NameId>,
+    merged: bool,
+}
+
+/// The side of the axis of the tube a half of a wall stands on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Half {
+    Above,
+    Below,
+}
+
+fn beside(reach: f64) -> Beside {
+    let mut n = Named::new();
+    let wall = Span2 { min: Point2 { x: 20.0, y: 0.0 }, max: Point2 { x: 22.0, y: 40.0 } };
+    let tube = n.make(turned(rect_profile(wall, 100), 360.0)).expect("the tube");
+    let through = PrismReach::ThroughAll { way: Way::BothWays };
+    let mut across = rect_profile(Span2 { min: Point2 { x: 10.0, y: -16.0 }, max: Point2 { x: 30.0, y: 16.0 } }, 400);
+    across.profiles.plane = Frame3 { origin: Point3::ORIGIN, x: Unit3::Y, y: Unit3::Z };
+    let first = n.on(tube, prism_on(across, through, Combine::Cut)).expect("the window A");
+    let opening = rect_profile(Span2 { min: Point2 { x: -11.0, y: 10.0 }, max: Point2 { x: reach, y: 30.0 } }, 500);
+    let cut = n.on(first, prism_on(opening, through, Combine::Cut)).expect("the window B");
+    let made_by_b = |name: NameId| n.k.face_name(name).is_some_and(|f| f.node == NodeKey::from_bits(cut));
+    let faces = n.k.faces(cut);
+    let merged = !faces.iter().any(|f| made_by_b(f.name) && f.normal.get().y.abs() > 0.99);
+    let halves = faces
+        .iter()
+        .filter(|f| made_by_b(f.name) && f.normal.get().x.abs() > 0.99 && f.at.x < 0.0)
+        .map(|f| (if f.at.z > 0.0 { Half::Above } else { Half::Below }, f.name))
+        .collect();
+    Beside { halves, merged }
+}
+
+/// THE HALVES OF A WALL KEEP THEIR NAMES WHEN THE FLOOR BESIDE THEM MERGES INTO ANOTHER WINDOW: a window B through the
+/// tube, its wall x = -11 in two halves, widened from 11 to 13.2 along X - its walls on y 10 and y 30 then merge into
+/// those of a window A cut before it across the tube; the wall x = -11 does not move, and both its halves keep their
+/// names, the half the floor of B cut off as well as the whole.
+///
+/// Reported behaviour: on the filter of the examples a window widened, its floor merged into the floor of the window
+/// beside it, and the half of a wall it had cut off was renamed: it was told by the faces of its node beside it, and
+/// the floor merged away was no longer one.
+#[test]
+fn the_halves_of_a_wall_keep_their_names_when_the_floor_beside_them_merges_into_another_window() {
+    let narrow = beside(11.0);
+    let wide = beside(13.2);
+    assert!(!narrow.merged && wide.merged, "setup: the floors of B merge into A's only when B is widened");
+    assert_eq!(narrow.halves.len(), 2, "setup: the wall x = -11 is not in two halves: {:?}", narrow.halves);
+    assert_eq!(wide.halves, narrow.halves, "the halves of the wall that did not move were renamed");
 }

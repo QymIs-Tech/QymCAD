@@ -39,6 +39,9 @@ pub(crate) struct PieceAsk<'a> {
     pub(crate) facts: &'a NamingFacts,
     /// The pieces.
     pub(crate) splits: &'a [Split],
+    /// The names of the faces of the operation each face merged away, by the face they merged into: a face beside a
+    /// piece cut it off under the name of a face of the node it absorbed.
+    pub(crate) merged_into: &'a HashMap<Label, Vec<NameId>>,
 }
 
 /// The pieces the history recorded, after the names of the faces they were cut from.
@@ -201,12 +204,15 @@ pub(super) fn name(
         let Some(base) = book.face(origin) else { continue };
         let own: HashSet<Label> = members.iter().copied().collect();
         let name_of = |f: Label| faces.name(f).or_else(|| origin_of.get(&f).copied()).and_then(|n| book.face(n));
+        let merged = |f: Label| -> Vec<FaceName> {
+            ask.merged_into.get(&f).into_iter().flatten().filter_map(|n| book.face(*n)).collect()
+        };
         let mut all: Vec<Keyed> = members
             .iter()
             .map(|f| {
                 let key_ask =
                     KeyAsk { face: *f, node: ask.node, base, own: &own, neighbours: &neighbours, sides: &sides };
-                keyed(key_ask, &name_of, spots.get(f).copied())
+                keyed(key_ask, Names { of: &name_of, merged: &merged }, spots.get(f).copied())
             })
             .collect();
         all.sort_by(|a, b| {
@@ -265,19 +271,29 @@ struct KeyAsk<'a> {
     sides: &'a [bridge::PieceSide],
 }
 
+/// How a face beside a piece is named: by its own name, and by the names of the faces of the operation it merged away.
+#[derive(Clone, Copy)]
+struct Names<'a> {
+    of: &'a dyn Fn(Label) -> Option<FaceName>,
+    merged: &'a dyn Fn(Label) -> Vec<FaceName>,
+}
+
 /// A piece with what tells it: the faces of the node and of its own node beside it, the first face of the node that
-/// cut it off and the side it lies on.
-fn keyed(ask: KeyAsk<'_>, name_of: &dyn Fn(Label) -> Option<FaceName>, spot: Option<Spot>) -> Keyed {
+/// cut it off and the side it lies on. A face beside it that absorbed a face of the node counts as that face too.
+/// Reported behaviour: the window through a tube widened, its floor merged into the floor of another window beside
+/// it, and the half of a wall it had cut off lost the name it had.
+fn keyed(ask: KeyAsk<'_>, names: Names<'_>, spot: Option<Spot>) -> Keyed {
     let mut key = PieceKey::default();
     let mut cutters: Vec<Cutter> = Vec::new();
     for n in ask.neighbours.get(&ask.face).into_iter().flatten().filter(|n| !ask.own.contains(n)) {
-        let Some(g) = name_of(*n) else { continue };
-        let at = InRecipe::of(g);
-        if g.node == ask.node {
-            key.cut_by.push(at);
-            cutters.push(Cutter { at, name: g, face: *n });
-        } else if g.node == ask.base.node {
-            key.of_its_node.push(at);
+        for g in (names.of)(*n).into_iter().chain((names.merged)(*n)) {
+            let at = InRecipe::of(g);
+            if g.node == ask.node {
+                key.cut_by.push(at);
+                cutters.push(Cutter { at, name: g, face: *n });
+            } else if g.node == ask.base.node {
+                key.of_its_node.push(at);
+            }
         }
     }
     let first = cutters.into_iter().min_by(|a, b| a.at.cmp(&b.at).then(a.face.cmp(&b.face)));
@@ -313,8 +329,8 @@ pub(super) fn neighbours(told: &NamingFacts) -> HashMap<Label, Vec<Label>> {
 /// other piece of it. A half of a body split by a plane is taken as a body of its own (`PiecesTaken::Whole`), and the
 /// released program named each half alone - the piece of a wall in it under the name of the wall. Named in the split
 /// body, the halves of a wall competed for its name, and an edit above handed it to the other half: with the node
-/// between the base and the split suppressed, the walls of the upper half came out `cut[cut_section ...]`, and a mate on
-/// an edge of the upper half stood nowhere. A seam keeps its number: its pieces are numbered by where they stand.
+/// between the base and the split suppressed, the walls of the upper half came out `cut[cut_section ...]`, and a mate
+/// on an edge of the upper half stood nowhere. A seam keeps its number: its pieces are numbered by where they stand.
 pub(super) fn wholes(faces: &mut FaceNames, book: &Book<'_>) {
     let worn: HashSet<NameId> = faces.live.iter().filter_map(|f| faces.name(*f)).collect();
     let mut by_whole: BTreeMap<NameId, Vec<Label>> = BTreeMap::new();

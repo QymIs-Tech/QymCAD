@@ -886,6 +886,7 @@ WHAT A PERSON DOES, in the person's own steps, each made of the driver's gesture
 - `impl ToolUse`
   - `pub fn of(tool: ToolId, picks: Vec<Aim>, values: Vec<Typed>) -> ToolUse` - The tool with these clicks and values, applied by Enter.
   - `pub fn drawn(tool: ToolId, picks: Vec<Aim>) -> ToolUse` - A drawing tool laid by its clicks, then put down.
+- `pub struct ListChoice` - A choice made in a drop-down list: the words the list shows now and the words of the choice.
 - `impl Driver`
   - `pub fn use_tool(&mut self, using: &ToolUse) -> Result<(), DriverError>` - USE A TOOL as `using` says.
   - `pub fn type_field(&mut self, field: &FieldKey, text: &str) -> Result<(), DriverError>` - TYPE `text` INTO A FIELD of the tool in hand: straight in when the field holds the keyboard, else into the field standing after its caption when a click there gives it the keyboard, else after Tab has brought the keyboard round to it.
@@ -897,7 +898,7 @@ WHAT A PERSON DOES, in the person's own steps, each made of the driver's gesture
   - `pub fn type_item(&mut self, at: &ItemField, text: &str) -> Result<(), DriverError>` - TYPE `text` INTO THE ROW OF ONE VALUE of a field of one number for each value of a slot: the row captioned by the field's caption and the value's place in the slot; for a field given per set, `at.item` is the number of the set and the row is the set's.
   - `fn keyboard_in(&self, field: &FieldKey) -> bool` - Whether `field` of the tool in hand holds the keyboard.
   - `pub fn set_mode(&mut self, mode: &ModeIs) -> Result<(), DriverError>` - CHOOSE A MODE on the bar of the tool in hand, or in its box: the drop-down list of the group, found by the choice it shows, opened, and the choice pressed in it - the choice in force too, as a person chooses it again (a way of drawing chosen again lets go of the points clicked before).
-  - `pub fn choose_in_list(&mut self, showing: &str, choice: &str) -> Result<(), DriverError>` - CHOOSE `choice` IN THE DROP-DOWN LIST SHOWING `showing`: the list opened ([`Driver::open_list`]) and the choice pressed in its popup ([`Driver::list_item`]) - the one the list shows too, as a person chooses it again.
+  - `pub fn choose_in_list(&mut self, asked: ListChoice<'_>) -> Result<(), DriverError>` - CHOOSE A CHOICE IN A DROP-DOWN LIST: the list showing `asked.showing` opened ([`Driver::open_list`]) and `asked.choice` pressed in its popup ([`Driver::list_item`]) - the one the list shows too, as a person chooses it again.
   - `pub fn open_list(&mut self, showing: &str) -> Result<(), DriverError>` - OPEN THE DROP-DOWN LIST SHOWING `showing` ([`Driver::list_showing`]).
   - `pub fn list_item(&self, choice: &str) -> Result<egui::Rect, DriverError>` - WHERE THE CHOICE `choice` OF THE OPEN LIST STANDS: its popup is laid last, so the last widget pressed by those words ([`Driver::widget`]) is the item, not the ribbon's command of the same words laid before it.
   - `pub fn set_switch(&mut self, switch: &SwitchIs) -> Result<(), DriverError>` - SET A SWITCH on the bar or in the box of the tool in hand: pressed when it stands the other way, the folded section of the box holding it opened first.

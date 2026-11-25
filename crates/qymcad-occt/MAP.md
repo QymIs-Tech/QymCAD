@@ -975,7 +975,8 @@ The pieces of a split face: one piece keeps the name of the whole, every other i
 - `struct Keyed` - A piece and what tells it.
 - `pub(super) fn name(cx: &Context, shape: &Shape, ask: PieceAsk<'_>, faces: &mut FaceNames, book: &mut Book<'_>) -> Result<(), Refused>` - Every piece of `ask.splits` named; the piece keeping the name of the whole among them.
 - `struct KeyAsk` - What tells one piece.
-- `fn keyed(ask: KeyAsk<'_>, name_of: &dyn Fn(Label) -> Option<FaceName>, spot: Option<Spot>) -> Keyed` - A piece with what tells it: the faces of the node and of its own node beside it, the first face of the node that cut it off and the side it lies on.
+- `struct Names` - How a face beside a piece is named: by its own name, and by the names of the faces of the operation it merged away.
+- `fn keyed(ask: KeyAsk<'_>, names: Names<'_>, spot: Option<Spot>) -> Keyed` - A piece with what tells it: the faces of the node and of its own node beside it, the first face of the node that cut it off and the side it lies on.
 - `pub(super) fn neighbours(told: &NamingFacts) -> HashMap<Label, Vec<Label>>` - The faces beside each face, by the edges between them.
 - `pub(super) fn wholes(faces: &mut FaceNames, book: &Book<'_>)` - A PIECE ALONE IN ITS BODY TAKES THE NAME OF ITS WHOLE: the face the piece was cut from is not in the body, nor any other piece of it.
 
@@ -1020,6 +1021,7 @@ THE NAMING ENGINE: every face and edge of a result named, by one rule for every 
   - `pub(crate) fn give(&mut self, face: Label, name: NameId)` - `face` given `name`.
 - `pub(crate) struct Naming` - What a naming gives back: the naming facts the document interns, and the name every Positional face landed as.
 - `fn positional(told: &NamingFacts, faces: &FaceNames) -> Vec<ReadFaceName>` - The name every face labelled Positional before the naming took, by its place.
+- `fn merged_into(told: &NamingFacts, recipe: &roles::Recipe<'_>, book: &mut Book<'_>) -> HashMap<Label, Vec<NameId>>` - THE FACES OF THIS OPERATION EACH FACE MERGED AWAY, by their names: a face of the operation merged into a face beside it still tells the pieces it cut off, and the face it merged into is read as it too.
 - `pub(crate) fn name(cx: &Context, shape: &mut Shape, ask: NamingAsk<'_>) -> Result<Naming, Refused>` - Every face and edge of `shape` named, the labels written back, the names returned.
 - `pub(crate) struct Grain` - The step a place is rounded to, as steps per millimetre.
 - `pub(crate) fn rounded(value: f64, grain: Grain) -> f64` - `value` rounded to a step of `1 / grain.per_unit`, with no sign on zero: what a place is keyed and ordered by, so the same place keys alike whether it came out as `0.0` or `-0.0`.

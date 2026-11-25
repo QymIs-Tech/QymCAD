@@ -253,6 +253,14 @@ impl Bench {
         }
     }
 
+    /// THE DOCUMENT BUILT ANEW by the operations of this build, everything rebuilt and settled: a file of the released
+    /// program opens on the bodies its kernel kept, in its names, and the first rebuild builds and names them in this
+    /// build's.
+    pub(crate) fn built_anew(&mut self) {
+        self.session.rebuild_everything();
+        self.settle();
+    }
+
     /// Ticks until no job runs and nothing lands.
     pub(crate) fn settle(&mut self) {
         let until = Instant::now() + PATIENCE;

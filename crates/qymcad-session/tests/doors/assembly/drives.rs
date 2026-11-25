@@ -148,8 +148,7 @@ fn a_drive_given_by_an_expression_keeps_its_value_through_a_whole_rebuild() {
         }
     };
     expect(&bench, 45.0, "driven by PA = 45");
-    bench.session.rebuild_everything();
-    bench.settle();
+    bench.built_anew();
     expect(&bench, 45.0, "rebuilt whole");
     bench.set_param("PA", 60.0);
     bench.settle();

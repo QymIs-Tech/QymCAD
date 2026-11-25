@@ -141,6 +141,8 @@ fn the_caps_of_the_vacuum_cleaner_keep_their_names_through_a_parameter_that_move
     if !bench.sample_opened("vacuumCleaner.qcad") {
         return;
     }
+    // the caps as this build names them: the opening shows the names the released kernel gave
+    bench.built_anew();
     let before = caps(&bench);
     let red = bench.failed_nodes();
     assert!(!before.is_empty(), "GUARD: the sample has caps");
@@ -160,6 +162,8 @@ fn a_cap_of_the_vacuum_cleaner_keeps_its_name_when_the_side_it_is_named_after_is
     if !bench.sample_opened("vacuumCleaner.qcad") {
         return;
     }
+    // the caps as this build names them: the opening shows the names the released kernel gave
+    bench.built_anew();
     let before = caps(&bench);
     let red = bench.failed_nodes();
     // the dimension of 49 that brings the corner pads across a side of the rectangle once set to 53.9

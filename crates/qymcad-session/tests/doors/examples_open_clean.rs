@@ -1,7 +1,7 @@
 //! EVERY EXAMPLE OPENS SETTLED AND CLEAN: each example the released program shipped opens through the files door, its
 //! first rebuild changes nothing authored, a rebuild of everything after it moves no point of any sketch and gives
-//! every body its names and every node its state again, and the
-//! document is clean all along; every part of it holds the bodies of one node.
+//! every body and every node its state again, and a second gives every body its names again; the document is clean all
+//! along; every part of it holds the bodies of one node.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -68,14 +68,17 @@ fn every_example_opens_settled_and_clean() {
         }
         let key = bench.session.read().head().key;
         let points = sketch_points(&bench);
-        let shot = bench.shot();
-        bench.session.rebuild_everything();
-        bench.settle();
+        let opened = bench.shot();
+        bench.built_anew();
         if bench.session.read().head().key != key {
             faults.push(format!("{label}: a rebuild of everything changed the document"));
         }
-        // built again from nothing, every body stands under the same names and every node in the same state
-        faults.extend(shot.differences(&bench.shot()).into_iter().map(|d| format!("{label}: rebuilt again: {d}")));
+        // built again from nothing, every body stands and every node in the same state as opened
+        let built = bench.shot();
+        faults.extend(opened.standing_differences(&built).into_iter().map(|d| format!("{label}: rebuilt: {d}")));
+        // and built once more, every body under the same names
+        bench.built_anew();
+        faults.extend(built.differences(&bench.shot()).into_iter().map(|d| format!("{label}: rebuilt again: {d}")));
         let moved = sketch_points(&bench).iter().zip(&points).map(|(now, was)| now.distance(*was)).fold(0.0, f64::max);
         if moved > 1e-9 {
             faults.push(format!("{label}: a sketch solved again moved a point by {moved:.6} mm"));
@@ -122,8 +125,9 @@ fn every_example_builds_on_one_worker_as_on_four() {
 }
 
 /// EVERY RELEASED FILE REBUILT TWICE IN A ROW GIVES THE SAME NAMES: each file the released program shipped and each
-/// private sample of this tree opened, then rebuilt whole twice; both rebuilds give the shot the opening gave -
-/// every body, face, edge and name.
+/// private sample of this tree opened, then rebuilt whole twice; the first rebuild stands as the opening stood - every
+/// body and every node's outcome, its references found again - and the second gives the shot of the first: every body,
+/// face, edge and name. The opening shows the bodies the released kernel kept, in its names.
 #[test]
 fn every_released_file_rebuilt_twice_in_a_row_gives_the_same_names() {
     let mut faults = Vec::new();
@@ -138,12 +142,11 @@ fn every_released_file_rebuilt_twice_in_a_row_gives_the_same_names() {
         }
         bench.settle();
         let opened = bench.shot();
-        for pass in 1..=2 {
-            bench.session.rebuild_everything();
-            bench.settle();
-            faults
-                .extend(opened.differences(&bench.shot()).into_iter().map(|d| format!("{label}, rebuild {pass}: {d}")));
-        }
+        bench.built_anew();
+        let first = bench.shot();
+        faults.extend(opened.standing_differences(&first).into_iter().map(|d| format!("{label}, rebuild 1: {d}")));
+        bench.built_anew();
+        faults.extend(first.differences(&bench.shot()).into_iter().map(|d| format!("{label}, rebuild 2: {d}")));
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }

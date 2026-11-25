@@ -455,6 +455,7 @@ References to faces, edges and vertices: the old descriptors translated into the
 - `const TAG: u32` - The bits that tell the kinds of descriptor apart.
 - `const MERGE_STEPS: usize` - The longest chain of merges followed: the old table recorded the last winner, so a longer one is a damaged table.
 - `pub(crate) struct Names` - The translation of the old table of names, remembered as it is asked.
+- `enum Follow` - How a descriptor that gave way in a merge is read.
 - `struct ItemOf` - An item of a sketch as an old node reads it: the node, and the raw id of the curve or point.
 - `pub(crate) enum DescKind` - The kind of element a descriptor names.
 - `pub(crate) fn kind_of(desc: u32) -> DescKind` - The kind of element `desc` names.
@@ -462,12 +463,14 @@ References to faces, edges and vertices: the old descriptors translated into the
 - `fn index(raw: u64) -> NameSource` - A number of the old table that names a source within a recipe, as the index of schema 3.
 - `impl Names`
   - `pub(crate) fn new(_old: &OldDocument) -> Names` - An empty translation of the table of `old`.
+  - `pub(crate) fn as_kept(&self) -> Names` - The same table read as kept ([`Follow::AsKept`]): the names of the shapes the released kernel kept.
+  - `fn read(&self, old: &OldDocument, desc: u32) -> u32` - What `desc` is read as: the last winner of its merges, or itself.
   - `pub(crate) fn moved(&mut self, apart: &Apart)` - The items of the sketches set apart, given before any name is translated.
   - `fn item<T: 'static>(&self, old: &OldDocument, of: ItemOf) -> u64` - The number the item `raw` of a sketch node `node` reads stands at in schema 3: its fresh id when its sketch was set apart, its own otherwise.
-  - `pub(crate) fn name(&mut self, old: &OldDocument, desc: u32) -> Option<NameId>` - The name of schema 3 descriptor `desc` translates to, the merges it gave way in followed first; `None` for a positional number or a descriptor the table does not hold.
+  - `pub(crate) fn name(&mut self, old: &OldDocument, desc: u32) -> Option<NameId>` - The name of schema 3 descriptor `desc` translates to, read as the translation reads (`Names::read`); `None` for a positional number or a descriptor the table does not hold.
   - `pub(crate) fn pick_name(&mut self, old: &OldDocument, desc: u32) -> NameId` - The name of a pick of `desc` that the table may not hold: the translated name, or a name of its own made from the number when there is none to translate, so the pick still stands and is found by its place.
   - `fn face(&mut self, old: &OldDocument, desc: u32) -> Option<NameId>` - The name of a face descriptor.
-  - `pub(crate) fn face_name(&mut self, old: &OldDocument, desc: u32) -> Option<FaceName>` - The recipe of schema 3 a face descriptor translates to, the merges it gave way in followed first; `None` for a descriptor that names no face or whose recipe names what the document does not keep.
+  - `pub(crate) fn face_name(&mut self, old: &OldDocument, desc: u32) -> Option<FaceName>` - The recipe of schema 3 a face descriptor translates to, read as the translation reads (`Names::read`); `None` for a descriptor that names no face or whose recipe names what the document does not keep.
   - `fn face_recipe(&mut self, old: &OldDocument, desc: u32) -> Option<FaceName>` - The recipe of a face descriptor.
   - `pub(crate) fn positional_cap(&mut self, old: &OldDocument, at: CapAt) -> Option<NameId>` - The name of the cap a positional number of the old kernel stands for among the faces of old body `body`: 1 the cap the extrusion starts at, 2 the one it ends at, as the released kernel bound the first and the last shape of a prism (`seeded_sweep`) and carried those numbers through the changes in place after it; `None` for another number, or a body that is no extrusion of one region seen through changes in place.
   - `fn geo_face(&mut self, old: &OldDocument, geo: &GeoName) -> Option<FaceName>` - The recipe of the face `geo` of the old table names.
@@ -480,7 +483,7 @@ References to faces, edges and vertices: the old descriptors translated into the
   - `fn edge(&mut self, old: &OldDocument, desc: u32) -> Option<NameId>` - The name of an edge descriptor: its two faces and the faces at its ends translated.
   - `pub(crate) fn edge_name(&mut self, old: &OldDocument, desc: u32) -> Option<EdgeName>` - The name of schema 3 an edge descriptor translates to, as the record of an edge (what a projected curve keeps).
   - `fn vertex(&mut self, old: &OldDocument, desc: u32) -> Option<NameId>` - The name of a vertex descriptor: its edges translated.
-- `pub(crate) fn every_name(old: &OldDocument, names: &mut Names) -> BTreeMap<u32, ReleasedName>` - EVERY DESCRIPTOR OF THE OLD TABLE translated - the faces, the edges, the vertices and the names that gave way in a merge - by `names`, the translation the step itself uses, each with the recipe its name is the hash of; a descriptor that translates to nothing is not in it.
+- `pub(crate) fn every_name(old: &OldDocument, names: &mut Names) -> BTreeMap<u32, ReleasedName>` - EVERY DESCRIPTOR OF THE OLD TABLE translated - the faces, the edges, the vertices and the names that gave way in a merge - by `names` (for the shapes the released kernel kept, the translation that reads them as kept), each with the recipe its name is the hash of; a descriptor that translates to nothing is not in it.
 - `pub(crate) fn every_edge(old: &OldDocument, names: &mut Names) -> Vec<EdgeName>` - THE RECIPE OF EVERY EDGE OF THE OLD TABLE, by `names`: what the edge picks of the document are held by.
 - `pub(crate) fn every_face(old: &OldDocument, names: &mut Names) -> BTreeMap<u32, FaceName>` - THE RECIPE OF EVERY FACE OF THE OLD TABLE, the names that gave way in a merge with them, by `names`: what the faces a schema-2 bundle kept beside its document are shown under until the rebuild names them itself.
 - `fn winner(old: &OldDocument, desc: u32) -> u32` - The descriptor a merge left in place of `desc`, followed to the last winner.

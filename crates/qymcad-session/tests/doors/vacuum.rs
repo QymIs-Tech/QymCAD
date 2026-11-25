@@ -25,8 +25,7 @@ fn opened(name: &str) -> Option<Bench> {
     if !bench.sample_opened("vacuumCleaner.qcad") {
         return None;
     }
-    bench.session.rebuild_everything();
-    bench.settle();
+    bench.built_anew();
     Some(bench)
 }
 

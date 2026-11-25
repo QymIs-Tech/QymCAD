@@ -197,8 +197,23 @@ extern "C" QymStatus qym_build_boolean(const QymContext* cx, const QymBooleanAsk
         // drifted with any edit of the tool. The kind of operation travels into the refusal: "the cut came out empty"
         // and "the union came out empty" send whoever mends it to different places, and an empty common part is two
         // bodies with nothing in common, the reason the intent of an intersection gives.
-        const auto finish = [&](BRepAlgoAPI_BooleanOperation& algo, QymReason empty, const char* what) -> QymStatus {
-            if (!qym_boolean(algo, *cx, base.shape, tool.shape, QymGaps::Welded) || qym_kind_of(algo.Shape()) == QymBodyKind::Empty)
+        // THE SOLIDS OF A TOOL OF SEVERAL REGIONS HANDED APART TO A UNION: the regions of one profile are swept one by
+        // one and joined in a compound, and where two touch at a point their solids touch along a line with no edge
+        // shared; the boolean intersects no argument with itself. Measured on a vacuum cleaner: four strips of a cap
+        // pushed 4 high round its pads came out of the union broken (BRepCheck_IntersectingWires), pushed 2 high short
+        // of volume (3057.19 mm^3 for 3855.61). Handed apart they are intersected with each other; a cut and a common
+        // part keep the tool whole, measured on nothing else.
+        QymShapeList args;
+        args.Append(base.shape);
+        QymShapeList whole;
+        whole.Append(tool.shape);
+        QymShapeList apart;
+        for (TopExp_Explorer ex(tool.shape, TopAbs_SOLID); ex.More(); ex.Next()) apart.Append(ex.Current());
+        if (apart.IsEmpty()) apart.Append(tool.shape);
+        const auto finish = [&](BRepAlgoAPI_BooleanOperation& algo, const QymShapeList& tools, QymReason empty,
+                                const char* what) -> QymStatus {
+            const bool built = qym_boolean_many(algo, *cx, args, tools, QymGaps::Welded);
+            if (!built || qym_kind_of(algo.Shape()) == QymBodyKind::Empty)
                 return qym_refuse(empty, "boolean/result", what);
             QymBuilderHistory history(algo);
             QymResultSpec spec;
@@ -210,15 +225,15 @@ extern "C" QymStatus qym_build_boolean(const QymContext* cx, const QymBooleanAsk
         switch (ask->joining) {
             case QymJoining::Add: {
                 BRepAlgoAPI_Fuse algo;
-                return finish(algo, QymReason::EmptyResult, "the union of the two bodies came out empty");
+                return finish(algo, apart, QymReason::EmptyResult, "the union of the two bodies came out empty");
             }
             case QymJoining::Cut: {
                 BRepAlgoAPI_Cut algo;
-                return finish(algo, QymReason::EmptyResult, "the cut left nothing of the base body");
+                return finish(algo, whole, QymReason::EmptyResult, "the cut left nothing of the base body");
             }
             case QymJoining::Intersect: {
                 BRepAlgoAPI_Common algo;
-                return finish(algo, QymReason::NothingInCommon, "the two bodies have nothing in common");
+                return finish(algo, whole, QymReason::NothingInCommon, "the two bodies have nothing in common");
             }
         }
         return qym_fault("boolean", "unknown joining");

@@ -291,8 +291,7 @@ fn a_refused_rounding_of_an_opened_file_passes_its_body_to_the_nodes_below() {
     let path = cooler_edited(&bench.folder(), "cooler-r300.qcad", &edit);
     assert!(matches!(bench.session.file(FileRequest::Open(path)), FileOutcome::Started(_)));
     bench.settle();
-    bench.session.rebuild_everything();
-    bench.settle();
+    bench.built_anew();
     let read = bench.session.read();
     let derived = read.derived();
     let failed: Vec<u64> = derived.report().failed.iter().map(|f| f.node.raw()).collect();

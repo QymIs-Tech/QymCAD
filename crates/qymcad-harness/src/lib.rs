@@ -50,7 +50,7 @@ pub use error::{DriverError, StillRuns};
 pub use fixture::{Fixture, PARAMETER, PARAMETER_VALUE, Parameter, Place, Setup};
 pub use machine::{CheckHome, Greeting, KernelWorkers, Machine, SCREEN, SettingsWritten, Tier};
 pub use measure::{Against, DerivedSeen, Measured, Mismatch, derived_differ, derived_now, measure_like, outcome_holds};
-pub use person::{End, NewDoc, ToolUse, Typed};
+pub use person::{End, ListChoice, NewDoc, ToolUse, Typed};
 pub use picture::{CHECK_PICTURE, blank};
 pub use qymcad::harness::{MachineGraphics, StartSplash, ThisCopy, WorkersHeld};
 pub use user_case::{CaseReport, TourPart, TourReport, user_case, user_tour};

@@ -17,8 +17,7 @@ fn the_rounded_boss_of_the_frame_sample_is_drawn_whole() {
     if !bench.sample_opened("bugs_fillet_again.qcad") {
         return;
     }
-    bench.session.rebuild_everything();
-    bench.settle();
+    bench.built_anew();
     let failed = bench.derived().report().failed.len();
     assert_eq!(failed, 0, "the sample did not rebuild whole: {failed} nodes failed");
     let last = bench

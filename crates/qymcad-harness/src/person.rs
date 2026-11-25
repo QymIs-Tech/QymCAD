@@ -88,6 +88,15 @@ impl ToolUse {
     }
 }
 
+/// A choice made in a drop-down list: the words the list shows now and the words of the choice.
+#[derive(Clone, Copy, Debug)]
+pub struct ListChoice<'a> {
+    /// What the list shows.
+    pub showing: &'a str,
+    /// The choice pressed in it.
+    pub choice: &'a str,
+}
+
 impl Driver {
     /// USE A TOOL as `using` says.
     ///
@@ -303,17 +312,18 @@ impl Driver {
             .flatten();
         let shown = shown.ok_or_else(|| DriverError::NoSuchWords { words: words.clone() })?;
         let current = self.harness().say(&shown);
-        self.choose_in_list(&current, &words)
+        self.choose_in_list(ListChoice { showing: &current, choice: &words })
     }
 
-    /// CHOOSE `choice` IN THE DROP-DOWN LIST SHOWING `showing`: the list opened ([`Driver::open_list`]) and the choice
-    /// pressed in its popup ([`Driver::list_item`]) - the one the list shows too, as a person chooses it again.
+    /// CHOOSE A CHOICE IN A DROP-DOWN LIST: the list showing `asked.showing` opened ([`Driver::open_list`]) and
+    /// `asked.choice` pressed in its popup ([`Driver::list_item`]) - the one the list shows too, as a person chooses it
+    /// again.
     ///
     /// # Errors
-    /// [`DriverError::NoSuchWords`] when no list shows `showing` or its popup holds no `choice`.
-    pub fn choose_in_list(&mut self, showing: &str, choice: &str) -> Result<(), DriverError> {
-        self.open_list(showing)?;
-        let item = self.list_item(choice)?;
+    /// [`DriverError::NoSuchWords`] when no list shows the one or its popup holds no other.
+    pub fn choose_in_list(&mut self, asked: ListChoice<'_>) -> Result<(), DriverError> {
+        self.open_list(asked.showing)?;
+        let item = self.list_item(asked.choice)?;
         self.click(item.center())
     }
 

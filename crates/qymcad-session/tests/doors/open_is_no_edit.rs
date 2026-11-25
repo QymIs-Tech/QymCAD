@@ -88,8 +88,7 @@ fn a_document_opened_is_as_it_was_saved_and_clean() {
             faults.push(format!("frame {frame}: dirty"));
         }
     }
-    bench.session.rebuild_everything();
-    bench.settle();
+    bench.built_anew();
     if bench.session.read().dirty() != Dirty::Clean {
         faults.push(String::from("dirty after a rebuild of everything"));
     }

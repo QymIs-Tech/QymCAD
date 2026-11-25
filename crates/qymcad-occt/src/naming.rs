@@ -182,6 +182,20 @@ fn positional(told: &NamingFacts, faces: &FaceNames) -> Vec<ReadFaceName> {
     out
 }
 
+/// THE FACES OF THIS OPERATION EACH FACE MERGED AWAY, by their names: a face of the operation merged into a face beside
+/// it still tells the pieces it cut off, and the face it merged into is read as it too. The faces of other nodes it
+/// absorbed are left out: they cut nothing off in this operation.
+fn merged_into(told: &NamingFacts, recipe: &Recipe<'_>, book: &mut Book<'_>) -> HashMap<Label, Vec<NameId>> {
+    let mut merged: HashMap<Label, Vec<NameId>> = HashMap::new();
+    for a in &told.absorbed {
+        let Some(loser) = recipe.label_name(a.loser, book) else { continue };
+        if book.face(loser).is_some_and(|name| name.node == recipe.node) {
+            merged.entry(a.winner).or_default().push(loser);
+        }
+    }
+    merged
+}
+
 /// Every face and edge of `shape` named, the labels written back, the names returned.
 ///
 /// # Errors
@@ -197,9 +211,11 @@ pub(crate) fn name(cx: &Context, shape: &mut Shape, ask: NamingAsk<'_>) -> Resul
     let mut splits = pieces::recorded(&ask.recipe, &told, &mut book);
     splits.extend(duplicates);
     let node = ask.recipe.node;
-    pieces::name(cx, shape, pieces::PieceAsk { node, facts: &told, splits: &splits }, &mut faces, &mut book)?;
+    let merged_into = merged_into(&told, &ask.recipe, &mut book);
+    let told_pieces = |splits| pieces::PieceAsk { node, facts: &told, splits, merged_into: &merged_into };
+    pieces::name(cx, shape, told_pieces(&splits), &mut faces, &mut book)?;
     let untold = pieces::untold(&told, &faces, &book);
-    pieces::name(cx, shape, pieces::PieceAsk { node, facts: &told, splits: &untold }, &mut faces, &mut book)?;
+    pieces::name(cx, shape, told_pieces(&untold), &mut faces, &mut book)?;
     if ask.pieces == PiecesTaken::Whole {
         pieces::wholes(&mut faces, &book);
     }

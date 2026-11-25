@@ -128,6 +128,9 @@ fn the_numbers_of_every_real_document_edited_keep_their_references_and_undo_give
         fs::copy(&file, &copy).expect("a copy of the file");
         assert!(matches!(bench.session.file(FileRequest::Open(copy)), FileOutcome::Started(_)), "{name}");
         bench.settle();
+        // built once by the operations of this build: the opening shows the bodies the released kernel kept, in its
+        // names, and an undo gives back what the operations build
+        bench.built_anew();
         let list = edits(&bench);
         let taken = if every_number() { list.len() } else { list.len().min(1) };
         if taken == 0 {

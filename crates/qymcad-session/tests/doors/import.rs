@@ -361,12 +361,10 @@ fn a_gltf_whose_buffer_is_beside_it_builds_from_the_document_alone() {
         bench.settle();
     }
     let landed = bodies(&bench);
-    bench.session.rebuild_everything();
-    bench.settle();
+    bench.built_anew();
     let rebuilt = bodies(&bench);
     let mut next = bench.reopened("scene.qcad");
-    next.session.rebuild_everything();
-    next.settle();
+    next.built_anew();
     let reopened = bodies(&next);
     assert!(
         landed == 1 && rebuilt == 1 && reopened == 1,

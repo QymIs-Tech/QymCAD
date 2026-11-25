@@ -138,7 +138,7 @@ fn a_chord_of_the_left_and_the_right_button_moves_the_sheet_and_drags_nothing() 
     // the list of the layouts is a box showing the layout chosen as its value
     let chosen = driver.say(qymcad_phrase::key!("settings-mouse-qymcad"));
     let blender = driver.say(qymcad_phrase::key!("settings-mouse-blender"));
-    driver.choose_in_list(&chosen, &blender).expect("Blender chosen");
+    driver.choose_in_list(qymcad_harness::ListChoice { showing: &chosen, choice: &blender }).expect("Blender chosen");
     driver.close_settings_if_open().expect("Settings closed");
     let layout = driver.harness().settings().map(|settings| settings.viewport.mouse);
     Fixture::LineInSketch.build(&mut driver).expect("a line");

@@ -43,7 +43,9 @@ enum Kept {
     Private,
 }
 
-/// The file of `edit` opened in a bench of its own; `None` for a private sample this tree has not.
+/// The file of `edit` opened in a bench of its own and built once by the operations of this build; `None` for a private
+/// sample this tree has not. The opening shows the bodies the released kernel kept, in its names; an edit runs this
+/// build's operations, and the names it keeps are this build's.
 fn opened(edit: &Edit) -> Option<Bench> {
     let mut bench = Bench::new(&format!("ported-names-{}", edit.file));
     match edit.kept {
@@ -54,6 +56,7 @@ fn opened(edit: &Edit) -> Option<Bench> {
             }
         }
     }
+    bench.built_anew();
     Some(bench)
 }
 
@@ -212,7 +215,8 @@ fn the_faces_of_a_chamfer_of_the_case_that_did_not_move_keep_their_names() {
         sketch: 5182,
         reads: &[5328, 5329],
         numbered_in: 5182,
-        factor: 1.1,
+        // the inner height 62 made 64.5: past 65.0 the wall of 3 above it is gone
+        factor: 1.04,
     };
     let renamed = renamed_by(&edit, 5341).expect("a shipped example opens");
     assert!(renamed.is_empty(), "faces of the chamfer that did not move were renamed:\n  {}", renamed.join("\n  "));
@@ -221,7 +225,9 @@ fn the_faces_of_a_chamfer_of_the_case_that_did_not_move_keep_their_names() {
 #[test]
 fn the_faces_of_a_rounding_of_the_filter_with_two_picks_on_one_edge_keep_their_names() {
     let edit =
-        Edit { file: "Filter-v2.qcad", kept: Kept::Shipped, sketch: 28, reads: &[32], numbered_in: 28, factor: 0.9 };
+        // the bore of 34 made 32.98: under 32.8, the minor diameter of the inner thread of 40 it holds, the thread is
+        // refused
+        Edit { file: "Filter-v2.qcad", kept: Kept::Shipped, sketch: 28, reads: &[32], numbered_in: 28, factor: 0.97 };
     let renamed = renamed_by(&edit, 269).expect("a shipped example opens");
     assert!(renamed.is_empty(), "faces of the rounding that did not move were renamed:\n  {}", renamed.join("\n  "));
 }
@@ -246,7 +252,8 @@ fn the_halves_of_the_walls_of_the_window_of_the_filter_keep_their_names_when_it_
 #[test]
 fn the_piece_of_a_wall_of_the_vacuum_cleaner_that_did_not_move_keeps_its_name() {
     // the cut 250 splits the wall of 176 from line 158 in two; the dimension from point 154 to 151 of sketch 3 made
-    // 49.5 of 55 moves the larger piece and not the smaller, which keeps its name. Reported behaviour: an edit above
+    // 54.945 of 55 moves the larger piece and not the smaller, which keeps its name (past 1.038 or under 0.998 the top
+    // edge leaves the small circles at y 62 and their regions are gone). Reported behaviour: an edit above
     // took a rounding of an older node away from one of two pieces of a wall, and the piece that did not move gave its
     // name to the other
     let edit = Edit {
@@ -255,7 +262,7 @@ fn the_piece_of_a_wall_of_the_vacuum_cleaner_that_did_not_move_keeps_its_name() 
         sketch: 3,
         reads: &[154, 151],
         numbered_in: 3,
-        factor: 0.9,
+        factor: 0.999,
     };
     let Some(still) = still_after(&edit, 250) else {
         return;
@@ -275,7 +282,8 @@ fn a_sketch_follows_its_wall_merged_into_the_next() {
         sketch: 5497,
         reads: &[5256, 5257],
         numbered_in: 5182,
-        factor: 0.9,
+        // the outer height 68 made 65.28: under 65, the top of the inner rectangle, the shell opens
+        factor: 0.96,
     };
     let placed = found_by_place(&edit);
     assert!(placed.is_empty(), "references on a wall merged into the next were found by place: {placed:?}");

@@ -104,8 +104,7 @@ fn a_rebuild_of_everything_brings_an_imported_body_back() {
     let landed = land(&mut bench, ImportFrom::File(file));
     assert!(!landed.is_empty(), "GUARD: the block lands");
     let shot = bench.shot();
-    bench.session.rebuild_everything();
-    bench.settle();
+    bench.built_anew();
     let differences = shot.differences(&bench.shot());
     assert!(differences.is_empty(), "the imported block rebuilt from nothing differs: {differences:#?}");
 }
@@ -317,8 +316,7 @@ fn a_rescaled_import_holds_its_names_through_opening() {
     bench.settle();
     assert!(matches!(bench.session.file(FileRequest::Open(saved)), FileOutcome::Started(_)), "the document opened");
     bench.settle();
-    bench.session.rebuild_everything();
-    bench.settle();
+    bench.built_anew();
     assert!(bench.derived().report().failed.is_empty(), "something refused after opening at the new scale");
     assert!(rounded_near(&bench, rounding, twice), "after opening at twice the scale the rounding left its edge");
 }
