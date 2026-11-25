@@ -280,8 +280,8 @@ WHAT EACH POINT OF A CONTRACT DOES AND CHECKS, driven through the window from a 
   - `pub(super) fn of(faults: Vec<PointFault>) -> Done` - A point driven, with the faults it found.
 - `pub(super) fn unless(fault: Option<PointFault>) -> Vec<PointFault>` - The fault found, as the faults of a point.
 - `impl Run<'_>`
-  - `fn group_shown(&self, group: &qymcad_tool::ModeKey) -> Option<bool>` - Whether the tool in hand shows the mode group `group` now; `None` with nothing in hand.
-  - `fn set_reachable(&mut self, case: &Setting) -> Result<Later, DriverError>` - The mode or the switch of `case` set now where the fresh take shows it; what it does not show yet - a group shown once a vertex or a point is picked, a switch of the box, which the picks bring up - is left for after the picks, as a person reaches it.
+  - `fn set_reachable(&mut self, case: &Setting) -> Result<Later, DriverError>` - The mode or the switch of `case` set now where it stands on screen; what is not on screen yet - a group shown once a vertex or a point is picked, a group or a switch of the popup the picks bring up - is left for after the picks, as a person reaches it.
+  - `fn switch_reachable(&mut self, switch: &qymcad_tool::SwitchIs) -> Result<Later, DriverError>` - The switch of a case set now where it stands on screen, the choice of the bar it needs chosen first; left for after the picks when the popup they bring up holds it.
   - `fn set_later(&mut self, later: &Later) -> Result<(), DriverError>` - What `set_reachable` left for after the picks, set now.
   - `pub(super) fn point(&mut self, point: ContractPoint, about: &About) -> PointAnswer` - DRIVE ONE POINT and answer what it came to.
   - `pub(super) fn nothing(&mut self) -> Result<Done, DriverError>` - A point with nothing of the contract to drive: the fixture built and checked, no fault of its own.
@@ -602,6 +602,7 @@ THE SCREEN AS THE ACCESSIBILITY TREE READS IT: every widget of the last frame wi
   - `fn on_command_bar(&self, words: &str) -> Vec<SeenNode>` - The widgets showing `words` ([`Driver::widgets`]) that stand on the bar of the command.
   - `pub fn list_showing(&self, current: &str) -> Option<egui::Rect>` - WHERE THE DROP-DOWN LIST SHOWING `current` STANDS: a list of a mode group shows the choice in force as its value; the one on the command bar first, else one at the geometry or in the box.
   - `pub fn listed_choices(&mut self) -> Result<Vec<String>, DriverError>` - THE WORDS OF EVERY CHOICE THE DROP-DOWN LISTS ON SCREEN OFFER: each list opened, the words of its popup read, and the list closed again by a second click, as a person looks at what a list holds.
+  - `pub(crate) fn popup_opened(&mut self, at: Pos2) -> Result<Vec<SeenNode>, DriverError>` - THE WIDGETS A CLICK AT `at` OPENS: the list (or the menu) at `at` pressed, and what the frame after it holds that the frame before did not - the widgets of its popup, a widget of the ribbon of the same words aside.
   - `pub fn double_click_words(&mut self, words: &str) -> Result<(), DriverError>` - DOUBLE-CLICK THE WIDGET showing `words`: a row of the tree steps into its part, opens its sketch, reopens its node.
   - `pub fn menu(&mut self, way: &[Key]) -> Result<(), DriverError>` - PRESS A WAY THROUGH THE MENUS: each key's words pressed in turn (the menu, then its item).
   - `pub fn menu_words(&mut self, way: &[String]) -> Result<(), DriverError>` - WALK DOWN THE MENUS BY THEIR WORDS as shown: the title of the bar, then each item under it, as [`Driver::menu`] does by keys.
@@ -864,13 +865,30 @@ WHAT A TOOL LEFT BEHIND, MEASURED AS A PERSON SEES IT: the bodies the scene show
 
 ## `qymcad_harness::person::box_sections`
 
-THE SECTIONS AND THE SETS OF THE BOX OF THE TOOL IN HAND, as a person reaches them: whether the box lays a switch,
+THE SECTIONS AND THE SETS OF THE BOX OF THE TOOL IN HAND, as a person reaches them: a folded section opened by its
 
 - `impl Driver`
-  - `pub fn in_box(&self, switch: &qymcad_tool::SwitchKey) -> bool` - Whether the tool in hand lays the switch `switch` in its box: there it is reached once a pick brings the box up.
   - `pub(super) fn open_section_of(&mut self, field: &FieldKey) -> Result<(), DriverError>` - OPEN THE SECTION OF THE BOX that holds `field`, by its title, when it stands folded: a person opens it to reach the field.
   - `pub(super) fn open_section_holding(&mut self, holds: impl Fn(&BoxCell) -> bool) -> Result<(), DriverError>` - OPEN THE SECTION OF THE BOX holding a cell `holds` takes, by its title, when it stands folded: a field or a switch laid in a folded section is reached as a person reaches it, by opening the section first.
   - `pub fn new_set(&mut self) -> Result<(), DriverError>` - OPEN A NEW SET of the values of a slot of the tool in hand: "+" under the rows of its sets pressed, so the values picked from now on go into it.
+
+## `qymcad_harness::person::modes`
+
+A MODE OF THE TOOL IN HAND CHOSEN as a person chooses it, where the group stands: a drop-down list (every group of
+
+- `pub struct ListChoice` - A choice made in a drop-down list: the words the list shows now and the words of the choice.
+- `pub enum Reached` - Whether a mode or a switch was set where it stands now, or is not on screen yet.
+- `enum Stands` - How a group of the tool in hand stands when it is not a list on screen.
+- `struct GroupNow` - What the group of a mode shows now and what is asked of it.
+- `impl Driver`
+  - `pub fn set_mode(&mut self, mode: &ModeIs) -> Result<(), DriverError>` - CHOOSE A MODE of the tool in hand where its group stands: a drop-down list showing the choice in force opened and the choice pressed in it, the choice in force too, as a person chooses it again (a way of drawing chosen again lets go of the points clicked before); the button leading a row of the box pressed until it shows the choice; else the button of the choice pressed.
+  - `pub fn set_mode_if_shown(&mut self, mode: &ModeIs) -> Result<Reached, DriverError>` - CHOOSE A MODE IF IT STANDS ON SCREEN ([`Driver::set_mode`]), as a person sets what is in sight and leaves the rest for when the picks bring it up: a group the tool does not show now, or whose list or buttons are not on screen, is [`Reached::NotShown`] and nothing is pressed.
+  - `pub fn mode_shown(&self, group: &ModeKey) -> Option<bool>` - Whether the tool in hand shows the mode group `group` now; `None` with nothing in hand or no such group.
+  - `pub fn set_switch_if_shown(&mut self, switch: &SwitchIs) -> Result<Reached, DriverError>` - SET A SWITCH IF IT STANDS ON SCREEN ([`Driver::set_switch`]): a switch not on screen yet (in the popup a pick brings up) is [`Reached::NotShown`] and nothing is pressed.
+  - `fn group_now(&self, mode: &ModeIs) -> Option<GroupNow>` - What the group of `mode` shows now in the tool in hand: `None` with no tool in hand or no such group or choice.
+  - `pub fn choose_in_list(&mut self, asked: ListChoice<'_>) -> Result<(), DriverError>` - CHOOSE A CHOICE IN A DROP-DOWN LIST: the list showing `asked.showing` opened and `asked.choice` pressed among what its popup adds (a command of the ribbon of the same words aside) - the one the list shows too, as a person chooses it again.
+  - `pub fn open_list(&mut self, showing: &str) -> Result<(), DriverError>` - OPEN THE DROP-DOWN LIST SHOWING `showing` ([`Driver::list_showing`]).
+  - `pub fn list_item(&self, choice: &str) -> Result<egui::Rect, DriverError>` - WHERE THE CHOICE `choice` OF THE OPEN LIST STANDS: its popup is laid last, so the last widget pressed by those words ([`Driver::widget`]) is the item, not the ribbon's command of the same words laid before it.
 
 ## `qymcad_harness::person`
 
@@ -886,8 +904,9 @@ WHAT A PERSON DOES, in the person's own steps, each made of the driver's gesture
 - `impl ToolUse`
   - `pub fn of(tool: ToolId, picks: Vec<Aim>, values: Vec<Typed>) -> ToolUse` - The tool with these clicks and values, applied by Enter.
   - `pub fn drawn(tool: ToolId, picks: Vec<Aim>) -> ToolUse` - A drawing tool laid by its clicks, then put down.
-- `pub struct ListChoice` - A choice made in a drop-down list: the words the list shows now and the words of the choice.
+- `struct SetLater` - The modes and the switches of a tool used that stand on screen only once its picks bring the popup up.
 - `impl Driver`
+  - `fn set_what_is_shown<'u>(&mut self, using: &'u ToolUse) -> Result<SetLater<'u>, DriverError>` - The modes and the switches of `using` set where they stand on screen now; what is not on screen yet - a mode or a switch of the popup the picks bring up - is answered, to be set after the picks, as a person reaches it.
   - `pub fn use_tool(&mut self, using: &ToolUse) -> Result<(), DriverError>` - USE A TOOL as `using` says.
   - `pub fn type_field(&mut self, field: &FieldKey, text: &str) -> Result<(), DriverError>` - TYPE `text` INTO A FIELD of the tool in hand: straight in when the field holds the keyboard, else into the field standing after its caption when a click there gives it the keyboard, else after Tab has brought the keyboard round to it.
   - `pub fn name_field(&mut self, field: &FieldKey, name: &str) -> Result<(), DriverError>` - GIVE THE VALUE OF A FIELD A NAME: `name` typed into the name standing beside the field of the tool in hand.
@@ -897,10 +916,6 @@ WHAT A PERSON DOES, in the person's own steps, each made of the driver's gesture
   - `fn text_fields(&self) -> impl Iterator<Item = egui::Rect> + '_` - The places of every field of text shown.
   - `pub fn type_item(&mut self, at: &ItemField, text: &str) -> Result<(), DriverError>` - TYPE `text` INTO THE ROW OF ONE VALUE of a field of one number for each value of a slot: the row captioned by the field's caption and the value's place in the slot; for a field given per set, `at.item` is the number of the set and the row is the set's.
   - `fn keyboard_in(&self, field: &FieldKey) -> bool` - Whether `field` of the tool in hand holds the keyboard.
-  - `pub fn set_mode(&mut self, mode: &ModeIs) -> Result<(), DriverError>` - CHOOSE A MODE on the bar of the tool in hand, or in its box: the drop-down list of the group, found by the choice it shows, opened, and the choice pressed in it - the choice in force too, as a person chooses it again (a way of drawing chosen again lets go of the points clicked before).
-  - `pub fn choose_in_list(&mut self, asked: ListChoice<'_>) -> Result<(), DriverError>` - CHOOSE A CHOICE IN A DROP-DOWN LIST: the list showing `asked.showing` opened ([`Driver::open_list`]) and `asked.choice` pressed in its popup ([`Driver::list_item`]) - the one the list shows too, as a person chooses it again.
-  - `pub fn open_list(&mut self, showing: &str) -> Result<(), DriverError>` - OPEN THE DROP-DOWN LIST SHOWING `showing` ([`Driver::list_showing`]).
-  - `pub fn list_item(&self, choice: &str) -> Result<egui::Rect, DriverError>` - WHERE THE CHOICE `choice` OF THE OPEN LIST STANDS: its popup is laid last, so the last widget pressed by those words ([`Driver::widget`]) is the item, not the ribbon's command of the same words laid before it.
   - `pub fn set_switch(&mut self, switch: &SwitchIs) -> Result<(), DriverError>` - SET A SWITCH on the bar or in the box of the tool in hand: pressed when it stands the other way, the folded section of the box holding it opened first.
   - `pub fn select(&mut self, aims: &[Aim]) -> Result<(), DriverError>` - SELECT with nothing in hand: the first click alone, every next one with Shift held, as a person adds to a selection.
   - `pub fn clear_selection(&mut self) -> Result<(), DriverError>` - LET THE SELECTION GO: a click on empty space of the view with nothing in hand, at the top left corner of the view, where no fixture stands.

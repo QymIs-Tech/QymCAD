@@ -472,12 +472,7 @@ fn modes(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &OptionLook<
         Among::Box => group.choices.len() > LEADS_PAST,
     };
     if as_list {
-        let shown = group
-            .choices
-            .iter()
-            .find(|c| c.key == *current)
-            .map(|c| words.say(&view.derived.choice_words(&group.key, c).word))
-            .unwrap_or_default();
+        let shown = view.choice_word(group, current).map(|word| words.say(&word)).unwrap_or_default();
         // every choice in sight at once, no scroll: the list may run as tall as the window
         let tall = ui.ctx().content_rect().height();
         let _list = ComboBox::from_id_salt(("tool-modes", group.key.as_str()))

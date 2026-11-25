@@ -4,6 +4,7 @@
 //! selected or reopened. Nothing here reaches the program but through a frame.
 
 mod box_sections;
+mod modes;
 use std::path::Path;
 
 use qymcad_doc::{AnyId, FeatureCode};
@@ -12,6 +13,8 @@ use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{
     Aim, BoxCell, Code, CommandId, FieldKey, ItemField, Keyboard, Lit, ModeIs, Opens, Runs, SwitchIs, ToolId,
 };
+
+pub use modes::{ListChoice, Reached};
 
 use crate::driver::{Driver, Entry};
 use crate::error::DriverError;
@@ -88,16 +91,32 @@ impl ToolUse {
     }
 }
 
-/// A choice made in a drop-down list: the words the list shows now and the words of the choice.
-#[derive(Clone, Copy, Debug)]
-pub struct ListChoice<'a> {
-    /// What the list shows.
-    pub showing: &'a str,
-    /// The choice pressed in it.
-    pub choice: &'a str,
+/// The modes and the switches of a tool used that stand on screen only once its picks bring the popup up.
+struct SetLater<'u> {
+    /// The modes left for after the picks.
+    modes: Vec<&'u ModeIs>,
+    /// The switches left for after the picks.
+    switches: Vec<&'u SwitchIs>,
 }
 
 impl Driver {
+    /// The modes and the switches of `using` set where they stand on screen now; what is not on screen yet - a mode or
+    /// a switch of the popup the picks bring up - is answered, to be set after the picks, as a person reaches it.
+    fn set_what_is_shown<'u>(&mut self, using: &'u ToolUse) -> Result<SetLater<'u>, DriverError> {
+        let mut later = SetLater { modes: Vec::new(), switches: Vec::new() };
+        for mode in &using.modes {
+            if self.set_mode_if_shown(mode)? == Reached::NotShown {
+                later.modes.push(mode);
+            }
+        }
+        for switch in &using.switches {
+            if self.set_switch_if_shown(switch)? == Reached::NotShown {
+                later.switches.push(switch);
+            }
+        }
+        Ok(later)
+    }
+
     /// USE A TOOL as `using` says.
     ///
     /// # Errors
@@ -114,23 +133,15 @@ impl Driver {
                 using.picks.as_slice()
             }
         };
-        for mode in &using.modes {
-            self.set_mode(mode)?;
-        }
-        // a switch the box lays out is reached once a pick brought the box up, as a person reaches it
-        let in_box: Vec<bool> = using.switches.iter().map(|switch| self.in_box(&switch.key)).collect();
-        for (switch, boxed) in using.switches.iter().zip(&in_box) {
-            if !boxed {
-                self.set_switch(switch)?;
-            }
-        }
+        let later = self.set_what_is_shown(using)?;
         for pick in picks {
             self.click_aim(pick)?;
         }
-        for (switch, boxed) in using.switches.iter().zip(&in_box) {
-            if *boxed {
-                self.set_switch(switch)?;
-            }
+        for mode in later.modes {
+            self.set_mode(mode)?;
+        }
+        for switch in later.switches {
+            self.set_switch(switch)?;
         }
         for typed in &using.values {
             self.type_field(&typed.field, &typed.text)?;
@@ -285,66 +296,6 @@ impl Driver {
     /// Whether `field` of the tool in hand holds the keyboard.
     fn keyboard_in(&self, field: &FieldKey) -> bool {
         self.harness().held(|tool| *tool.keyboard == Keyboard::InField(field.clone())).unwrap_or(false)
-    }
-
-    /// CHOOSE A MODE on the bar of the tool in hand, or in its box: the drop-down list of the group, found by the
-    /// choice it shows, opened, and the choice pressed in it - the choice in force too, as a person chooses it again
-    /// (a way of drawing chosen again lets go of the points clicked before).
-    ///
-    /// # Errors
-    /// [`DriverError::NoSuchWords`] when the list or the choice is not on screen.
-    pub fn set_mode(&mut self, mode: &ModeIs) -> Result<(), DriverError> {
-        let said = |tool: &qymcad_tool::ToolView<'_>, choice: &qymcad_tool::ChoiceKey| {
-            let group = tool.spec.modes.iter().find(|group| group.key == mode.group)?;
-            let choice = group.choices.iter().find(|one| one.key == *choice)?;
-            Some(tool.derived.choice_words(&group.key, choice).word)
-        };
-        // the words the list shows the choice by: the tool's for this take, else the choice's own
-        let word = self.harness().held(|tool| said(tool, &mode.choice)).flatten();
-        let word = word.ok_or_else(|| DriverError::NoSuchWords { words: format!("{mode:?}") })?;
-        let words = self.harness().say(&word);
-        let shown = self
-            .harness()
-            .held(|tool| {
-                let group = tool.spec.modes.iter().find(|group| group.key == mode.group)?;
-                said(tool, tool.chosen(group))
-            })
-            .flatten();
-        let shown = shown.ok_or_else(|| DriverError::NoSuchWords { words: words.clone() })?;
-        let current = self.harness().say(&shown);
-        self.choose_in_list(ListChoice { showing: &current, choice: &words })
-    }
-
-    /// CHOOSE A CHOICE IN A DROP-DOWN LIST: the list showing `asked.showing` opened ([`Driver::open_list`]) and
-    /// `asked.choice` pressed in its popup ([`Driver::list_item`]) - the one the list shows too, as a person chooses it
-    /// again.
-    ///
-    /// # Errors
-    /// [`DriverError::NoSuchWords`] when no list shows the one or its popup holds no other.
-    pub fn choose_in_list(&mut self, asked: ListChoice<'_>) -> Result<(), DriverError> {
-        self.open_list(asked.showing)?;
-        let item = self.list_item(asked.choice)?;
-        self.click(item.center())
-    }
-
-    /// OPEN THE DROP-DOWN LIST SHOWING `showing` ([`Driver::list_showing`]).
-    ///
-    /// # Errors
-    /// [`DriverError::NoSuchWords`] when no list shows `showing`.
-    pub fn open_list(&mut self, showing: &str) -> Result<(), DriverError> {
-        let list = self.list_showing(showing).ok_or_else(|| DriverError::NoSuchWords { words: showing.to_owned() })?;
-        self.click(list.center())
-    }
-
-    /// WHERE THE CHOICE `choice` OF THE OPEN LIST STANDS: its popup is laid last, so the last widget pressed by those
-    /// words ([`Driver::widget`]) is the item, not the ribbon's command of the same words laid before it.
-    ///
-    /// # Errors
-    /// [`DriverError::NoSuchWords`] when nothing shows `choice`.
-    pub fn list_item(&self, choice: &str) -> Result<egui::Rect, DriverError> {
-        self.widget(choice)
-            .and_then(|node| node.bounds)
-            .ok_or_else(|| DriverError::NoSuchWords { words: choice.to_owned() })
     }
 
     /// SET A SWITCH on the bar or in the box of the tool in hand: pressed when it stands the other way, the folded section

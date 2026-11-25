@@ -7,7 +7,7 @@
 
 use qymcad_doc::{ConstraintKind, DimensionKind, Id, Refusal, SketchPointRec};
 use qymcad_math::Point2;
-use qymcad_phrase::{Arg, Key, Phrase, key};
+use qymcad_phrase::{Arg, Key, MessageKey, Phrase, key};
 use qymcad_pick::SketchKind;
 use qymcad_tool::GroupPlace;
 use qymcad_tool::{
@@ -388,9 +388,11 @@ pub(super) fn dim_angle() -> Result<super::Built, KitFault> {
         wrong: vec![WrongAim { aim: Aim::Sheet(Point2 { x: 50.0, y: -50.0 }), refused: RefusalKind::Missed }],
         typical: vec![FieldCase { field: tool.names.value.clone(), typical: 45.0, outcome: angle.clone() }],
         words: Vec::new(),
+        // by points the middles of the lines are no vertex and no point of the angle: the tool waits, and Enter asks
+        // for its point
         modes: vec![ModeCase {
             mode: tool.names.mode(&tool.names.points),
-            outcome: ModeOutcome::Refuses(RefusalKind::pick_not_taken()),
+            outcome: ModeOutcome::Refuses(RefusalKind::Said(MessageKey::Builtin(key!("sk-angle-hint")))),
         }],
         result: angle,
         node: None,

@@ -1,6 +1,6 @@
-//! THE SECTIONS AND THE SETS OF THE BOX OF THE TOOL IN HAND, as a person reaches them: whether the box lays a switch,
-//! a folded section opened by its title before what it holds is reached, a new set of a slot opened by "Add a set". The
-//! one job owned here: reaching what the box holds behind a section or a set.
+//! THE SECTIONS AND THE SETS OF THE BOX OF THE TOOL IN HAND, as a person reaches them: a folded section opened by its
+//! title before what it holds is reached, a new set of a slot opened by "Add a set". The one job owned here: reaching
+//! what the box holds behind a section or a set.
 
 use qymcad_phrase::{Phrase, key};
 use qymcad_tool::{BoxCell, FieldKey, section_open};
@@ -8,22 +8,6 @@ use qymcad_tool::{BoxCell, FieldKey, section_open};
 use crate::{Driver, DriverError};
 
 impl Driver {
-    /// Whether the tool in hand lays the switch `switch` in its box: there it is reached once a pick brings the box up.
-    #[must_use]
-    pub fn in_box(&self, switch: &qymcad_tool::SwitchKey) -> bool {
-        self.harness()
-            .held(|tool| {
-                tool.spec
-                    .layout
-                    .sections
-                    .iter()
-                    .flat_map(|s| &s.rows)
-                    .flat_map(|r| &r.cells)
-                    .any(|cell| matches!(cell, BoxCell::Option(qymcad_tool::BoxOption::Switch(key)) if key == switch))
-            })
-            .unwrap_or(false)
-    }
-
     /// OPEN THE SECTION OF THE BOX that holds `field`, by its title, when it stands folded: a person opens it to reach
     /// the field.
     pub(super) fn open_section_of(&mut self, field: &FieldKey) -> Result<(), DriverError> {

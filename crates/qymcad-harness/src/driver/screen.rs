@@ -213,20 +213,29 @@ impl Driver {
             .collect();
         let mut words = Vec::new();
         for at in lists {
-            // the widgets of the popup are the ones the open list adds, a word of the ribbon of the same words aside
-            let before = self.harness.seen().nodes.clone();
-            self.click(at)?;
-            words.extend(
-                self.harness
-                    .seen()
-                    .nodes
-                    .iter()
-                    .filter(|node| node.role != LABEL && !before.contains(node))
-                    .filter_map(|node| node.label.clone()),
-            );
+            let popup = self.popup_opened(at)?;
+            words.extend(popup.into_iter().filter(|node| node.role != LABEL).filter_map(|node| node.label));
             self.click(at)?;
         }
         Ok(words)
+    }
+
+    /// THE WIDGETS A CLICK AT `at` OPENS: the list (or the menu) at `at` pressed, and what the frame after it holds
+    /// that the frame before did not - the widgets of its popup, a widget of the ribbon of the same words aside.
+    ///
+    /// # Errors
+    /// [`DriverError::StillBusy`] when the program does not come to rest after the click.
+    pub(crate) fn popup_opened(&mut self, at: Pos2) -> Result<Vec<SeenNode>, DriverError> {
+        let before = self.harness.seen().nodes.clone();
+        self.click(at)?;
+        Ok(self
+            .harness
+            .seen()
+            .nodes
+            .iter()
+            .filter(|node| node.bounds.is_some() && !before.contains(node))
+            .cloned()
+            .collect())
     }
 
     /// DOUBLE-CLICK THE WIDGET showing `words`: a row of the tree steps into its part, opens its sketch, reopens its

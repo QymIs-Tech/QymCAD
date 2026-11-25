@@ -473,7 +473,7 @@ impl Tool for LinearTool {
 /// The contract of the linear pattern on the 40 x 30 x 10 block. Three copies along X at the pitch of 25, nearer than
 /// the block is long, overlap into one block 90 long; along Y into one 80 wide; along Z, 25 apart over a height of 10,
 /// they stand apart. A second direction of two copies along Y at 25 widens the row to 55; a third of two along Z sets
-/// two such layers apart, and switched on with the second off it changes nothing. Along an edge with no edge clicked
+/// two such layers apart; it is shown only with the second on. Along an edge with no edge clicked
 /// the tool waits for one. Four copies typed on the pattern reopened make the row 115 long, and a sketch laid on the first
 /// block after it follows them. A first dimension of 50
 /// makes the row 100 long.
@@ -538,11 +538,8 @@ fn linear_contract(tool: &LinearTool) -> Result<ToolContract, PartFault> {
                 switch: SwitchIs { key: keys.second.clone(), is: Lit::On },
                 outcome: ModeOutcome::Builds(grid),
             },
-            SwitchCase {
-                mode: None,
-                switch: SwitchIs { key: keys.third.clone(), is: Lit::On },
-                outcome: ModeOutcome::Builds(row.clone()),
-            },
+            // the third direction is shown only with the second on, so a person never ticks it alone: no case of
+            // its own
         ],
         tool: tool.spec.id.clone(),
         fixture: Fixture::Block.of()?,

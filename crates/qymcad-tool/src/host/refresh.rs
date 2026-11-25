@@ -263,6 +263,15 @@ fn keyboard_to_box(held: &mut HeldTool) {
         held.keyboard = Keyboard::InField(field.key.clone());
         held.first_field = KeyboardOwed::Paid;
     }
+    // THE KEYBOARD STAYS ONLY IN A FIELD THE BOX DRAWS: a field hidden since it took the keyboard, or waiting for its
+    // slot, is not drawn, so no widget of it gives the keyboard up, and the frame would hold every Esc for it. Reported
+    // behaviour: a dimension clicked off every curve kept the keyboard in its value, not drawn, through every Esc, and
+    // the tool stayed in hand.
+    if let Keyboard::InField(key) = &held.keyboard
+        && !crate::box_order(spec, &held.state, &held.derived).iter().any(|field| field.key == *key)
+    {
+        held.keyboard = Keyboard::Free;
+    }
 }
 
 /// A draft the document holds already ([`Draft::Settled`]): its words said in the tone of information, the selection

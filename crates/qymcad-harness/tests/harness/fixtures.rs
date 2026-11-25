@@ -243,3 +243,30 @@ fn a_fixture_built_after_a_tool_was_put_down_on_another_choice_lays_what_it_lays
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+/// A FIXTURE IS DRAWN OF ORDINARY CURVES WHATEVER THE CONSTRUCTION WAS LEFT AT: construction switched on with X in a
+/// sketch, then a fixture of a corner built - its two lines are geometry, as a fresh program draws them, and the
+/// switch of construction stands off again.
+///
+/// Reported behaviour: the construction a drawing tool's contract ticked stayed on for the next contract of the share,
+/// its fixture was drawn of construction lines, and a corner of two of them was refused as no corner.
+#[test]
+fn a_fixture_is_drawn_of_ordinary_curves_whatever_the_construction_was_left_at() {
+    let mut driver = start("fixture-after-construction");
+    Fixture::LineInSketch.build(&mut driver).expect("a sketch");
+    driver.key(egui::Key::X).expect("X pressed");
+    driver.settle().expect("settled");
+    Fixture::CornerInSketch.build(&mut driver).expect("the corner in a sketch");
+    let sketch = driver.view().expect("the view").sketch.expect("the sketch of the corner open");
+    let usages: Vec<qymcad_doc::EntityUse> = driver
+        .harness()
+        .read(|read| read.doc().sketch(sketch).map(|held| held.entities.iter().map(|e| e.usage).collect()))
+        .flatten()
+        .unwrap_or_default();
+    driver.quit();
+    assert!(!usages.is_empty(), "the corner's sketch holds no curve");
+    assert!(
+        usages.iter().all(|usage| *usage == qymcad_doc::EntityUse::Geometry),
+        "the corner's curves drawn as {usages:?}"
+    );
+}

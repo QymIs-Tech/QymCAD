@@ -490,13 +490,13 @@ struct OffsetWall {
 }
 
 /// The block with the wall standing outside its surface, less the cavity inside it: the five faces under the open top
-/// move out by the thickness `t`, the eight edges between them become quarter cylinders and the four bottom corners
-/// eighths of a sphere (5200 mm^2 of faces and 180 mm of edges on the block 40 x 30 x 10).
+/// move out by the thickness `t` and meet sharp, as the walls of a pro-CAD shell do - a box of
+/// (40 + 2t) x (30 + 2t) x (10 + t) on the block 40 x 30 x 10, its 11 faces and 24 edges.
 fn offset_wall(wall: OffsetWall) -> Outcome {
     let OffsetWall { thickness: t, cavity } = wall;
-    let grown = 12000.0 + 2600.0 * t + 180.0 * PI * t * t / 4.0 + 4.0 * PI * t * t * t / 6.0;
+    let grown = (BLOCK.width + 2.0 * t) * (BLOCK.depth + 2.0 * t) * (BLOCK.height + t);
     kit::body(
-        Size { volume: grown - cavity, faces: 23, edges: 48 },
+        Size { volume: grown - cavity, faces: 11, edges: 24 },
         Corners {
             low: Point3 { x: -t, y: -t, z: -t },
             high: Point3 { x: BLOCK.width + t, y: BLOCK.depth + t, z: BLOCK.height },

@@ -276,10 +276,10 @@ fn rect() -> Result<Row, KitFault> {
                 mode: mode(ModeCodes { group: "mode", choice: "centre" })?,
                 outcome: ModeOutcome::Builds(centred),
             },
-            // by three points the two clicks lay one side and the rectangle waits for its third
+            // by three points the two clicks lay one side and the rectangle waits for its third: Enter asks for it
             ModeCase {
                 mode: mode(ModeCodes { group: "mode", choice: "three-points" })?,
-                outcome: ModeOutcome::Refuses(RefusalKind::Structure),
+                outcome: ModeOutcome::Refuses(RefusalKind::Said(MessageKey::Builtin(key!("tb-rect-hint")))),
             },
         ],
         result: laid,
@@ -310,10 +310,10 @@ fn circle() -> Result<Row, KitFault> {
                 mode: mode(ModeCodes { group: "mode", choice: "touching" })?,
                 outcome: ModeOutcome::Refuses(touching_first),
             },
-            // through three points the two clicks wait for the third
+            // through three points the two clicks wait for the third: Enter asks for it
             ModeCase {
                 mode: mode(ModeCodes { group: "mode", choice: "three-points" })?,
-                outcome: ModeOutcome::Refuses(RefusalKind::Structure),
+                outcome: ModeOutcome::Refuses(RefusalKind::Said(MessageKey::Builtin(key!("tb-circle-hint")))),
             },
             // the sign of the size in the box: the circle the same, its size shown as a radius
             ModeCase {
@@ -324,12 +324,12 @@ fn circle() -> Result<Row, KitFault> {
         result: laid,
         undo: Some(key!("sk-circle")),
         skips: box_hidden(),
-        // a circle drawn about the centre of the circle of `line-through-circle` stands on that point: one circle more,
-        // no point
+        // a circle drawn about the centre of the circle of `line-through-circle` owns a centre of its own, held on that
+        // point: one circle and one point more
         fixtures: vec![FixtureCase {
             fixture: fixture(LINE_THROUGH_CIRCLE)?,
             picks: vec![Aim::Sheet(Point2 { x: 0.0, y: 0.0 }), Aim::Sheet(Point2 { x: 0.0, y: 5.0 })],
-            outcome: ModeOutcome::Builds(across(Counted { circles: 1, ..Counted::default() })),
+            outcome: ModeOutcome::Builds(across(Counted { points: 1, circles: 1, ..Counted::default() })),
             mode: None,
         }],
         sequences: Vec::new(),

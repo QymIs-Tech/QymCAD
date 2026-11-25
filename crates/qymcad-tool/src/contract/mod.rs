@@ -285,6 +285,20 @@ impl RefusalKind {
             RefusalCode::Said(said) => RefusalKind::Said(said.phrase.key.clone()),
         }
     }
+
+    /// EVERY KIND A REFUSAL'S CAUSE IS READ AS: its family ([`RefusalKind::of`]), and for a refusal of the kernel its
+    /// reason by its own key as well - the kernel's words stand inside the name of the operation it stopped, and a
+    /// contract expects the reason.
+    #[must_use]
+    pub fn every_of(cause: &RefusalCode) -> Vec<RefusalKind> {
+        let reason = match cause {
+            RefusalCode::Kernel(kernel) => Some(RefusalKind::Said(qymcad_phrase::Said::phrase(&kernel.reason).key)),
+            RefusalCode::Value(_) | RefusalCode::Structure(_) | RefusalCode::Broken { .. } | RefusalCode::Said(_) => {
+                None
+            }
+        };
+        std::iter::once(RefusalKind::of(cause)).chain(reason).collect()
+    }
 }
 
 /// A typical value of a field and what it makes.

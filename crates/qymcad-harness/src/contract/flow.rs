@@ -485,12 +485,16 @@ impl Run<'_> {
     pub(super) fn refusals(&self, before: &Snapshot) -> Vec<RefusalKind> {
         let harness = self.driver.harness();
         let mut kinds: Vec<RefusalKind> = Vec::new();
-        if let Some(Some(kind)) = harness.held(|tool| match tool.stage {
-            Stage::Refused { refusal, .. } => Some(RefusalKind::of(&refusal.cause)),
-            Stage::Waiting { .. } | Stage::Checking { .. } | Stage::Ready { .. } | Stage::Applying { .. } => None,
-        }) {
-            kinds.push(kind);
-        }
+        // a refusal of the kernel is read by its reason as well, said inside the name of the operation it stopped
+        let stage: Vec<RefusalKind> = harness
+            .held(|tool| match tool.stage {
+                Stage::Refused { refusal, .. } => RefusalKind::every_of(&refusal.cause),
+                Stage::Waiting { .. } | Stage::Checking { .. } | Stage::Ready { .. } | Stage::Applying { .. } => {
+                    Vec::new()
+                }
+            })
+            .unwrap_or_default();
+        kinds.extend(stage);
         let plate: Vec<RefusalKind> = harness
             .held(|tool| {
                 tool.told

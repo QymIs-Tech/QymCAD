@@ -416,6 +416,7 @@ What is under the pointer. The one job owned here: the one question the click, t
   - `pub(crate) fn body(&self, at: ScreenPoint, reach: ReachTable) -> Option<Hit>` - The body under `at` that the gesture of taking a part carries.
   - `fn place(&self, at: ScreenPoint, wants: &Wants) -> Option<Hit>` - The place under `at`, when `wants` takes a place of this view's kind.
 - `fn a_text(hit: &Hit) -> bool` - Whether `hit` is a text of a sketch: found only when the wish takes texts.
+- `fn a_body_edge(hit: &Hit) -> bool` - Whether `hit` is an edge of a body: found under the pointer by a wish that takes edges, it is taken before the snap.
 - `pub(crate) fn laid_over(hit: &Hit) -> bool` - Whether `hit` is an element of a layout drawn over the view (a handle of the tool, a glyph): it is taken where it is drawn, before any snap.
 - `fn snapped(scene: &SheetScene<'_>, snap: &SheetSnap<'_>, at: PointerAt, wants: &Wants, reach: ReachTable) -> Hit` - What a click on the sheet of `scene` takes where the cursor at `at` snaps: the snapped thing when `wants` takes its kind, else the place of the sheet the cursor snapped to.
 - `fn face_at(scene: &SpaceScene<'_>, at: ScreenPoint) -> Option<Point3>` - The face of a body under `at`, by the one picker, through the face alone: no layout, no edge, no point.

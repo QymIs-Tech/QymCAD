@@ -114,7 +114,7 @@ WHAT THE TOOLS KEEP between their takes, read and forgotten for a check: the one
 
 - `impl Harness`
   - `pub fn kept_off_fresh(&self) -> Vec<ToolId>` - THE TOOLS THAT KEEP A CHOICE OF THEIR BAR OFF A FRESH TAKE'S: a tool keeps the choices it was put down with until its next take, and a tool whose kept choice of a group, or kept switch, differs from its default is named, in the order of the tools.
-  - `pub fn forget_kept(&mut self)` - EVERY CHOICE THE TOOLS KEPT FORGOTTEN, as on a fresh home: the next take of every tool stands on its fresh choices, modes, switches and kept values alike.
+  - `pub fn forget_kept(&mut self)` - EVERY CHOICE THE TOOLS KEPT FORGOTTEN, as on a fresh home: the next take of every tool stands on its fresh choices, modes, switches and kept values alike, and the switches of the path bar held while the program runs (the construction of the sketch) stand at their defaults.
 
 ## `qymcad::harness`
 

@@ -34,11 +34,15 @@ impl Harness {
     }
 
     /// EVERY CHOICE THE TOOLS KEPT FORGOTTEN, as on a fresh home: the next take of every tool stands on its fresh
-    /// choices, modes, switches and kept values alike. A check lays its fixture on tools as a fresh program has them;
-    /// that a tool keeps its choices is checked by itself (a tool of the part keeps the choice of its bar).
+    /// choices, modes, switches and kept values alike, and the switches of the path bar held while the program runs
+    /// (the construction of the sketch) stand at their defaults. A check lays its fixture on tools as a fresh program
+    /// has them; that a tool keeps its choices is checked by itself (a tool of the part keeps the choice of its bar).
+    /// Reported behaviour: the construction a drawing tool's contract ticked stayed on for the next contract of the
+    /// share, its fixture was drawn of construction lines, and a corner of two of them was refused as no corner.
     pub fn forget_kept(&mut self) {
         if let Some(program) = self.frontend.program_mut() {
             program.world.tool_settings.kept.clear();
+            program.world.switches.clear();
         }
     }
 }

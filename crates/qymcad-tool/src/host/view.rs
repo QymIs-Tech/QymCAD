@@ -137,6 +137,14 @@ impl ToolView<'_> {
         self.state.choice(&group.key).unwrap_or(&group.default)
     }
 
+    /// THE WORDS OF CHOICE `choice` OF `group` as the bar, the box and the checks show it: the tool's for this take,
+    /// else the choice's own; `None` for a key the group does not hold.
+    #[must_use]
+    pub fn choice_word(&self, group: &crate::ModeGroup, choice: &crate::ChoiceKey) -> Option<qymcad_phrase::Phrase> {
+        let choice = group.choices.iter().find(|one| one.key == *choice)?;
+        Some(self.derived.choice_words(&group.key, choice).word)
+    }
+
     /// What the bar and the box end in now: "Close (Esc)" alone for a view left on; in hand, the tool's own ends,
     /// [`crate::Ends::ByBox`] being Apply and Cancel while a box of values stands - a drawing box at a shape it
     /// reopened (the fields a drawing shows on a new take are numbers of its bar moved into the box), any other

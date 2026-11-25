@@ -266,6 +266,15 @@ impl BoxLayout {
         })
     }
 
+    /// Whether mode group `group` leads a row of the layout: its one button stands in the place of the row's caption.
+    #[must_use]
+    pub fn leads(&self, group: &ModeKey) -> bool {
+        self.sections.iter().flat_map(|s| &s.rows).flat_map(|r| &r.cells).any(|cell| match cell {
+            BoxCell::Lead(mode) => mode == group,
+            BoxCell::Field(_) | BoxCell::Option(_) => false,
+        })
+    }
+
     /// Every field the rows name.
     fn fields(&self) -> impl Iterator<Item = &BoxField> {
         self.sections.iter().flat_map(|s| &s.rows).flat_map(|r| &r.cells).filter_map(|cell| match cell {

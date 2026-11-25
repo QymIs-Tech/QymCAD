@@ -71,11 +71,7 @@ impl Run<'_> {
                         .and_then(|mode| tool.spec.mode(mode))
                         .filter(|group| group.shown.holds(tool.state));
                     // the words the frame shows the choice by: the tool's for this take, else its own
-                    let word = lead.and_then(|group| {
-                        let chosen = tool.chosen(group);
-                        let choice = group.choices.iter().find(|choice| choice.key == *chosen)?;
-                        Some(tool.derived.choice_words(&group.key, choice).word)
-                    });
+                    let word = lead.and_then(|group| tool.choice_word(group, tool.chosen(group)));
                     Captioned {
                         field: (*field).clone(),
                         caption: word.unwrap_or_else(|| tool.derived.field_words(field)),

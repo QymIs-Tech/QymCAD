@@ -417,3 +417,50 @@ fn tab_in_a_fillet_with_no_edge_picked_gives_no_field_the_keyboard_and_esc_puts_
     assert_eq!(keyboard, Some(qymcad_tool::Keyboard::Free), "Tab gave the keyboard to a field the box does not draw");
     assert!(down.is_ok(), "the fillet is not put down by Esc after Tab: {down:?}");
 }
+
+/// PICKS TAKEN BACK BY CTRL+Z LEAVE EVERY TOOL OF THE SKETCH FREE TO BE PUT DOWN: each tool of the sketch its commands
+/// take, taken on a rectangle, its bottom side clicked and the sheet under it, Ctrl+Z, then Esc: the tool is put down -
+/// the keyboard stays in no field the box does not draw (a field waiting again for the slot Ctrl+Z emptied).
+///
+/// Reported behaviour: a dimension picked, then Ctrl+Z, kept the keyboard in its value, no longer drawn, through every
+/// Esc, and the tool stayed in hand.
+#[test]
+fn picks_taken_back_by_ctrl_z_leave_every_tool_of_the_sketch_free_to_be_put_down() {
+    let mut driver = start("hand-picks-taken-back");
+    Fixture::RectangleInSketch.build(&mut driver).expect("the rectangle in a sketch");
+    let bench = driver.harness().bench();
+    let tools: Vec<ToolId> = driver
+        .harness()
+        .contracts()
+        .into_iter()
+        .map(|contract| contract.tool)
+        .filter(|tool| Some(&tool.bench) == bench.as_ref())
+        .collect();
+    let picks = [
+        qymcad_tool::Aim::Sheet(qymcad_math::Point2 { x: 20.0, y: 0.0 }),
+        qymcad_tool::Aim::Sheet(qymcad_math::Point2 { x: 20.0, y: -10.0 }),
+    ];
+    let mut faults = Vec::new();
+    let mut tried = 0_usize;
+    for tool in tools {
+        if driver.take(&tool).is_err() {
+            continue;
+        }
+        tried += 1;
+        for pick in &picks {
+            if let Err(error) = driver.click_aim(pick) {
+                faults.push(format!("{:?}: a click: {error:?}", tool.tool));
+            }
+        }
+        if let Err(error) = driver.undo() {
+            faults.push(format!("{:?}: Ctrl+Z: {error:?}", tool.tool));
+        }
+        if let Err(error) = driver.put_down() {
+            faults.push(format!("{:?}: not put down after its picks were taken back: {error:?}", tool.tool));
+            break;
+        }
+    }
+    driver.quit();
+    assert!(faults.is_empty(), "{faults:#?}");
+    assert!(tried > 10, "only {tried} tools of the sketch were taken");
+}

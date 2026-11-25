@@ -159,6 +159,7 @@ The contract of a tool: what the harness checks of every tool, built-in or plugi
 - `impl RefusalKind`
   - `pub fn pick_not_taken() -> RefusalKind` - The refusal of a pick no slot takes, as a contract expects it: the words of [`crate::usual::pick_not_taken`].
   - `pub fn of(cause: &RefusalCode) -> RefusalKind` - The kind of a refusal's cause.
+  - `pub fn every_of(cause: &RefusalCode) -> Vec<RefusalKind>` - EVERY KIND A REFUSAL'S CAUSE IS READ AS: its family ([`RefusalKind::of`]), and for a refusal of the kernel its reason by its own key as well - the kernel's words stand inside the name of the operation it stopped, and a contract expects the reason.
 - `pub struct FieldCase` - A typical value of a field and what it makes.
 - `pub struct WordsCase` - A text of a field of words and what becomes of it.
 - `pub enum WordsOutcome` - What becomes of a text.
@@ -777,6 +778,7 @@ What the frame draws a tool from: its spec, its state, its stage and gate, and w
 - `impl ToolView<'_>`
   - `pub fn lit(&self, switch: &crate::SwitchKey) -> crate::Lit` - Where a switch stands: as the person set it, else as the tool worked it out ([`crate::Derived::switches`]), else its spec's default.
   - `pub fn chosen<'s>(&'s self, group: &'s crate::ModeGroup) -> &'s crate::ChoiceKey` - The choice in force in `group`: as the state holds it, else the group's default.
+  - `pub fn choice_word(&self, group: &crate::ModeGroup, choice: &crate::ChoiceKey) -> Option<qymcad_phrase::Phrase>` - THE WORDS OF CHOICE `choice` OF `group` as the bar, the box and the checks show it: the tool's for this take, else the choice's own; `None` for a key the group does not hold.
   - `pub fn ends(&self) -> crate::Ends` - What the bar and the box end in now: "Close (Esc)" alone for a view left on; in hand, the tool's own ends, [`crate::Ends::ByBox`] being Apply and Cancel while a box of values stands - a drawing box at a shape it reopened (the fields a drawing shows on a new take are numbers of its bar moved into the box), any other tool's box with a field shown - and Close while none does, as the bars of the released sketch ended.
   - `pub fn undo_at_box(&self) -> UndoAtBox` - What Undo (its key, or the menu's) does with this tool in hand, as the released sketch took it while the box of a shape or of a dimension stood: the shape is in the document already, so Undo is meant for it, not for the text of the field.
   - `pub fn gate(&self) -> Gate` - The gate.
@@ -884,6 +886,7 @@ THE LAYOUT OF THE BOX OF A TOOL, as its spec declares it: sections - a title, op
   - `pub fn names(&self, key: &FieldKey) -> bool` - Whether a row of the layout names field `key`.
   - `pub fn field(&self, key: &FieldKey) -> Option<&BoxField>` - The place of the field `key` in the layout: its section and its own entry.
   - `pub fn lead_of(&self, key: &FieldKey) -> Option<&ModeKey>` - The mode group standing in the place of the caption of the row of field `key`, when one leads it: the field stands under the word of its choice in force.
+  - `pub fn leads(&self, group: &ModeKey) -> bool` - Whether mode group `group` leads a row of the layout: its one button stands in the place of the row's caption.
   - `fn fields(&self) -> impl Iterator<Item = &BoxField>` - Every field the rows name.
 - `impl BoxSection`
   - `pub fn plain(rows: Vec<BoxRow>) -> BoxSection` - The rows at the top of a box: no title, never folded.
