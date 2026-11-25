@@ -546,9 +546,9 @@ fn the_section_applied_stays_on_and_the_tool_is_put_down() {
     assert!(whole.pixels() != cut.pixels(), "the section stays on after the tool is put down");
 }
 
-/// THE KEY OF SEEING THROUGH IS A LETTER IN A FIELD: the shell taken on the block, waiting for faces, its thickness
-/// typed so the keyboard stands in its field; W held there - a click still takes the face in front. Held with the
-/// keyboard free, the bodies are seen through. Reported behaviour: "w" typed into a name left the bodies
+/// THE KEY OF SEEING THROUGH IS A LETTER IN A FIELD: the shell taken on the block, waiting for faces - W held with the
+/// keyboard free sees the bodies through; the top clicked, which draws the field of its thickness, the thickness typed
+/// so the keyboard stands in it; W held there - a click still takes the face in front. Reported behaviour: "w" typed into a name left the bodies
 /// see-through, and a click took the back wall.
 #[test]
 fn the_key_of_seeing_through_is_a_letter_in_a_field() {
@@ -559,6 +559,7 @@ fn the_key_of_seeing_through_is_a_letter_in_a_field() {
     driver.settle().expect("settled");
     let mut free = qymcad_pick::space::FacesSeen::Front;
     driver.while_held(egui::Key::W, |driver| free = driver.harness().faces_seen());
+    driver.click_aim(&Aim::Face(qymcad_tool::kit::BLOCK.top())).expect("the top opened");
     driver.type_field(&qymcad_tool::FieldKey::new("thickness").expect("a field"), "3").expect("the thickness typed");
     let mut in_field = qymcad_pick::space::FacesSeen::Through;
     driver.while_held(egui::Key::W, |driver| in_field = driver.harness().faces_seen());
