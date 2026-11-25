@@ -179,8 +179,9 @@ fn held_of(view: &ToolView<'_>, handle: &HandleKey, item: HandleItem) -> Held {
 /// stands on - the middle of an edge, the middle of a face - takes that and not the arrow.
 const FOOT_GAP: f64 = 16.0;
 
-/// Where the part of an arrow that is hit starts: [`FOOT_GAP`] along it from its foot `from`, at most half its length.
-fn off_the_foot(from: ScreenPoint, tip: ScreenPoint) -> ScreenPoint {
+/// Where the part of the arrow `arrow` that is hit starts: [`FOOT_GAP`] along it from its foot, at most half its length.
+fn off_the_foot(arrow: ScreenSegment) -> ScreenPoint {
+    let ScreenSegment { from, to: tip } = arrow;
     let along = tip.since(from);
     let length = along.length();
     if length <= NO_LENGTH {
@@ -195,9 +196,10 @@ fn element_of(number: usize, one: &Laid) -> LayoutElement {
     LayoutElement {
         id: ElementId { number: qymcad_value::count32(number) },
         shape: match &one.shape {
-            Shape::Arrow { from, tip, .. } => {
-                HitShape::Segment(ScreenSegment { from: off_the_foot(*from, *tip), to: *tip })
-            }
+            Shape::Arrow { from, tip, .. } => HitShape::Segment(ScreenSegment {
+                from: off_the_foot(ScreenSegment { from: *from, to: *tip }),
+                to: *tip,
+            }),
             Shape::Ring { rim, .. } => HitShape::Polyline(rim.clone()),
         },
         reach: Reach::Handle,

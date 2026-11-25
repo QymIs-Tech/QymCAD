@@ -1,8 +1,10 @@
 //! A UNION OF COPIES GLUES ONLY BODIES THAT MERELY TOUCH, and lands the volume of its bodies either way: a pattern of
 //! 51 cubes of 5 laid side by side along X, each touching the next - the union glued - is one body of 51 x 125 mm^3;
 //! a pattern of 10 cylinders of R5 and 10 high stepped 3 along X, each cutting the next - no glue, the long way - is
-//! one body of the volume the cylinders hold together, 7118.2266 mm^3 measured on a stand
-//! (glued there it came to 785, sound and wrong). The volume guard of the glue keeps the second as the first.
+//! one body of the volume the cylinders hold together: each after the first adds its disc less the lens it shares with
+//! the one before (the lens with the one two back lies inside that one), 10 (pi 25 + 9 (pi 25 - 50 acos 0.3 + 1.5
+//! sqrt 91)) = 3444.333028 mm^3 (glued it came to 785, sound and wrong). The volume guard of the glue keeps the second
+//! as the first.
 
 use qymcad_kernel_port::{Combine, Intent, PatternAsk, Work};
 use qymcad_math::{Placement, Point3, Vec3};
@@ -40,7 +42,7 @@ fn a_union_of_copies_glues_only_bodies_that_merely_touch_and_lands_the_volume_of
             body: rod_at(Rod { radius: 5.0, height: 10.0 }, Point3::ORIGIN, Combine::NewBody),
             step: 3.0,
             copies: 10,
-            volume: 7118.2266,
+            volume: 3_444.333_028,
         },
     ];
     let mut faults = Vec::new();

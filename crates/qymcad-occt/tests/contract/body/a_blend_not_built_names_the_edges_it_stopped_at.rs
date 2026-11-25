@@ -171,8 +171,9 @@ fn a_blend_the_kernel_does_not_build_names_the_edges_it_stopped_at_with_their_ca
 
 /// A ROUNDING THE KERNEL BUILDS AND THE BODY REFUSES STILL NAMES ITS EDGES: every edge of the plate 20 x 20 x 2 rounded
 /// R1.1, where the roundings of neighbouring edges cross and the body is left past the ceiling of its tolerance, and
-/// R1.6, where it comes out not sound - refused, it names edges of the plate by the faces of their roundings at fault;
-/// landed, it names the edges it left out. Red: the body refused for its tolerance or not sound named no edge.
+/// R1.6, where it comes out not sound - refused, it names edges of the plate by the faces of their roundings at fault,
+/// or the edges past what their faces hold with the largest each takes (half the thickness, 1); landed, it names the
+/// edges it left out. Red: the body refused for its tolerance or not sound named no edge.
 #[test]
 fn a_rounding_built_and_refused_for_its_body_names_the_edges_whose_faces_are_at_fault() {
     let mut faults = Vec::new();
@@ -183,11 +184,23 @@ fn a_rounding_built_and_refused_for_its_body_names_the_edges_whose_faces_are_at_
         let on_plate: HashSet<NameId> = k.edges(ASKED).into_iter().map(|e| e.edge.name).collect();
         let named: Vec<NameId> = match k.apply(Ask::on(Lands { body: OUT, from: ASKED }, work, Intent::ChangesFaces)) {
             Err(refused) => {
-                let RefusalReason::BlendNotBuilt { faults: named, .. } = &refused.reason else {
+                if let RefusalReason::BlendNotBuilt { faults: named, .. } = &refused.reason {
+                    named.iter().map(|f| f.edge).collect()
+                } else if let RefusalReason::FilletRadiusTooBig { issues, .. } = &refused.reason {
+                    // the edges measured past what their faces hold, each with the largest it takes: half the
+                    // thickness
+                    let off_half = issues.iter().any(|issue| match issue.takes {
+                        qymcad_kernel_port::EdgeTakes::UpTo { radius } => (radius.mm - 1.0).abs() > 1e-6,
+                        qymcad_kernel_port::EdgeTakes::Nothing => true,
+                    });
+                    if off_half {
+                        faults.push(format!("R{radius}: an edge not said to take half the thickness: {issues:?}"));
+                    }
+                    issues.iter().map(|issue| issue.edge).collect()
+                } else {
                     faults.push(format!("R{radius}: refused {:?}, naming no edge", refused.reason));
                     continue;
-                };
-                named.iter().map(|f| f.edge).collect()
+                }
             }
             Ok(landed) => landed
                 .notes

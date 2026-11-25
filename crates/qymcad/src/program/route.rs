@@ -471,8 +471,10 @@ impl Program {
         for effect in applied.effects {
             self.effect_of_setting(&effect);
         }
-        // The steps a handle and a drag snap to are read by the tools at every step: no effect names them.
+        // The steps a handle and a drag snap to, and the decimals a number dragged into a field is rounded to, are read
+        // by the tools at every step: no effect names them.
         self.world.tool_settings.snap = self.world.store.settings().snap;
+        self.world.tool_settings.numbers = self.world.store.settings().general.numbers;
     }
 
     /// AN EDIT OF THE COLOUR SCHEMES carried out by the look; a scheme it made or left is chosen through the setting,

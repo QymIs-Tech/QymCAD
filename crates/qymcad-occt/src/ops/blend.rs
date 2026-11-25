@@ -262,9 +262,9 @@ pub(super) fn fillet(ocx: &mut OpCx<'_>, ask: &FilletAsk) -> Result<Made, Refuse
         FilletRadius::Varied { default, at, along, transition } => {
             let asked = asked.tag(2).length(*default).count(at.len());
             let asked = at.iter().fold(asked, |a, r| a.point(r.at).length(r.radius));
-            let asked = along
-                .iter()
-                .fold(asked.count(along.len()), |a, r| a.name(r.edge).point(r.from).share(r.share).length(r.radius));
+            let asked = along.iter().fold(asked.count(along.len()), |a, r| {
+                a.name(r.edge).point(r.from).point(r.toward).share(r.share).length(r.radius)
+            });
             match transition {
                 RadiusTransition::Smooth => asked.tag(1),
                 RadiusTransition::Straight => asked.tag(2),

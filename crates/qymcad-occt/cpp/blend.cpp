@@ -512,16 +512,22 @@ QymStatus blend_once(const QymContext& cx, const QymShape& handed, BlendJob& job
     }
     const QymStatus laid = chamfer_laid(handed, found, e2f, job);
     if (!qym_is_ok(laid)) return laid;
-    // the edges picked only, ending inside their tangent chain: cut square only where its faces keep one angle
-    if (job.chain == QymChainReach::Asked) {
-        const QymStatus held = qym_stop_angle_held(*job.cx, handed, found, faces_of_edges(handed.shape));
-        if (!qym_is_ok(held)) return held;
-    }
+    // the edges picked only, ending inside their tangent chain, are cut square there only where its faces keep one
+    // angle: judged on a blend the kernel built - one it did not build is told as not built, so its run-out is tried
+    // (one edge of a tee of R5 rounded R2: the constant radius not built, the run-out sound) - and never on a run-out,
+    // which comes to nothing at such a stop and lays no cut
+    const bool cut_square =
+        job.chain == QymChainReach::Asked && !(job.radius != nullptr && job.radius->tag == QymFilletRadiusTag::RunOut);
+    const QymStatus held =
+        cut_square ? qym_stop_angle_held(*job.cx, handed, found, faces_of_edges(handed.shape)) : qym_ok();
     // A CORNER OF BEVELS STANDING BACK no farther than a bevel reaches across is no corner: the patch between the cut
     // ends folds over (a block of 10, bevels of 2: standing back 2 it came inverted though the kernel's check passed
     // it, 1.5 was not built; from 2.5 on it meets the bevels to 0.06 deg)
-    if (job.form == BlendForm::Chamfer && job.setback > 0.0 && job.setback <= job.reach)
+    // (the rule of the stop told first, as on every other path)
+    if (job.form == BlendForm::Chamfer && job.setback > 0.0 && job.setback <= job.reach) {
+        if (!qym_is_ok(held)) return held;
         return qym_blend_not_built("the corner stands back no farther than a bevel reaches", "chamfer/corner");
+    }
     // AN EDGE ALONG A SEAM IS BLENDED ON THE BODY WITH ITS SEAMS MOVED OFF FIRST, as the released program took it. The
     // cut lying on the seam leaves its edge with two traces on the round face though the face meets it once; handed as
     // it is the kernel crashes in the corner of three bevels at a pole, and a copy of the body - which keeps the trace
@@ -545,8 +551,10 @@ QymStatus blend_once(const QymContext& cx, const QymShape& handed, BlendJob& job
         if (moved) {
             moved_tried = true;
             moved_try = attempt(*moved, job, Seams::Moved);
-            if (qym_is_ok(moved_try.status) && qym_is_ok(qym_kept_in(cx, handed, *moved_try.made, job.reach)))
+            if (qym_is_ok(moved_try.status) && qym_is_ok(qym_kept_in(cx, handed, *moved_try.made, job.reach))) {
+                if (!qym_is_ok(held)) return held;
                 return qym_hand_out(std::move(moved_try.made), out, job.step);
+            }
         }
     }
     // EVERY OTHER BLEND, and one along a seam the moving did not carry, is tried on a copy: measured on a quarter cut
@@ -581,6 +589,7 @@ QymStatus blend_once(const QymContext& cx, const QymShape& handed, BlendJob& job
         for (size_t k = 0; k < tried.faults.size() && k < job.names.size(); ++k) faults[k] = tried.faults[k];
         return tried.status;
     }
+    if (!qym_is_ok(held)) return held;
     const QymStatus kept = qym_kept_in(cx, handed, *tried.made, job.reach);
     if (!qym_is_ok(kept)) return kept;
     return qym_hand_out(std::move(tried.made), out, job.step);
@@ -632,7 +641,8 @@ QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, Qym
     const std::vector<QymEdgeFault> said(faults, faults + job.names.size());
     job.overflow = QymOverflow::KeepSurface;
     const QymStatus kept = blend_once(cx, handed, job, out, faults);
-    if (qym_is_ok(kept)) return kept;
+    // built kept to the surface and refused for its stop: the stop is what the person mends, not the roll
+    if (qym_is_ok(kept) || kept.reason == QymReason::BlendStopAngleVaries) return kept;
     std::copy(said.begin(), said.end(), faults);
     job.overflow = QymOverflow::Auto;
     return rolled;

@@ -13,6 +13,7 @@
 //
 // Bevels asked mitred are read here and built by the tools of `blend_mitre.cpp`, at the size asked.
 
+#include "blend_job.hpp"
 #include "blend_tools.hpp"
 
 #include <BRepBndLib.hxx>
@@ -388,7 +389,15 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
             TopExp::MapShapesAndAncestors(body.shape, TopAbs_VERTEX, TopAbs_EDGE, edges_at);
             for (const QymLimitEdge& one : edges)
                 if (runs_on(one.edge, faces_of, edges_at)) return refused("a tangent edge runs on from an edge asked");
-        } else if (ask->chain != QymChainReach::Asked) {
+        } else if (ask->chain == QymChainReach::Asked) {
+            // the prisms cut every end square: an end stopped inside its tangent chain takes that cut only where the
+            // faces of the chain keep one angle, the rule the kernel's blend is held to (`qym_stop_angle_held`)
+            qym_blend::BlendEdges found{{}, 0, 0};
+            for (const QymFoundByName& one : by.found)
+                found.edges.push_back(qym_blend::AskedEdge{TopoDS::Edge(one.element), one.place, one.name});
+            const QymStatus held = qym_blend::qym_stop_angle_held(*cx, body, found, faces_of);
+            if (!qym_is_ok(held)) return held;
+        } else {
             return qym_fault("blend/limit", "a reach along tangent edges of no known form");
         }
         if (mitred) return qym_mitre_bevels(*cx, body, QymMitreAsk{edges, &faces_of}, out);

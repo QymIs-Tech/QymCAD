@@ -361,3 +361,41 @@ fn mitre_not_built() -> Row {
         },
     }
 }
+
+/// THE STOP OF A LEANING SLOT IS REFUSED WHATEVER WAY THE ROUNDING RUNS OFF AND AT EVERY SIZE: the low line rounded
+/// alone stops inside the chain of the rim, whose angle runs 80 to 100 deg - rolled along an edge, kept to the surface
+/// or left to choose, R0.5 to R5 (past what the slot's faces hold, where the exact construction of the limit and the
+/// steps back are tried), it is refused `BlendStopAngleVaries`, never landed cut square.
+#[test]
+fn the_stop_of_a_leaning_slot_is_refused_whatever_way_the_rounding_runs_off_and_at_every_size() {
+    use qymcad_kernel_port::BlendOverflow;
+    let mut off = Vec::new();
+    for overflow in [BlendOverflow::KeepEdge, BlendOverflow::KeepSurface, BlendOverflow::Auto] {
+        for radius in [0.5, 1.0, 2.5, 5.0] {
+            let mut k = Kernel::new();
+            let low = leaning_slot(&mut k);
+            let got = k.apply(Ask::on(
+                Lands { body: OUT, from: OBTUSE },
+                Work::Fillet(FilletAsk {
+                    spans: Vec::new(),
+                    partial: qymcad_kernel_port::FilletPartial::Whole,
+                    overflow,
+                    edges: EdgeChoice::Named { edges: vec![low] },
+                    radius: FilletRadius::Constant { radius: Length::mm(radius) },
+                    chain: qymcad_kernel_port::ChainReach::Asked,
+                    corner: qymcad_kernel_port::FilletCorner::Ball,
+                    section: qymcad_kernel_port::FilletSection::Circular,
+                }),
+                Intent::ChangesFaces,
+            ));
+            let refused_for_its_stop = matches!(
+                &got,
+                Err(refused) if matches!(refused.reason, qymcad_kernel_port::RefusalReason::BlendStopAngleVaries { .. })
+            );
+            if !refused_for_its_stop {
+                off.push(format!("{overflow:?} R{radius}: {:?}", got.map(|landed| landed.body)));
+            }
+        }
+    }
+    assert!(off.is_empty(), "{off:#?}");
+}

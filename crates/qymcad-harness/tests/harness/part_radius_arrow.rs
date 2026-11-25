@@ -45,7 +45,8 @@ pub(crate) fn drag_along(driver: &mut Driver, arrow: &qymcad_tool::HandlePlace) 
 
 /// An arrow out of the corner of the top front edge of the block: the tool taken and the edge picked, the arrow
 /// `handle` stands at the middle of the edge along the bisector of the top and the front; dragged 40 points the way it
-/// points, the field `field` grows by `per` times the millimetres the drag covers.
+/// points, the field `field` grows by `per` times the millimetres the drag covers, written with no more decimals than
+/// a length is shown with.
 struct CornerArrow {
     start: &'static str,
     tool: qymcad_tool::Code,
@@ -76,6 +77,7 @@ fn corner_arrow_moves_its_field(case: &CornerArrow) {
     };
     let mm = drag_along(&mut driver, &arrow);
     let after = crate::item_number(&driver, &field, 0);
+    let text = driver.harness().held(|tool| tool.state.item_entry(&field, 0).map(|entry| entry.text.clone())).flatten();
     driver.quit();
     let want = before.map(|v| v + case.per * mm);
     assert!(
@@ -83,6 +85,9 @@ fn corner_arrow_moves_its_field(case: &CornerArrow) {
         "dragged {mm} mm, {} went {before:?} -> {after:?}, not {want:?}",
         case.handle
     );
+    // the number dragged in is rounded as a length is shown: two decimals as the program opens
+    let decimals = text.as_deref().and_then(|t| t.split_once('.')).map_or(0, |(_, after)| after.len());
+    assert!(decimals <= 2, "{} wrote {text:?} into its field: more decimals than a length is shown with", case.handle);
 }
 
 /// THE ARROW OF THE RADIUS OF A FILLET STANDS OUT OF THE CORNER AND MOVES THE RADIUS: the fillet taken, the top front

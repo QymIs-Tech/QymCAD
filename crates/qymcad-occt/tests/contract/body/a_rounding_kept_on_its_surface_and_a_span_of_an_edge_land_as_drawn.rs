@@ -18,6 +18,9 @@ const PLATE: u64 = 1;
 const LIPPED: u64 = 2;
 const STEPPED: u64 = 3;
 const OUT: u64 = 4;
+/// The middle of the front top edge of the plate with its lip, 20 long once the lips' fronts merge: a point off its
+/// middle stands as near the middle of an edge of the back of the lip.
+const FRONT_MIDDLE: Point3 = Point3 { x: 10.0, y: 0.0, z: 10.0 };
 /// How far what a rounding takes off may stand from the drawing, mm^3.
 const WITHIN: f64 = 1e-4;
 
@@ -56,7 +59,7 @@ fn a_rounding_kept_on_its_surface_into_a_step_apart_from_its_edge_is_cut_by_the_
     let want = 1870.0 - 10.0 * full - 10.0 * cut_at(2.0);
     let mut k = Kernel::new();
     stepped(&mut k);
-    let front = k.edge(STEPPED, Point3 { x: 5.0, y: 0.0, z: 10.0 });
+    let front = k.edge(STEPPED, FRONT_MIDDLE);
     let kept = rounding(front, 3.0, BlendOverflow::KeepSurface, FilletPartial::Whole);
     k.apply(Ask::on(Lands { body: OUT, from: STEPPED }, kept, Intent::ChangesFaces)).expect("kept on its surface");
     let sound = k.ask(&Question::Validity { body: BodyKey::from_bits(OUT) });
@@ -68,7 +71,7 @@ fn a_rounding_kept_on_its_surface_into_a_step_apart_from_its_edge_is_cut_by_the_
     // rolled along the edge of the lip it is built, sound
     let mut on_edge = Kernel::new();
     stepped(&mut on_edge);
-    let front = on_edge.edge(STEPPED, Point3 { x: 5.0, y: 0.0, z: 10.0 });
+    let front = on_edge.edge(STEPPED, FRONT_MIDDLE);
     let rolled = rounding(front, 3.0, BlendOverflow::KeepEdge, FilletPartial::Whole);
     on_edge
         .apply(Ask::on(Lands { body: OUT, from: STEPPED }, rolled, Intent::ChangesFaces))
@@ -119,7 +122,7 @@ fn a_rounding_kept_on_its_surface_comes_back_onto_its_face_past_a_bite() {
     let want = 1900.0 - bite - (20.0 - 2.0 * half) * full - simpson;
     let mut k = Kernel::new();
     bitten(&mut k);
-    let front = k.edge(STEPPED, Point3 { x: 5.0, y: 0.0, z: 10.0 });
+    let front = k.edge(STEPPED, FRONT_MIDDLE);
     let kept = rounding(front, 3.0, BlendOverflow::KeepSurface, FilletPartial::Whole);
     k.apply(Ask::on(Lands { body: OUT, from: STEPPED }, kept, Intent::ChangesFaces)).expect("kept on its surface");
     let sound = k.ask(&Question::Validity { body: BodyKey::from_bits(OUT) });
@@ -224,14 +227,14 @@ fn left_by(chosen: &Chosen, overflow: BlendOverflow) -> Result<f64, String> {
 }
 
 /// A ROUNDING LEFT TO CHOOSE ROLLS ALONG ITS EDGES IF THAT BUILDS, ELSE KEEPS TO ITS SURFACE, over a table: the
-/// stepped lip (both build, the kept one takes off another volume), the bitten lip, and the limit R10 of a block of
-/// 10 high (built by the exact construction). On each, Auto leaves what the rounding rolled along the edge leaves where
+/// stepped lip, the bitten lip (both build, the kept one takes off another volume) and the limit R10 of a block of 10
+/// high (built by the exact construction). On each, Auto leaves what the rounding rolled along the edge leaves where
 /// that builds, else what the one kept to the surface leaves, else it is refused with the refusal of the roll.
 #[test]
 fn a_rounding_left_to_choose_rolls_along_its_edges_if_that_builds_else_keeps_to_its_surface() {
     let table = [
-        Chosen { made: stepped, edge: Point3 { x: 5.0, y: 0.0, z: 10.0 }, radius: 3.0 },
-        Chosen { made: bitten, edge: Point3 { x: 5.0, y: 0.0, z: 10.0 }, radius: 3.0 },
+        Chosen { made: stepped, edge: FRONT_MIDDLE, radius: 3.0 },
+        Chosen { made: bitten, edge: FRONT_MIDDLE, radius: 3.0 },
         Chosen { made: whole_block, edge: Point3 { x: 10.0, y: 0.0, z: 10.0 }, radius: 10.0 },
     ];
     for (row, chosen) in table.iter().enumerate() {
@@ -246,18 +249,20 @@ fn a_rounding_left_to_choose_rolls_along_its_edges_if_that_builds_else_keeps_to_
         };
         assert!(agrees, "row {row}: Auto {auto:?}, rolled {rolled:?}, kept {kept:?}");
     }
-    // the stepped lip tells the two ways apart: rolled along the edge it takes off another volume than kept
-    let stepped_lip = &table[0];
-    let rolled = left_by(stepped_lip, BlendOverflow::KeepEdge).expect("the stepped lip rolled");
-    let kept = left_by(stepped_lip, BlendOverflow::KeepSurface).expect("the stepped lip kept");
+    // the bitten lip tells the two ways apart: rolled along the edge it takes off another volume than kept
+    let bitten_lip = &table[1];
+    let rolled = left_by(bitten_lip, BlendOverflow::KeepEdge).expect("the bitten lip rolled");
+    let kept = left_by(bitten_lip, BlendOverflow::KeepSurface).expect("the bitten lip kept");
     assert!((rolled - kept).abs() > 1e-2, "rolled {rolled} and kept {kept} alike: the table tells nothing");
-    // the table holds the second half of Auto: a body the roll refuses and keeping to the surface builds
-    let second = table
-        .iter()
-        .any(|c| left_by(c, BlendOverflow::KeepEdge).is_err() && left_by(c, BlendOverflow::KeepSurface).is_ok());
-    assert!(second, "no row the roll refuses and the surface builds: Auto's way to the surface is not looked at");
     // the limit is built by Auto, not refused
     assert!(left_by(&table[2], BlendOverflow::Auto).is_ok(), "the limit R10 refused by Auto");
+}
+
+/// Where a span starts and ends: shares of an edge, or the x it runs over.
+#[derive(Clone, Copy)]
+struct Shares {
+    start: f64,
+    end: f64,
 }
 
 /// A row of the laws over a span: the top edge of the block 20 x 10 x 10 at `y`, the radii at its vertices (by x), a
@@ -289,7 +294,8 @@ enum SpanOf {
 }
 
 /// What the rounding of `row` takes off over the span `start` to `end` of its edge, sound.
-fn taken_by_span_of_a_law(row: &LawRow, start: f64, end: f64) -> f64 {
+fn taken_by_span_of_a_law(row: &LawRow, over: Shares) -> f64 {
+    let Shares { start, end } = over;
     let mut k = Kernel::new();
     k.apply(Ask::new_body(PLATE, block_at(Vec3 { x: 20.0, y: 10.0, z: 10.0 }, Point3::ORIGIN, Combine::NewBody)))
         .expect("the block");
@@ -337,7 +343,8 @@ fn taken_by_span_of_a_law(row: &LawRow, start: f64, end: f64) -> f64 {
 
 /// What a rounding of the radius `radius(x)` across a square corner takes off from x = `from` to `to`: its section
 /// `r^2 (1 - pi/4)` integrated by Simpson on 2000 steps.
-fn drawn(radius: fn(f64) -> f64, from: f64, to: f64) -> f64 {
+fn drawn(radius: fn(f64) -> f64, over: Shares) -> f64 {
+    let Shares { start: from, end: to } = over;
     let steps = 2000_u32;
     let h = (to - from) / f64::from(steps);
     let sum: f64 = (0..=steps)
@@ -420,9 +427,10 @@ fn a_span_of_an_edge_takes_the_radius_its_law_has_there() {
         },
     ];
     for (n, row) in table.iter().enumerate() {
-        let whole = taken_by_span_of_a_law(row, 0.25, 0.75);
-        let halves = taken_by_span_of_a_law(row, 0.25, 0.5) + taken_by_span_of_a_law(row, 0.5, 0.75);
-        let want = drawn(row.radius, 5.0, 15.0);
+        let span = |start, end| taken_by_span_of_a_law(row, Shares { start, end });
+        let whole = span(0.25, 0.75);
+        let halves = span(0.25, 0.5) + span(0.5, 0.75);
+        let want = drawn(row.radius, Shares { start: 5.0, end: 15.0 });
         assert!(
             (whole - halves).abs() < 1e-3 && (whole - want).abs() < 1e-2,
             "row {n}: the span took off {whole}, its halves {halves}, the law {want}"

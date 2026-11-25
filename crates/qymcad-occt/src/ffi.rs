@@ -1,7 +1,7 @@
-//! THE ONE DOOR TO C++: the only `extern "C"` block of the program and the typed records it speaks in. Every entry of
-//! the C++ side (`cpp/*.cpp`, declared in `cpp/ffi.hpp`) is declared here, private to the crate, and is called only
-//! by the one safe wrapper module of its family in `crate::bridge`; nothing else in the crate holds a raw pointer of
-//! the bridge.
+//! THE ONE DOOR TO C++: the `extern "C"` block of the program (the questions' entries in `ask_calls`) and the typed
+//! records it speaks in. Every entry of the C++ side (`cpp/*.cpp`, declared in `cpp/ffi.hpp`) is declared here or in
+//! `ask_calls`, private to the crate, and is called only by the one safe wrapper module of its family in
+//! `crate::bridge`; nothing else in the crate holds a raw pointer of the bridge.
 //!
 //! The contract every entry keeps, on both sides (`docs/FFI.md` has the tables):
 //!

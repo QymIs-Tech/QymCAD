@@ -17,6 +17,7 @@ What a number the person types means, and how a number is shown back. A `Formula
 - `Code::new`, `Code::is_code`, `Code::fixed`, `code!`, `CODE_LIMIT` - the one grammar of a stored code, checked when made or when the program is built
 - `ValueSpec::judge`, `ValueSpec`, `Quantity`, `NumberKind`, `ZeroRule`, `Range::new` - what a value field takes, declared once, and the one judge of a number against it
 - `Limits` - the table of the program's size limits (formula, file and component depth, sketch length, pattern instances, thread turns, the depths and counts a file reader takes), each with the reason for its value
+- `shown_value` - a number rounded as it is shown, by the rounding of `format_value`: what a number dragged into a field holds
 - `format_value`, `DisplayNumber` - THE display of a number by its quantity in the person's style: the digits and the unit key
 - `plain_digits` - the digits of a number of no quantity (a count in a message, a volume, a scale)
 - `NumberStyle`, `unit_key` - the decimals of a length and of an angle; the unit written after a number of a quantity (mm, degrees)

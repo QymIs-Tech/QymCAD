@@ -60,11 +60,28 @@ impl HandleDrag {
 /// (`drag_cmd_arrow`), so a drag onto the base never lays a length of zero the extrusion refuses.
 const LEAST_SIDED_LENGTH: f64 = 0.1;
 
-/// How a field moves under a drag: the snap, and whether the handle drags a length or an angle.
+/// How a field moves under a drag: the snap, whether the handle drags a length or an angle, and how the number written
+/// is rounded.
 #[derive(Clone, Copy)]
 struct Law {
     snap: DragSnap,
     motion: RelationMotion,
+    shown: Shown,
+}
+
+/// How a number dragged into a field is rounded: to the decimals the person reads its quantity with
+/// ([`qymcad_value::shown_value`]), so the field reads the number it holds; as it is for a field of no known quantity.
+#[derive(Clone, Copy)]
+struct Shown {
+    numbers: qymcad_value::NumberStyle,
+    quantity: Option<qymcad_value::Quantity>,
+}
+
+impl Shown {
+    /// `value` as the field shows it.
+    fn of(self, value: f64) -> f64 {
+        self.quantity.map_or(value, |quantity| qymcad_value::shown_value(&self.numbers, quantity, value))
+    }
 }
 
 /// What a drag did to the fields.
@@ -94,12 +111,22 @@ pub(super) fn moved(host: &mut ToolHost, moved: &HandleMove, view: &HostView<'_>
         HandleSnap::Stepped => view.read().handle_snap(&tool.spec().id.bench, moved.held),
         HandleSnap::Free => DragSnap::Free,
     };
-    let law = Law { snap, motion };
+    let numbers = view.read().settings.numbers;
+    let shown_as = |field: &FieldKey| Shown { numbers, quantity: super::step::quantity_of(held, field, view) };
     let dragged = match &handle.drives {
-        Drives::Field(field) => by_amount(held, field, moved, law),
-        Drives::EachItem(field) => each_item(held, field, moved, law),
+        Drives::Field(field) => {
+            let law = Law { snap, motion, shown: shown_as(field) };
+            by_amount(held, field, moved, law)
+        }
+        Drives::EachItem(field) => {
+            let law = Law { snap, motion, shown: shown_as(field) };
+            each_item(held, field, moved, law)
+        }
         Drives::Direction(direction) => turned(held, moved, direction, view),
-        Drives::Sided(sided) => sided_by(held, sided, moved, view),
+        Drives::Sided(sided) => {
+            let shown = shown_as(&sided.field);
+            sided_by(held, sided, Sliding { moved, shown }, view)
+        }
         // an arrow clicked to flip its edge: a drag moves nothing
         Drives::FlipsLeg | Drives::Clicked => Dragged::Still,
     };
@@ -157,8 +184,8 @@ fn entry_by_amount(dragging: &mut Option<HandleDrag>, entry: &mut FieldEntry, mo
     let by = law.snap.amount(drag.raw, law.motion);
     let moved_input = match &drag.start {
         FieldInput::Parsed(input) if by.classify() == FpCategory::Zero => Some(input.clone()),
-        FieldInput::Parsed(input) => plus(input, by),
-        FieldInput::Empty => Some(ValueInput::Literal(by)),
+        FieldInput::Parsed(input) => plus(input, by, law.shown),
+        FieldInput::Empty => Some(ValueInput::Literal(law.shown.of(by))),
         FieldInput::Unreadable(_) | FieldInput::Words => None,
     };
     let Some(input) = moved_input else {
@@ -176,7 +203,8 @@ fn entry_by_amount(dragging: &mut Option<HandleDrag>, entry: &mut FieldEntry, mo
 /// was taken, the switch turned while the count stands behind the base and the field holding its distance from the
 /// base, as the old program's arrow of an extrusion did (`drag_cmd_arrow`: `set_flip(t < 0)`, the length `|t|`). The
 /// arrow points to the side in force, so a move of it after the turn counts the other way.
-fn sided_by(held: &mut HeldTool, sided: &SidedField, moved: &HandleMove, view: &HostView<'_>) -> Dragged {
+fn sided_by(held: &mut HeldTool, sided: &SidedField, sliding: Sliding<'_>, view: &HostView<'_>) -> Dragged {
+    let Sliding { moved, shown } = sliding;
     let Some(entry) = held.state.entry(&sided.field) else {
         return Dragged::Unknown(sided.field.clone());
     };
@@ -202,7 +230,7 @@ fn sided_by(held: &mut HeldTool, sided: &SidedField, moved: &HandleMove, view: &
     drag.raw += if now == drag.side { moved.by } else { -moved.by };
     let along = from + drag.raw;
     let side = if along < 0.0 { other(drag.side) } else { drag.side };
-    let length = along.abs().max(LEAST_SIDED_LENGTH);
+    let length = shown.of(along.abs()).max(LEAST_SIDED_LENGTH);
     let entry = FieldEntry::of_input(&ValueInput::Literal(length), FieldOrigin::Dragged).named(name);
     drag.laid = entry.input.clone();
     held.state.fields.insert(sided.field.clone(), entry);
@@ -211,6 +239,13 @@ fn sided_by(held: &mut HeldTool, sided: &SidedField, moved: &HandleMove, view: &
     }
     held.dragging = Some(drag);
     Dragged::Moved
+}
+
+/// A move of a sided arrow and how the length it writes is rounded.
+#[derive(Clone, Copy)]
+struct Sliding<'a> {
+    moved: &'a HandleMove,
+    shown: Shown,
 }
 
 /// Where a switch of the tool in hand stands as the bar shows it: as the person set it, else as the tool worked it
@@ -232,21 +267,23 @@ fn other(side: Lit) -> Lit {
     }
 }
 
-/// An input moved by `by`: a number by addition, a formula by a term added to it
+/// An input moved by `by`, rounded as the field shows it: a number by addition, a formula by a term added to it
 /// ([`qymcad_value::Formula::plus_literal`]), so the names it reads stay.
-fn plus(input: &ValueInput, by: f64) -> Option<ValueInput> {
+fn plus(input: &ValueInput, by: f64, shown: Shown) -> Option<ValueInput> {
     match input {
-        ValueInput::Literal(number) => Some(ValueInput::Literal(number + by)),
+        ValueInput::Literal(number) => Some(ValueInput::Literal(shown.of(number + by))),
         ValueInput::Formula(formula) => {
-            let moved = formula.plus_literal(by)?;
-            Some(moved.as_literal().map_or(ValueInput::Formula(moved), ValueInput::Literal))
+            let moved = formula.plus_literal(shown.of(by))?;
+            // a formula that folds into a number is that number, rounded as the field shows it
+            Some(moved.as_literal().map_or(ValueInput::Formula(moved), |number| ValueInput::Literal(shown.of(number))))
         }
     }
 }
 
 /// The direction three fields hold turned about the ring's axis, where the tool laid the ring, by the angle dragged
 /// (deg); the turned numbers written back, the names kept. Nothing moves while a field does not read as a number or
-/// the ring is not laid.
+/// the ring is not laid. The components of a direction are written as turned, not rounded: each turn starts from the
+/// numbers written, and a vector rounded every frame would drift off its length.
 fn turned(held: &mut HeldTool, moved: &HandleMove, direction: &DirectionFields, view: &HostView<'_>) -> Dragged {
     let Some(axis) = held.derived.handles.iter().find(|place| place.handle == moved.handle).map(|place| place.dir)
     else {

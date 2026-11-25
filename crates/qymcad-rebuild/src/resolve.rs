@@ -636,7 +636,8 @@ fn pick(one: Picked, live: &Live<'_>, found: &mut Vec<Found>) -> Option<NameId> 
             return carried(f.now, f.by);
         }
         let known = witness.map_or(&[][..], |w| w.before.neighbours(SeenAt { body: w.body, name: one.name }));
-        return by_neighbours(known, &pool, live).and_then(|now| carried(now, FoundBy::Neighbours));
+        return by_neighbours(neighbours::Around { known, pool: &pool }, live)
+            .and_then(|now| carried(now, FoundBy::Neighbours));
     }
     // THE OTHER PIECE of a split face or edge, when no place was seen
     live.names.other_piece(one.name, &pool).and_then(|now| carried(now, FoundBy::OtherPiece))

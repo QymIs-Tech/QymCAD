@@ -125,6 +125,23 @@ proptest! {
     }
 
     #[test]
+    fn every_number_rounded_as_shown_shows_as_it_did_and_stands_within_half_its_last_digit(
+        x in any_finite(),
+        quantity in proptest::sample::select(&QUANTITIES[..]),
+        style in any_style(),
+    ) {
+        let rounded = qymcad_value::shown_value(&style, quantity, x);
+        let places = decimals(style, quantity);
+        // the number itself has no more decimals than it is shown with: what it shows is what it is
+        let shown_digits: f64 = format_value(&style, quantity, x).unwrap().digits.parse().unwrap();
+        prop_assert_eq!(rounded.to_bits(), shown_digits.to_bits(), "{} for {}", rounded, x);
+        prop_assert_eq!(format_value(&style, quantity, rounded), format_value(&style, quantity, x));
+        prop_assert!((rounded - x).abs() <= half_unit(places, x), "{} for {}", rounded, x);
+        // rounded once it stays: what a field holds is what it shows
+        prop_assert_eq!(qymcad_value::shown_value(&style, quantity, rounded).to_bits(), rounded.to_bits());
+    }
+
+    #[test]
     fn a_number_that_is_not_finite_has_no_digits_and_no_stored_text(
         quantity in proptest::sample::select(&QUANTITIES[..]),
         x in proptest::sample::select(&[f64::NAN, f64::INFINITY, f64::NEG_INFINITY][..]),

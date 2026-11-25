@@ -200,7 +200,8 @@ std::vector<std::vector<TopoDS_Edge>> qym_chains_of(const QymShape& body, const 
 /// THE RULE OF A STOP INSIDE A TANGENT CHAIN: where the edges asked end inside the chain they run on into, the angle
 /// between the faces of the whole chain, read at stations along each edge, stays one within `tol::PARALLEL`, or the
 /// blend is refused `BlendStopAngleVaries` with the least and the most - its end is cut square only where the angle
-/// stays. Defined in `blend_stop.cpp`.
+/// stays. Read before the build and told only on a blend the kernel built, never on a run-out, which lays no cut at
+/// such a stop. Defined in `blend_stop.cpp`.
 QymStatus qym_stop_angle_held(const QymContext& cx, const QymShape& body, const BlendEdges& found,
                               const QymShapeAncestors& e2f);
 

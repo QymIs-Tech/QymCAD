@@ -168,6 +168,14 @@ pub fn format_value(style: &NumberStyle, quantity: Quantity, value: f64) -> Opti
     Some(DisplayNumber { digits, unit_key: unit_key(quantity) })
 }
 
+/// THE NUMBER `value` OF `quantity` AS IT IS SHOWN: rounded to the decimals `style` gives it, by the rounding of
+/// [`format_value`], so a number written into a field (a handle dragged) reads what it holds. `value` itself where it
+/// is not finite.
+#[must_use]
+pub fn shown_value(style: &NumberStyle, quantity: Quantity, value: f64) -> f64 {
+    format_value(style, quantity, value).and_then(|shown| shown.digits.parse().ok()).unwrap_or(value)
+}
+
 /// The digits of a number of no quantity (a count in a message, a volume, a scale factor) with `precision` digits at
 /// most; the same rounding and the same trimming as [`format_value`].
 #[must_use]

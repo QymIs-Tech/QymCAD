@@ -5,7 +5,9 @@
 //! boss); the stations run from end to end of the edge. An edge with no two faces of its own answers no section; a
 //! radius of no size is refused.
 
-use qymcad_kernel_port::{Answer, BodyKey, Combine, NameId, Question, RefusalReason, RibbonSection, StationCount};
+use qymcad_kernel_port::{
+    Answer, BodyKey, Combine, Junction, NameId, Question, RefusalReason, RibbonSection, StationCount,
+};
 use qymcad_math::{Length, Point3, Vec3};
 
 use crate::contract::fixture::{Ask, Kernel, Lands, Rod, block_at, block_work, rod_at};
@@ -115,7 +117,8 @@ fn the_seam_of_a_cylinder_has_no_two_faces_and_answers_no_section() {
     let mut k = Kernel::new();
     let rod = rod_at(Rod { radius: 5.0, height: 10.0 }, Point3::ORIGIN, Combine::NewBody);
     k.apply(Ask::new_body(BODY, rod)).expect("the cylinder");
-    let seam = k.edge(BODY, Point3 { x: 5.0, y: 0.0, z: 5.0 });
+    // the seam itself: the edge nearest a point never answers a seam
+    let seam = k.edges(BODY).into_iter().find(|e| e.junction == Junction::Seam).expect("the seam").edge.name;
     let sections = ribbon(&k, BODY, seam, 1.0);
     assert!(sections.is_empty(), "the seam answered {sections:?}");
 }

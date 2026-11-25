@@ -399,6 +399,7 @@ Doors:
 - `Code::new`, `Code::is_code`, `Code::fixed`, `code!`, `CODE_LIMIT` - the one grammar of a stored code, checked when made or when the program is built
 - `ValueSpec::judge`, `ValueSpec`, `Quantity`, `NumberKind`, `ZeroRule`, `Range::new` - what a value field takes, declared once, and the one judge of a number against it
 - `Limits` - the table of the program's size limits (formula, file and component depth, sketch length, pattern instances, thread turns, the depths and counts a file reader takes), each with the reason for its value
+- `shown_value` - a number rounded as it is shown, by the rounding of `format_value`: what a number dragged into a field holds
 - `format_value`, `DisplayNumber` - THE display of a number by its quantity in the person's style: the digits and the unit key
 - `plain_digits` - the digits of a number of no quantity (a count in a message, a volume, a scale)
 - `NumberStyle`, `unit_key` - the decimals of a length and of an angle; the unit written after a number of a quantity (mm, degrees)
@@ -429,7 +430,7 @@ Must not:
 | `qymcad_value::limits` | The table of the program's size limits, each with the reason for its value. | `Limits` |  |
 | `qymcad_value::names` | The one identifier rule: which characters make a name a formula can read. | `CaretWord`, `Ident`, `IdentError`, `Rename` | `as_str`, `caret_word`, `new`, `readable` |
 | `qymcad_value::parser` | Tokens -> the private tree of a formula. |  |  |
-| `qymcad_value::shown` | THE display of a number: the digits and the unit key of a value of a quantity, as the person set them, and the | `Decimals`, `DecimalsError`, `DisplayNumber`, `LengthUnit`, `NumberStyle` | `count`, `format_value`, `millimetres`, `new`, `plain_digits`, `typed`, `unit_key` |
+| `qymcad_value::shown` | THE display of a number: the digits and the unit key of a value of a quantity, as the person set them, and the | `Decimals`, `DecimalsError`, `DisplayNumber`, `LengthUnit`, `NumberStyle` | `count`, `format_value`, `millimetres`, `new`, `plain_digits`, `shown_value`, `typed`, `unit_key` |
 
 ## qymcad-kernel-port
 
@@ -1073,7 +1074,7 @@ Must not:
 | `qymcad_occt::ffi::questions` | The requests and answers of the entries that ask: question asks, their fixed answers and the rows a list answer of |  |  |
 | `qymcad_occt::ffi::recognised` | The request of `qym_build_recognised` and `qym_try_recognised`: a [`qymcad_meshfit::Recognition`] laid out for the |  |  |
 | `qymcad_occt::ffi::wire` | A code as it crosses the bridge: the conversion of a code enum to and from its number on the wire, and the `u32` |  |  |
-| `qymcad_occt::ffi` | THE ONE DOOR TO C++: the only `extern "C"` block of the program and the typed records it speaks in. Every entry of |  |  |
+| `qymcad_occt::ffi` | THE ONE DOOR TO C++: the `extern "C"` block of the program (the questions' entries in `ask_calls`) and the typed |  |  |
 | `qymcad_occt` | The only kernel: the one implementation of [`qymcad_kernel_port`] over OCCT (Open CASCADE Technology). |  |  |
 | `qymcad_occt::memo::tests` | THE MEMORY OF BLENDS IS BOUNDED BY BYTES: outcomes kept past [`HELD_BYTES`] of their inputs let the oldest go, an |  |  |
 | `qymcad_occt::memo` | THE OUTCOMES OF BLENDS KEPT, for every session of the factory: a fillet or a chamfer asked again of a body in the |  |  |
@@ -3333,7 +3334,7 @@ Doors:
 - `ToolView::undo_at_box`, `UndoAtBox`, `ToolEvent::Undo`, `Derived::box_undo`, `BoxUndo` - what Undo does while the box of a
   tool that declares it (a shape just drawn, a dimension) stands: the tool starts again, empty, and the document's last step
   is taken back when the box stood at a record of it
-- `HostView`, `HostView::read`, `ToolTable::of`, `ToolTable::get`, `ToolSettings::drag_steps`, `ToolSettings::setting`, `ToolSettings::setting_number`, `ToolSettings::setting_switch`, `ToolSettings::declared`, `ToolSettings::setting_choice` - what the host reads to answer an event; the tools by id; the snap steps of a drag; the value of a workbench's setting, which a hook reads through `ToolRead::settings` and a workbench through `BenchView::settings`
+- `HostView`, `HostView::read`, `ToolTable::of`, `ToolTable::get`, `ToolSettings::drag_steps`, `ToolSettings::setting`, `ToolSettings::setting_number`, `ToolSettings::setting_switch`, `ToolSettings::declared`, `ToolSettings::setting_choice` - what the host reads to answer an event; the tools by id; the snap steps of a drag and the decimals a number dragged into a field is rounded to (`ToolSettings::numbers`); the value of a workbench's setting, which a hook reads through `ToolRead::settings` and a workbench through `BenchView::settings`
 - `PreviewJob`, `ApplyJob`, `PreviewTicket`, `ApplyTicket`, `PreviewAnswer`, `ApplyAnswer`, `ApplyOutcome`, `GestureJob`, `GestureStage` - the preview and Apply jobs the frame runs and the answers it feeds back
 - `Tool`, `FrameHooks` - the hooks of a tool, pure functions of the state, the event and a read view (a mode chosen, a switch set and the state it moves the tool to among them); a hook not answered keeps its default
 - `ToolRead::checking`, `ToolRead::component`, `ToolRead::part`, `ToolRead::worked_world`, `ToolRead::number`, `ToolRead::stored`, `ToolRead::switch`, `ToolRead::drag_snap` - what a hook reads: the check context, the component and part worked in and where the component stands, a typed value as a number, a stored value, a path-bar switch, the drag snap

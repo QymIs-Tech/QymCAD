@@ -340,8 +340,12 @@ fn a_wall_outward_over_a_concave_rounding_it_swallows_is_built() {
     let came = k.apply(Ask::on(Lands { body: WALL, from: BLOCK }, work, Intent::ChangesFaces));
     let sound = came.as_ref().ok().map(|_| k.ask(&Question::Validity { body: BodyKey::from_bits(WALL) }));
     // the wall grows the plate by 2 every way but up, and its rim stands level with the open top of the boss
-    let bounds = k.ask(&Question::Bounds { body: BodyKey::from_bits(WALL), reading: BoxReading::Exact });
-    let span = if let Answer::Bounds(Box3::Spanned(span)) = bounds { Some(span) } else { None };
+    // asked only of a wall that landed: the refusal is what a wall that did not land tells
+    let bounds = came
+        .as_ref()
+        .ok()
+        .map(|_| k.ask(&Question::Bounds { body: BodyKey::from_bits(WALL), reading: BoxReading::Exact }));
+    let span = if let Some(Answer::Bounds(Box3::Spanned(span))) = bounds { Some(span) } else { None };
     let grown =
         span.is_some_and(|b| (b.min.x + 2.0).abs() < 1e-3 && (b.min.z + 2.0).abs() < 1e-3 && b.max.z < 10.0 + 1e-3);
     assert!(

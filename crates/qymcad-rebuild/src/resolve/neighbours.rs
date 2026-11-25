@@ -27,10 +27,20 @@ pub(super) fn neighbours_of(face: NameId, live: &Live<'_>) -> Vec<NameId> {
 /// shared edge never decides; and at least half of those kept.
 const NEIGHBOURS_AT_LEAST: usize = 2;
 
+/// The faces a lost face was found among: its old neighbours `known`, and the faces it may be now `pool`.
+#[derive(Clone, Copy)]
+pub(super) struct Around<'a> {
+    /// Its old neighbours.
+    pub(super) known: &'a [NameId],
+    /// The faces it may be now.
+    pub(super) pool: &'a [NameId],
+}
+
 /// THE FACE OF `pool` A LOST FACE'S OLD NEIGHBOURS NAME: the one face sharing edges with the most of the faces in
 /// `known`, at least [`NEIGHBOURS_AT_LEAST`] and half of them - the floor of a pocket an edit above renamed and moved,
 /// still between its four walls. None where no face reaches that, or two reach it alike: never guessed.
-pub(super) fn by_neighbours(known: &[NameId], pool: &[NameId], live: &Live<'_>) -> Option<NameId> {
+pub(super) fn by_neighbours(around: Around<'_>, live: &Live<'_>) -> Option<NameId> {
+    let Around { known, pool } = around;
     if known.len() < NEIGHBOURS_AT_LEAST {
         return None;
     }

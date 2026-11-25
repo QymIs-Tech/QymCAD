@@ -226,8 +226,10 @@ void qym_after_the_recipe(const QymShape& q, QymCounters& next) noexcept {
 }
 
 
-/// THE FACE BESIDE EACH FREE EDGE OF A SHEET, carried to the edges of the result made from it: a piece of an edge keeps
-/// the face its whole stood against, an edge left as it was keeps its own.
+}  // namespace
+
+// THE FACE BESIDE EACH FREE EDGE OF A SHEET, carried to the edges of the result made from it: a piece of an edge keeps
+// the face its whole stood against, an edge left as it was keeps its own.
 void qym_carry_beside(QymHistory& history, const QymShape& source, const TopoDS_Shape& res, QymLabels& out) {
     if (source.beside.IsEmpty()) return;
     QymShapeIndex kept;
@@ -239,8 +241,6 @@ void qym_carry_beside(QymHistory& history, const QymShape& source, const TopoDS_
             if (kept.Contains(pc.Value()) && !out.IsBound(pc.Value())) out.Bind(pc.Value(), it.Value());
     }
 }
-
-}  // namespace
 
 // The labels of type `type` carried through the merging of a monolith, the new elements numbered.
 QymLabels qym_through_merge(QymHistory& history, const TopoDS_Shape& in, const TopoDS_Shape& res, TopAbs_ShapeEnum type,

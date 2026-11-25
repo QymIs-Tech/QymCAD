@@ -83,7 +83,7 @@ std::unique_ptr<QymShape> placed(const QymShape& own, const gp_Trsf& t, Copy kin
 constexpr double QYM_GLUE_OVERLAP = 1.e-6;
 /// How far the volume of a glued union may stand off the sum of the volumes of its bodies, as a share of that sum: a
 /// union of bodies that only touch loses nothing; glued where they cut one another, ten overlapping cylinders came to
-/// 785 of 7118 mm^3, sound.
+/// 785 of 3444.33 mm^3, sound.
 constexpr double QYM_GLUE_VOLUME = 1.e-6;
 
 /// WHETHER THE BODIES OF A UNION ONLY TOUCH: no two boxes run into one another past a hair along all three axes - tiles

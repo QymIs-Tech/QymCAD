@@ -5,6 +5,19 @@ use super::{
     NameEntry, PerItemField, Product, ToolHost, refresh, said, unknown, usual,
 };
 
+/// THE QUANTITY THE FIELD `field` OF THE TOOL IN HAND TAKES as it stands (a length, an angle, a count): what a number
+/// typed into it is read as and a number dragged into it is rounded as. `None` for a field of words or one the tool
+/// does not declare.
+pub(in crate::host) fn quantity_of(
+    held: &super::HeldTool,
+    field: &crate::FieldKey,
+    view: &HostView<'_>,
+) -> Option<qymcad_value::Quantity> {
+    let spec = held.tool.spec().field(field)?;
+    let draft = held.product.as_ref().and_then(Product::request);
+    usual::field_value_spec(spec, draft, &held.state.editing, &view.doc).map(|spec| spec.quantity)
+}
+
 /// Text typed into a field: read once, the name row kept, the keyboard in the field.
 pub(super) fn typed_in(host: &mut ToolHost, typed: FieldTyped, view: &HostView<'_>) -> Vec<HostEffect> {
     let Some(held) = host.held.as_mut() else {
@@ -23,11 +36,7 @@ pub(super) fn typed_in(host: &mut ToolHost, typed: FieldTyped, view: &HostView<'
     let entry = if words {
         FieldEntry::words(&typed.text, FieldOrigin::Typed)
     } else {
-        let draft = held.product.as_ref().and_then(Product::request);
-        let quantity = spec
-            .and_then(|field| usual::field_value_spec(field, draft, &held.state.editing, &view.doc))
-            .map(|spec| spec.quantity);
-        FieldEntry::typed(&typed.text, FieldOrigin::Typed, quantity)
+        FieldEntry::typed(&typed.text, FieldOrigin::Typed, quantity_of(held, &typed.field, view))
     };
     held.state.fields.insert(typed.field.clone(), entry.named(name));
     if let Some(next) = held.tool.hooks().and_then(|hooks| hooks.typed(&held.state, &typed.field)) {
@@ -43,10 +52,7 @@ pub(super) fn typed_at(host: &mut ToolHost, typed: ItemTyped, view: &HostView<'_
         return Vec::new();
     };
     let field = &typed.at.field;
-    let quantity = held.tool.spec().field(field).and_then(|spec| {
-        let draft = held.product.as_ref().and_then(Product::request);
-        usual::field_value_spec(spec, draft, &held.state.editing, &view.doc).map(|spec| spec.quantity)
-    });
+    let quantity = quantity_of(held, field, view);
     let per = match held.tool.spec().field(field).map(|f| &f.value) {
         Some(FieldValue::PerItem(per)) => per.clone(),
         Some(FieldValue::Op(_) | FieldValue::Own(_) | FieldValue::Words) | None => {

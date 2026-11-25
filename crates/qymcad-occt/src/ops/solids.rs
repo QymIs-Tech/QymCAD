@@ -103,19 +103,30 @@ fn round_turned_over(ocx: &OpCx<'_>, walled: Walled<'_>, ask: &ShellAsk) -> Resu
         if turned <= tol::SAME_POINT.mm || smallest.is_some_and(|r| radius >= r.mm) {
             continue;
         }
-        if bore_on(ocx, made, axis, Length::mm(turned))? {
+        if bore_on(ocx, made, BoreAt { axis, radius: Length::mm(turned), round: name })? {
             smallest = Some(Length::mm(radius));
         }
     }
     Ok(smallest)
 }
 
+/// Where a bore a wall turned inside out would stand: about the axis of the round face `round`, of `radius`.
+#[derive(Clone, Copy)]
+struct BoreAt {
+    axis: qymcad_math::AxisLine,
+    radius: Length,
+    round: qymcad_kernel_port::NameId,
+}
+
 /// Whether `made` holds a round face of radius `radius` about the line `axis`: the bore a wall turned inside out
 /// leaves, unnamed as the kernel made it (measured: the bore of radius 1 in a shaft of 5 walled 6 inward carried no
-/// name), so told by its place - its middle `radius` off the line, its normal there along the line from the axis.
-fn bore_on(ocx: &OpCx<'_>, made: &Shape, axis: qymcad_math::AxisLine, radius: Length) -> Result<bool, Refused> {
+/// name), so told by its place - its middle `radius` off the line, its normal there along the line from the axis. The
+/// round face itself, kept in the wall, is no bore: a wall of 2 over a rounding R1 turns it through exactly its own
+/// radius, and the rounding left on the outside of the wall stands where the bore would.
+fn bore_on(ocx: &OpCx<'_>, made: &Shape, at: BoreAt) -> Result<bool, Refused> {
+    let BoreAt { axis, radius, round } = at;
     for face in bridge::faces(ocx.cx, made)? {
-        if face.kind != SurfaceKind::Cylinder {
+        if face.kind != SurfaceKind::Cylinder || face.label.name() == Some(round) {
             continue;
         }
         let out = face.at - axis.nearest(face.at);

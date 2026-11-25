@@ -430,7 +430,7 @@ THE STEP BACK OF AN OPERATION WITH A SIZE. OCCT fails exactly at the boundary of
   - `pub(crate) fn as_asked(shape: Shape) -> Attempted` - `shape` built at the size asked, the strips of a crack cleaned.
 - `fn strip(size: Length, factor: f64) -> Length` - THE STRIPS A STEP BACK LEAVES. The asked size eats a face whole - a chamfer of 10 x 30 across the top of a step 30 deep and 10 high - and is refused; a hair smaller it builds and leaves that face standing as a strip as wide as the step: 3e-4 mm at 1 - 1e-5 of 30.
 - `pub(crate) fn attempt(sized: &Sized<'_>) -> Result<Attempted, Refused>` - The work at the asked size; refused there, the exact limiting construction; refused again, the work at each step back in turn.
-- `fn told_as_is(reason: &RefusalReason) -> bool` - Whether `reason` is told as it is, never tried at the limit or stepped back over: a stop, and a refusal of what was asked that no size mends - a reference face apart from the edges, an angle past the faces of an edge, faces meeting smoothly under a chord, two radii along one chain of tangent edges (every radius stepped back by one factor stays apart).
+- `fn told_as_is(reason: &RefusalReason) -> bool` - Whether `reason` is told as it is, never tried at the limit or stepped back over: a stop, and a refusal of what was asked that no size mends - a reference face apart from the edges, an angle past the faces of an edge, faces meeting smoothly under a chord, two radii along one chain of tangent edges (every radius stepped back by one factor stays apart), a stop inside a tangent chain whose faces meet at a varying angle (no size makes the angle one).
 
 ## `qymcad_occt::door`
 
@@ -821,7 +821,7 @@ A code as it crosses the bridge: the conversion of a code enum to and from its n
 
 ## `qymcad_occt::ffi`
 
-THE ONE DOOR TO C++: the only `extern "C"` block of the program and the typed records it speaks in. Every entry of
+THE ONE DOOR TO C++: the `extern "C"` block of the program (the questions' entries in `ask_calls`) and the typed
 
 - `const _: [(); 8]`
 - `impl<T> QymSlice<T>`
@@ -1190,7 +1190,8 @@ The operations that carve or grow a solid from numbers and named faces: holes, h
 - `fn no_wall(step: &'static str) -> Refused` - The refusal of a wall the kernel handed back as no wall - a sheet, or a body hollowed of nothing - at `step`.
 - `struct Walled` - A body walled by a shell: the body asked of, and the walled body made of it.
 - `fn round_turned_over(ocx: &OpCx<'_>, walled: Walled<'_>, ask: &ShellAsk) -> Result<Option<Length>, Refused>` - THE ROUND WALL A SHELL TURNS INSIDE OUT: the smallest radius of a round face kept closed whose wall the offset carries past its axis - a shaft for an inward wall, a bore for an outward one, either for a centred wall at half the thickness - told by the wall `made`: OCCT builds such a wall without a word, a shell of 6 inward of a cylinder of radius 5 came back sound with a bore of radius 1 on the cylinder's axis where its inner wall turned through it, 12.6 mm^3 taken out of 785.
-- `fn bore_on(ocx: &OpCx<'_>, made: &Shape, axis: qymcad_math::AxisLine, radius: Length) -> Result<bool, Refused>` - Whether `made` holds a round face of radius `radius` about the line `axis`: the bore a wall turned inside out leaves, unnamed as the kernel made it (measured: the bore of radius 1 in a shaft of 5 walled 6 inward carried no name), so told by its place - its middle `radius` off the line, its normal there along the line from the axis.
+- `struct BoreAt` - Where a bore a wall turned inside out would stand: about the axis of the round face `round`, of `radius`.
+- `fn bore_on(ocx: &OpCx<'_>, made: &Shape, at: BoreAt) -> Result<bool, Refused>` - Whether `made` holds a round face of radius `radius` about the line `axis`: the bore a wall turned inside out leaves, unnamed as the kernel made it (measured: the bore of radius 1 in a shaft of 5 walled 6 inward carried no name), so told by its place - its middle `radius` off the line, its normal there along the line from the axis.
 - `pub(super) fn shell(ocx: &mut OpCx<'_>, ask: &ShellAsk) -> Result<Made, Refused>` - A SHELL: the faces opened, walls of the thickness left, each inner wall named after the face it is the image of.
 - `pub(super) fn thicken(ocx: &mut OpCx<'_>, ask: &ThickenAsk) -> Result<Made, Refused>` - A THICKENING: a face made a plate, joined into the part it was taken from when asked, so the part stays one body.
 

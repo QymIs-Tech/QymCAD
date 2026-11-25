@@ -137,6 +137,8 @@ pub struct ToolSettings {
     pub kept: BTreeMap<ToolId, Remembered>,
     /// The snap section of the settings: the steps of the grid and of a turn a handle and a drag snap to.
     pub snap: SnappingSettings,
+    /// How the person reads numbers: the decimals a number dragged into a field is rounded to.
+    pub numbers: qymcad_value::NumberStyle,
 }
 
 impl ToolSettings {

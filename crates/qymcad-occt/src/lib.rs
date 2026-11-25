@@ -20,7 +20,8 @@
 //!   byte for byte on a hit.
 //! - `bridge`: one safe wrapper module per family of C++ entries, the only code besides `ffi` that holds a raw
 //!   pointer of the bridge; each owns its `unsafe` with a `SAFETY` comment on every block.
-//! - `ffi`: the only `extern "C"` block of the program and its records, checked for layout when the crate compiles.
+//! - `ffi`: the `extern "C"` blocks of the program (the questions' entries in `ffi::ask_calls`) and their records,
+//!   checked for layout when the crate compiles.
 //!
 //! The contract of the bridge, entry by entry, with the C++ file that implements each entry and the reason table, is
 //! `docs/FFI.md` in this crate.

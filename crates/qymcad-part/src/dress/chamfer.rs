@@ -484,7 +484,7 @@ impl Chamfer {
         let one = |pick: &SizedPick| EdgeOwnChamfer { edge: TopoRef::one(pick.pick), size: pick.size.clone() };
         if form != Form::Leg {
             return Ok(sets_of_equal(
-                self.edges_of_the_moment(at, &edges, &faces),
+                self.edges_of_the_moment(at, SizedPicks { edges: &edges, faces: &faces }),
                 |a, b| a.size == b.size,
                 |set| &mut set.edge,
             ));
@@ -514,12 +514,8 @@ impl Chamfer {
 
     /// The edges of the moment of a chamfer of two numbers, each once at its size: an edge picked at its own, an edge
     /// of a face picked at the face's.
-    fn edges_of_the_moment(
-        &self,
-        at: SizedAt<'_, '_>,
-        edges: &[SizedPick],
-        faces: &[SizedPick],
-    ) -> Vec<EdgeOwnChamfer> {
+    fn edges_of_the_moment(&self, at: SizedAt<'_, '_>, picks: SizedPicks<'_>) -> Vec<EdgeOwnChamfer> {
+        let SizedPicks { edges, faces } = picks;
         let of_face = |face: &SizedPick| {
             let edges = TopoRef {
                 query: TopoQuery::Adjacent { faces: Box::new(TopoQuery::Pick(face.pick)) },
@@ -574,6 +570,13 @@ fn put_sizes(
 struct Laid {
     groups: Vec<u32>,
     holding: Vec<u32>,
+}
+
+/// The picks of a chamfer of two numbers, each with its size: the edges picked and the faces picked.
+#[derive(Clone, Copy)]
+struct SizedPicks<'a> {
+    edges: &'a [SizedPick],
+    faces: &'a [SizedPick],
 }
 
 /// Where the sizes of the picks of a chamfer are read: its inputs, the document, the body and the form of its size.

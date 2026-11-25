@@ -4,12 +4,15 @@
 
 #include "naming.hpp"
 
+#include <BRepBuilderAPI_Copy.hxx>
 #include <BRep_Tool.hxx>
 #include <Geom2d_Curve.hxx>
 #include <Geom_Surface.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <TopExp.hxx>
 #include <TopoDS.hxx>
+
+#include <optional>
 
 namespace {
 
@@ -105,26 +108,55 @@ occ::handle<ShapeUpgrade_UnifySameDomain> qym_merge_same_domain(const TopoDS_Sha
 /// A MONOLITH: after a boolean, COPLANAR faces and COLLINEAR edges merged (`qym_merge_same_domain`). Without it
 /// the seam left by a fuse or a cut keeps doubled edges, and the tools (chamfer, fillet, shell) see "two edges instead
 /// of one" - the body becomes unusable. Labels are carried through the history of the merging by the one carrying of
-/// the bridge; the Named labels of faces that gave way are recorded as absorbed. A merging that fails leaves the shape
-/// as it was, no worse than before; the failure is not the operation's.
+/// the bridge; the Named labels of faces that gave way are recorded as absorbed. A merging that fails, or that leaves
+/// a body not sound where the shape was sound, leaves the shape as it was, no worse than before; the failure is not the
+/// operation's.
+///
+/// THE MERGING WORKS ON A COPY OF ITS OWN, its labels and the faces the operation made carried through the copy's
+/// history: the result of a boolean shares the sub-shapes it did not touch with its operands, which are bodies held,
+/// and the healing inside the merging writes into the edges it is handed - a ball of R4 cut out at a point of the
+/// surface of a held ball of R10 lost the curve on its face of the degenerate edge of the held ball's pole
+/// (`ShapeFix_ComposeShell` clears it in place), and every later boolean of the held ball came out empty. Merged the
+/// same, that body came out not sound and of the whole small ball less (3920.71 for 4072.94 mm^3): the shape unmerged
+/// stands.
 void qym_unify(QymShape& q) {
     TopoDS_Shape merged;
     QymLabels faces;
     QymLabels edges;
     QymSplits splits;
     std::vector<QymAbsorbedRow> absorbed = q.absorbed;
+    std::optional<QymShapeSet> fresh;
+    QymLabels beside;
     const QymStatus done = qym_guarded("result/unify", [&]() -> QymStatus {
+        // the copy, with its geometry, followed by its history from the shape as it stands: labels and the faces the
+        // operation made are carried through it as through the merging
+        BRepBuilderAPI_Copy copier(q.shape, true);
+        const TopoDS_Shape copy = copier.Shape();
+        QymBuilderHistory copied(copier);
         // the round faces of one surface laid on one first: the merging joins only faces on one surface object
         // whose lines run on across the edge between them (`naming_surfaces.cpp`)
         QymStatus said = qym_fault("result/unify", "the merging gave nothing");
-        qym_round_faces_laid(q.shape, [&](const TopoDS_Shape& laid, QymHistory& relaid) {
+        qym_round_faces_laid(copy, [&](const TopoDS_Shape& laid, QymHistory& relaid) {
             const occ::handle<ShapeUpgrade_UnifySameDomain> uni = qym_merge_same_domain(laid, nullptr);
             if (uni->Shape().IsNull()) return;
+            // a merging that spoils a sound body is not taken: checked whole only where the merged one fails
+            if (!qym_sound(uni->Shape(), QymParallel::Pool) && qym_sound(copy, QymParallel::Pool)) {
+                said = qym_fault("result/unify", "the merging left a body that is not sound");
+                return;
+            }
             QymToolsHistory merging(uni->History());
-            QymChainHistory history(relaid, merging);
+            QymChainHistory then(relaid, merging);
+            QymChainHistory history(copied, then);
             faces = qym_through_merge(history, q.shape, uni->Shape(), TopAbs_FACE, q.faces, &absorbed);
             edges = qym_through_merge(history, q.shape, uni->Shape(), TopAbs_EDGE, q.edges, nullptr);
             splits = qym_splits_through(history, q.shape, q, faces);
+            qym_carry_beside(history, q, uni->Shape(), beside);
+            if (q.fresh) {
+                fresh.emplace();
+                for (QymShapeSet::Iterator it(*q.fresh); it.More(); it.Next())
+                    for (QymShapeList::Iterator im(history.Modified(it.Key())); im.More(); im.Next())
+                        fresh->Add(im.Value());
+            }
             merged = uni->Shape();
             said = qym_ok();
         });
@@ -137,6 +169,8 @@ void qym_unify(QymShape& q) {
     q.split_of = splits.of;
     q.split_index = splits.index;
     q.absorbed = absorbed;
+    q.fresh = fresh;
+    q.beside = beside;
     // the carrying binds the elements that merged away too: only what stands in the monolith keeps a label
     qym_keep_standing(q.shape, TopAbs_FACE, q.faces);
     qym_keep_standing(q.shape, TopAbs_EDGE, q.edges);

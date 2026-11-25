@@ -519,16 +519,20 @@ A handle dragged: the fields it drives moved by the drag, by the law its spec na
   - `pub(super) fn held(&self) -> super::DraggedHandle<'_>` - The handle held and the value it stands for.
   - `fn goes_on(&self, moved: &HandleMove, laid: &FieldInput) -> bool` - Whether this drag is of the handle `moved` moves, at the same value, and the field still holds `laid`.
 - `const LEAST_SIDED_LENGTH: f64` - The least length a drag of a sided arrow lays: the old program's arrow of an extrusion held 0.1 mm at least (`drag_cmd_arrow`), so a drag onto the base never lays a length of zero the extrusion refuses.
-- `struct Law` - How a field moves under a drag: the snap, and whether the handle drags a length or an angle.
+- `struct Law` - How a field moves under a drag: the snap, whether the handle drags a length or an angle, and how the number written is rounded.
+- `struct Shown` - How a number dragged into a field is rounded: to the decimals the person reads its quantity with ([`qymcad_value::shown_value`]), so the field reads the number it holds; as it is for a field of no known quantity.
+- `impl Shown`
+  - `fn of(self, value: f64) -> f64` - `value` as the field shows it.
 - `enum Dragged` - What a drag did to the fields.
 - `pub(super) fn moved(host: &mut ToolHost, moved: &HandleMove, view: &HostView<'_>) -> Vec<HostEffect>` - A handle dragged: the fields it drives moved, the stage worked out again.
 - `fn by_amount(held: &mut HeldTool, field: &FieldKey, moved: &HandleMove, law: Law) -> Dragged` - One field moved by the amount dragged since the handle was taken, snapped by the law; a formula stays a formula.
 - `fn each_item(held: &mut HeldTool, field: &FieldKey, moved: &HandleMove, law: Law) -> Dragged` - The number of the value of a field given per item the handle stands for moved by the amount dragged: the item opens at the number of the field where it holds none of its own; the first value, or a handle of no value, moves the field itself.
 - `fn entry_by_amount(dragging: &mut Option<HandleDrag>, entry: &mut FieldEntry, moved: &HandleMove, law: Law) -> Dragged` - `entry` moved by the amount dragged since the handle was taken, snapped by the law; a formula stays a formula.
-- `fn sided_by(held: &mut HeldTool, sided: &SidedField, moved: &HandleMove, view: &HostView<'_>) -> Dragged` - A sided length moved by the amount dragged: counted from the base along the side the switch stood at when the arrow was taken, the switch turned while the count stands behind the base and the field holding its distance from the base, as the old program's arrow of an extrusion did (`drag_cmd_arrow`: `set_flip(t < 0)`, the length `\|t\|`).
+- `fn sided_by(held: &mut HeldTool, sided: &SidedField, sliding: Sliding<'_>, view: &HostView<'_>) -> Dragged` - A sided length moved by the amount dragged: counted from the base along the side the switch stood at when the arrow was taken, the switch turned while the count stands behind the base and the field holding its distance from the base, as the old program's arrow of an extrusion did (`drag_cmd_arrow`: `set_flip(t < 0)`, the length `\|t\|`).
+- `struct Sliding` - A move of a sided arrow and how the length it writes is rounded.
 - `pub(super) fn side_of(held: &HeldTool, switch: &SwitchKey) -> Lit` - Where a switch of the tool in hand stands as the bar shows it: as the person set it, else as the tool worked it out, else its spec's default ([`super::ToolView::lit`]).
 - `fn other(side: Lit) -> Lit` - The other side.
-- `fn plus(input: &ValueInput, by: f64) -> Option<ValueInput>` - An input moved by `by`: a number by addition, a formula by a term added to it ([`qymcad_value::Formula::plus_literal`]), so the names it reads stay.
+- `fn plus(input: &ValueInput, by: f64, shown: Shown) -> Option<ValueInput>` - An input moved by `by`, rounded as the field shows it: a number by addition, a formula by a term added to it ([`qymcad_value::Formula::plus_literal`]), so the names it reads stay.
 - `fn turned(held: &mut HeldTool, moved: &HandleMove, direction: &DirectionFields, view: &HostView<'_>) -> Dragged` - The direction three fields hold turned about the ring's axis, where the tool laid the ring, by the angle dragged (deg); the turned numbers written back, the names kept.
 
 ## `qymcad_tool::host::items`
@@ -696,6 +700,7 @@ A click on nothing or beside what the tool takes, and the words of the event bef
 
 A value typed into a field of the tool, at an item of a list of fields, or a name typed into a name row.
 
+- `pub(in crate::host) fn quantity_of(held: &super::HeldTool, field: &crate::FieldKey, view: &HostView<'_>) -> Option<qymcad_value::Quantity>` - THE QUANTITY THE FIELD `field` OF THE TOOL IN HAND TAKES as it stands (a length, an angle, a count): what a number typed into it is read as and a number dragged into it is rounded as.
 - `pub(super) fn typed_in(host: &mut ToolHost, typed: FieldTyped, view: &HostView<'_>) -> Vec<HostEffect>` - Text typed into a field: read once, the name row kept, the keyboard in the field.
 - `pub(super) fn typed_at(host: &mut ToolHost, typed: ItemTyped, view: &HostView<'_>) -> Vec<HostEffect>` - Text typed into the field of one value of a slot: read once; empty text gives the value back its field's number.
 - `pub(super) fn named_in(host: &mut ToolHost, named: FieldNamed, view: &HostView<'_>) -> Vec<HostEffect>` - Text typed into the name row of a field; empty takes the name away: the name the document holds for the field's value, when it holds one, goes with the step ([`NameEntry::Cleared`]), as the released name row took it away.

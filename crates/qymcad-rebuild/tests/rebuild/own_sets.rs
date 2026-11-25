@@ -82,9 +82,17 @@ fn an_edge_given_a_radius_of_its_own_off_the_edges_of_the_fillet_is_refused_in_w
     assert!(state.contains("rebuild-edge-set-off-edges"), "a radius off the edges of the fillet: {state}");
 }
 
+/// Where a span starts and ends, shares of its edge.
+#[derive(Clone, Copy)]
+struct SpanShares {
+    start: f64,
+    end: f64,
+}
+
 /// A fillet R1 of the first edge of the block over the span from `start` to `end`, the edges of `own` given a span of
 /// their own of 0.1 to 0.4 each, and how the node came out, as said.
-fn span_state(start: f64, end: f64, own: usize) -> String {
+fn span_state(span: SpanShares, own: usize) -> String {
+    let SpanShares { start, end } = span;
     let mut bench = Bench::new("fillet-spans");
     let block = bench.block(BLOCK);
     let lines = bench.body(block).lines.clone();
@@ -124,12 +132,12 @@ fn span_state(start: f64, end: f64, own: usize) -> String {
 /// edge given one span of its own, are built.
 #[test]
 fn a_span_of_a_fillet_that_cannot_be_is_refused_in_words_and_one_that_can_is_built() {
-    let backwards = span_state(0.6, 0.4, 0);
+    let backwards = span_state(SpanShares { start: 0.6, end: 0.4 }, 0);
     assert!(backwards.contains("rebuild-span-backwards"), "a span ending before it starts: {backwards}");
-    let twice = span_state(0.25, 0.75, 2);
+    let twice = span_state(SpanShares { start: 0.25, end: 0.75 }, 2);
     assert!(twice.contains("rebuild-edge-span-twice"), "an edge given two spans of its own: {twice}");
     for own in [0, 1] {
-        let built = span_state(0.25, 0.75, own);
+        let built = span_state(SpanShares { start: 0.25, end: 0.75 }, own);
         assert!(built.contains("Built"), "{own} spans of its own: {built}");
     }
 }

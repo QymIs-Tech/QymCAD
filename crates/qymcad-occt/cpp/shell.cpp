@@ -158,7 +158,6 @@ static bool walled_the_way(const QymShape& made, const Walls& walls) {
 /// back a body its wall did not change.
 static std::unique_ptr<QymShape> thick_solid(BRepOffsetAPI_MakeThickSolid& mk, const QymResultSpec& spec,
                                              const Walls& walls, BRepOffset_Error& told) {
-    mk.Build();
     // the cause the kernel told of an offset that failed, kept for the refusal when no attempt builds
     if (mk.MakeOffset().Error() != BRepOffset_NoError) told = mk.MakeOffset().Error();
     if (!mk.IsDone() || mk.Shape().IsNull()) return nullptr;
@@ -221,6 +220,23 @@ static bool all_flat(const TopoDS_Shape& shape) {
     return true;
 }
 
+/// ONE ATTEMPT OF THE KERNEL AT A WALL, its fault its own failure: an exception of the kernel inside it (a prism of no
+/// length where a face open runs on tangentially, a map read for a face it never held, a fault of the boolean of its
+/// edges) gives no wall, and the attempts after it are tried; let through, it ended the shell as a fault of the kernel
+/// before any other way was tried (a block of 10 with an edge rounded R1, opened at its top and walled 0.5 inward, came
+/// to a fault where the older mode builds it, 187.535 mm^3). Only the kernel's work runs inside: the bridge's own
+/// history and labels of what it built run outside, so a fault of the bridge is told as one.
+template <class Attempt>
+static bool built(Attempt attempt) {
+    try {
+        OCC_CATCH_SIGNALS
+        attempt();
+        return true;
+    } catch (Standard_Failure const&) {
+        return false;
+    }
+}
+
 /// THE WALL BY THE THICK SOLID of OCCT, the three ways it is asked in turn; none where all three give up.
 ///
 /// THE FACES EXTENDED TO THEIR INTERSECTION where the rounded join rounds what was sharp: a block of 10 opened on top,
@@ -233,13 +249,20 @@ static std::unique_ptr<QymShape> thick_walls(const Walls& walls, const QymResult
     const QymShapeList& open = walls.open;
     const double offset = walls.offset;
     BRepOffsetAPI_MakeThickSolid met;
-    met.MakeThickSolidByJoin(body.shape, open, offset, SHELL_JOIN_TOLERANCE, BRepOffset_Skin, true,
-                             false, GeomAbs_Intersection);
-    std::unique_ptr<QymShape> sharp = thick_solid(met, spec, walls, told);
+    std::unique_ptr<QymShape> sharp = built([&] {
+        met.MakeThickSolidByJoin(body.shape, open, offset, SHELL_JOIN_TOLERANCE, BRepOffset_Skin, true, false,
+                                 GeomAbs_Intersection);
+        met.Build();
+    }) ? thick_solid(met, spec, walls, told)
+       : nullptr;
     {
         BRepOffsetAPI_MakeThickSolid rounded;
-        rounded.MakeThickSolidByJoin(body.shape, open, offset, SHELL_JOIN_TOLERANCE);
-        if (std::unique_ptr<QymShape> made = thick_solid(rounded, spec, walls, told)) {
+        std::unique_ptr<QymShape> made = built([&] {
+            rounded.MakeThickSolidByJoin(body.shape, open, offset, SHELL_JOIN_TOLERANCE);
+            rounded.Build();
+        }) ? thick_solid(rounded, spec, walls, told)
+           : nullptr;
+        if (made) {
             // and only a sound one: walls met by intersection have left a face with no triangles
             const bool sharp_is_better = sharp &&
                                          qym_count(sharp->shape, TopAbs_FACE) < qym_count(made->shape, TopAbs_FACE) &&
@@ -250,9 +273,12 @@ static std::unique_ptr<QymShape> thick_walls(const Walls& walls, const QymResult
     if (sharp) return sharp;
     // a looser tolerance, and the internal edges removed
     BRepOffsetAPI_MakeThickSolid loose;
-    loose.MakeThickSolidByJoin(body.shape, open, offset, SHELL_LOOSE_TOLERANCE, BRepOffset_Skin, true,
-                               false, GeomAbs_Intersection, true);
-    return thick_solid(loose, spec, walls, told);
+    const bool loosened = built([&] {
+        loose.MakeThickSolidByJoin(body.shape, open, offset, SHELL_LOOSE_TOLERANCE, BRepOffset_Skin, true, false,
+                                   GeomAbs_Intersection, true);
+        loose.Build();
+    });
+    return loosened ? thick_solid(loose, spec, walls, told) : nullptr;
 }
 
 /// ONE SET OF ATTEMPTS AT A WALL, for any shape it is handed: the body as it is, one solid of a body of several, the
@@ -293,7 +319,13 @@ static WallTry by_hand(const QymContext& cx, const Walls& walls, const QymShapeL
             }
             if (on_inner.ShapeType() == TopAbs_FACE) copy.SetOffsetOnFace(TopoDS::Face(on_inner), 0.0);
         }
-        copy.MakeOffsetShape();
+        // a fault of the offset is this attempt's failure: the older mode and the attempts after it are still tried
+        try {
+            OCC_CATCH_SIGNALS
+            copy.MakeOffsetShape();
+        } catch (Standard_Failure const&) {
+            return false;
+        }
         return copy.IsDone() && !copy.Shape().IsNull();
     };
     BRepOffset_MakeOffset complete;

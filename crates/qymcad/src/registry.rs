@@ -83,7 +83,11 @@ pub(crate) fn catalogue_with_plugins(registry: &Registry) -> Catalogue {
 
 /// The values the workbenches' settings rows hold, as the tools and the workbenches read them.
 pub(crate) fn tool_defaults(store: &SettingsStore, registry: &Registry) -> ToolSettings {
-    let mut settings = ToolSettings { snap: store.settings().snap, ..ToolSettings::default() };
+    let mut settings = ToolSettings {
+        snap: store.settings().snap,
+        numbers: store.settings().general.numbers,
+        ..ToolSettings::default()
+    };
     for held in store.workbench_values() {
         let bench = registry.benches().map(|bench| bench.id()).find(|id| *id.settings_code() == held.field.bench);
         if let (Some(bench), Ok(name)) = (bench, Code::new(&held.field.name)) {

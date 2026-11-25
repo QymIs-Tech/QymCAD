@@ -22,6 +22,7 @@ mod typed;
 
 use click::{clicked, steps_the_tool};
 use missed::{forget_told, missed, missed_beside};
+pub(super) use typed::quantity_of;
 use typed::{named_in, typed_at, typed_in};
 
 /// One event.

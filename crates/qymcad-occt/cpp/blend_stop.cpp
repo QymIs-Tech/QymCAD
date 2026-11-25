@@ -1,7 +1,7 @@
 // WHERE A BLEND OF THE EDGES PICKED STOPS INSIDE THEIR TANGENT CHAIN: the chains the kernel lays from the edges asked
 // (`qym_chains_of`, the one door of the edges a blend takes, which the question of the chain reads too), and the rule
 // of such a stop - its end is cut square only where the angle between the faces of the chain stays one along it
-// (`qym_stop_angle_held`), else the blend is refused in words.
+// (`qym_stop_angle_held`), else the blend built is refused in words; a run-out lays no cut there.
 
 #include "blend_job.hpp"
 #include "build.hpp"

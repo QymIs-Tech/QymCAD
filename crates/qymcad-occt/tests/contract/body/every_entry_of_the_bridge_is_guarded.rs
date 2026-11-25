@@ -5,8 +5,8 @@
 //! OCCT - memory read that is not its own, a division by zero - is a signal, and becomes an exception only at a jump
 //! point set by `OCC_CATCH_SIGNALS` on a thread whose handlers are set (`qym_signals_here`). So:
 //!
-//! * every entry the one `extern "C"` block of `src/ffi.rs` declares has one C++ definition, `noexcept`, whose work
-//!   runs inside `qym_guarded(...)`, with no word of OCCT before it;
+//! * every entry the `extern "C"` blocks of `src/ffi.rs` and `src/ffi/ask_calls.rs` declare has one C++
+//!   definition, `noexcept`, whose work runs inside `qym_guarded(...)`, with no word of OCCT before it;
 //! * `qym_guarded` itself sets the handlers and the jump point first and catches everything;
 //! * a `try` inside the bridge that swallows a failure (`catch (...)` or `catch (Standard_Failure ...)` with no
 //!   `throw;`) opens with `OCC_CATCH_SIGNALS`: without its own jump point a fault flies past it to the outer guard,
@@ -114,16 +114,18 @@ fn sources() -> Vec<Source> {
     out
 }
 
-/// Every entry the `extern "C"` block of `src/ffi.rs` declares, by name.
+/// Every entry the `extern "C"` blocks of `src/ffi.rs` and `src/ffi/ask_calls.rs` declare, by name.
 fn declared_entries() -> Vec<String> {
-    // the one file of the declarations, read whole when the check is built
-    let text = include_str!("../../../src/ffi.rs");
-    let block = text.split_once("extern \"C\" {").map(|(_, rest)| rest).unwrap_or_default();
-    let mut names: Vec<String> = block
-        .match_indices("fn qym_")
-        .filter_map(|(at, _)| {
-            let rest = &block[at + "fn ".len()..];
-            rest.split(|c: char| !c.is_alphanumeric() && c != '_').next().map(str::to_owned)
+    // the files of the declarations, read whole when the check is built
+    let texts = [include_str!("../../../src/ffi.rs"), include_str!("../../../src/ffi/ask_calls.rs")];
+    let mut names: Vec<String> = texts
+        .iter()
+        .flat_map(|text| {
+            let block = text.split_once("extern \"C\" {").map(|(_, rest)| rest).unwrap_or_default();
+            block.match_indices("fn qym_").filter_map(move |(at, _)| {
+                let rest = &block[at + "fn ".len()..];
+                rest.split(|c: char| !c.is_alphanumeric() && c != '_').next().map(str::to_owned)
+            })
         })
         .collect();
     names.sort();
@@ -291,8 +293,9 @@ fn try_fault(block: &TryBlock) -> Option<String> {
 fn every_entry_of_the_bridge_runs_inside_the_guard() {
     let sources = sources();
     let entries = declared_entries();
-    // the extern block of src/ffi.rs declares 80 entries; a parse that found a handful would pass all
-    assert!(entries.len() >= 70, "the parse found {} entries in src/ffi.rs - it is reading them wrong", entries.len());
+    // the extern blocks of src/ffi.rs and src/ffi/ask_calls.rs declare 87 entries; a parse that found a handful would
+    // pass all
+    assert!(entries.len() >= 85, "the parse found {} entries of the bridge - it is reading them wrong", entries.len());
     let faults: Vec<String> = entries.iter().filter_map(|name| entry_fault(&sources, name)).collect();
     assert!(faults.is_empty(), "an exception of OCCT can leave the bridge ({}):\n{}", faults.len(), faults.join("\n"));
 }
@@ -316,7 +319,7 @@ fn the_guard_sets_its_jump_point_first_and_catches_everything() {
 fn every_try_that_swallows_a_failure_sets_its_own_jump_point() {
     let sources = sources();
     let blocks: Vec<TryBlock> = sources.iter().flat_map(try_blocks).collect();
-    // the bridge holds 10 try blocks; a walk that found none would pass all
+    // the bridge holds 13 try blocks; a walk that found none would pass all
     assert!(blocks.len() >= 8, "only {} try blocks found: the walk does not see the bridge", blocks.len());
     let faults: Vec<String> = blocks.iter().filter_map(try_fault).collect();
     assert!(faults.is_empty(), "a fault of OCCT flies past these ({}):\n{}", faults.len(), faults.join("\n"));

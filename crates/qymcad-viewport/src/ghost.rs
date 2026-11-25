@@ -22,8 +22,16 @@ fn arc_of(section: &RibbonSection) -> Option<Vec<Point3>> {
     Some(ArcSteps { centre: section.centre, from, axis, sweep: from.angle_to(to), pieces: ARC_PIECES }.points())
 }
 
+/// Two arcs of one count of points, the near and the far.
+#[derive(Clone, Copy)]
+struct ArcPair<'a> {
+    near: &'a [Point3],
+    far: &'a [Point3],
+}
+
 /// The triangles of the strip between two arcs of one count of points.
-fn strip(near: &[Point3], far: &[Point3]) -> Vec<Triangle3> {
+fn strip(arcs: ArcPair<'_>) -> Vec<Triangle3> {
+    let ArcPair { near, far } = arcs;
     let mut triangles = Vec::new();
     for k in 1..near.len().min(far.len()) {
         if let Some(&[a, b]) = near.get(k - 1..=k)
@@ -46,7 +54,7 @@ pub(crate) fn ghost_overlay(ghost: &qymcad_ops::Ghost) -> Option<Overlay> {
         .flat_map(|ribbon| {
             let arcs: Vec<Vec<Point3>> = ribbon.sections.iter().filter_map(arc_of).collect();
             arcs.windows(2)
-                .flat_map(|two| if let [near, far] = two { strip(near, far) } else { Vec::new() })
+                .flat_map(|two| if let [near, far] = two { strip(ArcPair { near, far }) } else { Vec::new() })
                 .collect::<Vec<_>>()
         })
         .collect();

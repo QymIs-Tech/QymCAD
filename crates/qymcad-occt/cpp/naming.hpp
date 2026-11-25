@@ -24,6 +24,10 @@ void qym_round_faces_laid(const TopoDS_Shape& s, const QymLaidWork& work);
 /// in. Defined in `naming_surfaces.cpp`.
 TopoDS_Face qym_pieces_joined(const std::vector<TopoDS_Face>& pieces, const occ::handle<ShapeBuild_ReShape>& context);
 
+/// THE FACE BESIDE EACH FREE EDGE OF A SHEET `source`, carried by `history` to the edges of `res` into `out`: a piece
+/// of an edge keeps the face its whole stood against, an edge left as it was keeps its own.
+void qym_carry_beside(QymHistory& history, const QymShape& source, const TopoDS_Shape& res, QymLabels& out);
+
 /// The labels of type `type` of `in` carried through the merging `history` into `res`, the elements it made numbered
 /// after the last of `labels`; the Named labels of faces that gave way written to `absorbed` (null for none). Defined in
 /// `naming.cpp`; read by the monolith (`naming_merge.cpp`).
