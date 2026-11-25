@@ -1,7 +1,7 @@
-//! THE BAR OF THE TOOL IN HAND: its head (icon and name), its options as the spec declares them - the mode groups drawn
-//! as lists, the switches, the mode groups drawn as rows of choices, the presses, the slots with what they hold and
-//! their reset - and the ends, Apply and Cancel, laid from the right. A number never stands in the bar: every field of a
-//! tool is drawn at the geometry ([`super::draw_box`]).
+//! THE BAR OF THE TOOL IN HAND: its head (icon and name), its options as the spec declares them - the mode groups that
+//! lead, the switches, the other mode groups, each a drop-down list, the presses, the slots with what they hold and
+//! their reset - and the ends, Apply and Cancel, laid first from the right. A number never stands in the bar: every
+//! field of a tool is drawn at the geometry ([`super::draw_box`]).
 
 use crate::glyph_words;
 use egui::{Align, Button, ComboBox, Layout, RichText, Ui};
@@ -14,7 +14,7 @@ use qymcad_tool::{
     BoxOption, ChoiceKey, Flow, IconRef, InputRef, ItemDoes, ItemEvent, Lit, ModeGroup, ModeIs, Need, OptionOf,
     PressSpec, Reset, RestBar, SlotKey, SlotSpec, Stage, SwitchIs, SwitchSpec, ToolEvent, ToolView, Wanted,
 };
-use qymcad_tool::{ChoicesLook, SwitchLook};
+use qymcad_tool::{GroupPlace, SwitchLook};
 use qymcad_words::Words;
 
 use super::{EndsLook, PressTips, ToolIcons, draw_ends};
@@ -23,8 +23,8 @@ use crate::icon::{ButtonIcon, ButtonState, IconButton, Shape, icon_button, icon_
 use crate::look::role_colour;
 use crate::voice::tone_mark;
 
-/// The most choices a group shows in a row; more are drawn as a list.
-const ROW_OF_CHOICES: usize = 6;
+/// The most choices a group of the row holds; a group of more names what the tool makes and stands first, by the head.
+const LEADS_PAST: usize = 6;
 /// The size of the icon of the head of a tool, in points: the height of a line of body text and a little more.
 const HEAD_ICON: f32 = 18.0;
 
@@ -56,18 +56,31 @@ pub enum Tally {
 /// Draws the bar of the tool in hand into the row `ui` is bounded by, and answers what the person did on it.
 pub fn draw_bar(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<ToolEvent> {
     let mut events = Vec::new();
-    let _row = ui.horizontal_wrapped(|ui| {
-        head(ui, view, look);
-        let options =
-            OptionLook { words: look.words, palette: look.palette, tips: look.tips, caption: GroupCaption::Said };
-        events.extend(bar_options(ui, view, &options));
-        events.extend(bar_slots(ui, view, look));
-        // what the tool reads of the document or found, of no option, after the slots
-        for said in &view.derived.bar_says {
-            ui.separator();
-            weak_words(ui, look.words.say(said));
-        }
-        events.extend(bar_ends(ui, view, look));
+    // the ends first, outermost from the right, then everything else in what is left of the row, wrapping there: no
+    // option stands under Apply and Cancel. Reported behaviour: with the choices of a chamfer as lists the bar ran to
+    // the right edge, and "Flip an edge" stood under Cancel, which took its click.
+    // a row first, so the layout from the right is centred on the height of a row, not on all the panel could take
+    let _row = ui.horizontal(|ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            events.extend(bar_ends(ui, view, look));
+            let _rest = ui.with_layout(Layout::left_to_right(Align::Center).with_main_wrap(true), |ui| {
+                head(ui, view, look);
+                let options = OptionLook {
+                    words: look.words,
+                    palette: look.palette,
+                    tips: look.tips,
+                    caption: GroupCaption::Said,
+                    among: Among::Bar,
+                };
+                events.extend(bar_options(ui, view, &options));
+                events.extend(bar_slots(ui, view, look));
+                // what the tool reads of the document or found, of no option, after the slots
+                for said in &view.derived.bar_says {
+                    ui.separator();
+                    weak_words(ui, look.words.say(said));
+                }
+            });
+        });
     });
     events
 }
@@ -77,15 +90,14 @@ fn placed(view: &ToolView<'_>, option: &BoxOption) -> bool {
     view.spec.layout.places(option)
 }
 
-/// Whether a mode group stands first, by the head: a group drawn as a list (the kind of a joint) or one that leads (the
-/// kind of a relation) names what the tool makes; a group listed by its look (the extent of an extrusion) keeps the
-/// place of a row.
+/// Whether a mode group stands first, by the head: a group of many choices (the kind of a joint) or one placed first
+/// (the kind of a relation) names what the tool makes; any other keeps its place in the row.
 fn leads(group: &ModeGroup) -> bool {
-    group.choices.len() > ROW_OF_CHOICES || group.look == ChoicesLook::Leading
+    group.choices.len() > LEADS_PAST || group.place == GroupPlace::First
 }
 
-/// The options of the bar in the released order, each after a separator: the leading groups, the switches, the rows
-/// of choices (the way a circle is drawn), the presses.
+/// The options of the bar in the released order, each after a separator: the leading groups, the switches, the other
+/// mode groups (the way a circle is drawn), the presses.
 fn bar_options(ui: &mut Ui, view: &ToolView<'_>, options: &OptionLook<'_>) -> Vec<ToolEvent> {
     let mut events = Vec::new();
     let shown: Vec<&ModeGroup> = view
@@ -160,35 +172,22 @@ fn bar_slots(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<ToolEv
     events
 }
 
-/// The ends outermost from the right, the count of what is selected beside them, as the bar always told it; how far
-/// they reach in from the right kept for the words of the next frame.
+/// The ends outermost from the right, the count of what is selected beside them, as the bar always told it; laid
+/// before the rest of the bar, which takes what is left of the row.
 fn bar_ends(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<ToolEvent> {
     let gate = view.gate();
     let ends = EndsLook { ends: view.ends(), gate: &gate, words: look.words, palette: look.palette };
-    let ended = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        let pressed = draw_ends(ui, &ends);
-        tool_tally(ui, view, look);
-        let reach = ui.min_rect().width();
-        super::kept::keep(ui, ends_id(ui), reach, super::kept::Keep::Moved);
-        pressed
-    });
-    ended.inner
+    let pressed = draw_ends(ui, &ends);
+    tool_tally(ui, view, look);
+    pressed
 }
 
-/// The id the reach of the ends of a bar is kept under.
-fn ends_id(ui: &Ui) -> egui::Id {
-    egui::Id::new("tool-bar-ends").with(ui.ctx().viewport_id()).with(ui.layer_id())
-}
-
-/// Weak words on the bar, cut short with an ellipsis where they would run under the ends: the bar keeps one row, and
-/// words laid over Apply and Cancel hid them. Reported behaviour: the hint of the dimension tool ran on under "selected:
-/// 0" and Cancel.
+/// Weak words on the bar, cut short with an ellipsis where they would run past the end of what is left of the row,
+/// the ends laid before them. Reported behaviour: the hint of the dimension tool ran on under "selected: 0" and Cancel.
 fn weak_words(ui: &mut Ui, words: String) {
-    let id = ends_id(ui);
-    let ends = super::kept::kept(ui, id).unwrap_or(0.0);
-    // a wrapped row says its whole width is available: what is left of the row is from the cursor to its right side
-    let left = ui.max_rect().right() - ui.cursor().left();
-    let room = (left - ends - ui.spacing().item_spacing.x * 2.0).max(0.0);
+    // what is left of the row before it wraps, the ends laid already to the right of it
+    let left = ui.available_size_before_wrap().x;
+    let room = (left - ui.spacing().item_spacing.x * 2.0).max(0.0);
     let text = RichText::new(words).weak();
     let font = egui::TextStyle::Body.resolve(ui.style());
     let needs = ui.fonts_mut(|fonts| fonts.layout_no_wrap(text.text().to_owned(), font, egui::Color32::WHITE)).size().x;
@@ -226,22 +225,23 @@ pub struct RestChip {
 /// the switch set.
 pub fn draw_rest_bar(ui: &mut Ui, rest: &RestBar, chips: &[RestChip], look: &BarLook<'_>) -> Vec<SwitchIs> {
     let mut set = Vec::new();
-    let _row = ui.horizontal_wrapped(|ui| {
-        named_head(ui, &Head { icon: &rest.icon, name: &rest.name }, look);
-        ui.separator();
-        for chip in chips {
-            let mut on = chip.lit == Lit::On;
-            if ui.checkbox(&mut on, look.words.say(&Phrase::of_key(chip.word.clone()))).clicked() {
-                set.push(SwitchIs { key: chip.key.clone(), is: chip.lit.flipped() });
-            }
-        }
-        weak_words(ui, look.words.say(&Phrase::of_key(rest.hint.clone())));
-        let _tally = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+    // the tally first, outermost from the right, then the rest in what is left of the row, as on a tool's bar
+    let _row = ui.horizontal(|ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if let Tally::Selected(selected) = look.tally {
                 tally(ui, look, Arg::count(selected));
             }
-            let reach = ui.min_rect().width();
-            super::kept::keep(ui, ends_id(ui), reach, super::kept::Keep::Moved);
+            let _rest = ui.with_layout(Layout::left_to_right(Align::Center).with_main_wrap(true), |ui| {
+                named_head(ui, &Head { icon: &rest.icon, name: &rest.name }, look);
+                ui.separator();
+                for chip in chips {
+                    let mut on = chip.lit == Lit::On;
+                    if ui.checkbox(&mut on, look.words.say(&Phrase::of_key(chip.word.clone()))).clicked() {
+                        set.push(SwitchIs { key: chip.key.clone(), is: chip.lit.flipped() });
+                    }
+                }
+                weak_words(ui, look.words.say(&Phrase::of_key(rest.hint.clone())));
+            });
         });
     });
     set
@@ -301,6 +301,17 @@ pub(super) struct OptionLook<'a> {
     /// Whether a mode group says its caption: not in a row of a box that is captioned already ("Point (A)" after the
     /// row's own "Point").
     pub(super) caption: GroupCaption,
+    /// Where the option stands: on the bar of the tool, or in a box at the geometry.
+    pub(super) among: Among,
+}
+
+/// Where an option is drawn, which decides how a mode group lays its choices.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Among {
+    /// On the bar of the tool: a mode group is a drop-down list showing the choice in force.
+    Bar,
+    /// In a box at the geometry: a mode group is a row of buttons, a list past six choices.
+    Box,
 }
 
 /// Whether a mode group drawn as an option says its caption.
@@ -438,19 +449,9 @@ fn press_button(ui: &mut Ui, view: &ToolView<'_>, press: &PressSpec, look: &Opti
     if button.clicked() { vec![ToolEvent::Pressed(press.key.clone())] } else { Vec::new() }
 }
 
-/// Whether a mode group is laid as a drop-down list: one that asks for it, or one of more than six choices that does
-/// not lead the bar as a row.
-fn as_list(group: &ModeGroup) -> bool {
-    match group.look {
-        ChoicesLook::List => true,
-        ChoicesLook::ByCount => group.choices.len() > ROW_OF_CHOICES,
-        ChoicesLook::Leading => false,
-    }
-}
-
-/// A mode group: its caption, then its choices in a row, or a list past six; a choice the tool cannot take now is
-/// dimmed, not hidden, so the group keeps its place. The choice in force clicked again is told
-/// too: a drawing begun in it starts anew.
+/// A mode group: its caption, then its choices - on the bar a drop-down list showing the one in force, in a box a row
+/// of buttons, a list past six; a choice the tool cannot take now is dimmed, not hidden. The choice in force chosen
+/// again is told too: a drawing begun in it starts anew.
 fn modes(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &OptionLook<'_>) -> Vec<ToolEvent> {
     let words = look.words;
     let mut events = Vec::new();
@@ -465,22 +466,32 @@ fn modes(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &OptionLook<
         !view.derived.unavailable.contains(&ModeIs { group: group.key.clone(), choice: choice.key.clone() })
     };
     let refused = view.refusal_at(&InputRef::Mode(group.key.clone())).map(|refusal| Notice::of(refusal));
-    if as_list(group) {
+    // on the bar a group is a drop-down list; in a box a row of buttons, a list past six choices
+    let as_list = match look.among {
+        Among::Bar => true,
+        Among::Box => group.choices.len() > LEADS_PAST,
+    };
+    if as_list {
         let shown = group
             .choices
             .iter()
             .find(|c| c.key == *current)
             .map(|c| words.say(&view.derived.choice_words(&group.key, c).word))
             .unwrap_or_default();
-        let _list = ComboBox::from_id_salt(("tool-modes", group.key.as_str())).selected_text(shown).show_ui(ui, |ui| {
-            for choice in &group.choices {
-                let shown = view.derived.choice_words(&group.key, choice);
-                let button = Button::selectable(choice.key == *current, words.say(&shown.word));
-                if hinted(ui.add_enabled(can(choice), button), shown.hint.as_ref(), look).clicked() {
-                    chose(&choice.key);
+        // every choice in sight at once, no scroll: the list may run as tall as the window
+        let tall = ui.ctx().content_rect().height();
+        let _list = ComboBox::from_id_salt(("tool-modes", group.key.as_str()))
+            .selected_text(shown)
+            .height(tall)
+            .show_ui(ui, |ui| {
+                for choice in &group.choices {
+                    let shown = view.derived.choice_words(&group.key, choice);
+                    let button = Button::selectable(choice.key == *current, words.say(&shown.word));
+                    if hinted(ui.add_enabled(can(choice), button), shown.hint.as_ref(), look).clicked() {
+                        chose(&choice.key);
+                    }
                 }
-            }
-        });
+            });
     } else {
         for choice in &group.choices {
             let shown = view.derived.choice_words(&group.key, choice);
@@ -522,11 +533,18 @@ fn slot_readout(ui: &mut Ui, view: &ToolView<'_>, slot: &SlotSpec, look: &BarLoo
     } else if held.is_empty() {
         text = text.weak();
     }
-    ui.label(text);
+    // the readout never breaks across two rows: it moves whole to the next, its reset beside it
+    ui.add(egui::Label::new(text).extend());
     refused_mark(
         ui,
         refused.as_ref(),
-        &OptionLook { words: look.words, palette: look.palette, tips: look.tips, caption: GroupCaption::Said },
+        &OptionLook {
+            words: look.words,
+            palette: look.palette,
+            tips: look.tips,
+            caption: GroupCaption::Said,
+            among: Among::Bar,
+        },
     );
     if slot.reset == Reset::Offered && !held.is_empty() {
         // the words the tool gives the reset, after the cross, else the cross alone saying it resets
@@ -542,12 +560,13 @@ fn slot_readout(ui: &mut Ui, view: &ToolView<'_>, slot: &SlotSpec, look: &BarLoo
 }
 
 /// THE VALUES OF A SLOT ONE BY ONE, as the tool laid them for this take ([`qymcad_tool::SlotItem`]): each its words,
-/// the pick of what it holds lit while that pick goes on, and a cross that takes it out, as the released loft bar listed
-/// its sections ("1:Sketch 2", "contour 2/3", the cross).
+/// the pick of what it holds lit while that pick goes on, and a cross that takes it out, as the released loft bar
+/// listed its sections ("1:Sketch 2", "contour 2/3", the cross).
 fn slot_items(ui: &mut Ui, view: &ToolView<'_>, slot: &SlotKey, look: &BarLook<'_>) -> Vec<ToolEvent> {
     let mut events = Vec::new();
     for item in view.derived.items.iter().filter(|item| item.at.slot == *slot) {
-        ui.label(RichText::new(look.words.say(&item.word)).weak());
+        // a word on the bar never breaks across two rows: it moves whole to the next, its cross beside it
+        ui.add(egui::Label::new(RichText::new(look.words.say(&item.word)).weak()).extend());
         let does = |does| ToolEvent::Item(ItemEvent { at: item.at.clone(), does });
         if let Some(pick) = &item.pick {
             let words = glyph_words(ph::CROSSHAIR, &look.words.say(&pick.word));

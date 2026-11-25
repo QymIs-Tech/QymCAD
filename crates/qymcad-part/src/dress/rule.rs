@@ -244,10 +244,9 @@ impl Rule {
         Kept { faces: lit(&self.on_faces), features: lit(&self.on_features) }
     }
 
-    /// THE MODE "EDGES": picked on the first take, the rule last used after; a list, as the bar holds no row of four
-    /// more.
+    /// THE MODE "EDGES": picked on the first take, the rule last used after.
     pub(super) fn mode(&self) -> qymcad_tool::ModeGroup {
-        crate::common::listed(
+        crate::common::captioned(
             key!("cmd-edges-by"),
             kit::modes(
                 &self.group,

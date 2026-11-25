@@ -137,17 +137,8 @@ fn a_chord_of_the_left_and_the_right_button_moves_the_sheet_and_drags_nothing() 
     driver.settle().expect("settled");
     // the list of the layouts is a box showing the layout chosen as its value
     let chosen = driver.say(qymcad_phrase::key!("settings-mouse-qymcad"));
-    let list = driver
-        .harness()
-        .seen()
-        .nodes
-        .iter()
-        .find(|node| node.role == "ComboBox" && node.value.as_deref() == Some(chosen.as_str()))
-        .and_then(|node| node.bounds)
-        .expect("the list of the layouts");
-    driver.click(list.center()).expect("the list opened");
-    driver.settle().expect("settled");
-    driver.press(qymcad_phrase::key!("settings-mouse-blender")).expect("Blender");
+    let blender = driver.say(qymcad_phrase::key!("settings-mouse-blender"));
+    driver.choose_in_list(&chosen, &blender).expect("Blender chosen");
     driver.close_settings_if_open().expect("Settings closed");
     let layout = driver.harness().settings().map(|settings| settings.viewport.mouse);
     Fixture::LineInSketch.build(&mut driver).expect("a line");

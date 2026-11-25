@@ -1,6 +1,6 @@
 # Rectangle
 
-Key **R**. Three ways to define it, the switch is in the top bar.
+Key **R**. Three ways to define it, chosen in the list on the top bar.
 
 ![A rectangle by two corners: it stays square, with a point at its centre.](img/sketch-rect.png)
 

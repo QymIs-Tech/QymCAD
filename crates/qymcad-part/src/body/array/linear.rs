@@ -13,7 +13,7 @@ use qymcad_math::Point3;
 use qymcad_phrase::{Key, key};
 use qymcad_pick::WantKind;
 use qymcad_select::{Picked, SubRef};
-use qymcad_tool::ChoicesLook;
+use qymcad_tool::GroupPlace;
 use qymcad_tool::{
     After, Aim, Back, BoxCell, BoxField, BoxKeyboard, BoxLayout, BoxOption, BoxRow, ChoiceKey, Condition,
     ContractPoint, Derived, Draft, FieldCase, FieldKey, Follow, HitAnswer, Lit, Made, ModeCase, ModeGroup, ModeIs,
@@ -251,7 +251,7 @@ impl LinearTool {
                 Axis3::ALL.into_iter().map(|axis| choice(&keys.choices.of(axis), builtin(axis.word()))).collect();
             choices.push(choice(&keys.choices.edge, builtin(key!("part-along-edge"))));
             spec.modes.push(ModeGroup {
-                look: ChoicesLook::ByCount,
+                place: GroupPlace::Row,
                 key: direction.axis.clone(),
                 // the row of the box that holds the group is captioned "Axis"
                 caption: None,

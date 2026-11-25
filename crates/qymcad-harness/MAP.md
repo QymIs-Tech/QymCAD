@@ -68,9 +68,6 @@ THE MOVES OF A GENERATED STEP: each step done as a person does it through the dr
 - `struct ContractUse` - How a contract's tool is used by a generated step.
 - `fn contract_used(driver: &mut Driver, chain: &mut Chain, used: &ContractUse) -> Result<StepKind, DriverError>` - A TOOL ON ITS CONTRACT'S DOCUMENT: the document built afresh, the tool taken, a mode chosen, its clicks made and its typical numbers scaled and typed, each a step of its own; applied the way it applies, or let go by Esc after some of its clicks.
 - `fn contract_mode(contract: &ToolContract, place: usize) -> Option<ModeIs>` - The mode of a contract a step chooses: one of its mode cases by place, wrapped round with one place past them for none.
-- `fn choose_mode(driver: &mut Driver, mode: &ModeIs) -> Result<(), DriverError>` - CHOOSE A MODE on the bar of the tool in hand: pressed among the choices shown, or, for a group drawn as a list, the list opened (the list showing the choice now, else the list after the group's caption) and the mode pressed in it.
-- `const LIST: &str` - The role the accessibility tree gives a list of choices.
-- `struct ListOf` - A mode group drawn as a list: the words of its choice now and its caption.
 - `fn joint(driver: &mut Driver, chain: &mut Chain, kind: usize) -> Result<StepKind, DriverError>` - A JOINT OF A KIND the joint tool offers: two blocks of an assembly built afresh (the joint's own contract's document), the kind chosen among the tool's choices by place, the joint's clicks made, applied.
 - `fn hurried(driver: &mut Driver, chain: &mut Chain, value: f64, then: Hurry) -> Result<StepKind, DriverError>` - AN EDIT IN A HURRY: the last node reopened and given `value`, applied by Enter; once the edit is in the document (the rebuild it starts not waited for) the tool let go and `then` done while the rebuild runs.
 - `fn landed(driver: &mut Driver, done: impl Fn(&Driver) -> bool)` - Frames until `done` holds, or the program comes to rest, or the most frames of a landing have run; nothing else is waited for.
@@ -579,6 +576,7 @@ THE SCREEN AS THE ACCESSIBILITY TREE READS IT: every widget of the last frame wi
 
 - `const TEXT_INPUT: &str` - The role the accessibility tree gives a field of text.
 - `pub(crate) const LABEL: &str` - The role the accessibility tree gives a label.
+- `const COMBO_BOX: &str` - The role a drop-down list is named by in the accessibility tree.
 - `pub(crate) const BUTTON: &str` - The role the accessibility tree gives a button, a selectable label among them (an item of a list).
 - `const SAME_LINE: f32` - How far apart two widgets of one line of a bar stand at most, up and down, points.
 - `const RIGHT_AFTER: f32` - How far right of a readout the cross of its slot stands at most, points: the spacing of an item of a bar.
@@ -599,7 +597,11 @@ THE SCREEN AS THE ACCESSIBILITY TREE READS IT: every widget of the last frame wi
   - `pub fn press_words(&mut self, words: &str) -> Result<(), DriverError>` - PRESS THE WIDGET showing `words`.
   - `pub fn press(&mut self, key: Key) -> Result<(), DriverError>` - PRESS THE WIDGET showing the words of `key`.
   - `pub fn press_on_command_bar(&mut self, key: Key) -> Result<(), DriverError>` - PRESS THE BUTTON OF THE BAR OF THE COMMAND IN HAND showing the words of `key`: the box at the geometry shows buttons of the same words (its Cancel steps back where the bar's puts the tool down), and which of the two a frame lists last follows the order of the layers, so the bar's is taken by where it stands.
-  - `pub(crate) fn command_bar_place(&self, words: &str) -> Option<Pos2>` - Where the bar of the command shows a button of `words`, if it does: the one door that tells a button of the bar from a button elsewhere with the same words (the choice "Dimension" of the dimension tool and the command "Dimension" of the ribbon).
+  - `pub(crate) fn command_bar_place(&self, words: &str) -> Option<Pos2>` - Where the bar of the command shows a button of `words`, if it does: the one door that tells a button of the bar from a button elsewhere with the same words (the Cancel of the bar and the Cancel of a box).
+  - `pub fn command_bar_shows(&self, words: &str) -> bool` - WHETHER THE BAR OF THE COMMAND SHOWS `words`, read by where they stand: the bar lays its ends first and its words after them.
+  - `fn on_command_bar(&self, words: &str) -> Vec<SeenNode>` - The widgets showing `words` ([`Driver::widgets`]) that stand on the bar of the command.
+  - `pub fn list_showing(&self, current: &str) -> Option<egui::Rect>` - WHERE THE DROP-DOWN LIST SHOWING `current` STANDS: a list of a mode group shows the choice in force as its value; the one on the command bar first, else one at the geometry or in the box.
+  - `pub fn listed_choices(&mut self) -> Result<Vec<String>, DriverError>` - THE WORDS OF EVERY CHOICE THE DROP-DOWN LISTS ON SCREEN OFFER: each list opened, the words of its popup read, and the list closed again by a second click, as a person looks at what a list holds.
   - `pub fn double_click_words(&mut self, words: &str) -> Result<(), DriverError>` - DOUBLE-CLICK THE WIDGET showing `words`: a row of the tree steps into its part, opens its sketch, reopens its node.
   - `pub fn menu(&mut self, way: &[Key]) -> Result<(), DriverError>` - PRESS A WAY THROUGH THE MENUS: each key's words pressed in turn (the menu, then its item).
   - `pub fn menu_words(&mut self, way: &[String]) -> Result<(), DriverError>` - WALK DOWN THE MENUS BY THEIR WORDS as shown: the title of the bar, then each item under it, as [`Driver::menu`] does by keys.
@@ -894,7 +896,10 @@ WHAT A PERSON DOES, in the person's own steps, each made of the driver's gesture
   - `fn text_fields(&self) -> impl Iterator<Item = egui::Rect> + '_` - The places of every field of text shown.
   - `pub fn type_item(&mut self, at: &ItemField, text: &str) -> Result<(), DriverError>` - TYPE `text` INTO THE ROW OF ONE VALUE of a field of one number for each value of a slot: the row captioned by the field's caption and the value's place in the slot; for a field given per set, `at.item` is the number of the set and the row is the set's.
   - `fn keyboard_in(&self, field: &FieldKey) -> bool` - Whether `field` of the tool in hand holds the keyboard.
-  - `pub fn set_mode(&mut self, mode: &ModeIs) -> Result<(), DriverError>` - CHOOSE A MODE on the bar of the tool in hand: its button pressed by its words; a group drawn as a list opened first by the choice it shows.
+  - `pub fn set_mode(&mut self, mode: &ModeIs) -> Result<(), DriverError>` - CHOOSE A MODE on the bar of the tool in hand, or in its box: the drop-down list of the group, found by the choice it shows, opened, and the choice pressed in it - the choice in force too, as a person chooses it again (a way of drawing chosen again lets go of the points clicked before).
+  - `pub fn choose_in_list(&mut self, showing: &str, choice: &str) -> Result<(), DriverError>` - CHOOSE `choice` IN THE DROP-DOWN LIST SHOWING `showing`: the list opened ([`Driver::open_list`]) and the choice pressed in its popup ([`Driver::list_item`]) - the one the list shows too, as a person chooses it again.
+  - `pub fn open_list(&mut self, showing: &str) -> Result<(), DriverError>` - OPEN THE DROP-DOWN LIST SHOWING `showing` ([`Driver::list_showing`]).
+  - `pub fn list_item(&self, choice: &str) -> Result<egui::Rect, DriverError>` - WHERE THE CHOICE `choice` OF THE OPEN LIST STANDS: its popup is laid last, so the last widget pressed by those words ([`Driver::widget`]) is the item, not the ribbon's command of the same words laid before it.
   - `pub fn set_switch(&mut self, switch: &SwitchIs) -> Result<(), DriverError>` - SET A SWITCH on the bar or in the box of the tool in hand: pressed when it stands the other way, the folded section of the box holding it opened first.
   - `pub fn select(&mut self, aims: &[Aim]) -> Result<(), DriverError>` - SELECT with nothing in hand: the first click alone, every next one with Shift held, as a person adds to a selection.
   - `pub fn clear_selection(&mut self) -> Result<(), DriverError>` - LET THE SELECTION GO: a click on empty space of the view with nothing in hand, at the top left corner of the view, where no fixture stands.

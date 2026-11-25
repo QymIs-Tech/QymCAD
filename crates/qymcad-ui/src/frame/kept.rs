@@ -1,5 +1,5 @@
-//! THE WIDTHS A FRAME MEASURES FOR THE NEXT: the columns of a box, the line under its rows, the reach of the ends of a
-//! bar. Each is laid this frame by what the last one measured and kept under an id of the toolkit's memory.
+//! THE WIDTHS A FRAME MEASURES FOR THE NEXT: the columns of a box, the line under its rows. Each is laid this frame by
+//! what the last one measured and kept under an id of the toolkit's memory.
 
 use egui::{Id, Ui};
 

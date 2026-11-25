@@ -19,6 +19,8 @@ const TEXT_INPUT: &str = "TextInput";
 /// its label empty (egui 0.35, `Response::fill_accesskit_node_from_widget_info`); every other widget carries its words
 /// in its label.
 pub(crate) const LABEL: &str = "Label";
+/// The role a drop-down list is named by in the accessibility tree.
+const COMBO_BOX: &str = "ComboBox";
 
 /// The role the accessibility tree gives a button, a selectable label among them (an item of a list).
 pub(crate) const BUTTON: &str = "Button";
@@ -151,16 +153,80 @@ impl Driver {
     }
 
     /// Where the bar of the command shows a button of `words`, if it does: the one door that tells a button of the bar
-    /// from a button elsewhere with the same words (the choice "Dimension" of the dimension tool and the command
-    /// "Dimension" of the ribbon).
+    /// from a button elsewhere with the same words (the Cancel of the bar and the Cancel of a box).
     pub(crate) fn command_bar_place(&self, words: &str) -> Option<Pos2> {
-        let bar = self.harness.panel_laid(COMMAND_BAR)?;
-        self.widgets(words)
+        self.on_command_bar(words)
             .into_iter()
             .filter(|node| node.role != LABEL)
-            .filter_map(|node| node.bounds)
-            .find(|rect| bar.contains(rect.center()))
+            .find_map(|node| node.bounds)
             .map(|rect| rect.center())
+    }
+
+    /// WHETHER THE BAR OF THE COMMAND SHOWS `words`, read by where they stand: the bar lays its ends first and its words
+    /// after them.
+    #[must_use]
+    pub fn command_bar_shows(&self, words: &str) -> bool {
+        !self.on_command_bar(words).is_empty()
+    }
+
+    /// The widgets showing `words` ([`Driver::widgets`]) that stand on the bar of the command.
+    fn on_command_bar(&self, words: &str) -> Vec<SeenNode> {
+        let Some(bar) = self.harness.panel_laid(COMMAND_BAR) else { return Vec::new() };
+        self.widgets(words)
+            .into_iter()
+            .filter(|node| node.bounds.is_some_and(|rect| bar.contains(rect.center())))
+            .collect()
+    }
+
+    /// WHERE THE DROP-DOWN LIST SHOWING `current` STANDS: a list of a mode group shows the choice in force as its
+    /// value; the one on the command bar first, else one at the geometry or in the box. A caption or a command of the
+    /// same words is no list.
+    #[must_use]
+    pub fn list_showing(&self, current: &str) -> Option<egui::Rect> {
+        let lists: Vec<egui::Rect> = self
+            .harness
+            .seen()
+            .nodes
+            .iter()
+            .filter(|node| node.role == COMBO_BOX && node.value.as_deref() == Some(current))
+            .filter_map(|node| node.bounds)
+            .collect();
+        let bar = self.harness.panel_laid(COMMAND_BAR);
+        let on_bar = lists.iter().find(|rect| bar.is_some_and(|bar| bar.contains(rect.center())));
+        on_bar.or_else(|| lists.first()).copied()
+    }
+
+    /// THE WORDS OF EVERY CHOICE THE DROP-DOWN LISTS ON SCREEN OFFER: each list opened, the words of its popup read,
+    /// and the list closed again by a second click, as a person looks at what a list holds.
+    ///
+    /// # Errors
+    /// [`DriverError::StillBusy`] when the program does not come to rest after a click.
+    pub fn listed_choices(&mut self) -> Result<Vec<String>, DriverError> {
+        let lists: Vec<Pos2> = self
+            .harness
+            .seen()
+            .nodes
+            .iter()
+            .filter(|node| node.role == COMBO_BOX)
+            .filter_map(|node| node.bounds)
+            .map(|rect| rect.center())
+            .collect();
+        let mut words = Vec::new();
+        for at in lists {
+            // the widgets of the popup are the ones the open list adds, a word of the ribbon of the same words aside
+            let before = self.harness.seen().nodes.clone();
+            self.click(at)?;
+            words.extend(
+                self.harness
+                    .seen()
+                    .nodes
+                    .iter()
+                    .filter(|node| node.role != LABEL && !before.contains(node))
+                    .filter_map(|node| node.label.clone()),
+            );
+            self.click(at)?;
+        }
+        Ok(words)
     }
 
     /// DOUBLE-CLICK THE WIDGET showing `words`: a row of the tree steps into its part, opens its sketch, reopens its

@@ -4,7 +4,7 @@
 use qymcad_help::ArticleId;
 use qymcad_icons::IconId;
 use qymcad_pick::{PickScope, PlaceKind, SketchKind, WantKind, Wants};
-use qymcad_tool::ChoicesLook;
+use qymcad_tool::GroupPlace;
 use qymcad_tool::{
     AfterApply, ArticleRef, BoxLayout, BoxPlace, ChoiceKey, Condition, Drawing, Drives, EditingKind, Ends, FieldAnchor,
     FieldDefault, FieldKey, FieldSpec, FieldValue, Finish, Flow, HandleKey, HandleKind, HandleSpec, IconRef, Lays, Lit,
@@ -107,7 +107,7 @@ impl Scope<'_> {
             None => None,
         };
         Some(ModeGroup {
-            look: ChoicesLook::ByCount,
+            place: GroupPlace::Row,
             key: ModeKey::new(&mode.key).ok()?,
             caption,
             choices: mode.choices.iter().map(|choice| self.mode_choice(choice)).collect::<Option<_>>()?,

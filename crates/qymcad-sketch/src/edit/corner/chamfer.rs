@@ -2,9 +2,9 @@
 //! value carried from way to way and named on what it laid.
 
 use super::{
-    ANGLE, Back, BoxKeyboard, Built, CHAMFER_BY, CORNER_KEYBOARD, CORNERS, ChoiceKey, ChoicesLook, CornerTool, Counted,
-    CutOf, Draft, EditHooks, FIRST, FIRST_ANGLE, FIRST_SIZE, FieldCase, FieldEntry, FieldKey, FieldOrigin, Follow,
-    FrameHooks, HitAnswer, KitFault, LEG, LEG_ANGLE, ModeCase, ModeGroup, ModeIs, ModeKey, ModeOutcome, NameReach,
+    ANGLE, Back, BoxKeyboard, Built, CHAMFER_BY, CORNER_KEYBOARD, CORNERS, ChoiceKey, CornerTool, Counted, CutOf,
+    Draft, EditHooks, FIRST, FIRST_ANGLE, FIRST_SIZE, FieldCase, FieldEntry, FieldKey, FieldOrigin, Follow, FrameHooks,
+    GroupPlace, HitAnswer, KitFault, LEG, LEG_ANGLE, ModeCase, ModeGroup, ModeIs, ModeKey, ModeOutcome, NameReach,
     Notice, OptionWords, OverlayList, Phrase, Pick, Refusal, SECOND, SIZE, SYMMETRIC, Shown, Sides, SketchOp,
     SketchRec, SketchSize, SketchTool, TWO_DISTANCES, ToolRead, ToolSpec, ToolStart, ToolState, ValueInput, Wanted,
     at_corners, built, builtin, choice, common, corner_back, corner_contract, corner_hit, corner_inputs,
@@ -141,7 +141,7 @@ impl EditHooks for Chamfer {
 pub(super) fn chamfer() -> Result<Built, KitFault> {
     let mut spec = corner_spec(SketchTool::CornerChamfer)?;
     spec.modes = vec![ModeGroup {
-        look: ChoicesLook::ByCount,
+        place: GroupPlace::Row,
         key: CHAMFER_BY,
         caption: None,
         choices: vec![

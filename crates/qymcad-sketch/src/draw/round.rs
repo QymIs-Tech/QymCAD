@@ -19,8 +19,8 @@ use qymcad_phrase::{MessageKey, key};
 use qymcad_pick::{Hit, PickScope, SketchHit, SketchKind, WantKind, Wants};
 use qymcad_select::Picked;
 use qymcad_tool::{
-    AfterApply, BoxCell, BoxField, BoxLayout, BoxRow, BoxSection, ChoiceKey, ChoicesLook, Condition, Derived, Draft,
-    Drawing, EditingKind, FieldAnchor, FieldDefault, FieldKey, FieldSpec, FieldValue, Finish, HitAnswer, Lays, Lit,
+    AfterApply, BoxCell, BoxField, BoxLayout, BoxRow, BoxSection, ChoiceKey, Condition, Derived, Draft, Drawing,
+    EditingKind, FieldAnchor, FieldDefault, FieldKey, FieldSpec, FieldValue, Finish, GroupPlace, HitAnswer, Lays, Lit,
     Made, ModeChoice, ModeGroup, ModeKey, Naming, Need, OpField, Pick, Reopens, Reset, Shown, SketchReopen, SlotKey,
     SlotPut, SlotSpec, SlotValue, SwitchKey, SwitchSpec, Takes, TakesBefore, ToolRead, ToolSpec, ToolState,
 };
@@ -126,7 +126,7 @@ impl RoundBox {
             RoundSize::Radius => self.by_radius.clone(),
         };
         ModeGroup {
-            look: ChoicesLook::ByCount,
+            place: GroupPlace::Row,
             key: self.sign.clone(),
             caption: None,
             choices: vec![diameter, radius],

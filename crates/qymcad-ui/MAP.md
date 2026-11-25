@@ -159,22 +159,21 @@ THE value field of the program: one text field for a number or a formula, used b
 
 ## `qymcad_ui::frame::bar`
 
-THE BAR OF THE TOOL IN HAND: its head (icon and name), its options as the spec declares them - the mode groups drawn
+THE BAR OF THE TOOL IN HAND: its head (icon and name), its options as the spec declares them - the mode groups that
 
-- `const ROW_OF_CHOICES: usize` - The most choices a group shows in a row; more are drawn as a list.
+- `const LEADS_PAST: usize` - The most choices a group of the row holds; a group of more names what the tool makes and stands first, by the head.
 - `const HEAD_ICON: f32` - The size of the icon of the head of a tool, in points: the height of a line of body text and a little more.
 - `pub struct BarLook` - What the bar is drawn with.
 - `pub enum Tally` - The count a bar tells at its end, beside Apply and Cancel: how many things are selected, where the workbench worked in says its bars tell it (every tool of the Sketch did), or nothing.
 - `pub fn draw_bar(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<ToolEvent>` - Draws the bar of the tool in hand into the row `ui` is bounded by, and answers what the person did on it.
 - `fn placed(view: &ToolView<'_>, option: &BoxOption) -> bool` - Whether the box lays the option out: it stands in the box then, not on the bar.
-- `fn leads(group: &ModeGroup) -> bool` - Whether a mode group stands first, by the head: a group drawn as a list (the kind of a joint) or one that leads (the kind of a relation) names what the tool makes; a group listed by its look (the extent of an extrusion) keeps the place of a row.
-- `fn bar_options(ui: &mut Ui, view: &ToolView<'_>, options: &OptionLook<'_>) -> Vec<ToolEvent>` - The options of the bar in the released order, each after a separator: the leading groups, the switches, the rows of choices (the way a circle is drawn), the presses.
+- `fn leads(group: &ModeGroup) -> bool` - Whether a mode group stands first, by the head: a group of many choices (the kind of a joint) or one placed first (the kind of a relation) names what the tool makes; any other keeps its place in the row.
+- `fn bar_options(ui: &mut Ui, view: &ToolView<'_>, options: &OptionLook<'_>) -> Vec<ToolEvent>` - The options of the bar in the released order, each after a separator: the leading groups, the switches, the other mode groups (the way a circle is drawn), the presses.
 - `fn aimed(view: &ToolView<'_>, slot: &SlotSpec) -> bool` - Whether the tool waits for the slot.
 - `fn read_out(view: &ToolView<'_>, slot: &SlotSpec, readouts: Readouts) -> bool` - Whether the bar reads the slot out: shown, and by what it holds and the readouts of the bar.
 - `fn bar_slots(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<ToolEvent>` - The slots read out, each after a separator: a slot shows what it holds, and the slot aimed at while it holds nothing what it asks for.
-- `fn bar_ends(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<ToolEvent>` - The ends outermost from the right, the count of what is selected beside them, as the bar always told it; how far they reach in from the right kept for the words of the next frame.
-- `fn ends_id(ui: &Ui) -> egui::Id` - The id the reach of the ends of a bar is kept under.
-- `fn weak_words(ui: &mut Ui, words: String)` - Weak words on the bar, cut short with an ellipsis where they would run under the ends: the bar keeps one row, and words laid over Apply and Cancel hid them.
+- `fn bar_ends(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>) -> Vec<ToolEvent>` - The ends outermost from the right, the count of what is selected beside them, as the bar always told it; laid before the rest of the bar, which takes what is left of the row.
+- `fn weak_words(ui: &mut Ui, words: String)` - Weak words on the bar, cut short with an ellipsis where they would run past the end of what is left of the row, the ends laid before them.
 - `enum Readouts` - Which slots a bar reads out.
 - `pub struct RestChip` - A switch of the workbench on the bar with nothing in hand: its key, its word and its state.
 - `pub fn draw_rest_bar(ui: &mut Ui, rest: &RestBar, chips: &[RestChip], look: &BarLook<'_>) -> Vec<SwitchIs>` - Draws the bar of a workbench with nothing in hand ([`RestBar`]): its head, the switches of the workbench it holds (construction of the sketch, as the released bar at rest held it), what a click does, the count it tells; answers the switch set.
@@ -184,14 +183,14 @@ THE BAR OF THE TOOL IN HAND: its head (icon and name), its options as the spec d
 - `fn head(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>)` - The head of the bar: the tool's icon and its name.
 - `fn named_head(ui: &mut Ui, head: &Head<'_>, look: &BarLook<'_>)` - A head: its icon, then its name in strong words.
 - `pub(super) struct OptionLook` - What an option of a tool is drawn with, on the bar or in the box.
+- `pub(super) enum Among` - Where an option is drawn, which decides how a mode group lays its choices.
 - `pub(super) enum GroupCaption` - Whether a mode group drawn as an option says its caption.
 - `pub(super) fn draw_option(ui: &mut Ui, view: &ToolView<'_>, option: &BoxOption, look: &OptionLook<'_>) -> Vec<ToolEvent>` - AN OPTION OF THE TOOL, as the bar draws it and as the box draws the ones its layout places there: a mode group, a switch, a one-shot button; nothing for one the spec does not declare or does not show now.
 - `pub(super) fn option_shown(view: &ToolView<'_>, option: &BoxOption) -> bool` - Whether an option of the tool is drawn now: declared, and shown by its condition.
 - `fn hinted(response: egui::Response, hint: Option<&Phrase>, look: &OptionLook<'_>) -> egui::Response` - An option with the words its spec says when the pointer rests on it (what a way of drawing does, what a switch changes), as the released bar said them; an option with none says nothing more than its word.
 - `fn switch_box(ui: &mut Ui, view: &ToolView<'_>, switch: &SwitchSpec, look: &OptionLook<'_>) -> Vec<ToolEvent>` - A switch: a tick box, on or off, read at a glance as every tick box of the program; or a glyph held pressed in while on, its face and its words under the pointer by its state (`SwitchLook::Held`).
 - `fn press_button(ui: &mut Ui, view: &ToolView<'_>, press: &PressSpec, look: &OptionLook<'_>) -> Vec<ToolEvent>` - A one-shot button: a glyph of the font of icons before its words when its spec names one, as the released presses wore `ph::*` there; an icon of a theme or of a plugin is not drawn on the bar of a tool, the bar holding no icons.
-- `fn as_list(group: &ModeGroup) -> bool` - Whether a mode group is laid as a drop-down list: one that asks for it, or one of more than six choices that does not lead the bar as a row.
-- `fn modes(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &OptionLook<'_>) -> Vec<ToolEvent>` - A mode group: its caption, then its choices in a row, or a list past six; a choice the tool cannot take now is dimmed, not hidden, so the group keeps its place.
+- `fn modes(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &OptionLook<'_>) -> Vec<ToolEvent>` - A mode group: its caption, then its choices - on the bar a drop-down list showing the one in force, in a box a row of buttons, a list past six; a choice the tool cannot take now is dimmed, not hidden.
 - `fn slot_readout(ui: &mut Ui, view: &ToolView<'_>, slot: &SlotSpec, look: &BarLook<'_>) -> Vec<ToolEvent>` - A slot on the bar: what it holds as its readout, or what it asks for while it holds nothing; lit while the pick aims at it; marked in the tone of a refusal standing at it; and its reset, when it offers one and holds something.
 - `fn slot_items(ui: &mut Ui, view: &ToolView<'_>, slot: &SlotKey, look: &BarLook<'_>) -> Vec<ToolEvent>` - THE VALUES OF A SLOT ONE BY ONE, as the tool laid them for this take ([`qymcad_tool::SlotItem`]): each its words, the pick of what it holds lit while that pick goes on, and a cross that takes it out, as the released loft bar listed its sections ("1:Sketch 2", "contour 2/3", the cross).
 - `fn refused_mark(ui: &mut Ui, refused: Option<&Notice>, look: &OptionLook<'_>)` - The mark of a refusal standing at a slot or a mode, its words on hover; the words themselves are on the plate.
@@ -238,7 +237,7 @@ THE BOX OF THE TOOL IN HAND AT THE GEOMETRY: its fields, each THE value field of
 
 ## `qymcad_ui::frame::kept`
 
-THE WIDTHS A FRAME MEASURES FOR THE NEXT: the columns of a box, the line under its rows, the reach of the ends of a
+THE WIDTHS A FRAME MEASURES FOR THE NEXT: the columns of a box, the line under its rows. Each is laid this frame by
 
 - `const HALF_POINT: f32` - Half a point: widths apart by less are one width.
 - `pub(super) enum Keep` - When a width measured replaces the one kept.

@@ -9,7 +9,7 @@ use qymcad_doc::{ConstraintKind, DimensionKind, Id, Refusal, SketchPointRec};
 use qymcad_math::Point2;
 use qymcad_phrase::{Arg, Key, Phrase, key};
 use qymcad_pick::SketchKind;
-use qymcad_tool::ChoicesLook;
+use qymcad_tool::GroupPlace;
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxPlace, ChoiceKey, Condition, ContractPoint, Derived, Draft, Editing, EditingKind,
     Ends, FieldCase, FieldKey, Flow, Follow, HitAnswer, Lit, Made, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey,
@@ -123,7 +123,7 @@ impl AngleTool {
             head: head(SketchTool::DimAngle)?,
             flow: Flow::Command,
             modes: vec![ModeGroup {
-                look: ChoicesLook::ByCount,
+                place: GroupPlace::Row,
                 key: names.by.clone(),
                 caption: None,
                 choices: vec![

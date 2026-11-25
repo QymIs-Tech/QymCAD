@@ -11,11 +11,9 @@ use super::super::kit::{self, FieldDraft};
 use super::{FILLET_CHORD, FILLET_RADIUS, FILLET_RHO};
 use crate::common::PartFault;
 
-/// THE MODE "BY RADIUS / BY CHORD / FULL ROUND" of the fillet, by the radius as a fresh take opens: a list, as the rule
-/// of the edges is: as buttons beside those of the profile they wrap the bar to a second row once an edge is picked, at
-/// a width of 1280.
+/// THE MODE "BY RADIUS / BY CHORD / FULL ROUND" of the fillet, by the radius as a fresh take opens.
 pub(super) fn by_mode(by: &By) -> qymcad_tool::ModeGroup {
-    crate::common::listed(
+    crate::common::captioned(
         key!("cmd-mode"),
         kit::modes(
             &by.group,
@@ -30,9 +28,9 @@ pub(super) fn by_mode(by: &By) -> qymcad_tool::ModeGroup {
 }
 
 /// THE MODE "PROFILE" of the fillet - the curve across it: circular as a fresh take opens, conic, or curvature
-/// continuous; a list, as [`by_mode`] is.
+/// continuous.
 pub(super) fn profile_mode(profile: &Profile) -> qymcad_tool::ModeGroup {
-    crate::common::listed(
+    crate::common::captioned(
         key!("cmd-profile"),
         kit::modes(
             &profile.group,

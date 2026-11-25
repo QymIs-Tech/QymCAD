@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use qymcad::harness::{Busy, SeenNode};
+use qymcad::harness::Busy;
 use qymcad_doc::EntityKind;
 use qymcad_home::{Answered, Chosen};
 use qymcad_math::{Point2, Point3};
@@ -369,7 +369,7 @@ fn contract_used(driver: &mut Driver, chain: &mut Chain, used: &ContractUse) -> 
     driver.take(&contract.tool)?;
     let chosen = contract_mode(contract, used.mode);
     if let Some(mode) = &chosen {
-        let set = choose_mode(driver, mode).map(|()| StepKind::Edit);
+        let set = driver.set_mode(mode).map(|()| StepKind::Edit);
         chain.step(driver, &format!("{name}: a mode chosen"), set);
     }
     let clicks = match used.ending {
@@ -406,47 +406,6 @@ fn contract_mode(contract: &ToolContract, place: usize) -> Option<ModeIs> {
     contract.modes.get(place % (contract.modes.len() + 1)).map(|case| case.mode.clone())
 }
 
-/// CHOOSE A MODE on the bar of the tool in hand: pressed among the choices shown, or, for a group drawn as a list, the
-/// list opened (the list showing the choice now, else the list after the group's caption) and the mode pressed in it.
-fn choose_mode(driver: &mut Driver, mode: &ModeIs) -> Result<(), DriverError> {
-    if driver.set_mode(mode).is_ok() {
-        return Ok(());
-    }
-    let missing = || DriverError::NoSuchWords { words: format!("{mode:?}") };
-    let group = driver.harness().held(|tool| {
-        let group = tool.spec.modes.iter().find(|group| group.key == mode.group)?;
-        let chosen = tool.state.modes.get(&mode.group).unwrap_or(&group.default);
-        let now = group.choices.iter().find(|choice| choice.key == *chosen)?;
-        Some(ListOf { now: tool.derived.choice_words(&group.key, now).word, caption: group.caption.clone() })
-    });
-    let group = group.flatten().ok_or_else(missing)?;
-    let now = driver.harness().say(&group.now);
-    let caption = group.caption.map(|caption| driver.say_message(&caption));
-    let nodes = driver.harness().seen().nodes.clone();
-    let lists: Vec<&SeenNode> = nodes.iter().filter(|node| node.role == LIST && node.bounds.is_some()).collect();
-    let showing = lists.iter().find(|node| [&node.label, &node.value].into_iter().flatten().any(|said| *said == now));
-    let after = caption.and_then(|caption| driver.place_of(&caption).ok());
-    let beside = after.and_then(|at| {
-        lists
-            .iter()
-            .filter_map(|node| node.bounds)
-            .filter(|bounds| bounds.left() >= at.x)
-            .min_by(|a, b| a.left().total_cmp(&b.left()))
-    });
-    let list = showing.and_then(|node| node.bounds).or(beside).ok_or_else(missing)?;
-    driver.click(list.center())?;
-    driver.set_mode(mode)
-}
-
-/// The role the accessibility tree gives a list of choices.
-const LIST: &str = "ComboBox";
-
-/// A mode group drawn as a list: the words of its choice now and its caption.
-struct ListOf {
-    now: qymcad_phrase::Phrase,
-    caption: Option<qymcad_phrase::MessageKey>,
-}
-
 /// A JOINT OF A KIND the joint tool offers: two blocks of an assembly built afresh (the joint's own contract's
 /// document), the kind chosen among the tool's choices by place, the joint's clicks made, applied.
 fn joint(driver: &mut Driver, chain: &mut Chain, kind: usize) -> Result<StepKind, DriverError> {
@@ -465,7 +424,7 @@ fn joint(driver: &mut Driver, chain: &mut Chain, kind: usize) -> Result<StepKind
     let modes: Vec<ModeIs> = kinds.into_iter().collect();
     driver.take(&tool)?;
     for mode in &modes {
-        let set = choose_mode(driver, mode).map(|()| StepKind::Edit);
+        let set = driver.set_mode(mode).map(|()| StepKind::Edit);
         chain.step(driver, "a joint: its kind chosen", set);
     }
     driver.use_tool(&ToolUse::of(tool, contract.picks, Vec::new()))?;

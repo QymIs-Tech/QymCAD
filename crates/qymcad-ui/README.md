@@ -63,7 +63,7 @@ the toolkit and the view: a point and a rectangle of the screen both ways, the k
 - `ToolIcons::themed`, `ToolIcons::icon` - the icon of an `IconRef`: a glyph of the font as it is, a theme's or a plugin's icon as the themes resolve it; the one place a glyph is drawn for an icon
 
 ## Must not
-- write the document or the settings; a widget keeps its state in the state its caller owns, the toolkit's memory holding only the focus and the widths a bar or a box measured in the frame before
+- write the document or the settings; a widget keeps its state in the state its caller owns, the toolkit's memory holding only the focus and the widths a box measured in the frame before
 - hard-code a string shown to the person: every word comes from the catalogue through `Words`, every glyph from the icon font or a resolved theme
 - pick the colour or icon of a warning or an error anywhere but `look_of`
 - depend on a workbench, the session or the kernel

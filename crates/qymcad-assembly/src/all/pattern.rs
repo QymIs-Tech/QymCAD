@@ -17,7 +17,7 @@ use qymcad_ops::{AssemblyOp, CompPatternSpec, OpRequest};
 use qymcad_phrase::{Key, MessageKey, key};
 use qymcad_pick::{AxisRef, WantKind};
 use qymcad_select::SubRef;
-use qymcad_tool::ChoicesLook;
+use qymcad_tool::GroupPlace;
 use qymcad_tool::{
     After, AfterApply, Aim, BoxCell, BoxLayout, BoxOption, BoxPlace, BoxRow, ChoiceKey, Condition, Derived, Editing,
     Ends, FieldAnchor, FieldCase, FieldDefault, FieldKey, FieldSpec, FieldValue, Flow, HitAnswer, IconId, Lit, Made,
@@ -215,7 +215,7 @@ struct Pattern {
 /// A mode group of the world axes.
 fn axes(key: &ModeKey, default: Axis3, shown: Shown) -> Result<ModeGroup, KitFault> {
     Ok(ModeGroup {
-        look: ChoicesLook::ByCount,
+        place: GroupPlace::Row,
         key: key.clone(),
         caption: Some(builtin(key!("box-axis"))),
         choices: choices::<Axis3>()?,
@@ -283,7 +283,7 @@ impl Pattern {
             flow: Flow::Command,
             modes: vec![
                 ModeGroup {
-                    look: ChoicesLook::ByCount,
+                    place: GroupPlace::Row,
                     key: keys.layout.clone(),
                     caption: None,
                     choices: vec![

@@ -12,8 +12,8 @@ use qymcad_notice::Notice;
 use qymcad_phrase::{Phrase, Tone, key};
 use qymcad_pick::WantKind;
 use qymcad_tool::{
-    Aim, Borrows, ChoiceKey, ChoicesLook, Code, Condition, Derived, Draft, Drives, FieldCase, FieldDefault, FieldInput,
-    FieldKey, FieldOrigin, FieldSet, HandleKey, HandleKind, HandlePlace, HandleSpec, HitAnswer, IconId, IconRef, Lit,
+    Aim, Borrows, ChoiceKey, Code, Condition, Derived, Draft, Drives, FieldCase, FieldDefault, FieldInput, FieldKey,
+    FieldOrigin, FieldSet, GroupPlace, HandleKey, HandleKind, HandlePlace, HandleSpec, HitAnswer, IconId, IconRef, Lit,
     ModeCase, ModeGroup, ModeIs, ModeKey, ModeOutcome, OpField, OpKind, Pick, ProductKind, RefusalKind, ReopenTarget,
     Reopens, SettingRef, Shown, SlotFill, SlotKey, SwitchIs, SwitchKey, SwitchSpec, TakesBefore, ToolContract,
     ToolHead, ToolRead, ToolSpec, ToolStart, ToolState, Upstream, UpstreamChange, Wanted, WrongAim, usual,
@@ -107,9 +107,8 @@ fn spec(keys: &Keys) -> Result<ToolSpec, PartFault> {
     Ok(ToolSpec {
         modes: vec![
             keys.combines.modes(),
-            // the extent is a drop-down, so the bar of the extrusion stands on one row at 1280 points across
             ModeGroup {
-                look: ChoicesLook::List,
+                place: GroupPlace::Row,
                 ..captioned(
                     key!("cmd-extent"),
                     modes(

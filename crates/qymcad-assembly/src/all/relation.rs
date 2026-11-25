@@ -18,7 +18,7 @@ use qymcad_tool::{
     PressAnswer, PressKey, PreviewKind, Product, Remember, ReopenTarget, Reopens, RowKind, Shown, SlotFill, SlotKey,
     SwitchCase, SwitchIs, SwitchKey, SwitchSpec, ToolRead, ToolSpec, ToolState, Wanted, usual,
 };
-use qymcad_tool::{ChoicesLook, ContractPoint, Skip, SkipWhy};
+use qymcad_tool::{ContractPoint, GroupPlace, Skip, SkipWhy};
 
 use super::kit::{
     Asked, Basis, Built, Chosen, Counts, Done, Follows, Held, ONE, Recipe, Records, SlotDraft, Steps, Typed,
@@ -95,7 +95,7 @@ impl Relation {
             flow: Flow::Command,
             modes: vec![ModeGroup {
                 // the kind names what the relation makes: first on the bar, as released
-                look: ChoicesLook::Leading,
+                place: GroupPlace::First,
                 key: kind.clone(),
                 caption: Some(builtin(key!("j-kind"))),
                 choices: choices::<RelationKind>()?,

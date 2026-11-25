@@ -302,8 +302,11 @@ fn the_bar_of_the_thread_holds_what_the_released_bar_held() {
             .iter()
             .any(|node| node.role != "Label" && node.bounds.is_some_and(|at| !tools.contains(at.center())))
     };
+    // a choice of a group is offered in its drop-down list
     let mut missing: Vec<String> =
         THREAD_BAR.iter().map(|key| driver.say(*key)).filter(|words| !off_tools(&driver, words)).collect();
+    let listed = driver.listed_choices().expect("the lists read");
+    missing.retain(|words| !listed.contains(words));
     // the captions of the kind and of the standard are words, not choices
     for caption in [key!("cmd-kind"), key!("cmd-standard")] {
         let words = driver.say(caption);

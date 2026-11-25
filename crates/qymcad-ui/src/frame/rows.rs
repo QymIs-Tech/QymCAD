@@ -19,7 +19,7 @@ use qymcad_tool::{
 };
 
 use super::ToolFrameState;
-use super::bar::{GroupCaption, OptionLook, draw_option, option_shown};
+use super::bar::{Among, GroupCaption, OptionLook, draw_option, option_shown};
 use super::boxed::{BoxLook, FIELD_WIDTH, Items, item_rows, name_refused, name_row, one_field, quantity_of};
 
 /// The gap between the rows of a box, points: the toolkit's own 3, as the released box laid its rows.
@@ -95,6 +95,7 @@ impl Laying<'_, '_> {
             palette: self.look.palette,
             tips: self.look.tips,
             caption: GroupCaption::Said,
+            among: Among::Box,
         }
     }
 }

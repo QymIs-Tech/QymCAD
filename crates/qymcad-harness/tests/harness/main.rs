@@ -463,19 +463,11 @@ pub(crate) struct ToolBar {
 }
 
 impl ToolBar {
-    /// Whether `words` stand on the bar: drawn after its head and before its Apply or its Close, in the order the
-    /// window lays its words out - the bar may wrap onto a second line, and the tree beside the view shows the names
-    /// of the sketches too, after the bar. A word drawn with the icon of its slot before it counts.
+    /// Whether `words` stand on the bar: the bar of the command shows its head and the words, read by where they stand
+    /// ([`Driver::command_bar_shows`]) - the tree beside the view shows the names of the sketches too. A word drawn
+    /// with the icon of its slot before it counts.
     pub(crate) fn shows(&self, driver: &Driver, words: &str) -> bool {
-        let drawn = sketch::words_drawn(driver);
-        // the bar ends with Apply, or with Close for a tool whose clicks apply themselves
-        let ends =
-            [driver.say(qymcad_phrase::key!("cmd-apply-enter")), driver.say(qymcad_phrase::key!("cmd-close-esc"))];
-        let Some(from) = drawn.iter().position(|said| *said == self.head) else { return false };
-        // no end after the head: the bar is not read at all, rather than the tree after it
-        let end = |said: &String| ends.iter().any(|words| said.ends_with(words.as_str()));
-        let Some(to) = drawn[from..].iter().position(end) else { return false };
-        drawn[from..from + to].iter().any(|said| said == words || said.ends_with(&format!(" {words}")))
+        driver.command_bar_shows(&self.head) && driver.command_bar_shows(words)
     }
 }
 

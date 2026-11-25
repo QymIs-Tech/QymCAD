@@ -17,7 +17,7 @@ body before**: copying a face only repeats what exists, while a patch closes an 
 
 ## Worth knowing
 
-- **Smooth or by position.** A switch in the top bar. "By position" simply butts the surface against
+- **Smooth or by position.** Chosen in the list on the top bar. "By position" simply butts the surface against
   the edges — the seam shows both to the eye and to the hand. "Smooth" brings it in tangent to the
   neighbouring faces, leaving no seam: this is how fairings, housing transitions and rounded blends
   are made. An edge has two neighbouring faces and tangency goes to one of them — the LARGER one is

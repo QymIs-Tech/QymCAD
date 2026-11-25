@@ -17,7 +17,7 @@ use qymcad_ops::{
 };
 use qymcad_phrase::{Key, MessageKey, key};
 use qymcad_pick::WantKind;
-use qymcad_tool::ChoicesLook;
+use qymcad_tool::GroupPlace;
 use qymcad_tool::{
     After, AfterApply, Aim, BoxLayout, BoxOption, BoxPlace, BoxRow, BoxSection, Condition, Derived, Editing, Ends,
     FactKey, FieldCase, FieldEntry, FieldKey, FieldOrigin, Flow, HitAnswer, IconId, Lit, Made, ModeGroup, ModeKey,
@@ -99,7 +99,7 @@ impl Point {
 /// The mode group of where on its anchor a connector stands, the middle first.
 pub(crate) fn points(key: &ModeKey, caption: Key, shown: Shown) -> Result<ModeGroup, KitFault> {
     Ok(ModeGroup {
-        look: ChoicesLook::ByCount,
+        place: GroupPlace::Row,
         key: key.clone(),
         caption: Some(builtin(caption)),
         choices: choices::<Point>()?,

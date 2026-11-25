@@ -8,7 +8,7 @@ use qymcad_math::Point3;
 use qymcad_ops::{EdgeRef, FaceRef, OpRequest, ProjSource, ProjectInto, SketchOp};
 use qymcad_phrase::{Phrase, key};
 use qymcad_pick::{PickScope, PlaceKind, WantKind, Wants};
-use qymcad_tool::ChoicesLook;
+use qymcad_tool::GroupPlace;
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, ChoiceKey, Condition, Derived, Draft, Ends, Flow, Follow,
     HitAnswer, Made, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome, Need, OpKind, Pick, PressAnswer,
@@ -59,7 +59,7 @@ impl ProjectTool {
             head: head(SketchTool::Project)?,
             flow: Flow::Command,
             modes: vec![ModeGroup {
-                look: ChoicesLook::ByCount,
+                place: GroupPlace::Row,
                 key: source.clone(),
                 caption: None,
                 choices: vec![

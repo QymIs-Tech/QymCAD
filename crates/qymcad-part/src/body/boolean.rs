@@ -7,7 +7,7 @@ use std::sync::Arc;
 use qymcad_doc::{BodyBooleanFeature, BodyOp, FeatureCode, FeatureKind, Refusal};
 use qymcad_math::Point3;
 use qymcad_phrase::key;
-use qymcad_tool::ChoicesLook;
+use qymcad_tool::GroupPlace;
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BodiesOutcome, BoxKeyboard, ChoiceKey, Derived, Draft, EditingKind, Follow,
     HitAnswer, Made, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome, OpKind, Outcome, Pick, PressAnswer,
@@ -89,7 +89,7 @@ impl BooleanTool {
         // the body a boolean made is selected after it
         spec.after_apply = AfterApply::PutDown;
         spec.modes = vec![ModeGroup {
-            look: ChoicesLook::ByCount,
+            place: GroupPlace::Row,
             key: keys.op.clone(),
             caption: Some(builtin(key!("f-operation"))),
             choices: vec![

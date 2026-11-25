@@ -1,7 +1,7 @@
 # Projection
 
-Click the edges of a body and they appear in the sketch as entities. The “Face outline” switch above
-takes the whole outline of the picked face at once instead of edge by edge. The body may be this
+Click the edges of a body and they appear in the sketch as entities. “Face outline”, chosen in the list
+above, takes the whole outline of the picked face at once instead of edge by edge. The body may be this
 part's own or another part of the assembly.
 
 Each edge comes in as its own curve: a straight one as a line, a circle seen square as a circle, an ellipse and a

@@ -28,8 +28,8 @@ use qymcad_phrase::{Arg, Key, Phrase, Tone, key};
 use qymcad_pick::{Hit, SketchHit, SketchKind};
 use qymcad_raster::OverlayList;
 use qymcad_select::Picked;
-use qymcad_tool::ChoicesLook;
 use qymcad_tool::FrameHooks;
+use qymcad_tool::GroupPlace;
 use qymcad_tool::{
     AfterApply, Aim, Back, BoxKeyboard, BoxOption, ChoiceKey, Condition, ContractPoint, Draft, Editing, EditingKind,
     Ends, FactKey, FieldAnchor, FieldCase, FieldEntry, FieldKey, FieldOrigin, FixtureCase, Follow, HitAnswer, ModeCase,
@@ -688,7 +688,7 @@ impl EditHooks for Fillet {
 fn fillet() -> Result<Built, KitFault> {
     let mut spec = corner_spec(SketchTool::Corner)?;
     spec.modes = vec![ModeGroup {
-        look: ChoicesLook::ByCount,
+        place: GroupPlace::Row,
         key: FILLET_BY,
         caption: None,
         choices: vec![

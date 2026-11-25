@@ -26,7 +26,7 @@ use qymcad_ops::{DrawShape, EdgeUnder, OpRequest, Shape, SheetLine, SketchOp, Ti
 use qymcad_phrase::{Arg, Key, MessageKey, Notice, Phrase, Said, Tone, key};
 use qymcad_pick::{SketchHit, SketchKind, Wants};
 use qymcad_raster::OverlayList;
-use qymcad_tool::ChoicesLook;
+use qymcad_tool::GroupPlace;
 use qymcad_tool::{
     After, AfterApply, Back, BoxKeyboard, BoxLayout, BoxPlace, BoxUndo, ChoiceKey, Condition, Derived, Draft, Drawing,
     Editing, EditingKind, Ends, FactKey, FieldEntry, FieldKey, FieldOrigin, FieldSpec, Flow, Follow, HitAnswer, Lit,
@@ -325,7 +325,7 @@ pub(super) fn mode_group(key: ModeKey, caption: Option<Key>, first: ModeChoice, 
         choices,
         default,
         shown: while_new(Shown::Always),
-        look: ChoicesLook::ByCount,
+        place: GroupPlace::Row,
     }
 }
 

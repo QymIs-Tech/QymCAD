@@ -12,7 +12,7 @@ use qymcad_ops::{AddConstraint, Batch, BatchStep, HeldTie, OpRequest, SketchOp, 
 use qymcad_phrase::{Arg, Key, Phrase, key};
 use qymcad_pick::{SketchHit, SketchKind};
 use qymcad_select::{Picked, PickedAt, PlacedPick};
-use qymcad_tool::ChoicesLook;
+use qymcad_tool::GroupPlace;
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, ChoiceKey, Derived, Draft, Ends, FixtureCase, Flow, Follow,
     HitAnswer, IconId, IconRef, Made, Memo, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome, Need,
@@ -62,7 +62,7 @@ impl ConstrainTool {
             head: head(SketchTool::Constrain)?,
             flow: Flow::Action,
             modes: vec![ModeGroup {
-                look: ChoicesLook::ByCount,
+                place: GroupPlace::Row,
                 key: kind.clone(),
                 caption: None,
                 choices,

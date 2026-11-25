@@ -21,7 +21,7 @@ use qymcad_tool::{
     Lit, ModeChoice, ModeGroup, ModeIs, ModeKey, Need, OpField, Opens, PressKey, PressSpec, RowKind, SectionTitle,
     Shown, SlotKey, SlotSpec, SwitchKey, SwitchSpec, TitlePart,
 };
-use qymcad_tool::{ChoicesLook, HeldFace, HeldFaces, ItemGlyph, NameReach, Naming, SwitchLook};
+use qymcad_tool::{GroupPlace, HeldFace, HeldFaces, ItemGlyph, NameReach, Naming, SwitchLook};
 
 use super::super::connector::{EndRows, end_rows, points, roll_press};
 use super::super::kit::{
@@ -401,7 +401,7 @@ pub(super) struct Parts {
 /// The group of the joint's kinds, a list by the head of the bar, opening on rigid.
 fn kind_group(keys: &Keys, kinds: Vec<ModeChoice>) -> Result<ModeGroup, KitFault> {
     Ok(ModeGroup {
-        look: ChoicesLook::ByCount,
+        place: GroupPlace::Row,
         key: keys.kind.clone(),
         caption: Some(builtin(key!("j-kind"))),
         choices: kinds,
@@ -414,7 +414,7 @@ fn kind_group(keys: &Keys, kinds: Vec<ModeChoice>) -> Result<ModeGroup, KitFault
 /// unless X or Y is chosen.
 fn slide_group(keys: &Keys) -> Result<ModeGroup, KitFault> {
     Ok(ModeGroup {
-        look: ChoicesLook::ByCount,
+        place: GroupPlace::Row,
         key: keys.slide.clone(),
         caption: Some(builtin(key!("j-slide"))),
         choices: choices::<Axis3>()?,

@@ -14,7 +14,7 @@ use qymcad_ops::EdgeRef;
 use qymcad_phrase::{Key, Phrase, key};
 use qymcad_pick::{EmptyPlace, Hit, SheetAxis, SketchHit, SketchKind, WantKind, Wants};
 use qymcad_raster::OverlayList;
-use qymcad_tool::ChoicesLook;
+use qymcad_tool::GroupPlace;
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxCell, BoxKeyboard, BoxLayout, BoxOption, BoxPlace, ChoiceKey, Condition, Derived,
     Draft, Editing, EditingKind, Ends, FactKey, FieldCase, FieldKey, FieldSpec, FixtureCase, Flow, Follow, HitAnswer,
@@ -238,7 +238,7 @@ impl DimTool {
             flow: Flow::Command,
             modes: vec![
                 ModeGroup {
-                    look: ChoicesLook::ByCount,
+                    place: GroupPlace::Row,
                     key: names.measures.clone(),
                     caption: None,
                     choices: vec![

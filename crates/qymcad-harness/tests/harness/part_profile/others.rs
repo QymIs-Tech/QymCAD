@@ -78,8 +78,9 @@ fn the_revolution_offers_the_world_axes_of_the_top_and_the_side_plane() {
         let revolve = driver.tool("part", code!("revolve")).expect("the revolution");
         driver.take(&revolve).expect("the revolution taken");
         driver.settle().expect("settled");
-        let offered = along.map(|axis| driver.widget(&words(&driver, axis.word())).is_some());
-        let off = driver.widget(&words(&driver, across.word())).is_some();
+        let listed = driver.listed_choices().expect("the lists read");
+        let offered = along.map(|axis| listed.contains(&words(&driver, axis.word())));
+        let off = listed.contains(&words(&driver, across.word()));
         driver.quit();
         if offered != [true, true] || off {
             faults.push(format!("{along:?}: offered {offered:?}, the axis across {across:?} offered {off}"));
@@ -111,26 +112,24 @@ fn the_axes_of_the_sketch_a_revolution_offers_are_named_by_the_world_axes() {
     let x = words(&driver, qymcad_doc::Axis3::X.word());
     let z = words(&driver, qymcad_doc::Axis3::Z.word());
     let y = words(&driver, qymcad_doc::Axis3::Y.word());
-    match driver.widget(&z) {
-        Some(node) if driver.widget(&x).is_some() && driver.widget(&y).is_none() => {
-            let at = node.bounds.expect("the choice is on screen").center();
-            driver.rest_over(at);
-            driver.frames_seen(crate::window_released::TOOLTIP_FRAMES, |_| {});
-            let about = driver.harness().say(&qymcad_phrase::Phrase::new(key!("cmd-revolve-about-axis")).with(
-                "axis",
-                qymcad_phrase::Arg::Phrase(Box::new(qymcad_phrase::Phrase::new(qymcad_doc::Axis3::Z.word()))),
-            ));
-            if driver.widget(&about).is_none() {
-                faults.push(format!("the choice {z:?} does not say {about:?} under the pointer"));
-            }
-            driver.click(at).expect("Z chosen");
-            driver.settle().expect("settled");
+    let listed = driver.listed_choices().expect("the lists read");
+    if listed.contains(&x) && listed.contains(&z) && !listed.contains(&y) {
+        // the list of the axis opened, the pointer rested over "Z" in it for its hint, then "Z" pressed
+        driver.open_list(&x).expect("the list of the axis, showing X, opened");
+        let item = driver.list_item(&z).expect("Z in the list");
+        driver.rest_over(item.center());
+        driver.frames_seen(crate::window_released::TOOLTIP_FRAMES, |_| {});
+        let about = driver.harness().say(&qymcad_phrase::Phrase::new(key!("cmd-revolve-about-axis")).with(
+            "axis",
+            qymcad_phrase::Arg::Phrase(Box::new(qymcad_phrase::Phrase::new(qymcad_doc::Axis3::Z.word()))),
+        ));
+        if driver.widget(&about).is_none() {
+            faults.push(format!("the choice {z:?} does not say {about:?} under the pointer"));
         }
-        other => faults.push(format!(
-            "the group of the axis is not X and Z: {z:?} {other:?}, X {:?}, Y {:?}",
-            driver.widget(&x).is_some(),
-            driver.widget(&y).is_some()
-        )),
+        driver.click(item.center()).expect("Z chosen");
+        driver.settle().expect("settled");
+    } else {
+        faults.push(format!("the list of the axis does not offer X and Z alone: {listed:?}"));
     }
     driver.enter().expect("Enter");
     driver.settle().expect("settled");

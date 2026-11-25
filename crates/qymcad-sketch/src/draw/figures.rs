@@ -21,9 +21,9 @@ use qymcad_ops::{
 };
 use qymcad_phrase::{MessageKey, Phrase, key};
 use qymcad_tool::{
-    AfterApply, BoxCell, BoxField, BoxLayout, BoxRow, BoxSection, ChoiceKey, ChoicesLook, Condition, Derived, Draft,
-    Drawing, EditingKind, FactKey, FieldAnchor, FieldDefault, FieldKey, FieldSet, FieldSpec, FieldValue, Finish,
-    FrameHooks, HitAnswer, Lays, Made, ModeChoice, ModeGroup, ModeIs, ModeKey, NameReach, Naming, OpField, OpKind,
+    AfterApply, BoxCell, BoxField, BoxLayout, BoxRow, BoxSection, ChoiceKey, Condition, Derived, Draft, Drawing,
+    EditingKind, FactKey, FieldAnchor, FieldDefault, FieldKey, FieldSet, FieldSpec, FieldValue, Finish, FrameHooks,
+    GroupPlace, HitAnswer, Lays, Made, ModeChoice, ModeGroup, ModeIs, ModeKey, NameReach, Naming, OpField, OpKind,
     Pick, Product, ProductKind, Reopens, Shown, SketchReopen, SlotKey, SlotValue, SwitchIs, ToolRead, ToolSpec,
     ToolState, Wanted, code, usual,
 };
@@ -264,7 +264,7 @@ impl PolygonSign {
             hint: hint.clone(),
         };
         ModeGroup {
-            look: ChoicesLook::ByCount,
+            place: GroupPlace::Row,
             key: self.sign.clone(),
             caption: None,
             choices: vec![

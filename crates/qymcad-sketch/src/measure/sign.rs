@@ -7,8 +7,8 @@ use qymcad_doc::{AnyId, ConstraintKind, DimensionValue, InputSlot, RoundSize, Va
 use qymcad_ops::{BatchStep, DimSwitch, OpRequest, SketchOp, StepDoes, SwitchDimension};
 use qymcad_phrase::key;
 use qymcad_tool::{
-    BoxCell, BoxField, BoxLayout, BoxRow, BoxSection, ChoiceKey, ChoicesLook, FactKey, FieldEntry, FieldInput,
-    FieldKey, ModeGroup, ModeIs, ModeKey, Shown, SwitchKey, ToolRead, ToolState,
+    BoxCell, BoxField, BoxLayout, BoxRow, BoxSection, ChoiceKey, FactKey, FieldEntry, FieldInput, FieldKey, GroupPlace,
+    ModeGroup, ModeIs, ModeKey, Shown, SwitchKey, ToolRead, ToolState,
 };
 
 use super::shared::builtin;
@@ -43,7 +43,7 @@ impl RoundSign {
     pub(super) fn group(&self, shown: Shown) -> ModeGroup {
         let hint = builtin(key!("sk-toggle-rad-dia"));
         ModeGroup {
-            look: ChoicesLook::ByCount,
+            place: GroupPlace::Row,
             key: self.sign.clone(),
             caption: None,
             choices: vec![

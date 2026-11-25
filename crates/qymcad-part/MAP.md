@@ -324,7 +324,6 @@ What the tool groups of the Part and its declarations share: the workbench's cod
 - `pub(crate) fn slot(key: SlotKey, words: SlotWords, kinds: Vec<WantKind>) -> SlotSpec` - THE ONE BUILDER OF A SLOT OF THE PART: a slot that takes one of `kinds` inside the component worked in, one value, must be filled, takes what was selected before the tool, offers its reset and is always shown.
 - `pub(crate) fn modes(key: &ModeKey, default: &ChoiceKey, choices: Vec<ModeChoice>) -> ModeGroup` - A mode group with no caption, always shown, starting on `default`.
 - `pub(crate) fn captioned(caption: Key, group: ModeGroup) -> ModeGroup` - A mode group with its caption before the choices ("Placement", "Kind").
-- `pub(crate) fn listed(caption: Key, group: ModeGroup) -> ModeGroup` - A mode group with its caption, its choices shown as a list: a group whose buttons would wrap the bar to a second row (the rule of the edges, what the size of a fillet is, its profile).
 - `pub(crate) fn mode_is(group: &ModeKey, choice: &ChoiceKey) -> Condition` - The condition that a mode group stands on a choice.
 - `pub(crate) fn refused(cause: Key, at: RefusalPlace) -> Refusal` - A refusal of a tool, said as a phrase with the tone of a refusal.
 - `pub(crate) fn needs_body(read: &ToolRead<'_>, word: Key) -> Result<(), Refusal>` - A tool that works a body of the part refuses to be taken in a part with no body, in the words `word`: there is nothing to pick, and the box of its values, which stands by the body, has nowhere to stand.
@@ -640,8 +639,8 @@ THE ARROWS OF THE RADII OF A FILLET: an arrow out of the corner of each edge the
 
 THE SIZE OF A FILLET ON ITS BAR: what the size is (by the radius, by a chord across the edge, a full round), the
 
-- `pub(super) fn by_mode(by: &By) -> qymcad_tool::ModeGroup` - THE MODE "BY RADIUS / BY CHORD / FULL ROUND" of the fillet, by the radius as a fresh take opens: a list, as the rule of the edges is: as buttons beside those of the profile they wrap the bar to a second row once an edge is picked, at a width of 1280.
-- `pub(super) fn profile_mode(profile: &Profile) -> qymcad_tool::ModeGroup` - THE MODE "PROFILE" of the fillet - the curve across it: circular as a fresh take opens, conic, or curvature continuous; a list, as [`by_mode`] is.
+- `pub(super) fn by_mode(by: &By) -> qymcad_tool::ModeGroup` - THE MODE "BY RADIUS / BY CHORD / FULL ROUND" of the fillet, by the radius as a fresh take opens.
+- `pub(super) fn profile_mode(profile: &Profile) -> qymcad_tool::ModeGroup` - THE MODE "PROFILE" of the fillet - the curve across it: circular as a fresh take opens, conic, or curvature continuous.
 - `pub(super) struct Profile` - The mode group of the curve across a fillet, its three choices, and the field of the weight of its tangency.
 - `impl Profile`
   - `pub(super) fn new() -> Result<Profile, PartFault>`
@@ -1033,7 +1032,7 @@ THE RULE A BLEND TAKES ITS EDGES BY: the edges picked (with every edge of a face
   - `pub(super) fn new() -> Result<Rule, PartFault>` - The keys of the rule.
   - `pub(super) fn switches(&self) -> Vec<qymcad_tool::SwitchSpec>` - THE SWITCHES "ON THE FACES PICKED" AND "ON THE FEATURES OF THE FACES PICKED", off on a fresh take - the rule over the whole body clicked - and offered only under a rule, one at a time: on, the rule takes the edges of the faces clicked, or of every face of the features that made them, of their lean.
   - `fn kept(&self, lit: impl Fn(&SwitchKey) -> qymcad_tool::Lit) -> Kept` - What the rule keeps to, the state of each of its two switches read by `lit`.
-  - `pub(super) fn mode(&self) -> qymcad_tool::ModeGroup` - THE MODE "EDGES": picked on the first take, the rule last used after; a list, as the bar holds no row of four more.
+  - `pub(super) fn mode(&self) -> qymcad_tool::ModeGroup` - THE MODE "EDGES": picked on the first take, the rule last used after.
   - `fn mode_is(&self, choice: &ChoiceKey) -> ModeIs`
   - `pub(super) fn choice_every(&self) -> ModeIs` - The rule "every edge of the body", for a case of a contract.
   - `pub(super) fn choice_outer(&self) -> ModeIs` - The rule "the outer edges", for a case of a contract.

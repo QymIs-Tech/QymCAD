@@ -1120,8 +1120,8 @@ A tool as data: its head, its flow, its modes, switches and presses, its pick sl
 - `pub enum Finish` - What finishes a drawing.
 - `pub struct ModeGroup` - A group of exclusive modes on the bar.
 - `impl ModeGroup`
-  - `pub fn plain(key: ModeKey, choices: Vec<ModeChoice>, default: ChoiceKey) -> ModeGroup` - A group with no caption, always shown, laid by the count of its choices, opening on `default`.
-- `pub enum ChoicesLook` - How the choices of a mode group are laid on the bar.
+  - `pub fn plain(key: ModeKey, choices: Vec<ModeChoice>, default: ChoiceKey) -> ModeGroup` - A group with no caption, always shown, in the row of the bar, opening on `default`.
+- `pub enum GroupPlace` - WHERE A MODE GROUP STANDS ON THE BAR. Every group is a drop-down list showing the choice in force, its choices one of several.
 - `pub struct ModeChoice` - One choice of a mode group.
 - `pub struct SwitchSpec` - An on/off switch on the bar.
 - `pub enum SwitchLook` - How a switch is drawn.

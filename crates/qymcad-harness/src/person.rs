@@ -278,52 +278,63 @@ impl Driver {
         self.harness().held(|tool| *tool.keyboard == Keyboard::InField(field.clone())).unwrap_or(false)
     }
 
-    /// CHOOSE A MODE on the bar of the tool in hand: its button pressed by its words; a group drawn as a list opened
-    /// first by the choice it shows.
+    /// CHOOSE A MODE on the bar of the tool in hand, or in its box: the drop-down list of the group, found by the
+    /// choice it shows, opened, and the choice pressed in it - the choice in force too, as a person chooses it again
+    /// (a way of drawing chosen again lets go of the points clicked before).
     ///
     /// # Errors
-    /// [`DriverError::NoSuchWords`] when the choice is not on the bar.
+    /// [`DriverError::NoSuchWords`] when the list or the choice is not on screen.
     pub fn set_mode(&mut self, mode: &ModeIs) -> Result<(), DriverError> {
-        // the words the bar shows the choice by: the tool's for this take, else the choice's own
-        let word = self.harness().held(|tool| {
+        let said = |tool: &qymcad_tool::ToolView<'_>, choice: &qymcad_tool::ChoiceKey| {
             let group = tool.spec.modes.iter().find(|group| group.key == mode.group)?;
-            let choice = group.choices.iter().find(|choice| choice.key == mode.choice)?;
+            let choice = group.choices.iter().find(|one| one.key == *choice)?;
             Some(tool.derived.choice_words(&group.key, choice).word)
-        });
-        let word = word.flatten().ok_or_else(|| DriverError::NoSuchWords { words: format!("{mode:?}") })?;
+        };
+        // the words the list shows the choice by: the tool's for this take, else the choice's own
+        let word = self.harness().held(|tool| said(tool, &mode.choice)).flatten();
+        let word = word.ok_or_else(|| DriverError::NoSuchWords { words: format!("{mode:?}") })?;
         let words = self.harness().say(&word);
-        // the choice on the tool's own bar first: a choice may share its words with a command of the ribbon (the
-        // distance of a dimension is "Dimension"), whose press puts the tool down and takes it again as it was
-        if let Some(at) = self.command_bar_place(&words) {
-            return self.click(at);
-        }
-        if self.widget(&words).is_some() {
-            return self.press_words(&words);
-        }
-        // a group of many choices is a list: it is opened by the choice it shows, then the choice is pressed in it
-        let shown = self.harness().held(|tool| {
-            let group = tool.spec.modes.iter().find(|group| group.key == mode.group)?;
-            let current = tool.chosen(group);
-            let choice = group.choices.iter().find(|choice| choice.key == *current)?;
-            Some(tool.derived.choice_words(&group.key, choice).word)
-        });
-        let shown = shown.flatten().ok_or_else(|| DriverError::NoSuchWords { words: words.clone() })?;
-        let current = self.harness().say(&shown);
-        if current == words {
-            return Ok(());
-        }
-        // the list shows its choice as its value, its words as its label
-        let list = self
+        let shown = self
             .harness()
-            .seen()
-            .nodes
-            .iter()
-            .filter(|node| node.value.as_deref() == Some(current.as_str()) || node.label.as_deref() == Some(&current))
-            .filter_map(|node| node.bounds)
-            .next_back()
-            .ok_or_else(|| DriverError::NoSuchWords { words: current.clone() })?;
-        self.click(list.center())?;
-        self.press_words(&words)
+            .held(|tool| {
+                let group = tool.spec.modes.iter().find(|group| group.key == mode.group)?;
+                said(tool, tool.chosen(group))
+            })
+            .flatten();
+        let shown = shown.ok_or_else(|| DriverError::NoSuchWords { words: words.clone() })?;
+        let current = self.harness().say(&shown);
+        self.choose_in_list(&current, &words)
+    }
+
+    /// CHOOSE `choice` IN THE DROP-DOWN LIST SHOWING `showing`: the list opened ([`Driver::open_list`]) and the choice
+    /// pressed in its popup ([`Driver::list_item`]) - the one the list shows too, as a person chooses it again.
+    ///
+    /// # Errors
+    /// [`DriverError::NoSuchWords`] when no list shows `showing` or its popup holds no `choice`.
+    pub fn choose_in_list(&mut self, showing: &str, choice: &str) -> Result<(), DriverError> {
+        self.open_list(showing)?;
+        let item = self.list_item(choice)?;
+        self.click(item.center())
+    }
+
+    /// OPEN THE DROP-DOWN LIST SHOWING `showing` ([`Driver::list_showing`]).
+    ///
+    /// # Errors
+    /// [`DriverError::NoSuchWords`] when no list shows `showing`.
+    pub fn open_list(&mut self, showing: &str) -> Result<(), DriverError> {
+        let list = self.list_showing(showing).ok_or_else(|| DriverError::NoSuchWords { words: showing.to_owned() })?;
+        self.click(list.center())
+    }
+
+    /// WHERE THE CHOICE `choice` OF THE OPEN LIST STANDS: its popup is laid last, so the last widget pressed by those
+    /// words ([`Driver::widget`]) is the item, not the ribbon's command of the same words laid before it.
+    ///
+    /// # Errors
+    /// [`DriverError::NoSuchWords`] when nothing shows `choice`.
+    pub fn list_item(&self, choice: &str) -> Result<egui::Rect, DriverError> {
+        self.widget(choice)
+            .and_then(|node| node.bounds)
+            .ok_or_else(|| DriverError::NoSuchWords { words: choice.to_owned() })
     }
 
     /// SET A SWITCH on the bar or in the box of the tool in hand: pressed when it stands the other way, the folded section

@@ -16,7 +16,7 @@ use qymcad_math::{Box3, Point3};
 use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
 use qymcad_pick::{PickScope, PlaneRef, WantKind, Wants};
 use qymcad_select::{Picked, SubRef};
-use qymcad_tool::ChoicesLook;
+use qymcad_tool::GroupPlace;
 use qymcad_tool::kit::{self, KitFault};
 pub(crate) use qymcad_tool::kit::{BLOCK, BlockSize, NOWHERE, WIDER, article, builtin, choice, fixture, head, tool_id};
 use qymcad_tool::{
@@ -210,7 +210,7 @@ pub(crate) fn slot(key: SlotKey, words: SlotWords, kinds: Vec<WantKind>) -> Slot
 /// A mode group with no caption, always shown, starting on `default`.
 pub(crate) fn modes(key: &ModeKey, default: &ChoiceKey, choices: Vec<ModeChoice>) -> ModeGroup {
     ModeGroup {
-        look: ChoicesLook::ByCount,
+        place: GroupPlace::Row,
         key: key.clone(),
         caption: None,
         choices,
@@ -222,12 +222,6 @@ pub(crate) fn modes(key: &ModeKey, default: &ChoiceKey, choices: Vec<ModeChoice>
 /// A mode group with its caption before the choices ("Placement", "Kind").
 pub(crate) fn captioned(caption: Key, group: ModeGroup) -> ModeGroup {
     ModeGroup { caption: Some(builtin(caption)), ..group }
-}
-
-/// A mode group with its caption, its choices shown as a list: a group whose buttons would wrap the bar to a second
-/// row (the rule of the edges, what the size of a fillet is, its profile).
-pub(crate) fn listed(caption: Key, group: ModeGroup) -> ModeGroup {
-    ModeGroup { look: ChoicesLook::List, ..captioned(caption, group) }
 }
 
 /// The condition that a mode group stands on a choice.

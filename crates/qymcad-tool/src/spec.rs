@@ -130,35 +130,34 @@ pub struct ModeGroup {
     pub key: ModeKey,
     /// The caption before the choices, when it has one.
     pub caption: Option<MessageKey>,
-    /// The choices, in the order shown; more than six are drawn as a list.
+    /// The choices, in the order shown in its drop-down list.
     pub choices: Vec<ModeChoice>,
     /// The choice of a fresh take.
     pub default: ChoiceKey,
     /// When it is shown.
     pub shown: Shown,
-    /// How its choices are laid on the bar.
-    pub look: ChoicesLook,
+    /// Where it stands on the bar.
+    pub place: GroupPlace,
 }
 
 impl ModeGroup {
-    /// A group with no caption, always shown, laid by the count of its choices, opening on `default`.
+    /// A group with no caption, always shown, in the row of the bar, opening on `default`.
     #[must_use]
     pub fn plain(key: ModeKey, choices: Vec<ModeChoice>, default: ChoiceKey) -> ModeGroup {
-        ModeGroup { key, caption: None, choices, default, shown: Shown::Always, look: ChoicesLook::ByCount }
+        ModeGroup { key, caption: None, choices, default, shown: Shown::Always, place: GroupPlace::Row }
     }
 }
 
-/// How the choices of a mode group are laid on the bar.
+/// WHERE A MODE GROUP STANDS ON THE BAR. Every group is a drop-down list showing the choice in force, its choices one
+/// of several. Reported behaviour: a row of buttons of the transition of a fillet wraps the bar to a second row and
+/// moves the view under it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ChoicesLook {
-    /// In a row of buttons, or a drop-down list past six choices.
-    ByCount,
-    /// Always a drop-down list showing the choice in force: a group whose row would not leave the bar of its tool one
-    /// row at 1280 points across (the extent of an extrusion).
-    List,
-    /// A row of buttons standing first on the bar, by its head, before the switches: the group names what the tool
-    /// makes (the kind of a relation), as the released bar laid it.
-    Leading,
+pub enum GroupPlace {
+    /// In the row of the options, after the switches.
+    Row,
+    /// First on the bar, by its head, before the switches: the group names what the tool makes (the kind of a
+    /// relation), as the released bar laid it.
+    First,
 }
 
 /// One choice of a mode group.
