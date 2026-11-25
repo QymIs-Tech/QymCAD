@@ -61,37 +61,39 @@ fn floor_of(bench: &Bench, pocket: Id<Node>) -> NameId {
         .expect("the floor of the pocket")
 }
 
+/// A rounding R0.5 of `picks` on the body of `source`, the picked edges alone.
+fn fillet(source: Id<Node>, picks: Vec<Picked>) -> FeatureKind {
+    FeatureKind::Fillet(FilletFeature {
+        counted_from: Vec::new(),
+        edge_spans: Vec::new(),
+        partial: qymcad_doc::FilletPartial::Whole,
+        source: Bench::body_ref(source),
+        edges: TopoRef::picks(picks),
+        radius: Value::literal(0.5),
+        at_vertices: Vec::new(),
+        edge_radii: Vec::new(),
+        along: Vec::new(),
+        transition: qymcad_doc::FilletTransition::Smooth,
+        reach: qymcad_doc::EdgeReach::TangentChain,
+        corner: qymcad_doc::FilletCorner::Ball,
+        by: qymcad_doc::FilletBy::Radius,
+        section: qymcad_doc::FilletSection::Circular,
+        tangency: Value::literal(1.0),
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
+    })
+}
+
 /// The node of `holds` laid on the body of `pocket`.
 fn lay(bench: &mut Bench, pocket: Id<Node>, holds: Holds) -> Id<Node> {
     let floor_edge = bench.edges_at(pocket, BLOCK.z - 3.0).first().copied().expect("an edge of the floor");
     let bottom_edge = bench.edges_at(pocket, 0.0).first().copied().expect("an edge of the bottom");
-    let fillet = |picks: Vec<Picked>| {
-        FeatureKind::Fillet(FilletFeature {
-            counted_from: Vec::new(),
-            edge_spans: Vec::new(),
-            partial: qymcad_doc::FilletPartial::Whole,
-            source: Bench::body_ref(pocket),
-            edges: TopoRef::picks(picks),
-            radius: Value::literal(0.5),
-            at_vertices: Vec::new(),
-            edge_radii: Vec::new(),
-            along: Vec::new(),
-            transition: qymcad_doc::FilletTransition::Smooth,
-            reach: qymcad_doc::EdgeReach::TangentChain,
-            corner: qymcad_doc::FilletCorner::Ball,
-            by: qymcad_doc::FilletBy::Radius,
-            section: qymcad_doc::FilletSection::Circular,
-            tangency: Value::literal(1.0),
-            overflow: qymcad_doc::BlendOverflow::KeepEdge,
-        })
-    };
     match holds {
         Holds::AnEdge => {
-            let spec = fillet(vec![bench.pick(pocket, floor_edge)]);
+            let spec = fillet(pocket, vec![bench.pick(pocket, floor_edge)]);
             bench.feature(spec)
         }
         Holds::AnEdgeAndOneBelow => {
-            let spec = fillet(vec![bench.pick(pocket, floor_edge), bench.pick(pocket, bottom_edge)]);
+            let spec = fillet(pocket, vec![bench.pick(pocket, floor_edge), bench.pick(pocket, bottom_edge)]);
             bench.feature(spec)
         }
         Holds::TheFace => {
@@ -181,4 +183,31 @@ fn a_reference_lost_by_an_edit_above_is_never_silent() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// How far along its edge the place of the pick stands from the middle of the edge, mm: an edge grown or shortened
+/// since it was picked, its middle moved off the place seen.
+const OFF_THE_MIDDLE: f64 = 3.0;
+
+/// A PICK WHOSE NAME THE TABLE DOES NOT HOLD IS FOUND BY THE EDGE ITS LINE RUNS THROUGH: a top edge of the block picked
+/// under a name no build gave (a file that kept no names, or a name of a build before), seen 3 mm off the middle of the
+/// edge along it, is found by its place, and the rounding of it builds.
+///
+/// Reported behaviour: the root of a boss on a plate, opened with the names of an older build, is refused for an edge
+/// lost: an edge not standing at the middle seen is looked for only among the edges standing there.
+#[test]
+fn a_pick_of_a_name_the_table_does_not_hold_is_found_by_the_edge_its_line_runs_through() {
+    let mut bench = Bench::new("lost-unknown-name");
+    let block = bench.block(BLOCK);
+    let edge = bench.edges_at(block, BLOCK.z).first().copied().expect("a top edge");
+    let seen = bench.pick(block, edge).seen.expect("the top edge seen");
+    let way = seen.way.expect("the way of the top edge");
+    let at = seen.at + way.get() * OFF_THE_MIDDLE;
+    let unknown = NameId::from_bits(0x5eed_0f0a_11ed_0001);
+    let picked = Picked { name: unknown, seen: Some(qymcad_doc::PlaceHint { at, way: Some(way) }) };
+    let node = bench.feature(fillet(block, vec![picked]));
+    let derived = bench.derived().node(node).cloned().expect("the rounding is derived");
+    let found = derived.resolved.iter().find(|found| found.was == unknown).map(|found| found.now);
+    assert_eq!(derived.outcome, NodeOutcome::Built, "the rounding of the edge stands {:?}", derived.outcome);
+    assert_eq!(found, Some(edge), "the pick is found as {found:?}, not as the top edge {edge:?}");
 }

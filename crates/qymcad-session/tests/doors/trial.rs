@@ -162,3 +162,42 @@ fn a_preview_on_a_document_opened_from_its_whole_cache_shows_a_body() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// How many times a refused preview is asked again once answered: the answers after the first come from the check,
+/// which reads the remembered trial.
+const ASKED_AGAIN: u32 = 4;
+
+/// A ROUNDING THE KERNEL REFUSES SHOWS ITS GHOST EVERY TIME ITS PREVIEW IS ASKED: R25 on an edge between faces 20 wide
+/// is refused by its trial with the ghost of the rounding asked; the preview asked again, answered from the check that
+/// reads the remembered trial, carries the same ghost.
+///
+/// Reported behaviour: a rounding of R12 refused shows no ghost - the answer read from the memory of the trial says the
+/// refusal alone.
+#[test]
+fn a_rounding_the_kernel_refuses_carries_its_ghost_however_often_its_preview_is_asked() {
+    let mut bench = Bench::new("trial-ghost-again");
+    let block = bench.block(Vec3 { x: 20.0, y: 20.0, z: 10.0 });
+    let part = bench.part();
+    let FeatureKind::Fillet(fillet) = spec(&bench, BodyKey::own(block), Command::Fillet) else {
+        panic!("the command of a fillet makes no fillet");
+    };
+    let spec = FeatureKind::Fillet(FilletFeature { radius: Value::literal(25.0), ..fillet });
+    let request = OpRequest::Feature(FeatureOp::Create(Box::new(NewFeature { spec, part, place: NodePlace::AtBar })));
+    let mut later = Instant::now();
+    let mut answer = bench.session.preview(&request);
+    for _ in 0..TICKS {
+        if !matches!(answer, Preview::Pending) {
+            break;
+        }
+        later += DEBOUNCE + DEBOUNCE;
+        let _ticked = bench.session.tick(later);
+        answer = bench.session.preview(&request);
+    }
+    let mut seen = vec![answer];
+    for _ in 0..ASKED_AGAIN {
+        seen.push(bench.session.preview(&request));
+    }
+    let without: Vec<&Preview> =
+        seen.iter().filter(|asked| !matches!(asked, Preview::Refused(refused) if refused.ghost.is_some())).collect();
+    assert!(without.is_empty(), "{} of {} answers with no ghost: {without:#?}", without.len(), seen.len());
+}

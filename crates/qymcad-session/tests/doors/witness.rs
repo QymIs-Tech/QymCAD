@@ -185,10 +185,11 @@ fn lost_wall(outline: Outline, redrawn: Redrawn) -> Wall {
     use qymcad_ops::{ArcBy, LineBy, Shape, SketchItems, Spot};
     let mut bench = Bench::new(&format!("witness-neighbours-{outline:?}-{redrawn:?}"));
     let sketch = bench.sketch();
-    let corners = corners_of(outline);
-    for (k, from) in corners.iter().enumerate() {
-        let to = corners[(k + 1) % corners.len()];
-        let _line = bench.draw(sketch, Shape::Line(LineBy { from: Spot::At(*from), to: Spot::At(to) }));
+    let mut ring = corners_of(outline);
+    ring.extend(ring.first().copied());
+    for side in ring.windows(2) {
+        let [from, to] = side else { continue };
+        let _line = bench.draw(sketch, Shape::Line(LineBy { from: Spot::At(*from), to: Spot::At(*to) }));
     }
     let plate = bench.prism(sketch, Extent::Length { value: Value::literal(10.0) }, Combine::Add(Target::PartBody));
     bench.settle();
@@ -209,20 +210,27 @@ fn lost_wall(outline: Outline, redrawn: Redrawn) -> Wall {
     let shell = qymcad_doc::first_node(&made).expect("a shell");
     bench.settle();
     let held = bench.sketch_held(sketch);
-    let at = |p: Point2| crate::bench::point_at(&held, p).expect("a corner");
-    let low = at(Point2 { x: 30.0, y: 0.0 });
-    let high = at(Point2 { x: 30.0, y: 10.0 });
+    // each line drawn to a spot keeps ends of its own: the right side is the line whose ends stand at its corners
+    let stands = |point, at: Point2| held.points.get(point).is_some_and(|p| p.at.distance(at) < 1e-6);
+    let low_at = Point2 { x: 30.0, y: 0.0 };
+    let high_at = Point2 { x: 30.0, y: 10.0 };
     let side = held
         .entities
         .iter()
         .find(|e| {
             matches!(e.kind, qymcad_doc::EntityKind::Line(l)
-                if (l.start == low && l.end == high) || (l.start == high && l.end == low))
+                if (stands(l.start, low_at) && stands(l.end, high_at))
+                    || (stands(l.start, high_at) && stands(l.end, low_at)))
         })
         .map(|e| e.id)
         .expect("the right side");
     let request = crate::bench::delete_items(sketch, SketchItems { entities: vec![side], ..SketchItems::default() });
     let _deleted = bench.run(&request);
+    // the side took its own ends with it: the new one is drawn on the ends of the sides beside it
+    let left = bench.sketch_held(sketch);
+    let at = |p: Point2| crate::bench::point_at(&left, p).expect("a corner of a side beside");
+    let low = at(low_at);
+    let high = at(high_at);
     let shape = match redrawn {
         Redrawn::Arc => Shape::Arc(ArcBy::ThreePoints {
             start: Spot::On(low),

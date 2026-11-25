@@ -932,7 +932,8 @@ A FACE FOUND BY ITS NEIGHBOURS: the faces a face shares an edge with, kept by a 
 
 - `pub(super) fn neighbours_of(face: NameId, live: &Live<'_>) -> Vec<NameId>` - The faces of the live body sharing an edge with `face`, by name: what a witness keeps to find it once its name and its place are both lost.
 - `const NEIGHBOURS_AT_LEAST: usize` - How many of the old neighbours of a lost face the face found by them shares an edge with, at least: two, so one shared edge never decides; and at least half of those kept.
-- `pub(super) fn by_neighbours(known: &[NameId], pool: &[NameId], live: &Live<'_>) -> Option<NameId>` - THE FACE OF `pool` A LOST FACE'S OLD NEIGHBOURS NAME: the one face sharing edges with the most of the faces in `known`, at least [`NEIGHBOURS_AT_LEAST`] and half of them - the floor of a pocket an edit above renamed and moved, still between its four walls.
+- `pub(super) struct Around` - The faces a lost face was found among: its old neighbours `known`, and the faces it may be now `pool`.
+- `pub(super) fn by_neighbours(around: Around<'_>, live: &Live<'_>) -> Option<NameId>` - THE FACE OF `pool` A LOST FACE'S OLD NEIGHBOURS NAME: the one face sharing edges with the most of the faces in `known`, at least [`NEIGHBOURS_AT_LEAST`] and half of them - the floor of a pocket an edit above renamed and moved, still between its four walls.
 
 ## `qymcad_rebuild::resolve`
 
@@ -993,7 +994,7 @@ THE TOPOLOGY RESOLVER: a stored reference ([`TopoRef`]) evaluated afresh against
 - `fn pick(one: Picked, live: &Live<'_>, found: &mut Vec<Found>) -> Option<NameId>` - One picked element, looked for by the steps of the module comment.
 - `struct Sought` - A pick looked for by the place it was seen at: its name, the pool it is looked for in, and where it was seen.
 - `struct Carried` - An element a pick was carried onto, and the step that found it.
-- `fn seen_at(pick: Sought, pool: &[NameId], live: &Live<'_>) -> Option<Carried>` - THE STEPS BY THE PLACE A PICK WAS SEEN AT, in order: the one element of `pool` standing there; for a name the table does not hold, the one edge standing there; for an edge, the one edge whose line runs through the place, the way it was seen ([`Live::runs_through`]) - an edge grown or shortened since it was picked; then the other piece of a split edge.
+- `fn seen_at(pick: Sought, pool: &[NameId], live: &Live<'_>) -> Option<Carried>` - THE STEPS BY THE PLACE A PICK WAS SEEN AT, in order: the one element of `pool` standing there; for a name the table does not hold, the one edge standing there, else the one whose line runs through the place; for an edge, the one edge whose line runs through the place, the way it was seen ([`Live::runs_through`]) - an edge grown or shortened since it was picked; then the other piece of a split edge.
 - `fn same_edge(canonical: qymcad_kernel_port::EdgeName, pool: &[NameId], live: &Live<'_>) -> Option<NameId>` - THE SAME EDGE BETWEEN THE SAME FACES, its faces taken where they were absorbed ([`NameTable::canonical_edge`]): the one edge of `pool` between the faces of `canonical`, whatever its ends; else, of those, the one with the same faces at its ends.
 - `struct Sighting` - Where an element stands now and where a pick saw it.
 - `fn single_rounding(at: Point3) -> f64` - How far a place kept in single precision may stand off the same place in double: half the step of single precision at the largest of its coordinates, in each of the three.

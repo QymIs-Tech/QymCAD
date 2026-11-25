@@ -659,9 +659,9 @@ struct Carried {
 }
 
 /// THE STEPS BY THE PLACE A PICK WAS SEEN AT, in order: the one element of `pool` standing there; for a name the
-/// table does not hold, the one edge standing there; for an edge, the one edge whose line runs through the place, the
-/// way it was seen ([`Live::runs_through`]) - an edge grown or shortened since it was picked; then the other piece of
-/// a split edge. A face found nowhere so is lost.
+/// table does not hold, the one edge standing there, else the one whose line runs through the place; for an edge, the
+/// one edge whose line runs through the place, the way it was seen ([`Live::runs_through`]) - an edge grown or
+/// shortened since it was picked; then the other piece of a split edge. A face found nowhere so is lost.
 fn seen_at(pick: Sought, pool: &[NameId], live: &Live<'_>) -> Option<Carried> {
     let Sought { name, kind, seen } = pick;
     let standing_there = |n: &NameId| live.standing(*n).is_some_and(|now| same_place(Sighting { now, seen }));
@@ -669,12 +669,18 @@ fn seen_at(pick: Sought, pool: &[NameId], live: &Live<'_>) -> Option<Carried> {
     if let [now] = there.as_slice() {
         return Some(Carried { now: *now, by: FoundBy::Place });
     }
-    // a name the table does not hold - a pick of a file that kept no names - is looked for among the edges too when
-    // no face stands where it was seen and the pick saw a direction there: an edge of such a file is told from a point
-    // only by its tangent
+    // a name the table does not hold - a pick of a file that kept no names, or a name of a build before - is looked
+    // for among the edges too when no face stands where it was seen and the pick saw a direction there: an edge of
+    // such a file is told from a point only by its tangent; the one standing there, else the one whose line runs
+    // through the place, grown or shortened since (the root of a boss below, opened with no names kept)
     if there.is_empty() && seen.way.is_some() && live.names.kind(name).is_none() {
-        let edges: Vec<NameId> = live.pool(Pool::Edges).iter().copied().filter(standing_there).collect();
-        if let [now] = edges.as_slice() {
+        let edges = live.pool(Pool::Edges);
+        let standing: Vec<NameId> = edges.iter().copied().filter(standing_there).collect();
+        if let [now] = standing.as_slice() {
+            return Some(Carried { now: *now, by: FoundBy::Place });
+        }
+        let through: Vec<NameId> = edges.iter().copied().filter(|n| live.runs_through(*n, seen)).collect();
+        if let [now] = through.as_slice() {
             return Some(Carried { now: *now, by: FoundBy::Place });
         }
     }

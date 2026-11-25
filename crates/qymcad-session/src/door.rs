@@ -62,10 +62,17 @@ impl OpDoor for Session {
     }
 
     fn preview(&self, request: &OpRequest) -> Preview {
-        if let Some(refusal) = self.check(request) {
-            return Preview::Refused(RefusedPreview::of(refusal));
-        }
         let host = &self.host;
+        if let Some(refusal) = self.check(request) {
+            // a refusal the check read from the remembered trial of the kernel keeps the ghost that trial drew: the
+            // answer of the preview is the only way the ghost reaches the tool
+            let ghost = tried_by_kernel(request)
+                .then(|| host.trials.look(&TrialAsk::of_request(request), host.stamp(), self.clock, Asking::Only))
+                .flatten()
+                .filter(|done| matches!(&done.answer, TrialAnswer::Refused(tried) if *tried == refusal))
+                .and_then(|done| done.ghost);
+            return Preview::Refused(RefusedPreview { refusal, ghost });
+        }
         if host.history.gesture().is_some() {
             return Preview::Shown;
         }

@@ -125,12 +125,14 @@ void qym_unify(QymShape& q) {
     QymLabels edges;
     QymSplits splits;
     std::vector<QymAbsorbedRow> absorbed = q.absorbed;
-    std::optional<QymShapeSet> fresh;
     QymLabels beside;
     const QymStatus done = qym_guarded("result/unify", [&]() -> QymStatus {
-        // the copy, with its geometry, followed by its history from the shape as it stands: labels and the faces the
-        // operation made are carried through it as through the merging
-        BRepBuilderAPI_Copy copier(q.shape, true);
+        // the copy of the topology alone, its surfaces and curves shared, so the faces of one surface are still told
+        // as one by the merging and by the laying of round faces; its history from the shape as it stands carries the
+        // labels through it as through the merging. A copy with its geometry gives each piece of a split face a
+        // surface of its own: pieces of a rounding are not merged and every group of round faces is laid anew, its
+        // edges renamed (a rim rounded at the root of a boss loses its edges)
+        BRepBuilderAPI_Copy copier(q.shape, false);
         const TopoDS_Shape copy = copier.Shape();
         QymBuilderHistory copied(copier);
         // the round faces of one surface laid on one first: the merging joins only faces on one surface object
@@ -151,12 +153,6 @@ void qym_unify(QymShape& q) {
             edges = qym_through_merge(history, q.shape, uni->Shape(), TopAbs_EDGE, q.edges, nullptr);
             splits = qym_splits_through(history, q.shape, q, faces);
             qym_carry_beside(history, q, uni->Shape(), beside);
-            if (q.fresh) {
-                fresh.emplace();
-                for (QymShapeSet::Iterator it(*q.fresh); it.More(); it.Next())
-                    for (QymShapeList::Iterator im(history.Modified(it.Key())); im.More(); im.Next())
-                        fresh->Add(im.Value());
-            }
             merged = uni->Shape();
             said = qym_ok();
         });
@@ -169,7 +165,6 @@ void qym_unify(QymShape& q) {
     q.split_of = splits.of;
     q.split_index = splits.index;
     q.absorbed = absorbed;
-    q.fresh = fresh;
     q.beside = beside;
     // the carrying binds the elements that merged away too: only what stands in the monolith keeps a label
     qym_keep_standing(q.shape, TopAbs_FACE, q.faces);

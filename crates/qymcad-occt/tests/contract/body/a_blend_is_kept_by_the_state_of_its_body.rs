@@ -3,9 +3,8 @@
 //! A rounding R3 of the long top front edge of a block 40 x 30 x 10, asked again on another session of the factory
 //! (the window's trial, holding the block loaded from its bytes) lands the body the first ask landed; the same edge by
 //! its name on a block 2 higher is built afresh, of its own volume. Each holds 40 x 30 x high less a rounding of
-//! (9 - 9 pi / 4) mm^2 along 40 mm. A rounding along the seam of a round face, which the kernel builds with the seam
-//! moved off and the moved lines glued back, lands a body checked sound as it stands after the glue, and holds no
-//! faces made of the body before the glue.
+//! (9 - 9 pi / 4) mm^2 along 40 mm. A rounding along the seam of a round face lands a body checked sound as it
+//! stands, of the volume of the same rounding turned half a turn away from the seam.
 //!
 //! The check every blend passes before it lands reads boxes of the result: of the rounding R3 of the block 40 x 30 x 10
 //! the box of its poles and the box of the faces it made or trimmed - the surface of R3 and the top and the front it
@@ -18,8 +17,7 @@
 use std::f64::consts::PI;
 
 use qymcad_kernel_port::{
-    Answer, BodyKey, BodyMarks, BoxReading, Combine, Intent, MadeFaces, NameId, PrimitiveShape, Question,
-    RefusalReason, Validity, Work,
+    Answer, BodyKey, BoxReading, Combine, Intent, NameId, PrimitiveShape, Question, RefusalReason, Validity, Work,
 };
 use qymcad_math::Box3;
 use qymcad_math::{Length, Point3, Vec3};
@@ -175,10 +173,9 @@ fn rounded_beside_the_seam(quarter: Quarter) -> Result<f64, String> {
     }
     // asked before the validity question, which marks the body itself
     if let Quarter::AtTheSeam = quarter {
-        let want = BodyMarks { checked: Some(Validity::Sound), made_faces: MadeFaces::Unknown };
         let found = k.ask(&Question::Marks { body: BodyKey::from_bits(ALONG) });
-        if !matches!(found, Answer::Marks(marks) if marks == want) {
-            return Err(format!("the rounding glued after its seam moved holds {found:?}, not {want:?}"));
+        if !matches!(found, Answer::Marks(marks) if marks.checked == Some(Validity::Sound)) {
+            return Err(format!("the rounding along the seam is not checked sound as it lands: {found:?}"));
         }
     }
     match k.ask(&Question::Validity { body: BodyKey::from_bits(ALONG) }) {
@@ -201,12 +198,12 @@ fn rounded_beside_the_seam(quarter: Quarter) -> Result<f64, String> {
         | Answer::Bounds(_)
         | Answer::BlendKept
         | Answer::Marks(_)
-        | Answer::ExportMesh(_)) => Err(format!("the rounding, glued, is not sound as it stands: {other:?}")),
+        | Answer::ExportMesh(_)) => Err(format!("the rounding is not sound as it stands: {other:?}")),
     }
 }
 
 #[test]
-fn a_rounding_along_a_seam_lands_sound_as_it_stands_after_the_glue() {
+fn a_rounding_along_a_seam_lands_checked_sound_with_the_volume_it_has_away_from_the_seam() {
     let at = rounded_beside_the_seam(Quarter::AtTheSeam);
     let away = rounded_beside_the_seam(Quarter::TurnedHalfATurn);
     match (at, away) {

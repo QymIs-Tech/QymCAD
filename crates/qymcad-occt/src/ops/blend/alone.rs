@@ -160,10 +160,13 @@ pub(super) fn one_by_one(
         ));
     };
     let left_out: Vec<NameId> = chosen.edges.iter().copied().filter(|e| !taken.contains(e)).collect();
-    // an edge left out that the kernel named for meeting another blend is a choice between the two the kernel did not
-    // make: both edges of the top of a wall as thick as the radius, each eating the edge of the other, left one rounded
-    // and the other out; an edge that fails alone is left out and said
-    if left_out.iter().any(|edge| met.contains(edge)) {
+    // an edge left out that the kernel named for meeting another blend, and that builds whole at the radius alone on
+    // the body asked, is a choice between the two the kernel did not make: both edges of the top of a wall as thick as
+    // the radius, each eating the edge of the other, left one rounded and the other out - the one left out glanced at
+    // as refusing alone, while built whole it takes R2 as its twin does. An edge that does not build alone is left
+    // out and said, met or not: the kernel names every edge of a rounding met when one of them fails (8 edges of a cap
+    // of R8.6, 6 of them building up to R6.57 alone, the other 2 built)
+    if left_out.iter().any(|edge| met.contains(edge) && size_builds(on, &[*edge], radius)) {
         return Err(Refused::of(
             RefusalReason::FilletRadiusTooBig { radius, issues, smooth_skipped: chosen.smooth },
             step,
