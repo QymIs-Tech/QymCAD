@@ -185,6 +185,12 @@ pub enum RebuildRefusal {
         /// The node.
         node: Id<Node>,
     },
+    /// A node builds from a sketch drawn in another component, and the place of one of the two components is not
+    /// known, or it reads sketches of two other components.
+    ForeignSketchUnplaced {
+        /// The node.
+        node: Id<Node>,
+    },
     /// An axis along an edge of another component cannot be carried into its own part: the placement of one of the
     /// two components is not known.
     ForeignEdgeUnplaced {
@@ -205,6 +211,7 @@ fn id_arg(id: AnyId) -> Arg {
 }
 
 impl Said for RebuildRefusal {
+    #[expect(clippy::too_many_lines, reason = "one arm per refusal reads as the table of every refusal's words")]
     fn phrase(&self) -> Phrase {
         match self {
             RebuildRefusal::BodyKeyTooLarge { node } => {
@@ -303,6 +310,9 @@ impl Said for RebuildRefusal {
             RebuildRefusal::ForeignFaceReadUnplaced { node } => {
                 Phrase::new(key!("rebuild-foreign-face-read-unplaced")).with("node", id_arg(AnyId::Node(*node)))
             }
+            RebuildRefusal::ForeignSketchUnplaced { node } => {
+                Phrase::new(key!("rebuild-foreign-sketch-unplaced")).with("node", id_arg(AnyId::Node(*node)))
+            }
         }
     }
 
@@ -353,6 +363,7 @@ impl Said for RebuildRefusal {
             | RebuildRefusal::ForeignEdgeUnheld { .. }
             | RebuildRefusal::ForeignFaceReadUnheld { .. }
             | RebuildRefusal::ForeignFaceReadUnplaced { .. }
+            | RebuildRefusal::ForeignSketchUnplaced { .. }
             | RebuildRefusal::ForeignEdgeUnplaced { .. }
             | RebuildRefusal::FaceGone { .. } => Tone::Refusal,
         }

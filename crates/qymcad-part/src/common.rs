@@ -547,23 +547,14 @@ pub(crate) fn foreign_face_pick(value: &SlotValue, read: &ToolRead<'_>) -> Optio
     (!in_context(read)).then(|| refused(key!("part-face-needs-in-context"), RefusalPlace::Whole))
 }
 
-/// The answer to a pick that fills a slot of a profile with what another part holds: a face of it outside context
-/// ([`foreign_face_pick`]), or a sketch or a contour of a sketch of it at any time - a region is extruded on the plane of
-/// its own sketch, which another part's frame would put elsewhere. `None` for a pick of the part worked in, and for any
-/// other answer.
+/// The answer to a pick that fills a slot of a profile with a face of another part outside context
+/// ([`foreign_face_pick`]); a sketch of any component is taken, its plane carried into the part by the rebuild. `None`
+/// for any other answer.
 pub(crate) fn foreign_face_refused(
     answer: &qymcad_tool::HitAnswer,
     read: &ToolRead<'_>,
 ) -> Option<qymcad_tool::HitAnswer> {
     let (qymcad_tool::HitAnswer::Fill(put) | qymcad_tool::HitAnswer::Toggle(put)) = answer else { return None };
-    let sketch = put.value.sketch().or_else(|| {
-        let SlotValue::Item(Picked { item: ItemRef::Record(id), sub: None }) = put.value else { return None };
-        read.doc.sketch_of(id)
-    });
-    let holder = sketch.and_then(|sketch| qymcad_doc::node_holding(read.doc, AnyId::Sketch(sketch))).map(|n| n.part);
-    if holder.is_some_and(|part| part != part_worked(read)) {
-        return Some(qymcad_tool::HitAnswer::Refuse(refused(key!("part-element-other-part"), RefusalPlace::Whole)));
-    }
     foreign_face_pick(&put.value, read).map(qymcad_tool::HitAnswer::Refuse)
 }
 

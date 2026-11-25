@@ -98,6 +98,7 @@ enum class QymReason : uint32_t {
     ChamferSizesAlongOneChain = 84,  ///< `RefusalReason::ChamferSizesAlongOneChain`.
     BlendStopAngleVaries = 85,  ///< `RefusalReason::BlendStopAngleVaries`.
     FullRoundNotFound = 86,  ///< `RefusalReason::FullRoundNotFound`.
+    LoftHolesUnmatched = 87,  ///< `RefusalReason::LoftHolesUnmatched`.
 };
 
 /// `InputBody`: which shape of a request was not there.

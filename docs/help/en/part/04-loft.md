@@ -18,6 +18,11 @@ Sections are joined in the order they are picked. Mix the order up and you get a
 
 Usually each section lies on a datum plane of its own: move the plane and the adapter stretches.
 
+## Sections with holes
+
+A section with a closed outline inside another one - a ring, a plate with holes - is lofted with its holes: each hole
+runs through to the nearest hole of the next section, as an extrusion carries its holes. Two rings make a tube.
+
 ## Surface
 
 **Surface** is the same outline without caps on the end sections: a shell with no volume. That is how a side, a hood,
@@ -28,5 +33,7 @@ a transition between two outlines are made. It becomes a body later — by [thic
 
 - **A loft needs at least 2 sections** — you picked one. Click another section in the tree.
 - The body is twisted — the sections were picked out of order. Open the loft with a double-click and pick again.
+- **The sections hold different counts of holes** - give every section as many holes as the first, or loft the
+  outlines alone.
 - The closer the sections are in their number of corners, the smoother the transition: a circle and a square join
   well, a circle and a star — as it happens.

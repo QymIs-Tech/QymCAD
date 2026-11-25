@@ -106,8 +106,17 @@ pub(crate) struct ReleasedShapes {
     pub(crate) notes: std::collections::BTreeMap<Id<qymcad_doc::Node>, KeptNote>,
 }
 
-/// The shapes `kept` holds of the released kernel; `None` when it holds none.
+/// The shapes `kept` holds of the released kernel; `None` when it holds none, or when it holds the shapes of some
+/// bodies of its nodes and not of others: a node whose body the file did not keep would be built by this build's
+/// operations on a body the released kernel made, and stand otherwise than either program builds it. Reported
+/// behaviour: a rounding the released program refused, its body not kept, built on the released shape of the node
+/// before it on opening, and was refused at the first rebuild.
 fn released_shapes(kept: &KeptGeometry) -> Option<ReleasedShapes> {
+    let shaped: std::collections::BTreeSet<u64> =
+        kept.bodies.iter().filter(|body| body.released.is_some()).map(|body| body.id).collect();
+    if kept.names.ids().any(|id| !shaped.contains(&id)) {
+        return None;
+    }
     let mut blobs = Vec::new();
     let mut taken = std::collections::BTreeSet::new();
     for body in &kept.bodies {

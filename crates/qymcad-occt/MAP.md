@@ -1021,7 +1021,7 @@ THE NAMING ENGINE: every face and edge of a result named, by one rule for every 
   - `pub(crate) fn give(&mut self, face: Label, name: NameId)` - `face` given `name`.
 - `pub(crate) struct Naming` - What a naming gives back: the naming facts the document interns, and the name every Positional face landed as.
 - `fn positional(told: &NamingFacts, faces: &FaceNames) -> Vec<ReadFaceName>` - The name every face labelled Positional before the naming took, by its place.
-- `fn merged_into(told: &NamingFacts, recipe: &roles::Recipe<'_>, book: &mut Book<'_>) -> HashMap<Label, Vec<NameId>>` - THE FACES OF THIS OPERATION EACH FACE MERGED AWAY, by their names: a face of the operation merged into a face beside it still tells the pieces it cut off, and the face it merged into is read as it too.
+- `fn merged_into(told: &NamingFacts, recipe: &Recipe<'_>, book: &mut Book<'_>) -> HashMap<Label, Vec<NameId>>` - THE FACES OF THIS OPERATION EACH FACE MERGED AWAY, by their names: a face of the operation merged into a face beside it still tells the pieces it cut off, and the face it merged into is read as it too.
 - `pub(crate) fn name(cx: &Context, shape: &mut Shape, ask: NamingAsk<'_>) -> Result<Naming, Refused>` - Every face and edge of `shape` named, the labels written back, the names returned.
 - `pub(crate) struct Grain` - The step a place is rounded to, as steps per millimetre.
 - `pub(crate) fn rounded(value: f64, grain: Grain) -> f64` - `value` rounded to a step of `1 / grain.per_unit`, with no sign on zero: what a place is keyed and ordered by, so the same place keys alike whether it came out as `0.0` or `-0.0`.

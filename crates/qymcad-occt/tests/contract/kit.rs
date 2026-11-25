@@ -416,6 +416,11 @@ pub(crate) fn prism(profile: ProfileWire, height: f64, combine: Combine) -> Work
     Work::Prism(PrismAsk { profiles, reach, combine })
 }
 
+/// A whole circle of `radius` about `centre`.
+pub(crate) fn circle(centre: Point2, radius: f64) -> Curve {
+    Curve::Round(qymcad_curve2::Arc2 { centre, radius, start: Angle::radians(0.0), sweep: qymcad_curve2::Sweep::Whole })
+}
+
 /// The four sides of the square of `side` from `at`, counter-clockwise.
 pub(crate) fn square(at: Point2, side: f64) -> Vec<Curve> {
     let corners = [

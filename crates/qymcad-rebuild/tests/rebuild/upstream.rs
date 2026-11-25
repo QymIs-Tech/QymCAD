@@ -359,3 +359,52 @@ fn a_face_of_another_part_taken_as_a_profile_ties_its_part_and_a_break_stays() {
     assert_eq!(refs, 0, "references of the part after the break and another extrusion");
     assert_ne!(stands, Some(NodeOutcome::Built), "the extrusion of the top after its reference was broken");
 }
+
+/// Where the body of `part` reaches along X, from and to, as the scene would read it.
+fn reach_x(bench: &Bench, part: qymcad_doc::Id<qymcad_doc::ComponentRec>) -> Option<Along> {
+    reach_z(bench, part).map(|span| Along { from: span.min.x, to: span.max.x })
+}
+
+/// A SKETCH BESIDE THE PART EXTRUDED INTO IT STANDS ON THE SKETCH WHEREVER EITHER PART IS MOVED: a square of 10 about
+/// the origin drawn in one part; a second part placed 50 along X, and the square extruded 10 into it - its body stands
+/// on the square, from -55 to -45 in the frame of the second part; the first part moved 10 along X, the body follows
+/// to -45 .. -35; the second part moved back to the origin, it stands at 5 .. 15.
+///
+/// Reported behaviour: a body could not be extruded from a sketch lying beside the part.
+#[test]
+fn a_sketch_beside_the_part_extruded_into_it_stands_on_the_sketch_wherever_either_part_is_moved() {
+    let mut bench = Bench::new("upstream-sketch-beside");
+    let source = bench.part();
+    let sketch = bench.sketch();
+    bench.square(sketch, 5.0);
+    let contours: Vec<_> = bench.sketch_held(sketch).contours.ids().collect();
+    let shift = |x: f64| Placement::shift(Vec3 { x, y: 0.0, z: 0.0 });
+    let target = bench.new_part(shift(50.0));
+    bench.enter(target);
+    let body = bench.feature(qymcad_doc::FeatureKind::Prism(qymcad_doc::PrismFeature {
+        profiles: contours,
+        faces: Vec::new(),
+        extent: Extent::Length { value: Value::literal(10.0) },
+        combine: Combine::NewBody,
+    }));
+    bench.settle();
+    let mut failures = Vec::new();
+    if bench.state(body) != Some(NodeOutcome::Built) {
+        failures.push(format!("the extrusion of the sketch beside stands {:?}", bench.state(body)));
+    }
+    let mut expect = |bench: &Bench, what: &str, want: Along| match reach_x(bench, target) {
+        Some(at) if (at.from - want.from).abs() < 1e-6 && (at.to - want.to).abs() < 1e-6 => {}
+        other => failures.push(format!("{what}: stands {other:?}, {want:?} wanted")),
+    };
+    expect(&bench, "extruded", Along { from: -55.0, to: -45.0 });
+    bench.in_root();
+    let _moved = bench
+        .run(&OpRequest::Assembly(AssemblyOp::Place(PlaceComponent { component: source, placement: shift(10.0) })));
+    bench.settle();
+    expect(&bench, "the part of the sketch moved 10 along X", Along { from: -45.0, to: -35.0 });
+    let _moved =
+        bench.run(&OpRequest::Assembly(AssemblyOp::Place(PlaceComponent { component: target, placement: shift(0.0) })));
+    bench.settle();
+    expect(&bench, "the part of the body moved to the origin", Along { from: 5.0, to: 15.0 });
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

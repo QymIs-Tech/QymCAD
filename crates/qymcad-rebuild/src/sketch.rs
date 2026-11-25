@@ -121,17 +121,58 @@ pub(crate) fn foreign_read(view: DocView<'_>, node: &Node) -> Option<BodyRef> {
     (view.node(body.node)?.part != node.part).then_some(body)
 }
 
-/// The seat of a node that reads its place on a body of another component ([`foreign_read`]): a sketch on a face of
-/// another part, an axis along an edge of another part, its carry read by `placements`; `None` for every other node.
+/// The seat of a node that reads its place on a body of another component ([`foreign_read`]), or a sketch of another
+/// component ([`foreign_sketch`]): a sketch on a face of another part, an axis along an edge of another part, a
+/// profile, a path or a section drawn beside the part, its carry read by `placements`; `None` for every other node.
 pub(crate) fn foreign_seat(view: DocView<'_>, node: &Node, placements: &dyn Placements) -> Option<ForeignSeat> {
-    let body = foreign_read(view, node)?;
-    let from = view.node(body.node)?.part;
+    let from = match foreign_read(view, node) {
+        Some(body) => view.node(body.node)?.part,
+        None => foreign_sketch(view, node)?,
+    };
     if from == node.part {
         return None;
     }
     let world = |component: Id<ComponentRec>| qymcad_doc::component_world(&view, component, placements).ok();
     let carry = world(from).and_then(|there| world(node.part).map(|here| there.then(here.inverse())));
     Some(ForeignSeat { from, into: node.part, carry })
+}
+
+/// THE COMPONENT OF A SKETCH OF ANOTHER COMPONENT a node builds from, among the contours it reads
+/// ([`qymcad_doc::FeatureKind::refs`]): a profile, a path or a section drawn beside the part, in the assembly or in a
+/// part next to it. `None` for a node that reads only sketches of its part.
+fn foreign_sketch(view: DocView<'_>, node: &Node) -> Option<Id<ComponentRec>> {
+    node.kind.refs().ids().find_map(|id| {
+        let AnyId::Contour(contour) = id else { return None };
+        let sketch = view.sketch_of(AnyId::Contour(contour))?;
+        let part = qymcad_doc::node_holding(view, AnyId::Sketch(sketch))?.part;
+        (part != node.part).then_some(part)
+    })
+}
+
+/// THE CARRY OF A SKETCH A NODE BUILDS FROM into the node's own part: none for a sketch of its own part; for a sketch
+/// drawn beside it in another component, the carry of the node's seat from that component ([`foreign_seat`]), so the
+/// body lands on the sketch wherever the part is moved. No external reference is checked, as a face read is: the
+/// contours are the node's own inputs, held by the graph as any input is.
+///
+/// # Errors
+///
+/// [`RebuildRefusal::ForeignSketchUnplaced`] when the sketch's component or the node's cannot be placed, or the node
+/// reads sketches of two other components.
+pub(crate) fn sketch_carry(
+    ctx: &Ctx<'_>,
+    node: &Node,
+    seat: Option<&ForeignSeat>,
+    sketch: Id<SketchRec>,
+) -> Result<Placement, Refusal> {
+    let part = qymcad_doc::node_holding(ctx.view, AnyId::Sketch(sketch))
+        .map(|holder| holder.part)
+        .ok_or_else(|| gone(AnyId::Sketch(sketch)))?;
+    if part == node.part {
+        return Ok(Placement::IDENTITY);
+    }
+    seat.filter(|seat| seat.from == part)
+        .and_then(|seat| seat.carry)
+        .ok_or_else(|| RebuildRefusal::ForeignSketchUnplaced { node: node.id }.of_node(node.id))
 }
 
 /// The refusal of a sketch held by `node` that stands on a face of a body whose node is gone from the document: the
@@ -379,6 +420,24 @@ pub(crate) fn profile(ctx: &Ctx<'_>, contours: &[Id<ContourRec>]) -> Result<Prof
     Ok(ProfileOf { plane, wires, sides: ranked.sides, regions: keys })
 }
 
+/// THE PROFILE OF `contours` ([`profile`]) as `node` builds from it: its plane carried into the node's part when the
+/// sketch is drawn beside it ([`sketch_carry`]).
+///
+/// # Errors
+///
+/// What [`profile`] or [`sketch_carry`] refuses.
+pub(crate) fn carried_profile(
+    ctx: &Ctx<'_>,
+    node: &Node,
+    seat: Option<&ForeignSeat>,
+    contours: &[Id<ContourRec>],
+) -> Result<ProfileOf, Refusal> {
+    let mut read = profile(ctx, contours)?;
+    let carry = sketch_carry(ctx, node, seat, sketch_of_contours(ctx, contours)?)?;
+    read.plane = read.plane.moved(carry);
+    Ok(read)
+}
+
 /// A profile of contours and faces, with the names its reading carried.
 pub(crate) struct ProfileFound {
     pub(crate) profile: ProfileOf,
@@ -400,7 +459,8 @@ pub(crate) fn profile_with_faces(
 ) -> Result<ProfileFound, Refusal> {
     let id = node.id;
     let mut found = Vec::new();
-    let mut profile = if contours.is_empty() && !faces.is_empty() { None } else { Some(profile(ctx, contours)?) };
+    let mut profile =
+        if contours.is_empty() && !faces.is_empty() { None } else { Some(carried_profile(ctx, node, seat, contours)?) };
     for face in faces {
         let crate::project::FaceEdges { edges, face: named } = crate::project::face_edges(ctx, face.body, &face.face)?;
         found.extend(edges.found.iter().copied());

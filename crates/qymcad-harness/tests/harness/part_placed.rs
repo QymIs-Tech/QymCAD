@@ -316,3 +316,114 @@ fn a_sketch_laid_by_a_corner_of_a_turned_part_has_its_origin_at_that_corner() {
         "the sketch shifted {shift:?}, not to the corner {at:?} of the part"
     );
 }
+
+/// A SKETCH ON A BASE PLANE OF A PART OF AN ASSEMBLY OPENS FLAT, as a new sketch opens: of two blocks in an assembly,
+/// the second stepped into, the sketch tool taken and a base plane clicked in the view beside the blocks - XY, XZ and
+/// YZ in turn - the sketch opens and the view looks straight onto its plane.
+///
+/// Reported behaviour: a sketch laid on the base plane XY of a part stepped into opened, and the view stayed a view of
+/// the space at an angle.
+#[test]
+fn a_sketch_on_a_base_plane_of_a_part_of_an_assembly_opens_flat() {
+    use crate::assembly::parts;
+    let mut faults = Vec::new();
+    for base in [
+        BaseClick { at: Point3 { x: 15.0, y: -15.0, z: 0.0 }, normal: qymcad_math::Unit3::Z, placed: Placed::AtZero },
+        // the part moved 25 along X: its XY plane clicked where it stands, beside its block moved with it
+        BaseClick { at: Point3 { x: 40.0, y: -15.0, z: 0.0 }, normal: qymcad_math::Unit3::Z, placed: Placed::Moved },
+        BaseClick { at: Point3 { x: 30.0, y: 0.0, z: 20.0 }, normal: qymcad_math::Unit3::Y, placed: Placed::AtZero },
+        BaseClick { at: Point3 { x: 0.0, y: -15.0, z: 15.0 }, normal: qymcad_math::Unit3::X, placed: Placed::AtZero },
+    ] {
+        let mut driver = start("sketch-base-plane-flat");
+        Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks in an assembly");
+        let second = *parts(&driver).get(1).expect("the second block");
+        if base.placed == Placed::Moved {
+            driver.select_row(AnyId::Component(second)).expect("the second part's row");
+            let x = driver.say(qymcad_doc::Axis3::X.word());
+            driver.fill_field(&qymcad_harness::Entry { caption: &x, text: "25" }).expect("X of the part");
+            driver.enter().expect("Enter");
+            driver.settle().expect("moved");
+        }
+        driver.open_row(AnyId::Component(second)).expect("the second part stepped into");
+        driver.settle().expect("settled");
+        let tool = driver.tool("part", code!("sketch")).expect("the sketch tool");
+        driver.take(&tool).expect("the sketch taken");
+        driver.click_aim(&Aim::Space(base.at)).expect("the base plane clicked");
+        driver.settle().expect("settled");
+        driver.calm_frames();
+        let view = driver.view().expect("the view");
+        driver.quit();
+        let forward = view.camera.basis().forward;
+        let square = forward.get().dot(base.normal.get()).abs();
+        if view.sketch.is_none() || square < 1.0 - 1e-6 {
+            faults.push(format!(
+                "{:?}, the part {:?}: sketch open {}, looking along {forward:?}",
+                base.normal,
+                base.placed,
+                view.sketch.is_some()
+            ));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A base plane clicked in the view: where, the normal of the plane, and where the part stands.
+struct BaseClick {
+    at: Point3,
+    normal: qymcad_math::Unit3,
+    placed: Placed,
+}
+
+/// Where the part stepped into stands in the assembly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Placed {
+    /// At the assembly's origin.
+    AtZero,
+    /// Moved 25 along X by its card.
+    Moved,
+}
+
+/// A SKETCH ON A BASE PLANE OF AN EMPTY PART OPENS FLAT: a part with nothing in it, the sketch tool taken and the base
+/// plane XY picked - clicked in the view, or by its row under the Origin of the tree - the sketch opens and the view
+/// looks straight down onto XY.
+///
+/// Reported behaviour: a sketch laid on the base plane XY of a part with no body opened, and the view stayed a view of
+/// the space at an angle.
+#[test]
+fn a_sketch_on_a_base_plane_of_an_empty_part_opens_flat() {
+    let mut faults = Vec::new();
+    for by in [PickedBy::View, PickedBy::Tree] {
+        let mut driver = start("sketch-empty-part-flat");
+        Fixture::FirstPart.build(&mut driver).expect("a part");
+        let tool = driver.tool("part", code!("sketch")).expect("the sketch tool");
+        driver.take(&tool).expect("the sketch taken");
+        match by {
+            PickedBy::View => {
+                driver.click_aim(&Aim::Space(Point3 { x: 15.0, y: -15.0, z: 0.0 })).expect("XY clicked in the view");
+            }
+            PickedBy::Tree => {
+                driver
+                    .click_aim(&Aim::Row(qymcad_phrase::MessageKey::Builtin(qymcad_phrase::key!("plane-xy"))))
+                    .expect("XY clicked under the Origin");
+            }
+        }
+        driver.settle().expect("settled");
+        driver.calm_frames();
+        let view = driver.view().expect("the view");
+        driver.quit();
+        let forward = view.camera.basis().forward;
+        if view.sketch.is_none() || forward.get().dot(qymcad_math::Unit3::Z.get()).abs() < 1.0 - 1e-6 {
+            faults.push(format!("{by:?}: sketch open {}, looking along {forward:?}", view.sketch.is_some()));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// How a base plane is picked.
+#[derive(Clone, Copy, Debug)]
+enum PickedBy {
+    /// Clicked in the view.
+    View,
+    /// Clicked by its row under the Origin.
+    Tree,
+}

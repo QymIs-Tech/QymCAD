@@ -438,6 +438,23 @@ fn rows() -> Vec<Row> {
             },
         },
         Row {
+            reason: "LoftHolesUnmatched",
+            run: |k| {
+                let high = Frame3 { origin: Point3 { x: 0.0, y: 0.0, z: 10.0 }, x: Unit3::X, y: Unit3::Y };
+                let round = |radius: f64| crate::contract::kit::circle(Point2::ORIGIN, radius);
+                // a ring under a disc: the hole of the first section has no hole of the second to run to
+                let sections = vec![
+                    PlacedWire {
+                        plane: Frame3::WORLD,
+                        wire: crate::contract::kit::wire(&[round(10.0)], &[vec![round(5.0)]]),
+                    },
+                    PlacedWire { plane: high, wire: crate::contract::kit::wire(&[round(10.0)], &[]) },
+                ];
+                let result = LoftResult::Solid { combine: Combine::NewBody };
+                k.apply(Ask::new_body(OUT, Work::Loft(LoftAsk { sections, walls: LoftWalls::Ruled, result })))
+            },
+        },
+        Row {
             reason: "SectionNotClosed",
             run: |k| {
                 let high = Frame3 { origin: Point3 { x: 0.0, y: 0.0, z: 10.0 }, x: Unit3::X, y: Unit3::Y };

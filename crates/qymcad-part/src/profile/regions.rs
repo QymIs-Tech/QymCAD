@@ -200,13 +200,12 @@ impl Regions {
                 kinds,
             )
         };
-        // a face of another part seen in context is a region too ([`crate::common::foreign_face_pick`]): the profiles
-        // look at all that is shown, and so does the sketch slot the first click aims at, the click on a face going to
-        // the profiles by its kind - the picker asks with the scope of the slot aimed at
-        if faces == FaceRegions::Taken {
-            profiles.wants.scope = qymcad_pick::PickScope::AnyVisible;
-            sketch.wants.scope = qymcad_pick::PickScope::AnyVisible;
-        }
+        // a sketch drawn beside the part (in the assembly, in a part next to it) is a profile, and a face of another
+        // part seen in context is a region too ([`crate::common::foreign_face_pick`]): the profiles look at all that is
+        // shown, and so does the sketch slot the first click aims at - the picker asks with the scope of the slot aimed
+        // at, for every tool of regions alike
+        profiles.wants.scope = qymcad_pick::PickScope::AnyVisible;
+        sketch.wants.scope = qymcad_pick::PickScope::AnyVisible;
         vec![sketch, profiles]
     }
 

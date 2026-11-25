@@ -2,7 +2,7 @@
 //! primitives.
 
 use qymcad_curve2::polygon::{RegularCorner, RegularRing};
-use qymcad_curve2::wire::encode_curves;
+use qymcad_curve2::wire::{ProfileWire, encode_curves};
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{
     Axis2, Crossing as DocCrossing, Extent, FaceRef, FeatureField, Id, LoftFeature, LoftResult as DocLoftResult,
@@ -11,8 +11,8 @@ use qymcad_doc::{
 };
 use qymcad_kernel_port::{
     BlockSize, Crossing, FaceOn, LoftAsk, LoftResult, LoftWalls, PlacedWire, PrimitiveAsk, PrimitiveShape, PrismAsk,
-    PrismReach, Profiles, RevolveAsk, RevolveTurn, RoleSources, SweepAsk, SweepPath, ToolEnds, ToolSpan, UpToWay, Way,
-    Work,
+    PrismReach, Profiles, RevolveAsk, RevolveTurn, RoleSources, SideSource, SweepAsk, SweepPath, ToolEnds, ToolSpan,
+    UpToWay, Way, Work,
 };
 use qymcad_math::{Angle, AxisLine, Frame3, Length, Placement, Point2, Vec3};
 use qymcad_phrase::key;
@@ -20,7 +20,10 @@ use qymcad_phrase::key;
 use super::{Asked, meets};
 use crate::axis::node_axis;
 use crate::ctx::{Ctx, carried, what};
-use crate::sketch::{ForeignSeat, ProfileFound, chain, line_ends, named_section, profile, profile_with_faces};
+use crate::sketch::{
+    ForeignSeat, ProfileFound, carried_profile, chain, line_ends, named_section, profile_with_faces, sketch_carry,
+    sketch_of_contours,
+};
 use crate::{BodyKey, Found, RebuildRefusal};
 
 /// The way a one-sided extent grows from the plane.
@@ -161,7 +164,8 @@ pub(super) fn revolve(
     f: &RevolveFeature,
     seat: Option<&ForeignSeat>,
 ) -> Result<Asked, Refusal> {
-    let profile = profile(ctx, &f.profiles)?;
+    let record = ctx.view.node(node).ok_or_else(|| crate::ctx::gone(qymcad_doc::AnyId::Node(node)))?;
+    let profile = carried_profile(ctx, record, seat, &f.profiles)?;
     let meets = meets(ctx, node, f.combine)?;
     let plane = profile.plane;
     let mut found = Vec::new();
@@ -170,7 +174,7 @@ pub(super) fn revolve(
         RevolveAxis::Sketch(Axis2::Y) => AxisLine { origin: plane.origin, direction: plane.y },
         RevolveAxis::Line(line) => {
             let line = *line;
-            let sketch_id = crate::sketch::sketch_of_contours(ctx, &f.profiles)?;
+            let sketch_id = sketch_of_contours(ctx, &f.profiles)?;
             let ends: Segment2 = line_ends(ctx.sketch(sketch_id)?, line)?;
             let from = plane.lift(ends.from);
             let direction = (plane.lift(ends.to) - from)
@@ -212,7 +216,8 @@ pub(super) fn sweep(
     let path = match &f.path {
         DocSweepPath::Contour(contour) => {
             let run = chain(ctx, *contour)?;
-            SweepPath::Sketch { path: PlacedWire { plane: run.plane, wire: run.wire } }
+            let carry = sketch_carry(ctx, record, seat, sketch_of_contours(ctx, core::slice::from_ref(contour))?)?;
+            SweepPath::Sketch { path: PlacedWire { plane: run.plane.moved(carry), wire: run.wire } }
         }
         DocSweepPath::Edges(edges) => {
             let body = BodyKey::from(edges.body);
@@ -233,9 +238,11 @@ pub(super) fn sweep(
 }
 
 /// A loft through ordered sections, each a contour of its own sketch or a flat face of a body laid on its own plane
-/// ([`profile_with_faces`]): its outer outline is the section, the kernel lofting a section by its outer loop alone.
-/// The walls are named after the edges of the first section: a contour's curves, a face's own edges (as an extrusion of
-/// a face names its walls). A face of another part read in context (`seat`) is carried into this part.
+/// ([`profile_with_faces`]). A solid's section is read as an extrusion reads its region ([`profile`]):
+/// its outline and its holes, which the kernel lofts through, each hole to the matching hole of the next section; a
+/// surface's section is the chain of its outline ([`chain`]). The walls are named after the edges of the first section:
+/// a contour's curves, a face's own edges (as an extrusion of a face names its walls). A face of another part read in
+/// context (`seat`) is carried into this part.
 pub(super) fn loft(
     ctx: &Ctx<'_>,
     record: &Node,
@@ -247,29 +254,15 @@ pub(super) fn loft(
     let mut sections = Vec::with_capacity(order.len());
     let mut sides = Vec::new();
     let mut found = Vec::new();
+    let on = LoftOn { ctx, record, seat, result: &f.result };
     for (place, section) in order.into_iter().enumerate() {
-        let run = match section {
-            LoftSection::Contour(contour) if place == 0 => {
-                let first = named_section(ctx, contour)?;
-                sides = first.sides;
-                first.chain
-            }
-            LoftSection::Contour(contour) => chain(ctx, contour)?,
-            LoftSection::Face(face) => {
-                let laid = profile_with_faces(ctx, record, &[], core::slice::from_ref(&face), seat)?;
-                found.extend(laid.found);
-                // the walls are named after the edges of the first section, a face's by its own edges as an
-                // extrusion of a face names them: its outline walked otherwise upstream renames none
-                if place == 0 {
-                    sides = laid.profile.sides;
-                }
-                let wire =
-                    laid.profile.wires.into_iter().next().ok_or_else(|| RebuildRefusal::FaceNoOutline.of_node(node))?;
-                sections.push(PlacedWire { plane: laid.profile.plane, wire });
-                continue;
-            }
-        };
-        sections.push(PlacedWire { plane: run.plane, wire: run.wire });
+        let read = loft_section(&on, place, section)?;
+        // the walls are named after the edges of the first section
+        if place == 0 {
+            sides = read.sides;
+        }
+        found.extend(read.found);
+        sections.push(read.wire);
     }
     let named = RoleSources::Profile { sides, regions: Vec::new() };
     let walls = match f.walls {
@@ -289,6 +282,57 @@ pub(super) fn loft(
             .named(named)
             .found(found),
     })
+}
+
+/// Where the sections of a loft are read: the context, the node, its seat, and what it makes.
+struct LoftOn<'r, 'c> {
+    ctx: &'r Ctx<'c>,
+    record: &'r Node,
+    seat: Option<&'r ForeignSeat>,
+    result: &'r DocLoftResult,
+}
+
+/// One section of a loft as read: its wire on its plane, the sides its edges name, the names found on the way.
+struct SectionRead {
+    wire: PlacedWire,
+    sides: Vec<SideSource>,
+    found: Vec<Found>,
+}
+
+/// THE SECTION `section` OF A LOFT, the `place`-th: a contour of a solid read as an extrusion reads its region, holes
+/// too ([`carried_profile`]); a contour of a surface by its chain, the first named after its curves
+/// ([`named_section`]); a face by its outline ([`profile_with_faces`]). A sketch drawn beside the part is carried into
+/// it ([`sketch_carry`]).
+fn loft_section(on: &LoftOn<'_, '_>, place: usize, section: LoftSection) -> Result<SectionRead, Refusal> {
+    let LoftOn { ctx, record, seat, result } = *on;
+    let node = record.id;
+    let outline =
+        |wires: Vec<ProfileWire>| wires.into_iter().next().ok_or_else(|| RebuildRefusal::FaceNoOutline.of_node(node));
+    match section {
+        LoftSection::Contour(contour) if matches!(result, DocLoftResult::Solid(_)) => {
+            let read = carried_profile(ctx, record, seat, core::slice::from_ref(&contour))?;
+            let wire = PlacedWire { plane: read.plane, wire: outline(read.wires)? };
+            Ok(SectionRead { wire, sides: read.sides, found: Vec::new() })
+        }
+        LoftSection::Contour(contour) => {
+            let named = if place == 0 { Some(named_section(ctx, contour)?) } else { None };
+            let sides = named.as_ref().map(|first| first.sides.clone()).unwrap_or_default();
+            let run = match named {
+                Some(first) => first.chain,
+                None => chain(ctx, contour)?,
+            };
+            let carry = sketch_carry(ctx, record, seat, sketch_of_contours(ctx, core::slice::from_ref(&contour))?)?;
+            let wire = PlacedWire { plane: run.plane.moved(carry), wire: run.wire };
+            Ok(SectionRead { wire, sides, found: Vec::new() })
+        }
+        LoftSection::Face(face) => {
+            let laid = profile_with_faces(ctx, record, &[], core::slice::from_ref(&face), seat)?;
+            // a face's walls are named by its own edges, as an extrusion of a face names them: its outline walked
+            // otherwise upstream renames none
+            let wire = PlacedWire { plane: laid.profile.plane, wire: outline(laid.profile.wires)? };
+            Ok(SectionRead { wire, sides: laid.profile.sides, found: laid.found })
+        }
+    }
 }
 
 /// The corners of a regular polygon of `sides` sides about the origin, a corner on +X ([`RegularRing::corner`]).

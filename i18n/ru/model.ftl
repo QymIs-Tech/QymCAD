@@ -482,6 +482,7 @@ rebuild-foreign-face-unheld = Эскиз ({ $sketch }) стоит на гран�
 rebuild-foreign-edge-unheld = Ось { $node } идёт по ребру другой детали, а ссылка на это ребро удалена. Укажите ось заново.
 rebuild-foreign-face-read-unheld = { $node } читает грань другой детали, а ссылка на эту грань удалена. Укажите грань заново.
 rebuild-foreign-face-read-unplaced = { $node } читает грань другой детали, а положение одной из двух деталей неизвестно.
+rebuild-foreign-sketch-unplaced = { $node } строится по эскизу другой детали, а положение одной из двух деталей неизвестно или взяты эскизы двух других деталей. Разместите обе детали или возьмите эскизы одной детали.
 rebuild-foreign-edge-unplaced = Ось { $node } идёт по ребру другой детали, чьё место в сборке ещё неизвестно. Расставьте обе детали и перестройте.
 rebuild-sketch-face-gone = Грани, на которой стоит эскиз ({ $sketch }), больше нет: создавшая её операция удалена. Укажите эскизу новую плоскость.
 
@@ -1193,6 +1194,7 @@ kernel-loft-needs-two-sections = { $given ->
 }
 # A loft refusal: no surface runs through the sections.
 kernel-loft-not-built = Через эти сечения не удалось провести поверхность. Проверьте, что сечения замкнуты, идут по порядку и не перекручены друг относительно друга.
+kernel-loft-holes-unmatched = В сечениях разное число отверстий. Дайте каждому сечению столько отверстий, сколько в первом, или лофтуйте только внешние контуры.
 # A mesh recognition refusal; $stage is one of kernel-recognise-stage-*.
 kernel-mesh-not-recognised = Сетку не удалось распознать в точные поверхности: { $stage }. Импортируйте её как есть, телом из плоских граней.
 # A mesh refusal: the triangles do not sew into a closed body.

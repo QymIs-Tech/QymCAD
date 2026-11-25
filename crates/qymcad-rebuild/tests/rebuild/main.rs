@@ -15,6 +15,7 @@ mod host_busy;
 mod idle_refused;
 mod incremental;
 mod interference;
+mod loft_holes;
 mod lost_reference;
 mod own_sets;
 mod quality;

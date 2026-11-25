@@ -27,7 +27,9 @@
 #include <TopoDS_Face.hxx>
 #include <algorithm>
 
+#include "blend_tools.hpp"
 #include "build.hpp"
+#include "histories.hpp"
 #include <NCollection_List.hxx>
 #include <TopoDS_Shape.hxx>
 #include "collections.hpp"
@@ -407,6 +409,47 @@ extern "C" QymStatus qym_build_sweep(const QymContext* cx, const QymSweepAsk* as
 
 // --- the loft --------------------------------------------------------------------------------------------------------
 
+namespace {
+
+/// The centre of a loop of a section, by the length of its edges: what a hole is matched to the hole of the next
+/// section by.
+gp_Pnt loop_centre(const TopoDS_Wire& wire) {
+    GProp_GProps props;
+    BRepGProp::LinearProperties(wire, props);
+    return props.CentreOfMass();
+}
+
+/// THE CHAINS THE HOLES OF A SOLID LOFT RUN ALONG: each hole of the first section, then in each next section the hole
+/// whose centre stands nearest the hole before it, each hole of a section taken once. The sections hold as many holes
+/// each; an empty list for sections of no hole.
+std::vector<std::vector<const QymBuiltLoop*>> hole_chains(const std::vector<QymBuiltWire>& sections) {
+    std::vector<std::vector<const QymBuiltLoop*>> chains;
+    if (sections.empty()) return chains;
+    for (const QymBuiltLoop& hole : sections.front().holes) chains.push_back({&hole});
+    for (size_t at = 1; at < sections.size(); ++at) {
+        const std::vector<QymBuiltLoop>& holes = sections[at].holes;
+        std::vector<gp_Pnt> centres;
+        for (const QymBuiltLoop& hole : holes) centres.push_back(loop_centre(hole.wire));
+        std::vector<bool> taken(holes.size(), false);
+        for (std::vector<const QymBuiltLoop*>& chain : chains) {
+            const gp_Pnt from = loop_centre(chain.back()->wire);
+            size_t best = SIZE_MAX;
+            double nearest = 0.0;
+            for (size_t k = 0; k < holes.size(); ++k) {
+                const double far = from.Distance(centres[k]);
+                if (taken[k] || (best != SIZE_MAX && far >= nearest)) continue;
+                best = k;
+                nearest = far;
+            }
+            taken[best] = true;
+            chain.push_back(&holes[best]);
+        }
+    }
+    return chains;
+}
+
+}  // namespace
+
 extern "C" QymStatus qym_build_loft(const QymContext* cx, const QymLoftAsk* ask, QymShape** out) noexcept {
     if (out != nullptr) *out = nullptr;
     return qym_guarded("loft", [&]() -> QymStatus {
@@ -428,8 +471,10 @@ extern "C" QymStatus qym_build_loft(const QymContext* cx, const QymLoftAsk* ask,
                                        ask->walls == QymLoftWalls::Ruled ? true : false,
                                        QYM_LOFT_PRECISION);
         // A face between sections is labelled after the edge of THE FIRST section that generated it (`GeneratedFace`):
-        // it has no other source in the recipe, and a number in the walk would drift with any edit.
-        QymBuiltLoop first;
+        // it has no other source in the recipe, and a number in the walk would drift with any edit. A solid reads each
+        // section whole, its holes too, by the one reader of a profile (`qym_wire_build`, as an extrusion reads a
+        // region); a surface runs through the outer loops alone.
+        std::vector<QymBuiltWire> read;
         uint32_t at = 0;
         for (const QymPlacedWire& section : qym_items(ask->sections)) {
             ++at;
@@ -438,34 +483,74 @@ extern "C" QymStatus qym_build_loft(const QymContext* cx, const QymLoftAsk* ask,
             facts.section_not_closed.of = given;
             gp_Ax3 plane;
             if (!qym_ax3(section.plane, plane)) return qym_fault("loft/section", "a section's plane has no axes");
-            QymBuiltLoop loop;
-            const QymStatus read = qym_chain_build(*cx, plane, section.wire, QymFaceRole::Lofted, loop);
-            if (read.reason == QymReason::NoProfile || read.reason == QymReason::ProfileNotClosed)
+            QymBuiltWire built;
+            const QymStatus status = solid
+                ? qym_wire_build(*cx, plane, section.wire, QymFaceRole::Lofted, 0, built)
+                : qym_chain_build(*cx, plane, section.wire, QymFaceRole::Lofted, built.outer);
+            if (status.reason == QymReason::NoProfile || status.reason == QymReason::ProfileNotClosed)
                 return qym_refuse_with(QymReason::SectionNotClosed, facts, "loft/section", "the section did not join");
-            if (!qym_is_ok(read)) return read;
+            if (!qym_is_ok(status)) return status;
             // a solid is closed by its sections: each loop has to close
-            if (solid && !BRep_Tool::IsClosed(loop.wire))
+            if (solid && !BRep_Tool::IsClosed(built.outer.wire))
                 return qym_refuse_with(QymReason::SectionNotClosed, facts, "loft/section",
                                        "the section does not close");
-            gen.AddWire(loop.wire);
-            if (at == 1) first = loop;
+            if (!read.empty() && built.holes.size() != read.front().holes.size())
+                return qym_refuse(QymReason::LoftHolesUnmatched, "loft/holes", "the sections hold different holes");
+            gen.AddWire(built.outer.wire);
+            read.push_back(std::move(built));
         }
         gen.Build();
         if (!gen.IsDone() || gen.Shape().IsNull())
             return qym_refuse(QymReason::LoftNotBuilt, "loft/build", "no surface could be run through these sections");
-        const TopoDS_Shape res = gen.Shape();
+        // each hole of the sections lofted along its chain, as a solid of its own, and cut out of the outer loft
+        const std::vector<std::vector<const QymBuiltLoop*>> chains = hole_chains(read);
+        std::vector<std::unique_ptr<BRepOffsetAPI_ThruSections>> holes;
+        QymShapeList tools;
+        for (const std::vector<const QymBuiltLoop*>& chain : chains) {
+            auto hole = std::make_unique<BRepOffsetAPI_ThruSections>(true, ask->walls == QymLoftWalls::Ruled,
+                                                                     QYM_LOFT_PRECISION);
+            for (const QymBuiltLoop* loop : chain) hole->AddWire(loop->wire);
+            hole->Build();
+            if (!hole->IsDone() || hole->Shape().IsNull())
+                return qym_refuse(QymReason::LoftNotBuilt, "loft/hole", "no surface could be run through the holes");
+            tools.Append(hole->Shape());
+            holes.push_back(std::move(hole));
+        }
+        TopoDS_Shape res = gen.Shape();
+        std::unique_ptr<BRepAlgoAPI_Cut> cut;
+        if (!tools.IsEmpty()) {
+            QymShapeList args;
+            args.Append(res);
+            cut = std::make_unique<BRepAlgoAPI_Cut>();
+            if (!qym_boolean_many(*cut, *cx, args, tools, QymGaps::Kept))
+                return qym_refuse(QymReason::LoftNotBuilt, "loft/holes", "the holes could not be cut through the loft");
+            res = cut->Shape();
+        }
+        // the faces of the lofts as the cut left them (`qym_left_in`): the face itself, or the pieces it was cut into
+        std::unique_ptr<QymBuilderHistory> history = cut ? std::make_unique<QymBuilderHistory>(*cut) : nullptr;
         std::unique_ptr<QymShape> made = qym_born(res, [&](QymShape& q, QymCounters&) {
             QymShapeIndex held;
             TopExp::MapShapes(res, TopAbs_FACE, held);
-            const auto bind = [&](const TopoDS_Shape& f, const QymLabel& label) {
-                if (!f.IsNull() && f.ShapeType() == TopAbs_FACE && held.Contains(f) && !q.faces.IsBound(f))
-                    q.faces.Bind(f, label);
+            const auto bind = [&](const TopoDS_Shape& source, const QymLabel& label) {
+                if (source.IsNull()) return;
+                QymShapeList kept;
+                if (history) {
+                    qym_left_in(held, *history, source, kept);
+                } else if (held.Contains(source)) {
+                    kept.Append(source);
+                }
+                for (QymShapeList::Iterator it(kept); it.More(); it.Next()) {
+                    const TopoDS_Shape& f = it.Value();
+                    if (f.ShapeType() == TopAbs_FACE && held.Contains(f) && !q.faces.IsBound(f)) q.faces.Bind(f, label);
+                }
             };
             if (solid) {
                 bind(gen.FirstShape(), qym_role(QymFaceRole::CapStart, 0, 0));
                 bind(gen.LastShape(), qym_role(QymFaceRole::CapEnd, 0, 0));
             }
-            for (const QymBuiltEdge& e : first.edges) bind(gen.GeneratedFace(e.edge), e.label);
+            for (const QymBuiltEdge& e : read.front().outer.edges) bind(gen.GeneratedFace(e.edge), e.label);
+            for (size_t k = 0; k < chains.size(); ++k)
+                for (const QymBuiltEdge& e : chains[k].front()->edges) bind(holes[k]->GeneratedFace(e.edge), e.label);
         });
         return qym_hand_out(std::move(made), out, "loft/result");
     });

@@ -458,6 +458,7 @@ rebuild-foreign-face-unheld = The sketch ({ $sketch }) stands on a face of anoth
 rebuild-foreign-edge-unheld = The axis of { $node } lies along an edge of another part, and the reference to that edge was removed. Pick the axis again.
 rebuild-foreign-face-read-unheld = { $node } reads a face of another part, and the reference to that face was removed. Pick the face again.
 rebuild-foreign-face-read-unplaced = { $node } reads a face of another part, and the place of one of the two parts is not known.
+rebuild-foreign-sketch-unplaced = { $node } is built from a sketch of another part, and the place of one of the two parts is not known, or it takes sketches of two other parts. Place both parts, or take the sketches of one part.
 rebuild-foreign-edge-unplaced = The axis of { $node } lies along an edge of another part whose place in the assembly is not known yet. Place both parts, then rebuild.
 rebuild-sketch-face-gone = The face the sketch ({ $sketch }) stands on is gone: the operation that made it was deleted. Pick a new plane for the sketch.
 
@@ -1129,6 +1130,7 @@ kernel-loft-needs-two-sections = { $given ->
 }
 # A loft refusal: no surface runs through the sections.
 kernel-loft-not-built = No surface could be run through these sections. Check that the sections are closed, follow one another and are not twisted against each other.
+kernel-loft-holes-unmatched = The sections hold different counts of holes. Give every section as many holes as the first, or loft the outlines alone.
 # A mesh recognition refusal; $stage is one of kernel-recognise-stage-*.
 kernel-mesh-not-recognised = The mesh could not be turned into exact surfaces: { $stage }. Import it as it is, as a body of flat faces.
 # A mesh refusal: the triangles do not sew into a closed body.

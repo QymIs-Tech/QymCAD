@@ -204,9 +204,9 @@ pub struct FaceSection {
 /// One section of a loft, as the sections stand in order.
 #[derive(Clone, Debug, PartialEq)]
 pub enum LoftSection {
-    /// A contour of a sketch.
+    /// A contour of a sketch: its region, its holes too for a solid.
     Contour(Id<ContourRec>),
-    /// A flat face of a body: its outer outline is the section, a hole in it is not.
+    /// A flat face of a body: its outline and its holes, as a contour's region.
     Face(FaceRef),
 }
 

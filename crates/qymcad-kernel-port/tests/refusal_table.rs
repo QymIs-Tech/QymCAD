@@ -77,6 +77,7 @@ fn every_reason() -> Vec<RefusalReason> {
         RefusalReason::LoftNeedsTwoSections { given: 1 },
         RefusalReason::SectionNotClosed { section: 2, of: 3 },
         RefusalReason::LoftNotBuilt,
+        RefusalReason::LoftHolesUnmatched,
         RefusalReason::PathBroken { fault: PathFault::NoStartDirection },
         RefusalReason::SweepNotBuilt,
         RefusalReason::SweepProfileLost,
@@ -219,37 +220,38 @@ fn place(reason: &RefusalReason) -> usize {
         RefusalReason::LoftNeedsTwoSections { .. } => 52,
         RefusalReason::SectionNotClosed { .. } => 53,
         RefusalReason::LoftNotBuilt => 54,
-        RefusalReason::PathBroken { .. } => 55,
-        RefusalReason::SweepNotBuilt => 56,
-        RefusalReason::SweepProfileLost => 57,
-        RefusalReason::FaceNotAhead => 58,
-        RefusalReason::NothingRemoved { .. } => 59,
-        RefusalReason::NothingAdded { .. } => 60,
-        RefusalReason::NothingInCommon => 61,
-        RefusalReason::EmptyResult => 62,
-        RefusalReason::BrokenSolid => 63,
-        RefusalReason::MeshNotSewn => 64,
-        RefusalReason::MeshNotRecognised { .. } => 65,
-        RefusalReason::ShapeBytesUnreadable => 66,
-        RefusalReason::NotTessellated => 67,
-        RefusalReason::Stopped => 68,
-        RefusalReason::KernelFault => 69,
-        RefusalReason::HoleWiderThanFace { .. } => 70,
-        RefusalReason::AugerOuterNotAboveShaft { .. } => 71,
-        RefusalReason::ThreadNotOfFace { .. } => 72,
-        RefusalReason::ThreadTooDeep { .. } => 73,
-        RefusalReason::ThreadLongerThanFace { .. } => 74,
-        RefusalReason::FeatureChangeNotFound => 75,
-        RefusalReason::ToleranceOverCeiling { .. } => 76,
-        RefusalReason::CornerSetbackNotBuilt { .. } => 77,
-        RefusalReason::ChamferReferenceApart { .. } => 78,
-        RefusalReason::ChamferAngleOpen { .. } => 79,
-        RefusalReason::ChordFacesTangent => 80,
-        RefusalReason::ChamferMitreNotBuilt => 81,
-        RefusalReason::FilletRadiiAlongOneChain => 82,
-        RefusalReason::ChamferSizesAlongOneChain => 83,
-        RefusalReason::BlendStopAngleVaries { .. } => 84,
-        RefusalReason::FullRoundNotFound => 85,
+        RefusalReason::LoftHolesUnmatched => 55,
+        RefusalReason::PathBroken { .. } => 56,
+        RefusalReason::SweepNotBuilt => 57,
+        RefusalReason::SweepProfileLost => 58,
+        RefusalReason::FaceNotAhead => 59,
+        RefusalReason::NothingRemoved { .. } => 60,
+        RefusalReason::NothingAdded { .. } => 61,
+        RefusalReason::NothingInCommon => 62,
+        RefusalReason::EmptyResult => 63,
+        RefusalReason::BrokenSolid => 64,
+        RefusalReason::MeshNotSewn => 65,
+        RefusalReason::MeshNotRecognised { .. } => 66,
+        RefusalReason::ShapeBytesUnreadable => 67,
+        RefusalReason::NotTessellated => 68,
+        RefusalReason::Stopped => 69,
+        RefusalReason::KernelFault => 70,
+        RefusalReason::HoleWiderThanFace { .. } => 71,
+        RefusalReason::AugerOuterNotAboveShaft { .. } => 72,
+        RefusalReason::ThreadNotOfFace { .. } => 73,
+        RefusalReason::ThreadTooDeep { .. } => 74,
+        RefusalReason::ThreadLongerThanFace { .. } => 75,
+        RefusalReason::FeatureChangeNotFound => 76,
+        RefusalReason::ToleranceOverCeiling { .. } => 77,
+        RefusalReason::CornerSetbackNotBuilt { .. } => 78,
+        RefusalReason::ChamferReferenceApart { .. } => 79,
+        RefusalReason::ChamferAngleOpen { .. } => 80,
+        RefusalReason::ChordFacesTangent => 81,
+        RefusalReason::ChamferMitreNotBuilt => 82,
+        RefusalReason::FilletRadiiAlongOneChain => 83,
+        RefusalReason::ChamferSizesAlongOneChain => 84,
+        RefusalReason::BlendStopAngleVaries { .. } => 85,
+        RefusalReason::FullRoundNotFound => 86,
     }
 }
 
@@ -277,9 +279,11 @@ fn is_kernel_key(text: &str) -> bool {
 #[test]
 fn every_refusal_reason_has_a_sample_its_own_key_and_a_tone() {
     let reasons = every_reason();
+    // one sample a reason, but a shell not built, sampled once for each cause the kernel tells of its offset
+    let shells = reasons.iter().filter(|reason| matches!(reason, RefusalReason::ShellNotBuilt { .. })).count();
     let places: BTreeSet<usize> = reasons.iter().map(place).collect();
-    assert_eq!(places.len(), reasons.len(), "two samples stand for one reason");
-    assert_eq!(places, (0..reasons.len()).collect(), "a reason has no sample");
+    assert_eq!(places.len() + shells.saturating_sub(1), reasons.len(), "two samples stand for one reason");
+    assert_eq!(places, (0..places.len()).collect(), "a reason has no sample");
 
     let mut keys = BTreeSet::new();
     for reason in &reasons {
@@ -287,7 +291,8 @@ fn every_refusal_reason_has_a_sample_its_own_key_and_a_tone() {
         let text = key_text(&phrase).expect("a kernel reason is said from the built-in catalogue");
         assert_eq!(text, reason.key().as_str(), "the phrase of {reason:?} is not under its own key");
         assert!(is_kernel_key(text), "{text} is not a kebab-case kernel key");
-        assert!(keys.insert(text), "{text} is said for two reasons");
+        let sampled_again = matches!(reason, RefusalReason::ShellNotBuilt { .. }) && keys.contains(text);
+        assert!(keys.insert(text) || sampled_again, "{text} is said for two reasons");
         let tone = reason.tone();
         let faults = [RefusalReason::KernelFault, RefusalReason::BrokenSolid, RefusalReason::SourceUnused];
         let fits = if *reason == RefusalReason::Stopped {

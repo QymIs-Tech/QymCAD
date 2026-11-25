@@ -186,17 +186,12 @@ impl Hooks for Keys {
     }
 
     /// A contour of a sketch other than the profile's is the path, clicked on its sheet: it takes the place of what the
-    /// path held; one of a sketch of another part is refused. Anything else goes by the rule of the profile.
+    /// path held, a sketch beside the part as well. Anything else goes by the rule of the profile.
     fn hit(&self, spec: &ToolSpec, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
         if let Hit::Contour { sketch, contour } = pick.on
             && let Some(profile) = self.regions.sketch_of(state)
             && profile != sketch
         {
-            // a path of a sketch of another part is refused, as its region would be ([`foreign_face_refused`])
-            let put = HitAnswer::Fill(qymcad_tool::SlotPut { slot: self.path.clone(), value: contour_item(contour) });
-            if let Some(refused) = crate::common::foreign_face_refused(&put, read) {
-                return refused;
-            }
             let mut next = state.clone();
             next.slots.insert(self.path.clone(), SlotFill::of(vec![contour_item(contour)]));
             return HitAnswer::Replace(Box::new(next));

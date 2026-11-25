@@ -7,7 +7,7 @@
 use core::f64::consts::PI;
 
 use qymcad_curve2::wire::encode_curves;
-use qymcad_curve2::{Arc2, Curve, Segment2, Sweep};
+use qymcad_curve2::{Curve, Segment2};
 use qymcad_kernel_port::{
     Answer, BodyKey, BoxReading, Combine, DraftAsk, FaceAxis, FaceOn, FaceRole, Intent, NameId, PlacedWire,
     PrimitiveShape, Profiles, Question, SurfaceKind, SweepAsk, SweepPath, Work,
@@ -16,15 +16,10 @@ use qymcad_math::{Angle, Box3, Frame3, Length, Plane, Point2, Point3, Unit3, Vec
 
 use super::bodies::primitive;
 use super::fixture::{Ask, Kernel, Lands};
-use super::kit::{Way, export_mesh, prism, square_run, wire};
+use super::kit::{Way, circle, export_mesh, prism, square_run, wire};
 
 const BODY: u64 = 1;
 const DRAFTED: u64 = 2;
-
-/// A whole circle of `radius` about `centre`.
-fn circle(centre: Point2, radius: f64) -> Curve {
-    Curve::Round(Arc2 { centre, radius, start: Angle::radians(0.0), sweep: Sweep::Whole })
-}
 
 #[test]
 fn a_ring_pushed_up_is_a_tube_of_four_faces() {
