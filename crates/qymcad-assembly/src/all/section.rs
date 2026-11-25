@@ -25,7 +25,7 @@ fn built() -> Result<Built, KitFault> {
         id: tool_id(&bench()?, TOOL)?,
         head: head(key!("sec-btn"), IconId::AssemblySection, "general/09-viewport")?,
         scope: PickScope::AnyVisible,
-        rows: Vec::new(),
+        rows: vec![qymcad_tool::RowKind::Plane],
     });
     let case = |field: &FieldKey| FieldCase { field: field.clone(), typical: 5.0, outcome: Outcome::Unchanged };
     let mut contract = contract(Basis {
@@ -41,6 +41,7 @@ fn built() -> Result<Built, KitFault> {
         result: Outcome::Unchanged,
         node: None,
         undo: None,
+        // the XY plane of the world picked from the tree, as a click on the plane in the view picks it
         fixtures: vec![elsewhere("empty-assembly", vec![Aim::Row(builtin(key!("plane-xy")))], Outcome::Unchanged)?],
         sequences: Vec::new(),
         follows: Follows::default(),

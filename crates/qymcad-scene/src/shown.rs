@@ -335,7 +335,11 @@ impl<'a> Rules<'a> {
         if body.built.mesh().is_empty() {
             return Shown::No(HiddenBecause::Empty);
         }
-        if self.hand_hidden(ItemRef::Body(key.into())) {
+        // the tick of a body is kept by the document ([`qymcad_doc::BodyMarks`]), as export reads it. Reported
+        // behaviour: a body unticked in the tree stayed drawn, though it was left out of an export.
+        if self.hand_hidden(ItemRef::Body(key.into()))
+            || self.view.body_marks().visibility(key.into()) == Visibility::Hidden
+        {
             return Shown::No(HiddenBecause::HandHidden);
         }
         if let Editing::Feature(feature) = self.input.editing

@@ -473,12 +473,14 @@ fn modes(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &OptionLook<
     };
     if as_list {
         let shown = view.choice_word(group, current).map(|word| words.say(&word)).unwrap_or_default();
-        // every choice in sight at once, no scroll: the list may run as tall as the window
+        // every choice in sight at once, no scroll: the list may run as tall as the window, and its popup is its own -
+        // keyed by the tool and the count of its choices, as the toolkit keeps the size a popup was last laid at by its
+        // key. Reported behaviour: the result of a loft, four choices, opened on three with a scroll bar after the
+        // result of an extrusion, three choices under the same key, had been opened.
         let tall = ui.ctx().content_rect().height();
-        let _list = ComboBox::from_id_salt(("tool-modes", group.key.as_str()))
-            .selected_text(shown)
-            .height(tall)
-            .show_ui(ui, |ui| {
+        let id = egui::Id::new("tool-modes").with(view.spec.id.tool.as_str()).with(group.key.as_str());
+        let _list =
+            ComboBox::from_id_salt(id.with(group.choices.len())).selected_text(shown).height(tall).show_ui(ui, |ui| {
                 for choice in &group.choices {
                     let shown = view.derived.choice_words(&group.key, choice);
                     let button = Button::selectable(choice.key == *current, words.say(&shown.word));

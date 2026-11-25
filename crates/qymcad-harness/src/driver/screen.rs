@@ -225,7 +225,7 @@ impl Driver {
     ///
     /// # Errors
     /// [`DriverError::StillBusy`] when the program does not come to rest after the click.
-    pub(crate) fn popup_opened(&mut self, at: Pos2) -> Result<Vec<SeenNode>, DriverError> {
+    pub fn popup_opened(&mut self, at: Pos2) -> Result<Vec<SeenNode>, DriverError> {
         let before = self.harness.seen().nodes.clone();
         self.click(at)?;
         Ok(self

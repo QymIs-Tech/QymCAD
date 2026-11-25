@@ -157,12 +157,14 @@ impl Run<'_> {
     /// WHETHER THE TOOL TRIES ONLY WHAT IS TYPED: a drawing laid by the click that completes its shape opens the box of
     /// its sizes untouched, the shape laid as drawn, and nothing is tried until a size is typed (the released box of a
     /// shape: a number typed is tried on the sketch, Enter with nothing typed lays nothing). A tool only reopened holds
-    /// the values its node holds, which change nothing until one is typed. Its preview is read after a value is typed.
+    /// the values its node holds, which change nothing until one is typed, and so does a tool whose click opens a node
+    /// that changes nothing (the step of a gizmo, a move of zeros). Its preview is read after a value is typed.
     fn tries_typed_only(&self) -> bool {
         matches!(
             self.spec.flow,
             qymcad_tool::Flow::Drawing(qymcad_tool::Drawing { lays: qymcad_tool::Lays::EachShape, .. })
         ) || matches!(self.contract.taken, qymcad_tool::TakenBy::Reopen(_))
+            || (self.contract.node.is_some() && self.contract.result == Outcome::Unchanged)
     }
 
     /// The value a preview is read for: the first typical value of a field the tool shows, or, for a drawing whose box

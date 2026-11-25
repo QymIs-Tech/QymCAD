@@ -455,3 +455,46 @@ fn the_switch_of_the_datums_hides_those_of_the_parts_in_an_assembly_and_a_tick_h
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// A BODY IS HIDDEN BY ITS OWN TICK, the one a feature joined into too: a block in a part, a boss joined onto its top,
+/// the body's tick taken off - the rule hides it as hidden by the person and the scene holds nothing of the part; the
+/// tick put back - it is drawn again.
+///
+/// Reported behaviour: a body unticked in the tree stayed drawn, though it was left out of an export.
+#[test]
+fn a_body_is_hidden_by_its_own_tick_and_shown_again_by_it() {
+    let mut bench = Bench::new("shown-body-tick");
+    let root = bench.root();
+    let part = bench.component(Kind::Part, root, Placement::IDENTITY);
+    bench.enter_through(&[part]);
+    let block = bench.block(BLOCK);
+    let top = top_face(&bench, block);
+    let face = FaceRef { body: BodyRef::from(BodyKey::own(block)), face: TopoRef::one(bench.pick(block, top)) };
+    let sketch = bench.sketch_on(SketchSeat::Face(face));
+    bench.rect(sketch, Rect { centre: Point2::ORIGIN, half: Vec2 { x: 3.0, y: 3.0 } });
+    let boss = bench.prism(sketch, Extent::Length { value: Value::literal(5.0) }, Combine::Add(Target::PartBody));
+    let body = Bench::body_ref(boss);
+    let ask = ViewAsk::default();
+    let mut cache = SceneCache::default();
+    let mut failures = Vec::new();
+    if of_part(&bench.scene(&ask, &mut cache), part).is_empty() {
+        failures.push("setup: the part's body is not drawn".to_owned());
+    }
+    let tick = |visibility| {
+        let set = qymcad_ops::SetVisibility { target: qymcad_ops::VisibilityTarget::Body(body), visibility };
+        OpRequest::Assembly(qymcad_ops::AssemblyOp::Visibility(set))
+    };
+    let _hidden = bench.run(&tick(Visibility::Hidden));
+    let rule = bench.shown(&ask, ItemRef::Body(body));
+    if rule != Shown::No(HiddenBecause::HandHidden) {
+        failures.push(format!("its tick off: the rule answers {rule:?}"));
+    }
+    if !of_part(&bench.scene(&ask, &mut cache), part).is_empty() {
+        failures.push("its tick off: the body is still drawn".to_owned());
+    }
+    let _shown = bench.run(&tick(Visibility::Shown));
+    if of_part(&bench.scene(&ask, &mut cache), part).is_empty() {
+        failures.push("its tick back on: the body is not drawn".to_owned());
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

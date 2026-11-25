@@ -7,9 +7,8 @@ use qymcad_tool::kit::BLOCK;
 use qymcad_tool::{Aim, code};
 
 use super::steps::{
-    Corners, HoleSize, PART, Round, Setup, Side, block, circle, cylinder, dimension, extrude, face_copy,
-    height_dimension, hole, new_part, plane_xy, plane_xz, plane_yz, rectangle, sized_rectangle, sketch_on,
-    width_dimension,
+    Corners, HoleSize, PART, Round, Setup, Side, block, circle, cylinder, dimension, extrude, face_copy, hole,
+    new_part, plane_xy, plane_xz, plane_yz, rectangle, sized_rectangle, sketch_on, width_dimension,
 };
 use crate::driver::Driver;
 use crate::error::DriverError;
@@ -214,7 +213,9 @@ pub(super) fn square_over_edge(driver: &mut Driver, setup: Setup) -> Result<(), 
     // the width laid above the square: below it the edges of the block stand 2 mm off where the label goes, and the
     // dimension takes one of them as the second thing it measures
     dimension(driver, Point2 { x: 2.0, y: BLOCK.height + 4.0 }, Side::Above, 4.0)?;
-    height_dimension(driver, corners, 4.0)?;
+    // the height clicked high on the right side, its label right of it as far from the block's top edge: at the
+    // middle the label stands 2 mm over that edge, which the dimension takes as the second thing it measures
+    dimension(driver, Point2 { x: 4.0, y: BLOCK.height + 3.5 }, Side::Right, 4.0)?;
     driver.finish_open()?;
     let profile = driver.last_node(Some(qymcad_doc::FeatureCode::Sketch))?;
     select_rows(driver, &[profile])

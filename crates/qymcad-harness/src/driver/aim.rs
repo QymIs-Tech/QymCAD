@@ -25,43 +25,64 @@ impl Driver {
             | Aim::Vertex(at)
             | Aim::Space(at)
             | Aim::DatumAxis(at)
-            | Aim::DatumPoint(at) => {
-                if let Some(on) = self.on_screen(*at) {
-                    Ok(on)
-                } else {
-                    // a person who cannot see what to click frames the whole model first, as the menu of the view offers
-                    self.menu(&[key!("menu-view"), key!("menu-fit-view")])?;
-                    self.on_screen(*at).ok_or_else(|| DriverError::NotInView { aim: aim.clone() })
-                }
-            }
-            Aim::Sheet(at) => {
-                if let Some(on) = self.sheet_point(*at)? {
-                    Ok(on)
-                } else {
-                    // as in space: a person who cannot see the place on the sheet frames the whole drawing first
-                    self.menu(&[key!("menu-view"), key!("menu-fit-view")])?;
-                    self.sheet_point(*at)?.ok_or_else(|| DriverError::NotInView { aim: aim.clone() })
-                }
-            }
+            | Aim::DatumPoint(at) => self.in_space(*at, aim),
+            Aim::Sheet(at) => self.on_sheet(*at, aim),
             Aim::OnCurve(near) => {
                 let on = self.on_curve(*near)?;
                 self.sheet_point(on)?.ok_or_else(|| DriverError::NotInView { aim: aim.clone() })
             }
             Aim::Row(key) => {
                 let words = self.say_message(key);
-                self.place_of(&words)
+                self.row_place(&words)
             }
-            Aim::Named(name) => self.place_of(name),
-            Aim::Press(press) => {
-                let word = self
-                    .harness
-                    .held(|tool| tool.spec.presses.iter().find(|spec| spec.key == *press).map(|spec| spec.word.clone()))
-                    .flatten()
-                    .ok_or_else(|| DriverError::NoPress { press: press.clone() })?;
-                let words = self.say_message(&word);
-                self.place_of(&words)
-            }
+            // the tree row of the record named so, as the aim says: a list of a panel naming the same record (the parts
+            // a joint grounds) stands after the tree and would take the press
+            Aim::Named(name) => self.tree_row_showing(name).map(|row| row.center()),
+            Aim::Press(press) => self.press_place(press),
         }
+    }
+
+    /// Where the point `at` of the model stands in the window; a person who cannot see what to click frames the whole
+    /// model first, as the menu of the view offers.
+    fn in_space(&mut self, at: Point3, aim: &Aim) -> Result<Pos2, DriverError> {
+        if let Some(on) = self.on_screen(at) {
+            return Ok(on);
+        }
+        self.menu(&[key!("menu-view"), key!("menu-fit-view")])?;
+        self.on_screen(at).ok_or_else(|| DriverError::NotInView { aim: aim.clone() })
+    }
+
+    /// Where the place `at` of the open sketch stands in the window; as in space, a person who cannot see the place on
+    /// the sheet frames the whole drawing first.
+    fn on_sheet(&mut self, at: Point2, aim: &Aim) -> Result<Pos2, DriverError> {
+        if let Some(on) = self.sheet_point(at)? {
+            return Ok(on);
+        }
+        self.menu(&[key!("menu-view"), key!("menu-fit-view")])?;
+        self.sheet_point(at)?.ok_or_else(|| DriverError::NotInView { aim: aim.clone() })
+    }
+
+    /// Where the row showing `words` stands: a row under the Origin of the tree, which stands folded, is reached as a
+    /// person reaches it, by unfolding the Origin by its heading first.
+    fn row_place(&mut self, words: &str) -> Result<Pos2, DriverError> {
+        if let Ok(at) = self.place_of(words) {
+            return Ok(at);
+        }
+        let origin = self.say(key!("tree-origin-node"));
+        let heading = self.tree_row_showing(&origin)?;
+        self.click(heading.center())?;
+        self.place_of(words)
+    }
+
+    /// Where the button of the press `press` of the tool in hand stands, by its words.
+    fn press_place(&self, press: &qymcad_tool::PressKey) -> Result<Pos2, DriverError> {
+        let word = self
+            .harness
+            .held(|tool| tool.spec.presses.iter().find(|spec| spec.key == *press).map(|spec| spec.word.clone()))
+            .flatten()
+            .ok_or_else(|| DriverError::NoPress { press: press.clone() })?;
+        let words = self.say_message(&word);
+        self.place_of(&words)
     }
 
     /// CLICK WHERE A CLICK OF A CONTRACT LANDS.

@@ -414,6 +414,10 @@ WHERE A CLICK OF A CONTRACT LANDS ON THE WINDOW: a point of the model projected 
 
 - `impl Driver`
   - `pub fn aim(&mut self, aim: &Aim) -> Result<Pos2, DriverError>` - THE POINT OF THE WINDOW a click of a contract lands on.
+  - `fn in_space(&mut self, at: Point3, aim: &Aim) -> Result<Pos2, DriverError>` - Where the point `at` of the model stands in the window; a person who cannot see what to click frames the whole model first, as the menu of the view offers.
+  - `fn on_sheet(&mut self, at: Point2, aim: &Aim) -> Result<Pos2, DriverError>` - Where the place `at` of the open sketch stands in the window; as in space, a person who cannot see the place on the sheet frames the whole drawing first.
+  - `fn row_place(&mut self, words: &str) -> Result<Pos2, DriverError>` - Where the row showing `words` stands: a row under the Origin of the tree, which stands folded, is reached as a person reaches it, by unfolding the Origin by its heading first.
+  - `fn press_place(&self, press: &qymcad_tool::PressKey) -> Result<Pos2, DriverError>` - Where the button of the press `press` of the tool in hand stands, by its words.
   - `pub fn click_aim(&mut self, aim: &Aim) -> Result<(), DriverError>` - CLICK WHERE A CLICK OF A CONTRACT LANDS.
   - `pub fn on_screen(&mut self, at: Point3) -> Option<Pos2>` - Where a point of the model stands in the window, by the camera of the view shown; `None` outside the view.
   - `pub fn on_curve(&mut self, near: Point2) -> Result<Point2, DriverError>` - THE PLACE OF A CURVE OF THE OPEN SKETCH nearest `near`, on the sheet: of every curve the sketch holds, the one passing nearest.
@@ -602,7 +606,7 @@ THE SCREEN AS THE ACCESSIBILITY TREE READS IT: every widget of the last frame wi
   - `fn on_command_bar(&self, words: &str) -> Vec<SeenNode>` - The widgets showing `words` ([`Driver::widgets`]) that stand on the bar of the command.
   - `pub fn list_showing(&self, current: &str) -> Option<egui::Rect>` - WHERE THE DROP-DOWN LIST SHOWING `current` STANDS: a list of a mode group shows the choice in force as its value; the one on the command bar first, else one at the geometry or in the box.
   - `pub fn listed_choices(&mut self) -> Result<Vec<String>, DriverError>` - THE WORDS OF EVERY CHOICE THE DROP-DOWN LISTS ON SCREEN OFFER: each list opened, the words of its popup read, and the list closed again by a second click, as a person looks at what a list holds.
-  - `pub(crate) fn popup_opened(&mut self, at: Pos2) -> Result<Vec<SeenNode>, DriverError>` - THE WIDGETS A CLICK AT `at` OPENS: the list (or the menu) at `at` pressed, and what the frame after it holds that the frame before did not - the widgets of its popup, a widget of the ribbon of the same words aside.
+  - `pub fn popup_opened(&mut self, at: Pos2) -> Result<Vec<SeenNode>, DriverError>` - THE WIDGETS A CLICK AT `at` OPENS: the list (or the menu) at `at` pressed, and what the frame after it holds that the frame before did not - the widgets of its popup, a widget of the ribbon of the same words aside.
   - `pub fn double_click_words(&mut self, words: &str) -> Result<(), DriverError>` - DOUBLE-CLICK THE WIDGET showing `words`: a row of the tree steps into its part, opens its sketch, reopens its node.
   - `pub fn menu(&mut self, way: &[Key]) -> Result<(), DriverError>` - PRESS A WAY THROUGH THE MENUS: each key's words pressed in turn (the menu, then its item).
   - `pub fn menu_words(&mut self, way: &[String]) -> Result<(), DriverError>` - WALK DOWN THE MENUS BY THEIR WORDS as shown: the title of the bar, then each item under it, as [`Driver::menu`] does by keys.

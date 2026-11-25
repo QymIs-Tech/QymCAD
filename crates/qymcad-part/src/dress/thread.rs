@@ -499,8 +499,12 @@ impl Helix {
     }
 
     /// The answer `put` filling the slot, the side of thread set by what the cylinder beside the rim is, where it tells
-    /// and differs from the side held.
+    /// and differs from the side held; an inner thread asked on a shaft is refused in words - it is cut in a hole, and
+    /// the person who chose it is told so rather than given an outer one.
     fn with_side(&self, state: &ToolState, put: SlotPut, side: Option<CylinderSide>) -> HitAnswer {
+        if side == Some(CylinderSide::Shaft) && state.choice(&self.side) == Some(&self.internal) {
+            return HitAnswer::Refuse(refused(key!("th-inner-on-shaft"), RefusalPlace::Whole));
+        }
         match side.map(|side| self.side_choice(side)) {
             Some(side) if state.choice(&self.side) != Some(side) => {
                 let mut next = state.clone();

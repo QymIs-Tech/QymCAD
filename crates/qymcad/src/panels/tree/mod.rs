@@ -516,8 +516,16 @@ fn origin_rows(ui: &mut egui::Ui, drawing: &mut Drawing<'_>) {
                 drawn.clicked()
             })
             .inner;
-        if clicked && let Some(request) = row.asks {
-            drawing.asks.push(Ask::Operation(request));
+        // with a tool in hand that takes a plane the base plane is its pick, as a click on the plane in the view is;
+        // else the row makes a sketch on it
+        let fed = row.base.filter(|_| takes_row(drawing.program, RowKind::Plane)).map(|base| {
+            tool_pick(qymcad_pick::Hit::Plane {
+                plane: qymcad_pick::PlaneRef::Base(base),
+                at: qymcad_math::Point3::ORIGIN,
+            })
+        });
+        if clicked && let Some(ask) = fed.or_else(|| row.asks.map(Ask::Operation)) {
+            drawing.asks.push(ask);
         }
     }
 }
@@ -614,19 +622,19 @@ fn components_tick(ui: &mut egui::Ui, drawing: &mut Drawing<'_>, rows: &[&SeenRo
 /// (a reference is a pick, the row as the view). Any other row clicked is selected.
 fn row_clicked(program: &Program, picked: &Picked) -> Option<Ask> {
     let ItemRef::Record(id) = picked.item else { return None };
-    let tool = program.hand.tools.held()?;
-    let kind = RowKind::of(id);
-    let takes = tool.spec.slots.iter().any(|slot| slot.shown.holds(tool.state) && slot.rows.contains(&kind));
-    takes.then(|| {
-        Ask::Tool(ToolAsk::Event(qymcad_tool::ToolEvent::Pick(qymcad_tool::Pick {
-            on: qymcad_pick::Hit::Row { row: id },
-            at: qymcad_tool::PointerPlace::Off,
-            modifiers: qymcad_select::Modifiers::NONE,
-            gesture: qymcad_tool::Gesture::Click,
-            grab: qymcad_tool::GrabReach::least(),
-            corner: None,
-        })))
+    takes_row(program, RowKind::of(id)).then(|| tool_pick(qymcad_pick::Hit::Row { row: id }))
+}
+
+/// Whether the tool in hand takes a row of `kind` in a slot it shows now; false with nothing in hand.
+fn takes_row(program: &Program, kind: RowKind) -> bool {
+    program.hand.tools.held().is_some_and(|tool| {
+        tool.spec.slots.iter().any(|slot| slot.shown.holds(tool.state) && slot.rows.contains(&kind))
     })
+}
+
+/// The pick of `on` a row of the tree gives the tool in hand ([`qymcad_tool::Pick::off_view`]).
+fn tool_pick(on: qymcad_pick::Hit) -> Ask {
+    Ask::Tool(ToolAsk::Event(qymcad_tool::ToolEvent::Pick(qymcad_tool::Pick::off_view(on))))
 }
 
 /// A ROW OF A COMPONENT CLICKED WITH NOTHING IN HAND takes what a click on its body in the view takes - the gizmo of
@@ -651,14 +659,7 @@ fn grabbed_by_row(program: &Program, picked: &Picked, select: Ask) -> Vec<Ask> {
     let world = &program.world;
     let Some(bench) = world.active_bench() else { return asks };
     // the component as its body is picked in the view: the gizmo takes the component a body of which was clicked
-    let pick = qymcad_tool::Pick {
-        on: qymcad_pick::Hit::Body { item: ItemRef::Record(id) },
-        at: qymcad_tool::PointerPlace::Off,
-        modifiers: qymcad_select::Modifiers::NONE,
-        gesture: qymcad_tool::Gesture::Click,
-        grab: qymcad_tool::GrabReach::least(),
-        corner: None,
-    };
+    let pick = qymcad_tool::Pick::off_view(qymcad_pick::Hit::Body { item: ItemRef::Record(id) });
     let Some(take) = world.registry.grab(&bench, GrabBy::Click, &pick) else { return asks };
     asks.push(Ask::Tool(ToolAsk::Request { request: ToolRequest::Take(take), origin: Origin::Grab(GrabBy::Click) }));
     asks

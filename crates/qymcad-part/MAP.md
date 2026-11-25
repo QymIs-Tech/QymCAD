@@ -1232,7 +1232,7 @@ The thread, cut on a shaft or in a hole by a standard and a size, and the auger,
   - `fn sizes(&self, found: &Rim) -> Vec<FieldSet>` - The numbers the rim found opens the fields sized by the cylinder on ([`sized`]).
   - `fn side_read(read: &ToolRead<'_>, face: SubRef) -> Option<CylinderSide>` - The side of thread a round face takes: inward on a hole, outward on a shaft, as the face's own triangles say ([`qymcad_ops::RoundFace::side`]); `None` when the face does not tell.
   - `fn side_choice(&self, side: CylinderSide) -> &ChoiceKey` - The choice of side a hole or a shaft takes: inward on a hole, outward on a shaft.
-  - `fn with_side(&self, state: &ToolState, put: SlotPut, side: Option<CylinderSide>) -> HitAnswer` - The answer `put` filling the slot, the side of thread set by what the cylinder beside the rim is, where it tells and differs from the side held.
+  - `fn with_side(&self, state: &ToolState, put: SlotPut, side: Option<CylinderSide>) -> HitAnswer` - The answer `put` filling the slot, the side of thread set by what the cylinder beside the rim is, where it tells and differs from the side held; an inner thread asked on a shaft is refused in words - it is cut in a hole, and the person who chose it is told so rather than given an outer one.
   - `fn rim_of(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<Rim>` - The rim the slot holds.
   - `fn by_standard(inputs: usual::Inputs<'_>, field: &FieldKey) -> Result<ByStandard, Wanted>` - A number the person sets, or the standard's when the field holds the plain number 0 (the released fields: "0 means the standard").
 - `fn standing_for_standard(value: &Value) -> bool` - Whether a value stands for the standard's number: the plain number 0.

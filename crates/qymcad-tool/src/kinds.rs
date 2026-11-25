@@ -37,7 +37,7 @@ pub enum RowKind {
     Contour,
     /// A node of the timeline.
     Node,
-    /// A datum plane.
+    /// A plane: the row of a datum plane, or a base plane under the Origin.
     Plane,
     /// A datum point.
     Point,

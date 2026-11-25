@@ -910,6 +910,7 @@ A pick of the tool in hand: what is under the pointer, where it is, which keys a
 - `const GRAB_POINTS: f64` - How far apart two clicks on the screen are one place, in logical points: 8, the reach of a curve at the normal precision of the pick, the distance the points of a drawing are welded within, so the two clicks of a double click land on one node.
 - `pub struct Pick` - A click, or the pointer resting, with a tool in hand: what is under it, where it is, which keys are held, the gesture it is part of and the reach within which two places are one.
 - `impl Pick`
+  - `pub fn off_view(on: Hit) -> Pick` - A CLICK OFF THE VIEW on `on`: a row of the tree or of a list given to the tool in hand, nothing held with it - no place under the pointer, no key, the least reach, no corner.
   - `pub fn same_place(&self, other: Point2) -> bool` - Whether the pick stands on the sheet within its reach of `other`: a second click on the place of a node just put down, a click on the first node of a spline that closes it.
 - `pub enum Gesture` - The gesture a pick is part of: what lets a tool tell a drag from clicks.
 - `pub struct GrabReach` - The distance, mm, within which two places of a pick are one place: 8 points of the screen at the zoom of the pick, at most [`tol::ONE_PLACE_MOST`] and at least the weld of a sketch's points ([`tol::WELD`]); and the zoom itself, for a tool that names a thing by how far from it the pointer stands on the screen (the zone of a corner).

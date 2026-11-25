@@ -1,14 +1,16 @@
 //! THE ROWS OF THE TREE BESIDE THE ROWS OF RECORDS, as the released tree laid them: under the Origin the three base
-//! planes of the component worked in - each a click away from a sketch on it - and its origin point; under the tree the
-//! kept files of the imports, each by its name and size, to be brought in again. What a row says is a phrase of the
-//! catalogue and what it asks is the request it carries; the window draws the one and sends the other.
+//! planes of the component worked in - each a click away from a sketch on it, or the plane of the tool in hand that
+//! takes one - and its origin point; under the tree the kept files of the imports, each by its name and size, to be
+//! brought in again. What a row says is a phrase of the catalogue and what it asks is the request it carries; the
+//! window draws the one and sends the other.
 
 use qymcad_doc::{BasePlane, ComponentRec, DocView, Id, SourceRec};
 use qymcad_math::Point2;
 use qymcad_ops::{NewSketch, OpRequest, SketchOp, SketchSeat};
 use qymcad_phrase::{Arg, Measure, Phrase, Precision, key};
 
-/// A ROW UNDER THE ORIGIN: its words, what it says under the pointer, and the request a click on it makes.
+/// A ROW UNDER THE ORIGIN: its words, what it says under the pointer, the request a click on it makes, and the base
+/// plane it gives a tool in hand that takes a plane.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OriginRow {
     /// The words of the row.
@@ -17,6 +19,9 @@ pub struct OriginRow {
     pub hint: Option<Phrase>,
     /// What a click on the row asks; none for the origin point, which a click does not use.
     pub asks: Option<OpRequest>,
+    /// The base plane the row stands for, which a click gives the tool in hand that takes a plane; none for the
+    /// origin point.
+    pub base: Option<BasePlane>,
 }
 
 /// A base plane under the Origin and its words.
@@ -40,8 +45,8 @@ pub fn sketch_on_base_plane(part: Id<ComponentRec>, base: BasePlane) -> OpReques
     OpRequest::Sketch(SketchOp::Create(new))
 }
 
-/// THE ROWS UNDER THE ORIGIN of the component `context`: the three base planes, each asking a sketch on it, then the
-/// origin point.
+/// THE ROWS UNDER THE ORIGIN of the component `context`: the three base planes, each asking a sketch on it or given
+/// to a tool in hand that takes a plane, then the origin point.
 #[must_use]
 pub fn origin_rows(context: Id<ComponentRec>) -> Vec<OriginRow> {
     let hint = Phrase::new(key!("tree-base-plane-hint"));
@@ -51,9 +56,10 @@ pub fn origin_rows(context: Id<ComponentRec>) -> Vec<OriginRow> {
             words: Phrase::new(row.words),
             hint: Some(hint.clone()),
             asks: Some(sketch_on_base_plane(context, row.base)),
+            base: Some(row.base),
         })
         .collect();
-    rows.push(OriginRow { words: Phrase::new(key!("tree-origin")), hint: None, asks: None });
+    rows.push(OriginRow { words: Phrase::new(key!("tree-origin")), hint: None, asks: None, base: None });
     rows
 }
 

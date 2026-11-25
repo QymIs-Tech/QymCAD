@@ -76,11 +76,11 @@ THE QUESTION BEFORE A DELETE: what goes, in the words the released question name
 
 THE ROWS OF THE TREE BESIDE THE ROWS OF RECORDS, as the released tree laid them: under the Origin the three base
 
-- `pub struct OriginRow` - A ROW UNDER THE ORIGIN: its words, what it says under the pointer, and the request a click on it makes.
+- `pub struct OriginRow` - A ROW UNDER THE ORIGIN: its words, what it says under the pointer, the request a click on it makes, and the base plane it gives a tool in hand that takes a plane.
 - `struct BaseRow` - A base plane under the Origin and its words.
 - `const BASE_ROWS: [BaseRow; 3]` - The base planes as the released tree listed them under the Origin.
 - `pub fn sketch_on_base_plane(part: Id<ComponentRec>, base: BasePlane) -> OpRequest` - THE REQUEST OF A NEW SKETCH ON A BASE PLANE of `part`, its origin at the plane's origin: what a base plane under the Origin asks and what the card of nothing picked asks - one builder for both.
-- `pub fn origin_rows(context: Id<ComponentRec>) -> Vec<OriginRow>` - THE ROWS UNDER THE ORIGIN of the component `context`: the three base planes, each asking a sketch on it, then the origin point.
+- `pub fn origin_rows(context: Id<ComponentRec>) -> Vec<OriginRow>` - THE ROWS UNDER THE ORIGIN of the component `context`: the three base planes, each asking a sketch on it or given to a tool in hand that takes a plane, then the origin point.
 - `pub struct SourceRows` - THE KEPT FILES OF THE IMPORTS under the tree: their heading with their count, and a row for each.
 - `pub struct SourceRow` - A KEPT FILE: its name and size in words, and the file a click brings in again.
 - `const KILO_PER_BYTE: f64` - A kilobyte in bytes, as the released tree counted the size of a kept file.

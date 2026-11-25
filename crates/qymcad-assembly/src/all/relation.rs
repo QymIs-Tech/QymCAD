@@ -367,8 +367,9 @@ impl Relation {
 const FIRST_HINGE: &str = "Revolute 1";
 /// The row of the second hinge of `two-hinges-in-assembly`.
 const SECOND_HINGE: &str = "Revolute 2";
-/// The row of the slider of `hinge-and-slider-in-assembly`.
-const SLIDER: &str = "Slider 1";
+/// The row of the slider of `hinge-and-slider-in-assembly`: the joints of every kind are counted as one, so the slider
+/// made after the hinge is the second.
+const SLIDER: &str = "Slider 2";
 
 /// The contract of the relation: the two revolute joints of the fixture picked from the list, geared one to one, make
 /// one relation; the kinds that tie a travel refuse a hinge at its click, the hinges having no travel; on the fixture

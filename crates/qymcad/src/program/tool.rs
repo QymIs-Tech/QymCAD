@@ -358,15 +358,7 @@ impl Program {
     /// selected, added to what is picked with Shift or the command key held.
     fn row_picked(&mut self, record: AnyId) {
         if self.hand.tools.held().is_some() {
-            let pick = Pick {
-                on: Hit::Row { row: record },
-                at: PointerPlace::Off,
-                modifiers: Modifiers::NONE,
-                gesture: Gesture::Click,
-                grab: GrabReach::least(),
-                corner: None,
-            };
-            self.tool_event(ToolEvent::Pick(pick));
+            self.tool_event(ToolEvent::Pick(Pick::off_view(Hit::Row { row: record })));
             return;
         }
         // Shift or the command key held adds the record to what is picked, as the released list of joints held them

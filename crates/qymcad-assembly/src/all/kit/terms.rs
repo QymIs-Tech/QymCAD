@@ -188,8 +188,9 @@ pub(crate) fn counted(counts: &Counts, records: Records) -> Outcome {
     })
 }
 
-/// The name the fixtures give their first block, as the tree shows it.
-pub(crate) const BLOCK: &str = "Block";
+/// The name of the first block of the fixtures as the tree shows it: the part made by "New part", named by the
+/// program's own count of parts.
+pub(crate) const BLOCK: &str = "Part 1";
 
 /// A face of the first block of the fixtures, seen through its top (the blocks are 40 x 30 x 10 on XY at the origin).
 pub(crate) const FIRST_TOP: Point3 = qymcad_tool::kit::BLOCK.top();

@@ -40,6 +40,20 @@ pub struct Pick {
 }
 
 impl Pick {
+    /// A CLICK OFF THE VIEW on `on`: a row of the tree or of a list given to the tool in hand, nothing held with it -
+    /// no place under the pointer, no key, the least reach, no corner.
+    #[must_use]
+    pub fn off_view(on: Hit) -> Pick {
+        Pick {
+            on,
+            at: PointerPlace::Off,
+            modifiers: Modifiers::NONE,
+            gesture: Gesture::Click,
+            grab: GrabReach::least(),
+            corner: None,
+        }
+    }
+
     /// Whether the pick stands on the sheet within its reach of `other`: a second click on the place of a node just
     /// put down, a click on the first node of a spline that closes it.
     #[must_use]

@@ -8,7 +8,7 @@ use std::f64::consts::PI;
 use qymcad_curve2::thread::{CustomProfile, Hand, Pitch, ThreadSide, ThreadSpec, ThreadStandard};
 use qymcad_doc::{FeatureCode, FeatureField};
 use qymcad_math::{Angle, Box3, Length, Point3};
-use qymcad_phrase::key;
+use qymcad_phrase::{MessageKey, key};
 use qymcad_tool::{
     Aim, BodyOutcome, ContractPoint, Downstream, FieldCase, FieldKey, FixtureCase, Lit, ModeCase, ModeIs, ModeOutcome,
     Outcome, RefusalKind, Skip, SkipWhy, SwitchCase, SwitchIs, TypedNumber, Upstream, UpstreamChange, Within,
@@ -215,9 +215,10 @@ pub(in crate::dress) fn thread(bench: &WorkbenchId) -> Result<Dressing, PartFaul
         mode: ModeIs { group: recipe.kind.clone(), choice: recipe.auger.clone() },
         outcome: ModeOutcome::Builds(bare_shaft()),
     });
+    // an inner thread asked on the shaft is refused in words: it is cut in a hole
     contract.modes.push(ModeCase {
         mode: ModeIs { group: recipe.side.clone(), choice: recipe.internal.clone() },
-        outcome: ModeOutcome::Builds(bare_shaft()),
+        outcome: ModeOutcome::Refuses(RefusalKind::Said(MessageKey::Builtin(key!("th-inner-on-shaft")))),
     });
     contract.fixtures = vec![FixtureCase {
         fixture: crate::common::fixture("block-tapped-for-m20")?,

@@ -556,3 +556,68 @@ fn the_bodies_behind_a_sketch_open_are_put_aside_by_its_switch() {
     assert!(before > 0, "no body behind the sketch open");
     assert!(pressed.is_ok() && after == 0, "\"Show bodies\" pressed ({pressed:?}): {after} bodies still drawn");
 }
+
+/// A BASE PLANE CLICKED UNDER THE ORIGIN WITH A TOOL IN HAND IS THE TOOL'S PLANE, as a click on the plane in the view
+/// is: for each of the three base planes, the sketch in hand and the Origin unfolded, a click on the plane's row lays
+/// the sketch on that plane; the section in hand cuts the view on XY. With nothing in hand the row keeps making a
+/// sketch on its plane
+/// (`the_origin_lists_the_base_planes_and_a_click_on_one_makes_a_sketch`).
+///
+/// Reported behaviour: a base plane under the Origin clicked with the section in hand made a sketch, the section took
+/// nothing.
+#[test]
+fn a_base_plane_clicked_under_the_origin_with_a_tool_in_hand_is_the_tools_plane() {
+    let mut faults = Vec::new();
+    for BaseRow { base, words } in [
+        BaseRow { base: qymcad_doc::BasePlane::Xy, words: key!("plane-xy") },
+        BaseRow { base: qymcad_doc::BasePlane::Xz, words: key!("plane-xz") },
+        BaseRow { base: qymcad_doc::BasePlane::Yz, words: key!("plane-yz") },
+    ] {
+        let mut driver = start("base-plane-row-takes-the-sketch");
+        Fixture::FirstPart.build(&mut driver).expect("a part");
+        let on = |driver: &Driver| {
+            driver
+                .harness()
+                .read(|read| {
+                    read.doc().sketches().iter().filter(|s| s.plane == qymcad_doc::SketchPlane::World(base)).count()
+                })
+                .unwrap_or(0)
+        };
+        let before = on(&driver);
+        let sketch = driver.tool("part", code!("sketch")).expect("the sketch tool");
+        driver.take(&sketch).expect("the sketch in hand, waiting for its plane");
+        unfold_the_origin(&mut driver);
+        driver.press(words).expect("the row of the base plane clicked");
+        let laid = on(&driver) - before;
+        driver.quit();
+        if laid != 1 {
+            faults.push(format!("{base:?}: {laid} sketches laid on it"));
+        }
+    }
+    let mut driver = start("base-plane-row-takes-the-section");
+    Fixture::FirstPart.build(&mut driver).expect("a part");
+    let section = driver.tool("part", code!("section")).expect("the section");
+    driver.take(&section).expect("the section in hand");
+    unfold_the_origin(&mut driver);
+    driver.press(key!("plane-xy")).expect("the row of XY clicked");
+    driver.settle().expect("settled");
+    let cut = driver.view().expect("the view").scene.section().is_some();
+    driver.quit();
+    if !cut {
+        faults.push("the section in hand: XY clicked under the Origin cuts nothing".to_owned());
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A base plane and the words of its row under the Origin.
+struct BaseRow {
+    base: qymcad_doc::BasePlane,
+    words: qymcad_phrase::Key,
+}
+
+/// The Origin of the tree unfolded by its heading, as a person opens it to reach the base planes.
+fn unfold_the_origin(driver: &mut Driver) {
+    let origin = driver.say(key!("tree-origin-node"));
+    let heading = driver.tree_row_showing(&origin).expect("the Origin heading");
+    driver.click(heading.center()).expect("the Origin unfolded");
+}

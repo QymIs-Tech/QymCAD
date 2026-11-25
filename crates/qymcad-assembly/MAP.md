@@ -362,7 +362,7 @@ The joint: two anchors picked on two parts (a face centre, an edge middle, the e
 - `const SECOND_EDGE: Point3` - The middle of the front top edge of the second block of the fixtures.
 - `const BLOCK_FRONT: Point3` - The flat face of the block of the fixture of a block and a shaft, seen from the front.
 - `const SHAFT_SIDE: Point3` - The round face of the shaft of that fixture.
-- `const SECOND_BLOCK: &str` - The name that fixture gives its second block, as the tree shows it.
+- `const SECOND_BLOCK: &str` - The name of the second block of that fixture as the tree shows it, by the program's own count of parts.
 - `impl Chosen for JointKind`
   - `const ALL: &'static [JointKind]`
   - `fn code(self) -> &'static str`
@@ -556,7 +556,7 @@ The terms of the contracts of the tools of the Assembly: what one starts from, t
 - `pub(crate) fn parts(counts: &Counts) -> Outcome` - The outcome of these counts, mates, connectors and relations not counted.
 - `pub(crate) struct Records` - The mates, connectors and relations an outcome counts besides the parts, each when it is counted.
 - `pub(crate) fn counted(counts: &Counts, records: Records) -> Outcome` - The outcome of these counts with the mates, connectors and relations counted as `records` says.
-- `pub(crate) const BLOCK: &str` - The name the fixtures give their first block, as the tree shows it.
+- `pub(crate) const BLOCK: &str` - The name of the first block of the fixtures as the tree shows it: the part made by "New part", named by the program's own count of parts.
 - `pub(crate) const FIRST_TOP: Point3` - A face of the first block of the fixtures, seen through its top (the blocks are 40 x 30 x 10 on XY at the origin).
 - `pub(crate) const FIRST_FRONT: Point3` - A face of the first block of the fixtures, seen through its side facing -Y.
 - `pub(crate) const SECOND_TOP: Point3` - A face of the second block of the fixtures, standing 60 mm along X from the first.
@@ -688,7 +688,7 @@ The relation: the freedoms of two joints picked from the list tied by a named ra
   - `fn changed(&self, inputs: usual::Inputs<'_>, record: &RelationRec, tied: &Tied, read: &ToolRead<'_>) -> OpRequest` - The change of a reopened relation: what it ties, how and which way, when the bar differs from it, then its ratio where the field differs; nothing changed reads as its ratio written as it stands, a step that leaves it as it is (a change of what it ties would take its phase again from where the mechanism stands).
 - `const FIRST_HINGE: &str` - The row of the first hinge of the fixtures in the list of joints: its name, the kind and parts weak beside it.
 - `const SECOND_HINGE: &str` - The row of the second hinge of `two-hinges-in-assembly`.
-- `const SLIDER: &str` - The row of the slider of `hinge-and-slider-in-assembly`.
+- `const SLIDER: &str` - The row of the slider of `hinge-and-slider-in-assembly`: the joints of every kind are counted as one, so the slider made after the hinge is the second.
 - `fn built() -> Result<Built, KitFault>` - The contract of the relation: the two revolute joints of the fixture picked from the list, geared one to one, make one relation; the kinds that tie a travel refuse a hinge at its click, the hinges having no travel; on the fixture of a hinge and a slider the gear, the kind of a fresh take, refuses the slider at its click, the slider having no turn.
 - `pub(crate) fn group() -> ToolGroup` - The tools of the group and their contracts.
 

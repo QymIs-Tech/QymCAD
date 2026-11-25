@@ -60,8 +60,8 @@ const SECOND_EDGE: Point3 = Point3 { x: 80.0, y: 0.0, z: 10.0 };
 const BLOCK_FRONT: Point3 = Point3 { x: 20.0, y: 0.0, z: 5.0 };
 /// The round face of the shaft of that fixture.
 const SHAFT_SIDE: Point3 = Point3 { x: 70.0, y: 10.0, z: 5.0 };
-/// The name that fixture gives its second block, as the tree shows it.
-const SECOND_BLOCK: &str = "Block 2";
+/// The name of the second block of that fixture as the tree shows it, by the program's own count of parts.
+const SECOND_BLOCK: &str = "Part 2";
 
 impl Chosen for JointKind {
     const ALL: &'static [JointKind] = &[

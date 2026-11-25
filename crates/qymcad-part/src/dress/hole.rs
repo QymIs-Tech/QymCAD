@@ -15,8 +15,8 @@ use qymcad_tool::{
     Aim, BoxLayout, BoxRow, BoxSection, ChoiceKey, Condition, ContractPoint, Derived, Drives, FieldCase, FieldEntry,
     FieldKey, FieldOrigin, FixtureCase, HandleKey, HandleKind, HandlePlace, HandleSpec, HitAnswer, IconId, Lit,
     ModeCase, ModeIs, ModeKey, ModeOutcome, NameEntry, Need, Opens, Outcome, Pick, RefusalCase, RefusalKind, RowKind,
-    Shown, Skip, SkipWhy, SlotFill, SlotKey, SlotValue, SwitchCase, SwitchIs, SwitchKey, Takes, ToolRead, ToolSpec,
-    ToolState, Wanted, WorkbenchId, usual,
+    Shown, Skip, SkipWhy, SlotFill, SlotKey, SlotValue, SwitchKey, Takes, ToolRead, ToolSpec, ToolState, Wanted,
+    WorkbenchId, usual,
 };
 
 use super::HOLE;
@@ -560,12 +560,8 @@ pub(super) fn hole(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
         mode(&recipe.shape, &recipe.counterbore, ModeOutcome::Builds(recessed(Recess::Shoulder))),
         mode(&recipe.shape, &recipe.countersink, ModeOutcome::Builds(recessed(Recess::Cone))),
     ];
-    // The flip turns the drill of a sketch's points; a hole on a face is drilled into the face whatever it says.
-    contract.switches = vec![SwitchCase {
-        mode: None,
-        switch: SwitchIs { key: recipe.flip.clone(), is: Lit::On },
-        outcome: ModeOutcome::Builds(plain),
-    }];
+    // The flip turns the drill of a sketch's points and is shown only for them: a hole on a face, drilled into the
+    // face, offers no flip, so no case of it stands on the face.
     contract.kernel_refusal =
         Some(RefusalCase { field: recipe.diameter.clone(), value: TOO_WIDE, refused: RefusalKind::Kernel });
     // On the cylinder the hole is clicked at the middle of its top and goes right down its axis.

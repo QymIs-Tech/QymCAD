@@ -445,7 +445,12 @@ fn contract(tool: &GizmoTool) -> Result<ToolContract, PartFault> {
         fixture: Fixture::BlockMovedInFile.of()?,
         // the click on the body moved by the file opens its Move node, all its numbers zero
         picks: vec![Aim::Face(Point3 { x: 0.0, y: 0.0, z: 10.0 })],
-        wrong: vec![crate::common::empty_click()],
+        // a click on the ground right of the block's front corner, in the view the file opens on - the block framed
+        // to fill 0.55 of it, so the point of the fixtures above them stands off it
+        wrong: vec![qymcad_tool::WrongAim {
+            aim: Aim::Space(Point3 { x: 30.0, y: -5.0, z: 0.0 }),
+            refused: qymcad_tool::RefusalKind::Missed,
+        }],
         dependency: Some(follows_unchanged(sketch_on(Point3 { x: 0.0, y: 0.0, z: 10.0 })?, &typical, &still)),
         typical,
         words: Vec::new(),

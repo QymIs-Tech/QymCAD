@@ -359,3 +359,90 @@ fn the_box_of_the_thread_lays_its_fields_as_the_released_box_did() {
     assert_eq!(titles, [true, true], "the titles of the ends and the fillets shown");
     assert!(!crest_shown, "the rounding of the crest stands open, its section not folded");
 }
+
+/// EVERY CHOICE OF A LIST OF THE BAR STANDS IN SIGHT WHEN THE LIST OPENS, no scroll: in every workbench, on its
+/// fixture, each tool its commands take, one after another in one program, each group of its bar opened in its
+/// drop-down list - the list holds no scroll bar, and every choice of the group stands under the button of the list,
+/// none past the bottom of the view. A list of one group key in two tools (the result of an extrusion of three choices,
+/// of a loft of four) opens at its own size.
+///
+/// Reported behaviour: the list of the loft opened on three of its four choices with a scroll bar, after the list of
+/// the extrusion of three had been opened.
+#[test]
+fn every_choice_of_a_list_of_the_bar_stands_in_sight_when_the_list_opens() {
+    let mut faults = Vec::new();
+    let mut lists = 0_usize;
+    for fixture in [Fixture::RectangleSketch, Fixture::RectangleInSketch, Fixture::TwoBlocksInAssembly] {
+        let mut driver = start(&format!("bar-lists-in-sight-{}", fixture.code()));
+        fixture.build(&mut driver).expect("the fixture");
+        lists += lists_in_sight(&mut driver, &mut faults);
+        driver.quit();
+    }
+    assert!(lists > 0, "no list of a bar was opened");
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// Every list of the bar of every tool of the workbench open now opened in turn; the faults of what it shows written
+/// to `faults`; how many lists were opened.
+fn lists_in_sight(driver: &mut Driver, faults: &mut Vec<String>) -> usize {
+    let bench = driver.harness().bench();
+    let tools: Vec<qymcad_tool::ToolId> = driver
+        .harness()
+        .contracts()
+        .into_iter()
+        .map(|contract| contract.tool)
+        .filter(|tool| Some(&tool.bench) == bench.as_ref())
+        .collect();
+    let bottom = driver.view().expect("the view").clear.max.y;
+    let mut lists = 0_usize;
+    for tool in tools {
+        if driver.take(&tool).is_err() {
+            continue;
+        }
+        for words in group_words(driver) {
+            let Some(shown) = words.first() else { continue };
+            let choices = words.get(1..).unwrap_or_default();
+            let Some(list) = driver.list_showing(shown) else { continue };
+            lists += 1;
+            let opened = driver.popup_opened(list.center()).expect("the list opened");
+            if opened.iter().any(|node| node.role == "ScrollBar") {
+                faults.push(format!("{:?}: the list showing {shown:?} scrolls", tool.tool));
+            }
+            for choice in choices {
+                let item = opened.iter().filter(|node| words_of(node) == Some(choice.as_str())).find_map(|n| n.bounds);
+                match item {
+                    None => faults.push(format!("{:?}: {choice:?} not in the open list", tool.tool)),
+                    Some(at) if at.top() < list.bottom() - 1.0 || f64::from(at.bottom()) > bottom => {
+                        faults.push(format!("{:?}: {choice:?} out of sight at {at:?}", tool.tool));
+                    }
+                    Some(_) => {}
+                }
+            }
+            driver.click(list.center()).expect("the list closed");
+        }
+        driver.put_down().expect("put down");
+    }
+    lists
+}
+
+/// The words of each group the tool in hand shows: the choice in force first, then every choice of the group.
+fn group_words(driver: &Driver) -> Vec<Vec<String>> {
+    let phrases = driver
+        .harness()
+        .held(|held| {
+            held.spec
+                .modes
+                .iter()
+                .filter(|group| group.shown.holds(held.state))
+                .map(|group| {
+                    let words = |key: &qymcad_tool::ChoiceKey| held.choice_word(group, key);
+                    std::iter::once(words(held.chosen(group)))
+                        .chain(group.choices.iter().map(|choice| words(&choice.key)))
+                        .flatten()
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    phrases.into_iter().map(|group| group.iter().map(|phrase| driver.harness().say(phrase)).collect()).collect()
+}

@@ -1510,6 +1510,7 @@ pl-mine-portable = My parts (portable)
 
 pk-miss-cylinder = Missed — click a cylindrical face (a cylinder or a hole)
 pk-no-round-rim = This face has no round rim of its own radius — click the end cylinder or hole
+th-inner-on-shaft = An inner thread is cut in a hole - click the face of a hole, or choose an outer thread
 pk-not-a-cylinder = That is not a cylinder (it looks like a chamfer or a cone) — click the cylindrical face itself
 
 # --- BUTTONS AND MENU ITEMS (the icon stays in the code) ---
