@@ -100,21 +100,15 @@ struct SlotKeys<'a> {
     edges: &'a SlotKey,
     vertices: &'a SlotKey,
     points: &'a SlotKey,
-    per_edge: &'a SwitchKey,
     /// When the edges are the ones picked: the laws of single edges hold only then.
     picked: &'a Condition,
 }
 
-fn fillet_slots(keys: &SlotKeys<'_>, radius_mode: &Condition) -> Vec<qymcad_tool::SlotSpec> {
-    let SlotKeys { edges, vertices, points, per_edge, picked } = *keys;
-    let by_edge = kit::when_on(per_edge);
+/// The slots of the fillet; `alone` is when a radius varies along the edges ([`Fillet::new`]).
+fn fillet_slots(keys: &SlotKeys<'_>, alone: &Condition) -> Vec<qymcad_tool::SlotSpec> {
+    let SlotKeys { edges, vertices, points, picked } = *keys;
     // a radius at a vertex or at a point is a law of edges picked: under a rule the edge clicked only names the body
-    let varied = Condition::All(vec![
-        Condition::Filled(edges.clone()),
-        radius_mode.clone(),
-        Condition::Not(Box::new(by_edge)),
-        picked.clone(),
-    ]);
+    let varied = Condition::All(vec![Condition::Filled(edges.clone()), alone.clone(), picked.clone()]);
     let edge_slot = edges_slot(edges);
     // a point along an edge is put by a click on an edge while "Add a point" stands pressed (point_click); any other
     // click on an edge picks it or lets it go; the bar empties the points
@@ -243,9 +237,9 @@ fn transition_mode(t: &Transition, given: Condition) -> qymcad_tool::ModeGroup {
 }
 
 /// The two fields of each point along an edge - where it stands, opening in the middle, and its radius, opening at the
-/// fillet's - shown while a point is set and the fillet goes by the radius.
-fn point_fields(at_point: &AtPoint, points: &SlotKey, radius_mode: &Condition) -> PointFields {
-    let pointed = Condition::All(vec![Condition::Filled(points.clone()), radius_mode.clone()]);
+/// fillet's - shown while a point is set and `alone` holds, as its slot is.
+fn point_fields(at_point: &AtPoint, points: &SlotKey, alone: &Condition) -> PointFields {
+    let pointed = Condition::All(vec![Condition::Filled(points.clone()), alone.clone()]);
     let share = per_item_field(PerItemDraft {
         grouping: qymcad_tool::Grouping::Each,
         key: at_point.share.clone(),
@@ -283,14 +277,13 @@ fn transition_of(inputs: usual::Inputs<'_>, t: &Transition) -> FilletTransition 
 
 /// THE BUTTON "ADD A POINT": pressed, the clicks on edges put points where they land ([`point_click`]); pressed again
 /// they pick edges again. Offered while the fillet goes by the radius (`radius_mode`) and its edges take no radius of
-/// their own (`per_edge` off).
-fn point_press(add: &PressKey, radius_mode: Condition, per_edge: &SwitchKey) -> qymcad_tool::PressSpec {
+/// their own (`alone`).
+fn point_press(add: &PressKey, alone: Condition) -> qymcad_tool::PressSpec {
     let mut press = kit::press(add, key!("cmd-add-point"));
     press.hint = Some(builtin(key!("cmd-add-point-hint")));
     // shown before an edge is picked too: a button that came with the first edge moved the bar under the pointer;
     // pressed with no edge, the first click on an edge picks it and puts the point
-    let own_off = Condition::Not(Box::new(kit::when_on(per_edge)));
-    press.shown = Shown::When(Condition::All(vec![radius_mode, own_off]));
+    press.shown = Shown::When(alone);
     press
 }
 
@@ -338,19 +331,20 @@ impl Fillet {
             smooth: ChoiceKey::new("transition-smooth")?,
             straight: ChoiceKey::new("transition-straight")?,
         };
-        let given = Condition::Any(vec![Condition::Filled(vertices.clone()), Condition::Filled(points.clone())]);
+        // A RADIUS VARIES ALONG THE EDGES while the fillet goes by the radius and its edges take no radius of their own:
+        // the corners and the points, their fields, their arrows, "Add a point" and the transition between them stand
+        // only then, and only then does the rounding send their laws ([`Fillet::laws`])
+        let alone = Condition::All(vec![radius_mode.clone(), Condition::Not(Box::new(kit::when_on(&per_edge)))]);
+        let given = Condition::All(vec![
+            alone.clone(),
+            Condition::Any(vec![Condition::Filled(vertices.clone()), Condition::Filled(points.clone())]),
+        ]);
         spec.modes.push(transition_mode(&transition, given));
-        let keys = SlotKeys {
-            edges: &edges,
-            vertices: &vertices,
-            points: &points,
-            per_edge: &per_edge,
-            picked: &rule.by_picks(),
-        };
-        spec.slots = fillet_slots(&keys, &radius_mode);
+        let keys = SlotKeys { edges: &edges, vertices: &vertices, points: &points, picked: &rule.by_picks() };
+        spec.slots = fillet_slots(&keys, &alone);
         let at_point = AtPoint { share: FieldKey::new("point-share")?, radius: FieldKey::new("point-radius")? };
-        let point = point_fields(&at_point, &points, &radius_mode);
-        let per_vertex = vertex_radius_field(&at_vertex, &vertices, radius_mode.clone());
+        let point = point_fields(&at_point, &points, &alone);
+        let per_vertex = vertex_radius_field(&at_vertex, &vertices, alone.clone());
         let sizes = SizeKeys { radius: &radius, chord: &chord, rho: &rho, edges: &edges, by: &by, profile: &profile };
         spec.fields = size_fields(&sizes);
         spec.fields.extend([per_vertex, point.share, point.radius]);
@@ -378,7 +372,7 @@ impl Fillet {
         })?;
         spec.handles.extend(radii.specs());
         let add_point = PressKey::new(ADD_POINT)?;
-        spec.presses.push(point_press(&add_point, radius_mode.clone(), &per_edge));
+        spec.presses.push(point_press(&add_point, alone));
         // a radius per edge and points along an edge are laws of edges picked one by one
         let single = rule.on_picks(radius_mode);
         let keys = BarKeys { tangent: &tangent, corners: &corners, surface: &surface, per_edge: &per_edge };
@@ -490,8 +484,8 @@ struct Laws {
 }
 
 impl Fillet {
-    /// The laws the inputs hold: none by a chord, which makes its own; a radius at a vertex on any set; a radius per
-    /// edge and the points along an edge for the edges picked alone, the points only without a radius per edge.
+    /// The laws the inputs hold: none by a chord, which makes its own; a radius at a vertex on any set without a radius
+    /// per edge; a radius per edge, or else the points along an edge, for the edges picked alone.
     fn laws(
         &self,
         inputs: usual::Inputs<'_>,
@@ -508,23 +502,28 @@ impl Fillet {
             kind: TopoKind::Vertex,
             by: qymcad_tool::Grouping::Each,
         };
-        let at_vertices = item_values(inputs, read, source, &at)?
-            .into_iter()
-            .map(|one| VertexRadius { vertex: TopoRef::one(one.pick), radius: one.value })
-            .collect();
+        // while each edge takes a radius of its own, the vertices and the points picked are hidden with their slots and
+        // send no law: the rebuild refuses radii of the edges beside radii at vertices. Reported behaviour: a vertex
+        // picked, then "Radius per edge" ticked, refuses the fillet with nothing shown to undo.
+        let by_edge = inputs.lit(&self.per_edge) == Lit::On;
+        let at_vertices = if by_edge {
+            Vec::new()
+        } else {
+            item_values(inputs, read, source, &at)?
+                .into_iter()
+                .map(|one| VertexRadius { vertex: TopoRef::one(one.pick), radius: one.value })
+                .collect()
+        };
         if !self.rule.picks_now(inputs) {
             return Ok(Laws { at_vertices, ..none });
         }
-        let along = match inputs.lit(&self.per_edge) {
-            Lit::On => Vec::new(),
-            Lit::Off => self.along(inputs, read, source)?,
-        };
+        let along = if by_edge { Vec::new() } else { self.along(inputs, read, source)? };
         Ok(Laws { at_vertices, edge_radii: self.own_radii(inputs, read, source)?, along })
     }
 }
 
-/// The radius at each vertex picked, shown once a vertex is picked and the fillet is by radius.
-fn vertex_radius_field(at_vertex: &FieldKey, vertices: &SlotKey, radius_mode: Condition) -> qymcad_tool::FieldSpec {
+/// The radius at each vertex picked, shown once a vertex is picked and while `shown` holds (`alone`, as its slot).
+fn vertex_radius_field(at_vertex: &FieldKey, vertices: &SlotKey, shown: Condition) -> qymcad_tool::FieldSpec {
     per_item_field(PerItemDraft {
         grouping: qymcad_tool::Grouping::Each,
         key: at_vertex.clone(),
@@ -532,7 +531,7 @@ fn vertex_radius_field(at_vertex: &FieldKey, vertices: &SlotKey, radius_mode: Co
         caption: key!("f-radius-at-vertex"),
         first: FeatureField::VertexRadius(VertexSlot { index: 0 }),
         slot: vertices.clone(),
-        shown: Condition::All(vec![Condition::Filled(vertices.clone()), radius_mode]),
+        shown: Condition::All(vec![Condition::Filled(vertices.clone()), shown]),
         default: FieldDefault::Number(FILLET_RADIUS),
     })
 }

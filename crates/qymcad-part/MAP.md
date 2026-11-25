@@ -718,7 +718,7 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
 - `const CORNER_SETBACK: f64` - How far a corner stands back as the switch is ticked: past the end of the ball of [`FILLET_RADIUS`], which the kernel does not build nearer.
 - `fn set_back(corner: &FilletCorner) -> Lit` - The switch "Set corners back" of a fillet reopened.
 - `struct SlotKeys` - The slots of the fillet: the edges (or faces, every edge of which is rounded), the vertices given radii of their own and the edges given a radius at a point along them, offered once an edge is picked and while the fillet goes by the radius (`radius_mode`).
-- `fn fillet_slots(keys: &SlotKeys<'_>, radius_mode: &Condition) -> Vec<qymcad_tool::SlotSpec>`
+- `fn fillet_slots(keys: &SlotKeys<'_>, alone: &Condition) -> Vec<qymcad_tool::SlotSpec>` - The slots of the fillet; `alone` is when a radius varies along the edges ([`Fillet::new`]).
 - `fn setback_field(setback: &FieldKey, edges: &SlotKey, corners: &SwitchKey) -> qymcad_tool::FieldSpec` - The field of how far a corner stands back, shown while the switch "Set corners back" is ticked.
 - `struct BarKeys` - The fillet's own switches: along tangent edges and - while it goes by the radius - a radius per edge, on the bar; corners set back and the surface kept past an edge, folded in its box.
 - `fn bar_switches(keys: &BarKeys<'_>, radius_mode: Condition) -> Vec<qymcad_tool::SwitchSpec>`
@@ -727,10 +727,10 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
 - `struct Transition` - The keys of the mode "Transition" of a variable radius: smooth or straight.
 - `const POINT_SHARE: f64` - Where a point along an edge opens: the middle of the edge.
 - `fn transition_mode(t: &Transition, given: Condition) -> qymcad_tool::ModeGroup` - THE MODE "TRANSITION" of a variable radius - how it goes from one radius given to the next: smooth as a fresh take opens, or straight; offered while `given` holds - a vertex or a point along an edge given a radius.
-- `fn point_fields(at_point: &AtPoint, points: &SlotKey, radius_mode: &Condition) -> PointFields` - The two fields of each point along an edge - where it stands, opening in the middle, and its radius, opening at the fillet's - shown while a point is set and the fillet goes by the radius.
+- `fn point_fields(at_point: &AtPoint, points: &SlotKey, alone: &Condition) -> PointFields` - The two fields of each point along an edge - where it stands, opening in the middle, and its radius, opening at the fillet's - shown while a point is set and `alone` holds, as its slot is.
 - `struct PointFields` - The two fields of each point along an edge.
 - `fn transition_of(inputs: usual::Inputs<'_>, t: &Transition) -> FilletTransition` - How a radius that varies goes, by the mode "Transition".
-- `fn point_press(add: &PressKey, radius_mode: Condition, per_edge: &SwitchKey) -> qymcad_tool::PressSpec` - THE BUTTON "ADD A POINT": pressed, the clicks on edges put points where they land ([`point_click`]); pressed again they pick edges again.
+- `fn point_press(add: &PressKey, alone: Condition) -> qymcad_tool::PressSpec` - THE BUTTON "ADD A POINT": pressed, the clicks on edges put points where they land ([`point_click`]); pressed again they pick edges again.
 - `fn own_radius_field(own: &FieldKey, edges: &SlotKey, shown: Condition) -> qymcad_tool::FieldSpec` - The field of the radius of each edge `own` at the slot `edges`, shown under `shown`: it opens at the fillet's radius as it stands (`derive`).
 - `impl Fillet`
   - `fn new(bench: &WorkbenchId) -> Result<Fillet, PartFault>`
@@ -738,8 +738,8 @@ The rounding of the edges of a body: the fillet (edges, the edges of faces, radi
   - `fn along(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef) -> Result<Vec<PointRadius>, Wanted>` - The points along the edges picked for them, each with where it stands and its radius, in the order picked.
 - `struct Laws` - The laws of the radius of a fillet besides its one number: a radius at each vertex, of each edge and at each point.
 - `impl Fillet`
-  - `fn laws(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef) -> Result<Laws, Wanted>` - The laws the inputs hold: none by a chord, which makes its own; a radius at a vertex on any set; a radius per edge and the points along an edge for the edges picked alone, the points only without a radius per edge.
-- `fn vertex_radius_field(at_vertex: &FieldKey, vertices: &SlotKey, radius_mode: Condition) -> qymcad_tool::FieldSpec` - The radius at each vertex picked, shown once a vertex is picked and the fillet is by radius.
+  - `fn laws(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>, source: qymcad_doc::BodyRef) -> Result<Laws, Wanted>` - The laws the inputs hold: none by a chord, which makes its own; a radius at a vertex on any set without a radius per edge; a radius per edge, or else the points along an edge, for the edges picked alone.
+- `fn vertex_radius_field(at_vertex: &FieldKey, vertices: &SlotKey, shown: Condition) -> qymcad_tool::FieldSpec` - The radius at each vertex picked, shown once a vertex is picked and while `shown` holds (`alone`, as its slot).
 - `impl Recipe for Fillet`
   - `fn spec(&self) -> &ToolSpec`
   - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived`

@@ -178,7 +178,7 @@ THE MOVES THE POINTS OF A CONTRACT ARE MADE OF: the contract's fixture built afr
   - `pub(super) fn use_tool(&mut self, using: &ToolUse) -> Result<(), DriverError>` - Another tool used.
   - `pub(super) fn select(&mut self, aims: &[Aim]) -> Result<(), DriverError>` - A selection made with nothing in hand.
   - `pub(super) fn type_text(&mut self, field: &FieldKey, text: &str) -> Result<(), DriverError>` - Text typed into a field of the tool in hand.
-  - `fn reveal(&mut self, field: &FieldKey) -> Result<(), DriverError>` - A FIELD HIDDEN NOW SHOWN as a person shows it before typing: the modes and the switches its condition names set through the bar ([`qymcad_tool::Condition::reveal`]); nothing for a field shown, or one no mode or switch shows.
+  - `pub(super) fn reveal(&mut self, field: &FieldKey) -> Result<(), DriverError>` - A FIELD HIDDEN NOW SHOWN as a person shows it before typing: the modes and the switches its condition names set through the bar ([`qymcad_tool::Condition::reveal`]); nothing for a field shown, or one no mode or switch shows.
   - `pub(super) fn ordinary(&mut self) -> Result<Snapshot, DriverError>` - THE ORDINARY USE up to Apply: the fixture fresh, the tool taken, the ordinary clicks made - and, when the values the tool stands on are refused after them, its typical values typed, as a person types the value a tool cannot build without: a split stands on its plane with no shift, which cuts nothing, and the released acceptance typed its shift before Enter (`When::Before`).
   - `pub(super) fn typed_when_refused(&mut self) -> Result<(), DriverError>` - The first typical value of each field typed when, after its clicks, the tool in hand that is no drawing is refused on the values it stands on, says in red on its plate what of them it cannot give, or waits for a value: a split with no shift cuts nothing, a turn waits for its angle (the released turn stood on 0 and turned nothing), a thread at the fresh clearance of 0.2 on M20 x 2.5 says it is capped, and the released acceptance typed the value before Enter (`When::Before`).
   - `pub(super) fn ordinary_kept(&mut self) -> Result<Snapshot, DriverError>` - THE ORDINARY USE, and the document a step back, a Cancel or another tool taken must leave as it stands: the fixture as it was built - or, for a drawing tool that lays each shape on the click that completes it and for an action that acted on its clicks, the document with that laid.
@@ -283,6 +283,9 @@ WHAT EACH POINT OF A CONTRACT DOES AND CHECKS, driven through the window from a 
   - `pub(super) fn of(faults: Vec<PointFault>) -> Done` - A point driven, with the faults it found.
 - `pub(super) fn unless(fault: Option<PointFault>) -> Vec<PointFault>` - The fault found, as the faults of a point.
 - `impl Run<'_>`
+  - `fn group_shown(&self, group: &qymcad_tool::ModeKey) -> Option<bool>` - Whether the tool in hand shows the mode group `group` now; `None` with nothing in hand.
+  - `fn set_reachable(&mut self, case: &Setting) -> Result<Later, DriverError>` - The mode or the switch of `case` set now where the fresh take shows it; what it does not show yet - a group shown once a vertex or a point is picked, a switch of the box, which the picks bring up - is left for after the picks, as a person reaches it.
+  - `fn set_later(&mut self, later: &Later) -> Result<(), DriverError>` - What `set_reachable` left for after the picks, set now.
   - `pub(super) fn point(&mut self, point: ContractPoint, about: &About) -> PointAnswer` - DRIVE ONE POINT and answer what it came to.
   - `pub(super) fn nothing(&mut self) -> Result<Done, DriverError>` - A point with nothing of the contract to drive: the fixture built and checked, no fault of its own.
   - `fn bar(&mut self) -> Result<Done, DriverError>` - Its bar shows: the tool's name stands on screen while it is in hand.
@@ -314,6 +317,7 @@ WHAT EACH POINT OF A CONTRACT DOES AND CHECKS, driven through the window from a 
   - `fn key_equals_button(&mut self) -> Result<Done, DriverError>` - The key of its command takes it as its button does.
   - `fn exclusive(&mut self) -> Result<Done, DriverError>` - Taking another tool puts this one down and leaves no trace.
 - `const HELP_DIALOG: &str` - The id of the help dialog of the window.
+- `enum Later` - What a mode or a switch case leaves to set after the picks.
 - `enum Setting` - A mode or a switch a result is checked with.
 - `pub(super) fn field_of(about: &About) -> Option<FieldKey>` - The field a point is about.
 - `fn over(spent: &Spent) -> PointFault` - A budget overrun as a fault.

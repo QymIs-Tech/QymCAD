@@ -110,13 +110,17 @@ impl RadiusArrows {
         let out_at = |edge: qymcad_select::SubRef, share: f64| corner_out(read, edge, share);
         let edges: Vec<qymcad_select::SubRef> =
             state.values(&self.edges).iter().filter_map(element_of).map(|element| element.sub).collect();
+        // a radius per edge: an arrow of its own on each edge, and no arrow of a corner or a point, which then send no
+        // law and are hidden with their fields
         if state.lit(&self.per_edge) == Lit::On {
             for (item, edge) in (0_u32..).zip(&edges) {
                 if let Some(Out { at, out }) = out_at(*edge, MIDDLE) {
                     places.push(place(&self.own, at, out, HandleItem::Item { at: item }));
                 }
             }
-        } else if let Some(first) = edges.first() {
+            return places;
+        }
+        if let Some(first) = edges.first() {
             let crowded = points.iter().any(|p| p.edge == *first && (p.share - MIDDLE).abs() < BESIDE);
             if let Some(Out { at, out }) = out_at(*first, if crowded { QUARTER } else { MIDDLE }) {
                 places.push(place(&self.whole, at, out, HandleItem::Whole));

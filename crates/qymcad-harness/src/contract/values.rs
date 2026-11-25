@@ -299,6 +299,9 @@ impl Run<'_> {
         if let Some(mode) = &case.mode {
             self.mode(mode)?;
         }
+        // the per-item field shown first as a person shows it (a span per edge stands only with the span ticked), then
+        // the case's own switch
+        self.reveal(&at.field)?;
         if let Some(switch) = &case.switch {
             self.switch(switch)?;
         }

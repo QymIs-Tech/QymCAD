@@ -39,6 +39,42 @@ pub(super) fn unless(fault: Option<PointFault>) -> Vec<PointFault> {
 }
 
 impl Run<'_> {
+    /// Whether the tool in hand shows the mode group `group` now; `None` with nothing in hand.
+    fn group_shown(&self, group: &qymcad_tool::ModeKey) -> Option<bool> {
+        self.driver.harness().held(|tool| tool.spec.mode(group).is_some_and(|mode| mode.shown.holds(tool.state)))
+    }
+
+    /// The mode or the switch of `case` set now where the fresh take shows it; what it does not show yet - a group
+    /// shown once a vertex or a point is picked, a switch of the box, which the picks bring up - is left for after the
+    /// picks, as a person reaches it.
+    fn set_reachable(&mut self, case: &Setting) -> Result<Later, DriverError> {
+        match case {
+            Setting::Mode(mode) if self.group_shown(&mode.group) == Some(false) => Ok(Later::Mode(mode.clone())),
+            Setting::Mode(mode) => self.mode(mode).map(|()| Later::Nothing),
+            Setting::Switch(switch) => {
+                let mode =
+                    self.contract.switches.iter().find(|one| one.switch == *switch).and_then(|one| one.mode.clone());
+                if let Some(mode) = &mode {
+                    self.mode(mode)?;
+                }
+                if self.driver.in_box(&switch.key) {
+                    return Ok(Later::Switch(switch.clone()));
+                }
+                self.switch(switch).map(|()| Later::Nothing)
+            }
+            Setting::None => Ok(Later::Nothing),
+        }
+    }
+
+    /// What `set_reachable` left for after the picks, set now.
+    fn set_later(&mut self, later: &Later) -> Result<(), DriverError> {
+        match later {
+            Later::Mode(mode) => self.mode(mode),
+            Later::Switch(switch) => self.switch(switch),
+            Later::Nothing => Ok(()),
+        }
+    }
+
     /// DRIVE ONE POINT and answer what it came to.
     pub(super) fn point(&mut self, point: ContractPoint, about: &About) -> PointAnswer {
         let done = match point {
@@ -220,9 +256,7 @@ impl Run<'_> {
         // the way of a drawing stands on the bar while the shape is new: a shape laid keeps the way it was drawn, so its
         // group is walked on a fresh take, before the shape is begun
         let group = second.group.clone();
-        let shown = self.driver.harness().held(|tool| {
-            tool.spec.modes.iter().find(|mode| mode.key == group).is_some_and(|mode| mode.shown.holds(tool.state))
-        });
+        let shown = self.group_shown(&group);
         if matches!(self.spec.flow, qymcad_tool::Flow::Drawing(_)) && shown == Some(false) {
             self.down()?;
             self.take()?;
@@ -286,28 +320,10 @@ impl Run<'_> {
         let Some(expected) = expected else { return self.nothing() };
         let before = self.fresh()?;
         self.take()?;
-        match &case {
-            Setting::Mode(mode) => self.mode(mode)?,
-            Setting::Switch(switch) => {
-                let mode =
-                    self.contract.switches.iter().find(|one| one.switch == *switch).and_then(|one| one.mode.clone());
-                if let Some(mode) = &mode {
-                    self.mode(mode)?;
-                }
-                // a switch the box lays out is reached once the picks brought the box up
-                if !self.driver.in_box(&switch.key) {
-                    self.switch(switch)?;
-                }
-            }
-            Setting::None => {}
-        }
+        let later = self.set_reachable(&case)?;
         let picks = self.picks_after_take();
         self.click_all(&picks)?;
-        if let Setting::Switch(switch) = &case
-            && self.driver.in_box(&switch.key)
-        {
-            self.switch(switch)?;
-        }
+        self.set_later(&later)?;
         self.typed_when_refused()?;
         let mut faults = Vec::new();
         if let (Setting::Mode(mode), ModeOutcome::Unavailable) = (&case, &expected) {
@@ -688,6 +704,13 @@ impl Run<'_> {
 
 /// The id of the help dialog of the window.
 const HELP_DIALOG: &str = "help";
+
+/// What a mode or a switch case leaves to set after the picks.
+enum Later {
+    Mode(qymcad_tool::ModeIs),
+    Switch(qymcad_tool::SwitchIs),
+    Nothing,
+}
 
 /// A mode or a switch a result is checked with.
 enum Setting {

@@ -332,7 +332,7 @@ impl Run<'_> {
 
     /// A FIELD HIDDEN NOW SHOWN as a person shows it before typing: the modes and the switches its condition names set
     /// through the bar ([`qymcad_tool::Condition::reveal`]); nothing for a field shown, or one no mode or switch shows.
-    fn reveal(&mut self, field: &FieldKey) -> Result<(), DriverError> {
+    pub(super) fn reveal(&mut self, field: &FieldKey) -> Result<(), DriverError> {
         let reveal = self
             .driver
             .harness()
