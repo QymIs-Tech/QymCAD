@@ -174,11 +174,12 @@ fn the_tangent_chain_a_fillet_takes_is_lit_before_enter_and_not_unticked() {
     );
 }
 
-/// The middle of the arc of the ghost of a rounding R70 of the top front edge, from x = 5 to 35: the ball of R70
-/// stands 70 behind the front and 70 below the top, and the middle of its arc between the two touches is 70 (1 - 1/sqrt
-/// 2) = 20.503 behind the front and as far below the top.
-const GHOST_FROM: Point3 = Point3 { x: 5.0, y: 20.503, z: -10.503 };
-const GHOST_TO: Point3 = Point3 { x: 35.0, y: 20.503, z: -10.503 };
+/// A line of the arc of the ghost of a rounding R70 of the top front edge, from x = 5 to 35, a sixteenth of a turn from
+/// its touch with the front: the ball of R70 stands 70 behind the front and 70 below the top, so the point stands
+/// 70 (1 - cos 22.5 deg) = 5.328 behind the front and 70 - 70 sin 22.5 deg = 43.212 below the top - in front of the
+/// block in the home view, off the line the edge itself is drawn along (the middle of the arc lies on it).
+const GHOST_FROM: Point3 = Point3 { x: 5.0, y: 5.328, z: -33.212 };
+const GHOST_TO: Point3 = Point3 { x: 35.0, y: 5.328, z: -33.212 };
 
 /// THE GHOST OF A ROUNDING REFUSED: the fillet of the top front edge of the block at R70 kept on its surface, whose
 /// cylinder leaves nothing of the block, is refused, and the tool holds the ghost of the rounding asked - the ribbon
@@ -218,7 +219,7 @@ fn a_rounding_refused_shows_the_ghost_of_the_radius_asked_along_its_edge() {
         seen.as_slice(),
         [refused, built] if refused.held == Held::Ghost && built.held == Held::Nothing && drawn(refused, built)
     );
-    assert!(shown, "at R12 and at R2: {seen:#?}");
+    assert!(shown, "at R70 and at R2: {seen:#?}");
 }
 
 /// What the window shows of a ghost at one radius: whether the tool holds it, and the pixels of a refusal along it.

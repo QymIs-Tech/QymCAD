@@ -164,7 +164,8 @@ fn rows() -> Vec<Row> {
                 plate(k);
                 on_block(
                     // kept on its surface past both faces each side is cut by the face beyond its far edge; at R70 the
-                    // cylinder passes 44.7 off the block's nearest edge and leaves nothing of it
+                    // cylinder, its axis at (y 70, z -60), passes 2.1 outside the block's nearest edge and leaves
+                    // nothing of it
                     crate::contract::cross_shapes::on_surface(fillet(vec![front_top(k)], 70.0)),
                     Intent::ChangesFaces,
                 )
@@ -493,7 +494,7 @@ fn a_body_landed_before_a_refused_rebuild_stays_as_it_was() {
     let edge = front_top(&k);
     k.apply(on_block(fillet(vec![edge], 1.0), Intent::ChangesFaces)).expect("the R1 rounding");
     let before = Held::read(&mut k, &[OUT]);
-    // kept on its surface and past both faces: past one it is cut by the face beyond, kept on its edge it rolls
+    // kept on its surface, a cylinder leaving nothing of the block is refused
     let refused =
         k.apply(on_block(crate::contract::cross_shapes::on_surface(fillet(vec![edge], 70.0)), Intent::ChangesFaces));
     assert!(refused.is_err(), "R70 on a block 30 deep and 10 thick was built: {:?}", refused.map(|l| l.notes));
