@@ -12,6 +12,7 @@
 #include <ChFi3d_Overflow.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 
 #include <map>
@@ -120,6 +121,22 @@ struct BlendEdges {
     uint32_t missing;
     uint32_t held;
 };
+
+/// Whether the build of `mk` made a face of any edge of `found` or of a vertex it ends at: every edge of a box rounded
+/// at half its least side comes back as the box swept by a ball, its faces made by the vertices alone.
+inline bool made_a_face(BRepBuilderAPI_MakeShape& mk, const BlendEdges& found) {
+    const auto any_face = [&](const TopoDS_Shape& from) {
+        for (QymShapeList::Iterator it(mk.Generated(from)); it.More(); it.Next())
+            if (!it.Value().IsNull() && it.Value().ShapeType() == TopAbs_FACE) return true;
+        return false;
+    };
+    for (const AskedEdge& one : found.edges) {
+        if (any_face(one.edge)) return true;
+        for (TopExp_Explorer ex(one.edge, TopAbs_VERTEX); ex.More(); ex.Next())
+            if (any_face(ex.Current())) return true;
+    }
+    return false;
+}
 
 /// The maker `mk` set as `job` asks: to reach along the tangent chain of the edges asked or the edges asked only, to
 /// stand its corners back from their vertices, and to keep to the surface of a face past an edge or roll along it. A

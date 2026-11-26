@@ -1,5 +1,5 @@
-//! The yellow notes of a node: what a landing of the kernel told, a reference found by place, a warning a file of
-//! an earlier schema kept, a body made otherwise than the file kept it. The one job owned here is "say a note of a
+//! The yellow notes of a node: what a landing of the kernel told, a reference found by place, a warning the cache of
+//! the derived data kept, a body made otherwise than a file of an earlier schema kept it. The one job owned here is "say a note of a
 //! node", each in its words and its tone.
 
 use qymcad_doc::NameId;
@@ -40,7 +40,7 @@ impl Said for NodeNote {
             NodeNote::RebuiltOtherwise { slot, change } => {
                 let volume =
                     |v: qymcad_math::Volume| Arg::Number(Measure { value: v.mm3, precision: Precision::Hundredths });
-                let body = Arg::Count(i64::from(slot.index) + 1);
+                let body = Arg::place(slot.index);
                 match change {
                     crate::BodyChange::Volume { saved, now } => Phrase::new(key!("rebuild-rebuilt-otherwise"))
                         .with("body", body)

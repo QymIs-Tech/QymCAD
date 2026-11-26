@@ -298,7 +298,7 @@ The stored form of what the assembly solve derived: the placements, the readings
 
 The derived data as the cache section of a saved file holds it: written by [`Derived::to_cache`], read back by
 
-- `pub const CACHE_VERSION: u32` - The layout of the cache bytes, and of the recipe keys they are stamped with: 18 since a body made otherwise than its file kept is noted by its slot, gone and added ones too, 17 since a blend keeps how it overflows its face, 16 since a sharp edge keeps which way it goes (convex or concave), 15 since a rounding run out to nothing says so, 14 since the quality the meshes were laid at is kept with them and is part of every recipe key, 13 since a joint reading is held in radians and a seat's recipe holds the references it is let read by, 12 since a sweep along a path with corners is mitred there, 11 since an edge keeps the kind of its curve as one value (a circle, a line, another), and since a datum plane is tilted about its offset point and a mirror or a pattern that adds nothing builds.
+- `pub const CACHE_VERSION: u32` - The layout of the cache bytes, and of the recipe keys they are stamped with: raised by one whenever what the bytes hold or what a recipe key covers changes.
 - `pub enum CacheRefusal` - Why derived data was not written to a cache, or a cache was not read back.
 - `impl Said for CacheRefusal`
   - `fn phrase(&self) -> Phrase`
@@ -747,7 +747,7 @@ The edges of a body of a bare mesh: its feature edges, where two of its faces me
 
 ## `qymcad_rebuild::note`
 
-The yellow notes of a node: what a landing of the kernel told, a reference found by place, a warning a file of
+The yellow notes of a node: what a landing of the kernel told, a reference found by place, a warning the cache of
 
 - `pub enum NodeNote` - A yellow note of a node.
 - `impl Said for NodeNote`
@@ -1026,7 +1026,7 @@ The bodies a file of an earlier schema kept, and how the first rebuild of the op
   - `pub fn of(shown: &Derived) -> SavedBodies` - The volumes of the meshes of the solid bodies `shown` holds: the derived data a file of an earlier schema shows until its rebuild lands ([`Derived::shown_until_rebuilt`]).
   - `pub fn otherwise_in(&self, derived: &Derived) -> Vec<Otherwise>` - Every body of a node `derived` built that it makes otherwise than the file kept it, by body: what the first rebuild of the opened file says at those nodes.
   - `pub(crate) fn otherwise(&self, nodes: &BTreeMap<Id<Node>, NodeDerived>, bodies: &BTreeMap<BodyKey, BodyDerived>) -> Vec<Otherwise>` - Every body of a node built in `nodes` that `bodies` makes otherwise than the file kept it, by body.
-  - `pub(crate) fn past(&self, derived: &Derived) -> SavedBodies` - The bodies left to compare after a run that derived `derived`: those of the nodes it did not build.
+  - `pub(crate) fn past(&self, derived: &Derived) -> SavedBodies` - The bodies left to compare after a run that derived `derived`: those of the nodes it did not settle (not reached, stopped).
 
 ## `qymcad_rebuild::sketch`
 

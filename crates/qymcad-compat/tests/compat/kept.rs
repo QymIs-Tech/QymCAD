@@ -1,8 +1,8 @@
 //! A file of schema 2 shows the bodies its bundle kept the moment it opens, as the released program did, and its
 //! rebuild runs on the workers meanwhile: opened through the session's own door with the jobs on the pool, the derived
 //! data the document lands with holds every kept body - its mesh the one the bundle kept, its faces named, its edges
-//! drawn - none of them in the kernel yet; once the jobs settle every body is held by the kernel, taken from the shape
-//! the released kernel kept (where the bundle kept one) or built, and stands where the bundle's mesh stood. That the
+//! drawn - none of them in the kernel yet; once the jobs settle every body is built by the kernel and stands where the
+//! bundle's mesh stood. That the
 //! rebuild from nothing makes the bodies the bundle kept is `examples::`'s check.
 
 use std::fs;

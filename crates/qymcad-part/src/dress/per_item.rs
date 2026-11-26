@@ -223,9 +223,10 @@ pub(super) fn lay_sets(state: &mut ToolState, slot: &SlotKey, records: &[&TopoRe
     holding
 }
 
-/// THE RECORDS OF A SET THE MENU OF A PICK FILLED GIVE WAY TO ITS DESCRIPTION: the records naming only edges of a set
-/// described (by the names of its values in `slot`) go, and one record of them comes back naming the set by its
-/// description, so the set follows the part; the others stay as they are. Done before the records of one size join,
+/// THE RECORDS OF A SET THE MENU OF A PICK FILLED GIVE WAY TO ITS DESCRIPTION: the one record naming only edges of a
+/// set described (by the names of its values in `slot`) comes back naming the set by its description, so the set
+/// follows the part; a set its edges give records of their own sizes (the legs of a bevel per edge) keeps them, which
+/// a description cannot carry; the others stay as they are. Done before the records of one size join,
 /// so a set picked and a set described of one size stay two.
 pub(super) fn by_description<T>(
     records: Vec<T>,

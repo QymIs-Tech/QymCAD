@@ -32,7 +32,7 @@ bool takes_alone(const QymShape& body, const BlendJob& job) {
     mk.Build(progress->Start());
     qym_count_blend(*job.cx, mk);
     if (mk.IsStopped()) throw QymStopped();
-    if (!mk.IsDone()) return false;
+    if (!mk.IsDone() || !made_a_face(mk, found)) return false;
     for (const AskedEdge& one : found.edges)
         if (!sound(mk.Generated(one.edge))) return false;
     for (TopExp_Explorer ex(body.shape, TopAbs_FACE); ex.More(); ex.Next())

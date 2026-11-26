@@ -138,11 +138,10 @@ fn descriptions_kept(
 
 /// The values of the set `current` of `slot` taken out one by one from the last, each with its own numbers.
 fn empty_the_set(held: &mut super::HeldTool, slot: &crate::SlotKey, current: u32) {
-    let now = held.state.values(slot).to_vec();
     let places: Vec<usize> = match held.state.sets.get(slot) {
-        Some(sets) => {
-            (0..now.len()).filter(|at| now.get(*at).is_some_and(|value| sets.set_of(value) == current)).collect()
-        }
+        Some(_) => (0..held.state.values(slot).len())
+            .filter(|at| held.state.set_at(slot, crate::ValueAt::Place(*at)) == current)
+            .collect(),
         None => Vec::new(),
     };
     for at in places.into_iter().rev() {

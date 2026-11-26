@@ -1984,9 +1984,10 @@ Doors:
   body wanted in the kernel session, loaded from the bundle's blobs only when wanted; a kernel question asked once
   the bodies it reads are there
 - `Rebuilder::moved`, `Moved`, `FrameOf` - the head moved in what only part of the derived data reads, and as much derived again: nothing for what no node reads, the assembly alone over the bodies last derived for a frame of a gesture
-- `Rebuilder::compare_with`, `SavedBodies`, `NodeNote::RebuiltOtherwise` - a file of an earlier schema rebuilt on
-  opening: the volumes of the meshes it kept, compared with the bodies the first run that lands makes; a body made
-  otherwise is said at its node
+- `Rebuilder::compare_with`, `SavedBodies`, `SavedBodies::of`, `SavedBodies::otherwise_in`, `Otherwise`,
+  `BodyChange`, `NodeNote::RebuiltOtherwise` - a file of an earlier schema rebuilt on opening: the volumes of the
+  meshes it kept, each compared by the first run that settles its node; a body whose volume stands off, a body gone
+  and a body added are said at their node by their slot
 - `Rebuilder::hold`, `Settle::Held` - a sketch open: only the nodes it stands on are built, the rest is held at the memo
   and built once the sketch is closed
 - `Derived::whole` - whether every node was built for the revision, none held for a sketch open: what an export and a plugin's snapshot wait for
@@ -2086,7 +2087,7 @@ Must not:
 | `qymcad_rebuild::letters` | The letters of a text as the loops of a profile. A text keeps its outlines traced for a height of 1 mm at its own |  |  |
 | `qymcad_rebuild` | The derived data of a document, and the one pass that derives it. |  |  |
 | `qymcad_rebuild::mesh_edges` | The edges of a body of a bare mesh: its feature edges, where two of its faces meet or the mesh ends. The one job |  |  |
-| `qymcad_rebuild::note` | The yellow notes of a node: what a landing of the kernel told, a reference found by place, a warning a file of | `KeptNote`, `NodeNote` |  |
+| `qymcad_rebuild::note` | The yellow notes of a node: what a landing of the kernel told, a reference found by place, a warning the cache of | `KeptNote`, `NodeNote` |  |
 | `qymcad_rebuild::opened` | WHAT A FILE OF AN EARLIER SCHEMA SHOWS THE MOMENT IT OPENS: the meshes and faces its bundle kept of every body, laid | `KeptShape`, `ShownBody` | `shown_body`, `shown_until_rebuilt` |
 | `qymcad_rebuild::pass` | The state of one rebuild pass while it runs: the derived data filled node by node, wave by wave. The one job owned |  |  |
 | `qymcad_rebuild::pattern` | The copies of a pattern of components as bodies of their own. The one job owned here is "the body each copy of a |  |  |
@@ -3353,7 +3354,7 @@ Doors:
 - `ToolState::untouched`, `ToolState::given`, `ToolState::item_entry`, `ToolState::item_input` - whether a field holds only a default, the value the person gave, the field of one value of a slot
 - `Grouping` (a number per value of a slot or per set of its values), `SlotSets` (`SlotSets::set_of`, `SlotSets::current`, `SlotSets::standing`, `SlotSets::held_by`, `SlotSets::current_holds`, `SlotSets::open_new`, `SlotSets::choose`, `SlotSets::put`; each value keeps its set whatever is taken out or laid again), `ToolState::item_number`, `ToolEvent::NewSet`, `ToolEvent::SetChosen`, `SetAt` - the sets of the values of a slot a person makes with "Add a set" in the box, each with a number of its own
 - `FieldEntry::typed`, `FieldEntry::of_input`, `FieldEntry::words`, `FieldEntry::named`, `FieldInput::value`, `NameEntry` - a field holding typed text (a formula with a unit of another quantity than the field's does not read), a stored value, words, a name (typed, kept from the document, or emptied: taken away with the step)
-- `SlotFill::of`, `SlotFill::described`, `SlotFill::values`, `SlotFill::values_mut`, `SlotFill::values_in_set_mut`, `SlotFill::query` - what a slot holds and the description its values were found by; every change of the values goes through `values_mut` (every description lets go) or `values_in_set_mut` (that set's); `retain` keeps the descriptions of the sets it keeps
+- `SlotFill::of`, `SlotFill::described`, `SlotFill::values`, `SlotFill::values_mut`, `SlotFill::values_in_set_mut`, `SlotFill::query` - what a slot holds and the description its values were found by; every change of the values goes through `values_mut` (every description lets go) or `values_in_set_mut` (that set's); `SlotFill::retain` keeps the descriptions of the sets it keeps
 - `SetDescription`, `SlotFill::sets_described`, `SlotFill::describe_set` - the description one set of a slot was found by (the menu of a pick filling one set beside others), recorded by the operation so the set follows the part
 - `ToolState::set_at`, `ValueAt`, `ToolState::current_set` - the set of a value of a slot by its place or the last one, and the set being filled
 - `SlotValue`, `SlotFill`, `Editing::kind`, `Editing::record`, `ReopenTarget::editing`, `ReopenTarget::record`, `Memo::of_numbers`, `Memo::numbers`, `Preset`, `Remembered`, `InputRef` - slot values, what a tool edits, the tool's own record, the preset of a command

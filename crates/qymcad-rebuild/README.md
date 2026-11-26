@@ -27,9 +27,10 @@ before its first rebuild lands.
   body wanted in the kernel session, loaded from the bundle's blobs only when wanted; a kernel question asked once
   the bodies it reads are there
 - `Rebuilder::moved`, `Moved`, `FrameOf` - the head moved in what only part of the derived data reads, and as much derived again: nothing for what no node reads, the assembly alone over the bodies last derived for a frame of a gesture
-- `Rebuilder::compare_with`, `SavedBodies`, `NodeNote::RebuiltOtherwise` - a file of an earlier schema rebuilt on
-  opening: the volumes of the meshes it kept, compared with the bodies the first run that lands makes; a body made
-  otherwise is said at its node
+- `Rebuilder::compare_with`, `SavedBodies`, `SavedBodies::of`, `SavedBodies::otherwise_in`, `Otherwise`,
+  `BodyChange`, `NodeNote::RebuiltOtherwise` - a file of an earlier schema rebuilt on opening: the volumes of the
+  meshes it kept, each compared by the first run that settles its node; a body whose volume stands off, a body gone
+  and a body added are said at their node by their slot
 - `Rebuilder::hold`, `Settle::Held` - a sketch open: only the nodes it stands on are built, the rest is held at the memo
   and built once the sketch is closed
 - `Derived::whole` - whether every node was built for the revision, none held for a sketch open: what an export and a plugin's snapshot wait for

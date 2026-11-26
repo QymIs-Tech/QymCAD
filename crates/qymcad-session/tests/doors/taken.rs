@@ -14,8 +14,7 @@ use qymcad_session::{FileOutcome, FileRequest};
 
 use crate::bench::{Bench, Jobs};
 
-/// The nodes whose picks name edges the kept shapes give under other names, found where the picks saw them
-/// (qymcad-compat `released::`).
+/// The nodes whose picks name edges the rebuild gives under other names, found where the picks saw them.
 const BY_PLACE: &[ByPlace] = &[ByPlace { file: "cooler.qcad", node: 263 }];
 
 /// A node of a shipped example whose picks are found by place.

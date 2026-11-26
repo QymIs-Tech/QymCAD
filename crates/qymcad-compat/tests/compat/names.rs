@@ -108,7 +108,8 @@ const ROWS: &[Row] = &[
     },
 ];
 
-/// Every name of the fixture's table the step of the document holds for its references ([`qymcad_compat::KeptNames::held`]).
+/// Every name of the fixture's table the step of the document holds for its references
+/// ([`qymcad_compat::KeptNames::held`]).
 fn held() -> BTreeSet<NameId> {
     let upgraded = upgrade(EVERY_KIND.as_bytes(), 2).expect("the fixture is brought up");
     let kept = upgraded.kept.expect("the names of the fixture");

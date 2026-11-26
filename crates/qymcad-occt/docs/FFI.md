@@ -8,7 +8,7 @@ when one of them finds the contract wrong or missing something, it stops and say
 
 | File | What it holds | Who changes it |
 | --- | --- | --- |
-| `src/ffi.rs` | the only `extern "C"` block of the program (82 entries), the readers of C++ views (`QymSlice::read`, `QymStr::bytes`, `QymRowsView::rows`), the typed readers of the facts union | contract |
+| `src/ffi.rs` | with `src/ffi/ask_calls.rs` the `extern "C"` blocks of the program (85 entries), the readers of C++ views (`QymSlice::read`, `QymStr::bytes`, `QymRowsView::rows`), the typed readers of the facts union | contract |
 | `src/ffi/wire.rs` | `Code<T>`, the number a code enum crosses as, and `CodeOf` | contract |
 | `src/ffi/codes.rs` | every code enum and its numbers | contract |
 | `src/ffi/base.rs` | geometry, lists, text, names, labels, options, context, status and facts, rows, process records | contract |

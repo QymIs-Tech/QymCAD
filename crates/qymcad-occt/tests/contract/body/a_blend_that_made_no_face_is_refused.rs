@@ -1,5 +1,6 @@
 //! A BLEND THAT MADE NO FACE IS REFUSED: every edge of a cube of 10 rounded or bevelled at sizes about half its side
-//! either lands with faces of the blend and less volume, or is refused; the cube as it was never lands as a blend.
+//! lands with faces of the blend and less volume - below half its side always - or is refused past it; the cube as it
+//! was never lands as a blend.
 
 use qymcad_kernel_port::{EdgeChoice, Intent};
 use qymcad_math::{Point3, Vec3};
@@ -39,6 +40,8 @@ fn every_edge_of_a_cube_blended_about_half_its_side_lands_changed_or_is_refused(
                 Form::Bevel => chamfer(edges, size),
             };
             if k.apply(Ask::on(Lands { body: OUT, from: CUBE }, work, Intent::ChangesFaces)).is_err() {
+                // below half the side the faces hold the blend: it lands, a guard refusing every blend is no guard
+                assert!(size > SIDE / 2.0, "{form:?} {size} of every edge of a cube of {SIDE} is refused");
                 continue;
             }
             let faces = k.faces(OUT).len();

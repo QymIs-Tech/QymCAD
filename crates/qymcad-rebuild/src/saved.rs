@@ -79,15 +79,18 @@ impl SavedBodies {
         bodies: &BTreeMap<BodyKey, BodyDerived>,
     ) -> Vec<Otherwise> {
         let built = |node: Id<Node>| nodes.get(&node).is_some_and(|n| matches!(n.outcome, NodeOutcome::Built));
+        let solid = |body: &&BodyDerived| body.sheet == Sheetness::Solid;
         let kept_of: BTreeSet<Id<Node>> = self.volumes.keys().map(|key| key.node).collect();
         let mut out = Vec::new();
         for key in self.volumes.keys().filter(|key| built(key.node)) {
             let Some(saved) = self.volumes.get(key).copied() else { continue };
-            match bodies.get(key) {
+            // a body no longer solid is no more the solid the file kept
+            match bodies.get(key).filter(solid) {
                 None => out.push(Otherwise { key: *key, change: BodyChange::Gone { saved } }),
                 Some(body) => {
                     let now = Volume::mm3(body.built.mesh().volume());
-                    if (now.mm3 - saved.mm3).abs() > tol::REBUILT_WITHIN.share * saved.mm3.abs() {
+                    let within = tol::REBUILT_WITHIN.share * saved.mm3.abs().max(f64::MIN_POSITIVE);
+                    if (now.mm3 - saved.mm3).abs() > within {
                         out.push(Otherwise { key: *key, change: BodyChange::Volume { saved, now } });
                     }
                 }
@@ -97,7 +100,7 @@ impl SavedBodies {
             if self.volumes.contains_key(key) {
                 continue;
             }
-            let Some(body) = bodies.get(key).filter(|body| body.sheet == Sheetness::Solid) else { continue };
+            let Some(body) = bodies.get(key).filter(solid) else { continue };
             out.push(Otherwise {
                 key: *key,
                 change: BodyChange::Added { now: Volume::mm3(body.built.mesh().volume()) },
@@ -106,13 +109,19 @@ impl SavedBodies {
         out
     }
 
-    /// The bodies left to compare after a run that derived `derived`: those of the nodes it did not build.
+    /// The bodies left to compare after a run that derived `derived`: those of the nodes it did not settle (not
+    /// reached, stopped). A node it built is compared; a node it refused, switched off or left below the bar is never
+    /// compared with the file later, when an edit of the person's builds it.
     #[must_use]
     pub(crate) fn past(&self, derived: &Derived) -> SavedBodies {
-        let built =
-            |node: &Id<Node>| derived.nodes().get(node).is_some_and(|n| matches!(n.outcome, NodeOutcome::Built));
+        let settled = |node: &Id<Node>| {
+            derived
+                .nodes()
+                .get(node)
+                .is_some_and(|n| !matches!(n.outcome, NodeOutcome::Unbuilt { cause: crate::UnbuiltCause::Stopped }))
+        };
         let mut volumes = self.volumes.clone();
-        volumes.retain(|key, _| !built(&key.node));
+        volumes.retain(|key, _| !settled(&key.node));
         SavedBodies { volumes }
     }
 }

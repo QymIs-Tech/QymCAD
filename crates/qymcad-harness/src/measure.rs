@@ -253,9 +253,9 @@ fn last_datum(driver: &Driver) -> Option<DatumOutcome> {
         .flatten()
 }
 
-/// The datum `pair.got` against `pair.want`: the same level, and standing where it is wanted - a plane holding the plane wanted,
-/// an axis through the points of the one wanted and parallel to it, a point at the point - within the sameness of a
-/// point, the axes parallel within `tol::PARALLEL`.
+/// The datum `pair.got` against `pair.want`: the same level, and standing where it is wanted - a plane holding the
+/// plane wanted, an axis through the points of the one wanted and parallel to it, a point at the point - within the
+/// sameness of a point, the axes parallel within `tol::PARALLEL`.
 fn compare_datum(pair: Against<&DatumOutcome>, out: &mut Vec<Mismatch>) {
     let Against { want, got } = pair;
     if want.level != got.level {
