@@ -22,8 +22,11 @@
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <Precision.hxx>
+#include <ShapeBuild_ReShape.hxx>
+#include <ShapeExtend.hxx>
 #include <ShapeFix_ShapeTolerance.hxx>
 #include <ShapeFix_Solid.hxx>
+#include <ShapeUpgrade_ShapeDivideClosed.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <TopExp.hxx>
 #include <TopoDS_Shape.hxx>
@@ -297,6 +300,14 @@ static WallTry by_hand(const QymContext& cx, const Walls& walls, const QymShapeL
         if (plain.IsDone() && !plain.HasErrors() && !plain.Shape().IsNull()) inner = plain.Shape();
     }
     const bool plained = !inner.IsSame(body.shape);
+    // A SEAM ON AN EDGE OF THE BODY leaves no closed copy: a plate 60 x 40 x 10 with bosses R8 standing on its side
+    // faces, their seams on the lines where they meet those faces, offset by -2 came back done with no shape. The
+    // closed faces are cut in three first, so no seam lies on an edge: the same plate walled 2 inward holds 12900.1
+    // mm^3 of the 12899.9 drawn. The cut leaves the geometry as it is; the copy is cut out of the body as handed.
+    ShapeUpgrade_ShapeDivideClosed divide(inner);
+    divide.SetNbSplitPoints(2);
+    const bool divided = divide.Perform() && divide.Status(ShapeExtend_DONE) && !divide.Result().IsNull();
+    if (divided) inner = divide.Result();
     // the kernel's full mode heals a narrow face that vanishes in the offset; the fork runs it on curved faces too
     // (SetCompleteOnCurved). Where the full mode fails on a curved body, the older mode is tried, which does not heal.
     const bool flat = all_flat(inner);
@@ -310,7 +321,10 @@ static WallTry by_hand(const QymContext& cx, const Walls& walls, const QymShapeL
                 const QymShapeList& modified = plain.Modified(it.Value());
                 if (modified.Extent() == 1) on_inner = modified.First();
             }
-            if (on_inner.ShapeType() == TopAbs_FACE) copy.SetOffsetOnFace(TopoDS::Face(on_inner), 0.0);
+            // an opened face the cut split, or whose edges it split, is looked up as rebuilt
+            if (divided) on_inner = divide.GetContext()->Apply(on_inner);
+            for (TopExp_Explorer face(on_inner, TopAbs_FACE); face.More(); face.Next())
+                copy.SetOffsetOnFace(TopoDS::Face(face.Current()), 0.0);
         }
         return qym_offset_ran(copy);
     };
