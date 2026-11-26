@@ -7,7 +7,7 @@ use qymcad_tool::kit::BLOCK;
 use qymcad_tool::{Aim, code};
 
 use super::steps::{
-    Corners, HoleSize, PART, Round, Setup, Side, block, circle, cylinder, dimension, extrude, face_copy, hole,
+    Corners, HoleSize, PART, Round, SKETCH, Setup, Side, block, circle, cylinder, dimension, extrude, face_copy, hole,
     new_part, plane_xy, plane_xz, plane_yz, rectangle, sized_rectangle, sketch_on, width_dimension,
 };
 use crate::driver::Driver;
@@ -213,9 +213,14 @@ pub(super) fn square_over_edge(driver: &mut Driver, setup: Setup) -> Result<(), 
     // the width laid above the square: below it the edges of the block stand 2 mm off where the label goes, and the
     // dimension takes one of them as the second thing it measures
     dimension(driver, Point2 { x: 2.0, y: BLOCK.height + 4.0 }, Side::Above, 4.0)?;
-    // the height clicked high on the right side, its label right of it as far from the block's top edge: at the
-    // middle the label stands 2 mm over that edge, which the dimension takes as the second thing it measures
-    dimension(driver, Point2 { x: 4.0, y: BLOCK.height + 3.5 }, Side::Right, 4.0)?;
+    // the height clicked at the middle of the right side, as the width is: clicked higher it takes the corner of the
+    // square, a point that waits for a second thing; its label right of it and above the square, clear of the block's
+    // top edge, which a label laid at the height of the middle stands 2 mm over and the dimension takes as the second
+    // thing it measures
+    let height = driver.tool(SKETCH, code!("dim"))?;
+    let at = |x: f64, rise: f64| Aim::Sheet(Point2 { x, y: BLOCK.height + rise });
+    let clicks = vec![at(4.0, 2.0), at(12.0, 6.0)];
+    driver.use_tool(&ToolUse::of(height, clicks, vec![Typed::number(code!("value"), 4.0)]))?;
     driver.finish_open()?;
     let profile = driver.last_node(Some(qymcad_doc::FeatureCode::Sketch))?;
     select_rows(driver, &[profile])
