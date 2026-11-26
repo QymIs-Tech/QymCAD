@@ -27,13 +27,10 @@ use qymcad_io::{
     ReadLimits, open_bundle_with, read_bundle, save_bundle,
 };
 use qymcad_jobs::{Job, JobEnd, JobWatch};
-use qymcad_kernel_port::{BodyBlob, BodyBlobs, BodyKey as KernelKey, ReleasedBodies, ShapeBytes};
+use qymcad_kernel_port::{BodyBlobs, BodyKey as KernelKey};
 use qymcad_mesh::FaceTriangles;
 use qymcad_ops::OpsSettle;
-use qymcad_rebuild::{
-    BodyKey, CacheRefusal, Derived, KeptNote, KeptShape, KeptVerdicts, KernelHost, ShapeHeld, Sheetness, ShownBody,
-    shown_body,
-};
+use qymcad_rebuild::{CacheRefusal, Derived, KeptShape, KernelHost, ShapeHeld, Sheetness, ShownBody, shown_body};
 use qymcad_threads::ThreadBudget;
 
 use crate::autosave::{AutosaveManifest, RecoveryOffer, RunsSeen, manifest_in, newer_than, scan};
@@ -83,8 +80,6 @@ pub(crate) enum CacheGot {
     Kept {
         /// The kept bodies as derived data.
         derived: Box<Derived>,
-        /// The shapes the released kernel kept of them, to be held at once and taken as landed by the first rebuild.
-        released: Option<ReleasedShapes>,
         /// How many kept bodies did not read: left to the rebuild, and said to the person.
         unread: usize,
     },
@@ -92,61 +87,6 @@ pub(crate) enum CacheGot {
     None,
     /// The rebuild refused its cache, and why: the document is rebuilt.
     Refused(CacheRefusal),
-}
-
-/// The shapes a file of the released program kept of its bodies, each under the body it became, and the names they
-/// are read by: held by the document's kernel session as the file opens, and taken as landed by the first rebuild
-/// rather than built again by their nodes.
-#[derive(Debug)]
-pub(crate) struct ReleasedShapes {
-    /// The blobs and the names.
-    pub(crate) bodies: ReleasedBodies,
-    /// The bodies they are.
-    pub(crate) taken: std::collections::BTreeSet<BodyKey>,
-    /// The verdicts the file kept of its nodes, said as the released program said them on opening.
-    pub(crate) kept: KeptVerdicts,
-}
-
-/// The shapes `kept` holds of the released kernel; `None` when it holds none, or when it holds the shapes of some
-/// bodies of its nodes and not of others: a node whose body the file did not keep would be built by this build's
-/// operations on a body the released kernel made, and stand otherwise than either program builds it. Reported
-/// behaviour: a rounding the released program refused, its body not kept, built on the released shape of the node
-/// before it on opening, and was refused at the first rebuild.
-fn released_shapes(kept: &KeptGeometry) -> Option<ReleasedShapes> {
-    let shaped: std::collections::BTreeSet<u64> =
-        kept.bodies.iter().filter(|body| body.released.is_some()).map(|body| body.id).collect();
-    if kept.names.ids().any(|id| !shaped.contains(&id)) {
-        return None;
-    }
-    let mut blobs = Vec::new();
-    let mut taken = std::collections::BTreeSet::new();
-    for body in &kept.bodies {
-        let (Some(bytes), Some(at)) = (body.released.as_ref(), kept.names.body(body.id)) else { continue };
-        let key = BodyKey { node: at.node, slot: at.slot };
-        let Ok(kernel) = key.kernel() else { continue };
-        blobs.push(BodyBlob { body: kernel, shape: ShapeBytes::new(bytes.clone()) });
-        taken.insert(key);
-    }
-    if blobs.is_empty() {
-        return None;
-    }
-    let notes = kept.names.warnings().iter().map(|(node, warning)| (*node, kept_note(*warning))).collect();
-    let verdicts = KeptVerdicts { notes, refused: kept.names.refused().clone() };
-    Some(ReleasedShapes {
-        bodies: ReleasedBodies { blobs, names: kept.names.released().to_vec() },
-        taken,
-        kept: verdicts,
-    })
-}
-
-/// The note of the rebuild a warning the released program kept is said by.
-fn kept_note(warning: qymcad_compat::KeptWarning) -> KeptNote {
-    match warning {
-        qymcad_compat::KeptWarning::EdgesDropped { asked, dropped } => KeptNote::EdgesDropped { asked, dropped },
-        qymcad_compat::KeptWarning::FoundByPlace => KeptNote::FoundByPlace,
-        qymcad_compat::KeptWarning::KeptAsItCame => KeptNote::KeptAsItCame,
-        qymcad_compat::KeptWarning::SteppedBack => KeptNote::SteppedBack,
-    }
 }
 
 /// A bundle read.
@@ -192,11 +132,7 @@ fn load(work: LoadWork) -> Result<LoadedFile, FileRefusal> {
         (CacheRead::NoCache, _) => match &opened.opened.kept {
             Some(kept) => {
                 let shown = kept_shown(kept, &opened.opened.loaded.document, &threads);
-                CacheGot::Kept {
-                    derived: Box::new(shown.derived),
-                    released: released_shapes(kept),
-                    unread: shown.unread,
-                }
+                CacheGot::Kept { derived: Box::new(shown.derived), unread: shown.unread }
             }
             None => CacheGot::None,
         },

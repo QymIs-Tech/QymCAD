@@ -6,7 +6,7 @@
 //! The fields are private: a [`Derived`] is made only by [`crate::derive()`], so a reader cannot be handed one whose
 //! bodies, nodes and names disagree.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use qymcad_curve2::Curve;
@@ -18,7 +18,7 @@ use qymcad_kernel_port::{BodyVertex, EdgeLine, GeomQuality, LandingNote, Surface
 use qymcad_math::{AxisLine, Frame3, Plane, Point3, Rgb, Unit3};
 use qymcad_mesh::Built;
 use qymcad_ops::ProjectedEdge;
-use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
+use qymcad_phrase::{Arg, Measure, Phrase, Precision, Said, Tone, key};
 
 mod lighter;
 mod settled;
@@ -225,6 +225,14 @@ pub enum NodeNote {
         /// The name found there.
         now: NameId,
     },
+    /// A body of a file of an earlier schema this build rebuilt otherwise than the file saved it: its volume stands
+    /// past the step of a document's volumes off the volume of the mesh the file kept.
+    RebuiltOtherwise {
+        /// The volume of the mesh the file kept.
+        saved: qymcad_math::Volume,
+        /// The volume of the body this build made.
+        now: qymcad_math::Volume,
+    },
 }
 
 impl Said for NodeNote {
@@ -233,26 +241,59 @@ impl Said for NodeNote {
             NodeNote::Landing(note) => note.phrase(),
             NodeNote::Kept(note) => note.phrase(),
             NodeNote::FoundByPlace { .. } => Phrase::new(key!("rebuild-found-by-place")),
+            NodeNote::RebuiltOtherwise { saved, now } => Phrase::new(key!("rebuild-rebuilt-otherwise"))
+                .with("saved", Arg::Number(Measure { value: saved.mm3, precision: Precision::Hundredths }))
+                .with("now", Arg::Number(Measure { value: now.mm3, precision: Precision::Hundredths })),
         }
     }
 
     fn tone(&self) -> Tone {
         match self {
             NodeNote::Landing(note) => note.tone(),
-            NodeNote::Kept(_) | NodeNote::FoundByPlace { .. } => Tone::Warning,
+            NodeNote::Kept(_) | NodeNote::FoundByPlace { .. } | NodeNote::RebuiltOtherwise { .. } => Tone::Warning,
         }
     }
 }
 
-/// WHAT A FILE OF THE RELEASED PROGRAM KEPT of the verdicts of its last rebuild: the warnings beside its nodes, and the
-/// nodes it refused. The run that takes the file's bodies says them: a warning for a node built as asked, and a node
-/// the released program refused opens refused, standing on the body the file kept.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct KeptVerdicts {
-    /// The warnings, by node.
-    pub notes: BTreeMap<Id<Node>, KeptNote>,
-    /// The nodes refused.
-    pub refused: BTreeSet<Id<Node>>,
+/// How far the volume of a body rebuilt may stand off the volume of the mesh a file of an earlier schema kept of it
+/// before it is said rebuilt otherwise: the two are tessellations of one shape at the same quality, and the step of a
+/// document holds its volumes to 0.5 % (the largest seen 0.278 %).
+const REBUILT_WITHIN: f64 = 0.005;
+
+/// THE VOLUMES OF THE BODIES A FILE OF AN EARLIER SCHEMA KEPT, by body: what the first rebuild of the opened file
+/// compares the bodies it makes with ([`crate::Rebuilder::compare_with`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SavedBodies {
+    volumes: BTreeMap<BodyKey, qymcad_math::Volume>,
+}
+
+impl SavedBodies {
+    /// The volumes of the meshes of the bodies `shown` holds: the derived data a file of an earlier schema shows
+    /// until its rebuild lands ([`Derived::shown_until_rebuilt`]).
+    #[must_use]
+    pub fn of(shown: &Derived) -> SavedBodies {
+        let mut volumes = BTreeMap::new();
+        for key in shown.bodies().keys() {
+            if let Some(body) = shown.bodies().get(key)
+                && body.sheet == Sheetness::Solid
+            {
+                volumes.insert(*key, qymcad_math::Volume::mm3(body.built.mesh().volume()));
+            }
+        }
+        SavedBodies { volumes }
+    }
+
+    /// The volume the file kept of `body`, where it kept one.
+    #[must_use]
+    pub fn volume(&self, body: BodyKey) -> Option<qymcad_math::Volume> {
+        self.volumes.get(&body).copied()
+    }
+
+    /// Whether `now` stands past [`REBUILT_WITHIN`] off `saved`.
+    #[must_use]
+    pub fn otherwise(saved: qymcad_math::Volume, now: qymcad_math::Volume) -> bool {
+        (now.mm3 - saved.mm3).abs() > REBUILT_WITHIN * saved.mm3.abs().max(f64::MIN_POSITIVE)
+    }
 }
 
 /// A WARNING THE RELEASED PROGRAM KEPT IN ITS FILE beside a node (`node_warnings`), in the words it said it with. The

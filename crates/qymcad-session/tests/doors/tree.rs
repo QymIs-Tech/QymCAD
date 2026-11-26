@@ -11,8 +11,7 @@ use qymcad_ops::{
     AssemblyOp, Cascade, ClipHow, ClipRequest, CompPatternSpec, ContextPath, DropZone, NewComponent, OpRequest,
     RenameRec, TreeDrop, delete_request, drop_request,
 };
-use qymcad_phrase::Said;
-use qymcad_rebuild::{KeptNote, NodeNote};
+use qymcad_rebuild::NodeNote;
 use qymcad_session::{ClipOutcome, ContextChange, FileOutcome, FileRequest, Navigated, OpOutcome};
 
 use crate::bench::Bench;
@@ -221,12 +220,12 @@ fn a_node_deleted_takes_the_names_of_its_bodies_with_it() {
     assert!(dangling.is_empty(), "names of bodies of nodes gone: {dangling:?}");
 }
 
-/// A FILE OF THE RELEASED PROGRAM SAYS THE WARNINGS IT KEPT: the case kept two from its last rebuild ("built a hair
-/// short" beside chamfer 11966, "found by place" beside sketch 32's node 11969), and the released program showed both
-/// in yellow on opening, before any rebuild. Opened here, its bodies are taken as landed and those nodes are not built
-/// again, so the warnings are the file's own, said in the released words.
+/// A FILE OF THE RELEASED PROGRAM OPENS REBUILT AND SAYS WHAT THIS BUILD FINDS: the case kept two warnings from its
+/// last rebuild ("built a hair short" beside chamfer 11966, "found by place" beside sketch 32's node 11969). Opened
+/// here, every node is built again, and a node says only what this build's rebuild found of it - a note of its
+/// landing, a reference found by place, a body made otherwise than the file kept - never the released words.
 #[test]
-fn a_released_file_says_the_warnings_it_kept() {
+fn a_released_file_opens_rebuilt_and_says_what_this_build_finds_not_what_the_file_kept() {
     let mut bench = Bench::new("tree-kept-warnings");
     let example = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/QymBoxPc-Case.qcad");
     let copy = bench.folder().join("QymBoxPc-Case.qcad");
@@ -234,17 +233,18 @@ fn a_released_file_says_the_warnings_it_kept() {
     assert!(matches!(bench.session.file(FileRequest::Open(copy)), FileOutcome::Started(_)));
     bench.settle();
     let read = bench.session.read();
-    let notes_of = |node: Option<Id<Node>>| -> Vec<NodeNote> {
-        let node = node.expect("the node");
-        read.derived().node(node).map(|n| n.notes.clone()).unwrap_or_default()
-    };
-    let chamfer = read.doc().timeline().in_order().find(|n| n.id.raw() == 11966).map(|n| n.id);
-    let sketch =
-        read.doc().timeline().in_order().find(|n| matches!(n.kind, FeatureKind::Sketch(s) if s.raw() == 11969));
-    assert_eq!(notes_of(chamfer), [NodeNote::Kept(KeptNote::SteppedBack)], "the chamfer");
-    assert_eq!(notes_of(sketch.map(|n| n.id)), [NodeNote::Kept(KeptNote::FoundByPlace)], "the sketch's node");
-    let said = Said::phrase(&NodeNote::Kept(KeptNote::SteppedBack));
-    assert_eq!(said.key, qymcad_phrase::MessageKey::Builtin(qymcad_phrase::key!("warn-built-stepped-back")));
+    let kept: Vec<u64> = read
+        .doc()
+        .timeline()
+        .in_order()
+        .filter(|node| {
+            read.derived()
+                .node(node.id)
+                .is_some_and(|derived| derived.notes.iter().any(|note| matches!(note, NodeNote::Kept(_))))
+        })
+        .map(|node| node.id.raw())
+        .collect();
+    assert!(kept.is_empty(), "nodes saying a warning the file kept: {kept:?}");
 }
 
 /// A box of its own in the part of the bench, built: a node that makes a new body.

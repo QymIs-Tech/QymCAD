@@ -487,9 +487,9 @@ impl Session {
         let mut history = History::from_loaded(loaded.document, loaded.next_id, cap, &self.settle);
         let mut cache = match cache {
             CacheGot::Read { derived, blobs } => {
-                Some(OpenedCache { derived: *derived, blobs, stands: CacheStands::Whole, released: None })
+                Some(OpenedCache { derived: *derived, blobs, stands: CacheStands::Whole })
             }
-            CacheGot::Kept { derived, released, unread } => {
+            CacheGot::Kept { derived, unread } => {
                 if unread > 0 {
                     let unread = Phrase::new(key!("io-kept-body-unread")).with("count", Arg::count(unread));
                     self.board.say(said(Tone::Warning, unread), Source::File);
@@ -498,7 +498,6 @@ impl Session {
                     derived: *derived,
                     blobs: qymcad_kernel_port::BodyBlobs::default(),
                     stands: CacheStands::UntilRebuilt,
-                    released,
                 })
             }
             CacheGot::None => None,

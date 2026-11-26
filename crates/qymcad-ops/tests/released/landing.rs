@@ -467,10 +467,6 @@ fn a_node_keeps_what_its_rebuild_said_through_saving_and_opening() {
     assert!(matches!(opened, qymcad_session::FileOutcome::Started(_)), "the document opens: {opened:?}");
     bench.settle();
     let report = bench.derived().report();
-    assert_eq!(
-        report.built, report.taken,
-        "opening ran operations again rather than take what the file kept: {} built, {} taken",
-        report.built, report.taken
-    );
+    assert_eq!(report.built, 0, "opening ran {} operations again rather than read the file's cache", report.built);
     assert_eq!(said_of_nodes(&bench), before, "what the rebuild said of the nodes did not come back with the file");
 }

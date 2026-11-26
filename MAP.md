@@ -1991,9 +1991,9 @@ Doors:
   body wanted in the kernel session, loaded from the bundle's blobs only when wanted; a kernel question asked once
   the bodies it reads are there
 - `Rebuilder::moved`, `Moved`, `FrameOf` - the head moved in what only part of the derived data reads, and as much derived again: nothing for what no node reads, the assembly alone over the bodies last derived for a frame of a gesture
-- `Rebuilder::take_from_file`, `KeptVerdicts` - the bodies a file of an earlier schema kept, taken as landed by the next
-  run, with the verdicts the file kept of its nodes: the warnings it said and the nodes it refused, a refused node
-  opening refused on the body the file kept
+- `Rebuilder::compare_with`, `SavedBodies`, `NodeNote::RebuiltOtherwise` - a file of an earlier schema rebuilt on
+  opening: the volumes of the meshes it kept, compared with the bodies the first run that lands makes; a body made
+  otherwise is said at its node
 - `Rebuilder::hold`, `Settle::Held` - a sketch open: only the nodes it stands on are built, the rest is held at the memo
   and built once the sketch is closed
 - `Derived::whole` - whether every node was built for the revision, none held for a sketch open: what an export and a plugin's snapshot wait for
@@ -2076,7 +2076,7 @@ Must not:
 | `qymcad_rebuild::derived::settled` | What a pass knows of a sketch as its constraints place it: not looked at, standing where they place it, or a copy | `SettledCopy`, `SketchSettled` |  |
 | `qymcad_rebuild::derived::solved` | What the assembly solve derived: the placement of every component, what every joint slot reads, the anchors of | `AssemblyDerived`, `AssemblyFault`, `SlotOf`, `SurfacePlace`, `TangentPlaces` |  |
 | `qymcad_rebuild::derived::witness` | The witnesses of where faces stood: every face a reference found by its own name, where it stood and the faces it |  |  |
-| `qymcad_rebuild::derived` | What a rebuild derives from one revision of the document: the state of every node, every body with its mesh and | `BodyDerived`, `DatumPlace`, `Derived`, `DerivedRev`, `Found`, `FoundBy`, `Kept`, `KeptNote`, `KeptVerdicts`, `NodeDerived`, `NodeNote`, `NodeOutcome`, `PieceAt`, `PieceMemo`, `ShapeHeld`, `Sheetness`, `SketchDerived`, `ToLay`, `UnbuiltCause` | `as_opened`, `assembly`, `bodies`, `body`, `body_owner`, `datums`, `edge_at`, `edge_out`, `edge_vertices`, `empty`, `face_plane`, `for_doc`, `for_key`, `meshed_at`, `names`, `node`, `nodes`, `number`, `part_body`, `placed_by`, `report`, `rev`, `seen_place`, `sketch`, `whole`, `with_report` |
+| `qymcad_rebuild::derived` | What a rebuild derives from one revision of the document: the state of every node, every body with its mesh and | `BodyDerived`, `DatumPlace`, `Derived`, `DerivedRev`, `Found`, `FoundBy`, `Kept`, `KeptNote`, `NodeDerived`, `NodeNote`, `NodeOutcome`, `PieceAt`, `PieceMemo`, `SavedBodies`, `ShapeHeld`, `Sheetness`, `SketchDerived`, `ToLay`, `UnbuiltCause` | `as_opened`, `assembly`, `bodies`, `body`, `body_owner`, `datums`, `edge_at`, `edge_out`, `edge_vertices`, `empty`, `face_plane`, `for_doc`, `for_key`, `meshed_at`, `names`, `node`, `nodes`, `number`, `of`, `otherwise`, `part_body`, `placed_by`, `report`, `rev`, `seen_place`, `sketch`, `volume`, `whole`, `with_report` |
 | `qymcad_rebuild::export::tests` | The class every body is written in, by what it is made of and where its shape is. |  |  |
 | `qymcad_rebuild::export` | THE EXPORT SET: which bodies a file written from the document holds, where each stands in the world and in what | `ExportItem`, `ExportSet`, `ExportShape`, `ExportTarget` | `export_set` |
 | `qymcad_rebuild::first_names` | THE NAME A BODY GETS WHEN IT IS FIRST BUILT. The released program named a body once, when a node made it: "Body N", | `MadeBody` | `earliest_consumed`, `first_names`, `made_bodies` |
@@ -2098,7 +2098,7 @@ Must not:
 | `qymcad_rebuild::pieces` | THE SOURCE OF EVERY PIECE OF A CURVE a profile runs along: the sketch curve, and - a curve cut by its neighbours |  |  |
 | `qymcad_rebuild::plan` | The plan of a rebuild: which nodes a revision needs built against the previous derived data, in which waves, and | `RebuildPlan`, `Wave` | `plan` |
 | `qymcad_rebuild::project` | Body geometry projected into a sketch, as derived data: the edges a projection takes, laid into the plane of its |  | `edges_in_sketch` |
-| `qymcad_rebuild::rebuilder` | THE SCHEDULER of the rebuild. The one job owned here is "keep the derived data following the head revision": there | `BodyAsk`, `Moved`, `RebuildLanding`, `Rebuilder`, `Rebuilt`, `RunHolds`, `StopOutcome`, `Wanted` | `ask`, `derived`, `everything`, `follow`, `held_in_kernel`, `hold`, `keep_blobs`, `kernel_moved`, `land`, `moved`, `new`, `stop`, `take_from_file`, `tick`, `want`, `want_all`, `want_blobs` |
+| `qymcad_rebuild::rebuilder` | THE SCHEDULER of the rebuild. The one job owned here is "keep the derived data following the head revision": there | `BodyAsk`, `Moved`, `RebuildLanding`, `Rebuilder`, `Rebuilt`, `RunHolds`, `StopOutcome`, `Wanted` | `ask`, `compare_with`, `derived`, `everything`, `follow`, `held_in_kernel`, `hold`, `keep_blobs`, `kernel_moved`, `land`, `moved`, `new`, `stop`, `tick`, `want`, `want_all`, `want_blobs` |
 | `qymcad_rebuild::refusal` | Why the rebuild could not build a node, place a datum or translate a mate, as a typed reason with words. The one | `RebuildRefusal` | `at`, `of_node` |
 | `qymcad_rebuild::report` | The one report of one rebuild run: what it built, what it could not, the references it carried onto another name | `NodeFailure`, `Rebound`, `RebuildEnd`, `RebuildReport` |  |
 | `qymcad_rebuild::resolve::neighbours` | A FACE FOUND BY ITS NEIGHBOURS: the faces a face shares an edge with, kept by a witness each time the face is found |  |  |

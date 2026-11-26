@@ -27,7 +27,7 @@ use crate::imports::ImportReads;
 use crate::pass::Pass;
 use crate::plan::plan_of;
 use crate::sketch::foreign_seat;
-use crate::{BodyKey, Derived, Kept, KeptVerdicts, NodeDerived, NodeNote, NodeOutcome, RebuildEnd, RebuildRefusal};
+use crate::{BodyKey, Derived, NodeDerived, NodeNote, NodeOutcome, RebuildEnd, SavedBodies};
 
 /// THE FILES A DOCUMENT EMBEDS, read by the program's readers: the pieces of its mesh files and the exact format of
 /// its model files. The rebuild reads no file format itself; the session hands it this door.
@@ -53,12 +53,8 @@ pub struct RebuildWatch<'a> {
     pub files: &'a dyn EmbeddedFiles,
     /// The reads of the document's embedded exact files kept from the passes before.
     pub imports: &'a ImportReads,
-    /// The bodies a file kept, loaded into the session and not yet derived: their nodes take them as landed, the
-    /// operation that made them not run again ([`crate::Rebuilder::take_from_file`]).
-    pub from_file: &'a BTreeSet<BodyKey>,
-    /// The verdicts the same file kept of its nodes: a node built as asked by the run that takes the file's bodies says
-    /// the warning the file kept for it, and a node the released program refused stands refused on the body kept.
-    pub kept: &'a KeptVerdicts,
+    /// The volumes of the bodies a file of an earlier schema kept, compared with the bodies this pass makes.
+    pub saved: &'a SavedBodies,
 }
 
 /// THE DERIVED DATA of the revision `state`, reusing every node of `memo` whose recipe key still matches, building the
@@ -224,24 +220,24 @@ fn solved(pass: &Pass<'_>, watch: &RebuildWatch<'_>, held: Held) -> Solved {
     Solved { assembly, settle: if moved { Settle::Again } else { Settle::Settled } }
 }
 
-/// The verdicts a file kept said on the nodes built: its warning on a node built with none of its own; a node the
-/// released program refused took its body from the file, as the next rebuild keeps it as its last good build, and
-/// stands refused on it, as this build's rebuild leaves it.
-fn say_kept(nodes: &mut BTreeMap<Id<qymcad_doc::Node>, NodeDerived>, kept: &KeptVerdicts) {
-    for (node, note) in &kept.notes {
-        if let Some(derived) = nodes.get_mut(node)
-            && matches!(derived.outcome, NodeOutcome::Built)
-            && derived.notes.is_empty()
-        {
-            derived.notes.push(NodeNote::Kept(*note));
+/// Every body this pass made whose volume stands off the one a file of an earlier schema kept of it said at its node
+/// ([`NodeNote::RebuiltOtherwise`]).
+fn say_otherwise(
+    nodes: &mut BTreeMap<Id<qymcad_doc::Node>, NodeDerived>,
+    bodies: &BTreeMap<BodyKey, crate::BodyDerived>,
+    saved: &SavedBodies,
+) {
+    for key in bodies.keys() {
+        let Some(was) = saved.volume(*key) else { continue };
+        let Some(body) = bodies.get(key) else { continue };
+        let now = qymcad_math::Volume::mm3(body.built.mesh().volume());
+        if !SavedBodies::otherwise(was, now) {
+            continue;
         }
-    }
-    for node in &kept.refused {
-        if let Some(derived) = nodes.get_mut(node)
+        if let Some(derived) = nodes.get_mut(&key.node)
             && matches!(derived.outcome, NodeOutcome::Built)
         {
-            let refusal = RebuildRefusal::ReleasedRefused.of_node(*node);
-            derived.outcome = NodeOutcome::Failed { refusal, kept: Kept::LastGood };
+            derived.notes.push(NodeNote::RebuiltOtherwise { saved: was, now });
         }
     }
 }
@@ -268,7 +264,7 @@ fn finish(mut pass: Pass<'_>, kernel: &mut dyn KernelSession, watch: &RebuildWat
         }
     }
     let Solved { assembly, settle } = solved(&pass, watch, ended.held);
-    say_kept(&mut pass.nodes, watch.kept);
+    say_otherwise(&mut pass.nodes, &pass.bodies, watch.saved);
     let mut report = pass.report;
     report.ended = if ended.stopped { RebuildEnd::Stopped } else { RebuildEnd::Done };
     report.spent = ended.started.elapsed();

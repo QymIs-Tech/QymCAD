@@ -147,6 +147,7 @@ enum CachedNote {
     FoundByPlace { was: NameId, now: NameId },
     Kept(CachedKept),
     InnerRoundingSharp { edges: u32 },
+    RebuiltOtherwise { saved: f64, now: f64 },
 }
 
 /// A warning the file of the released program kept, as the cache keeps it.
@@ -215,6 +216,9 @@ impl CachedNode {
                     notes.push(CachedNote::InnerRoundingSharp { edges: *edges });
                 }
                 NodeNote::FoundByPlace { was, now } => notes.push(CachedNote::FoundByPlace { was: *was, now: *now }),
+                NodeNote::RebuiltOtherwise { saved, now } => {
+                    notes.push(CachedNote::RebuiltOtherwise { saved: saved.mm3, now: now.mm3 });
+                }
                 NodeNote::Kept(kept) => notes.push(CachedNote::Kept(match *kept {
                     KeptNote::EdgesDropped { asked, dropped } => CachedKept::EdgesDropped { asked, dropped },
                     KeptNote::FoundByPlace => CachedKept::FoundByPlace,
@@ -267,6 +271,10 @@ impl CachedNode {
                 }
                 CachedNote::RanOut { share } => NodeNote::Landing(LandingNote::RanOut { over: Relative { share } }),
                 CachedNote::FoundByPlace { was, now } => NodeNote::FoundByPlace { was, now },
+                CachedNote::RebuiltOtherwise { saved, now } => NodeNote::RebuiltOtherwise {
+                    saved: qymcad_math::Volume::mm3(saved),
+                    now: qymcad_math::Volume::mm3(now),
+                },
                 CachedNote::InnerRoundingSharp { edges } => {
                     NodeNote::Landing(LandingNote::InnerRoundingSharp { edges })
                 }

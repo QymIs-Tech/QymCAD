@@ -405,6 +405,7 @@ rebuild-what-patch-edges = Patch edges
 ## qymcad-rebuild - the rebuild and its refusals
 
 rebuild-found-by-place = A reference of this operation was not found by its name and was taken by its place. Check that the right face or edge is taken, then accept it in the properties, or pick it again.
+rebuild-rebuilt-otherwise = This build makes the body otherwise than the file saved it: its volume is { $now } mm³, the file kept { $saved } mm³. Check the operation and what it stands on.
 rebuild-cache-nothing-derived = There is no built model to keep yet.
 rebuild-cache-unwritten = The built model could not be kept beside the project. The next opening rebuilds it, which takes longer.
 rebuild-cache-unreadable = The built model kept beside the project could not be read. It is rebuilt.
@@ -413,7 +414,6 @@ rebuild-cache-other-document = The built model kept beside the project belongs t
 rebuild-cache-body-broken = A body of the built model kept beside the project is damaged. It is rebuilt.
 rebuild-body-key-too-large = Operation { $node } cannot be built: its number is too large. Save the project and report the problem.
 rebuild-input-gone = Something this operation reads ({ $id }) is no longer in the document. Edit the operation and pick it again.
-rebuild-released-refused = The program that saved this file could not build this operation; its body is shown as the file kept it. Rebuild the document to try it again, or edit the operation.
 rebuild-input-other-part = The operation reads a body of another part (operation { $node }). A part is built only on its own bodies: pick a body of this part.
 rebuild-no-part-body = The part has no body here yet for this operation to work on. Start with an operation that makes a body.
 rebuild-input-not-built = A body this operation reads is not built (operation { $node }). Mend that operation first.

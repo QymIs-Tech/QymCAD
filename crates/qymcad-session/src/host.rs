@@ -162,8 +162,6 @@ pub(crate) struct OpenedCache {
     pub(crate) blobs: BodyBlobs,
     /// Whether the derived data stands for the document, or only shows it until the rebuild lands.
     pub(crate) stands: CacheStands,
-    /// The shapes the released kernel kept of the bodies of a file of an earlier schema.
-    pub(crate) released: Option<crate::filejobs::ReleasedShapes>,
 }
 
 /// What the derived data a document opened with stands for.
@@ -313,10 +311,14 @@ impl DocHost {
     pub(crate) fn new(made: Made, env: &HostEnv<'_>) -> DocHost {
         let Made { history, context, file, cache } = made;
         let kernel = env.kernel();
-        let (memo, blobs, stands, released) = match cache {
-            Some(OpenedCache { derived, blobs, stands, released }) => (derived, blobs, stands, released),
-            None => (Derived::empty(), BodyBlobs { blobs: Vec::new() }, CacheStands::Whole, None),
-        };
+        let OpenedCache { derived: memo, blobs, stands } = cache.unwrap_or_else(|| OpenedCache {
+            derived: Derived::empty(),
+            blobs: BodyBlobs { blobs: Vec::new() },
+            stands: CacheStands::Whole,
+        });
+        // the bodies a file of an earlier schema kept are measured before the document is rebuilt on opening: a body
+        // this build makes otherwise says so at its node
+        let saved = (stands == CacheStands::UntilRebuilt).then(|| qymcad_rebuild::SavedBodies::of(&memo));
         let mut rebuilder = Rebuilder::new(env.threads.clone(), Arc::new(FilePieces::default()), memo);
         rebuilder.keep_blobs(blobs.clone());
         // the bodies a file of an earlier schema kept are shown, never built on: its first run starts from nothing, as a
@@ -326,12 +328,8 @@ impl DocHost {
         if stands == CacheStands::UntilRebuilt {
             rebuilder.everything();
         }
-        // THE SHAPES THE RELEASED KERNEL KEPT are held at once, and the first run takes them as landed by the nodes
-        // that made them: the released program opened its files with their bodies live and built nothing
-        if let Some(released) = released
-            && kernel.with(|session| session.load_released(&released.bodies)).is_ok()
-        {
-            rebuilder.take_from_file(released.taken, released.kept);
+        if let Some(saved) = saved {
+            rebuilder.compare_with(saved);
         }
         rebuilder.follow(history.head());
         want_tangent_bodies(&mut rebuilder, &history);

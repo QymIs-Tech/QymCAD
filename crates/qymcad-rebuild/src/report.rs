@@ -11,9 +11,6 @@ use qymcad_doc::{Id, NameId, Node, Refusal};
 pub struct RebuildReport {
     /// How many nodes it built.
     pub built: u32,
-    /// How many of them took the bodies a file kept as landed, their operations not run
-    /// ([`crate::Rebuilder::take_from_file`]).
-    pub taken: u32,
     /// The nodes it could not build, each with its reason.
     pub failed: Vec<NodeFailure>,
     /// The references it carried onto another name.

@@ -14,7 +14,7 @@ use qymcad_kernel_port::{FaceRole, KernelSession, LandingNote, NameSource, Never
 use qymcad_math::{Affine3, Angle, Rgb};
 use qymcad_mesh::{Built, FaceTriangles};
 
-use crate::build::{HeldAfter, LandedBody, Made, NodeBuilt, described};
+use crate::build::{HeldAfter, LandedBody, NodeBuilt, described};
 use crate::derived::LighterMemo;
 use crate::pass::Pass;
 use crate::{
@@ -137,7 +137,6 @@ impl Pass<'_> {
     /// Lands the build of one node.
     pub(crate) fn land(&mut self, built: NodeBuilt, kernel: &mut dyn KernelSession, loss: Loss) {
         let id = built.node;
-        let made = built.made;
         let found = self.found.remove(&id).unwrap_or_default();
         let said_ahead = self.said_ahead.remove(&id).unwrap_or_default();
         let bodies = match built.result {
@@ -202,9 +201,6 @@ impl Pass<'_> {
             merge_dropped(&mut notes, note);
         }
         self.report.built = self.report.built.saturating_add(1);
-        if made == Made::FromFile {
-            self.report.taken = self.report.taken.saturating_add(1);
-        }
         let recipe = self.recipe(id);
         self.nodes.insert(
             id,

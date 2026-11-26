@@ -149,14 +149,12 @@ One node built on one kernel session: the build door of the port, then the parti
 - `pub(crate) struct NodeJob` - A node ready for the kernel.
 - `pub(crate) struct LandedBody` - One body a node landed.
 - `pub(crate) struct NodeBuilt` - What a node's build gave.
-- `pub(crate) enum Made` - How a node's bodies came to be.
 - `pub(crate) enum HeldAfter` - What the session holds under a refused node's own key.
 - `impl NodeBuilt`
   - `pub(crate) fn refused(job: &NodeJob, refusal: Refusal) -> NodeBuilt` - A build refused before anything landed.
 - `fn refused(node: Id<Node>, refusal: qymcad_kernel_port::KernelRefusal) -> Refusal` - The refusal of the kernel, placed at `node`.
 - `fn solids(session: &dyn KernelSession, body: qymcad_kernel_port::BodyKey) -> Vec<SolidInfo>` - The solids of a held body; an answer of another kind or a refusal counts as one solid, which parts nothing.
 - `fn solid_count(session: &dyn KernelSession, body: qymcad_kernel_port::BodyKey) -> usize` - How many solids a held body is made of; an answer of another kind or a refusal counts as none, as [`solids`] does.
-- `fn taken(session: &mut dyn KernelSession, job: &NodeJob) -> NodeBuilt` - THE BODIES A FILE KEPT, TAKEN AS LANDED: each held body of the node described as its landing - its mesh, its lines, its vertices named - without the node's operation run again.
 - `pub(crate) fn build(session: &mut dyn KernelSession, job: &NodeJob, stop: &dyn Stop) -> NodeBuilt` - Builds `job` on `session`.
 - `fn passed_through(session: &mut dyn KernelSession, job: &NodeJob, pieces: usize, stop: &dyn Stop) -> NodeBuilt` - A result that left the body in `pieces` pieces, refused: the source copied under the node's own key in its place.
 - `pub(crate) fn described(session: &dyn KernelSession, key: BodyKey, landed: Landed) -> LandedBody` - A landed body with what the tools read of it.
@@ -406,7 +404,7 @@ THE PASS: the derived data of one revision from the revision, the previous deriv
 - `struct Ended` - How a run ended.
 - `fn mark_consumed(pass: &mut Pass<'_>)` - Every body of the pass told the node that consumed it, where that node stands with a body of its own.
 - `fn solved(pass: &Pass<'_>, watch: &RebuildWatch<'_>, held: Held) -> Solved` - The assembly solved on the bodies of the pass, and whether a seat moved; with the nodes held the solve waits - it is the heavy part of a large assembly - and the assembly last solved stands.
-- `fn say_kept(nodes: &mut BTreeMap<Id<qymcad_doc::Node>, NodeDerived>, kept: &KeptVerdicts)` - The verdicts a file kept said on the nodes built: its warning on a node built with none of its own; a node the released program refused took its body from the file, as the next rebuild keeps it as its last good build, and stands refused on it, as this build's rebuild leaves it.
+- `fn say_otherwise(nodes: &mut BTreeMap<Id<qymcad_doc::Node>, NodeDerived>, bodies: &BTreeMap<BodyKey, crate::BodyDerived>, saved: &SavedBodies)` - Every body this pass made whose volume stands off the one a file of an earlier schema kept of it said at its node ([`NodeNote::RebuiltOtherwise`]).
 - `fn finish(mut pass: Pass<'_>, kernel: &mut dyn KernelSession, watch: &RebuildWatch<'_>, ended: Ended) -> Derived` - The stages after the waves: consumed bodies, the body each part leaves, the session cleaned, the assembly solved, the report.
 
 ## `qymcad_rebuild::derived::lighter`
@@ -491,7 +489,12 @@ What a rebuild derives from one revision of the document: the state of every nod
 - `impl Said for NodeNote`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
-- `pub struct KeptVerdicts` - WHAT A FILE OF THE RELEASED PROGRAM KEPT of the verdicts of its last rebuild: the warnings beside its nodes, and the nodes it refused.
+- `const REBUILT_WITHIN: f64` - How far the volume of a body rebuilt may stand off the volume of the mesh a file of an earlier schema kept of it before it is said rebuilt otherwise: the two are tessellations of one shape at the same quality, and the step of a document holds its volumes to 0.5 % (the largest seen 0.278 %).
+- `pub struct SavedBodies` - THE VOLUMES OF THE BODIES A FILE OF AN EARLIER SCHEMA KEPT, by body: what the first rebuild of the opened file compares the bodies it makes with ([`crate::Rebuilder::compare_with`]).
+- `impl SavedBodies`
+  - `pub fn of(shown: &Derived) -> SavedBodies` - The volumes of the meshes of the bodies `shown` holds: the derived data a file of an earlier schema shows until its rebuild lands ([`Derived::shown_until_rebuilt`]).
+  - `pub fn volume(&self, body: BodyKey) -> Option<qymcad_math::Volume>` - The volume the file kept of `body`, where it kept one.
+  - `pub fn otherwise(saved: qymcad_math::Volume, now: qymcad_math::Volume) -> bool` - Whether `now` stands past [`REBUILT_WITHIN`] off `saved`.
 - `pub enum KeptNote` - A WARNING THE RELEASED PROGRAM KEPT IN ITS FILE beside a node (`node_warnings`), in the words it said it with.
 - `impl Said for KeptNote`
   - `fn phrase(&self) -> Phrase`
@@ -879,7 +882,7 @@ THE SCHEDULER of the rebuild. The one job owned here is "keep the derived data f
 - `impl Rebuilder`
   - `pub fn new(threads: ThreadBudget, files: Arc<dyn EmbeddedFiles + Send>, memo: Derived) -> Rebuilder` - A scheduler running its passes on `threads`, reading the embedded files through `files`, starting from `memo` (the derived data a document was opened with, or [`Derived::empty`]).
   - `pub fn hold(&mut self, sketch: Option<Id<qymcad_doc::SketchRec>>)` - THE SKETCH OPEN FOR EDITING, said once a frame: while one is, a run builds only the nodes it stands on and holds the rest at their memo, the assembly not solved again; closed, the revision is built whole.
-  - `pub fn take_from_file(&mut self, bodies: BTreeSet<BodyKey>, kept: KeptVerdicts)` - THE BODIES A FILE KEPT, now held by the session (`KernelSession::load_released`): the next run derives every node as it does, but a node whose bodies these are takes them as landed instead of running its operation.
+  - `pub fn compare_with(&mut self, saved: SavedBodies)` - THE BODIES A FILE OF AN EARLIER SCHEMA KEPT, compared with what the next run that lands makes of them: a body whose volume stands off the one the file kept says so at its node ([`crate::NodeNote::RebuiltOtherwise`]).
   - `pub fn kernel_moved(&mut self, threads: ThreadBudget, saved: BodyBlobs) -> Result<(), RunHolds>` - THE KERNEL MOVED TO ANOTHER POOL: the program's pool was started again with another size, and the document's kernel session is a new one on `threads`, holding no shape.
   - `pub fn held_in_kernel(&self) -> Vec<KernelKey>` - The bodies whose exact shapes the kernel session holds now.
   - `pub fn keep_blobs(&mut self, blobs: BodyBlobs)` - Keeps the shapes saved in the bundle beside the derived data the scheduler was made with: each is loaded into the session only when its body is wanted.

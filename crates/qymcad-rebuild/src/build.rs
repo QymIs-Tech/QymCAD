@@ -38,9 +38,6 @@ pub(crate) struct NodeJob {
     pub(crate) pieces: PieceMemo,
     /// The kernel keys of the bodies it reads, for the parcel it runs in.
     pub(crate) reads: Vec<qymcad_kernel_port::BodyKey>,
-    /// Its bodies a file kept and the session holds, slot 0 first: when there are any, they are taken as landed and
-    /// the operation is not run ([`taken`]).
-    pub(crate) from_file: Vec<BodyKey>,
 }
 
 /// One body a node landed.
@@ -71,17 +68,6 @@ pub(crate) struct NodeBuilt {
     pub(crate) pieces: PieceMemo,
     /// What the session holds under the node's own key after a refusal.
     pub(crate) held: HeldAfter,
-    /// Whether its operation ran, or its bodies a file kept were taken as landed.
-    pub(crate) made: Made,
-}
-
-/// How a node's bodies came to be.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Made {
-    /// Its operation ran.
-    ByOperation,
-    /// The bodies a file kept were taken as landed ([`taken`]).
-    FromFile,
 }
 
 /// What the session holds under a refused node's own key.
@@ -98,13 +84,7 @@ pub(crate) enum HeldAfter {
 impl NodeBuilt {
     /// A build refused before anything landed.
     pub(crate) fn refused(job: &NodeJob, refusal: Refusal) -> NodeBuilt {
-        NodeBuilt {
-            node: job.node,
-            result: Err(refusal),
-            pieces: job.pieces.clone(),
-            held: HeldAfter::AsBefore,
-            made: Made::ByOperation,
-        }
+        NodeBuilt { node: job.node, result: Err(refusal), pieces: job.pieces.clone(), held: HeldAfter::AsBefore }
     }
 }
 
@@ -130,33 +110,8 @@ fn solid_count(session: &dyn KernelSession, body: qymcad_kernel_port::BodyKey) -
     }
 }
 
-/// THE BODIES A FILE KEPT, TAKEN AS LANDED: each held body of the node described as its landing - its mesh, its lines,
-/// its vertices named - without the node's operation run again. What opening a file of the released program does with
-/// the shapes it kept: they were made by these very nodes, and building them again cost 2-20 s on the shipped examples.
-fn taken(session: &mut dyn KernelSession, job: &NodeJob) -> NodeBuilt {
-    let book = job.op.roles.book.lookup();
-    let mut bodies = Vec::with_capacity(job.from_file.len());
-    for key in &job.from_file {
-        let Ok(kernel) = key.kernel() else { continue };
-        match session.describe(kernel, book) {
-            Ok(landed) => bodies.push(described(session, *key, landed)),
-            Err(refusal) => return NodeBuilt::refused(job, refused(job.node, refusal)),
-        }
-    }
-    NodeBuilt {
-        node: job.node,
-        result: Ok(bodies),
-        pieces: job.pieces.clone(),
-        held: HeldAfter::AsBefore,
-        made: Made::FromFile,
-    }
-}
-
 /// Builds `job` on `session`.
 pub(crate) fn build(session: &mut dyn KernelSession, job: &NodeJob, stop: &dyn Stop) -> NodeBuilt {
-    if !job.from_file.is_empty() {
-        return taken(session, job);
-    }
     let node = job.node;
     let source_pieces = match job.parting {
         Parting::Parts | Parting::OnePiece => job.op.source.map_or(0, |source| solid_count(session, source)),
@@ -182,13 +137,7 @@ pub(crate) fn build(session: &mut dyn KernelSession, job: &NodeJob, stop: &dyn S
     };
     if parts.len() < 2 {
         let body = described(session, own, landed);
-        return NodeBuilt {
-            node,
-            result: Ok(vec![body]),
-            pieces: PieceMemo::default(),
-            held: HeldAfter::AsBefore,
-            made: Made::ByOperation,
-        };
+        return NodeBuilt { node, result: Ok(vec![body]), pieces: PieceMemo::default(), held: HeldAfter::AsBefore };
     }
     part(session, job, &parts, stop)
 }
@@ -200,13 +149,7 @@ fn passed_through(session: &mut dyn KernelSession, job: &NodeJob, pieces: usize,
     let refusal = RebuildRefusal::BodyInPieces { pieces }.of_node(node);
     let dropped = |session: &mut dyn KernelSession| {
         session.drop_body(job.op.body);
-        NodeBuilt {
-            node,
-            result: Err(refusal.clone()),
-            pieces: job.pieces.clone(),
-            held: HeldAfter::Nothing,
-            made: Made::ByOperation,
-        }
+        NodeBuilt { node, result: Err(refusal.clone()), pieces: job.pieces.clone(), held: HeldAfter::Nothing }
     };
     let Some(source) = job.op.source else { return dropped(session) };
     let copy = BodyOperation {
@@ -224,7 +167,6 @@ fn passed_through(session: &mut dyn KernelSession, job: &NodeJob, pieces: usize,
                 result: Err(refusal.clone()),
                 pieces: job.pieces.clone(),
                 held: HeldAfter::Source(Box::new(body)),
-                made: Made::ByOperation,
             }
         }
         Err(_) => dropped(session),
@@ -380,5 +322,5 @@ fn part(session: &mut dyn KernelSession, job: &NodeJob, parts: &[SolidInfo], sto
     let mut result: Vec<LandedBody> = own.into_iter().collect();
     bodies.sort_by_key(|b| b.key.slot);
     result.append(&mut bodies);
-    NodeBuilt { node, result: Ok(result), pieces, held: HeldAfter::AsBefore, made: Made::ByOperation }
+    NodeBuilt { node, result: Ok(result), pieces, held: HeldAfter::AsBefore }
 }

@@ -71,7 +71,7 @@ pub use chain::{part_body_after, part_body_of, passed_on};
 pub use derive::{EmbeddedFiles, RebuildWatch, derive};
 pub use derived::{
     AssemblyDerived, AssemblyFault, BodyDerived, DatumPlace, Derived, DerivedRev, Found, FoundBy, Kept, KeptNote,
-    KeptVerdicts, NodeDerived, NodeNote, NodeOutcome, PieceAt, PieceMemo, SettledCopy, ShapeHeld, Sheetness,
+    NodeDerived, NodeNote, NodeOutcome, PieceAt, PieceMemo, SavedBodies, SettledCopy, ShapeHeld, Sheetness,
     SketchDerived, SketchSettled, SlotOf, SurfacePlace, TangentPlaces, ToLay, UnbuiltCause,
 };
 pub use export::{ExportItem, ExportSet, ExportShape, ExportTarget, export_set};

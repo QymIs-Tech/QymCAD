@@ -53,7 +53,7 @@ fn found_by_place(derived: &Derived, node: &Node) -> Vec<Rebind> {
                 .iter()
                 .filter_map(|note| match note {
                     NodeNote::FoundByPlace { was, now } => Some(Rebind { was: *was, now: *now }),
-                    NodeNote::Landing(_) | NodeNote::Kept(_) => None,
+                    NodeNote::Landing(_) | NodeNote::Kept(_) | NodeNote::RebuiltOtherwise { .. } => None,
                 })
                 .collect()
         })

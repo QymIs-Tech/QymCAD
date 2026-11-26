@@ -417,9 +417,7 @@ impl<'a> Pass<'a> {
         let translated = translate(&ctx, node, self.graph.seats.get(&id));
         match translated {
             Ok(Some(t)) => {
-                let from_file: Vec<BodyKey> = watch.from_file.iter().filter(|key| key.node == id).copied().collect();
-                // a body taken as landed is described where it is held: in the parcel of the node
-                let read = self.graph.bodies.get(&id).into_iter().flatten().chain(&from_file);
+                let read = self.graph.bodies.get(&id).into_iter().flatten();
                 let reads: Vec<KernelKey> = read.filter_map(|b| b.kernel().ok()).collect();
                 let pieces = self.memo.node(id).map(|n| n.pieces.clone()).unwrap_or_default();
                 self.found.insert(id, t.found);
@@ -431,7 +429,6 @@ impl<'a> Pass<'a> {
                     dropped: t.dropped,
                     pieces,
                     reads,
-                    from_file,
                 }))
             }
             Ok(None) => {

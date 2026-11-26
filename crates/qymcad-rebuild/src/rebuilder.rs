@@ -31,8 +31,8 @@ use qymcad_threads::ThreadBudget;
 use crate::derive::{Given, derive_from};
 use crate::derived::{Settle, ShapesNow};
 use crate::{
-    AskAnswer, BodyKey, Derived, EmbeddedFiles, FrameOf, ImportReads, KeptVerdicts, KernelHost, RebuildEnd,
-    RebuildReport, RebuildWatch, ShapeHeld, Sheetness,
+    AskAnswer, BodyKey, Derived, EmbeddedFiles, FrameOf, ImportReads, KernelHost, RebuildEnd, RebuildReport,
+    RebuildWatch, SavedBodies, ShapeHeld, Sheetness,
 };
 
 /// A run holds the kernel session: what the session's pool cannot move under.
@@ -165,12 +165,11 @@ pub struct Rebuilder {
     wanted: BTreeSet<BodyKey>,
     tried: Tried,
     settled_for: Option<DocRev>,
-    /// The bodies a file kept, held by the session and not yet derived ([`Rebuilder::take_from_file`]).
-    from_file: Arc<BTreeSet<BodyKey>>,
-    /// The verdicts the same file kept of its nodes, said by the run that takes its bodies.
-    kept: Arc<KeptVerdicts>,
     /// The sketch open for editing: a run builds only the nodes it stands on ([`crate::Settle`] `Held`).
     hold: Option<Id<qymcad_doc::SketchRec>>,
+    /// The volumes of the bodies a file of an earlier schema kept: the next run that lands compares the bodies it
+    /// makes with them ([`Rebuilder::compare_with`]).
+    saved: Arc<SavedBodies>,
 }
 
 impl core::fmt::Debug for Rebuilder {
@@ -209,9 +208,8 @@ impl Rebuilder {
             wanted: BTreeSet::new(),
             tried: Tried::default(),
             settled_for: None,
-            from_file: Arc::new(BTreeSet::new()),
-            kept: Arc::new(KeptVerdicts::default()),
             hold: None,
+            saved: Arc::new(SavedBodies::default()),
         }
     }
 
@@ -223,14 +221,11 @@ impl Rebuilder {
         self.hold = sketch;
     }
 
-    /// THE BODIES A FILE KEPT, now held by the session (`KernelSession::load_released`): the next run derives every
-    /// node as it does, but a node whose bodies these are takes them as landed instead of running its operation. Once
-    /// a run of every node lands, they are derived and the runs after it build by the operations again. `kept` are the
-    /// verdicts the file kept of its nodes: that run says them ([`KeptVerdicts`]).
-    pub fn take_from_file(&mut self, bodies: BTreeSet<BodyKey>, kept: KeptVerdicts) {
-        self.from_file = Arc::new(bodies);
-        self.kept = Arc::new(kept);
-        self.everything();
+    /// THE BODIES A FILE OF AN EARLIER SCHEMA KEPT, compared with what the next run that lands makes of them: a body
+    /// whose volume stands off the one the file kept says so at its node ([`crate::NodeNote::RebuiltOtherwise`]). The
+    /// document is rebuilt on opening; what the file kept is shown until the run lands and measured against it.
+    pub fn compare_with(&mut self, saved: SavedBodies) {
+        self.saved = Arc::new(saved);
     }
 
     /// THE KERNEL MOVED TO ANOTHER POOL: the program's pool was started again with another size, and the document's
@@ -418,9 +413,8 @@ impl Rebuilder {
             files: Arc::clone(&self.files),
             imports: Arc::clone(&self.imports),
             blobs: Arc::clone(&self.blobs),
-            from_file: Arc::clone(&self.from_file),
-            kept: Arc::clone(&self.kept),
             hold: self.hold,
+            saved: Arc::clone(&self.saved),
         };
         let job = move |watch: &JobWatch<'_>| JobEnd::Finished(T::from(Rebuilt { derived: given.run(watch) }));
         let spec =
@@ -484,9 +478,8 @@ impl Rebuilder {
             RebuildLanding::Finished(rebuilt) => {
                 let Rebuilt { derived } = *rebuilt;
                 self.memo = Arc::new(derived);
-                // the bodies a file kept are derived now: what is built next is built by the operations
-                self.from_file = Arc::new(BTreeSet::new());
-                self.kept = Arc::new(KeptVerdicts::default());
+                // compared once: the bodies a file kept stand behind the first run that lands
+                self.saved = Arc::new(SavedBodies::default());
                 self.forget_held();
                 let current = self.head.as_ref().is_some_and(|h| self.memo.for_doc() == Some(h.rev));
                 current.then(|| Arc::clone(&self.memo))
@@ -596,9 +589,8 @@ struct RunGiven {
     files: Arc<dyn EmbeddedFiles + Send>,
     imports: Arc<ImportReads>,
     blobs: Arc<BTreeMap<KernelKey, BodyBlob>>,
-    from_file: Arc<BTreeSet<BodyKey>>,
-    kept: Arc<KeptVerdicts>,
     hold: Option<Id<qymcad_doc::SketchRec>>,
+    saved: Arc<SavedBodies>,
 }
 
 impl RunGiven {
@@ -610,8 +602,7 @@ impl RunGiven {
             threads: &self.threads,
             files: self.files.as_ref(),
             imports: self.imports.as_ref(),
-            from_file: self.from_file.as_ref(),
-            kept: self.kept.as_ref(),
+            saved: self.saved.as_ref(),
         };
         let given = Given { blobs: &self.blobs, hold: self.hold };
         self.kernel.with(|session| {

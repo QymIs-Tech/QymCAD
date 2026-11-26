@@ -208,9 +208,6 @@ The jobs of the files service: every touch of the disk the session makes runs he
 - `pub(crate) enum LoadPurpose` - Why a document is read.
 - `pub(crate) struct LoadWork` - What a load reads.
 - `pub(crate) enum CacheGot` - What the cache section of a bundle read gave.
-- `pub(crate) struct ReleasedShapes` - The shapes a file of the released program kept of its bodies, each under the body it became, and the names they are read by: held by the document's kernel session as the file opens, and taken as landed by the first rebuild rather than built again by their nodes.
-- `fn released_shapes(kept: &KeptGeometry) -> Option<ReleasedShapes>` - The shapes `kept` holds of the released kernel; `None` when it holds none, or when it holds the shapes of some bodies of its nodes and not of others: a node whose body the file did not keep would be built by this build's operations on a body the released kernel made, and stand otherwise than either program builds it.
-- `fn kept_note(warning: qymcad_compat::KeptWarning) -> KeptNote` - The note of the rebuild a warning the released program kept is said by.
 - `pub(crate) struct LoadedFile` - A bundle read.
 - `pub(crate) fn load_job(work: LoadWork) -> Box<dyn Job<JobOut>>` - The load job.
 - `fn load(work: LoadWork) -> Result<LoadedFile, FileRefusal>`

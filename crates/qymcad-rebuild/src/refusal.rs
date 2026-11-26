@@ -13,9 +13,6 @@ use qymcad_phrase::{Arg, Notice, Phrase, Said, Tone, key};
 /// A reason the rebuild gives itself.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RebuildRefusal {
-    /// The released program refused the node in its last rebuild, as the file it saved keeps; its body as the file
-    /// kept it stands until this build rebuilds it.
-    ReleasedRefused,
     /// The id of the node is too large to be packed into a kernel key with its slot.
     BodyKeyTooLarge {
         /// The node.
@@ -217,7 +214,6 @@ impl Said for RebuildRefusal {
     #[expect(clippy::too_many_lines, reason = "one arm per refusal reads as the table of every refusal's words")]
     fn phrase(&self) -> Phrase {
         match self {
-            RebuildRefusal::ReleasedRefused => Phrase::new(key!("rebuild-released-refused")),
             RebuildRefusal::BodyKeyTooLarge { node } => {
                 Phrase::new(key!("rebuild-body-key-too-large")).with("node", id_arg(AnyId::Node(*node)))
             }
@@ -326,8 +322,7 @@ impl Said for RebuildRefusal {
             RebuildRefusal::ImportUnread(error) => error.tone(),
             RebuildRefusal::NameClash(clash) => clash.tone(),
             RebuildRefusal::BodyKeyTooLarge { .. } | RebuildRefusal::ParcelLost => Tone::Error,
-            RebuildRefusal::ReleasedRefused
-            | RebuildRefusal::InputGone { .. }
+            RebuildRefusal::InputGone { .. }
             | RebuildRefusal::InputOtherPart { .. }
             | RebuildRefusal::NoPartBody
             | RebuildRefusal::InputNotBuilt { .. }

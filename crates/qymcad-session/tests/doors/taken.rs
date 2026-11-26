@@ -1,6 +1,6 @@
-//! A file of the released program opens with the bodies its shapes kept: the released kernel's shapes are held at once
-//! and the first rebuild takes them as the landings of the nodes that made them, so no operation runs on opening; the
-//! bodies are the file's, every name the document refers to is held, and the first edit builds only what it changes.
+//! A file of the released program opens rebuilt: its kept meshes are shown until the rebuild lands, and every body the
+//! file kept stands as it did, or its node says it is rebuilt otherwise (`NodeNote::RebuiltOtherwise`); every name the
+//! document refers to is held, and the first edit builds only what it changes.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -47,7 +47,8 @@ fn kept_volumes(bytes: &[u8]) -> Vec<KeptVolume> {
 }
 
 #[test]
-fn a_released_file_opens_with_the_bodies_it_kept_and_its_first_edit_builds_only_what_it_changes() {
+fn a_released_file_opens_rebuilt_each_kept_body_standing_or_said_rebuilt_otherwise_and_its_first_edit_builds_only_what_it_changes()
+ {
     let examples = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     let mut faults = Vec::new();
     for name in ["cooler.qcad", "Filter-v2.qcad", "propeller.qcad"] {
@@ -62,19 +63,21 @@ fn a_released_file_opens_with_the_bodies_it_kept_and_its_first_edit_builds_only_
         let read = bench.session.read();
         let derived = read.derived();
         let at_open = derived.report().clone();
-        let taking: BTreeSet<_> = kept.iter().map(|k| k.key.node).collect();
-        if usize::try_from(at_open.taken).ok() != Some(taking.len()) {
-            faults.push(format!("{name}: {} nodes took their bodies, {} kept them", at_open.taken, taking.len()));
-        }
         for body in &kept {
             let Some(derived_body) = derived.body(body.key) else {
                 faults.push(format!("{name}: body {:?} is not derived", body.key));
                 continue;
             };
             let volume = derived_body.built.mesh().volume();
-            if (volume - body.volume).abs() > VOLUME_SHARE * body.volume.abs() {
-                faults
-                    .push(format!("{name}: body {:?} is {volume:.3} mm^3, the file kept {:.3}", body.key, body.volume));
+            let said = derived.nodes().get(&body.key.node).is_some_and(|node| {
+                node.notes.iter().any(|note| matches!(note, qymcad_rebuild::NodeNote::RebuiltOtherwise { .. }))
+            });
+            let stands = (volume - body.volume).abs() <= VOLUME_SHARE * body.volume.abs();
+            if stands == said {
+                faults.push(format!(
+                    "{name}: body {:?} is {volume:.3} mm^3, the file kept {:.3}, said rebuilt otherwise: {said}",
+                    body.key, body.volume
+                ));
             }
         }
         let mut held = BTreeSet::new();
@@ -104,15 +107,11 @@ fn a_released_file_opens_with_the_bodies_it_kept_and_its_first_edit_builds_only_
         let edited = began.elapsed();
         let at_edit = bench.session.read().derived().report().clone();
         println!(
-            "{name}: opened in {opened:?} ({} of {nodes} nodes derived, {} taken from the file), first edit in \
-             {edited:?} ({} built)",
-            at_open.built, at_open.taken, at_edit.built
+            "{name}: opened in {opened:?} ({} of {nodes} nodes built), first edit in {edited:?} ({} built)",
+            at_open.built, at_edit.built
         );
-        if at_edit.taken != 0 || usize::try_from(at_edit.built).is_ok_and(|built| built >= nodes) {
-            faults.push(format!(
-                "{name}: the first edit built {} of {nodes} nodes, {} taken",
-                at_edit.built, at_edit.taken
-            ));
+        if usize::try_from(at_edit.built).is_ok_and(|built| built >= nodes) {
+            faults.push(format!("{name}: the first edit built {} of {nodes} nodes", at_edit.built));
         }
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
