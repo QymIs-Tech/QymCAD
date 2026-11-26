@@ -61,6 +61,29 @@ pub(super) fn block_with_hole(driver: &mut Driver, setup: Setup) -> Result<(), D
     hole(driver, TOP, HoleSize { diameter: 20.0, depth: THROUGH })
 }
 
+/// A plate 60 x 40 x 10 with a boss R8, 20 high, standing on three of its corners - (0, 0), (60, 0), (30, 40) - and
+/// joined to it: 34053.0965 mm^3.
+pub(super) fn plate_with_bosses(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+    new_part(driver, setup)?;
+    block(driver, Corners { from: Point2 { x: 0.0, y: 0.0 }, to: Point2 { x: 60.0, y: 40.0 } }, 10.0)?;
+    sketch_on(driver, plane_xy())?;
+    for centre in [Point2 { x: 0.0, y: 0.0 }, Point2 { x: 60.0, y: 0.0 }, Point2 { x: 30.0, y: 40.0 }] {
+        circle(driver, centre, 8.0)?;
+    }
+    driver.finish_open()?;
+    extrude(driver, 20.0)
+}
+
+/// The block with a boss 20 x 10 x 10 on its top at (10, 10) and a bore 4 across, 15 deep, down the middle of the boss.
+pub(super) fn block_with_boss_and_bore(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+    block_fixture(driver, setup)?;
+    sketch_on(driver, Aim::Face(TOP))?;
+    rectangle(driver, Corners { from: Point2 { x: 10.0, y: 10.0 }, to: Point2 { x: 30.0, y: 20.0 } })?;
+    driver.finish_open()?;
+    extrude(driver, 10.0)?;
+    hole(driver, Point3 { x: 20.0, y: 15.0, z: 20.0 }, HoleSize { diameter: 4.0, depth: 15.0 })
+}
+
 /// The block drilled right through at (20, 15) with the tap drill of M20, 17.5 across.
 pub(super) fn block_tapped_for_m20(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
     block_fixture(driver, setup)?;

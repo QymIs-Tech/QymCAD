@@ -73,6 +73,10 @@ pub enum Fixture {
     BlockWithPosts,
     /// The block drilled right through at (20, 15), 20 across.
     BlockWithHole,
+    /// A plate 60 x 40 x 10 with a boss R8, 20 high, standing on three of its corners, joined to it.
+    PlateWithBosses,
+    /// The block with a boss 20 x 10 x 10 on its top at (10, 10) and a bore 4 across, 15 deep, at (20, 15) on the boss.
+    BlockWithBossAndBore,
     /// The block drilled right through at (20, 15) with the tap drill of M20, 17.5 across.
     BlockTappedForM20,
     /// A cylinder 20 across and 10 high standing on XY about (20, 15).
@@ -125,7 +129,7 @@ pub enum Fixture {
 
 impl Fixture {
     /// Every fixture.
-    pub const ALL: [Fixture; 45] = [
+    pub const ALL: [Fixture; 47] = [
         Fixture::RectangleInSketch,
         Fixture::SizedRectangleInSketch,
         Fixture::RectangleSidePicked,
@@ -149,6 +153,8 @@ impl Fixture {
         Fixture::Block,
         Fixture::BlockWithPosts,
         Fixture::BlockWithHole,
+        Fixture::PlateWithBosses,
+        Fixture::BlockWithBossAndBore,
         Fixture::BlockTappedForM20,
         Fixture::CylinderBody,
         Fixture::BlockAndTwoSheets,
@@ -200,6 +206,8 @@ impl Fixture {
             Fixture::Block => "block",
             Fixture::BlockWithPosts => "block-with-posts",
             Fixture::BlockWithHole => "block-with-hole",
+            Fixture::PlateWithBosses => "plate-with-bosses",
+            Fixture::BlockWithBossAndBore => "block-with-boss-and-bore",
             Fixture::BlockTappedForM20 => "block-tapped-for-m20",
             Fixture::CylinderBody => "cylinder-body",
             Fixture::BlockAndTwoSheets => "block-and-two-sheets",
@@ -283,7 +291,12 @@ impl Fixture {
     /// The first gesture of the building that could not be made.
     pub fn build_in(self, driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
         driver.forget_kept();
-        self.laid_in(driver, setup)
+        self.laid_in(driver, setup)?;
+        // the work over the part is done at the assembly: stepped back up out of the part the fixture stands in
+        if setup.place == Place::AssemblyOverPart {
+            driver.finish_open()?;
+        }
+        Ok(())
     }
 
     /// The fixture laid as `setup` places it, the choices the tools keep forgotten before ([`Fixture::build_in`]).
@@ -312,6 +325,8 @@ impl Fixture {
             Fixture::Block => part::block_fixture(driver, setup),
             Fixture::BlockWithPosts => part::block_with_posts(driver, setup),
             Fixture::BlockWithHole => part::block_with_hole(driver, setup),
+            Fixture::PlateWithBosses => part::plate_with_bosses(driver, setup),
+            Fixture::BlockWithBossAndBore => part::block_with_boss_and_bore(driver, setup),
             Fixture::BlockTappedForM20 => part::block_tapped_for_m20(driver, setup),
             Fixture::CylinderBody => part::cylinder_body(driver, setup),
             Fixture::BlockAndTwoSheets => part::block_and_two_sheets(driver, setup),

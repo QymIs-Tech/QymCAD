@@ -742,6 +742,7 @@ fn built() -> Result<Built, KitFault> {
             clicks: vec![Aim::Face(FIRST_TOP), Aim::Face(FIRST_FRONT)],
             // the second anchor on the part of the first is not taken: the joint waits for the other part
             outcome: SequenceOutcome::Holds(vec![SlotHeld { slot: keys.first.clone(), count: 1 }]),
+            switch: None,
         }],
         follows: Follows::default(),
     })?;

@@ -1,14 +1,14 @@
 //! WHAT A BLEND LIGHTS IN THE VIEW BEFORE ENTER, driven through the window: the edge its refusal names, and the chain
 //! of tangent edges it takes. A REFUSED BLEND LIGHTS ITS EDGE: on the block 40 x 30 x 10 the top front edge
 //! taken by the fillet, and by the chamfer, at a size the faces hold shows no colour of a refusal; at 12, past the 10
-//! of the front face, the edge the refusal names stands lit in the colour of a refusal said in words (the fillet
+//! of the front face - the fillet with its surface kept, since kept on its edge it rolls on the bottom edge - the edge the refusal names stands lit in the colour of a refusal said in words (the fillet
 //! refused as past its faces, the chamfer as a leg too big, the edge named by the kernel); brought back to 2, the light
 //! goes.
 
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point3;
 use qymcad_raster::{PixelAt, Rgba8};
-use qymcad_tool::{Aim, Code, FieldKey, code};
+use qymcad_tool::{Aim, Code, FieldKey, Lit, SwitchIs, SwitchKey, code};
 
 use crate::start;
 
@@ -72,6 +72,14 @@ pub(crate) fn pixels_along(driver: &Driver, line: ScreenLine, colour: egui::Colo
     count
 }
 
+/// "Keep the surface" ticked on the fillet in hand: kept on its edge a rounding past the 10 of the front rolls on the
+/// bottom front edge and builds; kept on its surface it is refused.
+fn kept_on_surface(driver: &mut Driver) {
+    let surface = SwitchIs { key: SwitchKey::of(code!("keep-surface")), is: Lit::On };
+    driver.set_switch(&surface).expect("the surface kept");
+    driver.settle().expect("settled");
+}
+
 /// A blend of the table: its tool and its size field.
 #[derive(Clone, Debug)]
 struct Form {
@@ -103,6 +111,9 @@ fn a_blend_refused_lights_the_edge_it_names_in_the_colour_of_a_refusal() {
         driver.take(&tool).expect("taken");
         driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the top front edge clicked");
         driver.settle().expect("settled");
+        if form.tool == code!("fillet") {
+            kept_on_surface(&mut driver);
+        }
         // the pointer off the body, so that what the view lights on the edge is the tool's and not the pointer's
         let off = driver.on_screen(OFF_THE_BODY).expect("a place off the body on the screen");
         driver.rest_over(off);
@@ -168,8 +179,8 @@ fn the_tangent_chain_a_fillet_takes_is_lit_before_enter_and_not_unticked() {
 const GHOST_FROM: Point3 = Point3 { x: 5.0, y: 3.515, z: 6.485 };
 const GHOST_TO: Point3 = Point3 { x: 35.0, y: 3.515, z: 6.485 };
 
-/// THE GHOST OF A ROUNDING REFUSED: the fillet of the top front edge of the block at R12, past the 10 of its front, is
-/// refused, and the tool holds the ghost of the rounding asked - the ribbon of its rolling ball along the edge the
+/// THE GHOST OF A ROUNDING REFUSED: the fillet of the top front edge of the block at R12 kept on its surface, past the 10
+/// of its front, is refused, and the tool holds the ghost of the rounding asked - the ribbon of its rolling ball along the edge the
 /// refusal names - drawn in the colour of a refusal over the middle of its arc; at R2, which builds, no ghost is held
 /// and none drawn.
 #[test]
@@ -181,6 +192,7 @@ fn a_rounding_refused_shows_the_ghost_of_the_radius_asked_along_its_edge() {
     driver.take(&tool).expect("taken");
     driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the top front edge clicked");
     driver.settle().expect("settled");
+    kept_on_surface(&mut driver);
     let off = driver.on_screen(OFF_THE_BODY).expect("a place off the body on the screen");
     driver.rest_over(off);
     let mut seen = Vec::new();
@@ -220,4 +232,63 @@ struct GhostSeen {
 enum Held {
     Ghost,
     Nothing,
+}
+
+/// What the preview of the tool in hand holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PreviewHeld {
+    /// The body the trial built.
+    Body,
+    /// The ghost of a rounding refused.
+    Ghost,
+    /// Neither.
+    Nothing,
+}
+
+/// What the preview of the tool in hand holds once the trial of the value typed answered.
+fn preview_held(driver: &mut Driver, radius: &str) -> PreviewHeld {
+    driver.type_field(&FieldKey::of(code!("radius")), radius).expect("the radius typed");
+    driver.settle().expect("the trial answered");
+    driver.frames_seen(FRAMES_AFTER, |_| {});
+    let held = driver.harness().held(|tool| {
+        if matches!(tool.preview, Some(qymcad_ops::Preview::Body(_))) {
+            PreviewHeld::Body
+        } else if tool.ghost.is_some() {
+            PreviewHeld::Ghost
+        } else {
+            PreviewHeld::Nothing
+        }
+    });
+    held.unwrap_or(PreviewHeld::Nothing)
+}
+
+/// THE PREVIEW OF A ROUNDING REOPENED: the fillet R2 of the top front edge of the block, applied and reopened by its
+/// row, holds the body of its trial at once, with no value typed; 3 typed and 2 typed back, the body again; 12, past
+/// the 10 of the front with the surface kept, the ghost of the refusal. Reported behaviour: a feature reopened showed no preview until its
+/// value changed, and none when the old value was typed back.
+#[test]
+fn a_rounding_reopened_previews_its_own_value_and_the_value_typed_back() {
+    let mut driver = start("reopened-preview");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let tool = driver.tool("part", code!("fillet")).expect("the fillet");
+    driver.take(&tool).expect("taken");
+    driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the top front edge clicked");
+    kept_on_surface(&mut driver);
+    driver.type_field(&FieldKey::of(code!("radius")), "2").expect("the radius typed");
+    driver.enter().expect("Enter");
+    driver.put_down().expect("put down");
+    let node = driver.last_node(Some(qymcad_doc::FeatureCode::Fillet)).expect("the rounding");
+    driver.open_row(node).expect("reopened");
+    driver.settle().expect("the trial answered");
+    driver.frames_seen(FRAMES_AFTER, |_| {});
+    let reopened = driver
+        .harness()
+        .held(|tool| matches!(tool.preview, Some(qymcad_ops::Preview::Body(_))))
+        .is_some_and(|body| body);
+    let seen: Vec<PreviewHeld> = ["3", "2", "12"].into_iter().map(|radius| preview_held(&mut driver, radius)).collect();
+    driver.quit();
+    assert!(
+        reopened && seen == [PreviewHeld::Body, PreviewHeld::Body, PreviewHeld::Ghost],
+        "reopened with a body: {reopened}; at 3, 2 and 12: {seen:?}"
+    );
 }

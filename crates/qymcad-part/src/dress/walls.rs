@@ -534,13 +534,67 @@ fn taller_cylinder(rise: f64) -> Outcome {
     cylinder::within(cylinder::RoundBody { volume: PI * cylinder::RADIUS * cylinder::RADIUS * height, height })
 }
 
-/// The case of a tool of a face on the cylinder of the fixture, its top clicked, making `outcome`.
-fn on_cylinder(outcome: Outcome) -> Result<FixtureCase, PartFault> {
+/// The case of a tool of a face on the cylinder of the fixture, its top clicked, in `mode` where one is asked, making
+/// `outcome`.
+fn on_cylinder(outcome: Outcome, mode: Option<ModeIs>) -> Result<FixtureCase, PartFault> {
     Ok(FixtureCase {
         fixture: kit::cylinder_fixture()?,
         picks: vec![Aim::Face(cylinder::TOP)],
         outcome: ModeOutcome::Builds(outcome),
+        mode,
+        setup: qymcad_tool::FixtureSetup::default(),
+    })
+}
+
+/// How far a wall stands out of a surface and how far in, mm.
+#[derive(Clone, Copy, Debug)]
+struct WallSides {
+    out: f64,
+    inside: f64,
+}
+
+/// The cylinder of the fixture opened at its top and walled out by `out` and in by `inside` from its side and its
+/// bottom: the wall between the cylinder grown by `out` and the cavity shrunk by `inside`, its rim level with the top.
+fn walled_cylinder(sides: WallSides) -> Outcome {
+    let WallSides { out, inside } = sides;
+    let r = cylinder::RADIUS;
+    let h = cylinder::HEIGHT;
+    let volume = PI * ((r + out).powi(2) * (h + out) - (r - inside).powi(2) * (h - inside));
+    let at = cylinder::TOP;
+    let bounds = qymcad_math::Box3::of_points([
+        Point3 { x: at.x - r - out, y: at.y - r - out, z: -out },
+        Point3 { x: at.x + r + out, y: at.y + r + out, z: h },
+    ]);
+    Outcome::Body(qymcad_tool::BodyOutcome { volume, faces: None, edges: None, bounds })
+}
+
+/// The least and the most a cavity can take, mm^3.
+#[derive(Clone, Copy, Debug)]
+struct CavityBetween {
+    least: f64,
+    most: f64,
+}
+
+/// The plate with bosses of its fixture (34053.0965 mm^3), opened at the top of the plate and walled 2 inward: the
+/// cavity lies between a model leaving out the walls of the bosses under the open rim (12285.6 mm^3) and one rounding
+/// them at 2 (13094.6), so the wall holds 34053.0965 less a cavity between the two - the middle within half the span.
+/// Reported behaviour: such a part of the person's own was refused, "the result is no whole body".
+fn on_plate_with_bosses() -> Result<FixtureCase, PartFault> {
+    let body = 34_053.096_5;
+    let cavity = CavityBetween { least: 12_285.6, most: 13_094.6 };
+    let wall = body - f64::midpoint(cavity.least, cavity.most);
+    let bounds =
+        qymcad_math::Box3::of_points([Point3 { x: -8.0, y: -8.0, z: 0.0 }, Point3 { x: 68.0, y: 48.0, z: 20.0 }]);
+    let outcome = Outcome::Body(qymcad_tool::BodyOutcome { volume: wall, faces: None, edges: None, bounds });
+    Ok(FixtureCase {
+        fixture: kit::plate_with_bosses_fixture()?,
+        picks: vec![Aim::Face(Point3 { x: 30.0, y: 15.0, z: 10.0 })],
+        outcome: ModeOutcome::Builds(Outcome::Within(Box::new(qymcad_tool::Within {
+            outcome,
+            within: 0.5 * (cavity.most - cavity.least),
+        }))),
         mode: None,
+        setup: qymcad_tool::FixtureSetup::default(),
     })
 }
 
@@ -584,7 +638,14 @@ pub(super) fn shell(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
     // bottom.
     let inner = cylinder::RADIUS - WALL;
     let cavity = PI * inner * inner * (cylinder::HEIGHT - WALL);
-    contract.fixtures = vec![on_cylinder(cylinder::at_height(cylinder::volume() - cavity))?];
+    let side = |choice: &ChoiceKey| Some(ModeIs { group: recipe.side.clone(), choice: choice.clone() });
+    contract.fixtures = vec![
+        on_cylinder(cylinder::at_height(cylinder::volume() - cavity), None)?,
+        // grown out by the wall: pi (12^2 x 12 - 10^2 x 10); centred, half of it each way: pi (11^2 x 11 - 9^2 x 9)
+        on_cylinder(walled_cylinder(WallSides { out: WALL, inside: 0.0 }), side(&recipe.outward))?,
+        on_cylinder(walled_cylinder(WallSides { out: half, inside: half }), side(&recipe.centred))?,
+        on_plate_with_bosses()?,
+    ];
     Ok(Dressing { tool: Dressed::tool(recipe), contract })
 }
 
@@ -618,7 +679,7 @@ pub(super) fn thicken(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
     })?;
     contract.typical = vec![FieldCase { field: recipe.number.clone(), typical: WALL, outcome: raised(BLOCK, WALL) }];
     contract.reopened = vec![FieldCase { field: recipe.number.clone(), typical: PLATE_REOPENED, outcome: changed }];
-    contract.fixtures = vec![on_cylinder(taller_cylinder(WALL))?];
+    contract.fixtures = vec![on_cylinder(taller_cylinder(WALL), None)?];
     Ok(Dressing { tool: Dressed::tool(recipe), contract })
 }
 
@@ -654,7 +715,7 @@ pub(super) fn push_face(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
     contract.reopened = vec![FieldCase { field: recipe.number.clone(), typical: PUSH_REOPENED, outcome: changed }];
     contract.kernel_refusal =
         Some(RefusalCase { field: recipe.number.clone(), value: PUSH_THROUGH, refused: RefusalKind::Kernel });
-    contract.fixtures = vec![on_cylinder(taller_cylinder(PUSH))?];
+    contract.fixtures = vec![on_cylinder(taller_cylinder(PUSH), None)?];
     Ok(Dressing { tool: Dressed::tool(recipe), contract })
 }
 

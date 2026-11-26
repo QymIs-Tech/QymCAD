@@ -46,6 +46,29 @@ fn chamfered(size: BlockSize, d: f64) -> Outcome {
     kit::in_block(Size { volume, faces: 7, edges: 15 }, size)
 }
 
+/// The block with the four edges of its top bevelled by the leg `d` by a rule kept to the top, the upright edges sharp:
+/// a prism of d^2 / 2 along each edge, less what two prisms take twice at each corner of the top, d^3 / 3 there.
+fn top_bevelled(d: f64) -> Outcome {
+    let perimeter = 2.0 * (BLOCK.width + BLOCK.depth);
+    let taken = d * d / 2.0 * perimeter - 4.0 * d.powi(3) / 3.0;
+    kit::volume_in_block(BLOCK.volume() - taken, BLOCK)
+}
+
+/// The rule "every edge" kept to the top clicked bevels its four edges; kept to the features of the top - the block's
+/// one - every edge of the block.
+fn rule_sequences() -> Result<Vec<SequenceCase>, PartFault> {
+    let rule = super::super::rule::Rule::new()?;
+    let top = vec![Aim::Face(BLOCK.top())];
+    Ok(vec![
+        rule.every_on(
+            super::super::rule::RuleScope::Faces,
+            top.clone(),
+            SequenceOutcome::Builds(top_bevelled(CHAMFER_LEG)),
+        ),
+        rule.every_on(super::super::rule::RuleScope::Features, top, SequenceOutcome::Builds(all_bevelled(CHAMFER_LEG))),
+    ])
+}
+
 /// The two legs of a bevel, mm.
 #[derive(Clone, Copy)]
 struct TwoLegs {
@@ -105,6 +128,41 @@ fn blended(cut: &CornerCut) -> Outcome {
 /// The setback the contracts type into a chamfer reopened.
 const CHAMFER_REOPENED: f64 = 2.0;
 
+/// What the chamfer's ordinary values make and what the value it is reopened with makes.
+struct Outcomes {
+    cut: Outcome,
+    changed: Outcome,
+}
+
+/// The typical values of the chamfer's fields: its legs and angle, the setback, and the sizes of the edge picked of
+/// its own.
+fn typical_cases(recipe: &Chamfer, outcomes: &Outcomes) -> Vec<FieldCase> {
+    let Outcomes { cut, changed } = outcomes;
+    vec![
+        FieldCase { field: recipe.leg.clone(), typical: CHAMFER_LEG, outcome: cut.clone() },
+        FieldCase { field: recipe.leg2.clone(), typical: CHAMFER_LEG, outcome: cut.clone() },
+        FieldCase { field: recipe.angle.clone(), typical: CHAMFER_ANGLE, outcome: cut.clone() },
+        // one edge has no corner of three: blended it is cut alike
+        FieldCase { field: recipe.setback.clone(), typical: CORNER_SETBACK, outcome: cut.clone() },
+        // the edge picked given a leg of its own, the switch "Size per edge" ticked
+        FieldCase { field: recipe.own.leg.clone(), typical: CHAMFER_REOPENED, outcome: changed.clone() },
+        // its second leg and its angle of its own: the leg of the edge at the chamfer's, the other leg as typed
+        FieldCase {
+            field: recipe.own.leg2.clone(),
+            typical: EDGE_SECOND_LEG,
+            outcome: two_legged(BLOCK, TwoLegs { first: CHAMFER_LEG, second: EDGE_SECOND_LEG }),
+        },
+        FieldCase {
+            field: recipe.own.angle.clone(),
+            typical: EDGE_ANGLE,
+            outcome: two_legged(
+                BLOCK,
+                TwoLegs { first: CHAMFER_LEG, second: CHAMFER_LEG * EDGE_ANGLE.to_radians().tan() },
+            ),
+        },
+    ]
+}
+
 /// The chamfer and its contract: its three sizes start at the same cut, so each makes the same body of the clicks.
 pub(in crate::dress) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
     let recipe = Chamfer::new(bench)?;
@@ -149,29 +207,7 @@ pub(in crate::dress) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFau
             outcome: ModeOutcome::Builds(cut.clone()),
         },
     ];
-    contract.typical = vec![
-        FieldCase { field: recipe.leg.clone(), typical: CHAMFER_LEG, outcome: cut.clone() },
-        FieldCase { field: recipe.leg2.clone(), typical: CHAMFER_LEG, outcome: cut.clone() },
-        FieldCase { field: recipe.angle.clone(), typical: CHAMFER_ANGLE, outcome: cut.clone() },
-        // one edge has no corner of three: blended it is cut alike
-        FieldCase { field: recipe.setback.clone(), typical: CORNER_SETBACK, outcome: cut.clone() },
-        // the edge picked given a leg of its own, the switch "Size per edge" ticked
-        FieldCase { field: recipe.own.leg.clone(), typical: CHAMFER_REOPENED, outcome: changed.clone() },
-        // its second leg and its angle of its own: the leg of the edge at the chamfer's, the other leg as typed
-        FieldCase {
-            field: recipe.own.leg2.clone(),
-            typical: EDGE_SECOND_LEG,
-            outcome: two_legged(BLOCK, TwoLegs { first: CHAMFER_LEG, second: EDGE_SECOND_LEG }),
-        },
-        FieldCase {
-            field: recipe.own.angle.clone(),
-            typical: EDGE_ANGLE,
-            outcome: two_legged(
-                BLOCK,
-                TwoLegs { first: CHAMFER_LEG, second: CHAMFER_LEG * EDGE_ANGLE.to_radians().tan() },
-            ),
-        },
-    ];
+    contract.typical = typical_cases(&recipe, &Outcomes { cut: cut.clone(), changed: changed.clone() });
     contract.items = edge_items(&recipe);
     // one edge has no corner of three: mitred or blended it is cut alike; the corner of three below tells them apart
     let mode = |group: &ModeKey, choice: &ChoiceKey| ModeIs { group: group.clone(), choice: choice.clone() };
@@ -184,6 +220,7 @@ pub(in crate::dress) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFau
     contract.modes.extend(rule_cases(&recipe));
     contract.sequences = flip_sequences(&recipe);
     contract.sequences.push(kit::chain_sequence()?);
+    contract.sequences.extend(rule_sequences()?);
     // a click on a corner of the body takes the edge nearest it, as the released chamfer took it (`pick_edge_3d`:
     // only the fillet ranks a corner over an edge), so a corner is no wrong pick of the chamfer
     let mut fixtures = vec![FixtureCase {
@@ -191,6 +228,7 @@ pub(in crate::dress) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFau
         picks: vec![Aim::Edge(cylinder::TOP_RIM)],
         outcome: ModeOutcome::Builds(rim_chamfered(CHAMFER_LEG)),
         mode: None,
+        setup: qymcad_tool::FixtureSetup::default(),
     }];
     // the three edges at the corner (40, 0, 10) of the block: flat, mitred and blended corners cut three bodies
     let rows = [
@@ -213,6 +251,7 @@ pub(in crate::dress) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFau
             picks: AT_THE_CORNER.iter().map(|at| Aim::Edge(*at)).collect(),
             outcome: ModeOutcome::Builds(row.outcome),
             mode: Some(mode(&recipe.corner.group, row.choice)),
+            setup: qymcad_tool::FixtureSetup::default(),
         });
     }
     contract.fixtures = fixtures;
@@ -269,7 +308,7 @@ fn flip_sequences(recipe: &Chamfer) -> Vec<SequenceCase> {
             SlotHeld { slot: recipe.turning.slot.clone(), count: flipped },
         ])
     };
-    let case = |clicks, outcome| SequenceCase { fixture: None, mode: mode.clone(), clicks, outcome };
+    let case = |clicks, outcome| SequenceCase { fixture: None, mode: mode.clone(), clicks, outcome, switch: None };
     vec![case(vec![edge(), flip(), edge()], held(1)), case(vec![edge(), flip(), edge(), edge()], held(0))]
 }
 

@@ -420,6 +420,8 @@ The contract of the chamfer: the block's top front edge clicked, the volumes wor
 - `const ALL_BEVELLED_WITHIN: f64` - How far the block bevelled along every edge may stand off its worked-out volume, mm^3: a quarter of the 2.25 between the flat corners and the mitred ones.
 - `fn rim_chamfered(d: f64) -> Outcome` - The cylinder of the fixture with the rim of its top chamfered by `d`: the triangle d^2 / 2 swept round the axis at the radius of its centroid, d / 3 in from the side (Pappus).
 - `fn chamfered(size: BlockSize, d: f64) -> Outcome` - The block with its top front edge cut by a chamfer of equal setbacks `d`: the triangle d^2 / 2 along the edge.
+- `fn top_bevelled(d: f64) -> Outcome` - The block with the four edges of its top bevelled by the leg `d` by a rule kept to the top, the upright edges sharp: a prism of d^2 / 2 along each edge, less what two prisms take twice at each corner of the top, d^3 / 3 there.
+- `fn rule_sequences() -> Result<Vec<SequenceCase>, PartFault>` - The rule "every edge" kept to the top clicked bevels its four edges; kept to the features of the top - the block's one - every edge of the block.
 - `struct TwoLegs` - The two legs of a bevel, mm.
 - `fn two_legged(size: BlockSize, legs: TwoLegs) -> Outcome` - The block with its top front edge cut by a chamfer of the legs `legs`: the triangle of the two along the edge.
 - `const EDGE_SECOND_LEG: f64` - The second leg of the edge the contract types: not the chamfer's, so the edge's own is seen taken.
@@ -434,6 +436,8 @@ The contract of the chamfer: the block's top front edge clicked, the volumes wor
 - `fn cornered(cut: &CornerCut) -> Outcome` - The block with its corner cut to `cut`.
 - `fn blended(cut: &CornerCut) -> Outcome` - The block with its corner blended to `cut`, within the stray of the patch.
 - `const CHAMFER_REOPENED: f64` - The setback the contracts type into a chamfer reopened.
+- `struct Outcomes` - What the chamfer's ordinary values make and what the value it is reopened with makes.
+- `fn typical_cases(recipe: &Chamfer, outcomes: &Outcomes) -> Vec<FieldCase>` - The typical values of the chamfer's fields: its legs and angle, the setback, and the sizes of the edge picked of its own.
 - `pub(in crate::dress) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - The chamfer and its contract: its three sizes start at the same cut, so each makes the same body of the clicks.
 - `fn edge_items(recipe: &Chamfer) -> Vec<ItemCase>` - THE SIZE OF EACH EDGE TYPED AT ITS FIELDS: the fields of each edge stand while "Size per edge" is ticked, the second leg and the angle in their forms; the leg of the edge reopened, its second leg and its angle against the chamfer's leg.
 - `fn flip_sequences(recipe: &Chamfer) -> Vec<SequenceCase>` - THE EDGE FLIPPED: with two distances chosen, the top front edge clicked, "Flip an edge" pressed and the edge clicked lies picked and flipped; clicked once more it lies as asked again, still picked.
@@ -543,6 +547,14 @@ The contract of the fillet: the block's top front edge and the vertex at its rig
 - `const POINT_MOVED: f64`
 - `fn rim_filleted(r: f64) -> Outcome` - The cylinder of the fixture with the rim of its top rounded to `r`: the area the rounding takes across the rim swept round the axis at the radius of its centroid (Pappus), 2 pi (R - c r) (1 - pi/4) r^2.
 - `const FILLET_REOPENED: f64` - The radius the contracts type into a fillet reopened.
+- `const AT_THE_CORNER: [Point3; 3]` - The three edges of the block meeting at its front top right corner: the top front, the top right, the upright.
+- `struct CornerRounded` - The radius of a corner of three roundings and the setback of its corner, mm.
+- `fn corner_rounded(corner: CornerRounded) -> Outcome` - The block with the three edges at its front top right corner rounded to `r`, their corner a ball: each edge a prism of the rounding's section from `r` off the corner to its far end, (1 - pi/4) r^2 (40 + 30 + 10 - 3 r), and the cube of `r` at the corner keeping its eighth of the ball, r^3 (1 - pi/6).
+- `fn corner_set_back(recipe: &Fillet) -> Result<FixtureCase, PartFault>` - THE CORNER OF THREE ROUNDINGS SET BACK: the three edges at the front top right corner of the block clicked, "Set corners back" ticked - the sweep of the setback is typed here, where it acts.
+- `fn point_moved(recipe: &Fillet) -> Result<FixtureCase, PartFault>` - THE POINT OF A RADIUS MOVED ALONG AN EDGE WHOSE ENDS DIFFER: the ordinary picks, the vertex at the right end given [`AT_VERTEX`] - the point in the middle keeps the field's radius, so where it stands changes the body; the sweep of its share is typed here.
+- `fn top_rounded(r: f64) -> Outcome` - The block with the four edges of its top rounded to `r` by a rule kept to the top, the upright edges sharp: each edge the section of the rounding along it, the mitres at the corners taking 2 r of each edge's length and giving back r^3 / 3: (1 - pi/4) r^2 (140 - 8 r) + 4 r^3 / 3 - 117.1 at r = 2.
+- `fn rule_sequences() -> Result<Vec<SequenceCase>, PartFault>` - The rule "every edge" kept to the top clicked rounds its four edges; kept to the features of the top - the block's one - every edge of the block.
+- `const BLOCK_TOP: Point3` - The middle of the top of the block.
 - `fn point_picks(recipe: &Fillet) -> Vec<Aim>` - The ordinary picks of the fillet: the top front edge, its right corner, then "Add a point" pressed and the middle of the edge clicked - the point stands there.
 - `pub(in crate::dress) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - The fillet and its contract: the top front edge of the block and the vertex at its right end clicked, and a point put in the middle of the edge by "Add a point" and a click there.
 - `fn by_sequences(recipe: &Fillet) -> Vec<SequenceCase>` - The ways "by" whose "Add a point" is hidden, each a sequence of its own: the edge alone clicked.
@@ -836,6 +848,15 @@ The cylinder of the fixture `cylinder-body`: 20 across and 10 tall, standing on 
 - `pub(in crate::dress) fn at_height(volume: f64) -> Outcome` - One body of `volume` within the cylinder's box at the fixture's own height ([`within`]).
 - `pub(in crate::dress) fn cylinder_fixture() -> Result<qymcad_tool::FixtureRef, crate::PartFault>` - The fixture of the cylinder.
 
+## `qymcad_part::dress::kit::follow`
+
+The fillet a contract of a dressing tool lays downstream of the node, and what it makes of the body the node
+
+- `const RIGHT_BOTTOM: Point3` - The bottom right edge of the block, where the fillet downstream of a dressing is laid: no dressing of the contracts touches it, and the view of the fixtures shows it - they look from +X, -Y, +Z, so the top, the front and the right side are seen.
+- `pub(in super::super) fn fillet_after() -> Result<crate::common::Downstream, PartFault>` - The fillet a contract lays downstream of a dressing: the fillet tool on the bottom right edge of the block ([`RIGHT_BOTTOM`]), its radius typed as [`FOLLOW_RADIUS`].
+- `const FOLLOW_RADIUS: f64` - The radius of the fillet laid downstream of a dressing in its contract: a fillet's fresh take.
+- `pub(in super::super) fn followed(changed: &Outcome) -> Outcome` - What the fillet downstream of a dressing makes of the body the dressing leaves: the fillet of [`FOLLOW_RADIUS`] on the bottom right edge of the block ([`RIGHT_BOTTOM`]), which no dressing of the contracts touches - they work the top, the front and the middle - is laid after the node, the node is then reopened and changed to the first of its reopened cases (or left as it is when it has none), and the fillet follows it.
+
 ## `qymcad_part::dress::kit::layout`
 
 THE BOX OF A DRESSING TOOL: the seldom switches of a tool folded in its box, so its bar keeps to what every use asks.
@@ -897,14 +918,12 @@ What the dressing tools share: one [`Tool`] written over a [`Recipe`] (its spec,
 - `pub(super) fn when_on(switch: &SwitchKey) -> qymcad_tool::Condition` - While the switch `switch` is ticked.
 - `pub(super) fn when_mode(mode: &ModeKey, choice: &ChoiceKey) -> Shown` - Shown while a mode group is set to a choice.
 - `pub(super) fn in_block(counted: Size, size: BlockSize) -> Outcome` - One body inside the box of a block of `size`, standing on XY at the origin.
+- `pub(super) fn volume_in_block(volume: f64, size: BlockSize) -> Outcome` - One body of `volume` in the box of the block of `size`, its faces and edges not held: what the kernel lays where blends meet (the patch of a corner set back, the mitres of a rule's edges) is its own.
 - `pub(super) fn plain(size: BlockSize) -> Outcome` - The plain block of `size`: six faces, twelve edges.
 - `pub(super) struct Basis` - What a contract of a dressing tool starts from.
-- `pub(super) const RIGHT_BOTTOM: Point3` - The bottom right edge of the block, where the fillet downstream of a dressing is laid: no dressing of the contracts touches it, and the view of the fixtures shows it - they look from +X, -Y, +Z, so the top, the front and the right side are seen.
-- `pub(super) fn fillet_after() -> Result<crate::common::Downstream, PartFault>` - The fillet a contract lays downstream of a dressing: the fillet tool on the bottom right edge of the block ([`RIGHT_BOTTOM`]), its radius typed as [`FOLLOW_RADIUS`].
 - `pub(super) fn contract(basis: Basis) -> Result<ToolContract, PartFault>` - The contract of a dressing tool: the ordinary clicks, a click on empty space refused, the change upstream, a fillet downstream following the node ([`fillet_after`], [`followed`]); typical values, reopened values, modes, switches, other fixtures and the kernel's refusal are the recipe's to add.
-- `pub(super) const FOLLOW_RADIUS: f64` - The radius of the fillet laid downstream of a dressing in its contract: a fillet's fresh take.
-- `pub(super) fn followed(changed: &Outcome) -> Outcome` - What the fillet downstream of a dressing makes of the body the dressing leaves: the fillet of [`FOLLOW_RADIUS`] on the bottom right edge of the block ([`RIGHT_BOTTOM`]), which no dressing of the contracts touches - they work the top, the front and the middle - is laid after the node, the node is then reopened and changed to the first of its reopened cases (or left as it is when it has none), and the fillet follows it.
 - `pub(super) fn block_fixture() -> Result<qymcad_tool::FixtureRef, PartFault>` - The fixture of the block ([`BLOCK`]).
+- `pub(super) fn plate_with_bosses_fixture() -> Result<qymcad_tool::FixtureRef, PartFault>` - The fixture of the plate 60 x 40 x 10 with a boss R8, 20 high, on three of its corners.
 - `pub(super) fn chain_sequence() -> Result<qymcad_tool::SequenceCase, PartFault>` - THE TANGENT CHAIN A BLEND LIGHTS BEFORE ENTER: on the block with its front uprights rounded R3, the top front line clicked, the blend along tangent edges lights the four edges the chain runs on to beyond it - the top arcs of both roundings and the top side lines they go on into - as the kernel lays the chain.
 - `const CHAIN_BEYOND_THE_LINE: u32` - How many edges the chain of the top front line of the block with its posts rounded runs on to beyond it.
 - `pub(super) const LONG_APPLY: Duration` - The time an Apply of a thread or of a recognition may take: a minute.
@@ -1027,7 +1046,9 @@ THE RULE A BLEND TAKES ITS EDGES BY: the edges picked (with every edge of a face
 - `fn of_features(faces: &TopoQuery) -> bool` - Whether `faces` is the faces of features a rule writes: one node's every face, or the union of such.
 - `fn features_of(query: &TopoQuery) -> bool` - Whether a rule over `query` keeps to the faces of features.
 - `fn scope_faces(query: &TopoQuery) -> Option<&TopoQuery>` - The faces a rule over `query` keeps to, where it keeps to faces picked; none over the whole body.
+- `pub(super) enum RuleScope` - Which faces a rule over every edge keeps to: those clicked, or every face of the features that made them.
 - `impl Rule`
+  - `pub(super) fn every_on(&self, scope: RuleScope, clicks: Vec<qymcad_tool::Aim>, outcome: qymcad_tool::SequenceOutcome) -> qymcad_tool::SequenceCase` - THE SEQUENCE OF A CONTRACT under the rule "every edge" kept to `scope`: the mode and the switch set after the take, `clicks` made, and what follows.
   - `pub(super) fn new() -> Result<Rule, PartFault>` - The keys of the rule.
   - `pub(super) fn switches(&self) -> Vec<qymcad_tool::SwitchSpec>` - THE SWITCHES "ON THE FACES PICKED" AND "ON THE FEATURES OF THE FACES PICKED", off on a fresh take - the rule over the whole body clicked - and offered only under a rule, one at a time: on, the rule takes the edges of the faces clicked, or of every face of the features that made them, of their lean.
   - `fn kept(&self, lit: impl Fn(&SwitchKey) -> qymcad_tool::Lit) -> Kept` - What the rule keeps to, the state of each of its two switches read by `lit`.
@@ -1316,7 +1337,11 @@ The tools that move or take the faces of a body as walls: shell, thicken, push a
 - `fn raised(size: BlockSize, rise: f64) -> Outcome` - The block with its top grown or pushed by `rise`: a block still, `rise` taller.
 - `fn drafted(size: BlockSize, angle: f64, pull: Pull) -> Outcome` - The block with its front face tilted by `angle` about its top edge, where the neutral top face holds it: the face leans out by 10 tan(angle) at the bottom, the wedge under it is width x 10 x lean / 2.
 - `fn taller_cylinder(rise: f64) -> Outcome` - The cylinder of the fixture with its top grown or pushed by `rise`: a cylinder still, `rise` taller.
-- `fn on_cylinder(outcome: Outcome) -> Result<FixtureCase, PartFault>` - The case of a tool of a face on the cylinder of the fixture, its top clicked, making `outcome`.
+- `fn on_cylinder(outcome: Outcome, mode: Option<ModeIs>) -> Result<FixtureCase, PartFault>` - The case of a tool of a face on the cylinder of the fixture, its top clicked, in `mode` where one is asked, making `outcome`.
+- `struct WallSides` - How far a wall stands out of a surface and how far in, mm.
+- `fn walled_cylinder(sides: WallSides) -> Outcome` - The cylinder of the fixture opened at its top and walled out by `out` and in by `inside` from its side and its bottom: the wall between the cylinder grown by `out` and the cavity shrunk by `inside`, its rim level with the top.
+- `struct CavityBetween` - The least and the most a cavity can take, mm^3.
+- `fn on_plate_with_bosses() -> Result<FixtureCase, PartFault>` - The plate with bosses of its fixture (34053.0965 mm^3), opened at the top of the plate and walled 2 inward: the cavity lies between a model leaving out the walls of the bosses under the open rim (12285.6 mm^3) and one rounding them at 2 (13094.6), so the wall holds 34053.0965 less a cavity between the two - the middle within half the span.
 - `pub(super) fn shell(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - The shell and its contract.
 - `pub(super) fn thicken(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - Thicken and its contract: the top of the block, a face of a solid, grown into a plate welded onto it.
 - `pub(super) fn push_face(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - Push face and its contract: the top of the block moved 5 out; in by the whole height there is no body left.
@@ -1358,6 +1383,7 @@ The contracts of the datum tools on the block of the fixtures (the rectangle 40 
 - `const NOWHERE_BESIDE: Point3` - A point of the plane XY far behind the block, past the square the plane is drawn as (half side 60 about the origin), to the right of the box a datum plane opens with ((899, 335) of 1280 x 800): a click there meets no body and no square of a base plane.
 - `const BLOCK_TOP: Point3` - The middle of the block's top: where the plane is laid on it and where the pattern about the datum axis takes it.
 - `const AXIS_COPIES: u32` - The copies of the block the circular pattern about the datum axis makes over the whole turn: the block and one copy turned half a turn about its top front edge, standing above and in front of it (y from -30 to 0, z from 10 to 20) and touching it along that edge only.
+- `fn over_part(datum: Datum) -> qymcad_tool::DatumOutcome` - THE DATUM MADE AT AN ASSEMBLY over the part of the fixture: the assembly's own, standing where the ordinary use puts it - the plane the offset over the top of the block, the axis along its top front edge, the point at its corner.
 - `fn laid_after(datum: Datum) -> Result<Downstream, PartFault>` - How the node downstream of a datum is laid, and its kind: on the plane, a new sketch clicked at its middle (a click on the plane in space, as no face is there); about the axis, a circular pattern of the block turned about the datum axis (the datum axis tool itself refuses a datum axis as the edge it is laid along); at the point, a box of its first sizes placed at the point.
 - `fn follows(datum: Datum) -> FeatureCode` - The kind of the node downstream of a datum ([`laid_after`]).
 - `fn after_change(datum: Datum) -> Outcome` - What the part makes once the datum changed, the node downstream laid: a sketch on the plane leaves the block as it is; the axis on its edge is reopened with no number to type, so the pattern about it stays the block and its copy, two pieces of 12 000 each.

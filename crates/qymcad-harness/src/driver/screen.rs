@@ -25,6 +25,9 @@ const COMBO_BOX: &str = "ComboBox";
 /// The role the accessibility tree gives a button, a selectable label among them (an item of a list).
 pub(crate) const BUTTON: &str = "Button";
 
+/// The role the accessibility tree gives a window of the shell.
+pub(crate) const WINDOW: &str = "Window";
+
 /// How far apart two widgets of one line of a bar stand at most, up and down, points.
 const SAME_LINE: f32 = 4.0;
 

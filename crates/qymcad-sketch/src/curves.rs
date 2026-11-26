@@ -280,6 +280,7 @@ fn drawn(contract: &ToolContract, sketch: CurveSketch) -> CurveCase {
         | Outcome::Bodies(_)
         | Outcome::Sheet(_)
         | Outcome::Parts(_)
+        | Outcome::Datum(_)
         | Outcome::Unchanged
         | Outcome::Within(_) => Counted::default(),
     };

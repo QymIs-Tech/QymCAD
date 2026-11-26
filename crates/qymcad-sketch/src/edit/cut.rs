@@ -218,6 +218,7 @@ fn trim() -> Result<Built, KitFault> {
         mode: None,
         clicks: vec![Aim::Sheet(Point2 { x: 25.0, y: 25.0 }), Aim::Sheet(Point2 { x: -25.0, y: -25.0 })],
         outcome: SequenceOutcome::Holds(Vec::new()),
+        switch: None,
     }];
     contract.result = Counted { points: 5, lines: 1, arcs: 1, circles: 0, ..Counted::default() }.outcome();
     Ok(built(Trim { spec }, contract))
@@ -422,6 +423,7 @@ fn extend() -> Result<Built, KitFault> {
         mode: None,
         clicks: vec![Aim::Sheet(Point2 { x: 18.0, y: 0.0 })],
         outcome: SequenceOutcome::Holds(vec![SlotHeld { slot: EXTENDED, count: 1 }]),
+        switch: None,
     }];
     contract.result = lengthened;
     Ok(built(Extend { spec }, contract))

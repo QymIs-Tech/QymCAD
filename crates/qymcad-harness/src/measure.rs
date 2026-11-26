@@ -6,12 +6,15 @@
 //! mesh of a round body encloses falls short of the exact one by about twice that share, so volumes and areas are
 //! compared within [`MEASURE_SHARE`].
 
-use qymcad_doc::{ComponentKind, EntityKind, Grounding, SketchRec};
-use qymcad_math::{Box3, Point3};
+use qymcad_doc::{ComponentKind, DatumRec, EntityKind, Grounding, SketchRec};
+use qymcad_math::{Box3, Point3, tol};
 use qymcad_mesh::Built;
 use qymcad_rebuild::Sheetness;
 use qymcad_scene::{SceneItem, Standing};
-use qymcad_tool::{BodiesOutcome, BodyOutcome, Outcome, PartsOutcome, PiecesOutcome, SheetOutcome, SketchOutcome};
+use qymcad_tool::{
+    BodiesOutcome, BodyOutcome, DatumOutcome, DatumStands, Outcome, PartsOutcome, PiecesOutcome, SheetOutcome,
+    SketchOutcome,
+};
 
 use crate::check::Snapshot;
 use crate::driver::Driver;
@@ -61,6 +64,20 @@ pub enum Mismatch {
     Changed,
     /// The contract names the record a node reads, which the measure does not read.
     SourceNotMeasured,
+    /// A datum is held by a component of another kind than the contract's.
+    DatumLevel {
+        /// The contract's.
+        expected: ComponentKind,
+        /// Measured.
+        found: ComponentKind,
+    },
+    /// A datum stands elsewhere than the contract's.
+    DatumPlace {
+        /// The contract's.
+        expected: DatumStands,
+        /// Measured.
+        found: DatumStands,
+    },
 }
 
 /// A number a measure compares.
@@ -139,6 +156,10 @@ fn compare(driver: &mut Driver, expected: &Outcome, before: &Snapshot, slack: &m
                 out.push(Mismatch::Changed);
             }
         }
+        Outcome::Datum(want) => match measure_like(driver, expected) {
+            Some(Outcome::Datum(got)) => compare_datum(want, &got, out),
+            Some(_) | None => out.push(Mismatch::Nothing),
+        },
         Outcome::Body(_)
         | Outcome::Pieces(_)
         | Outcome::Bodies(_)
@@ -196,41 +217,66 @@ pub fn measure_like(driver: &mut Driver, like: &Outcome) -> Option<Outcome> {
         }
         Outcome::Parts(_) => parts(driver).map(Outcome::Parts),
         Outcome::Sketch(_) => sketch(driver).map(Outcome::Sketch),
+        Outcome::Datum(_) => last_datum(driver).map(Outcome::Datum),
         Outcome::Unchanged => Some(Outcome::Unchanged),
         Outcome::Within(within) => measure_like(driver, &within.outcome),
+    }
+}
+
+/// A datum of the timeline and the part whose node holds it.
+struct Placed {
+    part: qymcad_doc::Id<qymcad_doc::ComponentRec>,
+    datum: DatumRec,
+}
+
+/// THE LAST DATUM OF THE TIMELINE as the rebuild placed it, and the kind of the component holding it; `None` with no
+/// datum made or none placed.
+fn last_datum(driver: &Driver) -> Option<DatumOutcome> {
+    driver
+        .harness()
+        .read(|read| {
+            let doc = read.doc();
+            let held = doc
+                .timeline()
+                .in_order()
+                .filter_map(|node| DatumRec::held_by(&node.kind).map(|datum| Placed { part: node.part, datum }))
+                .last()?;
+            let id = held.datum.id();
+            let level = doc.component(held.part)?.kind;
+            let stands = match read.derived().datums().get(&id)? {
+                qymcad_rebuild::DatumPlace::Plane(frame) => DatumStands::Plane(frame.plane()),
+                qymcad_rebuild::DatumPlace::Axis(axis) => DatumStands::Axis(*axis),
+                qymcad_rebuild::DatumPlace::Point(point) => DatumStands::Point(*point),
+            };
+            Some(DatumOutcome { level, stands })
+        })
+        .flatten()
+}
+
+/// The datum `got` against `want`: the same level, and standing where it is wanted - a plane holding the plane wanted,
+/// an axis through the points of the one wanted and parallel to it, a point at the point - within the sameness of a
+/// point, the axes parallel within `tol::PARALLEL`.
+fn compare_datum(want: &DatumOutcome, got: &DatumOutcome, out: &mut Vec<Mismatch>) {
+    if want.level != got.level {
+        out.push(Mismatch::DatumLevel { expected: want.level, found: got.level });
+    }
+    let same = tol::SAME_POINT.mm;
+    let stands = match want.stands {
+        DatumStands::Plane(a) => matches!(got.stands, DatumStands::Plane(b) if a.holds(b, tol::SAME_POINT)),
+        DatumStands::Axis(a) => matches!(got.stands, DatumStands::Axis(b)
+            if b.nearest(a.origin).distance(a.origin) <= same
+                && a.direction.get().cross(b.direction.get()).length() <= tol::PARALLEL.sin()),
+        DatumStands::Point(a) => matches!(got.stands, DatumStands::Point(b) if a.distance(b) <= same),
+    };
+    if !stands {
+        out.push(Mismatch::DatumPlace { expected: want.stands, found: got.stands });
     }
 }
 
 /// Every number of `found` against `expected`, of one kind.
 fn compare_measured(pair: Against<&Outcome>, slack: &Slack, out: &mut Vec<Mismatch>) {
     let mut number = |what: Measured, want: f64, got: f64| {
-        let near = match what {
-            Measured::Volume | Measured::Largest | Measured::Area => {
-                let within = slack.volume.unwrap_or(0.0).max(want.abs() * MEASURE_SHARE);
-                (want - got).abs() <= within
-            }
-            Measured::Faces
-            | Measured::Edges
-            | Measured::Pieces
-            | Measured::Parts
-            | Measured::Grounded
-            | Measured::Joints
-            | Measured::Assemblies
-            | Measured::Mates
-            | Measured::Connectors
-            | Measured::Relations
-            | Measured::Points
-            | Measured::Lines
-            | Measured::Arcs
-            | Measured::Circles
-            | Measured::Ellipses
-            | Measured::Splines
-            | Measured::Notes
-            | Measured::Constraints => (want - got).abs() < 0.5,
-            // an end lands where the solver puts it, within its tolerance
-            Measured::LineLength => (want - got).abs() <= LINE_LENGTH_SLACK,
-        };
-        if !near {
+        if !near(what, Against { want, got }, slack) {
             out.push(Mismatch::Number { what, expected: want, found: got });
         }
     };
@@ -292,10 +338,43 @@ fn compare_measured(pair: Against<&Outcome>, slack: &Slack, out: &mut Vec<Mismat
             | Outcome::Sheet(_)
             | Outcome::Parts(_)
             | Outcome::Sketch(_)
+            | Outcome::Datum(_)
             | Outcome::Unchanged
             | Outcome::Within(_),
             _,
         ) => out.push(Mismatch::Nothing),
+    }
+}
+
+/// Whether a number found is near the one wanted, by what it counts: a volume or an area within the slack of the
+/// contract or a share of it, a count exactly, a length of a line within the solver's tolerance.
+fn near(what: Measured, pair: Against<f64>, slack: &Slack) -> bool {
+    let Against { want, got } = pair;
+    match what {
+        Measured::Volume | Measured::Largest | Measured::Area => {
+            let within = slack.volume.unwrap_or(0.0).max(want.abs() * MEASURE_SHARE);
+            (want - got).abs() <= within
+        }
+        Measured::Faces
+        | Measured::Edges
+        | Measured::Pieces
+        | Measured::Parts
+        | Measured::Grounded
+        | Measured::Joints
+        | Measured::Assemblies
+        | Measured::Mates
+        | Measured::Connectors
+        | Measured::Relations
+        | Measured::Points
+        | Measured::Lines
+        | Measured::Arcs
+        | Measured::Circles
+        | Measured::Ellipses
+        | Measured::Splines
+        | Measured::Notes
+        | Measured::Constraints => (want - got).abs() < 0.5,
+        // an end lands where the solver puts it, within its tolerance
+        Measured::LineLength => (want - got).abs() <= LINE_LENGTH_SLACK,
     }
 }
 

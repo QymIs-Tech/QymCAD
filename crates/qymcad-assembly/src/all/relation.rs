@@ -417,6 +417,7 @@ fn built() -> Result<Built, KitFault> {
             picks: vec![first(), Aim::Named(SLIDER.to_owned())],
             outcome: ModeOutcome::Refuses(said(key!("j-relation-need-turn"))),
             mode: None,
+            setup: qymcad_tool::FixtureSetup::default(),
         }],
         sequences: Vec::new(),
         follows: Follows::default(),

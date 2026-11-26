@@ -755,6 +755,7 @@ fn fillet() -> Result<Built, KitFault> {
         picks: vec![Aim::Sheet(Point2 { x: 5.0, y: 5.0 })],
         outcome: ModeOutcome::Builds(rounded.clone()),
         mode: None,
+        setup: qymcad_tool::FixtureSetup::default(),
     }];
     Ok(built(Fillet { spec }, contract))
 }

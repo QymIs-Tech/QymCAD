@@ -510,7 +510,7 @@ Results and refusals:
 - `Landed`, `EdgeLine`, `BodyVertex`, `MeetingEdge`, `EdgeEnds`, `LandingNote` - a body landed: display mesh, edges as
   drawn, vertices, names, yellow notes
 - `KernelRefusal`, `RefusalReason`, `RefusalReason::key`, `RefusalReason::edges` - every refusal of the kernel, typed, said through `Said`; the edges a refusal names
-- `FilletEdgeIssue`, `BlendEdgeFault`, `EdgeTakes`, `EdgeScope`, `BlendStage`, `ShellStage`, `OffsetCause` (why the kernel could not offset the faces of a shell, as it told it), `PushStage`, `HelixStage`,
+- `FilletEdgeIssue`, `BlendEdgeFault`, `EdgeTakes`, `TakesNothing` (why an edge takes no radius at all), `EdgeScope`, `BlendStage`, `ShellStage`, `OffsetCause` (why the kernel could not offset the faces of a shell, as it told it), `PushStage`, `HelixStage`,
   `PathFault`, `RecogniseStage` - what a refusal carries: which edge of a fillet refused and what it takes, which edges
   the kernel named of a blend it did not build and where each stopped, the step that failed
 
@@ -518,8 +518,9 @@ Questions:
 - `KernelSession::ask`, `Question`, `Answer` - every question about held bodies answered on copies, the answer named
   after the question
 - `PlacedBody`, `Clash`, `Overlap`, `EdgeInfo`, `Junction`, `Junction::is_sharp`, `Lean`, `FaceInfo`, `SurfaceKind`, `FaceAxis`, `SolidInfo`,
-  `BodyKind`, `Validity`, `BoxReading`, `BodyMarks`, `MadeFaces`, `CurvatureStation`, `FaceCurvature`, `FirstLeg`, `RibbonSection` - what
-  the questions ask and the answers hold, the curvature of the faces of an edge across it and the face the first leg of
+  `BodyKind`, `Validity`, `BoxReading`, `BodyMarks`, `MadeFaces`, `CurvatureStation`, `FaceCurvature`, `FirstLeg`, `RibbonSection`, `TopologyCount` - what
+  the questions ask and the answers hold, the shells, faces, edges, vertices and free edges of a body counted
+  (`Question::Topology`), the curvature of the faces of an edge across it and the face the first leg of
   each edge of a chamfer lies on (`Question::ChamferLegs`) and the section of the ball of a rounding rolling along an edge (`Question::BlendRibbon`) among them
 - `KernelSession::mesh`, `KernelSession::quality`, `GeomQuality::deflection`, `GeomQuality::angle`, `GeomQuality::step`,
   `MeshStep` - a held body tessellated, by THE tessellation rule of the program
@@ -571,9 +572,9 @@ Must not:
 | `qymcad_kernel_port::ops::solids` | The ask records of the operations that make or carve a solid from numbers: primitives, holes and helical grooves | `BlockSize`, `Hand`, `HelicalAsk`, `HelixKind`, `HelixPitch`, `HelixRun`, `HoleAsk`, `HoleDepth`, `HoleSite`, `HoleTool`, `PrimitiveAsk`, `PrimitiveShape`, `Recess`, `SiteName` |  |
 | `qymcad_kernel_port::ops` | The one build request of the port: [`BodyOperation`], its [`Work`] (every operation the kernel performs, each | `BodyOperation`, `Combine`, `Joining`, `OpKind`, `SourceUse`, `Work` | `joining`, `kind`, `name`, `source`, `source_check` |
 | `qymcad_kernel_port::port` | The doors of the kernel: the factory that opens a session per document, the session with its one method per job, | `Diagnostic`, `DiagnosticSink`, `Diagnostics`, `GeomQuality`, `KernelFactory`, `KernelSession`, `KernelSettings`, `MeshStep`, `NeverStop`, `Parcel`, `ParcelAsk`, `ParcelPlan`, `Stop` | `angle`, `bodies`, `deflection`, `into_session`, `new`, `note`, `session`, `share`, `silent`, `step` |
-| `qymcad_kernel_port::questions` | Every question the kernel answers about held bodies, and the answer of each, named per question. The one job owned | `Answer`, `BodyKind`, `BodyMarks`, `BoxReading`, `Clash`, `CurvatureStation`, `EdgeInfo`, `FaceAxis`, `FaceCurvature`, `FaceInfo`, `FirstLeg`, `Junction`, `Lean`, `MadeFaces`, `Overlap`, `PlacedBody`, `Question`, `RibbonSection`, `SolidInfo`, `SurfaceKind`, `Validity` | `is_sharp` |
+| `qymcad_kernel_port::questions` | Every question the kernel answers about held bodies, and the answer of each, named per question. The one job owned | `Answer`, `BodyKind`, `BodyMarks`, `BoxReading`, `Clash`, `CurvatureStation`, `EdgeInfo`, `FaceAxis`, `FaceCurvature`, `FaceInfo`, `FirstLeg`, `Junction`, `Lean`, `MadeFaces`, `Overlap`, `PlacedBody`, `Question`, `RibbonSection`, `SolidInfo`, `SurfaceKind`, `TopologyCount`, `Validity` | `is_sharp` |
 | `qymcad_kernel_port::refused::said` | How every refusal of the kernel is said: a catalogue key per reason, its numbers as typed arguments, and its tone. |  | `key` |
-| `qymcad_kernel_port::refused` | Every refusal the kernel can give, typed, with the operation it was given for. The one job owned here is "say why | `BlendEdgeFault`, `BlendStage`, `EdgeScope`, `EdgeTakes`, `FilletEdgeIssue`, `HelixStage`, `InputBody`, `KernelRefusal`, `Named`, `OffsetCause`, `PathFault`, `PushStage`, `RecogniseStage`, `RefusalReason`, `ShellStage`, `SizeName` | `edges` |
+| `qymcad_kernel_port::refused` | Every refusal the kernel can give, typed, with the operation it was given for. The one job owned here is "say why | `BlendEdgeFault`, `BlendStage`, `EdgeScope`, `EdgeTakes`, `FilletEdgeIssue`, `HelixStage`, `InputBody`, `KernelRefusal`, `Named`, `OffsetCause`, `PathFault`, `PushStage`, `RecogniseStage`, `RefusalReason`, `ShellStage`, `SizeName`, `TakesNothing` | `edges` |
 | `qymcad_kernel_port::roles` | What the faces an operation makes are named after, as the operation hands it to the kernel: the node, the read-only | `ImageNames`, `PickedBy`, `PickedEdge`, `ProfileFrom`, `RoleRecipe`, `RoleSources`, `SideSource` | `bits` |
 | `qymcad_kernel_port::verdict` | What an operation means to do to the volume of its body, and the one rule that judges whether it did. The one job | `Intent`, `ToolVolume`, `VolumeChange`, `VolumeReading` | `judge_intent`, `met_to_a_percent` |
 
@@ -1134,6 +1135,7 @@ Doors:
 - `KeptNames`, `KeptNames::body`, `KeptNames::ids` - the body of this build each old body id became, and the old ids that became one
 - `KeptNames::released` - every face and edge descriptor the released program wrote beside a body's shape, with the name of this build it translates to, for the kernel to load the kept shapes by
 - `KeptNames::held`, `KeptNames::table` - every face and edge name of the old table with its recipe, for the table of names the file opens with, and that table as a part of the old schema reads its faces by
+- `KeptNames::refused` - the nodes the released program refused in its last rebuild, by the node of schema 3
 - `KeptNames::warnings`, `KeptWarning` - the warnings the released program kept beside its nodes and showed in yellow on opening (edges of a blend dropped, a reference found by its place, an imported body kept as it came, a blend a hair short of its size)
 
 Must not:
@@ -1145,7 +1147,7 @@ Must not:
 
 | Module | Holds | Types | Functions |
 |---|---|---|---|
-| `qymcad_compat::kept` | THE BODIES A SCHEMA-2 BUNDLE KEPT BESIDE ITS DOCUMENT, in the names of this build: what a file of the released | `KeptBody`, `KeptFace`, `KeptFiles`, `KeptNames`, `KeptWarning` | `body`, `held`, `ids`, `kept_body`, `released`, `table`, `warnings` |
+| `qymcad_compat::kept` | THE BODIES A SCHEMA-2 BUNDLE KEPT BESIDE ITS DOCUMENT, in the names of this build: what a file of the released | `KeptBody`, `KeptFace`, `KeptFiles`, `KeptNames`, `KeptWarning` | `body`, `held`, `ids`, `kept_body`, `refused`, `released`, `table`, `warnings` |
 | `qymcad_compat` | The schema of the document file and the steps that bring a file of an earlier schema to it. | `Upgraded` | `upgrade` |
 | `qymcad_compat::note` | What bringing a file to the current schema did: from which schema, and what found no place in the current one. | `LeftOut`, `LeftWhat`, `UpgradeNote` | `key` |
 | `qymcad_compat::refusal` | Why a document file was not brought to the current schema: [`UpgradeRefusal`], said through [`Said`]. | `UpgradeRefusal` |  |
@@ -1755,6 +1757,7 @@ Doors:
 - `TimelineOp`, `Reorder`, `NodeStateChange`, `RenameRec`, `RenameBody`, `DeleteNode`, `Cascade`, `SetFill`, `Rebind` - the timeline as a list: order, on/off, names, deletes, regions a profile takes, a reference accepted; a node deleted alone hands the body it read on to its reader and to the sketches seated on its faces
 - `SketchOp`, `NewSketch`, `SketchSeat`, `ReplaceSeat`, `DrawShape`, `Shape`, `AddConstraint`, `AddDimension`, `DragPoints`, `PlacePoints`, `PointPlace`, `SketchItems`, `DeleteItems`, `TrimAt`, `BreakAt`, `ExtendCurve`, `CornerCut`, `CornerSet`, `CornerCrossing`, `OffsetItems`, `MirrorItems`, `TransformItems`, `SketchPattern`, `ProjectInto`, `Stitch` - the requests of the Sketch workbench
 - `FeatureOp`, `NewFeature`, `ChangeFeature`, `NewDatum`, `ChangeDatum`, `DatumShape::read_on`, `MoveBody`, `PieceToPart`, `BodyLook`, `FaceRef`, `EdgeRef` - the requests of the Part workbench: nodes, datums, bodies
+- `trial_place_of` - where the trial of a change of a node puts it: right below the node above it, as the check tries it
 - `AssemblyOp`, `AssemblyOp::delete_rule`, `NewComponent`, `CloneComponent`, `DeleteComponent`, `Reparent`, `ReorderComponent`, `GroupInto`, `PlaceComponent`, `PlacementStep`, `SetGrounding`, `SetVisibility`, `VisibilityTarget`, `NewJoint`, `ChangeJoint`, `NewConnector`, `ChangeConnector`, `NewMate`, `ChangeMate`, `NewRelation`, `ChangeRelation`, `CompPatternSpec`, `MirrorPartSpec`, `NewExternalRef`, `PullMechanism` - the requests of the Assembly workbench (`CloneComponent`: a part once more, a new part repeating the original's body; a mirror or a pattern of a sub-assembly repeats every part with a body inside it)
 - `FreeContourOp` - copies, moves, turns, offsets and combinations of the free contours of a document
 - `LandOp`, `LandImport`, `LandDrawing`, `RescaleImport`, `GraftPart`, `PasteOp`, `PasteSketch`, `PasteGeometry`, `PasteComponents`, `PasteFeature`, `GeomClip`, `GeomClip::of` - a file read by the formats, a library part or the clipboard put into the document; a copy pasted into what it copies lands beside it
@@ -1856,7 +1859,7 @@ Must not:
 | `qymcad_ops::feature::datum_frame` | Where a datum plane offset from a base stands: the base's frame moved by the offset to the side the base gives, | `OffsetBy`, `OffsetFrom`, `OffsetLaid` | `offset_plane` |
 | `qymcad_ops::feature::finish` | The behaviour of the kinds that change a body in place: fillet, chamfer, shell, draft, hole, thread, auger, push and |  |  |
 | `qymcad_ops::feature::holds` | Which numbers a kind of node holds under any of its choices: the schema of a kind, without a node. The one job |  |  |
-| `qymcad_ops::feature` | The behaviour of the requests of the Part workbench ([`FeatureOp`]) and of every kind of node: its field table, its |  |  |
+| `qymcad_ops::feature` | The behaviour of the requests of the Part workbench ([`FeatureOp`]) and of every kind of node: its field table, its |  | `trial_place_of` |
 | `qymcad_ops::feature::profile` | The behaviour of the kinds that make a solid from a profile or from nothing: prism, revolve, sweep, loft and the |  |  |
 | `qymcad_ops::feature::step_name` | The name of the undo step a new node takes: the name the released Part gave the step of each tool |  |  |
 | `qymcad_ops::feature::surface` | The behaviour of the kinds that work on surfaces and on the faces of a body as a surface: copy, offset, replace, |  |  |
@@ -1988,7 +1991,9 @@ Doors:
   body wanted in the kernel session, loaded from the bundle's blobs only when wanted; a kernel question asked once
   the bodies it reads are there
 - `Rebuilder::moved`, `Moved`, `FrameOf` - the head moved in what only part of the derived data reads, and as much derived again: nothing for what no node reads, the assembly alone over the bodies last derived for a frame of a gesture
-- `Rebuilder::take_from_file` - the bodies a file of an earlier schema kept, taken as landed by the next run
+- `Rebuilder::take_from_file`, `KeptVerdicts` - the bodies a file of an earlier schema kept, taken as landed by the next
+  run, with the verdicts the file kept of its nodes: the warnings it said and the nodes it refused, a refused node
+  opening refused on the body the file kept
 - `Rebuilder::hold`, `Settle::Held` - a sketch open: only the nodes it stands on are built, the rest is held at the memo
   and built once the sketch is closed
 - `Derived::whole` - whether every node was built for the revision, none held for a sketch open: what an export and a plugin's snapshot wait for
@@ -2071,7 +2076,7 @@ Must not:
 | `qymcad_rebuild::derived::settled` | What a pass knows of a sketch as its constraints place it: not looked at, standing where they place it, or a copy | `SettledCopy`, `SketchSettled` |  |
 | `qymcad_rebuild::derived::solved` | What the assembly solve derived: the placement of every component, what every joint slot reads, the anchors of | `AssemblyDerived`, `AssemblyFault`, `SlotOf`, `SurfacePlace`, `TangentPlaces` |  |
 | `qymcad_rebuild::derived::witness` | The witnesses of where faces stood: every face a reference found by its own name, where it stood and the faces it |  |  |
-| `qymcad_rebuild::derived` | What a rebuild derives from one revision of the document: the state of every node, every body with its mesh and | `BodyDerived`, `DatumPlace`, `Derived`, `DerivedRev`, `Found`, `FoundBy`, `Kept`, `KeptNote`, `NodeDerived`, `NodeNote`, `NodeOutcome`, `PieceAt`, `PieceMemo`, `ShapeHeld`, `Sheetness`, `SketchDerived`, `ToLay`, `UnbuiltCause` | `as_opened`, `assembly`, `bodies`, `body`, `body_owner`, `datums`, `edge_at`, `edge_out`, `edge_vertices`, `empty`, `face_plane`, `for_doc`, `for_key`, `meshed_at`, `names`, `node`, `nodes`, `number`, `part_body`, `placed_by`, `report`, `rev`, `seen_place`, `sketch`, `whole`, `with_report` |
+| `qymcad_rebuild::derived` | What a rebuild derives from one revision of the document: the state of every node, every body with its mesh and | `BodyDerived`, `DatumPlace`, `Derived`, `DerivedRev`, `Found`, `FoundBy`, `Kept`, `KeptNote`, `KeptVerdicts`, `NodeDerived`, `NodeNote`, `NodeOutcome`, `PieceAt`, `PieceMemo`, `ShapeHeld`, `Sheetness`, `SketchDerived`, `ToLay`, `UnbuiltCause` | `as_opened`, `assembly`, `bodies`, `body`, `body_owner`, `datums`, `edge_at`, `edge_out`, `edge_vertices`, `empty`, `face_plane`, `for_doc`, `for_key`, `meshed_at`, `names`, `node`, `nodes`, `number`, `part_body`, `placed_by`, `report`, `rev`, `seen_place`, `sketch`, `whole`, `with_report` |
 | `qymcad_rebuild::export::tests` | The class every body is written in, by what it is made of and where its shape is. |  |  |
 | `qymcad_rebuild::export` | THE EXPORT SET: which bodies a file written from the document holds, where each stands in the world and in what | `ExportItem`, `ExportSet`, `ExportShape`, `ExportTarget` | `export_set` |
 | `qymcad_rebuild::first_names` | THE NAME A BODY GETS WHEN IT IS FIRST BUILT. The released program named a body once, when a node made it: "Body N", | `MadeBody` | `earliest_consumed`, `first_names`, `made_bodies` |
@@ -3401,8 +3406,8 @@ Doors:
 - `Sections`, `section_request`, `SectionDoor`, `NoSections` - the check and the document request of an operation on an add-on's section
 - `WorkbenchId::new`, `ToolId`, `CommandId`, `IconRef`, `ArticleRef`, `SlotKey::answers`, `FieldKey::answers`, `ModeKey::answers` - the ids of workbenches, tools, commands, icons, articles; whether a refusal names a slot, field or mode
 - `FontDoor`, `FontDoor::window_draws`, `NoFonts::new`, `ShownWords`, `NoWords`, `FileWanted` - what a tool reads besides the document: font faces, whether the window draws a letter, shown words, a file to choose
-- `ToolContract`, `contract_points`, `mode_walk_pair` (`ModeWalkPair`), `ContractGap`, `CheckPoint`, `Outcome` - the contract of a tool and the points the harness checks, made from the spec
-- `ModeCase`, `SwitchCase`, `ItemCase`, `SequenceCase`, `SequenceOutcome`, `SlotHeld`, `FixtureCase` - the cases a contract lists: a choice, a switch, a value of an item, a run of clicks (on another document, a choice set first; the values held, the edges lit, what it builds or the refusal of its last click), the tool on another document - a choice and a switch set before each where the field or button it reaches is offered so
+- `ToolContract`, `contract_points`, `mode_walk_pair` (`ModeWalkPair`), `ContractGap`, `CheckPoint`, `Outcome`, `DatumOutcome`, `DatumStands` - the contract of a tool and the points the harness checks, made from the spec; a datum made and the level of the component holding it
+- `ModeCase`, `SwitchCase`, `ItemCase`, `SequenceCase`, `SequenceOutcome`, `SlotHeld`, `FixtureCase`, `FixtureSetup`, `ItemNumber` - the cases a contract lists: a choice, a switch, a value of an item, a run of clicks (on another document, a choice set first; the values held, the edges lit, what it builds or the refusal of its last click), the tool on another document - a choice and a switch set before each where the field or button it reaches is offered so; on another document the switch set, the numbers of single values typed and the fields swept there (`FixtureSetup`)
 - `value_sweep`, `bad_texts`, `number_text` - the numbers of a field's range that must be taken, the texts it must refuse, a number as typed
 - `RefusalKind::of`, `RefusalKind::every_of` (the family and a kernel refusal's reason), `RefusalKind::pick_not_taken`, `RefusalKind::Missed` (a click on nothing, a miss), `Aim`, `WrongAim`, `FixtureRef`, `CurveKind`, `EntryDoor` - the parts a contract is written with
 - `kit::KitFault`, `kit::ToolGroup`, `kit::bench_id`, `kit::tool_id`, `kit::article`, `kit::action`, `kit::binding`, `kit::head`, `kit::choice`, `kit::hinted`, `kit::builtin` - the checked ids, heads and choices every workbench builds its tools with
@@ -3430,8 +3435,9 @@ Must not:
 | `qymcad_tool::carried` | What a step of a sketch carried and whether its constraints held it: the points a move or a turn asked to carry, | `Carried`, `CarriedPoint`, `HeldBy`, `SaidHeld` | `held` |
 | `qymcad_tool::code` | The names of everything a tool, a command and a workbench declares. The one job owned here: a name is checked once, | `ArticleRef`, `CommandId`, `IconRef`, `PluginArticle`, `PluginIcon`, `ToolId`, `WorkbenchId` | `answers`, `area`, `as_str`, `code`, `new`, `of`, `settings_code` |
 | `qymcad_tool::command` | The commands: the one catalogue the bars, the "More" list, the menus, the search, the keys and the help read. The | `ActDoor`, `Arranged`, `BarGroup`, `BarItem`, `CanvasSpot`, `CommandHit`, `CommandMatch`, `CommandPlace`, `CommandRow`, `Commands`, `LitBy`, `MatchRank`, `MenuPath`, `Needs`, `OnPiece`, `PressRun`, `Ran`, `RunOutcome`, `RunView`, `Runs`, `Shelf`, `ToolRun`, `ViewLeft` | `bar`, `builtin`, `by_action`, `for_chord`, `hotkey_rows`, `lit`, `of`, `over_canvas`, `presser`, `row`, `rows`, `run`, `search` |
-| `qymcad_tool::contract` | The contract of a tool: what the harness checks of every tool, built-in or plugin, through real frames. The one | `About`, `Aim`, `Budget`, `CaseNumber`, `Check`, `CheckPoint`, `ContextCase`, `ContextKind`, `ContractPoint`, `CurveCase`, `CurveKind`, `Dependency`, `Downstream`, `EntryDoor`, `FieldCase`, `FixtureCase`, `FixtureRef`, `ItemCase`, `ModeCase`, `ModeOutcome`, `PluginFixture`, `RefusalCase`, `RefusalKind`, `SequenceCase`, `SequenceOutcome`, `Skip`, `SkipWhy`, `SlotHeld`, `SwitchCase`, `TakenBy`, `ToolContract`, `TypedNumber`, `Upstream`, `UpstreamChange`, `WordsCase`, `WordsOutcome`, `WrongAim` | `drags`, `every_of`, `fills`, `in_part`, `of`, `pick_not_taken` |
-| `qymcad_tool::contract::outcome` | What a tool leaves behind, as the harness measures it: one body, separate pieces, several bodies, a sheet, the | `BodiesOutcome`, `BodyOutcome`, `Outcome`, `PartsOutcome`, `PiecesOutcome`, `SheetOutcome`, `SketchOutcome`, `SourceIs`, `Within` |  |
+| `qymcad_tool::contract::fixture` | The documents a contract is checked on besides its own, and the runs of clicks made there: what is set on each | `FixtureCase`, `FixtureRef`, `FixtureSetup`, `ItemCase`, `ItemNumber`, `PluginFixture`, `SequenceCase`, `SequenceOutcome`, `SlotHeld` |  |
+| `qymcad_tool::contract` | The contract of a tool: what the harness checks of every tool, built-in or plugin, through real frames. The one | `About`, `Aim`, `Budget`, `CaseNumber`, `Check`, `CheckPoint`, `ContextCase`, `ContextKind`, `ContractPoint`, `CurveCase`, `CurveKind`, `Dependency`, `Downstream`, `EntryDoor`, `FieldCase`, `ModeCase`, `ModeOutcome`, `RefusalCase`, `RefusalKind`, `Skip`, `SkipWhy`, `SwitchCase`, `TakenBy`, `ToolContract`, `TypedNumber`, `Upstream`, `UpstreamChange`, `WordsCase`, `WordsOutcome`, `WrongAim` | `drags`, `every_of`, `fills`, `in_part`, `of`, `pick_not_taken` |
+| `qymcad_tool::contract::outcome` | What a tool leaves behind, as the harness measures it: one body, separate pieces, several bodies, a sheet, the | `BodiesOutcome`, `BodyOutcome`, `DatumOutcome`, `DatumStands`, `Outcome`, `PartsOutcome`, `PiecesOutcome`, `SheetOutcome`, `SketchOutcome`, `SourceIs`, `Within` |  |
 | `qymcad_tool::contract::points::facts` | The facts of a spec and its contract that the points and the skips of a contract are decided by. |  |  |
 | `qymcad_tool::contract::points` | The points a tool's contract is checked at, generated from its spec and its contract, and what a contract lacks | `ContractGap`, `ModeWalkPair` | `contract_points`, `mode_walk_pair`, `second` |
 | `qymcad_tool::contract::values` | The values a contract point types into a field, generated from the spec the field is judged by: the numbers of its | `BadKind`, `BadText`, `SweepAt`, `SweptValue` | `bad_texts`, `number_text`, `value_sweep` |
@@ -3445,7 +3451,7 @@ Must not:
 | `qymcad_tool::host::aim` | What the pick of the tool in hand aims at: the slot it fills next and the wish the picker filters by. |  | `aim`, `wants` |
 | `qymcad_tool::host::cancel` | The Cancel button of a tool: a box at the geometry closed with the tool kept, or the tool put down. |  |  |
 | `qymcad_tool::host::choice` | What the person sets in the box of the tool in hand besides its values: a mode chosen, a switch set, a one-shot |  |  |
-| `qymcad_tool::host::described` | The elements an expansion of a pick found, given to a slot whole ([`super::ToolEvent::Described`]). The one job |  |  |
+| `qymcad_tool::host::described` | The elements an expansion of a pick found, given to a slot ([`super::ToolEvent::Described`]). The one job owned |  |  |
 | `qymcad_tool::host::event` | The events of the tool in hand and their payloads, as the frame's input phase reads them once per frame, and the | `ApplyAnswer`, `ApplyOutcome`, `DescribedFill`, `FieldNamed`, `FieldTyped`, `FileChosen`, `FrameTick`, `HandleClick`, `HandleMove`, `ItemTyped`, `PreviewAnswer`, `SetAt`, `TabWay`, `ToolEvent` | `is_of_bar_or_box` |
 | `qymcad_tool::host::follow` | The pointer followed by the tool in hand: resting, moving, dragged, or standing while the view is drawn for a tool |  |  |
 | `qymcad_tool::host::gesture` | The draft of a tool laid in the document itself while the tool is in hand: a gesture of the session | `GestureJob`, `GestureShow`, `GestureStage` |  |
@@ -3666,6 +3672,7 @@ Must not:
 | `qymcad_part::dress::hole` | The hole: one hole on a face, shifted from its centre to where the face was clicked, or one at each lone point of a |  |  |
 | `qymcad_part::dress::kit::clicks` | THE CLICKS AND THE BUTTONS OF A DRESSING TOOL: what a pick is on (the face under it, the body under it), a slot |  |  |
 | `qymcad_part::dress::kit::cylinder` | The cylinder of the fixture `cylinder-body`: 20 across and 10 tall, standing on XY about (20, 15). What the other |  |  |
+| `qymcad_part::dress::kit::follow` | The fillet a contract of a dressing tool lays downstream of the node, and what it makes of the body the node |  |  |
 | `qymcad_part::dress::kit::layout` | THE BOX OF A DRESSING TOOL: the seldom switches of a tool folded in its box, so its bar keeps to what every use asks. |  |  |
 | `qymcad_part::dress::kit` | What the dressing tools share: one [`Tool`] written over a [`Recipe`] (its spec, the node it builds from the |  |  |
 | `qymcad_part::dress::live` | The picks of a node reopened that stand now. The one job owned here: a pick read back from a node is kept only |  |  |
@@ -4341,8 +4348,8 @@ Doors:
 - `Watch`, `Watch::start`, `Watch::step`, `Watch::now`, `Watch::steps`, `Watch::faults`, `Watch::into_faults`, `StepFault` - the watch over a chain of steps and every fault with its step
 - `outcome_holds`, `measure_like`, `derived_now`, `derived_differ`, `Mismatch`, `Measured`, `Against`, `DerivedSeen` - what the view shows measured (solids and sheets, volumes, faces, edges, boxes, areas, sketch counts) against a contract's outcome or against an earlier measure
 - `Driver::picture`, `Driver::picture_by`, `Driver::save_picture`, `Driver::write_picture`, `CHECK_PICTURE`, `blank` - a picture of the 3D view by the raster or a renderer the check brings, written as PNG under the home of the check or into a folder named, and whether it is one colour all over
-- `Fixture`, `Fixture::ALL`, `Fixture::code`, `Fixture::of`, `Fixture::of_curve`, `Fixture::missing`, `Fixture::build`, `Fixture::build_in`, `Fixture::build_named`, `Fixture::named`, `Setup`, `Setup::PLAIN`, `Place`, `Parameter`, `PARAMETER`, `PARAMETER_VALUE`, `Driver::root_parts` - the documents the tool contracts start from, built through the driver as a person builds them, in a part of an assembly, a sub-assembly or after a named value; every build first forgets the choices the tools keep, as on a fresh home; the parts an assembly fixture made
-- `run_contract_only`, `Only`, `ContractReport`, `PointReport`, `PointAnswer`, `PointFault`, `AfterSeen`, `Gap` - the points of one tool's contract driven through the window from fresh fixtures, each passed, failed with why, passed over or skipped
+- `Fixture`, `Fixture::ALL`, `Fixture::code`, `Fixture::of`, `Fixture::of_curve`, `Fixture::missing`, `Fixture::build`, `Fixture::build_in`, `Fixture::build_named`, `Fixture::named`, `Setup`, `Setup::PLAIN`, `Place`, `Parameter`, `PARAMETER`, `PARAMETER_VALUE`, `Driver::root_parts` - the documents the tool contracts start from, built through the driver as a person builds them, in a part of an assembly, a sub-assembly, in a part with the work done at the assembly over it (`Place::AssemblyOverPart`) or after a named value; every build first forgets the choices the tools keep, as on a fresh home; the parts an assembly fixture made
+- `run_contract_only`, `Only`, `ContractReport`, `PointReport`, `PointAnswer`, `PointFault`, `AfterSeen`, `Gap`, `LeftOver` - the points of one tool's contract driven through the window from fresh fixtures, each passed, failed with why, passed over or skipped, and what the contract left of the window otherwise than it found it
 - `user_case`, `CaseReport`, `user_tour`, `TourPart`, `TourReport` - the chain of real use with `check_all` after every step, and the tour of the registry, a share of its tools a part
 - `edit_chain`, `edit_step`, `run_chain`, `ChainBudget`, `ChainBudget::of`, `ChainReport`, `ChainReport::holds`, `EditStep`, `Heavy`, `TOOL_PLACES` - generated chains of edits for a tier, run on a new part, checked after every step and by the round trips (undo all and redo all, save and open)
 - `DriverError`, `StillRuns` - why the driver could not do what a check asked, with the missing target named
@@ -4364,6 +4371,7 @@ Must not:
 | `qymcad_harness::contract::at_geometry` | WHETHER THE NUMBERS OF A TOOL STAND AT THE GEOMETRY: every field of the tool in hand found on screen by its caption, |  |  |
 | `qymcad_harness::contract::flow` | THE MOVES THE POINTS OF A CONTRACT ARE MADE OF: the contract's fixture built afresh, the tool taken, its clicks |  |  |
 | `qymcad_harness::contract::follows` | THE POINTS OF FOLLOWING: a node follows a change made upstream of it (a sketch dimension, a node before it, a |  |  |
+| `qymcad_harness::contract::fresh` | WHAT A CONTRACT LEAVES BEHIND: the state of the window a contract must find as the one before it left it - the | `LeftOver` |  |
 | `qymcad_harness::contract` | THE RUNNER OF EVERY TOOL'S CONTRACT: the points of a contract are generated from the tool's spec and its contract | `AfterSeen`, `ContractReport`, `Gap`, `Only`, `PointAnswer`, `PointFault`, `PointReport` | `holds`, `run_contract`, `run_contract_only`, `run_contracts` |
 | `qymcad_harness::contract::picks` | THE ORDINARY PICKS TAKEN: each click of the contract taken with no refusal; the first of a command held by its |  |  |
 | `qymcad_harness::contract::places` | WHERE AND HOW A TOOL IS USED: taken by each door of its command (its button, its key, its name in the search, a |  |  |

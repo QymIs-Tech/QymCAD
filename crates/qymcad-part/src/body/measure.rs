@@ -318,6 +318,7 @@ fn contract(tool: &MeasureTool) -> Result<ToolContract, PartFault> {
         mode: None,
         clicks: clicks.into_iter().map(Aim::Vertex).collect(),
         outcome,
+        switch: None,
     };
     Ok(ToolContract {
         taken: qymcad_tool::TakenBy::Command,

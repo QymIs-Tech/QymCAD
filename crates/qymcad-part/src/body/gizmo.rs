@@ -436,6 +436,7 @@ fn contract(tool: &GizmoTool) -> Result<ToolContract, PartFault> {
             picks: vec![Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 })],
             outcome: qymcad_tool::ModeOutcome::Builds(Outcome::Unchanged),
             mode: None,
+            setup: qymcad_tool::FixtureSetup::default(),
         }],
         items: Vec::new(),
         sequences: Vec::new(),

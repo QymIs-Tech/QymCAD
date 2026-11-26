@@ -11,11 +11,8 @@ use qymcad_tool::{CommandId, EntryDoor, ToolId};
 
 use super::Driver;
 use super::keys::KeyGiven;
-use super::screen::{BUTTON, LABEL, on_window, words_of};
+use super::screen::{BUTTON, LABEL, WINDOW, on_window, words_of};
 use crate::error::DriverError;
-
-/// The role the accessibility tree gives a window of the shell.
-const WINDOW: &str = "Window";
 
 /// The height of the title line of a window of the shell, points: where its cross stands.
 const TITLE_HEIGHT: f32 = 30.0;

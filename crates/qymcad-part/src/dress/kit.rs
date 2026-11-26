@@ -4,7 +4,6 @@
 //! one job owned here: the hooks every dressing tool answers the same way are written once, so a tool file says only
 //! what is its own.
 
-use std::f64::consts::PI;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -21,7 +20,7 @@ use qymcad_tool::{
     FieldKey, FieldSpec, FieldValue, Follow, HitAnswer, IconId, Lit, Made, ModeKey, NameReach, Naming, Need, OpField,
     OpKind, Outcome, Pick, PressAnswer, PressKey, PressSpec, PreviewKind, ProductKind, ReopenTarget, Reopens, Shown,
     SlotFill, SlotKey, SlotSpec, SlotValue, SwitchKey, SwitchSpec, Takes, Tool, ToolContract, ToolId, ToolRead,
-    ToolSpec, ToolStart, ToolState, Upstream, UpstreamChange, Wanted, Within, usual,
+    ToolSpec, ToolStart, ToolState, Upstream, UpstreamChange, Wanted, usual,
 };
 
 pub(super) use crate::common::{
@@ -639,7 +638,14 @@ pub(super) fn when_mode(mode: &ModeKey, choice: &ChoiceKey) -> Shown {
 
 /// One body inside the box of a block of `size`, standing on XY at the origin.
 pub(super) fn in_block(counted: Size, size: BlockSize) -> Outcome {
-    body(counted, Corners { low: Point3::ORIGIN, high: Point3 { x: size.width, y: size.depth, z: size.height } })
+    body(counted, Corners { low: Point3::ORIGIN, high: size.far_top_corner() })
+}
+
+/// One body of `volume` in the box of the block of `size`, its faces and edges not held: what the kernel lays where
+/// blends meet (the patch of a corner set back, the mitres of a rule's edges) is its own.
+pub(super) fn volume_in_block(volume: f64, size: BlockSize) -> Outcome {
+    let bounds = qymcad_math::Box3::of_points([Point3::ORIGIN, size.far_top_corner()]);
+    Outcome::Body(qymcad_tool::BodyOutcome { volume, faces: None, edges: None, bounds })
 }
 
 /// The plain block of `size`: six faces, twelve edges.
@@ -665,28 +671,6 @@ pub(super) struct Basis {
     pub(super) node: FeatureCode,
     /// The name of its undo step.
     pub(super) undo: Key,
-}
-
-/// The bottom right edge of the block, where the fillet downstream of a dressing is laid: no dressing of the contracts
-/// touches it, and the view of the fixtures shows it - they look from +X, -Y, +Z, so the top, the front and the right
-/// side are seen. The bottom back edge, used before, stands behind the top face there: its click took the top face, as
-/// the released window took it (`edge_or_corner_under` drops an edge a face hides), and the fillet rounded the four
-/// edges of the top (faces 14 for 11 after a split of faces).
-pub(super) const RIGHT_BOTTOM: Point3 = Point3 { x: 40.0, y: 15.0, z: 0.0 };
-
-/// The fillet a contract lays downstream of a dressing: the fillet tool on the bottom right edge of the block
-/// ([`RIGHT_BOTTOM`]), its radius typed as [`FOLLOW_RADIUS`].
-///
-/// # Errors
-///
-/// A code of the Part's own data that is no code.
-pub(super) fn fillet_after() -> Result<crate::common::Downstream, PartFault> {
-    let how = qymcad_tool::Downstream {
-        tool: crate::common::tool_id(&crate::common::bench()?, super::FILLET)?,
-        picks: vec![Aim::Edge(RIGHT_BOTTOM)],
-        values: vec![qymcad_tool::TypedNumber { field: FieldKey::new(super::edges::RADIUS)?, value: FOLLOW_RADIUS }],
-    };
-    Ok(crate::common::Downstream { follows: FeatureCode::Fillet, how })
 }
 
 /// The contract of a dressing tool: the ordinary clicks, a click on empty space refused, the change upstream, a fillet
@@ -725,47 +709,14 @@ pub(super) fn contract(basis: Basis) -> Result<ToolContract, PartFault> {
     })
 }
 
-/// The radius of the fillet laid downstream of a dressing in its contract: a fillet's fresh take.
-pub(super) const FOLLOW_RADIUS: f64 = 2.0;
-
-/// What the fillet downstream of a dressing makes of the body the dressing leaves: the fillet of [`FOLLOW_RADIUS`] on
-/// the bottom right edge of the block ([`RIGHT_BOTTOM`]), which no dressing of the contracts touches - they work the
-/// top, the front and the middle - is laid after the node, the node is then reopened and changed to the first of its
-/// reopened cases (or left as it is when it has none), and the fillet follows it. A straight edge of the block's depth
-/// rounded to r takes the quarter of the square of r less the quarter disc along it, depth x r^2 x (1 - pi/4) =
-/// 25.75 mm^3 for r = 2 on 30, and gives one face and three edges more (the edge becomes a face, two lines and two
-/// arcs). Several bodies: the rounding is taken off the largest, the block that holds the edge. A sheet keeps its area;
-/// anything else is as it was.
-pub(super) fn followed(changed: &Outcome) -> Outcome {
-    let taken = BLOCK.depth * FOLLOW_RADIUS * FOLLOW_RADIUS * (1.0 - PI / 4.0);
-    match changed {
-        Outcome::Body(body) => Outcome::Body(qymcad_tool::BodyOutcome {
-            volume: body.volume - taken,
-            faces: body.faces.map(|faces| faces + 1),
-            edges: body.edges.map(|edges| edges + 3),
-            bounds: body.bounds,
-        }),
-        Outcome::Bodies(bodies) => Outcome::Bodies(qymcad_tool::BodiesOutcome {
-            count: bodies.count,
-            volume: bodies.volume - taken,
-            largest: bodies.largest - taken,
-        }),
-        Outcome::Pieces(pieces) => {
-            Outcome::Pieces(qymcad_tool::PiecesOutcome { pieces: pieces.pieces, volume: pieces.volume - taken })
-        }
-        Outcome::Within(within) => {
-            Outcome::Within(Box::new(Within { outcome: followed(&within.outcome), within: within.within }))
-        }
-        Outcome::Sheet(_) | Outcome::Parts(_) | Outcome::Sketch(_) | Outcome::Unchanged => changed.clone(),
-    }
-}
-
 mod clicks;
 pub(super) mod cylinder;
+mod follow;
 mod layout;
 
 pub(super) use clicks::{Toggle, face_click, let_go, pick_body, toggled_on_press};
 pub(super) use cylinder::cylinder_fixture;
+pub(super) use follow::{fillet_after, followed};
 pub(super) use layout::folded_options;
 
 /// The fixture of the block ([`BLOCK`]).
@@ -775,6 +726,15 @@ pub(super) use layout::folded_options;
 /// A fixture code that is no code.
 pub(super) fn block_fixture() -> Result<qymcad_tool::FixtureRef, PartFault> {
     Ok(fixture("block")?)
+}
+
+/// The fixture of the plate 60 x 40 x 10 with a boss R8, 20 high, on three of its corners.
+///
+/// # Errors
+///
+/// A fixture code that is no code.
+pub(super) fn plate_with_bosses_fixture() -> Result<qymcad_tool::FixtureRef, PartFault> {
+    Ok(fixture("plate-with-bosses")?)
 }
 
 /// THE TANGENT CHAIN A BLEND LIGHTS BEFORE ENTER: on the block with its front uprights rounded R3, the top front line
@@ -790,6 +750,7 @@ pub(super) fn chain_sequence() -> Result<qymcad_tool::SequenceCase, PartFault> {
         mode: None,
         clicks: vec![Aim::Edge(super::edges::TOP_FRONT)],
         outcome: qymcad_tool::SequenceOutcome::Takes { count: CHAIN_BEYOND_THE_LINE },
+        switch: None,
     })
 }
 

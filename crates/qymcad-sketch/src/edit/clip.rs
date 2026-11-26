@@ -135,6 +135,7 @@ fn clip(how: ClipHow) -> Result<Built, KitFault> {
         mode: None,
         clicks: vec![Aim::Sheet(Point2 { x: 0.0, y: 10.0 })],
         outcome: SequenceOutcome::Builds(Outcome::Unchanged),
+        switch: None,
     }];
     contract.result = Outcome::Unchanged;
     Ok(built(Clip { spec, how }, contract))

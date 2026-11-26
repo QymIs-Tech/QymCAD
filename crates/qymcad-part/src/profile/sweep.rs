@@ -328,6 +328,7 @@ pub(super) fn contract(keys: &Keys) -> Result<ToolContract, PartFault> {
                     group: keys.combines.group.clone(),
                     choice: keys.combines.add.clone(),
                 }),
+                setup: qymcad_tool::FixtureSetup::default(),
             },
             qymcad_tool::FixtureCase {
                 fixture: fixture("square-over-edge")?,
@@ -340,6 +341,7 @@ pub(super) fn contract(keys: &Keys) -> Result<ToolContract, PartFault> {
                     group: keys.combines.group.clone(),
                     choice: keys.combines.add.clone(),
                 }),
+                setup: qymcad_tool::FixtureSetup::default(),
             },
         ],
         items: Vec::new(),

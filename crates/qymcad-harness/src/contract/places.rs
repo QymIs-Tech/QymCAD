@@ -82,9 +82,15 @@ impl Run<'_> {
         let placed = |place| Setup { place, parameter: Parameter::None };
         let before = match kind {
             ContextKind::RootPart => self.fresh()?,
-            ContextKind::PartInAssembly | ContextKind::Subassembly => {
+            ContextKind::PartInAssembly | ContextKind::Subassembly | ContextKind::AssemblyOverPart => {
                 let Some(fixture) = self.own_fixture() else { return Ok(Done::Gap(Gap::NoContextFixture)) };
-                let place = if *kind == ContextKind::Subassembly { Place::Subassembly } else { Place::PartInAssembly };
+                let place = match kind {
+                    ContextKind::Subassembly => Place::Subassembly,
+                    ContextKind::AssemblyOverPart => Place::AssemblyOverPart,
+                    ContextKind::PartInAssembly | ContextKind::RootPart | ContextKind::AfterTool => {
+                        Place::PartInAssembly
+                    }
+                };
                 self.fresh_fixture_in(fixture, placed(place))?
             }
             ContextKind::AfterTool => {

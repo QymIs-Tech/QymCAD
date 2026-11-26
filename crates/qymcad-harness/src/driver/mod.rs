@@ -30,7 +30,7 @@ pub(crate) use grab::Press;
 pub use keys::{ClipKey, KeyGiven};
 pub use pointer::{Button, DragPath};
 pub use screen::words_of;
-pub(crate) use screen::{BUTTON, LABEL, is_icon};
+pub(crate) use screen::{BUTTON, LABEL, WINDOW, is_icon};
 pub use screen::{Entry, MoreList, MoreRow, Wanted};
 
 use crate::error::{DriverError, StillRuns};

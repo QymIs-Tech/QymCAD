@@ -179,6 +179,7 @@ fn built() -> Result<Built, KitFault> {
             mode: None,
             clicks: vec![Aim::Face(FIRST_TOP), Aim::Face(SECOND_TOP), Aim::Face(FIRST_TOP)],
             outcome: SequenceOutcome::Holds(vec![SlotHeld { slot: tool.parts.clone(), count: 1 }]),
+            switch: None,
         }],
         follows: Follows::default(),
     })?;

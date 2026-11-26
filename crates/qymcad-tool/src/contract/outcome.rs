@@ -2,7 +2,7 @@
 //! parts of an assembly, the geometry of a sketch, or nothing changed.
 
 use qymcad_doc::FeatureCode;
-use qymcad_math::Box3;
+use qymcad_math::{AxisLine, Box3, Plane, Point3};
 
 /// What a tool leaves behind, as the harness measures it.
 #[derive(Clone, Debug, PartialEq)]
@@ -19,11 +19,33 @@ pub enum Outcome {
     Parts(PartsOutcome),
     /// The geometry of the open sketch, counted.
     Sketch(SketchOutcome),
+    /// A datum made, and the level of the component holding it.
+    Datum(DatumOutcome),
     /// The document key is the one before: a tool that changes the view or nothing.
     Unchanged,
     /// An outcome whose volumes are measured within a tolerance (a thread, a body of a mesh): the volume of a body or
     /// of pieces may differ from the outcome's by up to `within`.
     Within(Box<Within>),
+}
+
+/// A datum a tool made: where it stands and whether a part or an assembly holds it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DatumOutcome {
+    /// The kind of the component holding it.
+    pub level: qymcad_doc::ComponentKind,
+    /// Where it stands, in the world.
+    pub stands: DatumStands,
+}
+
+/// Where a datum stands: the kind of datum is the variant.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DatumStands {
+    /// A plane.
+    Plane(Plane),
+    /// An axis.
+    Axis(AxisLine),
+    /// A point.
+    Point(Point3),
 }
 
 /// An outcome measured within a tolerance of volume.

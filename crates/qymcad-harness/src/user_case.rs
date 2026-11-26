@@ -189,6 +189,8 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
     let top = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH / 2.0, z: HOUSING_HEIGHT });
     let shelled = part_tool(driver, code!("shell"), vec![top], vec![Typed::number(code!("thickness"), 2.0)]);
     watch.step(driver, "the housing shelled 2 from its top", shelled);
+    let floor = floor_rounded(driver);
+    watch.step(driver, "the inner edges of the floor of the housing rounded 0.5 by rule, only the floor picked", floor);
     let bevelled = inner_bevelled(driver);
     watch.step(driver, "the inner edges of the housing bevelled 0.5 by rule, the housing clicked", bevelled);
     let inner = inner_rounded(driver);
@@ -415,6 +417,27 @@ fn lid_corner(driver: &mut Driver, part: AnyId) -> Result<StepKind, DriverError>
         mode_of(qymcad_tool::ModeKey::of(code!("profile")), code!("circular")),
     ];
     part_tool_switched(driver, code!("fillet"), Switched { picks, values, switches, modes })
+}
+
+/// THE INNER EDGES OF THE FLOOR OF THE SHELLED HOUSING ROUNDED 0.5 BY RULE, ONLY THE FACES PICKED: the rule "the inner
+/// edges" chosen, "On the faces picked" ticked, the floor inside the housing clicked - the four edges where the floor
+/// meets the walls are rounded, the upright inner edges are not.
+fn floor_rounded(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    let floor = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH / 2.0, z: 2.0 });
+    part_tool_switched(
+        driver,
+        code!("fillet"),
+        Switched {
+            picks: vec![floor],
+            values: vec![Typed::number(code!("radius"), 0.5)],
+            switches: vec![switch(code!("rule-on-faces"), qymcad_tool::Lit::On)],
+            modes: vec![
+                mode_of(qymcad_tool::ModeKey::of(code!("edges-by")), code!("edges-inner")),
+                mode_of(qymcad_tool::ModeKey::of(code!("by")), code!("by-radius")),
+                mode_of(qymcad_tool::ModeKey::of(code!("profile")), code!("circular")),
+            ],
+        },
+    )
 }
 
 /// THE INNER EDGES OF THE SHELLED HOUSING ROUNDED 0.5 BY RULE: the rule "the inner edges" chosen in the list of the

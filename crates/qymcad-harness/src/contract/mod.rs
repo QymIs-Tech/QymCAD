@@ -19,7 +19,9 @@
 mod at_geometry;
 mod flow;
 mod follows;
+mod fresh;
 pub(crate) use flow::held_for;
+pub use fresh::LeftOver;
 mod picks;
 mod places;
 mod points;
@@ -306,13 +308,17 @@ pub struct ContractReport {
     pub gaps: Vec<ContractGap>,
     /// Every point.
     pub points: Vec<PointReport>,
+    /// What the contract left of the window otherwise than it found it: the next contract would start elsewhere.
+    pub left: Vec<LeftOver>,
 }
 
 impl ContractReport {
     /// Whether every point that ran passed and the contract lacks nothing.
     #[must_use]
     pub fn holds(&self) -> bool {
-        self.gaps.is_empty() && self.points.iter().all(|point| !matches!(point.answer, PointAnswer::Failed { .. }))
+        self.gaps.is_empty()
+            && self.left.is_empty()
+            && self.points.iter().all(|point| !matches!(point.answer, PointAnswer::Failed { .. }))
     }
 }
 
@@ -344,12 +350,13 @@ pub fn run_contract_only(driver: &mut Driver, contract: &ToolContract, only: &On
     let tier = only.tier;
     let tool = contract.tool.clone();
     let Some(spec) = driver.harness().spec(&tool) else {
-        return ContractReport { tool, gaps: vec![ContractGap::OtherTool], points: Vec::new() };
+        return ContractReport { tool, gaps: vec![ContractGap::OtherTool], points: Vec::new(), left: Vec::new() };
     };
     let points = match contract_points(&spec, contract) {
         Ok(points) => points,
-        Err(gaps) => return ContractReport { tool, gaps, points: Vec::new() },
+        Err(gaps) => return ContractReport { tool, gaps, points: Vec::new(), left: Vec::new() },
     };
+    let found = fresh::FreshState::of(driver);
     let mut reports = Vec::new();
     for CheckPoint { point, about, check } in points {
         let answer = match check {
@@ -361,7 +368,8 @@ pub fn run_contract_only(driver: &mut Driver, contract: &ToolContract, only: &On
         };
         reports.push(PointReport { point, about, answer });
     }
-    ContractReport { tool, gaps: Vec::new(), points: reports }
+    let left = found.left_by(&fresh::FreshState::of(driver));
+    ContractReport { tool, gaps: Vec::new(), points: reports, left }
 }
 
 /// Whether a run of `tier` drives a point about `about`: the tool as a whole, its doors, its modes, switches, items

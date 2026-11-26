@@ -11,8 +11,8 @@ use qymcad_phrase::{Arg, Key, MessageKey, Phrase, Said, Tone, key};
 
 use crate::{
     ActionId, ActionSpelling, ArticleRef, Binding, BodyGrab, ChoiceKey, Code, CodeError, ContextCase, ContextKind,
-    FixtureCode, FixtureRef, IconRef, ModeChoice, ModeOutcome, Outcome, PartsOutcome, ProductSetFault, Tool,
-    ToolContract, ToolHead, ToolId, WorkbenchId,
+    FixtureCode, FixtureRef, IconRef, ModeChoice, ModeOutcome, Outcome, ProductSetFault, Tool, ToolContract, ToolHead,
+    ToolId, WorkbenchId,
 };
 
 /// A fault of a workbench's own data: a literal of its crate that the checked type refuses. It never comes from the
@@ -206,27 +206,27 @@ pub fn hinted(choice: ModeChoice, hint: MessageKey) -> ModeChoice {
     ModeChoice { hint: Some(hint), ..choice }
 }
 
-/// THE CONTEXTS OF WORK OF A TOOL, for a contract that lists none of its own: the fixture built one level down, in
-/// `down` (a part of an assembly for the work of a part or a sketch, a sub-assembly for the work of an assembly), and
-/// the ordinary use after another tool of the workbench was taken, used and put down. In a part of an assembly the
-/// tool makes what it makes at the root (the part stands where the root's part stands, so its bodies measure the
-/// same); in a sub-assembly it makes one assembly more, the sub-assembly it stands in.
+/// THE CONTEXTS OF WORK OF A TOOL: every context the contract lists is kept, and those it misses are added - the
+/// fixture built one level down, in `down` (a part of an assembly for the work of a part or a sketch, a sub-assembly
+/// for the work of an assembly), and the ordinary use after another tool of the workbench was taken, used and put down.
+/// In a part of an assembly the tool makes what it makes at the root (the part stands where the root's part stands, so
+/// its bodies measure the same); in a sub-assembly it makes one assembly more, the sub-assembly it stands in.
 #[must_use]
 pub fn with_contexts(mut contract: ToolContract, down: ContextKind) -> ToolContract {
-    if contract.contexts.is_empty() {
-        let below = match (down, &contract.result) {
-            (ContextKind::Subassembly, Outcome::Parts(parts)) => {
-                Outcome::Parts(PartsOutcome { assemblies: parts.assemblies + 1, ..parts.clone() })
-            }
-            (
-                ContextKind::RootPart | ContextKind::PartInAssembly | ContextKind::Subassembly | ContextKind::AfterTool,
-                other,
-            ) => other.clone(),
-        };
-        contract.contexts = vec![
-            ContextCase { context: down, outcome: ModeOutcome::Builds(below) },
-            ContextCase { context: ContextKind::AfterTool, outcome: ModeOutcome::Builds(contract.result.clone()) },
-        ];
+    let mut below = contract.result.clone();
+    if down == ContextKind::Subassembly
+        && let Outcome::Parts(parts) = &mut below
+    {
+        parts.assemblies += 1;
+    }
+    let added = [
+        ContextCase { context: down, outcome: ModeOutcome::Builds(below) },
+        ContextCase { context: ContextKind::AfterTool, outcome: ModeOutcome::Builds(contract.result.clone()) },
+    ];
+    for case in added {
+        if contract.contexts.iter().all(|listed| listed.context != case.context) {
+            contract.contexts.push(case);
+        }
     }
     contract
 }

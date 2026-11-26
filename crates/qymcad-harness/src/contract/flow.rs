@@ -109,6 +109,24 @@ impl Run<'_> {
         self.watched("a name typed", StepKind::Edit, done)
     }
 
+    /// ANOTHER DOCUMENT OF THE CONTRACT SET UP AS ITS CASE SAYS: built afresh, the tool taken, the mode chosen, the
+    /// switch set, the clicks made and the numbers of single values typed; the program as it stood before the take.
+    pub(super) fn on_fixture(&mut self, case: &qymcad_tool::FixtureCase) -> Result<Snapshot, DriverError> {
+        let before = self.fresh_on(&case.fixture)?;
+        self.take()?;
+        if let Some(mode) = &case.mode {
+            self.mode(mode)?;
+        }
+        if let Some(switch) = &case.setup.switch {
+            self.switch(switch)?;
+        }
+        self.click_all(&case.picks)?;
+        for item in &case.setup.items {
+            self.type_item(&item.at, &qymcad_tool::number_text(item.value))?;
+        }
+        Ok(before)
+    }
+
     /// Text typed into the row of one value of a field of the tool in hand.
     pub(super) fn type_item(&mut self, at: &ItemField, text: &str) -> Result<(), DriverError> {
         let done = self.driver.type_item(at, text);

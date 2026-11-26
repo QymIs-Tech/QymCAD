@@ -150,6 +150,7 @@ THE MOVES THE POINTS OF A CONTRACT ARE MADE OF: the contract's fixture built afr
   - `pub(super) fn own_fixture(&self) -> Option<Fixture>` - The fixture of the contract as the harness builds it; `None` for a document of a plugin's archive, which no setup places anywhere but where it was saved.
   - `pub(super) fn ordinary_in(&mut self, fixture: Fixture, setup: Setup) -> Result<Snapshot, DriverError>` - THE ORDINARY USE up to Apply on the contract's fixture built as `setup` places it.
   - `pub(super) fn name_field(&mut self, field: &FieldKey, name: &str) -> Result<(), DriverError>` - The name typed into the name row of a field of the tool in hand.
+  - `pub(super) fn on_fixture(&mut self, case: &qymcad_tool::FixtureCase) -> Result<Snapshot, DriverError>` - ANOTHER DOCUMENT OF THE CONTRACT SET UP AS ITS CASE SAYS: built afresh, the tool taken, the mode chosen, the switch set, the clicks made and the numbers of single values typed; the program as it stood before the take.
   - `pub(super) fn type_item(&mut self, at: &ItemField, text: &str) -> Result<(), DriverError>` - Text typed into the row of one value of a field of the tool in hand.
   - `fn watch_from_here(&mut self) -> Result<Snapshot, DriverError>` - The watch started afresh over the document just built, the build checked as a step of its own; the program as it stands then.
   - `pub(super) fn step_faults(&mut self) -> Vec<StepFault>` - Every fault the watches of the point found, the watch ended.
@@ -216,6 +217,17 @@ THE POINTS OF FOLLOWING: a node follows a change made upstream of it (a sketch d
 - `impl Run<'_>`
   - `fn upstream_dimension(&mut self, to: f64, outcome: &qymcad_tool::Outcome) -> Result<Done, DriverError>` - THE NODE FOLLOWS A DIMENSION OF ITS SKETCH: the sketch the node reads, itself or through the nodes it stands on, opened from its row; its first dimension's caption double-clicked as a person does it, `to` typed and Enter; the sketch finished; the node makes `outcome`.
   - `fn sketch_read_by(&self, node: AnyId) -> Option<qymcad_doc::Id<qymcad_doc::SketchRec>>` - The sketch `node` reads, itself or through the nodes it stands on, nearest first.
+
+## `qymcad_harness::contract::fresh`
+
+WHAT A CONTRACT LEAVES BEHIND: the state of the window a contract must find as the one before it left it - the
+
+- `pub(super) struct FreshState` - The state of the window a contract must leave as it found it.
+- `enum InHand` - Whether a tool stands in hand.
+- `pub enum LeftOver` - One way a contract left the window otherwise than it found it.
+- `impl FreshState`
+  - `pub(super) fn of(driver: &Driver) -> FreshState` - The state of the window now.
+  - `pub(super) fn left_by(&self, after: &FreshState) -> Vec<LeftOver>` - What `after` holds otherwise than this state, the one found.
 
 ## `qymcad_harness::contract`
 
@@ -358,7 +370,7 @@ THE VALUES OF A FIELD, typed through the window: its range swept (each number of
   - `fn sweep_faults(&mut self, field: &FieldKey, spec: &ValueSpec, typical: f64) -> Result<Vec<PointFault>, DriverError>` - Every number of the sweep of the field's spec typed: taken and built, or refused for what it would build, in words, never as a value out of range; two values that build a body the same to the last bit read as one.
   - `fn typed(&mut self, field: &FieldKey, text: &str) -> Result<Typed, DriverError>` - One number typed into the field after the ordinary clicks and applied: the refusal standing at the field, whether the document changed, and the refusals said.
   - `fn ordinary_for(&mut self, field: &FieldKey) -> Result<Snapshot, DriverError>` - THE USE A FIELD'S SWEEP IS TYPED AFTER: a field shown only in a mode is typed on the document the contract gives for that mode, with its clicks, where the field acts - the setback of a corner of three edges, which the one edge of the ordinary clicks has none of: every setback builds the same body there; any other field after the ordinary clicks.
-  - `fn fixture_showing(&self, field: &FieldKey) -> Option<FixtureCase>` - The case of another document whose mode shows `field`, a field a mode shows and a fresh take hides; `None` for any other field or with no such case.
+  - `fn fixture_showing(&self, field: &FieldKey) -> Option<FixtureCase>` - The case of another document the sweep of `field` is typed on: the one that names it among its sweeps, else one whose mode or switch shows a field a fresh take hides; `None` for any other field or with no such case.
   - `fn refused_by_sweep(&self, typed: &Typed) -> bool` - Whether a number of the sweep was refused when it should have been taken: refused as a value, or a change the contract makes made by none, with no words.
   - `fn tells_apart(&self) -> bool` - Whether another number shows as another outcome: only a body or a sheet is measured with its bounds; a sketch, pieces and parts are counted, and the fields of a tool of tolerances alone (the recognition of a block's mesh: the same six planes at every value) rightly build the same.
   - `fn answered_after_fixture(&mut self, faults: Vec<PointFault>) -> Result<Done, DriverError>` - The fixture built and checked when a point has nothing of its own to type, with the faults found before.
@@ -369,6 +381,7 @@ THE VALUES OF A FIELD, typed through the window: its range swept (each number of
   - `pub(super) fn by_parameter(&mut self, about: &About) -> Result<Done, DriverError>` - A FIELD TAKES THE NAME OF A VALUE: on the contract's fixture with a named value made first, a formula over that name coming to the typical value builds what the typical number builds there.
   - `pub(super) fn formula_kept(&mut self, about: &About) -> Result<Done, DriverError>` - A formula typed into the field stays a formula on the reopened record.
   - `pub(super) fn item_values(&mut self, about: &About) -> Result<Done, DriverError>` - A NUMBER GIVEN TO ONE VALUE OF A SLOT, typed into that value's row of the box after the ordinary clicks, makes what the contract says.
+  - `fn item_case(&self, about: &About) -> Option<qymcad_tool::ItemCase>` - The case of the contract for the value of a slot `about` names, where its field is a field per value.
 - `struct Held` - The spec of a field held by the tool in hand and the record it edits.
 
 ## `qymcad_harness::contract::window`
@@ -432,7 +445,6 @@ WHERE A CLICK OF A CONTRACT LANDS ON THE WINDOW: a point of the model projected 
 
 THE DOORS A TOOL IS TAKEN BY, AND THE LANGUAGE CHANGED BETWEEN TWO GESTURES: a tool taken by the button of its
 
-- `const WINDOW: &str` - The role the accessibility tree gives a window of the shell.
 - `const TITLE_HEIGHT: f32` - The height of the title line of a window of the shell, points: where its cross stands.
 - `pub enum DoorTaken` - What a door of a tool came to.
 - `pub struct LanguageSwitch` - The language the settings window was switched to, and where the one before stands in its list, so it is chosen back by its place whatever language the words are said in.
@@ -583,6 +595,7 @@ THE SCREEN AS THE ACCESSIBILITY TREE READS IT: every widget of the last frame wi
 - `pub(crate) const LABEL: &str` - The role the accessibility tree gives a label.
 - `const COMBO_BOX: &str` - The role a drop-down list is named by in the accessibility tree.
 - `pub(crate) const BUTTON: &str` - The role the accessibility tree gives a button, a selectable label among them (an item of a list).
+- `pub(crate) const WINDOW: &str` - The role the accessibility tree gives a window of the shell.
 - `const SAME_LINE: f32` - How far apart two widgets of one line of a bar stand at most, up and down, points.
 - `const RIGHT_AFTER: f32` - How far right of a readout the cross of its slot stands at most, points: the spacing of an item of a bar.
 - `pub fn words_of(node: &SeenNode) -> Option<&str>` - THE WORDS A WIDGET SHOWS: the value of a label, the label of every other widget.
@@ -686,7 +699,7 @@ THE DOCUMENTS THE TOOL CONTRACTS START FROM, each built through the driver as a 
 
 - `pub enum Fixture` - A DOCUMENT A CONTRACT STARTS FROM.
 - `impl Fixture`
-  - `pub const ALL: [Fixture; 45]` - Every fixture.
+  - `pub const ALL: [Fixture; 47]` - Every fixture.
   - `pub fn code(self) -> &'static str` - The code a contract names the fixture by.
   - `pub fn of(fixture: &FixtureRef) -> Option<Fixture>` - The fixture a contract names; `None` for a document of a plugin's archive or a code the harness does not build.
   - `pub fn missing(contracts: &[ToolContract]) -> Vec<FixtureRef>` - Every fixture the contracts name that the harness does not build: empty when the catalogue is whole.
@@ -711,6 +724,8 @@ THE FIXTURES OF THE PART'S CONTRACTS: the block and what is done to it (a hole, 
 - `pub(super) const fn block_far() -> Point2` - The far corner of the block's rectangle on XY.
 - `pub(super) fn block_fixture(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - The block 40 x 30 x 10 from the origin ([`BLOCK`]).
 - `pub(super) fn block_with_hole(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - The block drilled right through at (20, 15), 20 across.
+- `pub(super) fn plate_with_bosses(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - A plate 60 x 40 x 10 with a boss R8, 20 high, standing on three of its corners - (0, 0), (60, 0), (30, 40) - and joined to it: 34053.0965 mm^3.
+- `pub(super) fn block_with_boss_and_bore(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - The block with a boss 20 x 10 x 10 on its top at (10, 10) and a bore 4 across, 15 deep, down the middle of the boss.
 - `pub(super) fn block_tapped_for_m20(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - The block drilled right through at (20, 15) with the tap drill of M20, 17.5 across.
 - `pub(super) fn cylinder_body(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - A cylinder 20 across and 10 high about (20, 15).
 - `pub(super) const UPRIGHTS: [Point3; 2]` - The middles of the front uprights of the block, rounded by [`block_with_posts`].
@@ -847,7 +862,11 @@ WHAT A TOOL LEFT BEHIND, MEASURED AS A PERSON SEES IT: the bodies the scene show
 - `struct Slack` - The volume slack an outcome is measured within.
 - `fn compare(driver: &mut Driver, expected: &Outcome, before: &Snapshot, slack: &mut Slack, out: &mut Vec<Mismatch>)`
 - `pub fn measure_like(driver: &mut Driver, like: &Outcome) -> Option<Outcome>` - THE PROGRAM MEASURED IN THE SHAPE OF `like`: the same kind of outcome, every number of it read from what is shown; `None` when nothing of that kind is shown.
+- `struct Placed` - A datum of the timeline and the part whose node holds it.
+- `fn last_datum(driver: &Driver) -> Option<DatumOutcome>` - THE LAST DATUM OF THE TIMELINE as the rebuild placed it, and the kind of the component holding it; `None` with no datum made or none placed.
+- `fn compare_datum(want: &DatumOutcome, got: &DatumOutcome, out: &mut Vec<Mismatch>)` - The datum `got` against `want`: the same level, and standing where it is wanted - a plane holding the plane wanted, an axis through the points of the one wanted and parallel to it, a point at the point - within the sameness of a point, the axes parallel within `tol::PARALLEL`.
 - `fn compare_measured(pair: Against<&Outcome>, slack: &Slack, out: &mut Vec<Mismatch>)` - Every number of `found` against `expected`, of one kind.
+- `fn near(what: Measured, pair: Against<f64>, slack: &Slack) -> bool` - Whether a number found is near the one wanted, by what it counts: a volume or an area within the slack of the contract or a share of it, a count exactly, a length of a line within the solver's tolerance.
 - `fn counted(number: &mut impl FnMut(Measured, f64, f64), what: Measured, pair: Against<Option<u32>>)` - A count the contract states only when it counts it.
 - `pub struct Against` - What is wanted against what was found: two measures, two pictures, two places of one kind.
 - `fn near_box(pair: Against<Box3>) -> bool` - Whether two boxes stand within [`BOUNDS_SLACK`] of each other, corner by corner.
@@ -1024,6 +1043,7 @@ A CHAIN OF REAL USE: what a person does in the first quarter of an hour, with ev
 - `fn rims_rounded(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE RIMS OF THE TWO HOLES OF THE FRONT ROUNDED IN TWO SETS: the fillet by the radius, the outer rim of the hole at the middle of the front picked, "Radius per edge" ticked and its set given 0.5; "Add a set" pressed, the rim of its copy 12 along X picked into the new set and given 0.8 - two sets of one edge each, as a person makes them in the box.
 - `fn lid(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>` - THE LID: a second part whose sketch stands on the side of the housing, its rectangle extruded with the sketch selected, its outer face extruded again with no sketch.
 - `fn lid_corner(driver: &mut Driver, part: AnyId) -> Result<StepKind, DriverError>` - A CORNER OF THE LID ROUNDED, SET BACK: the three edges meeting at its outer corner nearest the origin, clicked 1 from the corner along each, rounded R1 with the corner set back 1.5 - less than the 2 of the edge across the thickness the outer face was extruded by, more than the radius.
+- `fn floor_rounded(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE INNER EDGES OF THE FLOOR OF THE SHELLED HOUSING ROUNDED 0.5 BY RULE, ONLY THE FACES PICKED: the rule "the inner edges" chosen, "On the faces picked" ticked, the floor inside the housing clicked - the four edges where the floor meets the walls are rounded, the upright inner edges are not.
 - `fn inner_rounded(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE INNER EDGES OF THE SHELLED HOUSING ROUNDED 0.5 BY RULE: the rule "the inner edges" chosen in the list of the bar, the housing clicked by its front, every concave edge inside it rounded - the set follows the housing when it is made taller later.
 - `fn inner_bevelled(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE INNER EDGES OF THE SHELLED HOUSING BEVELLED 0.5 BY RULE: the rule "the inner edges" chosen in the list of the chamfer's bar, the housing clicked by its front; the rounding by rule after it takes the inner edges the bevels leave at their feet.
 - `fn lid_blended(driver: &mut Driver, part: AnyId) -> Result<StepKind, DriverError>` - A CORNER OF THE LID BEVELLED, BLENDED: the three edges meeting at its outer corner farthest from the origin, clicked 0.5 from the corner along each, bevelled 0.5 with the corner blended standing back 1 - past the leg, short of the 2 of the edge across the thickness the outer face was extruded by.

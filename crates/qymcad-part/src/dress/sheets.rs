@@ -661,6 +661,7 @@ pub(super) fn surface_replace(bench: &WorkbenchId) -> Result<Dressing, PartFault
         mode: None,
         clicks: vec![Aim::Face(TOP), side.clone(), side],
         outcome: SequenceOutcome::Holds(vec![SlotHeld { slot: recipe.faces.clone(), count: 1 }]),
+        switch: None,
     };
     let mut contract = kit::contract(Basis {
         tool: recipe.spec.id.clone(),

@@ -168,3 +168,22 @@ fn the_seldom_switches_of_the_fillet_and_the_chamfer_stand_folded_in_their_boxes
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+/// EVERY CONTEXT OF EVERY CONTRACT OF THE PART IS LISTED ONCE, AND THOSE IT MISSES ARE ADDED: the work one level down
+/// and after another tool for every tool, and for the three datums the work at an assembly over the part as well - the
+/// datum the assembly's. A context named by a contract is kept, not replaced by the ones added.
+#[test]
+fn a_context_a_contract_names_is_kept_and_the_contexts_it_misses_are_added() {
+    let registry = registry();
+    let mut faults = Vec::new();
+    for contract in registry.contracts() {
+        let kinds: Vec<qymcad_tool::ContextKind> = contract.contexts.iter().map(|case| case.context).collect();
+        let once = |kind: qymcad_tool::ContextKind| kinds.iter().filter(|k| **k == kind).count() == 1;
+        let datum = ["datum-plane", "datum-axis", "datum-point"].contains(&contract.tool.tool.as_str());
+        let over = !datum || once(qymcad_tool::ContextKind::AssemblyOverPart);
+        if !once(qymcad_tool::ContextKind::PartInAssembly) || !once(qymcad_tool::ContextKind::AfterTool) || !over {
+            faults.push(format!("{}: {kinds:?}", contract.tool.tool.as_str()));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

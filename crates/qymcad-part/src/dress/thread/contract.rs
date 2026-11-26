@@ -297,6 +297,7 @@ pub(in crate::dress) fn thread(bench: &WorkbenchId) -> Result<Dressing, PartFaul
         picks: vec![Aim::Face(TAPPED_WALL)],
         outcome: ModeOutcome::Builds(tapped()?),
         mode: None,
+        setup: qymcad_tool::FixtureSetup::default(),
     }];
     contract.budget.apply = kit::LONG_APPLY;
     let t = &recipe.threads;

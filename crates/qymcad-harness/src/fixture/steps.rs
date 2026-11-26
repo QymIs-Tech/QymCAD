@@ -111,6 +111,9 @@ pub enum Place {
     /// A new sub-assembly of a new assembly, stepped into: the work of an assembly fixture done one level down, and a
     /// part fixture in a new part of that sub-assembly.
     Subassembly,
+    /// A new part of a new assembly, the fixture built in it and the work done at the assembly over it: stepped back
+    /// up when the fixture stands.
+    AssemblyOverPart,
 }
 
 /// A named value standing in the document before the fixture.
@@ -138,7 +141,7 @@ const PARAMETER_LINE: Corners = Corners { from: Point2 { x: -40.0, y: -20.0 }, t
 pub(crate) fn new_part(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
     match setup.place {
         Place::Root => driver.new_document(NewDoc::Part)?,
-        Place::PartInAssembly => {
+        Place::PartInAssembly | Place::AssemblyOverPart => {
             driver.new_document(NewDoc::Assembly)?;
             enter_new_part(driver)?;
         }
@@ -159,7 +162,7 @@ pub(crate) fn new_part(driver: &mut Driver, setup: Setup) -> Result<(), DriverEr
 pub(crate) fn new_assembly(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
     driver.new_document(NewDoc::Assembly)?;
     match setup.place {
-        Place::Root | Place::PartInAssembly => {}
+        Place::Root | Place::PartInAssembly | Place::AssemblyOverPart => {}
         Place::Subassembly => driver.run_named(ASSEMBLY, code!("new-subassembly"))?,
     }
     match setup.parameter {

@@ -137,6 +137,20 @@ The commands: the one catalogue the bars, the "More" list, the menus, the search
 - `fn unmet(needs: &Needs, view: &BenchView<'_>) -> Option<HostSaid>` - Why a command's needs are not met, when they are not.
 - `fn put_away_view(run: &ToolRun, host: &mut ToolHost, left: ViewLeft) -> Option<Ran>` - THE SECTION PUT AWAY by its command pressed again, as the released one was (`toggle_section`): with its tool in hand (picking its plane or showing it) or with the section it left on after Enter, the press takes the tool down, gives the view back whole and says "Section is off"; another tool in hand stays.
 
+## `qymcad_tool::contract::fixture`
+
+The documents a contract is checked on besides its own, and the runs of clicks made there: what is set on each
+
+- `pub enum FixtureRef` - The document a contract starts from.
+- `pub struct FixtureCase` - Another document a tool is used on.
+- `pub struct FixtureSetup` - WHAT IS SET ON ANOTHER DOCUMENT besides its mode and clicks: the switch set after the mode, the numbers typed into single values after the clicks, and the fields whose sweep is typed on this document - a field that acts only where the document has what it acts on (the setback of a corner of three edges, the share of a point on an edge whose ends differ).
+- `pub struct ItemNumber` - A number typed into one value of a slot.
+- `pub struct ItemCase` - A number given to one value of a slot apart, and what it makes.
+- `pub struct SequenceCase` - A run of clicks on the fixture, from a fresh take, and what follows it.
+- `pub enum SequenceOutcome` - What follows a run of clicks.
+- `pub struct SlotHeld` - How many values a slot holds.
+- `pub struct PluginFixture` - A document of a plugin's archive.
+
 ## `qymcad_tool::contract`
 
 The contract of a tool: what the harness checks of every tool, built-in or plugin, through real frames. The one
@@ -146,13 +160,6 @@ The contract of a tool: what the harness checks of every tool, built-in or plugi
 - `impl TakenBy`
   - `pub fn drags(&self) -> bool` - Whether the tool is taken by a drag of the view, its button held through its whole use.
   - `pub fn fills(&self) -> bool` - Whether the take fills the tool's slots by itself: a press of the view is its first pick, a reopen reads them from the node, so the tool never stands with nothing picked.
-- `pub enum FixtureRef` - The document a contract starts from.
-- `pub struct FixtureCase` - Another document a tool is used on.
-- `pub struct ItemCase` - A number given to one value of a slot apart, and what it makes.
-- `pub struct SequenceCase` - A run of clicks on the fixture, from a fresh take, and what follows it.
-- `pub enum SequenceOutcome` - What follows a run of clicks.
-- `pub struct SlotHeld` - How many values a slot holds.
-- `pub struct PluginFixture` - A document of a plugin's archive.
 - `pub enum Aim` - Where a contract clicks: through a point of a face, an edge or a vertex, a point of the sheet, a point of space, a datum axis or a datum point, a tree row by its words or by the name of its record, a one-shot button of the tool's bar.
 - `pub struct WrongAim` - A click the tool must refuse, or a click on nothing it must leave as a miss.
 - `pub enum RefusalKind` - The cause of a refusal as a contract expects it: by its family, or by its words for a cause put as a phrase.
@@ -197,6 +204,8 @@ The contract of a tool: what the harness checks of every tool, built-in or plugi
 What a tool leaves behind, as the harness measures it: one body, separate pieces, several bodies, a sheet, the
 
 - `pub enum Outcome` - What a tool leaves behind, as the harness measures it.
+- `pub struct DatumOutcome` - A datum a tool made: where it stands and whether a part or an assembly holds it.
+- `pub enum DatumStands` - Where a datum stands: the kind of datum is the variant.
 - `pub struct Within` - An outcome measured within a tolerance of volume.
 - `pub struct BodyOutcome` - One body.
 - `pub struct PiecesOutcome` - One body of separate pieces.
@@ -456,9 +465,11 @@ What the person sets in the box of the tool in hand besides its values: a mode c
 
 ## `qymcad_tool::host::described`
 
-The elements an expansion of a pick found, given to a slot whole ([`super::ToolEvent::Described`]). The one job
+The elements an expansion of a pick found, given to a slot ([`super::ToolEvent::Described`]). The one job owned
 
 - `pub(super) fn filled(host: &mut ToolHost, fill: DescribedFill, view: &HostView<'_>) -> Vec<HostEffect>` - The slot filled with the elements found.
+- `struct InTheSet` - The values found for one set of a slot, the set, and the most the slot takes.
+- `fn into_the_set(held: &mut super::HeldTool, slot: &crate::SlotKey, found: InTheSet)` - THE VALUES FOUND PUT INTO THE SET `current` OF A SLOT THAT HOLDS OTHER SETS: the values of that set taken out one by one from the last, each with its own numbers (`drop_item` at its place, as the button that takes a value out does), so the numbers of the values of the other sets stay with them and a number given by set stays with its set; the values found then stand after them as picks of that set, each once - one standing in another set moves into this one - and no more than the slot takes.
 
 ## `qymcad_tool::host::event`
 
@@ -847,7 +858,7 @@ The kit every workbench builds its tools, its contracts and its declarations wit
 - `pub fn head(name: Key, icon: impl Into<IconRef>, help: &'static str) -> Result<ToolHead, KitFault>` - The head of a tool: its name, which is also the name of its undo step, its icon and its help article.
 - `pub fn choice(key: &ChoiceKey, word: MessageKey) -> ModeChoice` - One choice of a mode group of a bar, with its word and no icon.
 - `pub fn hinted(choice: ModeChoice, hint: MessageKey) -> ModeChoice` - The same choice with the words said when the pointer rests on it.
-- `pub fn with_contexts(mut contract: ToolContract, down: ContextKind) -> ToolContract` - THE CONTEXTS OF WORK OF A TOOL, for a contract that lists none of its own: the fixture built one level down, in `down` (a part of an assembly for the work of a part or a sketch, a sub-assembly for the work of an assembly), and the ordinary use after another tool of the workbench was taken, used and put down.
+- `pub fn with_contexts(mut contract: ToolContract, down: ContextKind) -> ToolContract` - THE CONTEXTS OF WORK OF A TOOL: every context the contract lists is kept, and those it misses are added - the fixture built one level down, in `down` (a part of an assembly for the work of a part or a sketch, a sub-assembly for the work of an assembly), and the ordinary use after another tool of the workbench was taken, used and put down.
 - `pub struct BlockSize` - The size of a box-shaped block standing on XY from the origin.
 - `impl BlockSize`
   - `pub fn volume(self) -> f64` - Its volume, mm^3.

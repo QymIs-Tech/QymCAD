@@ -169,7 +169,7 @@ fn across(added: Counted) -> Outcome {
 
 /// What a run of clicks lays, applied.
 fn builds(clicks: Vec<Aim>, outcome: Outcome) -> SequenceCase {
-    SequenceCase { fixture: None, mode: None, clicks, outcome: SequenceOutcome::Builds(outcome) }
+    SequenceCase { fixture: None, mode: None, clicks, outcome: SequenceOutcome::Builds(outcome), switch: None }
 }
 
 /// A slot holding `count` values, by its code.
@@ -246,6 +246,7 @@ fn line() -> Result<Row, KitFault> {
                 mode: None,
                 clicks: vec![Aim::Sheet(Point2 { x: 60.0, y: 0.0 }), Aim::Sheet(Point2 { x: 60.0, y: 0.0 })],
                 outcome: SequenceOutcome::Holds(vec![held("from", 1)?]),
+                switch: None,
             },
             // three clicks lay a chain of two segments joined at the middle click
             builds(
@@ -331,6 +332,7 @@ fn circle() -> Result<Row, KitFault> {
             picks: vec![Aim::Sheet(Point2 { x: 0.0, y: 0.0 }), Aim::Sheet(Point2 { x: 0.0, y: 5.0 })],
             outcome: ModeOutcome::Builds(across(Counted { points: 1, circles: 1, ..Counted::default() })),
             mode: None,
+            setup: qymcad_tool::FixtureSetup::default(),
         }],
         sequences: Vec::new(),
     })
@@ -536,6 +538,7 @@ fn point_on_circle() -> FixtureCase {
         picks: vec![Aim::Sheet(Point2 { x: 0.0, y: 10.0 })],
         outcome: ModeOutcome::Builds(across(Counted { points: 1, ..Counted::default() })),
         mode: None,
+        setup: qymcad_tool::FixtureSetup::default(),
     }
 }
 

@@ -3,6 +3,7 @@
 //! and what they make, the refusals expected), and the points to check are generated from the spec and the contract
 //! together ([`contract_points`]), so a point is never skipped because it was "not described yet".
 //!
+//! - `fixture`: the other documents a contract is checked on, and the runs of clicks made there.
 //! - `outcome`: what a tool leaves behind, as the harness measures it.
 //! - `points`: the points generated from a spec and its contract, and what a contract lacks against its spec.
 //! - `values`: the numbers of a field's range a point types and the bad texts it must refuse, from the field's spec.
@@ -11,18 +12,20 @@ use std::time::Duration;
 
 use qymcad_doc::{FeatureCode, FeatureField, RefusalCode};
 use qymcad_math::{Point2, Point3};
-use qymcad_phrase::{MessageKey, PluginId};
+use qymcad_phrase::MessageKey;
 use qymcad_value::Ident;
 
+mod fixture;
 mod outcome;
 mod points;
 mod values;
 
+pub use fixture::*;
 pub use outcome::*;
 pub use points::*;
 pub use values::*;
 
-use crate::{FieldKey, FixtureCode, GrabBy, ItemField, ModeIs, PressKey, SlotKey, SwitchIs, ToolId};
+use crate::{FieldKey, GrabBy, ItemField, ModeIs, PressKey, SlotKey, SwitchIs, ToolId};
 
 /// The contract of one tool.
 #[derive(Clone, Debug, PartialEq)]
@@ -119,92 +122,6 @@ impl TakenBy {
     pub fn fills(&self) -> bool {
         matches!(self, TakenBy::Grab(_) | TakenBy::ShiftGrab(_) | TakenBy::Reopen(_))
     }
-}
-
-/// The document a contract starts from.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum FixtureRef {
-    /// A fixture of the harness by its code.
-    Builtin(FixtureCode),
-    /// A document of a plugin's archive (`fixtures/<code>.qcad`).
-    Plugin(PluginFixture),
-}
-
-/// Another document a tool is used on.
-#[derive(Clone, Debug, PartialEq)]
-pub struct FixtureCase {
-    /// The document.
-    pub fixture: FixtureRef,
-    /// The clicks there, in the order of the slots.
-    pub picks: Vec<Aim>,
-    /// What the clicks and the ordinary values make there, or why they are refused.
-    pub outcome: ModeOutcome,
-    /// The mode chosen before the clicks: a tool of several kinds (the constraints of a sketch) checked on the document
-    /// each kind takes; `None` keeps the tool's own.
-    pub mode: Option<ModeIs>,
-}
-
-/// A number given to one value of a slot apart, and what it makes.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ItemCase {
-    /// The field and the place of the value in its slot.
-    pub at: ItemField,
-    /// The choice of the bar set before the value is typed: a field a mode offers is reached so.
-    pub mode: Option<ModeIs>,
-    /// The switch set before the value is typed, after the mode: a field a switch offers is reached so.
-    pub switch: Option<SwitchIs>,
-    /// The number.
-    pub typical: f64,
-    /// What it makes, the other values keeping the number of their field.
-    pub outcome: Outcome,
-}
-
-/// A run of clicks on the fixture, from a fresh take, and what follows it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SequenceCase {
-    /// The document the clicks are made on, where it is not the contract's own.
-    pub fixture: Option<FixtureRef>,
-    /// The choice of the bar set after the take, before the clicks: a button or slot a mode offers is reached so.
-    pub mode: Option<ModeIs>,
-    /// The clicks, in order.
-    pub clicks: Vec<Aim>,
-    /// What follows them.
-    pub outcome: SequenceOutcome,
-}
-
-/// What follows a run of clicks.
-#[derive(Clone, Debug, PartialEq)]
-pub enum SequenceOutcome {
-    /// The slots hold this many values each (a slot not named holds none).
-    Holds(Vec<SlotHeld>),
-    /// The tool lights this many edges as the ones it will take before Enter (`Derived::taken`): the tangent chain a
-    /// blend reaches along, the set a rule names.
-    Takes {
-        /// How many.
-        count: u32,
-    },
-    /// Applied, it makes this.
-    Builds(Outcome),
-    /// The last click is refused with this cause.
-    Refuses(RefusalKind),
-}
-
-/// How many values a slot holds.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SlotHeld {
-    /// The slot.
-    pub slot: SlotKey,
-    /// How many.
-    pub count: u32,
-}
-
-/// A document of a plugin's archive.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PluginFixture {
-    /// The plugin.
-    pub plugin: PluginId,
-    /// The fixture's code.
-    pub code: FixtureCode,
 }
 
 /// Where a contract clicks: through a point of a face, an edge or a vertex, a point of the sheet, a point of space, a
@@ -465,6 +382,9 @@ pub enum ContextKind {
     Subassembly,
     /// The fixture as it is, with another tool of the workbench taken, given its ordinary clicks and put down first.
     AfterTool,
+    /// The fixture built in a part of an assembly, the work done at the assembly over it: a datum made there is the
+    /// assembly's, not the part's.
+    AssemblyOverPart,
 }
 
 /// What the ordinary use makes on a sketch holding one curve of a kind.

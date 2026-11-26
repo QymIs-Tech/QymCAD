@@ -206,7 +206,35 @@ fn scope_faces(query: &TopoQuery) -> Option<&TopoQuery> {
     matches!(**faces, TopoQuery::Picks(_)).then_some(&**faces)
 }
 
+/// Which faces a rule over every edge keeps to: those clicked, or every face of the features that made them.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum RuleScope {
+    Faces,
+    Features,
+}
+
 impl Rule {
+    /// THE SEQUENCE OF A CONTRACT under the rule "every edge" kept to `scope`: the mode and the switch set after the
+    /// take, `clicks` made, and what follows.
+    pub(super) fn every_on(
+        &self,
+        scope: RuleScope,
+        clicks: Vec<qymcad_tool::Aim>,
+        outcome: qymcad_tool::SequenceOutcome,
+    ) -> qymcad_tool::SequenceCase {
+        let key = match scope {
+            RuleScope::Faces => self.on_faces.clone(),
+            RuleScope::Features => self.on_features.clone(),
+        };
+        qymcad_tool::SequenceCase {
+            fixture: None,
+            mode: Some(ModeIs { group: self.group.clone(), choice: self.every.clone() }),
+            switch: Some(qymcad_tool::SwitchIs { key, is: qymcad_tool::Lit::On }),
+            clicks,
+            outcome,
+        }
+    }
+
     /// The keys of the rule.
     pub(super) fn new() -> Result<Rule, PartFault> {
         Ok(Rule {

@@ -213,6 +213,7 @@ fn built() -> Result<Built, KitFault> {
                 picks: vec![Aim::Face(FIRST_TOP), Aim::Face(SECOND_TOP)],
                 outcome: ModeOutcome::Refuses(said(key!("j-tangent-need-cylinder"))),
                 mode: None,
+                setup: qymcad_tool::FixtureSetup::default(),
             },
         ],
         // the front of the block taken, its top - a second flat face - is refused, as the released tangent refused
@@ -222,6 +223,7 @@ fn built() -> Result<Built, KitFault> {
             mode: None,
             clicks: vec![Aim::Face(BLOCK_FRONT), Aim::Face(FIRST_TOP)],
             outcome: SequenceOutcome::Refuses(said(key!("j-tangent-need-cylinder"))),
+            switch: None,
         }],
         follows: Follows::default(),
     })?;

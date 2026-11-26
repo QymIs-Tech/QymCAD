@@ -142,6 +142,9 @@ fn every_tool_of_the_share_passes_its_contract_points(share: usize) {
         if !report.gaps.is_empty() {
             failed.push(format!("{:?}: the contract lacks {:?}", report.tool, report.gaps));
         }
+        if !report.left.is_empty() {
+            failed.push(format!("{:?}: the contract left the window otherwise: {:?}", report.tool, report.left));
+        }
         let mut passed = 0;
         let mut red = 0;
         for point in &report.points {

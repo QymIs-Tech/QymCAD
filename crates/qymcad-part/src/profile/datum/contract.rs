@@ -56,6 +56,23 @@ const BLOCK_TOP: Point3 = BLOCK.top();
 /// to 20) and touching it along that edge only.
 const AXIS_COPIES: u32 = 2;
 
+/// THE DATUM MADE AT AN ASSEMBLY over the part of the fixture: the assembly's own, standing where the ordinary use puts
+/// it - the plane the offset over the top of the block, the axis along its top front edge, the point at its corner.
+fn over_part(datum: Datum) -> qymcad_tool::DatumOutcome {
+    let stands = match datum {
+        Datum::Plane => qymcad_tool::DatumStands::Plane(qymcad_math::Plane {
+            origin: Point3 { x: BLOCK_TOP.x, y: BLOCK_TOP.y, z: BLOCK_TOP.z + OFFSET },
+            normal: qymcad_math::Unit3::Z,
+        }),
+        Datum::Axis => qymcad_tool::DatumStands::Axis(qymcad_math::AxisLine {
+            origin: AXIS_MIDDLE,
+            direction: qymcad_math::Unit3::X,
+        }),
+        Datum::Point => qymcad_tool::DatumStands::Point(POINT_AT),
+    };
+    qymcad_tool::DatumOutcome { level: qymcad_doc::ComponentKind::Assembly, stands }
+}
+
 /// How the node downstream of a datum is laid, and its kind: on the plane, a new sketch clicked at its middle (a click
 /// on the plane in space, as no face is there); about the axis, a circular pattern of the block turned about the datum
 /// axis (the datum axis tool itself refuses a datum axis as the edge it is laid along); at the point, a box of its
@@ -202,7 +219,10 @@ pub(super) fn contract(made: &Framed<Hooked>) -> Result<ToolContract, PartFault>
             follows: follows(datum),
             outcome: after_change(datum),
         }),
-        contexts: Vec::new(),
+        contexts: vec![qymcad_tool::ContextCase {
+            context: qymcad_tool::ContextKind::AssemblyOverPart,
+            outcome: ModeOutcome::Builds(Outcome::Datum(over_part(datum))),
+        }],
         curves: Vec::new(),
         budget: BUDGET,
         skips: cases.skips,

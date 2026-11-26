@@ -23,6 +23,9 @@ impl Run<'_> {
         if let Some(mode) = &case.mode {
             self.mode(mode)?;
         }
+        if let Some(switch) = &case.switch {
+            self.switch(switch)?;
+        }
         self.click_all(&case.clicks)?;
         let faults = self.judge_sequence(&case.outcome, &before)?;
         Ok(Done::of(faults))
@@ -66,12 +69,7 @@ impl Run<'_> {
         let Some(case) = case_of(about).and_then(|number| self.contract.fixtures.get(number)).cloned() else {
             return self.nothing();
         };
-        let before = self.fresh_on(&case.fixture)?;
-        self.take()?;
-        if let Some(mode) = &case.mode {
-            self.mode(mode)?;
-        }
-        self.click_all(&case.picks)?;
+        let before = self.on_fixture(&case)?;
         let faults = self.judge(&case.outcome, &before)?;
         Ok(Done::of(faults))
     }

@@ -571,6 +571,7 @@ pub(super) fn hole(bench: &WorkbenchId) -> Result<Dressing, PartFault> {
         picks: vec![Aim::Face(kit::cylinder::TOP)],
         outcome: ModeOutcome::Builds(kit::cylinder::at_height(bored)),
         mode: None,
+        setup: qymcad_tool::FixtureSetup::default(),
     }];
     Ok(Dressing { tool: Dressed::tool(recipe), contract })
 }

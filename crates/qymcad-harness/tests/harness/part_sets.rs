@@ -239,3 +239,80 @@ fn two_sets_of_a_chamfer_alike_in_one_number_stay_two_sets_over_a_reopen() {
     assert_eq!(second_angle, Some(60.0), "the second set's angle reopened");
     assert_eq!(second_leg, Some(1.0), "the second set's leg reopened");
 }
+
+/// A SEAM FROM THE MENU IN A SECOND SET KEEPS THE FIRST SET AND ITS RADIUS: the top front edge picked, "Radius per
+/// edge" ticked, a new set, and the seam of the top and the back taken from the menu over the top into it; the front
+/// given 3 and the back 2 - Enter records two sets, the front at 3 and the back at 2. Reported behaviour: the menu let
+/// the first set and its radius go.
+#[test]
+fn a_seam_from_the_menu_in_a_second_set_keeps_the_first_sets_radius() {
+    let mut driver = start("fillet-sets-menu");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
+    driver.take(&fillet).expect("taken");
+    driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the front");
+    driver.settle().expect("settled");
+    let own = SwitchIs { key: SwitchKey::of(code!("radius-per-edge")), is: Lit::On };
+    driver.set_switch(&own).expect("Radius per edge ticked");
+    driver.new_set().expect("a new set");
+    seam_from_the_menu(&mut driver, BACK);
+    let held = driver.held_count("edges");
+    let radius = FieldKey::of(code!("edge-radius"));
+    driver.type_item(&ItemField { field: radius.clone(), item: 0 }, "3").expect("the front's radius");
+    driver.type_item(&ItemField { field: radius, item: 1 }, "2").expect("the back's radius");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    let mut numbers: Vec<Option<f64>> =
+        sets_now(&driver, qymcad_doc::FeatureCode::Fillet).into_iter().map(|set| set.number).collect();
+    driver.quit();
+    numbers.sort_by(|a, b| a.unwrap_or(0.0).total_cmp(&b.unwrap_or(0.0)));
+    assert!(held == 2 && numbers == vec![Some(2.0), Some(3.0)], "held {held}, the sets recorded at {numbers:?}");
+}
+
+/// The middle of the back face of the block.
+const BACK: Point3 = Point3 { x: 20.0, y: 30.0, z: 5.0 };
+
+/// The middle of the right face of the block.
+const RIGHT: Point3 = Point3 { x: 40.0, y: 15.0, z: 5.0 };
+
+/// The seam of the top and the face through `other` taken from the menu of the view over the top into the set picked
+/// into.
+fn seam_from_the_menu(driver: &mut Driver, other: Point3) {
+    let top = driver.aim(&Aim::Face(TOP)).expect("the top on the screen");
+    driver.click_with(top, qymcad_harness::Button::Secondary).expect("the menu of the view");
+    driver.settle().expect("settled");
+    let words = driver.say(qymcad_tool::Expansion::Between.words());
+    driver.press_words(&words).expect("the edges between two faces");
+    driver.click_aim(&Aim::Face(other)).expect("the other face clicked");
+    driver.settle().expect("settled");
+}
+
+/// A SECOND SET FILLED FROM THE MENU AGAIN KEEPS ITS OWN RADIUS: the top front edge picked, "Radius per edge" ticked,
+/// its radius 3; a new set given the seam of the top and the back from the menu, its radius 2; the menu again over the
+/// top into the same set, the seam of the top and the right this time. The set holds the right seam in place of the
+/// back one and keeps its radius 2, the first set its 3: a radius is given by set, its edges change under it.
+#[test]
+fn a_second_set_filled_from_the_menu_again_keeps_its_own_radius() {
+    let mut driver = start("fillet-sets-menu-again");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
+    driver.take(&fillet).expect("taken");
+    driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the front");
+    driver.settle().expect("settled");
+    let own = SwitchIs { key: SwitchKey::of(code!("radius-per-edge")), is: Lit::On };
+    driver.set_switch(&own).expect("Radius per edge ticked");
+    let radius = FieldKey::of(code!("edge-radius"));
+    driver.type_item(&ItemField { field: radius.clone(), item: 0 }, "3").expect("the front's radius");
+    driver.new_set().expect("a new set");
+    seam_from_the_menu(&mut driver, BACK);
+    driver.type_item(&ItemField { field: radius.clone(), item: 1 }, "2").expect("the back's radius");
+    seam_from_the_menu(&mut driver, RIGHT);
+    let held = driver.held_count("edges");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    let mut numbers: Vec<Option<f64>> =
+        sets_now(&driver, qymcad_doc::FeatureCode::Fillet).into_iter().map(|set| set.number).collect();
+    driver.quit();
+    numbers.sort_by(|a, b| a.unwrap_or(0.0).total_cmp(&b.unwrap_or(0.0)));
+    assert!(held == 2 && numbers == vec![Some(2.0), Some(3.0)], "held {held}, the sets recorded at {numbers:?}");
+}

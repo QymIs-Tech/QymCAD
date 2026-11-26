@@ -168,3 +168,77 @@ fn a_body_is_deleted_by_the_earliest_node_that_made_it_after_one_question() {
     }
     driver.quit();
 }
+
+/// The share of the pixels of the view that differ from `before`: a rounding deleted changes a sliver of the part, a
+/// part gone changes all it covered.
+fn changed(driver: &mut Driver, before: &qymcad_raster::Picture) -> f64 {
+    let now = driver.picture(qymcad_harness::CHECK_PICTURE).expect("a picture of the view");
+    let differ = now.pixels().iter().zip(before.pixels()).filter(|(a, b)| a != b).count();
+    let total = now.pixels().len().max(1);
+    f64::from(u32::try_from(differ).unwrap_or(u32::MAX)) / f64::from(u32::try_from(total).unwrap_or(u32::MAX))
+}
+
+/// The share of the view a deleted rounding may change: a rounding R2 of one edge is a sliver of the part, the part
+/// gone is all of it (TO MEASURE at the first run and write here).
+const ROUNDING_SHARE: f64 = 0.1;
+
+/// The roundings of the timeline, in their order.
+fn roundings(driver: &Driver) -> Vec<qymcad_doc::Id<qymcad_doc::Node>> {
+    driver
+        .harness()
+        .read(|read| {
+            read.doc()
+                .timeline()
+                .in_order()
+                .filter(|node| matches!(node.kind, qymcad_doc::FeatureKind::Fillet(_)))
+                .map(|node| node.id)
+                .collect()
+        })
+        .expect("the program runs")
+}
+
+/// Whether the delete of a rounding takes what is built on it too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WithBuilt {
+    /// The rounding alone.
+    Alone,
+    /// The tick of what is built on it set.
+    Ticked,
+}
+
+/// A PART STAYS DRAWN AFTER ANY OF ITS ROUNDINGS IS DELETED: the shipped example of three roundings in a row, each of
+/// them deleted from its row of the tree, alone and with what is built on it - the view right after Enter and once the
+/// program comes to rest differs from the view before in a sliver of the part, not in the whole of it. Reported
+/// behaviour: a rounding deleted, the part vanished and did not come back.
+#[test]
+fn a_part_stays_drawn_after_any_of_its_roundings_is_deleted() {
+    let mut driver = start("delete-rounding");
+    let example = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/test_fillet_new.qcad");
+    let copy = driver.home().file("test_fillet_new.qcad");
+    std::fs::copy(&example, &copy).expect("the example copied");
+    driver.open(&copy).expect("the example opens");
+    driver.settle().expect("the program comes to rest");
+    let before = driver.picture(qymcad_harness::CHECK_PICTURE).expect("a picture of the view");
+    let mut faults = Vec::new();
+    for rounding in roundings(&driver) {
+        for with in [WithBuilt::Alone, WithBuilt::Ticked] {
+            let row = row_of(&driver, AnyId::Node(rounding));
+            driver.click(row).expect("the row of the rounding is selected");
+            driver.key(egui::Key::Delete).expect("the key is given");
+            if with == WithBuilt::Ticked {
+                driver.press(key!("confirm-with-dependents")).expect("the tick of what is built on it");
+            }
+            driver.enter().expect("Enter answers yes");
+            let at_once = changed(&mut driver, &before);
+            driver.settle().expect("the program comes to rest");
+            let at_rest = changed(&mut driver, &before);
+            if at_once > ROUNDING_SHARE || at_rest > ROUNDING_SHARE {
+                faults.push(format!("{rounding:?} {with:?}: {at_once:.3} then {at_rest:.3} of the view changed"));
+            }
+            driver.undo().expect("Ctrl+Z");
+            driver.settle().expect("the program comes to rest");
+        }
+    }
+    driver.quit();
+    assert!(faults.is_empty(), "the part vanished after a delete: {faults:#?}");
+}

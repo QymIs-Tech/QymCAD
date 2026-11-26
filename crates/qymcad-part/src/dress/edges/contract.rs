@@ -187,6 +187,96 @@ fn rim_filleted(r: f64) -> Outcome {
 /// The radius the contracts type into a fillet reopened.
 const FILLET_REOPENED: f64 = 3.0;
 
+/// The three edges of the block meeting at its front top right corner: the top front, the top right, the upright.
+const AT_THE_CORNER: [Point3; 3] =
+    [Point3 { x: 20.0, y: 0.0, z: 10.0 }, Point3 { x: 40.0, y: 15.0, z: 10.0 }, Point3 { x: 40.0, y: 0.0, z: 5.0 }];
+
+/// The radius of a corner of three roundings and the setback of its corner, mm.
+#[derive(Clone, Copy, Debug)]
+struct CornerRounded {
+    radius: f64,
+    setback: f64,
+}
+
+/// The block with the three edges at its front top right corner rounded to `r`, their corner a ball: each edge a prism
+/// of the rounding's section from `r` off the corner to its far end, (1 - pi/4) r^2 (40 + 30 + 10 - 3 r), and the cube
+/// of `r` at the corner keeping its eighth of the ball, r^3 (1 - pi/6). A corner set back by `setback` changes the body
+/// only inside the cube of `setback` at the corner: the outcome holds within that cube's volume.
+fn corner_rounded(corner: CornerRounded) -> Outcome {
+    let CornerRounded { radius: r, setback } = corner;
+    let edges = BLOCK.width + BLOCK.depth + BLOCK.height - 3.0 * r;
+    let taken = ROUNDING_SHARE * r * r * edges + r.powi(3) * (1.0 - PI / 6.0);
+    let body = kit::volume_in_block(BLOCK.volume() - taken, BLOCK);
+    Outcome::Within(Box::new(Within { outcome: body, within: setback.powi(3) }))
+}
+
+/// THE CORNER OF THREE ROUNDINGS SET BACK: the three edges at the front top right corner of the block clicked, "Set
+/// corners back" ticked - the sweep of the setback is typed here, where it acts.
+fn corner_set_back(recipe: &Fillet) -> Result<FixtureCase, PartFault> {
+    Ok(FixtureCase {
+        fixture: kit::block_fixture()?,
+        picks: AT_THE_CORNER.iter().map(|at| Aim::Edge(*at)).collect(),
+        outcome: ModeOutcome::Builds(corner_rounded(CornerRounded { radius: FILLET_RADIUS, setback: CORNER_SETBACK })),
+        mode: None,
+        setup: qymcad_tool::FixtureSetup {
+            switch: Some(SwitchIs { key: recipe.corners.clone(), is: Lit::On }),
+            items: Vec::new(),
+            sweeps: vec![recipe.setback.clone()],
+        },
+    })
+}
+
+/// THE POINT OF A RADIUS MOVED ALONG AN EDGE WHOSE ENDS DIFFER: the ordinary picks, the vertex at the right end given
+/// [`AT_VERTEX`] - the point in the middle keeps the field's radius, so where it stands changes the body; the sweep of
+/// its share is typed here. At the middle: 2 to 2 over the left half, 2 to 3 over the right.
+fn point_moved(recipe: &Fillet) -> Result<FixtureCase, PartFault> {
+    Ok(FixtureCase {
+        fixture: kit::block_fixture()?,
+        picks: point_picks(recipe),
+        outcome: ModeOutcome::Builds(varied(Ends { left: FILLET_RADIUS, middle: FILLET_RADIUS, right: AT_VERTEX })),
+        mode: None,
+        setup: qymcad_tool::FixtureSetup {
+            switch: None,
+            items: vec![qymcad_tool::ItemNumber {
+                at: ItemField { field: recipe.at_vertex.clone(), item: 0 },
+                value: AT_VERTEX,
+            }],
+            sweeps: vec![recipe.at_point.share.clone()],
+        },
+    })
+}
+
+/// The block with the four edges of its top rounded to `r` by a rule kept to the top, the upright edges sharp: each
+/// edge the section of the rounding along it, the mitres at the corners taking 2 r of each edge's length and giving
+/// back r^3 / 3: (1 - pi/4) r^2 (140 - 8 r) + 4 r^3 / 3 - 117.1 at r = 2.
+fn top_rounded(r: f64) -> Outcome {
+    let perimeter = 2.0 * (BLOCK.width + BLOCK.depth);
+    let taken = ROUNDING_SHARE * r * r * (perimeter - 8.0 * r) + 4.0 * r.powi(3) / 3.0;
+    kit::volume_in_block(BLOCK.volume() - taken, BLOCK)
+}
+
+/// The rule "every edge" kept to the top clicked rounds its four edges; kept to the features of the top - the block's
+/// one - every edge of the block.
+fn rule_sequences() -> Result<Vec<SequenceCase>, PartFault> {
+    let rule = super::super::rule::Rule::new()?;
+    let top = vec![Aim::Face(BLOCK_TOP)];
+    Ok(vec![
+        rule.every_on(
+            super::super::rule::RuleScope::Faces,
+            top.clone(),
+            SequenceOutcome::Builds(top_rounded(FILLET_RADIUS)),
+        ),
+        rule.every_on(
+            super::super::rule::RuleScope::Features,
+            top,
+            SequenceOutcome::Builds(all_rounded(FILLET_RADIUS)),
+        ),
+    ])
+}
+
+/// The middle of the top of the block.
+const BLOCK_TOP: Point3 = BLOCK.top();
+
 /// The ordinary picks of the fillet: the top front edge, its right corner, then "Add a point" pressed and the middle
 /// of the edge clicked - the point stands there.
 fn point_picks(recipe: &Fillet) -> Vec<Aim> {
@@ -267,12 +357,17 @@ pub(in crate::dress) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFaul
         },
     ];
     contract.items.extend(span_items(&recipe.span));
-    contract.fixtures = vec![FixtureCase {
-        fixture: kit::cylinder_fixture()?,
-        picks: vec![Aim::Edge(cylinder::TOP_RIM)],
-        outcome: ModeOutcome::Builds(rim_filleted(FILLET_RADIUS)),
-        mode: None,
-    }];
+    contract.fixtures = vec![
+        FixtureCase {
+            fixture: kit::cylinder_fixture()?,
+            picks: vec![Aim::Edge(cylinder::TOP_RIM)],
+            outcome: ModeOutcome::Builds(rim_filleted(FILLET_RADIUS)),
+            mode: None,
+            setup: qymcad_tool::FixtureSetup::default(),
+        },
+        corner_set_back(&recipe)?,
+        point_moved(&recipe)?,
+    ];
     // the top front edge of the block has no tangent edge running on from it: the edges picked only round it alike;
     // nor a corner of three roundings, so its corners set back round it alike - the switch is tried here, the corner
     // set back is checked by the kernel's probe `a_corner_set_back_stops_each_rounding_at_its_distance`
@@ -304,6 +399,7 @@ pub(in crate::dress) fn fillet(bench: &WorkbenchId) -> Result<Dressing, PartFaul
     // item of the edge's own radius, which set it
     contract.sequences.push(kit::chain_sequence()?);
     contract.sequences.extend(by_sequences(&recipe));
+    contract.sequences.extend(rule_sequences()?);
     // the vertex at the right end is clicked and holds 2: the radius typed runs to it
     contract.kernel_refusal =
         Some(RefusalCase { field: recipe.radius.clone(), value: FILLET_VARIED_TOO_WIDE, refused: RefusalKind::Kernel });
@@ -320,6 +416,7 @@ fn by_sequences(recipe: &Fillet) -> Vec<SequenceCase> {
             mode: Some(ModeIs { group: recipe.by.group.clone(), choice: recipe.by.chord.clone() }),
             clicks: vec![Aim::Edge(TOP_FRONT)],
             outcome: SequenceOutcome::Builds(chorded(FILLET_CHORD)),
+            switch: None,
         },
         // a full round hides "Add a point" too: the edge alone clicked has no face between two sides to replace,
         // refused by the kernel
@@ -328,6 +425,7 @@ fn by_sequences(recipe: &Fillet) -> Vec<SequenceCase> {
             mode: Some(ModeIs { group: recipe.by.group.clone(), choice: recipe.by.full.clone() }),
             clicks: vec![Aim::Edge(TOP_FRONT)],
             outcome: SequenceOutcome::Refuses(RefusalKind::Kernel),
+            switch: None,
         },
     ]
 }

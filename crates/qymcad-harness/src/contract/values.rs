@@ -13,7 +13,7 @@ use qymcad_value::ValueSpec;
 use super::flow::{Run, outcome_faults};
 use super::points::{Done, field_of, unless};
 use super::{Gap, PointFault};
-use crate::check::Snapshot;
+use crate::check::{Snapshot, StepKind};
 use crate::error::DriverError;
 use crate::fixture::{PARAMETER, PARAMETER_VALUE, Parameter, Place, Setup};
 use crate::measure::{measure_like, measures_agree};
@@ -136,25 +136,29 @@ impl Run<'_> {
     /// ordinary clicks.
     fn ordinary_for(&mut self, field: &FieldKey) -> Result<Snapshot, DriverError> {
         let Some(case) = self.fixture_showing(field) else { return self.ordinary() };
-        let before = self.fresh_on(&case.fixture)?;
-        self.take()?;
-        if let Some(mode) = &case.mode {
-            self.mode(mode)?;
-        }
-        self.click_all(&case.picks)?;
-        Ok(before)
+        self.on_fixture(&case)
     }
 
-    /// The case of another document whose mode shows `field`, a field a mode shows and a fresh take hides; `None` for
-    /// any other field or with no such case.
+    /// The case of another document the sweep of `field` is typed on: the one that names it among its sweeps, else one
+    /// whose mode or switch shows a field a fresh take hides; `None` for any other field or with no such case.
     fn fixture_showing(&self, field: &FieldKey) -> Option<FixtureCase> {
+        if let Some(named) = self.contract.fixtures.iter().find(|case| case.setup.sweeps.contains(field)) {
+            return Some(named.clone());
+        }
         let Some(Shown::When(condition)) = self.spec.field(field).map(|spec| &spec.shown) else { return None };
         let fresh = usual::start_from_selection(self.spec, &ToolStart::nothing(Origin::Button));
-        let modes = condition.reveal(&fresh)?.modes;
-        if modes.is_empty() {
+        let reveal = condition.reveal(&fresh)?;
+        if reveal.modes.is_empty() && reveal.switches.is_empty() {
             return None;
         }
-        self.contract.fixtures.iter().find(|case| case.mode.as_ref().is_some_and(|mode| modes.contains(mode))).cloned()
+        self.contract
+            .fixtures
+            .iter()
+            .find(|case| {
+                case.mode.as_ref().is_some_and(|mode| reveal.modes.contains(mode))
+                    || case.setup.switch.as_ref().is_some_and(|switch| reveal.switches.contains(switch))
+            })
+            .cloned()
     }
 
     /// Whether a number of the sweep was refused when it should have been taken: refused as a value, or a change the
@@ -315,29 +319,38 @@ impl Run<'_> {
     /// A NUMBER GIVEN TO ONE VALUE OF A SLOT, typed into that value's row of the box after the ordinary clicks, makes
     /// what the contract says.
     pub(super) fn item_values(&mut self, about: &About) -> Result<Done, DriverError> {
-        let About::Item(at) = about else { return self.nothing() };
-        let Some(case) = self.contract.items.iter().find(|case| case.at == *at).cloned() else {
-            return self.nothing();
-        };
-        let item_field = self.spec.field(&at.field).is_some_and(|spec| matches!(spec.value, FieldValue::PerItem(_)));
-        if !item_field {
-            return self.nothing();
-        }
+        let Some(case) = self.item_case(about) else { return self.nothing() };
         let before = self.ordinary()?;
         if let Some(mode) = &case.mode {
             self.mode(mode)?;
         }
         // the per-item field shown first as a person shows it (a span per edge stands only with the span ticked), then
         // the case's own switch
-        self.reveal(&at.field)?;
+        self.reveal(&case.at.field)?;
         if let Some(switch) = &case.switch {
             self.switch(switch)?;
         }
-        self.type_item(at, &number_text(case.typical))?;
+        self.type_item(&case.at, &number_text(case.typical))?;
         self.apply(&before)?;
         self.down()?;
         let faults = outcome_faults(self.driver, &case.outcome, &before);
-        Ok(Done::of(faults))
+        if !faults.is_empty() || self.spec.reopens.is_empty() {
+            return Ok(Done::of(faults));
+        }
+        // reopened and applied again as it stands, the value of the one item is kept: the same outcome
+        self.reopen()?;
+        let entered = self.driver.enter();
+        self.watched("Enter on the node reopened", StepKind::Edit, entered)?;
+        self.down()?;
+        Ok(Done::of(outcome_faults(self.driver, &case.outcome, &before)))
+    }
+
+    /// The case of the contract for the value of a slot `about` names, where its field is a field per value.
+    fn item_case(&self, about: &About) -> Option<qymcad_tool::ItemCase> {
+        let About::Item(at) = about else { return None };
+        let case = self.contract.items.iter().find(|case| case.at == *at).cloned()?;
+        let item_field = self.spec.field(&at.field).is_some_and(|spec| matches!(spec.value, FieldValue::PerItem(_)));
+        item_field.then_some(case)
     }
 }
 

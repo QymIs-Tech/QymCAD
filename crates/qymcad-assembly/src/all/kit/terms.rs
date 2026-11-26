@@ -115,7 +115,13 @@ pub(crate) fn contract(basis: Basis) -> Result<ToolContract, KitFault> {
 ///
 /// A code that is no code.
 pub(crate) fn elsewhere(code: &'static str, picks: Vec<Aim>, outcome: Outcome) -> Result<FixtureCase, KitFault> {
-    Ok(FixtureCase { fixture: fixture(code)?, picks, outcome: ModeOutcome::Builds(outcome), mode: None })
+    Ok(FixtureCase {
+        fixture: fixture(code)?,
+        picks,
+        outcome: ModeOutcome::Builds(outcome),
+        mode: None,
+        setup: qymcad_tool::FixtureSetup::default(),
+    })
 }
 
 /// The skip of the typical values of the fields hidden on a fresh take: their values are checked in the switch cases

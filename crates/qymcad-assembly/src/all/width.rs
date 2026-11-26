@@ -262,6 +262,7 @@ fn built() -> Result<Built, KitFault> {
             mode: None,
             clicks: vec![Aim::Face(FIRST_WALL), Aim::Face(TAB_TOP)],
             outcome: SequenceOutcome::Refuses(said(key!("j-width-walls-differ"))),
+            switch: None,
         }],
         follows: Follows::default(),
     })?;

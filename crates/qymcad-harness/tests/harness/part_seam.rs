@@ -97,3 +97,40 @@ fn an_edge_clicked_after_the_seam_reopened_keeps_the_seam_and_the_edge_by_name()
     driver.quit();
     assert_eq!(got, "described false, 2 values");
 }
+
+/// THE SEAM FROM THE MENU TAKES EVERY EDGE OF THE SEAM AN EDIT UPSTREAM CUTS IT INTO: on the block with a boss and a
+/// bore, the seam of the top of the plate and the front of the boss taken from the menu and rounded R1; the bore opened
+/// again by its row and widened to 12 - it cuts the seam in two, x 10 .. 20 - sqrt 11 and 20 + sqrt 11 .. 30. The
+/// rounding stays built, recorded by its description, its edges the pieces of the seam. Reported behaviour: a seam
+/// rounding kept the edge it was clicked as and went red when the edge was cut.
+#[test]
+fn the_seam_from_the_menu_takes_every_edge_of_the_seam_an_edit_upstream_cuts_it_into() {
+    let mut driver = start("seam-after-an-edit");
+    Fixture::BlockWithBossAndBore.build(&mut driver).expect("the block with a boss and a bore");
+    let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
+    driver.take(&fillet).expect("taken");
+    let plate_top = driver.aim(&Aim::Face(Point3 { x: 5.0, y: 5.0, z: 10.0 })).expect("the top of the plate");
+    driver.click_with(plate_top, Button::Secondary).expect("the menu of the view");
+    driver.settle().expect("settled");
+    let words = driver.say(Expansion::Between.words());
+    driver.press_words(&words).expect("the edges between two faces");
+    driver.click_aim(&Aim::Face(Point3 { x: 20.0, y: 10.0, z: 15.0 })).expect("the front of the boss clicked");
+    driver.settle().expect("settled");
+    driver.type_field(&FieldKey::of(code!("radius")), "1").expect("the radius typed");
+    driver.enter().expect("Enter");
+    driver.put_down().expect("put down");
+    let bore = driver.last_node(Some(FeatureCode::Hole)).expect("the bore");
+    driver.open_row(bore).expect("the bore reopened");
+    driver.settle().expect("settled");
+    driver.type_field(&FieldKey::of(code!("diameter")), "12").expect("the diameter typed");
+    driver.enter().expect("Enter on the bore");
+    driver.put_down().expect("put down");
+    driver.settle().expect("the rebuild");
+    let outcome = outcome_of(&mut driver, FeatureCode::Fillet);
+    let recorded = recorded_edges(&mut driver, FeatureCode::Fillet);
+    driver.quit();
+    assert!(
+        matches!(outcome, Some(NodeOutcome::Built)) && matches!(recorded, Some(TopoQuery::Between { .. })),
+        "after the bore widened: {outcome:?}, recorded {recorded:?}"
+    );
+}

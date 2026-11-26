@@ -39,8 +39,8 @@ pub use chains::{
 };
 pub use check::{Changed, Checked, Count, Snapshot, StepFault, StepKind, UndoScope, Violation, Watch, check_all};
 pub use contract::{
-    AfterSeen, ContractReport, Gap, Only, PointAnswer, PointFault, PointReport, run_contract, run_contract_only,
-    run_contracts,
+    AfterSeen, ContractReport, Gap, LeftOver, Only, PointAnswer, PointFault, PointReport, run_contract,
+    run_contract_only, run_contracts,
 };
 pub use driver::{
     Button, ClipKey, CommandButton, DoorTaken, DragPath, Driver, Entry, KeyGiven, LanguageSwitch, MoreList, MoreRow,

@@ -155,38 +155,112 @@ fn with_a_radius_per_set_the_arrow_of_an_edge_moves_the_radius_of_its_set_alone(
     );
 }
 
-/// THE ARROW OF THE START OF A SPAN POINTS BACK AND A DRAG MOVES THE START TOWARD THE START OF THE EDGE: the top front edge
-/// of the block (40 long) picked, "Span of the edge" ticked - the start arrow stands a quarter along (x = 10) pointing
-/// back along the edge (-X); dragged 40 points the way it points, the start share comes down by the millimetres the drag
-/// covers over 40, the end share stays.
+/// One end of a span of an edge: the arrow that drives it, the field it moves, the other end's field, where the arrow
+/// stands and the way it points along the edge, the share it starts at and the way a drag along it moves the share.
+struct SpanEnd {
+    arrow: &'static str,
+    field: qymcad_tool::Code,
+    other: qymcad_tool::Code,
+    at: Point3,
+    way: f64,
+    share: f64,
+}
+
+/// The two ends of the span of the top front edge of the block (40 long), as "Span of the edge" lays it: from a
+/// quarter to three quarters along.
+fn span_ends() -> [SpanEnd; 2] {
+    [
+        SpanEnd {
+            arrow: "span-start-arrow",
+            field: code!("span-start"),
+            other: code!("span-end"),
+            at: Point3 { x: 10.0, y: 0.0, z: 10.0 },
+            way: -1.0,
+            share: 0.25,
+        },
+        SpanEnd {
+            arrow: "span-end-arrow",
+            field: code!("span-end"),
+            other: code!("span-start"),
+            at: Point3 { x: 30.0, y: 0.0, z: 10.0 },
+            way: 1.0,
+            share: 0.75,
+        },
+    ]
+}
+
+/// THE ARROW OF EACH END OF A SPAN POINTS OUT OF IT AND A DRAG MOVES THAT END ALONE: the top front edge of the block
+/// (40 long) picked, "Span of the edge" ticked - the arrow of the start stands a quarter along (x = 10) pointing back
+/// along the edge (-X), the arrow of the end three quarters along (x = 30) pointing on (+X); dragged 12 points the way
+/// it points, its share moves out by the millimetres the drag covers over 40, the share of the other end stays.
 #[test]
-fn the_arrow_of_the_start_of_a_span_points_back_and_a_drag_brings_the_start_down() {
-    let mut driver = start("span-arrow");
+fn the_arrow_of_each_end_of_a_span_points_out_of_it_and_a_drag_moves_that_end_alone() {
+    let mut faults = Vec::new();
+    for end in span_ends() {
+        let mut driver = start(&format!("span-arrow-{}", end.arrow));
+        Fixture::Block.build(&mut driver).expect("the block");
+        let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
+        driver.take(&fillet).expect("taken");
+        driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the edge");
+        driver.set_switch(&SwitchIs { key: SwitchKey::of(code!("span")), is: Lit::On }).expect("Span ticked");
+        driver.settle().expect("settled");
+        let own = FieldKey::of(end.field.clone());
+        let other = FieldKey::of(end.other.clone());
+        let other_before = crate::item_number(&driver, &other, 0);
+        let arrow = arrow_of(&driver, end.arrow, qymcad_tool::HandleItem::Whole);
+        let Some(arrow) =
+            arrow.clone().filter(|a| a.at.distance(end.at) < 1e-6 && (a.dir.get().x - end.way).abs() < 1e-9)
+        else {
+            driver.quit();
+            faults.push(format!("{}: stands {arrow:?}, not at {:?} pointing {}", end.arrow, end.at, end.way));
+            continue;
+        };
+        // a short drag: the end stays inside its edge, where the share moves in proportion
+        let mm = drag_by(&mut driver, &arrow, Drag { points: 12.0, steps: 4 });
+        let after = crate::item_number(&driver, &own, 0);
+        let other_after = crate::item_number(&driver, &other, 0);
+        driver.quit();
+        let want = end.share + end.way * mm / 40.0;
+        if !after.is_some_and(|s| (s - want).abs() < 0.01) || other_after != other_before {
+            faults.push(format!(
+                "{}: dragged {mm} mm, reads {after:?}, not {want}; the other {other_before:?} -> {other_after:?}",
+                end.arrow
+            ));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// EACH EDGE WITH ITS OWN SPAN MOVES ITS OWN ARROW AND LEAVES THE OTHER EDGE BE: the top front and the top back edges
+/// of the block picked, "Span of the edge" and "Span per edge" ticked; the arrow of the end of the own span of the
+/// back (the second value) dragged 12 points on moves the end of the back alone, the span of the front stays.
+#[test]
+fn each_edge_with_its_own_span_moves_its_own_arrow_and_leaves_the_other_edge_be() {
+    let mut driver = start("span-arrow-per-edge");
     Fixture::Block.build(&mut driver).expect("the block");
     let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
     driver.take(&fillet).expect("taken");
-    driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the edge");
-    driver.set_switch(&SwitchIs { key: SwitchKey::of(code!("span")), is: Lit::On }).expect("Span of the edge ticked");
+    driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the front");
+    driver.click_aim(&Aim::Edge(TOP_BACK)).expect("the back");
+    driver.set_switch(&SwitchIs { key: SwitchKey::of(code!("span")), is: Lit::On }).expect("Span ticked");
+    let per_edge = SwitchIs { key: SwitchKey::of(code!("span-per-edge")), is: Lit::On };
+    driver.set_switch(&per_edge).expect("Span per edge ticked");
     driver.settle().expect("settled");
-    let start_key = FieldKey::of(code!("span-start"));
-    let end_key = FieldKey::of(code!("span-end"));
-    let end_before = crate::item_number(&driver, &end_key, 0);
-    let quarter = Point3 { x: 10.0, y: 0.0, z: 10.0 };
-    let arrow = arrow_of(&driver, "span-start-arrow", qymcad_tool::HandleItem::Whole);
-    let Some(arrow) = arrow.clone().filter(|a| a.at.distance(quarter) < 1e-6 && (a.dir.get().x + 1.0).abs() < 1e-9)
-    else {
+    let end = FieldKey::of(code!("edge-span-end"));
+    let start = FieldKey::of(code!("edge-span-start"));
+    let front_before = [crate::item_number(&driver, &start, 0), crate::item_number(&driver, &end, 0)];
+    let back_before = crate::item_number(&driver, &end, 1);
+    let Some(arrow) = arrow_of(&driver, "edge-span-end-arrow", qymcad_tool::HandleItem::Item { at: 1 }) else {
         driver.quit();
-        panic!("the arrow of the start of the span stands {arrow:?}, not a quarter along pointing back");
+        panic!("no arrow of the end of the span of the back");
     };
-    // a short drag: the start stays inside its edge, where the share moves in proportion
-    let mm = drag_by(&mut driver, &arrow, Drag { points: 12.0, steps: 4 });
-    let start_after = crate::item_number(&driver, &start_key, 0);
-    let end_after = crate::item_number(&driver, &end_key, 0);
+    drag_by(&mut driver, &arrow, Drag { points: 12.0, steps: 4 });
+    let front_after = [crate::item_number(&driver, &start, 0), crate::item_number(&driver, &end, 0)];
+    let back_after = crate::item_number(&driver, &end, 1);
     driver.quit();
-    let want = 0.25 - mm / 40.0;
     assert!(
-        start_after.is_some_and(|s| (s - want).abs() < 0.01) && end_after == end_before,
-        "dragged {mm} mm back: the start reads {start_after:?}, not {want}; the end {end_before:?} -> {end_after:?}"
+        front_after == front_before && back_after != back_before,
+        "the front {front_before:?} -> {front_after:?}, the back's end {back_before:?} -> {back_after:?}"
     );
 }
 

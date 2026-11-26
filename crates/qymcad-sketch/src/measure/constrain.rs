@@ -425,6 +425,7 @@ fn kinds_on_their_own(tool: &ConstrainTool) -> Result<Vec<FixtureCase>, KitFault
                 picks: row.picks.iter().map(|at| Aim::Sheet(*at)).collect(),
                 outcome: ModeOutcome::Builds(row.made.outcome()),
                 mode: Some(ModeIs { group: tool.kind.clone(), choice: named(row.choice.code(), ChoiceKey::new)? }),
+                setup: qymcad_tool::FixtureSetup::default(),
             })
         })
         .collect()
