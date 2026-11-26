@@ -34,7 +34,10 @@ impl Size {
             | WorkKind::DenseEntry
             | WorkKind::LaneSpread
             | WorkKind::BlendBuilt
-            | WorkKind::BodyCopied => 0,
+            | WorkKind::BodyCopied
+            | WorkKind::BlendPairMet
+            | WorkKind::BlendCurveWalked
+            | WorkKind::BlendFaceRead => 0,
         }
     }
 }

@@ -642,7 +642,7 @@ The records every entry shares: geometry, borrowed slices and text, names and la
 - `pub(crate) struct QymOptShape` - A shape that may be absent: the body of an export node.
 - `pub(crate) struct QymTolerances` - The tolerances of sameness the C++ side compares by, handed in from [`qymcad_math::tol`] so the bridge owns no tolerance that decides geometric sameness.
 - `pub(crate) struct QymContext` - What every working entry is called with, from the session: how its booleans run and the tolerances it compares by.
-- `pub(crate) struct QymWorkTally` - The work a call did, counted by the C++ side from any thread of the pool: the bodies copied whole before a work that may write into them.
+- `pub(crate) struct QymWorkTally` - The work a call did, counted by the C++ side from any thread of the pool: the bodies copied whole before a work that may write into them, and what the blends of the kernel did ([`qymcad_math::work::WorkKind::BlendPairMet`]).
 - `pub(crate) struct QymStopHook` - Whether the person asked the work of a call to stop: `asked(data)` answers 1, from any thread of OCCT's pool; no hook where nobody can stop the call.
 - `pub(crate) const QYM_DETAIL_TEXT: usize` - The bytes the detail of a status holds, so a record of 1024 bytes in all carries its length and text.
 - `pub(crate) struct QymDetail` - Developer detail of a status, in the kernel's own words (`"fillet/build: BRepFilletAPI: ..."`): for the diagnostics, never for the person.

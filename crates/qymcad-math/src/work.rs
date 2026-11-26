@@ -40,6 +40,12 @@ pub enum WorkKind {
     BlendBuilt,
     /// A body copied whole by the kernel's bridge before a work that may write into it.
     BodyCopied,
+    /// A pair of stripes of a blend the kernel looked at against each other.
+    BlendPairMet,
+    /// A curve of a face a blend of the kernel hatched against a line of contact.
+    BlendCurveWalked,
+    /// A face whose bounds or classifier a blend of the kernel made.
+    BlendFaceRead,
 }
 
 impl WorkKind {
@@ -58,6 +64,9 @@ impl WorkKind {
         WorkKind::LaneSpread,
         WorkKind::BlendBuilt,
         WorkKind::BodyCopied,
+        WorkKind::BlendPairMet,
+        WorkKind::BlendCurveWalked,
+        WorkKind::BlendFaceRead,
     ];
 
     fn place(self) -> usize {
@@ -75,12 +84,15 @@ impl WorkKind {
             WorkKind::LaneSpread => 10,
             WorkKind::BlendBuilt => 11,
             WorkKind::BodyCopied => 12,
+            WorkKind::BlendPairMet => 13,
+            WorkKind::BlendCurveWalked => 14,
+            WorkKind::BlendFaceRead => 15,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 13;
+const KINDS: usize = 16;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

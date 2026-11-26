@@ -321,14 +321,20 @@ pub(crate) struct QymContext {
 layout!(QymContext, size 80, align 8, parallel @ 0, tolerances @ 8, stop @ 56, tally @ 72);
 
 /// The work a call did, counted by the C++ side from any thread of the pool: the bodies copied whole before a work
-/// that may write into them.
+/// that may write into them, and what the blends of the kernel did ([`qymcad_math::work::WorkKind::BlendPairMet`]).
 #[repr(C)]
 #[derive(Debug, Default)]
 pub(crate) struct QymWorkTally {
     /// The bodies copied.
     pub(crate) copies: core::sync::atomic::AtomicU64,
+    /// The pairs of stripes a blend looked at.
+    pub(crate) blend_pairs: core::sync::atomic::AtomicU64,
+    /// The curves of faces a blend hatched.
+    pub(crate) blend_curves: core::sync::atomic::AtomicU64,
+    /// The faces whose bounds or classifier a blend made.
+    pub(crate) blend_faces: core::sync::atomic::AtomicU64,
 }
-layout!(QymWorkTally, size 8, align 8, copies @ 0);
+layout!(QymWorkTally, size 32, align 8, copies @ 0, blend_pairs @ 8, blend_curves @ 16, blend_faces @ 24);
 
 /// Whether the person asked the work of a call to stop: `asked(data)` answers 1, from any thread of OCCT's pool; no
 /// hook where nobody can stop the call.

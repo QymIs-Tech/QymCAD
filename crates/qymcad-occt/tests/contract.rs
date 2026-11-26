@@ -10,6 +10,7 @@ mod contract {
         mod a_blend_on_a_seam;
         mod a_result_lands_sound_or_is_refused;
         mod an_operation_leaves_its_inputs;
+        mod rounding_a_plate_of_pockets_does_work_as_its_edges;
     }
     /// The body and the bridge: a blend kept by the state of its body, a fault of OCCT is a refusal, a union is a
     /// monolith, every entry of the bridge is guarded, the legs of a bevel follow the axes.

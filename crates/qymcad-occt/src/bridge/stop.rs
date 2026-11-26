@@ -15,8 +15,13 @@ pub(crate) struct Hearing<'a> {
 impl Hearing<'_> {
     /// The work the call did, counted on this thread ([`qymcad_math::work`]): the bodies it copied whole.
     pub(crate) fn count_here(&self) {
-        let copies = self.tally.copies.load(core::sync::atomic::Ordering::Relaxed);
-        qymcad_math::work::did(qymcad_math::work::WorkKind::BodyCopied, usize::try_from(copies).unwrap_or(usize::MAX));
+        use core::sync::atomic::{AtomicU64, Ordering};
+        use qymcad_math::work::{WorkKind, did};
+        let counted = |count: &AtomicU64| usize::try_from(count.load(Ordering::Relaxed)).unwrap_or(usize::MAX);
+        did(WorkKind::BodyCopied, counted(&self.tally.copies));
+        did(WorkKind::BlendPairMet, counted(&self.tally.blend_pairs));
+        did(WorkKind::BlendCurveWalked, counted(&self.tally.blend_curves));
+        did(WorkKind::BlendFaceRead, counted(&self.tally.blend_faces));
     }
 }
 

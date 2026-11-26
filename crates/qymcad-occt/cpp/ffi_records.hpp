@@ -210,8 +210,11 @@ QYM_AT(QymStopHook, data, 8);
 /// thread of the pool.
 struct QymWorkTally {
     std::atomic<uint64_t> copies;
+    std::atomic<uint64_t> blend_pairs;   ///< pairs of stripes a blend looked at
+    std::atomic<uint64_t> blend_curves;  ///< curves of faces a blend hatched
+    std::atomic<uint64_t> blend_faces;   ///< faces whose bounds or classifier a blend made
 };
-QYM_LAYOUT(QymWorkTally, 8, 8);
+QYM_LAYOUT(QymWorkTally, 32, 8);
 
 /// What every working entry is called with: how its booleans run, the tolerances it compares by, whether to stop, and
 /// where its work is counted (none where nobody counts it).

@@ -30,6 +30,7 @@ bool takes_alone(const QymShape& body, const BlendJob& job) {
     qym_lay_section(mk, job.section, job.rho);
     occ::handle<QymProgress> progress = new QymProgress(job.cx->stop);
     mk.Build(progress->Start());
+    qym_count_blend(*job.cx, mk);
     if (mk.IsStopped()) throw QymStopped();
     if (!mk.IsDone()) return false;
     for (const AskedEdge& one : found.edges)

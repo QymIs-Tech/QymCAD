@@ -356,8 +356,10 @@ Tried finish(Maker& mk, size_t added, const QymShape& body, const BlendJob& job,
         OCC_CATCH_SIGNALS
         mk.Build(progress->Start());
     } catch (Standard_Failure const& failure) {
+        qym_count_blend(*job.cx, mk);
         return Tried{not_built(job, "blend/build", failure.what()), nullptr};
     }
+    qym_count_blend(*job.cx, mk);
     if (mk.IsStopped()) throw QymStopped();
     if (!mk.IsDone()) {
         const std::string told = told_by(mk);

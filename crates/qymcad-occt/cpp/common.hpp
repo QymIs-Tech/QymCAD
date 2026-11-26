@@ -6,6 +6,7 @@
 // helper used by one file stays `static` in it; what stands here is shared, and each declaration says which file
 // defines it.
 
+#include <ChFi3d_WorkDone.hxx>
 #include <Message_ProgressScope.hxx>
 #include <BOPAlgo_Alerts.hxx>
 #include <Message_ProgressIndicator.hxx>
@@ -498,6 +499,17 @@ inline void qym_forget_memos(QymShape& s) noexcept {
 /// before the copy. Every copy is counted in the tally of the call `cx` (`QymWorkTally`), where one is kept. Defined in
 /// `handles.cpp`.
 QymShape qym_own_copy(const QymContext& cx, const QymShape& s);
+
+/// The work a blend of the kernel did (`ChFi3d_WorkDone`: pairs of stripes, curves hatched, faces read) counted in the
+/// tally of the call `cx`, where one is kept.
+template <class Maker>
+inline void qym_count_blend(const QymContext& cx, const Maker& mk) {
+    if (cx.tally == nullptr) return;
+    const ChFi3d_WorkDone done = mk.WorkDone();
+    cx.tally->blend_pairs.fetch_add(static_cast<uint64_t>(done.StripePairs), std::memory_order_relaxed);
+    cx.tally->blend_curves.fetch_add(static_cast<uint64_t>(done.CurvesWalked), std::memory_order_relaxed);
+    cx.tally->blend_faces.fetch_add(static_cast<uint64_t>(done.FacesRead), std::memory_order_relaxed);
+}
 
 /// One element a lookup by name found: the element, and the place in the list asked of the first name it carries.
 struct QymFoundByName {
