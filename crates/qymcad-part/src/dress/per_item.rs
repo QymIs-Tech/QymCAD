@@ -223,6 +223,33 @@ pub(super) fn lay_sets(state: &mut ToolState, slot: &SlotKey, records: &[&TopoRe
     holding
 }
 
+/// THE SETS RECORDED BY A DESCRIPTION put back as described sets of the slot `slot`: a record naming neither edges picked
+/// nor the edges of a face (a seam the menu of a pick gave) describes its box set (`groups`, one per record); the
+/// reopen puts the edges it names now into that set ([`super::kit`]'s `sets_named`).
+pub(super) fn describe_sets(state: &mut ToolState, slot: &SlotKey, laid: SetsLaid<'_>) {
+    for at in 0..laid.records.len() {
+        let Some(record) = laid.records.get(at) else { continue };
+        let Some(group) = laid.groups.get(at) else { continue };
+        if picks_named(record).is_some() || face_of_set(record).is_some() {
+            continue;
+        }
+        // a slot every set of which is described holds the body until the reopen names their edges
+        let fill = state
+            .slots
+            .entry(slot.clone())
+            .or_insert_with(|| qymcad_tool::SlotFill::of(vec![crate::common::body_value(laid.source)]));
+        fill.describe_set(*group, record.query.clone());
+    }
+}
+
+/// The records of the sets of a blend read back, the box set of each, and the body they are of.
+#[derive(Clone, Copy)]
+pub(super) struct SetsLaid<'a> {
+    pub(super) records: &'a [&'a TopoRef],
+    pub(super) groups: &'a [u32],
+    pub(super) source: qymcad_doc::BodyRef,
+}
+
 /// The number of each box set (`groups`, one per record; `numbers`, one per record) put back to the field `field` given
 /// per set: the first set's is the field's, which the reopen fills by its name; each later set holding a value
 /// (`holding`) keeps its own.

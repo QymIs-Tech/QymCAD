@@ -293,17 +293,27 @@ pub(super) fn edges_or_faces(
         return Ok(EdgesOrFaces { source, query });
     }
     let source = held.iter().find_map(element_body).ok_or_else(|| Wanted::Slot(slot.clone()))?;
-    let edges = picks_of(held, TopoKind::Edge, source, read);
-    let faces = picks_of(held, TopoKind::Face, source, read);
+    // a set the menu of a pick filled stands for its description, the values of the other sets for themselves
+    let described = inputs.state().slots.get(slot).map_or(&[][..], SlotFill::sets_described);
+    let sets = inputs.state().sets.get(slot);
+    let in_described =
+        |value: &SlotValue| sets.is_some_and(|sets| described.iter().any(|one| one.set == sets.set_of(value)));
+    let picked: Vec<SlotValue> = held.iter().filter(|value| !in_described(value)).copied().collect();
+    let edges = picks_of(&picked, TopoKind::Edge, source, read);
+    let faces = picks_of(&picked, TopoKind::Face, source, read);
     let of_faces = |faces: Vec<TopoPick>| TopoQuery::Adjacent { faces: Box::new(TopoQuery::Picks(faces)) };
-    let query = match (edges.is_empty(), faces.is_empty()) {
-        (true, true) => return Err(Wanted::Slot(slot.clone())),
-        (false, true) => TopoRef::picks(edges).query,
-        (true, false) => of_faces(faces),
-        (false, false) => {
-            TopoQuery::Union { first: Box::new(TopoRef::picks(edges).query), second: Box::new(of_faces(faces)) }
-        }
-    };
+    let mut parts: Vec<TopoQuery> = Vec::new();
+    if !edges.is_empty() {
+        parts.push(TopoRef::picks(edges).query);
+    }
+    if !faces.is_empty() {
+        parts.push(of_faces(faces));
+    }
+    parts.extend(described.iter().map(|one| one.query.clone()));
+    let query = parts
+        .into_iter()
+        .reduce(|first, second| TopoQuery::Union { first: Box::new(first), second: Box::new(second) })
+        .ok_or_else(|| Wanted::Slot(slot.clone()))?;
     Ok(EdgesOrFaces { source, query })
 }
 
@@ -335,6 +345,7 @@ fn names_faces(query: &TopoQuery) -> bool {
 /// beside it, as the menu of a pick put them - so an edge clicked after lets the description go and keeps the seam's
 /// edges by their names, as on the first take.
 fn described_named(state: &mut ToolState, read: &ToolRead<'_>) {
+    sets_named(state, read);
     for fill in state.slots.values_mut() {
         let Some(query) = fill.query().cloned() else { continue };
         let Some(body) = fill.values().iter().find_map(body_of) else { continue };
@@ -352,6 +363,44 @@ fn described_named(state: &mut ToolState, read: &ToolRead<'_>) {
             super::taken::named_now(body, query.clone(), read).into_iter().map(SlotValue::Item).collect();
         if !edges.is_empty() {
             *fill = SlotFill::described(edges, query);
+        }
+    }
+}
+
+/// A SET DESCRIBED REOPENED STANDS FOR WHAT ITS DESCRIPTION NAMES: the edges it names now put into the slot, each in that
+/// set, the description kept beside them, so the operation records the set by it again and the set follows the part.
+fn sets_named(state: &mut ToolState, read: &ToolRead<'_>) {
+    let slots: Vec<SlotKey> = state
+        .slots
+        .keys()
+        .filter(|slot| state.slots.get(*slot).is_some_and(|fill| !fill.sets_described().is_empty()))
+        .cloned()
+        .collect();
+    for slot in slots {
+        let Some(fill) = state.slots.get(&slot) else { continue };
+        let Some(body) = fill.values().iter().find_map(body_of) else { continue };
+        let described = fill.sets_described().to_vec();
+        // the body held until the edges are named goes: the slot holds edges
+        let mut values: Vec<SlotValue> =
+            fill.values().iter().filter(|value| element_body(value).is_some()).copied().collect();
+        let mut placed: Vec<super::per_item::InSet<SlotValue>> = Vec::new();
+        for one in &described {
+            for edge in super::taken::named_now(body, one.query.clone(), read) {
+                let value = SlotValue::Item(edge);
+                if !values.contains(&value) {
+                    values.push(value);
+                }
+                placed.push(super::per_item::InSet { set: one.set, record: value });
+            }
+        }
+        let mut refilled = SlotFill::of(values);
+        for one in described {
+            refilled.describe_set(one.set, one.query);
+        }
+        let _was = state.slots.insert(slot.clone(), refilled);
+        let sets = state.sets.entry(slot).or_default();
+        for one in placed {
+            sets.put(one.record, one.set);
         }
     }
 }

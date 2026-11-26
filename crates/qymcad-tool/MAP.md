@@ -468,7 +468,7 @@ What the person sets in the box of the tool in hand besides its values: a mode c
 The elements an expansion of a pick found, given to a slot ([`super::ToolEvent::Described`]). The one job owned
 
 - `pub(super) fn filled(host: &mut ToolHost, fill: DescribedFill, view: &HostView<'_>) -> Vec<HostEffect>` - The slot filled with the elements found.
-- `struct InTheSet` - The values found for one set of a slot, the set, and the most the slot takes.
+- `struct InTheSet` - The values found for one set of a slot, the set, the most the slot takes, and the description they were found by.
 - `fn into_the_set(held: &mut super::HeldTool, slot: &crate::SlotKey, found: InTheSet)` - THE VALUES FOUND PUT INTO THE SET `current` OF A SLOT THAT HOLDS OTHER SETS: the values of that set taken out one by one from the last, each with its own numbers (`drop_item` at its place, as the button that takes a value out does), so the numbers of the values of the other sets stay with them and a number given by set stays with its set; the values found then stand after them as picks of that set, each once - one standing in another set moves into this one - and no more than the slot takes.
 
 ## `qymcad_tool::host::event`
@@ -1245,11 +1245,16 @@ The state of a tool in hand: what its modes and switches are set to, what its sl
   - `pub fn words(&self, field: &FieldKey) -> Option<&str>` - The text of a field of words, when it holds some.
   - `pub fn remembered(&self, tool: &ToolId, kept: &[FieldKey]) -> Remembered` - The modes, switches and fields a tool keeps for its next take.
 - `pub struct SlotFill` - What one slot holds: its values and, where the menu of a pick gave them, the description they were found by.
+- `pub struct SetDescription` - The description one set of a slot was found by.
 - `impl SlotFill`
   - `pub fn of(values: Vec<SlotValue>) -> SlotFill` - The values `values`, picked one by one: no description.
   - `pub fn described(values: Vec<SlotValue>, query: qymcad_doc::TopoQuery) -> SlotFill` - The values `values` the description `query` found.
+  - `pub fn sets_described(&self) -> &[SetDescription]` - The descriptions single sets were found by.
+  - `pub fn describe_set(&mut self, set: u32, query: qymcad_doc::TopoQuery)` - The set `set` described by `query`, in place of a description it had.
+  - `pub fn set_query(&self, set: u32) -> Option<&qymcad_doc::TopoQuery>` - The description the set `set` was found by.
   - `pub fn values(&self) -> &[SlotValue]` - The values, in the order picked.
   - `pub fn values_mut(&mut self) -> &mut Vec<SlotValue>` - The values to change: the description lets go, since the values no longer stand as it gave them.
+  - `pub fn values_in_set_mut(&mut self, set: u32) -> &mut Vec<SlotValue>` - The values to change within the set `set`: the description of the whole lets go, and that set's; the descriptions of the other sets stay, their values standing as they gave them.
   - `pub fn retain(&mut self, keep: impl FnMut(&SlotValue) -> bool)` - The values `keep` holds kept, the others let go: the description lets go only when a value went.
   - `pub fn query(&self) -> Option<&qymcad_doc::TopoQuery>` - The description the values were found by, while they stand as it gave them.
 - `pub enum SlotValue` - One value of a slot: a thing of the document, a plane or an axis (which need not be records), or a point.

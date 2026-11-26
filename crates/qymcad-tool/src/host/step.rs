@@ -352,11 +352,15 @@ fn put_value(held: &mut HeldTool, put: SlotPut, how: Put) -> Result<(), HostSaid
     };
     let takes = slot.takes;
     let key = put.slot.clone();
+    // the set the value goes into, or the set of the value let go: only that set's description lets go
+    let sets = held.state.sets.get(&put.slot);
+    let current = sets.map_or(0, crate::SlotSets::current);
+    let its_set = sets.map_or(current, |sets| sets.set_of(&put.value));
     // the values are taken to change only where they change: a value held again or a slot full keeps the description
     let fill = held.state.slots.entry(put.slot).or_default();
     if let Some(at) = fill.values().iter().position(|v| *v == put.value) {
         if how == Put::Toggle {
-            fill.values_mut().remove(at);
+            fill.values_in_set_mut(its_set).remove(at);
             drop_item(held, &key, Some(at));
         }
         return Ok(());
@@ -370,7 +374,7 @@ fn put_value(held: &mut HeldTool, put: SlotPut, how: Put) -> Result<(), HostSaid
         Takes::Many { max: Some(most) } | Takes::Exactly { count: most } if at_most(most, fill.values().len()) => {
             return Err(HostSaid::SlotFull { count: fill.values().len() });
         }
-        Takes::Many { .. } | Takes::Exactly { .. } => fill.values_mut().push(put.value),
+        Takes::Many { .. } | Takes::Exactly { .. } => fill.values_in_set_mut(current).push(put.value),
     }
     Ok(())
 }
@@ -600,8 +604,14 @@ pub(super) fn esc(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect> {
     }
     match held.tool.back(&held.state) {
         Back::Released(slot) => {
+            let last_set = held
+                .state
+                .values(&slot)
+                .last()
+                .and_then(|value| held.state.sets.get(&slot).map(|sets| sets.set_of(value)))
+                .unwrap_or(0);
             if let Some(fill) = held.state.slots.get_mut(&slot) {
-                fill.values_mut().pop();
+                fill.values_in_set_mut(last_set).pop();
                 let last = fill.values().len();
                 if fill.values().is_empty() {
                     held.state.slots.remove(&slot);

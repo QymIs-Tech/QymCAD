@@ -50,7 +50,9 @@ pub(super) fn filled(host: &mut ToolHost, fill: DescribedFill, view: &HostView<'
             .is_some_and(|sets| held.state.values(&fill.slot).iter().any(|value| sets.set_of(value) != current))
     });
     match current {
-        Some(current) if others => into_the_set(held, &fill.slot, InTheSet { values, current, most }),
+        Some(current) if others => {
+            into_the_set(held, &fill.slot, InTheSet { values, current, most, query: fill.query.clone() });
+        }
         Some(_) | None => {
             let slot = match &fill.query {
                 Some(query) => SlotFill::described(values, query.clone()),
@@ -63,20 +65,34 @@ pub(super) fn filled(host: &mut ToolHost, fill: DescribedFill, view: &HostView<'
     refresh::refresh(host, view)
 }
 
-/// The values found for one set of a slot, the set, and the most the slot takes.
+/// The values found for one set of a slot, the set, the most the slot takes, and the description they were found by.
 struct InTheSet {
     values: Vec<SlotValue>,
     current: u32,
     most: usize,
+    query: Option<qymcad_doc::TopoQuery>,
 }
 
 /// THE VALUES FOUND PUT INTO THE SET `current` OF A SLOT THAT HOLDS OTHER SETS: the values of that set taken out one by
 /// one from the last, each with its own numbers (`drop_item` at its place, as the button that takes a value out does),
 /// so the numbers of the values of the other sets stay with them and a number given by set stays with its set; the
 /// values found then stand after them as picks of that set, each once - one standing in another set moves into this
-/// one - and no more than the slot takes. A description stands for the whole slot, not for one set of it.
+/// one - and no more than the slot takes. The description they were found by stands for that set
+/// ([`SlotFill::describe_set`]), so the operation records the set by it; a set a value found moved out of lets its own
+/// description go, the others keep theirs.
 fn into_the_set(held: &mut super::HeldTool, slot: &crate::SlotKey, found: InTheSet) {
-    let InTheSet { values, current, most } = found;
+    let InTheSet { values, current, most, query } = found;
+    let moved_from: Vec<u32> = held.state.sets.get(slot).map_or_else(Vec::new, |sets| {
+        let now = held.state.values(slot);
+        values.iter().filter(|value| now.contains(value)).map(|value| sets.set_of(value)).collect()
+    });
+    let kept: Vec<crate::SetDescription> = held.state.slots.get(slot).map_or_else(Vec::new, |fill| {
+        fill.sets_described()
+            .iter()
+            .filter(|one| one.set != current && !moved_from.contains(&one.set))
+            .cloned()
+            .collect()
+    });
     let now = held.state.values(slot).to_vec();
     let places: Vec<usize> = match held.state.sets.get(slot) {
         Some(sets) => {
@@ -88,7 +104,7 @@ fn into_the_set(held: &mut super::HeldTool, slot: &crate::SlotKey, found: InTheS
         if let Some(fill) = held.state.slots.get_mut(slot)
             && at < fill.values().len()
         {
-            let _out = fill.values_mut().remove(at);
+            let _out = fill.values_in_set_mut(current).remove(at);
         }
         drop_item(held, slot, Some(at));
     }
@@ -98,7 +114,14 @@ fn into_the_set(held: &mut super::HeldTool, slot: &crate::SlotKey, found: InTheS
             all.push(*value);
         }
     }
-    let _was = held.state.slots.insert(slot.clone(), SlotFill::of(all.clone()));
+    let mut fill = SlotFill::of(all.clone());
+    for one in kept {
+        fill.describe_set(one.set, one.query);
+    }
+    if let Some(query) = query {
+        fill.describe_set(current, query);
+    }
+    let _was = held.state.slots.insert(slot.clone(), fill);
     if let Some(sets) = held.state.sets.get_mut(slot) {
         sets.forget_gone(&all);
         for value in values.into_iter().filter(|value| all.contains(value)) {

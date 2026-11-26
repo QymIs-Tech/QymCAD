@@ -44,6 +44,21 @@ fn two_sets(driver: &mut Driver, sets: &TwoSets) {
 struct SetRead {
     picks: usize,
     number: Option<f64>,
+    by: SetBy,
+}
+
+/// How a set of a node names its edges.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SetBy {
+    /// By the edges picked.
+    Picks,
+    /// By the description the menu of a pick gave (the seam of two faces).
+    Description,
+}
+
+/// How `edges` names its edges.
+fn set_by(edges: &qymcad_doc::TopoRef) -> SetBy {
+    if matches!(edges.query, qymcad_doc::TopoQuery::Between { .. }) { SetBy::Description } else { SetBy::Picks }
 }
 
 /// The number a value holds, where it is no formula.
@@ -68,7 +83,7 @@ fn sets_now(driver: &Driver, code: qymcad_doc::FeatureCode) -> Vec<SetRead> {
             Some(qymcad_doc::FeatureKind::Fillet(fillet)) => fillet
                 .edge_radii
                 .iter()
-                .map(|set| SetRead { picks: picks_of(&set.edge), number: literal(&set.radius) })
+                .map(|set| SetRead { picks: picks_of(&set.edge), number: literal(&set.radius), by: set_by(&set.edge) })
                 .collect(),
             Some(qymcad_doc::FeatureKind::Chamfer(chamfer)) => chamfer
                 .edge_sizes
@@ -79,7 +94,7 @@ fn sets_now(driver: &Driver, code: qymcad_doc::FeatureCode) -> Vec<SetRead> {
                         | qymcad_doc::ChamferSize::TwoDistances { first: distance, .. }
                         | qymcad_doc::ChamferSize::DistanceAngle { distance, .. } => distance,
                     };
-                    SetRead { picks: picks_of(&set.edge), number: literal(first) }
+                    SetRead { picks: picks_of(&set.edge), number: literal(first), by: set_by(&set.edge) }
                 })
                 .collect(),
             _ => Vec::new(),
@@ -149,9 +164,12 @@ fn the_sets_of_a_fillet_reopened_stand_at_their_edges_and_the_field_changes_the_
         assert_eq!(front, Some(3.0), "the front reopened with the back at {back}");
         assert_eq!(back_reopened, back_number, "the back reopened at {back}");
         let want = if back == "3" {
-            vec![SetRead { picks: 2, number: Some(5.0) }]
+            vec![SetRead { picks: 2, number: Some(5.0), by: SetBy::Picks }]
         } else {
-            vec![SetRead { picks: 1, number: Some(5.0) }, SetRead { picks: 1, number: back_number }]
+            vec![
+                SetRead { picks: 1, number: Some(5.0), by: SetBy::Picks },
+                SetRead { picks: 1, number: back_number, by: SetBy::Picks },
+            ]
         };
         assert_eq!(sets, want, "5 typed at the field with the back at {back}");
     }
@@ -191,7 +209,10 @@ fn a_face_of_a_chamfer_of_two_legs_keeps_its_size_over_a_reopen() {
     driver.settle().expect("settled");
     let again = sets_now(&driver, qymcad_doc::FeatureCode::Chamfer);
     driver.quit();
-    let want = vec![SetRead { picks: 1, number: Some(1.0) }, SetRead { picks: 3, number: Some(2.0) }];
+    let want = vec![
+        SetRead { picks: 1, number: Some(1.0), by: SetBy::Picks },
+        SetRead { picks: 3, number: Some(2.0), by: SetBy::Picks },
+    ];
     assert_eq!(made, want, "the sets made");
     assert_eq!(face, Some(2.0), "the leg of an edge of the face reopened");
     assert_eq!(again, want, "the sets after the reopen and Enter");
@@ -315,4 +336,42 @@ fn a_second_set_filled_from_the_menu_again_keeps_its_own_radius() {
     driver.quit();
     numbers.sort_by(|a, b| a.unwrap_or(0.0).total_cmp(&b.unwrap_or(0.0)));
     assert!(held == 2 && numbers == vec![Some(2.0), Some(3.0)], "held {held}, the sets recorded at {numbers:?}");
+}
+
+/// A SET FILLED FROM THE MENU IS RECORDED BY ITS DESCRIPTION AND REOPENS WITH ITS EDGES: the top front edge picked,
+/// "Radius per edge" ticked, its radius 3; a new set given the seam of the top and the back from the menu, its radius 2;
+/// Enter records the front by its pick and the seam by the description of the two faces at 2, so the set follows the
+/// part; the node reopened holds both edges again, the seam in its own set at 2.
+#[test]
+fn a_set_filled_from_the_menu_is_recorded_by_its_description_and_reopens_with_its_edges() {
+    let mut driver = start("fillet-set-described");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
+    driver.take(&fillet).expect("taken");
+    driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the front");
+    driver.settle().expect("settled");
+    let own = SwitchIs { key: SwitchKey::of(code!("radius-per-edge")), is: Lit::On };
+    driver.set_switch(&own).expect("Radius per edge ticked");
+    let radius = FieldKey::of(code!("edge-radius"));
+    driver.type_item(&ItemField { field: radius.clone(), item: 0 }, "3").expect("the front's radius");
+    driver.new_set().expect("a new set");
+    seam_from_the_menu(&mut driver, BACK);
+    driver.type_item(&ItemField { field: radius, item: 1 }, "2").expect("the seam's radius");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    let recorded: Vec<SetBy> = sets_now(&driver, qymcad_doc::FeatureCode::Fillet)
+        .into_iter()
+        .filter(|set| set.number == Some(2.0))
+        .map(|set| set.by)
+        .collect();
+    driver.put_down().expect("put down");
+    let node = driver.last_node(Some(qymcad_doc::FeatureCode::Fillet)).expect("the rounding");
+    driver.open_row(node).expect("reopened");
+    driver.settle().expect("settled");
+    let held = driver.held_count("edges");
+    driver.quit();
+    assert!(
+        recorded == vec![SetBy::Description] && held == 2,
+        "the set at 2 recorded {recorded:?}, the node reopened holds {held} edges"
+    );
 }

@@ -265,19 +265,50 @@ pub struct SlotFill {
     /// operation records the description and its set follows the part.
     #[serde(default)]
     described: Option<qymcad_doc::TopoQuery>,
+    /// The descriptions single sets of the slot were found by (the menu of a pick filling one set beside others): the
+    /// operation records each set by its description, so the set follows the part.
+    #[serde(default)]
+    sets_described: Vec<SetDescription>,
+}
+
+/// The description one set of a slot was found by.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SetDescription {
+    /// The set, as [`crate::SlotSets`] numbers it.
+    pub set: u32,
+    /// The description.
+    pub query: qymcad_doc::TopoQuery,
 }
 
 impl SlotFill {
     /// The values `values`, picked one by one: no description.
     #[must_use]
     pub fn of(values: Vec<SlotValue>) -> SlotFill {
-        SlotFill { values, described: None }
+        SlotFill { values, described: None, sets_described: Vec::new() }
     }
 
     /// The values `values` the description `query` found.
     #[must_use]
     pub fn described(values: Vec<SlotValue>, query: qymcad_doc::TopoQuery) -> SlotFill {
-        SlotFill { values, described: Some(query) }
+        SlotFill { values, described: Some(query), sets_described: Vec::new() }
+    }
+
+    /// The descriptions single sets were found by.
+    #[must_use]
+    pub fn sets_described(&self) -> &[SetDescription] {
+        &self.sets_described
+    }
+
+    /// The set `set` described by `query`, in place of a description it had.
+    pub fn describe_set(&mut self, set: u32, query: qymcad_doc::TopoQuery) {
+        self.sets_described.retain(|one| one.set != set);
+        self.sets_described.push(SetDescription { set, query });
+    }
+
+    /// The description the set `set` was found by.
+    #[must_use]
+    pub fn set_query(&self, set: u32) -> Option<&qymcad_doc::TopoQuery> {
+        self.sets_described.iter().find(|one| one.set == set).map(|one| &one.query)
     }
 
     /// The values, in the order picked.
@@ -289,6 +320,15 @@ impl SlotFill {
     /// The values to change: the description lets go, since the values no longer stand as it gave them.
     pub fn values_mut(&mut self) -> &mut Vec<SlotValue> {
         self.described = None;
+        self.sets_described.clear();
+        &mut self.values
+    }
+
+    /// The values to change within the set `set`: the description of the whole lets go, and that set's; the
+    /// descriptions of the other sets stay, their values standing as they gave them.
+    pub fn values_in_set_mut(&mut self, set: u32) -> &mut Vec<SlotValue> {
+        self.described = None;
+        self.sets_described.retain(|one| one.set != set);
         &mut self.values
     }
 
@@ -298,6 +338,7 @@ impl SlotFill {
         self.values.retain(keep);
         if self.values.len() != before {
             self.described = None;
+            self.sets_described.clear();
         }
     }
 
