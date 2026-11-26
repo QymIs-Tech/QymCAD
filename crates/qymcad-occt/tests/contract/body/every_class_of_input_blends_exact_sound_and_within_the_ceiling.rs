@@ -7,11 +7,17 @@
 
 use std::f64::consts::PI;
 
-use qymcad_kernel_port::{Answer, BodyKey, Combine, EdgeChoice, Intent, NameId, Question, Validity, Work};
-use qymcad_math::{Point3, Vec3, tol};
+use qymcad_curve2::{Curve, Segment2};
+use qymcad_kernel_port::{
+    Answer, BodyKey, Combine, EdgeChoice, EdgeRadius, FaceInfo, FilletRadius, Intent, NameId, Question, SurfaceKind,
+    Validity, Work,
+};
+use qymcad_math::{Length, Point2, Point3, Vec3, tol};
 
-use crate::contract::cross_shapes::{chamfer, fillet};
+use crate::contract::body::a_blend_stopping_inside_a_tangent_chain_is_cut_square_or_refused_in_words::slot;
+use crate::contract::cross_shapes::{chamfer, fillet, on_surface};
 use crate::contract::fixture::{Ask, Kernel, Lands, Rod, block_at, block_work, rod_at};
+use crate::contract::kit::{prism, wire};
 
 /// The body blended.
 const BODY: u64 = 1;
@@ -41,6 +47,15 @@ enum Body {
     Wall,
     /// A tube of radii 10 and 8, 10 high, on the origin.
     Tube,
+    /// A block of 10 with its upright edge at (10, 10) bevelled 0.5: the top edge of the bevel, 0.707 long, between
+    /// the back and the right top edges, meeting each at 135 deg.
+    Bevelled,
+    /// A fin 0.5 x 10 x 10 on the origin: its top front edge 0.5 long.
+    Fin,
+    /// The slot of the tangent-chain probe: lines y = +-5 from x 0 to 20, half circles R5, 10 high.
+    Slot,
+    /// A ledge 20 long: a plate 9 thick with a lip 2 deep and 1 high along its top, a prism of an L along +Z.
+    Ledge,
 }
 
 /// The blend of a row.
@@ -50,6 +65,10 @@ enum Blend {
     Round(f64),
     /// Bevelled at this leg.
     Bevel(f64),
+    /// Rounded at this radius, kept on the surface of its faces.
+    RoundOnSurface(f64),
+    /// Rounded at a radius of each edge, in the order of the edges of the row.
+    Rounds(&'static [f64]),
 }
 
 /// One row: what it is, the body, the middles of the edges blended, the blend and the volume worked out.
@@ -61,6 +80,31 @@ struct Row {
     blend: Blend,
     volume: f64,
 }
+
+/// The twelve edges of a block of 10.
+const CUBE: &[Point3] = &[
+    Point3 { x: 5.0, y: 0.0, z: 0.0 },
+    Point3 { x: 5.0, y: 0.0, z: 10.0 },
+    Point3 { x: 5.0, y: 10.0, z: 0.0 },
+    Point3 { x: 5.0, y: 10.0, z: 10.0 },
+    Point3 { x: 0.0, y: 5.0, z: 0.0 },
+    Point3 { x: 0.0, y: 5.0, z: 10.0 },
+    Point3 { x: 10.0, y: 5.0, z: 0.0 },
+    Point3 { x: 10.0, y: 5.0, z: 10.0 },
+    Point3 { x: 0.0, y: 0.0, z: 5.0 },
+    Point3 { x: 0.0, y: 10.0, z: 5.0 },
+    Point3 { x: 10.0, y: 0.0, z: 5.0 },
+    Point3 { x: 10.0, y: 10.0, z: 5.0 },
+];
+/// The top front edge of the fin.
+const FIN_TOP: &[Point3] = &[Point3 { x: 0.25, y: 0.0, z: 10.0 }];
+/// The top edges of the bevelled corner: the back, the bevel's, the right.
+const BEVELLED_TOP: &[Point3] =
+    &[Point3 { x: 4.75, y: 10.0, z: 10.0 }, Point3 { x: 9.75, y: 9.75, z: 10.0 }, Point3 { x: 10.0, y: 4.75, z: 10.0 }];
+/// The low line of the rim of the slot.
+const SLOT_LOW: &[Point3] = &[Point3 { x: 10.0, y: -5.0, z: 10.0 }];
+/// The top edge of the ledge, at the front of the lip.
+const LEDGE_TOP: &[Point3] = &[Point3 { x: 0.0, y: 10.0, z: 10.0 }];
 
 /// The share of the square of a radius a rounding of a right-angled edge takes across it.
 const ROUND: f64 = 1.0 - PI / 4.0;
@@ -122,6 +166,106 @@ fn walls() -> Vec<Row> {
 
 /// The rows.
 fn rows() -> Vec<Row> {
+    let mut rows = class_rows();
+    rows.extend(catalogue_rows());
+    rows
+}
+
+/// THE CLASSES OF THE CATALOGUE: every edge of a block at a radius under and at half its side, a corner of three radii,
+/// an edge shorter than its radius, a bevelled corner whose bevel is longer and shorter than the mitres need, the rim
+/// of a slot through its smooth junctions, a lip kept on its surface and rolled along its back edge.
+fn catalogue_rows() -> Vec<Row> {
+    // the depth into each face of the centre of mass of a rounding's section, as a share of its radius
+    let x = (10.0 - 3.0 * PI) / (3.0 * (4.0 - PI));
+    let slot = 2000.0 + 250.0 * PI;
+    let primitive = |u: f64| 0.5 * u * (9.0 - u * u).sqrt() + 4.5 * (u / 3.0).asin();
+    let lip_arc = primitive(3.0) - primitive(1.0);
+    let rounded = |r: f64| {
+        let flat = 10.0 - 2.0 * r;
+        flat.powi(3) + 6.0 * flat * flat * r + 3.0 * PI * r * r * flat + 4.0 / 3.0 * PI * r.powi(3)
+    };
+    let short = 0.5 * std::f64::consts::SQRT_2;
+    vec![
+        Row {
+            name: "every edge of a block of 10 rounded R4",
+            body: Body::Block,
+            at: CUBE,
+            blend: Blend::Round(4.0),
+            volume: rounded(4.0),
+        },
+        Row {
+            name: "every edge of a block of 10 rounded R5, half its side: a ball",
+            body: Body::Block,
+            at: CUBE,
+            blend: Blend::Round(5.0),
+            volume: rounded(5.0),
+        },
+        // measured on the stand of the class matrix: the patch of three radii has no closed form; the same in every
+        // order of the edges
+        Row {
+            name: "a corner of roundings R1, R2 and R3 of a block of 10",
+            body: Body::Block,
+            at: CORNER,
+            blend: Blend::Rounds(&[1.0, 2.0, 3.0]),
+            volume: 971.071_844_178,
+        },
+        Row {
+            name: "the top edge of a fin 0.5 thick rounded R2, shorter than its radius",
+            body: Body::Fin,
+            at: FIN_TOP,
+            blend: Blend::Round(2.0),
+            volume: 50.0 - 0.5 * ROUND * 4.0,
+        },
+        // the section along the path of its centre of mass, x r in from each face, mitred at the two corners of 135 deg
+        Row {
+            name: "the top edges of a bevelled corner rounded R0.5, the bevel's edge longer than the mitres need",
+            body: Body::Bevelled,
+            at: BEVELLED_TOP,
+            blend: Blend::Round(0.5),
+            volume: 998.75 - ROUND * 0.25 * (19.0 + short - 4.0 * x * 0.5 * (PI / 8.0).tan()),
+        },
+        // past R = 0.5 / (2 - sqrt 2) the bevel's top edge is consumed: the back and right roundings meet at their
+        // mitre as at a square corner, the bevel cutting them; worked out column by column
+        Row {
+            name: "the top edges of a bevelled corner rounded R2, the bevel's edge shorter than its radius",
+            body: Body::Bevelled,
+            at: BEVELLED_TOP,
+            blend: Blend::Round(2.0),
+            volume: 982.533_049_890,
+        },
+        Row {
+            name: "the rim of a slot rounded R1 through its four smooth junctions",
+            body: Body::Slot,
+            at: SLOT_LOW,
+            blend: Blend::Round(1.0),
+            volume: slot - (40.0 + 2.0 * PI * (5.0 - x)) * ROUND,
+        },
+        Row {
+            name: "the rim of a slot bevelled 1 through its four smooth junctions",
+            body: Body::Slot,
+            at: SLOT_LOW,
+            blend: Blend::Bevel(1.0),
+            volume: slot - (40.0 * 0.5 + 2.0 * PI * (5.0 - 1.0 / 3.0) * 0.5),
+        },
+        Row {
+            name: "the top edge of a lip 2 deep rounded R3, kept on its surface and cut by the back of the lip",
+            body: Body::Ledge,
+            at: LEDGE_TOP,
+            blend: Blend::RoundOnSurface(3.0),
+            volume: 1840.0 - 20.0 * (6.0 - lip_arc),
+        },
+        Row {
+            name: "the top edge of a lip 2 deep rounded R3, rolled along its back edge",
+            body: Body::Ledge,
+            at: LEDGE_TOP,
+            blend: Blend::Round(3.0),
+            volume: 1840.0 - 20.0 * (2.0 * 8.0_f64.sqrt() - lip_arc),
+        },
+    ]
+}
+
+/// The classes the other probes leave out.
+fn class_rows() -> Vec<Row> {
     let r3 = 3.0_f64;
     let mut rows = vec![
         Row {
@@ -266,6 +410,32 @@ fn land(k: &mut Kernel, body: Body) {
             let bore = rod_at(Rod { radius: 8.0, height: 10.0 }, Point3::ORIGIN, Combine::Cut);
             k.apply(Ask::on(Lands { body: BODY, from: LOWER }, bore, Intent::RemovesVolumeInside)).expect("the bore");
         }
+        Body::Fin => {
+            let fin = block_at(Vec3 { x: 0.5, y: 10.0, z: 10.0 }, Point3::ORIGIN, Combine::NewBody);
+            k.apply(Ask::new_body(BODY, fin)).expect("the fin");
+        }
+        Body::Bevelled => {
+            k.block(LOWER, 10.0, Point3::ORIGIN);
+            let upright = k.edge(LOWER, Point3 { x: 10.0, y: 10.0, z: 5.0 });
+            let bevel = chamfer(EdgeChoice::Named { edges: vec![upright] }, 0.5);
+            k.apply(Ask::on(Lands { body: BODY, from: LOWER }, bevel, Intent::ChangesFaces)).expect("the bevel");
+        }
+        Body::Slot => {
+            k.apply(Ask::new_body(BODY, slot())).expect("the slot");
+        }
+        Body::Ledge => {
+            let p = |x: f64, y: f64| Point2 { x, y };
+            let line = |from: Point2, to: Point2| Curve::Line(Segment2 { from, to });
+            let outline = [
+                line(p(0.0, 0.0), p(10.0, 0.0)),
+                line(p(10.0, 0.0), p(10.0, 9.0)),
+                line(p(10.0, 9.0), p(2.0, 9.0)),
+                line(p(2.0, 9.0), p(2.0, 10.0)),
+                line(p(2.0, 10.0), p(0.0, 10.0)),
+                line(p(0.0, 10.0), p(0.0, 0.0)),
+            ];
+            k.apply(Ask::new_body(BODY, prism(wire(&outline, &[]), 20.0, Combine::NewBody))).expect("the ledge");
+        }
         Body::Pocketed => {
             let plate = block_at(Vec3 { x: 20.0, y: 20.0, z: 10.0 }, Point3::ORIGIN, Combine::NewBody);
             k.apply(Ask::new_body(LOWER, plate)).expect("the plate");
@@ -278,10 +448,21 @@ fn land(k: &mut Kernel, body: Body) {
 
 /// The work of `blend` on `edges`.
 fn work_of(blend: Blend, edges: Vec<NameId>) -> Work {
-    let edges = EdgeChoice::Named { edges };
     match blend {
-        Blend::Round(radius) => fillet(edges, radius),
-        Blend::Bevel(leg) => chamfer(edges, leg),
+        Blend::Round(radius) => fillet(EdgeChoice::Named { edges }, radius),
+        Blend::RoundOnSurface(radius) => on_surface(fillet(EdgeChoice::Named { edges }, radius)),
+        Blend::Bevel(leg) => chamfer(EdgeChoice::Named { edges }, leg),
+        Blend::Rounds(radii) => {
+            let first = radii.first().copied().unwrap_or(1.0);
+            let sets: Vec<EdgeRadius> = (0..edges.len().min(radii.len()))
+                .filter_map(|at| Some(EdgeRadius { edges: vec![*edges.get(at)?], radius: Length::mm(*radii.get(at)?) }))
+                .collect();
+            let mut work = fillet(EdgeChoice::Named { edges }, first);
+            if let Work::Fillet(ask) = &mut work {
+                ask.radius = FilletRadius::PerEdge { default: Length::mm(first), sets };
+            }
+            work
+        }
     }
 }
 
@@ -311,7 +492,16 @@ fn every_class_of_input_blends_exact_sound_within_the_ceiling_and_the_same_twice
         if let Answer::Topology(t) = k.ask(&Question::Topology { body: BodyKey::from_bits(OUT) }) {
             let handles = match row.body {
                 Body::Tube => 1,
-                Body::Block | Body::Stacked | Body::Bossed | Body::Cylinder | Body::Pocketed | Body::Wall => 0,
+                Body::Block
+                | Body::Stacked
+                | Body::Bossed
+                | Body::Cylinder
+                | Body::Pocketed
+                | Body::Wall
+                | Body::Bevelled
+                | Body::Fin
+                | Body::Slot
+                | Body::Ledge => 0,
             };
             let euler = i64::from(t.vertices) - i64::from(t.edges) + i64::from(t.faces);
             if t.free_edges != 0 || euler != 2 * (i64::from(t.shells) - handles) {
@@ -319,6 +509,22 @@ fn every_class_of_input_blends_exact_sound_within_the_ceiling_and_the_same_twice
             }
         } else {
             faults.push(format!("{}: no topology answered", row.name));
+        }
+        // the faces the blend does not reach keep their names: a flat face of the body whose plane holds the middle of
+        // no edge asked stands in the blend under the name it had, on the same plane
+        let after = k.faces(OUT);
+        let reached = |f: &FaceInfo| {
+            f.kind != SurfaceKind::Plane || row.at.iter().any(|at| (*at - f.at).dot(f.normal.get()).abs() < 1e-6)
+        };
+        for face in k.faces(BODY).iter().filter(|f| !reached(f)) {
+            let kept = after.iter().any(|g| {
+                g.name == face.name
+                    && (g.normal.get() - face.normal.get()).length() < 1e-9
+                    && (g.at - face.at).dot(face.normal.get()).abs() < 1e-6
+            });
+            if !kept {
+                faults.push(format!("{}: the face at {:?} lost its name {:?}", row.name, face.at, face.name));
+            }
         }
         let tolerance = k.ask(&Question::Tolerance { body: BodyKey::from_bits(OUT) });
         if !matches!(tolerance, Answer::Tolerance(t) if t.mm <= tol::HELD.mm) {
