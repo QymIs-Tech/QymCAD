@@ -9,8 +9,8 @@
 
 use super::{
     Code, QymAxis, QymBlendCorners, QymChainReach, QymContinuity, QymFilletSection, QymHand, QymHelixKind,
-    QymImageNames, QymJoining, QymLabel, QymMirrorKeeps, QymName, QymOverflow, QymPartial, QymPlacement, QymPlane,
-    QymPoint3, QymRadiusTransition, QymShape, QymShellSide, QymSlice, QymTriangle, QymVec3, QymWire,
+    QymImageNames, QymJoining, QymMirrorKeeps, QymName, QymOverflow, QymPartial, QymPlacement, QymPlane, QymPoint3,
+    QymRadiusTransition, QymShape, QymShellSide, QymSlice, QymTriangle, QymVec3, QymWire,
 };
 
 /// `qym_build_boolean`: a boolean of two shapes, faces that a union leaves split along its seam merged. The base
@@ -719,26 +719,3 @@ pub(crate) struct QymBytesAsk {
     pub(crate) bytes: QymSlice<u8>,
 }
 layout!(QymBytesAsk, size 16, align 8, bytes @ 0);
-
-/// A descriptor the released kernel wrote beside a face or an edge, and the label of the name of this build it
-/// translates to: a `Named` label with the order of the name beside it.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub(crate) struct QymReleasedRow {
-    /// The descriptor.
-    pub(crate) descriptor: u32,
-    /// The label.
-    pub(crate) label: QymLabel,
-}
-layout!(QymReleasedRow, size 40, align 8, descriptor @ 0, label @ 8);
-
-/// The bytes of a blob of the released kernel and the translation of its descriptors: `qym_blob_read_released`.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub(crate) struct QymReleasedAsk {
-    /// The bytes.
-    pub(crate) bytes: QymSlice<u8>,
-    /// Every descriptor that translates, with its name.
-    pub(crate) names: QymSlice<QymReleasedRow>,
-}
-layout!(QymReleasedAsk, size 32, align 8, bytes @ 0, names @ 16);

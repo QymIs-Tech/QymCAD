@@ -65,35 +65,18 @@ impl Said for NodeNote {
     }
 }
 
-/// A WARNING THE RELEASED PROGRAM KEPT IN ITS FILE beside a node (`node_warnings`), in the words it said it with. The
-/// file holds the kind and, for dropped edges, the counts, not the names or the share a rebuild of this build gives,
-/// so the note is said by the released words.
+/// A WARNING KEPT BESIDE A NODE in the cache of the derived data, said without the landing it came of: the cache holds
+/// its kind, not the reason the kernel gave.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeptNote {
-    /// `dropped` of the `asked` edges of a blend could not be taken; the rest were.
-    EdgesDropped {
-        /// The edges asked.
-        asked: u32,
-        /// The edges left out.
-        dropped: u32,
-    },
-    /// A reference was taken by its place, not by its name.
-    FoundByPlace,
     /// A body brought in from a file could not be repaired and is kept as it came.
     KeptAsItCame,
-    /// A blend was built a hair short of its size.
-    SteppedBack,
 }
 
 impl Said for KeptNote {
     fn phrase(&self) -> Phrase {
         match self {
-            KeptNote::EdgesDropped { asked, dropped } => Phrase::new(key!("warn-edges-dropped"))
-                .with("asked", Arg::count(*asked))
-                .with("dropped", Arg::count(*dropped)),
-            KeptNote::FoundByPlace => Phrase::new(key!("warn-ref-found-by-place")),
             KeptNote::KeptAsItCame => Phrase::new(key!("warn-import-kept-as-it-came")),
-            KeptNote::SteppedBack => Phrase::new(key!("warn-built-stepped-back")),
         }
     }
 

@@ -293,9 +293,9 @@ fn try_fault(block: &TryBlock) -> Option<String> {
 fn every_entry_of_the_bridge_runs_inside_the_guard() {
     let sources = sources();
     let entries = declared_entries();
-    // the extern blocks of src/ffi.rs and src/ffi/ask_calls.rs declare 87 entries; a parse that found a handful would
+    // the extern blocks of src/ffi.rs and src/ffi/ask_calls.rs declare 85 entries; a parse that found a handful would
     // pass all
-    assert!(entries.len() >= 85, "the parse found {} entries of the bridge - it is reading them wrong", entries.len());
+    assert!(entries.len() >= 80, "the parse found {} entries of the bridge - it is reading them wrong", entries.len());
     let faults: Vec<String> = entries.iter().filter_map(|name| entry_fault(&sources, name)).collect();
     assert!(faults.is_empty(), "an exception of OCCT can leave the bridge ({}):\n{}", faults.len(), faults.join("\n"));
 }

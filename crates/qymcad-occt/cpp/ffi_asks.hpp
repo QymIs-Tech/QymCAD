@@ -743,19 +743,3 @@ struct QymBytesAsk {
 };
 QYM_LAYOUT(QymBytesAsk, 16, 8);
 
-/// A descriptor the released kernel wrote beside a face or an edge, and the label of the name of this build it
-/// translates to: a `Named` label with the order of the name beside it.
-struct QymReleasedRow {
-    uint32_t descriptor;
-    QymLabel label;
-};
-QYM_LAYOUT(QymReleasedRow, 40, 8);
-QYM_AT(QymReleasedRow, label, 8);
-
-/// `qym_blob_read_released`: the bytes of a blob of the released kernel and the translation of its descriptors.
-struct QymReleasedAsk {
-    QymSlice<uint8_t> bytes;
-    QymSlice<QymReleasedRow> names;
-};
-QYM_LAYOUT(QymReleasedAsk, 32, 8);
-QYM_AT(QymReleasedAsk, names, 16);

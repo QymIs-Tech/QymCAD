@@ -8,7 +8,7 @@ when one of them finds the contract wrong or missing something, it stops and say
 
 | File | What it holds | Who changes it |
 | --- | --- | --- |
-| `src/ffi.rs` | the only `extern "C"` block of the program (83 entries), the readers of C++ views (`QymSlice::read`, `QymStr::bytes`, `QymRowsView::rows`), the typed readers of the facts union | contract |
+| `src/ffi.rs` | the only `extern "C"` block of the program (82 entries), the readers of C++ views (`QymSlice::read`, `QymStr::bytes`, `QymRowsView::rows`), the typed readers of the facts union | contract |
 | `src/ffi/wire.rs` | `Code<T>`, the number a code enum crosses as, and `CodeOf` | contract |
 | `src/ffi/codes.rs` | every code enum and its numbers | contract |
 | `src/ffi/base.rs` | geometry, lists, text, names, labels, options, context, status and facts, rows, process records | contract |
@@ -169,22 +169,21 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 75 | `qym_pool_threads` | `signals.cpp` | B | `bridge::process` | - |
 | 76 | `qym_keep_exact_box` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
 | 77 | `qym_fillet_alone` | `blend_alone.cpp` (the job and the door of a blend: `blend_job.hpp`) | A | `bridge::blend` | `BodyNotHeld{Source}`; what each edge came to rounded alone, reaching as `chain` asks with the curve across `section` (a conic of `rho`) (the refusals of #32 inside a try say only that it did not take) |
-| 78 | `qym_blob_read_released` | `blob.cpp` | B | `bridge::blob` | `ShapeBytesUnreadable` |
-| 79 | `qym_blend_kept_in` | `blend_kept.cpp` | A | `bridge::blend` | `BodyNotHeld{Source, Asked}`, `BlendPastBody`, `BlendVolumeWrong` |
-| 80 | `qym_ask_marks` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
-| 81 | `qym_ask_tolerance` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
-| 82 | `qym_blend_room` | `blend_limit.cpp` | A | `bridge::blend` | `BodyNotHeld{Source}`; the largest rounding the planar faces beside each edge hold, `Unbounded` where not measured ; a concave edge is measured as a convex one, the rounding touching each face r / tan(angle / 2) off it |
-| 83 | `qym_ask_edge_curvature` | `questions_curvature.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}`, `EdgesNotFound`; rows of `QymCurvatureRow`: the normal curvature of the two faces of an edge across it at the stations asked |
+| 78 | `qym_blend_kept_in` | `blend_kept.cpp` | A | `bridge::blend` | `BodyNotHeld{Source, Asked}`, `BlendPastBody`, `BlendVolumeWrong` |
+| 79 | `qym_ask_marks` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
+| 80 | `qym_ask_tolerance` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
+| 81 | `qym_blend_room` | `blend_limit.cpp` | A | `bridge::blend` | `BodyNotHeld{Source}`; the largest rounding the planar faces beside each edge hold, `Unbounded` where not measured ; a concave edge is measured as a convex one, the rounding touching each face r / tan(angle / 2) off it |
+| 82 | `qym_ask_edge_curvature` | `questions_curvature.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}`, `EdgesNotFound`; rows of `QymCurvatureRow`: the normal curvature of the two faces of an edge across it at the stations asked |
 
 Split summary: half A, 35 entries (`build.cpp` 0 - the reader of profiles and the sweep of regions -,
 `build_prism.cpp` 1, `build_sweep.cpp` 3, `build_primitive.cpp` 2, `boolean.cpp` 7, `blend.cpp` 3 with
 `blend_alone.cpp` 1 and `blend_overflow.cpp`, `blend_seams.cpp` 0 - the seams moved off -, `blend_limit.cpp` 2 with
 `blend_mitre.cpp` and `blend_tools.cpp`, `shell.cpp` 1 with `shell_capped.cpp` and `shell_inner.cpp`, `thicken.cpp` 1,
 `offset_faces.cpp` 1, `faces_tilt.cpp` 2, `faces_cut.cpp` 3, `faces_design.cpp` 4, `helical.cpp` 1, `heal.cpp` 3); half
-B, 47 entries (`signals.cpp` 5, `handles.cpp` 4, `questions.cpp` 14 with `questions_curvature.cpp` 1, `mesh.cpp` 6,
+B, 46 entries (`signals.cpp` 5, `handles.cpp` 4, `questions.cpp` 14 with `questions_curvature.cpp` 1, `mesh.cpp` 6,
 `mesh_body.cpp` 1, `recognised.cpp` 2 with `recognised_faces.cpp` and `recognised_surfaces.cpp`, `naming.cpp` 6 with
 `naming_merge.cpp`, `exchange.cpp` 3 with `exchange_names.cpp` and `exchange_iges.cpp`,
-`exchange_write.cpp` 1, `blob.cpp` 4). Half B also defines the shared functions `common.hpp` declares for it:
+`exchange_write.cpp` 1, `blob.cpp` 3). Half B also defines the shared functions `common.hpp` declares for it:
 `qym_signals_here`, `qym_alone` (`signals.cpp`), `qym_own_copy` (`handles.cpp`), `qym_exact_volume`, `qym_rough_volume`,
 `qym_validity`, `qym_kind_of`, `qym_largest_tolerance` (`questions.cpp`), `qym_result`, `qym_born`, `qym_note_beside`
 (`naming.cpp`), `qym_mesh_shells` (`mesh_body.cpp`), `qym_mid_on_face`, `qym_normal_at` (`mesh.cpp`); half A defines
@@ -223,7 +222,7 @@ Where the behaviour is ported from, in the old tree (`crates/qymcad-kernel/src/`
 | `heal.cpp` | `occt_bridge.cpp` 576-974 and `occt_helical.cpp` 878 (pinched faces), `occt_io.cpp` 1272-1352 (slivers), `occt_helical.cpp` 1568 (heal) |
 | `exchange.cpp`, `exchange_iges.cpp`, `exchange_names.cpp` | `occt_bridge.cpp` 1021-1898 (STEP and IGES read into a tree, names) |
 | `exchange_write.cpp` | `occt_bridge.cpp` 1553-1579, 1749-1815 (STEP tree write, IGES write) |
-| `blob.cpp` | `occt_io.cpp` 21-113 (the v3 blob; the v2 and v3 blobs of the released kernel read by `qym_blob_read_released`) |
+| `blob.cpp` | `occt_io.cpp` 21-113 (the v3 blob) |
 
 ## 4. The port and the entries
 
@@ -242,7 +241,6 @@ work; lib.rs lists those modules. Below, what each door of the port calls.
 | `join` | none: shapes move between sessions in Rust |
 | `save_bodies` | `qym_blob_write` twice and `qym_blob_read` once, the first time a body is saved (its settled blob, kept on it); a body loaded from saved bytes keeps them |
 | `load_bodies` | `qym_blob_read` |
-| `load_released` | `qym_blob_read_released`: the blob of the released kernel, its descriptors labelled by the names they translate to |
 | `read` | the file's bytes read in Rust (`FileMissing` there); for IGES the bytes written into a file of `KernelSettings::scratch` (the program's cache folder, never the system's temporary folder) and deleted on every way out, because OCCT 7.9.3 reads IGES from no stream; `qym_exchange_read` (STEP from the bytes, IGES from the path), `qym_import_view`, per solid `qym_blob_write` (the `ShapeBytes`) and `qym_mesh_tessellate` (the `Built<FaceIndex>`), `qym_import_free`. A refusal's words go to the sink under `OpKind::ExchangeRead` |
 | `write` | `qym_exchange_write` (`NothingToWrite` and `BodyNotHeld` decided in Rust); a refusal's words go to the sink under `OpKind::ExchangeWrite` |
 | `OcctFactory::start` | `qym_process_init` once per process, which sizes the pool and checks the build: one `Standard_Failure` thrown by a check compiled into OCCT and one converted fault must come back through the guard as typed reasons, or it answers `KernelFault` with the words of `process/self-test`; that is `StartRefusal::BuiltWithoutExceptions` (said as `kernel-built-without-exceptions`), its words noted under `OpKind::ProcessStart` with the version from `qym_occt_version` |

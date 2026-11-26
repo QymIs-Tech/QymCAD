@@ -312,15 +312,10 @@ pub(crate) fn convert(old: &OldDocument) -> Result<V3, UpgradeRefusal> {
         cx.left(LeftWhat::PlacedMark);
     }
     values::bodies_left(&mut cx);
-    // the shapes the released kernel kept carry the names current for their own bodies: read as kept, not followed
-    // through the merges of later nodes
-    let released = topo::every_name(old, &mut cx.names.as_kept()).into_values().collect();
     let kept = KeptNames {
         faces: topo::every_face(old, &mut cx.names),
         edges: topo::every_edge(old, &mut cx.names),
-        released,
         bodies: cx.bodies.iter().filter_map(|(raw, at)| Some((*raw, at.body_ref().ok()?))).collect(),
-        warnings: values::warnings(old, &built),
         refused: values::refused(old, &built),
     };
     let file = DocumentFile {

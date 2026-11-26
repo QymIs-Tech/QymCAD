@@ -30,8 +30,6 @@ mod positional;
 #[expect(dead_code, reason = "the samples are shared whole with the probes of the session, ops and the window")]
 #[path = "../../qymcad-session/tests/common/samples.rs"]
 mod private_samples;
-#[path = "compat/released.rs"]
-mod released;
 #[path = "compat/reported.rs"]
 mod reported;
 #[path = "compat/round_trip.rs"]

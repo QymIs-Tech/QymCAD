@@ -12,7 +12,7 @@ use qymcad_mesh::Built;
 use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
 use serde::{Deserialize, Serialize};
 
-use crate::{BodyKey, EdgeName, FaceName, NameId};
+use crate::{BodyKey, NameId};
 
 /// The exact shape of one body as the kernel saves it: the shape and the names of its faces and edges, without
 /// triangulation, in the one blob version the kernel reads. Opaque to everyone else.
@@ -49,42 +49,6 @@ pub struct BodyBlob {
 pub struct BodyBlobs {
     /// The bodies.
     pub blobs: Vec<BodyBlob>,
-}
-
-/// THE BODIES A FILE OF THE RELEASED PROGRAM KEPT, as its bundle holds them: the blob of the released kernel (its exact
-/// shape and, for every face and edge, the descriptor of its name in the table of the document), and the name of this
-/// build every descriptor translates to. Loaded, each face and edge carries the name of this build, so a body of a
-/// released file is held at once, as the released program held it, with no rebuild. A face or an edge whose descriptor
-/// does not translate is held without a name, as the released kernel held a body whose count of faces did not match.
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
-pub struct ReleasedBodies {
-    /// The blobs of the released kernel, each under the key of its body.
-    pub blobs: Vec<BodyBlob>,
-    /// The name of this build of every descriptor that translates to one.
-    pub names: Vec<ReleasedName>,
-}
-
-/// One descriptor of the table of names of a released document and the name of this build it translates to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ReleasedName {
-    /// The descriptor, as the released kernel wrote it beside a face or an edge.
-    pub descriptor: u32,
-    /// The name of this build.
-    pub name: NameId,
-    /// The recipe the name is the hash of: what the kernel reads the order of the name from, so a face it carries from
-    /// the released shape keeps the face of the earlier node in a merge, as every name of this build does.
-    pub recipe: ReleasedRecipe,
-}
-
-/// The recipe of a name a released descriptor translates to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ReleasedRecipe {
-    /// A face, by the recipe of the operation that made it.
-    Face(FaceName),
-    /// An edge, by its two faces and the faces at its ends.
-    Edge(EdgeName),
-    /// A vertex, named by its edges.
-    Vertex,
 }
 
 /// The exact formats: files that carry faces and edges rather than triangles.

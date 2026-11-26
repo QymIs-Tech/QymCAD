@@ -86,10 +86,6 @@ pub struct KeptBytes {
     pub mesh: Vec<u8>,
     /// `faces/<id>.ron`.
     pub faces: Vec<u8>,
-    /// `brep/<id>.brep`: the exact shape as the released kernel wrote it, every face and edge marked with the descriptor
-    /// of its name in the document's table (`qymcad_kernel_port::KernelSession::load_released` reads it); `None` when the
-    /// file kept no shape of the body.
-    pub released: Option<Vec<u8>>,
 }
 
 impl KeptBytes {

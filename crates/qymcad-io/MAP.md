@@ -80,8 +80,6 @@ The bundle as a zip: the one writer and the one reader of its entries.
 - `const OLD_MESHES: &str` - The folder of the meshes a bundle of schema 2 kept of its bodies.
 - `const OLD_FACES: &str` - The folder of the faces of those meshes.
 - `const OLD_KEPT_EXTENSION: &str` - The extension of both.
-- `const OLD_BREP: &str` - The folder of the exact shapes the released kernel wrote of the bodies.
-- `const OLD_BREP_EXTENSION: &str` - Their extension.
 - `pub fn read_bundle(bytes: &[u8], limits: &ReadLimits) -> Result<Bundle, FileRefusal>` - The bundle of a file's bytes: the document with the bytes of its embedded originals put back, the cache where it reads, the manifest, the picture.
 - `pub fn read_part_manifest(bytes: &[u8], limits: &ReadLimits) -> Result<PartManifest, FileRefusal>` - The manifest of a library part alone, without the document: what the library lists lazily.
 - `pub fn read_thumbnail(bytes: &[u8], limits: &ReadLimits) -> Result<Option<PngBytes>, FileRefusal>` - The picture of a bundle alone, without the document; `None` where it has none.

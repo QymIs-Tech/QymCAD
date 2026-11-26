@@ -386,8 +386,7 @@ impl Package<'_> {
             let mesh = self.entry(&format!("{OLD_MESHES}{id}{OLD_KEPT_EXTENSION}")).ok().flatten();
             let faces = self.entry(&format!("{OLD_FACES}{id}{OLD_KEPT_EXTENSION}")).ok().flatten();
             if let (Some(mesh), Some(faces)) = (mesh, faces) {
-                let released = self.entry(&format!("{OLD_BREP}{id}{OLD_BREP_EXTENSION}")).ok().flatten();
-                bodies.push(KeptBytes { id, mesh, faces, released });
+                bodies.push(KeptBytes { id, mesh, faces });
             }
         }
         KeptGeometry { names, bodies }
@@ -400,10 +399,6 @@ const OLD_MESHES: &str = "meshes/";
 const OLD_FACES: &str = "faces/";
 /// The extension of both.
 const OLD_KEPT_EXTENSION: &str = ".ron";
-/// The folder of the exact shapes the released kernel wrote of the bodies.
-const OLD_BREP: &str = "brep/";
-/// Their extension.
-const OLD_BREP_EXTENSION: &str = ".brep";
 
 /// The bundle of a file's bytes: the document with the bytes of its embedded originals put back, the cache where it
 /// reads, the manifest, the picture. The document is not checked here: [`crate::open_bundle_with`] checks and builds

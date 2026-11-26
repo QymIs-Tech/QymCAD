@@ -15,8 +15,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use qymcad_kernel_port::{
     Answer, BodyBlob, BodyBlobs, BodyKey, BodyOperation, DiagnosticSink, ExactFormat, ExactTree, ExchangeError,
     ExchangeSource, ExportTree, GeomQuality, InputBody, KernelRefusal, KernelSession, KernelSettings, Landed,
-    LengthUnit, NameId, NameLookup, NamedAfter, NewName, OpKind, Parcel, ParcelPlan, Question, RefusalReason,
-    ReleasedBodies, ShapeBytes, Stop, TrialOutcome,
+    LengthUnit, NameId, OpKind, Parcel, ParcelPlan, Question, RefusalReason, ShapeBytes, Stop, TrialOutcome,
 };
 use qymcad_mesh::Built;
 use qymcad_threads::{ThreadBudget, ThreadCount, Whole};
@@ -25,7 +24,6 @@ use crate::bridge::{self, Context, Lanes, Refused, Shape};
 use crate::door::{self, Bodies, Run, land};
 use crate::exchange;
 use crate::memo::SharedMemo;
-use crate::naming;
 
 /// What a session holds behind its lock: the shapes.
 #[derive(Default)]
@@ -192,35 +190,6 @@ impl KernelSession for OcctSession {
         self.display(&call.cx, shape).map_err(|refused| self.refusal(OpKind::Tessellate, &refused))
     }
 
-    fn describe(&self, body: BodyKey, book: &dyn NameLookup) -> Result<Landed, KernelRefusal> {
-        let call = self.call();
-        let held = lock(&self.held);
-        let shape = held.shapes.get(&body).ok_or(KernelRefusal {
-            op: OpKind::Tessellate,
-            reason: RefusalReason::BodyNotHeld { input: InputBody::Asked },
-        })?;
-        let described = || -> Result<Landed, Refused> {
-            let step = land::step(&call.cx, shape, self.quality)?;
-            let display = land::display(&call.cx, shape, step)?;
-            let meetings = land::meetings(&display.list);
-            let built = land::named(&display)?;
-            let mut names = NamedAfter::default();
-            // the vertices are named by the edges they end, as a landing names them; the faces and edges keep the
-            // names their shape carries
-            for edge in built.edges() {
-                if let Some(name) = book.edge(edge.name) {
-                    names.new_names.push(NewName::Edge { id: edge.name, name });
-                }
-            }
-            let vertex_names = naming::vertices(&meetings, book, &mut names);
-            names.new_names.retain(|name| matches!(name, NewName::Vertex { .. }));
-            let lines = land::lines(&display);
-            let vertices = land::vertices(&display.list, meetings, &vertex_names);
-            Ok(Landed { body, built, names, notes: Vec::new(), read_faces: Vec::new(), lines, vertices })
-        };
-        described().map_err(|refused| self.refusal(OpKind::Tessellate, &refused))
-    }
-
     fn drop_body(&mut self, body: BodyKey) {
         lock(&self.held).shapes.remove(&body);
     }
@@ -292,22 +261,6 @@ impl KernelSession for OcctSession {
             .map_err(|refused| self.refusal(OpKind::LoadBodies, &refused))?;
         let mut held = lock(&self.held);
         for (blob, shape) in blobs.blobs.iter().zip(read) {
-            held.shapes.insert(blob.body, shape);
-        }
-        Ok(())
-    }
-
-    fn load_released(&mut self, released: &ReleasedBodies) -> Result<(), KernelRefusal> {
-        let call = self.call();
-        // every blob read before any is held, as `load_bodies`: a damaged one loads nothing
-        let read = released
-            .blobs
-            .iter()
-            .map(|blob| bridge::read_released_blob(&call.cx, blob.shape.bytes(), &released.names))
-            .collect::<Result<Vec<_>, Refused>>()
-            .map_err(|refused| self.refusal(OpKind::LoadBodies, &refused))?;
-        let mut held = lock(&self.held);
-        for (blob, shape) in released.blobs.iter().zip(read) {
             held.shapes.insert(blob.body, shape);
         }
         Ok(())

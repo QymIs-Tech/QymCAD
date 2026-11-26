@@ -189,7 +189,6 @@ QymStatus qym_exchange_write(const QymContext* cx, const QymWriteAsk* ask, QymRo
 // --- blob.cpp --------------------------------------------------------------------------------------------------------
 QymStatus qym_blob_write(const QymContext* cx, const QymShape* shape, QymRows** bytes) noexcept;
 QymStatus qym_blob_read(const QymContext* cx, const QymBytesAsk* ask, QymShape** out) noexcept;
-QymStatus qym_blob_read_released(const QymContext* cx, const QymReleasedAsk* ask, QymShape** out) noexcept;
 QymStatus qym_blob_state(const QymContext* cx, const QymShape* shape, QymRows** bytes) noexcept;
 
 }  // extern "C"

@@ -53,16 +53,9 @@ The one blob version: a shape as bytes (the exact shape and its labels, no trian
 
 - `pub(crate) fn write(cx: &Context, shape: &Shape) -> Result<Vec<u8>, Refused>` - `shape` as blob bytes.
 - `pub(crate) fn read(cx: &Context, bytes: &[u8]) -> Result<Shape, Refused>` - A shape from blob bytes; bytes of another version or damaged refused with `ShapeBytesUnreadable`.
-- `pub(crate) fn read_released(cx: &Context, bytes: &[u8], names: &[ReleasedName]) -> Result<Shape, Refused>` - A SHAPE FROM THE BLOB OF THE RELEASED KERNEL, each descriptor the released program wrote beside its faces and edges labelled by the name of this build `names` translates it to, with the order of that name read from its recipe ([`NameOrder`]) as the naming writes it beside every name it gives; a descriptor with no translation leaves its element without a label.
 - `pub(crate) fn settled<'s>(cx: &Context, shape: &'s Shape) -> Result<&'s [u8], Refused>` - THE BLOB OF `shape` AS IT SETTLES: written, read back and written once more.
 - `pub(crate) fn read_settled(cx: &Context, bytes: &[u8]) -> Result<Shape, Refused>` - A shape from the bytes a save wrote ([`settled`]), the bytes remembered as its settled blob: written again they come out the same, so a body loaded for a trial keys its blends and is saved again with no pass of OCCT's stream.
 - `pub(crate) fn state(cx: &Context, shape: &Shape) -> Result<Vec<u8>, Refused>` - THE STATE OF `shape`, as bytes that do not depend on the order of its elements: the count of its solids and shells, then its faces (label, orientation, the kind of surface, five by five points over its bounds), its edges (label, the label of the face beside, five points along the curve) and its vertices, each list sorted.
-- `struct ReleasedOrders` - The face and edge names a released table translates to, read by the one rule of the order of a name ([`Orders`]).
-- `impl ReleasedOrders`
-  - `fn of(names: &[ReleasedName]) -> ReleasedOrders` - The recipes of `names`, by the name they translate to.
-- `impl Orders for ReleasedOrders`
-  - `fn face_of(&self, id: NameId) -> Option<FaceName>`
-  - `fn edge_of(&self, id: NameId) -> Option<EdgeName>`
 
 ## `qymcad_occt::bridge::boolean`
 
@@ -605,8 +598,6 @@ The requests of the entries that work on held shapes: booleans and copies, blend
 - `pub(crate) struct QymTessellateAsk` - `qym_mesh_tessellate`: a shape triangulated at a deflection (the port's one rule, or the export's own).
 - `pub(crate) struct QymSliverAsk` - `qym_heal_drop_slivers`: faces narrower than a width taken out of a shape the caller owns, in place.
 - `pub(crate) struct QymBytesAsk` - The bytes of a blob: `qym_blob_read`.
-- `pub(crate) struct QymReleasedRow` - A descriptor the released kernel wrote beside a face or an edge, and the label of the name of this build it translates to: a `Named` label with the order of the name beside it.
-- `pub(crate) struct QymReleasedAsk` - The bytes of a blob of the released kernel and the translation of its descriptors: `qym_blob_read_released`.
 
 ## `qymcad_occt::ffi::base`
 
@@ -1285,12 +1276,10 @@ The session of one document: the shapes it holds by [`BodyKey`] behind its one l
   - `fn trial(&self, op: &BodyOperation, stop: &dyn Stop) -> Result<TrialOutcome, KernelRefusal>`
   - `fn ask(&self, question: &Question) -> Result<Answer, KernelRefusal>`
   - `fn mesh(&self, body: BodyKey) -> Result<Built<NameId>, KernelRefusal>`
-  - `fn describe(&self, body: BodyKey, book: &dyn NameLookup) -> Result<Landed, KernelRefusal>`
   - `fn drop_body(&mut self, body: BodyKey)`
   - `fn split(&mut self, plan: &ParcelPlan) -> Vec<Parcel>`
   - `fn join(&mut self, done: Vec<Parcel>)`
   - `fn save_bodies(&self, bodies: &[BodyKey]) -> Result<BodyBlobs, KernelRefusal>`
   - `fn load_bodies(&mut self, blobs: &BodyBlobs) -> Result<(), KernelRefusal>`
-  - `fn load_released(&mut self, released: &ReleasedBodies) -> Result<(), KernelRefusal>`
   - `fn read(&self, file: &ExchangeSource, format: ExactFormat) -> Result<ExactTree, ExchangeError>`
   - `fn write(&self, tree: &ExportTree, format: ExactFormat, unit: LengthUnit) -> Result<Vec<u8>, ExchangeError>`

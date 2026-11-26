@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Answer, BodyBlobs, BodyKey, BodyOperation, ExactFormat, ExactTree, ExchangeError, ExchangeSource, ExportTree,
-    KernelRefusal, Landed, LengthUnit, NameId, NameLookup, OpKind, Question, ReleasedBodies, TrialOutcome,
+    KernelRefusal, Landed, LengthUnit, NameId, OpKind, Question, TrialOutcome,
 };
 
 /// Opens kernel sessions. The one implementation has no public constructor of its session but this.
@@ -63,17 +63,6 @@ pub trait KernelSession: Send {
     /// [`crate::RefusalReason::BodyNotHeld`] or [`crate::RefusalReason::NotTessellated`].
     fn mesh(&self, body: BodyKey) -> Result<Built<NameId>, KernelRefusal>;
 
-    /// A HELD BODY AS A LANDING, with nothing built: its display mesh with faces and edges under the names its shape
-    /// carries, every named edge as it is drawn, every vertex those edges end at named by them (the recipes of the edge
-    /// names read through `book`). What a body loaded from a file shows as the landing of the node that made it,
-    /// without the node's operation being run again ([`KernelSession::load_released`]). The landing's naming facts are
-    /// the vertices' only: the faces and edges were named when the shape was written.
-    ///
-    /// # Errors
-    ///
-    /// [`crate::RefusalReason::BodyNotHeld`] for a body the session does not hold; the tessellation's refusal.
-    fn describe(&self, body: BodyKey, book: &dyn NameLookup) -> Result<Landed, KernelRefusal>;
-
     /// Forget a body: its node was deleted or rebuilt under another key. Forgetting a body not held changes nothing.
     fn drop_body(&mut self, body: BodyKey);
 
@@ -99,15 +88,6 @@ pub trait KernelSession: Send {
     /// [`crate::RefusalReason::ShapeBytesUnreadable`] for a blob of another version or a damaged one; nothing is
     /// loaded then.
     fn load_bodies(&mut self, blobs: &BodyBlobs) -> Result<(), KernelRefusal>;
-
-    /// Bodies from the blobs a file of the released program kept, each held under its key, every face and edge under
-    /// the name of this build its descriptor translates to.
-    ///
-    /// # Errors
-    ///
-    /// [`crate::RefusalReason::ShapeBytesUnreadable`] for a blob that is no blob of the released kernel or a damaged
-    /// one; nothing is loaded then.
-    fn load_released(&mut self, released: &ReleasedBodies) -> Result<(), KernelRefusal>;
 
     /// THE import door: an exact file read into its tree, each solid as shape bytes and a display mesh. Nothing is
     /// landed: a solid becomes a body only by [`crate::Work::LandImport`] in a node.

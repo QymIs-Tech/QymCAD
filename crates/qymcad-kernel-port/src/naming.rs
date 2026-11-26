@@ -453,6 +453,16 @@ pub enum NewName {
     },
 }
 
+impl NewName {
+    /// The id of the name, whatever it names.
+    #[must_use]
+    pub fn id(&self) -> NameId {
+        match self {
+            NewName::Face { id, .. } | NewName::Edge { id, .. } | NewName::Vertex { id, .. } => *id,
+        }
+    }
+}
+
 /// A name that gave way: two faces merged into one (coplanar faces of a union), and a reference to the loser finds
 /// the winner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

@@ -5,11 +5,12 @@
 //! region, written as the contour, as nothing for one region, or as the lowest wall by an earlier build), an edge by
 //! its faces and the faces at its ends.
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 use qymcad_compat::upgrade;
-use qymcad_kernel_port::{EdgeName, EndFaces, EntityKey, FaceName, FacePair, FaceRole, NameId, NameSource, NodeKey};
-use qymcad_kernel_port::{ReleasedName, ReleasedRecipe};
+use qymcad_kernel_port::{
+    EdgeName, EndFaces, EntityKey, FaceName, FacePair, FaceRole, NameId, NameSource, NewName, NodeKey,
+};
 
 /// The document of schema 2 holding one record of every kind.
 const EVERY_KIND: &str = include_str!("../fixtures/every_kind.ron");
@@ -107,48 +108,22 @@ const ROWS: &[Row] = &[
     },
 ];
 
-/// Every descriptor of the fixture's table translated, by its descriptor: what the step of the document hands the
-/// reader of the released shapes ([`qymcad_compat::KeptNames::released`]).
-fn translated() -> BTreeMap<u32, ReleasedName> {
+/// Every name of the fixture's table the step of the document holds for its references ([`qymcad_compat::KeptNames::held`]).
+fn held() -> BTreeSet<NameId> {
     let upgraded = upgrade(EVERY_KIND.as_bytes(), 2).expect("the fixture is brought up");
     let kept = upgraded.kept.expect("the names of the fixture");
-    kept.released().iter().map(|name| (name.descriptor, *name)).collect()
+    kept.held().iter().map(NewName::id).collect()
 }
 
 #[test]
 fn every_way_a_recipe_was_written_reads_as_the_name_the_kernel_gives_it() {
-    let names = translated();
-    let name = |descriptor: u32| names.get(&descriptor).map(|t| t.name);
+    let names = held();
     let wrong: Vec<String> = ROWS
         .iter()
-        .filter(|row| name(row.descriptor) != Some((row.name)()))
-        .map(|row| format!("{}: {:#x} reads as {:?}", row.what, row.descriptor, name(row.descriptor)))
+        .filter(|row| !names.contains(&(row.name)()))
+        .map(|row| format!("{}: {:#x} is not held under the name the kernel gives it", row.what, row.descriptor))
         .collect();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    let every = names.len();
-    assert_eq!(every, 14 + 3 + 1, "every face, edge and vertex of the table translated");
-}
-
-/// THE RECIPE OF A TRANSLATED NAME IS THE ONE IT IS THE HASH OF: what a file of the released program holds its bodies
-/// under at once (the record of names beside them), so a face or an edge looked up by its name later reads the recipe
-/// the kernel would give it.
-#[test]
-fn the_recipe_of_every_translated_name_is_the_one_it_hashes() {
-    let names = translated();
-    let wrong: Vec<String> = names
-        .values()
-        .filter(|t| match t.recipe {
-            ReleasedRecipe::Face(face) => NameId::of_face(&face) != t.name,
-            ReleasedRecipe::Edge(edge) => NameId::of_edge(&edge) != t.name,
-            ReleasedRecipe::Vertex => false,
-        })
-        .map(|t| format!("{:#x}", t.descriptor))
-        .collect();
-    assert!(wrong.is_empty(), "a name whose recipe hashes otherwise: {wrong:?}");
-    assert!(
-        names.iter().all(|(descriptor, t)| *descriptor == t.descriptor),
-        "the recipe read by the descriptor is the one listed"
-    );
 }
 
 /// A NODE THE RELEASED PROGRAM REFUSED OPENS REFUSED: the fixture keeps the refusal of its rounding 212 and one of a

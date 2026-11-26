@@ -112,9 +112,9 @@ pub(crate) use asks::{
     QymChamferSize, QymDraftAsk, QymEdgeChamferRow, QymEdgeRadii, QymEdgeRadiusRow, QymEdgeSpanRow, QymFaceSetAsk,
     QymFilletAsk, QymFilletRadius, QymFromMeshAsk, QymHelicalAsk, QymHelixPitch, QymHelixRun, QymLegAndAngle,
     QymMirrorAsk, QymMoveAsk, QymOffsetAsk, QymPatchAsk, QymPatternAsk, QymPlaneAsk, QymPlateJoin, QymPushAsk,
-    QymRadiusAlong, QymRadiusAt, QymReferenceFace, QymReleasedAsk, QymReleasedRow, QymReplaceAsk, QymScaleAsk,
-    QymShellAsk, QymShellNotes, QymSliverAsk, QymStitchAsk, QymTakeSolidAsk, QymTessellateAsk, QymThickenAsk,
-    QymTrimAsk, QymTwoLegs, QymVertexRadii,
+    QymRadiusAlong, QymRadiusAt, QymReferenceFace, QymReplaceAsk, QymScaleAsk, QymShellAsk, QymShellNotes,
+    QymSliverAsk, QymStitchAsk, QymTakeSolidAsk, QymTessellateAsk, QymThickenAsk, QymTrimAsk, QymTwoLegs,
+    QymVertexRadii,
 };
 pub(crate) use base::{
     QYM_DETAIL_TEXT, QymAxis, QymContext, QymDetail, QymFrame3, QymLabel, QymName, QymOptIndex, QymOptRgb, QymOptShape,
@@ -679,14 +679,6 @@ unsafe extern "C" {
 
     /// A shape from blob bytes; bytes of another version or damaged refused with `ShapeBytesUnreadable`.
     pub(crate) fn qym_blob_read(cx: *const QymContext, ask: *const QymBytesAsk, out: *mut *mut QymShape) -> QymStatus;
-
-    /// A shape from the blob of the released kernel, each descriptor beside its faces and edges labelled by the name it
-    /// translates to; bytes of no released version refused with `ShapeBytesUnreadable`.
-    pub(crate) fn qym_blob_read_released(
-        cx: *const QymContext,
-        ask: *const QymReleasedAsk,
-        out: *mut *mut QymShape,
-    ) -> QymStatus;
 
     /// The state of a shape as bytes that do not depend on the order of its elements: rows of `u8`.
     pub(crate) fn qym_blob_state(cx: *const QymContext, shape: *const QymShape, bytes: *mut *mut QymRows) -> QymStatus;

@@ -22,19 +22,16 @@ pub(super) enum CachedNote {
 
 /// How a body stands off the one a file kept, as the cache keeps it.
 #[derive(Clone, Copy, Serialize, Deserialize)]
-enum CachedChange {
+pub(super) enum CachedChange {
     Volume { saved: f64, now: f64 },
     Gone { saved: f64 },
     Added { now: f64 },
 }
 
-/// A warning the file of the released program kept, as the cache keeps it.
+/// A warning kept beside a node, as the cache keeps it.
 #[derive(Clone, Copy, Serialize, Deserialize)]
-enum CachedKept {
-    EdgesDropped { asked: u32, dropped: u32 },
-    FoundByPlace,
+pub(super) enum CachedKept {
     KeptAsItCame,
-    SteppedBack,
 }
 
 impl CachedNote {
@@ -62,10 +59,7 @@ impl CachedNote {
                 CachedNote::RebuiltOtherwise { slot: slot.index, change }
             }
             NodeNote::Kept(kept) => CachedNote::Kept(match *kept {
-                KeptNote::EdgesDropped { asked, dropped } => CachedKept::EdgesDropped { asked, dropped },
-                KeptNote::FoundByPlace => CachedKept::FoundByPlace,
                 KeptNote::KeptAsItCame => CachedKept::KeptAsItCame,
-                KeptNote::SteppedBack => CachedKept::SteppedBack,
             }),
         }
     }
@@ -91,10 +85,7 @@ impl CachedNote {
             },
             CachedNote::InnerRoundingSharp { edges } => NodeNote::Landing(LandingNote::InnerRoundingSharp { edges }),
             CachedNote::Kept(kept) => NodeNote::Kept(match kept {
-                CachedKept::EdgesDropped { asked, dropped } => KeptNote::EdgesDropped { asked, dropped },
-                CachedKept::FoundByPlace => KeptNote::FoundByPlace,
                 CachedKept::KeptAsItCame => KeptNote::KeptAsItCame,
-                CachedKept::SteppedBack => KeptNote::SteppedBack,
             }),
         }
     }

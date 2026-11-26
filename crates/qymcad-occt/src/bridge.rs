@@ -29,8 +29,8 @@ pub(crate) use blend::{
     LimitCorners, Room, blend_chain, chamfer, chamfer_legs, fillet, fillet_alone, full_round, kept_in, limit, room,
 };
 pub(crate) use blob::{
-    read as read_blob, read_released as read_released_blob, read_settled as read_settled_blob, settled as settled_blob,
-    state as shape_state, write as write_blob,
+    read as read_blob, read_settled as read_settled_blob, settled as settled_blob, state as shape_state,
+    write as write_blob,
 };
 pub(crate) use boolean::{
     Combined, Mirrored, MovedLabels, boolean, mirror, moved, pattern, scaled, split_body, take_solid,

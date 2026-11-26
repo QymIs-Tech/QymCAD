@@ -17,13 +17,10 @@ use qymcad_value::Ident;
 
 use super::super::old::sketch::EntityKind as OldEntity;
 use super::super::old::sketch::Sketch as OldSketch;
-use super::super::old::{
-    DimTarget, DocMeta as OldMeta, DocumentFile as OldDocument, Param, Units as OldUnits, Warning as OldWarning,
-};
+use super::super::old::{DimTarget, DocMeta as OldMeta, DocumentFile as OldDocument, Param, Units as OldUnits};
 use super::sketch::Sketches;
 use super::timeline::Built;
 use super::{Ctx, id};
-use crate::kept::KeptWarning;
 use crate::note::LeftWhat;
 use crate::refusal::UpgradeRefusal;
 
@@ -558,23 +555,6 @@ fn body_name(text: &str, place: usize) -> Name {
         return Name::Auto(AutoName { kind: NameKind::Body, ordinal });
     }
     Name::Given(text.to_owned())
-}
-
-/// THE WARNINGS THE FILE KEPT beside the nodes the step keeps, by the node of schema 3: the released program showed
-/// them in yellow from the moment the file opened, before any rebuild.
-pub(crate) fn warnings(old: &OldDocument, built: &Built) -> BTreeMap<Id<Node>, KeptWarning> {
-    let mut kept = BTreeMap::new();
-    for (raw, warning) in &old.node_warnings {
-        let Some(node) = kept_node(*raw, built) else { continue };
-        let said = match *warning {
-            OldWarning::EdgesDropped { asked, dropped } => KeptWarning::EdgesDropped { asked, dropped },
-            OldWarning::RefFoundByPlace => KeptWarning::FoundByPlace,
-            OldWarning::ImportKeptAsItCame => KeptWarning::KeptAsItCame,
-            OldWarning::BuiltSteppedBack => KeptWarning::SteppedBack,
-        };
-        let _kept = kept.insert(node, said);
-    }
-    kept
 }
 
 /// THE NODES THE RELEASED PROGRAM REFUSED in its last rebuild, among those the step keeps, by the node of schema 3:

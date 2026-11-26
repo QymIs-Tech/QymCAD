@@ -19,20 +19,6 @@
 // counts read from the damage. Damaged bytes are refused by the sum and never reach it.
 // What is remembered of a shape (volumes, validity, box, fresh faces) is not stored; neither are the split and absorbed
 // records, which are cleared before a shape lands.
-//
-// THE BLOB OF THE RELEASED KERNEL is read here too (`qym_blob_read_released`), so this file is the one owner of the
-// bytes a body is kept as. The released kernel wrote (little-endian u32 fields) `"QYMB" | version (2 or 3) | faces nf |
-// edges ne | face descriptors [nf] | split-of [nf] | split index [nf] | edge descriptors [ne] | (version 3) the face
-// beside each free edge [ne] | the shape stream (BinTools, no triangulation)`, every descriptor the name of the element
-// in the table of the document, 0 for none. The places are those of `TopExp::MapShapes` over the shape, faces and
-// edges each from 1 - the order the blob of this kernel keys its labels by, over the same stream. Every descriptor
-// becomes the `Named` label of the name of this build it translates to, the order of the name written beside it as
-// the naming writes it beside every name it gives (the merge rule, `qym_label_wins`): a face carried from the released
-// shape keeps the face of the earlier node in a merge, as it did in the released program; with no order written it
-// lost every merge to a name of a known order. A descriptor with no translation leaves its element without a label;
-// a blob whose counts are not those of its shape hands out no name at all, as the released kernel held it. The split
-// records are not carried: this kernel clears them before a shape lands. Its version number shares the magic of this
-// kernel's blob, so which reader reads the bytes is the caller's to say, never guessed from them.
 
 #include "common.hpp"
 
@@ -45,16 +31,11 @@
 #include <TopTools_ShapeMapHasher.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <TopExp_Explorer.hxx>
-#include <BRep_Builder.hxx>
-#include <TopoDS_Compound.hxx>
-#include <TopoDS_Iterator.hxx>
-#include <TopoDS_Solid.hxx>
 #include <TopoDS.hxx>
 
 #include <algorithm>
 #include <cstring>
 #include <sstream>
-#include <unordered_map>
 #include "collections.hpp"
 
 namespace {
@@ -212,39 +193,8 @@ void qym_state_rows(QymBlobWriter& out, std::vector<std::vector<uint8_t>>& rows)
 
 QymStatus qym_unreadable(const char* what) { return qym_refuse(QymReason::ShapeBytesUnreadable, "blob/read", what); }
 
-/// The step every refusal of a released blob is told under.
-constexpr const char* QYM_RELEASED_STEP = "blob/released";
-
-QymStatus qym_released_unreadable(const char* what) {
-    return qym_refuse(QymReason::ShapeBytesUnreadable, QYM_RELEASED_STEP, what);
-}
-
-/// The descriptors the released kernel wrote beside the faces or the edges of a body, in the order of its elements.
-using QymDescriptors = std::vector<uint32_t>;
-
-/// `count` descriptors read on; false when the bytes end before them.
-bool qym_descriptors(QymBlobReader& r, uint32_t count, QymDescriptors& out) {
-    if (count > (r.len - r.at) / 4) return false;
-    out.resize(count);
-    for (uint32_t& d : out)
-        if (!r.u32(d)) return false;
-    return true;
-}
-
-/// The descriptors of one list laid onto the elements of `order`, place by place, as the labels of the names they
-/// translate to; a descriptor with no translation leaves its element without a label. The list is as long as `order`
-/// or shorter (a version 2 blob has no face beside an edge).
-void qym_released_labels(const QymDescriptors& descriptors, const std::unordered_map<uint32_t, QymLabel>& names,
-                         const QymShapeIndex& order, QymLabels& labels) {
-    const size_t places = std::min(descriptors.size(), static_cast<size_t>(order.Extent()));
-    for (size_t k = 0; k < places; ++k) {
-        const auto name = names.find(descriptors[k]);
-        if (name != names.end()) labels.Bind(order(static_cast<int>(k) + 1), name->second);
-    }
-}
-
 /// A shape read from a blob and the order of its faces and edges: the places `TopExp::MapShapes` gives them, from 1,
-/// the order both blobs key their labels by.
+/// the order the blob keys its labels by.
 struct QymOrdered {
     TopoDS_Shape shape;
     QymShapeIndex faces;
@@ -252,7 +202,7 @@ struct QymOrdered {
 };
 
 /// THE SHAPE OF A STREAM (`BinTools`, no triangulation) of `length` bytes at `data`, with the order of its faces and
-/// edges, refused under `step` where the stream holds no shape: the one reading of the stream both blobs keep.
+/// edges, refused under `step` where the stream holds no shape: the one reading of the stream.
 QymStatus qym_read_stream(const uint8_t* data, size_t length, const char* step, QymOrdered& out) {
     const std::string stream_step = std::string(step) + "/stream";
     const QymStatus read = qym_guarded(stream_step.c_str(), [&]() -> QymStatus {
@@ -356,73 +306,6 @@ QymStatus qym_blob_read(const QymContext* cx, const QymBytesAsk* ask, QymShape**
             return qym_unreadable("the labels run past the end of the blob or past the elements of the shape");
         if (r.at != r.len) return qym_unreadable("bytes stand past the end of the blob");
         return qym_hand_out_labelled(ordered, labels, out, "blob/read");
-    });
-}
-
-QymStatus qym_blob_read_released(const QymContext* cx, const QymReleasedAsk* ask, QymShape** out) noexcept {
-    return qym_guarded(QYM_RELEASED_STEP, [&]() -> QymStatus {
-        const QymStatus need =
-            qym_need(QYM_RELEASED_STEP, {{"null context", cx}, {"null request", ask}, {"null output", out}});
-        if (!qym_is_ok(need)) return need;
-        *out = nullptr;
-        if (!qym_slice_ok(ask->bytes) || !qym_slice_ok(ask->names))
-            return qym_fault(QYM_RELEASED_STEP, "null list of bytes or of names");
-        // a descriptor named twice takes the last name, as a table filled row by row does; a row is a Named label
-        std::unordered_map<uint32_t, QymLabel> names;
-        for (size_t k = 0; k < ask->names.len; ++k) {
-            const QymReleasedRow& row = ask->names.ptr[k];
-            if (row.label.kind != QymLabelKind::Named) return qym_fault(QYM_RELEASED_STEP, "a released name of no name");
-            names[row.descriptor] = row.label;
-        }
-        QymBlobReader r{ask->bytes.ptr, ask->bytes.len};
-        if (r.len < sizeof QYM_BLOB_MAGIC || std::memcmp(r.data, QYM_BLOB_MAGIC, sizeof QYM_BLOB_MAGIC) != 0)
-            return qym_released_unreadable("the bytes are no blob of the released kernel");
-        r.at = sizeof QYM_BLOB_MAGIC;
-        uint32_t version = 0, nf = 0, ne = 0;
-        if (!r.u32(version) || (version != 2 && version != 3))
-            return qym_released_unreadable("the blob is of no released version");
-        if (!r.u32(nf) || !r.u32(ne)) return qym_released_unreadable("the blob ends before its counts");
-        QymDescriptors faces, split_of, split_index, edges, beside;
-        if (!qym_descriptors(r, nf, faces) || !qym_descriptors(r, nf, split_of) ||
-            !qym_descriptors(r, nf, split_index) || !qym_descriptors(r, ne, edges) ||
-            (version == 3 && !qym_descriptors(r, ne, beside)))
-            return qym_released_unreadable("the descriptors run past the end of the blob");
-        QymOrdered ordered;
-        const QymStatus read = qym_read_stream(r.data + r.at, r.len - r.at, QYM_RELEASED_STEP, ordered);
-        if (!qym_is_ok(read)) return read;
-        // A SOLID OF A RELEASED BLOB IS TURNED TO FACE OUT where it was stored inside out: the check of a body passes a
-        // block whose shell faces in (sound, closed, -1000 mm^3), and an operation on it lands what its volume says
-        // backward - a cut of a block of 10 from its corner left -1875, the volume of the union. The order of the faces
-        // and edges stays: turning a shell changes no face, and the maps take a face whichever way it is turned.
-        // the turn is the solid turned as a whole (the same solid, the other way): set in the place of the one read -
-        // the shape itself, or a child of the compound it is
-        const auto turned = [](const TopoDS_Shape& shape) {
-            if (shape.ShapeType() != TopAbs_SOLID) return shape;
-            TopoDS_Solid own = TopoDS::Solid(shape);
-            qym_face_out(own);
-            return TopoDS_Shape(own);
-        };
-        if (ordered.shape.ShapeType() == TopAbs_SOLID) {
-            ordered.shape = turned(ordered.shape);
-        } else if (ordered.shape.ShapeType() == TopAbs_COMPOUND) {
-            BRep_Builder builder;
-            TopoDS_Compound whole;
-            builder.MakeCompound(whole);
-            for (TopoDS_Iterator child(ordered.shape); child.More(); child.Next()) builder.Add(whole, turned(child.Value()));
-            ordered.shape = whole;
-        }
-        QymBlobLabels labels;
-        // THE COUNTS OF THE BLOB HAVE TO BE THOSE OF ITS SHAPE: where they differ, the order or the shape itself is
-        // another, and names handed out by place would land on the wrong faces. The body is held without names, so its
-        // references fail honestly rather than resolve wrongly, as the released kernel held it (`qym_shape_from_brep`)
-        const bool counted = static_cast<uint32_t>(ordered.faces.Extent()) == nf &&
-                             static_cast<uint32_t>(ordered.edges.Extent()) == ne;
-        if (counted) {
-            qym_released_labels(faces, names, ordered.faces, labels.faces);
-            qym_released_labels(edges, names, ordered.edges, labels.edges);
-            qym_released_labels(beside, names, ordered.edges, labels.beside);
-        }
-        return qym_hand_out_labelled(ordered, labels, out, QYM_RELEASED_STEP);
     });
 }
 

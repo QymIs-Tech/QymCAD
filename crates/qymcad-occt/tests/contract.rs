@@ -46,7 +46,6 @@ mod contract {
         mod a_rounding_takes_the_profile_asked;
         mod a_rounding_that_cannot_end_at_its_radius_runs_out_to_nothing;
         mod a_rounding_the_kernel_builds_unsound_leaves_out_the_edges_that_do_not_take_together;
-        mod a_solid_stored_inside_out_is_read_facing_out;
         mod a_union_is_a_monolith;
         mod a_union_of_copies_glues_only_bodies_that_merely_touch;
         mod an_edge_between_rounded_boss_feet_rounded_after_them_lands_sound;

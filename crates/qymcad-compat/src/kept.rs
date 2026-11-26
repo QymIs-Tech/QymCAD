@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 
 use qymcad_doc::{BodyRef, Id, NameTable, Node};
-use qymcad_kernel_port::{EdgeName, FaceName, FaceRole, NameId, NameSource, NewName, NodeKey, ReleasedName};
+use qymcad_kernel_port::{EdgeName, FaceName, FaceRole, NameId, NameSource, NewName, NodeKey};
 use qymcad_mesh::{Mesh, TriangleIndex};
 
 use crate::refusal::UpgradeRefusal;
@@ -30,32 +30,8 @@ pub struct KeptNames {
     pub(crate) edges: Vec<EdgeName>,
     /// The body of schema 3 each old body id became, for the bodies of the nodes the step kept.
     pub(crate) bodies: BTreeMap<u64, BodyRef>,
-    /// Every descriptor of the old table with the name it translates to: what the shapes the released kernel kept are
-    /// read by.
-    pub(crate) released: Vec<ReleasedName>,
-    /// The warnings the file kept beside the nodes the step kept, from the released program's last rebuild.
-    pub(crate) warnings: BTreeMap<Id<Node>, KeptWarning>,
     /// The nodes the step kept that the released program refused in its last rebuild.
     pub(crate) refused: BTreeSet<Id<Node>>,
-}
-
-/// A WARNING THE RELEASED PROGRAM KEPT beside a node (`node_warnings`): what it showed in yellow on opening the file,
-/// before any rebuild.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum KeptWarning {
-    /// `dropped` of the `asked` edges of a blend could not be taken.
-    EdgesDropped {
-        /// The edges asked.
-        asked: u32,
-        /// The edges left out.
-        dropped: u32,
-    },
-    /// A reference was taken by its place, not by its name.
-    FoundByPlace,
-    /// A body brought in from a file could not be repaired and is kept as it came.
-    KeptAsItCame,
-    /// A blend was built a hair short of its size.
-    SteppedBack,
 }
 
 impl KeptNames {
@@ -63,20 +39,6 @@ impl KeptNames {
     #[must_use]
     pub fn body(&self, id: u64) -> Option<BodyRef> {
         self.bodies.get(&id).copied()
-    }
-
-    /// THE NAMES THE SHAPES THE BUNDLE KEPT ARE READ BY: every descriptor the released program wrote beside a face or
-    /// an edge of a body's blob, with the name of this build it translates to
-    /// (`qymcad_kernel_port::KernelSession::load_released`).
-    #[must_use]
-    pub fn released(&self) -> &[ReleasedName] {
-        &self.released
-    }
-
-    /// The warnings the file kept beside its nodes, by the node of schema 3.
-    #[must_use]
-    pub fn warnings(&self) -> &BTreeMap<Id<Node>, KeptWarning> {
-        &self.warnings
     }
 
     /// The nodes the released program refused in its last rebuild, by the node of schema 3.

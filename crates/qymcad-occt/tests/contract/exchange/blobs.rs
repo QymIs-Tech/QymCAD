@@ -129,9 +129,7 @@ fn halfway() -> Plane {
 /// landing as its table is (the table of the fixture answers only face names).
 fn land(k: &mut Kernel, ask: Ask, known: &mut Vec<NameId>) -> Result<(), KernelRefusal> {
     let landed = k.apply(ask)?;
-    known.extend(landed.names.new_names.iter().map(|name| match name {
-        NewName::Face { id, .. } | NewName::Edge { id, .. } | NewName::Vertex { id, .. } => *id,
-    }));
+    known.extend(landed.names.new_names.iter().map(NewName::id));
     Ok(())
 }
 

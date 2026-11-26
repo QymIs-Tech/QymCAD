@@ -208,8 +208,6 @@ pub(crate) struct DocumentFile {
     pub(crate) rollback: Option<u64>,
     #[serde(default)]
     pub(crate) placed_refs: Vec<u64>,
-    #[serde(default)]
-    pub(crate) node_warnings: BTreeMap<u64, Warning>,
     /// The nodes the released program refused in its last rebuild; what it said is not read - this build says its
     /// own refusal when it rebuilds them.
     #[serde(default, deserialize_with = "keys_only")]
@@ -239,14 +237,4 @@ impl<'de> serde::de::Visitor<'de> for KeysOnly {
         }
         Ok(keys)
     }
-}
-
-/// A warning the released program kept beside a node from its last rebuild. Only these four were ever put there: the
-/// blends that dropped edges or stepped back, a reference found by place, an import kept as it came.
-#[derive(Clone, Copy, Debug, Deserialize)]
-pub(crate) enum Warning {
-    EdgesDropped { asked: u32, dropped: u32 },
-    RefFoundByPlace,
-    ImportKeptAsItCame,
-    BuiltSteppedBack,
 }

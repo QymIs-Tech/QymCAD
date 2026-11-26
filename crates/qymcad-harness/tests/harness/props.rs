@@ -409,9 +409,9 @@ fn from_a_face_on_a_plane_given_outright_waits_for_the_face() {
     assert!(faults.is_empty(), "from a face: {faults:#?}");
 }
 
-/// THE CARD OF A SKETCH SAYS WHAT ITS NODE'S LAST REBUILD SAID, under the Sketch workbench's own rows, as the released
-/// card of a sketch said it (`node_warning_props`): the example's sketch whose face was found by place keeps that
-/// warning from its file, and its card says it in the panel of the properties.
+/// THE CARD OF A SKETCH SAYS WHAT ITS NODE'S LAST REBUILD SAID, under the Sketch workbench's own rows: the example's
+/// sketch whose face the released program found by place is opened rebuilt, the rebuild finds that face by its place
+/// again, and its card says so in the panel of the properties.
 #[test]
 fn the_card_of_a_sketch_says_the_warning_of_its_node() {
     use qymcad_doc::{AnyId, FeatureKind};
@@ -439,7 +439,7 @@ fn the_card_of_a_sketch_says_the_warning_of_its_node() {
     }
     driver.select_row(AnyId::Node(node.id)).expect("the row of the sketch picked");
     let view = driver.view().expect("the view").clear;
-    let words = driver.say(key!("warn-ref-found-by-place"));
+    let words = driver.say(key!("rebuild-found-by-place"));
     let in_card: Vec<_> = driver
         .widgets(&words)
         .into_iter()

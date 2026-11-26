@@ -17,10 +17,7 @@ error-surface-does-not-close = The surface does not match the opening: { $n } ed
 
 ## Threads and augers
 
-warn-edges-dropped = { $dropped } of the { $asked } edges could not be taken and are left sharp; the rest are done — double-click the node to pick other edges or another size
-warn-ref-found-by-place = A reference of this step was not found by its name: it was taken by its position, or as the other piece of the face it was cut from — check that the right face or edge is taken, then press Accept in the properties, or pick it again
 warn-import-kept-as-it-came = The body brought in from the file did not pass the checks and could not be repaired, so it is kept exactly as the file holds it; an operation on it may refuse — open the file in the program that made it and export it again, or check its tolerance
-warn-built-stepped-back = Built a hair short of its size, by no more than 0.001%: at exactly this size a face disappears whole — if the exact size matters, make it slightly smaller than that face
 
 ## Isolation: a part owns its geometry
 

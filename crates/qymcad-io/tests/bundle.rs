@@ -308,23 +308,3 @@ fn the_bytes_of_a_cache_reach_the_reader_with_the_documents_key_and_a_refused_ca
     let bare = open_bundle_with(bundle(BundleKind::Project, file, None), &Plain, decode).expect("opened");
     assert_eq!(bare.derived, CacheRead::NoCache);
 }
-
-/// THE EXACT SHAPES A RELEASED FILE KEPT ARE READ WITH ITS BODIES: every body of a shipped example whose mesh and faces
-/// the bundle kept carries the `brep/<id>.brep` the released kernel wrote of it, byte for byte.
-#[test]
-fn a_released_file_hands_over_the_exact_shape_of_every_body_it_kept() {
-    let examples = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples");
-    for name in ["cooler.qcad", "Filter-v2.qcad", "propeller.qcad"] {
-        let bytes = std::fs::read(examples.join(name)).expect("the example");
-        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).expect("a zip");
-        let bundle = read_bundle(&bytes, &ReadLimits::STANDARD).expect("the bundle reads");
-        let kept = bundle.kept.expect("a released file keeps its bodies");
-        assert!(!kept.bodies.is_empty(), "{name}: no body kept");
-        for body in &kept.bodies {
-            let mut file = zip.by_name(&format!("brep/{}.brep", body.id)).expect("the released shape of a kept body");
-            let mut shape = Vec::new();
-            std::io::Read::read_to_end(&mut file, &mut shape).expect("the shape reads");
-            assert_eq!(body.released.as_deref(), Some(shape.as_slice()), "{name}: body {}", body.id);
-        }
-    }
-}

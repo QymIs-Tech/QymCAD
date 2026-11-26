@@ -140,7 +140,8 @@ pub(crate) fn document_bytes(path: &Path) -> Vec<u8> {
 fn recipes_held(path: &Path) -> std::collections::BTreeSet<qymcad_doc::NameId> {
     let text = document_bytes(path);
     let upgraded = qymcad_compat::upgrade(&text, 2).expect("the document is brought up");
-    upgraded.kept.expect("the names of the file").released().iter().map(|t| t.name).collect()
+    let kept = upgraded.kept.expect("the names of the file");
+    kept.held().iter().map(qymcad_kernel_port::NewName::id).collect()
 }
 
 /// Every element a rounding or a chamfer of a file of the released program picked by a name of its table (an edge, or

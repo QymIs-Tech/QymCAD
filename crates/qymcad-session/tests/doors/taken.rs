@@ -30,11 +30,11 @@ struct KeptVolume {
     volume: f64,
 }
 
-/// The bodies `bytes` kept with a shape of the released kernel, and the volumes of their kept meshes.
+/// The bodies `bytes` kept, and the volumes of their kept meshes.
 fn kept_volumes(bytes: &[u8]) -> Vec<KeptVolume> {
     let kept = read_bundle(bytes, &ReadLimits::STANDARD).expect("the bundle").kept.expect("kept bodies");
     let mut volumes = Vec::new();
-    for files in kept.bodies.iter().filter(|b| b.released.is_some()) {
+    for files in &kept.bodies {
         let Some(body) = kept_body(&kept.names, files.files()).expect("a kept body") else { continue };
         let key = BodyKey { node: body.body.node, slot: body.body.slot };
         volumes.push(KeptVolume { key, volume: body.mesh.volume() });

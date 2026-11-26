@@ -178,8 +178,8 @@ How a reference was carried onto another name, as the cache keeps it: the step o
 The yellow notes of a node as the cache keeps them: each note of the derived data in a form of the cache's own,
 
 - `pub(super) enum CachedNote` - A yellow note of a node.
-- `enum CachedChange` - How a body stands off the one a file kept, as the cache keeps it.
-- `enum CachedKept` - A warning the file of the released program kept, as the cache keeps it.
+- `pub(super) enum CachedChange` - How a body stands off the one a file kept, as the cache keeps it.
+- `pub(super) enum CachedKept` - A warning kept beside a node, as the cache keeps it.
 - `impl CachedNote`
   - `pub(super) fn of(note: &NodeNote) -> CachedNote` - The stored form of `note`.
   - `pub(super) fn read(self) -> NodeNote` - The note read back.
@@ -753,7 +753,7 @@ The yellow notes of a node: what a landing of the kernel told, a reference found
 - `impl Said for NodeNote`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
-- `pub enum KeptNote` - A WARNING THE RELEASED PROGRAM KEPT IN ITS FILE beside a node (`node_warnings`), in the words it said it with.
+- `pub enum KeptNote` - A WARNING KEPT BESIDE A NODE in the cache of the derived data, said without the landing it came of: the cache holds its kind, not the reason the kernel gave.
 - `impl Said for KeptNote`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`

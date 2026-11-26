@@ -10,9 +10,9 @@ use qymcad_doc::{
     AnyId, BodySlot, ComponentRec, EntityRec, Id, NameId, NameTable, Node, PlaceHint, ProjectionRec, SketchRec,
 };
 use qymcad_kernel_port::{
-    BodyVertex, EdgeEnds, EdgeLine, EdgeName, GeomQuality, Junction, LandingNote, Lean, MeetingEdge, SurfaceKind,
+    BodyVertex, EdgeEnds, EdgeLine, EdgeName, GeomQuality, Junction, Lean, MeetingEdge, SurfaceKind,
 };
-use qymcad_math::{AxisLine, Frame3, Length, Point3, Relative, Rgb, Unit3, Volume};
+use qymcad_math::{AxisLine, Frame3, Length, Point3, Rgb, Unit3};
 use qymcad_mesh::{Built, EdgeCircle, EdgeShape, FaceTriangles, MeshEdge};
 use qymcad_ops::ProjectedEdge;
 use serde::{Deserialize, Serialize};
@@ -25,8 +25,8 @@ mod notes;
 
 use crate::derived::{LighterMemo, SeenAt, Witness};
 use crate::{
-    BodyChange, BodyDerived, BodyKey, DatumPlace, Found, KeptNote, NodeDerived, NodeNote, NodeOutcome, PieceAt,
-    PieceMemo, RecipeKey, ShapeHeld, Sheetness, SketchDerived, SketchSettled, ToLay, UnbuiltCause,
+    BodyDerived, BodyKey, DatumPlace, Found, NodeDerived, NodeOutcome, PieceAt, PieceMemo, RecipeKey, ShapeHeld,
+    Sheetness, SketchDerived, SketchSettled, ToLay, UnbuiltCause,
 };
 use found::{CachedFound, by_of, found_by};
 use notes::CachedNote;

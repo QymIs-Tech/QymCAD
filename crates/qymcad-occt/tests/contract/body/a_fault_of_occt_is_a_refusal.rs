@@ -1,17 +1,14 @@
 //! A FAULT OF OCCT NEVER ENDS THE PROGRAM: what OCCT faults or throws on comes back as a refusal, and the session goes
-//! on answering. Four kinds of input, each a table: roundings of the arc of an R10 rounding on a staircase tried one
+//! on answering. Three kinds of input, each a table: roundings of the arc of an R10 rounding on a staircase tried one
 //! radius after another (R9.9999998 read memory OCCT does not own inside `BRepFilletAPI` and ended the released
-//! process with SIGSEGV), bytes that are no exchange file or half of one, geometry of no area or no height, and a
-//! stored body with an edge OCCT cannot sample (an offset curve over a B-spline whose first four poles stand at one
-//! point), which must lose its own line only.
+//! process with SIGSEGV), bytes that are no exchange file or half of one, and geometry of no area or no height.
 
 use std::sync::Arc;
 
 use qymcad_curve2::wire::encode_curves;
 use qymcad_kernel_port::{
-    Answer, BodyBlob, BodyKey, BooleanAsk, BoxReading, ChamferAsk, ChamferSize, Combine, EdgeChoice, EdgeName,
-    EndFaces, ExactFormat, ExchangeSource, FacePair, Intent, Joining, NameId, NoNames, PrismAsk, Question,
-    ReferenceFace, RefusalReason, ReleasedBodies, ReleasedName, ReleasedRecipe, ShapeBytes, Work,
+    Answer, BodyKey, BooleanAsk, BoxReading, ChamferAsk, ChamferSize, Combine, EdgeChoice, ExactFormat, ExchangeSource,
+    Intent, Joining, NameId, PrismAsk, Question, ReferenceFace, RefusalReason, Work,
 };
 use qymcad_math::{AxisLine, Box3, Length, Point2, Point3, Span2, Unit3};
 
@@ -253,46 +250,4 @@ fn degenerate_geometry_is_refused_and_the_session_goes_on() {
         faults.push(format!("after the absurd deflections the block is drawn as {drawn:?}"));
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
-}
-
-/// The name of the `index`-th edge of the stored body: its two edges are loose, between no faces, so their names are
-/// told apart by the number alone.
-fn loose_edge(index: u16) -> EdgeName {
-    EdgeName {
-        faces: FacePair::of([NameId::from_bits(0x0ed6_e001), NameId::from_bits(0x0ed6_e002)]),
-        ends: EndFaces::of([None, None]),
-        index,
-    }
-}
-
-/// A STORED BODY WITH AN EDGE OCCT CANNOT SAMPLE: an offset curve whose basis starts degenerate throws when a point of
-/// it is asked for. Loaded from the released blob and drawn, the body gives both edges, the bad one with no points and
-/// the straight one whole; the edges asked of it are answered or refused. In the released program the exception left
-/// the C bridge and the whole program closed the moment the edges of such a project were drawn.
-///
-/// The body is `tests/data/unsampled_edge.qymb` of the released kernel (two edges in a compound, descriptors 1 and 2,
-/// written by `tests/data/gen_unsampled_edge.cpp` with OCCT 7.9.3).
-#[test]
-fn an_edge_that_cannot_be_sampled_loses_only_its_own_line() {
-    let bytes = include_bytes!("../../data/unsampled_edge.qymb").to_vec();
-    let names: Vec<ReleasedName> = [1_u32, 2]
-        .into_iter()
-        .zip([loose_edge(0), loose_edge(1)])
-        .map(|(descriptor, edge)| ReleasedName {
-            descriptor,
-            name: NameId::of_edge(&edge),
-            recipe: ReleasedRecipe::Edge(edge),
-        })
-        .collect();
-    let body = BodyKey::from_bits(1);
-    let blobs = vec![BodyBlob { body, shape: ShapeBytes::new(bytes) }];
-    let released = ReleasedBodies { blobs, names: names.clone() };
-    let mut k = Kernel::new();
-    k.session().load_released(&released).expect("the stored body reads");
-    let _edges = k.session().ask(&Question::Edges { body });
-    let landed = k.session().describe(body, &NoNames).expect("the stored body is described");
-    let drawn = |name: NameId| landed.lines.iter().find(|l| l.name == name).map(|l| l.points.len());
-    let [bad, straight] = [names[0].name, names[1].name];
-    assert_eq!(drawn(bad), Some(0), "the edge on the offset curve is not listed bare: {:?}", landed.lines);
-    assert!(drawn(straight).is_some_and(|n| n >= 2), "the straight edge is not drawn whole: {:?}", landed.lines);
 }

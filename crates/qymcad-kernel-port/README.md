@@ -18,8 +18,7 @@ edges a blend takes along its chain,
 soundness, volume, solids, kind, box, the largest tolerance, an export mesh); topological names as values with ids fixed
 across machines (`FaceName`, `EdgeName`, `VertexName`, `NameId`), read through `NameLookup` and returned as
 `NamedAfter`; the one tessellation rule (`GeomQuality::deflection` and `GeomQuality::angle`, together
-`GeomQuality::step` -> `MeshStep`); a body saved as bytes (`BodyBlobs`) and the bodies a file of the earlier format kept
-(`ReleasedBodies`); and the tree of an exact STEP or IGES file read or written (`ExactTree`, `ExportTree`).
+`GeomQuality::step` -> `MeshStep`); a body saved as bytes (`BodyBlobs`); and the tree of an exact STEP or IGES file read or written (`ExactTree`, `ExportTree`).
 
 ## Doors
 Sessions:
@@ -28,15 +27,11 @@ Sessions:
 - `KernelSession::apply` - THE build door: a `BodyOperation` lands as `Landed` or is refused with a `KernelRefusal`
 - `KernelSession::trial`, `TrialOutcome` - the same door on copies, landing nothing: what a preview and a field check
   ask
-- `KernelSession::describe` - a held body as a landing (mesh, named edges, named vertices) without running its node
-  again
 - `KernelSession::drop_body` - forget a body
 - `KernelSession::split`, `KernelSession::join`, `ParcelPlan`, `ParcelAsk`, `Parcel` - the held bodies moved into
   sessions of their own for a parallel wave, and taken back
 - `KernelSession::save_bodies`, `KernelSession::load_bodies`, `BodyBlobs`, `BodyBlob`, `ShapeBytes` - bodies as bytes
   for the bundle, and back
-- `KernelSession::load_released`, `ReleasedBodies`, `ReleasedName`, `ReleasedRecipe` - the bodies a file of the earlier
-  format kept, each face and edge under the name of this build
 
 Building:
 - `BodyOperation`, `BodyOperation::source_check` - the one build request: target `BodyKey`, source, `Work`,
@@ -96,7 +91,7 @@ Names:
   other edges
 - `NameId::of_face`, `NameId::of_edge`, `NameId::of_vertex` - the id of a name: a hash fixed across machines and
   releases
-- `NamedAfter`, `NewName`, `Absorbed` - the naming facts of a landing, returned as values
+- `NamedAfter`, `NewName`, `NewName::id`, `Absorbed` - the naming facts of a landing, returned as values
 - `NameLookup`, `NameBook`, `NoNames` - the read-only view of the document's name table the kernel names by
 
 Exchange:

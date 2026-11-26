@@ -17,8 +17,7 @@ use qymcad_doc::{
     TopoQuery, TopoRef, TopoSource,
 };
 use qymcad_kernel_port::{
-    CutOff, EdgeName, EndFaces, EntityKey, FaceName, FacePair, FaceRole, NameSource, NodeKey, ReleasedName,
-    ReleasedRecipe, Side, VertexName,
+    CutOff, EdgeName, EndFaces, EntityKey, FaceName, FacePair, FaceRole, NameSource, NodeKey, Side, VertexName,
 };
 use qymcad_math::{Angle, Point3, Unit3, Vec3};
 
@@ -52,17 +51,6 @@ pub(crate) struct Names {
     /// The items of the sketches given fresh ids ([`apart::plan`]): a face made from a moved curve is named after the
     /// curve's new number, the number the rebuild names it by.
     moved: Apart,
-    /// How a descriptor that gave way in a merge is read.
-    follow: Follow,
-}
-
-/// How a descriptor that gave way in a merge is read.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Follow {
-    /// Followed to the last winner: a pick or a reference names what stands now.
-    Merges,
-    /// Read as kept: the shape the released kernel kept for a node carries the names current for its own body.
-    AsKept,
 }
 
 /// An item of a sketch as an old node reads it: the node, and the raw id of the curve or point.
@@ -110,20 +98,7 @@ fn index(raw: u64) -> NameSource {
 impl Names {
     /// An empty translation of the table of `old`.
     pub(crate) fn new(_old: &OldDocument) -> Names {
-        Names { known: BTreeMap::new(), open: BTreeSet::new(), moved: Apart::default(), follow: Follow::Merges }
-    }
-
-    /// The same table read as kept ([`Follow::AsKept`]): the names of the shapes the released kernel kept.
-    pub(crate) fn as_kept(&self) -> Names {
-        Names { known: BTreeMap::new(), open: BTreeSet::new(), moved: self.moved.clone(), follow: Follow::AsKept }
-    }
-
-    /// What `desc` is read as: the last winner of its merges, or itself.
-    fn read(&self, old: &OldDocument, desc: u32) -> u32 {
-        match self.follow {
-            Follow::Merges => winner(old, desc),
-            Follow::AsKept => desc,
-        }
+        Names { known: BTreeMap::new(), open: BTreeSet::new(), moved: Apart::default() }
     }
 
     /// The items of the sketches set apart, given before any name is translated.
@@ -157,7 +132,7 @@ impl Names {
     /// The name of schema 3 descriptor `desc` translates to, read as the translation reads (`Names::read`); `None` for a
     /// positional number or a descriptor the table does not hold.
     pub(crate) fn name(&mut self, old: &OldDocument, desc: u32) -> Option<NameId> {
-        let desc = self.read(old, desc);
+        let desc = winner(old, desc);
         if let Some(known) = self.known.get(&desc) {
             return *known;
         }
@@ -192,7 +167,7 @@ impl Names {
     /// The recipe of schema 3 a face descriptor translates to, read as the translation reads (`Names::read`); `None` for a
     /// descriptor that names no face or whose recipe names what the document does not keep.
     pub(crate) fn face_name(&mut self, old: &OldDocument, desc: u32) -> Option<FaceName> {
-        let desc = self.read(old, desc);
+        let desc = winner(old, desc);
         if kind_of(desc) != DescKind::Face {
             return None;
         }
@@ -366,7 +341,7 @@ impl Names {
 
     /// The name of schema 3 an edge descriptor translates to, as the record of an edge (what a projected curve keeps).
     pub(crate) fn edge_name(&mut self, old: &OldDocument, desc: u32) -> Option<EdgeName> {
-        let desc = self.read(old, desc);
+        let desc = winner(old, desc);
         let edge = old.names.edges.get(index_of(desc)).filter(|_| kind_of(desc) == DescKind::Edge)?.clone();
         let first = self.name(old, edge.faces.first)?;
         let second = self.name(old, edge.faces.second)?;
@@ -386,32 +361,6 @@ impl Names {
         }
         Some(NameId::of_vertex(&VertexName::of(edges)))
     }
-}
-
-/// EVERY DESCRIPTOR OF THE OLD TABLE translated - the faces, the edges, the vertices and the names that gave way in a
-/// merge - by `names` (for the shapes the released kernel kept, the translation that reads them as kept), each with the
-/// recipe its name is the hash of; a descriptor that translates to nothing is not in it.
-pub(crate) fn every_name(old: &OldDocument, names: &mut Names) -> BTreeMap<u32, ReleasedName> {
-    let faces = (0..qymcad_value::count32(old.names.list.len())).map(|k| NAMED | k);
-    let edges = (0..qymcad_value::count32(old.names.edges.len())).map(|k| EDGE | k);
-    let vertices = (0..qymcad_value::count32(old.names.verts.len())).map(|k| VERTEX | k);
-    let gave_way = old.names.absorbed.keys().copied().collect::<Vec<u32>>();
-    let translated = |desc: u32, names: &mut Names| -> Option<ReleasedName> {
-        let name = names.name(old, desc)?;
-        let recipe = match kind_of(names.read(old, desc)) {
-            DescKind::Face => ReleasedRecipe::Face(names.face_name(old, desc)?),
-            DescKind::Edge => ReleasedRecipe::Edge(names.edge_name(old, desc)?),
-            DescKind::Vertex => ReleasedRecipe::Vertex,
-            DescKind::Positional => return None,
-        };
-        Some(ReleasedName { descriptor: desc, name, recipe })
-    };
-    faces
-        .chain(edges)
-        .chain(vertices)
-        .chain(gave_way)
-        .filter_map(|desc| Some((desc, translated(desc, names)?)))
-        .collect()
 }
 
 /// THE RECIPE OF EVERY EDGE OF THE OLD TABLE, by `names`: what the edge picks of the document are held by. A pick names

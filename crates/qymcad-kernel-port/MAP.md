@@ -27,9 +27,6 @@ What crosses the port in and out of files: the shape bytes of a body (one blob v
   - `pub fn bytes(&self) -> &[u8]` - The bytes.
 - `pub struct BodyBlob` - One saved body: its key and its shape.
 - `pub struct BodyBlobs` - The saved bodies of a document, as the bundle stores them.
-- `pub struct ReleasedBodies` - THE BODIES A FILE OF THE RELEASED PROGRAM KEPT, as its bundle holds them: the blob of the released kernel (its exact shape and, for every face and edge, the descriptor of its name in the table of the document), and the name of this build every descriptor translates to.
-- `pub struct ReleasedName` - One descriptor of the table of names of a released document and the name of this build it translates to.
-- `pub enum ReleasedRecipe` - The recipe of a name a released descriptor translates to.
 - `pub enum ExactFormat` - The exact formats: files that carry faces and edges rather than triangles.
 - `pub enum LengthUnit` - The unit a file is written in.
 - `pub enum ExchangeSource` - Where the bytes of an exact file come from.
@@ -135,6 +132,8 @@ Topological names as values: what a face, an edge or a vertex of a body is calle
   - `pub fn end(&self) -> VertexEnd` - Where the vertex stands on its edges.
   - `pub fn edges(&self) -> &[NameId]` - The edges, ascending, at most three.
 - `pub enum NewName` - A name the kernel gave that the document's table may not hold yet, with its id.
+- `impl NewName`
+  - `pub fn id(&self) -> NameId` - The id of the name, whatever it names.
 - `pub struct Absorbed` - A name that gave way: two faces merged into one (coplanar faces of a union), and a reference to the loser finds the winner.
 - `pub struct NamedAfter` - The naming facts of a landed body beyond the names its faces and edges carry in [`crate::Landed::built`]: the names absorbed by merges, and the names given that the document may not hold yet.
 - `pub trait NameLookup` - The read-only view of the document's name table the kernel names by: whether an id is a name, and which.

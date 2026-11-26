@@ -18,7 +18,7 @@ mod note;
 mod refusal;
 mod v2;
 
-pub use kept::{KeptBody, KeptFace, KeptFiles, KeptNames, KeptWarning, kept_body};
+pub use kept::{KeptBody, KeptFace, KeptFiles, KeptNames, kept_body};
 pub use note::{LeftOut, LeftWhat, UpgradeNote};
 pub use refusal::UpgradeRefusal;
 pub use v2::stored_mesh;

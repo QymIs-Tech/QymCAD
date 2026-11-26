@@ -3,19 +3,11 @@
 
 #![expect(unsafe_code, reason = "the blob entries of `crate::ffi`, called with records that live for the call")]
 
-use std::collections::HashMap;
-
-use qymcad_kernel_port::{EdgeName, FaceName, NameId, ReleasedName, ReleasedRecipe};
-
-use crate::ffi::{
-    QymBytesAsk, QymReleasedAsk, QymReleasedRow, QymSlice, qym_blob_read, qym_blob_read_released, qym_blob_state,
-    qym_blob_write,
-};
+use crate::ffi::{QymBytesAsk, QymSlice, qym_blob_read, qym_blob_state, qym_blob_write};
 
 use super::handles::{rows_out, shape_out};
 use super::status::Refused;
-use super::{Context, Label, Shape};
-use crate::naming::{NameOrder, Orders};
+use super::{Context, Shape};
 
 /// `shape` as blob bytes.
 pub(crate) fn write(cx: &Context, shape: &Shape) -> Result<Vec<u8>, Refused> {
@@ -31,28 +23,6 @@ pub(crate) fn read(cx: &Context, bytes: &[u8]) -> Result<Shape, Refused> {
     shape_out("blob/read", |out| {
         // SAFETY: the request and the bytes it borrows live for the call; `out` points at a local.
         unsafe { qym_blob_read(cx.record(), &raw const ask, out) }
-    })
-}
-
-/// A SHAPE FROM THE BLOB OF THE RELEASED KERNEL, each descriptor the released program wrote beside its faces and edges
-/// labelled by the name of this build `names` translates it to, with the order of that name read from its recipe
-/// ([`NameOrder`]) as the naming writes it beside every name it gives; a descriptor with no translation leaves its
-/// element without a label. The layout of those bytes is `blob.cpp`'s, as the layout of this kernel's blob is.
-pub(crate) fn read_released(cx: &Context, bytes: &[u8], names: &[ReleasedName]) -> Result<Shape, Refused> {
-    let orders = ReleasedOrders::of(names);
-    let order = |n: &ReleasedName| match n.recipe {
-        ReleasedRecipe::Face(_) => orders.face_ranked(n.name).order,
-        ReleasedRecipe::Edge(_) => orders.edge_ranked(n.name).order,
-        ReleasedRecipe::Vertex => NameOrder::LAST,
-    };
-    let rows: Vec<QymReleasedRow> = names
-        .iter()
-        .map(|n| QymReleasedRow { descriptor: n.descriptor, label: Label::named_record(n.name, order(n)) })
-        .collect();
-    let ask = QymReleasedAsk { bytes: QymSlice::of(bytes), names: QymSlice::of(&rows) };
-    shape_out("blob/released", |out| {
-        // SAFETY: the request, the bytes and the rows it borrows live for the call; `out` points at a local.
-        unsafe { qym_blob_read_released(cx.record(), &raw const ask, out) }
     })
 }
 
@@ -91,40 +61,4 @@ pub(crate) fn state(cx: &Context, shape: &Shape) -> Result<Vec<u8>, Refused> {
         // SAFETY: the context and the shape live for the call; `out` points at a local the entry writes once.
         unsafe { qym_blob_state(cx.record(), shape.ptr(), out) }
     })
-}
-
-/// The face and edge names a released table translates to, read by the one rule of the order of a name ([`Orders`]).
-struct ReleasedOrders {
-    faces: HashMap<NameId, FaceName>,
-    edges: HashMap<NameId, EdgeName>,
-}
-
-impl ReleasedOrders {
-    /// The recipes of `names`, by the name they translate to.
-    fn of(names: &[ReleasedName]) -> ReleasedOrders {
-        let mut faces = HashMap::new();
-        let mut edges = HashMap::new();
-        for n in names {
-            match n.recipe {
-                ReleasedRecipe::Face(face) => {
-                    let _was = faces.insert(n.name, face);
-                }
-                ReleasedRecipe::Edge(edge) => {
-                    let _was = edges.insert(n.name, edge);
-                }
-                ReleasedRecipe::Vertex => {}
-            }
-        }
-        ReleasedOrders { faces, edges }
-    }
-}
-
-impl Orders for ReleasedOrders {
-    fn face_of(&self, id: NameId) -> Option<FaceName> {
-        self.faces.get(&id).copied()
-    }
-
-    fn edge_of(&self, id: NameId) -> Option<EdgeName> {
-        self.edges.get(&id).copied()
-    }
 }
