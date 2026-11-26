@@ -141,14 +141,23 @@ extern "C" QymStatus qym_build_split_faces(const QymContext* cx, const QymPlaneA
         for (TopExp_Explorer ex(body.shape, TopAbs_SOLID); ex.More(); ex.Next()) {
             TopoDS_Solid solid;
             builder.MakeSolid(solid);
+            // the history of the splitter keeps faces, not shells (a shell asked for its images has none): each
+            // shell is laid again of the images of its faces, a face the plane misses as it was
             for (TopExp_Explorer sh(ex.Current(), TopAbs_SHELL); sh.More(); sh.Next()) {
-                const NCollection_List<TopoDS_Shape>& into = split.Modified(sh.Current());
-                if (into.IsEmpty()) {
-                    builder.Add(solid, sh.Current());
-                    continue;
+                TopoDS_Shell shell;
+                builder.MakeShell(shell);
+                for (TopExp_Explorer fc(sh.Current(), TopAbs_FACE); fc.More(); fc.Next()) {
+                    const NCollection_List<TopoDS_Shape>& into = split.Modified(fc.Current());
+                    if (into.IsEmpty()) {
+                        if (!split.IsDeleted(fc.Current())) builder.Add(shell, fc.Current());
+                        continue;
+                    }
+                    // an image lies on the surface of its face, turned as the face is in its shell
+                    for (NCollection_List<TopoDS_Shape>::Iterator it(into); it.More(); it.Next())
+                        builder.Add(shell, it.Value().Oriented(fc.Current().Orientation()));
                 }
-                for (NCollection_List<TopoDS_Shape>::Iterator it(into); it.More(); it.Next())
-                    builder.Add(solid, it.Value());
+                shell.Closed(BRep_Tool::IsClosed(shell));
+                builder.Add(solid, shell);
             }
             builder.Add(made, solid);
             solids = true;

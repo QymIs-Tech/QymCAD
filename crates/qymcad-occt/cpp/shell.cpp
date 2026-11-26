@@ -263,6 +263,16 @@ static QymShapeList swallowed_rounds(const QymContext& cx, const TopoDS_Shape& b
             if (it.Value().IsSame(face)) return true;
         return false;
     };
+    // a bevel beside a face opened has no wall on that side to swallow it: the wall beside a bevel of the open
+    // face keeps its thickness under the bevel (a cavity of 256.03 where taking the bevel off left the square 288)
+    const auto beside_opened = [&](const TopoDS_Face& face) {
+        for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next()) {
+            if (!faces_of.Contains(edges.Current())) continue;
+            for (QymShapeList::Iterator it(faces_of.FindFromKey(edges.Current())); it.More(); it.Next())
+                if (!it.Value().IsSame(face) && opened(TopoDS::Face(it.Value()))) return true;
+        }
+        return false;
+    };
     QymShapeList out;
     for (TopExp_Explorer ex(body, TopAbs_FACE); ex.More(); ex.Next()) {
         const TopoDS_Face face = TopoDS::Face(ex.Current());
@@ -270,7 +280,7 @@ static QymShapeList swallowed_rounds(const QymContext& cx, const TopoDS_Shape& b
         const std::optional<double> tightest = qym_tightest_toward(face, offset);
         if (tightest && *tightest <= std::abs(offset) + cx.tolerances.same_point && qym_a_rounding(faces_of, face))
             out.Append(face);
-        else if (a_bevel_swallowed(faces_of, face, offset))
+        else if (!beside_opened(face) && a_bevel_swallowed(faces_of, face, offset))
             out.Append(face);
     }
     // THE CORNER PATCHES BETWEEN THEM: where a rounding of a foot R2 rolls round an upright R1, the B-spline patch of

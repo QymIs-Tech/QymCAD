@@ -9,8 +9,9 @@
 //! 2, says up to 2 tan(30 deg) on its surface and lands kept on its edge. At the largest itself the rounding lands, and
 //! a hair past it lands, stepped back on its surface and rolled kept on its edge. The top front edge of the upper of
 //! two steps is not bounded by the corner of the step its front face goes on past. A concave edge holds as a convex one
-//! does on its surface: both edges of the bottom of a slot 4 wide up to 2 each, one of them up to 4; kept on its edge
-//! one rolls from the air on the top of the wall (1910.197446 kept), both meet in a ridge (1897.340256).
+//! does on its surface: one edge of the bottom of a slot 4 wide and 3 deep up to 3, the height of its wall; kept on its
+//! edge it rolls from the air on the top of the wall (1910.197446 kept). Both edges of the bottom past 2 meet in a ridge
+//! (1897.340256), and both top edges of a wall 2 thick past 1 likewise (391.243393), on any way.
 
 use std::f64::consts::PI;
 
@@ -121,7 +122,8 @@ fn rows() -> Vec<Row> {
                 at: &[WALL_FRONT, WALL_BACK],
                 radius: 1.01,
                 overflow,
-                comes: Comes::TakesUpTo(1.0),
+                // the two meet in a ridge along the middle of the top, a hair under it, on any way
+                comes: Comes::LandsKeeping(WALL_BOTH_R1_01_RIDGE),
             },
             Row {
                 name: "an edge of the block R12, past both far edges",
@@ -172,7 +174,8 @@ fn rows() -> Vec<Row> {
                 at: &[SLOT_LEFT, SLOT_RIGHT],
                 radius: 2.01,
                 overflow,
-                comes: past(SLOT_BOTH_R2_01_KEPT, 2.0),
+                // the two meet in a ridge inside both their faces, on any way
+                comes: Comes::LandsKeeping(SLOT_BOTH_R2_01_KEPT),
             },
             Row {
                 name: "one edge of the bottom of the slot R4.01",
@@ -180,7 +183,8 @@ fn rows() -> Vec<Row> {
                 at: &[SLOT_LEFT],
                 radius: 4.01,
                 overflow,
-                comes: past(SLOT_ONE_R4_01_KEPT, 4.0),
+                // on its surface the wall, 3 high, holds 3: a fill past it would stand above the top
+                comes: past(SLOT_ONE_R4_01_KEPT, 3.0),
             },
             Row {
                 name: "both edges of the wall R1",
@@ -212,6 +216,9 @@ const BLOCK_R12_CUT: f64 = 693.204_930;
 const SLOT_ONE_R4_01_KEPT: f64 = 1_910.197_446;
 /// What it keeps with both bottom edges rounded R2.01: the two fillets meet in a ridge 2.5e-5 over the bottom.
 const SLOT_BOTH_R2_01_KEPT: f64 = 1_897.340_256;
+/// What the wall 20 x 2 x 10 keeps with both edges of its top rounded R1.01: the two meet in a ridge along the middle
+/// of the top, 20 (2 (10 - R) + 2 the integral of sqrt(R^2 - u^2) from 0.01 to R), 391.243393.
+const WALL_BOTH_R1_01_RIDGE: f64 = 391.243_393;
 /// How near a volume kept stands to the closed form, mm^3.
 const KEPT_WITHIN: f64 = 1e-5;
 
@@ -448,10 +455,17 @@ fn a_bevel_past_its_face_says_the_largest_leg_that_builds() {
 fn a_blend_not_built_says_the_largest_share_of_its_size_that_builds() {
     use qymcad_kernel_port::{ChamferSize, ReferenceFace};
     use qymcad_math::Length;
-    /// A blend of the row: its name and its work.
+    /// The body a blend of the row is asked on.
+    #[derive(Clone, Copy)]
+    enum On {
+        Block,
+        Cylinder,
+    }
+    /// A blend of the row: its name, its work and its body.
     struct Asked {
         name: &'static str,
         work: Work,
+        on: On,
     }
     let mut faults = Vec::new();
     let mut k = Kernel::new();
@@ -469,10 +483,15 @@ fn a_blend_not_built_says_the_largest_share_of_its_size_that_builds() {
     let mut round = Kernel::new();
     round.cylinder(BODY);
     let rounding = fillet(EdgeChoice::Every, 12.0);
-    for Asked { name, work } in
-        [Asked { name: "the bevel 12 x 6", work: bevel }, Asked { name: "every edge R6", work: rounding }]
-    {
-        let Err(refused) = k.apply(Ask::on(Lands { body: OUT, from: BODY }, work, Intent::ChangesFaces)) else {
+    for Asked { name, work, on } in [
+        Asked { name: "the bevel 12 x 6", work: bevel, on: On::Block },
+        Asked { name: "every edge of the cylinder R12", work: rounding, on: On::Cylinder },
+    ] {
+        let kernel = match on {
+            On::Block => &mut k,
+            On::Cylinder => &mut round,
+        };
+        let Err(refused) = kernel.apply(Ask::on(Lands { body: OUT, from: BODY }, work, Intent::ChangesFaces)) else {
             faults.push(format!("{name}: landed"));
             continue;
         };

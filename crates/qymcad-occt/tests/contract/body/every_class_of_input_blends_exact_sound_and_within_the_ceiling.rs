@@ -356,8 +356,9 @@ fn class_rows() -> Vec<Row> {
     rows
 }
 
-/// The outer rim of the top of the tube, at its back - away from the seam of its round faces.
-const TUBE_RIM: &[Point3] = &[Point3 { x: 0.0, y: 10.0, z: 10.0 }];
+/// The outer rim of the top of the tube, by the point an edge is found at: the middle of a whole circle stands
+/// opposite its seam (+X), so (-10, 0, 10); a point at the back of the rim lies nearer the middle of the inner rim.
+const TUBE_RIM: &[Point3] = &[Point3 { x: -10.0, y: 0.0, z: 10.0 }];
 
 /// The rim of a tube of radii 10 and 8, 10 high, blended outside: the section the blend takes swept round the axis at
 /// the radius of its centroid (Pappus). A bevel of 2 takes the triangle 2 x 2 / 2 at 10 - 2/3; a rounding R1 takes

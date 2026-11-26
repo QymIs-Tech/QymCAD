@@ -53,8 +53,8 @@ fn rounded_at(shift: f64) -> Came {
     let lower = Work::Prism(PrismAsk {
         profiles: half_disc(),
         reach: qymcad_kernel_port::PrismReach::Span(qymcad_kernel_port::ToolSpan {
-            start: Length::mm(0.0),
-            length: Length::mm(-300.0),
+            start: Length::mm(-300.0),
+            length: Length::mm(300.0),
             ends: qymcad_kernel_port::ToolEnds::Kept,
         }),
         combine: Combine::NewBody,

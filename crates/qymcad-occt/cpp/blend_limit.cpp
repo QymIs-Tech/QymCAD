@@ -32,6 +32,7 @@
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <ChFi3d.hxx>
+#include <ChFiDS_TypeOfConcavity.hxx>
 #include <GC_MakeArcOfCircle.hxx>
 #include <TopExp.hxx>
 #include <TopoDS_Shape.hxx>
@@ -247,17 +248,33 @@ Joint joint_of(const TopoDS_Shape& edge, const QymShapeAncestors& faces_of) {
                                                                                                : Joint::Sharp;
 }
 
+/// How the faces of `edge` meet across it: convex, concave, or neither told.
+ChFiDS_TypeOfConcavity concavity_of(const TopoDS_Shape& edge, const QymShapeAncestors& faces_of) {
+    const TopoDS_Edge& e = TopoDS::Edge(edge);
+    if (BRep_Tool::Degenerated(e) || !faces_of.Contains(e) || faces_of.FindFromKey(e).Extent() != 2)
+        return ChFiDS_Other;
+    const QymShapeList& faces = faces_of.FindFromKey(e);
+    return ChFi3d::DefineConnectType(e, TopoDS::Face(faces.First()), TopoDS::Face(faces.Last()), Precision::Angular(),
+                                     false);
+}
+
 /// Whether a tangent edge runs on from `edge` at one of its ends, as the kernel's walk of a tangent chain finds one: at
-/// the vertex a sharp edge beside it, and every other edge there a smooth joint.
-bool runs_on(const TopoDS_Edge& edge, const QymShapeAncestors& faces_of, const QymShapeAncestors& edges_at) {
+/// the vertex a sharp edge beside it its faces meet alike across (convex on convex, concave on concave), and every
+/// other edge there a smooth joint. The convex outline of the top of a plate tangent to the concave root of a boss on
+/// its round corner does not run the root on: the kernel's bevel of the root alone builds there.
+bool runs_on(const TopoDS_Edge& edge, const QymShapeAncestors& faces_of, const QymShapeAncestors& edges_at,
+             const QymShapeSet& asked) {
     TopoDS_Vertex first;
     TopoDS_Vertex last;
     TopExp::Vertices(edge, first, last);
+    const ChFiDS_TypeOfConcavity own = concavity_of(edge, faces_of);
     for (const TopoDS_Vertex& v : {first, last}) {
         if (v.IsNull() || !edges_at.Contains(v)) continue;
         const QymShapeList& at = edges_at.FindFromKey(v);
         for (const TopoDS_Shape& next : at) {
             if (next.IsSame(edge) || joint_of(next, faces_of) != Joint::Sharp) continue;
+            // an edge asked too runs on nothing: the root of a boss split by the seam of its wall is asked whole
+            if (concavity_of(next, faces_of) != own || asked.Contains(next)) continue;
             bool rest_smooth = true;
             for (const TopoDS_Shape& other : at)
                 if (!other.IsSame(edge) && !other.IsSame(next) && joint_of(other, faces_of) != Joint::Smooth)
@@ -393,8 +410,12 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
         if (ask->chain == QymChainReach::Tangent) {
             QymShapeAncestors edges_at;
             TopExp::MapShapesAndAncestors(body.shape, TopAbs_VERTEX, TopAbs_EDGE, edges_at);
+            QymShapeSet asked;
             for (const QymLimitEdge& one : edges)
-                if (runs_on(one.edge, faces_of, edges_at)) return refused("a tangent edge runs on from an edge asked");
+                asked.Add(one.edge);
+            for (const QymLimitEdge& one : edges)
+                if (runs_on(one.edge, faces_of, edges_at, asked))
+                    return refused("a tangent edge runs on from an edge asked");
         } else if (ask->chain == QymChainReach::Asked) {
             // the prisms cut every end square: an end stopped inside its tangent chain takes that cut only where the
             // faces of the chain keep one angle, the rule the kernel's blend is held to (`qym_stop_angle_held`)

@@ -34,7 +34,7 @@ fn worst_jump(section: FilletSection) -> f64 {
         .edges(2)
         .into_iter()
         .filter(|e| {
-            e.edge.middle.z.abs() < 1e-6 && ((e.edge.middle.x - 9.0).hypot(e.edge.middle.y) - 19f64.sqrt()).abs() < 1e-3
+            e.edge.middle.z.abs() < 1e-6 && ((e.edge.middle.x - 9.0).hypot(e.edge.middle.y) - 10.0).abs() < 1e-3
         })
         .map(|e| e.edge.name)
         .collect();

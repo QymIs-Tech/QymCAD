@@ -1,8 +1,8 @@
-//! A BLEND THE KERNEL DOES NOT BUILD NAMES THE EDGES IT STOPPED AT, each with its cause, and those edges only: the
-//! edges lying in the top and the bottom of a body rounded past their faces kept on their surface (the upright edges of the plate hold the
-//! radius along its faces of 20), the one edge of a bevel. A table of refusals of no start on the faces - every edge of
-//! a plate 20 x 20 x 2 rounded R2.1, past its thickness, every edge of a cylinder 5 x 10 rounded R12, the top front
-//! edge of a block of 10 bevelled 12 x 1, and bevelled 12 alike, which says its leg. Roundings of neighbouring edges
+//! A BLEND THE KERNEL DOES NOT BUILD NAMES THE EDGES IT STOPPED AT, each with its cause, and those edges only. Every
+//! edge of a plate 20 x 20 x 2 rounded R2.1 kept on its surface, past its thickness: the top and the bottom edges are cut
+//! by the face beyond, every stripe starts, and every edge is named at the corners of three. Refusals of no start on the
+//! faces: every edge of a cylinder 5 x 10 rounded R12 (its edges in the top and the bottom), the top front edge of a
+//! block of 10 bevelled 12 x 1, and bevelled 12 alike, which says its leg. Roundings of neighbouring edges
 //! crossing are named by the kernel too (its own test); on the plate they cross only at R1.05 to R1.3, where the kernel
 //! builds them and the body is refused for its tolerance, and from R1.6 the body comes out not sound, no edge named.
 
@@ -35,12 +35,21 @@ enum Body {
 /// The blend a case asks.
 #[derive(Clone, Copy, Debug)]
 enum Blend {
-    /// Every edge rounded at this radius.
-    EveryEdge { radius: f64 },
+    /// Every edge rounded at this radius, the edges named those of `named`.
+    EveryEdge { radius: f64, named: Named },
     /// The top front edge bevelled with these legs.
     TopFront { first: f64, second: f64 },
     /// The top front edge bevelled with one leg.
     TopFrontEqual { leg: f64 },
+}
+
+/// Which edges of a blend of every edge the kernel names.
+#[derive(Clone, Copy, Debug)]
+enum Named {
+    /// The edges lying in the top and the bottom of the body.
+    Lying,
+    /// Every edge.
+    Every,
 }
 
 /// One refusal of the table: the body, the blend, and the cause every edge named is to carry.
@@ -53,8 +62,14 @@ struct Case {
 
 /// The refusals over the causes the kernel tells.
 const CASES: [Case; 4] = [
-    Case { body: Body::Plate, blend: Blend::EveryEdge { radius: 2.1 }, why: BlendStage::NoStart },
-    Case { body: Body::Cylinder, blend: Blend::EveryEdge { radius: 12.0 }, why: BlendStage::NoStart },
+    // the top and the bottom edges of the plate, wider than its sides, are cut by the face beyond their far edge on
+    // their surface and every stripe starts: the corners of three fail, every edge named there
+    Case { body: Body::Plate, blend: Blend::EveryEdge { radius: 2.1, named: Named::Every }, why: BlendStage::Corner },
+    Case {
+        body: Body::Cylinder,
+        blend: Blend::EveryEdge { radius: 12.0, named: Named::Lying },
+        why: BlendStage::NoStart,
+    },
     Case { body: Body::Block, blend: Blend::TopFront { first: 12.0, second: 1.0 }, why: BlendStage::NoStart },
     Case { body: Body::Block, blend: Blend::TopFrontEqual { leg: 12.0 }, why: BlendStage::NoStart },
 ];
@@ -104,7 +119,7 @@ fn work_of(k: &Kernel, blend: Blend) -> Asked {
         })
     };
     match blend {
-        Blend::EveryEdge { radius } => {
+        Blend::EveryEdge { radius, named } => {
             let work = Work::Fillet(FilletAsk {
                 spans: Vec::new(),
                 partial: qymcad_kernel_port::FilletPartial::Whole,
@@ -116,7 +131,13 @@ fn work_of(k: &Kernel, blend: Blend) -> Asked {
                 corner: FilletCorner::Ball,
                 section: FilletSection::Circular,
             });
-            Asked { work, named: lying(k) }
+            let named = match named {
+                Named::Lying => lying(k),
+                Named::Every => {
+                    k.edges(ASKED).into_iter().filter(|e| e.junction != Junction::Seam).map(|e| e.edge.name).collect()
+                }
+            };
+            Asked { work, named }
         }
         Blend::TopFront { first, second } => {
             let edge = top_front();
@@ -181,7 +202,7 @@ fn a_rounding_built_and_refused_for_its_body_names_the_edges_whose_faces_are_at_
     for radius in [1.1, 1.6] {
         let mut k = Kernel::new();
         land(&mut k, Body::Plate);
-        let Asked { work, .. } = work_of(&k, Blend::EveryEdge { radius });
+        let Asked { work, .. } = work_of(&k, Blend::EveryEdge { radius, named: Named::Lying });
         let on_plate: HashSet<NameId> = k.edges(ASKED).into_iter().map(|e| e.edge.name).collect();
         let named: Vec<NameId> = match k.apply(Ask::on(Lands { body: OUT, from: ASKED }, work, Intent::ChangesFaces)) {
             Err(refused) => {

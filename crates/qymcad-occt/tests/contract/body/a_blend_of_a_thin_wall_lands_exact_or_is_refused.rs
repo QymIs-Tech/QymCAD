@@ -4,8 +4,9 @@
 //! taken off once (726.430669 mm^3, the face they ate taken out), bevelled 2 the prisms less their pyramid at the
 //! corner; both uprights rounded or bevelled land the volume of the L, a round or a bevel more for each. A straight
 //! wall 20 x 2 x 10: both edges of its top rounded R1 (half the thickness) make a half-round top, bevelled 1 a roof;
-//! one edge rounded or bevelled 2 takes the whole top; both rounded or bevelled 2 would cross on the top and are
-//! refused, as is one edge past the thickness.
+//! one edge rounded or bevelled 2 takes the whole top; both rounded 2 meet in a ridge along the middle of the top,
+//! the wall with the upper half of the lens of the two circles; both bevelled 2 cross on the top and are refused; one
+//! edge rounded past the thickness rolls on the far edge of the top.
 
 use std::f64::consts::PI;
 
@@ -192,7 +193,7 @@ fn wall_rows() -> Vec<Row> {
             body: Body::Wall,
             at: &[WALL_FRONT, WALL_BACK],
             work: |e| fillet(e, T),
-            comes: Comes::Refused,
+            comes: Comes::Exactly(20.0 * (16.0 + 4.0 * PI / 3.0 - 1.732_050_807_568_877_2)),
             faces: None,
         },
         Row {
@@ -208,7 +209,8 @@ fn wall_rows() -> Vec<Row> {
             body: Body::Wall,
             at: &[WALL_FRONT],
             work: |e| fillet(e, T * 1.01),
-            comes: Comes::Refused,
+            // rolled on the far edge of the top, the ball touching the front and that edge
+            comes: Comes::Exactly(382.490_747),
             faces: None,
         },
     ]

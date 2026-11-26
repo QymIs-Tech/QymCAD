@@ -28,6 +28,8 @@ const ROUND: f64 = 1.0 - PI / 4.0;
 const LEAN_WITHIN: f64 = 0.03;
 /// How far the same rounding asked from the other end of its edge may stand off, as a share of what it takes.
 const SAME_WITHIN: f64 = 1e-9;
+/// How near a straight law laid stands to the sections integrated along it: 3.7e-8 measured, of the walk's fit.
+const STRAIGHT_WITHIN: f64 = 1e-6;
 
 /// One piece of a law: the radius at its two ends and its length.
 #[derive(Clone, Copy)]
@@ -99,8 +101,14 @@ fn a_radius_at_a_point_along_every_edge_is_laid_there_from_either_end() {
                         transition,
                     );
                 match (&from_start, &from_end) {
+                    // a smooth law is laid by a curve through its points, its ball leaning off the sections, so it
+                    // takes at least the law; a straight one is laid exactly (3.7e-8 off it)
                     (Ok(a), Ok(b))
-                        if (a - b).abs() <= SAME_WITHIN * a && *a >= want && (a - want) / want <= LEAN_WITHIN => {}
+                        if (a - b).abs() <= SAME_WITHIN * a
+                            && match transition {
+                                RadiusTransition::Smooth => *a >= want && (a - want) / want <= LEAN_WITHIN,
+                                RadiusTransition::Straight => (a - want).abs() <= STRAIGHT_WITHIN * want,
+                            } => {}
                     _ => faults.push(format!(
                         "edge {i}, {transition:?} at {share}: from its start {from_start:?}, from its end {from_end:?}, \
                          the law {want}"

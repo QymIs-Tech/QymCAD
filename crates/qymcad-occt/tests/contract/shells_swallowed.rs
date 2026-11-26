@@ -261,8 +261,9 @@ fn a_wall_thinner_than_part_of_a_varying_rounding_rounds_its_inner_edge_where_th
         let sharp = came.as_ref().is_ok_and(|landed| {
             landed.notes.iter().any(|note| matches!(note, qymcad_kernel_port::LandingNote::InnerRoundingSharp { .. }))
         });
-        let cavity = k.volume(3) - k.volume(WALL + 30);
-        if !sound || sharp || (cavity - row.cavity).abs() > 1e-2 {
+        // a shell refused holds no body to measure: its refusal is the fault
+        let cavity = if came.is_ok() { k.volume(3) - k.volume(WALL + 30) } else { f64::NAN };
+        if !sound || sharp || (cavity - row.cavity).abs() > 1e-2 || cavity.is_nan() {
             faults.push(format!(
                 "{}: cavity {cavity:.4} of {:.4}, sound {sound}, said sharp {sharp}, {:?}",
                 row.name,
