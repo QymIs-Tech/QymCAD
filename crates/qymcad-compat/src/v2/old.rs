@@ -9,7 +9,7 @@ pub(crate) mod names;
 pub(crate) mod shape;
 pub(crate) mod sketch;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
@@ -210,6 +210,35 @@ pub(crate) struct DocumentFile {
     pub(crate) placed_refs: Vec<u64>,
     #[serde(default)]
     pub(crate) node_warnings: BTreeMap<u64, Warning>,
+    /// The nodes the released program refused in its last rebuild; what it said is not read - this build says its
+    /// own refusal when it rebuilds them.
+    #[serde(default, deserialize_with = "keys_only")]
+    pub(crate) node_errors: BTreeSet<u64>,
+}
+
+/// The keys of a map read, its values skipped unread: the nodes of `node_errors`, whose words this build does not say.
+fn keys_only<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<BTreeSet<u64>, D::Error> {
+    reader.deserialize_map(KeysOnly)
+}
+
+/// The reader of the keys of a map ([`keys_only`]).
+struct KeysOnly;
+
+impl<'de> serde::de::Visitor<'de> for KeysOnly {
+    type Value = BTreeSet<u64>;
+
+    fn expecting(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("a map of nodes")
+    }
+
+    fn visit_map<M: serde::de::MapAccess<'de>>(self, mut map: M) -> Result<BTreeSet<u64>, M::Error> {
+        let mut keys = BTreeSet::new();
+        while let Some(key) = map.next_key::<u64>()? {
+            let _skipped: serde::de::IgnoredAny = map.next_value()?;
+            keys.insert(key);
+        }
+        Ok(keys)
+    }
 }
 
 /// A warning the released program kept beside a node from its last rebuild. Only these four were ever put there: the

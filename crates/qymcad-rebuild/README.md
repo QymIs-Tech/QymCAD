@@ -27,7 +27,9 @@ before its first rebuild lands.
   body wanted in the kernel session, loaded from the bundle's blobs only when wanted; a kernel question asked once
   the bodies it reads are there
 - `Rebuilder::moved`, `Moved`, `FrameOf` - the head moved in what only part of the derived data reads, and as much derived again: nothing for what no node reads, the assembly alone over the bodies last derived for a frame of a gesture
-- `Rebuilder::take_from_file` - the bodies a file of an earlier schema kept, taken as landed by the next run
+- `Rebuilder::take_from_file`, `KeptVerdicts` - the bodies a file of an earlier schema kept, taken as landed by the next
+  run, with the verdicts the file kept of its nodes: the warnings it said and the nodes it refused, a refused node
+  opening refused on the body the file kept
 - `Rebuilder::hold`, `Settle::Held` - a sketch open: only the nodes it stands on are built, the rest is held at the memo
   and built once the sketch is closed
 - `Derived::whole` - whether every node was built for the revision, none held for a sketch open: what an export and a plugin's snapshot wait for

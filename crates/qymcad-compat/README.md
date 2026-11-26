@@ -31,6 +31,7 @@ moment it opens while the rebuild runs.
 - `KeptNames`, `KeptNames::body`, `KeptNames::ids` - the body of this build each old body id became, and the old ids that became one
 - `KeptNames::released` - every face and edge descriptor the released program wrote beside a body's shape, with the name of this build it translates to, for the kernel to load the kept shapes by
 - `KeptNames::held`, `KeptNames::table` - every face and edge name of the old table with its recipe, for the table of names the file opens with, and that table as a part of the old schema reads its faces by
+- `KeptNames::refused` - the nodes the released program refused in its last rebuild, by the node of schema 3
 - `KeptNames::warnings`, `KeptWarning` - the warnings the released program kept beside its nodes and showed in yellow on opening (edges of a blend dropped, a reference found by its place, an imported body kept as it came, a blend a hair short of its size)
 
 ## Must not

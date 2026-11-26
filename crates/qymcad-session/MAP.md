@@ -531,7 +531,7 @@ The trials a check and a preview ask the kernel for, off the window's thread, an
 - `pub(crate) struct FeatureAsk` - A node asked about by a check ([`TrialProbe::try_feature`]).
 - `enum Tried` - What a trial works on: a request run on a scratch history, or a body operation tried as it is.
 - `impl TrialAsk`
-  - `pub(crate) fn of_request(request: &OpRequest) -> TrialAsk` - The ask of the preview of `request`.
+  - `pub(crate) fn of_request(view: DocView<'_>, request: &OpRequest) -> TrialAsk` - The ask of the preview of `request`.
   - `fn work(&self) -> Tried` - What the trial works on.
 - `pub(crate) struct Stamp` - The revisions an answer holds for: the document's and the derived data's.
 - `pub(crate) struct TrialDone` - The answer of one trial.
@@ -587,7 +587,8 @@ The trials a check and a preview ask the kernel for, off the window's thread, an
 - `fn kernel_trial(work: &TrialWork, op: &BodyOperation, watch: &JobWatch<'_>) -> Found` - The kernel's trial of `op`, without waiting for the session.
 - `fn part_world(work: &TrialWork) -> qymcad_math::Placement` - Where the part the trial works in stands in the world: the trial's body and what is asked of it are laid in the frame of the part.
 - `const RIBBON_STATIONS: u32` - How many sections a ribbon of a ghost is asked at along an edge, from end to end: 24 lay an edge that is a quarter circle of R5 in 23 chords, each within 0.003 mm of the arc - finer than a line of the view at the zoom an edge is picked at.
-- `fn ghost_of(work: &TrialWork, op: &BodyOperation, kernel: &KernelRefusal) -> Option<Ghost>` - THE GHOST OF A ROUNDING THE KERNEL REFUSED, asked right after its trial: the ribbon of its radius along each edge the refusal names, where the person sees it run past a face.
+- `enum GhostAsked` - What the kernel answered of the ghost of a refused rounding.
+- `fn ghost_of(work: &TrialWork, op: &BodyOperation, kernel: &KernelRefusal) -> GhostAsked` - THE GHOST OF A ROUNDING THE KERNEL REFUSED, asked right after its trial: the ribbon of its radius along each edge the refusal names, where the person sees it run past a face.
 - `fn first_legs(work: &TrialWork, op: &BodyOperation) -> Vec<FirstLeg>` - The face the first leg of each edge of the chamfer `op` lies on, asked of the kernel right after its trial: the work the rebuild translated, its edges flipped already resolved.
 - `fn fresh_faces(derived: &Derived, op: &BodyOperation, trial: &TrialOutcome) -> Arc<[Triangle3]>` - The triangles of the faces of the body `trial` lands that the body `op` works on does not have, by name: what the node adds.
 - `fn tried(work: &TrialWork, ask: &TrialAsk, watch: &JobWatch<'_>) -> Found` - Tries a body operation as it is, or runs a request on a scratch history and tries the node it makes or changes.

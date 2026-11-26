@@ -2,7 +2,7 @@
 //! the embedded originals, the properties and the settings, and the counts of what the bodies of schema 2 held that
 //! schema 3 keeps nowhere.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use qymcad_doc::{
@@ -565,14 +565,7 @@ fn body_name(text: &str, place: usize) -> Name {
 pub(crate) fn warnings(old: &OldDocument, built: &Built) -> BTreeMap<Id<Node>, KeptWarning> {
     let mut kept = BTreeMap::new();
     for (raw, warning) in &old.node_warnings {
-        // a sketch or a datum shared its id with its node in schema 2; its node of schema 3 has an id of its own and
-        // holds the record by the old id
-        let holds = |node: &Node| record_held(&node.kind) == Some(*raw);
-        let same = id::<Node>(*raw).ok().filter(|node| built.timeline.nodes.contains_key(node));
-        let Some(node) = same.or_else(|| built.timeline.nodes.values().find(|node| holds(node)).map(|node| node.id))
-        else {
-            continue;
-        };
+        let Some(node) = kept_node(*raw, built) else { continue };
         let said = match *warning {
             OldWarning::EdgesDropped { asked, dropped } => KeptWarning::EdgesDropped { asked, dropped },
             OldWarning::RefFoundByPlace => KeptWarning::FoundByPlace,
@@ -582,6 +575,20 @@ pub(crate) fn warnings(old: &OldDocument, built: &Built) -> BTreeMap<Id<Node>, K
         let _kept = kept.insert(node, said);
     }
     kept
+}
+
+/// THE NODES THE RELEASED PROGRAM REFUSED in its last rebuild, among those the step keeps, by the node of schema 3:
+/// they open refused, standing on the bodies the file kept.
+pub(crate) fn refused(old: &OldDocument, built: &Built) -> BTreeSet<Id<Node>> {
+    old.node_errors.iter().filter_map(|raw| kept_node(*raw, built)).collect()
+}
+
+/// The node of schema 3 the old node `raw` became: a sketch or a datum shared its id with its node in schema 2; its
+/// node of schema 3 has an id of its own and holds the record by the old id.
+fn kept_node(raw: u64, built: &Built) -> Option<Id<Node>> {
+    let holds = |node: &Node| record_held(&node.kind) == Some(raw);
+    let same = id::<Node>(raw).ok().filter(|node| built.timeline.nodes.contains_key(node));
+    same.or_else(|| built.timeline.nodes.values().find(|node| holds(node)).map(|node| node.id))
 }
 
 /// The old id of the sketch or datum a node holds.

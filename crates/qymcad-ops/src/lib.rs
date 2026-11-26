@@ -76,7 +76,9 @@ pub use clip::clip_refusal;
 pub use door::*;
 pub use drag_snap::{DragSnap, DragSteps};
 pub use facts::*;
-pub use feature::{DatumBase, DatumOn, OffsetBy, OffsetFrom, OffsetLaid, datum_base_refusal, offset_plane};
+pub use feature::{
+    DatumBase, DatumOn, OffsetBy, OffsetFrom, OffsetLaid, datum_base_refusal, offset_plane, trial_place_of,
+};
 pub use fields::*;
 pub use named::value_key_of;
 pub use operation::*;

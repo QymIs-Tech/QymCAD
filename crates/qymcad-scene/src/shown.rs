@@ -240,7 +240,8 @@ impl<'a> Rules<'a> {
             derived.node(feature).map(|n| n.outputs.iter().copied().collect()).unwrap_or_default();
         let mut walk: Vec<BodyKey> = hidden.iter().copied().collect();
         while let Some(body) = walk.pop() {
-            let consumer = derived.body(body).and_then(|b| b.consumed_by);
+            // a user the document no longer holds hides nothing: its outputs are gone already
+            let consumer = derived.body(body).and_then(|b| b.consumed_by).filter(|c| self.view.node(*c).is_some());
             for output in consumer.and_then(|c| derived.node(c)).map(|n| n.outputs.as_slice()).unwrap_or_default() {
                 if hidden.insert(*output) {
                     walk.push(*output);
@@ -366,7 +367,11 @@ impl<'a> Rules<'a> {
         {
             return Shown::No(HiddenBecause::EditedAway { feature });
         }
+        // used up only while the node using it stands in the document: until the rebuild after a deletion lands, the
+        // derived data still names the deleted node as the user. Reported behaviour: the last rounding of a part
+        // deleted, the part drawn nothing.
         if let Some(by) = body.consumed_by
+            && self.view.node(by).is_some()
             && !self.edit_sources.contains(&key)
         {
             return Shown::No(HiddenBecause::Consumed { by });

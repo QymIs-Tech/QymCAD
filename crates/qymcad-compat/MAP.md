@@ -12,6 +12,7 @@ THE BODIES A SCHEMA-2 BUNDLE KEPT BESIDE ITS DOCUMENT, in the names of this buil
   - `pub fn body(&self, id: u64) -> Option<BodyRef>` - The body of schema 3 the old body `id` became, when its node was kept.
   - `pub fn released(&self) -> &[ReleasedName]` - THE NAMES THE SHAPES THE BUNDLE KEPT ARE READ BY: every descriptor the released program wrote beside a face or an edge of a body's blob, with the name of this build it translates to (`qymcad_kernel_port::KernelSession::load_released`).
   - `pub fn warnings(&self) -> &BTreeMap<Id<Node>, KeptWarning>` - The warnings the file kept beside its nodes, by the node of schema 3.
+  - `pub fn refused(&self) -> &BTreeSet<Id<Node>>` - The nodes the released program refused in its last rebuild, by the node of schema 3.
   - `pub fn ids(&self) -> impl Iterator<Item = u64> + '_` - The old body ids that became a body, in the order of the ids.
   - `pub fn held(&self) -> Vec<NewName>` - EVERY FACE AND EDGE NAME OF THE OLD TABLE, each with its recipe: what the references of the document hold, for the table of names the file opens with.
   - `pub fn table(&self) -> NameTable` - The table of names of [`KeptNames::held`], taken as the file has them: what a part of the old schema reads its faces by when it comes in without a cache of its own.
@@ -181,6 +182,12 @@ The document of schema 2 as its own serde types, copied from the build that wrot
 - `pub(crate) struct NamedDim` - A name given to a value of a sketch or of a node.
 - `pub(crate) struct SourceFile` - The embedded original of an import; its bytes lie under `sources/<id>.<ext>`.
 - `pub(crate) struct DocumentFile` - The text `document.ron` of a schema-2 bundle.
+- `fn keys_only<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<BTreeSet<u64>, D::Error>` - The keys of a map read, its values skipped unread: the nodes of `node_errors`, whose words this build does not say.
+- `struct KeysOnly` - The reader of the keys of a map ([`keys_only`]).
+- `impl<'de> serde::de::Visitor<'de> for KeysOnly`
+  - `type Value`
+  - `fn expecting(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result`
+  - `fn visit_map<M: serde::de::MapAccess<'de>>(self, mut map: M) -> Result<BTreeSet<u64>, M::Error>`
 - `pub(crate) enum Warning` - A warning the released program kept beside a node from its last rebuild.
 
 ## `qymcad_compat::v2::to_v3::apart`
@@ -550,6 +557,8 @@ The parts of the document beside the records: the parameters, the names given to
 - `pub(crate) fn body_marks(cx: &Ctx<'_>) -> BodyMarks` - WHAT THE STEP KEEPS OF THE BODIES, by the body each old body became: the released program named a body when it made it ("name-body#9", its turn among every body made by then) and showed that name, translated, ever after; a name the person typed is kept as typed.
 - `fn body_name(text: &str, place: usize) -> Name` - The name of schema 3 of an old body's name, the body standing at `place` in the old list.
 - `pub(crate) fn warnings(old: &OldDocument, built: &Built) -> BTreeMap<Id<Node>, KeptWarning>` - THE WARNINGS THE FILE KEPT beside the nodes the step keeps, by the node of schema 3: the released program showed them in yellow from the moment the file opened, before any rebuild.
+- `pub(crate) fn refused(old: &OldDocument, built: &Built) -> BTreeSet<Id<Node>>` - THE NODES THE RELEASED PROGRAM REFUSED in its last rebuild, among those the step keeps, by the node of schema 3: they open refused, standing on the bodies the file kept.
+- `fn kept_node(raw: u64, built: &Built) -> Option<Id<Node>>` - The node of schema 3 the old node `raw` became: a sketch or a datum shared its id with its node in schema 2; its node of schema 3 has an id of its own and holds the record by the old id.
 - `fn record_held(kind: &FeatureKind) -> Option<u64>` - The old id of the sketch or datum a node holds.
 - `pub(crate) fn bodies_left(cx: &mut Ctx<'_>)` - The counts of what the bodies of schema 2 held that schema 3 keeps nowhere: a name given to a body whose node the step did not keep, a body brought in from a mesh with no step that makes it.
 

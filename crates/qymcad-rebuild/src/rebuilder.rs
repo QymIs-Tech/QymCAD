@@ -31,8 +31,8 @@ use qymcad_threads::ThreadBudget;
 use crate::derive::{Given, derive_from};
 use crate::derived::{Settle, ShapesNow};
 use crate::{
-    AskAnswer, BodyKey, Derived, EmbeddedFiles, FrameOf, ImportReads, KeptNote, KernelHost, RebuildEnd, RebuildReport,
-    RebuildWatch, ShapeHeld, Sheetness,
+    AskAnswer, BodyKey, Derived, EmbeddedFiles, FrameOf, ImportReads, KeptVerdicts, KernelHost, RebuildEnd,
+    RebuildReport, RebuildWatch, ShapeHeld, Sheetness,
 };
 
 /// A run holds the kernel session: what the session's pool cannot move under.
@@ -167,8 +167,8 @@ pub struct Rebuilder {
     settled_for: Option<DocRev>,
     /// The bodies a file kept, held by the session and not yet derived ([`Rebuilder::take_from_file`]).
     from_file: Arc<BTreeSet<BodyKey>>,
-    /// The warnings the same file kept beside its nodes, said by the run that takes its bodies.
-    kept_notes: Arc<BTreeMap<Id<qymcad_doc::Node>, KeptNote>>,
+    /// The verdicts the same file kept of its nodes, said by the run that takes its bodies.
+    kept: Arc<KeptVerdicts>,
     /// The sketch open for editing: a run builds only the nodes it stands on ([`crate::Settle`] `Held`).
     hold: Option<Id<qymcad_doc::SketchRec>>,
 }
@@ -210,7 +210,7 @@ impl Rebuilder {
             tried: Tried::default(),
             settled_for: None,
             from_file: Arc::new(BTreeSet::new()),
-            kept_notes: Arc::new(BTreeMap::new()),
+            kept: Arc::new(KeptVerdicts::default()),
             hold: None,
         }
     }
@@ -225,11 +225,11 @@ impl Rebuilder {
 
     /// THE BODIES A FILE KEPT, now held by the session (`KernelSession::load_released`): the next run derives every
     /// node as it does, but a node whose bodies these are takes them as landed instead of running its operation. Once
-    /// a run of every node lands, they are derived and the runs after it build by the operations again. `notes` are the
-    /// warnings the file kept beside its nodes: that run says them for the nodes it builds as asked.
-    pub fn take_from_file(&mut self, bodies: BTreeSet<BodyKey>, notes: BTreeMap<Id<qymcad_doc::Node>, KeptNote>) {
+    /// a run of every node lands, they are derived and the runs after it build by the operations again. `kept` are the
+    /// verdicts the file kept of its nodes: that run says them ([`KeptVerdicts`]).
+    pub fn take_from_file(&mut self, bodies: BTreeSet<BodyKey>, kept: KeptVerdicts) {
         self.from_file = Arc::new(bodies);
-        self.kept_notes = Arc::new(notes);
+        self.kept = Arc::new(kept);
         self.everything();
     }
 
@@ -419,7 +419,7 @@ impl Rebuilder {
             imports: Arc::clone(&self.imports),
             blobs: Arc::clone(&self.blobs),
             from_file: Arc::clone(&self.from_file),
-            kept_notes: Arc::clone(&self.kept_notes),
+            kept: Arc::clone(&self.kept),
             hold: self.hold,
         };
         let job = move |watch: &JobWatch<'_>| JobEnd::Finished(T::from(Rebuilt { derived: given.run(watch) }));
@@ -486,7 +486,7 @@ impl Rebuilder {
                 self.memo = Arc::new(derived);
                 // the bodies a file kept are derived now: what is built next is built by the operations
                 self.from_file = Arc::new(BTreeSet::new());
-                self.kept_notes = Arc::new(BTreeMap::new());
+                self.kept = Arc::new(KeptVerdicts::default());
                 self.forget_held();
                 let current = self.head.as_ref().is_some_and(|h| self.memo.for_doc() == Some(h.rev));
                 current.then(|| Arc::clone(&self.memo))
@@ -597,7 +597,7 @@ struct RunGiven {
     imports: Arc<ImportReads>,
     blobs: Arc<BTreeMap<KernelKey, BodyBlob>>,
     from_file: Arc<BTreeSet<BodyKey>>,
-    kept_notes: Arc<BTreeMap<Id<qymcad_doc::Node>, KeptNote>>,
+    kept: Arc<KeptVerdicts>,
     hold: Option<Id<qymcad_doc::SketchRec>>,
 }
 
@@ -611,7 +611,7 @@ impl RunGiven {
             files: self.files.as_ref(),
             imports: self.imports.as_ref(),
             from_file: self.from_file.as_ref(),
-            kept_notes: self.kept_notes.as_ref(),
+            kept: self.kept.as_ref(),
         };
         let given = Given { blobs: &self.blobs, hold: self.hold };
         self.kernel.with(|session| {

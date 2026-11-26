@@ -319,6 +319,13 @@ fn tried(ctx: &CheckCtx<'_>, kind: &FeatureKind, stand: Stand) -> Option<Refusal
     }
 }
 
+/// WHERE THE TRIAL OF A CHANGE OF `node` PUTS IT: right below the node above it ([`trial_place`]), so the trial of the
+/// check and the trial of the preview are one trial, keyed alike. `None` for a node the timeline does not hold.
+#[must_use]
+pub fn trial_place_of(view: DocView<'_>, node: Id<Node>) -> Option<NodePlace> {
+    trial_place(view, Above::Node(node))
+}
+
 /// Where the trial puts the node: the place asked for a new node; right below the node above it for an operation
 /// replaced, so the trial builds on the body the node itself works on, and first in the timeline for a node that
 /// stands first (a primitive or an import, which read nothing built above them, are tried on their own).

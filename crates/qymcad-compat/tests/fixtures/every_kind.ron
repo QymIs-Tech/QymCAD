@@ -333,7 +333,7 @@
     edge_refs: {212: [(id: 1610612736, at: (1.0, 2.0, 3.0), dir: (1.0, 0.0, 0.0))]},
     face_refs: {216: [(id: 1073741825, at: (0.0, 0.0, 10.0), dir: (0.0, 0.0, 1.0))]},
     rollback: Some(32),
-    node_errors: {},
+    node_errors: {212: FilletRadiusTooBig(radius: 2.0, issues: [(edge: 1610612736, takes_up_to: Some(0.5))], smooth_skipped: 1), 9999: ImportFailed("gone")},
     node_warnings: {},
     placed_refs: [212],
 )

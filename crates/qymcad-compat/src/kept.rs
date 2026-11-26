@@ -8,7 +8,7 @@
 //! no recipe (a positional number of the old kernel) is shown under a name of its body and its number, which no
 //! reference holds; the rebuild names it when it lands.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
@@ -35,6 +35,8 @@ pub struct KeptNames {
     pub(crate) released: Vec<ReleasedName>,
     /// The warnings the file kept beside the nodes the step kept, from the released program's last rebuild.
     pub(crate) warnings: BTreeMap<Id<Node>, KeptWarning>,
+    /// The nodes the step kept that the released program refused in its last rebuild.
+    pub(crate) refused: BTreeSet<Id<Node>>,
 }
 
 /// A WARNING THE RELEASED PROGRAM KEPT beside a node (`node_warnings`): what it showed in yellow on opening the file,
@@ -75,6 +77,12 @@ impl KeptNames {
     #[must_use]
     pub fn warnings(&self) -> &BTreeMap<Id<Node>, KeptWarning> {
         &self.warnings
+    }
+
+    /// The nodes the released program refused in its last rebuild, by the node of schema 3.
+    #[must_use]
+    pub fn refused(&self) -> &BTreeSet<Id<Node>> {
+        &self.refused
     }
 
     /// The old body ids that became a body, in the order of the ids.

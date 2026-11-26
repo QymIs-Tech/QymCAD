@@ -6,7 +6,7 @@
 //! The fields are private: a [`Derived`] is made only by [`crate::derive()`], so a reader cannot be handed one whose
 //! bodies, nodes and names disagree.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use qymcad_curve2::Curve;
@@ -242,6 +242,17 @@ impl Said for NodeNote {
             NodeNote::Kept(_) | NodeNote::FoundByPlace { .. } => Tone::Warning,
         }
     }
+}
+
+/// WHAT A FILE OF THE RELEASED PROGRAM KEPT of the verdicts of its last rebuild: the warnings beside its nodes, and the
+/// nodes it refused. The run that takes the file's bodies says them: a warning for a node built as asked, and a node
+/// the released program refused opens refused, standing on the body the file kept.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct KeptVerdicts {
+    /// The warnings, by node.
+    pub notes: BTreeMap<Id<Node>, KeptNote>,
+    /// The nodes refused.
+    pub refused: BTreeSet<Id<Node>>,
 }
 
 /// A WARNING THE RELEASED PROGRAM KEPT IN ITS FILE beside a node (`node_warnings`), in the words it said it with. The

@@ -27,7 +27,7 @@ use crate::imports::ImportReads;
 use crate::pass::Pass;
 use crate::plan::plan_of;
 use crate::sketch::foreign_seat;
-use crate::{BodyKey, Derived, KeptNote, NodeNote, NodeOutcome, RebuildEnd};
+use crate::{BodyKey, Derived, Kept, KeptVerdicts, NodeDerived, NodeNote, NodeOutcome, RebuildEnd, RebuildRefusal};
 
 /// THE FILES A DOCUMENT EMBEDS, read by the program's readers: the pieces of its mesh files and the exact format of
 /// its model files. The rebuild reads no file format itself; the session hands it this door.
@@ -56,9 +56,9 @@ pub struct RebuildWatch<'a> {
     /// The bodies a file kept, loaded into the session and not yet derived: their nodes take them as landed, the
     /// operation that made them not run again ([`crate::Rebuilder::take_from_file`]).
     pub from_file: &'a BTreeSet<BodyKey>,
-    /// The warnings the same file kept beside its nodes: a node built as asked by the run that takes the file's bodies
-    /// says the warning the file kept for it.
-    pub kept_notes: &'a BTreeMap<Id<qymcad_doc::Node>, KeptNote>,
+    /// The verdicts the same file kept of its nodes: a node built as asked by the run that takes the file's bodies says
+    /// the warning the file kept for it, and a node the released program refused stands refused on the body kept.
+    pub kept: &'a KeptVerdicts,
 }
 
 /// THE DERIVED DATA of the revision `state`, reusing every node of `memo` whose recipe key still matches, building the
@@ -190,10 +190,8 @@ struct Ended {
     held: Held,
 }
 
-/// The stages after the waves: consumed bodies, the body each part leaves, the session cleaned, the assembly solved,
-/// the report.
-fn finish(mut pass: Pass<'_>, kernel: &mut dyn KernelSession, watch: &RebuildWatch<'_>, ended: Ended) -> Derived {
-    let view = pass.view();
+/// Every body of the pass told the node that consumed it, where that node stands with a body of its own.
+fn mark_consumed(pass: &mut Pass<'_>) {
     let consumed = &pass.graph.chain.consumed;
     for (key, body) in &mut pass.bodies {
         body.consumed_by = None;
@@ -204,6 +202,54 @@ fn finish(mut pass: Pass<'_>, kernel: &mut dyn KernelSession, watch: &RebuildWat
             }
         }
     }
+}
+
+/// The assembly solved on the bodies of the pass, and whether a seat moved; with the nodes held the solve waits - it
+/// is the heavy part of a large assembly - and the assembly last solved stands.
+fn solved(pass: &Pass<'_>, watch: &RebuildWatch<'_>, held: Held) -> Solved {
+    if held == Held::Some {
+        return Solved { assembly: pass.memo.assembly().clone(), settle: Settle::Held };
+    }
+    let view = pass.view();
+    let anchors = place_anchors(&AnchorCtx {
+        on: OnBodies { view, bodies: &pass.bodies, names: &pass.names, solved: pass.memo.assembly() },
+        evaluation: &pass.state.evaluation,
+    });
+    let laid = LaidOn { datums: &pass.datums, bodies: &pass.bodies, names: &pass.names };
+    let assembly = solve_assembly(view, &pass.state.evaluation, anchors, &laid, watch.threads);
+    let moved = pass.graph.seats.iter().any(|(id, seat)| {
+        let now = view.node(*id).and_then(|node| foreign_seat(view, node, &assembly));
+        now.is_none_or(|now| !seat.same_seat(&now))
+    });
+    Solved { assembly, settle: if moved { Settle::Again } else { Settle::Settled } }
+}
+
+/// The verdicts a file kept said on the nodes built: its warning on a node built with none of its own; a node the
+/// released program refused took its body from the file, as the next rebuild keeps it as its last good build, and
+/// stands refused on it, as this build's rebuild leaves it.
+fn say_kept(nodes: &mut BTreeMap<Id<qymcad_doc::Node>, NodeDerived>, kept: &KeptVerdicts) {
+    for (node, note) in &kept.notes {
+        if let Some(derived) = nodes.get_mut(node)
+            && matches!(derived.outcome, NodeOutcome::Built)
+            && derived.notes.is_empty()
+        {
+            derived.notes.push(NodeNote::Kept(*note));
+        }
+    }
+    for node in &kept.refused {
+        if let Some(derived) = nodes.get_mut(node)
+            && matches!(derived.outcome, NodeOutcome::Built)
+        {
+            let refusal = RebuildRefusal::ReleasedRefused.of_node(*node);
+            derived.outcome = NodeOutcome::Failed { refusal, kept: Kept::LastGood };
+        }
+    }
+}
+
+/// The stages after the waves: consumed bodies, the body each part leaves, the session cleaned, the assembly solved,
+/// the report.
+fn finish(mut pass: Pass<'_>, kernel: &mut dyn KernelSession, watch: &RebuildWatch<'_>, ended: Ended) -> Derived {
+    mark_consumed(&mut pass);
     let position: BTreeMap<Id<qymcad_doc::Node>, usize> =
         pass.graph.order.iter().enumerate().map(|(at, id)| (*id, at)).collect();
     let mut part_bodies: BTreeMap<Id<ComponentRec>, BodyKey> = BTreeMap::new();
@@ -221,31 +267,8 @@ fn finish(mut pass: Pass<'_>, kernel: &mut dyn KernelSession, watch: &RebuildWat
             kernel.drop_body(gone);
         }
     }
-    // the assembly waits with the nodes held: its solve is the heavy part of a large assembly
-    let solved = if ended.held == Held::Some {
-        Solved { assembly: pass.memo.assembly().clone(), settle: Settle::Held }
-    } else {
-        let anchors = place_anchors(&AnchorCtx {
-            on: OnBodies { view, bodies: &pass.bodies, names: &pass.names, solved: pass.memo.assembly() },
-            evaluation: &pass.state.evaluation,
-        });
-        let laid = LaidOn { datums: &pass.datums, bodies: &pass.bodies, names: &pass.names };
-        let assembly = solve_assembly(view, &pass.state.evaluation, anchors, &laid, watch.threads);
-        let moved = pass.graph.seats.iter().any(|(id, seat)| {
-            let now = view.node(*id).and_then(|node| foreign_seat(view, node, &assembly));
-            now.is_none_or(|now| !seat.same_seat(&now))
-        });
-        Solved { assembly, settle: if moved { Settle::Again } else { Settle::Settled } }
-    };
-    let Solved { assembly, settle } = solved;
-    for (node, note) in watch.kept_notes {
-        if let Some(derived) = pass.nodes.get_mut(node)
-            && matches!(derived.outcome, NodeOutcome::Built)
-            && derived.notes.is_empty()
-        {
-            derived.notes.push(NodeNote::Kept(*note));
-        }
-    }
+    let Solved { assembly, settle } = solved(&pass, watch, ended.held);
+    say_kept(&mut pass.nodes, watch.kept);
     let mut report = pass.report;
     report.ended = if ended.stopped { RebuildEnd::Stopped } else { RebuildEnd::Done };
     report.spent = ended.started.elapsed();

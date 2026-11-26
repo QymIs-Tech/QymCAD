@@ -33,7 +33,8 @@ impl Size {
             | WorkKind::EntryEliminated
             | WorkKind::DenseEntry
             | WorkKind::LaneSpread
-            | WorkKind::BlendBuilt => 0,
+            | WorkKind::BlendBuilt
+            | WorkKind::BodyCopied => 0,
         }
     }
 }

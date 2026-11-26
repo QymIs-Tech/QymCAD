@@ -66,10 +66,13 @@ impl OpDoor for Session {
         if let Some(refusal) = self.check(request) {
             // a refusal the check read from the remembered trial of the kernel keeps the ghost that trial drew: the
             // answer of the preview is the only way the ghost reaches the tool
+            // the cause alone is compared: the check places a refusal of the whole node at the node, the trial
+            // leaves it whole
+            let ask = TrialAsk::of_request(host.history.head().view(), request);
             let ghost = tried_by_kernel(request)
-                .then(|| host.trials.look(&TrialAsk::of_request(request), host.stamp(), self.clock, Asking::Only))
+                .then(|| host.trials.look(&ask, host.stamp(), self.clock, Asking::Only))
                 .flatten()
-                .filter(|done| matches!(&done.answer, TrialAnswer::Refused(tried) if *tried == refusal))
+                .filter(|done| matches!(&done.answer, TrialAnswer::Refused(tried) if tried.cause == refusal.cause))
                 .and_then(|done| done.ghost);
             return Preview::Refused(RefusedPreview { refusal, ghost });
         }
@@ -79,7 +82,7 @@ impl OpDoor for Session {
         if !tried_by_kernel(request) {
             return Preview::Nothing;
         }
-        let ask = TrialAsk::of_request(request);
+        let ask = TrialAsk::of_request(host.history.head().view(), request);
         match host.trials.look(&ask, host.stamp(), self.clock, Asking::Remember) {
             None => Preview::Pending,
             Some(done) => match done.answer {

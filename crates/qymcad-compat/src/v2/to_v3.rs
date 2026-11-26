@@ -321,6 +321,7 @@ pub(crate) fn convert(old: &OldDocument) -> Result<V3, UpgradeRefusal> {
         released,
         bodies: cx.bodies.iter().filter_map(|(raw, at)| Some((*raw, at.body_ref().ok()?))).collect(),
         warnings: values::warnings(old, &built),
+        refused: values::refused(old, &built),
     };
     let file = DocumentFile {
         saved_by: Producer { build: old.meta.saved_by.clone() },

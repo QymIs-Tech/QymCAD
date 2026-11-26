@@ -331,7 +331,7 @@ impl DocHost {
         if let Some(released) = released
             && kernel.with(|session| session.load_released(&released.bodies)).is_ok()
         {
-            rebuilder.take_from_file(released.taken, released.notes);
+            rebuilder.take_from_file(released.taken, released.kept);
         }
         rebuilder.follow(history.head());
         want_tangent_bodies(&mut rebuilder, &history);

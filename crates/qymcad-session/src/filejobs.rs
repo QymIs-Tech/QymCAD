@@ -31,7 +31,8 @@ use qymcad_kernel_port::{BodyBlob, BodyBlobs, BodyKey as KernelKey, ReleasedBodi
 use qymcad_mesh::FaceTriangles;
 use qymcad_ops::OpsSettle;
 use qymcad_rebuild::{
-    BodyKey, CacheRefusal, Derived, KeptNote, KeptShape, KernelHost, ShapeHeld, Sheetness, ShownBody, shown_body,
+    BodyKey, CacheRefusal, Derived, KeptNote, KeptShape, KeptVerdicts, KernelHost, ShapeHeld, Sheetness, ShownBody,
+    shown_body,
 };
 use qymcad_threads::ThreadBudget;
 
@@ -102,8 +103,8 @@ pub(crate) struct ReleasedShapes {
     pub(crate) bodies: ReleasedBodies,
     /// The bodies they are.
     pub(crate) taken: std::collections::BTreeSet<BodyKey>,
-    /// The warnings the file kept beside its nodes, said as the released program said them on opening.
-    pub(crate) notes: std::collections::BTreeMap<Id<qymcad_doc::Node>, KeptNote>,
+    /// The verdicts the file kept of its nodes, said as the released program said them on opening.
+    pub(crate) kept: KeptVerdicts,
 }
 
 /// The shapes `kept` holds of the released kernel; `None` when it holds none, or when it holds the shapes of some
@@ -130,7 +131,12 @@ fn released_shapes(kept: &KeptGeometry) -> Option<ReleasedShapes> {
         return None;
     }
     let notes = kept.names.warnings().iter().map(|(node, warning)| (*node, kept_note(*warning))).collect();
-    Some(ReleasedShapes { bodies: ReleasedBodies { blobs, names: kept.names.released().to_vec() }, taken, notes })
+    let verdicts = KeptVerdicts { notes, refused: kept.names.refused().clone() };
+    Some(ReleasedShapes {
+        bodies: ReleasedBodies { blobs, names: kept.names.released().to_vec() },
+        taken,
+        kept: verdicts,
+    })
 }
 
 /// The note of the rebuild a warning the released program kept is said by.

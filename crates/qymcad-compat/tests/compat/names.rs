@@ -150,3 +150,15 @@ fn the_recipe_of_every_translated_name_is_the_one_it_hashes() {
         "the recipe read by the descriptor is the one listed"
     );
 }
+
+/// A NODE THE RELEASED PROGRAM REFUSED OPENS REFUSED: the fixture keeps the refusal of its rounding 212 and one of a
+/// node it no longer holds (9999); the step names the rounding among the nodes refused, by its node of schema 3, and
+/// nothing for the node gone - a node opened built on the body the file kept and refused by the first rebuild was told
+/// apart from its own opening.
+#[test]
+fn a_node_the_released_program_refused_opens_refused() {
+    let upgraded = upgrade(EVERY_KIND.as_bytes(), 2).expect("the fixture is brought up");
+    let kept = upgraded.kept.expect("the names of the fixture");
+    let refused: Vec<u64> = kept.refused().iter().map(|node| node.raw()).collect();
+    assert_eq!(refused, vec![212], "the nodes refused");
+}

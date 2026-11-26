@@ -25,8 +25,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use qymcad_doc::{
-    AnyId, Committed, ComponentRec, DocRev, DocState, Evaluation, FeatureKind, History, Id, Node, NodePlace, Refusal,
-    RefusalCode, RefusalPlace, SketchRec, UndoCap,
+    AnyId, Committed, ComponentRec, DocRev, DocState, DocView, Evaluation, FeatureKind, History, Id, Node, NodePlace,
+    Refusal, RefusalCode, RefusalPlace, SketchRec, UndoCap,
 };
 use qymcad_jobs::{Job, JobEnd, JobId, JobWatch};
 use qymcad_kernel_port::{
@@ -95,11 +95,24 @@ impl TrialAsk {
     /// The ask of the preview of `request`. A new node is asked as the check of that node asks it
     /// ([`TrialProbe::try_feature`]): both try the same node at the same place, and one trial answers both. Asked
     /// apart, the check and the preview of every command that makes a node built it twice: the trial of a shell of
-    /// the propeller took 5.9 s against 3.0 s for its apply.
-    pub(crate) fn of_request(request: &OpRequest) -> TrialAsk {
+    /// the propeller took 5.9 s against 3.0 s for its apply. A change of a node is asked as its check asks it too: the
+    /// node as it would stand, tried right below the node above it ([`qymcad_ops::trial_place_of`]). Asked as the
+    /// request, a change equal to the node stored committed nothing and drew no preview (a rounding reopened showed
+    /// none until its value changed), and a refusal of the check found no trial to draw its ghost from.
+    pub(crate) fn of_request(view: DocView<'_>, request: &OpRequest) -> TrialAsk {
         match request {
             OpRequest::Feature(FeatureOp::Create(new)) => {
                 TrialAsk::Feature(Box::new(FeatureAsk { part: new.part, place: new.place, kind: new.spec.clone() }))
+            }
+            OpRequest::Feature(FeatureOp::Change(change)) => {
+                let asked = view.timeline().node(change.node).and_then(|node| {
+                    let place = qymcad_ops::trial_place_of(view, change.node)?;
+                    Some(FeatureAsk { part: node.part, place, kind: change.spec.clone() })
+                });
+                asked.map_or_else(
+                    || TrialAsk::Request(Box::new(request.clone())),
+                    |ask| TrialAsk::Feature(Box::new(ask)),
+                )
             }
             OpRequest::Feature(_)
             | OpRequest::Doc(_)
@@ -507,7 +520,11 @@ fn kernel_trial(work: &TrialWork, op: &BodyOperation, watch: &JobWatch<'_>) -> F
             Found { answer: TrialAnswer::Fits, outcome: Some(PreviewBody { trial, fresh, world, legs }), ghost: None }
         }
         TrialTry::Tried(Err(kernel)) => {
-            let ghost = ghost_of(work, op, &kernel);
+            let ghost = match ghost_of(work, op, &kernel) {
+                GhostAsked::Drawn(ghost) => Some(ghost),
+                GhostAsked::NoGhost => None,
+                GhostAsked::KernelBusy => return Found { answer: TrialAnswer::Busy, outcome: None, ghost: None },
+            };
             Found { ghost, ..refused(Refusal { cause: RefusalCode::Kernel(kernel), at: RefusalPlace::Whole }) }
         }
         TrialTry::Busy => Found { answer: TrialAnswer::Busy, outcome: None, ghost: None },
@@ -527,24 +544,35 @@ fn part_world(work: &TrialWork) -> qymcad_math::Placement {
 /// picked at.
 const RIBBON_STATIONS: u32 = 24;
 
+/// What the kernel answered of the ghost of a refused rounding.
+enum GhostAsked {
+    /// The ribbons it drew.
+    Drawn(Ghost),
+    /// No ghost for this work: not a rounding of a constant radius, no edge named, no ribbon laid.
+    NoGhost,
+    /// A job took the kernel between the trial and the question: the trial is asked again, not remembered without its
+    /// ghost. Reported behaviour: the red preview of a refusal shown one time and not the next.
+    KernelBusy,
+}
+
 /// THE GHOST OF A ROUNDING THE KERNEL REFUSED, asked right after its trial: the ribbon of its radius along each edge
-/// the refusal names, where the person sees it run past a face. Nothing for any other work, a rounding by a chord or of
-/// a radius that varies, a refusal naming no edge, or a kernel a job took meanwhile.
-fn ghost_of(work: &TrialWork, op: &BodyOperation, kernel: &KernelRefusal) -> Option<Ghost> {
-    let Work::Fillet(ask) = &op.work else { return None };
-    let FilletRadius::Constant { radius } = ask.radius else { return None };
-    let body = op.source?;
-    let stations = StationCount::of(RIBBON_STATIONS)?;
-    let ribbons: Vec<Ribbon> = kernel
-        .reason
-        .edges()
-        .into_iter()
-        .filter_map(|edge| match work.kernel.ask_if_free(&Question::BlendRibbon { body, edge, radius, stations }) {
-            AskAnswer::Answer(Answer::BlendRibbon(sections)) if !sections.is_empty() => Some(Ribbon { edge, sections }),
-            AskAnswer::Answer(_) | AskAnswer::Busy | AskAnswer::NotReady | AskAnswer::Refused(_) => None,
-        })
-        .collect();
-    (!ribbons.is_empty()).then(|| Ghost { ribbons, world: part_world(work) })
+/// the refusal names, where the person sees it run past a face.
+fn ghost_of(work: &TrialWork, op: &BodyOperation, kernel: &KernelRefusal) -> GhostAsked {
+    let Work::Fillet(ask) = &op.work else { return GhostAsked::NoGhost };
+    let FilletRadius::Constant { radius } = ask.radius else { return GhostAsked::NoGhost };
+    let Some(body) = op.source else { return GhostAsked::NoGhost };
+    let Some(stations) = StationCount::of(RIBBON_STATIONS) else { return GhostAsked::NoGhost };
+    let mut ribbons: Vec<Ribbon> = Vec::new();
+    for edge in kernel.reason.edges() {
+        match work.kernel.ask_if_free(&Question::BlendRibbon { body, edge, radius, stations }) {
+            AskAnswer::Answer(Answer::BlendRibbon(sections)) if !sections.is_empty() => {
+                ribbons.push(Ribbon { edge, sections });
+            }
+            AskAnswer::Busy | AskAnswer::NotReady => return GhostAsked::KernelBusy,
+            AskAnswer::Answer(_) | AskAnswer::Refused(_) => {}
+        }
+    }
+    if ribbons.is_empty() { GhostAsked::NoGhost } else { GhostAsked::Drawn(Ghost { ribbons, world: part_world(work) }) }
 }
 
 /// The face the first leg of each edge of the chamfer `op` lies on, asked of the kernel right after its trial: the work
@@ -608,7 +636,12 @@ fn tried(work: &TrialWork, ask: &TrialAsk, watch: &JobWatch<'_>) -> Found {
         Creates::Node => refused(Refusal::said(Phrase::new(key!("trial-laid-nothing")), RefusalPlace::Whole)),
         Creates::Nothing => Found { answer: TrialAnswer::Fits, outcome: None, ghost: None },
     };
-    let Committed::Step { state, .. } = ran.committed else { return laid_nothing() };
+    // a change that names the node as it stands commits nothing, and the node is tried as the head holds it: a
+    // feature reopened, or its old value typed back, previews its body
+    let state = match ran.committed {
+        Committed::Step { state, .. } => state,
+        Committed::Unchanged => work.head.clone(),
+    };
     let Some(node) = node_of(&request, &ran.applied.made) else { return laid_nothing() };
     match body_operation(&state, &work.derived, node) {
         Ok(Some(op)) => kernel_trial(work, &op, watch),

@@ -146,6 +146,7 @@ enum CachedNote {
     EdgesDropped { asked: u32, dropped: Vec<NameId> },
     FoundByPlace { was: NameId, now: NameId },
     Kept(CachedKept),
+    InnerRoundingSharp { edges: u32 },
 }
 
 /// A warning the file of the released program kept, as the cache keeps it.
@@ -210,6 +211,9 @@ impl CachedNode {
                 NodeNote::Landing(LandingNote::KeptAsItCame { .. }) => {
                     notes.push(CachedNote::Kept(CachedKept::KeptAsItCame));
                 }
+                NodeNote::Landing(LandingNote::InnerRoundingSharp { edges }) => {
+                    notes.push(CachedNote::InnerRoundingSharp { edges: *edges });
+                }
                 NodeNote::FoundByPlace { was, now } => notes.push(CachedNote::FoundByPlace { was: *was, now: *now }),
                 NodeNote::Kept(kept) => notes.push(CachedNote::Kept(match *kept {
                     KeptNote::EdgesDropped { asked, dropped } => CachedKept::EdgesDropped { asked, dropped },
@@ -263,6 +267,9 @@ impl CachedNode {
                 }
                 CachedNote::RanOut { share } => NodeNote::Landing(LandingNote::RanOut { over: Relative { share } }),
                 CachedNote::FoundByPlace { was, now } => NodeNote::FoundByPlace { was, now },
+                CachedNote::InnerRoundingSharp { edges } => {
+                    NodeNote::Landing(LandingNote::InnerRoundingSharp { edges })
+                }
                 CachedNote::Kept(kept) => NodeNote::Kept(match kept {
                     CachedKept::EdgesDropped { asked, dropped } => KeptNote::EdgesDropped { asked, dropped },
                     CachedKept::FoundByPlace => KeptNote::FoundByPlace,
