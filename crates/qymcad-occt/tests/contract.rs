@@ -26,6 +26,7 @@ mod contract {
         mod a_blend_of_the_edges_picked_stops_at_their_ends;
         mod a_blend_past_its_face_says_the_largest_it_holds;
         pub(crate) mod a_blend_stopping_inside_a_tangent_chain_is_cut_square_or_refused_in_words;
+        mod a_blend_that_made_no_face_is_refused;
         mod a_boolean_of_faces_a_hair_apart_comes_clean;
         mod a_boss_on_the_round_corner_of_a_plate_rounds_and_bevels_at_its_root;
         mod a_chamfer_of_sets_bevels_each_set_at_its_own_size;

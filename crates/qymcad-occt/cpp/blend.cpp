@@ -338,6 +338,14 @@ bool face_past(const TopoDS_Face& face, double ceiling) {
     return false;
 }
 
+/// Whether the build of `mk` made a face of any edge of `found`.
+bool made_a_face(BRepBuilderAPI_MakeShape& mk, const BlendEdges& found) {
+    for (const AskedEdge& one : found.edges)
+        for (QymShapeList::Iterator it(mk.Generated(one.edge)); it.More(); it.Next())
+            if (!it.Value().IsNull() && it.Value().ShapeType() == TopAbs_FACE) return true;
+    return false;
+}
+
 /// THE BLEND BUILT ON `body` and labelled: the edges named looked up again on it (a body with its seams moved carries
 /// them on other edges), added, built - blends at once on other threads alike - and the result
 /// passed through the door of results. Built but not sound is a failure too: a rounding against a seam that goes
@@ -367,6 +375,10 @@ Tried finish(Maker& mk, size_t added, const QymShape& body, const BlendJob& job,
         BlendFaults faults = faults_of(mk, found, job.names.size());
         return Tried{not_built(job, "blend/build", what, faults.stage), nullptr, std::move(faults.at)};
     }
+    // A BLEND DONE THAT MADE NO FACE IS A BLEND NOT BUILT: the kernel said done for a cube of 10 rounded R5.001, R5.1
+    // and R6 on all its edges and handed back the cube as it was, 1000 mm^3 and 6 faces
+    if (!made_a_face(mk, found))
+        return Tried{not_built(job, "blend/build", "the kernel said done and made no face of the blend"), nullptr};
     QymBuilderHistory history(mk);
     QymResultSpec spec;
     spec.operands.push_back(QymOperand{&body, QymCarry::Everything, "blend"});
