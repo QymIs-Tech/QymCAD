@@ -8,7 +8,8 @@
 //! parallelogram, its short side 2, says up to 2 tan(30 deg) on its surface and lands kept on its edge. At the largest
 //! itself the rounding lands, and a hair past it lands, stepped back on its surface and rolled kept on its edge. The top front edge of the upper of two steps is
 //! not bounded by the corner of the step its front face goes on past. A concave edge holds as a convex one does on its
-//! surface: both edges of the bottom of a slot 4 wide up to 2 each, one of them up to 4.
+//! surface: both edges of the bottom of a slot 4 wide up to 2 each, one of them up to 4; kept on its edge one rolls
+//! from the air on the top of the wall (1910.197446 kept), both meet in a ridge (1897.340256).
 
 use std::f64::consts::PI;
 
@@ -158,14 +159,15 @@ fn rows() -> Vec<Row> {
                 comes: Comes::NeverSaysUnder(5.0 + 1e-6),
             },
             // a concave edge holds a rounding as a convex one does on its surface: the bottom of the slot, 4 wide,
-            // holds 4 for one edge of it and 2 for each of both
+            // holds 4 for one edge of it and 2 for each of both; kept on its edge one bottom edge rolls from the
+            // air on the top of the wall, and both meet in a ridge over the bottom they both eat
             Row {
                 name: "both edges of the bottom of the slot R2.01",
                 body: Body::Slot,
                 at: &[SLOT_LEFT, SLOT_RIGHT],
                 radius: 2.01,
                 overflow,
-                comes: Comes::TakesUpTo(2.0),
+                comes: past(SLOT_BOTH_R2_01_KEPT, 2.0),
             },
             Row {
                 name: "one edge of the bottom of the slot R4.01",
@@ -173,7 +175,7 @@ fn rows() -> Vec<Row> {
                 at: &[SLOT_LEFT],
                 radius: 4.01,
                 overflow,
-                comes: Comes::TakesUpTo(4.0),
+                comes: past(SLOT_ONE_R4_01_KEPT, 4.0),
             },
             Row {
                 name: "both edges of the wall R1",
@@ -194,6 +196,11 @@ const WALL_R2_02_KEPT: f64 = 382.490_747;
 /// What a block of 10 keeps of its 1000 with its top front edge rounded R12 through both far edges: the segment of the
 /// circle of R12 through the two far edges, 10 sqrt 2 apart, taken off the square half, 10 long.
 const BLOCK_R12_KEPT: f64 = 721.832_174;
+/// What the block 20 x 10 x 10 with its slot 4 wide and 3 deep keeps with a bottom edge rounded R4.01 kept on its edge:
+/// tangent to the bottom, the arc rolls on the top of the wall, (200 - 12) 10 + 10 A of the convex closed form.
+const SLOT_ONE_R4_01_KEPT: f64 = 1_910.197_446;
+/// What it keeps with both bottom edges rounded R2.01: the two fillets meet in a ridge 2.5e-5 over the bottom.
+const SLOT_BOTH_R2_01_KEPT: f64 = 1_897.340_256;
 /// How near a volume kept stands to the closed form, mm^3.
 const KEPT_WITHIN: f64 = 1e-5;
 
