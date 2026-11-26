@@ -286,6 +286,20 @@ pub struct TopologyCount {
     pub vertices: u32,
     /// Its edges that bound one face only, seams not counted.
     pub free_edges: u32,
+    /// Its edges of no length (at a pole, an apex), counted in `edges`.
+    pub degenerated: u32,
+    /// The loops of its faces, each face's own: the faces and their inner loops.
+    pub wires: u32,
+}
+
+impl TopologyCount {
+    /// The Euler-Poincare characteristic of its boundary, V - (E - D) + F - (W - F): 2 (S - H) for S closed shells of H
+    /// handles, whatever edges of no length a pole leaves and whatever inner loops its faces have.
+    #[must_use]
+    pub fn characteristic(&self) -> i64 {
+        i64::from(self.vertices) - (i64::from(self.edges) - i64::from(self.degenerated)) + i64::from(self.faces)
+            - (i64::from(self.wires) - i64::from(self.faces))
+    }
 }
 
 /// Whether a body is sound.

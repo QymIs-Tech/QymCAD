@@ -139,6 +139,8 @@ pub(crate) fn kind(cx: &Context, shape: &Shape) -> Result<Kind, Refused> {
         edges: 0,
         vertices: 0,
         free_edges: 0,
+        degenerated: 0,
+        wires: 0,
     };
     // SAFETY: the context and the shape live for the call; `out` is a local.
     let status = unsafe { qym_ask_kind(cx.record(), shape.ptr(), &raw mut out) };
@@ -155,6 +157,8 @@ pub(crate) fn kind(cx: &Context, shape: &Shape) -> Result<Kind, Refused> {
         edges: out.edges,
         vertices: out.vertices,
         free_edges: out.free_edges,
+        degenerated: out.degenerated,
+        wires: out.wires,
     };
     Ok(Kind { body: kind, solids: out.solids, counts })
 }

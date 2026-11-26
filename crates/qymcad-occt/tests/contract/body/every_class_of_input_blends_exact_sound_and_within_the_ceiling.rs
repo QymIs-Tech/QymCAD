@@ -489,8 +489,8 @@ fn every_class_of_input_blends_exact_sound_within_the_ceiling_and_the_same_twice
         if !matches!(sound, Answer::Validity(Validity::Sound)) {
             faults.push(format!("{}: {sound:?}", row.name));
         }
-        // closed and whole: no edge bounds one face only, and each shell counts V - E + F = 2 (a genus-0 body; the tube
-        // is a ring, one handle: 0)
+        // closed and whole: no edge bounds one face only, and V - (E - D) + F - (W - F) = 2 (S - H): a genus-0 body 2, the
+        // tube a ring of one handle 0, whatever edges of no length a pole leaves and inner loops a face has
         if let Answer::Topology(t) = k.ask(&Question::Topology { body: BodyKey::from_bits(OUT) }) {
             let handles = match row.body {
                 Body::Tube => 1,
@@ -505,8 +505,7 @@ fn every_class_of_input_blends_exact_sound_within_the_ceiling_and_the_same_twice
                 | Body::Slot
                 | Body::Ledge => 0,
             };
-            let euler = i64::from(t.vertices) - i64::from(t.edges) + i64::from(t.faces);
-            if t.free_edges != 0 || euler != 2 * (i64::from(t.shells) - handles) {
+            if t.free_edges != 0 || t.characteristic() != 2 * (i64::from(t.shells) - handles) {
                 faults.push(format!("{}: topology {t:?}", row.name));
             }
         } else {

@@ -27,10 +27,15 @@ pub(crate) struct QymKindOut {
     pub(crate) vertices: u32,
     /// How many edges bound one face only, seams not counted.
     pub(crate) free_edges: u32,
+    /// How many edges of no length (at a pole, an apex), counted in `edges`.
+    pub(crate) degenerated: u32,
+    /// How many loops the faces have, each face's own: the faces and their inner loops.
+    pub(crate) wires: u32,
 }
 layout!(
-    QymKindOut, size 28, align 4,
-    kind @ 0, solids @ 4, shells @ 8, faces @ 12, edges @ 16, vertices @ 20, free_edges @ 24
+    QymKindOut, size 36, align 4,
+    kind @ 0, solids @ 4, shells @ 8, faces @ 12, edges @ 16, vertices @ 20, free_edges @ 24, degenerated @ 28,
+    wires @ 32
 );
 
 /// `qym_blend_room`: what the faces beside one edge asked hold of a rounding.

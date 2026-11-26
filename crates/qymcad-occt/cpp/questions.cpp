@@ -433,18 +433,31 @@ QymStatus qym_ask_kind(const QymContext* cx, const QymShape* shape, QymKindOut* 
         QymShapeAncestors faces_of;
         TopExp::MapShapesAndAncestors(s, TopAbs_EDGE, TopAbs_FACE, faces_of);
         uint32_t free_edges = 0;
+        uint32_t degenerated = 0;
         for (int i = 1; i <= faces_of.Extent(); ++i) {
             const TopoDS_Edge& edge = TopoDS::Edge(faces_of.FindKey(i));
-            if (BRep_Tool::Degenerated(edge) || faces_of(i).Extent() != 1) continue;
+            if (BRep_Tool::Degenerated(edge)) {
+                ++degenerated;
+                continue;
+            }
+            if (faces_of(i).Extent() != 1) continue;
             if (!BRep_Tool::IsClosed(edge, TopoDS::Face(faces_of(i).First()))) ++free_edges;
         }
+        // the loops of the faces: what Euler-Poincare counts beside the faces (an inner loop is a ring of a face)
+        uint32_t wires = 0;
+        QymShapeIndex faces;
+        TopExp::MapShapes(s, TopAbs_FACE, faces);
+        for (int i = 1; i <= faces.Extent(); ++i)
+            for (TopExp_Explorer w(faces(i), TopAbs_WIRE); w.More(); w.Next()) ++wires;
         *out = QymKindOut{qym_kind_of(s),
                           qym_count(s, TopAbs_SOLID),
                           qym_count(s, TopAbs_SHELL),
                           qym_count(s, TopAbs_FACE),
                           qym_count(s, TopAbs_EDGE),
                           qym_count(s, TopAbs_VERTEX),
-                          free_edges};
+                          free_edges,
+                          degenerated,
+                          wires};
         return qym_ok();
     });
 }

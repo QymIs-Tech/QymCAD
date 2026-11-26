@@ -81,7 +81,7 @@ Questions:
 - `KernelSession::ask`, `Question`, `Answer` - every question about held bodies answered on copies, the answer named
   after the question
 - `PlacedBody`, `Clash`, `Overlap`, `EdgeInfo`, `Junction`, `Junction::is_sharp`, `Lean`, `FaceInfo`, `SurfaceKind`, `FaceAxis`, `SolidInfo`,
-  `BodyKind`, `Validity`, `BoxReading`, `BodyMarks`, `MadeFaces`, `CurvatureStation`, `FaceCurvature`, `FirstLeg`, `RibbonSection`, `TopologyCount` - what
+  `BodyKind`, `Validity`, `BoxReading`, `BodyMarks`, `MadeFaces`, `CurvatureStation`, `FaceCurvature`, `FirstLeg`, `RibbonSection`, `TopologyCount`, `TopologyCount::characteristic` - what
   the questions ask and the answers hold, the shells, faces, edges, vertices and free edges of a body counted
   (`Question::Topology`), the curvature of the faces of an edge across it and the face the first leg of
   each edge of a chamfer lies on (`Question::ChamferLegs`) and the section of the ball of a rounding rolling along an edge (`Question::BlendRibbon`) among them

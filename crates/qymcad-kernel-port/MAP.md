@@ -353,6 +353,8 @@ Every question the kernel answers about held bodies, and the answer of each, nam
   - `pub fn is_sharp(self) -> bool` - Whether the faces meet at a corner a blend can round, whichever way it goes.
 - `pub struct EdgeInfo` - An edge of a body with all the kernel knows of it, in f64 throughout.
 - `pub struct TopologyCount` - The topology of a body counted ([`Question::Topology`]).
+- `impl TopologyCount`
+  - `pub fn characteristic(&self) -> i64` - The Euler-Poincare characteristic of its boundary, V - (E - D) + F - (W - F): 2 (S - H) for S closed shells of H handles, whatever edges of no length a pole leaves and whatever inner loops its faces have.
 - `pub enum Validity` - Whether a body is sound.
 - `pub struct FirstLeg` - The face the first leg of an edge of a chamfer lies on, told at the middle of the edge.
 - `pub struct RibbonSection` - One section of the ribbon of a rounding along an edge: the point of the edge, the centre of the ball rolling along it there, and the points it touches its two faces at.

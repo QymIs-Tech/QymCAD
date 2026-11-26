@@ -24,11 +24,15 @@ struct QymKindOut {
     uint32_t faces;
     uint32_t edges;
     uint32_t vertices;
-    uint32_t free_edges;  ///< edges bounding one face only, seams not counted
+    uint32_t free_edges;   ///< edges bounding one face only, seams not counted
+    uint32_t degenerated;  ///< edges of no length at a pole or an apex, counted in `edges`
+    uint32_t wires;        ///< the loops of the faces, each face's own: the faces and their inner loops
 };
-QYM_LAYOUT(QymKindOut, 28, 4);
+QYM_LAYOUT(QymKindOut, 36, 4);
 QYM_AT(QymKindOut, faces, 12);
 QYM_AT(QymKindOut, free_edges, 24);
+QYM_AT(QymKindOut, degenerated, 28);
+QYM_AT(QymKindOut, wires, 32);
 
 /// `qym_blend_room`: what the faces beside one edge asked hold of a rounding.
 struct QymRoomOut {

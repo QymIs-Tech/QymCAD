@@ -300,7 +300,7 @@ The door asks `qym_ask_names_held` before every work that names faces or edges, 
 | `Solids` | `qym_ask_solids` |
 | `Faces` | `qym_ask_faces` |
 | `Kind` | `qym_ask_kind` |
-| `Topology` | `qym_ask_kind` (its `edges`, `vertices` and `free_edges`, `QymKindOut` 28 bytes) |
+| `Topology` | `qym_ask_kind` (its `edges`, `vertices`, `free_edges`, `degenerated` and `wires`, `QymKindOut` 36 bytes) |
 | `Bounds` | `qym_ask_bounds` by the reading asked: `Exact`, `Poles`, `MadeFaces` -> `NewFaces` |
 | `BlendKept` | `qym_blend_kept_in` |
 | `Marks` | `qym_ask_marks` |
