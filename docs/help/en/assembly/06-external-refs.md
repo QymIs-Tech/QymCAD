@@ -3,6 +3,8 @@
 A sketch of one part can stand on a face of another. The parts then share an **external reference**: the sketch
 follows the face wherever it goes.
 
+![The second part stepped into, the first shown beside it in context: its faces can be clicked by a sketch or an extrusion of the second.](img/assembly-external-refs.png)
+
 This is how top-down design works: the housing comes first, and the bracket, the lid and the gasket take their sizes
 from it. Retyping those sizes by hand means keeping a second copy of one value and one day editing only one of them.
 

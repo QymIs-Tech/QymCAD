@@ -1333,7 +1333,7 @@ kernel-shell-stage-opening = a face to open could not be cut through the wall
 # Part of kernel-shell-not-built: the step that did not come out.
 kernel-shell-stage-wall = the wall could not be cut out of the body
 # Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
-kernel-offset-cause-unsaid = {""}
+kernel-offset-cause-unsaid = ; the kernel did not say why
 # Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
 kernel-offset-cause-bad-normals = ; a face has no direction out at some point, where its surface folds or pinches
 # Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.

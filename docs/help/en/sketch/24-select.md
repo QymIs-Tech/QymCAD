@@ -3,6 +3,8 @@
 The arrow - the "Select" button or the **S** key; Esc from any tool also brings the arrow back. With the arrow in hand a
 click selects geometry instead of drawing.
 
+![A rectangle with its bottom side selected: the side and its ends are lit.](img/sketch-select.png)
+
 ## How to select
 
 - **A click** on a line, an arc, a circle or a point selects it and lets the previous selection go.

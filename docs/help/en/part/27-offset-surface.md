@@ -3,6 +3,8 @@
 Builds a **sheet at a distance** from faces of a body: the same shape, moved along the normal. The body stays put,
 the sheet stands beside it as a surface of the part.
 
+![The top of a block offset into a sheet above it: the same shape moved along the normal, the body left as it was.](img/part-offset-surface.png)
+
 ## How
 
 1. Pick the faces — or press **Offset surface** with nothing picked and click faces of a body or a sheet.

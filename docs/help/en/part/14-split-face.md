@@ -4,6 +4,8 @@ Click a plane, a datum or a face, set the offset, press Enter. The command cuts 
 material: there was one face, now there are two in the same plane. The body stays whole and nothing
 falls off.
 
+![A block whose side faces are split along a plane: each became two faces in the same plane, and the body is still one.](img/part-split-face.png)
+
 ## What it is for
 
 - Painting part of a surface a different colour or giving it a different finish.

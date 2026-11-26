@@ -3,6 +3,8 @@
 Cuts the excess off a surface along a neighbouring body. Click **the part that stays**, then the body
 you are cutting with — **Enter**.
 
+![The sheet lying on the top of a block, trimmed along the boss standing on it: the disc under the boss is cut out of it.](img/part-trim.png)
+
 ## Why
 
 The other half of surface work. A skin is stretched deliberately LARGER than needed and then trimmed

@@ -2,6 +2,8 @@
 
 **Move** in the bar of the body moves a body of the part: a piece of a split or of a cut through the body.
 
+![A body of the part where its move put it.](img/part-move-body.png)
+
 ## How to do it
 
 1. Select the body, or press **Move** and click it. Arrows and rings stand at the point you clicked.

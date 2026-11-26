@@ -1048,7 +1048,15 @@ kernel-all-edges-smooth = Все выбранные рёбра являются 
 # A revolve refusal: the axis does not lie in the plane of the profile.
 kernel-axis-across-profile-plane = Ось вращения не лежит в плоскости профиля. Выберите ось в плоскости эскиза.
 # A fillet or chamfer refusal; $scope is kernel-scope-every-edge or kernel-scope-these-edges.
-kernel-blend-not-built = При этом размере не удаётся скруглить рёбра или снять фаску { $scope }: { $why }. Уменьшите размер или выберите меньше рёбер.
+kernel-blend-not-built = При этом размере не удаётся скруглить рёбра или снять фаску { $scope }: { $why }{ $named ->
+        [0] { "" }
+        [one] , у одного ребра
+       *[other] , у рёбер: { $named }
+    }. { $builds }
+# Part of kernel-blend-not-built: the largest share of the size asked that builds.
+kernel-blend-builds-at = Строится при { $percent } % заданного размера: уменьшите размер или выберите меньше рёбер.
+# Part of kernel-blend-not-built: no smaller size was found that builds.
+kernel-blend-builds-smaller = Уменьшите размер или выберите меньше рёбер.
 kernel-blend-stage-unsaid = ядро не назвало причину
 kernel-blend-stage-no-start = грани не вмещают скругление такого размера
 kernel-blend-stage-walk-stopped = скругление оборвалось вдоль ребра
@@ -1071,7 +1079,11 @@ kernel-body-not-held = Не построено тело, нужное этой �
 # An operation fault: the result is not a sound solid.
 kernel-broken-solid = Результат не является целостным телом, и исправить его не удалось. Попробуйте другой размер или поставьте операцию раньше соседних скруглений и фасок.
 # A chamfer refusal: the leg is larger than a face beside the edge.
-kernel-chamfer-too-big = Катет фаски { $leg } больше грани рядом с ребром: { $takes }.
+kernel-chamfer-too-big = { $named ->
+        [0] Катет фаски { $leg } больше грани рядом с ребром
+        [one] Катет фаски { $leg } больше грани рядом с одним ребром
+       *[other] Катет фаски { $leg } больше грани рядом с рёбрами: { $named }
+    }: { $takes }.
 kernel-chamfer-takes-up-to = наибольший катет, при котором фаска строится, — { $leg }. Уменьшите катет
 kernel-chamfer-takes-smaller = уменьшите катет
 # A draft refusal: one face cannot be tilted from this neutral plane.
@@ -1405,7 +1417,7 @@ kernel-shell-stage-opening = открываемую грань не удалос
 # Part of kernel-shell-not-built: the step that did not come out.
 kernel-shell-stage-wall = стенку не удалось вырезать из тела
 # Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
-kernel-offset-cause-unsaid = {""}
+kernel-offset-cause-unsaid = ; ядро не назвало причину
 # Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
 kernel-offset-cause-bad-normals = ; у грани в какой-то точке нет направления наружу: её поверхность там складывается или сужается в точку
 # Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.

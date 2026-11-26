@@ -975,7 +975,15 @@ kernel-all-edges-smooth = Таңдалған барлық қырлар ерте�
 # A revolve refusal: the axis does not lie in the plane of the profile.
 kernel-axis-across-profile-plane = Айналу осі профиль жазықтығында жатпайды. Эскиз жазықтығындағы осьті таңдаңыз.
 # A fillet or chamfer refusal; $scope is kernel-scope-every-edge or kernel-scope-these-edges.
-kernel-blend-not-built = Бұл өлшемде { $scope } дөңгелектеу не фаска алу мүмкін емес: { $why }. Өлшемді кішірейтіңіз не азырақ қыр таңдаңыз.
+kernel-blend-not-built = Бұл өлшемде { $scope } дөңгелектеу не фаска алу мүмкін емес: { $why }{ $named ->
+        [0] { "" }
+        [one] , бір қырда
+       *[other] , қырларда: { $named }
+    }. { $builds }
+# Part of kernel-blend-not-built: the largest share of the size asked that builds.
+kernel-blend-builds-at = Берілген өлшемнің { $percent } % кезінде құрылады: өлшемді кішірейтіңіз не азырақ қыр таңдаңыз.
+# Part of kernel-blend-not-built: no smaller size was found that builds.
+kernel-blend-builds-smaller = Өлшемді кішірейтіңіз не азырақ қыр таңдаңыз.
 kernel-blend-stage-unsaid = ядро себебін айтпады
 kernel-blend-stage-no-start = беттер мұндай үлкен дөңгелектеуді сыйдырмайды
 kernel-blend-stage-walk-stopped = дөңгелектеу қыр бойында үзілді
@@ -998,7 +1006,11 @@ kernel-body-not-held = Бұл операцияға керек дене құры�
 # An operation fault: the result is not a sound solid.
 kernel-broken-solid = Нәтиже бүтін дене емес, оны түзету мүмкін болмады. Басқа өлшемді байқап көріңіз не операцияны көршілес дөңгелектеулер мен фаскалардан бұрын қойыңыз.
 # A chamfer refusal: the leg is larger than a face beside the edge.
-kernel-chamfer-too-big = { $leg } фаска катеті қыр жанындағы беттен үлкен: { $takes }.
+kernel-chamfer-too-big = { $named ->
+        [0] { $leg } фаска катеті қыр жанындағы беттен үлкен
+        [one] { $leg } фаска катеті бір қыр жанындағы беттен үлкен
+       *[other] { $leg } фаска катеті қырлар жанындағы беттен үлкен: { $named }
+    }: { $takes }.
 kernel-chamfer-takes-up-to = фаска салынатын ең үлкен катет — { $leg }. Катетті кішірейтіңіз
 kernel-chamfer-takes-smaller = катетті кішірейтіңіз
 # A draft refusal: one face cannot be tilted from this neutral plane.
@@ -1311,7 +1323,7 @@ kernel-shell-stage-opening = ашылатын бетті қабырға арқы
 # Part of kernel-shell-not-built: the step that did not come out.
 kernel-shell-stage-wall = қабырғаны денеден ойып алу мүмкін болмады
 # Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
-kernel-offset-cause-unsaid = {""}
+kernel-offset-cause-unsaid = ; ядро себебін айтпады
 # Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
 kernel-offset-cause-bad-normals = ; беттің бір нүктесінде сыртқа бағыты жоқ: оның беті сол жерде бүгіледі не нүктеге тарылады
 # Part of kernel-shell-not-built: why the kernel could not offset the faces, after the step.
