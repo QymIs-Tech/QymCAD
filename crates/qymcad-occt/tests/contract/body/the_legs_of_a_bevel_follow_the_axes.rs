@@ -22,6 +22,17 @@ const TOP: [Point3; 4] = [
     Point3 { x: 0.0, y: 5.0, z: 10.0 },
 ];
 
+/// The faces of `body` that lean, neither upright nor level: the bevels of the edges that border a level face.
+fn leaning(k: &Kernel, body: u64) -> Vec<qymcad_kernel_port::FaceInfo> {
+    k.faces(body)
+        .into_iter()
+        .filter(|face| {
+            let n = face.normal.get();
+            n.z.abs() > 1e-6 && n.z.abs() < 1.0 - 1e-6
+        })
+        .collect()
+}
+
 /// The heights of the middles of the faces of the bevel `size` of the edges at `picks` of the block, mm: the faces
 /// that lean, neither upright nor level.
 fn bevelled(picks: &[Point3], size: ChamferSize) -> Vec<f64> {
@@ -38,14 +49,7 @@ fn bevelled(picks: &[Point3], size: ChamferSize) -> Vec<f64> {
         corner: qymcad_kernel_port::ChamferCorner::Flat,
     });
     k.apply(Ask::on(Lands { body: BEVELLED, from: BLOCK }, bevel, Intent::ChangesFaces)).expect("the bevel");
-    k.faces(BEVELLED)
-        .iter()
-        .filter(|face| {
-            let n = face.normal.get();
-            n.z.abs() > 1e-6 && n.z.abs() < 1.0 - 1e-6
-        })
-        .map(|face| face.at.z)
-        .collect()
+    leaning(&k, BEVELLED).iter().map(|face| face.at.z).collect()
 }
 
 /// Whether `heights` are `count` heights, each at `at`.
@@ -96,8 +100,17 @@ const LONG: u64 = 3;
 /// The long block bevelled.
 const LONG_BEVELLED: u64 = 4;
 
-/// The volume of the long block bevelled `size` on the edges `choice` asks.
-fn long_bevelled(size: ChamferSize, choice: Choice) -> f64 {
+/// What a bevel of the long block left: its volume, and the heights of the middles of the bevels of the two top edges
+/// along X - the top face (Z) takes the first leg from the first side, so a bevel's middle stands a half of the other
+/// leg below the top.
+#[derive(Clone, Debug)]
+struct Bevelled {
+    volume: f64,
+    leaning_at: Vec<f64>,
+}
+
+/// Every edge of the block 10 x 20 x 30 bevelled by `size`, chosen as `choice`.
+fn long_bevelled(size: ChamferSize, choice: Choice) -> Bevelled {
     let mut k = Kernel::new();
     let block = crate::contract::fixture::block_at(
         qymcad_math::Vec3 { x: 10.0, y: 20.0, z: 30.0 },
@@ -119,7 +132,16 @@ fn long_bevelled(size: ChamferSize, choice: Choice) -> f64 {
         corner: qymcad_kernel_port::ChamferCorner::Flat,
     });
     k.apply(Ask::on(Lands { body: LONG_BEVELLED, from: LONG }, bevel, Intent::ChangesFaces)).expect("the bevel");
-    k.volume(LONG_BEVELLED)
+    // the bevels of the top edges along X lean between Y and Z, their middles below the top at z = 30
+    let leaning_at = leaning(&k, LONG_BEVELLED)
+        .iter()
+        .filter(|face| {
+            let n = face.normal.get();
+            n.x.abs() < 1e-6 && n.z > 0.0
+        })
+        .map(|face| face.at.z)
+        .collect();
+    Bevelled { volume: k.volume(LONG_BEVELLED), leaning_at }
 }
 
 /// How the edges of the long block are asked.
@@ -133,26 +155,32 @@ enum Choice {
 
 /// A BEVEL OF TWO LEGS OF EVERY EDGE IS THE BEVEL OF EACH EDGE NAMED: every edge of a block 10 x 20 x 30 bevelled 1 x 2
 /// and 1 x 3, from the first side and from the second, lays its legs by the axes as the same bevel of its twelve
-/// edges named, to a millionth of a cubic millimetre; and the legs swapped cut another volume, so the reference holds.
+/// edges named, to a millionth of a cubic millimetre; and the legs swapped stand the other way: the bevel of a top
+/// edge along X stands a half of the leg on its side below the top (29 from the first side of 1 x 2, 29.5 from the
+/// second). The volume does not tell the sides apart: swapping the legs of every edge is swapping the axes x and z, and
+/// with the corners flat triangles both leave 6000 - 240 + 8 x 2 = 5776 mm^3 of the block bevelled 1 x 2.
 #[test]
 fn a_bevel_of_two_legs_of_every_edge_is_the_bevel_of_each_edge_named() {
     let block = 10.0 * 20.0 * 30.0;
     for second in [2.0, 3.0] {
-        let mut cut = Vec::new();
+        let mut tops = Vec::new();
         for from in [ReferenceFace::FirstSide, ReferenceFace::SecondSide] {
             let size = ChamferSize::TwoLegs { first: Length::mm(1.0), second: Length::mm(second), from };
             let every = long_bevelled(size, Choice::Every);
             let named = long_bevelled(size, Choice::EachNamed);
             assert!(
-                (every - named).abs() < 1e-6,
-                "1 x {second} from {from:?}: every edge left {every} mm^3, each edge named {named} mm^3"
+                (every.volume - named.volume).abs() < 1e-6,
+                "1 x {second} from {from:?}: every edge left {} mm^3, each edge named {} mm^3",
+                every.volume,
+                named.volume
             );
-            assert!(every < block, "1 x {second} from {from:?} took nothing off the block: {every} mm^3");
-            cut.push(every);
+            assert!(every.volume < block, "1 x {second} from {from:?} took nothing off the block: {every:?}");
+            tops.push(every.leaning_at);
         }
+        let want = [30.0 - second / 2.0, 30.0 - 0.5];
         assert!(
-            (cut[0] - cut[1]).abs() > 1e-3,
-            "1 x {second}: the first side and the second cut the same volume, {cut:?}"
+            all_at(&tops[0], 2, want[0]) && all_at(&tops[1], 2, want[1]),
+            "1 x {second}: the top bevels stand at {tops:?}, not two at {want:?} (first side, second)"
         );
     }
 }
@@ -181,15 +209,7 @@ fn from_face(normal: qymcad_math::Vec3, near: Point3) -> Result<Vec<f64>, String
         corner: qymcad_kernel_port::ChamferCorner::Flat,
     });
     match k.apply(Ask::on(Lands { body: LONG_BEVELLED, from: LONG }, bevel, Intent::ChangesFaces)) {
-        Ok(_) => Ok(k
-            .faces(LONG_BEVELLED)
-            .iter()
-            .filter(|face| {
-                let n = face.normal.get();
-                n.z.abs() > 1e-6 && n.z.abs() < 1.0 - 1e-6
-            })
-            .map(|face| face.at.z)
-            .collect()),
+        Ok(_) => Ok(leaning(&k, LONG_BEVELLED).iter().map(|face| face.at.z).collect()),
         Err(refusal) => Err(format!("{:?}", refusal.reason)),
     }
 }
