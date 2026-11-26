@@ -224,14 +224,16 @@ fn catalogue_rows() -> Vec<Row> {
             blend: Blend::Round(0.5),
             volume: 998.75 - ROUND * 0.25 * (19.0 + short - 4.0 * x * 0.5 * (PI / 8.0).tan()),
         },
-        // past R = 0.5 / (2 - sqrt 2) the bevel's top edge is consumed: the back and right roundings meet at their
-        // mitre as at a square corner, the bevel cutting them; worked out column by column
+        // past R0 = 0.5 / (2 - sqrt 2) the body is cut still by the rounded half-spaces of all three edges: the back
+        // and right roundings meet at x = y over the line where the three creases meet, the bevel's rounding stays a
+        // patch of three sides; the Common of the back with the bevel's rounding and of the bevel's with the right
+        // (36 runs to 3.5e-7), the closed form of the mitres below R0 to 1e-11
         Row {
             name: "the top edges of a bevelled corner rounded R2, the bevel's edge shorter than its radius",
             body: Body::Bevelled,
             at: BEVELLED_TOP,
             blend: Blend::Round(2.0),
-            volume: 982.533_049_890,
+            volume: 982.481_444_021,
         },
         Row {
             name: "the rim of a slot rounded R1 through its four smooth junctions",
