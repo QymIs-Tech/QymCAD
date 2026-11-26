@@ -8,19 +8,20 @@
               locals"
 )]
 
-use qymcad_kernel_port::{BodyMarks, FaceAxis, MadeFaces, NameId, RibbonSection, StationCount, SurfaceKind, Validity};
+use qymcad_kernel_port::{
+    BodyMarks, FaceAxis, MadeFaces, NameId, RibbonSection, StationCount, SurfaceKind, TopologyCount, Validity,
+};
 use qymcad_math::{AxisLine, Box3, Length, Placement, Point3, Span3, Unit3, Volume};
 
 use crate::ffi::{
     Code, QymAxis, QymBlendRibbonAsk, QymBodyKind, QymBoundsAsk, QymBoundsOut, QymBoxMethod, QymBoxState, QymClashAsk,
-    QymCurvatureRow, QymEdgeCurvatureAsk, QymElement, QymFaceAsk, QymFaceAxisOut, QymFaceRow, QymHas,
-    QymInterferenceOut, QymKindOut, QymLabel, QymMark, QymMarksOut, QymMeasure, QymMinRoundOut, QymName, QymNamesAsk,
-    QymNamesHeldOut, QymPairAsk, QymPlacedShape, QymPoint3, QymPrecision, QymRibbonRow, QymRoundness, QymShareOut,
-    QymSharing, QymSlice, QymSolidRow, QymSurfaceKind, QymToleranceOut, QymValidity, QymValidityOut, QymVec3,
-    QymVolumeAsk, QymVolumeOut, qym_ask_blend_ribbon, qym_ask_bounds, qym_ask_edge_curvature, qym_ask_face_axis,
-    qym_ask_face_edges, qym_ask_faces, qym_ask_interference, qym_ask_kind, qym_ask_marks, qym_ask_min_round,
-    qym_ask_names_held, qym_ask_shares, qym_ask_solids, qym_ask_tolerance, qym_ask_validity, qym_ask_volume,
-    qym_keep_exact_box,
+    QymCurvatureRow, QymEdgeCurvatureAsk, QymElement, QymFaceAsk, QymFaceAxisOut, QymFaceRow, QymInterferenceOut,
+    QymKindOut, QymLabel, QymMark, QymMarksOut, QymMeasure, QymName, QymNamesAsk, QymNamesHeldOut, QymPairAsk,
+    QymPlacedShape, QymPoint3, QymPrecision, QymRibbonRow, QymRoundness, QymShareOut, QymSharing, QymSlice,
+    QymSolidRow, QymSurfaceKind, QymToleranceOut, QymValidity, QymValidityOut, QymVec3, QymVolumeAsk, QymVolumeOut,
+    qym_ask_blend_ribbon, qym_ask_bounds, qym_ask_edge_curvature, qym_ask_face_axis, qym_ask_face_edges, qym_ask_faces,
+    qym_ask_interference, qym_ask_kind, qym_ask_marks, qym_ask_names_held, qym_ask_shares, qym_ask_solids,
+    qym_ask_tolerance, qym_ask_validity, qym_ask_volume, qym_keep_exact_box,
 };
 
 use super::handles::{answer_and_rows, rows_out};
@@ -45,8 +46,8 @@ pub(crate) struct Kind {
     pub(crate) body: BodyKindOf,
     /// How many solids.
     pub(crate) solids: u32,
-    /// How many shells.
-    pub(crate) shells: u32,
+    /// How many shells, faces, edges and vertices, and how many edges bound one face only.
+    pub(crate) counts: TopologyCount,
 }
 
 /// How exactly a volume is integrated.
@@ -130,7 +131,15 @@ pub(crate) enum Element {
 /// What a shape is.
 pub(crate) fn kind(cx: &Context, shape: &Shape) -> Result<Kind, Refused> {
     let step = "ask/kind";
-    let mut out = QymKindOut { kind: Code::of(QymBodyKind::Empty), solids: 0, shells: 0, faces: 0 };
+    let mut out = QymKindOut {
+        kind: Code::of(QymBodyKind::Empty),
+        solids: 0,
+        shells: 0,
+        faces: 0,
+        edges: 0,
+        vertices: 0,
+        free_edges: 0,
+    };
     // SAFETY: the context and the shape live for the call; `out` is a local.
     let status = unsafe { qym_ask_kind(cx.record(), shape.ptr(), &raw mut out) };
     check(&status, step)?;
@@ -140,7 +149,14 @@ pub(crate) fn kind(cx: &Context, shape: &Shape) -> Result<Kind, Refused> {
         Some(QymBodyKind::Empty) => BodyKindOf::Empty,
         None => return Err(Refused::fault(step, "a kind of no code")),
     };
-    Ok(Kind { body: kind, solids: out.solids, shells: out.shells })
+    let counts = TopologyCount {
+        shells: out.shells,
+        faces: out.faces,
+        edges: out.edges,
+        vertices: out.vertices,
+        free_edges: out.free_edges,
+    };
+    Ok(Kind { body: kind, solids: out.solids, counts })
 }
 
 /// The largest tolerance of a shape's vertices, edges and faces: how far apart the elements it holds as meeting may
@@ -386,21 +402,6 @@ pub(crate) fn blend_ribbon(
             second: point_of(r.second),
         })
         .collect())
-}
-
-/// The tightest radius of curvature of a face of the shape toward the side a wall of signed `offset` goes (below nought
-/// inward), or none where no face bends that way.
-pub(crate) fn min_round(cx: &Context, shape: &Shape, offset: Length) -> Result<Option<Length>, Refused> {
-    let step = "ask/min-round";
-    let mut out = QymMinRoundOut { state: Code::of(QymHas::Absent), radius: 0.0 };
-    // SAFETY: the context and the shape live for the call; `out` is a local.
-    let status = unsafe { qym_ask_min_round(cx.record(), shape.ptr(), offset.mm, &raw mut out) };
-    check(&status, step)?;
-    match out.state.get() {
-        Some(QymHas::Absent) => Ok(None),
-        Some(QymHas::Present) => Ok(Some(Length::mm(out.radius))),
-        None => Err(Refused::fault(step, "a rounding of no state")),
-    }
 }
 
 /// The volume two placed shapes share, or `None` when the kernel could not measure it.

@@ -73,7 +73,7 @@ Results and refusals:
 - `Landed`, `EdgeLine`, `BodyVertex`, `MeetingEdge`, `EdgeEnds`, `LandingNote` - a body landed: display mesh, edges as
   drawn, vertices, names, yellow notes
 - `KernelRefusal`, `RefusalReason`, `RefusalReason::key`, `RefusalReason::edges` - every refusal of the kernel, typed, said through `Said`; the edges a refusal names
-- `FilletEdgeIssue`, `BlendEdgeFault`, `EdgeTakes`, `EdgeScope`, `BlendStage`, `ShellStage`, `OffsetCause` (why the kernel could not offset the faces of a shell, as it told it), `PushStage`, `HelixStage`,
+- `FilletEdgeIssue`, `BlendEdgeFault`, `EdgeTakes`, `TakesNothing` (why an edge takes no radius at all), `EdgeScope`, `BlendStage`, `ShellStage`, `OffsetCause` (why the kernel could not offset the faces of a shell, as it told it), `PushStage`, `HelixStage`,
   `PathFault`, `RecogniseStage` - what a refusal carries: which edge of a fillet refused and what it takes, which edges
   the kernel named of a blend it did not build and where each stopped, the step that failed
 
@@ -81,8 +81,9 @@ Questions:
 - `KernelSession::ask`, `Question`, `Answer` - every question about held bodies answered on copies, the answer named
   after the question
 - `PlacedBody`, `Clash`, `Overlap`, `EdgeInfo`, `Junction`, `Junction::is_sharp`, `Lean`, `FaceInfo`, `SurfaceKind`, `FaceAxis`, `SolidInfo`,
-  `BodyKind`, `Validity`, `BoxReading`, `BodyMarks`, `MadeFaces`, `CurvatureStation`, `FaceCurvature`, `FirstLeg`, `RibbonSection` - what
-  the questions ask and the answers hold, the curvature of the faces of an edge across it and the face the first leg of
+  `BodyKind`, `Validity`, `BoxReading`, `BodyMarks`, `MadeFaces`, `CurvatureStation`, `FaceCurvature`, `FirstLeg`, `RibbonSection`, `TopologyCount` - what
+  the questions ask and the answers hold, the shells, faces, edges, vertices and free edges of a body counted
+  (`Question::Topology`), the curvature of the faces of an edge across it and the face the first leg of
   each edge of a chamfer lies on (`Question::ChamferLegs`) and the section of the ball of a rounding rolling along an edge (`Question::BlendRibbon`) among them
 - `KernelSession::mesh`, `KernelSession::quality`, `GeomQuality::deflection`, `GeomQuality::angle`, `GeomQuality::step`,
   `MeshStep` - a held body tessellated, by THE tessellation rule of the program

@@ -25,17 +25,19 @@ namespace {
 /// is not left lying on the face of the prism, where a cut leaves slivers. Far below every wall a shell is asked for.
 constexpr double LID_OVERRUN = 1.0e-2;
 
-/// The closed copy of `body` offset by the signed `offset`, every face moved, as a solid; null where the offset fails.
+/// The closed copy of the body of `walls` offset by their signed offset, every face moved, as a solid; null where the
+/// offset fails.
 struct ClosedCopy {
     BRepOffset_MakeOffset mk;
     TopoDS_Shape solid;
 };
 
-bool closed_copy(const TopoDS_Shape& body, double offset, ClosedCopy& copy) {
+bool closed_copy(const Walls& walls, ClosedCopy& copy) {
     // the older mode: the full one (healing a face that vanishes, `SetCompleteOnCurved`) loses the walls of 0.5 and 1
     // outward of a block of 20 rounded R2 that this one builds
-    copy.mk.Initialize(body, offset, SHELL_JOIN_TOLERANCE, BRepOffset_Skin, false, false, GeomAbs_Intersection);
-    if (!qym_offset_ran(copy.mk)) return false;
+    copy.mk.Initialize(walls.body.shape, walls.offset, SHELL_JOIN_TOLERANCE, BRepOffset_Skin, false, false,
+                       GeomAbs_Intersection);
+    if (!qym_offset_ran(copy.mk, walls.stop)) return false;
     copy.solid = qym_offset_solid(copy.mk.Shape());
     return !copy.solid.IsNull();
 }
@@ -89,7 +91,7 @@ bool lid_prisms(ClosedCopy& copy, const Walls& walls, TopoDS_Compound& into) {
 std::unique_ptr<QymShape> qym_capped_walls(const QymContext& cx, const Walls& walls, const QymResultSpec& spec) {
     const TopoDS_Shape& body = walls.body.shape;
     ClosedCopy copy;
-    if (!closed_copy(body, walls.offset, copy)) return nullptr;
+    if (!closed_copy(walls, copy)) return nullptr;
     TopoDS_Compound lids;
     if (!lid_prisms(copy, walls, lids)) return nullptr;
     // inward the shrunk copy is cut out of the body; outward the body is cut out of the grown copy

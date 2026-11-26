@@ -289,6 +289,7 @@ pub(crate) fn shared(k: &Kernel, pair: Pair) -> Result<f64, String> {
         | Answer::Tolerance(_)
         | Answer::Faces(_)
         | Answer::Kind(_)
+        | Answer::Topology(_)
         | Answer::Bounds(_)
         | Answer::BlendKept
         | Answer::Marks(_)
@@ -335,6 +336,7 @@ pub(crate) fn export_mesh(k: &Kernel, body: u64, deflection: f64) -> Built<NameI
         | Answer::Tolerance(_)
         | Answer::Faces(_)
         | Answer::Kind(_)
+        | Answer::Topology(_)
         | Answer::Bounds(_)
         | Answer::BlendKept
         | Answer::Marks(_)) => panic!("an export mesh question answered {other:?}"),

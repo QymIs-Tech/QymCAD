@@ -113,10 +113,115 @@ fn roots(k: &Kernel, centres: &[Point2; 3]) -> Vec<NameId> {
         .collect()
 }
 
-/// A blend of the roots, or a shell, and what it is told by.
+/// A blend of the roots, or a shell, and what it is told by; the volume a bevel of the concave roots adds, where it is
+/// worked out.
 struct Blend {
     name: &'static str,
     work: Work,
+    added: Option<f64>,
+}
+
+/// How far the volume a bevel adds may stand off the one worked out, mm^3: the sum integrated by Simpson's rule.
+const ADDED_WITHIN: f64 = 0.05;
+
+/// One kind of bevel of the roots: its size, whether every root is turned, its corner, and the volume it adds - a
+/// bevel of legs a on the top and b on the boss, ended against the sides of the plate, adds at each root
+/// `int_5^(5+a) b (1 - (rho - 5)/a) rho (pi + theta - 2 acos(5/rho)) d rho`, theta the angle of the corner (63.435,
+/// 63.435, 53.130 deg).
+struct Bevel {
+    name: &'static str,
+    size: ChamferSize,
+    turned: Turned,
+    corner: qymcad_kernel_port::ChamferCorner,
+    added: f64,
+}
+
+/// Whether every root of a bevel is turned, its first leg on the other face.
+#[derive(Clone, Copy)]
+enum Turned {
+    None,
+    Every,
+}
+
+/// The kinds of bevel of the roots, a corner of no three edges: a mitre and a blend come out as the flat corner.
+fn bevels() -> Vec<Bevel> {
+    let leg = |mm: f64| Length::mm(mm);
+    let first = qymcad_kernel_port::ReferenceFace::FirstSide;
+    let second = qymcad_kernel_port::ReferenceFace::SecondSide;
+    let flat = qymcad_kernel_port::ChamferCorner::Flat;
+    let angle = Angle::degrees(60.0);
+    vec![
+        Bevel {
+            name: "equal 0.5",
+            size: ChamferSize::Equal { leg: leg(0.5) },
+            turned: Turned::None,
+            corner: flat,
+            added: 7.19930,
+        },
+        Bevel {
+            name: "equal 1",
+            size: ChamferSize::Equal { leg: leg(1.0) },
+            turned: Turned::None,
+            corner: flat,
+            added: 28.20442,
+        },
+        Bevel {
+            name: "equal 2",
+            size: ChamferSize::Equal { leg: leg(2.0) },
+            turned: Turned::None,
+            corner: flat,
+            added: 111.07926,
+        },
+        Bevel {
+            name: "two legs 1 and 2 from the top",
+            size: ChamferSize::TwoLegs { first: leg(1.0), second: leg(2.0), from: first },
+            turned: Turned::None,
+            corner: flat,
+            added: 56.40884,
+        },
+        Bevel {
+            name: "two legs 1 and 2 from the boss",
+            size: ChamferSize::TwoLegs { first: leg(1.0), second: leg(2.0), from: second },
+            turned: Turned::None,
+            corner: flat,
+            added: 55.53963,
+        },
+        Bevel {
+            name: "two legs 1 and 2 from the top, every root turned",
+            size: ChamferSize::TwoLegs { first: leg(1.0), second: leg(2.0), from: first },
+            turned: Turned::Every,
+            corner: flat,
+            added: 55.53963,
+        },
+        Bevel {
+            name: "a leg 1 at 60 deg from the top",
+            size: ChamferSize::LegAndAngle { leg: leg(1.0), angle, from: first },
+            turned: Turned::None,
+            corner: flat,
+            added: 48.85149,
+        },
+        Bevel {
+            name: "a leg 1 at 60 deg from the boss",
+            size: ChamferSize::LegAndAngle { leg: leg(1.0), angle, from: second },
+            turned: Turned::None,
+            corner: flat,
+            added: 48.20904,
+        },
+        Bevel {
+            name: "equal 1 mitred",
+            size: ChamferSize::Equal { leg: leg(1.0) },
+            turned: Turned::None,
+            corner: qymcad_kernel_port::ChamferCorner::Mitre,
+            added: 28.20442,
+        },
+        Bevel {
+            name: "equal 1 blended set back 2",
+            size: ChamferSize::Equal { leg: leg(1.0) },
+            turned: Turned::None,
+            corner: qymcad_kernel_port::ChamferCorner::Blend { setback: leg(2.0) },
+            added: 28.20442,
+        },
+    ]
 }
 
 /// What went wrong with the part turned by `turn`: none when every body is held and every blend and shell sound.
@@ -141,6 +246,7 @@ fn faults_of(turn: Angle) -> Vec<String> {
     for radius in [0.5, 1.0, 2.0, 3.0] {
         blends.push(Blend {
             name: "rounded",
+            added: None,
             work: Work::Fillet(FilletAsk {
                 spans: Vec::new(),
                 partial: qymcad_kernel_port::FilletPartial::Whole,
@@ -153,18 +259,23 @@ fn faults_of(turn: Angle) -> Vec<String> {
             }),
         });
     }
-    for leg in [0.5, 1.0, 2.0] {
+    for bevel in bevels() {
+        let turned = match bevel.turned {
+            Turned::None => Vec::new(),
+            Turned::Every => edges.clone(),
+        };
         blends.push(Blend {
-            name: "bevelled",
+            name: bevel.name,
             work: Work::Chamfer(ChamferAsk {
                 overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
                 edges: EdgeChoice::Named { edges: edges.clone() },
-                size: ChamferSize::Equal { leg: Length::mm(leg) },
+                size: bevel.size,
                 sets: Vec::new(),
-                turned: Vec::new(),
+                turned,
                 chain: qymcad_kernel_port::ChainReach::Tangent,
-                corner: qymcad_kernel_port::ChamferCorner::Flat,
+                corner: bevel.corner,
             }),
+            added: Some(bevel.added),
         });
     }
     // and the part shelled 2 from the top of each boss in turn
@@ -172,6 +283,7 @@ fn faults_of(turn: Angle) -> Vec<String> {
         let top = k.face(BOSSED[2], Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: centre.x, y: centre.y, z: 10.0 });
         blends.push(Blend {
             name: "shelled 2 from the top of a boss",
+            added: None,
             work: Work::Shell(ShellAsk {
                 reach: qymcad_kernel_port::ChainReach::Asked,
                 thickness: Length::mm(2.0),
@@ -180,13 +292,18 @@ fn faults_of(turn: Angle) -> Vec<String> {
             }),
         });
     }
-    for (at, Blend { name, work }) in blends.into_iter().enumerate() {
+    let bossed = k.volume(BOSSED[2]);
+    for (at, Blend { name, work, added }) in blends.into_iter().enumerate() {
         match k.apply(Ask::on(Lands { body: OUT, from: BOSSED[2] }, work, Intent::ChangesFaces)) {
             Err(refused) => faults.push(format!("{name} #{at}: refused {:?}; noted {:?}", refused.reason, k.notes())),
             Ok(landed) => {
                 let sound = k.ask(&Question::Validity { body: BodyKey::from_bits(OUT) });
                 if !matches!(sound, Answer::Validity(Validity::Sound)) || !landed.notes.is_empty() {
                     faults.push(format!("{name} #{at}: {sound:?}, notes {:?}", landed.notes));
+                }
+                let got = k.volume(OUT) - bossed;
+                if added.is_some_and(|want| (got - want).abs() > ADDED_WITHIN) {
+                    faults.push(format!("{name} #{at}: added {got:.5} mm^3, not {added:?}"));
                 }
             }
         }

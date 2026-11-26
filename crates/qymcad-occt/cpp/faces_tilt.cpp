@@ -141,7 +141,7 @@ extern "C" QymStatus qym_build_draft(const QymContext* cx, const QymDraftAsk* as
         if (!qym_dir(ask->pull, pull)) return qym_fault("draft", "the pull direction has no length");
         gp_Pln neutral;
         if (!qym_pln(ask->neutral, neutral)) return qym_fault("draft", "the neutral plane has no normal");
-        const QymShape body = qym_own_copy(*ask->source);
+        const QymShape body = qym_own_copy(*cx, *ask->source);
         const QymByName by = qym_find_by_name(body, TopAbs_FACE, ask->faces);
         const QymLostFacts lost = by.lost;
         const std::vector<TopoDS_Shape> found = qym_elements_of(by);
@@ -334,7 +334,7 @@ extern "C" QymStatus qym_build_push_face(const QymContext* cx, const QymPushAsk*
         if (!qym_alive(ask->source)) return qym_not_held(QymInput::Source, "push face");
         const double dist = ask->distance;
         if (!(std::abs(dist) > 0.0)) return qym_not_above_zero(QymSizeName::Distance, "push face");
-        const QymShape body = qym_own_copy(*ask->source);
+        const QymShape body = qym_own_copy(*cx, *ask->source);
         const QymByName by = qym_find_by_name(body, TopAbs_FACE, ask->face);
         const QymLostFacts lost = by.lost;
         const std::vector<TopoDS_Shape> found = qym_elements_of(by);

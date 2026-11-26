@@ -409,7 +409,7 @@ extern "C" QymStatus qym_build_helical(const QymContext* cx, const QymHelicalAsk
         gp_Ax1 axis;
         if (!qym_ax1(ask->axis, axis)) return qym_fault("helical", "the axis has no direction");
 
-        const QymShape own = qym_own_copy(*ask->source);
+        const QymShape own = qym_own_copy(*cx, *ask->source);
         const QymShape* base = &own;
         const gp_Pnt o = axis.Location();
         const gp_Dir d = axis.Direction();

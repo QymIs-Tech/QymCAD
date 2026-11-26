@@ -391,8 +391,7 @@ struct Beside {
 /// a whole circle of the foot of a boss, which has no corner; an edge meeting the corner's edge at a convex corner of
 /// two, and two at the reflex corner of an L, where two bevels meet on their mitre line as the kernel's do; an arc
 /// rounding an upright edge, going on tangent from the lines on either side of it, against the same corner of a block
-/// with no rounding (alone, the line going on into the rounding ends square there, the kernel's flat end 0.187 mm^3
-/// apart from it).
+/// with no rounding (alone, the line going on into the rounding ends square there).
 #[test]
 fn edges_asked_beside_a_mitred_corner_leave_the_corner_as_it_is() {
     let rows = [

@@ -104,8 +104,8 @@ pub(crate) use answers::{
 pub(crate) use ask_calls::{
     qym_ask_blend_chain, qym_ask_blend_ribbon, qym_ask_bounds, qym_ask_chamfer_legs, qym_ask_edge_curvature,
     qym_ask_face_axis, qym_ask_face_edges, qym_ask_faces, qym_ask_full_round, qym_ask_interference, qym_ask_kind,
-    qym_ask_marks, qym_ask_min_round, qym_ask_names_held, qym_ask_shares, qym_ask_solids, qym_ask_tolerance,
-    qym_ask_validity, qym_ask_volume, qym_keep_exact_box,
+    qym_ask_marks, qym_ask_names_held, qym_ask_shares, qym_ask_solids, qym_ask_tolerance, qym_ask_validity,
+    qym_ask_volume, qym_keep_exact_box,
 };
 pub(crate) use asks::{
     QymAloneAsk, QymAloneTry, QymBlendLimit, QymBlendLimitAsk, QymBooleanAsk, QymBytesAsk, QymChamferAsk,
@@ -113,13 +113,13 @@ pub(crate) use asks::{
     QymFilletAsk, QymFilletRadius, QymFromMeshAsk, QymHelicalAsk, QymHelixPitch, QymHelixRun, QymLegAndAngle,
     QymMirrorAsk, QymMoveAsk, QymOffsetAsk, QymPatchAsk, QymPatternAsk, QymPlaneAsk, QymPlateJoin, QymPushAsk,
     QymRadiusAlong, QymRadiusAt, QymReferenceFace, QymReleasedAsk, QymReleasedRow, QymReplaceAsk, QymScaleAsk,
-    QymShellAsk, QymSliverAsk, QymStitchAsk, QymTakeSolidAsk, QymTessellateAsk, QymThickenAsk, QymTrimAsk, QymTwoLegs,
-    QymVertexRadii,
+    QymShellAsk, QymShellNotes, QymSliverAsk, QymStitchAsk, QymTakeSolidAsk, QymTessellateAsk, QymThickenAsk,
+    QymTrimAsk, QymTwoLegs, QymVertexRadii,
 };
 pub(crate) use base::{
     QYM_DETAIL_TEXT, QymAxis, QymContext, QymDetail, QymFrame3, QymLabel, QymName, QymOptIndex, QymOptRgb, QymOptShape,
     QymOptStr, QymOptVec3, QymPlacement, QymPlane, QymPoint3, QymProcessInit, QymRgb, QymRows, QymRowsView, QymShape,
-    QymSlice, QymStatus, QymStopHook, QymStr, QymTolerances, QymTriangle, QymVec3, QymVersionOut,
+    QymSlice, QymStatus, QymStopHook, QymStr, QymTolerances, QymTriangle, QymVec3, QymVersionOut, QymWorkTally,
 };
 pub(crate) use codes::{
     QymBlendCame, QymBlendCorners, QymBodyKind, QymBoxMethod, QymBoxState, QymChainReach, QymClosure, QymContinuity,
@@ -147,8 +147,8 @@ pub(crate) use profile::{
 pub(crate) use questions::{
     QymBlendChainAsk, QymBlendKeptAsk, QymBlendRibbonAsk, QymBoundsAsk, QymBoundsOut, QymClashAsk, QymCurvatureRow,
     QymEdgeCurvatureAsk, QymFaceAsk, QymFaceAxisOut, QymFaceRow, QymFullRoundAsk, QymFullRoundOut, QymInterferenceOut,
-    QymKindOut, QymLegRow, QymMarksOut, QymMinRoundOut, QymNamesAsk, QymNamesHeldOut, QymPairAsk, QymPlacedShape,
-    QymRibbonRow, QymRoomOut, QymShareOut, QymSolidRow, QymToleranceOut, QymValidityOut, QymVolumeAsk, QymVolumeOut,
+    QymKindOut, QymLegRow, QymMarksOut, QymNamesAsk, QymNamesHeldOut, QymPairAsk, QymPlacedShape, QymRibbonRow,
+    QymRoomOut, QymShareOut, QymSolidRow, QymToleranceOut, QymValidityOut, QymVolumeAsk, QymVolumeOut,
 };
 pub(crate) use recognised::{
     QymAngleSpan, QymCircle, QymCoilFace, QymCone, QymCylinder, QymEdgeUse, QymEllipse, QymFaceBuilt, QymFaceTriedRow,
@@ -460,8 +460,12 @@ unsafe extern "C" {
     // --- shell.cpp: walls of a thickness --------------------------------------------------------------------------
 
     /// A shell.
-    pub(crate) fn qym_build_shell(cx: *const QymContext, ask: *const QymShellAsk, out: *mut *mut QymShape)
-    -> QymStatus;
+    pub(crate) fn qym_build_shell(
+        cx: *const QymContext,
+        ask: *const QymShellAsk,
+        out: *mut *mut QymShape,
+        notes: *mut QymShellNotes,
+    ) -> QymStatus;
 
     /// A face made a plate.
     pub(crate) fn qym_build_thicken(

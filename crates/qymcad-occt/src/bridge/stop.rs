@@ -8,6 +8,16 @@
 pub(crate) struct Hearing<'a> {
     /// The stop.
     pub(crate) stop: &'a dyn qymcad_kernel_port::Stop,
+    /// The work of the call, counted by the C++ side.
+    pub(crate) tally: crate::ffi::QymWorkTally,
+}
+
+impl Hearing<'_> {
+    /// The work the call did, counted on this thread ([`qymcad_math::work`]): the bodies it copied whole.
+    pub(crate) fn count_here(&self) {
+        let copies = self.tally.copies.load(core::sync::atomic::Ordering::Relaxed);
+        qymcad_math::work::did(qymcad_math::work::WorkKind::BodyCopied, usize::try_from(copies).unwrap_or(usize::MAX));
+    }
 }
 
 /// Whether the stop `data` points at was asked: 1 asked, 0 not.

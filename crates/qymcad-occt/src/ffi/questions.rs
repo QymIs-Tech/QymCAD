@@ -4,9 +4,9 @@
 //! [`super::Code`] and every optional value carries its own [`QymHas`] state.
 
 use super::{
-    Code, QymAxis, QymBodyKind, QymBoxMethod, QymBoxState, QymChainReach, QymElement, QymHas, QymLabel, QymMark,
-    QymMeasure, QymName, QymPlacement, QymPoint3, QymPrecision, QymRoomTag, QymRoundness, QymShape, QymSharing,
-    QymSlice, QymSurfaceKind, QymValidity, QymVec3,
+    Code, QymAxis, QymBodyKind, QymBoxMethod, QymBoxState, QymChainReach, QymElement, QymLabel, QymMark, QymMeasure,
+    QymName, QymPlacement, QymPoint3, QymPrecision, QymRoomTag, QymRoundness, QymShape, QymSharing, QymSlice,
+    QymSurfaceKind, QymValidity, QymVec3,
 };
 
 /// `qym_ask_kind`: what a shape is.
@@ -21,8 +21,17 @@ pub(crate) struct QymKindOut {
     pub(crate) shells: u32,
     /// How many faces.
     pub(crate) faces: u32,
+    /// How many edges.
+    pub(crate) edges: u32,
+    /// How many vertices.
+    pub(crate) vertices: u32,
+    /// How many edges bound one face only, seams not counted.
+    pub(crate) free_edges: u32,
 }
-layout!(QymKindOut, size 16, align 4, kind @ 0, solids @ 4, shells @ 8, faces @ 12);
+layout!(
+    QymKindOut, size 28, align 4,
+    kind @ 0, solids @ 4, shells @ 8, faces @ 12, edges @ 16, vertices @ 20, free_edges @ 24
+);
 
 /// `qym_blend_room`: what the faces beside one edge asked hold of a rounding.
 #[repr(C)]
@@ -289,17 +298,6 @@ pub(crate) struct QymFullRoundOut {
     pub(crate) second: QymName,
 }
 layout!(QymFullRoundOut, size 24, align 8, radius @ 0, first @ 8, second @ 16);
-
-/// The answer of `qym_ask_min_round`: the smallest radius of curvature of the shape toward the side a wall goes.
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct QymMinRoundOut {
-    /// Whether the shape has a round face.
-    pub(crate) state: Code<QymHas>,
-    /// The radius.
-    pub(crate) radius: f64,
-}
-layout!(QymMinRoundOut, size 16, align 8, state @ 0, radius @ 8);
 
 /// A shape placed for a clash question.
 #[repr(C)]

@@ -1,5 +1,5 @@
 // THE QUESTIONS ASKED OF HELD SHAPES: what a shape is, its volume, its validity, its box, its solids and faces, the
-// axis and edges of a face, its smallest round, the volume two placed shapes share, what a plane does to it, which
+// axis and edges of a face, the volume two placed shapes share, what a plane does to it, which
 // names it carries, whether edges join into a path, whether a sheet closes an opening, whether two shapes share an
 // element. A question never changes the shape it is asked of: what it remembers of it (volumes, validity, the exact
 // box) is kept in the shape's memos, and a question an algorithm answers is answered on copies, by the entry that
@@ -7,6 +7,7 @@
 
 #include "common.hpp"
 
+#include <BOPTools_AlgoTools.hxx>
 #include <ShapeAnalysis_ShapeTolerance.hxx>
 
 #include <BRepAdaptor_Curve.hxx>
@@ -58,8 +59,6 @@ constexpr double QYM_MEASURED_VOLUME = 1e-6;
 /// a face d off its plane is d times its area over three, so a face of 10^4 mm^2 at 1e-7 mm weighs under 3.4e-4 mm^3,
 /// under the millionth Gauss-Kronrod measures a share to on a body of 340 mm^3 and more.
 constexpr double QYM_SHARE_LEFT_OUT = 1e-7;
-/// A radius at or below this is no round at all: a degenerate strip of a cone or a pole.
-constexpr double QYM_ROUND_FLOOR = 1e-9;
 
 /// A box as an answer: `Empty` with zeroed corners, or the corners.
 QymBoundsOut qym_bounds_of(const Bnd_Box& box) {
@@ -403,6 +402,25 @@ double qym_largest_tolerance(const TopoDS_Shape& s) {
     return measure.Tolerance(s, 1, TopAbs_SHAPE);
 }
 
+double qym_largest_curve_off_face(const TopoDS_Face& face) {
+    double farthest = 0.0;
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+        const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+        if (BRep_Tool::Degenerated(edge)) continue;
+        double off = 0.0;
+        double at = 0.0;
+        if (BOPTools_AlgoTools::ComputeTolerance(face, edge, off, at)) farthest = std::max(farthest, off);
+    }
+    return farthest;
+}
+
+double qym_largest_curve_off(const TopoDS_Shape& s) {
+    double farthest = 0.0;
+    for (TopExp_Explorer f(s, TopAbs_FACE); f.More(); f.Next())
+        farthest = std::max(farthest, qym_largest_curve_off_face(TopoDS::Face(f.Current())));
+    return farthest;
+}
+
 extern "C" {
 
 QymStatus qym_ask_kind(const QymContext* cx, const QymShape* shape, QymKindOut* out) noexcept {
@@ -411,8 +429,22 @@ QymStatus qym_ask_kind(const QymContext* cx, const QymShape* shape, QymKindOut* 
         if (!qym_is_ok(need)) return need;
         if (!qym_alive(shape)) return qym_not_held(QymInput::Asked, "ask/kind");
         const TopoDS_Shape& s = shape->shape;
-        *out = QymKindOut{qym_kind_of(s), qym_count(s, TopAbs_SOLID), qym_count(s, TopAbs_SHELL),
-                          qym_count(s, TopAbs_FACE)};
+        // a free edge bounds one face only; a seam bounds its face twice and is no free edge
+        QymShapeAncestors faces_of;
+        TopExp::MapShapesAndAncestors(s, TopAbs_EDGE, TopAbs_FACE, faces_of);
+        uint32_t free_edges = 0;
+        for (int i = 1; i <= faces_of.Extent(); ++i) {
+            const TopoDS_Edge& edge = TopoDS::Edge(faces_of.FindKey(i));
+            if (BRep_Tool::Degenerated(edge) || faces_of(i).Extent() != 1) continue;
+            if (!BRep_Tool::IsClosed(edge, TopoDS::Face(faces_of(i).First()))) ++free_edges;
+        }
+        *out = QymKindOut{qym_kind_of(s),
+                          qym_count(s, TopAbs_SOLID),
+                          qym_count(s, TopAbs_SHELL),
+                          qym_count(s, TopAbs_FACE),
+                          qym_count(s, TopAbs_EDGE),
+                          qym_count(s, TopAbs_VERTEX),
+                          free_edges};
         return qym_ok();
     });
 }
@@ -422,7 +454,10 @@ QymStatus qym_ask_tolerance(const QymContext* cx, const QymShape* shape, QymTole
         const QymStatus need = qym_need("ask/tolerance", {{"null context", cx}, {"null output", out}});
         if (!qym_is_ok(need)) return need;
         if (!qym_alive(shape)) return qym_not_held(QymInput::Asked, "ask/tolerance");
-        out->largest = shape->shape.IsNull() ? 0.0 : qym_largest_tolerance(shape->shape);
+        // the tolerances, and how far a curve of an edge stands off its face where that is farther: a blend left a
+        // curve 3e-4 mm off its face under a tolerance within the ceiling
+        const TopoDS_Shape& s = shape->shape;
+        out->largest = s.IsNull() ? 0.0 : std::max(qym_largest_tolerance(s), qym_largest_curve_off(s));
         return qym_ok();
     });
 }
@@ -650,7 +685,7 @@ constexpr int QYM_CURVATURE_STATIONS = 5;
 
 }  // namespace
 
-// the one measure the shell and its diagnosis share, of C++ linkage among the entries
+// the measure of the shell of how tight a face bends, of C++ linkage among the entries
 extern "C++" {
 std::optional<double> qym_tightest_toward(const TopoDS_Face& face, double offset) {
     double u1 = 0.0, u2 = 0.0, v1 = 0.0, v2 = 0.0;
@@ -674,37 +709,6 @@ std::optional<double> qym_tightest_toward(const TopoDS_Face& face, double offset
     if (!(most > 0.0)) return std::nullopt;
     return 1.0 / most;
 }
-}
-
-// THE TIGHTEST ROUND A WALL GOES INTO: the smallest radius of curvature, toward the side a wall of signed `offset`
-// goes, of any face of the solid - a convex rounding for a wall inward, a concave one for a wall outward, of any
-// surface (an arc's cylinder, a corner's ball, a torus, a B-spline rounding of a varying radius or a curve continuous
-// in curvature), read at stations across each face. A wall thicker than that radius turns the face inside out when
-// offset and the shell does not build, which is what a person has to be told; a hole a wall inward goes away from is
-// not among them. A chamfer of a round edge - a cone - limits the wall by the width of its strip along the generatrix,
-// which an offset thicker than it eats whole.
-QymStatus qym_ask_min_round(const QymContext* cx, const QymShape* shape, double offset, QymMinRoundOut* out) noexcept {
-    return qym_guarded("ask/min-round", [&]() -> QymStatus {
-        const QymStatus need = qym_need("ask/min-round", {{"null context", cx}, {"null output", out}});
-        if (!qym_is_ok(need)) return need;
-        if (!qym_alive(shape)) return qym_not_held(QymInput::Asked, "ask/min-round");
-        double best = 0.0;
-        for (TopExp_Explorer ex(shape->shape, TopAbs_FACE); ex.More(); ex.Next()) {
-            const TopoDS_Face& f = TopoDS::Face(ex.Current());
-            const occ::handle<Geom_Surface> su = BRep_Tool::Surface(f);
-            if (su.IsNull()) continue;
-            double r = qym_tightest_toward(f, offset).value_or(0.0);
-            if (occ::down_cast<Geom_ConicalSurface>(su)) {
-                double u1 = 0.0, u2 = 0.0, v1 = 0.0, v2 = 0.0;
-                BRepTools::UVBounds(f, u1, u2, v1, v2);
-                const double width = std::abs(v2 - v1);
-                r = r > QYM_ROUND_FLOOR ? std::min(r, width) : width;
-            }
-            if (r > QYM_ROUND_FLOOR && (best <= QYM_ROUND_FLOOR || r < best)) best = r;
-        }
-        *out = best > QYM_ROUND_FLOOR ? QymMinRoundOut{QymHas::Present, best} : QymMinRoundOut{QymHas::Absent, 0.0};
-        return qym_ok();
-    });
 }
 
 QymStatus qym_ask_interference(const QymContext* cx, const QymClashAsk* ask, QymInterferenceOut* out) noexcept {

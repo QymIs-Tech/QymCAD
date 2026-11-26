@@ -13,8 +13,8 @@ use std::f64::consts::TAU;
 use qymcad_curve2::wire::encode_curves;
 use qymcad_curve2::{Arc2, Curve, Sweep};
 use qymcad_kernel_port::{
-    ChamferAsk, ChamferSize, Combine, EdgeChoice, FilletAsk, FilletRadius, Intent, NameId, PrimitiveAsk,
-    PrimitiveShape, Profiles, ReferenceFace, RevolveAsk, RevolveTurn, Way, Work,
+    Answer, BodyKey, ChamferAsk, ChamferSize, Combine, EdgeChoice, FilletAsk, FilletRadius, Intent, NameId,
+    PrimitiveAsk, PrimitiveShape, Profiles, Question, ReferenceFace, RevolveAsk, RevolveTurn, Validity, Way, Work,
 };
 use qymcad_math::{Angle, AxisLine, Frame3, Length, Placement, Point2, Point3, Span2, Unit3};
 
@@ -214,8 +214,18 @@ pub(crate) fn blends() -> Vec<Blend> {
     ]
 }
 
-/// The volume `blend` gives on `round` with `quarter` cut out, or why not.
-fn blended(round: &Round, quarter: Quarter, blend: &Blend) -> Result<f64, String> {
+/// What a blend made of a body: its volume, how many faces it has, and whether the kernel finds it sound. Its edges are
+/// not counted: the round face of the body turned holds its seam as an edge of its own, the face cut at the seam does
+/// not.
+#[derive(Debug, Clone, Copy)]
+struct Made {
+    volume: f64,
+    faces: usize,
+    sound: bool,
+}
+
+/// What `blend` makes of `round` with `quarter` cut out, or why not.
+fn blended(round: &Round, quarter: Quarter, blend: &Blend) -> Result<Made, String> {
     let mut k = Kernel::new();
     k.apply(Ask::new_body(ROUND, (round.work)())).map_err(|r| format!("not built: {:?}", r.reason))?;
     let tool = crate::contract::fixture::block_at(
@@ -242,19 +252,37 @@ fn blended(round: &Round, quarter: Quarter, blend: &Blend) -> Result<f64, String
         return Err(changed);
     }
     blended?;
-    Ok(k.volume(BLENDED))
+    let validity = k.ask(&Question::Validity { body: BodyKey::from_bits(BLENDED) });
+    Ok(Made {
+        volume: k.volume(BLENDED),
+        faces: k.faces(BLENDED).len(),
+        sound: matches!(validity, Answer::Validity(Validity::Sound)),
+    })
 }
 
+/// What is wrong of the blend at the seam against the one turned away: their volumes differ past `same` of it, the
+/// pieces a moved seam cut a face into are not glued back (more faces than the body turned has), or one is not
+/// sound.
+fn told_apart(at: Made, away: Made, same: f64) -> Option<String> {
+    let volume = (at.volume - away.volume).abs() > same * away.volume.abs();
+    let pieces = at.faces != away.faces;
+    (volume || pieces || !at.sound || !away.sound).then(|| format!("at the seam {at:?}, turned away {away:?}"))
+}
+
+/// Every blend on the seam answers as on the body turned half a turn: of one volume, of as many faces - the pieces the
+/// seam moved to blend cut its face into are glued back - and sound.
 #[test]
 fn every_blend_on_the_seam_of_every_round_surface_answers_as_the_same_blend_turned_half_a_turn() {
     let mut faults = Vec::new();
     for round in rounds() {
         for blend in blends() {
             let what = format!("{}, {}", round.name, blend.name);
-            match (blended(&round, Quarter::AtTheSeam, &blend), blended(&round, Quarter::TurnedHalfATurn, &blend)) {
-                (Ok(at), Ok(away)) if (at - away).abs() <= blend.same * away.abs() => {}
-                (Ok(at), Ok(away)) => faults.push(format!("{what}: {at} at the seam, {away} turned away")),
-                (at, away) => faults.push(format!("{what}: at the seam {at:?}; turned away {away:?}")),
+            let at = blended(&round, Quarter::AtTheSeam, &blend);
+            let away = blended(&round, Quarter::TurnedHalfATurn, &blend);
+            match at.and_then(|at| away.map(|away| told_apart(at, away, blend.same))) {
+                Ok(None) => {}
+                Ok(Some(fault)) => faults.push(format!("{what}: {fault}")),
+                Err(why) => faults.push(format!("{what}: {why}")),
             }
         }
     }

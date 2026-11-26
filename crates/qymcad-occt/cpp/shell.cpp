@@ -1,6 +1,6 @@
-// WALLS OF A THICKNESS: the shell of a body (faces opened, walls left) and the plate a face is thickened into. Each
-// works on a copy of its own (`qym_own_copy`) or only reads its body, and lands its result through the naming door
-// (`qym_result`, `qym_born`).
+// WALLS OF A THICKNESS: the shell of a body, its faces opened and walls left; the plate a face is thickened into is
+// `thicken.cpp`'s. It works on a copy of its own (`qym_own_copy`) or only reads its body, and lands its result through
+// the naming door (`qym_result`, `qym_born`).
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -39,8 +39,11 @@
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shell.hxx>
 #include <gp_Cylinder.hxx>
+#include <gp_Lin.hxx>
 
 #include <algorithm>
+#include <cmath>
+#include <vector>
 
 #include "common.hpp"
 #include "shell.hpp"
@@ -59,6 +62,8 @@ constexpr double SHELL_LOOSE_TOLERANCE = 1.0e-2;
 struct WallTry {
     std::unique_ptr<QymShape> made;
     QymStatus why = qym_ok();
+    /// The inner edges asked rounded r - t that stay sharp in `made`.
+    uint32_t inner_sharp = 0;
 };
 
 /// The mode the closed copy of a body is offset in by hand: the full mode of intersection, which heals a face vanishing
@@ -171,7 +176,7 @@ static const double QYM_TANGENT_ANGLE = 1e-4;
 /// its rolling ball touched - whatever its surface and its edges (an arc's cylinder, a torus of a curved edge, a ball
 /// of a corner, a B-spline of a varying radius or of a curve continuous in curvature). Taken off, the faces it joined
 /// meet where they would without it.
-static bool a_rounding(const QymShapeAncestors& faces_of, const TopoDS_Face& face) {
+bool qym_a_rounding(const QymShapeAncestors& faces_of, const TopoDS_Face& face) {
     // the faces it runs on into, each once: one side split in two edges is still one face
     QymShapeSet tangent;
     for (TopExp_Explorer ex(face, TopAbs_EDGE); ex.More(); ex.Next()) {
@@ -186,7 +191,66 @@ static bool a_rounding(const QymShapeAncestors& faces_of, const TopoDS_Face& fac
     return tangent.Extent() >= 2;
 }
 
-/// The roundings of `body` a wall of signed `offset` swallows: faces not opened, each a rounding ([`a_rounding`]),
+/// The side of a flat face `face` across one of its straight edges: the plane beside it, and the line they share.
+struct BevelSide {
+    gp_Dir normal;
+    gp_Lin line;
+    double length;
+};
+
+/// Whether the wall of signed `offset` swallows the flat strip `face` of `body`: a bevel, a plane of two long straight
+/// sides each shared with a plane it meets at an angle, convex for a wall inward (concave outward). The offset planes
+/// beside it meet before it, and the strip vanishes, where the wall t is past its width w over
+/// tan(aA / 2) + tan(aB / 2), aA and aB the turns of its sides: a bevel of leg 1 of a block of 10, 45 deg each side,
+/// is 1.414 wide and a wall of 2 inward swallows it (t (tan 22.5 deg) 2 = 1.657), one of leg 3 (4.243 wide) it does
+/// not. Taken off the copy, the faces it joined meet sharp inside the wall.
+static bool a_bevel_swallowed(const QymShapeAncestors& faces_of, const TopoDS_Face& face, double offset) {
+    BRepAdaptor_Surface surface(face);
+    if (surface.GetType() != GeomAbs_Plane) return false;
+    gp_Dir normal = surface.Plane().Axis().Direction();
+    if (face.Orientation() == TopAbs_REVERSED) normal.Reverse();
+    std::vector<BevelSide> sides;
+    for (TopExp_Explorer ex(face, TopAbs_EDGE); ex.More(); ex.Next()) {
+        const TopoDS_Edge edge = TopoDS::Edge(ex.Current());
+        if (BRep_Tool::Degenerated(edge) || !faces_of.Contains(edge)) continue;
+        BRepAdaptor_Curve curve(edge);
+        if (curve.GetType() != GeomAbs_Line) continue;
+        for (QymShapeList::Iterator it(faces_of.FindFromKey(edge)); it.More(); it.Next()) {
+            if (it.Value().IsSame(face)) continue;
+            const TopoDS_Face other = TopoDS::Face(it.Value());
+            BRepAdaptor_Surface beside(other);
+            if (beside.GetType() != GeomAbs_Plane) continue;
+            gp_Dir across = beside.Plane().Axis().Direction();
+            if (other.Orientation() == TopAbs_REVERSED) across.Reverse();
+            if (normal.Angle(across) < QYM_TANGENT_ANGLE) continue;
+            const double length = curve.LastParameter() - curve.FirstParameter();
+            sides.push_back(BevelSide{across, curve.Line(), length});
+        }
+    }
+    if (sides.size() < 2) return false;
+    // the two longest sides are the strip's; they run side by side
+    std::sort(sides.begin(), sides.end(), [](const BevelSide& a, const BevelSide& b) { return a.length > b.length; });
+    const BevelSide& a = sides[0];
+    const BevelSide& b = sides[1];
+    if (!a.line.Direction().IsParallel(b.line.Direction(), QYM_TANGENT_ANGLE)) return false;
+    // convex where the plane beside a side leans away from the strip: the way across the strip from that side,
+    // in the plane of the strip, against the normal of the plane beside it
+    const auto convex = [&](const BevelSide& side, const BevelSide& far) {
+        const gp_Vec into(side.line.Location(), far.line.Location());
+        const gp_Vec along(side.line.Direction());
+        const gp_Vec inward = into - along * into.Dot(along);
+        return inward.Dot(gp_Vec(side.normal)) < 0.0;
+    };
+    const bool wanted = offset < 0.0 ? convex(a, b) && convex(b, a) : !convex(a, b) && !convex(b, a);
+    if (!wanted) return false;
+    const double width = a.line.Distance(b.line.Location());
+    const double turns = std::tan(0.5 * normal.Angle(a.normal)) + std::tan(0.5 * normal.Angle(b.normal));
+    const double reach = std::abs(offset) * turns;
+    return reach >= width;
+}
+
+/// The roundings and the bevels of `body` a wall of signed `offset` swallows ([`a_bevel_swallowed`]): faces not
+/// opened, each a rounding ([`qym_a_rounding`]),
 /// whose tightest radius toward the side the wall goes ([`qym_tightest_toward`]) is at most the wall - the convex
 /// roundings of a wall inward, the concave ones of a wall outward; the wall of a hole a wall inward goes away from is
 /// not among them. Their offsets turn inside out, and the faces they joined meet sharp inside the wall.
@@ -194,17 +258,44 @@ static QymShapeList swallowed_rounds(const QymContext& cx, const TopoDS_Shape& b
                                      double offset) {
     QymShapeAncestors faces_of;
     TopExp::MapShapesAndAncestors(body, TopAbs_EDGE, TopAbs_FACE, faces_of);
+    const auto opened = [&open](const TopoDS_Face& face) {
+        for (QymShapeList::Iterator it(open); it.More(); it.Next())
+            if (it.Value().IsSame(face)) return true;
+        return false;
+    };
     QymShapeList out;
     for (TopExp_Explorer ex(body, TopAbs_FACE); ex.More(); ex.Next()) {
         const TopoDS_Face face = TopoDS::Face(ex.Current());
-        bool opened = false;
-        for (QymShapeList::Iterator it(open); it.More(); it.Next())
-            opened = opened || it.Value().IsSame(face);
-        if (opened) continue;
+        if (opened(face)) continue;
         const std::optional<double> tightest = qym_tightest_toward(face, offset);
-        if (tightest && *tightest <= std::abs(offset) + cx.tolerances.same_point && a_rounding(faces_of, face))
+        if (tightest && *tightest <= std::abs(offset) + cx.tolerances.same_point && qym_a_rounding(faces_of, face))
+            out.Append(face);
+        else if (a_bevel_swallowed(faces_of, face, offset))
             out.Append(face);
     }
+    // THE CORNER PATCHES BETWEEN THEM: where a rounding of a foot R2 rolls round an upright R1, the B-spline patch of
+    // the corner meets the roundings beside it 2.5 to 3.3 deg off tangent, is no rounding by `qym_a_rounding`, and
+    // stays while its neighbours go - the defeaturing then projects on it for more than 13 minutes. A curved face,
+    // neither a plane nor a cylinder, sharing an edge with a rounding taken off goes with it: the outline rounded so
+    // defeatures in 1.09 s and walls 1.5 and 2 inward sound (2843 and 3658 mm^3)
+    QymShapeSet taken;
+    for (QymShapeList::Iterator it(out); it.More(); it.Next())
+        taken.Add(it.Value());
+    QymShapeList patches;
+    for (TopExp_Explorer ex(body, TopAbs_FACE); ex.More(); ex.Next()) {
+        const TopoDS_Face face = TopoDS::Face(ex.Current());
+        if (taken.Contains(face) || opened(face)) continue;
+        const GeomAbs_SurfaceType kind = BRepAdaptor_Surface(face).GetType();
+        if (kind == GeomAbs_Plane || kind == GeomAbs_Cylinder) continue;
+        bool beside = false;
+        for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More() && !beside; edges.Next()) {
+            if (!faces_of.Contains(edges.Current())) continue;
+            for (QymShapeList::Iterator it(faces_of.FindFromKey(edges.Current())); it.More(); it.Next())
+                beside = beside || (!it.Value().IsSame(face) && taken.Contains(it.Value()));
+        }
+        if (beside) patches.Append(face);
+    }
+    out.Append(patches);
     return out;
 }
 
@@ -236,28 +327,36 @@ static bool built(Attempt attempt) {
 /// THE WALL BY THE THICK SOLID of OCCT, the three ways it is asked in turn; none where all three give up.
 ///
 /// THE FACES EXTENDED TO THEIR INTERSECTION where the rounded join rounds what was sharp: a block of 10 opened on top,
-/// a wall of 2 outward, came out rounded at its corners (1268.1 mm^3) where the walls of a pro-CAD shell meet sharp (14
-/// x 14 x 12 - 1000 = 1352 mm^3). The rounded join stays where it adds no face: walled inward, a convex body has no
+/// a wall of 2 outward, came out rounded at its corners (1268.1 mm^3) where walls offset from sharp edges meet sharp
+/// (14 x 14 x 12 - 1000 = 1352 mm^3). The rounded join stays where it adds no face: walled inward, a convex body has no
 /// join to round, and the frame opened top and bottom with its rim rounded R1 left a face with no triangles when its
 /// walls met by intersection (a mesh of 14379 of 19178.5 mm^3).
 static std::unique_ptr<QymShape> thick_walls(const Walls& walls, const QymResultSpec& spec, BRepOffset_Error& told) {
     const QymShape& body = walls.body;
     const QymShapeList& open = walls.open;
     const double offset = walls.offset;
+    // a stop asked of the call is heard inside each offset: the shell ends there, no other way is tried after it
+    occ::handle<QymProgress> progress = new QymProgress(walls.stop);
+    const auto heard = [](BRepOffsetAPI_MakeThickSolid& mk) {
+        if (mk.MakeOffset().Error() == BRepOffset_UserBreak) throw QymStopped();
+    };
     BRepOffsetAPI_MakeThickSolid met;
-    std::unique_ptr<QymShape> sharp = built([&] {
+    const bool met_built = built([&] {
         met.MakeThickSolidByJoin(body.shape, open, offset, SHELL_JOIN_TOLERANCE, BRepOffset_Skin, true, false,
-                                 GeomAbs_Intersection);
+                                 GeomAbs_Intersection, false, progress->Start());
         met.Build();
-    }) ? thick_solid(met, spec, walls, told)
-       : nullptr;
+    });
+    heard(met);
+    std::unique_ptr<QymShape> sharp = met_built ? thick_solid(met, spec, walls, told) : nullptr;
     {
         BRepOffsetAPI_MakeThickSolid rounded;
-        std::unique_ptr<QymShape> made = built([&] {
-            rounded.MakeThickSolidByJoin(body.shape, open, offset, SHELL_JOIN_TOLERANCE);
+        const bool rounded_built = built([&] {
+            rounded.MakeThickSolidByJoin(body.shape, open, offset, SHELL_JOIN_TOLERANCE, BRepOffset_Skin, false, false,
+                                         GeomAbs_Arc, false, progress->Start());
             rounded.Build();
-        }) ? thick_solid(rounded, spec, walls, told)
-           : nullptr;
+        });
+        heard(rounded);
+        std::unique_ptr<QymShape> made = rounded_built ? thick_solid(rounded, spec, walls, told) : nullptr;
         if (made) {
             // and only a sound one: walls met by intersection have left a face with no triangles
             const bool sharp_is_better = sharp &&
@@ -271,9 +370,10 @@ static std::unique_ptr<QymShape> thick_walls(const Walls& walls, const QymResult
     BRepOffsetAPI_MakeThickSolid loose;
     const bool loosened = built([&] {
         loose.MakeThickSolidByJoin(body.shape, open, offset, SHELL_LOOSE_TOLERANCE, BRepOffset_Skin, true, false,
-                                   GeomAbs_Intersection, true);
+                                   GeomAbs_Intersection, true, progress->Start());
         loose.Build();
     });
+    heard(loose);
     return loosened ? thick_solid(loose, spec, walls, told) : nullptr;
 }
 
@@ -296,7 +396,11 @@ static WallTry by_hand(const QymContext& cx, const Walls& walls, const QymShapeL
         qym_configure(plain, cx);
         plain.SetShape(body.shape);
         plain.AddFacesToRemove(rounds);
-        plain.Build();
+        // a stop asked of the call is heard inside the defeaturing: a corner patch it projects on for minutes ends
+        // there
+        occ::handle<QymProgress> progress = new QymProgress(cx.stop);
+        plain.Build(progress->Start());
+        if (plain.HasError(STANDARD_TYPE(BOPAlgo_AlertUserBreak))) throw QymStopped();
         if (plain.IsDone() && !plain.HasErrors() && !plain.Shape().IsNull()) inner = plain.Shape();
     }
     const bool plained = !inner.IsSame(body.shape);
@@ -326,7 +430,7 @@ static WallTry by_hand(const QymContext& cx, const Walls& walls, const QymShapeL
             for (TopExp_Explorer face(on_inner, TopAbs_FACE); face.More(); face.Next())
                 copy.SetOffsetOnFace(TopoDS::Face(face.Current()), 0.0);
         }
-        return qym_offset_ran(copy);
+        return qym_offset_ran(copy, walls.stop);
     };
     BRepOffset_MakeOffset complete;
     BRepOffset_MakeOffset older;
@@ -360,6 +464,15 @@ static WallTry by_hand(const QymContext& cx, const Walls& walls, const QymShapeL
     std::unique_ptr<QymShape> walled = qym_result(walled_by, wall.Shape(), merged);
     if (!walled || !walled_the_way(*walled, walls))
         return wall_refused(shell_not_built(QymShellStage::Wall, "shell/wall", "the wall left no body"));
+    // the roundings taken off where the wall is thinner than part of them: their inner edge rounded r - t there
+    if (!rounds.IsEmpty()) {
+        InnerRounded inner = qym_inner_rounded(cx, InnerAsk{walls, rounds, *walled, spec});
+        if (inner.made && walled_the_way(*inner.made, walls)) return wall_made(std::move(inner.made));
+        // the wall stands with its inner edges sharp where their rounding was not built: said beside the body
+        WallTry sharp = wall_made(std::move(walled));
+        sharp.inner_sharp = inner.asked;
+        return sharp;
+    }
     return wall_made(std::move(walled));
 }
 
@@ -373,15 +486,23 @@ static WallTry walls_of(const QymContext& cx, const QymShape& body, const QymSha
     spec.generated = generated;
     // A WALL THAT SWALLOWS A ROUNDING, either way, is built by hand from the first: the offset of a rounding of radius
     // r toward a wall of t >= r has no surface, and at t == r (a radius of nought, a degenerated offset) the thick
-    // solid gives a body the checks refuse, while a pro-CAD shell builds a block with an upright edge rounded R2 walled
-    // 2 inward with a sharp inner corner
+    // solid gives a body the checks refuse, while a block with an upright edge rounded R2 walled 2 inward has a sharp
+    // inner corner
     const QymShapeList rounds = swallowed_rounds(cx, body.shape, open, offset);
     BRepOffset_Error told = BRepOffset_NoError;
-    const Walls walls{body, open, offset, cx.parallel};
+    const Walls walls{body, open, offset, cx.parallel, cx.stop};
+    // a thick solid that came back broken is kept only for when the wall by hand builds nothing: the triangle 60 x 10
+    // with bosses R8 at its corners opened at its top came back as a broken 25657 mm^3 by the sharp join, which no
+    // healing mends, where the wall by hand builds it sound, 11514.7 mm^3; where the hand builds nothing, the broken
+    // one goes on to be mended as before
+    std::unique_ptr<QymShape> broken;
     if (rounds.IsEmpty()) {
-        if (std::unique_ptr<QymShape> made = thick_walls(walls, spec, told)) return wall_made(std::move(made));
+        std::unique_ptr<QymShape> made = thick_walls(walls, spec, told);
+        if (made && qym_sound(made->shape, walls.lanes)) return wall_made(std::move(made));
+        broken = std::move(made);
     }
     WallTry by = by_hand(cx, walls, rounds, spec, told);
+    if (!by.made && broken) return wall_made(std::move(broken));
     // the roundings taken off and the wall still not built by hand: the thick solid has its turn too
     if (!by.made && !rounds.IsEmpty()) {
         if (std::unique_ptr<QymShape> made = thick_walls(walls, spec, told)) return wall_made(std::move(made));
@@ -427,6 +548,7 @@ static WallTry walls_per_solid(const QymContext& cx, const QymShape& body, const
         return keyed[a] && qym_label_wins(key[a], key[b]);
     });
     std::vector<std::unique_ptr<QymShape>> parts;
+    uint32_t inner_sharp = 0;
     BRep_Builder bb;
     TopoDS_Compound all;
     bb.MakeCompound(all);
@@ -443,6 +565,7 @@ static WallTry walls_per_solid(const QymContext& cx, const QymShape& body, const
         one.shape = solids[i];
         WallTry walled = walls_of(cx, one, mine, offset, generated);
         if (!walled.made) return walled;
+        inner_sharp += walled.inner_sharp;
         bb.Add(all, walled.made->shape);
         parts.push_back(std::move(walled.made));
     }
@@ -465,7 +588,9 @@ static WallTry walls_per_solid(const QymContext& cx, const QymShape& body, const
         take(TopAbs_FACE, &QymShape::faces);
         take(TopAbs_EDGE, &QymShape::edges);
     });
-    return wall_made(std::move(made));
+    WallTry each = wall_made(std::move(made));
+    each.inner_sharp = inner_sharp;
+    return each;
 }
 
 /// The faces of `unified` standing where the faces `open` of the body stood: a merged face takes the label of one of
@@ -553,19 +678,22 @@ static QymShapeList tangent_chain(const TopoDS_Shape& body, const QymShapeList& 
 /// by its blends takes the faces of a rounding for faces meeting at an angle. A body the bringing down breaks is
 /// walled as it was handed.
 static QymShape tightened(const QymContext& cx, const QymShape& source) {
-    QymShape body = qym_own_copy(source);
+    QymShape body = qym_own_copy(cx, source);
     if (qym_largest_tolerance(body.shape) <= cx.tolerances.held) return body;
-    QymShape tight = qym_own_copy(source);
+    QymShape tight = qym_own_copy(cx, source);
     ShapeFix_ShapeTolerance limit;
     limit.LimitTolerance(tight.shape, Precision::Confusion(), cx.tolerances.held);
     if (!BRepCheck_Analyzer(tight.shape).IsValid()) return body;
     return tight;
 }
 
-extern "C" QymStatus qym_build_shell(const QymContext* cx, const QymShellAsk* ask, QymShape** out) noexcept {
+extern "C" QymStatus qym_build_shell(const QymContext* cx, const QymShellAsk* ask, QymShape** out,
+                                     QymShellNotes* notes) noexcept {
     if (out != nullptr) *out = nullptr;
+    if (notes != nullptr) *notes = QymShellNotes{0};
     return qym_guarded("shell", [&]() -> QymStatus {
-        const QymStatus need = qym_need("shell", {{"null context", cx}, {"null request", ask}, {"null output", out}});
+        const QymStatus need = qym_need(
+            "shell", {{"null context", cx}, {"null request", ask}, {"null output", out}, {"null notes", notes}});
         if (!qym_is_ok(need)) return need;
         if (!qym_alive(ask->source)) return qym_not_held(QymInput::Source, "shell");
         if (!qym_slice_ok(ask->open)) return qym_fault("shell", "null list of faces to open");
@@ -617,7 +745,9 @@ extern "C" QymStatus qym_build_shell(const QymContext* cx, const QymShellAsk* as
             spec.operands.push_back(QymOperand{outer.made.get(), QymCarry::Everything, "shell/out"});
             spec.operands.push_back(QymOperand{inner.made.get(), QymCarry::RecipeOnly, "shell/in"});
             spec.unify = QymUnify::Merge;
-            return qym_hand_out(qym_result(history, halves.Shape(), spec), out, "shell/result");
+            const QymStatus handed = qym_hand_out(qym_result(history, halves.Shape(), spec), out, "shell/result");
+            if (qym_is_ok(handed)) notes->inner_sharp = outer.inner_sharp + inner.inner_sharp;
+            return handed;
         }
         const double offset = ask->side == QymShellSide::Outward ? t : -t;
         WallTry walled = shell_once(*cx, body, open, offset, wall);
@@ -640,130 +770,9 @@ extern "C" QymStatus qym_build_shell(const QymContext* cx, const QymShellAsk* as
             if (before > 1e-9 && qym_exact_volume(*walled.made, cx->parallel) >= before - 1e-6)
                 return shell_not_built(QymShellStage::Wall, "shell/wall", "the wall hollowed nothing");
         }
-        return qym_hand_out(std::move(walled.made), out, "shell/result");
-    });
-}
-
-// --- the thickening of a face ----------------------------------------------------------------------------------------
-
-/// The tolerance the offset of a thickened face is built within.
-constexpr double THICKEN_TOLERANCE = 1.0e-4;
-
-/// THE LABELS OF A THICKENED PLATE, by its recipe: `from` (the faces it was raised from, in `source`) keeps each its
-/// label, the face each generates is `Thickened` after it, and the wall an edge sweeps is `ThickenWall` after the
-/// edge. On the thickening of a SHEET the offset reports no wall at all (measured: `Generated` and `Modified` empty
-/// for 4 boundary edges of 4); a wall touches its face exactly along its own edge, which stays in the result, so it is
-/// found by that adjacency - topology, not a coordinate.
-static void label_plate(QymShape& q, const QymShape& source, const TopoDS_Shape& from, QymHistory& made) {
-    for (TopExp_Explorer ex(from, TopAbs_FACE); ex.More(); ex.Next()) {
-        const QymLabel own = qym_label_of(source.faces, ex.Current());
-        if (own.kind != QymLabelKind::Named) continue;
-        if (!q.faces.IsBound(ex.Current())) q.faces.Bind(ex.Current(), own);
-        for (QymShapeList::Iterator it(made.Generated(ex.Current())); it.More(); it.Next())
-            if (it.Value().ShapeType() == TopAbs_FACE && !q.faces.IsBound(it.Value()))
-                q.faces.Bind(it.Value(), qym_role_after(QymFaceRole::Thickened, 0, 0, own.name));
-    }
-    QymShapeAncestors e2f;
-    TopExp::MapShapesAndAncestors(q.shape, TopAbs_EDGE, TopAbs_FACE, e2f);
-    for (TopExp_Explorer ex(from, TopAbs_EDGE); ex.More(); ex.Next()) {
-        const QymLabel edge = qym_label_of(source.edges, ex.Current());
-        if (edge.kind != QymLabelKind::Named) continue;
-        const QymLabel wall = qym_role_after(QymFaceRole::ThickenWall, 0, 0, edge.name);
-        for (QymShapeList::Iterator it(made.Generated(ex.Current())); it.More(); it.Next())
-            if (it.Value().ShapeType() == TopAbs_FACE && !q.faces.IsBound(it.Value())) q.faces.Bind(it.Value(), wall);
-        const int at = e2f.FindIndex(ex.Current());
-        if (at < 1) continue;
-        for (QymShapeList::Iterator it(e2f.FindFromIndex(at)); it.More(); it.Next())
-            if (!q.faces.IsBound(it.Value())) q.faces.Bind(it.Value(), wall);
-    }
-}
-
-/// The history of a thickening by offset, asked of the offset itself.
-struct OffsetMade : QymHistory {
-    explicit OffsetMade(BRepOffset_MakeOffset& m) : mk(m) {}
-    const QymShapeList& Modified(const TopoDS_Shape& s) override { return mk.Modified(s); }
-    const QymShapeList& Generated(const TopoDS_Shape& s) override { return mk.Generated(s); }
-    bool Removed(const TopoDS_Shape& s) override { return mk.IsDeleted(s); }
-    BRepOffset_MakeOffset& mk;
-};
-
-/// THE PLATE of `from` (a face of `source`, or the whole of a sheet) offset by `thickness` into a closed solid: the
-/// face, its offset copy and the sides, not a lone second surface.
-static std::unique_ptr<QymShape> offset_plate(const QymShape& source, const TopoDS_Shape& from, double thickness) {
-    BRepOffset_MakeOffset mk;
-    mk.Initialize(from, thickness, THICKEN_TOLERANCE, BRepOffset_Skin, false, false, GeomAbs_Arc,
-                  true);
-    mk.MakeOffsetShape();
-    if (!mk.IsDone() || mk.Shape().IsNull()) return nullptr;
-    OffsetMade history(mk);
-    return qym_born(mk.Shape(), [&](QymShape& q, QymCounters&) { label_plate(q, source, from, history); });
-}
-
-/// A FLAT FACE IS THICKENED BY A PRISM along its normal: the walls are the surfaces the prism sweeps (a plane from a
-/// line, a cylinder from a circle), the same the part's own walls stand on, so they merge with them. The offset of the
-/// face made its walls anew, and the top of a cylinder thickened 3 kept a seam where the top had been.
-static std::unique_ptr<QymShape> prism_plate(const QymShape& source, const TopoDS_Face& face, double thickness) {
-    BRepAdaptor_Surface surface(face);
-    if (surface.GetType() != GeomAbs_Plane) return nullptr;
-    const gp_Ax3 frame = surface.Plane().Position();
-    gp_Dir n = frame.XDirection().Crossed(frame.YDirection());
-    if (face.Orientation() == TopAbs_REVERSED) n.Reverse();
-    BRepPrimAPI_MakePrism prism(face, gp_Vec(n) * thickness);
-    prism.Build();
-    if (!prism.IsDone() || prism.Shape().IsNull()) return nullptr;
-    QymBuilderHistory history(prism);
-    return qym_born(prism.Shape(), [&](QymShape& q, QymCounters&) {
-        const QymLabel own = qym_label_of(source.faces, face);
-        if (own.kind == QymLabelKind::Named) {
-            q.faces.Bind(prism.FirstShape(), own);
-            q.faces.Bind(prism.LastShape(), qym_role_after(QymFaceRole::Thickened, 0, 0, own.name));
-        }
-        label_plate(q, source, face, history);
-    });
-}
-
-extern "C" QymStatus qym_build_thicken(const QymContext* cx, const QymThickenAsk* ask, QymShape** out) noexcept {
-    if (out != nullptr) *out = nullptr;
-    return qym_guarded("thicken", [&]() -> QymStatus {
-        const QymStatus need = qym_need("thicken", {{"null context", cx}, {"null request", ask}, {"null output", out}});
-        if (!qym_is_ok(need)) return need;
-        if (!qym_alive(ask->source)) return qym_not_held(QymInput::Source, "thicken");
-        if (ask->join.tag == QymPlateJoinTag::Into && !qym_alive(ask->join.into.body))
-            return qym_not_held(QymInput::Join, "thicken");
-        // the sign sets the side the plate grows to; a plate of no thickness is no solid
-        if (!(std::abs(ask->thickness) > 0.0)) return qym_not_above_zero(QymSizeName::Thickness, "thicken");
-        const QymShape source = qym_own_copy(*ask->source);
-        std::unique_ptr<QymShape> plate;
-        if (qym_kind_of(source.shape) == QymBodyKind::Sheet) {
-            // A SHEET IS THICKENED WHOLE: on a surface sewn out of pieces, thickening face by face gives a stack of
-            // plates instead of a cover
-            plate = offset_plate(source, source.shape, ask->thickness);
-        } else {
-            const QymByName by = qym_find_by_name(source, TopAbs_FACE, ask->face);
-            const QymLostFacts lost = by.lost;
-            const std::vector<TopoDS_Shape> found = qym_elements_of(by);
-            if (found.empty()) return qym_names_lost(QymReason::FacesNotFound, lost, "thicken/face");
-            const TopoDS_Face face = TopoDS::Face(found.front());
-            plate = prism_plate(source, face, ask->thickness);
-            if (!plate) plate = offset_plate(source, face, ask->thickness);
-        }
-        if (!plate) return qym_refuse(QymReason::ThickenNotBuilt, "thicken/offset", "the face could not be thickened");
-        if (ask->join.tag != QymPlateJoinTag::Into) return qym_hand_out(std::move(plate), out, "thicken/result");
-        // THE PLATE RETURNS INTO THE PART IT JOINS: as a second body it was painted another colour, a second part on
-        // screen where there should be one. It enters the union already labelled.
-        // the plate joined to the body it was raised from stands on that very body's face: the shared face is what the
-        // union glues along, so a body joined to itself is not copied a second time
-        const bool itself = ask->join.into.body == ask->source;
-        const QymShape other = itself ? QymShape() : qym_own_copy(*ask->join.into.body);
-        const QymShape& into = itself ? source : other;
-        BRepAlgoAPI_Fuse join;
-        if (!qym_boolean(join, *cx, into.shape, plate->shape, QymGaps::Kept))
-            return qym_refuse(QymReason::PlateNotJoined, "thicken/join", "the plate did not join the part");
-        QymBuilderHistory history(join);
-        QymResultSpec spec;
-        spec.operands.push_back(QymOperand{&into, QymCarry::Everything, "thicken"});
-        spec.operands.push_back(QymOperand{plate.get(), QymCarry::RecipeOnly, "thicken/plate"});
-        spec.unify = QymUnify::Merge;
-        return qym_hand_out(qym_result(history, join.Shape(), spec), out, "thicken/result");
+        const uint32_t inner_sharp = walled.inner_sharp;
+        const QymStatus handed = qym_hand_out(std::move(walled.made), out, "shell/result");
+        if (qym_is_ok(handed)) notes->inner_sharp = inner_sharp;
+        return handed;
     });
 }

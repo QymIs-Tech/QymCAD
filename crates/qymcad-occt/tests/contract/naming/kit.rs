@@ -151,6 +151,7 @@ pub(crate) fn kind_of(k: &Kernel, landed: &Landed) -> Option<BodyKind> {
         | Answer::Faces(_)
         | Answer::Bounds(_)
         | Answer::BlendKept
+        | Answer::Topology(_)
         | Answer::Marks(_)
         | Answer::ExportMesh(_) => None,
     }

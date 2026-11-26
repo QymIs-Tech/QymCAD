@@ -40,21 +40,25 @@ mod contract {
         mod a_rounded_body_splits_across_its_rounding;
         mod a_rounding_by_a_chord_keeps_its_width_across_its_edge;
         mod a_rounding_kept_on_its_surface_and_a_span_of_an_edge_land_as_drawn;
+        mod a_rounding_refused_counts_the_smooth_junctions_it_was_named;
         mod a_rounding_takes_the_profile_asked;
         mod a_rounding_that_cannot_end_at_its_radius_runs_out_to_nothing;
         mod a_rounding_the_kernel_builds_unsound_leaves_out_the_edges_that_do_not_take_together;
         mod a_solid_stored_inside_out_is_read_facing_out;
         mod a_union_is_a_monolith;
         mod a_union_of_copies_glues_only_bodies_that_merely_touch;
+        mod an_edge_between_rounded_boss_feet_rounded_after_them_lands_sound;
         mod every_class_of_body_shells_sound_or_refused_in_words;
         mod every_class_of_input_blends_exact_sound_and_within_the_ceiling;
         mod every_entry_of_the_bridge_is_guarded;
+        mod sewn_half_discs_rounded_at_every_shift_land_sound_or_are_refused;
         mod the_legs_of_a_bevel_follow_the_axes;
     }
     /// What the thread probes and the probes of measures and files stand on: rods, sleeves, thread asks, a mesh read.
     mod kit;
     /// Threads (their section, their ends, a mating pair), the tessellation of every face, the volume read.
     mod measure {
+        mod a_curvature_continuous_rounding_of_the_foot_of_a_ball_meets_it_in_curvature;
         mod an_edge_tells_which_way_it_goes;
         mod recognised_bodies;
         mod recognised_volume;
@@ -92,6 +96,7 @@ mod contract {
     mod seams;
     mod self_test;
     mod shells;
+    mod shells_swallowed;
     mod stops;
     mod tessellation;
     mod text_prism;

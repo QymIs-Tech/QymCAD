@@ -415,6 +415,7 @@ rebuild-cache-other-document = Побудована модель, збереже
 rebuild-cache-body-broken = Тіло побудованої моделі, збереженої поруч із проєктом, пошкоджено. Її перебудовано.
 rebuild-body-key-too-large = Операцію { $node } не вдається побудувати: її номер завеликий. Збережіть проєкт і повідомте про проблему.
 rebuild-input-gone = Те, що читає ця операція ({ $id }), уже не в документі. Змініть операцію й виберіть його заново.
+rebuild-released-refused = Програма, що зберегла цей файл, не змогла побудувати цю операцію; її тіло показано так, як його зберіг файл. Перебудуйте документ, щоб спробувати знову, або змініть операцію.
 rebuild-input-other-part = Операція читає тіло іншої деталі (операція { $node }). Деталь будується лише на власних тілах: виберіть тіло цієї деталі.
 rebuild-no-part-body = У деталі тут ще немає тіла, з яким могла б працювати ця операція. Почніть з операції, що створює тіло.
 rebuild-input-not-built = Тіло, яке читає ця операція, не побудовано (операція { $node }). Спочатку виправте ту операцію.
@@ -1091,7 +1092,7 @@ kernel-file-not-readable = Файл не читається як { $format }. П
 kernel-file-nothing-inside = У файлі { $format } немає геометрії для імпорту.
 # A fillet refusal: each edge takes the radius alone, not together.
 kernel-fillet-edges-one-by-one = Скруглення { $radius } береться на цих ребрах лише по одному: сусідні скруглення перетинаються. Зменште радіус або скругліть ребра окремими операціями.
-# A fillet refusal; $takes is kernel-fillet-takes-up-to or kernel-fillet-takes-nothing, $smooth the smooth joints passed over.
+# A fillet refusal; $takes is kernel-fillet-takes-up-to, -nothing or -no-radius, $smooth the smooth joints passed over.
 kernel-fillet-radius-too-big = { $edges ->
         [one] Скруглення { $radius } не береться на { $edges } ребрі
         [few] Скруглення { $radius } не береться на { $edges } ребрах
@@ -1106,6 +1107,7 @@ kernel-fillet-radius-too-big = { $edges ->
     }
 # Part of kernel-fillet-radius-too-big: the edges take no radius at all.
 kernel-fillet-takes-nothing = вони не беруть жодного радіуса: їхні кінці впираються в гладкий стик попереднього скруглення. Приберіть ці ребра з вибору або спочатку скругліть сусідні
+kernel-fillet-takes-no-radius = ядро не будує в них жодного радіуса, навіть значно меншого за заданий. Приберіть ці ребра з вибору або скругліть їх окремим скругленням
 # Part of kernel-fillet-radius-too-big: the largest radius the edges take.
 kernel-fillet-takes-up-to = найбільший радіус, який вони беруть, { $radius }. Зменште радіус
 # The name of a file format, in kernel-file-* and kernel-write-failed.
@@ -1195,6 +1197,11 @@ kernel-note-kept-as-it-came = Імпортоване тіло не вдалос�
 kernel-note-stepped-back = Розмір точно не будується, тому тіло побудовано трохи меншим (на одну частину з { $parts }). Перевірте результат.
 # A warning on a built body: a rounding ran out to nothing at an end; $percent is the share of the end edge.
 kernel-note-ran-out = Заокруглення не могло закінчитися на своєму радіусі й сходить нанівець на відрізку до { $percent } % кінцевого ребра. Перевірте результат.
+kernel-note-inner-rounding-sharp = Стінка тонша за заокруглення, яке вона вбирає, і { $edges } { $edges ->
+    [one] внутрішнє ребро лишилося гострим
+    [few] внутрішні ребра лишилися гострими
+   *[many] внутрішніх ребер лишилися гострими
+}: їхнє заокруглення залишком радіуса не побудувалося. Зробіть стінку товщою за заокруглення або заокругліть ці ребра самі.
 # An operation refusal: it was to add material and added none; volumes in mm^3.
 kernel-nothing-added = Операція не додала матеріалу ({ $before } -> { $after } мм³). Перевірте значення операції та її положення відносно тіла.
 # An intersection refusal: the bodies share no volume.

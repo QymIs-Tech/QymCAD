@@ -195,6 +195,7 @@ fn rounded_beside_the_seam(quarter: Quarter) -> Result<f64, String> {
         | Answer::Tolerance(_)
         | Answer::Faces(_)
         | Answer::Kind(_)
+        | Answer::Topology(_)
         | Answer::Bounds(_)
         | Answer::BlendKept
         | Answer::Marks(_)

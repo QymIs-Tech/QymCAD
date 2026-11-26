@@ -22,9 +22,13 @@ struct QymKindOut {
     uint32_t solids;
     uint32_t shells;
     uint32_t faces;
+    uint32_t edges;
+    uint32_t vertices;
+    uint32_t free_edges;  ///< edges bounding one face only, seams not counted
 };
-QYM_LAYOUT(QymKindOut, 16, 4);
+QYM_LAYOUT(QymKindOut, 28, 4);
 QYM_AT(QymKindOut, faces, 12);
+QYM_AT(QymKindOut, free_edges, 24);
 
 /// `qym_blend_room`: what the faces beside one edge asked hold of a rounding.
 struct QymRoomOut {
@@ -224,13 +228,6 @@ QYM_LAYOUT(QymFullRoundOut, 24, 8);
 QYM_AT(QymFullRoundOut, first, 8);
 QYM_AT(QymFullRoundOut, second, 16);
 
-/// The smallest radius of a round face.
-struct QymMinRoundOut {
-    QymHas state;
-    double radius;
-};
-QYM_LAYOUT(QymMinRoundOut, 16, 8);
-QYM_AT(QymMinRoundOut, radius, 8);
 
 /// A shape (Asked) placed in an assembly.
 struct QymPlacedShape {

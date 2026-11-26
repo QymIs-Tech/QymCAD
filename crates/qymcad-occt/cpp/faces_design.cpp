@@ -124,7 +124,7 @@ extern "C" QymStatus qym_build_patch(const QymContext* cx, const QymPatchAsk* as
         if (!qym_alive(ask->source)) return qym_not_held(QymInput::Source, "patch");
         if (!qym_slice_ok(ask->edges)) return qym_fault("patch", "null list of edges");
         if (ask->edges.len == 0) return qym_nothing_named(QymNamed::BoundaryEdges, "patch");
-        const QymShape body = qym_own_copy(*ask->source);
+        const QymShape body = qym_own_copy(*cx, *ask->source);
         const QymByName by = qym_find_by_name(body, TopAbs_EDGE, ask->edges);
         const QymLostFacts lost = by.lost;
         const std::vector<TopoDS_Shape> found = qym_elements_of(by);
@@ -293,8 +293,8 @@ extern "C" QymStatus qym_build_replace_faces(const QymContext* cx, const QymRepl
         if (!qym_alive(ask->surface)) return qym_not_held(QymInput::Surface, "replace faces");
         if (!qym_slice_ok(ask->faces)) return qym_fault("replace faces", "null list of faces");
         if (ask->faces.len == 0) return qym_nothing_named(QymNamed::Faces, "replace faces");
-        const QymShape base = qym_own_copy(*ask->source);
-        const QymShape surface = qym_own_copy(*ask->surface);
+        const QymShape base = qym_own_copy(*cx, *ask->source);
+        const QymShape surface = qym_own_copy(*cx, *ask->surface);
         const QymByName by = qym_find_by_name(base, TopAbs_FACE, ask->faces);
         const QymLostFacts lost = by.lost;
         const std::vector<TopoDS_Shape> found = qym_elements_of(by);
@@ -362,7 +362,7 @@ extern "C" QymStatus qym_build_stitch(const QymContext* cx, const QymStitchAsk* 
             return qym_refuse(QymReason::StitchNothingJoined, "stitch", "one sheet has nothing to be sewn to");
         std::vector<QymShape> sheets;
         sheets.reserve(ask->sheets.len);
-        for (const QymShape* sheet : qym_items(ask->sheets)) sheets.push_back(qym_own_copy(*sheet));
+        for (const QymShape* sheet : qym_items(ask->sheets)) sheets.push_back(qym_own_copy(*cx, *sheet));
         BRepBuilderAPI_Sewing sew(ask->gap);
         for (const QymShape& sheet : sheets)
             for (TopExp_Explorer ex(sheet.shape, TopAbs_FACE); ex.More(); ex.Next()) sew.Add(ex.Current());

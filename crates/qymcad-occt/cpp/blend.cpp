@@ -328,9 +328,9 @@ bool face_unsound(const BRepCheck_Analyzer& check, const TopoDS_Face& face) {
     return false;
 }
 
-/// Whether `face`, or an edge or a vertex of it, is looser than `ceiling`.
+/// Whether `face`, or an edge or a vertex of it, is looser than `ceiling`, or a curve of an edge stands off it past it.
 bool face_past(const TopoDS_Face& face, double ceiling) {
-    if (BRep_Tool::Tolerance(face) > ceiling) return true;
+    if (BRep_Tool::Tolerance(face) > ceiling || qym_largest_curve_off_face(face) > ceiling) return true;
     for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next())
         if (BRep_Tool::Tolerance(TopoDS::Edge(e.Current())) > ceiling) return true;
     for (TopExp_Explorer v(face, TopAbs_VERTEX); v.More(); v.Next())
@@ -349,12 +349,16 @@ Tried finish(Maker& mk, size_t added, const QymShape& body, const BlendJob& job,
     // failing these edges, said as where it stopped, and the door tries what it tries after a blend not built
     // (measured: a full-width end of one edge of a tee of two cylinders of R5 rounded R2 where only two edges meet is
     // not built)
+    // a stop asked of the call is heard between the stripes, the corners and the pairs of the build: it ends the
+    // blend there, before any other try of it
+    occ::handle<QymProgress> progress = new QymProgress(job.cx->stop);
     try {
         OCC_CATCH_SIGNALS
-        mk.Build();
+        mk.Build(progress->Start());
     } catch (Standard_Failure const& failure) {
         return Tried{not_built(job, "blend/build", failure.what()), nullptr};
     }
+    if (mk.IsStopped()) throw QymStopped();
     if (!mk.IsDone()) {
         const std::string told = told_by(mk);
         const char* what = told.empty() ? "the kernel could not blend these edges at this size" : told.c_str();
@@ -404,7 +408,9 @@ Tried finish(Maker& mk, size_t added, const QymShape& body, const BlendJob& job,
     // 5e-6. No blend of 22 cases of blocks, cylinders, cones, tori, seams and poles came past 1e-3. Tightening the
     // tolerance instead would change the vertices the result shares with the body it was made of, which is held.
     const double ceiling = std::max(qym_tolerance_ceiling(*job.cx, body.shape), QYM_BLEND_RESULT_CEILING);
-    const double left = qym_largest_tolerance(made->shape);
+    // what the tolerances say and how far a curve of an edge stands off its face, whichever is the larger: a curve 3e4
+    // off its face hid under a tolerance within the ceiling
+    const double left = std::max(qym_largest_tolerance(made->shape), qym_largest_curve_off(made->shape));
     // refused as a blend not built past the ceiling, its edges named by the faces past it
     if (left > ceiling) {
         std::vector<QymEdgeFault> faults =
@@ -425,7 +431,7 @@ Tried attempt(const QymShape& body, const BlendJob& job, Seams seams) {
         // every maker is set up with the same edges, the one handed out and the chord's trials alike: one count
         size_t added = 0;
         const auto prepare = [&](BRepFilletAPI_MakeFillet& maker) {
-            propagate(maker, job);
+            propagate(maker, job, found);
             added = add_fillet_edges(maker, job, found, e2f);
             qym_lay_section(maker, job.section, job.rho);
         };
@@ -464,7 +470,7 @@ Tried attempt(const QymShape& body, const BlendJob& job, Seams seams) {
         return finish(mk, added, body, job, found, seams);
     }
     BRepFilletAPI_MakeChamfer mk(body.shape);
-    propagate(mk, job);
+    propagate(mk, job, found);
     const size_t added = add_chamfer_edges(mk, body, job, found, e2f);
     if (!one_size_a_contour(mk, job, found))
         return Tried{qym_refuse(QymReason::ChamferSizesAlongOneChain, job.step,
@@ -538,7 +544,7 @@ QymStatus blend_once(const QymContext& cx, const QymShape& handed, BlendJob& job
     // of the released program (452.24).
     const QymOnSeam seam = qym_along_a_seam(handed, edges_of(found));
     const bool on_seam = seam != QymOnSeam::None;
-    const QymShape own = qym_own_copy(handed);
+    const QymShape own = qym_own_copy(cx, handed);
     Tried moved_try{qym_ok(), nullptr};
     bool moved_tried = false;
     if (on_seam) {
@@ -593,59 +599,6 @@ QymStatus blend_once(const QymContext& cx, const QymShape& handed, BlendJob& job
     const QymStatus kept = qym_kept_in(cx, handed, *tried.made, job.reach);
     if (!qym_is_ok(kept)) return kept;
     return qym_hand_out(std::move(tried.made), out, job.step);
-}
-
-/// Whether keeping a blend to its surface may build a blend the kernel did not build rolled, by how it came: not
-/// what was asked handed (a run-out with no end) nor a tolerance past its ceiling - those are the same kept.
-bool came_may_mend(QymBlendCame came) {
-    switch (came) {
-        case QymBlendCame::NotBuilt:
-        case QymBlendCame::NotSound:
-        case QymBlendCame::NoStart:
-        case QymBlendCame::WalkStopped:
-        case QymBlendCame::Twisted:
-        case QymBlendCame::Corner:
-        case QymBlendCame::Crossing:
-        case QymBlendCame::FaceEaten: return true;
-        case QymBlendCame::Unasked:
-        case QymBlendCame::OverCeiling: return false;
-    }
-    return false;
-}
-
-/// Whether keeping a blend to its surface may build what rolling it along the edge was refused: a size past what the
-/// faces hold, a blend not begun, stopped, crossing, eating a face or not sound, a blend past the body. A refusal of
-/// what was asked (names lost, a reference or an angle, a seam stuck) or a tolerance past its ceiling is the same kept,
-/// and trying it again would only double the work of the refusal.
-bool surface_may_mend(const QymStatus& rolled) {
-    switch (rolled.reason) {
-        case QymReason::FilletRadiusTooBig:
-        case QymReason::ChamferTooBig:
-        case QymReason::BlendPastBody: return true;
-        case QymReason::BlendNotBuilt: return came_may_mend(rolled.facts.blend_not_built.came);
-        default: return false;
-    }
-}
-
-/// THE BLEND OF `job` ON `handed`: as its way of running off a face asks; left to itself (Auto) the whole blend is
-/// rolled along its edges if that builds, else kept to its surface where a refusal of the roll is one keeping to it
-/// may mend - the refusal of the roll said where neither builds.
-QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, QymShape** out, QymEdgeFault* faults) {
-    if (job.overflow != QymOverflow::Auto) return blend_once(cx, handed, job, out, faults);
-    job.overflow = QymOverflow::KeepEdge;
-    const QymStatus rolled = blend_once(cx, handed, job, out, faults);
-    if (qym_is_ok(rolled) || !surface_may_mend(rolled)) {
-        job.overflow = QymOverflow::Auto;
-        return rolled;
-    }
-    const std::vector<QymEdgeFault> said(faults, faults + job.names.size());
-    job.overflow = QymOverflow::KeepSurface;
-    const QymStatus kept = blend_once(cx, handed, job, out, faults);
-    // built kept to the surface and refused for its stop: the stop is what the person mends, not the roll
-    if (qym_is_ok(kept) || kept.reason == QymReason::BlendStopAngleVaries) return kept;
-    std::copy(said.begin(), said.end(), faults);
-    job.overflow = QymOverflow::Auto;
-    return rolled;
 }
 
 /// The names of a request's list of edges.

@@ -39,6 +39,8 @@ enum Body {
     Pocketed,
     /// A wall 20 x 20 x 2 on the origin, as thin as a rounding of its edge.
     Wall,
+    /// A tube of radii 10 and 8, 10 high, on the origin.
+    Tube,
 }
 
 /// The blend of a row.
@@ -204,7 +206,35 @@ fn rows() -> Vec<Row> {
         },
     ];
     rows.extend(walls());
+    rows.extend(tube_rows());
     rows
+}
+
+/// The outer rim of the top of the tube, at its back - away from the seam of its round faces.
+const TUBE_RIM: &[Point3] = &[Point3 { x: 0.0, y: 10.0, z: 10.0 }];
+
+/// The rim of a tube of radii 10 and 8, 10 high, blended outside: the section the blend takes swept round the axis at
+/// the radius of its centroid (Pappus). A bevel of 2 takes the triangle 2 x 2 / 2 at 10 - 2/3; a rounding R1 takes
+/// R^2 (1 - pi/4) at 10 - x, x = R (10 - 3 pi) / (3 (4 - pi)) its centroid in from the outer wall.
+fn tube_rows() -> Vec<Row> {
+    let tube = PI * (100.0 - 64.0) * 10.0;
+    let x = (10.0 - 3.0 * PI) / (3.0 * (4.0 - PI));
+    vec![
+        Row {
+            name: "the outer rim of a tube 10/8 bevelled 2",
+            body: Body::Tube,
+            at: TUBE_RIM,
+            blend: Blend::Bevel(2.0),
+            volume: tube - 2.0 * PI * (10.0 - 2.0 / 3.0) * 2.0,
+        },
+        Row {
+            name: "the outer rim of a tube 10/8 rounded R1",
+            body: Body::Tube,
+            at: TUBE_RIM,
+            blend: Blend::Round(1.0),
+            volume: tube - 2.0 * PI * (10.0 - x) * ROUND,
+        },
+    ]
 }
 
 /// The body of `body` landed as [`BODY`].
@@ -229,6 +259,12 @@ fn land(k: &mut Kernel, body: Body) {
         Body::Cylinder => {
             let rod = rod_at(Rod { radius: 5.0, height: 10.0 }, Point3::ORIGIN, Combine::NewBody);
             k.apply(Ask::new_body(BODY, rod)).expect("the cylinder");
+        }
+        Body::Tube => {
+            let outer = rod_at(Rod { radius: 10.0, height: 10.0 }, Point3::ORIGIN, Combine::NewBody);
+            k.apply(Ask::new_body(LOWER, outer)).expect("the outer cylinder");
+            let bore = rod_at(Rod { radius: 8.0, height: 10.0 }, Point3::ORIGIN, Combine::Cut);
+            k.apply(Ask::on(Lands { body: BODY, from: LOWER }, bore, Intent::RemovesVolumeInside)).expect("the bore");
         }
         Body::Pocketed => {
             let plate = block_at(Vec3 { x: 20.0, y: 20.0, z: 10.0 }, Point3::ORIGIN, Combine::NewBody);
@@ -269,6 +305,20 @@ fn every_class_of_input_blends_exact_sound_within_the_ceiling_and_the_same_twice
         let sound = k.ask(&Question::Validity { body: BodyKey::from_bits(OUT) });
         if !matches!(sound, Answer::Validity(Validity::Sound)) {
             faults.push(format!("{}: {sound:?}", row.name));
+        }
+        // closed and whole: no edge bounds one face only, and each shell counts V - E + F = 2 (a genus-0 body; the tube
+        // is a ring, one handle: 0)
+        if let Answer::Topology(t) = k.ask(&Question::Topology { body: BodyKey::from_bits(OUT) }) {
+            let handles = match row.body {
+                Body::Tube => 1,
+                Body::Block | Body::Stacked | Body::Bossed | Body::Cylinder | Body::Pocketed | Body::Wall => 0,
+            };
+            let euler = i64::from(t.vertices) - i64::from(t.edges) + i64::from(t.faces);
+            if t.free_edges != 0 || euler != 2 * (i64::from(t.shells) - handles) {
+                faults.push(format!("{}: topology {t:?}", row.name));
+            }
+        } else {
+            faults.push(format!("{}: no topology answered", row.name));
         }
         let tolerance = k.ask(&Question::Tolerance { body: BodyKey::from_bits(OUT) });
         if !matches!(tolerance, Answer::Tolerance(t) if t.mm <= tol::HELD.mm) {

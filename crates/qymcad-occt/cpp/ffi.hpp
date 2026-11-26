@@ -103,7 +103,6 @@ QymStatus qym_ask_blend_ribbon(const QymContext* cx, const QymBlendRibbonAsk* as
 /// same way, and the two edges it shares with them; refused `FullRoundNotFound` where no such face is.
 QymStatus qym_ask_full_round(const QymContext* cx, const QymFullRoundAsk* ask, QymFullRoundOut* out) noexcept;
 QymStatus qym_ask_chamfer_legs(const QymContext* cx, const QymChamferAsk* ask, QymRows** rows) noexcept;
-QymStatus qym_ask_min_round(const QymContext* cx, const QymShape* shape, double offset, QymMinRoundOut* out) noexcept;
 QymStatus qym_ask_interference(const QymContext* cx, const QymClashAsk* ask, QymInterferenceOut* out) noexcept;
 QymStatus qym_ask_names_held(const QymContext* cx, const QymNamesAsk* ask, QymNamesHeldOut* out,
                              QymRows** missing) noexcept;
@@ -136,7 +135,7 @@ QymStatus qym_fillet_alone(const QymContext* cx, const QymAloneAsk* ask, uint32_
 QymStatus qym_blend_kept_in(const QymContext* cx, const QymBlendKeptAsk* ask) noexcept;
 
 // --- shell.cpp -------------------------------------------------------------------------------------------------------
-QymStatus qym_build_shell(const QymContext* cx, const QymShellAsk* ask, QymShape** out) noexcept;
+QymStatus qym_build_shell(const QymContext* cx, const QymShellAsk* ask, QymShape** out, QymShellNotes* notes) noexcept;
 QymStatus qym_build_thicken(const QymContext* cx, const QymThickenAsk* ask, QymShape** out) noexcept;
 QymStatus qym_build_offset_faces(const QymContext* cx, const QymOffsetAsk* ask, QymShape** out) noexcept;
 

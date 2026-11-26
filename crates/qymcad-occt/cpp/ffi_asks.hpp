@@ -558,6 +558,14 @@ QYM_AT(QymShellAsk, side, 16);
 QYM_AT(QymShellAsk, open, 24);
 QYM_AT(QymShellAsk, chain, 40);
 
+/// What a shell built tells beside its body: how many inner edges a rounding thicker than the wall asked rounded r - t
+/// stay sharp, their rounding not built.
+struct QymShellNotes {
+    uint32_t inner_sharp;
+};
+QYM_LAYOUT(QymShellNotes, 4, 4);
+QYM_AT(QymShellNotes, inner_sharp, 0);
+
 struct QymJoinInto {
     const QymShape* body;  ///< The body the plate joins (Join).
 };

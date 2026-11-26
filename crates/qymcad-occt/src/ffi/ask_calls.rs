@@ -9,8 +9,8 @@
 use super::{
     QymBlendChainAsk, QymBlendRibbonAsk, QymBoundsAsk, QymBoundsOut, QymChamferAsk, QymClashAsk, QymContext,
     QymEdgeCurvatureAsk, QymFaceAsk, QymFaceAxisOut, QymFullRoundAsk, QymFullRoundOut, QymInterferenceOut, QymKindOut,
-    QymMarksOut, QymMinRoundOut, QymNamesAsk, QymNamesHeldOut, QymPairAsk, QymRows, QymShape, QymShareOut, QymStatus,
-    QymToleranceOut, QymValidityOut, QymVolumeAsk, QymVolumeOut,
+    QymMarksOut, QymNamesAsk, QymNamesHeldOut, QymPairAsk, QymRows, QymShape, QymShareOut, QymStatus, QymToleranceOut,
+    QymValidityOut, QymVolumeAsk, QymVolumeOut,
 };
 
 unsafe extern "C" {
@@ -106,15 +106,6 @@ unsafe extern "C" {
         cx: *const QymContext,
         ask: *const QymChamferAsk,
         rows: *mut *mut QymRows,
-    ) -> QymStatus;
-
-    /// The smallest radius of curvature toward the side a wall of `offset` goes (below nought inward) of any face of
-    /// the shape - a convex rounding for a wall inward, a concave one outward - none when no face bends that way.
-    pub(crate) fn qym_ask_min_round(
-        cx: *const QymContext,
-        shape: *const QymShape,
-        offset: f64,
-        out: *mut QymMinRoundOut,
     ) -> QymStatus;
 
     /// The volume two placed shapes share, on copies (never `SetNonDestructive`).

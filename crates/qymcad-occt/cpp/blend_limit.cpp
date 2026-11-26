@@ -94,27 +94,33 @@ bool plane_out(const TopoDS_Face& f, gp_Vec& out) {
 
 /// The corner of the edge of `one`, the first face chosen as the asymmetric chamfer chooses its reference - the one of
 /// the two the side asked names (`qym_reference_pair`), the face in `reference` where it is one of them, the other where
-/// `one` is turned - or false where the edge is not a straight line between two planar faces meeting convexly.
-bool corner_of(const QymLimitEdge& one, const QymShapeAncestors& faces_of, Corner& c) {
+/// `one` is turned - and how its faces lean; none where the edge is not a straight line between two planar faces.
+std::optional<QymLean> corner_frame(const QymLimitEdge& one, const QymShapeAncestors& faces_of, Corner& c) {
     const TopoDS_Edge& edge = one.edge;
     BRepAdaptor_Curve curve(edge);
-    if (curve.GetType() != GeomAbs_Line || !faces_of.Contains(edge)) return false;
+    if (curve.GetType() != GeomAbs_Line || !faces_of.Contains(edge)) return std::nullopt;
     const QymShapeList& faces = faces_of.FindFromKey(edge);
-    if (faces.Extent() != 2) return false;
+    if (faces.Extent() != 2) return std::nullopt;
     const QymLegFaces legs = qym_legs_of(faces, one.size.side, one.size.reference, one.turn);
     c.first = legs.first;
     c.second = legs.second;
     const gp_Pnt a = curve.Value(curve.FirstParameter());
     const gp_Pnt b = curve.Value(curve.LastParameter());
     c.length = a.Distance(b);
-    if (c.length < QYM_SHORTEST_EDGE) return false;
+    if (c.length < QYM_SHORTEST_EDGE) return std::nullopt;
     c.start = a;
     c.along = gp_Dir(gp_Vec(a, b));
-    if (!plane_out(c.first, c.out_first) || !plane_out(c.second, c.out_second)) return false;
+    if (!plane_out(c.first, c.out_first) || !plane_out(c.second, c.out_second)) return std::nullopt;
     const gp_Pnt middle = a.Translated(gp_Vec(a, b) * 0.5);
-    if (!qym_into_face(c.first, c.out_first, c.along, middle, c.length, c.into_first)) return false;
-    if (!qym_into_face(c.second, c.out_second, c.along, middle, c.length, c.into_second)) return false;
-    return qym_lean_between(c.out_first, c.into_first, c.out_second, c.into_second) == QymLean::Convex;
+    if (!qym_into_face(c.first, c.out_first, c.along, middle, c.length, c.into_first)) return std::nullopt;
+    if (!qym_into_face(c.second, c.out_second, c.along, middle, c.length, c.into_second)) return std::nullopt;
+    return qym_lean_between(c.out_first, c.into_first, c.out_second, c.into_second);
+}
+
+/// The corner of the edge of `one` ([`corner_frame`]), or false where the edge is not a straight line between two
+/// planar faces meeting convexly: the limiting construction builds a convex corner only.
+bool corner_of(const QymLimitEdge& one, const QymShapeAncestors& faces_of, Corner& c) {
+    return corner_frame(one, faces_of, c) == QymLean::Convex;
 }
 
 /// Where a rounding of `radius` on the corner `c` touches each face, off the edge: the circle touches a face where it
@@ -341,7 +347,7 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
         // ON A COPY: a boolean may move the tolerances of what it is handed, and the body held shares its faces with
         // the body the door built stepped back - cut on the body itself, the strips of a rim that body leaves were no
         // longer told apart, and a pinched rim landed as one face
-        const QymShape body = qym_own_copy(*ask->source);
+        const QymShape body = qym_own_copy(*cx, *ask->source);
         // the edges named, each once (a walk of the body meets an edge once for each face it bounds), every one asked
         std::vector<QymLimitEdge> edges;
         const QymByName by = qym_find_by_name(body, TopAbs_EDGE, ask->edges);
@@ -590,7 +596,10 @@ extern "C" QymStatus qym_blend_room(const QymContext* cx, const QymBlendLimitAsk
             if (at >= count) continue;
             edges[at] = TopoDS::Edge(one.element);
             const QymLimitEdge asked{edges[at], static_cast<uint32_t>(at), QymLegTurn::AsAsked, QymEdgeSize{}};
-            cornered[at] = corner_of(asked, faces_of, corners[at]) ? 1 : 0;
+            // a concave edge holds a rounding as a convex one does: it touches each face r / tan(angle / 2) off the
+            // edge, the angle between the faces across the edge, and a face narrower than that is eaten whole
+            const std::optional<QymLean> lean = corner_frame(asked, faces_of, corners[at]);
+            cornered[at] = lean == QymLean::Convex || lean == QymLean::Concave ? 1 : 0;
         }
         const double tol = cx->tolerances.same_point;
         for (size_t i = 0; i < count; ++i) {

@@ -39,7 +39,14 @@ enum Form {
     Round,
     /// A bevel of two legs of `SIZE`.
     Bevel,
+    /// A bevel of legs `SIZE` and half of it.
+    TwoLegs,
+    /// A bevel of a leg of `SIZE` at 30 deg to its face: the other leg `SIZE` tan(30 deg).
+    LegAndAngle,
 }
+
+/// The angle of [`Form::LegAndAngle`], deg.
+const LEANING: f64 = 30.0;
 
 impl Form {
     /// The section the blend takes off a straight edge between two square faces, mm^2.
@@ -47,6 +54,8 @@ impl Form {
         match self {
             Form::Round => SIZE * SIZE * (1.0 - PI / 4.0),
             Form::Bevel => SIZE * SIZE / 2.0,
+            Form::TwoLegs => SIZE * (SIZE / 2.0) / 2.0,
+            Form::LegAndAngle => SIZE * SIZE * LEANING.to_radians().tan() / 2.0,
         }
     }
 
@@ -64,15 +73,29 @@ impl Form {
                 corner: qymcad_kernel_port::FilletCorner::Ball,
                 section: qymcad_kernel_port::FilletSection::Circular,
             }),
-            Form::Bevel => Work::Chamfer(ChamferAsk {
-                overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
-                edges,
-                size: ChamferSize::Equal { leg: Length::mm(SIZE) },
-                sets: Vec::new(),
-                turned: Vec::new(),
-                chain,
-                corner: qymcad_kernel_port::ChamferCorner::Flat,
-            }),
+            Form::Bevel | Form::TwoLegs | Form::LegAndAngle => {
+                let from = qymcad_kernel_port::ReferenceFace::FirstSide;
+                let size = match self {
+                    Form::TwoLegs => {
+                        ChamferSize::TwoLegs { first: Length::mm(SIZE), second: Length::mm(SIZE / 2.0), from }
+                    }
+                    Form::LegAndAngle => ChamferSize::LegAndAngle {
+                        leg: Length::mm(SIZE),
+                        angle: qymcad_math::Angle::degrees(LEANING),
+                        from,
+                    },
+                    Form::Round | Form::Bevel => ChamferSize::Equal { leg: Length::mm(SIZE) },
+                };
+                Work::Chamfer(ChamferAsk {
+                    overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
+                    edges,
+                    size,
+                    sets: Vec::new(),
+                    turned: Vec::new(),
+                    chain,
+                    corner: qymcad_kernel_port::ChamferCorner::Flat,
+                })
+            }
         }
     }
 }
@@ -166,7 +189,7 @@ struct Blend {
 #[test]
 fn a_blend_of_the_lines_picked_of_a_tangent_rim_takes_off_their_section_cut_square_at_each_end() {
     let mut faults = Vec::new();
-    for form in [Form::Round, Form::Bevel] {
+    for form in [Form::Round, Form::Bevel, Form::TwoLegs, Form::LegAndAngle] {
         for pick in [Pick::Front, Pick::FrontAndBack] {
             let mut k = Kernel::new();
             posts(&mut k);
@@ -192,7 +215,7 @@ fn a_blend_of_the_lines_picked_of_a_tangent_rim_takes_off_their_section_cut_squa
 #[test]
 fn on_a_block_no_tangent_edge_runs_on_from_the_two_reaches_take_off_alike() {
     let mut faults = Vec::new();
-    for form in [Form::Round, Form::Bevel] {
+    for form in [Form::Round, Form::Bevel, Form::TwoLegs, Form::LegAndAngle] {
         for pick in [Pick::Front, Pick::FrontAndBack] {
             let mut k = Kernel::new();
             block(&mut k);

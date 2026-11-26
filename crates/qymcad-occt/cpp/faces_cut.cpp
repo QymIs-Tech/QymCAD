@@ -1,13 +1,18 @@
 // FACES TAKEN AWAY OR DIVIDED: faces removed and healed over, faces split along a plane without cutting the body, and
-// a sheet trimmed by another shape. The removal and the split along a plane work on a copy of their own
-// (`qym_own_copy`); the trim hands the shapes as held to the non-destructive boolean (`qym_boolean_many`).
+// a sheet trimmed by another shape. None copies the body it is handed: the removal's builders run non-destructively
+// inside (a block of 20 bevelled 3, its bevel removed, byte for byte the same before and after), the split runs the
+// non-destructive splitter, and the trim hands the shapes as held to the non-destructive boolean (`qym_boolean_many`).
 
 #include <BRepAlgoAPI_Defeaturing.hxx>
-#include <BRepAlgoAPI_Section.hxx>
+#include <TopoDS_Solid.hxx>
+#include <TopoDS_Compound.hxx>
+#include <ElSLib.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBndLib.hxx>
+#include <Bnd_Box.hxx>
 #include <BRepAlgoAPI_Splitter.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
-#include <BRepFeat_SplitShape.hxx>
 #include <BRep_Builder.hxx>
 #include <TopExp.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
@@ -44,7 +49,8 @@ extern "C" QymStatus qym_build_remove_faces(const QymContext* cx, const QymFaceS
         if (!qym_alive(ask->source)) return qym_not_held(QymInput::Source, "remove faces");
         if (!qym_slice_ok(ask->faces)) return qym_fault("remove faces", "null list of faces");
         if (ask->faces.len == 0) return qym_nothing_named(QymNamed::Faces, "remove faces");
-        const QymShape body = qym_own_copy(*ask->source);
+        // the defeaturing writes into no shape it is handed: no copy
+        const QymShape& body = *ask->source;
         const QymByName by = qym_find_by_name(body, TopAbs_FACE, ask->faces);
         const QymLostFacts lost = by.lost;
         const std::vector<TopoDS_Shape> found = qym_elements_of(by);
@@ -74,9 +80,10 @@ extern "C" QymStatus qym_build_remove_faces(const QymContext* cx, const QymFaceS
 
 // --- faces split by a plane ------------------------------------------------------------------------------------------
 
-/// SPLIT FACES ALONG A PLANE, the body staying one: the line is a section (`BRepAlgoAPI_Section`), and its edges are
-/// handed to `BRepFeat_SplitShape` with the faces they lie on - without that the splitter does not know what to split
-/// and returns the solid as it was. The pieces of a split face are recorded as its pieces by the naming door.
+/// SPLIT FACES ALONG A PLANE, the body staying one: the shells of each solid split by a face of the plane bounded past
+/// the body, non-destructively (`BRepAlgoAPI_Splitter`) - the feature splitter wrote into the body it was handed on its
+/// first run - and each solid closed again of its shells split. The pieces of a split face are recorded as its pieces
+/// by the naming door. A block of 20 bevelled 3 split at z = 10: 34 faces, 7804.6961 mm^3, the block as it was.
 extern "C" QymStatus qym_build_split_faces(const QymContext* cx, const QymPlaneAsk* ask, QymShape** out) noexcept {
     if (out != nullptr) *out = nullptr;
     return qym_guarded("split faces", [&]() -> QymStatus {
@@ -86,33 +93,71 @@ extern "C" QymStatus qym_build_split_faces(const QymContext* cx, const QymPlaneA
         if (!qym_alive(ask->shape)) return qym_not_held(QymInput::Source, "split faces");
         gp_Pln plane;
         if (!qym_pln(ask->plane, plane)) return qym_fault("split faces", "the plane has no normal");
-        const QymShape body = qym_own_copy(*ask->shape);
-        BRepAlgoAPI_Section section(body.shape, plane, false);  // not run yet: the options come first
-        qym_configure(section, *cx);
-        section.ComputePCurveOn1(true);
-        section.Approximation(true);
-        section.Build();
-        if (!section.IsDone()) return qym_fault("split faces/section", "the body could not be cut by the plane");
-        BRepFeat_SplitShape split(body.shape);
-        int added = 0;
-        for (TopExp_Explorer ex(section.Shape(), TopAbs_EDGE); ex.More(); ex.Next()) {
-            const TopoDS_Edge& e = TopoDS::Edge(ex.Current());
-            TopoDS_Shape host;
-            if (!section.HasAncestorFaceOn1(e, host) || host.IsNull() || host.ShapeType() != TopAbs_FACE) continue;
-            split.Add(e, TopoDS::Face(host));
-            ++added;
-        }
+        const QymShape& body = *ask->shape;
+        // the face of the plane bounded past the box of the body, every corner of the box projected onto it
+        Bnd_Box box;
+        BRepBndLib::Add(body.shape, box);
+        if (box.IsVoid()) return qym_fault("split faces", "the body has no box");
+        double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
+        box.Get(x0, y0, z0, x1, y1, z1);
+        double u0 = 0.0, u1 = 0.0, v0 = 0.0, v1 = 0.0;
+        bool first = true;
+        for (const double x : {x0, x1})
+            for (const double y : {y0, y1})
+                for (const double z : {z0, z1}) {
+                    double u = 0.0, v = 0.0;
+                    ElSLib::Parameters(plane, gp_Pnt(x, y, z), u, v);
+                    u0 = first ? u : std::min(u0, u);
+                    u1 = first ? u : std::max(u1, u);
+                    v0 = first ? v : std::min(v0, v);
+                    v1 = first ? v : std::max(v1, v);
+                    first = false;
+                }
+        const double margin = 1.0 + 0.1 * std::max(u1 - u0, v1 - v0);
+        const TopoDS_Face tool =
+            BRepBuilderAPI_MakeFace(plane, u0 - margin, u1 + margin, v0 - margin, v1 + margin).Face();
+        QymShapeList shells;
+        for (TopExp_Explorer ex(body.shape, TopAbs_SHELL); ex.More(); ex.Next())
+            shells.Append(ex.Current());
+        QymShapeList tools;
+        tools.Append(tool);
+        BRepAlgoAPI_Splitter split;
+        split.SetNonDestructive(true);
+        split.SetArguments(shells);
+        split.SetTools(tools);
+        qym_configure(split, *cx);
+        split.Build();
+        if (split.HasErrors() || split.Shape().IsNull())
+            return qym_fault("split faces/build", "the faces could not be split along the plane");
         // a plane that misses the body would "succeed" splitting nothing
-        if (added == 0)
+        if (count_faces(split.Shape()) <= count_faces(body.shape))
             return qym_refuse(QymReason::PlaneCrossesNoFace, "split faces/plane",
                               "the plane crosses no face of the body");
-        split.Build();
-        if (!split.IsDone() || split.Shape().IsNull())
-            return qym_fault("split faces/build", "the faces could not be split along the section");
+        // each solid closed again of its shells as split; a body of no solid is its shells
+        BRep_Builder builder;
+        TopoDS_Compound made;
+        builder.MakeCompound(made);
+        bool solids = false;
+        for (TopExp_Explorer ex(body.shape, TopAbs_SOLID); ex.More(); ex.Next()) {
+            TopoDS_Solid solid;
+            builder.MakeSolid(solid);
+            for (TopExp_Explorer sh(ex.Current(), TopAbs_SHELL); sh.More(); sh.Next()) {
+                const NCollection_List<TopoDS_Shape>& into = split.Modified(sh.Current());
+                if (into.IsEmpty()) {
+                    builder.Add(solid, sh.Current());
+                    continue;
+                }
+                for (NCollection_List<TopoDS_Shape>::Iterator it(into); it.More(); it.Next())
+                    builder.Add(solid, it.Value());
+            }
+            builder.Add(made, solid);
+            solids = true;
+        }
+        const TopoDS_Shape result = solids ? TopoDS_Shape(made) : split.Shape();
         QymBuilderHistory history(split);
         QymResultSpec spec;
         spec.operands.push_back(QymOperand{&body, QymCarry::Everything, "split faces"});
-        return qym_hand_out(qym_result(history, split.Shape(), spec), out, "split faces/result");
+        return qym_hand_out(qym_result(history, result, spec), out, "split faces/result");
     });
 }
 

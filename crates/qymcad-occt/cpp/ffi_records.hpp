@@ -6,6 +6,7 @@
 // A Rust `#[repr(C, u32)]` request enum is a tag and an anonymous union here: `tag` says which member is read. Units:
 // lengths millimetres, angles radians, volumes mm^3. The bridge is laid out for 64-bit targets only.
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 
@@ -205,15 +206,25 @@ struct QymStopHook {
 QYM_LAYOUT(QymStopHook, 16, 8);
 QYM_AT(QymStopHook, data, 8);
 
-/// What every working entry is called with: how its booleans run, the tolerances it compares by, and whether to stop.
+/// The work a call did the caller counts: the bodies copied whole before a work that may write into them, from any
+/// thread of the pool.
+struct QymWorkTally {
+    std::atomic<uint64_t> copies;
+};
+QYM_LAYOUT(QymWorkTally, 8, 8);
+
+/// What every working entry is called with: how its booleans run, the tolerances it compares by, whether to stop, and
+/// where its work is counted (none where nobody counts it).
 struct QymContext {
     QymParallel parallel;
     QymTolerances tolerances;
     QymStopHook stop;
+    QymWorkTally* tally;
 };
-QYM_LAYOUT(QymContext, 72, 8);
+QYM_LAYOUT(QymContext, 80, 8);
 QYM_AT(QymContext, tolerances, 8);
 QYM_AT(QymContext, stop, 56);
+QYM_AT(QymContext, tally, 72);
 
 /// The bytes of text a status holds, so the detail record is 1024 bytes in all.
 constexpr size_t QYM_DETAIL_TEXT = 1020;

@@ -10,8 +10,8 @@ use qymcad_kernel_port::{ChainReach, NameId, ShellSide};
 use qymcad_math::Length;
 
 use crate::ffi::{
-    Code, QymOffsetAsk, QymPlateJoin, QymShellAsk, QymShellSide, QymSlice, QymThickenAsk, qym_build_offset_faces,
-    qym_build_shell, qym_build_thicken,
+    Code, QymOffsetAsk, QymPlateJoin, QymShellAsk, QymShellNotes, QymShellSide, QymSlice, QymThickenAsk,
+    qym_build_offset_faces, qym_build_shell, qym_build_thicken,
 };
 
 use super::blend::chain_record;
@@ -20,7 +20,7 @@ use super::status::Refused;
 use super::{Context, Shape, name_record, name_records};
 
 /// `open` opened and walls of `thickness` left; each inner wall labelled `ShellWall` after its face.
-pub(crate) fn shell(cx: &Context, source: &Shape, walls: ShellWalls<'_>) -> Result<Shape, Refused> {
+pub(crate) fn shell(cx: &Context, source: &Shape, walls: ShellWalls<'_>) -> Result<Walled, Refused> {
     let names = name_records(walls.open);
     let side = match walls.side {
         ShellSide::Inward => QymShellSide::Inward,
@@ -34,10 +34,21 @@ pub(crate) fn shell(cx: &Context, source: &Shape, walls: ShellWalls<'_>) -> Resu
         open: QymSlice::of(&names),
         chain: chain_record(walls.reach),
     };
-    shape_out("shell/build", |out| {
-        // SAFETY: the request, its list and the shape it points to live for the call; `out` points at a local.
-        unsafe { qym_build_shell(cx.record(), &raw const ask, out) }
-    })
+    let mut notes = QymShellNotes::default();
+    let shape = shape_out("shell/build", |out| {
+        // SAFETY: the request, its list and the shape it points to live for the call; `out` and `notes` point at
+        // locals.
+        unsafe { qym_build_shell(cx.record(), &raw const ask, out, &raw mut notes) }
+    })?;
+    Ok(Walled { shape, inner_sharp: notes.inner_sharp })
+}
+
+/// The walls a shell built, and how many inner edges a rounding thicker than the wall asked rounded stay sharp.
+pub(crate) struct Walled {
+    /// The walled body.
+    pub(crate) shape: Shape,
+    /// The inner edges left sharp, their rounding r - t not built.
+    pub(crate) inner_sharp: u32,
 }
 
 /// The walls of a shell.

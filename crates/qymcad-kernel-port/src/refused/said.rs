@@ -6,7 +6,7 @@ use qymcad_phrase::{Arg, Key, Measure, Phrase, Precision, Said, Tone, key};
 
 use super::{
     BlendStage, EdgeScope, EdgeTakes, HelixStage, InputBody, KernelRefusal, Named, OffsetCause, PathFault, PushStage,
-    RecogniseStage, RefusalReason, ShellStage, SizeName,
+    RecogniseStage, RefusalReason, ShellStage, SizeName, TakesNothing,
 };
 use crate::{NameId, PieceCount, Volume};
 
@@ -124,12 +124,17 @@ impl Said for RefusalReason {
                     .iter()
                     .filter_map(|i| match i.takes {
                         EdgeTakes::UpTo { radius } => Some(radius.mm),
-                        EdgeTakes::Nothing => None,
+                        EdgeTakes::Nothing { .. } => None,
                     })
                     .reduce(f64::min);
+                // the smooth junction is said only where an edge that takes nothing ends at one
+                let at_junction = issues
+                    .iter()
+                    .any(|i| matches!(i.takes, EdgeTakes::Nothing { why: TakesNothing::EndsAtSmoothJunction }));
                 let takes = match lowest {
                     Some(mm) => Phrase::new(key!("kernel-fillet-takes-up-to")).with("radius", length(Length::mm(mm))),
-                    None => Phrase::new(key!("kernel-fillet-takes-nothing")),
+                    None if at_junction => Phrase::new(key!("kernel-fillet-takes-nothing")),
+                    None => Phrase::new(key!("kernel-fillet-takes-no-radius")),
                 };
                 phrase
                     .with("radius", length(*radius))

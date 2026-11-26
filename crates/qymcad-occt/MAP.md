@@ -274,7 +274,6 @@ The questions asked of held shapes, never changing them: what a shape is, its vo
 - `pub(crate) struct FaceCurvatureRow` - The curvature of one face across an edge.
 - `pub(crate) fn edge_curvature(cx: &Context, shape: &Shape, edge: NameId, stations: StationCount) -> Result<Vec<CurvatureRow>, Refused>` - The curvature of the two faces of `edge` across it at `stations` along it.
 - `pub(crate) fn blend_ribbon(cx: &Context, shape: &Shape, edge: NameId, radius: Length, stations: StationCount) -> Result<Vec<RibbonSection>, Refused>` - The sections of the ball of `radius` rolling along `edge` between its two faces, at `stations` from end to end.
-- `pub(crate) fn min_round(cx: &Context, shape: &Shape, offset: Length) -> Result<Option<Length>, Refused>` - The tightest radius of curvature of a face of the shape toward the side a wall of signed `offset` goes (below nought inward), or none where no face bends that way.
 - `pub(crate) fn interference(cx: &Context, pair: PlacedPair<'_>) -> Result<Option<Volume>, Refused>` - The volume two placed shapes share, or `None` when the kernel could not measure it.
 - `pub(crate) struct PlacedPair` - Two placed shapes asked about together.
 - `pub(crate) struct ShapePair` - Two shapes asked about together.
@@ -304,7 +303,8 @@ A recognised mesh built into faces: every face of a [`Recognition`] laid out as 
 
 Walls of a thickness: the shell, the plate thickened from a face, faces offset into a sheet. Wraps the entries of
 
-- `pub(crate) fn shell(cx: &Context, source: &Shape, walls: ShellWalls<'_>) -> Result<Shape, Refused>` - `open` opened and walls of `thickness` left; each inner wall labelled `ShellWall` after its face.
+- `pub(crate) fn shell(cx: &Context, source: &Shape, walls: ShellWalls<'_>) -> Result<Walled, Refused>` - `open` opened and walls of `thickness` left; each inner wall labelled `ShellWall` after its face.
+- `pub(crate) struct Walled` - The walls a shell built, and how many inner edges a rounding thicker than the wall asked rounded stay sharp.
 - `pub(crate) struct ShellWalls` - The walls of a shell.
 - `pub(crate) fn thicken(cx: &Context, source: &Shape, plate: Plate<'_>) -> Result<Shape, Refused>` - The face `face` of `source` made a plate of `thickness` (signed), joined into `join` when given.
 - `pub(crate) struct Plate` - A plate as asked.
@@ -343,6 +343,8 @@ The reading of a status: a [`QymStatus`] the C++ side returned turned into the t
 THE STOP OF A CALL AS OCCT HEARS IT: the stop the door was given, held where it stands while the call runs, and the
 
 - `pub(crate) struct Hearing` - THE STOP OF A CALL AS OCCT HEARS IT: the stop the door was given, at a place that stands while the call runs, read by [`stop_asked`] from the threads of OCCT's pool.
+- `impl Hearing<'_>`
+  - `pub(crate) fn count_here(&self)` - The work the call did, counted on this thread ([`qymcad_math::work`]): the bodies it copied whole.
 - `pub(super) unsafe extern "" fn stop_asked(data: *const core::ffi::c_void) -> u8` - Whether the stop `data` points at was asked: 1 asked, 0 not.
 
 ## `qymcad_occt::bridge`
@@ -586,6 +588,7 @@ The requests of the entries that work on held shapes: booleans and copies, blend
 - `pub(crate) struct QymAloneTry` - One edge rounded alone at one radius, for `qym_fillet_alone`.
 - `pub(crate) struct QymAloneAsk` - `qym_fillet_alone`: every edge of `tries` rounded alone at its radius, as `qym_build_fillet` of it alone would round it; whether each took is written to the place of its try (1 took, 0 refused).
 - `pub(crate) struct QymShellAsk` - `qym_build_shell`: faces opened, walls left; each inner wall labelled `ShellWall` after the name of the face it is the image of.
+- `pub(crate) struct QymShellNotes` - What `qym_build_shell` tells beside the body it hands out.
 - `pub(crate) enum QymPlateJoin` - Where a thickened plate goes: [`qymcad_kernel_port::PlateJoin`].
 - `pub(crate) struct QymThickenAsk` - `qym_build_thicken`: a face made a plate; the offset side labelled `Thickened` after the face, each wall `ThickenWall` after the boundary edge it is swept from.
 - `pub(crate) struct QymOffsetAsk` - `qym_build_offset_faces`: faces offset into a sheet, each labelled `Instance` `index 0` after its source face.
@@ -639,6 +642,7 @@ The records every entry shares: geometry, borrowed slices and text, names and la
 - `pub(crate) struct QymOptShape` - A shape that may be absent: the body of an export node.
 - `pub(crate) struct QymTolerances` - The tolerances of sameness the C++ side compares by, handed in from [`qymcad_math::tol`] so the bridge owns no tolerance that decides geometric sameness.
 - `pub(crate) struct QymContext` - What every working entry is called with, from the session: how its booleans run and the tolerances it compares by.
+- `pub(crate) struct QymWorkTally` - The work a call did, counted by the C++ side from any thread of the pool: the bodies copied whole before a work that may write into them.
 - `pub(crate) struct QymStopHook` - Whether the person asked the work of a call to stop: `asked(data)` answers 1, from any thread of OCCT's pool; no hook where nobody can stop the call.
 - `pub(crate) const QYM_DETAIL_TEXT: usize` - The bytes the detail of a status holds, so a record of 1024 bytes in all carries its length and text.
 - `pub(crate) struct QymDetail` - Developer detail of a status, in the kernel's own words (`"fillet/build: BRepFilletAPI: ..."`): for the diagnostics, never for the person.
@@ -757,7 +761,6 @@ The requests and answers of the entries that ask: question asks, their fixed ans
 - `pub(crate) struct QymBlendChainAsk` - `qym_ask_blend_chain`: the edges a blend of `edges` reaching as `chain` asks takes.
 - `pub(crate) struct QymFullRoundAsk` - `qym_ask_full_round`: the edges of `shape` of the face a full round replaces.
 - `pub(crate) struct QymFullRoundOut` - The answer of `qym_ask_full_round`: the radius inscribed in the face and its two sides, and the two edges it shares with them.
-- `pub(crate) struct QymMinRoundOut` - The answer of `qym_ask_min_round`: the smallest radius of curvature of the shape toward the side a wall goes.
 - `pub(crate) struct QymPlacedShape` - A shape placed for a clash question.
 - `pub(crate) struct QymClashAsk` - `qym_ask_interference`: the volume two placed shapes share, measured on copies.
 - `pub(crate) struct QymInterferenceOut` - The answer of `qym_ask_interference`: [`qymcad_kernel_port::Overlap`] before its 1e-3 mm^3 floor, which the Rust side applies.
@@ -1040,10 +1043,10 @@ THE EDGES OF A ROUNDING REFUSED, ONE BY ONE: which of them refuse the radius alo
 - `const WHOLE_TRIES: u32` - How many radii an edge whose glance took one and whose whole build did not is built whole at, each half the one before, before it is said to take nothing: a bound on the builds of one refusal, not a measure (no edge met so far takes its glance and refuses its whole build).
 - `fn measured_takes(on: Rounding<'_>, edge: NameId, known: &[FilletEdgeIssue]) -> Option<EdgeTakes>` - What `edge` takes by the measure of its faces in `known`: the largest they hold, where the edge alone builds at it.
 - `pub(super) struct Suspects` - What is known of the edges of a rounding refused before any is tried alone: what their faces were measured to hold, and the edges the kernel named in its refusal.
-- `fn largest_alone(on: Rounding<'_>, edges: &[NameId], radius: Length) -> Result<Vec<EdgeTakes>, Refused>` - THE LARGEST RADIUS EACH OF `edges` TAKES ALONE, found by halving between nothing and `radius` ([`HALVINGS`] times), every edge still open tried at once in one call a step - the memory keeps each try, so a second click builds nothing.
-- `fn built_whole(on: Rounding<'_>, edge: NameId, glanced: f64) -> EdgeTakes` - What `edge` takes built whole at `glanced`, the largest the glance at it alone took: that radius where its whole build takes it, else each half of it in turn ([`WHOLE_TRIES`] in all), else nothing.
+- `fn largest_alone(on: Rounding<'_>, edges: &[NameId], radius: Length) -> Result<Vec<Option<Length>>, Refused>` - THE LARGEST RADIUS EACH OF `edges` TAKES ALONE, found by halving between nothing and `radius` ([`HALVINGS`] times), every edge still open tried at once in one call a step - the memory keeps each try, so a second click builds nothing.
+- `fn built_whole(on: Rounding<'_>, edge: NameId, glanced: f64) -> Option<Length>` - The radius `edge` takes built whole at `glanced`, the largest the glance at it alone took: that radius where its whole build takes it, else each half of it in turn ([`WHOLE_TRIES`] in all), else `None`.
 - `fn refusing_alone(on: Rounding<'_>, chosen: &Chosen, radius: Length, suspects: Suspects<'_>) -> Result<Vec<NameId>, Refused>` - THE EDGES OF A ROUNDING REFUSED THAT REFUSE THE RADIUS ALONE. The edges the kernel named, and those whose faces hold less, are tried first: the kernel names every chain of edges it could not start or walk, each in a try of its own (a block of 12 edges, two of them R12: those two named).
-- `fn takes_of(on: Rounding<'_>, refusing: &[NameId], radius: Length, known: &[FilletEdgeIssue]) -> Result<Vec<EdgeTakes>, Refused>` - What each of `refusing` takes: the largest its faces were measured to hold, where the edge alone builds at it as the door builds a size (a rounding exactly at the width of its face is the exact construction's), else the largest it takes alone, found by halving - data, not a phrase.
+- `fn takes_of(on: Rounding<'_>, chosen: &Chosen, refusing: &[NameId], radius: Length, known: &[FilletEdgeIssue]) -> Result<Vec<EdgeTakes>, Refused>` - What each of `refusing` takes: the largest its faces were measured to hold, where the edge alone builds at it as the door builds a size (a rounding exactly at the width of its face is the exact construction's), else the largest it takes alone, found by halving - data, not a phrase.
 - `pub(super) fn one_by_one(on: Rounding<'_>, chosen: &Chosen, radius: Length, suspects: Suspects<'_>) -> Result<Made, Refused>` - THE EDGES THAT REFUSE told with what they take ([`refusing_alone`], [`takes_of`]), and what does take built ([`built_rest`]).
 - `fn each_alone(on: Rounding<'_>, chosen: &Chosen, radius: Length, known: &[FilletEdgeIssue]) -> Result<Made, Refused>` - A ROUNDING WHOSE EDGES EACH TAKE THE RADIUS ALONE and not together: neighbouring fillets cross on a face they share.
 - `const SEARCH_BUILDS_PER_EDGE: usize` - How many builds the search for the edges that do not take together may spend, a factor on the edges asked, the edges put back counted: a plate of 12 edges took 16 to 22, a part of 44 edges 22, a bar of 20 x 2 x 2 22 to 30 - each a whole build of the rounding.
@@ -1088,10 +1091,12 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 - `struct Chosen` - The edges a blend takes and what it passed over.
 - `enum Meeting` - Whether the edges of a blend share a vertex: a corner its bevels can be mitred at, of two edges - where a flat corner and a mitre are one bevel - or of three or more.
 - `fn meeting_of(listing: &bridge::EdgeList, edges: &[NameId]) -> Meeting` - How `edges` meet at the vertices of `listing`.
+- `fn smooth_ended(listing: &bridge::EdgeList, edges: &[NameId]) -> Vec<NameId>` - The edges of `edges` that end at a vertex a smooth junction of the body ends at.
 - `struct PickRank` - How a pick found an edge and where it stands in the pick: the order of the picks.
 - `fn pick_rank(sources: &RoleSources, edge: NameId) -> Option<PickRank>` - The order of an edge among the picks: the pick holding it by its name before one translated onto it, then the lower place; an edge no pick holds after them.
 - `fn choose(ocx: &OpCx<'_>, source: &Shape, choice: &EdgeChoice) -> Result<Chosen, Refused>` - The edges of `choice` a blend of `source` takes.
 - `fn chosen_edges(cx: &Context, source: &Shape, choice: &EdgeChoice) -> Result<Chosen, Refused>` - THE EDGES OF `source` A BLEND OF `choice` TAKES, in the order of the body: every sharp edge, or the edges named the body has that are not smooth junctions, each once; refused where none is left.
+- `fn named_edges(listing: &bridge::EdgeList, edges: &[NameId], smooth: &HashSet<NameId>) -> Result<Chosen, Refused>` - THE EDGES NAMED A BLEND TAKES: those the body has that are not smooth junctions, each once, in the order named; refused where none was named, none is on the body, or every one named is smooth.
 - `impl Chosen`
   - `fn made(&self, attempted: Attempted) -> Made` - What an attempt of these edges made, the edges left out said.
   - `fn scoped(&self, refused: Refused) -> Refused` - A refusal of a blend of every edge says so: the bridge only saw the edges listed.
@@ -1188,13 +1193,14 @@ The operations that carve or grow a solid from numbers and named faces: holes, h
 
 - `pub(super) fn hole(ocx: &mut OpCx<'_>, ask: &HoleAsk) -> Result<Made, Refused>` - Holes: the drill of every site fused into one tool and cut by one boolean.
 - `pub(super) fn helical(ocx: &mut OpCx<'_>, ask: &HelicalAsk) -> Result<Made, Refused>` - A helical groove or rib.
-- `fn shell_refusal(ocx: &OpCx<'_>, source: &Shape, ask: &ShellAsk, refused: Refused) -> Refused` - Why a shell did not come out, said after a real failure, never before the attempt: a wall thicker than the tightest rounding it goes into - a convex one for a wall inward, a concave one outward, a hole a wall inward goes away from not among them - turns it inside out; a body of several shells is not shelled whole; otherwise the refusal stands.
+- `fn shell_refusal(ocx: &OpCx<'_>, source: &Shape, refused: Refused) -> Refused` - Why a shell did not come out, said after a real failure: a body of several shells is not shelled whole; otherwise the refusal of the kernel stands.
 - `fn no_wall(step: &'static str) -> Refused` - The refusal of a wall the kernel handed back as no wall - a sheet, or a body hollowed of nothing - at `step`.
 - `struct Walled` - A body walled by a shell: the body asked of, and the walled body made of it.
 - `fn round_turned_over(ocx: &OpCx<'_>, walled: Walled<'_>, ask: &ShellAsk) -> Result<Option<Length>, Refused>` - THE ROUND WALL A SHELL TURNS INSIDE OUT: the smallest radius of a round face kept closed whose wall the offset carries past its axis - a shaft for an inward wall, a bore for an outward one, either for a centred wall at half the thickness - told by the wall `made`: OCCT builds such a wall without a word, a shell of 6 inward of a cylinder of radius 5 came back sound with a bore of radius 1 on the cylinder's axis where its inner wall turned through it, 12.6 mm^3 taken out of 785.
 - `struct BoreAt` - Where a bore a wall turned inside out would stand: about the axis of the round face `round`, of `radius`.
 - `fn bore_on(ocx: &OpCx<'_>, made: &Shape, at: BoreAt) -> Result<bool, Refused>` - Whether `made` holds a round face of radius `radius` about the line `axis`: the bore a wall turned inside out leaves, unnamed as the kernel made it (measured: the bore of radius 1 in a shaft of 5 walled 6 inward carried no name), so told by its place - its middle `radius` off the line, its normal there along the line from the axis.
 - `pub(super) fn shell(ocx: &mut OpCx<'_>, ask: &ShellAsk) -> Result<Made, Refused>` - A SHELL: the faces opened, walls of the thickness left, each inner wall named after the face it is the image of.
+- `fn hollowed_nothing(ocx: &OpCx<'_>, walled: Walled<'_>) -> Result<bool, Refused>` - Whether walls made inward left the volume of their source as it was: no cavity, no shell.
 - `pub(super) fn thicken(ocx: &mut OpCx<'_>, ask: &ThickenAsk) -> Result<Made, Refused>` - A THICKENING: a face made a plate, joined into the part it was taken from when asked, so the part stays one body.
 
 ## `qymcad_occt::ops`
@@ -1271,6 +1277,7 @@ The session of one document: the shapes it holds by [`BodyKey`] behind its one l
   - `fn run<'a>(&'a self, cx: &'a Context, stop: &'a dyn Stop) -> Run<'a>` - The door's run for one call, on `cx` - the context of the call hearing its stop.
   - `fn exchanging<'a>(&'a self, call: &'a Call) -> exchange::Exchanging<'a>` - What an exchange of one call works with.
   - `fn refusal(&self, op: OpKind, refused: &Refused) -> KernelRefusal` - The refusal of `op`, its detail noted.
+  - `fn built_heard(&self, shapes: &mut HashMap<BodyKey, Shape>, op: &BodyOperation, stop: &dyn Stop) -> Result<door::Finished, KernelRefusal>` - `op` built through the door on a context of its own call hearing `stop`, the copies of bodies it made counted whether it landed or was refused.
   - `fn display(&self, cx: &Context, shape: &Shape) -> Result<Built<NameId>, Refused>` - The display mesh of `shape` at the session's quality.
 - `impl KernelSession for OcctSession`
   - `fn quality(&self) -> GeomQuality`

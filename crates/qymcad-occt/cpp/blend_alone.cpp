@@ -25,10 +25,12 @@ bool takes_alone(const QymShape& body, const BlendJob& job) {
     const BlendEdges found = edges_named(body, job.names);
     if (found.edges.empty()) return false;
     BRepFilletAPI_MakeFillet mk(body.shape);
-    propagate(mk, job);
+    propagate(mk, job, found);
     if (add_fillet_edges(mk, job, found, faces_of_edges(body.shape)) == 0) return false;
     qym_lay_section(mk, job.section, job.rho);
-    mk.Build();
+    occ::handle<QymProgress> progress = new QymProgress(job.cx->stop);
+    mk.Build(progress->Start());
+    if (mk.IsStopped()) throw QymStopped();
     if (!mk.IsDone()) return false;
     for (const AskedEdge& one : found.edges)
         if (!sound(mk.Generated(one.edge))) return false;
@@ -75,9 +77,9 @@ extern "C" QymStatus qym_fillet_alone(const QymContext* cx, const QymAloneAsk* a
         std::vector<QymShape> copies;
         if (side_by_side) copies.reserve(tries.size());
         // the glances one after another read one copy, as the tries side by side read a copy each
-        const QymShape glance = !side_by_side && !seam ? qym_own_copy(handed) : QymShape{};
+        const QymShape glance = !side_by_side && !seam ? qym_own_copy(*cx, handed) : QymShape{};
         if (side_by_side)
-            for (size_t i = 0; i < tries.size(); ++i) copies.push_back(qym_own_copy(handed));
+            for (size_t i = 0; i < tries.size(); ++i) copies.push_back(qym_own_copy(*cx, handed));
         const auto try_one = [&](int i) {
             const size_t at = static_cast<size_t>(i);
             QymFilletRadius radius{};

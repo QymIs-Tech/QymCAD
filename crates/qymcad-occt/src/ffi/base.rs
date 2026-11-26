@@ -315,8 +315,20 @@ pub(crate) struct QymContext {
     pub(crate) tolerances: QymTolerances,
     /// Whether the person asked the work of the call to stop.
     pub(crate) stop: QymStopHook,
+    /// Where the work of the call is counted; null where nobody counts it.
+    pub(crate) tally: *const QymWorkTally,
 }
-layout!(QymContext, size 72, align 8, parallel @ 0, tolerances @ 8, stop @ 56);
+layout!(QymContext, size 80, align 8, parallel @ 0, tolerances @ 8, stop @ 56, tally @ 72);
+
+/// The work a call did, counted by the C++ side from any thread of the pool: the bodies copied whole before a work
+/// that may write into them.
+#[repr(C)]
+#[derive(Debug, Default)]
+pub(crate) struct QymWorkTally {
+    /// The bodies copied.
+    pub(crate) copies: core::sync::atomic::AtomicU64,
+}
+layout!(QymWorkTally, size 8, align 8, copies @ 0);
 
 /// Whether the person asked the work of a call to stop: `asked(data)` answers 1, from any thread of OCCT's pool; no
 /// hook where nobody can stop the call.

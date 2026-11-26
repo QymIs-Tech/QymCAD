@@ -1,18 +1,22 @@
-//! A ROUNDING PAST ITS FACE SAYS THE LARGEST IT HOLDS, measured on the faces once the kernel refused it: a rounding r
-//! of a straight edge between two planes touches each face r / tan(angle / 2) off the edge, so a face w wide across it
-//! holds up to w tan(angle / 2), and two parallel edges asked on one face share its width; the largest is said where
-//! the edge builds at it. One edge of the top of a
-//! wall 2 thick rounded R2.02 says it takes up to 2, both edges R1.01 up to 1 each, an edge of a block of 10 R12 up to
-//! 10, the upright edge at the 60 deg corner of a prism on a parallelogram, its short side 2, up to 2 tan(30 deg); at
-//! the largest itself the rounding lands, and a hair past it lands stepped back. The
-//! top front edge of the upper of two steps is not bounded by the corner of the step its front face goes on past.
+//! A ROUNDING PAST ITS FACE ROLLS ON ITS FAR EDGE OR SAYS THE LARGEST IT HOLDS: a rounding r of a straight edge between
+//! two planes touches each face r / tan(angle / 2) off the edge, so a face w wide across it holds up to w tan(angle / 2)
+//! on its surface, and two parallel edges asked on one face share its width. Kept on its edge (and left to itself, which
+//! tries the edge first) a rounding wider than its face rolls on the far edge of the face, the face eaten whole: one
+//! edge of the top of a wall 2 thick R2.02 keeps 382.490747 of its 400, an edge of a block of 10 R12, past both far
+//! edges, 721.832174. Kept on its surface the same are refused saying the largest the faces hold, 2 and 10; both edges
+//! of the wall R1.01 cross on any way and say 1 each; the upright edge at the 60 deg corner of a prism on a
+//! parallelogram, its short side 2, says up to 2 tan(30 deg) on its surface and lands kept on its edge. At the largest
+//! itself the rounding lands, and a hair past it lands, stepped back on its surface and rolled kept on its edge. The top front edge of the upper of two steps is
+//! not bounded by the corner of the step its front face goes on past. A concave edge holds as a convex one does on its
+//! surface: both edges of the bottom of a slot 4 wide up to 2 each, one of them up to 4.
 
 use std::f64::consts::PI;
 
 use qymcad_curve2::wire::encode_curves;
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_kernel_port::{
-    BodyKey, BooleanAsk, Combine, EdgeChoice, EdgeTakes, Intent, Joining, NameId, PrismAsk, RefusalReason, Work,
+    BlendOverflow, BodyKey, BooleanAsk, Combine, EdgeChoice, EdgeTakes, Intent, Joining, NameId, PrismAsk,
+    RefusalReason, Work,
 };
 use qymcad_math::{Point2, Point3, Vec3};
 
@@ -39,6 +43,9 @@ enum Body {
     Leaning,
     /// A block 10 x 10 x 5 with a block 5 x 10 x 5 standing on its left half: a step, its front face an L.
     Step,
+    /// A block 20 x 10 x 10 with a slot 4 wide and 3 deep cut along Y across its top, x 8 to 12: the two edges of its
+    /// bottom are concave.
+    Slot,
 }
 
 /// What a row must come to.
@@ -48,6 +55,8 @@ enum Comes {
     TakesUpTo(f64),
     /// Lands.
     Lands,
+    /// Lands sound, keeping this volume of the body, mm^3.
+    LandsKeeping(f64),
     /// Is not refused as taking up to this radius or less, whatever else it comes to.
     NeverSaysUnder(f64),
 }
@@ -59,6 +68,8 @@ struct Row {
     /// The middles of the edges rounded.
     at: &'static [Point3],
     radius: f64,
+    /// How the rounding runs off a face.
+    overflow: BlendOverflow,
     comes: Comes,
 }
 
@@ -69,6 +80,11 @@ const WALL_BACK: Point3 = Point3 { x: 10.0, y: 2.0, z: 10.0 };
 const BLOCK_TOP_FRONT: Point3 = Point3 { x: 5.0, y: 0.0, z: 10.0 };
 /// The top front edge of the upper step: its front face runs 10 down beside it, past the corner of the step 5 down.
 const STEP_TOP_FRONT: Point3 = Point3 { x: 2.5, y: 0.0, z: 10.0 };
+/// The two edges of the bottom of the slot.
+const SLOT_LEFT: Point3 = Point3 { x: 8.0, y: 5.0, z: 7.0 };
+const SLOT_RIGHT: Point3 = Point3 { x: 12.0, y: 5.0, z: 7.0 };
+/// The block of the slot cut out.
+const SLOT_TOOL: u64 = 5;
 /// The upright edge at the acute corner of the leaning prism.
 const ACUTE: Point3 = Point3 { x: 0.0, y: 0.0, z: 5.0 };
 
@@ -78,59 +94,108 @@ fn leaning_largest() -> f64 {
 }
 
 fn rows() -> Vec<Row> {
-    vec![
-        Row {
-            name: "one edge of the wall R2.02",
-            body: Body::Wall,
-            at: &[WALL_FRONT],
-            radius: 2.02,
-            comes: Comes::TakesUpTo(2.0),
-        },
-        Row {
-            name: "both edges of the wall R1.01",
-            body: Body::Wall,
-            at: &[WALL_FRONT, WALL_BACK],
-            radius: 1.01,
-            comes: Comes::TakesUpTo(1.0),
-        },
-        Row {
-            name: "an edge of the block R12",
-            body: Body::Block,
-            at: &[BLOCK_TOP_FRONT],
-            radius: 12.0,
-            comes: Comes::TakesUpTo(10.0),
-        },
-        Row {
-            name: "the acute upright of the leaning prism past its short side",
-            body: Body::Leaning,
-            at: &[ACUTE],
-            radius: 1.01 * leaning_largest(),
-            comes: Comes::TakesUpTo(leaning_largest()),
-        },
-        Row { name: "one edge of the wall R2", body: Body::Wall, at: &[WALL_FRONT], radius: 2.0, comes: Comes::Lands },
-        Row {
-            name: "one edge of the wall a hair past R2, built stepped back",
-            body: Body::Wall,
-            at: &[WALL_FRONT],
-            radius: 2.0 * (1.0 + 5e-7),
-            comes: Comes::Lands,
-        },
-        Row {
-            name: "the top front edge of the step R6, its face not bounded by the corner of the step",
-            body: Body::Step,
-            at: &[STEP_TOP_FRONT],
-            radius: 6.0,
-            comes: Comes::NeverSaysUnder(5.0 + 1e-6),
-        },
-        Row {
-            name: "both edges of the wall R1",
-            body: Body::Wall,
-            at: &[WALL_FRONT, WALL_BACK],
-            radius: 1.0,
-            comes: Comes::Lands,
-        },
-    ]
+    let mut rows = Vec::new();
+    for overflow in [BlendOverflow::KeepEdge, BlendOverflow::Auto, BlendOverflow::KeepSurface] {
+        let surface = overflow == BlendOverflow::KeepSurface;
+        // past its face: rolled on the far edge, or on its surface the largest the face holds
+        let past =
+            |kept: f64, largest: f64| if surface { Comes::TakesUpTo(largest) } else { Comes::LandsKeeping(kept) };
+        rows.extend([
+            Row {
+                name: "one edge of the wall R2.02",
+                body: Body::Wall,
+                at: &[WALL_FRONT],
+                radius: 2.02,
+                overflow,
+                comes: past(WALL_R2_02_KEPT, 2.0),
+            },
+            Row {
+                name: "both edges of the wall R1.01",
+                body: Body::Wall,
+                at: &[WALL_FRONT, WALL_BACK],
+                radius: 1.01,
+                overflow,
+                comes: Comes::TakesUpTo(1.0),
+            },
+            Row {
+                name: "an edge of the block R12, past both far edges",
+                body: Body::Block,
+                at: &[BLOCK_TOP_FRONT],
+                radius: 12.0,
+                overflow,
+                comes: past(BLOCK_R12_KEPT, 10.0),
+            },
+            Row {
+                name: "the acute upright of the leaning prism past its short side",
+                body: Body::Leaning,
+                at: &[ACUTE],
+                radius: 1.01 * leaning_largest(),
+                overflow,
+                comes: if surface { Comes::TakesUpTo(leaning_largest()) } else { Comes::Lands },
+            },
+            Row {
+                name: "one edge of the wall R2",
+                body: Body::Wall,
+                at: &[WALL_FRONT],
+                radius: 2.0,
+                overflow,
+                comes: Comes::Lands,
+            },
+            Row {
+                name: "one edge of the wall a hair past R2",
+                body: Body::Wall,
+                at: &[WALL_FRONT],
+                radius: 2.0 * (1.0 + 5e-7),
+                overflow,
+                comes: Comes::Lands,
+            },
+            Row {
+                name: "the top front edge of the step R6, its face not bounded by the corner of the step",
+                body: Body::Step,
+                at: &[STEP_TOP_FRONT],
+                radius: 6.0,
+                overflow,
+                comes: Comes::NeverSaysUnder(5.0 + 1e-6),
+            },
+            // a concave edge holds a rounding as a convex one does on its surface: the bottom of the slot, 4 wide,
+            // holds 4 for one edge of it and 2 for each of both
+            Row {
+                name: "both edges of the bottom of the slot R2.01",
+                body: Body::Slot,
+                at: &[SLOT_LEFT, SLOT_RIGHT],
+                radius: 2.01,
+                overflow,
+                comes: Comes::TakesUpTo(2.0),
+            },
+            Row {
+                name: "one edge of the bottom of the slot R4.01",
+                body: Body::Slot,
+                at: &[SLOT_LEFT],
+                radius: 4.01,
+                overflow,
+                comes: Comes::TakesUpTo(4.0),
+            },
+            Row {
+                name: "both edges of the wall R1",
+                body: Body::Wall,
+                at: &[WALL_FRONT, WALL_BACK],
+                radius: 1.0,
+                overflow,
+                comes: Comes::Lands,
+            },
+        ]);
+    }
+    rows
 }
+
+/// What a wall 20 x 2 x 10 keeps of its 400 with its top front edge rolled R2.02 on the far edge of its top: the
+/// section A = (R + w) s / 2 - R^2 acos((R - w) / R) / 2, s^2 = R^2 - (R - w)^2, w = 2, taken 20 long.
+const WALL_R2_02_KEPT: f64 = 382.490_747;
+/// What a block of 10 keeps of its 1000 with its top front edge rounded R12 through both far edges: the segment of the
+/// circle of R12 through the two far edges, 10 sqrt 2 apart, taken off the square half, 10 long.
+const BLOCK_R12_KEPT: f64 = 721.832_174;
+/// How near a volume kept stands to the closed form, mm^3.
+const KEPT_WITHIN: f64 = 1e-5;
 
 /// How far a radius said may stand from the one worked out, mm.
 const SAID_WITHIN: f64 = 1e-6;
@@ -166,23 +231,50 @@ fn made(k: &mut Kernel, body: Body) {
             k.apply(Ask::on(Lands { body: BODY, from: STEP_LOWER }, joined, Intent::AddsVolume)).expect("the step");
             return;
         }
+        Body::Slot => {
+            let block = block_at(Vec3 { x: 20.0, y: 10.0, z: 10.0 }, Point3::ORIGIN, Combine::NewBody);
+            k.apply(Ask::new_body(STEP_LOWER, block)).expect("the block");
+            let tool = block_at(Vec3 { x: 4.0, y: 12.0, z: 4.0 }, Point3 { x: 8.0, y: -1.0, z: 7.0 }, Combine::NewBody);
+            k.apply(Ask::new_body(SLOT_TOOL, tool)).expect("the tool of the slot");
+            let cut = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(SLOT_TOOL), joining: Joining::Cut });
+            k.apply(Ask::on(Lands { body: BODY, from: STEP_LOWER }, cut, Intent::RemovesVolumeInside))
+                .expect("the slot");
+            return;
+        }
     };
     k.apply(Ask::new_body(BODY, work)).expect("the body");
 }
 
 #[test]
-fn a_rounding_past_its_face_says_the_largest_it_holds() {
+fn a_rounding_past_its_face_rolls_on_its_far_edge_or_says_the_largest_it_holds() {
     let mut faults = Vec::new();
     for row in rows() {
         let mut k = Kernel::new();
         made(&mut k, row.body);
         let edges = EdgeChoice::Named { edges: row.at.iter().map(|at| k.edge(BODY, *at)).collect() };
-        let landed = k.apply(Ask::on(Lands { body: OUT, from: BODY }, fillet(edges, row.radius), Intent::ChangesFaces));
+        let mut work = fillet(edges, row.radius);
+        if let Work::Fillet(ask) = &mut work {
+            ask.overflow = row.overflow;
+        }
+        let landed = k.apply(Ask::on(Lands { body: OUT, from: BODY }, work, Intent::ChangesFaces));
+        let name = format!("{} ({:?})", row.name, row.overflow);
         let largest = match row.comes {
             Comes::TakesUpTo(largest) => largest,
             Comes::Lands => {
                 if let Err(refused) = landed {
-                    faults.push(format!("{}: refused {:?}", row.name, refused.reason));
+                    faults.push(format!("{name}: refused {:?}", refused.reason));
+                }
+                continue;
+            }
+            Comes::LandsKeeping(kept) => {
+                match landed {
+                    Ok(_) => {
+                        let now = k.volume(OUT);
+                        if (now - kept).abs() > KEPT_WITHIN {
+                            faults.push(format!("{name}: keeps {now:.6}, not {kept:.6}"));
+                        }
+                    }
+                    Err(refused) => faults.push(format!("{name}: refused {:?}", refused.reason)),
                 }
                 continue;
             }
@@ -191,30 +283,30 @@ fn a_rounding_past_its_face_says_the_largest_it_holds() {
                     && let RefusalReason::FilletRadiusTooBig { issues, .. } = &refused.reason
                     && issues.iter().any(|i| matches!(i.takes, EdgeTakes::UpTo { radius } if radius.mm < least))
                 {
-                    faults.push(format!("{}: said {issues:?}, under {least}", row.name));
+                    faults.push(format!("{name}: said {issues:?}, under {least}"));
                 }
                 continue;
             }
         };
         let Err(refused) = landed else {
-            faults.push(format!("{}: landed", row.name));
+            faults.push(format!("{name}: landed"));
             continue;
         };
         let RefusalReason::FilletRadiusTooBig { issues, .. } = &refused.reason else {
-            faults.push(format!("{}: refused {:?}", row.name, refused.reason));
+            faults.push(format!("{name}: refused {:?}", refused.reason));
             continue;
         };
         let said: Vec<Option<f64>> = issues
             .iter()
             .map(|i| match i.takes {
                 EdgeTakes::UpTo { radius } => Some(radius.mm),
-                EdgeTakes::Nothing => None,
+                EdgeTakes::Nothing { .. } => None,
             })
             .collect();
         let right =
             issues.len() == row.at.len() && said.iter().all(|r| r.is_some_and(|r| (r - largest).abs() <= SAID_WITHIN));
         if !right {
-            faults.push(format!("{}: said {said:?}, not {largest} for each edge", row.name));
+            faults.push(format!("{name}: said {said:?}, not {largest} for each edge"));
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
@@ -348,7 +440,7 @@ fn a_blend_not_built_says_the_largest_share_of_its_size_that_builds() {
     made(&mut k, Body::Block);
     let edge = k.edge(BODY, Point3 { x: 5.0, y: 0.0, z: 10.0 });
     let bevel = Work::Chamfer(qymcad_kernel_port::ChamferAsk {
-        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
+        overflow: BlendOverflow::KeepEdge,
         edges: EdgeChoice::Named { edges: vec![edge] },
         size: ChamferSize::TwoLegs { first: Length::mm(12.0), second: Length::mm(6.0), from: ReferenceFace::FirstSide },
         sets: Vec::new(),

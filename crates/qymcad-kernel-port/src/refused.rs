@@ -143,8 +143,21 @@ pub enum EdgeTakes {
         /// The largest radius it takes: the most its faces hold, or the largest found by halving that it takes.
         radius: Length,
     },
-    /// It takes none: its ends run into the tangent junction of an earlier fillet, a limit of the kernel.
-    Nothing,
+    /// It takes none of the radii tried, down to the halvings of the one asked.
+    Nothing {
+        /// What the edge has that is known to stop it.
+        why: TakesNothing,
+    },
+}
+
+/// What is known of an edge that takes no radius.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TakesNothing {
+    /// An end of it stands where a smooth junction of an earlier blend ends: the rounding cannot end there, a limit of
+    /// the kernel.
+    EndsAtSmoothJunction,
+    /// Nothing of its faces or its ends says why: the kernel builds no rounding of it alone.
+    Unsaid,
 }
 
 /// One edge a fillet refused at its radius, with what it does take.

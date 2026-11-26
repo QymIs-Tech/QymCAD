@@ -1,7 +1,7 @@
 //! THE EDGES OF A ROUNDING REFUSED, ONE BY ONE: which of them refuse the radius alone - the ones the kernel named
 //! first - what each takes, found by its faces or by halving, and what does take built.
 
-use qymcad_kernel_port::{EdgeTakes, FilletEdgeIssue, LandingNote, NameId, RefusalReason};
+use qymcad_kernel_port::{EdgeTakes, FilletEdgeIssue, LandingNote, NameId, RefusalReason, TakesNothing};
 use qymcad_math::Length;
 
 use super::{Chosen, HALVINGS, Rounding, size_builds};
@@ -37,8 +37,8 @@ pub(super) struct Suspects<'a> {
 /// every edge still open tried at once in one call a step - the memory keeps each try, so a second click builds
 /// nothing. The glance at an edge alone checks only the faces the rounding made; the radius said to the person is one
 /// the whole build of that edge takes, so what the glance takes is built whole before it is said, and an edge whose
-/// whole build takes none of it takes [`EdgeTakes::Nothing`].
-fn largest_alone(on: Rounding<'_>, edges: &[NameId], radius: Length) -> Result<Vec<EdgeTakes>, Refused> {
+/// whole build takes none of it takes `None`.
+fn largest_alone(on: Rounding<'_>, edges: &[NameId], radius: Length) -> Result<Vec<Option<Length>>, Refused> {
     if edges.is_empty() {
         return Ok(Vec::new());
     }
@@ -59,20 +59,20 @@ fn largest_alone(on: Rounding<'_>, edges: &[NameId], radius: Length) -> Result<V
     Ok(edges.iter().zip(brackets).map(|(edge, bracket)| built_whole(on, *edge, bracket.low)).collect())
 }
 
-/// What `edge` takes built whole at `glanced`, the largest the glance at it alone took: that radius where its whole
-/// build takes it, else each half of it in turn ([`WHOLE_TRIES`] in all), else nothing.
-fn built_whole(on: Rounding<'_>, edge: NameId, glanced: f64) -> EdgeTakes {
+/// The radius `edge` takes built whole at `glanced`, the largest the glance at it alone took: that radius where its
+/// whole build takes it, else each half of it in turn ([`WHOLE_TRIES`] in all), else `None`.
+fn built_whole(on: Rounding<'_>, edge: NameId, glanced: f64) -> Option<Length> {
     let mut at = glanced;
     for _ in 0..WHOLE_TRIES {
         if at <= 0.0 {
             break;
         }
         if on.group(&[edge], Length::mm(at)).is_ok() {
-            return EdgeTakes::UpTo { radius: Length::mm(at) };
+            return Some(Length::mm(at));
         }
         at *= 0.5;
     }
-    EdgeTakes::Nothing
+    None
 }
 
 /// THE EDGES OF A ROUNDING REFUSED THAT REFUSE THE RADIUS ALONE. The edges the kernel named, and those whose faces hold
@@ -113,11 +113,18 @@ fn refusing_alone(
 /// takes alone, found by halving - data, not a phrase.
 fn takes_of(
     on: Rounding<'_>,
+    chosen: &Chosen,
     refusing: &[NameId],
     radius: Length,
     known: &[FilletEdgeIssue],
 ) -> Result<Vec<EdgeTakes>, Refused> {
-    let mut up_to: Vec<EdgeTakes> = vec![EdgeTakes::Nothing; refusing.len()];
+    // an edge that takes nothing says the smooth junction only where it ends at one
+    let nothing = |edge: NameId| {
+        let why =
+            if chosen.smooth_ended.contains(&edge) { TakesNothing::EndsAtSmoothJunction } else { TakesNothing::Unsaid };
+        EdgeTakes::Nothing { why }
+    };
+    let mut up_to: Vec<EdgeTakes> = refusing.iter().map(|edge| nothing(*edge)).collect();
     let mut open: Vec<usize> = Vec::new();
     for (i, edge) in refusing.iter().enumerate() {
         match measured_takes(on, *edge, known) {
@@ -126,8 +133,10 @@ fn takes_of(
         }
     }
     let unmeasured: Vec<NameId> = open.iter().map(|i| refusing[*i]).collect();
-    for (i, takes) in open.into_iter().zip(largest_alone(on, &unmeasured, radius)?) {
-        up_to[i] = takes;
+    for (i, found) in open.into_iter().zip(largest_alone(on, &unmeasured, radius)?) {
+        if let Some(radius) = found {
+            up_to[i] = EdgeTakes::UpTo { radius };
+        }
     }
     Ok(up_to)
 }
@@ -145,7 +154,7 @@ pub(super) fn one_by_one(
     let met = suspects.met;
     let step = "fillet/one-by-one";
     let refusing = refusing_alone(on, chosen, radius, suspects)?;
-    let up_to = takes_of(on, &refusing, radius, known)?;
+    let up_to = takes_of(on, chosen, &refusing, radius, known)?;
     let issues: Vec<FilletEdgeIssue> =
         refusing.iter().zip(up_to).map(|(edge, takes)| FilletEdgeIssue { edge: *edge, takes }).collect();
     if issues.is_empty() {
@@ -183,7 +192,7 @@ fn each_alone(on: Rounding<'_>, chosen: &Chosen, radius: Length, known: &[Fillet
     let step = "fillet/one-by-one";
     let shared = known.iter().filter_map(|k| match k.takes {
         EdgeTakes::UpTo { radius } => Some(radius.mm),
-        EdgeTakes::Nothing => None,
+        EdgeTakes::Nothing { .. } => None,
     });
     if let Some(least) = shared.reduce(f64::min)
         && size_builds(on, &chosen.edges, Length::mm(least))

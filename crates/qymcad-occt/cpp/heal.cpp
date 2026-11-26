@@ -650,7 +650,7 @@ void qym_face_out(TopoDS_Solid& solid) { BRepLib::OrientClosedSolid(solid); }
 
 QymHealed qym_healed(const QymContext& cx, const QymShape& made, const QymHealAsk& ask) {
     QymHealed healed;
-    const QymShape own = qym_own_copy(made);
+    const QymShape own = qym_own_copy(cx, made);
     ShapeFix_Shape heal(own.shape);
     heal.Perform();
     const TopoDS_Shape res = heal.Shape();

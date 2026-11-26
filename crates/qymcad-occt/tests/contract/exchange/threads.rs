@@ -544,23 +544,58 @@ fn a_trial_beside_a_build_on_another_thread_answers_as_the_build() {
     assert_eq!(wrong, 0, "{wrong} of 4 answers beside one another differ from the rounding alone");
 }
 
-/// BLENDS AT ONCE GIVE WHAT EACH GIVES ALONE: 4 and 16 sessions - past the threads of a machine of the gate, so the
-/// kernel's builds of blends overlap - each of a factory of its own so no memory of blends is shared, round the same
-/// edge at once and each saves the bytes one rounding alone saves.
+/// A blend the guard of blends at once builds on a body of its own.
+#[derive(Clone, Copy, Debug)]
+enum AtOnce {
+    /// The top right edge of a block of 10 rounded R2.
+    Rounding,
+    /// The same edge bevelled 1.
+    Bevel,
+    /// The foot of a boss R3, 5 high, standing on the top of the block, rounded R1: a rounding on the junction of a
+    /// cylinder and a plane.
+    Foot,
+}
+
+/// The bytes the blend `blend` saves, built on a session of a factory of its own.
+fn saved_alone(blend: AtOnce) -> Vec<u8> {
+    let mut own = Kernel::new();
+    own.block(1, 10.0, Point3::ORIGIN);
+    let ask = match blend {
+        AtOnce::Rounding => rounding(own.edge(1, Point3 { x: 10.0, y: 5.0, z: 10.0 })),
+        AtOnce::Bevel => {
+            let edges = EdgeChoice::Named { edges: vec![own.edge(1, Point3 { x: 10.0, y: 5.0, z: 10.0 })] };
+            Ask::on(
+                Lands { body: 2, from: 1 },
+                crate::contract::cross_shapes::chamfer(edges, 1.0),
+                Intent::ChangesFaces,
+            )
+        }
+        AtOnce::Foot => {
+            let rod = crate::contract::fixture::Rod { radius: 3.0, height: 5.0 };
+            let boss = crate::contract::fixture::rod_at(rod, Point3 { x: 5.0, y: 5.0, z: 10.0 }, Combine::Add);
+            own.apply(Ask::on(Lands { body: 3, from: 1 }, boss, Intent::AddsVolume)).expect("the boss");
+            let foot = own.edge(3, Point3 { x: 8.0, y: 5.0, z: 10.0 });
+            let rounded = crate::contract::cross_shapes::fillet(EdgeChoice::Named { edges: vec![foot] }, 1.0);
+            Ask::on(Lands { body: 2, from: 3 }, rounded, Intent::ChangesFaces)
+        }
+    };
+    own.apply(ask).expect("the blend");
+    let saved = own.session().save_bodies(&[BodyKey::from_bits(2)]).expect("the blend is saved");
+    saved.blobs[0].shape.bytes().to_vec()
+}
+
+/// BLENDS AT ONCE GIVE WHAT EACH GIVES ALONE - a guard, not a fault found red: 4 and 16 sessions - past the threads of
+/// a machine of the gate, so the kernel's builds of blends overlap - each of a factory of its own so no memory of
+/// blends is shared, build the same blend at once and each saves the bytes the blend alone saves; for a rounding and a
+/// bevel of a block's edge and a rounding of the foot of a boss on it.
 #[test]
 fn blends_at_once_on_sessions_of_their_own_give_what_one_gives_alone() {
-    let rounded = |_: usize| -> Vec<u8> {
-        let mut own = Kernel::new();
-        own.block(1, 10.0, Point3::ORIGIN);
-        let edge = own.edge(1, Point3 { x: 10.0, y: 5.0, z: 10.0 });
-        own.apply(rounding(edge)).expect("the rounding");
-        let saved = own.session().save_bodies(&[BodyKey::from_bits(2)]).expect("the rounding is saved");
-        saved.blobs[0].shape.bytes().to_vec()
-    };
-    let alone = rounded(0);
-    for at_once in [4, 16] {
-        let got = side_by_side(at_once).budget().map((0..at_once).collect(), rounded);
-        let wrong = got.iter().filter(|r| r.as_ref() != Ok(&alone)).count();
-        assert_eq!(wrong, 0, "{wrong} of {at_once} roundings at once differ from the rounding alone");
+    for blend in [AtOnce::Rounding, AtOnce::Bevel, AtOnce::Foot] {
+        let alone = saved_alone(blend);
+        for at_once in [4, 16] {
+            let got = side_by_side(at_once).budget().map(vec![blend; at_once], saved_alone);
+            let wrong = got.iter().filter(|r| r.as_ref() != Ok(&alone)).count();
+            assert_eq!(wrong, 0, "{blend:?}: {wrong} of {at_once} at once differ from the blend alone");
+        }
     }
 }

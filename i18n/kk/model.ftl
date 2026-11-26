@@ -414,6 +414,7 @@ rebuild-cache-other-document = Жобаның жанында сақталған 
 rebuild-cache-body-broken = Жобаның жанында сақталған құрылған модельдің бір денесі бүлінген. Ол қайта құрылады.
 rebuild-body-key-too-large = { $node } операциясын құру мүмкін емес: оның нөмірі тым үлкен. Жобаны сақтап, ақау туралы хабарлаңыз.
 rebuild-input-gone = Бұл операция оқитын нәрсе ({ $id }) құжатта енді жоқ. Операцияны өзгертіп, оны қайта таңдаңыз.
+rebuild-released-refused = Бұл файлды сақтаған бағдарлама бұл операцияны тұрғыза алмады; оның денесі файл сақтағандай көрсетілген. Қайта көру үшін құжатты қайта тұрғызыңыз не операцияны өзгертіңіз.
 rebuild-input-other-part = Операция басқа бөлшектің денесін оқиды ({ $node } операциясы). Бөлшек тек өз денелерінің негізінде құрылады: осы бөлшектің денесін таңдаңыз.
 rebuild-no-part-body = Бұл операция жұмыс істейтін бөлшек денесі мұнда әлі жоқ. Дене жасайтын операциядан бастаңыз.
 rebuild-input-not-built = Бұл операция оқитын дене құрылмаған ({ $node } операциясы). Алдымен сол операцияны түзетіңіз.
@@ -1064,7 +1065,7 @@ kernel-file-not-readable = Файл { $format } ретінде оқылмайд�
 kernel-file-nothing-inside = { $format } файлында импорттайтын геометрия жоқ.
 # A fillet refusal: each edge takes the radius alone, not together.
 kernel-fillet-edges-one-by-one = { $radius } дөңгелектеу бұл қырларда тек бір-бірден алынады: көрші дөңгелектеулер қиылысады. Радиусты кішірейтіңіз не қырларды бөлек операциялармен дөңгелектеңіз.
-# A fillet refusal; $takes is kernel-fillet-takes-up-to or kernel-fillet-takes-nothing, $smooth the smooth joints passed over.
+# A fillet refusal; $takes is kernel-fillet-takes-up-to, -nothing or -no-radius, $smooth the smooth joints passed over.
 kernel-fillet-radius-too-big = { $edges ->
         [one] { $radius } дөңгелектеу бір қырда алынбайды
        *[other] { $radius } дөңгелектеу { $edges } қырда алынбайды
@@ -1075,6 +1076,7 @@ kernel-fillet-radius-too-big = { $edges ->
     }
 # Part of kernel-fillet-radius-too-big: the edges take no radius at all.
 kernel-fillet-takes-nothing = олар ешқандай радиус алмайды: ұштары ертеректегі дөңгелектеудің тегіс түйісіне тіреледі. Бұл қырларды таңдаудан алып тастаңыз не алдымен көршілерін дөңгелектеңіз
+kernel-fillet-takes-no-radius = ядро оларға берілгеннен әлдеқайда кіші бірде-бір радиус та тұрғызбайды. Бұл қырларды таңдаудан алып тастаңыз не оларды бөлек дөңгелектеумен дөңгелектеңіз
 # Part of kernel-fillet-radius-too-big: the largest radius the edges take.
 kernel-fillet-takes-up-to = олар алатын ең үлкен радиус { $radius }. Радиусты кішірейтіңіз
 # The name of a file format, in kernel-file-* and kernel-write-failed.
@@ -1162,6 +1164,7 @@ kernel-note-kept-as-it-came = Импортталған денені ретке �
 kernel-note-stepped-back = Өлшем дәл құрылмайды, сондықтан дене сәл кішірек құрылды ({ $parts } бөліктің бір бөлігіне). Нәтижені тексеріңіз.
 # A warning on a built body: a rounding ran out to nothing at an end; $percent is the share of the end edge.
 kernel-note-ran-out = Дөңгелектеу өз радиусында аяқтала алмады, сондықтан соңғы қырдың { $percent } % дейінгі бөлігінде жоққа шығады. Нәтижені тексеріңіз.
+kernel-note-inner-rounding-sharp = Қабырға өзі қамтитын дөңгелектеуден жұқа, сондықтан { $edges } ішкі қыр үшкір қалды: оларды радиустың қалдығымен дөңгелектеу құрылмады. Қабырғаны дөңгелектеуден қалыңдатыңыз не сол қырларды өзіңіз дөңгелектеңіз.
 # An operation refusal: it was to add material and added none; volumes in mm^3.
 kernel-nothing-added = Операция материал қоспады ({ $before } -> { $after } мм³). Операция мәндерін және оның денеге қатысты орнын тексеріңіз.
 # An intersection refusal: the bodies share no volume.

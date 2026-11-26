@@ -38,6 +38,8 @@ pub enum WorkKind {
     /// A blend of a set of edges of a body built by the kernel, built or refused: each fillet or chamfer the door of
     /// blends builds whole - of the edges asked, at a size stepped back, of the edges taken, one on top of another.
     BlendBuilt,
+    /// A body copied whole by the kernel's bridge before a work that may write into it.
+    BodyCopied,
 }
 
 impl WorkKind {
@@ -55,6 +57,7 @@ impl WorkKind {
         WorkKind::DenseEntry,
         WorkKind::LaneSpread,
         WorkKind::BlendBuilt,
+        WorkKind::BodyCopied,
     ];
 
     fn place(self) -> usize {
@@ -71,12 +74,13 @@ impl WorkKind {
             WorkKind::DenseEntry => 9,
             WorkKind::LaneSpread => 10,
             WorkKind::BlendBuilt => 11,
+            WorkKind::BodyCopied => 12,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 12;
+const KINDS: usize = 13;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

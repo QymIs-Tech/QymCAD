@@ -26,10 +26,15 @@ namespace qym_blend {
 
 namespace {
 
-/// How many even steps a law laid point by point takes along an edge, the radii given along it added between: the
-/// kernel carries the radius between two of its points smoothly, and at 40 a straight law stays within 1e-4 of the
-/// straight line at every station, its kink rounded over a fortieth of the edge.
+/// How many even steps a smooth law laid point by point takes along an edge, the radii given along it added between:
+/// the kernel's own law through points is a curve of its own, and the steps hold it to the smooth step between two
+/// radii (`qym_smooth_step`). A straight law needs none: the kernel lays a line between each two points.
 constexpr int VARIED_STEPS = 40;
+
+/// The even steps a law of `transition` is laid at along an edge: none for a straight law, whose points are its own.
+int steps_of(QymRadiusTransition transition) {
+    return transition == QymRadiusTransition::Smooth ? VARIED_STEPS : 1;
+}
 /// Two points of a law closer than this share of the edge are one point: the kernel's law takes one radius at a share,
 /// and a share this close is 1e-6 mm along an edge of 1000, the sameness of a point.
 constexpr double VARIED_SAME_SHARE = 1e-9;
@@ -111,7 +116,8 @@ double radius_on(const std::vector<GivenRadius>& given, QymRadiusTransition tran
 /// every radius given.
 NCollection_Array1<gp_Pnt2d> law_through(const std::vector<GivenRadius>& given, QymRadiusTransition transition) {
     std::vector<double> at;
-    for (int i = 0; i <= VARIED_STEPS; ++i) at.push_back(static_cast<double>(i) / VARIED_STEPS);
+    const int steps = steps_of(transition);
+    for (int i = 0; i <= steps; ++i) at.push_back(static_cast<double>(i) / steps);
     for (const GivenRadius& g : given) at.push_back(g.share);
     std::sort(at.begin(), at.end());
     std::vector<double> shares;
@@ -153,7 +159,8 @@ NCollection_Array1<gp_Pnt2d> law_on_piece(const std::vector<GivenRadius>& given,
         return against ? 1.0 - u : u;
     };
     std::vector<double> at;
-    for (int i = 0; i <= VARIED_STEPS; ++i) at.push_back(static_cast<double>(i) / VARIED_STEPS);
+    const int steps = steps_of(transition);
+    for (int i = 0; i <= steps; ++i) at.push_back(static_cast<double>(i) / steps);
     for (const GivenRadius& g : given) {
         const double u = of_piece(g.share);
         if (u > 0.0 && u < 1.0) at.push_back(u);
@@ -264,6 +271,10 @@ std::vector<GivenRadius> along_spine(const QymVertexRadii& radii, QymName name, 
 bool qym_varied_rounding(BRepFilletAPI_MakeFillet& mk, const QymVertexRadii& radii, const BlendEdges& found,
                          const std::vector<QymSpanWindow>& windows) {
     for (int ic = 1; ic <= mk.NbContours(); ++ic) {
+        // the kernel lays a straight law as a line between each two points, a smooth one as its curve through them
+        mk.SetRadiusTransition(radii.transition == QymRadiusTransition::Straight ? ChFiDS_RadiusTransition::Straight
+                                                                                  : ChFiDS_RadiusTransition::Smooth,
+                               ic);
         for (int j = 1; j <= mk.NbEdges(ic); ++j) {
             const TopoDS_Edge& edge = mk.Edge(ic, j);
             const TopoDS_Vertex v0 = TopExp::FirstVertex(edge, true);

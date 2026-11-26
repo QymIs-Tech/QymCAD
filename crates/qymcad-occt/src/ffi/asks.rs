@@ -485,6 +485,15 @@ pub(crate) struct QymShellAsk {
 }
 layout!(QymShellAsk, size 48, align 8, source @ 0, thickness @ 8, side @ 16, open @ 24, chain @ 40);
 
+/// What `qym_build_shell` tells beside the body it hands out.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub(crate) struct QymShellNotes {
+    /// How many inner edges a rounding thicker than the wall asked rounded r - t stay sharp.
+    pub(crate) inner_sharp: u32,
+}
+layout!(QymShellNotes, size 4, align 4, inner_sharp @ 0);
+
 /// Where a thickened plate goes: [`qymcad_kernel_port::PlateJoin`].
 #[repr(C, u32)]
 #[derive(Clone, Copy)]

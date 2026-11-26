@@ -95,6 +95,7 @@ pub(super) fn answer(asking: &Asking<'_>, question: &Question) -> Result<Answer,
                 })
                 .collect(),
         ),
+        Question::Topology { body } => Answer::Topology(bridge::kind(cx, asked(*body)?)?.counts),
         Question::Kind { body } => match bridge::kind(cx, asked(*body)?)?.body {
             BodyKindOf::Solid => Answer::Kind(BodyKind::Solid),
             BodyKindOf::Sheet => Answer::Kind(BodyKind::Sheet),

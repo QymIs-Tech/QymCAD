@@ -1,5 +1,5 @@
 //! A BLEND THE KERNEL DOES NOT BUILD NAMES THE EDGES IT STOPPED AT, each with its cause, and those edges only: the
-//! edges lying in the top and the bottom of a body rounded past their faces (the upright edges of the plate hold the
+//! edges lying in the top and the bottom of a body rounded past their faces kept on their surface (the upright edges of the plate hold the
 //! radius along its faces of 20), the one edge of a bevel. A table of refusals of no start on the faces - every edge of
 //! a plate 20 x 20 x 2 rounded R2.1, past its thickness, every edge of a cylinder 5 x 10 rounded R12, the top front
 //! edge of a block of 10 bevelled 12 x 1, and bevelled 12 alike, which says its leg. Roundings of neighbouring edges
@@ -108,7 +108,8 @@ fn work_of(k: &Kernel, blend: Blend) -> Asked {
             let work = Work::Fillet(FilletAsk {
                 spans: Vec::new(),
                 partial: qymcad_kernel_port::FilletPartial::Whole,
-                overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
+                // kept on their surface: kept on its edge a rounding wider than its face rolls on its far edge
+                overflow: qymcad_kernel_port::BlendOverflow::KeepSurface,
                 edges: EdgeChoice::Every,
                 radius: FilletRadius::Constant { radius: Length::mm(radius) },
                 chain: ChainReach::Tangent,
@@ -191,7 +192,7 @@ fn a_rounding_built_and_refused_for_its_body_names_the_edges_whose_faces_are_at_
                     // thickness
                     let off_half = issues.iter().any(|issue| match issue.takes {
                         qymcad_kernel_port::EdgeTakes::UpTo { radius } => (radius.mm - 1.0).abs() > 1e-6,
-                        qymcad_kernel_port::EdgeTakes::Nothing => true,
+                        qymcad_kernel_port::EdgeTakes::Nothing { .. } => true,
                     });
                     if off_half {
                         faults.push(format!("R{radius}: an edge not said to take half the thickness: {issues:?}"));

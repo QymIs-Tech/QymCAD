@@ -47,6 +47,9 @@ struct Chosen {
     asked: usize,
     /// How many smooth junctions were passed over.
     smooth: u32,
+    /// The edges kept that end at a vertex of a smooth junction: an edge of them that takes no radius is said to run
+    /// into the junction of an earlier blend.
+    smooth_ended: Vec<NameId>,
     /// Every edge of the body, or the edges asked.
     scope: EdgeScope,
     /// Whether two of the edges share a vertex.
@@ -81,6 +84,20 @@ fn meeting_of(listing: &bridge::EdgeList, edges: &[NameId]) -> Meeting {
         2 => Meeting::AtCorner,
         _ => Meeting::AtCornerOfThree,
     }
+}
+
+/// The edges of `edges` that end at a vertex a smooth junction of the body ends at.
+fn smooth_ended(listing: &bridge::EdgeList, edges: &[NameId]) -> Vec<NameId> {
+    let ends = |row: &bridge::EdgeRow| [row.start_vertex, row.end_vertex];
+    let smooth: HashSet<_> =
+        listing.edges.iter().filter(|e| e.junction == Junction::Smooth).flat_map(ends).flatten().collect();
+    listing
+        .edges
+        .iter()
+        .filter(|row| ends(row).into_iter().flatten().any(|v| smooth.contains(&v)))
+        .filter_map(|row| row.label.name())
+        .filter(|name| edges.contains(name))
+        .collect()
 }
 
 /// How a pick found an edge and where it stands in the pick: the order of the picks.
@@ -131,7 +148,6 @@ fn chosen_edges(cx: &Context, source: &Shape, choice: &EdgeChoice) -> Result<Cho
         listing.edges.iter().filter(|e| kept(e.junction)).filter_map(|e| e.label.name()).collect()
     };
     let smooth: HashSet<NameId> = named(|j| j == Junction::Smooth).into_iter().collect();
-    let smooth_count = qymcad_value::count32(smooth.len());
     match choice {
         EdgeChoice::Every => {
             let mut sharp = named(Junction::is_sharp);
@@ -141,45 +157,56 @@ fn chosen_edges(cx: &Context, source: &Shape, choice: &EdgeChoice) -> Result<Cho
             }
             let asked = sharp.len();
             let meeting = meeting_of(&listing, &sharp);
+            let smooth_ended = smooth_ended(&listing, &sharp);
             Ok(Chosen {
+                smooth_ended,
                 edges: sharp,
                 lost: Vec::new(),
                 asked,
-                smooth: smooth_count,
+                smooth: qymcad_value::count32(smooth.len()),
                 scope: EdgeScope::EveryEdge,
                 meeting,
             })
         }
-        EdgeChoice::Named { edges } => {
-            if edges.is_empty() {
-                return Err(Refused::of(RefusalReason::NothingNamed { what: Named::Edges }, step));
-            }
-            let on_body: HashSet<NameId> = listing.edges.iter().filter_map(|e| e.label.name()).collect();
-            let lost: Vec<NameId> = edges.iter().copied().filter(|e| !on_body.contains(e)).collect();
-            if lost.len() == edges.len() {
-                let held = qymcad_value::count32(on_body.len());
-                return Err(Refused::of(RefusalReason::EdgesNotFound { lost, held }, step));
-            }
-            let mut kept: Vec<NameId> = Vec::new();
-            for e in edges {
-                if on_body.contains(e) && !smooth.contains(e) && !kept.contains(e) {
-                    kept.push(*e);
-                }
-            }
-            if kept.is_empty() {
-                return Err(Refused::of(RefusalReason::AllEdgesSmooth, step));
-            }
-            let meeting = meeting_of(&listing, &kept);
-            Ok(Chosen {
-                edges: kept,
-                lost,
-                asked: edges.len(),
-                smooth: smooth_count,
-                scope: EdgeScope::TheseEdges,
-                meeting,
-            })
+        EdgeChoice::Named { edges } => named_edges(&listing, edges, &smooth),
+    }
+}
+
+/// THE EDGES NAMED A BLEND TAKES: those the body has that are not smooth junctions, each once, in the order named;
+/// refused where none was named, none is on the body, or every one named is smooth.
+fn named_edges(listing: &bridge::EdgeList, edges: &[NameId], smooth: &HashSet<NameId>) -> Result<Chosen, Refused> {
+    let step = "blend/edges";
+    if edges.is_empty() {
+        return Err(Refused::of(RefusalReason::NothingNamed { what: Named::Edges }, step));
+    }
+    let on_body: HashSet<NameId> = listing.edges.iter().filter_map(|e| e.label.name()).collect();
+    let lost: Vec<NameId> = edges.iter().copied().filter(|e| !on_body.contains(e)).collect();
+    if lost.len() == edges.len() {
+        let held = qymcad_value::count32(on_body.len());
+        return Err(Refused::of(RefusalReason::EdgesNotFound { lost, held }, step));
+    }
+    let mut kept: Vec<NameId> = Vec::new();
+    for e in edges {
+        if on_body.contains(e) && !smooth.contains(e) && !kept.contains(e) {
+            kept.push(*e);
         }
     }
+    if kept.is_empty() {
+        return Err(Refused::of(RefusalReason::AllEdgesSmooth, step));
+    }
+    // the smooth junctions left out are those named, each once - not every smooth edge of the body
+    let skipped: HashSet<NameId> = edges.iter().copied().filter(|e| smooth.contains(e)).collect();
+    let meeting = meeting_of(listing, &kept);
+    let smooth_ended = smooth_ended(listing, &kept);
+    Ok(Chosen {
+        smooth_ended,
+        edges: kept,
+        lost,
+        asked: edges.len(),
+        smooth: qymcad_value::count32(skipped.len()),
+        scope: EdgeScope::TheseEdges,
+        meeting,
+    })
 }
 
 impl Chosen {

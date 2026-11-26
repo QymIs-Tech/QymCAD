@@ -106,7 +106,7 @@ pub enum Question {
         body: BodyKey,
     },
     /// The largest tolerance of a body's vertices, edges and faces: how far apart the elements it holds as meeting may
-    /// stand.
+    /// stand - or how far a curve of an edge stands off the face it bounds, where that is farther.
     Tolerance {
         /// The body.
         body: BodyKey,
@@ -118,6 +118,12 @@ pub enum Question {
     },
     /// Whether a body is a solid or a sheet.
     Kind {
+        /// The body.
+        body: BodyKey,
+    },
+    /// How many shells, faces, edges and vertices a body has, and how many of its edges bound one face only: what
+    /// Euler's count (V - E + F = 2 for each shell without handles) and a closed body (no free edge) are read by.
+    Topology {
         /// The body.
         body: BodyKey,
     },
@@ -265,6 +271,21 @@ pub struct EdgeInfo {
     pub junction: Junction,
     /// The curve laid as points: 24 on an analytic curve, 8 per span of a B-spline.
     pub polyline: Vec<Point3>,
+}
+
+/// The topology of a body counted ([`Question::Topology`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TopologyCount {
+    /// Its shells.
+    pub shells: u32,
+    /// Its faces.
+    pub faces: u32,
+    /// Its edges.
+    pub edges: u32,
+    /// Its vertices.
+    pub vertices: u32,
+    /// Its edges that bound one face only, seams not counted.
+    pub free_edges: u32,
 }
 
 /// Whether a body is sound.
@@ -418,6 +439,8 @@ pub enum Answer {
     Faces(Vec<FaceInfo>),
     /// [`Question::Kind`].
     Kind(BodyKind),
+    /// [`Question::Topology`].
+    Topology(TopologyCount),
     /// [`Question::Bounds`].
     Bounds(Box3),
     /// [`Question::BlendKept`]: the result stands within the body.

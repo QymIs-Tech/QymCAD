@@ -355,44 +355,124 @@ fn a_wall_outward_over_a_concave_rounding_it_swallows_is_built() {
     );
 }
 
-/// A PLATE WITH BOSSES STANDING ABOVE IT IS WALLED FROM ITS TOP: a plate 60 x 40 x 10 with three round bosses of R8,
-/// 20 high, standing on three of its corners and grown into it, opened at the top of the plate and walled 2 inward -
-/// built sound, holding less than the body. Reported behaviour: refused, "the result is no whole body and could not
-/// be mended", on such a part of the person's own.
-#[test]
-fn a_plate_with_bosses_above_it_is_walled_from_its_top() {
-    let mut k = Kernel::new();
-    let plate = super::fixture::block_at(
-        Vec3 { x: 60.0, y: 40.0, z: 10.0 },
-        Point3::ORIGIN,
-        qymcad_kernel_port::Combine::NewBody,
-    );
-    k.apply(Ask::new_body(1, plate)).expect("the plate");
-    let corners =
-        [Point3 { x: 0.0, y: 0.0, z: 0.0 }, Point3 { x: 60.0, y: 0.0, z: 0.0 }, Point3 { x: 30.0, y: 40.0, z: 0.0 }];
+/// The outline of a plate with bosses on its corners.
+#[derive(Clone, Copy, Debug)]
+enum Outline {
+    /// 60 x 40, the bosses on three of its corners.
+    Rectangle,
+    /// An equilateral triangle of side 60, a boss on each corner.
+    Triangle,
+}
+
+/// The feet of the bosses, where they stand on the top of the plate.
+#[derive(Clone, Copy, Debug)]
+enum Feet {
+    Sharp,
+    /// Rounded R1.
+    Rounded,
+}
+
+impl Outline {
+    /// The corners the bosses stand on.
+    fn corners(self) -> [Point3; 3] {
+        let tip = match self {
+            Outline::Rectangle => Point3 { x: 30.0, y: 40.0, z: 0.0 },
+            Outline::Triangle => Point3 { x: 30.0, y: 30.0 * 3f64.sqrt(), z: 0.0 },
+        };
+        [Point3 { x: 0.0, y: 0.0, z: 0.0 }, Point3 { x: 60.0, y: 0.0, z: 0.0 }, tip]
+    }
+
+    /// A point of the top of the plate away from the bosses.
+    fn inside(self) -> Point3 {
+        match self {
+            Outline::Rectangle => Point3 { x: 30.0, y: 15.0, z: PLATE_TOP },
+            Outline::Triangle => Point3 { x: 30.0, y: 10.0 * 3f64.sqrt(), z: PLATE_TOP },
+        }
+    }
+
+    /// The plate, 10 thick, on the table.
+    fn plate(self) -> Work {
+        match self {
+            Outline::Rectangle => super::fixture::block_at(
+                Vec3 { x: 60.0, y: 40.0, z: PLATE_TOP },
+                Point3::ORIGIN,
+                qymcad_kernel_port::Combine::NewBody,
+            ),
+            Outline::Triangle => {
+                let [a, b, c] = self.corners().map(|p| qymcad_math::Point2 { x: p.x, y: p.y });
+                let side = |from, to| qymcad_curve2::Curve::Line(qymcad_curve2::Segment2 { from, to });
+                let sides = [side(a, b), side(b, c), side(c, a)];
+                Work::Prism(qymcad_kernel_port::PrismAsk {
+                    profiles: super::fixture::on_table(qymcad_curve2::wire::encode_curves(&sides)),
+                    reach: super::merges::up(PLATE_TOP),
+                    combine: qymcad_kernel_port::Combine::NewBody,
+                })
+            }
+        }
+    }
+}
+
+/// The height of the top of a plate with bosses, mm.
+const PLATE_TOP: f64 = 10.0;
+/// The radius of a boss, mm.
+const BOSS_RADIUS: f64 = 8.0;
+
+/// The plate of `outline` with a boss R8, 20 high, on each of its corners, grown into it, its feet as `feet` asks;
+/// the body it landed as.
+fn plate_with_bosses(k: &mut Kernel, outline: Outline, feet: Feet) -> u64 {
+    k.apply(Ask::new_body(1, outline.plate())).expect("the plate");
     let mut from = 1;
-    for at in corners {
+    for at in outline.corners() {
         let into = from + 1;
-        let rod = super::fixture::Rod { radius: 8.0, height: 20.0 };
+        let rod = super::fixture::Rod { radius: BOSS_RADIUS, height: 20.0 };
         let boss = super::fixture::rod_at(rod, at, qymcad_kernel_port::Combine::Add);
         k.apply(Ask::on(Lands { body: into, from }, boss, Intent::AddsVolume)).expect("a boss");
         from = into;
     }
-    let top = k.face(from, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: 30.0, y: 15.0, z: 10.0 });
-    let work = Work::Shell(ShellAsk {
-        reach: qymcad_kernel_port::ChainReach::Asked,
-        thickness: qymcad_math::Length::mm(2.0),
-        side: ShellSide::Inward,
-        open: vec![top],
-    });
-    let came = k.apply(Ask::on(Lands { body: WALL, from }, work, Intent::ChangesFaces));
-    let sound = came.as_ref().ok().map(|_| k.ask(&Question::Validity { body: BodyKey::from_bits(WALL) }));
-    assert!(
-        matches!(sound, Some(Answer::Validity(qymcad_kernel_port::Validity::Sound))),
-        "{:?}, {sound:?}",
-        came.err()
-    );
-    assert!(k.volume(WALL) < k.volume(from), "the wall holds no less than the body");
+    if let Feet::Rounded = feet {
+        // the feet: the arcs on the top of the plate R8 off a corner
+        let foot = |p: Point3| {
+            (p.z - PLATE_TOP).abs() < 1e-6
+                && outline.corners().iter().any(|c| ((p.x - c.x).hypot(p.y - c.y) - BOSS_RADIUS).abs() < 1e-3)
+        };
+        let edges = k.edges(from).into_iter().filter(|e| foot(e.edge.middle)).map(|e| e.edge.name).collect();
+        let rounded = super::cross_shapes::fillet(qymcad_kernel_port::EdgeChoice::Named { edges }, 1.0);
+        let into = from + 1;
+        k.apply(Ask::on(Lands { body: into, from }, rounded, Intent::ChangesFaces)).expect("the feet rounded");
+        from = into;
+    }
+    from
+}
+
+/// A PLATE WITH BOSSES STANDING ABOVE IT IS WALLED FROM ITS TOP: a plate 10 thick, a rectangle 60 x 40 or a triangle
+/// of side 60, with a round boss R8, 20 high, standing on each of three corners and grown into it, the feet of the
+/// bosses sharp or rounded R1, opened at the top of the plate and walled 2 inward - built sound, holding less than the
+/// body. Reported behaviour: refused, "the result is no whole body and could not be mended", on such parts of the
+/// person's own; with the feet rounded, "cannot be built".
+#[test]
+fn a_plate_with_bosses_above_it_is_walled_from_its_top() {
+    let mut faults = Vec::new();
+    for outline in [Outline::Rectangle, Outline::Triangle] {
+        for feet in [Feet::Sharp, Feet::Rounded] {
+            let mut k = Kernel::new();
+            let from = plate_with_bosses(&mut k, outline, feet);
+            let top = k.face(from, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, outline.inside());
+            let work = Work::Shell(ShellAsk {
+                reach: qymcad_kernel_port::ChainReach::Asked,
+                thickness: qymcad_math::Length::mm(2.0),
+                side: ShellSide::Inward,
+                open: vec![top],
+            });
+            let wall = 100;
+            let came = k.apply(Ask::on(Lands { body: wall, from }, work, Intent::ChangesFaces));
+            let sound = came.as_ref().ok().map(|_| k.ask(&Question::Validity { body: BodyKey::from_bits(wall) }));
+            let sound = matches!(sound, Some(Answer::Validity(qymcad_kernel_port::Validity::Sound)));
+            if !sound || k.volume(wall) >= k.volume(from) {
+                faults.push(format!("{outline:?}, feet {feet:?}: {:?}, sound {sound}", came.err()));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }
 
 /// THE TOP FRONT EDGE OF A PLATE BETWEEN TWO BOSSES IS ROUNDED KEPT ON ITS SURFACE: the plate of
@@ -403,25 +483,7 @@ fn a_plate_with_bosses_above_it_is_walled_from_its_top() {
 fn the_top_front_edge_between_two_bosses_rounded_kept_on_its_surface_is_built() {
     for overflow in [qymcad_kernel_port::BlendOverflow::KeepEdge, qymcad_kernel_port::BlendOverflow::KeepSurface] {
         let mut k = Kernel::new();
-        let plate = super::fixture::block_at(
-            Vec3 { x: 60.0, y: 40.0, z: 10.0 },
-            Point3::ORIGIN,
-            qymcad_kernel_port::Combine::NewBody,
-        );
-        k.apply(Ask::new_body(1, plate)).expect("the plate");
-        let corners = [
-            Point3 { x: 0.0, y: 0.0, z: 0.0 },
-            Point3 { x: 60.0, y: 0.0, z: 0.0 },
-            Point3 { x: 30.0, y: 40.0, z: 0.0 },
-        ];
-        let mut from = 1;
-        for at in corners {
-            let into = from + 1;
-            let rod = super::fixture::Rod { radius: 8.0, height: 20.0 };
-            let boss = super::fixture::rod_at(rod, at, qymcad_kernel_port::Combine::Add);
-            k.apply(Ask::on(Lands { body: into, from }, boss, Intent::AddsVolume)).expect("a boss");
-            from = into;
-        }
+        let from = plate_with_bosses(&mut k, Outline::Rectangle, Feet::Sharp);
         let edge = k.edge(from, Point3 { x: 30.0, y: 0.0, z: 10.0 });
         let work = Work::Fillet(qymcad_kernel_port::FilletAsk {
             spans: Vec::new(),

@@ -495,8 +495,9 @@ inline void qym_forget_memos(QymShape& s) noexcept {
 /// (`BRepBuilderAPI_Copy`) and every label and record carried to the copy's elements. A copy is not the shape in every
 /// respect: an edge along the seam of a round face and bounding another face is closed on the round face in the
 /// body and not in its copy (measured on a cone with a quarter cut out at its seam), so what reads seams reads them
-/// before the copy. Defined in `handles.cpp`.
-QymShape qym_own_copy(const QymShape& s);
+/// before the copy. Every copy is counted in the tally of the call `cx` (`QymWorkTally`), where one is kept. Defined in
+/// `handles.cpp`.
+QymShape qym_own_copy(const QymContext& cx, const QymShape& s);
 
 /// One element a lookup by name found: the element, and the place in the list asked of the first name it carries.
 struct QymFoundByName {
@@ -1110,6 +1111,15 @@ QymStatus qym_refuse_over_ceiling(double tolerance, double ceiling, const char* 
 
 /// The largest tolerance of the vertices, edges and faces of `s`, mm. Defined in `questions.cpp`.
 double qym_largest_tolerance(const TopoDS_Shape& s);
+
+/// The farthest any curve of an edge of `face` stands off the face it bounds, mm: the 3D curve against its curve on the
+/// face, read at the stations OCCT checks a tolerance by - a curve laid within its tolerance yet far off its face
+/// leaves the tolerance a lie. Defined in `questions.cpp`.
+double qym_largest_curve_off_face(const TopoDS_Face& face);
+
+/// The farthest any curve of an edge stands off a face of `s` it bounds ([`qym_largest_curve_off_face`]), mm. Defined
+/// in `questions.cpp`.
+double qym_largest_curve_off(const TopoDS_Shape& s);
 
 /// Whether face `f` is a crack: under 1e-3 mm^2 of area (or a thousand widths) and narrower than `width` - twice its
 /// area over the length of its border. Defined in `heal.cpp`.

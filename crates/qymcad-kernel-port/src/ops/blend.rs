@@ -207,7 +207,8 @@ pub enum BlendOverflow {
     KeepEdge,
     /// Keeps to the surface of its face and is cut by the face it runs into.
     KeepSurface,
-    /// The whole blend rolled along its edges if that builds, else kept to the surface.
+    /// The whole blend rolled along its edges if that builds; else the contours whose roll was refused kept to the
+    /// surface, the rest rolled; else the whole blend kept to the surface.
     Auto,
 }
 

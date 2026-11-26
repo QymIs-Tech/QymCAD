@@ -170,6 +170,7 @@ fn read_parts(k: &mut Kernel, tree: &ExactTree) -> Vec<ReadPart> {
             | Answer::Tolerance(_)
             | Answer::Faces(_)
             | Answer::Kind(_)
+            | Answer::Topology(_)
             | Answer::BlendKept
             | Answer::Marks(_)
             | Answer::ExportMesh(_)) => panic!("a bounds question answered {other:?}"),

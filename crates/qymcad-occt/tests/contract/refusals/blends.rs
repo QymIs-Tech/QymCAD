@@ -124,7 +124,8 @@ fn roundings() -> Vec<Row> {
                 let edge = k.edge(BLOCK, Point3 { x: 10.0, y: 5.0, z: 10.0 });
                 k.apply(Ask::on(
                     Lands { body: OUT, from: BLOCK },
-                    fillet(EdgeChoice::Named { edges: vec![edge] }, 20.0),
+                    // kept on its surface: kept on its edge it rolls on the far edges of the faces
+                    crate::contract::cross_shapes::on_surface(fillet(EdgeChoice::Named { edges: vec![edge] }, 20.0)),
                     Intent::ChangesFaces,
                 ))
             },

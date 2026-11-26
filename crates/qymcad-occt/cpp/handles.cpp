@@ -37,7 +37,8 @@ void qym_carry_to_copy(const TopoDS_Shape& s, TopAbs_ShapeEnum type, BRepBuilder
 // labels are asked of what the body holds: the copy answers only of its own. A copy of the topology alone (`copyGeom`
 // false) is no way out: a boolean on it lost an edge along a seam from its result. What is remembered of the body (its
 // volumes, its validity, its box, the faces it made) is not carried: it is asked of the copy as it stands.
-QymShape qym_own_copy(const QymShape& s) {
+QymShape qym_own_copy(const QymContext& cx, const QymShape& s) {
+    if (cx.tally != nullptr) cx.tally->copies.fetch_add(1, std::memory_order_relaxed);
     BRepBuilderAPI_Copy copier(s.shape);
     QymShape out;
     out.shape = copier.Shape();
@@ -69,7 +70,7 @@ QymStatus qym_shape_copy(const QymContext* cx, const QymShape* shape, QymShape**
         if (!qym_is_ok(need)) return need;
         *out = nullptr;
         if (!qym_alive(shape)) return qym_not_held(QymInput::Asked, "shape/copy");
-        auto made = std::make_unique<QymShape>(qym_own_copy(*shape));
+        auto made = std::make_unique<QymShape>(qym_own_copy(*cx, *shape));
         if (made->shape.IsNull()) return qym_fault("shape/copy", "the copy of the shape is empty");
         // WHAT IS REMEMBERED OF THE BODY GOES WITH THE COPY HANDED OUT: the copy is the same geometry, and an operation
         // never writes into a handed shape (it works on a copy of its own, `qym_own_copy`; the two heals that change a

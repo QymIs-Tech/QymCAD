@@ -55,10 +55,10 @@ pub(crate) use process::{fit_pool, heaps, init, pool_threads, version};
 pub(crate) use questions::{
     BodyKindOf, BoxMethod, CurvatureRow, Element, FaceCurvatureRow, PlacedPair, PlacedShape, Precision, ShapePair,
     Sharing, blend_ribbon, bounds, edge_curvature, face_axis, face_edges, faces, interference, keep_exact_box, kind,
-    marks, min_round, names_held, shares, solids, tolerance, validity, volume,
+    marks, names_held, shares, solids, tolerance, validity, volume,
 };
 pub(crate) use recognised::{build as build_recognised, try_faces as try_recognised};
-pub(crate) use shell::{Plate, ShellWalls, offset_faces, shell, thicken};
+pub(crate) use shell::{Plate, ShellWalls, Walled, offset_faces, shell, thicken};
 pub(crate) use status::{BlendCame, FileFault, Refused, Why};
 pub(crate) use stop::Hearing;
 use stop::stop_asked;
@@ -126,6 +126,7 @@ impl Context {
                 parallel: Code::of(parallel),
                 tolerances,
                 stop: QymStopHook { asked: None, data: core::ptr::null() },
+                tally: core::ptr::null(),
             },
         }
     }
@@ -136,6 +137,7 @@ impl Context {
     pub(crate) fn hearing<'a>(&self, stop: &'a Hearing<'a>) -> Heard<'a> {
         let mut record = self.record;
         record.stop = QymStopHook { asked: Some(stop_asked), data: core::ptr::from_ref(stop).cast() };
+        record.tally = &raw const stop.tally;
         Heard { cx: Context { record }, stop: core::marker::PhantomData }
     }
 

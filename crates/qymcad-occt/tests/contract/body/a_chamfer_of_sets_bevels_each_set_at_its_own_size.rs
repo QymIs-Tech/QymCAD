@@ -196,6 +196,15 @@ fn cases(top: NameId) -> Vec<Case> {
             ..case("a corner of three blended", BLOCK, three(), leg(1.0), one(RIGHT, leg(1.5)), Outcome::Sound)
         },
         case("a set too big", BLOCK, apart(), leg(1.0), one(BACK, leg(40.0)), Outcome::NotBuilt),
+        // a set at the limit of its face: the leg of 10 is the whole height of the back face, 2000 + 20 mm^3
+        case(
+            "a set at the limit of its face",
+            BLOCK,
+            apart(),
+            leg(1.0),
+            one(BACK, leg(10.0)),
+            Outcome::Takes(prism(1.0) + prism(10.0)),
+        ),
         case(
             "a chain of two sizes",
             ROUNDED,

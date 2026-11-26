@@ -352,6 +352,7 @@ Every question the kernel answers about held bodies, and the answer of each, nam
 - `impl Junction`
   - `pub fn is_sharp(self) -> bool` - Whether the faces meet at a corner a blend can round, whichever way it goes.
 - `pub struct EdgeInfo` - An edge of a body with all the kernel knows of it, in f64 throughout.
+- `pub struct TopologyCount` - The topology of a body counted ([`Question::Topology`]).
 - `pub enum Validity` - Whether a body is sound.
 - `pub struct FirstLeg` - The face the first leg of an edge of a chamfer lies on, told at the middle of the edge.
 - `pub struct RibbonSection` - One section of the ribbon of a rounding along an edge: the point of the edge, the centre of the ball rolling along it there, and the points it touches its two faces at.
@@ -407,6 +408,7 @@ Every refusal the kernel can give, typed, with the operation it was given for. T
 - `pub enum BlendStage` - WHERE A ROUNDING THE KERNEL DID NOT BUILD STOPPED, as the kernel tells it after the attempt.
 - `pub struct BlendEdgeFault` - ONE EDGE OF A BLEND THE KERNEL DID NOT BUILD, as the kernel named it, and where its blend stopped ([`BlendStage::Unsaid`] for an edge named with no cause).
 - `pub enum EdgeTakes` - What one edge of a fillet does accept: the largest radius its planar faces hold, measured before any build, or where they are not measured the largest it takes alone, found by halving the radius asked to under 1 % of it.
+- `pub enum TakesNothing` - What is known of an edge that takes no radius.
 - `pub struct FilletEdgeIssue` - One edge a fillet refused at its radius, with what it does take.
 - `pub enum ShellStage` - The step of a shell that did not come out.
 - `pub enum OffsetCause` - WHY THE KERNEL COULD NOT OFFSET THE FACES OF A SHELL, as it told it: the person reads what the body has that the offset does not take.

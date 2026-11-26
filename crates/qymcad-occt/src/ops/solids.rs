@@ -1,10 +1,10 @@
 //! The operations that carve or grow a solid from numbers and named faces: holes, helical grooves and ribs, shells
-//! and plates. A shell refused is said for what it is: a wall thicker than the smallest rounding eats it whole, a body
-//! of several shells is not shelled whole.
+//! and plates. A shell refused is said for what it is: a wall carried past the axis of a round turns it inside out,
+//! a body of several shells is not shelled whole.
 
 use qymcad_kernel_port::{
-    FaceAxis, HelicalAsk, HoleAsk, InputBody, Joining, Named, OffsetCause, PlateJoin, RefusalReason, ShellAsk,
-    ShellSide, ShellStage, SurfaceKind, ThickenAsk,
+    FaceAxis, HelicalAsk, HoleAsk, InputBody, Joining, LandingNote, Named, OffsetCause, PlateJoin, RefusalReason,
+    ShellAsk, ShellSide, ShellStage, SurfaceKind, ThickenAsk,
 };
 use qymcad_math::{Frame3, Length, tol};
 
@@ -32,31 +32,17 @@ pub(super) fn helical(ocx: &mut OpCx<'_>, ask: &HelicalAsk) -> Result<Made, Refu
     Ok(Made::plain(bridge::helical(ocx.cx, ocx.source()?, ask)?))
 }
 
-/// Why a shell did not come out, said after a real failure, never before the attempt: a wall thicker than the tightest
-/// rounding it goes into - a convex one for a wall inward, a concave one outward, a hole a wall inward goes away from
-/// not among them - turns it inside out; a body of several shells is not shelled whole; otherwise the refusal stands.
-fn shell_refusal(ocx: &OpCx<'_>, source: &Shape, ask: &ShellAsk, refused: Refused) -> Refused {
+/// Why a shell did not come out, said after a real failure: a body of several shells is not shelled whole; otherwise
+/// the refusal of the kernel stands. A wall thicker than a rounding is not guessed here: the rounding a wall swallows
+/// is no fault (an outline with upright roundings R1 walled 2 builds; where its bevelled foot does not, the bevel is
+/// what stops it, not the roundings), and a wall carried past the axis of a round is told by the wall built
+/// ([`round_turned_over`]).
+fn shell_refusal(ocx: &OpCx<'_>, source: &Shape, refused: Refused) -> Refused {
     let step = "shell/diagnosis";
-    let thickness = ask.thickness;
-    // the wall each way it goes, signed below nought inward: a centred wall goes half its thickness either way
-    let walls: Vec<Length> = match ask.side {
-        ShellSide::Inward => vec![Length::mm(-thickness.mm)],
-        ShellSide::Outward => vec![thickness],
-        ShellSide::Centred => vec![Length::mm(-0.5 * thickness.mm), Length::mm(0.5 * thickness.mm)],
-    };
-    for wall in walls {
-        if let Ok(Some(round)) = bridge::min_round(ocx.cx, source, wall)
-            && wall.mm.abs() > round.mm + tol::SAME_POINT.mm
-        {
-            // the wall said is the one that went too far: half the thickness for a centred wall
-            let thickness = Length::mm(wall.mm.abs());
-            return Refused::of(RefusalReason::ShellThicknessOverRound { thickness, round }, step);
-        }
-    }
     if let Ok(kind) = bridge::kind(ocx.cx, source)
-        && kind.shells > 1
+        && kind.counts.shells > 1
     {
-        return Refused::of(RefusalReason::ShellOfMultiShellBody { shells: kind.shells }, step);
+        return Refused::of(RefusalReason::ShellOfMultiShellBody { shells: kind.counts.shells }, step);
     }
     refused
 }
@@ -150,27 +136,35 @@ pub(super) fn shell(ocx: &mut OpCx<'_>, ask: &ShellAsk) -> Result<Made, Refused>
         return Err(Refused::of(RefusalReason::NeedsSolid, "shell/solid"));
     }
     let walls = ShellWalls { thickness: ask.thickness, side: ask.side, open: &ask.open, reach: ask.reach };
-    let shape = on_faces(ocx.cx, source, &ask.open, || bridge::shell(ocx.cx, source, walls))
-        .map_err(|refused| shell_refusal(ocx, source, ask, refused))?;
+    let bridge::Walled { shape, inner_sharp } =
+        on_faces(ocx.cx, source, &ask.open, || bridge::shell(ocx.cx, source, walls))
+            .map_err(|refused| shell_refusal(ocx, source, refused))?;
     // a wall is a solid: the offset of a block read from a file, its holed face opened and walls of 4.5 asked, came
     // back as faces with no inside, and a body made solid by every earlier node landed as a sheet
     if bridge::kind(ocx.cx, &shape)?.body != BodyKindOf::Solid {
         let wall = no_wall("shell/solid");
-        return Err(shell_refusal(ocx, source, ask, wall));
+        return Err(shell_refusal(ocx, source, wall));
     }
     if let Some(round) = round_turned_over(ocx, Walled { source, made: &shape }, ask)? {
         let step = "shell/round";
         return Err(Refused::of(RefusalReason::ShellThicknessOverRound { thickness: ask.thickness, round }, step));
     }
-    if ask.side == ShellSide::Inward {
-        let before = bridge::volume(ocx.cx, source, Precision::Exact)?;
-        let after = bridge::volume(ocx.cx, &shape, Precision::Exact)?;
-        if before.mm3 > tol::VOLUME_FLOOR.mm3 && after.mm3 >= before.mm3 - tol::VOLUME_FLOOR.mm3 {
-            let wall = no_wall("shell/hollow");
-            return Err(shell_refusal(ocx, source, ask, wall));
-        }
+    if ask.side == ShellSide::Inward && hollowed_nothing(ocx, Walled { source, made: &shape })? {
+        let wall = no_wall("shell/hollow");
+        return Err(shell_refusal(ocx, source, wall));
     }
-    Ok(Made::plain(shape))
+    let mut made = Made::plain(shape);
+    if inner_sharp > 0 {
+        made.notes.push(LandingNote::InnerRoundingSharp { edges: inner_sharp });
+    }
+    Ok(made)
+}
+
+/// Whether walls made inward left the volume of their source as it was: no cavity, no shell.
+fn hollowed_nothing(ocx: &OpCx<'_>, walled: Walled<'_>) -> Result<bool, Refused> {
+    let before = bridge::volume(ocx.cx, walled.source, Precision::Exact)?;
+    let after = bridge::volume(ocx.cx, walled.made, Precision::Exact)?;
+    Ok(before.mm3 > tol::VOLUME_FLOOR.mm3 && after.mm3 >= before.mm3 - tol::VOLUME_FLOOR.mm3)
 }
 
 /// A THICKENING: a face made a plate, joined into the part it was taken from when asked, so the part stays one body.

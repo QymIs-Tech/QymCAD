@@ -85,6 +85,7 @@ fn marks(k: &Kernel, body: u64) -> Marks {
         | Answer::Faces(_)
         | Answer::Bounds(_)
         | Answer::BlendKept
+        | Answer::Topology(_)
         | Answer::Marks(_)
         | Answer::ExportMesh(_)) => panic!("a kind question answered {other:?}"),
     };

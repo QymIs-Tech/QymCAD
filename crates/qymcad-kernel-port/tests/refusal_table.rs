@@ -8,7 +8,7 @@ use qymcad_kernel_port::{
     BlendEdgeFault, BlendStage, BodyKey, EdgeScope, EdgeTakes, ExactFormat, ExchangeError, FaceName, FaceRole,
     FilletEdgeIssue, HelixStage, InputBody, KernelRefusal, LandingNote, NameId, NameSource, Named, NodeKey,
     OffsetCause, OpKind, PathFault, PieceCount, PushStage, RecogniseStage, RefusalReason, ShellStage, SizeName,
-    SolidIndex, Volume,
+    SolidIndex, TakesNothing, Volume,
 };
 use qymcad_math::{Angle, Length, Relative};
 use qymcad_phrase::{Arg, MessageKey, Phrase, Precision, Said, Tone};
@@ -140,7 +140,10 @@ fn blend_reasons() -> Vec<RefusalReason> {
             issues: vec![
                 FilletEdgeIssue { edge: a_name(5), takes: EdgeTakes::UpTo { radius: Length::mm(2.5) } },
                 FilletEdgeIssue { edge: a_name(6), takes: EdgeTakes::UpTo { radius: Length::mm(0.5) } },
-                FilletEdgeIssue { edge: a_name(7), takes: EdgeTakes::Nothing },
+                FilletEdgeIssue {
+                    edge: a_name(7),
+                    takes: EdgeTakes::Nothing { why: TakesNothing::EndsAtSmoothJunction },
+                },
             ],
             smooth_skipped: 2,
         },
@@ -340,12 +343,24 @@ fn numbers_of_a_reason_travel_as_typed_arguments() {
     assert!((up_to.mm - 0.5).abs() < 1e-12, "the radius the refused edges take is not the smallest: {fillet:?}");
     let stuck = RefusalReason::FilletRadiusTooBig {
         radius: Length::mm(5.0),
-        issues: vec![FilletEdgeIssue { edge: a_name(5), takes: EdgeTakes::Nothing }],
+        issues: vec![FilletEdgeIssue {
+            edge: a_name(5),
+            takes: EdgeTakes::Nothing { why: TakesNothing::EndsAtSmoothJunction },
+        }],
         smooth_skipped: 0,
     }
     .phrase();
     let Some(Arg::Phrase(none)) = arg(&stuck, "takes") else { panic!("what a stuck edge takes is not a phrase") };
     assert_eq!(key_text(none), Some("kernel-fillet-takes-nothing"), "{stuck:?}");
+    // an edge that takes nothing with no smooth junction at its ends is not told one stops it
+    let unsaid = RefusalReason::FilletRadiusTooBig {
+        radius: Length::mm(5.0),
+        issues: vec![FilletEdgeIssue { edge: a_name(5), takes: EdgeTakes::Nothing { why: TakesNothing::Unsaid } }],
+        smooth_skipped: 0,
+    }
+    .phrase();
+    let Some(Arg::Phrase(none)) = arg(&unsaid, "takes") else { panic!("what an edge taking nothing takes is unsaid") };
+    assert_eq!(key_text(none), Some("kernel-fillet-takes-no-radius"), "{unsaid:?}");
     let Some(Arg::Count(edges)) = arg(&fillet, "edges") else { panic!("the refused edges are not a count") };
     assert_eq!(*edges, 3, "{fillet:?}");
 
@@ -380,6 +395,7 @@ fn every_landing_note_is_a_warning_with_its_own_key() {
         LandingNote::EdgesDropped { asked: 4, dropped: vec![a_name(1)] },
         LandingNote::KeptAsItCame { why: RefusalReason::BrokenSolid },
         LandingNote::RanOut { over: Relative::of(0.5) },
+        LandingNote::InnerRoundingSharp { edges: 1 },
     ];
     let mut keys = BTreeSet::new();
     for note in &notes {

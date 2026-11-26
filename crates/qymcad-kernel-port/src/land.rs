@@ -105,6 +105,12 @@ pub enum LandingNote {
         /// Why the door refused the cleaned copy.
         why: RefusalReason,
     },
+    /// A shell whose wall is thinner than a rounding it swallowed stands with the inner edges of the wall there sharp:
+    /// their rounding by the radius left (the rounding less the wall) was not built.
+    InnerRoundingSharp {
+        /// How many inner edges stay sharp.
+        edges: u32,
+    },
 }
 
 /// The most parts a step back is said in: one part in 10^12 lies far past the finest step the kernel takes (2e-8 of a
@@ -133,6 +139,9 @@ impl Said for LandingNote {
             LandingNote::KeptAsItCame { why } => {
                 Phrase::new(key!("kernel-note-kept-as-it-came")).with("why", Arg::Phrase(Box::new(why.phrase())))
             }
+            LandingNote::InnerRoundingSharp { edges } => {
+                Phrase::new(key!("kernel-note-inner-rounding-sharp")).with("edges", Arg::count(*edges))
+            }
         }
     }
 
@@ -141,7 +150,8 @@ impl Said for LandingNote {
             LandingNote::SteppedBack { .. }
             | LandingNote::EdgesDropped { .. }
             | LandingNote::RanOut { .. }
-            | LandingNote::KeptAsItCame { .. } => Tone::Warning,
+            | LandingNote::KeptAsItCame { .. }
+            | LandingNote::InnerRoundingSharp { .. } => Tone::Warning,
         }
     }
 }

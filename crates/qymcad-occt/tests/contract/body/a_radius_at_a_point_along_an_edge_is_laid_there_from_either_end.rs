@@ -210,3 +210,30 @@ fn a_radius_at_a_point_along_a_closed_edge_is_laid_on_the_side_the_share_runs_to
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+/// A STRAIGHT LAW TAKES EXACTLY THE SECTIONS INTEGRATED ALONG IT: the top front edge of a block 40 x 30 x 10 rounded
+/// R2 at its ends and R4 at its middle, straight between - the kernel lays a line between each two radii, not a curve
+/// through 41 points: (1 - pi/4) 2 x 20 (4 + 8 + 16) / 3 = 80.118019 mm^3 taken, where the curve through the points
+/// took 80.145780.
+#[test]
+fn a_straight_law_takes_exactly_the_sections_integrated_along_it() {
+    let mut k = Kernel::new();
+    let block = crate::contract::fixture::block_at(
+        qymcad_math::Vec3 { x: 40.0, y: 30.0, z: 10.0 },
+        Point3::ORIGIN,
+        qymcad_kernel_port::Combine::NewBody,
+    );
+    k.apply(Ask::new_body(BODY, block)).expect("the block");
+    let from = Point3 { x: 0.0, y: 0.0, z: 10.0 };
+    let edge = k.edge(BODY, Point3 { x: 20.0, y: 0.0, z: 10.0 });
+    let law = FilletRadius::Varied {
+        default: Length::mm(2.0),
+        at: Vec::new(),
+        along: vec![RadiusAlong { edge, from, toward: from, share: Relative { share: 0.5 }, radius: Length::mm(4.0) }],
+        transition: RadiusTransition::Straight,
+    };
+    let want = integrated(Piece { from: 2.0, to: 4.0, length: 20.0 }, RadiusTransition::Straight)
+        + integrated(Piece { from: 4.0, to: 2.0, length: 20.0 }, RadiusTransition::Straight);
+    let got = taken(&mut k, 2, edge, law);
+    assert!(got.as_ref().is_ok_and(|v| (v - want).abs() < 1e-3), "taken {got:?}, the law {want}");
+}

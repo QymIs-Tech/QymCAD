@@ -17,16 +17,17 @@ when one of them finds the contract wrong or missing something, it stops and say
 | `src/ffi/questions.rs` | question asks, their fixed answers and the rows of their list answers | contract |
 | `src/ffi/answers.rs` | the views of result objects, naming rows, exchange records, how a list answer reads its rows, opaque result types | contract |
 | `src/ffi/recognised.rs` | the request of `qym_build_recognised` and `qym_try_recognised`, its codes, and the row of the trial (`QymFaceTriedRow`) | contract |
-| `cpp/ffi.hpp` | the contract in words, the role table, the 83 entry declarations | contract |
+| `cpp/ffi.hpp` | the contract in words, the role table, the 82 entry declarations | contract |
 | `cpp/ffi_codes.hpp` | the codes, written from the Rust lists | contract |
 | `cpp/ffi_records.hpp`, `cpp/ffi_asks.hpp`, `cpp/ffi_recognised.hpp`, `cpp/ffi_answers.hpp` | the C++ twins of the records | contract |
 | `cpp/common.hpp` | the helpers every C++ file is written with: status and guard, checks, conversions, labels, the shape, the one lookup of faces and edges by name (`qym_find_by_name`), the one middle of a face (`qym_face_middle`), the order of the legs of a chamfer by the axes (`qym_leg_faces`), rows, booleans, locks, the naming door, the one heal of a shape (`qym_healed`), the largest tolerance (`qym_largest_tolerance`), the one check of soundness (`qym_sound`), whether a face is a crack (`qym_crack_face`), whether a boolean came clean (`qym_came_clean`) and the ceiling of its tolerance (`qym_boolean_ceiling`), a solid turned to face out (`qym_face_out`), whether an edge can carry a blend (`qym_bladeable`), the tolerance of the derivatives a normal or a curvature is read with (`QYM_NORMAL_TOLERANCE`), the shared declarations | contract |
 | `cpp/histories.hpp` | what became of an element in an algorithm: the history records the carrying of labels reads (included by `common.hpp`) | contract |
 | `cpp/build.hpp` | the declarations shared by the split files of half A: `qym_chain_build`, `qym_islands_swept` (`build.cpp`), `qym_blend_seams_moved_off` (`blend_seams.cpp`), `qym_chord_rounding` (`blend_chord.cpp`), `qym_runout_rounding` (`blend_runout.cpp`), `qym_smooth_step` (the law 3u^2 - 2u^3 of both) | half A |
-| `cpp/blend_job.hpp` | the job of a blend (`BlendJob`), the edges of a body carrying the names asked, and the one build of a blend (`blend`), the radii of a varied fillet laid on its contours (`qym_varied_rounding`, `blend_varied.cpp`) - shared by `blend.cpp` and `blend_alone.cpp` | half A |
+| `cpp/blend_job.hpp` | the job of a blend (`BlendJob`), the edges of a body carrying the names asked, and the one build of a blend (`blend`, its way of running off a face chosen in `blend_overflow.cpp`), the radii of a varied fillet laid on its contours (`qym_varied_rounding`, `blend_varied.cpp`) - shared by `blend.cpp` and `blend_alone.cpp` | half A |
 | `cpp/recognised.hpp` | what the split recognised files share: `QymRecognisedFaces`, `qym_recognised_faces`, `qym_recognised_surface` | half B |
 | `cpp/naming.hpp` | what the split naming files share: `qym_round_faces_laid` (`naming_surfaces.cpp`), run by the merging of faces in `naming.cpp` | half B |
 | `cpp/exchange.hpp` | what the split exchange files share: `qym_step_name`, `qym_iges_name`, `qym_iges_own_name` | half B |
+| `cpp/exchange_tree.hpp` | the tree of a file as it is read, shared by the reading of STEP (`exchange.cpp`) and of IGES (`exchange_iges.cpp`): `QymTree`, its colours, `qym_iges_tree`, `qym_iges_shape` | half B |
 | `build.rs` | compiles every `cpp/*.cpp`, links OCCT and the C++ runtime | contract |
 
 Every record carries its size, alignment and field offsets twice: `layout!` on the Rust side, `QYM_LAYOUT` / `QYM_AT`
@@ -60,7 +61,9 @@ The records of `src/ffi` and the headers of `cpp/` are split by what they hold b
    tabulated in `cpp/ffi.hpp`.
 7. Text crosses only as length-prefixed UTF-8 (`QymStr`, `QymDetail`). A choice crosses as a `Code<T>` (`u32`) or, in a
    request only, a `#[repr(C, u32)]` enum (a tag and a union). A name of the document crosses as `QymName`.
-8. Tolerances of sameness come in `QymContext::tolerances` from `qymcad_math::tol`; a constant internal to one
+8. Tolerances of sameness come in `QymContext::tolerances` from `qymcad_math::tol`. `QymContext::tally` (at 72, the
+   record 80 bytes) points at the `QymWorkTally` of the call, or is null: every `qym_own_copy` adds one to it, read on
+   the Rust side as `WorkKind::BodyCopied`; a constant internal to one
    algorithm is a named constant of its C++ file with the measurement that chose it.
 9. No global mutable state but OCCT's own pool (`qym_process_init`) and the locks of `qym_alone`, which guard what OCCT
    shares across the process. No output to standard output or error; no environment switch.
@@ -95,7 +98,7 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 4 | `qym_shape_copy` | `handles.cpp` | B | `bridge::handles` | `BodyNotHeld{Asked}` |
 | 5 | `qym_rows_view` | `handles.cpp` | B | `bridge::handles` | - |
 | 6 | `qym_rows_free` | `handles.cpp` | B | `bridge::handles` | - |
-| 7 | `qym_ask_kind` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
+| 7 | `qym_ask_kind` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}`; the kind; the solids, shells, faces, edges and vertices, and the edges bounding one face only (`QymKindOut`) |
 | 8 | `qym_ask_volume` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
 | 9 | `qym_ask_validity` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
 | 10 | `qym_ask_bounds` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
@@ -104,7 +107,6 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 13 | `qym_ask_face_axis` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}`, `FacesNotFound` |
 | 14 | `qym_ask_face_edges` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}`, `FacesNotFound` |
 | 14b | `qym_ask_blend_chain` | `blend.cpp` | B | `bridge::blend` | `BodyNotHeld{Asked}`; the edges a blend of the edges asked takes, reaching as `chain` asks: the maker set as the blend sets it, the sharp edges asked added once (a smooth junction passed over, `qym_meets_smoothly`), the contours read without a build; rows of labels |
-| 15 | `qym_ask_min_round` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
 | 16 | `qym_ask_interference` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` (not measured is an answer) |
 | 17 | `qym_ask_names_held` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
 | 18 | `qym_ask_shares` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
@@ -124,9 +126,9 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 32 | `qym_build_fillet` | `blend.cpp` (seams: `blend_seams.cpp`, a chord: `blend_chord.cpp`, a run-out: `blend_runout.cpp`, the curve across: `blend_edges.cpp`, `QymFilletSection` and `rho` laid on every contour, a section of no known form or a shoulder past (0, 1) a fault); radii per edge (`QymFilletRadiusTag::PerEdge`, a radius by the edge's name, the fallback elsewhere) refused `FilletRadiiAlongOneChain` where one contour holds two; a varied radius (`QymFilletRadiusTag::Varied`: radii at vertices and `QymRadiusAlong` points along named edges, `QymRadiusTransition` smooth or straight, laid by `blend_varied.cpp`) - a share not strictly between 0 and 1, two radii at one share of an edge or a transition of no known form a fault | A | `bridge::blend` | `BodyNotHeld{Source}`, `NeedsSolid`, `NothingNamed{Edges}`, `EdgesNotFound`, `BodyHasNoEdges`, `NotAboveZero{Radius}`, `BlendNotBuilt` (what the kernel told of each edge asked written to `faults`, one place an edge asked), `BlendSeamStuck`, `BlendPastBody`, `BlendVolumeWrong`, `FilletChordTangent`, `FilletRadiiAlongOneChain` |
 | 33 | `qym_build_chamfer` | `blend.cpp` (seams: `blend_seams.cpp`) | A | `bridge::blend` | as #32 with `NotAboveZero{Leg, Angle}`, `FacesNotFound` (reference face), `ChamferReferenceApart` (the reference face borders none of the edges), `ChamferAngleOpen` (the angle at or past that between the faces of an edge), `ChamferTooBig` (a symmetric chamfer whose kernel found no start, or gave no stage; with another stage `BlendNotBuilt`); what the kernel told of each edge written to `faults` as #32 |
 | 34 | `qym_build_blend_limit` | `blend_limit.cpp` | A | `bridge::blend` | `BodyNotHeld{Source}`, `EdgesNotFound`, `BlendNotBuilt{TheseEdges}` (also where a tangent edge runs on from one, `chain` reaching along the chain); a chamfer by two legs or by a leg and an angle, the second leg of the angle made by each edge's faces; mitred corners built by `blend_mitre.cpp`: straight edges and arcs round the axis of their faces, corners of edges all going one way or two and one |
-| 35 | `qym_build_shell` | `shell.cpp` | A | `bridge::shell` | `BodyNotHeld{Source}`, `NeedsSolid`, `NotAboveZero{Thickness}`, `NothingNamed{Faces}`, `FacesNotFound`, `ShellThicknessOverRound`, `ShellOfMultiShellBody`, `ShellNotBuilt` |
-| 36 | `qym_build_thicken` | `shell.cpp` | A | `bridge::shell` | `BodyNotHeld{Source, Join}`, `NotAboveZero{Thickness}`, `FacesNotFound`, `ThickenNotBuilt`, `PlateNotJoined` |
-| 37 | `qym_build_offset_faces` | `shell.cpp` | A | `bridge::shell` | `BodyNotHeld{Source}`, `NothingNamed{Faces}`, `FacesNotFound`, `OffsetPastRadius`, `EmptyResult` |
+| 35 | `qym_build_shell` | `shell.cpp` (the inner rounding r - t: `shell_inner.cpp`; how many inner edges stay sharp written to `QymShellNotes`, 4 bytes, read as `LandingNote::InnerRoundingSharp`) | A | `bridge::shell` | `BodyNotHeld{Source}`, `NeedsSolid`, `NotAboveZero{Thickness}`, `NothingNamed{Faces}`, `FacesNotFound`, `ShellOfMultiShellBody`, `ShellNotBuilt` |
+| 36 | `qym_build_thicken` | `thicken.cpp` | A | `bridge::shell` | `BodyNotHeld{Source, Join}`, `NotAboveZero{Thickness}`, `FacesNotFound`, `ThickenNotBuilt`, `PlateNotJoined` |
+| 37 | `qym_build_offset_faces` | `offset_faces.cpp` | A | `bridge::shell` | `BodyNotHeld{Source}`, `NothingNamed{Faces}`, `FacesNotFound`, `OffsetPastRadius`, `EmptyResult` |
 | 38 | `qym_build_draft` | `faces_tilt.cpp` | A | `bridge::faces` | `BodyNotHeld{Source}`, `NothingNamed{Faces}`, `FacesNotFound`, `NotAboveZero{Angle}` (the angle crosses as the port's magnitude above zero, the way it leans as `pull`), `DraftFailed`, `DraftFaceCannotTilt` |
 | 39 | `qym_build_push_face` | `faces_tilt.cpp` | A | `bridge::faces` | `BodyNotHeld{Source}`, `FacesNotFound`, `NotAboveZero{Distance}`, `PushCurvedFace`, `PushNotBuilt` |
 | 40 | `qym_build_remove_faces` | `faces_cut.cpp` | A | `bridge::faces` | `BodyNotHeld{Source}`, `NothingNamed{Faces}`, `FacesNotFound`, `RemoveFacesNotClosed`, `RemovedNoFace` |
@@ -154,7 +156,7 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 62 | `qym_heal_pinched` | `heal.cpp` | A | `bridge::heal` | `BodyNotHeld{Source}` |
 | 63 | `qym_heal_drop_slivers` | `heal.cpp` | A | `bridge::heal` | `BodyNotHeld{Source}` |
 | 64 | `qym_heal_fix` | `heal.cpp` | A | `bridge::heal` | `BodyNotHeld{Source}`, `BrokenSolid`, `EmptyResult`, `ToleranceOverCeiling` (the repair left a tolerance past `tol::HELD` and past what the shape held) |
-| 65 | `qym_exchange_read` | `exchange.cpp` (with `exchange_names.cpp`) | B | `bridge::exchange` | `FileNotReadable`, `FileNothingInside`; `KernelFault` for IGES with no path |
+| 65 | `qym_exchange_read` | `exchange.cpp` (with `exchange_names.cpp`, IGES in `exchange_iges.cpp`) | B | `bridge::exchange` | `FileNotReadable`, `FileNothingInside`; `KernelFault` for IGES with no path |
 | 66 | `qym_import_view` | `exchange.cpp` | B | `bridge::exchange` | - |
 | 67 | `qym_import_free` | `exchange.cpp` | B | `bridge::exchange` | - |
 | 68 | `qym_exchange_write` | `exchange_write.cpp` | B | `bridge::exchange` | `BodyNotHeld{Asked}`, `FileWriteFailed` |
@@ -171,19 +173,22 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 79 | `qym_blend_kept_in` | `blend_kept.cpp` | A | `bridge::blend` | `BodyNotHeld{Source, Asked}`, `BlendPastBody`, `BlendVolumeWrong` |
 | 80 | `qym_ask_marks` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
 | 81 | `qym_ask_tolerance` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
-| 82 | `qym_blend_room` | `blend_limit.cpp` | A | `bridge::blend` | `BodyNotHeld{Source}`; the largest rounding the planar faces beside each edge hold, `Unbounded` where not measured |
+| 82 | `qym_blend_room` | `blend_limit.cpp` | A | `bridge::blend` | `BodyNotHeld{Source}`; the largest rounding the planar faces beside each edge hold, `Unbounded` where not measured ; a concave edge is measured as a convex one, the rounding touching each face r / tan(angle / 2) off it |
 | 83 | `qym_ask_edge_curvature` | `questions_curvature.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}`, `EdgesNotFound`; rows of `QymCurvatureRow`: the normal curvature of the two faces of an edge across it at the stations asked |
 
-Split summary: half A, 8 jobs in 14 files, 35 entries (`build.cpp` 0 - the reader of profiles and the sweep of regions
--, `build_prism.cpp` 1, `build_sweep.cpp` 3, `build_primitive.cpp` 2, `boolean.cpp` 7, `blend.cpp` 3 with `blend_alone.cpp` 1, `blend_seams.cpp`
-0 - the seams moved off -, `blend_limit.cpp` 2 with `blend_mitre.cpp` and `blend_tools.cpp`, `shell.cpp` 3, `faces_tilt.cpp` 2, `faces_cut.cpp` 3, `faces_design.cpp`
-4, `helical.cpp` 1, `heal.cpp` 3); half B, 15 files, 48 entries (`signals.cpp` 5, `handles.cpp` 4, `questions.cpp` 15
-with `questions_curvature.cpp` 1, `mesh.cpp` 6, `mesh_body.cpp` 1, `recognised.cpp` 2 with `recognised_faces.cpp` and
-`recognised_surfaces.cpp`, `naming.cpp` 6 with `naming_merge.cpp`, `exchange.cpp` 3 with `exchange_names.cpp`,
+Split summary: half A, 35 entries (`build.cpp` 0 - the reader of profiles and the sweep of regions -,
+`build_prism.cpp` 1, `build_sweep.cpp` 3, `build_primitive.cpp` 2, `boolean.cpp` 7, `blend.cpp` 3 with
+`blend_alone.cpp` 1 and `blend_overflow.cpp`, `blend_seams.cpp` 0 - the seams moved off -, `blend_limit.cpp` 2 with
+`blend_mitre.cpp` and `blend_tools.cpp`, `shell.cpp` 1 with `shell_capped.cpp` and `shell_inner.cpp`, `thicken.cpp` 1,
+`offset_faces.cpp` 1, `faces_tilt.cpp` 2, `faces_cut.cpp` 3, `faces_design.cpp` 4, `helical.cpp` 1, `heal.cpp` 3); half
+B, 47 entries (`signals.cpp` 5, `handles.cpp` 4, `questions.cpp` 14 with `questions_curvature.cpp` 1, `mesh.cpp` 6,
+`mesh_body.cpp` 1, `recognised.cpp` 2 with `recognised_faces.cpp` and `recognised_surfaces.cpp`, `naming.cpp` 6 with
+`naming_merge.cpp`, `exchange.cpp` 3 with `exchange_names.cpp` and `exchange_iges.cpp`,
 `exchange_write.cpp` 1, `blob.cpp` 4). Half B also defines the shared functions `common.hpp` declares for it:
 `qym_signals_here`, `qym_alone` (`signals.cpp`), `qym_own_copy` (`handles.cpp`), `qym_exact_volume`, `qym_rough_volume`,
 `qym_validity`, `qym_kind_of`, `qym_largest_tolerance` (`questions.cpp`), `qym_result`, `qym_born`, `qym_note_beside`
-(`naming.cpp`), `qym_mesh_shells` (`mesh_body.cpp`), `qym_mid_on_face`, `qym_normal_at` (`mesh.cpp`); half A defines `qym_wire_build` (`build.cpp`), the one heal
+(`naming.cpp`), `qym_mesh_shells` (`mesh_body.cpp`), `qym_mid_on_face`, `qym_normal_at` (`mesh.cpp`); half A defines
+`qym_wire_build` (`build.cpp`), the one heal
 `qym_healed`, `qym_over_ceiling`, `qym_face_out` and `qym_heal_pinched_faces` (`heal.cpp`, the last given the session's
 context so its low-level builders run on the session's parallel switch). `qym_find_by_name`, `qym_face_middle` and `qym_bladeable`
 are inline in `common.hpp`: every entry that takes names from its request finds its faces and edges by the first, the
@@ -208,7 +213,7 @@ Where the behaviour is ported from, in the old tree (`crates/qymcad-kernel/src/`
 | `blend.cpp`, `blend_alone.cpp`, `blend_seams.cpp` | `occt_io.cpp` 292-1907 (seams moved off, fillets, radii at vertices, chamfers) |
 | `blend_limit.cpp`, `blend_tools.cpp` | `occt_limits.cpp` |
 | `blend_mitre.cpp` | none: the old tree lays the kernel's patch at every corner |
-| `shell.cpp` | `occt_io.cpp` 531-794 (shell), 2042-2148 (thicken), `occt_helical.cpp` 1380 (offset faces) |
+| `shell.cpp`, `thicken.cpp`, `offset_faces.cpp` | `occt_io.cpp` 531-794 (shell), 2042-2148 (thicken), `occt_helical.cpp` 1380 (offset faces) |
 | `faces_*.cpp` | `occt_io.cpp` 1908 (draft), 2180 (split faces), 2293 (trim), 2400 (remove faces), 2487 (push face); `occt_helical.cpp` 1001 (replace), 1071 (stitch), 1163 (patch), 1274 (copy faces) |
 | `helical.cpp` | `occt_helical.cpp` 28-633 (`qym_shape_helical_profile` only; `qym_shape_thread` is dead and not ported) |
 | `mesh.cpp` | `occt_helical.cpp` 1712 and `doc_from_shape` (tessellation), `occt_io.cpp` 1012-1105 (edges) |
@@ -216,7 +221,7 @@ Where the behaviour is ported from, in the old tree (`crates/qymcad-kernel/src/`
 | `recognised.cpp`, `recognised_faces.cpp`, `recognised_surfaces.cpp` | `occt_faces.cpp` (edges and putting together, faces, surfaces) |
 | `naming.cpp` | `occt_bridge.cpp` 226-1018 (`qym_result`, histories, carrying), 3624-4064 (facts, relabel, unshare, piece sides), `occt_io.cpp` 2445 |
 | `heal.cpp` | `occt_bridge.cpp` 576-974 and `occt_helical.cpp` 878 (pinched faces), `occt_io.cpp` 1272-1352 (slivers), `occt_helical.cpp` 1568 (heal) |
-| `exchange.cpp`, `exchange_names.cpp` | `occt_bridge.cpp` 1021-1898 (STEP and IGES read into a tree, names) |
+| `exchange.cpp`, `exchange_iges.cpp`, `exchange_names.cpp` | `occt_bridge.cpp` 1021-1898 (STEP and IGES read into a tree, names) |
 | `exchange_write.cpp` | `occt_bridge.cpp` 1553-1579, 1749-1815 (STEP tree write, IGES write) |
 | `blob.cpp` | `occt_io.cpp` 21-113 (the v3 blob; the v2 and v3 blobs of the released kernel read by `qym_blob_read_released`) |
 
@@ -258,7 +263,7 @@ The door asks `qym_ask_names_held` before every work that names faces or edges, 
 | `Chamfer` | `qym_edges_list`, `qym_build_chamfer` at the size, `qym_build_blend_limit` at the limiting case (mitred where two edges meet and a mitre is asked), stepped back; a chamfer refused built again at halvings of its size, the whole chamfer each time: a symmetric one says the largest leg (`ChamferTooBig.largest`), one of two legs or of a leg and an angle the share (`BlendNotBuilt.builds_at`); no edge is tried alone |
 | `Hole` | `qym_build_hole_tool`, then `qym_build_boolean{Cut}` |
 | `Helical` | `qym_build_helical` |
-| `Shell` | `qym_ask_min_round`, `qym_ask_kind` (shells), `qym_build_shell` |
+| `Shell` | `qym_ask_kind` (shells), `qym_build_shell`; a rounding the walls turned over (`round_turned_over`, read on the Rust side from the walls built) refused `ShellThicknessOverRound` |
 | `Thicken` | `qym_build_thicken` |
 | `Draft` | `qym_build_draft` |
 | `PushFace` | `qym_build_push_face` |
@@ -295,10 +300,11 @@ The door asks `qym_ask_names_held` before every work that names faces or edges, 
 | `Solids` | `qym_ask_solids` |
 | `Faces` | `qym_ask_faces` |
 | `Kind` | `qym_ask_kind` |
+| `Topology` | `qym_ask_kind` (its `edges`, `vertices` and `free_edges`, `QymKindOut` 28 bytes) |
 | `Bounds` | `qym_ask_bounds` by the reading asked: `Exact`, `Poles`, `MadeFaces` -> `NewFaces` |
 | `BlendKept` | `qym_blend_kept_in` |
 | `Marks` | `qym_ask_marks` |
-| `Tolerance` | `qym_ask_tolerance` |
+| `Tolerance` | `qym_ask_tolerance`, the larger of it and how far a curve of an edge stands off its face |
 | `ExportMesh` | `qym_mesh_tessellate` at the deflection asked and the angle of the session's quality, `qym_edges_list` |
 
 ## 5. The reasons: `QymReason` -> `RefusalReason`
@@ -330,7 +336,7 @@ diagnostic can name it). A list payload of the port is filled by the Rust side f
 | 19 | `BlendSeamStuck` | - | C++ |
 | 20 | `BlendPastBody` | `blend_past_body.beyond` -> `beyond` | C++ |
 | 21 | `BlendVolumeWrong` | `blend_volume_wrong.{before, after}` -> `Volume`s | C++ |
-| 22 | `ShellThicknessOverRound` | `shell_thickness_over_round.{thickness, round}` | C++, Rust |
+| 22 | `ShellThicknessOverRound` | `shell_thickness_over_round.{thickness, round}` | Rust (`round_turned_over`, a rounding of the source turned over by the walls) |
 | 23 | `ShellOfMultiShellBody` | `shell_of_multi_shell_body.shells` | C++, Rust |
 | 24 | `ShellNotBuilt` | `shell_not_built.stage` -> `stage` | C++ |
 | 25 | `ThickenNotBuilt` | - | C++ |

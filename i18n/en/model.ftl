@@ -413,6 +413,7 @@ rebuild-cache-other-document = The built model kept beside the project belongs t
 rebuild-cache-body-broken = A body of the built model kept beside the project is damaged. It is rebuilt.
 rebuild-body-key-too-large = Operation { $node } cannot be built: its number is too large. Save the project and report the problem.
 rebuild-input-gone = Something this operation reads ({ $id }) is no longer in the document. Edit the operation and pick it again.
+rebuild-released-refused = The program that saved this file could not build this operation; its body is shown as the file kept it. Rebuild the document to try it again, or edit the operation.
 rebuild-input-other-part = The operation reads a body of another part (operation { $node }). A part is built only on its own bodies: pick a body of this part.
 rebuild-no-part-body = The part has no body here yet for this operation to work on. Start with an operation that makes a body.
 rebuild-input-not-built = A body this operation reads is not built (operation { $node }). Mend that operation first.
@@ -1073,7 +1074,7 @@ kernel-file-not-readable = The file cannot be read as { $format }. Check that th
 kernel-file-nothing-inside = The { $format } file holds no geometry to import.
 # A fillet refusal: each edge takes the radius alone, not together.
 kernel-fillet-edges-one-by-one = A fillet of { $radius } takes these edges one at a time, but not together: neighbouring fillets cross. Make the radius smaller or round the edges in separate operations.
-# A fillet refusal; $takes is kernel-fillet-takes-up-to or kernel-fillet-takes-nothing, $smooth the smooth joints passed over.
+# A fillet refusal; $takes is kernel-fillet-takes-up-to, -nothing or -no-radius, $smooth the smooth joints passed over.
 kernel-fillet-radius-too-big = { $edges ->
         [one] A fillet of { $radius } does not take on one edge
        *[other] A fillet of { $radius } does not take on { $edges } edges
@@ -1084,6 +1085,7 @@ kernel-fillet-radius-too-big = { $edges ->
     }
 # Part of kernel-fillet-radius-too-big: the edges take no radius at all.
 kernel-fillet-takes-nothing = they take no radius, as their ends run into the smooth joint of an earlier fillet. Remove these edges from the selection or round their neighbours first
+kernel-fillet-takes-no-radius = the kernel builds no radius of them, even far smaller than the one asked. Remove these edges from the selection or round them in a fillet of their own
 # Part of kernel-fillet-radius-too-big: the largest radius the edges take.
 kernel-fillet-takes-up-to = the largest radius they take is { $radius }. Make the radius smaller
 # The name of a file format, in kernel-file-* and kernel-write-failed.
@@ -1172,6 +1174,10 @@ kernel-note-kept-as-it-came = The imported body could not be cleaned up and is k
 kernel-note-stepped-back = The size could not be built exactly, so the body is built a hair short of it (by one part in { $parts }). Check the result.
 # A warning on a built body: a rounding ran out to nothing at an end; $percent is the share of the end edge.
 kernel-note-ran-out = The fillet could not end at its radius, so it runs out to nothing over up to { $percent } % of the end edge. Check the result.
+kernel-note-inner-rounding-sharp = The wall is thinner than a rounding it takes in, and { $edges } inner { $edges ->
+    [one] edge stays
+   *[other] edges stay
+} sharp: their rounding by what is left of the radius could not be built. Make the wall thicker than the rounding, or round those edges yourself.
 # An operation refusal: it was to add material and added none; volumes in mm^3.
 kernel-nothing-added = The operation added no material ({ $before } -> { $after } mm³). Check the values of the operation and where it stands against the body.
 # An intersection refusal: the bodies share no volume.

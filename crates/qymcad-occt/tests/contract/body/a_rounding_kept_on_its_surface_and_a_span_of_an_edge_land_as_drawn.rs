@@ -437,3 +437,76 @@ fn a_span_of_an_edge_takes_the_radius_its_law_has_there() {
         );
     }
 }
+
+/// A ROUNDING ROLLED ALONG THE EDGE OF A LIP TAKES OFF LESS THAN ONE KEPT TO ITS SURFACE: over the shallow half of the
+/// stepped lip (2 deep, R3) the ball kept on its edge turns about the point where it touched the step (a horn torus),
+/// touches the lip's edge (y = 2, z = 10) and rolls on along it, its centre at (y 3, z 10 - sqrt 8); kept to its
+/// surface it stays on the plane of the top at (3, 7) and is cut by the back of the lip. Integrated over the union of
+/// the balls along each path: 1835.2188 mm^3 kept on its edge, 1831.9369 kept to its surface.
+#[test]
+fn a_rounding_rolled_along_the_edge_of_a_lip_takes_off_less_than_one_kept_to_its_surface() {
+    let stepped_lip = Chosen { made: stepped, edge: FRONT_MIDDLE, radius: 3.0 };
+    let rolled = left_by(&stepped_lip, BlendOverflow::KeepEdge).expect("rolled along the edge");
+    let kept = left_by(&stepped_lip, BlendOverflow::KeepSurface).expect("kept to the surface");
+    assert!(
+        (rolled - 1835.2188).abs() < 1e-3 && (kept - 1831.9369).abs() < 1e-3,
+        "rolled along the edge {rolled}, not 1835.2188; kept to the surface {kept}, not 1831.9369"
+    );
+}
+
+/// A SPAN OF AN EDGE BETWEEN A PLANE AND A CYLINDER IS ROUNDED BETWEEN TWO FLAT ENDS: a quarter disc of R10 on the
+/// table raised 20, the upright edge where its flat side x = 0 meets its round side (x 0, y 10) given the span 0.25 to
+/// 0.75 and rounded R1 - each end flat in the plane z = 5 or z = 15, bounded by the section of the round side by it: 10
+/// A taken, A = 50 atan(1/h) - h/2 - acos(-1/9)/2, h = sqrt 80, 1568.257865880 left of 1570.796326795. Reported
+/// behaviour: the span between a plane and a cylinder was refused, its ends not capped.
+#[test]
+fn a_span_of_an_edge_between_a_plane_and_a_cylinder_is_rounded_between_two_flat_ends() {
+    use qymcad_curve2::{Arc2, Curve, Segment2, Sweep};
+    let mut k = Kernel::new();
+    let sides = [
+        Curve::Line(Segment2 {
+            from: qymcad_math::Point2 { x: 0.0, y: 0.0 },
+            to: qymcad_math::Point2 { x: 10.0, y: 0.0 },
+        }),
+        Curve::Round(Arc2 {
+            centre: qymcad_math::Point2 { x: 0.0, y: 0.0 },
+            radius: 10.0,
+            start: qymcad_math::Angle::ZERO,
+            sweep: Sweep::Part(qymcad_math::Angle::degrees(90.0)),
+        }),
+        Curve::Line(Segment2 {
+            from: qymcad_math::Point2 { x: 0.0, y: 10.0 },
+            to: qymcad_math::Point2 { x: 0.0, y: 0.0 },
+        }),
+    ];
+    let quarter = Work::Prism(qymcad_kernel_port::PrismAsk {
+        profiles: crate::contract::fixture::on_table(qymcad_curve2::wire::encode_curves(&sides)),
+        reach: crate::contract::merges::up(20.0),
+        combine: Combine::NewBody,
+    });
+    k.apply(Ask::new_body(PLATE, quarter)).expect("the quarter disc");
+    let edge = k.edge(PLATE, Point3 { x: 0.0, y: 10.0, z: 10.0 });
+    let span = FilletPartial::Span { start: Relative::of(0.25), end: Relative::of(0.75) };
+    let landed = k.apply(Ask::on(
+        Lands { body: OUT, from: PLATE },
+        rounding(edge, 1.0, BlendOverflow::KeepEdge, span),
+        Intent::ChangesFaces,
+    ));
+    let h = 80f64.sqrt();
+    let across = 50.0 * (1.0 / h).atan() - h / 2.0 - (-1.0f64 / 9.0).acos() / 2.0;
+    let want = std::f64::consts::PI * 100.0 / 4.0 * 20.0 - 10.0 * across;
+    let sound = landed.as_ref().ok().map(|_| k.ask(&Question::Validity { body: BodyKey::from_bits(OUT) }));
+    let left = k.volume(OUT);
+    let ends: Vec<f64> = k
+        .faces(OUT)
+        .into_iter()
+        .filter(|f| f.normal.get().z.abs() > 1.0 - 1e-9 && f.at.x < 1.0 && f.at.y > 9.0)
+        .map(|f| f.at.z)
+        .collect();
+    let flat = [5.0, 15.0].iter().all(|z| ends.iter().any(|at| (at - z).abs() < 1e-6));
+    assert!(
+        matches!(sound, Some(Answer::Validity(Validity::Sound))) && (left - want).abs() < 1e-4 && flat,
+        "{:?}, {sound:?}, {left} left, not {want}; ends at {ends:?}",
+        landed.err()
+    );
+}

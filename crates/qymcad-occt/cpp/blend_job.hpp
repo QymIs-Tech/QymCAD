@@ -58,6 +58,9 @@ struct BlendJob {
     std::set<uint64_t> turned;
     /// What the blend does where its contact runs off its face past an edge.
     QymOverflow overflow = QymOverflow::KeepEdge;
+    /// The bits of the names of the edges whose contour keeps to its surface while the rest roll: those whose roll
+    /// Auto found refused.
+    std::set<uint64_t> kept_on_surface = {};
     /// The whole edges a span of each edge cut, whose laws of the radius run over the whole edge.
     std::vector<QymSpanWindow> windows = {};
 };
@@ -89,17 +92,6 @@ void reach_along(Maker& mk, QymChainReach chain) {
     mk.SetTangentPropagation(chain == QymChainReach::Tangent);
 }
 
-/// The maker `mk` set as `job` asks: to reach along the tangent chain of the edges asked or the edges asked only, to
-/// stand its corners back from their vertices, and to keep to the surface of a face past an edge or roll along it. A
-/// job left to choose (Auto) is resolved by `blend`, which hands each try one of the two ways; reaching here it rolls,
-/// the half of Auto tried first.
-template <class Maker>
-void propagate(Maker& mk, const BlendJob& job) {
-    reach_along(mk, job.chain);
-    mk.SetCornerSetback(job.setback);
-    mk.SetOverflow(job.overflow == QymOverflow::KeepSurface ? ChFi3d_KeepSurface : ChFi3d_KeepEdge);
-}
-
 /// Whether the body a blend is tried on has had its seams moved: the result is then glued along the lines the moving
 /// left, and it is tried no further.
 enum class Seams { AsHanded, Moved };
@@ -128,6 +120,20 @@ struct BlendEdges {
     uint32_t missing;
     uint32_t held;
 };
+
+/// The maker `mk` set as `job` asks: to reach along the tangent chain of the edges asked or the edges asked only, to
+/// stand its corners back from their vertices, and to keep to the surface of a face past an edge or roll along it. A
+/// job left to choose (Auto) is resolved by `blend`, which hands each try one of the two ways; reaching here it rolls,
+/// the half of Auto tried first. The contours of the edges of `found` named in `kept_on_surface` keep to their surface
+/// whatever the rest do.
+template <class Maker>
+void propagate(Maker& mk, const BlendJob& job, const BlendEdges& found) {
+    reach_along(mk, job.chain);
+    mk.SetCornerSetback(job.setback);
+    mk.SetOverflow(job.overflow == QymOverflow::KeepSurface ? ChFi3d_KeepSurface : ChFi3d_KeepEdge);
+    for (const AskedEdge& asked : found.edges)
+        if (job.kept_on_surface.count(asked.name.bits) > 0) mk.SetOverflow(asked.edge, ChFi3d_KeepSurface);
+}
 
 /// THE RADII OF A VARIABLE FILLET LAID ON EVERY EDGE OF EVERY CONTOUR of `mk`, each at the end of the edge as the
 /// contour runs: the kernel lays the first radius of an edge at the start of its spine (`SetRadius(R1, R2, IC, IinC)`),
@@ -170,9 +176,15 @@ inline QymShapeAncestors faces_of_edges(const TopoDS_Shape& body) {
 size_t add_fillet_edges(BRepFilletAPI_MakeFillet& mk, const BlendJob& job, const BlendEdges& found,
                         const QymShapeAncestors& e2f);
 
+/// THE BLEND OF `job` ON `handed`, ITS WAY OF RUNNING OFF A FACE SET (not `Auto`): built and checked, or refused, what
+/// the kernel told of each edge asked written to `faults`. Defined in `blend.cpp`.
+QymStatus blend_once(const QymContext& cx, const QymShape& handed, BlendJob& job, QymShape** out,
+                     QymEdgeFault* faults);
+
 /// THE BLEND OF `job` BUILT on `handed` as `qym_build_fillet` and `qym_build_chamfer` build it - the seams moved where
 /// an edge lies along one, the result checked to stand within the body - handed out in `out`; on a refusal of the
-/// kernel what it told of each edge asked is written to `faults`, one place an edge asked. Defined in `blend.cpp`.
+/// kernel what it told of each edge asked is written to `faults`, one place an edge asked. Defined in
+/// `blend_overflow.cpp`.
 QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, QymShape** out, QymEdgeFault* faults);
 
 /// The reference face of a chamfer of `size`, or none for one leg on both faces (blend.cpp).

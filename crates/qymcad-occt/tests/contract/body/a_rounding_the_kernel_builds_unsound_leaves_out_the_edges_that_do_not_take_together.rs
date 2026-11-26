@@ -102,7 +102,8 @@ fn a_rounding_the_kernel_builds_unsound_leaves_out_fewer_than_half_its_edges_and
                         LandingNote::EdgesDropped { dropped, .. } => Some(dropped.clone()),
                         LandingNote::SteppedBack { .. }
                         | LandingNote::RanOut { .. }
-                        | LandingNote::KeptAsItCame { .. } => None,
+                        | LandingNote::KeptAsItCame { .. }
+                        | LandingNote::InnerRoundingSharp { .. } => None,
                     })
                     .flatten()
                     .collect();

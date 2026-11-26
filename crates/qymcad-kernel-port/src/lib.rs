@@ -60,11 +60,11 @@ pub use port::{
 pub use questions::{
     Answer, BodyKind, BodyMarks, BoxReading, Clash, CurvatureStation, EdgeInfo, FaceAxis, FaceCurvature, FaceInfo,
     FirstLeg, Junction, Lean, MadeFaces, Overlap, PlacedBody, Question, RibbonSection, SolidInfo, SurfaceKind,
-    Validity,
+    TopologyCount, Validity,
 };
 pub use refused::{
     BlendEdgeFault, BlendStage, EdgeScope, EdgeTakes, FilletEdgeIssue, HelixStage, InputBody, KernelRefusal, Named,
-    OffsetCause, PathFault, PushStage, RecogniseStage, RefusalReason, ShellStage, SizeName,
+    OffsetCause, PathFault, PushStage, RecogniseStage, RefusalReason, ShellStage, SizeName, TakesNothing,
 };
 pub use roles::{ImageNames, PickedBy, PickedEdge, ProfileFrom, RoleRecipe, RoleSources, SideSource};
 pub use verdict::{Intent, ToolVolume, VolumeChange, VolumeReading, judge_intent, met_to_a_percent};

@@ -124,6 +124,22 @@ impl OcctSession {
         door::refusal(&self.sink, op, refused)
     }
 
+    /// `op` built through the door on a context of its own call hearing `stop`, the copies of bodies it made counted
+    /// whether it landed or was refused.
+    fn built_heard(
+        &self,
+        shapes: &mut HashMap<BodyKey, Shape>,
+        op: &BodyOperation,
+        stop: &dyn Stop,
+    ) -> Result<door::Finished, KernelRefusal> {
+        let call = self.call();
+        let hearing = bridge::Hearing { stop, tally: crate::ffi::QymWorkTally::default() };
+        let heard = call.cx.hearing(&hearing);
+        let built = door::build(self.run(heard.cx(), stop), Bodies { shapes, memo: &self.memo }, op);
+        hearing.count_here();
+        built
+    }
+
     /// The display mesh of `shape` at the session's quality.
     fn display(&self, cx: &Context, shape: &Shape) -> Result<Built<NameId>, Refused> {
         let step = land::step(cx, shape, self.quality)?;
@@ -137,12 +153,9 @@ impl KernelSession for OcctSession {
     }
 
     fn apply(&mut self, op: &BodyOperation, stop: &dyn Stop) -> Result<Landed, KernelRefusal> {
-        let call = self.call();
-        let hearing = bridge::Hearing { stop };
-        let heard = call.cx.hearing(&hearing);
         let mut held = lock(&self.held);
         let Held { shapes } = &mut *held;
-        let finished = door::build(self.run(heard.cx(), stop), Bodies { shapes, memo: &self.memo }, op)?;
+        let finished = self.built_heard(shapes, op, stop)?;
         shapes.insert(op.body, finished.shape);
         Ok(Landed {
             body: op.body,
@@ -156,12 +169,9 @@ impl KernelSession for OcctSession {
     }
 
     fn trial(&self, op: &BodyOperation, stop: &dyn Stop) -> Result<TrialOutcome, KernelRefusal> {
-        let call = self.call();
-        let hearing = bridge::Hearing { stop };
-        let heard = call.cx.hearing(&hearing);
         let mut held = lock(&self.held);
         let Held { shapes } = &mut *held;
-        let finished = door::build(self.run(heard.cx(), stop), Bodies { shapes, memo: &self.memo }, op)?;
+        let finished = self.built_heard(shapes, op, stop)?;
         Ok(TrialOutcome { built: finished.built, notes: finished.notes })
     }
 

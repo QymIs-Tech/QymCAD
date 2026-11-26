@@ -213,6 +213,15 @@ pub(crate) fn fillet(edges: EdgeChoice, radius: f64) -> Work {
     })
 }
 
+/// `work`, a blend, kept on the surface of its faces: a rounding wider than its face is refused saying the largest it
+/// holds, where kept on its edge it rolls on the far edge of the face.
+pub(crate) fn on_surface(mut work: Work) -> Work {
+    if let Work::Fillet(FilletAsk { overflow, .. }) | Work::Chamfer(ChamferAsk { overflow, .. }) = &mut work {
+        *overflow = qymcad_kernel_port::BlendOverflow::KeepSurface;
+    }
+    work
+}
+
 /// A chamfer of `edges` at `leg`.
 pub(crate) fn chamfer(edges: EdgeChoice, leg: f64) -> Work {
     Work::Chamfer(ChamferAsk {

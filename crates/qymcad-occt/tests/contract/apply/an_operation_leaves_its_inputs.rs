@@ -222,8 +222,40 @@ fn rows_that_change_bodies() -> Vec<Row> {
             work: |_| Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(TOOL), joining: Joining::Add }),
             intent: Intent::AddsVolume,
         },
+        Row {
+            name: "a bevel of the bevelled block removed",
+            source: BEVELLED,
+            work: |k| {
+                let bevel = k
+                    .faces(BEVELLED)
+                    .into_iter()
+                    .filter(|f| f.normal.get().z.abs() < 1e-9 && f.normal.get().x > 0.1 && f.normal.get().y > 0.1)
+                    .min_by(|a, b| a.at.z.total_cmp(&b.at.z))
+                    .map_or_else(|| top(k), |f| f.name);
+                Work::RemoveFaces(FaceSet { faces: vec![bevel] })
+            },
+            intent: Intent::ChangesFaces,
+        },
+        Row {
+            name: "the faces of the bevelled block split at z = 10",
+            source: BEVELLED,
+            work: |_| {
+                Work::SplitFaces(qymcad_kernel_port::SplitFacesAsk {
+                    plane: Plane { origin: Point3 { x: 0.0, y: 0.0, z: 10.0 }, normal: Unit3::Z },
+                })
+            },
+            intent: Intent::ChangesFaces,
+        },
     ]
 }
+
+/// The rows whose work copies no body it is handed: the builders of the removal and the split, and the booleans, run
+/// non-destructively.
+const COPY_NOTHING: [&str; 3] = [
+    "a bevel of the bevelled block removed",
+    "the faces of the bevelled block split at z = 10",
+    "the tool united with the bevelled block",
+];
 
 /// The block, the block bevelled 3 on every edge, and the tool, landed.
 fn held_bodies(k: &mut Kernel) {
@@ -265,4 +297,24 @@ fn every_operation_and_its_trial_leave_the_bodies_they_were_handed_and_those_bef
         faults.len(),
         faults.join("\n")
     );
+}
+
+/// AN OPERATION COPIES NO BODY IT IS HANDED where its work writes into none: the removal of faces, the split of faces
+/// along a plane and a union - counted by the bridge where it copies a body whole ([`WorkKind::BodyCopied`]). The
+/// removal and the split each copied the body once, the split's feature splitter writing into it otherwise.
+#[test]
+fn an_operation_copies_no_body_it_is_handed() {
+    let mut faults = Vec::new();
+    for row in rows().into_iter().filter(|row| COPY_NOTHING.contains(&row.name)) {
+        let mut k = Kernel::new();
+        held_bodies(&mut k);
+        let work = (row.work)(&k);
+        let ask = Ask::on(Lands { body: OUT, from: row.source }, work, row.intent);
+        let counted = qymcad_math::work::counted(|| k.apply(ask).map(|_| ()));
+        let copies = counted.work.of(qymcad_math::work::WorkKind::BodyCopied);
+        if copies != 0 || counted.answer.is_err() {
+            faults.push(format!("{}: {copies} copies, {:?}", row.name, counted.answer));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }
