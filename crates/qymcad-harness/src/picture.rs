@@ -2,7 +2,7 @@
 //! for checks), turned into PNG by the raster's own encoder ([`Picture::png`]) and written under the home of the
 //! check, where a person opens it.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use qymcad_raster::{Picture, PixelSize};
 
@@ -23,13 +23,22 @@ impl Driver {
     /// [`DriverError::Picture`] when the raster refuses the picture or its encoding; [`DriverError::Folder`] when the
     /// file cannot be written.
     pub fn save_picture(&mut self, name: &str) -> Result<PathBuf, DriverError> {
+        let folder = self.home().file(PICTURES);
+        self.write_picture(&folder, name)
+    }
+
+    /// DRAW THE VIEW AND WRITE IT AS PNG into `folder` as `<name>.png`, the folder made where it is missing; the path
+    /// written is answered.
+    ///
+    /// # Errors
+    /// [`DriverError::Picture`] when the raster refuses the picture or its encoding; [`DriverError::Folder`] when the
+    /// folder or the file cannot be written.
+    pub fn write_picture(&mut self, folder: &Path, name: &str) -> Result<PathBuf, DriverError> {
         let picture = self.picture(CHECK_PICTURE)?;
         let png = picture.png().map_err(|refused| DriverError::Picture { refused })?;
-        let path = self.home().file(PICTURES).join(format!("{name}.png"));
-        if let Some(folder) = path.parent() {
-            std::fs::create_dir_all(folder)
-                .map_err(|error| DriverError::Folder { path: folder.to_path_buf(), kind: error.kind() })?;
-        }
+        std::fs::create_dir_all(folder)
+            .map_err(|error| DriverError::Folder { path: folder.to_path_buf(), kind: error.kind() })?;
+        let path = folder.join(format!("{name}.png"));
         std::fs::write(&path, png).map_err(|error| DriverError::Folder { path: path.clone(), kind: error.kind() })?;
         Ok(path)
     }

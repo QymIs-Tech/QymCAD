@@ -2,7 +2,7 @@
 //! stepped into, built and left; blocks 60 apart along X, a shaft, two uprights and a tab, joints between blocks, a
 //! part made as a copy of another.
 
-use qymcad_doc::AnyId;
+use qymcad_doc::{AnyId, ComponentKind, ComponentRec, Id};
 use qymcad_math::{Point2, Point3};
 use qymcad_phrase::key;
 use qymcad_tool::{Aim, code};
@@ -24,6 +24,22 @@ const SECOND_TOP: Point3 = Point3 { x: 80.0, y: 15.0, z: 10.0 };
 const SECOND_FRONT: Point3 = Point3 { x: 80.0, y: 0.0, z: 5.0 };
 /// The front of the third block.
 const THIRD_FRONT: Point3 = Point3 { x: 140.0, y: 0.0, z: 5.0 };
+
+impl Driver {
+    /// THE PARTS OF THE ROOT ASSEMBLY, in their order: what an assembly fixture made, for a check to step into or
+    /// pick.
+    ///
+    /// # Errors
+    /// [`DriverError::NotRunning`] when the program does not answer.
+    pub fn root_parts(&self) -> Result<Vec<Id<ComponentRec>>, DriverError> {
+        self.harness()
+            .read(|read| {
+                let doc = read.doc();
+                doc.components().children(doc.root()).filter(|c| c.kind == ComponentKind::Part).map(|c| c.id).collect()
+            })
+            .ok_or(DriverError::NotRunning)
+    }
+}
 
 /// A new assembly, nothing in it.
 pub(super) fn empty_assembly(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {

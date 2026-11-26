@@ -5,14 +5,15 @@
 //! of a slot.
 
 use qymcad_tool::{
-    About, BadKind, BadText, FieldCase, FieldKey, FieldValue, InputRef, Outcome, RefusalKind, Stage, Wanted, bad_texts,
-    number_text, usual, value_sweep,
+    About, BadKind, BadText, FieldCase, FieldKey, FieldValue, FixtureCase, InputRef, Origin, Outcome, RefusalKind,
+    Shown, Stage, ToolStart, Wanted, bad_texts, number_text, usual, value_sweep,
 };
 use qymcad_value::ValueSpec;
 
 use super::flow::{Run, outcome_faults};
 use super::points::{Done, field_of, unless};
 use super::{Gap, PointFault};
+use crate::check::Snapshot;
 use crate::error::DriverError;
 use crate::fixture::{PARAMETER, PARAMETER_VALUE, Parameter, Place, Setup};
 use crate::measure::{measure_like, measures_agree};
@@ -119,7 +120,7 @@ impl Run<'_> {
     /// One number typed into the field after the ordinary clicks and applied: the refusal standing at the field,
     /// whether the document changed, and the refusals said.
     fn typed(&mut self, field: &FieldKey, text: &str) -> Result<Typed, DriverError> {
-        let before = self.ordinary()?;
+        let before = self.ordinary_for(field)?;
         self.type_text(field, text)?;
         let at_field = self.refusal_at_field(field);
         self.apply(&before)?;
@@ -127,6 +128,33 @@ impl Run<'_> {
         let said = self.refusals(&before);
         self.down()?;
         Ok(Typed { at_field, applied, said })
+    }
+
+    /// THE USE A FIELD'S SWEEP IS TYPED AFTER: a field shown only in a mode is typed on the document the contract gives
+    /// for that mode, with its clicks, where the field acts - the setback of a corner of three edges, which the one
+    /// edge of the ordinary clicks has none of: every setback builds the same body there; any other field after the
+    /// ordinary clicks.
+    fn ordinary_for(&mut self, field: &FieldKey) -> Result<Snapshot, DriverError> {
+        let Some(case) = self.fixture_showing(field) else { return self.ordinary() };
+        let before = self.fresh_on(&case.fixture)?;
+        self.take()?;
+        if let Some(mode) = &case.mode {
+            self.mode(mode)?;
+        }
+        self.click_all(&case.picks)?;
+        Ok(before)
+    }
+
+    /// The case of another document whose mode shows `field`, a field a mode shows and a fresh take hides; `None` for
+    /// any other field or with no such case.
+    fn fixture_showing(&self, field: &FieldKey) -> Option<FixtureCase> {
+        let Some(Shown::When(condition)) = self.spec.field(field).map(|spec| &spec.shown) else { return None };
+        let fresh = usual::start_from_selection(self.spec, &ToolStart::nothing(Origin::Button));
+        let modes = condition.reveal(&fresh)?.modes;
+        if modes.is_empty() {
+            return None;
+        }
+        self.contract.fixtures.iter().find(|case| case.mode.as_ref().is_some_and(|mode| modes.contains(mode))).cloned()
     }
 
     /// Whether a number of the sweep was refused when it should have been taken: refused as a value, or a change the

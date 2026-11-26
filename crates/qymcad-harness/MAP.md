@@ -357,6 +357,8 @@ THE VALUES OF A FIELD, typed through the window: its range swept (each number of
   - `fn typical_faults(&mut self, field: &FieldKey, cases: &[FieldCase]) -> Result<Vec<PointFault>, DriverError>` - The typical values typed, each as a number and as a formula coming to it, making what the contract says.
   - `fn sweep_faults(&mut self, field: &FieldKey, spec: &ValueSpec, typical: f64) -> Result<Vec<PointFault>, DriverError>` - Every number of the sweep of the field's spec typed: taken and built, or refused for what it would build, in words, never as a value out of range; two values that build a body the same to the last bit read as one.
   - `fn typed(&mut self, field: &FieldKey, text: &str) -> Result<Typed, DriverError>` - One number typed into the field after the ordinary clicks and applied: the refusal standing at the field, whether the document changed, and the refusals said.
+  - `fn ordinary_for(&mut self, field: &FieldKey) -> Result<Snapshot, DriverError>` - THE USE A FIELD'S SWEEP IS TYPED AFTER: a field shown only in a mode is typed on the document the contract gives for that mode, with its clicks, where the field acts - the setback of a corner of three edges, which the one edge of the ordinary clicks has none of: every setback builds the same body there; any other field after the ordinary clicks.
+  - `fn fixture_showing(&self, field: &FieldKey) -> Option<FixtureCase>` - The case of another document whose mode shows `field`, a field a mode shows and a fresh take hides; `None` for any other field or with no such case.
   - `fn refused_by_sweep(&self, typed: &Typed) -> bool` - Whether a number of the sweep was refused when it should have been taken: refused as a value, or a change the contract makes made by none, with no words.
   - `fn tells_apart(&self) -> bool` - Whether another number shows as another outcome: only a body or a sheet is measured with its bounds; a sketch, pieces and parts are counted, and the fields of a tool of tolerances alone (the recognition of a block's mesh: the same six planes at every value) rightly build the same.
   - `fn answered_after_fixture(&mut self, faults: Vec<PointFault>) -> Result<Done, DriverError>` - The fixture built and checked when a point has nothing of its own to type, with the faults found before.
@@ -661,6 +663,8 @@ THE FIXTURES OF THE ASSEMBLY'S CONTRACTS: a new assembly and its parts, each mad
 - `const SECOND_TOP: Point3` - The top of the second block.
 - `const SECOND_FRONT: Point3` - The front of the second block.
 - `const THIRD_FRONT: Point3` - The front of the third block.
+- `impl Driver`
+  - `pub fn root_parts(&self) -> Result<Vec<Id<ComponentRec>>, DriverError>` - THE PARTS OF THE ROOT ASSEMBLY, in their order: what an assembly fixture made, for a check to step into or pick.
 - `pub(super) fn empty_assembly(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - A new assembly, nothing in it.
 - `fn blocks(driver: &mut Driver, setup: Setup, count: u32) -> Result<(), DriverError>` - An assembly of `count` blocks, each [`BLOCK_STEP`] along X from the one before; nothing grounded.
 - `pub(super) fn block_in_assembly(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - One block in an assembly.
@@ -961,6 +965,7 @@ THE PICTURE OF THE VIEW A CHECK LOOKS AT: drawn by the raster from the scene the
 - `const PICTURES: &str` - The folder of the home of a check the pictures are written in.
 - `impl Driver`
   - `pub fn save_picture(&mut self, name: &str) -> Result<PathBuf, DriverError>` - DRAW THE VIEW AND WRITE IT AS PNG under the home of the check as `<name>.png`; the path written is answered.
+  - `pub fn write_picture(&mut self, folder: &Path, name: &str) -> Result<PathBuf, DriverError>` - DRAW THE VIEW AND WRITE IT AS PNG into `folder` as `<name>.png`, the folder made where it is missing; the path written is answered.
 - `pub fn blank(picture: &Picture) -> bool` - WHETHER A PICTURE IS ONE COLOUR all over: a view that drew nothing of a scene that shows something.
 
 ## `qymcad_harness::pieces`

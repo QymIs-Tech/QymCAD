@@ -24,13 +24,7 @@ pub(crate) const SECOND_TOP: Point3 = Point3 { x: 80.0, y: 15.0, z: 10.0 };
 
 /// The parts of the root assembly, in their order.
 pub(crate) fn parts(driver: &Driver) -> Vec<Id<ComponentRec>> {
-    driver
-        .harness()
-        .read(|read| {
-            let doc = read.doc();
-            doc.components().children(doc.root()).filter(|c| c.kind == ComponentKind::Part).map(|c| c.id).collect()
-        })
-        .unwrap_or_default()
+    driver.root_parts().expect("the program runs")
 }
 
 /// The joints of the document.

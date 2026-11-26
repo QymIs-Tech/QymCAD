@@ -10,9 +10,9 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use qymcad_doc::{
-    AnyId, AxisOnBody, BasePlane, BodyAxis, ComponentRec, DatumNumber, DatumValue, DocView, FeatureKind, Id, ItemRef,
-    MoveFeature, NameId, Node, NodePlace, Refusal, RefusalPlace, SketchPointRec, SpecSource, TopoKind, TopoRef, Value,
-    ValueInput, ValueKey, display_name, stored_value,
+    AnyId, AxisOnBody, BasePlane, BodyAxis, ComponentRec, DatumNumber, DatumValue, DocView, FeatureKind, Id, InputSlot,
+    ItemRef, MoveFeature, NameId, Node, NodePlace, Refusal, RefusalPlace, SketchPointRec, SpecSource, TopoKind,
+    TopoRef, Value, ValueInput, ValueKey, display_name, stored_value,
 };
 use qymcad_math::Point2;
 use qymcad_ops::{
@@ -539,24 +539,7 @@ enum Drafted {
 #[must_use]
 pub fn refusal_place(spec: &ToolSpec, state: &ToolState, draft: Option<&OpRequest>, refusal: &Refusal) -> InputRef {
     match &refusal.at {
-        RefusalPlace::Input(input) => {
-            let labelled = |field: &FieldSpec| match field.value.op() {
-                Some(OpField::Feature { kind: _, field }) => drafted_kind(draft)
-                    .and_then(|kind| kind.decl(*field))
-                    .is_some_and(|decl| decl.label.as_str() == input.code.as_str()),
-                Some(OpField::Datum(number)) => {
-                    drafts_datum(draft) == Drafted::Datum && datum_label(*number).as_str() == input.code.as_str()
-                }
-                Some(_) | None => false,
-            };
-            if let Some(field) = spec.fields.iter().find(|f| f.key.answers(input) || labelled(f)) {
-                return InputRef::Field(field.key.clone());
-            }
-            if let Some(slot) = spec.slots.iter().find(|s| s.key.answers(input)) {
-                return InputRef::Slot(slot.key.clone());
-            }
-            spec.modes.iter().find(|m| m.key.answers(input)).map_or(InputRef::Whole, |m| InputRef::Mode(m.key.clone()))
-        }
+        RefusalPlace::Input(input) => input_place(spec, state, draft, input),
         RefusalPlace::Value(key) => {
             let Editing::Node(node) = state.editing else { return InputRef::Whole };
             let answers = |f: &&FieldSpec| match key {
@@ -576,10 +559,40 @@ pub fn refusal_place(spec: &ToolSpec, state: &ToolState, draft: Option<&OpReques
                 | ValueKey::SketchItem(_)
                 | ValueKey::CompPattern(_) => false,
             };
-            spec.fields.iter().find(answers).map_or(InputRef::Whole, |f| InputRef::Field(f.key.clone()))
+            shown_first(spec, state, |f| answers(&f)).map_or(InputRef::Whole, |f| InputRef::Field(f.key.clone()))
         }
         RefusalPlace::Record(_) | RefusalPlace::Whole => InputRef::Whole,
     }
+}
+
+/// The place of a refusal of an input the refusal names by its code: the field, then the slot, then the mode group
+/// whose code it is (for a node or a body move not made yet, a field is also named by its caption in the kind's field
+/// table, for a datum not made yet by [`datum_label`]), else the tool as a whole.
+fn input_place(spec: &ToolSpec, state: &ToolState, draft: Option<&OpRequest>, input: &InputSlot) -> InputRef {
+    let labelled = |field: &FieldSpec| match field.value.op() {
+        Some(OpField::Feature { kind: _, field }) => drafted_kind(draft)
+            .and_then(|kind| kind.decl(*field))
+            .is_some_and(|decl| decl.label.as_str() == input.code.as_str()),
+        Some(OpField::Datum(number)) => {
+            drafts_datum(draft) == Drafted::Datum && datum_label(*number).as_str() == input.code.as_str()
+        }
+        Some(_) | None => false,
+    };
+    if let Some(field) = shown_first(spec, state, |f| f.key.answers(input) || labelled(f)) {
+        return InputRef::Field(field.key.clone());
+    }
+    if let Some(slot) = spec.slots.iter().find(|s| s.key.answers(input)) {
+        return InputRef::Slot(slot.key.clone());
+    }
+    spec.modes.iter().find(|m| m.key.answers(input)).map_or(InputRef::Whole, |m| InputRef::Mode(m.key.clone()))
+}
+
+/// THE FIELD A REFUSAL LANDS AT, A SHOWN ONE FIRST: two fields of one tool may store one value of the record, one shown
+/// in each mode (the second leg of a chamfer and its angle), and a refusal of the value lands at the field the person
+/// typed it into, the one shown. A field no shown one answers for is found among the hidden.
+fn shown_first<'a>(spec: &'a ToolSpec, state: &ToolState, fits: impl Fn(&FieldSpec) -> bool) -> Option<&'a FieldSpec> {
+    let shown = spec.fields.iter().filter(|f| f.shown.holds(state)).find(|f| fits(f));
+    shown.or_else(|| spec.fields.iter().find(|f| fits(f)))
 }
 
 /// THE REQUEST OF A TOOL THAT MAKES NOTHING (a measure): ready with nothing to write once every input it waits for is

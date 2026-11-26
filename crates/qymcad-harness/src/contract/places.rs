@@ -3,7 +3,7 @@
 //! of an assembly, in a sub-assembly, after another tool of the workbench was taken, used and put down); its ordinary
 //! use on a sketch holding one curve of each kind.
 
-use qymcad_tool::{About, ContextKind, EntryDoor, Flow, SkipWhy};
+use qymcad_tool::{About, Aim, ContextKind, EntryDoor, Flow, SkipWhy};
 
 use super::flow::Run;
 use super::points::{Done, unless};
@@ -117,7 +117,11 @@ impl Run<'_> {
         };
         self.take_other(&other)?;
         if by_enter.is_some() {
-            for aim in &self.contract.picks.clone() {
+            // the clicks on the model, not the presses of a button: a button of this tool (the "Add point" of a
+            // rounding) stands on the bar of this tool alone, not on the other's
+            let clicks: Vec<Aim> =
+                self.contract.picks.iter().filter(|aim| !matches!(aim, Aim::Press(_))).cloned().collect();
+            for aim in &clicks {
                 self.click(aim)?;
             }
         }
