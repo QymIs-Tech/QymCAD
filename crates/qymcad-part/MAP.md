@@ -443,6 +443,17 @@ The contract of the chamfer: the block's top front edge clicked, the volumes wor
 - `fn flip_sequences(recipe: &Chamfer) -> Vec<SequenceCase>` - THE EDGE FLIPPED: with two distances chosen, the top front edge clicked, "Flip an edge" pressed and the edge clicked lies picked and flipped; clicked once more it lies as asked again, still picked.
 - `fn rule_cases(recipe: &Chamfer) -> Vec<ModeCase>` - The rules of the edges and what each makes of the ordinary clicks.
 
+## `qymcad_part::dress::chamfer::corner`
+
+The group "Corner" of a chamfer: how its bevels meet at a corner of three, offered by the bar, read from it and
+
+- `pub(super) struct Corner` - The group "Corner" of a chamfer: how its bevels meet at a corner of three - a flat patch, mitre lines, or a smooth patch with each bevel standing back.
+- `impl Corner`
+  - `pub(super) fn new() -> Result<Corner, PartFault>`
+  - `pub(super) fn mode(&self) -> qymcad_tool::ModeGroup` - The group as the bar offers it.
+  - `pub(super) fn corner_of(&self, inputs: usual::Inputs<'_>, setback: &FieldKey) -> Result<ChamferCorner, Wanted>` - The corner the bar asks, the setback of a blended one read from `setback`.
+  - `pub(super) fn choice_of(&self, corner: &ChamferCorner) -> &ChoiceKey` - The choice of a corner reopened.
+
 ## `qymcad_part::dress::chamfer::turning`
 
 THE EDGES OF A CHAMFER TURNED ONE BY ONE: the slot of the edges whose first leg lies on the other face of their
@@ -482,12 +493,6 @@ The chamfer of the edges of a body: one setback, two, or a setback and an angle,
 - `enum Form` - The form of a chamfer's size: one leg, two legs, or a leg and an angle.
 - `struct Forms` - The group of the forms of a chamfer's size and its forms: one leg, and the two that have a second number.
 - `fn size_modes(forms: &Forms<'_>) -> qymcad_tool::ModeGroup` - The group "Mode" of a chamfer: one leg, two legs, or a leg and an angle, one leg as a fresh take opens.
-- `struct Corner` - The group "Corner" of a chamfer: how its bevels meet at a corner of three - a flat patch, mitre lines, or a smooth patch with each bevel standing back.
-- `impl Corner`
-  - `fn new() -> Result<Corner, PartFault>`
-  - `fn mode(&self) -> qymcad_tool::ModeGroup` - The group as the bar offers it.
-  - `fn corner_of(&self, inputs: usual::Inputs<'_>, setback: &FieldKey) -> Result<ChamferCorner, Wanted>` - The corner the bar asks, the setback of a blended one read from `setback`.
-  - `fn choice_of(&self, corner: &ChamferCorner) -> &ChoiceKey` - The choice of a corner reopened.
 - `const REFERENCE_NEXT: u8` - The chamfer's own record while the next click goes to the reference face.
 - `const REFERENCE_LET_GO: u8` - The chamfer's own record after the reference face held was clicked again and let go.
 - `fn per_edge_switch(key: &SwitchKey, rule: &Rule) -> qymcad_tool::SwitchSpec` - The switch "Size per edge" `key`, shown under the edges picked only: a size per edge is a law of edges picked one by one.
@@ -988,6 +993,7 @@ THE NUMBERS OF EACH VALUE OF A SLOT OF A BLEND: a field that gives every value o
 - `pub(super) fn groups_of<T: PartialEq>(items: &[T]) -> Vec<u32>` - THE GROUPS OF `items` BY EQUALITY: each item the number of the first item equal to it among the groups met so far, numbered in the order the groups first come - the sets of the box a blend's records of one size make.
 - `pub(super) fn lay_sets(state: &mut ToolState, slot: &SlotKey, records: &[&TopoRef], groups: &[u32]) -> Vec<u32>` - THE SETS OF A BLEND GIVEN BACK AS THE SETS OF `slot` ([`qymcad_tool::SlotSets`]) on a reopen: each value of the slot into the box set (`groups`, one per record) of the record of `records` naming its pick, a value no record names into the first.
 - `pub(super) fn by_description<T>(records: Vec<T>, inputs: usual::Inputs<'_>, slot: &SlotKey, edge: impl Fn(&mut T) -> &mut TopoRef) -> Vec<T>` - THE RECORDS OF A SET THE MENU OF A PICK FILLED GIVE WAY TO ITS DESCRIPTION: the records naming only edges of a set described (by the names of its values in `slot`) go, and one record of them comes back naming the set by its description, so the set follows the part; the others stay as they are.
+- `fn described(record: &TopoRef) -> bool` - Whether `record` names a set by its description: neither edges picked nor the edges of a face (a seam the menu of a pick gave).
 - `pub(super) fn groups_apart(records: &[&TopoRef], groups: Vec<u32>) -> Vec<u32>` - The box set of each record read back (`groups`, by its number), a record naming its edges by a description given a set of its own: a set picked and a set described of one size are two sets of the box.
 - `pub(super) fn lay_sets_described(state: &mut ToolState, slot: &SlotKey, laid: SetsLaid<'_>) -> Vec<u32>` - THE SETS OF A BLEND LAID BACK ON A REOPEN, the described among them: each value into its box set ([`lay_sets`]), each set recorded by a description marked so ([`describe_sets`]); the box sets that hold a value, a described set among them, its edges laid by the reopen.
 - `pub(super) fn describe_sets(state: &mut ToolState, slot: &SlotKey, laid: SetsLaid<'_>)` - THE SETS RECORDED BY A DESCRIPTION put back as described sets of the slot `slot`: a record naming neither edges picked nor the edges of a face (a seam the menu of a pick gave) describes its box set (`groups`, one per record); the reopen puts the edges it names now into that set ([`super::kit`]'s `sets_named`).

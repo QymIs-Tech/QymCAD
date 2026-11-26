@@ -14,10 +14,6 @@ use qymcad_session::{FileOutcome, FileRequest};
 
 use crate::bench::{Bench, Jobs};
 
-/// How far the volume of a body as opened may stand off the mesh its file kept: the two are tessellations of one shape
-/// at the same quality, and the step of a document holds its volumes to 0.5 % (the largest seen 0.278 %).
-const VOLUME_SHARE: f64 = 0.005;
-
 /// The nodes whose picks name edges the kept shapes give under other names, found where the picks saw them
 /// (qymcad-compat `released::`).
 const BY_PLACE: &[ByPlace] = &[ByPlace { file: "cooler.qcad", node: 263 }];
@@ -47,8 +43,7 @@ fn kept_volumes(bytes: &[u8]) -> Vec<KeptVolume> {
 }
 
 #[test]
-fn a_released_file_opens_rebuilt_each_kept_body_standing_or_said_rebuilt_otherwise_and_its_first_edit_builds_only_what_it_changes()
- {
+fn a_released_file_opens_rebuilt_each_body_standing_or_said_at_its_slot_and_its_first_edit_builds_what_it_changes() {
     let examples = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     let mut faults = Vec::new();
     for name in ["cooler.qcad", "Filter-v2.qcad", "propeller.qcad"] {
@@ -63,6 +58,14 @@ fn a_released_file_opens_rebuilt_each_kept_body_standing_or_said_rebuilt_otherwi
         let read = bench.session.read();
         let derived = read.derived();
         let at_open = derived.report().clone();
+        let kept_nodes: BTreeSet<_> = kept.iter().map(|body| body.key.node).collect();
+        if usize::try_from(at_open.built).is_ok_and(|built| built < kept_nodes.len()) {
+            faults.push(format!(
+                "{name}: the opening built {} nodes, fewer than the {} the file kept bodies of",
+                at_open.built,
+                kept_nodes.len()
+            ));
+        }
         for body in &kept {
             let Some(derived_body) = derived.body(body.key) else {
                 faults.push(format!("{name}: body {:?} is not derived", body.key));
@@ -70,9 +73,11 @@ fn a_released_file_opens_rebuilt_each_kept_body_standing_or_said_rebuilt_otherwi
             };
             let volume = derived_body.built.mesh().volume();
             let said = derived.nodes().get(&body.key.node).is_some_and(|node| {
-                node.notes.iter().any(|note| matches!(note, qymcad_rebuild::NodeNote::RebuiltOtherwise { .. }))
+                node.notes.iter().any(|note| {
+                    matches!(note, qymcad_rebuild::NodeNote::RebuiltOtherwise { slot, .. } if *slot == body.key.slot)
+                })
             });
-            let stands = (volume - body.volume).abs() <= VOLUME_SHARE * body.volume.abs();
+            let stands = (volume - body.volume).abs() <= qymcad_math::tol::REBUILT_WITHIN.share * body.volume.abs();
             if stands == said {
                 faults.push(format!(
                     "{name}: body {:?} is {volume:.3} mm^3, the file kept {:.3}, said rebuilt otherwise: {said}",

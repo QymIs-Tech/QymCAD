@@ -91,6 +91,15 @@ impl From<bool> for Found {
     }
 }
 
+/// Which value of a slot is asked of [`ToolState::set_at`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ValueAt {
+    /// The value at this place, from 0.
+    Place(usize),
+    /// The last value.
+    Last,
+}
+
 impl ToolState {
     /// The fact `fact` held when it is found, dropped when not.
     pub fn set_fact(&mut self, fact: &FactKey, found: Found) {
@@ -146,20 +155,25 @@ impl ToolState {
         self.slots.get(slot).map_or(&[], SlotFill::values)
     }
 
-    /// The set of the value at `at` of the slot `slot` - the last value with no place given - as [`SlotSets`] numbers
-    /// it; the current set where the value has none, 0 where the slot has no sets.
+    /// The set of the value `at` of the slot `slot`, as [`SlotSets`] numbers it: the current set where the slot holds
+    /// no such value (an empty slot is filling its current set), 0 where the slot has no sets.
     #[must_use]
-    pub fn set_at(&self, slot: &SlotKey, at: Option<usize>) -> u32 {
+    pub fn set_at(&self, slot: &SlotKey, at: ValueAt) -> u32 {
         let values = self.values(slot);
         let value = match at {
-            Some(at) => values.get(at),
-            None => values.last(),
+            ValueAt::Place(at) => values.get(at),
+            ValueAt::Last => values.last(),
         };
-        let sets = self.sets.get(slot);
         match value {
-            Some(value) => sets.map_or(0, |sets| sets.set_of(value)),
-            None => sets.map_or(0, SlotSets::current),
+            Some(value) => self.sets.get(slot).map_or(0, |sets| sets.set_of(value)),
+            None => self.current_set(slot),
         }
+    }
+
+    /// The set of the slot `slot` being filled, as [`SlotSets`] numbers it; 0 where the slot has no sets.
+    #[must_use]
+    pub fn current_set(&self, slot: &SlotKey) -> u32 {
+        self.sets.get(slot).map_or(0, SlotSets::current)
     }
 
     /// `value` put into the slot `slot` after what it holds, or let go when the slot holds it already: the click on a
@@ -205,7 +219,7 @@ impl ToolState {
     pub fn records_held(&self, spec: &crate::ToolSpec) -> Vec<AnyId> {
         let shown = |key: &SlotKey| spec.slot(key).is_some_and(|slot| slot.shown.holds(self));
         let mut held = Vec::new();
-        for value in self.slots.iter().filter(|(key, _)| shown(key)).flat_map(|(_, fill)| fill.values()) {
+        for value in self.slots.keys().filter(|key| shown(key)).flat_map(|key| self.values(key)) {
             if let Some(Picked { item: ItemRef::Record(record), sub: _ }) = value.stands_on()
                 && !held.contains(&record)
             {

@@ -483,7 +483,8 @@ fn an_edge_the_body_lacks_is_left_out_and_said_and_the_rest_are_blended() {
 }
 
 /// A BODY LANDED BEFORE A REFUSED REBUILD STAYS AS IT WAS: the node rounded R1 and then edited to R31 kept on its
-/// surface, past both faces, keeps the body of R1, byte for byte; the document is never left without the body of a node that once built.
+/// surface, past both faces, keeps the body of R1, byte for byte; the document is never left without the body of a
+/// node that once built.
 #[test]
 fn a_body_landed_before_a_refused_rebuild_stays_as_it_was() {
     let mut k = Kernel::new();

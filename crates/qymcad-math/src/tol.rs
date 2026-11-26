@@ -156,6 +156,11 @@ pub const CUT_TOUCH: Relative = Relative::of(1e-3);
 /// 80 faces, 51 of them splines, took 2.35 s of the 3.0 s the cut took; read to a percent they took 50 ms.
 pub const ROUGH_VOLUME: Relative = Relative::of(1e-2);
 
+/// How far the volume of a body rebuilt may stand off the volume of the mesh a file kept of it and still be the same
+/// body: the two are tessellations of one shape at the same quality, and the step of a document holds its volumes to
+/// 0.5 % (the largest seen on the examples 0.278 %).
+pub const REBUILT_WITHIN: Relative = Relative::of(0.005);
+
 /// The largest tolerance a repair of a result may leave, unless the body handed held a wider one: the gaps a solid is
 /// sound within. Measured on the kernel: roundings and bevels leave 1e-7 on planes and cylinders, 2e-5 at the edges
 /// and 1e-4 at the vertices of a rounding of a slanted hole or a slanted boss, 1e-4 at every vertex of a bevel; a

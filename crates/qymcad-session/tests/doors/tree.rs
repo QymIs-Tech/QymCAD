@@ -245,6 +245,28 @@ fn a_released_file_opens_rebuilt_and_says_what_this_build_finds_not_what_the_fil
         .map(|node| node.id.raw())
         .collect();
     assert!(kept.is_empty(), "nodes saying a warning the file kept: {kept:?}");
+    for raw in [11966, 11969] {
+        let node =
+            read.doc().timeline().in_order().find(|node| node.id.raw() == raw).expect("the node the file warned of");
+        let outcome = read.derived().node(node.id).map(|derived| derived.outcome.clone());
+        assert!(
+            matches!(outcome, Some(qymcad_rebuild::NodeOutcome::Built)),
+            "node {raw} the file kept a warning of is built again on opening: {outcome:?}"
+        );
+    }
+    let standing = read
+        .doc()
+        .timeline()
+        .in_order()
+        .filter(|node| {
+            read.derived().node(node.id).is_some_and(|d| matches!(d.outcome, qymcad_rebuild::NodeOutcome::Built))
+        })
+        .count();
+    assert!(
+        usize::try_from(read.derived().report().built).is_ok_and(|built| built >= standing),
+        "the opening built {} nodes of the {standing} that stand: the file is rebuilt, not taken as it came",
+        read.derived().report().built
+    );
 }
 
 /// A box of its own in the part of the bench, built: a node that makes a new body.

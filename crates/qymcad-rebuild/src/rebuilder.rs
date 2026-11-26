@@ -221,9 +221,10 @@ impl Rebuilder {
         self.hold = sketch;
     }
 
-    /// THE BODIES A FILE OF AN EARLIER SCHEMA KEPT, compared with what the next run that lands makes of them: a body
-    /// whose volume stands off the one the file kept says so at its node ([`crate::NodeNote::RebuiltOtherwise`]). The
-    /// document is rebuilt on opening; what the file kept is shown until the run lands and measured against it.
+    /// THE BODIES A FILE OF AN EARLIER SCHEMA KEPT, each compared with what the first run that builds its node makes
+    /// of it: a body whose volume stands off, a body gone and a body added are said at their node
+    /// ([`crate::NodeNote::RebuiltOtherwise`]). The document is rebuilt on opening; what the file kept is shown until
+    /// the run lands and measured against it.
     pub fn compare_with(&mut self, saved: SavedBodies) {
         self.saved = Arc::new(saved);
     }
@@ -477,9 +478,10 @@ impl Rebuilder {
         match landing {
             RebuildLanding::Finished(rebuilt) => {
                 let Rebuilt { derived } = *rebuilt;
+                // compared once: a body the file kept is compared by the first run that builds its node, and a run
+                // stopped or held short leaves the rest to the next
+                self.saved = Arc::new(self.saved.past(&derived));
                 self.memo = Arc::new(derived);
-                // compared once: the bodies a file kept stand behind the first run that lands
-                self.saved = Arc::new(SavedBodies::default());
                 self.forget_held();
                 let current = self.head.as_ref().is_some_and(|h| self.memo.for_doc() == Some(h.rev));
                 current.then(|| Arc::clone(&self.memo))

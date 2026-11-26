@@ -405,7 +405,9 @@ rebuild-what-patch-edges = Patch edges
 ## qymcad-rebuild - the rebuild and its refusals
 
 rebuild-found-by-place = A reference of this operation was not found by its name and was taken by its place. Check that the right face or edge is taken, then accept it in the properties, or pick it again.
-rebuild-rebuilt-otherwise = This build makes the body otherwise than the file saved it: its volume is { $now } mm³, the file kept { $saved } mm³. Check the operation and what it stands on.
+rebuild-rebuilt-otherwise = Body { $body } of this operation now comes out otherwise than the file saved it: its volume is { $now } mm³, the file kept { $saved } mm³. Check the operation and what it stands on.
+rebuild-saved-body-gone = The file kept body { $body } of this operation ({ $saved } mm³), and the operation no longer makes it. Check the operation and what it stands on.
+rebuild-body-not-saved = This operation now makes body { $body } ({ $now } mm³), which the file did not keep. Check the operation and what it stands on.
 rebuild-cache-nothing-derived = There is no built model to keep yet.
 rebuild-cache-unwritten = The built model could not be kept beside the project. The next opening rebuilds it, which takes longer.
 rebuild-cache-unreadable = The built model kept beside the project could not be read. It is rebuilt.

@@ -470,6 +470,8 @@ The elements an expansion of a pick found, given to a slot ([`super::ToolEvent::
 - `pub(super) fn filled(host: &mut ToolHost, fill: DescribedFill, view: &HostView<'_>) -> Vec<HostEffect>` - The slot filled with the elements found.
 - `struct InTheSet` - The values found for one set of a slot, the set, the most the slot takes, and the description they were found by.
 - `fn into_the_set(held: &mut super::HeldTool, slot: &crate::SlotKey, found: InTheSet)` - THE VALUES FOUND PUT INTO THE SET `current` OF A SLOT THAT HOLDS OTHER SETS: the values of that set taken out one by one from the last, each with its own numbers (`drop_item` at its place, as the button that takes a value out does), so the numbers of the values of the other sets stay with them and a number given by set stays with its set; the values found then stand after them as picks of that set, each once - one standing in another set moves into this one - and no more than the slot takes.
+- `fn descriptions_kept(state: &crate::ToolState, slot: &crate::SlotKey, current: u32, values: &[SlotValue]) -> Vec<crate::SetDescription>` - The descriptions of the sets of `slot` that stay as `values` go into the set `current`: every one but that set's and those of the sets a value found moves out of.
+- `fn empty_the_set(held: &mut super::HeldTool, slot: &crate::SlotKey, current: u32)` - The values of the set `current` of `slot` taken out one by one from the last, each with its own numbers.
 
 ## `qymcad_tool::host::event`
 
@@ -1245,6 +1247,7 @@ The state of a tool in hand: what its modes and switches are set to, what its sl
 - `pub enum Found` - Whether a fact of a tool holds.
 - `impl From<bool> for Found`
   - `fn from(holds: bool) -> Found`
+- `pub enum ValueAt` - Which value of a slot is asked of [`ToolState::set_at`].
 - `impl ToolState`
   - `pub fn set_fact(&mut self, fact: &FactKey, found: Found)` - The fact `fact` held when it is found, dropped when not.
   - `pub fn empty() -> ToolState` - A state holding nothing, editing nothing, taken by its button.
@@ -1252,7 +1255,8 @@ The state of a tool in hand: what its modes and switches are set to, what its sl
   - `pub fn choice(&self, mode: &ModeKey) -> Option<&ChoiceKey>` - The choice of a mode group.
   - `pub fn lit(&self, switch: &SwitchKey) -> Lit` - The state of a switch; off for a switch the state does not hold.
   - `pub fn values(&self, slot: &SlotKey) -> &[SlotValue]` - What a slot holds, in the order picked.
-  - `pub fn set_at(&self, slot: &SlotKey, at: Option<usize>) -> u32` - The set of the value at `at` of the slot `slot` - the last value with no place given - as [`SlotSets`] numbers it; the current set where the value has none, 0 where the slot has no sets.
+  - `pub fn set_at(&self, slot: &SlotKey, at: ValueAt) -> u32` - The set of the value `at` of the slot `slot`, as [`SlotSets`] numbers it: the current set where the slot holds no such value (an empty slot is filling its current set), 0 where the slot has no sets.
+  - `pub fn current_set(&self, slot: &SlotKey) -> u32` - The set of the slot `slot` being filled, as [`SlotSets`] numbers it; 0 where the slot has no sets.
   - `pub fn toggle(&mut self, slot: &SlotKey, value: SlotValue)` - `value` put into the slot `slot` after what it holds, or let go when the slot holds it already: the click on a pick a tool settles itself (the host puts every other pick so).
   - `pub fn sketches_held(&self, doc: DocView<'_>) -> Vec<Id<SketchRec>>` - THE SKETCHES THE TOOL WORKS ON: every sketch a slot holds, whole or by a thing inside it (a region picked), each once, in the order of the slots.
   - `pub fn records_held(&self, spec: &crate::ToolSpec) -> Vec<AnyId>` - THE RECORDS THE TOOL HOLDS: every record a slot of `spec` shown now holds, whole or by a thing of it, each once, in the order of the slots.

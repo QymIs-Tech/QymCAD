@@ -260,10 +260,17 @@ fn blended(round: &Round, quarter: Quarter, blend: &Blend) -> Result<Made, Strin
     })
 }
 
+/// The blend at the seam and the same blend on the body turned away from it.
+struct TwoWays {
+    at: Made,
+    away: Made,
+}
+
 /// What is wrong of the blend at the seam against the one turned away: their volumes differ past `same` of it, the
 /// pieces a moved seam cut a face into are not glued back (more faces than the body turned has), or one is not
 /// sound.
-fn told_apart(at: Made, away: Made, same: f64) -> Option<String> {
+fn told_apart(both: &TwoWays, same: f64) -> Option<String> {
+    let TwoWays { at, away } = both;
     let volume = (at.volume - away.volume).abs() > same * away.volume.abs();
     let pieces = at.faces != away.faces;
     (volume || pieces || !at.sound || !away.sound).then(|| format!("at the seam {at:?}, turned away {away:?}"))
@@ -279,7 +286,7 @@ fn every_blend_on_the_seam_of_every_round_surface_answers_as_the_same_blend_turn
             let what = format!("{}, {}", round.name, blend.name);
             let at = blended(&round, Quarter::AtTheSeam, &blend);
             let away = blended(&round, Quarter::TurnedHalfATurn, &blend);
-            match at.and_then(|at| away.map(|away| told_apart(at, away, blend.same))) {
+            match at.and_then(|at| away.map(|away| told_apart(&TwoWays { at, away }, blend.same))) {
                 Ok(None) => {}
                 Ok(Some(fault)) => faults.push(format!("{what}: {fault}")),
                 Err(why) => faults.push(format!("{what}: {why}")),

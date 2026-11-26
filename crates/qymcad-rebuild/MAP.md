@@ -173,6 +173,17 @@ How a reference was carried onto another name, as the cache keeps it: the step o
 - `pub(super) fn found_by(by: FoundBy) -> CachedFoundBy`
 - `pub(super) fn by_of(by: CachedFoundBy) -> FoundBy`
 
+## `qymcad_rebuild::cache::form::notes`
+
+The yellow notes of a node as the cache keeps them: each note of the derived data in a form of the cache's own,
+
+- `pub(super) enum CachedNote` - A yellow note of a node.
+- `enum CachedChange` - How a body stands off the one a file kept, as the cache keeps it.
+- `enum CachedKept` - A warning the file of the released program kept, as the cache keeps it.
+- `impl CachedNote`
+  - `pub(super) fn of(note: &NodeNote) -> CachedNote` - The stored form of `note`.
+  - `pub(super) fn read(self) -> NodeNote` - The note read back.
+
 ## `qymcad_rebuild::cache::form`
 
 The stored form of the derived data: one record per derived type, each made from the derived value (`of`) and read
@@ -192,8 +203,6 @@ The stored form of the derived data: one record per derived type, each made from
   - `pub(super) fn of(key: BodyKey) -> CachedKey`
   - `pub(super) fn key(self) -> BodyKey`
 - `enum CachedOutcome` - The state of a node as a cache holds it.
-- `enum CachedNote` - A yellow note of a node.
-- `enum CachedKept` - A warning the file of the released program kept, as the cache keeps it.
 - `struct CachedPiece` - Where a piece stood.
 - `pub(super) struct CachedNode` - One node.
 - `impl CachedNode`
@@ -289,7 +298,7 @@ The stored form of what the assembly solve derived: the placements, the readings
 
 The derived data as the cache section of a saved file holds it: written by [`Derived::to_cache`], read back by
 
-- `pub const CACHE_VERSION: u32` - The layout of the cache bytes, and of the recipe keys they are stamped with: 16 since a sharp edge keeps which way it goes (convex or concave), 15 since a rounding run out to nothing says so, 14 since the quality the meshes were laid at is kept with them and is part of every recipe key, 13 since a joint reading is held in radians and a seat's recipe holds the references it is let read by, 12 since a sweep along a path with corners is mitred there, 11 since an edge keeps the kind of its curve as one value (a circle, a line, another), and since a datum plane is tilted about its offset point and a mirror or a pattern that adds nothing builds.
+- `pub const CACHE_VERSION: u32` - The layout of the cache bytes, and of the recipe keys they are stamped with: 18 since a body made otherwise than its file kept is noted by its slot, gone and added ones too, 17 since a blend keeps how it overflows its face, 16 since a sharp edge keeps which way it goes (convex or concave), 15 since a rounding run out to nothing says so, 14 since the quality the meshes were laid at is kept with them and is part of every recipe key, 13 since a joint reading is held in radians and a seat's recipe holds the references it is let read by, 12 since a sweep along a path with corners is mitred there, 11 since an edge keeps the kind of its curve as one value (a circle, a line, another), and since a datum plane is tilted about its offset point and a mirror or a pattern that adds nothing builds.
 - `pub enum CacheRefusal` - Why derived data was not written to a cache, or a cache was not read back.
 - `impl Said for CacheRefusal`
   - `fn phrase(&self) -> Phrase`
@@ -404,7 +413,7 @@ THE PASS: the derived data of one revision from the revision, the previous deriv
 - `struct Ended` - How a run ended.
 - `fn mark_consumed(pass: &mut Pass<'_>)` - Every body of the pass told the node that consumed it, where that node stands with a body of its own.
 - `fn solved(pass: &Pass<'_>, watch: &RebuildWatch<'_>, held: Held) -> Solved` - The assembly solved on the bodies of the pass, and whether a seat moved; with the nodes held the solve waits - it is the heavy part of a large assembly - and the assembly last solved stands.
-- `fn say_otherwise(nodes: &mut BTreeMap<Id<qymcad_doc::Node>, NodeDerived>, bodies: &BTreeMap<BodyKey, crate::BodyDerived>, saved: &SavedBodies)` - Every body this pass made whose volume stands off the one a file of an earlier schema kept of it said at its node ([`NodeNote::RebuiltOtherwise`]).
+- `fn say_otherwise(nodes: &mut BTreeMap<Id<qymcad_doc::Node>, NodeDerived>, bodies: &BTreeMap<BodyKey, crate::BodyDerived>, saved: &SavedBodies)` - Every body of a node this pass built that it made otherwise than a file of an earlier schema kept it, said at its node by its slot ([`NodeNote::RebuiltOtherwise`]).
 - `fn finish(mut pass: Pass<'_>, kernel: &mut dyn KernelSession, watch: &RebuildWatch<'_>, ended: Ended) -> Derived` - The stages after the waves: consumed bodies, the body each part leaves, the session cleaned, the assembly solved, the report.
 
 ## `qymcad_rebuild::derived::lighter`
@@ -485,20 +494,6 @@ What a rebuild derives from one revision of the document: the state of every nod
 - `impl NodeOutcome`
   - `pub(crate) fn stands(&self) -> Stands` - Whether the outcome stands for its recipe: a node the run did not reach, or whose bodies were lost with a thread, is built again whatever its key.
 - `pub(crate) enum Stands` - Whether a derived node outcome stands for its recipe.
-- `pub enum NodeNote` - A yellow note of a node.
-- `impl Said for NodeNote`
-  - `fn phrase(&self) -> Phrase`
-  - `fn tone(&self) -> Tone`
-- `const REBUILT_WITHIN: f64` - How far the volume of a body rebuilt may stand off the volume of the mesh a file of an earlier schema kept of it before it is said rebuilt otherwise: the two are tessellations of one shape at the same quality, and the step of a document holds its volumes to 0.5 % (the largest seen 0.278 %).
-- `pub struct SavedBodies` - THE VOLUMES OF THE BODIES A FILE OF AN EARLIER SCHEMA KEPT, by body: what the first rebuild of the opened file compares the bodies it makes with ([`crate::Rebuilder::compare_with`]).
-- `impl SavedBodies`
-  - `pub fn of(shown: &Derived) -> SavedBodies` - The volumes of the meshes of the bodies `shown` holds: the derived data a file of an earlier schema shows until its rebuild lands ([`Derived::shown_until_rebuilt`]).
-  - `pub fn volume(&self, body: BodyKey) -> Option<qymcad_math::Volume>` - The volume the file kept of `body`, where it kept one.
-  - `pub fn otherwise(saved: qymcad_math::Volume, now: qymcad_math::Volume) -> bool` - Whether `now` stands past [`REBUILT_WITHIN`] off `saved`.
-- `pub enum KeptNote` - A WARNING THE RELEASED PROGRAM KEPT IN ITS FILE beside a node (`node_warnings`), in the words it said it with.
-- `impl Said for KeptNote`
-  - `fn phrase(&self) -> Phrase`
-  - `fn tone(&self) -> Tone`
 - `pub struct Found` - A reference that resolved to another name than it held.
 - `pub enum FoundBy` - The step of resolution that carried a name onto another, in the order they are asked.
 - `pub struct PieceMemo` - Where the pieces of a cut or a split stood.
@@ -750,6 +745,19 @@ The edges of a body of a bare mesh: its feature edges, where two of its faces me
 - `pub(crate) fn out_between(built: &qymcad_mesh::Built<NameId>, faces: FacePair, at: Point3) -> Option<Unit3>` - THE WAY OUT OF THE CORNER two faces of `built` make at `at`, a point of the edge they meet along: in each face the triangle with a side nearest `at` - the face's own side on the edge - and the sum of the two triangles' normals, which face out of the body by their winding (the kernel lays every face outward; a mesh read from a file is trusted as it is wound).
 - `struct FaceNear` - A face near a point: the distance of its nearest side and the normal of the triangle holding it.
 
+## `qymcad_rebuild::note`
+
+The yellow notes of a node: what a landing of the kernel told, a reference found by place, a warning a file of
+
+- `pub enum NodeNote` - A yellow note of a node.
+- `impl Said for NodeNote`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `pub enum KeptNote` - A WARNING THE RELEASED PROGRAM KEPT IN ITS FILE beside a node (`node_warnings`), in the words it said it with.
+- `impl Said for KeptNote`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+
 ## `qymcad_rebuild::opened`
 
 WHAT A FILE OF AN EARLIER SCHEMA SHOWS THE MOMENT IT OPENS: the meshes and faces its bundle kept of every body, laid
@@ -882,7 +890,7 @@ THE SCHEDULER of the rebuild. The one job owned here is "keep the derived data f
 - `impl Rebuilder`
   - `pub fn new(threads: ThreadBudget, files: Arc<dyn EmbeddedFiles + Send>, memo: Derived) -> Rebuilder` - A scheduler running its passes on `threads`, reading the embedded files through `files`, starting from `memo` (the derived data a document was opened with, or [`Derived::empty`]).
   - `pub fn hold(&mut self, sketch: Option<Id<qymcad_doc::SketchRec>>)` - THE SKETCH OPEN FOR EDITING, said once a frame: while one is, a run builds only the nodes it stands on and holds the rest at their memo, the assembly not solved again; closed, the revision is built whole.
-  - `pub fn compare_with(&mut self, saved: SavedBodies)` - THE BODIES A FILE OF AN EARLIER SCHEMA KEPT, compared with what the next run that lands makes of them: a body whose volume stands off the one the file kept says so at its node ([`crate::NodeNote::RebuiltOtherwise`]).
+  - `pub fn compare_with(&mut self, saved: SavedBodies)` - THE BODIES A FILE OF AN EARLIER SCHEMA KEPT, each compared with what the first run that builds its node makes of it: a body whose volume stands off, a body gone and a body added are said at their node ([`crate::NodeNote::RebuiltOtherwise`]).
   - `pub fn kernel_moved(&mut self, threads: ThreadBudget, saved: BodyBlobs) -> Result<(), RunHolds>` - THE KERNEL MOVED TO ANOTHER POOL: the program's pool was started again with another size, and the document's kernel session is a new one on `threads`, holding no shape.
   - `pub fn held_in_kernel(&self) -> Vec<KernelKey>` - The bodies whose exact shapes the kernel session holds now.
   - `pub fn keep_blobs(&mut self, blobs: BodyBlobs)` - Keeps the shapes saved in the bundle beside the derived data the scheduler was made with: each is loaded into the session only when its body is wanted.
@@ -1006,6 +1014,19 @@ THE TOPOLOGY RESOLVER: a stored reference ([`TopoRef`]) evaluated afresh against
 - `struct Sighting` - Where an element stands now and where a pick saw it.
 - `fn single_rounding(at: Point3) -> f64` - How far a place kept in single precision may stand off the same place in double: half the step of single precision at the largest of its coordinates, in each of the three.
 - `fn same_place(sighting: Sighting) -> bool` - Whether an element stands exactly where a pick saw it: the same point, and the same direction when both have one - facing the same way for a face, either way along an edge - each within the bend of the line an edge is drawn as ([`Bend`]).
+
+## `qymcad_rebuild::saved`
+
+The bodies a file of an earlier schema kept, and how the first rebuild of the opened file tells where it makes them
+
+- `pub struct SavedBodies` - THE VOLUMES OF THE BODIES A FILE OF AN EARLIER SCHEMA KEPT, by body: what the first rebuild of the opened file compares the bodies it makes with ([`crate::Rebuilder::compare_with`]).
+- `pub enum BodyChange` - How a body the first rebuild made stands off the one the file kept.
+- `pub struct Otherwise` - One body of a node made otherwise than the file kept it.
+- `impl SavedBodies`
+  - `pub fn of(shown: &Derived) -> SavedBodies` - The volumes of the meshes of the solid bodies `shown` holds: the derived data a file of an earlier schema shows until its rebuild lands ([`Derived::shown_until_rebuilt`]).
+  - `pub fn otherwise_in(&self, derived: &Derived) -> Vec<Otherwise>` - Every body of a node `derived` built that it makes otherwise than the file kept it, by body: what the first rebuild of the opened file says at those nodes.
+  - `pub(crate) fn otherwise(&self, nodes: &BTreeMap<Id<Node>, NodeDerived>, bodies: &BTreeMap<BodyKey, BodyDerived>) -> Vec<Otherwise>` - Every body of a node built in `nodes` that `bodies` makes otherwise than the file kept it, by body.
+  - `pub(crate) fn past(&self, derived: &Derived) -> SavedBodies` - The bodies left to compare after a run that derived `derived`: those of the nodes it did not build.
 
 ## `qymcad_rebuild::sketch`
 

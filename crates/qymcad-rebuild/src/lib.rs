@@ -49,6 +49,7 @@ mod key;
 mod land;
 mod letters;
 mod mesh_edges;
+mod note;
 mod opened;
 mod pass;
 mod pattern;
@@ -59,6 +60,7 @@ mod rebuilder;
 mod refusal;
 mod report;
 mod resolve;
+mod saved;
 mod sketch;
 mod translate;
 mod wave;
@@ -70,9 +72,9 @@ pub use cache::{CACHE_VERSION, CacheRefusal};
 pub use chain::{part_body_after, part_body_of, passed_on};
 pub use derive::{EmbeddedFiles, RebuildWatch, derive};
 pub use derived::{
-    AssemblyDerived, AssemblyFault, BodyDerived, DatumPlace, Derived, DerivedRev, Found, FoundBy, Kept, KeptNote,
-    NodeDerived, NodeNote, NodeOutcome, PieceAt, PieceMemo, SavedBodies, SettledCopy, ShapeHeld, Sheetness,
-    SketchDerived, SketchSettled, SlotOf, SurfacePlace, TangentPlaces, ToLay, UnbuiltCause,
+    AssemblyDerived, AssemblyFault, BodyDerived, DatumPlace, Derived, DerivedRev, Found, FoundBy, Kept, NodeDerived,
+    NodeOutcome, PieceAt, PieceMemo, SettledCopy, ShapeHeld, Sheetness, SketchDerived, SketchSettled, SlotOf,
+    SurfacePlace, TangentPlaces, ToLay, UnbuiltCause,
 };
 pub use export::{ExportItem, ExportSet, ExportShape, ExportTarget, export_set};
 pub use first_names::{MadeBody, earliest_consumed, first_names, made_bodies};
@@ -84,9 +86,11 @@ pub use interference::{
     Interference, InterferenceAnswer, InterferenceAsk, InterferenceMemo, Interferences, interference,
 };
 pub use key::RecipeKey;
+pub use note::{KeptNote, NodeNote};
 pub use opened::{KeptShape, ShownBody, shown_body};
 pub use plan::{RebuildPlan, Wave, plan};
 pub use rebuilder::{BodyAsk, Moved, RebuildLanding, Rebuilder, Rebuilt, RunHolds, StopOutcome, Wanted};
 pub use refusal::RebuildRefusal;
 pub use report::{NodeFailure, Rebound, RebuildEnd, RebuildReport};
+pub use saved::{BodyChange, Otherwise, SavedBodies};
 pub use translate::{body_operation, values_read};

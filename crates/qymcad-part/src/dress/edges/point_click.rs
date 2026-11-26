@@ -52,7 +52,7 @@ pub(super) fn point_at_click(click: Click<'_, '_>, answer: HitAnswer, at: PointK
     let value = put.value;
     let mut next = state.clone();
     if !next.values(at.edges).contains(&value) {
-        let current = next.sets.get(at.edges).map_or(0, qymcad_tool::SlotSets::current);
+        let current = next.current_set(at.edges);
         next.slots.entry(at.edges.clone()).or_default().values_in_set_mut(current).push(value);
     }
     let points = next.slots.entry(at.points.clone()).or_default();

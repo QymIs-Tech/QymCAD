@@ -56,9 +56,10 @@ pub(super) fn filled(host: &mut ToolHost, fill: DescribedFill, view: &HostView<'
             into_the_set(held, &fill.slot, InTheSet { values, current, most, query: fill.query.clone(), found });
         }
         Some(_) | None => {
+            // the description stands for the slot only where it takes every value the description found
             let slot = match &fill.query {
-                Some(query) => SlotFill::described(values, query.clone()),
-                None => SlotFill::of(values),
+                Some(query) if values.len() == found => SlotFill::described(values, query.clone()),
+                Some(_) | None => SlotFill::of(values),
             };
             let _was = held.state.slots.insert(fill.slot.clone(), slot);
             drop_item(held, &fill.slot, None);
@@ -86,32 +87,8 @@ struct InTheSet {
 /// description go, the others keep theirs.
 fn into_the_set(held: &mut super::HeldTool, slot: &crate::SlotKey, found: InTheSet) {
     let InTheSet { values, current, most, query, found } = found;
-    let moved_from: Vec<u32> = held.state.sets.get(slot).map_or_else(Vec::new, |sets| {
-        let now = held.state.values(slot);
-        values.iter().filter(|value| now.contains(value)).map(|value| sets.set_of(value)).collect()
-    });
-    let kept: Vec<crate::SetDescription> = held.state.slots.get(slot).map_or_else(Vec::new, |fill| {
-        fill.sets_described()
-            .iter()
-            .filter(|one| one.set != current && !moved_from.contains(&one.set))
-            .cloned()
-            .collect()
-    });
-    let now = held.state.values(slot).to_vec();
-    let places: Vec<usize> = match held.state.sets.get(slot) {
-        Some(sets) => {
-            (0..now.len()).filter(|at| now.get(*at).is_some_and(|value| sets.set_of(value) == current)).collect()
-        }
-        None => Vec::new(),
-    };
-    for at in places.into_iter().rev() {
-        if let Some(fill) = held.state.slots.get_mut(slot)
-            && at < fill.values().len()
-        {
-            let _out = fill.values_in_set_mut(current).remove(at);
-        }
-        drop_item(held, slot, Some(at));
-    }
+    let kept = descriptions_kept(&held.state, slot, current, &values);
+    empty_the_set(held, slot, current);
     let mut all = held.state.values(slot).to_vec();
     for value in &values {
         if all.len() < most && !all.contains(value) {
@@ -135,5 +112,45 @@ fn into_the_set(held: &mut super::HeldTool, slot: &crate::SlotKey, found: InTheS
         for value in values.into_iter().filter(|value| all.contains(value)) {
             sets.put(value, current);
         }
+    }
+}
+
+/// The descriptions of the sets of `slot` that stay as `values` go into the set `current`: every one but that set's
+/// and those of the sets a value found moves out of.
+fn descriptions_kept(
+    state: &crate::ToolState,
+    slot: &crate::SlotKey,
+    current: u32,
+    values: &[SlotValue],
+) -> Vec<crate::SetDescription> {
+    let moved_from: Vec<u32> = state.sets.get(slot).map_or_else(Vec::new, |sets| {
+        let now = state.values(slot);
+        values.iter().filter(|value| now.contains(value)).map(|value| sets.set_of(value)).collect()
+    });
+    state.slots.get(slot).map_or_else(Vec::new, |fill| {
+        fill.sets_described()
+            .iter()
+            .filter(|one| one.set != current && !moved_from.contains(&one.set))
+            .cloned()
+            .collect()
+    })
+}
+
+/// The values of the set `current` of `slot` taken out one by one from the last, each with its own numbers.
+fn empty_the_set(held: &mut super::HeldTool, slot: &crate::SlotKey, current: u32) {
+    let now = held.state.values(slot).to_vec();
+    let places: Vec<usize> = match held.state.sets.get(slot) {
+        Some(sets) => {
+            (0..now.len()).filter(|at| now.get(*at).is_some_and(|value| sets.set_of(value) == current)).collect()
+        }
+        None => Vec::new(),
+    };
+    for at in places.into_iter().rev() {
+        if let Some(fill) = held.state.slots.get_mut(slot)
+            && at < fill.values().len()
+        {
+            let _out = fill.values_in_set_mut(current).remove(at);
+        }
+        drop_item(held, slot, Some(at));
     }
 }

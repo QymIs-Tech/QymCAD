@@ -27,7 +27,7 @@ use crate::imports::ImportReads;
 use crate::pass::Pass;
 use crate::plan::plan_of;
 use crate::sketch::foreign_seat;
-use crate::{BodyKey, Derived, NodeDerived, NodeNote, NodeOutcome, RebuildEnd, SavedBodies};
+use crate::{BodyKey, Derived, NodeDerived, NodeNote, RebuildEnd, SavedBodies};
 
 /// THE FILES A DOCUMENT EMBEDS, read by the program's readers: the pieces of its mesh files and the exact format of
 /// its model files. The rebuild reads no file format itself; the session hands it this door.
@@ -220,24 +220,16 @@ fn solved(pass: &Pass<'_>, watch: &RebuildWatch<'_>, held: Held) -> Solved {
     Solved { assembly, settle: if moved { Settle::Again } else { Settle::Settled } }
 }
 
-/// Every body this pass made whose volume stands off the one a file of an earlier schema kept of it said at its node
-/// ([`NodeNote::RebuiltOtherwise`]).
+/// Every body of a node this pass built that it made otherwise than a file of an earlier schema kept it, said at
+/// its node by its slot ([`NodeNote::RebuiltOtherwise`]).
 fn say_otherwise(
     nodes: &mut BTreeMap<Id<qymcad_doc::Node>, NodeDerived>,
     bodies: &BTreeMap<BodyKey, crate::BodyDerived>,
     saved: &SavedBodies,
 ) {
-    for key in bodies.keys() {
-        let Some(was) = saved.volume(*key) else { continue };
-        let Some(body) = bodies.get(key) else { continue };
-        let now = qymcad_math::Volume::mm3(body.built.mesh().volume());
-        if !SavedBodies::otherwise(was, now) {
-            continue;
-        }
-        if let Some(derived) = nodes.get_mut(&key.node)
-            && matches!(derived.outcome, NodeOutcome::Built)
-        {
-            derived.notes.push(NodeNote::RebuiltOtherwise { saved: was, now });
+    for off in saved.otherwise(nodes, bodies) {
+        if let Some(derived) = nodes.get_mut(&off.key.node) {
+            derived.notes.push(NodeNote::RebuiltOtherwise { slot: off.key.slot, change: off.change });
         }
     }
 }

@@ -157,7 +157,7 @@ fn compare(driver: &mut Driver, expected: &Outcome, before: &Snapshot, slack: &m
             }
         }
         Outcome::Datum(want) => match measure_like(driver, expected) {
-            Some(Outcome::Datum(got)) => compare_datum(want, &got, out),
+            Some(Outcome::Datum(got)) => compare_datum(Against { want, got: &got }, out),
             Some(_) | None => out.push(Mismatch::Nothing),
         },
         Outcome::Body(_)
@@ -253,10 +253,11 @@ fn last_datum(driver: &Driver) -> Option<DatumOutcome> {
         .flatten()
 }
 
-/// The datum `got` against `want`: the same level, and standing where it is wanted - a plane holding the plane wanted,
+/// The datum `pair.got` against `pair.want`: the same level, and standing where it is wanted - a plane holding the plane wanted,
 /// an axis through the points of the one wanted and parallel to it, a point at the point - within the sameness of a
 /// point, the axes parallel within `tol::PARALLEL`.
-fn compare_datum(want: &DatumOutcome, got: &DatumOutcome, out: &mut Vec<Mismatch>) {
+fn compare_datum(pair: Against<&DatumOutcome>, out: &mut Vec<Mismatch>) {
+    let Against { want, got } = pair;
     if want.level != got.level {
         out.push(Mismatch::DatumLevel { expected: want.level, found: got.level });
     }

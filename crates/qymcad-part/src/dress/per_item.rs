@@ -246,24 +246,35 @@ pub(super) fn by_description<T>(
             .map(|element| element.sub.name())
             .collect();
         let mut kept = Vec::with_capacity(out.len());
-        let mut theirs = None;
+        let mut theirs = Vec::new();
         for mut record in out {
             let of_set = picks_named(edge(&mut record))
                 .is_some_and(|picks| !picks.is_empty() && picks.iter().all(|pick| names.contains(&pick.name)));
             if of_set {
-                theirs = theirs.or(Some(record));
+                theirs.push(record);
             } else {
                 kept.push(record);
             }
         }
-        if let Some(mut record) = theirs {
+        // one record of the set names it by its description; records of its edges each with sizes of their own (the
+        // legs of a bevel given per edge) stay as they are, which a description cannot carry
+        if theirs.len() == 1
+            && let Some(mut record) = theirs.pop()
+        {
             *edge(&mut record) =
                 TopoRef { query: kit::as_edges(&one.query), expect: qymcad_doc::Cardinality::AtLeastOne };
             kept.push(record);
         }
+        kept.append(&mut theirs);
         out = kept;
     }
     out
+}
+
+/// Whether `record` names a set by its description: neither edges picked nor the edges of a face (a seam the menu of a
+/// pick gave).
+fn described(record: &TopoRef) -> bool {
+    picks_named(record).is_none() && face_of_set(record).is_none()
 }
 
 /// The box set of each record read back (`groups`, by its number), a record naming its edges by a description given a
@@ -272,9 +283,9 @@ pub(super) fn groups_apart(records: &[&TopoRef], groups: Vec<u32>) -> Vec<u32> {
     let mut next = groups.iter().max().map_or(0, |most| most + 1);
     let mut out = groups;
     for at in 0..records.len() {
-        let described =
-            records.get(at).is_some_and(|record| picks_named(record).is_none() && face_of_set(record).is_none());
-        if described && let Some(group) = out.get_mut(at) {
+        if records.get(at).is_some_and(|record| described(record))
+            && let Some(group) = out.get_mut(at)
+        {
             *group = next;
             next += 1;
         }
@@ -291,7 +302,7 @@ pub(super) fn lay_sets_described(state: &mut ToolState, slot: &SlotKey, laid: Se
     for at in 0..laid.records.len() {
         let Some(record) = laid.records.get(at) else { continue };
         let Some(group) = laid.groups.get(at) else { continue };
-        if picks_named(record).is_none() && face_of_set(record).is_none() && !holding.contains(group) {
+        if described(record) && !holding.contains(group) {
             holding.push(*group);
         }
     }
@@ -305,7 +316,7 @@ pub(super) fn describe_sets(state: &mut ToolState, slot: &SlotKey, laid: SetsLai
     for at in 0..laid.records.len() {
         let Some(record) = laid.records.get(at) else { continue };
         let Some(group) = laid.groups.get(at) else { continue };
-        if picks_named(record).is_some() || face_of_set(record).is_some() {
+        if !described(record) {
             continue;
         }
         // a slot every set of which is described holds the body until the reopen names their edges

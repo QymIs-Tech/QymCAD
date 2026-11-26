@@ -227,7 +227,7 @@ fn catalogue_rows() -> Vec<Row> {
         // past R0 = 0.5 / (2 - sqrt 2) the body is cut still by the rounded half-spaces of all three edges: the back
         // and right roundings meet at x = y over the line where the three creases meet, the bevel's rounding stays a
         // patch of three sides; the Common of the back with the bevel's rounding and of the bevel's with the right
-        // (36 runs to 3.5e-7), the closed form of the mitres below R0 to 1e-11
+        // (36 runs of the boolean to 3.5e-7), the closed form of the mitres below R0 to 1e-11
         Row {
             name: "the top edges of a bevelled corner rounded R2, the bevel's edge shorter than its radius",
             body: Body::Bevelled,
@@ -489,8 +489,8 @@ fn every_class_of_input_blends_exact_sound_within_the_ceiling_and_the_same_twice
         if !matches!(sound, Answer::Validity(Validity::Sound)) {
             faults.push(format!("{}: {sound:?}", row.name));
         }
-        // closed and whole: no edge bounds one face only, and V - (E - D) + F - (W - F) = 2 (S - H): a genus-0 body 2, the
-        // tube a ring of one handle 0, whatever edges of no length a pole leaves and inner loops a face has
+        // closed and whole: no edge bounds one face only, and V - (E - D) + F - (W - F) = 2 (S - H): a genus-0 body 2,
+        // the tube a ring of one handle 0, whatever edges of no length a pole leaves and inner loops a face has
         if let Answer::Topology(t) = k.ask(&Question::Topology { body: BodyKey::from_bits(OUT) }) {
             let handles = match row.body {
                 Body::Tube => 1,

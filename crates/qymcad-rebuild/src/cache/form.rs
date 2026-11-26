@@ -12,7 +12,7 @@ use qymcad_doc::{
 use qymcad_kernel_port::{
     BodyVertex, EdgeEnds, EdgeLine, EdgeName, GeomQuality, Junction, LandingNote, Lean, MeetingEdge, SurfaceKind,
 };
-use qymcad_math::{AxisLine, Frame3, Length, Point3, Relative, Rgb, Unit3};
+use qymcad_math::{AxisLine, Frame3, Length, Point3, Relative, Rgb, Unit3, Volume};
 use qymcad_mesh::{Built, EdgeCircle, EdgeShape, FaceTriangles, MeshEdge};
 use qymcad_ops::ProjectedEdge;
 use serde::{Deserialize, Serialize};
@@ -21,13 +21,15 @@ use super::packed::{CachedMesh, points_of, points_text, triangles_of, triangles_
 use super::solve::CachedAssembly;
 
 mod found;
+mod notes;
 
 use crate::derived::{LighterMemo, SeenAt, Witness};
 use crate::{
-    BodyDerived, BodyKey, DatumPlace, Found, KeptNote, NodeDerived, NodeNote, NodeOutcome, PieceAt, PieceMemo,
-    RecipeKey, ShapeHeld, Sheetness, SketchDerived, SketchSettled, ToLay, UnbuiltCause,
+    BodyChange, BodyDerived, BodyKey, DatumPlace, Found, KeptNote, NodeDerived, NodeNote, NodeOutcome, PieceAt,
+    PieceMemo, RecipeKey, ShapeHeld, Sheetness, SketchDerived, SketchSettled, ToLay, UnbuiltCause,
 };
 use found::{CachedFound, by_of, found_by};
+use notes::CachedNote;
 
 /// 128 bits as two halves: a key or a stamp.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -138,27 +140,6 @@ enum CachedOutcome {
     NotReached,
 }
 
-/// A yellow note of a node.
-#[derive(Clone, Serialize, Deserialize)]
-enum CachedNote {
-    SteppedBack { share: f64 },
-    RanOut { share: f64 },
-    EdgesDropped { asked: u32, dropped: Vec<NameId> },
-    FoundByPlace { was: NameId, now: NameId },
-    Kept(CachedKept),
-    InnerRoundingSharp { edges: u32 },
-    RebuiltOtherwise { saved: f64, now: f64 },
-}
-
-/// A warning the file of the released program kept, as the cache keeps it.
-#[derive(Clone, Copy, Serialize, Deserialize)]
-enum CachedKept {
-    EdgesDropped { asked: u32, dropped: u32 },
-    FoundByPlace,
-    KeptAsItCame,
-    SteppedBack,
-}
-
 /// Where a piece stood.
 #[derive(Clone, Copy, Serialize, Deserialize)]
 struct CachedPiece {
@@ -195,38 +176,6 @@ impl CachedNode {
                 CachedOutcome::NotReached
             }
         };
-        let mut notes = Vec::new();
-        for note in &derived.notes {
-            match note {
-                NodeNote::Landing(LandingNote::SteppedBack { by }) => {
-                    notes.push(CachedNote::SteppedBack { share: by.share });
-                }
-                NodeNote::Landing(LandingNote::EdgesDropped { asked, dropped }) => {
-                    notes.push(CachedNote::EdgesDropped { asked: *asked, dropped: dropped.clone() });
-                }
-                NodeNote::Landing(LandingNote::RanOut { over }) => {
-                    notes.push(CachedNote::RanOut { share: over.share });
-                }
-                // a body kept as it came is held as built, with the warning of it kept: the reason the door gave is not
-                // held, and opened again it is not laid anew
-                NodeNote::Landing(LandingNote::KeptAsItCame { .. }) => {
-                    notes.push(CachedNote::Kept(CachedKept::KeptAsItCame));
-                }
-                NodeNote::Landing(LandingNote::InnerRoundingSharp { edges }) => {
-                    notes.push(CachedNote::InnerRoundingSharp { edges: *edges });
-                }
-                NodeNote::FoundByPlace { was, now } => notes.push(CachedNote::FoundByPlace { was: *was, now: *now }),
-                NodeNote::RebuiltOtherwise { saved, now } => {
-                    notes.push(CachedNote::RebuiltOtherwise { saved: saved.mm3, now: now.mm3 });
-                }
-                NodeNote::Kept(kept) => notes.push(CachedNote::Kept(match *kept {
-                    KeptNote::EdgesDropped { asked, dropped } => CachedKept::EdgesDropped { asked, dropped },
-                    KeptNote::FoundByPlace => CachedKept::FoundByPlace,
-                    KeptNote::KeptAsItCame => CachedKept::KeptAsItCame,
-                    KeptNote::SteppedBack => CachedKept::SteppedBack,
-                })),
-            }
-        }
         if matches!(outcome, CachedOutcome::NotReached) {
             *owed = Owed::Run;
         }
@@ -234,7 +183,7 @@ impl CachedNode {
             node,
             recipe: Bits::of(derived.recipe.bits()),
             outcome,
-            notes,
+            notes: derived.notes.iter().map(CachedNote::of).collect(),
             outputs: derived.outputs.iter().map(|k| CachedKey::of(*k)).collect(),
             resolved: derived
                 .resolved
@@ -259,37 +208,10 @@ impl CachedNode {
             }
             CachedOutcome::NotReached => NodeOutcome::Unbuilt { cause: UnbuiltCause::Stopped },
         };
-        let notes = self
-            .notes
-            .into_iter()
-            .map(|note| match note {
-                CachedNote::SteppedBack { share } => {
-                    NodeNote::Landing(LandingNote::SteppedBack { by: Relative { share } })
-                }
-                CachedNote::EdgesDropped { asked, dropped } => {
-                    NodeNote::Landing(LandingNote::EdgesDropped { asked, dropped })
-                }
-                CachedNote::RanOut { share } => NodeNote::Landing(LandingNote::RanOut { over: Relative { share } }),
-                CachedNote::FoundByPlace { was, now } => NodeNote::FoundByPlace { was, now },
-                CachedNote::RebuiltOtherwise { saved, now } => NodeNote::RebuiltOtherwise {
-                    saved: qymcad_math::Volume::mm3(saved),
-                    now: qymcad_math::Volume::mm3(now),
-                },
-                CachedNote::InnerRoundingSharp { edges } => {
-                    NodeNote::Landing(LandingNote::InnerRoundingSharp { edges })
-                }
-                CachedNote::Kept(kept) => NodeNote::Kept(match kept {
-                    CachedKept::EdgesDropped { asked, dropped } => KeptNote::EdgesDropped { asked, dropped },
-                    CachedKept::FoundByPlace => KeptNote::FoundByPlace,
-                    CachedKept::KeptAsItCame => KeptNote::KeptAsItCame,
-                    CachedKept::SteppedBack => KeptNote::SteppedBack,
-                }),
-            })
-            .collect();
         let derived = NodeDerived {
             recipe: RecipeKey::from_bits(self.recipe.get()),
             outcome,
-            notes,
+            notes: self.notes.into_iter().map(CachedNote::read).collect(),
             outputs: self.outputs.into_iter().map(CachedKey::key).collect(),
             resolved: self.resolved.into_iter().map(|f| Found { was: f.was, now: f.now, by: by_of(f.by) }).collect(),
             pieces: PieceMemo { pieces: self.pieces.into_iter().map(|p| PieceAt { slot: p.slot, at: p.at }).collect() },

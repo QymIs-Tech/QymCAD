@@ -1,7 +1,8 @@
 //! ROUNDING EVERY TOP EDGE OF A PLATE OF POCKETS DOES WORK AS ITS EDGES: a plate (8 n)^2 x 10 with n x n pockets 4 wide
 //! and 3 deep on a pitch of 8, every edge of its top rounded R0.5, at n = 4 and n = 8 - its edges grow 3.82 times, and
 //! no kind of the blend's work (the pairs of stripes the kernel looked at, the curves it hatched, the faces it read)
-//! grows more than 6 times, where looking at every pair grew 14-15 times. Both plates land at their volumes.
+//! grows more than 6 times: the work goes as the edges, not as their pairs (15 times). Both plates land at their
+//! volumes.
 
 use qymcad_kernel_port::{Combine, EdgeChoice, Intent, NameId};
 use qymcad_math::work::{WorkDone, WorkKind, counted};

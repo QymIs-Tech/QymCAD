@@ -14,11 +14,10 @@ use qymcad_doc::{
     AnyId, BodyRef, BodySlot, ComponentRec, DocKey, DocRev, DocState, DocView, EntityRec, Id, ItemRef, NameId,
     NameTable, Node, PlaceHint, ProjectionRec, Refusal, SketchRec, SourceRec,
 };
-use qymcad_kernel_port::{BodyVertex, EdgeLine, GeomQuality, LandingNote, SurfaceKind};
+use qymcad_kernel_port::{BodyVertex, EdgeLine, GeomQuality, SurfaceKind};
 use qymcad_math::{AxisLine, Frame3, Plane, Point3, Rgb, Unit3};
 use qymcad_mesh::Built;
 use qymcad_ops::ProjectedEdge;
-use qymcad_phrase::{Arg, Measure, Phrase, Precision, Said, Tone, key};
 
 mod lighter;
 mod settled;
@@ -31,7 +30,7 @@ pub use solved::{AssemblyDerived, AssemblyFault, SlotOf, SurfacePlace, TangentPl
 pub(crate) use witness::{SeenAt, Witness, Witnesses};
 
 use crate::resolve::{BodyPools, Live};
-use crate::{BodyKey, RebuildReport, RecipeKey};
+use crate::{BodyKey, NodeNote, RebuildReport, RecipeKey};
 
 /// The number of a derived revision: it grows with every pass, so a view cache keyed by it follows every rebuild.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
@@ -208,129 +207,6 @@ pub(crate) enum Stands {
     Kept,
     /// It is built again.
     Redo,
-}
-
-/// A yellow note of a node.
-#[derive(Clone, Debug, PartialEq)]
-pub enum NodeNote {
-    /// The kernel built the node, but not wholly as asked.
-    Landing(LandingNote),
-    /// A warning the file of the released program kept from its last rebuild, for a node the file's own bodies stand
-    /// for: the released program showed it on opening, and so does the first run, until the node is built again.
-    Kept(KeptNote),
-    /// A reference whose name was gone was taken by the one element standing exactly where it was picked.
-    FoundByPlace {
-        /// The name it held.
-        was: NameId,
-        /// The name found there.
-        now: NameId,
-    },
-    /// A body of a file of an earlier schema this build rebuilt otherwise than the file saved it: its volume stands
-    /// past the step of a document's volumes off the volume of the mesh the file kept.
-    RebuiltOtherwise {
-        /// The volume of the mesh the file kept.
-        saved: qymcad_math::Volume,
-        /// The volume of the body this build made.
-        now: qymcad_math::Volume,
-    },
-}
-
-impl Said for NodeNote {
-    fn phrase(&self) -> Phrase {
-        match self {
-            NodeNote::Landing(note) => note.phrase(),
-            NodeNote::Kept(note) => note.phrase(),
-            NodeNote::FoundByPlace { .. } => Phrase::new(key!("rebuild-found-by-place")),
-            NodeNote::RebuiltOtherwise { saved, now } => Phrase::new(key!("rebuild-rebuilt-otherwise"))
-                .with("saved", Arg::Number(Measure { value: saved.mm3, precision: Precision::Hundredths }))
-                .with("now", Arg::Number(Measure { value: now.mm3, precision: Precision::Hundredths })),
-        }
-    }
-
-    fn tone(&self) -> Tone {
-        match self {
-            NodeNote::Landing(note) => note.tone(),
-            NodeNote::Kept(_) | NodeNote::FoundByPlace { .. } | NodeNote::RebuiltOtherwise { .. } => Tone::Warning,
-        }
-    }
-}
-
-/// How far the volume of a body rebuilt may stand off the volume of the mesh a file of an earlier schema kept of it
-/// before it is said rebuilt otherwise: the two are tessellations of one shape at the same quality, and the step of a
-/// document holds its volumes to 0.5 % (the largest seen 0.278 %).
-const REBUILT_WITHIN: f64 = 0.005;
-
-/// THE VOLUMES OF THE BODIES A FILE OF AN EARLIER SCHEMA KEPT, by body: what the first rebuild of the opened file
-/// compares the bodies it makes with ([`crate::Rebuilder::compare_with`]).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct SavedBodies {
-    volumes: BTreeMap<BodyKey, qymcad_math::Volume>,
-}
-
-impl SavedBodies {
-    /// The volumes of the meshes of the bodies `shown` holds: the derived data a file of an earlier schema shows
-    /// until its rebuild lands ([`Derived::shown_until_rebuilt`]).
-    #[must_use]
-    pub fn of(shown: &Derived) -> SavedBodies {
-        let mut volumes = BTreeMap::new();
-        for key in shown.bodies().keys() {
-            if let Some(body) = shown.bodies().get(key)
-                && body.sheet == Sheetness::Solid
-            {
-                volumes.insert(*key, qymcad_math::Volume::mm3(body.built.mesh().volume()));
-            }
-        }
-        SavedBodies { volumes }
-    }
-
-    /// The volume the file kept of `body`, where it kept one.
-    #[must_use]
-    pub fn volume(&self, body: BodyKey) -> Option<qymcad_math::Volume> {
-        self.volumes.get(&body).copied()
-    }
-
-    /// Whether `now` stands past [`REBUILT_WITHIN`] off `saved`.
-    #[must_use]
-    pub fn otherwise(saved: qymcad_math::Volume, now: qymcad_math::Volume) -> bool {
-        (now.mm3 - saved.mm3).abs() > REBUILT_WITHIN * saved.mm3.abs().max(f64::MIN_POSITIVE)
-    }
-}
-
-/// A WARNING THE RELEASED PROGRAM KEPT IN ITS FILE beside a node (`node_warnings`), in the words it said it with. The
-/// file holds the kind and, for dropped edges, the counts, not the names or the share a rebuild of this build gives,
-/// so the note is said by the released words.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum KeptNote {
-    /// `dropped` of the `asked` edges of a blend could not be taken; the rest were.
-    EdgesDropped {
-        /// The edges asked.
-        asked: u32,
-        /// The edges left out.
-        dropped: u32,
-    },
-    /// A reference was taken by its place, not by its name.
-    FoundByPlace,
-    /// A body brought in from a file could not be repaired and is kept as it came.
-    KeptAsItCame,
-    /// A blend was built a hair short of its size.
-    SteppedBack,
-}
-
-impl Said for KeptNote {
-    fn phrase(&self) -> Phrase {
-        match self {
-            KeptNote::EdgesDropped { asked, dropped } => Phrase::new(key!("warn-edges-dropped"))
-                .with("asked", Arg::count(*asked))
-                .with("dropped", Arg::count(*dropped)),
-            KeptNote::FoundByPlace => Phrase::new(key!("warn-ref-found-by-place")),
-            KeptNote::KeptAsItCame => Phrase::new(key!("warn-import-kept-as-it-came")),
-            KeptNote::SteppedBack => Phrase::new(key!("warn-built-stepped-back")),
-        }
-    }
-
-    fn tone(&self) -> Tone {
-        Tone::Warning
-    }
 }
 
 /// A reference that resolved to another name than it held.

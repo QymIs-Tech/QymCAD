@@ -353,9 +353,8 @@ fn put_value(held: &mut HeldTool, put: SlotPut, how: Put) -> Result<(), HostSaid
     let takes = slot.takes;
     let key = put.slot.clone();
     // the set the value goes into, or the set of the value let go: only that set's description lets go
-    let sets = held.state.sets.get(&put.slot);
-    let current = sets.map_or(0, crate::SlotSets::current);
-    let its_set = sets.map_or(current, |sets| sets.set_of(&put.value));
+    let current = held.state.current_set(&put.slot);
+    let its_set = held.state.sets.get(&put.slot).map_or(current, |sets| sets.set_of(&put.value));
     // the values are taken to change only where they change: a value held again or a slot full keeps the description
     let fill = held.state.slots.entry(put.slot).or_default();
     if let Some(at) = fill.values().iter().position(|v| *v == put.value) {
@@ -604,7 +603,7 @@ pub(super) fn esc(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect> {
     }
     match held.tool.back(&held.state) {
         Back::Released(slot) => {
-            let last_set = held.state.set_at(&slot, None);
+            let last_set = held.state.set_at(&slot, crate::ValueAt::Last);
             if let Some(fill) = held.state.slots.get_mut(&slot) {
                 fill.values_in_set_mut(last_set).pop();
                 let last = fill.values().len();

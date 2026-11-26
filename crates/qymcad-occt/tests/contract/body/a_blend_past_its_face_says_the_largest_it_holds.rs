@@ -198,7 +198,7 @@ fn rows() -> Vec<Row> {
 /// section A = (R + w) s / 2 - R^2 acos((R - w) / R) / 2, s^2 = R^2 - (R - w)^2, w = 2, taken 20 long.
 const WALL_R2_02_KEPT: f64 = 382.490_747;
 /// What the wall keeps with the same edge R2.02 kept on its surface: the ball tangent to the front and to the plane of
-/// the top, cut by the back face beyond the top it eats.
+/// the top, cut by the back face beyond the top it eats: the segment of the ball's circle the back plane cuts off.
 const WALL_R2_02_CUT: f64 = 382.486_787;
 /// What a block of 10 keeps of its 1000 with its top front edge rounded R12 through both far edges: the segment of the
 /// circle of R12 through the two far edges, 10 sqrt 2 apart, taken off the square half, 10 long.

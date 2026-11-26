@@ -19,11 +19,10 @@ impl ToolState {
     pub fn item_number(&self, slot: &SlotKey, grouping: crate::Grouping, item: u32) -> u32 {
         match grouping {
             crate::Grouping::Each => item,
-            crate::Grouping::BySet => {
-                let value = usize::try_from(item).ok().and_then(|at| self.values(slot).get(at));
-                let sets = self.sets.get(slot);
-                value.and_then(|value| sets.map(|sets| sets.set_of(value))).unwrap_or(0)
-            }
+            crate::Grouping::BySet => match usize::try_from(item) {
+                Ok(at) => self.set_at(slot, crate::ValueAt::Place(at)),
+                Err(_) => self.current_set(slot),
+            },
         }
     }
 

@@ -27,7 +27,7 @@ The geometry algebra of the program and its shared numerical engines: one type p
 - `Frame3::from_normal`, `Frame3::world_aligned`, `Frame3::from_axes`, `Frame3::turn_from_default`, `Frame3::seat_turned` - the one rule for the in-plane axes of a normal, the frame a sketch is seated on a face by, the seat on a datum plane turned as the datum is, a frame from a hint
 - `Frame3::lift`, `Frame3::project`, `Frame3::depth`, `Frame3::placement`, `Frame3::moved` - 2D coordinates of a frame's plane to space and back, a frame carried by a placement
 - `Box2::of_points`, `Box2::with`, `Box2::meets`, `Box2::size`, `Box2::centre`, `Span2::centre`, `Box3::of_points`, `Box3::with`, `Box3::union`, `Span3::union`, `Span3::corners`, `Box3::centre`, `Box3::diagonal` - boxes in the plane and in space, the eight corners of a box; an empty box is its own state
-- `tol` - every tolerance constant of the program, each with its reason, e.g. `tol::SAME_POINT`, `tol::WELD`, `tol::SKETCH_WELD` (the weld of a sketch's regions), `tol::PARALLEL`, `tol::WALLS_ONE_WAY`
+- `tol` - every tolerance constant of the program, each with its reason, e.g. `tol::SAME_POINT`, `tol::WELD`, `tol::SKETCH_WELD` (the weld of a sketch's regions), `tol::PARALLEL`, `tol::WALLS_ONE_WAY`, `tol::REBUILT_WITHIN` (a body rebuilt standing as the file kept it)
 - `tol::touch_for_radius`, `tol::sag_for_radius`, `tol::sag_on_screen` - the touch distance of curves and the sag a curve is laid with, by radius, and the sag a curve is drawn with at the scale of a view
 - `linalg::solve_spd` - a symmetric positive definite sparse system, by Cholesky
 - `linalg::least_squares`, `linalg::Equations` - the least-norm least-squares solution through the SVD
