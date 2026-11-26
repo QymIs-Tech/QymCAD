@@ -40,6 +40,7 @@
 #include <algorithm>
 
 #include "common.hpp"
+#include "shell.hpp"
 
 
 #include <NCollection_List.hxx>
@@ -48,8 +49,6 @@
 
 // --- the shell -------------------------------------------------------------------------------------------------------
 
-/// The tolerance the offset of a shell joins its faces within: the first two configurations of the thick solid.
-constexpr double SHELL_JOIN_TOLERANCE = 1.0e-3;
 /// The looser tolerance of the third configuration, with the internal edges removed: what the first two do not close.
 constexpr double SHELL_LOOSE_TOLERANCE = 1.0e-2;
 
@@ -131,23 +130,17 @@ static bool keeps_the_outside(const QymShape& body, const QymShape& made, const 
     return !wall.IsOut(kept.CornerMin()) && !wall.IsOut(kept.CornerMax());
 }
 
-/// THE WALLS ASKED OF A THICK SOLID: the body, the faces opened, the signed offset (below zero inward), and the lanes
-/// its volumes are measured on.
-struct Walls {
-    const QymShape& body;
-    const QymShapeList& open;
-    double offset;
-    QymParallel lanes;
-};
-
-/// Whether a wall of signed `offset` is a wall and not the blank handed back: inward it holds less than the body,
-/// outward it holds other than the body - the wall alone, the body its cavity, which on a block holds less than the
-/// block (a block 40 x 30 x 10 opened on top, a wall of 1 outward: 2743.46 of 12000 mm^3). A configuration of the thick
-/// solid can report success and hand back the blank: measured on a block of 10 with one top edge rounded R1, opened at
-/// the top, the walls of 0.2 to 0.9 inward came back with the volume of the block, where the next configuration builds
-/// them. Held to "more than the body" outward, every outward wall was refused, and a wall centred on the surface kept
-/// its inner half alone (2424 of 5167.46 mm^3 on that block).
+/// Whether a wall of signed `offset` is a wall and not the blank handed back - a solid, and inward it holds less than
+/// the body, outward it holds other than the body - the wall alone, the body its cavity, which on a block holds less
+/// than the block (a block 40 x 30 x 10 opened on top, a wall of 1 outward: 2743.46 of 12000 mm^3). A configuration of
+/// the thick solid can report success and hand back the blank: measured on a block of 10 with one top edge rounded R1,
+/// opened at the top, the walls of 0.2 to 0.9 inward came back with the volume of the block, where the next
+/// configuration builds them. Held to "more than the body" outward, every outward wall was refused, and a wall centred
+/// on the surface kept its inner half alone (2424 of 5167.46 mm^3 on that block).
 static bool walled_the_way(const QymShape& made, const Walls& walls) {
+    // a wall is a solid: the thick solid hands a block of 20 rounded R2 walled 0.5 outward as faces with no inside,
+    // and the attempts after it take their turn
+    if (qym_kind_of(made.shape) != QymBodyKind::Solid) return false;
     const double before = qym_exact_volume(walls.body, walls.lanes);
     const double after = qym_exact_volume(made, walls.lanes);
     return walls.offset < 0.0 ? after < before - 1e-6 && keeps_the_outside(walls.body, made, walls.open)
@@ -319,14 +312,7 @@ static WallTry by_hand(const QymContext& cx, const Walls& walls, const QymShapeL
             }
             if (on_inner.ShapeType() == TopAbs_FACE) copy.SetOffsetOnFace(TopoDS::Face(on_inner), 0.0);
         }
-        // a fault of the offset is this attempt's failure: the older mode and the attempts after it are still tried
-        try {
-            OCC_CATCH_SIGNALS
-            copy.MakeOffsetShape();
-        } catch (Standard_Failure const&) {
-            return false;
-        }
-        return copy.IsDone() && !copy.Shape().IsNull();
+        return qym_offset_ran(copy);
     };
     BRepOffset_MakeOffset complete;
     BRepOffset_MakeOffset older;
@@ -338,16 +324,13 @@ static WallTry by_hand(const QymContext& cx, const Walls& walls, const QymShapeL
         return wall_refused(
             shell_not_built_by(QymShellStage::Offset, error, "shell/offset", "the faces could not be offset"));
     }
-    TopoDS_Shape other = copy.Shape();
-    if (other.ShapeType() == TopAbs_SHELL) {
-        // the offset hands a shell, which a boolean does not take
-        ShapeFix_Solid fix;
-        other = fix.SolidFromShell(TopoDS::Shell(other));
-        if (other.IsNull())
-            return wall_refused(
-                shell_not_built(QymShellStage::Offset, "shell/offset", "the offset shell did not close into a solid"));
-    } else if (other.ShapeType() != TopAbs_SOLID && other.ShapeType() != TopAbs_COMPSOLID &&
-               other.ShapeType() != TopAbs_COMPOUND) {
+    const TopoDS_Shape other = qym_offset_solid(copy.Shape());
+    if (other.IsNull()) {
+        return wall_refused(
+            shell_not_built(QymShellStage::Offset, "shell/offset", "the offset shell did not close into a solid"));
+    }
+    if (other.ShapeType() != TopAbs_SOLID && other.ShapeType() != TopAbs_COMPSOLID &&
+        other.ShapeType() != TopAbs_COMPOUND) {
         return wall_refused(
             shell_not_built(QymShellStage::Offset, "shell/offset", "the offset is neither a solid nor a shell"));
     }
@@ -374,10 +357,10 @@ static WallTry walls_of(const QymContext& cx, const QymShape& body, const QymSha
     QymResultSpec spec;
     spec.operands.push_back(QymOperand{&body, QymCarry::Everything, "shell"});
     spec.generated = generated;
-    // A WALL THAT SWALLOWS A ROUNDING, either way, is built by hand from the first: the offset of a rounding of radius r
-    // toward a wall of t >= r has no surface, and at t == r (a radius of nought, a degenerated offset) the thick solid
-    // gives a body the checks refuse, while a pro-CAD shell builds a block with an upright edge rounded R2 walled 2
-    // inward with a sharp inner corner
+    // A WALL THAT SWALLOWS A ROUNDING, either way, is built by hand from the first: the offset of a rounding of radius
+    // r toward a wall of t >= r has no surface, and at t == r (a radius of nought, a degenerated offset) the thick
+    // solid gives a body the checks refuse, while a pro-CAD shell builds a block with an upright edge rounded R2 walled
+    // 2 inward with a sharp inner corner
     const QymShapeList rounds = swallowed_rounds(cx, body.shape, open, offset);
     BRepOffset_Error told = BRepOffset_NoError;
     const Walls walls{body, open, offset, cx.parallel};
@@ -388,6 +371,11 @@ static WallTry walls_of(const QymContext& cx, const QymShape& body, const QymSha
     // the roundings taken off and the wall still not built by hand: the thick solid has its turn too
     if (!by.made && !rounds.IsEmpty()) {
         if (std::unique_ptr<QymShape> made = thick_walls(walls, spec, told)) return wall_made(std::move(made));
+    }
+    // neither built: the lid taken off the skin of the whole body, which keeps every rounding at its own place
+    if (!by.made) {
+        std::unique_ptr<QymShape> made = qym_capped_walls(cx, walls, spec);
+        if (made && walled_the_way(*made, walls)) return wall_made(std::move(made));
     }
     return by;
 }
