@@ -100,9 +100,10 @@ fn rows() -> Vec<Row> {
     for overflow in [BlendOverflow::KeepEdge, BlendOverflow::Auto, BlendOverflow::KeepSurface] {
         let surface = overflow == BlendOverflow::KeepSurface;
         // past its face: rolled on the far edge, or on its surface the largest the face holds
-        // past one face: rolled on the far edge kept on its edge, cut by the face beyond kept on its surface
+        // past one face, or past both of a convex edge: rolled on the far edge kept on its edge, cut by the face
+        // beyond each far edge kept on its surface
         let past_one = |rolled: f64, cut: f64| Comes::LandsKeeping(if surface { cut } else { rolled });
-        // past both faces: rolled through both far edges, or on its surface the largest the faces hold
+        // past both faces of a slot: rolled through both far edges, or on its surface the largest the faces hold
         let past =
             |kept: f64, largest: f64| if surface { Comes::TakesUpTo(largest) } else { Comes::LandsKeeping(kept) };
         rows.extend([
@@ -128,7 +129,7 @@ fn rows() -> Vec<Row> {
                 at: &[BLOCK_TOP_FRONT],
                 radius: 12.0,
                 overflow,
-                comes: past(BLOCK_R12_KEPT, 10.0),
+                comes: past_one(BLOCK_R12_KEPT, BLOCK_R12_CUT),
             },
             Row {
                 name: "the acute upright of the leaning prism past its short side",
@@ -203,6 +204,9 @@ const WALL_R2_02_CUT: f64 = 382.486_787;
 /// What a block of 10 keeps of its 1000 with its top front edge rounded R12 through both far edges: the segment of the
 /// circle of R12 through the two far edges, 10 sqrt 2 apart, taken off the square half, 10 long.
 const BLOCK_R12_KEPT: f64 = 721.832_174;
+/// What the block keeps with the same edge R12 kept on its surface: the block inside the cylinder tangent to its front
+/// and its top, cut by its bottom and its back - the common of the block and that cylinder, 693.204929892.
+const BLOCK_R12_CUT: f64 = 693.204_930;
 /// What the block 20 x 10 x 10 with its slot 4 wide and 3 deep keeps with a bottom edge rounded R4.01 kept on its edge:
 /// tangent to the bottom, the arc rolls on the top of the wall, (200 - 12) 10 + 10 A of the convex closed form.
 const SLOT_ONE_R4_01_KEPT: f64 = 1_910.197_446;

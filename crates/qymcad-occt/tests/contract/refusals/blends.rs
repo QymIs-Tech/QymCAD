@@ -124,8 +124,9 @@ fn roundings() -> Vec<Row> {
                 let edge = k.edge(BLOCK, Point3 { x: 10.0, y: 5.0, z: 10.0 });
                 k.apply(Ask::on(
                     Lands { body: OUT, from: BLOCK },
-                    // kept on its surface: kept on its edge it rolls on the far edges of the faces
-                    crate::contract::cross_shapes::on_surface(fillet(EdgeChoice::Named { edges: vec![edge] }, 20.0)),
+                    // kept on its surface at R50 the cylinder passes 56.6 off the cube's nearest edge and leaves nothing
+                    // of it; kept on its edge it rolls on the far edges of the faces
+                    crate::contract::cross_shapes::on_surface(fillet(EdgeChoice::Named { edges: vec![edge] }, 50.0)),
                     Intent::ChangesFaces,
                 ))
             },

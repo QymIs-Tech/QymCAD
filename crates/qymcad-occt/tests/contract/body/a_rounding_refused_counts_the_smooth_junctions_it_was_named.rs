@@ -1,7 +1,8 @@
 //! A ROUNDING REFUSED COUNTS THE SMOOTH JUNCTIONS IT WAS NAMED: a block of 10 with its top front edge rounded R2 has
-//! two smooth junctions, where the rounding meets the top and the front. A rounding R12 of the top back edge, past the
-//! 8 of the top left, kept on its surface, is refused as too big; named with it none, one, both, or both and one again of the smooth
-//! junctions, it says it passed over as many as were named, each once - not every smooth edge of the body.
+//! two smooth junctions, where the rounding meets the top and the front. A rounding R50 of the top back edge kept on
+//! its surface, its cylinder leaving nothing of the block, is refused as too big; named with it none, one, both, or
+//! both and one again of the smooth junctions, it says it passed over as many as were named, each once - not every
+//! smooth edge of the body.
 
 use qymcad_kernel_port::{Combine, EdgeChoice, Intent, RefusalReason};
 use qymcad_math::{Point3, Vec3};
@@ -49,8 +50,8 @@ fn a_rounding_refused_counts_the_smooth_junctions_it_was_named_each_once() {
             .expect("the top front edge rounded R2");
         let mut edges = vec![k.edge(ROUNDED, TOP_BACK)];
         edges.extend(row.smooth.iter().map(|at| k.edge(ROUNDED, *at)));
-        // kept on its surface, the rounding past the faces is refused: kept on its edge it rolls on their far edges
-        let asked = on_surface(fillet(EdgeChoice::Named { edges }, 12.0));
+        // kept on its surface, a rounding whose cylinder leaves nothing of the block is refused
+        let asked = on_surface(fillet(EdgeChoice::Named { edges }, 50.0));
         let said = match k.apply(Ask::on(Lands { body: OUT, from: ROUNDED }, asked, Intent::ChangesFaces)) {
             Ok(_) => None,
             Err(refused) => {
