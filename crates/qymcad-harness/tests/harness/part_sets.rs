@@ -339,9 +339,9 @@ fn a_second_set_filled_from_the_menu_again_keeps_its_own_radius() {
 }
 
 /// A SET FILLED FROM THE MENU IS RECORDED BY ITS DESCRIPTION AND REOPENS WITH ITS EDGES: the top front edge picked,
-/// "Radius per edge" ticked, its radius 3; a new set given the seam of the top and the back from the menu, its radius 2;
-/// Enter records the front by its pick and the seam by the description of the two faces at 2, so the set follows the
-/// part; the node reopened holds both edges again, the seam in its own set at 2.
+/// "Radius per edge" ticked, its radius 3; a new set given the seam of the top and the back from the menu, its radius
+/// 2; Enter records the front by its pick and the seam by the description of the two faces at 2, so the set follows the
+/// part; the node reopened holds both edges again, the seam in its own set at 2, and applied again records it so.
 #[test]
 fn a_set_filled_from_the_menu_is_recorded_by_its_description_and_reopens_with_its_edges() {
     let mut driver = start("fillet-set-described");
@@ -369,9 +369,17 @@ fn a_set_filled_from_the_menu_is_recorded_by_its_description_and_reopens_with_it
     driver.open_row(node).expect("reopened");
     driver.settle().expect("settled");
     let held = driver.held_count("edges");
+    // applied again as it reopened: the seam is still its own set at 2, by its description
+    driver.enter().expect("Enter again");
+    driver.settle().expect("settled");
+    let again: Vec<SetBy> = sets_now(&driver, qymcad_doc::FeatureCode::Fillet)
+        .into_iter()
+        .filter(|set| set.number == Some(2.0))
+        .map(|set| set.by)
+        .collect();
     driver.quit();
     assert!(
-        recorded == vec![SetBy::Description] && held == 2,
-        "the set at 2 recorded {recorded:?}, the node reopened holds {held} edges"
+        recorded == vec![SetBy::Description] && held == 2 && again == vec![SetBy::Description],
+        "the set at 2 recorded {recorded:?}, the node reopened holds {held} edges, applied again {again:?}"
     );
 }

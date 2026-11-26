@@ -14,7 +14,6 @@ use qymcad_doc::{
 use qymcad_math::Point3;
 use qymcad_phrase::{Key, key};
 use qymcad_pick::WantKind;
-use qymcad_select::SubRef;
 use qymcad_tool::{
     After, Aim, Back, BoxKeyboard, BoxPlace, ChoiceKey, Derived, Draft, DraftRefusal, FieldAnchor, FieldDefault,
     FieldKey, FieldSpec, FieldValue, Follow, HitAnswer, IconId, Lit, Made, ModeKey, NameReach, Naming, Need, OpField,
@@ -171,7 +170,7 @@ impl<R: Recipe> Tool for Dressed<R> {
         {
             self.recipe.read_back(&node.kind, &mut state);
             super::live::live_only(&mut state, read);
-            described_named(&mut state, read);
+            described::described_named(&mut state, read);
         }
         Ok(state)
     }
@@ -288,9 +287,7 @@ pub(super) fn edges_or_faces(
     if let Some(query) = inputs.described(slot) {
         let source = held.iter().find_map(body_of).ok_or_else(|| Wanted::Slot(slot.clone()))?;
         // a description of faces (every face of an operation, the faces looking one way) stands for their edges
-        let query =
-            if names_faces(query) { TopoQuery::Adjacent { faces: Box::new(query.clone()) } } else { query.clone() };
-        return Ok(EdgesOrFaces { source, query });
+        return Ok(EdgesOrFaces { source, query: as_edges(query) });
     }
     let source = held.iter().find_map(element_body).ok_or_else(|| Wanted::Slot(slot.clone()))?;
     // a set the menu of a pick filled stands for its description, the values of the other sets for themselves
@@ -309,12 +306,17 @@ pub(super) fn edges_or_faces(
     if !faces.is_empty() {
         parts.push(of_faces(faces));
     }
-    parts.extend(described.iter().map(|one| one.query.clone()));
+    parts.extend(described.iter().map(|one| as_edges(&one.query)));
     let query = parts
         .into_iter()
         .reduce(|first, second| TopoQuery::Union { first: Box::new(first), second: Box::new(second) })
         .ok_or_else(|| Wanted::Slot(slot.clone()))?;
     Ok(EdgesOrFaces { source, query })
+}
+
+/// A description as the edges a blend takes of it: a description of faces stands for their edges.
+pub(super) fn as_edges(query: &TopoQuery) -> TopoQuery {
+    if names_faces(query) { TopoQuery::Adjacent { faces: Box::new(query.clone()) } } else { query.clone() }
 }
 
 /// Whether `query` names faces, not edges: what a blend takes of it is the edges of those faces.
@@ -339,82 +341,6 @@ fn names_faces(query: &TopoQuery) -> bool {
     }
 }
 
-/// A DESCRIPTION REOPENED ON ITS BODY STANDS FOR WHAT IT NAMES: each slot that holds a description and its body alone
-/// holds, of a rule kept to features, one face of each feature as it stands now and no description - the rule keeps to
-/// them as on a click, so a change of the rule or a switch takes; of any other description, the edges it names now
-/// beside it, as the menu of a pick put them - so an edge clicked after lets the description go and keeps the seam's
-/// edges by their names, as on the first take.
-fn described_named(state: &mut ToolState, read: &ToolRead<'_>) {
-    sets_named(state, read);
-    for fill in state.slots.values_mut() {
-        let Some(query) = fill.query().cloned() else { continue };
-        let Some(body) = fill.values().iter().find_map(body_of) else { continue };
-        if let Some(scope) = super::rule::features_scope(&query) {
-            let faces: Vec<SlotValue> = super::rule::feature_nodes(scope)
-                .into_iter()
-                .filter_map(|node| one_face_of(body, node, read))
-                .collect();
-            if !faces.is_empty() {
-                *fill = SlotFill::of(faces);
-            }
-            continue;
-        }
-        let edges: Vec<SlotValue> =
-            super::taken::named_now(body, query.clone(), read).into_iter().map(SlotValue::Item).collect();
-        if !edges.is_empty() {
-            *fill = SlotFill::described(edges, query);
-        }
-    }
-}
-
-/// A SET DESCRIBED REOPENED STANDS FOR WHAT ITS DESCRIPTION NAMES: the edges it names now put into the slot, each in that
-/// set, the description kept beside them, so the operation records the set by it again and the set follows the part.
-fn sets_named(state: &mut ToolState, read: &ToolRead<'_>) {
-    let slots: Vec<SlotKey> = state
-        .slots
-        .keys()
-        .filter(|slot| state.slots.get(*slot).is_some_and(|fill| !fill.sets_described().is_empty()))
-        .cloned()
-        .collect();
-    for slot in slots {
-        let Some(fill) = state.slots.get(&slot) else { continue };
-        let Some(body) = fill.values().iter().find_map(body_of) else { continue };
-        let described = fill.sets_described().to_vec();
-        // the body held until the edges are named goes: the slot holds edges
-        let mut values: Vec<SlotValue> =
-            fill.values().iter().filter(|value| element_body(value).is_some()).copied().collect();
-        let mut placed: Vec<super::per_item::InSet<SlotValue>> = Vec::new();
-        for one in &described {
-            for edge in super::taken::named_now(body, one.query.clone(), read) {
-                let value = SlotValue::Item(edge);
-                if !values.contains(&value) {
-                    values.push(value);
-                }
-                placed.push(super::per_item::InSet { set: one.set, record: value });
-            }
-        }
-        let mut refilled = SlotFill::of(values);
-        for one in described {
-            refilled.describe_set(one.set, one.query);
-        }
-        let _was = state.slots.insert(slot.clone(), refilled);
-        let sets = state.sets.entry(slot).or_default();
-        for one in placed {
-            sets.put(one.record, one.set);
-        }
-    }
-}
-
-/// One face of `body` the node `node` made, as it stands now, as a pick of it.
-fn one_face_of(body: BodyRef, node: qymcad_doc::Id<qymcad_doc::Node>, read: &ToolRead<'_>) -> Option<SlotValue> {
-    let every = TopoRef {
-        query: TopoQuery::OfNode { node, roles: qymcad_doc::RoleFilter::Every },
-        expect: Cardinality::AtLeastOne,
-    };
-    let face = read.facts.names_now(body, &every)?.into_iter().next()?;
-    Some(SlotValue::Item(qymcad_select::Picked::element(SubRef::face(body, face))))
-}
-
 /// The edges and faces a query of [`edges_or_faces`] names put back into its slot: the faces as faces, the edges as
 /// edges.
 pub(super) fn put_edges_or_faces(state: &mut ToolState, slot: &SlotKey, body: BodyRef, query: &TopoQuery) {
@@ -424,23 +350,8 @@ pub(super) fn put_edges_or_faces(state: &mut ToolState, slot: &SlotKey, body: Bo
         let _was = state.slots.insert(slot.clone(), SlotFill::described(vec![body_value(body)], query.clone()));
         return;
     }
-    let parts = match query {
-        TopoQuery::Union { first, second } => vec![&**first, &**second],
-        TopoQuery::Pick(_)
-        | TopoQuery::Picks(_)
-        | TopoQuery::OfNode { .. }
-        | TopoQuery::FromSource { .. }
-        | TopoQuery::Oriented { .. }
-        | TopoQuery::Extreme { .. }
-        | TopoQuery::Largest
-        | TopoQuery::Whole
-        | TopoQuery::Leaning { .. }
-        | TopoQuery::Adjacent { .. }
-        | TopoQuery::TangentChain { .. }
-        | TopoQuery::Between { .. }
-        | TopoQuery::Minus { .. }
-        | TopoQuery::Filter { .. } => vec![query],
-    };
+    let mut parts = Vec::new();
+    union_parts(query, &mut parts);
     for part in parts {
         match part {
             TopoQuery::Adjacent { faces } => put_query(state, slot, body, faces, TopoKind::Face),
@@ -459,6 +370,31 @@ pub(super) fn put_edges_or_faces(state: &mut ToolState, slot: &SlotKey, body: Bo
             | TopoQuery::Minus { .. }
             | TopoQuery::Filter { .. } => put_query(state, slot, body, part, TopoKind::Edge),
         }
+    }
+}
+
+/// The parts of a union, however deep it nests, in order: a union the sets of a blend recorded holds the picks, the
+/// faces and each set described.
+fn union_parts<'q>(query: &'q TopoQuery, parts: &mut Vec<&'q TopoQuery>) {
+    match query {
+        TopoQuery::Union { first, second } => {
+            union_parts(first, parts);
+            union_parts(second, parts);
+        }
+        TopoQuery::Pick(_)
+        | TopoQuery::Picks(_)
+        | TopoQuery::OfNode { .. }
+        | TopoQuery::FromSource { .. }
+        | TopoQuery::Oriented { .. }
+        | TopoQuery::Extreme { .. }
+        | TopoQuery::Largest
+        | TopoQuery::Whole
+        | TopoQuery::Leaning { .. }
+        | TopoQuery::Adjacent { .. }
+        | TopoQuery::TangentChain { .. }
+        | TopoQuery::Between { .. }
+        | TopoQuery::Minus { .. }
+        | TopoQuery::Filter { .. } => parts.push(query),
     }
 }
 
@@ -760,6 +696,7 @@ pub(super) fn contract(basis: Basis) -> Result<ToolContract, PartFault> {
 
 mod clicks;
 pub(super) mod cylinder;
+mod described;
 mod follow;
 mod layout;
 

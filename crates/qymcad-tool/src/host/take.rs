@@ -331,10 +331,16 @@ fn again(mut state: crate::ToolState, target: crate::ReopenTarget, read: &crate:
         // the values follow the names the body took; the description stands only where every value it gave stands on
         // the body now, as the description names faces by their names too
         let followed = values.len() == fill.values().len();
-        *fill = match fill.query() {
+        let described = fill.sets_described().to_vec();
+        let mut again = match fill.query() {
             Some(query) if followed => crate::SlotFill::described(values, query.clone()),
             Some(_) | None => crate::SlotFill::of(values),
         };
+        // the description of a set stays: it names its edges again as the body stands
+        for one in described {
+            again.describe_set(one.set, one.query);
+        }
+        *fill = again;
     }
     state
 }

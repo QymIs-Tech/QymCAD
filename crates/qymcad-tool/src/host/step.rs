@@ -604,12 +604,7 @@ pub(super) fn esc(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect> {
     }
     match held.tool.back(&held.state) {
         Back::Released(slot) => {
-            let last_set = held
-                .state
-                .values(&slot)
-                .last()
-                .and_then(|value| held.state.sets.get(&slot).map(|sets| sets.set_of(value)))
-                .unwrap_or(0);
+            let last_set = held.state.set_at(&slot, None);
             if let Some(fill) = held.state.slots.get_mut(&slot) {
                 fill.values_in_set_mut(last_set).pop();
                 let last = fill.values().len();

@@ -1192,6 +1192,23 @@ A tool as data: its head, its flow, its modes, switches and presses, its pick sl
   - `pub fn handle(&self, key: &HandleKey) -> Option<&HandleSpec>` - The handle `key`.
   - `pub fn words(&self) -> Vec<&MessageKey>` - Every catalogue key the tool shows: its name, the captions and words of its modes, switches and presses, the asks and readouts of its slots and the captions of its fields.
 
+## `qymcad_tool::state::fill`
+
+What one slot of a tool holds: its values in the order picked and the descriptions they were found by - of the
+
+- `pub struct SlotFill` - What one slot holds: its values and, where the menu of a pick gave them, the description they were found by.
+- `pub struct SetDescription` - The description one set of a slot was found by.
+- `impl SlotFill`
+  - `pub fn of(values: Vec<SlotValue>) -> SlotFill` - The values `values`, picked one by one: no description.
+  - `pub fn described(values: Vec<SlotValue>, query: qymcad_doc::TopoQuery) -> SlotFill` - The values `values` the description `query` found.
+  - `pub fn sets_described(&self) -> &[SetDescription]` - The descriptions single sets were found by.
+  - `pub fn describe_set(&mut self, set: u32, query: qymcad_doc::TopoQuery)` - The set `set` described by `query`, in place of a description it had.
+  - `pub fn values(&self) -> &[SlotValue]` - The values, in the order picked.
+  - `pub fn values_mut(&mut self) -> &mut Vec<SlotValue>` - The values to change: the description lets go, since the values no longer stand as it gave them.
+  - `pub fn values_in_set_mut(&mut self, set: u32) -> &mut Vec<SlotValue>` - The values to change within the set `set`: the description of the whole lets go, and that set's; the descriptions of the other sets stay, their values standing as they gave them.
+  - `pub fn retain(&mut self, keep: impl FnMut(&SlotValue) -> bool)` - The values `keep` holds kept, the others let go: the description lets go only when a value went.
+  - `pub fn query(&self) -> Option<&qymcad_doc::TopoQuery>` - The description the values were found by, while they stand as it gave them.
+
 ## `qymcad_tool::state::items`
 
 THE FIELDS OF THE VALUES OF A SLOT as a tool's state holds them: the entry and the number of the field of one value,
@@ -1235,6 +1252,7 @@ The state of a tool in hand: what its modes and switches are set to, what its sl
   - `pub fn choice(&self, mode: &ModeKey) -> Option<&ChoiceKey>` - The choice of a mode group.
   - `pub fn lit(&self, switch: &SwitchKey) -> Lit` - The state of a switch; off for a switch the state does not hold.
   - `pub fn values(&self, slot: &SlotKey) -> &[SlotValue]` - What a slot holds, in the order picked.
+  - `pub fn set_at(&self, slot: &SlotKey, at: Option<usize>) -> u32` - The set of the value at `at` of the slot `slot` - the last value with no place given - as [`SlotSets`] numbers it; the current set where the value has none, 0 where the slot has no sets.
   - `pub fn toggle(&mut self, slot: &SlotKey, value: SlotValue)` - `value` put into the slot `slot` after what it holds, or let go when the slot holds it already: the click on a pick a tool settles itself (the host puts every other pick so).
   - `pub fn sketches_held(&self, doc: DocView<'_>) -> Vec<Id<SketchRec>>` - THE SKETCHES THE TOOL WORKS ON: every sketch a slot holds, whole or by a thing inside it (a region picked), each once, in the order of the slots.
   - `pub fn records_held(&self, spec: &crate::ToolSpec) -> Vec<AnyId>` - THE RECORDS THE TOOL HOLDS: every record a slot of `spec` shown now holds, whole or by a thing of it, each once, in the order of the slots.
@@ -1244,19 +1262,6 @@ The state of a tool in hand: what its modes and switches are set to, what its sl
   - `pub fn given(&self, field: &FieldKey) -> Option<&ValueInput>` - The value the person gave the field - typed, dragged, reopened or kept from the tool's last use; `None` for a field that holds a default only ([`ToolState::untouched`]).
   - `pub fn words(&self, field: &FieldKey) -> Option<&str>` - The text of a field of words, when it holds some.
   - `pub fn remembered(&self, tool: &ToolId, kept: &[FieldKey]) -> Remembered` - The modes, switches and fields a tool keeps for its next take.
-- `pub struct SlotFill` - What one slot holds: its values and, where the menu of a pick gave them, the description they were found by.
-- `pub struct SetDescription` - The description one set of a slot was found by.
-- `impl SlotFill`
-  - `pub fn of(values: Vec<SlotValue>) -> SlotFill` - The values `values`, picked one by one: no description.
-  - `pub fn described(values: Vec<SlotValue>, query: qymcad_doc::TopoQuery) -> SlotFill` - The values `values` the description `query` found.
-  - `pub fn sets_described(&self) -> &[SetDescription]` - The descriptions single sets were found by.
-  - `pub fn describe_set(&mut self, set: u32, query: qymcad_doc::TopoQuery)` - The set `set` described by `query`, in place of a description it had.
-  - `pub fn set_query(&self, set: u32) -> Option<&qymcad_doc::TopoQuery>` - The description the set `set` was found by.
-  - `pub fn values(&self) -> &[SlotValue]` - The values, in the order picked.
-  - `pub fn values_mut(&mut self) -> &mut Vec<SlotValue>` - The values to change: the description lets go, since the values no longer stand as it gave them.
-  - `pub fn values_in_set_mut(&mut self, set: u32) -> &mut Vec<SlotValue>` - The values to change within the set `set`: the description of the whole lets go, and that set's; the descriptions of the other sets stay, their values standing as they gave them.
-  - `pub fn retain(&mut self, keep: impl FnMut(&SlotValue) -> bool)` - The values `keep` holds kept, the others let go: the description lets go only when a value went.
-  - `pub fn query(&self) -> Option<&qymcad_doc::TopoQuery>` - The description the values were found by, while they stand as it gave them.
 - `pub enum SlotValue` - One value of a slot: a thing of the document, a plane or an axis (which need not be records), or a point.
 - `impl SlotValue`
   - `pub fn stands_on(&self) -> Option<Picked>` - THE THING OF THE DOCUMENT THE VALUE STANDS ON: a thing picked; the thing a place in space was taken on (a corner a measure stands on); a datum plane or axis, its record; the axis of an edge or a round face, that element.

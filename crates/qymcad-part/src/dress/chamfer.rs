@@ -17,7 +17,8 @@ use qymcad_tool::{
 use super::CHAMFER;
 use super::kit::{self, FieldDraft, Recipe, SlotDraft, SpecBase};
 use super::per_item::{
-    InSet, ItemRead, PerItemDraft, groups_of, item_values, lay_sets, per_item_field, put_set_numbers, sets_of_equal,
+    InSet, ItemRead, PerItemDraft, SetsLaid, by_description, groups_apart, groups_of, item_values, lay_sets_described,
+    per_item_field, put_set_numbers, sets_of_equal,
 };
 use super::rule::{Rule, edges_slot};
 use crate::common::{PartFault, element_of, tool_id};
@@ -483,11 +484,10 @@ impl Chamfer {
         let faces = self.sized_picks(at, TopoKind::Face)?;
         let one = |pick: &SizedPick| EdgeOwnChamfer { edge: TopoRef::one(pick.pick), size: pick.size.clone() };
         if form != Form::Leg {
-            return Ok(sets_of_equal(
-                self.edges_of_the_moment(at, SizedPicks { edges: &edges, faces: &faces }),
-                |a, b| a.size == b.size,
-                |set| &mut set.edge,
-            ));
+            let each = self.edges_of_the_moment(at, SizedPicks { edges: &edges, faces: &faces });
+            // a set the menu of a pick filled is recorded by its description, so it follows the part
+            let each = by_description(each, inputs, &self.edges, |set| &mut set.edge);
+            return Ok(sets_of_equal(each, |a, b| a.size == b.size, |set| &mut set.edge));
         }
         let apart = TopoQuery::Picks(edges.iter().map(|e| e.pick).collect());
         let of_face = |face: &SizedPick| EdgeOwnChamfer {
@@ -508,6 +508,7 @@ impl Chamfer {
             .collect();
         numbered.sort_by_key(|one| one.set);
         let each = numbered.into_iter().map(|one| one.record).collect();
+        let each = by_description(each, inputs, &self.edges, |set| &mut set.edge);
         // edges given one size are one set of the node, its edges picked
         Ok(sets_of_equal(each, |a, b| a.size == b.size, |set| &mut set.edge))
     }
@@ -680,8 +681,12 @@ impl Recipe for Chamfer {
         // the sets laid once, by the whole size of each record: one number alike does not join two sets
         let records: Vec<&TopoRef> = chamfer.edge_sizes.iter().map(|own| &own.edge).collect();
         let all: Vec<&ChamferSize> = chamfer.edge_sizes.iter().map(|own| &own.size).collect();
-        let groups = groups_of(&all);
-        let holding = lay_sets(state, &self.edges, &records, &groups);
+        let groups = groups_apart(&records, groups_of(&all));
+        let holding = lay_sets_described(
+            state,
+            &self.edges,
+            SetsLaid { records: &records, groups: &groups, source: chamfer.source },
+        );
         let laid = Laid { groups, holding };
         put_sizes(state, &self.own.leg, &chamfer.edge_sizes, &laid, |size| match size {
             ChamferSize::Symmetric { distance }

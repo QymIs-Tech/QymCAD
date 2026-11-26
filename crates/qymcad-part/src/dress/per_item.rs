@@ -223,9 +223,84 @@ pub(super) fn lay_sets(state: &mut ToolState, slot: &SlotKey, records: &[&TopoRe
     holding
 }
 
-/// THE SETS RECORDED BY A DESCRIPTION put back as described sets of the slot `slot`: a record naming neither edges picked
-/// nor the edges of a face (a seam the menu of a pick gave) describes its box set (`groups`, one per record); the
-/// reopen puts the edges it names now into that set ([`super::kit`]'s `sets_named`).
+/// THE RECORDS OF A SET THE MENU OF A PICK FILLED GIVE WAY TO ITS DESCRIPTION: the records naming only edges of a set
+/// described (by the names of its values in `slot`) go, and one record of them comes back naming the set by its
+/// description, so the set follows the part; the others stay as they are. Done before the records of one size join,
+/// so a set picked and a set described of one size stay two.
+pub(super) fn by_description<T>(
+    records: Vec<T>,
+    inputs: usual::Inputs<'_>,
+    slot: &SlotKey,
+    edge: impl Fn(&mut T) -> &mut TopoRef,
+) -> Vec<T> {
+    let state = inputs.state();
+    let Some(fill) = state.slots.get(slot) else { return records };
+    let Some(sets) = state.sets.get(slot) else { return records };
+    let mut out = records;
+    for one in fill.sets_described() {
+        let names: Vec<NameId> = fill
+            .values()
+            .iter()
+            .filter(|value| sets.set_of(value) == one.set)
+            .filter_map(crate::common::element_of)
+            .map(|element| element.sub.name())
+            .collect();
+        let mut kept = Vec::with_capacity(out.len());
+        let mut theirs = None;
+        for mut record in out {
+            let of_set = picks_named(edge(&mut record))
+                .is_some_and(|picks| !picks.is_empty() && picks.iter().all(|pick| names.contains(&pick.name)));
+            if of_set {
+                theirs = theirs.or(Some(record));
+            } else {
+                kept.push(record);
+            }
+        }
+        if let Some(mut record) = theirs {
+            *edge(&mut record) =
+                TopoRef { query: kit::as_edges(&one.query), expect: qymcad_doc::Cardinality::AtLeastOne };
+            kept.push(record);
+        }
+        out = kept;
+    }
+    out
+}
+
+/// The box set of each record read back (`groups`, by its number), a record naming its edges by a description given a
+/// set of its own: a set picked and a set described of one size are two sets of the box.
+pub(super) fn groups_apart(records: &[&TopoRef], groups: Vec<u32>) -> Vec<u32> {
+    let mut next = groups.iter().max().map_or(0, |most| most + 1);
+    let mut out = groups;
+    for at in 0..records.len() {
+        let described =
+            records.get(at).is_some_and(|record| picks_named(record).is_none() && face_of_set(record).is_none());
+        if described && let Some(group) = out.get_mut(at) {
+            *group = next;
+            next += 1;
+        }
+    }
+    out
+}
+
+/// THE SETS OF A BLEND LAID BACK ON A REOPEN, the described among them: each value into its box set ([`lay_sets`]),
+/// each set recorded by a description marked so ([`describe_sets`]); the box sets that hold a value, a described set
+/// among them, its edges laid by the reopen.
+pub(super) fn lay_sets_described(state: &mut ToolState, slot: &SlotKey, laid: SetsLaid<'_>) -> Vec<u32> {
+    let mut holding = lay_sets(state, slot, laid.records, laid.groups);
+    describe_sets(state, slot, laid);
+    for at in 0..laid.records.len() {
+        let Some(record) = laid.records.get(at) else { continue };
+        let Some(group) = laid.groups.get(at) else { continue };
+        if picks_named(record).is_none() && face_of_set(record).is_none() && !holding.contains(group) {
+            holding.push(*group);
+        }
+    }
+    holding
+}
+
+/// THE SETS RECORDED BY A DESCRIPTION put back as described sets of the slot `slot`: a record naming neither edges
+/// picked nor the edges of a face (a seam the menu of a pick gave) describes its box set (`groups`, one per record);
+/// the reopen puts the edges it names now into that set ([`super::kit`]'s `sets_named`).
 pub(super) fn describe_sets(state: &mut ToolState, slot: &SlotKey, laid: SetsLaid<'_>) {
     for at in 0..laid.records.len() {
         let Some(record) = laid.records.get(at) else { continue };

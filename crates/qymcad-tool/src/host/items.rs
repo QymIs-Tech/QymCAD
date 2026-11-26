@@ -12,12 +12,7 @@ pub(super) fn pressed(host: &mut ToolHost, event: &ItemEvent, view: &HostView<'_
     let Some(held) = host.held.as_mut() else { return Vec::new() };
     match event.does {
         ItemDoes::Out => {
-            let its_set = held
-                .state
-                .values(&event.at.slot)
-                .get(event.at.at)
-                .and_then(|value| held.state.sets.get(&event.at.slot).map(|sets| sets.set_of(value)))
-                .unwrap_or(0);
+            let its_set = held.state.set_at(&event.at.slot, Some(event.at.at));
             let Some(fill) = held.state.slots.get_mut(&event.at.slot) else { return Vec::new() };
             if event.at.at >= fill.values().len() {
                 return Vec::new();

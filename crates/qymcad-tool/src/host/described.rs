@@ -24,6 +24,8 @@ pub(super) fn filled(host: &mut ToolHost, fill: DescribedFill, view: &HostView<'
         Takes::Many { max: None } => usize::MAX,
     };
     let wants = slot.wants.clone();
+    // how many the description found: it stands for a set only where the set takes every one of them
+    let found = fill.items.len();
     let values: Vec<SlotValue> = fill
         .items
         .into_iter()
@@ -51,7 +53,7 @@ pub(super) fn filled(host: &mut ToolHost, fill: DescribedFill, view: &HostView<'
     });
     match current {
         Some(current) if others => {
-            into_the_set(held, &fill.slot, InTheSet { values, current, most, query: fill.query.clone() });
+            into_the_set(held, &fill.slot, InTheSet { values, current, most, query: fill.query.clone(), found });
         }
         Some(_) | None => {
             let slot = match &fill.query {
@@ -71,6 +73,8 @@ struct InTheSet {
     current: u32,
     most: usize,
     query: Option<qymcad_doc::TopoQuery>,
+    /// How many values the description found, before the kinds and the count the slot takes.
+    found: usize,
 }
 
 /// THE VALUES FOUND PUT INTO THE SET `current` OF A SLOT THAT HOLDS OTHER SETS: the values of that set taken out one by
@@ -81,7 +85,7 @@ struct InTheSet {
 /// ([`SlotFill::describe_set`]), so the operation records the set by it; a set a value found moved out of lets its own
 /// description go, the others keep theirs.
 fn into_the_set(held: &mut super::HeldTool, slot: &crate::SlotKey, found: InTheSet) {
-    let InTheSet { values, current, most, query } = found;
+    let InTheSet { values, current, most, query, found } = found;
     let moved_from: Vec<u32> = held.state.sets.get(slot).map_or_else(Vec::new, |sets| {
         let now = held.state.values(slot);
         values.iter().filter(|value| now.contains(value)).map(|value| sets.set_of(value)).collect()
@@ -118,7 +122,11 @@ fn into_the_set(held: &mut super::HeldTool, slot: &crate::SlotKey, found: InTheS
     for one in kept {
         fill.describe_set(one.set, one.query);
     }
-    if let Some(query) = query {
+    // the description stands for the set only where it holds every value the description found
+    let whole = values.len() == found && values.iter().all(|value| all.contains(value));
+    if let Some(query) = query
+        && whole
+    {
         fill.describe_set(current, query);
     }
     let _was = held.state.slots.insert(slot.clone(), fill);

@@ -5,9 +5,11 @@
 //! A pick is held as a reference or a point, never as a change of the document: an axis taken from an edge, a point
 //! at the middle of a line, a quadrant of a circle are described here and made by the operation at Apply.
 
+mod fill;
 mod items;
 mod sets;
 
+pub use fill::{SetDescription, SlotFill};
 pub use sets::SlotSets;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -144,6 +146,22 @@ impl ToolState {
         self.slots.get(slot).map_or(&[], SlotFill::values)
     }
 
+    /// The set of the value at `at` of the slot `slot` - the last value with no place given - as [`SlotSets`] numbers
+    /// it; the current set where the value has none, 0 where the slot has no sets.
+    #[must_use]
+    pub fn set_at(&self, slot: &SlotKey, at: Option<usize>) -> u32 {
+        let values = self.values(slot);
+        let value = match at {
+            Some(at) => values.get(at),
+            None => values.last(),
+        };
+        let sets = self.sets.get(slot);
+        match value {
+            Some(value) => sets.map_or(0, |sets| sets.set_of(value)),
+            None => sets.map_or(0, SlotSets::current),
+        }
+    }
+
     /// `value` put into the slot `slot` after what it holds, or let go when the slot holds it already: the click on a
     /// pick a tool settles itself (the host puts every other pick so).
     pub fn toggle(&mut self, slot: &SlotKey, value: SlotValue) {
@@ -187,7 +205,7 @@ impl ToolState {
     pub fn records_held(&self, spec: &crate::ToolSpec) -> Vec<AnyId> {
         let shown = |key: &SlotKey| spec.slot(key).is_some_and(|slot| slot.shown.holds(self));
         let mut held = Vec::new();
-        for value in self.slots.iter().filter(|(key, _)| shown(key)).flat_map(|(_, fill)| &fill.values) {
+        for value in self.slots.iter().filter(|(key, _)| shown(key)).flat_map(|(_, fill)| fill.values()) {
             if let Some(Picked { item: ItemRef::Record(record), sub: _ }) = value.stands_on()
                 && !held.contains(&record)
             {
@@ -251,101 +269,6 @@ impl ToolState {
                 })
                 .collect(),
         }
-    }
-}
-
-/// What one slot holds: its values and, where the menu of a pick gave them, the description they were found by.
-/// Every change of the values goes through [`SlotFill::values_mut`], which lets the description go: a description
-/// stands only while the values stand as it gave them.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct SlotFill {
-    /// The values, in the order picked.
-    values: Vec<SlotValue>,
-    /// The description the values were found by (the seam of two faces): kept while the values stand as given, so the
-    /// operation records the description and its set follows the part.
-    #[serde(default)]
-    described: Option<qymcad_doc::TopoQuery>,
-    /// The descriptions single sets of the slot were found by (the menu of a pick filling one set beside others): the
-    /// operation records each set by its description, so the set follows the part.
-    #[serde(default)]
-    sets_described: Vec<SetDescription>,
-}
-
-/// The description one set of a slot was found by.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct SetDescription {
-    /// The set, as [`crate::SlotSets`] numbers it.
-    pub set: u32,
-    /// The description.
-    pub query: qymcad_doc::TopoQuery,
-}
-
-impl SlotFill {
-    /// The values `values`, picked one by one: no description.
-    #[must_use]
-    pub fn of(values: Vec<SlotValue>) -> SlotFill {
-        SlotFill { values, described: None, sets_described: Vec::new() }
-    }
-
-    /// The values `values` the description `query` found.
-    #[must_use]
-    pub fn described(values: Vec<SlotValue>, query: qymcad_doc::TopoQuery) -> SlotFill {
-        SlotFill { values, described: Some(query), sets_described: Vec::new() }
-    }
-
-    /// The descriptions single sets were found by.
-    #[must_use]
-    pub fn sets_described(&self) -> &[SetDescription] {
-        &self.sets_described
-    }
-
-    /// The set `set` described by `query`, in place of a description it had.
-    pub fn describe_set(&mut self, set: u32, query: qymcad_doc::TopoQuery) {
-        self.sets_described.retain(|one| one.set != set);
-        self.sets_described.push(SetDescription { set, query });
-    }
-
-    /// The description the set `set` was found by.
-    #[must_use]
-    pub fn set_query(&self, set: u32) -> Option<&qymcad_doc::TopoQuery> {
-        self.sets_described.iter().find(|one| one.set == set).map(|one| &one.query)
-    }
-
-    /// The values, in the order picked.
-    #[must_use]
-    pub fn values(&self) -> &[SlotValue] {
-        &self.values
-    }
-
-    /// The values to change: the description lets go, since the values no longer stand as it gave them.
-    pub fn values_mut(&mut self) -> &mut Vec<SlotValue> {
-        self.described = None;
-        self.sets_described.clear();
-        &mut self.values
-    }
-
-    /// The values to change within the set `set`: the description of the whole lets go, and that set's; the
-    /// descriptions of the other sets stay, their values standing as they gave them.
-    pub fn values_in_set_mut(&mut self, set: u32) -> &mut Vec<SlotValue> {
-        self.described = None;
-        self.sets_described.retain(|one| one.set != set);
-        &mut self.values
-    }
-
-    /// The values `keep` holds kept, the others let go: the description lets go only when a value went.
-    pub fn retain(&mut self, keep: impl FnMut(&SlotValue) -> bool) {
-        let before = self.values.len();
-        self.values.retain(keep);
-        if self.values.len() != before {
-            self.described = None;
-            self.sets_described.clear();
-        }
-    }
-
-    /// The description the values were found by, while they stand as it gave them.
-    #[must_use]
-    pub fn query(&self) -> Option<&qymcad_doc::TopoQuery> {
-        self.described.as_ref()
     }
 }
 

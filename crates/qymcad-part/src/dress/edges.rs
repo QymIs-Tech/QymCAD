@@ -19,8 +19,8 @@ use qymcad_tool::{
 use super::FILLET;
 use super::kit::{self, BLOCK, BlockSize, FieldDraft, MANY, Recipe, SlotDraft, SpecBase, WIDER};
 use super::per_item::{
-    InSet, ItemRead, PerItemDraft, SetsLaid, describe_sets, groups_of, item_values, lay_sets, per_item_field,
-    put_item_values, put_set_numbers, sets_of_equal,
+    InSet, ItemRead, PerItemDraft, SetsLaid, by_description, groups_apart, groups_of, item_values, lay_sets_described,
+    per_item_field, put_item_values, put_set_numbers, sets_of_equal,
 };
 use super::rule::{Rule, edges_slot};
 use crate::common::{PartFault, tool_id};
@@ -447,27 +447,10 @@ impl Fillet {
                 record: EdgeOwnRadius { edge: of_face(one.pick), radius: one.value },
             }))
             .collect();
-        // a set the menu of a pick filled is recorded by its description, with the radius of the set, so it follows
-        // the part
-        if let Some(fill) = inputs.state().slots.get(&self.edges) {
-            for one in fill.sets_described() {
-                let Some(radius) =
-                    numbered.iter().find(|held| held.set == one.set).map(|held| held.record.radius.clone())
-                else {
-                    continue;
-                };
-                numbered.retain(|held| held.set != one.set);
-                numbered.push(InSet {
-                    set: one.set,
-                    record: EdgeOwnRadius {
-                        edge: TopoRef { query: one.query.clone(), expect: Cardinality::AtLeastOne },
-                        radius,
-                    },
-                });
-            }
-        }
         numbered.sort_by_key(|one| one.set);
         let each: Vec<EdgeOwnRadius> = numbered.into_iter().map(|one| one.record).collect();
+        // a set the menu of a pick filled is recorded by its description, so it follows the part
+        let each = by_description(each, inputs, &self.edges, |set| &mut set.edge);
         // edges given one radius are one set of the node, its edges picked
         Ok(sets_of_equal(each, |a, b| a.radius == b.radius, |set| &mut set.edge))
     }
@@ -661,9 +644,12 @@ impl Recipe for Fillet {
         kit::set_switch(state, &self.per_edge, if fillet.edge_radii.is_empty() { Lit::Off } else { Lit::On });
         let records: Vec<&TopoRef> = fillet.edge_radii.iter().map(|own| &own.edge).collect();
         let radii: Vec<&qymcad_doc::Value> = fillet.edge_radii.iter().map(|own| &own.radius).collect();
-        let groups = groups_of(&radii);
-        let holding = lay_sets(state, &self.edges, &records, &groups);
-        describe_sets(state, &self.edges, SetsLaid { records: &records, groups: &groups, source: fillet.source });
+        let groups = groups_apart(&records, groups_of(&radii));
+        let holding = lay_sets_described(
+            state,
+            &self.edges,
+            SetsLaid { records: &records, groups: &groups, source: fillet.source },
+        );
         put_set_numbers(state, &self.own, &groups, &radii, &holding);
         // The field holds the first vertex's radius (read with its name by the reopen); every other vertex is given
         // its own number back, so a vertex typed apart stays apart.

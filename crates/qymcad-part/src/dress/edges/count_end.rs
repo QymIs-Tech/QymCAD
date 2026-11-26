@@ -202,7 +202,8 @@ impl CountEnds {
             *held = vertex;
         } else {
             vertices.values_mut().push(vertex);
-            state.slots.entry(self.edges.clone()).or_default().values_mut().push(edge);
+            let current = state.sets.get(&self.edges).map_or(0, qymcad_tool::SlotSets::current);
+            state.slots.entry(self.edges.clone()).or_default().values_in_set_mut(current).push(edge);
         }
     }
 
