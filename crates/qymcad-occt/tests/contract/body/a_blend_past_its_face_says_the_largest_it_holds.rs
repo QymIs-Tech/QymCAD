@@ -1,15 +1,16 @@
 //! A ROUNDING PAST ITS FACE ROLLS ON ITS FAR EDGE OR SAYS THE LARGEST IT HOLDS: a rounding r of a straight edge between
-//! two planes touches each face r / tan(angle / 2) off the edge, so a face w wide across it holds up to w tan(angle / 2)
-//! on its surface, and two parallel edges asked on one face share its width. Kept on its edge (and left to itself, which
-//! tries the edge first) a rounding wider than its face rolls on the far edge of the face, the face eaten whole: one
-//! edge of the top of a wall 2 thick R2.02 keeps 382.490747 of its 400, an edge of a block of 10 R12, past both far
-//! edges, 721.832174. Kept on its surface the same are refused saying the largest the faces hold, 2 and 10; both edges
-//! of the wall R1.01 cross on any way and say 1 each; the upright edge at the 60 deg corner of a prism on a
-//! parallelogram, its short side 2, says up to 2 tan(30 deg) on its surface and lands kept on its edge. At the largest
-//! itself the rounding lands, and a hair past it lands, stepped back on its surface and rolled kept on its edge. The top front edge of the upper of two steps is
-//! not bounded by the corner of the step its front face goes on past. A concave edge holds as a convex one does on its
-//! surface: both edges of the bottom of a slot 4 wide up to 2 each, one of them up to 4; kept on its edge one rolls
-//! from the air on the top of the wall (1910.197446 kept), both meet in a ridge (1897.340256).
+//! two planes touches each face r / tan(angle / 2) off the edge, so a face w wide across it holds up to w tan(angle /
+//! 2) on its surface, and two parallel edges asked on one face share its width. Kept on its edge (and left to itself,
+//! which tries the edge first) a rounding wider than its face rolls on the far edge of the face, the face eaten whole:
+//! one edge of the top of a wall 2 thick R2.02 keeps 382.490747 of its 400, an edge of a block of 10 R12, past both far
+//! edges, 721.832174. Kept on its surface the wall's edge is cut by the back face beyond its top (382.486787 kept) and
+//! the block's, past both its faces, is refused saying the largest the faces hold, 10; both edges of the wall R1.01
+//! cross on any way and say 1 each; the upright edge at the 60 deg corner of a prism on a parallelogram, its short side
+//! 2, says up to 2 tan(30 deg) on its surface and lands kept on its edge. At the largest itself the rounding lands, and
+//! a hair past it lands, stepped back on its surface and rolled kept on its edge. The top front edge of the upper of
+//! two steps is not bounded by the corner of the step its front face goes on past. A concave edge holds as a convex one
+//! does on its surface: both edges of the bottom of a slot 4 wide up to 2 each, one of them up to 4; kept on its edge
+//! one rolls from the air on the top of the wall (1910.197446 kept), both meet in a ridge (1897.340256).
 
 use std::f64::consts::PI;
 
@@ -99,6 +100,9 @@ fn rows() -> Vec<Row> {
     for overflow in [BlendOverflow::KeepEdge, BlendOverflow::Auto, BlendOverflow::KeepSurface] {
         let surface = overflow == BlendOverflow::KeepSurface;
         // past its face: rolled on the far edge, or on its surface the largest the face holds
+        // past one face: rolled on the far edge kept on its edge, cut by the face beyond kept on its surface
+        let past_one = |rolled: f64, cut: f64| Comes::LandsKeeping(if surface { cut } else { rolled });
+        // past both faces: rolled through both far edges, or on its surface the largest the faces hold
         let past =
             |kept: f64, largest: f64| if surface { Comes::TakesUpTo(largest) } else { Comes::LandsKeeping(kept) };
         rows.extend([
@@ -108,7 +112,7 @@ fn rows() -> Vec<Row> {
                 at: &[WALL_FRONT],
                 radius: 2.02,
                 overflow,
-                comes: past(WALL_R2_02_KEPT, 2.0),
+                comes: past_one(WALL_R2_02_KEPT, WALL_R2_02_CUT),
             },
             Row {
                 name: "both edges of the wall R1.01",
@@ -132,7 +136,7 @@ fn rows() -> Vec<Row> {
                 at: &[ACUTE],
                 radius: 1.01 * leaning_largest(),
                 overflow,
-                comes: if surface { Comes::TakesUpTo(leaning_largest()) } else { Comes::Lands },
+                comes: if surface { Comes::NeverSaysUnder(leaning_largest()) } else { Comes::Lands },
             },
             Row {
                 name: "one edge of the wall R2",
@@ -193,6 +197,9 @@ fn rows() -> Vec<Row> {
 /// What a wall 20 x 2 x 10 keeps of its 400 with its top front edge rolled R2.02 on the far edge of its top: the
 /// section A = (R + w) s / 2 - R^2 acos((R - w) / R) / 2, s^2 = R^2 - (R - w)^2, w = 2, taken 20 long.
 const WALL_R2_02_KEPT: f64 = 382.490_747;
+/// What the wall keeps with the same edge R2.02 kept on its surface: the ball tangent to the front and to the plane of
+/// the top, cut by the back face beyond the top it eats.
+const WALL_R2_02_CUT: f64 = 382.486_787;
 /// What a block of 10 keeps of its 1000 with its top front edge rounded R12 through both far edges: the segment of the
 /// circle of R12 through the two far edges, 10 sqrt 2 apart, taken off the square half, 10 long.
 const BLOCK_R12_KEPT: f64 = 721.832_174;

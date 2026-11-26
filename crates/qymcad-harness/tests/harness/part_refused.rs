@@ -1,9 +1,10 @@
 //! WHAT A BLEND LIGHTS IN THE VIEW BEFORE ENTER, driven through the window: the edge its refusal names, and the chain
-//! of tangent edges it takes. A REFUSED BLEND LIGHTS ITS EDGE: on the block 40 x 30 x 10 the top front edge
-//! taken by the fillet, and by the chamfer, at a size the faces hold shows no colour of a refusal; at 12, past the 10
-//! of the front face - the fillet with its surface kept, since kept on its edge it rolls on the bottom edge - the edge the refusal names stands lit in the colour of a refusal said in words (the fillet
-//! refused as past its faces, the chamfer as a leg too big, the edge named by the kernel); brought back to 2, the light
-//! goes.
+//! of tangent edges it takes. A REFUSED BLEND LIGHTS ITS EDGE: on the block 40 x 30 x 10 the top front edge taken by
+//! the fillet, and by the chamfer, at a size the faces hold shows no colour of a refusal; at 12, past the 10 of the
+//! front face - the fillet at 31, past the 30 of the top too, with its surface kept: past one face it rolls on its far
+//! edge kept on its edge, and is cut by the face beyond kept on its surface - the edge the refusal names stands lit in
+//! the colour of a refusal said in words (the fillet refused as past its faces, the chamfer as a leg too big, the edge
+//! named by the kernel); brought back to 2, the light goes.
 
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point3;
@@ -118,7 +119,7 @@ fn a_blend_refused_lights_the_edge_it_names_in_the_colour_of_a_refusal() {
         let off = driver.on_screen(OFF_THE_BODY).expect("a place off the body on the screen");
         driver.rest_over(off);
         let held = lit_at(&mut driver, &form, "2", refusal);
-        let refused = lit_at(&mut driver, &form, "12", refusal);
+        let refused = lit_at(&mut driver, &form, if form.tool == code!("fillet") { "31" } else { "12" }, refusal);
         let back = lit_at(&mut driver, &form, "2", refusal);
         driver.quit();
         if refused < LIT_AT_LEAST || refused <= 4 * held.max(back) {
@@ -173,16 +174,16 @@ fn the_tangent_chain_a_fillet_takes_is_lit_before_enter_and_not_unticked() {
     );
 }
 
-/// The middle of the arc of the ghost of a rounding R12 of the top front edge, from x = 5 to 35: the ball of R12
-/// stands 12 behind the front and 12 below the top, and the middle of its arc between the two touches is 12 (1 - 1/sqrt
-/// 2) = 3.51 behind the front and as far below the top.
-const GHOST_FROM: Point3 = Point3 { x: 5.0, y: 3.515, z: 6.485 };
-const GHOST_TO: Point3 = Point3 { x: 35.0, y: 3.515, z: 6.485 };
+/// The middle of the arc of the ghost of a rounding R31 of the top front edge, from x = 5 to 35: the ball of R31
+/// stands 31 behind the front and 31 below the top, and the middle of its arc between the two touches is 31 (1 - 1/sqrt
+/// 2) = 9.08 behind the front and as far below the top.
+const GHOST_FROM: Point3 = Point3 { x: 5.0, y: 9.080, z: 0.920 };
+const GHOST_TO: Point3 = Point3 { x: 35.0, y: 9.080, z: 0.920 };
 
-/// THE GHOST OF A ROUNDING REFUSED: the fillet of the top front edge of the block at R12 kept on its surface, past the 10
-/// of its front, is refused, and the tool holds the ghost of the rounding asked - the ribbon of its rolling ball along the edge the
-/// refusal names - drawn in the colour of a refusal over the middle of its arc; at R2, which builds, no ghost is held
-/// and none drawn.
+/// THE GHOST OF A ROUNDING REFUSED: the fillet of the top front edge of the block at R31 kept on its surface, past the
+/// 10 of its front and the 30 of its top, is refused, and the tool holds the ghost of the rounding asked - the ribbon
+/// of its rolling ball along the edge the refusal names - drawn in the colour of a refusal over the middle of its arc;
+/// at R2, which builds, no ghost is held and none drawn.
 #[test]
 fn a_rounding_refused_shows_the_ghost_of_the_radius_asked_along_its_edge() {
     let mut driver = start("refused-ghost");
@@ -196,7 +197,7 @@ fn a_rounding_refused_shows_the_ghost_of_the_radius_asked_along_its_edge() {
     let off = driver.on_screen(OFF_THE_BODY).expect("a place off the body on the screen");
     driver.rest_over(off);
     let mut seen = Vec::new();
-    for radius in ["12", "2"] {
+    for radius in ["31", "2"] {
         driver.type_field(&FieldKey::of(code!("radius")), radius).expect("the radius typed");
         driver.settle().expect("the trial answered");
         driver.frames_seen(FRAMES_AFTER, |_| {});
@@ -263,9 +264,9 @@ fn preview_held(driver: &mut Driver, radius: &str) -> PreviewHeld {
 }
 
 /// THE PREVIEW OF A ROUNDING REOPENED: the fillet R2 of the top front edge of the block, applied and reopened by its
-/// row, holds the body of its trial at once, with no value typed; 3 typed and 2 typed back, the body again; 12, past
-/// the 10 of the front with the surface kept, the ghost of the refusal. Reported behaviour: a feature reopened showed no preview until its
-/// value changed, and none when the old value was typed back.
+/// row, holds the body of its trial at once, with no value typed; 3 typed and 2 typed back, the body again; 31, past
+/// the 10 of the front and the 30 of the top with the surface kept, the ghost of the refusal. Reported behaviour: a
+/// feature reopened showed no preview until its value changed, and none when the old value was typed back.
 #[test]
 fn a_rounding_reopened_previews_its_own_value_and_the_value_typed_back() {
     let mut driver = start("reopened-preview");
@@ -285,7 +286,7 @@ fn a_rounding_reopened_previews_its_own_value_and_the_value_typed_back() {
         .harness()
         .held(|tool| matches!(tool.preview, Some(qymcad_ops::Preview::Body(_))))
         .is_some_and(|body| body);
-    let seen: Vec<PreviewHeld> = ["3", "2", "12"].into_iter().map(|radius| preview_held(&mut driver, radius)).collect();
+    let seen: Vec<PreviewHeld> = ["3", "2", "31"].into_iter().map(|radius| preview_held(&mut driver, radius)).collect();
     driver.quit();
     assert!(
         reopened && seen == [PreviewHeld::Body, PreviewHeld::Body, PreviewHeld::Ghost],

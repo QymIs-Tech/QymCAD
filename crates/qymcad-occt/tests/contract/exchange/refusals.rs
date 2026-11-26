@@ -159,11 +159,12 @@ fn rows() -> Vec<Row> {
     vec![
         // the tool contracts: the block of 40 x 30 x 10 and the value the field takes and the kernel cannot build
         Row {
-            what: "a fillet R12 kept on its surface on the top front edge of a block 10 thick",
+            what: "a fillet R31 kept on its surface on the top front edge of a block 30 deep and 10 thick",
             set_up: |k| {
                 plate(k);
                 on_block(
-                    crate::contract::cross_shapes::on_surface(fillet(vec![front_top(k)], 12.0)),
+                    // past both faces: kept on its surface a rounding past one face is cut by the face beyond it
+                    crate::contract::cross_shapes::on_surface(fillet(vec![front_top(k)], 31.0)),
                     Intent::ChangesFaces,
                 )
             },
@@ -481,8 +482,8 @@ fn an_edge_the_body_lacks_is_left_out_and_said_and_the_rest_are_blended() {
     assert!((got - want).abs() < 1e-6 * want, "the rounded plate is {got} mm^3, not {want}");
 }
 
-/// A BODY LANDED BEFORE A REFUSED REBUILD STAYS AS IT WAS: the node rounded R1 and then edited to R12 kept on its
-/// surface keeps the body of R1, byte for byte; the document is never left without the body of a node that once built.
+/// A BODY LANDED BEFORE A REFUSED REBUILD STAYS AS IT WAS: the node rounded R1 and then edited to R31 kept on its
+/// surface, past both faces, keeps the body of R1, byte for byte; the document is never left without the body of a node that once built.
 #[test]
 fn a_body_landed_before_a_refused_rebuild_stays_as_it_was() {
     let mut k = Kernel::new();
@@ -490,10 +491,10 @@ fn a_body_landed_before_a_refused_rebuild_stays_as_it_was() {
     let edge = front_top(&k);
     k.apply(on_block(fillet(vec![edge], 1.0), Intent::ChangesFaces)).expect("the R1 rounding");
     let before = Held::read(&mut k, &[OUT]);
-    // kept on its surface: kept on its edge R12 rolls on the bottom front edge and builds
+    // kept on its surface and past both faces: past one it is cut by the face beyond, kept on its edge it rolls
     let refused =
-        k.apply(on_block(crate::contract::cross_shapes::on_surface(fillet(vec![edge], 12.0)), Intent::ChangesFaces));
-    assert!(refused.is_err(), "R12 on a block 10 thick was built: {:?}", refused.map(|l| l.notes));
+        k.apply(on_block(crate::contract::cross_shapes::on_surface(fillet(vec![edge], 31.0)), Intent::ChangesFaces));
+    assert!(refused.is_err(), "R31 on a block 30 deep and 10 thick was built: {:?}", refused.map(|l| l.notes));
     assert_eq!(before.changed(&mut k), None, "the body of the node changed under its refused rebuild");
 }
 
