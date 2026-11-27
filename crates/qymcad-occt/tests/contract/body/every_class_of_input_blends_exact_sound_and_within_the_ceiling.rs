@@ -56,6 +56,9 @@ enum Body {
     Slot,
     /// A ledge 20 long: a plate 9 thick with a lip 2 deep and 1 high along its top, a prism of an L along +Z.
     Ledge,
+    /// A cylinder R10 10 high on the origin with a frustum R10 to R5, 10 high, united on its top: the circle of their
+    /// joint at z = 10, its faces meeting at 180 deg less the half angle of the cone, atan(1/2).
+    Coned,
 }
 
 /// The blend of a row.
@@ -105,6 +108,38 @@ const BEVELLED_TOP: &[Point3] =
 const SLOT_LOW: &[Point3] = &[Point3 { x: 10.0, y: -5.0, z: 10.0 }];
 /// The top edge of the ledge, at the front of the lip.
 const LEDGE_TOP: &[Point3] = &[Point3 { x: 0.0, y: 10.0, z: 10.0 }];
+
+/// The radius of the cylinder of the coned body, and of the base of its frustum.
+const CONED_RADIUS: f64 = 10.0;
+/// The joint of the cylinder and the frustum of the coned body.
+const CONED_JOINT: &[Point3] = &[Point3 { x: 0.0, y: CONED_RADIUS, z: 10.0 }];
+
+/// THE CONED BODY WITH ITS JOINT ROUNDED `r`, by Pappus: the cylinder and the frustum (1000 pi + 1750 pi / 3) less the
+/// section the rounding takes turned about the axis. In the section the two lines meet at the corner (10, 10) turning
+/// phi = atan(1/2); the rounding takes the kite of the corner, the two tangent points and the centre (area
+/// r^2 tan(phi/2)) less the sector of the centre between the tangent points (angle phi, the angles of the kite at the
+/// tangent points right and at the corner pi - phi): area r^2 (tan(phi/2) - phi/2) - at a right angle 1 - pi/4 - its
+/// centroid on the bisector of the corner, measured into the material from the corner.
+fn coned_rounded(r: f64) -> f64 {
+    let phi = 0.5_f64.atan();
+    let centre = r / (phi / 2.0).cos();
+    let tangent_point = r * (phi / 2.0).tan() * (phi / 2.0).sin();
+    let kite = r * r * (phi / 2.0).tan();
+    let kite_at = (centre + tangent_point) / 3.0;
+    let sector_angle = phi;
+    let sector = r * r * sector_angle / 2.0;
+    let sector_at = centre - 4.0 * r * (sector_angle / 2.0).sin() / (3.0 * sector_angle);
+    let taken = kite - sector;
+    let taken_at = (kite * kite_at - sector * sector_at) / taken;
+    // the bisector into the material: between the line down the cylinder (0, -1) and the line up the cone
+    // (-sin, cos) of its half angle, its radial share
+    let down = Vec3 { x: 0.0, y: -1.0, z: 0.0 };
+    let up = Vec3 { x: -phi.sin(), y: phi.cos(), z: 0.0 };
+    let bisector = (down + up).unit().map_or(0.0, |b| b.get().x);
+    let radius_at = CONED_RADIUS + taken_at * bisector;
+    let body = 1000.0 * PI + 1750.0 * PI / 3.0;
+    body - 2.0 * PI * radius_at * taken
+}
 
 /// The share of the square of a radius a rounding of a right-angled edge takes across it.
 const ROUND: f64 = 1.0 - PI / 4.0;
@@ -351,6 +386,13 @@ fn class_rows() -> Vec<Row> {
             volume: 1000.0 - 10.0 * 0.5 * 1e-4,
         },
     ];
+    rows.push(Row {
+        name: "the joint of a cylinder R10 and a frustum on it rounded R1, a convex edge at 153.4 deg",
+        body: Body::Coned,
+        at: CONED_JOINT,
+        blend: Blend::Round(1.0),
+        volume: coned_rounded(1.0),
+    });
     rows.extend(walls());
     rows.extend(tube_rows());
     rows
@@ -425,6 +467,20 @@ fn land(k: &mut Kernel, body: Body) {
         }
         Body::Slot => {
             k.apply(Ask::new_body(BODY, slot())).expect("the slot");
+        }
+        Body::Coned => {
+            let rod = rod_at(Rod { radius: CONED_RADIUS, height: 10.0 }, Point3::ORIGIN, Combine::NewBody);
+            k.apply(Ask::new_body(LOWER, rod)).expect("the cylinder");
+            let frustum = Work::Primitive(qymcad_kernel_port::PrimitiveAsk {
+                shape: qymcad_kernel_port::PrimitiveShape::Cone {
+                    bottom: Length::mm(CONED_RADIUS),
+                    top: Length::mm(CONED_RADIUS / 2.0),
+                    height: Length::mm(10.0),
+                },
+                placement: qymcad_math::Placement::shift(Vec3 { x: 0.0, y: 0.0, z: 10.0 }),
+                combine: Combine::Add,
+            });
+            k.apply(Ask::on(Lands { body: BODY, from: LOWER }, frustum, Intent::AddsVolume)).expect("the frustum");
         }
         Body::Ledge => {
             let p = |x: f64, y: f64| Point2 { x, y };
@@ -504,7 +560,8 @@ fn every_class_of_input_blends_exact_sound_within_the_ceiling_and_the_same_twice
                 | Body::Bevelled
                 | Body::Fin
                 | Body::Slot
-                | Body::Ledge => 0,
+                | Body::Ledge
+                | Body::Coned => 0,
             };
             if t.free_edges != 0 || t.characteristic() != 2 * (i64::from(t.shells) - handles) {
                 faults.push(format!("{}: topology {t:?}", row.name));
