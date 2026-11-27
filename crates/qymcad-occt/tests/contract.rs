@@ -60,6 +60,7 @@ mod contract {
     mod kit;
     /// Threads (their section, their ends, a mating pair), the tessellation of every face, the volume read.
     mod measure {
+        mod a_corner_of_curvature_continuous_roundings_meets_them_in_curvature;
         mod a_curvature_continuous_rounding_of_the_foot_of_a_ball_meets_it_in_curvature;
         mod an_edge_tells_which_way_it_goes;
         mod recognised_bodies;
