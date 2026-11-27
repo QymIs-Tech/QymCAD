@@ -123,7 +123,7 @@ fn chamfer_sets(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Beve
     let at_full = sets_at(1.0);
     let corners = if chosen.meeting == Meeting::AtCorner { LimitCorners::Mitred } else { LimitCorners::Apart };
     let exact = || bridge::limit(cx, blended, limit_size, corners, &at_full);
-    attempt(&Sized { size: Length::mm(largest), work: &work, limit: exact_kept(blended, &exact) })
+    attempt(&Sized { size: Length::mm(largest), work: &work, limit: exact_kept(blended, &exact), held: None })
         .map(|attempted| chosen.made(attempted))
         .map_err(|refused| chosen.scoped(with_largest_share(refused, &work, chosen.edges.len())))
 }
@@ -167,7 +167,7 @@ fn chamfer_work(cx: &Context, blended: Blended<'_>, chosen: &Chosen, bevel: Beve
     // edges is their mitre - which the kernel's flat corner of a convex and a concave edge left at 0.024 to 0.109
     let corners = if chosen.meeting == Meeting::AtCorner { LimitCorners::Mitred } else { LimitCorners::Apart };
     let exact = || bridge::limit(cx, blended, limit_size, corners, &[]);
-    attempt(&Sized { size: Length::mm(largest), work: &work, limit: exact_kept(blended, &exact) })
+    attempt(&Sized { size: Length::mm(largest), work: &work, limit: exact_kept(blended, &exact), held: None })
         .map(|attempted| chosen.made(attempted))
         .map_err(|refused| chosen.scoped(with_largest_share(refused, &work, chosen.edges.len())))
 }

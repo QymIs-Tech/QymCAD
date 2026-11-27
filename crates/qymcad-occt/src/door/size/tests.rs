@@ -9,8 +9,8 @@ use std::cell::Cell;
 use qymcad_kernel_port::{PrimitiveShape, RefusalReason};
 use qymcad_math::{Length, Placement};
 
-use super::{STEPS, Sized, attempt};
-use crate::bridge::{Context, Lanes, Refused, Shape, primitive};
+use super::{Against, STEPS, Sized, at_the_limit, attempt};
+use crate::bridge::{BlendCame, Context, Lanes, Refused, Shape, primitive};
 use crate::ops::{CRACK, SizeTaken};
 
 /// The size every work here is asked at: a blend of R500, whose strip a step back of 1 - 2e-8 leaves, 4e-5 mm, is
@@ -48,7 +48,7 @@ fn a_build_that_takes_is_asked_once() {
         limits.set(limits.get() + 1);
         ball(&cx)
     };
-    let got = attempt(&Sized { size: SIZE, work: &work, limit: Some(&limit) }).map(|a| a.size);
+    let got = attempt(&Sized { size: SIZE, work: &work, limit: Some(&limit), held: None }).map(|a| a.size);
     assert!(matches!(got, Ok(SizeTaken::AsAsked)), "a work that builds at its size landed {:?}", got.err());
     assert_eq!(asked.get(), 1, "the fast path asked the work again");
     assert_eq!(limits.get(), 0, "the fast path built the limiting case too");
@@ -60,7 +60,7 @@ fn an_exact_limiting_case_comes_before_the_step_back() {
     let blend = Blend { cx: &cx, asked: Cell::new(0) };
     let work = |factor: f64| blend.at(factor);
     let limit = || ball(&cx);
-    let got = attempt(&Sized { size: SIZE, work: &work, limit: Some(&limit) });
+    let got = attempt(&Sized { size: SIZE, work: &work, limit: Some(&limit), held: None });
     let taken = got.as_ref().map(|a| a.size);
     assert!(matches!(taken, Ok(SizeTaken::AsAsked)), "the limiting case did not land as drawn: {taken:?}");
     assert_eq!(blend.asked.get(), 1, "the work was stepped back over an exact limiting case");
@@ -72,7 +72,7 @@ fn the_limiting_case_is_built_stepped_back() {
     let cx = Context::new(Lanes::OneThread);
     let blend = Blend { cx: &cx, asked: Cell::new(0) };
     let work = |factor: f64| blend.at(factor);
-    let got = attempt(&Sized { size: SIZE, work: &work, limit: None });
+    let got = attempt(&Sized { size: SIZE, work: &work, limit: None, held: None });
     let finest = STEPS[0];
     let taken = got.as_ref().map(|a| a.size);
     assert!(
@@ -112,7 +112,7 @@ fn a_stop_and_a_refusal_no_size_mends_are_told_at_once() {
             limits.set(limits.get() + 1);
             ball(&cx)
         };
-        let got = attempt(&Sized { size: SIZE, work: &work, limit: Some(&limit) });
+        let got = attempt(&Sized { size: SIZE, work: &work, limit: Some(&limit), held: None });
         assert_eq!(got.err().map(|r| r.reason()), Some(reason.clone()), "{reason:?} was not told as it is");
         assert_eq!(
             asked.get() + limits.get(),
@@ -132,7 +132,54 @@ fn refused_at_every_step_the_refusal_told_is_the_one_at_the_size() {
         let reason = if factor < 1.0 { RefusalReason::EmptyResult } else { RefusalReason::BrokenSolid };
         Err(Refused::of(reason, "size check"))
     };
-    let got = attempt(&Sized { size: SIZE, work: &work, limit: None });
+    let got = attempt(&Sized { size: SIZE, work: &work, limit: None, held: None });
     assert_eq!(got.err().map(|r| r.reason()), Some(RefusalReason::BrokenSolid), "the refusal told is a step back's");
     assert_eq!(asked.get(), 1 + STEPS.len(), "the work was not asked at its size and every step");
+}
+
+/// A body built not sound is stepped back over only at the limit its faces hold: refused not sound at its size and
+/// building a hair short, the work lands stepped back where the size stands at what its faces hold, and is refused
+/// after one ask where it stands anywhere else - its faces holding more, or less.
+#[test]
+fn a_body_built_not_sound_is_stepped_back_over_only_at_the_limit_its_faces_hold() {
+    let cx = Context::new(Lanes::OneThread);
+    for held in [true, false] {
+        let asked = Cell::new(0);
+        let work = |factor: f64| {
+            asked.set(asked.get() + 1);
+            if factor < 1.0 {
+                ball(&cx)
+            } else {
+                Err(Refused { came: BlendCame::NotSound, ..Refused::of(RefusalReason::BrokenSolid, "size check") })
+            }
+        };
+        let at = || held;
+        let got = attempt(&Sized { size: SIZE, work: &work, limit: None, held: Some(&at) }).map(|a| a.size);
+        if held {
+            assert!(matches!(got, Ok(SizeTaken::SteppedBack { .. })), "at the limit: {:?}", got.err());
+        } else {
+            assert!(got.is_err() && asked.get() == 1, "off the limit: asked {} times", asked.get());
+        }
+    }
+    // R2 against what its faces hold: within the coarsest step, 2e-5, at the limit
+    let rows = [
+        Held { largest: 1.999_999_999_999_999_6, limit: true },
+        Held { largest: 2.0, limit: true },
+        Held { largest: 2.000_01, limit: true },
+        Held { largest: 1.999_99, limit: true },
+        Held { largest: 1.9998, limit: false },
+        Held { largest: 2.0002, limit: false },
+        Held { largest: 1.5, limit: false },
+        Held { largest: 4.0, limit: false },
+    ];
+    for row in rows {
+        let at = at_the_limit(Against { asked: Length::mm(2.0), largest: Length::mm(row.largest) });
+        assert_eq!(at, row.limit, "faces holding {} for R2", row.largest);
+    }
+}
+
+/// What the faces of an edge hold, mm, and whether R2 stands at that limit.
+struct Held {
+    largest: f64,
+    limit: bool,
 }

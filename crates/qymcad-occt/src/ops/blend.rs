@@ -19,7 +19,7 @@ use crate::bridge::{
     self, Alone, AloneReach, AloneTry, BlendSize, Blended, ChamferLegs, Context, EdgeLegs, FilletForm, FilletSize,
     LimitCorners, Refused, Room, Shape,
 };
-use crate::door::size::{Against, Attempted, Sized, attempt, steps_within};
+use crate::door::size::{Against, Attempted, Sized, at_the_limit, attempt, steps_within};
 use crate::memo::{Asked, Group, MemoKey, SharedMemo};
 
 mod alone;
@@ -479,7 +479,11 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
             let radius = *radius;
             let work = |f: f64| on.group(&chosen.edges, Length::mm(radius.mm * f));
             let limit = || bridge::limit(cx, blended, BlendSize::Fillet { radius }, LimitCorners::Apart, &[]);
-            match attempt(&Sized { size: radius, work: &work, limit: arc_limit(on, &limit) }) {
+            // what the faces hold, measured once: asked of a body built not sound, and of every refusal below
+            let rooms = std::cell::OnceCell::new();
+            let room = || rooms.get_or_init(|| bridge::room(cx, blended)).clone();
+            let held = || room().is_ok_and(|rooms| held_at_the_limit(&rooms, radius));
+            match attempt(&Sized { size: radius, work: &work, limit: arc_limit(on, &limit), held: Some(&held) }) {
                 Ok(attempted) => Ok(chosen.made(attempted)),
                 Err(refused) => match (chosen.scope, refused.reason()) {
                     // a corner set back that the kernel does not build where the roundings meeting there do: the
@@ -500,7 +504,7 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
                     (EdgeScope::TheseEdges, RefusalReason::BlendNotBuilt { faults, .. }) => {
                         // refused: what the faces hold, measured, says the largest an edge past it takes, and the edges
                         // the kernel named are the ones looked at first
-                        let measured = past_room(&chosen.edges, &bridge::room(cx, blended)?, radius);
+                        let measured = past_room(&chosen.edges, &room()?, radius);
                         let named: Vec<NameId> = faults.iter().map(|f| f.edge).collect();
                         let met: Vec<NameId> = faults
                             .iter()
@@ -519,7 +523,7 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
                         EdgeScope::EveryEdge,
                         RefusalReason::BlendNotBuilt { stage: BlendStage::NotSound | BlendStage::FaceEaten, .. },
                     ) => {
-                        let measured = past_room(&chosen.edges, &bridge::room(cx, blended)?, radius);
+                        let measured = past_room(&chosen.edges, &room()?, radius);
                         one_by_one(on, chosen, radius, Suspects { measured: &measured, named: &[], met: &[] })
                     }
                     (EdgeScope::EveryEdge | EdgeScope::TheseEdges, _) => {
@@ -534,7 +538,7 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
             let width = *width;
             let work =
                 |f: f64| bridge::fillet(cx, blended, FilletSize::Chord { width: Length::mm(width.mm * f) }, on.form);
-            attempt(&Sized { size: width, work: &work, limit: None })
+            attempt(&Sized { size: width, work: &work, limit: None, held: None })
                 .map(|attempted| chosen.made(attempted))
                 .map_err(|refused| chosen.scoped(with_largest_share(refused, &work, chosen.edges.len())))
         }
@@ -555,7 +559,7 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
                 };
                 bridge::fillet(cx, blended, size, on.form)
             };
-            attempt(&Sized { size: Length::mm(largest), work: &work, limit: None })
+            attempt(&Sized { size: Length::mm(largest), work: &work, limit: None, held: None })
                 .map(|attempted| chosen.made(attempted))
                 .map_err(|refused| chosen.scoped(with_largest_share(refused, &work, chosen.edges.len())))
         }
@@ -571,7 +575,7 @@ fn fillet_work(on: Rounding<'_>, chosen: &Chosen, radius: &FilletRadius) -> Resu
                 let size = FilletSize::PerEdge { fallback: Length::mm(default.mm * f), sets: &scaled };
                 bridge::fillet(cx, blended, size, on.form)
             };
-            attempt(&Sized { size: Length::mm(largest), work: &work, limit: None })
+            attempt(&Sized { size: Length::mm(largest), work: &work, limit: None, held: None })
                 .map(|attempted| chosen.made(attempted))
                 .map_err(|refused| match (on.form.corner, refused.reason()) {
                     // a corner set back the kernel does not build where the roundings meeting there do: the setback
@@ -609,6 +613,14 @@ impl Rounding<'_> {
         }
         Ok(out)
     }
+}
+
+/// Whether a rounding of `radius` stands at the limit the faces of one of its edges hold, by what `rooms` measured.
+fn held_at_the_limit(rooms: &[Room], radius: Length) -> bool {
+    rooms.iter().any(|room| match room {
+        Room::Holds { largest, .. } => at_the_limit(Against { asked: radius, largest: *largest }),
+        Room::Unbounded => false,
+    })
 }
 
 /// The edges of `edges` whose faces hold less than `radius`, each with the largest it takes: a radius the step back of
@@ -675,7 +687,8 @@ fn size_builds(on: Rounding<'_>, edges: &[NameId], radius: Length) -> bool {
         Blended { source: on.source, edges, chain: on.chain, turned: &[], overflow: on.overflow, spans: on.spans };
     let work = |f: f64| on.group(edges, Length::mm(radius.mm * f));
     let limit = || bridge::limit(on.cx, blended, BlendSize::Fillet { radius }, LimitCorners::Apart, &[]);
-    attempt(&Sized { size: radius, work: &work, limit: arc_limit(on, &limit) }).is_ok()
+    let held = || bridge::room(on.cx, blended).is_ok_and(|rooms| held_at_the_limit(&rooms, radius));
+    attempt(&Sized { size: radius, work: &work, limit: arc_limit(on, &limit), held: Some(&held) }).is_ok()
 }
 
 /// The exact construction of the limiting case of a rounding, where its section is the arc of its radius over each

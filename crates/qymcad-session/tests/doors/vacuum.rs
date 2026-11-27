@@ -1,8 +1,9 @@
 //! THE ROUNDINGS OF THE PRIVATE SAMPLE vacuumCleaner TAKE ALL THEIR EDGES: rebuilt whole, the rounding R8.6 on eight
-//! edges (node 177, one edge with the seam of a round corner on its end) and the last R2 on four corners (node 252, two
-//! beside a crack the rounding before it left) build with no edge left out; and after the width of sketch 3 made 53.9
-//! from 49 (its dimension between points 80 and 81), which moved the seam of a round post onto the end of an edge of
-//! 177, the rounding 177 still takes every edge.
+//! edges (node 177, one edge with the seam of a round corner on its end), the R2 on the four corners of the ends of the
+//! slots 4 wide, at the limit their faces hold (node 251, built a hair short: 5447.918 mm^3, 5447.9 in the file), and
+//! the last R2 on four corners (node 252, two beside the crack 251 leaves; 45 faces, 5453.248 mm^3) build with no edge
+//! left out; and after the width of sketch 3 made 53.9 from 49 (its dimension between points 80 and 81), which moved
+//! the seam of a round post onto the end of an edge of 177, the rounding 177 still takes every edge.
 //! The sample cannot be given out; where it is not, the check says so and passes over.
 
 use qymcad_doc::{ConstraintKind, DimensionValue, ValueInput, ValueKey, evaluate};
@@ -15,6 +16,10 @@ use crate::bench::Bench;
 
 /// The rounding of eight edges.
 const EIGHT: u64 = 177;
+
+/// The rounding R2 of the four corners at the ends of the slots 4 wide, at the limit their faces hold: built a hair
+/// short, as the released program built it (5447.9 mm^3).
+const CORNERS: u64 = 251;
 
 /// The last rounding, of four corners.
 const LAST: u64 = 252;
@@ -46,7 +51,7 @@ fn the_roundings_of_the_vacuum_cleaner_take_all_their_edges() {
     let Some(bench) = opened("ported-vacuum") else {
         return;
     };
-    let faults: Vec<String> = [EIGHT, LAST].into_iter().filter_map(|raw| fault_of(&bench, raw)).collect();
+    let faults: Vec<String> = [EIGHT, CORNERS, LAST].into_iter().filter_map(|raw| fault_of(&bench, raw)).collect();
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 

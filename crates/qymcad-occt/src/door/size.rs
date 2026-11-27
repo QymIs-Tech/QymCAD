@@ -30,6 +30,15 @@ pub(crate) fn steps_within(size: Against) -> bool {
     asked.mm <= largest.mm || STEPS.iter().any(|f| asked.mm * f <= largest.mm)
 }
 
+/// Whether the size asked stands at the largest its faces hold, within the coarsest step back: the limiting case, where
+/// a body the kernel builds not sound is built sound a hair short - a rounding R2 of the four corners at the ends of a
+/// slot 4 wide, its faces holding 1.9999999999999996, comes out with a wire left open on the face beside it at R2 and
+/// sound at 2 x (1 - 2e-8): 5447.918 mm^3, as the released program built it stepped back (5447.9).
+pub(crate) fn at_the_limit(size: Against) -> bool {
+    let coarsest = STEPS.iter().copied().fold(1.0, f64::min);
+    (size.largest.mm - size.asked.mm).abs() <= size.asked.mm.abs() * (1.0 - coarsest)
+}
+
 /// How many times the step back a strip it leaves is wide at most: the width of a crack the door takes out of a
 /// stepped-back result allows four steps.
 const STRIP_STEPS: f64 = 4.0;
@@ -44,6 +53,9 @@ pub(crate) struct Sized<'a> {
     pub(crate) work: &'a dyn Fn(f64) -> Result<Shape, Refused>,
     /// The exact construction of the limiting case.
     pub(crate) limit: Option<&'a dyn Fn() -> Result<Shape, Refused>>,
+    /// Whether the size stands at the limit its faces hold ([`at_the_limit`]), asked only of a body built not sound;
+    /// none where the work measures no faces.
+    pub(crate) held: Option<&'a dyn Fn() -> bool>,
 }
 
 /// What an attempt built, and at what size.
@@ -94,8 +106,10 @@ pub(crate) fn attempt(sized: &Sized<'_>) -> Result<Attempted, Refused> {
         return Ok(Attempted::as_asked(shape));
     }
     // a body the kernel built that is not sound, or past the ceiling of a tolerance, is no landing at a limit: a hair
-    // smaller builds it again (a rounding of 165 edges of a plate, 3.1 s a try, stepped back twice for nothing)
-    if first.came == BlendCame::NotSound || over_ceiling {
+    // smaller builds it again (a rounding of 165 edges of a plate, 3.1 s a try, stepped back twice for nothing) - but
+    // where the size stands at the limit its faces hold, the kernel's degenerate case, it is stepped back over
+    let at_its_limit = || sized.held.is_some_and(|held| held());
+    if over_ceiling || (first.came == BlendCame::NotSound && !at_its_limit()) {
         return Err(first);
     }
     for factor in STEPS {
