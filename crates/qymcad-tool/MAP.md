@@ -563,19 +563,6 @@ The values of a slot changed from the bar: a press on the row of a value ([`crat
 
 The tool in hand: the one place that holds it, and the one stage machine that drives it. The one job owned here:
 
-- `pub struct ToolTable` - Every tool the registry holds, by id.
-- `pub struct DuplicateTools` - Tools registered twice under one id.
-- `impl Said for DuplicateTools`
-  - `fn phrase(&self) -> qymcad_phrase::Phrase`
-  - `fn tone(&self) -> qymcad_phrase::Tone`
-- `impl ToolTable`
-  - `pub fn of(tools: Vec<Arc<dyn Tool>>) -> Result<ToolTable, DuplicateTools>` - The table of these tools.
-  - `pub fn get(&self, id: &ToolId) -> Option<&Arc<dyn Tool>>` - The tool `id`.
-  - `pub fn iter(&self) -> impl Iterator<Item = &Arc<dyn Tool>>` - Every tool, by id.
-  - `pub fn len(&self) -> usize` - How many tools the table holds.
-  - `pub fn is_empty(&self) -> bool` - Whether the table holds no tool.
-- `impl fmt::Debug for ToolTable`
-  - `fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result`
 - `pub struct ToolSettings` - What the tools read of the settings: the values of the workbenches' settings (the numbers the defaults of fields name among them), what each tool kept from its last use and the steps a drag snaps to.
 - `impl ToolSettings`
   - `pub fn setting(&self, at: &SettingRef) -> Option<&SettingValue>` - The value of the workbench's setting `at`, as it stands; `None` for a row no workbench declares.
@@ -758,6 +745,24 @@ One event of the tool in hand: the transition of the stage machine. Every row of
 - `fn tab(held: &mut HeldTool, way: TabWay)` - Tab and Shift+Tab: the keyboard goes round the fields of the box drawn, in the order a person meets them ([`crate::box_order`]); with none drawn it stays where it is.
 - `fn previewed(held: &mut HeldTool, answer: PreviewAnswer) -> Vec<HostEffect>` - A preview answered: an answer to an older job is dropped.
 - `fn applied(host: &mut ToolHost, answer: ApplyAnswer, view: &HostView<'_>) -> Vec<HostEffect>` - An Apply answered: an answer to another Apply is dropped; a step made says what it came to, the record it made named by the name it took in the step when the tool asks so ([`crate::Derived::said_made`]).
+
+## `qymcad_tool::host::table`
+
+The table of the tools the registry holds, by id: the one job owned here is that table, and the refusal of two tools
+
+- `pub struct ToolTable` - Every tool the registry holds, by id.
+- `pub struct DuplicateTools` - Tools registered twice under one id.
+- `impl Said for DuplicateTools`
+  - `fn phrase(&self) -> qymcad_phrase::Phrase`
+  - `fn tone(&self) -> qymcad_phrase::Tone`
+- `impl ToolTable`
+  - `pub fn of(tools: Vec<Arc<dyn Tool>>) -> Result<ToolTable, DuplicateTools>` - The table of these tools.
+  - `pub fn get(&self, id: &ToolId) -> Option<&Arc<dyn Tool>>` - The tool `id`.
+  - `pub fn iter(&self) -> impl Iterator<Item = &Arc<dyn Tool>>` - Every tool, by id.
+  - `pub fn len(&self) -> usize` - How many tools the table holds.
+  - `pub fn is_empty(&self) -> bool` - Whether the table holds no tool.
+- `impl fmt::Debug for ToolTable`
+  - `fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result`
 
 ## `qymcad_tool::host::take`
 

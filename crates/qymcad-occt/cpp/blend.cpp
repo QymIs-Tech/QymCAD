@@ -774,10 +774,20 @@ extern "C" QymStatus qym_ask_blend_chain(const QymContext* cx, const QymBlendCha
     });
 }
 
-extern "C" uint32_t qym_contours_laid_on_surface(const QymShape* shape) noexcept {
-    return qym_alive(shape) ? shape->contours_laid_on_surface : 0;
+extern "C" QymStatus qym_contours_laid_on_surface(const QymShape* shape, uint32_t* out) noexcept {
+    return qym_guarded("blend/laid-on-surface", [&]() -> QymStatus {
+        const QymStatus need = qym_need("blend/laid-on-surface", {{"null output", out}});
+        if (!qym_is_ok(need)) return need;
+        if (!qym_alive(shape)) return qym_not_held(QymInput::Asked, "blend/laid-on-surface");
+        *out = shape->contours_laid_on_surface;
+        return qym_ok();
+    });
 }
 
-extern "C" void qym_add_contours_laid_on_surface(QymShape* shape, uint32_t more) noexcept {
-    if (qym_alive(shape)) shape->contours_laid_on_surface += more;
+extern "C" QymStatus qym_add_contours_laid_on_surface(QymShape* shape, uint32_t more) noexcept {
+    return qym_guarded("blend/laid-on-surface", [&]() -> QymStatus {
+        if (!qym_alive(shape)) return qym_not_held(QymInput::Asked, "blend/laid-on-surface");
+        shape->contours_laid_on_surface += more;
+        return qym_ok();
+    });
 }

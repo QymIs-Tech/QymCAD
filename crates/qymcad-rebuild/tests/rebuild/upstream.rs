@@ -460,11 +460,19 @@ fn placements() -> [Placement; 3] {
     ]
 }
 
-/// Whether two boxes are one to a millionth of a millimetre.
-fn same_box(one: Option<qymcad_math::Span3>, other: Option<qymcad_math::Span3>) -> bool {
-    match one {
-        Some(a) => other.is_some_and(|b| a.min.distance(b.min) < 1e-6 && a.max.distance(b.max) < 1e-6),
-        None => other.is_none(),
+/// The box a body stood in, and the box it stands in now.
+struct Boxes {
+    /// Where it stood.
+    stood: Option<qymcad_math::Span3>,
+    /// Where it stands now.
+    now: Option<qymcad_math::Span3>,
+}
+
+/// Whether the two boxes of `boxes` are one to a millionth of a millimetre.
+fn same_box(boxes: &Boxes) -> bool {
+    match boxes.stood {
+        Some(a) => boxes.now.is_some_and(|b| a.min.distance(b.min) < 1e-6 && a.max.distance(b.max) < 1e-6),
+        None => boxes.now.is_none(),
     }
 }
 
@@ -499,7 +507,7 @@ fn a_sketch_beside_the_part_extruded_into_it_is_listed_as_a_reference_and_its_br
             bench.run(&OpRequest::Assembly(AssemblyOp::Place(PlaceComponent { component: source, placement: on })));
         bench.settle();
         let moved = reach_z(&bench, target);
-        if stood.is_none() || !same_box(stood, broken) || !same_box(stood, moved) {
+        if stood.is_none() || !same_box(&Boxes { stood, now: broken }) || !same_box(&Boxes { stood, now: moved }) {
             failures.push(format!(
                 "{at}: the body stood {stood:?}, after the break {broken:?}, the sketch moved {moved:?}"
             ));

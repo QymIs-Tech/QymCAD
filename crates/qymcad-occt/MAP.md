@@ -23,8 +23,8 @@ Fillets and chamfers of named edges, and the exact construction of a blend refus
 - `struct RadiusLists` - The lists a radius of a fillet hands the kernel by reference: the radii at vertices and along the edges of a varied radius, the rows of a radius per edge; empty for the others.
 - `impl RadiusLists`
   - `fn of(size: FilletSize<'_>) -> RadiusLists` - The lists of `size`.
-- `pub(crate) fn contours_laid_on_surface(shape: &Shape) -> u32` - How many contours of the rounding that made `shape`, asked rolled along their edges, the kernel built kept to their surface: the end of the roll closed on no face there.
-- `pub(crate) fn add_contours_laid_on_surface(shape: &mut Shape, from: &Shape)` - The contours of `from`, a rounding built before on the same body, added to those of `shape` built kept to their surface: edges rounded one at a time on the result of the one before count them all.
+- `pub(crate) fn contours_laid_on_surface(shape: &Shape) -> Result<u32, Refused>` - How many contours of the rounding that made `shape`, asked rolled along their edges, the kernel built kept to their surface: the end of the roll closed on no face there.
+- `pub(crate) fn add_contours_laid_on_surface(shape: &mut Shape, from: &Shape) -> Result<(), Refused>` - The contours of `from`, a rounding built before on the same body, added to those of `shape` built kept to their surface: edges rounded one at a time on the result of the one before count them all.
 - `pub(crate) fn fillet(cx: &Context, blended: Blended<'_>, size: FilletSize<'_>, form: FilletForm) -> Result<Shape, Refused>` - The edges of `blended` rounded, meeting at their corners as `corner` asks.
 - `pub(crate) struct EdgeLegs` - A set of the edges of a chamfer and its legs.
 - `fn legs_record(legs: ChamferLegs) -> QymChamferSize` - The record of the legs of a bevel.

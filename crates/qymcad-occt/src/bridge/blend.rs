@@ -272,17 +272,20 @@ impl RadiusLists {
 
 /// How many contours of the rounding that made `shape`, asked rolled along their edges, the kernel built kept to their
 /// surface: the end of the roll closed on no face there.
-pub(crate) fn contours_laid_on_surface(shape: &Shape) -> u32 {
-    // SAFETY: the shape lives for the call and is only read.
-    unsafe { qym_contours_laid_on_surface(shape.ptr()) }
+pub(crate) fn contours_laid_on_surface(shape: &Shape) -> Result<u32, Refused> {
+    let mut count = 0;
+    // SAFETY: the shape lives for the call and is only read; `count` is a local.
+    let status = unsafe { qym_contours_laid_on_surface(shape.ptr(), &raw mut count) };
+    check(&status, "blend/laid-on-surface").map(|()| count)
 }
 
 /// The contours of `from`, a rounding built before on the same body, added to those of `shape` built kept to their
 /// surface: edges rounded one at a time on the result of the one before count them all.
-pub(crate) fn add_contours_laid_on_surface(shape: &mut Shape, from: &Shape) {
-    let more = contours_laid_on_surface(from);
+pub(crate) fn add_contours_laid_on_surface(shape: &mut Shape, from: &Shape) -> Result<(), Refused> {
+    let more = contours_laid_on_surface(from)?;
     // SAFETY: both shapes live for the call; only the count of `shape` changes, which no blob of it holds.
-    unsafe { qym_add_contours_laid_on_surface(shape.ptr_mut(), more) }
+    let status = unsafe { qym_add_contours_laid_on_surface(shape.ptr_mut(), more) };
+    check(&status, "blend/laid-on-surface")
 }
 
 /// The edges of `blended` rounded, meeting at their corners as `corner` asks.

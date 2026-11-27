@@ -381,8 +381,9 @@ fn built_rest(on: Rounding<'_>, good: &[NameId], radius: Length) -> Built {
             None => on.group(&[*edge], radius),
         };
         if let Ok(mut next) = next {
+            // a count that cannot be added leaves the body as built, its contours kept on their surface unsaid
             if let Some(base) = running.as_ref() {
-                bridge::add_contours_laid_on_surface(&mut next, base);
+                drop(bridge::add_contours_laid_on_surface(&mut next, base));
             }
             running = Some(next);
             taken.push(*edge);

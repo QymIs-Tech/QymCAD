@@ -133,8 +133,8 @@ QymStatus qym_build_chamfer(const QymContext* cx, const QymChamferAsk* ask, QymS
 QymStatus qym_blend_room(const QymContext* cx, const QymBlendLimitAsk* ask, QymRoomOut* rooms) noexcept;
 QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendLimitAsk* ask, QymShape** out) noexcept;
 QymStatus qym_fillet_alone(const QymContext* cx, const QymAloneAsk* ask, uint32_t* took) noexcept;
-uint32_t qym_contours_laid_on_surface(const QymShape* shape) noexcept;
-void qym_add_contours_laid_on_surface(QymShape* shape, uint32_t more) noexcept;
+QymStatus qym_contours_laid_on_surface(const QymShape* shape, uint32_t* out) noexcept;
+QymStatus qym_add_contours_laid_on_surface(QymShape* shape, uint32_t more) noexcept;
 QymStatus qym_blend_kept_in(const QymContext* cx, const QymBlendKeptAsk* ask) noexcept;
 
 // --- shell.cpp -------------------------------------------------------------------------------------------------------

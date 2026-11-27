@@ -5,3 +5,5 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 95d2869d9a911693f0273944b635e1210fbe94e360544628f77220033cdabbf6 # shrinks to case = JudgeCase { limits: Limits { range: Range { min: -inf, max: inf }, number: Real, zero: Point }, quantity: Length, value: 5e-10 }
+cc d94c322f9d7cbf26565fb03a7aa3b47f008278883f19a01e5089ab1f5225a86e # shrinks to x = 1.7976931348623157e308, quantity = Share, style = NumberStyle { length_decimals: Decimals(0), angle_decimals: Decimals(0) }
+cc 636c8061cc6338862c7216b7fdec714fb713cbb6e3fa3e2ef15c9a3dbf03f9ba # shrinks to case = JudgeCase { limits: Limits { range: Range { min: -inf, max: -1.0 }, number: Real, zero: Point }, quantity: Plain, value: 2e-9 }
