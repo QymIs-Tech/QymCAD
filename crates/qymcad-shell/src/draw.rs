@@ -67,7 +67,8 @@ fn room_for_windows(ctx: &egui::Context) -> egui::Rect {
 }
 
 /// A WINDOW OF THE PROGRAM: the one way one is opened. `egui::Window::new` is refused by clippy everywhere but this
-/// crate (`disallowed-methods` in the workspace `clippy.toml`).
+/// crate (`disallowed-methods` in the workspace `clippy.toml`), and anywhere but here by the sweep of
+/// `qymcad/src/window_door_guard.rs`.
 ///
 /// It gets an identity of its own: without one egui takes it from the title (`Id::new(title.text())`, egui 0.35
 /// `containers/window.rs:103`) and keeps the place, size and folding of the window under it, in memory and on disk. A

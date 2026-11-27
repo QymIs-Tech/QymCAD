@@ -1,5 +1,6 @@
 # A window is opened by `qymcad_shell::window`, which gives it an identity no language changes and holds it below the
-# menus. `crates/qymcad-shell/clippy.toml` leaves this out for the one crate that opens it.
+# menus. `crates/qymcad-shell/clippy.toml` leaves this out for the one crate that opens it; the sweep of
+# `crates/qymcad/src/window_door_guard.rs` holds that crate too, in `cargo test`.
 disallowed-methods = [
     { path = "egui::Window::new", reason = "open a window with `qymcad_shell::window(title, id, ctx)`" },
 ]
