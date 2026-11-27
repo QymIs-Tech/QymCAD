@@ -339,6 +339,18 @@ bool face_past(const TopoDS_Face& face, double ceiling) {
     return false;
 }
 
+/// The contours of a rounding asked rolled along their edges that the kernel built kept to their surface.
+uint32_t laid_on_surface(BRepFilletAPI_MakeFillet& mk) {
+    uint32_t laid = 0;
+    for (int contour = 1; contour <= mk.NbContours(); ++contour) laid += mk.IsLaidOnSurface(contour) ? 1 : 0;
+    return laid;
+}
+/// None of a bevel: it is built as it was asked.
+template <class Maker>
+uint32_t laid_on_surface(Maker&) {
+    return 0;
+}
+
 /// THE BLEND BUILT ON `body` and labelled: the edges named looked up again on it (a body with its seams moved carries
 /// them on other edges), added, built - blends at once on other threads alike - and the result
 /// passed through the door of results. Built but not sound is a failure too: a rounding against a seam that goes
@@ -425,6 +437,7 @@ Tried finish(Maker& mk, size_t added, const QymShape& body, const BlendJob& job,
         const char* what = "the blend left a tolerance past the ceiling";
         return Tried{not_built(job, "blend/result", what, QymBlendCame::OverCeiling), nullptr, std::move(faults)};
     }
+    made->contours_laid_on_surface = laid_on_surface(mk);
     return Tried{qym_ok(), std::move(made)};
 }
 
@@ -761,3 +774,10 @@ extern "C" QymStatus qym_ask_blend_chain(const QymContext* cx, const QymBlendCha
     });
 }
 
+extern "C" uint32_t qym_contours_laid_on_surface(const QymShape* shape) noexcept {
+    return qym_alive(shape) ? shape->contours_laid_on_surface : 0;
+}
+
+extern "C" void qym_add_contours_laid_on_surface(QymShape* shape, uint32_t more) noexcept {
+    if (qym_alive(shape)) shape->contours_laid_on_surface += more;
+}

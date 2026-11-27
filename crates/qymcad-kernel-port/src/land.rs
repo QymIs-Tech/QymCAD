@@ -111,6 +111,13 @@ pub enum LandingNote {
         /// How many inner edges stay sharp.
         edges: u32,
     },
+    /// A rounding asked rolled along its edges whose end closes on no face there was built kept to the surface of its
+    /// faces past their edges: an edge R3 between the rounded feet of two bosses holds its end only with the ball on
+    /// the plate's side extended into the boss.
+    KeptOnSurface {
+        /// How many of its contours were built so.
+        contours: u32,
+    },
 }
 
 /// The most parts a step back is said in: one part in 10^12 lies far past the finest step the kernel takes (2e-8 of a
@@ -142,6 +149,9 @@ impl Said for LandingNote {
             LandingNote::InnerRoundingSharp { edges } => {
                 Phrase::new(key!("kernel-note-inner-rounding-sharp")).with("edges", Arg::count(*edges))
             }
+            LandingNote::KeptOnSurface { contours } => {
+                Phrase::new(key!("kernel-note-kept-on-surface")).with("contours", Arg::count(*contours))
+            }
         }
     }
 
@@ -151,7 +161,8 @@ impl Said for LandingNote {
             | LandingNote::EdgesDropped { .. }
             | LandingNote::RanOut { .. }
             | LandingNote::KeptAsItCame { .. }
-            | LandingNote::InnerRoundingSharp { .. } => Tone::Warning,
+            | LandingNote::InnerRoundingSharp { .. }
+            | LandingNote::KeptOnSurface { .. } => Tone::Warning,
         }
     }
 }

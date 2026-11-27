@@ -4,17 +4,18 @@
 //! off, or is refused saying the largest radius its edge takes - or, taking none, that its ends run into the smooth
 //! junction of the feet's rounding, as they do; never landed broken. Reported behaviour: after the feet rounded R1 the
 //! edge R2 came out with the wires of the plate's side and of the boss walls crossing themselves; after the feet R2 it
-//! was not built.
+//! was not built. An edge R3 asked rolled along its edge, whose end closes on no face there, lands kept on the surface
+//! of its faces past their edges and says so; left to choose, it says nothing.
 
 use qymcad_curve2::wire::encode_curves;
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_kernel_port::{
-    Answer, BodyKey, Combine, EdgeChoice, EdgeTakes, Intent, PrismAsk, Question, RefusalReason, TakesNothing, Validity,
-    Work,
+    Answer, BlendOverflow, BodyKey, Combine, EdgeChoice, EdgeTakes, Intent, LandingNote, PrismAsk, Question,
+    RefusalReason, TakesNothing, Validity, Work,
 };
 use qymcad_math::{Point2, Point3};
 
-use crate::contract::cross_shapes::fillet;
+use crate::contract::cross_shapes::{fillet, with_overflow};
 use crate::contract::fixture::{Ask, Kernel, Lands, Rod, on_table, rod_at};
 use crate::contract::merges::up;
 
@@ -78,6 +79,33 @@ fn an_edge_between_rounded_boss_feet_rounded_after_them_lands_sound_or_says_what
                 if !says {
                     faults.push(format!("feet R{feet}: refused {:?}", refused.reason));
                 }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+#[test]
+fn an_edge_r3_rolled_on_its_edge_between_rounded_boss_feet_lands_kept_on_its_surface_and_says_so() {
+    let mut faults = Vec::new();
+    for feet in [0.5, 1.0, 2.0, 3.0] {
+        for asked in [BlendOverflow::KeepEdge, BlendOverflow::Auto] {
+            let mut k = Kernel::new();
+            feet_rounded(&mut k, feet);
+            let front = k.edge(FEET, Point3 { x: 30.0, y: 0.0, z: THICK });
+            let rounding = with_overflow(fillet(EdgeChoice::Named { edges: vec![front] }, 3.0), asked);
+            match k.apply(Ask::on(Lands { body: OUT, from: FEET }, rounding, Intent::ChangesFaces)) {
+                Ok(landed) => {
+                    let said =
+                        landed.notes.iter().any(|note| matches!(note, LandingNote::KeptOnSurface { contours: 1 }));
+                    let sound = k.ask(&Question::Validity { body: BodyKey::from_bits(OUT) });
+                    if !matches!(sound, Answer::Validity(Validity::Sound)) || said != (asked == BlendOverflow::KeepEdge)
+                    {
+                        faults
+                            .push(format!("feet R{feet} {asked:?}: {sound:?}, said {said}, notes {:?}", landed.notes));
+                    }
+                }
+                Err(refused) => faults.push(format!("feet R{feet} {asked:?}: refused {:?}", refused.reason)),
             }
         }
     }

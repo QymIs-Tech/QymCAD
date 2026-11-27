@@ -472,6 +472,12 @@ struct QymShape {
     mutable std::optional<Bnd_Box> exact_box;
     /// The faces the operation that made the shape made or trimmed, known once the result passed `qym_result`.
     std::optional<QymShapeSet> fresh;
+    /// The contours of the rounding that made the shape asked rolled along their edges and built kept to their surface
+    /// (the kernel's `IsLaidOnSurface`: the end of the roll closes on no face). Carried by the shape and by its copy
+    /// (`qym_shape_copy`), not handed out beside it as a shell's notes are: a rounding reaches its caller through the
+    /// memory of groups, which keeps copies of shapes, and the tries of its size, which keep shapes; edges rounded one
+    /// at a time on the body before add the count of that body (`qym_add_contours_laid_on_surface`).
+    uint32_t contours_laid_on_surface = 0;
 
     QymShape() = default;
     QymShape(const QymShape&) = default;

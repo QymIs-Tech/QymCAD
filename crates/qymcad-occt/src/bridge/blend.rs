@@ -17,8 +17,9 @@ use crate::ffi::{
     QymBlendLimitAsk, QymChainReach, QymChamferAsk, QymChamferSize, QymEdgeChamferRow, QymEdgeFault, QymEdgeRadii,
     QymEdgeRadiusRow, QymEdgeSpanRow, QymFilletAsk, QymFilletRadius, QymFilletSection, QymLegAndAngle, QymLegRow,
     QymName, QymOverflow, QymPartial, QymRadiusAlong, QymRadiusAt, QymRadiusTransition, QymReferenceFace, QymRoomOut,
-    QymRoomTag, QymSlice, QymTwoLegs, QymVertexRadii, qym_ask_blend_chain, qym_ask_chamfer_legs, qym_blend_kept_in,
-    qym_blend_room, qym_build_blend_limit, qym_build_chamfer, qym_build_fillet, qym_fillet_alone,
+    QymRoomTag, QymSlice, QymTwoLegs, QymVertexRadii, qym_add_contours_laid_on_surface, qym_ask_blend_chain,
+    qym_ask_chamfer_legs, qym_blend_kept_in, qym_blend_room, qym_build_blend_limit, qym_build_chamfer,
+    qym_build_fillet, qym_contours_laid_on_surface, qym_fillet_alone,
 };
 
 use super::handles::{rows_out, shape_out};
@@ -267,6 +268,21 @@ impl RadiusLists {
         }
         lists
     }
+}
+
+/// How many contours of the rounding that made `shape`, asked rolled along their edges, the kernel built kept to their
+/// surface: the end of the roll closed on no face there.
+pub(crate) fn contours_laid_on_surface(shape: &Shape) -> u32 {
+    // SAFETY: the shape lives for the call and is only read.
+    unsafe { qym_contours_laid_on_surface(shape.ptr()) }
+}
+
+/// The contours of `from`, a rounding built before on the same body, added to those of `shape` built kept to their
+/// surface: edges rounded one at a time on the result of the one before count them all.
+pub(crate) fn add_contours_laid_on_surface(shape: &mut Shape, from: &Shape) {
+    let more = contours_laid_on_surface(from);
+    // SAFETY: both shapes live for the call; only the count of `shape` changes, which no blob of it holds.
+    unsafe { qym_add_contours_laid_on_surface(shape.ptr_mut(), more) }
 }
 
 /// The edges of `blended` rounded, meeting at their corners as `corner` asks.

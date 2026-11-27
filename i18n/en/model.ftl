@@ -1184,6 +1184,18 @@ kernel-note-inner-rounding-sharp = The wall is thinner than a rounding it takes 
     [one] edge stays
    *[other] edges stay
 } sharp: their rounding by what is left of the radius could not be built. Make the wall thicker than the rounding, or round those edges yourself.
+# A warning on a built body: a rounding asked to roll along its edges closed an end on no face there and was built
+# keeping to the surface of its faces; $contours is how many of its contours.
+kernel-note-kept-on-surface = Rolled along its edges, { $contours ->
+    [one] the rounding
+   *[other] { $contours } contours of the rounding
+} could not close { $contours ->
+    [one] its end
+   *[other] their ends
+} on the faces there, so { $contours ->
+    [one] it was
+   *[other] they were
+} built keeping to the surface of the faces past their edges. Check the end of the rounding; reopen it and apply it to let the rounding choose, or tick "Keep surface".
 # An operation refusal: it was to add material and added none; volumes in mm^3.
 kernel-nothing-added = The operation added no material ({ $before } -> { $after } mm³). Check the values of the operation and where it stands against the body.
 # An intersection refusal: the bodies share no volume.

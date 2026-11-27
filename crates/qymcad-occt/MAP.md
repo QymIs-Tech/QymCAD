@@ -23,6 +23,8 @@ Fillets and chamfers of named edges, and the exact construction of a blend refus
 - `struct RadiusLists` - The lists a radius of a fillet hands the kernel by reference: the radii at vertices and along the edges of a varied radius, the rows of a radius per edge; empty for the others.
 - `impl RadiusLists`
   - `fn of(size: FilletSize<'_>) -> RadiusLists` - The lists of `size`.
+- `pub(crate) fn contours_laid_on_surface(shape: &Shape) -> u32` - How many contours of the rounding that made `shape`, asked rolled along their edges, the kernel built kept to their surface: the end of the roll closed on no face there.
+- `pub(crate) fn add_contours_laid_on_surface(shape: &mut Shape, from: &Shape)` - The contours of `from`, a rounding built before on the same body, added to those of `shape` built kept to their surface: edges rounded one at a time on the result of the one before count them all.
 - `pub(crate) fn fillet(cx: &Context, blended: Blended<'_>, size: FilletSize<'_>, form: FilletForm) -> Result<Shape, Refused>` - The edges of `blended` rounded, meeting at their corners as `corner` asks.
 - `pub(crate) struct EdgeLegs` - A set of the edges of a chamfer and its legs.
 - `fn legs_record(legs: ChamferLegs) -> QymChamferSize` - The record of the legs of a bevel.
@@ -1093,6 +1095,7 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
   - `fn asked(&self, asked: Asked) -> Asked` - The bytes of the edges for the memo.
 - `fn remembered(ocx: &mut OpCx<'_>, key: MemoKey, work: impl FnOnce() -> Result<Made, Refused>) -> Result<Made, Refused>` - The outcome of `work`, asked of the memo first.
 - `pub(super) fn fillet(ocx: &mut OpCx<'_>, ask: &FilletAsk) -> Result<Made, Refused>` - A FILLET. At the limiting case the door steps it back; if the edges asked do not take together, each is tried alone and the refusal says which refuse this radius and which radius they do accept, and the rest are rounded.
+- `fn said_on_surface(mut made: Made, overflow: BlendOverflow) -> Made` - A ROUNDING ASKED ROLLED ALONG ITS EDGES WHOSE END CLOSES ON NO FACE is built kept to its surface by the kernel, and says so in yellow: an edge R3 between the rounded feet of two bosses holds its end only with the ball on the plate's side extended into the boss.
 - `fn reach_asked(asked: Asked, chain: ChainReach) -> Asked` - The key of a blend asked of the edges asked only, told apart from one reaching along the tangent chain; a blend reaching the chain adds nothing to its key.
 - `fn corner_asked(asked: Asked, corner: FilletCorner) -> Asked` - The key of a rounding whose corners stand back from their vertices, told apart from one meeting there; a corner as the roundings meet adds nothing to its key.
 - `fn section_asked(asked: Asked, section: FilletSection) -> Asked` - The key of a rounding whose section is not the arc of its radius, told apart by the curve and its shoulder; the arc adds nothing to its key.

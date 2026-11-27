@@ -1262,6 +1262,16 @@ kernel-note-inner-rounding-sharp = Стенка тоньше скруглени�
     [few] внутренних ребра остались острыми
    *[many] внутренних рёбер остались острыми
 }: их скругление остатком радиуса не построилось. Сделайте стенку толще скругления или скруглите эти рёбра сами.
+# A warning on a built body: a rounding asked to roll along its edges closed an end on no face there and was built
+# keeping to the surface of its faces; $contours is how many of its contours.
+kernel-note-kept-on-surface = Скругление по рёбрам не смогло замкнуть { $contours ->
+    [one] { $contours } конец
+    [few] { $contours } конца
+   *[many] { $contours } концов
+} на гранях там, и { $contours ->
+    [one] этот контур построен
+   *[other] эти контуры построены
+} по поверхности граней за их рёбрами. Проверьте конец скругления; откройте его снова и примените, чтобы скругление выбрало само, или отметьте «Сохранять поверхность».
 # An operation refusal: it was to add material and added none; volumes in mm^3.
 kernel-nothing-added = Операция не добавила материала ({ $before } -> { $after } мм³). Проверьте значения операции и её положение относительно тела.
 # An intersection refusal: the bodies share no volume.

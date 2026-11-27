@@ -18,6 +18,7 @@ pub(super) enum CachedNote {
     Kept(CachedKept),
     InnerRoundingSharp { edges: u32 },
     RebuiltOtherwise { slot: u32, change: CachedChange },
+    KeptOnSurface { contours: u32 },
 }
 
 /// How a body stands off the one a file kept, as the cache keeps it.
@@ -48,6 +49,9 @@ impl CachedNote {
             NodeNote::Landing(LandingNote::KeptAsItCame { .. }) => CachedNote::Kept(CachedKept::KeptAsItCame),
             NodeNote::Landing(LandingNote::InnerRoundingSharp { edges }) => {
                 CachedNote::InnerRoundingSharp { edges: *edges }
+            }
+            NodeNote::Landing(LandingNote::KeptOnSurface { contours }) => {
+                CachedNote::KeptOnSurface { contours: *contours }
             }
             NodeNote::FoundByPlace { was, now } => CachedNote::FoundByPlace { was: *was, now: *now },
             NodeNote::RebuiltOtherwise { slot, change } => {
@@ -84,6 +88,7 @@ impl CachedNote {
                 },
             },
             CachedNote::InnerRoundingSharp { edges } => NodeNote::Landing(LandingNote::InnerRoundingSharp { edges }),
+            CachedNote::KeptOnSurface { contours } => NodeNote::Landing(LandingNote::KeptOnSurface { contours }),
             CachedNote::Kept(kept) => NodeNote::Kept(match kept {
                 CachedKept::KeptAsItCame => KeptNote::KeptAsItCame,
             }),

@@ -8,7 +8,7 @@ when one of them finds the contract wrong or missing something, it stops and say
 
 | File | What it holds | Who changes it |
 | --- | --- | --- |
-| `src/ffi.rs` | with `src/ffi/ask_calls.rs` the `extern "C"` blocks of the program (85 entries), the readers of C++ views (`QymSlice::read`, `QymStr::bytes`, `QymRowsView::rows`), the typed readers of the facts union | contract |
+| `src/ffi.rs` | with `src/ffi/ask_calls.rs` the `extern "C"` blocks of the program (87 entries), the readers of C++ views (`QymSlice::read`, `QymStr::bytes`, `QymRowsView::rows`), the typed readers of the facts union | contract |
 | `src/ffi/wire.rs` | `Code<T>`, the number a code enum crosses as, and `CodeOf` | contract |
 | `src/ffi/codes.rs` | every code enum and its numbers | contract |
 | `src/ffi/base.rs` | geometry, lists, text, names, labels, options, context, status and facts, rows, process records | contract |
@@ -174,9 +174,11 @@ its entries needs it today), `qym_heal_pinched_faces`. Whether a work will build
 | 80 | `qym_ask_tolerance` | `questions.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}` |
 | 81 | `qym_blend_room` | `blend_limit.cpp` | A | `bridge::blend` | `BodyNotHeld{Source}`; the largest rounding the planar faces beside each edge hold, `Unbounded` where not measured ; a concave edge is measured as a convex one, the rounding touching each face r / tan(angle / 2) off it |
 | 82 | `qym_ask_edge_curvature` | `questions_curvature.cpp` | B | `bridge::questions` | `BodyNotHeld{Asked}`, `EdgesNotFound`; rows of `QymCurvatureRow`: the normal curvature of the two faces of an edge across it at the stations asked |
+| 83 | `qym_contours_laid_on_surface` | `blend.cpp` | A | `bridge::blend` | - (how many contours of the rounding that made the shape, asked rolled along their edges, the kernel built kept to their surface: read as `LandingNote::KeptOnSurface` where the edge mode was asked) |
+| 84 | `qym_add_contours_laid_on_surface` | `blend.cpp` | A | `bridge::blend` | - (the contours of a rounding built before on the same body added: edges rounded one at a time count them all) |
 
-Split summary: half A, 35 entries (`build.cpp` 0 - the reader of profiles and the sweep of regions -,
-`build_prism.cpp` 1, `build_sweep.cpp` 3, `build_primitive.cpp` 2, `boolean.cpp` 7, `blend.cpp` 3 with
+Split summary: half A, 37 entries (`build.cpp` 0 - the reader of profiles and the sweep of regions -,
+`build_prism.cpp` 1, `build_sweep.cpp` 3, `build_primitive.cpp` 2, `boolean.cpp` 7, `blend.cpp` 5 with
 `blend_alone.cpp` 1 and `blend_overflow.cpp`, `blend_seams.cpp` 0 - the seams moved off -, `blend_limit.cpp` 2 with
 `blend_mitre.cpp` and `blend_tools.cpp`, `shell.cpp` 1 with `shell_capped.cpp` and `shell_inner.cpp`, `thicken.cpp` 1,
 `offset_faces.cpp` 1, `faces_tilt.cpp` 2, `faces_cut.cpp` 3, `faces_design.cpp` 4, `helical.cpp` 1, `heal.cpp` 3); half

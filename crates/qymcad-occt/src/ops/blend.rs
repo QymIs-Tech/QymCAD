@@ -340,7 +340,19 @@ pub(super) fn fillet(ocx: &mut OpCx<'_>, ask: &FilletAsk) -> Result<Made, Refuse
         spans: &ask.spans,
         form,
     };
-    remembered(ocx, key, || fillet_work(on, &chosen, &ask.radius))
+    remembered(ocx, key, || fillet_work(on, &chosen, &ask.radius).map(|made| said_on_surface(made, ask.overflow)))
+}
+
+/// A ROUNDING ASKED ROLLED ALONG ITS EDGES WHOSE END CLOSES ON NO FACE is built kept to its surface by the kernel, and
+/// says so in yellow: an edge R3 between the rounded feet of two bosses holds its end only with the ball on the plate's
+/// side extended into the boss. Left to choose ([`BlendOverflow::Auto`]) it chooses between the two unsaid.
+fn said_on_surface(mut made: Made, overflow: BlendOverflow) -> Made {
+    let contours = bridge::contours_laid_on_surface(&made.shape);
+    match overflow {
+        BlendOverflow::KeepEdge if contours > 0 => made.notes.push(LandingNote::KeptOnSurface { contours }),
+        BlendOverflow::KeepEdge | BlendOverflow::KeepSurface | BlendOverflow::Auto => {}
+    }
+    made
 }
 
 /// The key of a blend asked of the edges asked only, told apart from one reaching along the tangent chain; a blend

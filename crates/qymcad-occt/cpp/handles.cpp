@@ -81,6 +81,7 @@ QymStatus qym_shape_copy(const QymContext* cx, const QymShape* shape, QymShape**
         made->rough_volume = shape->rough_volume;
         made->validity = shape->validity;
         made->exact_box = shape->exact_box;
+        made->contours_laid_on_surface = shape->contours_laid_on_surface;
         return qym_hand_out(std::move(made), out, "shape/copy");
     });
 }

@@ -26,7 +26,8 @@ mod stop;
 
 pub(crate) use blend::{
     Alone, AloneReach, AloneTry, BlendPair, BlendSize, Blended, ChamferLegs, EdgeLegs, FilletForm, FilletSize, LegRow,
-    LimitCorners, Room, blend_chain, chamfer, chamfer_legs, fillet, fillet_alone, full_round, kept_in, limit, room,
+    LimitCorners, Room, add_contours_laid_on_surface, blend_chain, chamfer, chamfer_legs, contours_laid_on_surface,
+    fillet, fillet_alone, full_round, kept_in, limit, room,
 };
 pub(crate) use blob::{
     read as read_blob, read_settled as read_settled_blob, settled as settled_blob, state as shape_state,

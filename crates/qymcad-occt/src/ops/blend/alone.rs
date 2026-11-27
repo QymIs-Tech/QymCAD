@@ -380,7 +380,10 @@ fn built_rest(on: Rounding<'_>, good: &[NameId], radius: Length) -> Built {
             }
             None => on.group(&[*edge], radius),
         };
-        if let Ok(next) = next {
+        if let Ok(mut next) = next {
+            if let Some(base) = running.as_ref() {
+                bridge::add_contours_laid_on_surface(&mut next, base);
+            }
             running = Some(next);
             taken.push(*edge);
         }

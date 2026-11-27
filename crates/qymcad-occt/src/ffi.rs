@@ -452,6 +452,14 @@ unsafe extern "C" {
     /// Edges rounded alone, whether each took; `took` holds one place a try.
     pub(crate) fn qym_fillet_alone(cx: *const QymContext, ask: *const QymAloneAsk, took: *mut u32) -> QymStatus;
 
+    /// How many contours of the rounding that made `shape`, asked rolled along their edges, the kernel built kept to
+    /// their surface.
+    pub(crate) fn qym_contours_laid_on_surface(shape: *const QymShape) -> u32;
+
+    /// `more` contours added to those of `shape` built kept to their surface: a rounding built one edge at a time on
+    /// the body before.
+    pub(crate) fn qym_add_contours_laid_on_surface(shape: *mut QymShape, more: u32);
+
     /// Whether the result `made` of a blend of `source` stands within it by `reach` and the size of the body.
     pub(crate) fn qym_blend_kept_in(cx: *const QymContext, ask: *const QymBlendKeptAsk) -> QymStatus;
 

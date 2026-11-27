@@ -215,9 +215,14 @@ pub(crate) fn fillet(edges: EdgeChoice, radius: f64) -> Work {
 
 /// `work`, a blend, kept on the surface of its faces: a rounding wider than its face is refused saying the largest it
 /// holds, where kept on its edge it rolls on the far edge of the face.
-pub(crate) fn on_surface(mut work: Work) -> Work {
+pub(crate) fn on_surface(work: Work) -> Work {
+    with_overflow(work, qymcad_kernel_port::BlendOverflow::KeepSurface)
+}
+
+/// `work`, a blend, running off its faces as `asked` asks.
+pub(crate) fn with_overflow(mut work: Work, asked: qymcad_kernel_port::BlendOverflow) -> Work {
     if let Work::Fillet(FilletAsk { overflow, .. }) | Work::Chamfer(ChamferAsk { overflow, .. }) = &mut work {
-        *overflow = qymcad_kernel_port::BlendOverflow::KeepSurface;
+        *overflow = asked;
     }
     work
 }

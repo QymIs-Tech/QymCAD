@@ -402,6 +402,7 @@ fn every_landing_note_is_a_warning_with_its_own_key() {
         LandingNote::KeptAsItCame { why: RefusalReason::BrokenSolid },
         LandingNote::RanOut { over: Relative::of(0.5) },
         LandingNote::InnerRoundingSharp { edges: 1 },
+        LandingNote::KeptOnSurface { contours: 1 },
     ];
     let mut keys = BTreeSet::new();
     for note in &notes {
