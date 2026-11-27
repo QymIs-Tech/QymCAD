@@ -96,6 +96,8 @@ fn full_rounds() -> Vec<Row> {
 }
 
 /// The low line of a leaning slot rounded alone: it stops inside the chain of the rim, whose angle runs 80 to 100 deg.
+/// The low line of the leaning slot rounded R5, past what its faces hold: the exact construction of the limit is tried,
+/// and its prisms cut the stop at one angle where the rim's runs 80 to 100 deg.
 fn stop_angle_varies(k: &mut Kernel) -> Result<Landed, KernelRefusal> {
     let low = leaning_slot(k);
     k.apply(Ask::on(
@@ -105,7 +107,7 @@ fn stop_angle_varies(k: &mut Kernel) -> Result<Landed, KernelRefusal> {
             partial: qymcad_kernel_port::FilletPartial::Whole,
             overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![low] },
-            radius: FilletRadius::Constant { radius: Length::mm(1.0) },
+            radius: FilletRadius::Constant { radius: Length::mm(5.0) },
             chain: qymcad_kernel_port::ChainReach::Asked,
             corner: qymcad_kernel_port::FilletCorner::Ball,
             section: qymcad_kernel_port::FilletSection::Circular,
@@ -364,18 +366,20 @@ fn mitre_not_built() -> Row {
     }
 }
 
-/// THE STOP OF A LEANING SLOT IS REFUSED WHATEVER WAY THE ROUNDING RUNS OFF AND AT EVERY SIZE: the low line rounded
+/// THE STOP OF A LEANING SLOT IS CUT FLAT ACROSS THE LINE WHATEVER WAY THE ROUNDING RUNS OFF: the low line rounded
 /// alone stops inside the chain of the rim, whose angle runs 80 to 100 deg - rolled along an edge, kept to the surface
-/// or left to choose, R0.5 to R5 (past what the slot's faces hold, where the exact construction of the limit and the
-/// steps back are tried), it is refused `BlendStopAngleVaries`, never landed cut square.
+/// or left to choose, R0.5 to R2.5 (within what the slot's faces hold), it lands sound with both its ends cut by planes
+/// across the line (normals along X), as a blend stopped inside its chain is in a pro-CAD; the angle varying along the
+/// chain is no reason to refuse it.
 #[test]
-fn the_stop_of_a_leaning_slot_is_refused_whatever_way_the_rounding_runs_off_and_at_every_size() {
-    use qymcad_kernel_port::BlendOverflow;
+fn the_stop_of_a_leaning_slot_is_cut_flat_across_the_line_whatever_way_the_rounding_runs_off() {
+    use qymcad_kernel_port::{BlendOverflow, SurfaceKind, Validity};
     let mut off = Vec::new();
     for overflow in [BlendOverflow::KeepEdge, BlendOverflow::KeepSurface, BlendOverflow::Auto] {
-        for radius in [0.5, 1.0, 2.5, 5.0] {
+        for radius in [0.5, 1.0, 2.5] {
             let mut k = Kernel::new();
             let low = leaning_slot(&mut k);
+            let before: Vec<_> = k.faces(OBTUSE).into_iter().map(|f| f.name).collect();
             let got = k.apply(Ask::on(
                 Lands { body: OUT, from: OBTUSE },
                 Work::Fillet(FilletAsk {
@@ -390,12 +394,24 @@ fn the_stop_of_a_leaning_slot_is_refused_whatever_way_the_rounding_runs_off_and_
                 }),
                 Intent::ChangesFaces,
             ));
-            let refused_for_its_stop = matches!(
-                &got,
-                Err(refused) if matches!(refused.reason, qymcad_kernel_port::RefusalReason::BlendStopAngleVaries { .. })
-            );
-            if !refused_for_its_stop {
-                off.push(format!("{overflow:?} R{radius}: {:?}", got.map(|landed| landed.body)));
+            if let Err(refused) = &got {
+                off.push(format!("{overflow:?} R{radius}: refused {:?}", refused.reason));
+                continue;
+            }
+            let sound = k.ask(&qymcad_kernel_port::Question::Validity { body: BodyKey::from_bits(OUT) });
+            if !matches!(sound, qymcad_kernel_port::Answer::Validity(Validity::Sound)) {
+                off.push(format!("{overflow:?} R{radius}: {sound:?}"));
+            }
+            // the ends: new plane faces across the line
+            let ends = k
+                .faces(OUT)
+                .into_iter()
+                .filter(|f| {
+                    !before.contains(&f.name) && f.kind == SurfaceKind::Plane && f.normal.get().x.abs() > 1.0 - 1e-9
+                })
+                .count();
+            if ends != 2 {
+                off.push(format!("{overflow:?} R{radius}: {ends} flat ends across the line, not 2"));
             }
         }
     }

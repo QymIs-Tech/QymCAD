@@ -176,8 +176,8 @@ struct BevelSide {
 /// not. Taken off the copy, the faces it joined meet sharp inside the wall. A long side on a face of `open` has no
 /// wall on that side to meet: the wall keeps its thickness under the bevel there (a cavity of 256.03 mm^3), and the
 /// strip stays; its short ends on an open face do not matter (the upright bevels of a block opened at its top go).
-static bool a_bevel_swallowed(const QymShapeAncestors& faces_of, const QymShapeList& open, const TopoDS_Face& face,
-                              double offset) {
+static bool a_bevel_swallowed(const QymContext& cx, const QymShapeAncestors& faces_of, const QymShapeList& open,
+                              const TopoDS_Face& face, double offset) {
     const std::optional<gp_Dir> out = qym_plane_out(face);
     if (!out) return false;
     const gp_Dir normal = *out;
@@ -193,7 +193,7 @@ static bool a_bevel_swallowed(const QymShapeAncestors& faces_of, const QymShapeL
             const std::optional<gp_Dir> beside = qym_plane_out(other);
             if (!beside) continue;
             const gp_Dir across = *beside;
-            if (normal.Angle(across) < QYM_TANGENT_ANGLE) continue;
+            if (normal.Angle(across) < cx.tolerances.tangent) continue;
             const double length = curve.LastParameter() - curve.FirstParameter();
             sides.push_back(BevelSide{other, across, curve.Line(), length});
         }
@@ -203,7 +203,7 @@ static bool a_bevel_swallowed(const QymShapeAncestors& faces_of, const QymShapeL
     std::sort(sides.begin(), sides.end(), [](const BevelSide& a, const BevelSide& b) { return a.length > b.length; });
     const BevelSide& a = sides[0];
     const BevelSide& b = sides[1];
-    if (!a.line.Direction().IsParallel(b.line.Direction(), QYM_TANGENT_ANGLE)) return false;
+    if (!a.line.Direction().IsParallel(b.line.Direction(), cx.tolerances.tangent)) return false;
     if (qym_listed(open, a.beside) || qym_listed(open, b.beside)) return false;
     // convex where the plane beside a side leans away from the strip: the way across the strip from that side,
     // in the plane of the strip, against the normal of the plane beside it
@@ -235,9 +235,9 @@ static QymShapeList swallowed_rounds(const QymContext& cx, const TopoDS_Shape& b
         const TopoDS_Face face = TopoDS::Face(ex.Current());
         if (qym_listed(open, face)) continue;
         const std::optional<double> tightest = qym_tightest_toward(face, offset);
-        if (tightest && *tightest <= std::abs(offset) + cx.tolerances.same_point && qym_a_rounding(faces_of, face))
+        if (tightest && *tightest <= std::abs(offset) + cx.tolerances.same_point && qym_a_rounding(cx, faces_of, face))
             out.Append(face);
-        else if (a_bevel_swallowed(faces_of, open, face, offset))
+        else if (a_bevel_swallowed(cx, faces_of, open, face, offset))
             out.Append(face);
     }
     // THE CORNER PATCHES BETWEEN THEM: where a rounding of a foot R2 rolls round an upright R1, the B-spline patch of

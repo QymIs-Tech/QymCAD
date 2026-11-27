@@ -21,9 +21,6 @@
 /// the closed copy of the body.
 constexpr double SHELL_JOIN_TOLERANCE = 1.0e-3;
 
-/// The angle under which two faces meeting along an edge meet tangentially, radians: the faces a fillet leaves meet to
-/// rounding (about 1e-12), and an arc drawn to meet its neighbours at an angle meets them degrees off.
-constexpr double QYM_TANGENT_ANGLE = 1e-4;
 
 /// THE WALLS ASKED OF A THICK SOLID: the body, the faces opened, the signed offset (below zero inward), the lanes its
 /// volumes are measured on, and the stop of the call every offset of it hears.
@@ -91,12 +88,12 @@ std::unique_ptr<QymShape> qym_capped_walls(const QymContext& cx, const Walls& wa
 
 /// Whether `face` is a rounding: it runs on tangentially into two faces beside it at least - the two lines its rolling
 /// ball touched - whatever its surface. Defined in `shell_rounds.cpp`.
-bool qym_a_rounding(const QymShapeAncestors& faces_of, const TopoDS_Face& face);
+bool qym_a_rounding(const QymContext& cx, const QymShapeAncestors& faces_of, const TopoDS_Face& face);
 
 /// The faces `face` of a body runs on into tangentially all along an edge between them, each once: the sides of a
 /// rounding, which a ball rolling between them touched; its ends square to it are not among them. Defined in
 /// `shell_rounds.cpp`.
-QymShapeList qym_rounding_sides(const QymShapeAncestors& faces_of, const TopoDS_Face& face);
+QymShapeList qym_rounding_sides(const QymContext& cx, const QymShapeAncestors& faces_of, const TopoDS_Face& face);
 
 /// The inner rounding of a wall by hand asked: the walls, the roundings taken off the copy, the wall built and how its
 /// result is labelled.

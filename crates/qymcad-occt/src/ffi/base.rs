@@ -291,17 +291,20 @@ pub(crate) struct QymTolerances {
     pub(crate) held: f64,
     /// Two directions within this angle are parallel, radians: `tol::PARALLEL`.
     pub(crate) parallel: f64,
+    /// Two normals within this angle are one way, radians: `tol::TANGENT`.
+    pub(crate) tangent: f64,
 }
 layout!(
     QymTolerances,
-    size 48,
+    size 56,
     align 8,
     same_point @ 0,
     profile_weld @ 8,
     weld @ 16,
     rough_volume @ 24,
     held @ 32,
-    parallel @ 40
+    parallel @ 40,
+    tangent @ 48
 );
 
 /// What every working entry is called with, from the session: how its booleans run and the tolerances it compares
@@ -318,7 +321,7 @@ pub(crate) struct QymContext {
     /// Where the work of the call is counted; null where nobody counts it.
     pub(crate) tally: *const QymWorkTally,
 }
-layout!(QymContext, size 80, align 8, parallel @ 0, tolerances @ 8, stop @ 56, tally @ 72);
+layout!(QymContext, size 88, align 8, parallel @ 0, tolerances @ 8, stop @ 64, tally @ 80);
 
 /// The work a call did, counted by the C++ side from any thread of the pool: the bodies copied whole before a work
 /// that may write into them, and what the blends of the kernel did ([`qymcad_math::work::WorkKind::BlendPairMet`]).

@@ -114,7 +114,7 @@ InnerRounded qym_inner_rounded(const QymContext& cx, const InnerAsk& ask) {
         std::vector<QymLabel> beside;
         // the pieces of a chain of roundings running on into each other are roundings taken off too, no sides
         QymShapeList sides;
-        const QymShapeList touching = qym_rounding_sides(faces_of, face);
+        const QymShapeList touching = qym_rounding_sides(cx, faces_of, face);
         for (QymShapeList::Iterator f(touching); f.More(); f.Next())
             if (!qym_listed(ask.rounds, f.Value())) sides.Append(f.Value());
         for (QymShapeList::Iterator f(sides); f.More(); f.Next()) {

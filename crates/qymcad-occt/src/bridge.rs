@@ -120,6 +120,7 @@ impl Context {
             rough_volume: tol::ROUGH_VOLUME.share,
             held: tol::HELD.mm,
             parallel: tol::PARALLEL.to_radians(),
+            tangent: tol::TANGENT.to_radians(),
         };
         Context {
             record: QymContext {

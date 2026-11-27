@@ -99,11 +99,12 @@ fn a_bevel_the_kernel_does_not_build_says_where_it_stopped() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// A BUILD THE KERNEL DOES NOT MAKE IS A BLEND NOT BUILT, said in words: one upper edge of a tee of two cylinders of R5
-/// rounded R5 alone (the edges picked only) is built by the kernel neither at its radius nor run out to nothing (R4.5
-/// runs out); the rounding is refused as an edge that takes no radius, never as a fault of the kernel.
+/// A ROUNDING OF THE TEE ALONE LANDS SOUND OR IS A BLEND NOT BUILT, said in words: one upper edge of a tee of two
+/// cylinders of R5 rounded R5 alone (the edges picked only) stops inside the chain of the tee, whose faces meet at 193 to
+/// 269 deg along it - cut flat across the spine where the kernel builds it, as a pro-CAD stops a blend, or refused as an
+/// edge that takes no radius; never refused for the angle of its stop, never as a fault of the kernel.
 #[test]
-fn a_rounding_the_kernel_does_not_build_is_refused_as_not_built_and_not_as_a_fault() {
+fn a_rounding_of_the_tee_alone_lands_sound_or_is_refused_as_not_built_and_never_as_a_fault() {
     let mut k = Kernel::new();
     let at = crate::contract::fixture::tee(&mut k, crate::contract::fixture::TeeAt { upright: OUT + 1, tee: ASKED });
     let edge = k.edge(ASKED, at);
@@ -118,12 +119,18 @@ fn a_rounding_the_kernel_does_not_build_is_refused_as_not_built_and_not_as_a_fau
         section: qymcad_kernel_port::FilletSection::Circular,
     });
     let got = k.apply(Ask::on(Lands { body: OUT, from: ASKED }, work, Intent::ChangesFaces));
+    let sound = got.is_ok()
+        && matches!(
+            k.ask(&qymcad_kernel_port::Question::Validity { body: qymcad_kernel_port::BodyKey::from_bits(OUT) }),
+            qymcad_kernel_port::Answer::Validity(qymcad_kernel_port::Validity::Sound)
+        );
+    let in_words = matches!(&got, Err(refused) if matches!(
+        refused.reason,
+        RefusalReason::BlendNotBuilt { .. } | RefusalReason::FilletRadiusTooBig { .. }
+    ));
     assert!(
-        matches!(&got, Err(refused) if matches!(
-            refused.reason,
-            RefusalReason::BlendNotBuilt { .. } | RefusalReason::FilletRadiusTooBig { .. }
-        )),
-        "the edge of the tee rounded R5 alone came to {:?}, not refused as not built",
+        sound || in_words,
+        "the edge of the tee rounded R5 alone came to {:?}, neither sound nor refused as not built",
         got.as_ref().map(|_| ()).map_err(|refused| &refused.reason)
     );
 }

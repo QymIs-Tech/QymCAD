@@ -72,6 +72,13 @@ pub const RANK: Relative = Relative::of(1e-9);
 /// Two directions within this angle are parallel (plane against plane, axis against axis).
 pub const PARALLEL: Angle = Angle::radians(1e-9);
 
+/// Two normals within this angle are one way: two faces meet tangentially along an edge where their normals stand so
+/// close at every station read, and a stop of a blend is cut across one angle where the angles of its cut keep so close
+/// along its chain. The faces a fillet leaves meet to rounding (about 1e-12 rad) and its B-splines within 1e-7; an arc
+/// drawn to meet its neighbours at an angle stands degrees off, a corner patch 2.5 to 3.3 deg; an imported part's faces
+/// carry noise of 1e-5 rad.
+pub const TANGENT: Angle = Angle::radians(1e-4);
+
 /// A face lies on a plane when no point of it stands farther from the plane than this share of the face's own span.
 /// The points of a flat face of a rebuild agree with its plane to rounding (about 1e-12 of the span); a curved face of
 /// the smallest feature a person draws (a bulge of 0.001 mm over 10 m) stands a decade past it.

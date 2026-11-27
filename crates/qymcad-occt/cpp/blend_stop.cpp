@@ -1,7 +1,8 @@
 // WHERE A BLEND OF THE EDGES PICKED STOPS INSIDE THEIR TANGENT CHAIN: the chains the kernel lays from the edges asked
 // (`qym_chains_of`, the one door of the edges a blend takes, which the question of the chain reads too), and the rule
-// of such a stop - its end is cut square only where the angle between the faces of the chain stays one along it
-// (`qym_stop_angle_held`), else the blend built is refused in words; a run-out lays no cut there.
+// of the exact construction of the limit at such a stop - its prisms cut the end square at one angle, so the angle
+// between the faces of the chain is to stay one along it (`qym_stop_angle_held`), else that construction is refused in
+// words. The kernel's blend caps such an end on whatever face it ends at, and is not held to it.
 
 #include "blend_job.hpp"
 #include "build.hpp"
@@ -45,11 +46,6 @@ namespace {
 /// from its ends, where a corner of the chain turns.
 constexpr double QYM_STOP_STATIONS[5] = {0.1, 0.3, 0.5, 0.7, 0.9};
 
-/// How far the angle between the faces of a chain may wander, rad, and the chain still meet at one angle: the
-/// normals of a B-spline face, or of a face an earlier blend laid, read at stations wander by far less, and a draft of
-/// 0.01 deg (1.7e-4 rad) by more.
-constexpr double QYM_STOP_ANGLE_HELD = 1e-4;
-
 /// The angle the faces of an edge of `lean` meet at, rad, inside the body, from the angle `apart` between their
 /// normals: below pi at a convex edge, above it at a concave one.
 double qym_meeting_angle(QymLean lean, double apart) {
@@ -58,7 +54,7 @@ double qym_meeting_angle(QymLean lean, double apart) {
 
 }  // namespace
 
-QymStatus qym_stop_angle_held(const QymContext& /*cx*/, const QymShape& body, const BlendEdges& found,
+QymStatus qym_stop_angle_held(const QymContext& cx, const QymShape& body, const BlendEdges& found,
                               const QymShapeAncestors& e2f) {
     QymShapeSet asked;
     for (const AskedEdge& one : found.edges) asked.Add(one.edge);
@@ -84,7 +80,7 @@ QymStatus qym_stop_angle_held(const QymContext& /*cx*/, const QymShape& body, co
                 most = std::max(most, meet);
             }
         }
-        if (std::isfinite(least) && most - least > QYM_STOP_ANGLE_HELD) {
+        if (std::isfinite(least) && most - least > cx.tolerances.tangent) {
             QymReasonFacts facts = qym_facts();
             facts.blend_stop_angle_varies.least = least;
             facts.blend_stop_angle_varies.most = most;

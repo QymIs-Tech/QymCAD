@@ -542,6 +542,7 @@ Every tolerance of the program, each with the reason for its value.
 - `pub const SKETCH_RESIDUAL: Length` - The residual under which a sketch is solved.
 - `pub const RANK: Relative` - The relative cut of rank decisions: in the sparse elimination of [`crate::linalg::rank`] (rows scaled to unit length) a pivot below this share is zero, and in [`crate::linalg::least_squares`] a singular value below this share of the largest is zero.
 - `pub const PARALLEL: Angle` - Two directions within this angle are parallel (plane against plane, axis against axis).
+- `pub const TANGENT: Angle` - Two normals within this angle are one way: two faces meet tangentially along an edge where their normals stand so close at every station read, and a stop of a blend is cut across one angle where the angles of its cut keep so close along its chain.
 - `pub const FLAT_SHARE: Relative` - A face lies on a plane when no point of it stands farther from the plane than this share of the face's own span.
 - `pub const SAG_SHARE: Relative` - The sag rule of a laid curve: the largest distance between a curve and the polyline drawn for it, as a share of the radius, kept between [`SAG_MIN`] and [`SAG_MAX`].
 - `pub const SAG_MIN: Length` - The finest sag of a laid curve.

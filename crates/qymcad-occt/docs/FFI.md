@@ -61,8 +61,8 @@ The records of `src/ffi` and the headers of `cpp/` are split by what they hold b
    tabulated in `cpp/ffi.hpp`.
 7. Text crosses only as length-prefixed UTF-8 (`QymStr`, `QymDetail`). A choice crosses as a `Code<T>` (`u32`) or, in a
    request only, a `#[repr(C, u32)]` enum (a tag and a union). A name of the document crosses as `QymName`.
-8. Tolerances of sameness come in `QymContext::tolerances` from `qymcad_math::tol`. `QymContext::tally` (at 72, the
-   record 80 bytes) points at the `QymWorkTally` of the call, or is null: every `qym_own_copy` adds one to its copies, and every build of a blend its pairs of stripes, curves hatched and faces read (`qym_count_blend`, the fork's `WorkDone`; the tally 32 bytes), read on
+8. Tolerances of sameness come in `QymContext::tolerances` from `qymcad_math::tol`. `QymContext::tally` (at 80, the
+   record 88 bytes) points at the `QymWorkTally` of the call, or is null: every `qym_own_copy` adds one to its copies, and every build of a blend its pairs of stripes, curves hatched and faces read (`qym_count_blend`, the fork's `WorkDone`; the tally 32 bytes), read on
    the Rust side as `WorkKind::BodyCopied`; a constant internal to one
    algorithm is a named constant of its C++ file with the measurement that chose it.
 9. No global mutable state but OCCT's own pool (`qym_process_init`) and the locks of `qym_alone`, which guard what OCCT

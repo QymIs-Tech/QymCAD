@@ -189,13 +189,15 @@ struct QymTolerances {
     double rough_volume;  ///< `tol::ROUGH_VOLUME`: the share a volume read to a percent may stand off.
     double held;          ///< `tol::HELD`: the largest tolerance a result may hold.
     double parallel;      ///< `tol::PARALLEL`, radians: two directions within this angle are parallel.
+    double tangent;       ///< `tol::TANGENT`, radians: two normals within this angle are one way.
 };
-QYM_LAYOUT(QymTolerances, 48, 8);
+QYM_LAYOUT(QymTolerances, 56, 8);
 QYM_AT(QymTolerances, profile_weld, 8);
 QYM_AT(QymTolerances, weld, 16);
 QYM_AT(QymTolerances, rough_volume, 24);
 QYM_AT(QymTolerances, held, 32);
 QYM_AT(QymTolerances, parallel, 40);
+QYM_AT(QymTolerances, tangent, 48);
 
 /// Whether the person asked the work of a call to stop: `asked(data)` answers, from any thread of the pool; no hook
 /// (`asked` null) where nobody can stop the call.
@@ -224,10 +226,10 @@ struct QymContext {
     QymStopHook stop;
     QymWorkTally* tally;
 };
-QYM_LAYOUT(QymContext, 80, 8);
+QYM_LAYOUT(QymContext, 88, 8);
 QYM_AT(QymContext, tolerances, 8);
-QYM_AT(QymContext, stop, 56);
-QYM_AT(QymContext, tally, 72);
+QYM_AT(QymContext, stop, 64);
+QYM_AT(QymContext, tally, 80);
 
 /// The bytes of text a status holds, so the detail record is 1024 bytes in all.
 constexpr size_t QYM_DETAIL_TEXT = 1020;
