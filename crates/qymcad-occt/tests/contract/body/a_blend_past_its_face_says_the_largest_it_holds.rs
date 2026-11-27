@@ -4,13 +4,13 @@
 //! which tries the edge first) a rounding wider than its face rolls on the far edge of the face, the face eaten whole:
 //! one edge of the top of a wall 2 thick R2.02 keeps 382.490747 of its 400, an edge of a block of 10 R12, past both far
 //! edges, 721.832174. Kept on its surface the wall's edge is cut by the back face beyond its top (382.486787 kept) and
-//! the block's, past both its faces, is refused saying the largest the faces hold, 10; both edges of the wall R1.01
+//! the block's, past both its faces, by its bottom and its back (693.204930 kept); both edges of the wall R1.01
 //! cross on any way and say 1 each; the upright edge at the 60 deg corner of a prism on a parallelogram, its short side
 //! 2, says up to 2 tan(30 deg) on its surface and lands kept on its edge. At the largest itself the rounding lands, and
 //! a hair past it lands, stepped back on its surface and rolled kept on its edge. The top front edge of the upper of
 //! two steps is not bounded by the corner of the step its front face goes on past. A concave edge holds as a convex one
-//! does on its surface: one edge of the bottom of a slot 4 wide and 3 deep up to 3, the height of its wall; kept on
-//! its edge it rolls from the air on the top of the wall (1910.197446 kept). Both edges of the bottom past 2 meet in a
+//! does: one edge of the bottom of a slot 4 wide and 3 deep R4.01 kept on its surface grows the top over the slot
+//! (1914.075798 kept); kept on its edge it rolls from the air on the top of the wall (1910.197446 kept). Both edges of the bottom past 2 meet in a
 //! ridge (1897.340256), and both top edges of a wall 2 thick past 1 likewise (391.243393), on any way.
 
 use std::f64::consts::PI;
@@ -104,9 +104,6 @@ fn rows() -> Vec<Row> {
         // past one face, or past both of a convex edge: rolled on the far edge kept on its edge, cut by the face
         // beyond each far edge kept on its surface
         let past_one = |rolled: f64, cut: f64| Comes::LandsKeeping(if surface { cut } else { rolled });
-        // past both faces of a slot: rolled through both far edges, or on its surface the largest the faces hold
-        let past =
-            |kept: f64, largest: f64| if surface { Comes::TakesUpTo(largest) } else { Comes::LandsKeeping(kept) };
         rows.extend([
             Row {
                 name: "one edge of the wall R2.02",
@@ -139,7 +136,7 @@ fn rows() -> Vec<Row> {
                 at: &[ACUTE],
                 radius: 1.01 * leaning_largest(),
                 overflow,
-                comes: if surface { Comes::NeverSaysUnder(leaning_largest()) } else { Comes::Lands },
+                comes: if surface { Comes::TakesUpTo(leaning_largest()) } else { Comes::Lands },
             },
             Row {
                 name: "one edge of the wall R2",
@@ -183,8 +180,9 @@ fn rows() -> Vec<Row> {
                 at: &[SLOT_LEFT],
                 radius: 4.01,
                 overflow,
-                // on its surface the wall, 3 high, holds 3: a fill past it would stand above the top
-                comes: past(SLOT_ONE_R4_01_KEPT, 3.0),
+                // on its surface the ball stays tangent to the plane of the wall above the top, which grows over the
+                // slot, and the bottom beyond the corner is cut by the opposite wall
+                comes: past_one(SLOT_ONE_R4_01_KEPT, SLOT_ONE_R4_01_GROWN),
             },
             Row {
                 name: "both edges of the wall R1",
@@ -214,6 +212,10 @@ const BLOCK_R12_CUT: f64 = 693.204_930;
 /// What the block 20 x 10 x 10 with its slot 4 wide and 3 deep keeps with a bottom edge rounded R4.01 kept on its edge:
 /// tangent to the bottom, the arc rolls on the top of the wall, (200 - 12) 10 + 10 A of the convex closed form.
 const SLOT_ONE_R4_01_KEPT: f64 = 1_910.197_446;
+/// What it keeps with the same edge R4.01 kept on its surface: the ball tangent to the bottom and to the plane of the
+/// wall, the top grown over the slot to where the cylinder crosses its plane and the opposite wall cut below the top -
+/// the closed form of the fill, 2000 - 10 w h + 10 A (A the section between the corner, the faces and the arc).
+const SLOT_ONE_R4_01_GROWN: f64 = 1_914.075_798;
 /// What it keeps with both bottom edges rounded R2.01: the two fillets meet in a ridge 2.5e-5 over the bottom.
 const SLOT_BOTH_R2_01_KEPT: f64 = 1_897.340_256;
 /// What the wall 20 x 2 x 10 keeps with both edges of its top rounded R1.01: the two meet in a ridge along the middle
