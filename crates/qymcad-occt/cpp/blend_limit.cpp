@@ -13,6 +13,7 @@
 //
 // Bevels asked mitred are read here and built by the tools of `blend_mitre.cpp`, at the size asked.
 
+#include "planes.hpp"
 #include "blend_job.hpp"
 #include "blend_tools.hpp"
 
@@ -83,16 +84,6 @@ bool lands_on(const Corner& c, const TopoDS_Face& face, const gp_Vec& reach, dou
     return qym_all_on_face(face, {at(0.0), at(0.5), at(1.0)}, same_point);
 }
 
-/// The outward normal of a planar face; false where the face is not a plane.
-bool plane_out(const TopoDS_Face& f, gp_Vec& out) {
-    BRepAdaptor_Surface s(f, false);
-    if (s.GetType() != GeomAbs_Plane) return false;
-    gp_Dir n = s.Plane().Axis().Direction();
-    if (f.Orientation() == TopAbs_REVERSED) n.Reverse();
-    out = gp_Vec(n);
-    return true;
-}
-
 /// The corner of the edge of `one`, the first face chosen as the asymmetric chamfer chooses its reference - the one of
 /// the two the side asked names (`qym_reference_pair`), the face in `reference` where it is one of them, the other where
 /// `one` is turned - and how its faces lean; none where the edge is not a straight line between two planar faces.
@@ -111,7 +102,11 @@ std::optional<QymLean> corner_frame(const QymLimitEdge& one, const QymShapeAnces
     if (c.length < QYM_SHORTEST_EDGE) return std::nullopt;
     c.start = a;
     c.along = gp_Dir(gp_Vec(a, b));
-    if (!plane_out(c.first, c.out_first) || !plane_out(c.second, c.out_second)) return std::nullopt;
+    const std::optional<gp_Dir> out_first = qym_plane_out(c.first);
+    const std::optional<gp_Dir> out_second = qym_plane_out(c.second);
+    if (!out_first || !out_second) return std::nullopt;
+    c.out_first = gp_Vec(*out_first);
+    c.out_second = gp_Vec(*out_second);
     const gp_Pnt middle = a.Translated(gp_Vec(a, b) * 0.5);
     if (!qym_into_face(c.first, c.out_first, c.along, middle, c.length, c.into_first)) return std::nullopt;
     if (!qym_into_face(c.second, c.out_second, c.along, middle, c.length, c.into_second)) return std::nullopt;
@@ -153,8 +148,9 @@ struct FaceWidth {
 FaceWidth width_across(const Corner& c, const TopoDS_Edge& edge, const TopoDS_Face& face, const gp_Vec& into,
                        double tol) {
     FaceWidth out{Across::Measured, std::numeric_limits<double>::infinity(), TopoDS_Edge()};
-    gp_Vec normal;
-    if (!plane_out(face, normal)) return FaceWidth{Across::Unmeasured, 0.0, TopoDS_Edge()};
+    const std::optional<gp_Dir> plane = qym_plane_out(face);
+    if (!plane) return FaceWidth{Across::Unmeasured, 0.0, TopoDS_Edge()};
+    const gp_Vec normal(*plane);
     const gp_Vec u = into.Normalized();
     const TopoDS_Wire outer = BRepTools::OuterWire(face);
     for (TopExp_Explorer ex(outer, TopAbs_EDGE); ex.More(); ex.Next()) {
@@ -248,20 +244,26 @@ Joint joint_of(const TopoDS_Shape& edge, const QymShapeAncestors& faces_of) {
                                                                                                : Joint::Sharp;
 }
 
+/// The angle in radians below which the faces of an edge are told tangent in [`concavity_of`]: the one the kernel's
+/// walk of a chain gives `ChFi3d::DefineConnectType` when it sets the concavity of a spine, its point corrected alike.
+constexpr double CONCAVITY_ANGLE = 1.e-5;
+
 /// How the faces of `edge` meet across it: convex, concave, or neither told.
 ChFiDS_TypeOfConcavity concavity_of(const TopoDS_Shape& edge, const QymShapeAncestors& faces_of) {
     const TopoDS_Edge& e = TopoDS::Edge(edge);
     if (BRep_Tool::Degenerated(e) || !faces_of.Contains(e) || faces_of.FindFromKey(e).Extent() != 2)
         return ChFiDS_Other;
     const QymShapeList& faces = faces_of.FindFromKey(e);
-    return ChFi3d::DefineConnectType(e, TopoDS::Face(faces.First()), TopoDS::Face(faces.Last()), Precision::Angular(),
-                                     false);
+    return ChFi3d::DefineConnectType(e, TopoDS::Face(faces.First()), TopoDS::Face(faces.Last()), CONCAVITY_ANGLE,
+                                     true);
 }
 
-/// Whether a tangent edge runs on from `edge` at one of its ends, as the kernel's walk of a tangent chain finds one: at
-/// the vertex a sharp edge beside it its faces meet alike across (convex on convex, concave on concave), and every
-/// other edge there a smooth joint. The convex outline of the top of a plate tangent to the concave root of a boss on
-/// its round corner does not run the root on: the kernel's bevel of the root alone builds there.
+/// Whether a tangent edge runs on from `edge` at one of its ends: at the vertex a sharp edge beside it, not asked
+/// itself, its faces meeting alike across (convex on convex, concave on concave), and every other edge there a smooth
+/// joint. The kernel's walk of a tangent chain asks the sharp edge and the smooth rest, not the concavity; the
+/// concavity is the measured stand-in for where that walk stops: the concave root of a boss on the round corner of a
+/// plate, tangent there to the convex outline of its top, is bevelled by the kernel alone (the root asked whole with
+/// the outline beside it).
 bool runs_on(const TopoDS_Edge& edge, const QymShapeAncestors& faces_of, const QymShapeAncestors& edges_at,
              const QymShapeSet& asked) {
     TopoDS_Vertex first;

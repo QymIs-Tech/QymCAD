@@ -91,7 +91,7 @@ fn rounded_at(shift: f64) -> Came {
     }
     let sheets = vec![BodyKey::from_bits(LOWER_WALL), BodyKey::from_bits(UPPER_WALL)];
     let stitch = Work::Stitch(StitchAsk { sheets, gap: Length::mm(0.01) });
-    if k.apply(Ask::on(Lands { body: SEWN, from: LOWER_WALL }, stitch, Intent::ChangesFaces)).is_err() {
+    if k.apply(Ask { intent: Intent::ChangesFaces, ..Ask::new_body(SEWN, stitch) }).is_err() {
         return Came::NotSewn;
     }
     // the joint: the edge where the two walls meet, along the arc on the table

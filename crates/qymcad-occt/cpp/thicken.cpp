@@ -44,6 +44,7 @@
 #include <cmath>
 #include <vector>
 
+#include "planes.hpp"
 #include "common.hpp"
 #include "shell.hpp"
 
@@ -109,12 +110,9 @@ static std::unique_ptr<QymShape> offset_plate(const QymShape& source, const Topo
 /// line, a cylinder from a circle), the same the part's own walls stand on, so they merge with them. The offset of the
 /// face made its walls anew, and the top of a cylinder thickened 3 kept a seam where the top had been.
 static std::unique_ptr<QymShape> prism_plate(const QymShape& source, const TopoDS_Face& face, double thickness) {
-    BRepAdaptor_Surface surface(face);
-    if (surface.GetType() != GeomAbs_Plane) return nullptr;
-    const gp_Ax3 frame = surface.Plane().Position();
-    gp_Dir n = frame.XDirection().Crossed(frame.YDirection());
-    if (face.Orientation() == TopAbs_REVERSED) n.Reverse();
-    BRepPrimAPI_MakePrism prism(face, gp_Vec(n) * thickness);
+    const std::optional<gp_Dir> n = qym_plane_out(face);
+    if (!n) return nullptr;
+    BRepPrimAPI_MakePrism prism(face, gp_Vec(*n) * thickness);
     prism.Build();
     if (!prism.IsDone() || prism.Shape().IsNull()) return nullptr;
     QymBuilderHistory history(prism);

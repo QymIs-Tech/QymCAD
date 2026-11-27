@@ -1,7 +1,8 @@
 // FILLETS AND CHAMFERS OF NAMED EDGES: `qym_build_fillet` and `qym_build_chamfer`. One builds a blend at the size
 // asked or refuses in words; the step back, the limiting construction and the edge-by-edge trials are the door's.
 // A blend that meets the seam of a round face at the end of an edge is tried on the body with that seam moved half a
-// turn away (`blend_seams.cpp`), and every result is checked to stand inside its body and keep a volume.
+// turn away (`blend_seams.cpp`), and every result is checked to stand inside its body and, a solid's, keep a volume. A
+// sheet takes a blend as a solid does.
 
 #include "blend_job.hpp"
 #include "blend_tools.hpp"
@@ -501,8 +502,9 @@ QymEdgeScope scope_of(const QymShape& body, const BlendEdges& found) {
 QymStatus blend_once(const QymContext& cx, const QymShape& handed, BlendJob& job, QymShape** out,
                      QymEdgeFault* faults) {
     if (job.names.empty()) return qym_nothing_named(QymNamed::Edges, job.step);
-    if (qym_kind_of(handed.shape) != QymBodyKind::Solid)
-        return qym_refuse(QymReason::NeedsSolid, job.step, "only a solid takes a blend");
+    // a sheet takes a blend as a solid does, the edge where two of its faces meet rounded; a body of no face does not
+    if (qym_kind_of(handed.shape) == QymBodyKind::Empty)
+        return qym_refuse(QymReason::NeedsSolid, job.step, "a body of no face takes no blend");
     if (!TopExp_Explorer(handed.shape, TopAbs_EDGE).More())
         return qym_refuse(QymReason::BodyHasNoEdges, job.step, "the body has no edges at all");
     const BlendEdges found = edges_named(handed, job.names);

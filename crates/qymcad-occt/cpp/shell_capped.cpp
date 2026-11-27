@@ -16,6 +16,7 @@
 
 #include <cmath>
 
+#include "planes.hpp"
 #include "collections.hpp"
 #include "shell.hpp"
 
@@ -73,10 +74,9 @@ bool lid_prisms(ClosedCopy& copy, const Walls& walls, TopoDS_Compound& into) {
     for (QymShapeList::Iterator it(walls.open); it.More(); it.Next()) {
         if (it.Value().ShapeType() != TopAbs_FACE) return false;
         const TopoDS_Face face = TopoDS::Face(it.Value());
-        BRepAdaptor_Surface surface(face);
-        if (surface.GetType() != GeomAbs_Plane) return false;
-        gp_Dir out = surface.Plane().Axis().Direction();
-        if (face.Orientation() == TopAbs_REVERSED) out.Reverse();
+        const std::optional<gp_Dir> plane = qym_plane_out(face);
+        if (!plane) return false;
+        const gp_Dir out = *plane;
         const QymShapeList& images = copy.mk.Generated(face);
         if (images.Extent() != 1 || images.First().ShapeType() != TopAbs_FACE) return false;
         const TopoDS_Shape prism = lid_prism(TopoDS::Face(images.First()), out, walls.offset);

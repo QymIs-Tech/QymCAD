@@ -152,9 +152,9 @@ extern "C" QymStatus qym_build_split_faces(const QymContext* cx, const QymPlaneA
                         if (!split.IsDeleted(fc.Current())) builder.Add(shell, fc.Current());
                         continue;
                     }
-                    // an image lies on the surface of its face, turned as the face is in its shell
+                    // the history turns each image as its face lies in the solid
                     for (NCollection_List<TopoDS_Shape>::Iterator it(into); it.More(); it.Next())
-                        builder.Add(shell, it.Value().Oriented(fc.Current().Orientation()));
+                        builder.Add(shell, it.Value());
                 }
                 shell.Closed(BRep_Tool::IsClosed(shell));
                 builder.Add(solid, shell);

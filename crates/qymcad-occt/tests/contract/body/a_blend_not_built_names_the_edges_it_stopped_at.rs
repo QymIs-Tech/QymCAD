@@ -1,9 +1,10 @@
 //! A BLEND THE KERNEL DOES NOT BUILD NAMES THE EDGES IT STOPPED AT, each with its cause, and those edges only. Every
-//! edge of a plate 20 x 20 x 2 rounded R2.1 kept on its surface, past its thickness: the top and the bottom edges are cut
-//! by the face beyond, every stripe starts, and every edge is named at the corners of three. Refusals of no start on the
-//! faces: every edge of a cylinder 5 x 10 rounded R12 (its edges in the top and the bottom), the top front edge of a
-//! block of 10 bevelled 12 x 1, and bevelled 12 alike, which says its leg. Roundings of neighbouring edges
-//! crossing are named by the kernel too (its own test); on the plate they cross only at R1.05 to R1.3, where the kernel
+//! edge of a plate 20 x 20 x 2 rounded R2.1 kept on its surface, past its thickness: the top and the bottom edges
+//! are cut by the face beyond, every stripe starts, and every edge is named at the corners of three. Refusals of no
+//! start on the faces: every edge of a cylinder 5 x 10 rounded R12 (its edges in the top and the bottom), the top
+//! front edge of a block of 10 bevelled 12 x 1, and bevelled 12 alike, which says its leg; bevelled 12 with the
+//! bottom back edge bevelled 1 beside, only the top front edge is named. Roundings of neighbouring edges crossing
+//! are named by the kernel too (its own test); on the plate they cross only at R1.05 to R1.3, where the kernel
 //! builds them and the body is refused for its tolerance, and from R1.6 the body comes out not sound, no edge named.
 
 use std::collections::HashSet;
@@ -37,6 +38,8 @@ enum Body {
 enum Blend {
     /// Every edge rounded at this radius, the edges named those of `named`.
     EveryEdge { radius: f64, named: Named },
+    /// The top front edge bevelled with one leg and the bottom back edge with another, the top front one named.
+    FrontAndBack { front: f64, back: f64 },
     /// The top front edge bevelled with these legs.
     TopFront { first: f64, second: f64 },
     /// The top front edge bevelled with one leg.
@@ -61,7 +64,7 @@ struct Case {
 }
 
 /// The refusals over the causes the kernel tells.
-const CASES: [Case; 4] = [
+const CASES: [Case; 5] = [
     // the top and the bottom edges of the plate, wider than its sides, are cut by the face beyond their far edge on
     // their surface and every stripe starts: the corners of three fail, every edge named there
     Case { body: Body::Plate, blend: Blend::EveryEdge { radius: 2.1, named: Named::Every }, why: BlendStage::Corner },
@@ -72,6 +75,8 @@ const CASES: [Case; 4] = [
     },
     Case { body: Body::Block, blend: Blend::TopFront { first: 12.0, second: 1.0 }, why: BlendStage::NoStart },
     Case { body: Body::Block, blend: Blend::TopFrontEqual { leg: 12.0 }, why: BlendStage::NoStart },
+    // the edge far from it bevelled within its faces is asked and not named: those edges only
+    Case { body: Body::Block, blend: Blend::FrontAndBack { front: 12.0, back: 1.0 }, why: BlendStage::NoStart },
 ];
 
 /// The body of `body` landed as [`ASKED`].
@@ -107,12 +112,12 @@ fn lying(k: &Kernel) -> Vec<NameId> {
 /// The work of `blend` on the body landed, and the edges it asks.
 fn work_of(k: &Kernel, blend: Blend) -> Asked {
     let top_front = || k.edge(ASKED, Point3 { x: 5.0, y: 0.0, z: 10.0 });
-    let chamfer = |edge: NameId, size: ChamferSize| {
+    let chamfer = |edge: NameId, size: ChamferSize, sets: Vec<qymcad_kernel_port::EdgeChamfer>| {
         Work::Chamfer(ChamferAsk {
             overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
             edges: EdgeChoice::Named { edges: vec![edge] },
             size,
-            sets: Vec::new(),
+            sets,
             turned: Vec::new(),
             chain: ChainReach::Tangent,
             corner: ChamferCorner::Flat,
@@ -146,11 +151,20 @@ fn work_of(k: &Kernel, blend: Blend) -> Asked {
                 second: Length::mm(second),
                 from: ReferenceFace::FirstSide,
             };
-            Asked { work: chamfer(edge, size), named: vec![edge] }
+            Asked { work: chamfer(edge, size, Vec::new()), named: vec![edge] }
+        }
+        Blend::FrontAndBack { front, back } => {
+            let edge = top_front();
+            let far = k.edge(ASKED, Point3 { x: 5.0, y: 10.0, z: 0.0 });
+            let sets = vec![qymcad_kernel_port::EdgeChamfer {
+                edges: vec![far],
+                size: ChamferSize::Equal { leg: Length::mm(back) },
+            }];
+            Asked { work: chamfer(edge, ChamferSize::Equal { leg: Length::mm(front) }, sets), named: vec![edge] }
         }
         Blend::TopFrontEqual { leg } => {
             let edge = top_front();
-            Asked { work: chamfer(edge, ChamferSize::Equal { leg: Length::mm(leg) }), named: vec![edge] }
+            Asked { work: chamfer(edge, ChamferSize::Equal { leg: Length::mm(leg) }, Vec::new()), named: vec![edge] }
         }
     }
 }

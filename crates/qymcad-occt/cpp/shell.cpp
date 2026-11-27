@@ -45,9 +45,9 @@
 #include <cmath>
 #include <vector>
 
+#include "planes.hpp"
 #include "common.hpp"
 #include "shell.hpp"
-
 
 #include <NCollection_List.hxx>
 #include <NCollection_Map.hxx>
@@ -120,16 +120,20 @@ static WallTry wall_made(std::unique_ptr<QymShape> made) {
     return out;
 }
 
+/// Whether `face` is one of the faces `open`.
+static bool listed(const QymShapeList& open, const TopoDS_Shape& face) {
+    for (QymShapeList::Iterator it(open); it.More(); it.Next())
+        if (it.Value().IsSame(face)) return true;
+    return false;
+}
+
 /// WHETHER AN INWARD WALL KEEPS THE OUTSIDE OF THE BODY: every face left closed bounds the wall, so the box of the wall
 /// holds the box of those faces. A thick solid of a wall past half the body came back as a body of its own inside it:
 /// a cube of 20 opened at the top, walls of 10.5 inward, landed as 10.5 mm^3 and six faces.
 static bool keeps_the_outside(const QymShape& body, const QymShape& made, const QymShapeList& open) {
     Bnd_Box kept;
     for (TopExp_Explorer ex(body.shape, TopAbs_FACE); ex.More(); ex.Next()) {
-        bool opened = false;
-        for (QymShapeList::Iterator it(open); it.More() && !opened; it.Next())
-            opened = it.Value().IsSame(ex.Current());
-        if (!opened) BRepBndLib::AddOptimal(ex.Current(), kept, false, false);
+        if (!listed(open, ex.Current())) BRepBndLib::AddOptimal(ex.Current(), kept, false, false);
     }
     if (kept.IsVoid()) return true;
     Bnd_Box wall;
@@ -193,6 +197,7 @@ bool qym_a_rounding(const QymShapeAncestors& faces_of, const TopoDS_Face& face) 
 
 /// The side of a flat face `face` across one of its straight edges: the plane beside it, and the line they share.
 struct BevelSide {
+    TopoDS_Face beside;
     gp_Dir normal;
     gp_Lin line;
     double length;
@@ -203,12 +208,14 @@ struct BevelSide {
 /// beside it meet before it, and the strip vanishes, where the wall t is past its width w over
 /// tan(aA / 2) + tan(aB / 2), aA and aB the turns of its sides: a bevel of leg 1 of a block of 10, 45 deg each side,
 /// is 1.414 wide and a wall of 2 inward swallows it (t (tan 22.5 deg) 2 = 1.657), one of leg 3 (4.243 wide) it does
-/// not. Taken off the copy, the faces it joined meet sharp inside the wall.
-static bool a_bevel_swallowed(const QymShapeAncestors& faces_of, const TopoDS_Face& face, double offset) {
-    BRepAdaptor_Surface surface(face);
-    if (surface.GetType() != GeomAbs_Plane) return false;
-    gp_Dir normal = surface.Plane().Axis().Direction();
-    if (face.Orientation() == TopAbs_REVERSED) normal.Reverse();
+/// not. Taken off the copy, the faces it joined meet sharp inside the wall. A long side on a face of `open` has no
+/// wall on that side to meet: the wall keeps its thickness under the bevel there (a cavity of 256.03 mm^3), and the
+/// strip stays; its short ends on an open face do not matter (the upright bevels of a block opened at its top go).
+static bool a_bevel_swallowed(const QymShapeAncestors& faces_of, const QymShapeList& open, const TopoDS_Face& face,
+                              double offset) {
+    const std::optional<gp_Dir> out = qym_plane_out(face);
+    if (!out) return false;
+    const gp_Dir normal = *out;
     std::vector<BevelSide> sides;
     for (TopExp_Explorer ex(face, TopAbs_EDGE); ex.More(); ex.Next()) {
         const TopoDS_Edge edge = TopoDS::Edge(ex.Current());
@@ -218,13 +225,12 @@ static bool a_bevel_swallowed(const QymShapeAncestors& faces_of, const TopoDS_Fa
         for (QymShapeList::Iterator it(faces_of.FindFromKey(edge)); it.More(); it.Next()) {
             if (it.Value().IsSame(face)) continue;
             const TopoDS_Face other = TopoDS::Face(it.Value());
-            BRepAdaptor_Surface beside(other);
-            if (beside.GetType() != GeomAbs_Plane) continue;
-            gp_Dir across = beside.Plane().Axis().Direction();
-            if (other.Orientation() == TopAbs_REVERSED) across.Reverse();
+            const std::optional<gp_Dir> beside = qym_plane_out(other);
+            if (!beside) continue;
+            const gp_Dir across = *beside;
             if (normal.Angle(across) < QYM_TANGENT_ANGLE) continue;
             const double length = curve.LastParameter() - curve.FirstParameter();
-            sides.push_back(BevelSide{across, curve.Line(), length});
+            sides.push_back(BevelSide{other, across, curve.Line(), length});
         }
     }
     if (sides.size() < 2) return false;
@@ -233,6 +239,7 @@ static bool a_bevel_swallowed(const QymShapeAncestors& faces_of, const TopoDS_Fa
     const BevelSide& a = sides[0];
     const BevelSide& b = sides[1];
     if (!a.line.Direction().IsParallel(b.line.Direction(), QYM_TANGENT_ANGLE)) return false;
+    if (listed(open, a.beside) || listed(open, b.beside)) return false;
     // convex where the plane beside a side leans away from the strip: the way across the strip from that side,
     // in the plane of the strip, against the normal of the plane beside it
     const auto convex = [&](const BevelSide& side, const BevelSide& far) {
@@ -258,29 +265,14 @@ static QymShapeList swallowed_rounds(const QymContext& cx, const TopoDS_Shape& b
                                      double offset) {
     QymShapeAncestors faces_of;
     TopExp::MapShapesAndAncestors(body, TopAbs_EDGE, TopAbs_FACE, faces_of);
-    const auto opened = [&open](const TopoDS_Face& face) {
-        for (QymShapeList::Iterator it(open); it.More(); it.Next())
-            if (it.Value().IsSame(face)) return true;
-        return false;
-    };
-    // a bevel beside a face opened has no wall on that side to swallow it: the wall beside a bevel of the open
-    // face keeps its thickness under the bevel (a cavity of 256.03 where taking the bevel off left the square 288)
-    const auto beside_opened = [&](const TopoDS_Face& face) {
-        for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next()) {
-            if (!faces_of.Contains(edges.Current())) continue;
-            for (QymShapeList::Iterator it(faces_of.FindFromKey(edges.Current())); it.More(); it.Next())
-                if (!it.Value().IsSame(face) && opened(TopoDS::Face(it.Value()))) return true;
-        }
-        return false;
-    };
     QymShapeList out;
     for (TopExp_Explorer ex(body, TopAbs_FACE); ex.More(); ex.Next()) {
         const TopoDS_Face face = TopoDS::Face(ex.Current());
-        if (opened(face)) continue;
+        if (listed(open, face)) continue;
         const std::optional<double> tightest = qym_tightest_toward(face, offset);
         if (tightest && *tightest <= std::abs(offset) + cx.tolerances.same_point && qym_a_rounding(faces_of, face))
             out.Append(face);
-        else if (!beside_opened(face) && a_bevel_swallowed(faces_of, face, offset))
+        else if (a_bevel_swallowed(faces_of, open, face, offset))
             out.Append(face);
     }
     // THE CORNER PATCHES BETWEEN THEM: where a rounding of a foot R2 rolls round an upright R1, the B-spline patch of
@@ -294,7 +286,7 @@ static QymShapeList swallowed_rounds(const QymContext& cx, const TopoDS_Shape& b
     QymShapeList patches;
     for (TopExp_Explorer ex(body, TopAbs_FACE); ex.More(); ex.Next()) {
         const TopoDS_Face face = TopoDS::Face(ex.Current());
-        if (taken.Contains(face) || opened(face)) continue;
+        if (taken.Contains(face) || listed(open, face)) continue;
         const GeomAbs_SurfaceType kind = BRepAdaptor_Surface(face).GetType();
         if (kind == GeomAbs_Plane || kind == GeomAbs_Cylinder) continue;
         bool beside = false;

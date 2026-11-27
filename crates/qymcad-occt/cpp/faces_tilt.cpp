@@ -25,6 +25,7 @@
 #include <TopoDS_Shell.hxx>
 #include <TopoDS_Solid.hxx>
 
+#include "planes.hpp"
 #include "common.hpp"
 #include <NCollection_List.hxx>
 #include "collections.hpp"
@@ -58,10 +59,10 @@ static std::unique_ptr<QymShape> tilted_by_cut(const QymContext& cx, const QymSh
                                                const gp_Dir& pull, double angle, const gp_Pln& neutral,
                                                const char*& why) {
     why = "the face cannot be tilted by a cut";
-    BRepAdaptor_Surface plane(face);
-    if (plane.GetType() != GeomAbs_Plane) return nullptr;
-    gp_Vec n(plane.Plane().Axis().Direction());
-    if (face.Orientation() == TopAbs_REVERSED) n.Reverse();
+    const std::optional<gp_Dir> out = qym_plane_out(face);
+    if (!out) return nullptr;
+    const gp_Vec n(*out);
+    const BRepAdaptor_Surface plane(face);
     // the normal of the face square to the pull, and the tilted normal leaning toward the pull
     const gp_Vec d(pull);
     gp_Vec across = n - d * n.Dot(d);
@@ -343,8 +344,8 @@ extern "C" QymStatus qym_build_push_face(const QymContext* cx, const QymPushAsk*
         // the label the face wears, its order with it (`qym_named_order`)
         const QymLabel* worn = body.faces.Seek(target);
         const QymLabel label = worn != nullptr ? *worn : qym_named(ask->face);
-        BRepAdaptor_Surface surface(target);
-        const bool flat = surface.GetType() == GeomAbs_Plane;
+        // the plane of a chamfer comes left-handed, its axis pointing into the body: the push goes along its normal
+        const std::optional<gp_Dir> n = qym_plane_out(target);
         const bool ring = flat_ring(body.shape, target);
         if (ring) {
             if (std::unique_ptr<QymShape> made = push_by_offset(body, target, dist, label))
@@ -353,19 +354,14 @@ extern "C" QymStatus qym_build_push_face(const QymContext* cx, const QymPushAsk*
         // a curved face moves only as an offset of itself: a prism along one direction is no offset of a cylinder; a
         // curved face with a curved neighbour is refused, since extending a rounding along the way gives a silently
         // wrong result on the first filleted part
-        if (!flat) {
+        if (!n) {
             if (!ring)
                 return qym_refuse(QymReason::PushCurvedFace, "push face",
                                   "a curved face moves only between flat neighbours");
             return push_not_built(QymPushStage::Offset, "push face/offset",
                                   "the offset of this curved face did not close into a body");
         }
-        // the normal of a plane is XDir ^ YDir, which is the axis only for a right-handed frame: the plane of a chamfer
-        // comes left-handed, its axis points into the body, and a push of +1 or -1 left the body as it was
-        const gp_Ax3 frame = surface.Plane().Position();
-        gp_Dir n = frame.XDirection().Crossed(frame.YDirection());
-        if (target.Orientation() == TopAbs_REVERSED) n.Reverse();
-        BRepPrimAPI_MakePrism prism(target, gp_Vec(n) * dist);
+        BRepPrimAPI_MakePrism prism(target, gp_Vec(*n) * dist);
         prism.Build();
         if (!prism.IsDone() || prism.Shape().IsNull())
             return push_not_built(QymPushStage::Tool, "push face/tool", "the face could not be extruded into the tool");

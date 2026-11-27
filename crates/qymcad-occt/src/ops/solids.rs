@@ -131,7 +131,7 @@ fn bore_on(ocx: &OpCx<'_>, made: &Shape, at: BoreAt) -> Result<bool, Refused> {
 /// returned the blank itself, and the node stood green), and is said as a shell refusal, not as the intent's.
 pub(super) fn shell(ocx: &mut OpCx<'_>, ask: &ShellAsk) -> Result<Made, Refused> {
     let source = ocx.source()?;
-    // a sheet has no inside to hollow: said for what it is before its faces are looked up, as a blend says it
+    // a sheet has no inside to hollow: said for what it is before its faces are looked up
     if bridge::kind(ocx.cx, source)?.body != BodyKindOf::Solid {
         return Err(Refused::of(RefusalReason::NeedsSolid, "shell/solid"));
     }

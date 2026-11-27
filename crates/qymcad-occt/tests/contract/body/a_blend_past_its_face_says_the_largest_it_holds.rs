@@ -9,9 +9,9 @@
 //! 2, says up to 2 tan(30 deg) on its surface and lands kept on its edge. At the largest itself the rounding lands, and
 //! a hair past it lands, stepped back on its surface and rolled kept on its edge. The top front edge of the upper of
 //! two steps is not bounded by the corner of the step its front face goes on past. A concave edge holds as a convex one
-//! does on its surface: one edge of the bottom of a slot 4 wide and 3 deep up to 3, the height of its wall; kept on its
-//! edge it rolls from the air on the top of the wall (1910.197446 kept). Both edges of the bottom past 2 meet in a ridge
-//! (1897.340256), and both top edges of a wall 2 thick past 1 likewise (391.243393), on any way.
+//! does on its surface: one edge of the bottom of a slot 4 wide and 3 deep up to 3, the height of its wall; kept on
+//! its edge it rolls from the air on the top of the wall (1910.197446 kept). Both edges of the bottom past 2 meet in a
+//! ridge (1897.340256), and both top edges of a wall 2 thick past 1 likewise (391.243393), on any way.
 
 use std::f64::consts::PI;
 
@@ -499,11 +499,12 @@ fn a_blend_not_built_says_the_largest_share_of_its_size_that_builds() {
             faults.push(format!("{name}: refused {:?}", refused.reason));
             continue;
         };
-        let right = if name.starts_with("the bevel") {
-            let wanted = 5.0 / 6.0;
-            builds_at.is_some_and(|share| share.share <= wanted && share.share >= wanted - HALVED)
-        } else {
-            builds_at.is_some_and(|share| share.share > 0.0 && share.share < 1.0)
+        let right = match on {
+            On::Block => {
+                let wanted = 5.0 / 6.0;
+                builds_at.is_some_and(|share| share.share <= wanted && share.share >= wanted - HALVED)
+            }
+            On::Cylinder => builds_at.is_some_and(|share| share.share > 0.0 && share.share < 1.0),
         };
         if !right {
             faults.push(format!("{name}: builds at {builds_at:?}"));
