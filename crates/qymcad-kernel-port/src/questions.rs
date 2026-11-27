@@ -415,7 +415,7 @@ pub struct KindCounts {
 
 /// What a recognition of a mesh comes to as the kernel builds it ([`crate::KernelSession::recognised_kinds`]): the
 /// faces of each kind after the rounds that hand a face the kernel cannot build back to the mesh, and how many
-/// triangles are left as mesh, each of them a flat face of the body.
+/// triangles the regions left as mesh hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct RecognisedKinds {
     /// The faces of each kind, and the regions left as mesh.

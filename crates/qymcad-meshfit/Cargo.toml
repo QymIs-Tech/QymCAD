@@ -8,7 +8,7 @@ license.workspace = true
 # MESH RECOGNITION. A triangle mesh in, the exact surfaces it was made from out: the mesh prepared (welded, mended,
 # wound outward), split into regions each lying on one plane, cylinder, cone, sphere, torus, screw surface or fitted
 # free form, the corners and edges where the regions meet, and the curve each edge runs along. Two doors only:
-# `recognise` (the build) and `classify` (the preview). It knows no kernel: the kernel turns a `Recognition` into
+# `recognise` (the build and the count before it) and `classify` (the split alone). It knows no kernel: the kernel turns a `Recognition` into
 # faces. `qymcad-kernel-port` is taken for its `Stop`, so the kernel hands its own stop straight through, and for the
 # `KindCounts` a recognition answers the kernel's count with;
 # `qymcad-value` is taken for its one float -> integer conversion (`grid_cell`), for counts read off lengths.

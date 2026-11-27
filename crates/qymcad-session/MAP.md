@@ -405,11 +405,14 @@ The seat of the counts of surfaces a mesh body is found to hold before a recogni
 - `enum KindsState` - Where a count stands.
 - `struct Wanted` - A count asked and not started yet.
 - `pub(crate) struct KindsSeat` - The counts asked, by what they were asked for.
-- `pub(crate) struct Classified` - A count landed: the regions of each kind; the job it ran as tells which count it answers.
+- `pub(crate) struct Classified` - A count landed: the faces of each kind, or the kernel's refusal; the job it ran as tells which count it answers.
+- `enum CountAnswer` - What a count came to.
 - `impl KindsSeat`
   - `pub(crate) fn answer(&mut self, key: KindsKey, derived: &Arc<Derived>, settings: RecogniseSettings) -> KindFacts` - The answer for `key`: what landed, or that it runs; a key never asked is noted as wanted, with the derived data that holds its body, and the counts of other revisions are let go.
   - `pub(crate) fn start_wanted(&mut self, kernel: &CountKernel, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId)` - The counts wanted and not started, each taken as running, counted by a session of `kernel` of its own: what the tick starts.
   - `pub(crate) fn landed(&mut self, id: JobId, classified: &Classified) -> bool` - A count landed as the job `id`; `false` when no count of the seat runs as that job.
+  - `pub(crate) fn wants_any(&self) -> bool` - Whether a count waits to be started.
+  - `pub(crate) fn take_stale(&mut self) -> Vec<JobId>` - The jobs of counts nobody waits for any more, taken out to be stopped.
   - `pub(crate) fn ended(&mut self, id: JobId) -> bool` - The job `id` ended without an answer; `false` when no count of the seat runs as that job.
   - `fn settle(&mut self, id: JobId, to: KindsState) -> bool` - The count running as `id` put in `to`.
 - `pub(crate) fn count_spec() -> JobSpec` - The spec of a count: quiet, stopped when nobody waits for it.

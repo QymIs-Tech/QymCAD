@@ -229,10 +229,18 @@ impl Session {
 
     /// Starts the counts of surfaces the tools asked since the last tick ([`crate::kinds`]).
     fn kinds_tick(&mut self) {
+        let seat = Arc::clone(&self.host.kinds);
+        let mut kinds = seat.lock().unwrap_or_else(PoisonError::into_inner);
+        for stale in kinds.take_stale() {
+            // a count that ended on its own meanwhile has nothing to stop
+            let _stopped = self.jobs.stop(stale);
+        }
+        if !kinds.wants_any() {
+            return;
+        }
         let kernel =
             crate::kinds::CountKernel { factory: Arc::clone(&self.kernels), settings: self.env().kernel_settings() };
         let jobs = &mut self.jobs;
-        let mut kinds = self.host.kinds.lock().unwrap_or_else(PoisonError::into_inner);
         kinds.start_wanted(&kernel, &mut |job| jobs.spawn(count_spec(), job));
     }
 

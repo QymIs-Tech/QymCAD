@@ -217,8 +217,8 @@ impl Recognise {
             return Vec::new();
         };
         // the count reads the mesh the node recognises, made lighter within the simplification and held to that
-        // distance at least (see the count job of the session); a face the kernel's trial turns to a free form or
-        // back to mesh after Enter is counted before it as the surface its region was split on
+        // distance at least, and recognises it as Enter does, in rounds with the kernel (see the count job of the
+        // session)
         let settings = RecogniseSettings {
             tolerance_factor: Relative::of(tolerance),
             sharp: Angle::degrees(sharp),
@@ -240,6 +240,7 @@ impl Recognise {
             .map(|found| Phrase::new(found.key).with("n", Arg::count(found.count)))
             .collect(),
             KindFacts::Counting => vec![Phrase::new(key!("recognise-counting"))],
+            KindFacts::Refused(reason) => vec![qymcad_phrase::Said::phrase(&reason)],
             KindFacts::NotCounted | KindFacts::NotDerived => Vec::new(),
         }
     }

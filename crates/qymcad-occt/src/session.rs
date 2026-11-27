@@ -182,8 +182,9 @@ impl KernelSession for OcctSession {
     }
 
     fn recognised_kinds(&self, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<RecognisedKinds, KernelRefusal> {
-        let call = self.call();
-        crate::recognise::kinds(&call.cx, ask, stop).map_err(|refused| self.refusal(OpKind::Ask, &refused))
+        // on one thread: a count in the background takes no lease of the whole budget a rebuild after Enter waits for
+        let cx = Context::new(Lanes::OneThread);
+        crate::recognise::kinds(&cx, ask, stop).map_err(|refused| self.refusal(OpKind::Ask, &refused))
     }
 
     fn mesh(&self, body: BodyKey) -> Result<Built<NameId>, KernelRefusal> {

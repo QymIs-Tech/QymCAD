@@ -362,7 +362,7 @@ Every question the kernel answers about held bodies, and the answer of each, nam
 - `pub struct SolidInfo` - One solid of a body.
 - `pub enum SurfaceKind` - The kind of surface a face lies on.
 - `pub struct KindCounts` - How many regions of each kind a mesh was split into, or a recognition built faces on: what a person reads before a mesh is recognised.
-- `pub struct RecognisedKinds` - What a recognition of a mesh comes to as the kernel builds it ([`crate::KernelSession::recognised_kinds`]): the faces of each kind after the rounds that hand a face the kernel cannot build back to the mesh, and how many triangles are left as mesh, each of them a flat face of the body.
+- `pub struct RecognisedKinds` - What a recognition of a mesh comes to as the kernel builds it ([`crate::KernelSession::recognised_kinds`]): the faces of each kind after the rounds that hand a face the kernel cannot build back to the mesh, and how many triangles the regions left as mesh hold.
 - `pub struct FaceInfo` - One face of a body.
 - `pub enum BodyKind` - What a body is.
 - `pub enum Answer` - The answer of each question, in the variant of its name.

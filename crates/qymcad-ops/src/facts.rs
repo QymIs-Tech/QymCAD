@@ -155,7 +155,8 @@ pub trait DerivedFacts {
     fn pull(&self, ask: PullAsk) -> PullFacts;
 
     /// How many regions of each kind of surface the mesh of a body is found to be by a recognition with the settings
-    /// asked ([`qymcad_meshfit::classify`], the same split the build makes): what a recognition shows before Enter. A
+    /// asked, as the kernel builds it ([`qymcad_kernel_port::KernelSession::recognised_kinds`], the recognition the
+    /// build makes, its rounds with the kernel included): what a recognition shows before Enter. A
     /// count takes seconds on a large mesh, so it runs off the window's thread and answers
     /// [`KindFacts::Counting`] until it lands; asked again with the same body and settings, it answers what landed.
     fn surface_kinds(&self, ask: KindsAsk) -> KindFacts;
@@ -309,10 +310,12 @@ pub struct KindsAsk {
 }
 
 /// The regions of each kind of surface a mesh body holds ([`DerivedFacts::surface_kinds`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum KindFacts {
     /// Counted at the settings asked.
     Counted(KindCounts),
+    /// The kernel refused the recognition the count asked, for this reason: Enter would be refused alike.
+    Refused(qymcad_kernel_port::RefusalReason),
     /// The count runs; asked again on a later frame.
     Counting,
     /// The count ended without an answer (stopped, or it failed).

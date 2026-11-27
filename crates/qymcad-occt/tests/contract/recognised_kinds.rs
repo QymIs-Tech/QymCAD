@@ -1,8 +1,9 @@
 //! THE KINDS A RECOGNITION COUNTS ARE THE KINDS OF THE FACES IT BUILDS: the count of a mesh the person reads before
 //! Enter ([`qymcad_kernel_port::KernelSession::recognised_kinds`]) and the faces of the body the same recognition
 //! builds, over the display meshes of a block, a cylinder, a cone, a sphere and a torus - every round kind the same
-//! number, the planes built the planes counted and the triangles left as mesh, the free forms built the free forms,
-//! screws and coils counted.
+//! number, the free forms built the free forms, screws and coils counted, and with no region left as mesh the planes
+//! built the planes counted (a region left as mesh goes in as its triangles, some of which drop out or meet on one
+//! plane, so its planes are not counted exactly).
 
 use std::sync::Arc;
 
@@ -41,7 +42,7 @@ fn built_of(k: &Kernel, kind: SurfaceKind) -> u32 {
 fn wanted(kinds: &RecognisedKinds) -> KindCounts {
     let c = kinds.counts;
     KindCounts {
-        plane: c.plane + kinds.mesh_triangles,
+        plane: if c.mesh == 0 { c.plane } else { 0 },
         free: c.free + c.helix + c.coil,
         helix: 0,
         coil: 0,
@@ -82,7 +83,7 @@ fn the_kinds_a_recognition_counts_are_the_kinds_of_the_faces_it_builds() {
         }
         let want = wanted(&counted);
         let built = KindCounts {
-            plane: built_of(&k, SurfaceKind::Plane),
+            plane: if counted.counts.mesh == 0 { built_of(&k, SurfaceKind::Plane) } else { 0 },
             cylinder: built_of(&k, SurfaceKind::Cylinder),
             cone: built_of(&k, SurfaceKind::Cone),
             sphere: built_of(&k, SurfaceKind::Sphere),

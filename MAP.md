@@ -601,7 +601,7 @@ Recognising:
 - `recognise`, `RecogniseRefusal` - the whole chain: prepare, split, find corners and edges, try faces in rounds, give a
   `Recognition`
 - `classify`, `Classification`, `TriangleKind`, `regions_of`, `SurfaceKind` - the same split without the edges,
-  triangle by triangle, for the colours of the preview; the count of a kind in a `KindCounts` of `qymcad-kernel-port`
+  triangle by triangle, the split its contract reads; the count of a kind in a `KindCounts` of `qymcad-kernel-port`
 - `Recognition::kinds` - the faces of each kind after the rounds and the triangles left as mesh
 - `prepare_report`, `PreparedReport`, `BorderLoop`, `Closure` - the preparation alone: borders, triangles dropped, sides
   three triangles share, windings turned, the chord deflection the mesh was made with

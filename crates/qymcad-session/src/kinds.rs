@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use qymcad_jobs::{Job, JobEnd, JobId, JobKind, JobSpec, JobWatch, Presence, Stoppable};
-use qymcad_kernel_port::{KernelFactory, KernelSettings, KindCounts, RecogniseAsk};
+use qymcad_kernel_port::{KernelFactory, KernelSettings, KindCounts, RecogniseAsk, RefusalReason};
 use qymcad_meshfit::RecogniseSettings;
 use qymcad_ops::KindFacts;
 use qymcad_phrase::{Phrase, key};
@@ -51,6 +51,8 @@ enum KindsState {
     Running(JobId),
     /// Landed.
     Counted(KindCounts),
+    /// The kernel refused the recognition, for this reason.
+    Refused(RefusalReason),
     /// Ended without an answer.
     Ended,
 }
@@ -65,12 +67,23 @@ struct Wanted {
 #[derive(Default)]
 pub(crate) struct KindsSeat {
     asked: BTreeMap<KindsKey, KindsState>,
+    /// The jobs of counts nobody waits for any more, to be stopped.
+    stale: Vec<JobId>,
 }
 
-/// A count landed: the regions of each kind; the job it ran as tells which count it answers.
+/// A count landed: the faces of each kind, or the kernel's refusal; the job it ran as tells which count it answers.
 #[derive(Debug)]
 pub(crate) struct Classified {
-    counts: KindCounts,
+    answer: CountAnswer,
+}
+
+/// What a count came to.
+#[derive(Debug)]
+enum CountAnswer {
+    /// The faces of each kind.
+    Counted(KindCounts),
+    /// The kernel refused the recognition.
+    Refused(RefusalReason),
 }
 
 impl KindsSeat {
@@ -79,9 +92,18 @@ impl KindsSeat {
     pub(crate) fn answer(&mut self, key: KindsKey, derived: &Arc<Derived>, settings: RecogniseSettings) -> KindFacts {
         match self.asked.get(&key) {
             Some(KindsState::Counted(counts)) => KindFacts::Counted(*counts),
+            Some(KindsState::Refused(reason)) => KindFacts::Refused(reason.clone()),
             Some(KindsState::Ended) => KindFacts::NotCounted,
             Some(KindsState::Wanted(_) | KindsState::Running(_)) => KindFacts::Counting,
             None => {
+                // a count of an earlier revision answers nothing any more: its job is stopped by the next tick
+                for (held, state) in &self.asked {
+                    if let KindsState::Running(id) = state
+                        && held.rev != key.rev
+                    {
+                        self.stale.push(*id);
+                    }
+                }
                 self.asked.retain(|held, _| held.rev == key.rev);
                 let wanted = Wanted { derived: Arc::clone(derived), settings };
                 self.asked.insert(key, KindsState::Wanted(Box::new(wanted)));
@@ -102,7 +124,21 @@ impl KindsSeat {
 
     /// A count landed as the job `id`; `false` when no count of the seat runs as that job.
     pub(crate) fn landed(&mut self, id: JobId, classified: &Classified) -> bool {
-        self.settle(id, KindsState::Counted(classified.counts))
+        let state = match &classified.answer {
+            CountAnswer::Counted(counts) => KindsState::Counted(*counts),
+            CountAnswer::Refused(reason) => KindsState::Refused(reason.clone()),
+        };
+        self.settle(id, state)
+    }
+
+    /// Whether a count waits to be started.
+    pub(crate) fn wants_any(&self) -> bool {
+        self.asked.values().any(|state| matches!(state, KindsState::Wanted(_)))
+    }
+
+    /// The jobs of counts nobody waits for any more, taken out to be stopped.
+    pub(crate) fn take_stale(&mut self) -> Vec<JobId> {
+        std::mem::take(&mut self.stale)
     }
 
     /// The job `id` ended without an answer; `false` when no count of the seat runs as that job.
@@ -148,8 +184,8 @@ pub(crate) struct CountKernel {
 /// on the mesh the node recognises ([`qymcad_rebuild::BodyDerived::lighter`]: the body's mesh made lighter within the
 /// simplification asked), asked of a kernel session of its own that holds no body, so the count before Enter reads
 /// what Enter builds and holds no lock of the document. The lighter mesh is kept beside the body, and the build after
-/// Enter takes it as made: a sheet of 51 200 triangles took 25 s to simplify, paid once. A body not there, or a count
-/// the kernel refuses, ends without an answer.
+/// Enter takes it as made: a sheet of 51 200 triangles took 25 s to simplify, paid once. A body not there ends without
+/// an answer; a count the kernel refuses lands its reason, said on the bar as Enter would say it.
 fn count_job(
     body: BodyKey,
     derived: Arc<Derived>,
@@ -166,8 +202,13 @@ fn count_job(
         };
         let session = kernel.factory.session(kernel.settings);
         match session.recognised_kinds(&ask, watch.stop) {
-            Ok(kinds) => JobEnd::Finished(JobOut::Classified(Classified { counts: kinds.counts })),
-            Err(_refused) => JobEnd::Stopped,
+            Ok(kinds) => {
+                JobEnd::Finished(JobOut::Classified(Classified { answer: CountAnswer::Counted(kinds.counts) }))
+            }
+            Err(refused) if refused.reason == RefusalReason::Stopped => JobEnd::Stopped,
+            Err(refused) => {
+                JobEnd::Finished(JobOut::Classified(Classified { answer: CountAnswer::Refused(refused.reason) }))
+            }
         }
     })
 }
