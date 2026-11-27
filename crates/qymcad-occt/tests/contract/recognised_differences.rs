@@ -57,7 +57,7 @@ enum Made {
 enum Site {
     /// The middle of the top.
     Top,
-    /// The wall at mid-height, 45 deg off the seam of the primitive.
+    /// The wall at mid-height, on the diagonal between world X and Y.
     Wall,
 }
 
