@@ -6,7 +6,7 @@ use super::*;
 /// out of the way of the work behind it. Read from the layers of the frame before, the one the person saw when
 /// pressing.
 pub(crate) fn in_front(ctx: &egui::Context) -> Option<egui::Id> {
-    let over = ctx.memory(|m| m.areas().visible_layer_ids().iter().any(|l| l.order == egui::Order::Foreground));
+    let over = qymcad_shell::menu_over_windows(ctx);
     // egui 0.35 keeps the folding of a window under its id `.with("collapsing")` (containers/window.rs:640)
     let folded = |id: &egui::Id| egui::collapsing_header::CollapsingState::load(ctx, id.with("collapsing")).is_some_and(|s| !s.is_open());
     qymcad_shell::front_window(ctx).filter(|id| !over && !folded(id))

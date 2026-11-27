@@ -28,7 +28,7 @@ mod draw;
 mod path;
 
 pub use bar::{note_button, noted_buttons, noted_more, plan_bar, BarAlign, BarCaption, BarItem, BarLines, BarLook, BarPlace, BarPlan, Button, Captions, MoreSlot};
-pub use draw::{clear_of_overs, esc_closes, front_window, give_esc, keyed, laid_out, window};
+pub use draw::{clear_of_overs, esc_closes, front_window, give_esc, keyed, laid_out, menu_over_windows, window};
 pub use path::{path_bar, Crumb, Drew, Leave, PathAsk, PathBar, Step, Switches};
 
 /// The kinds of place an interface has. Not a list of panels: a KIND, of which there may be many.

@@ -77,3 +77,22 @@ fn esc_on_the_font_list_closes_it_and_keeps_the_text_tool() {
     assert!(!open, "Esc on the font list left it open");
     assert_eq!(held, Some(qymcad_ui_state::SketchShape::Text), "Esc on the font list reached the text tool behind it");
 }
+
+/// THE NOTICE OF A CRASH IS NO MENU: it stands over the windows on a layer of its own and asks nothing of Esc.
+/// Reported behaviour: with the notice up, Esc closed no window at all.
+#[test]
+fn esc_on_the_parameters_closes_them_under_the_notice_of_a_crash() {
+    let _en = InEnglish::new();
+    let report = std::env::temp_dir().join(format!("qymcad-esc-notice-{}.txt", std::process::id()));
+    std::fs::write(&report, "QymCAD 0.0.0\nPanic: a wall fell over\n").expect("the report is written");
+    let mut app = App::default();
+    app.disk.crash_report = vec![report.clone()];
+    let mut hand = Hand::new(&mut app);
+    let notice = hand.shows(&tr("crash-title")) || hand.words_drawn().iter().any(|(w, _)| w.contains(&tr("crash-title")));
+    let opened = hand.press_word(&tr("wb-params"), egui::Pos2::ZERO) && hand.shows(&tr("par-hint"));
+    hand.key(Key::Escape);
+    let open = hand.shows(&tr("par-hint"));
+    let _ = std::fs::remove_file(&report);
+    assert!(notice && opened, "setup: (notice up: {notice}, parameters opened: {opened})");
+    assert!(!open, "Esc on the parameters left them open while the notice of a crash stood");
+}

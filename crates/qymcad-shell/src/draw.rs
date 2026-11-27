@@ -93,6 +93,14 @@ pub fn front_window(ctx: &egui::Context) -> Option<egui::Id> {
     })
 }
 
+/// WHETHER A MENU, A CONTEXT MENU OR A LIST STANDS OPEN OVER THE WINDOWS, as the last frame drew them: a layer over the
+/// windows that is not itself a window `window` opened. The notice of a crash is put over every window and is no menu;
+/// counted as one, it held Esc and the keys of the table from every window while it stood.
+pub fn menu_over_windows(ctx: &egui::Context) -> bool {
+    let windows = ctx.data(|d| d.get_temp::<Windows>(windows_id())).unwrap_or_default();
+    ctx.memory(|m| m.areas().visible_layer_ids().iter().any(|l| l.order == egui::Order::Foreground && !windows.0.contains(&l.id)))
+}
+
 /// A WINDOW THAT CLOSES ON ESC BY A RECORD OF ITS OWN, not one of the program's list of windows: called each frame it
 /// is drawn, it is written down as such, and answers whether the Esc of this frame was handed to it (`give_esc`). The
 /// window reads no Esc itself: the door at the top of the frame decides which window is in front and takes the key off

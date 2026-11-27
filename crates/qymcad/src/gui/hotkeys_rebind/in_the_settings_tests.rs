@@ -648,3 +648,22 @@ fn a_section_opens_at_its_top_after_the_keys_were_scrolled() {
     let top = search.map(|r| r.max.y).expect("setup: the search of the settings is not shown");
     assert!(first.is_some_and(|f| f.min.y >= top), "Viewport opened scrolled: its projection is not shown at the top ({first:?}, the window's search ends at y = {top})");
 }
+
+/// Reported behaviour: with the notice of a crash up, a click on a key in Settings -> Keyboard flashed "press a key" and
+/// cleared it the next frame, so no key could be given.
+#[test]
+fn a_key_is_given_under_the_notice_of_a_crash() {
+    let _en = InEnglish::new();
+    let report = std::env::temp_dir().join(format!("qymcad-rebind-notice-{}.txt", std::process::id()));
+    std::fs::write(&report, "QymCAD 0.0.0\nPanic: a wall fell over\n").expect("the report is written");
+    let mut app = App::default();
+    app.disk.crash_report = vec![report.clone()];
+    let mut hand = Hand::new(&mut app);
+    let opened = press_keyboard_settings(&mut hand);
+    let waits = wait_on_the_extrusion(&mut hand);
+    hand.key(Key::J);
+    let key = qymcad_ui_state::hotkey_key(&hand.app.set, "part.extrude");
+    let _ = std::fs::remove_file(&report);
+    assert!(opened, "setup: Settings -> Keyboard was not opened");
+    assert!(waits && key == "J", "the table did not take J for the extrusion under the notice of a crash (waited: {waits}, key now {key:?})");
+}
