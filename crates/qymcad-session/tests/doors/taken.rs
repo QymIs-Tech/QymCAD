@@ -24,13 +24,13 @@ struct ByPlace {
 }
 
 /// What the file kept of a body: its key, the volume of its kept mesh.
-struct KeptVolume {
-    key: BodyKey,
-    volume: f64,
+pub(crate) struct KeptVolume {
+    pub(crate) key: BodyKey,
+    pub(crate) volume: f64,
 }
 
 /// The bodies `bytes` kept, and the volumes of their kept meshes.
-fn kept_volumes(bytes: &[u8]) -> Vec<KeptVolume> {
+pub(crate) fn kept_volumes(bytes: &[u8]) -> Vec<KeptVolume> {
     let kept = read_bundle(bytes, &ReadLimits::STANDARD).expect("the bundle").kept.expect("kept bodies");
     let mut volumes = Vec::new();
     for files in &kept.bodies {

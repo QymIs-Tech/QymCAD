@@ -1,12 +1,14 @@
 //! EVERY EXAMPLE OPENS SETTLED AND CLEAN: each example the released program shipped opens through the files door, its
 //! first rebuild changes nothing authored, a rebuild of everything after it moves no point of any sketch and gives
 //! every body and every node its state again, and a second gives every body its names again; the document is clean all
-//! along; every part of it holds the bodies of one node.
+//! along; every part of it holds the bodies of one node. Every released file opens rebuilt, an undo gives its names
+//! back, and each body it kept stands as kept or is said rebuilt otherwise at its node.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
-use qymcad_doc::{ComponentRec, Id, Node};
+use qymcad_doc::{ComponentRec, Id, Node, NodeState};
+use qymcad_ops::{OpRequest, TimelineOp};
 use qymcad_rebuild::Sheetness;
 
 use qymcad_session::{Dirty, FileOutcome, FileRequest};
@@ -147,6 +149,79 @@ fn every_released_file_rebuilt_twice_in_a_row_gives_the_same_names() {
         faults.extend(opened.standing_differences(&first).into_iter().map(|d| format!("{label}, rebuild 1: {d}")));
         bench.built_anew();
         faults.extend(first.differences(&bench.shot()).into_iter().map(|d| format!("{label}, rebuild 2: {d}")));
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// EVERY RELEASED FILE OPENS REBUILT, AND AN UNDO GIVES ITS NAMES BACK: each file the released program shipped and each
+/// private sample opened; its first node switched off and the step undone - every body, face, edge and name, and every
+/// node's outcome, stand as the opening left them.
+#[test]
+fn every_released_file_opens_rebuilt_and_an_undo_gives_its_names_back() {
+    let mut faults = Vec::new();
+    for file in crate::opened::released_files() {
+        let label = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let mut bench = Bench::new(&format!("undo-names-{label}"));
+        let copy = bench.folder().join(format!("{label}.qcad"));
+        fs::copy(&file, &copy).expect("a copy of the file");
+        if !matches!(bench.session.file(FileRequest::Open(copy)), FileOutcome::Started(_)) {
+            faults.push(format!("{label}: the open did not start"));
+            continue;
+        }
+        bench.settle();
+        let opened = bench.shot();
+        let first =
+            bench.session.read().doc().timeline().in_order().find(|n| n.state == NodeState::Active).map(|n| n.id);
+        let Some(first) = first else {
+            faults.push(format!("{label}: no node to switch off"));
+            continue;
+        };
+        let off = qymcad_ops::NodeStateChange { node: first, state: NodeState::Suppressed };
+        let _off = bench.run(&OpRequest::Timeline(TimelineOp::SetState(off)));
+        bench.settle();
+        bench.undo_steps(1);
+        bench.settle();
+        faults.extend(opened.differences(&bench.shot()).into_iter().map(|d| format!("{label}, undone: {d}")));
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// A RELEASED BODY THAT REBUILDS OTHERWISE IS SAID AT ITS NODE, over every file the released program shipped and every
+/// private sample: each body the file kept stands as it was kept (its volume within
+/// [`qymcad_math::tol::REBUILT_WITHIN`]) or its node says it is rebuilt otherwise at its slot - never both, never
+/// neither.
+#[test]
+fn a_released_body_that_rebuilds_otherwise_is_said_at_its_node() {
+    let mut faults = Vec::new();
+    for file in crate::opened::released_files() {
+        let label = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let mut bench = Bench::new(&format!("otherwise-{label}"));
+        let copy = bench.folder().join(format!("{label}.qcad"));
+        fs::copy(&file, &copy).expect("a copy of the file");
+        let kept = crate::taken::kept_volumes(&fs::read(&copy).expect("the copy"));
+        if !matches!(bench.session.file(FileRequest::Open(copy)), FileOutcome::Started(_)) {
+            faults.push(format!("{label}: the open did not start"));
+            continue;
+        }
+        bench.settle();
+        let read = bench.session.read();
+        let derived = read.derived();
+        for body in &kept {
+            let volume = derived.body(body.key).map(|b| b.built.mesh().volume());
+            let said = derived.nodes().get(&body.key.node).is_some_and(|node| {
+                node.notes.iter().any(|note| {
+                    matches!(note, qymcad_rebuild::NodeNote::RebuiltOtherwise { slot, .. } if *slot == body.key.slot)
+                })
+            });
+            let stands = volume
+                .is_some_and(|v| (v - body.volume).abs() <= qymcad_math::tol::REBUILT_WITHIN.share * body.volume.abs());
+            if stands == said {
+                faults.push(format!(
+                    "{label}: body {:?} is {volume:?} mm^3, the file kept {:.3}, said rebuilt otherwise: {said}",
+                    body.key, body.volume
+                ));
+            }
+        }
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
