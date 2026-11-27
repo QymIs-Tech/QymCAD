@@ -2,14 +2,14 @@
 //! spelled past ASCII and read back as they were; a face coloured in the file lands under the name of that face; a
 //! product placed twice reads back as one node carrying its solid and one repeating that node; what is decided before
 //! the bridge is asked is decided in words; a body brought in lands clean with nothing said of it, and a stop asked on
-//! its way lands nothing.
+//! its way lands nothing; a solid a file holds inside out reads facing out.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use qymcad_kernel_port::{
-    BodyKey, Combine, ExactFormat, ExactTree, ExchangeError, ExchangeSource, ExportNode, ExportTree, FaceIndex,
-    ImportAsk, Intent, LengthUnit, NodeIndex, RefusalReason, Work, WriteFaceColour,
+    BodyKey, BooleanAsk, Combine, ExactFormat, ExactTree, ExchangeError, ExchangeSource, ExportNode, ExportTree,
+    FaceIndex, ImportAsk, Intent, Joining, LengthUnit, NodeIndex, RefusalReason, Work, WriteFaceColour,
 };
 use qymcad_math::{Placement, Point3, Relative, Rgb, Vec3};
 
@@ -256,4 +256,24 @@ fn a_body_brought_in_that_does_not_pass_the_door_lands_as_it_came_and_is_said() 
         matches!(note, qymcad_kernel_port::LandingNote::KeptAsItCame { why } if !matches!(why, RefusalReason::Stopped))
     });
     assert!(kept && !landed.built.faces().is_empty(), "the open solid landed with {:?}", landed.notes);
+}
+
+/// A SOLID A FILE HOLDS INSIDE OUT READS FACING OUT, AND A CUT TAKES OFF WHAT IT CUTS: `tests/data/inside_out_block.step`
+/// (a block of 10 on the origin whose shell its writer was handed facing in, `tests/data/gen_inside_out_step.cpp`)
+/// lands as 1000 mm^3, and a block of 10 cut from its corner at (5, 5, 5) leaves 875. Reported behaviour: such a block
+/// stored by the released kernel read as -1000, and a cut of it landed the volume of the union.
+#[test]
+fn a_solid_a_file_holds_inside_out_reads_facing_out_and_a_cut_takes_off_what_it_cuts() {
+    let bytes = include_bytes!("../data/inside_out_block.step").to_vec();
+    let mut k = Kernel::new();
+    let tree = k.session().read(&ExchangeSource::Bytes { bytes: Arc::from(bytes) }, ExactFormat::Step).expect("read");
+    let read = landed_volume(&mut k, &tree);
+    k.apply(Ask::new_body(6, block_work(10.0, Point3 { x: 5.0, y: 5.0, z: 5.0 }, Combine::NewBody))).expect("the cube");
+    let cut = Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(6), joining: Joining::Cut });
+    k.apply(Ask::on(super::fixture::Lands { body: 7, from: 5 }, cut, Intent::RemovesVolumeInside)).expect("the cut");
+    let left = k.volume(7);
+    assert!(
+        (read - 1000.0).abs() < 1e-6 && (left - 875.0).abs() < 1e-6,
+        "the block read {read} mm^3 and cut left {left}, not 1000 and 875"
+    );
 }

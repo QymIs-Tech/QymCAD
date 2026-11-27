@@ -313,7 +313,15 @@ std::unique_ptr<QymImport> qym_import_of(QymTree& tree) {
     auto made = std::make_unique<QymImport>();
     made->names.reserve(tree.nodes.size());
     for (const QymTreeNode& n : tree.nodes) made->names.push_back(n.name);
-    for (const TopoDS_Shape& s : tree.solids) {
+    for (const TopoDS_Shape& read : tree.solids) {
+        // a solid whose shell a file holds facing in is turned to face out, the same solid the other way: inside out
+        // it weighed -1000 mm^3 as a block of 10, and a cut of it landed the volume of the union
+        TopoDS_Shape s = read;
+        if (s.ShapeType() == TopAbs_SOLID) {
+            TopoDS_Solid solid = TopoDS::Solid(s);
+            qym_face_out(solid);
+            s = solid;
+        }
         // the curves of the edges on the planes they bound stored once: a STEP file keeps none, and every boolean on
         // the body made them again (the non-destructive boolean on STEP bodies +22..+43 % of time without them,
         // -4..-17 % with them stored)
