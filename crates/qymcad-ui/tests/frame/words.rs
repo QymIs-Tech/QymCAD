@@ -101,16 +101,23 @@ fn a_choice_and_a_switch_of_the_bar_say_their_hint_under_the_pointer() {
             switch.hint = Some(builtin(key!("sk-driven-hint")));
         }
         let _laid = bench.frame(Vec::new());
-        let at = bench.texts.iter().find(|painted| painted.text == row.on).map(|painted| painted.rect.center());
+        // a choice not chosen stands in the list of its group: the list is opened by a press of the one it shows
+        if row.on == "Intersect" {
+            bench.open_list();
+        }
+        let at = bench.texts.iter().rev().find(|painted| painted.text == row.on).map(|painted| painted.rect.center());
         let Some(at) = at else {
             faults.push(format!("`{}` is not on the bar", row.on));
             continue;
         };
         let _moved = bench.frame(vec![Event::PointerMoved(at)]);
-        let _rest = bench.frame(Vec::new());
-        let _shown = bench.frame(Vec::new());
+        // a hint in an open list is drawn once the pointer has rested on its row a few frames (six; three are not)
+        for _ in 0..6 {
+            let _rest = bench.frame(Vec::new());
+        }
         if !bench.texts.iter().any(|painted| painted.text.contains(row.says)) {
-            faults.push(format!("`{}` under the pointer does not say {:?}", row.on, row.says));
+            let all: Vec<&str> = bench.texts.iter().map(|painted| painted.text.as_str()).collect();
+            faults.push(format!("`{}` under the pointer does not say {:?}: {all:?}", row.on, row.says));
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");

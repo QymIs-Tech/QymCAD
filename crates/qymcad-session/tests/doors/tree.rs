@@ -246,8 +246,14 @@ fn a_released_file_opens_rebuilt_and_says_what_this_build_finds_not_what_the_fil
         .collect();
     assert!(kept.is_empty(), "nodes saying a warning the file kept: {kept:?}");
     for raw in [11966, 11969] {
-        let node =
-            read.doc().timeline().in_order().find(|node| node.id.raw() == raw).expect("the node the file warned of");
+        // the node by its own id, or by the sketch it lays: the step from schema two gives a node laying a sketch a
+        // fresh id and keeps the sketch's
+        let node = read
+            .doc()
+            .timeline()
+            .in_order()
+            .find(|node| node.id.raw() == raw || qymcad_doc::held_by(&node.kind).map(qymcad_doc::raw_of) == Some(raw))
+            .expect("the node the file warned of");
         let outcome = read.derived().node(node.id).map(|derived| derived.outcome.clone());
         assert!(
             matches!(outcome, Some(qymcad_rebuild::NodeOutcome::Built)),

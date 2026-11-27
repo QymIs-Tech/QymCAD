@@ -77,7 +77,7 @@ fn a_section_opened_by_a_switch_is_switched_by_its_title_and_the_switch_leaves_t
     );
     assert!(on_screen(&mut bench, "Width"), "the field of the section switched on is not drawn");
     assert!(on_screen(&mut bench, "Join"), "the option of the section switched on is not drawn in the box");
-    let joined = bench.click_on("Intersect");
+    let joined = bench.choose("Intersect");
     assert!(
         joined.contains(&ToolEvent::Chose(ModeIs { group: combine(), choice: intersect() })),
         "an option in the box does not answer its event: {joined:?}"

@@ -50,9 +50,11 @@ fn number(quantity: Quantity, value: f64) -> Arg {
         Quantity::Length => Arg::length_digits(value),
         Quantity::Angle => Arg::Angle(value),
         Quantity::Count => Arg::Count(whole(value)),
-        // a share said in per cent, as its field shows it
+        // a share said in per cent by the digits its field shows (qymcad_value::format_value), not multiplied here
         Quantity::Share => Arg::Number(Measure {
-            value: value * qymcad_value::shown_per_stored(quantity),
+            value: qymcad_value::format_value(&qymcad_value::NumberStyle::default(), quantity, value)
+                .and_then(|shown| shown.digits.parse::<f64>().ok())
+                .unwrap_or(value),
             precision: Precision::Tenths,
         }),
         Quantity::Ratio | Quantity::Scale | Quantity::Plain => {

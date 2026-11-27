@@ -2317,7 +2317,7 @@ The touch-ups of what a sketch has laid already: a reference point made on a cur
 - `pub(super) fn apply_stitch(edit: &mut Edit<'_>, op: Stitch, probe: &dyn TrialProbe) -> Result<Applied, Refusal>` - Writes a stitch.
 - `fn node_laying(view: DocView<'_>, sketch: Id<SketchRec>) -> Result<&qymcad_doc::Node, Refusal>` - The node of the sketch `sketch`, or the refusal of a sketch gone.
 - `pub(super) fn check_move_sketch(view: DocView<'_>, op: MoveSketch) -> Result<(), Refusal>` - The check of a sketch moved into another component: the sketch and the component are there and differ from where it stands, and it does not lie on a face of a body.
-- `pub(super) fn apply_move_sketch(edit: &mut Edit<'_>, op: MoveSketch) -> Result<Applied, Refusal>` - Moves a sketch into another component: its node changes component, nothing else.
+- `pub(super) fn apply_move_sketch(edit: &mut Edit<'_>, op: MoveSketch) -> Result<Applied, Refusal>` - Moves a sketch into another component: its node changes component.
 
 ## `qymcad_ops::sketch::lay`
 

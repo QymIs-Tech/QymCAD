@@ -540,7 +540,8 @@ fn a_sketch_beside_the_part_with_its_reference_removed_turns_the_extrusion_red_a
     let refs = sources_of(&bench, target);
     let red = |state: &Option<NodeOutcome>| {
         matches!(state, Some(NodeOutcome::Failed { .. } | NodeOutcome::Unbuilt { .. }))
-            && format!("{state:?}").contains("ForeignSketchUnheld")
+            // the refusal reaches the node said: its words are those of a foreign sketch no longer held
+            && format!("{state:?}").contains("rebuild-foreign-sketch-unheld")
     };
     assert!(
         red(&removed) && red(&after) && refs.is_empty(),

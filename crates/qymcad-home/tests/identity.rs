@@ -29,9 +29,9 @@ fn the_settings_and_every_folder_of_this_user_lie_under_one_root() {
     assert!(apart.is_empty(), "apart from the settings in {}:\n{}", root.display(), apart.join("\n"));
 }
 
-/// The folder of the whole tree, where `packaging` lies beside `next`.
+/// The root of the repository, where `packaging` lies beside `crates`.
 fn tree() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 /// EVERY PLACE THAT NAMES THE PROGRAM NAMES THE SAME ONE: the macOS bundle identifies it by [`APP_ID`], and the

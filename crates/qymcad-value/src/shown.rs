@@ -174,7 +174,7 @@ pub fn format_value(style: &NumberStyle, quantity: Quantity, value: f64) -> Opti
     let digits = match quantity {
         Quantity::Length => digits(value, style.length_decimals.count()),
         Quantity::Angle => digits(value, style.angle_decimals.count()),
-        Quantity::Share => plain_digits(value * shown_per_stored(quantity), own_precision(quantity)),
+        Quantity::Share => per_cent_digits(value),
         Quantity::Count | Quantity::Ratio | Quantity::Scale | Quantity::Plain => {
             plain_digits(value, own_precision(quantity))
         }
@@ -187,9 +187,41 @@ pub fn format_value(style: &NumberStyle, quantity: Quantity, value: f64) -> Opti
 /// is not finite.
 #[must_use]
 pub fn shown_value(style: &NumberStyle, quantity: Quantity, value: f64) -> f64 {
-    format_value(style, quantity, value)
-        .and_then(|shown| shown.digits.parse::<f64>().ok())
-        .map_or(value, |digits| digits / shown_per_stored(quantity))
+    if !value.is_finite() {
+        return value;
+    }
+    // a share read from its own digits, not from the per cent divided back: the largest share has no per cent in a
+    // float (f64::MAX x 100 is inf)
+    let stored = match quantity {
+        Quantity::Share => digits(value, SHARE_DECIMALS),
+        Quantity::Length | Quantity::Angle | Quantity::Count | Quantity::Ratio | Quantity::Scale | Quantity::Plain => {
+            format_value(style, quantity, value).map(|shown| shown.digits).unwrap_or_default()
+        }
+    };
+    stored.parse::<f64>().unwrap_or(value)
+}
+
+/// The decimals of a share as it is kept: its own digits to a thousandth, which is the tenth of a per cent it is shown
+/// to (the share's row of `own_precision`).
+const SHARE_DECIMALS: u8 = 3;
+
+/// THE DIGITS OF A SHARE IN PER CENT: the share's own digits to a thousandth with the point moved two places right
+/// in the text, not the share multiplied by 100 in a float - a share near the largest number has digits, where
+/// `f64::MAX` x 100 is inf.
+fn per_cent_digits(share: f64) -> String {
+    let own = digits(share, SHARE_DECIMALS);
+    let negative = own.starts_with('-');
+    let magnitude = own.trim_start_matches('-');
+    let point = magnitude.find('.').unwrap_or(magnitude.len());
+    let whole = &magnitude[..point];
+    let part = magnitude.get(point + 1..).unwrap_or("");
+    let padded = format!("{part:0<2}");
+    let integer = format!("{whole}{}", &padded[..2]);
+    let integer = integer.trim_start_matches('0');
+    let integer = if integer.is_empty() { "0" } else { integer };
+    let fraction = padded[2..].trim_end_matches('0');
+    let sign = if negative { "-" } else { "" };
+    if fraction.is_empty() { format!("{sign}{integer}") } else { format!("{sign}{integer}.{fraction}") }
 }
 
 /// The digits of a number of no quantity (a count in a message, a volume, a scale factor) with `precision` digits at
@@ -206,7 +238,8 @@ pub fn plain_digits(value: f64, precision: Precision) -> String {
 }
 
 /// The digits a quantity with no setting of its own is shown with: a count whole, a ratio to two digits, a share in
-/// per cent to one, a scale and a plain number to three.
+/// per cent to one (laid by `per_cent_digits` from the share's own [`SHARE_DECIMALS`]), a scale and a plain number
+/// to three.
 const fn own_precision(quantity: Quantity) -> Precision {
     match quantity {
         Quantity::Count => Precision::Whole,

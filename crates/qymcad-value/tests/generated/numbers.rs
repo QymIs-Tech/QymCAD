@@ -48,6 +48,27 @@ fn after_point(text: &str) -> usize {
     text.split_once('.').map_or(0, |parts| parts.1.len())
 }
 
+/// The number shown `digits` say as it is kept, and the decimals it is kept to: a share's per cent read with its point
+/// moved two places left in the text, the rest as it reads.
+fn kept_of(digits: &str, quantity: Quantity, places: i32) -> Kept {
+    if quantity != Quantity::Share {
+        return Kept { value: digits.parse().unwrap(), places };
+    }
+    let sign = if digits.starts_with('-') { "-" } else { "" };
+    let magnitude = digits.trim_start_matches('-');
+    let point = magnitude.find('.').unwrap_or(magnitude.len());
+    let padded = format!("{:0>3}", &magnitude[..point]);
+    let cut = padded.len() - 2;
+    let part = magnitude.get(point + 1..).unwrap_or("");
+    Kept { value: format!("{sign}{}.{}{part}", &padded[..cut], &padded[cut..]).parse().unwrap(), places: places + 2 }
+}
+
+/// A number as it is kept, and the decimals it is kept to.
+struct Kept {
+    value: f64,
+    places: i32,
+}
+
 /// Half a unit of the last of `decimals` digits, widened by the float's own spacing at `x`.
 fn half_unit(decimals: i32, x: f64) -> f64 {
     0.5 * 10f64.powi(-decimals) + x.abs() * f64::EPSILON
@@ -126,11 +147,10 @@ proptest! {
         prop_assert!(after_point(&shown.digits) <= usize::try_from(places).unwrap(), "{}", shown.digits);
         prop_assert!(!shown.digits.contains('.') || !shown.digits.ends_with('0'), "{}", shown.digits);
         prop_assert_eq!(shown.unit_key, qymcad_value::unit_key(quantity));
-        // the digits stand in the unit shown: a share in per cent
-        let per = qymcad_value::shown_per_stored(quantity);
-        let back: f64 = shown.digits.parse().unwrap();
-        prop_assert!((back - x * per).abs() <= half_unit(places, x * per), "{} for {}", shown.digits, x);
-        if back == 0.0 {
+        // the digits stand in the unit shown: a share in per cent, read back as kept by its point moved in the text
+        let back = kept_of(&shown.digits, quantity, places);
+        prop_assert!((back.value - x).abs() <= half_unit(back.places, x), "{} for {}", shown.digits, x);
+        if back.value == 0.0 {
             prop_assert!(!shown.digits.starts_with('-'), "{}", shown.digits);
         }
     }
@@ -144,11 +164,10 @@ proptest! {
         let rounded = qymcad_value::shown_value(&style, quantity, x);
         let places = decimals(style, quantity);
         // the number itself has no more decimals than it is shown with: what it shows is what it is
-        let per = qymcad_value::shown_per_stored(quantity);
-        let shown_digits: f64 = format_value(&style, quantity, x).unwrap().digits.parse::<f64>().unwrap() / per;
-        prop_assert_eq!(rounded.to_bits(), shown_digits.to_bits(), "{} for {}", rounded, x);
+        let kept = kept_of(&format_value(&style, quantity, x).unwrap().digits, quantity, places);
+        prop_assert_eq!(rounded.to_bits(), kept.value.to_bits(), "{} for {}", rounded, x);
         prop_assert_eq!(format_value(&style, quantity, rounded), format_value(&style, quantity, x));
-        prop_assert!((rounded - x).abs() <= half_unit(places, x * per) / per, "{} for {}", rounded, x);
+        prop_assert!((rounded - x).abs() <= half_unit(kept.places, x), "{} for {}", rounded, x);
         // rounded once it stays: what a field holds is what it shows
         prop_assert_eq!(qymcad_value::shown_value(&style, quantity, rounded).to_bits(), rounded.to_bits());
     }
@@ -161,7 +180,8 @@ proptest! {
         prop_assume!(case.value.is_finite());
         let held = spec.held(case.value);
         let range = spec.range;
-        let at_zero_point = spec.zero == ZeroRule::Point && case.value <= tol::VALUE;
+        // zero is a point below the range only
+        let at_zero_point = spec.zero == ZeroRule::Point && case.value <= tol::VALUE && range.min() > tol::VALUE;
         if at_zero_point {
             prop_assert_eq!(held.to_bits(), 0.0_f64.to_bits());
         } else {

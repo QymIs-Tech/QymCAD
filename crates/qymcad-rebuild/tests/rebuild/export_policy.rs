@@ -30,6 +30,30 @@ struct Parts {
 }
 
 /// A fillet of `radius` on the first edge of the own body of `node`.
+/// Every edge of the body of `node` rounded `radius`, rolled on its edges.
+fn every_edge(bench: &mut Bench, node: Id<qymcad_doc::Node>, radius: Length) -> Id<qymcad_doc::Node> {
+    let edges: Vec<_> = bench.body(node).lines.iter().map(|l| l.name).collect();
+    let picks = edges.into_iter().map(|edge| bench.pick(node, edge)).collect();
+    bench.feature(FeatureKind::Fillet(FilletFeature {
+        counted_from: Vec::new(),
+        edge_spans: Vec::new(),
+        partial: qymcad_doc::FilletPartial::Whole,
+        source: Bench::body_ref(node),
+        edges: TopoRef::picks(picks),
+        radius: Value::literal(radius.mm),
+        at_vertices: Vec::new(),
+        edge_radii: Vec::new(),
+        along: Vec::new(),
+        transition: qymcad_doc::FilletTransition::Smooth,
+        reach: qymcad_doc::EdgeReach::TangentChain,
+        corner: qymcad_doc::FilletCorner::Ball,
+        by: qymcad_doc::FilletBy::Radius,
+        section: qymcad_doc::FilletSection::Circular,
+        tangency: Value::literal(1.0),
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
+    }))
+}
+
 fn fillet(
     bench: &mut Bench,
     node: Id<qymcad_doc::Node>,
@@ -69,8 +93,9 @@ fn parts(bench: &mut Bench) -> Parts {
     let moved_block = bench.block_in(moved, BLOCK);
     let refused = bench.new_part(Placement::shift(Vec3 { x: 0.0, y: 60.0, z: 0.0 }));
     let refused_block = bench.block_in(refused, BLOCK);
-    // kept on its surface: kept on its edge R50 rolls on the far edges of the block and builds
-    let too_big = fillet(bench, refused_block, Length::mm(50.0), qymcad_doc::BlendOverflow::KeepSurface);
+    // every edge of the block R6, past half its least side (10): no such body, refused rolled or kept on the surface
+    // alike (one edge alone R50 builds both ways: rolled on the far edges, or cut by them)
+    let too_big = every_edge(bench, refused_block, Length::mm(6.0));
     bench.in_root();
     let hide = SetVisibility { target: VisibilityTarget::One(hidden), visibility: Visibility::Hidden };
     let _hidden = bench.run(&OpRequest::Assembly(AssemblyOp::Visibility(hide)));

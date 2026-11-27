@@ -16,6 +16,7 @@ use qymcad_value::Formula;
 use super::merge::weld_within;
 use super::refusals as r;
 use super::work::Work;
+use crate::assembly::{HoldAfter, hold_edge_refs};
 use crate::operation::said;
 use crate::remove::{deletion, remove_all};
 use crate::scratch::on_scratch;
@@ -407,11 +408,38 @@ pub(super) fn check_move_sketch(view: DocView<'_>, op: MoveSketch) -> Result<(),
     Ok(())
 }
 
-/// Moves a sketch into another component: its node changes component, nothing else. The sketch keeps its id, and
-/// what reads it (a prism of its contours in the part it left) keeps reading it where it stands, as the released
-/// program's cut and paste of a sketch did: its plane is read in the frame of the part that builds from it.
+/// Moves a sketch into another component: its node changes component. The sketch keeps its id, and what reads it (a
+/// prism of its contours in the part it left) keeps reading it where it stands, as the released program's cut and
+/// paste of a sketch did: its plane is read in the frame of the part that builds from it, through a reference to the
+/// sketch of another component that the move makes for each node reading it from another part (a sketch of another
+/// component is built from only where a reference holds it); a part the sketch came back into lets its reference go.
 pub(super) fn apply_move_sketch(edit: &mut Edit<'_>, op: MoveSketch) -> Result<Applied, Refusal> {
-    let node = node_laying(edit.view().as_view(), op.sketch)?.id;
+    let laying = node_laying(edit.view().as_view(), op.sketch)?;
+    let node = laying.id;
+    let left = laying.part;
     edit.timeline().set_part(node, op.into)?;
-    Ok(Applied::in_place())
+    let view = edit.view().as_view();
+    // the readers the move makes foreign: those of the part the sketch left (a reader foreign before, whose reference
+    // was removed by hand, stays red: a reference is made for the node written, and the node moved is the sketch's)
+    let readers: Vec<HoldAfter> = view
+        .timeline()
+        .in_order()
+        .filter(|reader| reader.part == left)
+        .filter(|reader| qymcad_doc::foreign_sketches(view, reader).contains(&op.sketch))
+        .map(|reader| HoldAfter { part: reader.part, written: Some(reader.id), dropped: Vec::new() })
+        .collect();
+    let source = qymcad_doc::ExternalSource::Sketch { sketch: op.sketch };
+    let holders: Vec<HoldAfter> = view
+        .external_refs()
+        .iter()
+        .filter(|held| held.source == source)
+        .map(|held| HoldAfter { part: held.consumer, written: None, dropped: vec![source.clone()] })
+        .collect();
+    let mut made = Vec::new();
+    for after in readers.iter().chain(&holders) {
+        made.extend(hold_edge_refs(edit, after)?);
+    }
+    let mut applied = Applied::in_place();
+    applied.made.extend(made);
+    Ok(applied)
 }

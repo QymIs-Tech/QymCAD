@@ -285,6 +285,7 @@ Below is the complete dictionary of icons recognized across the 5 categories:
 | `part/push_face.svg` | **Push/Pull Face:** Direct modeling: offset or move a solid face along its normal vector. |
 | `part/remove_face.svg` | **Remove Face:** Direct modeling: delete a solid face and extend neighbouring faces to heal the gap. |
 | `part/split_body.svg` | **Split Body:** Divide a single solid body into multiple independent pieces using a plane or surface. |
+| `part/move_body.svg` | **Move Body:** Take a body by its gizmo and move or turn it where it stands. |
 | `part/piece_to_part.svg` | **Make Part:** Turn one piece of a split body into a part of its own. |
 | `part/split_face.svg` | **Split Face:** Divide a solid face into multiple sub-faces using an intersecting wire or face. |
 | `part/thicken.svg` | **Thicken:** Add thickness to an open surface sheet to convert it into a solid 3D body. |

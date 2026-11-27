@@ -132,7 +132,8 @@ impl ValueSpec {
     /// held: a number typed past an end is refused in words.
     #[must_use]
     pub fn held(&self, value: f64) -> f64 {
-        if self.zero == ZeroRule::Point && value <= tol::VALUE {
+        // zero is a point below the range: a number inside it, or past its upper end, is held to it as any other
+        if self.zero == ZeroRule::Point && value <= tol::VALUE && self.range.min > tol::VALUE {
             return 0.0;
         }
         value.clamp(self.range.min, self.range.max)

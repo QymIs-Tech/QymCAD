@@ -179,6 +179,8 @@ icons! {
     PartRemoveFace = "part/remove_face";
     /// Part: split body.
     PartSplitBody = "part/split_body";
+    /// Part: move a body (its gizmo).
+    PartMoveBody = "part/move_body";
     /// Part: make a piece of a body a part of its own.
     PartPieceToPart = "part/piece_to_part";
     /// Part: split face.

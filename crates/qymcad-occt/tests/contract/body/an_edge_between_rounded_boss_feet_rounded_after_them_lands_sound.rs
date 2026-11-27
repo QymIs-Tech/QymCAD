@@ -10,13 +10,13 @@
 use qymcad_curve2::wire::encode_curves;
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_kernel_port::{
-    Answer, BlendOverflow, BodyKey, Combine, EdgeChoice, EdgeTakes, Intent, LandingNote, PrimitiveAsk, PrismAsk,
-    Question, RefusalReason, TakesNothing, Validity, Work,
+    Answer, BlendOverflow, BodyKey, Combine, EdgeChoice, EdgeTakes, Intent, LandingNote, PrimitiveAsk, PrimitiveShape,
+    PrismAsk, Question, RefusalReason, TakesNothing, Validity, Work,
 };
-use qymcad_math::{Angle, Placement, Point2, Point3, Rotation3, Unit3};
+use qymcad_math::{Angle, Length, Placement, Point2, Point3, Rotation3, Unit3};
 
 use crate::contract::cross_shapes::{fillet, with_overflow};
-use crate::contract::fixture::{Ask, Kernel, Lands, Rod, on_table, rod_at};
+use crate::contract::fixture::{Ask, Kernel, Lands, on_table};
 use crate::contract::merges::up;
 
 /// The plate's thickness, mm.
@@ -47,14 +47,11 @@ fn feet_rounded(k: &mut Kernel, feet: f64) {
         let at = Point3 { x: corner.x, y: corner.y, z: 0.0 };
         // the seam of each boss faces away from the middle of the plate, not along the edge rounded after the feet
         let away = Angle::radians((corner.y - 17.32).atan2(corner.x - 30.0));
-        let boss = match rod_at(Rod { radius: BOSS, height: 12.0 }, at, Combine::Add) {
-            Work::Primitive(PrimitiveAsk { shape, placement, combine }) => Work::Primitive(PrimitiveAsk {
-                shape,
-                placement: Placement { rotation: Rotation3::about(Unit3::Z, away), shift: placement.shift },
-                combine,
-            }),
-            other => other,
-        };
+        let boss = Work::Primitive(PrimitiveAsk {
+            shape: PrimitiveShape::Cylinder { radius: Length::mm(BOSS), height: Length::mm(12.0) },
+            placement: Placement { rotation: Rotation3::about(Unit3::Z, away), shift: at.to_vec() },
+            combine: Combine::Add,
+        });
         k.apply(Ask::on(Lands { body: from + 1, from }, boss, Intent::AddsVolume)).expect("a boss");
         from += 1;
     }

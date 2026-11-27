@@ -181,7 +181,17 @@ fn a_rounding_the_kernel_refuses_carries_its_ghost_however_often_its_preview_is_
     let FeatureKind::Fillet(fillet) = spec(&bench, BodyKey::own(block), Command::Fillet) else {
         panic!("the command of a fillet makes no fillet");
     };
-    let spec = FeatureKind::Fillet(FilletFeature { radius: Value::literal(25.0), ..fillet });
+    // every edge of the block R6, past half its least side (10): no such body (one edge alone R25 rolls on the far
+    // edges of the block and builds)
+    let every = {
+        let read = bench.session.read();
+        let derived = read.derived();
+        let body = derived.body(BodyKey::own(block)).expect("the block is built");
+        let key = BodyKey::own(block);
+        let picks = body.lines.iter().map(|l| Picked { name: l.name, seen: derived.seen_place(key, l.name) }).collect();
+        TopoRef::picks(picks)
+    };
+    let spec = FeatureKind::Fillet(FilletFeature { radius: Value::literal(6.0), edges: every, ..fillet });
     let request = OpRequest::Feature(FeatureOp::Create(Box::new(NewFeature { spec, part, place: NodePlace::AtBar })));
     let mut later = Instant::now();
     let mut answer = bench.session.preview(&request);

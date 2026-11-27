@@ -532,7 +532,7 @@ const ROWS: &[RowDecl] = &[
         code: "move-body",
         name: key!("tool-move"),
         hint: key!("tb-move-body-hint"),
-        icon: IconRef::Builtin(IconId::SketchMove),
+        icon: IconRef::Builtin(IconId::PartMoveBody),
         help: "part/28-move-body",
         key: "",
         tool: body::GIZMO_STEP,

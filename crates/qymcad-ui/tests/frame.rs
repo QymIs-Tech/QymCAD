@@ -430,6 +430,25 @@ impl Bench {
         self.click(at)
     }
 
+    /// The list of the bench's mode group opened, by a press of the choice it shows (Join).
+    fn open_list(&mut self) {
+        let _opened = self.click_on("Join");
+        let _settle = self.frame(Vec::new());
+    }
+
+    /// The choice `words` of the bench's mode group chosen as a person chooses it: the list of the group opened by a
+    /// press of the choice it shows (Join), then `words` pressed in the open list - the last place they are drawn.
+    fn choose(&mut self, words: &str) -> Vec<ToolEvent> {
+        self.open_list();
+        let at = self
+            .texts
+            .iter()
+            .rev()
+            .find(|painted| painted.text.contains(words))
+            .map_or_else(|| panic!("`{words}` is not in the open list"), |painted| painted.rect.center());
+        self.click(at)
+    }
+
     fn focused(&self, field: &FieldKey) -> bool {
         let id = self.frame.field(field).map(qymcad_ui::FieldState::id);
         id.is_some_and(|id| self.ctx.memory(|memory| memory.has_focus(id)))
@@ -549,6 +568,8 @@ fn every_option_of_the_bar_answers_its_own_event() {
             let _settle = bench.frame(Vec::new());
             let reset = bench.texts.iter().find(|p| p.text == egui_phosphor::regular::X).map(|p| p.rect.center());
             reset.map_or_else(Vec::new, |at| bench.click(at))
+        } else if row.clicked == "Intersect" {
+            bench.choose(row.clicked)
         } else {
             bench.click_on(row.clicked)
         };
@@ -564,10 +585,10 @@ fn a_choice_the_tool_cannot_take_now_is_drawn_dimmed_and_a_press_of_it_answers_n
     let intersecting = ModeIs { group: combine(), choice: intersect() };
     let mut bench = Bench::new();
     bench.held.derived.unavailable = vec![intersecting.clone()];
-    let events = bench.click_on("Intersect");
+    let events = bench.choose("Intersect");
     assert!(!events.contains(&ToolEvent::Chose(intersecting)), "a dimmed choice was chosen: {events:?}");
     let mut open = Bench::new();
-    let joined = open.click_on("Join");
+    let joined = open.choose("Join");
     assert!(
         joined.contains(&ToolEvent::Chose(ModeIs { group: combine(), choice: join() })),
         "GUARD: a choice not dimmed answers its press: {joined:?}"

@@ -1,0 +1,8 @@
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="part / move_body">
+<path id="Body" d="M20 16L11 11L2 16V26L11 31L20 26V16Z" fill="var(--icon-neutral, #BCBCBCFF)" stroke="var(--icon-stroke, #000000FF)"/>
+<path id="Top" d="M2 16L11 21L20 16M11 21V31" stroke="var(--icon-stroke, #000000FF)"/>
+<path id="Arrow right" d="M23 20H29M26 23L29 20L26 17" stroke-width="2" stroke-linecap="square" stroke="var(--icon-accent, #18F2F2FF)"/>
+<path id="Arrow up" d="M11 8L11 2M14 5L11 2L8 5" stroke-width="2" stroke-linecap="square" stroke="var(--icon-accent, #18F2F2FF)"/>
+</g>
+</svg>
