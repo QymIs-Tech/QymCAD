@@ -2,7 +2,7 @@ use egui::Key;
 use crate::gui::hand::Hand;
 use crate::gui::App;
 use crate::i18n::tr;
-use crate::gui::tests::InEnglish;
+use crate::gui::tests::{line_in_hand, InEnglish};
 
 fn words(hand: &mut Hand) -> Vec<String> {
     hand.frame(Vec::new());
@@ -183,14 +183,11 @@ fn esc_with_the_table_on_screen_closes_the_settings_and_nothing_behind() {
     let _en = InEnglish::new();
     let mut app = App::default();
     let mut hand = Hand::new(&mut app);
-    hand.press_word(&tr("start-close"), egui::Pos2::ZERO);
-    let sketch = hand.press_word(&tr("plane-xy-table"), egui::Pos2::ZERO);
-    hand.key(Key::L);
-    let line = hand.app.tools.armed.drawing() == Some(qymcad_ui_state::SketchShape::Line);
+    let line = line_in_hand(&mut hand);
     let opened = press_keyboard_settings(&mut hand) && hand.shows(&extrude_row());
     hand.key(Key::Escape);
     let (open, held) = (hand.shows(&extrude_row()), hand.app.tools.armed.drawing());
-    assert!(sketch && line && opened, "setup: no sketch, no line in hand or no table (sketch: {sketch}, line: {line}, table: {opened})");
+    assert!(line && opened, "setup: no line in hand or no table (line: {line}, table: {opened})");
     assert!(!open, "Esc with the table on screen left the settings open");
     assert_eq!(held, Some(qymcad_ui_state::SketchShape::Line), "Esc with the table on screen reached the line in hand behind the settings");
 }
@@ -244,13 +241,6 @@ fn the_start_screen_shows_the_table_over_a_search_left_behind() {
     let row = hand.shows(&extrude_row());
     assert!(opened && typed && closed && pressed, "setup: (opened: {opened}, typed: {typed}, closed: {closed}, start button: {pressed})");
     assert!(row, "the start screen's button opened the settings over the search left behind, without the table");
-}
-
-fn line_in_hand(hand: &mut Hand) -> bool {
-    hand.press_word(&tr("start-close"), egui::Pos2::ZERO);
-    let sketch = hand.press_word(&tr("plane-xy-table"), egui::Pos2::ZERO);
-    hand.key(Key::L);
-    sketch && hand.app.tools.armed.drawing() == Some(qymcad_ui_state::SketchShape::Line)
 }
 
 /// Reported behaviour: with Settings -> Keyboard open and the "save the changes?" question up, Esc closed

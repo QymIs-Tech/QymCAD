@@ -28,6 +28,15 @@ impl Drop for InEnglish {
     }
 }
 
+/// A LINE IN HAND on a new sketch on XY: the start screen closed, XY pressed, L pressed. Answers whether the line is
+/// in hand.
+pub(crate) fn line_in_hand(hand: &mut crate::gui::hand::Hand) -> bool {
+    hand.press_word(&crate::i18n::tr("start-close"), egui::Pos2::ZERO);
+    let sketch = hand.press_word(&crate::i18n::tr("plane-xy-table"), egui::Pos2::ZERO);
+    hand.key(egui::Key::L);
+    sketch && hand.app.tools.armed.drawing() == Some(qymcad_ui_state::SketchShape::Line)
+}
+
 mod command_flow_tests;
 
 mod section_clip_tests;

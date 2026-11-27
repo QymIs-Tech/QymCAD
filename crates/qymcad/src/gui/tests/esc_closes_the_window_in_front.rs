@@ -3,17 +3,10 @@
 //! the settings, while on Settings -> Keyboard it closed the settings and kept the line - one key, two rules, chosen by
 //! the section shown.
 use crate::gui::hand::Hand;
-use crate::gui::tests::InEnglish;
+use crate::gui::tests::{line_in_hand, InEnglish};
 use crate::gui::App;
 use crate::i18n::tr;
 use egui::Key;
-
-fn line_in_hand(hand: &mut Hand) -> bool {
-    hand.press_word(&tr("start-close"), egui::Pos2::ZERO);
-    let sketch = hand.press_word(&tr("plane-xy-table"), egui::Pos2::ZERO);
-    hand.key(Key::L);
-    sketch && hand.app.tools.armed.drawing() == Some(qymcad_ui_state::SketchShape::Line)
-}
 
 #[test]
 fn esc_on_the_general_settings_closes_them_and_keeps_the_line() {

@@ -175,15 +175,12 @@ mod tests {
         let _en = crate::gui::tests::InEnglish::new();
         let mut app = crate::gui::App::default();
         let mut hand = Hand::new(&mut app);
-        hand.press_word(&crate::i18n::tr("start-close"), egui::Pos2::ZERO);
-        let sketch = hand.press_word(&crate::i18n::tr("plane-xy-table"), egui::Pos2::ZERO);
-        hand.key(egui::Key::L);
-        let line = hand.app.tools.armed.drawing() == Some(qymcad_ui_state::SketchShape::Line);
+        let line = crate::gui::tests::line_in_hand(&mut hand);
         hand.chord(egui::Modifiers::COMMAND, egui::Key::K);
         let opened = hand.window_titled(&crate::i18n::tr("cs-title")).is_some();
         hand.key(egui::Key::Escape);
         let (closed, held) = (hand.window_titled(&crate::i18n::tr("cs-title")).is_none(), hand.app.tools.armed.drawing());
-        assert!(sketch && line && opened && closed, "setup: (sketch: {sketch}, line: {line}, search opened: {opened}, closed: {closed})");
+        assert!(line && opened && closed, "setup: (line: {line}, search opened: {opened}, closed: {closed})");
         assert_eq!(held, Some(qymcad_ui_state::SketchShape::Line), "Esc that closed the command search reached the line in hand behind it");
     }
 }
