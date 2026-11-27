@@ -9,7 +9,8 @@
 use super::*;
 
 /// THE INTERFACE IN ENGLISH while the check runs, and the language before put back when it ends - a check that fails
-/// half-way included: the language is the process's, and a check left in English would hand it to the next.
+/// half-way included. The language is the thread's (`qymcad_i18n` keeps it in a `thread_local`), so it reaches no
+/// check on another thread; what is put back is for whatever runs on this thread after the guard goes.
 pub(crate) struct InEnglish {
     before: String,
 }
