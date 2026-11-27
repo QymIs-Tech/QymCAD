@@ -568,7 +568,7 @@ QymStatus blend_once(const QymContext& cx, const QymShape& handed, BlendJob& job
         // of the node before this one, and a held shape is never to change; the move belongs on a copy that keeps the
         // closure of the seam (`BRepBuilderAPI_Copy` with its geometry copied, or `BRepTools_ReShape` on a copy),
         // checked by a probe that hashes the source before and after a blend
-        std::unique_ptr<QymShape> moved = qym_blend_seams_moved_off(cx, handed, edges_of(found));
+        std::unique_ptr<QymShape> moved = qym_blend_seams_moved_off(cx, handed, edges_of(found), QymSeamTurn::Half);
         if (moved) {
             moved_tried = true;
             moved_try = attempt(*moved, job, Seams::Moved);
@@ -593,7 +593,8 @@ QymStatus blend_once(const QymContext& cx, const QymShape& handed, BlendJob& job
         // the first refusal standing, the fault's words joined to its own
         try {
             OCC_CATCH_SIGNALS
-            std::unique_ptr<QymShape> moved = qym_blend_seams_moved_off(cx, own, edges_of(edges_named(own, job.names)));
+            std::unique_ptr<QymShape> moved = qym_blend_seams_moved_off(cx, own, edges_of(edges_named(own, job.names)),
+                                                                         QymSeamTurn::Half);
             if (moved) {
                 Tried again = attempt(*moved, job, Seams::Moved);
                 if (qym_is_ok(again.status)) tried = std::move(again);

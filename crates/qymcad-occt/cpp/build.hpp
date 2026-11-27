@@ -146,7 +146,13 @@ struct QymSpanWindow {
 std::unique_ptr<QymShape> qym_spans_cut(const QymContext& cx, const QymShape& body, const std::vector<QymName>& names,
                                         const QymSpans& spans, std::vector<QymSpanWindow>& windows);
 
-/// THE BODY WITH THE SEAMS AT THE ENDS OF `edges` MOVED HALF A TURN AWAY, every label carried and healed, a body of its
-/// own; null when no seam touches an end of those edges or it could not be moved. Defined in `blend_seams.cpp`.
+/// How far a seam is moved: half a turn, or to the eighth of a turn standing farthest in angle from every corner of its
+/// face, the lines a third and two thirds of a turn on from it too (the cut of closed faces in three lays them there).
+enum class QymSeamTurn { Half, FarthestFromCorners };
+
+/// THE BODY WITH THE SEAMS AT THE ENDS OF `edges` MOVED AWAY as `turn` says, every label carried and healed, a body of
+/// its own; null when no seam touches an end of those edges or it could not be moved. Moved to the corners' farthest,
+/// only a seam an edge running on from it touches is moved, and only by the first parameter of its face. Defined in
+/// `blend_seams.cpp`.
 std::unique_ptr<QymShape> qym_blend_seams_moved_off(const QymContext& cx, const QymShape& body,
-                                                     const std::vector<TopoDS_Edge>& edges);
+                                                     const std::vector<TopoDS_Edge>& edges, QymSeamTurn turn);

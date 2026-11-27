@@ -42,6 +42,7 @@
 
 #include "planes.hpp"
 #include "common.hpp"
+#include "build.hpp"
 #include "shell.hpp"
 
 #include <NCollection_List.hxx>
@@ -608,6 +609,16 @@ static WallTry shell_once(const QymContext& cx, const QymShape& body, const QymS
                           const QymGenerated& generated) {
     WallTry first = walls_of(cx, body, open, offset, generated);
     if (first.made) return first;
+    // A SEAM AN EDGE RUNS ON FROM moved to the eighth of a turn farthest from every corner of its face: a plate with a
+    // half-boss R8 on its back edge, its seam on one end of its foot rounding R1, is refused by every way of the wall;
+    // the seam a quarter turn on, it is walled
+    std::vector<TopoDS_Edge> every;
+    for (TopExp_Explorer ex(body.shape, TopAbs_EDGE); ex.More(); ex.Next()) every.push_back(TopoDS::Edge(ex.Current()));
+    if (const std::unique_ptr<QymShape> turned =
+            qym_blend_seams_moved_off(cx, body, every, QymSeamTurn::FarthestFromCorners)) {
+        WallTry moved = walls_of(cx, *turned, found_again(cx, turned->shape, open), offset, generated);
+        if (moved.made) return moved;
+    }
     if (qym_count(body.shape, TopAbs_SOLID) > 1) {
         WallTry each = walls_per_solid(cx, body, open, offset, generated);
         if (each.made) return each;

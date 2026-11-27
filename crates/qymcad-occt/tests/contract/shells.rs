@@ -412,6 +412,25 @@ impl Outline {
     }
 }
 
+/// A row of the walls of a plate with bosses: its feet, and whether it is walled as built or as its image.
+struct Walls {
+    feet: Feet,
+    mirrored: Mirrored,
+}
+
+/// The body a row walls and a point amid the top it opens.
+struct WalledTop {
+    from: u64,
+    inside: Point3,
+}
+
+/// Whether a plate with bosses is walled as built or as its mirror image.
+#[derive(Clone, Copy, Debug)]
+enum Mirrored {
+    AsBuilt,
+    Through,
+}
+
 /// The height of the top of a plate with bosses, mm.
 const PLATE_TOP: f64 = 10.0;
 /// The radius of a boss, mm.
@@ -453,10 +472,32 @@ fn plate_with_bosses(k: &mut Kernel, outline: Outline, feet: Feet) -> u64 {
 fn a_plate_with_bosses_above_it_is_walled_from_its_top() {
     let mut faults = Vec::new();
     for outline in [Outline::Rectangle, Outline::Triangle] {
-        for feet in [Feet::Sharp, Feet::Rounded] {
+        let rows = [
+            Walls { feet: Feet::Sharp, mirrored: Mirrored::AsBuilt },
+            Walls { feet: Feet::Rounded, mirrored: Mirrored::AsBuilt },
+            Walls { feet: Feet::Rounded, mirrored: Mirrored::Through },
+        ];
+        for Walls { feet, mirrored } in rows {
             let mut k = Kernel::new();
-            let from = plate_with_bosses(&mut k, outline, feet);
-            let top = k.face(from, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, outline.inside());
+            let built = plate_with_bosses(&mut k, outline, feet);
+            let p = outline.inside();
+            // the image through the plane x = -1: its round faces stand on frames laid the other way round
+            let WalledTop { from, inside } = match mirrored {
+                Mirrored::AsBuilt => WalledTop { from: built, inside: p },
+                Mirrored::Through => {
+                    let plane = qymcad_math::Plane {
+                        origin: Point3 { x: -1.0, y: 0.0, z: 0.0 },
+                        normal: qymcad_math::Unit3::X,
+                    };
+                    let image = Work::Mirror(qymcad_kernel_port::MirrorAsk {
+                        plane,
+                        keeps: qymcad_kernel_port::MirrorKeeps::Image,
+                    });
+                    k.apply(Ask::on(Lands { body: built + 1, from: built }, image, Intent::Places)).expect("the image");
+                    WalledTop { from: built + 1, inside: Point3 { x: -2.0 - p.x, ..p } }
+                }
+            };
+            let top = k.face(from, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, inside);
             let work = Work::Shell(ShellAsk {
                 reach: qymcad_kernel_port::ChainReach::Asked,
                 thickness: qymcad_math::Length::mm(2.0),
@@ -468,7 +509,7 @@ fn a_plate_with_bosses_above_it_is_walled_from_its_top() {
             let sound = came.as_ref().ok().map(|_| k.ask(&Question::Validity { body: BodyKey::from_bits(wall) }));
             let sound = matches!(sound, Some(Answer::Validity(qymcad_kernel_port::Validity::Sound)));
             if !sound || k.volume(wall) >= k.volume(from) {
-                faults.push(format!("{outline:?}, feet {feet:?}: {:?}, sound {sound}", came.err()));
+                faults.push(format!("{outline:?}, feet {feet:?}, {mirrored:?}: {:?}, sound {sound}", came.err()));
             }
         }
     }

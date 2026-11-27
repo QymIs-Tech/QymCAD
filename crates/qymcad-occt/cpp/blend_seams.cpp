@@ -47,6 +47,7 @@
 #include <gp_Vec2d.hxx>
 
 #include <algorithm>
+#include <cmath>
 #include <optional>
 #include <NCollection_List.hxx>
 #include <NCollection_Map.hxx>
@@ -67,9 +68,9 @@ constexpr double ISO_STRAIGHT = 1e-12;
 /// What an exact iso line may stand off the spline it replaces beyond ten tolerances of its edge.
 constexpr double ISO_SLACK = 1e-7;
 
-/// THE SAME SURFACE WITH ITS SEAM HALF A TURN AWAY from the seam edge `seam` of face `f`. A seam stands where the
-/// parameter starts: a round surface turned half a turn about its own axis is the very same surface with its parameter
-/// starting opposite. A seam along the other parameter - the circle of a torus - moves with the torus made a circle
+/// THE SAME SURFACE WITH ITS SEAM `angle` AWAY from the seam edge `seam` of face `f`. A seam stands where the parameter
+/// starts: a round surface turned about its own axis is the very same surface with its parameter starting further
+/// round. A seam along the other parameter - the circle of a torus - moves with the torus made a circle
 /// swept about the axis, the circle starting on its far side. `du`, `dv`: what a point's parameters gain on it.
 struct Turn {
     occ::handle<Geom_Surface> surface;
@@ -91,7 +92,7 @@ SeamAcross seam_across(const TopoDS_Face& f, const TopoDS_Edge& seam) {
                                                                    : SeamAcross::SecondParameter;
 }
 
-Turn turned_surface(const TopoDS_Face& f, const TopoDS_Edge& seam) {
+Turn turned_surface(const TopoDS_Face& f, const TopoDS_Edge& seam, double angle) {
     TopLoc_Location loc;
     const occ::handle<Geom_Surface> g = BRep_Tool::Surface(f, loc);
     if (g.IsNull() || !loc.IsIdentity()) return Turn{nullptr, 0.0, 0.0};
@@ -100,30 +101,33 @@ Turn turned_surface(const TopoDS_Face& f, const TopoDS_Edge& seam) {
     const bool at_u = across == SeamAcross::FirstParameter;
     occ::handle<Geom_Surface> base = g;
     if (auto tr = occ::down_cast<Geom_RectangularTrimmedSurface>(g)) base = tr->BasisSurface();
-    // turned half a turn about its own axis, a round surface's angle of every point drops by pi
-    const auto about_axis = [](gp_Ax3 ax) {
-        ax.Rotate(ax.Axis(), HALF_TURN);
+    // turned about its own axis by `angle`, a round surface's angle of every point drops by it: a frame laid the other
+    // way round runs its turn the other way, and is turned back by it, the new seam at the old turn `angle` either way
+    const auto about_axis = [angle](gp_Ax3 ax) {
+        ax.Rotate(ax.Axis(), ax.Direct() ? angle : -angle);
         return ax;
     };
     if (at_u) {
         if (auto c = occ::down_cast<Geom_CylindricalSurface>(base))
-            return Turn{new Geom_CylindricalSurface(about_axis(c->Position()), c->Radius()), -HALF_TURN, 0.0};
+            return Turn{new Geom_CylindricalSurface(about_axis(c->Position()), c->Radius()), -angle, 0.0};
         if (auto c = occ::down_cast<Geom_ConicalSurface>(base))
-            return Turn{new Geom_ConicalSurface(about_axis(c->Position()), c->SemiAngle(), c->RefRadius()), -HALF_TURN,
+            return Turn{new Geom_ConicalSurface(about_axis(c->Position()), c->SemiAngle(), c->RefRadius()), -angle,
                         0.0};
         if (auto c = occ::down_cast<Geom_SphericalSurface>(base))
-            return Turn{new Geom_SphericalSurface(about_axis(c->Position()), c->Radius()), -HALF_TURN, 0.0};
+            return Turn{new Geom_SphericalSurface(about_axis(c->Position()), c->Radius()), -angle, 0.0};
         if (auto c = occ::down_cast<Geom_ToroidalSurface>(base))
             return Turn{new Geom_ToroidalSurface(about_axis(c->Position()), c->MajorRadius(), c->MinorRadius()),
-                        -HALF_TURN, 0.0};
+                        -angle, 0.0};
         if (auto c = occ::down_cast<Geom_SurfaceOfRevolution>(base)) {
             occ::handle<Geom_Curve> turned = occ::down_cast<Geom_Curve>(c->BasisCurve()->Copy());
-            turned->Rotate(c->Axis(), HALF_TURN);
-            return Turn{new Geom_SurfaceOfRevolution(turned, c->Axis()), -HALF_TURN, 0.0};
+            turned->Rotate(c->Axis(), angle);
+            return Turn{new Geom_SurfaceOfRevolution(turned, c->Axis()), -angle, 0.0};
         }
         return Turn{nullptr, 0.0, 0.0};
     }
-    // a torus across its tube: the same torus as a circle swept about the axis, the circle starting on its far side
+    // a torus across its tube: the same torus as a circle swept about the axis, the circle starting on its far side;
+    // turned half a turn only
+    if (angle != HALF_TURN) return Turn{nullptr, 0.0, 0.0};
     if (auto c = occ::down_cast<Geom_ToroidalSurface>(base)) {
         const gp_Ax3& p = c->Position();
         if (!p.Direct()) return Turn{nullptr, 0.0, 0.0};
@@ -147,7 +151,44 @@ struct RoundFace {
     TopoDS_Edge seam;
     Closure closure;
     Turn turn;
+    double angle;
 };
+
+/// The eighths of a turn a seam moved to the corners' farthest is tried at, and the lines the cut of closed faces in
+/// three lays a third and two thirds of a turn on from it: measured on a plate whose half-boss R8 has its seam on one
+/// end of its foot rounding R1 and the other end half a turn round, walled 2 inward - refused there, built with the
+/// seam a quarter turn on, its thirds 30 deg off the nearest corner.
+constexpr int EIGHTHS = 8;
+
+/// How far round `seam` of `f` - a seam across its first parameter - is moved: the eighth of a turn whose line, and the
+/// lines a third and two thirds of a turn on from it, stand farthest in angle from every vertex of the face.
+double farthest_from_corners(const TopoDS_Face& f, const TopoDS_Edge& seam) {
+    double a = 0.0;
+    double b = 0.0;
+    const occ::handle<Geom2d_Curve> pc = BRep_Tool::CurveOnSurface(seam, f, a, b);
+    const double u0 = pc.IsNull() ? 0.0 : pc->Value(a).X();
+    const double turn = 2.0 * HALF_TURN;
+    const auto apart = [turn](double x) {
+        const double r = std::fmod(std::fmod(x, turn) + turn, turn);
+        return std::min(r, turn - r);
+    };
+    double best = HALF_TURN;
+    double clearest = -1.0;
+    for (int k = 1; k < EIGHTHS; ++k) {
+        const double angle = turn * k / EIGHTHS;
+        double nearest = turn;
+        for (TopExp_Explorer vx(f, TopAbs_VERTEX); vx.More(); vx.Next()) {
+            const double u = BRep_Tool::Parameters(TopoDS::Vertex(vx.Current()), f).X();
+            for (const double line : {angle, angle + turn / 3.0, angle + 2.0 * turn / 3.0})
+                nearest = std::min(nearest, apart(u - u0 - line));
+        }
+        if (nearest > clearest) {
+            clearest = nearest;
+            best = angle;
+        }
+    }
+    return best;
+}
 
 /// Whether `f` has seams across both of its parameters.
 Closure closure_of(const TopoDS_Face& f) {
@@ -163,19 +204,29 @@ Closure closure_of(const TopoDS_Face& f) {
     return across_u && across_v ? Closure::BothWays : Closure::OneWay;
 }
 
+/// Where a face is cut for its seam: across which parameter, and how far round from the old seam.
+struct SeamCut {
+    SeamAcross across;
+    double angle;
+};
+
 /// THE CUTTING OF CLOSED FACES (`ShapeUpgrade_ClosedFaceDivide`), a face closed both ways cut across the seam that
-/// moves alone. Cut across both seams, the piece of a torus holding the cut quarter ran its lines past the period, 6.28
-/// to 6.62, where its neighbour ran 0 to 0.34, and the pieces could not be joined back. Cut across one, the two pieces
-/// keep the run of the other parameter the face had. The cut is made as the base class makes it: the surface split at
-/// the middle of the gap between the two traces of the seam, the face laid on the pieces by `ShapeFix_ComposeShell`.
+/// moves alone, and a face whose seam goes other than half a turn cut where it goes - at the share angle / 2 pi of the
+/// gap between the two traces of its seam, half way for half a turn. Cut across both seams, the piece of a torus
+/// holding the cut quarter ran its lines past the period, 6.28 to 6.62, where its neighbour ran 0 to 0.34, and the
+/// pieces could not be joined back. Cut across one, the two pieces keep the run of the other parameter the face had.
+/// The cut is made as the base class makes it: the surface split at the middle of the gap between the two traces of the
+/// seam, the face laid on the pieces by `ShapeFix_ComposeShell`.
 class AcrossTheSeam : public ShapeUpgrade_ClosedFaceDivide {
 public:
-    /// A face closed both ways -> the parameter its seam to move cuts across.
-    QymShapeMap<SeamAcross> faces;
+    /// A face cut where its seam goes -> the parameter its seam to move cuts across and how far round it goes: every
+    /// face closed both ways, and a face closed one way whose seam goes other than half a turn.
+    QymShapeMap<SeamCut> faces;
 
     bool SplitSurface(const double area) override {
-        const SeamAcross* wanted = faces.Seek(myFace);
-        if (wanted == nullptr) return ShapeUpgrade_ClosedFaceDivide::SplitSurface(area);
+        const SeamCut* cut = faces.Seek(myFace);
+        if (cut == nullptr) return ShapeUpgrade_ClosedFaceDivide::SplitSurface(area);
+        const SeamAcross* wanted = &cut->across;
         if (myResult.IsNull() || myResult.ShapeType() != TopAbs_FACE) return false;
         const TopoDS_Face face = TopoDS::Face(myResult);
         double uf = 0.0;
@@ -185,11 +236,13 @@ public:
         ShapeAnalysis::GetFaceUVBounds(myFace, uf, ul, vf, vl);
         TopLoc_Location loc;
         const occ::handle<Geom_Surface> surf = BRep_Tool::Surface(face, loc);
-        const std::optional<double> split = gap_middle(face, *wanted);
-        if (!split) return false;
+        const std::optional<Gap> gap = gap_of(face, *wanted);
+        if (!gap) return false;
+        // the share of the period between the two traces the new seam stands at: half way for half a turn
+        const double split = gap->low + cut->angle / (2.0 * HALF_TURN) * (gap->high - gap->low);
         const occ::handle<ShapeUpgrade_SplitSurface> tool = GetSplitSurfaceTool();
         occ::handle<NCollection_HSequence<double>> values = new NCollection_HSequence<double>;
-        values->Append(*split);
+        values->Append(split);
         tool->Init(surf, uf, ul, vf, vl);
         if (*wanted == SeamAcross::FirstParameter) {
             tool->SetUSplitValues(values);
@@ -211,9 +264,16 @@ public:
     }
 
 private:
-    /// The middle of the gap between the two traces of the seam of `face` across `wanted`, the face running across the
-    /// gap from the one to the other.
-    static std::optional<double> gap_middle(const TopoDS_Face& face, SeamAcross wanted) {
+    /// Where the face runs across from the one trace of its seam to the other: the low trace's end, the high one's
+    /// start.
+    struct Gap {
+        double low;
+        double high;
+    };
+
+    /// The gap between the two traces of the seam of `face` across `wanted`, the face running across the gap from the
+    /// one to the other.
+    static std::optional<Gap> gap_of(const TopoDS_Face& face, SeamAcross wanted) {
         for (TopExp_Explorer ex(face, TopAbs_EDGE); ex.More(); ex.Next()) {
             const TopoDS_Edge edge = TopoDS::Edge(ex.Current());
             if (!BRepTools::IsReallyClosed(edge, face) || seam_across(face, edge) != wanted) continue;
@@ -245,7 +305,7 @@ private:
             const bool first = wanted == SeamAcross::FirstParameter;
             const double low_max = first ? (x1min < x2min ? x1max : x2max) : (y1min < y2min ? y1max : y2max);
             const double high_min = first ? (x1min < x2min ? x2min : x1min) : (y1min < y2min ? y2min : y1min);
-            return 0.5 * (low_max + high_min);
+            return Gap{low_max, high_min};
         }
         return std::nullopt;
     }
@@ -363,9 +423,9 @@ void exact_isos(const TopoDS_Face& f) {
     }
 }
 
-/// THE BODY WITH THE SEAMS AT THE ENDS OF THE EDGES NAMED MOVED HALF A TURN AWAY, every label carried; null when no
-/// seam touches an end of those edges or it could not be moved. A round face whose seam has a vertex on the end of an
-/// edge to blend is cut in two opposite its seam, every piece laid on the same surface turned half a turn, and the
+/// THE BODY WITH THE SEAMS AT THE ENDS OF THE EDGES NAMED MOVED AWAY, every label carried; null when no seam touches an
+/// end of those edges or it could not be moved. A round face whose seam has a vertex on the end of an edge named is cut
+/// where its seam goes - opposite it for half a turn - every piece laid on the same surface turned that far, and the
 /// pieces glued back: the face takes its seam where the turned surface has it, and nothing goes straight on from the
 /// end of the edge any more.
 }  // namespace
@@ -390,13 +450,27 @@ QymOnSeam qym_along_a_seam(const QymShape& body, const std::vector<TopoDS_Edge>&
 }
 
 std::unique_ptr<QymShape> qym_blend_seams_moved_off(const QymContext& cx, const QymShape& body,
-                                                     const std::vector<TopoDS_Edge>& edges) {
+                                                     const std::vector<TopoDS_Edge>& edges, QymSeamTurn how) {
     // the vertices of the edges to blend, by where they stand: the seam and the edge may each carry their own vertex at
-    // the one point
+    // the one point; moved to the corners' farthest, the ends of the edges that run on from a point only - an edge
+    // closed on itself, a circle, starts and ends where every seam of its faces does, and a seam is no such edge
+    QymShapeAncestors e2f;
+    if (how == QymSeamTurn::FarthestFromCorners)
+        TopExp::MapShapesAndAncestors(body.shape, TopAbs_EDGE, TopAbs_FACE, e2f);
+    const auto a_seam = [&](const TopoDS_Edge& edge) {
+        if (!e2f.Contains(edge)) return false;
+        for (QymShapeList::Iterator f(e2f.FindFromKey(edge)); f.More(); f.Next())
+            if (BRep_Tool::IsClosed(edge, TopoDS::Face(f.Value()))) return true;
+        return false;
+    };
     std::vector<gp_Pnt> ends;
-    for (const TopoDS_Edge& edge : edges)
+    for (const TopoDS_Edge& edge : edges) {
+        if (how == QymSeamTurn::FarthestFromCorners &&
+            (TopExp::FirstVertex(edge).IsSame(TopExp::LastVertex(edge)) || a_seam(edge)))
+            continue;
         for (TopExp_Explorer vx(edge, TopAbs_VERTEX); vx.More(); vx.Next())
             ends.push_back(BRep_Tool::Pnt(TopoDS::Vertex(vx.Current())));
+    }
     const auto on_end = [&](const gp_Pnt& p) {
         for (const gp_Pnt& e : ends)
             if (e.Distance(p) < SEAM_AT_END) return true;
@@ -411,10 +485,14 @@ std::unique_ptr<QymShape> qym_blend_seams_moved_off(const QymContext& cx, const 
             bool touches = false;
             for (TopExp_Explorer vx(e, TopAbs_VERTEX); vx.More() && !touches; vx.Next())
                 touches = on_end(BRep_Tool::Pnt(TopoDS::Vertex(vx.Current())));
+            // moved to the corners' farthest, a seam across the first parameter only
+            if (touches && how == QymSeamTurn::FarthestFromCorners)
+                touches = seam_across(f, e) == SeamAcross::FirstParameter;
             if (touches) {
+                const double angle = how == QymSeamTurn::Half ? HALF_TURN : farthest_from_corners(f, e);
                 // a face whose surface has no turned twin is left as it is, and not cut either
-                const Turn t = turned_surface(f, e);
-                if (!t.surface.IsNull()) to_turn.push_back(RoundFace{f, e, closure_of(f), t});
+                const Turn t = turned_surface(f, e, angle);
+                if (!t.surface.IsNull()) to_turn.push_back(RoundFace{f, e, closure_of(f), t, angle});
                 break;
             }
         }
@@ -429,7 +507,8 @@ std::unique_ptr<QymShape> qym_blend_seams_moved_off(const QymContext& cx, const 
     across->SetNbSplitPoints(1);
     across->SetWireDivideTool(occ::handle<ShapeUpgrade_WireDivide>());
     for (const RoundFace& to : to_turn)
-        if (to.closure == Closure::BothWays) across->faces.Bind(to.face, seam_across(to.face, to.seam));
+        if (to.closure == Closure::BothWays || to.angle != HALF_TURN)
+            across->faces.Bind(to.face, SeamCut{seam_across(to.face, to.seam), to.angle});
     div.SetSplitFaceTool(across);
     if (!div.Perform()) return nullptr;
     // asked of what the cutting rebuilt, not only of what it replaced: an edge of a cut face is rebuilt with the face
