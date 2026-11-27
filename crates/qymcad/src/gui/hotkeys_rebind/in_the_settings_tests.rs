@@ -609,10 +609,7 @@ fn the_filter_of_the_keys_stays_when_the_rows_are_scrolled() {
     let bottom = tr("hotkeys-rebind-note");
     let at_the_bottom_before = hand.shows(&bottom);
     if let Some(over) = over {
-        for _ in 0..40 {
-            let wheel = egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -400.0), phase: egui::TouchPhase::Move, modifiers: egui::Modifiers::NONE };
-            hand.frame(vec![egui::Event::PointerMoved(over), wheel]);
-        }
+        scroll_to_the_end(&mut hand, over);
     }
     let (scrolled, filter, search) = (hand.shows(&bottom), hand.written_at(&tr("hotkeys-filter-hint")), hand.written_at(&tr("settings-search")));
     assert!(
@@ -622,4 +619,32 @@ fn the_filter_of_the_keys_stays_when_the_rows_are_scrolled() {
     let top = search.map(|r| r.max.y).expect("setup: the search of the settings is not shown");
     // painted, but under the top of the window: a clipped widget is still painted, at the place it scrolled to
     assert!(filter.is_some_and(|f| f.min.y >= top), "the filter of the keys scrolled away with the rows: it stands at {filter:?}, the window's search ends at y = {top}");
+}
+
+/// The wheel turned down over `over` until whatever scrolls there stands at its end.
+fn scroll_to_the_end(hand: &mut Hand, over: egui::Pos2) {
+    for _ in 0..40 {
+        let wheel = egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -400.0), phase: egui::TouchPhase::Move, modifiers: egui::Modifiers::NONE };
+        hand.frame(vec![egui::Event::PointerMoved(over), wheel]);
+    }
+}
+
+/// EVERY SECTION OPENS AT ITS TOP, however far another was scrolled. Reported behaviour: after the sixty rows of
+/// Settings -> Keyboard were scrolled to their end, Viewport opened at its last rows, its first ones above the window.
+#[test]
+fn a_section_opens_at_its_top_after_the_keys_were_scrolled() {
+    let _en = InEnglish::new();
+    let mut app = App::default();
+    let mut hand = Hand::new(&mut app);
+    let opened = press_keyboard_settings(&mut hand);
+    let over = hand.written_at(&extrude_row()).map(|r| r.center());
+    if let Some(over) = over {
+        scroll_to_the_end(&mut hand, over);
+    }
+    let scrolled = hand.shows(&tr("hotkeys-rebind-note"));
+    let viewport = hand.press_word(&tr("settings-sec-viewport"), egui::Pos2::ZERO);
+    let (first, search) = (hand.written_at(&tr("settings-projection")), hand.written_at(&tr("settings-search")));
+    assert!(opened && scrolled && viewport, "setup: (opened: {opened}, the keys scrolled to their end: {scrolled}, Viewport pressed: {viewport})");
+    let top = search.map(|r| r.max.y).expect("setup: the search of the settings is not shown");
+    assert!(first.is_some_and(|f| f.min.y >= top), "Viewport opened scrolled: its projection is not shown at the top ({first:?}, the window's search ends at y = {top})");
 }

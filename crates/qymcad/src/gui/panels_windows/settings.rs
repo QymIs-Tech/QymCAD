@@ -90,7 +90,9 @@ pub(crate) fn settings_window(wc: &mut qymcad_ui_state::WinCtx, ctx: &egui::Cont
                 ui.label(egui::RichText::new(crate::i18n::tr(cur.key())).strong());
                 ui.separator();
                 settings_section_head(wc, ui, cur, "");
-                egui::ScrollArea::vertical().show(ui, |ui| {
+                // each section scrolls on its own: under one id the next section opened where the sixty rows of keys
+                // had been scrolled to
+                egui::ScrollArea::vertical().id_salt(cur.key()).show(ui, |ui| {
                     settings_section_body(wc, ui, ctx, cur, "");
                     ui.separator();
                     if ui.button(format!("{}  {}", ph::ARROW_COUNTER_CLOCKWISE, crate::i18n::tr("settings-reset-section"))).clicked() {
