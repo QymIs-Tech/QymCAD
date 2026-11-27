@@ -35,5 +35,6 @@ pub use judge::{LimitError, NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 pub use limits::Limits;
 pub use names::{CaretWord, Ident, IdentError, Rename, caret_word};
 pub use shown::{
-    Decimals, DecimalsError, DisplayNumber, LengthUnit, NumberStyle, format_value, plain_digits, shown_value, unit_key,
+    Decimals, DecimalsError, DisplayNumber, LengthUnit, NumberStyle, format_value, plain_digits, shown_per_stored,
+    shown_value, unit_key,
 };

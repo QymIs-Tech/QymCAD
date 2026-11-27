@@ -500,7 +500,7 @@ fn caption(kind: &ConstraintKind, value: Option<f64>, mode: DimMode, lead: &[Str
     let digits = format_value(&numbers, quantity, shown).map_or(0, |number| number.digits.chars().count());
     let number = match quantity {
         Quantity::Angle => Arg::Angle(shown),
-        Quantity::Length | Quantity::Count | Quantity::Ratio | Quantity::Scale | Quantity::Plain => {
+        Quantity::Length | Quantity::Count | Quantity::Ratio | Quantity::Share | Quantity::Scale | Quantity::Plain => {
             Arg::length_digits(shown)
         }
     };

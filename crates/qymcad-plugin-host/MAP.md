@@ -688,6 +688,8 @@ A tool as data, from the package's `tool-spec` to the program's [`ToolSpec`]: ev
 
 Typed values across the boundary: what is typed into a value, what a value takes, and where a value lives.
 
+- `pub(crate) fn quantity_out(value: Quantity) -> wit::Quantity` - A quantity as a plugin reads it: a share is a ratio of the whole to a plugin, the number it holds (0 to 1) the same; the API carries no share of its own, so no plugin sees a case it was not built with.
+- `pub(crate) fn quantity_in(value: wit::Quantity) -> Quantity` - A quantity a plugin names, as the program holds it.
 - `pub(crate) fn value_input_out(input: &ValueInput) -> wit::ValueInput` - What is typed into a value, as the package writes it.
 - `pub(crate) fn value_input_in(input: &wit::ValueInput) -> Result<ValueInput, ExprError>` - What a plugin typed into a value: a formula read by the program's one parser, a plain number as itself.
 - `pub(crate) fn value_spec_out(spec: &ValueSpec) -> wit::ValueSpec` - What a value takes, as the package writes it.

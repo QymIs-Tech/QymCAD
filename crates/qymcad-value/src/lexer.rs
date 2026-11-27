@@ -11,7 +11,7 @@
 //! keeps the unit, so the formula can tell what the unit measures ([`crate::Formula::units_fit`]).
 
 use crate::names::{continues_name, starts_name};
-use crate::{ExprError, LengthUnit, Quantity};
+use crate::{ExprError, LengthUnit, Quantity, shown_per_stored};
 
 /// The Unicode minus sign, read as `-`.
 pub(crate) const MINUS_SIGN: char = '\u{2212}';
@@ -68,6 +68,8 @@ pub(crate) enum TypedUnit {
     DegreeWord,
     /// A degree, written as the sign.
     DegreeSign,
+    /// A per cent of a share.
+    Percent,
 }
 
 impl TypedUnit {
@@ -76,6 +78,7 @@ impl TypedUnit {
         match self {
             TypedUnit::Length(unit) => unit.millimetres(),
             TypedUnit::DegreeWord | TypedUnit::DegreeSign => 1.0,
+            TypedUnit::Percent => 1.0 / shown_per_stored(Quantity::Share),
         }
     }
 
@@ -84,6 +87,7 @@ impl TypedUnit {
         match self {
             TypedUnit::Length(_) => Quantity::Length,
             TypedUnit::DegreeWord | TypedUnit::DegreeSign => Quantity::Angle,
+            TypedUnit::Percent => Quantity::Share,
         }
     }
 
@@ -93,6 +97,7 @@ impl TypedUnit {
             TypedUnit::Length(unit) => unit.typed(),
             TypedUnit::DegreeWord => DEGREE_WORD,
             TypedUnit::DegreeSign => DEGREE_SIGN_TEXT,
+            TypedUnit::Percent => PERCENT_SIGN_TEXT,
         }
     }
 }
@@ -186,6 +191,9 @@ fn unit_after(text: &str, from: usize) -> Option<UnitAfter> {
     if first == DEGREE_SIGN {
         return Some(UnitAfter { unit: TypedUnit::DegreeSign, end: at + first.len_utf8() });
     }
+    if first == PERCENT_SIGN {
+        return Some(UnitAfter { unit: TypedUnit::Percent, end: at + first.len_utf8() });
+    }
     if !starts_name(first) {
         return None;
     }
@@ -204,6 +212,12 @@ const DEGREE_SIGN: char = '\u{b0}';
 
 /// The degree sign as text.
 const DEGREE_SIGN_TEXT: &str = "\u{b0}";
+
+/// The sign typed after a share in per cent.
+const PERCENT_SIGN: char = '%';
+
+/// The per cent sign as text.
+const PERCENT_SIGN_TEXT: &str = "%";
 
 /// The word typed after an angle in degrees, the stored unit of an angle.
 const DEGREE_WORD: &str = "deg";

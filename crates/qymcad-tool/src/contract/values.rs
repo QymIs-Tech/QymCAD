@@ -134,7 +134,12 @@ pub fn bad_texts(spec: Option<&ValueSpec>, naming: Naming, typical: f64) -> Vec<
     if let Some(spec) = spec {
         let other = match spec.quantity {
             Quantity::Length => "deg",
-            Quantity::Angle | Quantity::Count | Quantity::Ratio | Quantity::Scale | Quantity::Plain => "mm",
+            Quantity::Angle
+            | Quantity::Count
+            | Quantity::Ratio
+            | Quantity::Share
+            | Quantity::Scale
+            | Quantity::Plain => "mm",
         };
         texts.push(BadText { text: format!("{} {other}", number_text(typical)), kind: BadKind::Unit, named: None });
         let min = spec.range.min();

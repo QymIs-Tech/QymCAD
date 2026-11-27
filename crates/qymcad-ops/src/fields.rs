@@ -173,13 +173,13 @@ pub fn field_spec(field: FeatureField) -> ValueSpec {
             any(Quantity::Angle)
         }
         FeatureField::ChamferSecond | FeatureField::OwnChamferSecond(_) => any(Quantity::Plain),
-        FeatureField::Rho
-        | FeatureField::TangencyWeight
-        | FeatureField::PointShare(_)
+        FeatureField::Rho | FeatureField::TangencyWeight => any(Quantity::Ratio),
+        // a share along an edge: typed in per cent where `%` is written (`50 %` is 0.5)
+        FeatureField::PointShare(_)
         | FeatureField::PartStart
         | FeatureField::PartEnd
         | FeatureField::OwnPartStart(_)
-        | FeatureField::OwnPartEnd(_) => any(Quantity::Ratio),
+        | FeatureField::OwnPartEnd(_) => any(Quantity::Share),
         FeatureField::RecogniseTolerance | FeatureField::Scale => any(Quantity::Scale),
         FeatureField::Sides | FeatureField::Count(_) => instances(),
         FeatureField::Starts => count(Bounds { min: 1.0, max: f64::from(Limits::MAX_HELIX_STARTS) }),

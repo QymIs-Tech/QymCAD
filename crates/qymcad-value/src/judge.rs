@@ -21,8 +21,11 @@ pub enum Quantity {
     Angle,
     /// A count of things: instances, sides, starts.
     Count,
-    /// A ratio of two quantities of one kind (a gear ratio, a share).
+    /// A ratio of two quantities of one kind (a gear ratio, the shoulder of a conic).
     Ratio,
+    /// A share of a whole, held as 0 to 1 (the place of a point along an edge, the ends of a span of it): shown in per
+    /// cent, and typed so with `%` written after the number (`50 %` is 0.5); a bare number is the share itself.
+    Share,
     /// A scale factor applied to a size.
     Scale,
     /// A number with no unit.

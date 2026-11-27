@@ -138,7 +138,20 @@ pub const fn unit_key(quantity: Quantity) -> Option<Key> {
     match quantity {
         Quantity::Length => Some(key!("unit-mm-suffix")),
         Quantity::Angle => Some(key!("unit-deg-suffix")),
+        Quantity::Share => Some(key!("unit-percent-suffix")),
         Quantity::Count | Quantity::Ratio | Quantity::Scale | Quantity::Plain => None,
+    }
+}
+
+/// How many of the units a number of `quantity` is shown in one stored unit holds: a hundred per cent in a whole share,
+/// one for every other quantity.
+#[must_use]
+pub const fn shown_per_stored(quantity: Quantity) -> f64 {
+    match quantity {
+        Quantity::Share => 100.0,
+        Quantity::Length | Quantity::Angle | Quantity::Count | Quantity::Ratio | Quantity::Scale | Quantity::Plain => {
+            1.0
+        }
     }
 }
 
@@ -161,6 +174,7 @@ pub fn format_value(style: &NumberStyle, quantity: Quantity, value: f64) -> Opti
     let digits = match quantity {
         Quantity::Length => digits(value, style.length_decimals.count()),
         Quantity::Angle => digits(value, style.angle_decimals.count()),
+        Quantity::Share => plain_digits(value * shown_per_stored(quantity), own_precision(quantity)),
         Quantity::Count | Quantity::Ratio | Quantity::Scale | Quantity::Plain => {
             plain_digits(value, own_precision(quantity))
         }
@@ -173,7 +187,9 @@ pub fn format_value(style: &NumberStyle, quantity: Quantity, value: f64) -> Opti
 /// is not finite.
 #[must_use]
 pub fn shown_value(style: &NumberStyle, quantity: Quantity, value: f64) -> f64 {
-    format_value(style, quantity, value).and_then(|shown| shown.digits.parse().ok()).unwrap_or(value)
+    format_value(style, quantity, value)
+        .and_then(|shown| shown.digits.parse::<f64>().ok())
+        .map_or(value, |digits| digits / shown_per_stored(quantity))
 }
 
 /// The digits of a number of no quantity (a count in a message, a volume, a scale factor) with `precision` digits at
@@ -189,12 +205,13 @@ pub fn plain_digits(value: f64, precision: Precision) -> String {
     digits(value, decimals)
 }
 
-/// The digits a quantity with no setting of its own is shown with: a count whole, a ratio to two digits, a scale and
-/// a plain number to three.
+/// The digits a quantity with no setting of its own is shown with: a count whole, a ratio to two digits, a share in
+/// per cent to one, a scale and a plain number to three.
 const fn own_precision(quantity: Quantity) -> Precision {
     match quantity {
         Quantity::Count => Precision::Whole,
         Quantity::Ratio => Precision::Hundredths,
+        Quantity::Share => Precision::Tenths,
         Quantity::Length | Quantity::Angle | Quantity::Scale | Quantity::Plain => Precision::Thousandths,
     }
 }

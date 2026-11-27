@@ -42,13 +42,19 @@ impl Numbers<'_> {
 }
 
 /// A number of `quantity` as an argument of a phrase: a length as digits alone in millimetres, an angle in
-/// degrees with the person's decimals, a count whole, any other number with three digits at most. The one door of
+/// degrees with the person's decimals, a count whole, a share in per cent to a tenth, any other number with three digits
+/// at most. The one door of
 /// digits is the words crate's: the tree only says which quantity a number is.
 fn number(quantity: Quantity, value: f64) -> Arg {
     match quantity {
         Quantity::Length => Arg::length_digits(value),
         Quantity::Angle => Arg::Angle(value),
         Quantity::Count => Arg::Count(whole(value)),
+        // a share said in per cent, as its field shows it
+        Quantity::Share => Arg::Number(Measure {
+            value: value * qymcad_value::shown_per_stored(quantity),
+            precision: Precision::Tenths,
+        }),
         Quantity::Ratio | Quantity::Scale | Quantity::Plain => {
             Arg::Number(Measure { value, precision: Precision::Thousandths })
         }

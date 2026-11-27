@@ -15,7 +15,30 @@ same_cases!(axis3_out, axis3_in, Axis3, wit::Axis3, [X, Y, Z]);
 same_cases!(direction_out, direction_in, ArrayDirection, wit::ArrayDirection, [First, Second, Third]);
 same_cases!(joint_slot_out, joint_slot_in, JointSlot, wit::JointSlot, [First, Second, Third]);
 same_cases!(slot_role_out, slot_role_in, SlotRole, wit::SlotRole, [Drive, LimitMin, LimitMax]);
-same_cases!(quantity_out, quantity_in, Quantity, wit::Quantity, [Length, Angle, Count, Ratio, Scale, Plain]);
+/// A quantity as a plugin reads it: a share is a ratio of the whole to a plugin, the number it holds (0 to 1) the same;
+/// the API carries no share of its own, so no plugin sees a case it was not built with.
+pub(crate) fn quantity_out(value: Quantity) -> wit::Quantity {
+    match value {
+        Quantity::Length => wit::Quantity::Length,
+        Quantity::Angle => wit::Quantity::Angle,
+        Quantity::Count => wit::Quantity::Count,
+        Quantity::Ratio | Quantity::Share => wit::Quantity::Ratio,
+        Quantity::Scale => wit::Quantity::Scale,
+        Quantity::Plain => wit::Quantity::Plain,
+    }
+}
+
+/// A quantity a plugin names, as the program holds it.
+pub(crate) fn quantity_in(value: wit::Quantity) -> Quantity {
+    match value {
+        wit::Quantity::Length => Quantity::Length,
+        wit::Quantity::Angle => Quantity::Angle,
+        wit::Quantity::Count => Quantity::Count,
+        wit::Quantity::Ratio => Quantity::Ratio,
+        wit::Quantity::Scale => Quantity::Scale,
+        wit::Quantity::Plain => Quantity::Plain,
+    }
+}
 same_cases!(number_kind_out, number_kind_in, NumberKind, wit::NumberKind, [Real, Whole]);
 same_cases!(zero_out, zero_in, ZeroRule, wit::ZeroRule, [Takes, Refused, Point]);
 same_cases!(

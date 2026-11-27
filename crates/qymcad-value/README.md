@@ -21,7 +21,7 @@ What a number the person types means, and how a number is shown back. A `Formula
 - `shown_value` - a number rounded as it is shown, by the rounding of `format_value`: what a number dragged into a field holds
 - `format_value`, `DisplayNumber` - THE display of a number by its quantity in the person's style: the digits and the unit key
 - `plain_digits` - the digits of a number of no quantity (a count in a message, a volume, a scale)
-- `NumberStyle`, `unit_key` - the decimals of a length and of an angle; the unit written after a number of a quantity (mm, degrees)
+- `NumberStyle`, `unit_key`, `shown_per_stored` - the decimals of a length and of an angle; the unit written after a number of a quantity (mm, degrees, per cent); how many shown units one stored unit holds (a hundred per cent in a share)
 - `LengthUnit`, `LengthUnit::typed`, `Decimals::new` - a unit a length may be typed with after its number (`1in`), read into millimetres, and how many decimals a shown number has
 - `grid_cell`, `CellSide` - the checked float -> integer cast of a coordinate to its cell of a grid
 - `count_of`, `CountRange` - the checked float -> integer cast of a formula's value to a count

@@ -179,7 +179,7 @@ The words of an operation the program named: what it does with its main numbers,
   - `fn of(&self, field: FeatureField, value: &Value) -> f64` - The number of `field`, its value as typed when the evaluation has none.
   - `fn text(&self, field: FeatureField, value: &Value) -> Arg` - The number of `field` as the tree writes it: digits alone, in millimetres and the person's decimals for a length and an angle (the words crate writes them), a count whole.
   - `fn size(&self, field: FeatureField, value: &Value) -> Arg` - The size of `field` whatever its sign: the side of an extrusion is the sign of its length, and the row writes the height alone ("Extrude h=8" against the normal too), as the released tree wrote a height kept positive beside its direction.
-- `fn number(quantity: Quantity, value: f64) -> Arg` - A number of `quantity` as an argument of a phrase: a length as digits alone in millimetres, an angle in degrees with the person's decimals, a count whole, any other number with three digits at most.
+- `fn number(quantity: Quantity, value: f64) -> Arg` - A number of `quantity` as an argument of a phrase: a length as digits alone in millimetres, an angle in degrees with the person's decimals, a count whole, a share in per cent to a tenth, any other number with three digits at most.
 - `fn whole(value: f64) -> i64` - A count from its number, rounded to the nearest whole; zero for a number past what a count holds.
 - `fn signed(value: f64) -> Arg` - A length with a direction: "+5" along, "-5" against, "0" on the spot.
 - `fn which(reference: &TopoRef) -> Phrase` - What a set of edges or faces is defined by, in words: how many were picked, or the description itself.

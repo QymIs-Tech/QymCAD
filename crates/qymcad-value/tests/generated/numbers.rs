@@ -1,7 +1,8 @@
 //! Generated numbers over the whole range of a float: the stored text of a number ([`Formula::literal`]) and the shown
 //! digits ([`format_value`]) read back within half a unit of their last digit and carry no `-0`; the judge of a
 //! number against generated limits ([`ValueSpec::judge`]) gives the first refusal in its order, and what it takes
-//! lies in the range, near what was typed, and is taken again unchanged.
+//! lies in the range, near what was typed, and is taken again unchanged. A share is shown in per cent and typed back
+//! with its sign as the same share.
 
 use proptest::prelude::*;
 use qymcad_math::tol;
@@ -12,8 +13,15 @@ use qymcad_value::{
 use crate::strategies::{Limits, any_finite, any_float, config, limits};
 
 /// Every quantity.
-const QUANTITIES: [Quantity; 6] =
-    [Quantity::Length, Quantity::Angle, Quantity::Count, Quantity::Ratio, Quantity::Scale, Quantity::Plain];
+const QUANTITIES: [Quantity; 7] = [
+    Quantity::Length,
+    Quantity::Angle,
+    Quantity::Count,
+    Quantity::Ratio,
+    Quantity::Share,
+    Quantity::Scale,
+    Quantity::Plain,
+];
 
 /// The most decimals a quantity is shown with in `style`, and the value shown in the unit of `style`.
 fn decimals(style: NumberStyle, quantity: Quantity) -> i32 {
@@ -22,6 +30,7 @@ fn decimals(style: NumberStyle, quantity: Quantity) -> i32 {
         Quantity::Angle => i32::from(style.angle_decimals.count()),
         Quantity::Count => 0,
         Quantity::Ratio => 2,
+        Quantity::Share => 1,
         Quantity::Scale | Quantity::Plain => 3,
     }
 }
@@ -117,8 +126,10 @@ proptest! {
         prop_assert!(after_point(&shown.digits) <= usize::try_from(places).unwrap(), "{}", shown.digits);
         prop_assert!(!shown.digits.contains('.') || !shown.digits.ends_with('0'), "{}", shown.digits);
         prop_assert_eq!(shown.unit_key, qymcad_value::unit_key(quantity));
+        // the digits stand in the unit shown: a share in per cent
+        let per = qymcad_value::shown_per_stored(quantity);
         let back: f64 = shown.digits.parse().unwrap();
-        prop_assert!((back - x).abs() <= half_unit(places, x), "{} for {}", shown.digits, x);
+        prop_assert!((back - x * per).abs() <= half_unit(places, x * per), "{} for {}", shown.digits, x);
         if back == 0.0 {
             prop_assert!(!shown.digits.starts_with('-'), "{}", shown.digits);
         }
@@ -133,10 +144,11 @@ proptest! {
         let rounded = qymcad_value::shown_value(&style, quantity, x);
         let places = decimals(style, quantity);
         // the number itself has no more decimals than it is shown with: what it shows is what it is
-        let shown_digits: f64 = format_value(&style, quantity, x).unwrap().digits.parse().unwrap();
+        let per = qymcad_value::shown_per_stored(quantity);
+        let shown_digits: f64 = format_value(&style, quantity, x).unwrap().digits.parse::<f64>().unwrap() / per;
         prop_assert_eq!(rounded.to_bits(), shown_digits.to_bits(), "{} for {}", rounded, x);
         prop_assert_eq!(format_value(&style, quantity, rounded), format_value(&style, quantity, x));
-        prop_assert!((rounded - x).abs() <= half_unit(places, x), "{} for {}", rounded, x);
+        prop_assert!((rounded - x).abs() <= half_unit(places, x * per) / per, "{} for {}", rounded, x);
         // rounded once it stays: what a field holds is what it shows
         prop_assert_eq!(qymcad_value::shown_value(&style, quantity, rounded).to_bits(), rounded.to_bits());
     }
@@ -222,5 +234,23 @@ proptest! {
         if inside && not_zero && whole {
             prop_assert_eq!(spec.judge(x), Ok(x));
         }
+    }
+
+    #[test]
+    fn a_share_is_shown_in_per_cent_and_typed_back_with_its_sign_as_the_same_share(s in 0.0..=1.0_f64) {
+        // shown in per cent to a tenth, with the per cent sign after it
+        let shown = format_value(&NumberStyle::default(), Quantity::Share, s).unwrap();
+        prop_assert_eq!(shown.unit_key, qymcad_value::unit_key(Quantity::Share));
+        let percent: f64 = shown.digits.parse().unwrap();
+        prop_assert!((percent - s * 100.0).abs() <= 0.05 + f64::EPSILON * 100.0, "{} for {}", shown.digits, s);
+        // typed back with the sign it is read as the share it shows, and a share takes its sign
+        let typed = Formula::parse(&format!("{} %", shown.digits)).unwrap();
+        prop_assert!(typed.units_fit(Quantity::Share).is_ok());
+        let read = typed.as_literal().unwrap();
+        prop_assert!((read - percent / 100.0).abs() <= f64::EPSILON, "{} read {}", shown.digits, read);
+        // a per cent typed for a length, and a length typed for a share, are of another quantity
+        prop_assert!(typed.units_fit(Quantity::Length).is_err());
+        let millimetres = Formula::parse(&format!("{} mm", shown.digits)).unwrap();
+        prop_assert!(millimetres.units_fit(Quantity::Share).is_err());
     }
 }

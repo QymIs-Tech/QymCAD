@@ -140,6 +140,8 @@ Formula text -> tokens, each with the byte span it was typed at.
 - `fn unit_after(text: &str, from: usize) -> Option<UnitAfter>` - The unit typed right after the number that ends at `from`, spaces between allowed (`25.4mm`, `1 in`, `30deg`, `30°`).
 - `const DEGREE_SIGN: char` - The degree sign typed after an angle.
 - `const DEGREE_SIGN_TEXT: &str` - The degree sign as text.
+- `const PERCENT_SIGN: char` - The sign typed after a share in per cent.
+- `const PERCENT_SIGN_TEXT: &str` - The per cent sign as text.
 - `const DEGREE_WORD: &str` - The word typed after an angle in degrees, the stored unit of an angle.
 - `fn scan_while(text: &str, from: usize, keep: fn(char) -> bool) -> usize` - The first byte at or after `from` whose character does not satisfy `keep`.
 - `fn mantissa_char(c: char) -> bool` - Whether `c` is a digit or a decimal point.
@@ -269,9 +271,10 @@ THE display of a number: the digits and the unit key of a value of a quantity, a
   - `fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result`
 - `pub struct NumberStyle` - How the person reads numbers: the decimals of a length and of an angle.
 - `pub const fn unit_key(quantity: Quantity) -> Option<Key>` - The catalogue key of the unit written after a number of `quantity` (millimetres, degrees); none for a number with no unit.
+- `pub const fn shown_per_stored(quantity: Quantity) -> f64` - How many of the units a number of `quantity` is shown in one stored unit holds: a hundred per cent in a whole share, one for every other quantity.
 - `pub struct DisplayNumber` - A number as it is shown: the digits, and the catalogue key of the unit written after them.
 - `pub fn format_value(style: &NumberStyle, quantity: Quantity, value: f64) -> Option<DisplayNumber>` - THE display of the number `value` of `quantity` (a length in millimetres, an angle in degrees) as `style` sets it.
 - `pub fn shown_value(style: &NumberStyle, quantity: Quantity, value: f64) -> f64` - THE NUMBER `value` OF `quantity` AS IT IS SHOWN: rounded to the decimals `style` gives it, by the rounding of [`format_value`], so a number written into a field (a handle dragged) reads what it holds.
 - `pub fn plain_digits(value: f64, precision: Precision) -> String` - The digits of a number of no quantity (a count in a message, a volume, a scale factor) with `precision` digits at most; the same rounding and the same trimming as [`format_value`].
-- `const fn own_precision(quantity: Quantity) -> Precision` - The digits a quantity with no setting of its own is shown with: a count whole, a ratio to two digits, a scale and a plain number to three.
+- `const fn own_precision(quantity: Quantity) -> Precision` - The digits a quantity with no setting of its own is shown with: a count whole, a ratio to two digits, a share in per cent to one, a scale and a plain number to three.
 - `fn digits(value: f64, decimals: u8) -> String` - `value` rounded to `decimals`, trailing zeros after the point and a lone point left out, never `-0`.
