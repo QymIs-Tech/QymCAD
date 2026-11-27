@@ -1,8 +1,9 @@
 //! EVERY FACE IS DRAWN AND THE MESH FOLLOWS THE SIZE OF THE BODY: every face of a body has triangles in its display
 //! mesh and in an export mesh at 0.2, 0.05 and 0.01 mm - a box, a block rounded at every edge, a threaded shaft, two
 //! blocks apart in one body, a frame whose rim a rounding ate from one side (a U-shaped face, which the mesher once
-//! gave up on silently); that U-shaped rim keeps its area and the frame's mesh its volume; the box a body is drawn by
-//! is its own; a cylinder of 2 m is lighter at its own deflection than at a fixed 0.5 mm and still round.
+//! gave up on silently); that U-shaped rim keeps its area and the frame's mesh its volume; the round rim of a tube
+//! eaten across its width is one round face of its half round; the box a body is drawn by is its own; a cylinder of 2 m
+//! is lighter at its own deflection than at a fixed 0.5 mm and still round.
 //!
 //! The rest of `tess_adaptive.rs` is held by `tests/deflection.rs` (the rule) and
 //! `qymcad-occt/tests/contract/tessellation.rs` (small not faceted, one count at every scale, a ball of 100 m).
@@ -173,6 +174,58 @@ fn a_rim_eaten_from_one_side_stays_one_face_with_its_area_and_the_mesh_its_volum
     let drawn = landed.mesh().volume();
     if (exact - 19_178.5).abs() >= 1.0 || (drawn - 19_178.5).abs() >= 1.0 {
         faults.push(format!("the frame is {exact:.2} mm^3, its mesh {drawn:.2}, not 19178.5"));
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// THE ROUND RIM OF A TUBE EATEN ACROSS ITS WIDTH IS ONE ROUND FACE: a rod R10 x 20 shelled 2 inward from its top, the
+/// outer and the inner circles of the rim rounded R1 - each rounding meets the other across the wall, the rim eaten
+/// whole into a half round about r = 9. The blends of the circles are built on the body with its seams moved, and the
+/// face eaten is laid by the kernel itself, no face of the result taken apart after it: sound, no face left lying in
+/// the plane of the top, and the volume of the tube less the square 2 x 1 of the rim and plus the half disc R1, by
+/// Pappus about the axis: the tube with its bottom 2 thick, 2000 pi - 64 pi 18 = 848 pi, less 18 pi (2 - pi / 2).
+#[test]
+fn a_round_rim_eaten_across_its_width_is_one_round_face_and_the_volume_of_its_half_round() {
+    let mut k = Kernel::new();
+    rod(&mut k, 1, Rod { radius: 10.0, height: 20.0 });
+    let top = k.face(1, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: 0.0, y: 0.0, z: 20.0 });
+    let shell = Work::Shell(ShellAsk {
+        reach: qymcad_kernel_port::ChainReach::Asked,
+        thickness: Length::mm(2.0),
+        side: ShellSide::Inward,
+        open: vec![top],
+    });
+    k.apply(Ask::on(Lands { body: 2, from: 1 }, shell, Intent::RemovesVolumeInside)).expect("the tube");
+    let rims = vec![k.edge(2, Point3 { x: 0.0, y: 10.0, z: 20.0 }), k.edge(2, Point3 { x: 0.0, y: 8.0, z: 20.0 })];
+    let round = Work::Fillet(FilletAsk {
+        spans: Vec::new(),
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
+        edges: EdgeChoice::Named { edges: rims },
+        radius: FilletRadius::Constant { radius: Length::mm(1.0) },
+        chain: qymcad_kernel_port::ChainReach::Tangent,
+        corner: qymcad_kernel_port::FilletCorner::Ball,
+        section: qymcad_kernel_port::FilletSection::Circular,
+    });
+    let landed = k.apply(Ask::on(Lands { body: 3, from: 2 }, round, Intent::ChangesFaces));
+    let mut faults = Vec::new();
+    if let Err(refused) = &landed {
+        faults.push(format!("the rim rounded: refused {:?}", refused.reason));
+    }
+    let sound = k.ask(&Question::Validity { body: BodyKey::from_bits(3) });
+    if !matches!(sound, Answer::Validity(qymcad_kernel_port::Validity::Sound)) {
+        faults.push(format!("the rim rounded: {sound:?}"));
+    }
+    let flat_tops =
+        k.faces(3).into_iter().filter(|f| f.normal.get().z > 1.0 - 1e-9 && (f.at.z - 20.0).abs() < 1e-6).count();
+    if flat_tops != 0 {
+        faults.push(format!("{flat_tops} faces still lie in the plane of the top"));
+    }
+    let pi = std::f64::consts::PI;
+    let want = 848.0 * pi - 18.0 * pi * (2.0 - pi / 2.0);
+    let got = k.volume(3);
+    if (got - want).abs() > 1e-3 {
+        faults.push(format!("the tube rounded holds {got:.6} mm^3, not {want:.6}"));
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }

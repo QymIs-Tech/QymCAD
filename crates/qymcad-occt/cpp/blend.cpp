@@ -380,10 +380,9 @@ Tried finish(Maker& mk, size_t added, const QymShape& body, const BlendJob& job,
     spec.recipe = [&](QymShape& made, QymCounters&) { label_blend_faces(mk, body, found, job.names.size(), made); };
     std::unique_ptr<QymShape> made = qym_result(history, mk.Shape(), spec);
     if (!made) return Tried{qym_fault("blend/result", "the kernel reported success and returned nothing"), nullptr};
-    if (seams == Seams::Moved) {
-        qym_heal_pinched_faces(*job.cx, *made);
-        qym_forget_memos(*made);
-    }
+    // the face a blend eats is laid by the kernel itself (the fork's stretches of a curve on a face eaten): no face of
+    // the result is taken apart after it; the memos of the seams moved are forgotten
+    if (seams == Seams::Moved) qym_forget_memos(*made);
     // A FACE EATEN DOWN TO NOTHING, left standing as a face of no area, is taken out first: a wall of an L 2 thick, the
     // two upper edges of its outer corner rounded R2, came back broken at 726.430669 mm^3 with ten faces and the heal
     // left it so; with the crack taken out, nine faces, sound, the same volume.

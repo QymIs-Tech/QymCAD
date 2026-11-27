@@ -114,12 +114,26 @@ fn roots(k: &Kernel, centres: &[Point2; 3]) -> Vec<NameId> {
 }
 
 /// A blend of the roots, or a shell, and what it is told by; the volume a bevel of the concave roots adds, where it is
-/// worked out.
+/// worked out, or the row its body is to hold the volume of.
 struct Blend {
     name: &'static str,
     work: Work,
     added: Option<f64>,
+    like: Like,
 }
+
+/// The row a blend's body is to hold the volume of: none, or the rounding of the roots at the same radius - a rounding
+/// by its chord R sqrt 2 across the right angle of a root is that rounding, and so is one whose corners stand back,
+/// the roots meeting at no corner of three.
+#[derive(Clone, Copy)]
+enum Like {
+    Own,
+    Row { at: usize },
+}
+
+/// How far two volumes a root's roundings come to may stand apart, mm^3: the same rounding built two ways, its faces
+/// approximated alike.
+const LIKE_WITHIN: f64 = 1e-3;
 
 /// How far the volume a bevel adds may stand off the one worked out, mm^3: the sum integrated by Simpson's rule.
 const ADDED_WITHIN: f64 = 0.05;
@@ -224,6 +238,85 @@ fn bevels() -> Vec<Bevel> {
     ]
 }
 
+/// The blends of the roots `edges` of the part turned with its corners at `centres`, and the shells from the top of each
+/// boss.
+fn blends_of(k: &Kernel, edges: &[NameId], centres: &[Point2; 3]) -> Vec<Blend> {
+    let mut blends = Vec::new();
+    let rounding = |radius: FilletRadius, corner: qymcad_kernel_port::FilletCorner| {
+        Work::Fillet(FilletAsk {
+            spans: Vec::new(),
+            partial: qymcad_kernel_port::FilletPartial::Whole,
+            overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
+            edges: EdgeChoice::Named { edges: edges.to_vec() },
+            radius,
+            chain: qymcad_kernel_port::ChainReach::Tangent,
+            corner,
+            section: qymcad_kernel_port::FilletSection::Circular,
+        })
+    };
+    for radius in [0.5, 1.0, 2.0, 3.0] {
+        let at = blends.len();
+        let ball = qymcad_kernel_port::FilletCorner::Ball;
+        blends.push(Blend {
+            name: "rounded",
+            added: None,
+            like: Like::Own,
+            work: rounding(FilletRadius::Constant { radius: Length::mm(radius) }, ball),
+        });
+        blends.push(Blend {
+            name: "rounded by its chord",
+            added: None,
+            like: Like::Row { at },
+            work: rounding(FilletRadius::Chord { width: Length::mm(radius * std::f64::consts::SQRT_2) }, ball),
+        });
+        blends.push(Blend {
+            name: "rounded, its corners set back 2",
+            added: None,
+            like: Like::Row { at },
+            work: rounding(
+                FilletRadius::Constant { radius: Length::mm(radius) },
+                qymcad_kernel_port::FilletCorner::Setback { distance: Length::mm(2.0) },
+            ),
+        });
+    }
+    for bevel in bevels() {
+        let turned = match bevel.turned {
+            Turned::None => Vec::new(),
+            Turned::Every => edges.to_vec(),
+        };
+        blends.push(Blend {
+            name: bevel.name,
+            work: Work::Chamfer(ChamferAsk {
+                overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
+                edges: EdgeChoice::Named { edges: edges.to_vec() },
+                size: bevel.size,
+                sets: Vec::new(),
+                turned,
+                chain: qymcad_kernel_port::ChainReach::Tangent,
+                corner: bevel.corner,
+            }),
+            added: Some(bevel.added),
+            like: Like::Own,
+        });
+    }
+    // and the part shelled 2 from the top of each boss in turn
+    for centre in centres {
+        let top = k.face(BOSSED[2], Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: centre.x, y: centre.y, z: 10.0 });
+        blends.push(Blend {
+            name: "shelled 2 from the top of a boss",
+            added: None,
+            like: Like::Own,
+            work: Work::Shell(ShellAsk {
+                reach: qymcad_kernel_port::ChainReach::Asked,
+                thickness: Length::mm(2.0),
+                side: ShellSide::Inward,
+                open: vec![top],
+            }),
+        });
+    }
+    blends
+}
+
 /// What went wrong with the part turned by `turn`: none when every body is held and every blend and shell sound.
 fn faults_of(turn: Angle) -> Vec<String> {
     let centres = centres(turn);
@@ -242,58 +335,11 @@ fn faults_of(turn: Angle) -> Vec<String> {
     if edges.len() < 3 {
         faults.push(format!("{} edges where the bosses meet the plate, not 3 or more", edges.len()));
     }
-    let mut blends = Vec::new();
-    for radius in [0.5, 1.0, 2.0, 3.0] {
-        blends.push(Blend {
-            name: "rounded",
-            added: None,
-            work: Work::Fillet(FilletAsk {
-                spans: Vec::new(),
-                partial: qymcad_kernel_port::FilletPartial::Whole,
-                overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
-                edges: EdgeChoice::Named { edges: edges.clone() },
-                radius: FilletRadius::Constant { radius: Length::mm(radius) },
-                chain: qymcad_kernel_port::ChainReach::Tangent,
-                corner: qymcad_kernel_port::FilletCorner::Ball,
-                section: qymcad_kernel_port::FilletSection::Circular,
-            }),
-        });
-    }
-    for bevel in bevels() {
-        let turned = match bevel.turned {
-            Turned::None => Vec::new(),
-            Turned::Every => edges.clone(),
-        };
-        blends.push(Blend {
-            name: bevel.name,
-            work: Work::Chamfer(ChamferAsk {
-                overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
-                edges: EdgeChoice::Named { edges: edges.clone() },
-                size: bevel.size,
-                sets: Vec::new(),
-                turned,
-                chain: qymcad_kernel_port::ChainReach::Tangent,
-                corner: bevel.corner,
-            }),
-            added: Some(bevel.added),
-        });
-    }
-    // and the part shelled 2 from the top of each boss in turn
-    for centre in centres {
-        let top = k.face(BOSSED[2], Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: centre.x, y: centre.y, z: 10.0 });
-        blends.push(Blend {
-            name: "shelled 2 from the top of a boss",
-            added: None,
-            work: Work::Shell(ShellAsk {
-                reach: qymcad_kernel_port::ChainReach::Asked,
-                thickness: Length::mm(2.0),
-                side: ShellSide::Inward,
-                open: vec![top],
-            }),
-        });
-    }
+    let blends = blends_of(&k, &edges, &centres);
     let bossed = k.volume(BOSSED[2]);
-    for (at, Blend { name, work, added }) in blends.into_iter().enumerate() {
+    let mut volumes: Vec<Option<f64>> = Vec::new();
+    for (at, Blend { name, work, added, like }) in blends.into_iter().enumerate() {
+        volumes.push(None);
         match k.apply(Ask::on(Lands { body: OUT, from: BOSSED[2] }, work, Intent::ChangesFaces)) {
             Err(refused) => faults.push(format!("{name} #{at}: refused {:?}; noted {:?}", refused.reason, k.notes())),
             Ok(landed) => {
@@ -304,6 +350,15 @@ fn faults_of(turn: Angle) -> Vec<String> {
                 let got = k.volume(OUT) - bossed;
                 if added.is_some_and(|want| (got - want).abs() > ADDED_WITHIN) {
                     faults.push(format!("{name} #{at}: added {got:.5} mm^3, not {added:?}"));
+                }
+                if let Like::Row { at: row } = like
+                    && let Some(Some(want)) = volumes.get(row)
+                    && (got - want).abs() > LIKE_WITHIN
+                {
+                    faults.push(format!("{name} #{at}: added {got:.5} mm^3, not the {want:.5} of row #{row}"));
+                }
+                if let Some(slot) = volumes.get_mut(at) {
+                    *slot = Some(got);
                 }
             }
         }

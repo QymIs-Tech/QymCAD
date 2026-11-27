@@ -1,5 +1,5 @@
 // THE CLEANING OF A RESULT: a face lying in two places taken apart into real ones (`qym_heal_pinched`, and the shared
-// `qym_heal_pinched_faces` a blend runs after it reshapes its result), faces narrower than a width taken out
+// `qym_heal_pinched_faces`), faces narrower than a width taken out
 // (`qym_heal_drop_slivers`), and a shape the check calls broken repaired (`qym_heal_fix`). Labels pass through the
 // record of every repair, so a repair never costs a reference.
 
