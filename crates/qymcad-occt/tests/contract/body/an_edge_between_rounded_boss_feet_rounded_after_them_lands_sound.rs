@@ -1,5 +1,5 @@
 //! AN EDGE BETWEEN ROUNDED BOSS FEET, ROUNDED AFTER THEM, LANDS SOUND: a triangle of side 60, 5 thick, a boss R6 12
-//! high on each corner, the three feet rounded R0.5, R1, R2 or R3 first, then the plate's front edge at z = 5 rounded
+//! high on each corner, its seam facing away from the middle of the plate, the three feet rounded R0.5, R1, R2 or R3 first, then the plate's front edge at z = 5 rounded
 //! R2 on its own - its stripe running on tangentially into the foot roundings. It lands a sound body taking material
 //! off, or is refused saying the largest radius its edge takes - or, taking none, that its ends run into the smooth
 //! junction of the feet's rounding, as they do; never landed broken. Reported behaviour: after the feet rounded R1 the
@@ -10,10 +10,10 @@
 use qymcad_curve2::wire::encode_curves;
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_kernel_port::{
-    Answer, BlendOverflow, BodyKey, Combine, EdgeChoice, EdgeTakes, Intent, LandingNote, PrismAsk, Question,
-    RefusalReason, TakesNothing, Validity, Work,
+    Answer, BlendOverflow, BodyKey, Combine, EdgeChoice, EdgeTakes, Intent, LandingNote, PrimitiveAsk, PrismAsk,
+    Question, RefusalReason, TakesNothing, Validity, Work,
 };
-use qymcad_math::{Point2, Point3};
+use qymcad_math::{Angle, Placement, Point2, Point3, Rotation3, Unit3};
 
 use crate::contract::cross_shapes::{fillet, with_overflow};
 use crate::contract::fixture::{Ask, Kernel, Lands, Rod, on_table, rod_at};
@@ -45,7 +45,16 @@ fn feet_rounded(k: &mut Kernel, feet: f64) {
     let mut from = 1;
     for corner in corners() {
         let at = Point3 { x: corner.x, y: corner.y, z: 0.0 };
-        let boss = rod_at(Rod { radius: BOSS, height: 12.0 }, at, Combine::Add);
+        // the seam of each boss faces away from the middle of the plate, not along the edge rounded after the feet
+        let away = Angle::radians((corner.y - 17.32).atan2(corner.x - 30.0));
+        let boss = match rod_at(Rod { radius: BOSS, height: 12.0 }, at, Combine::Add) {
+            Work::Primitive(PrimitiveAsk { shape, placement, combine }) => Work::Primitive(PrimitiveAsk {
+                shape,
+                placement: Placement { rotation: Rotation3::about(Unit3::Z, away), shift: placement.shift },
+                combine,
+            }),
+            other => other,
+        };
         k.apply(Ask::on(Lands { body: from + 1, from }, boss, Intent::AddsVolume)).expect("a boss");
         from += 1;
     }
