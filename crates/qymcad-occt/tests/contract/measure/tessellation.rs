@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use qymcad_curve2::thread::{ThreadSide, ThreadStandard};
 use qymcad_kernel_port::{
     Answer, BodyKey, BoxReading, Combine, EdgeChoice, FilletAsk, FilletRadius, Intent, NameId, PatternAsk, Question,
-    ShellAsk, ShellSide, Work,
+    ShellAsk, ShellSide, SurfaceKind, Work,
 };
 use qymcad_math::{Box3, Length, Placement, Point3, Unit3, Vec3};
 use qymcad_mesh::Built;
@@ -216,8 +216,11 @@ fn a_round_rim_eaten_across_its_width_is_one_round_face_and_the_volume_of_its_ha
     if !matches!(sound, Answer::Validity(qymcad_kernel_port::Validity::Sound)) {
         faults.push(format!("the rim rounded: {sound:?}"));
     }
-    let flat_tops =
-        k.faces(3).into_iter().filter(|f| f.normal.get().z > 1.0 - 1e-9 && (f.at.z - 20.0).abs() < 1e-6).count();
+    let flat_tops = k
+        .faces(3)
+        .into_iter()
+        .filter(|f| f.kind == SurfaceKind::Plane && f.normal.get().z > 1.0 - 1e-9 && (f.at.z - 20.0).abs() < 1e-6)
+        .count();
     if flat_tops != 0 {
         faults.push(format!("{flat_tops} faces still lie in the plane of the top"));
     }

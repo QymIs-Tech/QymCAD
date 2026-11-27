@@ -555,8 +555,7 @@ pub fn edges_lit(
 /// does not show `item`.
 #[must_use]
 pub fn faces_lit(scene: &Scene, item: ItemRef, names: &[qymcad_doc::NameId], role: OverlayRole) -> Option<Overlay> {
-    scene.item(item)?;
-    Some(Overlay::Faces { item, faces: names.to_vec(), role, cover: Cover::Tinted })
+    Lit { scene, role, sag: tol::SAG_MAX }.faces_named(item, names)
 }
 
 /// THE OVERLAYS OF THE SELECTION: what is selected and is not painted as selected by the scene's own look (a face, an

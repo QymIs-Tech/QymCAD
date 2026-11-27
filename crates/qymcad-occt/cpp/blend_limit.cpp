@@ -644,8 +644,9 @@ extern "C" QymStatus qym_blend_room(const QymContext* cx, const QymBlendLimitAsk
                         shared += touch_of(corners[j], 1.0);
                 if (w.width / shared < largest) {
                     largest = w.width / shared;
+                    // a face named by a role carries its source's name: only a face of its own name is told
                     const QymLabel* label = body.faces.Seek(face);
-                    narrow = label != nullptr ? label->name : QymName{0};
+                    narrow = label != nullptr && label->kind == QymLabelKind::Named ? label->name : QymName{0};
                 }
             }
             if (std::isfinite(largest)) rooms[i] = QymRoomOut{QymRoomTag::Holds, largest, narrow};

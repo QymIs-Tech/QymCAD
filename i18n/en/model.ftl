@@ -1043,7 +1043,6 @@ kernel-corner-setback-not-built = The corners cannot be set back { $setback }: n
 kernel-chamfer-reference-apart = The reference face does not border any of the chamfered edges. Pick a face beside an edge, or clear the reference face.
 # A chamfer refusal: the angle runs the bevel past the other face of an edge.
 kernel-chamfer-angle-open = At { $angle } the chamfer does not reach the other face of the edge. Make the angle smaller than { $most }.
-kernel-blend-stop-angle-varies = The blend stops inside a chain of tangent edges whose faces meet at { $least } to { $most }: its end is cut square only where the angle stays one. Take the whole chain, or stop where the angle stays.
 kernel-full-round-not-found = A full round needs a flat face between two flat faces that run the same way along it, as the top of a rib: pick the middle face of such a rib.
 # A fillet refusal: the faces of an edge rounded by a chord meet smoothly along it.
 kernel-chord-faces-tangent = The faces of an edge meet smoothly along it: no rounding there can be as wide as the chord. Round that edge by a radius, or leave it out.
@@ -1055,6 +1054,7 @@ kernel-chamfer-sizes-along-one-chain = Edges that go on smoothly from one anothe
 kernel-chamfer-mitre-not-built = A mitre is built where the chamfered edges meeting at a corner are straight or arcs round the axis of their faces, all going one way or two one way and one straight edge the other, and a bevel ends on a flat face. Choose another Corner, or chamfer these edges apart.
 # A refusal: the result was made sound only by a repair that left gaps wider than a result may hold.
 kernel-tolerance-over-ceiling = The result holds together only with gaps up to { $tolerance } micrometres; a result may hold at most { $ceiling } micrometres. Change the size or build it another way.
+# A refusal of the input: the body worked on is looser than a result may be, and the work builds on its copy held to the ceiling.
 kernel-body-too-loose = The body holds its edges up to { $tolerance } micrometres apart; an operation reads at most { $ceiling } micrometres. Repair the body or import it again with a finer tolerance.
 # An extrude refusal: the face it should reach up to is behind its start.
 kernel-face-not-ahead = The face the extrusion should reach does not lie ahead of the profile. Select a face in the direction of the extrusion, or flip the direction.

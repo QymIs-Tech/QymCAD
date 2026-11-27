@@ -192,6 +192,7 @@ The marks lit over the scene: what the pointer is over and what is picked, drawn
 - `impl Lit<'_>`
   - `pub(super) fn line(&self, points: Vec<Point3>) -> Overlay`
   - `pub(super) fn faces(&self, item: ItemRef, face: SubRef) -> Option<Overlay>`
+  - `pub(super) fn faces_named(&self, item: ItemRef, names: &[qymcad_doc::NameId]) -> Option<Overlay>`
   - `pub(super) fn body(&self, item: ItemRef) -> Option<Overlay>`
   - `pub(super) fn edge(&self, item: ItemRef, edge: SubRef) -> Option<Overlay>`
   - `pub(super) fn edge_named(&self, item: ItemRef, name: qymcad_doc::NameId) -> Option<Overlay>`

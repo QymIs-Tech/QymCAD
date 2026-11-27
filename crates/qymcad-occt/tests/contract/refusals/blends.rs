@@ -95,27 +95,6 @@ fn full_rounds() -> Vec<Row> {
     }]
 }
 
-/// The low line of a leaning slot rounded alone: it stops inside the chain of the rim, whose angle runs 80 to 100 deg.
-/// The low line of the leaning slot rounded R5, past what its faces hold: the exact construction of the limit is tried,
-/// and its prisms cut the stop at one angle where the rim's runs 80 to 100 deg.
-fn stop_angle_varies(k: &mut Kernel) -> Result<Landed, KernelRefusal> {
-    let low = leaning_slot(k);
-    k.apply(Ask::on(
-        Lands { body: OUT, from: OBTUSE },
-        Work::Fillet(FilletAsk {
-            spans: Vec::new(),
-            partial: qymcad_kernel_port::FilletPartial::Whole,
-            overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
-            edges: EdgeChoice::Named { edges: vec![low] },
-            radius: FilletRadius::Constant { radius: Length::mm(5.0) },
-            chain: qymcad_kernel_port::ChainReach::Asked,
-            corner: qymcad_kernel_port::FilletCorner::Ball,
-            section: qymcad_kernel_port::FilletSection::Circular,
-        }),
-        Intent::ChangesFaces,
-    ))
-}
-
 /// The rows a rounding reaches.
 fn roundings() -> Vec<Row> {
     vec![
@@ -180,7 +159,6 @@ fn roundings() -> Vec<Row> {
                 k.apply(Ask::on(Lands { body: OUT, from: OBTUSE }, work, Intent::ChangesFaces))
             },
         },
-        Row { reason: "BlendStopAngleVaries", run: stop_angle_varies },
         Row {
             reason: "ChordFacesTangent",
             run: |k| {

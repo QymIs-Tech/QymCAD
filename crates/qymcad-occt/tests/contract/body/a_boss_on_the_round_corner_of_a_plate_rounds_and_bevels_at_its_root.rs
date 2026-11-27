@@ -3,9 +3,9 @@
 //! touching them, and a boss R5 10 high united on each corner about the same centre. The wall of a boss and the round
 //! corner of the plate under it are one cylinder; the edge where each boss meets the top of the plate is an arc whose
 //! ends stand where that cylinder runs on, tangent, into the flat sides of the plate. The union stays within the
-//! tolerance held; the roots round at R0.5 to R3 and bevel at 0.5 to 2, and the part shells 2 from the top of each boss,
-//! the part turned every 30 deg about the origin so that the seams of the bosses stand on every share of their roots,
-//! the body sound, the blend ending against the sides.
+//! tolerance held; the roots round at R0.5 to R3 and bevel at 0.5 to 2, and the part shells 2 from the top of each
+//! boss, the part turned every 30 deg about the origin so that the seams of the bosses stand on every share of their
+//! roots, the body sound, the blend ending against the sides.
 
 use std::f64::consts::TAU;
 
@@ -238,8 +238,8 @@ fn bevels() -> Vec<Bevel> {
     ]
 }
 
-/// The blends of the roots `edges` of the part turned with its corners at `centres`, and the shells from the top of each
-/// boss.
+/// The blends of the roots `edges` of the part turned with its corners at `centres`, and the shells from the top of
+/// each boss.
 fn blends_of(k: &Kernel, edges: &[NameId], centres: &[Point2; 3]) -> Vec<Blend> {
     let mut blends = Vec::new();
     let rounding = |radius: FilletRadius, corner: qymcad_kernel_port::FilletCorner| {

@@ -81,11 +81,9 @@ QymStatus qym_stop_angle_held(const QymContext& cx, const QymShape& body, const 
             }
         }
         if (std::isfinite(least) && most - least > cx.tolerances.tangent) {
-            QymReasonFacts facts = qym_facts();
-            facts.blend_stop_angle_varies.least = least;
-            facts.blend_stop_angle_varies.most = most;
-            return qym_refuse_with(QymReason::BlendStopAngleVaries, facts, "blend/stop",
-                                   "the blend stops inside a tangent chain whose faces meet at varying angles");
+            return qym_blend_not_built("the faces of the chain meet at angles varying along it: the prisms of the "
+                                       "exact construction cut an end at one angle",
+                                       "blend/stop");
         }
     }
     return qym_ok();

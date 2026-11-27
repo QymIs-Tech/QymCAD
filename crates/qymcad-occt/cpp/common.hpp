@@ -1121,9 +1121,9 @@ double qym_tolerance_ceiling(const QymContext& cx, const TopoDS_Shape& source);
 /// and what. Defined in `heal.cpp`.
 QymStatus qym_refuse_over_ceiling(double tolerance, double ceiling, const char* step, const char* what);
 
-/// A COPY OF `source` HELD TO THE CEILING OF A RESULT: every tolerance of its elements limited to `tol::HELD`, the shape
-/// not checked - what an operation refused on a loose body is tried on, to tell whether the looseness is the cause.
-/// Defined in `heal.cpp`.
+/// A COPY OF `source` HELD TO THE CEILING OF A RESULT: every tolerance of its elements limited to `tol::HELD`, the
+/// shape not checked - what an operation refused on a loose body is tried on, to tell whether the looseness is the
+/// cause. Defined in `heal.cpp`.
 QymShape qym_held_copy(const QymContext& cx, const QymShape& source);
 
 /// Whose tolerance stands past the ceiling: the result an operation made, or the body it was handed.

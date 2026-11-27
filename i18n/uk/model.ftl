@@ -1060,7 +1060,6 @@ kernel-corner-setback-not-built = Кути не стають на відступ
 kernel-chamfer-reference-apart = Опорна грань не прилягає до жодного ребра фаски. Виберіть грань біля ребра або зніміть опорну грань.
 # A chamfer refusal: the angle runs the bevel past the other face of an edge.
 kernel-chamfer-angle-open = За кута { $angle } фаска не доходить до другої грані ребра. Задайте кут менший за { $most }.
-kernel-blend-stop-angle-varies = Заокруглення обривається всередині ланцюжка дотичних ребер, грані якого сходяться під кутом від { $least } до { $most }: торець рівний лише там, де кут сталий. Візьміть увесь ланцюжок або зупиніться там, де кут сталий.
 kernel-full-round-not-found = Повному заокругленню потрібна пласка грань між двома пласкими гранями, що йдуть уздовж неї в один бік, як верх ребра жорсткості: виберіть середню грань такого ребра.
 # A fillet refusal: the faces of an edge rounded by a chord meet smoothly along it.
 kernel-chord-faces-tangent = Грані ребра сходяться гладко на його протязі: заокруглення там не може бути завширшки з хорду. Заокругліть це ребро радіусом або вилучіть його.

@@ -1112,7 +1112,6 @@ kernel-corner-setback-not-built = Углы не встают на отступе
 kernel-chamfer-reference-apart = Опорная грань не прилегает ни к одному ребру фаски. Выберите грань у ребра или снимите опорную грань.
 # A chamfer refusal: the angle runs the bevel past the other face of an edge.
 kernel-chamfer-angle-open = При угле { $angle } фаска не доходит до второй грани ребра. Задайте угол меньше { $most }.
-kernel-blend-stop-angle-varies = Скругление обрывается внутри цепочки касательных рёбер, грани которой сходятся под углом от { $least } до { $most }: торец ровный только там, где угол постоянен. Возьмите всю цепочку или остановитесь там, где угол постоянен.
 kernel-full-round-not-found = Полному скруглению нужна плоская грань между двумя плоскими гранями, идущими вдоль неё в одну сторону, как верх ребра жёсткости: выберите среднюю грань такого ребра.
 # A fillet refusal: the faces of an edge rounded by a chord meet smoothly along it.
 kernel-chord-faces-tangent = Грани ребра сходятся гладко на его протяжении: скругление там не может быть шириной в хорду. Скруглите это ребро радиусом или исключите его.

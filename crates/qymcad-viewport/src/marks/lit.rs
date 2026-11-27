@@ -27,8 +27,12 @@ impl Lit<'_> {
     }
 
     pub(super) fn faces(&self, item: ItemRef, face: SubRef) -> Option<Overlay> {
+        self.faces_named(item, &[face.name()])
+    }
+
+    pub(super) fn faces_named(&self, item: ItemRef, names: &[qymcad_doc::NameId]) -> Option<Overlay> {
         self.scene.item(item)?;
-        Some(Overlay::Faces { item, faces: vec![face.name()], role: self.role, cover: Cover::Tinted })
+        Some(Overlay::Faces { item, faces: names.to_vec(), role: self.role, cover: Cover::Tinted })
     }
 
     pub(super) fn body(&self, item: ItemRef) -> Option<Overlay> {

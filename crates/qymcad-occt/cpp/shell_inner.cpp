@@ -18,6 +18,7 @@
 #include <TopoDS_Solid.hxx>
 #include <gp_Pnt2d.hxx>
 
+#include <map>
 #include <optional>
 #include <vector>
 
@@ -251,8 +252,10 @@ InnerRounded qym_inner_rounded(const QymContext& cx, const InnerAsk& ask) {
     const QymRecipe walls = ask.spec.recipe;
     spec.recipe = [&](QymShape& made, QymCounters& next) {
         if (walls) walls(made, next);
+        // the pieces of one inner edge rounded apart are pieces of one face, numbered on across them
+        std::map<uint64_t, uint32_t> pieces;
         for (const InnerLabel& one : labels) {
-            uint32_t piece = 0;
+            uint32_t& piece = pieces[one.label.name.bits];
             for (QymShapeList::Iterator f(fillet.Generated(one.edge)); f.More(); f.Next())
                 if (!f.Value().IsNull() && f.Value().ShapeType() == TopAbs_FACE)
                     qym_give_piece(made, f.Value(), one.label, piece);

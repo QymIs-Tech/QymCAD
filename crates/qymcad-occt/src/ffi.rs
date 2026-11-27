@@ -131,12 +131,12 @@ pub(crate) use codes::{
     QymSide, QymSizeName, QymSurfaceKind, QymUpToWay, QymValidity, QymWay,
 };
 pub(crate) use facts::{
-    QymAngleFacts, QymAngleOpenFacts, QymAngleSpreadFacts, QymBeyondFacts, QymBoundaryFacts, QymCeilingFacts,
-    QymFaceFacts, QymFilletTooBigFacts, QymFreeFacts, QymHelixStageFacts, QymInputFacts, QymLegFacts, QymLostFacts,
-    QymNamedFacts, QymOverRoundFacts, QymPathFaultFacts, QymPieceCountFacts, QymPushStageFacts, QymRadiusFacts,
-    QymReasonFacts, QymRecessFacts, QymRecogniseStageFacts, QymScopeFacts, QymSectionFacts, QymSectionsFacts,
-    QymShellStageFacts, QymShellsFacts, QymSizeAgainstFacts, QymSizeFacts, QymSolidMissingFacts, QymStartsFacts,
-    QymVolumeFacts, QymWireVersionFacts,
+    QymAngleFacts, QymAngleOpenFacts, QymBeyondFacts, QymBoundaryFacts, QymCeilingFacts, QymFaceFacts,
+    QymFilletTooBigFacts, QymFreeFacts, QymHelixStageFacts, QymInputFacts, QymLegFacts, QymLostFacts, QymNamedFacts,
+    QymOverRoundFacts, QymPathFaultFacts, QymPieceCountFacts, QymPushStageFacts, QymRadiusFacts, QymReasonFacts,
+    QymRecessFacts, QymRecogniseStageFacts, QymScopeFacts, QymSectionFacts, QymSectionsFacts, QymShellStageFacts,
+    QymShellsFacts, QymSizeAgainstFacts, QymSizeFacts, QymSolidMissingFacts, QymStartsFacts, QymVolumeFacts,
+    QymWireVersionFacts,
 };
 pub(crate) use profile::{
     QymBlockSize, QymConeSize, QymCylinderSize, QymEdgeShape, QymEdgesPath, QymHoleAsk, QymHoleDepth, QymHoleTool,
@@ -249,8 +249,6 @@ facts_of! {
     chamfer_reference_apart: QymFaceFacts;
     /// The facts of `ChamferAngleOpen`.
     chamfer_angle_open: QymAngleOpenFacts;
-    /// The facts of `BlendStopAngleVaries`.
-    blend_stop_angle_varies: QymAngleSpreadFacts;
     /// The facts of `BlendVolumeWrong`.
     blend_volume_wrong: QymVolumeFacts;
     /// The facts of `ShellThicknessOverRound`.

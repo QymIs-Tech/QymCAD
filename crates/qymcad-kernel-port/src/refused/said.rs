@@ -88,7 +88,6 @@ impl RefusalReason {
             RefusalReason::ChamferSizesAlongOneChain => key!("kernel-chamfer-sizes-along-one-chain"),
             RefusalReason::ChamferMitreNotBuilt => key!("kernel-chamfer-mitre-not-built"),
             RefusalReason::ChamferAngleOpen { .. } => key!("kernel-chamfer-angle-open"),
-            RefusalReason::BlendStopAngleVaries { .. } => key!("kernel-blend-stop-angle-varies"),
             RefusalReason::FullRoundNotFound => key!("kernel-full-round-not-found"),
             RefusalReason::BrokenSolid => key!("kernel-broken-solid"),
             RefusalReason::MeshNotSewn => key!("kernel-mesh-not-sewn"),
@@ -169,9 +168,6 @@ impl Said for RefusalReason {
             RefusalReason::CornerSetbackNotBuilt { setback } => phrase.with("setback", length(*setback)),
             RefusalReason::ChamferAngleOpen { angle, most } => {
                 phrase.with("angle", degrees(*angle)).with("most", degrees(*most))
-            }
-            RefusalReason::BlendStopAngleVaries { least, most } => {
-                phrase.with("least", degrees(*least)).with("most", degrees(*most))
             }
             RefusalReason::ToleranceOverCeiling { tolerance, ceiling }
             | RefusalReason::BodyTooLoose { tolerance, ceiling } => {
@@ -356,7 +352,6 @@ impl Said for RefusalReason {
             | RefusalReason::CornerSetbackNotBuilt { .. }
             | RefusalReason::ChamferReferenceApart { .. }
             | RefusalReason::ChamferAngleOpen { .. }
-            | RefusalReason::BlendStopAngleVaries { .. }
             | RefusalReason::FullRoundNotFound
             | RefusalReason::ChordFacesTangent
             | RefusalReason::FilletRadiiAlongOneChain

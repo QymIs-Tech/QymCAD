@@ -759,7 +759,8 @@ extern "C" QymStatus qym_build_shell(const QymContext* cx, const QymShellAsk* as
         // tell the cause: built there, the looseness of the body refuses it; not built there either, the wall itself (a
         // box of 10 walled 6 inward is no wall on any body, its tolerance whatever)
         const double loose = qym_largest_tolerance(body.shape);
-        if (qym_is_ok(first) || loose <= cx->tolerances.held) return first;
+        // only a wall the offset did not build is tried so: a face lost or a stop asked is no question of looseness
+        if (qym_is_ok(first) || loose <= cx->tolerances.held || first.reason != QymReason::ShellNotBuilt) return first;
         QymShape* tried = nullptr;
         QymShellNotes tried_notes{0};
         const QymStatus held = wall_on(*cx, *ask, qym_held_copy(*cx, *ask->source), &tried, &tried_notes);

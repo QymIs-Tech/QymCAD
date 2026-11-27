@@ -47,7 +47,8 @@ QymShapeList qym_rounding_sides(const QymContext& cx, const QymShapeAncestors& f
         if (BRep_Tool::Degenerated(edge) || !faces_of.Contains(edge)) continue;
         for (QymShapeList::Iterator it(faces_of.FindFromKey(edge)); it.More(); it.Next()) {
             if (it.Value().IsSame(face) || seen.Contains(it.Value())) continue;
-            if (tangent_along(cx, edge, face, TopoDS::Face(it.Value())) && seen.Add(it.Value())) sides.Append(it.Value());
+            if (tangent_along(cx, edge, face, TopoDS::Face(it.Value())) && seen.Add(it.Value()))
+                sides.Append(it.Value());
         }
     }
     return sides;

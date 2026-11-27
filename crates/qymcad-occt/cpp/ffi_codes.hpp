@@ -96,7 +96,7 @@ enum class QymReason : uint32_t {
     FileWriteFailed = 82,  ///< `ExchangeError::WriteFailed`: the writer failed.
     FilletRadiiAlongOneChain = 83,  ///< `RefusalReason::FilletRadiiAlongOneChain`.
     ChamferSizesAlongOneChain = 84,  ///< `RefusalReason::ChamferSizesAlongOneChain`.
-    BlendStopAngleVaries = 85,  ///< `RefusalReason::BlendStopAngleVaries`.
+    // 85 is retired: a stop inside a tangent chain is cut flat, whatever angle its faces meet at
     FullRoundNotFound = 86,  ///< `RefusalReason::FullRoundNotFound`.
     LoftHolesUnmatched = 87,  ///< `RefusalReason::LoftHolesUnmatched`.
     BodyTooLoose = 88,  ///< `RefusalReason::BodyTooLoose`.

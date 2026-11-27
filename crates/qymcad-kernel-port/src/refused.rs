@@ -566,14 +566,6 @@ pub enum RefusalReason {
         /// The angle between the faces of the edge.
         most: Angle,
     },
-    /// A blend of the edges picked only stops inside their tangent chain, and the angle between the faces of the chain
-    /// runs from `least` to `most` along it: the end of a blend is cut square only where that angle stays one.
-    BlendStopAngleVaries {
-        /// The least angle between the faces along the chain.
-        least: Angle,
-        /// The most.
-        most: Angle,
-    },
     /// A full round found no face between two sides to replace: the faces asked share no flat face whose two flat
     /// neighbours run the same way along it, as the faces of a rib do.
     FullRoundNotFound,
@@ -755,7 +747,6 @@ impl RefusalReason {
             | RefusalReason::ChamferSizesAlongOneChain
             | RefusalReason::ChamferReferenceApart { .. }
             | RefusalReason::ChamferAngleOpen { .. }
-            | RefusalReason::BlendStopAngleVaries { .. }
             | RefusalReason::FullRoundNotFound
             | RefusalReason::ToleranceOverCeiling { .. }
             | RefusalReason::BodyTooLoose { .. }

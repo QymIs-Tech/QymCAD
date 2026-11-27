@@ -1036,7 +1036,6 @@ kernel-corner-setback-not-built = Бұрыштар { $setback } шегінісп
 kernel-chamfer-reference-apart = Тірек беті фасканың бірде-бір қырына жанаспайды. Қыр жанындағы бетті таңдаңыз немесе тірек бетін алыңыз.
 # A chamfer refusal: the angle runs the bevel past the other face of an edge.
 kernel-chamfer-angle-open = { $angle } бұрышында фаска қырдың екінші бетіне жетпейді. Бұрышты { $most } мәнінен кіші етіп беріңіз.
-kernel-blend-stop-angle-varies = Жанама қырлар тізбегінің ішінде дөңгелету үзіледі, оның беттері { $least } мен { $most } аралығындағы бұрышпен түйіседі: шеті бұрыш тұрақты жерде ғана тегіс. Бүкіл тізбекті алыңыз немесе бұрыш тұрақты жерде тоқтаңыз.
 kernel-full-round-not-found = Толық дөңгелетуге бойымен бір бағытта жүретін екі жазық беттің арасындағы жазық бет керек, қаттылық қабырғасының үсті сияқты: сондай қабырғаның ортаңғы бетін таңдаңыз.
 # A fillet refusal: the faces of an edge rounded by a chord meet smoothly along it.
 kernel-chord-faces-tangent = Қырдың беттері оның бойында тегіс түйіседі: ондағы дөңгелектеу хорда енінде бола алмайды. Бұл қырды радиуспен дөңгелектеңіз немесе алып тастаңыз.

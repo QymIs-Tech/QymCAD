@@ -219,10 +219,6 @@ fn reason_of(status: &QymStatus, reason: QymReason) -> Option<RefusalReason> {
             let facts = status.chamfer_angle_open();
             RefusalReason::ChamferAngleOpen { angle: Angle::radians(facts.angle), most: Angle::radians(facts.most) }
         }
-        QymReason::BlendStopAngleVaries => {
-            let facts = status.blend_stop_angle_varies();
-            RefusalReason::BlendStopAngleVaries { least: Angle::radians(facts.least), most: Angle::radians(facts.most) }
-        }
         QymReason::FullRoundNotFound => RefusalReason::FullRoundNotFound,
         QymReason::ToleranceOverCeiling => {
             let facts = status.tolerance_over_ceiling();

@@ -114,17 +114,6 @@ pub(crate) struct QymFaceFacts {
 }
 layout!(QymFaceFacts, size 8, align 8, face @ 0);
 
-/// The payload of `BlendStopAngleVaries`.
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct QymAngleSpreadFacts {
-    /// The least angle between the faces along the chain, radians.
-    pub(crate) least: f64,
-    /// The most, radians.
-    pub(crate) most: f64,
-}
-layout!(QymAngleSpreadFacts, size 16, align 8, least @ 0, most @ 8);
-
 /// The payload of `ChamferAngleOpen`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -372,8 +361,6 @@ pub(crate) union QymReasonFacts {
     pub(crate) chamfer_reference_apart: QymFaceFacts,
     /// `ChamferAngleOpen`.
     pub(crate) chamfer_angle_open: QymAngleOpenFacts,
-    /// `BlendStopAngleVaries`.
-    pub(crate) blend_stop_angle_varies: QymAngleSpreadFacts,
     /// `BlendVolumeWrong`.
     pub(crate) blend_volume_wrong: QymVolumeFacts,
     /// `ShellThicknessOverRound`.

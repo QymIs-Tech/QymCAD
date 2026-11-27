@@ -100,9 +100,9 @@ fn a_bevel_the_kernel_does_not_build_says_where_it_stopped() {
 }
 
 /// A ROUNDING OF THE TEE ALONE LANDS SOUND OR IS A BLEND NOT BUILT, said in words: one upper edge of a tee of two
-/// cylinders of R5 rounded R5 alone (the edges picked only) stops inside the chain of the tee, whose faces meet at 193 to
-/// 269 deg along it - cut flat across the spine where the kernel builds it, as a pro-CAD stops a blend, or refused as an
-/// edge that takes no radius; never refused for the angle of its stop, never as a fault of the kernel.
+/// cylinders of R5 rounded R5 alone (the edges picked only) stops inside the chain of the tee, whose faces meet at 193
+/// to 269 deg along it - cut flat across the spine where the kernel builds it, as a pro-CAD stops a blend, or refused
+/// as an edge that takes no radius; never refused for the angle of its stop, never as a fault of the kernel.
 #[test]
 fn a_rounding_of_the_tee_alone_lands_sound_or_is_refused_as_not_built_and_never_as_a_fault() {
     let mut k = Kernel::new();

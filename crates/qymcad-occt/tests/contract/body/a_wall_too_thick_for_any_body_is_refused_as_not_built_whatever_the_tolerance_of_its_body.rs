@@ -1,8 +1,8 @@
 //! A WALL TOO THICK FOR ANY BODY IS REFUSED AS NOT BUILT WHATEVER THE TOLERANCE OF ITS BODY: an open box of 10 and its
 //! lid, lifted or slid by a gap g, stitched across a gap G into one solid holding 1.05 g, then walled 6 inward from its
-//! bottom - the walls of the four sides cross inside a box of 10 on any body, so the refusal is `ShellNotBuilt` at every
-//! g, past the ceiling of a result's tolerance (1e-3) or under it; the looseness of the body is said only where the
-//! wall builds on its copy held to that ceiling. The block itself, not stitched, is refused alike.
+//! bottom - the walls of the four sides cross inside a box of 10 on any body, so the refusal is `ShellNotBuilt` at
+//! every g, past the ceiling of a result's tolerance (1e-3) or under it; the looseness of the body is said only where
+//! the wall builds on its copy held to that ceiling. The block itself, not stitched, is refused alike.
 
 use qymcad_kernel_port::{
     Answer, BodyKey, FaceSet, Intent, NameId, Question, RefusalReason, ShellAsk, ShellSide, StitchAsk, Work,

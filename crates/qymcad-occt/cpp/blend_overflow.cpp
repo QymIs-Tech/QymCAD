@@ -70,8 +70,7 @@ QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, Qym
     job.kept_on_surface.clear();
     job.overflow = QymOverflow::KeepSurface;
     const QymStatus kept = blend_once(cx, handed, job, out, faults);
-    // built kept to the surface and refused for its stop: the stop is what the person mends, not the roll
-    if (qym_is_ok(kept) || kept.reason == QymReason::BlendStopAngleVaries) return kept;
+    if (qym_is_ok(kept)) return kept;
     std::copy(said.begin(), said.end(), faults);
     job.overflow = QymOverflow::Auto;
     return rolled;

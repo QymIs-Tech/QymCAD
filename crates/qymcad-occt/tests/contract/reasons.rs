@@ -92,7 +92,6 @@ pub(crate) fn tag(reason: &RefusalReason) -> &'static str {
         RefusalReason::ChamferSizesAlongOneChain => "ChamferSizesAlongOneChain",
         RefusalReason::ChamferMitreNotBuilt => "ChamferMitreNotBuilt",
         RefusalReason::ChamferAngleOpen { .. } => "ChamferAngleOpen",
-        RefusalReason::BlendStopAngleVaries { .. } => "BlendStopAngleVaries",
         RefusalReason::FullRoundNotFound => "FullRoundNotFound",
     }
 }
@@ -185,6 +184,5 @@ pub(crate) const ALL: &[&str] = &[
     "ChamferMitreNotBuilt",
     "FilletRadiiAlongOneChain",
     "ChamferSizesAlongOneChain",
-    "BlendStopAngleVaries",
     "FullRoundNotFound",
 ];
