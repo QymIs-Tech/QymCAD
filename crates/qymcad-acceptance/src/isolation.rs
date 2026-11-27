@@ -82,23 +82,23 @@ impl MemorySource {
 }
 
 /// WHEN THE MEMORY OF A CHILD IS LOOKED AT: the first wait, then once the time between two looks of its source has
-/// gone by.
+/// gone by. Kept in the time since the child started.
 struct MemoryLooks {
     every: Duration,
-    next: Instant,
+    next: Duration,
 }
 
 impl MemoryLooks {
-    fn new(source: MemorySource, now: Instant) -> Self {
-        Self { every: source.every(), next: now }
+    fn new(source: MemorySource) -> Self {
+        Self { every: source.every(), next: Duration::ZERO }
     }
 
-    /// Whether a look is due at `now`; a look answered yes sets the next.
-    fn due(&mut self, now: Instant) -> bool {
-        if now < self.next {
+    /// Whether a look is due `since` the child started; a look answered yes sets the next.
+    fn due(&mut self, since: Duration) -> bool {
+        if since < self.next {
             return false;
         }
-        self.next = now + self.every;
+        self.next = since + self.every;
         true
     }
 }
@@ -198,7 +198,7 @@ pub fn apart(path: &str, budget: Duration, memory: u64, env: &[Setting]) -> Resu
     let mut child = command.stdout(file.try_clone().expect("the log is shared by both streams")).stderr(file).spawn().expect("the check's own process starts");
     let started = Instant::now();
     let source = MemorySource::here();
-    let mut looks = MemoryLooks::new(source, started);
+    let mut looks = MemoryLooks::new(source);
     let ended = loop {
         if let Some(status) = child.try_wait().expect("the child is waited on") {
             break Ended::Finished(status);
@@ -208,7 +208,7 @@ pub fn apart(path: &str, budget: Duration, memory: u64, env: &[Setting]) -> Resu
             let _ = child.wait();
             break Ended::PastTime;
         }
-        if let Some(held) = looks.due(Instant::now()).then(|| source.resident_mb(child.id())).flatten().filter(|mb| *mb > memory) {
+        if let Some(held) = looks.due(started.elapsed()).then(|| source.resident_mb(child.id())).flatten().filter(|mb| *mb > memory) {
             let _ = child.kill();
             let _ = child.wait();
             break Ended::PastMemory(held);
@@ -258,9 +258,8 @@ mod tests {
 
     /// The looks a second of the runner's 20 ms waits takes at the memory of a child, read from `source`.
     fn looks_in_a_second(source: super::MemorySource) -> usize {
-        let start = std::time::Instant::now();
-        let mut looks = super::MemoryLooks::new(source, start);
-        (0..50).filter(|tick| looks.due(start + Duration::from_millis(20 * tick))).count()
+        let mut looks = super::MemoryLooks::new(source);
+        (0..50).filter(|tick| looks.due(Duration::from_millis(20 * tick))).count()
     }
 
     /// WHERE A LOOK COSTS A PROCESS IT IS TAKEN A FEW TIMES A SECOND, not at every wait. Reported behaviour: on macOS
