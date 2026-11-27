@@ -4,7 +4,8 @@
 //! front face - the fillet at 70 with its surface kept, whose cylinder leaves nothing of the block: past a face it
 //! rolls on its far edge kept on its edge, and is cut by the face beyond kept on its surface - the edge the refusal
 //! names stands lit in the colour of a refusal said in words (the fillet refused as past its faces, the chamfer as a
-//! leg too big, the edge named by the kernel); brought back to 2, the light goes.
+//! leg too big, the edge named by the kernel); brought back to 2, the light goes. A ROUNDING REFUSED FOR A FACE TOO
+//! NARROW LIGHTS THAT FACE: the front face 10 high tinted in the colour of a refusal at R70.
 
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point3;
@@ -130,6 +131,58 @@ fn a_blend_refused_lights_the_edge_it_names_in_the_colour_of_a_refusal() {
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// The middle of the front face of the block, 10 high: the face a rounding of the top front edge past 10 does not fit.
+const FRONT_MIDDLE: Point3 = Point3 { x: 20.0, y: 0.0, z: 5.0 };
+
+/// How far the colour of a pixel stands from `colour`: the largest of its channels apart.
+fn apart(pixel: Rgba8, colour: egui::Color32) -> u8 {
+    pixel.r.abs_diff(colour.r()).max(pixel.g.abs_diff(colour.g())).max(pixel.b.abs_diff(colour.b()))
+}
+
+/// The pixel of the window at the middle of the front face, the fillet's radius typed as `size`.
+fn front_at(driver: &mut Driver, size: &str) -> Rgba8 {
+    driver.type_field(&FieldKey::of(code!("radius")), size).expect("the radius typed");
+    driver.settle().expect("the trial answered");
+    driver.frames_seen(FRAMES_AFTER, |_| {});
+    let at = driver.on_screen(FRONT_MIDDLE).expect("the front face on the screen");
+    let picture = driver.harness().window_picture().expect("a picture of the window").picture;
+    let pixel = |points: f32| {
+        qymcad_value::grid_cell(f64::from(points), qymcad_value::CellSide::UNIT)
+            .and_then(|n| u32::try_from(n).ok())
+            .unwrap_or(0)
+    };
+    let column = pixel(at.x);
+    let row = pixel(at.y);
+    picture.at(PixelAt { column, row }).expect("a pixel at the front face")
+}
+
+/// A ROUNDING REFUSED FOR A FACE TOO NARROW LIGHTS THAT FACE: the top front edge of the block rounded R70 kept on its
+/// surface is refused as past what its faces hold, the front face 10 high named the face too narrow - the front face
+/// stands tinted in the colour of a refusal, as a pro-CAD shows the face a rounding does not fit; at R2 it is not.
+#[test]
+fn a_rounding_refused_for_a_face_too_narrow_lights_that_face_in_the_colour_of_a_refusal() {
+    let mut driver = start("refused-face-lit");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let refusal = crate::sketch::role_colour(&driver, qymcad_scheme::Role::ErrorMild);
+    let tool = driver.tool("part", code!("fillet")).expect("the fillet");
+    driver.take(&tool).expect("taken");
+    driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the top front edge clicked");
+    driver.settle().expect("settled");
+    kept_on_surface(&mut driver);
+    let off = driver.on_screen(OFF_THE_BODY).expect("a place off the body on the screen");
+    driver.rest_over(off);
+    let held = front_at(&mut driver, "2");
+    let refused = front_at(&mut driver, "70");
+    driver.quit();
+    // tinted toward the colour of a refusal: nearer it by a quarter of the way at least
+    let before = apart(held, refusal);
+    let now = apart(refused, refusal);
+    assert!(
+        u32::from(now) * 4 <= u32::from(before) * 3,
+        "the front face at R2 {held:?}, at R70 {refused:?}, the colour of a refusal {refusal:?}"
+    );
 }
 
 /// The middle three quarters of the top left line of the block with its front uprights rounded R3 (`part_reach`):

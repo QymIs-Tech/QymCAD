@@ -167,6 +167,9 @@ pub struct FilletEdgeIssue {
     pub edge: NameId,
     /// What it takes.
     pub takes: EdgeTakes,
+    /// The face beside it too narrow for the radius, where the faces were measured: the one the window lights at the
+    /// refusal, as a pro-CAD shows the face a rounding does not fit.
+    pub narrow: Option<NameId>,
 }
 
 /// The step of a shell that did not come out.
@@ -656,6 +659,24 @@ pub enum RefusalReason {
 }
 
 impl RefusalReason {
+    /// THE FACES A REFUSAL NAMES: the faces too narrow for the radius a fillet refused, where they were measured; none
+    /// for any other refusal. What the view lights over the body a tool was refused on, as a pro-CAD shows the face a
+    /// rounding does not fit.
+    #[must_use]
+    pub fn faces(&self) -> Vec<NameId> {
+        if let RefusalReason::FilletRadiusTooBig { issues, .. } = self {
+            let mut faces: Vec<NameId> = Vec::new();
+            for face in issues.iter().filter_map(|i| i.narrow) {
+                if !faces.contains(&face) {
+                    faces.push(face);
+                }
+            }
+            faces
+        } else {
+            Vec::new()
+        }
+    }
+
     /// THE EDGES A REFUSAL NAMES: the edges of a fillet that refused its radius, and the edges the kernel named of a
     /// blend it did not build; none for any other refusal. What the view lights over the body a tool was refused on.
     #[must_use]

@@ -605,8 +605,8 @@ fn past_room(edges: &[NameId], rooms: &[Room], radius: Length) -> Vec<FilletEdge
         .iter()
         .zip(rooms)
         .filter_map(|(edge, room)| match room {
-            Room::Holds { largest } if !steps_within(Against { asked: radius, largest: *largest }) => {
-                Some(FilletEdgeIssue { edge: *edge, takes: EdgeTakes::UpTo { radius: *largest } })
+            Room::Holds { largest, narrow } if !steps_within(Against { asked: radius, largest: *largest }) => {
+                Some(FilletEdgeIssue { edge: *edge, takes: EdgeTakes::UpTo { radius: *largest }, narrow: *narrow })
             }
             Room::Holds { .. } | Room::Unbounded => None,
         })

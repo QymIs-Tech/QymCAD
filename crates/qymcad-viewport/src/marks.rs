@@ -551,6 +551,14 @@ pub fn edges_lit(
     names.iter().filter_map(|name| light.edge_named(item, *name)).collect()
 }
 
+/// The faces `names` of `item` lit in the meaning `role`, tinted as a pick of a face lights it; none where the scene
+/// does not show `item`.
+#[must_use]
+pub fn faces_lit(scene: &Scene, item: ItemRef, names: &[qymcad_doc::NameId], role: OverlayRole) -> Option<Overlay> {
+    scene.item(item)?;
+    Some(Overlay::Faces { item, faces: names.to_vec(), role, cover: Cover::Tinted })
+}
+
 /// THE OVERLAYS OF THE SELECTION: what is selected and is not painted as selected by the scene's own look (a face, an
 /// edge or a vertex of a body, a datum, a thing of a sketch, a whole body, every body of a component), in the colour
 /// of the selection.

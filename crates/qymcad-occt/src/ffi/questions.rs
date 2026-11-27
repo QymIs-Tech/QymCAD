@@ -38,7 +38,7 @@ layout!(
     wires @ 32
 );
 
-/// `qym_blend_room`: what the faces beside one edge asked hold of a rounding.
+/// `qym_blend_room`: what the faces beside one edge asked hold of a rounding, and the face that holds the least.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct QymRoomOut {
@@ -46,8 +46,10 @@ pub(crate) struct QymRoomOut {
     pub(crate) tag: Code<QymRoomTag>,
     /// The largest radius the faces hold, mm, where measured.
     pub(crate) largest: f64,
+    /// The name of the face that holds the least; bits 0 where it is not told.
+    pub(crate) narrow: QymName,
 }
-layout!(QymRoomOut, size 16, align 8, tag @ 0, largest @ 8);
+layout!(QymRoomOut, size 24, align 8, tag @ 0, largest @ 8, narrow @ 16);
 
 /// `qym_ask_tolerance`: the largest tolerance of a shape.
 #[repr(C)]

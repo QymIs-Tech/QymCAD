@@ -155,8 +155,13 @@ pub(super) fn one_by_one(
     let step = "fillet/one-by-one";
     let refusing = refusing_alone(on, chosen, radius, suspects)?;
     let up_to = takes_of(on, chosen, &refusing, radius, known)?;
-    let issues: Vec<FilletEdgeIssue> =
-        refusing.iter().zip(up_to).map(|(edge, takes)| FilletEdgeIssue { edge: *edge, takes }).collect();
+    // the face too narrow for an edge, where its faces were measured
+    let narrow = |edge: NameId| known.iter().find(|k| k.edge == edge).and_then(|k| k.narrow);
+    let issues: Vec<FilletEdgeIssue> = refusing
+        .iter()
+        .zip(up_to)
+        .map(|(edge, takes)| FilletEdgeIssue { edge: *edge, takes, narrow: narrow(*edge) })
+        .collect();
     if issues.is_empty() {
         return each_alone(on, chosen, radius, known);
     }

@@ -50,7 +50,7 @@ pub use event::{BoxDone, ClickAt, ClickCount, DragAt, DragPhase, MenuAt, ScreenM
 pub use frame::{ViewportHand, ViewportMemory, viewport_frame};
 pub use handles::{TOOL_HANDLES, ToolHandles};
 pub use marks::{
-    Argue, BasePlanes, HitLight, MarksAsk, MarksView, PointsJudged, edges_lit, hit_overlays, middle_marks,
+    Argue, BasePlanes, HitLight, MarksAsk, MarksView, PointsJudged, edges_lit, faces_lit, hit_overlays, middle_marks,
     picked_overlays, scene_overlays, snap_overlays,
 };
 pub use other::{OtherAsked, OtherStep};

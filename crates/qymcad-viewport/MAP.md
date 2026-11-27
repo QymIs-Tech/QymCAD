@@ -283,6 +283,7 @@ THE PRODUCER of the overlays of the scene: what the 3D view draws over the bodie
 - `pub struct HitLight` - How a thing under the pointer lights: in what meaning, in which view, with the sag the view draws curves with.
 - `pub fn hit_overlays(scene: &Scene, hit: &Hit, how: HitLight, layouts: &[&dyn HitLayout]) -> OverlayList` - THE OVERLAYS OF WHAT LIGHTS: `hit` drawn in `role` over the scene, as `view` shows it - a face or a body filled, an edge, an axis or a curve of a sketch along its line, a plane by its square, a closed contour by its outline, a point by a dot, an element of a layout by its shape.
 - `pub fn edges_lit(scene: &Scene, item: ItemRef, names: &[qymcad_doc::NameId], role: OverlayRole, sag: qymcad_math::Length) -> Vec<Overlay>` - The edges `names` of `item` lit in the meaning `role`, each as a pick of it lights it; an edge the scene does not show lights nothing.
+- `pub fn faces_lit(scene: &Scene, item: ItemRef, names: &[qymcad_doc::NameId], role: OverlayRole) -> Option<Overlay>` - The faces `names` of `item` lit in the meaning `role`, tinted as a pick of a face lights it; none where the scene does not show `item`.
 - `pub fn picked_overlays(scene: &Scene, picked: &[Picked], sag: qymcad_math::Length) -> OverlayList` - THE OVERLAYS OF THE SELECTION: what is selected and is not painted as selected by the scene's own look (a face, an edge or a vertex of a body, a datum, a thing of a sketch, a whole body, every body of a component), in the colour of the selection.
 
 ## `qymcad_viewport::navigate`
@@ -386,7 +387,7 @@ The overlays of the tool in hand. The one job owned here: what the tool's own st
 - `fn items_once<'a>(picks: impl Iterator<Item = &'a qymcad_select::Picked>) -> Vec<qymcad_doc::ItemRef>` - The items `picks` stand on, each once, in the order they first come.
 - `impl RefusedEdges`
   - `fn holds(&self, picked: &qymcad_select::Picked) -> bool` - Whether `picked` is an edge this refusal names on a body it is lit on: lit as refused, not as held.
-  - `fn lit(&self, scene: &qymcad_scene::Scene, sag: qymcad_math::Length) -> Vec<Overlay>` - The edges named, lit in the colour of a refusal on the bodies they are lit on.
+  - `fn lit(&self, scene: &qymcad_scene::Scene, sag: qymcad_math::Length) -> Vec<Overlay>` - The edges named and the faces too narrow for them, lit in the colour of a refusal on the bodies they are lit on.
 - `pub fn held_picks_overlays(scene: &qymcad_scene::Scene, view: &ToolView<'_>, sag: qymcad_math::Length) -> OverlayList` - THE PICKS THE TOOL IN HAND HOLDS, LIT: every thing of the model a slot holds (a face, an edge, a body, a record of a sketch), lit as the selection is ([`crate::picked_overlays`]), as the released commands lit what they had taken.
 - `pub fn held_picks(view: &ToolView<'_>) -> Vec<qymcad_select::Picked>` - The things of the model the shown slots of the tool in hand hold: a slot kept out of sight (the end a reopened joint stood on) lights nothing, as the records it holds count as held by nothing ([`qymcad_tool::ToolState::records_held`]).
 - `pub fn items_of(values: &[qymcad_tool::SlotValue]) -> Vec<qymcad_select::Picked>` - The things of the model among the values of a slot: a thing picked, and the thing a place in space was taken on (a corner a measure stands on); a plane, an axis, a free place in space or a place on the sheet is no pick the selection lights.

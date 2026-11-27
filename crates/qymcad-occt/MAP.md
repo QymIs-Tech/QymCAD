@@ -732,7 +732,7 @@ The requests of the entries that build a shape from numbers and plane profiles: 
 The requests and answers of the entries that ask: question asks, their fixed answers and the rows a list answer of
 
 - `pub(crate) struct QymKindOut` - `qym_ask_kind`: what a shape is.
-- `pub(crate) struct QymRoomOut` - `qym_blend_room`: what the faces beside one edge asked hold of a rounding.
+- `pub(crate) struct QymRoomOut` - `qym_blend_room`: what the faces beside one edge asked hold of a rounding, and the face that holds the least.
 - `pub(crate) struct QymToleranceOut` - `qym_ask_tolerance`: the largest tolerance of a shape.
 - `pub(crate) struct QymVolumeAsk` - `qym_ask_volume`.
 - `pub(crate) struct QymVolumeOut` - The answer of `qym_ask_volume`: zero for a sheet and for an empty shape.

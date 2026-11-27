@@ -57,15 +57,18 @@ pub fn tool_overlays(
 struct RefusedEdges {
     items: Vec<qymcad_doc::ItemRef>,
     names: Vec<qymcad_doc::NameId>,
+    /// The faces it names: too narrow for the radius refused.
+    faces: Vec<qymcad_doc::NameId>,
 }
 
 /// What the refusal the tool stands at names over the view; nothing where it stands at none or names no edge.
 fn refused_edges_of(view: &ToolView<'_>) -> RefusedEdges {
-    let none = RefusedEdges { items: Vec::new(), names: Vec::new() };
+    let none = RefusedEdges { items: Vec::new(), names: Vec::new(), faces: Vec::new() };
     let qymcad_tool::Stage::Refused { refusal, .. } = view.stage else { return none };
     let qymcad_doc::RefusalCode::Kernel(kernel) = &refusal.cause else { return none };
     let names = kernel.reason.edges();
-    if names.is_empty() {
+    let faces = kernel.reason.faces();
+    if names.is_empty() && faces.is_empty() {
         return none;
     }
     let picks = held_picks(view);
@@ -74,7 +77,7 @@ fn refused_edges_of(view: &ToolView<'_>) -> RefusedEdges {
     // of the edges picked
     let any_named = picks.iter().any(is_named);
     let items = items_once(picks.iter().filter(|p| !any_named || is_named(p)));
-    RefusedEdges { items, names }
+    RefusedEdges { items, names, faces }
 }
 
 /// The items `picks` stand on, each once, in the order they first come.
@@ -94,12 +97,20 @@ impl RefusedEdges {
         self.items.contains(&picked.item) && picked.sub.is_some_and(|sub| self.names.contains(&sub.name()))
     }
 
-    /// The edges named, lit in the colour of a refusal on the bodies they are lit on.
+    /// The edges named and the faces too narrow for them, lit in the colour of a refusal on the bodies they are lit
+    /// on.
     fn lit(&self, scene: &qymcad_scene::Scene, sag: qymcad_math::Length) -> Vec<Overlay> {
-        self.items
+        let mut lit: Vec<Overlay> = self
+            .items
             .iter()
             .flat_map(|item| crate::edges_lit(scene, *item, &self.names, OverlayRole::Refusal, sag))
-            .collect()
+            .collect();
+        if !self.faces.is_empty() {
+            lit.extend(
+                self.items.iter().filter_map(|item| crate::faces_lit(scene, *item, &self.faces, OverlayRole::Refusal)),
+            );
+        }
+        lit
     }
 }
 

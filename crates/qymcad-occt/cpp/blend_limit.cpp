@@ -608,7 +608,7 @@ extern "C" QymStatus qym_blend_room(const QymContext* cx, const QymBlendLimitAsk
         if (!qym_slice_ok(ask->edges))
             return qym_fault("blend/room", "a list of edges with items behind a null pointer");
         const size_t count = ask->edges.len;
-        for (size_t i = 0; i < count; ++i) rooms[i] = QymRoomOut{QymRoomTag::Unbounded, 0.0};
+        for (size_t i = 0; i < count; ++i) rooms[i] = QymRoomOut{QymRoomTag::Unbounded, 0.0, QymName{0}};
         if (ask->blend.tag != QymBlendLimitTag::Fillet) return qym_ok();
         const QymShape& body = *ask->source;
         QymShapeAncestors faces_of;
@@ -632,6 +632,7 @@ extern "C" QymStatus qym_blend_room(const QymContext* cx, const QymBlendLimitAsk
             if (cornered[i] == 0) continue;
             const Corner& c = corners[i];
             double largest = std::numeric_limits<double>::infinity();
+            QymName narrow{0};
             for (int k = 0; k < 2; ++k) {
                 const TopoDS_Face& face = k == 0 ? c.first : c.second;
                 const FaceWidth w = width_across(c, edges[i], face, k == 0 ? c.into_first : c.into_second, tol);
@@ -641,9 +642,13 @@ extern "C" QymStatus qym_blend_room(const QymContext* cx, const QymBlendLimitAsk
                     if (j != i && cornered[j] != 0 && edges[j].IsSame(w.facing) &&
                         corners[j].along.IsParallel(c.along, QYM_ALONG_SINE))
                         shared += touch_of(corners[j], 1.0);
-                largest = std::min(largest, w.width / shared);
+                if (w.width / shared < largest) {
+                    largest = w.width / shared;
+                    const QymLabel* label = body.faces.Seek(face);
+                    narrow = label != nullptr ? label->name : QymName{0};
+                }
             }
-            if (std::isfinite(largest)) rooms[i] = QymRoomOut{QymRoomTag::Holds, largest};
+            if (std::isfinite(largest)) rooms[i] = QymRoomOut{QymRoomTag::Holds, largest, narrow};
         }
         // an edge that is no straight line between planes - an arc, a line along a round face - measured at its
         // stations; its neighbours' share of a face is not taken off, so the room said may stand above what the edge
@@ -654,7 +659,7 @@ extern "C" QymStatus qym_blend_room(const QymContext* cx, const QymBlendLimitAsk
         for (size_t i = 0; i < count && reach > 0.0; ++i) {
             if (cornered[i] != 0 || edges[i].IsNull()) continue;
             const std::optional<double> room = room_by_stations(edges[i], faces_of, reach, tol);
-            if (room) rooms[i] = QymRoomOut{QymRoomTag::Holds, *room};
+            if (room) rooms[i] = QymRoomOut{QymRoomTag::Holds, *room, QymName{0}};
         }
         return qym_ok();
     });

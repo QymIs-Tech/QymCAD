@@ -34,13 +34,16 @@ QYM_AT(QymKindOut, free_edges, 24);
 QYM_AT(QymKindOut, degenerated, 28);
 QYM_AT(QymKindOut, wires, 32);
 
-/// `qym_blend_room`: what the faces beside one edge asked hold of a rounding.
+/// `qym_blend_room`: what the faces beside one edge asked hold of a rounding, and the name of the face that holds the
+/// least (bits 0 where it is not told: a face with no name, an edge measured at its stations).
 struct QymRoomOut {
     QymRoomTag tag;
     double largest;
+    QymName narrow;
 };
-QYM_LAYOUT(QymRoomOut, 16, 8);
+QYM_LAYOUT(QymRoomOut, 24, 8);
 QYM_AT(QymRoomOut, largest, 8);
+QYM_AT(QymRoomOut, narrow, 16);
 
 /// `qym_ask_tolerance`: the largest tolerance of the shape's vertices, edges and faces, mm.
 struct QymToleranceOut {

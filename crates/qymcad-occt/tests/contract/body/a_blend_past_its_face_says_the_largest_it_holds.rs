@@ -333,6 +333,14 @@ fn a_rounding_past_its_face_rolls_on_its_far_edge_or_says_the_largest_it_holds()
         if !right {
             faults.push(format!("{name}: said {said:?}, not {largest} for each edge"));
         }
+        // the face too narrow is named, a face of the body beside the edge: the one the window lights at the refusal
+        let faces: Vec<NameId> = k.faces(BODY).into_iter().map(|f| f.name).collect();
+        if issues.iter().any(|i| !i.narrow.is_some_and(|face| faces.contains(&face))) {
+            faults.push(format!(
+                "{name}: the narrow faces said {:?}",
+                issues.iter().map(|i| i.narrow).collect::<Vec<_>>()
+            ));
+        }
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }

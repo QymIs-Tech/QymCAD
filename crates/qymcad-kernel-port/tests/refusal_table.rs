@@ -139,11 +139,12 @@ fn blend_reasons() -> Vec<RefusalReason> {
         RefusalReason::FilletRadiusTooBig {
             radius: Length::mm(5.0),
             issues: vec![
-                FilletEdgeIssue { edge: a_name(5), takes: EdgeTakes::UpTo { radius: Length::mm(2.5) } },
-                FilletEdgeIssue { edge: a_name(6), takes: EdgeTakes::UpTo { radius: Length::mm(0.5) } },
+                FilletEdgeIssue { edge: a_name(5), takes: EdgeTakes::UpTo { radius: Length::mm(2.5) }, narrow: None },
+                FilletEdgeIssue { edge: a_name(6), takes: EdgeTakes::UpTo { radius: Length::mm(0.5) }, narrow: None },
                 FilletEdgeIssue {
                     edge: a_name(7),
                     takes: EdgeTakes::Nothing { why: TakesNothing::EndsAtSmoothJunction },
+                    narrow: None,
                 },
             ],
             smooth_skipped: 2,
@@ -348,6 +349,7 @@ fn numbers_of_a_reason_travel_as_typed_arguments() {
         issues: vec![FilletEdgeIssue {
             edge: a_name(5),
             takes: EdgeTakes::Nothing { why: TakesNothing::EndsAtSmoothJunction },
+            narrow: None,
         }],
         smooth_skipped: 0,
     }
@@ -357,7 +359,11 @@ fn numbers_of_a_reason_travel_as_typed_arguments() {
     // an edge that takes nothing with no smooth junction at its ends is not told one stops it
     let unsaid = RefusalReason::FilletRadiusTooBig {
         radius: Length::mm(5.0),
-        issues: vec![FilletEdgeIssue { edge: a_name(5), takes: EdgeTakes::Nothing { why: TakesNothing::Unsaid } }],
+        issues: vec![FilletEdgeIssue {
+            edge: a_name(5),
+            takes: EdgeTakes::Nothing { why: TakesNothing::Unsaid },
+            narrow: None,
+        }],
         smooth_skipped: 0,
     }
     .phrase();

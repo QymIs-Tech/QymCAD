@@ -568,6 +568,8 @@ pub(crate) enum Room {
     Holds {
         /// The largest radius.
         largest: Length,
+        /// The face that holds no more: none where it is not told.
+        narrow: Option<NameId>,
     },
     /// Not measured (an edge or a face not of planes and lines): the kernel tells.
     Unbounded,
@@ -588,14 +590,20 @@ pub(crate) fn room(cx: &Context, blended: Blended<'_>) -> Result<Vec<Room>, Refu
         turned: QymSlice::of(&[]),
         own: QymSlice::of(&[]),
     };
-    let mut rooms = vec![QymRoomOut { tag: Code::of(QymRoomTag::Unbounded), largest: 0.0 }; names.len()];
+    let mut rooms = vec![
+        QymRoomOut { tag: Code::of(QymRoomTag::Unbounded), largest: 0.0, narrow: QymName { bits: 0 } };
+        names.len()
+    ];
     // SAFETY: the request, its list and the shape it points to live for the call; `rooms` has one place an edge.
     let status = unsafe { qym_blend_room(cx.record(), &raw const ask, rooms.as_mut_ptr()) };
     check(&status, "blend/room")?;
     Ok(rooms
         .into_iter()
         .map(|r| match r.tag.get() {
-            Some(QymRoomTag::Holds) => Room::Holds { largest: Length::mm(r.largest) },
+            Some(QymRoomTag::Holds) => Room::Holds {
+                largest: Length::mm(r.largest),
+                narrow: (r.narrow.bits != 0).then(|| NameId::from_bits(r.narrow.bits)),
+            },
             Some(QymRoomTag::Unbounded) | None => Room::Unbounded,
         })
         .collect())
