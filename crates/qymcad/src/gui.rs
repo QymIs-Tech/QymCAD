@@ -1255,9 +1255,9 @@ impl App {
         if choosing {
             crate::gui::file_ask::inert_while_choosing(ui); // the system chooser is modal: nothing here answers until it does
         }
-        let capturing = !choosing && hotkeys::hotkeys_take_keyboard(&mut self.win, &mut self.set, &mut self.hotkeys, ctx);
+        let key_taken = !choosing && hotkeys::hotkeys_take_keyboard(&mut self.win, &mut self.set, &mut self.hotkeys, ctx);
         // Ctrl+S saves (silently into the current file, or a dialogue for a new one); Ctrl+Shift+S is "save as".
-        match input::save_key(ctx).filter(|_| !choosing && !capturing) {
+        match input::save_key(ctx).filter(|_| !choosing && !key_taken) {
             Some(input::SaveKey::As) => self.save_project_as(),
             Some(input::SaveKey::Here) => self.save_project(),
             None => {}
@@ -1269,7 +1269,7 @@ impl App {
         self.keep_selection_on_edited_sketch(); // the selection follows the sketch being edited — in one phase
                                                 // THE KEYBOARD IS THE CHOOSER'S while it is open: a barrier eats clicks, but these two read the
                                                 // input directly and would go on obeying Delete, Escape and every tool letter behind it.
-        if !choosing && !capturing {
+        if !choosing && !key_taken {
             self.handle_key_commands(ctx);
             self.handle_tool_hotkeys(ctx); // the tool shortcuts (L/R/C/A/P/G/D/S, E)
         }

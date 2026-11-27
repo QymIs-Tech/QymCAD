@@ -105,8 +105,9 @@ fn areas(wc: &mut qymcad_ui_state::WinCtx, ui: &mut egui::Ui, q: &str) -> usize 
     shown
 }
 
-/// WHETHER THE TABLE HOLDS THE KEYBOARD THIS FRAME, and the one place it is acted on: run at the top of every frame,
-/// before anything else reads the keys.
+/// WHETHER A KEY OF THIS FRAME WAS TAKEN BEFORE THE REST OF THE FRAME READS THE KEYS - by the table waiting for a key,
+/// or as the Esc of the window in front - and the one place both are acted on: run at the top of every frame. Taken,
+/// the keys of the frame reach neither the commands nor the tools behind.
 ///
 /// THE TABLE IS ON SCREEN when it was drawn the pass before (`table_drawn_last_pass`), the one the person saw when
 /// pressing - whatever hid it: the settings closed or folded, another section, a search.
