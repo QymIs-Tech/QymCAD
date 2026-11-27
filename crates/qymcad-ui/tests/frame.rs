@@ -269,6 +269,7 @@ impl Held {
             told: &self.told,
             preview: None,
             ghost: None,
+            legs: None,
             draft: None,
             preset: None,
             held_as: qymcad_tool::HeldAs::InHand,

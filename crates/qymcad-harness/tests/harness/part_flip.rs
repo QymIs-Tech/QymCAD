@@ -1,13 +1,13 @@
-//! AN EDGE OF A CHAMFER FLIPPED IN THE WINDOW: the chamfer of two distances on the top front edge of the block, "Flip
-//! an edge" pressed and the edge clicked - the edge stays picked, lies among the edges flipped, and both legs take
-//! what is typed at it; clicked again it lies as asked once more; and the edge let go from the chamfer after it was
+//! AN EDGE OF A CHAMFER FLIPPED IN THE WINDOW: the chamfer of two distances on the top front edge of the block, the
+//! arrow of its first leg clicked - the edge stays picked, lies among the edges flipped, and both legs take what is
+//! typed at it; the arrow clicked again it lies as asked once more; and the edge let go from the chamfer after it was
 //! flipped takes its flip with it. THE ARROW OF THE FIRST LEG: the preview of the chamfer lays a handle from the
-//! middle of the edge into the face its first leg lies on - the top, by the axes - and flipped, into the front; a click
-//! on it flips its edge, a second click lets the flip go.
+//! middle of the edge into the face its first leg lies on - the top, by the axes - and flipped, into the front; it
+//! stands laid where the kernel refuses the chamfer too, and flips the edge there.
 
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point3;
-use qymcad_tool::{Aim, ChoiceKey, FieldKey, Lit, ModeIs, ModeKey, PressKey, SlotKey, SwitchIs, SwitchKey, code};
+use qymcad_tool::{Aim, ChoiceKey, FieldKey, Lit, ModeIs, ModeKey, SlotKey, SwitchIs, SwitchKey, code};
 
 use crate::part_dress::choose;
 use crate::part_refused::{ScreenLine, pixels_along};
@@ -31,9 +31,9 @@ struct Held {
     flipped: usize,
 }
 
-/// The button "Flip an edge".
+/// The arrow of the first leg of the top front edge, clicked to flip it.
 fn flip() -> Aim {
-    Aim::Press(PressKey::of(code!("turn-edge")))
+    Aim::Handle { handle: qymcad_tool::HandleKey::of(code!("first-leg")), near: TOP_FRONT }
 }
 
 /// The chamfer taken on the block, two distances chosen, not along tangent edges, one size, its edge picked.
@@ -54,9 +54,9 @@ fn chamfer_picked(name: &str) -> Driver {
 fn an_edge_of_a_chamfer_flipped_stays_picked_with_its_legs_and_goes_unflipped_when_clicked_again_or_let_go() {
     let edge = || Aim::Edge(TOP_FRONT);
     let rows = [
-        Row { what: "flipped", clicks: vec![flip(), edge()], picked: 1, flipped: 1 },
-        Row { what: "flipped and clicked again", clicks: vec![flip(), edge(), edge()], picked: 1, flipped: 0 },
-        Row { what: "flipped, then let go", clicks: vec![flip(), edge(), flip(), edge()], picked: 0, flipped: 0 },
+        Row { what: "flipped", clicks: vec![flip()], picked: 1, flipped: 1 },
+        Row { what: "flipped and its arrow clicked again", clicks: vec![flip(), flip()], picked: 1, flipped: 0 },
+        Row { what: "flipped, then let go", clicks: vec![flip(), edge()], picked: 0, flipped: 0 },
     ];
     let edges = SlotKey::of(code!("edges"));
     let turned = SlotKey::of(code!("turned-edges"));
@@ -126,7 +126,7 @@ fn the_preview_of_a_chamfer_draws_the_arrow_of_the_first_leg_into_its_face_and_f
         to: Point3 { x: 20.0, y: 0.0, z: 6.5 },
     };
     let mut faults = Vec::new();
-    for flipped in [Vec::new(), vec![flip(), Aim::Edge(TOP_FRONT)]] {
+    for flipped in [Vec::new(), vec![flip()]] {
         let what = if flipped.is_empty() { "as asked" } else { "flipped" };
         let mut driver = chamfer_picked(&format!("chamfer-arrow-{what}"));
         for click in &flipped {
@@ -202,4 +202,35 @@ fn a_click_on_the_arrow_of_the_first_leg_flips_its_edge_and_a_second_click_lets_
     }
     driver.quit();
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A CHAMFER THE KERNEL REFUSES STILL SHOWS THE ARROW OF ITS FIRST LEG AND FLIPS BY IT: the top front edge of the block
+/// bevelled 15 on its first face and 1 on its second - 15 past the 10 of the front - is refused by the kernel, the arrow
+/// of the first leg stands laid at the refusal, and clicked it flips the edge, as it does on a chamfer built; clicked
+/// again it sets it back.
+#[test]
+fn a_chamfer_the_kernel_refuses_still_shows_the_arrow_of_its_first_leg_and_flips_by_it() {
+    let mut driver = chamfer_picked("chamfer-refused-arrow");
+    driver.type_field(&FieldKey::of(code!("leg")), "15").expect("the leg typed");
+    driver.type_field(&FieldKey::of(code!("leg2")), "1").expect("the second leg typed");
+    driver.settle().expect("the trial answered");
+    driver.frames_seen(FRAMES_AFTER, |_| {});
+    let turned = SlotKey::of(code!("turned-edges"));
+    let refused =
+        driver.harness().held(|held| matches!(held.stage, qymcad_tool::Stage::Refused { .. })).unwrap_or(false);
+    let arrows = crate::laid_handles(&mut driver).map_or(0, |handles| {
+        use qymcad_pick::HitLayout as _;
+        handles.elements().iter().filter(|e| handles.handle(e.id).is_some_and(|k| k.as_str() == "first-leg")).count()
+    });
+    driver.click_aim(&flip()).expect("the arrow clicked");
+    driver.settle().expect("settled");
+    let once = driver.harness().held(|held| held.state.values(&turned).len());
+    driver.click_aim(&flip()).expect("the arrow clicked again");
+    driver.settle().expect("settled");
+    let twice = driver.harness().held(|held| held.state.values(&turned).len());
+    driver.quit();
+    assert!(
+        refused && arrows == 1 && once == Some(1) && twice == Some(0),
+        "refused {refused}, arrows laid {arrows}, flipped {once:?} then {twice:?}"
+    );
 }

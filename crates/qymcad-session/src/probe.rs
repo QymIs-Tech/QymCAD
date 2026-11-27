@@ -35,9 +35,9 @@ use qymcad_kernel_port::{
 };
 use qymcad_mesh::Triangle3;
 use qymcad_ops::{
-    ApplyCtx, ContextPath, FeatureOp, Ghost, NewFeature, OpRequest, Operation, OpsSettle, PreviewBody, ReadAnswer,
-    Ribbon, SketchReadings, SolveAnswer, StepDoes, TrialAnswer, TrialProbe, drag_sketch_on, read_sketch_on, run,
-    solve_sketch_on,
+    ApplyCtx, ContextPath, FeatureOp, Ghost, LegArrows, NewFeature, OpRequest, Operation, OpsSettle, PreviewBody,
+    ReadAnswer, Ribbon, SketchReadings, SolveAnswer, StepDoes, TrialAnswer, TrialProbe, drag_sketch_on, read_sketch_on,
+    run, solve_sketch_on,
 };
 use qymcad_phrase::{Phrase, key};
 use qymcad_rebuild::{AskAnswer, Derived, DerivedRev, KernelHost, TrialTry, body_operation};
@@ -163,6 +163,8 @@ pub(crate) struct TrialDone {
     pub(crate) outcome: Option<PreviewBody>,
     /// The ghost of a rounding the kernel refused.
     pub(crate) ghost: Option<Ghost>,
+    /// The arrows of the first legs of a chamfer the kernel refused.
+    pub(crate) legs: Option<LegArrows>,
 }
 
 /// An ask waiting for the person to stop typing.
@@ -494,6 +496,7 @@ pub(crate) fn trial_job(work: TrialWork) -> Box<dyn Job<JobOut>> {
             answer: tried.answer,
             outcome: tried.outcome,
             ghost: tried.ghost,
+            legs: tried.legs,
         })))
     })
 }
@@ -503,11 +506,17 @@ struct Found {
     answer: TrialAnswer,
     outcome: Option<PreviewBody>,
     ghost: Option<Ghost>,
+    legs: Option<LegArrows>,
 }
 
 /// The answer of a refusal.
 fn refused(refusal: Refusal) -> Found {
-    Found { answer: TrialAnswer::Refused(refusal), outcome: None, ghost: None }
+    Found { answer: TrialAnswer::Refused(refusal), outcome: None, ghost: None, legs: None }
+}
+
+/// The answer of a kernel taken by a job: asked again.
+fn busy() -> Found {
+    Found { answer: TrialAnswer::Busy, outcome: None, ghost: None, legs: None }
 }
 
 /// The kernel's trial of `op`, without waiting for the session.
@@ -517,17 +526,22 @@ fn kernel_trial(work: &TrialWork, op: &BodyOperation, watch: &JobWatch<'_>) -> F
             let fresh = fresh_faces(&work.derived, op, &trial);
             let world = part_world(work);
             let legs = first_legs(work, op);
-            Found { answer: TrialAnswer::Fits, outcome: Some(PreviewBody { trial, fresh, world, legs }), ghost: None }
+            let outcome = Some(PreviewBody { trial, fresh, world, legs });
+            Found { answer: TrialAnswer::Fits, outcome, ghost: None, legs: None }
         }
         TrialTry::Tried(Err(kernel)) => {
             let ghost = match ghost_of(work, op, &kernel) {
                 GhostAsked::Drawn(ghost) => Some(ghost),
                 GhostAsked::NoGhost => None,
-                GhostAsked::KernelBusy => return Found { answer: TrialAnswer::Busy, outcome: None, ghost: None },
+                GhostAsked::KernelBusy => return busy(),
             };
-            Found { ghost, ..refused(Refusal { cause: RefusalCode::Kernel(kernel), at: RefusalPlace::Whole }) }
+            // the kernel lays the first legs of a chamfer it refuses as of one it builds: the arrows the person flips
+            // an edge by stand at the refusal too
+            let first = first_legs(work, op);
+            let legs = (!first.is_empty()).then(|| LegArrows { legs: first, world: part_world(work) });
+            Found { ghost, legs, ..refused(Refusal { cause: RefusalCode::Kernel(kernel), at: RefusalPlace::Whole }) }
         }
-        TrialTry::Busy => Found { answer: TrialAnswer::Busy, outcome: None, ghost: None },
+        TrialTry::Busy => busy(),
     }
 }
 
@@ -629,12 +643,12 @@ fn tried(work: &TrialWork, ask: &TrialAsk, watch: &JobWatch<'_>) -> Found {
         Ok(ran) => ran,
         Err(refusal) => return refused(refusal),
     };
-    let fits = Found { answer: TrialAnswer::Fits, outcome: None, ghost: None };
+    let fits = Found { answer: TrialAnswer::Fits, outcome: None, ghost: None, legs: None };
     // a command that makes a node and laid none is refused in words, as the released trial refused a command whose
     // run on the copy laid nothing (a status of its own, `cmd_failed`), not shown ready
     let laid_nothing = || match creates(&request) {
         Creates::Node => refused(Refusal::said(Phrase::new(key!("trial-laid-nothing")), RefusalPlace::Whole)),
-        Creates::Nothing => Found { answer: TrialAnswer::Fits, outcome: None, ghost: None },
+        Creates::Nothing => Found { answer: TrialAnswer::Fits, outcome: None, ghost: None, legs: None },
     };
     // a change that names the node as it stands commits nothing, and the node is tried as the head holds it: a
     // feature reopened, or its old value typed back, previews its body

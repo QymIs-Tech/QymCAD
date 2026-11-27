@@ -163,7 +163,7 @@ The handles of the tool in hand, laid out once on the screen and both drawn and 
 - `enum Shape` - How a handle is laid.
 - `enum Turn` - Which way a turn about a ring's axis goes on the screen.
 - `pub struct ToolHandles` - THE HANDLES OF THE TOOL IN HAND, laid on the screen by the camera of the frame: the value the pick hits ([`HitLayout`]) and the painters draw ([`DrawLayout`]).
-- `fn first_legs(view: &ToolView<'_>, camera: &Camera) -> Vec<Laid>` - THE ARROWS OF THE FIRST LEGS a handle of `view` flips ([`qymcad_tool::Drives::FlipsLeg`]): one at the middle of each edge of the preview's chamfer, into the face its first leg lies on, as the kernel lays it - laid in the frame of the part, placed where the part stands - each standing for its edge.
+- `fn first_legs(view: &ToolView<'_>, camera: &Camera) -> Vec<Laid>` - THE ARROWS OF THE FIRST LEGS a handle of `view` flips ([`qymcad_tool::Drives::FlipsLeg`]): one at the middle of each edge of the chamfer previewed - built or refused by the kernel - into the face its first leg lies on, as the kernel lays it, laid in the frame of the part, placed where the part stands, each standing for its edge.
 - `fn held_of(view: &ToolView<'_>, handle: &HandleKey, item: HandleItem) -> Held` - How the handle `handle` standing for `item` is drawn: hot while the pointer drags it - that handle at that value - else at rest.
 - `const FOOT_GAP: f64` - How far off its foot an arrow is hit, points: past the reach of a handle (13 points), so a click on what the foot stands on - the middle of an edge, the middle of a face - takes that and not the arrow.
 - `fn off_the_foot(arrow: ScreenSegment) -> ScreenPoint` - Where the part of the arrow `arrow` that is hit starts: [`FOOT_GAP`] along it from its foot, at most half its length.

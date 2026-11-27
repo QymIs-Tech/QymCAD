@@ -69,12 +69,13 @@ impl OpDoor for Session {
             // the cause alone is compared: the check places a refusal of the whole node at the node, the trial
             // leaves it whole
             let ask = TrialAsk::of_request(host.history.head().view(), request);
-            let ghost = tried_by_kernel(request)
+            let done = tried_by_kernel(request)
                 .then(|| host.trials.look(&ask, host.stamp(), self.clock, Asking::Only))
                 .flatten()
-                .filter(|done| matches!(&done.answer, TrialAnswer::Refused(tried) if tried.cause == refusal.cause))
-                .and_then(|done| done.ghost);
-            return Preview::Refused(RefusedPreview { refusal, ghost });
+                .filter(|done| matches!(&done.answer, TrialAnswer::Refused(tried) if tried.cause == refusal.cause));
+            let ghost = done.as_ref().and_then(|done| done.ghost.clone());
+            let legs = done.and_then(|done| done.legs);
+            return Preview::Refused(RefusedPreview { refusal, ghost, legs });
         }
         if host.history.gesture().is_some() {
             return Preview::Shown;
@@ -87,7 +88,9 @@ impl OpDoor for Session {
             None => Preview::Pending,
             Some(done) => match done.answer {
                 TrialAnswer::Fits => done.outcome.map_or(Preview::Nothing, Preview::Body),
-                TrialAnswer::Refused(refusal) => Preview::Refused(RefusedPreview { refusal, ghost: done.ghost }),
+                TrialAnswer::Refused(refusal) => {
+                    Preview::Refused(RefusedPreview { refusal, ghost: done.ghost, legs: done.legs })
+                }
                 TrialAnswer::Busy | TrialAnswer::NotReady => Preview::Pending,
             },
         }

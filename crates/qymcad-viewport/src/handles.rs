@@ -155,10 +155,10 @@ pub struct ToolHandles {
 }
 
 /// THE ARROWS OF THE FIRST LEGS a handle of `view` flips ([`qymcad_tool::Drives::FlipsLeg`]): one at the middle of each
-/// edge of the preview's chamfer, into the face its first leg lies on, as the kernel lays it - laid in the frame of
-/// the part, placed where the part stands - each standing for its edge.
+/// edge of the chamfer previewed - built or refused by the kernel - into the face its first leg lies on, as the kernel
+/// lays it, laid in the frame of the part, placed where the part stands, each standing for its edge.
 fn first_legs(view: &ToolView<'_>, camera: &Camera) -> Vec<Laid> {
-    let Some(qymcad_ops::Preview::Body(body)) = view.preview else { return Vec::new() };
+    let Some(body) = view.legs else { return Vec::new() };
     let mut laid = Vec::new();
     for spec in view.spec.handles.iter().filter(|spec| matches!(spec.drives, qymcad_tool::Drives::FlipsLeg)) {
         for leg in &body.legs {

@@ -67,9 +67,6 @@ fn reference_press(press: &PressKey, asymmetric: &Shown) -> qymcad_tool::PressSp
     pressing
 }
 
-/// The chamfer's own record while the clicks go to the edges turned.
-const TURN_NEXT: u8 = 3;
-
 /// The chamfer: edges picked or taken by rule ([`Rule`]), sized by one setback, two, or a setback and an angle; the
 /// first size measured on the reference face picked, else on the face of each pair the swap chooses.
 struct Chamfer {
@@ -106,6 +103,7 @@ fn lay_box(
     spec: &mut ToolSpec,
     turning: &Turning,
     surface: &SwitchKey,
+    to_reference: &PressKey,
     leg: &FieldKey,
 ) -> Result<HandleKey, PartFault> {
     let leg_arrow = HandleKey::new(LEG_ARROW)?;
@@ -115,7 +113,11 @@ fn lay_box(
         qymcad_tool::HandleKind::Arrow,
         qymcad_tool::Drives::Field(leg.clone()),
     ));
-    spec.layout = kit::folded_options(&[surface]);
+    // "Reference face" is seldom asked: folded with keeping the surface, the bar keeps to the sizes
+    spec.layout = kit::folded_options(vec![
+        qymcad_tool::BoxOption::Switch(surface.clone()),
+        qymcad_tool::BoxOption::Press(to_reference.clone()),
+    ]);
     Ok(leg_arrow)
 }
 
@@ -332,11 +334,11 @@ impl Chamfer {
         let own = OwnSize::new()?;
         spec.fields.extend(own.fields(&edges, &rule.on_picks(kit::when_on(&per_edge)), &forms));
         let to_reference = PressKey::new("reference-face")?;
-        spec.presses = vec![reference_press(&to_reference, &asymmetric), turning.press(&asymmetric)];
+        spec.presses = vec![reference_press(&to_reference, &asymmetric)];
         kit::keeping(&mut spec, &[&leg, &leg2, &angle, &setback]);
         Ok(Chamfer {
             // laid before the spec moves in
-            leg_arrow: lay_box(&mut spec, &turning, &surface, &leg)?,
+            leg_arrow: lay_box(&mut spec, &turning, &surface, &to_reference, &leg)?,
             spec,
             rule,
             edges,
@@ -654,9 +656,6 @@ impl Recipe for Chamfer {
     /// goes.
     fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
         let answer = kit::fill_on_one_body(&self.spec, state, pick);
-        if state.memo.bytes() == [TURN_NEXT] {
-            return self.turning.hit(state, answer);
-        }
         if state.memo.bytes() != [REFERENCE_NEXT] {
             return self.turning.let_go(state, answer);
         }
@@ -696,9 +695,6 @@ impl Recipe for Chamfer {
         if state.choice(&self.size) != Some(&self.symmetric) {
             derived.says.push(info(key!("cmd-asym-note")));
         }
-        if state.memo.bytes() == [TURN_NEXT] {
-            derived.says.push(info(key!("vp-chamfer-turn-armed")));
-        }
         let key = if !state.values(&self.reference).is_empty() {
             key!("vp-chamfer-ref-set")
         } else if state.memo.bytes() == [REFERENCE_LET_GO] {
@@ -709,15 +705,10 @@ impl Recipe for Chamfer {
         Derived { said_once: Some(info(key)), ..derived }
     }
 
-    /// "Reference face" sends the next click to the reference face; pressed again it takes that back.
+    /// "Reference face" sends the next click to the reference face; pressed again it takes that back. An edge is
+    /// flipped by the arrow of its first leg, not by a button.
     fn pressed(&self, state: &ToolState, press: &PressKey) -> PressAnswer {
-        let reference =
-            kit::toggled_on_press(state, press, kit::Toggle { button: &self.to_reference, armed: REFERENCE_NEXT });
-        if matches!(reference, PressAnswer::Pass) {
-            kit::toggled_on_press(state, press, kit::Toggle { button: &self.turning.press, armed: TURN_NEXT })
-        } else {
-            reference
-        }
+        kit::toggled_on_press(state, press, kit::Toggle { button: &self.to_reference, armed: REFERENCE_NEXT })
     }
 
     fn frame(&self) -> Option<&dyn FrameHooks> {

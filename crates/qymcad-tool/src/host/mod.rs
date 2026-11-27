@@ -548,6 +548,7 @@ impl HeldTool {
             told: &self.told,
             preview: self.preview.as_ref(),
             ghost: self.ghost.as_ref(),
+            legs: self.legs.as_ref(),
             draft: self.product.as_ref().and_then(Product::request),
             preset: self.preset.as_ref(),
             held_as,
@@ -587,6 +588,8 @@ struct HeldTool {
     preview: Option<Preview>,
     /// The ghost of a rounding the kernel refused, while that refusal stands.
     ghost: Option<qymcad_ops::Ghost>,
+    /// The arrows of the first legs of the chamfer previewed, built or refused by the kernel.
+    legs: Option<qymcad_ops::LegArrows>,
     product: Option<Product>,
     previewed: Option<OpRequest>,
     shown_view: Option<ShownView>,

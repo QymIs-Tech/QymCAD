@@ -17,5 +17,11 @@ pub(super) fn lay_switches(
     radius_mode: qymcad_tool::Condition,
 ) {
     spec.switches.splice(0..0, super::bar_switches(bar, radius_mode));
-    spec.layout = kit::folded_options(&[bar.corners, bar.surface, &span.switch, &span.per_edge]);
+    let switch = |key: &qymcad_tool::SwitchKey| qymcad_tool::BoxOption::Switch(key.clone());
+    spec.layout = kit::folded_options(vec![
+        switch(bar.corners),
+        switch(bar.surface),
+        switch(&span.switch),
+        switch(&span.per_edge),
+    ]);
 }

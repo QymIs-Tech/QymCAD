@@ -51,6 +51,17 @@ pub struct PreviewBody {
     pub legs: Vec<qymcad_kernel_port::FirstLeg>,
 }
 
+/// THE ARROWS OF THE FIRST LEGS OF A CHAMFER: the face the first leg of each edge lies on, as the kernel builds it, in
+/// the frame of the part, and where the part stands - what the view draws an arrow of at the middle of each edge, into
+/// that face, whether the trial built the chamfer or the kernel refused it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LegArrows {
+    /// The first leg of each edge.
+    pub legs: Vec<qymcad_kernel_port::FirstLeg>,
+    /// Where the part stands in the world.
+    pub world: qymcad_math::Placement,
+}
+
 /// One section of the ribbon of a ghost, as the kernel answers it.
 pub use qymcad_kernel_port::RibbonSection;
 
@@ -80,13 +91,16 @@ pub struct RefusedPreview {
     pub refusal: Refusal,
     /// The ghost of the rounding asked; none for any other refusal.
     pub ghost: Option<Ghost>,
+    /// The arrows of the first legs of the chamfer asked, as the kernel lays them though it refused the bevel: what
+    /// the person flips an edge by; none for any other refusal.
+    pub legs: Option<LegArrows>,
 }
 
 impl RefusedPreview {
-    /// A refusal with no ghost.
+    /// A refusal with no ghost and no arrows.
     #[must_use]
     pub fn of(refusal: Refusal) -> RefusedPreview {
-        RefusedPreview { refusal, ghost: None }
+        RefusedPreview { refusal, ghost: None, legs: None }
     }
 }
 

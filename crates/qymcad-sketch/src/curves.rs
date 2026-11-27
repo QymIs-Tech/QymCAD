@@ -257,7 +257,8 @@ fn drawn(contract: &ToolContract, sketch: CurveSketch) -> CurveCase {
         | Aim::DatumPoint(_)
         | Aim::Row(_)
         | Aim::Named(_)
-        | Aim::Press(_) => None,
+        | Aim::Press(_)
+        | Aim::Handle { .. } => None,
     });
     let picks = contract
         .picks

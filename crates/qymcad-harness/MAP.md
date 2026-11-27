@@ -428,6 +428,7 @@ WHERE A CLICK OF A CONTRACT LANDS ON THE WINDOW: a point of the model projected 
 
 - `impl Driver`
   - `pub fn aim(&mut self, aim: &Aim) -> Result<Pos2, DriverError>` - THE POINT OF THE WINDOW a click of a contract lands on.
+  - `fn handle_place(&mut self, handle: &qymcad_tool::HandleKey, near: Point3, aim: &Aim) -> Result<Pos2, DriverError>` - Where the tip of the handle `handle` of the tool in hand laid nearest the point `near` stands: of the elements of that handle (one an edge, for the arrow of a first leg), the one whose foot stands nearest the point on the screen, clicked at its tip as a person clicks an arrow.
   - `fn in_space(&mut self, at: Point3, aim: &Aim) -> Result<Pos2, DriverError>` - Where the point `at` of the model stands in the window; a person who cannot see what to click frames the whole model first, as the menu of the view offers.
   - `fn on_sheet(&mut self, at: Point2, aim: &Aim) -> Result<Pos2, DriverError>` - Where the place `at` of the open sketch stands in the window; as in space, a person who cannot see the place on the sheet frames the whole drawing first.
   - `fn row_place(&mut self, words: &str) -> Result<Pos2, DriverError>` - Where the row showing `words` stands: a row under the Origin of the tree, which stands folded, is reached as a person reaches it, by unfolding the Origin by its heading first.

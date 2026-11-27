@@ -387,11 +387,12 @@ What a tool asks of the operations without holding the session: whether a reques
 
 - `pub trait OpDoor` - The door a tool asks: the check and the preview of a request, never the write.
 - `pub struct PreviewBody` - THE BODY A TRIAL WOULD LAND, as a preview shows it: the trial's body with its notes, and the triangles of the faces of it the node adds - those the body it works on does not have, by name - which the preview fills (the released preview filled the triangles of a command's new faces, `new_faces`).
+- `pub struct LegArrows` - THE ARROWS OF THE FIRST LEGS OF A CHAMFER: the face the first leg of each edge lies on, as the kernel builds it, in the frame of the part, and where the part stands - what the view draws an arrow of at the middle of each edge, into that face, whether the trial built the chamfer or the kernel refused it.
 - `pub struct Ghost` - THE GHOST OF A ROUNDING REFUSED: the ribbon of the radius asked along each edge the kernel named, in the frame of the part, and where the part stands - what the view draws where the rounding would run past a face.
 - `pub struct Ribbon` - The ribbon of a rounding along one edge: the sections of its rolling ball from end to end.
 - `pub struct RefusedPreview` - A request refused before or by its trial, and the ghost of what it asked where the kernel refused a rounding.
 - `impl RefusedPreview`
-  - `pub fn of(refusal: Refusal) -> RefusedPreview` - A refusal with no ghost.
+  - `pub fn of(refusal: Refusal) -> RefusedPreview` - A refusal with no ghost and no arrows.
 - `pub enum Preview` - What a preview of a request shows.
 - `pub trait ClipDoor` - What a tool reads of the clipboard without holding the session.
 - `pub struct NothingHeld` - A clipboard that holds nothing: every paste is `None`.

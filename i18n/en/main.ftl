@@ -1615,10 +1615,8 @@ cmd-fillet-span = Span of the edge
 # The hint of the switch "Span of the edge".
 cmd-fillet-span-hint = Round each edge from the start to the end of its span only, shares of its length; the rest stays sharp and each end is cut square
 cmd-ref-face = Reference face
-cmd-turn-edge = Flip an edge
 hint-chamfer-turn = Click an edge to flip its first leg
 vp-fillet-point-armed = Click an edge where a point of its own radius goes; press Add a point to pick edges again
-vp-chamfer-turn-armed = Click the edges whose first leg goes on the other face; click one again to set it back; press Flip an edge to finish
 cmd-neutral-face = Neutral face
 cmd-left-thread = Left-hand
 cmd-thread-btn = Thread

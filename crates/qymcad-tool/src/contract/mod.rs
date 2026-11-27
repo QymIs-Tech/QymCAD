@@ -152,6 +152,14 @@ pub enum Aim {
     Named(String),
     /// The one-shot button of the tool's bar (swap the reference face, flip).
     Press(PressKey),
+    /// The handle `handle` of the tool in hand laid nearest this point of the world, clicked at its tip: the arrow of
+    /// the first leg of the edge through the point, clicked to flip that edge.
+    Handle {
+        /// The handle.
+        handle: crate::HandleKey,
+        /// The point of the world it stands nearest.
+        near: Point3,
+    },
 }
 
 /// A click the tool must refuse, or a click on nothing it must leave as a miss.

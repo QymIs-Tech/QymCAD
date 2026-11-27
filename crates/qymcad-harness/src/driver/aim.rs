@@ -39,7 +39,40 @@ impl Driver {
             // a joint grounds) stands after the tree and would take the press
             Aim::Named(name) => self.tree_row_showing(name).map(|row| row.center()),
             Aim::Press(press) => self.press_place(press),
+            Aim::Handle { handle, near } => self.handle_place(handle, *near, aim),
         }
+    }
+
+    /// Where the tip of the handle `handle` of the tool in hand laid nearest the point `near` stands: of the elements
+    /// of that handle (one an edge, for the arrow of a first leg), the one whose foot stands nearest the point on the
+    /// screen, clicked at its tip as a person clicks an arrow.
+    fn handle_place(&mut self, handle: &qymcad_tool::HandleKey, near: Point3, aim: &Aim) -> Result<Pos2, DriverError> {
+        use qymcad_pick::HitLayout as _;
+        let at = self.in_space(near, aim)?;
+        let camera = self.view()?.camera;
+        let laid = self.harness().held(|tool| qymcad_viewport::ToolHandles::lay(tool, &camera));
+        let not_in_view = || DriverError::NotInView { aim: aim.clone() };
+        let handles = laid.ok_or_else(not_in_view)?;
+        let mut best: Option<Pos2> = None;
+        let mut nearest = f32::INFINITY;
+        for element in handles.elements().iter().filter(|e| handles.handle(e.id) == Some(handle)) {
+            let Some(foot) = handles.foot(element.id) else { continue };
+            let off = qymcad_ui::pos_of(foot).distance(at);
+            let tip = match &element.shape {
+                qymcad_pick::HitShape::Dot(tip) => Some(*tip),
+                qymcad_pick::HitShape::Segment(segment) => Some(segment.to),
+                qymcad_pick::HitShape::Polyline(_)
+                | qymcad_pick::HitShape::Box(_)
+                | qymcad_pick::HitShape::Label(_) => None,
+            };
+            if let Some(tip) = tip
+                && off < nearest
+            {
+                nearest = off;
+                best = Some(qymcad_ui::pos_of(tip));
+            }
+        }
+        best.ok_or_else(not_in_view)
     }
 
     /// Where the point `at` of the model stands in the window; a person who cannot see what to click frames the whole

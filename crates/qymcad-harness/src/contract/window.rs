@@ -173,7 +173,8 @@ fn in_the_view(aim: &qymcad_tool::Aim) -> bool {
         | Aim::OnCurve(_)
         | Aim::Space(_)
         | Aim::DatumAxis(_)
-        | Aim::DatumPoint(_) => true,
+        | Aim::DatumPoint(_)
+        | Aim::Handle { .. } => true,
         Aim::Row(_) | Aim::Named(_) | Aim::Press(_) => false,
     }
 }

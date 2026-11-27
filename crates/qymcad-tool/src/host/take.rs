@@ -103,6 +103,7 @@ pub(super) fn take(host: &mut ToolHost, request: TakeRequest, view: &HostView<'_
         told,
         preview: None,
         ghost: None,
+        legs: None,
         product: None,
         previewed: None,
         shown_view: None,
@@ -273,6 +274,7 @@ pub(super) fn restart(host: &mut ToolHost, state: crate::ToolState, view: &HostV
         held.previewed = None;
         held.preview = None;
         held.ghost = None;
+        held.legs = None;
         held.product = None;
         held.stage = Stage::Ready { preview: None };
     }

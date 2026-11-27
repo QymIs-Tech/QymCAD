@@ -676,10 +676,22 @@ fn previewed(held: &mut HeldTool, answer: PreviewAnswer) -> Vec<HostEffect> {
             // the preview of a result let go; the ghost of a rounding the kernel refused stands while the refusal does
             held.preview = None;
             held.ghost = refused.ghost;
+            // the arrows of the first legs stand at the refusal: the person flips an edge by them still
+            held.legs = refused.legs;
             held.stage = Stage::Refused { refusal, at };
         }
         qymcad_ops::Preview::Pending => {}
         shown @ (qymcad_ops::Preview::Body(_) | qymcad_ops::Preview::Shown | qymcad_ops::Preview::Nothing) => {
+            held.legs = match &shown {
+                qymcad_ops::Preview::Body(body) if !body.legs.is_empty() => {
+                    Some(qymcad_ops::LegArrows { legs: body.legs.clone(), world: body.world })
+                }
+                qymcad_ops::Preview::Body(_)
+                | qymcad_ops::Preview::Shown
+                | qymcad_ops::Preview::Nothing
+                | qymcad_ops::Preview::Refused(_)
+                | qymcad_ops::Preview::Pending => None,
+            };
             held.preview = Some(shown);
             held.ghost = None;
             held.stage = Stage::Ready { preview: Some(answer.ticket) };

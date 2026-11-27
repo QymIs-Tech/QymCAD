@@ -41,6 +41,9 @@ pub struct ToolView<'a> {
     pub preview: Option<&'a Preview>,
     /// The ghost of a rounding the kernel refused, while the refusal stands: where the rounding asked would run.
     pub ghost: Option<&'a qymcad_ops::Ghost>,
+    /// The arrows of the first legs of the chamfer previewed, as the kernel lays them whether it built the bevel or
+    /// refused it: what a handle that flips a leg draws and is clicked at.
+    pub legs: Option<&'a qymcad_ops::LegArrows>,
     /// The operation the tool would apply as it stands: what decides the range and the unit of a number whose spec
     /// the choices of the operation decide (the radius of a primitive).
     pub draft: Option<&'a qymcad_ops::OpRequest>,

@@ -174,8 +174,11 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
                 corner(HOUSING_WIDTH / 2.0, HOUSING_DEPTH, 0.0),
                 corner(0.0, HOUSING_DEPTH / 2.0, 0.0),
                 corner(0.0, HOUSING_DEPTH, HOUSING_HEIGHT / 2.0),
-                Aim::Press(qymcad_tool::PressKey::of(code!("turn-edge"))),
-                corner(0.0, HOUSING_DEPTH / 2.0, 0.0),
+                // the arrow of its first leg clicked: the edge flipped
+                Aim::Handle {
+                    handle: qymcad_tool::HandleKey::of(code!("first-leg")),
+                    near: Point3 { x: 0.0, y: HOUSING_DEPTH / 2.0, z: 0.0 },
+                },
             ],
             values: vec![Typed::number(code!("leg"), 1.0), Typed::number(code!("leg2"), 2.0)],
             switches: Vec::new(),

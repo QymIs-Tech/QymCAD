@@ -440,7 +440,7 @@ The contract of the chamfer: the block's top front edge clicked, the volumes wor
 - `fn typical_cases(recipe: &Chamfer, outcomes: &Outcomes) -> Vec<FieldCase>` - The typical values of the chamfer's fields: its legs and angle, the setback, and the sizes of the edge picked of its own.
 - `pub(in crate::dress) fn chamfer(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - The chamfer and its contract: its three sizes start at the same cut, so each makes the same body of the clicks.
 - `fn edge_items(recipe: &Chamfer) -> Vec<ItemCase>` - THE SIZE OF EACH EDGE TYPED AT ITS FIELDS: the fields of each edge stand while "Size per edge" is ticked, the second leg and the angle in their forms; the leg of the edge reopened, its second leg and its angle against the chamfer's leg.
-- `fn flip_sequences(recipe: &Chamfer) -> Vec<SequenceCase>` - THE EDGE FLIPPED: with two distances chosen, the top front edge clicked, "Flip an edge" pressed and the edge clicked lies picked and flipped; clicked once more it lies as asked again, still picked.
+- `fn flip_sequences(recipe: &Chamfer) -> Vec<SequenceCase>` - THE EDGE FLIPPED: with two distances chosen, the top front edge clicked and the arrow of its first leg clicked, the edge lies picked and flipped; the arrow clicked once more, it lies as asked again, still picked.
 - `fn rule_cases(recipe: &Chamfer) -> Vec<ModeCase>` - The rules of the edges and what each makes of the ordinary clicks.
 
 ## `qymcad_part::dress::chamfer::corner`
@@ -458,14 +458,13 @@ The group "Corner" of a chamfer: how its bevels meet at a corner of three, offer
 
 THE EDGES OF A CHAMFER TURNED ONE BY ONE: the slot of the edges whose first leg lies on the other face of their
 
-- `pub(super) struct Turning` - THE EDGES TURNED ONE BY ONE: the slot of the edges whose first leg lies on the other face of their pair, and the button that sends the clicks to it - each edge clicked while it stands pressed is turned, clicked again let go, as a person flips the bevel of one edge; pressed again the clicks pick edges again.
+- `pub(super) struct Turning` - THE EDGES TURNED ONE BY ONE: the slot of the edges whose first leg lies on the other face of their pair - the arrow of an edge clicked turns it, clicked again lets it go, as a person flips the bevel of one edge.
 - `impl Turning`
   - `pub(super) fn new() -> Result<Turning, PartFault>`
+  - `pub(super) fn arrow(&self) -> qymcad_tool::HandleKey` - The key of the arrow of the first leg of each edge.
   - `pub(super) fn handle(&self) -> qymcad_tool::HandleSpec` - The arrow of the first leg of each edge of the preview, clicked to flip that edge.
   - `pub(super) fn clicked(&self, state: &ToolState, edges: &SlotKey, click: &qymcad_tool::HandleClick) -> Option<ToolState>` - The arrow of the first leg of `edge` clicked: the edge turned, or let go where it was turned; the body is the one the edges picked lie on.
-  - `pub(super) fn slot(&self, asymmetric: &Shown) -> qymcad_tool::SlotSpec` - The slot of the edges turned, offered off the symmetric chamfer only; a click fills it only while the button stands pressed.
-  - `pub(super) fn press(&self, asymmetric: &Shown) -> qymcad_tool::PressSpec` - The button "Flip an edge", offered off the symmetric chamfer only.
-  - `pub(super) fn hit(&self, state: &ToolState, answer: HitAnswer) -> HitAnswer` - The click `answer` on an edge, while the button stands pressed, turning it or letting it go; any other click as it is.
+  - `pub(super) fn slot(&self, asymmetric: &Shown) -> qymcad_tool::SlotSpec` - The slot of the edges turned, offered off the symmetric chamfer only; a click in the view never fills it - the arrow of an edge does.
   - `pub(super) fn let_go(&self, state: &ToolState, answer: HitAnswer) -> HitAnswer` - The click `answer` that lets a picked edge go: its flip goes with it, so no edge the chamfer no longer cuts stays flipped in the record; any other click as it is.
 
 ## `qymcad_part::dress::chamfer`
@@ -478,9 +477,8 @@ The chamfer of the edges of a body: one setback, two, or a setback and an angle,
 - `fn side_switch(key: &SwitchKey, asymmetric: &Shown) -> qymcad_tool::SwitchSpec` - The switch of a two-sized chamfer that measures its first size on the other face of each edge's pair, shown while the sizes are not equal.
 - `fn reference_slot(reference: &SlotKey, asymmetric: &Shown) -> qymcad_tool::SlotSpec` - The slot of the face a two-sized chamfer measures its first size on, offered off the symmetric chamfer only.
 - `fn reference_press(press: &PressKey, asymmetric: &Shown) -> qymcad_tool::PressSpec` - The button "Reference face", offered off the symmetric chamfer only: it sends the next click to the reference face, as the released pick of the bar did (`take_reference_face`); a click on a face otherwise takes the face's edges.
-- `const TURN_NEXT: u8` - The chamfer's own record while the clicks go to the edges turned.
 - `struct Chamfer` - The chamfer: edges picked or taken by rule ([`Rule`]), sized by one setback, two, or a setback and an angle; the first size measured on the reference face picked, else on the face of each pair the swap chooses.
-- `fn lay_box(spec: &mut ToolSpec, turning: &Turning, surface: &SwitchKey, leg: &FieldKey) -> Result<HandleKey, PartFault>` - The handles and the box of a chamfer: the arrow of the first leg of each edge, clicked to flip it, the arrow of the leg `leg` dragged to change it (its key given back), and the surface kept past an edge, seldom asked, folded in the box, so the bar keeps to what every chamfer asks.
+- `fn lay_box(spec: &mut ToolSpec, turning: &Turning, surface: &SwitchKey, to_reference: &PressKey, leg: &FieldKey) -> Result<HandleKey, PartFault>` - The handles and the box of a chamfer: the arrow of the first leg of each edge, clicked to flip it, the arrow of the leg `leg` dragged to change it (its key given back), and the surface kept past an edge, seldom asked, folded in the box, so the bar keeps to what every chamfer asks.
 - `const LEG_ARROW: &str` - The arrow of the leg of a chamfer.
 - `fn leg_arrow_place(chamfer: &Chamfer, state: &ToolState, read: &ToolRead<'_>) -> Option<qymcad_tool::HandlePlace>` - THE ARROW OF THE LEG OF A SYMMETRIC CHAMFER: out of the corner at the middle of the first edge picked, along the bisector of its faces; the middle of a bevel of the leg L across a square corner stands L / sqrt 2 in along it, so a millimetre dragged is taken as sqrt 2 of the leg: the bevel's middle moves as far as the pointer.
 - `const MIDDLE: f64` - The share of an edge the arrow of the leg stands at: its middle.
@@ -874,7 +872,7 @@ The fillet a contract of a dressing tool lays downstream of the node, and what i
 
 THE BOX OF A DRESSING TOOL: the seldom switches of a tool folded in its box, so its bar keeps to what every use asks.
 
-- `pub(in crate::dress) fn folded_options(switches: &[&SwitchKey]) -> qymcad_tool::BoxLayout` - THE BOX OF A DRESSING TOOL WITH ITS SELDOM SWITCHES FOLDED: its fields at the top as the spec lays them, and the switches `switches` in a section "More options" folded as the box opens, a row each - the bar over the view keeps to what every use of the tool asks.
+- `pub(in crate::dress) fn folded_options(options: Vec<BoxOption>) -> qymcad_tool::BoxLayout` - THE BOX OF A DRESSING TOOL WITH ITS SELDOM OPTIONS FOLDED: its fields at the top as the spec lays them, and the switches and buttons `options` in a section "More options" folded as the box opens, a row each - the bar over the view keeps to what every use of the tool asks.
 
 ## `qymcad_part::dress::kit`
 

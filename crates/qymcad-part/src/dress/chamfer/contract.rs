@@ -296,12 +296,12 @@ fn edge_items(recipe: &Chamfer) -> Vec<ItemCase> {
     ]
 }
 
-/// THE EDGE FLIPPED: with two distances chosen, the top front edge clicked, "Flip an edge" pressed and the edge clicked
-/// lies picked and flipped; clicked once more it lies as asked again, still picked.
+/// THE EDGE FLIPPED: with two distances chosen, the top front edge clicked and the arrow of its first leg clicked, the
+/// edge lies picked and flipped; the arrow clicked once more, it lies as asked again, still picked.
 fn flip_sequences(recipe: &Chamfer) -> Vec<SequenceCase> {
     let mode = Some(ModeIs { group: recipe.size.clone(), choice: recipe.two.clone() });
     let edge = || Aim::Edge(TOP_FRONT);
-    let flip = || Aim::Press(recipe.turning.press.clone());
+    let flip = || Aim::Handle { handle: recipe.turning.arrow(), near: TOP_FRONT };
     let held = |flipped| {
         SequenceOutcome::Holds(vec![
             SlotHeld { slot: recipe.edges.clone(), count: 1 },
@@ -309,7 +309,7 @@ fn flip_sequences(recipe: &Chamfer) -> Vec<SequenceCase> {
         ])
     };
     let case = |clicks, outcome| SequenceCase { fixture: None, mode: mode.clone(), clicks, outcome, switch: None };
-    vec![case(vec![edge(), flip(), edge()], held(1)), case(vec![edge(), flip(), edge(), edge()], held(0))]
+    vec![case(vec![edge(), flip()], held(1)), case(vec![edge(), flip(), flip()], held(0))]
 }
 
 /// The rules of the edges and what each makes of the ordinary clicks.

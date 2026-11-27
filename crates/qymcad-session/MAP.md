@@ -581,6 +581,7 @@ The trials a check and a preview ask the kernel for, off the window's thread, an
 - `pub(crate) fn trial_job(work: TrialWork) -> Box<dyn Job<JobOut>>` - The job of one trial.
 - `struct Found` - What a trial found.
 - `fn refused(refusal: Refusal) -> Found` - The answer of a refusal.
+- `fn busy() -> Found` - The answer of a kernel taken by a job: asked again.
 - `fn kernel_trial(work: &TrialWork, op: &BodyOperation, watch: &JobWatch<'_>) -> Found` - The kernel's trial of `op`, without waiting for the session.
 - `fn part_world(work: &TrialWork) -> qymcad_math::Placement` - Where the part the trial works in stands in the world: the trial's body and what is asked of it are laid in the frame of the part.
 - `const RIBBON_STATIONS: u32` - How many sections a ribbon of a ghost is asked at along an edge, from end to end: 24 lay an edge that is a quarter circle of R5 in 23 chords, each within 0.003 mm of the arc - finer than a line of the view at the zoom an edge is picked at.
