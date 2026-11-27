@@ -2,6 +2,7 @@
 // THE WALLS ASKED OF A SHELL: what the files of the shell share - `shell.cpp`, `shell_capped.cpp`, `shell_inner.cpp`,
 // `shell_rounds.cpp` - kept apart so `shell.cpp` stays under 800 lines.
 
+#include <BRepAlgoAPI_Defeaturing.hxx>
 #include <BRepOffset_MakeOffset.hxx>
 #include <ShapeBuild_ReShape.hxx>
 #include <ShapeExtend_Status.hxx>
@@ -13,6 +14,7 @@
 #include <TopoDS_Solid.hxx>
 
 #include <memory>
+#include <vector>
 
 #include "common.hpp"
 
@@ -30,6 +32,21 @@ inline bool qym_listed(const QymShapeList& list, const TopoDS_Shape& face) {
         if (it.Value().IsSame(face)) return true;
     return false;
 }
+
+/// THE ROUNDINGS A WALL SWALLOWS TAKEN OFF THE BODY: what is left, and each defeaturing that took a part off, in turn;
+/// the body as handed and no step where none took anything.
+struct QymTakenOff {
+    TopoDS_Shape shape;
+    std::vector<std::unique_ptr<BRepAlgoAPI_Defeaturing>> steps;
+    /// What the steps made of `part` of the body: its images, itself where no step touched it, none where one took
+    /// it off.
+    QymShapeList images(const TopoDS_Shape& part) const;
+};
+
+/// THE ROUNDINGS `rounds` OF `body` TAKEN OFF: all at once; where the defeaturing leaves a group of them in place
+/// (warned unable to remove it), group by group - the faces sharing edges one group - each on what the step before
+/// left. Defined in `shell_taken.cpp`.
+QymTakenOff qym_taken_off(const QymContext& cx, const TopoDS_Shape& body, const QymShapeList& rounds);
 
 /// THE WALLS ASKED OF A THICK SOLID: the body, the faces opened, the signed offset (below zero inward), the lanes its
 /// volumes are measured on, and the stop of the call every offset of it hears.

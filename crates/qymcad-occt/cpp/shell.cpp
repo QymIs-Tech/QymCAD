@@ -5,7 +5,6 @@
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
-#include <BRepAlgoAPI_Defeaturing.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
@@ -382,20 +381,8 @@ static WallTry by_hand(const QymContext& cx, const Walls& walls, const QymShapeL
     const QymShape& body = walls.body;
     const double offset = walls.offset;
     const bool outward = offset > 0.0;
-    BRepAlgoAPI_Defeaturing plain;
-    TopoDS_Shape inner = body.shape;
-    if (!rounds.IsEmpty()) {
-        qym_configure(plain, cx);
-        plain.SetShape(body.shape);
-        plain.AddFacesToRemove(rounds);
-        // a stop asked of the call is heard inside the defeaturing: a corner patch it projects on for minutes ends
-        // there
-        occ::handle<QymProgress> progress = new QymProgress(cx.stop);
-        plain.Build(progress->Start());
-        if (plain.HasError(STANDARD_TYPE(BOPAlgo_AlertUserBreak))) throw QymStopped();
-        if (plain.IsDone() && !plain.HasErrors() && !plain.Shape().IsNull()) inner = plain.Shape();
-    }
-    const bool plained = !inner.IsSame(body.shape);
+    const QymTakenOff plain = qym_taken_off(cx, body.shape, rounds);
+    TopoDS_Shape inner = plain.shape;
     // the closed faces cut so no seam lies on an edge (`qym_divided_closed`); the copy is cut out of the body as handed
     const QymDividedClosed divided = qym_divided_closed(inner);
     inner = divided.shape;
@@ -408,10 +395,8 @@ static WallTry by_hand(const QymContext& cx, const Walls& walls, const QymShapeL
         copy.SetCompleteOnCurved(mode == QymOffsetMode::Complete && !flat);
         for (QymShapeList::Iterator it(walls.open); it.More(); it.Next()) {
             TopoDS_Shape on_inner = it.Value();
-            if (plained) {
-                const QymShapeList& modified = plain.Modified(it.Value());
-                if (modified.Extent() == 1) on_inner = modified.First();
-            }
+            const QymShapeList images = plain.images(it.Value());
+            if (images.Extent() == 1) on_inner = images.First();
             // an opened face the cut split, or whose edges it split, is looked up as rebuilt
             on_inner = qym_after_cut(divided, on_inner);
             for (TopExp_Explorer face(on_inner, TopAbs_FACE); face.More(); face.Next())
@@ -449,12 +434,7 @@ static WallTry by_hand(const QymContext& cx, const Walls& walls, const QymShapeL
     for (TopExp_Explorer fx(body.shape, TopAbs_FACE); fx.More(); fx.Next()) {
         if (qym_listed(walls.open, fx.Current())) continue;
         // the face on the copy: as the roundings taken off left it, as the cut of the closed faces rebuilt it
-        QymShapeList on_copy;
-        if (plained && !plain.Modified(fx.Current()).IsEmpty()) {
-            on_copy = plain.Modified(fx.Current());
-        } else if (!plained || !plain.IsDeleted(fx.Current())) {
-            on_copy.Append(fx.Current());
-        }
+        const QymShapeList on_copy = plain.images(fx.Current());
         for (QymShapeList::Iterator it(on_copy); it.More(); it.Next())
             for (TopExp_Explorer piece(qym_after_cut(divided, it.Value()), TopAbs_FACE); piece.More(); piece.Next())
                 for (QymShapeList::Iterator g(copy.Generated(piece.Current())); g.More(); g.Next()) {
