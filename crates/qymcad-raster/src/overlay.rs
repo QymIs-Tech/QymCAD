@@ -479,6 +479,9 @@ pub enum OverlayRole {
     Refusal,
     /// What a command takes beyond what is picked: the edges a blend reaches along the tangent chain of a pick.
     Taken,
+    /// What a slot holds in a set other than the one picked into now: the edges of the other sets of a blend whose
+    /// edges take sizes of their own, muted beside the edges of the set at hand.
+    OtherSet,
 }
 
 /// A small drawing in logical points about its anchor, x to the right and y down: the same pieces on every painter.

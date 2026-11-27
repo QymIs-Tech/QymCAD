@@ -170,6 +170,7 @@ scheme-group-select = выбор и наведение
 scheme-color-selected = выбранное
 scheme-color-highlight = под курсором и выбранный датум
 scheme-color-taken = взято вместе с выбранным
+scheme-color-other-set = в другом наборе
 scheme-color-active = то, что сейчас тянут
 scheme-color-handle = ручка команды, за которую можно потянуть
 scheme-color-handle-face = ручка-стрелка на грани

@@ -123,9 +123,20 @@ impl RefusedEdges {
 #[must_use]
 pub fn held_picks_overlays(scene: &qymcad_scene::Scene, view: &ToolView<'_>, sag: qymcad_math::Length) -> OverlayList {
     let refused = refused_edges_of(view);
-    let held: Vec<qymcad_select::Picked> = held_picks(view).into_iter().filter(|p| !refused.holds(p)).collect();
+    let others = in_other_sets(view);
+    let held: Vec<qymcad_select::Picked> =
+        held_picks(view).into_iter().filter(|p| !refused.holds(p) && !others.contains(p)).collect();
     let mut list = crate::picked_overlays(scene, &held, sag);
     list.items.extend(refused.lit(scene, sag));
+    // the edges of the other sets of a slot muted beside those of the set picked into now
+    for item in items_once(others.iter().filter(|p| !refused.holds(p))) {
+        let names: Vec<qymcad_doc::NameId> = others
+            .iter()
+            .filter(|p| p.item == item && !refused.holds(p))
+            .filter_map(|p| p.sub.map(|sub| sub.name()))
+            .collect();
+        list.items.extend(crate::edges_lit(scene, item, &names, OverlayRole::OtherSet, sag));
+    }
     // what the blend takes beyond the picks (its tangent chain), each edge lit once, a refused one as refused
     for item in items_once(view.derived.taken.iter().filter(|t| !refused.holds(t))) {
         let names: Vec<qymcad_doc::NameId> = view
@@ -138,6 +149,19 @@ pub fn held_picks_overlays(scene: &qymcad_scene::Scene, view: &ToolView<'_>, sag
         list.items.extend(crate::edges_lit(scene, item, &names, OverlayRole::Taken, sag));
     }
     list
+}
+
+/// The things of the model the shown slots of the tool in hand hold in a set other than the one picked into now: the
+/// values of a slot of sets ([`qymcad_tool::SlotSets`]) standing in another set.
+fn in_other_sets(view: &ToolView<'_>) -> Vec<qymcad_select::Picked> {
+    let mut others = Vec::new();
+    for slot in view.spec.slots.iter().filter(|slot| slot.shown.holds(view.state)) {
+        let Some(sets) = view.state.sets.get(&slot.key) else { continue };
+        let values: Vec<qymcad_tool::SlotValue> =
+            view.state.values(&slot.key).iter().filter(|v| sets.set_of(v) != sets.current()).copied().collect();
+        others.extend(items_of(&values));
+    }
+    others
 }
 
 /// The things of the model the shown slots of the tool in hand hold: a slot kept out of sight (the end a reopened

@@ -170,6 +170,7 @@ scheme-group-select = Таңдау және меңзеу
 scheme-color-selected = таңдалған
 scheme-color-highlight = курсор астындағы және таңдалған датум
 scheme-color-taken = таңдалғанмен бірге алынған
+scheme-color-other-set = басқа жиында
 scheme-color-active = дәл қазір сүйреліп жатқан нәрсе
 scheme-color-handle = сүйреуге болатын команда тұтқасы
 scheme-color-handle-face = беттегі көрсеткі-тұтқа

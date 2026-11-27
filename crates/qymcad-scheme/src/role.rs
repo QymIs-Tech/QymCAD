@@ -205,6 +205,8 @@ roles! {
     Highlight = "highlight", "scheme-color-highlight", Select, (250, 210, 110);
     /// Taken by the command beyond what is picked: the edges a blend reaches along the tangent chain of a pick.
     Taken = "taken", "scheme-color-taken", Select, (170, 140, 255);
+    /// Held in another set than the one picked into now: the edges of the other sets of a blend, muted.
+    OtherSet = "other_set", "scheme-color-other-set", Select, (170, 130, 90);
     /// Working right now: a handle being dragged, a joint being turned.
     Active = "active", "scheme-color-active", Select, (250, 200, 90);
     /// A handle of a command that can be dragged.

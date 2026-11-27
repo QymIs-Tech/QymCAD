@@ -1,7 +1,7 @@
 //! The sets of a blend: edges given one number of their own are one set of the node, as a pro-CAD's blend keeps sets of
-//! edges sharing one size; edges given numbers apart stay sets apart; reopened, each set's number stands at its
-//! values, the field itself holding the first set's. Each set is made as a person makes it: "+" in the box, then the
-//! picks that go into it.
+//! edges sharing one size; edges given numbers apart stay sets apart; reopened, each set's number stands at its values,
+//! the field itself holding the first set's. Each set is made as a person makes it: "+" in the box, then the picks that
+//! go into it. The edges of the set picked into are lit as picked, those of the other sets in a muted colour.
 
 use qymcad_harness::Driver;
 use qymcad_harness::Fixture;
@@ -381,5 +381,43 @@ fn a_set_filled_from_the_menu_is_recorded_by_its_description_and_reopens_with_it
     assert!(
         recorded == vec![SetBy::Description] && held == 2 && again == vec![SetBy::Description],
         "the set at 2 recorded {recorded:?}, the node reopened holds {held} edges, applied again {again:?}"
+    );
+}
+
+/// How many pixels of a colour along the middle of an edge make it lit in that colour: the middle half of a top edge of
+/// the block is some hundred points long on the screen.
+const LIT_AT_LEAST: usize = 30;
+
+/// The pixels of `role`'s colour along the middle half of the top edge at `y` of the block, as the last frame drew it.
+fn lit_along(driver: &mut Driver, y: f64, role: qymcad_scheme::Role) -> usize {
+    let colour = crate::sketch::role_colour(driver, role);
+    let from = driver.on_screen(Point3 { x: 10.0, y, z: 10.0 }).expect("the edge on the screen");
+    let to = driver.on_screen(Point3 { x: 30.0, y, z: 10.0 }).expect("the edge on the screen");
+    crate::part_refused::pixels_along(driver, crate::part_refused::ScreenLine { from, to }, colour)
+}
+
+/// THE EDGES OF THE SET PICKED INTO ARE LIT AS PICKED AND THE EDGES OF THE OTHER SETS APART: the top front edge in the
+/// first set of a fillet and the top back edge in the second, picked into now - the back lit in the colour of the
+/// selection, the front in the muted colour of another set, as a pro-CAD lights the row at hand.
+#[test]
+fn the_edges_of_the_set_picked_into_are_lit_as_picked_and_the_edges_of_the_other_sets_apart() {
+    let mut driver = start("fillet-sets-lit");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
+    driver.take(&fillet).expect("taken");
+    two_sets(
+        &mut driver,
+        &TwoSets { first: Aim::Edge(TOP_FRONT), second: Aim::Edge(TOP_BACK), own: code!("radius-per-edge") },
+    );
+    let off = driver.on_screen(Point3 { x: 20.0, y: -40.0, z: 30.0 }).expect("a place off the body");
+    driver.rest_over(off);
+    driver.frames_seen(4, |_| {});
+    let back_picked = lit_along(&mut driver, 30.0, qymcad_scheme::Role::Selected);
+    let front_other = lit_along(&mut driver, 0.0, qymcad_scheme::Role::OtherSet);
+    let front_picked = lit_along(&mut driver, 0.0, qymcad_scheme::Role::Selected);
+    driver.quit();
+    assert!(
+        back_picked >= LIT_AT_LEAST && front_other >= LIT_AT_LEAST && front_picked < LIT_AT_LEAST,
+        "the back as picked {back_picked}, the front as another set {front_other}, the front as picked {front_picked}"
     );
 }
