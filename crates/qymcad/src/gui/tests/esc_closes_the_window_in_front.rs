@@ -43,3 +43,37 @@ fn esc_on_the_parameters_closes_them_and_keeps_the_line() {
     assert!(!open, "Esc on the parameters left them open");
     assert_eq!(held, Some(qymcad_ui_state::SketchShape::Line), "Esc on the parameters reached the line in hand behind them");
 }
+
+/// Reported behaviour: the start screen raised from Windows -> Start screen over a line in hand went with Esc, and the
+/// line went with it.
+#[test]
+fn esc_on_the_start_screen_asked_for_closes_it_and_keeps_the_line() {
+    let _en = InEnglish::new();
+    let mut app = App::default();
+    let mut hand = Hand::new(&mut app);
+    let line = line_in_hand(&mut hand);
+    let raised = hand.press_word(&tr("menu-windows"), egui::Pos2::ZERO) && hand.press_word(&tr("win-start"), egui::Pos2::ZERO) && hand.shows(&tr("start-close"));
+    hand.key(Key::Escape);
+    let (open, held) = (hand.shows(&tr("start-close")), hand.app.tools.armed.drawing());
+    assert!(line && raised, "setup: (line: {line}, start screen raised: {raised})");
+    assert!(!open, "Esc on the start screen left it open");
+    assert_eq!(held, Some(qymcad_ui_state::SketchShape::Line), "Esc on the start screen reached the line in hand behind it");
+}
+
+/// Reported behaviour: Esc on the list of fonts closed it and put the text tool down as well.
+#[test]
+fn esc_on_the_font_list_closes_it_and_keeps_the_text_tool() {
+    let _en = InEnglish::new();
+    let mut app = App::default();
+    let mut hand = Hand::new(&mut app);
+    hand.press_word(&tr("start-close"), egui::Pos2::ZERO);
+    let sketch = hand.press_word(&tr("plane-xy-table"), egui::Pos2::ZERO);
+    hand.sk_tool(qymcad_ui_state::SketchShape::Text).frame(Vec::new());
+    let named = qymcad_ui_state::font_label(&hand.app.tool_prefs.font, "opt-font");
+    let fonts = hand.press_word(&named, egui::Pos2::ZERO) && hand.app.font_cache.picker.open;
+    hand.key(Key::Escape);
+    let (open, held) = (hand.app.font_cache.picker.open, hand.app.tools.armed.drawing());
+    assert!(sketch && fonts, "setup: (sketch: {sketch}, font list: {fonts})");
+    assert!(!open, "Esc on the font list left it open");
+    assert_eq!(held, Some(qymcad_ui_state::SketchShape::Text), "Esc on the font list reached the text tool behind it");
+}

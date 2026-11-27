@@ -330,7 +330,9 @@ impl Windows {
         if id == Self::help_id() {
             return std::mem::take(&mut self.help.open);
         }
-        match WinKind::ALL.into_iter().find(|k| k.id() == id && self.is(*k)) {
+        // the start screen asked for from the menu is up without being in the set (`start_asked`)
+        let up = |k: WinKind| self.is(k) || (k == WinKind::Start && self.start_asked);
+        match WinKind::ALL.into_iter().find(|k| k.id() == id && up(*k)) {
             Some(WinKind::Start) => self.show_start(false),
             Some(k) => self.close(k),
             None => return false,

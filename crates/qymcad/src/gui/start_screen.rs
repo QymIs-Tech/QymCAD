@@ -153,7 +153,8 @@ pub(crate) fn start_screen(wc: &mut qymcad_ui_state::WinCtx, ctx: &egui::Context
     if let Some(r) = &shown {
         ctx.data_mut(|d| d.insert_temp(egui::Id::new(START_RECT), r.response.rect));
     }
-    if close || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+    // Esc closes it through the door of the window in front (`esc_closes_the_front_window`), which takes the key
+    if close {
         wc.win.close(WinKind::Start);
         wc.win.start_asked = false;
     }

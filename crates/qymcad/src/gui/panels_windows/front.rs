@@ -17,7 +17,8 @@ pub(crate) fn in_front(ctx: &egui::Context) -> Option<egui::Id> {
 /// the windows. Over the table of keys an open clash is answered "keep as it was" first, and the settings stay.
 ///
 /// Run at the top of the frame, before anything reads the keys; Esc pressed is asked first, so the layers are walked
-/// only on the frame Esc came. A window that is no record of `Windows` (a question asked once) keeps its own Esc.
+/// only on the frame Esc came. A window open by a record of its own (the list of fonts) takes it through
+/// `qymcad_shell::give_esc`; a question asked once keeps its own Esc.
 /// Answers whether Esc was a window's.
 pub(crate) fn esc_closes_the_front_window(win: &mut qymcad_ui_state::Windows, hk: &mut qymcad_ui_state::HotkeyCapture, ctx: &egui::Context) -> bool {
     if !ctx.input(|i| i.key_pressed(egui::Key::Escape)) || ctx.egui_wants_keyboard_input() {
@@ -28,7 +29,7 @@ pub(crate) fn esc_closes_the_front_window(win: &mut qymcad_ui_state::Windows, hk
     if settings && hk.clash.take().is_some() {
         return ctx.input_mut(crate::gui::hotkeys::consume_esc);
     }
-    if !win.close_window(front) {
+    if !win.close_window(front) && !qymcad_shell::give_esc(front, ctx) {
         return false;
     }
     if settings {

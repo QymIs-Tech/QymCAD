@@ -93,6 +93,49 @@ pub fn front_window(ctx: &egui::Context) -> Option<egui::Id> {
     })
 }
 
+/// A WINDOW THAT CLOSES ON ESC BY A RECORD OF ITS OWN, not one of the program's list of windows: called each frame it
+/// is drawn, it is written down as such, and answers whether the Esc of this frame was handed to it (`give_esc`). The
+/// window reads no Esc itself: the door at the top of the frame decides which window is in front and takes the key off
+/// the frame, so the tool in hand behind never sees it. Read by the window itself, the key closed the window and put
+/// the tool down as well.
+pub fn esc_closes(id: egui::Id, ctx: &egui::Context) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<ClosedOnEsc>(closed_on_esc_id()).0.insert(id);
+        d.get_temp::<EscOwed>(esc_owed_id()).is_some_and(|owed| owed.to == id && owed.pass == pass)
+    })
+}
+
+/// HAND THE ESC OF THIS FRAME TO THE WINDOW `id`, if it closes on Esc by a record of its own (`esc_closes`); answers
+/// whether it does. The window, drawn later in the frame, closes itself.
+pub fn give_esc(id: egui::Id, ctx: &egui::Context) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    let closes = ctx.data(|d| d.get_temp::<ClosedOnEsc>(closed_on_esc_id())).is_some_and(|w| w.0.contains(&id));
+    if closes {
+        ctx.data_mut(|d| d.insert_temp(esc_owed_id(), EscOwed { to: id, pass }));
+    }
+    closes
+}
+
+/// The windows that close on Esc by a record of their own.
+#[derive(Clone, Default)]
+struct ClosedOnEsc(std::collections::HashSet<egui::Id>);
+
+/// The Esc handed to a window, in the pass it was pressed in: a window not drawn in that pass does not take it later.
+#[derive(Clone, Copy)]
+struct EscOwed {
+    to: egui::Id,
+    pass: u64,
+}
+
+fn closed_on_esc_id() -> egui::Id {
+    egui::Id::new("the windows that close on Esc by a record of their own")
+}
+
+fn esc_owed_id() -> egui::Id {
+    egui::Id::new("the window the Esc of this frame is handed to")
+}
+
 /// The windows opened by `window`. Their ids are each window's own, so the record does not grow with the frames.
 #[derive(Clone, Default)]
 struct Windows(std::collections::HashSet<egui::Id>);
