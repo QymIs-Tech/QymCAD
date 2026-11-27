@@ -152,6 +152,7 @@ impl Walk for ExternalRefRec {
                 walk_body(w, of);
                 topo(w, read);
             }
+            ExternalSource::Sketch { sketch } => walk_input(w, sketch),
         }
     }
 }

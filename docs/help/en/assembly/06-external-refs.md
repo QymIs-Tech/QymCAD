@@ -17,17 +17,24 @@ from it. Retyping those sizes by hand means keeping a second copy of one value a
 The sketch stands on that face, and the reference is recorded by itself. Everything built on the sketch follows the
 neighbour: move or edit the housing, and the bracket rebuilds.
 
+A sketch drawn in the assembly, or in a neighbouring part, can be extruded into your part as well: step into the part,
+press **Extrude** and click the contour of that sketch. The reference to the sketch is recorded the same way, and the
+body follows the sketch.
+
 ## How to see and break it
 
-Select the part in the tree: the properties on the right list, under **External references**, the faces of the
-neighbours it stands on. The button with a cross beside a row is **Break the link**: the geometry freezes in place as
-a snapshot and stops following the neighbour. Do this when the part goes into production and must no longer change
-after the housing.
+Select the part in the tree: the properties on the right list, under **External references**, the faces, edges and
+sketches of the neighbours it reads. The button with a cross beside a row is **Break the link**: the geometry freezes
+in place as a snapshot and stops following the neighbour. A sketch of a neighbour is copied into the part, where it
+stood, and what was built from it is built from the copy. Do this when the part goes into production and must no
+longer change after the housing.
 
 ## If it did not work
 
 * The neighbours are not shown — **In context** is off.
 * The sketch does not follow the neighbour — the link was broken: the row is gone from the part's **External
   references**. Build the sketch on the face again.
+* The part is red and says the reference to a sketch was removed — click the contour of the sketch again in the
+  operation, or draw the sketch in the part itself.
 * Do not make rings: if the housing takes its sizes from the bracket and the bracket from the housing, the pair does
   not rebuild. Keep the design one way — from the leading part to the following one.

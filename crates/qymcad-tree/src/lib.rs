@@ -38,7 +38,7 @@ mod sketch_card;
 mod words;
 
 pub use bodies::{body_names, body_words};
-pub use card::{BodyCard, CardRef, ComponentCard, Naming, Placed, Standing, body_card, component_card};
+pub use card::{BodyCard, CardRef, ComponentCard, Naming, Placed, RefKind, Standing, body_card, component_card};
 pub use datum_card::{AxisCard, AxisFrom, DatumAt, PlaneCard, PlaneFrom, PointCard, axis_card, plane_card, point_card};
 pub use datum_change::{
     AxisChange, DatumChange, PlaneAt, PlaneChange, PointChoice, Through, axis_points, datum_change,

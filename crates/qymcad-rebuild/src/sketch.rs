@@ -84,7 +84,7 @@ pub(crate) fn foreign_read(view: DocView<'_>, node: &Node) -> Option<BodyRef> {
         }
         // a datum of an assembly on a face, an edge or a vertex of a part placed in it ([`qymcad_doc::DatumBody::Of`])
         FeatureKind::Plane(_) | FeatureKind::Point(_) | FeatureKind::Axis(_) => {
-            qymcad_doc::DatumRec::held_by(&node.kind).and_then(|datum| datum.read_on(view)).map(|read| read.body())
+            qymcad_doc::DatumRec::held_by(&node.kind).and_then(|datum| datum.read_on(view)).and_then(|read| read.body())
         }
         FeatureKind::Primitive(_)
         | FeatureKind::Fillet(_)
@@ -137,27 +137,23 @@ pub(crate) fn foreign_seat(view: DocView<'_>, node: &Node, placements: &dyn Plac
     Some(ForeignSeat { from, into: node.part, carry })
 }
 
-/// THE COMPONENT OF A SKETCH OF ANOTHER COMPONENT a node builds from, among the contours it reads
-/// ([`qymcad_doc::FeatureKind::refs`]): a profile, a path or a section drawn beside the part, in the assembly or in a
+/// THE COMPONENT OF A SKETCH OF ANOTHER COMPONENT a node builds from, the first of them
+/// ([`qymcad_doc::foreign_sketches`]): a profile, a path or a section drawn beside the part, in the assembly or in a
 /// part next to it. `None` for a node that reads only sketches of its part.
 fn foreign_sketch(view: DocView<'_>, node: &Node) -> Option<Id<ComponentRec>> {
-    node.kind.refs().ids().find_map(|id| {
-        let AnyId::Contour(contour) = id else { return None };
-        let sketch = view.sketch_of(AnyId::Contour(contour))?;
-        let part = qymcad_doc::node_holding(view, AnyId::Sketch(sketch))?.part;
-        (part != node.part).then_some(part)
-    })
+    let sketch = qymcad_doc::foreign_sketches(view, node).first().copied()?;
+    qymcad_doc::node_holding(view, AnyId::Sketch(sketch)).map(|holder| holder.part)
 }
 
 /// THE CARRY OF A SKETCH A NODE BUILDS FROM into the node's own part: none for a sketch of its own part; for a sketch
 /// drawn beside it in another component, the carry of the node's seat from that component ([`foreign_seat`]), so the
-/// body lands on the sketch wherever the part is moved. No external reference is checked, as a face read is: the
-/// contours are the node's own inputs, held by the graph as any input is.
+/// body lands on the sketch wherever the part is moved. The dependency is checked first, as a face read is: the node's
+/// component, or one it lies in, must hold an external reference to that sketch ([`seat_carry`]).
 ///
 /// # Errors
 ///
-/// [`RebuildRefusal::ForeignSketchUnplaced`] when the sketch's component or the node's cannot be placed, or the node
-/// reads sketches of two other components.
+/// [`RebuildRefusal::ForeignSketchUnheld`] with no reference to the sketch; [`RebuildRefusal::ForeignSketchUnplaced`]
+/// when the sketch's component or the node's cannot be placed, or the node reads sketches of two other components.
 pub(crate) fn sketch_carry(
     ctx: &Ctx<'_>,
     node: &Node,
@@ -170,9 +166,10 @@ pub(crate) fn sketch_carry(
     if part == node.part {
         return Ok(Placement::IDENTITY);
     }
-    seat.filter(|seat| seat.from == part)
-        .and_then(|seat| seat.carry)
-        .ok_or_else(|| RebuildRefusal::ForeignSketchUnplaced { node: node.id }.of_node(node.id))
+    let source = ExternalSource::Sketch { sketch };
+    let seat =
+        seat.filter(|seat| seat.from == part).ok_or_else(|| seat_refusal(&source, SeatMiss::Unplaced, node.id))?;
+    seat_carry(ctx.view, seat, &source).map_err(|miss| seat_refusal(&source, miss, node.id))
 }
 
 /// The refusal of a sketch held by `node` that stands on a face of a body whose node is gone from the document: the
@@ -225,8 +222,8 @@ pub(crate) fn seat_carry(
 }
 
 /// THE REFUSAL OF A SEAT THAT GIVES NO CARRY of `source` for `node`: the words of an edge for an edge, of a face read
-/// for a face or a vertex - with no reference held, or with a component that cannot be placed. The one mapping of a
-/// [`SeatMiss`] every reader of another part's geometry says.
+/// for a face or a vertex, of a sketch for a sketch - with no reference held, or with a component that cannot be
+/// placed. The one mapping of a [`SeatMiss`] every reader of another part's geometry says.
 pub(crate) fn seat_refusal(source: &ExternalSource, miss: SeatMiss, node: Id<Node>) -> Refusal {
     match (source, miss) {
         (ExternalSource::Edge { .. }, SeatMiss::Unheld) => RebuildRefusal::ForeignEdgeUnheld { node }.of_node(node),
@@ -236,6 +233,10 @@ pub(crate) fn seat_refusal(source: &ExternalSource, miss: SeatMiss, node: Id<Nod
         }
         (ExternalSource::Face { .. } | ExternalSource::Vertex { .. }, SeatMiss::Unplaced) => {
             RebuildRefusal::ForeignFaceReadUnplaced { node }.of_node(node)
+        }
+        (ExternalSource::Sketch { .. }, SeatMiss::Unheld) => RebuildRefusal::ForeignSketchUnheld { node }.of_node(node),
+        (ExternalSource::Sketch { .. }, SeatMiss::Unplaced) => {
+            RebuildRefusal::ForeignSketchUnplaced { node }.of_node(node)
         }
     }
 }

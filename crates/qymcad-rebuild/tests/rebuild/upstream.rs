@@ -2,7 +2,8 @@
 //! top, and a sketch on a face of another part follows that face through an edit and a move of its part until the
 //! reference is broken, when it stays exactly where it stood. A face of another part asked as the part's own is
 //! refused, and a sketch whose reference is removed goes red; a reference to a part turned 30 deg and shifted broken,
-//! the sketch keeps its frame, its origin and both its axes.
+//! the sketch keeps its frame, its origin and both its axes. A sketch beside the part extruded into it is held by a
+//! reference of its own: broken, the body builds from a copy in its part where it stood; removed, the body is red.
 
 use qymcad_doc::{Combine, Extent, Target, TopoRef, Value};
 use qymcad_math::{Box3, Length, Placement, Point2, Vec3};
@@ -407,4 +408,134 @@ fn a_sketch_beside_the_part_extruded_into_it_stands_on_the_sketch_wherever_eithe
     bench.settle();
     expect(&bench, "the part of the body moved to the origin", Along { from: 5.0, to: 15.0 });
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A square of 10 about the origin drawn in one part placed by `placement`, and a second part placed 50 along X with
+/// the square extruded 10 into it: the bench, the two parts, the sketch and the extrusion.
+struct Beside {
+    bench: Bench,
+    source: qymcad_doc::Id<qymcad_doc::ComponentRec>,
+    target: qymcad_doc::Id<qymcad_doc::ComponentRec>,
+    sketch: qymcad_doc::Id<qymcad_doc::SketchRec>,
+    body: qymcad_doc::Id<qymcad_doc::Node>,
+}
+
+fn beside(name: &str, placement: Placement) -> Beside {
+    let mut bench = Bench::new(name);
+    let source = bench.part();
+    let sketch = bench.sketch();
+    bench.square(sketch, 5.0);
+    let contours: Vec<_> = bench.sketch_held(sketch).contours.ids().collect();
+    let target = bench.new_part(Placement::shift(Vec3 { x: 50.0, y: 0.0, z: 0.0 }));
+    bench.in_root();
+    let _moved = bench.run(&OpRequest::Assembly(AssemblyOp::Place(PlaceComponent { component: source, placement })));
+    bench.enter(target);
+    let body = bench.feature(qymcad_doc::FeatureKind::Prism(qymcad_doc::PrismFeature {
+        profiles: contours,
+        faces: Vec::new(),
+        extent: Extent::Length { value: Value::literal(10.0) },
+        combine: Combine::NewBody,
+    }));
+    bench.settle();
+    Beside { bench, source, target, sketch, body }
+}
+
+/// The sources of the references `part` holds.
+fn sources_of(bench: &Bench, part: qymcad_doc::Id<qymcad_doc::ComponentRec>) -> Vec<qymcad_doc::ExternalSource> {
+    bench.doc(|doc| doc.external_refs().iter().filter(|r| r.consumer == part).map(|r| r.source.clone()).collect())
+}
+
+/// The places the part of the sketch is put at: shifted along X, turned 30 deg about Z and shifted, tilted 20 deg about
+/// X and turned about Z - a sketch whose plane faces another way and whose X is turned.
+fn placements() -> [Placement; 3] {
+    let turned =
+        |axis: qymcad_math::Unit3, deg: f64| qymcad_math::Rotation3::about(axis, qymcad_math::Angle::degrees(deg));
+    [
+        Placement::shift(Vec3 { x: 10.0, y: 0.0, z: 0.0 }),
+        Placement { rotation: turned(qymcad_math::Unit3::Z, 30.0), shift: Vec3 { x: 12.0, y: -4.0, z: 3.0 } },
+        Placement {
+            rotation: turned(qymcad_math::Unit3::Z, -50.0).after(turned(qymcad_math::Unit3::X, 20.0)),
+            shift: Vec3 { x: 5.0, y: 7.0, z: -2.0 },
+        },
+    ]
+}
+
+/// Whether two boxes are one to a millionth of a millimetre.
+fn same_box(one: Option<qymcad_math::Span3>, other: Option<qymcad_math::Span3>) -> bool {
+    match one {
+        Some(a) => other.is_some_and(|b| a.min.distance(b.min) < 1e-6 && a.max.distance(b.max) < 1e-6),
+        None => other.is_none(),
+    }
+}
+
+/// A SKETCH BESIDE THE PART EXTRUDED INTO IT IS LISTED AS A REFERENCE, AND ITS BREAK LEAVES THE BODY WHERE IT STOOD,
+/// wherever the part of the sketch stands (shifted, turned, tilted): the square of one part extruded into a part placed
+/// 50 along X - the second part holds one reference, to the sketch; the reference broken, the part holds none, the
+/// extrusion builds from a copy of the square in its own part, its box where it stood; the part of the sketch moved on
+/// by 20 along Y, the body no longer follows.
+#[test]
+fn a_sketch_beside_the_part_extruded_into_it_is_listed_as_a_reference_and_its_break_leaves_the_body_where_it_stood() {
+    let mut failures = Vec::new();
+    for placement in placements() {
+        let at = format!("{placement:?}");
+        let Beside { mut bench, source, target, sketch, body } =
+            beside(&format!("upstream-sketch-broken-{}", placement.shift.x), placement);
+        let held = sources_of(&bench, target);
+        if held != vec![qymcad_doc::ExternalSource::Sketch { sketch }] {
+            failures
+                .push(format!("{at}: the part of the extrusion holds {held:?}, one reference to the sketch wanted"));
+        }
+        let stood = reach_z(&bench, target);
+        let reference = reference_of(&bench, target);
+        let _broken = bench.run(&OpRequest::Assembly(AssemblyOp::BreakExternalRef(reference)));
+        bench.settle();
+        let broken = reach_z(&bench, target);
+        let left = sources_of(&bench, target);
+        let reads_beside = bench.doc(|doc| doc.node(body).map(|node| qymcad_doc::foreign_sketches(doc, node)));
+        let state = bench.state(body);
+        bench.in_root();
+        let on = Placement { shift: placement.shift + Vec3 { x: 0.0, y: 20.0, z: 0.0 }, ..placement };
+        let _moved =
+            bench.run(&OpRequest::Assembly(AssemblyOp::Place(PlaceComponent { component: source, placement: on })));
+        bench.settle();
+        let moved = reach_z(&bench, target);
+        if stood.is_none() || !same_box(stood, broken) || !same_box(stood, moved) {
+            failures.push(format!(
+                "{at}: the body stood {stood:?}, after the break {broken:?}, the sketch moved {moved:?}"
+            ));
+        }
+        if !left.is_empty() || reads_beside != Some(Vec::new()) || state != Some(NodeOutcome::Built) {
+            failures.push(format!("{at}: after the break the part holds {left:?}, reads {reads_beside:?}, {state:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A SKETCH BESIDE THE PART WITH ITS REFERENCE REMOVED TURNS THE EXTRUSION RED in words of a sketch, as a face read
+/// does, AND STAYS SO: the reference removed, the extrusion of the square of another part is not built and says the
+/// reference to the sketch was removed; a box extruded after it in the same part makes no reference again, and the
+/// extrusion stays red.
+#[test]
+fn a_sketch_beside_the_part_with_its_reference_removed_turns_the_extrusion_red_and_stays_so() {
+    let Beside { mut bench, target, body, .. } =
+        beside("upstream-sketch-beside-removed", Placement::shift(Vec3 { x: 10.0, y: 0.0, z: 0.0 }));
+    assert_eq!(bench.state(body), Some(NodeOutcome::Built), "GUARD: the extrusion of the sketch beside is built");
+    let reference = reference_of(&bench, target);
+    let _removed = bench.run(&OpRequest::Assembly(AssemblyOp::RemoveExternalRef(reference)));
+    bench.settle();
+    let removed = bench.state(body);
+    let own = bench.sketch();
+    bench.square(own, 2.0);
+    let _boss = bench.extrude(own, 3.0);
+    bench.settle();
+    let after = bench.state(body);
+    let refs = sources_of(&bench, target);
+    let red = |state: &Option<NodeOutcome>| {
+        matches!(state, Some(NodeOutcome::Failed { .. } | NodeOutcome::Unbuilt { .. }))
+            && format!("{state:?}").contains("ForeignSketchUnheld")
+    };
+    assert!(
+        red(&removed) && red(&after) && refs.is_empty(),
+        "the reference removed the extrusion stands {removed:?}; after a box of the part {after:?}, holding {refs:?}"
+    );
 }

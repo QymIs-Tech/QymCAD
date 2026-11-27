@@ -2,7 +2,8 @@
 //! stood, and is taken again once shown; a click on a face seen in front of an edge behind it takes the face, never
 //! the edge; on a body of a mesh each face clicked is taken as a face of its own; a sketch laid by a click on a face
 //! seen through a base plane stands on the face, not on the plane; a neighbour seen in context is no plane of a mirror,
-//! and its face takes a sketch; in an assembly a click on a part takes the part.
+//! and its face takes a sketch; in an assembly a click on a part takes the part. A sketch of the assembly extruded into
+//! a part is listed on the part's card and broken by its cross.
 
 use qymcad_doc::{AnyId, SketchPlane, TopoKind};
 use qymcad_harness::{Driver, Fixture};
@@ -263,4 +264,75 @@ fn a_face_of_a_neighbour_seen_in_context_is_extruded() {
     let taken = |e: &Extruded| format!("the face of the first taken {}, {} references", e.face_of_first, e.refs);
     assert!(on.face_of_first && on.refs == 1, "in context: {}", taken(&on));
     assert!(!off.face_of_first && off.refs == 0, "out of context: {}", taken(&off));
+}
+
+/// What the part built from the sketch of its assembly holds: its references' sources, how its extrusion stands, and
+/// the sketches of other components it reads.
+#[derive(Debug, PartialEq)]
+struct BuiltBeside {
+    sources: Vec<qymcad_doc::ExternalSource>,
+    outcome: Option<qymcad_rebuild::NodeOutcome>,
+    beside: Vec<qymcad_doc::Id<qymcad_doc::SketchRec>>,
+}
+
+/// The part of the fixture as it stands.
+fn built_beside(driver: &Driver, part: qymcad_doc::Id<qymcad_doc::ComponentRec>) -> BuiltBeside {
+    driver
+        .harness()
+        .read(|read| {
+            let doc = read.doc();
+            let sources = doc.external_refs().iter().filter(|r| r.consumer == part).map(|r| r.source.clone()).collect();
+            let prism =
+                doc.timeline().in_order().find(|n| n.part == part && n.kind.code() == qymcad_doc::FeatureCode::Prism);
+            let outcome = prism.and_then(|n| read.derived().node(n.id).map(|d| d.outcome.clone()));
+            let beside = prism.map(|n| qymcad_doc::foreign_sketches(doc, n)).unwrap_or_default();
+            BuiltBeside { sources, outcome, beside }
+        })
+        .expect("the program runs")
+}
+
+/// A SKETCH OF THE ASSEMBLY EXTRUDED INTO A PART IS LISTED ON ITS CARD AND BROKEN BY ITS CROSS: the rectangle of the
+/// assembly extruded 10 into a new part - the part holds one reference, to that sketch, and its card lists it as a
+/// sketch of the assembly; the cross beside the row pressed, the part holds none, its extrusion is built and reads no
+/// sketch of another component.
+#[test]
+fn a_sketch_of_the_assembly_extruded_into_a_part_is_listed_on_its_card_and_broken_by_its_cross() {
+    let mut driver = crate::start("sketch-beside-card");
+    Fixture::SketchOfAssemblyExtrudedIntoAPart.build(&mut driver).expect("the sketch extruded into a part");
+    let part = *parts(&driver).first().expect("the part");
+    let before = built_beside(&driver, part);
+    driver.select_row(AnyId::Component(part)).expect("the part selected");
+    driver.settle().expect("the card shows");
+    let root = driver.harness().read(|read| qymcad_doc::display_name(&read.doc(), AnyId::Component(read.doc().root())));
+    let row = root.map(|name| {
+        driver
+            .harness()
+            .say(&qymcad_phrase::Phrase::new(key!("comp-on-sketch-of")).with("name", qymcad_phrase::Arg::from(name)))
+    });
+    let label = row.and_then(|words| driver.widget(&words)).and_then(|node| node.bounds);
+    let cross =
+        label.and_then(|label| {
+            driver.widgets(egui_phosphor::regular::X).into_iter().filter_map(|node| node.bounds).find(|at| {
+                at.left() >= label.right() && at.center().y >= label.top() && at.center().y <= label.bottom()
+            })
+        });
+    if let Some(at) = cross {
+        driver.click(at.center()).expect("the cross pressed");
+        driver.settle().expect("the program comes to rest");
+    }
+    let after = built_beside(&driver, part);
+    driver.quit();
+    let built = Some(qymcad_rebuild::NodeOutcome::Built);
+    assert!(
+        matches!(before.sources[..], [qymcad_doc::ExternalSource::Sketch { .. }])
+            && before.outcome == built
+            && before.beside.len() == 1,
+        "the extrusion of the sketch of the assembly: {before:?}"
+    );
+    assert!(label.is_some() && cross.is_some(), "the card lists the sketch at {label:?}, its cross at {cross:?}");
+    assert_eq!(
+        after,
+        BuiltBeside { sources: Vec::new(), outcome: built, beside: Vec::new() },
+        "the cross pressed beside the sketch of the assembly"
+    );
 }

@@ -17,7 +17,10 @@ WHAT THE PROPERTIES OF A PICKED COMPONENT OR BODY SAY, read from a revision of t
 - `pub enum Standing` - Whether a component is the one the person works in.
 - `pub struct Placed` - A component placed in a parent (every component but the root): whether joints may move it.
 - `pub struct ComponentCard` - THE CARD OF A COMPONENT.
-- `pub struct CardRef` - A REFERENCE OF A COMPONENT to a face of another part, as its card lists it.
+- `pub struct CardRef` - A REFERENCE OF A COMPONENT to the geometry of another, as its card lists it.
+- `pub enum RefKind` - What a reference of a component reads in another, as its card names it.
+- `impl RefKind`
+  - `pub fn of(source: &qymcad_doc::ExternalSource) -> RefKind` - What `source` reads.
 - `pub struct BodyCard` - THE CARD OF A BODY.
 - `pub fn component_card(input: &TreeInput<'_>, component: Id<ComponentRec>) -> Option<ComponentCard>` - The card of the component `component`; `None` when the document holds no such component.
 - `pub fn body_card(input: &TreeInput<'_>, derived: &Derived, body: BodyRef) -> Option<BodyCard>` - The card of the body `body`; `None` when the derived data holds no such body.

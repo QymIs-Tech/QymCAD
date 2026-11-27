@@ -33,7 +33,7 @@ frames.
   a node by the earliest node of its chain, a boolean walked through its base, the walk stopping at a further piece of
   a cut and at a split; every piece of a split and a further piece of a cut alone; a copy of a pattern of components
   with its pattern) and the words before it: what goes and what is built on it
-- `component_card`, `ComponentCard`, `CardRef`, `Naming`, `Standing`, `Placed` - the card of a picked component: name, whether worked in, counts, whether placed in a parent and grounded there, references to faces of other parts (where it stands as seen is the assembly's derived data, `Placements::placement_of`)
+- `component_card`, `ComponentCard`, `CardRef`, `RefKind`, `Naming`, `Standing`, `Placed` - the card of a picked component: name, whether worked in, counts, whether placed in a parent and grounded there, references to the faces, edges, vertices and sketches of other components (where it stands as seen is the assembly's derived data, `Placements::placement_of`)
 - `body_card`, `BodyCard` - the card of a picked body: name, maker, users, size, triangle count
 - `node_card`, `NodeCard`, `CardNumber`, `Editing`, `node_words` - the card of a picked operation: kind, name, what it is built on and what is built on it, state, numbers
 - `sketch_found`, `SketchFound` - what the last rebuild says of a picked sketch's node (its yellow words, the request that accepts what it found by place), under the Sketch workbench's card

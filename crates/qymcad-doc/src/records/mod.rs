@@ -4,6 +4,7 @@
 
 mod assembly;
 mod datum;
+mod external;
 mod feature;
 mod free;
 mod param;
@@ -13,6 +14,7 @@ mod topo;
 
 pub use assembly::*;
 pub use datum::*;
+pub use external::*;
 pub use feature::*;
 pub use free::*;
 pub use param::*;

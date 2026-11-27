@@ -1,6 +1,6 @@
 //! THE FIXTURES OF THE ASSEMBLY'S CONTRACTS: a new assembly and its parts, each made by the assembly's own command,
 //! stepped into, built and left; blocks 60 apart along X, a shaft, two uprights and a tab, joints between blocks, a
-//! part made as a copy of another.
+//! part made as a copy of another, a sketch of the assembly extruded into a part.
 
 use qymcad_doc::{AnyId, ComponentKind, ComponentRec, Id};
 use qymcad_math::{Point2, Point3};
@@ -8,7 +8,8 @@ use qymcad_phrase::key;
 use qymcad_tool::{Aim, code};
 
 use super::steps::{
-    ASSEMBLY, Corners, Faces, Round, Setup, block, block_part, cylinder, joint, new_assembly, part_in_assembly,
+    ASSEMBLY, Corners, Faces, Round, Setup, block, block_part, cylinder, extrude, joint, new_assembly,
+    part_in_assembly, plane_xy, sized_rectangle, sketch_on,
 };
 use crate::driver::Driver;
 use crate::error::DriverError;
@@ -167,4 +168,14 @@ pub(super) fn block_and_copy_in_assembly(driver: &mut Driver, setup: Setup) -> R
         driver.open_row(step)?;
     }
     Ok(())
+}
+
+/// A sketch of the assembly itself, a rectangle 40 x 30 on XY, finished; a new part, the sketch's row selected and
+/// extruded 10 into the part, as a person extrudes a skeleton sketch into a part.
+pub(super) fn sketch_of_assembly_extruded(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+    empty_assembly(driver, setup)?;
+    sketch_on(driver, plane_xy())?;
+    sized_rectangle(driver, Corners { from: Point2 { x: 0.0, y: 0.0 }, to: Point2 { x: 40.0, y: 30.0 } })?;
+    driver.finish_open()?;
+    part_in_assembly(driver, |driver| extrude(driver, 10.0))
 }

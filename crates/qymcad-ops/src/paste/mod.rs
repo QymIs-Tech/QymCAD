@@ -32,6 +32,8 @@ use crate::{
 
 mod sketch;
 
+pub(crate) use sketch::pasted_sketch;
+
 impl Operation for PasteOp {
     fn name(&self, _view: &DocView<'_>) -> OpName {
         let phrase = match self {

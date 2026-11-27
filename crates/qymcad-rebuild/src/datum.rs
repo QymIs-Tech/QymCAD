@@ -44,7 +44,9 @@ fn read_on(ctx: &Ctx<'_>, at: DatumAt<'_>, read: Option<ExternalSource>) -> Resu
     };
     let seat = at.seat.ok_or_else(|| seat_refusal(&source, SeatMiss::Unheld, node))?;
     let carry = seat_carry(ctx.view, seat, &source).map_err(|miss| seat_refusal(&source, miss, node))?;
-    Ok(ReadOn { body: BodyKey::from(source.body()), carry })
+    // a datum reads a face, an edge or a vertex, each on a body ([`qymcad_doc::DatumRec::read_on`])
+    let body = source.body().ok_or_else(|| seat_refusal(&source, SeatMiss::Unheld, node))?;
+    Ok(ReadOn { body: BodyKey::from(body), carry })
 }
 
 /// Whether a plane is defined from a face of the body of its part.

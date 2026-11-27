@@ -24,7 +24,9 @@ use qymcad_phrase::{Phrase, key};
 use super::tree::component;
 use super::{at_record, remove_records, seen_world};
 use crate::naming::auto_name;
-use crate::{Applied, Cascade, DerivedFacts, NewExternalRef};
+use crate::{Applied, ApplyCtx, Cascade, DerivedFacts, NewExternalRef};
+
+mod sketch;
 
 /// The reference, or the refusal that it is gone.
 pub(super) fn reference(view: DocView<'_>, id: Id<ExternalRefRec>) -> Result<&ExternalRefRec, Refusal> {
@@ -35,15 +37,30 @@ pub(super) fn reference(view: DocView<'_>, id: Id<ExternalRefRec>) -> Result<&Ex
 /// reference is needed to read one's own geometry), or the same reference exists.
 pub(super) fn check_add(view: DocView<'_>, new: &NewExternalRef) -> Result<(), Refusal> {
     component(view, new.consumer)?;
-    let body = new.source.body();
-    let part = view.node(body.node).ok_or_else(|| Refusal::gone(AnyId::Node(body.node)))?.part;
+    let part = new.source.read_in(view).ok_or_else(|| Refusal::gone(read_record(&new.source)))?;
     if part == new.consumer {
-        return Err(at_record(Phrase::new(key!("external-ref-own-part")), AnyId::Component(new.consumer)));
+        let words = match new.source {
+            ExternalSource::Sketch { .. } => key!("external-ref-own-sketch"),
+            ExternalSource::Face { .. } | ExternalSource::Edge { .. } | ExternalSource::Vertex { .. } => {
+                key!("external-ref-own-part")
+            }
+        };
+        return Err(at_record(Phrase::new(words), AnyId::Component(new.consumer)));
     }
     if let Some(same) = view.external_refs().iter().find(|r| r.consumer == new.consumer && r.source == new.source) {
         return Err(at_record(Phrase::new(key!("external-ref-exists")), AnyId::ExternalRef(same.id)));
     }
     Ok(())
+}
+
+/// The record a reference reads through: the node that makes the body read, or the sketch read.
+fn read_record(source: &ExternalSource) -> AnyId {
+    match source {
+        ExternalSource::Face { body, .. } | ExternalSource::Edge { body, .. } | ExternalSource::Vertex { body, .. } => {
+            AnyId::Node(body.node)
+        }
+        ExternalSource::Sketch { sketch } => AnyId::Sketch(*sketch),
+    }
 }
 
 /// Adds a reference.
@@ -77,6 +94,9 @@ enum Reads {
     /// A datum of the assembly stands on the face, the edge or the vertex: a break leaves it red, asking for its base
     /// again, as a profile.
     Datum,
+    /// The node builds from contours of the sketch: a break takes it onto the contours of a copy of the sketch in its
+    /// own part.
+    Contours,
 }
 
 /// A datum plane a face is frozen onto in one part: where it lies in the frame of the part, and the sketches of the part
@@ -125,6 +145,9 @@ fn readers(view: DocView<'_>, record: &ExternalRefRec) -> Vec<Reader> {
             axis_on_body(&node.kind).filter(|on| on.body == *body && on.axis == along).map(|_| Reads::Axis)
         }
         ExternalSource::Vertex { .. } => None,
+        ExternalSource::Sketch { sketch } => {
+            qymcad_doc::foreign_sketches(view, node).contains(sketch).then_some(Reads::Contours)
+        }
     };
     view.timeline()
         .in_order()
@@ -156,9 +179,9 @@ fn within(view: DocView<'_>, root: Id<ComponentRec>) -> impl Fn(Id<ComponentRec>
     move |component| view.components().within(Nest { inner: component, outer: root })
 }
 
-/// The part a reference reads in; `None` for a body whose node is gone.
+/// The component a reference reads in ([`ExternalSource::read_in`]); `None` for what reads through a node gone.
 fn source_part(view: DocView<'_>, record: &ExternalRefRec) -> Option<Id<ComponentRec>> {
-    qymcad_doc::part_of_body(view, record.source.body())
+    record.source.read_in(view)
 }
 
 /// THE REFERENCES THAT TIE `component` TO ANOTHER: those held by it or by a component inside it, read by something of
@@ -173,6 +196,9 @@ pub fn ties_of(view: DocView<'_>, component: Id<ComponentRec>) -> Vec<Id<Externa
         .iter()
         .filter(|r| within(view, component)(r.consumer))
         .filter(|r| source_part(view, r).is_some_and(|part| !within(view, component)(part)))
+        // a body built from a sketch of another component is carried onto the sketch wherever its part goes: a move
+        // by hand leaves it where the sketch is, and nothing is unlinked
+        .filter(|r| !matches!(r.source, ExternalSource::Sketch { .. }))
         .filter(|r| !readers(view, r).is_empty())
         .map(|r| r.id)
         .collect()
@@ -190,9 +216,10 @@ pub fn ties_of(view: DocView<'_>, component: Id<ComponentRec>) -> Vec<Id<Externa
 /// The refusal of a write of the break or of the delete.
 pub(super) fn delete_freezing(
     edit: &mut Edit<'_>,
-    facts: &dyn DerivedFacts,
+    ctx: &ApplyCtx<'_>,
     delete: &crate::DeleteComponent,
 ) -> Result<Applied, Refusal> {
+    let facts = ctx.facts;
     let mut applied = Applied::in_place();
     if delete.dependents == Cascade::Alone {
         let view = edit.view().as_view();
@@ -206,7 +233,7 @@ pub(super) fn delete_freezing(
             .map(|r| r.id)
             .collect();
         for id in read {
-            let broken = break_ref(edit, facts, id)?;
+            let broken = break_ref(edit, ctx, id)?;
             applied.absorb(broken);
         }
     }
@@ -233,6 +260,7 @@ pub(crate) fn sources_read<'n>(view: DocView<'_>, nodes: impl Iterator<Item = &'
             faces_read(&node.kind).into_iter().map(|face| ExternalSource::Face { body: face.body, face: face.face }),
         );
         read.extend(DatumRec::held_by(&node.kind).and_then(|datum| datum.read_on(view)));
+        read.extend(sketch_sources(view, node));
     }
     read
 }
@@ -240,8 +268,9 @@ pub(crate) fn sources_read<'n>(view: DocView<'_>, nodes: impl Iterator<Item = &'
 /// THE REFERENCES TO EDGES AND FACES OF OTHER PARTS a part HOLDS, settled after a write of its timeline: one for each
 /// edge of another part an axis of a node of the part lies along, and none left that no node reads any more; one for
 /// each face of another part the node written takes as a profile or runs up to ([`faces_read`]), and none left to a
-/// face the write stopped reading that no node and no sketch of the part reads. A face reference is made for the node
-/// written alone, so a reference broken by hand ([`break_ref`]) is not made again by a write of another node. What the
+/// face the write stopped reading that no node and no sketch of the part reads; the same of a sketch of another
+/// component the node written builds from. A face or a sketch reference is made for the node written alone, so a
+/// reference broken or removed by hand ([`break_ref`]) is not made again by a write of another node. What the
 /// write of a node settles, so a revolution about an edge of another part, or an extrusion of a face of one, is held
 /// by its reference as a sketch on a face of another part is. The references made.
 ///
@@ -273,6 +302,9 @@ pub(crate) fn hold_edge_refs(edit: &mut Edit<'_>, after: &HoldAfter) -> Result<V
             }
         }
     }
+    // the sketches of other components the node written builds from, as its faces: made for that node alone
+    let sketches: Vec<ExternalSource> =
+        after.written.and_then(|node| view.node(node)).map(|node| sketch_sources(view, node)).unwrap_or_default();
     let faces: Vec<ExternalSource> = after
         .written
         .and_then(|node| view.node(node))
@@ -282,6 +314,13 @@ pub(crate) fn hold_edge_refs(edit: &mut Edit<'_>, after: &HoldAfter) -> Result<V
     let read_still = |source: &ExternalSource| {
         if datums.contains(source) {
             return true;
+        }
+        if let ExternalSource::Sketch { .. } = source {
+            return view
+                .timeline()
+                .in_order()
+                .filter(|node| node.part == part)
+                .any(|node| sketch_sources(view, node).contains(source));
         }
         let ExternalSource::Face { body, face } = source else { return false };
         let by_node = view
@@ -299,7 +338,7 @@ pub(crate) fn hold_edge_refs(edit: &mut Edit<'_>, after: &HoldAfter) -> Result<V
     let dropped = &after.dropped;
     let held = |source: &ExternalSource| view.external_refs().iter().any(|r| r.consumer == part && r.source == *source);
     let mut missing: Vec<ExternalSource> = Vec::new();
-    for source in edges.iter().chain(&faces).chain(&datums) {
+    for source in edges.iter().chain(&faces).chain(&datums).chain(&sketches) {
         if !held(source) && !missing.contains(source) {
             missing.push(source.clone());
         }
@@ -310,7 +349,7 @@ pub(crate) fn hold_edge_refs(edit: &mut Edit<'_>, after: &HoldAfter) -> Result<V
         .filter(|r| r.consumer == part)
         .filter(|r| match &r.source {
             ExternalSource::Edge { .. } => !edges.contains(&r.source),
-            ExternalSource::Face { .. } | ExternalSource::Vertex { .. } => {
+            ExternalSource::Face { .. } | ExternalSource::Vertex { .. } | ExternalSource::Sketch { .. } => {
                 dropped.contains(&r.source) && !read_still(&r.source)
             }
         })
@@ -324,6 +363,11 @@ pub(crate) fn hold_edge_refs(edit: &mut Edit<'_>, after: &HoldAfter) -> Result<V
         let _removed = remove_records(edit, AnyId::ExternalRef(id), Cascade::Alone)?;
     }
     Ok(made)
+}
+
+/// The sketches of other components `node` builds from, as the references that hold them name them.
+fn sketch_sources(view: DocView<'_>, node: &Node) -> Vec<ExternalSource> {
+    qymcad_doc::foreign_sketches(view, node).into_iter().map(|sketch| ExternalSource::Sketch { sketch }).collect()
 }
 
 /// THE FACES OF BODIES A NODE READS that it may read on another part through an external reference: the faces an
@@ -508,12 +552,15 @@ struct FrozenAxis {
     line: AxisLine,
 }
 
-/// What a break freezes: the datum planes of a face, or the datum axes of an edge, one per part.
+/// What a break freezes: the datum planes of a face, the datum axes of an edge, or the copies of a sketch, one per
+/// part.
 enum Freezing {
     /// Planes of a face.
     Planes(Vec<Frozen>),
     /// Axes of an edge.
     Axes(Vec<FrozenAxis>),
+    /// Copies of a sketch.
+    Sketches(Vec<sketch::FrozenSketch>),
 }
 
 /// What the readers of `record` are frozen onto, one per part they stand in: the face or the edge where it was last
@@ -528,7 +575,7 @@ fn frozen(view: DocView<'_>, facts: &dyn DerivedFacts, record: &ExternalRefRec) 
     let unknown = |words| {
         let at = match first.reads {
             Reads::Sketch(sketch) => AnyId::Sketch(sketch),
-            Reads::Axis | Reads::Profile | Reads::Datum => AnyId::Node(first.node),
+            Reads::Axis | Reads::Profile | Reads::Datum | Reads::Contours => AnyId::Node(first.node),
         };
         at_record(Phrase::new(words), at)
     };
@@ -565,6 +612,24 @@ fn frozen(view: DocView<'_>, facts: &dyn DerivedFacts, record: &ExternalRefRec) 
         }
         // only a datum point of an assembly reads a vertex, and a break leaves it red, as a profile
         ExternalSource::Vertex { .. } => Ok(Freezing::Planes(Vec::new())),
+        ExternalSource::Sketch { sketch } => {
+            let world = facts.sketch_plane(*sketch).ok_or_else(|| unknown(key!("external-ref-sketch-not-known")))?;
+            let mut copies: Vec<sketch::FrozenSketch> = Vec::new();
+            for reader in readers.into_iter().filter(|reader| reader.reads == Reads::Contours) {
+                if let Some(copy) = copies.iter_mut().find(|c| c.first.part == reader.part) {
+                    copy.nodes.push(reader.node);
+                    continue;
+                }
+                let part = seen_world(view, facts, AnyId::Component(reader.part))?;
+                copies.push(sketch::FrozenSketch {
+                    first: reader,
+                    nodes: vec![reader.node],
+                    sketch: *sketch,
+                    frame: world.moved(part.inverse()),
+                });
+            }
+            Ok(Freezing::Sketches(copies))
+        }
     }
 }
 
@@ -631,15 +696,12 @@ pub(super) fn check_break(view: DocView<'_>, facts: &dyn DerivedFacts, id: Id<Ex
 }
 
 /// Breaks a reference: every sketch reading the face is seated on a datum plane frozen where the face was last, every
-/// axis along the edge is turned onto a datum axis frozen where the edge was last, then the reference goes by the one
-/// delete policy.
-pub(super) fn break_ref(
-    edit: &mut Edit<'_>,
-    facts: &dyn DerivedFacts,
-    id: Id<ExternalRefRec>,
-) -> Result<Applied, Refusal> {
+/// axis along the edge is turned onto a datum axis frozen where the edge was last, every node building from the sketch
+/// is taken onto a copy of it in its own part, laid where the sketch was last ([`sketch::freeze_sketch`]); then the
+/// reference goes by the one delete policy.
+pub(super) fn break_ref(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, id: Id<ExternalRefRec>) -> Result<Applied, Refusal> {
     let view = edit.view().as_view();
-    let frozen = frozen(view, facts, reference(view, id)?)?;
+    let frozen = frozen(view, ctx.facts, reference(view, id)?)?;
     let mut made = Vec::new();
     match &frozen {
         Freezing::Planes(planes) => {
@@ -650,6 +712,11 @@ pub(super) fn break_ref(
         Freezing::Axes(axes) => {
             for one in axes {
                 freeze_axis(edit, one, &mut made)?;
+            }
+        }
+        Freezing::Sketches(copies) => {
+            for one in copies {
+                sketch::freeze_sketch(edit, ctx, one, &mut made)?;
             }
         }
     }

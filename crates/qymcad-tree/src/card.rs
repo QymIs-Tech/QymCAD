@@ -61,15 +61,43 @@ pub struct ComponentCard {
     pub refs: Vec<CardRef>,
 }
 
-/// A REFERENCE OF A COMPONENT to a face of another part, as its card lists it.
+/// A REFERENCE OF A COMPONENT to the geometry of another, as its card lists it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CardRef {
     /// The reference: what the button beside it breaks.
     pub reference: Id<ExternalRefRec>,
-    /// The part whose face it reads.
+    /// What it reads.
+    pub what: RefKind,
+    /// The component whose geometry it reads.
     pub on: DisplayName,
-    /// How many of the component's sketches a break seats on a frozen plane ([`qymcad_ops::frozen_by_break`]).
+    /// How many of the component's readers a break freezes ([`qymcad_ops::frozen_by_break`]).
     pub sketches: usize,
+}
+
+/// What a reference of a component reads in another, as its card names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RefKind {
+    /// A face of a part.
+    Face,
+    /// An edge of a part.
+    Edge,
+    /// A vertex of a part.
+    Vertex,
+    /// A sketch of another component.
+    Sketch,
+}
+
+impl RefKind {
+    /// What `source` reads.
+    #[must_use]
+    pub fn of(source: &qymcad_doc::ExternalSource) -> RefKind {
+        match source {
+            qymcad_doc::ExternalSource::Face { .. } => RefKind::Face,
+            qymcad_doc::ExternalSource::Edge { .. } => RefKind::Edge,
+            qymcad_doc::ExternalSource::Vertex { .. } => RefKind::Vertex,
+            qymcad_doc::ExternalSource::Sketch { .. } => RefKind::Sketch,
+        }
+    }
 }
 
 /// THE CARD OF A BODY.
@@ -102,8 +130,9 @@ pub fn component_card(input: &TreeInput<'_>, component: Id<ComponentRec>) -> Opt
         .iter()
         .filter(|r| r.consumer == component)
         .filter_map(|r| {
-            qymcad_doc::body_part_name(doc, r.source.body()).map(|on| CardRef {
+            qymcad_doc::source_part_name(doc, &r.source).map(|on| CardRef {
                 reference: r.id,
+                what: RefKind::of(&r.source),
                 on,
                 sketches: qymcad_ops::frozen_by_break(*doc, r.id),
             })

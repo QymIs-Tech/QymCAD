@@ -218,7 +218,7 @@ pub(crate) fn apply_assembly(op: &AssemblyOp, edit: &mut Edit<'_>, ctx: &ApplyCt
         AssemblyOp::NewPart(new) => tree::new_component(edit, new, ComponentKind::Part),
         AssemblyOp::NewAssembly(new) => tree::new_component(edit, new, ComponentKind::Assembly),
         AssemblyOp::Clone(clone) => tree::clone(edit, ctx, *clone),
-        AssemblyOp::Delete(delete) => refs::delete_freezing(edit, ctx.facts, delete),
+        AssemblyOp::Delete(delete) => refs::delete_freezing(edit, ctx, delete),
         AssemblyOp::Reparent(reparent) => tree::reparent(edit, ctx, *reparent),
         AssemblyOp::Reorder(reorder) => tree::reorder(edit, *reorder),
         AssemblyOp::Group(group) => tree::group(edit, group),
@@ -251,7 +251,7 @@ pub(crate) fn apply_assembly(op: &AssemblyOp, edit: &mut Edit<'_>, ctx: &ApplyCt
         AssemblyOp::Pattern(spec) => patterns::apply(edit, spec),
         AssemblyOp::DeletePattern(pattern) => remove_records(edit, AnyId::CompPattern(*pattern), Cascade::Alone),
         AssemblyOp::AddExternalRef(reference) => refs::add(edit, reference),
-        AssemblyOp::BreakExternalRef(reference) => refs::break_ref(edit, ctx.facts, *reference),
+        AssemblyOp::BreakExternalRef(reference) => refs::break_ref(edit, ctx, *reference),
         AssemblyOp::RemoveExternalRef(reference) => {
             remove_records(edit, AnyId::ExternalRef(*reference), Cascade::Alone)
         }

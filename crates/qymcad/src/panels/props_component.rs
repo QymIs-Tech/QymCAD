@@ -147,7 +147,13 @@ impl ComponentCardState {
             ui.label(egui::RichText::new(words.say_key(key!("comp-external-refs"))).strong());
             for on in &card.refs {
                 let _ref = ui.horizontal(|ui| {
-                    let face = Phrase::new(key!("comp-on-face-of")).with("name", Arg::from(on.on.clone()));
+                    let what = match on.what {
+                        qymcad_tree::RefKind::Face => key!("comp-on-face-of"),
+                        qymcad_tree::RefKind::Edge => key!("comp-on-edge-of"),
+                        qymcad_tree::RefKind::Vertex => key!("comp-on-vertex-of"),
+                        qymcad_tree::RefKind::Sketch => key!("comp-on-sketch-of"),
+                    };
+                    let face = Phrase::new(what).with("name", Arg::from(on.on.clone()));
                     ui.label(egui::RichText::new(words.say(&face)).small());
                     // not a deletion, which would leave a sketch on another part's face: the sketches reading the face
                     // are seated on a plane frozen where it was, and the line says how many

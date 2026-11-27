@@ -185,6 +185,12 @@ pub enum RebuildRefusal {
         /// The node.
         node: Id<Node>,
     },
+    /// A node builds from a sketch drawn in another component, and its component holds no external reference to that
+    /// sketch: the reference was removed, so the sketch is read by nothing listed and breakable.
+    ForeignSketchUnheld {
+        /// The node.
+        node: Id<Node>,
+    },
     /// A node builds from a sketch drawn in another component, and the place of one of the two components is not
     /// known, or it reads sketches of two other components.
     ForeignSketchUnplaced {
@@ -310,6 +316,9 @@ impl Said for RebuildRefusal {
             RebuildRefusal::ForeignFaceReadUnplaced { node } => {
                 Phrase::new(key!("rebuild-foreign-face-read-unplaced")).with("node", id_arg(AnyId::Node(*node)))
             }
+            RebuildRefusal::ForeignSketchUnheld { node } => {
+                Phrase::new(key!("rebuild-foreign-sketch-unheld")).with("node", id_arg(AnyId::Node(*node)))
+            }
             RebuildRefusal::ForeignSketchUnplaced { node } => {
                 Phrase::new(key!("rebuild-foreign-sketch-unplaced")).with("node", id_arg(AnyId::Node(*node)))
             }
@@ -363,6 +372,7 @@ impl Said for RebuildRefusal {
             | RebuildRefusal::ForeignEdgeUnheld { .. }
             | RebuildRefusal::ForeignFaceReadUnheld { .. }
             | RebuildRefusal::ForeignFaceReadUnplaced { .. }
+            | RebuildRefusal::ForeignSketchUnheld { .. }
             | RebuildRefusal::ForeignSketchUnplaced { .. }
             | RebuildRefusal::ForeignEdgeUnplaced { .. }
             | RebuildRefusal::FaceGone { .. } => Tone::Refusal,

@@ -119,9 +119,9 @@ impl<'v> Holders<'v> {
 
 /// THE NODES EACH NODE READS BY REFERENCE: a record of a node (the node, the record it holds its place for, an item of
 /// its sketch) naming a record of another node puts that node among what the first reads. One walk over the records:
-/// what an item of a sketch names inside its own sketch is its own and is passed by; asked node by node through the index of every dependent of every record, it was
-/// 66 ms of each full rebuild of a sketch of 973 curves, every point, curve and contour of the sketch indexed with its
-/// references only to find that they stay inside their own node.
+/// what an item of a sketch names inside its own sketch is its own and is passed by; asked node by node through the
+/// index of every dependent of every record, it was 66 ms of each full rebuild of a sketch of 973 curves, every point,
+/// curve and contour of the sketch indexed with its references only to find that they stay inside their own node.
 fn read_by_reference(view: DocView<'_>, holders: &Holders<'_>) -> BTreeMap<Id<Node>, BTreeSet<Id<Node>>> {
     let nodes: BTreeSet<Id<Node>> = view.timeline().order().iter().copied().collect();
     let owner = |id: AnyId| match id {
@@ -419,7 +419,7 @@ impl Graph {
             if let Some(seat) = self.seats.get(&id) {
                 recipe.record(&seat.carry);
                 // the references that let the node read another part: one removed, the node is refused unheld
-                // (`ForeignFaceUnheld`, `ForeignEdgeUnheld`), so it is built again
+                // (`ForeignFaceUnheld`, `ForeignEdgeUnheld`, `ForeignSketchUnheld`), so it is built again
                 recipe.record(&crate::sketch::held_sources(view, seat));
             }
             let owned = self.values.get(&id).cloned().unwrap_or_default();

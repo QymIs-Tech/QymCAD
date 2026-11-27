@@ -181,8 +181,8 @@ fn assembly_reads(view: DocView<'_>, shape: &DatumShape, stand: Standing) -> Res
     if own {
         return Err(said(Phrase::new(key!("datum-assembly-on-body")), stand.at.whole()));
     }
-    let Some(source) = shape.read_on() else { return Ok(()) };
-    let body = source.body();
+    // a datum reads a face, an edge or a vertex, each on a body
+    let Some(body) = shape.read_on().and_then(|source| source.body()) else { return Ok(()) };
     let maker = view.node(body.node).ok_or_else(|| Refusal::gone(AnyId::Node(body.node)))?;
     if !view.components().within(qymcad_doc::Nest { inner: maker.part, outer: stand.part }) {
         return Err(said(Phrase::new(key!("datum-assembly-part-elsewhere")), stand.at.whole()));

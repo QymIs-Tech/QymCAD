@@ -911,6 +911,7 @@ Names of records. A name the person typed is kept as typed; a name the program m
 - `pub fn display_name_arg(view: &DocView<'_>, item: AnyId) -> Arg` - The name of a record as a phrase argument: [`display_name`] of it, for the words of a step name or a message.
 - `pub fn body_display_name(view: &DocView<'_>, body: BodyRef) -> Arg` - The name of a body as a phrase argument: the name the document keeps for it, else that of the node making it.
 - `pub fn body_part_name(view: &DocView<'_>, body: BodyRef) -> Option<DisplayName>` - The name of the part a body belongs to ([`crate::part_of_body`]), for words such as "a face of the part X"; `None` when the node making the body is gone.
+- `pub fn source_part_name(view: &DocView<'_>, source: &crate::ExternalSource) -> Option<DisplayName>` - The name of the component an external reference reads in ([`crate::ExternalSource::read_in`]): the part of the body read, or the component of the sketch read, for words such as "a face of the part X"; `None` when the node it reads through is gone.
 - `fn made_by_kind(name: &Name, kind: Phrase) -> DisplayName` - A name whose made form is the record's kind as it stands, with the ordinal ("Revolute 2", "Gear 1", "Width 1"), as the released program named joints, relations and mates.
 - `pub fn shown_name(name: &Name) -> DisplayName` - A name whose made form is the words of its [`NameKind`] with the ordinal ("Sketch 3"): a body's name, a datum's name, any name that is not a node's or a joint's.
 - `fn kind_word(key: Key) -> DisplayName` - The words of a kind of record that carries no name of its own.
@@ -999,6 +1000,7 @@ The walk of a node of the timeline. The record a node holds its place for (a ske
   - `pub fn refs(&self) -> RefSet` - The references the operation holds, in the order of its fields: what [`crate::Record::refs`] lists for a node holding it, less the part the node belongs to.
 - `fn walk_kind(w: &mut dyn Walker, kind: &mut FeatureKind)` - Walks the operation of a node: the record it holds its place for as structure, everything it builds from as input.
 - `pub fn node_holding(view: crate::DocView<'_>, record: AnyId) -> Option<&Node>` - THE NODE THAT HOLDS `record` IN THE TIMELINE - the node of a sketch, a datum or a pattern of components - the inverse of [`held_by`]; `None` for a record no node holds.
+- `pub fn foreign_sketches(view: crate::DocView<'_>, node: &Node) -> Vec<Id<SketchRec>>` - THE SKETCHES OF OTHER COMPONENTS `node` BUILDS FROM, each once in the order its inputs name them: the sketches of the contours it reads ([`crate::FeatureKind::refs`]) held by a node of a component other than the node's own - a profile, a path or a section drawn beside the part, in the assembly or in a part next to it.
 - `pub fn held_by(kind: &FeatureKind) -> Option<AnyId>` - The record a node holds its place in the timeline for (a sketch, a datum, a pattern of components), if any: the record that goes with the node and the node that goes with it, the record a reader of the node reads through it.
 - `fn profiles(w: &mut dyn Walker, kind: &mut FeatureKind)` - Walks the operations that make a solid from a profile or from nothing.
 - `fn fillet_refs(w: &mut dyn Walker, fillet: &mut FilletFeature)` - Walks a fillet: its body, its edges, the edges of its sets and spans, its points, vertices and counting ends.
@@ -1255,10 +1257,6 @@ The records of an assembly: components (parts and assemblies), mate connectors, 
 - `pub enum CompPatternLayout` - The layout of a pattern of components.
 - `pub struct CompPatternRec` - A pattern of components: one record that lays copies of a part.
 - `pub enum CopiesMade` - What the copies of a pattern of components are: the "Create clones" switch of the pattern tools.
-- `pub enum ExternalSource` - The geometry an external reference reads.
-- `impl ExternalSource`
-  - `pub fn body(&self) -> BodyRef` - The body of the other component the reference reads.
-- `pub struct ExternalRefRec` - A reference from one component into another's geometry: a sketch on a face of another part, designed in context.
 
 ## `qymcad_doc::records::datum`
 
@@ -1294,6 +1292,16 @@ The datum records: planes, points and axes a person places to build on. Each hol
   - `pub fn value(self, field: DatumNumber) -> DatumValue` - Number `field` of the datum.
   - `pub fn key(self, field: DatumNumber) -> ValueKey` - The key of number `field` of the datum.
   - `pub fn field_of(self, key: &ValueKey) -> Option<DatumNumber>` - The number of this datum a key names, when it names one of it.
+
+## `qymcad_doc::records::external`
+
+The references from one component into another's geometry: what a reference reads (a face, an edge or a vertex of a
+
+- `pub enum ExternalSource` - The geometry an external reference reads.
+- `impl ExternalSource`
+  - `pub fn body(&self) -> Option<BodyRef>` - The body of the other component the reference reads; `None` for a sketch, which is read on no body.
+  - `pub fn read_in(&self, view: DocView<'_>) -> Option<Id<ComponentRec>>` - THE COMPONENT THE REFERENCE READS IN: the part of the node that makes the body read, or the component of the node that holds the sketch read.
+- `pub struct ExternalRefRec` - A reference from one component into another's geometry: a sketch on a face of another part, designed in context.
 
 ## `qymcad_doc::records::feature::copies`
 

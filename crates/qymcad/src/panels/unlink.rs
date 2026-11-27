@@ -39,8 +39,9 @@ impl Dialog<Ask> for UnlinkQuestion {
                 ExternalSource::Face { .. } => key!("unlink-a-face"),
                 ExternalSource::Edge { .. } => key!("unlink-an-edge"),
                 ExternalSource::Vertex { .. } => key!("unlink-a-vertex"),
+                ExternalSource::Sketch { .. } => key!("unlink-a-sketch"),
             };
-            let other = qymcad_doc::body_part_name(&doc, record.source.body());
+            let other = qymcad_doc::source_part_name(&doc, &record.source);
             let phrase = Phrase::new(key!("unlink-tied"))
                 .with("part", part)
                 .with("what", Arg::Phrase(Box::new(Phrase::new(what))))

@@ -12,7 +12,7 @@ use crate::records::{
     HolePlace, ImportFeature, InstanceFeature, LinearArrayFeature, LoftFeature, LoftResult, MeshPieceFeature,
     MeshRecognisedFeature, MeshSolidFeature, MirrorFeature, MirrorPartFeature, MoveFeature, OffsetSurfaceFeature,
     PatchFeature, PieceFeature, PointRadius, PrimitiveFeature, PrismFeature, PushFaceFeature, RemoveFaceFeature,
-    RevolveAxis, RevolveFeature, RowStep, ShellFeature, SplitBodyFeature, SplitFaceFeature, StitchFeature,
+    RevolveAxis, RevolveFeature, RowStep, ShellFeature, SketchRec, SplitBodyFeature, SplitFaceFeature, StitchFeature,
     SurfaceReplaceFeature, SweepFeature, SweepPath, Target, ThickenFeature, ThickenJoin, ThreadFeature, TrimFeature,
     VertexPair, VertexRadius,
 };
@@ -90,6 +90,24 @@ fn walk_kind(w: &mut dyn Walker, kind: &mut FeatureKind) {
 #[must_use]
 pub fn node_holding(view: crate::DocView<'_>, record: AnyId) -> Option<&Node> {
     view.timeline().in_order().find(|node| held_by(&node.kind) == Some(record))
+}
+
+/// THE SKETCHES OF OTHER COMPONENTS `node` BUILDS FROM, each once in the order its inputs name them: the sketches of
+/// the contours it reads ([`crate::FeatureKind::refs`]) held by a node of a component other than the node's own - a
+/// profile, a path or a section drawn beside the part, in the assembly or in a part next to it. What an external
+/// reference to a sketch is held for, and what the rebuild reads a sketch beside the part by.
+#[must_use]
+pub fn foreign_sketches(view: crate::DocView<'_>, node: &Node) -> Vec<Id<SketchRec>> {
+    let mut sketches = Vec::new();
+    for id in node.kind.refs().ids() {
+        let AnyId::Contour(contour) = id else { continue };
+        let Some(sketch) = view.sketch_of(AnyId::Contour(contour)) else { continue };
+        let foreign = node_holding(view, AnyId::Sketch(sketch)).is_some_and(|holder| holder.part != node.part);
+        if foreign && !sketches.contains(&sketch) {
+            sketches.push(sketch);
+        }
+    }
+    sketches
 }
 
 /// The record a node holds its place in the timeline for (a sketch, a datum, a pattern of components), if any: the

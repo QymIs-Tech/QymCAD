@@ -93,6 +93,14 @@ pub fn body_part_name(view: &DocView<'_>, body: BodyRef) -> Option<DisplayName> 
     crate::part_of_body(*view, body).map(|part| display_name(view, AnyId::Component(part)))
 }
 
+/// The name of the component an external reference reads in ([`crate::ExternalSource::read_in`]): the part of the
+/// body read, or the component of the sketch read, for words such as "a face of the part X"; `None` when the node it
+/// reads through is gone.
+#[must_use]
+pub fn source_part_name(view: &DocView<'_>, source: &crate::ExternalSource) -> Option<DisplayName> {
+    source.read_in(*view).map(|part| display_name(view, AnyId::Component(part)))
+}
+
 /// A name whose made form is the record's kind as it stands, with the ordinal ("Revolute 2", "Gear 1", "Width 1"), as
 /// the released program named joints, relations and mates.
 fn made_by_kind(name: &Name, kind: Phrase) -> DisplayName {

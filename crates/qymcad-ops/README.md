@@ -63,8 +63,8 @@ derived geometry only through the `DerivedFacts` trait and asks the kernel and t
 - `stepped_placement` - where a step given in the parent's axes puts a component
 - `mirror_image`, `MirrorImage` - where a part mirrored through a plane stands and how its shape is reflected
 - `GROUP_FEWEST` - the fewest parts a group mate holds
-- `frozen_by_break` - how many readers a break of an external reference freezes: sketches seated on a datum plane, axes turned onto a datum axis (a datum of an assembly standing on it is left red, not frozen)
-- `ties_of` - the references that tie a component to a part outside it, what a move of it by hand asks about ("Unlink?"); a component deleted freezes the readers of its geometry in other components first
+- `frozen_by_break` - how many readers a break of an external reference freezes: sketches seated on a datum plane, axes turned onto a datum axis, nodes building from a sketch of another component taken onto a copy of it in their part (a datum of an assembly standing on it is left red, not frozen)
+- `ties_of` - the references that tie a component to a part outside it (a sketch read is none: the body is carried onto it), what a move of it by hand asks about ("Unlink?"); a component deleted freezes the readers of its geometry in other components first
 - `faces_read` - the faces of bodies an extrusion, a sweep or a loft takes or runs up to, which it may read on another part through an external reference: the one list the check, the references and the rebuild read
 - `seen_world`, `seen_pick`, `seen_face` - where a record of a component is seen in the world (solved, else typed), and a picked element as a reference keeps it (its name and place, and the one-element reference of it)
 - `offset_plane`, `OffsetFrom`, `OffsetBy`, `OffsetLaid` - where a datum plane offset and tilted from a base stands

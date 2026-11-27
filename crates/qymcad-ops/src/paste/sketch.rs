@@ -58,6 +58,31 @@ pub(super) fn geometry_refusal(view: DocView<'_>, paste: &PasteGeometry) -> Opti
 ///
 /// The refusal of the create, or of a store of the new sketch.
 pub(super) fn paste_sketch(edit: &mut Edit<'_>, paste: &PasteSketch, ctx: &ApplyCtx<'_>) -> Result<Applied, Refusal> {
+    pasted_sketch(edit, paste, ctx).map(|pasted| pasted.applied)
+}
+
+/// A sketch pasted: what the paste made, the new sketch, and the map of the copied ids to the new ones - what a reader
+/// of the copied sketch's records is taken onto the copy by ([`qymcad_doc::Record::remap`]).
+pub(crate) struct PastedSketch {
+    /// What the paste made.
+    pub(crate) applied: Applied,
+    /// The new sketch.
+    pub(crate) sketch: Id<SketchRec>,
+    /// The copied ids to the new ones.
+    pub(crate) map: IdMap,
+}
+
+/// THE PASTE OF A SKETCH with the map of its ids ([`paste_sketch`]): the one door a sketch copied into a part goes
+/// through, by the person's paste or by the break of a reference to a sketch of another component.
+///
+/// # Errors
+///
+/// The refusal of the create, or of a store of the new sketch.
+pub(crate) fn pasted_sketch(
+    edit: &mut Edit<'_>,
+    paste: &PasteSketch,
+    ctx: &ApplyCtx<'_>,
+) -> Result<PastedSketch, Refusal> {
     let before: BTreeSet<Id<SketchRec>> = edit.view().sketches().iter().map(|s| s.id).collect();
     let applied = create_of(paste).apply(edit, ctx)?;
     let made = edit
@@ -100,7 +125,7 @@ pub(super) fn paste_sketch(edit: &mut Edit<'_>, paste: &PasteSketch, ctx: &Apply
     copy_into(clip.projections.iter(), &mut record.projections, &map)?;
     copy_into(clip.offsets.iter(), &mut record.offsets, &map)?;
     copy_into(clip.contours.iter(), &mut record.contours, &map)?;
-    Ok(applied)
+    Ok(PastedSketch { applied, sketch: made.id, map })
 }
 
 /// Pastes geometry into a sketch: the copied points shifted from the base point to the click, the curves on them, and

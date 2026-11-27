@@ -35,7 +35,7 @@ mod topo;
 
 pub use graft::*;
 
-pub use feature::{held_by, node_holding};
+pub use feature::{foreign_sketches, held_by, node_holding};
 pub use listing::{DependencyIndex, RecordEntry, each_record, nodes_of_name};
 pub(crate) use listing::{Held, on_held};
 pub use topo::seen_at;

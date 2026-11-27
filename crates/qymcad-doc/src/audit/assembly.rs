@@ -31,8 +31,7 @@ pub(super) fn check(view: DocView<'_>, faults: &mut Faults) {
         comp_pattern(view, pattern, faults);
     }
     for reference in view.external_refs().iter() {
-        let owner = view.timeline().node(reference.source.body().node).map(|n| n.part);
-        if owner == Some(reference.consumer) {
+        if reference.source.read_in(view) == Some(reference.consumer) {
             faults.plain(FaultCode::ExternalOwnSource, AnyId::ExternalRef(reference.id));
         }
     }

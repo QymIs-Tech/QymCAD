@@ -12,8 +12,9 @@ differs from the memo's; there is no dirty flag. The `Rebuilder` follows the hea
 as a job on the document's `KernelHost`, the per-document lock on the kernel session that tool trials and kernel
 questions go through without waiting. The crate also owns the translators from records to the kernel's build request
 (`body_operation`) and to the solver's assembly problem (`asm_problem`), the drag of a mechanism (`pull_poses`), the
-topology resolver and the anchors of connectors read on the bodies as built, a sketch on a face and an axis along an
-edge of another part carried into their own part through its external reference, the projection of body edges into a
+topology resolver and the anchors of connectors read on the bodies as built, a sketch on a face, an axis along an
+edge of another part and a sketch of another component a node builds from carried into their own part through its
+external reference (none held: refused red), the projection of body edges into a
 sketch, the flat faces of bodies laid as regions of the profile of an extrusion or a sweep, a pattern of features read
 by the bodies each feature stands between and refused for a feature making no body, the export set, the
 interference check, the freedoms and the state of the joints of an assembly, the first names
