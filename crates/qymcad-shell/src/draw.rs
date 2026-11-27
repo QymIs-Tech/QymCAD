@@ -101,6 +101,39 @@ pub fn menu_over_windows(ctx: &egui::Context) -> bool {
     ctx.memory(|m| m.areas().visible_layer_ids().iter().any(|l| l.order == egui::Order::Foreground && !windows.0.contains(&l.id)))
 }
 
+/// WHETHER A TEXT FIELD HELD THE KEYBOARD WHEN THE INPUT OF THIS PASS CAME, before egui read that input. egui lets go
+/// of a plain field on a bare Esc as the pass begins (`Focus::begin_pass`, egui 0.35 `memory/mod.rs:582`), so asked
+/// after that, a field being typed into looked like no field at all and its Esc closed the window around it. Read by a
+/// plugin in the hook egui calls before it takes the input in. The plugin is put in on the first ask and answers from
+/// the pass after, so this is asked every pass, not only on the pass Esc came.
+pub fn a_field_held_the_keyboard(ctx: &egui::Context) -> bool {
+    match ctx.data(|d| d.get_temp::<bool>(field_held_id())) {
+        Some(held) => held,
+        None => {
+            ctx.add_plugin(FieldWatch);
+            false
+        }
+    }
+}
+
+/// Writes down, before each pass takes its input, whether a text field had the keyboard.
+struct FieldWatch;
+
+impl egui::plugin::Plugin for FieldWatch {
+    fn debug_name(&self) -> &'static str {
+        "the text field that held the keyboard"
+    }
+
+    fn input_hook(&mut self, ctx: &egui::Context, _input: &mut egui::RawInput) {
+        let held = ctx.text_edit_focused();
+        ctx.data_mut(|d| d.insert_temp(field_held_id(), held));
+    }
+}
+
+fn field_held_id() -> egui::Id {
+    egui::Id::new("a text field held the keyboard when the input came")
+}
+
 /// A WINDOW THAT CLOSES ON ESC BY A RECORD OF ITS OWN, not one of the program's list of windows: called each frame it
 /// is drawn, it is written down as such, and answers whether the Esc of this frame was handed to it (`give_esc`). The
 /// window reads no Esc itself: the door at the top of the frame decides which window is in front and takes the key off

@@ -21,7 +21,8 @@ pub(crate) fn in_front(ctx: &egui::Context) -> Option<egui::Id> {
 /// `qymcad_shell::give_esc`; a question asked once keeps its own Esc.
 /// Answers whether Esc was a window's.
 pub(crate) fn esc_closes_the_front_window(win: &mut qymcad_ui_state::Windows, hk: &mut qymcad_ui_state::HotkeyCapture, ctx: &egui::Context) -> bool {
-    if !ctx.input(|i| i.key_pressed(egui::Key::Escape)) || ctx.egui_wants_keyboard_input() {
+    let field = qymcad_shell::a_field_held_the_keyboard(ctx);
+    if !ctx.input(|i| i.key_pressed(egui::Key::Escape)) || field || ctx.egui_wants_keyboard_input() {
         return false;
     }
     let Some(front) = in_front(ctx) else { return false };
