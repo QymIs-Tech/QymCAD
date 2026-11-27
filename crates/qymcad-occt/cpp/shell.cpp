@@ -666,11 +666,79 @@ static QymShapeList tangent_chain(const TopoDS_Shape& body, const QymShapeList& 
 static QymShape tightened(const QymContext& cx, const QymShape& source) {
     QymShape body = qym_own_copy(cx, source);
     if (qym_largest_tolerance(body.shape) <= cx.tolerances.held) return body;
-    QymShape tight = qym_own_copy(cx, source);
-    ShapeFix_ShapeTolerance limit;
-    limit.LimitTolerance(tight.shape, Precision::Confusion(), cx.tolerances.held);
+    QymShape tight = qym_held_copy(cx, source);
     if (!BRepCheck_Analyzer(tight.shape).IsValid()) return body;
     return tight;
+}
+
+/// THE WALL OF `body` AS `ask` ASKS IT, handed out to `out`, its notes in `notes`; or why not.
+static QymStatus wall_on(const QymContext& cx, const QymShellAsk& ask, const QymShape& body, QymShape** out,
+                         QymShellNotes* notes) {
+    const QymByName by = qym_find_by_name(body, TopAbs_FACE, ask.open);
+    const QymLostFacts lost = by.lost;
+    const std::vector<TopoDS_Shape> found = qym_elements_of(by);
+    if (found.empty()) return qym_names_lost(QymReason::FacesNotFound, lost, "shell/faces");
+    if (ask.chain != QymChainReach::Tangent && ask.chain != QymChainReach::Asked)
+        return qym_fault("shell", "a reach along tangent faces of no known form");
+    QymShapeList open;
+    for (const TopoDS_Shape& f : found) open.Append(f);
+    if (ask.chain == QymChainReach::Tangent) open = tangent_chain(body.shape, open);
+    // THE INNER WALL IS NAMED AFTER ITS OUTER FACE: without a label of its own it took the label of the face it was
+    // offset from and could not be told from it. Only a face with a name gives a wall one.
+    const QymGenerated wall = [](const QymLabel& from, QymLabel& made) {
+        if (from.kind != QymLabelKind::Named) return false;
+        made = qym_role_after(QymFaceRole::ShellWall, 0, 0, from.name);
+        return true;
+    };
+    const double t = ask.thickness;
+    if (ask.side == QymShellSide::Centred) {
+        // A WALL CENTRED ON THE SURFACE: the two halves the shell builds right - t / 2 outward and t / 2 inward
+        // from the same surface - fused along it. Grown whole by t / 2 and then hollowed by t, the open face went
+        // up by t / 2 with the rest and the hollowing took nothing out: a block 40 x 30 x 10 opened on top came out
+        // 16055.5 mm^3, more than the 12000 of the block, with a wall standing 1 mm above the open face.
+        WallTry outer = shell_once(cx, body, open, 0.5 * t, QymGenerated{});
+        if (!outer.made) return outer.why;
+        WallTry inner = shell_once(cx, body, open, -0.5 * t, wall);
+        if (!inner.made) return inner.why;
+        BRepAlgoAPI_Fuse halves;
+        if (!qym_boolean(halves, cx, outer.made->shape, inner.made->shape, QymGaps::Kept))
+            return shell_not_built(QymShellStage::Halves, "shell/halves",
+                                   "the two halves of the wall did not join");
+        // the surface the halves met on is glued away: the side of a wall is one face, not two
+        QymBuilderHistory history(halves);
+        QymResultSpec spec;
+        spec.operands.push_back(QymOperand{outer.made.get(), QymCarry::Everything, "shell/out"});
+        spec.operands.push_back(QymOperand{inner.made.get(), QymCarry::RecipeOnly, "shell/in"});
+        spec.unify = QymUnify::Merge;
+        const QymStatus handed = qym_hand_out(qym_result(history, halves.Shape(), spec), out, "shell/result");
+        if (qym_is_ok(handed)) notes->inner_sharp = outer.inner_sharp + inner.inner_sharp;
+        return handed;
+    }
+    const double offset = ask.side == QymShellSide::Outward ? t : -t;
+    WallTry walled = shell_once(cx, body, open, offset, wall);
+    if (!walled.made) {
+        // tried first, then judged: a body of several shells is shelled solid by solid before it is refused
+        uint32_t shells = 0;
+        for (TopExp_Explorer ex(body.shape, TopAbs_SHELL); ex.More(); ex.Next()) ++shells;
+        if (shells > 1) {
+            QymReasonFacts facts = qym_facts();
+            facts.shell_of_multi_shell_body.shells = shells;
+            return qym_refuse_with(QymReason::ShellOfMultiShellBody, facts, "shell", "the shells were not walled");
+        }
+        return walled.why;
+    }
+    // A SHELL THAT HOLLOWED NOTHING IS NOT A SHELL. Measured on a 30 x 18 x 12 box: at a thickness of 12 the kernel
+    // returned the blank itself, six faces, area 2232.00, and the node stood as built. A hollow part has strictly
+    // less volume than the solid one.
+    if (ask.side == QymShellSide::Inward) {
+        const double before = qym_exact_volume(body, cx.parallel);
+        if (before > 1e-9 && qym_exact_volume(*walled.made, cx.parallel) >= before - 1e-6)
+            return shell_not_built(QymShellStage::Wall, "shell/wall", "the wall hollowed nothing");
+    }
+    const uint32_t inner_sharp = walled.inner_sharp;
+    const QymStatus handed = qym_hand_out(std::move(walled.made), out, "shell/result");
+    if (qym_is_ok(handed)) notes->inner_sharp = inner_sharp;
+    return handed;
 }
 
 extern "C" QymStatus qym_build_shell(const QymContext* cx, const QymShellAsk* ask, QymShape** out,
@@ -686,79 +754,19 @@ extern "C" QymStatus qym_build_shell(const QymContext* cx, const QymShellAsk* as
         if (!(ask->thickness > 0.0)) return qym_not_above_zero(QymSizeName::Thickness, "shell");
         if (ask->open.len == 0) return qym_nothing_named(QymNamed::Faces, "shell");
         const QymShape body = tightened(*cx, *ask->source);
-        // a wall not built on a body still looser than a result may be is said as that: the offset reads the largest
-        // tolerance of a vertex of the body as its own and judges the faces tangent or not by it
+        const QymStatus first = wall_on(*cx, *ask, body, out, notes);
+        // A WALL NOT BUILT ON A BODY LOOSER THAN A RESULT MAY BE is tried on its copy held to that ceiling, only to
+        // tell the cause: built there, the looseness of the body refuses it; not built there either, the wall itself (a
+        // box of 10 walled 6 inward is no wall on any body, its tolerance whatever)
         const double loose = qym_largest_tolerance(body.shape);
-        const auto refused = [&](const QymStatus& why) {
-            return loose > cx->tolerances.held
-                       ? qym_refuse_over_ceiling(loose, cx->tolerances.held, "shell/tolerance",
-                                                 "the body is too loose for its faces to be offset")
-                       : why;
-        };
-        const QymByName by = qym_find_by_name(body, TopAbs_FACE, ask->open);
-        const QymLostFacts lost = by.lost;
-        const std::vector<TopoDS_Shape> found = qym_elements_of(by);
-        if (found.empty()) return qym_names_lost(QymReason::FacesNotFound, lost, "shell/faces");
-        if (ask->chain != QymChainReach::Tangent && ask->chain != QymChainReach::Asked)
-            return qym_fault("shell", "a reach along tangent faces of no known form");
-        QymShapeList open;
-        for (const TopoDS_Shape& f : found) open.Append(f);
-        if (ask->chain == QymChainReach::Tangent) open = tangent_chain(body.shape, open);
-        // THE INNER WALL IS NAMED AFTER ITS OUTER FACE: without a label of its own it took the label of the face it was
-        // offset from and could not be told from it. Only a face with a name gives a wall one.
-        const QymGenerated wall = [](const QymLabel& from, QymLabel& made) {
-            if (from.kind != QymLabelKind::Named) return false;
-            made = qym_role_after(QymFaceRole::ShellWall, 0, 0, from.name);
-            return true;
-        };
-        const double t = ask->thickness;
-        if (ask->side == QymShellSide::Centred) {
-            // A WALL CENTRED ON THE SURFACE: the two halves the shell builds right - t / 2 outward and t / 2 inward
-            // from the same surface - fused along it. Grown whole by t / 2 and then hollowed by t, the open face went
-            // up by t / 2 with the rest and the hollowing took nothing out: a block 40 x 30 x 10 opened on top came out
-            // 16055.5 mm^3, more than the 12000 of the block, with a wall standing 1 mm above the open face.
-            WallTry outer = shell_once(*cx, body, open, 0.5 * t, QymGenerated{});
-            if (!outer.made) return refused(outer.why);
-            WallTry inner = shell_once(*cx, body, open, -0.5 * t, wall);
-            if (!inner.made) return refused(inner.why);
-            BRepAlgoAPI_Fuse halves;
-            if (!qym_boolean(halves, *cx, outer.made->shape, inner.made->shape, QymGaps::Kept))
-                return shell_not_built(QymShellStage::Halves, "shell/halves",
-                                       "the two halves of the wall did not join");
-            // the surface the halves met on is glued away: the side of a wall is one face, not two
-            QymBuilderHistory history(halves);
-            QymResultSpec spec;
-            spec.operands.push_back(QymOperand{outer.made.get(), QymCarry::Everything, "shell/out"});
-            spec.operands.push_back(QymOperand{inner.made.get(), QymCarry::RecipeOnly, "shell/in"});
-            spec.unify = QymUnify::Merge;
-            const QymStatus handed = qym_hand_out(qym_result(history, halves.Shape(), spec), out, "shell/result");
-            if (qym_is_ok(handed)) notes->inner_sharp = outer.inner_sharp + inner.inner_sharp;
-            return handed;
-        }
-        const double offset = ask->side == QymShellSide::Outward ? t : -t;
-        WallTry walled = shell_once(*cx, body, open, offset, wall);
-        if (!walled.made) {
-            // tried first, then judged: a body of several shells is shelled solid by solid before it is refused
-            uint32_t shells = 0;
-            for (TopExp_Explorer ex(body.shape, TopAbs_SHELL); ex.More(); ex.Next()) ++shells;
-            if (shells > 1) {
-                QymReasonFacts facts = qym_facts();
-                facts.shell_of_multi_shell_body.shells = shells;
-                return qym_refuse_with(QymReason::ShellOfMultiShellBody, facts, "shell", "the shells were not walled");
-            }
-            return refused(walled.why);
-        }
-        // A SHELL THAT HOLLOWED NOTHING IS NOT A SHELL. Measured on a 30 x 18 x 12 box: at a thickness of 12 the kernel
-        // returned the blank itself, six faces, area 2232.00, and the node stood as built. A hollow part has strictly
-        // less volume than the solid one.
-        if (ask->side == QymShellSide::Inward) {
-            const double before = qym_exact_volume(body, cx->parallel);
-            if (before > 1e-9 && qym_exact_volume(*walled.made, cx->parallel) >= before - 1e-6)
-                return shell_not_built(QymShellStage::Wall, "shell/wall", "the wall hollowed nothing");
-        }
-        const uint32_t inner_sharp = walled.inner_sharp;
-        const QymStatus handed = qym_hand_out(std::move(walled.made), out, "shell/result");
-        if (qym_is_ok(handed)) notes->inner_sharp = inner_sharp;
-        return handed;
+        if (qym_is_ok(first) || loose <= cx->tolerances.held) return first;
+        QymShape* tried = nullptr;
+        QymShellNotes tried_notes{0};
+        const QymStatus held = wall_on(*cx, *ask, qym_held_copy(*cx, *ask->source), &tried, &tried_notes);
+        delete tried;
+        if (!qym_is_ok(held)) return first;
+        return qym_refuse_past_ceiling(QymPastCeiling{QymPastWhose::Body, loose, cx->tolerances.held},
+                                       "shell/tolerance",
+                                       "the body is too loose for its faces to be offset; its copy held walls");
     });
 }

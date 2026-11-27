@@ -1121,6 +1121,25 @@ double qym_tolerance_ceiling(const QymContext& cx, const TopoDS_Shape& source);
 /// and what. Defined in `heal.cpp`.
 QymStatus qym_refuse_over_ceiling(double tolerance, double ceiling, const char* step, const char* what);
 
+/// A COPY OF `source` HELD TO THE CEILING OF A RESULT: every tolerance of its elements limited to `tol::HELD`, the shape
+/// not checked - what an operation refused on a loose body is tried on, to tell whether the looseness is the cause.
+/// Defined in `heal.cpp`.
+QymShape qym_held_copy(const QymContext& cx, const QymShape& source);
+
+/// Whose tolerance stands past the ceiling: the result an operation made, or the body it was handed.
+enum class QymPastWhose { Result, Body };
+
+/// A tolerance past the ceiling a result may hold: whose, how wide, and the ceiling.
+struct QymPastCeiling {
+    QymPastWhose whose;
+    double tolerance;
+    double ceiling;
+};
+
+/// THE REFUSAL OF A TOLERANCE PAST THE CEILING: `ToleranceOverCeiling` of a result, `BodyTooLoose` of the body handed
+/// (the work builds on its copy held to the ceiling), `step` and `what` naming where and what. Defined in `heal.cpp`.
+QymStatus qym_refuse_past_ceiling(const QymPastCeiling& past, const char* step, const char* what);
+
 /// The largest tolerance of the vertices, edges and faces of `s`, mm. Defined in `questions.cpp`.
 double qym_largest_tolerance(const TopoDS_Shape& s);
 

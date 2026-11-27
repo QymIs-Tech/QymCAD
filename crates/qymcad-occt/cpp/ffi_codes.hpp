@@ -99,6 +99,7 @@ enum class QymReason : uint32_t {
     BlendStopAngleVaries = 85,  ///< `RefusalReason::BlendStopAngleVaries`.
     FullRoundNotFound = 86,  ///< `RefusalReason::FullRoundNotFound`.
     LoftHolesUnmatched = 87,  ///< `RefusalReason::LoftHolesUnmatched`.
+    BodyTooLoose = 88,  ///< `RefusalReason::BodyTooLoose`.
 };
 
 /// `InputBody`: which shape of a request was not there.

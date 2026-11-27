@@ -48,6 +48,7 @@ mod contract {
         mod a_rounding_the_kernel_builds_unsound_leaves_out_the_edges_that_do_not_take_together;
         mod a_union_is_a_monolith;
         mod a_union_of_copies_glues_only_bodies_that_merely_touch;
+        mod a_wall_too_thick_for_any_body_is_refused_as_not_built_whatever_the_tolerance_of_its_body;
         mod an_edge_between_rounded_boss_feet_rounded_after_them_lands_sound;
         mod every_class_of_body_shells_sound_or_refused_in_words;
         mod every_class_of_input_blends_exact_sound_and_within_the_ceiling;

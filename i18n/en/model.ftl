@@ -1055,6 +1055,7 @@ kernel-chamfer-sizes-along-one-chain = Edges that go on smoothly from one anothe
 kernel-chamfer-mitre-not-built = A mitre is built where the chamfered edges meeting at a corner are straight or arcs round the axis of their faces, all going one way or two one way and one straight edge the other, and a bevel ends on a flat face. Choose another Corner, or chamfer these edges apart.
 # A refusal: the result was made sound only by a repair that left gaps wider than a result may hold.
 kernel-tolerance-over-ceiling = The result holds together only with gaps up to { $tolerance } micrometres; a result may hold at most { $ceiling } micrometres. Change the size or build it another way.
+kernel-body-too-loose = The body holds its edges up to { $tolerance } micrometres apart; an operation reads at most { $ceiling } micrometres. Repair the body or import it again with a finer tolerance.
 # An extrude refusal: the face it should reach up to is behind its start.
 kernel-face-not-ahead = The face the extrusion should reach does not lie ahead of the profile. Select a face in the direction of the extrusion, or flip the direction.
 # A refusal: none of the faces picked is on the body; $held is how many named faces the body has.

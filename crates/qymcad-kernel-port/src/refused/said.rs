@@ -81,6 +81,7 @@ impl RefusalReason {
             RefusalReason::EmptyResult => key!("kernel-empty-result"),
             RefusalReason::CornerSetbackNotBuilt { .. } => key!("kernel-corner-setback-not-built"),
             RefusalReason::ToleranceOverCeiling { .. } => key!("kernel-tolerance-over-ceiling"),
+            RefusalReason::BodyTooLoose { .. } => key!("kernel-body-too-loose"),
             RefusalReason::ChamferReferenceApart { .. } => key!("kernel-chamfer-reference-apart"),
             RefusalReason::ChordFacesTangent => key!("kernel-chord-faces-tangent"),
             RefusalReason::FilletRadiiAlongOneChain => key!("kernel-fillet-radii-along-one-chain"),
@@ -172,7 +173,8 @@ impl Said for RefusalReason {
             RefusalReason::BlendStopAngleVaries { least, most } => {
                 phrase.with("least", degrees(*least)).with("most", degrees(*most))
             }
-            RefusalReason::ToleranceOverCeiling { tolerance, ceiling } => {
+            RefusalReason::ToleranceOverCeiling { tolerance, ceiling }
+            | RefusalReason::BodyTooLoose { tolerance, ceiling } => {
                 phrase.with("tolerance", micrometres(*tolerance)).with("ceiling", micrometres(*ceiling))
             }
             RefusalReason::BlendVolumeWrong { before, after }
@@ -359,7 +361,8 @@ impl Said for RefusalReason {
             | RefusalReason::ChordFacesTangent
             | RefusalReason::FilletRadiiAlongOneChain
             | RefusalReason::ChamferSizesAlongOneChain
-            | RefusalReason::ChamferMitreNotBuilt => Tone::Refusal,
+            | RefusalReason::ChamferMitreNotBuilt
+            | RefusalReason::BodyTooLoose { .. } => Tone::Refusal,
             // something failed that the person did not cause: a malformed request, a missing input, the kernel itself
             RefusalReason::SourceUnused
             | RefusalReason::BodyNotHeld { .. }

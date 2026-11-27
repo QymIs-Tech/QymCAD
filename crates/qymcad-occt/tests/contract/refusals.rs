@@ -169,6 +169,22 @@ fn rows() -> Vec<Row> {
             },
         },
         Row {
+            // a block of 10 walled 6 inward from its open bottom: the walls of the four sides cross inside it, on any
+            // body whatever its tolerance
+            reason: "ShellNotBuilt",
+            run: |k| {
+                with_block(k);
+                let bottom = k.face(BLOCK, Vec3 { x: 0.0, y: 0.0, z: -1.0 }, Point3 { x: 5.0, y: 5.0, z: 0.0 });
+                let work = Work::Shell(ShellAsk {
+                    reach: qymcad_kernel_port::ChainReach::Asked,
+                    thickness: Length::mm(6.0),
+                    side: ShellSide::Inward,
+                    open: vec![bottom],
+                });
+                k.apply(Ask::on(Lands { body: OUT, from: BLOCK }, work, Intent::RemovesVolumeInside))
+            },
+        },
+        Row {
             reason: "PathEdgesLost",
             run: |k| {
                 with_block(k);
@@ -593,7 +609,6 @@ const NOT_REACHED: &[&str] = &[
     "BlendPastBody",
     "BlendVolumeWrong",
     "ShellOfMultiShellBody",
-    "ShellNotBuilt",
     "ThickenNotBuilt",
     "PlateNotJoined",
     "DraftFailed",
@@ -615,6 +630,9 @@ const NOT_REACHED: &[&str] = &[
     "SweepNotBuilt",
     "SweepProfileLost",
     "BrokenSolid",
+    // a wall on a loose body the copy held to the ceiling walls: measured only on a tube R5 x 10 with its lid lifted,
+    // where the outcome jumps with the gap of its stitch at one lift (docs: the walls of a loose body), no row
+    "BodyTooLoose",
     "MeshNotSewn",
     "NotTessellated",
     // a typed request carries the one wire version the kernel reads

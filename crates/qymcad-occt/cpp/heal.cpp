@@ -1,3 +1,4 @@
+#include <ShapeFix_ShapeTolerance.hxx>
 // THE CLEANING OF A RESULT: a face lying in two places taken apart into real ones (`qym_heal_pinched`, and the shared
 // `qym_heal_pinched_faces`), faces narrower than a width taken out
 // (`qym_heal_drop_slivers`), and a shape the check calls broken repaired (`qym_heal_fix`). Labels pass through the
@@ -716,11 +717,24 @@ QymHealed qym_healed(const QymContext& cx, const QymShape& made, const QymHealAs
     return healed;
 }
 
-QymStatus qym_refuse_over_ceiling(double tolerance, double ceiling, const char* step, const char* what) {
+QymShape qym_held_copy(const QymContext& cx, const QymShape& source) {
+    QymShape held = qym_own_copy(cx, source);
+    ShapeFix_ShapeTolerance limit;
+    limit.LimitTolerance(held.shape, Precision::Confusion(), cx.tolerances.held);
+    return held;
+}
+
+QymStatus qym_refuse_past_ceiling(const QymPastCeiling& past, const char* step, const char* what) {
     QymReasonFacts facts = qym_facts();
-    facts.tolerance_over_ceiling.tolerance = tolerance;
-    facts.tolerance_over_ceiling.ceiling = ceiling;
-    return qym_refuse_with(QymReason::ToleranceOverCeiling, facts, step, what);
+    facts.tolerance_over_ceiling.tolerance = past.tolerance;
+    facts.tolerance_over_ceiling.ceiling = past.ceiling;
+    const QymReason reason =
+        past.whose == QymPastWhose::Result ? QymReason::ToleranceOverCeiling : QymReason::BodyTooLoose;
+    return qym_refuse_with(reason, facts, step, what);
+}
+
+QymStatus qym_refuse_over_ceiling(double tolerance, double ceiling, const char* step, const char* what) {
+    return qym_refuse_past_ceiling(QymPastCeiling{QymPastWhose::Result, tolerance, ceiling}, step, what);
 }
 
 QymStatus qym_over_ceiling(const QymHealed& healed, const char* step) {

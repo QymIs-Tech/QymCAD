@@ -105,6 +105,7 @@ fn every_reason() -> Vec<RefusalReason> {
         RefusalReason::ThreadLongerThanFace { length: Length::mm(30.0), face: Length::mm(20.0) },
         RefusalReason::FeatureChangeNotFound,
         RefusalReason::ToleranceOverCeiling { tolerance: Length::mm(0.004), ceiling: Length::mm(0.001) },
+        RefusalReason::BodyTooLoose { tolerance: Length::mm(0.5), ceiling: Length::mm(0.001) },
         RefusalReason::CornerSetbackNotBuilt { setback: Length::mm(2.0) },
         RefusalReason::ChamferReferenceApart { face: a_name(4) },
         RefusalReason::ChamferAngleOpen { angle: Angle::degrees(50.0), most: Angle::degrees(45.0) },
@@ -255,6 +256,7 @@ fn place(reason: &RefusalReason) -> usize {
         RefusalReason::ChamferSizesAlongOneChain => 84,
         RefusalReason::BlendStopAngleVaries { .. } => 85,
         RefusalReason::FullRoundNotFound => 86,
+        RefusalReason::BodyTooLoose { .. } => 87,
     }
 }
 

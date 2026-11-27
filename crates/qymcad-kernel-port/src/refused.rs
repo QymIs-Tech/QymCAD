@@ -581,6 +581,14 @@ pub enum RefusalReason {
         /// The most a result may hold.
         ceiling: Length,
     },
+    /// The body worked on holds its elements further apart than a result may, and the work is built on its copy held
+    /// to that ceiling: the looseness of the body, not the work, is what refuses it.
+    BodyTooLoose {
+        /// The largest tolerance of the body.
+        tolerance: Length,
+        /// The most a result may hold.
+        ceiling: Length,
+    },
     /// The mesh could not be sewn into a body.
     MeshNotSewn,
     /// The mesh could not be recognised into exact surfaces.
@@ -729,6 +737,7 @@ impl RefusalReason {
             | RefusalReason::BlendStopAngleVaries { .. }
             | RefusalReason::FullRoundNotFound
             | RefusalReason::ToleranceOverCeiling { .. }
+            | RefusalReason::BodyTooLoose { .. }
             | RefusalReason::MeshNotSewn
             | RefusalReason::MeshNotRecognised { .. }
             | RefusalReason::ShapeBytesUnreadable
