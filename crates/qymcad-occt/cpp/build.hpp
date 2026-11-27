@@ -8,8 +8,11 @@
 
 #include <algorithm>
 #include <map>
+#include <vector>
 
 #include <BRepFilletAPI_MakeFillet.hxx>
+#include <Geom_Plane.hxx>
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepPrimAPI_MakeSweep.hxx>
 #include <TopoDS_Face.hxx>
 
@@ -55,6 +58,15 @@ void qym_lay_section(BRepFilletAPI_MakeFillet& mk, QymFilletSection section, dou
 /// where a face has no normal there. Defined in `blend_edges.cpp`; read by the bevel by an angle and the rounding by
 /// a chord.
 std::optional<double> qym_faces_apart(const TopoDS_Edge& edge, const TopoDS_Face& a, const TopoDS_Face& b, double t);
+
+/// The parameter of `curve` a share `x` of its length along it from its start, running the way `edge` runs in the
+/// spine of a rounding: from its last vertex where the edge stands reversed there. Defined in `blend_chord.cpp`; read
+/// by the rounding by a chord and the inner rounding of a wall.
+double qym_spine_parameter_at(const BRepAdaptor_Curve& curve, const TopoDS_Edge& edge, double x);
+
+/// The parameters of the curve of `edge` where it crosses the plane `across`, within its ends (to 1e-9 of a
+/// parameter). Defined in `blend_chord.cpp`; read by the rounding by a chord and the inner rounding of a wall.
+std::vector<double> qym_crossings_of(const TopoDS_Edge& edge, const occ::handle<Geom_Plane>& across);
 
 /// How the law of a rounding by a chord was laid: laid, refused where the faces of an edge meet smoothly along it, or
 /// not laid where a face of an edge has no normal at a point of its law.

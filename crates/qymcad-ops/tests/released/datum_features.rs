@@ -1,9 +1,9 @@
 //! Features about datums and over the bodies of a part: a square revolved 270 deg about a datum axis beyond it holds
 //! what Pappus says, and the axis deleted leaves the revolve red; a cylinder mirrored about a datum plane stands its
-//! image as far beyond the plane, and the plane deleted the mirror says it is gone and the part stays where it was; an
-//! array of three rows makes the whole grid out to its far corner; a second extrude joined into the body is a node of
-//! its own and no join beside it, and a boolean of the pieces of a split is a node of its own beside the split; a split
-//! whose datum plane is deleted says the plane is gone; two parts keep a body each.
+//! image as far beyond the plane, and the plane deleted the mirror says it is gone and the part stands as its source,
+//! the cylinder alone; an array of three rows makes the whole grid out to its far corner; a second extrude joined into
+//! the body is a node of its own and no join beside it, and a boolean of the pieces of a split is a node of its own
+//! beside the split; a split whose datum plane is deleted says the plane is gone; two parts keep a body each.
 
 use core::f64::consts::PI;
 
@@ -114,15 +114,15 @@ fn a_cylinder_mirrored_about_a_datum_plane_stands_its_image_as_far_beyond() {
     let lost = RebuildRefusal::InputGone { input: AnyId::Plane(plane) }.at(RefusalPlace::Record(AnyId::Plane(plane)));
     assert_eq!(said, Some(lost), "the plane of the mirror deleted, the mirror says {said:?}");
     let reach = bench.part_body(bench.part()).map(|body| body.built.mesh().bounds());
-    let stays = match reach {
+    let left = match reach {
         Some(qymcad_math::Box3::Spanned(span)) => Some(span),
         Some(qymcad_math::Box3::Empty) | None => None,
     };
-    // the mirror refused keeps its last good body, as the released rebuild did: "the body stays at its last good
-    // state, and that is a rule rather than an omission"
+    // the mirror refused passes its source on, as every refused node whose kind passes its source does: the part
+    // stands as a rebuild from nothing makes it, the cylinder alone from -5 to 5
     assert!(
-        stays.is_some_and(|span| (span.max.x - 25.0).abs() < 1e-3 && (span.min.x + 5.0).abs() < 1e-3),
-        "the part did not keep its last good body, the image out to 25: {stays:?}"
+        left.is_some_and(|span| (span.max.x - 5.0).abs() < 1e-3 && (span.min.x + 5.0).abs() < 1e-3),
+        "the part does not stand as its source, the cylinder alone from -5 to 5: {left:?}"
     );
 }
 

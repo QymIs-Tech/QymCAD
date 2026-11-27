@@ -574,7 +574,7 @@ private:
         BRepBuilderAPI_MakeEdge before(c, first, corner, a, t);
         BRepBuilderAPI_MakeEdge after(c, corner, last, t, z);
         if (!before.IsDone() || !after.IsDone()) return false;
-        const QymCut made{whole, before.Edge(), after.Edge(), corner};
+        const QymCut made{whole, held_at(before.Edge(), a, t), held_at(after.Edge(), t, z), corner};
         // walked along, the walk starts with the piece after the corner; walked back, with the piece before it
         std::vector<QymWalkStep> turned;
         turned.push_back(QymWalkStep{at_step.use, along ? made.second : made.first});
@@ -583,6 +583,20 @@ private:
         cut.walk = std::move(turned);
         pending_.push_back(made);
         return true;
+    }
+
+    /// `piece` run over `lo`..`hi` of its curve, its ends at those parameters as the range gives them: the edge maker
+    /// brings the range of a piece of a periodic curve into the curve's first period, and the curve the whole edge
+    /// already has on a face laid before the cut runs over the whole edge's own range. Measured on a washer chamfered
+    /// at a rim, meshed at a sag of 0.01: the circle shared by the cone and the cylinder runs over 4.71..11.00, its
+    /// second piece comes out over 2.51..4.71 instead of 8.80..11.00, off the curve the cone holds it by, and BRepCheck
+    /// refuses the cone's face (InvalidRange).
+    TopoDS_Edge held_at(const TopoDS_Edge& piece, double lo, double hi) {
+        double f = 0.0, l = 0.0;
+        BRep_Tool::Range(piece, f, l);
+        if (std::abs(f - lo) <= Precision::PConfusion() && std::abs(l - hi) <= Precision::PConfusion()) return piece;
+        b_.Range(piece, lo, hi);
+        return piece;
     }
 
     /// `face` with the edge `cut` cut put on its two pieces where it holds it whole, each piece given the curve the

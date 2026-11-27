@@ -2,6 +2,8 @@
 // edge, the inner edge between the walls of the two faces it joined is rounded by the radius left, r - t, at each
 // station along it, so the wall keeps its thickness round the inner edge. The one job owned here: that inner rounding.
 
+#include <gp_Pln.hxx>
+#include <Geom_Plane.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <TopoDS_Compound.hxx>
 #include <BRep_Builder.hxx>
@@ -55,29 +57,48 @@ struct Contact {
     gp_Dir out;
 };
 
-/// The point of `face` along its edge `edge` nearest `p`, and the normal of `face` out of the body there; none where
-/// the point does not project or the face has no normal there.
-std::optional<Contact> contact_on(const TopoDS_Edge& edge, const TopoDS_Face& face, const gp_Pnt& p) {
+/// Where the section of the inner edge at a station stands: the station on the inner edge, and the plane through it
+/// across the edge.
+struct Section {
+    gp_Pnt at;
+    gp_Pln across;
+};
+
+/// The point of `face` along its edge `edge` in the section `cut` - the crossing of the edge with the plane across the
+/// inner edge nearest the station, or the point of the edge nearest the station where it crosses no such plane within
+/// its ends - and the normal of `face` out of the body there; none where no point is found or the face has no normal
+/// there.
+std::optional<Contact> contact_on(const TopoDS_Edge& edge, const TopoDS_Face& face, const Section& cut) {
     double t0 = 0.0, t1 = 0.0;
     const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, t0, t1);
     if (curve.IsNull()) return std::nullopt;
-    // the nearest point within the edge, an end where the nearest of the curve lies past it
-    GeomAPI_ProjectPointOnCurve onto(p, curve, t0, t1);
-    double t = curve->Value(t0).Distance(p) <= curve->Value(t1).Distance(p) ? t0 : t1;
-    if (onto.NbPoints() > 0 && onto.LowerDistance() < curve->Value(t).Distance(p)) t = onto.LowerDistanceParameter();
-    Contact c{curve->Value(t), gp_Dir()};
-    if (!qym_normal_at(edge, face, t, c.at, c.out)) return std::nullopt;
+    const gp_Pnt& p = cut.at;
+    std::optional<double> t;
+    for (const double w : qym_crossings_of(edge, new Geom_Plane(cut.across)))
+        if (!t || curve->Value(w).Distance(p) < curve->Value(*t).Distance(p)) t = w;
+    if (!t) {
+        // the nearest point within the edge, an end where the nearest of the curve lies past it
+        GeomAPI_ProjectPointOnCurve onto(p, curve, t0, t1);
+        t = curve->Value(t0).Distance(p) <= curve->Value(t1).Distance(p) ? t0 : t1;
+        if (onto.NbPoints() > 0 && onto.LowerDistance() < curve->Value(*t).Distance(p))
+            t = onto.LowerDistanceParameter();
+    }
+    Contact c{curve->Value(*t), gp_Dir()};
+    if (!qym_normal_at(edge, face, *t, c.at, c.out)) return std::nullopt;
     return c;
 }
 
-/// THE RADIUS OF THE ROUNDING `face` IN ITS SECTION NEAREST `p`: the ball rolling between its sides `sides` touches
-/// each along the edge it shares with it, and the chord d between the two points it touches and the angle a between
-/// the sides' normals there give r = d / (2 sin(a / 2)). The curvature of the face across it is no measure of r where
-/// the radius varies: the face twists, and read so a rounding of R1 to R3 by a smooth law came 0.07 short at z 15.5.
-/// Exact where the two points nearest `p` are the one ball's - sides flat along the edge, or turned about its axis; on
-/// curved sides that bend apart along it they may be two balls', and r reads long by about the square of their shift
-/// along the spine over d. None where a side meets it along no edge or the sides stand within `parallel` radians.
-std::optional<double> radius_at(const TopoDS_Face& face, const QymShapeList& sides, const gp_Pnt& p,
+/// THE RADIUS OF THE ROUNDING `face` IN THE SECTION `cut` ACROSS THE INNER EDGE: the ball rolling between its sides
+/// `sides` touches each along the edge it shares with it, and the chord d between the two points it touches and the
+/// angle a between the sides' normals there give r = d / (2 sin(a / 2)). The curvature of the face across it is no
+/// measure of r where the radius varies: the face twists, and read so a rounding of R1 to R3 by a smooth law reads
+/// 0.07 short at z 15.5. The contacts are read in the plane across the inner edge, where the ball whose offset the
+/// inner rounding is stands: the points of the sides' edges nearest the station stand at the ball (r - t) r' lower
+/// on a straight law of slope r', and the radius left there reads (r - t)(1 - r'^2) for r - t - the cavity of R1 to R3
+/// walled 2 comes 4607.2987 read so, 4607.2847 in the section. Exact where the section holds the one ball - sides flat
+/// along the edge, or turned about its axis. None where a side meets it along no edge or the sides stand within
+/// `parallel` radians.
+std::optional<double> radius_at(const TopoDS_Face& face, const QymShapeList& sides, const Section& cut,
                                 double parallel) {
     std::vector<Contact> touched;
     for (QymShapeList::Iterator it(sides); it.More(); it.Next()) {
@@ -88,8 +109,8 @@ std::optional<double> radius_at(const TopoDS_Face& face, const QymShapeList& sid
             for (TopExp_Explorer other(it.Value(), TopAbs_EDGE); other.More() && !shared; other.Next())
                 shared = other.Current().IsSame(edge);
             if (!shared) continue;
-            const std::optional<Contact> c = contact_on(edge, TopoDS::Face(it.Value()), p);
-            if (c && (!best || c->at.Distance(p) < best->at.Distance(p))) best = c;
+            const std::optional<Contact> c = contact_on(edge, TopoDS::Face(it.Value()), cut);
+            if (c && (!best || c->at.Distance(cut.at) < best->at.Distance(cut.at))) best = c;
         }
         if (!best) return std::nullopt;
         touched.push_back(*best);
@@ -98,6 +119,39 @@ std::optional<double> radius_at(const TopoDS_Face& face, const QymShapeList& sid
     const double turn = touched[0].out.Angle(touched[1].out);
     if (turn < parallel) return std::nullopt;
     return touched[0].at.Distance(touched[1].at) / (2.0 * std::sin(0.5 * turn));
+}
+
+/// Where a piece of an inner edge stands in the rounding asked: its contour, its place along it, and the edge as the
+/// contour's spine runs it.
+struct PieceInContour {
+    int contour;
+    int index;
+    TopoDS_Edge on_spine;
+};
+
+/// The place of `piece` in `fillet`. The pieces of one inner edge cut where its rounding vanishes run on tangent and
+/// make one contour, so each piece's law goes on its own edge of it: set on the contour's first edge for each, the
+/// points of every piece stand at that edge's parameters, the last piece's over the first's - measured on a rounding
+/// of R1 to R3 by a smooth law walled 2, the cavity stands 4608.0000, sharp, so, and 4607.1158 with each law on its
+/// own edge. None where the piece is in no contour.
+std::optional<PieceInContour> in_contour(BRepFilletAPI_MakeFillet& fillet, const TopoDS_Edge& piece) {
+    const int contour = fillet.Contour(piece);
+    if (contour <= 0) return std::nullopt;
+    for (int k = 1; k <= fillet.NbEdges(contour); ++k) {
+        const TopoDS_Edge& on = fillet.Edge(contour, k);
+        if (on.IsSame(piece)) return PieceInContour{contour, k, on};
+    }
+    return std::nullopt;
+}
+
+/// The section of the inner edge `curve` at `along`: its point there and the plane across its tangent; none where the
+/// edge has no tangent there.
+std::optional<Section> section_at(const BRepAdaptor_Curve& curve, double along) {
+    gp_Pnt at;
+    gp_Vec d1;
+    curve.D1(along, at, d1);
+    if (d1.Magnitude() <= gp::Resolution()) return std::nullopt;
+    return Section{at, gp_Pln(at, gp_Dir(d1))};
 }
 
 /// The edge of `walled` between the walls named after the faces `a` and `b` of the body, as the wall generator names
@@ -158,7 +212,9 @@ InnerRounded qym_inner_rounded(const QymContext& cx, const InnerAsk& ask) {
         for (int i = 0; i < QYM_LAW_POINTS; ++i) {
             const double along = curve.FirstParameter() + static_cast<double>(i) / (QYM_LAW_POINTS - 1) *
                                                               (curve.LastParameter() - curve.FirstParameter());
-            const std::optional<double> r = radius_at(face, sides, curve.Value(along), cx.tolerances.parallel);
+            const std::optional<Section> cut_there = section_at(curve, along);
+            const std::optional<double> r =
+                cut_there ? radius_at(face, sides, *cut_there, cx.tolerances.parallel) : std::nullopt;
             if (!r) break;
             const double left = *r - t;
             // a station past the floor beside one under it: the edge is cut where the radius left crosses it
@@ -218,9 +274,11 @@ InnerRounded qym_inner_rounded(const QymContext& cx, const InnerAsk& ask) {
             bool read = true;
             for (int i = 0; i < QYM_LAW_POINTS && read; ++i) {
                 const double share = static_cast<double>(i) / (QYM_LAW_POINTS - 1);
-                const double along = curve.FirstParameter() + share * (curve.LastParameter() - curve.FirstParameter());
+                // a share of its length along the piece as its curve runs: the share a law of a spine is read by
+                const double along = qym_spine_parameter_at(curve, TopoDS::Edge(piece.Oriented(TopAbs_FORWARD)), share);
+                const std::optional<Section> cut_there = section_at(curve, along);
                 const std::optional<double> r =
-                    radius_at(one.face, one.sides, curve.Value(along), cx.tolerances.parallel);
+                    cut_there ? radius_at(one.face, one.sides, *cut_there, cx.tolerances.parallel) : std::nullopt;
                 read = r.has_value();
                 const double left = r ? std::max(*r - t, QYM_INNER_FLOOR) : QYM_INNER_FLOOR;
                 most = std::max(most, left);
@@ -229,7 +287,19 @@ InnerRounded qym_inner_rounded(const QymContext& cx, const InnerAsk& ask) {
             // rounded where the piece keeps a radius of its own past the floor; a piece under it stays sharp
             if (!read || most <= QYM_INNER_FLOOR + cx.tolerances.same_point) continue;
             fillet.Add(piece);
-            fillet.SetRadius(law, fillet.NbContours(), 1);
+            const std::optional<PieceInContour> place = in_contour(fillet, piece);
+            if (!place) continue;
+            // a spine that runs against the piece reads its shares from the piece's far end: the radii turned end
+            // for end, the shares kept rising, as the maker rescales them between the first and the last. The pieces
+            // of one split edge share its curve and all stand forward on the spine of the first one added, so this
+            // guards an inner edge whose pieces come from two edges running opposite ways
+            if (place->on_spine.Orientation() == TopAbs_REVERSED)
+                for (int i = law.Lower(), j = law.Upper(); i < j; ++i, --j) {
+                    const double r = law(i).Y();
+                    law(i).SetY(law(j).Y());
+                    law(j).SetY(r);
+                }
+            fillet.SetRadius(law, place->contour, place->index);
             ++laid;
             if (one.label) labels.push_back(InnerLabel{piece, *one.label});
         }

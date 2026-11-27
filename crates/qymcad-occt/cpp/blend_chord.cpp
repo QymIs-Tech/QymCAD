@@ -51,19 +51,6 @@ struct ChordEdge {
     std::vector<double> radii;
 };
 
-/// The parameter of `curve` a share `x` of its length along it from its start, running the way `edge` runs in the
-/// rounding's spine: from its last vertex where the edge stands reversed there.
-double parameter_at(const BRepAdaptor_Curve& curve, const TopoDS_Edge& edge, double x) {
-    const double first = curve.FirstParameter();
-    const double last = curve.LastParameter();
-    const double length = GCPnts_AbscissaPoint::Length(curve);
-    const bool reversed = edge.Orientation() == TopAbs_REVERSED;
-    const double from = reversed ? last : first;
-    const double along = (reversed ? -1.0 : 1.0) * x * length;
-    const GCPnts_AbscissaPoint point(curve, along, from);
-    return point.IsDone() ? point.Parameter() : from + x * (reversed ? first - last : last - first);
-}
-
 /// The edges of the contours of `mk` and their laws laid out of the angle between their faces.
 struct LaidOut {
     QymChordLaid laid;
@@ -82,7 +69,7 @@ QymChordLaid laid_on(ChordEdge& one, const QymShapeAncestors& e2f, double chord)
     one.second = b;
     const BRepAdaptor_Curve curve(one.edge);
     for (int i = 0; i < QYM_LAW_POINTS; ++i) {
-        const double t = parameter_at(curve, one.edge, static_cast<double>(i) / (QYM_LAW_POINTS - 1));
+        const double t = qym_spine_parameter_at(curve, one.edge, static_cast<double>(i) / (QYM_LAW_POINTS - 1));
         const std::optional<double> apart = qym_faces_apart(one.edge, a, b, t);
         if (!apart) return QymChordLaid::NoNormals;
         if (std::cos(*apart) > QYM_SMOOTH_COSINE) return QymChordLaid::FacesTangent;
@@ -178,16 +165,7 @@ Across crossings(const std::vector<TopoDS_Edge>& lines, const occ::handle<Geom_P
         double last = 0.0;
         const occ::handle<Geom_Curve> line = BRep_Tool::Curve(one, first, last);
         if (line.IsNull()) continue;
-        GeomAPI_IntCS meet(line, across);
-        if (!meet.IsDone()) continue;
-        for (int k = 1; k <= meet.NbPoints(); ++k) {
-            double u = 0.0;
-            double v = 0.0;
-            double w = 0.0;
-            meet.Parameters(k, u, v, w);
-            if (w < std::min(first, last) - PARAMETER_SLACK || w > std::max(first, last) + PARAMETER_SLACK) continue;
-            keep_nearest(out, sharp, meet.Point(k));
-        }
+        for (const double w : qym_crossings_of(one, across)) keep_nearest(out, sharp, line->Value(w));
     }
     return out;
 }
@@ -230,6 +208,38 @@ double corrected(BRepFilletAPI_MakeFillet& mk, std::vector<ChordEdge>& edges, do
 }
 
 }  // namespace
+
+/// The parameter of `curve` a share `x` of its length along it from its start, running the way `edge` runs in the
+/// spine of a rounding: from its last vertex where the edge stands reversed there.
+double qym_spine_parameter_at(const BRepAdaptor_Curve& curve, const TopoDS_Edge& edge, double x) {
+    const double first = curve.FirstParameter();
+    const double last = curve.LastParameter();
+    const double length = GCPnts_AbscissaPoint::Length(curve);
+    const bool reversed = edge.Orientation() == TopAbs_REVERSED;
+    const double from = reversed ? last : first;
+    const double along = (reversed ? -1.0 : 1.0) * x * length;
+    const GCPnts_AbscissaPoint point(curve, along, from);
+    return point.IsDone() ? point.Parameter() : from + x * (reversed ? first - last : last - first);
+}
+
+std::vector<double> qym_crossings_of(const TopoDS_Edge& edge, const occ::handle<Geom_Plane>& across) {
+    std::vector<double> out;
+    double first = 0.0;
+    double last = 0.0;
+    const occ::handle<Geom_Curve> line = BRep_Tool::Curve(edge, first, last);
+    if (line.IsNull()) return out;
+    GeomAPI_IntCS meet(line, across);
+    if (!meet.IsDone()) return out;
+    for (int k = 1; k <= meet.NbPoints(); ++k) {
+        double u = 0.0;
+        double v = 0.0;
+        double w = 0.0;
+        meet.Parameters(k, u, v, w);
+        if (w < std::min(first, last) - PARAMETER_SLACK || w > std::max(first, last) + PARAMETER_SLACK) continue;
+        out.push_back(w);
+    }
+    return out;
+}
 
 QymChordLaid qym_chord_rounding(BRepFilletAPI_MakeFillet& mk, const QymShapeAncestors& e2f, double chord,
                                 const std::function<void(BRepFilletAPI_MakeFillet&)>& prepare,

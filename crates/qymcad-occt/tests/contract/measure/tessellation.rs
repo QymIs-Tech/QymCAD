@@ -196,7 +196,18 @@ fn a_round_rim_eaten_across_its_width_is_one_round_face_and_the_volume_of_its_ha
         open: vec![top],
     });
     k.apply(Ask::on(Lands { body: 2, from: 1 }, shell, Intent::RemovesVolumeInside)).expect("the tube");
-    let rims = vec![k.edge(2, Point3 { x: 0.0, y: 10.0, z: 20.0 }), k.edge(2, Point3 { x: 0.0, y: 8.0, z: 20.0 })];
+    // the rims by their radius: the middle of a whole circle stands across the axis from its seam, so the edge whose
+    // middle is nearest a point of the outer rim may be the inner one
+    let rim = |radius: f64| {
+        k.edges(2)
+            .into_iter()
+            .find(|e| {
+                (e.edge.middle.z - 20.0).abs() < 1e-6 && (e.edge.middle.x.hypot(e.edge.middle.y) - radius).abs() < 1e-6
+            })
+            .map(|e| e.edge.name)
+            .expect("a rim of the tube")
+    };
+    let rims = vec![rim(10.0), rim(8.0)];
     let round = Work::Fillet(FilletAsk {
         spans: Vec::new(),
         partial: qymcad_kernel_port::FilletPartial::Whole,

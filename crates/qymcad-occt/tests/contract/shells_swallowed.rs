@@ -203,12 +203,12 @@ struct InnerRow {
 /// behaviour: the whole inner edge sharp, 4608.
 #[test]
 fn a_wall_thinner_than_part_of_a_varying_rounding_rounds_its_inner_edge_where_the_rounding_is_thicker() {
-    let varied_to = |top: f64, transition| qymcad_kernel_port::FilletRadius::Varied {
+    let varied_from = |bottom: f64, top: f64, transition| qymcad_kernel_port::FilletRadius::Varied {
         default: qymcad_math::Length::mm(2.0),
         at: vec![
             qymcad_kernel_port::RadiusAt {
                 at: Point3 { x: 20.0, y: 20.0, z: 0.0 },
-                radius: qymcad_math::Length::mm(1.0),
+                radius: qymcad_math::Length::mm(bottom),
             },
             qymcad_kernel_port::RadiusAt {
                 at: Point3 { x: 20.0, y: 20.0, z: 20.0 },
@@ -218,6 +218,7 @@ fn a_wall_thinner_than_part_of_a_varying_rounding_rounds_its_inner_edge_where_th
         along: Vec::new(),
         transition,
     };
+    let varied_to = |top: f64, transition| varied_from(1.0, top, transition);
     let varied = |transition| varied_to(3.0, transition);
     // straight from R1 at the bottom to `top`: r - 2 above z = 20 / (top - 1), the inner rounding vanishing there and
     // the inner edge sharp below, as a pro-CAD's
@@ -236,6 +237,13 @@ fn a_wall_thinner_than_part_of_a_varying_rounding_rounds_its_inner_edge_where_th
             cavity: 4608.0 - (1.0 - PI / 4.0) * 10.0 / 3.0,
         },
         InnerRow { name: "smooth", radius: varied(qymcad_kernel_port::RadiusTransition::Smooth), cavity: 4607.1158 },
+        // the same law falling from the bottom: r - 2 = 1 - z / 10 below z = 10, and the inner edge rises from the
+        // floor of the cavity at z = 2, so the inner rounding runs from the floor to z = 10: 10 / 3 * 0.8^3 of it
+        InnerRow {
+            name: "straight, falling",
+            radius: varied_from(3.0, 1.0, qymcad_kernel_port::RadiusTransition::Straight),
+            cavity: 4608.0 - (1.0 - PI / 4.0) * 10.0 / 3.0 * 0.8_f64.powi(3),
+        },
         InnerRow {
             name: "constant R3",
             radius: qymcad_kernel_port::FilletRadius::Constant { radius: qymcad_math::Length::mm(3.0) },
