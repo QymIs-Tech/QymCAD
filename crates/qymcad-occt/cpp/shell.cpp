@@ -393,14 +393,12 @@ static WallTry by_hand(const QymContext& cx, const Walls& walls, const QymShapeL
         copy.Initialize(inner, offset, SHELL_JOIN_TOLERANCE, BRepOffset_Skin, mode == QymOffsetMode::Complete || flat,
                         false, GeomAbs_Intersection);
         copy.SetCompleteOnCurved(mode == QymOffsetMode::Complete && !flat);
+        // every image of an opened face, as the roundings taken off and the cut of the closed faces left it
         for (QymShapeList::Iterator it(walls.open); it.More(); it.Next()) {
-            TopoDS_Shape on_inner = it.Value();
             const QymShapeList images = plain.images(it.Value());
-            if (images.Extent() == 1) on_inner = images.First();
-            // an opened face the cut split, or whose edges it split, is looked up as rebuilt
-            on_inner = qym_after_cut(divided, on_inner);
-            for (TopExp_Explorer face(on_inner, TopAbs_FACE); face.More(); face.Next())
-                copy.SetOffsetOnFace(TopoDS::Face(face.Current()), 0.0);
+            for (QymShapeList::Iterator image(images); image.More(); image.Next())
+                for (TopExp_Explorer face(qym_after_cut(divided, image.Value()), TopAbs_FACE); face.More(); face.Next())
+                    copy.SetOffsetOnFace(TopoDS::Face(face.Current()), 0.0);
         }
         return qym_offset_ran(copy, walls.stop);
     };
@@ -450,7 +448,11 @@ static WallTry by_hand(const QymContext& cx, const Walls& walls, const QymShapeL
         return wall_refused(shell_not_built(QymShellStage::Wall, "shell/wall", "the wall left no body"));
     // the roundings taken off where the wall is thinner than part of them: their inner edge rounded r - t there
     if (!rounds.IsEmpty()) {
-        InnerRounded inner = qym_inner_rounded(cx, InnerAsk{walls, rounds, *walled, spec});
+        // the inner edges of the roundings taken off; one left on the copy has a wall of its own
+        QymShapeList off;
+        for (QymShapeList::Iterator it(rounds); it.More(); it.Next())
+            if (plain.images(it.Value()).IsEmpty()) off.Append(it.Value());
+        InnerRounded inner = qym_inner_rounded(cx, InnerAsk{walls, off, *walled, spec});
         if (inner.made && walled_the_way(*inner.made, walls)) return wall_made(std::move(inner.made));
         // the wall stands with its inner edges sharp where their rounding was not built: said beside the body
         WallTry sharp = wall_made(std::move(walled));

@@ -3,7 +3,6 @@
 // inside (a block of 20 bevelled 3, its bevel removed, byte for byte the same before and after), the split runs the
 // non-destructive splitter, and the trim hands the shapes as held to the non-destructive boolean (`qym_boolean_many`).
 
-#include <BRepAlgoAPI_Defeaturing.hxx>
 #include <TopoDS_Solid.hxx>
 #include <TopoDS_Compound.hxx>
 #include <ElSLib.hxx>
@@ -24,6 +23,7 @@
 #include <map>
 
 #include "common.hpp"
+#include "taken_off.hpp"
 #include <NCollection_List.hxx>
 #include <TopoDS_Shape.hxx>
 #include "collections.hpp"
@@ -57,24 +57,28 @@ extern "C" QymStatus qym_build_remove_faces(const QymContext* cx, const QymFaceS
         if (found.empty()) return qym_names_lost(QymReason::FacesNotFound, lost, "remove faces/faces");
         QymShapeList faces;
         for (const TopoDS_Shape& f : found) faces.Append(f);
-        BRepAlgoAPI_Defeaturing algo;
-        qym_configure(algo, *cx);
-        algo.SetShape(body.shape);
-        algo.AddFacesToRemove(faces);
-        algo.Build();
-        if (!algo.IsDone() || algo.HasErrors() || algo.Shape().IsNull())
+        // all at once, or group by group where all at once leaves a group (`qym_taken_off`)
+        const QymTakenOff taken = qym_taken_off(*cx, body.shape, faces);
+        if (taken.steps.empty())
             return qym_refuse(QymReason::RemoveFacesNotClosed, "remove faces/build",
                               "the body could not be closed after removing these faces");
         // THE ALGORITHM CAN SAY IT SUCCEEDED HAVING REMOVED NOTHING (the neighbours could not be extended, the corner
-        // spheres of a rounding stayed): a person presses Enter, a step appears and the part is the same. The faces
-        // are counted.
-        if (count_faces(algo.Shape()) >= count_faces(body.shape))
+        // spheres of a rounding stayed), or some of them: a person presses Enter, a step appears and the part is the
+        // same. The faces asked are looked for on what is left.
+        bool none_off = true;
+        for (QymShapeList::Iterator it(faces); it.More(); it.Next())
+            none_off = none_off && !taken.images(it.Value()).IsEmpty();
+        const QymShapeList left = taken.left_of(faces);
+        if (none_off)
             return qym_refuse(QymReason::RemovedNoFace, "remove faces/result",
-                              "the body came back with as many faces as before");
-        QymBuilderHistory history(algo);
+                              "the body came back with the faces asked still on it");
+        if (!left.IsEmpty())
+            return qym_refuse(QymReason::RemoveFacesNotClosed, "remove faces/build",
+                              "the body could not be closed over some of these faces");
+        QymTakenOffHistory history(taken);
         QymResultSpec spec;
         spec.operands.push_back(QymOperand{&body, QymCarry::Everything, "remove faces"});
-        return qym_hand_out(qym_result(history, algo.Shape(), spec), out, "remove faces/result");
+        return qym_hand_out(qym_result(history, taken.shape, spec), out, "remove faces/result");
     });
 }
 

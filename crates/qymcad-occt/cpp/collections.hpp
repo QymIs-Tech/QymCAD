@@ -22,3 +22,10 @@ using QymShapeAncestors = NCollection_IndexedDataMap<TopoDS_Shape, QymShapeList,
 /// A value for each shape, by identity.
 template <class Value>
 using QymShapeMap = NCollection_DataMap<TopoDS_Shape, Value, TopTools_ShapeMapHasher>;
+
+/// Whether `shape` is one of the shapes of `list`, by identity.
+inline bool qym_listed(const QymShapeList& list, const TopoDS_Shape& shape) {
+    for (QymShapeList::Iterator it(list); it.More(); it.Next())
+        if (it.Value().IsSame(shape)) return true;
+    return false;
+}
