@@ -297,16 +297,23 @@ mod tests {
         })
     }
 
-    /// THE SETTINGS WINDOW OPEN ON `section`, 900 points wide and `h` tall.
-    fn settings_shot(section: crate::gui::settings_sections::SettingsSection, h: usize) -> ColorImage {
+    /// THE SETTINGS WINDOW as `open` leaves it, opened by the hand as a person opens it, 900 points wide and `h` tall.
+    fn settings_shot(open: fn(&mut App), h: usize) -> ColorImage {
         let mut app = App::default();
-        app.win.open(WinKind::Settings);
-        app.scheme.section = section;
+        open(&mut app);
         shot_panel(&mut app, 900, h, |a, ui| {
             let mut asks = Vec::new();
             crate::gui::panels_windows::settings_window(&mut a.win_ctx(&mut asks), ui.ctx());
             a.do_win_asks(asks, ui.ctx());
         })
+    }
+
+    /// Windows -> Settings pressed, the settings open on the section they open on.
+    fn open_settings(app: &mut App) {
+        let mut hand = crate::gui::hand::Hand::new(app);
+        hand.press_word(&crate::i18n::tr("start-close"), egui::Pos2::ZERO);
+        let opened = hand.press_word(&crate::i18n::tr("menu-windows"), egui::Pos2::ZERO) && hand.press_word(&crate::i18n::tr("menu-settings"), egui::Pos2::ZERO);
+        assert!(opened, "setup: the settings could not be opened through the Windows menu");
     }
 
     /// REDRAW THE PICTURES OF THE HELP. Run by hand - a test must not write into the repository on every
@@ -1072,7 +1079,7 @@ mod tests {
         }
 
         // THE SETTINGS - with the sections on the left and the search above them.
-        save("settings.png", &settings_shot(App::default().scheme.section, 560));
+        save("settings.png", &settings_shot(open_settings, 560));
 
         // A SCHEME THAT PAINTS THE WHOLE PROGRAM - a shot of THE WHOLE WINDOW rather than of a panel.
         //
@@ -1133,7 +1140,7 @@ mod tests {
         }
 
         // THE HOTKEYS - Settings -> Keyboard as a person opens it: the choice of a key pressed again above the table.
-        save("hotkeys.png", &settings_shot(crate::gui::settings_sections::SettingsSection::Keyboard, 640));
+        save("hotkeys.png", &settings_shot(crate::gui::hotkeys::open_keyboard_settings, 640));
 
         // THE DOCUMENT PROPERTIES - what travels along with the file.
         {
