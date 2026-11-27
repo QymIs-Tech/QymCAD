@@ -4,9 +4,10 @@
 use core::f64::consts::{PI, TAU};
 use core::sync::atomic::{AtomicUsize, Ordering};
 
+use qymcad_kernel_port::KindCounts;
 use qymcad_math::{Box3, Point3, Vec3};
 use qymcad_mesh::{Mesh, MeshRefusal, Triangle};
-use qymcad_meshfit::{FaceBuild, FaceTrial, FaceTrialReport, FaceTried, KindCounts, RecognisedFace, Recognition, Stop};
+use qymcad_meshfit::{FaceBuild, FaceTrial, FaceTrialReport, FaceTried, RecognisedFace, Recognition, Stop};
 
 /// A mesh as lists, before it is made a [`Mesh`]: what the corrupting rows of the tables work on.
 #[derive(Clone, Debug, Default)]

@@ -1228,7 +1228,10 @@ A mesh recognised into exact surfaces and built into faces: [`qymcad_meshfit::re
 - `struct Trial` - THE KERNEL'S TRIAL OF THE FACES OF A RECOGNITION, face by face in one call of the bridge (`qym_try_recognised`): every face built on its surface as the build builds it, the area it took of its surface measured exactly; a region left as mesh takes the area of its triangles; then the faces sewn as the build sews them, and the sides no second face met told against the face each stands on.
 - `impl FaceTrial for Trial<'_>`
   - `fn try_faces(&self, recognition: &Recognition, stop: &dyn Stop) -> FaceTrialReport`
-- `pub(crate) fn build(cx: &Context, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<Shape, Refused>` - The body `ask` recognises: the regions found and built, the stop asked at least once per region.
+- `struct Found` - The recognition of `ask` in the rounds that ask the kernel what each face came to, and the distance its faces are held to: what the build builds and the count counts, the one way both find it.
+- `fn found(cx: &Context, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<Found, Refused>` - The regions of `ask` found in rounds with the kernel's trial, the stop asked at least once per region.
+- `pub(crate) fn build(cx: &Context, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<Shape, Refused>` - The body `ask` recognises: the regions found and built.
+- `pub(crate) fn kinds(cx: &Context, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<RecognisedKinds, Refused>` - The faces of each kind the body `ask` recognises would hold, found as the build finds them, nothing built.
 
 ## `qymcad_occt::session::ask`
 
@@ -1274,6 +1277,7 @@ The session of one document: the shapes it holds by [`BodyKey`] behind its one l
   - `fn apply(&mut self, op: &BodyOperation, stop: &dyn Stop) -> Result<Landed, KernelRefusal>`
   - `fn trial(&self, op: &BodyOperation, stop: &dyn Stop) -> Result<TrialOutcome, KernelRefusal>`
   - `fn ask(&self, question: &Question) -> Result<Answer, KernelRefusal>`
+  - `fn recognised_kinds(&self, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<RecognisedKinds, KernelRefusal>`
   - `fn mesh(&self, body: BodyKey) -> Result<Built<NameId>, KernelRefusal>`
   - `fn drop_body(&mut self, body: BodyKey)`
   - `fn split(&mut self, plan: &ParcelPlan) -> Vec<Parcel>`

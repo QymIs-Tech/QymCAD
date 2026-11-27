@@ -3,9 +3,8 @@
 //! bands, a wall under a knob set off its axis, a vaulted top, a cube, a flat disk with a round rim and a spherical
 //! cap. The box, the cylinder, the cone, the sphere and the torus of `specimen_matrix` are not repeated here.
 
-use qymcad_meshfit::{
-    EdgeEnds, KindCounts, RecogniseSettings, RecognisedFace, RecognisedSurface, SurfaceKind, TriangleKind,
-};
+use qymcad_kernel_port::KindCounts;
+use qymcad_meshfit::{EdgeEnds, RecogniseSettings, RecognisedFace, RecognisedSurface, SurfaceKind, TriangleKind};
 
 use crate::shapes::{
     CAP_CENTRE, CAP_RADIUS, GridCube, KNOB_WALL, bar_part_at, classified, flat_disk, gridded_cube, knob_on_a_post,

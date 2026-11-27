@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Answer, BodyBlobs, BodyKey, BodyOperation, ExactFormat, ExactTree, ExchangeError, ExchangeSource, ExportTree,
-    KernelRefusal, Landed, LengthUnit, NameId, OpKind, Question, TrialOutcome,
+    KernelRefusal, Landed, LengthUnit, NameId, OpKind, Question, RecogniseAsk, RecognisedKinds, TrialOutcome,
 };
 
 /// Opens kernel sessions. The one implementation has no public constructor of its session but this.
@@ -55,6 +55,15 @@ pub trait KernelSession: Send {
     ///
     /// [`crate::RefusalReason::BodyNotHeld`] for a body the session does not hold; the kernel's refusal otherwise.
     fn ask(&self, question: &Question) -> Result<Answer, KernelRefusal>;
+
+    /// THE COUNT OF A RECOGNITION AS THE KERNEL BUILDS IT, with nothing landed: the mesh of `ask` recognised in the
+    /// rounds that ask the kernel what each face came to, as [`crate::Work::Recognise`] builds it, and the faces of each
+    /// kind counted; asked of a session holding no body, so a count of seconds holds no lock of a document.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::RefusalReason::Stopped`] when `stop` is asked on the way; the refusal of the recognition otherwise.
+    fn recognised_kinds(&self, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<RecognisedKinds, KernelRefusal>;
 
     /// THE display mesh door: a held body tessellated by [`GeomQuality::deflection`] of the session's quality.
     ///

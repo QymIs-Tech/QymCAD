@@ -1,8 +1,8 @@
 //! The seat of the counts of surfaces a mesh body is found to hold before a recognition is built from it
 //! ([`qymcad_ops::DerivedFacts::surface_kinds`]). The one job owned here: a count asked through the facts of a read
-//! view is noted as wanted, started as a job of the one job runner by the next tick ([`qymcad_meshfit::classify`]
-//! takes seconds on a large mesh, and a frame never waits for it), and answered from what landed, for the derived
-//! revision, the body and the settings it was asked with.
+//! view is noted as wanted, started as a job of the one job runner by the next tick (the count asks the kernel in
+//! rounds and takes seconds on a large mesh, and a frame never waits for it), and answered from what landed, for the
+//! derived revision, the body and the settings it was asked with.
 //!
 //! The seat keeps the counts of the latest derived revision only: a count of a body as an earlier rebuild left it
 //! answers nothing about the body now.
@@ -11,7 +11,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use qymcad_jobs::{Job, JobEnd, JobId, JobKind, JobSpec, JobWatch, Presence, Stoppable};
-use qymcad_meshfit::{KindCounts, RecogniseSettings, classify};
+use qymcad_kernel_port::{KernelFactory, KernelSettings, KindCounts, RecogniseAsk};
+use qymcad_meshfit::RecogniseSettings;
 use qymcad_ops::KindFacts;
 use qymcad_phrase::{Phrase, key};
 use qymcad_rebuild::{BodyKey, Derived, DerivedRev};
@@ -89,12 +90,12 @@ impl KindsSeat {
         }
     }
 
-    /// The counts wanted and not started, each taken as running: what the tick starts. `start` hands back the id of
-    /// the job it started.
-    pub(crate) fn start_wanted(&mut self, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId) {
+    /// The counts wanted and not started, each taken as running, counted by a session of `kernel` of its own: what
+    /// the tick starts. `start` hands back the id of the job it started.
+    pub(crate) fn start_wanted(&mut self, kernel: &CountKernel, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId) {
         for (key, state) in &mut self.asked {
             let KindsState::Wanted(wanted) = state else { continue };
-            let job = count_job(key.body, Arc::clone(&wanted.derived), wanted.settings);
+            let job = count_job(key.body, Arc::clone(&wanted.derived), wanted.settings, kernel.clone());
             *state = KindsState::Running(start(job));
         }
     }
@@ -133,18 +134,40 @@ pub(crate) fn count_spec() -> JobSpec {
     }
 }
 
-/// The job counting the regions of `body` in `derived`: the one split a recognition makes ([`classify`]), on the mesh
-/// the node recognises ([`qymcad_rebuild::BodyDerived::lighter`]: the body's mesh made lighter within the
-/// simplification asked) and held to that distance, so the count before Enter reads what Enter builds from. The
-/// lighter mesh is kept beside the body, and the build after Enter takes it as made: a sheet of 51 200 triangles took
-/// 25 s to simplify, paid once. A body not there counts nothing and ends without an answer.
-fn count_job(body: BodyKey, derived: Arc<Derived>, settings: RecogniseSettings) -> Box<dyn Job<JobOut>> {
+/// The kernel a count is asked of: the program's kernels, and what a session of them is opened with.
+#[derive(Clone)]
+pub(crate) struct CountKernel {
+    /// The kernels.
+    pub(crate) factory: Arc<dyn KernelFactory>,
+    /// What a session is opened with.
+    pub(crate) settings: KernelSettings,
+}
+
+/// The job counting the faces of each kind a recognition of `body` in `derived` builds: the recognition the node makes
+/// ([`qymcad_kernel_port::KernelSession::recognised_kinds`], the rounds that ask the kernel what each face came to),
+/// on the mesh the node recognises ([`qymcad_rebuild::BodyDerived::lighter`]: the body's mesh made lighter within the
+/// simplification asked), asked of a kernel session of its own that holds no body, so the count before Enter reads
+/// what Enter builds and holds no lock of the document. The lighter mesh is kept beside the body, and the build after
+/// Enter takes it as made: a sheet of 51 200 triangles took 25 s to simplify, paid once. A body not there, or a count
+/// the kernel refuses, ends without an answer.
+fn count_job(
+    body: BodyKey,
+    derived: Arc<Derived>,
+    settings: RecogniseSettings,
+    kernel: CountKernel,
+) -> Box<dyn Job<JobOut>> {
     Box::new(move |watch: &JobWatch<'_>| {
         let Some(found) = derived.body(body) else { return JobEnd::Stopped };
-        let mesh = found.lighter(settings.within);
-        match classify(&mesh, &settings, watch.stop) {
-            Ok(classification) => JobEnd::Finished(JobOut::Classified(Classified { counts: classification.counts })),
-            Err(_stopped) => JobEnd::Stopped,
+        let ask = RecogniseAsk {
+            mesh: found.lighter(settings.within),
+            tolerance: settings.tolerance_factor,
+            sharp: settings.sharp,
+            within: settings.within,
+        };
+        let session = kernel.factory.session(kernel.settings);
+        match session.recognised_kinds(&ask, watch.stop) {
+            Ok(kinds) => JobEnd::Finished(JobOut::Classified(Classified { counts: kinds.counts })),
+            Err(_refused) => JobEnd::Stopped,
         }
     })
 }

@@ -11,7 +11,8 @@ surfaces, every edge given its curve (line, circle, ellipse or the points it run
 from a mosaic is that one spline wherever the spline holds it. The faces are tried by the kernel through the
 `FaceTrial` trait in rounds, and a region whose face fails becomes a free form or stays a mesh. The result, a
 `Recognition`, is plain data the kernel turns into faces and sews. The same split without the edges, `classify`, is
-the preview: the kind of surface of every triangle and the count of regions of each kind. Both are
+the preview: the kind of surface of every triangle and the count of regions of each kind; the count of a
+`Recognition` after its rounds (`Recognition::kinds`) is what the kernel builds. Both are
 built from one setup (`RecogniseSettings::tolerance`), so the preview and the build cannot disagree on a tolerance.
 The fits themselves stand on the shared engines of `qymcad-math` (plane, sphere, circle and axis fits,
 Levenberg-Marquardt, the sparse Cholesky solve).
@@ -20,8 +21,9 @@ Levenberg-Marquardt, the sparse Cholesky solve).
 Recognising:
 - `recognise`, `RecogniseRefusal` - the whole chain: prepare, split, find corners and edges, try faces in rounds, give a
   `Recognition`
-- `classify`, `Classification`, `TriangleKind`, `KindCounts`, `KindCounts::of`, `SurfaceKind` - the same split without
-  the edges, triangle by triangle, for the preview
+- `classify`, `Classification`, `TriangleKind`, `regions_of`, `SurfaceKind` - the same split without the edges,
+  triangle by triangle, for the colours of the preview; the count of a kind in a `KindCounts` of `qymcad-kernel-port`
+- `Recognition::kinds` - the faces of each kind after the rounds and the triangles left as mesh
 - `prepare_report`, `PreparedReport`, `BorderLoop`, `Closure` - the preparation alone: borders, triangles dropped, sides
   three triangles share, windings turned, the chord deflection the mesh was made with
 - `RecogniseSettings`, `RecogniseSettings::tolerance`, `Tolerance::distance`, `Tolerance::angle`, `Tolerance::sharp` -

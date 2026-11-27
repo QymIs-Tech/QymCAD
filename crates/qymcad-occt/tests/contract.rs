@@ -95,6 +95,7 @@ mod contract {
     mod questions;
     mod reasons;
     mod recognised_differences;
+    mod recognised_kinds;
     mod refusals;
     mod seams;
     mod self_test;

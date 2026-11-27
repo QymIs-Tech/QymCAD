@@ -4,8 +4,9 @@
 
 use core::sync::atomic::{AtomicUsize, Ordering};
 
+use qymcad_kernel_port::KindCounts;
 use qymcad_meshfit::{
-    FaceBuild, FaceTrial, FaceTrialReport, FaceTried, KindCounts, RecogniseSettings, RecognisedFace, Recognition, Stop,
+    FaceBuild, FaceTrial, FaceTrialReport, FaceTried, RecogniseSettings, RecognisedFace, Recognition, Stop,
     SurfaceKind, recognise,
 };
 

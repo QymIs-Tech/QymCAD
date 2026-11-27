@@ -1,6 +1,7 @@
 //! What a recognition hands out: plain records the kernel turns into faces and the preview colours triangles by. No
 //! record carries a bare array of numbers: every surface, edge curve and span has its fields named.
 
+use qymcad_kernel_port::{KindCounts, RecognisedKinds};
 use qymcad_math::measure::{Circle3, Cylinder};
 use qymcad_math::{Angle, AxisLine, Length, Plane, Point3, Unit3};
 use qymcad_mesh::Triangle3;
@@ -42,60 +43,35 @@ pub enum TriangleKind {
     On(SurfaceKind),
 }
 
-/// How many regions of each kind a mesh was split into.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub struct KindCounts {
-    /// Planes.
-    pub plane: u32,
-    /// Cylinders.
-    pub cylinder: u32,
-    /// Cones.
-    pub cone: u32,
-    /// Spheres.
-    pub sphere: u32,
-    /// Tori.
-    pub torus: u32,
-    /// Free forms.
-    pub free: u32,
-    /// Screw surfaces.
-    pub helix: u32,
-    /// Coils.
-    pub coil: u32,
-    /// Regions with no surface, left as mesh.
-    pub mesh: u32,
+/// The count of regions of `kind` in `counts`.
+#[must_use]
+pub fn regions_of(counts: &KindCounts, kind: SurfaceKind) -> u32 {
+    match kind {
+        SurfaceKind::Plane => counts.plane,
+        SurfaceKind::Cylinder => counts.cylinder,
+        SurfaceKind::Cone => counts.cone,
+        SurfaceKind::Sphere => counts.sphere,
+        SurfaceKind::Torus => counts.torus,
+        SurfaceKind::Free => counts.free,
+        SurfaceKind::Helix => counts.helix,
+        SurfaceKind::Coil => counts.coil,
+    }
 }
 
-impl KindCounts {
-    /// The count of regions of `kind`.
-    #[must_use]
-    pub fn of(&self, kind: SurfaceKind) -> u32 {
-        match kind {
-            SurfaceKind::Plane => self.plane,
-            SurfaceKind::Cylinder => self.cylinder,
-            SurfaceKind::Cone => self.cone,
-            SurfaceKind::Sphere => self.sphere,
-            SurfaceKind::Torus => self.torus,
-            SurfaceKind::Free => self.free,
-            SurfaceKind::Helix => self.helix,
-            SurfaceKind::Coil => self.coil,
-        }
-    }
-
-    /// One more region of `kind`, or of none.
-    pub(crate) fn add(&mut self, kind: Option<SurfaceKind>) {
-        let slot = match kind {
-            Some(SurfaceKind::Plane) => &mut self.plane,
-            Some(SurfaceKind::Cylinder) => &mut self.cylinder,
-            Some(SurfaceKind::Cone) => &mut self.cone,
-            Some(SurfaceKind::Sphere) => &mut self.sphere,
-            Some(SurfaceKind::Torus) => &mut self.torus,
-            Some(SurfaceKind::Free) => &mut self.free,
-            Some(SurfaceKind::Helix) => &mut self.helix,
-            Some(SurfaceKind::Coil) => &mut self.coil,
-            None => &mut self.mesh,
-        };
-        *slot = slot.saturating_add(1);
-    }
+/// One more region of `kind`, or of none, in `counts`.
+pub(crate) fn count_one(counts: &mut KindCounts, kind: Option<SurfaceKind>) {
+    let slot = match kind {
+        Some(SurfaceKind::Plane) => &mut counts.plane,
+        Some(SurfaceKind::Cylinder) => &mut counts.cylinder,
+        Some(SurfaceKind::Cone) => &mut counts.cone,
+        Some(SurfaceKind::Sphere) => &mut counts.sphere,
+        Some(SurfaceKind::Torus) => &mut counts.torus,
+        Some(SurfaceKind::Free) => &mut counts.free,
+        Some(SurfaceKind::Helix) => &mut counts.helix,
+        Some(SurfaceKind::Coil) => &mut counts.coil,
+        None => &mut counts.mesh,
+    };
+    *slot = slot.saturating_add(1);
 }
 
 /// What a mesh is found to be, for a person to see before a body is built: [`crate::classify`].
@@ -488,6 +464,24 @@ pub struct Recognition {
     pub broken_walks: u32,
 }
 
+impl Recognition {
+    /// THE FACES OF EACH KIND the recognition holds after its rounds, and the triangles of the regions left as mesh:
+    /// what the kernel builds from it ([`qymcad_kernel_port::KernelSession::recognised_kinds`]).
+    #[must_use]
+    pub fn kinds(&self) -> RecognisedKinds {
+        let mut counts = KindCounts::default();
+        let mut mesh_triangles: u32 = 0;
+        for face in &self.faces {
+            count_one(&mut counts, face.kind());
+            if let RecognisedFace::Mesh(patch) = face {
+                mesh_triangles =
+                    mesh_triangles.saturating_add(u32::try_from(patch.triangles.len()).unwrap_or(u32::MAX));
+            }
+        }
+        RecognisedKinds { counts, mesh_triangles }
+    }
+}
+
 /// What building one face came to.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum FaceBuild {
@@ -530,7 +524,7 @@ pub(crate) fn classification(count: usize, prepared: &Prepared, partition: &Part
     let mut counts = KindCounts::default();
     for region in partition.ids() {
         let kind = partition.surface(region).map(Surface::kind);
-        counts.add(kind);
+        count_one(&mut counts, kind);
         let shown = kind.map_or(TriangleKind::Mesh, TriangleKind::On);
         for &t in partition.tris(region) {
             if let Some(slot) = prepared.origin.get(t).and_then(|&o| kinds.get_mut(o)) {

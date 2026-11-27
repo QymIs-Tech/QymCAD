@@ -2,7 +2,8 @@
 //! planes, a cylinder as two planes and a cylinder, a cone as a plane and a cone, a ball as one sphere, a torus as one
 //! torus - no region left as mesh, no stray kind. Failures accumulate and are reported together.
 
-use qymcad_meshfit::{EdgeSide, KindCounts, RecogniseSettings, RecognisedFace, SurfaceKind, recognise};
+use qymcad_kernel_port::KindCounts;
+use qymcad_meshfit::{EdgeSide, RecogniseSettings, RecognisedFace, SurfaceKind, recognise};
 
 use crate::specimens::{Counting, Exact, matrix};
 

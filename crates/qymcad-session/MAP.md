@@ -294,6 +294,7 @@ The host of one open document: everything that belongs to it and to nothing else
 - `pub(crate) struct HostEnv` - What every host is made with.
 - `impl HostEnv<'_>`
   - `pub(crate) fn kernel(&self) -> KernelHost` - A kernel session at the program's mesh density for one document.
+  - `pub(crate) fn kernel_settings(&self) -> KernelSettings` - What every kernel session of the program is opened with: the quality of the mesh density, the threads, where the kernel's developer detail goes, the cache folder.
 - `pub(crate) struct DocHost` - The host of one open document.
 - `pub(crate) enum StopAsked` - Whether the person asked the running rebuild to stop: a stop the scheduler asks itself (a run of an older revision, a run from the memo when everything is to be built again) takes nothing back.
 - `pub(crate) struct QueuedSave` - A save waiting for the save before it.
@@ -407,12 +408,13 @@ The seat of the counts of surfaces a mesh body is found to hold before a recogni
 - `pub(crate) struct Classified` - A count landed: the regions of each kind; the job it ran as tells which count it answers.
 - `impl KindsSeat`
   - `pub(crate) fn answer(&mut self, key: KindsKey, derived: &Arc<Derived>, settings: RecogniseSettings) -> KindFacts` - The answer for `key`: what landed, or that it runs; a key never asked is noted as wanted, with the derived data that holds its body, and the counts of other revisions are let go.
-  - `pub(crate) fn start_wanted(&mut self, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId)` - The counts wanted and not started, each taken as running: what the tick starts.
+  - `pub(crate) fn start_wanted(&mut self, kernel: &CountKernel, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId)` - The counts wanted and not started, each taken as running, counted by a session of `kernel` of its own: what the tick starts.
   - `pub(crate) fn landed(&mut self, id: JobId, classified: &Classified) -> bool` - A count landed as the job `id`; `false` when no count of the seat runs as that job.
   - `pub(crate) fn ended(&mut self, id: JobId) -> bool` - The job `id` ended without an answer; `false` when no count of the seat runs as that job.
   - `fn settle(&mut self, id: JobId, to: KindsState) -> bool` - The count running as `id` put in `to`.
 - `pub(crate) fn count_spec() -> JobSpec` - The spec of a count: quiet, stopped when nobody waits for it.
-- `fn count_job(body: BodyKey, derived: Arc<Derived>, settings: RecogniseSettings) -> Box<dyn Job<JobOut>>` - The job counting the regions of `body` in `derived`: the one split a recognition makes ([`classify`]), on the mesh the node recognises ([`qymcad_rebuild::BodyDerived::lighter`]: the body's mesh made lighter within the simplification asked) and held to that distance, so the count before Enter reads what Enter builds from.
+- `pub(crate) struct CountKernel` - The kernel a count is asked of: the program's kernels, and what a session of them is opened with.
+- `fn count_job(body: BodyKey, derived: Arc<Derived>, settings: RecogniseSettings, kernel: CountKernel) -> Box<dyn Job<JobOut>>` - The job counting the faces of each kind a recognition of `body` in `derived` builds: the recognition the node makes ([`qymcad_kernel_port::KernelSession::recognised_kinds`], the rounds that ask the kernel what each face came to), on the mesh the node recognises ([`qymcad_rebuild::BodyDerived::lighter`]: the body's mesh made lighter within the simplification asked), asked of a kernel session of its own that holds no body, so the count before Enter reads what Enter builds and holds no lock of the document.
 
 ## `qymcad_session::lay`
 

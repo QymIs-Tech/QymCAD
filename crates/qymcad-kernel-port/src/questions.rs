@@ -389,6 +389,41 @@ pub enum SurfaceKind {
     Free,
 }
 
+/// How many regions of each kind a mesh was split into, or a recognition built faces on: what a person reads before a
+/// mesh is recognised.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct KindCounts {
+    /// Planes.
+    pub plane: u32,
+    /// Cylinders.
+    pub cylinder: u32,
+    /// Cones.
+    pub cone: u32,
+    /// Spheres.
+    pub sphere: u32,
+    /// Tori.
+    pub torus: u32,
+    /// Free forms.
+    pub free: u32,
+    /// Screw surfaces.
+    pub helix: u32,
+    /// Coils.
+    pub coil: u32,
+    /// Regions with no surface, left as mesh.
+    pub mesh: u32,
+}
+
+/// What a recognition of a mesh comes to as the kernel builds it ([`crate::KernelSession::recognised_kinds`]): the
+/// faces of each kind after the rounds that hand a face the kernel cannot build back to the mesh, and how many
+/// triangles are left as mesh, each of them a flat face of the body.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct RecognisedKinds {
+    /// The faces of each kind, and the regions left as mesh.
+    pub counts: KindCounts,
+    /// The triangles of the regions left as mesh.
+    pub mesh_triangles: u32,
+}
+
 /// One face of a body.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FaceInfo {

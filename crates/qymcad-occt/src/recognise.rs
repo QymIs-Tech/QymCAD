@@ -1,8 +1,8 @@
 //! A mesh recognised into exact surfaces and built into faces: [`qymcad_meshfit::recognise`] finds the surfaces, the
 //! edges and the corners, asking the kernel in rounds what each face came to ([`FaceTrial`]); the faces found are then
-//! built on their surfaces and sewn (`qym_build_recognised`).
+//! built on their surfaces and sewn (`qym_build_recognised`), or counted by kind with nothing built.
 
-use qymcad_kernel_port::{RecogniseAsk, RecogniseStage, RefusalReason, Stop};
+use qymcad_kernel_port::{RecogniseAsk, RecogniseStage, RecognisedKinds, RefusalReason, Stop};
 use qymcad_math::Length;
 use qymcad_meshfit::{
     FaceBuild, FaceTrial, FaceTrialReport, FaceTried, RecogniseRefusal, RecogniseSettings, Recognition,
@@ -37,8 +37,15 @@ impl FaceTrial for Trial<'_> {
     }
 }
 
-/// The body `ask` recognises: the regions found and built, the stop asked at least once per region.
-pub(crate) fn build(cx: &Context, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<Shape, Refused> {
+/// The recognition of `ask` in the rounds that ask the kernel what each face came to, and the distance its faces are
+/// held to: what the build builds and the count counts, the one way both find it.
+struct Found {
+    recognition: Recognition,
+    tolerance: Length,
+}
+
+/// The regions of `ask` found in rounds with the kernel's trial, the stop asked at least once per region.
+fn found(cx: &Context, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<Found, Refused> {
     let at = "recognise/regions";
     let settings = RecogniseSettings { tolerance_factor: ask.tolerance, sharp: ask.sharp, within: ask.within };
     let tolerance = settings.tolerance(&ask.mesh).distance();
@@ -50,5 +57,16 @@ pub(crate) fn build(cx: &Context, ask: &RecogniseAsk, stop: &dyn Stop) -> Result
                 Refused::of(RefusalReason::MeshNotRecognised { stage: RecogniseStage::Regions }, at)
             }
         })?;
+    Ok(Found { recognition, tolerance })
+}
+
+/// The body `ask` recognises: the regions found and built.
+pub(crate) fn build(cx: &Context, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<Shape, Refused> {
+    let Found { recognition, tolerance } = found(cx, ask, stop)?;
     bridge::build_recognised(cx, &recognition, tolerance)
+}
+
+/// The faces of each kind the body `ask` recognises would hold, found as the build finds them, nothing built.
+pub(crate) fn kinds(cx: &Context, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<RecognisedKinds, Refused> {
+    found(cx, ask, stop).map(|found| found.recognition.kinds())
 }

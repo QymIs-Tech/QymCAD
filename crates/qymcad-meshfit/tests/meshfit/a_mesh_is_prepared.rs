@@ -196,7 +196,7 @@ fn a_mesh_is_prepared_into_the_solid_it_was() {
 #[test]
 fn a_mended_t_junction_leaves_the_box_whole() {
     let shown = classified(&t_junction(), &RecogniseSettings::default()).expect("a classification");
-    assert_eq!(shown.counts.of(SurfaceKind::Plane), 6, "{:?}", shown.counts);
+    assert_eq!(qymcad_meshfit::regions_of(&shown.counts, SurfaceKind::Plane), 6, "{:?}", shown.counts);
     assert_eq!(regions(&shown.counts), 6, "{:?}", shown.counts);
 }
 

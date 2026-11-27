@@ -27,6 +27,8 @@ Sessions:
 - `KernelSession::apply` - THE build door: a `BodyOperation` lands as `Landed` or is refused with a `KernelRefusal`
 - `KernelSession::trial`, `TrialOutcome` - the same door on copies, landing nothing: what a preview and a field check
   ask
+- `KernelSession::recognised_kinds`, `RecognisedKinds`, `KindCounts` - a recognition of a mesh counted by kind as the
+  kernel builds it, nothing landed, with a stop: what the count before Enter reads
 - `KernelSession::drop_body` - forget a body
 - `KernelSession::split`, `KernelSession::join`, `ParcelPlan`, `ParcelAsk`, `Parcel` - the held bodies moved into
   sessions of their own for a parallel wave, and taken back

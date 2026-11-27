@@ -37,9 +37,9 @@ mod walls;
 pub use bspline::{Param, ParamSpan, SplineFrame, SurfaceSpline};
 pub use records::{
     AngleSpan, BorderLoop, Classification, Closure, CoilFace, Cone, EdgeCurve, EdgeEllipse, EdgeEnds, EdgeSide,
-    EdgeUse, FaceBuild, FaceLoop, FaceTrialReport, FaceTried, Facing, FreeForm, HelixFace, Hold, KindCounts,
-    LengthSpan, MeshPatch, PreparedReport, RecognisedEdge, RecognisedFace, RecognisedSurface, Recognition,
-    RoundHelixFace, Screw, Sphere, SurfaceFace, SurfaceKind, Torus, TriangleKind, Way,
+    EdgeUse, FaceBuild, FaceLoop, FaceTrialReport, FaceTried, Facing, FreeForm, HelixFace, Hold, LengthSpan, MeshPatch,
+    PreparedReport, RecognisedEdge, RecognisedFace, RecognisedSurface, Recognition, RoundHelixFace, Screw, Sphere,
+    SurfaceFace, SurfaceKind, Torus, TriangleKind, Way, regions_of,
 };
 
 use core::f64::consts::{FRAC_PI_6, PI};

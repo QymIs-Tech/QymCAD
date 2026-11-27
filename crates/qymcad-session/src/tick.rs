@@ -229,9 +229,11 @@ impl Session {
 
     /// Starts the counts of surfaces the tools asked since the last tick ([`crate::kinds`]).
     fn kinds_tick(&mut self) {
+        let kernel =
+            crate::kinds::CountKernel { factory: Arc::clone(&self.kernels), settings: self.env().kernel_settings() };
         let jobs = &mut self.jobs;
         let mut kinds = self.host.kinds.lock().unwrap_or_else(PoisonError::into_inner);
-        kinds.start_wanted(&mut |job| jobs.spawn(count_spec(), job));
+        kinds.start_wanted(&kernel, &mut |job| jobs.spawn(count_spec(), job));
     }
 
     /// Writes the autosave when it is due and no save or autosave of the document runs.

@@ -88,7 +88,7 @@ fn a_hole_where_a_bad_corner_was_is_covered_by_the_regions_round_it() {
         if unplaced != 0 {
             failures.push(format!("{}: {unplaced} triangles in no region on a surface", row.name));
         }
-        if shown.counts.of(row.kind) != row.regions_of_kind {
+        if qymcad_meshfit::regions_of(&shown.counts, row.kind) != row.regions_of_kind {
             failures
                 .push(format!("{}: {:?}, expected {} of {:?}", row.name, shown.counts, row.regions_of_kind, row.kind));
         }

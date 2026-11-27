@@ -208,13 +208,18 @@ pub(crate) struct HostEnv<'a> {
 impl HostEnv<'_> {
     /// A kernel session at the program's mesh density for one document.
     pub(crate) fn kernel(&self) -> KernelHost {
-        let settings = KernelSettings {
+        KernelHost::new(self.kernels.session(self.kernel_settings()))
+    }
+
+    /// What every kernel session of the program is opened with: the quality of the mesh density, the threads, where
+    /// the kernel's developer detail goes, the cache folder.
+    pub(crate) fn kernel_settings(&self) -> KernelSettings {
+        KernelSettings {
             quality: kernel_quality(self.density),
             threads: self.threads.clone(),
             diagnostics: self.diagnostics.clone(),
             scratch: self.scratch.clone(),
-        };
-        KernelHost::new(self.kernels.session(settings))
+        }
     }
 }
 

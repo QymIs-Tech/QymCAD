@@ -13,11 +13,12 @@ use qymcad_doc::{
     AnyId, AttachPoint, BodyRef, ComponentRec, ConnectorAnchor, ConnectorRec, DocState, DocView, EdgeName, Id,
     JointRec, NameId, NameTable, Node, PlaceHint, Refusal, RelationSlot, SecondaryAxis, SideChoice, SketchRec, TopoRef,
 };
+use qymcad_kernel_port::KindCounts;
 use qymcad_kernel_port::{BodyKind, KernelRefusal, Overlap, SurfaceKind};
 use qymcad_math::{AxisLine, AxisSpan, Box3, Frame3, Length, Placement, Point3, Relative, Unit3};
 use qymcad_mesh::MeshEdge;
 use qymcad_mesh::cylinders::CylinderSide;
-use qymcad_meshfit::{KindCounts, RecogniseSettings};
+use qymcad_meshfit::RecogniseSettings;
 
 use crate::{ProjSource, PullMechanism};
 

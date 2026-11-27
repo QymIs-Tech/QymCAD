@@ -483,13 +483,15 @@ struct Within {
 /// mm, where its regions lie on planes within the distance and none is left mesh - the body built carries the
 /// triangles of a region left mesh as faces of their own on planes, which its faces could not tell from a plane
 /// recognised; the steep sheet at 0.3 mm, where the mesh as it came counts a free form beside the plane the lighter
-/// mesh is (measured: one plane and one free form against one plane).
-const SIMPLIFIED_WITHIN: [Within; 5] = [
+/// mesh is (measured: one plane and one free form against one plane); and at 0.2 mm, where the split alone counts a
+/// region the kernel cannot build and the rounds hand back to the mesh - the count asks the kernel as the build does.
+const SIMPLIFIED_WITHIN: [Within; 6] = [
     Within { sheet: Sheet::Rippled, within: "0.01" },
     Within { sheet: Sheet::Rippled, within: "0.015" },
     Within { sheet: Sheet::Rippled, within: "0.02" },
     Within { sheet: Sheet::Rippled, within: "0.05" },
     Within { sheet: Sheet::Steep, within: "0.3" },
+    Within { sheet: Sheet::Steep, within: "0.2" },
 ];
 
 /// THE RECOGNITION COUNTS ON THE MESH ENTER RECOGNISES, at every sheet and simplification of [`SIMPLIFIED_WITHIN`]: the

@@ -6,8 +6,9 @@
 //!
 //! `a_torus_mesh_becomes_the_torus` is held by `specimen_matrix`.
 
+use qymcad_kernel_port::KindCounts;
 use qymcad_math::{Point3, Relative};
-use qymcad_meshfit::{EdgeCurve, EdgeSide, KindCounts, RecogniseSettings, RecognisedFace, RecognisedSurface};
+use qymcad_meshfit::{EdgeCurve, EdgeSide, RecogniseSettings, RecognisedFace, RecognisedSurface};
 
 use crate::shapes::{
     GridCube, SLANT_DEG, chamfered_washer, classified, gridded_cube, radially_noisy, recognised, regions, rounded_bar,

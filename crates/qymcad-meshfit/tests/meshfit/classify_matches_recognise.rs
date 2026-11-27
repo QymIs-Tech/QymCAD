@@ -41,11 +41,11 @@ fn the_preview_counts_the_kinds_the_build_makes_faces_of() {
             ];
             for kind in kinds {
                 let faces = built.faces.iter().filter(|f| f.kind() == Some(kind)).count();
-                if u32::try_from(faces).ok() != Some(shown.counts.of(kind)) {
+                if u32::try_from(faces).ok() != Some(qymcad_meshfit::regions_of(&shown.counts, kind)) {
                     failures.push(format!(
                         "{} with settings {index}: {kind:?} shown {} times, built {faces}",
                         specimen.name,
-                        shown.counts.of(kind)
+                        qymcad_meshfit::regions_of(&shown.counts, kind)
                     ));
                 }
             }

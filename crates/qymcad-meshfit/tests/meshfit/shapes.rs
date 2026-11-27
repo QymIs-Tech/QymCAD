@@ -5,10 +5,9 @@
 
 use core::f64::consts::{FRAC_PI_4, TAU};
 
+use qymcad_kernel_port::KindCounts;
 use qymcad_math::{Point3, Vec3};
-use qymcad_meshfit::{
-    Classification, KindCounts, RecogniseSettings, RecognisedSurface, Recognition, classify, recognise,
-};
+use qymcad_meshfit::{Classification, RecogniseSettings, RecognisedSurface, Recognition, classify, recognise};
 
 use crate::specimens::{At, Axis, Chordal, Counting, Ends, Exact, Soup, real, revolve, segments};
 

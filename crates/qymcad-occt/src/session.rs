@@ -15,7 +15,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use qymcad_kernel_port::{
     Answer, BodyBlob, BodyBlobs, BodyKey, BodyOperation, DiagnosticSink, ExactFormat, ExactTree, ExchangeError,
     ExchangeSource, ExportTree, GeomQuality, InputBody, KernelRefusal, KernelSession, KernelSettings, Landed,
-    LengthUnit, NameId, OpKind, Parcel, ParcelPlan, Question, RefusalReason, ShapeBytes, Stop, TrialOutcome,
+    LengthUnit, NameId, OpKind, Parcel, ParcelPlan, Question, RecogniseAsk, RecognisedKinds, RefusalReason, ShapeBytes,
+    Stop, TrialOutcome,
 };
 use qymcad_mesh::Built;
 use qymcad_threads::{ThreadBudget, ThreadCount, Whole};
@@ -178,6 +179,11 @@ impl KernelSession for OcctSession {
         let held = lock(&self.held);
         ask::answer(&ask::Asking { cx: &call.cx, shapes: &held.shapes, quality: self.quality }, question)
             .map_err(|refused| self.refusal(OpKind::Ask, &refused))
+    }
+
+    fn recognised_kinds(&self, ask: &RecogniseAsk, stop: &dyn Stop) -> Result<RecognisedKinds, KernelRefusal> {
+        let call = self.call();
+        crate::recognise::kinds(&call.cx, ask, stop).map_err(|refused| self.refusal(OpKind::Ask, &refused))
     }
 
     fn mesh(&self, body: BodyKey) -> Result<Built<NameId>, KernelRefusal> {

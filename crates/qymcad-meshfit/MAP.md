@@ -364,10 +364,8 @@ What a recognition hands out: plain records the kernel turns into faces and the 
 
 - `pub enum SurfaceKind` - The kind of surface a region lies on, as the person is told it.
 - `pub enum TriangleKind` - What one triangle of the mesh as given was found to be.
-- `pub struct KindCounts` - How many regions of each kind a mesh was split into.
-- `impl KindCounts`
-  - `pub fn of(&self, kind: SurfaceKind) -> u32` - The count of regions of `kind`.
-  - `pub(crate) fn add(&mut self, kind: Option<SurfaceKind>)` - One more region of `kind`, or of none.
+- `pub fn regions_of(counts: &KindCounts, kind: SurfaceKind) -> u32` - The count of regions of `kind` in `counts`.
+- `pub(crate) fn count_one(counts: &mut KindCounts, kind: Option<SurfaceKind>)` - One more region of `kind`, or of none, in `counts`.
 - `pub struct Classification` - What a mesh is found to be, for a person to see before a body is built: [`crate::classify`].
 - `pub enum Closure` - Whether a border of the mesh closes.
 - `pub struct BorderLoop` - A border of the mesh: a hole, or the rim of an open sheet.
@@ -401,6 +399,8 @@ What a recognition hands out: plain records the kernel turns into faces and the 
 - `pub enum EdgeCurve` - The curve an edge runs along.
 - `pub struct RecognisedEdge` - An edge between two faces.
 - `pub struct Recognition` - A mesh recognised: [`crate::recognise`].
+- `impl Recognition`
+  - `pub fn kinds(&self) -> RecognisedKinds` - THE FACES OF EACH KIND the recognition holds after its rounds, and the triangles of the regions left as mesh: what the kernel builds from it ([`qymcad_kernel_port::KernelSession::recognised_kinds`]).
 - `pub enum FaceBuild` - What building one face came to.
 - `pub struct FaceTried` - What a trial of one face found.
 - `pub struct FaceTrialReport` - What a trial of a recognition's faces found, one record per face of [`Recognition::faces`], in order.
