@@ -6,6 +6,9 @@
 #include "recognised.hpp"
 
 #include <BRepAdaptor_Surface.hxx>
+#include <Geom_ElementarySurface.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS_Iterator.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
@@ -63,6 +66,11 @@ constexpr double QYM_WALL_CHECK_LEAST = 16.0;
 constexpr double QYM_WALL_CHECK_MOST = 256.0;
 /// A seam of a band is checked at this many pieces.
 constexpr int QYM_SEAM_CHECKS = 32;
+/// The halvings that find where a loop crosses the turn of a band's seam: 2^-60 of a step of the curve's parameter.
+constexpr int QYM_CUT_HALVINGS = 60;
+/// A corner this close to the turn of a seam (rad), or a cut this close to an end of its edge (a share of its range),
+/// stands at it already: no corner is cut in.
+constexpr double QYM_SAME_TURN = 1.0e-9;
 /// A free form fills its border: degree 3, 15 points a curve, 2 iterations, its own tolerances (2D, 3D in steps,
 /// angle, curvature), at most degree 8 and 9 segments.
 constexpr double QYM_FILL_TOL_2D = 1.0e-5;
@@ -104,6 +112,21 @@ struct QymLaid {
     std::vector<double> t;
     std::vector<gp_Pnt2d> uv;
     std::vector<double> check;
+    /// A piece of the edge cut where the seam of a band meets it, laid in its stead; null for the edge itself.
+    TopoDS_Edge piece;
+};
+
+/// An edge cut in two where the seam of a band meets it: the edge, and its two pieces in the order of its parameter.
+struct QymCut {
+    TopoDS_Edge whole;
+    TopoDS_Edge first;
+    TopoDS_Edge second;
+};
+
+/// One step of a walk round a loop: an edge of the loop as it is used, or a piece of one cut, laid in its stead.
+struct QymWalkStep {
+    QymEdgeUse use;
+    TopoDS_Edge piece;
 };
 
 /// A loop laid on a surface: its edges, where it starts and ends in the parameters, and its first corner.
@@ -143,6 +166,8 @@ public:
             built_.faces.push_back(face);
             built_.places.push_back(static_cast<uint32_t>(place));
         }
+        for (const QymCut& cut : cuts_)
+            for (TopoDS_Face& face : built_.faces) face = cut_into(face, cut);
         // THE TOLERANCES MEASURED STAND: the mending of a plane face beside a wall measures the shared edge on the
         // plane alone and brought its tolerance back down - a 33 mm side of a simplified handle stood 0.027 off its
         // wall under a tolerance of 0.010, and the body was refused
@@ -155,6 +180,10 @@ private:
     QymRecognisedFaces& built_;
     BRep_Builder b_;
     std::vector<QymToleranceNeeded> needed_;
+    /// The cut a band laid now asks, kept once its face is taken.
+    std::vector<QymCut> pending_;
+    /// The cuts of the faces taken: every other face holding the edge holds its pieces once all faces stand.
+    std::vector<QymCut> cuts_;
 
     double step() const { return built_.step; }
     const TopoDS_Edge& edge_of(const QymEdgeUse& u) const { return built_.edges[u.edge]; }
@@ -205,25 +234,26 @@ private:
     /// where the surface is not one of those, a loop goes round it otherwise or passes by a pole, an edge parts from
     /// it, or the face does not hold the point amid its region; `face` is then what was begun, its curves to be taken
     /// off.
-    bool laid_on_primitive(const QymRecSurfaceFace& f, const occ::handle<Geom_Surface> & surf,
+    ///
+    /// A BAND ROUND THE TURN IS LAID CANONICALLY: its surface re-seated about its axis so the zero of the turn stands
+    /// at the first loop's first corner, the second loop cut by a corner at that turn where none stands there
+    /// ([`cut_at_turn`]), and the seam laid straight along the other parameter between the two, so the band spans one
+    /// period from zero. Measured on a cylinder R8 h20 whose zero of turn stood 0.83 rad off its corner and whose top
+    /// corner stood up to 2 rad round from the bottom one (private stand rec7): laid slanted, the common of the body
+    /// with its own copy came out 0 and a box of 8 mm^3 cut from it left 3749.37 instead of 4017.45 mm^3; laid
+    /// canonically, both right, the body three faces as before.
+    bool laid_on_primitive(const QymRecSurfaceFace& f, const occ::handle<Geom_Surface>& surf,
                            std::vector<TopoDS_Edge>& touched, TopoDS_Face& face) {
-        const GeomAdaptor_Surface ad(surf);
+        pending_.clear();
+        GeomAdaptor_Surface ad(surf);
+        occ::handle<Geom_Surface> on = surf;
         const GeomAbs_SurfaceType ty = ad.GetType();
         if (ty != GeomAbs_Cylinder && ty != GeomAbs_Cone && ty != GeomAbs_Sphere && ty != GeomAbs_Torus) return false;
         if (f.loops.len == 0) return false;
         const bool out = f.facing == QymFacing::Out;
         const double up = surf->IsUPeriodic() ? surf->UPeriod() : 0.0;
         const double vp = surf->IsVPeriodic() ? surf->VPeriod() : 0.0;
-        const auto uv_of = [&](const gp_Pnt& p) {
-            double u = 0.0, v = 0.0;
-            switch (ty) {
-                case GeomAbs_Cylinder: ElSLib::Parameters(ad.Cylinder(), p, u, v); break;
-                case GeomAbs_Cone: ElSLib::Parameters(ad.Cone(), p, u, v); break;
-                case GeomAbs_Sphere: ElSLib::Parameters(ad.Sphere(), p, u, v); break;
-                default: ElSLib::Parameters(ad.Torus(), p, u, v); break;
-            }
-            return gp_Pnt2d(u, v);
-        };
+        const auto uv_of = [&](const gp_Pnt& p) { return uv_on(ad, p); };
         // brought within half a turn of `ref`
         const auto turned_to = [&](gp_Pnt2d q, const gp_Pnt2d& ref) {
             if (up > 0.0) q.SetX(q.X() + up * std::round((ref.X() - q.X()) / up));
@@ -233,43 +263,60 @@ private:
         const double pole = ty == GeomAbs_Sphere ? 0.5 * M_PI - QYM_POLE_MARGIN : HUGE_VAL;
         bool laid = false;
         const QymStatus tried = qym_guarded("recognised/lay", [&]() -> QymStatus {
-            // every loop's edges, sampled at their own parameters and unwrapped in the order the loop walks them
-            std::vector<QymLaidLoop> loops;
-            for (const QymRecLoop& l : qym_items(f.loops)) {
-                QymLaidLoop loop;
+            // one step of a walk round a loop, sampled at its own parameters and unwrapped from the step before it
+            const auto lay_step = [&](const QymWalkStep& w, QymLaidLoop& loop, bool& first, gp_Pnt2d& prev) {
+                const TopoDS_Edge& e = w.piece.IsNull() ? edge_of(w.use) : w.piece;
+                if (e.IsNull()) return false;
+                double a = 0.0, z = 0.0;
+                const occ::handle<Geom_Curve> c = BRep_Tool::Curve(e, a, z);
+                if (c.IsNull() || z <= a) return false;
+                QymLaid one{w.use.edge, w.use.way, {}, {}, {}, w.piece};
+                lay_points(w.use, c, a, z, one);
+                const bool along = w.use.way == QymRunWay::Along;
+                one.uv.resize(one.t.size());
+                for (size_t j = 0; j < one.t.size(); ++j) {
+                    const size_t at = along ? j : one.t.size() - 1 - j;
+                    gp_Pnt2d q = uv_of(c->Value(one.t[at]));
+                    if (std::abs(q.Y()) > pole) return false;
+                    if (first) {
+                        loop.start = q;
+                        loop.first = TopExp::FirstVertex(TopoDS::Edge(along ? TopoDS_Shape(e) : e.Reversed()), true);
+                        first = false;
+                    } else {
+                        q = turned_to(q, prev);
+                    }
+                    one.uv[at] = q;
+                    prev = q;
+                }
+                loop.edges.push_back(std::move(one));
+                return true;
+            };
+            const auto lay_walk = [&](const std::vector<QymWalkStep>& walk, QymLaidLoop& loop) {
                 bool first = true;
                 gp_Pnt2d prev;
-                for (const QymEdgeUse& u : qym_items(l.uses)) {
-                    const TopoDS_Edge& e = edge_of(u);
-                    if (e.IsNull()) return qym_ok();
-                    double a = 0.0, z = 0.0;
-                    const occ::handle<Geom_Curve> c = BRep_Tool::Curve(e, a, z);
-                    if (c.IsNull() || z <= a) return qym_ok();
-                    QymLaid one{u.edge, u.way, {}, {}, {}};
-                    lay_points(u, c, a, z, one);
-                    const bool along = u.way == QymRunWay::Along;
-                    one.uv.resize(one.t.size());
-                    for (size_t j = 0; j < one.t.size(); ++j) {
-                        const size_t at = along ? j : one.t.size() - 1 - j;
-                        gp_Pnt2d q = uv_of(c->Value(one.t[at]));
-                        if (std::abs(q.Y()) > pole) return qym_ok();
-                        if (first) {
-                            loop.start = q;
-                            loop.first = TopExp::FirstVertex(TopoDS::Edge(along ? TopoDS_Shape(e) : e.Reversed()),
-                                                             true);
-                            first = false;
-                        } else {
-                            q = turned_to(q, prev);
-                        }
-                        one.uv[at] = q;
-                        prev = q;
-                    }
-                    loop.edges.push_back(std::move(one));
-                }
-                if (first) return qym_ok();
+                for (const QymWalkStep& w : walk)
+                    if (!lay_step(w, loop, first, prev)) return false;
+                if (first) return false;
                 loop.end = prev;
-                loops.push_back(std::move(loop));
-            }
+                return true;
+            };
+            const auto walk_of = [](const QymRecLoop& l) {
+                std::vector<QymWalkStep> walk;
+                for (const QymEdgeUse& u : qym_items(l.uses)) walk.push_back(QymWalkStep{u, TopoDS_Edge()});
+                return walk;
+            };
+            // every loop's edges laid on the surface as it stands now
+            const auto lay_all = [&](std::vector<QymLaidLoop>& loops) {
+                loops.clear();
+                for (const QymRecLoop& l : qym_items(f.loops)) {
+                    QymLaidLoop loop;
+                    if (!lay_walk(walk_of(l), loop)) return false;
+                    loops.push_back(std::move(loop));
+                }
+                return true;
+            };
+            std::vector<QymLaidLoop> loops;
+            if (!lay_all(loops)) return qym_ok();
             const auto middle = [](const QymLaidLoop& loop) {
                 double su = 0.0, sv = 0.0;
                 size_t n = 0;
@@ -316,14 +363,33 @@ private:
                 const long u0 = turns_u(loops[0]), u1 = turns_u(loops[1]);
                 const long v0 = turns_v(loops[0]), v1 = turns_v(loops[1]);
                 if (std::abs(u0) + std::abs(v0) != 1 || u0 != -u1 || v0 != -v1) return qym_ok();
+                const occ::handle<Geom_ElementarySurface> seat = occ::down_cast<Geom_ElementarySurface>(surf);
+                if (u0 != 0 && !seat.IsNull()) {
+                    // the surface turned about its axis to put the zero of its turn at the first corner: a frame laid
+                    // the other way round runs its turn the other way
+                    const double by = (seat->Position().Direct() ? 1.0 : -1.0) * loops[0].start.X();
+                    const occ::handle<Geom_Surface> seated =
+                        occ::down_cast<Geom_Surface>(surf->Rotated(seat->Position().Axis(), by));
+                    if (seated.IsNull()) return qym_ok();
+                    on = seated;
+                    ad.Load(on);
+                    if (!lay_all(loops)) return qym_ok();
+                    move(loops[0], gp_Vec2d(-up * std::round(loops[0].start.X() / up), 0.0));
+                    std::vector<QymWalkStep> walk = walk_of(f.loops.ptr[1]);
+                    if (cut_at_turn(CutAsk{loops[1], loops[0].start.X(), up, ad}, walk)) {
+                        QymLaidLoop cut;
+                        if (!lay_walk(walk, cut)) return qym_ok();
+                        loops[1] = std::move(cut);
+                    }
+                }
                 turn = gp_Vec2d(loops[0].start, loops[0].end);
                 // the second loop begins where the seam from the end of the first reaches it
                 shift = gp_Vec2d(loops[1].start, turned_to(loops[1].start, loops[0].end));
             }
-            b_.MakeFace(face, surf, step());
+            b_.MakeFace(face, on, step());
             const auto lay_edges = [&](const QymLaidLoop& loop, const gp_Vec2d& by, TopoDS_Wire& w) {
                 for (const QymLaid& one : loop.edges) {
-                    const TopoDS_Edge& edge = built_.edges[one.edge];
+                    const TopoDS_Edge& edge = one.piece.IsNull() ? built_.edges[one.edge] : one.piece;
                     double a = 0.0, z = 0.0;
                     const occ::handle<Geom_Curve> c = BRep_Tool::Curve(edge, a, z);
                     const int n = static_cast<int>(one.t.size());
@@ -337,10 +403,10 @@ private:
                     lay.Perform();
                     if (!lay.IsDone()) return false;
                     // its own type: OCCT 7.8 does not copy it into a base handle
-                    const occ::handle<Geom2d_BSplineCurve> on = lay.Curve();
-                    b_.UpdateEdge(edge, on, face, step());
+                    const occ::handle<Geom2d_BSplineCurve> curve2d = lay.Curve();
+                    b_.UpdateEdge(edge, curve2d, face, step());
                     touched.push_back(edge);
-                    if (!held(edge, c, on, surf, one.check)) return false;
+                    if (!held(edge, c, curve2d, on, one.check)) return false;
                     b_.Add(w, one.way == QymRunWay::Along ? edge : TopoDS::Edge(edge.Reversed()));
                 }
                 return true;
@@ -359,7 +425,7 @@ private:
                 if (p.Distance(q) <= QYM_FIT_2D || loops[0].first.IsSame(loops[1].first)) return qym_ok();
                 const occ::handle<Geom2d_Line> there = new Geom2d_Line(p, gp_Dir2d(gp_Vec2d(p, q)));
                 const double length = p.Distance(q);
-                BRepBuilderAPI_MakeEdge mk(there, surf, loops[0].first, loops[1].first, 0.0, length);
+                BRepBuilderAPI_MakeEdge mk(there, on, loops[0].first, loops[1].first, 0.0, length);
                 if (!mk.IsDone()) return qym_ok();
                 TopoDS_Edge seam = mk.Edge();
                 if (!BRepLib::BuildCurve3d(seam, step())) return qym_ok();
@@ -380,7 +446,7 @@ private:
                 if (c3.IsNull()) return qym_ok();
                 std::vector<double> at_t;
                 for (int j = 0; j <= QYM_SEAM_CHECKS; ++j) at_t.push_back(a + (z - a) * j / QYM_SEAM_CHECKS);
-                if (!held(seam, c3, there, surf, at_t)) return qym_ok();
+                if (!held(seam, c3, there, on, at_t)) return qym_ok();
                 TopoDS_Wire w;
                 b_.MakeWire(w);
                 if (!lay_edges(loops[0], gp_Vec2d(0.0, 0.0), w)) return qym_ok();
@@ -399,6 +465,148 @@ private:
             return qym_ok();
         });
         return qym_is_ok(tried) && laid;
+    }
+
+    /// What a loop is cut at: the loop as laid, the turn its walk is to start at, and the period of the turn.
+    struct CutAsk {
+        const QymLaidLoop& loop;
+        double zero;
+        double period;
+        const GeomAdaptor_Surface& surface;
+    };
+
+    /// The parameters of a point on a cylinder, a cone, a sphere or a torus.
+    static gp_Pnt2d uv_on(const GeomAdaptor_Surface& ad, const gp_Pnt& p) {
+        double u = 0.0, v = 0.0;
+        switch (ad.GetType()) {
+            case GeomAbs_Cylinder: ElSLib::Parameters(ad.Cylinder(), p, u, v); break;
+            case GeomAbs_Cone: ElSLib::Parameters(ad.Cone(), p, u, v); break;
+            case GeomAbs_Sphere: ElSLib::Parameters(ad.Sphere(), p, u, v); break;
+            default: ElSLib::Parameters(ad.Torus(), p, u, v); break;
+        }
+        return gp_Pnt2d(u, v);
+    }
+
+    /// THE WALK OF A LOOP STARTED AT A CORNER AT THE TURN `ask.zero`: where the loop crosses that turn amid one of its
+    /// edges, the edge is cut there by a new corner ([`QymCut`], kept with the face that asks it), and `walk` starts
+    /// with the piece after that corner and ends with the piece before it. False, and `walk` as it was, where the loop
+    /// starts at that turn already, no crossing is found inside an edge, the edge is a polyline (its pieces stand on
+    /// the mesh's own corners), or the edge was cut by another band.
+    bool cut_at_turn(const CutAsk& ask, std::vector<QymWalkStep>& walk) {
+        const QymLaidLoop& loop = ask.loop;
+        if (std::abs(std::remainder(loop.start.X() - ask.zero, ask.period)) <= QYM_SAME_TURN) return false;
+        if (loop.edges.size() != walk.size()) return false;
+        for (size_t k = 0; k < loop.edges.size(); ++k) {
+            const QymLaid& one = loop.edges[k];
+            for (size_t i = 0; i + 1 < one.uv.size(); ++i) {
+                const double lo = std::min(one.uv[i].X(), one.uv[i + 1].X());
+                const double hi = std::max(one.uv[i].X(), one.uv[i + 1].X());
+                const double at = ask.zero + ask.period * std::ceil((lo - ask.zero) / ask.period);
+                if (at > hi) continue;
+                return cut_edge(CutEdge{walk, k, one, i, at, ask.period, ask.surface});
+            }
+        }
+        return false;
+    }
+
+    /// Where an edge of a walk is cut: the walk, the place of the edge in it, the edge as laid, the piece of its
+    /// samples the turn `at` falls in.
+    struct CutEdge {
+        std::vector<QymWalkStep>& walk;
+        size_t step;
+        const QymLaid& one;
+        size_t sample;
+        double at;
+        double period;
+        const GeomAdaptor_Surface& surface;
+    };
+
+    /// The edge of `cut.walk` at `cut.step` cut where its curve reaches the turn `cut.at`, found by halving between
+    /// the two samples around it; the walk turned to start at the new corner.
+    bool cut_edge(const CutEdge& cut) {
+        const double period = cut.period;
+        const QymWalkStep step = cut.walk[cut.step];
+        if (!step.piece.IsNull() || polyline(step.use)) return false;
+        const TopoDS_Edge whole = TopoDS::Edge(edge_of(step.use).Oriented(TopAbs_FORWARD));
+        for (const QymCut& done : cuts_)
+            if (done.whole.IsSame(whole)) return false;
+        double a = 0.0, z = 0.0;
+        const occ::handle<Geom_Curve> c = BRep_Tool::Curve(whole, a, z);
+        if (c.IsNull()) return false;
+        const QymLaid& one = cut.one;
+        // the turn of the curve at `t`, brought next to the sample it starts from
+        const gp_Pnt2d near = one.uv[cut.sample];
+        const auto turn_at = [&](double t) {
+            const gp_Pnt2d q = uv_on(cut.surface, c->Value(t));
+            return q.X() + period * std::round((near.X() - q.X()) / period);
+        };
+        double lo = one.t[cut.sample], hi = one.t[cut.sample + 1];
+        const bool rising = turn_at(hi) > turn_at(lo);
+        for (int h = 0; h < QYM_CUT_HALVINGS; ++h) {
+            const double mid = 0.5 * (lo + hi);
+            if ((turn_at(mid) < cut.at) == rising)
+                lo = mid;
+            else
+                hi = mid;
+        }
+        const double t = 0.5 * (lo + hi);
+        if (t - a <= QYM_SAME_TURN * (z - a) || z - t <= QYM_SAME_TURN * (z - a)) return false;
+        TopoDS_Vertex first, last, corner;
+        TopExp::Vertices(whole, first, last);
+        b_.MakeVertex(corner, c->Value(t), BRep_Tool::Tolerance(whole));
+        BRepBuilderAPI_MakeEdge before(c, first, corner, a, t);
+        BRepBuilderAPI_MakeEdge after(c, corner, last, t, z);
+        if (!before.IsDone() || !after.IsDone()) return false;
+        const QymCut made{whole, before.Edge(), after.Edge()};
+        // walked along, the walk starts with the piece after the corner; walked back, with the piece before it
+        const bool along = step.use.way == QymRunWay::Along;
+        std::vector<QymWalkStep> turned;
+        turned.push_back(QymWalkStep{step.use, along ? made.second : made.first});
+        for (size_t j = 1; j < cut.walk.size(); ++j) turned.push_back(cut.walk[(cut.step + j) % cut.walk.size()]);
+        turned.push_back(QymWalkStep{step.use, along ? made.first : made.second});
+        cut.walk = std::move(turned);
+        pending_.push_back(made);
+        return true;
+    }
+
+    /// `face` with the edge `cut` cut put on its two pieces where it holds it whole, each piece given the curve the
+    /// whole edge has on the face: what every other face on that edge is turned into once the band that cut it
+    /// stands. `face` itself where it does not hold the edge.
+    TopoDS_Face cut_into(const TopoDS_Face& face, const QymCut& cut) {
+        bool holds = false;
+        for (TopExp_Explorer ex(face, TopAbs_EDGE); ex.More() && !holds; ex.Next())
+            holds = ex.Current().IsSame(cut.whole);
+        if (!holds) return face;
+        double pa = 0.0, pz = 0.0;
+        const occ::handle<Geom2d_Curve> pc = BRep_Tool::CurveOnSurface(cut.whole, face, pa, pz);
+        const double tol = BRep_Tool::Tolerance(cut.whole);
+        TopoDS_Face into = TopoDS::Face(face.EmptyCopied());
+        for (const TopoDS_Edge& piece : {cut.first, cut.second}) {
+            if (!pc.IsNull()) b_.UpdateEdge(piece, pc, into, tol);
+            b_.UpdateEdge(piece, tol);
+        }
+        for (TopoDS_Iterator wi(face, false, false); wi.More(); wi.Next()) {
+            if (wi.Value().ShapeType() != TopAbs_WIRE) {
+                b_.Add(into, wi.Value());
+                continue;
+            }
+            TopoDS_Wire w = TopoDS::Wire(wi.Value().EmptyCopied());
+            for (TopoDS_Iterator ei(wi.Value(), false, false); ei.More(); ei.Next()) {
+                const TopoDS_Shape& e = ei.Value();
+                if (!e.IsSame(cut.whole)) {
+                    b_.Add(w, e);
+                } else if (e.Orientation() == TopAbs_REVERSED) {
+                    b_.Add(w, cut.second.Reversed());
+                    b_.Add(w, cut.first.Reversed());
+                } else {
+                    b_.Add(w, cut.first);
+                    b_.Add(w, cut.second);
+                }
+            }
+            w.Closed(wi.Value().Closed());
+            b_.Add(into, w);
+        }
+        return into;
     }
 
     /// A FACE OF A CYLINDER, A CONE, A SPHERE OR A TORUS IS LAID ON ITS EDGES BY ITS SURFACE'S OWN PARAMETERS,
@@ -629,6 +837,9 @@ private:
         if (!laid.IsNull()) {
             if (qym_crosses_itself(laid)) return TopoDS_Face();
             if (f.facing != QymFacing::Out) laid.Reverse();
+            // the edge the band cut is put on its pieces in every other face once all faces stand
+            cuts_.insert(cuts_.end(), pending_.begin(), pending_.end());
+            pending_.clear();
             return laid;
         }
         return mended(f, surf);

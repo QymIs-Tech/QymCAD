@@ -94,6 +94,7 @@ mod contract {
     mod profiles;
     mod questions;
     mod reasons;
+    mod recognised_differences;
     mod refusals;
     mod seams;
     mod self_test;
