@@ -55,7 +55,7 @@ QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, Qym
     }
     const std::vector<QymEdgeFault> said(faults, faults + job.names.size());
     // the contours the roll named kept to their surface, the others still rolled: one lip of two run off keeps to its
-    // surface, the other is rolled along its edge (a plate with two bitten lips: 71.011525 mm^3 taken, between 69.943
+    // surface, the other is rolled along its edge (a plate with two bitten lips: 71.227654 mm^3 taken, between 70.183
     // both rolled and 75.247 both kept)
     for (size_t k = 0; k < said.size(); ++k)
         if (said[k] != QymEdgeFault::Clear) job.kept_on_surface.insert(job.names[k].bits);
