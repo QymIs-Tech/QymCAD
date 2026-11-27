@@ -1081,7 +1081,7 @@ FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order o
 - `const HALVINGS: u32` - How many halvings the largest radius an edge refused takes alone is found to: the radius asked over 2^7, under 1 % of it.
 - `struct Chosen` - The edges a blend takes and what it passed over.
 - `enum Meeting` - Whether the edges of a blend share a vertex: a corner its bevels can be mitred at, of two edges - where a flat corner and a mitre are one bevel - or of three or more.
-- `fn meeting_of(listing: &bridge::EdgeList, edges: &[NameId]) -> Meeting` - How `edges` meet at the vertices of `listing`.
+- `fn meeting_of(listing: &bridge::EdgeList, edges: &[NameId]) -> Meeting` - HOW `edges` MEET AT THE VERTICES OF `listing`.
 - `fn smooth_ended(listing: &bridge::EdgeList, edges: &[NameId]) -> Vec<NameId>` - The edges of `edges` that end at a vertex a smooth junction of the body ends at.
 - `struct PickRank` - How a pick found an edge and where it stands in the pick: the order of the picks.
 - `fn pick_rank(sources: &RoleSources, edge: NameId) -> Option<PickRank>` - The order of an edge among the picks: the pick holding it by its name before one translated onto it, then the lower place; an edge no pick holds after them.

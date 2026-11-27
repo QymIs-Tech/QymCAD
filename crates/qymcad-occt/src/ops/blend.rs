@@ -68,17 +68,27 @@ enum Meeting {
     AtCornerOfThree,
 }
 
-/// How `edges` meet at the vertices of `listing`.
+/// HOW `edges` MEET AT THE VERTICES OF `listing`. A vertex where two edges asked end, a seam, and no other edge is no
+/// corner: the two are pieces of one line where the same two faces meet, cut by the seam of one of them, and run on
+/// tangent (the root of a boss whose wall is one cylinder with the round corner of the plate under it, cut by
+/// the seam of the wall: mitred as a corner, its bevel was refused for reaching past the face it lies on).
 fn meeting_of(listing: &bridge::EdgeList, edges: &[NameId]) -> Meeting {
+    let asked = |row: &bridge::EdgeRow| row.label.name().is_some_and(|n| edges.contains(&n));
+    // a closed edge starts and ends at one vertex: it meets there once
+    let ends = |row: &bridge::EdgeRow| [row.start_vertex, row.end_vertex.filter(|end| row.start_vertex != Some(*end))];
     let mut seen: HashMap<_, usize> = HashMap::new();
-    for row in listing.edges.iter().filter(|e| e.label.name().is_some_and(|n| edges.contains(&n))) {
-        // a closed edge starts and ends at one vertex: it meets there once
-        let ends = [row.start_vertex, row.end_vertex.filter(|end| row.start_vertex != Some(*end))];
-        for vertex in ends.into_iter().flatten() {
+    for row in listing.edges.iter().filter(|row| asked(row)) {
+        for vertex in ends(row).into_iter().flatten() {
             *seen.entry(vertex).or_default() += 1;
         }
     }
-    let most = seen.values().copied().max().unwrap_or(0);
+    let ends_of = |kept: &dyn Fn(&bridge::EdgeRow) -> bool| -> HashSet<u32> {
+        listing.edges.iter().filter(|row| !asked(row) && kept(row)).flat_map(ends).flatten().collect()
+    };
+    let seams = ends_of(&|row| row.junction == Junction::Seam);
+    let others = ends_of(&|row| row.junction != Junction::Seam);
+    let split = |vertex: &u32, n: usize| n == 2 && seams.contains(vertex) && !others.contains(vertex);
+    let most = seen.iter().filter(|(vertex, n)| !split(vertex, **n)).map(|(_, n)| *n).max().unwrap_or(0);
     match most {
         0 | 1 => Meeting::Apart,
         2 => Meeting::AtCorner,
