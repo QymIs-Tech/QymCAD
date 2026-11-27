@@ -668,6 +668,15 @@ pub(crate) fn open_keyboard_settings(app: &mut super::App) {
     assert!(press_keyboard_settings(&mut hand), "setup: Settings -> Keyboard could not be opened through the Windows menu");
 }
 
+/// Windows -> Settings pressed, the settings open on the section they open on.
+#[cfg(test)]
+pub(crate) fn open_settings(app: &mut super::App) {
+    let mut hand = crate::gui::hand::Hand::new(app);
+    hand.press_word(&crate::i18n::tr("start-close"), egui::Pos2::ZERO);
+    let opened = hand.press_word(&crate::i18n::tr("menu-windows"), egui::Pos2::ZERO) && hand.press_word(&crate::i18n::tr("menu-settings"), egui::Pos2::ZERO);
+    assert!(opened, "setup: the settings could not be opened through the Windows menu");
+}
+
 /// Windows -> Settings -> Keyboard, pressed as a person opens it.
 #[cfg(test)]
 pub(crate) fn press_keyboard_settings(hand: &mut crate::gui::hand::Hand) -> bool {

@@ -308,14 +308,6 @@ mod tests {
         })
     }
 
-    /// Windows -> Settings pressed, the settings open on the section they open on.
-    fn open_settings(app: &mut App) {
-        let mut hand = crate::gui::hand::Hand::new(app);
-        hand.press_word(&crate::i18n::tr("start-close"), egui::Pos2::ZERO);
-        let opened = hand.press_word(&crate::i18n::tr("menu-windows"), egui::Pos2::ZERO) && hand.press_word(&crate::i18n::tr("menu-settings"), egui::Pos2::ZERO);
-        assert!(opened, "setup: the settings could not be opened through the Windows menu");
-    }
-
     /// REDRAW THE PICTURES OF THE HELP. Run by hand - a test must not write into the repository on every
     /// run: it would then not be checking anything but changing it.
     ///
@@ -1079,7 +1071,7 @@ mod tests {
         }
 
         // THE SETTINGS - with the sections on the left and the search above them.
-        save("settings.png", &settings_shot(open_settings, 560));
+        save("settings.png", &settings_shot(crate::gui::hotkeys::open_settings, 560));
 
         // A SCHEME THAT PAINTS THE WHOLE PROGRAM - a shot of THE WHOLE WINDOW rather than of a panel.
         //
