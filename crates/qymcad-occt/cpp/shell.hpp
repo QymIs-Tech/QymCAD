@@ -1,6 +1,6 @@
 #pragma once
-// THE WALLS ASKED OF A SHELL: what `shell.cpp` and `shell_capped.cpp` share, kept apart so `shell.cpp` stays under
-// 800 lines.
+// THE WALLS ASKED OF A SHELL: what the files of the shell share - `shell.cpp`, `shell_capped.cpp`, `shell_inner.cpp`,
+// `shell_rounds.cpp` - kept apart so `shell.cpp` stays under 800 lines.
 
 #include <BRepOffset_MakeOffset.hxx>
 #include <ShapeBuild_ReShape.hxx>
@@ -23,6 +23,13 @@ constexpr double SHELL_JOIN_TOLERANCE = 1.0e-3;
 /// The angle under which two faces meeting along an edge meet tangentially, radians: the faces a fillet leaves meet to
 /// rounding (about 1e-12), and an arc drawn to meet its neighbours at an angle meets them degrees off.
 constexpr double QYM_TANGENT_ANGLE = 1e-4;
+
+/// Whether `face` is one of the faces of `list`.
+inline bool qym_listed(const QymShapeList& list, const TopoDS_Shape& face) {
+    for (QymShapeList::Iterator it(list); it.More(); it.Next())
+        if (it.Value().IsSame(face)) return true;
+    return false;
+}
 
 /// THE WALLS ASKED OF A THICK SOLID: the body, the faces opened, the signed offset (below zero inward), the lanes its
 /// volumes are measured on, and the stop of the call every offset of it hears.

@@ -116,20 +116,13 @@ static WallTry wall_made(std::unique_ptr<QymShape> made) {
     return out;
 }
 
-/// Whether `face` is one of the faces `open`.
-static bool listed(const QymShapeList& open, const TopoDS_Shape& face) {
-    for (QymShapeList::Iterator it(open); it.More(); it.Next())
-        if (it.Value().IsSame(face)) return true;
-    return false;
-}
-
 /// WHETHER AN INWARD WALL KEEPS THE OUTSIDE OF THE BODY: every face left closed bounds the wall, so the box of the wall
 /// holds the box of those faces. A thick solid of a wall past half the body came back as a body of its own inside it:
 /// a cube of 20 opened at the top, walls of 10.5 inward, landed as 10.5 mm^3 and six faces.
 static bool keeps_the_outside(const QymShape& body, const QymShape& made, const QymShapeList& open) {
     Bnd_Box kept;
     for (TopExp_Explorer ex(body.shape, TopAbs_FACE); ex.More(); ex.Next()) {
-        if (!listed(open, ex.Current())) BRepBndLib::AddOptimal(ex.Current(), kept, false, false);
+        if (!qym_listed(open, ex.Current())) BRepBndLib::AddOptimal(ex.Current(), kept, false, false);
     }
     if (kept.IsVoid()) return true;
     Bnd_Box wall;
@@ -212,7 +205,7 @@ static bool a_bevel_swallowed(const QymShapeAncestors& faces_of, const QymShapeL
     const BevelSide& a = sides[0];
     const BevelSide& b = sides[1];
     if (!a.line.Direction().IsParallel(b.line.Direction(), QYM_TANGENT_ANGLE)) return false;
-    if (listed(open, a.beside) || listed(open, b.beside)) return false;
+    if (qym_listed(open, a.beside) || qym_listed(open, b.beside)) return false;
     // convex where the plane beside a side leans away from the strip: the way across the strip from that side,
     // in the plane of the strip, against the normal of the plane beside it
     const auto convex = [&](const BevelSide& side, const BevelSide& far) {
@@ -241,7 +234,7 @@ static QymShapeList swallowed_rounds(const QymContext& cx, const TopoDS_Shape& b
     QymShapeList out;
     for (TopExp_Explorer ex(body, TopAbs_FACE); ex.More(); ex.Next()) {
         const TopoDS_Face face = TopoDS::Face(ex.Current());
-        if (listed(open, face)) continue;
+        if (qym_listed(open, face)) continue;
         const std::optional<double> tightest = qym_tightest_toward(face, offset);
         if (tightest && *tightest <= std::abs(offset) + cx.tolerances.same_point && qym_a_rounding(faces_of, face))
             out.Append(face);
@@ -259,7 +252,7 @@ static QymShapeList swallowed_rounds(const QymContext& cx, const TopoDS_Shape& b
     QymShapeList patches;
     for (TopExp_Explorer ex(body, TopAbs_FACE); ex.More(); ex.Next()) {
         const TopoDS_Face face = TopoDS::Face(ex.Current());
-        if (taken.Contains(face) || listed(open, face)) continue;
+        if (taken.Contains(face) || qym_listed(open, face)) continue;
         const GeomAbs_SurfaceType kind = BRepAdaptor_Surface(face).GetType();
         if (kind == GeomAbs_Plane || kind == GeomAbs_Cylinder) continue;
         bool beside = false;
@@ -354,8 +347,8 @@ static std::unique_ptr<QymShape> thick_walls(const Walls& walls, const QymResult
 
 /// THE HISTORY OF A WALL BY HAND: what the cut made of each face of the body, and the faces of the wall each face of
 /// the body generates - the faces of the cut its offset copy became, carried through the roundings taken off the copy
-/// and the closed faces cut. The cut alone generated nothing, so the inner wall took a number, not a label after its
-/// outer face, and the inner edge between two walls a rounding joined was not found to round r - t.
+/// and the closed faces cut. The cut alone generates nothing: the copy is no operand of it. A face opened generates no
+/// wall; its rim is what the cut made of it.
 struct WallByHand : QymHistory {
     explicit WallByHand(BRepAlgoAPI_Cut& wall) : cut(wall) {}
     const QymShapeList& Modified(const TopoDS_Shape& s) override { return cut.Modified(s); }
@@ -454,6 +447,7 @@ static WallTry by_hand(const QymContext& cx, const Walls& walls, const QymShapeL
     // the copy meets the body along the open faces and the walls beside them: their pieces on one plane are glued back
     WallByHand walled_by(wall);
     for (TopExp_Explorer fx(body.shape, TopAbs_FACE); fx.More(); fx.Next()) {
+        if (qym_listed(walls.open, fx.Current())) continue;
         // the face on the copy: as the roundings taken off left it, as the cut of the closed faces rebuilt it
         QymShapeList on_copy;
         if (plained && !plain.Modified(fx.Current()).IsEmpty()) {

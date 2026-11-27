@@ -71,7 +71,7 @@ enum Meeting {
 /// HOW `edges` MEET AT THE VERTICES OF `listing`. A vertex where two edges asked end, a seam, and no other edge is no
 /// corner: the two are pieces of one line where the same two faces meet, cut by the seam of one of them, and run on
 /// tangent (the root of a boss whose wall is one cylinder with the round corner of the plate under it, cut by
-/// the seam of the wall: mitred as a corner, its bevel was refused for reaching past the face it lies on).
+/// the seam of the wall). Reported behaviour: a mitred bevel of that root refused for reaching past its face.
 fn meeting_of(listing: &bridge::EdgeList, edges: &[NameId]) -> Meeting {
     let asked = |row: &bridge::EdgeRow| row.label.name().is_some_and(|n| edges.contains(&n));
     // a closed edge starts and ends at one vertex: it meets there once

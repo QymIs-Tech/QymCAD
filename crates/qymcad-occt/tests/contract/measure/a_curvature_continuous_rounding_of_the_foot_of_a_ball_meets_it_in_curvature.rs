@@ -24,15 +24,40 @@ const AWAY: usize = 10;
 const BALL: Point3 = Point3 { x: 9.0, y: 0.0, z: 0.0 };
 const BALL_RADIUS: f64 = 10.0;
 
-/// Whether a line whose middle stands at `p` is one the rounding meets the plate on (in its top) or the ball on.
-fn meets_ball_or_plate(p: Point3) -> bool {
-    let off_centre = Vec3 { x: p.x - BALL.x, y: p.y - BALL.y, z: p.z - BALL.z }.length();
-    p.z.abs() < tol::SAME_POINT.mm || (off_centre - BALL_RADIUS).abs() < tol::SAME_POINT.mm
+/// How far off its face the middle of a line the rounding meets it along may stand, mm: the line on the ball is a
+/// curve laid within the tolerance of its edge, not on the sphere to the last bit.
+const ON_FACE: f64 = 1e-5;
+
+/// The face a line of the rounding meets.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Meets {
+    Plate,
+    Ball,
 }
 
-/// The worst jump of curvature, times R, across any smooth line where the foot rounded with `section` meets the ball or
-/// the plate.
-fn worst_jump(section: FilletSection) -> f64 {
+/// Which face a line whose middle stands at `p` is one the rounding meets: the plate (in its top), the ball, or neither
+/// (a line across the rounding where two pieces of it join).
+fn meets(p: Point3) -> Option<Meets> {
+    let off_centre = Vec3 { x: p.x - BALL.x, y: p.y - BALL.y, z: p.z - BALL.z }.length();
+    if p.z.abs() < ON_FACE {
+        Some(Meets::Plate)
+    } else if (off_centre - BALL_RADIUS).abs() < ON_FACE {
+        Some(Meets::Ball)
+    } else {
+        None
+    }
+}
+
+/// The worst jump of curvature, times R, across the smooth lines where the foot rounded meets the ball or the plate,
+/// and how many such lines were read on each.
+struct Jumps {
+    worst: f64,
+    on_plate: usize,
+    on_ball: usize,
+}
+
+/// The jumps of the foot rounded with `section`.
+fn worst_jump(section: FilletSection) -> Jumps {
     let mut k = Kernel::new();
     k.apply(Ask::new_body(
         1,
@@ -64,22 +89,40 @@ fn worst_jump(section: FilletSection) -> f64 {
     });
     k.apply(Ask::on(Lands { body: 3, from: 2 }, work, Intent::ChangesFaces)).expect("the foot rounded");
     let stations = StationCount::of(STATIONS).expect("a count of stations");
-    let mut worst = 0.0f64;
-    for edge in k.edges(3).into_iter().filter(|e| e.junction == Junction::Smooth && meets_ball_or_plate(e.edge.middle))
-    {
+    let mut jumps = Jumps { worst: 0.0, on_plate: 0, on_ball: 0 };
+    for edge in k.edges(3).into_iter().filter(|e| e.junction == Junction::Smooth) {
+        let Some(on) = meets(edge.edge.middle) else { continue };
+        match on {
+            Meets::Plate => jumps.on_plate += 1,
+            Meets::Ball => jumps.on_ball += 1,
+        }
         let answer = k.ask(&Question::EdgeCurvature { body: BodyKey::from_bits(3), edge: edge.edge.name, stations });
         let Answer::EdgeCurvature(read) = answer else { continue };
         let inner = read.len().saturating_sub(AWAY);
         for station in read.iter().take(inner).skip(AWAY) {
-            worst = worst.max((station.first.curvature - station.second.curvature).abs() * R);
+            jumps.worst = jumps.worst.max((station.first.curvature - station.second.curvature).abs() * R);
         }
     }
-    worst
+    jumps
 }
 
 #[test]
 fn a_curvature_continuous_rounding_of_the_foot_of_a_ball_meets_it_in_curvature_and_a_circular_one_does_not() {
     let g2 = worst_jump(FilletSection::CurvatureContinuous { weight: Relative::of(1.0) });
     let circle = worst_jump(FilletSection::Circular);
-    assert!(g2 <= 1e-2 && circle >= 0.5, "the worst jump times R: {g2} curvature continuous, {circle} circular");
+    // the lines on the plate and on the ball both read (1 on the plate and 3 on the ball, measured)
+    for (name, read) in [("curvature continuous", &g2), ("circular", &circle)] {
+        assert!(
+            read.on_plate >= 1 && read.on_ball >= 1,
+            "{name}: {} lines on the plate, {} on the ball",
+            read.on_plate,
+            read.on_ball
+        );
+    }
+    assert!(
+        g2.worst <= 1e-2 && circle.worst >= 0.5,
+        "the worst jump times R: {} curvature continuous, {} circular",
+        g2.worst,
+        circle.worst
+    );
 }

@@ -16,8 +16,10 @@ namespace {
 constexpr int TANGENT_STATIONS = 5;
 
 /// Whether `face` and `beside` meet tangentially all along `edge`: their normals out of the body within
-/// `QYM_TANGENT_ANGLE` at every station (`qym_normal_at`). The kernel's continuity of faces read the B-spline of a
-/// rounding whose radius varies 1 to 3 as meeting its sides at an angle where their normals stand 0.0000 deg apart.
+/// `QYM_TANGENT_ANGLE` at every station (`qym_normal_at`). The kernel's continuity of faces reads the B-spline of a
+/// rounding whose radius varies 1 to 3 as meeting its sides at an angle where their normals stand 0.0000 deg apart. Not
+/// the smooth junction of a listing (`qym_meets_smoothly`, 1.5 deg at the middle): a corner patch meets the roundings
+/// beside it 2.5 to 3.3 deg off and is no rounding, and an arc drawn near tangent at its middle is none either.
 bool tangent_along(const TopoDS_Edge& edge, const TopoDS_Face& face, const TopoDS_Face& beside) {
     const BRepAdaptor_Curve curve(edge);
     const double t0 = curve.FirstParameter();

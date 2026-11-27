@@ -41,10 +41,12 @@ std::optional<Contact> contact_on(const TopoDS_Edge& edge, const TopoDS_Face& fa
     double t0 = 0.0, t1 = 0.0;
     const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, t0, t1);
     if (curve.IsNull()) return std::nullopt;
+    // the nearest point within the edge, an end where the nearest of the curve lies past it
     GeomAPI_ProjectPointOnCurve onto(p, curve, t0, t1);
-    if (onto.NbPoints() == 0) return std::nullopt;
-    Contact c{onto.NearestPoint(), gp_Dir()};
-    if (!qym_normal_at(edge, face, onto.LowerDistanceParameter(), c.at, c.out)) return std::nullopt;
+    double t = curve->Value(t0).Distance(p) <= curve->Value(t1).Distance(p) ? t0 : t1;
+    if (onto.NbPoints() > 0 && onto.LowerDistance() < curve->Value(t).Distance(p)) t = onto.LowerDistanceParameter();
+    Contact c{curve->Value(t), gp_Dir()};
+    if (!qym_normal_at(edge, face, t, c.at, c.out)) return std::nullopt;
     return c;
 }
 
@@ -52,7 +54,9 @@ std::optional<Contact> contact_on(const TopoDS_Edge& edge, const TopoDS_Face& fa
 /// each along the edge it shares with it, and the chord d between the two points it touches and the angle a between
 /// the sides' normals there give r = d / (2 sin(a / 2)). The curvature of the face across it is no measure of r where
 /// the radius varies: the face twists, and read so a rounding of R1 to R3 by a smooth law came 0.07 short at z 15.5.
-/// None where a side meets it along no edge, a point does not project, or the sides stand within `parallel` radians.
+/// Exact where the two points nearest `p` are the one ball's - sides flat along the edge, or turned about its axis; on
+/// curved sides that bend apart along it they may be two balls', and r reads long by about the square of their shift
+/// along the spine over d. None where a side meets it along no edge or the sides stand within `parallel` radians.
 std::optional<double> radius_at(const TopoDS_Face& face, const QymShapeList& sides, const gp_Pnt& p,
                                 double parallel) {
     std::vector<Contact> touched;
@@ -108,7 +112,11 @@ InnerRounded qym_inner_rounded(const QymContext& cx, const InnerAsk& ask) {
         const TopoDS_Face face = TopoDS::Face(it.Value());
         // the two faces the rounding joined, by their labels: its sides, not its ends
         std::vector<QymLabel> beside;
-        const QymShapeList sides = qym_rounding_sides(faces_of, face);
+        // the pieces of a chain of roundings running on into each other are roundings taken off too, no sides
+        QymShapeList sides;
+        const QymShapeList touching = qym_rounding_sides(faces_of, face);
+        for (QymShapeList::Iterator f(touching); f.More(); f.Next())
+            if (!qym_listed(ask.rounds, f.Value())) sides.Append(f.Value());
         for (QymShapeList::Iterator f(sides); f.More(); f.Next()) {
             const QymLabel* label = body.faces.Seek(f.Value());
             if (label == nullptr || label->kind != QymLabelKind::Named) continue;
