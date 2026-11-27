@@ -197,11 +197,13 @@ struct InnerRow {
 /// sharp. The sharp cavity is 16 x 16 x 18 = 4608: straight, it keeps (1 - pi/4) 10 / 3 less, 4607.2847; smooth, the
 /// kernel's law between the two radii is no cubic of z - the rounding takes 18.9526 off the block, the cubic would take
 /// 19.2529 and the straight law 18.5988 (it takes 18.5989) - and the cavity is the one measured, 4607.1158. A constant
-/// R3 (the thick solid's way) leaves R1 inside all along, 4604.137. Each sound. Reported behaviour: the whole inner
-/// edge sharp, 4608.
+/// R3 (the thick solid's way) leaves R1 inside all along, 4604.137. Straight from R1 to a top radius of 2, 2.05, 2.1,
+/// 2.5 and 4: the inner rounding vanishes where r = 2 and the edge below is sharp, as a pro-CAD's,
+/// 4608 - (1 - pi/4) 20 / (top - 1) (top - 2)^3 / 3 - at a top of 2 the edge sharp all along. Each sound. Reported
+/// behaviour: the whole inner edge sharp, 4608.
 #[test]
 fn a_wall_thinner_than_part_of_a_varying_rounding_rounds_its_inner_edge_where_the_rounding_is_thicker() {
-    let varied = |transition| qymcad_kernel_port::FilletRadius::Varied {
+    let varied_to = |top: f64, transition| qymcad_kernel_port::FilletRadius::Varied {
         default: qymcad_math::Length::mm(2.0),
         at: vec![
             qymcad_kernel_port::RadiusAt {
@@ -210,13 +212,24 @@ fn a_wall_thinner_than_part_of_a_varying_rounding_rounds_its_inner_edge_where_th
             },
             qymcad_kernel_port::RadiusAt {
                 at: Point3 { x: 20.0, y: 20.0, z: 20.0 },
-                radius: qymcad_math::Length::mm(3.0),
+                radius: qymcad_math::Length::mm(top),
             },
         ],
         along: Vec::new(),
         transition,
     };
-    let rows = [
+    let varied = |transition| varied_to(3.0, transition);
+    // straight from R1 at the bottom to `top`: r - 2 above z = 20 / (top - 1), the inner rounding vanishing there and
+    // the inner edge sharp below, as a pro-CAD's
+    let straight_to = |top: f64| {
+        let left = if top > 2.0 { 20.0 / (top - 1.0) * (top - 2.0).powi(3) / 3.0 } else { 0.0 };
+        InnerRow {
+            name: "straight to a top radius",
+            radius: varied_to(top, qymcad_kernel_port::RadiusTransition::Straight),
+            cavity: 4608.0 - (1.0 - PI / 4.0) * left,
+        }
+    };
+    let mut rows = vec![
         InnerRow {
             name: "straight",
             radius: varied(qymcad_kernel_port::RadiusTransition::Straight),
@@ -229,6 +242,7 @@ fn a_wall_thinner_than_part_of_a_varying_rounding_rounds_its_inner_edge_where_th
             cavity: 4608.0 - (1.0 - PI / 4.0) * 18.0,
         },
     ];
+    rows.extend([2.0, 2.05, 2.1, 2.5, 4.0].map(straight_to));
     let mut faults = Vec::new();
     for row in rows {
         let mut k = Kernel::new();

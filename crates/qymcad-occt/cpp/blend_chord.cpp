@@ -1,9 +1,9 @@
 // THE ROUNDING BY A CHORD: `qym_chord_rounding`, the radius law that keeps the width of a rounding across its edge -
 // the distance between the lines where it touches its two faces - at the chord asked. Between faces whose normals stand
 // phi apart, a ball of radius R touches them a chord 2 R sin(phi / 2) apart; along an edge whose angle changes the
-// radius follows it, laid at `CHORD_POINTS` along each edge of the rounding. On curved faces the ball touches away from
-// the edge, where the normals are not those at the edge: the rounding is built, its chord measured across it at the
-// same points, and the radii corrected by the share they missed, at most `CHORD_PASSES` times.
+// radius follows it, laid at `QYM_LAW_POINTS` along each edge of the rounding. On curved faces the ball touches away
+// from the edge, where the normals are not those at the edge: the rounding is built, its chord measured across it at
+// the same points, and the radii corrected by the share they missed, at most `CHORD_PASSES` times.
 
 #include "build.hpp"
 
@@ -27,12 +27,6 @@
 
 namespace {
 
-/// The points the law of a radius is laid at along each edge, its ends included: 32 spans. With them and the
-/// corrections, a chord of 4 along the ellipse where a plane at 30 deg cuts a cylinder of R20 holds to a thousandth at
-/// eight turns round it, and along the four tangent edges of the cut of an obround to -0.06 .. +0.03 per cent at 34
-/// stations, its joins and their approaches included (`a_rounding_by_a_chord_keeps_its_width_across_its_edge`; the
-/// fork reads the law at the point of the elspine it was laid at, `ChFiDS_FilSpine::ComputeLaw`).
-constexpr int CHORD_POINTS = 33;
 /// How many times the radii are corrected by the chord measured: along a chain of tangent edges the first build is laid
 /// in pieces (its lines as cylinders) and the next walked as one, so the corrections settle from the third.
 constexpr int CHORD_PASSES = 5;
@@ -87,8 +81,8 @@ QymChordLaid laid_on(ChordEdge& one, const QymShapeAncestors& e2f, double chord)
     one.first = a;
     one.second = b;
     const BRepAdaptor_Curve curve(one.edge);
-    for (int i = 0; i < CHORD_POINTS; ++i) {
-        const double t = parameter_at(curve, one.edge, static_cast<double>(i) / (CHORD_POINTS - 1));
+    for (int i = 0; i < QYM_LAW_POINTS; ++i) {
+        const double t = parameter_at(curve, one.edge, static_cast<double>(i) / (QYM_LAW_POINTS - 1));
         const std::optional<double> apart = qym_faces_apart(one.edge, a, b, t);
         if (!apart) return QymChordLaid::NoNormals;
         if (std::cos(*apart) > QYM_SMOOTH_COSINE) return QymChordLaid::FacesTangent;
@@ -124,9 +118,9 @@ bool one_radius(const std::vector<ChordEdge>& edges) {
 /// The law of every edge of `edges` laid on `mk`.
 void lay(BRepFilletAPI_MakeFillet& mk, const std::vector<ChordEdge>& edges) {
     for (const ChordEdge& one : edges) {
-        NCollection_Array1<gp_Pnt2d> law(1, CHORD_POINTS);
-        for (int i = 0; i < CHORD_POINTS; ++i)
-            law.SetValue(i + 1, gp_Pnt2d(static_cast<double>(i) / (CHORD_POINTS - 1), one.radii[i]));
+        NCollection_Array1<gp_Pnt2d> law(1, QYM_LAW_POINTS);
+        for (int i = 0; i < QYM_LAW_POINTS; ++i)
+            law.SetValue(i + 1, gp_Pnt2d(static_cast<double>(i) / (QYM_LAW_POINTS - 1), one.radii[i]));
         mk.SetRadius(law, one.contour, one.index);
     }
 }

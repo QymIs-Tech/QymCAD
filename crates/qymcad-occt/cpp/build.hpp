@@ -20,6 +20,13 @@
 QymStatus qym_chain_build(const QymContext& cx, const gp_Ax3& plane, const QymWire& wire, QymFaceRole role,
                           QymBuiltLoop& out);
 
+/// THE POINTS A LAW OF A RADIUS IS LAID AT ALONG AN EDGE, its ends included: 32 spans - a rounding by a chord, the ramp
+/// of a run-out, the inner rounding of a wall. With them and the corrections, a chord of 4 along the ellipse where a
+/// plane at 30 deg cuts a cylinder of R20 holds to a thousandth at eight turns round it, and along the four tangent
+/// edges of the cut of an obround to -0.06 .. +0.03 per cent at 34 stations, its joins and their approaches included
+/// (the fork reads the law at the point of the elspine it was laid at, `ChFiDS_FilSpine::ComputeLaw`).
+constexpr int QYM_LAW_POINTS = 33;
+
 /// What sweeps one face of a profile into a solid: the builder, built; or the refusal of the step.
 using QymIslandSweep = std::function<QymStatus(const TopoDS_Face& face, std::unique_ptr<BRepPrimAPI_MakeSweep>& made)>;
 

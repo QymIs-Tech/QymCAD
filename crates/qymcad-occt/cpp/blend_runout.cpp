@@ -20,9 +20,6 @@
 
 namespace {
 
-/// The points the law of a radius is laid at along an end edge, its ends included: 32 spans, as the rounding by a
-/// chord.
-constexpr int RUN_POINTS = 33;
 /// The most of one edge a ramp runs over where both ends of a contour of one edge run out: half of it, so the two meet
 /// at its middle at the full radius.
 constexpr double BOTH_ENDS = 0.5;
@@ -82,9 +79,9 @@ struct Ramp {
 
 /// The law of `radius` along an edge, ramped down to zero at the ends `ramp` names.
 NCollection_Array1<gp_Pnt2d> ramp_law(double radius, const Ramp& ramp) {
-    NCollection_Array1<gp_Pnt2d> law(1, RUN_POINTS);
-    for (int i = 0; i < RUN_POINTS; ++i) {
-        const double x = static_cast<double>(i) / (RUN_POINTS - 1);
+    NCollection_Array1<gp_Pnt2d> law(1, QYM_LAW_POINTS);
+    for (int i = 0; i < QYM_LAW_POINTS; ++i) {
+        const double x = static_cast<double>(i) / (QYM_LAW_POINTS - 1);
         double r = radius;
         if (ramp.at_start) r *= qym_smooth_step(x / ramp.over);
         if (ramp.at_end) r *= qym_smooth_step((1.0 - x) / ramp.over);

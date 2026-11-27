@@ -18,7 +18,7 @@ use crate::contract::merges::up;
 const UP: Vec3 = Vec3 { x: 0.0, y: 0.0, z: 1.0 };
 
 /// The chains of the walls: one row per released check.
-const SHELLS: [Chain; 15] = [
+const SHELLS: [Chain; 16] = [
     Chain { name: "a shelled and patterned part", build: shelled_then_patterned },
     Chain { name: "a shelled revolve", build: shelled_revolve },
     Chain { name: "a shell after a pattern", build: shell_after_a_pattern },
@@ -34,6 +34,7 @@ const SHELLS: [Chain; 15] = [
     Chain { name: "a chamfer on a shell-born edge", build: chamfer_on_a_rim },
     Chain { name: "a shell after a draft", build: shell_after_a_draft },
     Chain { name: "a draft on a shelled revolve", build: draft_on_a_shelled_revolve },
+    Chain { name: "a shell over a varying rounding", build: shell_over_a_varying_rounding },
 ];
 
 /// The topmost face of `body` looking up.
@@ -51,6 +52,44 @@ fn tops(n: &mut Named, body: u64) -> Vec<NameId> {
 fn end_at(n: &mut Named, body: u64, y: f64) -> Result<NameId, Broke> {
     n.face_by(body, &|f| (f.normal.get().y.abs() > 0.99 && (f.at.y - y).abs() < 1e-6).then_some(0.0))
         .ok_or(Broke::Missing("the end of the ring"))
+}
+
+/// The chain of a shell over a varying rounding: a block of 20 whose upright edge at its far corner is rounded R1 at
+/// the bottom to R3 at the top, walled 2 inward from its top; the face of the inner rounding, where the rounding was
+/// thicker than the wall, is picked by its name - the wall of the rounding taken off, named after it.
+fn shell_over_a_varying_rounding(n: &mut Named, e: Edit) -> Result<(), Broke> {
+    let body = n.stock(Vec3 { x: 20.0, y: 20.0, z: 20.0 }, e)?;
+    let x = 20.0 + e.grow;
+    let upright = n.edge_at(body, Point3 { x, y: 20.0, z: 10.0 });
+    let radius = |z: f64, mm: f64| qymcad_kernel_port::RadiusAt {
+        at: Point3 { x, y: 20.0, z },
+        radius: qymcad_math::Length::mm(mm),
+    };
+    let work = qymcad_kernel_port::Work::Fillet(qymcad_kernel_port::FilletAsk {
+        spans: Vec::new(),
+        partial: qymcad_kernel_port::FilletPartial::Whole,
+        overflow: qymcad_kernel_port::BlendOverflow::KeepEdge,
+        edges: qymcad_kernel_port::EdgeChoice::Named { edges: vec![upright] },
+        radius: qymcad_kernel_port::FilletRadius::Varied {
+            default: qymcad_math::Length::mm(2.0),
+            at: vec![radius(0.0, 1.0), radius(20.0, 3.0)],
+            along: Vec::new(),
+            transition: qymcad_kernel_port::RadiusTransition::Straight,
+        },
+        chain: qymcad_kernel_port::ChainReach::Tangent,
+        corner: qymcad_kernel_port::FilletCorner::Ball,
+        section: qymcad_kernel_port::FilletSection::Circular,
+    });
+    let sources = super::kit::picks(&[upright]);
+    let rounded = n.on(body, super::kit::Step { work, intent: qymcad_kernel_port::Intent::ChangesFaces, sources })?;
+    let open = top(n, rounded)?;
+    let walled = n.on(rounded, shell(vec![open], 2.0))?;
+    // the inner rounding: a curved face inside the cavity, near the far upright corner
+    n.face_by(walled, &|f| {
+        (f.kind != qymcad_kernel_port::SurfaceKind::Plane && f.at.x < x - 1.5 && f.at.x > x - 4.0).then_some(-f.at.z)
+    })
+    .ok_or(Broke::Missing("the inner rounding"))?;
+    Ok(())
 }
 
 /// The chain of a shelled and patterned part.

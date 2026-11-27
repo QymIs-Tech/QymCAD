@@ -3,6 +3,10 @@
 // station along it, so the wall keeps its thickness round the inner edge. The one job owned here: that inner rounding.
 
 #include <BRepAdaptor_Curve.hxx>
+#include <TopoDS_Compound.hxx>
+#include <BRep_Builder.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepAlgoAPI_Splitter.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRep_Tool.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
@@ -18,16 +22,31 @@
 #include <vector>
 
 #include "common.hpp"
+#include "build.hpp"
 #include "shell.hpp"
 
 namespace {
 
-/// The stations along an inner edge its law of the radius is read at: the 33 points a law of a run-out or a chord lays.
-constexpr int QYM_INNER_STATIONS = 33;
+/// A rounding the wall swallowed, the sides it joined, its inner edge in the wall, and the label the face of that
+/// edge's rounding takes; none where the rounding had no name.
+struct InnerEdge {
+    TopoDS_Face face;
+    QymShapeList sides;
+    TopoDS_Edge edge;
+    std::optional<QymLabel> label;
+};
 
-/// The least radius left (r - t) an inner edge is rounded at, mm: under it the station is sharp. TO MEASURE at the
-/// first run: the least radius the walk of the kernel rounds a straight edge between two planes at, ended square.
-constexpr double QYM_INNER_FLOOR = 0.05;
+/// An inner edge rounded and the label its face takes.
+struct InnerLabel {
+    TopoDS_Edge edge;
+    QymLabel label;
+};
+
+/// The least radius left (r - t) an inner edge is rounded at, mm: the edge is cut where the radius left comes down to
+/// it, and the piece under it stays sharp. The walk of the kernel rounds the top edge of a block of 10 by a straight
+/// law from f at one end to 1 at the other, sound, down to f = 1e-4 (999.284573 mm^3 against 999.284660 at nought); at
+/// 1e-3 the rounding left out where it vanishes is under 1e-9 mm^3.
+constexpr double QYM_INNER_FLOOR = 1e-3;
 
 /// Where a rolling ball touches a side of a rounding: the point, and the side's normal out of the body there.
 struct Contact {
@@ -106,13 +125,18 @@ InnerRounded qym_inner_rounded(const QymContext& cx, const InnerAsk& ask) {
     const double t = std::abs(ask.walls.offset);
     QymShapeAncestors faces_of;
     TopExp::MapShapesAndAncestors(body.shape, TopAbs_EDGE, TopAbs_FACE, faces_of);
-    BRepFilletAPI_MakeFillet fillet(ask.walled.shape);
-    uint32_t laid = 0;
+    // THE INNER EDGES AND WHERE THEIR ROUNDING VANISHES: the edge between the walls of the two faces each rounding
+    // joined, and the points along it where the radius left, r - t, comes down to the floor
+    std::vector<InnerEdge> inner;
+    BRep_Builder builder;
+    TopoDS_Compound cuts;
+    builder.MakeCompound(cuts);
+    bool cut = false;
     for (QymShapeList::Iterator it(ask.rounds); it.More(); it.Next()) {
         const TopoDS_Face face = TopoDS::Face(it.Value());
-        // the two faces the rounding joined, by their labels: its sides, not its ends
+        // the two faces the rounding joined, by their labels: its sides, not its ends; the pieces of a chain of
+        // roundings running on into each other are roundings taken off too, no sides
         std::vector<QymLabel> beside;
-        // the pieces of a chain of roundings running on into each other are roundings taken off too, no sides
         QymShapeList sides;
         const QymShapeList touching = qym_rounding_sides(cx, faces_of, face);
         for (QymShapeList::Iterator f(touching); f.More(); f.Next())
@@ -127,33 +151,88 @@ InnerRounded qym_inner_rounded(const QymContext& cx, const InnerAsk& ask) {
         if (beside.size() != 2) continue;
         const TopoDS_Edge edge = inner_edge(ask.walled, beside[0], beside[1]);
         if (edge.IsNull()) continue;
-        // the radius left at each station along the inner edge
-        BRepAdaptor_Curve curve(edge);
-        NCollection_Array1<gp_Pnt2d> law(1, QYM_INNER_STATIONS);
-        double most = 0.0;
-        bool read = true;
-        for (int i = 0; i < QYM_INNER_STATIONS; ++i) {
-            const double share = static_cast<double>(i) / (QYM_INNER_STATIONS - 1);
-            const double along = curve.FirstParameter() + share * (curve.LastParameter() - curve.FirstParameter());
-            const gp_Pnt at = curve.Value(along);
-            const std::optional<double> r = radius_at(face, sides, at, cx.tolerances.parallel);
-            if (!r) {
-                read = false;
-                break;
+        const BRepAdaptor_Curve curve(edge);
+        std::optional<double> before;
+        double at_before = curve.FirstParameter();
+        for (int i = 0; i < QYM_LAW_POINTS; ++i) {
+            const double along = curve.FirstParameter() + static_cast<double>(i) / (QYM_LAW_POINTS - 1) *
+                                                              (curve.LastParameter() - curve.FirstParameter());
+            const std::optional<double> r = radius_at(face, sides, curve.Value(along), cx.tolerances.parallel);
+            if (!r) break;
+            const double left = *r - t;
+            // a station past the floor beside one under it: the edge is cut where the radius left crosses it
+            if (before && (*before - QYM_INNER_FLOOR) * (left - QYM_INNER_FLOOR) < 0.0) {
+                const double share = (QYM_INNER_FLOOR - *before) / (left - *before);
+                builder.Add(cuts,
+                            BRepBuilderAPI_MakeVertex(curve.Value(at_before + share * (along - at_before))).Vertex());
+                cut = true;
             }
-            // where the rounding was no thicker than the wall the edge keeps the least radius the walk takes: sharp
-            // but for (1 - pi/4) floor^2 a millimetre of it (2.7e-3 mm^3 over an edge of 5 at 0.05)
-            const double left = std::max(*r - t, QYM_INNER_FLOOR);
-            most = std::max(most, left);
-            law(i + 1) = gp_Pnt2d(share, left);
+            before = left;
+            at_before = along;
         }
-        // rounded where some of the edge keeps a radius of its own; an edge sharp all along stays sharp
-        if (!read || most <= QYM_INNER_FLOOR) continue;
-        fillet.Add(edge);
-        fillet.SetRadius(law, fillet.NbContours(), 1);
-        ++laid;
+        const QymLabel* rounding = body.faces.Seek(face);
+        const std::optional<QymLabel> label =
+            rounding != nullptr && rounding->kind == QymLabelKind::Named
+                ? std::optional<QymLabel>(qym_role_after(QymFaceRole::ShellWall, 0, 0, rounding->name))
+                : std::nullopt;
+        inner.push_back(InnerEdge{face, sides, edge, label});
     }
     InnerRounded out;
+    if (inner.empty()) return out;
+    // THE WALL CUT AT THOSE POINTS, its labels carried: the piece of an inner edge where the rounding was no thicker
+    // than the wall stays sharp, as a pro-CAD's inner rounding vanishes there
+    BRepAlgoAPI_Splitter split;
+    std::unique_ptr<QymShape> cut_wall;
+    if (cut) {
+        QymShapeList arguments;
+        arguments.Append(ask.walled.shape);
+        QymShapeList tools;
+        tools.Append(cuts);
+        qym_configure(split, cx);
+        split.SetArguments(arguments);
+        split.SetTools(tools);
+        split.Build();
+        if (split.IsDone() && !split.HasErrors() && !split.Shape().IsNull()) {
+            QymBuilderHistory history(split);
+            QymResultSpec spec;
+            spec.operands.push_back(QymOperand{&ask.walled, QymCarry::Everything, "shell/inner cut"});
+            cut_wall = qym_result(history, split.Shape(), spec);
+        }
+    }
+    const QymShape& base = cut_wall ? *cut_wall : ask.walled;
+    BRepFilletAPI_MakeFillet fillet(base.shape);
+    uint32_t laid = 0;
+    // each piece rounded with the label its face takes: the wall of the rounding taken off, after its name
+    std::vector<InnerLabel> labels;
+    for (const InnerEdge& one : inner) {
+        QymShapeList pieces;
+        if (cut_wall) pieces = split.Modified(one.edge);
+        if (pieces.IsEmpty()) pieces.Append(one.edge);
+        for (QymShapeList::Iterator p(pieces); p.More(); p.Next()) {
+            const TopoDS_Edge piece = TopoDS::Edge(p.Value());
+            // the radius left at each station along the piece
+            const BRepAdaptor_Curve curve(piece);
+            NCollection_Array1<gp_Pnt2d> law(1, QYM_LAW_POINTS);
+            double most = 0.0;
+            bool read = true;
+            for (int i = 0; i < QYM_LAW_POINTS && read; ++i) {
+                const double share = static_cast<double>(i) / (QYM_LAW_POINTS - 1);
+                const double along = curve.FirstParameter() + share * (curve.LastParameter() - curve.FirstParameter());
+                const std::optional<double> r =
+                    radius_at(one.face, one.sides, curve.Value(along), cx.tolerances.parallel);
+                read = r.has_value();
+                const double left = r ? std::max(*r - t, QYM_INNER_FLOOR) : QYM_INNER_FLOOR;
+                most = std::max(most, left);
+                law(i + 1) = gp_Pnt2d(share, left);
+            }
+            // rounded where the piece keeps a radius of its own past the floor; a piece under it stays sharp
+            if (!read || most <= QYM_INNER_FLOOR + cx.tolerances.same_point) continue;
+            fillet.Add(piece);
+            fillet.SetRadius(law, fillet.NbContours(), 1);
+            ++laid;
+            if (one.label) labels.push_back(InnerLabel{piece, *one.label});
+        }
+    }
     out.asked = laid;
     if (laid == 0) return out;
     try {
@@ -166,7 +245,19 @@ InnerRounded qym_inner_rounded(const QymContext& cx, const InnerAsk& ask) {
     QymBuilderHistory history(fillet);
     QymResultSpec spec = ask.spec;
     spec.operands.clear();
-    spec.operands.push_back(QymOperand{&ask.walled, QymCarry::Everything, "shell/inner rounding"});
+    spec.operands.push_back(QymOperand{&base, QymCarry::Everything, "shell/inner rounding"});
+    // the face of an inner rounding is the wall of the rounding the wall swallowed: named after it, as a wall is named
+    // after its outer face, so it is told apart and picked by its name; the recipe of the wall goes on before it
+    const QymRecipe walls = ask.spec.recipe;
+    spec.recipe = [&](QymShape& made, QymCounters& next) {
+        if (walls) walls(made, next);
+        for (const InnerLabel& one : labels) {
+            uint32_t piece = 0;
+            for (QymShapeList::Iterator f(fillet.Generated(one.edge)); f.More(); f.Next())
+                if (!f.Value().IsNull() && f.Value().ShapeType() == TopAbs_FACE)
+                    qym_give_piece(made, f.Value(), one.label, piece);
+        }
+    };
     out.made = qym_result(history, fillet.Shape(), spec);
     return out;
 }
