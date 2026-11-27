@@ -9,7 +9,7 @@ use std::f64::consts::PI;
 
 use qymcad_kernel_port::{
     Answer, BodyKey, ChainReach, Combine, EdgeChoice, FilletAsk, FilletCorner, FilletRadius, FilletSection, Intent,
-    LandingNote, PrimitiveAsk, PrimitiveShape, Question, RadiusAt, Validity, Work,
+    PrimitiveAsk, PrimitiveShape, Question, RadiusAt, Validity, Work,
 };
 use qymcad_math::{Length, Placement, Point3, Relative, Vec3};
 
@@ -150,7 +150,7 @@ fn sized_profiles() -> Vec<Profile> {
 /// EVERY WAY A ROUNDING IS SIZED KEEPS ITS PROFILE: the top front edge of the block rounded with a conic and with the
 /// curve continuous in curvature, sized by a chord of 2 sqrt 2 across its right angle and by a radius of 2 at both its
 /// ends, takes off what the same curve at the radius takes; an edge of a tee of two cylinders of R5 rounded R2 with
-/// either curve runs out where the crossing goes on from it and lands sound.
+/// either curve lands sound at its radius to where the crossing goes on from it, saying nothing.
 #[test]
 fn a_rounding_keeps_its_profile_on_every_way_it_is_sized() {
     let mut off = Vec::new();
@@ -201,17 +201,17 @@ fn a_rounding_keeps_its_profile_on_every_way_it_is_sized() {
             section: profile.section,
         });
         match t.apply(Ask::on(Lands { body: ROUNDED, from: BODY }, work, Intent::ChangesFaces)) {
-            Ok(landed) if landed.notes.iter().any(|n| matches!(n, LandingNote::RanOut { .. })) => {
+            Ok(landed) if landed.notes.is_empty() => {
                 let sound = matches!(
                     t.ask(&Question::Validity { body: BodyKey::from_bits(ROUNDED) }),
                     Answer::Validity(Validity::Sound)
                 );
                 if !sound {
-                    off.push(format!("{:?} on the tee: run out, not sound", profile.section));
+                    off.push(format!("{:?} on the tee: not sound", profile.section));
                 }
             }
             other => off.push(format!(
-                "{:?} on the tee: {:?}, not run out",
+                "{:?} on the tee: {:?}, not landed as asked",
                 profile.section,
                 other.map(|l| l.notes).map_err(|r| r.reason)
             )),
@@ -254,12 +254,14 @@ fn a_rounding_running_onto_an_edge_keeps_its_profile() {
     let base = k.edge(BOSSED, Point3 { x: 20.0, y: 11.0, z: 5.0 });
     let before = k.volume(BOSSED);
     let mut off = Vec::new();
+    // the volumes as the ball rolled on the plate's edge builds them: the ball through the edge, its section in the
+    // plane of its radii (a circle in the plane of the guide stood off the envelope where the edge runs off the guide)
     let sections = [
-        Stood { section: FilletSection::Conic { rho: Relative { share: 0.3 } }, adds: 37.2696 },
-        Stood { section: FilletSection::Circular, adds: 28.0975 },
-        Stood { section: FilletSection::Conic { rho: Relative { share: 0.5 } }, adds: 21.8041 },
-        Stood { section: FilletSection::Conic { rho: Relative { share: 0.7 } }, adds: 9.4802 },
-        Stood { section: G2, adds: 27.9848 },
+        Stood { section: FilletSection::Conic { rho: Relative { share: 0.3 } }, adds: 37.2924 },
+        Stood { section: FilletSection::Circular, adds: 28.1067 },
+        Stood { section: FilletSection::Conic { rho: Relative { share: 0.5 } }, adds: 21.8082 },
+        Stood { section: FilletSection::Conic { rho: Relative { share: 0.7 } }, adds: 9.4831 },
+        Stood { section: G2, adds: 27.9936 },
     ];
     for Stood { section, adds } in sections {
         let work = Work::Fillet(FilletAsk {

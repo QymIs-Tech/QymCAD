@@ -552,19 +552,26 @@ std::optional<double> width_along(const TopoDS_Face& face, const TopoDS_Edge& ed
     return through_itself ? 0.5 * in : in;
 }
 
+/// The least room of an edge measured at stations, and the face that holds it.
+struct StationRoom {
+    double largest;
+    TopoDS_Face narrow;
+};
+
 /// THE ROOM OF A ROUNDING OF AN EDGE THAT IS NO STRAIGHT LINE BETWEEN PLANES, measured at stations along it: at each,
 /// the width of each face beside it along the direction into it, over tan(phi/2) of the angle phi between their
 /// normals - where a rounding of radius r touches each face r tan(phi/2) from the edge; the least of every station and
-/// face. None where no width is measured: a face curved across the ray, or no face beside it ending.
-std::optional<double> room_by_stations(const TopoDS_Edge& edge, const QymShapeAncestors& faces_of, double reach,
-                                       double tol) {
+/// face, with the face that holds it. None where no width is measured: a face curved across the ray, or no face beside
+/// it ending.
+std::optional<StationRoom> room_by_stations(const TopoDS_Edge& edge, const QymShapeAncestors& faces_of, double reach,
+                                            double tol) {
     if (!qym_bladeable(edge, faces_of)) return std::nullopt;
     const QymShapeList& faces = faces_of.FindFromKey(edge);
     const TopoDS_Face first = TopoDS::Face(faces.First());
     const TopoDS_Face second = TopoDS::Face(faces.Last());
     const BRepAdaptor_Curve curve(edge);
     const double length = GCPnts_AbscissaPoint::Length(curve);
-    std::optional<double> least;
+    std::optional<StationRoom> least;
     for (const double share : QYM_ROOM_STATIONS) {
         const double t = curve.FirstParameter() + share * (curve.LastParameter() - curve.FirstParameter());
         gp_Pnt at;
@@ -584,10 +591,17 @@ std::optional<double> room_by_stations(const TopoDS_Edge& edge, const QymShapeAn
             const std::optional<double> width = width_along(face, edge, at, into, reach, tol);
             if (!width) continue;
             const double room = *width / touch;
-            if (!least || room < *least) least = room;
+            if (!least || room < least->largest) least = StationRoom{room, face};
         }
     }
     return least;
+}
+
+/// The name of `face` of `body` told to the person: a face named by a role carries its source's name, so only a face
+/// of its own name is told; nothing (0) otherwise.
+QymName own_name(const QymShape& body, const TopoDS_Face& face) {
+    const QymLabel* label = body.faces.Seek(face);
+    return label != nullptr && label->kind == QymLabelKind::Named ? label->name : QymName{0};
 }
 
 }  // namespace
@@ -644,9 +658,7 @@ extern "C" QymStatus qym_blend_room(const QymContext* cx, const QymBlendLimitAsk
                         shared += touch_of(corners[j], 1.0);
                 if (w.width / shared < largest) {
                     largest = w.width / shared;
-                    // a face named by a role carries its source's name: only a face of its own name is told
-                    const QymLabel* label = body.faces.Seek(face);
-                    narrow = label != nullptr && label->kind == QymLabelKind::Named ? label->name : QymName{0};
+                    narrow = own_name(body, face);
                 }
             }
             if (std::isfinite(largest)) rooms[i] = QymRoomOut{QymRoomTag::Holds, largest, narrow};
@@ -659,8 +671,8 @@ extern "C" QymStatus qym_blend_room(const QymContext* cx, const QymBlendLimitAsk
         const double reach = box.IsVoid() ? 0.0 : QYM_ROOM_REACH * std::sqrt(box.SquareExtent());
         for (size_t i = 0; i < count && reach > 0.0; ++i) {
             if (cornered[i] != 0 || edges[i].IsNull()) continue;
-            const std::optional<double> room = room_by_stations(edges[i], faces_of, reach, tol);
-            if (room) rooms[i] = QymRoomOut{QymRoomTag::Holds, *room, QymName{0}};
+            const std::optional<StationRoom> room = room_by_stations(edges[i], faces_of, reach, tol);
+            if (room) rooms[i] = QymRoomOut{QymRoomTag::Holds, room->largest, own_name(body, room->narrow)};
         }
         return qym_ok();
     });

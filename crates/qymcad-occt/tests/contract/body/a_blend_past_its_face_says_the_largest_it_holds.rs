@@ -1,17 +1,18 @@
-//! A ROUNDING PAST ITS FACE ROLLS ON ITS FAR EDGE OR SAYS THE LARGEST IT HOLDS: a rounding r of a straight edge between
-//! two planes touches each face r / tan(angle / 2) off the edge, so a face w wide across it holds up to w tan(angle /
-//! 2) on its surface, and two parallel edges asked on one face share its width. Kept on its edge (and left to itself,
-//! which tries the edge first) a rounding wider than its face rolls on the far edge of the face, the face eaten whole:
-//! one edge of the top of a wall 2 thick R2.02 keeps 382.490747 of its 400, an edge of a block of 10 R12, past both far
+//! A ROUNDING PAST ITS FACE ROLLS ON ITS FAR EDGE OR CARRIES ITS BALL PAST IT: a rounding r of a straight edge between
+//! two planes touches each face r / tan(angle / 2) off the edge, so a face w wide across it holds w tan(angle / 2) on
+//! its surface, and two parallel edges asked on one face share its width. Kept on its edge (and left to itself, which
+//! tries the edge first) a rounding wider than its face rolls on the far edge of the face, the face eaten whole: one
+//! edge of the top of a wall 2 thick R2.02 keeps 382.490747 of its 400, an edge of a block of 10 R12, past both far
 //! edges, 721.832174. Kept on its surface the wall's edge is cut by the back face beyond its top (382.486787 kept) and
-//! the block's, past both its faces, by its bottom and its back (693.204930 kept); both edges of the wall R1.01
-//! cross on any way and say 1 each; the upright edge at the 60 deg corner of a prism on a parallelogram, its short side
-//! 2, says up to 2 tan(30 deg) on its surface and lands kept on its edge. At the largest itself the rounding lands, and
-//! a hair past it lands, stepped back on its surface and rolled kept on its edge. The top front edge of the upper of
-//! two steps is not bounded by the corner of the step its front face goes on past. A concave edge holds as a convex one
-//! does: one edge of the bottom of a slot 4 wide and 3 deep R4.01 kept on its surface grows the top over the slot
-//! (1914.075798 kept); kept on its edge it rolls from the air on the top of the wall (1910.197446 kept). Both edges of the bottom past 2 meet in a
-//! ridge (1897.340256), and both top edges of a wall 2 thick past 1 likewise (391.243393), on any way.
+//! the block's, past both its faces, by its bottom and its back (693.204930 kept). The upright edge at the 60 deg
+//! corner of a prism on a parallelogram, its short side 2, a hair past 2 tan(30 deg) lands on any way: rolled on its
+//! far edge (337.098652 kept) and, on its surface, the ball carried past the far edge (337.095255 kept); three times
+//! past, 322.639474 and 287.998458. At the largest itself the rounding lands, and a hair past it lands, stepped back on
+//! its surface and rolled kept on its edge. The top front edge of the upper of two steps is not bounded by the corner
+//! of the step its front face goes on past. A concave edge holds as a convex one does: one edge of the bottom of a
+//! slot 4 wide and 3 deep R4.01 kept on its surface grows the top over the slot (1914.075798 kept); kept on its edge
+//! it rolls from the air on the top of the wall (1910.197446 kept). Both edges of the bottom past 2 meet in a ridge
+//! (1897.340256), and both edges of the top of a wall 2 thick R1.01 likewise (391.243393), on any way.
 
 use std::f64::consts::PI;
 
@@ -54,8 +55,6 @@ enum Body {
 /// What a row must come to.
 #[derive(Clone, Copy, Debug)]
 enum Comes {
-    /// Refused, every edge asked taking up to this radius.
-    TakesUpTo(f64),
     /// Lands.
     Lands,
     /// Lands sound, keeping this volume of the body, mm^3.
@@ -91,6 +90,17 @@ const SLOT_TOOL: u64 = 5;
 /// The upright edge at the acute corner of the leaning prism.
 const ACUTE: Point3 = Point3 { x: 0.0, y: 0.0, z: 5.0 };
 
+/// The leaning prism rounded a hair past its short side rolled on the short side's far edge, mm^3.
+const LEANING_PAST_ROLLED: f64 = 337.098_652;
+/// The leaning prism rounded a hair past its short side kept on the short side's surface carried on past its far
+/// edge, the ball rolled sound: 3.4e-3 mm^3 less than rolled on the edge, mm^3.
+const LEANING_PAST_CUT: f64 = 337.095_255;
+
+/// The leaning prism rounded three times past its short side rolled on the short side's far edge, mm^3.
+const LEANING_THRICE_ROLLED: f64 = 322.639_474;
+/// The leaning prism rounded three times past its short side kept on the short side's surface, mm^3.
+const LEANING_THRICE_CUT: f64 = 287.998_458;
+
 /// The largest rounding the short side of the leaning prism holds at its 60 deg corner: 2 tan(30 deg).
 fn leaning_largest() -> f64 {
     2.0 * (PI / 6.0).tan()
@@ -100,7 +110,7 @@ fn rows() -> Vec<Row> {
     let mut rows = Vec::new();
     for overflow in [BlendOverflow::KeepEdge, BlendOverflow::Auto, BlendOverflow::KeepSurface] {
         let surface = overflow == BlendOverflow::KeepSurface;
-        // past its face: rolled on the far edge, or on its surface the largest the face holds
+        // past its face: rolled on the far edge, or on its surface the ball carried on past it
         // past one face, or past both of a convex edge: rolled on the far edge kept on its edge, cut by the face
         // beyond each far edge kept on its surface
         let past_one = |rolled: f64, cut: f64| Comes::LandsKeeping(if surface { cut } else { rolled });
@@ -136,7 +146,15 @@ fn rows() -> Vec<Row> {
                 at: &[ACUTE],
                 radius: 1.01 * leaning_largest(),
                 overflow,
-                comes: if surface { Comes::TakesUpTo(leaning_largest()) } else { Comes::Lands },
+                comes: Comes::LandsKeeping(if surface { LEANING_PAST_CUT } else { LEANING_PAST_ROLLED }),
+            },
+            Row {
+                name: "the acute upright of the leaning prism three times past its short side",
+                body: Body::Leaning,
+                at: &[ACUTE],
+                radius: 3.0 * leaning_largest(),
+                overflow,
+                comes: Comes::LandsKeeping(if surface { LEANING_THRICE_CUT } else { LEANING_THRICE_ROLLED }),
             },
             Row {
                 name: "one edge of the wall R2",
@@ -273,7 +291,7 @@ fn made(k: &mut Kernel, body: Body) {
 }
 
 #[test]
-fn a_rounding_past_its_face_rolls_on_its_far_edge_or_says_the_largest_it_holds() {
+fn a_rounding_past_its_face_rolls_on_its_far_edge_or_carries_its_ball_past_it() {
     let mut faults = Vec::new();
     for row in rows() {
         let mut k = Kernel::new();
@@ -285,26 +303,21 @@ fn a_rounding_past_its_face_rolls_on_its_far_edge_or_says_the_largest_it_holds()
         }
         let landed = k.apply(Ask::on(Lands { body: OUT, from: BODY }, work, Intent::ChangesFaces));
         let name = format!("{} ({:?})", row.name, row.overflow);
-        let largest = match row.comes {
-            Comes::TakesUpTo(largest) => largest,
+        match row.comes {
             Comes::Lands => {
                 if let Err(refused) = landed {
                     faults.push(format!("{name}: refused {:?}", refused.reason));
                 }
-                continue;
             }
-            Comes::LandsKeeping(kept) => {
-                match landed {
-                    Ok(_) => {
-                        let now = k.volume(OUT);
-                        if (now - kept).abs() > KEPT_WITHIN {
-                            faults.push(format!("{name}: keeps {now:.6}, not {kept:.6}"));
-                        }
+            Comes::LandsKeeping(kept) => match landed {
+                Ok(_) => {
+                    let now = k.volume(OUT);
+                    if (now - kept).abs() > KEPT_WITHIN {
+                        faults.push(format!("{name}: keeps {now:.6}, not {kept:.6}"));
                     }
-                    Err(refused) => faults.push(format!("{name}: refused {:?}", refused.reason)),
                 }
-                continue;
-            }
+                Err(refused) => faults.push(format!("{name}: refused {:?}", refused.reason)),
+            },
             Comes::NeverSaysUnder(least) => {
                 if let Err(refused) = &landed
                     && let RefusalReason::FilletRadiusTooBig { issues, .. } = &refused.reason
@@ -312,36 +325,7 @@ fn a_rounding_past_its_face_rolls_on_its_far_edge_or_says_the_largest_it_holds()
                 {
                     faults.push(format!("{name}: said {issues:?}, under {least}"));
                 }
-                continue;
             }
-        };
-        let Err(refused) = landed else {
-            faults.push(format!("{name}: landed"));
-            continue;
-        };
-        let RefusalReason::FilletRadiusTooBig { issues, .. } = &refused.reason else {
-            faults.push(format!("{name}: refused {:?}", refused.reason));
-            continue;
-        };
-        let said: Vec<Option<f64>> = issues
-            .iter()
-            .map(|i| match i.takes {
-                EdgeTakes::UpTo { radius } => Some(radius.mm),
-                EdgeTakes::Nothing { .. } => None,
-            })
-            .collect();
-        let right =
-            issues.len() == row.at.len() && said.iter().all(|r| r.is_some_and(|r| (r - largest).abs() <= SAID_WITHIN));
-        if !right {
-            faults.push(format!("{name}: said {said:?}, not {largest} for each edge"));
-        }
-        // the face too narrow is named, a face of the body beside the edge: the one the window lights at the refusal
-        let faces: Vec<NameId> = k.faces(BODY).into_iter().map(|f| f.name).collect();
-        if issues.iter().any(|i| !i.narrow.is_some_and(|face| faces.contains(&face))) {
-            faults.push(format!(
-                "{name}: the narrow faces said {:?}",
-                issues.iter().map(|i| i.narrow).collect::<Vec<_>>()
-            ));
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
@@ -399,8 +383,8 @@ fn halved_edge(k: &mut Kernel, on: HalvedOn) -> NameId {
 /// A ROUNDING OF A ROUND EDGE PAST ITS FACE SAYS THE LARGEST IT TAKES AS MEASURED: the rim of a boss of R5 on a plate,
 /// rounded R8, says its height, 3, where it is 3 high, and the radius of the boss, 5, where it is 8 high, within
 /// [`SAID_WITHIN`] - the width of each face beside the rim along the way into it over tan 45 deg, the top's across the
-/// disc halved, the rounding meeting itself. Reported behaviour: a round edge was measured by no width and halving
-/// said 2.9375 for 3.
+/// disc halved, the rounding meeting itself - and names the face too narrow, a face of the body. Reported behaviour:
+/// a round edge was measured by no width and halving said 2.9375 for 3.
 #[test]
 fn a_rounding_of_a_rim_past_its_side_says_the_largest_it_takes_as_measured() {
     let rows = [
@@ -425,6 +409,19 @@ fn a_rounding_of_a_rim_past_its_side_says_the_largest_it_takes_as_measured() {
             if (radius.mm - row.largest).abs() <= SAID_WITHIN);
         if !right {
             faults.push(format!("{}: said {said:?}, not {} as measured", row.name, row.largest));
+        }
+        // the face too narrow is named, the one the window lights at the refusal: the top of the boss where its radius
+        // bounds the rounding, its side - the face standing 5 off the axis - where its height does
+        let HalvedOn::Rim { height } = row.body else { continue };
+        let top = k.face(BODY, Vec3 { x: 0.0, y: 0.0, z: 1.0 }, Point3 { x: 0.0, y: 0.0, z: height });
+        let side = k.faces(BODY).into_iter().find(|f| (f.at.x.hypot(f.at.y) - 5.0).abs() < 1e-6).map(|f| f.name);
+        let named = |face: NameId| if height > row.largest { face == top } else { Some(face) == side };
+        if issues.iter().any(|i| !i.narrow.is_some_and(named)) {
+            faults.push(format!(
+                "{}: the narrow faces said {:?}",
+                row.name,
+                issues.iter().map(|i| i.narrow).collect::<Vec<_>>()
+            ));
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");

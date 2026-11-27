@@ -155,46 +155,19 @@ struct RefusedAsReleased {
 
 /// What the released program said of a node it refused.
 enum ReleasedSaid {
-    /// `FilletRadiusTooBig`: a rounding whose radius is too big for the edges it found.
-    RadiusTooBig(TooBig),
     /// `SourceBodyDeleted`: what the node was built on is deleted.
     BodyDeleted,
 }
 
-/// The numbers of a rounding too big: the radius asked, the edges refused, the most the edges found take, the smooth
-/// edges passed over.
-struct TooBig {
-    /// The radius asked, mm.
-    radius: f64,
-    /// How many edges were refused.
-    edges: f64,
-    /// Where the largest radius every edge found takes stands, mm.
-    up_to: Within,
-    /// How many smooth edges were passed over.
-    smooth: f64,
-}
-
-/// The nodes the released program refuses, and what this build says of them. The bridge's rounding R2:
-/// `FilletRadiusTooBig { radius: 2.0, 1 issue, smooth_skipped: 4 }` as released, the largest radius its edge takes
-/// said as the largest share of R2 the whole build takes: at least R1.4, which the kernel rounds that edge of that body
-/// at, and under R2, which it refuses (the released program said 0.5, the largest of the shares 0.5, 0.25 and 0.1 it
-/// tried). The axis of issue 239 on a face of a deleted body: `SourceBodyDeleted`.
-/// The cooler's rounding R1 the released program refuses for 13 of its 22 edges, having lost 9 drawn with other chords
-/// than the build that saved the file drew them; found within the bend of their lines, the rounding builds the body
-/// the file kept.
-const REFUSED_AS_RELEASED: [RefusedAsReleased; 2] = [
-    RefusedAsReleased {
-        file: "test_bridge_resize_body.qcad",
-        node: 679,
-        said: ReleasedSaid::RadiusTooBig(TooBig {
-            radius: 2.0,
-            edges: 1.0,
-            up_to: Within { least: 1.4, under: 2.0 },
-            smooth: 4.0,
-        }),
-    },
-    RefusedAsReleased { file: "issue-239/project.qcad", node: 254, said: ReleasedSaid::BodyDeleted },
-];
+/// The nodes the released program refuses, and what this build says of them: the axis of issue 239 on a face of a
+/// deleted body, `SourceBodyDeleted`. The bridge's rounding R2, refused by the released program
+/// (`FilletRadiusTooBig { radius: 2.0, 1 issue, smooth_skipped: 4 }`), lands in this build, the ball rolled on the
+/// true normals of its faces, its body within the slack of the one the file kept (48 862.1 against 48 903.2 mm^3).
+/// The cooler's rounding R1 the released program refuses for 13 of its 22 edges, having lost 9 drawn with other
+/// chords than the build that saved the file drew them; found within the bend of their lines, the rounding builds the
+/// body the file kept.
+const REFUSED_AS_RELEASED: [RefusedAsReleased; 1] =
+    [RefusedAsReleased { file: "issue-239/project.qcad", node: 254, said: ReleasedSaid::BodyDeleted }];
 
 /// The phrase of the key `key` in `phrase`: itself, or nested in its arguments.
 fn phrase_of<'p>(phrase: &'p Phrase, key: &str) -> Option<&'p Phrase> {
@@ -204,17 +177,6 @@ fn phrase_of<'p>(phrase: &'p Phrase, key: &str) -> Option<&'p Phrase> {
     phrase.args.iter().find_map(|arg| match &arg.value {
         Arg::Phrase(inner) => phrase_of(inner, key),
         Arg::Count(_) | Arg::Length(_) | Arg::Angle(_) | Arg::Number(_) | Arg::Text(_) | Arg::List(_) => None,
-    })
-}
-
-/// The number of the argument `name` of `phrase`.
-fn number_of(phrase: &Phrase, name: &str) -> Option<f64> {
-    phrase.args.iter().find(|arg| arg.name == name).and_then(|arg| match &arg.value {
-        Arg::Length(length) => Some(length.mm),
-        Arg::Angle(value) => Some(*value),
-        Arg::Number(m) => Some(m.value),
-        Arg::Count(c) => i32::try_from(*c).ok().map(f64::from),
-        Arg::Text(_) | Arg::Phrase(_) | Arg::List(_) => None,
     })
 }
 
@@ -232,27 +194,11 @@ fn datum_of(kind: &FeatureKind) -> Option<u64> {
     None
 }
 
-/// Whether `words` say what `released` said: the radius too big with the same numbers, or the input gone.
+/// Whether `words` say what `released` said: the input gone.
 fn says_as_released(words: &Phrase, released: &RefusedAsReleased) -> bool {
-    let numbers = match &released.said {
-        ReleasedSaid::BodyDeleted => return phrase_of(words, "rebuild-input-gone").is_some(),
-        ReleasedSaid::RadiusTooBig(numbers) => numbers,
-    };
-    let Some(too_big) = phrase_of(words, "kernel-fillet-radius-too-big") else { return false };
-    let takes = phrase_of(too_big, "kernel-fillet-takes-up-to");
-    let same = |a: Option<f64>, b: f64| a.is_some_and(|a| (a - b).abs() <= 1e-9);
-    same(number_of(too_big, "radius"), numbers.radius)
-        && same(number_of(too_big, "edges"), numbers.edges)
-        && same(number_of(too_big, "smooth"), numbers.smooth)
-        && takes
-            .and_then(|t| number_of(t, "radius"))
-            .is_some_and(|up_to| up_to >= numbers.up_to.least && up_to < numbers.up_to.under)
-}
-
-/// Where a number stands: at least `least`, under `under`.
-struct Within {
-    least: f64,
-    under: f64,
+    match released.said {
+        ReleasedSaid::BodyDeleted => phrase_of(words, "rebuild-input-gone").is_some(),
+    }
 }
 
 /// A body of a private sample whose kept mesh is not what the released program builds of the file: the bundle was
