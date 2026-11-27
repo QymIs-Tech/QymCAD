@@ -76,6 +76,7 @@ fn room_for_windows(ctx: &egui::Context) -> egui::Rect {
 /// It is held to the room below the menus (`room_for_windows`), and written down as a window (`front_window`).
 pub fn window<'open>(title: impl Into<egui::WidgetText>, id: egui::Id, ctx: &egui::Context) -> egui::Window<'open> {
     ctx.data_mut(|d| d.get_temp_mut_or_default::<Windows>(windows_id()).0.insert(id));
+    watch_the_input(ctx);
     egui::Window::new(title).id(id).constrain_to(room_for_windows(ctx))
 }
 
@@ -103,35 +104,70 @@ pub fn menu_over_windows(ctx: &egui::Context) -> bool {
 
 /// WHETHER A TEXT FIELD HELD THE KEYBOARD WHEN THE INPUT OF THIS PASS CAME, before egui read that input. egui lets go
 /// of a plain field on a bare Esc as the pass begins (`Focus::begin_pass`, egui 0.35 `memory/mod.rs:582`), so asked
-/// after that, a field being typed into looked like no field at all and its Esc closed the window around it. Read by a
-/// plugin in the hook egui calls before it takes the input in. The plugin is put in on the first ask and answers from
-/// the pass after, so this is asked every pass, not only on the pass Esc came.
+/// after that, a field being typed into looked like no field at all and its Esc closed the window around it.
 pub fn a_field_held_the_keyboard(ctx: &egui::Context) -> bool {
-    match ctx.data(|d| d.get_temp::<bool>(field_held_id())) {
-        Some(held) => held,
-        None => {
-            ctx.add_plugin(FieldWatch);
-            false
-        }
-    }
+    ctx.data(|d| d.get_temp::<Watched>(watched_id())).is_some_and(|w| w.field_held)
 }
 
-/// Writes down, before each pass takes its input, whether a text field had the keyboard.
-struct FieldWatch;
+/// WHETHER THE WINDOW `id` HOLDS THE PERSON'S ATTENTION: no press landed on the work - the view, a panel, a box at the
+/// geometry - since it came up or was last pressed in. A window kept open beside the view while modelling is left
+/// behind by the first press on the view, and Esc goes to the tool, the drag or the pick in hand, as with no window
+/// open; a press inside the window gives the windows their Esc back. A menu or a list pressed changes nothing.
+/// Reported behaviour: with Help or the parameters parked beside the view, every Esc meant for the work closed them.
+pub fn holds_the_attention(id: egui::Id, ctx: &egui::Context) -> bool {
+    !ctx.data(|d| d.get_temp::<Watched>(watched_id())).is_some_and(|w| w.left_behind.contains(&id))
+}
 
-impl egui::plugin::Plugin for FieldWatch {
+/// What `InputWatch` wrote down before the pass took its input.
+#[derive(Clone, Default)]
+struct Watched {
+    field_held: bool,
+    /// The windows shown when a press landed on the work, still shown since.
+    left_behind: std::collections::HashSet<egui::Id>,
+}
+
+/// Writes down, before each pass takes its input - while the layers are still the ones the person saw when pressing -
+/// whether a text field had the keyboard and which windows a press on the work left behind. Put in by `window`, so it
+/// watches from the pass after the first window is drawn.
+struct InputWatch;
+
+impl egui::plugin::Plugin for InputWatch {
     fn debug_name(&self) -> &'static str {
-        "the text field that held the keyboard"
+        "the keyboard and the presses the windows are owed"
     }
 
-    fn input_hook(&mut self, ctx: &egui::Context, _input: &mut egui::RawInput) {
-        let held = ctx.text_edit_focused();
-        ctx.data_mut(|d| d.insert_temp(field_held_id(), held));
+    fn input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
+        let field_held = ctx.text_edit_focused();
+        let windows = ctx.data(|d| d.get_temp::<Windows>(windows_id())).unwrap_or_default();
+        let shown: std::collections::HashSet<egui::Id> =
+            ctx.memory(|m| m.areas().visible_layer_ids().iter().filter(|l| l.order == egui::Order::Middle && windows.0.contains(&l.id)).map(|l| l.id).collect());
+        let mut left_behind = ctx.data(|d| d.get_temp::<Watched>(watched_id())).unwrap_or_default().left_behind;
+        // a window closed and opened again comes up in front of the person anew
+        left_behind.retain(|id| shown.contains(id));
+        let presses = input.events.iter().filter_map(|e| match e {
+            egui::Event::PointerButton { pos, pressed: true, .. } => Some(*pos),
+            _ => None,
+        });
+        for pos in presses {
+            match ctx.layer_id_at(pos) {
+                Some(l) if windows.0.contains(&l.id) => left_behind.clear(),
+                Some(l) if !matches!(l.order, egui::Order::Background | egui::Order::Middle) => {}
+                _ => left_behind.clone_from(&shown),
+            }
+        }
+        ctx.data_mut(|d| d.insert_temp(watched_id(), Watched { field_held, left_behind }));
     }
 }
 
-fn field_held_id() -> egui::Id {
-    egui::Id::new("a text field held the keyboard when the input came")
+/// The plugin put in once: egui keeps one plugin of a type and drops the second, but builds it before it looks.
+fn watch_the_input(ctx: &egui::Context) {
+    if ctx.data(|d| d.get_temp::<Watched>(watched_id())).is_none() {
+        ctx.add_plugin(InputWatch);
+    }
+}
+
+fn watched_id() -> egui::Id {
+    egui::Id::new("what the input watch wrote down before the pass")
 }
 
 /// A WINDOW THAT CLOSES ON ESC BY A RECORD OF ITS OWN, not one of the program's list of windows: called each frame it

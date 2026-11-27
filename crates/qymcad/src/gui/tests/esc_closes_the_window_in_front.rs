@@ -138,3 +138,38 @@ fn esc_in_a_rename_of_the_tree_under_the_parameters_keeps_the_name() {
     assert!(opened && row, "setup: (parameters opened: {opened}, row pressed: {row})");
     assert!(named && steps_now == steps, "Esc in the rename kept the name typed (the old name shown alone: {named}, steps of the history: {steps} -> {steps_now}, typed shown: {typed})");
 }
+
+/// A WINDOW LEFT FOR THE WORK HOLDS NO ESC: once the person has pressed on the view behind a window kept open, the work
+/// is in front of the person, and Esc steps the tool back as it does with no window open. Reported behaviour: with the
+/// parameters parked beside the view, Esc meant for the line being drawn closed the parameters instead.
+#[test]
+fn esc_after_a_press_on_the_view_reaches_the_line_not_the_parameters() {
+    let _en = InEnglish::new();
+    let mut app = App::default();
+    let mut hand = Hand::new(&mut app);
+    let line = line_in_hand(&mut hand);
+    let opened = hand.press_word(&tr("wb-params"), egui::Pos2::ZERO) && hand.shows(&tr("par-hint"));
+    hand.click2d(0.0, 0.0);
+    hand.key(Key::Escape).key(Key::Escape);
+    let (open, held) = (hand.shows(&tr("par-hint")), hand.app.tools.armed.drawing());
+    assert!(line && opened, "setup: (line: {line}, parameters opened: {opened})");
+    assert!(open, "Esc meant for the line closed the parameters left beside the view");
+    assert_eq!(held, None, "two Esc after a press on the view did not put the line down");
+}
+
+/// A press inside the window again gives it back the Esc.
+#[test]
+fn esc_after_a_press_in_the_parameters_closes_them_again() {
+    let _en = InEnglish::new();
+    let mut app = App::default();
+    let mut hand = Hand::new(&mut app);
+    let line = line_in_hand(&mut hand);
+    let opened = hand.press_word(&tr("wb-params"), egui::Pos2::ZERO) && hand.shows(&tr("par-hint"));
+    hand.click2d(0.0, 0.0).key(Key::Escape);
+    let back = hand.press_word(&tr("par-hint"), egui::Pos2::ZERO);
+    hand.key(Key::Escape);
+    let (open, held) = (hand.shows(&tr("par-hint")), hand.app.tools.armed.drawing());
+    assert!(line && opened && back, "setup: (line: {line}, parameters opened: {opened}, pressed in them: {back})");
+    assert!(!open, "Esc after a press in the parameters left them open");
+    assert_eq!(held, Some(qymcad_ui_state::SketchShape::Line), "Esc after a press in the parameters reached the line");
+}
