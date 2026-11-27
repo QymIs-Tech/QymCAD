@@ -4,9 +4,9 @@
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
-#include <BRepLProp_SLProps.hxx>
 #include <BRep_Tool.hxx>
-#include <GeomAPI_ProjectPointOnSurf.hxx>
+#include <GeomAPI_ProjectPointOnCurve.hxx>
+#include <Geom_Curve.hxx>
 #include <NCollection_Array1.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
@@ -29,19 +29,51 @@ constexpr int QYM_INNER_STATIONS = 33;
 /// first run: the least radius the walk of the kernel rounds a straight edge between two planes at, ended square.
 constexpr double QYM_INNER_FLOOR = 0.05;
 
-/// The radius of curvature of `face` across its rounding at the point of it nearest `p`: its tightest bend there; none
-/// where the point does not project or the face does not bend.
-std::optional<double> radius_at(const TopoDS_Face& face, const gp_Pnt& p) {
-    GeomAPI_ProjectPointOnSurf onto(p, BRep_Tool::Surface(face));
+/// Where a rolling ball touches a side of a rounding: the point, and the side's normal out of the body there.
+struct Contact {
+    gp_Pnt at;
+    gp_Dir out;
+};
+
+/// The point of `face` along its edge `edge` nearest `p`, and the normal of `face` out of the body there; none where
+/// the point does not project or the face has no normal there.
+std::optional<Contact> contact_on(const TopoDS_Edge& edge, const TopoDS_Face& face, const gp_Pnt& p) {
+    double t0 = 0.0, t1 = 0.0;
+    const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, t0, t1);
+    if (curve.IsNull()) return std::nullopt;
+    GeomAPI_ProjectPointOnCurve onto(p, curve, t0, t1);
     if (onto.NbPoints() == 0) return std::nullopt;
-    double u = 0.0, v = 0.0;
-    onto.LowerDistanceParameters(u, v);
-    const BRepAdaptor_Surface surface(face);
-    BRepLProp_SLProps props(surface, u, v, 2, QYM_NORMAL_TOLERANCE);
-    if (!props.IsCurvatureDefined()) return std::nullopt;
-    const double k = std::max(std::abs(props.MaxCurvature()), std::abs(props.MinCurvature()));
-    if (!(k > 0.0)) return std::nullopt;
-    return 1.0 / k;
+    Contact c{onto.NearestPoint(), gp_Dir()};
+    if (!qym_normal_at(edge, face, onto.LowerDistanceParameter(), c.at, c.out)) return std::nullopt;
+    return c;
+}
+
+/// THE RADIUS OF THE ROUNDING `face` IN ITS SECTION NEAREST `p`: the ball rolling between its sides `sides` touches
+/// each along the edge it shares with it, and the chord d between the two points it touches and the angle a between
+/// the sides' normals there give r = d / (2 sin(a / 2)). The curvature of the face across it is no measure of r where
+/// the radius varies: the face twists, and read so a rounding of R1 to R3 by a smooth law came 0.07 short at z 15.5.
+/// None where a side meets it along no edge, a point does not project, or the sides stand within `parallel` radians.
+std::optional<double> radius_at(const TopoDS_Face& face, const QymShapeList& sides, const gp_Pnt& p,
+                                double parallel) {
+    std::vector<Contact> touched;
+    for (QymShapeList::Iterator it(sides); it.More(); it.Next()) {
+        std::optional<Contact> best;
+        for (TopExp_Explorer ex(face, TopAbs_EDGE); ex.More(); ex.Next()) {
+            const TopoDS_Edge edge = TopoDS::Edge(ex.Current());
+            bool shared = false;
+            for (TopExp_Explorer other(it.Value(), TopAbs_EDGE); other.More() && !shared; other.Next())
+                shared = other.Current().IsSame(edge);
+            if (!shared) continue;
+            const std::optional<Contact> c = contact_on(edge, TopoDS::Face(it.Value()), p);
+            if (c && (!best || c->at.Distance(p) < best->at.Distance(p))) best = c;
+        }
+        if (!best) return std::nullopt;
+        touched.push_back(*best);
+    }
+    if (touched.size() != 2) return std::nullopt;
+    const double turn = touched[0].out.Angle(touched[1].out);
+    if (turn < parallel) return std::nullopt;
+    return touched[0].at.Distance(touched[1].at) / (2.0 * std::sin(0.5 * turn));
 }
 
 /// The edge of `walled` between the walls named after the faces `a` and `b` of the body, as the wall generator names
@@ -74,19 +106,15 @@ InnerRounded qym_inner_rounded(const QymContext& cx, const InnerAsk& ask) {
     uint32_t laid = 0;
     for (QymShapeList::Iterator it(ask.rounds); it.More(); it.Next()) {
         const TopoDS_Face face = TopoDS::Face(it.Value());
-        if (!qym_a_rounding(faces_of, face)) continue;
-        // the two faces the rounding joined, by their labels
+        // the two faces the rounding joined, by their labels: its sides, not its ends
         std::vector<QymLabel> beside;
-        for (TopExp_Explorer ex(face, TopAbs_EDGE); ex.More(); ex.Next()) {
-            if (!faces_of.Contains(ex.Current())) continue;
-            for (QymShapeList::Iterator f(faces_of.FindFromKey(ex.Current())); f.More(); f.Next()) {
-                if (f.Value().IsSame(face)) continue;
-                const QymLabel* label = body.faces.Seek(f.Value());
-                if (label == nullptr || label->kind != QymLabelKind::Named) continue;
-                bool known = false;
-                for (const QymLabel& seen : beside) known = known || qym_same_label(seen, *label);
-                if (!known) beside.push_back(*label);
-            }
+        const QymShapeList sides = qym_rounding_sides(faces_of, face);
+        for (QymShapeList::Iterator f(sides); f.More(); f.Next()) {
+            const QymLabel* label = body.faces.Seek(f.Value());
+            if (label == nullptr || label->kind != QymLabelKind::Named) continue;
+            bool known = false;
+            for (const QymLabel& seen : beside) known = known || qym_same_label(seen, *label);
+            if (!known) beside.push_back(*label);
         }
         if (beside.size() != 2) continue;
         const TopoDS_Edge edge = inner_edge(ask.walled, beside[0], beside[1]);
@@ -100,7 +128,7 @@ InnerRounded qym_inner_rounded(const QymContext& cx, const InnerAsk& ask) {
             const double share = static_cast<double>(i) / (QYM_INNER_STATIONS - 1);
             const double along = curve.FirstParameter() + share * (curve.LastParameter() - curve.FirstParameter());
             const gp_Pnt at = curve.Value(along);
-            const std::optional<double> r = radius_at(face, at);
+            const std::optional<double> r = radius_at(face, sides, at, cx.tolerances.parallel);
             if (!r) {
                 read = false;
                 break;
@@ -131,7 +159,6 @@ InnerRounded qym_inner_rounded(const QymContext& cx, const InnerAsk& ask) {
     QymResultSpec spec = ask.spec;
     spec.operands.clear();
     spec.operands.push_back(QymOperand{&ask.walled, QymCarry::Everything, "shell/inner rounding"});
-    (void)cx;
     out.made = qym_result(history, fillet.Shape(), spec);
     return out;
 }

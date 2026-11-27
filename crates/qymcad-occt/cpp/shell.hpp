@@ -3,10 +3,14 @@
 // 800 lines.
 
 #include <BRepOffset_MakeOffset.hxx>
+#include <ShapeBuild_ReShape.hxx>
+#include <ShapeExtend_Status.hxx>
+#include <ShapeUpgrade_ShapeDivideClosed.hxx>
 #include <ShapeFix_Solid.hxx>
 #include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Solid.hxx>
 
 #include <memory>
 
@@ -15,6 +19,10 @@
 /// The tolerance the offset of a shell joins its faces within: the first two configurations of the thick solid, and
 /// the closed copy of the body.
 constexpr double SHELL_JOIN_TOLERANCE = 1.0e-3;
+
+/// The angle under which two faces meeting along an edge meet tangentially, radians: the faces a fillet leaves meet to
+/// rounding (about 1e-12), and an arc drawn to meet its neighbours at an angle meets them degrees off.
+constexpr double QYM_TANGENT_ANGLE = 1e-4;
 
 /// THE WALLS ASKED OF A THICK SOLID: the body, the faces opened, the signed offset (below zero inward), the lanes its
 /// volumes are measured on, and the stop of the call every offset of it hears.
@@ -25,6 +33,30 @@ struct Walls {
     QymParallel lanes;
     QymStopHook stop;
 };
+
+/// A BODY WITH ITS CLOSED FACES CUT IN THREE, so no seam lies on an edge of it, and the record of the cut; the body
+/// as it came and no record where nothing was cut.
+struct QymDividedClosed {
+    TopoDS_Shape shape;
+    occ::handle<ShapeBuild_ReShape> cut;
+};
+
+/// THE BODY `shape` WITH ITS CLOSED FACES CUT IN THREE: a seam on an edge of the body leaves no closed copy - a plate
+/// 60 x 40 x 10 with bosses R8 standing on its side faces, their seams on the lines where they meet those faces,
+/// offset by -2 came back done with no shape. Cut first, the same plate walled 2 inward holds 12900.1 mm^3 of the
+/// 12899.9 drawn. The cut leaves the geometry as it is.
+inline QymDividedClosed qym_divided_closed(const TopoDS_Shape& shape) {
+    ShapeUpgrade_ShapeDivideClosed divide(shape);
+    divide.SetNbSplitPoints(2);
+    if (!divide.Perform() || !divide.Status(ShapeExtend_DONE) || divide.Result().IsNull()) return {shape, {}};
+    return {divide.Result(), divide.GetContext()};
+}
+
+/// The shape `part` of the body handed to [`qym_divided_closed`] as the cut rebuilt it: a face it split, or whose
+/// edges it split, is looked up so; as it came where nothing was cut.
+inline TopoDS_Shape qym_after_cut(const QymDividedClosed& divided, const TopoDS_Shape& part) {
+    return divided.cut.IsNull() ? part : divided.cut->Apply(part);
+}
 
 /// THE OFFSET OF A COPY OF THE BODY RUN, guarded: a fault of the kernel inside it is this attempt's failure, and the
 /// attempts after it are still tried; a stop asked of the call ends it and the shell with it. Whether it made a shape.
@@ -57,8 +89,13 @@ inline TopoDS_Shape qym_offset_solid(const TopoDS_Shape& made) {
 std::unique_ptr<QymShape> qym_capped_walls(const QymContext& cx, const Walls& walls, const QymResultSpec& spec);
 
 /// Whether `face` is a rounding: it runs on tangentially into two faces beside it at least - the two lines its rolling
-/// ball touched - whatever its surface. Defined in `shell.cpp`.
+/// ball touched - whatever its surface. Defined in `shell_rounds.cpp`.
 bool qym_a_rounding(const QymShapeAncestors& faces_of, const TopoDS_Face& face);
+
+/// The faces `face` of a body runs on into tangentially all along an edge between them, each once: the sides of a
+/// rounding, which a ball rolling between them touched; its ends square to it are not among them. Defined in
+/// `shell_rounds.cpp`.
+QymShapeList qym_rounding_sides(const QymShapeAncestors& faces_of, const TopoDS_Face& face);
 
 /// The inner rounding of a wall by hand asked: the walls, the roundings taken off the copy, the wall built and how its
 /// result is labelled.
