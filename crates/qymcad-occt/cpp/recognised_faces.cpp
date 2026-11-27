@@ -554,7 +554,7 @@ private:
 
     /// Whether a face holds the point amid its region; the projection's angle may stand a whole turn off the face's own
     /// range, brought into it, or the point of the right piece reads as out and the wrong piece is kept.
-    bool holds(const TopoDS_Face& face, const occ::handle<Geom_Surface> & surf, GeomAPI_ProjectPointOnSurf& onto) const {
+    bool holds(const TopoDS_Face& face, const occ::handle<Geom_Surface>& surf, GeomAPI_ProjectPointOnSurf& onto) const {
         if (face.IsNull()) return false;
         if (!onto.IsDone() || onto.NbPoints() == 0) return true;
         double u = 0.0, v = 0.0;

@@ -202,7 +202,8 @@ struct Helix {
             const double asign = grow ? sgn : -sgn;
             const double ustart = grow ? u0 : u1;
             const double dv = dz / std::cos(ang);
-            occ::handle<Geom2d_Line> ln = new Geom2d_Line(gp_Pnt2d(asign * ustart, 0.0), gp_Dir2d(sgn * (u1 - u0) / dv, 1.0));
+            occ::handle<Geom2d_Line> ln =
+                new Geom2d_Line(gp_Pnt2d(asign * ustart, 0.0), gp_Dir2d(sgn * (u1 - u0) / dv, 1.0));
             const double len2d = dv * std::sqrt(1.0 + ((u1 - u0) / dv) * ((u1 - u0) / dv));
             occ::handle<Geom2d_TrimmedCurve> seg = new Geom2d_TrimmedCurve(ln, 0.0, len2d);
             e = BRepBuilderAPI_MakeEdge(seg, cone).Edge();
@@ -349,12 +350,13 @@ QymStatus groove_of(const Helix& hx, const LaidProfile& prof, const HelixSpan& s
     return helix_not_built(QymHelixStage::Sew, "no closed shell came out of the faces of the helix");
 }
 
-/// How far past the radius the profile is laid at a diameter is turned down (a hole bored up) for the rest of a fit, mm.
+/// How far past the radius the profile is laid at a diameter is turned down (a hole bored up) for the rest of a fit,
+/// mm.
 constexpr double QYM_LATHE_PAST = 1.0e-3;
 
-/// A RING TOOL along `ax`, `run` long: in a hole the cylinder of `radius` (outwards as far as it), on a shaft everything
-/// between `radius` and `outer` - the relief of a blind end and the diameter turned down for a fit are both one. A null
-/// shape when the cut of the core failed.
+/// A RING TOOL along `ax`, `run` long: in a hole the cylinder of `radius` (outwards as far as it), on a shaft
+/// everything between `radius` and `outer` - the relief of a blind end and the diameter turned down for a fit are both
+/// one. A null shape when the cut of the core failed.
 TopoDS_Shape ring_tool(const QymContext& cx, const gp_Ax2& ax, double radius, double outer, double run, bool inner) {
     if (inner) return BRepPrimAPI_MakeCylinder(ax, radius, run).Shape();
     const TopoDS_Shape big = BRepPrimAPI_MakeCylinder(ax, outer, run).Shape();
@@ -454,8 +456,9 @@ extern "C" QymStatus qym_build_helical(const QymContext* cx, const QymHelicalAsk
             lo *= sc;
         }
 
-        // WHICH SIDE THE GROOVE POINTS comes from the profile, not from the kind: the kind tells a thread from an auger.
-        // Taking one for the other narrowed a nut's bore instead of opening it (7.7 mm^3 of interference against 5.3).
+        // WHICH SIDE THE GROOVE POINTS comes from the profile, not from the kind: the kind tells a thread from an
+        // auger. Taking one for the other narrowed a nut's bore instead of opening it (7.7 mm^3 of interference against
+        // 5.3).
         const bool inner = py1 > -py0;
         const double depth_prof = inner ? py1 : -py0;
         const double r_probe = inner ? radius + py1 * 0.5 : radius + py0 * 0.5;
@@ -498,8 +501,8 @@ extern "C" QymStatus qym_build_helical(const QymContext* cx, const QymHelicalAsk
         const bool end_open = out_end >= 0.0;
         // THE OVERRUN BELONGS TO EVERY OPEN END, run-out asked or not. A lathe tool does not float out of the cut: it
         // leaves past the end face, so the turn is carried into the air (its end cap with it) and a run-out asked at an
-        // open end means a chamfer, cut below. Reported behaviour: with the overrun switched off by a run-out, the groove
-        // melted away at the face, broke off at a wall, and the cone over it erased the thread over the run-out.
+        // open end means a chamfer, cut below. Reported behaviour: with the overrun switched off by a run-out, the
+        // groove melted away at the face, broke off at a wall, and the cone over it erased the thread over the run-out.
         const double ext = start_open ? out_start + lead : 0.0;
         const double ext_end = end_open ? out_end + lead : 0.0;
         // THREAD RELIEF GROOVE at an end inside the body: a circular groove one profile depth deep and as wide as the
@@ -508,9 +511,9 @@ extern "C" QymStatus qym_build_helical(const QymContext* cx, const QymHelicalAsk
         const bool relief_start = !start_open && li > 1e-9;
         const bool relief_end = !end_open && lo > 1e-9;
         // The turn is built straight through the relief zone and the relief then cuts it away, which makes the entry
-        // smooth; breaking it off at the relief's edge left a shoulder wall on the crest (reported behaviour). It runs to
-        // `length - half the profile's width`, so its material ends exactly at the length mark and the relief eats its
-        // tail ("about half a turn of stock after the relief" was reported otherwise).
+        // smooth; breaking it off at the relief's edge left a shoulder wall on the crest (reported behaviour). It runs
+        // to `length - half the profile's width`, so its material ends exactly at the length mark and the relief eats
+        // its tail ("about half a turn of stock after the relief" was reported otherwise).
         const double half_prof = 0.5 * (px1 - px0);
         const double sweep_a = relief_start ? half_prof : 0.0;
         const double sweep_b = relief_end ? std::max(length - half_prof, 0.0) : length;
@@ -576,8 +579,8 @@ extern "C" QymStatus qym_build_helical(const QymContext* cx, const QymHelicalAsk
             const double from = start_open ? -out_start - lead : 0.0;
             const double to = end_open ? length + out_end + lead : length;
             const gp_Ax2 tax(o.Translated(gp_Vec(d) * from), d);
-            // A THOUSANDTH PAST the radius the profile is laid at: turned to it exactly, the crest cylinder stood on the
-            // edge of the cutter and one slab of 24 of an M10 x 1.5 bolt at a fit of 0.2 shared no metal with it
+            // A THOUSANDTH PAST the radius the profile is laid at: turned to it exactly, the crest cylinder stood on
+            // the edge of the cutter and one slab of 24 of an M10 x 1.5 bolt at a fit of 0.2 shared no metal with it
             const double r_turn = inner ? ask->radius + ask->crest_relief + QYM_LATHE_PAST
                                         : ask->radius - ask->crest_relief - QYM_LATHE_PAST;
             const TopoDS_Shape turned = ring_tool(*cx, tax, r_turn, ask->radius * 2.0 + 1.0, to - from, inner);
@@ -601,8 +604,8 @@ extern "C" QymStatus qym_build_helical(const QymContext* cx, const QymHelicalAsk
                 if (ring.IsNull()) continue;
                 reliefs.push_back(LabelledTool{ring, relief_labels(ring, QymReliefKind::Ring, which, r_rel)});
             }
-            // the lead-in cone on every OPEN end with a run-out: a through nut needs it on both sides; inside the body a
-            // cone would be a recess, not a lead-in
+            // the lead-in cone on every OPEN end with a run-out: a through nut needs it on both sides; inside the body
+            // a cone would be a recess, not a lead-in
             for (int end = 0; end < 2; ++end) {
                 const double run = end == 0 ? li : lo;
                 const bool open_here = end == 0 ? start_open : end_open;
@@ -700,8 +703,8 @@ extern "C" QymStatus qym_build_helical(const QymContext* cx, const QymHelicalAsk
             cut_spec.operands.push_back(QymOperand{&before, QymCarry::Everything, "helical"});
             cut_spec.operands.push_back(QymOperand{&relief, QymCarry::RecipeOnly, "helical/relief"});
             cut_spec.unify = last ? QymUnify::Merge : QymUnify::Keep;
-            // THE PIECE RECORDS SURVIVE THE RELIEF CUT: they are read after the whole operation, and a cut starting from
-            // a clean slate lost the ancestry of the pieces earned by the threading
+            // THE PIECE RECORDS SURVIVE THE RELIEF CUT: they are read after the whole operation, and a cut starting
+            // from a clean slate lost the ancestry of the pieces earned by the threading
             cut_spec.recipe = [&](QymShape& n, QymCounters&) {
                 for (TopExp_Explorer ex(before.shape, TopAbs_FACE); ex.More(); ex.Next()) {
                     const TopoDS_Shape& f = ex.Current();

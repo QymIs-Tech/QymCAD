@@ -1,8 +1,8 @@
 #pragma once
 // WHAT BECAME OF AN ELEMENT IN AN ALGORITHM: the one question the carrying of labels asks (`QymHistory`), answered by
 // each kind of record OCCT keeps - a builder of shapes, a low-level history, a repair, a modifier, a sewing - and by
-// two of them one after the other. Included by `common.hpp`, which every file of the bridge is written with; kept apart so
-// that file stays under 800 lines.
+// two of them one after the other. Included by `common.hpp`, which every file of the bridge is written with; kept apart
+// so that file stays under 800 lines.
 
 #include <BRepBuilderAPI_MakeShape.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>

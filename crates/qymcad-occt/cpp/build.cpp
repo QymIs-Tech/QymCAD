@@ -504,7 +504,8 @@ QymStatus islands_of(const QymContext& cx, const gp_Ax3& plane, const QymSlice<Q
     TopoDS_Shape merged = args.First();
     if (!tools.IsEmpty()) {
         BRepAlgoAPI_Fuse fuse;
-        if (!qym_boolean_many(fuse, cx, args, tools, QymGaps::Kept)) return qym_fault("profile/fuse", "the regions did not fuse");
+        if (!qym_boolean_many(fuse, cx, args, tools, QymGaps::Kept))
+            return qym_fault("profile/fuse", "the regions did not fuse");
         // the tags go through the fusion too: an edge rebuilt where two regions touch at a point, without its tag,
         // gave its wall no label and its region's caps none (measured: 18 faces under 12 labels, 36 edges under 15)
         QymBuilderHistory history(fuse);
@@ -561,8 +562,9 @@ std::unique_ptr<QymShape> island_labelled(BRepPrimAPI_MakeSweep& mk, const Islan
             const EdgeTag* tag = tags.Seek(ex.Current());
             if (tag == nullptr) continue;
             // A WALL SWEPT ALONG A PATH OF SEVERAL RUNS IS ONE FACE A RUN: the first keeps the label of its edge, every
-            // later one is a piece of it in the order the sweep gives them, as a blend surface the kernel splits. Under one label the
-            // two walls a side of a square made going up and going on round a corner were one name for two faces.
+            // later one is a piece of it in the order the sweep gives them, as a blend surface the kernel splits. Under
+            // one label the two walls a side of a square made going up and going on round a corner were one name for
+            // two faces.
             bool walled = false;
             uint32_t piece = 0;
             for (QymShapeList::Iterator it(mk.Generated(ex.Current())); it.More(); it.Next()) {

@@ -87,7 +87,8 @@ void qym_left_in(const QymShapeIndex& result, QymHistory& history, const TopoDS_
         if (result.Contains(m.Value())) into.Append(m.Value());
 }
 
-std::optional<QymLean> qym_lean_between(const gp_Vec& out1, const gp_Vec& into1, const gp_Vec& out2, const gp_Vec& into2) {
+std::optional<QymLean> qym_lean_between(const gp_Vec& out1, const gp_Vec& into1, const gp_Vec& out2,
+                                        const gp_Vec& into2) {
     const double in_second = into1.Dot(out2);
     const double in_first = into2.Dot(out1);
     if (in_second < -QYM_CONVEX_COSINE && in_first < -QYM_CONVEX_COSINE) return QymLean::Convex;
@@ -205,12 +206,12 @@ QymStatus qym_land_blend_tools(const QymContext& cx, const QymShape& body, const
         qym_left_in(left, booleans, f.Value(), kept);
         if (!kept.IsEmpty()) return qym_blend_not_built("a tool reached past the blend into the body", where);
     }
-    // A boolean splits what a blend leaves whole: the edge of a face a tool ends on in two along one line, a face in two
-    // pieces in one plane. A blend gives one edge and one face there; so does the construction, merged in its plane and
-    // along its line (measured: unmerged, a rounding gave four edges an end of two edges, which swapped with the other
-    // end on a second rebuild). Only what the booleans touched: two faces they left as they were stay two, though they
-    // lie on one surface (measured: the two quarters of a rounding of a rim 2 thick, on one axis, merged into a half
-    // round the chamfer after it never reached)
+    // A boolean splits what a blend leaves whole: the edge of a face a tool ends on in two along one line, a face in
+    // two pieces in one plane. A blend gives one edge and one face there; so does the construction, merged in its plane
+    // and along its line (measured: unmerged, a rounding gave four edges an end of two edges, which swapped with the
+    // other end on a second rebuild). Only what the booleans touched: two faces they left as they were stay two, though
+    // they lie on one surface (measured: the two quarters of a rounding of a rim 2 thick, on one axis, merged into a
+    // half round the chamfer after it never reached)
     ShapeUpgrade_UnifySameDomain unify(now, true, true, false);
     QymShapeSet kept_faces;
     for (TopExp_Explorer f(body.shape, TopAbs_FACE); f.More(); f.Next())

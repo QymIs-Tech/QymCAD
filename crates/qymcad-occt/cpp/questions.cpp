@@ -292,11 +292,11 @@ GProp_GProps qym_solid_props(const TopoDS_Shape& solid, QymParallel lanes) {
 
 /// THE EXACT BOX OF A SHAPE, ITS FACES ON THE POOL: `BRepBndLib::AddOptimal` boxes face after face (a search over each
 /// surface) and widens the box by each face's box in the order of the walk; here every face is boxed by the same call
-/// on a thread of its own - alone in a compound, so the call meets that face as the walk of the whole shape meets it and
-/// nothing else - and the boxes widen the box in that order, so the box is the one OCCT gives to the last bit. Measured
-/// on the shelled body of the private sample korobochka (53 faces): 285 ms on one thread, 95 ms of it one offset face
-/// and 27-37 ms each of four tori, asked by a one-sided cut whose end met the far side. A shape with an edge outside its
-/// faces or a vertex outside its edges, which OCCT boxes after its faces, goes to OCCT's own walk.
+/// on a thread of its own - alone in a compound, so the call meets that face as the walk of the whole shape meets it
+/// and nothing else - and the boxes widen the box in that order, so the box is the one OCCT gives to the last bit.
+/// Measured on the shelled body of the private sample korobochka (53 faces): 285 ms on one thread, 95 ms of it one
+/// offset face and 27-37 ms each of four tori, asked by a one-sided cut whose end met the far side. A shape with an
+/// edge outside its faces or a vertex outside its edges, which OCCT boxes after its faces, goes to OCCT's own walk.
 Bnd_Box qym_exact_box_of(const TopoDS_Shape& shape, QymParallel lanes) {
     const auto whole = [&shape]() {
         Bnd_Box box;

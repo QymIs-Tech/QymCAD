@@ -724,7 +724,8 @@ QymStatus qym_refuse_over_ceiling(double tolerance, double ceiling, const char* 
 }
 
 QymStatus qym_over_ceiling(const QymHealed& healed, const char* step) {
-    return qym_refuse_over_ceiling(healed.tolerance, healed.ceiling, step, "the repair left a tolerance past the ceiling");
+    return qym_refuse_over_ceiling(healed.tolerance, healed.ceiling, step,
+                                   "the repair left a tolerance past the ceiling");
 }
 
 double qym_tolerance_ceiling(const QymContext& cx, const TopoDS_Shape& source) {

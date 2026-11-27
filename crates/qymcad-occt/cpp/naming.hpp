@@ -29,8 +29,8 @@ TopoDS_Face qym_pieces_joined(const std::vector<TopoDS_Face>& pieces, const occ:
 void qym_carry_beside(QymHistory& history, const QymShape& source, const TopoDS_Shape& res, QymLabels& out);
 
 /// The labels of type `type` of `in` carried through the merging `history` into `res`, the elements it made numbered
-/// after the last of `labels`; the Named labels of faces that gave way written to `absorbed` (null for none). Defined in
-/// `naming.cpp`; read by the monolith (`naming_merge.cpp`).
+/// after the last of `labels`; the Named labels of faces that gave way written to `absorbed` (null for none). Defined
+/// in `naming.cpp`; read by the monolith (`naming_merge.cpp`).
 QymLabels qym_through_merge(QymHistory& history, const TopoDS_Shape& in, const TopoDS_Shape& res, TopAbs_ShapeEnum type,
                             const QymLabels& labels, std::vector<QymAbsorbedRow>* absorbed);
 

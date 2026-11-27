@@ -5,8 +5,8 @@
 // to 1.2e-2 mm^3 on blocks of 4e3 to 1.2e4 mm^3).
 //
 // Where every edge is a straight line between two planar faces meeting convexly, the blend is a prism: its section,
-// across the edge, is the corner the blend takes off - a triangle for a chamfer, the corner less a circle for a fillet -
-// and it runs the length of the edge. That prism, carried past both ends, is cut from the body: one boolean, exact to
+// across the edge, is the corner the blend takes off - a triangle for a chamfer, the corner less a circle for a fillet
+// - and it runs the length of the edge. That prism, carried past both ends, is cut from the body: one boolean, exact to
 // the drawing, the eaten face gone with no strip. Past the ends of an edge whose end faces bound the body the prism
 // meets nothing; where it would (an edge ending against a wall), a face of the prism other than the blend's is left in
 // the body, and the construction refuses: what bounds the material it took off is then not the blend alone.
@@ -77,16 +77,16 @@ struct Corner {
     TopoDS_Face second;
 };
 
-/// Whether the blend lands on its faces: the point `reach` off the edge, across it into `face`, at its start, its middle
-/// and its end, is on the face (`qym_all_on_face`).
+/// Whether the blend lands on its faces: the point `reach` off the edge, across it into `face`, at its start, its
+/// middle and its end, is on the face (`qym_all_on_face`).
 bool lands_on(const Corner& c, const TopoDS_Face& face, const gp_Vec& reach, double same_point) {
     const auto at = [&](double t) { return c.start.Translated(gp_Vec(c.along) * (c.length * t)).Translated(reach); };
     return qym_all_on_face(face, {at(0.0), at(0.5), at(1.0)}, same_point);
 }
 
 /// The corner of the edge of `one`, the first face chosen as the asymmetric chamfer chooses its reference - the one of
-/// the two the side asked names (`qym_reference_pair`), the face in `reference` where it is one of them, the other where
-/// `one` is turned - and how its faces lean; none where the edge is not a straight line between two planar faces.
+/// the two the side asked names (`qym_reference_pair`), the face in `reference` where it is one of them, the other
+/// where `one` is turned - and how its faces lean; none where the edge is not a straight line between two planar faces.
 std::optional<QymLean> corner_frame(const QymLimitEdge& one, const QymShapeAncestors& faces_of, Corner& c) {
     const TopoDS_Edge& edge = one.edge;
     BRepAdaptor_Curve curve(edge);
@@ -181,8 +181,8 @@ FaceWidth width_across(const Corner& c, const TopoDS_Edge& edge, const TopoDS_Fa
     return out;
 }
 
-/// THE SECTION OF THE PRISM A BLEND TAKES OFF: laid out from `on_first` on the first face to `on_second` on the second -
-/// straight for a chamfer, an arc of `radius` about `centre` for a fillet - and closed outside the body.
+/// THE SECTION OF THE PRISM A BLEND TAKES OFF: laid out from `on_first` on the first face to `on_second` on the second
+/// - straight for a chamfer, an arc of `radius` about `centre` for a fillet - and closed outside the body.
 struct Section {
     gp_Vec on_first;
     gp_Vec on_second;
@@ -333,7 +333,8 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
             qym_need("blend/limit", {{"null context", cx}, {"null request", ask}, {"null output", out}});
         if (!qym_is_ok(need)) return need;
         if (!qym_alive(ask->source)) return qym_not_held(QymInput::Source, "blend/limit");
-        if (!qym_slice_ok(ask->edges)) return qym_fault("blend/limit", "a list of edges with items behind a null pointer");
+        if (!qym_slice_ok(ask->edges))
+            return qym_fault("blend/limit", "a list of edges with items behind a null pointer");
         if (ask->edges.len == 0) return qym_nothing_named(QymNamed::Edges, "blend/limit");
         const QymBlendLimit& how = ask->blend;
         LimitForm form = LimitForm::Fillet;
@@ -378,14 +379,16 @@ extern "C" QymStatus qym_build_blend_limit(const QymContext* cx, const QymBlendL
         const auto faces_named = [&](const QymName* name, std::vector<TopoDS_Face>& into) -> QymStatus {
             if (name == nullptr) return qym_ok();
             const QymByName faces = qym_find_by_name(body, TopAbs_FACE, *name);
-            if (faces.found.empty()) return qym_names_lost(QymReason::FacesNotFound, faces.lost, "blend/limit/reference");
+            if (faces.found.empty())
+                return qym_names_lost(QymReason::FacesNotFound, faces.lost, "blend/limit/reference");
             for (const QymFoundByName& one : faces.found) into.push_back(TopoDS::Face(one.element));
             return qym_ok();
         };
         const QymStatus own_faces = faces_named(reference_name, own_size.reference);
         if (!qym_is_ok(own_faces)) return own_faces;
         // the sizes of the sets, by the bits of the name of each edge given one
-        if (!qym_slice_ok(ask->own)) return qym_fault("blend/limit", "a list of sizes with items behind a null pointer");
+        if (!qym_slice_ok(ask->own))
+            return qym_fault("blend/limit", "a list of sizes with items behind a null pointer");
         if (form != LimitForm::Chamfer && ask->own.len > 0) return refused("a rounding has no sizes of its own here");
         std::map<uint64_t, QymEdgeSize> set_sizes;
         for (const QymEdgeChamferRow& row : qym_items(ask->own)) {

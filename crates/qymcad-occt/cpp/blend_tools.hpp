@@ -72,11 +72,12 @@ enum class QymLean { Convex, Concave };
 /// WHICH WAY AN EDGE GOES between faces looking `out1` and `out2`, going `into1` and `into2` across it: convex where
 /// going into either goes into the body beside the other, concave where it goes out of it; none where they meet
 /// smoothly (`QYM_CONVEX_COSINE`).
-std::optional<QymLean> qym_lean_between(const gp_Vec& out1, const gp_Vec& into1, const gp_Vec& out2, const gp_Vec& into2);
+std::optional<QymLean> qym_lean_between(const gp_Vec& out1, const gp_Vec& into1, const gp_Vec& out2,
+                                        const gp_Vec& into2);
 
-/// WHICH WAY AN EDGE OF THE BODY GOES, asked or not, told at its middle (`qym_half_length_parameter`); none where it has not two faces of its own,
-/// or they meet smoothly there. The listing of the edges tells each sharp edge by it, and a rounding chosen by rule
-/// takes the convex or the concave ones.
+/// WHICH WAY AN EDGE OF THE BODY GOES, asked or not, told at its middle (`qym_half_length_parameter`); none where it
+/// has not two faces of its own, or they meet smoothly there. The listing of the edges tells each sharp edge by it, and
+/// a rounding chosen by rule takes the convex or the concave ones.
 std::optional<QymLean> qym_lean_of_edge(const TopoDS_Edge& edge, const QymShapeAncestors& faces_of);
 
 /// The refusal of a blend not built on these edges - an exact construction that does not apply, a corner the kernel is
@@ -122,13 +123,13 @@ struct QymStrip {
 };
 
 /// WHETHER BLEND `a` CROSSES INTO THE STRIP OF `b` on a face they share: where `a` touches the face, at the middle of
-/// its edge, stands inside the strip `b` takes off - within the length of its edge, from the edge of `b` itself to short
-/// of the line where `b` touches the face by more than `tol`. Meeting only along that line is the limiting case and
-/// builds (a cube of 4, its upright edges R2: a cylinder); past it each takes what the other leaves and the cut lands a
-/// body no blend draws (R2.5: 42.7 mm^3 of mesh, six faces, four rounds meeting in cusps). A point on the edge of `b`
-/// is held: a wall 2 thick, both edges of its top rounded R2, laid each blend's line of touch on the other's edge, and
-/// the cut landed a ridge of 369.13 mm^3 no rounding draws; bevelled 2, a roof of 340 mm^3. The middle of the edge
-/// alone is looked at: two strips of unequal length may cross past it unseen.
+/// its edge, stands inside the strip `b` takes off - within the length of its edge, from the edge of `b` itself to
+/// short of the line where `b` touches the face by more than `tol`. Meeting only along that line is the limiting case
+/// and builds (a cube of 4, its upright edges R2: a cylinder); past it each takes what the other leaves and the cut
+/// lands a body no blend draws (R2.5: 42.7 mm^3 of mesh, six faces, four rounds meeting in cusps). A point on the edge
+/// of `b` is held: a wall 2 thick, both edges of its top rounded R2, laid each blend's line of touch on the other's
+/// edge, and the cut landed a ridge of 369.13 mm^3 no rounding draws; bevelled 2, a roof of 340 mm^3. The middle of the
+/// edge alone is looked at: two strips of unequal length may cross past it unseen.
 bool qym_strips_cross(const QymStrip& a, const QymStrip& b, double tol);
 
 /// THE DIRECTION INTO A FACE ACROSS ITS EDGE at the point `at` of the edge, where the edge runs `along` and the face

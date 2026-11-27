@@ -381,7 +381,8 @@ extern "C" QymStatus qym_build_push_face(const QymContext* cx, const QymPushAsk*
                 return qym_hand_out(pushed(history, direct.Shape(), body, moved, label), out, "push face/result");
             }
             BRepAlgoAPI_Fuse swapped;
-            if (qym_boolean(swapped, *cx, tool, body.shape, QymGaps::Kept) && qym_sound(swapped.Shape(), cx->parallel)) {
+            if (qym_boolean(swapped, *cx, tool, body.shape, QymGaps::Kept) &&
+                qym_sound(swapped.Shape(), cx->parallel)) {
                 QymBuilderHistory history(swapped);
                 return qym_hand_out(pushed(history, swapped.Shape(), body, moved, label), out, "push face/result");
             }

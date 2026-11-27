@@ -111,7 +111,8 @@ QymRanOut qym_runout_rounding(BRepFilletAPI_MakeFillet& mk, const TopoDS_Shape& 
         const bool from_start = runs_out_at(EndOf{mk.Edge(ic, 1), first}, e2f, v2e, contour);
         const bool to_end = runs_out_at(EndOf{mk.Edge(ic, count), last}, e2f, v2e, contour);
         ran = ran || from_start || to_end;
-        as_asked = as_asked || ((from_start || to_end) && !(count == 1 && from_start && to_end && run.over > BOTH_ENDS));
+        as_asked =
+            as_asked || ((from_start || to_end) && !(count == 1 && from_start && to_end && run.over > BOTH_ENDS));
         for (int j = 1; j <= count; ++j) {
             Ramp ramp{j == 1 && from_start, j == count && to_end, run.over};
             if (ramp.at_start && ramp.at_end) ramp.over = std::min(ramp.over, BOTH_ENDS);

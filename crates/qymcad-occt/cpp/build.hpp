@@ -91,9 +91,9 @@ QymStatus qym_kept_in(const QymContext& cx, const QymShape& source, const QymSha
 /// and the edge is blended as any other.
 enum class QymOnSeam { None, Curves, Wire };
 
-/// AN EDGE ALONG A SEAM: closed on a round face - the face comes round to it from both sides - and bounding another face
-/// too. The cut lying on the seam of a round face leaves its edge so; the kernel handed one crashes outright in the
-/// corner of three bevels at a pole (SIGSEGV), and elsewhere fails, so its seam is moved before the blend is tried.
+/// AN EDGE ALONG A SEAM: closed on a round face - the face comes round to it from both sides - and bounding another
+/// face too. The cut lying on the seam of a round face leaves its edge so; the kernel handed one crashes outright in
+/// the corner of three bevels at a pole (SIGSEGV), and elsewhere fails, so its seam is moved before the blend is tried.
 /// Defined in `blend_seams.cpp`.
 QymOnSeam qym_along_a_seam(const QymShape& body, const std::vector<TopoDS_Edge>& edges);
 

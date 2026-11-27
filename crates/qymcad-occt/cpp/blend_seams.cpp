@@ -163,9 +163,9 @@ Closure closure_of(const TopoDS_Face& f) {
     return across_u && across_v ? Closure::BothWays : Closure::OneWay;
 }
 
-/// THE CUTTING OF CLOSED FACES (`ShapeUpgrade_ClosedFaceDivide`), a face closed both ways cut across the seam that moves
-/// alone. Cut across both seams, the piece of a torus holding the cut quarter ran its lines past the period, 6.28 to
-/// 6.62, where its neighbour ran 0 to 0.34, and the pieces could not be joined back. Cut across one, the two pieces
+/// THE CUTTING OF CLOSED FACES (`ShapeUpgrade_ClosedFaceDivide`), a face closed both ways cut across the seam that
+/// moves alone. Cut across both seams, the piece of a torus holding the cut quarter ran its lines past the period, 6.28
+/// to 6.62, where its neighbour ran 0 to 0.34, and the pieces could not be joined back. Cut across one, the two pieces
 /// keep the run of the other parameter the face had. The cut is made as the base class makes it: the surface split at
 /// the middle of the gap between the two traces of the seam, the face laid on the pieces by `ShapeFix_ComposeShell`.
 class AcrossTheSeam : public ShapeUpgrade_ClosedFaceDivide {
@@ -422,8 +422,8 @@ std::unique_ptr<QymShape> qym_blend_seams_moved_off(const QymContext& cx, const 
     if (to_turn.empty()) return nullptr;
     // every closed face cut in two, opposite its seam: no half is closed that way any more, so each can be laid on the
     // turned surface, and the cut is where that surface's own seam lies; a face closed both ways is cut across the seam
-    // that moves alone (`AcrossTheSeam`). Cut in thirds instead, the gluing put the seam on a third's line, 120 deg off,
-    // and the blend at a ball's pole failed
+    // that moves alone (`AcrossTheSeam`). Cut in thirds instead, the gluing put the seam on a third's line, 120 deg
+    // off, and the blend at a ball's pole failed
     ShapeUpgrade_ShapeDivideClosed div(body.shape);
     occ::handle<AcrossTheSeam> across = new AcrossTheSeam();
     across->SetNbSplitPoints(1);
@@ -438,15 +438,15 @@ std::unique_ptr<QymShape> qym_blend_seams_moved_off(const QymContext& cx, const 
     QymRepairHistory divided(div.GetContext(), QymRepairAsk::Apply);
     const TopoDS_Shape cut = div.Result();
     // EVERY PIECE of such a face laid on the same round surface turned half a turn, not only the two either side of the
-    // seam: a piece left on the old surface keeps a line between it and the turned ones, and that line - a meridian of a
-    // ball - runs into the end of the edge at the pole just as the seam did
+    // seam: a piece left on the old surface keeps a line between it and the turned ones, and that line - a meridian of
+    // a ball - runs into the end of the edge at the pole just as the seam did
     occ::handle<TurnPieces> turn = new TurnPieces();
     for (const auto& to : to_turn) {
         const Turn& t = to.turn;
         // A FACE CLOSED BOTH WAYS has its pieces laid on one surface object and joined into one face below: the gluing
         // does not join the pieces of a torus back into a face closed both ways - measured on a torus R10 r3 with a
-        // quarter cut out partway at its meridian seam, two pieces were left, and a rounding R0.5 of the edge on the seam
-        // was refused where the same rounding turned half a turn from the seam was built (1461.40 mm^3)
+        // quarter cut out partway at its meridian seam, two pieces were left, and a rounding R0.5 of the edge on the
+        // seam was refused where the same rounding turned half a turn from the seam was built (1461.40 mm^3)
         const occ::handle<Geom_Surface> shared =
             to.closure == Closure::BothWays ? occ::down_cast<Geom_Surface>(t.surface->Copy()) : nullptr;
         for (TopExp_Explorer px(divided.Image(to.face), TopAbs_FACE); px.More(); px.Next()) {
@@ -503,9 +503,9 @@ std::unique_ptr<QymShape> qym_blend_seams_moved_off(const QymContext& cx, const 
     QymRepairHistory reshaped(joins, QymRepairAsk::Apply);
     QymChainHistory joined_then(into_one, reshaped);
     QymChainHistory turned(laid, joined_then);
-    // THE VERTICES THE BODY HAD are kept through the gluing: the lines meeting at one are then not joined into a line made
-    // afresh - a circle joined so comes out running the other way (its axis -Z where it was +Z), and the bevel of a cone
-    // and a plane is refused on it (the top of a cut cone: taken with its own circle, refused with the new one)
+    // THE VERTICES THE BODY HAD are kept through the gluing: the lines meeting at one are then not joined into a line
+    // made afresh - a circle joined so comes out running the other way (its axis -Z where it was +Z), and the bevel of
+    // a cone and a plane is refused on it (the top of a cut cone: taken with its own circle, refused with the new one)
     QymShapeSet keep;
     for (TopExp_Explorer vx(body.shape, TopAbs_VERTEX); vx.More(); vx.Next()) {
         const TopoDS_Shape a = divided.Image(vx.Current());

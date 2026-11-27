@@ -17,10 +17,10 @@ bool sound(const QymShapeList& made) {
 
 /// WHETHER THE ONE EDGE OF `job` TAKES ITS ROUNDING ALONE on `body` at a glance: built by the kernel, and every face
 /// the rounding made or changed sound. A glance that takes is left to the checks of the body that lands, which round
-/// the edges again whole; one that refuses is tried again as `qym_build_fillet` tries it, with the seam at an end of the
-/// edge moved and a broken face healed. The check of the whole body, the names and the box of the result were 70 ms
-/// of the 90 ms a try took on a plate of 45 holes, where a face is checked in well under one.
-/// A job left to choose is looked at rolled, the half of Auto `blend` tries first.
+/// the edges again whole; one that refuses is tried again as `qym_build_fillet` tries it, with the seam at an end of
+/// the edge moved and a broken face healed. The check of the whole body, the names and the box of the result were 70 ms
+/// of the 90 ms a try took on a plate of 45 holes, where a face is checked in well under one. A job left to choose is
+/// looked at rolled, the half of Auto `blend` tries first.
 bool takes_alone(const QymShape& body, const BlendJob& job) {
     const BlendEdges found = edges_named(body, job.names);
     if (found.edges.empty()) return false;
@@ -59,12 +59,14 @@ extern "C" QymStatus qym_fillet_alone(const QymContext* cx, const QymAloneAsk* a
             qym_need("fillet/alone", {{"null context", cx}, {"null request", ask}, {"null output", took}});
         if (!qym_is_ok(need)) return need;
         if (!qym_alive(ask->source)) return qym_not_held(QymInput::Source, "fillet/alone");
-        if (!qym_slice_ok(ask->tries)) return qym_fault("fillet/alone", "a list of tries with items behind a null pointer");
+        if (!qym_slice_ok(ask->tries))
+            return qym_fault("fillet/alone", "a list of tries with items behind a null pointer");
         if (!chain_known(ask->chain)) return qym_fault("fillet/alone", "a reach along tangent edges of no known form");
         if (!overflow_known(ask->overflow))
             return qym_fault("fillet/alone", "a way of running off a face of no known form");
         if (!qym_section_known(ask->section, ask->rho))
-            return qym_fault("fillet/alone", "a curve across a rounding of no known form, or a conic's shoulder past (0, 1)");
+            return qym_fault("fillet/alone",
+                             "a curve across a rounding of no known form, or a conic's shoulder past (0, 1)");
         std::vector<QymAloneTry> tries;
         for (const QymAloneTry& one : qym_items(ask->tries)) tries.push_back(one);
         std::vector<QymName> names;

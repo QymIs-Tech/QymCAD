@@ -92,8 +92,8 @@ std::optional<QymSrgb> qym_solid_colour(const occ::handle<IGESData_IGESEntity> &
 /// The faces of `solid` whose colour in the file differs from the body's (every coloured face when the body has none),
 /// by the place of the face in the solid's unique-face order. A face of the file is found in the body through what the
 /// reading made of it.
-void qym_iges_face_colours(IGESControl_Reader& reader, const occ::handle<IGESData_IGESEntity> & e, const TopoDS_Shape& solid,
-                           QymTreeNode& node) {
+void qym_iges_face_colours(IGESControl_Reader& reader, const occ::handle<IGESData_IGESEntity>& e,
+                           const TopoDS_Shape& solid, QymTreeNode& node) {
     const occ::handle<IGESSolid_ManifoldSolid> m = occ::down_cast<IGESSolid_ManifoldSolid>(e);
     if (m.IsNull() || m->Shell().IsNull()) return;
     QymShapeIndex places;
@@ -196,7 +196,7 @@ void qym_transfer_solids(IGESControl_Reader& reader, const occ::handle<IGESData_
 /// One instance of a subfigure (408) and what its definition (308) holds. A definition met before is not read again
 /// when it holds bodies: its instance repeats the first one's, as a repeated STEP product does; one that holds
 /// instances is walked again, so the parts under it come as repeats themselves.
-void qym_iges_walk(IGESControl_Reader& reader, const occ::handle<IGESBasic_SingularSubfigure> & inst, QymOptIndex parent,
+void qym_iges_walk(IGESControl_Reader& reader, const occ::handle<IGESBasic_SingularSubfigure>& inst, QymOptIndex parent,
                    QymTree& tree, std::map<const Standard_Transient*, size_t>& first) {
     const occ::handle<IGESBasic_SubfigureDef> def = inst->Subfigure();
     QymTreeNode node;
@@ -311,18 +311,19 @@ bool qym_iges_flat(IGESControl_Reader& reader, const occ::handle<IGESData_IGESMo
         }
     // a group's node, made when the first body under it is met; a group listing itself does not go round
     std::map<const Standard_Transient*, QymOptIndex> made;
-    const std::function<QymOptIndex(const occ::handle<IGESBasic_Group> &)> node_of = [&](const occ::handle<IGESBasic_Group> & g) {
-        const auto was = made.find(g.get());
-        if (was != made.end()) return was->second;
-        made[g.get()] = QymOptIndex{QymHas::Absent, 0};
-        const auto up = within.find(g.get());
-        QymTreeNode node;
-        node.parent = up == within.end() ? QymOptIndex{QymHas::Absent, 0} : node_of(up->second);
-        node.name = qym_iges_own_name(g);
-        node.colour = qym_iges_colour(g);
-        tree.nodes.push_back(node);
-        return made[g.get()] = qym_index(tree.nodes.size() - 1);
-    };
+    const std::function<QymOptIndex(const occ::handle<IGESBasic_Group>&)> node_of =
+        [&](const occ::handle<IGESBasic_Group>& g) {
+            const auto was = made.find(g.get());
+            if (was != made.end()) return was->second;
+            made[g.get()] = QymOptIndex{QymHas::Absent, 0};
+            const auto up = within.find(g.get());
+            QymTreeNode node;
+            node.parent = up == within.end() ? QymOptIndex{QymHas::Absent, 0} : node_of(up->second);
+            node.name = qym_iges_own_name(g);
+            node.colour = qym_iges_colour(g);
+            tree.nodes.push_back(node);
+            return made[g.get()] = qym_index(tree.nodes.size() - 1);
+        };
     const auto parent_of = [&](const occ::handle<IGESData_IGESEntity> & e) {
         const auto up = within.find(e.get());
         return up == within.end() ? QymOptIndex{QymHas::Absent, 0} : node_of(up->second);

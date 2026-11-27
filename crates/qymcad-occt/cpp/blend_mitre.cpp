@@ -1,16 +1,16 @@
 // THE BEVELS OF A CHAMFER WITH THEIR CORNERS MITRED: `qym_mitre_bevels`. The kernel lays a patch in every corner where
-// three bevels meet; a mitre lays none - each bevel runs on until another's cuts it, along the mitre lines. Built as the
-// tools the bevels take off and lay on, each the section of its bevel swept along its edge: a straight edge's carried
-// along it (a prism), an arc's turned about the arc's axis (a revolution). Each alone takes off exactly what the
-// kernel's bevel of its edge does (measured on a block of 20 cut by a cylinder R25: the top edge 7.71489, the rim
+// three bevels meet; a mitre lays none - each bevel runs on until another's cuts it, along the mitre lines. Built as
+// the tools the bevels take off and lay on, each the section of its bevel swept along its edge: a straight edge's
+// carried along it (a prism), an arc's turned about the arc's axis (a revolution). Each alone takes off exactly what
+// the kernel's bevel of its edge does (measured on a block of 20 cut by a cylinder R25: the top edge 7.71489, the rim
 // 3.95312, the upright edge 6.22547 mm^3 at a leg of 1, to 1e-5 of the kernel's).
 //
-// A convex edge's tool is cut from the body; a concave edge's - its bevel fills the corner - is laid on it. At a
-// corner of edges all going one way the tools are carried past the vertex and meet there by themselves. At a corner of
-// three edges, two going one way and the third the other, the third keeps its length - its tool ends on the face the
-// other two share - and the tools of the two end on the plane of its bevel. Two straight bevels meeting at a corner of
-// two end on the plane through the line their planes cross along, two edges going on tangent on the plane square to
-// them; a tool is cut back only near the corner, by a block past the plane there (measured against stands built by hand: the
+// A convex edge's tool is cut from the body; a concave edge's - its bevel fills the corner - is laid on it. At a corner
+// of edges all going one way the tools are carried past the vertex and meet there by themselves. At a corner of three
+// edges, two going one way and the third the other, the third keeps its length - its tool ends on the face the other
+// two share - and the tools of the two end on the plane of its bevel. Two straight bevels meeting at a corner of two
+// end on the plane through the line their planes cross along, two edges going on tangent on the plane square to them; a
+// tool is cut back only near the corner, by a block past the plane there (measured against stands built by hand: the
 // inside corner of an L, 2 convex and 1 concave, keeps d^3 more than the kernel's corner; a step, 2 concave and 1
 // convex, d^3 less; the floor of a pocket, 3 concave, d^3 / 12 less).
 
@@ -103,9 +103,9 @@ bool coaxial(const gp_Ax1& a, const gp_Ax1& b, double same_point) {
 }
 
 /// THE TRACE OF `face` in the section at `p` of an edge swept by `run` about `axis`, or false where the bevel's section
-/// does not stay the same along the edge on that face. Along a straight edge: a plane gives a line, a cylinder whose axis
-/// runs with the edge a circle. About an arc: a plane square to the axis, a cylinder and a cone on the axis give a line,
-/// a ball centred on the axis and a torus on the axis a circle.
+/// does not stay the same along the edge on that face. Along a straight edge: a plane gives a line, a cylinder whose
+/// axis runs with the edge a circle. About an arc: a plane square to the axis, a cylinder and a cone on the axis give a
+/// line, a ball centred on the axis and a torus on the axis a circle.
 bool trace_of(const TopoDS_Face& face, Run run, const gp_Ax1& axis, const gp_Pnt& p, double same_point, Trace& t) {
     const BRepAdaptor_Surface s(face, false);
     t = Trace{TraceKind::Line, gp_Pnt()};
@@ -171,9 +171,9 @@ bool side_of(const Swept& w, const TopoDS_Face& face, double t, const gp_Pnt& mi
     return trace_of(face, w.run, w.axis, w.start, same_point, side.trace);
 }
 
-/// THE LEG OF `d` ON A FACE: the point of its trace `d` from the edge, going into it - along a line, or round a circle at
-/// the chord `d`, as the kernel measures a bevel (the distance from the edge to where it lands); false where the circle
-/// is too small to hold the chord.
+/// THE LEG OF `d` ON A FACE: the point of its trace `d` from the edge, going into it - along a line, or round a circle
+/// at the chord `d`, as the kernel measures a bevel (the distance from the edge to where it lands); false where the
+/// circle is too small to hold the chord.
 bool leg_on(const Side& s, const Swept& w, double d, Leg& leg) {
     if (s.trace.kind == TraceKind::Line) {
         leg = Leg{w.start.Translated(s.into * d), s.out};
@@ -272,7 +272,8 @@ const char* swept_of(const QymMitreAsk& ask, const QymLimitEdge& one, double sam
     const QymLegFaces legs = qym_legs_of(ask.faces_of->FindFromKey(one.edge), size.side, size.reference, one.turn);
     const double tm = 0.5 * (t0 + t1);
     const gp_Pnt mid = curve.Value(tm);
-    if (!side_of(w, legs.first, tm, mid, same_point, w.first) || !side_of(w, legs.second, tm, mid, same_point, w.second))
+    if (!side_of(w, legs.first, tm, mid, same_point, w.first) ||
+        !side_of(w, legs.second, tm, mid, same_point, w.second))
         return "a face beside an edge does not keep its bevel's section along it";
     const std::optional<QymLean> lean = qym_lean_between(w.first.out, w.first.into, w.second.out, w.second.into);
     if (!lean) return "the faces of an edge meet smoothly";
@@ -334,16 +335,17 @@ struct Tool {
 };
 
 /// The tool of `w`: its section at the start - the bevel's chord between the legs, closed out of the body for a convex
-/// edge and into it for a concave one as far as the longer leg, short of halfway to the axis of an arc (the hole R8 of a
-/// block, bevelled 2, its section closed 9 in crossed the axis and the turn was not built) - carried `past` beyond the
-/// ends of a straight edge, turned as far beyond those of an arc (a whole turn where that closes it), and swept. Its
-/// bevel face takes `label`; null where not built.
+/// edge and into it for a concave one as far as the longer leg, short of halfway to the axis of an arc (the hole R8 of
+/// a block, bevelled 2, its section closed 9 in crossed the axis and the turn was not built) - carried `past` beyond
+/// the ends of a straight edge, turned as far beyond those of an arc (a whole turn where that closes it), and swept.
+/// Its bevel face takes `label`; null where not built.
 Tool tool_of(const Swept& w, double past, const QymLabel& label) {
     const double way = w.lean == QymLean::Convex ? 1.0 : -1.0;
     double reach = std::max(w.start.Distance(w.a.at), w.start.Distance(w.b.at));
     if (w.run == Run::Round) {
         const gp_Lin axis(w.axis);
-        reach = std::min({reach, 0.5 * axis.Distance(w.start), 0.5 * axis.Distance(w.a.at), 0.5 * axis.Distance(w.b.at)});
+        reach =
+            std::min({reach, 0.5 * axis.Distance(w.start), 0.5 * axis.Distance(w.a.at), 0.5 * axis.Distance(w.b.at)});
     }
     gp_Trsf back;
     double sweep = 0.0;
@@ -403,7 +405,8 @@ bool cut_back(const QymContext& cx, const Back& b, Tool& tool) {
     for (const LabelledFace& f : tool.blends) {
         QymShapeList images;
         qym_left_in(result, history, f.face, images);
-        for (QymShapeList::Iterator i(images); i.More(); i.Next()) kept.blends.push_back(LabelledFace{i.Value(), f.label});
+        for (QymShapeList::Iterator i(images); i.More(); i.Next())
+            kept.blends.push_back(LabelledFace{i.Value(), f.label});
     }
     for (QymShapeList::Iterator e(tool.ends); e.More(); e.Next()) qym_left_in(result, history, e.Value(), kept.ends);
     QymShapeList on_plane;
@@ -501,7 +504,8 @@ Beyond past_bevel(const Swept& w, const gp_Pnt& corner, double size) {
 /// The plane through `vertex` where the bevels of the straight edges `w` and `v` meet - through the line their planes
 /// cross along - as the block past it on the side of `v`; false where the bevels are parallel or the line runs through
 /// the vertex.
-bool mitre_of(const Swept& w, const Swept& v, const TopoDS_Vertex& vertex, double size, double same_point, Beyond& out) {
+bool mitre_of(const Swept& w, const Swept& v, const TopoDS_Vertex& vertex, double size, double same_point,
+              Beyond& out) {
     const gp_Vec n1 = bevel_normal(w);
     const gp_Vec n2 = bevel_normal(v);
     const gp_Vec line = n1.Crossed(n2);
@@ -538,7 +542,8 @@ const char* corners_of(const std::vector<Swept>& swept, const Label& label, cons
         if (swept[i].ends == Ends::None) continue;
         for (TopExp_Explorer v(swept[i].asked.edge, TopAbs_VERTEX); v.More(); v.Next()) {
             const TopoDS_Vertex vertex = TopoDS::Vertex(v.Current());
-            const auto at = std::find_if(meets.begin(), meets.end(), [&](const Meet& m) { return m.vertex.IsSame(vertex); });
+            const auto at =
+                std::find_if(meets.begin(), meets.end(), [&](const Meet& m) { return m.vertex.IsSame(vertex); });
             if (at == meets.end())
                 meets.push_back(Meet{vertex, {i}});
             else if (std::find(at->edges.begin(), at->edges.end(), i) == at->edges.end())
@@ -552,8 +557,8 @@ const char* corners_of(const std::vector<Swept>& swept, const Label& label, cons
         const gp_Pnt corner = BRep_Tool::Pnt(m.vertex);
         if (m.edges.size() == 1) {
             // a free end where an edge of the body goes on tangent: the bevel ends square to its edge there (a block of
-            // 20, its upright edge rounded R5, a top edge going on into the arc bevelled 1 alone took 0.55 mm^3 more off
-            // the rounding past its end)
+            // 20, its upright edge rounded R5, a top edge going on into the arc bevelled 1 alone took 0.55 mm^3 more
+            // off the rounding past its end)
             const size_t i = m.edges.front();
             if (goes_on(swept[i], m.vertex, body.edges_at, same_point)) {
                 const gp_Vec leaves = away_from(swept[i], m.vertex, same_point);
@@ -563,7 +568,8 @@ const char* corners_of(const std::vector<Swept>& swept, const Label& label, cons
             // else: a convex edge's tool carried past it meets nothing; a concave edge's bevel ends on the face there
             if (swept[i].lean == QymLean::Convex) continue;
             Back end{};
-            if (!end_of(swept[i], m.vertex, faces_at, size, end)) return "a concave edge ends where no flat face closes it";
+            if (!end_of(swept[i], m.vertex, faces_at, size, end))
+                return "a concave edge ends where no flat face closes it";
             backs[i].push_back(end);
         } else if (out.empty() || in.empty()) {
             // one way, three or more: the tools carried past meet by themselves
@@ -642,7 +648,8 @@ QymStatus qym_mitre_bevels(const QymContext& cx, const QymShape& body, const Qym
         const QymLabel* label = body.edges.Seek(ask.edges[i].edge);
         if (label == nullptr) return qym_fault("blend/mitre", "an edge asked carries no label");
         names.push_back(label->name);
-        past = std::max(past, 2.0 * (swept[i].start.Distance(swept[i].a.at) + swept[i].start.Distance(swept[i].b.at)) + 1.0);
+        past = std::max(past,
+                        2.0 * (swept[i].start.Distance(swept[i].a.at) + swept[i].start.Distance(swept[i].b.at)) + 1.0);
     }
     // the bevel of an edge labelled after it, a piece of it the tool of another edge lays at a corner by its number
     const auto label = [&](size_t i, uint32_t piece) {

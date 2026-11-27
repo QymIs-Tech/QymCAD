@@ -191,10 +191,10 @@ QymStatus qym_pool_threads(uint32_t* out) noexcept {
 // FOUR HEAPS OF THE C LIBRARY FOR THE WHOLE PROCESS, where the GNU one would give eight a core: every thread that
 // allocates beside another takes a heap of its own, and the pieces OCCT frees stay scattered over all of them. The
 // limit is fixed when the ninth heap is made, so it is set before any thread of the program starts. Measured, three
-// full rebuilds at a load of 4-14: the filter of the examples, peak 285-305 MB with the heaps as they come (the released
-// program 209-219 MB), 158-176 MB with four, the rebuild 4.95-5.77 s of work either way; the case of the examples
-// 436-468 MB against 243-250 MB (released 300-371 MB), 3.8-4.1 s against 4.2-4.5 s (released 4.3-5.5 s). Two heaps
-// gave 152-195 MB and 4.0-6.0 s. A C library without the setting keeps its own way.
+// full rebuilds at a load of 4-14: the filter of the examples, peak 285-305 MB with the heaps as they come (the
+// released program 209-219 MB), 158-176 MB with four, the rebuild 4.95-5.77 s of work either way; the case of the
+// examples 436-468 MB against 243-250 MB (released 300-371 MB), 3.8-4.1 s against 4.2-4.5 s (released 4.3-5.5 s). Two
+// heaps gave 152-195 MB and 4.0-6.0 s. A C library without the setting keeps its own way.
 QymStatus qym_process_heaps() noexcept {
     return qym_guarded("process/heaps", []() -> QymStatus {
 #ifdef M_ARENA_MAX

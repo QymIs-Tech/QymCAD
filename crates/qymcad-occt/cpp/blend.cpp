@@ -466,9 +466,10 @@ Tried attempt(const QymShape& body, const BlendJob& job, Seams seams) {
             switch (qym_chord_rounding(mk, e2f, job.radius->chord.width, prepare, body.shape)) {
                 case QymChordLaid::Laid: break;
                 case QymChordLaid::FacesTangent:
-                    return Tried{qym_refuse(QymReason::FilletChordTangent, job.step,
-                                            "the faces of an edge meet smoothly: no rounding touches them a chord apart"),
-                                 nullptr};
+                    return Tried{
+                        qym_refuse(QymReason::FilletChordTangent, job.step,
+                                   "the faces of an edge meet smoothly: no rounding touches them a chord apart"),
+                        nullptr};
                 case QymChordLaid::NoNormals:
                     return Tried{not_built(job, "blend/chord", "a face of an edge has no normal where its law is laid"),
                                  nullptr};
@@ -625,7 +626,8 @@ extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* 
     return qym_guarded("fillet", [&]() -> QymStatus {
         if (out != nullptr) *out = nullptr;
         const QymStatus need = qym_need(
-            "fillet", {{"null context", cx}, {"null request", ask}, {"null output", out}, {"null list of faults", faults}});
+            "fillet",
+            {{"null context", cx}, {"null request", ask}, {"null output", out}, {"null list of faults", faults}});
         if (!qym_is_ok(need)) return need;
         if (qym_slice_ok(ask->edges))
             for (size_t k = 0; k < ask->edges.len; ++k) faults[k] = QymEdgeFault::Clear;
@@ -701,7 +703,8 @@ extern "C" QymStatus qym_build_fillet(const QymContext* cx, const QymFilletAsk* 
             return qym_fault("fillet", "a span of an edge of no known form, or not inside the edge");
         // A SPAN OF EACH EDGE: the edges cut at its ends, the middle pieces rounded alone - stopped at the cuts, cut
         // square there by the kernel's cap
-        if (!qym_slice_ok(ask->own_spans)) return qym_fault("fillet", "a list of spans with items behind a null pointer");
+        if (!qym_slice_ok(ask->own_spans))
+            return qym_fault("fillet", "a list of spans with items behind a null pointer");
         QymSpans spans{QymSpanShares{ask->part_start, ask->part_end}, {}};
         for (const QymEdgeSpanRow& row : qym_items(ask->own_spans)) {
             if (!(row.start > 0.0) || !(row.end < 1.0) || !(row.start < row.end))
@@ -721,7 +724,8 @@ extern "C" QymStatus qym_build_chamfer(const QymContext* cx, const QymChamferAsk
     return qym_guarded("chamfer", [&]() -> QymStatus {
         if (out != nullptr) *out = nullptr;
         const QymStatus need = qym_need(
-            "chamfer", {{"null context", cx}, {"null request", ask}, {"null output", out}, {"null list of faults", faults}});
+            "chamfer",
+            {{"null context", cx}, {"null request", ask}, {"null output", out}, {"null list of faults", faults}});
         if (!qym_is_ok(need)) return need;
         if (qym_slice_ok(ask->edges))
             for (size_t k = 0; k < ask->edges.len; ++k) faults[k] = QymEdgeFault::Clear;
@@ -747,8 +751,10 @@ extern "C" QymStatus qym_ask_blend_chain(const QymContext* cx, const QymBlendCha
         if (!qym_is_ok(need)) return need;
         *rows = nullptr;
         if (!qym_alive(ask->shape)) return qym_not_held(QymInput::Asked, "ask/blend-chain");
-        if (!qym_slice_ok(ask->edges)) return qym_fault("ask/blend-chain", "a list of edges with items behind a null pointer");
-        if (!chain_known(ask->chain)) return qym_fault("ask/blend-chain", "a reach along tangent edges of no known form");
+        if (!qym_slice_ok(ask->edges))
+            return qym_fault("ask/blend-chain", "a list of edges with items behind a null pointer");
+        if (!chain_known(ask->chain))
+            return qym_fault("ask/blend-chain", "a reach along tangent edges of no known form");
         const QymShape& body = *ask->shape;
         const BlendEdges found = edges_named(body, names_of(ask->edges));
         const QymShapeAncestors e2f = faces_of_edges(body.shape);

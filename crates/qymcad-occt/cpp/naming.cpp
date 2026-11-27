@@ -479,7 +479,8 @@ void qym_edge_middles(const QymShape& s, std::vector<QymEdgeMiddleRow>& out) {
         gp_Pnt at;
         double f = 0.0, l = 0.0;
         TopLoc_Location loc;
-        const occ::handle<Geom_Curve> c = BRep_Tool::Degenerated(e) ? occ::handle<Geom_Curve>() : BRep_Tool::Curve(e, loc, f, l);
+        const occ::handle<Geom_Curve> c =
+            BRep_Tool::Degenerated(e) ? occ::handle<Geom_Curve>() : BRep_Tool::Curve(e, loc, f, l);
         if (!c.IsNull()) {
             at = c->Value(0.5 * (f + l)).Transformed(loc.Transformation());
         } else {
@@ -520,7 +521,8 @@ void qym_edges_on_face(const QymShape& s, const QymShapeAncestors& e2f,
         QymEdgeOnFaceRow row{*label, QymOnFace::Inside, qym_part_of(mid.X(), u0, u1), qym_part_of(mid.Y(), v0, v1)};
         if (BRep_Tool::IsClosed(edge, face)) {
             double c = 0.0, d = 0.0;
-            const occ::handle<Geom2d_Curve> other = BRep_Tool::CurveOnSurface(TopoDS::Edge(edge.Reversed()), face, c, d);
+            const occ::handle<Geom2d_Curve> other =
+                BRep_Tool::CurveOnSurface(TopoDS::Edge(edge.Reversed()), face, c, d);
             const gp_Pnt2d there = other.IsNull() ? mid : other->Value(0.5 * (c + d));
             const bool closes_along_u = std::abs(there.X() - mid.X()) >= std::abs(there.Y() - mid.Y());
             // a revolution closes along U at the plane of its profile, a cylinder at the start of its curve; along the

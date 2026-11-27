@@ -381,7 +381,8 @@ extern "C" QymStatus qym_build_sweep(const QymContext* cx, const QymSweepAsk* as
                 auto cut = std::make_unique<BRepAlgoAPI_Cut>();
                 QymShapeList args;
                 args.Append(runs.front()->Shape());
-                if (!qym_boolean_many(*cut, *cx, args, holes, QymGaps::Kept) || qym_kind_of(cut->Shape()) != QymBodyKind::Solid)
+                if (!qym_boolean_many(*cut, *cx, args, holes, QymGaps::Kept) ||
+                    qym_kind_of(cut->Shape()) != QymBodyKind::Solid)
                     return qym_refuse(QymReason::SweepProfileLost, "sweep/pipe",
                                       "the holes of the profile could not be cut round the corners of the path");
                 made = std::make_unique<MitredWithHoles>(std::move(runs), std::move(cut));

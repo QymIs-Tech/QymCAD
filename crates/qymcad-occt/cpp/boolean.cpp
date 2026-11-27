@@ -88,7 +88,8 @@ constexpr double QYM_GLUE_VOLUME = 1.e-6;
 
 /// WHETHER THE BODIES OF A UNION ONLY TOUCH: no two boxes run into one another past a hair along all three axes - tiles
 /// of a grid, cubes of a chain - so a union may glue them (`BOPAlgo_GlueShift`), which skips intersecting faces that
-/// cannot cross. A box holds its body, so boxes apart hold bodies apart; boxes that overlap send the union the long way.
+/// cannot cross. A box holds its body, so boxes apart hold bodies apart; boxes that overlap send the union the long
+/// way.
 bool only_touch(const std::vector<const QymShape*>& parts) {
     std::vector<Bnd_Box> boxes;
     for (const QymShape* p : parts) {
@@ -129,7 +130,8 @@ QymStatus united(const QymContext& cx, const std::vector<const QymShape*>& parts
         // exact, and read off the shapes alone: the bodies held are read by other threads, their memos are not written
         const auto volume = [&](const TopoDS_Shape& shape) {
             double v = 0.0;
-            for (TopExp_Explorer ex(shape, TopAbs_SOLID); ex.More(); ex.Next()) v += qym_solid_volume(ex.Current(), cx.parallel);
+            for (TopExp_Explorer ex(shape, TopAbs_SOLID); ex.More(); ex.Next())
+                v += qym_solid_volume(ex.Current(), cx.parallel);
             return v;
         };
         double sum = 0.0;
@@ -463,7 +465,8 @@ extern "C" QymStatus qym_build_split_body(const QymContext* cx, const QymPlaneAs
         if (box.IsVoid()) return empty_result("split", "the body holds nothing");
         const double diag = std::sqrt(box.SquareExtent());
         // a face of the plane wider than the body cuts it whole; an unbounded plane is a worse argument of a splitter
-        TopoDS_Shape cutter = qym_plane_face(plane, gp_Pnt((box.CornerMin().XYZ() + box.CornerMax().XYZ()) * 0.5), diag);
+        TopoDS_Shape cutter =
+            qym_plane_face(plane, gp_Pnt((box.CornerMin().XYZ() + box.CornerMax().XYZ()) * 0.5), diag);
         BRepAlgoAPI_Splitter wide;
         if (!split_by(wide, *cx, own.shape, cutter))
             return empty_result("split/build", "the body could not be split by the plane");

@@ -9,9 +9,9 @@
 
 namespace {
 
-/// THE DEFEATURING OF `faces` FROM `shape`, run; null where it failed. A shape handed back as it was is a step that took
-/// nothing (the top of a block): its faces are all still there. A stop asked of the call is heard inside it: a corner
-/// patch it projects on for minutes ends there.
+/// THE DEFEATURING OF `faces` FROM `shape`, run; null where it failed. A shape handed back as it was is a step that
+/// took nothing (the top of a block): its faces are all still there. A stop asked of the call is heard inside it: a
+/// corner patch it projects on for minutes ends there.
 std::unique_ptr<BRepAlgoAPI_Defeaturing> step_of(const QymContext& cx, const TopoDS_Shape& shape,
                                                  const QymShapeList& faces) {
     auto step = std::make_unique<BRepAlgoAPI_Defeaturing>();
