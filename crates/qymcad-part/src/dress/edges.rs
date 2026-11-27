@@ -236,6 +236,14 @@ fn transition_mode(t: &Transition, given: Condition) -> qymcad_tool::ModeGroup {
     qymcad_tool::ModeGroup { shown: Shown::When(given), ..group }
 }
 
+/// The quantity the number `field` of a fillet is shown in, as the fillet's table declares it
+/// ([`qymcad_ops::kind_field_spec`], the declaration the tool's field is made from): what a number the tool puts into
+/// that field (a point clicked, a span turned with its end, a reopen) is written in, so a share reads per cent as the
+/// person types it.
+pub(super) fn shown_of(field: FeatureField) -> Option<qymcad_value::Quantity> {
+    qymcad_ops::kind_field_spec(FeatureCode::Fillet, field).map(|spec| spec.quantity)
+}
+
 /// The two fields of each point along an edge - where it stands, opening in the middle, and its radius, opening at the
 /// fillet's - shown while a point is set and `alone` holds, as its slot is.
 fn point_fields(at_point: &AtPoint, points: &SlotKey, alone: &Condition) -> PointFields {
@@ -331,9 +339,9 @@ impl Fillet {
             smooth: ChoiceKey::new("transition-smooth")?,
             straight: ChoiceKey::new("transition-straight")?,
         };
-        // A RADIUS VARIES ALONG THE EDGES while the fillet goes by the radius and its edges take no radius of their own:
-        // the corners and the points, their fields, their arrows, "Add a point" and the transition between them stand
-        // only then, and only then does the rounding send their laws ([`Fillet::laws`])
+        // A RADIUS VARIES ALONG THE EDGES while the fillet goes by the radius and its edges take no radius of their
+        // own: the corners and the points, their fields, their arrows, "Add a point" and the transition between them
+        // stand only then, and only then does the rounding send their laws ([`Fillet::laws`])
         let alone = Condition::All(vec![radius_mode.clone(), Condition::Not(Box::new(kit::when_on(&per_edge)))]);
         let given = Condition::All(vec![
             alone.clone(),
@@ -656,12 +664,13 @@ impl Recipe for Fillet {
         for vertex in &fillet.at_vertices {
             crate::common::put_ref(state, &self.vertices, fillet.source, &vertex.vertex, TopoKind::Vertex);
         }
-        put_item_values(state, &self.at_vertex, fillet.at_vertices.iter().map(|vertex| &vertex.radius));
+        put_item_values(state, &self.at_vertex, fillet.at_vertices.iter().map(|vertex| &vertex.radius), None);
         for point in &fillet.along {
             crate::common::put_ref(state, &self.points, fillet.source, &point.edge, TopoKind::Edge);
         }
-        put_item_values(state, &self.at_point.share, fillet.along.iter().map(|point| &point.share));
-        put_item_values(state, &self.at_point.radius, fillet.along.iter().map(|point| &point.radius));
+        let share_shown = shown_of(FeatureField::PointShare(PointSlot { index: 0 }));
+        put_item_values(state, &self.at_point.share, fillet.along.iter().map(|point| &point.share), share_shown);
+        put_item_values(state, &self.at_point.radius, fillet.along.iter().map(|point| &point.radius), None);
         let transition = match fillet.transition {
             FilletTransition::Smooth => &self.transition.smooth,
             FilletTransition::Straight => &self.transition.straight,

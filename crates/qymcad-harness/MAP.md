@@ -56,7 +56,8 @@ THE MOVES OF A GENERATED STEP: each step done as a person does it through the dr
 - `fn fillet_step(driver: &mut Driver, radius: f64) -> Result<StepKind, DriverError>` - THE TOP FRONT EDGE OF THE BLOCK ROUNDED `radius`.
 - `fn refused_with_no_body(driver: &mut Driver, code: qymcad_tool::Code) -> Result<bool, DriverError>` - A TOOL OF THE PART THAT WORKS A BODY, taken in a part that holds none: the released Part refused it in words and opened nothing (`start_body_cmd`: `msg-no-body`), so the step is a look.
 - `fn taken_unless_no_body(driver: &mut Driver, tool: &qymcad_tool::ToolId) -> Result<bool, DriverError>` - THE TOOL TAKEN, or refused in the words of a part with no body (`msg-no-body`, `msg-no-cylinder`): whether it is in hand.
-- `fn retyped(driver: &mut Driver, text: &str) -> Result<StepKind, DriverError>` - THE LAST NODE REOPENED by a double click on its row, `text` typed into its first field, Enter, the tool put down.
+- `enum Retyped` - What is typed again into the first field of the last node reopened.
+- `fn retyped(driver: &mut Driver, typed: Retyped<'_>) -> Result<StepKind, DriverError>` - THE LAST NODE REOPENED by a double click on its row, `typed` typed into its first field, Enter, the tool put down.
 - `fn reopened_field(driver: &mut Driver) -> Result<Option<FieldKey>, DriverError>` - The last node reopened, and the first field its tool shows; none when there is no node or its tool shows no field (the tool is put down then).
 - `fn sketched(driver: &mut Driver, chain: &mut Chain, shape: Drawn, tie: Tie, size: f64) -> Result<StepKind, DriverError>` - A SKETCH STEP: a sketch opened on XY, the shape drawn by its tool, the constraint laid by its command, a dimension of the shape typed, the sketch finished; each a step of its own.
 - `struct Marks` - Where a sketch step clicks its shape: a point of its first curve, and a point of a second curve when it has one.
@@ -151,6 +152,7 @@ THE MOVES THE POINTS OF A CONTRACT ARE MADE OF: the contract's fixture built afr
   - `pub(super) fn ordinary_in(&mut self, fixture: Fixture, setup: Setup) -> Result<Snapshot, DriverError>` - THE ORDINARY USE up to Apply on the contract's fixture built as `setup` places it.
   - `pub(super) fn name_field(&mut self, field: &FieldKey, name: &str) -> Result<(), DriverError>` - The name typed into the name row of a field of the tool in hand.
   - `pub(super) fn on_fixture(&mut self, case: &qymcad_tool::FixtureCase) -> Result<Snapshot, DriverError>` - ANOTHER DOCUMENT OF THE CONTRACT SET UP AS ITS CASE SAYS: built afresh, the tool taken, the mode chosen, the switch set, the clicks made and the numbers of single values typed; the program as it stood before the take.
+  - `pub(super) fn type_item_number(&mut self, at: &ItemField, value: f64) -> Result<(), DriverError>` - The number `value` typed into the row of one value of a field of the tool in hand, in the unit the field is shown in ([`qymcad_tool::shown_text`]).
   - `pub(super) fn type_item(&mut self, at: &ItemField, text: &str) -> Result<(), DriverError>` - Text typed into the row of one value of a field of the tool in hand.
   - `fn watch_from_here(&mut self) -> Result<Snapshot, DriverError>` - The watch started afresh over the document just built, the build checked as a step of its own; the program as it stands then.
   - `pub(super) fn step_faults(&mut self) -> Vec<StepFault>` - Every fault the watches of the point found, the watch ended.
@@ -185,7 +187,7 @@ THE MOVES THE POINTS OF A CONTRACT ARE MADE OF: the contract's fixture built afr
   - `pub(super) fn apply_if_waiting(&mut self, before: &Snapshot, by: ApplyBy) -> Result<Applied, DriverError>` - Apply given by `by` when the tool is still in hand with the document as it was at `before`, or holding a step it made until Apply; not watched.
   - `pub(super) fn applied(&mut self) -> Result<Snapshot, DriverError>` - The ordinary use applied; the program as it stood before the take.
   - `pub(super) fn in_hand(&self) -> bool` - Whether the contract's tool is in hand.
-  - `pub(super) fn type_number(&mut self, field: &FieldKey, value: f64) -> Result<(), DriverError>` - Text typed into a field of the tool in hand.
+  - `pub(super) fn type_number(&mut self, field: &FieldKey, value: f64) -> Result<(), DriverError>` - The number `value` typed into a field of the tool in hand as a person types it there, in the unit the field is shown in ([`qymcad_tool::shown_text`]): the share 0.5 is typed `50`.
   - `pub(super) fn refusals(&self, before: &Snapshot) -> Vec<RefusalKind>` - EVERY REFUSAL SAID since `before`: by the stage of the tool in hand (its cause), by the words on its plate and on the board (their keys).
   - `pub(super) fn refused(&self, expected: &RefusalKind, before: &Snapshot) -> Result<(), PointFault>` - WHETHER A REFUSAL OF `expected` WAS SAID since `before`; for a click on nothing ([`RefusalKind::Missed`]), that no refusal of a pick was said, the tool's own words of a miss allowed.
   - `pub(super) fn unchanged(&self, before: &Snapshot) -> Result<(), PointFault>` - Whether the document is as it was at `before`: the head, a draft a gesture of the tool shows being no change.
@@ -364,6 +366,7 @@ THE VALUES OF A FIELD, typed through the window: its range swept (each number of
 - `struct Built` - What a value of the sweep built.
 - `fn formula_of(value: f64) -> String` - A formula with no names that comes to a number: the number tripled, then divided by three.
 - `fn over_parameter(value: f64) -> String` - A formula over the named value of the harness that comes to a number: the number times the value, divided by the value's number.
+- `enum Written` - How a value is written into a field: its number as a person types it there, or a formula coming to it.
 - `impl Run<'_>`
   - `pub(super) fn valid_values(&mut self, about: &About) -> Result<Done, DriverError>` - EVERY VALUE OF THE FIELD'S RANGE: the typical values make what the contract says, and so does a formula of numbers coming to the first of them; every number the sweep of the field's spec types (its ends, zero where taken, a fraction) is taken by the field and builds, or is refused for what it would build, in words, never as a value out of range.
   - `fn typical_faults(&mut self, field: &FieldKey, cases: &[FieldCase]) -> Result<Vec<PointFault>, DriverError>` - The typical values typed, each as a number and as a formula coming to it, making what the contract says.
@@ -382,7 +385,6 @@ THE VALUES OF A FIELD, typed through the window: its range swept (each number of
   - `pub(super) fn formula_kept(&mut self, about: &About) -> Result<Done, DriverError>` - A formula typed into the field stays a formula on the reopened record.
   - `pub(super) fn item_values(&mut self, about: &About) -> Result<Done, DriverError>` - A NUMBER GIVEN TO ONE VALUE OF A SLOT, typed into that value's row of the box after the ordinary clicks, makes what the contract says.
   - `fn item_case(&self, about: &About) -> Option<qymcad_tool::ItemCase>` - The case of the contract for the value of a slot `about` names, where its field is a field per value.
-- `struct Held` - The spec of a field held by the tool in hand and the record it edits.
 
 ## `qymcad_harness::contract::window`
 
@@ -928,6 +930,7 @@ WHAT A PERSON DOES, in the person's own steps, each made of the driver's gesture
 - `pub struct Typed` - Text typed into a field of the tool in hand.
 - `impl Typed`
   - `pub fn number(field: Code, value: f64) -> Typed` - A number typed into `field`.
+- `struct HeldField` - The spec of a field held by the tool in hand and the record it edits.
 - `pub enum End` - How a tool used ends.
 - `pub enum NewDoc` - The kind of a new document.
 - `impl ToolUse`
@@ -937,6 +940,8 @@ WHAT A PERSON DOES, in the person's own steps, each made of the driver's gesture
 - `impl Driver`
   - `fn set_what_is_shown<'u>(&mut self, using: &'u ToolUse) -> Result<SetLater<'u>, DriverError>` - The modes and the switches of `using` set where they stand on screen now; what is not on screen yet - a mode or a switch of the popup the picks bring up - is answered, to be set after the picks, as a person reaches it.
   - `pub fn use_tool(&mut self, using: &ToolUse) -> Result<(), DriverError>` - USE A TOOL as `using` says.
+  - `pub fn type_number(&mut self, field: &FieldKey, value: f64) -> Result<(), DriverError>` - TYPE THE NUMBER `value` INTO A FIELD of the tool in hand as a person types it there: in the unit the field is shown in ([`qymcad_tool::shown_text`]), so the share 0.5 is typed `50`; then as [`Driver::type_field`].
+  - `pub fn field_spec(&self, field: &FieldKey) -> Option<qymcad_value::ValueSpec>` - THE SPEC A FIELD OF THE TOOL IN HAND IS JUDGED BY, from the one place it is declared ([`qymcad_tool::usual::field_value_spec`]); `None` for a field the operation alone judges (the drive of a joint follows the kind of joint not chosen yet), or with no tool in hand.
   - `pub fn type_field(&mut self, field: &FieldKey, text: &str) -> Result<(), DriverError>` - TYPE `text` INTO A FIELD of the tool in hand: straight in when the field holds the keyboard, else into the field standing after its caption when a click there gives it the keyboard, else after Tab has brought the keyboard round to it.
   - `pub fn name_field(&mut self, field: &FieldKey, name: &str) -> Result<(), DriverError>` - GIVE THE VALUE OF A FIELD A NAME: `name` typed into the name standing beside the field of the tool in hand.
   - `pub fn name_in_panels(&mut self, entry: &Entry<'_>) -> Result<(), DriverError>` - GIVE A NUMBER OF A CARD A NAME: the text of `entry` typed into the name standing under the field of a panel after its caption, as a person names a coordinate of a datum point in its card.

@@ -6,7 +6,7 @@
 
 use qymcad_tool::{
     About, BadKind, BadText, FieldCase, FieldKey, FieldValue, FixtureCase, InputRef, Origin, Outcome, RefusalKind,
-    Shown, Stage, ToolStart, Wanted, bad_texts, number_text, usual, value_sweep,
+    Shown, Stage, ToolStart, Wanted, bad_texts, number_text, shown_text, usual, value_sweep,
 };
 use qymcad_value::ValueSpec;
 
@@ -54,6 +54,15 @@ fn over_parameter(value: f64) -> String {
     format!("{} * {PARAMETER} / {}", number_text(value), number_text(PARAMETER_VALUE))
 }
 
+/// How a value is written into a field: its number as a person types it there, or a formula coming to it.
+#[derive(Clone, Copy)]
+enum Written {
+    /// The number, in the unit the field is shown in.
+    Number,
+    /// A formula; it carries its units, and a number in it is as stored.
+    Formula,
+}
+
 impl Run<'_> {
     /// EVERY VALUE OF THE FIELD'S RANGE: the typical values make what the contract says, and so does a formula of
     /// numbers coming to the first of them; every number the sweep of the field's spec types (its ends, zero where
@@ -76,8 +85,12 @@ impl Run<'_> {
     fn typical_faults(&mut self, field: &FieldKey, cases: &[FieldCase]) -> Result<Vec<PointFault>, DriverError> {
         let mut faults = Vec::new();
         for case in cases {
-            for text in [number_text(case.typical), formula_of(case.typical)] {
+            for written in [Written::Number, Written::Formula] {
                 let before = self.ordinary()?;
+                let text = match written {
+                    Written::Number => shown_text(self.field_spec(field).as_ref(), case.typical),
+                    Written::Formula => formula_of(case.typical),
+                };
                 self.type_text(field, &text)?;
                 self.apply(&before)?;
                 self.down()?;
@@ -98,7 +111,7 @@ impl Run<'_> {
         let mut faults = Vec::new();
         let mut built: Vec<Built> = Vec::new();
         for swept in value_sweep(spec, typical) {
-            let text = number_text(swept.value);
+            let text = shown_text(Some(spec), swept.value);
             let typed = self.typed(field, &text)?;
             if self.refused_by_sweep(&typed) {
                 faults.push(PointFault::ValueRefused { text });
@@ -245,13 +258,7 @@ impl Run<'_> {
     /// THE SPEC A FIELD OF THE TOOL IN HAND IS JUDGED BY, from the one place it is declared; `None` for a field the
     /// operation alone judges (the drive of a joint follows the kind of joint not chosen yet).
     pub(super) fn field_spec(&self, field: &FieldKey) -> Option<ValueSpec> {
-        let harness = self.driver.harness();
-        let held = harness.held(|tool| {
-            let spec = tool.spec.field(field).cloned()?;
-            Some(Held { spec, editing: tool.state.editing })
-        });
-        let Held { spec, editing } = held.flatten()?;
-        harness.read(|read| usual::field_value_spec(&spec, None, &editing, &read.doc())).flatten()
+        self.driver.field_spec(field)
     }
 
     /// A FIELD TAKES THE NAME OF A VALUE: on the contract's fixture with a named value made first, a formula over that
@@ -266,8 +273,12 @@ impl Run<'_> {
         let setup = Setup { place: Place::Root, parameter: Parameter::Named };
         let mut faults = Vec::new();
         let mut measured = Vec::new();
-        for text in [number_text(typical), over_parameter(typical)] {
+        for written in [Written::Number, Written::Formula] {
             let before = self.ordinary_in(fixture, setup)?;
+            let text = match written {
+                Written::Number => shown_text(self.field_spec(&field).as_ref(), typical),
+                Written::Formula => over_parameter(typical),
+            };
             self.type_text(&field, &text)?;
             let at_field = self.refusal_at_field(&field);
             self.apply(&before)?;
@@ -330,7 +341,7 @@ impl Run<'_> {
         if let Some(switch) = &case.switch {
             self.switch(switch)?;
         }
-        self.type_item(&case.at, &number_text(case.typical))?;
+        self.type_item_number(&case.at, case.typical)?;
         self.apply(&before)?;
         self.down()?;
         let faults = outcome_faults(self.driver, &case.outcome, &before);
@@ -352,10 +363,4 @@ impl Run<'_> {
         let item_field = self.spec.field(&at.field).is_some_and(|spec| matches!(spec.value, FieldValue::PerItem(_)));
         item_field.then_some(case)
     }
-}
-
-/// The spec of a field held by the tool in hand and the record it edits.
-struct Held {
-    spec: qymcad_tool::FieldSpec,
-    editing: qymcad_tool::Editing,
 }

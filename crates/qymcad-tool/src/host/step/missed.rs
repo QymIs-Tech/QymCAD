@@ -7,7 +7,14 @@ use super::{HeldTool, HostEffect, ToolEvent};
 
 /// The words of the last event forgotten on every event but the pointer's, the frame's and an offer said.
 pub(super) fn forget_told(held: &mut HeldTool, event: &ToolEvent) {
-    if !matches!(event, ToolEvent::Hover(_) | ToolEvent::DragStep(_) | ToolEvent::Frame(_) | ToolEvent::OfferSaid(_)) {
+    if !matches!(
+        event,
+        ToolEvent::Hover(_)
+            | ToolEvent::DragStep(_)
+            | ToolEvent::Frame(_)
+            | ToolEvent::OfferSaid(_)
+            | ToolEvent::RowPointed(_)
+    ) {
         held.told.clear();
     }
 }

@@ -421,3 +421,81 @@ fn the_edges_of_the_set_picked_into_are_lit_as_picked_and_the_edges_of_the_other
         "the back as picked {back_picked}, the front as another set {front_other}, the front as picked {front_picked}"
     );
 }
+
+/// The words of the row of the set at `place` (from 0) of the field of the tool in hand given per set of the slot
+/// `slot`, holding `count` values, as the box writes it ("Radius of the edge: set 2 (1)").
+fn set_row_words(driver: &Driver, slot: &qymcad_tool::SlotKey, place: u32, count: usize) -> String {
+    let caption = driver
+        .harness()
+        .held(|tool| {
+            tool.shown_fields()
+                .into_iter()
+                .find(|field| match &field.value {
+                    qymcad_tool::FieldValue::PerItem(per) => {
+                        per.slot == *slot && per.grouping == qymcad_tool::Grouping::BySet
+                    }
+                    qymcad_tool::FieldValue::Op(_)
+                    | qymcad_tool::FieldValue::Own(_)
+                    | qymcad_tool::FieldValue::Words => false,
+                })
+                .map(|field| tool.derived.field_words(field))
+        })
+        .flatten()
+        .expect("a field given per set");
+    let name = driver.harness().say(&caption);
+    driver.harness().say(
+        &qymcad_phrase::Phrase::new(qymcad_phrase::key!("name-set-numbered"))
+            .with("name", qymcad_phrase::Arg::Text(name))
+            .with("n", qymcad_phrase::Arg::place(place))
+            .with("count", qymcad_phrase::Arg::count(count)),
+    )
+}
+
+/// THE ROW OF AN EDGE UNDER THE POINTER LIGHTS ITS EDGE IN THE VIEW: the top front edge in the first set of a fillet
+/// and the top back edge in the second; the pointer resting on the row of the first set lights the front edge as what
+/// is under the pointer and not the back, resting on the row of the second lights the back and not the front, as a
+/// pro-CAD lights the edge of the row the pointer stands on.
+#[test]
+fn the_row_of_an_edge_under_the_pointer_lights_its_edge_in_the_view() {
+    let mut driver = start("fillet-row-pointed");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
+    driver.take(&fillet).expect("taken");
+    two_sets(
+        &mut driver,
+        &TwoSets { first: Aim::Edge(TOP_FRONT), second: Aim::Edge(TOP_BACK), own: code!("radius-per-edge") },
+    );
+    let first = lit_by_row(&mut driver, 0);
+    let second = lit_by_row(&mut driver, 1);
+    driver.quit();
+    assert!(
+        first.front >= LIT_AT_LEAST
+            && first.back < LIT_AT_LEAST
+            && second.back >= LIT_AT_LEAST
+            && second.front < LIT_AT_LEAST,
+        "the row of the first set lit the front {} and the back {}; of the second the front {} and the back {}",
+        first.front,
+        first.back,
+        second.front,
+        second.back
+    );
+}
+
+/// The pointer rested on the row of the set at `place` of the edges of the fillet in hand, one edge in it: the top
+/// front and the top back edges as lit then.
+fn lit_by_row(driver: &mut Driver, place: u32) -> RowLit {
+    let words = set_row_words(driver, &qymcad_tool::SlotKey::of(code!("edges")), place, 1);
+    let row = driver.place_of(&words).expect("the row of the set");
+    driver.rest_over(row);
+    driver.frames_seen(4, |_| {});
+    RowLit {
+        front: lit_along(driver, 0.0, qymcad_scheme::Role::Highlight),
+        back: lit_along(driver, 30.0, qymcad_scheme::Role::Highlight),
+    }
+}
+
+/// The pixels of the colour of what is under the pointer along the top front and the top back edges.
+struct RowLit {
+    front: usize,
+    back: usize,
+}

@@ -96,15 +96,17 @@ pub(super) fn item_values(
 }
 
 /// The numbers of the values of a slot given back to its per-item field `field` on a reopen: the first is the field's
-/// own, read with its name; every other value is given its own, so a value typed apart stays apart.
+/// own, read with its name; every other value is given its own, so a value typed apart stays apart, written in the
+/// quantity `shown` the field is shown in (a share in per cent).
 pub(super) fn put_item_values<'v>(
     state: &mut ToolState,
     field: &FieldKey,
     values: impl Iterator<Item = &'v qymcad_doc::Value>,
+    shown: Option<qymcad_value::Quantity>,
 ) {
     for (item, value) in (0u32..).zip(values) {
         if item > 0 {
-            let entry = FieldEntry::of_input(value.input(), FieldOrigin::Reopened);
+            let entry = FieldEntry::of_input_shown(value.input(), FieldOrigin::Reopened, shown);
             state.per_item.insert(ItemField { field: field.clone(), item }, entry);
         }
     }
@@ -175,15 +177,21 @@ pub(super) struct SetNumber<'v> {
 /// its pick - the edge among the set's picks, or the face whose edges the set is - as its own, so a set of several
 /// edges gives its one number to each of them. A value of the first set is given none of its own: it follows the field,
 /// which the reopen fills with the first set's number, read with its name, so typing at the field changes the whole
-/// first set.
-pub(super) fn put_set_values(state: &mut ToolState, field: &FieldKey, slot: &SlotKey, sets: &[SetNumber<'_>]) {
+/// first set. Each number is written in the quantity `shown` the field is shown in (a share in per cent).
+pub(super) fn put_set_values(
+    state: &mut ToolState,
+    field: &FieldKey,
+    slot: &SlotKey,
+    sets: &[SetNumber<'_>],
+    shown: Option<qymcad_value::Quantity>,
+) {
     let values = state.values(slot).to_vec();
     for (item, value) in (0u32..).zip(values) {
         let Some(element) = crate::common::element_of(&value) else { continue };
         let name = element.sub.name();
         // the sets are apart by name: a value of the first set is found in no other
         let Some(set) = sets.iter().skip(1).find(|set| set_names(set.edges, name)) else { continue };
-        let entry = FieldEntry::of_input(set.value.input(), FieldOrigin::Reopened);
+        let entry = FieldEntry::of_input_shown(set.value.input(), FieldOrigin::Reopened, shown);
         state.per_item.insert(ItemField { field: field.clone(), item }, entry);
     }
 }

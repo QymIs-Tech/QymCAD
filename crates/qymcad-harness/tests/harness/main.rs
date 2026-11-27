@@ -110,13 +110,21 @@ pub(crate) fn held_overlays(driver: &mut Driver) -> Vec<qymcad_raster::Overlay> 
         .unwrap_or_default()
 }
 
-/// The number the per-item field `field` holds for the value `item` of the tool in hand.
+/// The number the per-item field `field` holds for the value `item` of the tool in hand, as it is stored (a share in
+/// 0..1, whatever unit its text is shown in).
 pub(crate) fn item_number(driver: &Driver, field: &qymcad_tool::FieldKey, item: u32) -> Option<f64> {
-    driver
-        .harness()
-        .held(|tool| tool.state.item_entry(field, item).map(|entry| entry.text.clone()))
-        .flatten()
-        .and_then(|text| text.parse::<f64>().ok())
+    driver.harness().held(|tool| tool.state.item_entry(field, item).and_then(entry_number)).flatten()
+}
+
+/// The number a field holds as a literal, as it is stored; `None` for a formula, words or a field that waits.
+pub(crate) fn entry_number(entry: &qymcad_tool::FieldEntry) -> Option<f64> {
+    match &entry.input {
+        qymcad_tool::FieldInput::Parsed(qymcad_doc::ValueInput::Literal(number)) => Some(*number),
+        qymcad_tool::FieldInput::Parsed(qymcad_doc::ValueInput::Formula(_))
+        | qymcad_tool::FieldInput::Empty
+        | qymcad_tool::FieldInput::Unreadable(_)
+        | qymcad_tool::FieldInput::Words => None,
+    }
 }
 
 /// Where the handle `handle` of the tool in hand stands on the screen, as `handles` lays it: an arrow from its foot to

@@ -80,6 +80,10 @@ pub(super) fn step(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -
             held.state.sets.entry(at.slot).or_default().choose(&values, at.set);
             Vec::new()
         }
+        ToolEvent::RowPointed(row) => {
+            held.pointed_row = row;
+            Vec::new()
+        }
         ToolEvent::CancelButton => cancel::pressed(host, view),
         ToolEvent::Undo => take::fresh_again(host, view),
         ToolEvent::CloseButton => take::put_down(host, PutDownWhy::Closed),
@@ -153,6 +157,11 @@ fn applying(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -> Vec<H
         // a fold is of the box alone: the request with the session does not change by it
         ToolEvent::Folded(fold) => {
             fold_section(held, fold);
+            Vec::new()
+        }
+        // a row pointed at is of the view alone
+        ToolEvent::RowPointed(row) => {
+            held.pointed_row = row;
             Vec::new()
         }
         // The double click of a drawing comes while the step of its second click is with the session: the chain ends

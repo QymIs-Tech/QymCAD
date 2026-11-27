@@ -102,6 +102,10 @@ pub enum ToolEvent {
     NewSet(SlotKey),
     /// The row of a set of a slot pressed: that set picked into from now on.
     SetChosen(SetAt),
+    /// The pointer came onto the row of one value of a field given per item or per set ([`ItemField`]: the field and
+    /// the value's place, or the set's number), or left the row it was on (`None`): what the view lights as the
+    /// pointed row's values ([`crate::ToolView::pointed_row`]).
+    RowPointed(Option<ItemField>),
     /// A preview job answered.
     Previewed(PreviewAnswer),
     /// An Apply answered.
@@ -124,6 +128,7 @@ impl ToolEvent {
             | ToolEvent::Folded(_)
             | ToolEvent::NewSet(_)
             | ToolEvent::SetChosen(_)
+            | ToolEvent::RowPointed(_)
             | ToolEvent::CancelButton
             | ToolEvent::CloseButton => true,
             ToolEvent::Pick(_)

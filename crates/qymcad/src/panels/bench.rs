@@ -253,7 +253,7 @@ impl DeclaredValues for DocValues<'_> {
     }
 
     fn judge(&self, key: &ValueKey, text: &str) -> Judged {
-        match ValueInput::of_text(text) {
+        match ValueInput::of_shown_text(text, self.quantity(key)) {
             Ok(input) => Judged::of_check(qymcad_ops::value_checked(self.doc, key, &input, self.specs)),
             Err(error) => Judged::refused(Notice::of(&error)),
         }

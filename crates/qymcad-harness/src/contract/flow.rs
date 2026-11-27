@@ -22,7 +22,7 @@ use crate::check::{Snapshot, StepFault, StepKind, Watch};
 use crate::driver::{Driver, KeyGiven, Press};
 use crate::error::DriverError;
 use crate::fixture::{Fixture, Setup};
-use crate::person::{ToolUse, Typed};
+use crate::person::ToolUse;
 
 /// How Apply is given: by its key, or by the bar's button.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,9 +122,16 @@ impl Run<'_> {
         }
         self.click_all(&case.picks)?;
         for item in &case.setup.items {
-            self.type_item(&item.at, &qymcad_tool::number_text(item.value))?;
+            self.type_item_number(&item.at, item.value)?;
         }
         Ok(before)
+    }
+
+    /// The number `value` typed into the row of one value of a field of the tool in hand, in the unit the field is
+    /// shown in ([`qymcad_tool::shown_text`]).
+    pub(super) fn type_item_number(&mut self, at: &ItemField, value: f64) -> Result<(), DriverError> {
+        let text = qymcad_tool::shown_text(self.field_spec(&at.field).as_ref(), value);
+        self.type_item(at, &text)
     }
 
     /// Text typed into the row of one value of a field of the tool in hand.
@@ -492,10 +499,11 @@ impl Run<'_> {
         self.driver.tool_in_hand().as_ref() == Some(&self.contract.tool)
     }
 
-    /// Text typed into a field of the tool in hand.
+    /// The number `value` typed into a field of the tool in hand as a person types it there, in the unit the field
+    /// is shown in ([`qymcad_tool::shown_text`]): the share 0.5 is typed `50`.
     pub(super) fn type_number(&mut self, field: &FieldKey, value: f64) -> Result<(), DriverError> {
-        let typed = Typed { field: field.clone(), text: format!("{value}") };
-        self.type_text(&typed.field, &typed.text)
+        let text = qymcad_tool::shown_text(self.field_spec(field).as_ref(), value);
+        self.type_text(field, &text)
     }
 
     /// EVERY REFUSAL SAID since `before`: by the stage of the tool in hand (its cause), by the words on its plate and

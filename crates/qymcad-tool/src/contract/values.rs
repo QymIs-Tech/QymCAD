@@ -141,15 +141,20 @@ pub fn bad_texts(spec: Option<&ValueSpec>, naming: Naming, typical: f64) -> Vec<
             | Quantity::Scale
             | Quantity::Plain => "mm",
         };
-        texts.push(BadText { text: format!("{} {other}", number_text(typical)), kind: BadKind::Unit, named: None });
+        let typed = shown_text(Some(spec), typical);
+        texts.push(BadText { text: format!("{typed} {other}"), kind: BadKind::Unit, named: None });
         let min = spec.range.min();
         let max = spec.range.max();
         let past = |end: f64| (end.abs() * PAST_END).max(1.0);
         if min.is_finite() {
-            texts.push(BadText { text: number_text(min - past(min)), kind: BadKind::BelowLow, named: None });
+            texts.push(BadText { text: shown_text(Some(spec), min - past(min)), kind: BadKind::BelowLow, named: None });
         }
         if max.is_finite() {
-            texts.push(BadText { text: number_text(max + past(max)), kind: BadKind::AboveHigh, named: None });
+            texts.push(BadText {
+                text: shown_text(Some(spec), max + past(max)),
+                kind: BadKind::AboveHigh,
+                named: None,
+            });
         }
         if spec.zero == ZeroRule::Refused && min <= 0.0 && max >= 0.0 {
             texts.push(plain("0", BadKind::Zero));
@@ -166,6 +171,13 @@ pub fn bad_texts(spec: Option<&ValueSpec>, naming: Naming, typical: f64) -> Vec<
         });
     }
     texts
+}
+
+/// The number `value` of a field judged by `spec` as a person types it there: in the unit the field is shown in
+/// ([`qymcad_value::shown_per_stored`]), so the share 0.5 is typed `50`; as it is stored where no spec is known.
+#[must_use]
+pub fn shown_text(spec: Option<&ValueSpec>, value: f64) -> String {
+    number_text(value * spec.map_or(1.0, |spec| qymcad_value::shown_per_stored(spec.quantity)))
 }
 
 /// A number as a person types it: the shortest text that reads back as the same number.

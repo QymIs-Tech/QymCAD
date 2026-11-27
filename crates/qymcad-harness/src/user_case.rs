@@ -230,10 +230,11 @@ fn spans_and_surfaces(driver: &mut Driver, watch: &mut Watch) {
             values: vec![
                 Typed::number(code!("radius"), 1.0),
                 Typed::number(code!("point-radius"), 2.0),
-                Typed::number(code!("span-start"), 0.25),
-                Typed::number(code!("span-end"), 0.75),
-                Typed::number(code!("edge-span-start"), 0.1),
-                Typed::number(code!("edge-span-end"), 0.4),
+                // the shares of the span typed as the person types them, in per cent
+                Typed::number(code!("span-start"), 25.0),
+                Typed::number(code!("span-end"), 75.0),
+                Typed::number(code!("edge-span-start"), 10.0),
+                Typed::number(code!("edge-span-end"), 40.0),
             ],
             switches: vec![
                 switch(code!("span"), qymcad_tool::Lit::On),

@@ -63,11 +63,13 @@ pub enum NumberEvent {
 /// freedom), so the glyphs of one box are one size.
 pub(crate) const BOX_GLYPH: f32 = 14.0;
 
-/// Draws a number: the value field, the unit of its quantity, and the step buttons. The number is shown in its stored
-/// text ([`Formula::literal`]) and a commit is judged again by the spec before it is answered as a number.
+/// Draws a number: the value field, the unit of its quantity, and the step buttons. The number is shown in its canonical
+/// text ([`Formula::literal`]) in the unit its quantity is shown in (per cent for a share), and a commit is judged
+/// again by the spec before it is answered as a number.
 pub fn number_field(ui: &mut Ui, view: &NumberView<'_>) -> NumberEvent {
-    let stored = Formula::literal(view.value).map(|formula| formula.text().to_owned()).unwrap_or_default();
     let spec = view.spec;
+    let shown = view.value * qymcad_value::shown_per_stored(spec.quantity);
+    let stored = Formula::literal(shown).map(|formula| formula.text().to_owned()).unwrap_or_default();
     let judge = move |text: &str| judge_number(text, spec);
     let hint = Phrase::new(key!("f-number-or-expr"));
     let ctx = FieldContext {
@@ -111,7 +113,8 @@ pub fn number_field(ui: &mut Ui, view: &NumberView<'_>) -> NumberEvent {
 /// The judge of a number: the formula with no names to read, then the spec.
 fn judge_number(text: &str, spec: ValueSpec) -> Judged {
     let nothing: BTreeMap<Ident, f64> = BTreeMap::new();
-    match ValueInput::of_text(text).map_err(ValueRefusal::Expr).and_then(|input| input.judged(&spec, &nothing)) {
+    let read = ValueInput::of_shown_text(text, spec.quantity).map_err(ValueRefusal::Expr);
+    match read.and_then(|input| input.judged(&spec, &nothing)) {
         Ok(value) => Judged::Number(value),
         Err(refusal) => Judged::refused(Notice::of(&refusal)),
     }

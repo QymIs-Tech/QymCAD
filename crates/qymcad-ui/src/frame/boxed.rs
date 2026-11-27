@@ -342,6 +342,7 @@ pub(super) fn item_rows(
     state: &ToolFrameState,
 ) -> Vec<ToolEvent> {
     let mut events = Vec::new();
+    let mut pointed = PointedRows::none();
     let caption = look.words.say(&view.derived.field_words(items.field));
     let shared = view.state.entry(&items.field.key).map_or("", |entry| entry.text.as_str()).to_owned();
     let count = qymcad_value::count32(view.state.values(items.slot).len());
@@ -357,7 +358,7 @@ pub(super) fn item_rows(
             item_field(
                 ui,
                 &ItemAt {
-                    to: Writes::Item(at),
+                    to: Writes::Item(at.clone()),
                     held,
                     shared: &shared,
                     id: state.field_id(&items.field.key).with(("item", item)),
@@ -365,8 +366,40 @@ pub(super) fn item_rows(
             )
         });
         events.extend(row.inner);
+        pointed.row(ui, row.response.rect, at);
     }
+    events.extend(pointed.told(view, &items.field.key));
     events
+}
+
+/// Which row of a field given per item or per set the pointer stands on, found row by row as the rows are drawn.
+struct PointedRows {
+    /// The row under the pointer, where one is.
+    on: Option<ItemField>,
+}
+
+impl PointedRows {
+    /// No row found yet.
+    fn none() -> PointedRows {
+        PointedRows { on: None }
+    }
+
+    /// The row `at`, drawn over `rect`: the one pointed at when the pointer stands in it.
+    fn row(&mut self, ui: &Ui, rect: Rect, at: ItemField) {
+        if self.on.is_none() && ui.rect_contains_pointer(rect) {
+            self.on = Some(at);
+        }
+    }
+
+    /// What the host is told once the rows of `field` are drawn: the row now pointed at where it is not the one the
+    /// view holds, or that the pointer left the rows of this field ([`ToolEvent::RowPointed`]); nothing while it stays.
+    fn told(self, view: &ToolView<'_>, field: &FieldKey) -> Option<ToolEvent> {
+        let held = view.pointed_row;
+        match self.on {
+            Some(on) => (held != Some(&on)).then_some(ToolEvent::RowPointed(Some(on))),
+            None => held.is_some_and(|row| row.field == *field).then_some(ToolEvent::RowPointed(None)),
+        }
+    }
 }
 
 /// THE ROWS OF A FIELD OF ONE NUMBER FOR EACH SET OF THE VALUES OF ITS SLOT ([`qymcad_tool::SlotSets`]): one row a set
@@ -384,6 +417,7 @@ pub(super) fn set_rows(
     state: &ToolFrameState,
 ) -> Vec<ToolEvent> {
     let mut events = Vec::new();
+    let mut pointed = PointedRows::none();
     let caption = look.words.say(&view.derived.field_words(items.field));
     let shared = view.state.entry(&items.field.key).map_or("", |entry| entry.text.as_str()).to_owned();
     let values = view.state.values(items.slot);
@@ -414,7 +448,9 @@ pub(super) fn set_rows(
             row_events
         });
         events.extend(row.inner);
+        pointed.row(ui, row.response.rect, ItemField { field: items.field.key.clone(), item: set });
     }
+    events.extend(pointed.told(view, &items.field.key));
     let by_set_of_slot = |field: &&FieldSpec| match &field.value {
         FieldValue::PerItem(per) => per.slot == *items.slot && per.grouping == qymcad_tool::Grouping::BySet,
         FieldValue::Op(_) | FieldValue::Own(_) | FieldValue::Words => false,
@@ -663,7 +699,9 @@ impl Judging<'_> {
         if text.trim().is_empty() {
             return Judged::Taken;
         }
-        match ValueInput::of_text(text).and_then(|input| input.number_for(self.quantity, self.scope)) {
+        match ValueInput::of_shown_text(text, self.quantity)
+            .and_then(|input| input.number_for(self.quantity, self.scope))
+        {
             Ok(number) => Judged::Number(number),
             Err(error) => Judged::refused(Notice::of(&error)),
         }

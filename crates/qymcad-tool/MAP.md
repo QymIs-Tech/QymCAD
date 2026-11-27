@@ -295,6 +295,7 @@ The values a contract point types into a field, generated from the spec the fiel
 - `pub struct BadText` - A text that must be refused at its field, and what it is.
 - `pub enum BadKind` - What a bad text is.
 - `pub fn bad_texts(spec: Option<&ValueSpec>, naming: Naming, typical: f64) -> Vec<BadText>` - THE TEXTS A FIELD MUST REFUSE: the ones every number field refuses whatever its range (nothing, letters, the words of no number and of an infinity, a number with two points, a division by zero, a name with no value; a decimal comma is a number, `1,5` is 1.5), then those its spec refuses (a unit of another quantity written after the number, past each finite end, zero where refused, a fraction where only whole numbers are taken), and a circle where the field can be named.
+- `pub fn shown_text(spec: Option<&ValueSpec>, value: f64) -> String` - The number `value` of a field judged by `spec` as a person types it there: in the unit the field is shown in ([`qymcad_value::shown_per_stored`]), so the share 0.5 is typed `50`; as it is stored where no spec is known.
 - `pub fn number_text(value: f64) -> String` - A number as a person types it: the shortest text that reads back as the same number.
 
 ## `qymcad_tool::declared`
@@ -537,6 +538,7 @@ A handle dragged: the fields it drives moved by the drag, by the law its spec na
 - `struct Shown` - How a number dragged into a field is laid: rounded to the decimals the person reads its quantity with ([`qymcad_value::shown_value`]), so the field reads the number it holds, and held within the field's range - a share dragged past the start of its edge stops at 0; as it is for a field of no known value.
 - `impl Shown`
   - `fn of(self, value: f64) -> f64` - `value` as the field shows it, within its range.
+  - `fn quantity(self) -> Option<qymcad_value::Quantity>` - The quantity the field is shown in, which its text is written in.
   - `fn rounded(self, amount: f64) -> f64` - `amount` rounded as the field shows a number, not held to its range: a term added to a formula.
 - `enum Dragged` - What a drag did to the fields.
 - `pub(super) fn moved(host: &mut ToolHost, moved: &HandleMove, view: &HostView<'_>) -> Vec<HostEffect>` - A handle dragged: the fields it drives moved, the stage worked out again.
@@ -1281,9 +1283,11 @@ The state of a tool in hand: what its modes and switches are set to, what its sl
 - `impl FieldEntry`
   - `pub fn typed(text: &str, origin: FieldOrigin, quantity: Option<Quantity>) -> FieldEntry` - A field holding `text` as typed, read once: a plain number is a literal, anything else a formula ([`Formula::as_literal`] tells), empty text is a field that waits.
   - `pub fn of_input(input: &ValueInput, origin: FieldOrigin) -> FieldEntry` - A field holding `input`, with the text the input is written as: a formula as typed, a number in its canonical text ([`Formula::literal`]).
+  - `pub fn of_input_shown(input: &ValueInput, origin: FieldOrigin, quantity: Option<Quantity>) -> FieldEntry` - [`FieldEntry::of_input`] for a field of `quantity`: a number is written in the unit the field is shown in ([`shown_per_stored`]), so the share 0.5 reads `50` and typing that text back gives 0.5 again ([`FieldEntry::typed`]).
   - `pub fn words(text: &str, origin: FieldOrigin) -> FieldEntry` - A field of words holding `text` as typed; empty text is a field that waits.
   - `pub fn named(mut self, name: NameEntry) -> FieldEntry` - The same field with a name.
 - `fn read(text: &str) -> FieldInput` - What `text` reads as.
+- `fn read_shown(text: &str, quantity: Quantity) -> FieldInput` - What `text` reads as in a field of `quantity` ([`ValueInput::of_shown_text`]).
 - `pub enum Editing` - What a tool in hand edits.
 - `impl Editing`
   - `pub fn kind(&self) -> EditingKind` - Whether it makes something new or edits what exists.
@@ -1473,11 +1477,13 @@ What most tools do, written once: the state of a fresh take from the selection, 
 - `pub fn sheet_point_at(hit: SketchHit, at: PointerPlace, point_at: impl FnOnce(Id<SketchPointRec>) -> Option<Point2>) -> Option<Point2>` - THE POINT OF THE SHEET A HIT OF A SKETCH STANDS AT, the pointer standing at `at`: a point of the sketch where `point_at` says it stands; a place on a curve, the middle of a line, a quadrant, a crossing of two curves, a node of the grid or a place on an edge of a reference body where the picker put it; the pointer itself over an axis or a size caption.
 - `pub fn release_every_pick(spec: &ToolSpec, state: &ToolState) -> Back` - THE STEP BACK OF A TOOL, in every workbench: every pick let go at once, the fields as typed, so the next Esc puts the tool down; with nothing picked the tool goes at the first.
 - `pub fn reopen_from_values(spec: &ToolSpec, target: &crate::ReopenTarget, doc: &DocView<'_>) -> Result<ToolState, Refusal>` - The state of a tool reopened on a record: a fresh state with nothing selected, editing the record, every field the operation stores read back from the record as it stands - its formula as typed, its number in canonical text, the name it holds.
-- `pub fn reopened_field(doc: &DocView<'_>, key: &ValueKey) -> Option<FieldEntry>` - A stored value as the field of a reopened tool holds it: its formula as typed, its number in canonical text, the name it holds.
+- `pub fn reopened_field(doc: &DocView<'_>, key: &ValueKey) -> Option<FieldEntry>` - A stored value as the field of a reopened tool holds it: its formula as typed, its number in canonical text in the unit its spec shows it in (per cent for a share), the name it holds.
 - `pub fn axis_values(on: &AxisOnBody) -> Vec<SlotValue>` - The values of an axis slot that give back an axis read off a body as a record holds it ([`AxisOnBody`]): an edge or a round face as the axis it gives, two vertices in their order, each on the body the record names, so a reopened pick comes back on that body with nothing built.
 - `fn stored(doc: DocView<'_>, key: &ValueKey) -> Option<ValueInput>` - What is stored under a key.
 - `pub fn value_key(field: &OpField, editing: &Editing, doc: &DocView<'_>) -> Option<ValueKey>` - The key of the stored value a field of a tool edits, when the tool edits a record that holds it: the one rule of the operations ([`value_key_of`]) over the record edited.
 - `pub fn field_value_spec(field: &FieldSpec, draft: Option<&OpRequest>, editing: &Editing, doc: &DocView<'_>) -> Option<ValueSpec>` - The spec a field is judged by, from the one place it is declared: the stored value's spec for a record being edited (routed by [`Specs`]), the kind's field table of the node the draft makes, the declaration of a kind before its record exists, or the tool's own spec.
+- `pub fn declared_quantity(field: &FieldSpec) -> Option<qymcad_value::Quantity>` - The quantity a field is shown in by its declaration alone, with no document and no draft: the tool's own spec, or the spec its operation field declares for every record.
+- `fn declared_op_spec(op: OpField) -> Option<ValueSpec>` - The spec an operation field declares for every record of it, read from its table alone.
 - `fn heart(draft: &OpRequest) -> &OpRequest` - The change a draft asks at heart: the draft without the names given with it, and of a batch its first step, the steps after it being what that change takes along (as [`crate::OpKind::of`] reads a batch).
 - `fn drafted_kind(draft: Option<&OpRequest>) -> Option<Cow<'_, FeatureKind>>` - The node kind a draft makes or changes to; for a body moved, the move its numbers are judged as, so the fields of a Body-kind tool that moves a body read the move's field table.
 - `fn drafts_datum(draft: Option<&OpRequest>) -> Drafted` - Whether a draft makes or changes a datum: a refusal of one of its numbers not made yet names the field by its caption ([`datum_label`]).

@@ -49,11 +49,7 @@ fn the_arrow_of_the_point_set_along_an_edge_stands_at_it_and_a_drag_moves_its_sh
     };
     driver.drag(&path).expect("the arrow dragged");
     let key = FieldKey::new("point-share").expect("a field key");
-    let share = driver
-        .harness()
-        .held(|tool| tool.state.entry(&key).map(|e| e.text.clone()))
-        .flatten()
-        .and_then(|text| text.parse::<f64>().ok());
+    let share = driver.harness().held(|tool| tool.state.entry(&key).and_then(crate::entry_number)).flatten();
     driver.quit();
     let want = 0.5 + 40.0 / f64::from(per_mm) / TOP_FRONT_LENGTH;
     assert!(
@@ -107,11 +103,7 @@ fn the_arrow_of_the_second_point_moves_the_second_points_share_alone() {
     };
     driver.drag(&path).expect("the arrow dragged");
     let share = |item: u32| {
-        driver
-            .harness()
-            .held(|tool| tool.state.item_entry(&key, item).map(|e| e.text.clone()))
-            .flatten()
-            .and_then(|text| text.parse::<f64>().ok())
+        driver.harness().held(|tool| tool.state.item_entry(&key, item).and_then(crate::entry_number)).flatten()
     };
     let first = share(0);
     let second = share(1);
@@ -124,7 +116,7 @@ fn the_arrow_of_the_second_point_moves_the_second_points_share_alone() {
 struct Held {
     picked: usize,
     put: usize,
-    shares: Vec<Option<String>>,
+    shares: Vec<Option<f64>>,
 }
 
 /// A CLICK ON AN EDGE WITH "ADD A POINT" PRESSED PUTS A POINT WHERE IT LANDS: the fillet taken, "Add a point" pressed
@@ -150,13 +142,11 @@ fn a_click_on_an_edge_with_add_a_point_pressed_puts_a_point_where_it_lands() {
     let read = driver.harness().held(|tool| Held {
         picked: tool.state.values(&edges).len(),
         put: tool.state.values(&points).len(),
-        shares: (0..2).map(|item| tool.state.item_entry(&share, item).map(|e| e.text.clone())).collect(),
+        shares: (0..2).map(|item| tool.state.item_entry(&share, item).and_then(crate::entry_number)).collect(),
     });
     driver.quit();
     let Some(Held { picked, put, shares }) = read else { panic!("the fillet is not in hand") };
-    let near = |text: &Option<String>, want: f64| {
-        text.as_deref().and_then(|t| t.parse::<f64>().ok()).is_some_and(|v| (v - want).abs() < 0.01)
-    };
+    let near = |held: &Option<f64>, want: f64| held.is_some_and(|v| (v - want).abs() < 0.01);
     assert!(
         picked == 2
             && put == 2
@@ -290,11 +280,11 @@ fn the_cross_of_the_row_of_a_point_takes_that_point_out_and_the_next_keeps_its_s
     let read = driver.harness().held(|tool| Held {
         picked: tool.state.values(&edges).len(),
         put: tool.state.values(&points).len(),
-        shares: vec![tool.state.item_entry(&share, 0).map(|e| e.text.clone())],
+        shares: vec![tool.state.item_entry(&share, 0).and_then(crate::entry_number)],
     });
     driver.quit();
     let Some(Held { picked, put, shares }) = read else { panic!("the fillet is not in hand") };
-    let left = shares.first().cloned().flatten().and_then(|t| t.parse::<f64>().ok());
+    let left = shares.first().copied().flatten();
     assert!(
         picked == 1 && put == 1 && left.is_some_and(|v| (v - 0.75).abs() < 0.01),
         "{picked} edges picked, {put} points, the share left {left:?}: not 1, 1 and 0.75"

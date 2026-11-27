@@ -40,6 +40,21 @@ impl ValueInput {
         })
     }
 
+    /// THE INPUT A TEXT TYPED INTO A FIELD OF `quantity` STANDS FOR, as it is stored: [`ValueInput::of_text`], a bare
+    /// number read in the unit the field is shown in ([`qymcad_value::shown_per_stored`]) - `50` typed for a share is
+    /// half of it, as `50%` is. A formula carries its own units and is read as written. The one way a field of a stored
+    /// value reads the text typed into it.
+    ///
+    /// # Errors
+    ///
+    /// The [`ExprError`] of a text that is not a formula.
+    pub fn of_shown_text(text: &str, quantity: Quantity) -> Result<ValueInput, ExprError> {
+        Ok(match ValueInput::of_text(text)? {
+            ValueInput::Literal(number) => ValueInput::Literal(number / qymcad_value::shown_per_stored(quantity)),
+            ValueInput::Formula(formula) => ValueInput::Formula(formula),
+        })
+    }
+
     /// THE NUMBER THE INPUT STANDS FOR: a literal as it is, a formula worked out over the names of `scope` (the
     /// document's evaluation, or a scope a check builds over it): the number of a value stored, its units judged when it
     /// was stored. A field reads the number typed into it through [`ValueInput::number_for`] or [`ValueInput::judged`].

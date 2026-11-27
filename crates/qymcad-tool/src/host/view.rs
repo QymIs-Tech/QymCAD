@@ -44,6 +44,9 @@ pub struct ToolView<'a> {
     /// The arrows of the first legs of the chamfer previewed, as the kernel lays them whether it built the bevel or
     /// refused it: what a handle that flips a leg draws and is clicked at.
     pub legs: Option<&'a qymcad_ops::LegArrows>,
+    /// The row of one value of a field given per item or per set the pointer stands on in the box: the view lights the
+    /// values of that row (the edge of "Radius (2)"), as a pro-CAD lights the edge of the row under the pointer.
+    pub pointed_row: Option<&'a crate::ItemField>,
     /// The operation the tool would apply as it stands: what decides the range and the unit of a number whose spec
     /// the choices of the operation decide (the radius of a primitive).
     pub draft: Option<&'a qymcad_ops::OpRequest>,

@@ -205,9 +205,21 @@ impl Span {
         kit::set_switch(state, &self.per_edge, if own.is_empty() { Lit::Off } else { Lit::On });
         let starts: Vec<SetNumber<'_>> =
             own.iter().map(|one| SetNumber { edges: &one.edge, value: &one.start }).collect();
-        put_set_values(state, &self.own_start, edges, &starts);
+        put_set_values(
+            state,
+            &self.own_start,
+            edges,
+            &starts,
+            super::shown_of(FeatureField::OwnPartStart(EdgeSlot { index: 0 })),
+        );
         let ends: Vec<SetNumber<'_>> = own.iter().map(|one| SetNumber { edges: &one.edge, value: &one.end }).collect();
-        put_set_values(state, &self.own_end, edges, &ends);
+        put_set_values(
+            state,
+            &self.own_end,
+            edges,
+            &ends,
+            super::shown_of(FeatureField::OwnPartEnd(EdgeSlot { index: 0 })),
+        );
     }
 }
 

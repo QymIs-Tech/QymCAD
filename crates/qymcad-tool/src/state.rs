@@ -20,7 +20,7 @@ use qymcad_doc::{
 use qymcad_math::{Frame3, Point2, Point3};
 use qymcad_pick::{AxisRef, PlaneRef, SketchHit};
 use qymcad_select::Picked;
-use qymcad_value::{ExprError, Formula, Ident, Quantity};
+use qymcad_value::{ExprError, Formula, Ident, Quantity, shown_per_stored};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -434,15 +434,20 @@ impl FieldEntry {
     /// A field holding `text` as typed, read once: a plain number is a literal, anything else a formula
     /// ([`Formula::as_literal`] tells), empty text is a field that waits. A formula with a unit of another quantity
     /// than `quantity`, the quantity of the field where its spec says it, does not read: `1in` typed for an angle
-    /// stands refused at the field, and nothing that reads the field (a handle, a preview) moves by 25.4 deg.
+    /// stands refused at the field, and nothing that reads the field (a handle, a preview) moves by 25.4 deg. A plain
+    /// number is in the unit the field is shown in ([`shown_per_stored`]): `50` typed for a share is half of it, as
+    /// `50%` is.
     #[must_use]
     pub fn typed(text: &str, origin: FieldOrigin, quantity: Option<Quantity>) -> FieldEntry {
-        let input = match (read(text), quantity) {
-            (FieldInput::Parsed(input), Some(quantity)) => match input.units_fit(quantity) {
-                Ok(()) => FieldInput::Parsed(input),
-                Err(error) => FieldInput::Unreadable(error),
+        let input = match quantity {
+            Some(quantity) => match read_shown(text, quantity) {
+                FieldInput::Parsed(input) => match input.units_fit(quantity) {
+                    Ok(()) => FieldInput::Parsed(input),
+                    Err(error) => FieldInput::Unreadable(error),
+                },
+                read @ (FieldInput::Empty | FieldInput::Unreadable(_) | FieldInput::Words) => read,
             },
-            (read, _) => read,
+            None => read(text),
         };
         FieldEntry { text: text.to_owned(), input, name: NameEntry::None, origin }
     }
@@ -451,8 +456,17 @@ impl FieldEntry {
     /// text ([`Formula::literal`]). A number that is not finite has no text and leaves the field waiting.
     #[must_use]
     pub fn of_input(input: &ValueInput, origin: FieldOrigin) -> FieldEntry {
+        FieldEntry::of_input_shown(input, origin, None)
+    }
+
+    /// [`FieldEntry::of_input`] for a field of `quantity`: a number is written in the unit the field is shown in
+    /// ([`shown_per_stored`]), so the share 0.5 reads `50` and typing that text back gives 0.5 again
+    /// ([`FieldEntry::typed`]). `None` writes the number as it is stored.
+    #[must_use]
+    pub fn of_input_shown(input: &ValueInput, origin: FieldOrigin, quantity: Option<Quantity>) -> FieldEntry {
+        let per = quantity.map_or(1.0, shown_per_stored);
         let text = match input {
-            ValueInput::Literal(number) => Formula::literal(*number).map(|f| f.text().to_owned()),
+            ValueInput::Literal(number) => Formula::literal(*number * per).map(|f| f.text().to_owned()),
             ValueInput::Formula(formula) => Some(formula.text().to_owned()),
         };
         match text {
@@ -482,6 +496,17 @@ fn read(text: &str) -> FieldInput {
         return FieldInput::Empty;
     }
     match ValueInput::of_text(text) {
+        Ok(input) => FieldInput::Parsed(input),
+        Err(error) => FieldInput::Unreadable(error),
+    }
+}
+
+/// What `text` reads as in a field of `quantity` ([`ValueInput::of_shown_text`]).
+fn read_shown(text: &str, quantity: Quantity) -> FieldInput {
+    if text.trim().is_empty() {
+        return FieldInput::Empty;
+    }
+    match ValueInput::of_shown_text(text, quantity) {
         Ok(input) => FieldInput::Parsed(input),
         Err(error) => FieldInput::Unreadable(error),
     }

@@ -119,7 +119,8 @@ impl RefusedEdges {
 /// Reported behaviour: an edge taken by the fillet stood unlit, nothing in the view telling it was held. The edges the
 /// refusal the tool stands at names are lit in the colour of a refusal, an edge picked among them as refused and not as
 /// held: lit as both, the light of the pick covered the refusal. What the operation takes beyond the picks
-/// ([`qymcad_tool::Derived::taken`], the tangent chain of a blend) is lit in its own colour.
+/// ([`qymcad_tool::Derived::taken`], the tangent chain of a blend) is lit in its own colour; the values of the row the
+/// pointer stands on in the box (the edge of "Radius (2)") are lit as what is under the pointer.
 #[must_use]
 pub fn held_picks_overlays(scene: &qymcad_scene::Scene, view: &ToolView<'_>, sag: qymcad_math::Length) -> OverlayList {
     let refused = refused_edges_of(view);
@@ -137,6 +138,13 @@ pub fn held_picks_overlays(scene: &qymcad_scene::Scene, view: &ToolView<'_>, sag
             .collect();
         list.items.extend(crate::edges_lit(scene, item, &names, OverlayRole::OtherSet, sag));
     }
+    // the values of the row the pointer stands on in the box, lit over the rest as what is under the pointer
+    let pointed = pointed_row_values(view);
+    for item in items_once(pointed.iter()) {
+        let names: Vec<qymcad_doc::NameId> =
+            pointed.iter().filter(|p| p.item == item).filter_map(|p| p.sub.map(|sub| sub.name())).collect();
+        list.items.extend(crate::edges_lit(scene, item, &names, OverlayRole::Highlight, sag));
+    }
     // what the blend takes beyond the picks (its tangent chain), each edge lit once, a refused one as refused
     for item in items_once(view.derived.taken.iter().filter(|t| !refused.holds(t))) {
         let names: Vec<qymcad_doc::NameId> = view
@@ -149,6 +157,31 @@ pub fn held_picks_overlays(scene: &qymcad_scene::Scene, view: &ToolView<'_>, sag
         list.items.extend(crate::edges_lit(scene, item, &names, OverlayRole::Taken, sag));
     }
     list
+}
+
+/// The things of the model the row the pointer stands on in the box stands for ([`ToolView::pointed_row`]): the value
+/// at the row's place for a field given per item, every value of the row's set for a field given per set; nothing with
+/// no row pointed at, a row of a field not shown, or one whose place the slot no longer holds.
+fn pointed_row_values(view: &ToolView<'_>) -> Vec<qymcad_select::Picked> {
+    // a row of a field no longer shown (hidden by a switch while the pointer stood on it) lights nothing
+    let Some(row) = view.pointed_row.filter(|row| view.shown_fields().iter().any(|field| field.key == row.field))
+    else {
+        return Vec::new();
+    };
+    let Some(qymcad_tool::FieldValue::PerItem(per)) = view.spec.field(&row.field).map(|field| &field.value) else {
+        return Vec::new();
+    };
+    let values = view.state.values(&per.slot);
+    let of_row: Vec<qymcad_tool::SlotValue> = match per.grouping {
+        qymcad_tool::Grouping::Each => {
+            usize::try_from(row.item).ok().and_then(|at| values.get(at)).copied().into_iter().collect()
+        }
+        qymcad_tool::Grouping::BySet => {
+            let sets = view.state.sets.get(&per.slot).cloned().unwrap_or_default();
+            values.iter().filter(|value| sets.set_of(value) == row.item).copied().collect()
+        }
+    };
+    items_of(&of_row)
 }
 
 /// The things of the model the shown slots of the tool in hand hold in a set other than the one picked into now: the

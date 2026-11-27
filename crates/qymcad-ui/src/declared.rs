@@ -518,7 +518,9 @@ pub fn stored_field(ui: &mut Ui, field: &mut FieldState, value: &StoredField<'_>
     let event = expr_field(ui, field, &context);
     field.follow(&event);
     match event {
-        FieldEvent::Commit(text) if text.trim() != stored.trim() => ValueInput::of_text(&text).ok(),
+        FieldEvent::Commit(text) if text.trim() != stored.trim() => {
+            ValueInput::of_shown_text(&text, value.values.quantity(value.key)).ok()
+        }
         FieldEvent::Commit(_) | FieldEvent::None | FieldEvent::Typing(_) | FieldEvent::Cancel | FieldEvent::Escaped => {
             None
         }

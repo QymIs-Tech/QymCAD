@@ -58,7 +58,11 @@ pub(super) fn point_at_click(click: Click<'_, '_>, answer: HitAnswer, at: PointK
     let points = next.slots.entry(at.points.clone()).or_default();
     let item = qymcad_value::count32(points.values().len());
     points.values_mut().push(value);
-    let entry = FieldEntry::of_input(&ValueInput::Literal(share), FieldOrigin::Typed);
+    let entry = FieldEntry::of_input_shown(
+        &ValueInput::Literal(share),
+        FieldOrigin::Typed,
+        super::shown_of(qymcad_doc::FeatureField::PointShare(qymcad_doc::PointSlot { index: 0 })),
+    );
     if item == 0 {
         next.fields.insert(at.share.clone(), entry);
     } else {

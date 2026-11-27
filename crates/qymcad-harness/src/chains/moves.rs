@@ -142,8 +142,8 @@ pub(super) fn last_move(driver: &mut Driver, chain: &mut Chain, step: &EditStep)
             driver.redo()?;
             Ok(StepKind::Redo)
         }
-        EditStep::Retype { value } => retyped(driver, &format!("{value}")),
-        EditStep::TypedRefused { text } => retyped(driver, text),
+        EditStep::Retype { value } => retyped(driver, Retyped::Number(*value)),
+        EditStep::TypedRefused { text } => retyped(driver, Retyped::Text(text)),
         EditStep::Hurried { value, then } => hurried(driver, chain, *value, *then),
         EditStep::SaveOpen => {
             let path = driver.home().file("chain.qcad");
@@ -214,11 +214,23 @@ fn taken_unless_no_body(driver: &mut Driver, tool: &qymcad_tool::ToolId) -> Resu
     }
 }
 
-/// THE LAST NODE REOPENED by a double click on its row, `text` typed into its first field, Enter, the tool put down.
+/// What is typed again into the first field of the last node reopened.
+#[derive(Clone, Copy)]
+enum Retyped<'t> {
+    /// A number, typed in the unit the field is shown in.
+    Number(f64),
+    /// A text as it stands.
+    Text(&'t str),
+}
+
+/// THE LAST NODE REOPENED by a double click on its row, `typed` typed into its first field, Enter, the tool put down.
 /// A part with no node has nothing to reopen: the step is a look at nothing.
-fn retyped(driver: &mut Driver, text: &str) -> Result<StepKind, DriverError> {
+fn retyped(driver: &mut Driver, typed: Retyped<'_>) -> Result<StepKind, DriverError> {
     let Some(field) = reopened_field(driver)? else { return Ok(StepKind::Look) };
-    driver.type_field(&field, text)?;
+    match typed {
+        Retyped::Number(value) => driver.type_number(&field, value)?,
+        Retyped::Text(text) => driver.type_field(&field, text)?,
+    }
     driver.enter()?;
     driver.put_down()?;
     Ok(StepKind::Edit)
@@ -386,8 +398,7 @@ fn contract_used(driver: &mut Driver, chain: &mut Chain, used: &ContractUse) -> 
             .held(|tool| tool.shown_fields().iter().any(|field| field.key == case.field))
             .unwrap_or(false);
         if shown {
-            let typed =
-                driver.type_field(&case.field, &format!("{}", case.typical * used.scale)).map(|()| StepKind::Edit);
+            let typed = driver.type_number(&case.field, case.typical * used.scale).map(|()| StepKind::Edit);
             chain.step(driver, &format!("{name}: a number typed"), typed);
         }
     }
@@ -436,7 +447,7 @@ fn joint(driver: &mut Driver, chain: &mut Chain, kind: usize) -> Result<StepKind
 /// own; the last, the program left to come to rest, is a look, after which the derived data must be of the head.
 fn hurried(driver: &mut Driver, chain: &mut Chain, value: f64, then: Hurry) -> Result<StepKind, DriverError> {
     let Some(field) = reopened_field(driver)? else { return Ok(StepKind::Look) };
-    driver.type_field(&field, &format!("{value}"))?;
+    driver.type_number(&field, value)?;
     let before = driver.harness().read(|read| read.head().key).ok_or(DriverError::NotRunning)?;
     driver.key_now(egui::Key::Enter, egui::Modifiers::NONE);
     landed(driver, |driver| driver.harness().read(|read| read.head().key != before).unwrap_or(false));

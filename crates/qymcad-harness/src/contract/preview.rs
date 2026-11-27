@@ -3,7 +3,7 @@
 //! typed (two values, two previews), and what it shows is what Apply builds (volume, faces and edges of the body).
 
 use qymcad_ops::Preview;
-use qymcad_tool::{BodyOutcome, FieldKey, Outcome, number_text};
+use qymcad_tool::{BodyOutcome, FieldKey, Outcome};
 
 use super::flow::Run;
 use qymcad_doc::DocKey;
@@ -62,9 +62,9 @@ impl Run<'_> {
         let before = steps(self.driver);
         if let Some(case) = typed {
             let second = self.second_value(&case.field, case.typical);
-            self.type_text(&case.field, &number_text(case.typical))?;
+            self.type_number(&case.field, case.typical)?;
             let one = self.preview_shown()?;
-            self.type_text(&case.field, &number_text(second))?;
+            self.type_number(&case.field, second)?;
             let other = self.preview_shown()?;
             faults.extend(unless((one.is_none() || other.is_none()).then_some(PointFault::NoPreview)));
             faults.extend(unless((one.is_some() && one == other).then_some(PointFault::PreviewStill)));
@@ -85,7 +85,7 @@ impl Run<'_> {
                 self.down()?;
                 return Ok(Done::of(Vec::new()));
             };
-            self.type_text(&case.field, &number_text(case.typical))?;
+            self.type_number(&case.field, case.typical)?;
             let shown = self.preview_shown()?;
             // the shape is laid already: the size typed is applied by Enter in its box
             let done = self.driver.enter();

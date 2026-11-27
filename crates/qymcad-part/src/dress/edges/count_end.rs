@@ -6,7 +6,9 @@
 //! put whichever way the body walks the edge after a change upstream. The one job owned here: the ends the shares of
 //! a fillet count from.
 
-use qymcad_doc::{BodyRef, CountedFrom, NameId, Picked, TopoKind, TopoQuery, TopoRef, ValueInput};
+use qymcad_doc::{
+    BodyRef, CountedFrom, EdgeSlot, FeatureField, NameId, Picked, PointSlot, TopoKind, TopoQuery, TopoRef, ValueInput,
+};
 use qymcad_math::Relative;
 use qymcad_tool::{
     Condition, Drives, FieldEntry, FieldKey, FieldOrigin, HandleClick, HandleItem, HandleKey, HandleKind, HandlePlace,
@@ -173,20 +175,35 @@ impl CountEnds {
         };
         let mut turned: Vec<Turned<'_>> = Vec::new();
         for item in on_edge(keys.point_slot) {
-            turned.push(Turned { field: keys.share, item, value: 1.0 - number_at(state, keys.share, item)? });
+            let of = FeatureField::PointShare(PointSlot { index: 0 });
+            turned.push(Turned { field: keys.share, item, value: 1.0 - number_at(state, keys.share, item)?, of });
         }
         if state.lit(keys.span) == Lit::On && state.lit(keys.span_per_edge) == Lit::On {
             for item in on_edge(keys.edges) {
                 let start = number_at(state, keys.own_start, item)?;
                 let end = number_at(state, keys.own_end, item)?;
-                turned.push(Turned { field: keys.own_start, item, value: 1.0 - end });
-                turned.push(Turned { field: keys.own_end, item, value: 1.0 - start });
+                turned.push(Turned {
+                    field: keys.own_start,
+                    item,
+                    value: 1.0 - end,
+                    of: FeatureField::OwnPartStart(EdgeSlot { index: 0 }),
+                });
+                turned.push(Turned {
+                    field: keys.own_end,
+                    item,
+                    value: 1.0 - start,
+                    of: FeatureField::OwnPartEnd(EdgeSlot { index: 0 }),
+                });
             }
         }
         let mut next = state.clone();
         self.set(&mut next, body, Counted { edge, vertex: to });
         for one in turned {
-            let entry = FieldEntry::of_input(&ValueInput::Literal(one.value), FieldOrigin::Typed);
+            let entry = FieldEntry::of_input_shown(
+                &ValueInput::Literal(one.value),
+                FieldOrigin::Typed,
+                super::shown_of(one.of),
+            );
             next.per_item.insert(ItemField { field: one.field.clone(), item: one.item }, entry);
         }
         Some(next)
@@ -287,4 +304,6 @@ struct Turned<'k> {
     field: &'k FieldKey,
     item: u32,
     value: f64,
+    /// The number of the fillet the field writes: what its text is shown in.
+    of: FeatureField,
 }

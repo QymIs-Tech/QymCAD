@@ -57,6 +57,12 @@ impl Typed {
     }
 }
 
+/// The spec of a field held by the tool in hand and the record it edits.
+struct HeldField {
+    spec: qymcad_tool::FieldSpec,
+    editing: qymcad_tool::Editing,
+}
+
 /// How a tool used ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum End {
@@ -154,6 +160,30 @@ impl Driver {
             End::PutDown => self.put_down(),
             End::InHand => Ok(()),
         }
+    }
+
+    /// TYPE THE NUMBER `value` INTO A FIELD of the tool in hand as a person types it there: in the unit the field is
+    /// shown in ([`qymcad_tool::shown_text`]), so the share 0.5 is typed `50`; then as [`Driver::type_field`].
+    ///
+    /// # Errors
+    /// [`DriverError::NoField`] when the tool in hand shows no such field.
+    pub fn type_number(&mut self, field: &FieldKey, value: f64) -> Result<(), DriverError> {
+        let text = qymcad_tool::shown_text(self.field_spec(field).as_ref(), value);
+        self.type_field(field, &text)
+    }
+
+    /// THE SPEC A FIELD OF THE TOOL IN HAND IS JUDGED BY, from the one place it is declared
+    /// ([`qymcad_tool::usual::field_value_spec`]); `None` for a field the operation alone judges (the drive of a joint
+    /// follows the kind of joint not chosen yet), or with no tool in hand.
+    #[must_use]
+    pub fn field_spec(&self, field: &FieldKey) -> Option<qymcad_value::ValueSpec> {
+        let harness = self.harness();
+        let held = harness.held(|tool| {
+            let spec = tool.spec.field(field).cloned()?;
+            Some(HeldField { spec, editing: tool.state.editing })
+        });
+        let HeldField { spec, editing } = held.flatten()?;
+        harness.read(|read| qymcad_tool::usual::field_value_spec(&spec, None, &editing, &read.doc())).flatten()
     }
 
     /// TYPE `text` INTO A FIELD of the tool in hand: straight in when the field holds the keyboard, else into the field

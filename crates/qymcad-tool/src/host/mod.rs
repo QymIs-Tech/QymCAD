@@ -549,6 +549,7 @@ impl HeldTool {
             preview: self.preview.as_ref(),
             ghost: self.ghost.as_ref(),
             legs: self.legs.as_ref(),
+            pointed_row: self.pointed_row.as_ref(),
             draft: self.product.as_ref().and_then(Product::request),
             preset: self.preset.as_ref(),
             held_as,
@@ -590,6 +591,8 @@ struct HeldTool {
     ghost: Option<qymcad_ops::Ghost>,
     /// The arrows of the first legs of the chamfer previewed, built or refused by the kernel.
     legs: Option<qymcad_ops::LegArrows>,
+    /// The row of one value of a per-item field the pointer stands on in the box.
+    pointed_row: Option<crate::ItemField>,
     product: Option<Product>,
     previewed: Option<OpRequest>,
     shown_view: Option<ShownView>,

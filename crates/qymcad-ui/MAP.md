@@ -216,6 +216,11 @@ THE BOX OF THE TOOL IN HAND AT THE GEOMETRY: its fields, each THE value field of
 - `const NAME_WIDTH: f32` - The width of the field of the name of a driver, points: a name of a dozen letters.
 - `pub(super) struct Items` - A field of one number for each value of a slot, and the slot.
 - `pub(super) fn item_rows(ui: &mut Ui, view: &ToolView<'_>, items: &Items<'_>, look: &BoxLook<'_>, state: &ToolFrameState) -> Vec<ToolEvent>` - The rows of a field of one number for each value of its slot: one row for each value the slot holds, captioned by the field's caption and the value's place in the slot ("Radius (2)"), holding the number given to that value alone or nothing while it takes the field's number.
+- `struct PointedRows` - Which row of a field given per item or per set the pointer stands on, found row by row as the rows are drawn.
+- `impl PointedRows`
+  - `fn none() -> PointedRows` - No row found yet.
+  - `fn row(&mut self, ui: &Ui, rect: Rect, at: ItemField)` - The row `at`, drawn over `rect`: the one pointed at when the pointer stands in it.
+  - `fn told(self, view: &ToolView<'_>, field: &FieldKey) -> Option<ToolEvent>` - What the host is told once the rows of `field` are drawn: the row now pointed at where it is not the one the view holds, or that the pointer left the rows of this field ([`ToolEvent::RowPointed`]); nothing while it stays.
 - `pub(super) fn set_rows(ui: &mut Ui, view: &ToolView<'_>, items: &Items<'_>, look: &BoxLook<'_>, state: &ToolFrameState) -> Vec<ToolEvent>` - THE ROWS OF A FIELD OF ONE NUMBER FOR EACH SET OF THE VALUES OF ITS SLOT ([`qymcad_tool::SlotSets`]): one row a set standing, in the order of their numbers, captioned by the field's caption, the set's place and how many values it holds ("Radius of the edge: set 2 (3)"), the set picked into now lit; a press on the caption picks into that set ([`ToolEvent::SetChosen`]).
 - `enum Writes` - What a row of a value or a set writes as it is typed: the number of that value or set, or the field itself.
 - `struct ItemAt` - One value of a field given to each value of a slot apart: where it stands, what it holds, what the field holds.

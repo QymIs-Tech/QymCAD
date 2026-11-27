@@ -170,7 +170,8 @@ pub fn start_from_selection(spec: &ToolSpec, start: &ToolStart) -> ToolState {
 
 /// The entry a field starts with.
 fn default_entry(field: &FieldSpec, start: &ToolStart) -> FieldEntry {
-    let literal = |number: f64, origin| FieldEntry::of_input(&ValueInput::Literal(number), origin);
+    let shown = declared_quantity(field);
+    let literal = |number: f64, origin| FieldEntry::of_input_shown(&ValueInput::Literal(number), origin, shown);
     if field.value == FieldValue::Words {
         return FieldEntry::words("", FieldOrigin::Default);
     }
@@ -184,7 +185,7 @@ fn default_entry(field: &FieldSpec, start: &ToolStart) -> FieldEntry {
         FieldDefault::Kept { first } => {
             start.kept.iter().flat_map(|kept| kept.fields.iter()).find(|set| set.field == field.key).map_or_else(
                 || literal(*first, FieldOrigin::Default),
-                |set| FieldEntry::of_input(&set.input, FieldOrigin::Kept),
+                |set| FieldEntry::of_input_shown(&set.input, FieldOrigin::Kept, shown),
             )
         }
     }
@@ -376,14 +377,16 @@ pub fn reopen_from_values(
     Ok(state)
 }
 
-/// A stored value as the field of a reopened tool holds it: its formula as typed, its number in canonical text, the
-/// name it holds. What [`reopen_from_values`] reads every field by, and what a tool reads a field by whose record the
-/// edited one only leads to (an end of a joint is a connector of its own). `None` when nothing is stored under `key`.
+/// A stored value as the field of a reopened tool holds it: its formula as typed, its number in canonical text in the
+/// unit its spec shows it in (per cent for a share), the name it holds. What [`reopen_from_values`] reads every field
+/// by, and what a tool reads a field by whose record the edited one only leads to (an end of a joint is a connector of
+/// its own). `None` when nothing is stored under `key`.
 #[must_use]
 pub fn reopened_field(doc: &DocView<'_>, key: &ValueKey) -> Option<FieldEntry> {
     let input = stored(*doc, key)?;
     let name = doc.names().name_of(key).map_or(NameEntry::None, |name| NameEntry::Kept { name: name.clone() });
-    Some(FieldEntry::of_input(&input, FieldOrigin::Reopened).named(name))
+    let shown = Specs.spec(*doc, key).quantity;
+    Some(FieldEntry::of_input_shown(&input, FieldOrigin::Reopened, Some(shown)).named(name))
 }
 
 /// The values of an axis slot that give back an axis read off a body as a record holds it ([`AxisOnBody`]): an edge or
@@ -446,6 +449,39 @@ pub fn field_value_spec(
             .and_then(|drafted| drafted.decl(field))
             .map(|decl| decl.spec)
             .or_else(|| kind_field_spec(kind, field)),
+        OpField::Dimension(_)
+        | OpField::SketchItem(_)
+        | OpField::SketchSize(_)
+        | OpField::Datum(_)
+        | OpField::Connector(_)
+        | OpField::CompPattern(_)
+        | OpField::Placement(_)
+        | OpField::Param
+        | OpField::Joint { slot: _, role: _ }
+        | OpField::Relation => declared_op_spec(*op),
+    }
+}
+
+/// The quantity a field is shown in by its declaration alone, with no document and no draft: the tool's own spec,
+/// or the spec its operation field declares for every record. What a field's number is written in when the tool puts
+/// it there (a default, a kept or reopened value, a dragged one), so the share 0.5 reads `50`; `None` for words and
+/// for a field whose kind decides its spec (a joint slot), whose number is written as it is stored.
+#[must_use]
+pub fn declared_quantity(field: &FieldSpec) -> Option<qymcad_value::Quantity> {
+    let spec = match &field.value {
+        FieldValue::Own(spec) => Some(*spec),
+        FieldValue::Words => None,
+        FieldValue::Op(op) | FieldValue::PerItem(PerItemField { slot: _, value: op, grouping: _ }) => {
+            declared_op_spec(*op)
+        }
+    };
+    spec.map(|spec| spec.quantity)
+}
+
+/// The spec an operation field declares for every record of it, read from its table alone.
+fn declared_op_spec(op: OpField) -> Option<ValueSpec> {
+    match op {
+        OpField::Feature { kind, field } => kind_field_spec(kind, field),
         OpField::Dimension(kind) => Some(dimension_spec(kind)),
         OpField::SketchItem(kind) => Some(sketch_item_spec(kind)),
         OpField::SketchSize(size) => Some(sketch_size_spec(size)),
@@ -657,7 +693,8 @@ pub fn put_derived_defaults(spec: &ToolSpec, state: &mut ToolState, derived: &cr
             .is_some_and(|f| matches!(f.default, FieldDefault::Derived | FieldDefault::Setting(_)));
         if by_tool && state.untouched(&set.field) {
             let name = state.entry(&set.field).map_or(NameEntry::None, |e| e.name.clone());
-            let entry = FieldEntry::of_input(&set.input, FieldOrigin::Default).named(name);
+            let shown = spec.field(&set.field).and_then(declared_quantity);
+            let entry = FieldEntry::of_input_shown(&set.input, FieldOrigin::Default, shown).named(name);
             state.fields.insert(set.field.clone(), entry);
         }
     }

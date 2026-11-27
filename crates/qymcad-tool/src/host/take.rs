@@ -104,6 +104,7 @@ pub(super) fn take(host: &mut ToolHost, request: TakeRequest, view: &HostView<'_
         preview: None,
         ghost: None,
         legs: None,
+        pointed_row: None,
         product: None,
         previewed: None,
         shown_view: None,

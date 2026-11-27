@@ -84,6 +84,11 @@ impl Shown {
         self.spec.map_or(value, |spec| spec.held(self.rounded(value)))
     }
 
+    /// The quantity the field is shown in, which its text is written in.
+    fn quantity(self) -> Option<qymcad_value::Quantity> {
+        self.spec.map(|spec| spec.quantity)
+    }
+
     /// `amount` rounded as the field shows a number, not held to its range: a term added to a formula.
     fn rounded(self, amount: f64) -> f64 {
         self.spec.map_or(amount, |spec| qymcad_value::shown_value(&self.numbers, spec.quantity, amount))
@@ -171,7 +176,10 @@ fn each_item(held: &mut HeldTool, field: &FieldKey, moved: &HandleMove, law: Law
     };
     // the item's own number opens at the field's, without the field's name: a name is the field's own
     let entry = held.state.per_item.entry(ItemField { field: field.clone(), item: at }).or_insert_with(|| {
-        own.input.value().map_or_else(|| own.clone(), |input| FieldEntry::of_input(input, FieldOrigin::Dragged))
+        own.input.value().map_or_else(
+            || own.clone(),
+            |input| FieldEntry::of_input_shown(input, FieldOrigin::Dragged, law.shown.quantity()),
+        )
     });
     entry_by_amount(&mut held.dragging, entry, moved, law)
 }
@@ -199,7 +207,7 @@ fn entry_by_amount(dragging: &mut Option<HandleDrag>, entry: &mut FieldEntry, mo
         return Dragged::Still;
     };
     let name = entry.name.clone();
-    *entry = FieldEntry::of_input(&input, FieldOrigin::Dragged).named(name);
+    *entry = FieldEntry::of_input_shown(&input, FieldOrigin::Dragged, law.shown.quantity()).named(name);
     drag.laid = entry.input.clone();
     *dragging = Some(drag);
     Dragged::Moved

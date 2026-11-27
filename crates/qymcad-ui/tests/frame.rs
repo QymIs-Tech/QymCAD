@@ -270,6 +270,7 @@ impl Held {
             preview: None,
             ghost: None,
             legs: None,
+            pointed_row: None,
             draft: None,
             preset: None,
             held_as: qymcad_tool::HeldAs::InHand,

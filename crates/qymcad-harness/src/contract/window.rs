@@ -3,7 +3,7 @@
 //! put down; a change of the language in the settings window, made with the tool in hand, keeps the tool, its box and
 //! the text of every field.
 
-use qymcad_tool::{FieldKey, SkipWhy, number_text};
+use qymcad_tool::{FieldKey, SkipWhy};
 
 use super::PointFault;
 use super::flow::Run;
@@ -114,7 +114,7 @@ impl Run<'_> {
             self.click_all(picks.split_last().map_or(&[][..], |(_, rest)| rest))?;
         }
         if let Some(case) = self.typed_case() {
-            self.type_text(&case.field, &number_text(case.typical))?;
+            self.type_number(&case.field, case.typical)?;
         }
         let held = self.field_texts();
         let language = self.driver.harness().settings().map(|settings| settings.general.language.clone());
