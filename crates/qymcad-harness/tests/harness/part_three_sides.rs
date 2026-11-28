@@ -1,7 +1,7 @@
 //! THE SIDES AND THE FEET OF A PLATE BETWEEN ITS BOSSES ROUNDED, on the person's own documents: the examples
-//! `test_fillet_new.qcad` and `test_fillet_new_2.qcad` opened as the person opens them.
+//! `test_fillet_new.qcad`, `test_fillet_new_2.qcad` and `test_fillet_new_4.qcad` opened as the person opens them.
 
-use qymcad_doc::{AnyId, FeatureCode};
+use qymcad_doc::FeatureCode;
 use qymcad_kernel_port::LandingNote;
 use qymcad_phrase::key;
 use qymcad_rebuild::{BodyKey, NodeNote, NodeOutcome};
@@ -16,59 +16,77 @@ use crate::start;
 fn the_rounding_of_the_three_top_sides_of_a_plate_between_three_bosses_takes_every_side() {
     let rebuilt = rebuilt("test_fillet_new.qcad");
     let dropped: Vec<&NodeNote> = rebuilt
-        .now
+        .now()
         .notes
         .iter()
         .filter(|note| matches!(note, NodeNote::Landing(LandingNote::EdgesDropped { .. })))
         .collect();
     assert!(
-        matches!(rebuilt.now.outcome, Some(NodeOutcome::Built)) && dropped.is_empty(),
+        matches!(rebuilt.now().outcome, Some(NodeOutcome::Built)) && dropped.is_empty(),
         "the rounding stands {:?}, edges left out {dropped:?}",
-        rebuilt.now.outcome
+        rebuilt.now().outcome
     );
 }
 
-/// The last rounding of a document as it stands: its outcome, what was said of it and how many faces its body holds.
+/// A rounding of a document as it stands: its outcome, what was said of it and how many faces its body holds.
 struct Rounded {
     outcome: Option<NodeOutcome>,
     notes: Vec<NodeNote>,
     faces: usize,
 }
 
-/// The last rounding of a document as the file held it and after every node was built again.
+/// The roundings of a document as the file held them and after every node was built again, in the order of the
+/// timeline.
 struct Rebuilt {
-    saved: Rounded,
-    now: Rounded,
+    saved: Vec<Rounded>,
+    now: Vec<Rounded>,
 }
 
-/// The last rounding of the document open, read.
-fn rounded(driver: &qymcad_harness::Driver) -> Rounded {
-    let node = driver.last_node(Some(FeatureCode::Fillet)).expect("the rounding");
-    let AnyId::Node(node) = node else { panic!("GUARD: the rounding is a node, {node:?}") };
+impl Rebuilt {
+    /// The last rounding as the file held it.
+    fn saved(&self) -> &Rounded {
+        self.saved.last().expect("GUARD: the document holds a rounding")
+    }
+
+    /// The last rounding built again.
+    fn now(&self) -> &Rounded {
+        self.now.last().expect("GUARD: the document holds a rounding")
+    }
+}
+
+/// Every rounding of the document open, in the order of the timeline, read.
+fn roundings(driver: &qymcad_harness::Driver) -> Vec<Rounded> {
     let read = driver.harness().read(|read| {
         let derived = read.derived();
-        let stands = derived.node(node);
-        Rounded {
-            outcome: stands.map(|stands| stands.outcome.clone()),
-            notes: stands.map(|stands| stands.notes.clone()).unwrap_or_default(),
-            faces: derived.body(BodyKey::own(node)).map_or(0, |body| body.built.faces().len()),
-        }
+        read.doc()
+            .timeline()
+            .in_order()
+            .filter(|node| node.kind.code() == FeatureCode::Fillet)
+            .map(|node| {
+                let stands = derived.node(node.id);
+                Rounded {
+                    outcome: stands.map(|stands| stands.outcome.clone()),
+                    notes: stands.map(|stands| stands.notes.clone()).unwrap_or_default(),
+                    faces: derived.body(BodyKey::own(node.id)).map_or(0, |body| body.built.faces().len()),
+                }
+            })
+            .collect()
     });
     read.expect("the program runs")
 }
 
-/// The example `name` opened as the person opens it and every node built again from the Edit menu, its last rounding
-/// read before and after; the program started for it under the name of the example.
+/// The example `name` opened as the person opens it and every node built again from the Edit menu, its roundings read
+/// before and after; the program started for it under the name of the example.
 fn rebuilt(name: &str) -> Rebuilt {
     let mut driver = start(name.trim_end_matches(".qcad"));
     let path = crate::tree_released::example(&driver, name);
     driver.open(&path).expect("the example opens");
     driver.settle().expect("the example is read");
-    let saved = rounded(&driver);
+    let saved = roundings(&driver);
     // the file holds its finished geometry: every node built again, as a person asks it of the menu
     driver.menu(&[key!("menu-edit"), key!("menu-rebuild")]).expect("Edit -> Rebuild everything");
     driver.settle().expect("every node built again");
-    let now = rounded(&driver);
+    let now = roundings(&driver);
     driver.quit();
     Rebuilt { saved, now }
 }
@@ -84,13 +102,33 @@ fn rebuilt(name: &str) -> Rebuilt {
 fn the_end_of_a_foot_rounded_on_its_edge_runs_out_along_the_top_edge_of_the_side_tangent_to_its_boss() {
     let rebuilt = rebuilt("test_fillet_new_2.qcad");
     assert!(
-        matches!(rebuilt.now.outcome, Some(NodeOutcome::Built))
-            && rebuilt.now.notes.is_empty()
-            && rebuilt.now.faces == rebuilt.saved.faces + 2,
+        matches!(rebuilt.now().outcome, Some(NodeOutcome::Built))
+            && rebuilt.now().notes.is_empty()
+            && rebuilt.now().faces == rebuilt.saved().faces + 2,
         "the rounding stands {:?} with notes {:?} and {} faces, the file held {}",
-        rebuilt.now.outcome,
-        rebuilt.now.notes,
-        rebuilt.now.faces,
-        rebuilt.saved.faces
+        rebuilt.now().outcome,
+        rebuilt.now().notes,
+        rebuilt.now().faces,
+        rebuilt.saved().faces
     );
+}
+
+/// EVERY FOOT OF A PLATE WITH TANGENT AND SLANTED SIDES RUNS OUT AT BOTH ENDS, on the person's document: the example
+/// opened - three bosses on a plate whose bottom side runs tangent into two of them and whose other sides leave them
+/// slanted, their feet rounded R2, R4 and R2 with "Keep surface" off - and every node built again from the Edit menu:
+/// each rounding is built with nothing said and the bodies hold 15, 18 and 22 faces - each end running out along the
+/// top edge of the side it meets, to a point at a tangent side and cut low at a slanted one, two faces at every
+/// rounding more than its ends cut by the sides. Reported behaviour: some ends ran out and others were cut up to R,
+/// even the two ends of one rounding, and "Keep surface" changed only some of them.
+#[test]
+fn every_foot_of_a_plate_with_tangent_and_slanted_sides_runs_out_at_both_ends() {
+    let rebuilt = rebuilt("test_fillet_new_4.qcad");
+    let faces: Vec<usize> = rebuilt.now.iter().map(|rounded| rounded.faces).collect();
+    let said: Vec<String> = rebuilt
+        .now
+        .iter()
+        .filter(|rounded| !matches!(rounded.outcome, Some(NodeOutcome::Built)) || !rounded.notes.is_empty())
+        .map(|rounded| format!("{:?} with notes {:?}", rounded.outcome, rounded.notes))
+        .collect();
+    assert!(said.is_empty() && faces == [15, 18, 22], "faces {faces:?}, not built with nothing said: {said:?}");
 }
