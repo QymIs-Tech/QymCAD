@@ -1,5 +1,5 @@
 //! THE SIDES AND THE FEET OF A PLATE BETWEEN ITS BOSSES ROUNDED, on the person's own documents: the examples
-//! `test_fillet_new.qcad`, `test_fillet_new_2.qcad` and `test_fillet_new_4.qcad` opened as the person opens them.
+//! `test_fillet_new.qcad` to `test_fillet_new_4.qcad` opened as the person opens them.
 
 use qymcad_doc::FeatureCode;
 use qymcad_kernel_port::LandingNote;
@@ -110,6 +110,23 @@ fn the_end_of_a_foot_rounded_on_its_edge_runs_out_along_the_top_edge_of_the_side
         rebuilt.now().notes,
         rebuilt.now().faces,
         rebuilt.saved().faces
+    );
+}
+
+/// THE FOOT OF A BOSS WHOSE SIDE IS ONE CYLINDER WITH THE PLATE'S ROUND CORNER ROUNDS R5 WHOLE, on the person's
+/// document: the example opened - a plate whose corners are arcs of the radius of its bosses and about their axes, so
+/// the side of a boss and the corner of the plate below it are one face, two feet already rounded - and every node
+/// built again from the Edit menu: the rounding R5 of the third foot is built with nothing said. Reported behaviour: a
+/// hole in the body after the rounding R5, the face of the boss and the corner left with crossed boundaries, the node
+/// marked with a warning.
+#[test]
+fn the_foot_of_a_boss_whose_side_is_one_cylinder_with_the_round_corner_of_the_plate_rounds_r5_with_nothing_said() {
+    let rebuilt = rebuilt("test_fillet_new_3.qcad");
+    assert!(
+        matches!(rebuilt.now().outcome, Some(NodeOutcome::Built)) && rebuilt.now().notes.is_empty(),
+        "the rounding R5 stands {:?} with notes {:?}",
+        rebuilt.now().outcome,
+        rebuilt.now().notes
     );
 }
 
