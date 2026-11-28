@@ -568,7 +568,8 @@ QymStatus blend_once(const QymContext& cx, const QymShape& handed, BlendJob& job
         // of the node before this one, and a held shape is never to change; the move belongs on a copy that keeps the
         // closure of the seam (`BRepBuilderAPI_Copy` with its geometry copied, or `BRepTools_ReShape` on a copy),
         // checked by a probe that hashes the source before and after a blend
-        std::unique_ptr<QymShape> moved = qym_blend_seams_moved_off(cx, handed, edges_of(found), QymSeamTurn::Half);
+        std::unique_ptr<QymShape> moved =
+            qym_blend_seams_moved_off(cx, handed, edges_of(found), QymSeamTurn::Half, QYM_SEAM_ON_END);
         if (moved) {
             moved_tried = true;
             moved_try = attempt(*moved, job, Seams::Moved);
@@ -589,15 +590,32 @@ QymStatus blend_once(const QymContext& cx, const QymShape& handed, BlendJob& job
                               "an edge lies along the seam of a round face, and the seam could not be moved off it");
         if (moved_tried && !qym_is_ok(moved_try.status)) tried = std::move(moved_try);
     } else if (!qym_is_ok(tried.status)) {
-        // a seam on the end of an edge is moved away and the blend tried once more; a fault in that second try leaves
-        // the first refusal standing, the fault's words joined to its own
+        // a seam on the end of an edge is moved away and the blend tried once more; then a straight seam under the
+        // end of the stripe, within twice the blend's size of the end, moved to the eighth of a turn farthest from the
+        // corners of its face. Measured on the plate of three bosses R5 rounded R2 along its sides (the person's own
+        // part): the seam of the boss 1.13 mm round from the end of the right side, not on it, the side ate the boss
+        // (5638 mm^3 for 6069); the farthest eighth there is a quarter on, and the side builds (6069.2129), where half
+        // a turn lays the seam under the end of the left side instead. A fault in these tries leaves the first
+        // refusal standing, the fault's words joined to its own
         try {
             OCC_CATCH_SIGNALS
-            std::unique_ptr<QymShape> moved = qym_blend_seams_moved_off(cx, own, edges_of(edges_named(own, job.names)),
-                                                                         QymSeamTurn::Half);
+            const std::vector<TopoDS_Edge> named = edges_of(edges_named(own, job.names));
+            std::unique_ptr<QymShape> moved =
+                qym_blend_seams_moved_off(cx, own, named, QymSeamTurn::Half, QYM_SEAM_ON_END);
             if (moved) {
                 Tried again = attempt(*moved, job, Seams::Moved);
                 if (qym_is_ok(again.status)) tried = std::move(again);
+            }
+            if (!qym_is_ok(tried.status)) {
+                const QymSeamNear under_the_end{QymSeamWhere::UnderTheEnd, 2.0 * job.reach};
+                std::unique_ptr<QymShape> farther =
+                    qym_blend_seams_moved_off(cx, own, named, QymSeamTurn::FarthestFromCorners, under_the_end);
+                // taken only kept within the body, as a blend on a seam moved is: else the first refusal stands
+                if (farther) {
+                    Tried again = attempt(*farther, job, Seams::Moved);
+                    if (qym_is_ok(again.status) && qym_is_ok(qym_kept_in(cx, handed, *again.made, job.reach)))
+                        tried = std::move(again);
+                }
             }
         } catch (Standard_Failure const& failure) {
             const char* said = failure.what();
@@ -772,23 +790,5 @@ extern "C" QymStatus qym_ask_blend_chain(const QymContext* cx, const QymBlendCha
             }
         }
         return qym_hand_out(qym_rows_of(std::move(out)), rows, "ask/blend-chain");
-    });
-}
-
-extern "C" QymStatus qym_contours_laid_on_surface(const QymShape* shape, uint32_t* out) noexcept {
-    return qym_guarded("blend/laid-on-surface", [&]() -> QymStatus {
-        const QymStatus need = qym_need("blend/laid-on-surface", {{"null output", out}});
-        if (!qym_is_ok(need)) return need;
-        if (!qym_alive(shape)) return qym_not_held(QymInput::Asked, "blend/laid-on-surface");
-        *out = shape->contours_laid_on_surface;
-        return qym_ok();
-    });
-}
-
-extern "C" QymStatus qym_add_contours_laid_on_surface(QymShape* shape, uint32_t more) noexcept {
-    return qym_guarded("blend/laid-on-surface", [&]() -> QymStatus {
-        if (!qym_alive(shape)) return qym_not_held(QymInput::Asked, "blend/laid-on-surface");
-        shape->contours_laid_on_surface += more;
-        return qym_ok();
     });
 }

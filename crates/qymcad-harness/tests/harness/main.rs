@@ -37,6 +37,7 @@ mod outside_sketch;
 mod params;
 mod part_bar;
 mod part_bosses;
+mod part_three_sides;
 mod part_datums;
 mod part_dress;
 mod part_extent;

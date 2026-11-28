@@ -60,9 +60,6 @@ namespace {
 constexpr double HALF_TURN = 3.14159265358979323846;
 /// How many points of a trace of a seam its box is filled from, as the cutting of closed faces fills it.
 constexpr int BOX_SAMPLES = 20;
-/// A vertex of a seam this near an end of an edge to blend stands on it: the seam and the edge each carry their own
-/// vertex at the one point, apart by the tolerances of the two edges.
-constexpr double SEAM_AT_END = 1e-5;
 /// A trace on a face whose direction leans off a parameter by less than this runs along it.
 constexpr double ISO_STRAIGHT = 1e-12;
 /// What an exact iso line may stand off the spline it replaces beyond ten tolerances of its edge.
@@ -450,7 +447,8 @@ QymOnSeam qym_along_a_seam(const QymShape& body, const std::vector<TopoDS_Edge>&
 }
 
 std::unique_ptr<QymShape> qym_blend_seams_moved_off(const QymContext& cx, const QymShape& body,
-                                                     const std::vector<TopoDS_Edge>& edges, QymSeamTurn how) {
+                                                     const std::vector<TopoDS_Edge>& edges, QymSeamTurn how,
+                                                     QymSeamNear near) {
     // the vertices of the edges to blend, by where they stand: the seam and the edge may each carry their own vertex at
     // the one point; moved to the corners' farthest, the ends of the edges that run on from a point only - an edge
     // closed on itself, a circle, starts and ends where every seam of its faces does, and a seam is no such edge
@@ -471,20 +469,30 @@ std::unique_ptr<QymShape> qym_blend_seams_moved_off(const QymContext& cx, const 
         for (TopExp_Explorer vx(edge, TopAbs_VERTEX); vx.More(); vx.Next())
             ends.push_back(BRep_Tool::Pnt(TopoDS::Vertex(vx.Current())));
     }
-    const auto on_end = [&](const gp_Pnt& p) {
+    const auto within = [&](const gp_Pnt& p, double reach) {
         for (const gp_Pnt& e : ends)
-            if (e.Distance(p) < SEAM_AT_END) return true;
+            if (e.Distance(p) < reach) return true;
         return false;
     };
+    const auto on_end_itself = [&](const gp_Pnt& p) { return within(p, QYM_SEAM_ON_END.within); };
     std::vector<RoundFace> to_turn;
     for (TopExp_Explorer fx(body.shape, TopAbs_FACE); fx.More(); fx.Next()) {
         const TopoDS_Face f = TopoDS::Face(fx.Current());
         for (TopExp_Explorer ex(f, TopAbs_EDGE); ex.More(); ex.Next()) {
             const TopoDS_Edge e = TopoDS::Edge(ex.Current());
             if (!BRep_Tool::IsClosed(e, f)) continue;
+            // under the end of the stripe, a seam near the end and not on it, only where it is straight, the seam of
+            // a cylinder or a cone: measured on the person's plate of three bosses, the seam of a boss 1.13 mm round
+            // from the end of a side, moved, lets the side be rounded; a meridian of a ball cut partway, moved so,
+            // built a bevel where the ball with its seam half a turn away refuses that bevel, and no measure says
+            // which answer is the bevel
+            const bool under = near.where == QymSeamWhere::UnderTheEnd;
+            const bool straight = under && BRepAdaptor_Curve(e, f).GetType() == GeomAbs_Line;
             bool touches = false;
-            for (TopExp_Explorer vx(e, TopAbs_VERTEX); vx.More() && !touches; vx.Next())
-                touches = on_end(BRep_Tool::Pnt(TopoDS::Vertex(vx.Current())));
+            for (TopExp_Explorer vx(e, TopAbs_VERTEX); vx.More() && !touches; vx.Next()) {
+                const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(vx.Current()));
+                touches = under ? straight && within(p, near.within) && !on_end_itself(p) : on_end_itself(p);
+            }
             // moved to the corners' farthest, a seam across the first parameter only
             if (touches && how == QymSeamTurn::FarthestFromCorners)
                 touches = seam_across(f, e) == SeamAcross::FirstParameter;

@@ -150,9 +150,29 @@ std::unique_ptr<QymShape> qym_spans_cut(const QymContext& cx, const QymShape& bo
 /// face, the lines a third and two thirds of a turn on from it too (the cut of closed faces in three lays them there).
 enum class QymSeamTurn { Half, FarthestFromCorners };
 
+/// Which seams of the round faces at the ends of the edges to blend are moved.
+enum class QymSeamWhere {
+    /// A seam with a vertex on an end itself: the seam and the edge each carry their own vertex at the one point,
+    /// apart by the tolerances of the two edges.
+    OnTheEnd,
+    /// A straight seam (of a cylinder or a cone) with a vertex near an end, under the end of the blend's stripe, and
+    /// not on the end.
+    UnderTheEnd,
+};
+
+/// Which seams are moved, and how near an end of an edge their vertex stands.
+struct QymSeamNear {
+    QymSeamWhere where;
+    double within;
+};
+
+/// A seam with a vertex on the end of an edge itself.
+constexpr QymSeamNear QYM_SEAM_ON_END{QymSeamWhere::OnTheEnd, 1e-5};
+
 /// THE BODY WITH THE SEAMS AT THE ENDS OF `edges` MOVED AWAY as `turn` says, every label carried and healed, a body of
-/// its own; null when no seam touches an end of those edges or it could not be moved. Moved to the corners' farthest,
-/// only a seam an edge running on from it touches is moved, and only by the first parameter of its face. Defined in
-/// `blend_seams.cpp`.
+/// its own; null when no seam `near` names stands at an end of those edges or it could not be moved. Moved to the
+/// corners' farthest, only a seam an edge running on from it touches is moved, and only by the first parameter of its
+/// face. Defined in `blend_seams.cpp`.
 std::unique_ptr<QymShape> qym_blend_seams_moved_off(const QymContext& cx, const QymShape& body,
-                                                     const std::vector<TopoDS_Edge>& edges, QymSeamTurn turn);
+                                                     const std::vector<TopoDS_Edge>& edges, QymSeamTurn turn,
+                                                     QymSeamNear near);

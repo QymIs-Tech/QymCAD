@@ -1,6 +1,7 @@
 // THE WAY A BLEND RUNS OFF A FACE, LEFT TO ITSELF: rolled along its edges where that builds, else the contours the
 // roll named kept to their surface and the rest rolled, else the whole blend kept to its surface. The one job owned
-// here: that choice (`blend`); each try is `blend_once`'s, in `blend.cpp`.
+// here: that choice (`blend`), and the count of the contours a shape holds laid on their surface; each try is
+// `blend_once`'s, in `blend.cpp`.
 
 #include "blend_job.hpp"
 
@@ -77,3 +78,23 @@ QymStatus blend(const QymContext& cx, const QymShape& handed, BlendJob& job, Qym
 }
 
 }  // namespace qym_blend
+
+// HOW MANY CONTOURS OF A BLEND WERE LAID ON THEIR SURFACE past an edge, kept with the shape: read by the product to say
+// the rounding kept its surface, and added to when a body is made of another that held some.
+extern "C" QymStatus qym_contours_laid_on_surface(const QymShape* shape, uint32_t* out) noexcept {
+    return qym_guarded("blend/laid-on-surface", [&]() -> QymStatus {
+        const QymStatus need = qym_need("blend/laid-on-surface", {{"null output", out}});
+        if (!qym_is_ok(need)) return need;
+        if (!qym_alive(shape)) return qym_not_held(QymInput::Asked, "blend/laid-on-surface");
+        *out = shape->contours_laid_on_surface;
+        return qym_ok();
+    });
+}
+
+extern "C" QymStatus qym_add_contours_laid_on_surface(QymShape* shape, uint32_t more) noexcept {
+    return qym_guarded("blend/laid-on-surface", [&]() -> QymStatus {
+        if (!qym_alive(shape)) return qym_not_held(QymInput::Asked, "blend/laid-on-surface");
+        shape->contours_laid_on_surface += more;
+        return qym_ok();
+    });
+}

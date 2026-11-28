@@ -615,7 +615,7 @@ static WallTry shell_once(const QymContext& cx, const QymShape& body, const QymS
     std::vector<TopoDS_Edge> every;
     for (TopExp_Explorer ex(body.shape, TopAbs_EDGE); ex.More(); ex.Next()) every.push_back(TopoDS::Edge(ex.Current()));
     if (const std::unique_ptr<QymShape> turned =
-            qym_blend_seams_moved_off(cx, body, every, QymSeamTurn::FarthestFromCorners)) {
+            qym_blend_seams_moved_off(cx, body, every, QymSeamTurn::FarthestFromCorners, QYM_SEAM_ON_END)) {
         WallTry moved = walls_of(cx, *turned, found_again(cx, turned->shape, open), offset, generated);
         if (moved.made) return moved;
     }
