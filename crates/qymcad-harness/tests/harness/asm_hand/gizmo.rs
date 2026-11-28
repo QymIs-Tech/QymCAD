@@ -1,5 +1,6 @@
 //! The gizmo of a part dragged by hand in real frames: the handle under the pointer lit, the arrow taken over the ring,
-//! the gizmo standing on its part and holding its origin, and a drag of it waiting for Enter while Esc takes it back.
+//! the gizmo standing on its part and going with it as it is dragged, reading where it stands, and a drag of it
+//! waiting for Enter while Esc takes it back.
 
 use super::*;
 
@@ -206,38 +207,72 @@ fn x_arrow_at(driver: &Driver) -> Option<Point3> {
         .flatten()
 }
 
-/// THE GIZMO HOLDS ITS ORIGIN STILL WHILE AN ARROW IS DRAGGED, AND COMES ONTO THE PART AT THE RELEASE, as the released
-/// gizmo pinned its origin and axes at the press: the second block clicked, its arrow along X dragged 40 in eight
-/// frames - in every frame the arrow stands at (80, 15, 5) where the press found it; let go, it stands on the part
-/// moved, at 80 plus the number of X. Reported behaviour: the gizmo moved with the part as it was dragged, its axis
-/// floating under the pointer.
+/// The number of a field of the gizmo in hand as it reads.
+fn number_in(driver: &Driver, field: &str) -> Option<f64> {
+    driver.field_text(field).and_then(|text| text.trim().parse::<f64>().ok())
+}
+
+/// One frame of a drag of the arrow along X: where the arrow stood and what "Move X" read.
+#[derive(Debug)]
+struct ArrowSeen {
+    at: Point3,
+    x: f64,
+}
+
+/// THE GIZMO GOES WITH ITS PART AS AN ARROW IS DRAGGED: the second block clicked, its arrow along X dragged 40 in eight
+/// frames - in every frame the arrow stands as far along X from where the press found it as "Move X" reads from where
+/// it read at the press, and the drag carried it more than half a millimetre. Reported behaviour: the part moved under
+/// the dragged arrow while the arrows and rings stood where the press found them.
 #[test]
-fn the_gizmo_holds_its_origin_still_while_an_arrow_is_dragged() {
-    let mut driver = start("asm-gizmo-held-at-press");
+fn the_gizmo_goes_with_its_part_as_an_arrow_is_dragged() {
+    let mut driver = start("asm-gizmo-follows");
     Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks");
     driver.click_aim(&Aim::Face(SECOND_TOP)).expect("the second block clicked");
     driver.settle().expect("settled");
-    let start_at = Point3 { x: 80.0, y: 15.0, z: 5.0 };
+    let start_at = x_arrow_at(&driver).expect("GUARD: the arrow along X stands");
+    let start_x = number_in(&driver, "move-x").expect("GUARD: Move X reads a number");
     let handles = crate::laid_handles(&mut driver).expect("GUARD: the gizmo is in hand");
     let x = crate::arrow_on_screen(&handles, "move-x-handle").expect("GUARD: the arrow along X is laid");
-    let mut seen: Vec<Point3> = Vec::new();
+    let mut seen: Vec<ArrowSeen> = Vec::new();
     driver
-        .drag_seen(&crate::along_arrow(x, 40.0), egui::Modifiers::NONE, |driver| seen.extend(x_arrow_at(driver)))
+        .drag_seen(&crate::along_arrow(x, 40.0), egui::Modifiers::NONE, |driver| {
+            if let Some(at) = x_arrow_at(driver)
+                && let Some(x) = number_in(driver, "move-x")
+            {
+                seen.push(ArrowSeen { at, x });
+            }
+        })
         .expect("the arrow along X dragged");
-    driver.settle().expect("settled");
-    let moved = driver.field_text("move-x").and_then(|text| text.trim().parse::<f64>().ok());
-    let after = x_arrow_at(&driver);
     driver.quit();
-    let mut faults = Vec::new();
-    let floated: Vec<&Point3> = seen.iter().filter(|at| at.distance(start_at) > 1e-6).collect();
-    if seen.is_empty() || !floated.is_empty() {
-        faults.push(format!("during the drag the arrow stood at {floated:?} of {} frames", seen.len()));
-    }
-    let landed = moved.map(|dx| Point3 { x: start_at.x + dx, ..start_at });
-    if !matches!((after, landed), (Some(a), Some(b)) if a.distance(b) < 1e-6 && b.distance(start_at) > 0.5) {
-        faults.push(format!("let go, the arrow stands at {after:?}, the part at {landed:?}"));
-    }
-    assert!(faults.is_empty(), "{faults:#?}");
+    let astray: Vec<&ArrowSeen> =
+        seen.iter().filter(|one| ((one.at.x - start_at.x) - (one.x - start_x)).abs() > 1e-6).collect();
+    let carried = seen.iter().any(|one| (one.at.x - start_at.x).abs() > 0.5);
+    assert!(
+        !seen.is_empty() && astray.is_empty() && carried,
+        "the arrow did not go with the part: {astray:?} of {} frames, carried {carried}",
+        seen.len()
+    );
+}
+
+/// THE GIZMO TAKEN AGAIN READS WHERE ITS PART STANDS: the second block clicked, "Move X" given 25 and "Turn Z" 30,
+/// Enter - the gizmo stays on the part and its fields read 25 and 30, where the part now stands in the assembly, not
+/// zeros. Reported behaviour: the gizmo of a moved part always opened with 0 in every field.
+#[test]
+fn the_gizmo_taken_again_reads_where_its_part_stands() {
+    let mut driver = start("asm-gizmo-reads-where");
+    Fixture::TwoBlocksInAssembly.build(&mut driver).expect("two blocks");
+    driver.click_aim(&Aim::Face(SECOND_TOP)).expect("the second block clicked");
+    driver.settle().expect("settled");
+    driver.type_field(&qymcad_tool::FieldKey::of(qymcad_tool::code!("move-x")), "25").expect("Move X 25");
+    driver.type_field(&qymcad_tool::FieldKey::of(qymcad_tool::code!("turn-z")), "30").expect("Turn Z 30");
+    driver.settle().expect("settled");
+    driver.enter().expect("Enter");
+    driver.settle().expect("applied");
+    let x = number_in(&driver, "move-x");
+    let turn = number_in(&driver, "turn-z");
+    driver.quit();
+    let near = |read: Option<f64>, want: f64| read.is_some_and(|read| (read - want).abs() < 1e-6);
+    assert!(near(x, 25.0) && near(turn, 30.0), "the gizmo taken again reads Move X {x:?}, Turn Z {turn:?}");
 }
 
 /// A DRAG OF A FREEDOM OF THE GIZMO WAITS FOR ENTER, AND ESC TAKES IT BACK, as the gizmo of a free part does: a

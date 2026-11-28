@@ -35,6 +35,7 @@ read.
 - `Session::lend_view`, `ViewLoan`, `Lent` - put the 3D view aside and show the flat sheet of a sketch for a tool, and give it back
 - `Session::tick`, `Tick` - once per frame: jobs land, the rebuild follows the head, waiting trials start, the autosave is written, a turn of the view moves on (`Tick::view` says what the window owes it)
 - `Session::stop_rebuild`, `Session::rebuild_everything` - stop the running rebuild (the edit it was deriving is taken back); build every node again from nothing
+- `Session::let_trials_go` - the trials of a tool put down stopped and its asks let go, the kernel free for the next tool
 - `Session::ask_kernel` - a question about bodies to the kernel, answered without waiting (not ready, busy, or the answer)
 - `Session::threads_changed`, `PoolMove` - move the session onto a pool of another size without building anything again; `Session::solve_threads` - the cores its sketch solves spread over
 - `Session::settings_changed` - take changed general settings: undo cap and autosave period follow at once

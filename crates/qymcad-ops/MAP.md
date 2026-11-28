@@ -244,9 +244,12 @@ The side a joint meets on and the arrangement it holds as built, decided by the 
 
 ## `qymcad_ops::assembly::stepped`
 
-A step of a component's placement given in the axes of its parent, as the arrows and rings of its gizmo give it in
+Where a component stands in its parent and where the numbers of its gizmo put it there, in the axes of its parent
 
-- `pub fn stepped_placement(view: DocView<'_>, facts: &dyn DerivedFacts, step: PlacementStep) -> Result<PlaceComponent, Refusal>` - WHERE A STEP PUTS A COMPONENT in its parent: the component as it is seen in its parent, turned by the step's turns about the parent's axes through the point the step names (about X, then Y, then Z), then shifted by the step's shift along the parent's axes.
+- `pub fn seen_in_parent(view: DocView<'_>, facts: &dyn DerivedFacts, component: Id<ComponentRec>) -> Result<Placement, Refusal>` - WHERE A COMPONENT STANDS IN ITS PARENT as it is seen: what the numbers of its gizmo read when it is taken.
+- `pub fn placed_toward(view: DocView<'_>, facts: &dyn DerivedFacts, goal: PlacementGoal) -> Result<PlaceComponent, Refusal>` - WHERE A GOAL PUTS A COMPONENT in its parent: turned to the goal's turns, its origin where the goal says - at the point given, or carried by the turn about the point that holds still.
+- `struct Frames` - A component as it is seen in its parent, and its parent as it is seen in the world.
+- `fn frames(view: DocView<'_>, facts: &dyn DerivedFacts, component: Id<ComponentRec>) -> Result<Frames, Refusal>` - The frames of `component`.
 
 ## `qymcad_ops::assembly::sweep`
 
@@ -1309,7 +1312,8 @@ The requests of the Assembly workbench: components, their placement and visibili
 - `pub struct GroupInto` - Components grouped into a new subassembly of their common parent.
 - `pub struct PlaceComponent` - A component placed in its parent.
 - `pub enum PlacementField` - Which number of a step of a component's placement a field of a tool gives: a shift along a world axis or a turn about one through the component's origin.
-- `pub struct PlacementStep` - A step of a component's placement in the axes of its parent: turned about the parent's axes through the point it names (about X, then Y, then Z), then shifted along them, as the arrows and rings of its gizmo move it in the assembly worked in.
+- `pub struct PlacementGoal` - WHERE A COMPONENT IS ASKED TO STAND in its parent, as the numbers of its gizmo give it: its turns about the parent's axes (about X, then Y, then Z) and where its origin goes.
+- `pub enum GoalOrigin` - Where the origin of a component asked to stand somewhere goes.
 - `pub struct SetGrounding` - A component fixed or freed.
 - `pub enum VisibilityTarget` - Which components or body a visibility change takes.
 - `pub struct SetVisibility` - Components or a body shown or hidden.

@@ -144,9 +144,11 @@ impl Program {
                 self.world.session.say(notice, Source::Step);
                 Vec::new()
             }
-            // The previews still waiting were the put-down tool's: asking them again would only keep a trial running.
+            // The previews still waiting were the put-down tool's: asking them again would only keep a trial running,
+            // and the trials running for them are stopped, so the kernel is free for the next tool.
             HostEffect::PutDown(_) => {
                 self.hand.previews.clear();
+                self.world.session.let_trials_go();
                 Vec::new()
             }
             // the step the take made, gone with no step to redo

@@ -147,7 +147,7 @@ THE MOVE OF A BODY INSIDE ITS PART: the command "Move" of the bar of bodies take
   - `fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer`
   - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
   - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
-  - `fn derive(&self, state: &ToolState, _read: &ToolRead<'_>) -> Derived` - The arrows and the rings stand at the point the body was clicked, each along or about its axis of the world.
+  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The arrows and the rings stand at the point the body was clicked, each along or about its axis of the world, carried by the shift typed or dragged past the one the body stands at, so they go with the body as it is moved; a turn leaves them at the point clicked.
   - `fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft`
   - `fn back(&self, state: &ToolState) -> Back`
   - `fn after(&self, _state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After`

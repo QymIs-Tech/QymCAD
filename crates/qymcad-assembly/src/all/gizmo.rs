@@ -3,23 +3,25 @@
 //!
 //! - a component nothing holds, or one a mechanism of mates holds: three arrows and three rings on it, along
 //!   and about the axes of the assembly worked in (its parent), as the old gizmo moved a component in the frame of the
-//!   assembly shown, standing on the middle of what it shows. A drag of an arrow shifts it, a drag of a ring turns it
-//!   about that middle; a number typed at an arrow or a ring is a step of the same kind; the numbers stay in the box
-//!   until Enter or Apply moves the component, and Esc or Cancel lets them go. Every step is written as where the component then stands in its
-//!   parent ([`qymcad_ops::stepped_placement`], [`qymcad_ops::AssemblyOp::Place`]): a placement is not a stored
-//!   number, so the fields are the numbers of the step ([`OpField::Placement`]) and start at zero on every take;
+//!   assembly shown, standing on the middle of what it shows and going with the component as it is dragged. Its six
+//!   numbers read where the component stands in its parent - its origin and its turns - and what is typed or dragged
+//!   is where it goes: a drag of an arrow shifts it, a drag of a ring turns it about that middle. The numbers stay
+//!   in the box until Enter or Apply moves the component, and Esc or Cancel lets them go; the component is written
+//!   where it then stands in its parent ([`qymcad_ops::placed_toward`], [`qymcad_ops::AssemblyOp::Place`]): a
+//!   placement is not a stored number, so the fields are read off it ([`OpField::Placement`]) on every take;
 //! - a component a joint places: a handle for each freedom of that joint a hand may move ([`qymcad_ops::hand_slots`]:
 //!   a ring for a turn, an arrow for a travel, on the slot's own axis), each driving the drive of its slot, which
 //!   starts at the drive given or the reading; Enter writes the drives moved, one step, each held within its slot's
-//!   limits, as the old gizmo of a joint offered only that joint's freedoms and held a drive it set within them. A joint whose every freedom a formula drives, or that has none, moves
-//!   nothing, and the plate says so;
+//!   limits, as the old gizmo of a joint offered only that joint's freedoms and held a drive it set within them. A
+//!   joint whose every freedom a formula drives, or that has none, moves nothing, and the plate says so;
 //! - a component grounded, or out of the reach of the assembly worked in: no handles and no fields, Enter writes
 //!   nothing, and the plate says why.
 //!
 //! A handle dragged snaps to the steps of the grid and of a turn while the snap of the Assembly is on: every handle of
-//! the gizmo is [`HandleSnap::Stepped`], snapped by the host's one rule. Which fields stand is a fact of the state, set when the body is taken (at the take with the
-//! selection, or at the click), so the fields a component cannot use are not asked for. The one job owned here: the
-//! gizmo tool, its spec, hooks, contract and the click of the view that takes it.
+//! the gizmo is [`HandleSnap::Stepped`], snapped by the host's one rule. Which fields stand is a fact of the state, set
+//! when the body is taken (at the take with the selection, or at the click), so the fields a component cannot use are
+//! not asked for. The one job owned here: the gizmo tool, its spec, hooks, contract and the click of the view that
+//! takes it.
 
 use std::collections::BTreeSet;
 
@@ -27,10 +29,10 @@ use qymcad_doc::{
     AnyId, Axis3, ComponentRec, Id, JointRec, JointSlot, JointValue, Refusal, RelationMotion, SlotRole, ValueInput,
     ValueKey,
 };
-use qymcad_math::{Angle, Point3, Rotation3, Vec3, XyzTurns};
+use qymcad_math::{Angle, Placement, Point3, XyzTurns};
 use qymcad_ops::{
-    AssemblyOp, DragLead, Grab, HandAsk, HandSlot, OpRequest, PlacementField, PlacementStep, drag_lead, drive_within,
-    hand_slots, seen_world, stepped_placement,
+    AssemblyOp, DragLead, GoalOrigin, Grab, HandAsk, HandSlot, OpRequest, PlacementField, PlacementGoal, drag_lead,
+    drive_within, hand_slots, placed_toward, seen_in_parent, seen_world,
 };
 use qymcad_phrase::key;
 use qymcad_tool::{
@@ -49,20 +51,40 @@ use super::kit::{
 };
 use crate::common::{KitFault, ToolGroup, assembly_worked_in, bench, builtin, slot_number, slot_words, tool_id};
 
-/// The six numbers of a step of the gizmo.
+/// Where the numbers of the gizmo ask a component to stand in its parent, and where it stands now.
 #[derive(Clone, Copy)]
-struct Moved {
-    shift: Vec3,
-    turns: XyzTurns,
+struct Asked {
+    goal: PlacementGoal,
+    now: Placement,
 }
 
-impl Moved {
-    /// Whether the step moves nothing.
-    fn still(self) -> bool {
-        let Moved { shift, turns } = self;
-        [shift.x, shift.y, shift.z, turns.x.to_degrees(), turns.y.to_degrees(), turns.z.to_degrees()]
-            .iter()
-            .all(|number| *number == 0.0)
+impl Asked {
+    /// Whether the component already stands where it is asked to.
+    fn still(self, read: &ToolRead<'_>) -> bool {
+        placed_toward(read.doc, read.facts, self.goal)
+            .is_ok_and(|placed| placed.placement.same_as(self.now, qymcad_math::tol::SAME_POINT))
+    }
+}
+
+/// The number of a placement a field of the gizmo reads: a coordinate of its origin, mm, or a turn, deg.
+fn number_of(placement: Placement, number: PlacementField) -> f64 {
+    let turns = placement.rotation.turns();
+    match number {
+        PlacementField::Shift(Axis3::X) => placement.shift.x,
+        PlacementField::Shift(Axis3::Y) => placement.shift.y,
+        PlacementField::Shift(Axis3::Z) => placement.shift.z,
+        PlacementField::Turn(Axis3::X) => turns.x.to_degrees(),
+        PlacementField::Turn(Axis3::Y) => turns.y.to_degrees(),
+        PlacementField::Turn(Axis3::Z) => turns.z.to_degrees(),
+    }
+}
+
+/// The six numbers of `gizmo` among `fields` read where the component stands in its parent when it is taken: what is
+/// typed is where it goes. Reported behaviour: the gizmo opened on zeros in every field, and no one could tell where a
+/// part stood.
+fn read_where_it_stands(fields: &mut [FieldSpec], gizmo: &MoveGizmo) {
+    for field in fields.iter_mut().filter(|field| gizmo.numbers().iter().any(|one| one.field == field.key)) {
+        field.default = FieldDefault::Derived;
     }
 }
 
@@ -97,7 +119,7 @@ struct Gizmo {
 
 /// What the gizmo does with the component holding a body.
 enum Mode {
-    /// It moves the component by a step.
+    /// It moves the component where its numbers put it.
     Moves(Id<ComponentRec>),
     /// It drives the freedoms of the joint that places the component.
     Joint {
@@ -160,6 +182,7 @@ impl Gizmo {
         }
         let free = Shown::When(Condition::Not(Box::new(Condition::Fact(unstepped.clone()))));
         let mut fields = gizmo.fields(&GizmoMoves { value: placement_value, naming: Naming::Plain, shown: free });
+        read_where_it_stands(&mut fields, &gizmo);
         fields.extend(freedoms.iter().map(|one| FieldSpec {
             key: one.field.clone(),
             caption: builtin(slot_words(one.slot).drive),
@@ -261,21 +284,29 @@ impl Gizmo {
     }
 
     /// The arrows and the rings on the component, along and about the axes of its parent: at the point the step turns
-    /// about ([`Gizmo::about`]), carried by the shift typed or dragged so far, so they go with the component as it is
-    /// moved. Reported behaviour: while a part was dragged its gizmo stood elsewhere, away from the part.
+    /// about ([`Gizmo::about`]), carried where the numbers typed or dragged so far put that point, so they go with the
+    /// component as it is moved. Reported behaviour: while a part was dragged its gizmo stood elsewhere, away from the
+    /// part.
     fn step_handles(
         &self,
         component: Id<ComponentRec>,
         state: &ToolState,
         read: &ToolRead<'_>,
     ) -> Option<Vec<HandlePlace>> {
-        let axes = match read.doc.component(component)?.parent {
-            Some(parent) => seen_world(read.doc, read.facts, AnyId::Component(parent)).ok()?.rotation,
-            None => Rotation3::IDENTITY,
+        let parent = match read.doc.component(component)?.parent {
+            Some(parent) => seen_world(read.doc, read.facts, AnyId::Component(parent)).ok()?,
+            None => Placement::IDENTITY,
         };
-        let shift = usual::inputs(&self.spec, state).ok().and_then(|inputs| self.moved(inputs, read).ok());
-        let carried = shift.map_or(Vec3::ZERO, |moved| axes.apply(moved.shift));
-        Some(self.numbers.placed(GizmoFrame { at: Gizmo::about(component, read)? + carried, axes }))
+        let about = Gizmo::about(component, read)?;
+        let asked = usual::inputs(&self.spec, state).ok().and_then(|inputs| self.asked(component, inputs, read).ok());
+        let at = asked
+            .and_then(|asked| {
+                let placed = placed_toward(read.doc, read.facts, asked.goal).ok()?;
+                let now = asked.now.then(parent);
+                Some(placed.placement.then(parent).point(now.inverse().point(about)))
+            })
+            .unwrap_or(about);
+        Some(self.numbers.placed(GizmoFrame { at, axes: parent.rotation }))
     }
 
     /// THE POINT THE GIZMO STANDS AT AND TURNS ABOUT: the middle of what the component shows, so it stands on the part
@@ -287,30 +318,70 @@ impl Gizmo {
         })
     }
 
-    /// The six numbers of the step as typed or dragged, 0 for a field holding nothing; the field whose text does not
-    /// read is still wanted.
-    fn moved(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<Moved, Wanted> {
+    /// WHERE THE NUMBERS ASK THE COMPONENT TO STAND: each number as typed or dragged, or where the component stands for
+    /// a number holding nothing; its origin at the coordinates when one of them was given, else carried by the turn
+    /// about the point the gizmo stands at, as a ring turns it. The field whose text does not read is still wanted.
+    fn asked(
+        &self,
+        component: Id<ComponentRec>,
+        inputs: usual::Inputs<'_>,
+        read: &ToolRead<'_>,
+    ) -> Result<Asked, Wanted> {
+        let now = seen_in_parent(read.doc, read.facts, component).map_err(|_| Wanted::Slot(self.body.clone()))?;
         let number = |number: PlacementField| -> Result<f64, Wanted> {
-            let Some(field) = self.numbers.field(number) else { return Ok(0.0) };
+            let standing = number_of(now, number);
+            let Some(field) = self.numbers.field(number) else { return Ok(standing) };
             match inputs.input(field) {
                 Some(input) => read.number(input).map_err(|_| Wanted::Field(field.clone())),
-                None => Ok(0.0),
+                None => Ok(standing),
             }
-        };
-        let shift = Vec3 {
-            x: number(PlacementField::Shift(Axis3::X))?,
-            y: number(PlacementField::Shift(Axis3::Y))?,
-            z: number(PlacementField::Shift(Axis3::Z))?,
         };
         let turns = XyzTurns {
             x: Angle::degrees(number(PlacementField::Turn(Axis3::X))?),
             y: Angle::degrees(number(PlacementField::Turn(Axis3::Y))?),
             z: Angle::degrees(number(PlacementField::Turn(Axis3::Z))?),
         };
-        Ok(Moved { shift, turns })
+        let origin = self.origin_asked(component, inputs, &number, read)?;
+        Ok(Asked { goal: PlacementGoal { component, turns, origin }, now })
     }
 
-    /// Whether a person gave a number of the step (typed or dragged), not only the zeros it opens on.
+    /// Where the origin of the component goes: at the coordinates when one of them was given, else carried by the turn
+    /// about the point the gizmo stands at.
+    fn origin_asked(
+        &self,
+        component: Id<ComponentRec>,
+        inputs: usual::Inputs<'_>,
+        number: &dyn Fn(PlacementField) -> Result<f64, Wanted>,
+        read: &ToolRead<'_>,
+    ) -> Result<GoalOrigin, Wanted> {
+        let given = Axis3::ALL.map(PlacementField::Shift).iter().any(|shift| {
+            self.numbers
+                .field(*shift)
+                .is_some_and(|field| inputs.origin(field).is_some_and(|origin| origin != FieldOrigin::Default))
+        });
+        if given {
+            let point = Point3 {
+                x: number(PlacementField::Shift(Axis3::X))?,
+                y: number(PlacementField::Shift(Axis3::Y))?,
+                z: number(PlacementField::Shift(Axis3::Z))?,
+            };
+            return Ok(GoalOrigin::At { point });
+        }
+        let about = Gizmo::about(component, read).ok_or_else(|| Wanted::Slot(self.body.clone()))?;
+        Ok(GoalOrigin::TurnedAbout { about })
+    }
+
+    /// The six numbers of where the component stands in its parent: its origin, mm, and its turns, deg.
+    fn standing(&self, component: Id<ComponentRec>, read: &ToolRead<'_>) -> Vec<FieldSet> {
+        let Ok(now) = seen_in_parent(read.doc, read.facts, component) else { return Vec::new() };
+        self.numbers
+            .numbers()
+            .iter()
+            .map(|one| FieldSet { field: one.field.clone(), input: ValueInput::Literal(number_of(now, one.number)) })
+            .collect()
+    }
+
+    /// Whether a person gave a number (typed or dragged), not only the numbers read where the component stands.
     fn given(&self, inputs: usual::Inputs<'_>) -> bool {
         self.numbers
             .numbers()
@@ -318,25 +389,22 @@ impl Gizmo {
             .any(|one| inputs.origin(&one.field).is_some_and(|origin| origin != FieldOrigin::Default))
     }
 
-    /// The step of the numbers typed or dragged: the component where it then stands in its parent. A step of nothing
-    /// no one gave waits for a number, as a joint's freedoms none moved do; one given is refused by [`Recipe::check`].
+    /// The component where the numbers typed or dragged put it in its parent. Nothing given waits for a number, as a
+    /// joint's freedoms none moved do; numbers given where it stands are refused by [`Recipe::check`].
     fn step(
         &self,
         component: Id<ComponentRec>,
         inputs: usual::Inputs<'_>,
         read: &ToolRead<'_>,
     ) -> Result<Product, Wanted> {
-        let moved = self.moved(inputs, read)?;
-        if moved.still()
-            && !self.given(inputs)
+        let asked = self.asked(component, inputs, read)?;
+        if !self.given(inputs)
             && let Some(first) = self.numbers.numbers().first()
         {
             return Err(Wanted::Field(first.field.clone()));
         }
-        let Moved { shift, turns } = moved;
-        let about = Gizmo::about(component, read).ok_or_else(|| Wanted::Slot(self.body.clone()))?;
-        let place = stepped_placement(read.doc, read.facts, PlacementStep { component, shift, turns, about })
-            .map_err(|_refused| Wanted::Slot(self.body.clone()))?;
+        let place =
+            placed_toward(read.doc, read.facts, asked.goal).map_err(|_refused| Wanted::Slot(self.body.clone()))?;
         Ok(Product::Operation(Box::new(OpRequest::Assembly(AssemblyOp::Place(place)))))
     }
 
@@ -417,9 +485,10 @@ impl Recipe for Gizmo {
         };
         match mode {
             Mode::Held(plate) => saying(&[plate]),
-            Mode::Moves(component) => match self.step_handles(component, state, read) {
-                Some(handles) => Derived { handles, ..nothing_derived() },
-                None => nothing_derived(),
+            Mode::Moves(component) => Derived {
+                handles: self.step_handles(component, state, read).unwrap_or_default(),
+                defaults: self.standing(component, read),
+                ..nothing_derived()
             },
             Mode::Joint { joint, slots } => {
                 let mut derived = nothing_derived();
@@ -463,15 +532,15 @@ impl Recipe for Gizmo {
         }
     }
 
-    /// A step of the component whose numbers a person set all to zero moves nothing: refused at its first field, as the
-    /// released field of the gizmo refused a zero ("zero is no value here", `cmd-value-zero`).
+    /// Numbers given where the component already stands move nothing: refused at the first field, the component named
+    /// as standing there.
     fn check(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Option<DraftRefusal> {
         let taken = inputs.items(&self.body).first()?;
-        let Mode::Moves(_) = Gizmo::mode(taken, read)? else { return None };
+        let Mode::Moves(component) = Gizmo::mode(taken, read)? else { return None };
         let first = self.numbers.numbers().first()?;
-        let still = self.moved(inputs, read).ok()?.still() && self.given(inputs);
+        let still = self.given(inputs) && self.asked(component, inputs, read).ok()?.still(read);
         still.then(|| DraftRefusal {
-            refusal: refused(key!("cmd-value-zero")),
+            refusal: refused(key!("cmd-gizmo-stands-there")),
             at: InputRef::Field(first.field.clone()),
         })
     }
@@ -480,8 +549,8 @@ impl Recipe for Gizmo {
         values_only(&self.spec, target, read)
     }
 
-    /// THE GIZMO STAYS ON THE PART IT MOVED, its numbers back at the start, as the released gizmo stood while the part
-    /// stayed selected. Reported behaviour: after a drag the gizmo vanished as if the selection was dropped.
+    /// THE GIZMO STAYS ON THE PART IT MOVED, its numbers where the part now stands, as the released gizmo stood while
+    /// the part stayed selected. Reported behaviour: after a drag the gizmo vanished as if the selection was dropped.
     fn after(&self, state: &ToolState, _made: &Made, read: &ToolRead<'_>) -> After {
         let start = ToolStart {
             picks: state.slots.clone(),

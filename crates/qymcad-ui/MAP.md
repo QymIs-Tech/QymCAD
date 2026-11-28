@@ -118,6 +118,7 @@ THE value field of the program: one text field for a number or a formula, used b
   - `pub fn new(id: Id) -> FieldState` - The state of a field not being edited.
   - `pub fn id(&self) -> Id` - The id of the field's widget.
   - `pub fn editing(&self) -> Option<&str>` - The text as typed while the field is edited; none while it shows what the document holds.
+  - `pub fn typed(&self) -> Option<&str>` - The text the person typed, while the field is edited and a key was typed in it; none while it only holds the focus or shows what the document holds.
   - `pub fn caret(&self) -> Option<usize>` - Where the caret stands while the field is edited, in characters from the start.
   - `pub fn list(&self) -> ListState` - The completion list.
   - `pub fn follow(&mut self, event: &FieldEvent)` - Takes an event of the field: typing replaces the state, a commit or a cancel ends the edit.
@@ -228,6 +229,7 @@ THE BOX OF THE TOOL IN HAND AT THE GEOMETRY: its fields, each THE value field of
 - `pub(super) fn one_field(ui: &mut Ui, view: &ToolView<'_>, field: &FieldSpec, look: &BoxLook<'_>, state: &mut ToolFrameState) -> Vec<ToolEvent>` - One field: drawn from what the host holds, its events told as the host's events.
 - `fn value_refusal(view: &ToolView<'_>, key: &FieldKey) -> Option<Notice>` - The refusal standing at the value of a field; one of the name given with the value stands on the name row.
 - `fn focus_of(view: &ToolView<'_>, key: &FieldKey) -> Focus` - Whether the field takes the keyboard: the host's keyboard stands in it.
+- `fn typed_now<'a>(next: &'a FieldState, key: &FieldKey, stored: &str, view: &ToolView<'_>) -> Option<&'a str>` - The text a field being edited tells the host it holds: what a commit would store, for the preview.
 - `fn told(event: &FieldEvent, before: &FieldState, key: &FieldKey, stored: &str, view: &ToolView<'_>) -> Vec<ToolEvent>` - The host's events a field's event tells: focused, typed, left, and Esc for a record opened for editing.
 - `fn lock_tab(ui: &mut Ui, id: Id)` - Tab stays with a field holding the keyboard: the host takes the keyboard round the fields in the order of the spec, not the toolkit in the order the widgets happen to be drawn.
 - `fn keys_after(ui: &mut Ui) -> Vec<ToolEvent>` - Tab, Shift+Tab and Enter pressed in a field that held the keyboard this frame.

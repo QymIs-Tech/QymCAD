@@ -1630,6 +1630,7 @@ cmd-taken-plane = Плоскость: взята
 cmd-picks-gone = Выбранное пропало из документа — { $ask }
 cmd-value-out-of-range = вне пределов: от { $lo } до { $hi }
 cmd-value-zero = ноль здесь не значение
+cmd-gizmo-stands-there = деталь уже стоит здесь
 cmd-value-whole = нужно целое число
 cmd-taken-sheets = Листов: { $n }
 cmd-taken-body = Тело: { $name }

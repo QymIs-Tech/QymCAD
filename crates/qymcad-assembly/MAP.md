@@ -130,9 +130,11 @@ A body of a part dragged with nothing in hand, in an assembly: the part, or the 
 
 The gizmo of a component: the handles of the component a body of which was clicked, in the assembly worked in. What
 
-- `struct Moved` - The six numbers of a step of the gizmo.
-- `impl Moved`
-  - `fn still(self) -> bool` - Whether the step moves nothing.
+- `struct Asked` - Where the numbers of the gizmo ask a component to stand in its parent, and where it stands now.
+- `impl Asked`
+  - `fn still(self, read: &ToolRead<'_>) -> bool` - Whether the component already stands where it is asked to.
+- `fn number_of(placement: Placement, number: PlacementField) -> f64` - The number of a placement a field of the gizmo reads: a coordinate of its origin, mm, or a turn, deg.
+- `fn read_where_it_stands(fields: &mut [FieldSpec], gizmo: &MoveGizmo)` - The six numbers of `gizmo` among `fields` read where the component stands in its parent when it is taken: what is typed is where it goes.
 - `pub(crate) const TOOL: &str` - The gizmo of a component.
 - `const MOTIONS: [RelationMotion; 2]` - The two motions a freedom of a joint moves by, in the order of the box: a turn, then a travel.
 - `struct Freedom` - A freedom of the joint that places the component, by its slot and its motion: its field (the drive of the slot), its handle and the fact that shows them.
@@ -147,11 +149,13 @@ The gizmo of a component: the handles of the component a body of which was click
   - `fn mode(taken: &SlotValue, read: &ToolRead<'_>) -> Option<Mode>` - What the gizmo does with the component holding the body `taken`, at the level of the assembly worked in: what a drag of that component leads there.
   - `fn freedom(&self, slot: JointSlot, motion: RelationMotion) -> Option<&Freedom>` - The freedom of a slot moving by `motion`.
   - `fn with_facts(&self, mut state: ToolState, read: &ToolRead<'_>) -> ToolState` - `state` with the facts of what it holds: which fields stand for the component taken.
-  - `fn step_handles(&self, component: Id<ComponentRec>, state: &ToolState, read: &ToolRead<'_>) -> Option<Vec<HandlePlace>>` - The arrows and the rings on the component, along and about the axes of its parent: at the point the step turns about ([`Gizmo::about`]), carried by the shift typed or dragged so far, so they go with the component as it is moved.
+  - `fn step_handles(&self, component: Id<ComponentRec>, state: &ToolState, read: &ToolRead<'_>) -> Option<Vec<HandlePlace>>` - The arrows and the rings on the component, along and about the axes of its parent: at the point the step turns about ([`Gizmo::about`]), carried where the numbers typed or dragged so far put that point, so they go with the component as it is moved.
   - `fn about(component: Id<ComponentRec>, read: &ToolRead<'_>) -> Option<Point3>` - THE POINT THE GIZMO STANDS AT AND TURNS ABOUT: the middle of what the component shows, so it stands on the part however far from its origin the part was built; the component's origin where nothing of it is built.
-  - `fn moved(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<Moved, Wanted>` - The six numbers of the step as typed or dragged, 0 for a field holding nothing; the field whose text does not read is still wanted.
-  - `fn given(&self, inputs: usual::Inputs<'_>) -> bool` - Whether a person gave a number of the step (typed or dragged), not only the zeros it opens on.
-  - `fn step(&self, component: Id<ComponentRec>, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<Product, Wanted>` - The step of the numbers typed or dragged: the component where it then stands in its parent.
+  - `fn asked(&self, component: Id<ComponentRec>, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<Asked, Wanted>` - WHERE THE NUMBERS ASK THE COMPONENT TO STAND: each number as typed or dragged, or where the component stands for a number holding nothing; its origin at the coordinates when one of them was given, else carried by the turn about the point the gizmo stands at, as a ring turns it.
+  - `fn origin_asked(&self, component: Id<ComponentRec>, inputs: usual::Inputs<'_>, number: &dyn Fn(PlacementField) -> Result<f64, Wanted>, read: &ToolRead<'_>) -> Result<GoalOrigin, Wanted>` - Where the origin of the component goes: at the coordinates when one of them was given, else carried by the turn about the point the gizmo stands at.
+  - `fn standing(&self, component: Id<ComponentRec>, read: &ToolRead<'_>) -> Vec<FieldSet>` - The six numbers of where the component stands in its parent: its origin, mm, and its turns, deg.
+  - `fn given(&self, inputs: usual::Inputs<'_>) -> bool` - Whether a person gave a number (typed or dragged), not only the numbers read where the component stands.
+  - `fn step(&self, component: Id<ComponentRec>, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<Product, Wanted>` - The component where the numbers typed or dragged put it in its parent.
   - `fn drives(&self, moved: &DrivesMoved<'_>, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<Product, Wanted>` - The drives of the freedoms moved, one step: each drive whose field left where its slot stood.
 - `impl Recipe for Gizmo`
   - `fn spec(&self) -> &ToolSpec`
@@ -160,9 +164,9 @@ The gizmo of a component: the handles of the component a body of which was click
   - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
   - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The handles of what the gizmo moves, where they stand, and for the freedoms of a joint the drive each starts at; a component its gizmo does not move says why.
   - `fn build(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Result<Product, Wanted>` - The component where the step puts it in its parent, or the drives of the joint's freedoms moved; nothing for a component its gizmo does not move.
-  - `fn check(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Option<DraftRefusal>` - A step of the component whose numbers a person set all to zero moves nothing: refused at its first field, as the released field of the gizmo refused a zero ("zero is no value here", `cmd-value-zero`).
+  - `fn check(&self, inputs: usual::Inputs<'_>, read: &ToolRead<'_>) -> Option<DraftRefusal>` - Numbers given where the component already stands move nothing: refused at the first field, the component named as standing there.
   - `fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal>`
-  - `fn after(&self, state: &ToolState, _made: &Made, read: &ToolRead<'_>) -> After` - THE GIZMO STAYS ON THE PART IT MOVED, its numbers back at the start, as the released gizmo stood while the part stayed selected.
+  - `fn after(&self, state: &ToolState, _made: &Made, read: &ToolRead<'_>) -> After` - THE GIZMO STAYS ON THE PART IT MOVED, its numbers where the part now stands, as the released gizmo stood while the part stayed selected.
 - `fn built() -> Result<Built, KitFault>` - The contract of the gizmo: the second block of the fixture, held by nothing, its top clicked; every number moves or turns it, the parts staying as many as they were.
 - `pub(crate) fn group() -> ToolGroup` - The gizmo tool and its contract, and the click of the view that takes it: a click on a body of a part.
 

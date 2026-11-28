@@ -108,7 +108,8 @@ impl MoveGizmo {
     }
 
     /// The handles of the numbers, each driving its field, snapped to the steps of the workbench and drawn in the colour
-    /// of its axis.
+    /// of its axis; they follow what they move as it is dragged. Reported behaviour: the part moved under a dragged
+    /// arrow while the arrows and rings stood where the press found them.
     #[must_use]
     pub fn handles(&self) -> Vec<HandleSpec> {
         self.numbers
@@ -119,7 +120,7 @@ impl MoveGizmo {
                 drives: Drives::Field(one.field.clone()),
                 snap: HandleSnap::Stepped,
                 look: HandleLook::Axis(axis_of(one.number)),
-                held: crate::HandleHeld::StaysAtPress,
+                held: crate::HandleHeld::Follows,
             })
             .collect()
     }

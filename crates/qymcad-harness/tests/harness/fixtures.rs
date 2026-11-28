@@ -115,13 +115,16 @@ fn every_fixture_has_its_own_code_and_is_found_by_it() {
     }
 }
 
-/// Every place a fixture is built in and whether a named value stands before it.
-const SETUPS: [Setup; 5] = [
+/// Every place a fixture is built in and whether a named value stands before it (the root with none is every other
+/// probe's own).
+const SETUPS: [Setup; 7] = [
     Setup { place: Place::Root, parameter: Parameter::Named },
     Setup { place: Place::PartInAssembly, parameter: Parameter::None },
     Setup { place: Place::PartInAssembly, parameter: Parameter::Named },
     Setup { place: Place::Subassembly, parameter: Parameter::None },
     Setup { place: Place::Subassembly, parameter: Parameter::Named },
+    Setup { place: Place::AssemblyOverPart, parameter: Parameter::None },
+    Setup { place: Place::AssemblyOverPart, parameter: Parameter::Named },
 ];
 
 #[test]

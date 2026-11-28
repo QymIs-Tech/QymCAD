@@ -68,8 +68,8 @@ pub use assembly::{
     DragDriveAsk, DragLead, DriveSweep, DrivenSlot, GROUP_FEWEST, Grab, HandAsk, HandSlot, LevelAsk, LimitEnd,
     LimitReached, MirrorImage, Reanchored, SideSeen, SweepAsk, as_built_hold, assembly_at, assembly_worked_in,
     component_worked_in, drag_lead, drag_slot, dragged_drive, drive_sweep, drive_within, faces_read, frozen_by_break,
-    hand_slots, level_in, limits_reached, mirror_image, on_still_geometry, owner_at_level, part_under,
-    reading_in_units, side_between, side_choice, side_in_effect, side_reanchored, stay_where_solved, stepped_placement,
+    hand_slots, level_in, limits_reached, mirror_image, on_still_geometry, owner_at_level, part_under, placed_toward,
+    reading_in_units, seen_in_parent, side_between, side_choice, side_in_effect, side_reanchored, stay_where_solved,
     ties_of,
 };
 pub use clip::clip_refusal;

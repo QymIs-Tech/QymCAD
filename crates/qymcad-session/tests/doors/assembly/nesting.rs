@@ -6,7 +6,9 @@
 
 use qymcad_doc::{ItemRef, Name, Node, Refusal, Visibility, node_holding, world_of};
 use qymcad_math::{Angle, Point3, Rotation3, Unit3, Vec3, XyzTurns};
-use qymcad_ops::{PlaceComponent, PlacementStep, RenameRec, SetVisibility, VisibilityTarget, stepped_placement};
+use qymcad_ops::{
+    GoalOrigin, PlaceComponent, PlacementGoal, RenameRec, SetVisibility, VisibilityTarget, placed_toward,
+};
 use qymcad_rebuild::BodyKey;
 use qymcad_view::{Camera, View};
 
@@ -170,10 +172,10 @@ fn a_component_is_shifted_placed_turned_and_grounded() {
     let turns = XyzTurns { x: Angle::degrees(0.0), y: Angle::degrees(0.0), z: Angle::degrees(90.0) };
     // turned about its own origin, where it stands in the world
     let about = in_world(&bench, ItemRef::Record(AnyId::Component(part)), Point3::ORIGIN);
-    let step = PlacementStep { component: part, shift: Vec3::ZERO, turns, about };
+    let goal = PlacementGoal { component: part, turns, origin: GoalOrigin::TurnedAbout { about } };
     let turned = {
         let read = bench.session.read();
-        stepped_placement(read.doc(), &read.facts(), step).expect("a turn of the part")
+        placed_toward(read.doc(), &read.facts(), goal).expect("a turn of the part")
     };
     let _turned = bench.run(&OpRequest::Assembly(AssemblyOp::Place(turned)));
     let x_end = in_world(&bench, ItemRef::Record(AnyId::Component(part)), Point3 { x: 1.0, y: 0.0, z: 0.0 });

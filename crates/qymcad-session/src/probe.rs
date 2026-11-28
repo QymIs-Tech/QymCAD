@@ -320,6 +320,15 @@ impl TrialDesk {
     pub(crate) fn dropped(&self, id: JobId) {
         self.desk().running.retain(|r| r.id != id);
     }
+
+    /// Every ask waiting and current let go; the trials running, to be stopped. The answers kept stay: a tool taken
+    /// again on the same request reads them at once.
+    pub(crate) fn let_go(&self) -> Vec<JobId> {
+        let mut desk = self.desk();
+        desk.waiting.clear();
+        desk.current.clear();
+        desk.running.iter().map(|r| r.id).collect()
+    }
 }
 
 /// The trials a check reads: the desk's answers at the revisions checked against, and sketch solves on the program's

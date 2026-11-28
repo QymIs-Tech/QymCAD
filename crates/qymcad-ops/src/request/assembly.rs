@@ -7,7 +7,7 @@ use qymcad_doc::{
     JointKind, JointRec, JointScope, JointSide, MateRec, Name, RelationKind, RelationRec, RelationSense, RelationSlot,
     SecondaryAxis, TangentMate, ValueInput, Visibility,
 };
-use qymcad_math::{Placement, Plane, Point3, Vec3, XyzTurns};
+use qymcad_math::{Placement, Plane, Point3, XyzTurns};
 
 use super::{Cascade, RenameRec};
 
@@ -173,19 +173,32 @@ pub enum PlacementField {
     Turn(Axis3),
 }
 
-/// A step of a component's placement in the axes of its parent: turned about the parent's axes through the point it
-/// names (about X, then Y, then Z), then shifted along them, as the arrows and rings of its gizmo move it in the assembly
-/// worked in.
+/// WHERE A COMPONENT IS ASKED TO STAND in its parent, as the numbers of its gizmo give it: its turns about the
+/// parent's axes (about X, then Y, then Z) and where its origin goes.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PlacementStep {
+pub struct PlacementGoal {
     /// The component.
     pub component: Id<ComponentRec>,
-    /// The shift, mm, along the parent's axes.
-    pub shift: Vec3,
-    /// The turns about the parent's axes.
+    /// The turns about the parent's axes the component stands at.
     pub turns: XyzTurns,
-    /// The point of the world the turns go through: where the gizmo stands on the component.
-    pub about: Point3,
+    /// Where its origin goes.
+    pub origin: GoalOrigin,
+}
+
+/// Where the origin of a component asked to stand somewhere goes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum GoalOrigin {
+    /// To this point of the parent, mm: its coordinates were given.
+    At {
+        /// The point, in the parent's axes.
+        point: Point3,
+    },
+    /// Where the turn carries it about a point of the world that holds still - the middle of the part a ring turns
+    /// about - its coordinates not given.
+    TurnedAbout {
+        /// The point of the world that holds still.
+        about: Point3,
+    },
 }
 
 /// A component fixed or freed.

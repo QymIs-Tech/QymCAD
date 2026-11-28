@@ -1619,6 +1619,7 @@ cmd-taken-plane = Жазықтық: таңдалды
 cmd-picks-gone = Таңдалған нәрсе құжаттан жоғалды — { $ask }
 cmd-value-out-of-range = шектен тыс: { $lo } бастап { $hi } дейін
 cmd-value-zero = мұнда нөл мән емес
+cmd-gizmo-stands-there = бөлшек осы жерде тұр бұрыннан
 cmd-value-whole = бүтін сан керек
 cmd-taken-sheets = Парақтар: { $n }
 cmd-taken-body = Дене: { $name }

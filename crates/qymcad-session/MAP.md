@@ -556,6 +556,7 @@ The trials a check and a preview ask the kernel for, off the window's thread, an
   - `pub(crate) fn owns(&self, id: JobId) -> bool` - Whether job `id` is a trial of this desk.
   - `pub(crate) fn landed(&self, id: JobId, done: TrialDone, now: Instant)` - The trial `id` landed with `done`: kept, the oldest answer going past [`KEPT`].
   - `pub(crate) fn dropped(&self, id: JobId)` - The trial `id` ended without an answer (stopped, or unwound).
+  - `pub(crate) fn let_go(&self) -> Vec<JobId>` - Every ask waiting and current let go; the trials running, to be stopped.
 - `pub(crate) struct Probe` - The trials a check reads: the desk's answers at the revisions checked against, and sketch solves on the program's thread budget.
 - `impl TrialProbe for Probe<'_>`
   - `fn trial_body(&self, op: &BodyOperation) -> TrialAnswer` - The answer kept for the operation at the revisions checked; none kept, it waits on the desk for a trial.
@@ -670,6 +671,7 @@ THE SESSION: the one owner of the open document and the doors that change it.
   - `pub fn view(&mut self, change: CameraChange) -> qymcad_view::Applied` - Changes the view of the document: never a step.
   - `pub fn settings_changed(&mut self, general: GeneralSettings)` - Takes changed general settings: the undo cap and the autosave period follow at once; a new mesh density opens a kernel session of it and every body is built again into it.
   - `pub fn stop_rebuild(&mut self) -> StopOutcome` - Asks the running rebuild to stop; it lands with what it derived so far, and the edit it was deriving is taken back when the revision under it was derived to its end; that edit goes to redo and the board says so.
+  - `pub fn let_trials_go(&mut self)` - THE TRIALS OF A TOOL PUT DOWN LET GO: the asks waiting and current leave the desk and every trial running is asked to stop, so the kernel it holds is free for the next tool's preview.
   - `pub fn rebuild_everything(&mut self)` - The next rebuild starts from nothing: every node is built again.
   - `pub fn new_event(&mut self)` - Starts a new action of the person on the board: what the previous one said leaves the status line.
   - `pub fn say(&mut self, notice: Notice, source: Source)` - Tells the person something on behalf of a part of the program outside the document (a window, the program).

@@ -1630,6 +1630,7 @@ cmd-taken-plane = Plane: picked
 cmd-picks-gone = What was picked is gone from the document — { $ask }
 cmd-value-out-of-range = past the limits: from { $lo } to { $hi }
 cmd-value-zero = zero is no value here
+cmd-gizmo-stands-there = the component stands there already
 cmd-value-whole = a whole number is wanted
 cmd-taken-sheets = Sheets: { $n }
 cmd-taken-body = Body: { $name }

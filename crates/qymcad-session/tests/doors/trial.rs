@@ -15,7 +15,7 @@ use qymcad_settings::{GeneralSettings, MeshDensity};
 
 use qymcad_math::Vec3;
 
-use crate::bench::Bench;
+use crate::bench::{Bench, Jobs};
 
 /// How many ticks a preview is waited for at most.
 const TICKS: u32 = 64;
@@ -210,4 +210,39 @@ fn a_rounding_the_kernel_refuses_carries_its_ghost_however_often_its_preview_is_
     let without: Vec<&Preview> =
         seen.iter().filter(|asked| !matches!(asked, Preview::Refused(refused) if refused.ghost.is_some())).collect();
     assert!(without.is_empty(), "{} of {} answers with no ghost: {without:#?}", without.len(), seen.len());
+}
+
+/// THE TRIALS OF A TOOL PUT DOWN ARE STOPPED AND ANSWER NOTHING, for every command that makes a node: its preview asked
+/// on the block, its trial started while the workers are busy elsewhere, the tool put down (`let_trials_go`) - the
+/// workers let go, the trial lands no answer, and the preview asked again at the same revisions waits for a trial of
+/// its own. Reported behaviour: a long rounding left with Esc kept trying and held the kernel; every preview after it
+/// found the kernel busy and stood "working out" until the rounding ended on its own.
+#[test]
+fn the_trials_of_a_tool_put_down_are_stopped_and_answer_nothing() {
+    let mut wrong = Vec::new();
+    for command in COMMANDS {
+        let mut bench = Bench::with_jobs(&format!("trial-let-go-{command:?}"), Jobs::OnWorkers);
+        let block = bench.block(Vec3 { x: 20.0, y: 20.0, z: 10.0 });
+        let part = bench.part();
+        let request = OpRequest::Feature(FeatureOp::Create(Box::new(NewFeature {
+            spec: spec(&bench, BodyKey::own(block), command),
+            part,
+            place: NodePlace::AtBar,
+        })));
+        {
+            let _hold = bench.hold_workers();
+            let asked = bench.session.preview(&request);
+            let _started = bench.session.tick(Instant::now() + DEBOUNCE + DEBOUNCE);
+            bench.session.let_trials_go();
+            if !matches!(asked, Preview::Pending) {
+                wrong.push(format!("{command:?}: GUARD: the first preview answered {asked:?} before any trial"));
+            }
+        }
+        bench.settle();
+        let again = bench.session.preview(&request);
+        if !matches!(again, Preview::Pending) {
+            wrong.push(format!("{command:?}: the trial let go answered: the preview shows {again:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

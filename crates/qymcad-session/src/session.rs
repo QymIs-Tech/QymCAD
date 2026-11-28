@@ -645,6 +645,17 @@ impl Session {
         outcome
     }
 
+    /// THE TRIALS OF A TOOL PUT DOWN LET GO: the asks waiting and current leave the desk and every trial running is
+    /// asked to stop, so the kernel it holds is free for the next tool's preview. Reported behaviour: a long rounding
+    /// left with Esc kept trying and held the kernel; every preview after it, of any tool, found the kernel busy and
+    /// stood "working out" until that rounding ended on its own.
+    pub fn let_trials_go(&mut self) {
+        for running in self.host.trials.let_go() {
+            // a trial that ended meanwhile has nothing to stop; its landing is dropped by the desk
+            let _not_running = self.jobs.stop(running);
+        }
+    }
+
     /// The next rebuild starts from nothing: every node is built again.
     pub fn rebuild_everything(&mut self) {
         self.host.rebuilder.everything();

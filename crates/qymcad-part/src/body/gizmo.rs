@@ -10,7 +10,7 @@ use std::sync::Arc;
 use qymcad_doc::{
     Axis3, BodyRef, DocView, FeatureCode, FeatureField, FeatureKind, MoveBy, MoveFeature, Refusal, Value, XyzValues,
 };
-use qymcad_math::{Box3, Point3, Rotation3};
+use qymcad_math::{Box3, Point3, Rotation3, Vec3};
 use qymcad_ops::PlacementField;
 use qymcad_phrase::key;
 use qymcad_tool::{
@@ -297,12 +297,31 @@ impl Tool for GizmoTool {
         Follow::Nothing
     }
 
-    /// The arrows and the rings stand at the point the body was clicked, each along or about its axis of the world.
-    fn derive(&self, state: &ToolState, _read: &ToolRead<'_>) -> Derived {
-        if state.values(&self.body).is_empty() {
+    /// The arrows and the rings stand at the point the body was clicked, each along or about its axis of the world,
+    /// carried by the shift typed or dragged past the one the body stands at, so they go with the body as it is moved;
+    /// a turn leaves them at the point clicked.
+    /// Reported behaviour: the body moved under a dragged arrow while the arrows stood where the press found them.
+    fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
+        let Some(body) = state.values(&self.body).first().and_then(body_of) else {
             return Derived::default();
-        }
-        let frame = GizmoFrame { at: memo_point(&state.memo), axes: Rotation3::IDENTITY };
+        };
+        let moved = move_node(read.doc, body).filter(|_| state.editing == Editing::Node(body.node));
+        // a number asked alone at its handle is a step past what the move holds (`step`); else the field holds the
+        // move's own number
+        let asked = self.asked_number(state).map(|one| one.number);
+        let along = |axis: Axis3| {
+            let number = PlacementField::Shift(axis);
+            let held = moved.map_or(0.0, |moved| read.number(held_value(&moved.by, number).input()).unwrap_or(0.0));
+            let typed =
+                self.gizmo.field(number).and_then(|field| state.input(field)).and_then(|input| read.number(input).ok());
+            match typed {
+                Some(step) if asked == Some(number) => step,
+                Some(now) => now - held,
+                None => 0.0,
+            }
+        };
+        let carried = Vec3 { x: along(Axis3::X), y: along(Axis3::Y), z: along(Axis3::Z) };
+        let frame = GizmoFrame { at: memo_point(&state.memo) + carried, axes: Rotation3::IDENTITY };
         Derived { handles: self.gizmo.placed(frame), ..Derived::default() }
     }
 

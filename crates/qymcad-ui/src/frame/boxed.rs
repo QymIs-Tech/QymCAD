@@ -20,8 +20,8 @@ use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_scheme::Palette;
 use qymcad_tool::usual::field_value_spec;
 use qymcad_tool::{
-    BoxPlace, Ends, FieldAnchor, FieldKey, FieldNamed, FieldSpec, FieldTyped, FieldValue, InputRef, ItemField,
-    ItemTyped, Keyboard, NameEntry, SlotKey, TabWay, ToolEvent, ToolView,
+    BoxPlace, Ends, FieldAnchor, FieldKey, FieldNamed, FieldOrigin, FieldSpec, FieldTyped, FieldValue, InputRef,
+    ItemField, ItemTyped, Keyboard, NameEntry, SlotKey, TabWay, ToolEvent, ToolView,
 };
 use qymcad_value::{Quantity, Scope};
 use qymcad_words::Words;
@@ -567,6 +567,16 @@ fn focus_of(view: &ToolView<'_>, key: &FieldKey) -> Focus {
     if *view.keyboard == Keyboard::InField(key.clone()) { Focus::Takes } else { Focus::Waits }
 }
 
+/// The text a field being edited tells the host it holds: what a commit would store, for the preview. The text the host
+/// holds, met again, is no change - but a default the person types over is given, though the text is the same: "0"
+/// typed over the "0" of a default is the person's value as "0.0" is. Reported behaviour: "0" did nothing where "0.0"
+/// worked.
+fn typed_now<'a>(next: &'a FieldState, key: &FieldKey, stored: &str, view: &ToolView<'_>) -> Option<&'a str> {
+    let over_default = view.state.entry(key).is_some_and(|entry| entry.origin == FieldOrigin::Default);
+    let changed = next.editing().filter(|typed| typed.trim() != stored.trim());
+    changed.or_else(|| next.typed().filter(|_| over_default))
+}
+
 /// The host's events a field's event tells: focused, typed, left, and Esc for a record opened for editing.
 fn told(event: &FieldEvent, before: &FieldState, key: &FieldKey, stored: &str, view: &ToolView<'_>) -> Vec<ToolEvent> {
     let mut events = Vec::new();
@@ -576,8 +586,7 @@ fn told(event: &FieldEvent, before: &FieldState, key: &FieldKey, stored: &str, v
             if before.editing().is_none() && next.editing().is_some() {
                 events.push(ToolEvent::Focused(key.clone()));
             }
-            // the preview reads what a commit would store; the text the host holds, met again, is no change
-            if let Some(typed) = next.editing().filter(|typed| typed.trim() != stored.trim()) {
+            if let Some(typed) = typed_now(next, key, stored, view) {
                 events.push(ToolEvent::Typed(FieldTyped { field: key.clone(), text: typed.to_owned() }));
             }
         }

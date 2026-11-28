@@ -397,7 +397,7 @@ THE MOVE GIZMO: three arrows and three rings at a frame, one per number of a mov
   - `pub fn numbers(&self) -> &[GizmoNumber]` - Every number, in the order of the box.
   - `pub fn field(&self, number: PlacementField) -> Option<&FieldKey>` - The field of one number.
   - `pub fn fields(&self, moves: &GizmoMoves) -> Vec<FieldSpec>` - The fields of the numbers, each typed at its handle and starting at zero.
-  - `pub fn handles(&self) -> Vec<HandleSpec>` - The handles of the numbers, each driving its field, snapped to the steps of the workbench and drawn in the colour of its axis.
+  - `pub fn handles(&self) -> Vec<HandleSpec>` - The handles of the numbers, each driving its field, snapped to the steps of the workbench and drawn in the colour of its axis; they follow what they move as it is dragged.
   - `pub fn placed(&self, frame: GizmoFrame) -> Vec<HandlePlace>` - The handles where they stand: at the frame's origin, along and about its axes.
 - `pub fn gizmo_typical(number: PlacementField) -> f64` - The typical step of a number: 10 mm of a shift, a quarter turn.
 - `fn axis_of(number: PlacementField) -> Axis3` - The axis a number goes along or turns about.

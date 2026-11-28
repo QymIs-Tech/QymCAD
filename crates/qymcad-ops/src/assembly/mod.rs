@@ -49,7 +49,7 @@ pub(crate) use refs::{
 };
 pub use refs::{faces_read, frozen_by_break, ties_of};
 pub use side::{Reanchored, SideSeen, as_built_hold, side_between, side_choice, side_in_effect, side_reanchored};
-pub use stepped::stepped_placement;
+pub use stepped::{placed_toward, seen_in_parent};
 pub use sweep::{DriveSweep, SweepAsk, drive_sweep};
 pub use tree::{MirrorImage, mirror_image, stay_where_solved};
 

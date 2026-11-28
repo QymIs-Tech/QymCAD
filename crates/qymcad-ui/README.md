@@ -27,7 +27,7 @@ the toolkit and the view: a point and a rectangle of the screen both ways, the k
 - `pos_of`, `screen_of`, `rect_of`, `screen_rect_of` - the one edge between the toolkit's `f32` points and the view's `f64`: a point or a rectangle crosses here, narrowed once
 - `selection_modifiers` - the modifiers a selection reads from the toolkit's: Shift, and Ctrl or the command key of a Mac, alike in the view and in the tree
 - `Pressed`, `pressed_chord`, `press_of` - a key with its modifiers as a chord of the settings and back, the Mac's Control as itself, through one table of the keys both ways
-- `expr_field`, `FieldState`, `FieldContext`, `FieldEvent` (Escape told apart from a field left, `FieldEvent::Escaped`), `Focus`, `Completion`, `Drivers` - the one value field: a number or a formula, with completion of value names, Esc, Enter, Tab and a refusal said under it
+- `expr_field`, `FieldState`, `FieldState::typed`, `FieldContext`, `FieldEvent` (Escape told apart from a field left, `FieldEvent::Escaped`), `Focus`, `Completion`, `Drivers` - the one value field: a number or a formula, with completion of value names, Esc, Enter, Tab and a refusal said under it
 - `Judged`, `Judged::of_check`, `Judged::of_refusal`, `Judged::refused`, `Refused` - what the caller's judge says of a text; the check of a value written (`qymcad_ops::value_checked`) turned into it; a refusal of the document with what it says under the pointer, or words alone
 - `icon_button`, `IconButton`, `ButtonIcon`, `ButtonState`, `ThemeIcon` - a button with a glyph of the icon font or a theme's icon, pressed in or not, its words on hover
 - `glyph_words` - the text of a button, an item or a title: the glyph of the icon font, one space, the words

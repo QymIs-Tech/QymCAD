@@ -670,30 +670,33 @@ fn the_joints_the_relation_took_stand_lit_in_the_list() {
     assert_eq!(second, Some(qymcad_settings::Switched::Off), "the row of the joint not taken");
 }
 
-/// A STEP OF THE GIZMO A PERSON SET TO ZERO IS REFUSED AT ITS FIELD, as the released field of the gizmo refused a zero
-/// ("zero is no value here", `cmd-value-zero`): the block of an assembly clicked, its gizmo in hand; Enter with
-/// nothing typed waits for a number and writes nothing; 5 typed into "Move X" and then 0, Enter is refused in those
-/// words and writes nothing. Reported behaviour: the zero typed was asked for again as if nothing had been typed.
+/// A STEP OF THE GIZMO TO WHERE THE PART STANDS IS REFUSED AT ITS FIELD: the block of an assembly clicked, its gizmo
+/// in hand, "Move X" reading where the block stands; Enter with nothing typed waits for a number and writes nothing; 5
+/// typed into "Move X" and then the number it read, Enter is refused as standing there already
+/// (`cmd-gizmo-stands-there`) and writes nothing. Reported behaviour: the number typed back was asked for again as if
+/// nothing had been typed.
 #[test]
-fn a_step_of_the_gizmo_set_to_zero_is_refused_at_its_field() {
-    let mut driver = start("gizmo-zero");
+fn a_step_of_the_gizmo_to_where_the_part_stands_is_refused_at_its_field() {
+    let mut driver = start("gizmo-stands");
     Fixture::BlockInAssembly.build(&mut driver).expect("the block");
     click_top(&mut driver);
     let steps = crate::undo_steps(&driver);
     let before = driver.harness().told_count();
     driver.enter().expect("Enter with nothing typed");
     driver.settle().expect("settled");
-    let zero = driver.say(key!("cmd-value-zero"));
+    let there = driver.say(key!("cmd-gizmo-stands-there"));
     let untyped: Vec<String> = driver.harness().words_since(before);
     let move_x = Arg::Phrase(Box::new(Phrase::new(key!("f-move-x"))));
     let wants = driver.harness().say(&Phrase::new(key!("tool-wants-value")).with("field", move_x));
-    let refused_untyped = untyped.iter().any(|words| words.contains(&zero)) || !untyped.contains(&wants);
+    let refused_untyped = untyped.iter().any(|words| words.contains(&there)) || !untyped.contains(&wants);
     let caption = driver.say(key!("f-move-x"));
-    let field = driver.field_at_geometry(&caption).and_then(|node| node.bounds).expect("the field Move X");
+    let node = driver.field_at_geometry(&caption).expect("the field Move X");
+    let read = node.value.clone().expect("Move X reads where the block stands");
+    let field = node.bounds.expect("the field Move X on screen");
     driver.click(field.center()).expect("the field takes the keyboard");
     driver.replace_text("5").expect("5 typed");
     driver.settle().expect("settled");
-    driver.replace_text("0").expect("then 0 typed");
+    driver.replace_text(&read).expect("the number it read typed back");
     driver.settle().expect("settled");
     let before = driver.harness().told_count();
     driver.enter().expect("Enter");
@@ -702,8 +705,8 @@ fn a_step_of_the_gizmo_set_to_zero_is_refused_at_its_field() {
     let written = crate::undo_steps(&driver) != steps;
     driver.quit();
     assert!(
-        !refused_untyped && !written && told.iter().any(|words| words.contains(&zero)),
-        "nothing typed refused {refused_untyped}, written {written}, told after 0 {told:?}"
+        !refused_untyped && !written && told.iter().any(|words| words.contains(&there)),
+        "nothing typed refused {refused_untyped}, written {written}, told after {read} {told:?}"
     );
 }
 

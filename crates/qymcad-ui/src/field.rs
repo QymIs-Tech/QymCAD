@@ -105,6 +105,13 @@ impl FieldState {
         self.edit.as_ref().map(|edit| edit.text.as_str())
     }
 
+    /// The text the person typed, while the field is edited and a key was typed in it; none while it only holds the
+    /// focus or shows what the document holds.
+    #[must_use]
+    pub fn typed(&self) -> Option<&str> {
+        self.edit.as_ref().filter(|edit| edit.typed == Typed::Yes).map(|edit| edit.text.as_str())
+    }
+
     /// Where the caret stands while the field is edited, in characters from the start.
     #[must_use]
     pub fn caret(&self) -> Option<usize> {
