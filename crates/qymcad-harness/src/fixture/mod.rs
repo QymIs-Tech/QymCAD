@@ -297,8 +297,9 @@ impl Fixture {
     pub fn build_in(self, driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
         driver.forget_kept();
         self.laid_in(driver, setup)?;
-        // the work over the part is done at the assembly: stepped back up out of the part the fixture stands in
-        if setup.place == Place::AssemblyOverPart {
+        // the work over the part is done at the assembly: stepped back up out of the part the fixture stands in; an
+        // assembly fixture is built at the assembly already, and has no part to step out of
+        if setup.place == Place::AssemblyOverPart && part_worked_in(driver)? {
             driver.finish_open()?;
         }
         Ok(())
@@ -373,4 +374,20 @@ impl Fixture {
     pub fn named(fixture: &FixtureRef) -> Result<Fixture, DriverError> {
         Fixture::of(fixture).ok_or_else(|| DriverError::NoSuchFixture { fixture: fixture.clone() })
     }
+}
+
+/// Whether a part is the component worked in.
+///
+/// # Errors
+/// [`DriverError::NotRunning`] when the program has ended.
+fn part_worked_in(driver: &Driver) -> Result<bool, DriverError> {
+    driver
+        .harness()
+        .read(|read| {
+            read.context()
+                .active()
+                .and_then(|active| read.doc().component(active))
+                .is_some_and(|component| component.kind == qymcad_doc::ComponentKind::Part)
+        })
+        .ok_or(DriverError::NotRunning)
 }

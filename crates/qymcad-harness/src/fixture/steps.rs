@@ -112,7 +112,7 @@ pub enum Place {
     /// part fixture in a new part of that sub-assembly.
     Subassembly,
     /// A new part of a new assembly, the fixture built in it and the work done at the assembly over it: stepped back
-    /// up when the fixture stands.
+    /// up when the fixture stands. An assembly fixture is built at the root, and nothing is stepped out of.
     AssemblyOverPart,
 }
 

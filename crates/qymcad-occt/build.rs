@@ -84,6 +84,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         writeln!(cargo, "cargo:rustc-link-lib=dylib={runtime}")?;
     }
     writeln!(cargo, "cargo:rerun-if-changed=cpp")?;
+    // the bridge holds classes of the kernel by value, so their layout comes from these headers: a header changed under
+    // a bridge not compiled again reads past the object (measured: 98 of 162 probes of the blends refused)
+    writeln!(cargo, "cargo:rerun-if-changed={include}")?;
     writeln!(cargo, "cargo:rerun-if-env-changed=OCCT_INCLUDE_DIR")?;
     writeln!(cargo, "cargo:rerun-if-env-changed=OCCT_LIB_DIR")?;
     Ok(())

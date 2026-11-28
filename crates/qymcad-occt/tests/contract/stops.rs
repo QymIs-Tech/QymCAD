@@ -1,6 +1,7 @@
 //! A STOP HEARD INSIDE A LONG WORK: OCCT's progress asks the stop of the call at its steps inside a boolean, inside
-//! the offsets of a shell and between the stripes and corners of a rounding, so a union of two blocks, a shell of a
-//! block and a rounding of its every edge ask it more often than the door alone does
+//! the offsets of a shell, between the stripes and corners of a rounding and at the steps of the walk of a stripe, so
+//! a union of two blocks, a shell of a block, a rounding of its every edge and a rounding of one edge by a law ask it
+//! more often than the door alone does
 //! around a body built without either; a stop asked part-way through - after any count of asks short of all - refuses
 //! the call `Stopped` and lands nothing. Reported behaviour: a shell checked for more than two minutes and could not
 //! be stopped.
@@ -63,13 +64,24 @@ enum Long {
     Shell,
     /// Every edge of the lower block rounded R1.
     Rounding,
+    /// An upright edge of the lower block rounded R1: one stripe, laid whole, no walk.
+    UprightRounding,
+    /// The same edge rounded by a law, R1 at its foot to R2 at its top: one stripe, walked.
+    VariedRounding,
 }
+
+/// The middle of the upright edge of the lower block at x 10, y 0.
+const UPRIGHT: Point3 = Point3 { x: 10.0, y: 0.0, z: 5.0 };
+/// Its foot.
+const UPRIGHT_FOOT: Point3 = Point3 { x: 10.0, y: 0.0, z: 0.0 };
+/// Its top.
+const UPRIGHT_TOP: Point3 = Point3 { x: 10.0, y: 0.0, z: 10.0 };
 
 /// The work `long` of the two blocks as `UNION`, `stop` heard.
 fn long_work(k: &mut Kernel, long: Long, stop: &dyn Stop) -> Result<Landed, KernelRefusal> {
     let intent = match long {
         Long::Union => Intent::AddsVolume,
-        Long::Shell | Long::Rounding => Intent::ChangesFaces,
+        Long::Shell | Long::Rounding | Long::UprightRounding | Long::VariedRounding => Intent::ChangesFaces,
     };
     let work = match long {
         Long::Union => Work::Boolean(BooleanAsk { tool: BodyKey::from_bits(UPPER), joining: Joining::Add }),
@@ -84,6 +96,27 @@ fn long_work(k: &mut Kernel, long: Long, stop: &dyn Stop) -> Result<Landed, Kern
             })
         }
         Long::Rounding => super::cross_shapes::fillet(qymcad_kernel_port::EdgeChoice::Every, 1.0),
+        Long::UprightRounding => {
+            let edge = k.edge(LOWER, UPRIGHT);
+            super::cross_shapes::fillet(qymcad_kernel_port::EdgeChoice::Named { edges: vec![edge] }, 1.0)
+        }
+        Long::VariedRounding => {
+            let edge = k.edge(LOWER, UPRIGHT);
+            let mut work =
+                super::cross_shapes::fillet(qymcad_kernel_port::EdgeChoice::Named { edges: vec![edge] }, 1.0);
+            if let Work::Fillet(ask) = &mut work {
+                ask.radius = qymcad_kernel_port::FilletRadius::Varied {
+                    default: Length::mm(1.0),
+                    at: vec![
+                        qymcad_kernel_port::RadiusAt { at: UPRIGHT_FOOT, radius: Length::mm(1.0) },
+                        qymcad_kernel_port::RadiusAt { at: UPRIGHT_TOP, radius: Length::mm(2.0) },
+                    ],
+                    along: Vec::new(),
+                    transition: qymcad_kernel_port::RadiusTransition::Straight,
+                };
+            }
+            work
+        }
     };
     k.apply_hearing(Ask::on(Lands { body: UNION, from: LOWER }, work, intent), stop)
 }
@@ -108,7 +141,7 @@ fn a_long_work_asks_the_stop_while_it_works() {
 #[test]
 fn a_stop_asked_inside_a_long_work_refuses_stopped_and_lands_nothing() {
     let mut faults = Vec::new();
-    for long in [Long::Union, Long::Shell, Long::Rounding] {
+    for long in [Long::Union, Long::Shell, Long::Rounding, Long::UprightRounding, Long::VariedRounding] {
         let all = {
             let mut k = two_blocks();
             let counted = Counting::from(usize::MAX);
@@ -129,4 +162,21 @@ fn a_stop_asked_inside_a_long_work_refuses_stopped_and_lands_nothing() {
         }
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// A ROUNDING OF ONE STRIPE ASKS THE STOP ALONG ITS WALK: an upright edge of the lower block rounded by a law R1 to R2
+/// (one stripe, walked step by step) asks the stop more than ten times more than the same edge rounded R1 (one stripe
+/// laid whole, no walk), so a stop asked while a long stripe is walked is heard at its next step. Reported behaviour: a
+/// long rounding left with Esc held the kernel to the end of its stripe.
+#[test]
+fn a_rounding_of_one_stripe_asks_the_stop_along_its_walk() {
+    let asks_of = |long: Long| {
+        let mut k = two_blocks();
+        let counted = Counting::from(usize::MAX);
+        long_work(&mut k, long, &counted).expect("the work built");
+        counted.asks()
+    };
+    let laid = asks_of(Long::UprightRounding);
+    let walked = asks_of(Long::VariedRounding);
+    assert!(walked > laid + 10, "the walked stripe asked the stop {walked} times, the laid one {laid}");
 }

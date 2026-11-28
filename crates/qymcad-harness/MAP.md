@@ -719,6 +719,7 @@ THE DOCUMENTS THE TOOL CONTRACTS START FROM, each built through the driver as a 
   - `fn laid_in(self, driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - The fixture laid as `setup` places it, the choices the tools keep forgotten before ([`Fixture::build_in`]).
   - `pub fn build_named(fixture: &FixtureRef, driver: &mut Driver) -> Result<(), DriverError>` - BUILD THE FIXTURE A CONTRACT NAMES.
   - `pub fn named(fixture: &FixtureRef) -> Result<Fixture, DriverError>` - THE FIXTURE A CONTRACT NAMES, as the harness builds it.
+- `fn part_worked_in(driver: &Driver) -> Result<bool, DriverError>` - Whether a part is the component worked in.
 
 ## `qymcad_harness::fixture::part`
 

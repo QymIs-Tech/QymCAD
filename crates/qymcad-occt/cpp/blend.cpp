@@ -362,8 +362,8 @@ Tried finish(Maker& mk, size_t added, const QymShape& body, const BlendJob& job,
     // failing these edges, said as where it stopped, and the door tries what it tries after a blend not built
     // (measured: a full-width end of one edge of a tee of two cylinders of R5 rounded R2 where only two edges meet is
     // not built)
-    // a stop asked of the call is heard between the stripes, the corners and the pairs of the build: it ends the
-    // blend there, before any other try of it
+    // a stop asked of the call is heard between the stripes, the corners and the pairs of the build and at the steps
+    // of the walk of a stripe: it ends the blend there, before any other try of it
     occ::handle<QymProgress> progress = new QymProgress(job.cx->stop);
     try {
         OCC_CATCH_SIGNALS
