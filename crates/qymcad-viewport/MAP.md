@@ -136,7 +136,7 @@ THE GHOST OF A ROUNDING REFUSED: the ribbon of the radius asked along each edge 
 - `const ARC_PIECES: u32` - How many pieces the arc of a section is laid in: 8 lay a quarter circle within 1 - cos(5.6 deg) = 0.5 % of its radius of its arc, finer than the ribbon is seen at.
 - `fn arc_of(section: &RibbonSection) -> Option<Vec<Point3>>` - The points of the arc of `section` from its touch on the first face to its touch on the second, round its centre; none where the two touches stand on one line through the centre (no one arc between them).
 - `struct ArcPair` - Two arcs of one count of points, the near and the far.
-- `fn strip(arcs: ArcPair<'_>) -> Vec<Triangle3>` - The triangles of the strip between two arcs of one count of points.
+- `fn strip(arcs: ArcPair<'_>) -> Vec<Triangle3>` - The triangles of the strip between two arcs of one count of points, each laid both ways round: the ribbon is a sheet with no inside, and a fill lays only a triangle facing the eye - laid one way, the ghost of R70 of the top front edge of a block faces away from the home view on its whole length, all 368 triangles dropped, no pixel drawn.
 - `pub(crate) fn ghost_overlay(ghost: &qymcad_ops::Ghost) -> Option<Overlay>` - THE OVERLAY OF `ghost`: each ribbon a strip of triangles from section to section, laid in the frame of the part and placed where it stands, over everything in the colour of a refusal; none for a ghost of no section.
 
 ## `qymcad_viewport::handles`

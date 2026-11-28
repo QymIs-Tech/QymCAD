@@ -22,8 +22,6 @@ use crate::{Anchor, Cover, Dash, GlyphPiece, OverDepth, Overlay, OverlayList, Ov
 /// A layout may hand over marks that are layouts again; past this depth they are not followed, so a layout that
 /// names itself cannot hang the frame.
 const LAYOUT_DEPTH: u32 = 4;
-/// The share of a face a tinted fill covers: half, so the face's own light shows through.
-const TINT_COVER: f32 = 0.5;
 /// The share of a pixel the fill of a profile picked covers: 110 of 255, so the lines drawn over it still read.
 const PROFILE_COVER: f32 = 110.0 / 255.0;
 /// The share of a pixel the fill of the region under the pointer covers: 90 of 255, lighter than a profile picked.
@@ -211,7 +209,7 @@ struct TrianglesLook {
 /// The fills of triangles of no item ([`Overlay::Triangles`]), in the frame of `look.space`.
 fn fill_triangles(work: &Work<'_>, triangles: &[Triangle3], look: TrianglesLook, marks: &mut Vec<LaidMark>) {
     let fill =
-        Fill { colour: role_colour(look.role, work.ask.palette), cover: cover_of(look.cover), depth: look.depth };
+        Fill { colour: role_colour(look.role, work.ask.palette), cover: Cover::share(look.cover), depth: look.depth };
     match look.space {
         Space::World => {
             for triangle in triangles {
@@ -235,17 +233,6 @@ struct Fill {
     colour: Rgb,
     cover: f32,
     depth: OverDepth,
-}
-
-/// How much of what lies beneath a fill of `cover` lets through.
-fn cover_of(cover: Cover) -> f32 {
-    match cover {
-        Cover::Whole => 1.0,
-        Cover::Tinted => TINT_COVER,
-        Cover::Trial => 110.0 / 255.0,
-        Cover::Plane => 70.0 / 255.0,
-        Cover::Veil => 26.0 / 255.0,
-    }
 }
 
 /// THE FILL OF ONE TRIANGLE OVER THE MODEL: laid when it faces the eye and stands wholly in front of it, behind what
@@ -296,7 +283,8 @@ fn lay_marks(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOver
             screen_lines(points, pen, &mut laid.marks);
         }
         Overlay::Faces { item, faces, role, cover } => {
-            let fill = Fill { colour: role_colour(*role, palette), cover: cover_of(*cover), depth: OverDepth::Hidden };
+            let fill =
+                Fill { colour: role_colour(*role, palette), cover: Cover::share(*cover), depth: OverDepth::Hidden };
             fill_faces(work, Shaded { item: *item, faces, fill }, &mut laid.marks);
         }
         Overlay::Triangles { space, triangles, role, cover, depth } => {

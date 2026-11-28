@@ -59,7 +59,7 @@ pub use numbers::{DepthNumbers, FloorNumbers, LineNumbers, ShadeNumbers, VIEW_NU
 pub use overlay::{
     Anchor, CONSTRUCTION_DASH, Cover, CrossLook, Dash, DrawLayout, GlyphPiece, GlyphShape, LetterAsk, Lettered,
     Lettering, Letters, NoLetters, OverDepth, Overlay, OverlayList, OverlayRole, PlaneSheetLook, RegionFill, Space,
-    Stroke, free_words, plane_sheet,
+    Stroke, both_ways, free_words, plane_sheet,
 };
 pub use picture::{Counted, Factor, MAX_PIXELS, Picture, PixelAt, PixelSize, Rgba8};
 pub use refused::{CardTrouble, PictureRefused};

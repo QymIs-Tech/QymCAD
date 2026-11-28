@@ -319,6 +319,24 @@ pub enum Cover {
     Veil,
 }
 
+/// The share of a pixel a tinted fill covers: half, so the face's own light shows through and its shape still reads.
+const TINT_COVER: f32 = 0.5;
+
+impl Cover {
+    /// How much of what lies beneath a fill of this cover it covers, 0..1: the colour of a pixel under it is the fill's
+    /// at this share over what it covers.
+    #[must_use]
+    pub fn share(self) -> f32 {
+        match self {
+            Cover::Whole => 1.0,
+            Cover::Tinted => TINT_COVER,
+            Cover::Trial => 110.0 / 255.0,
+            Cover::Plane => 70.0 / 255.0,
+            Cover::Veil => 26.0 / 255.0,
+        }
+    }
+}
+
 /// What the fill of a region of a sketch means: each its colour and its share of a pixel, in one place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RegionFill {
@@ -656,18 +674,27 @@ pub struct PlaneSheetLook {
     pub width: f64,
 }
 
+/// `triangles` each laid both ways round: a sheet with no inside reads from behind as well, where a fill lays only a
+/// triangle facing the eye - a plane a pick lit, the ghost of a rounding refused.
+#[must_use]
+pub fn both_ways(triangles: &[Triangle3]) -> Vec<Triangle3> {
+    triangles
+        .iter()
+        .flat_map(|t| {
+            let [a, b, c] = t.corners;
+            [*t, Triangle3 { corners: [a, c, b] }]
+        })
+        .collect()
+}
+
 /// A PLANE LAID OVER THE VIEW at the four `corners` of its square, in order round it: the fill on both sides, so it
 /// reads from behind as well, and the outline over it, both over everything, as the released painter drew a plane a
 /// pick lit and the plane cutting the view with no test of depth.
 #[must_use]
 pub fn plane_sheet(corners: [Point3; 4], look: PlaneSheetLook) -> Vec<Overlay> {
     let [a, b, c, d] = corners;
-    let triangles: Arc<[Triangle3]> = Arc::from(vec![
-        Triangle3 { corners: [a, b, c] },
-        Triangle3 { corners: [a, c, d] },
-        Triangle3 { corners: [a, c, b] },
-        Triangle3 { corners: [a, d, c] },
-    ]);
+    let triangles: Arc<[Triangle3]> =
+        Arc::from(both_ways(&[Triangle3 { corners: [a, b, c] }, Triangle3 { corners: [a, c, d] }]));
     let stroke = Stroke { width: look.width, dash: Dash::Solid, depth: OverDepth::OnTop };
     vec![
         Overlay::Triangles {

@@ -2665,6 +2665,9 @@ The display list over the view:
   dashes (a construction line's and a datum axis's alike), hidden behind the bodies in front of it or on top
 - `Cover`, `RegionFill` - how much of a face shows through its fill; what the fill of a region of a sketch means (a
   profile picked, the region under the pointer)
+- `Cover::share` - the share of a pixel a fill of that cover covers, 0..1: what a check that reads a tinted fill off
+  a picture mixes to
+- `both_ways` - triangles laid both ways round, for a sheet with no inside read from either side
 - `OverlayRole`, `role_colour` - what an overlay means, and the one map from that meaning to a palette colour
 - `GlyphShape`, `GlyphPiece`, `GlyphShape::cross`, `CrossLook` - a small drawing in logical points about its anchor, the same pieces on every painter; a cross with a ring about its crossing (a datum point, the base point of a copy)
 - `DrawLayout` - a layout (handles, glyphs, dimension lines and their captions) drawn over the view and hit by the
@@ -2724,7 +2727,7 @@ Must not:
 | `qymcad_raster::light` | THE LIGHT OF A FACE AND THE COLOUR OF A MEANING. The two lights carried with the camera, the colour a row of the | `Lights` | `fill`, `key`, `of`, `on`, `role_colour` |
 | `qymcad_raster::marks` | What the raster lays into a band of pixels, in pixel coordinates: triangles with a colour and a depth at each |  |  |
 | `qymcad_raster::numbers` | THE NUMBERS THE 3D VIEW IS DRAWN WITH: the floor, the shading of ghosts and of the selection, the widths of the | `DepthNumbers`, `FloorNumbers`, `LineNumbers`, `ShadeNumbers`, `ViewNumbers` |  |
-| `qymcad_raster::overlay` | THE OVERLAYS: what a tool, a workbench or the window draws over the scene, as a display list of plain values. The | `Anchor`, `Cover`, `CrossLook`, `Dash`, `DrawLayout`, `GlyphPiece`, `GlyphShape`, `LetterAsk`, `Lettered`, `Lettering`, `Letters`, `NoLetters`, `OverDepth`, `Overlay`, `OverlayList`, `OverlayRole`, `PlaneSheetLook`, `RegionFill`, `Space`, `Stroke` | `coverage`, `cross`, `free_words`, `new`, `number`, `plane_sheet`, `size`, `solid`, `with`, `words` |
+| `qymcad_raster::overlay` | THE OVERLAYS: what a tool, a workbench or the window draws over the scene, as a display list of plain values. The | `Anchor`, `Cover`, `CrossLook`, `Dash`, `DrawLayout`, `GlyphPiece`, `GlyphShape`, `LetterAsk`, `Lettered`, `Lettering`, `Letters`, `NoLetters`, `OverDepth`, `Overlay`, `OverlayList`, `OverlayRole`, `PlaneSheetLook`, `RegionFill`, `Space`, `Stroke` | `both_ways`, `coverage`, `cross`, `free_words`, `new`, `number`, `plane_sheet`, `share`, `size`, `solid`, `with`, `words` |
 | `qymcad_raster::overlay_marks` | THE OVERLAYS IN THE PICTURE: the one layout of the overlays ([`lay_overlays`]) turned into the raster's primitives |  |  |
 | `qymcad_raster::picture` | THE PICTURE: pixels of a known size, its PNG both ways and its one downscale rule. The one job owned here is "a | `Counted`, `Factor`, `Picture`, `PixelAt`, `PixelSize`, `Rgba8` | `all`, `at`, `checked`, `downscale`, `filled`, `from_png`, `get`, `new`, `opaque`, `pixels`, `png`, `size`, `straight`, `times` |
 | `qymcad_raster::prepare` | A FRAME LAID OUT IN PIXELS: the blocks of the scene as the graphics card takes them, turned into lit triangles |  |  |

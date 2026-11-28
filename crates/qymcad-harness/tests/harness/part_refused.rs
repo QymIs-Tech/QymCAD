@@ -43,35 +43,40 @@ pub(crate) struct ScreenLine {
     pub(crate) to: egui::Pos2,
 }
 
-/// How many pixels of the window as the last frame drew it, within [`ALONG`] of `line`, stand within [`NEAR`] of
-/// `colour` (a check's window has one pixel to the point).
-pub(crate) fn pixels_along(driver: &Driver, line: ScreenLine, colour: egui::Color32) -> usize {
-    let picture = driver.harness().window_picture().expect("a picture of the window").picture;
+/// The pixels of a picture of `size`, within [`ALONG`] of `line` (a check's window has one pixel to the point).
+fn pixels_near(size: qymcad_raster::PixelSize, line: ScreenLine) -> Vec<PixelAt> {
     let ScreenLine { from, to } = line;
     let run = to - from;
     let off = |p: egui::Pos2| {
         let t = ((p - from).dot(run) / run.length_sq()).clamp(0.0, 1.0);
         (from + run * t - p).length()
     };
-    let near = |a: u8, b: u8| a.abs_diff(b) <= NEAR;
-    let size = picture.size();
     let width = u16::try_from(size.width).unwrap_or(u16::MAX);
     let height = u16::try_from(size.height).unwrap_or(u16::MAX);
-    let mut count = 0;
+    let mut near = Vec::new();
     for row in 0..height {
         for column in 0..width {
-            if off(egui::pos2(f32::from(column), f32::from(row))) > ALONG {
-                continue;
-            }
-            if picture
-                .at(PixelAt { column: u32::from(column), row: u32::from(row) })
-                .is_some_and(|Rgba8 { r, g, b, .. }| near(r, colour.r()) && near(g, colour.g()) && near(b, colour.b()))
-            {
-                count += 1;
+            if off(egui::pos2(f32::from(column), f32::from(row))) <= ALONG {
+                near.push(PixelAt { column: u32::from(column), row: u32::from(row) });
             }
         }
     }
-    count
+    near
+}
+
+/// How many pixels of the window as the last frame drew it, within [`ALONG`] of `line`, stand within [`NEAR`] of
+/// `colour`.
+pub(crate) fn pixels_along(driver: &Driver, line: ScreenLine, colour: egui::Color32) -> usize {
+    let picture = driver.harness().window_picture().expect("a picture of the window").picture;
+    let near = |a: u8, b: u8| a.abs_diff(b) <= NEAR;
+    pixels_near(picture.size(), line)
+        .into_iter()
+        .filter(|at| {
+            picture
+                .at(*at)
+                .is_some_and(|Rgba8 { r, g, b, .. }| near(r, colour.r()) && near(g, colour.g()) && near(b, colour.b()))
+        })
+        .count()
 }
 
 /// "Keep the surface" ticked on the fillet in hand: kept on its edge a rounding past the 10 of the front rolls on the
@@ -227,17 +232,17 @@ fn the_tangent_chain_a_fillet_takes_is_lit_before_enter_and_not_unticked() {
     );
 }
 
-/// A line of the arc of the ghost of a rounding R70 of the top front edge, from x = 5 to 35, a sixteenth of a turn from
-/// its touch with the front: the ball of R70 stands 70 behind the front and 70 below the top, so the point stands
-/// 70 (1 - cos 22.5 deg) = 5.328 behind the front and 70 - 70 sin 22.5 deg = 43.212 below the top - in front of the
-/// block in the home view, off the line the edge itself is drawn along (the middle of the arc lies on it).
-const GHOST_FROM: Point3 = Point3 { x: 5.0, y: 5.328, z: -33.212 };
-const GHOST_TO: Point3 = Point3 { x: 35.0, y: 5.328, z: -33.212 };
+/// A line of the arc of the ghost of a rounding R70 of the top front edge, from x = 5 to 35, 10 deg from its touch with
+/// the top plane extended: the ball of R70 stands 70 behind the front and 70 below the top, so the point stands
+/// 70 - 70 sin 10 deg = 57.845 behind the front and 70 cos 10 deg - 60 = 8.937 above the bottom - above and right of
+/// the block in the home view, clear of the box of the tool's fields under the block.
+const GHOST_FROM: Point3 = Point3 { x: 5.0, y: 57.845, z: 8.937 };
+const GHOST_TO: Point3 = Point3 { x: 35.0, y: 57.845, z: 8.937 };
 
 /// THE GHOST OF A ROUNDING REFUSED: the fillet of the top front edge of the block at R70 kept on its surface, whose
 /// cylinder leaves nothing of the block, is refused, and the tool holds the ghost of the rounding asked - the ribbon
-/// of its rolling ball along the edge the refusal names - drawn in the colour of a refusal over the middle of its arc;
-/// at R2, which builds, no ghost is held and none drawn.
+/// of its rolling ball along the edge the refusal names - drawn tinted in the colour of a refusal over the view along
+/// its arc above and right of the block; at R2, which builds, no ghost is held.
 #[test]
 fn a_rounding_refused_shows_the_ghost_of_the_radius_asked_along_its_edge() {
     let mut driver = start("refused-ghost");
@@ -251,6 +256,7 @@ fn a_rounding_refused_shows_the_ghost_of_the_radius_asked_along_its_edge() {
     let off = driver.on_screen(OFF_THE_BODY).expect("a place off the body on the screen");
     driver.rest_over(off);
     let mut seen = Vec::new();
+    let mut pictures = Vec::new();
     for radius in ["70", "2"] {
         driver.type_field(&FieldKey::of(code!("radius")), radius).expect("the radius typed");
         driver.settle().expect("the trial answered");
@@ -263,23 +269,62 @@ fn a_rounding_refused_shows_the_ghost_of_the_radius_asked_along_its_edge() {
         let held = if ghost == Some(true) { Held::Ghost } else { Held::Nothing };
         let from = driver.on_screen(GHOST_FROM).expect("the ghost on the screen");
         let to = driver.on_screen(GHOST_TO).expect("the ghost on the screen");
-        seen.push(GhostSeen { held, pixels: pixels_along(&driver, ScreenLine { from, to }, refusal) });
+        pictures.push(driver.harness().window_picture().expect("a picture of the window").picture);
+        seen.push(GhostSeen { held, line: ScreenLine { from, to } });
     }
     driver.quit();
-    let drawn =
-        |refused: &GhostSeen, built: &GhostSeen| refused.pixels >= LIT_AT_LEAST && refused.pixels > 4 * built.pixels;
+    // the ghost is laid at the cover of a trial over what the view shows at R2, where none is drawn: a pixel of it is
+    // the colour of a refusal at that share over the same pixel at R2
+    let tint = Tint { colour: refusal, share: qymcad_raster::Cover::Trial.share() };
+    let pixels = if let Some(refused) = seen.first()
+        && let [at_refused, at_built] = pictures.as_slice()
+    {
+        tinted_along(at_refused, at_built, refused.line, tint)
+    } else {
+        0
+    };
+    // at R2, which builds, the tool holds no ghost; at R70 its ribbon is drawn tinted over the view at R2
     let shown = matches!(
         seen.as_slice(),
-        [refused, built] if refused.held == Held::Ghost && built.held == Held::Nothing && drawn(refused, built)
+        [refused, built] if refused.held == Held::Ghost && built.held == Held::Nothing && pixels >= LIT_AT_LEAST
     );
-    assert!(shown, "at R70 and at R2: {seen:#?}");
+    assert!(shown, "at R70 and at R2: {seen:#?}, {pixels} pixels of the ghost at R70");
 }
 
-/// What the window shows of a ghost at one radius: whether the tool holds it, and the pixels of a refusal along it.
+/// What the window shows of a ghost at one radius: whether the tool holds it, and the line of its arc on the screen.
 #[derive(Debug)]
 struct GhostSeen {
     held: Held,
-    pixels: usize,
+    line: ScreenLine,
+}
+
+/// A colour laid over the view at a share of a pixel.
+#[derive(Clone, Copy)]
+struct Tint {
+    colour: egui::Color32,
+    share: f32,
+}
+
+/// How many pixels of `now`, within [`ALONG`] of `line`, stand within [`NEAR`] of `tint` laid over the same pixel of
+/// `under`.
+fn tinted_along(now: &qymcad_raster::Picture, under: &qymcad_raster::Picture, line: ScreenLine, tint: Tint) -> usize {
+    let mix = |over: u8, base: u8| f32::from(over) * tint.share + f32::from(base) * (1.0 - tint.share);
+    let near = |a: u8, b: f32| (f32::from(a) - b).abs() <= f32::from(NEAR);
+    pixels_near(now.size(), line)
+        .into_iter()
+        .filter(|at| {
+            if let Some(n) = now.at(*at)
+                && let Some(u) = under.at(*at)
+            {
+                n != u
+                    && near(n.r, mix(tint.colour.r(), u.r))
+                    && near(n.g, mix(tint.colour.g(), u.g))
+                    && near(n.b, mix(tint.colour.b(), u.b))
+            } else {
+                false
+            }
+        })
+        .count()
 }
 
 /// Whether the tool in hand holds a ghost.

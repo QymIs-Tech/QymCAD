@@ -29,7 +29,9 @@ struct ArcPair<'a> {
     far: &'a [Point3],
 }
 
-/// The triangles of the strip between two arcs of one count of points.
+/// The triangles of the strip between two arcs of one count of points, each laid both ways round: the ribbon is a sheet
+/// with no inside, and a fill lays only a triangle facing the eye - laid one way, the ghost of R70 of the top front edge
+/// of a block faces away from the home view on its whole length, all 368 triangles dropped, no pixel drawn.
 fn strip(arcs: ArcPair<'_>) -> Vec<Triangle3> {
     let ArcPair { near, far } = arcs;
     let mut triangles = Vec::new();
@@ -41,7 +43,7 @@ fn strip(arcs: ArcPair<'_>) -> Vec<Triangle3> {
             triangles.push(Triangle3 { corners: [a, d, c] });
         }
     }
-    triangles
+    qymcad_raster::both_ways(&triangles)
 }
 
 /// THE OVERLAY OF `ghost`: each ribbon a strip of triangles from section to section, laid in the frame of the part and

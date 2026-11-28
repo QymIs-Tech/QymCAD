@@ -168,7 +168,6 @@ The colour the raster carries from a vertex to a pixel: standard RGB shares 0..1
 THE OVERLAYS LAID OUT: every item of a display list placed by the camera into marks in logical points of the
 
 - `const LAYOUT_DEPTH: u32` - A layout may hand over marks that are layouts again; past this depth they are not followed, so a layout that names itself cannot hang the frame.
-- `const TINT_COVER: f32` - The share of a face a tinted fill covers: half, so the face's own light shows through.
 - `const PROFILE_COVER: f32` - The share of a pixel the fill of a profile picked covers: 110 of 255, so the lines drawn over it still read.
 - `const UNDER_POINTER_COVER: f32` - The share of a pixel the fill of the region under the pointer covers: 90 of 255, lighter than a profile picked.
 - `pub struct LayAsk` - What the overlays are laid out for.
@@ -188,7 +187,6 @@ THE OVERLAYS LAID OUT: every item of a display list placed by the camera into ma
 - `struct TrianglesLook` - How triangles of no item are filled: the frame of their corners, what the fill means, how much shows through.
 - `fn fill_triangles(work: &Work<'_>, triangles: &[Triangle3], look: TrianglesLook, marks: &mut Vec<LaidMark>)` - The fills of triangles of no item ([`Overlay::Triangles`]), in the frame of `look.space`.
 - `struct Fill` - The colour and the cover of a fill.
-- `fn cover_of(cover: Cover) -> f32` - How much of what lies beneath a fill of `cover` lets through.
 - `fn fill_one(work: &Work<'_>, triangle: Triangle3, fill: Fill, marks: &mut Vec<LaidMark>)` - THE FILL OF ONE TRIANGLE OVER THE MODEL: laid when it faces the eye and stands wholly in front of it, behind what the model hides - what a fill of the faces of an item and a fill of triangles of no item both lay.
 - `fn lay(work: &Work<'_>, overlay: &Overlay, depth: u32, laid: &mut LaidOverlays)` - The marks of one overlay, appended, and the overlay counted as drawn when it laid any.
 - `enum Counted` - How an overlay is counted as drawn.
@@ -284,6 +282,9 @@ THE OVERLAYS: what a tool, a workbench or the window draws over the scene, as a 
 - `pub enum Dash` - Whether a line is dashed.
 - `pub enum OverDepth` - Whether an overlay in the model is hidden by the bodies in front of it.
 - `pub enum Cover` - How much of a face shows through its fill.
+- `const TINT_COVER: f32` - The share of a pixel a tinted fill covers: half, so the face's own light shows through and its shape still reads.
+- `impl Cover`
+  - `pub fn share(self) -> f32` - How much of what lies beneath a fill of this cover it covers, 0..1: the colour of a pixel under it is the fill's at this share over what it covers.
 - `pub enum RegionFill` - What the fill of a region of a sketch means: each its colour and its share of a pixel, in one place.
 - `pub enum OverlayRole` - What an overlay means: the palette gives each meaning its colour, in one place ([`crate::role_colour`]).
 - `pub struct GlyphShape` - A small drawing in logical points about its anchor, x to the right and y down: the same pieces on every painter.
@@ -304,6 +305,7 @@ THE OVERLAYS: what a tool, a workbench or the window draws over the scene, as a 
 - `impl Lettering for NoLetters`
   - `fn letter(&self, _ask: &LetterAsk<'_>) -> Option<Letters>`
 - `pub struct PlaneSheetLook` - How a plane laid over the view is drawn: its fill and its outline.
+- `pub fn both_ways(triangles: &[Triangle3]) -> Vec<Triangle3>` - `triangles` each laid both ways round: a sheet with no inside reads from behind as well, where a fill lays only a triangle facing the eye - a plane a pick lit, the ghost of a rounding refused.
 - `pub fn plane_sheet(corners: [Point3; 4], look: PlaneSheetLook) -> Vec<Overlay>` - A PLANE LAID OVER THE VIEW at the four `corners` of its square, in order round it: the fill on both sides, so it reads from behind as well, and the outline over it, both over everything, as the released painter drew a plane a pick lit and the plane cutting the view with no test of depth.
 
 ## `qymcad_raster::overlay_marks`
