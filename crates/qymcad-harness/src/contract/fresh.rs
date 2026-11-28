@@ -1,7 +1,7 @@
-//! WHAT A CONTRACT LEAVES BEHIND: the state of the window a contract must find as the one before it left it - the
-//! settings, the workbench, the windows standing open, a tool in hand. A contract that leaves any of it otherwise
-//! starts the next one from another place, and the next contract fails for a fault that is not its own; the run of
-//! every contract names the one that left it.
+//! WHAT A CONTRACT LEAVES BEHIND: the state of the window a contract must leave as its own fixture found it - the
+//! settings, the windows standing open, a tool in hand. A contract that leaves any of it otherwise starts the next one
+//! from another place, and the next contract fails for a fault that is not its own; the run of every contract names
+//! the one that left it. The workbench is not of it: every fixture opens its own.
 
 use crate::driver::{Driver, WINDOW};
 
@@ -9,7 +9,6 @@ use crate::driver::{Driver, WINDOW};
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct FreshState {
     settings: Option<qymcad_settings::Settings>,
-    bench: Option<qymcad_tool::WorkbenchId>,
     windows: Vec<String>,
     in_hand: InHand,
 }
@@ -26,13 +25,6 @@ enum InHand {
 pub enum LeftOver {
     /// The settings changed.
     Settings,
-    /// Another workbench stands.
-    Bench {
-        /// The one found.
-        found: Option<qymcad_tool::WorkbenchId>,
-        /// The one left.
-        left: Option<qymcad_tool::WorkbenchId>,
-    },
     /// Windows stand open that did not.
     Windows {
         /// Their titles.
@@ -55,7 +47,7 @@ impl FreshState {
             .collect();
         windows.sort();
         let in_hand = if harness.held(|_| ()).is_some() { InHand::Tool } else { InHand::Nothing };
-        FreshState { settings: harness.settings().cloned(), bench: harness.bench(), windows, in_hand }
+        FreshState { settings: harness.settings().cloned(), windows, in_hand }
     }
 
     /// What `after` holds otherwise than this state, the one found.
@@ -63,9 +55,6 @@ impl FreshState {
         let mut left = Vec::new();
         if self.settings != after.settings {
             left.push(LeftOver::Settings);
-        }
-        if self.bench != after.bench {
-            left.push(LeftOver::Bench { found: self.bench.clone(), left: after.bench.clone() });
         }
         let titles: Vec<String> = after.windows.iter().filter(|t| !self.windows.contains(t)).cloned().collect();
         if !titles.is_empty() {

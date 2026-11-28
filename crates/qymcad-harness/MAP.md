@@ -151,7 +151,7 @@ THE MOVES THE POINTS OF A CONTRACT ARE MADE OF: the contract's fixture built afr
   - `pub(super) fn own_fixture(&self) -> Option<Fixture>` - The fixture of the contract as the harness builds it; `None` for a document of a plugin's archive, which no setup places anywhere but where it was saved.
   - `pub(super) fn ordinary_in(&mut self, fixture: Fixture, setup: Setup) -> Result<Snapshot, DriverError>` - THE ORDINARY USE up to Apply on the contract's fixture built as `setup` places it.
   - `pub(super) fn name_field(&mut self, field: &FieldKey, name: &str) -> Result<(), DriverError>` - The name typed into the name row of a field of the tool in hand.
-  - `pub(super) fn on_fixture(&mut self, case: &qymcad_tool::FixtureCase) -> Result<Snapshot, DriverError>` - ANOTHER DOCUMENT OF THE CONTRACT SET UP AS ITS CASE SAYS: built afresh, the tool taken, the mode chosen, the switch set, the clicks made and the numbers of single values typed; the program as it stood before the take.
+  - `pub(super) fn on_fixture(&mut self, case: &qymcad_tool::FixtureCase) -> Result<Snapshot, DriverError>` - ANOTHER DOCUMENT OF THE CONTRACT SET UP AS ITS CASE SAYS: built afresh, the tool taken, the mode chosen, the clicks made, the switch set and the numbers of single values typed; the program as it stood before the take.
   - `pub(super) fn type_item_number(&mut self, at: &ItemField, value: f64) -> Result<(), DriverError>` - The number `value` typed into the row of one value of a field of the tool in hand, in the unit the field is shown in ([`qymcad_tool::shown_text`]).
   - `pub(super) fn type_item(&mut self, at: &ItemField, text: &str) -> Result<(), DriverError>` - Text typed into the row of one value of a field of the tool in hand.
   - `fn watch_from_here(&mut self) -> Result<Snapshot, DriverError>` - The watch started afresh over the document just built, the build checked as a step of its own; the program as it stands then.
@@ -222,7 +222,7 @@ THE POINTS OF FOLLOWING: a node follows a change made upstream of it (a sketch d
 
 ## `qymcad_harness::contract::fresh`
 
-WHAT A CONTRACT LEAVES BEHIND: the state of the window a contract must find as the one before it left it - the
+WHAT A CONTRACT LEAVES BEHIND: the state of the window a contract must leave as its own fixture found it - the
 
 - `pub(super) struct FreshState` - The state of the window a contract must leave as it found it.
 - `enum InHand` - Whether a tool stands in hand.
@@ -247,6 +247,7 @@ THE RUNNER OF EVERY TOOL'S CONTRACT: the points of a contract are generated from
 - `pub struct Only` - Which points of a contract a run drives: those of a tier, and of them only the points named (all when none is).
 - `pub fn run_contract(driver: &mut Driver, contract: &ToolContract, tier: Tier) -> ContractReport` - RUN ONE CONTRACT: its points generated from the spec, each driven from a fresh fixture.
 - `pub fn run_contract_only(driver: &mut Driver, contract: &ToolContract, only: &Only) -> ContractReport` - RUN THE POINTS OF ONE CONTRACT `only` names; every other point is answered passed over.
+- `fn run_contract_fixture(driver: &mut Driver, contract: &ToolContract, spec: &ToolSpec) -> Option<fresh::FreshState>` - The state of the window once the contract's own fixture is built afresh; `None` when the fixture cannot be built, and then every point that builds it fails and says why, so no state is measured to be left.
 - `fn reaches(tier: Tier, about: &About) -> bool` - Whether a run of `tier` drives a point about `about`: the tool as a whole, its doors, its modes, switches, items and cases at every tier - a fast run blind to them let a tool's modes break unseen - and a field's range, a slot, a context, a kind of curve on the full tier and above, for their cost.
 - `fn answered(faults: Vec<PointFault>, steps: Vec<StepFault>) -> PointAnswer` - What a point came to: its own faults, and the steps of it after which something that holds after every step did not.
 

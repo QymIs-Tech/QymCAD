@@ -1089,6 +1089,7 @@ Must not:
 | `qymcad_occt::naming` | THE NAMING ENGINE: every face and edge of a result named, by one rule for every operation, and the names returned |  |  |
 | `qymcad_occt::ops::blend::alone` | THE EDGES OF A ROUNDING REFUSED, ONE BY ONE: which of them refuse the radius alone - the ones the kernel named |  |  |
 | `qymcad_occt::ops::blend::chamfer` | A CHAMFER of the edges asked: one leg, two legs, or a leg and an angle, alone, in sets of their own legs, or mitred; |  |  |
+| `qymcad_occt::ops::blend::chosen` | WHICH EDGES A BLEND TAKES: the sharp ones of those asked, in the order of their picks, the smooth junctions passed |  |  |
 | `qymcad_occt::ops::blend` | FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order of their picks), at what size |  |  |
 | `qymcad_occt::ops::copies` | The operations that copy, place, split, combine or bring in whole bodies: split by a plane, pattern, mirror, move, |  |  |
 | `qymcad_occt::ops::faces` | The operations on faces of a held body: tilted, pushed, removed, split; a body trimmed by a tool; the surface layer |  |  |
@@ -4362,7 +4363,7 @@ Doors:
 - `outcome_holds`, `measure_like`, `derived_now`, `derived_differ`, `Mismatch`, `Measured`, `Against`, `DerivedSeen` - what the view shows measured (solids and sheets, volumes, faces, edges, boxes, areas, sketch counts) against a contract's outcome or against an earlier measure
 - `Driver::picture`, `Driver::picture_by`, `Driver::save_picture`, `Driver::write_picture`, `CHECK_PICTURE`, `blank` - a picture of the 3D view by the raster or a renderer the check brings, written as PNG under the home of the check or into a folder named, and whether it is one colour all over
 - `Fixture`, `Fixture::ALL`, `Fixture::code`, `Fixture::of`, `Fixture::of_curve`, `Fixture::missing`, `Fixture::build`, `Fixture::build_in`, `Fixture::build_named`, `Fixture::named`, `Setup`, `Setup::PLAIN`, `Place`, `Parameter`, `PARAMETER`, `PARAMETER_VALUE`, `Driver::root_parts` - the documents the tool contracts start from, built through the driver as a person builds them, in a part of an assembly, a sub-assembly, in a part with the work done at the assembly over it (`Place::AssemblyOverPart`) or after a named value; every build first forgets the choices the tools keep, as on a fresh home; the parts an assembly fixture made
-- `run_contract_only`, `Only`, `ContractReport`, `PointReport`, `PointAnswer`, `PointFault`, `AfterSeen`, `Gap`, `LeftOver` - the points of one tool's contract driven through the window from fresh fixtures, each passed, failed with why, passed over or skipped, and what the contract left of the window otherwise than it found it
+- `run_contract_only`, `Only`, `ContractReport`, `PointReport`, `PointAnswer`, `PointFault`, `AfterSeen`, `Gap`, `LeftOver` - the points of one tool's contract driven through the window from fresh fixtures, each passed, failed with why, passed over or skipped, and what the contract left of the window (settings, windows, a tool in hand) otherwise than its own fixture found it
 - `user_case`, `CaseReport`, `user_tour`, `TourPart`, `TourReport` - the chain of real use with `check_all` after every step, and the tour of the registry, a share of its tools a part
 - `edit_chain`, `edit_step`, `run_chain`, `ChainBudget`, `ChainBudget::of`, `ChainReport`, `ChainReport::holds`, `EditStep`, `Heavy`, `TOOL_PLACES` - generated chains of edits for a tier, run on a new part, checked after every step and by the round trips (undo all and redo all, save and open)
 - `DriverError`, `StillRuns` - why the driver could not do what a check asked, with the missing target named
@@ -4384,7 +4385,7 @@ Must not:
 | `qymcad_harness::contract::at_geometry` | WHETHER THE NUMBERS OF A TOOL STAND AT THE GEOMETRY: every field of the tool in hand found on screen by its caption, |  |  |
 | `qymcad_harness::contract::flow` | THE MOVES THE POINTS OF A CONTRACT ARE MADE OF: the contract's fixture built afresh, the tool taken, its clicks |  |  |
 | `qymcad_harness::contract::follows` | THE POINTS OF FOLLOWING: a node follows a change made upstream of it (a sketch dimension, a node before it, a |  |  |
-| `qymcad_harness::contract::fresh` | WHAT A CONTRACT LEAVES BEHIND: the state of the window a contract must find as the one before it left it - the | `LeftOver` |  |
+| `qymcad_harness::contract::fresh` | WHAT A CONTRACT LEAVES BEHIND: the state of the window a contract must leave as its own fixture found it - the | `LeftOver` |  |
 | `qymcad_harness::contract` | THE RUNNER OF EVERY TOOL'S CONTRACT: the points of a contract are generated from the tool's spec and its contract | `AfterSeen`, `ContractReport`, `Gap`, `Only`, `PointAnswer`, `PointFault`, `PointReport` | `holds`, `run_contract`, `run_contract_only`, `run_contracts` |
 | `qymcad_harness::contract::picks` | THE ORDINARY PICKS TAKEN: each click of the contract taken with no refusal; the first of a command held by its |  |  |
 | `qymcad_harness::contract::places` | WHERE AND HOW A TOOL IS USED: taken by each door of its command (its button, its key, its name in the search, a |  |  |

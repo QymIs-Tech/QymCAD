@@ -463,11 +463,26 @@ fn plate_with_bosses(k: &mut Kernel, outline: Outline, feet: Feet) -> u64 {
     from
 }
 
+/// The wall of the plate with bosses as measured, where it is: the rectangle with sharp feet, the bosses hollowed with
+/// the plate, lies between a model leaving out the walls of the bosses under the open rim (12285.6 mm^3) and one
+/// rounding the cavity at 2 (13094.6; a sampling of 400000 points gives 13120 on a body sampled 34060 of 34053.1) -
+/// the middle of the two within half their span.
+fn measured_wall(outline: Outline, feet: Feet) -> Option<Within> {
+    match outline {
+        Outline::Rectangle => match feet {
+            Feet::Sharp => Some(Within { expected: f64::midpoint(12_285.6, 13_094.6), tolerance: 404.5 }),
+            Feet::Rounded => None,
+        },
+        Outline::Triangle => None,
+    }
+}
+
 /// A PLATE WITH BOSSES STANDING ABOVE IT IS WALLED FROM ITS TOP: a plate 10 thick, a rectangle 60 x 40 or a triangle
 /// of side 60, with a round boss R8, 20 high, standing on each of three corners and grown into it, the feet of the
 /// bosses sharp or rounded R1, opened at the top of the plate and walled 2 inward - built sound, holding less than the
-/// body. Reported behaviour: refused, "the result is no whole body and could not be mended", on such parts of the
-/// person's own; with the feet rounded, "cannot be built".
+/// body, the rectangle with sharp feet as much as measured ([`measured_wall`]). Reported behaviour: refused, "the
+/// result is no whole body and could not be mended", on such parts of the person's own; with the feet rounded,
+/// "cannot be built".
 #[test]
 fn a_plate_with_bosses_above_it_is_walled_from_its_top() {
     let mut faults = Vec::new();
@@ -508,8 +523,11 @@ fn a_plate_with_bosses_above_it_is_walled_from_its_top() {
             let came = k.apply(Ask::on(Lands { body: wall, from }, work, Intent::ChangesFaces));
             let sound = came.as_ref().ok().map(|_| k.ask(&Question::Validity { body: BodyKey::from_bits(wall) }));
             let sound = matches!(sound, Some(Answer::Validity(qymcad_kernel_port::Validity::Sound)));
-            if !sound || k.volume(wall) >= k.volume(from) {
-                faults.push(format!("{outline:?}, feet {feet:?}, {mirrored:?}: {:?}, sound {sound}", came.err()));
+            let held = k.volume(wall);
+            let measured = measured_wall(outline, feet).is_none_or(|wall| near(held, wall));
+            if !sound || held >= k.volume(from) || !measured {
+                faults
+                    .push(format!("{outline:?}, feet {feet:?}, {mirrored:?}: {:?}, sound {sound}, {held}", came.err()));
             }
         }
     }

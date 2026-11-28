@@ -32,7 +32,7 @@ mod wrong;
 
 use qymcad_tool::{
     About, Check, CheckPoint, ContractGap, ContractPoint, FieldKey, RefusalKind, SkipWhy, ToolContract, ToolId,
-    contract_points,
+    ToolSpec, contract_points,
 };
 
 use crate::check::StepFault;
@@ -356,7 +356,9 @@ pub fn run_contract_only(driver: &mut Driver, contract: &ToolContract, only: &On
         Ok(points) => points,
         Err(gaps) => return ContractReport { tool, gaps, points: Vec::new(), left: Vec::new() },
     };
-    let found = fresh::FreshState::of(driver);
+    // the state found is the one the contract's own fixture leaves: the fixture opens its workbench and the first
+    // entry of a workbench writes its settings, neither of which is a trace of the contract before
+    let found = run_contract_fixture(driver, contract, &spec);
     let mut reports = Vec::new();
     for CheckPoint { point, about, check } in points {
         let answer = match check {
@@ -368,8 +370,17 @@ pub fn run_contract_only(driver: &mut Driver, contract: &ToolContract, only: &On
         };
         reports.push(PointReport { point, about, answer });
     }
-    let left = found.left_by(&fresh::FreshState::of(driver));
+    let left = found.map(|found| found.left_by(&fresh::FreshState::of(driver))).unwrap_or_default();
     ContractReport { tool, gaps: Vec::new(), points: reports, left }
+}
+
+/// The state of the window once the contract's own fixture is built afresh; `None` when the fixture cannot be built,
+/// and then every point that builds it fails and says why, so no state is measured to be left.
+fn run_contract_fixture(driver: &mut Driver, contract: &ToolContract, spec: &ToolSpec) -> Option<fresh::FreshState> {
+    match flow::Run::new(driver, contract, spec).fresh() {
+        Ok(_) => Some(fresh::FreshState::of(driver)),
+        Err(_) => None,
+    }
 }
 
 /// Whether a run of `tier` drives a point about `about`: the tool as a whole, its doors, its modes, switches, items

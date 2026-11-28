@@ -110,17 +110,19 @@ impl Run<'_> {
     }
 
     /// ANOTHER DOCUMENT OF THE CONTRACT SET UP AS ITS CASE SAYS: built afresh, the tool taken, the mode chosen, the
-    /// switch set, the clicks made and the numbers of single values typed; the program as it stood before the take.
+    /// clicks made, the switch set and the numbers of single values typed; the program as it stood before the take.
+    /// The switch comes after the clicks: the box of a tool stands once its slot holds a pick, and a switch folded in
+    /// it is not there to tick before.
     pub(super) fn on_fixture(&mut self, case: &qymcad_tool::FixtureCase) -> Result<Snapshot, DriverError> {
         let before = self.fresh_on(&case.fixture)?;
         self.take()?;
         if let Some(mode) = &case.mode {
             self.mode(mode)?;
         }
+        self.click_all(&case.picks)?;
         if let Some(switch) = &case.setup.switch {
             self.switch(switch)?;
         }
-        self.click_all(&case.picks)?;
         for item in &case.setup.items {
             self.type_item_number(&item.at, item.value)?;
         }

@@ -1358,8 +1358,8 @@ The tools that move or take the faces of a body as walls: shell, thicken, push a
 - `fn on_cylinder(outcome: Outcome, mode: Option<ModeIs>) -> Result<FixtureCase, PartFault>` - The case of a tool of a face on the cylinder of the fixture, its top clicked, in `mode` where one is asked, making `outcome`.
 - `struct WallSides` - How far a wall stands out of a surface and how far in, mm.
 - `fn walled_cylinder(sides: WallSides) -> Outcome` - The cylinder of the fixture opened at its top and walled out by `out` and in by `inside` from its side and its bottom: the wall between the cylinder grown by `out` and the cavity shrunk by `inside`, its rim level with the top.
-- `struct CavityBetween` - The least and the most a cavity can take, mm^3.
-- `fn on_plate_with_bosses() -> Result<FixtureCase, PartFault>` - The plate with bosses of its fixture (34053.0965 mm^3), opened at the top of the plate and walled 2 inward: the cavity lies between a model leaving out the walls of the bosses under the open rim (12285.6 mm^3) and one rounding them at 2 (13094.6), so the wall holds 34053.0965 less a cavity between the two - the middle within half the span.
+- `struct WallBetween` - The least and the most a wall can hold, mm^3.
+- `fn on_plate_with_bosses() -> Result<FixtureCase, PartFault>` - The plate with bosses of its fixture (34053.0965 mm^3), opened at the top of the plate and walled 2 inward: the bosses are hollowed with it, a tube 2 thick under a top 2 thick each, open into the cavity of the plate.
 - `pub(super) fn shell(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - The shell and its contract.
 - `pub(super) fn thicken(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - Thicken and its contract: the top of the block, a face of a solid, grown into a plate welded onto it.
 - `pub(super) fn push_face(bench: &WorkbenchId) -> Result<Dressing, PartFault>` - Push face and its contract: the top of the block moved 5 out; in by the whole height there is no body left.

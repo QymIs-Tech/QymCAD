@@ -568,21 +568,22 @@ fn walled_cylinder(sides: WallSides) -> Outcome {
     Outcome::Body(qymcad_tool::BodyOutcome { volume, faces: None, edges: None, bounds })
 }
 
-/// The least and the most a cavity can take, mm^3.
+/// The least and the most a wall can hold, mm^3.
 #[derive(Clone, Copy, Debug)]
-struct CavityBetween {
+struct WallBetween {
     least: f64,
     most: f64,
 }
 
 /// The plate with bosses of its fixture (34053.0965 mm^3), opened at the top of the plate and walled 2 inward: the
-/// cavity lies between a model leaving out the walls of the bosses under the open rim (12285.6 mm^3) and one rounding
-/// them at 2 (13094.6), so the wall holds 34053.0965 less a cavity between the two - the middle within half the span.
+/// bosses are hollowed with it, a tube 2 thick under a top 2 thick each, open into the cavity of the plate. The wall
+/// lies between a model leaving out the walls of the bosses under the open rim (12285.6 mm^3) and one rounding the
+/// cavity at 2, every point of the body nearer than 2 to a face other than the open one (13094.6; a sampling of 400000
+/// points gives 13120 on a body sampled 34060) - the middle within half the span.
 /// Reported behaviour: such a part of the person's own was refused, "the result is no whole body".
 fn on_plate_with_bosses() -> Result<FixtureCase, PartFault> {
-    let body = 34_053.096_5;
-    let cavity = CavityBetween { least: 12_285.6, most: 13_094.6 };
-    let wall = body - f64::midpoint(cavity.least, cavity.most);
+    let between = WallBetween { least: 12_285.6, most: 13_094.6 };
+    let wall = f64::midpoint(between.least, between.most);
     let bounds =
         qymcad_math::Box3::of_points([Point3 { x: -8.0, y: -8.0, z: 0.0 }, Point3 { x: 68.0, y: 48.0, z: 20.0 }]);
     let outcome = Outcome::Body(qymcad_tool::BodyOutcome { volume: wall, faces: None, edges: None, bounds });
@@ -591,7 +592,7 @@ fn on_plate_with_bosses() -> Result<FixtureCase, PartFault> {
         picks: vec![Aim::Face(Point3 { x: 30.0, y: 15.0, z: 10.0 })],
         outcome: ModeOutcome::Builds(Outcome::Within(Box::new(qymcad_tool::Within {
             outcome,
-            within: 0.5 * (cavity.most - cavity.least),
+            within: 0.5 * (between.most - between.least),
         }))),
         mode: None,
         setup: qymcad_tool::FixtureSetup::default(),

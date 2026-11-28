@@ -38,7 +38,7 @@ pub struct FixtureCase {
 /// whose ends differ).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FixtureSetup {
-    /// The switch set after the mode, before the clicks.
+    /// The switch set after the clicks: a switch folded in the box stands once a slot holds a pick.
     pub switch: Option<SwitchIs>,
     /// The numbers typed into single values after the clicks.
     pub items: Vec<ItemNumber>,
