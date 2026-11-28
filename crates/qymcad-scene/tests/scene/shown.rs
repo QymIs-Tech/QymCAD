@@ -548,3 +548,137 @@ fn a_sketch_of_a_neighbour_is_a_ghost_in_context_and_hidden_out_of_it() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// Where the rollback bar stands in a row of [`a_suppressed_blend_shows_the_body_it_passes_on`].
+#[derive(Clone, Copy, Debug)]
+enum BarAt {
+    End,
+    UnderTheBlend,
+    AboveTheBlend,
+}
+
+/// The blend suppressed in a row: a kind of node that passes its source on.
+#[derive(Clone, Copy, Debug)]
+enum Suppressed {
+    Rounding,
+    Bevel,
+}
+
+/// What stands after the suppressed blend in a row.
+#[derive(Clone, Copy, Debug)]
+enum After {
+    Nothing,
+    /// A rounding of another top edge, of the body the suppressed blend passes on.
+    Rounding,
+}
+
+/// A row of [`a_suppressed_blend_shows_the_body_it_passes_on`].
+#[derive(Clone, Copy, Debug)]
+struct SuppressedRow {
+    blend: Suppressed,
+    bar: BarAt,
+    after: After,
+}
+
+/// A rounding R1 of `edge` of the body of `source`.
+fn rounding_of(bench: &mut Bench, source: Id<Node>, edge: qymcad_doc::NameId) -> FeatureKind {
+    FeatureKind::Fillet(FilletFeature {
+        counted_from: Vec::new(),
+        edge_spans: Vec::new(),
+        partial: qymcad_doc::FilletPartial::Whole,
+        source: BodyRef::from(BodyKey::own(source)),
+        edges: TopoRef::picks(vec![bench.pick(source, edge)]),
+        radius: Value::literal(1.0),
+        at_vertices: Vec::new(),
+        edge_radii: Vec::new(),
+        along: Vec::new(),
+        transition: qymcad_doc::FilletTransition::Smooth,
+        reach: qymcad_doc::EdgeReach::TangentChain,
+        corner: qymcad_doc::FilletCorner::Ball,
+        by: qymcad_doc::FilletBy::Radius,
+        section: qymcad_doc::FilletSection::Circular,
+        tangency: Value::literal(1.0),
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
+    })
+}
+
+/// A bevel of 1 of `edge` of the body of `source`.
+fn bevel_of(bench: &mut Bench, source: Id<Node>, edge: qymcad_doc::NameId) -> FeatureKind {
+    FeatureKind::Chamfer(qymcad_doc::ChamferFeature {
+        source: BodyRef::from(BodyKey::own(source)),
+        edges: TopoRef::picks(vec![bench.pick(source, edge)]),
+        size: qymcad_doc::ChamferSize::Symmetric { distance: Value::literal(1.0) },
+        reference: qymcad_doc::ChamferReference {
+            face: None,
+            otherwise: qymcad_doc::FaceOfPair::First,
+            order: qymcad_doc::LegOrder::Axes,
+            turned: Vec::new(),
+        },
+        reach: qymcad_doc::EdgeReach::TangentChain,
+        corner: qymcad_doc::ChamferCorner::Flat,
+        overflow: qymcad_doc::BlendOverflow::KeepEdge,
+        edge_sizes: Vec::new(),
+    })
+}
+
+/// A SUPPRESSED BLEND SHOWS THE BODY IT PASSES ON, wherever the bar stands: a block with an edge of its top rounded R1
+/// or bevelled 1, the blend suppressed, the bar at the end, right under the blend and above it, and with a rounding of
+/// another top edge after it - the part draws one body in every row: the one the blend passes on (the block's
+/// shape), the block's own above the bar, the next rounding's after it. Reported behaviour: the bar under a
+/// suppressed rounding, the part drew nothing - the copy the rounding passes on hidden as suppressed and the block
+/// hidden as used up by it.
+#[test]
+fn a_suppressed_blend_shows_the_body_it_passes_on() {
+    let rows = [
+        SuppressedRow { blend: Suppressed::Rounding, bar: BarAt::End, after: After::Nothing },
+        SuppressedRow { blend: Suppressed::Rounding, bar: BarAt::UnderTheBlend, after: After::Nothing },
+        SuppressedRow { blend: Suppressed::Rounding, bar: BarAt::AboveTheBlend, after: After::Nothing },
+        SuppressedRow { blend: Suppressed::Bevel, bar: BarAt::End, after: After::Nothing },
+        SuppressedRow { blend: Suppressed::Rounding, bar: BarAt::End, after: After::Rounding },
+    ];
+    let mut failures = Vec::new();
+    for row in rows {
+        let mut bench = Bench::new(&format!("shown-suppressed-{:?}-{:?}-{:?}", row.blend, row.bar, row.after));
+        let root = bench.root();
+        let part = bench.component(Kind::Part, root, Placement::IDENTITY);
+        bench.enter_through(&[part]);
+        let block = bench.block(BLOCK);
+        let top = bench.edges_at(block, BLOCK.z);
+        let first = top.first().copied().expect("GUARD: the top of the block has edges");
+        let second = top.last().copied().expect("GUARD: the top of the block has edges");
+        let kind = match row.blend {
+            Suppressed::Rounding => rounding_of(&mut bench, block, first),
+            Suppressed::Bevel => bevel_of(&mut bench, block, first),
+        };
+        let blend = bench.feature(kind);
+        let state = qymcad_ops::NodeStateChange { node: blend, state: qymcad_doc::NodeState::Suppressed };
+        let _off = bench.run(&OpRequest::Timeline(qymcad_ops::TimelineOp::SetState(state)));
+        let next = match row.after {
+            After::Nothing => None,
+            After::Rounding => {
+                let kind = rounding_of(&mut bench, blend, second);
+                Some(bench.feature(kind))
+            }
+        };
+        // the bar stands at the end as the part is built; moved only where a row asks it elsewhere
+        let at = match row.bar {
+            BarAt::End => None,
+            BarAt::UnderTheBlend => Some(qymcad_doc::RollbackBar::After(blend)),
+            BarAt::AboveTheBlend => Some(qymcad_doc::RollbackBar::After(block)),
+        };
+        if let Some(at) = at {
+            let _bar = bench.run(&OpRequest::Timeline(qymcad_ops::TimelineOp::SetBar(at)));
+        }
+        let wanted = match row.bar {
+            BarAt::AboveTheBlend => BodyKey::own(block),
+            BarAt::End | BarAt::UnderTheBlend => next.map_or(BodyKey::own(blend), BodyKey::own),
+        };
+        let mut cache = SceneCache::default();
+        let scene = bench.scene(&ViewAsk::default(), &mut cache);
+        let drawn: Vec<BodyRef> = of_part(&scene, part).iter().map(|item| item.body()).collect();
+        if drawn != [BodyRef::from(wanted)] {
+            failures.push(format!("{row:?}: the part draws {drawn:?}, not {wanted:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

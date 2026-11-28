@@ -148,12 +148,13 @@ impl Said for HiddenBecause {
     }
 }
 
-/// THE VISIBILITY RULE for one item. A body is shown when it is built, has triangles, is not consumed (the source of
-/// a reopened feature excepted), is not given way to a reopened feature, is not hidden by hand, every component above
-/// it up to the context is shown, it belongs to the context (or to the assembly around it with the neighbours shown,
-/// as a ghost), and the section leaves some of it. The body of a refused node is its last good body, and it is shown
-/// and picked like any other. A component, a node and the copies of a pattern answer by their bodies; a sketch by its
-/// plane, its component and the outline switch; a datum by its place and its component.
+/// THE VISIBILITY RULE for one item. A body is shown when it is built, has triangles, is not consumed (the source of a
+/// reopened feature excepted; a suppressed node's body is the source it passes on, and is shown), is not given way to a
+/// reopened feature, is not hidden by hand, every component above it up to the context is shown, it belongs to the
+/// context (or to the assembly around it with the neighbours shown, as a ghost), and the section leaves some of it. The
+/// body of a refused node is its last good body, and it is shown and picked like any other. A component, a node and the
+/// copies of a pattern answer by their bodies; a sketch by its plane, its component and the outline switch; a datum by
+/// its place and its component.
 #[must_use]
 pub fn shown(input: &SceneInput<'_>, item: ItemRef) -> Shown {
     let rules = Rules::of(input);
@@ -348,10 +349,16 @@ impl<'a> Rules<'a> {
         if self.view.node(key.node).is_none() {
             return Shown::No(HiddenBecause::Gone);
         }
-        if let Some(off) = self.node_off(key.node) {
-            return Shown::No(off);
+        // a suppressed node passes its source on as a body of its own: that body is shown, as the body of the node
+        // above would be. Reported behaviour: a rounding suppressed last, the part drew nothing - its copy hidden as
+        // suppressed and the block hidden as used up by it
+        let body = self.input.derived.body(key);
+        match self.node_off(key.node) {
+            Some(HiddenBecause::Suppressed { .. }) if body.is_some() => {}
+            Some(off) => return Shown::No(off),
+            None => {}
         }
-        let Some(body) = self.input.derived.body(key) else { return Shown::No(HiddenBecause::NotBuilt) };
+        let Some(body) = body else { return Shown::No(HiddenBecause::NotBuilt) };
         if body.built.mesh().is_empty() {
             return Shown::No(HiddenBecause::Empty);
         }
@@ -483,9 +490,10 @@ impl<'a> Rules<'a> {
             return Shown::Yes(Standing::Own);
         }
         let Some(owner) = self.view.node(node).map(|n| n.part) else { return Shown::No(HiddenBecause::Gone) };
-        // inside the context its own; A SKETCH OF A NEIGHBOUR stands beside the part worked in as the neighbour's bodies
-        // do: a ghost with "In context" on, so a region of it is picked into an extrusion of this part (the sketch held
-        // by a reference), and hidden while a sketch is open but where that sketch lies on the neighbour's face
+        // inside the context its own; A SKETCH OF A NEIGHBOUR stands beside the part worked in as the neighbour's
+        // bodies do: a ghost with "In context" on, so a region of it is picked into an extrusion of this part (the
+        // sketch held by a reference), and hidden while a sketch is open but where that sketch lies on the neighbour's
+        // face
         self.placed(owner)
     }
 
