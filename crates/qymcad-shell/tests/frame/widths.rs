@@ -1,7 +1,8 @@
 //! A PANEL DOES NOT WIDEN WITH WHAT IT HOLDS, and a bar has an even margin round its buttons: a name far longer than
 //! the tree is wide and a list of five hundred rows leave their strips the width they were registered at, frame after
 //! frame; a bar at the top stands as far from its buttons above them as below, and that by little; in a window
-//! narrower than its panels the panels shrink and the view keeps 200 points.
+//! narrower than its panels the panels shrink and the view keeps 200 points; a press in a window over the border of a
+//! strip, on its line, leaves the strip as it stood.
 
 use qymcad_shell::{Edge, Place, ShellChange, ShellRequest, Slot, Target};
 
@@ -99,4 +100,42 @@ fn in_a_window_narrower_than_its_panels_the_view_keeps_two_hundred_points() {
     assert!(laid.iter().all(|r| r.max.x <= 1000.0 + 0.5), "a panel runs off the window: {laid:?}");
     let overlaps = laid.iter().enumerate().any(|(k, a)| laid[k + 1..].iter().any(|b| a.intersect(*b).width() > 1.0));
     assert!(!overlaps, "panels lie over one another: {laid:?}");
+}
+
+/// A PRESS IN A WINDOW OVER THE BORDER OF A STRIP DRAGS NO BORDER: the properties at the right, registered 290 wide
+/// and holding a button wider than that, under a window of another layer laid across their inner border; the button
+/// goes down and up in the window on the line of the border - and the layout keeps no width of the properties, the
+/// strip stands as wide as before. Reported behaviour: a click in the settings window on that line kept the width the
+/// properties' words took, 305, in the person's settings.
+#[test]
+fn a_press_in_a_window_over_the_border_of_a_strip_drags_no_border() {
+    let mut bench = Bench::new(Setup {
+        panels: vec![
+            panel(LONG, Place::new(Slot::Right).resizable(290.0), Draws::Button),
+            panel("viewport", Place::new(Slot::Centre), Draws::Button),
+        ],
+        cards: Vec::new(),
+        dialogs: Vec::new(),
+    });
+    for _ in 0..3 {
+        bench.frame(Vec::new());
+    }
+    let before = bench.shell.laid_out(&key(LONG)).expect("the properties are laid out");
+    let line = egui::pos2(before.min.x, before.center().y);
+    bench.over = Some(egui::Rect::from_center_size(line, egui::vec2(200.0, 120.0)));
+    for _ in 0..3 {
+        bench.frame(Vec::new());
+    }
+    bench.click(line);
+    for _ in 0..3 {
+        bench.frame(Vec::new());
+    }
+    let after = bench.shell.laid_out(&key(LONG)).expect("the properties are laid out");
+    let kept = bench.shell.layout().saved().to_settings();
+    assert!(
+        kept.is_empty() && (after.width() - before.width()).abs() < 0.5,
+        "the strip {} wide, {} before; the layout kept {kept:?}",
+        after.width(),
+        before.width()
+    );
 }

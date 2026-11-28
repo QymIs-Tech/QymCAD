@@ -688,17 +688,3 @@ fn share_out(wants: &[Length], room: f32) -> Vec<f32> {
     }
     out
 }
-
-/// Whether the press held now began on the inner border of the strip `outer` at `edge`, where its thickness is dragged:
-/// within the toolkit's reach of a resize handle of that line.
-fn border_pressed(ui: &Ui, edge: Edge, outer: Rect) -> bool {
-    let reach = ui.style().interaction.resize_grab_radius_side + HAIR;
-    let Some(origin) = ui.ctx().input(|input| input.pointer.press_origin()) else { return false };
-    let off = match edge {
-        Edge::Left => (origin.x - outer.right()).abs(),
-        Edge::Right => (origin.x - outer.left()).abs(),
-        Edge::Top => (origin.y - outer.bottom()).abs(),
-        Edge::Bottom => (origin.y - outer.top()).abs(),
-    };
-    off <= reach
-}

@@ -20,7 +20,7 @@ use qymcad_view::{
     Button, Latch, MiddleClick, Modifier, NavAction, NavRow, NavTable, Press, Sideways, Start, Wheel, nav_table,
     sheet_rows,
 };
-use qymcad_words::{SystemLocale, Words};
+use qymcad_words::Words;
 
 use crate::program::World;
 use crate::program::keys::GeneralAction;
@@ -100,7 +100,7 @@ pub(crate) fn article_blocks(world: &World, article: &Article<'_>, language: &He
     let words = Words::new(
         Arc::clone(&world.catalogue),
         &LanguageChoice::Chosen(language.code().clone()),
-        &SystemLocale::of_this_machine(),
+        &world.locale,
         world.words.style(),
     )
     .with_numbers(*world.words.numbers());

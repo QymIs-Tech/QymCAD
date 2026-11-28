@@ -65,6 +65,9 @@ pub(crate) struct World {
     pub(crate) store: SettingsStore,
     /// The catalogue the words are said from.
     pub(crate) catalogue: Arc<qymcad_words::Catalogue>,
+    /// The language of the system the program started on: what the words follow while the settings follow the
+    /// system, at the start and at every change of the language alike.
+    pub(crate) locale: qymcad_words::SystemLocale,
     /// The words of the interface.
     pub(crate) words: Words,
     /// The help articles.

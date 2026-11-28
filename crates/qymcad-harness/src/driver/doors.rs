@@ -29,11 +29,11 @@ pub enum DoorTaken {
     OffWindow,
 }
 
-/// The language the settings window was switched to, and where the one before stands in its list, so it is chosen
-/// back by its place whatever language the words are said in.
+/// The language the settings window was switched to, and where the choice before stands in its list - following the
+/// system, or a language - so it is chosen back by its place whatever language the words are said in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LanguageSwitch {
-    /// The place of the language before in the list of the row.
+    /// The place of the choice before in the list of the row: "Same as the system" or a language.
     pub before: usize,
     /// The place of the language chosen.
     pub chosen: usize,
@@ -221,10 +221,17 @@ impl Driver {
     pub fn switch_language(&mut self) -> Result<LanguageSwitch, DriverError> {
         let list = self.language_list()?;
         let shown = list.shown.clone();
-        let before = list.items.iter().position(|item| words_of(item) == Some(shown.as_str()));
-        let before = before.ok_or_else(|| DriverError::NoSuchWords { words: shown.clone() })?;
-        // The last language of the row other than the one spoken, never the way back to following the system.
         let follow = self.say(key!("settings-language-follow"));
+        // Chosen back: following the system when the settings follow it, else the language spoken; choosing the
+        // spoken language by its name while following would leave that language chosen.
+        let following = self
+            .harness()
+            .settings()
+            .is_some_and(|settings| settings.general.language == qymcad_phrase::LanguageChoice::FollowSystem);
+        let standing = if following { follow.clone() } else { shown.clone() };
+        let before = list.items.iter().position(|item| words_of(item) == Some(standing.as_str()));
+        let before = before.ok_or_else(|| DriverError::NoSuchWords { words: standing.clone() })?;
+        // The last language of the row other than the one spoken, never the way back to following the system.
         let chosen = list
             .items
             .iter()

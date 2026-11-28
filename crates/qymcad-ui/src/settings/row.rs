@@ -421,41 +421,12 @@ fn switch_row(ui: &mut Ui, value: &SettingValue, name: &str, hint: Option<&str>)
 }
 
 /// A language row: the languages of the catalogue side by side, each by its own name so that it is recognised by
-/// whoever does not read the current one. While the interface follows the system, the language it speaks is the one
-/// lit. The help's row starts with "as the interface", the default and the way back.
+/// whoever does not read the current one, after the way back to the default - the interface's row starts with "Same
+/// as the system", the help's with "as the interface". A language is lit only while it is chosen.
 fn language_row(ui: &mut Ui, value: &SettingValue, view: &SettingsView<'_>) -> Option<SettingValue> {
-    let words = view.words;
-    let help_languages = view.help_languages;
-    let languages = words.catalogue().languages();
     match value {
-        SettingValue::Language(current) => {
-            let mut picked = None;
-            for entry in languages {
-                let lit = match current {
-                    LanguageChoice::Chosen(code) => *code == entry.code,
-                    LanguageChoice::FollowSystem => *words.language() == entry.code,
-                };
-                if ui.selectable_label(lit, &entry.self_name).clicked() && !lit {
-                    picked = Some(SettingValue::Language(LanguageChoice::Chosen(entry.code)));
-                }
-            }
-            picked
-        }
-        SettingValue::HelpLanguage(current) => {
-            let mut picked = None;
-            let follow = *current == HelpLanguageChoice::AsInterface;
-            let said = words.say_key(key!("settings-help-lang-follow"));
-            if ui.selectable_label(follow, said).clicked() && !follow {
-                picked = Some(SettingValue::HelpLanguage(HelpLanguageChoice::AsInterface));
-            }
-            for entry in languages.iter().filter(|entry| help_languages.contains(&entry.code)) {
-                let lit = matches!(current, HelpLanguageChoice::Chosen(code) if *code == entry.code);
-                if ui.selectable_label(lit, &entry.self_name).clicked() && !lit {
-                    picked = Some(SettingValue::HelpLanguage(HelpLanguageChoice::Chosen(entry.code.clone())));
-                }
-            }
-            picked
-        }
+        SettingValue::Language(current) => interface_language_row(ui, current, view),
+        SettingValue::HelpLanguage(current) => help_language_row(ui, current, view),
         SettingValue::Number(_)
         | SettingValue::Choice(_)
         | SettingValue::Switch(_)
@@ -468,6 +439,41 @@ fn language_row(ui: &mut Ui, value: &SettingValue, view: &SettingsView<'_>) -> O
         | SettingValue::Profile(_)
         | SettingValue::Workbench(_) => None,
     }
+}
+
+/// The row of the language of the interface: "Same as the system" first, the factory choice and the way back to it
+/// once a language was picked, then every language of the catalogue.
+fn interface_language_row(ui: &mut Ui, current: &LanguageChoice, view: &SettingsView<'_>) -> Option<SettingValue> {
+    let words = view.words;
+    let mut picked = None;
+    let follow = *current == LanguageChoice::FollowSystem;
+    if ui.selectable_label(follow, words.say_key(key!("settings-language-follow"))).clicked() && !follow {
+        picked = Some(SettingValue::Language(LanguageChoice::FollowSystem));
+    }
+    for entry in words.catalogue().languages() {
+        let lit = matches!(current, LanguageChoice::Chosen(code) if *code == entry.code);
+        if ui.selectable_label(lit, &entry.self_name).clicked() && !lit {
+            picked = Some(SettingValue::Language(LanguageChoice::Chosen(entry.code)));
+        }
+    }
+    picked
+}
+
+/// The row of the language of the help: "as the interface" first, then the languages the help is written in.
+fn help_language_row(ui: &mut Ui, current: &HelpLanguageChoice, view: &SettingsView<'_>) -> Option<SettingValue> {
+    let words = view.words;
+    let mut picked = None;
+    let follow = *current == HelpLanguageChoice::AsInterface;
+    if ui.selectable_label(follow, words.say_key(key!("settings-help-lang-follow"))).clicked() && !follow {
+        picked = Some(SettingValue::HelpLanguage(HelpLanguageChoice::AsInterface));
+    }
+    for entry in words.catalogue().languages().iter().filter(|entry| view.help_languages.contains(&entry.code)) {
+        let lit = matches!(current, HelpLanguageChoice::Chosen(code) if *code == entry.code);
+        if ui.selectable_label(lit, &entry.self_name).clicked() && !lit {
+            picked = Some(SettingValue::HelpLanguage(HelpLanguageChoice::Chosen(entry.code.clone())));
+        }
+    }
+    picked
 }
 
 /// The width of the column of the names of rows, points: the controls of a page stand in one column after it, as in

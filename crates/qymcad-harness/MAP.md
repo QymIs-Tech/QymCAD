@@ -230,6 +230,11 @@ WHAT A CONTRACT LEAVES BEHIND: the state of the window a contract must leave as 
 - `impl FreshState`
   - `pub(super) fn of(driver: &Driver) -> FreshState` - The state of the window now.
   - `pub(super) fn left_by(&self, after: &FreshState) -> Vec<LeftOver>` - What `after` holds otherwise than this state, the one found.
+- `struct Between` - The settings a contract found and the ones it left.
+- `impl Between<'_>`
+  - `fn sections(&self) -> Vec<SectionId>` - The sections the settings left hold otherwise than the ones found, each workbench's by its code.
+  - `fn same(&self, section: &SectionId) -> bool` - Whether the section `section` stands alike in both.
+- `const OWN_SECTIONS: [SectionId; 8]` - The program's own sections of the settings, a workbench's aside.
 
 ## `qymcad_harness::contract`
 
@@ -451,7 +456,7 @@ THE DOORS A TOOL IS TAKEN BY, AND THE LANGUAGE CHANGED BETWEEN TWO GESTURES: a t
 
 - `const TITLE_HEIGHT: f32` - The height of the title line of a window of the shell, points: where its cross stands.
 - `pub enum DoorTaken` - What a door of a tool came to.
-- `pub struct LanguageSwitch` - The language the settings window was switched to, and where the one before stands in its list, so it is chosen back by its place whatever language the words are said in.
+- `pub struct LanguageSwitch` - The language the settings window was switched to, and where the choice before stands in its list - following the system, or a language - so it is chosen back by its place whatever language the words are said in.
 - `impl Driver`
   - `pub fn take_by(&mut self, tool: &ToolId, door: EntryDoor) -> Result<DoorTaken, DriverError>` - TAKE A TOOL BY ONE DOOR: the button of its command, its key, its name typed in the search of the commands, or its command chosen from the menu of its workbench.
   - `pub fn take_from_view_menu(&mut self, tool: &ToolId, over: &qymcad_tool::Aim) -> Result<DoorTaken, DriverError>` - TAKE A TOOL FROM THE MENU OF THE VIEW: a right click at `over`, the first of the ordinary picks of its contract, and its command chosen from the menu that opens - a command placed over that kind of pick, or over a piece.

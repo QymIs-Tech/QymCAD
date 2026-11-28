@@ -240,6 +240,7 @@ fn assemble(lifecycle: Arc<Lifecycle>, rest: Rest) -> Result<Program, StartFailu
             pool,
             store,
             catalogue,
+            locale: rest.locale,
             words,
             help,
             looks,

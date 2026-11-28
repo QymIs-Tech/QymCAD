@@ -338,6 +338,9 @@ struct Bench {
     host: Host,
     notes: Shared,
     screen: egui::Vec2,
+    /// A window of another layer laid over the panels, a button filling it, as a floating window of the program
+    /// stands over them; none when `None`.
+    over: Option<Rect>,
 }
 
 /// What a bench is built with.
@@ -365,6 +368,7 @@ impl Bench {
             host: Host { view: View, notes: Rc::clone(&notes) },
             notes,
             screen: SCREEN,
+            over: None,
         }
     }
 
@@ -376,7 +380,16 @@ impl Bench {
         let input =
             RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.screen)), events, ..RawInput::default() };
         let mut report = FrameReport::default();
-        let _output = self.ctx.run_ui(input, |ui| report = self.shell.frame(ui, &mut self.host));
+        let over = self.over;
+        let _output = self.ctx.run_ui(input, |ui| {
+            report = self.shell.frame(ui, &mut self.host);
+            if let Some(rect) = over {
+                egui::Area::new(egui::Id::new("over"))
+                    .order(egui::Order::Foreground)
+                    .fixed_pos(rect.min)
+                    .show(ui.ctx(), |ui| ui.add_sized(rect.size(), egui::Button::new("over")));
+            }
+        });
         report
     }
 

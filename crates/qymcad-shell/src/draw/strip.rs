@@ -4,7 +4,7 @@
 use egui::{Id, Rect, Ui};
 use qymcad_settings::PanelKey;
 
-use super::{Drawer, DrawnOver, HAIR, LaidOver, Pass, Placed, SIDE, StripAt, across_of, border_pressed, ground};
+use super::{Drawer, DrawnOver, HAIR, LaidOver, Pass, Placed, SIDE, StripAt, across_of, ground};
 use crate::ask::{ShellAsk, ShellRequest};
 use crate::layout::{Resize, ShellChange, Tabs};
 use crate::place::{Edge, Place, Separator, Size};
@@ -47,7 +47,7 @@ impl<A: ShellAsk> Drawer<'_, A> {
         let id = Id::new("shell-strip").with(edge).with(index);
         let frame = self.frame_of(&places, ui.style());
         let sizing = self.sizing(edge, &keys, &places, frame.total_margin().sum());
-        let held = held_of(ui, id, edge, sizing.give);
+        let held = held_of(ui, id, sizing.give);
         let mut panel = panel_at(edge, id);
         if let Some(across) = sizing.size {
             panel = sized(panel, across, held);
@@ -127,16 +127,21 @@ fn panel_at(edge: Edge, id: Id) -> egui::Panel {
     }
 }
 
-/// How the strip holds its thickness: where it stood last frame, a press begun on its border drags it.
-fn held_of(ui: &Ui, id: Id, edge: Edge, give: Give) -> Held {
+/// How the strip holds its thickness: its border dragged while the toolkit's own handle of that border answers a drag
+/// (or lets one go, the width it was let go at kept), else held at the thickness of the layout. The handle answers only
+/// a press its layer took: a press on the line of the border in a window over it, or past the ends of the handle, drags
+/// nothing.
+fn held_of(ui: &Ui, id: Id, give: Give) -> Held {
     if give == Give::Fixed {
         return Held::Fixed;
     }
-    let last = egui::containers::panel::PanelState::load(ui.ctx(), id).map(|state| state.outer_rect);
-    let dragged = last
-        .is_some_and(|outer| ui.ctx().input(|input| input.pointer.primary_down()) && border_pressed(ui, edge, outer));
+    let handle = ui.ctx().read_response(id.with(RESIZE_HANDLE));
+    let dragged = handle.is_some_and(|handle| handle.dragged() || handle.drag_stopped());
     if dragged { Held::Dragged } else { Held::Layout }
 }
+
+/// The toolkit's name of the handle a resizable panel is dragged by, under the panel's id.
+const RESIZE_HANDLE: &str = "__resize";
 
 /// The panel sized as it holds its thickness.
 fn sized(panel: egui::Panel, across: f32, held: Held) -> egui::Panel {

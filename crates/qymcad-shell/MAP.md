@@ -177,7 +177,8 @@ ONE STRIP OF THE SHELL: a panel of the toolkit at an edge, its thickness asked, 
   - `fn note_over(&mut self, edge: Edge, members: &[Tabs], outer: Rect)` - A strip over the view recorded, with the panels drawn in it.
   - `fn ask_across(&mut self, edge: Edge, members: &[Tabs], outer: Rect, size: Option<f32>)` - The thickness the strip was dragged to, asked of the layout on its first panel where it differs from the one asked.
 - `fn panel_at(edge: Edge, id: Id) -> egui::Panel` - The panel of the toolkit at `edge`.
-- `fn held_of(ui: &Ui, id: Id, edge: Edge, give: Give) -> Held` - How the strip holds its thickness: where it stood last frame, a press begun on its border drags it.
+- `fn held_of(ui: &Ui, id: Id, give: Give) -> Held` - How the strip holds its thickness: its border dragged while the toolkit's own handle of that border answers a drag (or lets one go, the width it was let go at kept), else held at the thickness of the layout.
+- `const RESIZE_HANDLE: &str` - The toolkit's name of the handle a resizable panel is dragged by, under the panel's id.
 - `fn sized(panel: egui::Panel, across: f32, held: Held) -> egui::Panel` - The panel sized as it holds its thickness.
 - `fn dressed(panel: egui::Panel, places: &[Place], frame: egui::Frame) -> egui::Panel` - The panel's ground at the opacity of its places, its line dropped where every place is bare.
 
@@ -234,7 +235,6 @@ THE SHELL DRAWN: the menu, the strips of each edge as the toolkit's panels, the 
 - `fn across_of(size: Size) -> Option<f32>` - The size across a strip a place registered, when it said one.
 - `fn ground(frame: egui::Frame, opacity: f32) -> egui::Frame` - THE GROUND OF A PLACE with its opacity.
 - `fn share_out(wants: &[Length], room: f32) -> Vec<f32>` - SHARE THE ROOM OF A STRIP: what was kept and what the content measured first, the rest equally among the panels that share, and the last panel takes whatever is left so the strip is filled to its end.
-- `fn border_pressed(ui: &Ui, edge: Edge, outer: Rect) -> bool` - Whether the press held now began on the inner border of the strip `outer` at `edge`, where its thickness is dragged: within the toolkit's reach of a resize handle of that line.
 
 ## `qymcad_shell::frame`
 

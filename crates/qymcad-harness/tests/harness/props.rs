@@ -409,35 +409,38 @@ fn from_a_face_on_a_plane_given_outright_waits_for_the_face() {
     assert!(faults.is_empty(), "from a face: {faults:#?}");
 }
 
-/// THE CARD OF A SKETCH SAYS WHAT ITS NODE'S LAST REBUILD SAID, under the Sketch workbench's own rows: the example's
-/// sketch whose face the released program found by place is opened rebuilt, the rebuild finds that face by its place
-/// again, and its card says so in the panel of the properties.
+/// THE CARD OF A SKETCH SAYS WHAT ITS NODE'S LAST REBUILD SAID, under the Sketch workbench's own rows: a sketch on the
+/// right wall of the block, the right side of the block's outline deleted and drawn again between the same corners
+/// with the outline open - the wall is made of another line, named after it, and stands where it stood - so the
+/// rebuild finds the sketch's face by its place, and its card says so in the panel of the properties.
 #[test]
 fn the_card_of_a_sketch_says_the_warning_of_its_node() {
-    use qymcad_doc::{AnyId, FeatureKind};
+    use qymcad_doc::{AnyId, FeatureCode};
+    use qymcad_math::Point2;
     let mut driver = start("sketch-card-warning");
-    let path = crate::tree_released::example(&driver, "QymBoxPc-Case.qcad");
-    driver.open(&path).expect("the example opens");
-    driver.settle().expect("the example is read");
-    let sketch_node = |driver: &Driver| {
-        driver
-            .harness()
-            .read(|read| {
-                read.doc()
-                    .timeline()
-                    .in_order()
-                    .find(|n| matches!(n.kind, FeatureKind::Sketch(s) if s.raw() == 11969))
-                    .cloned()
-            })
-            .flatten()
-            .expect("the sketch found by place")
-    };
-    let node = sketch_node(&driver);
-    for component in crate::tree_released::path_to(&driver, node.part.raw()).expect("the path to its part") {
-        driver.open_row(AnyId::Component(component)).expect("the component's row is double-clicked");
-        driver.settle().expect("the component is entered");
-    }
-    driver.select_row(AnyId::Node(node.id)).expect("the row of the sketch picked");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let outline = driver.last_node(Some(FeatureCode::Sketch)).expect("the outline of the block");
+    let tool = driver.tool("part", code!("sketch")).expect("the sketch tool");
+    driver.take(&tool).expect("the sketch taken");
+    driver.click_aim(&Aim::Face(Point3 { x: 40.0, y: 15.0, z: 5.0 })).expect("the right wall");
+    driver.settle().expect("the sketch on the wall");
+    driver.finish_open().expect("the sketch on the wall finished");
+    driver.settle().expect("settled");
+    let on_wall = driver.last_node(Some(FeatureCode::Sketch)).expect("the sketch on the wall");
+    assert_ne!(on_wall, outline, "GUARD: a sketch on the wall made");
+    // the outline open: the side deleted and drawn again land in one rebuild, when the outline is finished
+    driver.open_row(outline).expect("the outline opened");
+    driver.settle().expect("the outline open");
+    driver.select(&[Aim::Sheet(Point2 { x: 40.0, y: 15.0 })]).expect("the right side picked");
+    driver.key(egui::Key::Delete).expect("Delete");
+    driver.settle().expect("the side deleted");
+    let line = driver.tool("sketch", code!("line")).expect("the line tool");
+    let ends = vec![Aim::Sheet(Point2 { x: 40.0, y: 0.0 }), Aim::Sheet(Point2 { x: 40.0, y: 30.0 })];
+    driver.use_tool(&ToolUse::drawn(line, ends)).expect("the side drawn again");
+    driver.finish_open().expect("the outline finished");
+    driver.settle().expect("rebuilt");
+    let AnyId::Node(node) = on_wall else { panic!("GUARD: the sketch on the wall is a node, {on_wall:?}") };
+    driver.select_row(AnyId::Node(node)).expect("the row of the sketch picked");
     let view = driver.view().expect("the view").clear;
     let words = driver.say(key!("rebuild-found-by-place"));
     let in_card: Vec<_> = driver

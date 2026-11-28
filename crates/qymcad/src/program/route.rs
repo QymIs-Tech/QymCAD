@@ -497,7 +497,7 @@ impl Program {
                 let words = Words::new(
                     std::sync::Arc::clone(&self.world.catalogue),
                     &settings.general.language,
-                    &qymcad_words::SystemLocale::of_this_machine(),
+                    &self.world.locale,
                     self.world.words.style(),
                 )
                 .with_numbers(settings.general.numbers);
