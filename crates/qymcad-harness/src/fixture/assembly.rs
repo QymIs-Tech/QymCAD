@@ -170,12 +170,21 @@ pub(super) fn block_and_copy_in_assembly(driver: &mut Driver, setup: Setup) -> R
     Ok(())
 }
 
-/// A sketch of the assembly itself, a rectangle 40 x 30 on XY, finished; a new part, the sketch's row selected and
-/// extruded 10 into the part, as a person extrudes a skeleton sketch into a part.
+/// A sketch of a first part of the assembly, a rectangle 40 x 30 on XY, finished; a second part, that sketch's row
+/// selected and extruded 10 into the second, as a person extrudes the sketch of a part beside it. The assembly itself
+/// holds no sketch: no command draws one at its root.
 pub(super) fn sketch_of_assembly_extruded(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
     empty_assembly(driver, setup)?;
-    sketch_on(driver, plane_xy())?;
-    sized_rectangle(driver, Corners { from: Point2 { x: 0.0, y: 0.0 }, to: Point2 { x: 40.0, y: 30.0 } })?;
-    driver.finish_open()?;
-    part_in_assembly(driver, |driver| extrude(driver, 10.0))
+    part_in_assembly(driver, |driver| {
+        sketch_on(driver, plane_xy())?;
+        sized_rectangle(driver, Corners { from: Point2 { x: 0.0, y: 0.0 }, to: Point2 { x: 40.0, y: 30.0 } })?;
+        driver.finish_open()
+    })?;
+    // the second part, "In context" on so that the first is shown beside it, its sketch's row reached in the tree
+    part_in_assembly(driver, |driver| {
+        let switch = driver.say(key!("wb-in-context"));
+        driver.press_words(&switch)?;
+        driver.settle()?;
+        extrude(driver, 10.0)
+    })
 }

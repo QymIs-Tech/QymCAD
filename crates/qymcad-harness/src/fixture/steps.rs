@@ -287,8 +287,8 @@ pub(crate) fn height_dimension(driver: &mut Driver, corners: Corners, height: f6
     dimension(driver, Point2 { x: from.x.max(to.x), y: along }, Side::Right, height)
 }
 
-/// EXTRUDE the last sketch made by `length`: its row selected in the tree, the extrusion taken (a sketch selected
-/// before the take gives its every region at once), the length typed.
+/// EXTRUDE the last sketch made by `length`: its row selected in the tree, the extrusion taken (a sketch of one closed
+/// contour selected before the take gives it at once; of several, none is taken), the length typed.
 pub(crate) fn extrude(driver: &mut Driver, length: f64) -> Result<(), DriverError> {
     let sketch = driver.last_node(Some(qymcad_doc::FeatureCode::Sketch))?;
     driver.select_row(sketch)?;

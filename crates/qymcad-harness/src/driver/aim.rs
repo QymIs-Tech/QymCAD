@@ -127,6 +127,12 @@ impl Driver {
         if self.dragging() {
             return self.lead_to(aim);
         }
+        // a button laid in a folded section ("More options") is reached by opening the section first
+        if let Aim::Press(press) = aim {
+            self.open_section_holding(
+                |cell| matches!(cell, qymcad_tool::BoxCell::Option(qymcad_tool::BoxOption::Press(key)) if key == press),
+            )?;
+        }
         let at = self.aim(aim)?;
         self.click(at)
     }

@@ -70,6 +70,19 @@ LIGHT_CRATES = ("every crate's own checks but the window's", ["python3", "tools/
 CHECK_TIMES = os.path.join(ROOT, "target", "gate-check-times.tsv")
 # A CHECK STILL RUNNING AFTER THIS is stopped and red: once a check of a parallel run hung 44 min with no CPU.
 CHECK_TIMEOUT_S = 1200
+# A SHARE OF THE CONTRACTS OF THE TOOLS runs 7 to 8 tools of 5 to 9 min each under a full pool: every one of the 12
+# stood stopped at 1200 s with 3 to 4 tools done (the load 32 to 62 on 20 threads), the whole run of the contracts
+# 4153.6 s when cargo ran its shares alone. A share holds this long before it is stopped.
+CONTRACT_SHARE = "every_registered_tool_passes_its_contract_points_share_"
+CONTRACT_TIMEOUT_S = 5400
+
+
+def timeout_of(names):
+    """How long the process of the checks `names` may run before it is stopped: a share of the contracts of the tools
+    its own long ceiling, every other check the ceiling against a hang."""
+    return CONTRACT_TIMEOUT_S if any(n.startswith(CONTRACT_SHARE) for n in names) else CHECK_TIMEOUT_S
+
+
 # THE QUICK CHECKS GO IN BATCHES. A process a check pays the start of its program every time - the libraries of OCCT
 # loaded, the fonts and the words read. A check that took less than `QUICK_S` the run before is run with others of its
 # program in one process, a batch of about `BATCH_S`; a slow check and one never timed still run alone.
@@ -230,14 +243,15 @@ def run_job(job):
     so is every check of a process that ended badly with no list of its failures."""
     prog = job.checks[0].prog
     began = time.time()
+    ceiling = timeout_of([c.name for c in job.checks])
     try:
         out = subprocess.run(
             [prog.exe, "--exact"] + [c.name for c in job.checks] + ["--test-threads=1"],
-            cwd=prog.crate_dir, capture_output=True, text=True, env=check_env(prog), timeout=CHECK_TIMEOUT_S,
+            cwd=prog.crate_dir, capture_output=True, text=True, env=check_env(prog), timeout=ceiling,
         )
         said, ended_well = out.stdout + out.stderr, out.returncode == 0
     except subprocess.TimeoutExpired as e:
-        said, ended_well = f"{e.stdout or ''}{e.stderr or ''}\nstopped: still running after {CHECK_TIMEOUT_S} s", False
+        said, ended_well = f"{e.stdout or ''}{e.stderr or ''}\nstopped: still running after {ceiling} s", False
     share = (time.time() - began) / len(job.checks)
     states = states_of([c.name for c in job.checks], said, ended_well)
     return [(c.key, c.name, share, states[c.name], said) for c in job.checks]
@@ -476,6 +490,9 @@ def self_test():
         if got != want:
             wrong.append(f"{what}: {got!r}, not {want!r}")
 
+    expect("a share of the contracts holds its own ceiling", timeout_of([CONTRACT_SHARE + "07"]), CONTRACT_TIMEOUT_S)
+    expect("any other check the ceiling against a hang", timeout_of(["delete::a_part_stays_drawn"]), CHECK_TIMEOUT_S)
+    expect("a batch with a share in it the share's", timeout_of(["a", CONTRACT_SHARE + "00"]), CONTRACT_TIMEOUT_S)
     gb = 1024
     expect("the owner's desktop, 20 threads, under the cap of 16 GB", pick_threads(Machine(20, 16 * gb, True), None).threads, 18)
     expect("a runner of the CI, 4 threads, 15 GB", pick_threads(Machine(4, 15 * gb, False), None).threads, 4)

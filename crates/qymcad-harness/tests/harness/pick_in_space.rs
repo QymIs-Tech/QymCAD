@@ -291,19 +291,20 @@ fn built_beside(driver: &Driver, part: qymcad_doc::Id<qymcad_doc::ComponentRec>)
         .expect("the program runs")
 }
 
-/// A SKETCH OF THE ASSEMBLY EXTRUDED INTO A PART IS LISTED ON ITS CARD AND BROKEN BY ITS CROSS: the rectangle of the
-/// assembly extruded 10 into a new part - the part holds one reference, to that sketch, and its card lists it as a
-/// sketch of the assembly; the cross beside the row pressed, the part holds none, its extrusion is built and reads no
+/// A SKETCH OF THE ASSEMBLY EXTRUDED INTO A PART IS LISTED ON ITS CARD AND BROKEN BY ITS CROSS: the rectangle of a
+/// first part extruded 10 into a second - the second holds one reference, to that sketch, and its card lists it as a
+/// sketch of the first; the cross beside the row pressed, the part holds none, its extrusion is built and reads no
 /// sketch of another component.
 #[test]
 fn a_sketch_of_the_assembly_extruded_into_a_part_is_listed_on_its_card_and_broken_by_its_cross() {
     let mut driver = crate::start("sketch-beside-card");
     Fixture::SketchOfAssemblyExtrudedIntoAPart.build(&mut driver).expect("the sketch extruded into a part");
-    let part = *parts(&driver).first().expect("the part");
+    let first = *parts(&driver).first().expect("the part of the sketch");
+    let part = *parts(&driver).get(1).expect("the part extruded into");
     let before = built_beside(&driver, part);
     driver.select_row(AnyId::Component(part)).expect("the part selected");
     driver.settle().expect("the card shows");
-    let root = driver.harness().read(|read| qymcad_doc::display_name(&read.doc(), AnyId::Component(read.doc().root())));
+    let root = driver.harness().read(|read| qymcad_doc::display_name(&read.doc(), AnyId::Component(first)));
     let row = root.map(|name| {
         driver
             .harness()

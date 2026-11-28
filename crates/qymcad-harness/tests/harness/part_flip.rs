@@ -205,14 +205,14 @@ fn a_click_on_the_arrow_of_the_first_leg_flips_its_edge_and_a_second_click_lets_
 }
 
 /// A CHAMFER THE KERNEL REFUSES STILL SHOWS THE ARROW OF ITS FIRST LEG AND FLIPS BY IT: the top front edge of the block
-/// bevelled 15 on its first face and 1 on its second - 15 past the 10 of the front - is refused by the kernel, the arrow
-/// of the first leg stands laid at the refusal, and clicked it flips the edge, as it does on a chamfer built; clicked
-/// again it sets it back.
+/// bevelled 12 on both faces - 12 past the 10 of the front, as the refusal lighting its edge measures it - is refused
+/// by the kernel, the arrow of the first leg stands laid at the refusal, and clicked it flips the edge, as it does on a
+/// chamfer built; clicked again it sets it back.
 #[test]
 fn a_chamfer_the_kernel_refuses_still_shows_the_arrow_of_its_first_leg_and_flips_by_it() {
     let mut driver = chamfer_picked("chamfer-refused-arrow");
-    driver.type_field(&FieldKey::of(code!("leg")), "15").expect("the leg typed");
-    driver.type_field(&FieldKey::of(code!("leg2")), "1").expect("the second leg typed");
+    driver.type_field(&FieldKey::of(code!("leg")), "12").expect("the leg typed");
+    driver.type_field(&FieldKey::of(code!("leg2")), "12").expect("the second leg typed");
     driver.settle().expect("the trial answered");
     driver.frames_seen(FRAMES_AFTER, |_| {});
     let turned = SlotKey::of(code!("turned-edges"));

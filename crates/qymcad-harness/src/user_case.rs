@@ -455,7 +455,12 @@ fn inner_rounded(driver: &mut Driver) -> Result<StepKind, DriverError> {
         Switched {
             picks: vec![front],
             values: vec![Typed::number(code!("radius"), 0.5)],
-            switches: vec![switch(code!("tangent"), qymcad_tool::Lit::On)],
+            // the rule over the whole housing, not over the faces picked alone, which the rounding of the floor
+            // before it left on: the rounding remembers its switches between takes
+            switches: vec![
+                switch(code!("rule-on-faces"), qymcad_tool::Lit::Off),
+                switch(code!("tangent"), qymcad_tool::Lit::On),
+            ],
             modes: vec![
                 mode_of(qymcad_tool::ModeKey::of(code!("edges-by")), code!("edges-inner")),
                 mode_of(qymcad_tool::ModeKey::of(code!("by")), code!("by-radius")),

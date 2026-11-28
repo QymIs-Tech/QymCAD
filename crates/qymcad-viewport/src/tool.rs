@@ -19,9 +19,9 @@ use crate::ToolHandles;
 /// The width of the outline of a preview body, points.
 const PREVIEW_LINE: f64 = 1.6;
 
-/// THE OVERLAYS OF THE TOOL IN HAND: the picks it holds lit in `scene` ([`held_picks_overlays`]), its inputs, the
-/// ghost of the pointer, the outline of the previewed body and its handles, laid as `handles` (made by
-/// [`ToolHandles::lay`] for the camera of the frame and handed to the pick too).
+/// THE OVERLAYS OF THE TOOL IN HAND: the fill and outline of the previewed body, over them the picks it holds lit in
+/// `scene` ([`held_picks_overlays`]), its inputs and the ghost of the pointer, then its handles, laid as `handles`
+/// (made by [`ToolHandles::lay`] for the camera of the frame and handed to the pick too).
 #[must_use]
 pub fn tool_overlays(
     scene: &qymcad_scene::Scene,
@@ -29,11 +29,10 @@ pub fn tool_overlays(
     handles: &Arc<ToolHandles>,
     sag: qymcad_math::Length,
 ) -> OverlayList {
-    let mut list = held_picks_overlays(scene, view, sag);
-    list.items.extend(view.derived.inputs.items.iter().cloned());
-    if let Some(ghost) = view.follow.ghost() {
-        list.items.extend(ghost.items.iter().cloned());
-    }
+    // THE PREVIEW FIRST, THE PICKS OVER IT: the fill of the new faces lies on top of the body at the cover of a trial
+    // (110 of 255), and under it the line of an edge picked, of another set or of the row under the pointer reads in
+    // no colour of its own - the front edge of a block rounded in two sets, its strip over the line of its corner
+    let mut list = OverlayList::default();
     match view.preview {
         Some(Preview::Body(body)) => {
             // laid in the frame of the part, placed where the part stands
@@ -42,6 +41,11 @@ pub fn tool_overlays(
             list.items.extend(outline(&body.trial.built, space));
         }
         Some(Preview::Refused(_) | Preview::Pending | Preview::Shown | Preview::Nothing) | None => {}
+    }
+    list.items.extend(held_picks_overlays(scene, view, sag).items);
+    list.items.extend(view.derived.inputs.items.iter().cloned());
+    if let Some(ghost) = view.follow.ghost() {
+        list.items.extend(ghost.items.iter().cloned());
     }
     // the ghost of a rounding the kernel refused, where it would run, while the refusal stands
     list.items.extend(view.ghost.and_then(crate::ghost::ghost_overlay));

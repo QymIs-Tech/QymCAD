@@ -215,6 +215,9 @@ fn a_part_stays_drawn_after_any_of_its_roundings_is_deleted() {
     let mut driver = start("delete-rounding");
     let example = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/test_fillet_new.qcad");
     let copy = driver.home().file("test_fillet_new.qcad");
+    if let Some(folder) = copy.parent() {
+        std::fs::create_dir_all(folder).expect("the folder of the copy");
+    }
     std::fs::copy(&example, &copy).expect("the example copied");
     driver.open(&copy).expect("the example opens");
     driver.settle().expect("the program comes to rest");

@@ -125,8 +125,8 @@ pub enum Fixture {
     /// Two plates of a file brought by the Insert command, the second a copy of the first 30 along X, a pin on the
     /// first, and a block 60 along X.
     BlockAndCopyInAssembly,
-    /// A sketch of the assembly itself, a rectangle 40 x 30 on XY, extruded 10 into a new part of it: the part's body
-    /// built from a sketch beside it, held by a reference to the sketch.
+    /// A sketch of a first part of an assembly, a rectangle 40 x 30 on XY, extruded 10 into a second part: the second's
+    /// body built from a sketch beside it, held by a reference to the sketch.
     SketchOfAssemblyExtrudedIntoAPart,
 }
 

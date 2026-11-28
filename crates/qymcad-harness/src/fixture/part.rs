@@ -66,12 +66,11 @@ pub(super) fn block_with_hole(driver: &mut Driver, setup: Setup) -> Result<(), D
 pub(super) fn plate_with_bosses(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
     new_part(driver, setup)?;
     block(driver, Corners { from: Point2 { x: 0.0, y: 0.0 }, to: Point2 { x: 60.0, y: 40.0 } }, 10.0)?;
-    sketch_on(driver, plane_xy())?;
+    // each boss a sketch of its own: a sketch of several closed contours takes none of them at once
     for centre in [Point2 { x: 0.0, y: 0.0 }, Point2 { x: 60.0, y: 0.0 }, Point2 { x: 30.0, y: 40.0 }] {
-        circle(driver, centre, 8.0)?;
+        cylinder(driver, Round { centre, radius: 8.0 }, 20.0)?;
     }
-    driver.finish_open()?;
-    extrude(driver, 20.0)
+    Ok(())
 }
 
 /// The block with a boss 20 x 10 x 10 on its top at (10, 10) and a bore 4 across, 15 deep, down the middle of the boss.

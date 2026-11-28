@@ -14,9 +14,9 @@ impl Driver {
         self.open_section_holding(|cell| matches!(cell, BoxCell::Field(f) if f.key == *field))
     }
 
-    /// OPEN THE SECTION OF THE BOX holding a cell `holds` takes, by its title, when it stands folded: a field or a
-    /// switch laid in a folded section is reached as a person reaches it, by opening the section first.
-    pub(super) fn open_section_holding(&mut self, holds: impl Fn(&BoxCell) -> bool) -> Result<(), DriverError> {
+    /// OPEN THE SECTION OF THE BOX holding a cell `holds` takes, by its title, when it stands folded: a field, a
+    /// switch or a button laid in a folded section is reached as a person reaches it, by opening the section first.
+    pub(crate) fn open_section_holding(&mut self, holds: impl Fn(&BoxCell) -> bool) -> Result<(), DriverError> {
         let title = self.harness().held(|tool| {
             let at = tool
                 .spec

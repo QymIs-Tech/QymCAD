@@ -14,14 +14,14 @@ use crate::start;
 
 mod origins;
 
-/// The middle of the top front edge of the first block of the fixtures (40 x 30 x 10 at the origin).
-const FIRST_TOP_FRONT: Point3 = Point3 { x: 20.0, y: 0.0, z: 10.0 };
+/// The middle of the top of the first block of the fixtures (40 x 30 x 10 at the origin).
+const FIRST_TOP: Point3 = Point3 { x: 20.0, y: 15.0, z: 10.0 };
 
-/// The radius the first block's top front edge is rounded by, mm: well within the block's 10 of height.
-const ROUND: f64 = 4.0;
+/// The wall the first block is shelled to, opened at its top, mm: well within the block's 10 of height.
+const WALL: f64 = 3.0;
 
-/// The height the block is cut down to so that the rounding fails, mm: less than the radius of the rounding, so no
-/// rounding of 4 fits the edge of a block 2 high.
+/// The height the block is cut down to so that the shell fails, mm: under the wall, so no wall of 3 stands inside a
+/// block 2 high (a rounding of the edge of so low a block rolls on its far edge and builds).
 const LOW: f64 = 2.0;
 
 /// How the view shows the bodies of `part`: the standing of each of its items in the scene; empty when none is shown.
@@ -65,10 +65,10 @@ fn seen(standings: &[Standing]) -> Seen {
 }
 
 /// A PART WHOSE LAST OPERATION FAILED IS SHOWN WHERE A PART IS SHOWN, AND ONLY THERE. Reported behaviour: with "In
-/// context" off, the body of a part whose rounding failed was still drawn as a ghost from inside every other part,
-/// and with the part's tick off it was still drawn. The two blocks of an assembly, the first's top front edge rounded
-/// and then its block cut too low for the rounding, beside an empty second part: seen from the top, from inside the
-/// second part with "In context" off and on, and from the top with the first part's tick off.
+/// context" off, the body of a part whose rounding failed was still drawn as a ghost from inside every other part, and
+/// with the part's tick off it was still drawn. The two blocks of an assembly, the first shelled 3 from its top and
+/// then its block cut too low for the shell, beside an empty second part: seen from the top, from inside the second
+/// part with "In context" off and on, and from the top with the first part's tick off.
 #[test]
 fn a_part_whose_last_operation_failed_is_shown_only_where_a_part_is() {
     let mut driver = start("part-broken-ghost");
@@ -78,12 +78,12 @@ fn a_part_whose_last_operation_failed_is_shown_only_where_a_part_is() {
     let [first, second] = crate::assembly::parts(&driver)[..] else { panic!("the assembly holds two parts") };
 
     driver.open_row(AnyId::Component(first)).expect("the first part is stepped into");
-    let fillet = driver.tool("part", code!("fillet")).expect("the rounding tool");
-    let rounded = ToolUse::of(fillet, vec![Aim::Edge(FIRST_TOP_FRONT)], vec![Typed::number(code!("radius"), ROUND)]);
-    driver.use_tool(&rounded).expect("the top front edge is rounded");
+    let shell = driver.tool("part", code!("shell")).expect("the shell tool");
+    let walled = ToolUse::of(shell, vec![Aim::Face(FIRST_TOP)], vec![Typed::number(code!("thickness"), WALL)]);
+    driver.use_tool(&walled).expect("the block is shelled from its top");
     assert!(
-        matches!(outcome_of(&mut driver, FeatureCode::Fillet), Some(NodeOutcome::Built)),
-        "setup: the rounding is built"
+        matches!(outcome_of(&mut driver, FeatureCode::Shell), Some(NodeOutcome::Built)),
+        "setup: the shell is built"
     );
     let extrusion = driver.last_node(Some(FeatureCode::Prism)).expect("the extrusion");
     driver.open_row(extrusion).expect("the extrusion is reopened");
@@ -93,9 +93,9 @@ fn a_part_whose_last_operation_failed_is_shown_only_where_a_part_is() {
     let AnyId::Node(prism) = extrusion else { panic!("the extrusion is a node") };
     let extent = driver.harness().read(|read| format!("{:?}", read.doc().node(prism).map(|node| &node.kind)));
     assert!(
-        matches!(outcome_of(&mut driver, FeatureCode::Fillet), Some(NodeOutcome::Failed { .. })),
-        "setup: the rounding fails on the low block: {:?}; the extrusion {extent:?}; told {:?}",
-        outcome_of(&mut driver, FeatureCode::Fillet),
+        matches!(outcome_of(&mut driver, FeatureCode::Shell), Some(NodeOutcome::Failed { .. })),
+        "setup: the shell fails on the low block: {:?}; the extrusion {extent:?}; told {:?}",
+        outcome_of(&mut driver, FeatureCode::Shell),
         driver.harness().told().into_iter().map(|told| told.words).collect::<Vec<_>>()
     );
     let inside = seen(&standing_of(&mut driver, first));

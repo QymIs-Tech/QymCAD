@@ -695,7 +695,7 @@ THE FIXTURES OF THE ASSEMBLY'S CONTRACTS: a new assembly and its parts, each mad
 - `fn inserted(driver: &mut Driver, name: &str, bytes: &[u8]) -> Result<(), DriverError>` - A file brought into the assembly worked in by its Insert command, as released: the command puts up the chooser, the file is chosen, and the window about how it lands (its unit, its scale) is taken as it stands.
 - `const INSERT_ASKS: usize` - The most windows an insert puts up before the file lands: its unit and its scale, and one more for good measure.
 - `pub(super) fn block_and_copy_in_assembly(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - A block 60 along X, then the plates of a file inserted by the Insert command - the second a copy of the first, as the file repeats its product - the view fitted to all of it, and the copy stepped into as a person steps down, by the row of the file's assembly and then by its own row, where the row of the copy's node stands in the tree.
-- `pub(super) fn sketch_of_assembly_extruded(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - A sketch of the assembly itself, a rectangle 40 x 30 on XY, finished; a new part, the sketch's row selected and extruded 10 into the part, as a person extrudes a skeleton sketch into a part.
+- `pub(super) fn sketch_of_assembly_extruded(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - A sketch of a first part of the assembly, a rectangle 40 x 30 on XY, finished; a second part, that sketch's row selected and extruded 10 into the second, as a person extrudes the sketch of a part beside it.
 
 ## `qymcad_harness::fixture`
 
@@ -817,7 +817,7 @@ THE PERSON'S STEPS THE FIXTURES ARE MADE OF: a sketch opened on a plane or a fac
 - `struct Span` - The ends of a side along one axis.
 - `const ON_AN_AXIS: f64` - How near an axis of the sheet the middle of a side stands on it, in mm: the reach of a guide, 6 points, is under a millimetre at the scale a fixture's sketch opens at.
 - `pub(crate) fn height_dimension(driver: &mut Driver, corners: Corners, height: f64) -> Result<(), DriverError>` - THE HEIGHT of the rectangle drawn between `corners` given `height` by a dimension laid right of its right side.
-- `pub(crate) fn extrude(driver: &mut Driver, length: f64) -> Result<(), DriverError>` - EXTRUDE the last sketch made by `length`: its row selected in the tree, the extrusion taken (a sketch selected before the take gives its every region at once), the length typed.
+- `pub(crate) fn extrude(driver: &mut Driver, length: f64) -> Result<(), DriverError>` - EXTRUDE the last sketch made by `length`: its row selected in the tree, the extrusion taken (a sketch of one closed contour selected before the take gives it at once; of several, none is taken), the length typed.
 - `pub(crate) fn block(driver: &mut Driver, corners: Corners, height: f64) -> Result<(), DriverError>` - A BLOCK of the part worked in: a sketch on XY of the sized rectangle between `corners`, finished, its region extruded `height`.
 - `pub(crate) fn cylinder(driver: &mut Driver, round: Round, height: f64) -> Result<(), DriverError>` - A CYLINDER of the part worked in: a circle on XY, finished, extruded `height`.
 - `pub(crate) fn hole(driver: &mut Driver, at: Point3, size: HoleSize) -> Result<(), DriverError>` - DRILL A HOLE of `size` into the face seen through `at`.
@@ -901,7 +901,7 @@ THE SECTIONS AND THE SETS OF THE BOX OF THE TOOL IN HAND, as a person reaches th
 
 - `impl Driver`
   - `pub(super) fn open_section_of(&mut self, field: &FieldKey) -> Result<(), DriverError>` - OPEN THE SECTION OF THE BOX that holds `field`, by its title, when it stands folded: a person opens it to reach the field.
-  - `pub(super) fn open_section_holding(&mut self, holds: impl Fn(&BoxCell) -> bool) -> Result<(), DriverError>` - OPEN THE SECTION OF THE BOX holding a cell `holds` takes, by its title, when it stands folded: a field or a switch laid in a folded section is reached as a person reaches it, by opening the section first.
+  - `pub(crate) fn open_section_holding(&mut self, holds: impl Fn(&BoxCell) -> bool) -> Result<(), DriverError>` - OPEN THE SECTION OF THE BOX holding a cell `holds` takes, by its title, when it stands folded: a field, a switch or a button laid in a folded section is reached as a person reaches it, by opening the section first.
   - `pub fn new_set(&mut self) -> Result<(), DriverError>` - OPEN A NEW SET of the values of a slot of the tool in hand: "+" under the rows of its sets pressed, so the values picked from now on go into it.
 
 ## `qymcad_harness::person::modes`
