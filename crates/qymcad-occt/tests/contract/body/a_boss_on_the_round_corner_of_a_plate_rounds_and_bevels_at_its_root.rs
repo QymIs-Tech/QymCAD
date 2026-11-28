@@ -5,7 +5,8 @@
 //! ends stand where that cylinder runs on, tangent, into the flat sides of the plate. The union stays within the
 //! tolerance held; the roots round at R0.5 to R3 and bevel at 0.5 to 2, and the part shells 2 from the top of each
 //! boss, the part turned every 30 deg about the origin so that the seams of the bosses stand on every share of their
-//! roots, the body sound, the blend ending against the sides.
+//! roots, the body sound, a rounding kept on its edge running out along the top edges of the sides tangent to it, a
+//! bevel ending against them.
 
 use std::f64::consts::TAU;
 
@@ -131,9 +132,10 @@ enum Like {
     Row { at: usize },
 }
 
-/// How far two volumes a root's roundings come to may stand apart, mm^3: the same rounding built two ways, its faces
-/// approximated alike.
-const LIKE_WITHIN: f64 = 1e-3;
+/// How far two volumes a root's roundings come to may stand apart, mm^3: the same rounding built two ways, the faces
+/// where it runs out along the top edge of a side laid within 0.008 mm of the envelope of the balls each time - a
+/// rounding by its chord stands up to 0.0103 off the row `rounded` at R1, turned 0 deg.
+const LIKE_WITHIN: f64 = 0.02;
 
 /// How far the volume a bevel adds may stand off the one worked out, mm^3: the sum integrated by Simpson's rule.
 const ADDED_WITHIN: f64 = 0.05;
