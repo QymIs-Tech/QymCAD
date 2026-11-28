@@ -339,9 +339,10 @@ fn a_second_set_filled_from_the_menu_again_keeps_its_own_radius() {
 }
 
 /// A SET FILLED FROM THE MENU IS RECORDED BY ITS DESCRIPTION AND REOPENS WITH ITS EDGES: the top front edge picked,
-/// "Radius per edge" ticked, its radius 3; a new set given the seam of the top and the back from the menu, its radius
-/// 2; Enter records the front by its pick and the seam by the description of the two faces at 2, so the set follows the
-/// part; the node reopened holds both edges again, the seam in its own set at 2, and applied again records it so.
+/// "Radius per edge" ticked, its radius 3; a new set given the seam of the top and the right side from the menu (the
+/// back stands hidden in the home view), its radius 2; Enter records the front by its pick and the seam by the
+/// description of the two faces at 2, so the set follows the part; the node reopened holds both edges again, the seam
+/// in its own set at 2, and applied again records it so.
 #[test]
 fn a_set_filled_from_the_menu_is_recorded_by_its_description_and_reopens_with_its_edges() {
     let mut driver = start("fillet-set-described");
@@ -355,7 +356,7 @@ fn a_set_filled_from_the_menu_is_recorded_by_its_description_and_reopens_with_it
     let radius = FieldKey::of(code!("edge-radius"));
     driver.type_item(&ItemField { field: radius.clone(), item: 0 }, "3").expect("the front's radius");
     driver.new_set().expect("a new set");
-    seam_from_the_menu(&mut driver, BACK);
+    seam_from_the_menu(&mut driver, RIGHT);
     driver.type_item(&ItemField { field: radius, item: 1 }, "2").expect("the seam's radius");
     driver.enter().expect("Enter");
     driver.settle().expect("settled");

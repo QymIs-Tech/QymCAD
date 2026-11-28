@@ -483,11 +483,10 @@ impl<'a> Rules<'a> {
             return Shown::Yes(Standing::Own);
         }
         let Some(owner) = self.view.node(node).map(|n| n.part) else { return Shown::No(HiddenBecause::Gone) };
-        let nest = Nest { inner: owner, outer: self.context };
-        if self.view.components().within(nest) {
-            return self.chain(nest, Standing::Own);
-        }
-        Shown::No(HiddenBecause::OutsideContext { context: self.context })
+        // inside the context its own; A SKETCH OF A NEIGHBOUR stands beside the part worked in as the neighbour's bodies
+        // do: a ghost with "In context" on, so a region of it is picked into an extrusion of this part (the sketch held
+        // by a reference), and hidden while a sketch is open but where that sketch lies on the neighbour's face
+        self.placed(owner)
     }
 
     /// The rule for a datum: shown in its own component and from every assembly its part stands in, as the part's body

@@ -695,7 +695,7 @@ THE FIXTURES OF THE ASSEMBLY'S CONTRACTS: a new assembly and its parts, each mad
 - `fn inserted(driver: &mut Driver, name: &str, bytes: &[u8]) -> Result<(), DriverError>` - A file brought into the assembly worked in by its Insert command, as released: the command puts up the chooser, the file is chosen, and the window about how it lands (its unit, its scale) is taken as it stands.
 - `const INSERT_ASKS: usize` - The most windows an insert puts up before the file lands: its unit and its scale, and one more for good measure.
 - `pub(super) fn block_and_copy_in_assembly(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - A block 60 along X, then the plates of a file inserted by the Insert command - the second a copy of the first, as the file repeats its product - the view fitted to all of it, and the copy stepped into as a person steps down, by the row of the file's assembly and then by its own row, where the row of the copy's node stands in the tree.
-- `pub(super) fn sketch_of_assembly_extruded(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - A sketch of a first part of the assembly, a rectangle 40 x 30 on XY, finished; a second part, that sketch's row selected and extruded 10 into the second, as a person extrudes the sketch of a part beside it.
+- `pub(super) fn sketch_of_a_neighbour_extruded(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - A sketch of a first part of the assembly, a rectangle 40 x 30 on XY, finished; a second part, "In context" on, the extrusion taken with nothing selected and the rectangle's region clicked in the view, extruded 10 into the second, as a person extrudes the sketch of a part beside it.
 
 ## `qymcad_harness::fixture`
 

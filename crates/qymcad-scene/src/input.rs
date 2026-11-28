@@ -184,8 +184,8 @@ pub enum Neighbours {
     /// Not drawn: the context stands alone.
     #[default]
     Hidden,
-    /// Drawn as ghosts: the parts of the assembly the context stands in, and the datums of the assemblies above it,
-    /// so they can be referred to.
+    /// Drawn as ghosts: the parts of the assembly the context stands in with their sketches, and the datums of the
+    /// assemblies above it, so they can be referred to.
     Ghosted,
 }
 

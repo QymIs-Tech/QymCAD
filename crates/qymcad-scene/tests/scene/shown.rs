@@ -2,7 +2,7 @@
 //! of an assembly above it hide its sketches; a part whose last node failed is shown where a part is shown and only
 //! there; a neighbour is a ghost, and a selected ghost is painted as selected and still drawn see-through; a sketch is
 //! hidden by its own tick alone, the open sketch is shown whatever its tick, and the switch of the outlines leaves only
-//! the sketches in hand.
+//! the sketches in hand; a sketch of a neighbour is a ghost in context and hidden out of it.
 
 use qymcad_doc::{
     AnyId, BodyRef, Combine, ComponentRec, Extent, FeatureField, FeatureKind, FeatureValue, FilletFeature, Id, ItemRef,
@@ -495,6 +495,56 @@ fn a_body_is_hidden_by_its_own_tick_and_shown_again_by_it() {
     let _shown = bench.run(&tick(Visibility::Shown));
     if of_part(&bench.scene(&ask, &mut cache), part).is_empty() {
         failures.push("its tick back on: the body is not drawn".to_owned());
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A SKETCH OF A NEIGHBOUR STANDS BESIDE THE PART WORKED IN AS ITS BODIES DO: a rectangle sketched in a first part, seen
+/// from inside a second - a ghost with the neighbours shown, so a region of it is picked into an extrusion of the second;
+/// hidden with the neighbours hidden, while a sketch of the second is open, and with the first part hidden by its tick.
+#[test]
+fn a_sketch_of_a_neighbour_is_a_ghost_in_context_and_hidden_out_of_it() {
+    let mut bench = Bench::new("shown-neighbour-sketch");
+    let root = bench.root();
+    let first = bench.component(Kind::Part, root, Placement::IDENTITY);
+    let second = bench.component(Kind::Part, root, Placement::IDENTITY);
+    bench.enter_through(&[first]);
+    let beside = bench.sketch();
+    bench.rect(beside, Rect { centre: Point2 { x: 20.0, y: 15.0 }, half: Vec2 { x: 20.0, y: 15.0 } });
+    bench.enter_through(&[second]);
+    let own = bench.sketch();
+    let inside = |neighbours, editing| ViewAsk {
+        context: Some(ContextPath::through(vec![second])),
+        show: ShowRules { neighbours, ..ShowRules::default() },
+        editing,
+        ..ViewAsk::default()
+    };
+    let mut failures = Vec::new();
+    let ghosted = bench.shown(&inside(Neighbours::Ghosted, Editing::Nothing), sketch_item(beside));
+    if ghosted != Shown::Yes(Standing::Neighbour) {
+        failures.push(format!("neighbours shown: {ghosted:?}"));
+    }
+    let mut cache = SceneCache::default();
+    let scene = bench.scene(&inside(Neighbours::Ghosted, Editing::Nothing), &mut cache);
+    let drawn = scene.sketch(beside).map(|sketch| sketch.look.pass);
+    if drawn != Some(Pass::Ghost) {
+        failures.push(format!("neighbours shown: drawn {drawn:?}, not as a ghost"));
+    }
+    let hidden = bench.shown(&inside(Neighbours::Hidden, Editing::Nothing), sketch_item(beside));
+    if !matches!(hidden, Shown::No(HiddenBecause::OutsideContext { .. })) {
+        failures.push(format!("neighbours hidden: {hidden:?}"));
+    }
+    for neighbours in [Neighbours::Ghosted, Neighbours::Hidden] {
+        let sketching = bench.shown(&inside(neighbours, Editing::Sketch(own)), sketch_item(beside));
+        if !matches!(sketching, Shown::No(_)) {
+            failures.push(format!("a sketch of the second open, neighbours {neighbours:?}: {sketching:?}"));
+        }
+    }
+    // the first part hidden by its tick: its sketch goes with it
+    bench.tick(first, Visibility::Hidden);
+    let owner_hidden = bench.shown(&inside(Neighbours::Ghosted, Editing::Nothing), sketch_item(beside));
+    if !matches!(owner_hidden, Shown::No(HiddenBecause::ComponentHidden { .. })) {
+        failures.push(format!("the first part hidden: {owner_hidden:?}"));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

@@ -127,7 +127,7 @@ pub enum Fixture {
     BlockAndCopyInAssembly,
     /// A sketch of a first part of an assembly, a rectangle 40 x 30 on XY, extruded 10 into a second part: the second's
     /// body built from a sketch beside it, held by a reference to the sketch.
-    SketchOfAssemblyExtrudedIntoAPart,
+    SketchOfANeighbourExtrudedIntoAPart,
 }
 
 impl Fixture {
@@ -180,7 +180,7 @@ impl Fixture {
         Fixture::TwoHingesInAssembly,
         Fixture::HingeAndSliderInAssembly,
         Fixture::BlockAndCopyInAssembly,
-        Fixture::SketchOfAssemblyExtrudedIntoAPart,
+        Fixture::SketchOfANeighbourExtrudedIntoAPart,
     ];
 
     /// The code a contract names the fixture by.
@@ -234,7 +234,7 @@ impl Fixture {
             Fixture::TwoHingesInAssembly => "two-hinges-in-assembly",
             Fixture::HingeAndSliderInAssembly => "hinge-and-slider-in-assembly",
             Fixture::BlockAndCopyInAssembly => "block-and-copy-in-assembly",
-            Fixture::SketchOfAssemblyExtrudedIntoAPart => "sketch-of-assembly-extruded-into-a-part",
+            Fixture::SketchOfANeighbourExtrudedIntoAPart => "sketch-of-a-neighbour-extruded-into-a-part",
         }
     }
 
@@ -354,7 +354,7 @@ impl Fixture {
             Fixture::TwoHingesInAssembly => assembly::two_hinges_in_assembly(driver, setup),
             Fixture::HingeAndSliderInAssembly => assembly::hinge_and_slider_in_assembly(driver, setup),
             Fixture::BlockAndCopyInAssembly => assembly::block_and_copy_in_assembly(driver, setup),
-            Fixture::SketchOfAssemblyExtrudedIntoAPart => assembly::sketch_of_assembly_extruded(driver, setup),
+            Fixture::SketchOfANeighbourExtrudedIntoAPart => assembly::sketch_of_a_neighbour_extruded(driver, setup),
         }
     }
 

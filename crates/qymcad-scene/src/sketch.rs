@@ -19,7 +19,7 @@ use qymcad_scheme::Role;
 use crate::datum::{PlaneMet, plane_met};
 use crate::look::{asked, look_of};
 use crate::shown::Rules;
-use crate::{Look, Shown, Standing};
+use crate::{Look, Shown};
 
 /// One sketch shown in the 3D view.
 #[derive(Clone, Debug, PartialEq)]
@@ -166,7 +166,7 @@ pub(crate) fn sketches_of(rules: &Rules<'_>) -> Vec<SceneSketch> {
     let view = rules.view;
     let mut out = Vec::new();
     for sketch in view.sketches().iter() {
-        let Shown::Yes(_) = rules.sketch(sketch.id) else { continue };
+        let Shown::Yes(standing) = rules.sketch(sketch.id) else { continue };
         let item = ItemRef::Record(AnyId::Sketch(sketch.id));
         let Some(plane) = input.derived.sketch(sketch.id) else { continue };
         let Ok(world) = world_by(&view, item, input.derived.assembly()) else { continue };
@@ -190,7 +190,8 @@ pub(crate) fn sketches_of(rules: &Rules<'_>) -> Vec<SceneSketch> {
             })
             .collect();
         let places = text_places(rules, sketch);
-        let look = look_of(input.palette.colour(Role::SketchEdge3d), Standing::Own, &wanted);
+        // a sketch of a neighbour drawn as a ghost, as the neighbour's bodies are
+        let look = look_of(input.palette.colour(Role::SketchEdge3d), standing, &wanted);
         out.push(SceneSketch {
             sketch: sketch.id,
             owner,

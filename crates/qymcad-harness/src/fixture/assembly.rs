@@ -8,11 +8,12 @@ use qymcad_phrase::key;
 use qymcad_tool::{Aim, code};
 
 use super::steps::{
-    ASSEMBLY, Corners, Faces, Round, Setup, block, block_part, cylinder, extrude, joint, new_assembly,
-    part_in_assembly, plane_xy, sized_rectangle, sketch_on,
+    ASSEMBLY, Corners, Faces, PART, Round, Setup, block, block_part, cylinder, joint, new_assembly, part_in_assembly,
+    plane_xy, sized_rectangle, sketch_on,
 };
 use crate::driver::Driver;
 use crate::error::DriverError;
+use crate::person::{ToolUse, Typed};
 
 /// How far along X each next block of the fixtures stands from the one before, mm.
 const BLOCK_STEP: f64 = 60.0;
@@ -170,21 +171,28 @@ pub(super) fn block_and_copy_in_assembly(driver: &mut Driver, setup: Setup) -> R
     Ok(())
 }
 
-/// A sketch of a first part of the assembly, a rectangle 40 x 30 on XY, finished; a second part, that sketch's row
-/// selected and extruded 10 into the second, as a person extrudes the sketch of a part beside it. The assembly itself
-/// holds no sketch: no command draws one at its root.
-pub(super) fn sketch_of_assembly_extruded(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+/// A sketch of a first part of the assembly, a rectangle 40 x 30 on XY, finished; a second part, "In context" on, the
+/// extrusion taken with nothing selected and the rectangle's region clicked in the view, extruded 10 into the second,
+/// as a person extrudes the sketch of a part beside it. The assembly itself holds no sketch: no command draws one at
+/// its root.
+pub(super) fn sketch_of_a_neighbour_extruded(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
     empty_assembly(driver, setup)?;
     part_in_assembly(driver, |driver| {
         sketch_on(driver, plane_xy())?;
         sized_rectangle(driver, Corners { from: Point2 { x: 0.0, y: 0.0 }, to: Point2 { x: 40.0, y: 30.0 } })?;
         driver.finish_open()
     })?;
-    // the second part, "In context" on so that the first is shown beside it, its sketch's row reached in the tree
+    // the second part, "In context" on so that the first and its sketch stand beside it as ghosts; the extrusion taken
+    // with nothing selected, the region of the first part's rectangle clicked in the view, the length typed
     part_in_assembly(driver, |driver| {
         let switch = driver.say(key!("wb-in-context"));
         driver.press_words(&switch)?;
         driver.settle()?;
-        extrude(driver, 10.0)
+        let tool = driver.tool(PART, code!("extrude"))?;
+        driver.use_tool(&ToolUse::of(
+            tool,
+            vec![Aim::Space(Point3 { x: 20.0, y: 15.0, z: 0.0 })],
+            vec![Typed::number(code!("length"), 10.0)],
+        ))
     })
 }
