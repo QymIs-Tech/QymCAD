@@ -76,16 +76,17 @@ fn rebuilt(name: &str) -> Rebuilt {
 /// THE END OF A FOOT ROUNDED ON ITS EDGE RUNS OUT ALONG THE TOP EDGE OF THE SIDE TANGENT TO ITS BOSS, on the person's
 /// document: the example opened - a plate whose sides run tangent into its bosses, the foot of a boss rounded R2 with
 /// "Keep surface" off, saved cut by the side - and every node built again from the Edit menu: the rounding is built
-/// with nothing said, and its body holds one face more than the file held: at the end where the side below runs
-/// tangent into the boss the ball rolls on the top edge of the side to nothing; the other end meets a slanted side
-/// and is cut by it. Reported behaviour: the end was cut by the side whether "Keep surface" was on or off.
+/// with nothing said, and its body holds two faces more than the file held: at the end where the side below runs
+/// tangent into the boss the ball rolls on the top edge of the side to nothing; at the other, past a slanted side, it
+/// rolls on the top edge of that side until it touches it and is cut there low. Reported behaviour: the end was cut
+/// by the side whether "Keep surface" was on or off.
 #[test]
 fn the_end_of_a_foot_rounded_on_its_edge_runs_out_along_the_top_edge_of_the_side_tangent_to_its_boss() {
     let rebuilt = rebuilt("test_fillet_new_2.qcad");
     assert!(
         matches!(rebuilt.now.outcome, Some(NodeOutcome::Built))
             && rebuilt.now.notes.is_empty()
-            && rebuilt.now.faces == rebuilt.saved.faces + 1,
+            && rebuilt.now.faces == rebuilt.saved.faces + 2,
         "the rounding stands {:?} with notes {:?} and {} faces, the file held {}",
         rebuilt.now.outcome,
         rebuilt.now.notes,
