@@ -279,7 +279,7 @@ fn a_rounding_refused_shows_the_ghost_of_the_radius_asked_along_its_edge() {
     let pixels = if let Some(refused) = seen.first()
         && let [at_refused, at_built] = pictures.as_slice()
     {
-        tinted_along(at_refused, at_built, refused.line, tint)
+        tinted_along(&crate::sketch::Shots { before: at_built, after: at_refused }, refused.line, tint)
     } else {
         0
     };
@@ -305,9 +305,10 @@ struct Tint {
     share: f32,
 }
 
-/// How many pixels of `now`, within [`ALONG`] of `line`, stand within [`NEAR`] of `tint` laid over the same pixel of
-/// `under`.
-fn tinted_along(now: &qymcad_raster::Picture, under: &qymcad_raster::Picture, line: ScreenLine, tint: Tint) -> usize {
+/// How many pixels of the picture after, within [`ALONG`] of `line`, stand within [`NEAR`] of `tint` laid over the
+/// same pixel of the picture before.
+fn tinted_along(shots: &crate::sketch::Shots<'_>, line: ScreenLine, tint: Tint) -> usize {
+    let crate::sketch::Shots { before: under, after: now } = *shots;
     let mix = |over: u8, base: u8| f32::from(over) * tint.share + f32::from(base) * (1.0 - tint.share);
     let near = |a: u8, b: f32| (f32::from(a) - b).abs() <= f32::from(NEAR);
     pixels_near(now.size(), line)

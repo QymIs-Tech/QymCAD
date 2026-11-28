@@ -1075,25 +1075,30 @@ A CHAMFER of the edges asked: one leg, two legs, or a leg and an angle, alone, i
 - `fn exact_kept<'l>(blended: Blended<'_>, exact: &'l dyn Fn() -> Result<Shape, Refused>) -> Option<&'l dyn Fn() -> Result<Shape, Refused>>` - The exact construction of the limiting case of a bevel, where the bevel rolls along an edge it runs off at, or is left to choose (the construction is the rolled bevel): a bevel kept on its surface past an edge has no limit of its own built.
 - `fn mitred(cx: &Context, blended: Blended<'_>, chosen: &Chosen, limited: Limited<'_>) -> Result<Made, Refused>` - THE BEVELS OF EDGES MEETING AT A CORNER MITRED, by the exact construction at the size asked; where it stopped - said as a blend not built - is the corner it lays, said as a mitre not built.
 
+## `qymcad_occt::ops::blend::chosen`
+
+WHICH EDGES A BLEND TAKES: the sharp ones of those asked, in the order of their picks, the smooth junctions passed
+
+- `pub(super) struct Chosen` - The edges a blend takes and what it passed over.
+- `pub(super) enum Meeting` - Whether the edges of a blend share a vertex: a corner its bevels can be mitred at, of two edges - where a flat corner and a mitre are one bevel - or of three or more.
+- `fn meeting_of(listing: &bridge::EdgeList, edges: &[NameId]) -> Meeting` - HOW `edges` MEET AT THE VERTICES OF `listing`.
+- `fn smooth_ended(listing: &bridge::EdgeList, edges: &[NameId]) -> Vec<NameId>` - The edges of `edges` that end at a vertex a smooth junction of the body ends at.
+- `struct PickRank` - How a pick found an edge and where it stands in the pick: the order of the picks.
+- `fn pick_rank(sources: &RoleSources, edge: NameId) -> Option<PickRank>` - The order of an edge among the picks: the pick holding it by its name before one translated onto it, then the lower place; an edge no pick holds after them.
+- `pub(super) fn choose(ocx: &OpCx<'_>, source: &Shape, choice: &EdgeChoice) -> Result<Chosen, Refused>` - The edges of `choice` a blend of `source` takes.
+- `pub(super) fn chosen_edges(cx: &Context, source: &Shape, choice: &EdgeChoice) -> Result<Chosen, Refused>` - THE EDGES OF `source` A BLEND OF `choice` TAKES, in the order of the body: every sharp edge, or the edges named the body has that are not smooth junctions, each once; refused where none is left.
+- `fn named_edges(listing: &bridge::EdgeList, edges: &[NameId], smooth: &HashSet<NameId>) -> Result<Chosen, Refused>` - THE EDGES NAMED A BLEND TAKES: those the body has that are not smooth junctions, each once, in the order named; refused where none was named, none is on the body, or every one named is smooth.
+- `impl Chosen`
+  - `pub(super) fn made(&self, attempted: Attempted) -> Made` - What an attempt of these edges made, the edges left out said.
+  - `pub(super) fn scoped(&self, refused: Refused) -> Refused` - A refusal of a blend of every edge says so: the bridge only saw the edges listed.
+  - `pub(super) fn asked(&self, asked: Asked) -> Asked` - The bytes of the edges for the memo.
+
 ## `qymcad_occt::ops::blend`
 
 FILLETS AND CHAMFERS: which edges (the sharp ones of those asked, in the order of their picks), at what size
 
 - `const RUN_OUT_OVER: &[f64]` - The shares of the end edge a rounding the kernel did not build is tried run out over, the shorter first: on a cone rounded into its apex a run-out over a quarter of the edge was not built, over half and over the whole of it was.
 - `const HALVINGS: u32` - How many halvings the largest radius an edge refused takes alone is found to: the radius asked over 2^7, under 1 % of it.
-- `struct Chosen` - The edges a blend takes and what it passed over.
-- `enum Meeting` - Whether the edges of a blend share a vertex: a corner its bevels can be mitred at, of two edges - where a flat corner and a mitre are one bevel - or of three or more.
-- `fn meeting_of(listing: &bridge::EdgeList, edges: &[NameId]) -> Meeting` - HOW `edges` MEET AT THE VERTICES OF `listing`.
-- `fn smooth_ended(listing: &bridge::EdgeList, edges: &[NameId]) -> Vec<NameId>` - The edges of `edges` that end at a vertex a smooth junction of the body ends at.
-- `struct PickRank` - How a pick found an edge and where it stands in the pick: the order of the picks.
-- `fn pick_rank(sources: &RoleSources, edge: NameId) -> Option<PickRank>` - The order of an edge among the picks: the pick holding it by its name before one translated onto it, then the lower place; an edge no pick holds after them.
-- `fn choose(ocx: &OpCx<'_>, source: &Shape, choice: &EdgeChoice) -> Result<Chosen, Refused>` - The edges of `choice` a blend of `source` takes.
-- `fn chosen_edges(cx: &Context, source: &Shape, choice: &EdgeChoice) -> Result<Chosen, Refused>` - THE EDGES OF `source` A BLEND OF `choice` TAKES, in the order of the body: every sharp edge, or the edges named the body has that are not smooth junctions, each once; refused where none is left.
-- `fn named_edges(listing: &bridge::EdgeList, edges: &[NameId], smooth: &HashSet<NameId>) -> Result<Chosen, Refused>` - THE EDGES NAMED A BLEND TAKES: those the body has that are not smooth junctions, each once, in the order named; refused where none was named, none is on the body, or every one named is smooth.
-- `impl Chosen`
-  - `fn made(&self, attempted: Attempted) -> Made` - What an attempt of these edges made, the edges left out said.
-  - `fn scoped(&self, refused: Refused) -> Refused` - A refusal of a blend of every edge says so: the bridge only saw the edges listed.
-  - `fn asked(&self, asked: Asked) -> Asked` - The bytes of the edges for the memo.
 - `fn remembered(ocx: &mut OpCx<'_>, key: MemoKey, work: impl FnOnce() -> Result<Made, Refused>) -> Result<Made, Refused>` - The outcome of `work`, asked of the memo first.
 - `pub(super) fn fillet(ocx: &mut OpCx<'_>, ask: &FilletAsk) -> Result<Made, Refused>` - A FILLET. At the limiting case the door steps it back; if the edges asked do not take together, each is tried alone and the refusal says which refuse this radius and which radius they do accept, and the rest are rounded.
 - `fn said_on_surface(mut made: Made, overflow: BlendOverflow) -> Made` - A ROUNDING ASKED ROLLED ALONG ITS EDGES WHOSE END CLOSES ON NO FACE is built kept to its surface by the kernel, and says so in yellow: an edge R3 between the rounded feet of two bosses holds its end only with the ball on the plate's side extended into the boss.
