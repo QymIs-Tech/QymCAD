@@ -9,6 +9,10 @@
 //! The rule is checked by its shape on the code of a file, comments left out: a path to egui's window ending in
 //! `Window::new(`; a `use` of egui that brings `Window` in by its bare name, written on one line or over several; and a
 //! bare `Window::new(` in a file whose `use` of egui brings in everything (`egui::*`) or `Window` by name.
+//!
+//! A window takes its Esc through the door of the window in front alone (`qymcad_shell::esc_closes`): a file that opens
+//! a window reads no `Key::Escape` in its working part. Read by the window itself, the key reached the tool behind as
+//! well, or was taken by the door before the window saw it.
 
 #[cfg(test)]
 mod tests {
@@ -81,6 +85,14 @@ mod tests {
         lines
     }
 
+    /// Whether the file `text` opens a window and reads Esc itself, in its working part: the code above its tests, comments
+    /// left out.
+    fn reads_esc_past_the_door(text: &str) -> bool {
+        let working = text.split("\n#[cfg(test)]").next().unwrap_or_default();
+        let code: Vec<&str> = working.lines().map(code_of).collect();
+        code.iter().any(|l| l.contains("qymcad_shell::window(")) && code.iter().any(|l| l.contains("Key::Escape"))
+    }
+
     /// The directory the sweep starts from.
     struct Root<'a>(&'a std::path::Path);
 
@@ -118,6 +130,23 @@ mod tests {
         assert!(missed.is_empty() && wrong.is_empty(), "the signal is off: missed {missed:?}, caught by mistake {wrong:?}");
     }
 
+    /// The signal of Esc read past the door: a window reading the key itself is caught; one that takes it through the door,
+    /// one that names the key in a comment or in its tests, and a file that opens no window pass.
+    #[test]
+    fn the_signal_catches_a_window_reading_its_own_esc() {
+        let window = "    qymcad_shell::window(title, id, ctx).show(ctx, |ui| {});\n";
+        let caught = [format!("    let mut cancel = ctx.input(|i| i.key_pressed(egui::Key::Escape));\n{window}")];
+        let passed = [
+            format!("    let cancel = qymcad_shell::esc_closes(id, ctx);\n{window}"),
+            format!("    // a bare key_pressed(egui::Key::Escape) reached the tool behind\n{window}"),
+            format!("{window}#[cfg(test)]\nmod tests {{\n    fn f(h: &mut Hand) {{ h.key(egui::Key::Escape); }}\n}}\n"),
+            "    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {}\n".to_string(),
+        ];
+        let missed: Vec<&String> = caught.iter().filter(|t| !reads_esc_past_the_door(t)).collect();
+        let wrong: Vec<&String> = passed.iter().filter(|t| reads_esc_past_the_door(t)).collect();
+        assert!(missed.is_empty() && wrong.is_empty(), "the signal is off: missed {missed:?}, caught by mistake {wrong:?}");
+    }
+
     /// A path found on Windows is written with `/` as well, as the door is named.
     #[test]
     fn a_path_is_written_with_forward_slashes() {
@@ -131,6 +160,7 @@ mod tests {
     fn a_window_is_opened_only_through_the_door() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("the crates directory").to_path_buf();
         let mut found: Vec<String> = Vec::new();
+        let mut esc_read: Vec<String> = Vec::new();
         let mut stack = vec![root.clone()];
         while let Some(dir) = stack.pop() {
             for e in std::fs::read_dir(&dir).expect("sources are readable").flatten() {
@@ -148,6 +178,9 @@ mod tests {
                 let text = std::fs::read_to_string(&p).expect("file is readable");
                 let rel = Root(&root).name_of(&p);
                 found.extend(windows_opened(&text).into_iter().map(|n| format!("{rel}:{n}")));
+                if reads_esc_past_the_door(&text) {
+                    esc_read.push(rel);
+                }
             }
         }
         let past: Vec<&String> = found.iter().filter(|at| !at.starts_with(DOOR)).collect();
@@ -158,5 +191,6 @@ mod tests {
             "a window is opened past `qymcad_shell::window(title, id, ctx)`, so it has no identity of its own and takes no Esc:\n{}",
             past.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n")
         );
+        assert!(esc_read.is_empty(), "a file opens a window and reads Esc itself, past the door of the window in front (`qymcad_shell::esc_closes`):\n{}", esc_read.join("\n"));
     }
 }
