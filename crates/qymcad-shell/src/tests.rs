@@ -15,6 +15,7 @@ fn the_shell_names_no_workbench() {
     for Source { file, text: src } in [
         Source { file: "lib.rs", text: include_str!("lib.rs") },
         Source { file: "draw.rs", text: include_str!("draw.rs") },
+        Source { file: "windows.rs", text: include_str!("windows.rs") },
         Source { file: "bar.rs", text: include_str!("bar.rs") },
         Source { file: "path.rs", text: include_str!("path.rs") },
     ] {

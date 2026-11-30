@@ -12,7 +12,7 @@
 #[cfg(test)]
 mod tests {
     /// The one place the call stands.
-    const DOOR: &str = "qymcad-shell/src/draw.rs";
+    const DOOR: &str = "qymcad-shell/src/windows.rs";
 
     /// Whether the line of code `line` opens a window of egui, or brings egui's window in under its bare name.
     fn opens_a_window(line: &str) -> bool {

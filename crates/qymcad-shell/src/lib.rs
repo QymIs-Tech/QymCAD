@@ -25,10 +25,12 @@ use std::collections::BTreeMap;
 
 mod bar;
 mod draw;
+mod windows;
 mod path;
 
 pub use bar::{note_button, noted_buttons, noted_more, plan_bar, BarAlign, BarCaption, BarItem, BarLines, BarLook, BarPlace, BarPlan, Button, Captions, MoreSlot};
-pub use draw::{a_field_held_the_keyboard, clear_of_overs, esc_closes, front_window, give_esc, holds_the_attention, keyed, laid_out, menu_over_windows, window};
+pub use draw::{clear_of_overs, keyed, laid_out};
+pub use windows::{a_field_held_the_keyboard, esc_closes, front_window, give_esc, holds_the_attention, menu_over_windows, window};
 pub use path::{path_bar, Crumb, Drew, Leave, PathAsk, PathBar, Step, Switches};
 
 /// The kinds of place an interface has. Not a list of panels: a KIND, of which there may be many.
