@@ -6,40 +6,124 @@
 //! the shell crate, whose own `clippy.toml` leaves the entry out; this sweep holds the shell crate as well, and holds in
 //! `cargo test` alone.
 //!
-//! The rule is checked by its shape on lines of code, comments left out: a path to egui's window ending in
-//! `Window::new(`, and a `use` of egui that brings `Window` in by its bare name.
+//! The rule is checked by its shape on the code of a file, comments left out: a path to egui's window ending in
+//! `Window::new(`; a `use` of egui that brings `Window` in by its bare name, written on one line or over several; and a
+//! bare `Window::new(` in a file whose `use` of egui brings in everything (`egui::*`) or `Window` by name.
 
 #[cfg(test)]
 mod tests {
     /// The one place the call stands.
     const DOOR: &str = "qymcad-shell/src/windows.rs";
 
-    /// Whether the line of code `line` opens a window of egui, or brings egui's window in under its bare name.
-    fn opens_a_window(line: &str) -> bool {
-        let code = line.split("//").next().unwrap_or_default();
-        let path = code.match_indices("Window::new(").any(|(at, _)| {
+    /// A `use` of egui, gathered over the lines it is written on.
+    struct UseOfEgui {
+        /// The line it starts on, counted from 1.
+        line: usize,
+        text: String,
+    }
+
+    impl UseOfEgui {
+        fn names_window(&self) -> bool {
+            self.text.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == "Window")
+        }
+
+        fn brings_everything(&self) -> bool {
+            self.text.split_whitespace().collect::<String>().contains("egui::*")
+        }
+    }
+
+    /// The code of a line, its comment left out.
+    fn code_of(line: &str) -> &str {
+        line.split("//").next().unwrap_or_default()
+    }
+
+    /// Every `use` of egui in the file `text`.
+    fn uses_of_egui(text: &str) -> Vec<UseOfEgui> {
+        let mut uses = Vec::new();
+        let mut open: Option<UseOfEgui> = None;
+        for (n, line) in text.lines().enumerate() {
+            let code = code_of(line);
+            if open.is_none() && code.trim_start().starts_with("use egui") {
+                open = Some(UseOfEgui { line: n + 1, text: String::new() });
+            }
+            if let Some(u) = open.as_mut() {
+                u.text.push_str(code);
+                u.text.push(' ');
+                if code.contains(';') {
+                    uses.extend(open.take());
+                }
+            }
+        }
+        uses
+    }
+
+    /// Where `Window::new(` stands on the line of code `code`, each with the path written before it.
+    fn calls_on(code: &str) -> impl Iterator<Item = &str> {
+        code.match_indices("Window::new(").map(|(at, _)| {
             let start = code[..at].rfind(|c: char| !(c.is_alphanumeric() || c == '_' || c == ':')).map_or(0, |k| k + 1);
-            code[start..at].starts_with("egui::")
-        });
-        let bare = code.trim_start().starts_with("use egui") && code.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == "Window");
-        path || bare
+            &code[start..at]
+        })
+    }
+
+    /// The lines of the file `text`, counted from 1, that open a window of egui or bring egui's window in under its bare
+    /// name.
+    fn windows_opened(text: &str) -> Vec<usize> {
+        let uses = uses_of_egui(text);
+        let bare_is_egui = uses.iter().any(|u| u.names_window() || u.brings_everything());
+        let mut lines: Vec<usize> = uses.iter().filter(|u| u.names_window()).map(|u| u.line).collect();
+        for (n, line) in text.lines().enumerate() {
+            if calls_on(code_of(line)).any(|path| path.starts_with("egui::") || (path.is_empty() && bare_is_egui)) {
+                lines.push(n + 1);
+            }
+        }
+        lines.sort_unstable();
+        lines.dedup();
+        lines
+    }
+
+    /// The directory the sweep starts from.
+    struct Root<'a>(&'a std::path::Path);
+
+    impl Root<'_> {
+        /// The path `path` written from the root, its parts joined by `/` on every system.
+        fn name_of(&self, path: &std::path::Path) -> String {
+            path.strip_prefix(self.0).unwrap_or(path).components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
+        }
     }
 
     /// The signal itself: a window opened by egui's path or imported by name is caught; the program's own `Window` of
     /// the hand, a comment and `WindowLevel` pass.
     #[test]
     fn the_signal_catches_a_window_opened_past_the_door() {
-        let caught = ["    egui::Window::new(title).show(ctx, |ui| {});", "use egui::Window;", "use egui::{Context, Window};", "let w = egui::containers::window::Window::new(\"x\");"];
+        let caught = [
+            "    egui::Window::new(title).show(ctx, |ui| {});",
+            "use egui::Window;",
+            "use egui::{Context, Window};",
+            "let w = egui::containers::window::Window::new(\"x\");",
+            "use egui::*;\nfn f(ctx: &Context) {\n    Window::new(\"x\").show(ctx, |_| {});\n}",
+            "use egui::{\n    Context,\n    Window,\n};\nfn f() {}",
+            "use egui::{\n    Context,\n};\nuse egui::Window as W;",
+        ];
         let passed = [
             "        let win = super::Window::new(egui::vec2(1280.0, 800.0));",
             "        win: super::window::Window::new(Self::SCREEN),",
             "/// `egui::Window::new(` is refused by clippy",
             "use egui::WindowLevel;",
             "    qymcad_shell::window(title, id, ctx)",
+            "use egui::*;\nlet win = super::Window::new(egui::vec2(1.0, 1.0));",
+            "use egui::{\n    Context,\n    WindowLevel,\n};\nlet w = Window::new(1);",
         ];
-        let missed: Vec<&str> = caught.iter().copied().filter(|l| !opens_a_window(l)).collect();
-        let wrong: Vec<&str> = passed.iter().copied().filter(|l| opens_a_window(l)).collect();
+        let missed: Vec<&str> = caught.iter().copied().filter(|t| windows_opened(t).is_empty()).collect();
+        let wrong: Vec<&str> = passed.iter().copied().filter(|t| !windows_opened(t).is_empty()).collect();
         assert!(missed.is_empty() && wrong.is_empty(), "the signal is off: missed {missed:?}, caught by mistake {wrong:?}");
+    }
+
+    /// A path found on Windows is written with `/` as well, as the door is named.
+    #[test]
+    fn a_path_is_written_with_forward_slashes() {
+        let root = std::path::Path::new("crates");
+        let path: std::path::PathBuf = ["crates", "qymcad-shell", "src", "windows.rs"].iter().collect();
+        assert_eq!(Root(root).name_of(&path), DOOR);
     }
 
     /// The sweep over every crate: the call stands once, at the door.
@@ -62,8 +146,8 @@ mod tests {
                     continue;
                 }
                 let text = std::fs::read_to_string(&p).expect("file is readable");
-                let rel = p.strip_prefix(&root).unwrap_or(&p).display().to_string();
-                found.extend(text.lines().enumerate().filter(|(_, l)| opens_a_window(l)).map(|(n, _)| format!("{rel}:{}", n + 1)));
+                let rel = Root(&root).name_of(&p);
+                found.extend(windows_opened(&text).into_iter().map(|n| format!("{rel}:{n}")));
             }
         }
         let past: Vec<&String> = found.iter().filter(|at| !at.starts_with(DOOR)).collect();
