@@ -249,8 +249,7 @@ mod tests {
     }
 
     /// NOTHING IS WATCHED THAT LEFT. A package no manifest declares any more is dropped from `tools/deps.toml` in the
-    /// same commit: its note goes on telling a reader what the program depends on, and the solver was described as
-    /// driven by two packages it had stopped linking.
+    /// same commit: its note would go on telling a reader the program depends on a package it does not link.
     #[test]
     fn nothing_is_watched_that_left() {
         if !in_the_working_tree() {

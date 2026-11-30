@@ -40,7 +40,13 @@ pub(crate) fn hotkeys_table(wc: &mut qymcad_ui_state::WinCtx, ui: &mut egui::Ui)
 /// section (`settings_section_head`), so it stays while the sixty and more rows are scrolled.
 pub(crate) fn hotkeys_head(wc: &mut qymcad_ui_state::WinCtx, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
+        // laid out from the right: the reset button takes what it needs, the filter the rest - no guessed width. Inside a
+        // one-row `horizontal`: a right-to-left layout of its own would take the whole remaining height and centre the row
+        // in it
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            // WHAT COMES AND GOES IN THE ROW UNDER IDS OF ITS OWN - the button of the reset, shown once a key is changed,
+            // and the cross of the filter: the glass after them took another id each time, and egui marked it with a red
+            // frame
             qymcad_shell::keyed(ui, "the reset of all the keys", |ui| {
                 if !wc.set.hotkeys.is_empty() && ui.button(crate::i18n::tr("hotkeys-reset-all")).clicked() {
                     wc.set.hotkeys.clear();
@@ -50,6 +56,10 @@ pub(crate) fn hotkeys_head(wc: &mut qymcad_ui_state::WinCtx, ui: &mut egui::Ui) 
             let glass = ui.fonts_mut(|f| f.layout_no_wrap(ph::MAGNIFYING_GLASS.to_string(), egui::TextStyle::Body.resolve(ui.style()), egui::Color32::WHITE).size().x);
             let field = (ui.available_width() - glass - ui.spacing().item_spacing.x).max(60.0);
             let side = ui.spacing().interact_size.y;
+            // THE WHOLE FIELD, margins included: `desired_width` is the width of the text alone, and the field's own
+            // margins on top of it pushed the row past the window. The right margin keeps the text clear of the clear icon
+            // drawn over the field's right end, and is kept while the field is empty too, so the text does not move when
+            // the icon appears
             let edit = egui::TextEdit::singleline(&mut wc.hotkeys.filter).hint_text(crate::i18n::tr("hotkeys-filter-hint")).margin(egui::Margin { left: 4, right: 4 + side as i8, top: 2, bottom: 2 });
             let resp = ui.add_sized([field, side], edit);
             filter_clear(ui, &resp, &mut wc.hotkeys.filter);
@@ -91,6 +101,12 @@ fn areas(wc: &mut qymcad_ui_state::WinCtx, ui: &mut egui::Ui, q: &str) -> usize 
         egui::Grid::new(("the keys of the area in place", place)).num_columns(3).min_col_width(0.0).spacing([GRID_GAP, 4.0]).striped(true).show(ui, |ui| {
             for r in rows {
                 key_cell(wc, ui, r, cols.key);
+                // A GRID CELL LAYS ITS CONTENT OUT LEFT TO RIGHT (the grid lives in a `horizontal`), so the lines under
+                // the description are stacked by an explicit `vertical`. Inside the row's own cell rather than a grid row
+                // of their own: an extra row shifted every row below it, and the grid sized each row from the height the
+                // previous frame had at that index. The `vertical` is the cell itself, not wrapped in a `scope`: a scope
+                // takes the whole cell at the previous frame's row height in the grid's centred layout, and a row that had
+                // just lost its waiting line stood 24 pt tall for one frame instead of 18, every row below 6 pt low.
                 ui.vertical(|ui| {
                     ui.set_width(cols.what);
                     ui.add(egui::Label::new(hotkey_what(r)).wrap());
@@ -616,7 +632,7 @@ mod tests {
     /// EVERY ROW OF THE REFERENCE HAS TEXT IN EVERY LANGUAGE.
     ///
     /// The reference stores KEYS and not phrases, and a missing translation would show up as a string
-    /// like `hotkey-part-e` — that is, the table of keys would lie in a way other than the tests above
+    /// like `hotkey-part-e` - that is, the table of keys would lie in a way other than the tests above
     /// are afraid of.
     #[test]
     fn every_row_is_translated_in_every_language() {
