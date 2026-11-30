@@ -1183,13 +1183,12 @@ fn closing_window_or_switching_theme_forgets_gallery_textures() {
     let cached_uri = ctx.data(|d| d.get_temp::<String>(line_key));
     assert!(cached_uri.is_some(), "gallery icon URI must be tracked while window is open");
 
-    // Now close the window
+    // closed from outside the window, as Esc closes it through the door of the window in front, and one frame drawn
     app.win.close(WinKind::IconManager);
-    // Call forget_pack_gallery_textures directly or trigger close
-    forget_pack_gallery_textures(&ctx, "test-forget-theme");
+    let _ = ctx.run_ui(input.clone(), |ui| draw_icon_manager_window_in_dirs(ui.ctx(), &mut app.win_ctx(&mut Vec::new()), &dirs));
 
     let after_close = ctx.data(|d| d.get_temp::<String>(line_key));
-    assert!(after_close.is_none(), "gallery icon URI must be evicted from temp data when forgotten");
+    assert!(after_close.is_none(), "gallery icon URI must be evicted from temp data when the window is closed from outside");
 
     let _ = std::fs::remove_dir_all(&temp_root);
 }

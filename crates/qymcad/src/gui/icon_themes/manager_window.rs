@@ -53,17 +53,28 @@ struct DirectoryPackageRequest {
     source: PathBuf,
 }
 
+/// Where the pack whose gallery the open manager shows is written down, for the frame it is closed in.
+fn gallery_shown_id() -> egui::Id {
+    egui::Id::new("the pack whose gallery the icon manager shows")
+}
+
 pub(crate) fn draw_icon_manager_window_in_dirs(ctx: &egui::Context, wc: &mut WinCtx, dirs: &[PathBuf]) {
     let locale = crate::i18n::language();
 
     draw_packager_modal(ctx, wc);
 
+    // CLOSED, by whatever closed it - the cross, Esc through the door of the window in front, the menu - it lets go of
+    // the gallery it showed once, here
     if !wc.win.is(WinKind::IconManager) {
         request_manager_pack_preview(ctx, None);
         stop_discovery_worker(ctx);
+        if let Some(pack) = ctx.data_mut(|d| d.remove_temp::<String>(gallery_shown_id())) {
+            forget_pack_gallery_textures(ctx, &pack);
+        }
         return;
     }
     ensure_discovery_worker(ctx, dirs);
+    ctx.data_mut(|d| d.insert_temp(gallery_shown_id(), wc.win.icon_manager.selected_pack_id.clone()));
 
     let mut open = true;
     let mut changed = false;
@@ -713,8 +724,6 @@ pub(crate) fn draw_icon_manager_window_in_dirs(ctx: &egui::Context, wc: &mut Win
     }
     if !open {
         wc.win.close(WinKind::IconManager);
-        stop_discovery_worker(ctx);
-        forget_pack_gallery_textures(ctx, &wc.win.icon_manager.selected_pack_id);
     }
 
     if let Some(target) = to_package {
