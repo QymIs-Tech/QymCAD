@@ -153,7 +153,9 @@ pub(crate) fn start_screen(wc: &mut qymcad_ui_state::WinCtx, ctx: &egui::Context
     if let Some(r) = &shown {
         ctx.data_mut(|d| d.insert_temp(egui::Id::new(START_RECT), r.response.rect));
     }
-    // Esc closes it through the door of the window in front (`esc_closes_the_front_window`), which takes the key
+    // Esc closes it through the door of the window in front (`esc_closes_the_front_window`), which takes the key; it
+    // stands over the middle of the view, so a press on the view leaves it in front
+    qymcad_shell::never_left_behind(WinKind::Start.id(), ctx);
     if close {
         wc.win.close(WinKind::Start);
         wc.win.start_asked = false;
