@@ -134,7 +134,7 @@ fn the_table_waits(set: &mut qymcad_ui_state::Settings, hk: &mut qymcad_ui_state
     if hk.action.is_none() {
         return false;
     }
-    if ctx.egui_wants_keyboard_input() || !super::panels_windows::settings_in_front(ctx) {
+    if ctx.text_edit_focused() || !super::panels_windows::settings_in_front(ctx) {
         hk.action = None;
         hk.note.clear();
         return false;
@@ -396,7 +396,11 @@ fn capture_hotkey(set: &mut qymcad_ui_state::Settings, hk: &mut qymcad_ui_state:
     let Some(egui::Event::Key { key, modifiers: mods, .. }) = press.key else { return };
     match capture_outcome(set, area, &action, key, mods) {
         Capture::Pending => return,
-        Capture::Cancel => hk.action = None,
+        Capture::Cancel => {
+            hk.action = None;
+            // the repeats of the Esc held down are the table's too, not the tool's behind the settings
+            qymcad_shell::take_esc(ctx);
+        }
         Capture::Refused(why) => {
             hk.note = crate::i18n::tr(why);
             return;

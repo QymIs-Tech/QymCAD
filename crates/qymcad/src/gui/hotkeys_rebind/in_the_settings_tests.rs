@@ -657,3 +657,41 @@ fn a_key_is_given_under_the_notice_of_a_crash() {
     assert!(opened, "setup: Settings -> Keyboard was not opened");
     assert!(waits && key == "J", "the table did not take J for the extrusion under the notice of a crash (waited: {waits}, key now {key:?})");
 }
+
+/// ESC HELD DOWN WHILE A KEY IS WAITED FOR ends the waiting, and its repeats reach nothing behind. Reported behaviour:
+/// the repeats of a held Esc put the line in hand down.
+#[test]
+fn esc_held_over_the_waiting_keeps_the_line() {
+    let _en = InEnglish::new();
+    let mut app = App::default();
+    let mut hand = Hand::new(&mut app);
+    let line = line_in_hand(&mut hand);
+    let waits = press_keyboard_settings(&mut hand) && wait_on_the_extrusion(&mut hand);
+    let esc = |pressed, repeat| egui::Event::Key { key: Key::Escape, physical_key: None, pressed, repeat, modifiers: Default::default() };
+    hand.frame(vec![esc(true, false)]);
+    for _ in 0..4 {
+        hand.frame(vec![esc(true, true)]);
+    }
+    hand.frame(vec![esc(false, false)]);
+    let (still, held) = (hand.app.hotkeys.action.is_some(), hand.app.tools.armed.drawing());
+    assert!(line && waits, "setup: (line: {line}, key waited for: {waits})");
+    assert!(!still, "the held Esc did not end the waiting");
+    assert_eq!(held, Some(qymcad_ui_state::SketchShape::Line), "the repeats of the held Esc put the line down");
+}
+
+/// TAB PRESSED WHILE A KEY IS WAITED FOR is the press the table answers, and its answer stays on screen. Reported
+/// behaviour: Tab flashed a refusal that vanished the frame after, the waiting ended and no key was bound.
+#[test]
+fn tab_over_the_waiting_is_answered_and_the_answer_stays() {
+    let _en = InEnglish::new();
+    let mut app = App::default();
+    let mut hand = Hand::new(&mut app);
+    hand.press_word(&tr("start-close"), egui::Pos2::ZERO);
+    let waits = press_keyboard_settings(&mut hand) && wait_on_the_extrusion(&mut hand);
+    hand.key(Key::Tab);
+    hand.frame(Vec::new());
+    let bound = qymcad_ui_state::hotkey_key(&hand.app.set, "part.extrude") == "Tab";
+    let (still, note) = (hand.app.hotkeys.action.is_some(), hand.app.hotkeys.note.clone());
+    assert!(waits, "setup: the key of the extrusion is not waited for");
+    assert!(bound || (still && !note.is_empty()), "Tab was neither bound nor answered on screen (waiting: {still}, note: {note:?})");
+}
