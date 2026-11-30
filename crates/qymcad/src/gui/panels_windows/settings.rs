@@ -626,8 +626,9 @@ fn settings_section_head(wc: &mut qymcad_ui_state::WinCtx, ui: &mut egui::Ui, se
     if show("settings-again") {
         ui.horizontal(|ui| {
             ui.label(crate::i18n::tr("settings-again"));
-            ui.selectable_value(&mut wc.set.again, qymcad_ui_state::Again::PutsDown, crate::i18n::tr("settings-again-puts-down"));
-            ui.selectable_value(&mut wc.set.again, qymcad_ui_state::Again::Cycles, crate::i18n::tr("settings-again-cycles"));
+            for again in qymcad_ui_state::Again::ALL {
+                ui.selectable_value(&mut wc.set.again, again, crate::i18n::tr(again.word()));
+            }
         });
         ui.label(egui::RichText::new(again_hint(wc.set)).weak().small());
         ui.add_space(8.0);

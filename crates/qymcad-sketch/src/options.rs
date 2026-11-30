@@ -101,10 +101,10 @@ pub(crate) enum Caption {
     Bare,
 }
 
-/// THE WAYS OF A DRAWING TOOL: the key of the group, the catalogue key of its name, whether the bar writes that name
+/// THE WAYS OF A DRAWING TOOL: the option of the group, the catalogue key of its name, whether the bar writes that name
 /// over the group, its words and the one in force. The name is said in the status line either way (`way_said`).
 pub(crate) struct BarWays {
-    pub key: &'static str,
+    pub key: qymcad_ui_state::OptKey,
     pub named: &'static str,
     pub caption: Caption,
     pub words: &'static [ModeWord],
@@ -113,17 +113,17 @@ pub(crate) struct BarWays {
 
 pub(crate) fn bar_ways(prefs: &qymcad_ui_state::SketchToolPrefs, shape: SketchShape) -> Option<BarWays> {
     let ways = match shape {
-        SketchShape::Circle => BarWays { key: "circ_mode", named: "opt-circle-mode", caption: Caption::Shown, words: &CIRCLE_WAYS, now: prefs.circ_mode.index() },
-        SketchShape::Rect => BarWays { key: "rect_mode", named: "opt-rect-mode", caption: Caption::Shown, words: &RECT_WAYS, now: prefs.rect_mode.index() },
-        SketchShape::Arc => BarWays { key: "arc_mode", named: "opt-arc-mode", caption: Caption::Shown, words: &ARC_WAYS, now: prefs.arc_mode.index() },
-        SketchShape::Polygon => BarWays { key: "poly_mode", named: "opt-polygon-mode", caption: Caption::Bare, words: &POLYGON_WAYS, now: prefs.poly_mode.index() },
+        SketchShape::Circle => BarWays { key: qymcad_ui_state::OptKey::of("circ_mode"), named: "opt-circle-mode", caption: Caption::Shown, words: &CIRCLE_WAYS, now: prefs.circ_mode.index() },
+        SketchShape::Rect => BarWays { key: qymcad_ui_state::OptKey::of("rect_mode"), named: "opt-rect-mode", caption: Caption::Shown, words: &RECT_WAYS, now: prefs.rect_mode.index() },
+        SketchShape::Arc => BarWays { key: qymcad_ui_state::OptKey::of("arc_mode"), named: "opt-arc-mode", caption: Caption::Shown, words: &ARC_WAYS, now: prefs.arc_mode.index() },
+        SketchShape::Polygon => BarWays { key: qymcad_ui_state::OptKey::of("poly_mode"), named: "opt-polygon-mode", caption: Caption::Bare, words: &POLYGON_WAYS, now: prefs.poly_mode.index() },
         SketchShape::Line | SketchShape::Point | SketchShape::Slot | SketchShape::Ellipse | SketchShape::Spline | SketchShape::Text => return None,
     };
     Some(ways)
 }
 
 fn bar_ways_opt(prefs: &qymcad_ui_state::SketchToolPrefs, shape: SketchShape) -> Option<Opt> {
-    bar_ways(prefs, shape).map(|w| ways(w.key, (w.caption == Caption::Shown).then_some(w.named), w.words, w.now))
+    bar_ways(prefs, shape).map(|w| ways(w.key.name, (w.caption == Caption::Shown).then_some(w.named), w.words, w.now))
 }
 
 pub(crate) fn way_said(prefs: &qymcad_ui_state::SketchToolPrefs, shape: SketchShape) -> Option<String> {

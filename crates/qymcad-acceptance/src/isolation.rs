@@ -84,13 +84,13 @@ impl MemorySource {
 /// WHEN THE MEMORY OF A CHILD IS LOOKED AT: the first wait, then once the time between two looks of its source has
 /// gone by. Kept in the time since the child started.
 struct MemoryLooks {
-    every: Duration,
+    source: MemorySource,
     next: Duration,
 }
 
 impl MemoryLooks {
     fn new(source: MemorySource) -> Self {
-        Self { every: source.every(), next: Duration::ZERO }
+        Self { source, next: Duration::ZERO }
     }
 
     /// Whether a look is due `since` the child started; a look answered yes sets the next.
@@ -98,7 +98,7 @@ impl MemoryLooks {
         if since < self.next {
             return false;
         }
-        self.next = since + self.every;
+        self.next = since + self.source.every();
         true
     }
 }

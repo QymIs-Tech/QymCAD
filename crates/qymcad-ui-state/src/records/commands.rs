@@ -231,7 +231,9 @@ pub enum Opened {
 
 /// THE DRAWING TOOLS' PREFERENCES: each has a mode and numbers of its own. This is NOT the state of the current
 /// action (that lives in `Placing`) but preferences proper: they survive a change of tool, as in any grown-up CAD -
-/// come back to the polygon and the number of sides is the one left there.
+/// come back to the polygon and the number of sides is the one left there. The one exception is the way of a tool
+/// under "Cycles through its modes" (`Again::Cycles`): there the key walks the ways, and a tool taken anew starts at
+/// its first, so the count of presses says which way is in hand (`qymcad_sketch::take_drawing_tool`).
 #[derive(Clone, PartialEq)]
 pub struct SketchToolPrefs {
     /// the polygon: the number of sides and how its two clicks are read (see `polygon_from_clicks`)

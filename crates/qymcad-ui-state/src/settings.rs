@@ -393,11 +393,25 @@ fn layout_or_standard<'de, D: serde::Deserializer<'de>>(d: D) -> Result<std::col
     })
 }
 
+/// WHAT THE KEY OF A TOOL IN HAND DOES, PRESSED AGAIN.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Again {
     #[default]
     PutsDown,
     Cycles,
+}
+
+impl Again {
+    /// The choices, in the order the settings offer them.
+    pub const ALL: [Again; 2] = [Again::PutsDown, Again::Cycles];
+
+    /// The catalogue key of the choice's name: the one place a choice is named.
+    pub fn word(self) -> &'static str {
+        match self {
+            Again::PutsDown => "settings-again-puts-down",
+            Again::Cycles => "settings-again-cycles",
+        }
+    }
 }
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]

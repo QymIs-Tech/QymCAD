@@ -683,13 +683,9 @@ pub(crate) fn press_keyboard_settings(hand: &mut crate::gui::hand::Hand) -> bool
 /// again from the Windows menu.
 #[cfg(test)]
 pub(crate) fn press_again_choice(hand: &mut crate::gui::hand::Hand, again: qymcad_ui_state::Again) -> bool {
-    let choice = match again {
-        qymcad_ui_state::Again::PutsDown => "settings-again-puts-down",
-        qymcad_ui_state::Again::Cycles => "settings-again-cycles",
-    };
     let word = |k: &str| crate::i18n::tr(k);
     press_keyboard_settings(hand)
-        && hand.press_word(&word(choice), egui::Pos2::ZERO)
+        && hand.press_word(&word(again.word()), egui::Pos2::ZERO)
         && hand.press_word(&word("menu-windows"), egui::Pos2::ZERO)
         && hand.press_word(&word("menu-settings"), egui::Pos2::ZERO)
 }

@@ -4,7 +4,7 @@ pub fn take_drawing_tool(sk: &mut qymcad_ui_state::SketchCtx, shape: SketchShape
     qymcad_ui_state::take_drawing_tool(&mut qymcad_ui_state::tools_in!(sk), Some(shape));
     if sk.set.again == qymcad_ui_state::Again::Cycles {
         if let Some(w) = crate::options::bar_ways(sk.tool_prefs, shape) {
-            crate::options::opt_took(sk, qymcad_ui_state::Did::Chose { key: qymcad_ui_state::OptKey::of(w.key), index: 0 });
+            crate::options::opt_took(sk, qymcad_ui_state::Did::Chose { key: w.key, index: 0 });
         }
     }
     *sk.mode_3d = false;
@@ -16,7 +16,7 @@ pub fn take_drawing_tool(sk: &mut qymcad_ui_state::SketchCtx, shape: SketchShape
 pub fn take_next_way(sk: &mut qymcad_ui_state::SketchCtx, shape: SketchShape) {
     let Some(w) = crate::options::bar_ways(sk.tool_prefs, shape) else { return };
     let index = (w.now + 1) % w.words.len();
-    crate::options::opt_took(sk, qymcad_ui_state::Did::Chose { key: qymcad_ui_state::OptKey::of(w.key), index });
+    crate::options::opt_took(sk, qymcad_ui_state::Did::Chose { key: w.key, index });
     if let Some(said) = crate::options::way_said(sk.tool_prefs, shape) {
         *sk.status = qymcad_ui_state::Notice::info(said);
     }
