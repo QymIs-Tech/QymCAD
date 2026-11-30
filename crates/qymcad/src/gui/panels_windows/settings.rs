@@ -128,11 +128,11 @@ fn settings_id() -> egui::Id {
     qymcad_ui_state::WinKind::Settings.id()
 }
 
-/// WHETHER THE SETTINGS STAND IN FRONT: the window in front (`qymcad_shell::front_window`), and no menu, context menu
-/// or list open over the windows. Esc belongs to what is in front; held for the settings behind a menu, it closed them
+/// WHETHER THE SETTINGS STAND IN FRONT (`qymcad_shell::window_in_front`), with no menu, context menu or list open over
+/// the windows. Esc belongs to what is in front; held for the settings behind a menu, it closed them
 /// and left the menu open. Read from the layers of the frame before, the one the person saw when pressing.
 pub(crate) fn settings_in_front(ctx: &egui::Context) -> bool {
-    super::front::in_front(ctx) == Some(settings_id())
+    qymcad_shell::window_in_front(ctx) == Some(settings_id())
 }
 
 /// A SECTION'S CONTENTS. An empty `query` shows everything; otherwise only the matching rows.

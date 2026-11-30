@@ -348,7 +348,7 @@ fn an_area_raised_after_a_window_leaves_it_in_front() {
             egui::Area::new(egui::Id::new("an area")).order(egui::Order::Middle).show(&ctx, |ui| ui.label("over it"));
         });
     }
-    assert_eq!(front_window(&ctx), Some(id), "an area laid after the window stands in front of it as a window");
+    assert_eq!(window_in_front(&ctx), Some(id), "an area laid after the window stands in front of it as a window");
 }
 
 /// THE CRATE'S `clippy.toml` CARRIES EVERY SETTING OF THE WORKSPACE'S BUT THE ONE IT LIFTS.

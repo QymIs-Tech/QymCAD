@@ -166,3 +166,87 @@ fn esc_after_a_press_in_the_parameters_closes_them_again() {
     assert!(!open, "Esc after a press in the parameters left them open");
     assert_eq!(held, Some(qymcad_ui_state::SketchShape::Line), "Esc after a press in the parameters reached the line");
 }
+
+/// ESC IN A FIELD OF A WINDOW IS THE FIELD'S ALONE: it lets the field go, and neither the window nor the tool behind it
+/// sees it. Reported behaviour: with a line in hand, Esc in the filter of Settings -> Keyboard let the field go and put
+/// the line down.
+#[test]
+fn esc_in_the_filter_of_the_keys_lets_the_field_go_and_keeps_the_line() {
+    let _en = InEnglish::new();
+    let mut app = App::default();
+    let mut hand = Hand::new(&mut app);
+    let line = line_in_hand(&mut hand);
+    let opened = crate::gui::hotkeys::press_keyboard_settings(&mut hand);
+    let typed = hand.press_word(&tr("hotkeys-filter-hint"), egui::Pos2::ZERO);
+    hand.type_text("zz");
+    hand.key(Key::Escape);
+    let (after_one, held_one) = (hand.window_titled(&tr("win-settings")).is_some(), hand.app.tools.armed.drawing());
+    hand.key(Key::Escape);
+    let (after_two, held_two) = (hand.window_titled(&tr("win-settings")).is_some(), hand.app.tools.armed.drawing());
+    assert!(line && opened && typed, "setup: (line: {line}, keyboard settings: {opened}, filter pressed: {typed})");
+    assert!(after_one, "the first Esc in the filter of the keys closed the settings");
+    assert_eq!(held_one, Some(qymcad_ui_state::SketchShape::Line), "the Esc that let the filter go put the line down too");
+    assert!(!after_two, "the second Esc left the settings open");
+    assert_eq!(held_two, Some(qymcad_ui_state::SketchShape::Line), "the Esc that closed the settings put the line down too");
+}
+
+/// A PRESS ON THE MENU BAR IS NO PRESS ON THE WORK. Reported behaviour: with a line in hand and the settings open, Help
+/// -> About opened from the menu and two Esc closed About and put the line down, the settings left open.
+#[test]
+fn esc_after_a_window_opened_from_the_menu_goes_to_the_settings() {
+    let _en = InEnglish::new();
+    let mut app = App::default();
+    let mut hand = Hand::new(&mut app);
+    let line = line_in_hand(&mut hand);
+    let opened = hand.press_word(&tr("menu-windows"), egui::Pos2::ZERO) && hand.press_word(&tr("menu-settings"), egui::Pos2::ZERO) && hand.window_titled(&tr("win-settings")).is_some();
+    let about = hand.press_word(&tr("menu-help"), egui::Pos2::ZERO) && hand.press_word(&tr("help-about"), egui::Pos2::ZERO) && hand.window_titled(&tr("win-about")).is_some();
+    hand.key(Key::Escape);
+    let about_gone = hand.window_titled(&tr("win-about")).is_none();
+    hand.key(Key::Escape);
+    let (settings, held) = (hand.window_titled(&tr("win-settings")).is_some(), hand.app.tools.armed.drawing());
+    assert!(line && opened && about && about_gone, "setup: (line: {line}, settings: {opened}, about: {about}, about closed by Esc: {about_gone})");
+    assert!(!settings, "the second Esc left the settings open");
+    assert_eq!(held, Some(qymcad_ui_state::SketchShape::Line), "the second Esc put the line down, as if the menu bar were the work");
+}
+
+/// A FOLDED WINDOW STANDS ASIDE, and the window under it takes the Esc. Reported behaviour: with Help folded above the
+/// settings, Esc put the line in hand down and left both windows.
+#[test]
+fn esc_under_a_folded_help_closes_the_settings_and_keeps_the_line() {
+    let _en = InEnglish::new();
+    let mut app = App::default();
+    let mut hand = Hand::new(&mut app);
+    let line = line_in_hand(&mut hand);
+    let opened = hand.press_word(&tr("menu-windows"), egui::Pos2::ZERO) && hand.press_word(&tr("menu-settings"), egui::Pos2::ZERO) && hand.window_titled(&tr("win-settings")).is_some();
+    let title = tr("help-title");
+    hand.key(Key::F1);
+    let help = hand.app.win.help.open && hand.window_titled(&title).is_some();
+    let folded = hand.fold_titled(&title);
+    hand.key(Key::Escape);
+    let (settings, held) = (hand.window_titled(&tr("win-settings")).is_some(), hand.app.tools.armed.drawing());
+    assert!(line && opened && help && folded, "setup: (line: {line}, settings: {opened}, help: {help}, help folded: {folded})");
+    assert!(!settings, "Esc under the folded help left the settings open");
+    assert_eq!(held, Some(qymcad_ui_state::SketchShape::Line), "Esc under the folded help put the line down");
+}
+
+/// ESC HELD DOWN CLOSES ONE WINDOW: the repeats the system sends while the key is held are the same press. Reported
+/// behaviour: a held Esc closed every open window, one a frame, and then put the line in hand down.
+#[test]
+fn esc_held_down_closes_one_window_and_keeps_the_line() {
+    let _en = InEnglish::new();
+    let mut app = App::default();
+    let mut hand = Hand::new(&mut app);
+    let line = line_in_hand(&mut hand);
+    let settings = hand.press_word(&tr("menu-windows"), egui::Pos2::ZERO) && hand.press_word(&tr("menu-settings"), egui::Pos2::ZERO) && hand.window_titled(&tr("win-settings")).is_some();
+    let params = hand.press_word(&tr("wb-params"), egui::Pos2::ZERO) && hand.shows(&tr("par-hint"));
+    let esc = |pressed, repeat| egui::Event::Key { key: Key::Escape, physical_key: None, pressed, repeat, modifiers: Default::default() };
+    hand.frame(vec![esc(true, false)]);
+    for _ in 0..6 {
+        hand.frame(vec![esc(true, true)]);
+    }
+    hand.frame(vec![esc(false, false)]);
+    let (both, held) = (u8::from(hand.window_titled(&tr("win-settings")).is_some()) + u8::from(hand.shows(&tr("par-hint"))), hand.app.tools.armed.drawing());
+    assert!(line && settings && params, "setup: (line: {line}, settings: {settings}, parameters: {params})");
+    assert_eq!(both, 1, "a held Esc did not close exactly one of the two windows");
+    assert_eq!(held, Some(qymcad_ui_state::SketchShape::Line), "a held Esc put the line down");
+}

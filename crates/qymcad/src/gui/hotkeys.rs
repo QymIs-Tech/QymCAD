@@ -160,15 +160,6 @@ fn table_drawn_id() -> egui::Id {
     egui::Id::new("the pass the table of keys was drawn in")
 }
 
-/// ESC TAKEN OFF THE FRAME WHATEVER MODIFIER IS HELD, as `key_pressed` reads it. `consume_key(Modifiers::NONE, ..)`
-/// left Ctrl+Esc and Cmd+Esc in the frame, and the readers behind take Esc by `key_pressed`, with any modifier.
-/// Reported behaviour: Ctrl+Esc over the table put the line in hand down and left the settings open.
-pub(crate) fn consume_esc(i: &mut egui::InputState) -> bool {
-    let before = i.events.len();
-    i.events.retain(|e| !matches!(e, egui::Event::Key { key: egui::Key::Escape, pressed: true, .. }));
-    i.events.len() < before
-}
-
 /// WHETHER A ROW ANSWERS THE FILTER: by its description or by its key.
 fn row_matches(set: &qymcad_ui_state::Settings, r: &HotkeyRow, q: &str) -> bool {
     if q.is_empty() || crate::i18n::search::find_in_names(q, &hotkey_what(r), |lang| crate::i18n::tr_in(lang, r.what).unwrap_or_default()).is_some() {
