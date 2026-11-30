@@ -545,12 +545,14 @@ pub(crate) fn confirm_delete_popup(wc: &mut qymcad_ui_state::WinCtx, ctx: &egui:
     };
     let cascade = crate::gui::delete_cascade_names(&*wc.project, sel);
     let mut do_del = ctx.input(|i| i.key_pressed(egui::Key::Enter)); // Yes is the default
-    let mut cancel = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-    qymcad_shell::window(format!("{} {}", ph::TRASH, crate::i18n::tr("win-delete-q")), egui::Id::new("win_delete_question"), ctx)
-        .collapsible(false)
-        .resizable(false)
-        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-        .show(ctx, |ui| {
+                                                                     // Esc is handed over by the door of the window in front, which takes it off the frame; a question stays in front
+                                                                     // after a press on the view
+    let question = egui::Id::new("win_delete_question");
+    qymcad_shell::never_left_behind(question, ctx);
+    let mut cancel = qymcad_shell::esc_closes(question, ctx);
+    qymcad_shell::window(format!("{} {}", ph::TRASH, crate::i18n::tr("win-delete-q")), question, ctx).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
+        ctx,
+        |ui| {
             ui.label(crate::i18n::tr1("confirm-delete-what", "what", &what));
             // WHAT STANDS ON IT, BY NAME, and a tick that decides its fate: by default it stays in the timeline,
             // red with the reason, for the person to repair; ticked, it goes too. A general line saying "along with
@@ -581,7 +583,8 @@ pub(crate) fn confirm_delete_popup(wc: &mut qymcad_ui_state::WinCtx, ctx: &egui:
                 }
                 ui.label(egui::RichText::new(crate::i18n::tr("confirm-keys")).weak().small());
             });
-        });
+        },
+    );
     if do_del {
         wc.deferred.delete = None;
         let dependents = std::mem::take(&mut wc.deferred.delete_dependents);
