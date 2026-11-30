@@ -274,12 +274,14 @@ pub(crate) fn save_template_dialog(wc: &mut qymcad_ui_state::WinCtx, ctx: &egui:
         return;
     }
     let mut done = false;
-    let mut cancel = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-    qymcad_shell::window(format!("{} {}", ph::PACKAGE, crate::i18n::tr("file-save-as-template")), qymcad_ui_state::WinKind::SaveTemplate.id(), ctx)
-        .collapsible(false)
-        .resizable(false)
-        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-        .show(ctx, |ui| {
+    // its field holds the keyboard all its life: Esc in it closes the window, handed over by the door of the window in
+    // front (`esc_closes_from_its_field`)
+    let id = qymcad_ui_state::WinKind::SaveTemplate.id();
+    qymcad_shell::esc_closes_from_its_field(id, ctx);
+    let mut cancel = qymcad_shell::esc_closes(id, ctx);
+    qymcad_shell::window(format!("{} {}", ph::PACKAGE, crate::i18n::tr("file-save-as-template")), id, ctx).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
+        ctx,
+        |ui| {
             ui.label(crate::i18n::tr("tpl-name"));
             let r = ui.text_edit_singleline(&mut wc.win.tpl_name);
             r.request_focus();
@@ -296,7 +298,8 @@ pub(crate) fn save_template_dialog(wc: &mut qymcad_ui_state::WinCtx, ctx: &egui:
                     cancel = true;
                 }
             });
-        });
+        },
+    );
     if done && !wc.win.tpl_name.trim().is_empty() {
         let name = wc.win.tpl_name.trim().to_string();
         crate::gui::save_as_template(&*wc.project, &mut *wc.status, &name);
@@ -434,7 +437,12 @@ pub(crate) fn nav_dialog(wc: &mut qymcad_ui_state::WinCtx, ctx: &egui::Context) 
         ui.allocate_rect(all, egui::Sense::click_and_drag());
         ui.painter().rect_filled(all, 0.0, backdrop);
     });
-    qymcad_shell::window(format!("{}  {}", qymcad_ui_state::tone_icon(qymcad_ui_state::Tone::Warning).unwrap_or_default(), crate::i18n::tr("win-unsaved")), egui::Id::new("win_unsaved"), ctx)
+    // Esc answers as Cancel does, handed over by the door of the window in front; a question stays in front after a
+    // press on the view
+    let question = egui::Id::new("win_unsaved");
+    qymcad_shell::never_left_behind(question, ctx);
+    let esc = qymcad_shell::esc_closes(question, ctx);
+    qymcad_shell::window(format!("{}  {}", qymcad_ui_state::tone_icon(qymcad_ui_state::Tone::Warning).unwrap_or_default(), crate::i18n::tr("win-unsaved")), question, ctx)
         .order(egui::Order::Tooltip)
         .collapsible(false)
         .resizable(false)
@@ -454,8 +462,8 @@ pub(crate) fn nav_dialog(wc: &mut qymcad_ui_state::WinCtx, ctx: &egui::Context) 
                 }
             });
         });
-    if choice.is_none() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-        choice = Some(2); // Esc answers as Cancel does
+    if choice.is_none() && esc {
+        choice = Some(2);
     }
     match choice {
         Some(0) => {

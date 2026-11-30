@@ -250,3 +250,98 @@ fn esc_held_down_closes_one_window_and_keeps_the_line() {
     assert_eq!(both, 1, "a held Esc did not close exactly one of the two windows");
     assert_eq!(held, Some(qymcad_ui_state::SketchShape::Line), "a held Esc put the line down");
 }
+
+/// A FIELD THAT KEEPS ITS ESC GETS IT: a field of the parameters holds Esc against egui's own letting go, to close its
+/// list and to cancel the edit, and the first Esc leaves it with the window open. Reported behaviour: Esc in a value
+/// field of the parameters did nothing at all, however often pressed.
+#[test]
+fn esc_in_a_field_of_the_parameters_leaves_the_field_first() {
+    let _en = InEnglish::new();
+    let mut app = App::default();
+    app.project.parameters.push(qymcad_core::model::Param { name: "t".into(), expr: "6".into(), value: 6.0 });
+    app.project.eval_parameters();
+    let mut hand = Hand::new(&mut app);
+    hand.press_word(&tr("start-close"), egui::Pos2::ZERO);
+    let opened = hand.press_word(&tr("wb-params"), egui::Pos2::ZERO) && hand.shows(&tr("par-hint"));
+    let typed = hand.type_after_word("t", "8");
+    hand.key(Key::Escape);
+    let (after_one, expr) = (hand.shows(&tr("par-hint")), hand.app.project.parameters[0].expr.clone());
+    hand.key(Key::Escape);
+    let after_two = hand.shows(&tr("par-hint"));
+    assert!(opened && typed, "setup: (parameters opened: {opened}, t typed into: {typed})");
+    assert!(after_one, "the Esc that left the field closed the parameters too");
+    assert_eq!(expr, "6", "Esc in the field kept what was typed");
+    assert!(!after_two, "Esc after the field was left kept the parameters open");
+}
+
+/// A WINDOW WHOSE FIELD HOLDS THE KEYBOARD ALL ITS LIFE closes on Esc: its field is the window. Reported behaviour: File
+/// -> Save as a template and Esc left the window open, however often pressed.
+#[test]
+fn esc_closes_the_save_as_a_template() {
+    let _en = InEnglish::new();
+    let mut app = App::default();
+    let mut hand = Hand::new(&mut app);
+    hand.press_word(&tr("start-close"), egui::Pos2::ZERO);
+    let asked = hand.press_word(&tr("menu-file"), egui::Pos2::ZERO) && hand.press_word(&tr("file-save-as-template"), egui::Pos2::ZERO) && hand.window_titled(&tr("file-save-as-template")).is_some();
+    hand.key(Key::Escape);
+    let open = hand.window_titled(&tr("file-save-as-template")).is_some();
+    assert!(asked, "setup: File -> Save as a template did not open its window");
+    assert!(!open, "Esc left the save as a template open");
+}
+
+/// CTRL+ESC IN A FIELD OF A WINDOW LEAVES THE FIELD, as a bare Esc does: egui lets go of a field on a bare Esc alone.
+/// Reported behaviour: Ctrl+Esc in the search of the settings was taken and did nothing, and so was every Esc after it.
+#[test]
+fn ctrl_esc_in_the_search_of_the_settings_leaves_the_field() {
+    let _en = InEnglish::new();
+    let mut app = App::default();
+    let mut hand = Hand::new(&mut app);
+    hand.press_word(&tr("start-close"), egui::Pos2::ZERO);
+    let opened = hand.press_word(&tr("menu-windows"), egui::Pos2::ZERO) && hand.press_word(&tr("menu-settings"), egui::Pos2::ZERO);
+    let typed = hand.press_word(&tr("settings-search"), egui::Pos2::ZERO);
+    hand.type_text("zz");
+    hand.chord(egui::Modifiers::CTRL, Key::Escape);
+    let after_one = hand.window_titled(&tr("win-settings")).is_some();
+    hand.key(Key::Escape);
+    let after_two = hand.window_titled(&tr("win-settings")).is_some();
+    assert!(opened && typed, "setup: (settings opened: {opened}, search pressed: {typed})");
+    assert!(after_one, "Ctrl+Esc in the search closed the settings");
+    assert!(!after_two, "Esc after Ctrl+Esc in the search left the settings open");
+}
+
+/// ESC ON A MENU CLOSES THE MENU AND GOES NO FURTHER. Reported behaviour: with a line in hand and the settings open,
+/// the File menu opened and Esc closed the menu and put the line down.
+#[test]
+fn esc_on_a_menu_over_the_settings_keeps_the_line() {
+    let _en = InEnglish::new();
+    let mut app = App::default();
+    let mut hand = Hand::new(&mut app);
+    let line = line_in_hand(&mut hand);
+    let opened = hand.press_word(&tr("menu-windows"), egui::Pos2::ZERO) && hand.press_word(&tr("menu-settings"), egui::Pos2::ZERO) && hand.window_titled(&tr("win-settings")).is_some();
+    let menu = hand.press_word(&tr("menu-file"), egui::Pos2::ZERO) && hand.shows(&tr("file-new"));
+    hand.key(Key::Escape);
+    let (menu_open, settings, held) = (hand.shows(&tr("file-new")), hand.window_titled(&tr("win-settings")).is_some(), hand.app.tools.armed.drawing());
+    assert!(line && opened && menu, "setup: (line: {line}, settings: {opened}, menu: {menu})");
+    assert!(!menu_open, "Esc left the menu open");
+    assert!(settings, "Esc on the menu closed the settings under it");
+    assert_eq!(held, Some(qymcad_ui_state::SketchShape::Line), "Esc on the menu put the line down");
+}
+
+/// ESC ON THE QUESTION OF UNSAVED CHANGES ANSWERS "CANCEL" AND GOES NO FURTHER. Reported behaviour: Esc answered the
+/// question and put the line in hand down behind it.
+#[test]
+fn esc_on_the_question_of_unsaved_changes_keeps_the_line() {
+    let _en = InEnglish::new();
+    let mut app = App::default();
+    let mut hand = Hand::new(&mut app);
+    let line = line_in_hand(&mut hand);
+    // the sketch made is the unsaved change; no stroke is begun, so an Esc that got through would put the tool down
+    let asked = hand.press_word(&tr("menu-file"), egui::Pos2::ZERO) && hand.press_word(&tr("file-new"), egui::Pos2::ZERO) && hand.window_titled(&tr("win-unsaved")).is_some();
+    let drawing = hand.app.tools.armed.drawing();
+    hand.key(Key::Escape);
+    let (still, held) = (hand.window_titled(&tr("win-unsaved")).is_some(), hand.app.tools.armed.drawing());
+    let in_hand = drawing.is_some();
+    assert!(line && asked && in_hand, "setup: (line: {line}, question asked: {asked}, a tool in hand under it: {in_hand})");
+    assert!(!still, "Esc left the question of unsaved changes open");
+    assert_eq!(held, drawing, "Esc on the question reached the line in hand behind it");
+}
