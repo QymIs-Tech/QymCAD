@@ -9,7 +9,14 @@ The full list is in “Settings -> Keyboard”. Keys are reassigned there too.
 `Esc` cancels a command, `Enter` applies, `Ctrl+Enter` finishes the sketch, part or subassembly,
 `Delete` removes the selection, `F2` renames the selection in the tree, `Ctrl+Z` and `Ctrl+Y` undo and
 redo, `Ctrl+S` saves. With a window open in front — the settings, the parameters, the help — `Esc` closes the
-window, and the command behind it stays.
+window, and the command behind it stays. Held down, `Esc` closes one window, not all of them.
+
+* **Typing in a field of a window** — the search of the settings, the filter of the keys — the first `Esc` only leaves
+  the field. Press `Esc` again to close the window.
+* **After a click on the view** a window kept open beside it stays, and `Esc` goes back to the command, as with no
+  window open. Click inside the window, and `Esc` closes it again. The start screen and the questions are the
+  exception: `Esc` closes them after a click on the view too.
+* **A window folded to its title** stands aside: `Esc` closes the window under it.
 
 These **cannot be reassigned**: they, and every Ctrl combination, belong to the system.
 
