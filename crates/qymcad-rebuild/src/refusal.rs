@@ -5,7 +5,7 @@
 
 use qymcad_doc::{
     AnyId, ComponentRec, ConnectorRec, ContourRec, EntityRec, Id, MateRec, NameClash, Node, RefFault, Refusal,
-    RefusalCode, RefusalPlace, SketchRec, SourceRec, raw_of,
+    RefusalCode, RefusalPlace, SketchRec, SourceRec, Unplaced, raw_of,
 };
 use qymcad_kernel_port::ExchangeError;
 use qymcad_phrase::{Arg, Notice, Phrase, Said, Tone, key};
@@ -39,6 +39,14 @@ pub enum RebuildRefusal {
     PartHasNoBody {
         /// The part.
         part: Id<ComponentRec>,
+    },
+    /// A part a sketch projects an edge of stands nowhere in the assembly the sketch's part is placed in, so the edge
+    /// cannot be carried into the sketch.
+    PartNotPlaced {
+        /// The part.
+        part: Id<ComponentRec>,
+        /// Why it stands nowhere.
+        why: Unplaced,
     },
     /// A datum the node reads could not be placed.
     DatumNotPlaced {
@@ -237,6 +245,9 @@ impl Said for RebuildRefusal {
             RebuildRefusal::DatumNotPlaced { datum } => {
                 Phrase::new(key!("rebuild-datum-not-placed")).with("datum", id_arg(*datum))
             }
+            RebuildRefusal::PartNotPlaced { part, why } => Phrase::new(key!("rebuild-part-not-placed"))
+                .with("part", id_arg(AnyId::Component(*part)))
+                .with("why", Arg::Phrase(Box::new(why.phrase()))),
             RebuildRefusal::FaceNotFlat => Phrase::new(key!("rebuild-face-not-flat")),
             RebuildRefusal::FaceOffProfile => Phrase::new(key!("rebuild-face-off-profile")),
             RebuildRefusal::FaceNoOutline => Phrase::new(key!("rebuild-face-no-outline")),
@@ -337,6 +348,7 @@ impl Said for RebuildRefusal {
             | RebuildRefusal::InputNotBuilt { .. }
             | RebuildRefusal::PartHasNoBody { .. }
             | RebuildRefusal::DatumNotPlaced { .. }
+            | RebuildRefusal::PartNotPlaced { .. }
             | RebuildRefusal::FaceNotFlat
             | RebuildRefusal::FaceOffProfile
             | RebuildRefusal::FaceNoOutline

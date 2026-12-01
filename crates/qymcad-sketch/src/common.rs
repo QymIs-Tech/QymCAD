@@ -131,8 +131,7 @@ pub(crate) fn sheet_wants(kinds: &[SketchKind], place: EmptySheet) -> Wants {
     Wants { kinds: wants, scope: PickScope::InContext }
 }
 
-/// The body edge `sub` names, as an operation takes it: the edge a projection lays, a dimension on an edge measures, a
-/// drawing takes in under a point put on it.
+/// The body edge `sub` names, as an operation takes it: the edge a projection lays, a dimension on an edge measures.
 pub(crate) fn edge_ref(sub: SubRef) -> EdgeRef {
     EdgeRef { body: sub.body(), edges: TopoRef::picks(vec![TopoPick { name: sub.name(), seen: None }]) }
 }

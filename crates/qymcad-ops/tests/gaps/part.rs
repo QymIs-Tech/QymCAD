@@ -167,7 +167,6 @@ fn a_body_edge_taken_in_as_construction_holds_a_line_drawn_from_it_in_one_step()
         }),
         usage: EntityUse::Geometry,
         ties: Ties::Auto,
-        under: Vec::new(),
     }));
     let step = |request| BatchStep { at: None, does: StepDoes::Request(request) };
     let made = bench.run(&OpRequest::Batch(Batch { steps: vec![step(project), step(draw)] }));
@@ -345,4 +344,85 @@ fn the_limit_of_a_square_corner_of_two_lines_is_set_by_the_shorter() {
         bevel.is_some_and(|m| (m - 12.0 * 2f64.sqrt()).abs() < 1e-6),
         "an equal bevel up to {bevel:?}, not 16.970563"
     );
+}
+
+/// How a projection of a case is laid.
+#[derive(Clone, Copy, Debug)]
+struct Laying {
+    follow: ProjectionFollow,
+    usage: EntityUse,
+}
+
+/// A PROJECTION LINKED FOLLOWS ITS EDGE, A PLAIN ONE STAYS WHERE IT WAS LAID: the front bottom edge of a block 20 wide
+/// projected into a sketch on XY, as construction that follows its body and as plain geometry laid once; the block
+/// made 30 wide - the linked line is as long as the edge now (30), the plain one as it was laid (20); each keeps the
+/// use it was laid as.
+#[test]
+fn a_linked_projection_follows_its_edge_and_a_plain_one_stays_where_it_was_laid() {
+    let layings = [
+        Laying { follow: ProjectionFollow::Associative, usage: EntityUse::Construction },
+        Laying { follow: ProjectionFollow::Fixed, usage: EntityUse::Geometry },
+    ];
+    let mut faults = Vec::new();
+    for laying in layings {
+        let mut bench = Bench::new("projection-linked-or-plain");
+        let block = bench.box_primitive(Block {
+            size: Vec3 { x: 20.0, y: 20.0, z: 10.0 },
+            at: Vec3::ZERO,
+            combine: Combine::NewBody,
+        });
+        let sketch = bench.sketch();
+        let name = bench
+            .session
+            .read()
+            .derived()
+            .bodies()
+            .values()
+            .flat_map(|body| body.built.edges().iter())
+            .find(|e| [e.start, e.end].iter().all(|q| q.z.abs() < 1e-6 && (q.y + 10.0).abs() < 1e-6))
+            .map(|e| e.name)
+            .expect("the front bottom edge");
+        let edge = EdgeRef { body: Bench::body_ref(block), edges: TopoRef::picks(vec![Picked { name, seen: None }]) };
+        bench.run(&OpRequest::Sketch(SketchOp::Project(ProjectInto {
+            sketch,
+            source: ProjSource::Edges(vec![edge]),
+            follow: laying.follow,
+            usage: laying.usage,
+        })));
+        let wider = qymcad_doc::ValueKey::Feature(qymcad_doc::FeatureValue {
+            node: block,
+            field: qymcad_doc::FeatureField::Width,
+        });
+        let _made = bench.run(&OpRequest::Value(qymcad_ops::ValueOp::SetValue(qymcad_ops::SetValue {
+            key: wider,
+            input: ValueInput::Literal(30.0),
+        })));
+        bench.settle();
+        let s = bench.sketch_held(sketch);
+        let line = s.projections.iter().next().and_then(|p| p.curves.first()).map(|c| c.entity);
+        let entity = line.and_then(|id| s.entities.get(id));
+        // a linked curve stands where the rebuild lays it from its edge; a plain one where the document holds it
+        let rebuilt = line.and_then(|id| {
+            bench
+                .session
+                .read()
+                .derived()
+                .sketch(sketch)
+                .and_then(|d| d.projected.get(&id).map(qymcad_curve2::Curve::length))
+        });
+        let held = match entity.map(|e| &e.kind) {
+            Some(EntityKind::Line(on)) => s.point_at(on.start).and_then(|a| s.point_at(on.end).map(|b| a.distance(b))),
+            Some(_) | None => None,
+        };
+        let length = rebuilt.or(held);
+        let due = match laying.follow {
+            ProjectionFollow::Associative => 30.0,
+            ProjectionFollow::Fixed => 20.0,
+        };
+        let usage = entity.map(|e| e.usage);
+        if length.is_none_or(|l| (l - due).abs() > 1e-6) || usage != Some(laying.usage) {
+            faults.push(format!("{laying:?}: the line is {length:?} long as {usage:?}, due {due}"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

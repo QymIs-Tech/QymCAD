@@ -1,6 +1,7 @@
 //! THE CAP OF THE CHAIN OF REAL USE: a part of its own beside the housing, a block whose top front edge is rounded,
-//! shelled from its top with "Tangent chain" ticked, so the rounding and the front tangent to it open with the top. The
-//! one job owned here: the steps of the cap.
+//! shelled from its top with "Tangent chain" ticked, so the rounding and the front tangent to it open with the top;
+//! then its back bottom edge projected, picked in 3D, into a sketch on XY. The one job owned here: the steps of the
+//! cap.
 
 use qymcad_doc::AnyId;
 use qymcad_math::{Point2, Point3};
@@ -10,7 +11,7 @@ use super::{RectangleSketch, Switched, part_tool_switched, rectangle_sketch, swi
 use crate::check::{StepKind, Watch};
 use crate::driver::Driver;
 use crate::error::DriverError;
-use crate::fixture::steps::{ASSEMBLY, Corners, extrude, plane_xy};
+use crate::fixture::steps::{ASSEMBLY, Corners, SKETCH, extrude, plane_xy, sketch_on};
 use crate::person::Typed;
 
 /// Where the cap starts along X: 20 past the housing's 60, so nothing of the two parts touches.
@@ -67,7 +68,28 @@ pub(super) fn cap(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, Drive
         "the cap shelled 1 from its top, its rounding and its front opened with it along the tangent chain",
         shelled,
     );
+    let opened = sketch_on(driver, plane_xy()).map(|()| StepKind::Edit);
+    watch.step(driver, "a sketch on XY in the cap", opened);
+    let projected = back_edge_projected(driver);
+    watch.step(
+        driver,
+        "the back bottom edge of the cap projected into it, picked in 3D, as linked construction",
+        projected,
+    );
+    let finished = driver.finish_open().map(|()| StepKind::Edit);
+    watch.step(driver, "the sketch of the projected edge finished", finished);
     let left = driver.finish_open().map(|()| StepKind::Look);
     watch.step(driver, "the cap left", left);
     Ok(part)
+}
+
+/// The projection taken with "Pick in 3D" ticked, the back bottom edge of the cap clicked in the space shown, Enter.
+fn back_edge_projected(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    let tool = driver.tool(SKETCH, code!("project"))?;
+    driver.take(&tool)?;
+    driver.set_switch(&switch(code!("pick-in-space"), qymcad_tool::Lit::On))?;
+    driver.click_aim(&Aim::Edge(Point3 { x: CAP_FROM + CAP_WIDTH / 2.0, y: CAP_DEPTH, z: 0.0 }))?;
+    driver.enter()?;
+    driver.settle()?;
+    Ok(StepKind::Edit)
 }

@@ -115,8 +115,8 @@ pub enum SketchHit {
         at: Point2,
     },
     /// A place on an edge of a reference body laid on the sheet - an end of it, a place along it, where it crosses an
-    /// axis or a line of the grid: a place the tool lays a point at, which a drawing holds to the edge, taken into the
-    /// sketch first as construction that follows its body.
+    /// axis or a line of the grid: a place the tool lays a point at, and nothing more; an edge comes into the sketch by
+    /// the projection alone.
     OnEdge {
         /// The edge.
         edge: SubRef,

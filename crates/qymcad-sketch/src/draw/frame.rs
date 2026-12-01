@@ -22,18 +22,17 @@ use std::collections::BTreeMap;
 
 use qymcad_doc::{AnyId, EntityUse, Id, Refusal, RefusalCode, RefusalPlace, SketchRec};
 use qymcad_math::Point2;
-use qymcad_ops::{DrawShape, EdgeUnder, OpRequest, Shape, SheetLine, SketchOp, Ties, draw_ties, shape_lines};
+use qymcad_ops::{DrawShape, OpRequest, Shape, SheetLine, SketchOp, Ties, draw_ties, shape_lines};
 use qymcad_phrase::{Arg, Key, MessageKey, Notice, Phrase, Said, Tone, key};
-use qymcad_pick::SketchHit;
 use qymcad_raster::OverlayList;
 use qymcad_tool::GroupPlace;
 use qymcad_tool::{
     After, AfterApply, Back, BoxKeyboard, BoxLayout, BoxPlace, BoxUndo, ChoiceKey, Condition, Derived, Draft, Drawing,
     Editing, EditingKind, Ends, FactKey, FieldEntry, FieldKey, FieldOrigin, FieldSpec, Flow, Follow, HitAnswer, Lit,
     Made, ModeChoice, ModeGroup, ModeIs, ModeKey, Need, Origin, Pick, PressAnswer, PressKey, PreviewKind, Product,
-    ProductKind, Remember, ReopenTarget, Reopens, Reset, SheetPoint, Shown, SlotKey, SlotSpec, SlotValue, SwitchKey,
-    SwitchSpec, Takes, TakesBefore, Tool, ToolHead, ToolId, ToolRead, ToolSpec, ToolStart, ToolState, Wanted,
-    WorkbenchId, code, usual,
+    ProductKind, Remember, ReopenTarget, Reopens, Reset, Shown, SlotKey, SlotSpec, SlotValue, SwitchKey, SwitchSpec,
+    Takes, TakesBefore, Tool, ToolHead, ToolId, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, code,
+    usual,
 };
 
 pub(super) use crate::commands::head;
@@ -43,7 +42,7 @@ pub(super) use crate::common::{choice, hinted, named, open_sketch, sketch_or_val
 use super::sizes::{PutHow, left_box, with_put};
 use super::snap;
 use crate::badge::tie_badges;
-use crate::common::{AUTO_CONSTRAINTS, bench_id, edge_ref, point_wants, pointer_on_sheet};
+use crate::common::{AUTO_CONSTRAINTS, bench_id, point_wants, pointer_on_sheet};
 use crate::ghost::{self, Ghost};
 use qymcad_tool::FrameHooks;
 use qymcad_tool::kit::KitFault;
@@ -126,33 +125,11 @@ impl DrawKinds {
         }
     }
 
-    /// The request of a shape drawn into the open sketch, with the usage and ties the switches say, and the edges of
-    /// the bodies its clicks landed on, which a drawing that ties takes in.
+    /// The request of a shape drawn into the open sketch, with the usage and ties the switches say.
     pub(super) fn draw(&self, sketch: Id<SketchRec>, shape: Shape, state: &ToolState, read: &ToolRead<'_>) -> Draft {
-        let ties = self.ties(state, read);
-        let under = match ties {
-            Ties::Auto => edges_under(state),
-            Ties::None => Vec::new(),
-        };
-        let op = DrawShape { sketch, shape, usage: self.usage(state), ties, under };
+        let op = DrawShape { sketch, shape, usage: self.usage(state), ties: self.ties(state, read) };
         Draft::Ready(Product::Operation(Box::new(OpRequest::Sketch(SketchOp::Draw(op)))))
     }
-}
-
-/// The edges of the bodies under the sketch the clicks a tool holds landed on, each with the place it was clicked.
-fn edges_under(state: &ToolState) -> Vec<EdgeUnder> {
-    state
-        .slots
-        .values()
-        .flat_map(|fill| fill.values().iter())
-        .filter_map(|value| {
-            if let SlotValue::Sheet(SheetPoint { on: Some(SketchHit::OnEdge { edge, at }), .. }) = value {
-                Some(EdgeUnder { edge: edge_ref(*edge), at: *at })
-            } else {
-                None
-            }
-        })
-        .collect()
 }
 
 /// Whether a click lands where the pointer snapped or exactly where it is.

@@ -378,7 +378,7 @@ pub(crate) fn nearest(bench: &Bench, sketch: Id<SketchRec>, near: Point2) -> Gri
 }
 
 fn draw(bench: &mut Bench, sketch: Id<SketchRec>, shape: Shape) {
-    let draw = DrawShape { sketch, shape, usage: EntityUse::Geometry, ties: Ties::Auto, under: Vec::new() };
+    let draw = DrawShape { sketch, shape, usage: EntityUse::Geometry, ties: Ties::Auto };
     let _drawn = bench.run(&OpRequest::Sketch(SketchOp::Draw(draw)));
 }
 

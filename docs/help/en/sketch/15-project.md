@@ -1,8 +1,14 @@
 # Projection
 
-Click the edges of a body and they appear in the sketch as entities. “Face outline”, chosen in the list
-above, takes the whole outline of the picked face at once instead of edge by edge. The body may be this
-part's own or another part of the assembly.
+Click the edges of a body and they appear in the sketch as entities. “Face outline”, chosen in the list above, takes the
+whole outline of a face at once instead of edge by edge: the face clicked, or, with a click beside every face, the face
+the sketch stands on. The body may be this part's own or another part of the assembly.
+
+- **As construction, linked** (ticked at first): the curves come in as construction and follow the body. Untick it for
+  plain geometry, laid once where the edge stands and tied to nothing.
+- **Pick in 3D**: the view turns into the space while the tool is in hand - turn it and click the edges and faces of
+  any body shown, of another part too ("In context" shows the parts around). The sheet comes back when the tool is put
+  down. The ticks stay as you leave them.
 
 Each edge comes in as its own curve: a straight one as a line, a circle seen square as a circle, an ellipse and a
 circle seen at an angle (a hole in an inclined face) as an ellipse, any other edge as a spline. Dimensions, a tangency
@@ -29,8 +35,9 @@ there - when the body changes, what is tied to the projection follows it. Dimens
 same way. A fillet or a chamfer put on the body higher up the history comes into the projection as its arc or its line,
 and what was tied to the sides stays on them.
 
-Nothing projected, a line, a rectangle or a circle started on a thin grey edge or corner of the face under the sketch
-takes that edge in by itself, as construction, and is tied to it; so does a dimension clicked on a grey edge.
+A line, a rectangle or a circle drawn on a thin grey edge of a body under the sketch stands there and takes nothing in:
+an edge comes into the sketch by the projection alone. A dimension clicked on a grey edge takes that edge in as
+construction to measure it.
 
 ## Making it ordinary or construction
 
@@ -47,6 +54,7 @@ takes that edge in by itself, as construction, and is tied to it; so does a dime
 - A line of the projection does not follow the body any more - it was made ordinary geometry, cut, or the edge it came
   from is gone from the part. It is ordinary geometry now: project the edge again if it should follow.
 - A projected line does not drag - that is right while it is projected; make it ordinary geometry first.
+- An edge of another part cannot be clicked - tick **Pick in 3D** and turn the view to it, with that part shown.
 
 ## Another part's geometry
 

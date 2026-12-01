@@ -411,7 +411,6 @@ impl Ground<'_> {
             shape,
             usage: EntityUse::Geometry,
             ties: qymcad_ops::Ties::None,
-            under: Vec::new(),
         }))
     }
 

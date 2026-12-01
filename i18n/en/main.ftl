@@ -1149,7 +1149,7 @@ f-number-or-expr = 50 or w/2
 
 # --- SKETCHER ---
 sk-enter-apply-expr = Enter applies it · ƒ accepts w/2, len+5, pi
-sk-face-outline-only = “Face outline” works for a sketch ON A face — otherwise click the edges
+sk-face-outline-only = The sketch stands on no face: click a face to project its outline
 sk-tangent-base-picked = Select the second curve the circle touches
 sk-near-far-edge = Near or far edge of the circle
 sk-vertical = Vertical
@@ -1238,6 +1238,12 @@ sk-spline = Spline
 sk-driven-hint = A reference (driven) dimension — it only shows the value, it does not drive the geometry
 sk-driven-angle = A reference angle — the geometry is already defined
 sk-projected-hint = Projected: the geometry is driven — it follows the part and cannot be dragged
+sk-projected-plain-hint = Projected as plain geometry: it is tied to nothing and stays where it was laid
+sk-face-outline-pick = Click a face to project its outline; a click elsewhere takes the face the sketch stands on
+sk-project-linked = As construction, linked
+sk-project-linked-hint = Lay the curves as construction that follows the body; untick for plain geometry laid once
+sk-project-in-space = Pick in 3D
+sk-project-in-space-hint = Turn the view while picking, to reach the edges and faces of every body shown, of other parts too
 sk-angle-range = The angle between two lines is more than 0 and less than 180 degrees
 sk-angle-range-3pt = The angle through three points is more than 0 and less than 360 degrees
 sk-dim-too-large = A dimension of a sketch is no longer than { $max }

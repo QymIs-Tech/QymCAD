@@ -167,7 +167,7 @@ What the three tool groups of the workbench share. The one job owned here: a hel
 - `pub(crate) fn start_in_sketch(spec: &ToolSpec, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - THE START OF A SKETCH TOOL that takes what was selected and asks nothing more: refused outside an open sketch ([`open_sketch`]), else in hand with the selection ([`qymcad_tool::usual::start_from_selection`]).
 - `pub(crate) enum EmptySheet` - Whether a slot takes a click on empty sheet as a place.
 - `pub(crate) fn sheet_wants(kinds: &[SketchKind], place: EmptySheet) -> Wants` - The wish of a slot over the sheet of the open sketch: these kinds of what is drawn, and a click on empty sheet as a place when `place` says so.
-- `pub(crate) fn edge_ref(sub: SubRef) -> EdgeRef` - The body edge `sub` names, as an operation takes it: the edge a projection lays, a dimension on an edge measures, a drawing takes in under a point put on it.
+- `pub(crate) fn edge_ref(sub: SubRef) -> EdgeRef` - The body edge `sub` names, as an operation takes it: the edge a projection lays, a dimension on an edge measures.
 - `pub(crate) fn sheet_point(pick: &Pick, sketch: &SketchRec) -> Option<SheetPoint>` - The point of the open sketch's sheet a click stands at, snapped to what the picker found under it, and what it stood on: a point of the sketch where the point stands; a place on a curve, the middle of a line, a quadrant, a crossing of two curves, a node of the grid or a place on an edge of a reference body where the picker put it; the pointer itself over an axis or a size caption; a click on empty sheet at its place.
 - `pub(crate) fn curve_of(value: &SlotValue) -> Option<Id<EntityRec>>` - The curve a held value names: a curve selected, or clicked at a place on it or on its size caption.
 - `pub(crate) fn whole_figures(values: &[SlotValue], sketch: &SketchRec) -> Vec<Id<EntityRec>>` - THE CURVES A TOOL THAT CARRIES GEOMETRY TAKES: the curves `values` name, and every curve of a rectangle, a polygon or a slot one of them belongs to: a click on one side of a rectangle carried that side alone, and a turn of it was a turn of one line out of a shape held square.
@@ -514,8 +514,7 @@ What every drawing tool of the group shares: its names checked once, its head, t
   - `pub(super) fn usage(&self, state: &ToolState) -> EntityUse` - What the tool draws: geometry, or a construction aid.
   - `pub(super) fn snapping(&self, state: &ToolState) -> Snapping` - Whether the tool snaps what it draws.
   - `pub(super) fn ties(&self, state: &ToolState, read: &ToolRead<'_>) -> Ties` - The ties the operation lays with the shape: none with "no ties" lit on the bar or the auto-constraints switch of the path bar off.
-  - `pub(super) fn draw(&self, sketch: Id<SketchRec>, shape: Shape, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The request of a shape drawn into the open sketch, with the usage and ties the switches say, and the edges of the bodies its clicks landed on, which a drawing that ties takes in.
-- `fn edges_under(state: &ToolState) -> Vec<EdgeUnder>` - The edges of the bodies under the sketch the clicks a tool holds landed on, each with the place it was clicked.
+  - `pub(super) fn draw(&self, sketch: Id<SketchRec>, shape: Shape, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The request of a shape drawn into the open sketch, with the usage and ties the switches say.
 - `pub(super) enum Snapping` - Whether a click lands where the pointer snapped or exactly where it is.
 - `pub(super) fn point_slot(key: SlotKey, ask: Key, shown: Shown) -> SlotSpec` - A slot of one click of a drawing tool: required, never filled from the selection, asked with `ask`.
 - `pub(super) struct DrawParts` - The parts of a drawing tool's spec that differ from tool to tool.
@@ -1727,28 +1726,32 @@ What the picks of the dimension tool make: the dimension one pick makes alone, t
 
 ## `qymcad_sketch::measure::project`
 
-The projection into the sketch: the edges of a body clicked, or the whole outline of the face the sketch sits on,
+The projection into the sketch: the edges of a body clicked, or the whole outline of a face - the face clicked, or
 
 - `pub(super) struct ProjectTool` - The projection tool.
 - `fn face_only() -> Refusal` - The words the face outline waits with and refuses a face clicked with.
 - `struct BodyEdges` - The edges picked of one body.
 - `impl ProjectTool`
   - `fn new() -> Result<ProjectTool, KitFault>`
+  - `fn follow(&self, state: &ToolState) -> ProjectionFollow` - How a projection follows its body: linked, it is laid again at every rebuild; plain, laid once.
+  - `fn usage(&self, state: &ToolState) -> EntityUse` - What the curves laid are: construction when linked, geometry when plain.
   - `fn outlines(&self, state: &ToolState) -> bool` - Whether the mode is the face outline.
   - `fn edges_by_body(&self, state: &ToolState) -> Vec<EdgeRef>` - The edges picked, by the body that holds them.
-  - `fn source_of(&self, state: &ToolState, sheet: Sheet<'_>) -> Result<ProjSource, Wanted>` - What is projected, or what it waits for.
+  - `fn face_clicked(&self, state: &ToolState) -> Option<FaceRef>` - The face clicked, when the face slot holds one.
+  - `fn source_of(&self, state: &ToolState, sheet: Sheet<'_>) -> Result<ProjSource, Wanted>` - What is projected, or what it waits for: the face clicked, or the face the sketch stands on.
 - `impl Tool for ProjectTool`
   - `fn spec(&self) -> &ToolSpec`
   - `fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>`
-  - `fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - In "face contour" a click projects the contour of the face the sketch stands on, as the released tool did on the click; a sketch on no face is refused with why.
+  - `fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - In "face contour" a face clicked has its contour projected at the click; a click on no face projects the contour of the face the sketch stands on, and a sketch on no face refuses it with why.
   - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
   - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
-  - `fn derive(&self, _state: &ToolState, _read: &ToolRead<'_>) -> Derived` - The hint on the plate while the tool is in hand, the words the released status line held from the take.
+  - `fn derive(&self, state: &ToolState, _read: &ToolRead<'_>) -> Derived` - The hint on the plate while the tool is in hand; the space shown while "Pick in 3D" is ticked.
   - `fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft`
   - `fn back(&self, state: &ToolState) -> Back`
   - `fn after(&self, _state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After`
   - `fn reopen(&self, target: &ReopenTarget, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>`
-- `pub(super) fn project() -> Result<super::Built, KitFault>` - The projection tool and its contract: the sketch on the top face of the 40 x 30 x 10 block, the edge along X clicked: one line from (0, 0) to (40, 0), driven by the part, leaving no freedom.
+- `fn switch_case(key: &SwitchKey, is: Lit) -> qymcad_tool::SwitchCase` - A tick of the tool set and the one line from (0, 0) to (40, 0) the edge along X lays.
+- `pub(super) fn project() -> Result<super::Built, KitFault>` - The projection tool and its contract: the sketch on the top face of the 40 x 30 x 10 block, the edge along X clicked: one line from (0, 0) to (40, 0), construction that follows the part, leaving no freedom.
 
 ## `qymcad_sketch::measure::radius`
 
@@ -1842,6 +1845,7 @@ What the measuring and constraining tools share: the reading of a pick as what a
   - `pub(super) fn holds_kind(self, kind: &ConstraintKind) -> bool` - Whether the sketch holds a constraint of exactly this kind already.
   - `pub(super) fn ellipse_points(self, frame: EllipseFrame) -> Vec<Id<SketchPointRec>>` - The points of the ellipse whose frame is `frame`: its centre, the ends of its axes, the ends of its span.
 - `pub(super) fn edge_of(value: &SlotValue) -> Option<EdgeRef>` - The body edge a value of a slot names, as a projection or a dimension on an edge takes it; `None` for anything else.
+- `pub(super) fn face_of(value: &SlotValue) -> Option<FaceRef>` - The body face a value of a slot names, as a projection of its outline takes it; `None` for anything else.
 - `pub(super) fn at_middle(value: &SlotValue) -> bool` - Whether a value of a slot is a line picked at its middle.
 
 ## `qymcad_sketch::measure::sign`

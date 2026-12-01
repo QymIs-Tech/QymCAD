@@ -38,8 +38,7 @@ fn small_piece() -> f64 {
 
 /// The line `run` drawn in `sketch`.
 fn line(bench: &mut Bench, sketch: Id<SketchRec>, run: LineBy) {
-    let draw =
-        DrawShape { sketch, shape: Shape::Line(run), usage: EntityUse::Geometry, ties: Ties::None, under: Vec::new() };
+    let draw = DrawShape { sketch, shape: Shape::Line(run), usage: EntityUse::Geometry, ties: Ties::None };
     let _made = bench.run(&OpRequest::Sketch(SketchOp::Draw(draw)));
 }
 

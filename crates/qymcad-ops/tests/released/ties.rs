@@ -549,7 +549,7 @@ fn a_circle_touching_two_curves_is_laid_with_its_radius() {
 /// The line of `leg` drawn in `sketch`, tied to what its ends land on, as the line tool draws it; its points.
 fn tied_line(bench: &mut Bench, sketch: Id<SketchRec>, leg: Leg) -> Vec<Id<SketchPointRec>> {
     let shape = Shape::Line(LineBy { from: Spot::At(leg.from), to: Spot::At(leg.to) });
-    let draw = DrawShape { sketch, shape, usage: EntityUse::Geometry, ties: Ties::Auto, under: Vec::new() };
+    let draw = DrawShape { sketch, shape, usage: EntityUse::Geometry, ties: Ties::Auto };
     points(&bench.run(&OpRequest::Sketch(SketchOp::Draw(draw))))
 }
 
@@ -612,7 +612,6 @@ fn an_arc_leaving_the_end_of_a_spline_leaves_it_along_its_tangent() {
         shape: Shape::Arc(arc),
         usage: EntityUse::Geometry,
         ties: Ties::Auto,
-        under: Vec::new(),
     })));
     let OpOutcome::Done { made, .. } = outcome else {
         panic!("the tangent arc from the end of the spline: {outcome:?}")

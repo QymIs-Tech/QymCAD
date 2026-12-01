@@ -2,11 +2,10 @@
 //! own steps and is refused at its floor; leaving the scope folds its steps into one; a sketch left as it was gives
 //! the document its redo back.
 
-use qymcad_doc::{AnyId, BasePlane, DocKey, EntityUse, Id, SketchRec, UndoOutcome};
+use qymcad_doc::{AnyId, BasePlane, DocKey, Id, SketchRec, UndoOutcome};
 use qymcad_math::{Placement, Point2, Vec3};
 use qymcad_ops::{
-    AssemblyOp, ContextPath, DrawShape, LineBy, NewComponent, NewSketch, OpRequest, Shape, SketchOp, SketchSeat, Spot,
-    Ties,
+    AssemblyOp, ContextPath, LineBy, NewComponent, NewSketch, OpRequest, Shape, SketchOp, SketchSeat, Spot,
 };
 use qymcad_session::{ContextChange, Navigated, SketchScopeChange, SketchScoped};
 
@@ -21,9 +20,7 @@ struct Line {
 
 /// The line `line` drawn in `sketch`.
 fn draw_line(bench: &mut Bench, sketch: Id<SketchRec>, line: Line) {
-    let shape = Shape::Line(LineBy { from: Spot::At(line.from), to: Spot::At(line.to) });
-    let draw = DrawShape { sketch, shape, usage: EntityUse::Geometry, ties: Ties::None, under: Vec::new() };
-    let _drawn = bench.run(&OpRequest::Sketch(SketchOp::Draw(draw)));
+    let _drawn = bench.draw(sketch, Shape::Line(LineBy { from: Spot::At(line.from), to: Spot::At(line.to) }));
 }
 
 /// How many curves `sketch` holds now; none when it is not in the document.

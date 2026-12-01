@@ -59,13 +59,7 @@ pub(crate) fn lay_sample(
         first: Spot::At(Point2 { x: -HALF_SIDE, y: -HALF_SIDE }),
         opposite: Point2 { x: HALF_SIDE, y: HALF_SIDE },
     };
-    let draw = DrawShape {
-        sketch,
-        shape: Shape::Rect(square),
-        usage: EntityUse::Geometry,
-        ties: Ties::None,
-        under: Vec::new(),
-    };
+    let draw = DrawShape { sketch, shape: Shape::Rect(square), usage: EntityUse::Geometry, ties: Ties::None };
     let _drawn = step_at_start(history, &OpRequest::Sketch(SketchOp::Draw(draw)), settle, threads)?;
     let profiles = history.head().view().sketch(sketch).map(|s| s.contours.ids().collect()).unwrap_or_default();
     let prism = PrismFeature {

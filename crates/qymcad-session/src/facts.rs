@@ -360,15 +360,8 @@ impl DerivedFacts for Facts {
     /// spline lie as the curve through the points the kernel laid the edge as. A projection missing an edge is not
     /// what was asked, so one source that does not lay makes the whole answer `None`.
     fn edges_in_sketch(&self, sketch: Id<SketchRec>, source: &ProjSource) -> Option<Vec<ProjectedEdge>> {
-        let sources: Vec<ProjectionSource> = match source {
-            ProjSource::Edges(refs) => refs
-                .iter()
-                .map(|edges| ProjectionSource::Edge { body: edges.body, edge: edges.edges.clone() })
-                .collect(),
-            ProjSource::FaceOutline(face) => vec![ProjectionSource::Face { body: face.body, face: face.face.clone() }],
-        };
         let mut laid = Vec::new();
-        for one in &sources {
+        for one in &projection_sources(source) {
             let edges = self.derived.edges_in_sketch(&self.state, sketch, one)?;
             if edges.is_empty() {
                 return None;
@@ -376,6 +369,11 @@ impl DerivedFacts for Facts {
             laid.extend(edges);
         }
         Some(laid)
+    }
+
+    /// The first reason a source of the projection gives that its edges cannot be laid.
+    fn projection_refusal(&self, sketch: Id<SketchRec>, source: &ProjSource) -> Option<qymcad_doc::Refusal> {
+        projection_sources(source).iter().find_map(|one| self.derived.projection_refusal(&self.state, sketch, one))
     }
 
     /// Every driven curve of a projection that follows its body, as the rebuild laid it again, with the edge it names.
@@ -576,4 +574,14 @@ fn round_face(axis: AxisLine, points: &[Point3]) -> Option<RoundFace> {
     let count = qymcad_value::real(points.len());
     let radius = points.iter().map(|p| axis.distance(*p)).sum::<f64>() / count;
     Some(RoundFace { axis, span, radius: Length::mm(radius), side: None })
+}
+
+/// The sources of the projections a request makes: one per body of the edges picked, or the face outlined.
+fn projection_sources(source: &ProjSource) -> Vec<ProjectionSource> {
+    match source {
+        ProjSource::Edges(refs) => {
+            refs.iter().map(|edges| ProjectionSource::Edge { body: edges.body, edge: edges.edges.clone() }).collect()
+        }
+        ProjSource::FaceOutline(face) => vec![ProjectionSource::Face { body: face.body, face: face.face.clone() }],
+    }
 }

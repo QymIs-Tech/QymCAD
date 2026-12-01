@@ -20,11 +20,10 @@ use super::shapes::{PolygonRing, SlotAt, arc_at, ellipse_arc_at, ellipse_at, pol
 use super::solve::{Independence, candidate_holds};
 use super::ties::{Axis, along_axis, lined_up, on_curves};
 use super::translate::solver_row;
-use super::under::{held_to, take_in};
 use super::work::Work;
 use crate::{
-    Applied, CircleBy, DerivedFacts, DrawShape, LineBy, PolygonBy, PolygonFit, RectBy, Shape, SlotBy, Specs, SplineBy,
-    Spot, Ties, TouchPair, TrialProbe,
+    Applied, CircleBy, DrawShape, LineBy, PolygonBy, PolygonFit, RectBy, Shape, SlotBy, Specs, SplineBy, Spot, Ties,
+    TouchPair, TrialProbe,
 };
 
 /// What a drawing left to tie: the ties it suggests and the new points that may have landed on a curve.
@@ -36,24 +35,13 @@ struct Drawn {
     landed: Vec<Id<SketchPointRec>>,
 }
 
-/// Draws a shape. With ties asked for, the edges of the bodies under its clicks are taken in first and the points put
-/// on them held to them ([`super::under`]), before the ties the shape suggests.
-pub(super) fn draw(
-    edit: &mut Edit<'_>,
-    op: &DrawShape,
-    facts: &dyn DerivedFacts,
-    probe: &dyn TrialProbe,
-) -> Result<Applied, Refusal> {
+/// Draws a shape, tied, when ties are asked for, as the shape suggests.
+pub(super) fn draw(edit: &mut Edit<'_>, op: &DrawShape, probe: &dyn TrialProbe) -> Result<Applied, Refusal> {
     let evaluation = evaluate(edit.view().doc(), &Specs);
     let mut work = Work::open(edit, op.sketch)?;
-    let taken = match op.ties {
-        Ties::Auto => take_in(&mut work, op, facts),
-        Ties::None => Vec::new(),
-    };
     let laid = lay_shape(&mut work, op)?;
     if op.ties == Ties::Auto {
-        let mut ties = held_to(&work, &laid, &taken);
-        ties.extend(suggested(&work, &laid, &op.shape));
+        let ties = suggested(&work, &laid, &op.shape);
         let _kept = keep_independent(&mut work, &evaluation, ties, super::solve::Solver::Probe(probe))?;
     }
     work.close()
@@ -65,13 +53,6 @@ pub(super) struct Laid {
     before: BTreeSet<Id<EntityRec>>,
     /// What the drawing left to tie.
     drawn: Drawn,
-}
-
-impl Laid {
-    /// The new points the shape put, which may have landed on a curve.
-    pub(super) fn landed(&self) -> &[Id<SketchPointRec>] {
-        &self.drawn.landed
-    }
 }
 
 /// The ties a shape laid into `work` suggests ([`super::ties`]): the shape's own (level lines, a round curve touching

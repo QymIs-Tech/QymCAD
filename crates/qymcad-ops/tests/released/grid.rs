@@ -43,7 +43,6 @@ fn across(sketch: Id<SketchRec>) -> OpRequest {
         shape: Shape::Line(line),
         usage: EntityUse::Geometry,
         ties: Ties::None,
-        under: Vec::new(),
     }))
 }
 

@@ -1,7 +1,9 @@
-//! The projection into the sketch: the edges of a body clicked, or the whole outline of the face the sketch sits on,
-//! laid as curves that follow the body through every rebuild. The face outline is the outline of the sketch's own
-//! face: on a sketch that sits on a plane it waits and says that it works on a face only, and a face clicked is
-//! refused with the same words.
+//! The projection into the sketch: the edges of a body clicked, or the whole outline of a face - the face clicked, or
+//! the one the sketch sits on when the click lands on no face. "As construction, linked" lays construction that follows
+//! the body through every rebuild; untick it and the curves laid are plain geometry, laid once and tied to nothing.
+//! "Pick in 3D" shows the space while the tool is in hand, so the edges and faces of every body shown - of the part,
+//! or of another part of the assembly - are picked turned in front of the person; the sheet comes back when the tool
+//! is put down.
 
 use qymcad_doc::{BodyRef, EntityUse, Picked, ProjectionFollow, Refusal, SketchPlane, TopoKind, TopoRef};
 use qymcad_math::Point3;
@@ -10,14 +12,14 @@ use qymcad_phrase::{Phrase, key};
 use qymcad_pick::{PickScope, PlaceKind, WantKind, Wants};
 use qymcad_tool::GroupPlace;
 use qymcad_tool::{
-    After, AfterApply, Aim, Back, BoxLayout, BoxPlace, ChoiceKey, Condition, Derived, Draft, Ends, Flow, Follow,
-    HitAnswer, Made, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome, Need, OpKind, Pick, PressAnswer,
-    PressKey, PreviewKind, Product, ProductKind, RefusalKind, Remember, ReopenTarget, Reset, Shown, SlotKey, SlotSpec,
-    SlotValue, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WrongAim,
-    usual,
+    After, AfterApply, Aim, Back, Borrows, BoxLayout, BoxPlace, ChoiceKey, Condition, Derived, Draft, Ends, Flow,
+    Follow, HitAnswer, Lit, Made, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome, Need, OpKind, Pick,
+    PressAnswer, PressKey, PreviewKind, Product, ProductKind, RefusalKind, Remember, ReopenTarget, Reset, Shown,
+    SlotKey, SlotSpec, SlotValue, SwitchKey, SwitchLook, SwitchSpec, Takes, TakesBefore, Tool, ToolContract, ToolRead,
+    ToolSpec, ToolStart, ToolState, ViewRequest, Wanted, WrongAim, usual,
 };
 
-use super::shared::{Sheet, builtin, note};
+use super::shared::{Sheet, builtin, face_of, note};
 use crate::commands::head;
 use crate::common::reopens_no_record;
 use crate::common::{BUDGET, Counted, fixture, named, said, start_in_sketch, tool_id};
@@ -31,6 +33,10 @@ pub(super) struct ProjectTool {
     face_outline: ChoiceKey,
     edges: SlotKey,
     face: SlotKey,
+    /// Lays construction that follows the body; off, plain geometry laid once.
+    linked: SwitchKey,
+    /// Shows the space while the tool is in hand.
+    in_space: SwitchKey,
 }
 
 /// The words the face outline waits with and refuses a face clicked with.
@@ -51,6 +57,16 @@ impl ProjectTool {
         let face_outline = named("face-outline", ChoiceKey::new)?;
         let edges = named("edges", SlotKey::new)?;
         let face = named("face", SlotKey::new)?;
+        let linked = named("linked-construction", SwitchKey::new)?;
+        let in_space = named("pick-in-space", SwitchKey::new)?;
+        let tick = |key: &SwitchKey, word, hint, default| SwitchSpec {
+            look: SwitchLook::Tick,
+            key: key.clone(),
+            word: builtin(word),
+            default,
+            shown: Shown::Always,
+            hint: Some(builtin(hint)),
+        };
         let shown_in =
             |choice: &ChoiceKey| Shown::When(Condition::Mode(ModeIs { group: source.clone(), choice: choice.clone() }));
         let any_visible = |kind| Wants { kinds: vec![kind], scope: PickScope::AnyVisible };
@@ -79,7 +95,10 @@ impl ProjectTool {
                 default: edge.clone(),
                 shown: Shown::Always,
             }],
-            switches: Vec::new(),
+            switches: vec![
+                tick(&linked, key!("sk-project-linked"), key!("sk-project-linked-hint"), Lit::On),
+                tick(&in_space, key!("sk-project-in-space"), key!("sk-project-in-space-hint"), Lit::Off),
+            ],
             presses: Vec::new(),
             slots: vec![
                 SlotSpec {
@@ -97,9 +116,9 @@ impl ProjectTool {
                 },
                 SlotSpec {
                     key: face.clone(),
-                    ask: builtin(key!("sk-face-outline-only")),
+                    ask: builtin(key!("sk-face-outline-pick")),
                     readout: builtin(key!("opt-selected-n")),
-                    // a click anywhere on the sheet: the face is the one the sketch stands on, whatever is under it
+                    // a face clicked, or a click anywhere on the sheet for the face the sketch stands on
                     wants: Wants {
                         kinds: vec![WantKind::Face, WantKind::Place(PlaceKind::Sheet)],
                         scope: PickScope::AnyVisible,
@@ -120,13 +139,30 @@ impl ProjectTool {
             after_apply: AfterApply::PutDown,
             product: ProductKind::Operation(OpKind::Sketch),
             reopens: Vec::new(),
-            remembers: Remember::Nothing,
+            // the ticks stay as the last projection left them
+            remembers: Remember::ModesAndFields,
             box_place: BoxPlace::ViewCorner,
             // the edges picked are lit; nothing is laid before Apply
             preview: PreviewKind::InputsOnly,
             layout: BoxLayout::default(),
         };
-        Ok(ProjectTool { spec, source, face_outline, edges, face })
+        Ok(ProjectTool { spec, source, face_outline, edges, face, linked, in_space })
+    }
+
+    /// How a projection follows its body: linked, it is laid again at every rebuild; plain, laid once.
+    fn follow(&self, state: &ToolState) -> ProjectionFollow {
+        match state.lit(&self.linked) {
+            Lit::On => ProjectionFollow::Associative,
+            Lit::Off => ProjectionFollow::Fixed,
+        }
+    }
+
+    /// What the curves laid are: construction when linked, geometry when plain.
+    fn usage(&self, state: &ToolState) -> EntityUse {
+        match state.lit(&self.linked) {
+            Lit::On => EntityUse::Construction,
+            Lit::Off => EntityUse::Geometry,
+        }
     }
 
     /// Whether the mode is the face outline.
@@ -149,9 +185,17 @@ impl ProjectTool {
         bodies.into_iter().map(|held| EdgeRef { body: held.body, edges: TopoRef::picks(held.picks) }).collect()
     }
 
-    /// What is projected, or what it waits for.
+    /// The face clicked, when the face slot holds one.
+    fn face_clicked(&self, state: &ToolState) -> Option<FaceRef> {
+        state.values(&self.face).iter().find_map(face_of)
+    }
+
+    /// What is projected, or what it waits for: the face clicked, or the face the sketch stands on.
     fn source_of(&self, state: &ToolState, sheet: Sheet<'_>) -> Result<ProjSource, Wanted> {
         if self.outlines(state) {
+            if let Some(face) = self.face_clicked(state) {
+                return Ok(ProjSource::FaceOutline(face));
+            }
             return match &sheet.rec().plane {
                 SketchPlane::Face { body, face } => {
                     Ok(ProjSource::FaceOutline(FaceRef { body: *body, face: face.clone() }))
@@ -173,14 +217,25 @@ impl Tool for ProjectTool {
         start_in_sketch(&self.spec, start, read)
     }
 
-    /// In "face contour" a click projects the contour of the face the sketch stands on, as the released tool did on the
-    /// click; a sketch on no face is refused with why. Reported behaviour: every click was refused, even on the face,
-    /// and only Enter laid the contour.
+    /// In "face contour" a face clicked has its contour projected at the click; a click on no face projects the
+    /// contour of the face the sketch stands on, and a sketch on no face refuses it with why. Reported behaviour: every
+    /// click was refused, even on the face, and only Enter laid the contour; a face other than the sketch's own could
+    /// not be projected.
     fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
         if self.outlines(state) {
+            let mut next = state.clone();
+            if let HitAnswer::Fill(put) = usual::fill_by_wants(&self.spec, state, pick)
+                && put.slot == self.face
+                && face_of(&put.value).is_some()
+            {
+                next.slots.insert(self.face.clone(), qymcad_tool::SlotFill::of(vec![put.value]));
+                return HitAnswer::Finish(Box::new(next));
+            }
+            // a click on no face takes the face the sketch stands on, never a face a click before held
+            next.slots.remove(&self.face);
             let on_a_face =
                 Sheet::open(read).is_some_and(|sheet| matches!(sheet.rec().plane, SketchPlane::Face { .. }));
-            return if on_a_face { HitAnswer::Finish(Box::new(state.clone())) } else { HitAnswer::Refuse(face_only()) };
+            return if on_a_face { HitAnswer::Finish(Box::new(next)) } else { HitAnswer::Refuse(face_only()) };
         }
         // A CLICK ON AN EDGE TAKES IT INTO THE SET, a click on one held lets it go; Apply or Enter lays the set and
         // puts the tool down, Esc lets it go. Reported behaviour: each edge was projected at its click, the status
@@ -197,11 +252,19 @@ impl Tool for ProjectTool {
         Follow::Nothing
     }
 
-    /// The hint on the plate while the tool is in hand, the words the released status line held from the take.
-    fn derive(&self, _state: &ToolState, _read: &ToolRead<'_>) -> Derived {
+    /// The hint on the plate while the tool is in hand; the space shown while "Pick in 3D" is ticked.
+    fn derive(&self, state: &ToolState, _read: &ToolRead<'_>) -> Derived {
         let says = vec![note(Phrase::new(key!("tb-project-hint"))), note(Phrase::new(key!("opt-project-hint")))];
-        // an edge laid says it is driven and follows the part
-        Derived { says, said_done: Some(note(Phrase::new(key!("sk-projected-hint")))), ..Derived::default() }
+        let borrows = match state.lit(&self.in_space) {
+            Lit::On => Borrows::View(ViewRequest::Space),
+            Lit::Off => Borrows::Nothing,
+        };
+        // a projection laid says it follows the part, or that it is laid as plain geometry
+        let done = match state.lit(&self.linked) {
+            Lit::On => key!("sk-projected-hint"),
+            Lit::Off => key!("sk-projected-plain-hint"),
+        };
+        Derived { says, borrows, said_done: Some(note(Phrase::new(done))), ..Derived::default() }
     }
 
     fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
@@ -213,8 +276,8 @@ impl Tool for ProjectTool {
         let request = OpRequest::Sketch(SketchOp::Project(ProjectInto {
             sketch: sheet.rec().id,
             source,
-            follow: ProjectionFollow::Associative,
-            usage: EntityUse::Geometry,
+            follow: self.follow(state),
+            usage: self.usage(state),
         }));
         Draft::Ready(Product::Operation(Box::new(request)))
     }
@@ -233,9 +296,18 @@ impl Tool for ProjectTool {
     }
 }
 
+/// A tick of the tool set and the one line from (0, 0) to (40, 0) the edge along X lays.
+fn switch_case(key: &SwitchKey, is: Lit) -> qymcad_tool::SwitchCase {
+    qymcad_tool::SwitchCase {
+        mode: None,
+        switch: qymcad_tool::SwitchIs { key: key.clone(), is },
+        outcome: ModeOutcome::Builds(Counted { points: 2, lines: 1, ..Counted::default() }.outcome()),
+    }
+}
+
 /// The projection tool and its contract: the sketch on the top face of the 40 x 30 x 10 block, the edge along X
-/// clicked: one line from (0, 0) to (40, 0), driven by the part, leaving no freedom. The face outline brings the four
-/// edges of the top face in at once.
+/// clicked: one line from (0, 0) to (40, 0), construction that follows the part, leaving no freedom. The face outline
+/// brings the four edges of the top face in at once.
 pub(super) fn project() -> Result<super::Built, KitFault> {
     let tool = ProjectTool::new()?;
     let face = ModeIs { group: tool.source.clone(), choice: tool.face_outline.clone() };
@@ -245,7 +317,8 @@ pub(super) fn project() -> Result<super::Built, KitFault> {
         items: Vec::new(),
         sequences: Vec::new(),
         reopened: Vec::new(),
-        switches: Vec::new(),
+        // the edge laid as plain geometry, or picked with the space shown: the same one line
+        switches: vec![switch_case(&tool.linked, Lit::Off), switch_case(&tool.in_space, Lit::On)],
         tool: tool.spec.id.clone(),
         fixture: fixture("sketch-on-block-top")?,
         picks: vec![Aim::Edge(Point3 { x: 20.0, y: 0.0, z: 10.0 })],

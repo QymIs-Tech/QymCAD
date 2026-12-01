@@ -34,21 +34,9 @@ pub struct DrawShape {
     pub shape: Shape,
     /// Geometry or construction.
     pub usage: EntityUse,
-    /// Whether it is tied to what it landed on.
+    /// Whether it is tied to what it landed on. An edge of a body a click lands on is a place only: nothing of it is
+    /// taken into the sketch, which takes an edge in by the projection alone.
     pub ties: Ties,
-    /// The edges of the bodies under the sketch its clicks landed on. With ties asked for, an edge under a click that
-    /// puts an end of a line, a corner of a rectangle (by two corners or by its centre) or the centre of a circle is
-    /// taken into the sketch first as construction that follows its body, and the point put there is held to it.
-    pub under: Vec<EdgeUnder>,
-}
-
-/// An edge of a body a click of a drawing landed on, and where.
-#[derive(Clone, Debug, PartialEq)]
-pub struct EdgeUnder {
-    /// The edge.
-    pub edge: crate::EdgeRef,
-    /// Where the click landed on it, in sketch units.
-    pub at: Point2,
 }
 
 /// What can be drawn.

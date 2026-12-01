@@ -1,11 +1,7 @@
-//! A GREY EDGE OF THE BODY UNDER THE SKETCH TAKES WHAT IS PUT ON IT: an end of a line, a corner of a rectangle or the
-//! centre of a circle clicked on an edge of the body the sketch stands on takes the edge into the sketch first, as
-//! construction that follows the body, and the point put there is held to it - coincident with its end, on it along
-//! it - so what is drawn moves with the body. A grey edge clicked first with the dimension tool is taken in the same
-//! way and the dimension laid on it, a reference of what the body holds.
-//!
-//! Reported behaviour: "even without projecting, tie to the edges of the face (the thin grey ones) - at a rebuild
-//! everything falls apart": a point put on a grey edge was held by nothing, and the body moved away from under it.
+//! A GREY EDGE OF THE BODY UNDER THE SKETCH: an end of a line, a corner of a rectangle or the centre of a circle clicked
+//! on an edge of the body the sketch stands on stands there and takes nothing into the sketch - an edge comes in by the
+//! projection alone. A grey edge clicked first with the dimension tool is taken in as construction and the dimension
+//! laid on it, a reference of what the body holds.
 //!
 //! On the sketch seated on the top of the 40 x 30 x 10 block the sheet's x and y are the world's: the near edge of the
 //! top runs from (0, 0) to (40, 0), the far one from (0, 30) to (40, 30). The corner (0, 0) is the sketch's origin, a
@@ -13,7 +9,7 @@
 
 use std::collections::BTreeSet;
 
-use qymcad_doc::{ConstraintKind, DimMode, EntityUse, Id, SketchPointRec, ValueInput};
+use qymcad_doc::{DimMode, EntityUse, Id, SketchPointRec, ValueInput};
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::{Point2, Point3};
 use qymcad_tool::{Aim, Code, code};
@@ -32,15 +28,15 @@ fn on_block_top(name: &str) -> Driver {
     driver
 }
 
-/// What the open sketch holds of the edges taken in and of the points held to them.
+/// What the open sketch holds of the edges taken in, and where its points stand.
 #[derive(Debug, Default)]
 struct Taken {
     /// How many projections it holds.
     projections: usize,
     /// Whether every curve of a projection is construction.
     all_construction: bool,
-    /// Where each point stands that is no point of a projection and is held to one by a constraint.
-    held: Vec<Point2>,
+    /// Where each point of the sketch stands.
+    points: Vec<Point2>,
     /// The reference dimensions laid on the points of a projection, by their numbers.
     references: Vec<f64>,
 }
@@ -57,7 +53,6 @@ fn taken(driver: &mut Driver) -> Taken {
             let curves: Vec<_> = held.projections.iter().flat_map(|p| p.curves.iter().map(|c| c.entity)).collect();
             let all_construction =
                 curves.iter().all(|id| held.entities.get(*id).is_some_and(|e| e.usage == EntityUse::Construction));
-            let mut points = BTreeSet::new();
             let mut references = Vec::new();
             for constraint in held.constraints.iter() {
                 let mut touched = Vec::new();
@@ -65,19 +60,14 @@ fn taken(driver: &mut Driver) -> Taken {
                 if !touched.iter().any(|p| projected.contains(p)) {
                     continue;
                 }
-                if let Some(dimension) = constraint.dimension() {
-                    if let (DimMode::Driven, ValueInput::Literal(number)) = (dimension.mode, dimension.value.input()) {
-                        references.push(*number);
-                    }
-                    continue;
+                if let Some(dimension) = constraint.dimension()
+                    && let (DimMode::Driven, ValueInput::Literal(number)) = (dimension.mode, dimension.value.input())
+                {
+                    references.push(*number);
                 }
-                if matches!(constraint.kind, ConstraintKind::Fixed { .. }) {
-                    continue;
-                }
-                points.extend(touched.into_iter().filter(|p| !projected.contains(p)));
             }
-            let held_at = points.iter().filter_map(|id| held.point_at(*id)).collect();
-            Taken { projections: held.projections.len(), all_construction, held: held_at, references }
+            let points = held.points.iter().map(|p| p.at).collect();
+            Taken { projections: held.projections.len(), all_construction, points, references }
         })
         .expect("the program runs")
 }
@@ -90,12 +80,12 @@ struct Drawn {
     on_edges: Vec<Point2>,
 }
 
-/// THE POINTS A DRAWING TOOL PUTS ON A GREY EDGE ARE HELD TO THE EDGE TAKEN IN: as the released drawing tools did
-/// (`auto_project_under` from the line's ends, the corners of a rectangle by two corners or by the centre, the centre
-/// of a circle by its centre), each edge clicked is projected into the sketch as construction and the point put there
-/// is held to it. A point put inside the face takes nothing in.
+/// A POINT A DRAWING TOOL PUTS ON A GREY EDGE TAKES NOTHING INTO THE SKETCH: the end of a line, the centre of a circle
+/// and the corner of a rectangle clicked on an edge of the block under the sketch stand there, and no edge is
+/// projected - an edge comes into the sketch by the projection tool alone. Reported behaviour: a line drawn on a face
+/// brought a line of construction from the far side of the body with it.
 #[test]
-fn a_point_put_on_a_grey_edge_takes_the_edge_in_and_is_held_to_it() {
+fn a_point_put_on_a_grey_edge_takes_nothing_into_the_sketch() {
     let rows = [
         Drawn {
             name: "a line from the corner (40, 0) to the middle of the far edge",
@@ -127,19 +117,12 @@ fn a_point_put_on_a_grey_edge_takes_the_edge_in_and_is_held_to_it() {
         driver.put_down().expect("put down");
         let found = taken(&mut driver);
         driver.quit();
-        if found.projections != row.on_edges.len() || !found.all_construction {
-            faults.push(format!(
-                "{}: {} projections (construction: {}), wanted {} of construction",
-                row.name,
-                found.projections,
-                found.all_construction,
-                row.on_edges.len()
-            ));
+        if found.projections != 0 {
+            faults.push(format!("{}: {} edges taken in by a drawing", row.name, found.projections));
         }
         for at in &row.on_edges {
-            if !found.held.iter().any(|h| h.distance(*at) < 1e-6) {
-                faults
-                    .push(format!("{}: the point at {at:?} is held to no edge taken in ({:?})", row.name, found.held));
+            if !found.points.iter().any(|p| p.distance(*at) < 1e-6) {
+                faults.push(format!("{}: no point stands on the edge at {at:?}", row.name));
             }
         }
     }

@@ -850,7 +850,7 @@ The plan of a rebuild: which nodes a revision needs built against the previous d
 Body geometry projected into a sketch, as derived data: the edges a projection takes, laid into the plane of its
 
 - `pub(crate) struct Laid` - The projections of one sketch as this rebuild lays them.
-- `fn carry_of(view: DocView<'_>, between: Between, placements: &dyn Placements) -> Option<Placement>` - Where the part of a body stands in the frame of the sketch's part, by `placements`; `None` when either cannot be placed.
+- `fn carry_of(view: DocView<'_>, between: Between, placements: &dyn Placements) -> Result<Placement, Unplaced>` - Where the part of a body stands in the frame of the sketch's part, by `placements`; `None` when either cannot be placed.
 - `struct Between` - The part of a body and the part of the sketch it is projected into.
 - `pub(crate) struct Onto` - What a projection lays its edges onto: the plane of the sketch and the part it stands in.
 - `pub(crate) struct SourceEdges` - The edges a projection source takes on the bodies as built: the body they are of, their live names, and the names the reading carried.
@@ -862,6 +862,8 @@ Body geometry projected into a sketch, as derived data: the edges a projection t
 - `pub(crate) fn lay_projections(ctx: &Ctx<'_>, sketch: &SketchRec, onto: &Onto<'_>) -> Laid` - The projections of `sketch` laid onto `onto`: every driven curve of a projection that follows its body by the edge it names, and every edge a projection takes that none of its curves holds.
 - `impl Derived`
   - `pub fn edges_in_sketch(&self, state: &DocState, sketch: Id<SketchRec>, source: &ProjectionSource) -> Option<Vec<ProjectedEdge>>` - THE EDGES A PROJECTION TAKES of the bodies of this derived data, laid into the plane of `sketch` as its curves, each with the name of the edge it comes from: what an operation that projects body geometry into a sketch lays, and what the rebuild lays a projection again from.
+  - `pub fn projection_refusal(&self, state: &DocState, sketch: Id<SketchRec>, source: &ProjectionSource) -> Option<Refusal>` - WHY A PROJECTION CANNOT BE LAID into `sketch` from `source`: the edge or the face does not resolve on the bodies as built, or the part it is on stands nowhere the sketch's part does.
+  - `fn laid_in_sketch(&self, state: &DocState, sketch: Id<SketchRec>, source: &ProjectionSource) -> Option<Result<Vec<ProjectedEdge>, Refusal>>` - The edges a projection takes laid into `sketch`, or why they cannot be; `None` when the sketch is not placed.
 - `fn flat(edge: &MeshEdge<NameId>, line: Option<&EdgeLine>, frame: Frame3, carry: Placement) -> Option<Curve>` - An edge laid into the plane `frame`, its points first carried by `carry`; `None` for an edge that lands as no curve (one standing along the normal of the plane).
 
 ## `qymcad_rebuild::rebuilder`

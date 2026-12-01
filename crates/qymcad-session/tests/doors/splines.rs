@@ -6,12 +6,12 @@
 
 use qymcad_curve2::wire::{EdgeShape, ProfileWire, SplineRecord};
 use qymcad_doc::{
-    AnyId, Combine, ContourRec, EntityRec, EntityUse, Extent, FeatureKind, Id, Node, PrismFeature, SketchRec,
-    SplineEnds, Target, Value,
+    AnyId, Combine, ContourRec, EntityRec, Extent, FeatureKind, Id, Node, PrismFeature, SketchRec, SplineEnds, Target,
+    Value,
 };
 use qymcad_kernel_port::Work;
 use qymcad_math::Point2;
-use qymcad_ops::{DrawShape, OpRequest, Shape, SketchOp, SplineBy, Spot, Ties};
+use qymcad_ops::{Shape, SplineBy, Spot};
 use qymcad_phrase::Said;
 use qymcad_rebuild::{BodyKey, body_operation};
 
@@ -78,9 +78,7 @@ const AREA_SHARE: f64 = 0.003;
 
 /// The spline `by` drawn in `sketch`.
 fn draw(bench: &mut Bench, sketch: Id<SketchRec>, by: SplineBy) -> Id<EntityRec> {
-    let draw =
-        DrawShape { sketch, shape: Shape::Spline(by), usage: EntityUse::Geometry, ties: Ties::None, under: Vec::new() };
-    let made = bench.run(&OpRequest::Sketch(SketchOp::Draw(draw)));
+    let made = bench.draw(sketch, Shape::Spline(by));
     made.iter().find_map(|id| if let AnyId::Entity(e) = id { Some(*e) } else { None }).expect("a spline made")
 }
 

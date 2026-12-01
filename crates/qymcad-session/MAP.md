@@ -183,6 +183,7 @@ The facts of the latest derived data, as the checks and the writes of the operat
   - `fn edge_out(&self, body: BodyRef, edge: &TopoRef, share: qymcad_math::Relative) -> Option<qymcad_math::Unit3>` - The way out of the corner of an edge ([`BodyDerived::edge_out`]) at the rebuild's point of it, between the two faces its name runs between, turned into the world with its body.
   - `fn face_place(&self, body: BodyRef, face: &TopoRef) -> Option<FacePlace>` - The rebuild's one place of a flat face ([`BodyDerived::face_plane`]), its frame laid in the frame of the body and carried into the world with it, as the rebuild lays a hole's site and a sketch's seat.
   - `fn edges_in_sketch(&self, sketch: Id<SketchRec>, source: &ProjSource) -> Option<Vec<ProjectedEdge>>` - Each picked edge, or the outline of the picked face, laid by the rebuild's own rule: a tilted circle and a spline lie as the curve through the points the kernel laid the edge as.
+  - `fn projection_refusal(&self, sketch: Id<SketchRec>, source: &ProjSource) -> Option<qymcad_doc::Refusal>` - The first reason a source of the projection gives that its edges cannot be laid.
   - `fn projected_curves(&self, sketch: Id<SketchRec>) -> Option<Vec<ProjectedEdge>>` - Every driven curve of a projection that follows its body, as the rebuild laid it again, with the edge it names.
   - `fn sketch_plane(&self, sketch: Id<SketchRec>) -> Option<Frame3>` - The plane the rebuild seated the sketch on, in the frame of its part, placed in the world as the last solve placed the part.
   - `fn body_facts(&self, body: BodyRef) -> Option<BodyFacts>`
@@ -200,6 +201,7 @@ The facts of the latest derived data, as the checks and the writes of the operat
   - `fn names(&self) -> &NameTable`
   - `fn joint_side(&self, joint: Id<JointRec>) -> Option<SideChoice>`
 - `fn round_face(axis: AxisLine, points: &[Point3]) -> Option<RoundFace>` - A round face along its axis: the stretch of the axis its points fall on, and their mean distance from it.
+- `fn projection_sources(source: &ProjSource) -> Vec<ProjectionSource>` - The sources of the projections a request makes: one per body of the edges picked, or the face outlined.
 
 ## `qymcad_session::filejobs`
 

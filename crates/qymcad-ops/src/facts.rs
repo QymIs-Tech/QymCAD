@@ -102,6 +102,10 @@ pub trait DerivedFacts {
     /// the edge it comes from. `None` when the body or the sketch's seat is not built, or the source does not resolve.
     fn edges_in_sketch(&self, sketch: Id<SketchRec>, source: &ProjSource) -> Option<Vec<ProjectedEdge>>;
 
+    /// Why the edges a projection takes cannot be laid into `sketch`: a source that does not resolve, a part placed
+    /// nowhere the sketch's part is. `None` when they can, or when nothing is known of it yet.
+    fn projection_refusal(&self, sketch: Id<SketchRec>, source: &ProjSource) -> Option<Refusal>;
+
     /// The curves of the projections of `sketch` that follow their body, as the last rebuild laid them again from the
     /// body it built: one per edge a driven curve of such a projection names and the rebuild found, with that name. A
     /// curve whose edge is gone is not among them and keeps its stored points. What the contours of the sketch are
@@ -518,6 +522,10 @@ impl DerivedFacts for NothingDerived {
     }
 
     fn edges_in_sketch(&self, _sketch: Id<SketchRec>, _source: &ProjSource) -> Option<Vec<ProjectedEdge>> {
+        None
+    }
+
+    fn projection_refusal(&self, _sketch: Id<SketchRec>, _source: &ProjSource) -> Option<Refusal> {
         None
     }
 

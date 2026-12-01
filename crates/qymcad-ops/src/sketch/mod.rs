@@ -60,7 +60,6 @@ mod standings;
 mod ties;
 mod touch;
 mod translate;
-mod under;
 mod work;
 
 use qymcad_doc::{DocView, Edit, OpName, Refusal};
@@ -114,7 +113,6 @@ pub fn shape_refusal(
         shape: shape.clone(),
         usage: qymcad_doc::EntityUse::Geometry,
         ties: crate::Ties::None,
-        under: Vec::new(),
     };
     check::over(view, |at| check::drawing(at, &draw).err())
 }
@@ -412,7 +410,7 @@ pub(crate) fn apply_sketch(op: &SketchOp, edit: &mut Edit<'_>, ctx: &ApplyCtx<'_
         SketchOp::SetOrigin(origin) => seat::set_origin(edit, *origin),
         SketchOp::Rename(rename) => seat::rename(edit, rename),
         SketchOp::DeleteSketch(delete) => seat::delete(edit, *delete),
-        SketchOp::Draw(draw) => draw::draw(edit, draw, ctx.facts, ctx.probe),
+        SketchOp::Draw(draw) => draw::draw(edit, draw, ctx.probe),
         SketchOp::Constrain(add) => {
             let left_out = add.if_held == crate::HeldTie::LeftOut
                 && check::over(edit.view().as_view(), |at| check::tie_holding(at, add, ctx.probe))?

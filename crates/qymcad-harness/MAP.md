@@ -1034,6 +1034,7 @@ THE CAP OF THE CHAIN OF REAL USE: a part of its own beside the housing, a block 
 - `const RIM_RADIUS: f64` - The radius of its top front edge.
 - `const WALL: f64` - Its wall: thinner than the rounding's radius.
 - `pub(super) fn cap(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>` - THE CAP: a new part, its sketch on XY beside the housing, extruded 10; its top front edge rounded 2, the rounding tangent to the top and to the front; shelled 1 from its top with "Tangent chain" ticked - the top, the rounding and the front running on tangentially from it open, the front meeting the sides and the bottom at sharp edges where the chain stops: a scoop walled at its back, sides and bottom.
+- `fn back_edge_projected(driver: &mut Driver) -> Result<StepKind, DriverError>` - The projection taken with "Pick in 3D" ticked, the back bottom edge of the cap clicked in the space shown, Enter.
 
 ## `qymcad_harness::user_case::sketches`
 

@@ -426,6 +426,7 @@ rebuild-input-not-built = A body this operation reads is not built (operation { 
 rebuild-not-repeatable = The pattern cannot repeat operation { $node }: it makes no body. Pick operations that make a body: a hole, a cut, a boss.
 rebuild-part-has-no-body = The part this copy repeats has no body (part { $part }). Mend that part first.
 rebuild-datum-not-placed = A datum this operation reads could not be placed ({ $datum }). Mend that datum first.
+rebuild-part-not-placed = The part an edge is projected from ({ $part }) stands nowhere in this assembly: { $why }
 rebuild-edge-not-round = The edge is not a circle. Pick a round edge.
 rebuild-chord-at-vertices = A rounding by a chord takes no radii at vertices. Round by the radius, or remove the radii at vertices.
 # A fillet refusal: radii of edges with a chord or radii at vertices.

@@ -276,7 +276,6 @@ fn tied_line(bench: &mut Bench, sketch: qymcad_doc::Id<SketchRec>, line: LineBy)
         shape: Shape::Line(line),
         usage: qymcad_doc::EntityUse::Geometry,
         ties: qymcad_ops::Ties::Auto,
-        under: Vec::new(),
     })))
 }
 

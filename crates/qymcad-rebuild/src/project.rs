@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use qymcad_curve2::{Arc2, ArcRun, BSpline, Closure, Curve, Ends2, Segment2, SplineThrough, Sweep, Winding};
 use qymcad_doc::{
     AnyId, ComponentRec, DocState, DocView, EntityRec, Id, NameId, Placements, ProjectionFollow, ProjectionSource,
-    Refusal, SketchRec,
+    Refusal, RefusalPlace, SketchRec, Unplaced,
 };
 use qymcad_kernel_port::EdgeLine;
 use qymcad_math::{Angle, Frame3, Placement, Point2, Point3, tol};
@@ -26,7 +26,7 @@ use qymcad_phrase::key;
 
 use crate::chain::Chain;
 use crate::ctx::{Ctx, WitnessDesk, carried, what};
-use crate::{BodyKey, Derived, ToLay};
+use crate::{BodyKey, Derived, RebuildRefusal, ToLay};
 
 /// The projections of one sketch as this rebuild lays them.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -39,13 +39,13 @@ pub(crate) struct Laid {
 
 /// Where the part of a body stands in the frame of the sketch's part, by `placements`; `None` when either cannot be
 /// placed.
-fn carry_of(view: DocView<'_>, between: Between, placements: &dyn Placements) -> Option<Placement> {
+fn carry_of(view: DocView<'_>, between: Between, placements: &dyn Placements) -> Result<Placement, Unplaced> {
     let Between { from, into } = between;
     if from == into {
-        return Some(Placement::IDENTITY);
+        return Ok(Placement::IDENTITY);
     }
-    let world = |component: Id<ComponentRec>| qymcad_doc::component_world(&view, component, placements).ok();
-    Some(world(from)?.then(world(into)?.inverse()))
+    let world = |component: Id<ComponentRec>| qymcad_doc::component_world(&view, component, placements);
+    Ok(world(from)?.then(world(into)?.inverse()))
 }
 
 /// The part of a body and the part of the sketch it is projected into.
@@ -141,7 +141,9 @@ pub(crate) fn source_edges(
     let edges = source_names(ctx, source)?;
     let from = ctx.view.node(edges.body.node).map_or(onto.part, |n| n.part);
     let between = Between { from, into: onto.part };
-    let carry = carry_of(ctx.view, between, onto.placements).unwrap_or(Placement::IDENTITY);
+    // a part that stands nowhere the sketch's part does is refused in words, never carried as if it stood at its origin
+    let carry = carry_of(ctx.view, between, onto.placements)
+        .map_err(|why| RebuildRefusal::PartNotPlaced { part: from, why }.at(RefusalPlace::Whole))?;
     laid_edges(ctx, &edges, onto.frame, carry)
 }
 
@@ -185,6 +187,29 @@ impl Derived {
         sketch: Id<SketchRec>,
         source: &ProjectionSource,
     ) -> Option<Vec<ProjectedEdge>> {
+        self.laid_in_sketch(state, sketch, source)?.ok()
+    }
+
+    /// WHY A PROJECTION CANNOT BE LAID into `sketch` from `source`: the edge or the face does not resolve on the
+    /// bodies as built, or the part it is on stands nowhere the sketch's part does. `None` when it can, or when the
+    /// sketch is not placed yet.
+    #[must_use]
+    pub fn projection_refusal(
+        &self,
+        state: &DocState,
+        sketch: Id<SketchRec>,
+        source: &ProjectionSource,
+    ) -> Option<Refusal> {
+        self.laid_in_sketch(state, sketch, source)?.err()
+    }
+
+    /// The edges a projection takes laid into `sketch`, or why they cannot be; `None` when the sketch is not placed.
+    fn laid_in_sketch(
+        &self,
+        state: &DocState,
+        sketch: Id<SketchRec>,
+        source: &ProjectionSource,
+    ) -> Option<Result<Vec<ProjectedEdge>, Refusal>> {
         let view = state.view();
         let frame = self.sketch(sketch)?.frame;
         let part = qymcad_doc::node_holding(view, AnyId::Sketch(sketch))?.part;
@@ -203,7 +228,7 @@ impl Derived {
             witnesses: WitnessDesk { before: self.witnesses(), seen: None },
             read: None,
         };
-        source_edges(&ctx, &Onto { frame, part, placements: self.assembly() }, source).ok()
+        Some(source_edges(&ctx, &Onto { frame, part, placements: self.assembly() }, source))
     }
 }
 

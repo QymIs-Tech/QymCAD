@@ -467,6 +467,7 @@ The facts of the derived data a check or an apply may read: what the rebuild and
   - `fn edge_vertices(&self, _body: BodyRef, _edge: &TopoRef) -> Option<EdgeVertices>`
   - `fn face_place(&self, _body: BodyRef, _face: &TopoRef) -> Option<FacePlace>`
   - `fn edges_in_sketch(&self, _sketch: Id<SketchRec>, _source: &ProjSource) -> Option<Vec<ProjectedEdge>>`
+  - `fn projection_refusal(&self, _sketch: Id<SketchRec>, _source: &ProjSource) -> Option<Refusal>`
   - `fn projected_curves(&self, _sketch: Id<SketchRec>) -> Option<Vec<ProjectedEdge>>`
   - `fn sketch_plane(&self, _sketch: Id<SketchRec>) -> Option<Frame3>`
   - `fn body_facts(&self, _body: BodyRef) -> Option<BodyFacts>`
@@ -1447,7 +1448,6 @@ The shapes a sketch request draws: every way of placing a point, a line, a recta
 - `pub enum Spot` - A place a drawn shape stands on: a new point, or a point of the sketch it is tied to.
 - `pub enum Ties` - Whether drawing ties what it draws to what it lands on.
 - `pub struct DrawShape` - A shape drawn.
-- `pub struct EdgeUnder` - An edge of a body a click of a drawing landed on, and where.
 - `pub enum Shape` - What can be drawn.
 - `pub struct LineBy` - A segment by its ends.
 - `pub struct PolylineBy` - A chain of segments.
@@ -2148,10 +2148,8 @@ Curves cut where other curves cross them: trimmed back to the nearest crossings 
 Drawing: every shape of [`Shape`] laid into a sketch as points, curves and the constraints a figure holds itself
 
 - `struct Drawn` - What a drawing left to tie: the ties it suggests and the new points that may have landed on a curve.
-- `pub(super) fn draw(edit: &mut Edit<'_>, op: &DrawShape, facts: &dyn DerivedFacts, probe: &dyn TrialProbe) -> Result<Applied, Refusal>` - Draws a shape.
+- `pub(super) fn draw(edit: &mut Edit<'_>, op: &DrawShape, probe: &dyn TrialProbe) -> Result<Applied, Refusal>` - Draws a shape, tied, when ties are asked for, as the shape suggests.
 - `pub(super) struct Laid` - What laying a shape left: the curves the sketch held before it, and what it left to tie.
-- `impl Laid`
-  - `pub(super) fn landed(&self) -> &[Id<SketchPointRec>]` - The new points the shape put, which may have landed on a curve.
 - `pub(super) fn suggested(work: &Work<'_, '_>, laid: &Laid, shape: &Shape) -> Vec<ConstraintKind>` - The ties a shape laid into `work` suggests ([`super::ties`]): the shape's own (level lines, a round curve touching what it was drawn against), each new point on the curve it landed on, each loose line lined up with the lines drawn before it.
 - `pub(super) fn lay_shape(work: &mut Work<'_, '_>, op: &DrawShape) -> Result<Laid, Refusal>` - Lays the points, curves and own constraints of a shape into `work`, without its ties.
 - `fn line_shape(work: &mut Work<'_, '_>, by: LineBy, use_: EntityUse, drawn: &mut Drawn) -> Result<(), Refusal>` - A line from one spot to another, levelled when it lies along an axis; its new ends landed where clicked.
@@ -2983,17 +2981,6 @@ THE TRANSLATOR of a sketch into the sketch solver's problem ([`sketch_problem`])
 - `fn keyed(sketch: &SketchRec, read: &Keying<'_>, constraint: &ConstraintRec) -> Option<KeyedConstraint>` - A constraint of the sketch as a keyed row of the solver; `None` for a pin (held as a fixed point), for the distance of a held offset and for a dimension whose value has no number.
 - `fn along(axis: DistanceAxis) -> Along` - The axis of a distance.
 - `fn rim(side: EdgeSide) -> RimSide` - Where on its circle an edge distance stands.
-
-## `qymcad_ops::sketch::under`
-
-The edges of the bodies under a drawing taken into the sketch ([`crate::DrawShape::under`]): an end of a line, a
-
-- `const AT_THE_END: Length` - How near the end of an edge a place on it stands to be that end: the snap puts a click within its reach of an end onto the end, read off the polyline the sheet shows, and the vertex of a body stands within its tolerance (1e-7 mm for a block) of the end of the curve laid from the edge.
-- `pub(super) struct TakenIn` - An edge taken in: the curve it laid, and the place a point was put on it.
-- `fn takes_in(shape: &Shape) -> Vec<Point2>` - The places of a shape that take the edge under them in: the points the shape puts where it was clicked.
-- `pub(super) fn take_in(work: &mut Work<'_, '_>, op: &DrawShape, facts: &dyn DerivedFacts) -> Vec<TakenIn>` - Takes in each edge under a place of the shape that takes one ([`takes_in`]); answers the curves they stand as.
-- `fn standing(work: &Work<'_, '_>, under: &EdgeUnder) -> Option<Id<EntityRec>>` - The curve a projection of the edge laid already, when one stands in the sketch.
-- `pub(super) fn held_to(work: &Work<'_, '_>, laid: &Laid, taken: &[TakenIn]) -> Vec<ConstraintKind>` - The ties holding each new point put on an edge taken in to its curve: coincident with the end it stands at, on the curve elsewhere.
 
 ## `qymcad_ops::sketch::work`
 

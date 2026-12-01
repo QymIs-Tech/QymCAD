@@ -5,16 +5,14 @@
 use qymcad_doc::{AnyId, EntityRec, Id, SketchRec};
 use qymcad_kernel_port::NameSource;
 use qymcad_math::Point2;
-use qymcad_ops::{DrawShape, LineBy, OpRequest, Shape, SketchOp, Spot, Ties};
+use qymcad_ops::{LineBy, Shape, Spot};
 use qymcad_rebuild::BodyKey;
 
 use crate::bench::Bench;
 
 /// The line `run` drawn in `sketch`.
 fn line(bench: &mut Bench, sketch: Id<SketchRec>, run: LineBy) -> Id<EntityRec> {
-    let shape = Shape::Line(run);
-    let draw = DrawShape { sketch, shape, usage: qymcad_doc::EntityUse::Geometry, ties: Ties::None, under: Vec::new() };
-    let made = bench.run(&OpRequest::Sketch(SketchOp::Draw(draw)));
+    let made = bench.draw(sketch, Shape::Line(run));
     made.iter().find_map(|id| if let AnyId::Entity(e) = id { Some(*e) } else { None }).expect("a line made")
 }
 

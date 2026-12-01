@@ -9,7 +9,7 @@ use qymcad_doc::{
     EntityRec, Id, IdAlloc, ItemRef, LinePoints, SketchPointRec, SketchRec, TopoKind,
 };
 use qymcad_math::Point2;
-use qymcad_ops::EdgeRef;
+use qymcad_ops::{EdgeRef, FaceRef};
 use qymcad_phrase::{Key, key};
 use qymcad_pick::{SheetAxis, SketchHit};
 use qymcad_tool::{SheetPoint, SlotValue, ToolRead};
@@ -302,6 +302,16 @@ impl<'a> Sheet<'a> {
 pub(super) fn edge_of(value: &SlotValue) -> Option<EdgeRef> {
     let SlotValue::Item(item) = value else { return None };
     item.sub.filter(|sub| sub.kind() == TopoKind::Edge).map(edge_ref)
+}
+
+/// The body face a value of a slot names, as a projection of its outline takes it; `None` for anything else.
+pub(super) fn face_of(value: &SlotValue) -> Option<FaceRef> {
+    let SlotValue::Item(item) = value else { return None };
+    let sub = item.sub.filter(|sub| sub.kind() == TopoKind::Face)?;
+    Some(FaceRef {
+        body: sub.body(),
+        face: qymcad_doc::TopoRef::picks(vec![qymcad_doc::Picked { name: sub.name(), seen: None }]),
+    })
 }
 
 /// Whether a value of a slot is a line picked at its middle.

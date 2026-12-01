@@ -1134,7 +1134,6 @@ f-number-or-expr = 50 не w/2
 
 # --- SKETCHER ---
 sk-enter-apply-expr = Enter — қолдану · ƒ w/2, len+5, pi қабылдайды
-sk-face-outline-only = «Бет контуры» БЕТТЕГІ эскиз үшін ғана жұмыс істейді — әйтпесе қырларды шертіңіз
 sk-tangent-base-picked = Шеңбер жанасатын екінші қисықты таңдаңыз
 sk-near-far-edge = Шеңбердің жақын не алыс шеті
 sk-vertical = Тік

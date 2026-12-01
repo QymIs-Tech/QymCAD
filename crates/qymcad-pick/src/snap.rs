@@ -204,8 +204,8 @@ impl Snapped {
     /// curves crossing are [`SketchHit::Crossing`]; a node of the grid is [`SketchHit::GridNode`]; the touch of a line
     /// being drawn, a crossing with an axis or a centre line, the middle of another curve, the grid along a line and
     /// the nearest place of a curve are a place on that curve. An end of an edge of a reference body, a place along
-    /// it, where it crosses an axis, a centre line or the grid are [`SketchHit::OnEdge`]: the drawing takes the edge
-    /// in and holds the point to it, as the released drawing tools did (`auto_project_under`). An axis of the sheet, a
+    /// it, where it crosses an axis, a centre line or the grid are [`SketchHit::OnEdge`]: a place only, the edge
+    /// taken into the sketch by the projection alone. An axis of the sheet, a
     /// place on a centre line and the pointer itself are a place of the sheet where the snap put it: the hit of an axis
     /// names no place, so a point laid from it stood at the pointer, up to the 9 px reach of a snap off the axis. The
     /// ties of a point laid there are read off the geometry by the operation, so a snap that names one curve of two

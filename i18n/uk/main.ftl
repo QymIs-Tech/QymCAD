@@ -1130,7 +1130,6 @@ f-number-or-expr = 50 або w/2
 
 # --- СКЕТЧЕР ---
 sk-enter-apply-expr = Enter — застосувати · ƒ можна w/2, len+5, pi
-sk-face-outline-only = «Контур грані» доступний для ескізу НА грані — інакше вказуйте ребра
 sk-tangent-base-picked = Виберіть другу криву, якої торкається коло
 sk-near-far-edge = Ближній/дальній край кола
 sk-vertical = Вертикаль

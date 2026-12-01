@@ -438,13 +438,7 @@ impl Bench {
 
     /// Draws `shape` into `sketch` as `usage` with nothing tied; answers what it made.
     pub(crate) fn draw_as(&mut self, sketch: Id<SketchRec>, shape: Shape, usage: EntityUse) -> Vec<AnyId> {
-        self.run(&OpRequest::Sketch(SketchOp::Draw(DrawShape {
-            sketch,
-            shape,
-            usage,
-            ties: Ties::None,
-            under: Vec::new(),
-        })))
+        self.run(&OpRequest::Sketch(SketchOp::Draw(DrawShape { sketch, shape, usage, ties: Ties::None })))
     }
 
     /// Draws `rect` into `sketch`.

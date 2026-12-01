@@ -66,6 +66,11 @@ fn asked(source: &ProjSource) -> Vec<Asked> {
 pub(super) fn project(edit: &mut Edit<'_>, op: &ProjectInto, facts: &dyn DerivedFacts) -> Result<Applied, Refusal> {
     let mut work = Work::open(edit, op.sketch)?;
     for one in asked(&op.source) {
+        // a source the rebuild cannot lay is refused in its words: a part placed nowhere, an edge that does not
+        // resolve - never laid as an empty projection said nothing of
+        if let Some(refusal) = facts.projection_refusal(op.sketch, &one.source) {
+            return Err(refusal);
+        }
         let edges = facts.edges_in_sketch(op.sketch, &one.source).unwrap_or_default();
         let laid = lay_edges(&mut work, &edges, Vec::new(), op.usage)?;
         let id = work.edit.new_id();

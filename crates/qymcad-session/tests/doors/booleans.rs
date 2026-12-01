@@ -77,7 +77,7 @@ const SLACK: f64 = 1e-3;
 fn lay(bench: &mut Bench, block: Block, combine: Combine) -> Id<Node> {
     let sketch: Id<SketchRec> = bench.sketch();
     let shape = Shape::Rect(RectBy::Corners { first: Spot::At(block.from), opposite: block.to });
-    let draw = DrawShape { sketch, shape, usage: qymcad_doc::EntityUse::Geometry, ties: Ties::None, under: Vec::new() };
+    let draw = DrawShape { sketch, shape, usage: qymcad_doc::EntityUse::Geometry, ties: Ties::None };
     let _drawn = bench.run(&OpRequest::Sketch(SketchOp::Draw(draw)));
     let profiles = bench.session.read().doc().sketch(sketch).map(|s| s.contours.ids().collect()).expect("the sketch");
     let prism = PrismFeature {
