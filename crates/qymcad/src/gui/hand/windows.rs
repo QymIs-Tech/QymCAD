@@ -30,4 +30,10 @@ impl<'a> Hand<'a> {
         self.frame(vec![egui::Event::Text(text.to_string())]);
         self.win.ctx.cumulative_pass_nr() - before
     }
+
+    /// THE CONTEXT OF THE WINDOW, for a check that reads what a frame left in its memory - the textures a window keeps
+    /// and lets go of.
+    pub fn ctx(&self) -> &egui::Context {
+        &self.win.ctx
+    }
 }

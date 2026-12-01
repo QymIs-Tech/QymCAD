@@ -74,7 +74,6 @@ pub(crate) fn draw_icon_manager_window_in_dirs(ctx: &egui::Context, wc: &mut Win
         return;
     }
     ensure_discovery_worker(ctx, dirs);
-    ctx.data_mut(|d| d.insert_temp(gallery_shown_id(), wc.win.icon_manager.selected_pack_id.clone()));
 
     let mut open = true;
     let mut changed = false;
@@ -725,6 +724,8 @@ pub(crate) fn draw_icon_manager_window_in_dirs(ctx: &egui::Context, wc: &mut Win
     if !open {
         wc.win.close(WinKind::IconManager);
     }
+    // written after the window drew: a pack picked in this frame is the one whose gallery is shown now
+    ctx.data_mut(|d| d.insert_temp(gallery_shown_id(), wc.win.icon_manager.selected_pack_id.clone()));
 
     if let Some(target) = to_package {
         open_packager_for_directory(wc, &target.pack, &target.source);

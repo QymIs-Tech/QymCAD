@@ -1407,3 +1407,34 @@ fn discover_all_theme_packs_serves_cached_builtin_and_disk_packs_on_subsequent_c
 
     let _ = std::fs::remove_dir_all(&temp_root);
 }
+
+/// A PACK PICKED IN THE FRAME BEFORE ESC is the one whose gallery the manager lets go of. Reported behaviour: the pack
+/// whose gallery was to be forgotten was written down before the window drew, so a pack picked just before Esc kept its
+/// gallery in memory and the one shown before it was forgotten instead.
+#[test]
+fn a_pack_picked_just_before_esc_lets_go_of_its_gallery() {
+    let _lock = lock_theme_test();
+    let _en = crate::gui::tests::InEnglish::new();
+    let other = load_builtin_packs().iter().find(|p| p.manifest.id != DEFAULT_THEME_ID).cloned().expect("a second built-in icon set");
+    let name = other.manifest.name_for_locale("en").to_string();
+    let mut app = crate::gui::App::default();
+    let mut hand = crate::gui::hand::Hand::new(&mut app);
+    let tr = crate::i18n::tr;
+    hand.press_word(&tr("start-close"), egui::Pos2::ZERO);
+    let opened = hand.press_word(&tr("menu-windows"), egui::Pos2::ZERO)
+        && hand.press_word(&tr("menu-settings"), egui::Pos2::ZERO)
+        && hand.press_word(&tr("settings-sec-appearance"), egui::Pos2::ZERO)
+        && hand.press_word(&tr("settings-open-icon-manager"), egui::Pos2::ZERO);
+    let base = load_default_pack().map(|p| p.manifest.name_for_locale("en").to_string()).unwrap_or_default();
+    let gallery = hand.press_word(&base, egui::Pos2::ZERO) && hand.press_word(&tr("icontheme-mgr-tab-gallery"), egui::Pos2::ZERO);
+    let picked = hand.press_word(&name, egui::Pos2::ZERO) && hand.app.win.icon_manager.selected_pack_id == other.manifest.id;
+    let kept = |hand: &crate::gui::hand::Hand| {
+        hand.ctx().data(|d| ALL_ICONS.iter().filter(|&&id| d.get_temp::<String>(egui::Id::new("gallery_icon_prev_uri").with((&other.manifest.id, id))).is_some()).count())
+    };
+    let shown = kept(&hand);
+    hand.key(egui::Key::Escape);
+    let (closed, left) = (!hand.app.win.is(WinKind::IconManager), kept(&hand));
+    assert!(opened && gallery && picked && shown > 0, "setup: (manager: {opened}, {base:?} and its gallery tab: {gallery}, {name:?} picked: {picked}, its gallery shown: {shown} icons)");
+    assert!(closed, "Esc left the icon manager open");
+    assert_eq!(left, 0, "the gallery of the pack picked just before Esc stayed in memory");
+}
