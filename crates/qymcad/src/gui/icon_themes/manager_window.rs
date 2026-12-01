@@ -53,14 +53,24 @@ struct DirectoryPackageRequest {
     source: PathBuf,
 }
 
+/// Where the pack whose gallery the open manager shows is written down, for the frame it is closed in.
+fn gallery_shown_id() -> egui::Id {
+    egui::Id::new("the pack whose gallery the icon manager shows")
+}
+
 pub(crate) fn draw_icon_manager_window_in_dirs(ctx: &egui::Context, wc: &mut WinCtx, dirs: &[PathBuf]) {
     let locale = crate::i18n::language();
 
     draw_packager_modal(ctx, wc);
 
+    // CLOSED, by whatever closed it - the cross, Esc through the door of the window in front, the menu - it lets go of
+    // the gallery it showed once, here
     if !wc.win.is(WinKind::IconManager) {
         request_manager_pack_preview(ctx, None);
         stop_discovery_worker(ctx);
+        if let Some(pack) = ctx.data_mut(|d| d.remove_temp::<String>(gallery_shown_id())) {
+            forget_pack_gallery_textures(ctx, &pack);
+        }
         return;
     }
     ensure_discovery_worker(ctx, dirs);
@@ -104,8 +114,7 @@ pub(crate) fn draw_icon_manager_window_in_dirs(ctx: &egui::Context, wc: &mut Win
 
     let initial_selected_pack_id = wc.win.icon_manager.selected_pack_id.clone();
 
-    egui::Window::new(format!("{} {}", ph::PALETTE, crate::i18n::tr("icontheme-mgr-title")))
-        .id(egui::Id::new("icon_manager_window"))
+    qymcad_shell::window(format!("{} {}", ph::PALETTE, crate::i18n::tr("icontheme-mgr-title")), qymcad_ui_state::WinKind::IconManager.id(), ctx)
         .open(&mut open)
         .default_size(egui::vec2(1020.0, 700.0))
         .min_size(egui::vec2(760.0, 500.0))
@@ -714,9 +723,9 @@ pub(crate) fn draw_icon_manager_window_in_dirs(ctx: &egui::Context, wc: &mut Win
     }
     if !open {
         wc.win.close(WinKind::IconManager);
-        stop_discovery_worker(ctx);
-        forget_pack_gallery_textures(ctx, &wc.win.icon_manager.selected_pack_id);
     }
+    // written after the window drew: a pack picked in this frame is the one whose gallery is shown now
+    ctx.data_mut(|d| d.insert_temp(gallery_shown_id(), wc.win.icon_manager.selected_pack_id.clone()));
 
     if let Some(target) = to_package {
         open_packager_for_directory(wc, &target.pack, &target.source);

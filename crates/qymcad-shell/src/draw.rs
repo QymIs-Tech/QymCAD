@@ -56,6 +56,11 @@ struct LaidOver {
     rect: egui::Rect,
 }
 
+/// Where the bottom of the menus is kept from one frame to the next.
+pub(crate) fn menus_id() -> egui::Id {
+    egui::Id::new("the bottom of the menus")
+}
+
 /// Where the panels laid over the view are kept from one frame to the next.
 fn over_id() -> egui::Id {
     egui::Id::new("the panels laid over the view")
@@ -93,6 +98,7 @@ pub(crate) fn run_slot(shell: &Shell, slot: Slot, ui: &mut egui::Ui, host: &mut 
                 if host.live(p.key) {
                     let r = egui::Panel::top(p.key).show(ui, |ui| host.fill(p.key, ui, None));
                     note(ui.ctx(), p.key, r.response.rect);
+                    ui.ctx().data_mut(|d| d.insert_temp(menus_id(), r.response.rect.max.y));
                 }
             }
         }

@@ -34,9 +34,9 @@ pub(crate) fn settings_window(wc: &mut qymcad_ui_state::WinCtx, ctx: &egui::Cont
         return;
     }
     let mut open = wc.win.is(WinKind::Settings);
-    egui::Window::new(format!("{} {}", ph::GEAR, crate::i18n::tr("win-settings"))).id(egui::Id::new("win_settings")).open(&mut open).default_width(620.0).default_height(460.0).show(ctx, |ui| {
+    let window = qymcad_shell::window(format!("{} {}", ph::GEAR, crate::i18n::tr("win-settings")), settings_id(), ctx);
+    window.open(&mut open).default_width(760.0).default_height(560.0).show(ctx, |ui| {
         let mut q = std::mem::take(&mut wc.scheme.search);
-        // the field's width does NOT come from the window's width - otherwise the window swells as text is typed (see the tree)
         ui.horizontal(|ui| {
             ui.label(ph::MAGNIFYING_GLASS);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -51,18 +51,17 @@ pub(crate) fn settings_window(wc: &mut qymcad_ui_state::WinCtx, ctx: &egui::Cont
         let visible = settings_sections_visible(&*wc.scheme);
         if visible.is_empty() {
             ui.label(egui::RichText::new(crate::i18n::tr("settings-search-empty")).weak());
-            return; // closing the window is handled by `open` OUTSIDE the closure
+            return;
         }
         if !visible.contains(&wc.scheme.section) {
             wc.scheme.section = visible[0];
         }
 
         if searching {
-            // THE SEARCH RUNS ACROSS THE SECTIONS: a person searches for a setting, not for a section, and is
-            // under no obligation to know where it was put.
             egui::ScrollArea::vertical().show(ui, |ui| {
                 for sec in visible {
                     ui.label(egui::RichText::new(crate::i18n::tr(sec.key())).strong());
+                    settings_section_head(wc, ui, sec, &query);
                     settings_section_body(wc, ui, ctx, sec, &query);
                     ui.separator();
                 }
@@ -71,17 +70,14 @@ pub(crate) fn settings_window(wc: &mut qymcad_ui_state::WinCtx, ctx: &egui::Cont
             let cur = wc.scheme.section;
             egui::Panel::left("settings_sections").resizable(false).exact_size(168.0).show(ui, |ui| {
                 for sec in &visible {
-                    if ui.selectable_label(cur == *sec, crate::i18n::tr(sec.key())).clicked() {
+                    if ui.selectable_label(cur == *sec, crate::i18n::tr(sec.key())).clicked() && cur != *sec {
                         wc.scheme.section = *sec;
                         wc.scheme.note.words.clear();
                     }
                 }
                 ui.separator();
-                // WHERE THE CONFIG LIVES - otherwise support turns into guesswork
                 if let Some(dir) = crate::gui::settings_dir() {
                     ui.label(egui::RichText::new(crate::i18n::tr1("settings-config-path", "path", &dir.display().to_string())).small().weak());
-                    // OPEN THE FOLDER in the system file manager. No separate crate is added for one button:
-                    // this is a single OS command, and it reads plainly as one.
                     if ui.small_button(format!("{}  {}", ph::FOLDER_OPEN, crate::i18n::tr("settings-open-folder"))).clicked() {
                         let (bin, args) = crate::gui::reveal_command(ui.ctx().os(), &dir);
                         if let Err(e) = crate::system::start(bin, &args) {
@@ -90,19 +86,23 @@ pub(crate) fn settings_window(wc: &mut qymcad_ui_state::WinCtx, ctx: &egui::Cont
                     }
                 }
             });
-            // THE SECTION GOES INTO A PANEL OF ITS OWN, as in the parts library. A panel inside a window leaves
-            // the cursor exactly on its divider, and a bare scroll after it pressed the text against the line
-            // (issue #16); the central panel brings the margin that the side panel keeps on its own side.
+            // THE SECTION GOES INTO A PANEL OF ITS OWN, as in the parts library. A panel inside a window leaves the cursor
+            // exactly on its divider, and a bare scroll after it pressed the text against the line; the central panel
+            // brings the margin that the side panel keeps on its own side.
             egui::CentralPanel::default().show(ui, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    ui.label(egui::RichText::new(crate::i18n::tr(cur.key())).strong());
-                    ui.separator();
+                ui.label(egui::RichText::new(crate::i18n::tr(cur.key())).strong());
+                ui.separator();
+                settings_section_head(wc, ui, cur, "");
+                // each section scrolls on its own: under one id the next section opened where the sixty rows of keys
+                // had been scrolled to
+                egui::ScrollArea::vertical().id_salt(cur.key()).show(ui, |ui| {
                     settings_section_body(wc, ui, ctx, cur, "");
                     ui.separator();
                     if ui.button(format!("{}  {}", ph::ARROW_COUNTER_CLOCKWISE, crate::i18n::tr("settings-reset-section"))).clicked() {
                         cur.reset(&mut *wc.set);
-                        // the language and the scheme are not merely values: they have to be APPLIED, otherwise a
-                        // reset shows only after a restart
+                        wc.hotkeys.settle();
+                        // the language and the scheme are not merely values: they have to be APPLIED, otherwise a reset
+                        // shows only after a restart
                         crate::gui::apply_language(&*wc.set);
                         crate::gui::apply_theme(&mut *wc.scheme, &*wc.set, ctx);
                         wc.scheme.note = Notice::info(crate::i18n::tr1("settings-reset-done", "name", &crate::i18n::tr(cur.key())));
@@ -116,6 +116,28 @@ pub(crate) fn settings_window(wc: &mut qymcad_ui_state::WinCtx, ctx: &egui::Cont
         }
     });
     wc.win.set(WinKind::Settings, open);
+}
+
+/// THE HINT UNDER "PRESSED AGAIN" tells of the choice made. Cycling is shown on the circle by its key; with that key
+/// cleared the hint tells of it without one, rather than leaving a gap where the key stood.
+fn again_hint(set: &qymcad_ui_state::Settings) -> String {
+    let circle = qymcad_ui_state::hotkey_key(set, "sketch.circle");
+    match set.again {
+        qymcad_ui_state::Again::PutsDown => crate::i18n::tr("settings-again-hint-puts-down"),
+        qymcad_ui_state::Again::Cycles if circle.is_empty() => crate::i18n::tr("settings-again-hint-unbound"),
+        qymcad_ui_state::Again::Cycles => crate::i18n::tr1("settings-again-hint", "key", &qymcad_ui_state::key_label(&circle)),
+    }
+}
+
+fn settings_id() -> egui::Id {
+    qymcad_ui_state::WinKind::Settings.id()
+}
+
+/// WHETHER THE SETTINGS STAND IN FRONT (`qymcad_shell::window_in_front`), with no menu, context menu or list open over
+/// the windows. Esc belongs to what is in front; held for the settings behind a menu, it closed them
+/// and left the menu open. Read from the layers of the frame before, the one the person saw when pressing.
+pub(crate) fn settings_in_front(ctx: &egui::Context) -> bool {
+    qymcad_shell::window_in_front(ctx) == Some(settings_id())
 }
 
 /// A SECTION'S CONTENTS. An empty `query` shows everything; otherwise only the matching rows.
@@ -252,6 +274,11 @@ pub(crate) fn settings_section_body(wc: &mut qymcad_ui_state::WinCtx, ui: &mut e
                         wc.set.recent.truncate(n);
                     }
                 });
+            }
+        }
+        Sec::Keyboard => {
+            if show("settings-hotkeys") {
+                crate::gui::hotkeys::hotkeys_table(wc, ui);
             }
         }
         Sec::Appearance => {
@@ -590,5 +617,29 @@ pub(crate) fn settings_section_body(wc: &mut qymcad_ui_state::WinCtx, ui: &mut e
             ui.separator();
             super::bar_buttons(&mut *wc.set, ui, bench);
         }
+    }
+}
+
+/// THE HEAD OF A SECTION, drawn above its scroll: what has to stay in reach while the body is scrolled. The keyboard
+/// keeps the choice of a key pressed again, the caption of the table and its filter; the other sections have none.
+fn settings_section_head(wc: &mut qymcad_ui_state::WinCtx, ui: &mut egui::Ui, sec: super::settings_sections::SettingsSection, query: &str) {
+    use super::settings_sections::SettingsSection as Sec;
+    let show = |k: &str| Sec::row_matches(k, query, &|s: &str| crate::i18n::tr(s));
+    if sec != Sec::Keyboard {
+        return;
+    }
+    if show("settings-again") {
+        ui.horizontal(|ui| {
+            ui.label(crate::i18n::tr("settings-again"));
+            for again in qymcad_ui_state::Again::ALL {
+                ui.selectable_value(&mut wc.set.again, again, crate::i18n::tr(again.word()));
+            }
+        });
+        ui.label(egui::RichText::new(again_hint(wc.set)).weak().small());
+        ui.add_space(8.0);
+    }
+    if show("settings-hotkeys") {
+        ui.label(egui::RichText::new(crate::i18n::tr("settings-hotkeys")).strong());
+        crate::gui::hotkeys::hotkeys_head(wc, ui);
     }
 }

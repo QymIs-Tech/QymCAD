@@ -147,4 +147,27 @@ mod tests {
         assert!(size.x <= screen.width() * 0.75, "the start screen took {} px on a screen of {} — it spills out of the window and the captions clip", size.x, screen.width());
         assert!(size.y <= screen.height() * 0.9, "the start screen took {} px in height on a screen of {}", size.y, screen.height());
     }
+
+    /// THE START SCREEN IS NEVER LEFT BEHIND: it stands in the middle of the view, not beside it. Reported behaviour: on a
+    /// blank document a click on the empty view and Esc did nothing visible.
+    #[test]
+    fn esc_after_a_press_on_the_view_closes_the_start_screen() {
+        let _en = crate::gui::tests::InEnglish::new();
+        let mut app = App::default();
+        let mut hand = crate::gui::hand::Hand::new(&mut app);
+        hand.frame(Vec::new());
+        let start = hand.window_titled(&crate::i18n::tr("start-title"));
+        let screen = hand.screen();
+        let empty = (1..10)
+            .map(|k| egui::pos2(screen.x * 0.5, screen.y * (0.5 + 0.04 * k as f32)))
+            .find(|at| start.is_some_and(|s| !s.contains(*at)) && hand.top_layer_at(*at).is_some_and(|l| l.order == egui::Order::Background));
+        if let Some(at) = empty {
+            hand.click_screen(at);
+        }
+        let still = hand.window_titled(&crate::i18n::tr("start-title")).is_some();
+        hand.key(egui::Key::Escape);
+        let open = hand.window_titled(&crate::i18n::tr("start-title")).is_some();
+        assert!(start.is_some() && empty.is_some() && still, "setup: (start screen: {start:?}, empty view found: {empty:?}, start screen after the click: {still})");
+        assert!(!open, "Esc after a press on the view left the start screen open");
+    }
 }

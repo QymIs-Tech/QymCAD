@@ -42,11 +42,75 @@ fn note_time(file: &std::path::Path, path: &str, took: Duration) {
     }
 }
 
-/// How much memory the process `pid` holds now, in megabytes; `None` where the system does not say (no `/proc`).
-fn resident_mb(pid: u32) -> Option<u64> {
+/// WHERE THE SYSTEM SAYS HOW MUCH MEMORY A PROCESS HOLDS: `/proc` where there is one; elsewhere (macOS) `ps`, which
+/// every Unix has. Without the second, a check on macOS ran its memory away unstopped: the cap read nothing and stopped
+/// nothing.
+#[derive(Clone, Copy)]
+enum MemorySource {
+    Proc,
+    Ps,
+}
+
+impl MemorySource {
+    fn here() -> Self {
+        if std::path::Path::new("/proc/self/status").exists() {
+            Self::Proc
+        } else {
+            Self::Ps
+        }
+    }
+
+    /// How long between two looks. A read of `/proc` costs a file read and is taken at every wait of 20 ms. A `ps`
+    /// is a process of its own, about 3 ms, and at every wait it made fifty a second for each check side by side: a
+    /// look every 250 ms lets a check past its cap by what it takes in a quarter of a second - one that took a run
+    /// capped at 16 GB down in two minutes takes about 35 MB in that time.
+    fn every(self) -> Duration {
+        match self {
+            Self::Proc => Duration::from_millis(20),
+            Self::Ps => Duration::from_millis(250),
+        }
+    }
+
+    /// How much memory the process `pid` holds now, in megabytes; `None` where the system does not say.
+    fn resident_mb(self, pid: u32) -> Option<u64> {
+        match self {
+            Self::Proc => proc_resident_kb(pid),
+            Self::Ps => ps_resident_kb(pid),
+        }
+        .map(|kb| kb / 1024)
+    }
+}
+
+/// WHEN THE MEMORY OF A CHILD IS LOOKED AT: the first wait, then once the time between two looks of its source has
+/// gone by. Kept in the time since the child started.
+struct MemoryLooks {
+    source: MemorySource,
+    next: Duration,
+}
+
+impl MemoryLooks {
+    fn new(source: MemorySource) -> Self {
+        Self { source, next: Duration::ZERO }
+    }
+
+    /// Whether a look is due `since` the child started; a look answered yes sets the next.
+    fn due(&mut self, since: Duration) -> bool {
+        if since < self.next {
+            return false;
+        }
+        self.next = since + self.source.every();
+        true
+    }
+}
+
+fn proc_resident_kb(pid: u32) -> Option<u64> {
     let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
-    let kb: u64 = status.lines().find_map(|l| l.strip_prefix("VmRSS:"))?.trim().trim_end_matches("kB").trim().parse().ok()?;
-    Some(kb / 1024)
+    status.lines().find_map(|l| l.strip_prefix("VmRSS:"))?.trim().trim_end_matches("kB").trim().parse().ok()
+}
+
+fn ps_resident_kb(pid: u32) -> Option<u64> {
+    let out = std::process::Command::new("ps").args(["-o", "rss=", "-p", &pid.to_string()]).output().ok()?;
+    String::from_utf8_lossy(&out.stdout).trim().parse().ok()
 }
 
 /// How a check's own process came to an end.
@@ -133,6 +197,8 @@ pub fn apart(path: &str, budget: Duration, memory: u64, env: &[Setting]) -> Resu
     }
     let mut child = command.stdout(file.try_clone().expect("the log is shared by both streams")).stderr(file).spawn().expect("the check's own process starts");
     let started = Instant::now();
+    let source = MemorySource::here();
+    let mut looks = MemoryLooks::new(source);
     let ended = loop {
         if let Some(status) = child.try_wait().expect("the child is waited on") {
             break Ended::Finished(status);
@@ -142,7 +208,7 @@ pub fn apart(path: &str, budget: Duration, memory: u64, env: &[Setting]) -> Resu
             let _ = child.wait();
             break Ended::PastTime;
         }
-        if let Some(held) = resident_mb(child.id()).filter(|mb| *mb > memory) {
+        if let Some(held) = looks.due(started.elapsed()).then(|| source.resident_mb(child.id())).flatten().filter(|mb| *mb > memory) {
             let _ = child.kill();
             let _ = child.wait();
             break Ended::PastMemory(held);
@@ -189,6 +255,21 @@ macro_rules! probe {
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
+
+    /// The looks a second of the runner's 20 ms waits takes at the memory of a child, read from `source`.
+    fn looks_in_a_second(source: super::MemorySource) -> usize {
+        let mut looks = super::MemoryLooks::new(source);
+        (0..50).filter(|tick| looks.due(Duration::from_millis(20 * tick))).count()
+    }
+
+    /// WHERE A LOOK COSTS A PROCESS IT IS TAKEN A FEW TIMES A SECOND, not at every wait. Reported behaviour: on macOS
+    /// every 20 ms wait of every check side by side started a `ps`, about fifty a second each.
+    #[test]
+    fn the_memory_read_by_ps_is_looked_at_a_few_times_a_second() {
+        let (by_ps, by_proc) = (looks_in_a_second(super::MemorySource::Ps), looks_in_a_second(super::MemorySource::Proc));
+        assert!(by_ps <= 4, "a second of waits started {by_ps} processes of `ps`");
+        assert_eq!(by_proc, 50, "a look at /proc costs no process and is taken at every wait");
+    }
 
     /// A check for the runner to run: it sleeps five seconds when it is the child, and does nothing otherwise.
     #[test]

@@ -827,15 +827,18 @@ fn icon_manager_window_displays_rejected_archives_with_reason() {
     crate::gui::install_fonts(&ctx);
     app.win.open(WinKind::IconManager);
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
+    // THE LIST ARRIVES FROM THE DISCOVERY WORKER, so frames are drawn until it shows, as a person waits for it. Two
+    // frames and no wait were red in the full parallel run (190 s of load), the worker not yet done.
     let mut painted = Vec::new();
-    for _ in 0..2 {
+    crate::gui::session::waiting::until("the rejected archive in the icon manager", || {
         let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
         let output = ctx.run_ui(input, |ui| draw_icon_manager_window_in_dirs(ui.ctx(), &mut app.win_ctx(&mut Vec::new()), &dirs));
         painted.clear();
         for shape in &output.shapes {
             crate::gui::screen_keys::tests::collect_text(&shape.shape, &mut painted);
         }
-    }
+        painted.iter().any(|text| text.contains("broken_pack.qicons"))
+    });
 
     assert!(painted.iter().any(|text| text.contains("broken_pack.qicons")), "icon manager window must display rejected archive filename: {painted:?}");
     assert!(painted.iter().any(|text| text.contains(&crate::i18n::tr("icontheme-mgr-rejected-title"))), "icon manager window must display rejected section title: {painted:?}");
@@ -1180,13 +1183,12 @@ fn closing_window_or_switching_theme_forgets_gallery_textures() {
     let cached_uri = ctx.data(|d| d.get_temp::<String>(line_key));
     assert!(cached_uri.is_some(), "gallery icon URI must be tracked while window is open");
 
-    // Now close the window
+    // closed from outside the window, as Esc closes it through the door of the window in front, and one frame drawn
     app.win.close(WinKind::IconManager);
-    // Call forget_pack_gallery_textures directly or trigger close
-    forget_pack_gallery_textures(&ctx, "test-forget-theme");
+    let _ = ctx.run_ui(input.clone(), |ui| draw_icon_manager_window_in_dirs(ui.ctx(), &mut app.win_ctx(&mut Vec::new()), &dirs));
 
     let after_close = ctx.data(|d| d.get_temp::<String>(line_key));
-    assert!(after_close.is_none(), "gallery icon URI must be evicted from temp data when forgotten");
+    assert!(after_close.is_none(), "gallery icon URI must be evicted from temp data when the window is closed from outside");
 
     let _ = std::fs::remove_dir_all(&temp_root);
 }
@@ -1404,4 +1406,35 @@ fn discover_all_theme_packs_serves_cached_builtin_and_disk_packs_on_subsequent_c
     }
 
     let _ = std::fs::remove_dir_all(&temp_root);
+}
+
+/// A PACK PICKED IN THE FRAME BEFORE ESC is the one whose gallery the manager lets go of. Reported behaviour: the pack
+/// whose gallery was to be forgotten was written down before the window drew, so a pack picked just before Esc kept its
+/// gallery in memory and the one shown before it was forgotten instead.
+#[test]
+fn a_pack_picked_just_before_esc_lets_go_of_its_gallery() {
+    let _lock = lock_theme_test();
+    let _en = crate::gui::tests::InEnglish::new();
+    let other = load_builtin_packs().iter().find(|p| p.manifest.id != DEFAULT_THEME_ID).cloned().expect("a second built-in icon set");
+    let name = other.manifest.name_for_locale("en").to_string();
+    let mut app = crate::gui::App::default();
+    let mut hand = crate::gui::hand::Hand::new(&mut app);
+    let tr = crate::i18n::tr;
+    hand.press_word(&tr("start-close"), egui::Pos2::ZERO);
+    let opened = hand.press_word(&tr("menu-windows"), egui::Pos2::ZERO)
+        && hand.press_word(&tr("menu-settings"), egui::Pos2::ZERO)
+        && hand.press_word(&tr("settings-sec-appearance"), egui::Pos2::ZERO)
+        && hand.press_word(&tr("settings-open-icon-manager"), egui::Pos2::ZERO);
+    let base = load_default_pack().map(|p| p.manifest.name_for_locale("en").to_string()).unwrap_or_default();
+    let gallery = hand.press_word(&base, egui::Pos2::ZERO) && hand.press_word(&tr("icontheme-mgr-tab-gallery"), egui::Pos2::ZERO);
+    let picked = hand.press_word(&name, egui::Pos2::ZERO) && hand.app.win.icon_manager.selected_pack_id == other.manifest.id;
+    let kept = |hand: &crate::gui::hand::Hand| {
+        hand.ctx().data(|d| ALL_ICONS.iter().filter(|&&id| d.get_temp::<String>(egui::Id::new("gallery_icon_prev_uri").with((&other.manifest.id, id))).is_some()).count())
+    };
+    let shown = kept(&hand);
+    hand.key(egui::Key::Escape);
+    let (closed, left) = (!hand.app.win.is(WinKind::IconManager), kept(&hand));
+    assert!(opened && gallery && picked && shown > 0, "setup: (manager: {opened}, {base:?} and its gallery tab: {gallery}, {name:?} picked: {picked}, its gallery shown: {shown} icons)");
+    assert!(closed, "Esc left the icon manager open");
+    assert_eq!(left, 0, "the gallery of the pack picked just before Esc stayed in memory");
 }

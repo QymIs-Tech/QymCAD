@@ -15,6 +15,7 @@ fn the_shell_names_no_workbench() {
     for Source { file, text: src } in [
         Source { file: "lib.rs", text: include_str!("lib.rs") },
         Source { file: "draw.rs", text: include_str!("draw.rs") },
+        Source { file: "windows.rs", text: include_str!("windows.rs") },
         Source { file: "bar.rs", text: include_str!("bar.rs") },
         Source { file: "path.rs", text: include_str!("path.rs") },
     ] {
@@ -331,4 +332,120 @@ fn the_captions_of_the_groups_stand_before_and_above_them() {
     assert_eq!(plan.captions[1].rect.min.x, plan.on_bar[2].rect.min.x, "a caption starts over its group");
     assert_eq!(with.across(Edge::Top), 30.0 + bar::CAPTION + bar::GAP);
     assert_eq!(with.across(Edge::Left), 30.0, "at a side the captions take no room across");
+}
+
+/// THE WINDOW IN FRONT IS ONE OPENED AS A WINDOW. An area laid on the windows' layer after a window - a popup of a
+/// widget, a box a later piece of code lays with `egui::Area::new` - is raised over it on that layer and is no window.
+/// Reported behaviour: a box of fields at the geometry raised after the settings took Esc from them.
+#[test]
+fn an_area_raised_after_a_window_leaves_it_in_front() {
+    let ctx = egui::Context::default();
+    let id = egui::Id::new("a window");
+    for _ in 0..3 {
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let ctx = ui.ctx().clone();
+            window("A window", id, &ctx).show(&ctx, |ui| ui.label("in it"));
+            egui::Area::new(egui::Id::new("an area")).order(egui::Order::Middle).show(&ctx, |ui| ui.label("over it"));
+        });
+    }
+    assert_eq!(window_in_front(&ctx), Some(id), "an area laid after the window stands in front of it as a window");
+}
+
+/// A LAYER OVER THE WINDOWS IS A MENU ONLY WHILE egui KEEPS A POPUP OPEN: a barrier or a card laid over everything - of
+/// a loud rebuild, of a file being written - is none, and the window under it keeps its Esc. Reported behaviour: while
+/// the barriers of a rebuild stood, every Esc was swallowed as a menu's.
+#[test]
+fn a_barrier_over_the_windows_is_no_menu() {
+    let ctx = egui::Context::default();
+    let id = egui::Id::new("a window");
+    let draw = |ctx: &egui::Context| {
+        window("A window", id, ctx).show(ctx, |ui| ui.label("in it"));
+        egui::Area::new(egui::Id::new("a barrier")).order(egui::Order::Foreground).fixed_pos(egui::pos2(0.0, 0.0)).show(ctx, |ui| ui.label("wait"));
+    };
+    for _ in 0..3 {
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| draw(&ui.ctx().clone()));
+    }
+    let esc = egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
+    let mut said = None;
+    let _ = ctx.run_ui(egui::RawInput { events: vec![esc], ..Default::default() }, |ui| {
+        said = Some(esc_for(ui.ctx()));
+        draw(&ui.ctx().clone());
+    });
+    assert_eq!(said, Some(EscFor::Windows(vec![id])), "a barrier over the window was taken for a menu");
+}
+
+/// The method the crate's `clippy.toml` lifts from the workspace's `disallowed-methods`: the door of the windows.
+const LIFTED: &str = "egui::Window::new";
+
+/// A top-level setting of a `clippy.toml`: its key and its whole text, continuation lines included.
+struct Setting<'a> {
+    key: &'a str,
+    text: String,
+}
+
+/// The top-level settings of a `clippy.toml`: a key at the start of a line and what follows it up to the next key.
+fn settings(text: &str) -> Vec<Setting<'_>> {
+    let mut out: Vec<Setting> = Vec::new();
+    for line in text.lines().filter(|l| !l.trim_start().starts_with('#') && !l.trim().is_empty()) {
+        match line.split_once('=').filter(|_| line.starts_with(|c: char| c.is_ascii_lowercase())) {
+            Some((key, _)) => out.push(Setting { key: key.trim(), text: line.to_string() }),
+            None => {
+                if let Some(last) = out.last_mut() {
+                    last.text.push('\n');
+                    last.text.push_str(line.trim());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The paths a `disallowed-methods` list names.
+fn paths(setting: &str) -> Vec<&str> {
+    setting.split("path = \"").skip(1).filter_map(|rest| rest.split('"').next()).collect()
+}
+
+/// The two `clippy.toml` files: the workspace's and the crate's, which replaces it here.
+struct ClippyFiles<'a> {
+    workspace: &'a str,
+    here: &'a str,
+}
+
+/// What the workspace's `clippy.toml` sets and the crate's does not: every setting written the same, and every method
+/// the workspace refuses but the lifted one refused here too.
+fn missing_in_the_crate(files: ClippyFiles) -> Vec<String> {
+    let (workspace, here) = (files.workspace, settings(files.here));
+    let mut missing = Vec::new();
+    for s in settings(workspace) {
+        if s.key == "disallowed-methods" {
+            let kept: Vec<&str> = here.iter().filter(|h| h.key == s.key).flat_map(|h| paths(&h.text)).collect();
+            missing.extend(paths(&s.text).into_iter().filter(|p| *p != LIFTED && !kept.contains(p)).map(|p| format!("disallowed-methods: {p}")));
+        } else if !here.iter().any(|h| h.text == s.text) {
+            missing.push(s.text.clone());
+        }
+    }
+    missing
+}
+
+/// THE CRATE'S `clippy.toml` CARRIES EVERY SETTING OF THE WORKSPACE'S BUT THE ONE METHOD IT LIFTS.
+///
+/// Clippy reads the nearest `clippy.toml` and nothing above it: the file of this crate replaces the workspace's, it
+/// does not add to it. It exists to lift `egui::Window::new` from `disallowed-methods`, since this crate is where the
+/// door of the windows calls it; any other setting the workspace file gains, and any other method it refuses, reaches
+/// this crate only when written here too.
+#[test]
+fn the_crate_clippy_file_keeps_the_workspace_settings() {
+    let missing = missing_in_the_crate(ClippyFiles { workspace: include_str!("../../../clippy.toml"), here: include_str!("../clippy.toml") });
+    assert!(missing.is_empty(), "the workspace clippy.toml sets {missing:?}, and crates/qymcad-shell/clippy.toml, which replaces it here, does not");
+}
+
+/// The comparison itself: a method the workspace refuses besides the door's is missed when the crate leaves it out,
+/// whatever line it is written on; a setting written over several lines is compared whole.
+#[test]
+fn a_method_the_workspace_refuses_is_refused_in_the_crate_too() {
+    let workspace = "disallowed-methods = [\n    { path = \"egui::Window::new\", reason = \"door\" },\n    { path = \"std::process::exit\", reason = \"end\" },\n]\ntoo-many-lines-threshold = 80\n";
+    let silent = missing_in_the_crate(ClippyFiles { workspace, here: "too-many-lines-threshold = 80\n" });
+    let kept = missing_in_the_crate(ClippyFiles { workspace, here: "disallowed-methods = [\n    { path = \"std::process::exit\", reason = \"end\" },\n]\ntoo-many-lines-threshold = 80\n" });
+    assert_eq!(silent, vec!["disallowed-methods: std::process::exit".to_string()], "the crate left a refused method out unseen");
+    assert!(kept.is_empty(), "the crate refusing every method but the door's is reported: {kept:?}");
 }

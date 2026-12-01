@@ -10,7 +10,8 @@ works on all of them.
 * **What you selected before is taken at once.** Select the edges first and then press the fillet — the fillet takes
   those edges and opens its value. With nothing selected, the tool waits: the bar and the status line say what to
   point at.
-* The key of the tool pressed again puts it down.
+* The key of the tool pressed again puts it down. To make it take the next mode instead — the circle by two points,
+  then touching two curves, then by three points — choose **Cycles through its modes** in **Settings -> Keyboard**.
 
 ## Setting the values — the box at the geometry
 

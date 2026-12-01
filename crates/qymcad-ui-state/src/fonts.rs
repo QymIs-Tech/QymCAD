@@ -294,7 +294,8 @@ pub fn font_picker_window(cache: &mut FontCache, ctx: &egui::Context, want_file:
 
     let mut chosen: Option<qymcad_core::model::FontRef> = None;
     let mut open = true;
-    egui::Window::new(qymcad_i18n::tr("font-window")).id(egui::Id::new("win_font")).open(&mut open).default_pos(egui::pos2(40.0, 40.0)).default_width(460.0).resizable(true).show(ctx, |ui| {
+    let id = egui::Id::new("win_font");
+    qymcad_shell::window(qymcad_i18n::tr("font-window"), id, ctx).open(&mut open).default_pos(egui::pos2(40.0, 40.0)).default_width(460.0).resizable(true).show(ctx, |ui| {
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut cache.picker.search).desired_width(200.0).hint_text(qymcad_i18n::tr("font-search")));
             if ui.button(qymcad_i18n::tr("font-from-file")).on_hover_text(qymcad_i18n::tr("opt-pick-font")).clicked() {
@@ -313,7 +314,7 @@ pub fn font_picker_window(cache: &mut FontCache, ctx: &egui::Context, want_file:
             }
         });
     });
-    if !open || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+    if !open || qymcad_shell::esc_closes(id, ctx) {
         cache.picker.open = false;
     }
     if chosen.is_some() {

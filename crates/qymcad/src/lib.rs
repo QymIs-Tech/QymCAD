@@ -47,6 +47,7 @@ mod wall_clock_guard;
 mod tool_frame_guard;
 #[cfg(test)]
 mod tools_by_name_guard;
+mod window_door_guard;
 // The macOS bundling script, run here with the mac-only tools stubbed out. Unix only: it is a shell script.
 #[cfg(all(test, unix))]
 mod packaging_macos;
@@ -94,4 +95,3 @@ mod viewport_gpu;
 mod start_notice;
 mod system;
 mod wide_signature_ratchet;
-mod window_identity_guard;

@@ -190,6 +190,8 @@ pub(crate) const WINDOWS: &str = concat!(
     file_break!(),
     include_str!("hotkeys.rs"),
     file_break!(),
+    include_str!("panels_windows/front.rs"),
+    file_break!(),
     include_str!("report_problem.rs"),
     file_break!(),
     include_str!("file_ask.rs"),
@@ -575,7 +577,7 @@ mod tests {
         // KEYED BY PATH, not by file name. Every workbench crate is a single `lib.rs`, so an exception
         // written as "lib.rs" would have quietly excused the Part, the sketcher and the assembly along with
         // the one file it was meant for.
-        const NOT_A_PANEL: [(&str, &str); 13] = [
+        const NOT_A_PANEL: [(&str, &str); 14] = [
             ("qymcad/src/gui/input.rs", "keyboard handling: it draws nothing, it only takes a frame's context to read keys from"),
             ("qymcad/src/gui/orbit_about.rs", "the centre of a turn of the view: it draws nothing, it only keeps the point of a turn in a frame's context memory"),
             ("qymcad-part/src/trial.rs", "the trial build of a command: it draws nothing, it only keeps its verdict in a frame's context memory"),
@@ -588,6 +590,7 @@ mod tests {
                  Being absent from every panel list is the rule it exists to hold, not an oversight",
             ),
             ("qymcad-shell/src/draw.rs", "the shell drawn: the strips of each edge and the borders between their panels, containers again and no content"),
+            ("qymcad-shell/src/windows.rs", "the one door of the windows and the Esc of the window in front: it opens no panel and draws no content"),
             ("qymcad-shell/src/bar.rs", "the plan of a bar of buttons: where each button lands, worked out from the room and the groups; it draws nothing"),
             ("qymcad-shell/src/path.rs", "the bar of the path laid out: the steps, the button that leaves and the groups of switches, all given by the host; its words and switches stand in `qymcad-ui-state/src/path_bar.rs`, which a list reads"),
             ("qymcad-ui-state/src/icons/runtime.rs", "widgets for rendering icons into panels, reached through the panels that place them"),
@@ -633,7 +636,7 @@ mod tests {
             // that another check can reuse its helpers) is still a test module, and reading it as production
             // reported the door that opens files as an unread panel.
             let prod = ["#[cfg(test)]\nmod ", "#[cfg(test)]\npub(crate) mod ", "#[cfg(test)]\npub(super) mod "].iter().fold(text.as_str(), |t, cut| t.split(cut).next().unwrap_or(""));
-            let draws = prod.contains("ui: &mut egui::Ui") || prod.contains("egui::Window::new") || prod.contains("ctx: &egui::Context");
+            let draws = prod.contains("ui: &mut egui::Ui") || prod.contains("qymcad_shell::window(") || prod.contains("ctx: &egui::Context");
             if !draws {
                 continue;
             }
