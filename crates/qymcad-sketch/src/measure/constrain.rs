@@ -14,26 +14,30 @@ use qymcad_pick::{SketchHit, SketchKind};
 use qymcad_select::{Picked, PickedAt, PlacedPick};
 use qymcad_tool::GroupPlace;
 use qymcad_tool::{
-    After, AfterApply, Aim, Back, BoxLayout, BoxPlace, ChoiceKey, Derived, Draft, Ends, FixtureCase, Flow, Follow,
-    HitAnswer, IconId, IconRef, Made, Memo, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome, Need,
-    OpKind, Pick, PressAnswer, PressKey, PreviewKind, Product, ProductKind, RefusalKind, Remember, ReopenTarget, Reset,
-    SheetPoint, Shown, SlotKey, SlotSpec, SlotValue, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec,
-    ToolStart, ToolState, Wanted, WrongAim, usual,
+    After, AfterApply, Aim, Back, BoxLayout, BoxPlace, ChoiceKey, Code, Derived, Draft, Ends, FixtureCase, Flow,
+    Follow, HitAnswer, IconId, IconRef, Made, Memo, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome,
+    Need, OpKind, Pick, PressAnswer, PressKey, PreviewKind, Product, ProductKind, RefusalKind, Remember, ReopenTarget,
+    Reset, SettingRef, SheetPoint, Shown, SlotFill, SlotKey, SlotSpec, SlotValue, Takes, TakesBefore, Tool,
+    ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WrongAim, usual,
 };
 
 use super::middles::{made_step, read_middles, touch_by_middle};
 use super::shared::{Held, Sheet, at_middle, builtin, note};
 use super::ties::{Ties, could_take, ties};
 use crate::commands::head;
-use crate::common::reopens_no_record;
 use crate::common::{
     BUDGET, Counted, EmptySheet, fixture, named, pick_not_taken, said, sheet_wants, start_in_sketch, tool_id,
 };
+use crate::common::{bench_id, reopens_no_record};
 use crate::names::{CONSTRAINT_MODE, ConstraintChoice, SketchTool};
+use crate::prefs::PrefField;
 use qymcad_tool::kit::KitFault;
 
 /// The record of a start that let the selection go, so the words of why are said once.
 const LET_GO: u8 = 1;
+/// The mark of the tool's own record that what was selected before the button stays picked, short of the
+/// constraint: a click that makes nothing with it but starts the constraint on its own lets it go.
+const KEPT: u8 = 2;
 
 /// The constraint tool.
 pub(super) struct ConstrainTool {
@@ -92,7 +96,10 @@ impl ConstrainTool {
             handles: Vec::new(),
             ends: Ends::Nothing,
             // the selection let go once the constraint is laid (released: `sel_sk.clear()` after every constraint)
-            after_apply: AfterApply::PutDownEmpty,
+            // put down, or kept in hand for the next pair, as the Sketch's settings say
+            after_apply: AfterApply::AsTheSettingSays {
+                setting: SettingRef { bench: bench_id()?, name: Code::new(PrefField::KeepConstraintTool.name())? },
+            },
             product: ProductKind::Operation(OpKind::Sketch),
             reopens: Vec::new(),
             remembers: Remember::Nothing,
@@ -226,14 +233,19 @@ impl Tool for ConstrainTool {
                 }
             }
         }
-        // what was picked before the button and does not make the constraint at once is let go and said: the picking
-        // starts afresh, so nothing stuck in the slot ties the wrong things together, and the person reads why
-        //
+        // what was picked before the button stays when the constraint can still be made of it with the picks that
+        // follow (one line picked for parallel waits for the second); only what can never make it is let go and said,
+        // so nothing stuck in the slot ties the wrong things together, and the person reads why
         let picked = !state.values(&self.picks).is_empty();
         let lays = matches!(self.request(&state, read), Draft::Ready(_) | Draft::Settled(_));
-        if picked && !lays {
+        let can_still = Sheet::open(read)
+            .and_then(|sheet| sheet.all_held(state.values(&self.picks)))
+            .is_some_and(|held| could_take(self.choice(&state), &held));
+        if picked && !lays && !can_still {
             state.slots.remove(&self.picks);
             state.memo = Memo::of(vec![LET_GO]);
+        } else if picked && !lays {
+            state.memo = Memo::of(vec![KEPT]);
         }
         Ok(state)
     }
@@ -258,6 +270,17 @@ impl Tool for ConstrainTool {
         let choice = self.choice(state);
         match sheet.all_held(&values) {
             Some(held) if could_take(choice, &held) => answer,
+            // a click that makes nothing with what was kept from before the button but starts the constraint on its
+            // own lets that go and starts from itself, as a click does in other modellers
+            Some(_)
+                if state.memo.bytes() == [KEPT]
+                    && sheet.all_held(&[put.value]).is_some_and(|alone| could_take(choice, &alone)) =>
+            {
+                let mut again = state.clone();
+                again.slots.insert(self.picks.clone(), SlotFill::of(vec![put.value]));
+                again.memo = Memo::empty();
+                HitAnswer::Replace(Box::new(again))
+            }
             Some(_) => HitAnswer::Refuse(ConstrainTool::not_for_pick(choice)),
             None => HitAnswer::Refuse(pick_not_taken()),
         }
@@ -413,6 +436,7 @@ fn kinds_on_their_own(tool: &ConstrainTool) -> Result<Vec<FixtureCase>, KitFault
         },
         OnItsOwn {
             choice: ConstraintChoice::Symmetric,
+            // the line picked by the fixture is let go by the first point clicked, which makes nothing with it
             fixture: "line-and-axis-picked",
             picks: &[Point2 { x: 10.0, y: 5.0 }, Point2 { x: 30.0, y: 25.0 }, Point2 { x: 0.0, y: 10.0 }],
             made: Counted { points: 4, lines: 2, constraints: Some(3), ..Counted::default() },

@@ -439,6 +439,7 @@ What follows an applied step: the tool put down with what it made selected, star
 - `fn selected_of(made: &Made) -> Vec<AnyId>` - What of a step's records is left selected once the tool is put down: every record made, except the connectors a joint or a mate made in the same step.
 - `pub(super) fn put_down_selecting(host: &mut ToolHost, made: Vec<AnyId>) -> Vec<HostEffect>` - THE TOOL PUT DOWN AFTER ITS STEP, what the step made selected (nothing selected anew when it made nothing).
 - `pub(super) fn put_down_clearing(host: &mut ToolHost, why: PutDownWhy) -> Vec<HostEffect>` - THE TOOL PUT DOWN WITH THE SELECTION LET GO, for `why`: a step whose spec leaves nothing selected, a draft the document holds already, the gizmo of a click given up by Esc.
+- `fn fresh_clearing(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect>` - The tool started again empty with the same modes, nothing left selected.
 - `pub(super) fn after_apply(host: &mut ToolHost, made: Option<&Made>, view: &HostView<'_>) -> Vec<HostEffect>` - What follows an applied step, as the spec says.
 
 ## `qymcad_tool::host::aim`
@@ -827,7 +828,7 @@ The kinds of records a slot, a menu over tree rows and a reopen name: one per ki
   - `pub fn of(id: AnyId) -> RowKind` - The kind of a record.
 - `pub enum SketchReopen` - The kinds of sketch item a drawing tool reopens: the tool that drew it opens again on it.
 - `impl SketchReopen`
-  - `pub fn of(item: AnyId, doc: &DocView<'_>) -> Option<SketchReopen>` - The kind of sketch item `item` is, as its reopening tool is found: a curve of a figure is that figure, and so is the dimension of the circle of a polygon ([`qymcad_doc::SketchRec::figure_of`]); a copy a pattern laid, and a curve of its source, is that pattern.
+  - `pub fn of(item: AnyId, doc: &DocView<'_>) -> Option<SketchReopen>` - The kind of sketch item `item` is, as its reopening tool is found: a curve of a figure is that figure, and so is the dimension of the circle of a polygon ([`qymcad_doc::SketchRec::figure_of`]); a copy a pattern laid is that pattern, a curve of its source its own figure or curve.
   - `fn of_figure(shape: &FigureShape) -> SketchReopen`
   - `fn of_pattern(kind: &PatternKind) -> SketchReopen`
 - `pub enum MateReopen` - The kind of a mate: each is reopened by the tool that makes it.
@@ -1189,6 +1190,8 @@ A tool as data: its head, its flow, its modes, switches and presses, its pick sl
 - `pub enum NameReach` - Which numbers the name given with a value goes to.
 - `pub enum Ends` - The buttons that end a tool.
 - `pub enum AfterApply` - What follows Apply.
+- `impl AfterApply`
+  - `pub fn puts_down_at_factory(&self) -> bool` - Whether the tool is put down after Apply at the factory settings, a switch that keeps it in hand off.
 - `pub enum Reopens` - A kind of record a tool reopens.
 - `pub enum Remember` - What a tool keeps for its next take.
 - `pub enum PreviewKind` - What the preview of a tool shows.

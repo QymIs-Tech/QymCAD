@@ -105,8 +105,7 @@ impl Run<'_> {
     /// made, its box shown and nothing applied, and the switch is judged there.
     pub(super) fn language_keeps_box(&mut self) -> Result<Done, DriverError> {
         let mut before = self.ordinary_kept()?;
-        let puts_down =
-            matches!(self.spec.after_apply, qymcad_tool::AfterApply::PutDown | qymcad_tool::AfterApply::PutDownEmpty);
+        let puts_down = self.spec.after_apply.puts_down_at_factory();
         if puts_down && !self.in_hand() {
             before = self.fresh()?;
             self.take()?;

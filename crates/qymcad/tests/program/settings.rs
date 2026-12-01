@@ -51,6 +51,12 @@ fn the_map() -> Vec<Placed> {
         Placed { label: key!("settings-point-numbers"), page: bench("sketch"), group: display, factory: OFF },
         Placed { label: key!("settings-geometry-points"), page: bench("sketch"), group: display, factory: OFF },
         Placed {
+            label: key!("settings-keep-constraint-tool"),
+            page: bench("sketch"),
+            group: Some(key!("settings-group-tools")),
+            factory: OFF,
+        },
+        Placed {
             label: key!("settings-dim-font"),
             page: bench("sketch"),
             group: dims,

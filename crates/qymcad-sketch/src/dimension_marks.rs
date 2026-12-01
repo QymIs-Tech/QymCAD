@@ -38,6 +38,11 @@ const CHARACTER_SHARE: f64 = 0.56;
 /// The height of a caption, as a share of the size of its font: one line with its spacing.
 const LINE_SHARE: f64 = 1.2;
 
+/// Half the height a caption of `points` is lettered in, points: what a caption standing over a line is lifted by.
+pub(crate) fn caption_half_height(points: f64) -> f64 {
+    0.5 * LINE_SHARE * points
+}
+
 /// The width of an extension line, of a leader and of the shelf of a radius, in logical points.
 const THIN: f64 = 0.7;
 /// The width of the line of a linear dimension and of the arc of an arc length, in logical points.

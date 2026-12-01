@@ -501,6 +501,8 @@ about-site = Site:
 about-license = Licence:
 about-no-warranty = The program comes with no warranty of any kind, to the extent permitted by law.
 settings-auto-constrain-hint = Horizontal, vertical, perpendicular and point-on-edge are added on their own (only independent ones, never over-defining)
+settings-keep-constraint-tool = Keep the constraint tool in hand
+settings-keep-constraint-tool-hint = After a constraint is laid the tool stays in hand for the next pair; off, the select tool is in hand again
 settings-point-numbers-hint = The number of every point of a sketch beside it - for looking into a sketch; off, the sheet shows the shapes alone
 settings-dim-name-hint = A dimension named in the "driver:" field is labelled like this: w = 110
 settings-dim-formula-hint = A dimension set by a formula is labelled like this: 2*w+10 = 110
@@ -1153,6 +1155,8 @@ sk-tangent-base-picked = Select the second curve the circle touches
 sk-near-far-edge = Near or far edge of the circle
 sk-vertical = Vertical
 sk-construction-toggle = Construction / normal (X)
+sk-edit-pattern = Edit pattern
+sk-edit-mirror = Edit mirror
 sk-make-ordinary = Make ordinary geometry
 sk-make-ordinary-hint = Let the projected curves go of the body: they stay where they are and are edited as any geometry; the body changing no longer moves them
 sk-made-ordinary = The projection is ordinary geometry now
@@ -2127,6 +2131,7 @@ settings-sec-plugins = Plugins
 settings-group-theme = Theme
 settings-group-icons = Icons
 settings-group-keys = Keys
+settings-group-tools = Tools
 settings-group-snap = Snap
 settings-group-display = Display
 settings-group-dims = Dimensions

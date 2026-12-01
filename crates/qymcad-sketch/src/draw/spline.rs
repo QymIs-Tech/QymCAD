@@ -17,8 +17,9 @@ use qymcad_tool::{
     code, usual,
 };
 
-use super::frame::{DrawKinds, DrawParts, ShapeRule, drawing_spec, head, named, point_wants, tool_id};
+use super::frame::{DrawKinds, DrawParts, ShapeRule, drawing_spec, head, named, tool_id};
 use super::snap;
+use crate::common::point_wants;
 use crate::names::SketchTool;
 use qymcad_tool::kit::KitFault;
 

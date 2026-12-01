@@ -56,6 +56,9 @@ pub struct SketchPrefs {
     pub dim_text: TextTurn,
     /// The distance an offset of a contour starts with, mm: taken from 0.1 to 500.
     pub offset_distance: f64,
+    /// Whether a constraint tool stays in hand after it laid its constraint, for the next pair; off, it is put down
+    /// and the select tool is in hand again. Factory off.
+    pub keep_constraint_tool: Switched,
 }
 
 impl Default for SketchPrefs {
@@ -70,6 +73,7 @@ impl Default for SketchPrefs {
             dim_font: DIM_FONT_FACTORY,
             dim_text: TextTurn::AlongLine,
             offset_distance: OFFSET_FACTORY,
+            keep_constraint_tool: Switched::Off,
         }
     }
 }
@@ -96,6 +100,7 @@ impl SketchPrefs {
             dim_font: number(PrefField::DimFont, factory.dim_font),
             dim_text: turn,
             offset_distance: number(PrefField::OffsetDistance, factory.offset_distance),
+            keep_constraint_tool: switch(PrefField::KeepConstraintTool, factory.keep_constraint_tool),
         }
     }
 }
@@ -121,11 +126,13 @@ pub enum PrefField {
     DimText,
     /// [`SketchPrefs::offset_distance`].
     OffsetDistance,
+    /// [`SketchPrefs::keep_constraint_tool`].
+    KeepConstraintTool,
 }
 
 impl PrefField {
     /// Every field, in the order of the settings window.
-    pub const ALL: [PrefField; 9] = [
+    pub const ALL: [PrefField; 10] = [
         PrefField::AutoConstraints,
         PrefField::PointNumbers,
         PrefField::GeometryPoints,
@@ -135,6 +142,7 @@ impl PrefField {
         PrefField::DimFont,
         PrefField::DimText,
         PrefField::OffsetDistance,
+        PrefField::KeepConstraintTool,
     ];
 
     /// The name the settings keep the field under: the name of the field of the record.
@@ -150,6 +158,7 @@ impl PrefField {
             PrefField::DimFont => "dim-font",
             PrefField::DimText => "dim-text",
             PrefField::OffsetDistance => "offset-distance",
+            PrefField::KeepConstraintTool => "keep-constraint-tool",
         }
     }
 
@@ -235,7 +244,7 @@ pub fn settings_rows(bench: &WorkbenchCode) -> Result<Vec<SettingRow>, ChangeRef
 
 /// The switch rows of the Sketch's page, each at its factory value: the ties laid while drawing in "Snap", the
 /// numbers of the points, the points of the curves and the badges of the constraints in "Display", the name and the
-/// formula of a dimension's label in "Dimensions".
+/// formula of a dimension's label in "Dimensions", whether a constraint tool stays in hand in "Tools".
 fn switch_rows(factory: &SketchPrefs) -> Vec<PrefRow> {
     let switch = SettingValue::Switch;
     vec![
@@ -292,6 +301,15 @@ fn switch_rows(factory: &SketchPrefs) -> Vec<PrefRow> {
             kind: RowKind::Switch,
             element: Element::OfKind,
             factory: switch(factory.dim_formula),
+        },
+        PrefRow {
+            field: PrefField::KeepConstraintTool,
+            group: key!("settings-group-tools"),
+            label: key!("settings-keep-constraint-tool"),
+            hint: Some(key!("settings-keep-constraint-tool-hint")),
+            kind: RowKind::Switch,
+            element: Element::OfKind,
+            factory: switch(factory.keep_constraint_tool),
         },
     ]
 }

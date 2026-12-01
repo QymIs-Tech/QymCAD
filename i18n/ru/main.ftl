@@ -501,6 +501,8 @@ about-site = Сайт:
 about-license = Лицензия:
 about-no-warranty = Программа распространяется без каких-либо гарантий, в объёме, допускаемом законом.
 settings-auto-constrain-hint = Сами ставятся горизонталь/вертикаль/перпендикуляр/точка-на-ребре (только независимые, без переопределения)
+settings-keep-constraint-tool = Оставлять инструмент связи в руке
+settings-keep-constraint-tool-hint = После того как связь наложена, инструмент остаётся в руке для следующей пары; выкл. — в руке снова выбор
 settings-point-numbers-hint = Номер каждой точки эскиза рядом с ней — чтобы разобраться в эскизе; выключено — на листе только фигуры
 settings-dim-name-hint = Размер, которому дано имя в поле «драйвер:», подписан так: w = 110
 settings-dim-formula-hint = Размер, заданный формулой, подписан так: 2*w+10 = 110
@@ -1153,6 +1155,8 @@ sk-tangent-base-picked = Выберите вторую кривую, котор�
 sk-near-far-edge = Ближний/дальний край окружности
 sk-vertical = Вертикаль
 sk-construction-toggle = Вспом. / обычная (X)
+sk-edit-pattern = Изменить массив
+sk-edit-mirror = Изменить симметрию
 sk-make-ordinary = Сделать обычной геометрией
 sk-make-ordinary-hint = Отвязать спроецированные кривые от тела: они остаются на месте и правятся как любая геометрия; изменения тела их больше не двигают
 sk-made-ordinary = Проекция стала обычной геометрией
@@ -2127,6 +2131,7 @@ settings-sec-plugins = Плагины
 settings-group-theme = Тема
 settings-group-icons = Значки
 settings-group-keys = Клавиши
+settings-group-tools = Инструменты
 settings-group-snap = Привязка
 settings-group-display = Отображение
 settings-group-dims = Размеры

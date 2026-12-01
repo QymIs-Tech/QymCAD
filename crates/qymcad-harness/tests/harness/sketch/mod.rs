@@ -1,6 +1,7 @@
 //! The sketch worked by hand through the window: each module a class of what a person does in an open sketch, checked
 //! on the real program, its document read back through the session's read view.
 
+mod arc_ways;
 mod argues;
 mod badges;
 mod bar;

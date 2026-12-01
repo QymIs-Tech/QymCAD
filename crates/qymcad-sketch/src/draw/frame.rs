@@ -24,7 +24,7 @@ use qymcad_doc::{AnyId, EntityUse, Id, Refusal, RefusalCode, RefusalPlace, Sketc
 use qymcad_math::Point2;
 use qymcad_ops::{DrawShape, EdgeUnder, OpRequest, Shape, SheetLine, SketchOp, Ties, draw_ties, shape_lines};
 use qymcad_phrase::{Arg, Key, MessageKey, Notice, Phrase, Said, Tone, key};
-use qymcad_pick::{SketchHit, SketchKind, Wants};
+use qymcad_pick::SketchHit;
 use qymcad_raster::OverlayList;
 use qymcad_tool::GroupPlace;
 use qymcad_tool::{
@@ -43,7 +43,7 @@ pub(super) use crate::common::{choice, hinted, named, open_sketch, sketch_or_val
 use super::sizes::{PutHow, left_box, with_put};
 use super::snap;
 use crate::badge::tie_badges;
-use crate::common::{AUTO_CONSTRAINTS, EmptySheet, bench_id, edge_ref, pointer_on_sheet, sheet_wants};
+use crate::common::{AUTO_CONSTRAINTS, bench_id, edge_ref, point_wants, pointer_on_sheet};
 use crate::ghost::{self, Ghost};
 use qymcad_tool::FrameHooks;
 use qymcad_tool::kit::KitFault;
@@ -162,23 +162,6 @@ pub(super) enum Snapping {
     Held,
     /// Where the pointer is, tied to nothing.
     Free,
-}
-
-/// What a point slot of a drawing tool takes: a point, a curve, the middle of a line, a quadrant, a crossing of two
-/// curves, a node of the grid, a place on an edge of a reference body, an axis of the sheet, and the empty sheet - the
-/// places the shared snap finds.
-pub(super) fn point_wants() -> Wants {
-    let kinds = [
-        SketchKind::Point,
-        SketchKind::Curve,
-        SketchKind::Midpoint,
-        SketchKind::Quadrant,
-        SketchKind::Crossing,
-        SketchKind::GridNode,
-        SketchKind::OnEdge,
-        SketchKind::Axis,
-    ];
-    sheet_wants(&kinds, EmptySheet::Taken)
 }
 
 /// A slot of one click of a drawing tool: required, never filled from the selection, asked with `ask`.
@@ -356,6 +339,12 @@ pub(super) trait ShapeRule: Send + Sync {
     /// The lines the ghost shows for the click awaited in place of the shape that click would lay, when the way of
     /// drawing shows its own: none by default - the shape, or the line through the clicks and the pointer.
     fn pending_lines(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Option<Vec<SheetLine>> {
+        None
+    }
+
+    /// The state the pointer moves the tool to while it waits for a click, when the way of drawing follows the
+    /// pointer's path (the side an arc about a centre is swept to): none by default.
+    fn followed(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Option<ToolState> {
         None
     }
 
@@ -605,7 +594,13 @@ impl<R: ShapeRule> Tool for Drawer<R> {
     }
 
     fn pointer(&self, state: &ToolState, at: &Pick, read: &ToolRead<'_>) -> Follow {
-        self.ghost(state, at, read).map_or(Follow::Nothing, Follow::Ghost)
+        match self.rule.followed(state, at, read) {
+            Some(next) => {
+                let ghost = self.ghost(&next, at, read).unwrap_or_default();
+                Follow::Moves(Box::new(qymcad_tool::Moved { state: next, ghost }))
+            }
+            None => self.ghost(state, at, read).map_or(Follow::Nothing, Follow::Ghost),
+        }
     }
 
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {

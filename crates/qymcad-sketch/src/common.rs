@@ -409,3 +409,20 @@ pub(crate) fn steps_draft(mut steps: Vec<BatchStep>, first: &FieldKey) -> Draft 
 pub(crate) fn path_switch(code: &str) -> Result<qymcad_tool::PathSwitchRef, KitFault> {
     Ok(qymcad_tool::PathSwitchRef { bench: bench_id()?, key: SwitchKey::new(code)? })
 }
+
+/// What a point slot of a drawing tool takes: a point, a curve, the middle of a line, a quadrant, a crossing of two
+/// curves, a node of the grid, a place on an edge of a reference body, an axis of the sheet, and the empty sheet - the
+/// places the shared snap finds.
+pub(crate) fn point_wants() -> Wants {
+    let kinds = [
+        SketchKind::Point,
+        SketchKind::Curve,
+        SketchKind::Midpoint,
+        SketchKind::Quadrant,
+        SketchKind::Crossing,
+        SketchKind::GridNode,
+        SketchKind::OnEdge,
+        SketchKind::Axis,
+    ];
+    sheet_wants(&kinds, EmptySheet::Taken)
+}

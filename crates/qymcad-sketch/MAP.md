@@ -193,6 +193,7 @@ What the three tool groups of the workbench share. The one job owned here: a hel
 - `fn kind_key(kind: &EntityKind) -> Key` - The word of a curve's kind.
 - `pub(crate) fn steps_draft(mut steps: Vec<BatchStep>, first: &FieldKey) -> Draft` - The draft of the steps a box makes: waiting for a value at `first` while nothing was changed, the one request of a single step, a batch of more - one undo step either way.
 - `pub(crate) fn path_switch(code: &str) -> Result<qymcad_tool::PathSwitchRef, KitFault>` - THE SWITCH `code` OF THE PATH BAR OF THE SKETCH, as a ref: what a row sets and what a button shows the light of.
+- `pub(crate) fn point_wants() -> Wants` - What a point slot of a drawing tool takes: a point, a curve, the middle of a line, a quadrant, a crossing of two curves, a node of the grid, a place on an edge of a reference body, an axis of the sheet, and the empty sheet - the places the shared snap finds.
 
 ## `qymcad_sketch::constraint_badges`
 
@@ -287,6 +288,7 @@ The dimensions of the open sketch, laid once on its sheet and both drawn and hit
 - `pub const DIMENSIONS: LayoutId` - The number of the layout of the dimensions of the sketch among the layouts drawn over the view: the tool's handles are 1, the badges of the constraints 2.
 - `const CHARACTER_SHARE: f64` - The width of one character of a caption, as a share of the size of its font: 0.56, the mean advance of the digits and letters of a caption measured in the interface's font at 13 px.
 - `const LINE_SHARE: f64` - The height of a caption, as a share of the size of its font: one line with its spacing.
+- `pub(crate) fn caption_half_height(points: f64) -> f64` - Half the height a caption of `points` is lettered in, points: what a caption standing over a line is lifted by.
 - `const THIN: f64` - The width of an extension line, of a leader and of the shelf of a radius, in logical points.
 - `const LINE: f64` - The width of the line of a linear dimension and of the arc of an arc length, in logical points.
 - `const ANGLE_ARC: f64` - The width of the arc of an angle, in logical points.
@@ -515,7 +517,6 @@ What every drawing tool of the group shares: its names checked once, its head, t
   - `pub(super) fn draw(&self, sketch: Id<SketchRec>, shape: Shape, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The request of a shape drawn into the open sketch, with the usage and ties the switches say, and the edges of the bodies its clicks landed on, which a drawing that ties takes in.
 - `fn edges_under(state: &ToolState) -> Vec<EdgeUnder>` - The edges of the bodies under the sketch the clicks a tool holds landed on, each with the place it was clicked.
 - `pub(super) enum Snapping` - Whether a click lands where the pointer snapped or exactly where it is.
-- `pub(super) fn point_wants() -> Wants` - What a point slot of a drawing tool takes: a point, a curve, the middle of a line, a quadrant, a crossing of two curves, a node of the grid, a place on an edge of a reference body, an axis of the sheet, and the empty sheet - the places the shared snap finds.
 - `pub(super) fn point_slot(key: SlotKey, ask: Key, shown: Shown) -> SlotSpec` - A slot of one click of a drawing tool: required, never filled from the selection, asked with `ask`.
 - `pub(super) struct DrawParts` - The parts of a drawing tool's spec that differ from tool to tool.
 - `fn while_new(shown: Shown) -> Shown` - Shown as `shown` says, and only while the tool makes something new.
@@ -672,11 +673,19 @@ The circle tool and the arc tool. A circle by its centre and a point of its rim,
 - `impl ArcRule`
   - `pub(super) fn new(kinds: DrawKinds) -> Result<ArcRule, KitFault>` - The tool, its names checked.
   - `fn by(&self, state: &ToolState, read: &ToolRead<'_>, sketch: Id<SketchRec>) -> Option<ArcBy>` - The arc the clicks lay, by the mode.
+  - `fn centre_by(&self, state: &ToolState) -> Option<ArcBy>` - The arc about a centre the clicks lay: the centre, the start, the end, turning the way the pointer swept.
+  - `fn sweeping(&self, state: &ToolState) -> bool` - Whether the clicks stand as an arc about a centre awaiting its end: the centre and the start clicked.
+- `fn turning_of(state: &ToolState, short: Angle) -> Turning` - The way an arc about a centre turns from its start to its end, `short` the short turn between them seen from the centre: the way the pointer swept from the start (the angle it turned through, kept in the tool's record as it moved), so an arc goes past half a turn when the pointer is carried round, as other modellers draw it; the short way while the pointer has not swept.
+- `fn swept_of(memo: &Memo) -> Option<Angle>` - The angle the pointer swept from the start of an arc about its centre, kept as the tool's own record; none while it has not swept.
+- `fn with_swept(swept: Angle) -> Memo` - The tool's own record holding the angle `swept`.
 - `fn no_size_at_click(answer: HitAnswer, state: &ToolState, read: &ToolRead<'_>, shape: impl FnOnce(&ToolState) -> Option<Shape>) -> HitAnswer` - A click a drawing tool fills its slot with, refused when the shape it completes is one the check of a drawing refuses: the refusal said in the words of its way of drawing, the points before kept for another click.
-- `fn curve_ending_at(read: &ToolRead<'_>, sketch: Id<SketchRec>, point: Id<SketchPointRec>) -> Option<Id<EntityRec>>` - The line or arc of the sketch one of whose ends is `point`: what a tangent arc leaves from.
+- `fn curve_ending_at(read: &ToolRead<'_>, sketch: Id<SketchRec>, point: Id<SketchPointRec>) -> Option<Id<EntityRec>>` - The curve of the sketch one of whose ends is `point`, whatever curve it is (a line, an arc, a spline, an arc of an ellipse), as the operation finds the sides of a corner ([`qymcad_ops::curves_ending_at`]): what a tangent arc leaves from, along the way the curve goes on past that end.
 - `impl ShapeRule for ArcRule`
   - `fn spec(&self) -> &ToolSpec`
   - `fn kinds(&self) -> &DrawKinds`
+  - `fn followed(&self, state: &ToolState, at: &Pick, read: &ToolRead<'_>) -> Option<ToolState>` - The pointer about the centre, past the start: the angle it swept from the start, added up step by step so it runs past half a turn, kept in the tool's record; anywhere else the record is cleared.
+  - `fn laid(&self, state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> ToolState` - An arc laid: the clicks and the sweep its pointer made let go, the next arc starts from none.
+  - `fn pending_lines(&self, state: &ToolState, at: &Pick, read: &ToolRead<'_>) -> Option<Vec<SheetLine>>` - About a centre clicked, before the start: the round through the pointer.
   - `fn draft(&self, state: &ToolState, read: &ToolRead<'_>, sketch: Id<SketchRec>) -> Draft`
   - `fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - A tangent arc starts only on the end of a line or an arc; any other first click is refused in words.
   - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - A way of drawing chosen starts the arc anew; the place of an arc no field can tell is hidden.
@@ -1324,6 +1333,10 @@ What the tools of a sketch draw over the view while the pointer moves: the shape
 - `impl Shade`
   - `fn role(self) -> OverlayRole` - The meaning it is drawn in.
   - `pub(crate) fn base(self) -> Dot` - The dot at the base point, in this shade.
+- `const MEASURE_WIDTH: f64` - The width of the line of a measure, logical points: 1.5, as the released measure drew it.
+- `const MEASURE_DOT: f64` - The radius of the dot at each end of a measure, logical points: 3.5, as the released measure drew them.
+- `impl Dot`
+  - `pub(crate) fn measured() -> Dot` - The dot at an end of a measure, in the colour of a measure.
 - `const STRETCH_DASH: f64` - The length of a dash of a curve an extension would leave, logical points: 6, the dash the released extension was drawn with (6 on, 4 off).
 - `pub(crate) enum Ghost` - What a ghost is: the meaning it is drawn in and its stroke.
 - `impl Ghost`
@@ -1409,6 +1422,7 @@ The angle dimension, by two lines or by three points. Two lines (or a line and a
 The constraint tool: one tool for the twelve constraints of the bar, the constraint chosen by its mode (each button
 
 - `const LET_GO: u8` - The record of a start that let the selection go, so the words of why are said once.
+- `const KEPT: u8` - The mark of the tool's own record that what was selected before the button stays picked, short of the constraint: a click that makes nothing with it but starts the constraint on its own lets it go.
 - `pub(super) struct ConstrainTool` - The constraint tool.
 - `impl ConstrainTool`
   - `fn new() -> Result<ConstrainTool, KitFault>`
@@ -1746,13 +1760,14 @@ The measure on the sheet: two clicks, each snapped as a drawing tool snaps (a po
   - `fn new() -> Result<RulerTool, KitFault>`
 - `fn spot(pick: &Pick, read: &ToolRead<'_>) -> Option<SheetPoint>` - The point of the sheet a click stands at, snapped as [`sheet_point`] finds it; over a text, a note, a dimension or a badge, the pointer itself, since a measure ties nothing and reads only where it stands.
 - `fn readout(run: Segment2) -> Notice` - The readout of a measure from `from` to `to`: the distance, and its runs along X and along Y, signed from the first click to the second, each a length through the one display of a number.
+- `fn drawn(read: &ToolRead<'_>, ends: &[Point2]) -> OverlayList` - What a measure lays on the sheet while it is in hand, as the released measure drew it: a dot at each place clicked, and once both stand the dashed line between them with its length over its middle, lettered as the labels of the dimensions are, in the colour of a measure.
 - `impl Tool for RulerTool`
   - `fn spec(&self) -> &ToolSpec`
   - `fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>`
   - `fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer`
   - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
   - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
-  - `fn derive(&self, state: &ToolState, _read: &ToolRead<'_>) -> Derived`
+  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived`
   - `fn request(&self, state: &ToolState, _read: &ToolRead<'_>) -> Draft`
   - `fn back(&self, state: &ToolState) -> Back`
   - `fn after(&self, state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After`
@@ -1916,6 +1931,7 @@ THE MENU OF THE VIEW IN AN OPEN SKETCH, laid out over what is selected as the re
 - `fn lying_here(sketch: &SketchRec, one: Id<EntityRec>) -> Option<MenuItem>` - THE CURVES LYING HERE: the curve selected and every curve lying along it over more than a point, either way round, each by its name and length - a side of a rectangle by the rectangle's number too - and the one chosen becomes the selection.
 - `fn lying_item(sketch: &SketchRec, id: Id<EntityRec>) -> Option<MenuItem>` - The item of one curve lying here: its name and length, chosen it is selected and named on the status line.
 - `fn make_ordinary(sketch: &SketchRec, curves: &[Id<EntityRec>]) -> Option<MenuItem>` - A PROJECTION MADE ORDINARY: the projections following their body that a curve selected belongs to, let go of it - their curves stay where they are as plain geometry - in one step.
+- `fn edit_pattern(sketch: &SketchRec, curves: &[Id<EntityRec>]) -> Option<MenuItem>` - THE PATTERN OR THE MIRROR OF THE CURVES SELECTED REOPENED: a curve of its source or a copy it laid selected, its tool in hand on its record - the way to a pattern from its source, whose double click opens the source's own figure.
 
 ## `qymcad_sketch::names`
 
@@ -2003,11 +2019,11 @@ The Sketch workbench's own record of the settings: what the settings keep for it
   - `pub fn of(settings: &ToolSettings, bench: &WorkbenchId) -> SketchPrefs` - THE RECORD AS THE SETTINGS HOLD IT NOW for the workbench `bench`: each field as its row stands, its factory value where no row holds one of its kind.
 - `pub enum PrefField` - A field of [`SketchPrefs`], by the name the settings keep it under.
 - `impl PrefField`
-  - `pub const ALL: [PrefField; 9]` - Every field, in the order of the settings window.
+  - `pub const ALL: [PrefField; 10]` - Every field, in the order of the settings window.
   - `pub fn name(self) -> &'static str` - The name the settings keep the field under: the name of the field of the record.
   - `pub fn setting(self, bench: &WorkbenchCode) -> FieldId` - The setting the field is in the record of the workbench `bench`: what a switch of the path bar held by the field names.
 - `pub fn settings_rows(bench: &WorkbenchCode) -> Result<Vec<SettingRow>, ChangeRefused>` - The rows of the Sketch's page of the settings window: the snapping of the program's own record and the ties laid while drawing in the group "Snap" of this page, the numbers of the points, the points of the curves and the badges of the constraints in "Display", the labels of the dimensions in "Dimensions". Each field of [`SketchPrefs`] has its row here with its factory value; the snap, the ties and the badges are the same values the switches of the path bar and of the panel set.
-- `fn switch_rows(factory: &SketchPrefs) -> Vec<PrefRow>` - The switch rows of the Sketch's page, each at its factory value: the ties laid while drawing in "Snap", the numbers of the points, the points of the curves and the badges of the constraints in "Display", the name and the formula of a dimension's label in "Dimensions".
+- `fn switch_rows(factory: &SketchPrefs) -> Vec<PrefRow>` - The switch rows of the Sketch's page, each at its factory value: the ties laid while drawing in "Snap", the numbers of the points, the points of the curves and the badges of the constraints in "Display", the name and the formula of a dimension's label in "Dimensions", whether a constraint tool stays in hand in "Tools".
 - `struct PrefRow` - A row of a field of [`SketchPrefs`] as the table declares it.
 - `fn dim_font_range() -> Option<RowRange>` - The sizes the labels of dimensions take, px: whole, 8 to 32, a step of one.
 - `fn offset_range() -> Option<RowRange>` - The distances an offset of a contour starts with, mm: 0.1 to 500, as the released field took them.

@@ -160,7 +160,7 @@ impl Run<'_> {
         let changes = self.contract.result != Outcome::Unchanged;
         let fact = if changes { after.key != before.key } else { after.key == before.key };
         let mut faults = unless((!fact).then_some(PointFault::Changed));
-        faults.extend(seen.map(|seen| PointFault::AfterApplyOtherwise { spec: self.spec.after_apply, seen }));
+        faults.extend(seen.map(|seen| PointFault::AfterApplyOtherwise { spec: self.spec.after_apply.clone(), seen }));
         Ok(Done::of(faults))
     }
 
@@ -170,10 +170,11 @@ impl Run<'_> {
         let in_hand = self.in_hand();
         let holding = self.driver.values_held().unwrap_or(0);
         let selected = self.driver.harness().read(|read| !read.selection().items().is_empty()).unwrap_or(false);
-        match self.spec.after_apply {
+        match &self.spec.after_apply {
             AfterApply::Continue => None,
             AfterApply::PutDown => in_hand.then_some(AfterSeen::InHand),
-            AfterApply::PutDownEmpty => {
+            // a contract runs at the factory settings, where a switch that keeps a tool in hand is off
+            AfterApply::PutDownEmpty | AfterApply::AsTheSettingSays { .. } => {
                 in_hand.then_some(AfterSeen::InHand).or_else(|| selected.then_some(AfterSeen::Selected))
             }
             AfterApply::Fresh => {

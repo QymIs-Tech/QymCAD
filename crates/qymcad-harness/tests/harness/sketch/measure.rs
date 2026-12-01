@@ -48,3 +48,59 @@ fn the_measure_says_its_distance_once_on_the_status_line() {
     assert_eq!(again, 2, "measured again by a third and a fourth click");
     assert!(in_hand, "the measure put down");
 }
+
+/// What the measure lays on the sheet, by kind, in the colour of a measure.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Laid {
+    ends: usize,
+    lines: usize,
+    lengths: usize,
+}
+
+/// The ends, the lines and the length captions of `list` drawn in the colour of a measure.
+fn laid(list: &qymcad_raster::OverlayList) -> Laid {
+    let measure = qymcad_raster::OverlayRole::Measure;
+    let mut laid = Laid::default();
+    for item in &list.items {
+        match item {
+            qymcad_raster::Overlay::Glyph { role, .. } if *role == measure => laid.ends += 1,
+            qymcad_raster::Overlay::Lines { role, .. } if *role == measure => laid.lines += 1,
+            qymcad_raster::Overlay::Text { role, phrase, .. }
+                if *role == measure
+                    && phrase.key == qymcad_phrase::Phrase::new(qymcad_phrase::key!("sk-dim-caption-length")).key =>
+            {
+                laid.lengths += 1;
+            }
+            qymcad_raster::Overlay::Lines { .. }
+            | qymcad_raster::Overlay::Glyph { .. }
+            | qymcad_raster::Overlay::Text { .. }
+            | qymcad_raster::Overlay::ScreenLines { .. }
+            | qymcad_raster::Overlay::Faces { .. }
+            | qymcad_raster::Overlay::Triangles { .. }
+            | qymcad_raster::Overlay::Region { .. }
+            | qymcad_raster::Overlay::Layout { .. } => {}
+        }
+    }
+    laid
+}
+
+/// THE MEASURE IS DRAWN ON THE SHEET: with the measure in hand a click lays a dot where it stands, and the second
+/// click the dashed line from the first to it with its length over its middle - the measure seen on the sheet, as the
+/// released measure drew it, not only said on the status line. Reported behaviour: the measure drew nothing on the
+/// sheet, only the words on the status line.
+#[test]
+fn the_measure_is_drawn_on_the_sheet_with_its_ends_its_line_and_its_length() {
+    let mut driver = start("measure-drawn");
+    Fixture::LineInSketch.build(&mut driver).expect("the line in a sketch");
+    let tool = driver.tool("sketch", code!("measure")).expect("the measure");
+    driver.take(&tool).expect("taken");
+    driver.click_aim(&Aim::Sheet(Point2 { x: -20.0, y: 0.0 })).expect("the first end");
+    driver.settle().expect("settled");
+    let one = driver.harness().held(|held| laid(&held.derived.inputs));
+    driver.click_aim(&Aim::Sheet(Point2 { x: 20.0, y: 0.0 })).expect("the second end");
+    driver.settle().expect("settled");
+    let two = driver.harness().held(|held| laid(&held.derived.inputs));
+    driver.quit();
+    assert_eq!(one, Some(Laid { ends: 1, lines: 0, lengths: 0 }), "after the first click");
+    assert_eq!(two, Some(Laid { ends: 2, lines: 1, lengths: 1 }), "after the second click");
+}

@@ -1,28 +1,37 @@
 //! The measure on the sheet: two clicks, each snapped as a drawing tool snaps (a point, a place on a curve, the middle
 //! of a line, a quadrant, empty sheet), and the distance between them with its run along X and along Y, said once on
-//! the status line to three decimals. A third click starts again from itself. It changes nothing and stays in hand.
+//! the status line to three decimals, and drawn on the sheet as the released measure drew it: a dot at each end, the
+//! dashed line between them and its length over its middle. A third click starts again from itself. It changes
+//! nothing and stays in hand.
 
 use qymcad_curve2::Segment2;
 use qymcad_doc::Refusal;
+use qymcad_math::Angle;
 use qymcad_math::Point2;
 use qymcad_notice::Notice;
+use qymcad_ops::SheetLine;
 use qymcad_phrase::{Arg, Phrase, key};
-use qymcad_pick::{Hit, SketchKind};
+use qymcad_pick::Hit;
+use qymcad_raster::{Anchor, Lettered, Overlay, OverlayList, OverlayRole};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, ContractPoint, Derived, Draft, Ends, Flow, Follow, HitAnswer,
     Made, Need, Outcome, Pick, PressAnswer, PressKey, PreviewKind, ProductKind, Remember, ReopenTarget, Reset,
     SheetPoint, Shown, Skip, SkipWhy, SlotFill, SlotKey, SlotPut, SlotSpec, SlotValue, Takes, TakesBefore, Tool,
     ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, usual,
 };
+use qymcad_view::ScreenVec;
 
 use super::shared::{builtin, note};
 use crate::commands::head;
 use crate::common::reopens_no_record;
 use crate::common::{
-    BUDGET, EmptySheet, fixture, named, pick_not_taken, place_in, pointer_on_sheet, sheet_point, sheet_wants,
+    BUDGET, bench_id, fixture, named, pick_not_taken, place_in, point_wants, pointer_on_sheet, sheet_point,
     start_in_sketch, tool_id,
 };
+use crate::dimension_marks::caption_half_height;
+use crate::ghost::{self, Dot, Ghost};
 use crate::names::SketchTool;
+use crate::prefs::SketchPrefs;
 use qymcad_tool::kit::KitFault;
 
 /// The measure.
@@ -40,10 +49,8 @@ impl RulerTool {
             key: key.clone(),
             ask: builtin(key!("tb-measure-hint")),
             readout: builtin(key!("opt-selected-n")),
-            wants: sheet_wants(
-                &[SketchKind::Point, SketchKind::Curve, SketchKind::Midpoint, SketchKind::Quadrant, SketchKind::Axis],
-                EmptySheet::Taken,
-            ),
+            // snapped as a drawing tool snaps, as the released measure snapped through the snap of the drawing
+            wants: point_wants(),
             rows: Vec::new(),
             takes: Takes::One,
             need: Need::Required,
@@ -111,6 +118,31 @@ fn readout(run: Segment2) -> Notice {
     )
 }
 
+/// What a measure lays on the sheet while it is in hand, as the released measure drew it: a dot at each place
+/// clicked, and once both stand the dashed line between them with its length over its middle, lettered as the labels
+/// of the dimensions are, in the colour of a measure. It is drawn, never part of the document.
+fn drawn(read: &ToolRead<'_>, ends: &[Point2]) -> OverlayList {
+    let Some(sketch) = read.sketch else { return OverlayList::new() };
+    let list = ghost::points(sketch, ends, Dot::measured());
+    let [from, to] = ends else { return list };
+    let mut list = list;
+    list.items.extend(ghost::lines(sketch, &[SheetLine { points: vec![*from, *to] }], Ghost::Measured).items);
+    let points =
+        bench_id().map_or(SketchPrefs::default().dim_font, |bench| SketchPrefs::of(read.settings, &bench).dim_font);
+    list.with(Overlay::Text {
+        // over the middle, its foot on the line: half the height a caption is lettered in up from it
+        at: Anchor::Sketch {
+            sketch,
+            at: from.lerp(*to, 0.5),
+            shift: ScreenVec { x: 0.0, y: -caption_half_height(points) },
+        },
+        phrase: Phrase::new(key!("sk-dim-caption-length")).with("value", Arg::length(from.distance(*to))),
+        role: OverlayRole::Measure,
+        turn: Angle::ZERO,
+        lettered: Lettered::Caption { points },
+    })
+}
+
 impl Tool for RulerTool {
     fn spec(&self) -> &ToolSpec {
         &self.spec
@@ -144,16 +176,19 @@ impl Tool for RulerTool {
         Follow::Nothing
     }
 
-    fn derive(&self, state: &ToolState, _read: &ToolRead<'_>) -> Derived {
+    fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
         // Esc or Cancel lets the measure go in words
         let said_cancelled = Some(note(Phrase::new(key!("in-measure-cancelled"))));
+        let ends: Vec<Point2> =
+            [place_in(state, &self.from), place_in(state, &self.to)].into_iter().flatten().collect();
+        let inputs = drawn(read, &ends);
         let (Some(from), Some(to)) = (place_in(state, &self.from), place_in(state, &self.to)) else {
             // until it measured, the plate holds the hint the released status line held from the take
             let says = vec![note(Phrase::new(key!("in-measure-hint")))];
-            return Derived { says, said_cancelled, ..Derived::default() };
+            return Derived { says, said_cancelled, inputs, ..Derived::default() };
         };
         // said once on the status line, as the released measure said it (`sk-distance-dxdy` as information)
-        Derived { said_once: Some(readout(Segment2 { from, to })), said_cancelled, ..Derived::default() }
+        Derived { said_once: Some(readout(Segment2 { from, to })), said_cancelled, inputs, ..Derived::default() }
     }
 
     fn request(&self, state: &ToolState, _read: &ToolRead<'_>) -> Draft {

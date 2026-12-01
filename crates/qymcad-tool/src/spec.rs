@@ -627,7 +627,7 @@ pub enum Ends {
 }
 
 /// What follows Apply.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum AfterApply {
     /// The tool is put down and what it made is selected.
     PutDown,
@@ -641,6 +641,25 @@ pub enum AfterApply {
     FreshEmpty,
     /// The tool's `after` hook says what follows (a drawing chain).
     Continue,
+    /// As the switch `setting` of the settings says: on, the tool starts again empty with the same modes and nothing
+    /// left selected ([`AfterApply::FreshEmpty`]); off, it is put down with nothing left selected
+    /// ([`AfterApply::PutDownEmpty`]) - a constraint kept in hand for the next pair, as a person chooses in the
+    /// settings.
+    AsTheSettingSays {
+        /// The switch.
+        setting: SettingRef,
+    },
+}
+
+impl AfterApply {
+    /// Whether the tool is put down after Apply at the factory settings, a switch that keeps it in hand off.
+    #[must_use]
+    pub fn puts_down_at_factory(&self) -> bool {
+        match self {
+            AfterApply::PutDown | AfterApply::PutDownEmpty | AfterApply::AsTheSettingSays { .. } => true,
+            AfterApply::Fresh | AfterApply::FreshEmpty | AfterApply::Continue => false,
+        }
+    }
 }
 
 /// A kind of record a tool reopens. A record is reopened by the tool of its own choice when one is registered (a

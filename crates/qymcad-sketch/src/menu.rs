@@ -6,13 +6,13 @@
 //! bar runs, the general action the key runs, or the release of the projections.
 
 use qymcad_curve2::Curve;
-use qymcad_doc::{AnyId, EntityKind, EntityRec, FigureShape, Id, ItemRef, ProjectionFollow, SketchRec};
+use qymcad_doc::{AnyId, EntityKind, EntityRec, FigureShape, Id, ItemRef, PatternKind, ProjectionFollow, SketchRec};
 use qymcad_notice::Notice;
 use qymcad_ops::{Batch, BatchStep, OpRequest, ProjectionAt, SketchOp, StepDoes};
 use qymcad_phrase::{Arg, Key, Phrase, Tone, key};
 use qymcad_tool::{
     ActionId, ActionSpelling, AfterMade, BenchAsk, BenchView, CommandId, CommandRow, Live, MakeAsk, MenuDoes,
-    MenuEntry, MenuItem, SubMenu, ViewMenu,
+    MenuEntry, MenuItem, ReopenTarget, SubMenu, ToolRequest, ViewMenu,
 };
 
 use qymcad_tool::kit::KitFault;
@@ -144,6 +144,7 @@ pub(crate) fn view_menu(view: &BenchView<'_>, commands: &MenuCommands) -> Option
         items.extend(lying_here(chosen.sketch, *one));
     }
     items.extend(make_ordinary(chosen.sketch, &chosen.curves));
+    items.extend(edit_pattern(chosen.sketch, &chosen.curves));
     let arc = chosen
         .curves
         .iter()
@@ -247,5 +248,23 @@ fn make_ordinary(sketch: &SketchRec, curves: &[Id<EntityRec>]) -> Option<MenuIte
         tip: Some(Phrase::new(key!("sk-make-ordinary-hint"))),
         live: Live::Yes,
         does,
+    }))
+}
+
+/// THE PATTERN OR THE MIRROR OF THE CURVES SELECTED REOPENED: a curve of its source or a copy it laid selected, its
+/// tool in hand on its record - the way to a pattern from its source, whose double click opens the source's own
+/// figure. None when no curve selected belongs to one.
+fn edit_pattern(sketch: &SketchRec, curves: &[Id<EntityRec>]) -> Option<MenuItem> {
+    let pattern = curves.iter().find_map(|curve| sketch.pattern_of(AnyId::Entity(*curve)))?;
+    let words = match pattern.kind {
+        PatternKind::Mirror(_) => key!("sk-edit-mirror"),
+        PatternKind::Linear(_) | PatternKind::Circular(_) => key!("sk-edit-pattern"),
+    };
+    let reopen = ToolRequest::Reopen(ReopenTarget::SketchItem(AnyId::Pattern(pattern.id)));
+    Some(MenuItem::Entry(MenuEntry {
+        words: Phrase::new(words),
+        tip: None,
+        live: Live::Yes,
+        does: MenuDoes::Asks(vec![BenchAsk::Tool(reopen)]),
     }))
 }

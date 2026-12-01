@@ -118,7 +118,8 @@ fn every_case() -> Vec<Case> {
             vec![Drawn {
                 tool: code!("arc"),
                 way: Some("three-points"),
-                clicks: vec![Point2 { x: -10.0, y: 40.0 }, Point2 { x: 0.0, y: 50.0 }, Point2 { x: 10.0, y: 40.0 }],
+                // the start, the end, then a point on the arc
+                clicks: vec![Point2 { x: -10.0, y: 40.0 }, Point2 { x: 10.0, y: 40.0 }, Point2 { x: 0.0, y: 50.0 }],
             }],
             None,
             code!("arc"),

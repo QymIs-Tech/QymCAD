@@ -108,6 +108,18 @@ impl Shade {
     }
 }
 
+/// The width of the line of a measure, logical points: 1.5, as the released measure drew it.
+const MEASURE_WIDTH: f64 = 1.5;
+/// The radius of the dot at each end of a measure, logical points: 3.5, as the released measure drew them.
+const MEASURE_DOT: f64 = 3.5;
+
+impl Dot {
+    /// The dot at an end of a measure, in the colour of a measure.
+    pub(crate) fn measured() -> Dot {
+        Dot { role: OverlayRole::Measure, radius: MEASURE_DOT }
+    }
+}
+
 /// The length of a dash of a curve an extension would leave, logical points: 6, the dash the released extension was
 /// drawn with (6 on, 4 off).
 const STRETCH_DASH: f64 = 6.0;
@@ -133,6 +145,9 @@ pub(crate) enum Ghost {
     ClipHeld,
     /// The curves an insert, a move or a copy lays where the pointer stands, in its shade.
     Laid(Shade),
+    /// The line of a measure between its two ends, dashed in the colour of a measure, 1.5 wide as the released
+    /// measure drew it.
+    Measured,
 }
 
 impl Ghost {
@@ -156,6 +171,14 @@ impl Ghost {
             Ghost::Carried(shade) => Look { role: shade.role(), stroke: solid(CARRY_WIDTH) },
             Ghost::ClipHeld => Look { role: OverlayRole::Clip, stroke: solid(CLIP_HELD_WIDTH) },
             Ghost::Laid(shade) => Look { role: shade.role(), stroke: solid(LAID_WIDTH) },
+            Ghost::Measured => Look {
+                role: OverlayRole::Measure,
+                stroke: Stroke {
+                    width: MEASURE_WIDTH,
+                    dash: Dash::Dashed { length: qymcad_raster::CONSTRUCTION_DASH },
+                    depth: OverDepth::OnTop,
+                },
+            },
             Ghost::Stretched => Look {
                 role: OverlayRole::Add,
                 stroke: Stroke {

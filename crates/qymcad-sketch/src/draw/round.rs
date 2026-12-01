@@ -10,14 +10,17 @@
 //! dimension that holds it already measures it. A construction curve carries no dimension and opens no box when it is
 //! laid.
 
+use qymcad_curve2::{Arc2, Curve, Sweep};
 use qymcad_doc::{
     AnyId, ConstraintKind, DimMode, DimensionKind, DimensionValue, EntityKind, EntityRec, EntityUse, Id, ItemRef,
     RoundSize, SketchPointRec, SketchRec, Turning,
 };
-use qymcad_ops::{ArcBy, BatchStep, CircleBy, Shape, SketchSize, Spot};
+use qymcad_math::{Angle, tol};
+use qymcad_ops::{ArcBy, BatchStep, CircleBy, Shape, SheetLine, SketchSize, Spot};
 use qymcad_phrase::{MessageKey, key};
 use qymcad_pick::{Hit, PickScope, SketchHit, SketchKind, WantKind, Wants};
 use qymcad_select::Picked;
+use qymcad_tool::Memo;
 use qymcad_tool::{
     AfterApply, BoxCell, BoxField, BoxLayout, BoxRow, BoxSection, ChoiceKey, Condition, Derived, Draft, Drawing,
     EditingKind, FieldAnchor, FieldDefault, FieldKey, FieldSpec, FieldValue, Finish, GroupPlace, HitAnswer, Lays, Lit,
@@ -59,7 +62,7 @@ fn round_of(read: &ToolRead<'_>, item: AnyId) -> Option<Round> {
     match &rec.kind {
         EntityKind::Circle { centre, radius } => Some(Round { centre: *centre, radius: radius.mm, usage: rec.usage }),
         EntityKind::Arc(arc) => {
-            let qymcad_curve2::Curve::Round(round) = sketch.curve(rec)? else { return None };
+            let Curve::Round(round) = sketch.curve(rec)? else { return None };
             Some(Round { centre: arc.centre, radius: round.radius, usage: rec.usage })
         }
         EntityKind::Line(_) | EntityKind::Ellipse { .. } | EntityKind::Spline { .. } => None,
@@ -559,19 +562,58 @@ impl ArcRule {
             return Some(ArcBy::Tangent { from, at, end: place_in(state, &self.end)? });
         }
         if mode == Some(&self.three) {
+            // the start, the end, then a point the arc passes through, as the hint and the help say
             return Some(ArcBy::ThreePoints {
                 start: spot_in(state, &self.first)?,
-                through: place_in(state, &self.second)?,
-                end: spot_in(state, &self.third)?,
+                end: spot_in(state, &self.second)?,
+                through: place_in(state, &self.third)?,
             });
         }
+        self.centre_by(state)
+    }
+
+    /// The arc about a centre the clicks lay: the centre, the start, the end, turning the way the pointer swept.
+    fn centre_by(&self, state: &ToolState) -> Option<ArcBy> {
+        let centre = place_in(state, &self.first)?;
+        let start = place_in(state, &self.second)?;
+        let end = place_in(state, &self.third)?;
         Some(ArcBy::Centre {
             centre: spot_in(state, &self.first)?,
             start: spot_in(state, &self.second)?,
-            end: place_in(state, &self.third)?,
-            turning: Turning::CounterClockwise,
+            end,
+            turning: turning_of(state, (start - centre).turn_to(end - centre)),
         })
     }
+
+    /// Whether the clicks stand as an arc about a centre awaiting its end: the centre and the start clicked.
+    fn sweeping(&self, state: &ToolState) -> bool {
+        let mode = state.choice(&self.mode);
+        mode != Some(&self.three)
+            && mode != Some(&self.tangent)
+            && place_in(state, &self.first).is_some()
+            && place_in(state, &self.second).is_some()
+            && place_in(state, &self.third).is_none()
+    }
+}
+
+/// The way an arc about a centre turns from its start to its end, `short` the short turn between them seen from the
+/// centre: the way the pointer swept from the start (the angle it turned through, kept in the tool's record as it
+/// moved), so an arc goes past half a turn when the pointer is carried round, as other modellers draw it; the short
+/// way while the pointer has not swept.
+fn turning_of(state: &ToolState, short: Angle) -> Turning {
+    let way = swept_of(&state.memo).unwrap_or(short);
+    if way.to_radians() < 0.0 { Turning::Clockwise } else { Turning::CounterClockwise }
+}
+
+/// The angle the pointer swept from the start of an arc about its centre, kept as the tool's own record; none while
+/// it has not swept.
+fn swept_of(memo: &Memo) -> Option<Angle> {
+    memo.numbers().first().copied().map(Angle::radians)
+}
+
+/// The tool's own record holding the angle `swept`.
+fn with_swept(swept: Angle) -> Memo {
+    Memo::of_numbers(&[swept.to_radians()])
 }
 
 /// A click a drawing tool fills its slot with, refused when the shape it completes is one the check of a drawing
@@ -591,17 +633,12 @@ fn no_size_at_click(
     }
 }
 
-/// The line or arc of the sketch one of whose ends is `point`: what a tangent arc leaves from.
+/// The curve of the sketch one of whose ends is `point`, whatever curve it is (a line, an arc, a spline, an arc of an
+/// ellipse), as the operation finds the sides of a corner ([`qymcad_ops::curves_ending_at`]): what a tangent arc
+/// leaves from, along the way the curve goes on past that end. A construction line is no side of a corner there and
+/// no curve a tangent arc goes on from: it is a reference, not a path.
 fn curve_ending_at(read: &ToolRead<'_>, sketch: Id<SketchRec>, point: Id<SketchPointRec>) -> Option<Id<EntityRec>> {
-    let sketch = read.doc.sketch(sketch)?;
-    sketch
-        .entities
-        .iter()
-        .find(|entity| match &entity.kind {
-            EntityKind::Line(_) | EntityKind::Arc(_) => qymcad_ops::ends_of(&entity.kind).is_some_and(|e| e.has(point)),
-            EntityKind::Circle { .. } | EntityKind::Ellipse { .. } | EntityKind::Spline { .. } => false,
-        })
-        .map(|entity| entity.id)
+    qymcad_ops::curves_ending_at(read.doc.sketch(sketch)?, point).first().copied()
 }
 
 impl ShapeRule for ArcRule {
@@ -611,6 +648,52 @@ impl ShapeRule for ArcRule {
 
     fn kinds(&self) -> &DrawKinds {
         &self.kinds
+    }
+
+    /// The pointer about the centre, past the start: the angle it swept from the start, added up step by step so it
+    /// runs past half a turn, kept in the tool's record; anywhere else the record is cleared.
+    fn followed(&self, state: &ToolState, at: &Pick, read: &ToolRead<'_>) -> Option<ToolState> {
+        if !self.sweeping(state) {
+            return (!state.memo.numbers().is_empty()).then(|| {
+                let mut next = state.clone();
+                next.memo = Memo::empty();
+                next
+            });
+        }
+        let centre = place_in(state, &self.first)?;
+        let start = place_in(state, &self.second)?;
+        let SlotValue::Sheet(at) = snap::sheet_value(at, read, self.kinds.snapping(state))? else { return None };
+        let now = (start - centre).turn_to(at.at - centre);
+        let swept = swept_of(&state.memo).unwrap_or(Angle::ZERO);
+        // the step from the angle swept so far to where the pointer stands now, the short way round
+        let step = Angle::radians(now.to_radians() - swept.to_radians()).signed();
+        let mut next = state.clone();
+        next.memo = with_swept(Angle::radians(swept.to_radians() + step.to_radians()));
+        Some(next)
+    }
+
+    /// An arc laid: the clicks and the sweep its pointer made let go, the next arc starts from none.
+    fn laid(&self, state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> ToolState {
+        let mut next = state.clone();
+        next.slots.clear();
+        next.memo = Memo::empty();
+        next
+    }
+
+    /// About a centre clicked, before the start: the round through the pointer.
+    fn pending_lines(&self, state: &ToolState, at: &Pick, read: &ToolRead<'_>) -> Option<Vec<SheetLine>> {
+        let mode = state.choice(&self.mode);
+        if mode == Some(&self.three) || mode == Some(&self.tangent) || place_in(state, &self.second).is_some() {
+            return None;
+        }
+        let centre = place_in(state, &self.first)?;
+        let SlotValue::Sheet(at) = snap::sheet_value(at, read, self.kinds.snapping(state))? else { return None };
+        let radius = centre.distance(at.at);
+        // the pointer on the centre names no round: the line through the clicks follows it
+        if radius <= tol::SAME_POINT.mm {
+            return None;
+        }
+        Some(vec![SheetLine::of_curve(&Curve::Round(Arc2 { centre, radius, start: Angle::ZERO, sweep: Sweep::Whole }))])
     }
 
     fn draft(&self, state: &ToolState, read: &ToolRead<'_>, sketch: Id<SketchRec>) -> Draft {

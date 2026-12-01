@@ -307,12 +307,13 @@ fn the_copies_of_a_pattern_keep_the_size_of_their_source() {
     );
 }
 
-/// THE SOURCE OF A PATTERN REOPENS THE PATTERN as a copy does: the rectangle copied once 60 along X, the bottom of the
-/// rectangle itself double-clicked with nothing in hand - the linear pattern is in hand, its box on the counts and
-/// steps it laid. Reported behaviour: the source opened the box of its rectangle, and the pattern was reached by a copy
-/// alone.
+/// THE SOURCE OF A PATTERN REOPENS ITS OWN SHAPE, THE MENU THE PATTERN: the rectangle copied once 60 along X, the
+/// bottom of the rectangle itself double-clicked with nothing in hand - the rectangle's own box is in hand, its sizes
+/// open to be typed; the bottom clicked with the right button and Edit pattern chosen - the linear pattern is in hand
+/// on its record, its box on the step it laid. Reported behaviour: the double click on the source opened the pattern,
+/// and the rectangle could not be reached to be sized.
 #[test]
-fn the_source_of_a_pattern_reopens_the_pattern() {
+fn the_source_of_a_pattern_reopens_its_own_shape_and_the_menu_the_pattern() {
     let mut driver = start("pattern-source-reopens");
     Fixture::RectangleInSketch.build(&mut driver).expect("the rectangle");
     driver.click_aim(&Aim::Sheet(Point2 { x: 20.0, y: 0.0 })).expect("the bottom selected");
@@ -331,10 +332,17 @@ fn the_source_of_a_pattern_reopens_the_pattern() {
     let source = driver.aim(&Aim::Sheet(Point2 { x: 20.0, y: 0.0 })).expect("the source on screen");
     driver.double_click(source).expect("the source double-clicked");
     driver.settle().expect("settled");
-    let in_hand = driver.tool_in_hand().map(|id| id.tool.as_str().to_owned());
+    let by_double = driver.tool_in_hand().map(|id| id.tool.as_str().to_owned());
+    driver.put_down().expect("put down");
+    driver.escape().expect("the selection let go");
+    driver.click_with(source, qymcad_harness::Button::Secondary).expect("the right button on the source");
+    driver.menu(&[qymcad_phrase::key!("sk-edit-pattern")]).expect("Edit pattern");
+    driver.settle().expect("settled");
+    let by_menu = driver.tool_in_hand().map(|id| id.tool.as_str().to_owned());
     let step = shown(&mut driver, &["step-x"]);
     driver.quit();
-    assert_eq!(in_hand.as_deref(), Some("pattern-linear"), "the tool the source reopens");
+    assert_eq!(by_double.as_deref(), Some("rect"), "the tool the double click on the source reopens");
+    assert_eq!(by_menu.as_deref(), Some("pattern-linear"), "the tool Edit pattern reopens");
     assert_eq!(step, vec![Some(60.0)], "the step the reopened pattern shows");
 }
 

@@ -134,18 +134,19 @@ pub enum SketchReopen {
 
 impl SketchReopen {
     /// The kind of sketch item `item` is, as its reopening tool is found: a curve of a figure is that figure, and so
-    /// is the dimension of the circle of a polygon ([`qymcad_doc::SketchRec::figure_of`]); a copy a pattern laid, and a
-    /// curve of its source, is that pattern. `None` for an id that is no item of a sketch or an item no tool reopens
+    /// is the dimension of the circle of a polygon ([`qymcad_doc::SketchRec::figure_of`]); a copy a pattern laid is
+    /// that pattern, a curve of its source its own figure or curve. `None` for an id that is no item of a sketch or an item no tool reopens
     /// (a point no pattern laid or copies, a constraint that is no dimension).
     #[must_use]
     pub fn of(item: AnyId, doc: &DocView<'_>) -> Option<SketchReopen> {
         let sketch = doc.sketch(doc.sketch_of(item)?)?;
         match item {
             AnyId::Entity(id) => {
-                // a copy a pattern laid, or a curve of its source, reopens the pattern first, a copy of a rectangle or
-                // a polygon too: the copy is a figure of its own, and asked first the figure took the double click
-                // from the pattern
-                if let Some(pattern) = sketch.pattern_of(item) {
+                // a copy a pattern laid reopens the pattern first, a copy of a rectangle or a polygon too: the copy is
+                // a figure of its own, and asked first the figure took the double click from the pattern. A curve of
+                // the source is the person's own geometry and reopens its own figure or curve, as other modellers
+                // reopen it; the pattern of a source is reached by a copy or by the menu
+                if let Some(pattern) = sketch.pattern_of(item).filter(|pattern| pattern.copies.contains(&id)) {
                     return Some(SketchReopen::of_pattern(&pattern.kind));
                 }
                 if let Some(figure) = sketch.figure_of(item) {

@@ -700,3 +700,96 @@ fn the_middle_of_a_line_lights_under_a_centre_dragged_to_it() {
     let lit = corners.iter().all(|corner| super::changed_near(&shots, *corner, 0.6) > 0);
     assert!(lit, "the triangle of the middle shows under the centre held there");
 }
+
+/// What a row of the constraints partly selected starts from.
+#[derive(Clone, Copy)]
+enum Start {
+    /// Two points standing alone ([`two_points`]).
+    TwoPoints,
+    /// Two lines from the origin ([`Fixture::TwoLinesInSketch`]).
+    TwoLines,
+}
+
+/// A constraint whose first part is selected before its button, and the rest of what it ties clicked after.
+struct Partly {
+    start: Start,
+    command: Code,
+    selected: Aim,
+    clicked: Aim,
+}
+
+/// A CONSTRAINT TAKES WHAT WAS SELECTED BEFORE ITS BUTTON AND WAITS FOR THE REST: one point of two selected and
+/// Coincident pressed, one line of two selected and Parallel pressed - the tool in hand keeps what was selected, and
+/// one click on the other lays the constraint: one constraint, one step. Reported behaviour: what was selected first
+/// was let go, and the constraint was laid only on the two picked after the button.
+#[test]
+fn a_constraint_takes_what_was_selected_before_its_button_and_waits_for_the_rest() {
+    let rows = [
+        Partly {
+            start: Start::TwoPoints,
+            command: code!("con-coincident"),
+            selected: Aim::Sheet(Point2 { x: 10.0, y: 20.0 }),
+            clicked: Aim::Sheet(Point2 { x: 30.0, y: 20.0 }),
+        },
+        Partly {
+            start: Start::TwoLines,
+            command: code!("con-parallel"),
+            selected: Aim::Sheet(Point2 { x: 20.0, y: 0.0 }),
+            clicked: Aim::Sheet(Point2 { x: 8.0, y: 8.0 }),
+        },
+    ];
+    let mut faults = Vec::new();
+    for Partly { start: from, command, selected, clicked } in rows {
+        let mut driver = match from {
+            Start::TwoPoints => two_points("constraint-partly-selected"),
+            Start::TwoLines => {
+                let mut driver = start("constraint-partly-selected");
+                Fixture::TwoLinesInSketch.build(&mut driver).expect("two lines");
+                driver
+            }
+        };
+        let before = held(&mut driver);
+        driver.select(&[selected]).expect("one selected");
+        driver.run_named("sketch", command.clone()).expect("the constraint");
+        driver.click_aim(&clicked).expect("the other clicked");
+        driver.settle().expect("settled");
+        let after = held(&mut driver);
+        driver.quit();
+        let laid = Held { constraints: before.constraints + 1, steps: before.steps + 1 };
+        if after != laid {
+            faults.push(format!("{command}: {before:?} became {after:?}"));
+        }
+    }
+    assert!(faults.is_empty(), "a constraint on what was selected and a click:\n{}", faults.join("\n"));
+}
+
+/// A CONSTRAINT TOOL STAYS IN HAND FOR THE NEXT PAIR WHEN THE SETTINGS SAY SO: two points selected and Coincident
+/// pressed lays the constraint at once; with "Keep the constraint tool in hand" off (its factory value) the tool is
+/// put down, with it switched on in the Sketch's page of the settings the tool stays in hand, nothing left selected,
+/// for the next pair. Reported behaviour: the tool always went back to the select tool, and the settings held no way
+/// to keep it.
+#[test]
+fn a_constraint_tool_stays_in_hand_for_the_next_pair_when_the_settings_say_so() {
+    let points = [Aim::Sheet(Point2 { x: 10.0, y: 20.0 }), Aim::Sheet(Point2 { x: 30.0, y: 20.0 })];
+    let mut faults = Vec::new();
+    for kept in [qymcad_settings::Switched::Off, qymcad_settings::Switched::On] {
+        let mut driver = two_points("constraint-kept-in-hand");
+        if kept == qymcad_settings::Switched::On {
+            driver.settings_page(qymcad_phrase::key!("wb-sketch")).expect("the Sketch's page");
+            let row = driver.say(qymcad_phrase::key!("settings-keep-constraint-tool"));
+            crate::settings_rows::press_at(&mut driver, &row, crate::settings_rows::Side::Settings)
+                .expect("the row pressed");
+            driver.close_settings_if_open().expect("the settings closed");
+        }
+        driver.select(&points).expect("both points selected");
+        driver.run_named("sketch", code!("con-coincident")).expect("Coincident");
+        driver.settle().expect("settled");
+        let in_hand = driver.tool_in_hand().is_some();
+        let selected = driver.harness().read(|read| read.selection().items().len()).unwrap_or(0);
+        driver.quit();
+        if in_hand != (kept == qymcad_settings::Switched::On) || selected != 0 {
+            faults.push(format!("kept {kept:?}: in hand {in_hand}, {selected} selected"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
