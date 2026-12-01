@@ -91,6 +91,9 @@ fn landed(spec: &ToolSpec, state: &ToolState, pick: &Pick, sketch: &SketchRec, s
         }
         return usual::fill_by_wants(spec, state, pick);
     };
+    if let Some(answer) = whole_shape_clicked(state, &value, pick, sketch, sides) {
+        return answer;
+    }
     let click = Click::of(state, pick);
     if let Some(point) = point_rec_of(&value)
         && made_by_lines(state.values(&CORNERS), sketch).contains(&point)
@@ -106,6 +109,47 @@ fn landed(spec: &ToolSpec, state: &ToolState, pick: &Pick, sketch: &SketchRec, s
         return HitAnswer::Replace(Box::new(next));
     }
     regrouped(state, Clicked { pick, value, click }, sketch, sides)
+}
+
+/// A click with "All corners" ticked on a curve or a point of a shape that has corners ([`landed`]); `None` with the
+/// tick off or off every such shape, for the click to act as it lands.
+fn whole_shape_clicked(
+    state: &ToolState,
+    value: &SlotValue,
+    pick: &Pick,
+    sketch: &SketchRec,
+    sides: Sides,
+) -> Option<HitAnswer> {
+    // with "All corners" ticked a curve clicked, or a point of it, brings every corner of its shape: with Shift, or as
+    // the first click, into the set, or out of it when the set holds them all; else in place of it. A click at a
+    // crossing (handled above) names the corner of the crossing, which is no corner of one shape.
+    if !super::whole::takes_whole_shapes(state) {
+        return None;
+    }
+    let corners = super::whole::corners_of_shapes(&[*value], sketch);
+    let first = corners.first().copied()?;
+    let mut next = unmarked(state);
+    let held = next.slots.entry(CORNERS).or_default();
+    let holds = |held: &SlotFill, corner: &SlotValue| {
+        held.values().iter().any(|v| same_pick(Picks { held: v, clicked: corner }))
+    };
+    match Click::of(state, pick) {
+        Click::Single => held.values_mut().clear(),
+        Click::Grows if corners.iter().all(|c| holds(held, c)) => {
+            held.values_mut().retain(|v| !corners.iter().any(|c| same_pick(Picks { held: v, clicked: c })));
+            if next.values(&CORNERS).is_empty() {
+                next.slots.remove(&CORNERS);
+            }
+            return Some(HitAnswer::Replace(Box::new(next)));
+        }
+        Click::Grows => {}
+    }
+    for corner in corners {
+        if !holds(held, &corner) {
+            held.values_mut().push(corner);
+        }
+    }
+    Some(settled(next, &first, pick, sketch, sides))
 }
 
 /// How a click treats the set: with Shift, or as the first click since the tool was taken ([`CLICKED`]), it puts in

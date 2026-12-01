@@ -426,6 +426,7 @@ A chain of exact plane curves with a tag per edge: the one form a profile, a reg
 - `pub enum Closure` - Whether a contour comes back to where it starts.
 - `pub enum Winding` - The way a closed contour runs round what it encloses.
 - `pub enum ContourRefusal` - Why edges did not make a contour.
+- `pub struct Station` - A place on a contour at a length along it ([`Contour::at_length`]).
 - `pub struct Contour` - A chain of exact curves, each with a tag; open or closed.
 - `struct LaidOnce` - THE POINTS A CONTOUR IS LAID AS, each edge at the sag of its own size, remembered the first time its box, the middle of its area or a containment is asked, and shared by its clones.
 - `impl PartialEq for LaidOnce`
@@ -445,6 +446,7 @@ A chain of exact plane curves with a tag per edge: the one form a profile, a reg
   - `pub fn points(&self, sag: Length) -> Vec<Point2>` - The points of the contour laid with sag at most `sag`, in running order: each edge's laid points with the joint once.
   - `pub fn bounds(&self) -> Box2` - The box of the contour: the boxes of its edges together (the box of each curve the arrangement keeps), exact for segments and arcs, within the sag of the exact box for an ellipse and a spline.
   - `pub fn length(&self) -> f64` - The length of the contour: the sum of the lengths of its edges.
+  - `pub fn at_length(&self, along: f64) -> Option<Station>` - THE PLACE `along` FROM THE START OF THE CONTOUR BY ITS LENGTH, edge after edge ([`Curve::at_length`]): the edge it lies on, the place on that edge, and the way the contour runs there.
   - `pub fn as_circle(&self) -> Option<Arc2>` - The circle a closed contour is: one whole circle, or arcs of one circle (centres and radii within `tol::WELD`) that run round it once.
   - `pub fn centroid(&self) -> Option<Point2>` - The centre of the area of a closed contour, from its laid points; `None` for an open contour or one of no area (an area under `tol::WELD` times its length: thinner than the weld distance everywhere).
   - `fn laid(&self) -> &[Point2]` - The points of the contour with each edge laid at the sag of its own size, laid the first time.
@@ -616,7 +618,8 @@ The place of a curve nearest a point, and the marked places a person snaps to: q
   - `pub(crate) fn foot(&self, p: Point2, start: f64) -> f64` - The parameter near `start` where the distance to `p` stops changing along the curve: its nearest place there, or, where `p` stands past the centre of the bend there (the offset of a bend tighter than its distance), the place `start` itself, whose normal `p` stands on.
   - `fn stepped(&self, p: Point2, seek: Seek) -> f64` - The steps of [`Curve::polish`] and [`Curve::foot`].
   - `pub fn quadrants(&self) -> Vec<At>` - The quadrants that lie on the curve: the points of a circle or an arc at 0, 90, 180 and 270 deg, the four ends of the axes of an ellipse or an arc of one; none for a line or a spline.
-  - `pub fn half_way(&self) -> At` - The point half way along the curve by its length: on a line or an arc the middle of its parameter; on any other the place its laid points put half way, taken onto the curve.
+  - `pub fn half_way(&self) -> At` - The point half way along the curve by its length ([`Curve::at_length`]).
+  - `pub fn at_length(&self, along: f64) -> Option<At>` - THE PLACE `along` FROM THE START OF THE CURVE BY ITS LENGTH: on a line or an arc by the share of the parameter, along which the length runs evenly; on an ellipse or a spline the place its laid points put that far along, taken onto the curve - within the sag of [`tol::SAG_MIN`], at the cost of one laying, as the snap and the marks ask it on every frame.
   - `pub fn lies_along(&self, other: &Curve) -> bool` - Whether the curve lies along `other` over more than a point, whatever kinds the two are: a stretch of it (between its laid places and the places nearest the ends of the other) stands on the other at both its ends and its middle, within [`tol::SAME_POINT`].
   - `pub fn touching_share(&self, line: Segment2) -> Option<f64>` - How far the curve stands from touching the straight through `line`, as a share of the radius of its bend, where it runs along that straight within the line (a tenth of the line past either end allowed); `None` where it runs along it nowhere there, or for a line.
   - `fn bend_radius(&self, t: f64) -> Option<f64>` - The radius of the bend of the curve at `t`, from its first two derivatives; `None` on a straight, or where the radius is past [`tol::MAX_COORD`] (no bend a drawing can hold).

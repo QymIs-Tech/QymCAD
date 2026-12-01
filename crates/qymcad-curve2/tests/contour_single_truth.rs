@@ -94,3 +94,36 @@ fn face_of_canonical_contours_subtracts_the_hole() {
         }
     }
 }
+
+#[test]
+fn a_place_at_a_length_of_a_contour_stands_that_far_along_its_edges() {
+    let contours = [rect(&Rect { w: 40.0, h: 30.0, way: Way::Clockwise }), two_halves()];
+    let mut failures = Vec::new();
+    for contour in &contours {
+        let total = contour.length();
+        for share in [0.0, 0.2, 0.25, 0.5, 0.61, 1.0] {
+            let along = share * total;
+            let Some(station) = contour.at_length(along) else {
+                failures.push(format!("no place {along} of {total}"));
+                continue;
+            };
+            let edges = contour.edges();
+            let before: f64 = edges.iter().take(station.edge).map(|e| e.curve.length()).sum();
+            let curve = &edges[station.edge].curve;
+            let range = curve.range();
+            let on = if station.at.t <= range.from {
+                0.0
+            } else {
+                curve.piece(qymcad_curve2::Span { from: range.from, to: station.at.t }).length()
+            };
+            let unit = station.tangent.is_some_and(|t| (t.get().length() - 1.0).abs() < 1e-12);
+            if (before + on - along).abs() > 1e-9 || !unit {
+                failures.push(format!("{along} asked of {total}: edge {} at {}", station.edge, before + on));
+            }
+        }
+        if contour.at_length(total + 1.0).is_some() || contour.at_length(-1.0).is_some() {
+            failures.push(format!("a place off the contour of {total} answered"));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}

@@ -1,6 +1,6 @@
 //! THE PATTERNS OF A SKETCH taken with a selection made before them: a side of a
 //! rectangle selected brings the whole rectangle, and a point selected with the shapes for the circular pattern is its
-//! centre, not a shape repeated. A pattern taken again opens on the counts and steps its last use laid.
+//! centre, not a shape repeated. A pattern taken again opens on the counts and spacings its last use laid.
 
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point2;
@@ -48,8 +48,8 @@ fn a_side_of_a_rectangle_selected_patterns_the_whole_rectangle() {
         &mut driver,
         &[
             Typed { field: "count", text: "2" },
-            Typed { field: "step-x", text: "60" },
-            Typed { field: "step-y", text: "0" },
+            Typed { field: "spacing", text: "60" },
+            Typed { field: "angle", text: "0" },
         ],
     );
     let lines = line_ends(&mut driver);
@@ -78,12 +78,12 @@ fn a_point_selected_with_the_shapes_is_the_centre_of_a_circular_pattern() {
 }
 
 /// A PATTERN TAKEN AGAIN OPENS ON WHAT ITS LAST USE LAID: the released pattern kept its counts and steps in the settings
-/// of the tool. Four copies 60 apart along X laid, the bottom selected again and the linear pattern taken - its box
-/// shows 4 copies, 60 along X and 0 along Y; five copies over 180 deg laid by the circular pattern, it opens again on 5
+/// of the tool. Four copies 60 apart at 15 deg laid, the bottom selected again and the linear pattern taken - its box
+/// shows 4 copies, 60 apart, at 15 deg; five copies over 180 deg laid by the circular pattern, it opens again on 5
 /// and 180. The count typed is not 2, the number the hidden second direction opens on under the same caption. Red
 /// before: they opened on 3 copies 20 along X and on 3 copies over 360 deg every time.
 #[test]
-fn a_pattern_taken_again_opens_on_the_counts_and_steps_it_laid() {
+fn a_pattern_taken_again_opens_on_the_counts_and_spacings_it_laid() {
     let mut driver = start("pattern-kept");
     Fixture::RectangleInSketch.build(&mut driver).expect("the rectangle");
     let bottom = Aim::Sheet(Point2 { x: 20.0, y: 0.0 });
@@ -95,13 +95,13 @@ fn a_pattern_taken_again_opens_on_the_counts_and_steps_it_laid() {
         &mut driver,
         &[
             Typed { field: "count", text: "4" },
-            Typed { field: "step-x", text: "60" },
-            Typed { field: "step-y", text: "0" },
+            Typed { field: "spacing", text: "60" },
+            Typed { field: "angle", text: "15" },
         ],
     );
     driver.click_aim(&bottom).expect("the bottom selected again");
     driver.take(&linear).expect("taken again");
-    let along = shown(&mut driver, &["count", "step-x", "step-y"]);
+    let along = shown(&mut driver, &["count", "spacing", "angle"]);
     driver.click_aim(&bottom).expect("the bottom selected for the circular pattern");
     driver.take(&circular).expect("the circular pattern taken");
     lay(&mut driver, &[Typed { field: "count", text: "5" }, Typed { field: "total-angle", text: "180" }]);
@@ -109,7 +109,7 @@ fn a_pattern_taken_again_opens_on_the_counts_and_steps_it_laid() {
     driver.take(&circular).expect("the circular pattern taken again");
     let around = shown(&mut driver, &["count", "total-angle"]);
     driver.quit();
-    assert_eq!(along, [Some(4.0), Some(60.0), Some(0.0)], "the copies, X and Y the linear pattern opens on again");
+    assert_eq!(along, [Some(4.0), Some(60.0), Some(15.0)], "the copies, spacing and angle the pattern opens on again");
     assert_eq!(around, [Some(5.0), Some(180.0)], "the copies and the angle the circular pattern opens on again");
 }
 
@@ -118,33 +118,55 @@ fn shown(driver: &mut Driver, fields: &[&str]) -> Vec<Option<f64>> {
     fields.iter().map(|field| shown_number(driver, &FieldKey::new(field).expect("a field code"))).collect()
 }
 
-/// A COPY OF A RECTANGLE A PATTERN LAID REOPENS THE PATTERN: the rectangle copied once 60 along X, the bottom of the
-/// copy double-clicked with nothing in hand - the linear pattern is in hand, not the rectangle's box. The released
-/// sketch asked the pattern before the shape (`sketching.rs`). Reported behaviour: the copy opened the box of its
-/// rectangle, and the pattern could not be reopened from it.
-#[test]
-fn a_copy_of_a_rectangle_a_pattern_laid_reopens_the_pattern() {
-    let mut driver = start("pattern-copy-reopens");
-    Fixture::RectangleInSketch.build(&mut driver).expect("the rectangle");
+/// The rectangle of the fixture copied once 60 along X by the linear pattern, the tool put down and nothing selected.
+fn rectangle_copied_once(driver: &mut Driver) {
+    Fixture::RectangleInSketch.build(driver).expect("the rectangle");
     driver.click_aim(&Aim::Sheet(Point2 { x: 20.0, y: 0.0 })).expect("the bottom selected");
     let tool = driver.tool("sketch", code!("pattern-linear")).expect("the linear pattern");
     driver.take(&tool).expect("taken");
-    lay(
-        &mut driver,
-        &[
-            Typed { field: "count", text: "2" },
-            Typed { field: "step-x", text: "60" },
-            Typed { field: "step-y", text: "0" },
-        ],
-    );
+    let row = [
+        Typed { field: "count", text: "2" },
+        Typed { field: "spacing", text: "60" },
+        Typed { field: "angle", text: "0" },
+    ];
+    lay(driver, &row);
     driver.put_down().expect("put down");
     driver.escape().expect("the selection let go");
-    let copy = driver.aim(&Aim::Sheet(Point2 { x: 80.0, y: 0.0 })).expect("the copy on screen");
-    driver.double_click(copy).expect("the copy double-clicked");
-    driver.settle().expect("settled");
-    let in_hand = driver.tool_in_hand().map(|id| id.tool.as_str().to_owned());
-    driver.quit();
-    assert_eq!(in_hand.as_deref(), Some("pattern-linear"), "the tool the copy reopens");
+}
+
+/// What stands in hand when a copy is double-clicked.
+#[derive(Clone, Copy, Debug)]
+enum InHand {
+    Nothing,
+    /// The mirror: the released sketch asked the pattern whatever stood in hand but a drawing tool.
+    Mirror,
+}
+
+/// A COPY OF A RECTANGLE A PATTERN LAID REOPENS THE PATTERN, whatever stands in hand but a drawing tool: the rectangle
+/// copied once 60 along X, the bottom of the copy double-clicked with nothing in hand and with the mirror in hand -
+/// the linear pattern is in hand, not the rectangle's box. The released sketch asked the pattern before the shape
+/// (`sketching.rs`). Reported behaviour: the copy opened the box of its rectangle, and a double click on a pattern
+/// with a tool in hand did not open it.
+#[test]
+fn a_copy_of_a_rectangle_a_pattern_laid_reopens_the_pattern() {
+    let mut wrong = Vec::new();
+    for hand in [InHand::Nothing, InHand::Mirror] {
+        let mut driver = start("pattern-copy-reopens");
+        rectangle_copied_once(&mut driver);
+        if let InHand::Mirror = hand {
+            let mirror = driver.tool("sketch", code!("mirror")).expect("the mirror");
+            driver.take(&mirror).expect("the mirror taken");
+        }
+        let copy = driver.aim(&Aim::Sheet(Point2 { x: 80.0, y: 0.0 })).expect("the copy on screen");
+        driver.double_click(copy).expect("the copy double-clicked");
+        driver.settle().expect("settled");
+        let in_hand = driver.tool_in_hand().map(|id| id.tool.as_str().to_owned());
+        driver.quit();
+        if in_hand.as_deref() != Some("pattern-linear") {
+            wrong.push(format!("{hand:?}: {in_hand:?} in hand"));
+        }
+    }
+    assert!(wrong.is_empty(), "the tool the copy reopens: {wrong:?}");
 }
 
 /// THE BOX OF A NEW PATTERN NAMES ITS NUMBERS: the bottom of the rectangle selected and the linear pattern taken, the
@@ -209,36 +231,6 @@ fn the_first_esc_lets_the_picks_of_a_pattern_go_the_next_puts_it_down() {
     assert_eq!(lines, 4, "no copy stays after Esc");
 }
 
-/// A COPY A PATTERN LAID REOPENS THE PATTERN WITH A TOOL IN HAND, as the released sketch asked the pattern whatever
-/// stood in hand but a drawing tool: the rectangle copied once 60 along X, the mirror taken, the bottom of the copy
-/// double-clicked - the linear pattern is in hand. Reported behaviour: a double click on a pattern did not open it.
-#[test]
-fn a_copy_a_pattern_laid_reopens_the_pattern_with_a_tool_in_hand() {
-    let mut driver = start("pattern-copy-reopens-in-hand");
-    Fixture::RectangleInSketch.build(&mut driver).expect("the rectangle");
-    driver.click_aim(&Aim::Sheet(Point2 { x: 20.0, y: 0.0 })).expect("the bottom selected");
-    let tool = driver.tool("sketch", code!("pattern-linear")).expect("the linear pattern");
-    driver.take(&tool).expect("taken");
-    lay(
-        &mut driver,
-        &[
-            Typed { field: "count", text: "2" },
-            Typed { field: "step-x", text: "60" },
-            Typed { field: "step-y", text: "0" },
-        ],
-    );
-    driver.put_down().expect("put down");
-    driver.escape().expect("the selection let go");
-    let mirror = driver.tool("sketch", code!("mirror")).expect("the mirror");
-    driver.take(&mirror).expect("the mirror taken");
-    let copy = driver.aim(&Aim::Sheet(Point2 { x: 80.0, y: 0.0 })).expect("the copy on screen");
-    driver.double_click(copy).expect("the copy double-clicked");
-    driver.settle().expect("settled");
-    let in_hand = driver.tool_in_hand().map(|id| id.tool.as_str().to_owned());
-    driver.quit();
-    assert_eq!(in_hand.as_deref(), Some("pattern-linear"), "the tool the copy reopens");
-}
-
 /// THE COPIES OF A PATTERN KEEP THE SIZE OF THEIR SOURCE: a circle drawn 10 across and 24 typed for its diameter,
 /// copied twice 30 along X, then the size caption of the source (the leftmost) double-clicked and 16 typed - every
 /// circle of the pattern takes that size, the copies with their source. Reported behaviour: the copies were curves of
@@ -261,8 +253,8 @@ fn the_copies_of_a_pattern_keep_the_size_of_their_source() {
         &mut driver,
         &[
             Typed { field: "count", text: "3" },
-            Typed { field: "step-x", text: "30" },
-            Typed { field: "step-y", text: "0" },
+            Typed { field: "spacing", text: "30" },
+            Typed { field: "angle", text: "0" },
         ],
     );
     driver.put_down().expect("put down");
@@ -315,20 +307,7 @@ fn the_copies_of_a_pattern_keep_the_size_of_their_source() {
 #[test]
 fn the_source_of_a_pattern_reopens_its_own_shape_and_the_menu_the_pattern() {
     let mut driver = start("pattern-source-reopens");
-    Fixture::RectangleInSketch.build(&mut driver).expect("the rectangle");
-    driver.click_aim(&Aim::Sheet(Point2 { x: 20.0, y: 0.0 })).expect("the bottom selected");
-    let tool = driver.tool("sketch", code!("pattern-linear")).expect("the linear pattern");
-    driver.take(&tool).expect("taken");
-    lay(
-        &mut driver,
-        &[
-            Typed { field: "count", text: "2" },
-            Typed { field: "step-x", text: "60" },
-            Typed { field: "step-y", text: "0" },
-        ],
-    );
-    driver.put_down().expect("put down");
-    driver.escape().expect("the selection let go");
+    rectangle_copied_once(&mut driver);
     let source = driver.aim(&Aim::Sheet(Point2 { x: 20.0, y: 0.0 })).expect("the source on screen");
     driver.double_click(source).expect("the source double-clicked");
     driver.settle().expect("settled");
@@ -339,7 +318,7 @@ fn the_source_of_a_pattern_reopens_its_own_shape_and_the_menu_the_pattern() {
     driver.menu(&[qymcad_phrase::key!("sk-edit-pattern")]).expect("Edit pattern");
     driver.settle().expect("settled");
     let by_menu = driver.tool_in_hand().map(|id| id.tool.as_str().to_owned());
-    let step = shown(&mut driver, &["step-x"]);
+    let step = shown(&mut driver, &["spacing"]);
     driver.quit();
     assert_eq!(by_double.as_deref(), Some("rect"), "the tool the double click on the source reopens");
     assert_eq!(by_menu.as_deref(), Some("pattern-linear"), "the tool Edit pattern reopens");

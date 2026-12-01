@@ -576,35 +576,55 @@ fn items(view: Checked<'_>, delete: &crate::DeleteItems) -> Result<(), Refusal> 
     i.notes.iter().try_for_each(|n| there(s.notes.get(*n), AnyId::Note(*n)))
 }
 
+/// The slots a row of a linear pattern refuses its values at.
+struct RowSlots {
+    count: &'static str,
+    spacing: &'static str,
+    angle: &'static str,
+}
+
+/// The first row's slots.
+const FIRST_ROW: RowSlots = RowSlots { count: "count", spacing: "spacing", angle: "angle" };
+
+/// The second row's slots.
+const SECOND_ROW: RowSlots = RowSlots { count: "second-count", spacing: "second-spacing", angle: "second-angle" };
+
+/// How many instances the count `value` asks, judged; one when it gives no whole count.
+fn instances_of(view: Checked<'_>, value: &ValueInput, slot: &'static str) -> Result<usize, Refusal> {
+    let spec = sketch_item_spec(SketchItemKind::Pattern(qymcad_doc::PatternField::Count));
+    let n = judged(view.values, value, spec, slot)?;
+    Ok(count_of(n, CountRange { min: 1, max: Limits::MAX_PATTERN_INSTANCES })
+        .and_then(|n| usize::try_from(n).ok())
+        .unwrap_or(1))
+}
+
+/// The values of a row of a linear pattern judged: its count, its spacing and its angle; the count answered.
+fn row_judged(view: Checked<'_>, row: &crate::PatternRowBy, slots: &RowSlots) -> Result<usize, Refusal> {
+    let spec = |field| sketch_item_spec(SketchItemKind::Pattern(field));
+    let count = instances_of(view, &row.count, slots.count)?;
+    judged(view.values, &row.spacing, spec(qymcad_doc::PatternField::Spacing), slots.spacing)?;
+    judged(view.values, &row.direction.angle, spec(qymcad_doc::PatternField::Angle), slots.angle)?;
+    Ok(count)
+}
+
 /// The values of a pattern layout judged, and the instances within the program's limit.
 fn layout(
     view: Checked<'_>,
     layout: &PatternLayout,
     pattern: Option<Id<qymcad_doc::PatternRec>>,
 ) -> Result<(), Refusal> {
-    let spec = |field| sketch_item_spec(SketchItemKind::Pattern(field));
-    let count = |value: &ValueInput, slot| -> Result<usize, Refusal> {
-        let n = judged(view.values, value, spec(qymcad_doc::PatternField::Count), slot)?;
-        Ok(count_of(n, CountRange { min: 1, max: Limits::MAX_PATTERN_INSTANCES })
-            .and_then(|n| usize::try_from(n).ok())
-            .unwrap_or(1))
-    };
     let total = match layout {
         PatternLayout::Linear(linear) => {
-            let step = spec(qymcad_doc::PatternField::Step(qymcad_doc::Axis2::X));
-            let mut total = count(&linear.first.count, "count")?;
-            judged(view.values, &linear.first.step_x, step, "step")?;
-            judged(view.values, &linear.first.step_y, step, "step")?;
-            if let Some(second) = &linear.second {
-                total = total.saturating_mul(count(&second.count, "second-count")?);
-                judged(view.values, &second.step_x, step, "second-step")?;
-                judged(view.values, &second.step_y, step, "second-step")?;
+            let first = row_judged(view, &linear.first, &FIRST_ROW)?;
+            match &linear.second {
+                Some(second) => first.saturating_mul(row_judged(view, second, &SECOND_ROW)?),
+                None => first,
             }
-            total
         }
         PatternLayout::Circular { count: n, total_angle, .. } => {
-            judged(view.values, total_angle, spec(qymcad_doc::PatternField::TotalAngle), "angle")?;
-            count(n, "count")?
+            let spec = sketch_item_spec(SketchItemKind::Pattern(qymcad_doc::PatternField::TotalAngle));
+            judged(view.values, total_angle, spec, "angle")?;
+            instances_of(view, n, "count")?
         }
     };
     let limit = usize::try_from(Limits::MAX_PATTERN_INSTANCES).unwrap_or(usize::MAX);

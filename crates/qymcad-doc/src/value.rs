@@ -25,6 +25,17 @@ pub enum ValueInput {
 }
 
 impl ValueInput {
+    /// THE INPUT MOVED BY `by`, the names it reads kept: a number by addition, a formula by a term of its own
+    /// ([`qymcad_value::Formula::plus_literal`]: `(w) + 5`). `None` when `by` is not finite or the formula would nest
+    /// too deep.
+    #[must_use]
+    pub fn plus(&self, by: f64) -> Option<ValueInput> {
+        match self {
+            ValueInput::Literal(number) => by.is_finite().then(|| ValueInput::Literal(number + by)),
+            ValueInput::Formula(formula) => formula.plus_literal(by).map(ValueInput::Formula),
+        }
+    }
+
     /// THE INPUT A TYPED TEXT STANDS FOR: a bare number as a literal, anything else as a formula, a number typed with
     /// its unit included ([`Formula::bare_number`]), so the unit is judged against the quantity of the value it is
     /// typed for. The text is parsed once.
@@ -641,10 +652,14 @@ pub enum PatternField {
     Count,
     /// Copies along the second direction.
     SecondCount,
-    /// The step along the first direction, per axis.
-    Step(Axis2),
-    /// The step along the second direction, per axis.
-    SecondStep(Axis2),
+    /// The distance between copies along the first direction.
+    Spacing,
+    /// The angle of the first direction from what it is measured from, in degrees.
+    Angle,
+    /// The distance between copies along the second direction.
+    SecondSpacing,
+    /// The angle of the second direction from what it is measured from, in degrees.
+    SecondAngle,
     /// The total angle of a circular pattern.
     TotalAngle,
 }

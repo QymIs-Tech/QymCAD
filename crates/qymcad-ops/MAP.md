@@ -516,7 +516,7 @@ The requests about a body rather than a node: moved by the gizmo or a number typ
 - `struct Written` - Three numbers of a move node to write.
 - `fn write_xyz(edit: &mut Edit<'_>, written: &Written<'_>) -> Result<(), Refusal>` - Writes the numbers of `written` that changed, through the value door.
 - `struct NumberMove` - A number moved from what it was to what it becomes.
-- `fn with_change(held: &Value, moved: NumberMove) -> ValueInput` - What a value becomes when its number moves: a formula keeps itself and takes the change on top (`qymcad_value::Formula::plus_literal`: `(w) + 5`, `(w) - 2.5`), a plain number becomes the new number.
+- `fn with_change(held: &Value, moved: NumberMove) -> ValueInput` - What a value becomes when its number moves: a formula keeps itself and takes the change on top ([`ValueInput::plus`]: `(w) + 5`, `(w) - 2.5`), a plain number becomes the new number.
 - `fn placement(six: Six) -> Placement` - The placement of six numbers: the turns about X, then Y, then Z through the part's origin, then the shift.
 - `fn turns_of(rotation: Rotation3) -> Vec3` - The turns about X, then Y, then Z, in degrees, that make `rotation`, by [`Rotation3::turns`].
 - `pub(super) fn piece_to_part(edit: &mut Edit<'_>, piece: &PieceToPart) -> Result<Applied, Refusal>` - Makes a piece a part of its own, standing where the piece stood: a new part in the assembly asked, under the name typed or the next made name of a part, holding one node that reads the piece, put in at the rollback bar as every new node is, so it is built where the person stands in the timeline (the check refuses a piece built below the bar).
@@ -1481,6 +1481,17 @@ The requests that touch up what is laid in a sketch already: a reference point m
 - `pub struct Stitch` - The points of curves standing within `within` of each other made one, as two ends tied by a coincidence are: a corner drawn as two points a hair apart becomes a corner of the regions and of a rounding.
 - `pub struct MoveSketch` - A sketch moved into another component: its node keeps its id, its name and its place in the order of building, so what is drawn in it and what stands on it stay as they are.
 
+## `qymcad_ops::request::sketch::pattern`
+
+The requests of the patterns of a sketch: a row, a grid of rows or a turn of copies of curves, its layout and the
+
+- `pub struct PatternRowBy` - One direction of a linear pattern of curves.
+- `pub struct RowDirectionBy` - The way a row of a linear pattern runs, as [`qymcad_doc::RowDirection`] stores it.
+- `pub struct LinearLayout` - A row of curves, or a grid of rows.
+- `pub enum PatternLayout` - The layout of a pattern of curves.
+- `pub struct SketchPattern` - A pattern of curves and points standing alone made, or changed when `pattern` names one.
+- `pub struct PatternAt` - A pattern of a sketch.
+
 ## `qymcad_ops::request::sketch`
 
 The requests of the Sketch workbench: making and placing sketches, drawing, constraining, dimensioning, editing,
@@ -1521,11 +1532,6 @@ The requests of the Sketch workbench: making and placing sketches, drawing, cons
 - `pub struct MirrorItems` - Curves and points standing alone mirrored.
 - `pub enum ItemTransform` - How curves are moved.
 - `pub struct TransformItems` - Curves and texts moved, copied, turned or scaled.
-- `pub struct PatternRowBy` - One direction of a linear pattern of curves.
-- `pub struct LinearLayout` - A row of curves, or a grid of rows.
-- `pub enum PatternLayout` - The layout of a pattern of curves.
-- `pub struct SketchPattern` - A pattern of curves and points standing alone made, or changed when `pattern` names one.
-- `pub struct PatternAt` - A pattern of a sketch.
 - `pub enum ProjSource` - What a projection takes from a body.
 - `pub struct ProjectInto` - Body geometry projected into a sketch.
 - `pub struct ProjectionAt` - A projection of a sketch.
@@ -1700,6 +1706,7 @@ The checks of the requests on a sketch that are more than a call, one function a
 - `pub(super) fn offset_check(view: Checked<'_>, offset: &crate::OffsetItems) -> Result<(), Refusal>` - The curves are there, the distance is in range, and the offset can be laid.
 - `pub(super) fn transform_check(view: Checked<'_>, transform: &crate::TransformItems) -> Result<(), Refusal>` - The items are there, a scale factor is above zero, an angle is in range.
 - `pub(super) fn pattern_check(view: Checked<'_>, pattern: &crate::SketchPattern) -> Result<(), Refusal>` - The sources are there, a pattern reopened is a layout, the layout is in range.
+- `fn row_lines(s: &SketchRec, linear: &crate::LinearLayout) -> Result<(), Refusal>` - The lines the rows of a linear pattern are measured from: each a line of the sketch, never an arc or a curve gone, and never a copy a pattern laid - the copies are laid again with new ids when a count or a source changes, and the row would lose its line.
 - `pub(super) fn note_check(view: Checked<'_>, note: &crate::SetNote) -> Result<(), Refusal>` - The note is there and has words.
 - `pub(super) fn found_check(view: Checked<'_>, found: &crate::AcceptSketchFound) -> Result<(), Refusal>` - The sketch is there and something is bound again.
 
@@ -1774,6 +1781,11 @@ THE CHECK of every sketch request ([`refusal`]): the field on every keystroke, t
 - `fn after_the_bar(view: DocView<'_>, node: Id<qymcad_doc::Node>) -> bool` - Whether the node `node` stands below the rollback bar, where a node made now does not reach: a new sketch lands at the bar and reads only what stands above it.
 - `fn entities(view: Checked<'_>, id: Id<SketchRec>, list: &[Id<qymcad_doc::EntityRec>]) -> Result<(), Refusal>` - The curves named are there; none named is refused.
 - `fn items(view: Checked<'_>, delete: &crate::DeleteItems) -> Result<(), Refusal>` - The items named are there; the frame is not among them.
+- `struct RowSlots` - The slots a row of a linear pattern refuses its values at.
+- `const FIRST_ROW: RowSlots` - The first row's slots.
+- `const SECOND_ROW: RowSlots` - The second row's slots.
+- `fn instances_of(view: Checked<'_>, value: &ValueInput, slot: &'static str) -> Result<usize, Refusal>` - How many instances the count `value` asks, judged; one when it gives no whole count.
+- `fn row_judged(view: Checked<'_>, row: &crate::PatternRowBy, slots: &RowSlots) -> Result<usize, Refusal>` - The values of a row of a linear pattern judged: its count, its spacing and its angle; the count answered.
 - `fn layout(view: Checked<'_>, layout: &PatternLayout, pattern: Option<Id<qymcad_doc::PatternRec>>) -> Result<(), Refusal>` - The values of a pattern layout judged, and the instances within the program's limit.
 
 ## `qymcad_ops::sketch::constrain`
@@ -1885,6 +1897,10 @@ A pattern of a sketch laid and taken apart: the copies of what it holds at the p
 - `pub(in crate::sketch) fn pattern(edit: &mut Edit<'_>, op: &SketchPattern) -> Result<Applied, Refusal>` - Makes a pattern, or changes one: the record written with its values; the copies are laid by the settle from the evaluated counts.
 - `fn pattern_kind(layout: &PatternLayout) -> PatternKind` - The stored layout of a requested one.
 - `pub(in crate::sketch) fn delete_pattern(edit: &mut Edit<'_>, op: PatternAt) -> Result<Applied, Refusal>` - Deletes a pattern: its copies go with it, with what stood on them (the records of the figures copied, their centres), its source stays.
+- `pub(crate) fn rows_let_go(edit: &mut Edit<'_>, doomed: &std::collections::BTreeSet<AnyId>)` - THE ROWS MEASURED FROM A LINE A DELETE TAKES let go of it: each is measured from the sketch's X axis instead, its angle turned by the heading the line stood at, so the copies stay where they stand and go on following their source; left on a line gone, the row would lay nothing again and its copies would stand free.
+- `struct RowLetGo` - A row of a pattern whose line a delete takes, and the heading the line stood at.
+- `enum RowPlace` - Which row of a linear pattern.
+- `fn turned_by(angle: &Value, by: f64) -> Option<Value>` - An angle turned by `by` degrees ([`ValueInput::plus`]); `None` for a formula that would nest too deep.
 
 ## `qymcad_ops::sketch::copy::points`
 
@@ -2169,7 +2185,14 @@ The driven copies of a sketch laid where their source puts them: the copies of a
 - `pub(super) fn copies(edit: &mut Edit<'_>, id: Id<SketchRec>, evaluation: &Evaluation) -> Result<(), Refusal>` - Lays every pattern copy and every held offset copy of the sketch `id` where its source puts it, and takes out the copies and points a held offset let go of.
 - `fn number(sketch: &SketchRec, evaluation: &Evaluation, number: PatternNumber) -> Option<f64>` - The number of a pattern's value.
 - `fn count(sketch: &SketchRec, evaluation: &Evaluation, at: PatternNumber) -> Option<usize>` - How many instances a direction of a pattern lays, the source counted.
-- `pub(super) fn instance_maps(sketch: &SketchRec, pattern: &PatternRec, evaluation: &Evaluation) -> Option<Vec<Map2>>` - The rigid map of every instance of a pattern, the source (the identity) first; `None` when a value of its layout has no number.
+- `struct RowFields` - The fields of one direction of a linear pattern.
+- `const FIRST: RowFields` - The fields of the first direction.
+- `const SECOND: RowFields` - The fields of the second direction.
+- `fn base_heading(sketch: &SketchRec, from: RowFrom) -> Option<Angle>` - The heading a row's angle is measured from: an axis of the sketch, or a line of it from its start to its end, as the line stands now, so the row turns with the line; `None` when the line is gone or has no length.
+- `pub(super) fn line_heading(sketch: &SketchRec, line: Id<EntityRec>) -> Option<Angle>` - The heading of a line of the sketch from its start to its end, as it stands now; `None` when the curve is no line or the line has no length ([`SketchRec::segment`]).
+- `fn row_numbers(sketch: &SketchRec, evaluation: &Evaluation, row: RowOf<'_>) -> Option<RowNumbers>` - One direction of a linear pattern in numbers: the step is the spacing along the heading of what it is measured from turned by its angle, reversed when it runs against it.
+- `struct RowOf` - A direction of a pattern with its fields.
+- `pub(super) fn instance_maps(sketch: &SketchRec, pattern: &PatternRec, evaluation: &Evaluation) -> Option<Vec<Map2>>` - The rigid map of every instance of a pattern, the source (the identity) first; `None` when a value of its layout has no number, or a row runs along a line that is gone.
 - `pub(crate) fn led_size(sketch: &SketchRec, constraint: Id<ConstraintRec>) -> Option<Id<ConstraintRec>>` - THE SIZE OF THE SOURCE A SIZE OF A COPY OF A PATTERN WAS CARRIED FROM: the dimension of the source of the same kind standing on the points the copy's points are the images of, so a value typed for the copy is the value of the source and every copy takes it, as a pattern of pro CAD sizes its instances by their source.
 
 ## `qymcad_ops::sketch::frames`
@@ -2556,6 +2579,7 @@ The refusals of the sketch family, one function each: a catalogue key, its argum
 - `pub(super) fn arc_no_size(by: &ArcBy) -> Refusal` - An arc the clicks give no size, in the released words of its way of drawing (`sketch_tool_click`): three points on one line give no arc through them, an end on the tangent line no arc going on smoothly; an arc about a centre is a shape of no size.
 - `pub(super) fn pattern_too_large(pattern: Option<Id<PatternRec>>, total: usize) -> Refusal` - A pattern of more instances than the program lays.
 - `pub(super) fn mirror_about(about: MirrorAbout) -> Refusal` - A mirror about something that gives no line.
+- `pub(super) fn pattern_direction(line: Id<EntityRec>) -> Refusal` - A row of a linear pattern measured from what is not a line of the sketch.
 - `pub(super) fn not_a_corner_at(point: Option<Id<SketchPointRec>>) -> Refusal` - A corner asked where two curves do not end at one point.
 - `pub(super) fn straight_joint(point: Id<SketchPointRec>) -> Refusal` - Picked curves whose only pair joins along one straight: a joint of 180 deg has no corner to round or bevel.
 - `pub(super) fn corner_does_not_fit(point: Option<Id<SketchPointRec>>) -> Refusal` - A rounding or a bevel that does not fit its corner: the whole set is refused, placed at the corner where it has a point (a corner at a crossing has none until it is cut).

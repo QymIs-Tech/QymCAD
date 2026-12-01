@@ -40,19 +40,18 @@ fn a_line_and_a_spline_that_share_an_end_are_rounded_at_that_end() {
     );
 }
 
-/// FILLET ALL ROUNDS THE CORNERS A SPLINE MAKES WITH THE LINES OF ITS SHAPE: two lines (0, 10) - (40, 10) - (40, 40)
-/// closed by a spline from (40, 40) through (15, 35) back to (0, 10), the bottom clicked with fillet all, 2 typed and
-/// Enter - three arcs of R2, one at each corner of the shape. Red before: the walk of the shape stopped at the spline
-/// and rounded the one corner of the two lines.
+/// ALL CORNERS ROUNDS THE CORNERS A SPLINE MAKES WITH THE LINES OF ITS SHAPE: two lines (0, 10) - (40, 10) - (40, 40)
+/// closed by a spline from (40, 40) through (15, 35) back to (0, 10), the bottom clicked with the fillet, "All corners"
+/// ticked, 2 typed and Enter - three arcs of R2, one at each corner of the shape. Red before: the walk of the shape
+/// stopped at the spline and rounded the one corner of the two lines.
 #[test]
-fn fillet_all_rounds_the_corners_a_spline_makes_with_the_lines_of_its_shape() {
-    let mut driver = start("fillet-all-line-spline");
+fn all_corners_rounds_the_corners_a_spline_makes_with_the_lines_of_its_shape() {
+    let mut driver = start("all-corners-line-spline");
     Fixture::LineInSketch.build(&mut driver).expect("a sketch");
     let corners = [Point2 { x: 0.0, y: 10.0 }, Point2 { x: 40.0, y: 10.0 }, Point2 { x: 40.0, y: 40.0 }];
     chain(&mut driver, &corners);
     crate::sketch::spline(&mut driver, &[corners[2], Point2 { x: 15.0, y: 35.0 }, corners[0]]);
-    let tool = driver.tool("sketch", code!("fillet-all")).expect("fillet all");
-    driver.take(&tool).expect("taken");
+    crate::sketch::kit::every_corner(&mut driver, code!("corner"));
     driver.click_aim(&Aim::Sheet(Point2 { x: 20.0, y: 10.0 })).expect("the bottom");
     let typed = driver.type_field(&FieldKey::of(code!("radius")), "2");
     driver.enter().expect("Enter");

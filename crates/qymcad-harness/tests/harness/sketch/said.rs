@@ -43,7 +43,6 @@ fn every_sketch_tool_that_lets_a_thing_go_says_it_once_when_esc_puts_it_down() {
     let rows = [
         LetGo { fixture: Fixture::LineAndAxisPicked, tool: "pattern-linear", said: key!("in-array-cancelled") },
         LetGo { fixture: Fixture::LineAndAxisPicked, tool: "pattern-circular", said: key!("in-array-cancelled") },
-        LetGo { fixture: Fixture::RectangleInSketch, tool: "fillet-all", said: key!("in-fillet-all-cancelled") },
         LetGo { fixture: Fixture::LineAndAxisPicked, tool: "clip-copy", said: key!("in-copy-cancelled") },
         LetGo { fixture: Fixture::LineAndAxisPicked, tool: "clip-cut", said: key!("in-copy-cancelled") },
         LetGo { fixture: Fixture::LineAndAxisCopied, tool: "paste", said: key!("in-insert-cancelled") },
@@ -339,11 +338,12 @@ fn every_cut_and_every_note_says_what_it_came_to_once() {
             },
             said: Phrase::new(key!("sk-done")),
         },
-        // the four corners of the rectangle rounded at once
+        // the four corners of the rectangle rounded at once, "All corners" ticked
         Worked {
             fixture: Fixture::RectangleInSketch,
-            tool: "fillet-all",
+            tool: "corner",
             act: |driver| {
+                crate::sketch::kit::tick_all_corners(driver);
                 click_at(driver, Point2 { x: 20.0, y: 0.0 });
                 driver.enter().expect("applied");
             },
@@ -376,23 +376,6 @@ fn every_cut_and_every_note_says_what_it_came_to_once() {
         driver.quit();
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-}
-
-#[test]
-fn a_click_of_fillet_all_off_every_shape_is_refused_once_in_its_own_words() {
-    let mut driver = start("fillet-all-missed");
-    Fixture::RectangleInSketch.build(&mut driver).expect("the fixture");
-    let tool = driver.tool("sketch", code!("fillet-all")).expect("the tool");
-    driver.take(&tool).expect("taken");
-    let before = driver.harness().told_count();
-    // inside the 40 x 30 rectangle, clear of its sides and of its centre point
-    click_at(&mut driver, Point2 { x: 10.0, y: 10.0 });
-    driver.settle().expect("settled");
-    let own = told_times(&driver, before, &Phrase::new(key!("sk-click-shape-line")), Tone::Refusal);
-    let frame = told_times(&driver, before, &Phrase::new(key!("tool-pick-not-taken")), Tone::Refusal);
-    let told = told_since(&driver, before);
-    driver.quit();
-    assert_eq!((own, frame), (1, 0), "the miss said in the tool's words once, never the frame's: {told:?}");
 }
 
 /// The line (10, 5) - (30, 25) with both ends fixed, picked again, and a step that carries it.

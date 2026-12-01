@@ -18,6 +18,7 @@ mod free;
 mod held;
 mod holders;
 mod order;
+mod pattern_row;
 mod sketch;
 mod timeline;
 mod topo;

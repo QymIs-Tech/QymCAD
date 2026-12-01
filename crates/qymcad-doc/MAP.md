@@ -1102,6 +1102,7 @@ The walks of a sketch and of the items inside it. Every point, curve and constra
 - `impl Walk for FigureRec`
   - `fn walk(&mut self, w: &mut dyn Walker)`
 - `fn rectangle(w: &mut dyn Walker, frame: &mut RectFrame)` - Walks the frame of a rectangle.
+- `fn walk_row_lines(w: &mut dyn Walker, linear: &mut LinearPattern)` - The lines the rows of a linear pattern are measured from: a row along a line reads the line, as a mirror reads its line, and a delete of the line lets the row go of it.
 - `impl Walk for PatternRec`
   - `fn walk(&mut self, w: &mut dyn Walker)`
 - `impl Walk for TextRec`
@@ -1599,8 +1600,10 @@ The items of a sketch besides points, curves and constraints: figures kept as on
 - `pub enum MirrorAbout` - What curves are mirrored about.
 - `pub enum PatternKind` - The layout of a pattern.
 - `pub struct LinearPattern` - A linear pattern: copies along a first direction and, optionally, rows of them along a second.
-- `pub struct PatternRow` - One direction of a linear pattern.
-- `pub struct PatternStep` - The step of a linear pattern along one direction, per sketch axis, in sketch units.
+- `pub struct PatternRow` - One direction of a linear pattern: how many copies, how far apart, and which way they run.
+- `pub struct RowDirection` - THE WAY A ROW OF A LINEAR PATTERN RUNS: an angle, counter-clockwise, from an axis of the sketch or from a line of it, and which way along that.
+- `pub enum RowFrom` - What the angle of a row of a linear pattern is measured from.
+- `pub enum RowWay` - Which way a row of a linear pattern runs along its direction.
 - `pub struct CircularPattern` - A circular pattern.
 - `pub struct TextRec` - A text whose glyph outlines are geometry for profiles and toolpaths.
 - `pub struct GlyphLoop` - One loop of a glyph outline (an outer loop, or an inner one of letters such as O and A).
@@ -1887,6 +1890,7 @@ Every number a person can type: stored as a [`Value`] in exactly one record fiel
 
 - `pub enum ValueInput` - What a person typed into a field: a plain number or a formula.
 - `impl ValueInput`
+  - `pub fn plus(&self, by: f64) -> Option<ValueInput>` - THE INPUT MOVED BY `by`, the names it reads kept: a number by addition, a formula by a term of its own ([`qymcad_value::Formula::plus_literal`]: `(w) + 5`).
   - `pub fn of_text(text: &str) -> Result<ValueInput, ExprError>` - THE INPUT A TYPED TEXT STANDS FOR: a bare number as a literal, anything else as a formula, a number typed with its unit included ([`Formula::bare_number`]), so the unit is judged against the quantity of the value it is typed for.
   - `pub fn of_shown_text(text: &str, quantity: Quantity) -> Result<ValueInput, ExprError>` - THE INPUT A TEXT TYPED INTO A FIELD OF `quantity` STANDS FOR, as it is stored: [`ValueInput::of_text`], a bare number read in the unit the field is shown in ([`qymcad_value::shown_per_stored`]) - `50` typed for a share is half of it, as `50%` is.
   - `pub fn number(&self, scope: &dyn Scope) -> Result<f64, ExprError>` - THE NUMBER THE INPUT STANDS FOR: a literal as it is, a formula worked out over the names of `scope` (the document's evaluation, or a scope a check builds over it): the number of a value stored, its units judged when it was stored.

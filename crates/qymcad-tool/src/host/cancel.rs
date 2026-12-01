@@ -7,7 +7,7 @@ use crate::{Back, BoxCancel, OpKind, ProductKind};
 
 /// The Cancel button, of the bar or of the box at the geometry. A tool of the sketch with a box standing does what Esc's
 /// step back does - the box goes and the tool stays in hand, as the released sketch's Cancel closed the box of a shape
-/// drawn, of "Fillet all" or of a dimension's label and kept the tool, unless the tool says its box's Cancel puts it
+/// drawn or of a dimension's label and kept the tool, unless the tool says its box's Cancel puts it
 /// down (the released turn's box: silently; the released pattern: saying it is cancelled); any other tool, and a tool
 /// of the sketch with no box, is put down, as the released Cancel of a command of the Part put the command down.
 pub(super) fn pressed(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect> {

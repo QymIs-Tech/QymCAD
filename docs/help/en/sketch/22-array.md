@@ -5,8 +5,17 @@ you set them the copies are shown as a preview; **Enter** applies, **Esc** cance
 
 ![Two, four, six copies — one number changes, not the drawing.](img/sketch-array/)
 
-- **Linear** — the count and the step along a direction.
+- **Linear** — the count, the spacing and the direction of each row.
 - **Circular** — the count, the angle and the centre of rotation.
+
+## The direction of a linear array
+
+Each direction has an **Axis** to measure from — **X**, **Y** or **Along a line** — and an **Angle** from it,
+counter-clockwise. With **Along a line** chosen, click a line of the sketch: the row runs from its start to its end,
+and when the line turns later, the row turns with it. **Flip** runs the row the other way. The second direction
+opens square to the X axis (90°); tick **Second direction** for a grid.
+
+If the row does not appear: with **Along a line**, the line is not picked yet — click a straight line of the sketch.
 
 ## An array, not copies
 

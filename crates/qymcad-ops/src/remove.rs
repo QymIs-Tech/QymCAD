@@ -79,6 +79,7 @@ pub(crate) fn remove_all(edit: &mut Edit<'_>, doomed: &BTreeSet<AnyId>) -> Resul
         .filter(|named| holders(named.key).iter().any(|h| doomed.contains(h)))
         .map(|named| named.name.clone())
         .collect();
+    crate::sketch::rows_let_go(edit, doomed);
     let mut components = remove_records(edit, doomed);
     remove_components(edit, &mut components)?;
     forget_colours(edit, &components);

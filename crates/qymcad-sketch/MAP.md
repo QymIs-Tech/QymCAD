@@ -139,7 +139,7 @@ The command rows of the Sketch workbench, in the order of its bar: from drawing 
 - `const fn measure(command: &'static str, choice: DimChoice, name: Key, icon: IconId) -> RowDecl` - The row of the dimension tool preset to measure `choice`, under the dimensions' group, with no factory key; it shares the article of the dimensions.
 - `const fn hinted(decl: RowDecl, hint: Key) -> RowDecl` - The hint of a constraint row that has one of its own.
 - `const CONSTRAIN: Shown` - What the head of the constraint tool shows: the twelve constraint rows take it, none of them names it.
-- `const ROWS: [RowDecl; 49]` - The rows, in the order of the bar: the arrow, 30 tools, the insert, the copy and the cut of the Edit menu, the 2 measures of the dimension tool and the 12 constraints.
+- `const ROWS: [RowDecl; 48]` - The rows, in the order of the bar: the arrow, 30 tools, the insert, the copy and the cut of the Edit menu, the 2 measures of the dimension tool and the 12 constraints.
 - `pub(crate) fn head(tool: SketchTool) -> Result<ToolHead, KitFault>` - The head of a tool: the name, icon and article of the command row that takes it - for the arrow, the row of the action it stands for - so a button and the bar of the tool it takes cannot drift apart.
 - `pub(crate) fn rows(bench: &WorkbenchId) -> Result<Vec<CommandRow>, KitFault>` - Every command row of the workbench, in the order of its bar.
 - `fn row(bench: &WorkbenchId, decl: &RowDecl) -> Result<CommandRow, KitFault>` - One row of the table.
@@ -273,7 +273,7 @@ THE SKETCH TOOLS ON A SKETCH OF ONE CURVE OF EACH KIND: what every tool whose sl
   - `fn outcome(self, sketch: CurveSketch) -> ModeOutcome`
 - `pub(crate) fn pressed_kept() -> Vec<CurveCase>` - The cases of every kind of curve of a tool that takes a curve by a press and leaves the sketch counted as it was (the drag of a curve: it moves, nothing is laid or taken away).
 - `pub(crate) fn with_curves(mut contract: ToolContract) -> ToolContract` - THE CONTRACT WITH ITS CASES OF EVERY KIND OF CURVE, for a tool of the table; any other contract as it is.
-- `const TABLE: [SketchTool; 33]` - The sketch tools whose slots take the curves of a sketch.
+- `const TABLE: [SketchTool; 32]` - The sketch tools whose slots take the curves of a sketch.
 - `struct Row` - The clicks of a row of the table and what they make.
 - `fn case_of(tool: SketchTool, contract: &ToolContract, sketch: CurveSketch) -> CurveCase` - The case of one tool on the sketch of one curve.
 - `fn kept_on_line(kind: CurveKind) -> Makes` - What a tool that changes a straight curve and refuses the others makes.
@@ -847,6 +847,7 @@ THE CLICK OF A CORNER TOOL: what a click on a curve, a point or a crossing does 
 - `pub(super) const LINE_PUT_AWAY: FactKey` - The fact of the last click at a point having put away the corner the lines make there ([`put_away_or_back`]); the click that brings it back says the count of the set alone, as the released `LineShown` did.
 - `pub(super) fn corner_hit(spec: &ToolSpec, state: &ToolState, pick: &Pick, sketch: &SketchRec, sides: Sides) -> HitAnswer` - What a click does ([`landed`]), the tool marked clicked ([`CLICKED`]) by every click that replaces its state - on a curve, a point, a crossing, the click fixing a quarter - as any click opened the field of the released tools; a pick its slots take as they do any other (a face, an edge) is not.
 - `fn landed(spec: &ToolSpec, state: &ToolState, pick: &Pick, sketch: &SketchRec, sides: Sides) -> HitAnswer` - What a click does: the point or the line clicked replaces the set, and with Shift - or as the first click since the tool was taken ([`CLICKED`]) - goes into the set or out when the set holds it; a set with a side to give then follows the pointer.
+- `fn whole_shape_clicked(state: &ToolState, value: &SlotValue, pick: &Pick, sketch: &SketchRec, sides: Sides) -> Option<HitAnswer>` - A click with "All corners" ticked on a curve or a point of a shape that has corners ([`landed`]); `None` with the tick off or off every such shape, for the click to act as it lands.
 - `enum Click` - How a click treats the set: with Shift, or as the first click since the tool was taken ([`CLICKED`]), it puts in or takes out; otherwise it singles out what it lands on.
 - `impl Click`
   - `fn of(state: &ToolState, pick: &Pick) -> Self`
@@ -869,29 +870,6 @@ THE CLICK OF A CORNER TOOL: what a click on a curve, a point or a crossing does 
 - `const ON_THE_POINT: f64` - The share of the reach of a pick within which a click stands right on a corner's point rather than beside it, on a side: a third of the reach, as the released program judged it (its corner zone over three).
 - `fn quarter_kept(state: &ToolState, place: Point2) -> ToolState` - The state with the quarter `place` a click fixes kept in the corner that followed the pointer, where that corner is a crossing: its two sides, the last values of the set, stand at the place from now on, so the corner keeps its quarter when a later click names another corner and the pointer no longer steers it.
 
-## `qymcad_sketch::edit::corner::fillet_all`
-
-Fillet all corners: a shape clicked or selected, every corner of it rounded by one radius, the corners drawn as
-
-- `struct FilletAll` - Fillet all corners.
-- `impl EditHooks for FilletAll`
-  - `fn spec(&self) -> &ToolSpec`
-  - `fn keyboard_at_box(&self) -> BoxKeyboard`
-  - `fn back(&self, state: &ToolState) -> qymcad_tool::Back`
-  - `fn done(&self, state: &ToolState, sketch: &SketchRec, read: &ToolRead<'_>) -> Option<Notice>`
-  - `fn cancelled(&self) -> Option<Notice>` - Esc or Cancel lets the tool go in words.
-  - `fn hit(&self, state: &ToolState, pick: &Pick, sketch: &SketchRec) -> HitAnswer` - A click on a curve takes the shape it belongs to, in place of the one held.
-  - `fn request(&self, state: &ToolState, sketch: &SketchRec, _read: &ToolRead<'_>) -> Draft`
-  - `fn inputs(&self, state: &ToolState, sketch: &SketchRec, read: &ToolRead<'_>) -> OverlayList` - Every corner of the shape as the radius would round it, drawn in the colour of what is fixed.
-  - `fn readouts(&self, state: &ToolState, sketch: &SketchRec) -> Vec<OptionWords>` - How many corners the shape held has, said in the box under the radius, as the released box counted its set ("Corners in the set: 4 (Enter rounds them all together)").
-  - `fn frame(&self) -> Option<&dyn FrameHooks>`
-- `impl FrameHooks for FilletAll`
-  - `fn missed(&self, _state: &ToolState) -> Option<Refusal>` - A click off every shape is refused in the tool's own words.
-- `impl FilletAll`
-  - `fn cut(state: &ToolState, sketch: &SketchRec) -> Result<CornerCut, Wanted>` - The cut of every corner of the shape held by the radius typed, or what it waits for.
-- `fn shape_corners(sketch: &SketchRec, start: &[Id<EntityRec>]) -> Vec<Id<SketchPointRec>>` - The corners of the shapes the curves belong to: the curves joined end to end with them by the rule of the operation's corners ([`qymcad_ops::curves_ending_at`]: a spline and an ellipse arc are sides, a construction line is none), and every point where two of those curves meet.
-- `pub(super) fn fillet_all() -> Result<Built, KitFault>` - Fillet all corners: a shape clicked or selected, one radius for every corner of it.
-
 ## `qymcad_sketch::edit::corner::pair`
 
 The pair of curves a corner stands between: the end they share, where the corner of two curves that do not meet is
@@ -910,13 +888,24 @@ The arc of a rounded corner reopened: a double click on it opens the fillet with
 - `pub(super) fn resized(state: &ToolState, at: CornerAt) -> Draft` - The size typed sizes the rounding; Enter with nothing typed leaves it as it stands.
 - `pub(super) fn reopened(spec: &ToolSpec, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - THE ARC OF A ROUNDED CORNER REOPENED: the box of its size at the arc, its radius read from the dimension it keeps (or as it stands), the way of the rounding by the radius.
 
+## `qymcad_sketch::edit::corner::whole`
+
+EVERY CORNER OF A SHAPE AT ONCE, by the tick "All corners" of the fillet and the chamfer: a curve clicked, or
+
+- `pub(super) const ALL_CORNERS: SwitchKey` - The tick that takes every corner of the shape a curve belongs to.
+- `pub(super) fn all_corners_switch() -> SwitchSpec` - The tick, off on a first take, then as the last use left it.
+- `pub(super) fn takes_whole_shapes(state: &ToolState) -> bool` - Whether the tick is on.
+- `pub(super) fn corners_of_shapes(values: &[SlotValue], sketch: &SketchRec) -> Vec<SlotValue>` - The corners of the shapes the curves `values` name belong to - a curve, or a point the curves of a shape end at - each as a point of the set; empty when they name no curve or their shapes have no corner.
+- `pub(super) fn shape_under(state: &ToolState, at: &Pick, sketch: &SketchRec) -> Option<CornerSet>` - The corners of the shape under the pointer while the tick is on, as one set for the preview to draw: what a click there would take.
+- `pub(super) fn whole_shapes(state: ToolState, sketch: &SketchRec) -> ToolState` - The state with the curves of its set put in for every corner of their shapes, when the tick is on and they make any; else as it is.
+- `fn shape_corners(sketch: &SketchRec, start: &[Id<EntityRec>]) -> Vec<Id<SketchPointRec>>` - The corners of the shapes the curves belong to: the curves joined end to end with them by the rule of the operation's corners ([`qymcad_ops::curves_ending_at`]: a spline and an ellipse arc are sides, a construction line is none), and every point where two of those curves meet.
+
 ## `qymcad_sketch::edit::corner`
 
-The corners of a sketch: rounded (corner fillet), bevelled (corner chamfer), and every corner of a shape rounded at
+The corners of a sketch: rounded (corner fillet) and bevelled (corner chamfer), a corner at a time or, with "All
 
 - `const CORNERS: SlotKey` - The corners picked.
 - `const SIDE: SlotKey` - The side of a corner that follows the pointer: the empty sheet wanted until a click fixes it.
-- `const SHAPE: SlotKey` - The shape whose every corner is rounded.
 - `const RADIUS: FieldKey` - The radius of a rounding; each field's code is the input the operation refuses that size at.
 - `const CHORD: FieldKey` - The chord of a rounding.
 - `const ARC: FieldKey` - The length of the arc of a rounding.
@@ -988,7 +977,7 @@ The corners of a sketch: rounded (corner fillet), bevelled (corner chamfer), and
   - `fn inputs(&self, state: &ToolState, sketch: &SketchRec, read: &ToolRead<'_>) -> OverlayList`
 - `fn fillet() -> Result<Built, KitFault>` - The corner fillet: one radius, chord or arc length for the set of corners picked.
 - `fn corner_contract(spec: &ToolSpec, undo: Key, outcome: &Outcome) -> Result<qymcad_tool::ToolContract, KitFault>` - The contract both corner tools start from: the corner of the fixture named by a click on its side, no click refused, the size fields hidden until a corner is held (their values checked in the mode cases that show them).
-- `pub(super) fn tools() -> Vec<Result<Built, KitFault>>` - The three tools of the module.
+- `pub(super) fn tools() -> Vec<Result<Built, KitFault>>` - The two tools of the module.
 
 ## `qymcad_sketch::edit::corner_zone`
 
@@ -1164,7 +1153,7 @@ The mirror of curves and of points standing alone in a sketch: what is reflected
 
 ## `qymcad_sketch::edit`
 
-The editing tools of a sketch: trim (a click, or a fence across curves), extend, break, corner fillet, corner
+The editing tools of a sketch: trim (a click, or a fence across curves), extend, break, corner fillet and corner
 
 - `pub(crate) fn tools() -> Result<ToolGroup, KitFault>` - The editing tools and their contracts.
 
@@ -1217,14 +1206,24 @@ The patterns of curves in a sketch: a row (or, with the second direction switche
 - `const SOURCE: SlotKey` - What is copied.
 - `const CENTRE: SlotKey` - The centre a circular pattern turns about.
 - `const COUNT: FieldKey` - How many, the source counted: along the first direction, or around.
-- `const STEP_X: FieldKey` - The step along X of the first direction.
-- `const STEP_Y: FieldKey` - The step along Y of the first direction.
+- `const SPACING: FieldKey` - The distance between copies along the first direction.
+- `const ANGLE: FieldKey` - The angle of the first direction from what it is measured from.
 - `const SECOND: SwitchKey` - Whether a linear pattern lays rows along a second direction too: a grid.
 - `const SECOND_COUNT: FieldKey` - How many along the second direction.
-- `const SECOND_X: FieldKey` - The step along X of the second direction.
-- `const SECOND_Y: FieldKey` - The step along Y of the second direction.
+- `const SECOND_SPACING: FieldKey` - The distance between copies along the second direction.
+- `const SECOND_ANGLE: FieldKey` - The angle of the second direction from what it is measured from.
 - `const TOTAL: FieldKey` - The angle the copies spread over.
-- `static LINEAR_NUMBERS: [Referable; 6]` - The numbers of a linear pattern, each with its "ref.": the count and the steps of both directions.
+- `const FROM_X: ChoiceKey` - The choice of a direction measured from the sketch's X axis.
+- `const FROM_Y: ChoiceKey` - The choice of a direction measured from the sketch's Y axis.
+- `const FROM_LINE: ChoiceKey` - The choice of a direction measured from a line of the sketch, picked in it.
+- `static LINEAR_NUMBERS: [Referable; 6]` - The numbers of a linear pattern, each with its "ref.": the count, the spacing and the angle of both directions.
+- `struct RowKeys` - What one direction of a linear pattern is written with besides its numbers: what its angle is measured from, the line it is measured from when that is a line, and the switch that runs it the other way.
+- `impl RowKeys`
+  - `fn used(&self, state: &ToolState) -> bool` - Whether the direction is in use.
+- `const FIRST_ROW: RowKeys` - The first direction.
+- `const SECOND_ROW: RowKeys` - The second direction.
+- `const SPACING_FIRST: f64` - The spacing of a fresh take: 20 sketch units, along both directions.
+- `const SECOND_ANGLE_FIRST: f64` - The angle of the second direction on a fresh take: square to the first, so a grid opens as rows and columns.
 - `static CIRCULAR_NUMBERS: [Referable; 2]` - The numbers of a circular pattern, each with its "ref.": the count and the angle.
 - `const SECOND_ROWS: f64` - The count a second direction is switched on with: two rows, the least that makes a grid.
 - `const LINE_AND_AXIS: &str` - The fixture of both patterns: a line from (10, 5) to (30, 25), picked, and an upright line from (0, -20) to (0, 20).
@@ -1245,12 +1244,17 @@ The patterns of curves in a sketch: a row (or, with the second direction switche
   - `fn cancelled(&self) -> Option<Notice>`
   - `fn box_cancel(&self) -> BoxCancel` - Cancel puts the pattern down at once, saying so, as the released pattern's Cancel did; Esc steps back a pick.
   - `fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - A pattern of this tool's layout reopened by its record or by any copy it laid: its values read back, what it copies into the slot, the second direction of a grid switched on, the centre of a circular one into its slot.
-- `fn linear(state: &ToolState) -> Result<PatternLayout, Wanted>` - The layout of a row, or of a grid when the second direction is on.
+- `fn reopen_row(row: &RowKeys, direction: &RowDirection, state: &mut ToolState, sketch: &SketchRec)` - What a direction is measured from and its way read back into the box of a pattern reopened; a line no longer a line of the sketch is not put back, so the direction waits for a line again.
+- `fn linear(state: &ToolState, sketch: &SketchRec) -> Result<PatternLayout, Wanted>` - The layout of a row, or of a grid when the second direction is on.
+- `fn row_by(row: &RowKeys, state: &ToolState, sketch: &SketchRec) -> Result<PatternRowBy, Wanted>` - One direction as the box holds it: its numbers, what it is measured from, and its way.
+- `fn line_of(value: &SlotValue, sketch: &SketchRec) -> Option<Id<EntityRec>>` - The line of the sketch a value names, when it names a straight line.
+- `fn waits_for_line(row: &RowKeys, state: &ToolState, sketch: &SketchRec) -> bool` - Whether a direction is used and measured from a line it does not hold yet.
 - `fn number(key: FieldKey, caption: Key, of: PatternField, first: f64, shown: Shown) -> FieldSpec` - A number of a pattern, in the box: `first` on the first take, then what the last take of the tool left, as the released pattern kept its counts and steps in the settings of the tool.
 - `fn pattern_spec(tool: SketchTool) -> Result<ToolSpec, KitFault>` - The spec both pattern tools start from: what is copied, Enter lays it, the tool is put down.
 - `fn count_field() -> FieldSpec` - The count both layouts have: three, the source counted.
 - `fn cases(spec: &ToolSpec, outcome: &Outcome) -> Vec<FieldCase>` - The cases of the typical values: each number as the box opens with it lays the pattern of the ordinary clicks (every field of a pattern opens with a number of its own).
-- `fn directions_layout() -> BoxLayout` - The directions of the pattern in its box ([`pattern_directions`]): its copies and its steps along X and Y, the first open, the second folded and off until its title is pressed.
+- `fn directions_layout() -> BoxLayout` - The directions of the pattern in its box ([`pattern_directions`]): what each is measured from, its copies, its spacing, its angle and its way, the first open, the second folded and off until its title is pressed.
+- `fn row_controls(row: &RowKeys, used: &Shown, spec: &mut ToolSpec)` - What a direction is measured from, its line and its way: a mode of three choices, the line waited for while it is chosen, and the switch that runs it the other way.
 - `fn number_switches(numbers: &[Referable]) -> Vec<SwitchSpec>` - The "ref." of each number of `numbers`, shown while a pattern is laid and while it is edited reopened.
 - `fn linear_tool() -> Result<Built, KitFault>` - The linear pattern: a row of copies, and a grid when its second direction is switched on; the second direction's count and steps stand in the box only while it is on.
 - `fn reopened_count() -> Vec<FieldCase>` - The count of the pattern the ordinary clicks laid, typed again on the reopened record: four, so three copies of the line stand beside the source and the upright line.

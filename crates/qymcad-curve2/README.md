@@ -10,7 +10,7 @@ Plane geometry of sketches, profiles and drawings: one exact curve type and one 
 - `Curve::at`, `Curve::tangent`, `Curve::velocity`, `Curve::acceleration`, `Curve::range`, `Curve::ends`, `Curve::held`, `Curve::is_closed`, `Curve::is_finite` - points, tangents and derivatives along a curve
 - `Curve::length`, `Curve::polyline` - the length, and the points laid within a sag (`tol::sag_for_radius`)
 - `Curve::piece`, `Curve::reversed`, `Curve::mapped`, `Curve::scaled` - a piece between two parameters, the curve run the other way, taken through a `Map2`, scaled about a point
-- `Curve::nearest`, `At`, `Curve::quadrants`, `Curve::half_way`, `Curve::lies_along`, `Curve::touching_share` - the nearest place to a point, the quadrant points, the middle by length, whether one curve lies along another
+- `Curve::nearest`, `At`, `Curve::quadrants`, `Curve::half_way`, `Curve::at_length`, `Curve::lies_along`, `Curve::touching_share` - the nearest place to a point, the quadrant points, the middle by length and the place at any length along, whether one curve lies along another
 - `Curve::meet`, `Curve::meet_itself`, `meetings_among`, `MeetReach`, `Meeting`, `ListedMeeting` - the one intersection engine; regions, trim, corners, offsets and snapping all use it
 - `Curve::way_on`, `Curve::stretched`, `End` - the way a curve goes on past an end, and the curve stretched to meet another
 - `Curve::halves_at`, `Curve::halves_leaving`, `Half` - the pieces of a curve leaving a crossing, as a cut there leaves them
@@ -26,7 +26,7 @@ Plane geometry of sketches, profiles and drawings: one exact curve type and one 
 - `BSpline::knots`, `BSpline::poles`, `BSpline::inner_knots`, `BSpline::spans`, `BSpline::derivatives`, `Derivatives` - what a spline holds and its first two derivatives
 - `Map2::shift`, `Map2::turn`, `Map2::mirror`, `Map2::then`, `Map2::inverse`, `Map2::point`, `Map2::vector`, `Map2::handedness` - a rigid map of the plane
 - `Contour::new`, `TaggedEdge`, `Closure`, `Winding`, `Contour::edges`, `Contour::closure`, `Contour::canonical`, `Contour::transformed` - a chain of exact curves with a tag per edge, turned to a winding or carried by a map
-- `Contour::signed_area`, `Contour::centroid`, `Contour::bounds`, `Contour::length`, `Contour::contains`, `Contour::points`, `Contour::as_circle` - what is read off a contour
+- `Contour::signed_area`, `Contour::centroid`, `Contour::bounds`, `Contour::length`, `Contour::contains`, `Contour::points`, `Contour::as_circle`, `Contour::at_length`, `Station` - what is read off a contour, and the place at a length along it
 - `Contour::of_bulges`, `Contour::bulges`, `Bulge` - a contour from a bulge polyline and back
 - `arrange::regions`, `arrange::regions_laid`, `arrange::walked`, `arrange::tied`, `arrange::TaggedCurve`, `arrange::Region` - THE regions a set of curves encloses, the walks round the faces, the curves tied to a group, and the curves drawn again on top of others (`Regions::covered`)
 - `arrange::KeptArrangement`, `KeptArrangement::regions_laid`, `KeptArrangement::changed_groups` - the regions of a drawing found again and again, bit for bit what `regions_laid` answers: each group of curves no other meets cut and walked again only where its curves changed; `KeptArrangement::changed_groups` - the curves tied to what changed since the drawing before, from the groups kept, what `tied` gives, the pairs of boxes tried only round what changed

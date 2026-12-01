@@ -7,12 +7,12 @@
 use qymcad_doc::{EntityKind, EntityRec, Id, SketchRec};
 use qymcad_math::{Point2, Vec2};
 use qymcad_ops::{
-    CircleBy, ItemTransform, LinearLayout, MirrorAbout, MirrorItems, OpRequest, PatternAt, PatternLayout, PatternRowBy,
-    Shape, SketchOp, SketchPattern, Spot,
+    CircleBy, ItemTransform, LinearLayout, MirrorAbout, MirrorItems, OpRequest, PatternAt, PatternLayout, Shape,
+    SketchOp, SketchPattern, Spot,
 };
 
 use crate::bench::{Bench, curves, points};
-use crate::kit::{Leg, SAME, lines, lit, transformed};
+use crate::kit::{Leg, SAME, lines, lit, row_by_step, transformed};
 
 /// A circle of R1 about the origin in a fresh sketch: the bench, the sketch and the circle.
 struct Source {
@@ -29,11 +29,6 @@ fn source(name: &str) -> Source {
         Shape::Circle(CircleBy::Centre { centre: Spot::At(Point2::ORIGIN), rim: Point2 { x: 1.0, y: 0.0 } }),
     ))[0];
     Source { bench, sketch, circle }
-}
-
-/// A row of `count` copies `step` apart.
-fn row(count: f64, step: Vec2) -> PatternRowBy {
-    PatternRowBy { count: lit(count), step_x: lit(step.x), step_y: lit(step.y) }
 }
 
 /// The centres of the circles of `sketch`.
@@ -53,8 +48,10 @@ fn about(bench: &Bench, sketch: Id<SketchRec>, at: Point2) -> bool {
 #[test]
 fn a_grid_of_three_by_two_lays_five_copies() {
     let Source { mut bench, sketch, circle } = source("ported-patterns-grid");
-    let layout =
-        LinearLayout { first: row(3.0, Vec2 { x: 5.0, y: 0.0 }), second: Some(row(2.0, Vec2 { x: 0.0, y: 4.0 })) };
+    let layout = LinearLayout {
+        first: row_by_step(3.0, Vec2 { x: 5.0, y: 0.0 }),
+        second: Some(row_by_step(2.0, Vec2 { x: 0.0, y: 4.0 })),
+    };
     bench.run(&OpRequest::Sketch(SketchOp::Pattern(SketchPattern {
         sketch,
         pattern: None,
@@ -79,7 +76,7 @@ fn a_grid_of_three_by_two_lays_five_copies() {
 fn a_pattern_edited_lays_its_copies_again_and_deleted_leaves_the_source() {
     let Source { mut bench, sketch, circle } = source("ported-patterns-edited");
     let laid = |pattern, count| {
-        let layout = LinearLayout { first: row(count, Vec2 { x: 5.0, y: 0.0 }), second: None };
+        let layout = LinearLayout { first: row_by_step(count, Vec2 { x: 5.0, y: 0.0 }), second: None };
         OpRequest::Sketch(SketchOp::Pattern(SketchPattern {
             sketch,
             pattern,
@@ -152,7 +149,7 @@ fn a_point_standing_alone_is_patterned_edited_and_taken_back() {
     let made = bench.draw(sketch, Shape::Point(Spot::At(Point2 { x: 10.0, y: 5.0 })));
     let point = points(&made)[0];
     let laid = |pattern, count| {
-        let layout = LinearLayout { first: row(count, Vec2 { x: 5.0, y: 0.0 }), second: None };
+        let layout = LinearLayout { first: row_by_step(count, Vec2 { x: 5.0, y: 0.0 }), second: None };
         OpRequest::Sketch(SketchOp::Pattern(SketchPattern {
             sketch,
             pattern,
@@ -217,7 +214,7 @@ fn a_pattern_of_a_slot_repeats_no_constraint() {
         source,
         points: Vec::new(),
         layout: PatternLayout::Linear(Box::new(LinearLayout {
-            first: row(2.0, Vec2 { x: 0.0, y: 20.0 }),
+            first: row_by_step(2.0, Vec2 { x: 0.0, y: 20.0 }),
             second: None,
         })),
     })));
@@ -277,7 +274,7 @@ fn a_copy_of_a_slot_sized_on_its_second_end_follows_its_source() {
         source,
         points: Vec::new(),
         layout: PatternLayout::Linear(Box::new(LinearLayout {
-            first: row(2.0, Vec2 { x: 0.0, y: 20.0 }),
+            first: row_by_step(2.0, Vec2 { x: 0.0, y: 20.0 }),
             second: None,
         })),
     })));
@@ -458,7 +455,7 @@ fn the_copies_of_a_pattern_follow_their_source_and_lead_it() {
     let mut bench = Bench::new("ported-pattern-follows");
     let sketch = bench.sketch();
     let line = lines(&mut bench, sketch, &[Leg { from: Point2::ORIGIN, to: Point2 { x: 10.0, y: 0.0 } }])[0];
-    let layout = LinearLayout { first: row(3.0, Vec2 { x: 0.0, y: 10.0 }), second: None };
+    let layout = LinearLayout { first: row_by_step(3.0, Vec2 { x: 0.0, y: 10.0 }), second: None };
     bench.run(&OpRequest::Sketch(SketchOp::Pattern(SketchPattern {
         sketch,
         pattern: None,
@@ -520,7 +517,7 @@ fn a_size_typed_for_a_copy_sizes_its_source_and_every_copy() {
         source: vec![circle],
         points: Vec::new(),
         layout: PatternLayout::Linear(Box::new(LinearLayout {
-            first: row(3.0, Vec2 { x: 10.0, y: 0.0 }),
+            first: row_by_step(3.0, Vec2 { x: 10.0, y: 0.0 }),
             second: None,
         })),
     })));
@@ -556,4 +553,108 @@ fn a_size_typed_for_a_copy_sizes_its_source_and_every_copy() {
             && radii.iter().all(|r| (r - 3.0).abs() < 1e-6),
         "the source reads {source_reads:?}, the circles stand at radii {radii:?}"
     );
+}
+
+/// Which rows of a grid stand on the slanted line.
+#[derive(Clone, Copy, Debug)]
+enum OnLine {
+    First,
+    Second,
+    Both,
+}
+
+/// How the angle of a row on the line is written.
+#[derive(Clone, Copy, Debug)]
+enum Written {
+    Number,
+    Formula,
+}
+
+/// What every row of the pattern of `sketch` is measured from, first row first.
+fn rows_from(bench: &Bench, sketch: Id<SketchRec>) -> Vec<qymcad_doc::RowFrom> {
+    let held = bench.sketch_held(sketch);
+    held.patterns
+        .iter()
+        .flat_map(|p| match &p.kind {
+            qymcad_doc::PatternKind::Linear(linear) => std::iter::once(linear.first.direction.from)
+                .chain(linear.second.iter().map(|r| r.direction.from))
+                .collect(),
+            qymcad_doc::PatternKind::Circular(_) | qymcad_doc::PatternKind::Mirror(_) => Vec::new(),
+        })
+        .collect()
+}
+
+/// Whether the circles of `sketch` stand where `due` are, in any order.
+fn stand_at(bench: &Bench, sketch: Id<SketchRec>, due: &[Point2]) -> bool {
+    let now = centres(bench, sketch);
+    now.len() == due.len() && due.iter().all(|d| now.iter().any(|c| c.distance(*d) < SAME))
+}
+
+/// A ROW ON A LINE A DELETE TAKES LETS GO OF THE LINE AND ITS COPIES STAND: a circle laid in a grid of 2 by 2 whose
+/// first, second or both rows are measured from a slanted line (3, 4 long, from (10, 0)), at 10 deg from it written as
+/// a number or as a formula; the line deleted - every copy stands where it stood and the rows on the line are measured
+/// from the X axis; undone - the rows stand on the line again; redone - on the X axis again, the copies unmoved.
+#[test]
+fn a_row_on_a_line_a_delete_takes_lets_go_of_it_and_its_copies_stand() {
+    let mut faults = Vec::new();
+    for on in [OnLine::First, OnLine::Second, OnLine::Both] {
+        for written in [Written::Number, Written::Formula] {
+            let Source { mut bench, sketch, circle } = source("ported-patterns-row-line");
+            let line =
+                lines(&mut bench, sketch, &[Leg { from: Point2 { x: 10.0, y: 0.0 }, to: Point2 { x: 13.0, y: 4.0 } }])
+                    [0];
+            let angle = match written {
+                Written::Number => lit(10.0),
+                Written::Formula => crate::kit::formula("5 + 5"),
+            };
+            let row = |from: qymcad_doc::RowFrom, angle: qymcad_doc::ValueInput| qymcad_ops::PatternRowBy {
+                count: lit(2.0),
+                spacing: lit(5.0),
+                direction: qymcad_ops::RowDirectionBy { from, angle, way: qymcad_doc::RowWay::Along },
+            };
+            let on_line = |row_on: bool, axis: qymcad_doc::RowFrom| {
+                if row_on { row(qymcad_doc::RowFrom::Line(line), angle.clone()) } else { row(axis, lit(0.0)) }
+            };
+            let first = on_line(matches!(on, OnLine::First | OnLine::Both), qymcad_doc::RowFrom::AxisX);
+            let second = on_line(matches!(on, OnLine::Second | OnLine::Both), qymcad_doc::RowFrom::AxisY);
+            bench.run(&OpRequest::Sketch(SketchOp::Pattern(SketchPattern {
+                sketch,
+                pattern: None,
+                source: vec![circle],
+                points: Vec::new(),
+                layout: PatternLayout::Linear(Box::new(LinearLayout { first, second: Some(second) })),
+            })));
+            bench.settle();
+            let laid = centres(&bench, sketch);
+            let gone = qymcad_ops::SketchItems { entities: vec![line], ..qymcad_ops::SketchItems::default() };
+            let _deleted =
+                bench.run(&OpRequest::Sketch(SketchOp::DeleteItems(qymcad_ops::DeleteItems { sketch, items: gone })));
+            bench.settle();
+            let after = centres(&bench, sketch);
+            let on_axes = rows_from(&bench, sketch).iter().all(|f| !matches!(f, qymcad_doc::RowFrom::Line(_)));
+            if laid.len() != 4 || !stand_at(&bench, sketch, &laid) || !on_axes {
+                faults.push(format!(
+                    "{on:?} {written:?} deleted: {laid:?} -> {after:?}, rows {:?}",
+                    rows_from(&bench, sketch)
+                ));
+            }
+            bench.undo_steps(1);
+            bench.settle();
+            let back = rows_from(&bench, sketch).iter().any(|f| matches!(f, qymcad_doc::RowFrom::Line(_)));
+            if !back || !stand_at(&bench, sketch, &laid) {
+                faults.push(format!("{on:?} {written:?} undone: rows {:?}", rows_from(&bench, sketch)));
+            }
+            bench.redo_steps(1);
+            bench.settle();
+            let again = rows_from(&bench, sketch).iter().all(|f| !matches!(f, qymcad_doc::RowFrom::Line(_)));
+            if !again || !stand_at(&bench, sketch, &laid) {
+                faults.push(format!(
+                    "{on:?} {written:?} redone: rows {:?}, {:?}",
+                    rows_from(&bench, sketch),
+                    centres(&bench, sketch)
+                ));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

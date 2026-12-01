@@ -282,11 +282,13 @@ fn other(side: Lit) -> Lit {
 fn plus(input: &ValueInput, by: f64, shown: Shown) -> Option<ValueInput> {
     match input {
         ValueInput::Literal(number) => Some(ValueInput::Literal(shown.of(number + by))),
-        ValueInput::Formula(formula) => {
-            let moved = formula.plus_literal(shown.rounded(by))?;
+        ValueInput::Formula(_) => match input.plus(shown.rounded(by))? {
             // a formula that folds into a number is that number, rounded as the field shows it
-            Some(moved.as_literal().map_or(ValueInput::Formula(moved), |number| ValueInput::Literal(shown.of(number))))
-        }
+            ValueInput::Formula(moved) => Some(
+                moved.as_literal().map_or(ValueInput::Formula(moved), |number| ValueInput::Literal(shown.of(number))),
+            ),
+            literal @ ValueInput::Literal(_) => Some(literal),
+        },
     }
 }
 

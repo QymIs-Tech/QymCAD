@@ -599,3 +599,30 @@ fn an_arc_from_its_ends_turns_its_way_and_closed_on_itself_is_the_whole_circle()
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+#[test]
+fn a_place_at_a_length_is_that_far_along_every_curve() {
+    let mut failures = Vec::new();
+    for case in cases() {
+        let c = &case.curve;
+        let total = c.length();
+        let range = c.range();
+        for share in [0.0, 0.1, 0.37, 0.5, 0.9, 1.0] {
+            let along = share * total;
+            let Some(at) = c.at_length(along) else {
+                failures.push(format!("{}: no place {along} along of {total}", case.name));
+                continue;
+            };
+            let measured = if at.t <= range.from { 0.0 } else { c.piece(Span { from: range.from, to: at.t }).length() };
+            let on = c.at(at.t).distance(at.point);
+            // measured by the exact length of the piece, not by the laid points the place is found on
+            if (measured - along).abs() > tol::SAG_MAX.mm || on > tol::SAME_POINT.mm {
+                failures.push(format!("{}: {along} asked, {measured} found", case.name));
+            }
+        }
+        if c.at_length(total * 1.01 + 1.0).is_some() || c.at_length(-1.0).is_some() {
+            failures.push(format!("{}: a place off the curve answered", case.name));
+        }
+    }
+    report(&failures);
+}

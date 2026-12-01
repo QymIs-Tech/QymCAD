@@ -526,8 +526,10 @@ interface types {
     variant pattern-field {
         count,
         second-count,
-        step(axis2),
-        second-step(axis2),
+        spacing,
+        angle,
+        second-spacing,
+        second-angle,
         total-angle,
     }
 

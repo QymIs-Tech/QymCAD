@@ -15,6 +15,8 @@ sk-angle-pick-end = The vertex is picked — click point C
 sk-paste-nothing-held = There is nothing to paste: copy sketch geometry first
 # Linear pattern: the switch that adds a second row direction.
 sk-pattern-second-direction = Second direction
+sk-pattern-along-line = Along a line
+sk-pattern-pick-line = Select a line for the direction
 # The caption of a dimension drawn on the sheet: a length, a radius, a diameter, an angle, a gap between the edges of
 # two circles; a reference dimension shows its caption in brackets.
 sk-dim-caption-length = { $value }

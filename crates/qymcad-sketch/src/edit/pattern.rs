@@ -7,18 +7,23 @@
 //! left; the released program kept one set for both, so a count laid by one opened the other on it, and here each
 //! keeps its own. The one job owned here: the two pattern tools, their specs, hooks, reopen and contracts.
 
-use qymcad_doc::{AnyId, Axis2, PatternField, PatternKind, Refusal, SketchItemKind, SketchRec};
+use qymcad_doc::{
+    AnyId, EntityKind, EntityRec, Id, ItemRef, PatternField, PatternKind, Refusal, RowDirection, RowFrom, RowWay,
+    SketchItemKind, SketchRec,
+};
 use qymcad_math::Point2;
 use qymcad_notice::Notice;
-use qymcad_ops::{LinearLayout, PatternLayout, PatternRowBy, SketchOp, SketchPattern};
+use qymcad_ops::{LinearLayout, PatternLayout, PatternRowBy, RowDirectionBy, SketchOp, SketchPattern};
 use qymcad_phrase::{Key, MessageKey, Phrase, key};
 use qymcad_pick::SketchKind;
+use qymcad_select::Picked;
 use qymcad_tool::{
-    AfterApply, Aim, Back, BoxCancel, BoxLayout, BoxPlace, BoxSection, Condition, ContractPoint, Draft, Ends,
-    FieldAnchor, FieldCase, FieldDefault, FieldKey, FieldSpec, Flow, FrameHooks, HitAnswer, Lit, ModeOutcome,
-    NameReach, Need, OpField, Opens, Outcome, PatternDirection, Pick, PreviewKind, Remember, ReopenTarget, Reopens,
-    SheetPoint, Shown, SketchReopen, Skip, SkipWhy, SlotFill, SlotKey, SlotPut, SlotValue, SwitchCase, SwitchIs,
-    SwitchKey, SwitchSpec, Takes, TakesBefore, ToolRead, ToolSpec, ToolState, Wanted, code, pattern_directions, usual,
+    AfterApply, Aim, Back, BoxCancel, BoxLayout, BoxOption, BoxPlace, BoxRow, BoxSection, ChoiceKey, Condition,
+    ContractPoint, Draft, Ends, FieldAnchor, FieldCase, FieldDefault, FieldKey, FieldSpec, Flow, FrameHooks,
+    GroupPlace, HitAnswer, Lit, ModeCase, ModeGroup, ModeIs, ModeKey, ModeOutcome, NameReach, Need, OpField, Opens,
+    Outcome, PatternDirection, Pick, PreviewKind, RefusalKind, Remember, ReopenTarget, Reopens, SheetPoint, Shown,
+    SketchReopen, Skip, SkipWhy, SlotFill, SlotKey, SlotPut, SlotSpec, SlotValue, SwitchCase, SwitchIs, SwitchKey,
+    SwitchSpec, Takes, TakesBefore, ToolRead, ToolSpec, ToolState, Wanted, code, pattern_directions, usual,
 };
 
 use super::kit::{
@@ -26,10 +31,11 @@ use super::kit::{
     field, kept, lone_held, lone_point_at, named, place_of, reopened_pattern, sketch_draft, slot, source_values, value,
 };
 use crate::common::{
-    Counted, EmptySheet, Referable, fixture, lock_switched, missed_at, sheet_point, sheet_wants, told, whole_figures,
+    Counted, EmptySheet, Referable, curve_of, fixture, lock_switched, missed_at, sheet_point, sheet_wants, told,
+    whole_figures,
 };
 use crate::names::SketchTool;
-use qymcad_tool::kit::KitFault;
+use qymcad_tool::kit::{KitFault, choice};
 
 /// What is copied.
 const SOURCE: SlotKey = SlotKey::of(code!("source"));
@@ -37,30 +43,91 @@ const SOURCE: SlotKey = SlotKey::of(code!("source"));
 const CENTRE: SlotKey = SlotKey::of(code!("centre"));
 /// How many, the source counted: along the first direction, or around.
 const COUNT: FieldKey = FieldKey::of(code!("count"));
-/// The step along X of the first direction.
-const STEP_X: FieldKey = FieldKey::of(code!("step-x"));
-/// The step along Y of the first direction.
-const STEP_Y: FieldKey = FieldKey::of(code!("step-y"));
+/// The distance between copies along the first direction.
+const SPACING: FieldKey = FieldKey::of(code!("spacing"));
+/// The angle of the first direction from what it is measured from.
+const ANGLE: FieldKey = FieldKey::of(code!("angle"));
 /// Whether a linear pattern lays rows along a second direction too: a grid.
 const SECOND: SwitchKey = SwitchKey::of(code!("second-direction"));
 /// How many along the second direction.
 const SECOND_COUNT: FieldKey = FieldKey::of(code!("second-count"));
-/// The step along X of the second direction.
-const SECOND_X: FieldKey = FieldKey::of(code!("second-step-x"));
-/// The step along Y of the second direction.
-const SECOND_Y: FieldKey = FieldKey::of(code!("second-step-y"));
+/// The distance between copies along the second direction.
+const SECOND_SPACING: FieldKey = FieldKey::of(code!("second-spacing"));
+/// The angle of the second direction from what it is measured from.
+const SECOND_ANGLE: FieldKey = FieldKey::of(code!("second-angle"));
 /// The angle the copies spread over.
 const TOTAL: FieldKey = FieldKey::of(code!("total-angle"));
 
-/// The numbers of a linear pattern, each with its "ref.": the count and the steps of both directions.
+/// The choice of a direction measured from the sketch's X axis.
+const FROM_X: ChoiceKey = ChoiceKey::of(code!("x"));
+/// The choice of a direction measured from the sketch's Y axis.
+const FROM_Y: ChoiceKey = ChoiceKey::of(code!("y"));
+/// The choice of a direction measured from a line of the sketch, picked in it.
+const FROM_LINE: ChoiceKey = ChoiceKey::of(code!("line"));
+
+/// The numbers of a linear pattern, each with its "ref.": the count, the spacing and the angle of both directions.
 static LINEAR_NUMBERS: [Referable; 6] = [
     Referable { field: COUNT, switch: SwitchKey::of(code!("count-ref")) },
-    Referable { field: STEP_X, switch: SwitchKey::of(code!("step-x-ref")) },
-    Referable { field: STEP_Y, switch: SwitchKey::of(code!("step-y-ref")) },
+    Referable { field: SPACING, switch: SwitchKey::of(code!("spacing-ref")) },
+    Referable { field: ANGLE, switch: SwitchKey::of(code!("angle-ref")) },
     Referable { field: SECOND_COUNT, switch: SwitchKey::of(code!("second-count-ref")) },
-    Referable { field: SECOND_X, switch: SwitchKey::of(code!("second-step-x-ref")) },
-    Referable { field: SECOND_Y, switch: SwitchKey::of(code!("second-step-y-ref")) },
+    Referable { field: SECOND_SPACING, switch: SwitchKey::of(code!("second-spacing-ref")) },
+    Referable { field: SECOND_ANGLE, switch: SwitchKey::of(code!("second-angle-ref")) },
 ];
+
+/// What one direction of a linear pattern is written with besides its numbers: what its angle is measured from, the
+/// line it is measured from when that is a line, and the switch that runs it the other way.
+struct RowKeys {
+    /// The mode of what it is measured from: the X axis, the Y axis or a line.
+    from: ModeKey,
+    /// The line it is measured from.
+    line: SlotKey,
+    /// Runs it against its direction.
+    flip: SwitchKey,
+    /// Its count.
+    count: FieldKey,
+    /// Its spacing.
+    spacing: FieldKey,
+    /// Its angle.
+    angle: FieldKey,
+    /// The switch that puts it in use; `None` for the first, always in use.
+    on: Option<SwitchKey>,
+}
+
+impl RowKeys {
+    /// Whether the direction is in use.
+    fn used(&self, state: &ToolState) -> bool {
+        self.on.as_ref().is_none_or(|on| state.lit(on) == Lit::On)
+    }
+}
+
+/// The first direction.
+const FIRST_ROW: RowKeys = RowKeys {
+    from: ModeKey::of(code!("from")),
+    line: SlotKey::of(code!("line")),
+    flip: SwitchKey::of(code!("flip")),
+    count: COUNT,
+    spacing: SPACING,
+    angle: ANGLE,
+    on: None,
+};
+
+/// The second direction.
+const SECOND_ROW: RowKeys = RowKeys {
+    from: ModeKey::of(code!("second-from")),
+    line: SlotKey::of(code!("second-line")),
+    flip: SwitchKey::of(code!("second-flip")),
+    count: SECOND_COUNT,
+    spacing: SECOND_SPACING,
+    angle: SECOND_ANGLE,
+    on: Some(SECOND),
+};
+
+/// The spacing of a fresh take: 20 sketch units, along both directions.
+const SPACING_FIRST: f64 = 20.0;
+
+/// The angle of the second direction on a fresh take: square to the first, so a grid opens as rows and columns.
+const SECOND_ANGLE_FIRST: f64 = 90.0;
 /// The numbers of a circular pattern, each with its "ref.": the count and the angle.
 static CIRCULAR_NUMBERS: [Referable; 2] = [
     Referable { field: COUNT, switch: SwitchKey::of(code!("count-ref")) },
@@ -120,8 +187,17 @@ impl EditHooks for Pattern {
     }
 
     /// A curve clicked goes into what is copied (Shift or not); for a circular pattern a click elsewhere, once
-    /// something is copied, is the centre.
+    /// something is copied, is the centre. A direction measured from a line waits for its line: once something is
+    /// copied, a line clicked (without Shift) is that line, not one more curve copied, as the mirror takes its axis.
     fn hit(&self, state: &ToolState, pick: &Pick, sketch: &SketchRec) -> HitAnswer {
+        if self.layout == Layout::Linear
+            && !adds(pick)
+            && !state.values(&SOURCE).is_empty()
+            && let Some(row) = [&FIRST_ROW, &SECOND_ROW].into_iter().find(|row| waits_for_line(row, state, sketch))
+            && let Some(value) = curve_at(pick, sketch).filter(|value| line_of(value, sketch).is_some())
+        {
+            return HitAnswer::Fill(SlotPut { slot: row.line.clone(), value });
+        }
         let copying = state.values(&SOURCE).is_empty() || adds(pick) || self.layout == Layout::Linear;
         if copying && let Some(value) = curve_at(pick, sketch).or_else(|| lone_point_at(pick, sketch)) {
             return HitAnswer::Toggle(SlotPut { slot: SOURCE, value });
@@ -141,7 +217,7 @@ impl EditHooks for Pattern {
             return Draft::Waiting(Wanted::Slot(SOURCE));
         }
         let layout = match self.layout {
-            Layout::Linear => linear(state),
+            Layout::Linear => linear(state, sketch),
             Layout::Circular => match state.values(&CENTRE).first().and_then(|v| place_of(v, sketch)) {
                 Some(centre) => value(state, &COUNT).and_then(|count| {
                     Ok(PatternLayout::Circular { centre, count, total_angle: value(state, &TOTAL)? })
@@ -203,6 +279,10 @@ impl EditHooks for Pattern {
             (PatternKind::Linear(linear), Layout::Linear) => {
                 let second = if linear.second.is_some() { Lit::On } else { Lit::Off };
                 state.switches.insert(SECOND, second);
+                reopen_row(&FIRST_ROW, &linear.first.direction, &mut state, sketch);
+                if let Some(row) = &linear.second {
+                    reopen_row(&SECOND_ROW, &row.direction, &mut state, sketch);
+                }
             }
             (PatternKind::Circular(circular), Layout::Circular) => {
                 let centre = SlotValue::Sheet(SheetPoint { sketch: sketch.id, at: circular.centre, on: None });
@@ -219,19 +299,68 @@ impl EditHooks for Pattern {
     }
 }
 
+/// What a direction is measured from and its way read back into the box of a pattern reopened; a line no longer a
+/// line of the sketch is not put back, so the direction waits for a line again.
+fn reopen_row(row: &RowKeys, direction: &RowDirection, state: &mut ToolState, sketch: &SketchRec) {
+    let choice = match direction.from {
+        RowFrom::AxisX => FROM_X,
+        RowFrom::AxisY => FROM_Y,
+        RowFrom::Line(line) => {
+            let value = SlotValue::Item(Picked::whole(ItemRef::Record(AnyId::Entity(line))));
+            if line_of(&value, sketch).is_some() {
+                state.slots.insert(row.line.clone(), SlotFill::of(vec![value]));
+            }
+            FROM_LINE
+        }
+    };
+    state.modes.insert(row.from.clone(), choice);
+    let flip = match direction.way {
+        RowWay::Along => Lit::Off,
+        RowWay::Against => Lit::On,
+    };
+    state.switches.insert(row.flip.clone(), flip);
+}
+
 /// The layout of a row, or of a grid when the second direction is on.
-fn linear(state: &ToolState) -> Result<PatternLayout, Wanted> {
-    let first =
-        PatternRowBy { count: value(state, &COUNT)?, step_x: value(state, &STEP_X)?, step_y: value(state, &STEP_Y)? };
+fn linear(state: &ToolState, sketch: &SketchRec) -> Result<PatternLayout, Wanted> {
+    let first = row_by(&FIRST_ROW, state, sketch)?;
     let second = match state.lit(&SECOND) {
-        Lit::On => Some(PatternRowBy {
-            count: value(state, &SECOND_COUNT)?,
-            step_x: value(state, &SECOND_X)?,
-            step_y: value(state, &SECOND_Y)?,
-        }),
+        Lit::On => Some(row_by(&SECOND_ROW, state, sketch)?),
         Lit::Off => None,
     };
     Ok(PatternLayout::Linear(Box::new(LinearLayout { first, second })))
+}
+
+/// One direction as the box holds it: its numbers, what it is measured from, and its way.
+fn row_by(row: &RowKeys, state: &ToolState, sketch: &SketchRec) -> Result<PatternRowBy, Wanted> {
+    let from = match state.choice(&row.from) {
+        Some(choice) if *choice == FROM_LINE => {
+            let line = state.values(&row.line).iter().find_map(|value| line_of(value, sketch));
+            RowFrom::Line(line.ok_or(Wanted::Slot(row.line.clone()))?)
+        }
+        Some(choice) if *choice == FROM_Y => RowFrom::AxisY,
+        Some(_) | None => RowFrom::AxisX,
+    };
+    let way = match state.lit(&row.flip) {
+        Lit::On => RowWay::Against,
+        Lit::Off => RowWay::Along,
+    };
+    Ok(PatternRowBy {
+        count: value(state, &row.count)?,
+        spacing: value(state, &row.spacing)?,
+        direction: RowDirectionBy { from, angle: value(state, &row.angle)?, way },
+    })
+}
+
+/// The line of the sketch a value names, when it names a straight line.
+fn line_of(value: &SlotValue, sketch: &SketchRec) -> Option<Id<EntityRec>> {
+    curve_of(value).filter(|curve| matches!(sketch.entities.get(*curve).map(|e| &e.kind), Some(EntityKind::Line(_))))
+}
+
+/// Whether a direction is used and measured from a line it does not hold yet.
+fn waits_for_line(row: &RowKeys, state: &ToolState, sketch: &SketchRec) -> bool {
+    let holds_a_line = state.values(&row.line).iter().any(|value| line_of(value, sketch).is_some());
+    row.used(state) && state.choice(&row.from) == Some(&FROM_LINE) && !holds_a_line
 }
 
 /// A number of a pattern, in the box: `first` on the first take, then what the last take of the tool left, as the
@@ -284,18 +413,56 @@ fn cases(spec: &ToolSpec, outcome: &Outcome) -> Vec<FieldCase> {
         .collect()
 }
 
-/// The directions of the pattern in its box ([`pattern_directions`]): its copies and its steps along X and Y, the first
-/// open, the second folded and off until its title is pressed.
+/// The directions of the pattern in its box ([`pattern_directions`]): what each is measured from, its copies, its
+/// spacing, its angle and its way, the first open, the second folded and off until its title is pressed.
 fn directions_layout() -> BoxLayout {
-    let [count, x, y, second_count, second_x, second_y] = &LINEAR_NUMBERS;
-    let direction = |opens, numbers: [&Referable; 3]| PatternDirection {
-        opens,
-        rows: numbers.iter().map(|number| number.row()).collect(),
+    let [count, spacing, angle, second_count, second_spacing, second_angle] = &LINEAR_NUMBERS;
+    let direction = |opens, row: &RowKeys, numbers: [&Referable; 3]| {
+        let from = BoxRow::captioned(MessageKey::Builtin(key!("box-axis"))).option(BoxOption::Mode(row.from.clone()));
+        let flip = BoxRow { caption: None, cells: Vec::new() }.option(BoxOption::Switch(row.flip.clone()));
+        let rows = std::iter::once(from).chain(numbers.iter().map(|number| number.row())).chain([flip]).collect();
+        PatternDirection { opens, rows }
     };
     pattern_directions(vec![
-        direction(Opens::Open, [count, x, y]),
-        direction(Opens::BySwitch(SECOND), [second_count, second_x, second_y]),
+        direction(Opens::Open, &FIRST_ROW, [count, spacing, angle]),
+        direction(Opens::BySwitch(SECOND), &SECOND_ROW, [second_count, second_spacing, second_angle]),
     ])
+}
+
+/// What a direction is measured from, its line and its way: a mode of three choices, the line waited for while it is
+/// chosen, and the switch that runs it the other way.
+fn row_controls(row: &RowKeys, used: &Shown, spec: &mut ToolSpec) {
+    spec.modes.push(ModeGroup {
+        place: GroupPlace::Row,
+        key: row.from.clone(),
+        caption: None,
+        choices: vec![
+            choice(&FROM_X, MessageKey::Builtin(key!("dir-x"))),
+            choice(&FROM_Y, MessageKey::Builtin(key!("dir-y"))),
+            choice(&FROM_LINE, MessageKey::Builtin(key!("sk-pattern-along-line"))),
+        ],
+        default: FROM_X,
+        shown: used.clone(),
+    });
+    let by_line = Condition::Mode(ModeIs { group: row.from.clone(), choice: FROM_LINE });
+    let by_line = match used {
+        Shown::When(on) => Condition::All(vec![on.clone(), by_line]),
+        Shown::Always => by_line,
+    };
+    let line_wants = sheet_wants(&[SketchKind::Curve], EmptySheet::Refused);
+    let shape = SlotShape { takes: Takes::One, need: Need::Required, before: TakesBefore::Never };
+    spec.slots.push(SlotSpec {
+        shown: Shown::When(by_line),
+        ..slot(row.line.clone(), key!("sk-pattern-pick-line"), line_wants, shape)
+    });
+    spec.switches.push(SwitchSpec {
+        look: qymcad_tool::SwitchLook::Tick,
+        key: row.flip.clone(),
+        word: MessageKey::Builtin(key!("cmd-flip")),
+        default: Lit::Off,
+        shown: used.clone(),
+        hint: None,
+    });
 }
 
 /// The "ref." of each number of `numbers`, shown while a pattern is laid and while it is edited reopened. Reported
@@ -320,12 +487,14 @@ fn linear_tool() -> Result<Built, KitFault> {
     let second_on = Shown::When(Condition::Switch(SwitchIs { key: SECOND, is: Lit::On }));
     spec.fields = vec![
         count_field(),
-        number(STEP_X, key!("opt-step-x"), PatternField::Step(Axis2::X), 20.0, Shown::Always),
-        number(STEP_Y, key!("opt-step-y"), PatternField::Step(Axis2::Y), 0.0, Shown::Always),
+        number(SPACING, key!("f-pitch"), PatternField::Spacing, SPACING_FIRST, Shown::Always),
+        number(ANGLE, key!("cmd-angle"), PatternField::Angle, 0.0, Shown::Always),
         number(SECOND_COUNT, key!("cmd-copies"), PatternField::SecondCount, SECOND_ROWS, second_on.clone()),
-        number(SECOND_X, key!("opt-step-x"), PatternField::SecondStep(Axis2::X), 0.0, second_on.clone()),
-        number(SECOND_Y, key!("opt-step-y"), PatternField::SecondStep(Axis2::Y), 20.0, second_on),
+        number(SECOND_SPACING, key!("f-pitch"), PatternField::SecondSpacing, SPACING_FIRST, second_on.clone()),
+        number(SECOND_ANGLE, key!("cmd-angle"), PatternField::SecondAngle, SECOND_ANGLE_FIRST, second_on.clone()),
     ];
+    row_controls(&FIRST_ROW, &Shown::Always, &mut spec);
+    row_controls(&SECOND_ROW, &second_on, &mut spec);
     spec.reopens = vec![Reopens::SketchItem(SketchReopen::LinearPattern)];
     spec.layout = directions_layout();
     // the picked line laid three times 20 apart along X: two lines more, four points more, beside the upright line
@@ -335,11 +504,22 @@ fn linear_tool() -> Result<Built, KitFault> {
     // the second direction on: two rows of three, 20 apart along Y - five copies of the line, the upright line; its
     // numbers, shown only while it is on, are typical in that grid
     let grid = Counted { points: 14, lines: 7, arcs: 0, circles: 0, ..Counted::default() }.outcome();
-    let of_grid = |case: &FieldCase| [SECOND_COUNT, SECOND_X, SECOND_Y].contains(&case.field);
+    let of_grid = |case: &FieldCase| [SECOND_COUNT, SECOND_SPACING, SECOND_ANGLE].contains(&case.field);
     contract.typical = cases(&spec, &laid)
         .into_iter()
         .map(|case| if of_grid(&case) { FieldCase { outcome: grid.clone(), ..case } } else { case })
         .collect();
+    // measured from Y the row lays as many lines, 20 up; measured from a line, Enter with none picked asks for it
+    contract.modes = vec![
+        ModeCase {
+            mode: ModeIs { group: FIRST_ROW.from.clone(), choice: FROM_Y },
+            outcome: ModeOutcome::Builds(laid.clone()),
+        },
+        ModeCase {
+            mode: ModeIs { group: FIRST_ROW.from.clone(), choice: FROM_LINE },
+            outcome: ModeOutcome::Refuses(RefusalKind::Said(MessageKey::Builtin(key!("sk-pattern-pick-line")))),
+        },
+    ];
     contract.switches = vec![SwitchCase {
         mode: None,
         switch: SwitchIs { key: SECOND, is: Lit::On },

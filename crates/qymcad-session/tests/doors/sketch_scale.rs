@@ -373,8 +373,12 @@ fn line(bench: &mut Bench, sketch: Id<SketchRec>, by: LineBy) -> Id<EntityRec> {
 fn row(count: u32, step: Vec2) -> PatternRowBy {
     PatternRowBy {
         count: ValueInput::Literal(f64::from(count)),
-        step_x: ValueInput::Literal(step.x),
-        step_y: ValueInput::Literal(step.y),
+        spacing: ValueInput::Literal(step.length()),
+        direction: qymcad_ops::RowDirectionBy {
+            from: qymcad_doc::RowFrom::AxisX,
+            angle: ValueInput::Literal(step.heading().to_degrees()),
+            way: qymcad_doc::RowWay::Along,
+        },
     }
 }
 

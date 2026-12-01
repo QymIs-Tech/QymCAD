@@ -27,13 +27,30 @@ const CUT: u64 = 293;
 const ROUNDING: u64 = 201;
 
 /// `document` in a bundle of schema 2, as the released program wrote one: its document and no kept meshes.
-fn bundle(document: &str) -> Vec<u8> {
+pub(crate) fn bundle(document: &str) -> Vec<u8> {
+    bundle_with(document, &[])
+}
+
+/// A file a bundle keeps beside its document: an imported original under `sources/`.
+pub(crate) struct Entry<'a> {
+    /// Its path in the bundle.
+    pub(crate) name: &'a str,
+    /// Its bytes.
+    pub(crate) bytes: &'a [u8],
+}
+
+/// `document` in a bundle of schema 2 with `entries` beside it.
+pub(crate) fn bundle_with(document: &str, entries: &[Entry<'_>]) -> Vec<u8> {
     let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
     // a bundle of schema 2 is told by its meta: with the document alone it is no bundle and opens nothing
     out.start_file("meta.ron", SimpleFileOptions::default()).expect("the meta written");
     out.write_all(b"(schema_version: 2, app: \"qymcad\")\n").expect("its bytes written");
     out.start_file("document.ron", SimpleFileOptions::default()).expect("an entry written");
     out.write_all(document.as_bytes()).expect("its bytes written");
+    for entry in entries {
+        out.start_file(entry.name, SimpleFileOptions::default()).expect("an entry written");
+        out.write_all(entry.bytes).expect("its bytes written");
+    }
     out.finish().expect("a zip written").into_inner()
 }
 

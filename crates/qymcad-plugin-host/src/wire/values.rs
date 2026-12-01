@@ -1,16 +1,15 @@
 //! Typed values across the boundary: what is typed into a value, what a value takes, and where a value lives.
 
 use qymcad_doc::{
-    ArrayDirection, ArrayStep, Axis2, Axis3, CompPatternField, CompPatternValue, ConnectorField, ConnectorValue,
-    DatumNumber, DatumValue, DimensionValue, EdgeSlot, FeatureCode, FeatureField, FeatureValue, JointSlot, JointValue,
-    PatternField, PatternNumber, PointSlot, SketchItem, SketchItemValue, SlotRole, ValueInput, ValueKey, VertexSlot,
+    ArrayDirection, ArrayStep, Axis3, CompPatternField, CompPatternValue, ConnectorField, ConnectorValue, DatumNumber,
+    DatumValue, DimensionValue, EdgeSlot, FeatureCode, FeatureField, FeatureValue, JointSlot, JointValue, PatternField,
+    PatternNumber, PointSlot, SketchItem, SketchItemValue, SlotRole, ValueInput, ValueKey, VertexSlot,
 };
 use qymcad_value::{ExprError, Formula, NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 
 use super::id;
 use crate::bindings::{wit, wit_req};
 
-same_cases!(axis2_out, axis2_in, Axis2, wit::Axis2, [X, Y]);
 same_cases!(axis3_out, axis3_in, Axis3, wit::Axis3, [X, Y, Z]);
 same_cases!(direction_out, direction_in, ArrayDirection, wit::ArrayDirection, [First, Second, Third]);
 same_cases!(joint_slot_out, joint_slot_in, JointSlot, wit::JointSlot, [First, Second, Third]);
@@ -249,8 +248,10 @@ fn pattern_field_out(field: PatternField) -> wit::PatternField {
     match field {
         PatternField::Count => wit::PatternField::Count,
         PatternField::SecondCount => wit::PatternField::SecondCount,
-        PatternField::Step(axis) => wit::PatternField::Step(axis2_out(axis)),
-        PatternField::SecondStep(axis) => wit::PatternField::SecondStep(axis2_out(axis)),
+        PatternField::Spacing => wit::PatternField::Spacing,
+        PatternField::Angle => wit::PatternField::Angle,
+        PatternField::SecondSpacing => wit::PatternField::SecondSpacing,
+        PatternField::SecondAngle => wit::PatternField::SecondAngle,
         PatternField::TotalAngle => wit::PatternField::TotalAngle,
     }
 }
@@ -259,8 +260,10 @@ fn pattern_field_in(field: wit::PatternField) -> PatternField {
     match field {
         wit::PatternField::Count => PatternField::Count,
         wit::PatternField::SecondCount => PatternField::SecondCount,
-        wit::PatternField::Step(axis) => PatternField::Step(axis2_in(axis)),
-        wit::PatternField::SecondStep(axis) => PatternField::SecondStep(axis2_in(axis)),
+        wit::PatternField::Spacing => PatternField::Spacing,
+        wit::PatternField::Angle => PatternField::Angle,
+        wit::PatternField::SecondSpacing => PatternField::SecondSpacing,
+        wit::PatternField::SecondAngle => PatternField::SecondAngle,
         wit::PatternField::TotalAngle => PatternField::TotalAngle,
     }
 }

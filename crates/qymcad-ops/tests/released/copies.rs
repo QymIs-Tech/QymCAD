@@ -15,12 +15,12 @@ use qymcad_doc::{
 use qymcad_math::{Angle, Point2, Vec2};
 use qymcad_ops::{
     ArcBy, CircleBy, ClipHow, ClipRequest, EllipseBy, GeomPick, HeldSize, HeldTie, ItemTransform, LineBy, LinearLayout,
-    MirrorAbout, MirrorItems, OpRequest, PatternLayout, PatternRowBy, PolygonBy, PolygonFit, RectBy, Shape, SketchOp,
-    SketchPattern, SplineBy, Spot, TextBy, TransformItems,
+    MirrorAbout, MirrorItems, OpRequest, PatternLayout, PolygonBy, PolygonFit, RectBy, Shape, SketchOp, SketchPattern,
+    SplineBy, Spot, TextBy, TransformItems,
 };
 
 use crate::bench::{Bench, curves, points};
-use crate::kit::{Leg, SAME, ends, freedom, lines, point_at, rect, transformed};
+use crate::kit::{Leg, SAME, ends, freedom, lines, point_at, rect, row_by_step, transformed};
 use crate::ties::{constrain, dimension};
 
 mod ties;
@@ -306,11 +306,7 @@ fn copy(bench: &mut Bench, sketch: Id<SketchRec>, taken: Vec<Id<EntityRec>>, cop
             source: taken,
             points: Vec::new(),
             layout: PatternLayout::Linear(Box::new(LinearLayout {
-                first: PatternRowBy {
-                    count: ValueInput::Literal(3.0),
-                    step_x: ValueInput::Literal(0.0),
-                    step_y: ValueInput::Literal(-50.0),
-                },
+                first: row_by_step(3.0, Vec2 { x: 0.0, y: -50.0 }),
                 second: None,
             })),
         }),

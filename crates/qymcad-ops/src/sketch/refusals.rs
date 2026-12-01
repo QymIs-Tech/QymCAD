@@ -4,7 +4,8 @@
 
 use qymcad_curve2::OffsetRefusal;
 use qymcad_doc::{
-    AnyId, Id, InputSlot, PatternRec, Refusal, RefusalCode, RefusalPlace, SketchPointRec, SketchRec, StructureRefusal,
+    AnyId, EntityRec, Id, InputSlot, PatternRec, Refusal, RefusalCode, RefusalPlace, SketchPointRec, SketchRec,
+    StructureRefusal,
 };
 use qymcad_phrase::{Arg, Phrase, Said, key};
 use qymcad_value::Code;
@@ -58,6 +59,11 @@ pub(super) fn mirror_about(about: MirrorAbout) -> Refusal {
         MirrorAbout::Point(point) => RefusalPlace::Record(AnyId::SketchPoint(point)),
     };
     said(Phrase::new(key!("sketch-mirror-no-axis")), at)
+}
+
+/// A row of a linear pattern measured from what is not a line of the sketch.
+pub(super) fn pattern_direction(line: Id<EntityRec>) -> Refusal {
+    said(Phrase::new(key!("sketch-pattern-no-direction")), RefusalPlace::Record(AnyId::Entity(line)))
 }
 
 /// A corner asked where two curves do not end at one point.

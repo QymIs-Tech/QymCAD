@@ -38,3 +38,19 @@ pub(crate) fn told_times(driver: &Driver, before: u64, phrase: &Phrase, tone: To
         .filter(|told| told.tone == tone && (told.words == words || told.words.ends_with(&at_field)))
         .count()
 }
+
+/// THE CORNER TOOL `tool` TAKEN WITH "ALL CORNERS" TICKED: a click on a shape then takes every corner of it.
+pub(crate) fn every_corner(driver: &mut Driver, tool: qymcad_tool::Code) {
+    let id = driver.tool("sketch", tool).expect("the corner tool");
+    driver.take(&id).expect("taken");
+    tick_all_corners(driver);
+}
+
+/// "All corners" ticked in the corner tool in hand.
+pub(crate) fn tick_all_corners(driver: &mut Driver) {
+    let all = qymcad_tool::SwitchIs {
+        key: qymcad_tool::SwitchKey::of(qymcad_tool::code!("all-corners")),
+        is: qymcad_tool::Lit::On,
+    };
+    driver.set_switch(&all).expect("All corners ticked");
+}

@@ -19,14 +19,14 @@ use qymcad_math::{Length, Point2, Vec2};
 use qymcad_ops::{
     ArcBy, BreakAt, CircleBy, ClipHow, ClipRequest, CornerSet, CornerTool, DeleteItems, EllipseBy, ExtendCurve,
     ExtendEnds, ExtendTill, GeomPick, HeldSize, HeldTie, ItemTransform, LineBy, LinearLayout, MirrorAbout, MirrorItems,
-    OffsetItems, OffsetTie, OpRequest, PatternLayout, PatternRowBy, PolygonBy, PolygonFit, RectBy, SetUse, Shape,
-    SketchItems, SketchOp, SketchPattern, SlotBy, SplineBy, Spot, Stitch, TrimAt, stitched_points,
+    OffsetItems, OffsetTie, OpRequest, PatternLayout, PolygonBy, PolygonFit, RectBy, SetUse, Shape, SketchItems,
+    SketchOp, SketchPattern, SlotBy, SplineBy, Spot, Stitch, TrimAt, stitched_points,
 };
 use qymcad_session::OpOutcome;
 
 use crate::bench::{Bench, curves, doubling, points};
 use crate::by_steps::{Compared, same, seen};
-use crate::kit::{Leg, corner_cut, ends, lit, transformed};
+use crate::kit::{Leg, corner_cut, ends, lit, row_by_step, transformed};
 use crate::ties::{constrain, dimension};
 
 mod size;
@@ -119,7 +119,7 @@ fn drawn(bench: &mut Bench, sketch: Id<SketchRec>, big: Big) {
                 Way { source: upright, step: Vec2 { x: 20.0, y: 0.0 } },
             ];
             for Way { source, step } in ways {
-                let row = PatternRowBy { count: lit(60.0), step_x: lit(step.x), step_y: lit(step.y) };
+                let row = row_by_step(60.0, step);
                 let layout = PatternLayout::Linear(Box::new(LinearLayout { first: row, second: None }));
                 let _pattern = bench.run(&OpRequest::Sketch(SketchOp::Pattern(SketchPattern {
                     sketch,
@@ -442,7 +442,7 @@ impl Ground<'_> {
 
 /// A linear layout of `count` copies 3 up and right of each other.
 fn row_of(count: f64) -> PatternLayout {
-    let first = PatternRowBy { count: lit(count), step_x: lit(3.0), step_y: lit(3.0) };
+    let first = row_by_step(count, Vec2 { x: 3.0, y: 3.0 });
     PatternLayout::Linear(Box::new(LinearLayout { first, second: None }))
 }
 

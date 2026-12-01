@@ -78,6 +78,17 @@ pub enum ContourRefusal {
     },
 }
 
+/// A place on a contour at a length along it ([`Contour::at_length`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Station {
+    /// The place of its edge in the contour.
+    pub edge: usize,
+    /// The place on that edge.
+    pub at: crate::At,
+    /// The way the contour runs there; `None` where the edge has a cusp.
+    pub tangent: Option<qymcad_math::Unit2>,
+}
+
 /// A chain of exact curves, each with a tag; open or closed. The edges are private: a contour is made only by
 /// [`Contour::new`], which checks that every end meets the next start, so no contour of the program has a gap.
 #[derive(Clone, Debug, PartialEq)]
@@ -260,6 +271,29 @@ impl<T: Copy> Contour<T> {
     #[must_use]
     pub fn length(&self) -> f64 {
         self.edges.iter().map(|e| e.curve.length()).sum()
+    }
+
+    /// THE PLACE `along` FROM THE START OF THE CONTOUR BY ITS LENGTH, edge after edge ([`Curve::at_length`]): the edge it
+    /// lies on, the place on that edge, and the way the contour runs there. A place at a joint is the end of the edge
+    /// before it. `None` when `along` stands off the contour by more than [`tol::SAME_POINT`].
+    #[must_use]
+    pub fn at_length(&self, along: f64) -> Option<Station> {
+        let total = self.length();
+        let off = tol::SAME_POINT.mm;
+        if along < -off || along > total + off {
+            return None;
+        }
+        let mut left = along.clamp(0.0, total);
+        let last = self.edges.len().checked_sub(1)?;
+        for (edge, tagged) in self.edges.iter().enumerate() {
+            let length = tagged.curve.length();
+            if left <= length || edge == last {
+                let at = tagged.curve.at_length(left.min(length))?;
+                return Some(Station { edge, at, tangent: tagged.curve.tangent(at.t) });
+            }
+            left -= length;
+        }
+        None
     }
 
     /// The circle a closed contour is: one whole circle, or arcs of one circle (centres and radii within `tol::WELD`)

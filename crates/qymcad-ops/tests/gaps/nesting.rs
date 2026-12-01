@@ -68,12 +68,16 @@ fn every_island_of_a_grid_names_its_frame_through_a_drag_whose_frames_cost_in_pr
     let island = bench.draw(sketch, square(&Square { at: Point2 { x: 3.0, y: 3.0 }, side: 4.0 }));
     let mut source = curves(&frame);
     source.extend(curves(&island));
-    let row = |step_x: f64, step_y: f64| PatternRowBy {
+    let row = |from: qymcad_doc::RowFrom| PatternRowBy {
         count: qymcad_doc::ValueInput::Literal(f64::from(SIDE)),
-        step_x: qymcad_doc::ValueInput::Literal(step_x),
-        step_y: qymcad_doc::ValueInput::Literal(step_y),
+        spacing: qymcad_doc::ValueInput::Literal(PITCH),
+        direction: qymcad_ops::RowDirectionBy {
+            from,
+            angle: qymcad_doc::ValueInput::Literal(0.0),
+            way: qymcad_doc::RowWay::Along,
+        },
     };
-    let layout = LinearLayout { first: row(PITCH, 0.0), second: Some(row(0.0, PITCH)) };
+    let layout = LinearLayout { first: row(qymcad_doc::RowFrom::AxisX), second: Some(row(qymcad_doc::RowFrom::AxisY)) };
     let _made = bench.run(&OpRequest::Sketch(SketchOp::Pattern(SketchPattern {
         sketch,
         pattern: None,

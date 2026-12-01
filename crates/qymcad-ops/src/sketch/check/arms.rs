@@ -192,7 +192,26 @@ pub(super) fn pattern_check(view: Checked<'_>, pattern: &crate::SketchPattern) -
         let laid = s.patterns.get(id).filter(|p| !matches!(p.kind, qymcad_doc::PatternKind::Mirror(_)));
         there(laid, AnyId::Pattern(id))?;
     }
+    if let crate::PatternLayout::Linear(linear) = &pattern.layout {
+        row_lines(s, linear)?;
+    }
     layout(view, &pattern.layout, pattern.pattern)
+}
+
+/// The lines the rows of a linear pattern are measured from: each a line of the sketch, never an arc or a curve gone,
+/// and never a copy a pattern laid - the copies are laid again with new ids when a count or a source changes, and the
+/// row would lose its line.
+fn row_lines(s: &SketchRec, linear: &crate::LinearLayout) -> Result<(), Refusal> {
+    let rows = std::iter::once(&linear.first).chain(linear.second.as_ref());
+    for row in rows {
+        if let qymcad_doc::RowFrom::Line(line) = row.direction.from {
+            let copy = s.patterns.iter().any(|p| p.copies.contains(&line));
+            if copy || crate::sketch::corner::line_points(s, line).is_none() {
+                return Err(r::pattern_direction(line));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The note is there and has words.

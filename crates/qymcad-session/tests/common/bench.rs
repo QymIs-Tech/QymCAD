@@ -253,6 +253,13 @@ impl Bench {
         }
     }
 
+    /// The last `steps` steps undone done again, each of them done indeed.
+    pub(crate) fn redo_steps(&mut self, steps: usize) {
+        for _ in 0..steps {
+            assert!(matches!(self.session.redo(), UndoOutcome::Redone { .. }), "a step redone");
+        }
+    }
+
     /// THE DOCUMENT BUILT ANEW by the operations of this build, everything rebuilt and settled: a file of the released
     /// program opens on the bodies its kernel kept, in its names, and the first rebuild builds and names them in this
     /// build's.

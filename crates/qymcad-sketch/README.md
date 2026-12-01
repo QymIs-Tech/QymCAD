@@ -22,7 +22,7 @@ constraint, its lineage) is found once per revision, kept by the document's key 
 and the badges. The tools stand in three groups, one module each: `draw` (point, line chain, rectangle, circle, arc,
 polygon, slot, ellipse, spline, text and note, construction, with the snap they share and the box of the sizes of a
 shape laid or reopened; an arc's box sets its centre and the angles of its ends too), `edit` (trim by click or fence,
-extend, break, corner fillet and chamfer, fillet of every corner, offset, mirror, delete, move, copy, rotate, the linear
+extend, break, corner fillet and chamfer (a corner at a time, or every corner of a shape with "All corners" ticked), offset, mirror, delete, move, copy, rotate, the linear
 and the circular pattern, copy and cut to the clipboard by a base point, insert) and `measure` (the dimension with its
 arc-length and edge-distance modes and a body edge measured through its projection, the radius or diameter, the angle,
 the twelve constraints, the projection of body edges or the face outline, the measure on the sheet). Every value an item

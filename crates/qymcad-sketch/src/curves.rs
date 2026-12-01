@@ -142,7 +142,7 @@ pub(crate) fn with_curves(mut contract: ToolContract) -> ToolContract {
 }
 
 /// The sketch tools whose slots take the curves of a sketch.
-const TABLE: [SketchTool; 33] = [
+const TABLE: [SketchTool; 32] = [
     SketchTool::Point,
     SketchTool::Line,
     SketchTool::Rect,
@@ -160,7 +160,6 @@ const TABLE: [SketchTool; 33] = [
     SketchTool::PatternCircular,
     SketchTool::Corner,
     SketchTool::CornerChamfer,
-    SketchTool::FilletAll,
     SketchTool::Offset,
     SketchTool::Move,
     SketchTool::Copy,
@@ -210,9 +209,7 @@ fn case_of(tool: SketchTool, contract: &ToolContract, sketch: CurveSketch) -> Cu
         SketchTool::Copy => row(vec![on, clear, Aim::Sheet(CLEAR_TARGET)], Makes::Doubled),
         SketchTool::Move => row(vec![on, clear, Aim::Sheet(CLEAR_TARGET)], Makes::Kept),
         SketchTool::Rotate | SketchTool::Dim => row(vec![on, clear], Makes::Kept),
-        SketchTool::Corner | SketchTool::CornerChamfer | SketchTool::FilletAll | SketchTool::DimAngle => {
-            row(vec![on], refused())
-        }
+        SketchTool::Corner | SketchTool::CornerChamfer | SketchTool::DimAngle => row(vec![on], refused()),
         SketchTool::Extend => row(vec![on, clear], kept_on_line(sketch.kind)),
         SketchTool::Break => row(vec![on], kept_on_line(sketch.kind)),
         SketchTool::DimRadius => row(vec![on, clear], round_kept(sketch.kind)),

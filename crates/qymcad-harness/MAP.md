@@ -1035,6 +1035,21 @@ THE CAP OF THE CHAIN OF REAL USE: a part of its own beside the housing, a block 
 - `const WALL: f64` - Its wall: thinner than the rounding's radius.
 - `pub(super) fn cap(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>` - THE CAP: a new part, its sketch on XY beside the housing, extruded 10; its top front edge rounded 2, the rounding tangent to the top and to the front; shelled 1 from its top with "Tangent chain" ticked - the top, the rounding and the front running on tangentially from it open, the front meeting the sides and the bottom at sharp edges where the chain stops: a scoop walled at its back, sides and bottom.
 
+## `qymcad_harness::user_case::sketches`
+
+THE SKETCHES OF THE CHAIN OF REAL USE: a sized rectangle as a person makes it; a row of circles laid along a line
+
+- `pub(super) struct RectangleSketch` - A sketch of a sized rectangle as a person makes it, each move a step of its own.
+- `pub(super) fn rectangle_sketch(driver: &mut Driver, watch: &mut Watch, sketch: &RectangleSketch<'_>)` - A SKETCH OF A SIZED RECTANGLE, each move checked as a step: the sketch opened, the rectangle drawn, its width and its height dimensioned, the sketch finished.
+- `const LINE_FROM: Point2` - Where the line the row runs along starts: off to the side of every body of the chain.
+- `const LINE_TO: Point2` - Where it ends: 45 deg up from its start.
+- `const HOLE_AT: Point2` - The circle repeated: R2 below the line.
+- `const HOLE_RADIUS: f64` - Its radius.
+- `const PLATE: Corners` - A rectangle beside the row, every corner of it rounded at once.
+- `pub(super) fn row_along_a_line(driver: &mut Driver, watch: &mut Watch)` - A ROW OF CIRCLES ALONG A LINE: a sketch on XY, a line at 45 deg and a circle drawn in it, the circle selected, the linear pattern taken, measured from the line picked in the sketch, three copies 10 apart typed and Enter; a rectangle drawn beside and its four corners rounded 1 by the fillet with "All corners" ticked; the sketch finished.
+- `fn plate_rounded(driver: &mut Driver) -> Result<StepKind, DriverError>` - The fillet taken, "All corners" ticked, a side of the rectangle clicked, 1 typed and Enter.
+- `fn row_laid(driver: &mut Driver) -> Result<StepKind, DriverError>` - The circle selected, the pattern measured from the line, three copies 10 apart, Enter.
+
 ## `qymcad_harness::user_case`
 
 A CHAIN OF REAL USE: what a person does in the first quarter of an hour, with everything that holds after every
@@ -1067,8 +1082,6 @@ A CHAIN OF REAL USE: what a person does in the first quarter of an hour, with ev
 - `struct Pair` - The two parts of the chain, by their components.
 - `fn body_box(driver: &mut Driver, part: AnyId) -> Option<Span3>` - The box of the body the scene shows for a part.
 - `fn taller(driver: &mut Driver, housing: AnyId) -> Result<StepKind, DriverError>` - THE HOUSING MADE TALLER in the middle of the history: its extrusion reopened by a double click on its row and given 35; the fillet, the shell, the hole, the datum and the lid after it follow.
-- `struct RectangleSketch` - A sketch of a sized rectangle as a person makes it, each move a step of its own.
-- `fn rectangle_sketch(driver: &mut Driver, watch: &mut Watch, sketch: &RectangleSketch<'_>)` - A SKETCH OF A SIZED RECTANGLE, each move checked as a step: the sketch opened, the rectangle drawn, its width and its height dimensioned, the sketch finished.
 - `fn part_tool(driver: &mut Driver, tool: qymcad_tool::Code, picks: Vec<Aim>, values: Vec<Typed>) -> Result<StepKind, DriverError>` - A tool of the part used with these clicks and values, applied by Enter.
 - `fn chain_lit(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE TANGENT CHAIN LIT BEFORE ENTER: the chamfer along tangent edges on the bottom front edge of the housing, whose left end goes on into the rounded upright, lights the edges of the chain beyond the click before anything is applied; let go by Esc.
 - `const CHAIN_BEYOND_THE_BOTTOM: usize` - How many edges the tangent chain of the bottom front edge of the housing runs on to beyond it, its uprights rounded but its bottom right edge not yet: to the left the arc of the front left rounding and the bottom left edge, ending at the sharp back left corner; to the right the arc of the conic, the bottom right edge, the arc of the chord rounding and the bottom back edge.

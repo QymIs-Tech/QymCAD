@@ -1,6 +1,6 @@
-//! The corners of a sketch: rounded (corner fillet), bevelled (corner chamfer), and every corner of a shape rounded at
-//! once (fillet all corners). The one job owned here: these three tools, their specs, hooks and contracts, and the
-//! one reading of what was picked as a set of corners.
+//! The corners of a sketch: rounded (corner fillet) and bevelled (corner chamfer), a corner at a time or, with "All
+//! corners" ticked, every corner of a shape at once. The one job owned here: these two tools, their specs, hooks and
+//! contracts, and the one reading of what was picked as a set of corners.
 //!
 //! A corner is picked by its point, or by a line clicked near the corner's end, or as the corners several picked
 //! curves make: curves are paired in the order picked by the operations' one pairing ([`corner_pairs`]), a joint of
@@ -54,9 +54,9 @@ use crate::common;
 
 mod chamfer;
 mod click;
-mod fillet_all;
 mod pair;
 mod rounding;
+mod whole;
 
 use click::{CLICKED, LINE_PUT_AWAY, POINT_NAMED, POINT_TAKEN, corner_hit};
 use pair::{Pair, pair_near, shared_end, straight_joint, straight_joint_in_the_way};
@@ -67,8 +67,6 @@ use rounding::CornerAt;
 const CORNERS: SlotKey = SlotKey::of(code!("corners"));
 /// The side of a corner that follows the pointer: the empty sheet wanted until a click fixes it.
 const SIDE: SlotKey = SlotKey::of(code!("side"));
-/// The shape whose every corner is rounded.
-const SHAPE: SlotKey = SlotKey::of(code!("shape"));
 /// The radius of a rounding; each field's code is the input the operation refuses that size at.
 const RADIUS: FieldKey = FieldKey::of(code!("radius"));
 /// The chord of a rounding.
@@ -157,6 +155,7 @@ fn corner_spec(tool: SketchTool) -> Result<ToolSpec, KitFault> {
     let mut side = slot(SIDE, key!("sk-corner-click-to-fix"), sheet_wants(&[], EmptySheet::Taken), side_shape);
     side.shown = Shown::When(Condition::Fact(FOLLOWING));
     spec.slots = vec![slot(CORNERS, key!("sk-click-corner"), wants, SlotShape::MANY_SELECTED), side];
+    spec.switches = vec![whole::all_corners_switch()];
     // how many corners one Enter cuts stands at the foot of the box where the size is typed, as the released corner
     // box said it there; the plate says it too, where the released status line said it at each click
     spec.layout.foot = vec![BoxOption::Readout(CORNERS)];
@@ -222,8 +221,9 @@ fn steered(values: &[SlotValue], sketch: &SketchRec, steer: Option<Point2>, side
 /// The state a corner tool is taken with: the selection in its slot and, for a set with a side to give, its corner
 /// following the pointer from where the set names it, so the box waits for the click that fixes it.
 fn corner_start(spec: &ToolSpec, start: &ToolStart, read: &ToolRead<'_>, sides: Sides) -> ToolState {
-    let mut state = usual::start_from_selection(spec, start);
+    let state = usual::start_from_selection(spec, start);
     let Some(sketch) = read.sketch.and_then(|id| read.doc.sketch(id)) else { return state };
+    let mut state = whole::whole_shapes(state, sketch);
     // a point selected where the lines selected make a corner is that corner, not the corner put away: the released
     // tool took the lines of the selection alone (`start_corner_tool`)
     if let Some(fill) = state.slots.get_mut(&CORNERS) {
@@ -274,7 +274,7 @@ fn corner_pointer(state: &ToolState, at: &Pick, sketch: &SketchRec, read: &ToolR
     }
     // the corner within the zone under the pointer that the set does not hold: at a point, the one the pointer stands
     // in; at a crossing, the one of its quarter
-    let under = match (zoned(at, sketch), pointer_on_sheet(at.at)) {
+    let under = whole::shape_under(&next, at, sketch).or_else(|| match (zoned(at, sketch), pointer_on_sheet(at.at)) {
         (Some(Zoned::Point(point)), Some(place))
             if !next.values(&CORNERS).iter().any(|value| point_rec_of(value) == Some(point))
                 && !made_by_lines(next.values(&CORNERS), sketch).contains(&point) =>
@@ -286,7 +286,7 @@ fn corner_pointer(state: &ToolState, at: &Pick, sketch: &SketchRec, read: &ToolR
             Some(CornerSet::Pair { first: curve, second: with, near: place })
         }
         (Some(Zoned::Point(_) | Zoned::Crossing { .. }) | None, _) => None,
-    };
+    });
     if let Some(corners) = under {
         lines.extend(corner_lines(read.doc, sketch, &cut_on(sketch, corners, tool)));
     }
@@ -768,6 +768,14 @@ fn corner_contract(spec: &ToolSpec, undo: Key, outcome: &Outcome) -> Result<qymc
     // over its point, and a click there with nothing in hand picks the badge
     contract.picks = vec![Aim::Sheet(Point2 { x: 10.0, y: 0.0 })];
     contract.result = outcome.clone();
+    // "All corners" ticked: the side clicked brings every corner of its chain, here the one corner of the fixture - the
+    // case keeps the tick from breaking a single corner; the shapes of several corners are the harness's
+    // (`sketch::corners`)
+    contract.switches = vec![qymcad_tool::SwitchCase {
+        mode: None,
+        switch: qymcad_tool::SwitchIs { key: whole::ALL_CORNERS, is: qymcad_tool::Lit::On },
+        outcome: ModeOutcome::Builds(outcome.clone()),
+    }];
     // a click on nothing is passed over in silence and a click on a curve or a point names a corner, as the released
     // corner tools took them: no click of the fixture is refused (a third line at a straight joint is, and needs three
     // lines - harness `sketch::corners`)
@@ -778,7 +786,7 @@ fn corner_contract(spec: &ToolSpec, undo: Key, outcome: &Outcome) -> Result<qymc
     Ok(contract)
 }
 
-/// The three tools of the module.
+/// The two tools of the module.
 pub(super) fn tools() -> Vec<Result<Built, KitFault>> {
-    vec![fillet(), chamfer::chamfer(), fillet_all::fillet_all()]
+    vec![fillet(), chamfer::chamfer()]
 }

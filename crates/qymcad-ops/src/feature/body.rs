@@ -255,7 +255,7 @@ struct NumberMove {
 }
 
 /// What a value becomes when its number moves: a formula keeps itself and takes the change on top
-/// (`qymcad_value::Formula::plus_literal`: `(w) + 5`, `(w) - 2.5`), a plain number becomes the new number.
+/// ([`ValueInput::plus`]: `(w) + 5`, `(w) - 2.5`), a plain number becomes the new number.
 fn with_change(held: &Value, moved: NumberMove) -> ValueInput {
     let NumberMove { old, new } = moved;
     let ValueInput::Formula(formula) = held.input() else {
@@ -264,7 +264,7 @@ fn with_change(held: &Value, moved: NumberMove) -> ValueInput {
     if formula.as_literal().is_some() {
         return ValueInput::Literal(new);
     }
-    formula.plus_literal(new - old).map_or(ValueInput::Literal(new), ValueInput::Formula)
+    held.input().plus(new - old).unwrap_or(ValueInput::Literal(new))
 }
 
 /// The placement of six numbers: the turns about X, then Y, then Z through the part's origin, then the shift.

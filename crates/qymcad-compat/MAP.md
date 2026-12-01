@@ -386,6 +386,19 @@ Datum planes moved up to the sketches that lie on them. The released program let
 - `pub(super) struct Datums` - The records the move reads: the sketches and the datum planes.
 - `pub(super) fn planes_before_sketches(timeline: &mut TimelineFile, datums: &Datums<'_>)` - MOVES EVERY DATUM PLANE A SKETCH LIES ON BEFORE THAT SKETCH, where the plane stands after it and reads nothing that stands after the sketch.
 
+## `qymcad_compat::v2::to_v3::pattern_row`
+
+A row of a linear pattern of schema 2 as schema 3 holds it. Schema 2 kept a step per axis of the sketch; schema 3
+
+- `pub(crate) struct RowKeys` - The keys of the numbers of a row of schema 2.
+- `pub(crate) const FIRST_KEYS: RowKeys` - The keys of the first row.
+- `pub(crate) const SECOND_KEYS: RowKeys` - The keys of the second row.
+- `pub(crate) struct OldRow` - A row of schema 2.
+- `enum OldRun` - Which way a row of schema 2 runs.
+- `fn run_of(step: Vec2) -> OldRun` - Which way a step runs: along one axis when the other number is no length.
+- `pub(crate) fn row_of(cx: &mut Ctx<'_>, count: Value, old: OldRow) -> PatternRow` - The row of schema 3 an old row is, with `count` copies.
+- `pub(crate) fn field_of(step: Vec2, keys: RowKeys, key: &str) -> Option<PatternField>` - The field of schema 3 a number `key` of an old row is: the step along the one axis the row runs along is its spacing; a step across it, and either step of a slanted row, is no field of schema 3.
+
 ## `qymcad_compat::v2::to_v3::sketch`
 
 The sketches: their plane and frame, points and curves, figures, patterns, texts, notes, projections and offsets.
@@ -530,6 +543,7 @@ The parts of the document beside the records: the parameters, the names given to
 - `fn joint_key(owner: u64, key: &str) -> Result<Option<ValueKey>, UpgradeRefusal>` - The value of schema 3 a number of an old joint is.
 - `fn connector_key(owner: u64, key: &str) -> Result<Option<ValueKey>, UpgradeRefusal>` - The value of schema 3 a number of an old connector is.
 - `fn relation_key(owner: u64, key: &str) -> Result<Option<ValueKey>, UpgradeRefusal>` - The value of schema 3 a number of an old relation is: its ratio.
+- `fn pattern_field(kind: &OldPattern, key: &str) -> Option<PatternField>` - The field of schema 3 a number `key` of an old pattern is: its counts and its angle, and the step of a row along the one axis the row runs along ([`field_of`]).
 - `fn sketch_key(sketches: &[OldSketch], owner: u64, key: &str) -> Result<Option<ValueKey>, UpgradeRefusal>` - The value of schema 3 a number of an item of an old sketch is: a pattern, a text, the centre of a polygon or of an ellipse.
 - `fn centre_item(sketch: &super::super::old::sketch::Sketch, centre: u64, key: &str) -> Result<Option<SketchItem>, UpgradeRefusal>` - A number held under the centre of a polygon or of an ellipse.
 - `fn node_key(node: &Node, key: &str) -> Option<ValueKey>` - The value of schema 3 number `key` of a node is.

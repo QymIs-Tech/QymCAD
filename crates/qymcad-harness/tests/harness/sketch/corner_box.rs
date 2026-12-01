@@ -85,9 +85,9 @@ struct WayField {
 /// THE BOX OF A CORNER TAKES THE KEYBOARD AS IT COMES UP AND AGAIN WHEN THE WAY CHANGES, as the released corner box
 /// took the focus at the corner clicked and again at a way chosen with it open (`corner.focus`, its fields made anew
 /// from the values of the way): the corner of the fixture clicked with the fillet and with the chamfer in hand, and the
-/// bottom of a square clicked with fillet-all - the keyboard in the first field; the keyboard let go by Esc and the
-/// way changed (the fillet's to a chord, the chamfer's to two distances) - the keyboard in the first field again. Red
-/// before: the box came up with the keyboard free and the way left it so.
+/// bottom of a square clicked with the fillet, "All corners" ticked - the keyboard in the first field; the keyboard let
+/// go by Esc and the way changed (the fillet's to a chord, the chamfer's to two distances) - the keyboard in the first
+/// field again. Red before: the box came up with the keyboard free and the way left it so.
 #[test]
 fn the_box_of_a_corner_takes_the_keyboard_as_it_comes_up_and_when_the_way_changes() {
     let in_field = |driver: &Driver| {
@@ -115,14 +115,13 @@ fn the_box_of_a_corner_takes_the_keyboard_as_it_comes_up_and_when_the_way_change
         }
         driver.quit();
     }
-    let mut driver = start("fillet-all-box-keyboard");
+    let mut driver = start("all-corners-box-keyboard");
     Fixture::LineInSketch.build(&mut driver).expect("a sketch");
     chain(&mut driver, &SQUARE);
-    let tool = driver.tool("sketch", code!("fillet-all")).expect("fillet all");
-    driver.take(&tool).expect("taken");
+    crate::sketch::kit::every_corner(&mut driver, code!("corner"));
     driver.click_aim(&Aim::Sheet(Point2 { x: 20.0, y: 10.0 })).expect("the bottom of the square");
     if !in_field(&driver) {
-        faults.push("fillet-all: the box came up with the keyboard elsewhere".to_owned());
+        faults.push("all corners: the box came up with the keyboard elsewhere".to_owned());
     }
     driver.quit();
     assert!(faults.is_empty(), "{faults:#?}");
@@ -369,17 +368,15 @@ fn the_corner_box_says_at_its_foot_how_many_corners_it_cuts() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// THE BOX OF "ROUND ALL CORNERS" SAYS AT ITS FOOT HOW MANY CORNERS IT ROUNDS, as the released box did ("Corners in the
-/// set: 4 (Enter rounds them all together)" under "R of every corner"): the square drawn, the tool taken and a side
-/// of the square clicked - the count of its four corners stands under the field of the radius. Red before: the box
-/// held the radius alone.
+/// THE BOX OF THE FILLET WITH "ALL CORNERS" TICKED SAYS AT ITS FOOT HOW MANY CORNERS IT ROUNDS ("Corners in the set: 4
+/// (Enter rounds them all together)" under the radius): the square drawn, the fillet taken, the tick on and a side of
+/// the square clicked - the count of its four corners stands under the field of the radius.
 #[test]
-fn the_box_of_round_all_corners_says_how_many_corners_it_rounds() {
-    let mut driver = start("fillet-all-foot");
+fn the_box_of_the_fillet_of_all_corners_says_how_many_corners_it_rounds() {
+    let mut driver = start("all-corners-foot");
     Fixture::LineInSketch.build(&mut driver).expect("a sketch");
     chain(&mut driver, &SQUARE);
-    let id = driver.tool("sketch", code!("fillet-all")).expect("round all corners");
-    driver.take(&id).expect("taken");
+    crate::sketch::kit::every_corner(&mut driver, code!("corner"));
     pick_sides(&mut driver, &[Point2 { x: 0.0, y: 25.0 }]);
     let four = driver
         .harness()

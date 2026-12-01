@@ -4,7 +4,7 @@
 use qymcad_doc::{
     AnyId, Combine, EntityKind, EntityRec, FeatureKind, Id, Node, Picked, SketchRec, TopoRef, ValueInput,
 };
-use qymcad_math::{Best, Point2, Vec3};
+use qymcad_math::{Best, Point2, Vec2, Vec3};
 use qymcad_ops::{
     CornerCut, CornerSet, CornerTool, FreedomAnswer, ItemTransform, LineBy, OpRequest, Shape, SketchFreedom, SketchOp,
     Spot, TransformItems, sketch_freedom,
@@ -239,6 +239,20 @@ pub(crate) fn red(bench: &Bench, node: Id<Node>) -> bool {
 /// A literal value.
 pub(crate) fn lit(value: f64) -> ValueInput {
     ValueInput::Literal(value)
+}
+
+/// A row of `count` copies laid `step` apart: its spacing the length of the step, its angle the heading of the step
+/// from the sketch's X axis.
+pub(crate) fn row_by_step(count: f64, step: Vec2) -> qymcad_ops::PatternRowBy {
+    qymcad_ops::PatternRowBy {
+        count: lit(count),
+        spacing: lit(step.length()),
+        direction: qymcad_ops::RowDirectionBy {
+            from: qymcad_doc::RowFrom::AxisX,
+            angle: lit(step.heading().to_degrees()),
+            way: qymcad_doc::RowWay::Along,
+        },
+    }
 }
 
 /// The areas of the closed contours of `sketch`, mm^2.

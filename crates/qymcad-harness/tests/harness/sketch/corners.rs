@@ -18,6 +18,7 @@ use crate::{start, undo_steps};
 
 mod clicks;
 mod kinds;
+mod whole;
 
 /// A square 40 x 30 from (0, 10), drawn as one chain: clear of the fixture's line along y = 0.
 pub(super) const SQUARE: [Point2; 5] = [
@@ -449,26 +450,6 @@ fn the_corner_of_a_crossing_cut_by_nothing_or_put_down_leaves_the_lines_whole() 
     }
     driver.quit();
     assert!(faults.is_empty(), "the corner of a crossing left uncut: {faults:#?}");
-}
-
-/// FILLET ALL TAKES THE CONNECTED CHAIN CLICKED: a square drawn as one chain of four lines (no figure), its bottom
-/// clicked with "Fillet all" in hand, R 3 and Enter round its four corners.
-#[test]
-fn fillet_all_rounds_every_corner_of_the_chain_clicked() {
-    let mut driver = start("fillet-all-chain");
-    Fixture::LineInSketch.build(&mut driver).expect("a sketch");
-    chain(&mut driver, &SQUARE);
-    let tool = driver.tool("sketch", code!("fillet-all")).expect("fillet all");
-    driver.take(&tool).expect("taken");
-    driver.click_aim(&Aim::Sheet(Point2 { x: 20.0, y: 10.0 })).expect("the bottom of the square");
-    let _typed = driver.type_field(&FieldKey::of(code!("radius")), "3");
-    driver.enter().expect("Enter");
-    let radii = arc_radii(&mut driver);
-    driver.quit();
-    assert!(
-        radii.len() == 4 && radii.iter().all(|r| (r - 3.0).abs() < 1e-6),
-        "the four corners of the chain are not rounded to 3: {radii:?}"
-    );
 }
 
 /// A click in a sector of a point and the centre of the rounding it fixes.

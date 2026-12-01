@@ -13,7 +13,7 @@ use qymcad_harness::{Button, DragPath, Driver, ToolUse, Typed};
 use qymcad_math::Point2;
 use qymcad_ops::{ConstraintStanding, FreedomAnswer, SketchStandings, sketch_freedom, sketch_standings};
 use qymcad_pick::{ElementRole, HitShape, LabelBox, ScreenSegment, Showing};
-use qymcad_tool::{Aim, ChoiceKey, Code, ModeIs, ModeKey, code};
+use qymcad_tool::{Aim, ChoiceKey, Code, Lit, ModeIs, ModeKey, SwitchIs, SwitchKey, code};
 use qymcad_view::ScreenPoint;
 
 use super::kit::{empty_sketch, held_sketch};
@@ -25,6 +25,8 @@ enum Build {
     Drawn { tool: Code, clicks: Vec<Point2> },
     /// A tool given its clicks and one number, applied by Enter.
     Typed { tool: Code, clicks: Vec<Point2>, field: Code, value: f64 },
+    /// A tool given a tick, its clicks and one number, applied by Enter.
+    Ticked { tool: Code, switch: Code, clicks: Vec<Point2>, field: Code, value: f64 },
     /// A drawing tool laid by its clicks in a mode of its bar.
     InMode { tool: Code, mode: Code, choice: Code, clicks: Vec<Point2> },
     /// The curves under `picks` selected, then the command `command` run.
@@ -107,8 +109,9 @@ fn scenes() -> Vec<Scene> {
             name: "03-fillet-corner",
             build: vec![
                 rect(Point2 { x: -25.0, y: -16.0 }, Point2 { x: 25.0, y: 16.0 }),
-                Build::Typed {
-                    tool: code!("fillet-all"),
+                Build::Ticked {
+                    tool: code!("corner"),
+                    switch: code!("all-corners"),
                     clicks: vec![Point2 { x: 0.0, y: -16.0 }],
                     field: code!("radius"),
                     value: 6.0,
@@ -265,6 +268,12 @@ fn build(driver: &mut Driver, step: &Build) -> Result<(), String> {
         Build::Typed { tool: code, clicks, field, value } => {
             let id = tool(&*driver, code)?;
             driver.use_tool(&ToolUse::of(id, sheet(clicks), vec![Typed::number(field.clone(), *value)]))
+        }
+        Build::Ticked { tool: code, switch, clicks, field, value } => {
+            let id = tool(&*driver, code)?;
+            let switches = vec![SwitchIs { key: SwitchKey::of(switch.clone()), is: Lit::On }];
+            let values = vec![Typed::number(field.clone(), *value)];
+            driver.use_tool(&ToolUse { switches, ..ToolUse::of(id, sheet(clicks), values) })
         }
         Build::InMode { tool: code, mode, choice, clicks } => {
             let id = tool(&*driver, code)?;

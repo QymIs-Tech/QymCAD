@@ -477,12 +477,12 @@ macro_rules! walks {
             match & $($m)? pattern.kind {
                 PatternKind::Linear(linear) => {
                     f(pattern_item(id, PatternField::Count), & $($m)? linear.first.count);
-                    f(pattern_item(id, PatternField::Step(Axis2::X)), & $($m)? linear.first.step.x);
-                    f(pattern_item(id, PatternField::Step(Axis2::Y)), & $($m)? linear.first.step.y);
+                    f(pattern_item(id, PatternField::Spacing), & $($m)? linear.first.spacing);
+                    f(pattern_item(id, PatternField::Angle), & $($m)? linear.first.direction.angle);
                     if let Some(second) = & $($m)? linear.second {
                         f(pattern_item(id, PatternField::SecondCount), & $($m)? second.count);
-                        f(pattern_item(id, PatternField::SecondStep(Axis2::X)), & $($m)? second.step.x);
-                        f(pattern_item(id, PatternField::SecondStep(Axis2::Y)), & $($m)? second.step.y);
+                        f(pattern_item(id, PatternField::SecondSpacing), & $($m)? second.spacing);
+                        f(pattern_item(id, PatternField::SecondAngle), & $($m)? second.direction.angle);
                     }
                 }
                 PatternKind::Circular(circular) => {
@@ -536,7 +536,7 @@ pub(crate) mod by_ref {
         ThreadFeature, ThreadPitch, XyzValues,
     };
     use crate::{
-        ArrayDirection, ArrayStep, Axis2, Axis3, CompPatternField, ConnectorField, DatumNumber, EdgeSlot, FeatureField,
+        ArrayDirection, ArrayStep, Axis3, CompPatternField, ConnectorField, DatumNumber, EdgeSlot, FeatureField,
         JointSlot, PatternField, PointSlot, SketchItem, SlotRole, Store, Value, VertexSlot,
     };
 
@@ -559,7 +559,7 @@ pub(crate) mod by_mut {
         ThreadFeature, ThreadPitch, XyzValues,
     };
     use crate::{
-        ArrayDirection, ArrayStep, Axis2, Axis3, CompPatternField, ConnectorField, DatumNumber, EdgeSlot, FeatureField,
+        ArrayDirection, ArrayStep, Axis3, CompPatternField, ConnectorField, DatumNumber, EdgeSlot, FeatureField,
         JointSlot, PatternField, PointSlot, SketchItem, SlotRole, Store, Value, VertexSlot,
     };
 

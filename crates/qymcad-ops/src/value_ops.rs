@@ -237,7 +237,11 @@ fn lays_records(key: &ValueKey) -> bool {
         ValueKey::SketchItem(SketchItemValue { item, .. }) => match item {
             SketchItem::Pattern(number) => match number.field {
                 PatternField::Count | PatternField::SecondCount => true,
-                PatternField::Step(_) | PatternField::SecondStep(_) | PatternField::TotalAngle => false,
+                PatternField::Spacing
+                | PatternField::Angle
+                | PatternField::SecondSpacing
+                | PatternField::SecondAngle
+                | PatternField::TotalAngle => false,
             },
             SketchItem::PolygonSides(_) => true,
             SketchItem::TextHeight(_)

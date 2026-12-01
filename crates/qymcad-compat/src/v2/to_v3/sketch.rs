@@ -12,9 +12,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use qymcad_doc::{
     ArcPoints, ArriveTangent, BasePlane, ConstraintKind, ConstraintRec, ContourRec, CopyEnd, CurveSide, EllipseFrame,
     EllipseSpan, EllipseValues, EntityKind, EntityRec, EntityUse, FontRef, FrameShift, GlyphLoop, Id, LeaveTangent,
-    LinePoints, NameKind, NoteRec, OffsetCut, OffsetRec, PatternKind, PatternRec, PatternRow, PatternStep,
-    ProjectedCurve, ProjectionFollow, ProjectionRec, ProjectionSource, SketchFrame, SketchPlane, SketchPointRec,
-    SketchRec, SplineEnds, SplineNode, TextRec, Turning,
+    LinePoints, NameKind, NoteRec, OffsetCut, OffsetRec, PatternKind, PatternRec, ProjectedCurve, ProjectionFollow,
+    ProjectionRec, ProjectionSource, SketchFrame, SketchPlane, SketchPointRec, SketchRec, SplineEnds, SplineNode,
+    TextRec, Turning,
 };
 use qymcad_kernel_port::{EdgeName, EndFaces, FacePair, NameId};
 use qymcad_math::{Angle, Length, Point2, Vec2};
@@ -25,6 +25,7 @@ use super::super::old::sketch::{
     Sketch, SketchPlane as OldPlane, SketchText, Winding,
 };
 use super::constraint::Constraints;
+use super::pattern_row::{FIRST_KEYS, OldRow, SECOND_KEYS, row_of};
 use super::timeline::Kept;
 use super::topo::{Picks, Print, RefOf, seen};
 use super::{Ctx, Ordinals, id, name_of};
@@ -340,14 +341,14 @@ fn patterns(cx: &mut Ctx<'_>, sketch: &Sketch) -> Result<Vec<PatternRec>, Upgrad
         let count = |cx: &mut Ctx<'_>, key: &str, count: u32| cx.value(n, key, f64::from(count.max(1)));
         let kind = match p.kind {
             OldPattern::Linear { dx, dy, count: c1, dx2, dy2, count2 } => {
-                let first = PatternRow {
-                    count: count(cx, "count", c1),
-                    step: PatternStep { x: cx.value(n, "dx", dx), y: cx.value(n, "dy", dy) },
+                let c = count(cx, "count", c1);
+                let first = row_of(cx, c, OldRow { pattern: n, step: Vec2 { x: dx, y: dy }, keys: FIRST_KEYS });
+                let second = if count2 > 1 || cx.formula_text(n, "count2").is_some() {
+                    let c = count(cx, "count2", count2);
+                    Some(row_of(cx, c, OldRow { pattern: n, step: Vec2 { x: dx2, y: dy2 }, keys: SECOND_KEYS }))
+                } else {
+                    None
                 };
-                let second = (count2 > 1 || cx.formula_text(n, "count2").is_some()).then(|| PatternRow {
-                    count: count(cx, "count2", count2),
-                    step: PatternStep { x: cx.value(n, "dx2", dx2), y: cx.value(n, "dy2", dy2) },
-                });
                 PatternKind::Linear(Box::new(qymcad_doc::LinearPattern { first, second }))
             }
             OldPattern::Circular { cx: x, cy: y, count: c, total_deg } => {

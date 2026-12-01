@@ -63,8 +63,6 @@ icons! {
     // --- Sketch modification ---
     /// Sketch: fillet.
     SketchFillet = "sketch/fillet";
-    /// Sketch: fillet all.
-    SketchFilletAll = "sketch/fillet_all";
     /// Sketch: chamfer.
     SketchChamfer = "sketch/chamfer";
     /// Sketch: trim.

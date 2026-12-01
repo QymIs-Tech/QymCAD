@@ -267,26 +267,44 @@ impl Curve {
             .collect()
     }
 
-    /// The point half way along the curve by its length: on a line or an arc the middle of its parameter; on any
-    /// other the place its laid points put half way, taken onto the curve.
+    /// The point half way along the curve by its length ([`Curve::at_length`]).
     #[must_use]
     pub fn half_way(&self) -> At {
         let range = self.range();
         let middle = f64::midpoint(range.from, range.to);
+        self.at_length(0.5 * self.length()).unwrap_or_else(|| At { t: middle, point: self.at(middle) })
+    }
+
+    /// THE PLACE `along` FROM THE START OF THE CURVE BY ITS LENGTH: on a line or an arc by the share of the parameter,
+    /// along which the length runs evenly; on an ellipse or a spline the place its laid points put that far along,
+    /// taken onto the curve - within the sag of [`tol::SAG_MIN`], at the cost of one laying, as the snap and the marks
+    /// ask it on every frame. A closed curve is measured from its seam. `None` when `along` stands off the curve by
+    /// more than [`tol::SAME_POINT`], or the curve has no length.
+    #[must_use]
+    pub fn at_length(&self, along: f64) -> Option<At> {
+        let total = self.length();
+        let off = tol::SAME_POINT.mm;
+        if !total.is_finite() || total <= off || along < -off || along > total + off {
+            return None;
+        }
+        let share = along.clamp(0.0, total) / total;
+        let range = self.range();
         if let Curve::Line(_) | Curve::Round(_) = self {
-            return At { t: middle, point: self.at(middle) };
+            let t = range.from + (range.to - range.from) * share;
+            return Some(At { t, point: self.at(t) });
         }
         let line = self.polyline(tol::SAG_MIN);
-        let total: f64 = line.windows(2).map(|w| w[0].distance(w[1])).sum();
-        let mut left = 0.5 * total;
+        let laid: f64 = line.windows(2).map(|w| w[0].distance(w[1])).sum();
+        let mut left = share * laid;
         for w in line.windows(2) {
             let piece = w[0].distance(w[1]);
             if piece >= left && piece > 0.0 {
-                return self.nearest(w[0].lerp(w[1], left / piece));
+                return Some(self.nearest(w[0].lerp(w[1], left / piece)));
             }
             left -= piece;
         }
-        At { t: middle, point: self.at(middle) }
+        let end = line.last().copied()?;
+        Some(self.nearest(end))
     }
 
     /// Whether the curve lies along `other` over more than a point, whatever kinds the two are: a stretch of it

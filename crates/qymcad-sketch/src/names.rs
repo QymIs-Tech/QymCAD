@@ -44,8 +44,6 @@ pub enum SketchTool {
     Corner,
     /// A corner bevelled.
     CornerChamfer,
-    /// Every corner of a contour rounded.
-    FilletAll,
     /// Curves offset.
     Offset,
     /// What is picked moved from a base point to a target.
@@ -105,7 +103,6 @@ impl SketchTool {
             SketchTool::Project => "project",
             SketchTool::Corner => "corner",
             SketchTool::CornerChamfer => "corner-chamfer",
-            SketchTool::FilletAll => "fillet-all",
             SketchTool::Offset => "offset",
             SketchTool::Move => "move",
             SketchTool::Copy => "copy",

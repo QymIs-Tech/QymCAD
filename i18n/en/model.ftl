@@ -218,6 +218,7 @@ part-dir-z = Direction Z
 
 sketch-shape-no-size = The shape has no size: its points fall together, or lie on one line. Drag the points apart and try again.
 sketch-pattern-too-large = A pattern of { $count } instances is more than the program lays. Lower the counts.
+sketch-pattern-no-direction = The picked item gives no direction for the pattern row. Pick a straight line of the sketch that no pattern laid.
 sketch-mirror-no-axis = The picked item gives no line to mirror about. Pick a straight line or an axis.
 sketch-corner-not-two-curves = There is no corner here: two curves must end at one point. Pick two curves that meet at their ends.
 sketch-corner-straight-joint = The curves join along one straight line: there is no corner to round or bevel.

@@ -221,7 +221,6 @@ Below is the complete dictionary of icons recognized across the 5 categories:
 | `sketch/construction.svg` | **Construction Toggle:** Toggle construction mode (switches between solid contour lines and dashed reference geometry). |
 | `sketch/construction_pick.svg` | **Construction by Clicks:** Turn the curves clicked one by one into construction aids, or back into geometry. |
 | `sketch/fillet.svg` | **Fillet:** Round an acute corner between two intersecting curves with a circular tangent arc. |
-| `sketch/fillet_all.svg` | **Fillet All:** Round all sharp corners of the active contour in one action. |
 | `sketch/chamfer.svg` | **Chamfer:** Cut an intersecting corner with a straight diagonal bevel. |
 | `sketch/trim.svg` | **Trim:** Cut away an intersecting segment of a curve up to adjacent intersections. |
 | `sketch/clip_cut.svg` | **Cut:** Remove selected sketch curves and keep them on the clipboard. |

@@ -129,7 +129,6 @@ fn every_cutting_and_corner_tool_put_down_says_what_the_released_window_said() {
 #[test]
 fn every_tool_of_a_selection_put_down_says_what_the_released_window_said() {
     put_down_says(&[
-        both("fillet-all", Some(key!("in-fillet-all-cancelled"))),
         Down { tool: "offset", esc: None, button: Some(key!("in-modify-cancelled")) },
         Down { tool: "mirror", esc: None, button: Some(key!("in-modify-cancelled")) },
         Down { tool: "delete", esc: None, button: Some(key!("in-modify-cancelled")) },
@@ -159,7 +158,6 @@ struct Boxed {
 fn cancel_with_a_box_standing_closes_the_box_and_keeps_the_tool() {
     let rows = [
         Boxed { tool: "circle", clicks: &[Point2 { x: 70.0, y: 10.0 }, Point2 { x: 80.0, y: 10.0 }] },
-        Boxed { tool: "fillet-all", clicks: &[Point2 { x: 10.0, y: 0.0 }] },
         Boxed { tool: "dim", clicks: &[Point2 { x: 10.0, y: 0.0 }, Point2 { x: 10.0, y: -8.0 }] },
     ];
     let cancel = |driver: &Driver| driver.say(key!("cmd-cancel-esc"));

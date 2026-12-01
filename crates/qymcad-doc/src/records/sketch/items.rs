@@ -337,22 +337,49 @@ pub struct LinearPattern {
     pub second: Option<PatternRow>,
 }
 
-/// One direction of a linear pattern.
+/// One direction of a linear pattern: how many copies, how far apart, and which way they run.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PatternRow {
     /// How many copies along it, the source counted.
     pub count: Value,
-    /// The step from one copy to the next.
-    pub step: PatternStep,
+    /// The distance from one copy to the next, in sketch units.
+    pub spacing: Value,
+    /// The way the copies run.
+    pub direction: RowDirection,
 }
 
-/// The step of a linear pattern along one direction, per sketch axis, in sketch units.
+/// THE WAY A ROW OF A LINEAR PATTERN RUNS: an angle, counter-clockwise, from an axis of the sketch or from a line of
+/// it, and which way along that. A row along a line turns with the line. The way is a switch of its own, not the sign
+/// of the spacing as a side of a feature is: the box of the row offers it as a switch beside a spacing that is a
+/// length, and a spacing typed as a formula keeps its sign out of the way.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct PatternStep {
-    /// Along X.
-    pub x: Value,
-    /// Along Y.
-    pub y: Value,
+pub struct RowDirection {
+    /// What the angle is measured from.
+    pub from: RowFrom,
+    /// The angle from it, in degrees, counter-clockwise.
+    pub angle: Value,
+    /// Which way along it.
+    pub way: RowWay,
+}
+
+/// What the angle of a row of a linear pattern is measured from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RowFrom {
+    /// The sketch's first axis.
+    AxisX,
+    /// The sketch's second axis.
+    AxisY,
+    /// A line of the sketch, from its start to its end.
+    Line(Id<EntityRec>),
+}
+
+/// Which way a row of a linear pattern runs along its direction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RowWay {
+    /// Along it.
+    Along,
+    /// Against it.
+    Against,
 }
 
 /// A circular pattern.

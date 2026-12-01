@@ -18,9 +18,11 @@ use super::{Cascade, EdgeRef, FaceRef, Rebind, RenameRec};
 
 mod draw;
 mod laid;
+mod pattern;
 
 pub use draw::*;
 pub use laid::*;
+pub use pattern::*;
 
 /// A change of a sketch or of what is drawn in it.
 #[derive(Clone, Debug, PartialEq)]
@@ -625,66 +627,6 @@ pub struct TransformItems {
     pub points: Vec<Id<SketchPointRec>>,
     /// How.
     pub how: ItemTransform,
-}
-
-/// One direction of a linear pattern of curves.
-#[derive(Clone, Debug, PartialEq)]
-pub struct PatternRowBy {
-    /// How many, the source counted.
-    pub count: ValueInput,
-    /// The step along the sketch's X axis.
-    pub step_x: ValueInput,
-    /// The step along the sketch's Y axis.
-    pub step_y: ValueInput,
-}
-
-/// A row of curves, or a grid of rows.
-#[derive(Clone, Debug, PartialEq)]
-pub struct LinearLayout {
-    /// The first direction.
-    pub first: PatternRowBy,
-    /// The second direction, for a grid.
-    pub second: Option<PatternRowBy>,
-}
-
-/// The layout of a pattern of curves.
-#[derive(Clone, Debug, PartialEq)]
-pub enum PatternLayout {
-    /// In a row, or a grid of rows. Boxed: two rows of values are many times the size of a circular layout.
-    Linear(Box<LinearLayout>),
-    /// Turned about a centre.
-    Circular {
-        /// The centre.
-        centre: Point2,
-        /// How many, the source counted.
-        count: ValueInput,
-        /// The angle the copies spread over.
-        total_angle: ValueInput,
-    },
-}
-
-/// A pattern of curves and points standing alone made, or changed when `pattern` names one.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SketchPattern {
-    /// The sketch.
-    pub sketch: Id<SketchRec>,
-    /// The pattern changed; `None` makes a new one.
-    pub pattern: Option<Id<PatternRec>>,
-    /// The curves copied.
-    pub source: Vec<Id<EntityRec>>,
-    /// The points standing alone copied, a free point laid at the image of each, as [`MirrorItems::points`] does.
-    pub points: Vec<Id<SketchPointRec>>,
-    /// The layout.
-    pub layout: PatternLayout,
-}
-
-/// A pattern of a sketch.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PatternAt {
-    /// The sketch.
-    pub sketch: Id<SketchRec>,
-    /// The pattern.
-    pub pattern: Id<PatternRec>,
 }
 
 /// What a projection takes from a body.

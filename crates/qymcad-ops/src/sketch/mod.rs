@@ -28,6 +28,7 @@ mod cut;
 mod draw;
 mod edge_dim;
 mod follow;
+pub(crate) use copy::rows_let_go;
 pub(crate) use follow::led_size;
 mod frames;
 mod geometry;

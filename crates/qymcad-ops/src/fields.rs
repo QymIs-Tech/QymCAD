@@ -459,11 +459,12 @@ pub fn sketch_item_spec(kind: SketchItemKind) -> ValueSpec {
     match kind {
         SketchItemKind::Pattern(field) => match field {
             PatternField::Count | PatternField::SecondCount => instances(),
-            PatternField::Step(_) | PatternField::SecondStep(_) => real(
-                Quantity::Length,
-                Bounds { min: -Limits::MAX_SKETCH_LENGTH.mm, max: Limits::MAX_SKETCH_LENGTH.mm },
-                ZeroRule::Takes,
-            ),
+            // the way of a row is its own switch, so the spacing is a length; none stacks the copies on the source, as
+            // a step of none did in schema 2
+            PatternField::Spacing | PatternField::SecondSpacing => {
+                real(Quantity::Length, Bounds { min: 0.0, max: Limits::MAX_SKETCH_LENGTH.mm }, ZeroRule::Takes)
+            }
+            PatternField::Angle | PatternField::SecondAngle => real(Quantity::Angle, TURN_EACH_WAY, ZeroRule::Takes),
             PatternField::TotalAngle => real(Quantity::Angle, TURN_EACH_WAY, ZeroRule::Refused),
         },
         SketchItemKind::TextHeight => sketch_length(),

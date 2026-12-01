@@ -12,8 +12,8 @@ use qymcad_curve2::Map2;
 use qymcad_doc::{
     AnyId, ArriveTangent, Axis2, CircularPattern, ConstraintKind, ConstraintRec, DimMode, Dimension, DimensionValue,
     DistanceAxis, Edit, EllipseSpan, EntityKind, EntityRec, FigureRec, FigureShape, Id, IdMap, IdMove, LabelStand,
-    LeaveTangent, LinearPattern, PatternKind, PatternRec, PatternRow, PatternStep, Record, Refusal, SketchPointRec,
-    StoreEdit, Turning, Value, ValueInput, ValueKey, set_value,
+    LeaveTangent, LinearPattern, PatternKind, PatternRec, PatternRow, Record, Refusal, RowDirection, RowFrom,
+    SketchPointRec, StoreEdit, Turning, Value, ValueInput, ValueKey, set_value,
 };
 use qymcad_math::{Angle, Handedness, Length, Point2, Vec2, tol};
 
@@ -31,6 +31,7 @@ use moved::{
 };
 
 mod pattern;
+pub(crate) use pattern::rows_let_go;
 pub(super) use pattern::{delete_pattern, pattern};
 
 pub(super) mod points;

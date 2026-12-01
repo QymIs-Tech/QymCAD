@@ -34,7 +34,7 @@ pub use bspline::{
     Approximation, BSpline, CubicBezier, CubicSpan, Derivatives, FitSample, NodeTangents, SplineRefusal, SplineThrough,
 };
 pub use bulge::Bulge;
-pub use contour::{Closure, Contour, ContourRefusal, TaggedEdge, Winding};
+pub use contour::{Closure, Contour, ContourRefusal, Station, TaggedEdge, Winding};
 pub use corner::{ArmPair, ChamferCut, ChamferLegs, Half, Rounding, chamfer, rounding, rounding_within};
 pub use map::Map2;
 pub use meet::{ListedMeeting, MeetReach, Meeting, meetings_among};

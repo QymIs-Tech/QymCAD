@@ -28,12 +28,12 @@ use crate::check::{StepFault, StepKind, Watch};
 use crate::driver::Driver;
 use crate::error::DriverError;
 use crate::fixture::Fixture;
-use crate::fixture::steps::{
-    ASSEMBLY, Corners, HoleSize, PART, extrude, height_dimension, hole, plane_xy, rectangle, sketch_on, width_dimension,
-};
+use crate::fixture::steps::{ASSEMBLY, Corners, HoleSize, PART, extrude, hole, plane_xy};
 use crate::person::{End, NewDoc, ToolUse, Typed};
 
 mod cap;
+mod sketches;
+use sketches::{RectangleSketch, rectangle_sketch};
 
 /// The housing: 60 x 40 on XY, 30 tall.
 const HOUSING_WIDTH: f64 = 60.0;
@@ -397,6 +397,7 @@ fn lid(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError> {
     watch.step(driver, "a corner of the lid rounded 1, its corner set back 1.5", corner);
     let blended = lid_blended(driver, part);
     watch.step(driver, "the opposite corner of the lid bevelled 0.5, its corner blended standing back 1", blended);
+    sketches::row_along_a_line(driver, watch);
     let left = driver.finish_open().map(|()| StepKind::Look);
     watch.step(driver, "the lid left", left);
     Ok(part)
@@ -592,33 +593,6 @@ fn taller(driver: &mut Driver, housing: AnyId) -> Result<StepKind, DriverError> 
     driver.put_down()?;
     driver.finish_open()?;
     Ok(StepKind::Edit)
-}
-
-/// A sketch of a sized rectangle as a person makes it, each move a step of its own.
-struct RectangleSketch<'a> {
-    /// The name of the sketch in the steps.
-    name: &'a str,
-    /// Where the sketch stands: a plane's row, a face.
-    place: Aim,
-    /// The corners of the rectangle on the sheet.
-    corners: Corners,
-}
-
-/// A SKETCH OF A SIZED RECTANGLE, each move checked as a step: the sketch opened, the rectangle drawn, its width and
-/// its height dimensioned, the sketch finished.
-fn rectangle_sketch(driver: &mut Driver, watch: &mut Watch, sketch: &RectangleSketch<'_>) {
-    let RectangleSketch { name, place, corners } = sketch;
-    let Corners { from, to } = *corners;
-    let opened = sketch_on(driver, place.clone()).map(|()| StepKind::Edit);
-    watch.step(driver, &format!("{name}: opened"), opened);
-    let drawn = rectangle(driver, *corners).map(|()| StepKind::Edit);
-    watch.step(driver, &format!("{name}: a rectangle drawn"), drawn);
-    let width = width_dimension(driver, *corners, (to.x - from.x).abs()).map(|()| StepKind::Edit);
-    watch.step(driver, &format!("{name}: its width dimensioned"), width);
-    let height = height_dimension(driver, *corners, (to.y - from.y).abs()).map(|()| StepKind::Edit);
-    watch.step(driver, &format!("{name}: its height dimensioned"), height);
-    let finished = driver.finish_open().map(|()| StepKind::Edit);
-    watch.step(driver, &format!("{name}: finished"), finished);
 }
 
 /// A tool of the part used with these clicks and values, applied by Enter.

@@ -18,8 +18,10 @@
 - **The corner of the lines**: choose the lines (with **Shift**, if there is more than one) — the corners they make
   are cut together, by one value and one **Enter**. With two lines that share a corner already chosen, the button
   offers to take that corner off straight away.
-- **Fillet every corner of the contour**: select the contour, press the button, type the **R of every corner**,
-  **Enter**.
+- **Every corner of a shape**: in the fillet or the chamfer tick **All corners**, click a line of the shape (a
+  rectangle, a closed chain), type the value, **Enter** - every corner of the shape is cut by it. With **Shift** a click
+  adds the corners of another shape. A Shift-click on a shape already taken takes it out. The tick stays as it was left
+  for the next use of the tool. If only one corner is cut, the tick is off: tick it and click again.
 - **A corner at a crossing**: two lines going through each other make four corners. Click the fillet or the chamfer by
   the crossing (or choose both lines with **Shift**) - the preview of the corner follows the pointer from quarter to
   quarter. Click in the quarter you want: the preview changes colour and stays there, and the field of the size opens

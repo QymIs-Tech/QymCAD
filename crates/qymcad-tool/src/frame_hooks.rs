@@ -33,8 +33,7 @@ pub trait FrameHooks: Send + Sync {
     }
 
     /// The refusal of a click that found nothing the tool takes (a click past every region of the sketch an extrusion
-    /// holds: "Missed - click a contour"; the released "Fillet all" refused a click off a shape in
-    /// `sk-click-shape-line`); `None` for the host's own words.
+    /// holds: "Missed - click a contour"); `None` for the host's own words.
     fn missed(&self, _state: &ToolState) -> Option<Refusal> {
         None
     }

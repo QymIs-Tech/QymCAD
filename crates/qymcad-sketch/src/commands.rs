@@ -125,7 +125,7 @@ const CONSTRAIN: Shown = Shown {
 
 /// The rows, in the order of the bar: the arrow, 30 tools, the insert, the copy and the cut of the Edit menu, the 2
 /// measures of the dimension tool and the 12 constraints.
-const ROWS: [RowDecl; 49] = [
+const ROWS: [RowDecl; 48] = [
     act(
         "select",
         SketchAction::Select,
@@ -344,18 +344,6 @@ const ROWS: [RowDecl; 49] = [
             name: key!("cmdname-corner-chamfer"),
             hint: key!("tb-chamfer-sketch-hint"),
             icon: IconId::SketchChamfer,
-            article: "sketch/16-corner",
-        },
-        None,
-        Group::Edit,
-    ),
-    tool(
-        "fillet-all",
-        SketchTool::FilletAll,
-        Shown {
-            name: key!("cmdname-fillet-all"),
-            hint: key!("tb-fillet-all-hint"),
-            icon: IconId::SketchFilletAll,
             article: "sketch/16-corner",
         },
         None,

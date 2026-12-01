@@ -9,8 +9,8 @@ use super::{
 use super::topo::{edge_name, topo};
 use crate::records::{
     ArcPoints, ConstraintKind, CurveRef, Dimension, EdgeEnd, EllipseFrame, EllipseSpan, EntityKind, FigureShape,
-    GlyphOf, LinePoints, MirrorAbout, OffsetCut, PatternKind, PointImage, PolygonFrame, ProjectedCurve,
-    ProjectionSource, RectAnchor, RectCorners, RectDiagonals, RectFrame, RectSides, SketchFrame, SketchPlane,
+    GlyphOf, LinePoints, LinearPattern, MirrorAbout, OffsetCut, PatternKind, PointImage, PolygonFrame, ProjectedCurve,
+    ProjectionSource, RectAnchor, RectCorners, RectDiagonals, RectFrame, RectSides, RowFrom, SketchFrame, SketchPlane,
     SplineNode,
 };
 
@@ -326,6 +326,17 @@ fn rectangle(w: &mut dyn Walker, frame: &mut RectFrame) {
     }
 }
 
+/// The lines the rows of a linear pattern are measured from: a row along a line reads the line, as a mirror reads its
+/// line, and a delete of the line lets the row go of it.
+fn walk_row_lines(w: &mut dyn Walker, linear: &mut LinearPattern) {
+    let rows = std::iter::once(&mut linear.first).chain(linear.second.as_mut());
+    for row in rows {
+        if let RowFrom::Line(line) = &mut row.direction.from {
+            walk_input(w, line);
+        }
+    }
+}
+
 impl Walk for PatternRec {
     fn walk(&mut self, w: &mut dyn Walker) {
         let PatternRec { id, source, kind, copies, points, point_copies, ties, images } = self;
@@ -344,7 +355,8 @@ impl Walk for PatternRec {
         match kind {
             PatternKind::Mirror(MirrorAbout::Line(line)) => walk_input(w, line),
             PatternKind::Mirror(MirrorAbout::Point(point)) => walk_input(w, point),
-            PatternKind::Mirror(MirrorAbout::Axis(_)) | PatternKind::Linear(_) | PatternKind::Circular(_) => {}
+            PatternKind::Linear(linear) => walk_row_lines(w, linear),
+            PatternKind::Mirror(MirrorAbout::Axis(_)) | PatternKind::Circular(_) => {}
         }
         for curve in source.iter_mut().chain(copies.iter_mut()) {
             walk_held(w, curve);

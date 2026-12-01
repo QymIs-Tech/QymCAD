@@ -232,7 +232,7 @@ const ROWS: &[Row] = &[
         kind: "linear and circular sketch patterns",
         check: |f| {
             let s = sketch(f);
-            let linear = s.patterns.get(id(80)).is_some_and(|p| matches!(&p.kind, qymcad_doc::PatternKind::Linear(l) if is(&l.first.count, 2.0) && is(&l.first.step.x, 5.0) && l.second.is_none()) && p.copies.len() == 1);
+            let linear = s.patterns.get(id(80)).is_some_and(|p| matches!(&p.kind, qymcad_doc::PatternKind::Linear(l) if is(&l.first.count, 2.0) && is(&l.first.spacing, 5.0) && l.first.direction.from == qymcad_doc::RowFrom::AxisX && l.first.direction.way == qymcad_doc::RowWay::Along && is(&l.first.direction.angle, 0.0) && l.second.is_none()) && p.copies.len() == 1);
             let circular = s
                 .patterns
                 .get(id(81))

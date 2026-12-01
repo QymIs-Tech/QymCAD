@@ -6,18 +6,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use qymcad_doc::{
-    ArrayDirection, ArrayStep, AutoName, Axis2, Axis3, BodyMarks, Colours, CompPatternField, CompPatternValue,
-    ConnectorField, ConnectorValue, CreatedAt, DatumNumber, DatumValue, DimensionValue, DocMeta, DocSettings,
-    FaceColour, FeatureField, FeatureKind, FeatureValue, Id, JointSlot, JointValue, Name, NameGiven, NameKind, Node,
-    ParamRec, PatternField, PatternNumber, SketchItem, SketchItemValue, SlotRole, SourceEntry, SourceRec,
-    TriangleColours, Units, ValueKey, Visibility,
+    ArrayDirection, ArrayStep, AutoName, Axis3, BodyMarks, Colours, CompPatternField, CompPatternValue, ConnectorField,
+    ConnectorValue, CreatedAt, DatumNumber, DatumValue, DimensionValue, DocMeta, DocSettings, FaceColour, FeatureField,
+    FeatureKind, FeatureValue, Id, JointSlot, JointValue, Name, NameGiven, NameKind, Node, ParamRec, PatternField,
+    PatternNumber, SketchItem, SketchItemValue, SlotRole, SourceEntry, SourceRec, TriangleColours, Units, ValueKey,
+    Visibility,
 };
-use qymcad_math::Rgb;
+use qymcad_math::{Rgb, Vec2};
 use qymcad_value::Ident;
 
 use super::super::old::sketch::EntityKind as OldEntity;
+use super::super::old::sketch::PatternKind as OldPattern;
 use super::super::old::sketch::Sketch as OldSketch;
 use super::super::old::{DimTarget, DocMeta as OldMeta, DocumentFile as OldDocument, Param, Units as OldUnits};
+use super::pattern_row::{FIRST_KEYS, SECOND_KEYS, field_of};
 use super::sketch::Sketches;
 use super::timeline::Built;
 use super::{Ctx, id};
@@ -251,21 +253,25 @@ fn relation_key(owner: u64, key: &str) -> Result<Option<ValueKey>, UpgradeRefusa
     Ok((key == "ratio").then(|| id(owner)).transpose()?.map(ValueKey::Relation))
 }
 
+/// The field of schema 3 a number `key` of an old pattern is: its counts and its angle, and the step of a row along
+/// the one axis the row runs along ([`field_of`]).
+fn pattern_field(kind: &OldPattern, key: &str) -> Option<PatternField> {
+    match (key, kind) {
+        ("count", _) => Some(PatternField::Count),
+        ("count2", _) => Some(PatternField::SecondCount),
+        ("angle", _) => Some(PatternField::TotalAngle),
+        (_, OldPattern::Linear { dx, dy, dx2, dy2, .. }) => field_of(Vec2 { x: *dx, y: *dy }, FIRST_KEYS, key)
+            .or_else(|| field_of(Vec2 { x: *dx2, y: *dy2 }, SECOND_KEYS, key)),
+        (_, OldPattern::Circular { .. }) => None,
+    }
+}
+
 /// The value of schema 3 a number of an item of an old sketch is: a pattern, a text, the centre of a polygon or of
 /// an ellipse.
 fn sketch_key(sketches: &[OldSketch], owner: u64, key: &str) -> Result<Option<ValueKey>, UpgradeRefusal> {
     for sketch in sketches {
-        let item = if sketch.patterns.iter().any(|p| p.id == owner) {
-            let field = match key {
-                "count" => PatternField::Count,
-                "count2" => PatternField::SecondCount,
-                "dx" => PatternField::Step(Axis2::X),
-                "dy" => PatternField::Step(Axis2::Y),
-                "dx2" => PatternField::SecondStep(Axis2::X),
-                "dy2" => PatternField::SecondStep(Axis2::Y),
-                "angle" => PatternField::TotalAngle,
-                _ => return Ok(None),
-            };
+        let item = if let Some(pattern) = sketch.patterns.iter().find(|p| p.id == owner) {
+            let Some(field) = pattern_field(&pattern.kind, key) else { return Ok(None) };
             Some(SketchItem::Pattern(PatternNumber { pattern: id(owner)?, field }))
         } else if sketch.texts.iter().any(|t| t.id == owner) {
             (key == "height").then(|| id(owner)).transpose()?.map(SketchItem::TextHeight)

@@ -23,6 +23,8 @@ mod old_files;
 mod opened_in;
 #[path = "../../qymcad-session/tests/common/opening.rs"]
 mod opening;
+#[path = "compat/pattern_rows.rs"]
+mod pattern_rows;
 #[path = "compat/pieces.rs"]
 mod pieces;
 #[path = "compat/positional.rs"]

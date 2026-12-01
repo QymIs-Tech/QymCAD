@@ -145,8 +145,8 @@ fn quarter_of(input: Option<&ValueInput>) -> FieldEntry {
         Some(ValueInput::Literal(turn)) => {
             FieldEntry::of_input(&ValueInput::Literal((turn + QUARTER).rem_euclid(WHOLE)), FieldOrigin::Typed)
         }
-        Some(ValueInput::Formula(formula)) => match formula.plus_literal(QUARTER) {
-            Some(more) => FieldEntry::of_input(&ValueInput::Formula(more), FieldOrigin::Typed),
+        Some(input @ ValueInput::Formula(formula)) => match input.plus(QUARTER) {
+            Some(more) => FieldEntry::of_input(&more, FieldOrigin::Typed),
             None => FieldEntry::typed(&format!("({}) + {QUARTER}", formula.text()), FieldOrigin::Typed, None),
         },
         None => FieldEntry::of_input(&ValueInput::Literal(QUARTER), FieldOrigin::Typed),
