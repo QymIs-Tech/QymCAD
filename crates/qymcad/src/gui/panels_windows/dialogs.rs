@@ -274,14 +274,15 @@ pub(crate) fn save_template_dialog(wc: &mut qymcad_ui_state::WinCtx, ctx: &egui:
         return;
     }
     let mut done = false;
-    // its field holds the keyboard all its life: Esc in it closes the window, handed over by the door of the window in
-    // front (`esc_closes_from_its_field`)
-    let id = qymcad_ui_state::WinKind::SaveTemplate.id();
-    qymcad_shell::esc_closes_from_its_field(id, ctx);
-    let mut cancel = qymcad_shell::esc_closes(id, ctx);
-    qymcad_shell::window(format!("{} {}", ph::PACKAGE, crate::i18n::tr("file-save-as-template")), id, ctx).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
-        ctx,
-        |ui| {
+    // its field holds the keyboard all its life: Esc in it closes the window through the door of the window in front,
+    // which closes it in the record of windows (`esc_closes_from_its_field`)
+    qymcad_shell::esc_closes_from_its_field(qymcad_ui_state::WinKind::SaveTemplate.id(), ctx);
+    let mut cancel = false;
+    qymcad_shell::window(format!("{} {}", ph::PACKAGE, crate::i18n::tr("file-save-as-template")), qymcad_ui_state::WinKind::SaveTemplate.id(), ctx)
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+        .show(ctx, |ui| {
             ui.label(crate::i18n::tr("tpl-name"));
             let r = ui.text_edit_singleline(&mut wc.win.tpl_name);
             r.request_focus();
@@ -298,8 +299,7 @@ pub(crate) fn save_template_dialog(wc: &mut qymcad_ui_state::WinCtx, ctx: &egui:
                     cancel = true;
                 }
             });
-        },
-    );
+        });
     if done && !wc.win.tpl_name.trim().is_empty() {
         let name = wc.win.tpl_name.trim().to_string();
         crate::gui::save_as_template(&*wc.project, &mut *wc.status, &name);
@@ -500,8 +500,12 @@ pub(crate) fn nav_dialog(wc: &mut qymcad_ui_state::WinCtx, ctx: &egui::Context) 
 /// The modal dialogue for choosing the mesh quality (the deflection) before an export.
 pub(crate) fn mesh_quality_dialog(wc: &mut qymcad_ui_state::WinCtx, ctx: &egui::Context) {
     let Some((format, target)) = *wc.mesh_export else { return };
-    let mut choice: Option<Option<f64>> = None; // None = close; Some(Some(defl)) = export; Some(None) = cancel
-    qymcad_shell::window(crate::i18n::tr1("mesh-title", "format", crate::gui::mesh_entry(format).name()), egui::Id::new("win_mesh_quality"), ctx)
+    // None = close; Some(Some(defl)) = export; Some(None) = cancel, by its button or by Esc handed over by the door of the
+    // window in front; a question stays in front after a press on the view
+    let question = egui::Id::new("win_mesh_quality");
+    qymcad_shell::never_left_behind(question, ctx);
+    let mut choice: Option<Option<f64>> = qymcad_shell::esc_closes(question, ctx).then_some(None);
+    qymcad_shell::window(crate::i18n::tr1("mesh-title", "format", crate::gui::mesh_entry(format).name()), question, ctx)
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])

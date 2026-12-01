@@ -30,7 +30,7 @@ mod path;
 
 pub use bar::{note_button, noted_buttons, noted_more, plan_bar, BarAlign, BarCaption, BarItem, BarLines, BarLook, BarPlace, BarPlan, Button, Captions, MoreSlot};
 pub use draw::{clear_of_overs, keyed, laid_out};
-pub use windows::{esc_closes, esc_closes_from_its_field, esc_for, esc_taken_off, give_esc, never_left_behind, take_esc, window, window_in_front, EscFor};
+pub use windows::{esc_closes, esc_closes_from_its_field, esc_for, esc_for_the_work, hold_esc, esc_taken_off, give_esc, never_left_behind, take_esc, window, window_in_front, EscFor};
 pub use path::{path_bar, Crumb, Drew, Leave, PathAsk, PathBar, Step, Switches};
 
 /// The kinds of place an interface has. Not a list of panels: a KIND, of which there may be many.

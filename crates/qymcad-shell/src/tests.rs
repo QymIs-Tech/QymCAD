@@ -351,6 +351,29 @@ fn an_area_raised_after_a_window_leaves_it_in_front() {
     assert_eq!(window_in_front(&ctx), Some(id), "an area laid after the window stands in front of it as a window");
 }
 
+/// A LAYER OVER THE WINDOWS IS A MENU ONLY WHILE egui KEEPS A POPUP OPEN: a barrier or a card laid over everything - of
+/// a loud rebuild, of a file being written - is none, and the window under it keeps its Esc. Reported behaviour: while
+/// the barriers of a rebuild stood, every Esc was swallowed as a menu's.
+#[test]
+fn a_barrier_over_the_windows_is_no_menu() {
+    let ctx = egui::Context::default();
+    let id = egui::Id::new("a window");
+    let draw = |ctx: &egui::Context| {
+        window("A window", id, ctx).show(ctx, |ui| ui.label("in it"));
+        egui::Area::new(egui::Id::new("a barrier")).order(egui::Order::Foreground).fixed_pos(egui::pos2(0.0, 0.0)).show(ctx, |ui| ui.label("wait"));
+    };
+    for _ in 0..3 {
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| draw(&ui.ctx().clone()));
+    }
+    let esc = egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
+    let mut said = None;
+    let _ = ctx.run_ui(egui::RawInput { events: vec![esc], ..Default::default() }, |ui| {
+        said = Some(esc_for(ui.ctx()));
+        draw(&ui.ctx().clone());
+    });
+    assert_eq!(said, Some(EscFor::Windows(vec![id])), "a barrier over the window was taken for a menu");
+}
+
 /// THE CRATE'S `clippy.toml` CARRIES EVERY SETTING OF THE WORKSPACE'S BUT THE ONE IT LIFTS.
 ///
 /// Clippy reads the nearest `clippy.toml` and nothing above it: the file of this crate replaces the workspace's, it

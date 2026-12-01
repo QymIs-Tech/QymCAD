@@ -14,8 +14,9 @@ window, and the command behind it stays. Held down, `Esc` closes one window, not
 * **Typing in a field of a window** — the search of the settings, the filter of the keys — the first `Esc` only leaves
   the field. Press `Esc` again to close the window.
 * **After a click on the view** a window kept open beside it stays, and `Esc` goes back to the command, as with no
-  window open. Click inside the window, and `Esc` closes it again. The start screen and the questions are the
-  exception: `Esc` closes them after a click on the view too.
+  window open. Click inside the window, and `Esc` closes it again — that window, not the others left beside the view.
+  The start screen, the command search (`Ctrl+K`) and the questions are the exception: `Esc` closes them after a
+  click on the view too.
 * **A window folded to its title** stands aside: `Esc` closes the window under it.
 
 These **cannot be reassigned**: they, and every Ctrl combination, belong to the system.

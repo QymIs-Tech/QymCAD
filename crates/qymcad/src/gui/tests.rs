@@ -168,6 +168,8 @@ mod esc_closes_the_window_in_front;
 
 mod esc_answers_a_question;
 
+mod esc_held_and_passed_on;
+
 mod finish_climbs_the_tree;
 
 mod profiles_are_taken_by_a_box;

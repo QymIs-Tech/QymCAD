@@ -136,9 +136,14 @@ fn areas(wc: &mut qymcad_ui_state::WinCtx, ui: &mut egui::Ui, q: &str) -> usize 
 /// into "Search the settings" bound A; J pressed over About bound J. A clash already asked is a question, not a
 /// waiting, and stays where a front or a field takes the keyboard.
 ///
-/// NOT WAITING, Esc goes to the window in front (`esc_closes_the_front_window`), the settings among them.
+/// NOT WAITING, Esc goes to the window in front (`esc_closes_the_front_window`), the settings among them, and is taken
+/// off the frame alone: the other keys of the frame are not taken.
 pub(crate) fn hotkeys_take_keyboard(win: &mut qymcad_ui_state::Windows, set: &mut qymcad_ui_state::Settings, hk: &mut qymcad_ui_state::HotkeyCapture, ctx: &egui::Context) -> bool {
-    the_table_waits(set, hk, ctx) || super::panels_windows::esc_closes_the_front_window(win, hk, ctx)
+    if the_table_waits(set, hk, ctx) {
+        return true;
+    }
+    super::panels_windows::esc_closes_the_front_window(win, hk, ctx);
+    false
 }
 
 /// THE TABLE WAITING FOR A KEY takes the press; answers whether it did.

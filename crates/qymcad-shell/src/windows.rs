@@ -37,7 +37,7 @@ pub fn window<'open>(title: impl Into<egui::WidgetText>, id: egui::Id, ctx: &egu
 }
 
 /// WHO THE ESC OF THIS FRAME IS FOR. Asked once, at the top of the frame, before anything reads the keys.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum EscFor {
     /// No Esc came, or the windows have no part in it: what reads the keys behind them takes it.
     TheWork,
@@ -50,8 +50,9 @@ pub enum EscFor {
     AFieldKeepsIt,
     /// A repeat the system sends while Esc is held down, after the windows took the press: the same press again.
     TheHeldPress,
-    /// The window in front (`window_in_front`).
-    Window(egui::Id),
+    /// The windows in front of the person, the topmost first (`window_in_front` is the first): the key closes the first
+    /// that closes, and a window already closed, or one that has no way to close, passes it to the one under it.
+    Windows(Vec<egui::Id>),
 }
 
 /// WHO THE ESC OF THIS FRAME IS FOR.
@@ -87,9 +88,22 @@ fn fresh_esc_for(ctx: &egui::Context) -> EscFor {
     }
     match in_front(ctx) {
         InFront::AMenu => EscFor::AMenu,
-        InFront::Window(id) => EscFor::Window(id),
-        InFront::Nothing => EscFor::TheWork,
+        InFront::Windows(ids) if !ids.is_empty() => EscFor::Windows(ids),
+        InFront::Windows(_) => EscFor::TheWork,
     }
+}
+
+/// WHETHER THE FRAME HOLDS AN ESC FOR THE LADDER OF THE WORK: one the windows left in the frame, and not one a field of
+/// a window keeps for itself (`EscFor::AFieldKeepsIt`), which the field reads as it is drawn.
+pub fn esc_for_the_work(ctx: &egui::Context) -> bool {
+    ctx.input(|i| i.key_pressed(egui::Key::Escape)) && esc_for(ctx) != EscFor::AFieldKeepsIt
+}
+
+/// THE REPEATS OF THE ESC HELD DOWN ARE THE WINDOWS', though the press itself is left in the frame - for a field of a
+/// window that keeps it. Reported behaviour: Esc held in a field of the parameters cancelled the edit, and its repeats
+/// put the line in hand down.
+pub fn hold_esc(ctx: &egui::Context) {
+    with(ctx, |w| w.hold = Hold::Windows);
 }
 
 /// The text field that held the keyboard when the input of the pass came.
@@ -179,16 +193,16 @@ pub fn esc_taken_off(i: &mut egui::InputState) -> bool {
 /// above the settings, Esc went past both to the line in hand.
 pub fn window_in_front(ctx: &egui::Context) -> Option<egui::Id> {
     match in_front(ctx) {
-        InFront::Window(id) => Some(id),
-        InFront::AMenu | InFront::Nothing => None,
+        InFront::Windows(ids) => ids.first().copied(),
+        InFront::AMenu => None,
     }
 }
 
 /// What stands in front of the person (`window_in_front`).
 enum InFront {
-    Window(egui::Id),
+    /// The windows in front, the topmost first; none when nothing stands over the work.
+    Windows(Vec<egui::Id>),
     AMenu,
-    Nothing,
 }
 
 /// What a layer drawn the last frame is to the Esc.
@@ -198,6 +212,10 @@ enum Standing {
 }
 
 fn in_front(ctx: &egui::Context) -> InFront {
+    // A MENU IS A POPUP egui KEEPS OPEN: a layer over the windows with no popup open is a barrier or a card laid over
+    // everything - of a loud rebuild, of a file being written - and no menu. Counted as one, it swallowed every Esc for
+    // as long as it stood.
+    let popup = egui::Popup::is_any_open(ctx);
     let drawn: Vec<Standing> = with(ctx, |w| {
         ctx.memory(|m| {
             let areas = m.areas();
@@ -205,8 +223,8 @@ fn in_front(ctx: &egui::Context) -> InFront {
                 .filter(|l| areas.is_visible(l))
                 .filter_map(|l| {
                     if !w.windows.contains(&l.id) {
-                        (l.order == egui::Order::Foreground).then_some(Standing::AMenu)
-                    } else if areas.parent_layer(l).is_none() && (l.order == egui::Order::Middle || w.closes_on_esc.contains(&l.id)) {
+                        (popup && l.order == egui::Order::Foreground).then_some(Standing::AMenu)
+                    } else if l.order == egui::Order::Middle || w.closes_on_esc.contains(&l.id) {
                         Some(Standing::Window(l.id))
                     } else {
                         None
@@ -215,14 +233,16 @@ fn in_front(ctx: &egui::Context) -> InFront {
                 .collect()
         })
     });
+    let mut windows = Vec::new();
     for s in drawn.into_iter().rev() {
         match s {
-            Standing::AMenu => return InFront::AMenu,
-            Standing::Window(id) if !folded(id, ctx) && holds_the_attention(id, ctx) => return InFront::Window(id),
+            Standing::AMenu if windows.is_empty() => return InFront::AMenu,
+            Standing::AMenu => {}
+            Standing::Window(id) if !folded(id, ctx) && holds_the_attention(id, ctx) => windows.push(id),
             Standing::Window(_) => {}
         }
     }
-    InFront::Nothing
+    InFront::Windows(windows)
 }
 
 /// Whether the window `id` is folded to its title. egui 0.35 keeps the folding of a window under its id
@@ -234,7 +254,7 @@ fn folded(id: egui::Id, ctx: &egui::Context) -> bool {
 /// WHETHER THE WINDOW `id` HOLDS THE PERSON'S ATTENTION: no press landed on the work - the view, a panel, a box at the
 /// geometry - since it came up or was last pressed in. A window kept open beside the view while modelling is left
 /// behind by the first press on the view, and Esc goes to the tool, the drag or the pick in hand, as with no window
-/// open; a press inside the window gives the windows their Esc back. A menu, the menu bar or a list pressed changes
+/// open; a press inside a window gives that window its Esc back, and no other. A menu, the menu bar or a list pressed changes
 /// nothing. Reported behaviour: with Help or the parameters parked beside the view, every Esc meant for the work closed
 /// them.
 fn holds_the_attention(id: egui::Id, ctx: &egui::Context) -> bool {
@@ -249,7 +269,9 @@ pub fn never_left_behind(id: egui::Id, ctx: &egui::Context) {
 }
 
 /// THE WINDOW `id` IS A SEARCH: its field is the window, and Esc in it closes the window rather than letting the field
-/// go. Called each frame it is drawn. Reported behaviour: Esc in the field of the command search left the search open.
+/// go. It stands over the work for a word to be typed, so a press on the view never leaves it behind. Called each frame
+/// it is drawn. Reported behaviour: Esc in the field of the command search left the search open; after a click on the
+/// view Esc left it open too.
 pub fn esc_closes_from_its_field(id: egui::Id, ctx: &egui::Context) {
     with(ctx, |w| w.searches.insert(id));
 }
@@ -315,6 +337,8 @@ struct Watch {
     /// The windows shown when a press landed on the work, still shown since.
     left_behind: HashSet<egui::Id>,
     hold: Hold,
+    /// Esc was let go in the input of the last pass.
+    released: bool,
 }
 
 impl egui::plugin::Plugin for Watch {
@@ -324,8 +348,17 @@ impl egui::plugin::Plugin for Watch {
 
     fn input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
         self.field = if ctx.text_edit_focused() { ctx.memory(|m| m.focused()).and_then(|id| ctx.read_response(id)).map(|r| HeldField { id: r.id, layer: r.layer_id }) } else { None };
-        if input.events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::Escape, pressed, repeat, .. } if !*pressed || !*repeat)) {
+        // THE HOLD ENDS THE PASS AFTER THE RELEASE: a slow frame brings the last repeat with the release, and that repeat
+        // is still the held press. A fresh press starts a hold anew.
+        if std::mem::take(&mut self.released) {
             self.hold = Hold::Free;
+        }
+        for e in &input.events {
+            match e {
+                egui::Event::Key { key: egui::Key::Escape, pressed: true, repeat: false, .. } => self.hold = Hold::Free,
+                egui::Event::Key { key: egui::Key::Escape, pressed: false, .. } => self.released = true,
+                _ => {}
+            }
         }
         // a window closed and opened again comes up in front of the person anew
         if !self.left_behind.is_empty() {
@@ -338,7 +371,9 @@ impl egui::plugin::Plugin for Watch {
         });
         for pos in presses {
             match ctx.layer_id_at(pos) {
-                Some(l) if self.windows.contains(&l.id) => self.left_behind.clear(),
+                Some(l) if self.windows.contains(&l.id) => {
+                    self.left_behind.remove(&l.id);
+                }
                 Some(l) if !matches!(l.order, egui::Order::Background | egui::Order::Middle) => {}
                 // the menu bar is the way to the windows, not the work
                 _ if menus.is_some_and(|bottom| pos.y < bottom) => {}
@@ -365,7 +400,10 @@ impl Watch {
     /// The windows shown now that a press on the work leaves behind.
     fn beside_the_work(&self, ctx: &egui::Context) -> HashSet<egui::Id> {
         ctx.memory(|m| {
-            m.layer_ids().filter(|l| l.order == egui::Order::Middle && self.windows.contains(&l.id) && !self.before_the_work.contains(&l.id) && m.areas().is_visible(l)).map(|l| l.id).collect()
+            m.layer_ids()
+                .filter(|l| l.order == egui::Order::Middle && self.windows.contains(&l.id) && !self.before_the_work.contains(&l.id) && !self.searches.contains(&l.id) && m.areas().is_visible(l))
+                .map(|l| l.id)
+                .collect()
         })
     }
 }

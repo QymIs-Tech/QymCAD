@@ -69,7 +69,7 @@ impl App {
         // A DRIVER LIST HAS FIRST REFUSAL ON ESCAPE. The answer is taken away every frame, whether or not
         // Escape was pressed, so that a field which has since gone cannot leave a stale "open" behind.
         let list_was_open = super::expr_field::take_list_open(ctx);
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        if qymcad_shell::esc_for_the_work(ctx) {
             // ESC IN THREE STEPS, NOT TWO. The first one takes down the list of drivers, the second leaves
             // the field, the third cancels the command.
             //

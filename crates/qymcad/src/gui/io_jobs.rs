@@ -1142,8 +1142,13 @@ pub(crate) fn save_part_window(wc: &mut qymcad_ui_state::WinCtx, ctx: &egui::Con
         return;
     }
     let mut open = true;
-    let (mut do_save, mut cancel) = (false, false);
-    qymcad_shell::window(format!("{} {}", ph::PACKAGE, crate::i18n::tr("io-save-as-part")), egui::Id::new("win_save_as_part"), ctx)
+    // Esc cancels as the button does, handed over by the door of the window in front; a question stays in front after a
+    // press on the view
+    let question = egui::Id::new("win_save_as_part");
+    qymcad_shell::never_left_behind(question, ctx);
+    let mut do_save = false;
+    let mut cancel = qymcad_shell::esc_closes(question, ctx);
+    qymcad_shell::window(format!("{} {}", ph::PACKAGE, crate::i18n::tr("io-save-as-part")), question, ctx)
         .collapsible(false)
         .resizable(false)
         .open(&mut open)
